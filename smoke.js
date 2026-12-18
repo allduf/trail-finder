@@ -145,7 +145,7 @@
   const nativeData = () => {
     if (!on || away() || !run || !covered(hour)) return "{}";
     return JSON.stringify({ tiles: tilesUrl(), maxzoom: 4, opacity: OPACITY, credit: ATTR,
-      caption: `${T("Smoke forecast")}: ${whenEl.textContent} · ${T("Environment Canada FireWork")}` });
+      caption: `${T("Smoke forecast")}: ${whenEl.textContent} · ${T("Environment Canada FireWork")}${run.ref && window.tfAsOf ? ` · ${T("model run of")} ${window.tfAsOf(run.ref)}` : ""}` });   // MTB bug hunt P13
   };
   if (window.tfNative && window.tfNative.addLayer) window.tfNative.addLayer("smoke", nativeData);
   const sendNative = () => { if (window.tfNative && window.tfNative.send) window.tfNative.send("smoke"); };
@@ -251,6 +251,10 @@
         if (Number.isNaN(ug)) { el.textContent = "Smoke: no forecast for the map centre (outside the model's area)."; return; }
         const [, words, advice] = riskOf(ug);
         el.textContent = `Wildfire smoke at the map centre: ${words}, ${ug < 1 ? "under 1" : Math.round(ug)} µg/m³${ug >= 10 ? ` (AQHI+ ${aqhi(ug)})` : ""}.${advice}${note ? " " + note : ""}`;
+        // Its source and when that forecast run was issued, next to the value (MTB bug hunt P13, 2026-12-17; rule 9)
+        const src = document.createElement("small"); src.className = "sm-src";
+        src.textContent = run && run.ref && window.tfAsOf ? `Environment Canada FireWork, model run of ${window.tfAsOf(run.ref)}` : "Environment Canada FireWork";
+        el.append(" ", src);
       }, () => { if (n === hereN) el.textContent = "Couldn't read the smoke at the map centre, try again soon."; });
     }, playing ? 0 : 300);
   }

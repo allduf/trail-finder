@@ -597,16 +597,16 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     }).catch(() => { $("navSub").textContent = "Heights not available here"; });
   }
   // A moto ride (moto.js): the road you're on, how it rides for your bike, and the next fuel.
-  function updateMoto(p) {
+  function updateMoto(p, acc) {
     ride.on = null; onGlow.setLatLngs([]); layer.removeLayer(jDot); $("navNext").hidden = true;
-    const M = window.tfMoto, info = M && M.rideInfo ? M.rideInfo(p, speedNow()) : null;
+    const M = window.tfMoto, info = M && M.rideInfo ? M.rideInfo(p, speedNow(), acc) : null;
     $("navName").textContent = info && info.name ? info.name : route ? `Following ${route.name}` : "Recording your ride";
     $("navSub").innerHTML = info ? info.sub : "";
     $("navBar").style.background = (info && info.color) || "#1f5fe0";
   }
   function updateTrail(p, acc) {
     if (document.body.classList.contains("sport-ski")) { updateSki(p); return; }
-    if (document.body.classList.contains("sport-moto")) { updateMoto(p); return; }
+    if (document.body.classList.contains("sport-moto")) { updateMoto(p, acc); return; }
     const found = findTrail(p, acc);
     if (!found.w) {
       ride.on = null; onGlow.setLatLngs([]); layer.removeLayer(jDot); voice.trail = "";
@@ -1348,8 +1348,11 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     const lastT = cur && (cur.points.length ? cur.points[cur.points.length - 1][3] : cur.start);
     if (cur && !cur.end && Date.now() - lastT > RESUME_MS) cur.end = lastT;   // left running long ago: that ride is over
     if (cur && cur.end) {
-      if (confirm("You have an earlier ride that isn't saved. Save it to My rides now?\n\nCancel starts a new ride and drops the old one.")) { if (!(await saveOrSay(cur))) return; }
-      else await delCurrent();
+      // Cancel never drops the earlier ride by itself: it is dropped only after a second, plain "Drop it?" (MTB bug hunt P8,
+      // 2026-12-17: Cancel meant "not now" to riders and deleted the ride)
+      if (confirm("You have an earlier ride that isn't saved. Save it to My rides now?")) { if (!(await saveOrSay(cur))) return; }
+      else if (confirm("Drop the earlier ride and start a new one? It won't be saved.")) await delCurrent();
+      else return;
       cur = null;
       await delCurrent();
     }
@@ -1379,6 +1382,9 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     lockScreen("start", STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks));
     ticker = setInterval(tick, 1000); tick();
     putCurrent(rec);
+    // Said at once, so a check-in alarm is set on the phone before it is locked (ADV bug hunt J3, 2026-12-17: it waited
+    // for a 15 s timer on the page, which stops when the phone locks).
+    try { window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: true } })); } catch {}
   }
   function stopWatching() {
     lockScreen("end");
@@ -1389,6 +1395,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     stopWatching();
     clearRoute();
     rec = null; lastFix = null; ride.on = null; lastStats = null;
+    try { window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: false } })); } catch {}
     setPocket(false); $("navTip").hidden = true;
     layer.clearLayers(); map.removeLayer(layer); you = null;
     track.setLatLngs([]); onGlow.setLatLngs([]);

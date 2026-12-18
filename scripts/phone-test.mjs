@@ -5495,7 +5495,8 @@ async function rideSurvivesCheck() {
     const gt = (await readFile(join(root, "go-there.js"), "utf8")).replace(/\s+/g, " ");
     const rr = (mt.split("async function rerouteFrom")[1] || "").split(/function box\(/)[0];
     if (!/keepIdx\(r\.line, ?r\.pts\)[^]*?closuresOf\(nr/.test(rr)) problems.push("moto.js: an off-route re-route must keep the points ahead (keepIdx) and check closures");
-    if (!/const whereText[^]{0,900}?const p ?= ?riding ?&& ?moveP ?\? ?moveP ?: ?you ?\?/.test(mt)) problems.push("moto.js: Send my location must use the live position (the ride's own fix while riding, else the map dot)");
+    // (ADV bug hunt J4, 2026-12-17: the ride's own last good fix, else the map's dot read now, with the fix's own time)
+    if (!/const whereText[^]{0,1600}?fromRide ?= ?riding ?&& ?fixP[^]{0,200}?const p ?= ?fromRide ?\? ?fixP ?: ?y ?\?/.test(mt)) problems.push("moto.js: Send my location must use the live position (the ride's own fix while riding, else the map dot)");
     if (!/st\.here ?= ?null;[^]{0,200}st\.stops ?= ?\[\{ ?me: ?true, ?ll: ?null/.test(gt)) problems.push("go-there.js: Directions must clear the old position before making the start stop");
   }
   // ADV review fixes 2026-12-15 (the open items of the ADV bug hunt of 2026-12-11; each failed on main before its fix).
@@ -9283,6 +9284,96 @@ function wxThreeModels(url) {
   const la = (q("latitude") || "50").split(",").map(Number), lo = (q("longitude") || "-123").split(",").map(Number), all = la.map((a, i) => one(a, lo[i] ?? lo[0]));
   return JSON.stringify(all.length > 1 ? all : all[0]);
 }
+// MTB bug hunt pass 4 (2026-12-17): rides filed as ski tours through the save form (P1), MTB rides never shared (P2),
+// the e-bike line "likely OK" on a closed trail (P3), saved areas without the closures file (P4), pink one-way arrows left
+// in other sports (P5), our own GPX type (P6), old ski tours counted on the map (P7), "today" by 24-hour blocks (P9).
+async function pass4Check() {
+  if (!SPORTS.includes("mtb")) return;
+  const at = (y, m, d) => new Date(y, m, d, 10).getTime();
+  {
+    const p = await phone(), { page } = p;
+    await page.route("**/account.js*", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_ACCOUNT }));
+    await step(p, "mtbhunt", "Pass 4: our own GPX types and MTB rides read as bike rides, and MTB rides can be shared", async () => {
+      await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfRideFiles && window.tfShare, null, { timeout: 20_000 });
+      const bad = await page.evaluate((may) => {
+        const pts = [[51.08, -115.39, 1400, 0], [51.09, -115.39, 1405, 1]], k = window.tfRideFiles.kindOf, out = [];
+        if (k({ sport: "mountain_biking", start: may, points: pts }) !== "mtb") out.push("a GPX of type mountain_biking in May at 1,400 m isn't a bike ride (P6)");
+        if (k({ sport: "hunting", start: may, points: pts }) !== "hunt") out.push("our own GPX type hunting isn't a hunt (P6)");
+        if (k({ sport: "motorcycling", start: may, points: pts }) !== "moto") out.push("our own GPX type motorcycling isn't a moto ride (P6)");
+        if (window.tfShare.isBike({ sport: "Run", start: may, points: pts })) out.push("a run from Strava is shareable as a bike ride (P2)");
+        if (!window.tfShare.isBike({ sport: "mtb", start: may, points: pts })) out.push("an MTB ride from Ride mode isn't shareable (P2)");
+        if (window.tfShare.isBike({ sport: "ski", start: may, points: pts })) out.push("a ski tour is shareable as a bike ride (P2)");
+        return out;
+      }, at(2026, 4, 20));
+      if (bad.length) throw new Error(bad.join("; "));
+    }, 0);
+    // P1: a Ride-mode MTB ride (sport "mtb") finished in the save form kept no sport, and a May ride at 1,400 m went to ski tours.
+    await step(p, "mtbhunt", "Pass 4: a ride saved from the save form stays an MTB ride", async () => {
+      const start = at(2026, 4, 20);
+      await page.evaluate(async (start) => {
+        const db = await new Promise((ok, no) => { const r = indexedDB.open("trail-finder-rides", 1); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+        await new Promise((ok) => { const t = db.transaction("current", "readwrite"); t.objectStore("current").put({ id: "current", sport: "mtb", start, end: start + 600000,
+          points: [[51.08, -115.39, 1400, start], [51.081, -115.39, 1405, start + 300000], [51.082, -115.39, 1410, start + 600000]] }); t.oncomplete = ok; });
+        db.close();
+      }, start);
+      await page.goto(SITE + "ride.html?n=" + Date.now() + "#save", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.click("#saveBtn", { timeout: 15_000 });
+      await page.waitForFunction(() => location.hash.startsWith("#ride/"), null, { timeout: 15_000 });
+      const sp = await page.evaluate(async () => {
+        const db = await new Promise((ok) => { const r = indexedDB.open("trail-finder-rides", 1); r.onsuccess = () => ok(r.result); });
+        const all = await new Promise((ok) => { const q = db.transaction("rides").objectStore("rides").getAll(); q.onsuccess = () => ok(q.result); });
+        db.close(); return all.map((r) => [r.sport, window.tfRideFiles.kindOf(r)]);
+      });
+      if (!sp.length || sp.some(([s, k]) => s !== "mtb" || k !== "mtb")) throw new Error("saved as " + JSON.stringify(sp));
+    }, 0);
+    // P7: an untagged ski tour (December, 1,600 m) counted as a bike ride on the map (the light copy had no heights).
+    await step(p, "mtbhunt", "Pass 4: an old untagged ski tour isn't counted as a ride on the map", async () => {
+      await page.evaluate(async (start) => {
+        const db = await new Promise((ok) => { const r = indexedDB.open("trail-finder-rides", 1); r.onsuccess = () => ok(r.result); });
+        await new Promise((ok) => { const t = db.transaction("rides", "readwrite"); const os = t.objectStore("rides"); os.clear();
+          os.put({ id: "ride-p7", title: "Tour", start, end: start + 600000, points: [[50.1, -122.9, 1600, start], [50.101, -122.9, 1640, start + 300000], [50.102, -122.9, 1680, start + 600000]] }); t.oncomplete = ok; });
+        db.close(); localStorage.removeItem("tf:ridesSeen");
+      }, at(2026, 11, 10));
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await page.waitForFunction(() => window.tfRiddenGps && window.tfRideFiles, null, { timeout: 30_000 });
+      await wait(2500);
+      if (await page.evaluate(() => localStorage.getItem("tf:ridesSeen") === "true")) throw new Error("the ski tour was taken as a bike ride (My rides turned on for it)");
+    }, 0);
+    await p.ctx.close();
+  }
+  const p = await phone(), { page } = p;
+  let ready = false;
+  await step(p, "mtbhunt", "Pass 4: open", async () => {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    await page.waitForFunction(() => window.tfEbike && window.tfOffline && window.tfReports && window.tfMtbLayers, null, { timeout: 20_000 });
+    ready = true;
+  }, 0);
+  if (!ready) { await p.ctx.close(); return; }
+  await step(p, "mtbhunt", "Pass 4: closed trails, saved areas, arrows and report days", async () => {
+    const bad = await page.evaluate(() => {
+      const out = [];
+      // P3: Alberta Parks lists e-bikes on the trail, but its status is Closed: the line said "Pedal-assist likely OK".
+      const r = window.tfEbike.of({ name: "Test trail" }, [51.08, -115.35], "ab", { closed: "closed (Alberta Parks)", ap: { act: ["bike", "ebike"], st: "Closed", area: "Canmore Nordic Centre", url: "https://www.albertaparks.ca/" } });
+      if (!r || r.k !== "no" || !/closed/i.test(r.text)) out.push("e-bike line on a closed Alberta Parks trail: " + (r && r.short));
+      // P4: a saved area keeps the land managers' closures for no signal.
+      if (!window.tfOffline.dataUrls([51.0, -115.5, 51.2, -115.2]).some((u) => /\/data\/closures\.json$/.test(u))) out.push("a saved area has no closures file");
+      // P5: the pink one-way arrows are hidden with the MTB layers.
+      if (!window.tfMtbLayers.some((l) => l.options && l.options.tfName === "comm-arrows")) out.push("the one-way arrows aren't with the MTB layers");
+      // P9: 11 PM yesterday is "yesterday" at 8 AM today, by calendar day.
+      const y = new Date(); y.setDate(y.getDate() - 1); y.setHours(23, 0, 0, 0);
+      const w = window.tfReports.when(y.toISOString());
+      if (Date.now() - y < 86400e3 && !/^yesterday/.test(w)) out.push("a report from 11 PM yesterday reads " + w);
+      return out;
+    });
+    if (bad.length) throw new Error(bad.join("; "));
+  }, 0);
+  await p.ctx.close();
+}
+
 async function huntFishHunt3Check() {
   if (!SPORTS.includes("hunt") && !SPORTS.includes("fish")) return;
   const p = await phone(), { page } = p;
@@ -10102,6 +10193,97 @@ async function french() {
   await r.ctx.close();
 }
 
+// ---------- Adventure moto bug hunt pass 4 (2026-12-17, before alex recruits ADV riding groups) ----------
+// G1: a rider who turned on Group with no signal first showed twice to the group (the no-signal id was read with its JSON
+// quotes, so the group ride made a new one), and the internet copy went red with no signal. G3: a group ride started
+// while Group with no signal was on made a second group code. J1: the off-route New route was never checked for closures
+// ("Checking closures…" for the rest of the ride). J2: with no signal the route check read nothing and said "No closures…
+// mapped on this route". J4: Send my location sent an old spot with the time now. K2: a closed place's name and rule
+// showed twice on the spot card.
+async function advHunt4Check() {
+  if (!SPORTS.includes("moto")) return;
+  const p = await phone(), { page } = p;
+  // no signal for the Canada road index: the route check must say what it couldn't read
+  await page.route(/\/ca\/(r\/)?index\.json/, (r) => r.abort());
+  await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: wxThreeModels(r.request().url()) }));
+  let ready = false;
+  await step(p, "advhunt", "Adventure moto: open", async () => {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    await wait(500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await tap(page, "#sportMapBtn");
+    await tap(page, "#sportMenu [data-sport=moto]");
+    await page.waitForFunction(() => window.tfMoto && window.tfMoto.spot && window.tfMoto.closuresTest, null, { timeout: 15_000 });
+    ready = true;
+  }, 300);
+  if (!ready) { await p.ctx.close(); return; }
+  await step(p, "advhunt", "Adventure moto: a route check that couldn't read a part never says \"No closures mapped\"", async () => {
+    const r = await page.evaluate(async () => {
+      const along = await window.tfNav.roadsAlong([L.latLngBounds([[52.0, -120.4], [52.2, -120.1]])]).catch(() => null);
+      const c = { items: [], failed: ["forest roads"], old511: 0, missed511: [], at: Date.now() };
+      const h = document.createElement("div"); h.innerHTML = window.tfMoto.closuresTest(c);
+      const ok = document.createElement("div"); ok.innerHTML = window.tfMoto.closuresTest({ ...c, failed: [] });
+      return { failed: !!(along && along.failed), text: h.textContent, okText: ok.textContent };
+    });
+    if (!r.failed) throw new Error("the forest roads along a route outside the home areas read as loaded with no Canada index (no signal)");
+    if (/No (other )?closures/.test(r.text)) throw new Error("the card says \"No closures… mapped\" though forest roads couldn't be read");
+    if (!/Not fully checked/.test(r.text)) throw new Error("the card doesn't say it wasn't fully checked");
+    if (!/No closures/.test(r.okText)) throw new Error("a full check no longer says none were mapped (the check above can't tell)");
+  }, 300);
+  await step(p, "advhunt", "Adventure moto: a New route after leaving the route is checked for closures", async () => {
+    const src = await page.evaluate(() => fetch("moto.js", { cache: "no-store" }).then((r) => r.text()));
+    // (trimmed or not: the old early return on a new line from the surfaces read)
+    if (/route\s*!==\s*nr\s*\|\|\s*ed\.line\s*!==\s*nr\.line\s*\)\s*return/.test(src)) throw new Error("rerouteFrom still stops when the surfaces come back on a new line (edgesOf always makes one): never checked");
+  }, 300);
+  await step(p, "advhunt", "Adventure moto: Send my location says how old the spot is", async () => {
+    const r = await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent("tf:you", { detail: { lat: 50.1, lon: -122.9 } }));
+      return window.tfMoto.whereTest();
+    });
+    if (r && !/^My location \(Trail Finder, /.test(r)) throw new Error(`a fresh spot reads "${String(r).slice(0, 60)}"`);
+    if (r && /Trail Finder\):/.test(r)) throw new Error("a fresh spot has no time");
+  }, 300);
+  await step(p, "advhunt", "Group ride: a rider already on Group with no signal keeps one id and one group code", async () => {
+    const r = await page.evaluate(async () => {
+      localStorage.setItem("tf:nearbyId", JSON.stringify("Abc23456Xyz9"));
+      const N = window.tfNearby, keep = N && N.grp;
+      if (N) N.grp = () => "TestGroupCode1234";
+      window.tfLive.open();
+      await new Promise((ok) => setTimeout(ok, 400));
+      const d = document.querySelector("#lvName");
+      if (!d) return { err: "no group ride dialog" };
+      d.value = "Tester";
+      const b = [...document.querySelectorAll('[data-a="start"]')].find((x) => !x.dataset.grp) || document.querySelector('[data-a="start"]');
+      if (!b) return { err: "no Start button" };
+      b.click();
+      await new Promise((ok) => setTimeout(ok, 300));
+      const s = JSON.parse(localStorage.getItem("tf:liveShare") || "null");
+      const stop = document.querySelector('[data-a="stop"]'); if (stop) stop.click();
+      if (N) N.grp = keep;
+      return { id: s && s.id, grp: s && s.grp };
+    });
+    if (r.err) throw new Error(r.err);
+    if (r.id !== "Abc23456Xyz9") throw new Error(`the group ride took a new id (${r.id}): the rider shows twice to the group`);
+    if (r.grp !== "TestGroupCode1234") throw new Error(`the group ride made its own code (${r.grp}): Bluetooth riders and link riders are two groups`);
+  }, 300);
+  await page.keyboard.press("Escape").catch(() => {});
+  await step(p, "advhunt", "Adventure moto: a closed place's rule shows once on the spot card", async () => {
+    await page.evaluate(() => window.tfMoto.spot(51.40, -116.55));
+    await page.waitForFunction(() => { const s = document.querySelector("#motoPane .mt-stop"); return s && s.offsetParent; }, null, { timeout: 20_000 })
+      .catch(() => { throw new Error("Yoho National Park's spot card has no Riding restricted lead"); });
+    await page.waitForFunction(() => !/Checking where you can ride/.test((document.querySelector("#motoPane [data-can]") || {}).textContent || ""), null, { timeout: 20_000 }).catch(() => {});
+    const r = await page.evaluate(() => {
+      const can = document.querySelector("#motoPane [data-can]"), badge = document.querySelector("#mtSpot .mt-badge");
+      return { can: can ? can.textContent : "", green: !!can && [...can.querySelectorAll(".mt-warn.ok")].some((e) => /usually permitted/.test(e.textContent)) };
+    });
+    if (/Yoho National Park/.test(r.can)) throw new Error("Riding access names Yoho National Park again under the lead");
+    if (r.green) throw new Error("a green \"riding is usually permitted\" box sits under \"Riding restricted here\"");
+  }, 300);
+  await p.ctx.close();
+}
+
 // The run: the phone, then the computer, each in the same order (every sport, the website's own checks, My rides, the
 // sign-in check); the phone adds the phone apps' checks, the computer turning the 3D map with the mouse.
 for (const dev of DEVICES) {
@@ -10114,7 +10296,9 @@ for (const dev of DEVICES) {
     await rideHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: rides", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await mtbHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await pass4Check().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 4", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await huntFishHunt3Check().catch((e) => results.push({ sport: "huntfish", step: "Hunting and Fishing bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await advHunt4Check().catch((e) => results.push({ sport: "advhunt", step: "Adventure moto bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   }
   else await appBuild("web", true);
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has

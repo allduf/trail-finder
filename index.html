@@ -1984,7 +1984,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (!caLoad) caLoad = (/^https?:$/.test(location.protocol) && !/claude/.test(location.hostname)
       ? fetch("ca/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null))
       .then((f) => {
-        if (!f || f.v !== 1) return caIndex;
+        // no index (no signal): asked again 30 s later, and Moto's route check says the rest of Canada wasn't read (J2)
+        if (!f || f.v !== 1) { if (!caIndex.data && /^https?:$/.test(location.protocol) && !/claude/.test(location.hostname)) { caIndex.failed = true; setTimeout(() => { if (!caIndex.data) caLoad = null; }, 30000); } return caIndex; }
+        caIndex.failed = false;
         const prov = new Map();
         f.provinces.forEach((p) => p.chunks.forEach((c) => { if (!prov.has(c)) prov.set(c, p.name); }));
         const overlaps = (a, b) => a.getSouth() < b.getNorth() && b.getSouth() < a.getNorth() && a.getWest() < b.getEast() && b.getWest() < a.getEast();
@@ -2989,7 +2991,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
     const prov = z ? (ALBERTA_ZONES.includes(z.id) ? "ab" : "bc") : ll[1] < -120 && ll[0] > 48.3 && ll[0] < 60 ? "bc" : caProv();
     // Alberta Parks' trail table (closures.js, once loaded) says which of its trails allow e-bikes.
     const ap = window.tfClosures && window.tfClosures.apRow(tags.name || tags["mtb:name"], ll);
-    return window.tfEbike.of(tags, ll, prov, { zone: z && z.id, ap: ap && { ...ap.row, area: ap.area.name, url: ap.row.url || ap.area.url } });
+    const closed = window.tfClosures && window.tfClosures.closedSync ? window.tfClosures.closedSync({ tags, center: ll }) : null;   // MTB bug hunt P3
+    return window.tfEbike.of(tags, ll, prov, { zone: z && z.id, closed, ap: ap && { ...ap.row, area: ap.area.name, url: ap.row.url || ap.area.url } });
   }
   const ebikeOk = (tags, ll) => !!window.tfEbike && window.tfEbike.ok(ebikeRule(tags, ll));
   function ebikeNote(t) {
@@ -3464,6 +3467,7 @@ out body;`;
   const NIGHTLY_FRESH_MS = 36 * 3600e3;      // a nightly square younger than this is used without asking Overpass
   const useNightly = /^https?:$/.test(location.protocol) && !/claude/.test(location.hostname);
   const nightlyFiles = new Map();            // file name -> Promise(json or null), fetched once per visit
+  const nightlyFail = new Set();   // files whose last download failed (not a 404): Moto's route check says so (J2)
   function nightly(name) {
     if (!useNightly) return Promise.resolve(null);
     const ca = name.match(/^(trails|names|mtb)-ca_(.+)\.json$/);
@@ -3482,7 +3486,8 @@ out body;`;
     // again 10 s later: one blip hid every parking lot until the app was closed (MTB bug hunt 2026-12-15, M10).
     if (!nightlyFiles.has(name)) {
       const p = fetch("data/" + name, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status))))
-        .catch(() => { setTimeout(() => { if (nightlyFiles.get(name) === p) nightlyFiles.delete(name); }, 10000); return null; });
+        .then((f) => { nightlyFail.delete(name); return f; })
+        .catch(() => { nightlyFail.add(name); setTimeout(() => { if (nightlyFiles.get(name) === p) nightlyFiles.delete(name); }, 10000); return null; });
       nightlyFiles.set(name, p);
     }
     return nightlyFiles.get(name);
@@ -7925,8 +7930,11 @@ out body;`;
   // Outside the home zones: the Canada map chunks' roads (ca/r/<chunk>.json, OpenStreetMap roads near MTB trails,
   // scripts/build-canada-roads.mjs), for the chunks ca/r/index.json lists.
   let caRoadIdx = null;
-  const caRoads = (chunk) => (caRoadIdx || (caRoadIdx = fetch("ca/r/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caRoadIdx = null; }, 30000); return new Set(); })))
-    .then((have) => (have.has(chunk) ? fetch(`ca/r/${chunk}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null));
+  // A download that failed (no signal, a server hiccup) answers ROAD_FAIL, not "no roads here", so Moto's route check
+  // says it couldn't read them instead of "no closures mapped" (ADV bug hunt J2, 2026-12-17).
+  const ROAD_FAIL = { failed: true };
+  const caRoads = (chunk) => (caRoadIdx || (caRoadIdx = fetch("ca/r/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caRoadIdx = null; }, 30000); const s = new Set(); s.failed = true; return s; })))
+    .then((have) => (have.failed ? ROAD_FAIL : have.has(chunk) ? fetch(`ca/r/${chunk}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : ROAD_FAIL)).catch(() => ROAD_FAIL) : null));
   // One zone's roads, loaded once (also for "Getting there", which may need a zone the map hasn't shown yet).
   const roadLoads = new Map();
   function roadZone(z) {
@@ -7935,6 +7943,9 @@ out body;`;
       // Sorted after the trails in view (they matter more when the app opens), a slice at a time.
       // One zone at a time, nearest the middle of the screen first (sortTurn), so the roads on screen show first.
       roadLoads.set(z.id, Promise.all([z.chunk ? caRoads(z.chunk) : nightly(`roads-${z.id}.json`), sortReady().then(() => Promise.allSettled([...allLoads.values()]))]).then(async ([f]) => {
+        // didn't come (no signal): asked again on the next use, and said (zd.failed) to Moto's route check (J2)
+        const failed = f === ROAD_FAIL || (!z.chunk && nightlyFail.has(`roads-${z.id}.json`));
+        if (failed) setTimeout(() => { roadLoads.delete(z.id); }, 10000);
         await sortTurn(z, true);
         let turn = true;
         const done = () => { if (turn) { turn = false; sortDone(); } };
@@ -7953,7 +7964,7 @@ out body;`;
           // The roads show first; gates, bridges and logging areas follow a breath later (alex 2026-12-07: everything as
           // fast as possible). A closure kept in the big shared file (motor-closures.json, ~1 MB) is added once that file
           // is in (mvLoad), without holding the roads back (it was fetched before any road was drawn, Logging areas on or off).
-          const zd = { at: f && f.builtAt, list, feats: [], areas: [] };
+          const zd = { at: f && f.builtAt, list, feats: [], areas: [], ...(failed ? { failed: true } : {}) };
           roadData.set(z.id, zd);
           drawRoads();
           done();   // the next zone's trails or roads can start
@@ -10626,14 +10637,19 @@ out tags center qt;`;
     roadFeats: () => [...roadData.values()].filter(Boolean).flatMap((z) => z.feats || []),   // gates, barriers, bridges (Shuttle)
     // For Moto's route check (moto.js): the forest roads, gates and motor vehicle closures along a route (small boxes
     // along it, at most 10 zones), and the wildfire closures (both fire files, read whether or not Wildfires is on).
+    // .failed: a part didn't download (no signal) or wasn't read (more than 10 areas): the check says so, never "none" (J2)
     roadsAlong: (boxes) => caIndexLoad().then(() => {
       const zs = ZONES.filter((z) => boxes.some((b) => z.bounds.intersects(b)));
       caZonesIn(boxes).forEach((z) => { if (!zs.includes(z)) zs.push(z); });
-      return Promise.all(zs.slice(0, 10).map(roadZone));
-    }).then((l) => l.filter(Boolean)),
-    firesNow: () => Promise.all([nightly("fires.json"), nightly("fires-ca.json")]).then((fs) => fs.filter((f) => f && f.v === 1).flatMap((f) =>
+      return Promise.all(zs.slice(0, 10).map(roadZone)).then((l) => {
+        const out = l.filter(Boolean);
+        if (caIndex.failed || zs.length > 10 || l.some((z) => !z || z.failed)) out.failed = true;
+        return out;
+      });
+    }),
+    firesNow: () => Promise.all([nightly("fires.json"), nightly("fires-ca.json")]).then((fs) => { const out = fs.filter((f) => f && f.v === 1).flatMap((f) =>
       [...withRings(f.restr).map((a) => ({ ...a, what: a.kind === "ohv" || a.kind === "ban" || a.kind === "frestr" ? a.kind : "restr" })), ...withRings(f.evac).map((a) => ({ ...a, what: a.kind === "alert" ? "alert" : "order" })),
-        ...withRings(f.perims).map((a) => ({ ...a, what: a.src === "m3" ? "m3" : "perim" }))].map((a) => ({ ...a, label: FIRE_STYLE[a.what].label })))),
+        ...withRings(f.perims).map((a) => ({ ...a, what: a.src === "m3" ? "m3" : "perim" }))].map((a) => ({ ...a, label: FIRE_STYLE[a.what].label }))); if (nightlyFail.has("fires.json") || nightlyFail.has("fires-ca.json")) out.failed = true; return out; }),   // what loaded is used; .failed says the rest wasn't read
     load: () => { const v = map.getBounds(); ZONES.filter((z) => z.bounds.intersects(v)).forEach((z) => { loadZoneTrails(z); roadZone(z); }); caIndexLoad().then(() => caZonesIn([v]).forEach((z) => { loadZoneTrails(z); roadZone(z); })); } };
   // Where to ride today (status.js): the zones, nightly files, ridden trails and where you are.
   // zonesNear: the home zones within km of c, plus (outside the home regions) the Canada map chunks there.

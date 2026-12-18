@@ -354,6 +354,8 @@ dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color:
 .mt-mapkey .mt-keybox i.d { width: 10px; border-radius: 50%; }
 .mt-mapkey .mt-keybox .tf-pin.mt-kpin { display: inline-grid; width: 18px; height: 18px; border-radius: 5px; border-width: 1.5px; margin-right: 6px; vertical-align: -4px; box-shadow: 0 0 0 1px #0002; cursor: inherit; }
 .mt-mapkey .mt-keybox .tf-pin.mt-kpin > svg { width: 11px; height: 11px; }
+.mt-layer .tf-pin.mt-kpin { flex: none; display: inline-grid; width: 22px; height: 22px; border-radius: 6px; box-shadow: 0 0 0 1px #0002; cursor: inherit; }
+.mt-layer .tf-pin.mt-kpin > svg { width: 13px; height: 13px; }
 .mapwrap.is3d .mt-mapkey { margin-bottom: 46px; }
 /* The stops in the app's one pin look (line-icons.js tfPin, alex 2026-12-02): a rounded square, white edge, white line icon. */
 .mt-pin { position: relative; box-sizing: border-box; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 8px; border: 2px solid #fff; display: grid; place-items: center; color: #fff; font: 800 13px/1 system-ui, sans-serif; box-shadow: 0 1px 4px #0008; cursor: pointer; }
@@ -892,18 +894,25 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     ptLayer.clearLayers(); pts3d = [];
     if (!isMoto()) { sync3d(); toNative(); return; }   // left Moto: a native map still open clears its stops and roads (native-moto.js)
     const z = map.getZoom(), b = map.getBounds().pad(0.15);
-    // Pins that would sit on each other wait for a closer zoom (alex 2026-11-05, "see if anything else is too crowded":
-    // campsites piled up around Squamish, the 3D map too). Fuel first, then campsites, hot springs, shops, ferries.
-    const room = [], GAP = 24;
+    // Pins close together sit side by side, three or more as one pin with their count (pin-spread.js), on every map:
+    // close up, none is left out any more (ADV bug hunt K4, 2026-12-17: a campsite beside a gas station vanished; alex
+    // 2026-12-13 "if their is more you can separate them when we zoom closer"). Fuel first, then campsites, hot springs...
+    // Zoomed out (under 11) crowded ones still wait for a closer zoom, as before (hundreds of pins there cost a tenth
+    // of a second per move: speed rule); from 11 every pin is drawn and laid out.
+    const room = [], GAP = z < 11 ? 24 : 0;
     const put = (k, p) => {
       if (!b.contains([p[0], p[1]])) return;
       if (k === "camp" && window.tfHiddenPlace && window.tfHiddenPlace({ n: p[2], lat: p[0], lon: p[1] })) return;   // hidden-places.js (Tom's Hut)
-      pts3d.push({ k, p });   // the 3D map leaves out its own crowded ones (pts3dData), from its own view
-      const q = map.latLngToContainerPoint([p[0], p[1]]);
-      if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
-      room.push(q);
+      pts3d.push({ k, p });
+      if (GAP) {
+        const q = map.latLngToContainerPoint([p[0], p[1]]);
+        if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
+        room.push(q);
+      }
       // tfSub: what it is, for its card on the phones' native 3D map (native-pins.js).
-      const m = L.marker([p[0], p[1]], { pane: "moto", icon: ICONS[k], keyboard: false, title: p[2] || PT[k].name, tfSub: PT[k].name, opacity: k === "road" ? p[3] : 1 });
+      // a rider report's title is its own sentence: in the app's language for the native 3D card (K7, 2026-12-17)
+      const ttl = p[2] && k === "road" && window.tfLang && window.tfLang.t ? window.tfLang.t(p[2]) : p[2];
+      const m = L.marker([p[0], p[1]], { pane: "moto", icon: ICONS[k], keyboard: false, title: ttl || PT[k].name, tfSub: PT[k].name, opacity: k === "road" ? p[3] : 1 });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); openPoint(k, p); });
       ptLayer.addLayer(m);
     };
@@ -937,7 +946,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // ---------- fuel range ----------
   let you = null;   // { lat, lon } from the map's location dot
   { const y = window.tfYouNow ? window.tfYouNow() : null; if (y) you = { lat: y.lat, lon: y.lon }; }   // a dot found before Moto loaded
-  window.addEventListener("tf:you", (e) => { you = { lat: e.detail.lat, lon: e.detail.lon }; if (isMoto()) { drawRange(); if (!spot || spot.how === "centre") renderNear(); } });
+  let youT = 0;   // when the dot's fix came (Send my location says it)
+  window.addEventListener("tf:you", (e) => { you = { lat: e.detail.lat, lon: e.detail.lon }; youT = Date.now(); if (isMoto()) { drawRange(); if (!spot || spot.how === "centre") renderNear(); } });
   function drawRange() {
     rangeLayer.clearLayers();
     if (!isMoto() || !shown.has("range") || !bike()) return;
@@ -946,7 +956,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const r = usable(cur()) * 1000;
     rangeLayer.addLayer(L.circle(from, { renderer: lineRenderer, radius: r, color: "#1971c2", weight: 2.5, dashArray: "8 7", fill: false, interactive: false }));
     rangeLayer.addLayer(L.marker(L.latLng(from[0] + r / 111320, from[1]), { pane: "moto", interactive: false, keyboard: false,
-      icon: L.divIcon({ className: "", html: `<div class="mt-mud" style="color:#1971c2;text-shadow:0 0 3px #fff,0 0 3px #fff">⛽ ${usable(cur())} km</div>`, iconSize: [0, 0] }) }));
+      icon: L.divIcon({ className: "", html: `<div class="mt-mud" style="color:#1971c2;text-shadow:0 0 3px #fff,0 0 3px #fff">${window.tfLine ? window.tfLine("⛽", 14) : ""} ${usable(cur())} km</div>`, iconSize: [0, 0] }) }));
   }
 
   // ---------- dirt today (the card) ----------
@@ -1017,15 +1027,19 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const el = $("mtNow"), at = spot || (you ? { lat: you.lat, lon: you.lon } : (() => { const c = map.getCenter(); return { lat: c.lat, lon: c.lng }; })());
     const c = [+(Math.round(at.lat / 0.05) * 0.05).toFixed(3), +(Math.round(at.lon / 0.05) * 0.05).toFixed(3)];
     const my = ++nowSeq;
+    const place = spot && spot.how !== "centre" ? "At the spot you picked" : !spot && you ? "Near you" : "At the map's centre";
     const w = await weatherCard(c);
     if (my !== nowSeq) return;   // a slow answer for an earlier spot never lands over a later one (ADV bug hunt M4, 2026-12-11)
     const m = mudOf(w), t = mudOf(w, true);
     if (!m) { el.innerHTML = `<span>${svg(IC.drop, 16)} Dirt today: no forecast right now</span>`; return; }
     const [label, color, what] = MUD[m.k];
+    // where it is for and when the forecast was read, next to the value (rule 9; ADV bug hunt K6, 2026-12-17)
+    const got = (cardCache.get(c.join(",")) || {}).at || Date.now();
+    const asOf = `<span class="mt-note">${place} · forecast read ${new Date(got).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>`;
     el.innerHTML = `<span><i class="mt-light" style="--c:${color}"></i><b>Dirt today: ${esc(label)}</b></span><span>${esc(what)}</span>
       <span>${m.r24 >= 0.5 ? `${m.r24.toFixed(0)} mm of ${m.t != null && m.t <= 0 ? "rain or snow (as water)" : "rain"} in 24 h` : m.r72 >= 0.5 ? `${m.r72.toFixed(0)} mm in 3 days` : "No rain in 3 days"}${m.t != null ? ` · ${Math.round(m.t)}°C` : ""}</span>
       ${t ? `<span>Tomorrow: <i class="mt-light" style="--c:${MUD[t.k][1]}"></i>${esc(MUD[t.k][0])}</span>` : ""}
-      ${window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml(w, { cls: "mt-note" }) : ""}${w.soilOne ? `<span class="mt-note">Soil moisture: Open-Meteo's best-match model only (the three models don't give it), estimate.</span>` : ""}`;
+      ${asOf}${window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml(w, { cls: "mt-note" }) : ""}${w.soilOne ? `<span class="mt-note">Soil moisture: Open-Meteo's best-match model only (the three models don't give it), estimate.</span>` : ""}`;
     if (window.tfWx && window.tfWx.dropRepeats) window.tfWx.dropRepeats($("motoPane"));   // Today card's same notes (T3)
   }
 
@@ -1296,6 +1310,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     return out;
   }
   const goLink = (lat, lon) => `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)},${lon.toFixed(5)}`;
+  // A road in a closed place: its fit badge goes grey with the rule's words, never green (K3). Stays once set.
+  function closedBadge(el, words) {
+    const b = el.querySelector(".mt-badge");
+    if (!b) return;
+    b.dataset.closed = "1"; b.style.setProperty("--c", "#868e96"); b.textContent = words;
+  }
   async function renderSpot() {
     const el = $("mtSpot"), s = spot;
     if (!s || s.how === "centre") { el.hidden = true; return; }
@@ -1330,13 +1350,17 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       if (!d) { box.textContent = "Grade from the map's road type only (no details for this road)."; return; }
       const f = fitOf(d.g, cap);
       const badge = el.querySelector(".mt-badge");
-      if (badge) { badge.style.setProperty("--c", FIT[f][1]); badge.textContent = FIT[f][0]; }
+      if (badge && !badge.dataset.closed) { badge.style.setProperty("--c", FIT[f][1]); badge.textContent = FIT[f][0]; }
       const gl2 = badge && badge.parentElement.nextElementSibling;
       if (gl2) gl2.innerHTML = `<b>Grade ${d.g}: ${esc(GRADES[d.g][0])}</b> · ${esc(GRADES[d.g][1])}`;
       const t = d.tags || {};
       const wid = parseFloat(t.width), narrow = cur().sc && ((wid > 0 && wid < SIDECAR_W) || /^(path|footway|cycleway|bridleway|steps)$/.test(t.highway || ""));
       const bits = [...d.why, d.slope ? `steepest about ${Math.round(d.slope)}%` : "", narrow ? `<b style="color:#e03131">likely too narrow for a sidecar (${wid > 0 ? `mapped ${wid} m wide` : "mapped as a path or trail"})</b>` : "", t.ford === "yes" ? "a ford (water crossing)" : "", t.seasonal && t.seasonal !== "no" ? "seasonal road" : "",
         /^(no|private)$/.test(t.motorcycle || t.motor_vehicle || t.access || "") ? `<b style="color:#e03131">closed to motorcycles (${esc(t.motorcycle || t.motor_vehicle || t.access)})</b>` : ""].filter(Boolean);
+      // the bold red facts last, so the plain words before them read as one line in French too (K7, 2026-12-17)
+      bits.sort((x, y) => x.startsWith("<b") - y.startsWith("<b"));
+      // closed to motorcycles: no green "within your bike's grade" leads the card (ADV bug hunt K3, 2026-12-17; rule 13)
+      if (/^(no|private)$/.test(t.motorcycle || t.motor_vehicle || t.access || "")) closedBadge(el, "Closed to motorcycles (OpenStreetMap)");
       box.innerHTML = `${bits.length ? esc("From OpenStreetMap: ").replace(/$/, "") + bits.map((x) => (x.startsWith("<b") ? x : esc(x))).join(", ") + "." : "OpenStreetMap has no surface details for it."}${d.way ? ` <a href="https://www.openstreetmap.org/way/${d.way}" target="_blank" rel="noopener">See it on OpenStreetMap</a>` : ""}`;
       if (d.ften) box.insertAdjacentHTML("afterend", `<p class="mt-note"><b>BC ${esc(d.ften.FILE_TYPE_DESCRIPTION || "road")}</b> ${esc(d.ften.MAP_LABEL || "")}${d.ften.ROAD_SECTION_NAME ? ` (${esc(titleCase(d.ften.ROAD_SECTION_NAME))})` : ""}: ${d.ften.LIFE_CYCLE_STATUS_CODE === "RETIRED" ? "listed as <b>retired</b>, likely no longer maintained, often deactivated" : d.ften.LIFE_CYCLE_STATUS_CODE === "ACTIVE" ? "listed as active (held under a permit, so likely maintained; its condition isn't recorded)" : d.ften.LIFE_CYCLE_STATUS_CODE ? `listed as ${esc(d.ften.LIFE_CYCLE_STATUS_CODE.toLowerCase())}` : "no status listed"}${d.ften.CLIENT_NAME ? `, ${esc(titleCase(d.ften.CLIENT_NAME))}` : ""}. From BC's forest tenure road data (DataBC), which may be out of date.</p>`);
     });
@@ -1353,10 +1377,13 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const stop = el.querySelector("[data-stop]");
     if (stop && no.length) stop.innerHTML = `<div class="mt-warn mt-stop" role="note"><b>Riding restricted here</b>${no.map(({ a, r }) => `<span>${esc(a.n || r.label)}</span><small>${esc(r.text)}</small>`).join("")}<small class="mt-note"><span>Source:</span> <span>${esc([...new Set(no.map((x) => a0src(x.a)))].join("; "))}</span></small><small class="mt-note">The outline may be off by a few metres; the regulations and signs on site decide.</small></div>`;
     const can = el.querySelector("[data-can]");
+    // A closed place leads the card (above): not again here (ADV bug hunt K2, 2026-12-17, as Hunting's T1)
+    const rest = stop && no.length ? rs.filter((x) => x.r.g !== "no") : rs;
+    if (no.length) closedBadge(el, "Riding restricted here");
     can.innerHTML = `<h4>Riding access</h4>
-      ${rs.length ? rs.map(({ a, r }) => `<div class="mt-warn ${r.g === "no" ? "" : r.g === "open" ? "info" : "hard"}"><b>${esc(a.n || r.label)}</b><br>${esc(r.text)}</div>`).join("") : areas.failed ? `<div class="mt-warn hard">Couldn't load the park, reserve and closure outlines (weak or no signal), so this spot wasn't checked.</div>` : `<div class="mt-warn info">No park, reserve or closure mapped here.</div>`}
+      ${!rest.length && rs.length ? `<p class="mt-note">The restriction at the top of this card applies here.</p>` : rest.length ? rest.map(({ a, r }) => `<div class="mt-warn ${r.g === "no" ? "" : r.g === "open" ? "info" : "hard"}"><b>${esc(a.n || r.label)}</b><br>${esc(r.text)}</div>`).join("") : areas.failed ? `<div class="mt-warn hard">Couldn't load the park, reserve and closure outlines (weak or no signal), so this spot wasn't checked.</div>` : `<div class="mt-warn info">No park, reserve or closure mapped here.</div>`}
       <details class="mt-fold"><summary>${esc(P ? P[0] : PROV_NAME[pv] || "Canada")}: riding rules</summary><p>${esc(P ? P[1] : PROV_OTHER)}</p><p class="mt-note">A summary in our own words: rules change, so check the province's current rules.</p>${P && P[2].length ? `<p>${P[2].map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`).join(" · ")}</p>` : ""}</details>`;
-    const land = await crownHtml(s.lat, s.lon, pv);
+    const land = await crownHtml(s.lat, s.lon, pv, no.length > 0);
     if (my !== spotSeq) return;
     if (land) can.querySelector("h4").insertAdjacentHTML("afterend", land);
     const c = await loadCell();
@@ -1391,7 +1418,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const hoursText = (h) => (h === "24/7" ? "24 hours" : String(h).replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, (d) => DAYS[d]).replace(/\s*;\s*/g, ", ").replace(/\b(holidays) off\b/g, "closed on $1").replace(/\boff\b/g, "closed").replace(/-/g, " to ").replace(/(\d) to (\d)/g, "$1-$2"));
   function renderSpotNear(box, s) {
     if (!box) return;
-    const f = nearest(listOf("fuel"), s.lat, s.lon, 2), c = nearest(campsAll(), s.lat, s.lon, 2, 60);
+    // a pin's own card doesn't list the pin itself at 0 m (ADV bug hunt K8, 2026-12-17)
+    const notSelf = (l) => (s.pin ? l.filter(([d]) => d > 0.05) : l).slice(0, 2);
+    const f = notSelf(nearest(listOf("fuel"), s.lat, s.lon, 3)), c = notSelf(nearest(campsAll(), s.lat, s.lon, 3, 60));
     box.innerHTML = (f.length || c.length) ? `<h4>Nearest</h4><ul class="mt-list">${[...f.map((x) => ["fuel", x]), ...c.map((x) => [x[1].rec ? "rec" : "camp", x])].map(([k, [d, p]]) =>
       `<li style="--c:${PT[k].c}"><button type="button" class="mt-go" data-ll="${p[0]},${p[1]}"><b>${PT[k].t} ${esc(p[2] || PT[k].name)}</b><small>${esc(kindLine(k, p))}</small><em>${fmtKm(d)}</em></button></li>`).join("")}</ul>
       <p class="mt-note">As the crow flies.</p>` : "";
@@ -1877,14 +1906,16 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     let from = 0;
     for (let i = 1; i < r.line.length; i++) if (kmBetween(r.line[from], r.line[i]) > 25 || i === r.line.length - 1) { boxes.push(L.latLngBounds(r.line.slice(from, i + 1)).pad(0.1)); from = i; }
     const nav = window.tfNav;
-    const done = (x) => x.then((v) => ({ ok: true, v }), () => ({ ok: false, v: null }));
+    // A part that didn't download (no signal) comes back marked failed: not ok, so the card says what wasn't
+    // checked instead of "No closures… mapped on this route" (ADV bug hunt J2, 2026-12-17). What did come is still used.
+    const done = (x) => x.then((v) => ({ ok: !(v && v.failed), v }), () => ({ ok: false, v: null }));
     const p = Promise.all([
       done(nav && nav.roadsAlong ? nav.roadsAlong(boxes) : Promise.reject()),
       done(window.tfHunt && window.tfHunt.areasIn ? window.tfHunt.areasIn(b.getSouth(), b.getWest(), b.getNorth(), b.getEast()) : Promise.reject()),
       done(nav && nav.firesNow ? nav.firesNow() : Promise.reject()),
     ]).then(([roads, areas, fires]) => ({ roads, areas, fires }));
     closureCache.set(key, p);
-    p.then((d) => { if (!d.roads.ok || !d.fires.ok) setTimeout(() => closureCache.delete(key), 60000); });
+    p.then((d) => { if (!d.roads.ok || !d.areas.ok || !d.fires.ok) setTimeout(() => closureCache.delete(key), 60000); });
     return p;
   }
 
@@ -2048,7 +2079,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const notesP = r.edges ? loadRR().then((R) => (R && R.notesFor ? R.notesFor([...new Set(r.edges.flatMap((e) => e.names || []))], r.line) : [])).catch(() => []) : Promise.resolve([]);
     const nearPoint = (p) => locs.some((q) => kmBetween(q, p) < 0.3);
     const add = (x) => { x.atPoint = !!x.p && nearPoint(x.p); items.push(x); };
-    const zones = d.roads.ok ? d.roads.v : [];
+    const zones = d.roads.v || [];
     // Forest roads with a bad status, in runs of 120 m or more on the route's dirt (a crossing is not a run).
     const bad = zones.flatMap((z) => z.list.filter((w) => ROAD_ST[w.st]));
     if (bad.length) {
@@ -2097,7 +2128,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       }
     };
     const areaList = [];
-    (d.areas.ok ? d.areas.v || [] : []).forEach((a) => {
+    (d.areas.v || []).forEach((a) => {
       if (!AREA_STOP[a.k]) return;
       // A BC motor vehicle closure by its type and dates (mvprFor): a closure in effect stops the route, a hunting or ATV
       // closure in effect is a warning, one out of season or for snowmobiles only is left out.
@@ -2109,7 +2140,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     // The same DataBC closures again in the forest road files (motor-closures.json): one the Hunting outlines already have
     // (same name, read above with its type and dates) is left out; the others by their type when the file has it
     // (build-roads.mjs, from 2026-12-14) and their dates (code review 2026-12-14: these still closed Elephant Hills).
-    const mvNames = new Set((d.areas.ok ? d.areas.v || [] : []).filter((a) => a.k === "mvpr" && t0mv(a)).map((a) => String(a.n || "").toLowerCase()));
+    const mvNames = new Set((d.areas.v || []).filter((a) => a.k === "mvpr" && t0mv(a)).map((a) => String(a.n || "").toLowerCase()));
     zones.forEach((z) => (z.areas || []).filter((a) => a.type === "mv").forEach((a) => {
       const m0 = a.m || {}, n = m0.n || m0.name || "";
       if (n && mvNames.has(n.toLowerCase())) return;
@@ -2123,7 +2154,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       areaHit(a.rings, box, (s, q) => { if (!s.dirt && !q.dirt) return; add({ type: "area", stop: !a.warn, label: `${a.label}${a.n ? `: ${a.n}` : ""}`, p: q.p, a: s.i, b: q.i }); });
     });
     // Wildfires.
-    (d.fires.ok ? d.fires.v || [] : []).forEach((a) => {
+    (d.fires.v || []).forEach((a) => {
       if (!a.rings || !a.rings.length) return;
       const box = L.latLngBounds(a.rings[0]);
       if (!box.intersects(L.latLngBounds(r.line))) return;
@@ -2256,9 +2287,11 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const warnHtml = (x) => `<div class="mt-warn hard">${esc(dot(x.label))} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`;
     h += warns.slice(0, 6).map(warnHtml).join("") + sites.map(warnHtml).join("") + riders.slice(0, 6).map(warnHtml).join("");
     if (riders.length > 6) h += `<p class="mt-note">${riders.length - 6} more rider road reports on this route: see the map.</p>`;
-    if (!stops.length && !warns.length && !riders.length && !sites.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
+    // Something didn't load: never the all-clear line, but what wasn't checked (ADV bug hunt J2, 2026-12-17)
+    if (c.failed.length) h += `<div class="mt-warn hard"><b>Not fully checked:</b> couldn't read ${esc(c.failed.join(", "))} for all of this route (weak or no signal, or a very long route). Closures there may be missing from this card.</div>`;
+    else if (!stops.length && !warns.length && !riders.length && !sites.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
     if (avoidMine.length) h += `<p class="mt-note">You chose to go around ${avoidMine.length} spot${avoidMine.length === 1 ? "" : "s"}. <button type="button" class="mt-link" data-r="unavoid">Stop going around them</button></p>`;
-    h += `<p class="mt-note">${r.offline ? "Checked with what is saved on this phone (no signal)" : "Checked"}: forest road status and gates (BC and Alberta from the government and OpenStreetMap, the rest of Canada from OpenStreetMap), motor vehicle closures, reserves, wildfire closures and evacuations, and every province's 511 (highway closures, washouts, bridges out, incidents, roadwork, winter road conditions), checked again every 10 minutes while this route is open${c.at ? ` (last ${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : ""}.${c.failed.length ? ` <b>Couldn't load ${esc(c.failed.join(", "))}</b>: try again with signal.` : ""} Gates and washouts change faster than any map.</p>`;
+    h += `<p class="mt-note">${r.offline ? "Checked with what is saved on this phone (no signal)" : "Checked"}: forest road status and gates (BC and Alberta from the government and OpenStreetMap, the rest of Canada from OpenStreetMap), motor vehicle closures, reserves, wildfire closures and evacuations, and every province's 511 (highway closures, washouts, bridges out, incidents, roadwork, winter road conditions), checked again every 10 minutes while this route is open${c.at ? ` (last ${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : ""}.${c.failed.length ? " It checks again with signal." : ""} Gates and washouts change faster than any map.</p>`;
     h += old511Html(c);
     if (c.riders) h += `<p class="mt-note">Rider road reports from the last 30 days are included: reported by riders, may be out of date.${useToday && !r.file ? " The route goes around washouts, locked gates and snow reported in the last 7 days." : ""}</p>`;
     if (!useToday && !r.file) h += `<p class="mt-note">Today's road conditions are off: the route goes around lasting closures only (forest road status, gates, barriers, bridges out, no-motor areas). Today's 511 events, fire closures, seasonal snow and rider reports are listed, not gone around.</p>`;
@@ -2513,16 +2546,30 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const nr = await routeAny(locs, r.excl || [], null).catch(() => null);
     if (!nr || route !== r) return null;
     nr.name = r.name; nr.nameOf = r.nameOf; nr.checking = !nr.offline && navigator.onLine;
+    // what the plan went around still holds (the same points are left out): its list stays on the card (G hunt J12)
+    if (r.avoided && r.avoided.length && !(nr.avoided && nr.avoided.length)) nr.avoided = r.avoided.slice();
     route = nr;
     drawRoute(); renderRoute();
     // The new way is checked for closures too, as a planned route is (it said "Couldn't check the closures": R1).
-    if (!nr.offline) edgesOf(nr.line, nr.legAt, locs).then(async (ed) => {
-      if (route !== nr || ed.line !== nr.line) return;
-      nr.edges = ed.edges; renderRoute();
-      nr.closures = await closuresOf(nr, locs).catch(() => null);
-      if (route === nr) { nr.checking = false; renderRoute(); }
-    }, () => { nr.checking = false; if (route === nr) renderRoute(); });
-    else closuresOf(nr, locs).then((c) => { if (route === nr) { nr.closures = c; renderRoute(); } }, () => {});
+    // The surfaces come back on a line of their own (edgesOf always builds a new one): it takes that line, as
+    // buildRoute does, instead of stopping there, which left "Checking closures…" up for the rest of the ride and the
+    // new way never checked (ADV bug hunt J1, 2026-12-17).
+    const check = async () => {
+      if (route !== nr) return;
+      const c = await closuresOf(nr, locs).catch(() => null);
+      nr.checking = false;
+      if (route !== nr) return;
+      if (c) nr.closures = c;
+      renderRoute(); scCheck();
+    };
+    if (!nr.offline) edgesOf(nr.line, nr.legAt, locs).then((ed) => {
+      if (route !== nr) return;
+      // The ride follows the line it was given: it never moves under the rider (scCheck's rule). Surfaces read on another
+      // line are left out; the closures are checked on this one (review of the ADV bug hunt, 2026-12-17).
+      if (ed.line === nr.line) { nr.edges = ed.edges; renderRoute(); }
+      return check();
+    }, check);
+    else check();
     return { lines: [nr.line], name: nr.name || "your route", parts: nr.parts.map((x) => ({ ...x })) };
   }
 
@@ -2717,8 +2764,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       fileEdges(rr, at);
       drawRoute(); renderRoute();
       rr.closures = await closuresOf(rr, []).catch(() => null);
-      if (my === routeSeq && route === rr) { rr.checking = false; renderRoute(); }
-    }).catch(() => { rr.checking = false; if (!rr.edges) rr.noSurf = "off"; if (route === rr) renderRoute(); });
+      // a sidecar switched while the file was checked is applied now, as for a saved route (ADV bug hunt J10, 2026-12-17)
+      if (my === routeSeq && route === rr) { rr.checking = false; renderRoute(); scCheck(); }
+    }).catch(() => { rr.checking = false; if (!rr.edges) rr.noSurf = "off"; if (route === rr) { renderRoute(); scCheck(); } });
   }
 
   // ---------- riding ----------
@@ -2726,10 +2774,10 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // your bike, then the gas: the next station on the route (or the nearest one) and what's left in the tank.
   let fill = store.get("motoFill", null);   // { km: ridden since the last fill-up, at }
   let lastP = null, rideRoad = { at: 0, name: "", g: 0 };
-  function rideInfo(p, speed) {
+  function rideInfo(p, speed, acc) {
     const b = cur();
     if (lastP && fill) { const d = kmBetween(lastP, p); if (d < 5) fill.km += d; }
-    noteMove(p);
+    noteMove(p, acc);
     lastP = p;
     if (fill && Date.now() - (rideInfo.saved || 0) > 30000) { store.set("motoFill", fill); rideInfo.saved = Date.now(); }
     if (Date.now() - rideRoad.at > 4000) {
@@ -2752,7 +2800,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const left = fill ? Math.round(rangeOf(b) - fill.km) : null;
     const low = left != null && next && left < next.km * 1.15;
     const f = rideRoad.g > 1 ? fitOf(rideRoad.g, capOf(b)) : null;
-    const sub = [f ? `<b>${esc(FIT[f][0])}</b>` : "", next ? `⛽ ${esc(next.name || "gas")} ${fmtKm(next.km)}${next.straight ? " away" : " on the route"}` : "", left != null ? `about ${Math.max(0, left)} km in the tank` : ""].filter(Boolean).join(" · ");
+    const sub = [f ? `<b>${esc(FIT[f][0])}</b>` : "", next ? `${window.tfLine ? window.tfLine("⛽", 14) : ""} ${esc(next.name || "gas")} ${fmtKm(next.km)}${next.straight ? " away" : " on the route"}` : "", left != null ? `about ${Math.max(0, left)} km in the tank` : ""].filter(Boolean).join(" · ");
     return { name: rideRoad.name, sub: low ? `<b>Low fuel:</b> ${sub}` : sub, color: low ? "#e03131" : f === "no" ? "#e03131" : f === "hard" ? "#f08c00" : ACC };
   }
   function filledUp() { fill = { km: 0, at: Date.now() }; store.set("motoFill", fill); hint(`Tank full: about ${rangeOf(cur())} km to go. The ride bar counts it down.`); }
@@ -2817,7 +2865,10 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const z = map.getZoom(), list = $("mtLayerList");
     if (list) list.innerHTML = GROUPS.map((g) => `<p class="mt-group">${esc(g)}</p>` + Object.entries(LAYERS).filter(([, l]) => l.g === g).map(([k, l]) => {
       const ic = l.icon[1] === "dot" ? `border-radius:50%;background:${l.icon[0]};width:14px;height:14px;margin:4px` : l.icon[1] === "ring" ? `border-radius:50%;border:2px dashed ${l.icon[0]}` : l.icon[1] === "line" ? `background:linear-gradient(90deg,#2f9e44 33%,#f08c00 33% 66%,#e03131 66%);height:6px;margin-top:8px` : `background:${l.icon[0]}55;border:2px solid ${l.icon[0]}`;
-      return `<label class="mt-layer"><i class="mt-ic" style="${ic}"></i><span><b>${esc(l.label)}</b><small>${esc(l.sub)}${l.minZoom && z < l.minZoom ? " · zoom in" : ""}</small></span><input type="checkbox" class="mt-sw" data-layer="${k}"${shown.has(k) ? " checked" : ""}></label>`;
+      // stops and rider reports: the app's pin, as on the map and in the Key, not a plain dot (ADV bug hunt K9, 2026-12-17)
+      const pk = l.icon[1] === "dot" ? (k === "reports" ? "road" : k) : "";
+      const pin = pk && PT[pk] && window.tfPin && window.tfLine ? window.tfPin(window.tfLine(PT[pk].t, 11), { c: PT[pk].c, size: "sm", cls: "mt-kpin" }) : "";
+      return `<label class="mt-layer">${pin || `<i class="mt-ic" style="${ic}"></i>`}<span><b>${esc(l.label)}</b><small>${esc(l.sub)}${l.minZoom && z < l.minZoom ? " · zoom in" : ""}</small></span><input type="checkbox" class="mt-sw" data-layer="${k}"${shown.has(k) ? " checked" : ""}></label>`;
     }).join("")).join("");
     zoomNote();
   }
@@ -2917,8 +2968,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       if (!g.getSource("mt-pts")) {
         g.addSource("mt-pts", { type: "geojson", data: pdata });
         // Each stop as its pin (line-icons.js tfPinCanvas, the flat map's look: alex 2026-12-02), or a dot as before.
-        if (pinPics(g)) g.addLayer({ id: "mt-pts", type: "symbol", source: "mt-pts", layout: { "icon-image": ["concat", "mt-pin-", ["get", "k"]], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": ["coalesce", ["get", "o"], 1] } });
+        if (pinPics(g)) g.addLayer({ id: "mt-pts", type: "symbol", source: "mt-pts", layout: { "icon-image": ["concat", "mt-pin-", ["get", "k"]], "icon-offset": ["get", "io"], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": ["coalesce", ["get", "o"], 1] } });
         else g.addLayer({ id: "mt-pts", type: "circle", source: "mt-pts", paint: { "circle-color": ["get", "c"], "circle-opacity": ["coalesce", ["get", "o"], 1], "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "viewport" } });
+        if (pinsLayer3(g)) g.getSource("mt-pts").setData(pts3dData(g, on));   // every pin now, laid out by map3d.js (K4)
       } else g.getSource("mt-pts").setData(pdata);
     };
     if (g.style && (g.style._loaded || g.isStyleLoaded())) apply();
@@ -2939,13 +2991,29 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   }
   // The stops on the 3D map, one dot per spot of the screen: tilted, the far ground holds many dots in little room (alex
   // 2026-11-05, "see if anything else is too crowded": green campsite dots all over the mountains past Squamish).
+  // The web 3D map's pins come apart as the flat map's do (map3d.js lays them out: tf3dExtPins, as Fishing's): side by
+  // side, or in a count pin (ADV bug hunt K4). The plain-dot stand-in (no pin pictures) still leaves out crowded dots.
+  let spread3 = {};
+  const pin3dId = (x) => `${x.k}:${(+x.p[0]).toFixed(5)},${(+x.p[1]).toFixed(5)}`;
+  const pinsLayer3 = (g) => !!(g && g.getLayer("mt-pts") && g.getLayer("mt-pts").type === "symbol");
+  window.tf3dExtPins = window.tf3dExtPins || {};
+  window.tf3dExtPins.moto = {
+    source: "mt-pts",
+    list: () => (isMoto() && pinsLayer3(gl3) && gl3.getZoom() >= 10 ? pts3d.map((x) => ({ id: pin3dId(x), c: [x.p[1], x.p[0]], s: window.tfPinMin || 28 })) : []),
+    set: (st) => { spread3 = st || {}; const src = gl3 && isMoto() && gl3.getSource("mt-pts"); if (src) src.setData(pts3dData(gl3, true)); },
+  };
   function pts3dData(g, on) {
-    const room = [], GAP = 34, feats = [];   // 34: room for the pins (28 px and their dark ring) that replaced the 18 px dots
+    // (zoomed out, crowded ones still wait for a closer zoom, as on the flat map: speed)
+    const room = [], GAP = 34, feats = [], pins = pinsLayer3(g) && g.getZoom() >= 10;   // 34: room for the 28 px pins and their dark ring
     if (on) pts3d.forEach((x, n) => {
-      const q = g.project([x.p[1], x.p[0]]);
-      if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
-      room.push(q);
-      feats.push({ type: "Feature", properties: { n, c: PT[x.k].c, k: x.k, o: x.k === "road" ? x.p[3] : 1 }, geometry: { type: "Point", coordinates: [x.p[1], x.p[0]] } });
+      let o = [0, 0];
+      if (pins) { const st = spread3[pin3dId(x)]; if (st && st.hide) return; if (st) o = [st.dx || 0, st.dy || 0]; }
+      else {
+        const q = g.project([x.p[1], x.p[0]]);
+        if (room.some((r) => Math.abs(r.x - q.x) < GAP && Math.abs(r.y - q.y) < GAP)) return;
+        room.push(q);
+      }
+      feats.push({ type: "Feature", properties: { n, c: PT[x.k].c, k: x.k, o: x.k === "road" ? x.p[3] : 1, io: o }, geometry: { type: "Point", coordinates: [x.p[1], x.p[0]] } });
     });
     return { type: "FeatureCollection", features: feats };
   }
@@ -3138,8 +3206,11 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     private: "Private land: riding or camping off the public road needs the owner's permission.",
     lease: "Leased Crown land: someone holds a lease here. Camping or riding off the road may need the leaseholder's permission.",
   };
-  async function crownHtml(lat, lon, pv) {
+  // closed: the spot is inside a reserve, park or closure (its rule leads the card): no green, no "usually permitted"
+  // under it, only that the area's rule applies (ADV bug hunt K1, 2026-12-17; rule 13, closed means closed).
+  async function crownHtml(lat, lon, pv, closed) {
     const x = window.tfCrown && window.tfCrown.has(pv) ? await window.tfCrown.at(lat, lon, pv).catch(() => null) : null;
+    if (x && closed && x.k === "crown") return `<div class="mt-warn"><b>${esc(x.t)}</b><br>Public land, inside the restricted area above: its rule applies here.</div>`;
     return x ? `<div class="mt-warn ${x.k === "crown" ? "ok" : x.k === "private" || x.k === "lease" ? "hard" : ""}"><b>${esc(x.t)}</b><br>${esc(CROWN_SAY[x.k] || x.d)}</div>` : "";
   }
 
@@ -3156,7 +3227,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       const w = Math.floor(b.getWest() / s), e = Math.floor(b.getEast() / s);
       for (const [x0, x1] of runs) {
         if (x1 < w || x0 > e) continue;
-        cellLayer.addLayer(L.rectangle([[a * s, Math.max(x0, w) * s], [(a + 1) * s, (Math.min(x1, e) + 1) * s]], { renderer: rulesRenderer, weight: 0, fillColor: "#4c6ef5", fillOpacity: 0.22, interactive: false }));
+        cellLayer.addLayer(L.rectangle([[a * s, Math.max(x0, w) * s], [(a + 1) * s, (Math.min(x1, e) + 1) * s]], { renderer: rulesRenderer, weight: 0, fillColor: "#4c6ef5", fillOpacity: 0.22, interactive: false, fill3d: true }));
       }
     }
   }
@@ -3298,7 +3369,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // contact with where you are. A web app can't send the text by itself, and phones pause it when the screen locks:
   // the card says so, and points to Crash Detection and satellite messengers for the real thing.
   let safe = store.get("motoSafe", { on: false, mins: 30, name: "", phone: "" });
-  let moveAt = Date.now(), moveP = null, alarm = null, alarmEnd = null, alarmNative = false, safeTimer = 0;
+  let moveAt = Date.now(), moveP = null, moveT = 0, fixP = null, rideOnAt = 0, alarm = null, alarmEnd = null, alarmNative = false, safeTimer = 0;
   function renderSafe() {
     document.dispatchEvent(new Event("tf:motosafe"));   // the Ride page's row (index.html)
     const el = $("mtSafeRow"); if (!el) return;
@@ -3325,10 +3396,16 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     // The live position first: moveP is the last spot the check-in alarm saw while recording, and it stayed after the
     // ride ended, so the text could carry where the last ride stopped with today's time (ADV bug hunt R3, 2026-12-11).
     // While a ride records, its own fixes (moveP) are the live ones: the map dot may be off or stale then.
+    // The time said is the fix's own, and an old one says so: the dot from before the phone was locked, or location
+    // turned off since (the map's dot is read now, tfYouNow), was sent stamped with the time now (ADV bug hunt J4).
     const riding = window.tfRide && window.tfRide.riding();
-    const p = riding && moveP ? moveP : you ? [you.lat, you.lon] : null;
+    const y = window.tfYouNow ? window.tfYouNow() : you;
+    const fromRide = riding && fixP && moveT;
+    const p = fromRide ? fixP : y ? [y.lat, y.lon] : null;
     if (!p) return null;
-    return `My location (Trail Finder, ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}): https://maps.google.com/?q=${p[0].toFixed(5)},${p[1].toFixed(5)}`;
+    const at = fromRide ? moveT : youT, old = !at || Date.now() - at > 2 * 60e3;
+    const hm = at ? `, ${new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
+    return `${old ? "My last known location" : "My location"} (Trail Finder${hm}): https://maps.google.com/?q=${p[0].toFixed(5)},${p[1].toFixed(5)}`;
   };
   const smsHref = (to, body) => `sms:${to}${/iPhone|iPad|Mac/.test(navigator.userAgent) ? "&" : "?"}body=${encodeURIComponent(body)}`;
   async function sendWhere(help) {
@@ -3356,9 +3433,18 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (document.hidden && fixAt < hiddenAt) return true;
     return backAt > fixAt && now - backAt < 30e3;
   };
-  function noteMove(p) {
+  // A weak fix (over 100 m) neither counts as moving nor becomes the spot that is sent, and a move must be more than
+  // the two fixes' own error, as the phones' engines do (ADV bug hunt J6, 2026-12-17: GPS drift kept the website's alarm
+  // from ringing).
+  let moveAcc = 0;
+  function noteMove(p, acc) {
+    const a = isFinite(acc) && acc > 0 ? acc : 0;
     fixAt = Date.now();
-    if (!moveP || kmBetween(moveP, p) > 0.08) { moveP = p; moveAt = Date.now(); if (alarm && alarmEnd && !alarmNative) alarmEnd(true); }   // riding again: the page's own alarm stops, counting or past an unanswered no-connection screen, as the phone's engine does (R4)
+    // A weak fix still counts as moving when it is farther than both fixes' error (riding under cover for half an hour
+    // must not ring), but it is never the spot that is sent.
+    if (a > 100) { if (moveP && kmBetween(moveP, p) * 1000 > Math.max(80, a + moveAcc)) { moveAt = Date.now(); if (alarm && alarmEnd && !alarmNative) alarmEnd(true); } return; }
+    moveT = Date.now(); fixP = p;
+    if (!moveP || kmBetween(moveP, p) * 1000 > Math.max(80, a + moveAcc)) { moveP = p; moveAcc = a; moveAt = Date.now(); if (alarm && alarmEnd && !alarmNative) alarmEnd(true); }   // riding again: the page's own alarm stops, counting or past an unanswered no-connection screen, as the phone's engine does (R4)
     else moveP = moveP || p;
   }
   // In the phone apps the alarm is also a notification set on the phone itself (Capacitor LocalNotifications, already in
@@ -3388,7 +3474,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const tr = (t) => (window.tfLang && window.tfLang.t ? window.tfLang.t(t) : t);
     return Promise.resolve(NA({ mins: want, reset, title: tr("Are you OK?"), body: tr(`You haven't moved for ${safe.mins} minutes. Open Trail Finder to answer or to text your contact.`) })).then((r) => {
       if (my < naSeq) return;
-      if (want && r && !r.mins) { naOff = true; return; }
+      // (not in the first 20 s of a ride: the engine may still wait on the location question, and the whole ride would
+      // fall back to the page's own alarm: review of the ADV bug hunt, 2026-12-17)
+      if (want && r && !r.mins) { if (Date.now() - rideOnAt > 20e3) naOff = true; return; }
       if (r && r.ringing && want && !alarm) ring();
       else if (r && !r.ringing && alarm && alarmEnd && alarmNative) alarmEnd(true);   // the rider moved on: the engine stopped ringing
     }, () => { naOff = true; });
@@ -3429,6 +3517,13 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     });
     return safeBusy;
   }
+  // A ride starts or ends: the last ride's spot is forgotten (it was sent in the first minute of the next one: J5) and the
+  // alarm is set on the phone at once, before the phone is locked (J3, 2026-12-17).
+  window.addEventListener("tf:ride", (e) => {
+    moveP = null; fixP = null; moveT = 0; moveAcc = 0; moveAt = Date.now();
+    if (e.detail && e.detail.on) { rideOnAt = Date.now(); naOff = false; }
+    if (isMoto() && safe.on) watchSafe();
+  });
   function watchSafe() {
     clearInterval(safeTimer); safeTimer = 0;
     if (!safe.on || !isMoto()) { phoneSafe(); nativeSafe(); return; }
@@ -3802,6 +3897,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     safeOn: () => (safe.on ? safe.mins : 0),   // the Ride page's Check-in alarm row (index.html): minutes when on
     naTest: (fn) => { NAtest = fn; naOff = false; return nativeSafe(); },   // the phone test: the app's own alarm engine
     old511Html,
+    closuresTest: (c) => closuresHtml({ avoided: [], closures: c }),   // the phone test: the route check's card for a made-up answer
+    whereTest: () => whereText(),   // the phone test: Send my location's text
     liveTest: (box) => { liveCache.clear(); return roadLive(L.latLngBounds(box)); },   // the phone test: the 511 read for a box, read afresh
     ringTest: (secs) => { if (!alarm) ring(secs); },   // the phone test: the alarm screen with a short wait
     safeTest: (ln, on) => { if (LNtest !== ln) safeAt = 0; LNtest = ln; if (on) safe = { ...safe, ...on }; return phoneSafe(); },   // the phone test: the phone's own notification

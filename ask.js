@@ -1308,11 +1308,15 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     // No start in the words: the route's start already there (a moto trip plans from the end of the last day), or you.
     let ends = { vias: st.vias.slice(), end: st.end };
     if (!st.start && !st.here) {
-      if (now.pts.length) start = { ll: now.pts[0].ll, name: now.pts[0].name || "Your start" };
+      // Only a start placed (still planning, or a trip's next day): a whole route already planned is not this ride's
+      // start, which is then you (ADV bug hunt G10, 2026-12-17).
+      if (now.pts.length === 1) start = { ll: now.pts[0].ll, name: now.pts[0].name || "Your start" };
       else if (at.you) start = { ll: at.c, name: "Where you are" };
       // Only where you're going ("paved ride to Tofino"): the place named is the answer's spot, so the start is you
       // (ADV review 2026-12-08: it said "Say where you start" with the location dot on).
       else if (st.end || st.vias.length) { const y = await youOr(); if (stale()) return true; if (y.you) start = { ll: y.c, name: "Where you are" }; }
+      // location off, a route already planned: its start, as before, rather than asking where you start
+      if (!start && now.pts.length > 1) start = { ll: now.pts[0].ll, name: now.pts[0].name || "Your start" };
     } else if (st.start && !st.end && !st.vias.length && !st.loop && !p.km && !p.hours && now.pts.length === 1 && !st.here) {
       // Only a place, with a start already there: that's where you're going.
       ends = { vias: [], end: st.start };

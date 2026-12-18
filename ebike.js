@@ -80,6 +80,14 @@
     // "Closed now" lead (MTB bug hunt 2026-12-15, L8).
     const shut = window.tfClosures && window.tfClosures.mapped ? window.tfClosures.mapped(tags).find((x) => x.bad) : null;
     if (shut) return r("no", "Closed now", "Closed now on the map, so to e-bikes too.");
+    // Closed now by the land manager (closures.js closedSync, opts.closed): Alberta Parks' Closed status, a Parks Canada
+    // closure bulletin naming the trail, Whistler's alpine winter closure. The line said "Pedal-assist likely OK" under the
+    // card's Closed lead (MTB bug hunt P3, 2026-12-17; rule 13).
+    const CLOSED = { "closed (Alberta Parks)": "Alberta Parks lists this trail as closed now, so to e-bikes too.",
+      "closed (Parks Canada)": "Parks Canada lists this trail as closed now, so to e-bikes too.",
+      "closed for the winter (RMOW)": "Closed for the winter by the Resort Municipality of Whistler, so to e-bikes too." };
+    if (opts.closed) return r("no", "Closed now", CLOSED[opts.closed] || "Closed now, so to e-bikes too.",
+      /Alberta/.test(opts.closed) && opts.ap ? { name: `Alberta Parks trail report, ${opts.ap.area}`, url: opts.ap.url } : /Parks Canada/.test(opts.closed) ? "pc" : /RMOW/.test(opts.closed) ? "alpine" : undefined);
     const tag = ["emtb", "bicycle:electric", "electric_bicycle", "ebike", "e_bike"].find((k) => tags[k]);
     if (tag && tags[tag] === "no") return r("no", "No e-bikes", `Mapped as closed to e-bikes (${tag}=no).`);
     if (tag && OPEN.test(tags[tag])) return r("class1", "E-bikes likely OK", `Mapped as open to e-bikes (${tag}=${tags[tag]}). ${CLASS1}`);

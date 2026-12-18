@@ -2535,9 +2535,12 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       return r;
     },
     async areasIn(s, w, n, e) {
-      try { areas = areas || (await load("areas")).areas; } catch {}
-      if (n - s < 12 && e - w < 20) await loadPv(pvsIn(s, w, n, e));
-      return A().filter((x) => boxHits(x.b, s, w, n, e));
+      let failed = false;
+      try { areas = areas || (await load("areas")).areas; } catch { failed = true; }
+      if (n - s < 12 && e - w < 20) { const pvs = pvsIn(s, w, n, e); await loadPv(pvs); if (pvs.some((k) => !pvGot[k])) failed = true; }
+      const r = A().filter((x) => boxHits(x.b, s, w, n, e));
+      if (failed || !areas) r.failed = true;   // didn't load (no signal): Moto's route check says so, never "none" (ADV bug hunt J2)
+      return r;
     },
     // Ask in plain words (ask.js): this spot's card (zone, what's open, rules) at a place.
     openAt(lat, lon) {
