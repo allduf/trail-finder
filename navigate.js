@@ -888,7 +888,8 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
   const FR = !!(window.tfLang && window.tfLang.lang === "fr" && window.tfLang.say);
   const NATIVE_LANG = NATIVE_VOICE && (CAP.PluginHeaders || []).some((h) => h.name === "TrailGps" && (h.methods || []).some((x) => x.name === "voice"));
   const SAY_FR = FR && (!NATIVE_VOICE || NATIVE_LANG);
-  if (SAY_FR && NATIVE_VOICE) CAP.nativePromise("TrailGps", "voice", { lang: "fr-CA" }).catch(() => {});
+  // Both ways: the phone keeps the last language it was told, so going back to English must say so too (Fable review 2026-12-18).
+  if (NATIVE_LANG) CAP.nativePromise("TrailGps", "voice", { lang: SAY_FR ? "fr-CA" : "en-CA" }).catch(() => {});
   const spoken = (text) => (SAY_FR ? window.tfLang.say(text) : text);
   // Lock screen and Dynamic Island: 90 characters at most, cut between words (French turns are longer).
   const shown = (text) => { const s = FR && window.tfLang.t ? window.tfLang.t(text) : text; return s.length <= 90 ? s : s.slice(0, 89).replace(/\s+\S*$/, "") + "…"; };
