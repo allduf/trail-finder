@@ -30,7 +30,7 @@
   const GROUP = {
     R: "Winter Restricted Area: opens or stays closed each day for artillery fire. Enter only when posted open, with a Winter Permit, photo ID and a park pass.",
     U: "Winter Unrestricted Area: no artillery, but a Winter Permit is still needed (so nobody wanders into a closed area by mistake).",
-    P: "Winter Prohibited Area: closed all winter and illegal to enter. Skier avalanches here could reach the highway, or the snow is kept untouched for avalanche forecasting.",
+    P: "Winter Prohibited Area: closed all winter and illegal to enter. Parks Canada uses these areas for snow study and avalanche control for the highway.",
     S: "Special closure inside a Restricted Area: closed today even if the area around it is open.",
   };
 
