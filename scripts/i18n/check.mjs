@@ -38,11 +38,12 @@ for (const f of WHOLE) {
 // 2026-12-18: the trail card's direction reasons stayed English). A new note needs its line in rules.d/mtb-fr-handoff.js.
 {
   const src = readFileSync(new URL("directions.js", root), "utf8");
-  for (const l of src.split("\n")) {
+  for (const [l] of src.matchAll(/\{[^{}]*\bnote: "[^"]+"[^{}]*\}/g)) {   // an entry may span lines
     const note = (/note: "([^"]+)"/.exec(l) || [])[1], who = (/who: "([^"]+)"/.exec(l) || [])[1], where = (/where: "([^"]+)"/.exec(l) || [])[1];
     if (!note || !who) continue;
     const en = `${note[0].toUpperCase()}${note.slice(1)}, says ${who}${where ? ` (${where})` : ""}.`;
-    n++; if (window.tfLang.t(en) === en) bad.push(`directions.js: "${en}" has no French`);
+    const fr = window.tfLang.t(en);
+    n++; if (fr === en || !fr || fr.includes(note.slice(1))) bad.push(`directions.js: "${en}" has no French`);
   }
 }
 // The data credits page (full French check before launch, 2026-12-18): its source names stayed English in French

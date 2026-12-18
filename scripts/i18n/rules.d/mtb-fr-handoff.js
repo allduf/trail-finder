@@ -151,14 +151,14 @@
   // "Mostly ridden downhill (Cartwright Mountain, Summerland), says Summerland.com (summerland.com)."
   // In front (R.unshift): rules.js's date rules took the lines whose source has a month ("worca.com, October 2025").
   R.unshift([/^(.+), says (.+?)(?: \(([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:, [A-Z][a-z]+ \d{4})?)\))?\.$/, function (m, note, who, where) {
-    var n = MH_NOTE[note]; if (!n) return null;
+    var n = MH_NOTE[note]; if (!n) return m;   // unchanged = no French here: the engine goes on to the other rules
     var w = MH_WHO[who] || who;
     return n + ", selon " + w + (where ? " (" + where.replace(/, ([A-Z][a-z]+) (\d{4})$/, function (x, mo, y) { return ", " + (MH_MON[mo] || mo) + " " + y; }) + ")" : "") + ".";
   }]);
   // ... from OpenStreetMap or official trail data (directions.js SRC_WHY and rules).
   R.push([/^Tagged one-way and (uphill|downhill) on OpenStreetMap\.$/, function (m, d) { return "Étiqueté à sens unique et en " + (d === "uphill" ? "montée" : "descente") + " sur OpenStreetMap."; }]);
   R.push([/^Tagged one-way for bikes on OpenStreetMap, and its name says it's a (climb|descent)\.$/, function (m, d) { return "Étiqueté à sens unique pour les vélos sur OpenStreetMap, et son nom dit que c'est une " + (d === "climb" ? "montée" : "descente") + "."; }]);
-  R.push([/^Tagged one-way for bikes on OpenStreetMap, and it goes (.+)\.$/, "Étiqueté à sens unique pour les vélos sur OpenStreetMap, et il va $1."]);
+  R.push([/^Tagged one-way for bikes on OpenStreetMap, and it goes (up|down) ([\d\s,]+) m\.$/, function (m, d, h) { return "Étiqueté à sens unique pour les vélos sur OpenStreetMap, et il va en " + (d === "up" ? "montée" : "descente") + " sur " + h.replace(/,/g, " ") + " m."; }]);
   R.push([/^Another piece of the same trail(?: \((.+)\))?, joined to this one, is marked that way\.$/, function (m, n) { return "Un autre tronçon du même sentier" + (n ? " (" + n + ")" : "") + ", relié à celui-ci, est indiqué dans ce sens."; }]);
   R.push([/^The Resort Municipality of Whistler's trail data says (“.+”|so)\.$/, function (m, n) { return "Les données de sentiers de la Municipalité de villégiature de Whistler " + (n === "so" ? "le disent." : "disent " + n + "."); }]);
   R.push([/^The Columbia Shuswap Regional District's trail data says (“.+”|so)\.$/, function (m, n) { return "Les données de sentiers du District régional de Columbia Shuswap " + (n === "so" ? "le disent." : "disent " + n + "."); }]);
@@ -176,6 +176,6 @@
     return "(" + f + (b ? "; " + MH_WHY["OpenStreetMap has no condition for it"] : "") + ")";
   }]);
   // The bell's region groups (index.html): "Tout : Calgary & the Rockies" kept the group's English (rules.js "All of").
-  R.unshift([/^All of (.+)$/, function (m, g) { return "Tout : " + tt(g); }]);
+  R.unshift([/^All of (?!area \d+$)(.+)$/, function (m, g) { return "Tout : " + tt(g); }]);
   // The MTB card's weather now (index.html): "Partly cloudy · feels -3°". The weather's "Clear" is "Dégagé" here, not the Clear button.
   R.push([/^(.+) · feels (-?\d+)°$/, function (m, sky, d) { return (sky === "Clear" ? "Dégagé" : tt(sky)) + " · ressenti " + d + "°"; }]);
