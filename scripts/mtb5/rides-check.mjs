@@ -5,11 +5,16 @@ import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { BUILT } from "./card-check.mjs";
 
 export async function pass5RideCheck(h) {
   const { phone, step, SITE, wait, SPORTS } = h;
   if (!SPORTS.includes("mtb")) return;
   const dir = mkdtempSync(join(tmpdir(), "mtb5-rides-"));
+  // The rides here are this check's own. The map behind them shows none of the trails, closures or roads the data jobs
+  // hold today (every built file answers "not there"), so a step and the screen checks after it give the same answer
+  // whatever was built last night (code review 2026-12-18).
+  const ownData = (page) => page.route((u) => /localhost|127\.0\.0\.1/.test(u.hostname) && BUILT.test(u.pathname), (r) => r.fulfill({ status: 404, contentType: "application/json", body: "{}" }));
   // In the page: the saved rides (IndexedDB, the same database as ride.html)
   const putRides = (page, rides, clear) => page.evaluate(async ([rides, clear]) => {
     const db = await new Promise((ok, no) => { const r = indexedDB.open("trail-finder-rides", 1); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -33,6 +38,7 @@ export async function pass5RideCheck(h) {
   // ---------- My rides: import and export ----------
   {
     const p = await phone(), { page } = p;
+    await ownData(page);
     await page.route(/open-meteo/, (r) => r.abort());
     // D5: a ride with a Pause, exported as GPX and imported again, lost the Pause: 4.00 km / 800 s came back as 15.57 km /
     // 2,301 s. D6: and the 500 m the shuttle climbed during the Pause counted as climbing.
@@ -143,6 +149,7 @@ export async function pass5RideCheck(h) {
   // ---------- "Help improve Trail Finder" (share.js) ----------
   {
     const p = await phone(), { page } = p;
+    await ownData(page);
     const rpcs = [];
     let net = true, undo = true;   // false: no signal for share_ride / unshare_ride
     await page.route(/open-meteo/, (r) => r.abort());
@@ -245,6 +252,7 @@ export async function pass5RideCheck(h) {
   // ---------- the map's My rides ----------
   {
     const p = await phone(), { page } = p;
+    await ownData(page);
     // D8: the map's My rides drew one straight line across a Pause (a shuttle between two laps).
     await step(p, "mtbhunt", "Pass 5: the map's My rides draws no line across a Pause", async () => {
       await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });

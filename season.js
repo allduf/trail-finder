@@ -81,7 +81,9 @@
       const k = window.tfRideFiles.kindOf(r);
       // Still only bike rides in mountain biking: another app's type that says neither bike nor one of our sports
       // (a swim, a paddle) counts nowhere, as before.
-      return k !== "mtb" ? (k in SPORTS ? k : null) : !s || s === "mtb" || window.tfRideFiles.isBike(s) !== false ? "mtb" : null;
+      // A bike ride by its type (Strava's "Ride") or by the file's own sport (a GPX's "cycling", or its numeric "1" and
+      // "2", which only isBike's second argument reads: those counted in no sport, code review 2026-12-18).
+      return k !== "mtb" ? (k in SPORTS ? k : null) : !s || s === "mtb" || window.tfRideFiles.isBike(s) !== false || window.tfRideFiles.isBike("", s) === true ? "mtb" : null;
     }
     // Imported rides keep the other app's type ("Run", "Ride"): only bike rides count in mountain biking.
     const bike = window.tfRideFiles && window.tfRideFiles.isBike ? window.tfRideFiles.isBike("", s) : null;

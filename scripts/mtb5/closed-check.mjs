@@ -9,6 +9,7 @@ export async function pass5ClosedCheck(h) {
   const stamp = new Date(Date.now() - 3 * 3600e3).toISOString();
   // What the land managers posted, for every step here. The names are made up; the shapes are the real file's.
   const far = { name: "Test Mountains Park", c: [51.03, -123.05], url: "https://bcparks.ca/" }, lake = { name: "Test Lake Park", c: [50.13, -122.93], url: "https://bcparks.ca/" };
+  const long = { name: "Test Long Valley Park", c: [50.2573, -122.0033], url: "https://bcparks.ca/" };
   const CLOSURES = { v: 1, builtAt: stamp, abAt: stamp, bcAt: stamp, pcAt: stamp, onAt: stamp,
     ab: [{ id: "canmore", name: "Canmore and Area", c: [51.06, -115.35], url: "https://www.albertaparks.ca/", updated: "December 16, 2026", note: "", closures: [],
       trails: [{ n: "Highline", st: "Partially Closed", warn: "Closure (Partial): Fireguard", act: ["bike", "ebike"], url: "https://www.albertaparks.ca/" }] }],
@@ -21,7 +22,13 @@ export async function pass5ClosedCheck(h) {
       { id: 4, title: "Park-use permit required for commercial activity", type: "Park access", closed: false, date: "2024-03-01", desc: "", parks: [lake] },
       { id: 5, title: "Trail washout near the lake", type: "Trail conditions", closed: false, date: day(30), desc: "", parks: [lake] },
       { id: 6, title: "Park re-opened but hazards still exist", type: "Park re-opening", closed: false, date: day(40), desc: "The park is open. Trails impacted by wildfire remain closed and are signed.", parks: [lake] },
-      { id: 7, title: "Drinking water unavailable", type: "Public safety", closed: false, date: day(2), desc: "Showers are closed for the winter season.", parks: [lake] }],
+      { id: 7, title: "Drinking water unavailable", type: "Public safety", closed: false, date: day(2), desc: "Showers are closed for the winter season.", parks: [lake] },
+      // code review, 2026-12-18: closed with a date to reopen; two trails closed in one sentence; a trail named by a
+      // notice of a long park, 43 km from the park's middle point; a closure that isn't about trails
+      { id: 8, title: "The Marmot Creek Trail is closed until further notice and will reopen in spring.", type: "Trail closure", closed: false, date: day(12), desc: "", parks: [far] },
+      { id: 9, title: "Osprey Viewpoint and Upper Tarn trails are closed due to wildfire damage", type: "Wildfire damage", closed: false, date: day(15), desc: "", parks: [far] },
+      { id: 10, title: "Large sections of the Long Valley Test trail remain impassable and closed", type: "Trail conditions", closed: false, date: day(60), desc: "", parks: [long] },
+      { id: 11, title: "Test Cove is closed to sewage discharge by Federal Regulation", type: "Ecosystem protection", closed: false, date: day(1), desc: "", parks: [lake] }],
     pc: [{ park: "Banff National Park", c: [51.178, -115.571], title: "Area Closure: Rundle Rock", url: "https://parks.canada.ca/", date: "2017-07-07" },
       { park: "Banff National Park", c: [51.178, -115.571], title: "Trail Closure: Spray Quarry Trail and Spray River East Trail", url: "https://parks.canada.ca/", date: day(20) }],
     on: [{ park: "Test Provincial Park", c: [45.39, -79.2], kind: "Park Notice", title: "Hemlock Bluff Trail is closed due to flooding.", desc: "", closed: true, url: "https://www.ontarioparks.ca/alerts" },
@@ -80,6 +87,9 @@ export async function pass5ClosedCheck(h) {
     await page.route(/\/data\/new-trails\.json/, (r) => json(r, { v: 1, items: [
       { ids: [990077], z: "wh", at: new Date().toISOString(), ft: y.toISOString(), u: "SomeMapper", name: "Pass Five Test Trail", tags: { highway: "path", mtb: "yes", "mtb:scale:imba": "1" }, routes: [], c: [50.131, -122.932] }] }));
     await page.route(/open-meteo/, (r) => r.abort());
+    // the bell asks which trails are closed now: from the notices above, never today's data/closures.json (a job
+    // rebuilds it every few hours)
+    await page.route("**/data/closures.json*", (r) => json(r, CLOSURES));
     await step(p, "mtbhunt", "Pass 5: the bell leaves lift trails out of region loam, says likely, and counts days by the calendar", async () => {
       await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
@@ -170,6 +180,11 @@ export async function pass5ClosedCheck(h) {
       is("Rundle", [51.178, -115.571], null, "Rundle, from Area Closure: Rundle Rock (C5)");
       is("Spray Quarry", [51.178, -115.571], "closed (Parks Canada)", "a trail a Parks Canada closure names");
       is("Spray River", [51.178, -115.571], null, "a short name inside Spray River East Trail (C5)");
+      // Code review, 2026-12-18: "is closed until further notice and will reopen in spring" read as reopened; of two
+      // trails before "are closed" only the last was closed.
+      is("Marmot Creek Trail", at, "closed (BC Parks)", "a closed trail with a date to reopen (review)");
+      is("Osprey Viewpoint Trail", at, "closed (BC Parks)", "the first of two trails that are closed (review)");
+      is("Upper Tarn", at, "closed (BC Parks)", "the last of two trails that are closed (review)");
       // The card: the rule, its source and date lead it, the whole text is read, and it offers no Ride it.
       const card = async (name, c) => {
         const el = document.createElement("div");
@@ -185,6 +200,11 @@ export async function pass5ClosedCheck(h) {
       if (!/BC Parks lists this trail as closed/.test(k.lead) || !/Sep\.? 2/.test(k.lead) || !/Test Mountains Park/.test(k.lead) || !/North Fork Creek Trail/.test(k.lead)) out.push(`the lead lacks the rule, its source, date or the full text: "${k.lead.slice(0, 160)}" (B1)`);
       k = await card("Mill Creek Trail", at);
       if (k.closed || !/BC Parks notice naming this trail/.test(k.lead)) out.push(`a notice that only names the trail should sit high on its card without closing it: closed ${k.closed}, "${k.lead.slice(0, 100)}" (B1)`);
+      k = await card("Marmot Creek Trail", at);
+      if (!k.closed || !/BC Parks lists this trail as closed/.test(k.lead)) out.push("a trail closed with a date to reopen doesn't lead its card with the closure, or still offers Ride it (review)");
+      // A notice naming the whole trail was dropped past 35 km from the park's middle point (a long park's far end).
+      k = await card("Long Valley Test Trail", [50.2573, -122.605]);
+      if (k.closed || !/BC Parks notice naming this trail/.test(k.lead) || !/Test Long Valley Park/.test(k.lead)) out.push(`a notice naming a trail 43 km from its park's middle point isn't on its card: "${k.lead.slice(0, 100)}" (review)`);
       k = await card("South Fork Creek Trail", at);
       if (k.closed || k.lead) out.push("a short name inside a longer one leads its card with the other trail's closure (B1)");
       k = await card("Hemlock Bluff Trail", [45.4, -79.21]);
@@ -254,6 +274,8 @@ export async function pass5ClosedCheck(h) {
     if (!r.near.some((x) => /Trail washout/.test(x))) bad.push("a warning about a trail was dropped (B2)");
     if (!r.near.some((x) => /Park re-opened/.test(x))) bad.push("a notice whose text says trails remain closed was dropped for its type (B2)");
     if (r.near.some((x) => /Drinking water/.test(x))) bad.push("a notice about closed showers is listed with the trail closures (B2)");
+    // Code review, 2026-12-18: "… is closed to sewage discharge" (Ecosystem protection) was listed as a red closure.
+    if (r.near.some((x) => /sewage/.test(x)) || /sewage/.test(r.close)) bad.push("a closure that isn't about trails, roads, access or the park is listed with the trail closures (review)");
     if (!/Temporary trail closures and repairs \(Test Lake Park\)\s*\(BC Parks, [A-Z][a-z]{2}\.? \d+\).*Trail washout near the lake/.test(r.close)) bad.push(`the area's closures line lacks the agency and date, or isn't newest first: "${r.close.slice(0, 200)}" (B2)`);
     // B8
     if (/Finding where you are/.test(r.from1) || !/middle of the map/.test(r.from1)) bad.push(`with a slow location the card starts with "${r.from1.slice(0, 60)}" (B8)`);

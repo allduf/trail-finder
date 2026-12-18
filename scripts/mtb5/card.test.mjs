@@ -44,16 +44,20 @@ const run = (script, args) => spawnSync(process.execPath, [join(root, "scripts",
 
 // ---------- F3: riding areas inside their zone's box ----------
 {
-  const r = run("zone-box-check.mjs", []);
-  ok(r.status === 0, `zone-box-check.mjs fails on this checkout: ${(r.stderr || r.stdout || "").split("\n").slice(0, 3).join(" ")}`);
+  // The check runs on the two files kept in the repository (index.html's zones and data/riding-areas.json), in a folder
+  // of their own: its second half reads the zones' built trail files when they are there, and what the jobs built last
+  // night must not fail this test (code review 2026-12-18). What it says about today's files is printed as a note.
+  const site = (html) => { const d = mkdtempSync(join(tmpdir(), "mtb5-zones-")); mkdirSync(join(d, "data")); writeFileSync(join(d, "index.html"), html);
+    writeFileSync(join(d, "data/riding-areas.json"), readFileSync(join(root, "data/riding-areas.json"))); return d; };
+  const html = readFileSync(join(root, "index.html"), "utf8");
+  const r = run("zone-box-check.mjs", [site(html)]);
+  ok(r.status === 0, `zone-box-check.mjs fails on this checkout's zones and riding areas: ${(r.stderr || r.stdout || "").split("\n").slice(0, 3).join(" ")}`);
+  const built = run("zone-box-check.mjs", []);
+  console.log(`  note: with today's built trail files (data/mtb-*.json), zone-box-check.mjs says: ${(built.status === 0 ? built.stdout : built.stderr || "").trim().split("\n").slice(0, 4).join(" ").slice(0, 600) || "nothing"}`);
   // With Merritt's old box (east edge -120.62) the check names Sugarloaf Mountain.
-  const dir = mkdtempSync(join(tmpdir(), "mtb5-zones-"));
-  mkdirSync(join(dir, "data"));
-  const html = readFileSync(join(root, "index.html"), "utf8"), old = html.replace(/(\{ id: "mer", name: "Merritt", box: \[[^\]]*?)-120\.\d+\] \}/, "$1-120.62] }");
+  const old = html.replace(/(\{ id: "mer", name: "Merritt", box: \[[^\]]*?)-120\.\d+\] \}/, "$1-120.62] }");
   ok(old !== html, "Merritt's zone box was not found in index.html");
-  writeFileSync(join(dir, "index.html"), old);
-  writeFileSync(join(dir, "data/riding-areas.json"), readFileSync(join(root, "data/riding-areas.json")));
-  const o = run("zone-box-check.mjs", [dir]);
+  const o = run("zone-box-check.mjs", [site(old)]);
   ok(o.status === 1 && /Sugarloaf Mountain/.test(o.stderr || ""), "zone-box-check.mjs does not catch Sugarloaf Mountain outside Merritt's old box (F3)");
 }
 

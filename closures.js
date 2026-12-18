@@ -95,11 +95,16 @@
     if (!data || !ll || !ALBERTA(ll)) return null;
     // Only a report area the trail is in or near: "Highline" in Invermere (BC, 75 km away) took Canmore's row and read
     // "closed (Alberta Parks)" (MTB bug hunt pass 5, 2026-12-18, C5). The areas' own trails sit within about 16 km.
-    const hits = (data.apIndex.get(nameKey(name)) || []).filter((h) => h.area.c && kmTo(h.area.c, ll) <= AP_KM);
+    // An area our file has no place for (4 of 15 on 2026-12-18: Mount Shark and three snowmobile areas) still answers,
+    // after the areas with one: the trail is inside Alberta's box already (code review, 2026-12-18).
+    const km = (h) => (h.area.c ? kmTo(h.area.c, ll) : AP_KM), hits = (data.apIndex.get(nameKey(name)) || []).filter((h) => km(h) <= AP_KM);
     if (!hits.length) return null;
-    return hits.sort((a, b) => kmTo(a.area.c, ll) - kmTo(b.area.c, ll))[0];
+    return hits.sort((a, b) => km(a) - km(b))[0];
   }
-  const AP_KM = 25, NAMED_KM = 35;   // a report area's reach; how far from a park's middle a notice can name a trail
+  // A report area's reach; how far from a park's middle point a notice can name a trail; and how far when it gives the
+  // trail's whole name of two words or more: BC's long parks reach far from their middle (Stein Valley's west end is
+  // 43 km from it, Wells Gray's and Strathcona's ends 55 to 70 km), so 80 km (code review, 2026-12-18).
+  const AP_KM = 25, NAMED_KM = 35, WHOLE_KM = 80;
   const stClass = (st) => (/closed/i.test(st || "") ? "bad" : /warn|caution|wet/i.test(st || "") ? "warn" : "ok");
 
   // Closures mapped on the trail itself (OpenStreetMap tags).
@@ -142,10 +147,16 @@
   // closed), own (it is a line of its own, as in a list of closed trails) }.
   const LEAD_W = /^(the|a|an|on|at|in|of|for|to|from|near|along|and|or|closures?|closed|trails?|warning|advisory|notice|update|area|partial|is|are)$/i;
   const TAIL_W = /^(trails?|closed|closures?|is|are|was|were|remains?|has|have|will|due|and|or|in|on|at|for|until|between|from|to|the|a)$/i;
+  // The other names of a list, after the trail's own: ", Loon Lake Trail and Dipper Ridge Trail", " and Upper Tarn trails".
+  const LIST = /^(?:\s*[Tt]rails?\b)?(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+|\s*&\s*)(?:the\s+)?(?!(?:Clos|Is\b|Are\b|Remain|Has\b|Have\b|Will\b|Temporarily\b|Currently\b|Now\b|Fully\b|Still\b))[A-Z0-9][A-Za-z0-9]*(?:[ -][A-Z0-9][A-Za-z0-9]*)*(?:\s+trails?\b)?)*/;
+  const SHUT_W = /^\s*,?\s*((is|are|remains?|has been|have been|will be|will remain)\s+)?((temporarily|currently|now|fully|still)\s+)?clos(ed|ure)\b/i;
+  const OPEN_AT = /^\s*(trails?)?\s*,?\s*((has|have)\s+(now\s+)?(been\s+)?re-?opened|re-?opened|(is|are|remains?|stays?|will remain)\s+((now|still|again|currently)\s+)?open\b|(is|are)\s+no longer closed|(has|have) been (lifted|rescinded))/i;
+  const OPEN_NOW = /\b(re-?opened|remains? open|(is|are|now|still) open|open(ed)? again|lifted|rescinded|no longer closed)\b/i;
+  const flat = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/['’`]/g, "");
   function named(name, text) {
     const w = words(name);
     if (w.join(" ").length < 6) return null;
-    const T = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/['’`]/g, "");
+    const T = flat(text);
     const re = new RegExp(`(^|[^A-Za-z0-9])(${w.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^A-Za-z0-9\\n]+")})(?![A-Za-z0-9])`, "gi");
     let m, best = null;
     while ((m = re.exec(T))) {
@@ -156,30 +167,46 @@
       const ends = ["\n", ". ", ";"].map((x) => T.indexOf(x, end)).filter((i) => i >= 0), s1 = ends.length ? Math.min(...ends) : T.length;
       const before = T.slice(s0, at), after = T.slice(end, s1), pw = /([A-Za-z0-9]+)[ \t-]*$/.exec(before), nw = /^[ \t-]*([A-Za-z0-9]+)/.exec(after);
       const own = !/[A-Za-z0-9]/.test(before + after.replace(/^\s*trails?\b/i, ""));
-      // part of a longer name ("Little" before, "Rock" after), or a one-word name with no "Trail" after it
-      const whole = !(pw && /^[A-Z0-9]/.test(pw[1]) && !LEAD_W.test(pw[1])) && !(nw && /^[A-Z0-9]/.test(nw[1]) && !TAIL_W.test(nw[1])) && (w.length > 1 || own || /^\s*trails?\b/i.test(after));
-      const open = /\b(re-?open(ed|s|ing)?|remains? open|(is|are|now|still|be) open|open(ed)? (again|to|for)|lifted|rescinded|no longer closed)\b/i.test(T.slice(s0, s1));
-      // "X Trail is closed", "Closure: X and Y", never "the bridge on the X Trail is closed"
-      const tail = /^\s*(trails?)?\s*,?\s*((is|are|remains?|has been|have been|will be|will remain)\s+)?((temporarily|currently|now|fully|still)\s+)?clos(ed|ure)\b/i.test(after) && !/\b(on|along|near|from|at|off|via|in)\s+(the\s+)?$/i.test(before);
+      const list = LIST.exec(after)[0];
+      // part of a longer name ("Little" before, "Rock" after), or a one-word name with no "Trail" after it ("Osprey
+      // and Tarn trails" gives it to both)
+      const whole = !(pw && /^[A-Z0-9]/.test(pw[1]) && !LEAD_W.test(pw[1])) && !(nw && /^[A-Z0-9]/.test(nw[1]) && !TAIL_W.test(nw[1])) && (w.length > 1 || own || /^\s*trails?\b/i.test(after) || /\btrails\s*$/.test(list));
+      // "X Trail is closed", "Closure: X and Y", "X, Y and Z trails are closed" (the other names of the list are stepped
+      // over), never "the bridge on the X Trail is closed"
+      const tail = SHUT_W.test(after.slice(list.length)) && !/\b(on|along|near|from|at|off|via|in)\s+(the\s+)?$/i.test(before);
       const cl = /^[\s\S]*\bclos(?:ed|ures?)\b([\s\S]*)$/i.exec(before), head = !!cl && !/(^|[^A-Za-z])(?!(?:the|and|or|of|to|for|trails?)(?![A-Za-z]))[a-z]/.test(cl[1]);
-      const r = { whole, open, shut: whole && !open && (tail || head), own: whole && !open && own };
-      if (!best || (r.shut || r.own) > (best.shut || best.own) || r.whole > best.whole) best = r;
+      // Open now: said of this trail right after its name, or somewhere in a sentence with no closed wording for it.
+      // "Closed until further notice and will reopen in spring" is closed (code review, 2026-12-18).
+      const open = OPEN_AT.test(after) || (OPEN_NOW.test(T.slice(s0, s1)) && !(tail || head));
+      const r = { whole, open, shut: whole && !open && (tail || head), own: whole && !open && own }, rank = (x) => (x.shut ? 3 : x.own ? 2 : x.whole ? 1 : 0);
+      if (!best || rank(r) > rank(best)) best = r;
       if (best.shut) break;
     }
     return best;
   }
   // Does this notice say the trail is closed? Only then is the trail marked closed; a notice that just names it
   // ("X trail has reopened", "bridge out on Y") is shown high on its card instead.
-  const bcShut = (a, r) => !!r && !/re-?open/i.test(a.type + " " + a.title) && (r.shut || (r.own && (a.closed || /clos/i.test(a.type + " " + a.title))));
+  // A name on a line of its own is closed when the notice is a closure, not a list under "Trails reopened".
+  const bcShut = (a, r) => !!r && (r.shut || (r.own && (a.closed || /clos/i.test(a.type + " " + a.title)) && !(OPEN_NOW.test(a.title) && !/\bclos/i.test(a.title))));
   const pcShut = (b, name) => { const r = named(name, b.title); return !!r && r.shut; };
   // The BC Parks and Ontario Parks notices for a trail: [{ a, r (named), shut, near }], only parks the trail is in or near.
-  const noticeMemo = new Map();
+  const noticeMemo = new Map(), lowMemo = new WeakMap();
   function notices(name, ll) {
     const k = `${name}|${ll[0].toFixed(3)},${ll[1].toFixed(3)}`;
     if (noticeMemo.has(k)) return noticeMemo.get(k);
     const txt = (a) => a.title + "\n" + (a.desc || "");
-    const bc = (data.bc || []).filter((a) => a.parks.some((p) => kmTo(p.c, ll) <= NAMED_KM)).map((a) => { const r = named(name, txt(a)); return { a, r, shut: bcShut(a, r), near: a.parks.some((p) => kmTo(p.c, ll) <= 3) || !!(a.c && kmTo(a.c, ll) <= 2) }; }).filter((x) => x.r || x.near);
-    const on = (data.on || []).filter((a) => a.c && kmTo(a.c, ll) <= NAMED_KM).map((a) => { const r = named(name, txt(a)); return { a, r, shut: !!r && !!a.closed && r.shut, near: kmTo(a.c, ll) <= 8 }; }).filter((x) => x.r || x.near);
+    // A notice without the name's longest word can't name the trail: no need to read it through (most don't; each
+    // notice's text is flattened once).
+    const w = words(name), long = w.reduce((a, b) => (b.length > a.length ? b : a), ""), has = (a) => { let t = lowMemo.get(a); if (t == null) lowMemo.set(a, t = flat(txt(a)).toLowerCase()); return t.includes(long); };
+    const many = w.length > 1, bc = [];
+    (data.bc || []).forEach((a) => {
+      const km = Math.min(...a.parks.map((p) => kmTo(p.c, ll)));
+      if (km > (many ? WHOLE_KM : NAMED_KM)) return;
+      const r = has(a) ? named(name, txt(a)) : null, near = km <= 3 || !!(a.c && kmTo(a.c, ll) <= 2);
+      // past the usual reach, only a notice that gives the trail's whole name
+      if (km <= NAMED_KM ? r || near : r && r.whole) bc.push({ a, r, shut: bcShut(a, r), near });
+    });
+    const on = (data.on || []).filter((a) => a.c && kmTo(a.c, ll) <= NAMED_KM).map((a) => { const r = has(a) ? named(name, txt(a)) : null; return { a, r, shut: !!r && !!a.closed && r.shut, near: kmTo(a.c, ll) <= 8 }; }).filter((x) => x.r || x.near);
     if (noticeMemo.size > 4000) noticeMemo.clear();
     const out = { bc, on };
     noticeMemo.set(k, out);
@@ -290,7 +317,11 @@
     // title says closed or closure, or a sentence of its text says trails are closed ("Trails … impacted by wildfire
     // remain closed" under "Park re-opened"; not "Showers are closed for the winter"). Or a warning about trails.
     const trailShut = (a) => String(a.desc || "").split(/\n|\. /).some((x) => /\btrails?\b/i.test(x) && /\bclos(ed|ures?)\b/i.test(x));
-    (data.bc || []).forEach((a) => { if (a.parks.some((p) => kmTo(p.c, c) <= km) && (shutSays(a) || trailShut(a) || /trail|bridge|wildlife|hazard|flood|wildfire|closure|access/i.test(a.type)) && !general(a)) out.push({ bad: shutSays(a), text: `${a.title} (${a.parks[0].name})`, url: a.parks[0].url, src: "BC Parks", t: t0(a.date), date: day(a.date), at: readAt("bcAt") }); });
+    // A type that isn't about trails counts only when its words are: the trail, bridge, road or access, or the park
+    // itself closed. "Smuggler Cove is closed to sewage discharge", "Amphitheatre closure" and "Campground closed for
+    // public safety…" were listed as red closures (code review, 2026-12-18).
+    const forRide = (a) => /trail|bridge|wildlife|hazard|flood|wildfire|closure|access/i.test(a.type) || trailShut(a) || (shutSays(a) && /\b(trails?|bridges?|roads?|access|park (is |are |remains? |will be |will remain |has been )?((temporarily|currently|now|fully|still|partially|partly) )?closed|park closures?|closures? of the park)\b/i.test(a.title || ""));
+    (data.bc || []).forEach((a) => { if (a.parks.some((p) => kmTo(p.c, c) <= km) && forRide(a) && !general(a)) out.push({ bad: shutSays(a), text: `${a.title} (${a.parks[0].name})`, url: a.parks[0].url, src: "BC Parks", t: t0(a.date), date: day(a.date), at: readAt("bcAt") }); });
     pcPins().forEach(([park, p]) => { if (kmTo(p, c) <= km + 15) (data.pc || []).filter((b) => b.park === park && /closure|closed|warning/i.test(b.title)).forEach((b) => out.push({ text: b.title, url: b.url, src: "Parks Canada", t: t0(b.date), date: day(b.date), at: readAt("pcAt") })); });
     onParks().forEach((p, park) => { if (kmTo(p.c, c) <= km + 8) p.list.forEach((a) => out.push({ bad: a.closed, text: `${a.title} (${park})`, url: a.url, src: "Ontario Parks", t: Date.parse(data.onAt || data.builtAt) || 0, date: "", at: readAt("onAt") })); });
     return out.sort((x, y) => y.t - x.t);

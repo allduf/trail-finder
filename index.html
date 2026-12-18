@@ -4772,17 +4772,19 @@ out body;`;
   // 0.05° cells put some trails' reading 3 km away, in a wetter or drier model cell.
   // Kept on this device for half an hour, so reloading the page doesn't ask Open-Meteo for every place again.
   const LOAM_STORE = "tf:loamCells2";   // 2: readings on each soil's own scale
-  const loamCells = new Map();                   // "lat,lon" (rounded to 0.02°) -> { at, lmi, today, days, snow } (days: lmiDays; snow: cm, snowAt)
+  const loamCells = new Map();                   // "lat,lon" (rounded to 0.02°) -> { at, got, lmi, today, days, snow } (days: lmiDays; snow: cm, snowAt)
+  // at: when the cell is due again (a failed refresh moves it, loamFail); got: when its reading was really read, the
+  // time shown to riders (a ready-made file's reading: file). Code review 2026-12-18.
   try {
     Object.entries(JSON.parse(localStorage.getItem(LOAM_STORE) || "{}") || {})
-      .forEach(([k, [at, lmi, today, days, snow, frost, el]]) => { if (Date.now() - at < WX_FRESH_MS) loamCells.set(k, { at, lmi, today, days, el: Number.isFinite(el) ? el : null, snow: snow == null ? null : snow, frost: frost == null ? null : frost }); });
+      .forEach(([k, [at, lmi, today, days, snow, frost, el, got]]) => { if (Date.now() - at < WX_FRESH_MS) loamCells.set(k, { at, got: got > 0 ? got : undefined, lmi, today, days, el: Number.isFinite(el) ? el : null, snow: snow == null ? null : snow, frost: frost == null ? null : frost }); });
   } catch {}
   let loamSaveT = 0;
   const saveLoamCells = () => {
     clearTimeout(loamSaveT);
     loamSaveT = setTimeout(() => {
       const o = {};
-      loamCells.forEach((c, k) => { if (c.lmi !== null && Date.now() - c.at < WX_FRESH_MS) o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost, c.el]; });
+      loamCells.forEach((c, k) => { if (c.lmi !== null && Date.now() - c.at < WX_FRESH_MS) o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost, c.el, c.file || c.got || 0]; });
       try { localStorage.setItem(LOAM_STORE, JSON.stringify(o)); } catch {}
     }, 2000);
   };
@@ -5080,7 +5082,7 @@ out body;`;
     return loamCellsFromFile(keys).catch(() => keys).then((rest) => (rest.length ? inFlight(loamFlight, rest, fetchLoamCellsNow) : undefined));
   }
   // A failed live read keeps the cell's earlier reading (a ready-made file's) and only moves its next try (code review
-  // 2026-12-09: a 429 or no signal emptied Prime loam a second after the file filled it).
+  // 2026-12-09: a 429 or no signal emptied Prime loam a second after the file filled it). Its read time (got, file) stays.
   const loamFail = (k, retry) => { const o = loamCells.get(k); loamCells.set(k, o && o.lmi != null ? { ...o, at: retry } : { at: retry, lmi: null }); };
   async function fetchLoamCellsNow(need) {
     await loamTuneReady;
@@ -5100,7 +5102,7 @@ out body;`;
           let j = w.hourly.time.findIndex((x) => x > w.current.time) - 1;
           if (j < 0) j = w.hourly.time.length - 1;
           const today = w.current.time.slice(0, 10);
-          loamCells.set(chunk[k], { at: Date.now(), lmi: lmiAt(w.hourly, j, chunk[k]), today, days: lmiDays(w.hourly, today, chunk[k], fzOf(chunk[k]), w.elevation, j), snow: snowAt(w.hourly, j, chunk[k]), frost: frostAt(w.hourly, j, fzOf(chunk[k]), w.elevation),
+          loamCells.set(chunk[k], { at: Date.now(), got: Date.now(), lmi: lmiAt(w.hourly, j, chunk[k]), today, days: lmiDays(w.hourly, today, chunk[k], fzOf(chunk[k]), w.elevation, j), snow: snowAt(w.hourly, j, chunk[k]), frost: frostAt(w.hourly, j, fzOf(chunk[k]), w.elevation),
             fzNow: (() => { const f = fzOf(chunk[k]), x = f && f.t.get(w.hourly.time[j]); return x ? x.m : null; })(), el: w.elevation });
         });
         saveLoamCells();
@@ -5253,7 +5255,7 @@ out body;`;
             const key = cellOf(t), was = loamCells.get(key), lmi = lmiAt(h, i, key), today = json.current.time.slice(0, 10), snow = snowAt(h, i, key), frost = frostAt(h, i, fzOf(key), json.elevation);
             // A fresher reading: the list shows it too. Its height and freeze level stay (bug hunt L2: trail colours split by
             // height and the Today line's freeze phrase changed after a card opened).
-            loamCells.set(key, { at: Date.now(), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost,
+            loamCells.set(key, { at: Date.now(), got: Date.now(), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost,
               el: Number.isFinite(json.elevation) ? json.elevation : was && Number.isFinite(was.el) ? was.el : null, fzNow: (() => { const f = fzOf(key), x = f && f.t.get(h.time[i]); return x ? x.m : was ? was.fzNow : null; })() });
             if (!was || was.lmi !== lmi || was.snow !== snow || was.frost !== frost) render();
           };
@@ -7322,7 +7324,7 @@ out body;`;
       // Where the reading comes from and when it was read, short, inside its own fact (the line shows 3 facts at most):
       // the line had no source and no time (MTB bug hunt pass 5, 2026-12-18, B12; rule 9). Snow: Environment Canada's
       // snow analysis where its square is read, else the weather model, as the trail card says.
-      const ecT = isSnowy(snow) && ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null, at = ecT ? ecT.got : cell.file || cell.at;
+      const ecT = isSnowy(snow) && ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null, at = ecT ? ecT.got : cell.file || cell.got;   // never cell.at: a failed refresh moves it (a 4-hour-old reading read "25 minutes ago", code review 2026-12-18)
       const src = `<small class="now-src">${ecT ? "Environment Canada" : "Open-Meteo"}${at ? `, ${esc(window.tfAsOf(at))}` : ""}</small>`;
       mtbNowHtml = isSnowy(snow) ? `<span>${snowIc(15)} <b>Snow likely on the trails</b></span><span>About ${Math.round(snow)} cm here (estimate)${src}</span>`
         : isFrozen(frost) ? `<span><span class="dot" style="background:${FROZEN_COLOR}"></span><b>Ground likely frozen here</b> (estimate)${src}</span>${go}`

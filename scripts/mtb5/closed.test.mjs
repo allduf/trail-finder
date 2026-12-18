@@ -4,6 +4,8 @@
 //  B9  the home new-trails feed (scripts/build-new-trails.mjs) took its 500 newest before the bell's own filter.
 //  B11 the phone's "soon" title promised "Prime loam <day>"; the bell said checks ran at "about 7 am, 10 am…".
 //  B14 the bell's phone line showed "p.m.." and the server's raw error.
+//  R1-R6 the code review of the closures change (2026-12-18): how closures.js reads a land manager's notice. closures.js
+//        runs here with a made-up closures file (never data/closures.json, which a job rebuilds every few hours).
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, copyFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -69,5 +71,97 @@ const read = (f) => readFileSync(join(root, f), "utf8");
   finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
+// ---------- R1 to R6: closures.js on a made-up closures file (code review, 2026-12-18) ----------
+// Every name here is made up. The shapes are the real file's.
+{
+  const stamp = new Date(Date.now() - 3 * 3600e3).toISOString();
+  const park = (name, c) => ({ name, c, url: "https://bcparks.ca/" }), mid = park("Test Mountains Park", [51.03, -123.05]), lake = park("Test Lake Park", [50.13, -122.93]);
+  const bc = (id, title, type, desc = "", parks = [mid], closed = false) => ({ id, title, type, desc, closed, date: "2026-12-10", parks });
+  const row = (n, st) => ({ n, st, warn: "", act: ["bike"], url: "https://www.albertaparks.ca/" });
+  const FILE = { v: 1, builtAt: stamp, abAt: stamp, bcAt: stamp, pcAt: stamp, onAt: stamp, pc: [], on: [],
+    ab: [{ id: "canmore", name: "Canmore and Area", c: [51.08, -115.33], url: "https://www.albertaparks.ca/", updated: "December 16, 2026", note: "", closures: [], trails: [row("Highline", "Closed"), row("Shared Name Test", "Open")] },
+      // an area Alberta Parks' report gives no place for (4 of 15 on 2026-12-18)
+      { id: "shark", name: "Test Area With No Place", c: null, url: "https://www.albertaparks.ca/", updated: "December 16, 2026", note: "", closures: [], trails: [row("Watridge Test Loop", "Closed"), row("Shared Name Test", "Closed")] }],
+    bc: [
+      bc(1, "The Marmot Creek Trail is closed until further notice and will reopen in spring.", "Trail closure"),
+      bc(2, "Pika Ridge Trail closed, expected to reopen in May", "Trail closure"),
+      bc(3, "Heron Bluff Trail has reopened", "Trail closure"),
+      bc(4, "Bridge out on Mill Creek Trail; Old Mill Trail remains open", "Bridge outage"),
+      bc(5, "Park re-opened but hazards still exist", "Park re-opening", "The park is open. Otter Bench Trail remains closed and is signed."),
+      bc(6, "Trails reopened", "Trail closure", "These trails have reopened:\nLynx Hollow Trail\nVole Meadow Trail"),
+      bc(7, "Osprey Viewpoint and Upper Tarn trails are closed due to wildfire damage", "Wildfire damage"),
+      bc(8, "Elk Flats Trail, Loon Lake Trail and Dipper Ridge Trail are closed.", "Trail closure"),
+      bc(9, "Wren Lake Trail, Closed until further notice", "Trail closure"),
+      bc(10, "Trail work", "Trail maintenance", "Grouse Bench Trail\nBridge work is under way.\nGrouse Bench Trail is closed."),
+      // 43 km from its park's middle point: a long park's far end
+      bc(11, "Far End Ridge Trail is closed", "Trail closure", "", [park("Test Long Valley Park", [50.2573, -122.0033])]),
+      bc(12, "Faraway Ridge Trail is closed", "Trail closure", "", [park("Test Distant Park", [50.2573, -121.0])]),
+      // Where to ride today, around Test Lake Park
+      bc(20, "Test Cove is closed to sewage discharge by Federal Regulation", "Ecosystem protection", "Boats may not discharge sewage.", [lake]),
+      bc(21, "Amphitheatre closure", "Ecosystem protection", "", [lake]),
+      bc(22, "Campground closed for public safety during the rainy season", "Freshet", "", [lake]),
+      bc(23, "Temporary trail closures and repairs", "Park maintenance", "Some trails are closed for repairs.", [lake]),
+      bc(24, "Fish Ladder Test Trail closed", "Windstorm damage", "", [lake]),
+      bc(25, "Park closed until further notice", "Weather", "", [lake]),
+      bc(26, "Road closures in effect on approach to the park", "Construction", "", [lake]),
+      bc(27, "Picnic shelter closed", "Hazard facility", "The shelter roof is damaged. The lakeside trail past it is closed too.", [lake]),
+      bc(28, "Boat launch closed", "Wildlife", "", [lake])] };
+  const win = { tfToday: { nightly: async () => FILE, center: () => ({ lat: 0, lng: 0 }) }, tfLeaflet: {}, L: {}, dispatchEvent() {}, addEventListener() {} };
+  let C = null;
+  try {
+    new Function("window", "document", "setTimeout", read("closures.js"))(win, { getElementById: () => null, createElement: () => ({}), head: { append() {} } }, () => 0);
+    C = win.tfClosures;
+    await C.load();
+  } catch (e) { bad.push("R: closures.js didn't run here: " + String(e.message || e).split("\n")[0]); }
+  if (C) {
+    const at = [51.1, -123.1];
+    const is = (id, name, want, why, c = at) => { const got = C.closedSync({ name, center: c }); if (got !== want) bad.push(`${id}: ${why}: "${name}" reads ${JSON.stringify(got)}, not ${JSON.stringify(want)}`); };
+    const nm = (id, name, text, want, why) => { const r = C.named(name, text) || {}; for (const k in want) if (!!r[k] !== want[k]) bad.push(`${id}: ${why}: named("${name}") gives ${k} ${!!r[k]}, not ${want[k]}`); };
+    const BCP = "closed (BC Parks)", ABP = "closed (Alberta Parks)";
+    // R1: "open" was looked for in the whole sentence, so a closed trail with a date to reopen read as not closed, and a
+    // title with "reopen" in it could never close a trail.
+    is("R1", "Marmot Creek Trail", BCP, "closed until further notice, will reopen in spring");
+    is("R1", "Pika Ridge Trail", BCP, "closed, expected to reopen in May");
+    is("R1", "Otter Bench Trail", BCP, "remains closed, under a title that says the park re-opened");
+    is("R1", "Heron Bluff Trail", null, "a trail that has reopened");
+    is("R1", "Old Mill Trail", null, "a trail the notice says remains open");
+    is("R1", "Mill Creek Trail", null, "a trail whose bridge is out");
+    is("R1", "Lynx Hollow Trail", null, "a trail in a list of reopened trails");
+    nm("R1", "Marmot Creek Trail", "The closure of the Marmot Creek Trail has been lifted.", { whole: true, open: true, shut: false }, "a closure that was lifted");
+    nm("R1", "Marmot Creek Trail", "Pika Ridge Trail is closed and Marmot Creek Trail has reopened.", { open: true, shut: false }, "the reopened trail of two");
+    nm("R1", "Pika Ridge Trail", "Pika Ridge Trail is closed and Marmot Creek Trail has reopened.", { open: false, shut: true }, "the closed trail of two");
+    nm("R1", "Marmot Creek Trail", "Marmot Creek Trail will reopen in spring.", { whole: true, open: false, shut: false }, "a date to reopen with no closed wording");
+    // R2: in a list before "are closed" only the last trail was marked (BC Parks: "… Viewpoint and Upper … trails are
+    // closed due to wildfire damage").
+    is("R2", "Osprey Viewpoint Trail", BCP, "the first of two trails that are closed");
+    is("R2", "Osprey Viewpoint", BCP, "the same trail, mapped without the word Trail");
+    is("R2", "Upper Tarn Trail", BCP, "the last of two trails that are closed");
+    is("R2", "Elk Flats Trail", BCP, "the first of three trails that are closed");
+    is("R2", "Loon Lake Trail", BCP, "the second of three trails that are closed");
+    is("R2", "Dipper Ridge Trail", BCP, "the last of three trails that are closed");
+    is("R2", "Wren Lake Trail", BCP, "a name, a comma, then Closed");
+    nm("R2", "Osprey Trail", "Osprey and Upper Tarn trails are closed.", { whole: true, shut: true }, "a one-word name that shares the word trails");
+    nm("R2", "Osprey Trail", "Osprey and eagle nests are closed to visitors.", { whole: false, shut: false }, "a one-word name with no trail wording");
+    nm("R2", "Osprey Viewpoint Trail", "The bridge on the Osprey Viewpoint and Upper Tarn trails is closed.", { shut: false }, "a bridge on two trails");
+    nm("R2", "Elk Flats Trail", "Elk Flats Trail, Loon Lake Trail and Dipper Ridge Trail have reopened.", { open: true, shut: false }, "a list of reopened trails");
+    // R3: 4 of Alberta Parks' 15 report areas have no place in our file, and their trails lost their row.
+    is("R3", "Watridge Test Loop", ABP, "a trail of a report area with no place", [50.84, -115.42]);
+    is("R3", "Shared Name Test", null, "a name in two areas: the one with a place, 4 km away, answers first", [51.07, -115.36]);
+    is("R3", "Highline", null, "a same-named trail 75 km from its report area", [50.55, -115.991]);
+    is("R3", "Highline", ABP, "the report area's own trail", [51.07, -115.36]);
+    // R4: a notice naming the trail was dropped when the trail was over 35 km from the park's middle point (a long
+    // park's far end is 43 km from it).
+    is("R4", "Far End Ridge Trail", BCP, "a trail 43 km from its park's middle point", [50.2573, -122.605]);
+    is("R4", "Faraway Ridge Trail", null, "a same-named trail 115 km from the park", [50.2573, -122.605]);
+    // R5: the name on a line of its own came first and a later "… is closed" never replaced it.
+    nm("R5", "Grouse Bench Trail", "Grouse Bench Trail\nBridge work is under way.\nGrouse Bench Trail is closed.", { shut: true }, "a later sentence says it is closed");
+    is("R5", "Grouse Bench Trail", BCP, "its own line first, then a sentence that says it is closed");
+    // R6: Where to ride today and the bike trip card listed any notice whose title says closed, in red.
+    const near = (await C.near([50.1309, -122.9316], 5)).map((x) => `${x.bad ? "!" : ""}${x.text.replace(" (Test Lake Park)", "")}`).sort();
+    const want = ["!Fish Ladder Test Trail closed", "!Park closed until further notice", "!Road closures in effect on approach to the park", "!Temporary trail closures and repairs", "!Boat launch closed", "!Picnic shelter closed"].sort();
+    if (JSON.stringify(near) !== JSON.stringify(want)) bad.push(`R6: the notices near a spot are ${JSON.stringify(near)}, not ${JSON.stringify(want)}`);
+  }
+}
+
 if (bad.length) { console.error(`Pass 5, closures and conditions: ${bad.length} problem(s):\n  ${bad.join("\n  ")}`); process.exit(1); }
-console.log("Pass 5, closures and conditions: phone loam alerts, the new-trails feed and the bell's phone line read as expected.");
+console.log("Pass 5, closures and conditions: phone loam alerts, the new-trails feed, the bell's phone line and the reading of park notices are as expected.");

@@ -4,6 +4,8 @@
 // all-trails list (data/mtb-wh.json), its name list (data/names-wh.json) and OpenStreetMap's answers for each way.
 // The plain-logic half (the Canada name index, the zone boxes) is scripts/mtb5/card.test.mjs (node, no browser).
 
+// The files the data jobs build that an MTB page reads (the site-data and canada-data branches, not in the repository).
+export const BUILT = /^\/(ca\/|data\/((mtb|names|trails|roads|heights|alpine|unmapped)-[a-z0-9]+\.json|access-(?!lifts\.)[a-z0-9]+\.json|(closures|motor-closures|new-trails|community|directions|road-splits|loam-now|loam-tune|fires|fires-ca|coverage)\.json|(ratings|official)\/))/;
 const line = (lat, lon) => [lat, lon, lat + 0.001, lon + 0.002, lat + 0.002, lon + 0.003, lat + 0.003, lon + 0.005];
 const mid = (g) => [g[2], g[3]];
 // What the nightly jobs hold. tf: tags are theirs; OpenStreetMap's answer leaves them (and a kept name) out.
@@ -22,6 +24,9 @@ const ALL = { ...WAYS, ...NAMED };
 const builtAt = new Date().toISOString();
 const MTB_FILE = { v: 1, builtAt, ways: WAYS, routes: {} };
 const NAMES_FILE = { v: 1, builtAt, items: Object.entries(ALL).map(([id, w]) => ({ t: "w", id: +id, c: mid(w.g), tags: w.tags })) };
+// The zone's forest roads: one made-up road past the start of every trail above, so a card's Shuttle access has one
+// road line and one "no mapped forest road" line whatever the real roads file holds.
+const ROADS_FILE = { v: 1, builtAt, ften: [], osm: { 9100001: { tags: { highway: "track", name: "Test Forest Road", surface: "gravel" }, g: [50.128, -122.990, 50.145, -122.990, 50.162, -122.990] } } };
 const liveTags = (t) => Object.fromEntries(Object.entries(t).filter(([k]) => !k.startsWith("tf:") && !(k === "name" && t["tf:kept"])));
 
 // The weather answer for any number of spots (Open-Meteo's shape): damp soil, no snow, no frost.
@@ -45,10 +50,14 @@ export async function pass5CardCheck(h) {
   // zone's all-trails list takes to arrive (a cold link: the card comes first).
   async function open(opts = {}) {
     const p = await phone(), { page } = p;
+    // Nothing here may depend on what the data jobs hold today (they rebuild every few hours, and with new rules after a
+    // change): every built file of the MTB map answers "not there" unless a line below gives this check's own copy. So a
+    // real closure, new trail, rating or neighbouring zone can never land on the made-up trails (code review 2026-12-18).
+    // Files kept in the repository (riding areas, lift parks, trail facts, loam soil) are the checkout's own.
+    await page.route((u) => /localhost|127\.0\.0\.1/.test(u.hostname) && BUILT.test(u.pathname), (r) => json(r, {}, 404));
     await page.route("**/data/mtb-wh.json*", async (r) => { if (opts.slowZone) await wait(opts.slowZone); await json(r, MTB_FILE); });
     await page.route("**/data/names-wh.json*", (r) => json(r, NAMES_FILE));
-    await page.route("**/data/official/**", (r) => json(r, {}, 404));   // no government line may match a made-up trail
-    await page.route("**/data/loam-now.json*", (r) => json(r, {}, 404));
+    await page.route("**/data/roads-wh.json*", (r) => json(r, ROADS_FILE));
     if (opts.wx) await page.route(/api\.open-meteo\.com/, (r) => json(r, wxFix(r.request().url())));
     await page.route(/api\.openstreetmap\.org\/api\/0\.6\//, (r) => {
       const u = new URL(r.request().url());
@@ -256,6 +265,29 @@ export async function pass5CardCheck(h) {
         return { src: s ? s.textContent : "", seen: !!r && r.height > 0 && r.top < innerHeight, out: !!r && (r.right > c.right + 1 || r.bottom > c.bottom + 1) }; });
       if (!/^(Open-Meteo|Environment Canada), .*\d/.test(row.src) || !row.seen) throw new Error(`Where to ride today's reading shows no source and time (“${row.src}”)`);
       if (row.out) throw new Error("the source and time run past the row at phone size");
+    }, 0);
+    await p.ctx.close();
+  }
+  // Code review 2026-12-18: the time on the Today line was the cell's next-try marker, not when it was read. A refresh
+  // that failed (no signal, a 429) kept the old reading and moved the marker, so a 4-hour-old loam value read
+  // "Open-Meteo, 25 minutes ago", again after each failed try (rule 9).
+  {
+    const p = await open({ wx: true }), { page } = p;
+    await step(p, "mtbhunt", "Pass 5: the Today line keeps the time of its reading when a refresh fails", async () => {
+      await load(page);
+      const src = () => page.evaluate(() => (document.querySelector("#peekToday .now-src") || {}).textContent || "");
+      await page.waitForFunction(() => /^Open-Meteo, .*\d/.test((document.querySelector("#peekToday .now-src") || {}).textContent || ""), null, { timeout: 30_000 })
+        .catch(() => { throw new Error("the Today line did not show a live reading"); });
+      const read = await src();
+      // Four hours on, with Open-Meteo out of reach: the reading stays, and so must its time.
+      let failed = 0;
+      await page.route(/api\.open-meteo\.com/, (r) => { if (/soil_moisture/.test(r.request().url())) failed++; return r.fulfill({ status: 503, contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body: "Service Unavailable" }); });
+      await page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 4 * 3600e3; window.tfLeaflet.fire("moveend"); });
+      for (let i = 0; i < 40 && !failed; i++) await wait(500);
+      if (!failed) throw new Error("the Today line did not try to read the loam again after 4 hours");
+      await wait(2000);
+      const now = await src();
+      if (now !== read) throw new Error(`a reading of “${read}” says “${now || "nothing"}” after a refresh that failed 4 hours later`);
     }, 0);
     await p.ctx.close();
   }

@@ -75,6 +75,11 @@ check(/SP === "mtb" && !sid && !ride\.sport[^\n]*ride\.sport = "mtb"/.test(src("
     [{ sport: "motorcycling", title: "x", start: D("2026-08-10"), points: pts(200) }, "moto"],
     [{ sport: "MountainBikeRide", title: "x", start: D("2026-11-02"), points: pts(1390) }, "mtb"],
     [{ sport: "Swim", title: "x", start: D("2026-08-10"), points: pts(10) }, null],
+    // A GPX with <type>1</type> or <type>2</type> (the numeric bike types some apps and watches write) is saved with that
+    // number as its sport: My rides files it under MTB, and Season counted it in no sport (code review 2026-12-18).
+    [{ sport: "1", title: "Morning Ride", start: D("2026-07-01"), points: pts(700) }, "mtb"],
+    [{ sport: "2", title: "x", start: D("2026-07-01"), points: pts(700) }, "mtb"],
+    [{ sport: "cycling", title: "x", start: D("2026-07-01"), points: pts(700) }, "mtb"],
   ];
   for (const [r, want] of rides) {
     const got = sportOfRide(r), kind = RF.kindOf(r);
