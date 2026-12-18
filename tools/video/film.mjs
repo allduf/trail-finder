@@ -266,6 +266,16 @@ const ACT = {
   // A fixed clock, so daylight, "today" and opening hours look the same in every take.
   const clock = Date.parse(SPEC.clock || "2026-12-14T12:00:00-08:00");
   await ctx.addInitScript((at) => { const RD = Date, off = at - RD.now(); class FD extends RD { constructor(...a) { if (a.length === 0) super(RD.now() + off); else super(...a); } static now() { return RD.now() + off; } } window.Date = FD; }, clock);
+  // Real answers fetched on another machine (WX_DIR, one file per address: sha1 of the URL), for sites that refuse this
+  // one (Open-Meteo answers 429 to the cloud container). Addresses with no file are listed in WX_DIR/missing.txt.
+  if (process.env.WX_DIR) {
+    const { createHash } = await import("node:crypto"), { existsSync, appendFileSync } = await import("node:fs");
+    await ctx.route(/open-meteo\.com/, (r) => {
+      const u = r.request().url(), f = `${process.env.WX_DIR}/${createHash("sha1").update(u).digest("hex")}.json`;
+      if (existsSync(f)) return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: readFileSync(f, "utf8") });
+      appendFileSync(`${process.env.WX_DIR}/missing.txt`, u + "\n"); return r.continue();
+    });
+  }
   for (const [pat, body] of Object.entries(SPEC.answers || {})) await ctx.route(pat, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));   // made-up answers (e.g. simulated riders), always captioned as such
   if (HOOKS.setup) await HOOKS.setup({ ctx, spec: SPEC, api: API });
   p = await ctx.newPage(); p.on("dialog", (d) => d.accept()); p.on("pageerror", (e) => console.log("page error:", e.message.slice(0, 140)));
