@@ -619,7 +619,9 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     $("saveProfile").innerHTML = profileSvg(pts, brks);
     $("saveGaps").innerHTML = gapsNote(pts, brks);
     $("fTitle").value = ride ? ride.title : (rec.title || `${defaultTitle(rec.start, rec.sport)}`);
-    $("fSport").value = (ride ? ride.sport : rec.sport) in NOUN ? (ride ? ride.sport : rec.sport) : "";
+    // The kind shown is the one My rides files it under (ride-files.js kindOf), so an untagged older ski tour shows as one
+    const kd = window.tfRideFiles && window.tfRideFiles.kindOf ? window.tfRideFiles.kindOf(ride || rec) : (ride ? ride.sport : rec.sport);
+    $("fSport").value = kd in NOUN ? kd : "";
     sayWords($("fSport").value, ride);
     $("fDesc").value = (ride ? ride.description : rec.description) || "";   // an imported ride may have none: not "undefined"
     $("resumeBtn").hidden = !!ride; $("discardBtn").hidden = !!ride; $("cancelEdit").hidden = !ride;
@@ -691,7 +693,9 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
         } catch {}
       }
       const was = ride.sport || "";
-      if ($("fSport").value) ride.sport = $("fSport").value; else if (ride.sport in NOUN) delete ride.sport;   // "ski", "hunt", "fish"
+      // "Ride" keeps the ride an MTB ride: a new ride saved here got no sport, and a May ride above 1,300 m was then filed
+      // as a ski tour (MTB bug hunt P1, 2026-12-17). A bike type from another app (MountainBikeRide...) is kept.
+      if ($("fSport").value) ride.sport = $("fSport").value; else if (!ride.sport || ride.sport in NOUN || (window.tfRideFiles && window.tfRideFiles.kindOf(ride) !== "mtb")) ride.sport = "mtb";
       // A title the app gave ("Morning ride") follows a change of kind
       if (was !== (ride.sport || "") && $("fTitle").value.trim() === defaultTitle(ride.start, was)) $("fTitle").value = "";
       ride.title = $("fTitle").value.trim() || defaultTitle(ride.start, ride.sport);
@@ -881,11 +885,12 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     const r = shown, iso = (t) => new Date(t).toISOString();
     const xmlEsc = (s) => esc(s).replace(/&#39;/g, "&apos;");
     const brk = new Set(r.breaks || []);   // Pause: a new track segment
+    // The file's type is the ride's own sport, not "mountain_biking" for every ski tour, hunt or hike (MTB bug hunt P6).
     const pts = r.points.map((p, i) => `${brk.has(i) ? "</trkseg><trkseg>\n" : ""}<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ""}<time>${iso(p[3])}</time></trkpt>`).join("\n");
     const gpx = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Trail Finder" xmlns="http://www.topografix.com/GPX/1/1">
 <metadata><name>${xmlEsc(r.title)}</name><time>${iso(r.start)}</time></metadata>
-<trk><name>${xmlEsc(r.title)}</name>${r.description ? `<desc>${xmlEsc(r.description)}</desc>` : ""}<type>mountain_biking</type><trkseg>
+<trk><name>${xmlEsc(r.title)}</name>${r.description ? `<desc>${xmlEsc(r.description)}</desc>` : ""}<type>${({ ski: "backcountry_skiing", hunt: "hunting", fish: "fishing", moto: "motorcycling", hike: "hiking" })[window.tfRideFiles.kindOf(r)] || "mountain_biking"}</type><trkseg>
 ${pts}
 </trkseg></trk>
 </gpx>`;

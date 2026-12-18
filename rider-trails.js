@@ -58,7 +58,8 @@
     return s;
   }
   const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m / 10) * 10 + " m"));
-  const fmtDay = (t) => new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  // In the page's language (MTB bug hunt P11: "Ajouté : Dec 3, 2026" in French)
+  const fmtDay = (t) => new Date(t).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { year: "numeric", month: "short", day: "numeric" });
   const middle = (g) => g[Math.floor(g.length / 2)];
 
   // ---------- styles ----------
@@ -66,6 +67,7 @@
   css.textContent = `
 .rt-badge { width: 22px; height: 22px; border-radius: 7px; background: ${EDGE}; color: #14211a; font-weight: 900; font-size: 15px; line-height: 20px; text-align: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .rt-arrow { color: #14211a; font-size: 18px; font-weight: 900; text-shadow: 0 0 3px ${EDGE}, 0 0 3px ${EDGE}, 0 0 2px #fff; line-height: 1; }
+.rt-rule { margin: 4px 0 6px; padding: 6px 8px; border: 1px solid #e5484d; border-radius: 8px; background: color-mix(in srgb, #e5484d 9%, transparent); font-size: .82rem; line-height: 1.35; }
 .rt-tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: ${EDGE}; color: #14211a; vertical-align: 1px; white-space: nowrap; }
 .rt-pop { font-size: .92rem; }
 .rt-pop h3 { margin: 0 0 3px; font-size: 1.02rem; }
@@ -234,15 +236,22 @@ body.rt-drawing:has(.app:not(.fullmap)) .rt-bar { left: 396px; }
   function popupHtml(t) {
     const own = mine.has(t.id), v = votes.get(t.id), p = t.line[0];
     const dir = t.direction === "oneway" ? "One way ➤ (see the arrows)" : t.direction === "both" ? "Ridden both ways" : "";
-    const rode = t.rode ? `✓ ${t.rode === 1 ? "1 rider says" : `${t.rode} riders say`} they rode it. ` : "";
-    return `<div class="rt-pop"><h3>${esc(t.name)}</h3><span class="rt-tag">➕ Added by a rider</span>
+    // Closed means closed (rule 13; MTB bug hunt P15, 2026-12-17): a trail drawn inside a national park, where Parks Canada
+    // allows bikes only on the trails it designates, or one the land manager closed, leads with that rule and its source,
+    // and the card offers no way to the start.
+    const C = window.tfClosures, mid = middle(t.line);
+    const shut = C && C.closedSync ? C.closedSync({ name: t.name, center: mid }) : null, park = !shut && C && C.parkAt ? C.parkAt(mid) : null;
+    const rule = shut ? `<p class="rt-rule" role="note"><b>Closed now</b>: <span>${esc(shut)}</span></p>`
+      : park ? `<p class="rt-rule" role="note"><b>${esc(park)}</b>: <span>Parks Canada allows bikes only on the trails it designates. This rider-added trail is not checked against that list.</span> <a href="https://parks.canada.ca/voyage-travel/securite-safety/bulletins" target="_blank" rel="noopener">Parks Canada</a></p>` : "";
+    const rode = t.rode ? `✓ ${t.rode === 1 ? "1 rider says" : `${t.rode} riders say`} they rode it.` : "";
+    return `<div class="rt-pop"><h3>${esc(t.name)}</h3>${rule}<span class="rt-tag">➕ Added by a rider</span>
 <div class="rt-facts">${levelBadge(t.level)}<b>${fmtM(t.length_m)}</b>${dir ? `<span>${esc(dir)}</span>` : ""}</div>
 ${t.notes ? `<p class="rt-notes">${esc(t.notes)}</p>` : ""}
-<p class="rt-small">${rode}Added ${fmtDay(t.created_at)}${t.source && SOURCE[t.source] ? `, ${SOURCE[t.source]}` : ""}. Not on OpenStreetMap and not checked by Trail Finder: it may be private, closed or not quite where it's drawn.${t.hiddenForOthers ? " <b>Hidden from other riders:</b> several riders reported it." : ""}</p>
+<p class="rt-small">${rode ? `<span>${rode}</span> ` : ""}<span>Added ${fmtDay(t.created_at)}${t.source && SOURCE[t.source] ? `, ${SOURCE[t.source]}` : ""}.</span> <span>Not on OpenStreetMap and not checked by Trail Finder: it may be private, closed or not quite where it's drawn.</span>${t.hiddenForOthers ? " <b>Hidden from other riders:</b> <span>several riders reported it.</span>" : ""}</p>
 <div class="rt-acts">${own
   ? `<button type="button" data-edit>✎ Edit</button><button type="button" data-del>Delete</button>`
   : `<button type="button" data-rode aria-pressed="${!!(v && v.kind === "rode")}">✓ I rode it</button><button type="button" data-report aria-pressed="${!!(v && v.kind === "report")}">⚑ Report</button>`}
-<a href="https://www.google.com/maps/dir/?api=1&destination=${p[0]},${p[1]}" target="_blank" rel="noopener">Go to the start</a>
+${rule ? "" : `<a href="https://www.google.com/maps/dir/?api=1&destination=${p[0]},${p[1]}" target="_blank" rel="noopener">Go to the start</a>`}
 <a href="https://www.openstreetmap.org/edit?editor=id#map=18/${middle(t.line)[0]}/${middle(t.line)[1]}" target="_blank" rel="noopener">Add to OpenStreetMap</a></div>
 <div class="rt-msg muted" role="status"></div></div>`;
   }
@@ -417,7 +426,7 @@ ${edit ? "" : `<label class="rt-ok"><input type="checkbox" id="rtOk"><span>I've 
       const res = edit
         ? await a.client.from("rider_trails").update(row).eq("id", t.id).select().single()
         : await a.client.from("rider_trails").insert({ ...row, line: g, length_m: Math.max(30, m), lat: mid[0], lon: mid[1], source: t.source || "draw" }).select().single();
-      if (res.error) { save.disabled = false; err("Couldn't save it: " + res.error.message); return; }
+      if (res.error) { save.disabled = false; err("Couldn't save it: " + (window.tfErrText ? window.tfErrText(res.error.message) : "try again in a moment") + "."); return; }   // never the raw server error (MTB bug hunt P14)
       lsSet(DRAFT, null);
       const saved = { rode: 0, reports: 0, ...(all.find((x) => x.id === res.data.id) || {}), ...res.data };
       delete saved.user_id;

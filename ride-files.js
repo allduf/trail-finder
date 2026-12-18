@@ -203,7 +203,7 @@
   // A bike ride, from Strava's activity type (English or French) or the file's own sport. null when neither says.
   function isBike(type, sport) {
     const t = String(type || "").trim();
-    if (t) return /ride|bike|cycl|v[ée]lo|vtt|gravel|velomobile|handcycle/i.test(t) && !/virtual|virtuel/i.test(t);
+    if (t) return /ride|bik|cycl|mtb|v[ée]lo|vtt|gravel|velomobile|handcycle/i.test(t) && !/virtual|virtuel/i.test(t);
     const s = String(sport || "").trim();
     if (s) return /cycl|bik|mtb|ride|v[ée]lo|^[12]$/i.test(s);
     return null;
@@ -348,6 +348,10 @@
   function kindOf(r) {
     const t = String((r && r.sport) || "").trim();
     if (OWN.includes(t)) return t;
+    // The other sports' types our own GPX export writes (ride.html; MTB bug hunt P6), before the bike check: "motorcycling"
+    // has "cycl" in it
+    const own = /^(hunting|fishing|motorcycling|hiking)$/i.exec(t);
+    if (own) return { hunting: "hunt", fishing: "fish", motorcycling: "moto", hiking: "hike" }[own[1].toLowerCase()];
     if (isBike(t) === true) return "mtb";
     if (SKI_SPORT.test(t) || SKI_NAME.test((r && r.title) || "")) return "ski";
     const m = new Date(r.start).getMonth();

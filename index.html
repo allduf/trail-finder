@@ -2989,7 +2989,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
     const prov = z ? (ALBERTA_ZONES.includes(z.id) ? "ab" : "bc") : ll[1] < -120 && ll[0] > 48.3 && ll[0] < 60 ? "bc" : caProv();
     // Alberta Parks' trail table (closures.js, once loaded) says which of its trails allow e-bikes.
     const ap = window.tfClosures && window.tfClosures.apRow(tags.name || tags["mtb:name"], ll);
-    return window.tfEbike.of(tags, ll, prov, { zone: z && z.id, ap: ap && { ...ap.row, area: ap.area.name, url: ap.row.url || ap.area.url } });
+    const closed = window.tfClosures && window.tfClosures.closedSync ? window.tfClosures.closedSync({ tags, center: ll }) : null;   // MTB bug hunt P3
+    return window.tfEbike.of(tags, ll, prov, { zone: z && z.id, closed, ap: ap && { ...ap.row, area: ap.area.name, url: ap.row.url || ap.area.url } });
   }
   const ebikeOk = (tags, ll) => !!window.tfEbike && window.tfEbike.ok(ebikeRule(tags, ll));
   function ebikeNote(t) {
