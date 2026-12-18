@@ -34,5 +34,12 @@ for (const f of WHOLE) {
         if ((/^[A-Z(]/.test(t) || /^[a-z]+ [a-z ,.]+$/.test(t) && / /.test(t)) && /[a-z]{2}/.test(t) && !/[{};=]|^[A-Z]\w*\(|\.(js|css|json)\b/.test(t) && !SAME.has(t)) texts.add(t);
   for (const en of texts) { n++; if (window.tfLang.t(en) === en) bad.push(`${f}: "${en}" has no French`); }
 }
+// The iPhone's own permission prompts (Info.plist) read in French on a French phone (French check 2026-12-18):
+// every *UsageDescription key needs its line in fr.lproj/InfoPlist.strings.
+{
+  const plist = readFileSync(new URL("ios-app/ios/App/App/Info.plist", root), "utf8");
+  const fr = readFileSync(new URL("ios-app/ios/App/App/fr.lproj/InfoPlist.strings", root), "utf8");
+  for (const [, k] of plist.matchAll(/<key>(\w+UsageDescription)<\/key>/g)) { n++; if (!new RegExp(`^\\s*"?${k}"?\\s*=\\s*"[^"]+"`, "m").test(fr)) bad.push(`InfoPlist.strings: ${k} has no French`); }
+}
 if (bad.length) { console.error(`French samples: ${bad.length} of ${n} read differently:\n  ${bad.join("\n  ")}`); process.exit(1); }
 console.log(`French samples: all ${n} read as expected.`);
