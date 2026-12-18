@@ -285,8 +285,13 @@
     riders();
   }
   // Rider reports of a closed trail or trees down in the last 14 days, in view (zoom 9 and in), at most once a minute per view.
-  async function riders() {
+  // Riders' trail reports are mountain bike reports: not in Skiing's winter layer (MTB bug hunt P18, 2026-12-17)
+  let sportIs = sportNow();   // set from the tf:sport event first: tf:sport in storage can still be the old sport then
+  const ridersHere = (sp) => (sp || sportIs) !== "ski";
+  const dropRiders = () => { [...pins.keys()].filter((k) => k.startsWith("r:")).forEach((k) => { layer.removeLayer(pins.get(k)); pins.delete(k); }); riderBox = null; };
+  async function riders(sp) {
     const acct = window.tfAccount;
+    if (!ridersHere(sp)) { dropRiders(); return; }
     if (!on || !acct || !acct.enabled || map.getZoom() < 9) return;
     const b = map.getBounds().pad(0.3);
     if (riderBox && riderBox.contains(map.getBounds()) && Date.now() - riderAt < 60000) return;
@@ -297,12 +302,16 @@
       const { data: rows, error } = await acct.client.from("trail_reports").select("id, condition, note, created_at, lat, lon, trail_name")
         .in("condition", ["closed", "trees_down"]).gte("created_at", new Date(Date.now() - 14 * 864e5).toISOString())
         .gte("lat", b.getSouth()).lte("lat", b.getNorth()).gte("lon", b.getWest()).lte("lon", b.getEast()).order("created_at", { ascending: false }).limit(200);
-      if (error || !on) return;
+      if (error || !on || !ridersHere()) return;
       rows.forEach((r) => add(`r:${r.id}`, [r.lat, r.lon], "rider", r.condition === "closed" ? "🚧" : "🌲", `Rider report: ${r.condition === "closed" ? "closed" : "trees down"}`,
-        `<h4>${esc(r.trail_name || "A trail")}</h4><p><b>${r.condition === "closed" ? "🚧 Closed" : "🌲 Trees down"}</b>, says a rider ${esc(ago(r.created_at))}.</p>${r.note ? `<p>“${esc(r.note)}”</p>` : ""}`));
+        `<h4>${esc(r.trail_name || "A trail")}</h4><p><b>${r.condition === "closed" ? "Closed" : "Trees down"}</b>, says a rider ${esc(ago(r.created_at))}.</p>${r.note ? `<p>“${esc(r.note)}”</p>` : ""}`));
     } catch {}
   }
   map.on("moveend", () => { if (on) riders(); });
+  // A tap on a bottom tab closes this layer's card: the sheet comes up over the map and left it half under the map
+  // buttons (Skiing bug hunt N29, 2026-12-17; every sport shares this layer)
+  const tabs = document.getElementById("tabbar");
+  if (tabs) tabs.addEventListener("click", (e) => { if (e.target.closest("[data-nav]")) layer.eachLayer((m) => m.closePopup && m.closePopup()); });
   function sync() {
     btn.setAttribute("aria-pressed", String(on));
     btn.classList.toggle("on", on);
@@ -314,7 +323,7 @@
     window.dispatchEvent(new Event("tf:setting"));   // account.js saves it to the rider's account
     sync(); draw();
   });
-  window.addEventListener("tf:sport", (e) => { const want = saved(e.detail || sportNow()); if (want !== on) { on = want; sync(); draw(); } });
+  window.addEventListener("tf:sport", (e) => { sportIs = e.detail || sportNow(); const want = saved(e.detail || sportNow()); if (want !== on) { on = want; sync(); draw(); } else if (on) riders(e.detail); });
   sync();
   if (on) draw();
   window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, ago, parkAt: pcParkAt, on: () => on };

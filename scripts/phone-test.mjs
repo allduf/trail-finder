@@ -9343,6 +9343,37 @@ async function pass4Check() {
     }, 0);
     await p.ctx.close();
   }
+  // P18 (found by the Skiing bug hunt, 2026-12-17): Skiing's Closures and warnings layer showed riders' MTB trail
+  // reports ("Closed", "Trees down"), with emoji in their popups.
+  {
+    const p = await phone(), { page } = p;
+    await page.route("**/account.js*", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_ACCOUNT }));
+    await page.route("**/data/closures.json*", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, ab: [], bc: [], pc: [] }) }));
+    await step(p, "mtbhunt", "Pass 4: riders' trail reports show in MTB's closures layer, not in Skiing's", async () => {
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.evaluate(() => {
+        localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:closures", "true");
+        localStorage.setItem("zz:trailReports", JSON.stringify([{ id: 9, condition: "trees_down", note: "", created_at: new Date().toISOString(), lat: 50.1, lon: -122.95, trail_name: "Test trail" }]));
+      });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await page.waitForFunction(() => window.tfLeaflet && window.tfClosures, null, { timeout: 30_000 });
+      await page.evaluate(() => { window.tfLeaflet.setView([50.1, -122.95], 12, { animate: false }); });
+      const pins = () => page.evaluate(() => document.querySelectorAll(".cl-pin.rider").length);
+      let n = 0; for (let i = 0; i < 20 && !n; i++) { await wait(500); n = await pins(); }
+      if (!n) throw new Error("no rider report pin in MTB's closures layer");
+      const pop = await page.evaluate(() => { const m = document.querySelector(".cl-pin.rider"); (m.closest(".leaflet-marker-icon") || m).click(); return (document.querySelector(".cl-pop") || {}).textContent || ""; });
+      if (/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(pop)) throw new Error("emoji in the rider report popup: " + pop.slice(0, 60));
+      // Skiing bug hunt N29: the card stayed open, half under the map buttons, once a bottom tab brought the sheet up
+      await page.locator('#tabbar [data-nav]:not([data-nav="map"])').first().click({ timeout: 5000 });
+      await wait(400);
+      if (await page.evaluate(() => !!document.querySelector(".cl-pop"))) throw new Error("the report's card stayed open after a bottom tab was tapped");
+      await page.evaluate(() => { localStorage.setItem("tf:sport", JSON.stringify("ski")); window.dispatchEvent(new CustomEvent("tf:sport", { detail: "ski" })); });
+      await wait(800);
+      if (await pins()) throw new Error("riders' MTB reports still on the map in Skiing");
+    }, 0);
+    await p.ctx.close();
+  }
   const p = await phone(), { page } = p;
   let ready = false;
   await step(p, "mtbhunt", "Pass 4: open", async () => {
@@ -9928,6 +9959,7 @@ async function mtbHuntCheck() {
 const FAKE_ACCOUNT = `window.tfAccount = (() => {
   const user = { id: "u1" }, L = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } }, S = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   function run(t, f) {
+    if (t === "trail_reports" && f.op === "select") return Promise.resolve({ data: L("zz:trailReports", []), error: null });   // MTB bug hunt P18
     if (t === "trail_reports" && f.op === "insert") { S("zz:reports", L("zz:reports", []).concat([f.row.note || ""])); return Promise.resolve({ data: null, error: null }); }
     if (t !== "rides") return Promise.resolve({ data: f.op === "select" ? [] : null, error: null });
     let rows = L("zz:rows", []);
@@ -9947,6 +9979,7 @@ const FAKE_ACCOUNT = `window.tfAccount = (() => {
   }
   const from = (t) => { const f = { op: "select" }, b = {
     select(c) { f.cols = c; return b; }, eq(k, v) { (f.eq = f.eq || {})[k] = v; return b; }, order() { return b; }, range(a, z) { f.range = [a, z]; return b; },
+    in() { return b; }, gte() { return b; }, lte() { return b; }, limit() { return b; },
     maybeSingle() { f.one = "maybe"; return b; }, single() { f.one = "single"; return b; }, upsert(row) { f.op = "upsert"; f.row = row; return b; },
     insert(row) { f.op = "insert"; f.row = row; return b; }, delete() { f.op = "delete"; return b; }, then(ok, no) { return run(t, f).then(ok, no); } }; return b; };
   const invoke = (fn, o) => {
