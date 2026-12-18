@@ -75,7 +75,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     private var waiting: [CAPPluginCall] = []              // start calls waiting for the permission answer
     private var saved: [[String: Any]] = []
     private var file: FileHandle?
-    private let voice = AVSpeechSynthesizer()
+    private let speaker = AVSpeechSynthesizer()
     private var voiceLang = "en-CA"                         // the page's language: "fr-CA" when the app is in French
     private var cueList: [(lat: Double, lon: Double, r: Double, text: String)] = []
     private var cueNext = 0                                 // cues come in riding order: the next one to say
@@ -226,7 +226,10 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
                 a.set(mins: self.recording ? mins : 0, title: title, body: body, reset: reset)
                 if !self.recording && mins > 0 { self.checkinWant = (mins: mins, title: title, body: body) } else { self.checkinWant = nil }
             }
-            call.resolve(["ringing": a.ringing, "rangAt": a.rangAt, "mins": a.mins])
+            // A wish kept for the ride's start answers with its minutes and kept: the page then leaves the alarm to the
+            // phone instead of reading "mins 0" as no native alarm and ringing its own too (Fable review, 2026-12-18).
+            let w = self.checkinWant
+            call.resolve(["ringing": a.ringing, "rangAt": a.rangAt, "mins": w?.mins ?? a.mins, "kept": w != nil])
         }
     }
 
@@ -246,7 +249,9 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         liveBeat = Timer.scheduledTimer(withTimeInterval: every, repeats: true) { [weak self] _ in
             guard let self = self else { return }
             if self.liveCfg == nil { self.beatLive(); return }
-            if let l = self.liveLast { self.sendLive(l) }
+            // Only while this phone's GPS runs: then no new fix means it hasn't moved 10 m. With the GPS off, the last
+            // fix is no longer where the rider is, so nothing goes.
+            if self.running, let l = self.liveLast { self.sendLive(l, beat: true) }
         }
     }
 
@@ -299,6 +304,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         DispatchQueue.main.async {
             self.liveCfg = cfg
             self.liveSent = 0
+            if !self.running { self.liveLast = nil }
             self.beatLive()
             if cfg == nil {
                 if !self.recording { self.halt() } else { self.tune() }
@@ -386,7 +392,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             i += 1
         }
         if turnNext >= turnList.count {
-            actTurn = "You have arrived"; actTurnM = 0; actArrow = "arrive"; actLeftKm = 0
+            actTurn = voiceLang == "fr-CA" ? "Vous êtes arrivé" : "You have arrived"; actTurnM = 0; actArrow = "arrive"; actLeftKm = 0
             actEta = Date().timeIntervalSince1970
         } else {
             let t = turnList[turnNext]
@@ -477,7 +483,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         m.distanceFilter = recording ? 2 : 10
     }
 
-    private func sendLive(_ l: CLLocation) {
+    private func sendLive(_ l: CLLocation, beat: Bool = false) {
         guard let cfg = liveCfg, !liveBusy, let url = URL(string: cfg["url"] as? String ?? "") else { return }
         let now = Date().timeIntervalSince1970 * 1000
         let until = cfg["until"] as? Double ?? 0
@@ -487,7 +493,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             return
         }
         let every = (cfg["every"] as? Double ?? 20) * 1000
-        if now - liveSent < every { return }
+        if now - liveSent < every - (beat ? 1500 : 0) { return }   // the beat's timer can fire a few ms early
         let iso = ISO8601DateFormatter()
         let due = cfg["due"] as? Double ?? 0
         let body: [String: Any] = [
@@ -521,12 +527,12 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
         try? session.setActive(true)
-        voice.delegate = self
+        speaker.delegate = self
         let u = AVSpeechUtterance(string: text)
         u.voice = voiceLang == "fr-CA"
             ? (AVSpeechSynthesisVoice(language: "fr-CA") ?? AVSpeechSynthesisVoice(language: "fr-FR"))
             : (AVSpeechSynthesisVoice(language: "en-CA") ?? AVSpeechSynthesisVoice(language: "en-US"))
-        voice.speak(u)
+        speaker.speak(u)
     }
 
     public func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
@@ -574,6 +580,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         m.stopUpdatingLocation()
         m.allowsBackgroundLocationUpdates = false
         running = false
+        liveLast = nil
     }
 
     private func keep(_ fix: [String: Any]) {

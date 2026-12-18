@@ -160,7 +160,10 @@ public class TrailGpsPlugin extends Plugin {
             JSObject r = new JSObject();
             r.put("ringing", engine.ckRinging);
             r.put("rangAt", engine.ckRangAt);
-            r.put("mins", engine.ckMins);
+            // A wish kept for the ride's start answers with its minutes and kept: the page leaves the alarm to the phone
+            // instead of reading mins 0 as no native alarm and ringing its own too (Fable review, 2026-12-18).
+            r.put("mins", engine.ckWant > 0 ? engine.ckWant : engine.ckMins);
+            r.put("kept", engine.ckWant > 0);
             call.resolve(r);
         });
     }

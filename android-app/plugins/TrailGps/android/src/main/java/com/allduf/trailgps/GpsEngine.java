@@ -85,6 +85,9 @@ final class GpsEngine {
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private boolean voiceFr = false;   // the app is in French: a Canadian French voice (TrailGps "voice")
+    private boolean voiceSet = false;  // the page said its language; until then the phone's own language decides
+    // The notification's own words in Canadian French when the app (or, before the page says, the phone) is in French.
+    private boolean fr() { return voiceSet ? voiceFr : "fr".equals(Locale.getDefault().getLanguage()); }
     private final List<String> ttsWaiting = new ArrayList<>();
     private AudioFocusRequest focus;
     private int speaking = 0;
@@ -151,7 +154,8 @@ final class GpsEngine {
         markRecording(true);
         begin();
         tune();
-        ckArmSaved();
+        // On the main thread with the alarm's clock; and only if it isn't on already (arming it again would count from now).
+        main.post(() -> { if (ckMins <= 0) ckArmSaved(false); });
         if (was) RideService.start(ctx);   // already on for live location: start it again, so it turns sticky
     }
 
@@ -169,12 +173,12 @@ final class GpsEngine {
     void resumeIfRecording() {
         if (running || !wasRecording()) return;
         // No fix for 12 h (or none at all): a ride left behind, so don't start the GPS for it.
-        if (saved.isEmpty() || fileOf().lastModified() < now() - KEEP_MS) { markRecording(false); return; }
+        if (saved.isEmpty() || fileOf().lastModified() < now() - KEEP_MS) { markRecording(false); ckSave(0, "", ""); return; }
         recording = true;
         resumedAt = now();
         begin();
         tune();
-        ckArmSaved();
+        ckArmSaved(true);
     }
 
     void stopRecording() {
@@ -388,6 +392,7 @@ final class GpsEngine {
         // stay in the file for the page).
         if (recording && resumedAt > 0 && now() - resumedAt > KEEP_MS) {
             recording = false; resumedAt = 0; markRecording(false);
+            checkinOff(); ckSave(0, "", "");
             if (liveCfg == null) { halt(); return; } else tune();
         }
         if (listener != null) listener.onFix(fix);
@@ -481,7 +486,7 @@ final class GpsEngine {
             if (dist(l, turnList.get(i).lat, turnList.get(i).lon) <= 35) turnNext = i + 1;
         }
         if (turnNext >= turnList.size()) {
-            actTurn = "You have arrived"; actTurnM = 0; actArrow = "arrive"; actLeftKm = 0;
+            actTurn = fr() ? "Vous êtes arrivé" : "You have arrived"; actTurnM = 0; actArrow = "arrive"; actLeftKm = 0;
             actEta = now() / 1000;
         } else {
             Turn tn = turnList.get(turnNext);
@@ -509,22 +514,26 @@ final class GpsEngine {
     // What the notification says: the title line and the line under it.
     String[] notificationText() {
         if (!actOn) {
-            return new String[] { "Sharing your location", "Trail Finder sends where you are every 20 s. Turn it off in Trail Finder." };
+            return fr()
+                ? new String[] { "Partage de votre position", "Trail Finder envoie votre position toutes les 20 s. Désactivez-le dans Trail Finder." }
+                : new String[] { "Sharing your location", "Trail Finder sends where you are every 20 s. Turn it off in Trail Finder." };
         }
+        final boolean fr = fr();
+        final Locale nl = fr ? Locale.CANADA_FRENCH : Locale.US;   // 2,4 km in French
         if (!actTurn.isEmpty()) {
             String arrow = ARROWS.containsKey(actArrow) ? ARROWS.get(actArrow) + " " : "";
-            String when = actTurnM >= 0 && !"arrive".equals(actArrow) ? (actTurnM >= 1000 ? String.format(Locale.US, "%.1f km", actTurnM / 1000.0) : actTurnM + " m") + " · " : "";
+            String when = actTurnM >= 0 && !"arrive".equals(actArrow) ? (actTurnM >= 1000 ? String.format(nl, "%.1f km", actTurnM / 1000.0) : actTurnM + " m") + " · " : "";
             StringBuilder sub = new StringBuilder();
-            if (actLeftKm > 0) sub.append(String.format(Locale.US, "%.1f km left", actLeftKm));
+            if (actLeftKm > 0) sub.append(String.format(nl, fr ? "%.1f km restants" : "%.1f km left", actLeftKm));
             if (actEta > 0) {
                 if (sub.length() > 0) sub.append(" · ");
-                sub.append("arrive ").append(android.text.format.DateFormat.getTimeFormat(ctx).format(new Date((long) (actEta * 1000))));
+                sub.append(fr ? "arrivée " : "arrive ").append(android.text.format.DateFormat.getTimeFormat(ctx).format(new Date((long) (actEta * 1000))));
             }
             return new String[] { arrow + when + actTurn, sub.length() > 0 ? sub.toString() : actTitle };
         }
-        String km = String.format(Locale.US, "%.1f km · %d m climb", actKm, (int) Math.round(actClimb));
-        if (actPaused) return new String[] { actTitle + " · " + (actPausedText.isEmpty() ? "Paused" : actPausedText), km };
-        return new String[] { actTitle + " · " + km, actLine.isEmpty() ? "Recording" : actLine };
+        String km = String.format(nl, fr ? "%.1f km · %d m de montée" : "%.1f km · %d m climb", actKm, (int) Math.round(actClimb));
+        if (actPaused) return new String[] { actTitle + " · " + (actPausedText.isEmpty() ? (fr ? "En pause" : "Paused") : actPausedText), km };
+        return new String[] { actTitle + " · " + km, actLine.isEmpty() ? (fr ? "Enregistrement" : "Recording") : actLine };
     }
 
     // ---------- live location ----------
@@ -542,7 +551,7 @@ final class GpsEngine {
             return;
         }
         double every = cfg.optDouble("every", 20) * 1000;
-        if (t - liveSent < every) return;
+        if (t - liveSent < every - 1500) return;   // a fix (or the 15 s beat) a moment early still goes, so 20 s stays 20 s
         SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
         iso.setTimeZone(TimeZone.getTimeZone("UTC"));
         double due = cfg.optDouble("due", 0);
@@ -614,9 +623,12 @@ final class GpsEngine {
     // Asked before the ride's GPS is on (the page asks at Start): kept and set when recording starts, and kept on the
     // phone so a ride Android starts again by itself (resumeIfRecording) has its alarm again (ADV bug hunt J3, 2026-12-17).
     private static final String KEY_CK = "checkin";
+    double ckWant = 0;   // minutes asked for before recording, kept for the ride's start (the page reads it as kept)
+    private static final double CK_WANT_MS = 10 * 60000;   // a wish saved longer ago than this before a new ride is stale
     void checkin(double mins, String title, String body, boolean reset) {
-        if (mins <= 0) { checkinOff(); ckSave(0, "", ""); return; }
-        if (!recording) { checkinOff(); ckSave(mins, title, body); return; }
+        if (mins <= 0) { ckWant = 0; checkinOff(); ckSave(0, "", ""); return; }
+        if (!recording) { ckWant = mins; checkinOff(); ckSave(mins, title, body); return; }
+        ckWant = 0;
         if (title != null && !title.isEmpty()) ckTitle = title;
         if (body != null && !body.isEmpty()) ckBody = body;
         if (ckMins <= 0 || reset) { ckMovedAt = now(); checkinQuiet(); }
@@ -629,14 +641,19 @@ final class GpsEngine {
         try {
             JSONObject o = new JSONObject();
             o.put("mins", mins); o.put("title", title == null ? "" : title); o.put("body", body == null ? "" : body);
+            o.put("at", now());
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CK, mins > 0 ? o.toString() : "").apply();
         } catch (Exception ignored) {}
     }
-    private void ckArmSaved() {
+    // resumed: Android started the ride again by itself, so the alarm from that same ride comes back whatever its age.
+    // A new ride takes only a wish from the last few minutes (the page asks at Start): an older one is left from a ride
+    // that ended without stopRecording, and is dropped.
+    private void ckArmSaved(boolean resumed) {
         try {
             String v = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CK, "");
             if (v == null || v.isEmpty()) return;
             JSONObject o = new JSONObject(v);
+            if (!resumed && now() - o.optDouble("at", 0) > CK_WANT_MS) { ckWant = 0; ckSave(0, "", ""); return; }
             if (o.optDouble("mins", 0) > 0) checkin(o.optDouble("mins", 0), o.optString("title", ""), o.optString("body", ""), true);
         } catch (Exception ignored) {}
     }
@@ -696,8 +713,8 @@ final class GpsEngine {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
                 if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CK_CHANNEL) == null) {
-                    NotificationChannel ch = new NotificationChannel(CK_CHANNEL, "Check-in alarm", NotificationManager.IMPORTANCE_HIGH);
-                    ch.setDescription("Shows when the check-in alarm rings during a ride.");
+                    NotificationChannel ch = new NotificationChannel(CK_CHANNEL, fr() ? "Alarme de suivi" : "Check-in alarm", NotificationManager.IMPORTANCE_HIGH);
+                    ch.setDescription(fr() ? "S'affiche quand l'alarme de suivi sonne pendant une sortie." : "Shows when the check-in alarm rings during a ride.");
                     ch.setSound(null, null);   // the alarm tone is played by the app itself
                     nm.createNotificationChannel(ch);
                 }
@@ -734,7 +751,7 @@ final class GpsEngine {
     // ---------- speaking ----------
 
     void setVoiceLang(boolean fr) {
-        main.post(() -> { voiceFr = fr; if (tts != null && ttsReady) setTtsLang(); });
+        main.post(() -> { voiceFr = fr; voiceSet = true; if (tts != null && ttsReady) setTtsLang(); });
     }
 
     private void setTtsLang() {
