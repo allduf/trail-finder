@@ -1474,6 +1474,25 @@ async function sportRun(sport, dev) {
         if (!got.sc || got.cap !== 3) throw new Error(`saved bike: sidecar ${got.sc}, grade ${got.cap} (want a sidecar, grade 3)`);
         if (!/Sidecar/.test(got.card)) throw new Error(`the bike button doesn't say Sidecar: ${got.card}`);
         if (got.n.length !== 1 || got.n[0][0] !== "Mapped as a path or trail: Test path" || got.n[0][1] !== 2 || got.n[0][2] !== 6 || !got.n[0][3]) throw new Error(`paths along a sidecar's route: ${JSON.stringify(got.n)} (want one run from 2 to 6, gone around)`);
+        // Code review 2026-12-17 (after PR 1389): a switch made while a route was planned was lost, one synced from another
+        // device re-planned the route mid-ride, an open road card kept the old bike's lines, and a Day ride starting on a
+        // path found no loop and said nothing.
+        const more = await page.evaluate(() => {
+          const A = window.tfMoto.trip.scAction, R = (o) => ({ sc: false, file: false, ...o });
+          const D = window.tfMotoDay && window.tfMotoDay.startHits, S = [49.7, -123];
+          return { busy: A({ route: R(), busy: true, sc: true, planN: 2, riding: false }), plan: A({ route: R(), busy: false, sc: true, planN: 2, riding: false }),
+            ride: A({ route: R(), busy: false, sc: true, planN: 2, riding: true }), file: A({ route: R({ file: true }), busy: false, sc: true, planN: 0, riding: false }),
+            same: A({ route: R({ sc: true }), busy: false, sc: true, planN: 2, riding: false }),
+            start: D ? D([{ type: "narrow", p: [49.701, -123], n: 1 }, { type: "narrow", p: [49.71, -123], n: 2 }, { type: "narrow", p: [49.71, -123], near: [[49.72, -123], [49.7005, -123]], n: 3 }, { type: "area", p: [49.71, -123], n: 4 }], S).map((i) => i.type + i.n).join(",") : "no Day ride" };
+        });
+        if (more.busy !== "" || more.plan !== "plan" || more.ride !== "check" || more.file !== "check" || more.same !== "") throw new Error(`sidecar switch on an open route: ${JSON.stringify(more)} (want "" while planning (the end of the planning checks again), plan, check only while riding, check a file, nothing when unchanged)`);
+        if (more.start !== "narrow1,narrow3,area4") throw new Error(`Day ride, what stops a loop at its start: ${more.start} (want the path at the start, the long trail passing the start, and the closure 1.1 km off; not the path 1.1 km off)`);
+        await page.evaluate(() => window.tfMoto.trip.openSpot(49.76, -123.05));
+        await page.waitForFunction(() => { const d = document.getElementById("mtSpot"); return d && !d.hidden && !/Looking up|Checking where/.test(d.textContent); }, null, { timeout: 8000 }).catch(() => {});
+        await page.waitForTimeout(500);   // the card settled: nothing else draws it again before the switch
+        const card = await page.evaluate(() => { const d = document.getElementById("mtSpot"); if (d.firstElementChild) d.firstElementChild.dataset.oldCard = "1"; document.getElementById("mtBike").click(); const e = document.querySelector("#mtBikeDlg [data-edit]"); if (e) e.click();
+          document.querySelector("#mtBikeDlg #mtSide [data-sc='0']").click(); document.querySelector("#mtBikeDlg [data-save]").click(); return !d.querySelector("[data-old-card]") || d.hidden; });
+        if (!card) throw new Error("the open road card wasn't drawn again after the sidecar was turned off");
       } finally {
         await page.evaluate(([b, id]) => { const d = document.getElementById("mtBikeDlg"); if (d && d.open) d.close();
           for (const [k, v] of [["tf:motoBikes", b], ["tf:motoBike", id]]) { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
@@ -5161,6 +5180,21 @@ async function testSwitchTimed() {
   results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: sport switches are timed on real devices${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// The flat map's shaded relief must stay light to download (pre-launch check B5, 2026-12-17: on alex's own phone the
+// map pictures went from 0.5 s to 1-2 s and the phone's map from 1.3 s to 2.8 s after the relief came, because the
+// map asked for 6 height pictures of about 150 KB each at opening). The style is built here as the page builds it:
+// its height source must ask for pictures one step coarser than they are made, so an opening asks for 2.
+async function testReliefLight() {
+  const src = await readFile(join(root, "map-style.js"), "utf8");
+  // (the test runs on the trimmed copy of the site too: no spaces to rely on)
+  const m = src.match(/sources\.dem\s*=\s*\{[^}]*tileSize:\s*(\d+)/);
+  const size = m ? +m[1] : 0;
+  const problems = [];
+  if (!m) problems.push("the flat map's height source was not found in map-style.js (update this check with it)");
+  else if (size < 1024) problems.push(`the flat map's relief asks for height pictures at ${size} px: measured on the live site, 6 pictures (0.7 to 1.3 MB) at opening, where 1024 asks for 2`);
+  results.push({ sport: "app", step: "The flat map's relief is light to download", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: the flat map's relief is light to download${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // The first visit (alex 2026-12-12, simpler first minutes: "measure how long new users take to get their first
 // answer"). The sharing question comes after the first visit, so its steps stay on the phone (tf:useFirst) and nothing
 // is sent; Share sends them with the first answer, Don't share deletes them. usage.js runs with a stand-in page.
@@ -8248,6 +8282,7 @@ await androidFullCheck().catch((e) => results.push({ sport: "app", step: `Androi
 await firstVisitCheck().catch((e) => results.push({ sport: "app", step: "First visit kept until Share", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testSwitchTimed().catch((e) => results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await testReliefLight().catch((e) => results.push({ sport: "app", step: "The flat map's relief is light to download", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await folderMapToggleCheck().catch((e) => results.push({ sport: "app", step: "A second tap on Show them on the map hides the trails", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -9013,7 +9048,7 @@ async function fishShutCheck() {
     } finally { await page.unroute(TZ); await page.unroute(DOWN); }
     if (!r) throw new Error("the test hooks are missing (tfFish.trip.zoneAt, clockIn)");
     if (r.z !== "America/Halifax") throw new Error(`a Halifax tide station's time zone reads "${r.z}" from Whistler; wanted America/Halifax`);
-    if (!/2:00 PM$/.test(r.winter) || !/3:00 PM$/.test(r.summer)) throw new Error(`18:00 UTC at Halifax reads "${r.winter}" in December and "${r.summer}" in July; wanted 2:00 PM and 3:00 PM`);
+    if (!/2:00 p\.m\.$/.test(r.winter) || !/3:00 p\.m\.$/.test(r.summer)) throw new Error(`18:00 UTC at Halifax reads "${r.winter}" in December and "${r.summer}" in July; wanted 2:00 p.m. and 3:00 p.m. (the app's one way of writing a time)`);
     if (r.none !== "" || r.wait > 2000) throw new Error(`with the time zone lookup down the answer was "${r.none}" after ${r.wait} ms; wanted "" (the device's zone) within 2 s, never the last spot's`);
   }, 300);
   // B1: far out (zoom 7, where the gauges layer starts) no readings were asked for at all, so every gauge was grey; and a
@@ -9221,6 +9256,165 @@ async function loopCheck() {
 // wet" read as a season. Each step fails without its fix.
 // MTB bug hunt round 3 (2026-12-15): every condition says its source and age, a trail's weather in 2 s, the loops box
 // shows the area last tapped, "yesterday" by calendar day.
+// Hunting and Fishing bug hunt (2026-12-17, thread "Hunt bugs in Hunting and Fishing"). The weather here is a stand-in that
+// answers like Open-Meteo for three models at once (each value under its model's name), so the cards carry their model
+// notes as on a phone: the old stand-ins answered one model's keys, no card showed its notes, and the twice-on-screen check
+// never saw that the Hunt page said the weather method twice (T3) and Adventure moto three lines twice.
+function wxThreeModels(url) {
+  const u = new URL(url), q = (k) => u.searchParams.get(k), off = -7 * 3600;
+  const models = q("models") ? q("models").split(",") : [null], fd = +(q("forecast_days") || 7), pd = +(q("past_days") || 0);
+  const now = Date.now() + off * 1000, day0 = Math.floor(now / 864e5) * 864e5 - pd * 864e5;
+  const iso = (t, h) => new Date(t).toISOString().slice(0, h ? 16 : 10);
+  const val = (v, i, m) => /weather_code/.test(v) ? 3 : /temperature|apparent|dew/.test(v) ? +(1 + 3 * Math.sin(i / 4) + m * 0.7).toFixed(1)
+    : /direction/.test(v) ? 220 : /gust/.test(v) ? 24 : /wind_speed/.test(v) ? 12 : /pressure/.test(v) ? +(1012 - i * 0.1).toFixed(1)
+    : /probability/.test(v) ? 40 : /precipitation|rain|showers|snowfall/.test(v) ? +(0.3 + m * 0.4).toFixed(1) : /snow_depth/.test(v) ? 0.2 : /cloud/.test(v) ? 70
+    : /humidity/.test(v) ? 82 : /soil_moisture/.test(v) ? 0.3 : /is_day/.test(v) ? 1 : /visibility/.test(v) ? 20000 : /freezing/.test(v) ? 1400
+    : /sunrise/.test(v) ? iso(day0 + i * 864e5) + "T07:58" : /sunset/.test(v) ? iso(day0 + i * 864e5) + "T16:15" : 1;
+  const one = (lat, lon) => {
+    const o = { latitude: lat, longitude: lon, utc_offset_seconds: off, timezone: "America/Vancouver", timezone_abbreviation: "GMT-7", elevation: 700 };
+    const names = (k) => (q(k) || "").split(",").filter(Boolean), keys = (v) => models.map((m, i) => [m ? `${v}_${m}` : v, i]);
+    if (q("current")) { o.current = { time: iso(Math.floor(now / 9e5) * 9e5, 1), interval: 900 }; for (const v of names("current")) for (const [k, i] of keys(v)) o.current[k] = val(v, 0, i); }
+    for (const [part, n, step] of [["hourly", (fd + pd) * 24, 36e5], ["daily", fd + pd, 864e5]]) if (q(part)) {
+      o[part] = { time: Array.from({ length: n }, (_, i) => iso(day0 + i * step, part === "hourly")) };
+      for (const v of names(part)) for (const [k, i] of keys(v)) o[part][k] = Array.from({ length: n }, (_, j) => val(v, j, i));
+    }
+    return o;
+  };
+  const la = (q("latitude") || "50").split(",").map(Number), lo = (q("longitude") || "-123").split(",").map(Number), all = la.map((a, i) => one(a, lo[i] ?? lo[0]));
+  return JSON.stringify(all.length > 1 ? all : all[0]);
+}
+async function huntFishHunt3Check() {
+  if (!SPORTS.includes("hunt") && !SPORTS.includes("fish")) return;
+  const p = await phone(), { page } = p;
+  await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: wxThreeModels(r.request().url()) }));
+  const pick = async (sp, nav) => {
+    await page.evaluate((v) => { const el = document.getElementById("sport"); el.value = v; el.dispatchEvent(new Event("change")); }, sp);
+    await page.waitForFunction((v) => document.body.classList.contains(`sport-${v}`), sp, { timeout: 15_000 });
+    await page.evaluate((n) => { const t = document.querySelector(`#tabbar [data-nav=${n}]`); if (t) t.click(); }, nav);
+  };
+  const todayOpen = async (pane) => {
+    await page.waitForFunction((s) => [...document.querySelectorAll(`${s} .tdy .tdy-head`)].some((h) => h.offsetParent), pane, { timeout: 15_000 });
+    await page.evaluate((s) => { const h = [...document.querySelectorAll(`${s} .tdy .tdy-head`)].find((x) => x.offsetParent); if (h.getAttribute("aria-expanded") !== "true") h.click(); }, pane);
+    // The weather's own rows, not its model note: Hunting's note now holds only where the models disagree, often nothing.
+    await page.waitForFunction((s) => /High and low/.test((document.querySelector(`${s} .tdy .tdy-here`) || {}).textContent || ""), pane, { timeout: 20_000 })
+      .catch(() => { throw new Error("the Today card's weather never came"); });
+  };
+  await step(p, "huntfish", "Hunting: open with the weather of three models", async () => {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await pick("hunt", "hunt");
+    await page.waitForFunction(() => window.tfHunt && window.tfHunt.openAt, null, { timeout: 15_000 });
+  });
+  // T3 + T4: Hunting today open beside Conditions; the step's twice-on-screen check reads the page. The card showed the
+  // moon of tonight (62%) over Light and moon's moon of now (58%).
+  await step(p, "huntfish", "Hunting: the Today part says the weather models and the moon once", async () => {
+    await page.waitForFunction(() => /middle value/.test((document.getElementById("hnWx") || {}).textContent || ""), null, { timeout: 20_000 })
+      .catch(() => { throw new Error("Conditions didn't show the stand-in weather with its model note"); });
+    await todayOpen("#huntPane");
+    const r = await page.evaluate(() => [...document.querySelectorAll("#huntPane .tdy .tdy-kv > span:first-child")].map((e) => e.textContent.trim()));
+    if (r.includes("Moon")) throw new Error("Hunting today still shows a Moon row (Light and moon, just below, gives it)");
+    // T10 (alex 2026-12-17, "Yes, both"): wind for where you are lives in the Today line and Conditions, not a third time.
+    const w = await page.evaluate(() => [...document.querySelectorAll("#huntPane .tdy-here .tdy-kv > span:first-child")].map((e) => e.textContent.trim()));
+    if (w.includes("Wind")) throw new Error("Hunting today still shows a Wind row for where you are (the Today line and Conditions give it)");
+    // T9: My hunts and the Fishing log are in the top bar on a computer and in Saved on a phone, never in Plan and tools too.
+    const log = await page.evaluate(() => document.querySelectorAll('#huntPane [data-act="log"], #fishPane [data-act="log"]').length);
+    if (log) throw new Error("Plan and tools still has a My hunts or Fishing log button (the top bar has it)");
+  });
+  // T1: Prince Albert National Park led with its rule, then said it again in a chip and the open Rules row.
+  const NP = "No hunting in national parks";
+  await step(p, "huntfish", "Hunting: a closed place's card gives its rule once", async () => {
+    await page.evaluate(() => window.tfHunt.openAt(53.6, -106.2));
+    await page.waitForFunction(() => !!document.querySelector("#hnSpot .hn-stop"), null, { timeout: 20_000 }).catch(() => { throw new Error("Prince Albert National Park's card has no lead"); });
+    const r = await page.evaluate(() => ({ t: document.getElementById("hnSpot").textContent, chips: [...document.querySelectorAll("#hnSpot .hn-chip")].map((c) => c.textContent) }));
+    const n = r.t.split(NP).length - 1;
+    if (n !== 1) throw new Error(`"${NP}" is on the card ${n} times`);
+    if (r.chips.some((c) => /National park/.test(c))) throw new Error(`a chip repeats the lead: ${r.chips.join(", ")}`);
+  });
+  // T2: a spot near Yellowknife listed Nunavut's rules with the NWT's.
+  await step(p, "huntfish", "Hunting: the Northwest Territories and Nunavut each list their own rules", async () => {
+    const rules = async (a, b) => { await page.evaluate(([x, y]) => window.tfHunt.openAt(x, y), [a, b]);
+      await page.waitForFunction(() => /Rules here/.test((document.getElementById("hnSpot") || {}).textContent || ""), null, { timeout: 20_000 });
+      return page.evaluate(() => [...document.querySelectorAll("#hnSpot .hn-list b")].map((e) => e.textContent).join(" | ")); };
+    const yk = await rules(62.45, -114.37), cb = await rules(69.12, -105.06);
+    if (!/Northwest Territories/.test(yk) || /Nunavut/.test(yk)) throw new Error(`near Yellowknife the rules list: ${yk}`);
+    if (!/Nunavut/.test(cb) || /Northwest Territories/.test(cb)) throw new Error(`at Cambridge Bay the rules list: ${cb}`);
+  });
+  // T5: "Seasons in 41" (Ontario) and "Seasons in 26O" (Quebec): the map's short code.
+  await step(p, "huntfish", "Hunting: Ontario and Quebec seasons name their zone", async () => {
+    for (const [a, b, want] of [[46.3, -79.2, /^Seasons in WMU \w+:/], [47.2, -73.4, /^Seasons in zone \d+/]]) {
+      await page.evaluate(([x, y]) => window.tfHunt.openAt(x, y), [a, b]);
+      const s = await page.waitForFunction(() => { const e = document.querySelector("#hnSpot .hn-seasons summary"); return e && e.textContent.trim(); }, null, { timeout: 20_000 })
+        .then((h) => h.jsonValue(), () => "");
+      if (!s) throw new Error(`no seasons at ${a}, ${b}`);
+      if (!want.test(s)) throw new Error(`the seasons fold reads "${s}"`);
+    }
+  });
+  // G1: Banff, Jasper and Waterton are in neither of Alberta's land areas: "nothing there" read as the White Area,
+  // "settled farm country", on the Bow River at Banff (Fishing, Hunting and Adventure moto share the lookup).
+  await step(p, "huntfish", "Alberta national parks aren't read as the White Area's farm country", async () => {
+    let answer = [];
+    const GWA = /land_green_white_area_public\/MapServer\/0\/query/;
+    await page.route(GWA, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ features: answer }) }));
+    try {
+      const at = () => page.evaluate(() => window.tfCrown.at(51.17, -115.56, "ab").then((x) => x && x.t));
+      const park = await at();
+      answer = [{ attributes: { GWA_CODE: "GLC_W", GWA_NAME: "White Area" } }];
+      const farm = await page.evaluate(() => window.tfCrown.at(52.3, -114.0, "ab").then((x) => x && x.t));
+      if (park !== "Not in Alberta's Green or White Area") throw new Error(`a point in neither area reads "${park}"`);
+      if (!/^White Area/.test(farm || "")) throw new Error(`a White Area point reads "${farm}"`);
+    } finally { await page.unroute(GWA); }
+  });
+  // T3 in Adventure moto: its Today card repeated the Dirt today line's model note and "the models disagree" list.
+  await step(p, "huntfish", "Adventure moto: the Today part says the weather models once", async () => {
+    await pick("moto", "moto");
+    await page.waitForFunction(() => /middle value/.test((document.getElementById("mtNow") || {}).textContent || ""), null, { timeout: 25_000 })
+      .catch(() => { throw new Error("Dirt today didn't show the stand-in weather with its model note"); });
+    await todayOpen("#motoPane").catch(() => {});   // its note can be empty now: the twice-on-screen check is what counts
+    await wait(1500);
+  });
+  // G2: Fishing wrote "9:06 AM", the rest of the app "9:06 a.m.".
+  await step(p, "huntfish", "Fishing: times are written the app's one way", async () => {
+    await pick("fish", "fish");
+    await page.waitForFunction(() => /Sunrise/.test((document.getElementById("fishPane") || {}).textContent || ""), null, { timeout: 25_000 })
+      .catch(() => { throw new Error("Sun and moon didn't show"); });
+    const r = await page.evaluate(() => { const t = (document.getElementById("fishPane") || {}).textContent || ""; const m = t.match(/\d[\s\u202f](AM|PM)\b/); return m ? t.slice(Math.max(0, m.index - 40), m.index + 10) : ""; });
+    if (r) throw new Error(`a time in "AM/PM" (the rest of the app says "a.m./p.m."): …${r}`);
+    // G5 (2026-12-17): the folds' one-line summaries were cut at their start ("…04 a.m.–4:09 p.m.", Sun and moon).
+    // Measured at the computer side panel's width (about 340 px of text), where it showed.
+    const cut = await page.evaluate(() => { const pane = document.getElementById("fishPane"), w = pane.style.width; pane.style.width = "340px";
+      const r = [...pane.querySelectorAll("details.fs-sec > summary > span")].filter((e) => { if (!e.getClientRects().length || !e.textContent.trim()) return false; const b = e.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(e); const c = rg.getBoundingClientRect(); return c.left < b.left - 1 || c.right > b.right + 1; }).map((e) => e.textContent.trim().slice(0, 60));
+      pane.style.width = w; return r; });
+    if (cut.length) throw new Error(`a fold's summary is cut off: ${cut.join(" | ")}`);
+    if (await page.evaluate(() => document.querySelectorAll('#fishPane [data-act="log"]').length)) throw new Error("Plan and tools still has a Fishing log button (T9: the top bar and Saved have it)");
+  });
+  await p.ctx.close();
+  // T6: a day with no moonset at Whistler (Jan 13, 2027) read "sets none" ("coucher none" in French).
+  const q2 = await phone(), pg = q2.page;
+  await pg.route(/open-meteo\.com/, (r) => r.abort());
+  await step(q2, "huntfish", "Hunting: a day with no moonset says so in words", async () => {
+    // Jan 13 has no moonset at Whistler in Chromium's time zone data (UTC-7 there: BC's permanent daylight time) and
+    // Jan 14 has none in WebKit's (UTC-8): one of the two days must say so in words, and neither may say "none".
+    let said = "";
+    for (const day of ["2027-01-13", "2027-01-14"]) {
+      await pg.clock.setFixedTime(new Date(day + "T20:00:00Z"));
+      await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+      await pg.keyboard.press("Escape").catch(() => {});
+      await pg.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+      await pg.waitForFunction(() => window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+      await pg.evaluate(() => window.tfHunt.spot(50.116, -122.957));
+      await pg.waitForFunction(() => /Moon/.test((document.getElementById("hnSky") || {}).textContent || ""), null, { timeout: 15_000 });
+      const t = await pg.evaluate(() => document.getElementById("hnSky").textContent.replace(/\s+/g, " "));
+      if (/\bnone\b/.test(t)) throw new Error(`Light and moon reads "${(/Moon.{0,80}/.exec(t) || [t])[0]}"`);
+      if (/no moonset today/.test(t)) { said = day; break; }
+    }
+    if (!said) throw new Error("Light and moon on Jan 13 and 14, 2027 never says there is no moonset");
+  });
+  await q2.ctx.close();
+}
 async function ageHuntCheck() {
   if (!SPORTS.includes("mtb")) return;
   const p = await phone(), { page } = p;
@@ -9819,6 +10013,7 @@ for (const dev of DEVICES) {
     await rideHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: rides", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await mtbHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await huntFishHunt3Check().catch((e) => results.push({ sport: "huntfish", step: "Hunting and Fishing bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   }
   else await appBuild("web", true);
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has

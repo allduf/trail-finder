@@ -161,7 +161,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane details.fs-sec > summary .fs-one { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #fishPane details.fs-sec > summary svg { color: ${ACC}; }
 #fishPane details.fs-sec > summary b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 11em; }
-#fishPane details.fs-sec > summary span { font-weight: 600; color: var(--fg); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
+#fishPane details.fs-sec > summary span { font-weight: 600; color: var(--fg); text-align: right; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 5px; min-width: 0; }
 #fishPane details.fs-sec > summary::after { content: "›"; color: var(--muted); font-size: 1.1rem; line-height: 1; transition: transform .15s; justify-self: end; }
 #fishPane details.fs-sec[open] > summary::after { transform: rotate(90deg); }
 #fishPane details.fs-sec[open] > summary { margin: 0; }
@@ -288,7 +288,6 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     </div>
     <div class="fs-actions sp-plan" role="toolbar" aria-label="Fishing tools">
       <button type="button" class="fs-act" data-act="catch">${svg(IC.fish)}Save a catch</button>
-      <button type="button" class="fs-act" data-act="log">${svg(IC.log)}Fishing log</button>
       <button type="button" class="fs-act tf-phone" data-act="bait">${svg(IC.bug)}Hatches</button>
     </div>
     ${window.tfPartsHtml ? window.tfPartsHtml() : ""}${window.tfPhotosRow ? window.tfPhotosRow() : ""}
@@ -2226,7 +2225,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       return `<h4>${svg(IC.gauge, 14)}${esc(g[1])}${d > 0.3 ? ` <small>(${fmtKm(d)})</small>` : ""}</h4>
         <p><span class="fs-light" style="--c:${color}"></span><b>${esc(name)}</b>${tr ? ` · ${esc(tr.word)} (24 h)` : ""}</p>
         <p class="fs-note">${esc(tip + clearing)}</p>${sparkline(pts, g)}
-        <p class="fs-note">${esc(old ? "Last reading" : ratioText(g, r))}${r0 && r0.t ? ` · ${esc(old ? new Date(r0.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : new Date(r0.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}` : ""} · gauge ${esc(g[0])}</p>`;
+        <p class="fs-note">${esc(old ? "Last reading" : ratioText(g, r))}${r0 && r0.t ? ` · ${esc(old ? new Date(r0.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : new Date(r0.t).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" }))}` : ""} · gauge ${esc(g[0])}</p>`;
     }));
     return parts.join("");
   }
@@ -2392,7 +2391,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       return { h: +o.hour % 24, mm: o.minute, day: d.toLocaleDateString(undefined, { weekday: "short", ...(zone ? { timeZone: zone } : {}) }) };
     } catch { return { h: d.getHours(), mm: String(d.getMinutes()).padStart(2, "0"), day: d.toLocaleDateString(undefined, { weekday: "short" }) }; }
   }
-  const hmOf = (h, mm) => (window.tfLang && window.tfLang.lang === "fr" ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "AM" : "PM"}`);   // French: 19 h 09 (review F1)
+  const hmOf = (h, mm) => (window.tfLang && window.tfLang.lang === "fr" ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "a.m." : "p.m."}`);   // French: 19 h 09 (review F1)
   const tzOff = () => (wx && wx.utc_offset_seconds != null ? wx.utc_offset_seconds : -new Date().getTimezoneOffset() * 60) * 1000;
   function skyDay(lat, lon, ahead = 0) {
     const off = tzOff(), start = new Date(Math.floor((Date.now() + off) / dayMs) * dayMs - off + ahead * dayMs);
@@ -2415,7 +2414,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!d) return "none";
     const x = new Date(d.valueOf() + tzOff()), h = x.getUTCHours();
     const mm = String(x.getUTCMinutes()).padStart(2, "0");
-    return window.tfLang && window.tfLang.lang === "fr" ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "AM" : "PM"}`;   // French: 19 h 09 (review F1)
+    return window.tfLang && window.tfLang.lang === "fr" ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "a.m." : "p.m."}`;   // French: 19 h 09 (review F1)
   };
   const dayName = (d) => new Date(d.valueOf() + tzOff()).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" });
   const span = (d, mins) => (d ? `${hm(new Date(d - mins * 60000))} to ${hm(new Date(d.valueOf() + mins * 60000))}` : "");

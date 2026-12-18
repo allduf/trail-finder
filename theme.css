@@ -642,8 +642,8 @@ html body :is(#huntPane, #fishPane) .tf-phone { display: none; }
   html body #skiPane .sk-acts { display: grid; grid-template-columns: 1fr 1fr !important; gap: 8px; }
   html body #skiPane .sk-acts .sk-act { width: 100%; min-height: 48px; margin: 0; font-size: .9rem; border-radius: 14px; background: var(--bg); }
   html body #skiPane .sk-acts [hidden] { display: none !important; }
-  /* one home for each tool: Record a tour is the Track tab; Save a point, My hunts and the Fishing log are in Saved */
-  html body :is(#skiPane #skRecBtn, #skiPane #skSaveBtn, #huntPane .hn-act[data-act="point"], #huntPane .hn-act[data-act="log"], #fishPane .fs-act[data-act="log"], #huntPane #hnMeasure, #huntPane #hnCompass, #huntPane #spBox, #fishPane #spBox, #skiPane #spBox) { display: none !important; }
+  /* one home for each tool: Record a tour is the Track tab; Save a point is in Saved (My hunts and the Fishing log: Saved on phones, the top bar on a computer) */
+  html body :is(#skiPane #skRecBtn, #skiPane #skSaveBtn, #huntPane .hn-act[data-act="point"], #huntPane #hnMeasure, #huntPane #hnCompass, #huntPane #spBox, #fishPane #spBox, #skiPane #spBox) { display: none !important; }
   html body.sport-hunt .hub #spBox .sp-new { display: inline-block; }
   html body .hub-now { margin: 0; }
   /* the sheet grown over the map (a spot you tapped): the map's own search and Today line sit on top, not twice */

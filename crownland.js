@@ -155,6 +155,9 @@
       const a = await q(`${ABG}/0`, lat, lon, "GWA_CODE");
       if (a === undefined) return null;
       if (a && a.GWA_CODE === "GLC_G") return crown("Crown land (Alberta Green Area)", `${OPEN} Leases and dispositions in the Green Area have their own rules.`);
+      // Alberta's map leaves the national parks (Banff, Jasper, Waterton...) out of both areas: "nothing here" read as the
+      // White Area, "settled farm country", on the Bow River at Banff (bug hunt G1, 2026-12-17).
+      if (!a) return offMap("Not in Alberta's Green or White Area", "Alberta's land map leaves this place out: most likely a national park or other federal land, with its own rules. Check them before you go.", "Federal land likely: its own rules");
       return unknown("White Area: mostly private", "Alberta's settled farm country: most land is private, so ask the owner first. Public land here (grazing leases, parks) has its own rules.");
     },
     async on(lat, lon) {
