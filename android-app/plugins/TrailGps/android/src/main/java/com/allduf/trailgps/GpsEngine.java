@@ -173,7 +173,7 @@ final class GpsEngine {
     void resumeIfRecording() {
         if (running || !wasRecording()) return;
         // No fix for 12 h (or none at all): a ride left behind, so don't start the GPS for it.
-        if (saved.isEmpty() || fileOf().lastModified() < now() - KEEP_MS) { markRecording(false); ckSave(0, "", ""); return; }
+        if (saved.isEmpty() || fileOf().lastModified() < now() - KEEP_MS) { markRecording(false); ckWant = 0; ckSave(0, "", ""); return; }
         recording = true;
         resumedAt = now();
         begin();
@@ -183,6 +183,7 @@ final class GpsEngine {
 
     void stopRecording() {
         recording = false;
+        ckWant = 0;
         checkinOff();
         ckSave(0, "", "");
         markRecording(false);
@@ -371,7 +372,7 @@ final class GpsEngine {
             if (recording) checkinFix(l);
             if (!ckRinging && now() - ckMovedAt >= ckMins * 60000) checkinRing();
         }
-        if (liveCfg != null && l.getAccuracy() < 100) sendLive(l);
+        if (liveCfg != null && l.getAccuracy() < 100) sendLive(l, true);
         if (liveCfg == null && ckMins <= 0) beat();
     }
 
@@ -392,12 +393,12 @@ final class GpsEngine {
         // stay in the file for the page).
         if (recording && resumedAt > 0 && now() - resumedAt > KEEP_MS) {
             recording = false; resumedAt = 0; markRecording(false);
-            checkinOff(); ckSave(0, "", "");
+            ckWant = 0; checkinOff(); ckSave(0, "", "");
             if (liveCfg == null) { halt(); return; } else tune();
         }
         if (listener != null) listener.onFix(fix);
         cueAt(l);
-        if (l.getAccuracy() < 100) sendLive(l);
+        if (l.getAccuracy() < 100) sendLive(l, false);
     }
 
     private void keep(JSONObject fix) {
@@ -538,7 +539,7 @@ final class GpsEngine {
 
     // ---------- live location ----------
 
-    private void sendLive(Location l) {
+    private void sendLive(Location l, boolean beat) {
         final JSONObject cfg = liveCfg;
         if (cfg == null || liveBusy) return;
         final String url = cfg.optString("url", "");
@@ -551,7 +552,7 @@ final class GpsEngine {
             return;
         }
         double every = cfg.optDouble("every", 20) * 1000;
-        if (t - liveSent < every - 1500) return;   // a fix (or the 15 s beat) a moment early still goes, so 20 s stays 20 s
+        if (t - liveSent < every - (beat ? 1500 : 0)) return;   // the 15 s beat a moment early still goes, so 20 s stays 20 s
         SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
         iso.setTimeZone(TimeZone.getTimeZone("UTC"));
         double due = cfg.optDouble("due", 0);
@@ -651,7 +652,7 @@ final class GpsEngine {
     private void ckArmSaved(boolean resumed) {
         try {
             String v = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CK, "");
-            if (v == null || v.isEmpty()) return;
+            if (v == null || v.isEmpty()) { ckWant = 0; return; }
             JSONObject o = new JSONObject(v);
             if (!resumed && now() - o.optDouble("at", 0) > CK_WANT_MS) { ckWant = 0; ckSave(0, "", ""); return; }
             if (o.optDouble("mins", 0) > 0) checkin(o.optDouble("mins", 0), o.optString("title", ""), o.optString("body", ""), true);
@@ -712,7 +713,7 @@ final class GpsEngine {
         try {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
-                if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CK_CHANNEL) == null) {
+                if (Build.VERSION.SDK_INT >= 26) {   // made each time, so its name follows the app's language
                     NotificationChannel ch = new NotificationChannel(CK_CHANNEL, fr() ? "Alarme de suivi" : "Check-in alarm", NotificationManager.IMPORTANCE_HIGH);
                     ch.setDescription(fr() ? "S'affiche quand l'alarme de suivi sonne pendant une sortie." : "Shows when the check-in alarm rings during a ride.");
                     ch.setSound(null, null);   // the alarm tone is played by the app itself

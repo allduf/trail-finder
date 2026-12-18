@@ -251,7 +251,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             if self.liveCfg == nil { self.beatLive(); return }
             // Only while this phone's GPS runs: then no new fix means it hasn't moved 10 m. With the GPS off, the last
             // fix is no longer where the rider is, so nothing goes.
-            if self.running, let l = self.liveLast { self.sendLive(l, beat: true) }
+            if self.running, let l = self.liveLast, -l.timestamp.timeIntervalSinceNow < 1800 { self.sendLive(l, beat: true) }
         }
     }
 
@@ -627,6 +627,9 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             cueAt(l)
         }
         if let l = locations.last(where: { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy < 100 }) { liveLast = l; sendLive(l) }
+        // A newer fix too rough to send (tunnel, canyon): the last good one may no longer be where the rider is, so the
+        // beat stops resending it until a good fix comes.
+        else if let last = liveLast, let n = locations.last(where: { $0.horizontalAccuracy >= 0 }), n.timestamp > last.timestamp, n.distance(from: last) > 100 { liveLast = nil }
     }
 
     public func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
