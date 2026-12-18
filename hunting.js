@@ -1646,6 +1646,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       <p class="hn-note" style="margin-top:6px">Estimated resident harvest in ${hv.ab.year || "the last season"} from Alberta's <a href="https://mywildalberta.ca/hunting/hunters-harvest.aspx" target="_blank" rel="noopener">Hunter harvest reports</a>. Success: the share of hunters who took one.</p></details>`;
   }
   // Limited entry (BC) and special licence draws (Alberta) for a unit, with last year's odds.
+  // Odds such as "11.9:1" take a decimal comma in French ("11,9:1", Fable Hunting bug hunt T7, 2026-12-17).
+  const oddsTxt = (o) => (window.tfLang && window.tfLang.lang === "fr" ? String(o).replace(/(\d)\.(\d)/g, "$1,$2") : String(o));
   const sameSpecies = (a, b) => { a = a.toLowerCase(); b = b.toLowerCase(); return a.includes(b) || b.includes(a) || a.split(" ").pop() === b.split(" ").pop(); };
   function drawsHtml(u, draws, lehHere) {
     if (!draws) return "";
@@ -1655,8 +1657,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       const here = (r) => lehHere.some((z) => z.mu === u.id && sameSpecies(z.s, r.s) && (!r.z || new RegExp(`${r.z}$`).test(z.id)));
       const sorted = [...rows].sort((a, b) => here(b) - here(a) || a.s.localeCompare(b.s) || a.c.localeCompare(b.c));
       const best = rows.filter((r) => r.o).sort((a, b) => parseFloat(a.o) - parseFloat(b.o))[0];
-      return `<details><summary>Limited entry hunts in MU ${esc(u.id)}: ${rows.length}${best ? ` · best odds ${esc(best.o)}` : ""}</summary>
-        <table class="hn-tbl"><tbody>${sorted.map((r) => `<tr${here(r) ? ' class="here" title="This spot is in the hunt\'s zone"' : ""}><td><b>${esc(r.c)}</b></td><td>${esc(r.s)}, ${esc(r.k)}${r.z ? ` · zone ${esc(r.z)}` : ""}<br><span class="hn-note">${esc(r.d || "")}${r.a ? ` · ${esc(r.a)}` : ""}</span></td><td class="num">${r.n} tags<br>${r.o ? esc(r.o) : "new"}</td></tr>`).join("")}</tbody></table>
+      return `<details><summary>Limited entry hunts in MU ${esc(u.id)}: ${rows.length}${best ? ` · best odds ${esc(oddsTxt(best.o))}` : ""}</summary>
+        <table class="hn-tbl"><tbody>${sorted.map((r) => `<tr${here(r) ? ' class="here" title="This spot is in the hunt\'s zone"' : ""}><td><b>${esc(r.c)}</b></td><td>${esc(r.s)}, ${esc(r.k)}${r.z ? ` · zone ${esc(r.z)}` : ""}<br><span class="hn-note">${esc(r.d || "")}${r.a ? ` · ${esc(r.a)}` : ""}</span></td><td class="num">${r.n} tags<br>${r.o ? esc(oddsTxt(r.o)) : "new"}</td></tr>`).join("")}</tbody></table>
         <p class="hn-note" style="margin-top:6px">Odds are last year's first-choice odds from the <a href="${LEH_PDF}" target="_blank" rel="noopener">LEH synopsis</a> (shaded rows: this spot is in the hunt's zone). Apply through <a href="${LEH_PAGE}" target="_blank" rel="noopener">BC Limited Entry Hunting</a>.</p></details>`;
     }
     const rows = (draws.ab || []).filter((r) => r.w.includes(String(u.id)));

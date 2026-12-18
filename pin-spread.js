@@ -138,7 +138,7 @@
     if (!panes.has(name)) { const el = map.getPane(name); panes.set(name, !!el && getComputedStyle(el).display !== "none"); }
     return panes.get(name);
   };
-  const isDot = (l) => l instanceof L.CircleMarker && l.options.pin3d && typeof l.options.tfPin === "string";
+  const isDot = (l) => l instanceof L.CircleMarker && (l.options.pin3d || l.options.tfSpread) && typeof l.options.tfPin === "string";   // (tfSpread: Fishing's own canvas pins)
   const tapsTo = (l) => l.options.interactive !== false && (l.listens("click") || (l.getPopup && l.getPopup()));
   // The pins on the screen now, with where they are shown and how big.
   function onScreen() {

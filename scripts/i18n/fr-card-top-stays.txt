@@ -1,0 +1,1 @@
+A spot card opened from the map now stays at its top while its parts load, instead of sliding down to its last sections. ||| Une fiche d'endroit ouverte depuis la carte reste maintenant à son début pendant que ses sections se chargent, au lieu de glisser jusqu'aux dernières.
