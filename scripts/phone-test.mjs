@@ -293,7 +293,8 @@ async function sportRun(sport, dev) {
     await wait(400);   // line-icons.js draws on the next frame
     const left = await page.evaluate(() => {
       const out = [];
-      for (const b of document.querySelectorAll("#layersMenu button[aria-pressed], #layersMenu label")) {
+      // The switch rows: not Quick looks, nor the computer's tool buttons (⤓ Offline maps, ✎ Plan a route), which stay text on purpose.
+      for (const b of document.querySelectorAll("#layersMenu .lm-list button[aria-pressed]:not(#offlineBtn, #planBtn), #layersMenu label")) {
         if (!b.offsetParent) continue;
         const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
         let n; while ((n = w.nextNode()) && !n.data.trim());
@@ -9740,7 +9741,22 @@ async function huntFishHunt3Check() {
     await page.waitForFunction(() => /km\/h|variable/.test((document.getElementById("hnWindBig") || {}).textContent || ""), null, { timeout: 25_000 })
       .catch(() => { throw new Error("Hunting Conditions didn't show the wind"); });
     const winds = await page.evaluate(() => [...document.querySelectorAll("#huntPane #hnNow, #huntPane #hnCond")].filter((e) => !e.hidden && /km\/h/i.test(e.textContent)).map((e) => e.id));
+    await pick("fish", "fish");   // the Fishing steps below go on in Fishing
     if (winds.length > 1) throw new Error(`the wind shows twice on the Hunt page: ${winds.join(" and ")}`);
+  });
+  // alex 2026-12-18 (decision card, round 5, rule 9): the Today lines of Fishing and Hiking showed weather with no source
+  // or time next to it. Each ends with a small grey "Open-Meteo, <time>" (on the Fish page Conditions right under it
+  // says it, so it shows on the map's peek bar there).
+  await step(p, "huntfish", "Fishing and Hiking: the Today line names its source and time", async () => {
+    const src = async (sp, id) => {
+      await pick(sp, sp);
+      await page.waitForFunction((i) => { const b = document.getElementById(i); return b && !b.hidden && b.textContent.trim(); }, id, { timeout: 25_000 })
+        .catch(() => { throw new Error(`#${id} never showed`); });
+      const t = await page.evaluate((i) => (document.querySelector(`#${i} .now-src`) || {}).textContent || "", id);
+      if (!/^Open-Meteo, \d/.test(t)) throw new Error(`#${id} has no source and time (read: "${t}")`);
+    };
+    await src("hike", "hkNow");
+    await src("fish", "fsNow");   // last: the Fishing steps below go on in Fishing
   });
   // B3 (fishing video thread, 2026-12-17): a Squamish River tap opened its card, then the card slid up as its parts filled
   // in (the browser's scroll anchoring: 154, then 478 px), so the sheet showed Licence and Boating, not the name and buttons.

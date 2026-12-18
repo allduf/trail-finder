@@ -153,6 +153,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane { display: flex; flex-direction: column; gap: 12px; font-size: .9rem; }
 #fishPane a { color: var(--accent); }
 #fishPane .fs-note { color: var(--muted); font-size: .76rem; margin: 0; }
+#fishPane #fsNow .now-src { display: none; }   /* Conditions under it gives the source and time on the Fish page */
 #fishPane details.fs-sec { border-top: 1px solid var(--line); padding: 0; }
 #fishPane details.fs-sec > summary { list-style: none; display: grid; grid-template-columns: 16px auto minmax(0, 1fr) 10px; align-items: center; gap: 8px; padding: 10px 0; margin: 0; font-size: .86rem; cursor: pointer; }
 #fishPane details.fs-sec > summary::-webkit-details-marker { display: none; }
@@ -2497,12 +2498,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   }
   // No wind here: Conditions on the map, in the same Today card, gives it (fishing video thread, 2026-12-17: "6 km/h SE"
   // twice on one screen; the same call alex made for Hunting today's Wind row).
+  // The line names its source and time (alex picked "Yes, small grey source and time" 2026-12-18, rule 9): on the map's
+  // peek bar it stands alone. On the Fish page, Conditions right under it says the same, so it is hidden there (rule 3).
   function renderNow() {
     const b = $("fsNow");
     if (!spot || !wx) { b.hidden = true; return; }
     const d = castDays()[0], pt = pressureTrend(), f = nearFlowLight();
     b.hidden = false;
-    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span title="The middle of several weather models: an estimate">Rain or snow today: ${rainToday()} mm (estimate)</span>` : ""}`;
+    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span title="The middle of several weather models: an estimate">Rain or snow today: ${rainToday()} mm (estimate)</span>` : ""}${wx.current && wx.current.time ? `<small class="now-src">Open-Meteo, ${esc(clockOf(wx.current.time))}</small>` : ""}`;
   }
   // Today's rain or snow at the spot, mm (the Today card's line that the old Fishing today box had).
   function rainToday() {
