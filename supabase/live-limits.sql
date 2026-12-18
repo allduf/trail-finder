@@ -3,9 +3,10 @@
 --
 -- Why: live_put let anyone, without an account, start up to 300 shares at once, the limit for everyone together, so
 -- one script could fill every place for 2 hours and nobody's live location (or a group ride's) would start. Now one
--- internet address can start 60 new shares a day (tf_limit, abuse-limits.sql: the address is kept only as a one-way
--- code, 2 days), the limit for everyone is 1,000, and nothing new starts when the database is near full (tf_db_room).
--- Sending a new position for a share already running is never limited, so a ride in progress is never cut off.
+-- internet address can start 200 new shares a day (tf_limit, abuse-limits.sql: the address is kept only as a one-way
+-- code, 2 days), the limit for everyone is 2,000, and nothing new starts when the database is near full (tf_db_room).
+-- A new position for a share that is running is never limited. A share silent for over 2 hours is removed as before,
+-- so its next position counts as a new share.
 -- Everything else in live_put is as in live-share-2.sql.
 
 create or replace function public.live_put(p_grp text, p_id text, p_secret text, p_name text, p_sport text,
@@ -46,11 +47,15 @@ begin
                    else '[]'::jsonb end
     where grp = p_grp and id = p_id;
   else
-    -- A new rider in a group: at most 20 a group, 60 new shares a day from one internet address (a whole ski club on
-    -- one Wi-Fi starts far fewer), and 1,000 at once in all. Before 2026-12-18 one connection could take all 300
-    -- places for 2 hours and stop everyone's live location.
-    if (select count(*) from public.live_spots where grp = p_grp) >= 20 or (select count(*) from public.live_spots) >= 1000
-       or not tf_db_room() or not tf_limit('live', 60) then
+    -- A new rider in a group: at most 20 a group, 200 new shares a day from one internet address (phone carriers put
+    -- many phones behind one address, so this stays high), and 2,000 at once in all. Before 2026-12-18 one connection
+    -- could take all 300 places for 2 hours and stop everyone's live location. tf_limit is asked last, on its own,
+    -- so only a share that passes the other checks is counted (and a refused call is rolled back with its count).
+    if (select count(*) from public.live_spots where grp = p_grp) >= 20 or (select count(*) from public.live_spots) >= 2000
+       or not tf_db_room() then
+      raise exception 'busy, try later';
+    end if;
+    if not tf_limit('live', 200) then
       raise exception 'busy, try later';
     end if;
     insert into public.live_spots (grp, id, secret, name, sport, lat, lon, acc, speed, due, until, track, battery, battery_at, meet)
@@ -67,5 +72,5 @@ revoke all on function public.live_put(text, text, text, text, text, double prec
 grant execute on function public.live_put(text, text, text, text, text, double precision, double precision, real, real, timestamptz, timestamptz, smallint, jsonb) to anon, authenticated;
 notify pgrst, 'reload schema';
 
--- Check (should show: true, 1000):
-select position('tf_limit(''live''' in prosrc) > 0 as limit_on, 1000 as cap from pg_proc where proname = 'live_put';
+-- Check (should show: true):
+select position('tf_limit(''live'', 200)' in prosrc) > 0 as limit_on from pg_proc where proname = 'live_put';

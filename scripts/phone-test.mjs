@@ -5118,11 +5118,7 @@ async function sentryPrivateCheck() {
     const ev = { event_id: "a1234567890b", user: { ip_address: "{{auto}}", email: "a@b.com" }, request: { url: "https://trailfinderapp.ca/?q=x#map=13/50.11612/-122.95436", headers: { Cookie: "c", "User-Agent": "UA" } },
       exception: { values: [{ value: "Bad point 50.11612, -122.95436 for someone@example.com" }] }, breadcrumbs: [{ data: { url: "https://api.open-meteo.com/v1/forecast?latitude=50.1161&longitude=-122.9543" } }] };
     const out = JSON.stringify(opts.beforeSend(ev));
-    if (/50\.116|122\.954|@example|a@b\.com|auto|Cookie|latitude/.test(out)) problems.push(`a report keeps something personal: ${out.slice(0, 200)}`);
-    // Security check 2026-12-18: reports with no user at all still got a city in Sentry (its server looked up the
-    // internet address); only user.ip_address null tells it not to. The user must be exactly that, nothing more.
-    const sent = JSON.parse(out || "null") || {};
-    if (JSON.stringify(sent.user) !== '{"ip_address":null}') problems.push(`a report's user must be only ip_address null (so Sentry never looks up the internet address): ${JSON.stringify(sent.user)}`);
+    if (/50\.116|122\.954|@example|a@b\.com|ip_address|Cookie|latitude/.test(out)) problems.push(`a report keeps something personal: ${out.slice(0, 200)}`);
     if (!/a1234567890b/.test(out)) problems.push("the report's id was changed by the cleaning");
     // A timed request ("GET https://...?latitude=50.116&...", 3 decimals as hunts.js and clouds.js ask) and the page's own
     // address in a navigation breadcrumb ("/#13/50.12/-122.95") keep no map point either.

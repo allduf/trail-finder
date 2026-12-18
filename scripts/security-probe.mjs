@@ -73,7 +73,9 @@ for (const [t, c] of HIDDEN_COLUMNS) {
 for (const [fn, args] of ADMIN_RPCS) {
   const { status, body } = await rpc(fn, args);
   // tf_is_admin / tf_is_friend may answer false to a stranger: that's closed too.
-  if (closed(status, body) || (status === 200 && /^(false|null|\[\])$/.test(body.trim()))) ok(`rpc ${fn}`, `refused (${status})`);
+  // Every other function must refuse outright: a false from tf_alert_phone_set (no such phone) would hide a missing check.
+  const quiet = fn === "tf_is_admin" || fn === "tf_is_friend";
+  if (closed(status, body) || (quiet && status === 200 && /^(false|null|\[\])$/.test(body.trim()))) ok(`rpc ${fn}`, `refused (${status})`);
   else fail(`rpc ${fn}`, `answered ${status} ${body.slice(0, 80)}`);
 }
 for (const b of PRIVATE_BUCKETS) {
