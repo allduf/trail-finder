@@ -914,7 +914,7 @@
     [/^(\d+) reports waiting for signal to post\.$/, "$1 signalements attendent du réseau pour être publiés."],
     [/^(\d+) more rider road reports on this route: see the map\.$/, "$1 autres signalements de motocyclistes sur ce parcours : voyez la carte."],
     // ADV review 2026-12-08: a route's card outside its months, and Ride it's list head in Adventure moto.
-    [/^Outside this route's usual season \((.+?)\)\.$/, "Hors de la saison habituelle de ce parcours ($1)."],
+    [/^Outside this route's usual season \((.+?)\)\.$/, function (m, a) { return "Hors de la saison habituelle de ce parcours (" + tt(a) + ")."; }],   // months in French (ADV bug hunt K7)
     [/^Road (\d+) of (\d+)$/, "Route $1 sur $2"],
     // ADV review 2026-12-08: the planned route card (moto.js renderRoute, closuresHtml).
     [/^Forest road ([A-Z0-9][A-Z0-9 .-]*): (.+)$/, function (m, n, st) { return "Chemin forestier " + n + " : " + tt(st); }],

@@ -25,6 +25,10 @@ const NOT_ONE = /crevass\w*[- ]like|like a (shallow )?crevasse|resembl|crevasse 
 // A sentence that says there were none ("no visible sags", "didn't find any crevasses") is not a report of one: it is
 // never shown as one (an all-clear the app must not give). Those words are taken out before the sentence is looked at.
 const NONE = /\b(no|minimal|not? (see|note|find|notice|observe)d?( any)?|didn.t (see|find|notice|note|come across)( any)?|did not (see|find|notice|note|come across)( any)?|without( any)?|nor)\b(\s+(visible|obvious|open|hidden|extensive|significant|major|large|real|apparent|any))*\s+(sags?|sagging|crevass\w*|bergschrunds?|schrunds?|slots?|holes?)(\s+(or|and|nor)\s+(visible\s+|obvious\s+|open\s+)?(sags?|crevass\w*|bergschrunds?|schrunds?|slots?|holes?))*/gi;
+// A sentence that reassures ("easy to avoid these crevasses", "well bridged", "bomber", "didn't need to take the skis
+// off") reads as an all-clear on the map: never quoted (Skiing bug hunt 2026-12-17, N7). A report left with no other
+// sentence about a crevasse is not shown (the Glaciers layer already says crevasses are possible on every glacier).
+const REASSURE = /\b(easy|easily|simple) to (avoid|see|spot|get around|navigate|manage|stay away)|\bwell[- ](bridged|filled|covered)|\bbomber\b|\bsolid (snow ?)?bridges?|\bgood (snow ?)?bridges?|\bbridges? (everywhere|were good|was good|held|are good|is good)|\b(didn.t|did not|no) need to\b|\bmanageable\b|\beasy travel\b|\bno (problems?|issues?|trouble)\b|\bnot an issue\b|\bnothing (major|serious)\b/i;   // wording-ok: matched to keep them out
 // The sentences of a text (a line break ends one too; some older reports have the two characters "\n" for one).
 const sentences = (t) => String(t || "").replace(/\\n/g, "\n").replace(/\r/g, "").split(/(?<=[.!?])\s+|\n+/).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
 // Whether a sentence reports a crevasse (or a sag, a slot, a snow bridge on a glacier).
@@ -35,7 +39,7 @@ export function mentionsCrevasse(s) {
   // H3: "Didn't find any crevasses as we wandered around a bit in the lower crevasse band" was shown as a report).
   // Only when the "none" itself was about crevasses ("No sags yet, but the upper crevasse band is wide open" stays).
   t = (t.match(NONE) || []).some((x) => /crevass/i.test(x)) ? none.replace(/\bcrevass?e bands?\b/gi, " ") : none;
-  if (NOT_ONE.test(t)) return false;
+  if (NOT_ONE.test(t) || REASSURE.test(t)) return false;
   const strong = STRONG.test(t), weak = new Set((t.match(WEAK) || []).map((w) => w.toLowerCase().replace(/(s|ging)$/, "")));
   if (!strong && !(weak.size >= 2 || (weak.size && ICE.test(t)))) return false;
   // A snow bridge or a sag by a creek, a road or a cornice is not a glacier's, unless the sentence names one.
@@ -131,7 +135,8 @@ export async function buildCrevasses(h, old, now = new Date()) {
   // mentions a crevasse drops out) and, after a whole read of Avalanche Canada's, its ones not there any more. The
   // ACMG's stay when its map no longer lists them (it shows only recent ones).
   const keep = (old && Array.isArray(old.reports) ? old.reports : []).filter((r) => r && r.date >= from && !read.has(r.id) && !found.has(r.id) && (!full || r.src === "mcr"));
-  const reports = dedupe([...keep, ...found.values()].filter((r) => sentences(r.quote).some(mentionsCrevasse)));
+  // Each kept quote cut again to the sentences today's rules keep (a reassuring one drops out, N7 2026-12-17).
+  const reports = dedupe([...keep, ...found.values()].map((r) => ({ ...r, quote: crevasseQuote([r.quote]) })).filter((r) => r.quote));
   h.log(`  crevasse reports: ${reports.length} (${found.size} read now, ${minOk} Avalanche Canada reads${full ? ", whole window" : cut ? ", cut short at the time limit" : ""}${mcrOk ? ", ACMG read" : ""})`);
   return { from, fullAt: full ? now.toISOString().slice(0, 19) + "Z" : (old && old.fullAt) || "", mcrRead: mcrOk ? mcrRead : (old && old.mcrRead) || [], reports };
 }

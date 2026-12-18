@@ -769,6 +769,9 @@ async function sportRun(sport, dev) {
           if (!/Example/.test(ex.now)) bad.push(`the Today line shows the example's ratings unmarked: "${ex.now.trim().slice(0, 60)}"`);
           if (ex.at) bad.push("tfSki.dangerAt gives the example's rating (lights on other pages)");
           if (ex.lit) bad.push(`${ex.lit} routes show a light from the example with nothing saying so`);
+          // Review of the 2026-12-17 hunt: the example's card said "Issued <now> by Avalanche Canada" under made-up ratings.
+          const exIss = await pg.evaluate(() => (document.querySelector("#avCard .av-issued") || {}).textContent || "");
+          if (/Avalanche Canada|Issued/.test(exIss)) bad.push(`the example's card credits Avalanche Canada: "${exIss.trim().slice(0, 80)}"`);
           await pg.evaluate(() => { const x = document.getElementById("avExOff"); if (x) x.click(); });
           await until(() => !/EXAMPLE/.test(document.getElementById("avCard").textContent) && document.querySelector("#avCard .av-band"));
         }
@@ -3002,6 +3005,12 @@ async function sportRun(sport, dev) {
           out.reset = asked.some((o) => o.reset);
           out.closed = !document.querySelector(".mt-alarm");
           out.sets = sets.length;
+          // An engine whose ride never started (location off) keeps answering kept: after 20 s the page takes the alarm
+          // and tells the engine to drop it, never no alarm at all (Fable review of the native pass 4 fixes, 2026-12-18).
+          const kAsked = [];
+          await T.naTest(async (o) => { kAsked.push(o); return { mins: o.mins ? o.mins : 0, kept: o.mins > 0, ringing: false, rangAt: 0 }; });
+          await new Promise((ok) => setTimeout(ok, 50));
+          out.keptDrop = kAsked.length > 1 && kAsked[kAsked.length - 1].mins === 0;
           R.riding = () => false;
           await T.naTest(NA);
           out.offMins = asked[asked.length - 1].mins;
@@ -3013,6 +3022,7 @@ async function sportRun(sport, dev) {
       if (!r.screen) throw new Error("the engine rang but the Are you OK? screen did not show");
       if (!r.reset || !r.closed) throw new Error(`I'm OK did not close the screen and tell the engine: ${JSON.stringify(r)}`);
       if (r.sets) throw new Error("notifications were set as well as the engine's alarm");
+      if (!r.keptDrop) throw new Error(`an engine still holding the alarm for a ride that never started left the rider with no alarm: ${JSON.stringify(r)}`);
       if (r.offMins !== 0) throw new Error("the engine's alarm stayed set after the ride stopped");
     }, 0);
     // ADV review 2026-12-08 (C5, C6): "asdfgh" in Plan a route answered "A ride from Ardagh" (the place search is loose
@@ -3741,6 +3751,23 @@ async function sportRun(sport, dev) {
     await wait(300);
   }
 
+  // Skiing bug hunt 2026-12-17 (N4, N5): at 10 pm the map was painted with Friday's avalanche ratings and its key named
+  // neither Avalanche Canada nor the day; the card's issue date showed only inside its folded part.
+  if (sport === "ski") {
+    await step(p, sport, "Avalanche key and card name their source, day and issue time", async () => {
+      await page.evaluate(() => { const d = document.querySelector("dialog[open]"); if (d) d.close(); window.tfLeaflet.setView([50.06, -122.96], 11, { animate: false }); });
+      const ok = await page.waitForFunction(() => document.querySelector("#avCard .av-days, #avCard .av-band") ? true : null, null, { timeout: 15000 }).then(() => true, () => false);
+      if (!ok) return;   // no forecast read (Avalanche Canada's file not there): nothing to check here
+      const card = await page.evaluate(() => { const e = document.querySelector("#avCard .av-issued"); return e ? { t: e.textContent, folded: !!e.closest("details:not([open])") } : null; });
+      if (!card || card.folded || !/Avalanche Canada/.test(card.t)) throw new Error(`the card's issue line is ${card ? (card.folded ? "inside the folded part" : `"${card.t}"`) : "missing"}`);
+      const was = await page.evaluate(() => document.getElementById("avShade") && document.getElementById("avShade").getAttribute("aria-pressed") === "true");
+      if (!was) await page.evaluate(() => document.getElementById("avShade").click());
+      await page.waitForFunction(() => /Avalanche Canada ·/.test((document.querySelector("#skBars [data-avy-src]") || {}).textContent || ""), null, { timeout: 10000 })
+        .catch(async () => { throw new Error(`the avalanche key reads "${await page.evaluate(() => ((document.getElementById("skBars") || {}).textContent || "").replace(/\s+/g, " "))}"`); });
+      if (!was) await page.evaluate(() => { const b = document.getElementById("avShade"); if (b) b.click(); });
+    }, 300);
+  }
+
   // A Whistler Blackcomb lift past its opening time that hasn't started is "scheduled" in Vail's feed, while WB's page
   // says standby: alex saw Harmony red on 2026-12-04 while WB listed it on standby. It must show as standby (orange).
   if (sport === "ski") {
@@ -3786,6 +3813,28 @@ async function sportRun(sport, dev) {
     }, 500);
     await step(p, sport, "Lift card: the gondola's page from yesterday", async () => {
       await liftBox("s2sg", { src: "s2sg", t: ago(30), lifts: [{ n: "Sea to Sky Gondola", s: "open", o: "9am", c: "5pm", ski: "Backcountry skis and snowboards will be allowed to go up gondola today.", skiOk: true }] }, "Sea to Sky Gondola", "The gondola's page said on", "can go up today|From the gondola's own page");
+    }, 500);
+    // Skiing bug hunt 2026-12-17 (N2, N3): at 9:53 pm Big White's Alpine T-bar showed green "Open" beside its 3:30 pm
+    // closing time (only Vail's and MtnPowder's lifts were closed after their hours), and the Sea to Sky Gondola said
+    // "Open today" and "Skis and boards can go up today" after its 5 pm closing.
+    await step(p, sport, "Lift card: past its closing time at any resort", async () => {
+      const o = await liftBox("wb", { src: "other", t: ago(0), lifts: [{ n: "Harmony 6 Express", s: "open", o: "00:00", c: "00:01" }] }, "Harmony 6 Express Chairlift", "Closed for today: past its closing time", "min wait|walk on");
+      if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift past its closing time is drawn green (${o.c})`);
+    }, 500);
+    // Live check 2026-12-18: at 2 am Big White's Alpine T-bar (hours 9:15am-3:30pm) was green "Open" from a report read in
+    // the night. Before its opening time a lift isn't running, whatever the report says.
+    await step(p, sport, "Lift card: a report read before the opening time", async () => {
+      const hr = +new Date().toLocaleTimeString("en-GB", { timeZone: "America/Vancouver", hour: "2-digit", hour12: false }) % 24;
+      if (hr > 20) return;   // no opening time left later today to test with
+      const o = await liftBox("wb", { src: "other", t: ago(0), lifts: [{ n: "Harmony 6 Express", s: "open", o: `${String(hr + 2).padStart(2, "0")}:00`, c: "23:59" }] }, "Harmony 6 Express Chairlift", "Opens later today", "min wait|walk on");
+      if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift read before its opening time is drawn green (${o.c})`);
+    }, 500);
+    await step(p, sport, "Lift card: the gondola after its closing time", async () => {
+      // Hours as the gondola's page gives them, with no minutes ("9am", "5pm"): the review found "5pm" wasn't read, so the
+      // card still said "Open today" after closing. Closing is this hour at the gondola (12:00am-12:01am just after midnight).
+      const hr = +new Date().toLocaleTimeString("en-GB", { timeZone: "America/Vancouver", hour: "2-digit", hour12: false }) % 24;
+      const [go, gc] = hr >= 1 ? ["12am", `${hr % 12 || 12}${hr < 12 ? "am" : "pm"}`] : ["12:00am", "12:01am"];
+      await liftBox("s2sg", { src: "s2sg", t: ago(0), lifts: [{ n: "Sea to Sky Gondola", s: "open", o: go, c: gc, ski: "Backcountry skis and snowboards will be allowed to go up gondola today.", skiOk: true }] }, "Sea to Sky Gondola", "Closed for today: past closing time", "Open today|can go up today|Today on the way up");
     }, 500);
     await step(p, sport, "Lift card: read again when opened later", async () => {
       await liftBox("wb", { src: "vail", t: ago(0), lifts: [{ n: "Harmony 6 Express", s: "open" }] }, "Harmony 6 Express Chairlift", "Run|Open");
@@ -4186,6 +4235,43 @@ async function sportRun(sport, dev) {
       });
       if (!/no-snowmobile zone/.test(lead) || !/Test Zone/.test(lead) || !/Notice of Rescission/.test(lead)) throw new Error(`a trail into the zone leads with: "${lead}"`);
     }, 300);
+    // Skiing bug hunt 2026-12-17 (N1): with the snowmobile closures on (as for every new phone), a tap anywhere in a park
+    // or a no-motor zone opened the snowmobile rule box instead of This spot: a ski tourer in Garibaldi Park got no
+    // slope, avalanche rating or weather there. Now This spot opens, led by the park's rule and its source.
+    await step(p, sport, "A tap in a park opens This spot, led by the park's rule", async () => {
+      if (!(await page.evaluate(() => window.tfSki && window.tfSki.layerOn("sledzone")))) {
+        await page.click("#layersBtn", { timeout: 3000 });
+        await page.locator('label:has-text("Snowmobile closures and watersheds")').first().click({ timeout: 5000 });
+        await page.keyboard.press("Escape").catch(() => {});
+      }
+      // Close any This spot left open by an earlier step, so the wait below sees only the new one (the tap reaches This
+      // spot through the map's own tap, 260 ms later).
+      await page.evaluate(() => { const d = document.querySelector("dialog[open]"); if (d) d.close(); const x = document.querySelector("#skSpot:not([hidden]) .sk-x"); if (x) x.click(); const z = document.getElementById("skSpotZone"); if (z) z.textContent = ""; window.tfLeaflet.setView([52.05, -119.95], 11, { animate: false }); });
+      await page.waitForFunction(() => { let hit = false; window.tfLeaflet.eachLayer((l) => { if (l.getBounds && l.options && l.options.dashArray === "8 5" && l.getBounds().contains([52.05, -119.95])) hit = true; }); return hit; }, null, { timeout: 15000 });
+      await page.evaluate(() => { let pg = null; window.tfLeaflet.eachLayer((l) => { if (!pg && l.getBounds && l.options && l.options.dashArray === "8 5" && l.getBounds().contains([52.05, -119.95])) pg = l; });
+        pg.fire("click", { latlng: L.latLng(52.05, -119.95), originalEvent: new MouseEvent("click") }); });
+      await page.waitForFunction(() => { const sp = document.getElementById("skSpot"); return (sp && !sp.hidden && /Snowmobiles only where a sign allows/.test((document.getElementById("skSpotZone") || {}).textContent || "")) || !!document.querySelector("dialog.sz-dlg[open]"); }, null, { timeout: 15000 }).catch(() => {});
+      await wait(400);
+      const o = await page.evaluate(() => ({ box: !!document.querySelector("dialog.sz-dlg[open]"), spot: !document.getElementById("skSpot").hidden, t: document.getElementById("skSpotZone").textContent,
+        first: (document.querySelector("#skSpot > div:not(:first-child), #skSpot > p ~ div") || {}).id || "" }));
+      if (o.box || !o.spot) throw new Error(`a tap in the park opened ${o.box ? "the rule box" : "nothing"} instead of This spot`);
+      if (!/Test Park/.test(o.t) || !/180\/90/.test(o.t) || /\b(undefined|NaN|null)\b/.test(o.t)) throw new Error(`This spot's park line reads: ${o.t.replace(/\s+/g, " ").slice(0, 240)}`);
+      if (o.first !== "skSpotZone") throw new Error(`This spot leads with #${o.first}, not the park's rule`);
+      await page.click("#skSpotZone .sz-more");
+      if (!(await page.evaluate(() => !!document.querySelector("dialog.sz-dlg[open]")))) throw new Error("the park line's button didn't open the rule box");
+      await page.evaluate(() => { document.querySelector("dialog.sz-dlg").close(); const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
+    }, 300);
+    // alex 2026-12-18 (N15): This spot's new snow shows once, in its Snow box: no snow numbers in its Avalanche weather
+    // line and no map-colours line (that note is in the Key now).
+    await step(p, sport, "This spot shows its new snow once, in the Snow box", async () => {
+      await page.evaluate(() => { const x = document.querySelector("#skSpot:not([hidden]) .sk-x"); if (x) x.click(); window.tfSkiSpot(50.06, -122.96); });
+      const ok = await page.waitForFunction(() => /Avalanche weather/.test((document.getElementById("skSpotSnow") || {}).textContent || ""), null, { timeout: 20000 }).then(() => true, () => false);
+      if (!ok) return;   // no weather answer here: nothing to compare
+      const t = await page.evaluate(() => document.getElementById("skSpot").textContent.replace(/\s+/g, " "));
+      if (/cm of new snow in the last day|in of new snow in the last day/.test(t)) throw new Error("This spot's Avalanche weather repeats the Snow box's new snow");
+      if (/The map's New snow and Snow forecast colours/.test(t)) throw new Error("This spot still has the map-colours snow line");
+      await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
+    }, 300);
     // Snowmobile and glacier bug hunt 2026-12-16 (report: feature-review/ski-new-hunt):
     //  H1: one failed download of the closures hid every closure for the rest of the visit, with nothing saying so;
     //  H2: a trail tapped right after another, before the files were in, got the first trail's closure on its card;
@@ -4242,6 +4328,8 @@ async function sportRun(sport, dev) {
         return { park, cls };
       });
       if (!q1.park || /^#c2255c$/i.test(q1.park) || !/\bsz-park\b/.test(q1.cls) || /\bclosed\b/.test(q1.cls)) throw new Error(`parks: colour ${q1.park} (the snowmobile trails' is #c2255c), the card's park line "${q1.cls}"`);
+      // alex 2026-12-18 (N14): park edges are brown, never a purple like the snowshoe trails' (#8b4fe0) or the old #862e9c.
+      if (!/^#9a5a1f$/i.test(q1.park)) throw new Error(`parks are drawn ${q1.park}, not the brown alex picked (#9a5a1f)`);
     }, 300);
   }
 
@@ -5495,7 +5583,8 @@ async function rideSurvivesCheck() {
     const gt = (await readFile(join(root, "go-there.js"), "utf8")).replace(/\s+/g, " ");
     const rr = (mt.split("async function rerouteFrom")[1] || "").split(/function box\(/)[0];
     if (!/keepIdx\(r\.line, ?r\.pts\)[^]*?closuresOf\(nr/.test(rr)) problems.push("moto.js: an off-route re-route must keep the points ahead (keepIdx) and check closures");
-    if (!/const whereText[^]{0,900}?const p ?= ?riding ?&& ?moveP ?\? ?moveP ?: ?you ?\?/.test(mt)) problems.push("moto.js: Send my location must use the live position (the ride's own fix while riding, else the map dot)");
+    // (ADV bug hunt J4, 2026-12-17: the ride's own last good fix, else the map's dot read now, with the fix's own time)
+    if (!/const whereText[^]{0,1600}?fromRide ?= ?riding ?&& ?fixP[^]{0,200}?const p ?= ?fromRide ?\? ?fixP ?: ?y ?\?/.test(mt)) problems.push("moto.js: Send my location must use the live position (the ride's own fix while riding, else the map dot)");
     if (!/st\.here ?= ?null;[^]{0,200}st\.stops ?= ?\[\{ ?me: ?true, ?ll: ?null/.test(gt)) problems.push("go-there.js: Directions must clear the old position before making the start stop");
   }
   // ADV review fixes 2026-12-15 (the open items of the ADV bug hunt of 2026-12-11; each failed on main before its fix).
@@ -9283,6 +9372,127 @@ function wxThreeModels(url) {
   const la = (q("latitude") || "50").split(",").map(Number), lo = (q("longitude") || "-123").split(",").map(Number), all = la.map((a, i) => one(a, lo[i] ?? lo[0]));
   return JSON.stringify(all.length > 1 ? all : all[0]);
 }
+// MTB bug hunt pass 4 (2026-12-17): rides filed as ski tours through the save form (P1), MTB rides never shared (P2),
+// the e-bike line "likely OK" on a closed trail (P3), saved areas without the closures file (P4), pink one-way arrows left
+// in other sports (P5), our own GPX type (P6), old ski tours counted on the map (P7), "today" by 24-hour blocks (P9).
+async function pass4Check() {
+  if (!SPORTS.includes("mtb")) return;
+  const at = (y, m, d) => new Date(y, m, d, 10).getTime();
+  {
+    const p = await phone(), { page } = p;
+    await page.route("**/account.js*", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_ACCOUNT }));
+    await step(p, "mtbhunt", "Pass 4: our own GPX types and MTB rides read as bike rides, and MTB rides can be shared", async () => {
+      await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfRideFiles && window.tfShare, null, { timeout: 20_000 });
+      const bad = await page.evaluate((may) => {
+        const pts = [[51.08, -115.39, 1400, 0], [51.09, -115.39, 1405, 1]], k = window.tfRideFiles.kindOf, out = [];
+        if (k({ sport: "mountain_biking", start: may, points: pts }) !== "mtb") out.push("a GPX of type mountain_biking in May at 1,400 m isn't a bike ride (P6)");
+        if (k({ sport: "hunting", start: may, points: pts }) !== "hunt") out.push("our own GPX type hunting isn't a hunt (P6)");
+        if (k({ sport: "motorcycling", start: may, points: pts }) !== "moto") out.push("our own GPX type motorcycling isn't a moto ride (P6)");
+        if (window.tfShare.isBike({ sport: "Run", start: may, points: pts })) out.push("a run from Strava is shareable as a bike ride (P2)");
+        if (!window.tfShare.isBike({ sport: "mtb", start: may, points: pts })) out.push("an MTB ride from Ride mode isn't shareable (P2)");
+        if (window.tfShare.isBike({ sport: "ski", start: may, points: pts })) out.push("a ski tour is shareable as a bike ride (P2)");
+        return out;
+      }, at(2026, 4, 20));
+      if (bad.length) throw new Error(bad.join("; "));
+    }, 0);
+    // P1: a Ride-mode MTB ride (sport "mtb") finished in the save form kept no sport, and a May ride at 1,400 m went to ski tours.
+    await step(p, "mtbhunt", "Pass 4: a ride saved from the save form stays an MTB ride", async () => {
+      const start = at(2026, 4, 20);
+      await page.evaluate(async (start) => {
+        const db = await new Promise((ok, no) => { const r = indexedDB.open("trail-finder-rides", 1); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+        await new Promise((ok) => { const t = db.transaction("current", "readwrite"); t.objectStore("current").put({ id: "current", sport: "mtb", start, end: start + 600000,
+          points: [[51.08, -115.39, 1400, start], [51.081, -115.39, 1405, start + 300000], [51.082, -115.39, 1410, start + 600000]] }); t.oncomplete = ok; });
+        db.close();
+      }, start);
+      await page.goto(SITE + "ride.html?n=" + Date.now() + "#save", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.click("#saveBtn", { timeout: 15_000 });
+      await page.waitForFunction(() => location.hash.startsWith("#ride/"), null, { timeout: 15_000 });
+      const sp = await page.evaluate(async () => {
+        const db = await new Promise((ok) => { const r = indexedDB.open("trail-finder-rides", 1); r.onsuccess = () => ok(r.result); });
+        const all = await new Promise((ok) => { const q = db.transaction("rides").objectStore("rides").getAll(); q.onsuccess = () => ok(q.result); });
+        db.close(); return all.map((r) => [r.sport, window.tfRideFiles.kindOf(r)]);
+      });
+      if (!sp.length || sp.some(([s, k]) => s !== "mtb" || k !== "mtb")) throw new Error("saved as " + JSON.stringify(sp));
+    }, 0);
+    // P7: an untagged ski tour (December, 1,600 m) counted as a bike ride on the map (the light copy had no heights).
+    await step(p, "mtbhunt", "Pass 4: an old untagged ski tour isn't counted as a ride on the map", async () => {
+      await page.evaluate(async (start) => {
+        const db = await new Promise((ok) => { const r = indexedDB.open("trail-finder-rides", 1); r.onsuccess = () => ok(r.result); });
+        await new Promise((ok) => { const t = db.transaction("rides", "readwrite"); const os = t.objectStore("rides"); os.clear();
+          os.put({ id: "ride-p7", title: "Tour", start, end: start + 600000, points: [[50.1, -122.9, 1600, start], [50.101, -122.9, 1640, start + 300000], [50.102, -122.9, 1680, start + 600000]] }); t.oncomplete = ok; });
+        db.close(); localStorage.removeItem("tf:ridesSeen");
+      }, at(2026, 11, 10));
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await page.waitForFunction(() => window.tfRiddenGps && window.tfRideFiles, null, { timeout: 30_000 });
+      await wait(2500);
+      if (await page.evaluate(() => localStorage.getItem("tf:ridesSeen") === "true")) throw new Error("the ski tour was taken as a bike ride (My rides turned on for it)");
+    }, 0);
+    await p.ctx.close();
+  }
+  // P18 (found by the Skiing bug hunt, 2026-12-17): Skiing's Closures and warnings layer showed riders' MTB trail
+  // reports ("Closed", "Trees down"), with emoji in their popups.
+  {
+    const p = await phone(), { page } = p;
+    await page.route("**/account.js*", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_ACCOUNT }));
+    await page.route("**/data/closures.json*", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, ab: [], bc: [], pc: [] }) }));
+    await step(p, "mtbhunt", "Pass 4: riders' trail reports show in MTB's closures layer, not in Skiing's", async () => {
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.evaluate(() => {
+        localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:closures", "true");
+        localStorage.setItem("zz:trailReports", JSON.stringify([{ id: 9, condition: "trees_down", note: "", created_at: new Date().toISOString(), lat: 50.1, lon: -122.95, trail_name: "Test trail" }]));
+      });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await page.waitForFunction(() => window.tfLeaflet && window.tfClosures, null, { timeout: 30_000 });
+      await page.evaluate(() => { window.tfLeaflet.setView([50.1, -122.95], 12, { animate: false }); });
+      const pins = () => page.evaluate(() => document.querySelectorAll(".cl-pin.rider").length);
+      let n = 0; for (let i = 0; i < 20 && !n; i++) { await wait(500); n = await pins(); }
+      if (!n) throw new Error("no rider report pin in MTB's closures layer");
+      const pop = await page.evaluate(() => { const m = document.querySelector(".cl-pin.rider"); (m.closest(".leaflet-marker-icon") || m).click(); return (document.querySelector(".cl-pop") || {}).textContent || ""; });
+      if (/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(pop)) throw new Error("emoji in the rider report popup: " + pop.slice(0, 60));
+      // Skiing bug hunt N29: the card stayed open, half under the map buttons, once a bottom tab brought the sheet up
+      await page.locator('#tabbar [data-nav]:not([data-nav="map"])').first().click({ timeout: 5000 });
+      await wait(400);
+      if (await page.evaluate(() => !!document.querySelector(".cl-pop"))) throw new Error("the report's card stayed open after a bottom tab was tapped");
+      await page.evaluate(() => { localStorage.setItem("tf:sport", JSON.stringify("ski")); window.dispatchEvent(new CustomEvent("tf:sport", { detail: "ski" })); });
+      await wait(800);
+      if (await pins()) throw new Error("riders' MTB reports still on the map in Skiing");
+    }, 0);
+    await p.ctx.close();
+  }
+  const p = await phone(), { page } = p;
+  let ready = false;
+  await step(p, "mtbhunt", "Pass 4: open", async () => {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    await page.waitForFunction(() => window.tfEbike && window.tfOffline && window.tfReports && window.tfMtbLayers, null, { timeout: 20_000 });
+    ready = true;
+  }, 0);
+  if (!ready) { await p.ctx.close(); return; }
+  await step(p, "mtbhunt", "Pass 4: closed trails, saved areas, arrows and report days", async () => {
+    const bad = await page.evaluate(() => {
+      const out = [];
+      // P3: Alberta Parks lists e-bikes on the trail, but its status is Closed: the line said "Pedal-assist likely OK".
+      const r = window.tfEbike.of({ name: "Test trail" }, [51.08, -115.35], "ab", { closed: "closed (Alberta Parks)", ap: { act: ["bike", "ebike"], st: "Closed", area: "Canmore Nordic Centre", url: "https://www.albertaparks.ca/" } });
+      if (!r || r.k !== "no" || !/closed/i.test(r.text)) out.push("e-bike line on a closed Alberta Parks trail: " + (r && r.short));
+      // P4: a saved area keeps the land managers' closures for no signal.
+      if (!window.tfOffline.dataUrls([51.0, -115.5, 51.2, -115.2]).some((u) => /\/data\/closures\.json$/.test(u))) out.push("a saved area has no closures file");
+      // P5: the pink one-way arrows are hidden with the MTB layers.
+      if (!window.tfMtbLayers.some((l) => l.options && l.options.tfName === "comm-arrows")) out.push("the one-way arrows aren't with the MTB layers");
+      // P9: 11 PM yesterday is "yesterday" at 8 AM today, by calendar day.
+      const y = new Date(); y.setDate(y.getDate() - 1); y.setHours(23, 0, 0, 0);
+      const w = window.tfReports.when(y.toISOString());
+      if (Date.now() - y < 86400e3 && !/^yesterday/.test(w)) out.push("a report from 11 PM yesterday reads " + w);
+      return out;
+    });
+    if (bad.length) throw new Error(bad.join("; "));
+  }, 0);
+  await p.ctx.close();
+}
+
 async function huntFishHunt3Check() {
   if (!SPORTS.includes("hunt") && !SPORTS.includes("fish")) return;
   const p = await phone(), { page } = p;
@@ -9837,6 +10047,7 @@ async function mtbHuntCheck() {
 const FAKE_ACCOUNT = `window.tfAccount = (() => {
   const user = { id: "u1" }, L = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } }, S = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   function run(t, f) {
+    if (t === "trail_reports" && f.op === "select") return Promise.resolve({ data: L("zz:trailReports", []), error: null });   // MTB bug hunt P18
     if (t === "trail_reports" && f.op === "insert") { S("zz:reports", L("zz:reports", []).concat([f.row.note || ""])); return Promise.resolve({ data: null, error: null }); }
     if (t !== "rides") return Promise.resolve({ data: f.op === "select" ? [] : null, error: null });
     let rows = L("zz:rows", []);
@@ -9856,6 +10067,7 @@ const FAKE_ACCOUNT = `window.tfAccount = (() => {
   }
   const from = (t) => { const f = { op: "select" }, b = {
     select(c) { f.cols = c; return b; }, eq(k, v) { (f.eq = f.eq || {})[k] = v; return b; }, order() { return b; }, range(a, z) { f.range = [a, z]; return b; },
+    in() { return b; }, gte() { return b; }, lte() { return b; }, limit() { return b; },
     maybeSingle() { f.one = "maybe"; return b; }, single() { f.one = "single"; return b; }, upsert(row) { f.op = "upsert"; f.row = row; return b; },
     insert(row) { f.op = "insert"; f.row = row; return b; }, delete() { f.op = "delete"; return b; }, then(ok, no) { return run(t, f).then(ok, no); } }; return b; };
   const invoke = (fn, o) => {
@@ -10102,6 +10314,121 @@ async function french() {
   await r.ctx.close();
 }
 
+// ---------- Adventure moto bug hunt pass 4 (2026-12-17, before alex recruits ADV riding groups) ----------
+// G1: a rider who turned on Group with no signal first showed twice to the group (the no-signal id was read with its JSON
+// quotes, so the group ride made a new one), and the internet copy went red with no signal. G3: a group ride started
+// while Group with no signal was on made a second group code. J1: the off-route New route was never checked for closures
+// ("Checking closures…" for the rest of the ride). J2: with no signal the route check read nothing and said "No closures…
+// mapped on this route". J4: Send my location sent an old spot with the time now. K2: a closed place's name and rule
+// showed twice on the spot card.
+async function advHunt4Check() {
+  if (!SPORTS.includes("moto")) return;
+  const p = await phone(), { page } = p;
+  // no signal for the Canada road index: the route check must say what it couldn't read
+  await page.route(/\/ca\/(r\/)?index\.json/, (r) => r.abort());
+  await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: wxThreeModels(r.request().url()) }));
+  let ready = false;
+  await step(p, "advhunt", "Adventure moto: open", async () => {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    await wait(500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await tap(page, "#sportMapBtn");
+    await tap(page, "#sportMenu [data-sport=moto]");
+    await page.waitForFunction(() => window.tfMoto && window.tfMoto.spot && window.tfMoto.closuresTest, null, { timeout: 15_000 });
+    ready = true;
+  }, 300);
+  if (!ready) { await p.ctx.close(); return; }
+  await step(p, "advhunt", "Adventure moto: a route check that couldn't read a part never says \"No closures mapped\"", async () => {
+    const r = await page.evaluate(async () => {
+      const along = await window.tfNav.roadsAlong([L.latLngBounds([[52.0, -120.4], [52.2, -120.1]])]).catch(() => null);
+      const c = { items: [], failed: ["forest roads"], old511: 0, missed511: [], at: Date.now() };
+      const h = document.createElement("div"); h.innerHTML = window.tfMoto.closuresTest(c);
+      const ok = document.createElement("div"); ok.innerHTML = window.tfMoto.closuresTest({ ...c, failed: [] });
+      return { failed: !!(along && along.failed), text: h.textContent, okText: ok.textContent };
+    });
+    if (!r.failed) throw new Error("the forest roads along a route outside the home areas read as loaded with no Canada index (no signal)");
+    if (/No (other )?closures/.test(r.text)) throw new Error("the card says \"No closures… mapped\" though forest roads couldn't be read");
+    if (!/Not fully checked/.test(r.text)) throw new Error("the card doesn't say it wasn't fully checked");
+    if (!/No closures/.test(r.okText)) throw new Error("a full check no longer says none were mapped (the check above can't tell)");
+  }, 300);
+  await step(p, "advhunt", "Adventure moto: a New route after leaving the route is checked for closures", async () => {
+    const src = await page.evaluate(() => fetch("moto.js", { cache: "no-store" }).then((r) => r.text()));
+    // (trimmed or not: the old early return on a new line from the surfaces read)
+    if (/route\s*!==\s*nr\s*\|\|\s*ed\.line\s*!==\s*nr\.line\s*\)\s*return/.test(src)) throw new Error("rerouteFrom still stops when the surfaces come back on a new line (edgesOf always makes one): never checked");
+  }, 300);
+  await step(p, "advhunt", "Adventure moto: Send my location says how old the spot is", async () => {
+    const r = await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent("tf:you", { detail: { lat: 50.1, lon: -122.9 } }));
+      return window.tfMoto.whereTest();
+    });
+    if (r && !/^My location \(Trail Finder, /.test(r)) throw new Error(`a fresh spot reads "${String(r).slice(0, 60)}"`);
+    if (r && /Trail Finder\):/.test(r)) throw new Error("a fresh spot has no time");
+  }, 300);
+  await step(p, "advhunt", "Group ride: a rider already on Group with no signal keeps one id and one group code", async () => {
+    const r = await page.evaluate(async () => {
+      localStorage.setItem("tf:nearbyId", JSON.stringify("Abc23456Xyz9"));
+      const N = window.tfNearby, keep = N && N.grp;
+      if (N) N.grp = () => "TestGroupCode1234";
+      window.tfLive.open();
+      await new Promise((ok) => setTimeout(ok, 400));
+      const d = document.querySelector("#lvName");
+      if (!d) return { err: "no group ride dialog" };
+      d.value = "Tester";
+      const b = [...document.querySelectorAll('[data-a="start"]')].find((x) => !x.dataset.grp) || document.querySelector('[data-a="start"]');
+      if (!b) return { err: "no Start button" };
+      b.click();
+      await new Promise((ok) => setTimeout(ok, 300));
+      const s = JSON.parse(localStorage.getItem("tf:liveShare") || "null");
+      const stop = document.querySelector('[data-a="stop"]'); if (stop) stop.click();
+      if (N) N.grp = keep;
+      return { id: s && s.id, grp: s && s.grp };
+    });
+    if (r.err) throw new Error(r.err);
+    if (r.id !== "Abc23456Xyz9") throw new Error(`the group ride took a new id (${r.id}): the rider shows twice to the group`);
+    if (r.grp !== "TestGroupCode1234") throw new Error(`the group ride made its own code (${r.grp}): Bluetooth riders and link riders are two groups`);
+  }, 300);
+  await page.keyboard.press("Escape").catch(() => {});
+  await step(p, "advhunt", "Adventure moto: a closed place's rule shows once on the spot card", async () => {
+    await page.evaluate(() => window.tfMoto.spot(51.40, -116.55));
+    await page.waitForFunction(() => { const s = document.querySelector("#motoPane .mt-stop"); return s && s.offsetParent; }, null, { timeout: 20_000 })
+      .catch(() => { throw new Error("Yoho National Park's spot card has no Riding restricted lead"); });
+    await page.waitForFunction(() => !/Checking where you can ride/.test((document.querySelector("#motoPane [data-can]") || {}).textContent || ""), null, { timeout: 20_000 }).catch(() => {});
+    const r = await page.evaluate(() => {
+      const can = document.querySelector("#motoPane [data-can]"), badge = document.querySelector("#mtSpot .mt-badge");
+      return { can: can ? can.textContent : "", green: !!can && [...can.querySelectorAll(".mt-warn.ok")].some((e) => /usually permitted/.test(e.textContent)) };
+    });
+    if (/Yoho National Park/.test(r.can)) throw new Error("Riding access names Yoho National Park again under the lead");
+    if (r.green) throw new Error("a green \"riding is usually permitted\" box sits under \"Riding restricted here\"");
+  }, 300);
+  // ADV bug hunt K5 (2026-12-17): Crown land drew nothing on either 3D map, with no note. Now native 3D gets the same
+  // list as Fishing's (NativeFishing draws it in any sport) and the web 3D map gets the pictures under the roads.
+  await step(p, "advhunt", "Adventure moto: Crown land shows on the 3D maps", async () => {
+    const sw = async (on) => page.evaluate((on) => {
+      const i = document.querySelector("#mtLayerList input[data-layer=crown]");
+      if (i && i.checked !== on) { i.checked = on; i.dispatchEvent(new Event("change", { bubbles: true })); }
+      return !!i;
+    }, on);
+    if (!(await sw(true))) throw new Error("no Crown land switch in Adventure moto's Layers");
+    const n = await page.evaluate(() => { const d = JSON.parse(window.tfMoto.crown3d() || "{}"); return { n: (d.crown || []).length, all: window.tfCrown.SRC.length, qc: (d.crown || []).some((c) => c.id === "qc" && /WMSServer/.test(c.tiles) && /bbox-epsg-3857/i.test(c.tiles)) }; });
+    if (!n.n || n.n !== n.all) throw new Error(`native 3D isn't sent Crown land in Adventure moto: ${JSON.stringify(n)}`);
+    if (!n.qc) throw new Error("Quebec's Crown land for native 3D isn't asked in our colour through its WMS");
+    await page.evaluate(() => document.getElementById("btn3d").click());
+    await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().getLayer("mt-ften"), null, { timeout: 60_000 });
+    const vis = () => page.evaluate(() => { const g = window.tf3dGl(), l = g.getLayer("mt-cl-on"); return l ? g.getLayoutProperty("mt-cl-on", "visibility") || "visible" : "none-there"; });
+    await page.waitForFunction(() => window.tf3dGl().getLayer("mt-cl-on"), null, { timeout: 20_000 }).catch(() => {});
+    const v1 = await vis();
+    await sw(false);
+    await wait(300);
+    const v2 = await vis(), off = await page.evaluate(() => JSON.parse(window.tfMoto.crown3d()).crown.length);
+    if (v1 !== "visible") throw new Error(`the web 3D map doesn't draw Crown land (${v1})`);
+    if (v2 !== "none") throw new Error("Crown land stays on the web 3D map once switched off");
+    if (off) throw new Error("native 3D still gets Crown land once it's switched off");
+  }, 300);
+  await p.ctx.close();
+}
+
 // The run: the phone, then the computer, each in the same order (every sport, the website's own checks, My rides, the
 // sign-in check); the phone adds the phone apps' checks, the computer turning the 3D map with the mouse.
 for (const dev of DEVICES) {
@@ -10114,7 +10441,9 @@ for (const dev of DEVICES) {
     await rideHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: rides", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await mtbHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await pass4Check().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 4", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await huntFishHunt3Check().catch((e) => results.push({ sport: "huntfish", step: "Hunting and Fishing bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await advHunt4Check().catch((e) => results.push({ sport: "advhunt", step: "Adventure moto bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   }
   else await appBuild("web", true);
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has

@@ -69,7 +69,9 @@
   const METRES = { 15: "1.5", 14: "3", 13: "6", 12: "12" };
   const lessDetail = (dz, sport) => `heights every ${METRES[dz]} m up close instead of 1.5 m${sport === "ski" ? ", Winter photos less sharp" : ""}`;
   const zonesIn = (box) => (window.tfZones || []).filter((z) => z.box[0] < box[2] && z.box[2] > box[0] && z.box[1] < box[3] && z.box[3] > box[1]);
-  const dataUrls = (box) => [...zonesIn(box).flatMap((z) => DATA.map((d) => `data/${d}-${z.id}.json`)), "data/fires.json", "data/motor-closures.json", ...(window.tfMotoOffline ? window.tfMotoOffline() : [])]
+  // closures.json: the land managers' closures (closures.js), so a closed trail keeps its closed lead with no signal
+  // (MTB bug hunt P4, 2026-12-17; rule 13)
+  const dataUrls = (box) => [...zonesIn(box).flatMap((z) => DATA.map((d) => `data/${d}-${z.id}.json`)), "data/fires.json", "data/motor-closures.json", "data/closures.json", ...(window.tfMotoOffline ? window.tfMotoOffline() : [])]
     .map((u) => new URL(u, location.href).href);
   // What each sport adds to a saved area (alex 2026-10-27: offline maps for every sport, 3D too): Skiing's routes,
   // forecast and slope terrain (winter.js), Hunting's zones, seasons and the picture layers that are on (hunting.js),
@@ -851,6 +853,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // Save a given box straight away (alex, from Outmap: "save offline" on a saved route or a riding area, no square to
   // draw). The box gets a margin; too big for one save, the card opens on it and says so.
   window.tfOffline = {
+    dataUrls,   // for the phone test (MTB bug hunt P4)
     // { state: "saving" | "saved" | "missing", pct, missing, at } for the area saved under this name, or null.
     // A "tf:offline" event on window ({ detail: { name, state, ... } }) says each time it changes.
     status: statusOf,

@@ -90,6 +90,47 @@
     return s.tint ? new TintGrid(o) : new BoxTiles("", o);
   }));
 
+  // ---------- the 3D maps ----------
+  // Each source as a 3D map's picture layer: { id, tiles ({bbox-epsg-3857}), min, b: [w, s, e, n], o: see-through }.
+  // For native 3D (NativeFishing.swift / .java draw this "crown" list, in Fishing and in Adventure moto). Quebec's
+  // PATP_prov_WMS takes our colour in the request through its WMS, with the public land as layer "0" (the REST layer 1:
+  // checked 2026-11-20, "1" draws nothing there), so the phone needs no repainting.
+  const tiles3d = (opacity = 0.26) => SRC.map((q) => {
+    const [[s0, w0], [n0, e0]] = bounds(q);
+    const tiles = q.tint
+      ? `${q.svc.replace("/rest/services/", "/services/")}/WMSServer?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=0&STYLES=&FORMAT=image%2Fpng&TRANSPARENT=true&SRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&SLD_BODY=${encodeURIComponent(
+        `<StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld"><NamedLayer><Name>0</Name><UserStyle><FeatureTypeStyle><Rule><PolygonSymbolizer><Fill><CssParameter name="fill">${COL[q.kind]}</CssParameter></Fill></PolygonSymbolizer></Rule></FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>`)}&BBOX={bbox-epsg-3857}`
+      : url(q, 0, 0, 0).replace(/bbox=[^&]*/, "bbox={bbox-epsg-3857}");
+    return { id: q.id, tiles, min: q.min, b: [w0, s0, e0, n0], o: q.kind === "private" ? opacity + 0.1 : opacity };
+  });
+  // The web 3D map (MapLibre): each source as a raster layer named prefix + id, added once under `before` and shown
+  // while `on`. Quebec's pictures are repainted ours (tint) through a made-up address, as on the flat map.
+  let proto = false;
+  function web3d(gl, prefix, on, before, opacity = 0.26) {
+    if (on && !gl.getSource(prefix + SRC[0].id)) {
+      if (!proto && window.maplibregl && window.maplibregl.addProtocol) {
+        proto = true;
+        window.maplibregl.addProtocol("tfcrown", async (p) => {
+          const [, id, z, x, y] = p.url.match(/^tfcrown:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/);
+          const img = await tint(SRC.find((q) => q.id === id), +z, +x, +y);
+          const cv = new OffscreenCanvas(256, 256); cv.getContext("2d").putImageData(img, 0, 0);
+          return { data: await (await cv.convertToBlob()).arrayBuffer() };
+        });
+      }
+      for (const q of SRC) {
+        if (q.tint && !proto) continue;
+        const [[s0, w0], [n0, e0]] = bounds(q);
+        const tiles = [q.tint ? `tfcrown://${q.id}/{z}/{x}/{y}` : url(q, 0, 0, 0).replace(/bbox=[^&]*/, "bbox={bbox-epsg-3857}")];
+        gl.addSource(prefix + q.id, { type: "raster", tiles, tileSize: 256, minzoom: q.min, maxzoom: 20, bounds: [w0, s0, e0, n0] });
+        gl.addLayer({ id: prefix + q.id, type: "raster", source: prefix + q.id, minzoom: q.min, paint: { "raster-opacity": q.kind === "private" ? opacity + 0.1 : opacity } }, before && gl.getLayer(before) ? before : undefined);
+      }
+    }
+    for (const q of SRC) {
+      const id = prefix + q.id, v = on ? "visible" : "none";
+      if (gl.getLayer(id) && gl.getLayoutProperty(id, "visibility") !== v) gl.setLayoutProperty(id, "visibility", v);
+    }
+  }
+
   // ---------- what land is at a point ----------
   const get = (u) => fetch(u, { signal: AbortSignal.timeout(15000) }).then((r) => (r.ok ? r.json() : null)).then((j) => (j && !j.error ? j : null)).catch(() => null);
   // the first shape's fields (null: nothing there, undefined: no answer)
@@ -286,5 +327,5 @@
     const x = a && s.say(a);
     return x ? { ...x, p: pv, grid: !!s.grid } : null;
   }
-  window.tfCrown = { SRC, COL, BOX, url, tint, bounds, leaflet, at, has, LOTS, LOT, lotUrl, lotAt, TEN_SAY };
+  window.tfCrown = { SRC, COL, BOX, url, tint, bounds, leaflet, tiles3d, web3d, at, has, LOTS, LOT, lotUrl, lotAt, TEN_SAY };
 })();

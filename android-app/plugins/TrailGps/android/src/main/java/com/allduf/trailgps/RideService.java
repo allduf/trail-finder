@@ -19,7 +19,9 @@ import androidx.core.content.ContextCompat;
 // iPhone's lock screen. Tapping it opens the app.
 public class RideService extends Service {
     private static final String CHANNEL = "ride";
-    private static final String CHANNEL_NAME = "Trip recording and live location";
+    // In French on a French phone (full French check 2026-12-18): the channel's name and line in Android's settings.
+    private static final boolean FR = "fr".equals(java.util.Locale.getDefault().getLanguage());
+    private static final String CHANNEL_NAME = FR ? "Enregistrement de sortie et position en direct" : "Trip recording and live location";
     private static final int ID = 4711;
     private static boolean on = false;
 
@@ -51,7 +53,7 @@ public class RideService extends Service {
             NotificationChannel had = nm == null ? null : nm.getNotificationChannel(CHANNEL);
             if (nm != null && (had == null || !CHANNEL_NAME.contentEquals(had.getName()))) {
                 NotificationChannel ch = new NotificationChannel(CHANNEL, CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW);
-                ch.setDescription("Shows while Trail Finder records a trip or shares your location.");
+                ch.setDescription(FR ? "S'affiche pendant que Trail Finder enregistre une sortie ou partage votre position." : "Shows while Trail Finder records a trip or shares your location.");
                 ch.setShowBadge(false);
                 nm.createNotificationChannel(ch);
             }

@@ -53,7 +53,12 @@
 
   // ---------- which rides, and trimming them ----------
   const viaStravaApi = (r) => r.imported && r.imported.strava != null && !r.imported.archive;
-  const isBike = (r) => !r.sport || (window.tfRideFiles ? window.tfRideFiles.isBike(r.sport) !== false : !/ski|run|hike|walk/i.test(r.sport));
+  // A bike ride by the same rule as My rides (ride-files.js kindOf): Ride mode saves "mtb", which the type check alone
+  // did not read as a bike, so no MTB ride saved after 2026-12-16 was shared (MTB bug hunt P2, 2026-12-17).
+  // Another app's type that isn't a bike (Run, Walk, Hike) stays out, as before.
+  const isBike = (r) => window.tfRideFiles && window.tfRideFiles.kindOf
+    ? window.tfRideFiles.kindOf(r) === "mtb" && (!r.sport || r.sport === "mtb" || window.tfRideFiles.isBike(r.sport) !== false)
+    : !r.sport || r.sport === "mtb" || !/ski|run|hike|walk|hunt|fish|moto/i.test(r.sport);
   function shareable(r) {
     return r.points && r.points.length > 20 && !viaStravaApi(r) && isBike(r) && !store.get("shareNo", []).includes(r.id);
   }
@@ -309,7 +314,7 @@ ${pl.length ? `<ul>${pl.map((p, i) => `<li>${esc(p[2] || "Private place")} (${fm
     el.querySelector("[data-no]").addEventListener("click", () => answer(false), { once: true });
   }
 
-  window.tfShare = { kick: () => setTimeout(sync, 500), mountRide, trim, busyStarts };
+  window.tfShare = { kick: () => setTimeout(sync, 500), mountRide, trim, busyStarts, isBike };   // isBike: for the phone test (MTB bug hunt P2)
   window.addEventListener("tf:settings-synced", (e) => { if (e.detail.some((k) => /^share/.test(k))) { paint(); sync(); } });
   (async () => {
     const rides = await allRides();

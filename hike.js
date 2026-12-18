@@ -1766,6 +1766,7 @@ out center tags qt;`;
   }
   const AVY_NONE = {
     forecast: "Avalanche Canada has no rating for today here, so none is shown.",
+    later: "Avalanche Canada's forecast here is now for the next day, so no rating is shown for today.",
     old: "The last avalanche forecast here has run out, so no rating is shown.",
     early: "Avalanche Canada's early season bulletin here gives no danger rating.",
     load: "The avalanche forecast didn't load, so no rating is shown.",

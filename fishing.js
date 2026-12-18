@@ -2889,7 +2889,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   }
   // The water colours, lake depth lines and Crown land on the 3D map: the flat map draws them in MapLibre maps and
   // tiles of its own, which the 3D map doesn't copy. Under the zone fills and the dots.
-  let depth3Ver = -1, crownProto = false;
+  let depth3Ver = -1;
   function overlays3d(gl, before) {
     const fish = isFish();
     const vis = (id, on) => { if (gl.getLayer(id) && gl.getLayoutProperty(id, "visibility") !== (on ? "visible" : "none")) gl.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
@@ -2918,27 +2918,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (dOn && depth3Ver !== depthVer) { depth3Ver = depthVer; gl.getSource("fs3-q").setData({ type: "FeatureCollection", features: depthFeats }); }
       for (const l of depthStyle().layers) vis("fs3-" + l.id, dOn && map.getZoom() >= DEPTH_ZOOM - 1);
     }
-    const T = window.tfCrown, cOn = fish && shown.has("crown") && T;
-    if (cOn && !gl.getSource("fs3-cl-" + T.SRC[0].id)) {
-      // Quebec's server can't take our colours: its pictures are repainted ours (tfCrown.tint) through a made-up address.
-      if (!crownProto && window.maplibregl.addProtocol) {
-        crownProto = true;
-        window.maplibregl.addProtocol("fscrown", async (p) => {
-          const [, id, z, x, y] = p.url.match(/^fscrown:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/);
-          const img = await T.tint(T.SRC.find((q) => q.id === id), +z, +x, +y);
-          const cv = new OffscreenCanvas(256, 256); cv.getContext("2d").putImageData(img, 0, 0);
-          return { data: await (await cv.convertToBlob()).arrayBuffer() };
-        });
-      }
-      for (const q of T.SRC) {
-        if (q.tint && !crownProto) continue;
-        const [[s0, w0], [n0, e0]] = T.bounds(q);
-        const tiles = [q.tint ? `fscrown://${q.id}/{z}/{x}/{y}` : T.url(q, 0, 0, 0).replace(/bbox=[^&]*/, "bbox={bbox-epsg-3857}")];
-        gl.addSource("fs3-cl-" + q.id, { type: "raster", tiles, tileSize: 256, minzoom: q.min, maxzoom: 20, bounds: [w0, s0, e0, n0] });
-        gl.addLayer({ id: "fs3-cl-" + q.id, type: "raster", source: "fs3-cl-" + q.id, minzoom: q.min, paint: { "raster-opacity": q.kind === "private" ? 0.36 : 0.26 } }, before);
-      }
-    }
-    if (T) for (const q of T.SRC) vis("fs3-cl-" + q.id, cOn);
+    // Crown land (crownland.js), the same pictures as the flat map's, under the zone fills.
+    if (window.tfCrown && window.tfCrown.web3d) window.tfCrown.web3d(gl, "fs3-cl-", fish && shown.has("crown"), before, 0.26);
   }
   // ---------- the iPhone's native 3D (alex only for now: native-fishing.js sends these, NativeFishing.swift draws them) ----------
   // The fishing dots and the zone outlines go over with the trails (native-map.js copies the flat map's dots and lines);
@@ -2965,16 +2946,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const { fills, names } = fillsAndNames(), T = window.tfCrown;
     const pin = spot && spot.how !== "centre" ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [spot.lon, spot.lat] } }] : [];
     const box = (b) => [b[1], b[0], b[3], b[2]];   // [s, w, n, e] -> [w, s, e, n]
-    const crown = shown.has("crown") && T ? T.SRC.map((q) => {
-      const [[s0, w0], [n0, e0]] = T.bounds(q);
-      // PATP_prov_WMS's WMS has the public land as layer "0" (the REST layer 1): checked 2026-11-20, "1" draws nothing
-      // there, and the SLD colour is taken.
-      const tiles = q.tint
-        ? `${q.svc.replace("/rest/services/", "/services/")}/WMSServer?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=0&STYLES=&FORMAT=image%2Fpng&TRANSPARENT=true&SRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&SLD_BODY=${encodeURIComponent(
-          `<StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld"><NamedLayer><Name>0</Name><UserStyle><FeatureTypeStyle><Rule><PolygonSymbolizer><Fill><CssParameter name="fill">${T.COL[q.kind]}</CssParameter></Fill></PolygonSymbolizer></Rule></FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>`)}&BBOX={bbox-epsg-3857}`
-        : T.url(q, 0, 0, 0).replace(/bbox=[^&]*/, "bbox={bbox-epsg-3857}");
-      return { id: q.id, tiles, min: q.min, b: [w0, s0, e0, n0], o: q.kind === "private" ? 0.36 : 0.26 };
-    }) : [];
+    const crown = shown.has("crown") && T && T.tiles3d ? T.tiles3d(0.26) : [];
     const db = depthTiles.options.bounds;
     const depth = shown.has("depth") ? {
       mb: { tiles: `${MB_DEPTH}/tile/{z}/{y}/{x}.pbf`, b: box(MB_BOX), c: C.depth },

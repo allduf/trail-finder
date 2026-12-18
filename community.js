@@ -34,7 +34,7 @@
     (data.finds || []).forEach((f) => {
       const line = L.polyline(f.g, { renderer, pane: "commFinds", color: COLOR, weight: 6, opacity: 0.9, dashArray: "9 7" }).addTo(layer);
       const p = f.g[Math.floor(f.g.length / 2)];
-      line.bindTooltip(`Ridden by ${f.riders} Trail Finder riders · ${fmtM(f.m)} · not on the map`, { sticky: true, direction: "top", offset: [0, -8] });
+      line.bindTooltip(`Ridden by ${f.riders} Trail Finder ${f.riders === 1 ? "rider" : "riders"} · ${fmtM(f.m)} · not on the map`, { sticky: true, direction: "top", offset: [0, -8] });
       line.bindPopup(`<strong>Possible new trail</strong><br>${fmtM(f.m)}, ridden by ${f.riders} riders who share their rides to help improve Trail Finder. Nothing is mapped here on OpenStreetMap yet. Unverified: it may be private or closed.<br><a href="https://www.openstreetmap.org/edit?editor=id#map=18/${p[0]}/${p[1]}" target="_blank" rel="noopener">Add to OpenStreetMap</a>`, { maxWidth: 280 });
     });
   }
@@ -54,7 +54,9 @@
     });
     return out.filter((w) => w.c);
   }
-  const arrows = L.layerGroup().addTo(map);
+  const arrows = L.layerGroup([], { tfName: "comm-arrows" }).addTo(map);
+  // Hidden with the MTB layers: the pink arrows stayed on the map after a switch to another sport (MTB bug hunt P5)
+  (window.tfMtbLayers = window.tfMtbLayers || []).push(arrows);
   function note() {
     const d = $("detail");
     if (!d) return;
@@ -68,7 +70,7 @@
         // direction: the way with the most passes; shown when 70% or more go one way
         const top = ws.slice().sort((a, b) => (b.c[2] + b.c[3]) - (a.c[2] + a.c[3]))[0], n = top.c[2] + top.c[3];
         const share = n ? Math.round(100 * Math.max(top.c[2], top.c[3]) / n) : 0;
-        html = `${recent >= 3 ? `Ridden by ${recent} Trail Finder riders in the last 12 months` : `Ridden by ${all} Trail Finder riders in the last 2 years`}${tag}`;
+        html = `${recent >= 3 ? `Ridden by ${recent} Trail Finder riders in the last 12 months` : `Ridden by ${all} Trail Finder ${all === 1 ? "rider" : "riders"} in the last 2 years`}${tag}`;
         if (n >= 5 && share >= 70) { html += `. Riders mostly go one way (${share}% of ${n} passes): see the pink arrows.`; arrowsFor = ws.filter((w) => w.geom && w.c[2] + w.c[3] >= 3 && Math.max(w.c[2], w.c[3]) / (w.c[2] + w.c[3]) >= 0.7).map((w) => [w.geom, w.c[2] >= w.c[3]]); }
         else html += ".";
       }

@@ -57,7 +57,12 @@ body.sport-alt #ridesBtn { display: none !important; }
             for (const p of r.points || []) if (!pts.length || Math.abs(p[0] - pts[pts.length - 1][0]) * 111195 + Math.abs(p[1] - pts[pts.length - 1][1]) * 70000 >= 10) pts.push([p[0], p[1]]);
             const last = r.points && r.points[r.points.length - 1];
             if (last && pts.length && pts[pts.length - 1][0] !== last[0]) pts.push([last[0], last[1]]);
-            out.push({ id: r.id, start: r.start, title: r.title, sport: r.sport, points: pts });
+            // The kind from the full ride, heights included: the light copy has none, so an untagged ski tour above
+            // 1,300 m read as a bike ride and marked MTB trails Ridden (MTB bug hunt P7, 2026-12-17)
+            // ride-files.js may still be on its way on a cold start: the highest height then goes with the light copy.
+            const kind = window.tfRideFiles && window.tfRideFiles.kindOf ? window.tfRideFiles.kindOf(r) : null;
+            let hi = null; for (const q of r.points || []) if (q[2] != null && (hi == null || q[2] > hi)) hi = q[2];
+            out.push({ id: r.id, start: r.start, title: r.title, sport: r.sport, kind, hi, points: pts });
             c.continue();
           };
           q.onerror = () => { db.close(); resolve(out); };
@@ -301,7 +306,7 @@ body.sport-alt #ridesBtn { display: none !important; }
   async function refresh() {
     // A hunt, a day fishing, a moto ride, a hike or a ski tour rides no MTB trail (bug hunt L14: hikes and ski tours marked
     // MTB trails Ridden); the same rule as My rides (ride-files.js kindOf).
-    const kind = (r) => (window.tfRideFiles && window.tfRideFiles.kindOf ? window.tfRideFiles.kindOf(r) : r.sport);
+    const kind = (r) => r.kind || (window.tfRideFiles && window.tfRideFiles.kindOf ? window.tfRideFiles.kindOf({ ...r, points: r.hi == null ? r.points : [[0, 0, r.hi]] }) : r.sport);
     rides = (await loadRides()).filter((r) => r.points && r.points.length > 1 && !["hunt", "fish", "moto", "hike", "ski"].includes(kind(r)));
     buildGrid();
     // The first time this browser has a saved ride, turn My rides on and bring the ride into view.

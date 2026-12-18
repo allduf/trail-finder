@@ -89,9 +89,13 @@ dialog.tp-view footer button { font: inherit; font-weight: 600; padding: 6px 12p
       del.onclick = async () => {
         if (!confirm("Delete this photo?")) return;
         del.disabled = true;
-        await acct.client.storage.from(BUCKET).remove([p.path]);
-        await acct.client.from("trail_photos").delete().eq("id", p.id);
-        del.disabled = false; viewer.close(); show(t);
+        // The row first, then the file: a failed row delete (no signal) left every rider a broken photo (MTB bug hunt P16)
+        let error = null;
+        try { ({ error } = await acct.client.from("trail_photos").delete().eq("id", p.id)); } catch (e) { error = e; }
+        del.disabled = false;
+        if (error) { viewer.querySelector("span").textContent = "Couldn't delete it. Try again when you have signal."; return; }
+        try { await acct.client.storage.from(BUCKET).remove([p.path]); } catch {}
+        viewer.close(); show(t);
       };
       try { viewer.showModal(); } catch { viewer.setAttribute("open", ""); }
     }));

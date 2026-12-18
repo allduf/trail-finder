@@ -43,7 +43,7 @@
   const PLAN = "https://catalogue.data.gov.bc.ca/dataset/5d859a89-f173-4006-82f9-16254de2c1fc";
   const CW = "https://catalogue.data.gov.bc.ca/dataset/bc57faf7-23e4-43fe-918a-e999936dbafa";
   const CW_INFO = "https://www2.gov.bc.ca/gov/content/environment/air-land-water/water/drinking-water/source-water/source-water-protection/community-watersheds";
-  const C = { closed: "#e03131", off: "#868e96", ws: "#0b7285", part: "#7048e8", park: "#862e9c" };   // dark cyan: not the ski touring blue
+  const C = { closed: "#e03131", off: "#868e96", ws: "#0b7285", part: "#7048e8", park: "#9a5a1f" };   // dark cyan: not the ski touring blue. park: brown, not the snowshoe purple (alex 2026-12-18, N14)
   // Parks: dark purple, never the snowmobile trails' and clubs' magenta (#c2255c, winter.js): a park's dashed edge read
   // like a sled trail (2026-12-16 hunt Q1, alex chose "own colour (dark purple)"). The phone test checks they differ.
   const REG = "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/18_2024";
@@ -120,7 +120,18 @@
   let picked = "", made = new Map(), madeFor = "";   // id -> its layers; madeFor: the season the styles were made for
   const boxIn = (b, v) => b[0] <= v.getNorth() && b[2] >= v.getSouth() && b[1] <= v.getEast() && b[3] >= v.getWest();
   const boxMeet = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
-  const tap = (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); openBox(e.latlng.lat, e.latlng.lng); };
+  // A tap in an area opens This spot like anywhere else (slope, avalanche rating, weather), led by the rules here and their
+  // source (spotLead below); the full box opens from there. Before, the box opened instead of This spot, so a ski tourer
+  // tapping anywhere in Garibaldi Park got only the snowmobile rule (Skiing bug hunt 2026-12-17, N1).
+  // Handed on as the map's own tap, so its guards still apply (placing a point, recording, the double-tap wait). The 3D
+  // maps fire this layer's click without passing it on to the map, so it is fired on the map here.
+  const tap = (e) => {
+    if (planning()) return;
+    L.DomEvent.stopPropagation(e);
+    const ll = e.latlng;
+    if (window.tfSkiSpot) map.fire("click", { latlng: ll, layerPoint: map.latLngToLayerPoint(ll), containerPoint: map.latLngToContainerPoint(ll), originalEvent: e.originalEvent });
+    else openBox(ll.lat, ll.lng);
+  };
   const wsStyle = (sel) => ({ color: sel ? "#ffe14d" : C.ws, weight: sel ? 3 : 1.6 });
   const clStyle = (sel, now, part) => ({ color: sel ? "#ffe14d" : part ? C.part : now ? C.closed : C.off, weight: sel ? 3 : 2.2 });
   // The zone's name with the watersheds inside it, for its tooltip.
@@ -226,6 +237,12 @@ dialog.sz-dlg h3.sz-h { margin: 14px 0 4px; font-size: .95rem; }
 dialog.sz-dlg .sz-ws { margin-top: 8px; }
 dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-left: 3px solid var(--line, #ccc); font-size: .85rem; opacity: .9; }
 #skDetail .sz-lead { margin: 6px 0 0; }
+#skSpot .sz-spot { margin: 6px 0 8px; display: grid; gap: 6px; }
+#skSpot .sz-spot .uh-state { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
+#skSpot .sz-spot .uh-state i { width: 12px; height: 12px; margin-top: 4px; border-radius: 50%; background: var(--c); flex: none; }
+#skSpot .sz-spot .uh-state small { display: block; margin-top: 1px; color: var(--muted); font-size: .84rem; line-height: 1.35; }
+#skSpot .sz-spot .uh-state .uh-who { margin: 0 0 1px; font-size: .74rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+#skSpot .sz-spot .sk-note { margin: 0; }
 #skiPane .sk-wbst.sz-park, #skDetail .sk-wbst.sz-park { background: #f8f0fc; color: #5f1d6e; }
 `;
   document.head.appendChild(css);
@@ -413,6 +430,39 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       ...h.pk.map((x) => ({ n: x.n, park: true, rule: x.t === "np" ? NP.rule : PARK.rule, src: x.t === "np" ? NP.name : PARK.name })),
     ];
   }
-  window.tfSledZones = { colors: C, parksOk: () => !!parks, load, loadAll, reload: () => { data = null; loading = null; parks = null; parksP = null; zFail = pFail = false; return load(); }, at, closedAt, inEffect, open: openBox, data: () => data, ready: () => !!(data && parks) };   // reload: the phone test's stand-in data
+  // This spot (winter.js #skSpotZone) inside a closure, park or watershed while the layer is on: each rule here in one line
+  // with its source, leading the card (closed means closed), and a button for the box with the rules' own words.
+  function spotLead(la, lo) {
+    const h = at(la, lo), now = inEffect();
+    // Parks' file not read (no connection): say so rather than show a park as having no rule (review of the 2026-12-17 hunt).
+    const pkMiss = !parks ? `<p class="sk-note">${esc(PFAIL)}</p>` : "";
+    if (!h.closed.length && !h.mv.length && !h.pk.length && !h.ws.length) return pkMiss ? `<div class="sz-spot">${pkMiss}</div>` : "";
+    const row = (c, who, b, n) => `<div class="uh-state" style="--c:${c}"><i></i><div><small class="uh-who">${esc(who)}</small><b>${esc(b)}</b>${n ? `<small>${esc(n)}</small>` : ""}</div></div>`;
+    const mv = h.mv.slice().sort((a, b) => isNow(b) - isNow(a)).map((x) => {
+      const part = x.k === "part", cnow = isNow(x);
+      return row(part ? C.part : cnow ? C.closed : C.off, "Wildlife Act closure", part ? "Snowmobiles only where the regulation allows" : cnow ? "Closed to snowmobiles now" : "Closed to snowmobiles at other times of year", x.n);
+    });
+    const rows = [...new Set([
+      ...h.closed.map((x) => row(now ? C.closed : C.off, "Provincial closure", now ? "Closed to snowmobiles now" : "Closed to snowmobiles from December 1", x.n)),
+      ...mv,
+      ...h.pk.map((x) => (x.t === "np" ? row(C.park, "Parks Canada", "Over-snow vehicles only with written permission", x.n) : row(C.park, "BC Parks", "Snowmobiles only where a sign allows", x.n))),
+      ...h.ws.map((x) => row(C.ws, "Community watershed", "Drinking water source", x.n)),
+    ])];
+    const src = [h.closed.length && ORDER.name, h.mv.length && REG_NAME, h.pk.some((x) => x.t !== "np") && PARK.name, h.pk.some((x) => x.t === "np") && NP.name, h.ws.length && "BC Data Catalogue (community watersheds)"].filter(Boolean);
+    return `<div class="sz-spot">${rows.join("")}<p class="sk-note"><span>Source:</span> <span>${esc(src.join("; "))}.</span></p>${pkMiss}<button type="button" class="sk-lowlink sz-more">The rules' own words and maps</button></div>`;
+  }
+  window.addEventListener("tf:ski-spot", (e) => {
+    const d = e.detail || {}, key = `${d.lat},${d.lon}`;
+    const put = () => {
+      const el = $("skSpotZone");
+      if (!el || el.dataset.at !== key || !on()) return;
+      el.innerHTML = spotLead(d.lat, d.lon);
+      const b = el.querySelector(".sz-more"); if (b) b.addEventListener("click", () => openBox(d.lat, d.lon));
+    };
+    const el = $("skSpotZone"); if (el) el.dataset.at = key;
+    if (!on()) return;
+    if (data && parks) put(); else loadAll().then(put, put);   // parks' rules too, before the lead is drawn
+  });
+  window.tfSledZones = { colors: C, parksOk: () => !!parks, load, loadAll, reload: () => { data = null; loading = null; parks = null; parksP = null; zFail = pFail = false; return load(); }, at, closedAt, inEffect, open: openBox, spotLead, data: () => data, ready: () => !!(data && parks) };   // reload: the phone test's stand-in data
   draw();
 })();
