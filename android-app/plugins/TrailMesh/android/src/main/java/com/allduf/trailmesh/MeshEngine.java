@@ -315,9 +315,12 @@ public class MeshEngine {
             if (on && !gpsOn) {
                 long ms = saver ? 30000 : 5000;
                 float m = 0;   // a rider standing still keeps a fresh fix time (no red "No contact")
-                if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, ms, m, gpsListener, Looper.getMainLooper());
-                if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, ms, m, gpsListener, Looper.getMainLooper());
-                gpsOn = true;
+                // Each provider on its own: with only approximate location allowed the GPS one throws, and the network
+                // one was never asked, so nothing of ours went out (ADV bug hunt G9, 2026-12-17).
+                boolean any = false;
+                try { if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, ms, m, gpsListener, Looper.getMainLooper()); any = true; } } catch (SecurityException ignored) {}
+                try { if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, ms, m, gpsListener, Looper.getMainLooper()); any = true; } } catch (SecurityException ignored) {}
+                gpsOn = any;
             } else if (!on && gpsOn) {
                 lm.removeUpdates(gpsListener);
                 gpsOn = false;

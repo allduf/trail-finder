@@ -64,7 +64,8 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         CAPPluginMethod(name: "turns", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepGoing", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "battery", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "checkin", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "checkin", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "voice", returnType: CAPPluginReturnPromise)
     ]
 
     private static let keepMs: Double = 12 * 3600 * 1000   // older fixes left in the file are from a ride long over
@@ -75,12 +76,20 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     private var saved: [[String: Any]] = []
     private var file: FileHandle?
     private let voice = AVSpeechSynthesizer()
+    private var voiceLang = "en-CA"                         // the page's language: "fr-CA" when the app is in French
     private var cueList: [(lat: Double, lon: Double, r: Double, text: String)] = []
     private var cueNext = 0                                 // cues come in riding order: the next one to say
     private var recording = false                           // a ride is recording (start ... stop)
     private var liveCfg: [String: Any]?                     // live location: where and as whom to send, or nil
     private var liveSent: Double = 0                        // when the last one went (ms)
     private var liveBusy = false
+    // The last good fix and a beat that sends it again: a rider standing still with the phone locked gets no new fix
+    // (10 m steps), so nothing went out and the group saw them red "No contact" after 3 min (ADV bug hunt G2, 2026-12-17).
+    private var liveLast: CLLocation?
+    private var liveBeat: Timer?
+    // A check-in alarm asked for just before the ride's GPS is on (the page asks at Start, the location question may
+    // still be up): set the moment recording starts, so it doesn't wait for the page, which sleeps once locked (J3).
+    private var checkinWant: (mins: Double, title: String, body: String)?
     // The lock screen ride: what it shows, and the last fix it counted from
     private var actOn = false
     private var actKm: Double = 0
@@ -141,6 +150,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
                 RideRescue.shared.began()
                 self.begin()
                 self.tune()
+                self.armWanted()
                 call.resolve(["running": true])
             }
         }
@@ -168,6 +178,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     @objc func stop(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             self.recording = false
+            self.checkinWant = nil
             CheckInAlarm.shared.off()
             RideRescue.shared.ended()
             self.turnList = []
@@ -211,8 +222,41 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         DispatchQueue.main.async {
             let a = CheckInAlarm.shared
             a.onChange = { [weak self] on in self?.notifyListeners("checkin", data: ["ringing": on]) }
-            if !peek { a.set(mins: self.recording ? mins : 0, title: title, body: body, reset: reset) }
+            if !peek {
+                a.set(mins: self.recording ? mins : 0, title: title, body: body, reset: reset)
+                if !self.recording && mins > 0 { self.checkinWant = (mins: mins, title: title, body: body) } else { self.checkinWant = nil }
+            }
             call.resolve(["ringing": a.ringing, "rangAt": a.rangAt, "mins": a.mins])
+        }
+    }
+
+    private func armWanted() {
+        guard let w = checkinWant, recording else { return }
+        checkinWant = nil
+        CheckInAlarm.shared.set(mins: w.mins, title: w.title, body: w.body, reset: true)
+    }
+
+    // While live location is on: every `every` seconds the last good fix goes again if no new one came (sendLive keeps
+    // its own pace, so moving riders send as before). Stops with live location.
+    private func beatLive() {
+        liveBeat?.invalidate()
+        liveBeat = nil
+        guard let cfg = liveCfg else { liveLast = nil; return }
+        let every = cfg["every"] as? Double ?? 20
+        liveBeat = Timer.scheduledTimer(withTimeInterval: every, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            if self.liveCfg == nil { self.beatLive(); return }
+            if let l = self.liveLast { self.sendLive(l) }
+        }
+    }
+
+    // The language the turns are said in (ADV review C15, 2026-12-10): the page sends "fr-CA" when the app is in French, and
+    // from then on sends its words in French. Only en and fr are taken.
+    @objc func voice(_ call: CAPPluginCall) {
+        let lang = call.getString("lang") ?? "en-CA"
+        DispatchQueue.main.async {
+            self.voiceLang = lang.hasPrefix("fr") ? "fr-CA" : "en-CA"
+            call.resolve(["lang": self.voiceLang])
         }
     }
 
@@ -255,6 +299,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         DispatchQueue.main.async {
             self.liveCfg = cfg
             self.liveSent = 0
+            self.beatLive()
             if cfg == nil {
                 if !self.recording { self.halt() } else { self.tune() }
                 call.resolve(["live": false])
@@ -478,7 +523,9 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         try? session.setActive(true)
         voice.delegate = self
         let u = AVSpeechUtterance(string: text)
-        u.voice = AVSpeechSynthesisVoice(language: "en-CA") ?? AVSpeechSynthesisVoice(language: "en-US")
+        u.voice = voiceLang == "fr-CA"
+            ? (AVSpeechSynthesisVoice(language: "fr-CA") ?? AVSpeechSynthesisVoice(language: "fr-FR"))
+            : (AVSpeechSynthesisVoice(language: "en-CA") ?? AVSpeechSynthesisVoice(language: "en-US"))
         voice.speak(u)
     }
 
@@ -561,6 +608,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         RideRescue.shared.began()
         begin()
         tune()
+        armWanted()
         calls.forEach { $0.resolve(["running": true]) }
     }
 
@@ -571,7 +619,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             notifyListeners("fix", data: fix)
             cueAt(l)
         }
-        if let l = locations.last(where: { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy < 100 }) { sendLive(l) }
+        if let l = locations.last(where: { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy < 100 }) { liveLast = l; sendLive(l) }
     }
 
     public func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
