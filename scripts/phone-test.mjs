@@ -4971,7 +4971,8 @@ async function nativeIconsCheck() {
   for (const [who, src] of [["iPhone", t], ["Android", a]]) if (/[▦☰]/.test(src)) problems.push(`${who}: native 3D still shows a "▦" or "☰" sign instead of the app's line icon`);
   if (!/styled\(styleBtn, styleTitle\(\), #selector\(styleTapped\), icon: "map"\)/.test(t) || !/pill\("Layers", #selector\(layersTapped\), icon: "layers"\)/.test(t) || !/c\.image = TrailMapScreen\.lineIcon\(icon\)/.test(t)) problems.push("iPhone: the style and Layers buttons must show the app's map and layers line icons");
   if (!/styleBtn = withIcon\(pill\(styleTitle\(\), \(v\) -> nextStyle\(\)\), "map"\)/.test(a) || !/withIcon\(pill\("Layers", [^;]*"layers"\)/.test(a)) problems.push("Android: the style and Layers buttons must show the app's map and layers line icons");
-  // The page's own drawings are the source: the native lines must be the same points (SVG path: M, L, H, V, Z and their
+  // The page's own drawings are the source (the phone test reads the publish's trimmed copy: no spaces before "map:"):
+  // the native lines must be the same points (SVG path: M, L, H, V, Z and their
   // relative forms, which is all these two use).
   const icons = await readFile(join(root, "line-icons.js"), "utf8"), html = await readFile(join(root, "index.html"), "utf8");
   const svg = (d) => {
@@ -4990,7 +4991,7 @@ async function nativeIconsCheck() {
     return out.map((l) => l.map((v) => Math.round(v * 100) / 100).join()).join(" | ");
   };
   const arr = (txt) => (txt.match(/\[[^\[\]]+\]|\{[^{}]+\}/g) || []).map((l) => (l.match(/-?\d*\.?\d+/g) || []).map(Number).join()).join(" | ");
-  const pageMap = svg((icons.match(/^\s*map: '<path d="([^"]+)"/m) || [, ""])[1]), pageLayers = svg((html.match(/id="layersBtn"[^>]*><svg[^>]*><path d="([^"]+)"/) || [, ""])[1]);
+  const pageMap = svg((icons.match(/(?:^|[\s,{])map:\s*'<path d="([^"]+)"/m) || [, ""])[1]), pageLayers = svg((html.match(/id="layersBtn"[^>]*><svg[^>]*><path d="([^"]+)"/) || [, ""])[1]);
   const natMap = arr((t.match(/"map": \[(\[[^\n]*\])\],/) || [, ""])[1]), natLayers = arr((t.match(/"layers": \[(\[[^\n]*\])\],?\n/) || [, ""])[1]);
   const andMap = arr((a.match(/LINE_PATHS\.put\("map", new float\[\]\[\] \{ (.*) \}\);/) || [, ""])[1]), andLayers = arr((a.match(/LINE_PATHS\.put\("layers", new float\[\]\[\] \{ (.*) \}\);/) || [, ""])[1]);
   if (!natMap || !natLayers || natMap !== andMap || natLayers !== andLayers) problems.push(`iPhone and Android line icons differ (${natMap} / ${andMap})`);
