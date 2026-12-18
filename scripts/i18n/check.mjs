@@ -34,6 +34,15 @@ for (const f of WHOLE) {
         if ((/^[A-Z(]/.test(t) || /^[a-z]+ [a-z ,.]+$/.test(t) && / /.test(t)) && /[a-z]{2}/.test(t) && !/[{};=]|^[A-Z]\w*\(|\.(js|css|json)\b/.test(t) && !SAME.has(t)) texts.add(t);
   for (const en of texts) { n++; if (window.tfLang.t(en) === en) bad.push(`${f}: "${en}" has no French`); }
 }
+// The data credits page (full French check before launch, 2026-12-18): its source names stayed English in French
+// ("Government of Canada", "Parks Canada", the provinces). A name made of English words gets its French beside it
+// (<span data-l="fr">); a product's or group's own name (MapLibre, Open-Meteo) has no English word in it.
+{
+  const html = readFileSync(new URL("credits.html", root), "utf8"), EN = /\b(of|and|the|for|contributors|Government|Parks|Columbia|Environment|Climate|Change|Towns|resorts|Riders|Fonts|Meteorological|University|Information|Authority|New|Nova|Newfoundland|Prince|Edward|Island|Northwest|Territories)\b/;
+  // Wording a source asks for as is (Esri's attribution) and a group's own English name.
+  const AS_IS = /^(Powered by Esri: .+|GBIF\.org \(Global Biodiversity Information Facility\))$/;
+  for (const m of html.matchAll(/<dt>([\s\S]*?)<\/dt>/g)) { n++; if (!/data-l="fr"/.test(m[1]) && EN.test(m[1]) && !AS_IS.test(m[1].trim())) bad.push(`credits.html: "${m[1].trim()}" has no French`); }
+}
 // The iPhone's own permission prompts (Info.plist) read in French on a French phone (French check 2026-12-18):
 // every *UsageDescription key needs its line in fr.lproj/InfoPlist.strings.
 {
