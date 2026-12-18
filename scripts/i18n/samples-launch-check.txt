@@ -1,0 +1,25 @@
+# Full French check before launch (2026-12-18): texts the app builds from numbers and names, read in French.
+18 pay-to-ride trails mapped ||| 18 sentiers payants cartographiés
+1 pay-to-ride trail mapped ||| 1 sentier payant cartographié
+Find Kamloops's firearm bylaw ||| Trouver le règlement sur les armes à feu de Kamloops
+Wind 10, gusts 41 km/h ||| Vent 10, rafales 41 km/h
+High / low, forecast for this point at about 1,147 m above sea level, from ||| Max. / min., prévision pour ce point à environ 1 147 m d'altitude, selon
+, local time. An estimate: conditions can be different on the ground. ||| , heure locale. C'est une estimation : les conditions peuvent être différentes sur le terrain.
+No fishing: Mcqueen Creek ||| Pêche interdite : Mcqueen Creek
+Avalanche Canada forecast at Whistler ↗ ||| Prévision d'Avalanche Canada à Whistler ↗
+1,200 m down ||| 1 200 m de descente
+faces north-east ||| orientée au nord-est
+Highway 73 at exit 157 in Lac-Beauport ||| Autoroute 73 à la sortie 157 à Lac-Beauport
+Route 132 at Cap-Chat (Capucins sector) ||| Route 132 à Cap-Chat (secteur Capucins)
+Highway 26 near Horseshoe Valley Road ||| Route 26 près de Horseshoe Valley Road
+Route 105 at pont Alonzo-Wright (Hull side) ||| Route 105 au pont Alonzo-Wright (côté Hull)
+Chairlift · 4 seats, high-speed, bubble ||| Télésiège · 4 places, débrayable, avec bulle
+Gondola · 6-person cabins ||| Télécabine · cabines de 6 personnes
+9:30am – 4:00pm ||| 9 h 30 – 16 h
+9am to 5pm, last ride down 4:30pm ||| 9 h à 17 h, dernière descente 16 h 30
+From the gondola's own page, updated 14 h ago. ||| Selon la page de la télécabine, mise à jour il y a 14 h.
+Whistler Village Gondola Lower: Closed ||| Whistler Village Gondola Lower : Fermée
+# Skiing bug hunt 2026-12-18: the closure box read "1er nov. au 30 avr. every year.", heights "1,330 m" (a decimal in French).
+Nov 1 to Apr 30 every year. ||| du 1er novembre au 30 avril, chaque année.
+Freezing level now about 1,330 m, up to 1,800 m in the next day. ||| Isotherme 0 °C vers 1 330 m en ce moment, jusqu'à 1 800 m d'ici demain.
+Avalanche weather at 1,330 m ||| Météo avalanche à 1 330 m

@@ -52,6 +52,9 @@
     else if (/^[~≈−-]?\d+\.\d+\s?(?:km|cm|mm|m|h|%|°[CF]?)$/.test(k)) f = dec(k);
     // A space before a colon at the end, whichever way the French was found (OQLF)
     if (f != null && /[^\s:]:$/.test(f)) f = f.slice(0, -1) + "\u00a0:";
+    // ... and inside it: "Confiance du prévisionniste : Modéré", "ven. : Non recommandé" (full French check 2026-12-18,
+    // Skiing screens). Only before a space, so a clock (9:30) or a link (https://) is left alone.
+    if (f != null) f = f.replace(/([^\s\u00a0\u202f:]):(?=\s)/g, "$1\u00a0:");
     if (f == null || f === k) return null;
     // Keep the spaces around it: text pieces sit next to links and bold words.
     var lead = /^\s*/.exec(s)[0], tail = /\s*$/.exec(s)[0];
@@ -62,6 +65,9 @@
     var p = n.parentNode;
     if (!p || SKIP[p.nodeName] || p.isContentEditable) return;
     var f = tr(n.nodeValue, p);
+    // A colon right after a bold or other tag ("<b>Confiance du prévisionniste</b>: Modéré"): its space too.
+    var v = f != null ? f : n.nodeValue;
+    if (/^:\s/.test(v) && n.previousSibling && n.previousSibling.nodeType === 1 && !keep(p)) f = "\u00a0" + v;
     if (f != null && f !== n.nodeValue && !keep(p)) n.nodeValue = f;
   }
   function doAttrs(el) {
