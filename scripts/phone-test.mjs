@@ -9394,6 +9394,15 @@ async function huntFishHunt3Check() {
     const top1 = await page.evaluate(() => { const t = document.getElementById("fsSpot").getBoundingClientRect().top; document.querySelectorAll(".zz-fill").forEach((e) => e.remove()); return t; });
     if (Math.abs(top1 - top0) > 2) throw new Error(`the card's top moved ${Math.round(top1 - top0)} px as parts filled in (it should stay where the tap put it)`);
   });
+  // Fishing video thread (2026-12-17): at Alice Lake (zoom 15, Satellite) the stocked lake's pin sat half under the
+  // access pin beside it: Fishing's canvas pins were left out of pin-spread.js and out of the pins check. The pins check
+  // after this step fails on two pins touching or a pin under 28 px.
+  await step(p, "huntfish", "Fishing: stocked lake and access pins sit side by side (Alice Lake)", async () => {
+    await page.evaluate(() => { const b = document.querySelector("#fsSpot .fs-x"); if (b) b.click(); window.tfLeaflet.setView([49.7787, -123.1214], 15, { animate: false }); });
+    await page.waitForFunction(() => { let n = 0; const b = window.tfLeaflet.getBounds(); window.tfLeaflet.eachLayer((l) => { if (l.getRadius && typeof l.options.tfPin === "string" && l.getRadius() >= 10 && b.contains(l.getLatLng())) n++; }); return n >= 2; }, null, { timeout: 20_000 })
+      .catch(() => { throw new Error("no Fishing pins at Alice Lake"); });
+    await wait(1200);
+  });
   await p.ctx.close();
   // T6: a day with no moonset at Whistler (Jan 13, 2027) read "sets none" ("coucher none" in French).
   const q2 = await phone(), pg = q2.page;

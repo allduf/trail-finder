@@ -2721,8 +2721,10 @@ body.sport-alt #rideMapBtn { display: none !important; }
     syncResultsCol();
   });
   window.tfSyncResultsCol = syncResultsCol;   // winter.js, on a change of sport
+  let unhold = null;   // holdTop's stop, while a card holds its place
   function panelScrollTo(el, how = "start", smooth = false) {
     const p = panelScroller(el); if (!el || !p) return;
+    if (unhold) unhold();   // a new scroll asked for: the last card stops holding its place
     const pr = p.getBoundingClientRect(), r = el.getBoundingClientRect();
     let top = p.scrollTop + r.top - pr.top - ($("navBar") && !$("navBar").hidden ? $("navBar").offsetHeight : 0);   // clear of a page's title bar (phones)
     if (how === "nearest") {
@@ -2736,17 +2738,20 @@ body.sport-alt #rideMapBtn { display: none !important; }
   // The browser's scroll anchoring slid a Fishing card up as its sections loaded: Squamish River opened on Licence and
   // Boating, its name and buttons under the map (fishing video thread, B3, 2026-12-17); and in Safari, which has no
   // anchoring, anything filling in above a card pushes it down.
-  let unhold = null;
   function holdTop(p, el) {
     if (unhold) unhold();
     if (!window.ResizeObserver) return;
     const want = el.getBoundingClientRect().top - p.getBoundingClientRect().top;
-    const fix = () => { if (!el.isConnected || el.hidden) return; const d = el.getBoundingClientRect().top - p.getBoundingClientRect().top - want; if (Math.abs(d) > 1) p.scrollTop += d; };
+    let mine = p.scrollTop;
+    const fix = () => { if (!el.isConnected || el.hidden) return; const d = el.getBoundingClientRect().top - p.getBoundingClientRect().top - want; if (Math.abs(d) > 1) { p.scrollTop += d; mine = p.scrollTop; } };
+    // Any other scroll (a script's own scrollIntoView, a smooth scroll, the person) ends the hold.
+    const other = () => { if (Math.abs(p.scrollTop - mine) > 1) stop(); };
     const ro = new ResizeObserver(fix), evs = ["pointerdown", "touchstart", "wheel", "keydown"];
     for (let x = el; x && x !== p; x = x.parentElement) { ro.observe(x); for (const s of x.parentElement ? x.parentElement.children : []) if (s !== x) ro.observe(s); }
     p.style.overflowAnchor = "none";
-    const stop = () => { ro.disconnect(); p.style.overflowAnchor = ""; evs.forEach((t) => p.removeEventListener(t, stop)); clearTimeout(tm); if (unhold === stop) unhold = null; };
+    const stop = () => { ro.disconnect(); p.style.overflowAnchor = ""; evs.forEach((t) => p.removeEventListener(t, stop)); p.removeEventListener("scroll", other); clearTimeout(tm); if (unhold === stop) unhold = null; };
     evs.forEach((t) => p.addEventListener(t, stop, { passive: true }));
+    p.addEventListener("scroll", other, { passive: true });
     const tm = setTimeout(stop, 5000);
     unhold = stop;
   }

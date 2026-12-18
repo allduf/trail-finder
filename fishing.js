@@ -695,8 +695,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   const GlyphDot = L.CircleMarker.extend({
     // A tap anywhere on the square (its corners too), with the canvas's tap tolerance.
     _containsPoint(q) {
-      const h = side(this._radius) / 2 + this._clickTolerance();
+      if (this._tfHide) return false;   // in a group's count pin (pin-spread.js)
+      const h = side(this._radius) / 2 + (this._tfNear ? 2 : this._clickTolerance());
       return Math.abs(q.x - this._point.x) <= h && Math.abs(q.y - this._point.y) <= h;
+    },
+    // Beside another pin (pin-spread.js _tfShift): its picture and its tap move a few pixels; its spot stays.
+    _project() {
+      L.CircleMarker.prototype._project.call(this);
+      if (this._tfShift) { this._point = this._point.add(this._tfShift); this._updateBounds(); }
     },
     _updateBounds() {
       const h = side(this._radius) / 2 + 4, p = [h, h];   // the square's corners, dark ring and shadow, past the round dot's edge
@@ -704,7 +710,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     },
     _updatePath() {
       const g = this.options.glyph, ctx = this._renderer._ctx, p = this._point, o = this.options;
-      if (!ctx || !p || !this._renderer._drawing || this._empty()) return;   // only inside the canvas's own redraw, as Leaflet's dots
+      if (!ctx || !p || !this._renderer._drawing || this._empty() || this._tfHide) return;   // only inside the canvas's own redraw, as Leaflet's dots
       const s = side(this._radius), x = p.x - s / 2, y = p.y - s / 2, rad = Math.min(7, s * 0.3);
       const box = (dx, dy, grow) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x + dx - grow, y + dy - grow, s + grow * 2, s + grow * 2, rad + grow); else ctx.rect(x + dx - grow, y + dy - grow, s + grow * 2, s + grow * 2); };
       ctx.save();
@@ -730,7 +736,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const z = map.getZoom(), b = map.getBounds().pad(0.4);
     const dot = (lat, lon, color, r, open, label, kind, glyph) => {
       const g = glyph || (kind === "gauge" ? "gauges" : kind);   // native 3D's pin always shows its picture
-      const m = new GlyphDot([lat, lon], { renderer, radius: r, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1, bubblingMouseEvents: false, glyph: glyph || (kind === "gauge" && "gauges"),
+      // Zoomed in, each point is the app's pin: 28 px at least, and never on top of another (pin-spread.js puts two side by
+      // side, more as a count pin): Alice Lake's stocked pin sat half under its blue pin (fishing video thread, 2026-12-17).
+      if (r >= 10) r = (Math.max(window.tfPinMin || 28, 28) - 4) / 2;
+      const m = new GlyphDot([lat, lon], { renderer, radius: r, side: side(r), tfSpread: r >= 10, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1, bubblingMouseEvents: false, glyph: glyph || (kind === "gauge" && "gauges"),
         tfPin: GLYPH[g] ? pinHtml(color, g) : undefined }).on("click", (e) => { L.DomEvent.stop(e); open(); });
       if (label) m.bindTooltip(label, { direction: "top", offset: [0, -r], opacity: 0.95 });
       ptLayer.addLayer(m);
