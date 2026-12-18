@@ -29,6 +29,7 @@
   // over BC, whose "low cloud 100%" disagreed with its own cloud at each height (0% up to 2,000 m), so the map,
   // the 3D mist and the chart told different stories (alex 2026-10-24, Whistler).
   const MODEL = "gem_seamless";
+  let readT = 0;   // when the forecast grid on hand was last read (the line under the slider says it)
   // Cloud cover at a height counts as "in the cloud" from this much: the model's cover at a height comes from the
   // humidity there, and 50% is already about 94% humidity, grey and little view.
   const IN_CLOUD = 50;
@@ -52,6 +53,7 @@
 .cl-bar button { font: inherit; font-weight: 700; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip, transparent); color: var(--fg); cursor: pointer; flex: none; }
 .cl-when { font-weight: 800; min-width: 6.2em; text-align: right; white-space: nowrap; }
 .cl-here { margin: 2px 0 0; font-size: .78rem; color: var(--muted); line-height: 1.3; }
+.cl-here .cl-src { display: block; }
 .cl-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; color: var(--muted); font-size: .74rem; }
 .cl-key b { color: inherit; font-weight: 700; min-width: 2.6em; }
 .cl-key i { display: inline-block; width: 12px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; border: 1px solid #0003; }
@@ -108,6 +110,7 @@
           const h = x.hourly || {};
           pts.set(part[i].key, { at: Date.now(), t0: (h.time || [0])[0], e: x.elevation || 0, v: VARS.map((name) => h[name] || []) });
         });
+        readT = Date.now();
         onPart();
       } catch (e) {
         if (retry && !/too many/.test(e.message)) return one(part, false);
@@ -416,6 +419,14 @@
   $("clClose").addEventListener("click", () => btn.click());
 
   // One short line under the slider: what you're looking at, and the forecast at the map centre.
+  // Under it, on a line of its own: that the numbers are one model's estimate, whose, and when they were read (MTB bug
+  // hunt pass 5, 2026-12-18, B13; rule 9). No new request: the time is when the grid on hand was read.
+  function srcLine(el) {
+    const t = document.createElement("span");
+    t.className = "cl-src";
+    t.textContent = `Estimate: Environment Canada model (Open-Meteo)${readT && window.tfAsOf ? `, read ${window.tfAsOf(readT)}` : ""}`;
+    el.append(t);
+  }
   function here() {
     const el = $("clHere");
     const sat = useSat();
@@ -431,6 +442,7 @@
     if (pr >= 0.1) bits.push(sn > 0.05 && sn * 7 >= pr * 0.5 ? `snow ${sn.toFixed(1)} cm/h` : `rain ${pr.toFixed(1)} mm/h`);
     if (base) bits.push(base[1] <= 600 ? "cloud down to the valleys" : `in cloud above ${fmtM(Math.round(base[1] / 100) * 100)}`);
     el.textContent = bits.join(" · ") + (note ? ". " + note : "");
+    srcLine(el);
     if (!$("clMore").hidden) chartHere();
   }
   function setNote() { here(); }

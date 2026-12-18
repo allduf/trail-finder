@@ -45,6 +45,13 @@
   // (BC Parks, Parks Canada) is that local day, not UTC midnight (yesterday evening in Canada).
   const ago = (d) => { if (!d) return ""; const a = new Date(/^\d{4}-\d\d-\d\d$/.test(d) ? d + "T00:00" : d), b = new Date(); if (isNaN(a)) return ""; a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); const n = Math.max(0, Math.round((b - a) / 864e5)); return n < 1 ? "today" : n === 1 ? "yesterday" : n < 60 ? `${n} days ago` : new Date(d).toLocaleDateString(undefined, { month: "short", year: "numeric" }); };
 
+  // A notice's own date in the page's language ("Dec 10", "Sep 2, 2025"), and when our list last read an agency's page
+  // (the file's abAt / bcAt / pcAt / onAt stamps) for an agency that dates nothing (MTB bug hunt pass 5, 2026-12-18, B6:
+  // a 2017 Parks Canada bulletin read like last week's).
+  const day = (d) => { if (!d) return ""; const a = new Date(/^\d{4}-\d\d-\d\d$/.test(d) ? d + "T00:00" : d); if (isNaN(a)) return "";
+    return a.toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", a.getFullYear() === new Date().getFullYear() ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" }); };
+  const readAt = (k) => { const t = data && Date.parse(data[k] || data.builtAt); return t && window.tfAsOf ? window.tfAsOf(t) : ""; };
+
   const css = document.createElement("style");
   css.textContent = `
 .cl-closed .go, .cl-closed #rideBtn, .cl-closed #addRideBtn { display: none !important; }
@@ -72,6 +79,7 @@
         if (k) (ap.get(k) || ap.set(k, []).get(k)).push({ area, row });
       }));
       data = { ...f, apIndex: ap };
+      noticeMemo.clear();
       window.dispatchEvent(new Event("tf:closures"));
       return data;
     }).catch(() => null).then((d) => { if (!d) dataP = null; return d; });   // a failed read is tried again next time
@@ -85,10 +93,13 @@
   // The Alberta Parks trail table row for a trail (nearest report area when two share the name), or null.
   function apRow(name, ll) {
     if (!data || !ll || !ALBERTA(ll)) return null;
-    const hits = data.apIndex.get(nameKey(name));
-    if (!hits) return null;
-    return hits.slice().sort((a, b) => (a.area.c ? kmTo(a.area.c, ll) : 99) - (b.area.c ? kmTo(b.area.c, ll) : 99))[0];
+    // Only a report area the trail is in or near: "Highline" in Invermere (BC, 75 km away) took Canmore's row and read
+    // "closed (Alberta Parks)" (MTB bug hunt pass 5, 2026-12-18, C5). The areas' own trails sit within about 16 km.
+    const hits = (data.apIndex.get(nameKey(name)) || []).filter((h) => h.area.c && kmTo(h.area.c, ll) <= AP_KM);
+    if (!hits.length) return null;
+    return hits.sort((a, b) => kmTo(a.area.c, ll) - kmTo(b.area.c, ll))[0];
   }
+  const AP_KM = 25, NAMED_KM = 35;   // a report area's reach; how far from a park's middle a notice can name a trail
   const stClass = (st) => (/closed/i.test(st || "") ? "bad" : /warn|caution|wet/i.test(st || "") ? "warn" : "ok");
 
   // Closures mapped on the trail itself (OpenStreetMap tags).
@@ -123,6 +134,58 @@
   const whAlpine = (name, ll) => ll && ll[0] > 49.96 && ll[0] < 50.25 && ll[1] > -123.25 && ll[1] < -122.8 && WH_ALPINE.test(name);
   const nameIn = (name, s) => { const n = words(name).join(" "); return n.length >= 6 && new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(words(s).join(" ")); };
 
+  // ---------- a land manager's notice naming a trail (MTB bug hunt pass 5, 2026-12-18: B1, C5) ----------
+  // Relay Creek Trail (South Chilcotin) was in a BC Parks "Trail closure" list and still opened with Ride it; "Rundle"
+  // was closed by "Area Closure: Rundle Rock". The trail's WHOLE name must be there, written as a name (capital first):
+  // "Paradise Creek" is not "Little Paradise Creek Trail", "Garbage" is not "food and garbage". Answers null (not
+  // named), or { whole, open (its sentence says it reopened or stays open), shut (its sentence says this trail is
+  // closed), own (it is a line of its own, as in a list of closed trails) }.
+  const LEAD_W = /^(the|a|an|on|at|in|of|for|to|from|near|along|and|or|closures?|closed|trails?|warning|advisory|notice|update|area|partial|is|are)$/i;
+  const TAIL_W = /^(trails?|closed|closures?|is|are|was|were|remains?|has|have|will|due|and|or|in|on|at|for|until|between|from|to|the|a)$/i;
+  function named(name, text) {
+    const w = words(name);
+    if (w.join(" ").length < 6) return null;
+    const T = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/['’`]/g, "");
+    const re = new RegExp(`(^|[^A-Za-z0-9])(${w.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^A-Za-z0-9\\n]+")})(?![A-Za-z0-9])`, "gi");
+    let m, best = null;
+    while ((m = re.exec(T))) {
+      const at = m.index + m[1].length, end = at + m[2].length;
+      re.lastIndex = end;
+      if (!/^[A-Z0-9]/.test(m[2])) continue;
+      const last = (x) => { const i = T.lastIndexOf(x, at - 1); return i < 0 ? 0 : i + x.length; }, s0 = Math.max(last("\n"), last(". "), last(";"));
+      const ends = ["\n", ". ", ";"].map((x) => T.indexOf(x, end)).filter((i) => i >= 0), s1 = ends.length ? Math.min(...ends) : T.length;
+      const before = T.slice(s0, at), after = T.slice(end, s1), pw = /([A-Za-z0-9]+)[ \t-]*$/.exec(before), nw = /^[ \t-]*([A-Za-z0-9]+)/.exec(after);
+      const own = !/[A-Za-z0-9]/.test(before + after.replace(/^\s*trails?\b/i, ""));
+      // part of a longer name ("Little" before, "Rock" after), or a one-word name with no "Trail" after it
+      const whole = !(pw && /^[A-Z0-9]/.test(pw[1]) && !LEAD_W.test(pw[1])) && !(nw && /^[A-Z0-9]/.test(nw[1]) && !TAIL_W.test(nw[1])) && (w.length > 1 || own || /^\s*trails?\b/i.test(after));
+      const open = /\b(re-?open(ed|s|ing)?|remains? open|(is|are|now|still|be) open|open(ed)? (again|to|for)|lifted|rescinded|no longer closed)\b/i.test(T.slice(s0, s1));
+      // "X Trail is closed", "Closure: X and Y", never "the bridge on the X Trail is closed"
+      const tail = /^\s*(trails?)?\s*,?\s*((is|are|remains?|has been|have been|will be|will remain)\s+)?((temporarily|currently|now|fully|still)\s+)?clos(ed|ure)\b/i.test(after) && !/\b(on|along|near|from|at|off|via|in)\s+(the\s+)?$/i.test(before);
+      const cl = /^[\s\S]*\bclos(?:ed|ures?)\b([\s\S]*)$/i.exec(before), head = !!cl && !/(^|[^A-Za-z])(?!(?:the|and|or|of|to|for|trails?)(?![A-Za-z]))[a-z]/.test(cl[1]);
+      const r = { whole, open, shut: whole && !open && (tail || head), own: whole && !open && own };
+      if (!best || (r.shut || r.own) > (best.shut || best.own) || r.whole > best.whole) best = r;
+      if (best.shut) break;
+    }
+    return best;
+  }
+  // Does this notice say the trail is closed? Only then is the trail marked closed; a notice that just names it
+  // ("X trail has reopened", "bridge out on Y") is shown high on its card instead.
+  const bcShut = (a, r) => !!r && !/re-?open/i.test(a.type + " " + a.title) && (r.shut || (r.own && (a.closed || /clos/i.test(a.type + " " + a.title))));
+  const pcShut = (b, name) => { const r = named(name, b.title); return !!r && r.shut; };
+  // The BC Parks and Ontario Parks notices for a trail: [{ a, r (named), shut, near }], only parks the trail is in or near.
+  const noticeMemo = new Map();
+  function notices(name, ll) {
+    const k = `${name}|${ll[0].toFixed(3)},${ll[1].toFixed(3)}`;
+    if (noticeMemo.has(k)) return noticeMemo.get(k);
+    const txt = (a) => a.title + "\n" + (a.desc || "");
+    const bc = (data.bc || []).filter((a) => a.parks.some((p) => kmTo(p.c, ll) <= NAMED_KM)).map((a) => { const r = named(name, txt(a)); return { a, r, shut: bcShut(a, r), near: a.parks.some((p) => kmTo(p.c, ll) <= 3) || !!(a.c && kmTo(a.c, ll) <= 2) }; }).filter((x) => x.r || x.near);
+    const on = (data.on || []).filter((a) => a.c && kmTo(a.c, ll) <= NAMED_KM).map((a) => { const r = named(name, txt(a)); return { a, r, shut: !!r && !!a.closed && r.shut, near: kmTo(a.c, ll) <= 8 }; }).filter((x) => x.r || x.near);
+    if (noticeMemo.size > 4000) noticeMemo.clear();
+    const out = { bc, on };
+    noticeMemo.set(k, out);
+    return out;
+  }
+
   // ---------- trail details ----------
   let current = null;
   // A card with no closure check (a possible unmapped trail, a rider-added one): a check still running for the last card
@@ -153,26 +216,40 @@
           ${area.note ? `<details><summary>Conditions in ${esc(area.name)}</summary><p>${esc(area.note)}</p>${(area.closures || []).length ? `<p><b>Closures:</b></p><ul>${area.closures.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</details>` : ""}` });
       }
       if (ll) {
-        const adv = (data.bc || []).filter((a) => nameIn(name, a.title + " " + a.desc) || a.parks.some((p) => kmTo(p.c, ll) <= 3) || (a.c && kmTo(a.c, ll) <= 2)).slice(0, 4);
-        if (adv.length) parts.push({ cls: adv.some((a) => a.closed || /closure|closed/i.test(a.type + a.title)) ? "bad" : "warn", html: `<h4>BC Parks advisories nearby</h4><ul>${adv.map((a) =>
-          `<li><b>${esc(a.title)}</b> <span class="muted">${esc(a.type)} · ${esc(a.parks[0].name)}${a.date ? ` · ${esc(ago(a.date))}` : ""}</span>${a.desc && a.desc !== a.title ? `<br>${esc(a.desc.slice(0, 220))}${a.desc.length > 220 ? "…" : ""}` : ""} <a href="${esc(a.parks[0].url)}" target="_blank" rel="noopener">Park page</a></li>`).join("")}</ul>` });
+        // BC Parks: a notice that says this trail is closed leads the card with the rule, its source and date, and
+        // the trail reads closed (no Ride it); one that only names it sits high on the card; the park's others stay below.
+        // The trail's name is looked for in the whole text, before it is cut (MTB bug hunt pass 5, 2026-12-18, B1).
+        const N = notices(name, ll);
+        const bcLi = ({ a }, full) => `<li><b>${esc(a.title)}</b> <span class="muted">${esc(a.type)} · ${esc(a.parks[0].name)}${a.date ? ` · ${full ? `posted ${esc(day(a.date))}` : esc(ago(a.date))}` : ""}</span>${a.desc && a.desc !== a.title ? `<br>${full ? esc(a.desc).replace(/\n/g, "<br>") : esc(a.desc.slice(0, 220))}${!full && a.desc.length > 220 ? "…" : ""}` : ""} <a href="${esc(a.parks[0].url)}" target="_blank" rel="noopener">Park page</a></li>`;
+        const newest = (x, y) => String(y.a.date || "").localeCompare(String(x.a.date || ""));
+        const bcShutBy = N.bc.filter((x) => x.shut).sort(newest), bcSays = N.bc.filter((x) => !x.shut && x.r && x.r.whole).sort(newest);
+        const adv = N.bc.filter((x) => !x.shut && !(x.r && x.r.whole)).sort((x, y) => !!y.r - !!x.r || newest(x, y)).slice(0, 4);
+        if (bcShutBy.length) parts.push({ lead: true, cls: "bad", html: `<h4>BC Parks lists this trail as closed</h4><ul>${bcShutBy.map((x) => bcLi(x, true)).join("")}</ul>` });
+        if (bcSays.length) parts.push({ lead: true, cls: "warn", html: `<h4>BC Parks notice naming this trail</h4><ul>${bcSays.map((x) => bcLi(x, true)).join("")}</ul>` });
+        if (adv.length) parts.push({ cls: adv.some(({ a }) => a.closed || /closure|closed/i.test(a.type + a.title)) ? "bad" : "warn", html: `<h4>BC Parks advisories nearby</h4><ul>${adv.map((x) => bcLi(x)).join("")}</ul>` });
         const park = pcParkAt(ll);
         const bul = park ? (data.pc || []).filter((b) => b.park === park) : [];
         if (bul.length) {
-          const named = bul.filter((b) => nameIn(name, b.title)), rest = bul.filter((b) => !named.includes(b));
-          const li = (b) => `<li><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.title)}</a></li>`;
-          parts.push({ lead: named.length > 0, cls: named.length ? "bad" : "", html: `<h4>Parks Canada: ${esc(park)}</h4>${named.length ? `<ul>${named.map(li).join("")}</ul>` : ""}
-            <details${named.length ? "" : " open"}><summary>${rest.length} closure${rest.length === 1 ? "" : "s"} and warning${rest.length === 1 ? "" : "s"} in the park</summary><ul>${rest.map(li).join("")}</ul></details>` });
+          // A bulletin leads when it names the whole trail, in red only when it says the trail is closed; each one
+          // with its date (pass 5, C5 and B6).
+          const hit = bul.filter((b) => { const r = named(name, b.title); return r && r.whole; }), rest = bul.filter((b) => !hit.includes(b)), shut = hit.some((b) => pcShut(b, name));
+          const li = (b) => `<li><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.title)}</a>${b.date ? ` <span class="muted">${esc(day(b.date))}</span>` : ""}</li>`;
+          parts.push({ lead: hit.length > 0, cls: shut ? "bad" : hit.length ? "warn" : "", html: `<h4>Parks Canada: ${esc(park)}</h4>${hit.length ? `<ul>${hit.map(li).join("")}</ul>` : ""}
+            <details${hit.length ? "" : " open"}><summary>${rest.length} closure${rest.length === 1 ? "" : "s"} and warning${rest.length === 1 ? "" : "s"} in the park</summary><ul>${rest.map(li).join("")}</ul></details>${bul.some((b) => !b.date) && readAt("pcAt") ? `<p class="src">Parks Canada bulletins, checked ${esc(readAt("pcAt"))}</p>` : ""}` });
         }
       }
     }
     if (data && ll) {
-      // Ontario Parks: the alerts of a park within 8 km (its spot is the park's middle), the ones naming the trail first.
-      const on = [...onParks()].filter(([, p]) => kmTo(p.c, ll) <= 8).flatMap(([, p]) => p.list);
+      // Ontario Parks: the alerts of a park within 8 km (its spot is the park's middle), the ones naming the trail first;
+      // an alert marked closed that says this trail is closed leads the card. Ontario Parks dates nothing: the line says
+      // when our list last read its alerts page (pass 5, B1 and B6).
+      const on = notices(name, ll).on;
       if (on.length) {
-        const named = on.filter((a) => nameIn(name, a.title + " " + a.desc)), list = named.length ? named : on;
-        parts.push({ lead: named.some((a) => a.closed), cls: named.length && named.some((a) => a.closed) ? "bad" : "warn", html: `<h4>Ontario Parks alerts: ${esc(on[0].park)}</h4><ul>${list.slice(0, 5).map((a) =>
-          `<li>${esc(a.title)}${a.desc ? `<br><span class="muted">${esc(a.desc.slice(0, 200))}</span>` : ""}</li>`).join("")}</ul><p class="src"><a href="https://www.ontarioparks.ca/alerts" target="_blank" rel="noopener">Ontario Parks alerts</a></p>` });
+        const shut = on.filter((x) => x.shut), rest = on.filter((x) => !x.shut).sort((x, y) => !!y.r - !!x.r), at = readAt("onAt");
+        const onLi = ({ a }, full) => `<li>${esc(a.title)}${a.desc ? `<br><span class="muted">${esc(full ? a.desc : a.desc.slice(0, 200))}</span>` : ""}</li>`;
+        const src = `<p class="src"><a href="https://www.ontarioparks.ca/alerts" target="_blank" rel="noopener">Ontario Parks alerts</a>${at ? `<span>, checked ${esc(at)}</span>` : ""}</p>`;
+        if (shut.length) parts.push({ lead: true, cls: "bad", html: `<h4>Ontario Parks lists this trail as closed</h4><ul>${shut.map((x) => onLi(x, true)).join("")}</ul>${src}` });
+        if (rest.length) parts.push({ lead: rest.some((x) => x.r && x.r.whole), cls: "warn", html: `<h4>Ontario Parks alerts: ${esc(rest[0].a.park)}</h4><ul>${rest.slice(0, 5).map((x) => onLi(x)).join("")}</ul>${src}` });
       }
     }
     const el = box();
@@ -189,29 +266,39 @@
   }
 
   // ---------- Where to ride today (status.js): notices within km of a spot ----------
+  // Each notice: { bad, text, url, src (the agency), date (its own date, in the page's language) or at (when our list
+  // last read an agency that dates nothing) }, newest first. A read that failed answers an empty list marked
+  // "failed", so nobody prints "nothing posted" without a read (MTB bug hunt pass 5, 2026-12-18, C2 and B2).
   async function near(c, km) {
     await load();
-    if (!data) return [];
-    const out = [];
+    if (!data) return Object.assign([], { failed: true });
+    const out = [], t0 = (d) => Date.parse(/^\d{4}-\d\d-\d\d$/.test(d || "") ? d + "T00:00" : d) || 0;
     (data.ab || []).forEach((a) => {
       if (!a.c || kmTo(a.c, c) > km) return;
       (a.trails || []).filter((r) => /closed/i.test(r.st || "") && (r.act || []).some((x) => x === "bike" || x === "ebike"))
-        .forEach((r) => out.push({ bad: true, text: `${r.n}: ${r.st}${r.warn ? ` (${r.warn.split("\n")[0].slice(0, 80)})` : ""}`, url: r.url || a.url, src: "Alberta Parks" }));
+        .forEach((r) => out.push({ bad: true, text: `${r.n}: ${r.st}${r.warn ? ` (${r.warn.split("\n")[0].slice(0, 80)})` : ""}`, url: r.url || a.url, src: "Alberta Parks", t: t0(a.updated), date: day(a.updated), at: readAt("abAt") }));
     });
     // Not a park's standing rules or general wildlife notes ("Dogs must always remain on leash", bear and bat notices):
     // those aren't closures or warnings for a ride (Fable MTB review 2026-12-04).
     // Camp and food rules ("Protect bears by securing all food and garbage…") and a park's viewing platform aren't either
     // (MTB review 2026-12-09, B1: they showed on Alice Lake, Brackendale and Signal Hill).
-    const general = (a) => !a.closed && !/closure/i.test(a.type || "") && !/\bclos(ed|ure)\b/i.test(a.title || "") && /\b(dogs?|leash(ed)?|bats?|bears? (in|aware|activity|sighting)|wildlife (in the area|aware)|be bear aware|limited parking|parking (is )?(limited|full)|protect(ing)? (the )?bears?|(food|garbage) (and|&) (food|garbage)|attractants|campfires?|viewing platform)\b/i.test(a.title || "");
-    (data.bc || []).forEach((a) => { if (a.parks.some((p) => kmTo(p.c, c) <= km) && /trail|bridge|wildlife|hazard|flood|wildfire|closure|access/i.test(a.type) && !general(a)) out.push({ bad: a.closed || /closure/i.test(a.type), text: `${a.title} (${a.parks[0].name})`, url: a.parks[0].url, src: "BC Parks" }); });
-    pcPins().forEach(([park, p]) => { if (kmTo(p, c) <= km + 15) (data.pc || []).filter((b) => b.park === park && /closure|closed|warning/i.test(b.title)).forEach((b) => out.push({ text: b.title, url: b.url, src: "Parks Canada" })); });
-    onParks().forEach((p, park) => { if (kmTo(p.c, c) <= km + 8) p.list.forEach((a) => out.push({ bad: a.closed, text: `${a.title} (${park})`, url: a.url, src: "Ontario Parks" })); });
-    return out;
+    // Permits, passes, fees and reservations aren't either: 2024 "Park-use permit required…" notices sat above real
+    // trail closures (pass 5, B2).
+    const shutSays = (a) => a.closed || /closure/i.test(a.type || "") || /\bclos(ed|ures?)\b/i.test(a.title || "");
+    const general = (a) => !shutSays(a) && /\b(dogs?|leash(ed)?|bats?|bears? (in|aware|activity|sighting)|wildlife (in the area|aware)|be bear aware|limited parking|parking (is )?(limited|full)|protect(ing)? (the )?bears?|(food|garbage) (and|&) (food|garbage)|attractants|campfires?|viewing platform|permits?|day-use pass(es)?|reservations?|fees?)\b/i.test(a.title || "");
+    // A closure whatever its type (Shannon Falls' "Temporary trail closures and repairs" is "Park maintenance"): its
+    // title says closed or closure, or a sentence of its text says trails are closed ("Trails … impacted by wildfire
+    // remain closed" under "Park re-opened"; not "Showers are closed for the winter"). Or a warning about trails.
+    const trailShut = (a) => String(a.desc || "").split(/\n|\. /).some((x) => /\btrails?\b/i.test(x) && /\bclos(ed|ures?)\b/i.test(x));
+    (data.bc || []).forEach((a) => { if (a.parks.some((p) => kmTo(p.c, c) <= km) && (shutSays(a) || trailShut(a) || /trail|bridge|wildlife|hazard|flood|wildfire|closure|access/i.test(a.type)) && !general(a)) out.push({ bad: shutSays(a), text: `${a.title} (${a.parks[0].name})`, url: a.parks[0].url, src: "BC Parks", t: t0(a.date), date: day(a.date), at: readAt("bcAt") }); });
+    pcPins().forEach(([park, p]) => { if (kmTo(p, c) <= km + 15) (data.pc || []).filter((b) => b.park === park && /closure|closed|warning/i.test(b.title)).forEach((b) => out.push({ text: b.title, url: b.url, src: "Parks Canada", t: t0(b.date), date: day(b.date), at: readAt("pcAt") })); });
+    onParks().forEach((p, park) => { if (kmTo(p.c, c) <= km + 8) p.list.forEach((a) => out.push({ bad: a.closed, text: `${a.title} (${park})`, url: a.url, src: "Ontario Parks", t: Date.parse(data.onAt || data.builtAt) || 0, date: "", at: readAt("onAt") })); });
+    return out.sort((x, y) => y.t - x.t);
   }
 
   // ---------- Loops (loops.js): a closure in force now on a trail ----------
   // The same closures a trail card leads with (closed-lead rule, #1076): mapped as closed now, Whistler's alpine network in
-  // its winter months, an Alberta Parks report of Closed, a Parks Canada bulletin naming it. The short reason, or null.
+  // its winter months, an Alberta Parks report of Closed, a Parks Canada bulletin, BC Parks notice or Ontario Parks alert saying it is closed. The short reason, or null.
   // MTB review 2026-12-09, A1: Westside's Technical loop and Big day used Lord of the Squirrels in December.
   // wait: at most this many ms for the park reports file the first time (the map tags and RMOW rule need no file).
   async function closedNow(t, wait) {
@@ -230,14 +317,20 @@
     if (!data) { load().catch(() => {}); return null; }
     if (!ll || !name) return null;
     const hit = apRow(name, ll);
-    if (hit && stClass(hit.row.st) === "bad") return "closed (Alberta Parks)";
+    // "Partially Closed" is said as Alberta Parks gives it, never as the whole trail closed; the report does not say which
+    // part, so the trail still leads its card with it and is left out of suggestions (pass 5, C5).
+    if (hit && stClass(hit.row.st) === "bad") return /partial/i.test(hit.row.st) ? "partly closed (Alberta Parks)" : "closed (Alberta Parks)";
     const park = pcParkAt(ll);
-    if (park && (data.pc || []).some((b) => b.park === park && /closure|closed/i.test(b.title) && nameIn(name, b.title))) return "closed (Parks Canada)";
+    if (park && (data.pc || []).some((b) => b.park === park && pcShut(b, name))) return "closed (Parks Canada)";
+    // A BC Parks notice or an Ontario Parks closed alert that says this trail is closed (pass 5, B1).
+    const N = notices(name, ll);
+    if (N.bc.some((x) => x.shut)) return "closed (BC Parks)";
+    if (N.on.some((x) => x.shut)) return "closed (Ontario Parks)";
     return null;
   }
 
   // ---------- map layer ----------
-  if (!btn) { window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, ago, parkAt: pcParkAt }; return; }
+  if (!btn) { window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, named, ago, parkAt: pcParkAt }; return; }
   map.createPane("closures").style.zIndex = 616;
   const layer = L.layerGroup(), pins = new Map();
   // Adventure moto keeps its own on/off, on at first (alex 2026-12-08, his ADV setup); the other sports share one, off at first.
@@ -276,10 +369,10 @@
         <p class="src"><a href="${esc(p.url)}" target="_blank" rel="noopener">Park page and advisories</a></p>`);
     });
     onParks().forEach((p, park) => add(`on:${park}`, p.c, p.list.some((a) => a.closed) ? "bad" : "", "⚠", `Ontario Parks: ${park}`, `<h4>${esc(park)} (Ontario Parks)</h4><ul>${p.list.slice(0, 8).map((a) =>
-      `<li>${esc(a.title)}</li>`).join("")}</ul><p class="src"><a href="https://www.ontarioparks.ca/alerts" target="_blank" rel="noopener">Ontario Parks alerts</a></p>`));
+      `<li>${esc(a.title)}</li>`).join("")}</ul><p class="src"><a href="https://www.ontarioparks.ca/alerts" target="_blank" rel="noopener">Ontario Parks alerts</a>${readAt("onAt") ? `<span>, checked ${esc(readAt("onAt"))}</span>` : ""}</p>`));
     pcPins().forEach(([park, ll]) => {
       const list = (data.pc || []).filter((b) => b.park === park);
-      if (list.length) add(`pc:${park}`, ll, "", "⚠", `Parks Canada: ${park}`, `<h4>${esc(park)}</h4><ul>${list.map((b) => `<li><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.title)}</a></li>`).join("")}</ul><p class="src">Parks Canada bulletins</p>`);
+      if (list.length) add(`pc:${park}`, ll, "", "⚠", `Parks Canada: ${park}`, `<h4>${esc(park)}</h4><ul>${list.map((b) => `<li><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.title)}</a>${b.date ? ` <span class="muted">${esc(day(b.date))}</span>` : ""}</li>`).join("")}</ul><p class="src"><span>Parks Canada bulletins</span>${readAt("pcAt") ? `<span>, checked ${esc(readAt("pcAt"))}</span>` : ""}</p>`);
     });
     if (!layer._map) layer.addTo(map);
     riders();
@@ -326,5 +419,5 @@
   window.addEventListener("tf:sport", (e) => { sportIs = e.detail || sportNow(); const want = saved(e.detail || sportNow()); if (want !== on) { on = want; sync(); draw(); } else if (on) riders(e.detail); });
   sync();
   if (on) draw();
-  window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, ago, parkAt: pcParkAt, on: () => on };
+  window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, named, ago, parkAt: pcParkAt, on: () => on };
 })();
