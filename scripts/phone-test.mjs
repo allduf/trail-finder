@@ -10389,6 +10389,30 @@ async function advHunt4Check() {
     if (/Yoho National Park/.test(r.can)) throw new Error("Riding access names Yoho National Park again under the lead");
     if (r.green) throw new Error("a green \"riding is usually permitted\" box sits under \"Riding restricted here\"");
   }, 300);
+  // ADV bug hunt K5 (2026-12-17): Crown land drew nothing on either 3D map, with no note. Now native 3D gets the same
+  // list as Fishing's (NativeFishing draws it in any sport) and the web 3D map gets the pictures under the roads.
+  await step(p, "advhunt", "Adventure moto: Crown land shows on the 3D maps", async () => {
+    const sw = async (on) => page.evaluate((on) => {
+      const i = document.querySelector("#mtLayerList input[data-layer=crown]");
+      if (i && i.checked !== on) { i.checked = on; i.dispatchEvent(new Event("change", { bubbles: true })); }
+      return !!i;
+    }, on);
+    if (!(await sw(true))) throw new Error("no Crown land switch in Adventure moto's Layers");
+    const n = await page.evaluate(() => { const d = JSON.parse(window.tfMoto.crown3d() || "{}"); return { n: (d.crown || []).length, all: window.tfCrown.SRC.length, qc: (d.crown || []).some((c) => c.id === "qc" && /WMSServer/.test(c.tiles) && /bbox-epsg-3857/i.test(c.tiles)) }; });
+    if (!n.n || n.n !== n.all) throw new Error(`native 3D isn't sent Crown land in Adventure moto: ${JSON.stringify(n)}`);
+    if (!n.qc) throw new Error("Quebec's Crown land for native 3D isn't asked in our colour through its WMS");
+    await page.evaluate(() => document.getElementById("btn3d").click());
+    await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().getLayer("mt-ften"), null, { timeout: 60_000 });
+    const vis = () => page.evaluate(() => { const g = window.tf3dGl(), l = g.getLayer("mt-cl-on"); return l ? g.getLayoutProperty("mt-cl-on", "visibility") || "visible" : "none-there"; });
+    await page.waitForFunction(() => window.tf3dGl().getLayer("mt-cl-on"), null, { timeout: 20_000 }).catch(() => {});
+    const v1 = await vis();
+    await sw(false);
+    await wait(300);
+    const v2 = await vis(), off = await page.evaluate(() => JSON.parse(window.tfMoto.crown3d()).crown.length);
+    if (v1 !== "visible") throw new Error(`the web 3D map doesn't draw Crown land (${v1})`);
+    if (v2 !== "none") throw new Error("Crown land stays on the web 3D map once switched off");
+    if (off) throw new Error("native 3D still gets Crown land once it's switched off");
+  }, 300);
   await p.ctx.close();
 }
 
