@@ -216,18 +216,23 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   // Resorts with night skiing keep this morning's report until 10:30 pm, after their night lifts stop (review of PR 1267:
   // Stoneham's 8 am report grey at 8:30 pm while its night lifts ran).
   const NIGHT = { bigwhite: 1, bluemtn: 1, bromont: 1, msa: 1, stoneham: 1, relais: 1, msl: 1, horseshoe: 1, vsc: 1, owlshead: 1, garceau: 1 };
-  const staleAt = (v, id) => { const t = v && Date.parse(v.t); return !!t && nowMin(id) >= (NIGHT[id] ? 22.5 : 17) * 60 && Date.now() - t > 6 * 36e5; };
+  // Before 7 am (resort time) no lift runs yet, so a report saying "running" is yesterday's or read in the night (live
+  // check 2026-12-18: Big White's lifts green "Open" at 2 am).
+  const nightAt = (id) => nowMin(id) < 7 * 60;
+  const staleAt = (v, id) => { const t = v && Date.parse(v.t), n = nowMin(id); return !!t && (n < 7 * 60 || (n >= (NIGHT[id] ? 22.5 : 17) * 60 && Date.now() - t > 6 * 36e5)); };
   function late(x, src, id) {
     const o = hm(x.o), c = hm(x.c), now = nowMin(id);
     if (!isNaN(o) && !isNaN(c) && c > o) {
       // Hours given, from any resort: past closing time, closed for today (Skiing bug hunt 2026-12-17, N2/N3: Big White's
       // Alpine T-bar and the Sea to Sky Gondola stayed green "Open" at night; only Vail's and MtnPowder's were checked).
       if (/^(open|hold|scheduled)$/.test(x.s) && now >= c) return { ...x, s: "closed", day: 1 };
+      // Before its opening time, a lift isn't running yet, whatever the report says (live check 2026-12-18, 2 am).
+      if (/^(open|hold)$/.test(x.s) && now < o) return { ...x, s: "closed", before: 1 };
       if (x.s === "scheduled" && SCHED[src] && now >= o) return { ...x, s: "hold", late: 1 };
       return x;
     }
     // No hours: a lift running in this morning's report, read in the evening, is shown grey with what it said and when.
-    if ((x.s === "open" || x.s === "hold") && staleAt(x, id)) return { ...x, s: "none", old: x.s, w: null, stale: 1 };
+    if ((x.s === "open" || x.s === "hold") && staleAt(x, id)) return { ...x, s: "none", old: x.s, w: null, stale: 1, night: nightAt(id) ? 1 : 0 };
     return x;
   }
   const norm = (s) => String(s || "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -383,7 +388,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const c = C[st.s] || C.none, waiting = st.s === "none" && st.wait && !liveErr;
     const wait = st.w != null && st.s === "open" ? (st.w > 0 ? `<span><strong>${st.w} min</strong>wait</span>` : `<span><strong>No wait</strong>walk on</span>`) : "";
     const hours = st.o || st.c ? `${st.o ? fmtT(st.o) : "?"} – ${st.c ? fmtT(st.c) : "?"}` : "";
-    const why = st.err ? "Couldn't read the resort's lift report just now." : st.stale ? "That was this morning's report; lifts may have closed since." : st.old ? "No lift report from today yet." : st.late ? "Past its opening time and not running yet: the resort lists it as scheduled." : st.day ? "Closed for today: past its closing time." : st.some ? `${esc(r.name || "The resort")} says ${st.some[0]} of its ${st.some[1]} lifts run today but not which ones.` : st.byCount ? `${esc(r.name || "The resort")} says ${st.byCount[0]} of its ${st.byCount[1]} lifts run today.` : st.s !== "none" ? "" : !r.live || (v && v.missing) ? `${esc(r.name || "This resort")} doesn't publish a lift status the app can read yet.` : liveErr ? esc(liveErr) + "." : waiting ? "Getting the live status…" : st.empty ? `The app found no lifts in ${esc(r.name || "the resort")}'s lift report.` : "This lift isn't in the resort's lift report.";
+    const why = st.err ? "Couldn't read the resort's lift report just now." : st.stale ? (st.night ? "Read during the night: it may still be yesterday's report." : "That was this morning's report; lifts may have closed since.") : st.before ? `Not running yet today: opens at ${esc(st.o)}.` : st.old ? "No lift report from today yet." : st.late ? "Past its opening time and not running yet: the resort lists it as scheduled." : st.day ? "Closed for today: past its closing time." : st.some ? `${esc(r.name || "The resort")} says ${st.some[0]} of its ${st.some[1]} lifts run today but not which ones.` : st.byCount ? `${esc(r.name || "The resort")} says ${st.byCount[0]} of its ${st.byCount[1]} lifts run today.` : st.s !== "none" ? "" : !r.live || (v && v.missing) ? `${esc(r.name || "This resort")} doesn't publish a lift status the app can read yet.` : liveErr ? esc(liveErr) + "." : waiting ? "Getting the live status…" : st.empty ? `The app found no lifts in ${esc(r.name || "the resort")}'s lift report.` : "This lift isn't in the resort's lift report.";
     const today1 = fresh(v, l.r), head = st.stale ? lastRep(WORD[st.old] || WORD.unknown, Date.parse(st.t), l.r) : st.old ? lastRep(WORD[st.old] || WORD.unknown, Date.parse(st.t)) : esc(WORD[st.s]);
     const seasonNote = (season(l.r) ? `<p class="lf-sub" style="margin:8px 0 0">Every lift was closed in the resort's last lift report, ${esc(fmtD(Date.parse(v.t)))}, with no report since.</p>` : "")
       // Every lift closed in the resort's report (any age), no report yet, or no live status: never over a report of
