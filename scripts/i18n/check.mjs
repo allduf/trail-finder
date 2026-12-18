@@ -34,6 +34,17 @@ for (const f of WHOLE) {
         if ((/^[A-Z(]/.test(t) || /^[a-z]+ [a-z ,.]+$/.test(t) && / /.test(t)) && /[a-z]{2}/.test(t) && !/[{};=]|^[A-Z]\w*\(|\.(js|css|json)\b/.test(t) && !SAME.has(t)) texts.add(t);
   for (const en of texts) { n++; if (window.tfLang.t(en) === en) bad.push(`${f}: "${en}" has no French`); }
 }
+// Which way a trail is ridden, from a local source (directions.js HAND): every note reads in French (MTB bug hunt A4,
+// 2026-12-18: the trail card's direction reasons stayed English). A new note needs its line in rules.d/mtb-fr-handoff.js.
+{
+  const src = readFileSync(new URL("directions.js", root), "utf8");
+  for (const l of src.split("\n")) {
+    const note = (/note: "([^"]+)"/.exec(l) || [])[1], who = (/who: "([^"]+)"/.exec(l) || [])[1], where = (/where: "([^"]+)"/.exec(l) || [])[1];
+    if (!note || !who) continue;
+    const en = `${note[0].toUpperCase()}${note.slice(1)}, says ${who}${where ? ` (${where})` : ""}.`;
+    n++; if (window.tfLang.t(en) === en) bad.push(`directions.js: "${en}" has no French`);
+  }
+}
 // The data credits page (full French check before launch, 2026-12-18): its source names stayed English in French
 // ("Government of Canada", "Parks Canada", the provinces). A name made of English words gets its French beside it
 // (<span data-l="fr">); a product's or group's own name (MapLibre, Open-Meteo) has no English word in it.

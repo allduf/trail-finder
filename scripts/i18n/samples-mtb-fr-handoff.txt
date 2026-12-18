@@ -1,0 +1,9 @@
+Trailhead: Lost Lake ||| Départ de sentier : Lost Lake
+Parking: Lot 4 ||| Stationnement : Lot 4
+Terrain: Mapzen Terrain Tiles ||| Terrain : Mapzen Terrain Tiles
+Mostly ridden downhill (Cartwright Mountain, Summerland), says Summerland.com (summerland.com). ||| Surtout roulé en descente (Cartwright Mountain, Summerland), selon Summerland.com (summerland.com).
+The all-downhill bypass of Danimal South (Whistler), says WORCA (worca.com, October 2025). ||| Le contournement tout en descente de Danimal South (Whistler), selon WORCA (worca.com, octobre 2025).
+Tagged one-way and uphill on OpenStreetMap. ||| Étiqueté à sens unique et en montée sur OpenStreetMap.
+no mapped forest road within 400 m, so likely a pedal or hike out. ||| aucun chemin forestier cartographié à moins de 400 m, donc probablement une sortie à vélo ou à pied.
+Loading Pleasure Trail… ||| Chargement de Pleasure Trail…
+(69, estimate) ||| (69, estimation)

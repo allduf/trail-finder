@@ -75,6 +75,8 @@
       var v = el.getAttribute(ATTRS[i]);
       if (v) { var f = tr(v); if (f != null && f !== v && !keep(el)) el.setAttribute(ATTRS[i], f); }
     }
+    // A drop-down's group name (the bell's and Trails page's regions, MTB bug hunt French hand-off 2026-12-18).
+    if (el.nodeName === "OPTGROUP") { var lb = el.getAttribute("label"), h = lb && tr(lb); if (h != null && h !== lb && !keep(el)) el.setAttribute("label", h); }
     if (el.nodeName === "INPUT" && (el.type === "button" || el.type === "submit") && el.value) { var g = tr(el.value); if (g != null) el.value = g; }
   }
   function walk(root) {
@@ -85,7 +87,7 @@
     var w = document.createTreeWalker(root, 5 /* elements and text */), n;
     while ((n = w.nextNode())) {
       if (n.nodeType === 3) doText(n);
-      else if (n.hasAttribute && (n.hasAttribute("title") || n.hasAttribute("placeholder") || n.hasAttribute("aria-label") || n.nodeName === "INPUT")) doAttrs(n);
+      else if (n.hasAttribute && (n.hasAttribute("title") || n.hasAttribute("placeholder") || n.hasAttribute("aria-label") || n.nodeName === "INPUT" || n.nodeName === "OPTGROUP")) doAttrs(n);
     }
   }
   var mo = new MutationObserver(function (list) {
