@@ -130,6 +130,12 @@
     apple: '<path d="M12 7.5c-1.5-1.5-6.5-2-7.5 3S6.5 21 9 21c1.2 0 1.8-.6 3-.6s1.8.6 3 .6c2.5 0 5.5-5.5 4.5-10.5s-6-4.5-7.5-3z"/><path d="M12 7.5c0-2 .8-3.5 2.5-4.5"/>',
     antler: '<path d="M8 21v-6c0-4-3-6-4.5-9M8 13 4 11M6.5 8.5 3 7M16 21v-6c0-4 3-6 4.5-9M16 13l4-2M17.5 8.5 21 7"/>',
     bug: '<ellipse cx="12" cy="13.5" rx="4" ry="6"/><path d="M12 7.5V19.5M9.5 5.5 8 3M14.5 5.5 16 3M8 11H3.5M8 15.5 4 18M16 11h4.5M16 15.5l4 2.5"/>',
+    // Layers' shared rows (phone test round 5, 2026-12-18: Sun and shade, All trails, Logging areas and Elevation lines
+    // were text symbols next to the line drawings of Radar, Wildfires and Closures, in every sport).
+    shade: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 7.5h4M12 12h6M12 16.5h4"/>',
+    waves: '<path d="M3 7c3-2 6 2 9 0s6-2 9 0M3 12c3-2 6 2 9 0s6-2 9 0M3 17c3-2 6 2 9 0s6-2 9 0"/>',
+    stump: '<ellipse cx="12" cy="9" rx="6" ry="2.5"/><path d="M6 9v9M18 9v9M3 18h18M12 9h.01"/>',
+    contour: '<path d="M3 18c2.5-7 5.5-11 9-11s6.5 4 9 11"/><path d="M7.5 18c1.5-3.5 3-5.5 4.5-5.5s3 2 4.5 5.5"/>',
   };
   // Emoji (and the few text symbols used as icons) -> drawing. The tab bar and map buttons draw the sports the same way.
   const E = {
@@ -150,6 +156,7 @@
     "🏝": "tree", "🚻": "hut", "⛴": "boat", "🛶": "boat", "🛡": "shield", "🔓": "unlock", "♨": "spring", "🛰": "sat", "🗣": "chat", "🚶": "boot",
     "🚐": "truck", "🗾": "map", "🔧": "gear", "📋": "doc",
     "🕳": "crevasse", "🪜": "ladder", "👀": "eye", "🍂": "leaf", "👣": "steps", "🌾": "wheat", "🍎": "apple", "🦟": "bug",
+    "◐": "shade", "≋": "waves", "▦": "stump", "〰": "contour", "Ⓟ": "parking", "⛟": "truck",
   };
   const draw = (k, size) => `<svg class="tf-line" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k]}</svg>`;
   const keyOf = (s) => {
@@ -413,7 +420,9 @@
   // ☁ shows in colour on iPhones as it is, and ☀ on Android (the MTB Today line, 2026-11-27) (⛰ stays out: the 3D
   // button draws its own mountain).
   const VS16 = Object.keys(E).filter((e) => !COLOUR.includes(e) && !/^[★◎▭▶➚⤓⤢]$/u.test(e)).map((e) => e + "\uFE0F");
-  const ALT = ["🚵", "🚴", "🚲", "⛷", "🎿", "🛷", "🚡", "🦌", "🎣", "🐟", "🏍", "🥾", "☁", "☀", ...VS16, ...COLOUR].filter((e, i, a) => a.indexOf(e) === i).join("|");
+  // Text symbols used only as the icon of a Layers row (each starts its button): drawn wherever they start one.
+  const ROW_SYMBOLS = ["◐", "≋", "▦", "〰", "Ⓟ", "⛟"];
+  const ALT = ["🚵", "🚴", "🚲", "⛷", "🎿", "🛷", "🚡", "🦌", "🎣", "🐟", "🏍", "🥾", "☁", "☀", ...ROW_SYMBOLS, ...VS16, ...COLOUR].filter((e, i, a) => a.indexOf(e) === i).join("|");
   const SPORT_E = new RegExp(`^\\s*(${ALT})`, "u"), HAS = new RegExp(ALT, "u");
   const PANES = "#skiPane, #huntPane, #fishPane, #motoPane, #hikePane";
   const NOT = ".leaflet-pane, .leaflet-marker-icon, .maplibregl-marker, .maplibregl-canvas-container, [data-no-line], [data-pin-line], select, textarea, input";
