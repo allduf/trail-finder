@@ -173,7 +173,7 @@ public class MeshEngine {
         for (Rider r : riders.values()) if (now() - r.at < 180) n++;
         // In Canadian French when the phone is in French (the notification shows before any page is open).
         boolean fr = "fr".equals(java.util.Locale.getDefault().getLanguage());
-        String title = sharing ? (fr ? "Sortie en groupe" : "Riding together") : (fr ? "Radio reliée" : "Radio linked");
+        String title = sharing ? (fr ? "Groupe sans signal" : "Riding together") : (fr ? "Radio reliée" : "Radio linked");
         String text = sharing
             ? (n == 0 ? (fr ? "Partage de votre position avec votre groupe par Bluetooth" : "Sharing your location with your group over Bluetooth")
                 : n == 1 ? (fr ? "1 personne à proximité" : "1 rider nearby") : n + (fr ? " personnes à proximité" : " riders nearby"))
