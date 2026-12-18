@@ -31,7 +31,10 @@ import { fetchRetry } from "./ci/fetch-retry.mjs";
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://fohdmserpbkurcvcrbbb.supabase.co";
 const KEY = process.env.SUPABASE_SECRET_KEY;
-const LIVE = "https://allduf.github.io/trail-finder/";
+// The live site, for the nightly data files this checkout doesn't have (trail lists, name lists). Not the old
+// allduf.github.io address: since the move to trailfinderapp.ca it answers 404 for them, so the test ran with no trail or
+// name lists at all (found 2026-12-17: the skyline match found "no trails there" on every picture).
+const LIVE = "https://trailfinderapp.ca/";
 const CASES = Math.max(1, +(process.env.CASES || 10));
 const WAIT_MS = 200_000;          // one picture: reading words + the AI look (45 s) + the online check (80 s), with room
 const GAP_MS = +(process.env.GAP_S || 20) * 1000;   // a pause between pictures: the free AI allows only so many asks a minute
