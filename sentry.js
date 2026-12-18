@@ -49,7 +49,10 @@
   };
   const clean = (ev) => {
     if (!ev || stopped || !shared()) return null;
-    delete ev.user; delete ev.server_name;
+    // user.ip_address null, never left out: with no user at all, Sentry's server still worked out the internet
+    // address of a website report and kept its city (security check 2026-12-18: 7 cities in a week). null tells it
+    // not to look the address up.
+    ev.user = { ip_address: null }; delete ev.server_name;
     if (ev.request) { delete ev.request.cookies; delete ev.request.query_string; delete ev.request.data; if (ev.request.headers) ev.request.headers = { "User-Agent": ev.request.headers["User-Agent"] }; }
     return deep(ev);
   };

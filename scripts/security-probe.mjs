@@ -17,14 +17,22 @@ const H = { apikey: KEY, ...(KEY.startsWith("sb_") ? {} : { Authorization: `Bear
 const PRIVATE_TABLES = ["settings", "rides", "ski_points", "shared_rides", "shared_trips", "live_spots", "push_subs", "push_keys",
   "strava_links", "tf_admins", "tf_friends", "tf_join", "tf_feedback", "tf_form_hits", "tf_limit_counts", "tf_agreements",
   "tf_use_events", "tf_use_devices", "tf_use_roster", "tf_visits", "tf_visit_days", "photo_ai_use", "photo_ai_person_use",
-  "content_flags", "trail_grades", "rider_trails", "rider_trail_votes"];
+  "content_flags", "trail_grades", "rider_trails", "rider_trail_votes",
+  // Added by the security check of 2026-12-18 (tables made after the first list): alex's alert phones, the crash alert's
+  // last state, and who posted road reports when (the 30-a-day limit).
+  "tf_alert_phones", "tf_alert_state", "road_report_posts"];
 // Columns of public tables that must stay hidden.
 const HIDDEN_COLUMNS = [["trail_matches", "user_id"], ["trail_matches", "created_at"], ["trail_matches", "details"], ["trail_matches", "photo"]];
 // Functions only alex (an admin account) may use: a stranger must get an error.
 const ADMIN_RPCS = [["tf_use_report", { days: 1 }], ["tf_use_devices_all", {}], ["tf_use_roster_get", {}], ["tf_visits_by_kind", { days: 1 }],
   ["tf_use_limits", {}], ["tf_flag_list", {}], ["tf_friend_list", {}], ["tf_join_list", {}], ["tf_feedback_list", {}],
   ["tf_is_friend", {}], ["tf_is_admin", {}], ["photo_ai_take", { p_kind: "ask", p_cap: 0 }], ["photo_ai_take_person", { p_who: "probe", p_kind: "ask", p_cap: 0 }],
-  ["tf_limit", { k: "probe", per_who: 0 }], ["tf_client_ip", {}]];
+  ["tf_limit", { k: "probe", per_who: 0 }], ["tf_client_ip", {}],
+  // The admin functions that change things (security check 2026-12-18), each asked about a row that doesn't exist, so
+  // even one left open would change nothing; tf_use_roster_set is left out (it replaces the whole list).
+  ["tf_use_label", { device: "probe-none", label: null }], ["tf_flag_done", { k: "probe", t: -1, remove: false }],
+  ["tf_alert_phone_set", { p_id: "00000000-0000-4000-8000-000000000000" }], ["tf_join_set", { id: -1, status: "probe" }],
+  ["tf_feedback_set", { id: -1, done: false, remove: false }], ["tf_friend_set", { e: "probe-none", add: false, n: null }]];
 // Private photo buckets: listing must return nothing.
 const PRIVATE_BUCKETS = ["ride-photos", "point-photos", "trail-match-photos"];
 

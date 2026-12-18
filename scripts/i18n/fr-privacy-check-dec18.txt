@@ -1,0 +1,1 @@
+Privacy: crash reports no longer keep the city they came from, and the privacy page says how posts are labelled ||| Confidentialité : les rapports de plantage ne gardent plus la ville d’où ils viennent, et la page de confidentialité explique comment les publications sont identifiées
