@@ -198,7 +198,9 @@ final class NativeFishing: NativeLayer {
             let l = MLNRasterStyleLayer(identifier: "fs-cl-" + id, source: s)
             l.rasterOpacity = NSExpression(forConstantValue: (c["o"] as? NSNumber)?.doubleValue ?? 0.26)
             l.minimumZoomLevel = min
-            under(l, ["fs-fill"])
+            // Under Adventure moto's roads too ("mt-": NativeMoto.swift), which also sit just under the trails: Crown land
+            // switched on with native 3D open was rebuilt over them (ADV bug hunt K5, 2026-12-18).
+            under(l, ["mt-", "fs-fill"])
         }
 
         // Zone, park and boating-zone fills.
