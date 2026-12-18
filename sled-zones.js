@@ -123,7 +123,15 @@
   // A tap in an area opens This spot like anywhere else (slope, avalanche rating, weather), led by the rules here and their
   // source (spotLead below); the full box opens from there. Before, the box opened instead of This spot, so a ski tourer
   // tapping anywhere in Garibaldi Park got only the snowmobile rule (Skiing bug hunt 2026-12-17, N1).
-  const tap = (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); if (window.tfSkiSpot) window.tfSkiSpot(e.latlng.lat, e.latlng.lng); else openBox(e.latlng.lat, e.latlng.lng); };
+  // Handed on as the map's own tap, so its guards still apply (placing a point, recording, the double-tap wait). The 3D
+  // maps fire this layer's click without passing it on to the map, so it is fired on the map here.
+  const tap = (e) => {
+    if (planning()) return;
+    L.DomEvent.stopPropagation(e);
+    const ll = e.latlng;
+    if (window.tfSkiSpot) map.fire("click", { latlng: ll, layerPoint: map.latLngToLayerPoint(ll), containerPoint: map.latLngToContainerPoint(ll), originalEvent: e.originalEvent });
+    else openBox(ll.lat, ll.lng);
+  };
   const wsStyle = (sel) => ({ color: sel ? "#ffe14d" : C.ws, weight: sel ? 3 : 1.6 });
   const clStyle = (sel, now, part) => ({ color: sel ? "#ffe14d" : part ? C.part : now ? C.closed : C.off, weight: sel ? 3 : 2.2 });
   // The zone's name with the watersheds inside it, for its tooltip.
@@ -426,7 +434,9 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
   // with its source, leading the card (closed means closed), and a button for the box with the rules' own words.
   function spotLead(la, lo) {
     const h = at(la, lo), now = inEffect();
-    if (!h.closed.length && !h.mv.length && !h.pk.length && !h.ws.length) return "";
+    // Parks' file not read (no connection): say so rather than show a park as having no rule (review of the 2026-12-17 hunt).
+    const pkMiss = !parks ? `<p class="sk-note">${esc(PFAIL)}</p>` : "";
+    if (!h.closed.length && !h.mv.length && !h.pk.length && !h.ws.length) return pkMiss ? `<div class="sz-spot">${pkMiss}</div>` : "";
     const row = (c, who, b, n) => `<div class="uh-state" style="--c:${c}"><i></i><div><small class="uh-who">${esc(who)}</small><b>${esc(b)}</b>${n ? `<small>${esc(n)}</small>` : ""}</div></div>`;
     const mv = h.mv.slice().sort((a, b) => isNow(b) - isNow(a)).map((x) => {
       const part = x.k === "part", cnow = isNow(x);
@@ -439,7 +449,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       ...h.ws.map((x) => row(C.ws, "Community watershed", "Drinking water source", x.n)),
     ])];
     const src = [h.closed.length && ORDER.name, h.mv.length && REG_NAME, h.pk.some((x) => x.t !== "np") && PARK.name, h.pk.some((x) => x.t === "np") && NP.name, h.ws.length && "BC Data Catalogue (community watersheds)"].filter(Boolean);
-    return `<div class="sz-spot">${rows.join("")}<p class="sk-note"><span>Source:</span> <span>${esc(src.join("; "))}.</span></p><button type="button" class="sk-lowlink sz-more">The rules' own words and maps</button></div>`;
+    return `<div class="sz-spot">${rows.join("")}<p class="sk-note"><span>Source:</span> <span>${esc(src.join("; "))}.</span></p>${pkMiss}<button type="button" class="sk-lowlink sz-more">The rules' own words and maps</button></div>`;
   }
   window.addEventListener("tf:ski-spot", (e) => {
     const d = e.detail || {}, key = `${d.lat},${d.lon}`;
@@ -451,7 +461,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     };
     const el = $("skSpotZone"); if (el) el.dataset.at = key;
     if (!on()) return;
-    if (data) put(); else loadAll().then(put, () => {});
+    if (data && parks) put(); else loadAll().then(put, put);   // parks' rules too, before the lead is drawn
   });
   window.tfSledZones = { colors: C, parksOk: () => !!parks, load, loadAll, reload: () => { data = null; loading = null; parks = null; parksP = null; zFail = pFail = false; return load(); }, at, closedAt, inEffect, open: openBox, spotLead, data: () => data, ready: () => !!(data && parks) };   // reload: the phone test's stand-in data
   draw();

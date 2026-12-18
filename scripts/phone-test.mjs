@@ -769,6 +769,9 @@ async function sportRun(sport, dev) {
           if (!/Example/.test(ex.now)) bad.push(`the Today line shows the example's ratings unmarked: "${ex.now.trim().slice(0, 60)}"`);
           if (ex.at) bad.push("tfSki.dangerAt gives the example's rating (lights on other pages)");
           if (ex.lit) bad.push(`${ex.lit} routes show a light from the example with nothing saying so`);
+          // Review of the 2026-12-17 hunt: the example's card said "Issued <now> by Avalanche Canada" under made-up ratings.
+          const exIss = await pg.evaluate(() => (document.querySelector("#avCard .av-issued") || {}).textContent || "");
+          if (/Avalanche Canada|Issued/.test(exIss)) bad.push(`the example's card credits Avalanche Canada: "${exIss.trim().slice(0, 80)}"`);
           await pg.evaluate(() => { const x = document.getElementById("avExOff"); if (x) x.click(); });
           await until(() => !/EXAMPLE/.test(document.getElementById("avCard").textContent) && document.querySelector("#avCard .av-band"));
         }
@@ -3812,7 +3815,11 @@ async function sportRun(sport, dev) {
       if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift past its closing time is drawn green (${o.c})`);
     }, 500);
     await step(p, sport, "Lift card: the gondola after its closing time", async () => {
-      await liftBox("s2sg", { src: "s2sg", t: ago(0), lifts: [{ n: "Sea to Sky Gondola", s: "open", o: "12:00am", c: "12:01am", ski: "Backcountry skis and snowboards will be allowed to go up gondola today.", skiOk: true }] }, "Sea to Sky Gondola", "Closed for today: past closing time", "Open today|can go up today|Today on the way up");
+      // Hours as the gondola's page gives them, with no minutes ("9am", "5pm"): the review found "5pm" wasn't read, so the
+      // card still said "Open today" after closing. Closing is this hour at the gondola (12:00am-12:01am just after midnight).
+      const hr = +new Date().toLocaleTimeString("en-GB", { timeZone: "America/Vancouver", hour: "2-digit", hour12: false }) % 24;
+      const [go, gc] = hr >= 1 ? ["12am", `${hr % 12 || 12}${hr < 12 ? "am" : "pm"}`] : ["12:00am", "12:01am"];
+      await liftBox("s2sg", { src: "s2sg", t: ago(0), lifts: [{ n: "Sea to Sky Gondola", s: "open", o: go, c: gc, ski: "Backcountry skis and snowboards will be allowed to go up gondola today.", skiOk: true }] }, "Sea to Sky Gondola", "Closed for today: past closing time", "Open today|can go up today|Today on the way up");
     }, 500);
     await step(p, sport, "Lift card: read again when opened later", async () => {
       await liftBox("wb", { src: "vail", t: ago(0), lifts: [{ n: "Harmony 6 Express", s: "open" }] }, "Harmony 6 Express Chairlift", "Run|Open");

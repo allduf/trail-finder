@@ -261,6 +261,8 @@ window.tfDragSort = (root, o) => {
   // When a bulletin was issued, in the app's language (Skiing bug hunt 2026-12-17, N4/N5).
   const issuedAt = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/:00(?=\s?[ap])| h 00$/i, (m) => (m.trim() === "h 00" ? " h" : "")); };
   const avyWho = (f, lat, lon) => (isJan(f, lat, lon) ? "the Japan Avalanche Network" : "Avalanche Canada");
+  // The bulletin's own issuer on its issue line and the key (Parks Canada, Avalanche Québec... not always Avalanche Canada).
+  const avyOwner = (f, lat, lon) => (isJan(f, lat, lon) ? "the Japan Avalanche Network" : (f && f.owner) || "Avalanche Canada");
   const avyWhose = (f, lat, lon) => (isJan(f, lat, lon) ? "the Japan Avalanche Network's" : "Avalanche Canada's");
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   // A Japan Avalanche Network bulletin whose one day (its Japan date) is before today's: kept as their latest (trimDays).
@@ -2147,7 +2149,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // is the named peak closest to the route, found by the nightly job).
   const SHORT = { tour: "Ski touring", access: "Approach trail", nordic: "Nordic trail", snowshoe: "Snowshoe trail", snowmobile: "Snowmobile trail", resort: "Ski run", offpiste: "Resort off-piste", other: "Winter route" };
   const nameOf = (r) => r.name || (r.near ? `${SHORT[r.type] || "Route"} near ${r.near}` : "");
-  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.ele(m) : Math.round(m).toLocaleString(acFr() ? "fr-CA" : "en-CA") + " m");   // the app's language, not the phone's (hunt 2026-12-17)
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.ele(m) : Math.round(m).toLocaleString(acFr() ? "fr-CA" : "en-CA").replace(/[\u00a0\u202f]/g, " ") + " m");   // the app's language, not the phone's (hunt 2026-12-17)
   // Heights, slopes, steep ground above and terrain traps along a route: ski-terrain.js, shared with the nightly job
   // that rates every route (scripts/build-ski-terrain.mjs), so both work a route out the same way.
   const chain = (group) => T.chain(group.flatMap((r) => r.lines));
@@ -5802,7 +5804,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         <p class="sk-note av-native">Zoomed far out, this shading is coarse: it can colour ground that is not steep and miss small steep slopes. Zoom in to see a slope.</p>` : ""}
         ${janNote(f)}
       </details>
-      <p class="sk-note av-native av-issued" data-issued>${f.issued ? `<span>Issued</span> <span>${esc(issuedAt(f.issued))}</span> <span>by ${esc(avyWho(f, c.lat, c.lng))}, for the middle of the map.</span>` : `<span>From ${esc(avyWho(f, c.lat, c.lng))}, for the middle of the map.</span>`}</p>
+      <p class="sk-note av-native av-issued" data-issued>${example ? "<span>Example, not a real forecast.</span>" : f.issued ? `<span>Issued</span> <span>${esc(issuedAt(f.issued))}</span> <span>by ${esc(avyOwner(f, c.lat, c.lng))}, for the middle of the map.</span>` : `<span>From ${esc(avyOwner(f, c.lat, c.lng))}, for the middle of the map.</span>`}</p>
       <div class="av-foot">${shade}${example ? `<button type="button" class="av-pill" id="avExOff">Hide example</button>` : rated ? "" : `<button type="button" class="av-pill" id="avEx">Example</button>`}<a class="av-pill" href="${esc(f.url || site.url)}" target="_blank" rel="noopener">${site.host} ↗</a></div>`;
     card.querySelectorAll(".av-days button").forEach((b) => b.addEventListener("click", () => { const x = f.days[+b.dataset.d]; if (x && x.date) pickDate = x.date; else day = +b.dataset.d; refreshAvy(); }));
     $("avMore").addEventListener("toggle", (e) => { avMore = e.currentTarget.open; });
@@ -6750,9 +6752,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // 2026-12-17, N4: in the evening the map is painted with the next day's ratings and the key named neither).
   function avyKeySrc() {
     const c = map.getCenter(), a = areaAt(c.lat, c.lng), f = a && a.forecast, d = f && dayOf(f);
-    if (!f || !d) return "";
+    if (!f || !d || fcExpired(f)) return "";   // an expired bulletin paints no slopes, so the key names no day
     const day = d.date && d.date === localDay() ? "Today" : d.label || d.date || "";
-    return `<span class="bt" data-avy-src><span>${esc(example ? "Example, not a real forecast" : cap(avyWho(f, c.lat, c.lng)))}</span>${day ? ` · <span>${esc(day)}</span>` : ""}${f.issued && !example ? ` · <span>issued</span> <span>${esc(issuedAt(f.issued))}</span>` : ""}</span>`;
+    return `<span class="bt" data-avy-src><span>${esc(example ? "Example, not a real forecast" : cap(avyOwner(f, c.lat, c.lng)))}</span>${day ? ` · <span>${esc(day)}</span>` : ""}${f.issued && !example ? ` · <span>issued</span> <span>${esc(issuedAt(f.issued))}</span>` : ""}</span>`;
   }
   function renderBars() {
     const el = $("skBars");

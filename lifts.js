@@ -208,11 +208,15 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   const fmtD = (t) => new Date(t).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric" });
   const fmtClock = (t, id) => new Date(t).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit", timeZone: zoneOf(id) });
   // "08:30", "8:30 AM", "3:30 p.m." to minutes after midnight, or NaN.
-  const hm = (s) => { const m = /^(\d\d?):(\d\d)\s*(?:([ap])\.?\s*m\.?)?$/i.exec(String(s || "").trim()); if (!m) return NaN; const h = +m[1] % (m[3] ? 12 : 24) + (m[3] && /p/i.test(m[3]) ? 12 : 0); return h * 60 + +m[2]; };
+  // "5pm" and "5 p.m." too: the Sea to Sky Gondola's page gives hours without minutes (review of the 2026-12-17 hunt).
+  const hm = (s) => { const m = /^(\d\d?)(?::(\d\d))?\s*(?:([ap])\.?\s*m\.?)?$/i.exec(String(s || "").trim()); if (!m || (m[2] == null && !m[3])) return NaN; const h = +m[1] % (m[3] ? 12 : 24) + (m[3] && /p/i.test(m[3]) ? 12 : 0); return h * 60 + +(m[2] || 0); };
   const nowMin = (id) => hm(new Date().toLocaleTimeString("en-GB", { timeZone: zoneOf(id), hour: "2-digit", minute: "2-digit", hour12: false }));
   // Evening (resort time) with a report over 6 hours old: what it said is this morning's, not now (Skiing bug hunt
   // 2026-12-17, N2: Revelstoke's 3 lifts green "Open" at 9:53 pm from a 14-hour-old report).
-  const staleAt = (v, id) => { const t = v && Date.parse(v.t); return !!t && nowMin(id) >= 17 * 60 && Date.now() - t > 6 * 36e5; };
+  // Resorts with night skiing keep this morning's report until 10:30 pm, after their night lifts stop (review of PR 1267:
+  // Stoneham's 8 am report grey at 8:30 pm while its night lifts ran).
+  const NIGHT = { bigwhite: 1, bluemtn: 1, bromont: 1, msa: 1, stoneham: 1, relais: 1, msl: 1, horseshoe: 1, vsc: 1, owlshead: 1, garceau: 1 };
+  const staleAt = (v, id) => { const t = v && Date.parse(v.t); return !!t && nowMin(id) >= (NIGHT[id] ? 22.5 : 17) * 60 && Date.now() - t > 6 * 36e5; };
   function late(x, src, id) {
     const o = hm(x.o), c = hm(x.c), now = nowMin(id);
     if (!isNaN(o) && !isNaN(c) && c > o) {
