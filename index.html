@@ -10646,9 +10646,9 @@ out tags center qt;`;
         return out;
       });
     }),
-    firesNow: () => Promise.all([nightly("fires.json"), nightly("fires-ca.json")]).then((fs) => (nightlyFail.has("fires.json") || nightlyFail.has("fires-ca.json") ? Promise.reject(new Error("fires")) : fs)).then((fs) => fs.filter((f) => f && f.v === 1).flatMap((f) =>
+    firesNow: () => Promise.all([nightly("fires.json"), nightly("fires-ca.json")]).then((fs) => { const out = fs.filter((f) => f && f.v === 1).flatMap((f) =>
       [...withRings(f.restr).map((a) => ({ ...a, what: a.kind === "ohv" || a.kind === "ban" || a.kind === "frestr" ? a.kind : "restr" })), ...withRings(f.evac).map((a) => ({ ...a, what: a.kind === "alert" ? "alert" : "order" })),
-        ...withRings(f.perims).map((a) => ({ ...a, what: a.src === "m3" ? "m3" : "perim" }))].map((a) => ({ ...a, label: FIRE_STYLE[a.what].label })))),
+        ...withRings(f.perims).map((a) => ({ ...a, what: a.src === "m3" ? "m3" : "perim" }))].map((a) => ({ ...a, label: FIRE_STYLE[a.what].label }))); if (nightlyFail.has("fires.json") || nightlyFail.has("fires-ca.json")) out.failed = true; return out; }),   // what loaded is used; .failed says the rest wasn't read
     load: () => { const v = map.getBounds(); ZONES.filter((z) => z.bounds.intersects(v)).forEach((z) => { loadZoneTrails(z); roadZone(z); }); caIndexLoad().then(() => caZonesIn([v]).forEach((z) => { loadZoneTrails(z); roadZone(z); })); } };
   // Where to ride today (status.js): the zones, nightly files, ridden trails and where you are.
   // zonesNear: the home zones within km of c, plus (outside the home regions) the Canada map chunks there.

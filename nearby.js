@@ -68,8 +68,8 @@
     if (!older && (!last || Math.abs(last[0] - r.lat) + Math.abs(last[1] - r.lon) > 0.00015)) track.push([+r.lat.toFixed(6), +r.lon.toFixed(6), r.at]);
     riders[r.id] = {
       id: r.id, name: String((older ? old.name : r.name) || (old && old.name) || "").slice(0, 40), lat: older ? old.lat : r.lat, lon: older ? old.lon : r.lon, at: Math.max(r.at, old ? old.at : 0), via: older ? old.via : via,
-      grp: via === "radio" ? "radio" : st.grp, hops: r.hops || 0,
-      battery: r.batt != null && r.batt <= 100 ? r.batt : r.battery != null ? r.battery : old ? old.battery : null,
+      grp: older ? old.grp : via === "radio" ? "radio" : st.grp, hops: older ? old.hops : r.hops || 0,
+      battery: older ? old.battery : r.batt != null && r.batt <= 100 ? r.batt : r.battery != null ? r.battery : old ? old.battery : null,
       // a meeting spot taken back comes as { clear, at }
       meet: r.meet ? (r.meet.clear || !(r.meet.at > Date.now() - 3600000) ? null : r.meet) : old ? old.meet : null,
       track: track.slice(-TRACK_MAX),
@@ -229,13 +229,13 @@
     }
     // another group: the old group's riders go (the phone forgets them too)
     if (grp !== st.grp) { for (const id of Object.keys(riders)) if (riders[id].via !== "radio") delete riders[id]; }
-    st = { on: true, grp, saver: !!st.saver, seen: Date.now(), auto: !!auto };
+    st = { on: true, grp, saver: !!st.saver, seen: Date.now(), auto: !!auto, lead: !!lead, id: myId() };
     ls.set("nearby", st);
     // the same group as live location, so it shows over the internet too when there is signal
     const all = ls.get("liveGroups", []) || [], old = all.find((g) => g && g.grp === grp), groups = all.filter((g) => g && g.grp !== grp);
     ls.set("liveGroups", [{ grp, at: Date.now(), ...(old && old.own ? { own: true } : {}) }, ...groups].slice(0, 5));   // keeps live.js's "own"
     try {
-      const r = await call("start", { grp, id: myId(), name, saver: st.saver });
+      const r = await call("start", { grp, id: st.id, name, saver: st.saver });
       status = Object.assign(status, r || {});
       if (status.bt === "off" || status.bt === "denied" || status.bt === "unsupported") { st.on = false; ls.set("nearby", st); }
       else if (lead) { const i = await call("invite", { open: true, name, grp }); status.invite = !!(i && i.open); }
@@ -525,7 +525,7 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
     // On again after the app was closed, only within 12 h of the last time it ran (a share forgotten on Saturday stays
     // off on Tuesday: the rider turns it on again)
     if (st.on && !(Date.now() - (st.seen || 0) < 12 * 3600000)) { st.on = false; ls.set("nearby", st); }
-    if (st.on && CODE_RE.test(st.grp || "")) call("start", { grp: st.grp, id: myId(), name: myName() || "Rider", saver: !!st.saver }).then((r) => { status = Object.assign(status, r || {}); }, () => {});
+    if (st.on && CODE_RE.test(st.grp || "")) call("start", { grp: st.grp, id: st.id || myId(), name: myName() || "Rider", saver: !!st.saver }).then((r) => { status = Object.assign(status, r || {}); }, () => {});
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { pullRiders(); pullFrames(); pullStatus(); } });
     setInterval(() => {
       if (st.on && Date.now() - (st.seen || 0) > 600000) { st.seen = Date.now(); ls.set("nearby", st); }   // still on: for the 12 h rule
@@ -554,5 +554,5 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
   prune();
   if (list().length) setTimeout(changed, 1000);
 
-  window.tfNearby = { open, riders: list, regroup, unmeet, saver, on: () => st.on, grp: () => (st.on && CODE_RE.test(st.grp || "") ? st.grp : ""), id: () => myId(), readFrame };
+  window.tfNearby = { open, riders: list, regroup, unmeet, saver, on: () => st.on, grp: () => (st.on && CODE_RE.test(st.grp || "") ? st.grp : ""), id: () => (st.on && st.id ? st.id : myId()), lead: () => !!(st.on && st.lead), readFrame };
 })();

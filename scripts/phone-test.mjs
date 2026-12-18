@@ -5495,7 +5495,8 @@ async function rideSurvivesCheck() {
     const gt = (await readFile(join(root, "go-there.js"), "utf8")).replace(/\s+/g, " ");
     const rr = (mt.split("async function rerouteFrom")[1] || "").split(/function box\(/)[0];
     if (!/keepIdx\(r\.line, ?r\.pts\)[^]*?closuresOf\(nr/.test(rr)) problems.push("moto.js: an off-route re-route must keep the points ahead (keepIdx) and check closures");
-    if (!/const whereText[^]{0,900}?const p ?= ?riding ?&& ?moveP ?\? ?moveP ?: ?you ?\?/.test(mt)) problems.push("moto.js: Send my location must use the live position (the ride's own fix while riding, else the map dot)");
+    // (ADV bug hunt J4, 2026-12-17: the ride's own last good fix, else the map's dot read now, with the fix's own time)
+    if (!/const whereText[^]{0,1600}?fromRide ?= ?riding ?&& ?fixP[^]{0,200}?const p ?= ?fromRide ?\? ?fixP ?: ?y ?\?/.test(mt)) problems.push("moto.js: Send my location must use the live position (the ride's own fix while riding, else the map dot)");
     if (!/st\.here ?= ?null;[^]{0,200}st\.stops ?= ?\[\{ ?me: ?true, ?ll: ?null/.test(gt)) problems.push("go-there.js: Directions must clear the old position before making the start stop");
   }
   // ADV review fixes 2026-12-15 (the open items of the ADV bug hunt of 2026-12-11; each failed on main before its fix).

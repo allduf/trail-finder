@@ -895,12 +895,20 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (!isMoto()) { sync3d(); toNative(); return; }   // left Moto: a native map still open clears its stops and roads (native-moto.js)
     const z = map.getZoom(), b = map.getBounds().pad(0.15);
     // Pins close together sit side by side, three or more as one pin with their count (pin-spread.js), on every map:
-    // none is left out any more (ADV bug hunt K4, 2026-12-17: a campsite beside a gas station just vanished; alex
+    // close up, none is left out any more (ADV bug hunt K4, 2026-12-17: a campsite beside a gas station vanished; alex
     // 2026-12-13 "if their is more you can separate them when we zoom closer"). Fuel first, then campsites, hot springs...
+    // Zoomed out (under 11) crowded ones still wait for a closer zoom, as before (hundreds of pins there cost a tenth
+    // of a second per move: speed rule); from 11 every pin is drawn and laid out.
+    const room = [], GAP = z < 11 ? 24 : 0;
     const put = (k, p) => {
       if (!b.contains([p[0], p[1]])) return;
       if (k === "camp" && window.tfHiddenPlace && window.tfHiddenPlace({ n: p[2], lat: p[0], lon: p[1] })) return;   // hidden-places.js (Tom's Hut)
       pts3d.push({ k, p });
+      if (GAP) {
+        const q = map.latLngToContainerPoint([p[0], p[1]]);
+        if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
+        room.push(q);
+      }
       // tfSub: what it is, for its card on the phones' native 3D map (native-pins.js).
       // a rider report's title is its own sentence: in the app's language for the native 3D card (K7, 2026-12-17)
       const ttl = p[2] && k === "road" && window.tfLang && window.tfLang.t ? window.tfLang.t(p[2]) : p[2];
@@ -1019,6 +1027,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const el = $("mtNow"), at = spot || (you ? { lat: you.lat, lon: you.lon } : (() => { const c = map.getCenter(); return { lat: c.lat, lon: c.lng }; })());
     const c = [+(Math.round(at.lat / 0.05) * 0.05).toFixed(3), +(Math.round(at.lon / 0.05) * 0.05).toFixed(3)];
     const my = ++nowSeq;
+    const place = spot && spot.how !== "centre" ? "At the spot you picked" : !spot && you ? "Near you" : "At the map's centre";
     const w = await weatherCard(c);
     if (my !== nowSeq) return;   // a slow answer for an earlier spot never lands over a later one (ADV bug hunt M4, 2026-12-11)
     const m = mudOf(w), t = mudOf(w, true);
@@ -1026,7 +1035,6 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const [label, color, what] = MUD[m.k];
     // where it is for and when the forecast was read, next to the value (rule 9; ADV bug hunt K6, 2026-12-17)
     const got = (cardCache.get(c.join(",")) || {}).at || Date.now();
-    const place = spot ? "At the spot you picked" : you ? "Near you" : "At the map's centre";
     const asOf = `<span class="mt-note">${place} · forecast read ${new Date(got).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>`;
     el.innerHTML = `<span><i class="mt-light" style="--c:${color}"></i><b>Dirt today: ${esc(label)}</b></span><span>${esc(what)}</span>
       <span>${m.r24 >= 0.5 ? `${m.r24.toFixed(0)} mm of ${m.t != null && m.t <= 0 ? "rain or snow (as water)" : "rain"} in 24 h` : m.r72 >= 0.5 ? `${m.r72.toFixed(0)} mm in 3 days` : "No rain in 3 days"}${m.t != null ? ` · ${Math.round(m.t)}°C` : ""}</span>
@@ -2556,8 +2564,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     };
     if (!nr.offline) edgesOf(nr.line, nr.legAt, locs).then((ed) => {
       if (route !== nr) return;
-      if (ed.line && ed.line !== nr.line) { reindexParts(nr.parts, ed.line); nr.line = ed.line; drawRoute(); }
-      nr.edges = ed.edges; renderRoute();
+      // The ride follows the line it was given: it never moves under the rider (scCheck's rule). Surfaces read on another
+      // line are left out; the closures are checked on this one (review of the ADV bug hunt, 2026-12-17).
+      if (ed.line === nr.line) { nr.edges = ed.edges; renderRoute(); }
       return check();
     }, check);
     else check();
@@ -2990,11 +2999,12 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   window.tf3dExtPins = window.tf3dExtPins || {};
   window.tf3dExtPins.moto = {
     source: "mt-pts",
-    list: () => (isMoto() && pinsLayer3(gl3) ? pts3d.map((x) => ({ id: pin3dId(x), c: [x.p[1], x.p[0]], s: window.tfPinMin || 28 })) : []),
+    list: () => (isMoto() && pinsLayer3(gl3) && gl3.getZoom() >= 10 ? pts3d.map((x) => ({ id: pin3dId(x), c: [x.p[1], x.p[0]], s: window.tfPinMin || 28 })) : []),
     set: (st) => { spread3 = st || {}; const src = gl3 && isMoto() && gl3.getSource("mt-pts"); if (src) src.setData(pts3dData(gl3, true)); },
   };
   function pts3dData(g, on) {
-    const room = [], GAP = 34, feats = [], pins = pinsLayer3(g);   // 34: room for the 28 px pins and their dark ring
+    // (zoomed out, crowded ones still wait for a closer zoom, as on the flat map: speed)
+    const room = [], GAP = 34, feats = [], pins = pinsLayer3(g) && g.getZoom() >= 10;   // 34: room for the 28 px pins and their dark ring
     if (on) pts3d.forEach((x, n) => {
       let o = [0, 0];
       if (pins) { const st = spread3[pin3dId(x)]; if (st && st.hide) return; if (st) o = [st.dx || 0, st.dy || 0]; }
@@ -3359,7 +3369,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // contact with where you are. A web app can't send the text by itself, and phones pause it when the screen locks:
   // the card says so, and points to Crash Detection and satellite messengers for the real thing.
   let safe = store.get("motoSafe", { on: false, mins: 30, name: "", phone: "" });
-  let moveAt = Date.now(), moveP = null, moveT = 0, fixP = null, alarm = null, alarmEnd = null, alarmNative = false, safeTimer = 0;
+  let moveAt = Date.now(), moveP = null, moveT = 0, fixP = null, rideOnAt = 0, alarm = null, alarmEnd = null, alarmNative = false, safeTimer = 0;
   function renderSafe() {
     document.dispatchEvent(new Event("tf:motosafe"));   // the Ride page's row (index.html)
     const el = $("mtSafeRow"); if (!el) return;
@@ -3429,8 +3439,11 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   let moveAcc = 0;
   function noteMove(p, acc) {
     const a = isFinite(acc) && acc > 0 ? acc : 0;
-    if (a > 100) return;
-    fixAt = Date.now(); moveT = Date.now(); fixP = p;
+    fixAt = Date.now();
+    // A weak fix still counts as moving when it is farther than both fixes' error (riding under cover for half an hour
+    // must not ring), but it is never the spot that is sent.
+    if (a > 100) { if (moveP && kmBetween(moveP, p) * 1000 > Math.max(80, a + moveAcc)) { moveAt = Date.now(); if (alarm && alarmEnd && !alarmNative) alarmEnd(true); } return; }
+    moveT = Date.now(); fixP = p;
     if (!moveP || kmBetween(moveP, p) * 1000 > Math.max(80, a + moveAcc)) { moveP = p; moveAcc = a; moveAt = Date.now(); if (alarm && alarmEnd && !alarmNative) alarmEnd(true); }   // riding again: the page's own alarm stops, counting or past an unanswered no-connection screen, as the phone's engine does (R4)
     else moveP = moveP || p;
   }
@@ -3461,7 +3474,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const tr = (t) => (window.tfLang && window.tfLang.t ? window.tfLang.t(t) : t);
     return Promise.resolve(NA({ mins: want, reset, title: tr("Are you OK?"), body: tr(`You haven't moved for ${safe.mins} minutes. Open Trail Finder to answer or to text your contact.`) })).then((r) => {
       if (my < naSeq) return;
-      if (want && r && !r.mins) { naOff = true; return; }
+      // (not in the first 20 s of a ride: the engine may still wait on the location question, and the whole ride would
+      // fall back to the page's own alarm: review of the ADV bug hunt, 2026-12-17)
+      if (want && r && !r.mins) { if (Date.now() - rideOnAt > 20e3) naOff = true; return; }
       if (r && r.ringing && want && !alarm) ring();
       else if (r && !r.ringing && alarm && alarmEnd && alarmNative) alarmEnd(true);   // the rider moved on: the engine stopped ringing
     }, () => { naOff = true; });
@@ -3506,6 +3521,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // alarm is set on the phone at once, before the phone is locked (J3, 2026-12-17).
   window.addEventListener("tf:ride", (e) => {
     moveP = null; fixP = null; moveT = 0; moveAcc = 0; moveAt = Date.now();
+    if (e.detail && e.detail.on) { rideOnAt = Date.now(); naOff = false; }
     if (isMoto() && safe.on) watchSafe();
   });
   function watchSafe() {

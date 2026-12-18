@@ -182,7 +182,7 @@ dialog.live .lv-pin { flex: none; }
 
   // The last group this phone started, for groups saved before "own" was kept.
   let lastOwn = ls.get("liveLastOwn", "");
-  function start({ name, dueMin, hours, grp }) {
+  function start({ name, dueMin, hours, grp, bt }) {
     const now = Date.now();
     // The no-signal sharing's id when it has one (nearby.js, tf:nearbyId), so a rider who started there keeps one dot.
     // nearby.js keeps it as JSON (with its quotes): read it the same way, or it never matched and a rider who started
@@ -191,8 +191,10 @@ dialog.live .lv-pin { flex: none; }
     const useNid = !!(nid && typeof nid === "string" && /^[A-Za-z0-9]{8,16}$/.test(nid));
     // Group with no signal already on: the group ride uses its code, so riders who join by the link and riders on
     // Bluetooth are one group (ADV bug hunt G3, 2026-12-17).
-    const btGrp = (() => { const N = window.tfNearby; try { return N && N.grp ? N.grp() : ""; } catch { return ""; } })();
-    const own = !(grp && CODE_RE.test(grp)) && !btGrp;
+    const N0 = window.tfNearby;
+    const btGrp = bt ? (() => { try { return N0 && N0.grp ? N0.grp() : ""; } catch { return ""; } })() : "";
+    const led = !!btGrp && (() => { try { return !!(N0.lead && N0.lead()); } catch { return false; } })();   // this phone started it: still its own
+    const own = !(grp && CODE_RE.test(grp)) && (!btGrp || led);
     if (!(grp && CODE_RE.test(grp)) && btGrp && CODE_RE.test(btGrp)) grp = btGrp;
     me = { grp: grp && CODE_RE.test(grp) ? grp : rand(16), id: useNid ? nid : rand(12), nid: useNid, secret: rand(32), name: (name || "").trim().slice(0, 40) || "Me",
       due: dueMin ? now + dueMin * 60000 : null, until: now + hours * 3600000, since: now };
@@ -294,15 +296,15 @@ dialog.live .lv-pin { flex: none; }
     }
     return out;
   }
-  window.addEventListener("tf:nearby", () => draw());
+  window.addEventListener("tf:nearby", () => { const n = groups.length; syncGroups(); if (!n && groups.length) poll(); draw(); });   // a Bluetooth group started now is polled too
   let pollT = 0, polling = false;
   // Groups another script added (nearby.js's Group with no signal writes the same list): read again before each use,
   // or a Bluetooth group started after the page opened was never polled nor offered (ADV bug hunt G3, 2026-12-17).
   function syncGroups() {
     try {
       const all = (ls.get("liveGroups", []) || []).filter((g) => g && CODE_RE.test(g.grp) && Date.now() - g.at < 24 * 3600000);
-      for (const g of all) if (!groups.some((x) => x.grp === g.grp)) groups.push(g);
-      groups = groups.slice(0, 5);
+      // (new ones first, as stored: a sixth group must not cut the one just added)
+      groups = [...all.filter((g) => !groups.some((x) => x.grp === g.grp)), ...groups].slice(0, 5);
     } catch {}   // before the list is set up (page still opening)
   }
   async function poll() {
@@ -569,7 +571,7 @@ dialog.live .lv-pin { flex: none; }
         <div class="lv-row"><div><label for="lvDue">Back by</label><select id="lvDue"><option value="0">Not set</option>${[60, 120, 180, 240, 360, 480].map((m) => `<option value="${m}">${clock(Date.now() + m * 60000)} (${m / 60} h)</option>`).join("")}</select></div>
         <div><label for="lvHours">Stop sharing after</label><select id="lvHours"><option value="2">2 hours</option><option value="4">4 hours</option><option value="8">8 hours</option><option value="12" selected>12 hours</option><option value="24">All day (24 h)</option></select></div></div>
         <p class="lv-note">With a "Back by" time, they see "Overdue" in red if you're not back.</p>
-        ${friendGrp ? `<button type="button" class="lv-go" data-a="start" data-grp="${esc(friendGrp.grp)}">${R ? "Join the group ride" : "📡 Share mine with them too"}</button><button type="button" class="lv-btn" style="width:100%;margin-top:8px" data-a="start">${R ? "Start my own group ride" : "Start my own share"}</button>`
+        ${friendGrp ? `<button type="button" class="lv-go" data-a="start" data-grp="${esc(friendGrp.grp)}">${R ? "Join the group ride" : "📡 Share mine with them too"}</button><button type="button" class="lv-btn" style="width:100%;margin-top:8px" data-a="start" data-own="1">${R ? "Start my own group ride" : "Start my own share"}</button>`
           : `<button type="button" class="lv-go" data-a="start">${R ? "Start a group ride" : "📡 Start sharing"}</button>`}
         ${R ? nearbyBtn() : ""}
         ${groups.length ? `<p class="lv-note" style="margin-top:12px"><button type="button" class="lv-btn" data-a="forget">Stop showing friends' locations</button></p>` : ""}`;
@@ -587,7 +589,8 @@ dialog.live .lv-pin { flex: none; }
     if (a === "close") dlg.close();
     else if (a === "start") {
       if (!navigator.geolocation) { sendErr = "This browser can't share its location."; return; }
-      start({ name: dlg.querySelector("#lvName").value, dueMin: +dlg.querySelector("#lvDue").value, hours: +dlg.querySelector("#lvHours").value, grp: b.dataset.grp });
+      // a group ride takes the Bluetooth group's code; a private share or "Start my own" never does (review, 2026-12-17)
+      start({ name: dlg.querySelector("#lvName").value, dueMin: +dlg.querySelector("#lvDue").value, hours: +dlg.querySelector("#lvHours").value, grp: b.dataset.grp, bt: ride() && !b.dataset.own });
       render(true);
     } else if (a === "stop") stop();
     else if (a === "meet") setMeet(true);

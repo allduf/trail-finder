@@ -289,9 +289,13 @@ body.go-picking .leaflet-container { cursor: crosshair; }
   const motoMode = () => modeOf().k === "moto";
   const motoNote = () => (motoMode() ? `<p class="go-sub">Not checked for forest road closures, locked gates or no-motor areas: Plan a route checks those.</p>${window.tfRiskLine ? window.tfRiskLine() : ""}` : "");
   async function replan() {
-    if (motoMode() && window.tfRiskOk && !(await window.tfRiskOk("route"))) { close(); return; }
     const my = ++st.seq;
     render();
+    if (motoMode() && window.tfRiskOk && !(await window.tfRiskOk("route"))) {
+      if (my !== st.seq) return;
+      st.busy = false; st.route = null; st.err = "Moto directions wait on the route note. Pick another way to travel, or Other maps."; draw(true); render(); return;
+    }
+    if (my !== st.seq) return;
     if (st.stops[0].me && !st.stops[0].ll) {
       st.busy = true; render();
       st.here = st.here || (await locate());
