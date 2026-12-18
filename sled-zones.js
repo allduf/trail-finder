@@ -43,7 +43,7 @@
   const PLAN = "https://catalogue.data.gov.bc.ca/dataset/5d859a89-f173-4006-82f9-16254de2c1fc";
   const CW = "https://catalogue.data.gov.bc.ca/dataset/bc57faf7-23e4-43fe-918a-e999936dbafa";
   const CW_INFO = "https://www2.gov.bc.ca/gov/content/environment/air-land-water/water/drinking-water/source-water/source-water-protection/community-watersheds";
-  const C = { closed: "#e03131", off: "#868e96", ws: "#0b7285", part: "#7048e8", park: "#862e9c" };   // dark cyan: not the ski touring blue
+  const C = { closed: "#e03131", off: "#868e96", ws: "#0b7285", part: "#7048e8", park: "#9a5a1f" };   // dark cyan: not the ski touring blue. park: brown, not the snowshoe purple (alex 2026-12-18, N14)
   // Parks: dark purple, never the snowmobile trails' and clubs' magenta (#c2255c, winter.js): a park's dashed edge read
   // like a sled trail (2026-12-16 hunt Q1, alex chose "own colour (dark purple)"). The phone test checks they differ.
   const REG = "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/18_2024";

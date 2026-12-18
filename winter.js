@@ -2561,11 +2561,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // The numbers are always shown (alex 2026-12-01, Skiing review: "no warning signs" read close to an all-clear on a
   // day Avalanche Canada expected up to 20 cm), each sentence its own piece for the French.
   const fzTxt = (m) => (m < 50 ? "low" : fmtM(m));
-  function signsHtml(a, ele) {
+  // o.noSnow: This spot has its own Snow box, so the new-snow numbers show there only (alex's pick 2026-12-18, N15).
+  function signsHtml(a, ele, o = {}) {
     if (!a) return "";
     const c = (v) => (Number.isFinite(v) ? uCm(v) : "–"), fzOk = Number.isFinite(a.fzNow) && Number.isFinite(a.fzMax), fz = fzOk ? fzTxt(a.fzNow) : "", fzMax = fzOk ? fzTxt(a.fzMax) : "";
     return `${a.signs.length ? `<ul class="sk-signs">${a.signs.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join("")}</ul>` : ""}
-      <p class="sk-note"><span>Weather models at ${fmtM(ele)}: ${c(a.snow24)} of new snow in the last day, ${c(a.snow72)} in 3 days, about ${c(a.next24)} in the next day, wind up to ${Number.isFinite(a.maxW) ? uKmh(a.maxW) : "–"} in the last day and the next 12 hours.</span>
+      <p class="sk-note"><span>Weather models at ${fmtM(ele)}: ${o.noSnow ? "" : `${c(a.snow24)} of new snow in the last day, ${c(a.snow72)} in 3 days, about ${c(a.next24)} in the next day, `}wind up to ${Number.isFinite(a.maxW) ? uKmh(a.maxW) : "–"} in the last day and the next 12 hours.</span>
       ${!fzOk ? "" : `<span>${fz === fzMax ? (a.fzMax < 50 ? "Freezing level at the valley floor or lower, now and in the next day." : `Freezing level about ${fz} now and in the next day.`) : a.fzNow < 50 ? `Freezing level now at the valley floor or lower, up to ${fzMax} in the next day.` : `Freezing level now about ${fz}, up to ${fzMax} in the next day.`}</span>`}
       <span>Estimates: the models can miss what's happening on the slope, so check the avalanche forecast too.</span></p>`;
   }
@@ -4782,7 +4783,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     let html = `<h4>Snow at ${fmtM(g.e)}</h4>
       <p class="sk-snowlbl">❄ Fell in the last</p><div class="sk-stats sk-stats3">${past.map((v, k) => box(v, LBL[k])).join("")}</div>
       <p class="sk-snowlbl">🌨 Forecast, next</p><div class="sk-stats sk-stats3">${next.map((v, k) => box(v, LBL[k])).join("")}</div>
-      <p class="sk-note" id="skSpotLayer"></p>`;
+`;
     if (aw.lee && g.slope >= 20 && aw.lee.includes(g.asp)) html += `<div class="sk-warn"><b>⚠ Wind loaded:</b> this slope faces ${ASPECT_NAME[g.asp]}, downwind of the ${uKmh(aw.maxW)} wind with snow to move. Wind slabs may have formed (weather model estimate).</div>`;
     // Day by day: snow, rain, high / low and wind, the 7 days before today and today plus the 6 after.
     let t0 = dd.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: w.timezone }));
@@ -4807,27 +4808,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <p>Now <b>${wic(w.current.weather_code ?? dd.weather_code[t0])} ${uC(w.current.temperature_2m)}</b> · wind ${uKmh(wind || 0)} from the ${wdir}</p>
       ${strip("Next 7 days", t0, t0 + 7)}${strip("Last 7 days", t0 - 7, t0)}
       <p class="sk-note">${IMP() ? "Snow and rain in inches, wind in mph" : "Snow in cm, rain in mm, wind in km/h"} (strongest of the day, and where it comes from). Weather through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> and the models named below, at this spot's height. Snow and rain split by Environment Canada's snow level where it has one, else by the freezing level. All estimates.</p>${wxNote(w)}`;
-    html += `<h5>Avalanche weather</h5>${signsHtml(aw, g.e)}`;
+    html += `<h5>Avalanche weather</h5>${signsHtml(aw, g.e, { noSnow: true })}`;
     return html;
-  }
-  // What the New snow and Snow forecast map layers show at this spot's height (same grid, blend and split as their
-  // tiles), so the card can say why its numbers differ when they do: the map blends the forecast points around (7-11 km
-  // apart), the card is the forecast for this very spot.
-  async function spotLayerNote(lat, lon, w, g) {
-    const s = snowStep(11), fi = lat / s, fj = lon / s, i = Math.floor(fi), j = Math.floor(fj), ty = fi - i, tx = fj - j;
-    const v = await Promise.all([[i, j], [i, j + 1], [i + 1, j], [i + 1, j + 1]].map(([a, b]) => snowPoint(s, a, b)));
-    if (v.some((x) => !x || x.err)) return "";
-    const ws = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty];
-    const mix = (span) => v.reduce((t, p, k) => t + atHeight(snowTable(p, span), g.e)[0] * ws[k], 0);
-    const aw = avyWeather(w, g.e), h = w.hourly;
-    if (!aw) return "";
-    let i0 = h.time.findIndex((t) => t > w.current.time) - 1;
-    if (i0 < 0) i0 = h.time.length - 1;
-    let n72 = 0;
-    for (let q = i0 + 1; q <= Math.min(h.time.length - 1, i0 + 72); q++) n72 += h.snowfall[q] || 0;
-    const f = mix("f"), nx = mix("n");
-    if (Math.abs(f - aw.snow24) < 3 && Math.abs(nx - n72) < 3) return "";
-    return `The map's New snow and Snow forecast colours at ${fmtM(g.e)} here: ${uCm(f)} in the last 24 h, ${uCm(nx)} in the next 3 days. The map blends the forecast points around (${IMP() ? "4 to 7 mi" : "7 to 11 km"} apart), this card is the forecast for this spot.`;
   }
   // The closest route on the map (within 3 km), hut (within 10 km) and snow station (within 30 km).
   function spotNearHtml(lat, lon) {
@@ -4933,7 +4915,6 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!live()) return;
     weather(lat, lon, g.e).then((w) => {
       fill("skSpotSnow", spotSnowHtml(w, g));
-      spotLayerNote(lat, lon, w, g).then((t) => { if (t) fill("skSpotLayer", t); }, () => {});
     }, (e) => fill("skSpotSnow", `<p class="sk-note">Couldn't load the weather here. Check your connection and try again.</p>`));
   }
   // The spot's slope, aspect, height and terrain estimate, with what they mean (the top of This spot).
@@ -6773,7 +6754,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const cm = SNOW_CM.map(([v, c], i) => [c, (imp ? inch(v, 2.54) : String(v)) + (i === SNOW_CM.length - 1 ? "+" : "")]);
       const mm = [[LOW, imp ? `<${inch(1, 25.4)}` : "<1"], [MIX, "mix"], ...RAIN_MM.map(([v, c], i) => [c, (imp ? inch(v, 25.4) : String(v)) + (i === RAIN_MM.length - 1 ? "+" : "")])];
       const src = `<span class="bt">${window.tfWx && window.tfWx.withModels ? "Estimate: middle of 3 models" : "Estimate: one model"} <span style="white-space:nowrap">(Open-Meteo)</span></span></button>`;
-      const snowBars = (snow, rain) => out.push(bar(imp ? snow.replace("(cm)", "(in)") : snow, cm).replace("</button>", src), bar(imp ? rain.replace("(mm)", "(in)") : rain, mm));
+      // Why This spot's Snow box can differ from the colours (alex's pick 2026-12-18, N15: moved here from This spot), once.
+      // Only from zoom 9, where the snow tiles' points are 0.1° apart (snowStep); zoomed out they are far coarser.
+      let blend = map.getZoom() < 9 ? "" : `<span class="bt">The map blends forecast points ${imp ? "4 to 7 mi" : "7 to 11 km"} apart; This spot shows the forecast for the spot itself.</span>`;
+      const snowBars = (snow, rain) => { out.push(bar(imp ? snow.replace("(cm)", "(in)") : snow, cm).replace("</button>", src.replace("</button>", blend + "</button>")), bar(imp ? rain.replace("(mm)", "(in)") : rain, mm)); blend = ""; };
       if (shown.has("fresh")) snowBars("New snow, last 24 h (cm)", "Rain instead, last 24 h (mm)");
       if (shown.has("snowfc1")) snowBars("Snow forecast, next 24 h (cm)", "Rain instead, next 24 h (mm)");
       if (shown.has("snowfc2")) snowBars("Snow forecast, next 2 days (cm)", "Rain instead, next 2 days (mm)");
