@@ -119,11 +119,24 @@ ul.ps-hits:empty { display: none; }
     const k = (mapJp ? "jp:" : "") + q.toLowerCase();
     if (cache.has(k)) return cache.get(k);
     const p = (async () => {
-      let hits = await nominatim(q, b).catch(() => null);
-      if (!hits || !hits.some((h) => home(h))) {
-        const more = await photon(q, c).catch(() => null);
-        if (!hits && !more) throw new Error("offline");
-        hits = [...(hits || []), ...(more || [])];
+      const find = async (q) => {
+        let hits = await nominatim(q, b).catch(() => null);
+        if (!hits || !hits.some((h) => home(h))) {
+          const more = await photon(q, c).catch(() => null);
+          if (!hits && !more) throw new Error("offline");
+          hits = [...(hits || []), ...(more || [])];
+        }
+        return hits;
+      };
+      let hits = await find(q);
+      // No place in the map's own country: asked once more with the place's name alone, before words about what to see
+      // there (Skiing bug hunt 2026-12-17, N8: "Revelstoke lift status" from Whistler flew to a "Revelstoke" in Boise, Idaho).
+      // Only those words at the end, and only a home place named just that ("Mount Snow" in Vermont is never cut to a
+      // "Mount" nearby); the first hits stay in the list after it (review of the hunt).
+      const bare = q.replace(/(?:\s+(?:lifts?|status|conditions?|weather|snow|avalanche|forecast|report|webcams?|cams?|parking|trails?|runs?|map|today))+\s*$/i, "").trim();
+      if (!hits.some((h) => home(h)) && bare && bare !== q) {
+        const again = await find(bare).catch(() => null), same = (h) => home(h) && String(h.name || "").toLowerCase() === bare.toLowerCase();
+        if (again && again.some(same)) hits = [...again.filter(same), ...hits];
       }
       const kept = [];
       // Places taken off by hand (hidden-places.js: Tom's Hut) aren't found either.

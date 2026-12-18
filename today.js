@@ -76,6 +76,7 @@
 .tdy .tdy-hd > b { font-size: 1rem; }
 .tdy .tdy-sum { color: var(--muted); font-size: .82rem; line-height: 1.35; }
 .tdy .tdy-sum b { color: var(--fg); font-weight: 700; }
+.tdy .tdy-sum .tdy-src { display: block; margin-top: 2px; font-size: .76rem; }
 .tdy.open:not(.sum-only) .tdy-sum { display: none; }
 .tdy .tdy-chev { flex: none; transition: transform .15s; color: var(--muted); }
 .tdy.open .tdy-chev { transform: rotate(180deg); }
@@ -199,6 +200,7 @@
   const NONE = {
     area: "No avalanche forecast covers this spot, so no danger rating is shown. That says nothing about the avalanche danger here.",
     forecast: "Avalanche Canada has no rating for today here, so none is shown.",
+    later: "Avalanche Canada's forecast here is now for the next day, so no rating is shown for today.",
     old: "The last avalanche forecast here has run out, so no rating is shown. Check avalanche.ca.",
     early: "Avalanche Canada's early season bulletin here gives no danger rating.",
     load: "The avalanche forecast didn't load, so no rating is shown. Check avalanche.ca.",
@@ -207,6 +209,7 @@
   // In Japan the ratings are the Japan Avalanche Network's (winter.js avyToday jp), never Avalanche Canada's (2026-12-11).
   const NONE_JP = {
     forecast: "The Japan Avalanche Network has no rating for today here, so none is shown.",
+    later: "The Japan Avalanche Network's bulletin here is now for the next day, so no rating is shown for today.",
     old: "The last avalanche bulletin here has run out, so no rating is shown. Check nadare.jp.",
     early: "The Japan Avalanche Network gives no danger rating here today.",
     load: "The avalanche bulletin didn't load, so no rating is shown. Check nadare.jp.",
@@ -409,7 +412,10 @@
     // The short line under the title: two or three of the same numbers as the top of the card, each with its name
     // (a number the weather didn't give is left out).
     const brief = wx[0] && S.brief ? S.brief(wx[0], up).filter((p) => p && p[1] != null && p[1] !== "" && !/^[–\s/°CF]*$/.test(p[1])) : [];
-    q(".tdy-sum").innerHTML = err ? `<span>${esc(err)}</span>` : brief.length ? brief.map(([k2, v]) => `<span><span>${esc(k2)}</span>: <b>${esc(v)}</b></span>`).join(" · ") : `<span>${esc(W.near)}</span>`;
+    // Where the numbers are for, that they are a model estimate and when they were read, on the short line itself (rule 9;
+    // Skiing bug hunt 2026-12-17, N11: after a search to Tremblant the line kept Whistler's numbers with nothing saying so).
+    const srcTxt = `${from.how === "you" ? "Where you are" : "Middle of the map"}: weather models' estimate, read ${new Date(c.at).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" })}`;
+    q(".tdy-sum").innerHTML = err ? `<span>${esc(err)}</span>` : brief.length ? brief.map(([k2, v]) => `<span><span>${esc(k2)}</span>: <b>${esc(v)}</b></span>`).join(" · ") + ` <small class="tdy-src"><span>${esc(srcTxt)}</span></small>` : `<span>${esc(W.near)}</span>`;
     if (!full) return;   // the lists fill when the card opens
     let k = 1;
     const nearS = S.near.map((x) => (x.ll ? wx[k++] : null)), savedS = S.saved.map(() => wx[k++]);
