@@ -24,8 +24,20 @@
   const drawData = () => JSON.stringify({
     online: navigator.onLine,
     noSignal: t("No signal: the saved map"),
-    areas: load().map((a) => ({ box: a.box, label: `${a.missing ? "\u26A0\uFE0E" : "✓"} ${t("Saved")}: ${a.name}` })),
+    areas: areasOut(load()),
   });
+  // One name line per spot, as on the page (offline.js labels; offline test 2026-12-18: the same square saved in two
+  // sports wrote both names on top of each other): the first area there carries every name, the others none (an empty
+  // label draws no name in NativeOffline, iPhone and Android).
+  function areasOut(list) {
+    const first = new Map();
+    for (const a of list) {
+      const k = `${a.box[2].toFixed(3)},${((a.box[1] + a.box[3]) / 2).toFixed(3)}`, f = first.get(k);
+      if (f) { if (!f.names.includes(a.name)) f.names.push(a.name); f.missing = f.missing || !!a.missing; } else first.set(k, { a, names: [a.name], missing: !!a.missing });
+    }
+    const lead = new Map([...first.values()].map((f) => [f.a, f]));
+    return list.map((a) => { const f = lead.get(a); return { box: a.box, label: f ? `${f.missing ? "\u26A0\uFE0E" : "✓"} ${t("Saved")}: ${f.names.join(", ")}` : "" }; });
+  }
   const N = () => window.tfNative;
   if (N() && N().addLayer) N().addLayer("offline", drawData);
   const redraw = () => { if (N() && N().send) N().send("offline"); };
