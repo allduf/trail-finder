@@ -85,14 +85,6 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     fs.forEach((f) => { if (f && f.v === 1) { const at = Date.parse(f.builtAt) || null; out.fires.push(...(f.fires || []).map((x) => ({ ...x, at }))); out.evac.push(...(f.evac || []).map((x) => ({ ...x, at }))); } });
     return out;
   }));
-  // Your location: the dot on the map if it's there, a quick fix, else the middle of the map.
-  function whereFrom() {
-    const ll = T.you();
-    if (ll) return Promise.resolve({ c: [ll.lat, ll.lng], you: true });
-    const mid = () => { const m = T.center(); return { c: [m.lat, m.lng], you: false }; };
-    if (!navigator.geolocation) return Promise.resolve(mid());
-    return new Promise((ok) => navigator.geolocation.getCurrentPosition((p) => ok({ c: [p.coords.latitude, p.coords.longitude], you: true }), () => ok(mid()), { timeout: 8000, maximumAge: 600000 }));
-  }
   // The nearest point of a zone's box, to pick the zones within reach.
   const zoneKm = (z, c) => { const b = z.bounds; return kmTo(c, [Math.max(b.getSouth(), Math.min(b.getNorth(), c[0])), Math.max(b.getWest(), Math.min(b.getEast(), c[1]))]); };
 
@@ -100,19 +92,32 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   // auto: the once-a-day open when the app starts (today.js): only the trails within AUTO_KM, so a daily open on a weak
   // signal doesn't pull the neighbouring towns' trail files (Squamish and Pemberton from Whistler, ~2.5 MB). Tapping
   // Where to ride today later still looks within NEAR_KM.
-  async function open(opts) {
+  // Where from: the dot on the map if it's there, else the middle of the map at once, and the phone's own fix when it
+  // comes. The card showed only "Finding where you are…" for up to 8 s on a slow fix (MTB bug hunt pass 5, 2026-12-18,
+  // B8; rule 5). A fix within 1 km of what is drawn changes the line only: no redraw, nothing jumps.
+  const fromLine = (from, km) => { $("tdFrom").textContent = `${from.you ? "From where you are" : from.wait ? "From the middle of the map while your location is found" : "From the middle of the map (location not shared)"}, within ${km} km. Loam is an estimate from Open-Meteo soil moisture, not a trail report.`; };
+  let shown = null;
+  function open(opts) {
     const km = lastKm = opts && opts.auto ? AUTO_KM : NEAR_KM;
     if (!dlg.open) { try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); } }
+    const ll = T.you(), m = T.center(), first = ll ? { c: [ll.lat, ll.lng], you: true } : { c: [m.lat, m.lng], you: false, wait: !!navigator.geolocation };
+    const done = draw(first, km);
+    if (first.wait) navigator.geolocation.getCurrentPosition((p) => {
+      if (!dlg.open || shown !== first) return;
+      const c = [p.coords.latitude, p.coords.longitude];
+      if (kmTo(c, first.c) < 1) { first.you = true; fromLine(first, km); } else draw({ c, you: true }, km);
+    }, () => { if (dlg.open && shown === first) { first.wait = false; fromLine(first, km); } }, { timeout: 8000, maximumAge: 600000 });
+    return done;
+  }
+  async function draw(from, km) {
     const my = ++token;
-    $("tdFrom").textContent = "Finding where you are…";
+    shown = from;
+    fromLine(from, km);
     $("tdGo").innerHTML = `<li class="td-wait">Checking the loam…</li>`;
     $("tdAreas").innerHTML = `<li class="td-wait">Loading…</li>`;
-    const from = await whereFrom();
-    if (my !== token) return;
     // Home zones, and anywhere else in Canada the map chunks around you (Bromont, Mont-Sainte-Anne...).
     const zs = T.zonesNear ? await T.zonesNear(from.c, km) : T.zones.filter((z) => zoneKm(z, from.c) <= km);
     if (my !== token) return;
-    $("tdFrom").textContent = `${from.you ? "From where you are" : "From the middle of the map (location not shared)"}, within ${km} km. Loam is an estimate from Open-Meteo soil moisture, not a trail report.`;
     if (!zs.length) {
       $("tdGo").innerHTML = `<li class="td-wait">No trails within ${km} km. Move the map to a riding town and try again.</li>`;
       $("tdAreas").innerHTML = "";
@@ -138,12 +143,18 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     // Closed now (mapped, RMOW winter, park reports): never "Go ride" or prime (MTB bug hunt 2026-12-15, H1).
     const CN = window.tfClosures && window.tfClosures.closedNow;
     const closedP = CN ? Promise.all(trails.map((t) => CN(t, 600).catch(() => null))) : Promise.resolve(trails.map(() => null));
-    const [vals, soon, snow, frozen, closed] = await Promise.all([window.tfLoamAt ? window.tfLoamAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
+    // A first look from the ready-made file (data/loam-now.json, up to 26 h old) is read again: the second read waits for
+    // the live values, and the card is drawn again with them. It stopped at the file's "Ground likely frozen now"
+    // before (MTB bug hunt pass 5, 2026-12-18, B4; rule 9).
+    const closed = await closedP;
+    if (my !== token) return;
+    const read = async () => {
+    const [vals, soon, snow, frozen] = await Promise.all([window.tfLoamAt ? window.tfLoamAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfLoamSoon ? window.tfLoamSoon(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfSnowAt ? window.tfSnowAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfFrostAt ? window.tfFrostAt(pts).catch(() => pts.map(() => null))
-        : window.tfFrozenAt ? window.tfFrozenAt(pts).then((a) => a.map((x) => (x ? 2 : 0))).catch(() => pts.map(() => null)) : pts.map(() => null), closedP]);
-    if (my !== token) return;
+        : window.tfFrozenAt ? window.tfFrozenAt(pts).then((a) => a.map((x) => (x ? 2 : 0))).catch(() => pts.map(() => null)) : pts.map(() => null)]);
+    if (my !== token) return false;
     // Snow on the ground (5 cm or more): not prime loam, whatever the soil under it reads.
     // Frozen ground (soil surface at or below 0°C, an estimate): not prime loam either.
     trails.forEach((t, i) => { t.snow = snow[i] >= (window.tfSnowCm || 5) ? snow[i] : 0; t.frozen = !t.snow && frozen[i] === 2; t.icy = !t.snow && frozen[i] === 1; t.v = vals[i]; t.closed = closed[i] || null; t.prime = isPrime(t.v) && !t.snow && !t.frozen && !t.closed; t.soon = t.prime || t.closed ? null : soon[i]; });
@@ -156,6 +167,9 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     // (alex 2026-12-12: never the same information twice on one screen).
     const noneRead = goNoLoam;   // renderGo said the loam couldn't be read
     areas.filter((a) => a.el).forEach((a) => fillLoam(a, noneRead));
+    return trails.some((t) => t.asOf);
+    };
+    if (await read()) await read();
   }
 
   let goNoLoam = false;   // the Go list says "Couldn't read the loam" (each area then doesn't say it again)
@@ -227,7 +241,11 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const blocked = mid == null && all.length ? (snowed.length >= frozen.length ? "Likely under snow" : "Ground likely frozen") : null;
     const loam = blocked ? `${blocked}${soonDay ? ` · <b>likely prime ${esc(soonDay.day)}</b>` : ""}` : mid == null ? "Loam not available" : prime.length ? `<b>${prime.length} of ${all.length} trails likely in prime loam</b> · middle ${mid}`
       : `${level(mid)[1]} · Loam ${mid}${soonDay ? ` · <b>likely prime ${esc(soonDay.day)}</b>` : ""}`;
-    const n = a.trails.length, s = n > 1 ? "s" : "";
+    // "The trail" for an area of one: "All trail likely under snow" (pass 5, B14).
+    const n = a.trails.length, who = (k) => (n === 1 ? "The trail:" : `${k === n ? "All" : `${k} of ${n}`} trails`);
+    // Snow or frozen ground still from the ready-made file says when it was read, and not "now" (pass 5, B4): the
+    // oldest reading among those trails. Environment Canada's snow analysis is read fresh, not from the file.
+    const fileAt = (ts) => { const t = Math.min(...ts.map((x) => x.asOf || Infinity)); return t < Infinity ? readAt(t) : ""; };
     const lo = a.el.querySelector(".td-loam");
     // Readings still from the ready-made file say how old they are (MTB bug hunt M4): the oldest one in the area.
     const asOf = !blocked && mid != null ? Math.min(...read.map((t) => t.asOf || Infinity)) : Infinity;
@@ -237,15 +255,16 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const sn = a.el.querySelector(".td-snow"), fr = a.el.querySelector(".td-frozen"), icy = a.el.querySelector(".td-icy"), icyN = a.trails.filter((t) => t.icy).length;
     sn.hidden = !snowed.length;
     // The snowflake as a line drawing (line-icons.js), and where the number comes from.
-    if (snowed.length) sn.innerHTML = `${window.tfLineName ? window.tfLineName("snow", 14) : ""} ${snowed.length === n ? "All" : `${snowed.length} of ${n}`} trail${s} likely under snow (up to about ${Math.max(...snowed.map((t) => t.snow))} cm, ${snowed.every((t) => t.snowSrc === "ec") ? "Environment Canada snow analysis" : "Open-Meteo snow depth"}, an estimate)`;
+    const snAt = fileAt(snowed.filter((t) => t.snowSrc !== "ec")), frAt = fileAt(frozen);
+    if (snowed.length) sn.innerHTML = `${window.tfLineName ? window.tfLineName("snow", 14) : ""} ${who(snowed.length)} likely under snow (up to about ${Math.max(...snowed.map((t) => t.snow))} cm, ${snowed.every((t) => t.snowSrc === "ec") ? "Environment Canada snow analysis" : "Open-Meteo snow depth"}, an estimate${snAt ? `, as of ${esc(snAt)}` : ""})`;
     // Froze overnight, above 0°C now: roots, rocks and wet spots may be icy (alex 2026-11-20, Whistler: "no snow on the
     // ground but it might be icy").
     if (icy) {
       icy.hidden = !icyN;
-      if (icyN) icy.textContent = `${icyN === n ? "All" : `${icyN} of ${n}`} trail${s}: ground likely froze overnight, so it may be icy in spots (soil temperature estimate)`;
+      if (icyN) icy.textContent = `${who(icyN).replace(/:$/, "")}: ground likely froze overnight, so it may be icy in spots (soil temperature estimate)`;
     }
     fr.hidden = !frozen.length;
-    if (frozen.length) fr.textContent = `${frozen.length === n ? "All" : `${frozen.length} of ${n}`} trail${s}: ground likely frozen now (soil temperature estimate)`;
+    if (frozen.length) fr.textContent = `${who(frozen.length).replace(/:$/, "")}: ground likely frozen ${frAt ? `as of ${frAt}` : "now"} (soil temperature estimate)`;
   }
 
   // Rider reports from the last week, per area: how many, the latest, trees down.
@@ -280,15 +299,26 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
 
   // Closures and warnings from the land managers within the area (closures.js): Alberta Parks closed trails, BC Parks
   // advisories, Parks Canada bulletins.
+  // Each line says whose notice it is and its date, newest first (closures.js near): "BC Parks, Dec 10", or when our
+  // list last read an agency that dates nothing (MTB bug hunt pass 5, 2026-12-18, B2; rule 9). A read that failed says
+  // so once, on the first area, instead of showing no closures.
   async function addClosures(areas, my) {
     if (!window.tfClosures) return;
+    let said = false;
+    const seen = new Set();
     for (const a of areas.filter((x) => x.el)) {
-      const list = await window.tfClosures.near(a.c, CLOSE_KM).catch(() => []);
+      const all = await window.tfClosures.near(a.c, CLOSE_KM).catch(() => Object.assign([], { failed: true }));
       if (my !== token) return;
       const p = a.el.querySelector(".td-close");
-      if (!p || !list.length) continue;
-      const bad = list.filter((x) => x.bad);
-      p.innerHTML = `<span class="${bad.length ? "td-warn" : ""}">🚧 ${list.length} closure${list.length > 1 ? "s" : ""} or warning${list.length > 1 ? "s" : ""}:</span> ${list.slice(0, 3).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.text)}</a>`).join(" · ")}${list.length > 3 ? ` <small>and ${list.length - 3} more (Closures and warnings layer)</small>` : ""}`;
+      if (!p) continue;
+      if (all.failed) { if (!said) p.innerHTML = `<small>Closures and warnings couldn't be checked right now.</small>`; said = true; continue; }
+      // A notice that covers two areas is listed once, under the first (nearest) of them (alex 2026-12-12: never the
+      // same information twice on one screen).
+      const list = all.filter((x) => !seen.has(x.src + x.text));
+      list.forEach((x) => seen.add(x.src + x.text));
+      if (!list.length) continue;
+      const bad = list.filter((x) => x.bad), by = (x) => [x.src, x.date || (x.at ? `checked ${x.at}` : "")].filter(Boolean).join(", ");
+      p.innerHTML = `<span class="${bad.length ? "td-warn" : ""}">🚧 ${list.length} closure${list.length > 1 ? "s" : ""} or warning${list.length > 1 ? "s" : ""}:</span> ${list.slice(0, 3).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.text)}</a>${by(x) ? ` <small>(${esc(by(x))})</small>` : ""}`).join(" · ")}${list.length > 3 ? ` <small>and ${list.length - 3} more (Closures and warnings layer)</small>` : ""}`;
     }
   }
 

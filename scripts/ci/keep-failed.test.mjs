@@ -4,7 +4,7 @@
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { keepFailed } from "./keep-failed.mjs";
+import { keepFailed, sourcesOf } from "./keep-failed.mjs";
 
 const problems = [];
 const dir = mkdtempSync(join(tmpdir(), "keep-"));
@@ -35,6 +35,14 @@ let stopped = false;
 try { await keepFailed(empty, "https://example.invalid/", ["kam"], notFound); } catch { stopped = true; }
 if (!stopped) problems.push("with the last files answering \"not found\", the run went on and would publish without the failed source");
 
+// 4. A job that writes two sources (MTB bug hunt pass 5, 2026-12-18: the Columbia Shuswap job writes csrd and csrd2, and
+// only csrd's 325 lines were kept when it failed; csrd2's 1,230 were dropped for the week): both keep their last lines.
+writeFileSync(join(dir, "50_-120.5.json"), JSON.stringify({ lines: [[1, "csrd", "A", "", []], [2, "csrd2", "B", "", []], [3, "csrd2", "C", "", []], [1, "qc", "D", "", []]] }));
+const both = sourcesOf(["csrd", "kam"], { csrd: ["csrd", "csrd2"] });
+if (both.join() !== "csrd,csrd2,kam") problems.push(`the sources of the failed jobs csrd and kam are ${both.join(", ")} (expected csrd, csrd2, kam)`);
+const d = await keepFailed(dir, "https://example.invalid/", sourcesOf(["csrd"], { csrd: ["csrd", "csrd2"] }), notFound);
+if (d.n !== 3) problems.push(`with the Columbia Shuswap job failed, kept ${d.n} lines (expected csrd's 1 and csrd2's 2)`);
+
 rmSync(dir, { recursive: true, force: true }); rmSync(empty, { recursive: true, force: true });
 if (problems.length) { console.error("✗ A failed source keeps its last lines\n    " + problems.join("\n    ")); process.exit(1); }
-console.log("✓ A failed source keeps its last lines (5 cases)");
+console.log("✓ A failed source keeps its last lines (7 cases)");

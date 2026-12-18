@@ -18,9 +18,13 @@
     return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
   }
   // Climb and descent from heights, in 4 m steps so GPS noise doesn't add up.
-  function upDown(alts) {
+  // cuts: a Set of indexes in alts that start a new piece after Pause. The height gained or lost while paused (a lift,
+  // a shuttle, a drive) is not climbing: 2 km flat at 600 m, Pause, on again at 1,100 m gave 500 m of climb (MTB bug
+  // hunt pass 5, 2026-12-18, D6).
+  function upDown(alts, cuts) {
     let up = 0, down = 0, ref = null;
-    alts.forEach((a) => {
+    alts.forEach((a, i) => {
+      if (cuts && cuts.has(i)) ref = null;
       if (a == null) return;
       if (ref == null) ref = a;
       else if (a - ref >= CLIMB_STEP_M) { up += a - ref; ref = a; }
@@ -50,8 +54,16 @@
       for (let k = j + 1; k <= i; k++) if (brk.has(k)) { cross = true; break; }
       if (!cross) max = Math.max(max, (cum[i] - cum[j]) / dt);
     }
-    const real = pts.filter((p) => !p[5]), withAlt = real.filter((p) => p[2] != null).length;
-    const ud = real.length > 1 && withAlt >= real.length / 2 ? upDown(real.map((p) => p[2])) : null;
+    const real = [], cuts = new Set();
+    let cut = false, withAlt = 0;
+    pts.forEach((p, i) => {
+      if (brk.has(i)) cut = true;                           // a filled point right after Pause: the cut waits for a real one
+      if (p[5]) return;
+      if (cut && real.length) cuts.add(real.length);
+      cut = false; real.push(p[2]);
+      if (p[2] != null) withAlt++;
+    });
+    const ud = real.length > 1 && withAlt >= real.length / 2 ? upDown(real, cuts) : null;
     return { dist, moving, elapsed: Math.max(0, (end - start) / 1000), max: Math.min(max, MAX_SPEED_MS), climb: ud ? ud.up : null, descent: ud ? ud.down : null };
   }
 

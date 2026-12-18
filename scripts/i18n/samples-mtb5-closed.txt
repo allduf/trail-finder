@@ -1,0 +1,23 @@
+# MTB bug hunt pass 5 (2026-12-18), closures and conditions
+Trail closure · South Chilcotin Mountains Park · posted 2 sept. 2026 ||| Trail closure · South Chilcotin Mountains Park · publié le 2 sept. 2026
+, checked 9 h 12 ||| , vérifié à 9 h 12
+Parks Canada bulletins, checked 17 déc., 9 h 12 ||| Bulletins de Parcs Canada, vérifiés le 17 déc., 9 h 12
+(BC Parks, 10 déc.) ||| (BC Parks, 10 déc.)
+(Parks Canada, 9 nov.) ||| (Parcs Canada, 9 nov.)
+(Ontario Parks, checked 9 h 12) ||| (Parcs Ontario, vérifié à 9 h 12)
+closed (BC Parks) ||| fermé (BC Parks)
+partly closed (Alberta Parks) ||| partiellement fermé (Parcs Alberta)
+Left out, closed (BC Parks): Relay Creek Trail. ||| Laissé de côté, fermé (BC Parks) : Relay Creek Trail.
+Relay Creek Trail: closed (BC Parks). Not added. ||| Relay Creek Trail : fermé (BC Parks). Pas ajouté.
+From the middle of the map while your location is found, within 40 km. Loam is an estimate from Open-Meteo soil moisture, not a trail report. ||| Depuis le centre de la carte, le temps de trouver votre position, dans un rayon de 40 km. Le loam est une estimation tirée de l'humidité du sol d'Open-Meteo, pas un rapport de sentier.
+All trails likely under snow (up to about 12 cm, Open-Meteo snow depth, an estimate, as of 9 h 12) ||| Tous les sentiers probablement sous la neige (jusqu'à environ 12 cm, épaisseur de neige Open-Meteo, une estimation, en date de 9 h 12)
+The trail: likely under snow (up to about 12 cm, Open-Meteo snow depth, an estimate) ||| Le sentier : probablement sous la neige (jusqu'à environ 12 cm, épaisseur de neige Open-Meteo, une estimation)
+3 of 9 trails likely under snow (up to about 12 cm, Environment Canada snow analysis, an estimate) ||| 3 sentiers sur 9 probablement sous la neige (jusqu'à environ 12 cm, analyse de neige d'Environnement Canada, une estimation)
+The trail: ground likely frozen now (soil temperature estimate) ||| Le sentier : sol probablement gelé maintenant (estimation de la température du sol)
+All trails: ground likely frozen as of 17 déc., 21 h 10 (soil temperature estimate) ||| Tous les sentiers : sol probablement gelé en date du 17 déc., 21 h 10 (estimation de la température du sol)
+2 of 5 trails: ground likely frozen now (soil temperature estimate) ||| 2 sentiers sur 5 : sol probablement gelé maintenant (estimation de la température du sol)
+The trail: ground likely froze overnight, so it may be icy in spots (soil temperature estimate) ||| Le sentier : le sol a probablement gelé pendant la nuit, il peut donc être glacé par endroits (estimation de la température du sol)
+Likely prime loam tomorrow · 3 trails · Loam 45 to 50 ||| Loam probablement parfait demain · 3 sentiers · Loam 45 to 50
+On for this phone, but your latest changes didn't reach Trail Finder (no signal or the server is busy). Tap Save to try again. ||| Activé pour ce téléphone, mais vos derniers changements ne se sont pas rendus à Trail Finder (pas de signal ou le serveur est occupé). Touchez Enregistrer pour réessayer.
+Estimate: Environment Canada model (Open-Meteo), read 9 h 12 ||| Estimation : modèle d'Environnement Canada (Open-Meteo), lu à 9 h 12
+Estimate: Environment Canada RDPS model, read 17 déc., 9 h 12 ||| Estimation : modèle SRPD d'Environnement Canada, lu le 17 déc., 9 h 12

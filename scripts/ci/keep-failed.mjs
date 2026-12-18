@@ -4,6 +4,10 @@
 // where it used to publish the files without that source (the old address answered "not found", 2026-11-08 to 12-18).
 import { readFileSync, existsSync } from "node:fs";
 
+// The sources of the jobs that failed: a job writes the source of its own name unless `jobSources` lists others (the
+// Columbia Shuswap job writes csrd and csrd2; only csrd's lines were kept when it failed, 2026-12-18).
+export const sourcesOf = (jobs, jobSources = {}) => [...new Set(jobs.flatMap((id) => jobSources[id] || [id]))];
+
 export async function keepFailed(dir, site, failed, get) {
   const local = async (f) => JSON.parse(readFileSync(`${dir}/${f}`, "utf8"));
   // The lines of the sources in `want`, read with `read`: Map square -> lines.

@@ -9542,16 +9542,18 @@ async function pass4Check() {
       await page.waitForFunction(() => window.tfLeaflet && window.tfClosures, null, { timeout: 30_000 });
       await page.evaluate(() => { window.tfLeaflet.setView([50.1, -122.95], 12, { animate: false }); });
       const pins = () => page.evaluate(() => document.querySelectorAll(".cl-pin.rider").length);
-      let n = 0; for (let i = 0; i < 20 && !n; i++) { await wait(500); n = await pins(); }
-      if (!n) throw new Error("no rider report pin in MTB's closures layer");
+      // Up to 30 s (was 10) and the card's closing waited for (was a fixed 400 ms): on a busy runner this step failed
+      // twice on a text-only pull request, in a different place each time (2026-12-18).
+      await page.waitForFunction(() => document.querySelectorAll(".cl-pin.rider").length > 0, null, { timeout: 30_000 }).catch(() => {});
+      if (!(await pins())) throw new Error("no rider report pin in MTB's closures layer");
       const pop = await page.evaluate(() => { const m = document.querySelector(".cl-pin.rider"); (m.closest(".leaflet-marker-icon") || m).click(); return (document.querySelector(".cl-pop") || {}).textContent || ""; });
       if (/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(pop)) throw new Error("emoji in the rider report popup: " + pop.slice(0, 60));
       // Skiing bug hunt N29: the card stayed open, half under the map buttons, once a bottom tab brought the sheet up
       await page.locator('#tabbar [data-nav]:not([data-nav="map"])').first().click({ timeout: 5000 });
-      await wait(400);
+      await page.waitForFunction(() => !document.querySelector(".cl-pop"), null, { timeout: 5000 }).catch(() => {});
       if (await page.evaluate(() => !!document.querySelector(".cl-pop"))) throw new Error("the report's card stayed open after a bottom tab was tapped");
       await page.evaluate(() => { localStorage.setItem("tf:sport", JSON.stringify("ski")); window.dispatchEvent(new CustomEvent("tf:sport", { detail: "ski" })); });
-      await wait(800);
+      await page.waitForFunction(() => !document.querySelector(".cl-pin.rider"), null, { timeout: 5000 }).catch(() => {});
       if (await pins()) throw new Error("riders' MTB reports still on the map in Skiing");
     }, 0);
     await p.ctx.close();
@@ -10536,6 +10538,11 @@ for (const dev of DEVICES) {
     await mtbHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await pass4Check().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 4", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // MTB bug hunt pass 5 (2026-12-18): its steps live in scripts/mtb5/, one file per area.
+    for (const [file, fn] of [["closed", "pass5ClosedCheck"], ["card", "pass5CardCheck"], ["rides", "pass5RideCheck"]]) {
+      await import(`./mtb5/${file}-check.mjs`).then((m) => m[fn]({ phone, step, SITE, FAKE_ACCOUNT, wait, SPORTS, results }))
+        .catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 5: " + file, ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
     await huntFishHunt3Check().catch((e) => results.push({ sport: "huntfish", step: "Hunting and Fishing bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await advHunt4Check().catch((e) => results.push({ sport: "advhunt", step: "Adventure moto bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   }
