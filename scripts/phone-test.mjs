@@ -4229,11 +4229,14 @@ async function sportRun(sport, dev) {
         await page.locator('label:has-text("Snowmobile closures and watersheds")').first().click({ timeout: 5000 });
         await page.keyboard.press("Escape").catch(() => {});
       }
-      await page.evaluate(() => { const d = document.querySelector("dialog[open]"); if (d) d.close(); window.tfLeaflet.setView([52.05, -119.95], 11, { animate: false }); });
+      // Close any This spot left open by an earlier step, so the wait below sees only the new one (the tap reaches This
+      // spot through the map's own tap, 260 ms later).
+      await page.evaluate(() => { const d = document.querySelector("dialog[open]"); if (d) d.close(); const x = document.querySelector("#skSpot:not([hidden]) .sk-x"); if (x) x.click(); const z = document.getElementById("skSpotZone"); if (z) z.textContent = ""; window.tfLeaflet.setView([52.05, -119.95], 11, { animate: false }); });
       await page.waitForFunction(() => { let hit = false; window.tfLeaflet.eachLayer((l) => { if (l.getBounds && l.options && l.options.dashArray === "8 5" && l.getBounds().contains([52.05, -119.95])) hit = true; }); return hit; }, null, { timeout: 15000 });
       await page.evaluate(() => { let pg = null; window.tfLeaflet.eachLayer((l) => { if (!pg && l.getBounds && l.options && l.options.dashArray === "8 5" && l.getBounds().contains([52.05, -119.95])) pg = l; });
         pg.fire("click", { latlng: L.latLng(52.05, -119.95), originalEvent: new MouseEvent("click") }); });
-      await page.waitForFunction(() => /Snowmobiles only where a sign allows/.test((document.getElementById("skSpotZone") || {}).textContent || ""), null, { timeout: 15000 });
+      await page.waitForFunction(() => { const sp = document.getElementById("skSpot"); return (sp && !sp.hidden && /Snowmobiles only where a sign allows/.test((document.getElementById("skSpotZone") || {}).textContent || "")) || !!document.querySelector("dialog.sz-dlg[open]"); }, null, { timeout: 15000 }).catch(() => {});
+      await wait(400);
       const o = await page.evaluate(() => ({ box: !!document.querySelector("dialog.sz-dlg[open]"), spot: !document.getElementById("skSpot").hidden, t: document.getElementById("skSpotZone").textContent,
         first: (document.querySelector("#skSpot > div:not(:first-child), #skSpot > p ~ div") || {}).id || "" }));
       if (o.box || !o.spot) throw new Error(`a tap in the park opened ${o.box ? "the rule box" : "nothing"} instead of This spot`);
