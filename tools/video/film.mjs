@@ -273,7 +273,7 @@ const ACT = {
     await ctx.route(/open-meteo\.com/, (r) => {
       const u = r.request().url(), f = `${process.env.WX_DIR}/${createHash("sha1").update(u).digest("hex")}.json`;
       if (existsSync(f)) return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: readFileSync(f, "utf8") });
-      appendFileSync(`${process.env.WX_DIR}/missing.txt`, u + "\n"); return r.continue();
+      appendFileSync(`${process.env.WX_DIR}/missing.txt`, u + "\n"); problem(`no replayed answer for ${u.slice(0, 100)}… (listed in WX_DIR/missing.txt: fetch it and film again)`); return r.continue();
     });
   }
   for (const [pat, body] of Object.entries(SPEC.answers || {})) await ctx.route(pat, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));   // made-up answers (e.g. simulated riders), always captioned as such
