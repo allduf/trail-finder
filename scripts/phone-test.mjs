@@ -3823,11 +3823,11 @@ async function sportRun(sport, dev) {
     }, 500);
     // Live check 2026-12-18: at 2 am Big White's Alpine T-bar (hours 9:15am-3:30pm) was green "Open" from a report read in
     // the night. Before its opening time a lift isn't running, whatever the report says.
-    await step(p, sport, "Lift card: before its opening time", async () => {
+    await step(p, sport, "Lift card: a report read before the opening time", async () => {
       const hr = +new Date().toLocaleTimeString("en-GB", { timeZone: "America/Vancouver", hour: "2-digit", hour12: false }) % 24;
       if (hr > 20) return;   // no opening time left later today to test with
-      const o = await liftBox("wb", { src: "other", t: ago(0), lifts: [{ n: "Harmony 6 Express", s: "open", o: `${String(hr + 2).padStart(2, "0")}:00`, c: "23:59" }] }, "Harmony 6 Express Chairlift", "Not running yet today: opens at", "min wait|walk on");
-      if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift before its opening time is drawn green (${o.c})`);
+      const o = await liftBox("wb", { src: "other", t: ago(0), lifts: [{ n: "Harmony 6 Express", s: "open", o: `${String(hr + 2).padStart(2, "0")}:00`, c: "23:59" }] }, "Harmony 6 Express Chairlift", "Opens later today", "min wait|walk on");
+      if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift read before its opening time is drawn green (${o.c})`);
     }, 500);
     await step(p, sport, "Lift card: the gondola after its closing time", async () => {
       // Hours as the gondola's page gives them, with no minutes ("9am", "5pm"): the review found "5pm" wasn't read, so the
