@@ -291,6 +291,7 @@ async function sportRun(sport, dev) {
       const D = window.tfLayersDefault, out = [], pause = (ms) => new Promise((r) => setTimeout(r, ms));
       if (D.diff().length) return [`not at the first-open set to start with: ${D.diff().join(", ")}`];
       const view = [window.tfLeaflet.getCenter(), window.tfLeaflet.getZoom()];
+      const tab = (document.querySelector("#tabbar [data-nav][aria-current=true]") || {}).dataset;   // a switch such as My rides opens Saved
       const keys = D.switches().filter((x) => (x.tagName === "INPUT" ? !x.checked : x.getAttribute("aria-pressed") !== "true")).map(D.keyOf);
       for (const k of keys) {
         const find = () => D.switches().find((y) => D.keyOf(y) === k);
@@ -302,6 +303,8 @@ async function sportRun(sport, dev) {
         if (left.length) { out.push(`${k} on then off changed: ${left.join(", ")}`); D.apply(); await pause(150); }
       }
       window.tfLeaflet.setView(view[0], view[1], { animate: false });
+      const back = tab && document.querySelector(`#tabbar [data-nav="${tab.nav}"]`);
+      if (back && back.getAttribute("aria-current") !== "true") back.click();
       return out;
     });
     if (bad.length) throw new Error(bad.slice(0, 4).join("; "));
