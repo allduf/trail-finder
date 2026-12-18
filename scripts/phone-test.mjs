@@ -285,7 +285,8 @@ async function sportRun(sport, dev) {
   // Phone test round 5 (2026-12-18, live site, every sport): Layers' shared rows showed text symbols (◐ Sun and shade,
   // ⛟ Forest roads, Ⓟ Trailheads, ▦ Logging areas, 〰 Elevation lines, ≋ All trails) next to the line drawings of Radar,
   // Wildfires and Closures. Every switch row in Layers starts with a line drawing, a colour swatch or a word, never a
-  // symbol or emoji (★ To ride and ✓ Ridden are MTB's saved-list marks, kept as text on purpose).
+  // symbol or emoji (★ To ride and ✓ Ridden are MTB's saved-list marks, kept as text on purpose; Skiing's coloured
+  // tiles keep their symbol on the colour).
   await step(p, sport, "Layers rows: line drawings, no text symbols", async () => {
     await page.evaluate(() => { const m = document.getElementById("layersMenu"); if (m.hidden) document.getElementById("layersBtn").click(); });
     await page.waitForFunction(() => !document.getElementById("layersMenu").hidden, null, { timeout: 3000 });
@@ -297,7 +298,8 @@ async function sportRun(sport, dev) {
         const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
         let n; while ((n = w.nextNode()) && !n.data.trim());
         const t = n ? n.data.trim() : "";
-        if (t && /^[^\p{L}\p{N}(+·]/u.test(t) && !/^[★☆✓]/.test(t)) out.push(t.slice(0, 30));
+        // Skiing's coloured tiles (.sk-lic) carry their symbol on the colour, like the other sports' swatches.
+        if (t && /^[^\p{L}\p{N}(+·]/u.test(t) && !/^[★☆✓]/.test(t) && !n.parentElement.closest(".sk-lic")) out.push(t.slice(0, 30));
       }
       return out;
     });
@@ -9726,7 +9728,7 @@ async function huntFishHunt3Check() {
     // Phone test round 5 (2026-12-18): Conditions' numbers named their source and time only inside the folded Sun and
     // moon. They say it under the numbers, next to them (every condition shows its source and when it was updated).
     const src = await page.evaluate(() => { const c = document.getElementById("fsCond"), st = c && c.querySelector(".fs-stats"); if (!st) return "no numbers";
-      let n = st.nextElementSibling; while (n && n.tagName === "P" && !/Open-Meteo/.test(n.textContent)) n = n.nextElementSibling;
+      let n = st.nextElementSibling; while (n && n.tagName === "P" && !/^(Weather from Open-Meteo|As of )/.test(n.textContent.trim())) n = n.nextElementSibling;
       return n && n.tagName === "P" && !n.closest("details") ? "" : "no source under Conditions' numbers (only inside a fold)"; });
     if (src) throw new Error(`Fishing Conditions: ${src}`);
   });
@@ -9735,7 +9737,7 @@ async function huntFishHunt3Check() {
   // Conditions (with its source and time), as Fishing.
   await step(p, "huntfish", "Hunting: the wind once on the Hunt page, in Conditions", async () => {
     await pick("hunt", "hunt");
-    await page.waitForFunction(() => /km\/h/.test((document.getElementById("hnCond") || {}).textContent || ""), null, { timeout: 25_000 })
+    await page.waitForFunction(() => /km\/h|variable/.test((document.getElementById("hnWindBig") || {}).textContent || ""), null, { timeout: 25_000 })
       .catch(() => { throw new Error("Hunting Conditions didn't show the wind"); });
     const winds = await page.evaluate(() => [...document.querySelectorAll("#huntPane #hnNow, #huntPane #hnCond")].filter((e) => !e.hidden && /km\/h/i.test(e.textContent)).map((e) => e.id));
     if (winds.length > 1) throw new Error(`the wind shows twice on the Hunt page: ${winds.join(" and ")}`);
