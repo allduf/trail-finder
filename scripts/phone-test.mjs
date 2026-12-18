@@ -4942,6 +4942,25 @@ async function photoFailCheck() {
   results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: native map never stays blank (photos failed, memory warning)${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// MTB bug hunt E5 (2026-12-18, Android build 481): Layers on Android's native 3D screen left native 3D for the flat map
+// and nothing opened 3D again, while the iPhone keeps 3D (the page's Layers over it, the screen stepping aside). Both
+// apps' Layers ask the page first ("layers"), take its "ok" (setLayer "layers") and only go the old way after 1.5 s with
+// no answer. Fails without the fix (Android's Layers pill called leave() straight away).
+async function nativeLayersCheck() {
+  const problems = [];
+  const t = await readFile(join(root, APP_DIRS.ios, "TrailMapPlugin.swift"), "utf8");
+  const it = (t.match(/@objc private func layersTapped\(\) \{[\s\S]*?\n    \}\n/) || [""])[0];
+  if (!/send\("layers"/.test(it) || !/layersAsked/.test(it) || !/1\.5/.test(it)) problems.push("iPhone: Layers must ask the page first (\"layers\") and only leave after 1.5 s with no answer");
+  if (!/key == "layers" \{ layersAsked = false/.test(t)) problems.push("iPhone: the page's \"layers\" answer must stop the 1.5 s fallback");
+  const a = await readFile(join(root, APP_DIRS.android, "TrailMapScreen.java"), "utf8");
+  const pill = (a.match(/pill\("☰ Layers", \(v\) -> ([^)]*\))\)/) || [, ""])[1];
+  const at = (a.match(/private void layersTapped\(\) \{[\s\S]*?\n    \}\n/) || [""])[0];
+  if (/leave\(/.test(pill)) problems.push("Android: native 3D's Layers button drops to the flat map (leave) instead of opening the page's Layers over it");
+  if (!/layersTapped\(\)/.test(pill) || !/send\("layers"/.test(at) || !/layersAsked/.test(at) || !/1500/.test(at) || !/leave\(false, true, null\)/.test(at)) problems.push("Android: Layers must ask the page first (\"layers\") and only leave after 1.5 s with no answer");
+  if (!/"layers"\.equals\(key\)\) \{ layersAsked = false; return; \}/.test(a)) problems.push("Android: the page's \"layers\" answer must stop the 1.5 s fallback (setLayer)");
+  results.push({ sport: "app", step: "Native 3D Layers opens over the map on both apps", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: native 3D Layers opens over the map on both apps${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // alex's iPhone, 2026-12-02 11:44 AM (video): Skiing, the app closed and opened again within 2 s. The native map said it
 // had drawn in 1 s, the page hid its flat map, and the screen showed plain white (the web view drawn as if not
 // see-through) until another sport was picked (which opens the map again and sets the web view see-through again).
@@ -8451,6 +8470,7 @@ await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come f
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await nativeLayersCheck().catch((e) => results.push({ sport: "app", step: "Native 3D Layers opens over the map on both apps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await airLiftsCheck().catch((e) => results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await winterListsQuickCheck().catch((e) => results.push({ sport: "app", step: "Skiing's native map opens from the kept Winter lists (no wait on the network)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

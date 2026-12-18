@@ -217,7 +217,7 @@ final class TrailMapScreen extends FrameLayout {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.END);
-        if (threeD) row.addView(pill("☰ Layers", (v) -> leave(false, true, null)), gap());
+        if (threeD) row.addView(pill("☰ Layers", (v) -> layersTapped()), gap());
         styleBtn = pill(styleTitle(), (v) -> nextStyle());
         row.addView(styleBtn, gap());
         row.addView(pill("◎ Me", (v) -> locate()));
@@ -320,6 +320,7 @@ final class TrailMapScreen extends FrameLayout {
     }
     // A dialog of the page's is open (or there's no room for a map): the screen steps aside until it's answered.
     void stepAside(boolean on) {
+        if (on) layersAsked = false;
         if (under) return;   // the page's dialog is over this map already
         if (aside == on) return;
         aside = on;
@@ -604,6 +605,7 @@ final class TrailMapScreen extends FrameLayout {
         // The page's drawn Map and Topo came (map-style.js loaded after the screen opened): shown at once if on.
         // ("" : it came with a new open() while this screen showed.)
         if ("drawn".equals(key)) { if ((data.isEmpty() || BaseStyles.setDrawn(data)) && ("osm".equals(base) || "topo".equals(base))) setStyle(base); return; }
+        if ("layers".equals(key)) { layersAsked = false; return; }   // the page opens its Layers over this screen (layersTapped)
         if ("under".equals(key)) { applyUnder(data); return; }
         for (NativeLayer f : features) {
             if (!f.key().equals(key)) continue;
@@ -853,6 +855,22 @@ final class TrailMapScreen extends FrameLayout {
     }
     void stopFollowingMe() {
         if (located && map != null) { try { map.getLocationComponent().setCameraMode(CameraMode.NONE); } catch (Exception ignored) {} }
+    }
+
+    // Layers (as on the iPhone, TrailMapPlugin.swift layersTapped): the page opens its own Layers over this screen, which
+    // steps aside until Layers closes (NativeTools.java "cover") and comes back as it was. Before this (MTB bug hunt E5,
+    // 2026-12-18) Android's Layers left native 3D for the flat map and nothing reopened it. A page from before this (no
+    // answer within 1.5 s): the old way, back to the page with its Layers.
+    private boolean layersAsked = false;
+    private void layersTapped() {
+        if (left) return;
+        layersAsked = true;
+        send("layers", new JSObject());
+        MAIN.postDelayed(() -> {
+            if (!layersAsked || left || destroyed) return;
+            layersAsked = false;
+            leave(false, true, null);
+        }, 1500);
     }
 
     // ---------- leaving ----------

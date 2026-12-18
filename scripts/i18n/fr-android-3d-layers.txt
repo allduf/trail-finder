@@ -1,0 +1,1 @@
+Android app: Layers in 3D now opens over the 3D map instead of going back to the flat map. ||| Appli Android : Couches en 3D s'ouvre maintenant par-dessus la carte 3D au lieu de revenir à la carte plate.
