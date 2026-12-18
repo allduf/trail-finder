@@ -123,6 +123,9 @@ async function phone(opts = PHONE) {
     const t = m.text();
     // Uncaught errors also show here in some browsers; downloads that were cut off and the map library's tile errors don't count.
     if (NETWORK.test(t) || /Failed to load resource|AJAXError|tile|status of 4\d\d|status of 5\d\d|WebGL|GL_|Unrecognized feature/i.test(t)) return;
+    // WebKit words the map library's same tile errors another way: a map picture cut off mid-download is a
+    // createImageBitmap error, and its AJAXError prints as the error's short class name ("pt"), from the library's file.
+    if (/reading the Blob argument to createImageBitmap/.test(t) || (/^[\w$]{1,3}$/.test(t.trim()) && /vendor\/maplibre-gl/.test((m.location() || {}).url || ""))) return;
     errors.push("console: " + t.split("\n")[0].slice(0, 200));
   });
   page.on("crash", () => errors.push("the page crashed (out of memory?)"));

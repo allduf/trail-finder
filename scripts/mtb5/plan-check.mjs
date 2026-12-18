@@ -64,7 +64,22 @@ export async function pass5PlanCheck(h) {
     } catch {} }, opts.ls || {});
     return p;
   }
+  // The page is opened again only once its downloads are over: a map picture cut off mid-download by the new page is
+  // written to the console by the map library (WebKit prints it as "pt" or as a createImageBitmap error), and the step
+  // then failed on it though the planner was right (phone check of PR 1420, 2026-12-18).
+  const busy = new WeakMap();
+  const quiet = async (page) => {
+    if (!busy.has(page)) {
+      const open = new Set(); busy.set(page, open);
+      page.on("request", (r) => open.add(r)); page.on("requestfinished", (r) => open.delete(r)); page.on("requestfailed", (r) => open.delete(r));
+      return;   // first opening: nothing to wait for
+    }
+    const open = busy.get(page);
+    for (let i = 0, still = 0; i < 40 && still < 3; i++) { await wait(200); still = open.size ? 0 : still + 1; }
+    open.clear();
+  };
   const load = async (page, hash = "") => {
+    await quiet(page);
     await page.goto(SITE + "index.html" + hash, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
     await page.waitForFunction(() => window.tfLeaflet && window.tfPlan && window.tfNav, null, { timeout: 30_000 });
