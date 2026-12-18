@@ -61,9 +61,10 @@
   R.push([/^From the gondola's own page(?:, updated (.+))?\.$/, function (m, ago) { return "Selon la page de la télécabine" + (ago ? ", mise à jour " + tt(ago) : "") + "."; }]);
   // The lift card's "Ride" row is the ride's length in time (elsewhere "Ride" is a bike ride: "Rouler").
   AMB.Ride = [["dialog.lf-dlg dt", "Durée du trajet"]];
-  // A lift's line on the map, on hover (lifts.js): "Whistler Village Gondola Lower: Closed", "...: Open, 5 min wait".
+  // A lift's line on the map, on hover (lifts.js): "Whistler Village Gondola Lower: Closed", "...: Open, 5 min wait". An
+  // unnamed lift is its kind ("Chairlift"), which takes its French too; the status words fit any noun (code review).
   R.push([/^(.+): (Open|Standby \/ on hold|Closed|Opens later today|Status not given|No live status)(?:, (\d+) min wait)?$/, function (m, n, s, w) {
-    return n + " : " + { Open: "Ouverte", "Standby / on hold": "En attente / suspendue", Closed: "Fermée", "Opens later today": "Ouvre plus tard aujourd'hui", "Status not given": "État non fourni", "No live status": "Aucun état en direct" }[s] + (w ? ", " + w + " min d'attente" : "");
+    return tt(n) + " : " + { Open: "En service", "Standby / on hold": "En attente / arrêt temporaire", Closed: "Hors service", "Opens later today": "Ouverture plus tard aujourd'hui", "Status not given": "État non fourni", "No live status": "Aucun état en direct" }[s] + (w ? ", " + w + " min d'attente" : "");
   }]);
   // Map credits pieces (map3d.js), split by their links: "| Winter: Copernicus Sentinel-2 data 2025-2026 (ESA) | Snow cover:".
   R.push([/^(\|\s)?Winter: Copernicus Sentinel-2 data ([\d-]+) \(ESA\)( \| Snow cover:)?$/, function (m, a, y, s) { return (a || "") + "Hiver : données Copernicus Sentinel-2 " + y + " (ESA)" + (s ? " | Couverture de neige :" : ""); }]);

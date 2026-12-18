@@ -18,7 +18,8 @@ Gondola · 6-person cabins ||| Télécabine · cabines de 6 personnes
 9:30am – 4:00pm ||| 9 h 30 – 16 h
 9am to 5pm, last ride down 4:30pm ||| 9 h à 17 h, dernière descente 16 h 30
 From the gondola's own page, updated 14 h ago. ||| Selon la page de la télécabine, mise à jour il y a 14 h.
-Whistler Village Gondola Lower: Closed ||| Whistler Village Gondola Lower : Fermée
+Whistler Village Gondola Lower: Closed ||| Whistler Village Gondola Lower : Hors service
+Chairlift: Open, 5 min wait ||| Télésiège : En service, 5 min d'attente
 # Skiing bug hunt 2026-12-18: the closure box read "1er nov. au 30 avr. every year.", heights "1,330 m" (a decimal in French).
 Nov 1 to Apr 30 every year. ||| du 1er novembre au 30 avril, chaque année.
 Freezing level now about 1,330 m, up to 1,800 m in the next day. ||| Isotherme 0 °C vers 1 330 m en ce moment, jusqu'à 1 800 m d'ici demain.
