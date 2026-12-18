@@ -6755,7 +6755,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const mm = [[LOW, imp ? `<${inch(1, 25.4)}` : "<1"], [MIX, "mix"], ...RAIN_MM.map(([v, c], i) => [c, (imp ? inch(v, 25.4) : String(v)) + (i === RAIN_MM.length - 1 ? "+" : "")])];
       const src = `<span class="bt">${window.tfWx && window.tfWx.withModels ? "Estimate: middle of 3 models" : "Estimate: one model"} <span style="white-space:nowrap">(Open-Meteo)</span></span></button>`;
       // Why This spot's Snow box can differ from the colours (alex's pick 2026-12-18, N15: moved here from This spot), once.
-      let blend = `<span class="bt">The map blends forecast points ${imp ? "4 to 7 mi" : "7 to 11 km"} apart; This spot shows the forecast for the spot itself.</span>`;
+      // Only from zoom 9, where the snow tiles' points are 0.1° apart (snowStep); zoomed out they are far coarser.
+      let blend = map.getZoom() < 9 ? "" : `<span class="bt">The map blends forecast points ${imp ? "4 to 7 mi" : "7 to 11 km"} apart; This spot shows the forecast for the spot itself.</span>`;
       const snowBars = (snow, rain) => { out.push(bar(imp ? snow.replace("(cm)", "(in)") : snow, cm).replace("</button>", src.replace("</button>", blend + "</button>")), bar(imp ? rain.replace("(mm)", "(in)") : rain, mm)); blend = ""; };
       if (shown.has("fresh")) snowBars("New snow, last 24 h (cm)", "Rain instead, last 24 h (mm)");
       if (shown.has("snowfc1")) snowBars("Snow forecast, next 24 h (cm)", "Rain instead, next 24 h (mm)");
