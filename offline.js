@@ -1100,7 +1100,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     const sel = document.getElementById("basemap");
     if (sel && sel.value === "topo") contourForce(true);
     // On Satellite with an area saved on it: Satellite stays, drawn from the saved summer photos (tfBackup).
-    if (sel && /^sat/.test(sel.value) && styleOk(sel.value)) return;
+    // (anywhere: the area's photos show once the map is moved there, and nothing checks again on a move)
+    if (sel && /^sat/.test(sel.value) && hasPhotos() && (sportNow() !== "ski" || load().some((a) => sportOf(a) === "ski"))) return;
     if (sel && sel.value !== "vector") { wasBase = sel.value; wasSport = atStart ? null : sportNow(); window.tfSetBasemap("vector", false); }
   }
   // Signal back (test 2026-11-27): the style that was on again, or after a change of sport that sport's own (Winter in

@@ -15,6 +15,7 @@
 //  - Signal back in Hunting: its Satellite comes back.
 //  - The same square saved again in Hunting (on Satellite, with our own summer photos): one name line, not two names
 //    written over each other; Satellite then draws from the saved photos; nothing from Esri is ever saved.
+//  - Hunting's saved Satellite comes back after a visit to Skiing (Winter not saved there).
 //  - A style picked with no signal after one that couldn't show stays when the signal comes back.
 //  - The Offline maps square says the recommended size is about 300 MB, full detail.
 //
@@ -293,6 +294,13 @@ await check("Hunting, no signal: one name line and Satellite from the saved phot
   if (!/^sat/.test(b)) throw new Error(`Hunting shows ${b}, not its saved Satellite`);
   await drawn("Hunting Satellite");
   return names[0];
+});
+await check("No signal: Hunting's saved Satellite comes back after Skiing", async () => {
+  await sportTo("ski"); await wait(5000); await in3d(false); await fit(); await wait(3000);
+  if (await base() !== "vector") throw new Error(`Skiing with nothing saved in Skiing shows ${await base()}`);
+  await sportTo("hunt"); await wait(5000); await in3d(false); await fit(); await wait(3000);
+  if (!/^sat/.test(await base())) throw new Error(`back in Hunting the style is ${await base()}, not its saved Satellite`);
+  await drawn("Hunting Satellite after Skiing");
 });
 await check("No signal: a style picked after one that can't show stays with the signal back", async () => {
   await sportTo("mtb"); await wait(4000);
