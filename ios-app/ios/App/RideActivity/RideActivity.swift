@@ -48,7 +48,14 @@ private func icon(_ sport: String) -> String {
     }
 }
 
-private func kmText(_ km: Double) -> String { String(format: km < 100 ? "%.2f" : "%.0f", km) }
+// French on a French phone (full French check 2026-12-18): the few words the lock screen writes itself, and a decimal
+// comma ("2,45 km"). The title, the line under it and the turns come from the app, already in its language.
+private let FR = (Locale.preferredLanguages.first ?? "").hasPrefix("fr")
+private func say(_ en: String, _ fr: String) -> String { FR ? fr : en }
+private func kmText(_ km: Double) -> String {
+    let s = String(format: km < 100 ? "%.2f" : "%.0f", km)
+    return FR ? s.replacingOccurrences(of: ".", with: ",") : s
+}
 
 // Directions: the turn's arrow (SF Symbols) and how far, like Google Maps on the lock screen.
 private func symbol(_ a: String) -> String {
@@ -76,9 +83,9 @@ private struct TripLine: View {
     let ctx: ActivityViewContext<RideAttributes>
     var body: some View {
         HStack(spacing: 4) {
-            Text("\(kmText(ctx.state.leftKm)) km left")
+            Text("\(kmText(ctx.state.leftKm)) " + say("km left", "km restants"))
             if ctx.state.eta > 0 {
-                Text("· arrive")
+                Text(say("· arrive", "· arrivée"))
                 Text(Date(timeIntervalSince1970: ctx.state.eta), style: .time)
             }
         }
@@ -114,7 +121,7 @@ private struct Clock: View {
     let ctx: ActivityViewContext<RideAttributes>
     var body: some View {
         if ctx.state.paused {
-            Text(ctx.state.pausedText.isEmpty ? "Paused" : ctx.state.pausedText)
+            Text(ctx.state.pausedText.isEmpty ? say("Paused", "En pause") : ctx.state.pausedText)
         } else {
             Text(ctx.attributes.start, style: .timer)
         }
@@ -142,7 +149,7 @@ struct RideActivityWidget: Widget {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: icon(ctx.attributes.sport)).foregroundColor(lime)
-                    Text(ctx.state.paused ? "Paused" : ctx.attributes.title).font(.subheadline.weight(.bold)).lineLimit(1)
+                    Text(ctx.state.paused ? say("Paused", "En pause") : ctx.attributes.title).font(.subheadline.weight(.bold)).lineLimit(1)
                     Spacer()
                     Text("Trail Finder").font(.caption2).foregroundColor(.white.opacity(0.6))
                 }
@@ -150,10 +157,10 @@ struct RideActivityWidget: Widget {
                     VStack(alignment: .leading, spacing: 0) {
                         Clock(ctx: ctx).font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit().foregroundColor(lime)
                             .frame(minWidth: 90, alignment: .leading)
-                        Text("time").font(.caption2).foregroundColor(.white.opacity(0.7))
+                        Text(say("time", "durée")).font(.caption2).foregroundColor(.white.opacity(0.7))
                     }
                     Stat(value: kmText(ctx.state.km), unit: "km")
-                    Stat(value: "\(ctx.state.climb)", unit: "m climb")
+                    Stat(value: "\(ctx.state.climb)", unit: say("m climb", "m de montée"))
                 }
                 if !ctx.state.line.isEmpty {
                     Text(ctx.state.line).font(.footnote).lineLimit(1).foregroundColor(.white.opacity(0.9))
