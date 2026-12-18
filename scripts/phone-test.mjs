@@ -282,34 +282,6 @@ async function sportRun(sport, dev) {
     await page.waitForTimeout(1500);
     await page.evaluate(() => document.querySelectorAll("details.legend[open]").forEach((d) => { d.open = false; }));
   }, 0);
-  // Every Layers switch on then off leaves every other switch as it was (alex 2026-12-18, Skiing: "I activated that
-  // feature and when i turned it of all the close area desapeared", then "check if it does the same with the other
-  // feature too"): from the first-open set, each switch that is off is tapped on, then off, and the sport must still be
-  // at its first-open set (closures and every other layer back on). Switches that move the map or open a time bar too.
-  await step(p, sport, "Every Layers switch on then off leaves the others as they were", async () => {
-    const bad = await page.evaluate(async () => {
-      const D = window.tfLayersDefault, out = [], pause = (ms) => new Promise((r) => setTimeout(r, ms));
-      if (D.diff().length) return [`not at the first-open set to start with: ${D.diff().join(", ")}`];
-      const view = [window.tfLeaflet.getCenter(), window.tfLeaflet.getZoom()];
-      const tab = (document.querySelector("#tabbar [data-nav][aria-current=true]") || {}).dataset;   // a switch such as My rides opens Saved
-      const keys = D.switches().filter((x) => (x.tagName === "INPUT" ? !x.checked : x.getAttribute("aria-pressed") !== "true")).map(D.keyOf);
-      for (const k of keys) {
-        const find = () => D.switches().find((y) => D.keyOf(y) === k);
-        const x = find(); if (!x) continue;
-        x.click(); await pause(150);
-        const y = find(); if (y) y.click();
-        await pause(150);
-        const left = D.diff();
-        if (left.length) { out.push(`${k} on then off changed: ${left.join(", ")}`); D.apply(); await pause(150); }
-      }
-      window.tfLeaflet.setView(view[0], view[1], { animate: false });
-      const back = tab && document.querySelector(`#tabbar [data-nav="${tab.nav}"]`);
-      if (back && back.getAttribute("aria-current") !== "true") back.click();
-      return out;
-    });
-    if (bad.length) throw new Error(bad.slice(0, 4).join("; "));
-    await page.evaluate(() => { document.querySelectorAll("details.legend[open]").forEach((d) => { d.open = false; }); const m = document.getElementById("layersMenu"); if (m && !m.hidden) document.getElementById("layersBtn").click(); });
-  }, 1500);
   // Adventure moto's first-open Layers are alex's setup (2026-12-08, his computer's Layers): ADV topo, Rider road reports,
   // Ferries, Forest roads, Closures and warnings on; everything else off. Forest roads and Closures are ADV's own (MTB keeps its).
   if (sport === "moto") {
@@ -7665,6 +7637,44 @@ async function closureTopCheck() {
   results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "ski-closure-top.png" });
   console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Every Layers switch on then off leaves every other switch as it was (alex 2026-12-18, Skiing: "I activated that
+// feature and when i turned it of all the close area desapeared", then "check if it does the same with the other feature
+// too"): each sport opens on a new device (its first-open set), each switch that is off is tapped on, then off, and the
+// sport must still be at its first-open set (closures and every other layer back on). In a page of its own per sport: a
+// switch such as My rides also opens a page, which the sport's other steps must not inherit.
+async function switchSweepCheck() {
+  const step = "Every Layers switch on then off leaves the others as they were";
+  for (const sport of ["mtb", "ski", "hike", "fish", "hunt", "moto"].filter((x) => SPORTS.includes(x))) {
+    const p = await phone(PHONE), { page } = p, problems = [];
+    try {
+      await p.ctx.addInitScript((sp) => { try { if (sessionStorage.getItem("sw")) return; sessionStorage.setItem("sw", "1"); localStorage.setItem("tf:sport", JSON.stringify(sp)); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} }, sport);
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction((sp) => document.body.classList.contains("sport-" + sp) && window.tfLayersDefault && window.tfLayersDefault.switches().length > 4, sport, { timeout: 30_000 });
+      await page.keyboard.press("Escape").catch(() => {});
+      await wait(2500);   // the sport's own switches settle
+      problems.push(...(await page.evaluate(async () => {
+        const D = window.tfLayersDefault, out = [], pause = (ms) => new Promise((r) => setTimeout(r, ms));
+        if (D.diff().length) { D.apply(); await pause(500); }
+        if (D.diff().length) return [`not at the first-open set to start with: ${D.diff().join(", ")}`];
+        const keys = D.switches().filter((x) => (x.tagName === "INPUT" ? !x.checked : x.getAttribute("aria-pressed") !== "true")).map(D.keyOf);
+        if (keys.length < 4) out.push(`only ${keys.length} switches found to try`);
+        for (const k of keys) {
+          const find = () => D.switches().find((y) => D.keyOf(y) === k);
+          const x = find(); if (!x) continue;
+          x.click(); await pause(150);
+          const y = find(); if (y) y.click();
+          await pause(150);
+          const left = D.diff();
+          if (left.length) { out.push(`${k} on then off changed: ${left.join(", ")}`); D.apply(); await pause(150); }
+        }
+        return out;
+      })));
+    } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+    finally { await p.ctx.close(); }
+    results.push({ sport, step, ok: !problems.length, note: problems.slice(0, 4).join(" · "), shot: "" });
+    console.log(`${problems.length ? "✗" : "✓"} ${NAMES[sport] || sport}: ${step}${problems.length ? "\n    " + problems.slice(0, 4).join("\n    ") : ""}`);
+  }
+}
 // The layers a ground colour turned off come back, even when the colour went off some other way or the page closed in
 // between (alex 2026-12-18, computer 3D Skiing: "I activated that feature and when i turned it of all the close area
 // desapeared", New snow and rain on then off; the Snowmobile tile stayed off). A list kept with no ground colour on was
@@ -8463,6 +8473,7 @@ await huntTripFrenchCheck().catch((e) => results.push({ sport: "fr", step: "Fren
 await huntZoneHolesCheck().catch((e) => results.push({ sport: "app", step: "Hunting data: holes in a zone map are not written as zones", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await japanPinsCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await switchSweepCheck().catch((e) => results.push({ sport: "app", step: "Every Layers switch on then off leaves the others as they were", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await quietBackCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures come back after a ground colour goes off, also when the page closed in between", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await closureTopCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures: the Mount Brew closure's red is drawn over the Brew watershed, on the flat and 3D maps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
