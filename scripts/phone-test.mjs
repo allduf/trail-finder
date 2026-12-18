@@ -3741,6 +3741,23 @@ async function sportRun(sport, dev) {
     await wait(300);
   }
 
+  // Skiing bug hunt 2026-12-17 (N4, N5): at 10 pm the map was painted with Friday's avalanche ratings and its key named
+  // neither Avalanche Canada nor the day; the card's issue date showed only inside its folded part.
+  if (sport === "ski") {
+    await step(p, sport, "Avalanche key and card name their source, day and issue time", async () => {
+      await page.evaluate(() => { const d = document.querySelector("dialog[open]"); if (d) d.close(); window.tfLeaflet.setView([50.06, -122.96], 11, { animate: false }); });
+      const ok = await page.waitForFunction(() => document.querySelector("#avCard .av-days, #avCard .av-band") ? true : null, null, { timeout: 15000 }).then(() => true, () => false);
+      if (!ok) return;   // no forecast read (Avalanche Canada's file not there): nothing to check here
+      const card = await page.evaluate(() => { const e = document.querySelector("#avCard .av-issued"); return e ? { t: e.textContent, folded: !!e.closest("details:not([open])") } : null; });
+      if (!card || card.folded || !/Avalanche Canada/.test(card.t)) throw new Error(`the card's issue line is ${card ? (card.folded ? "inside the folded part" : `"${card.t}"`) : "missing"}`);
+      const was = await page.evaluate(() => document.getElementById("avShade") && document.getElementById("avShade").getAttribute("aria-pressed") === "true");
+      if (!was) await page.evaluate(() => document.getElementById("avShade").click());
+      await page.waitForFunction(() => /Avalanche Canada ·/.test((document.querySelector("#skBars [data-avy-src]") || {}).textContent || ""), null, { timeout: 10000 })
+        .catch(async () => { throw new Error(`the avalanche key reads "${await page.evaluate(() => ((document.getElementById("skBars") || {}).textContent || "").replace(/\s+/g, " "))}"`); });
+      if (!was) await page.evaluate(() => { const b = document.getElementById("avShade"); if (b) b.click(); });
+    }, 300);
+  }
+
   // A Whistler Blackcomb lift past its opening time that hasn't started is "scheduled" in Vail's feed, while WB's page
   // says standby: alex saw Harmony red on 2026-12-04 while WB listed it on standby. It must show as standby (orange).
   if (sport === "ski") {
@@ -3786,6 +3803,16 @@ async function sportRun(sport, dev) {
     }, 500);
     await step(p, sport, "Lift card: the gondola's page from yesterday", async () => {
       await liftBox("s2sg", { src: "s2sg", t: ago(30), lifts: [{ n: "Sea to Sky Gondola", s: "open", o: "9am", c: "5pm", ski: "Backcountry skis and snowboards will be allowed to go up gondola today.", skiOk: true }] }, "Sea to Sky Gondola", "The gondola's page said on", "can go up today|From the gondola's own page");
+    }, 500);
+    // Skiing bug hunt 2026-12-17 (N2, N3): at 9:53 pm Big White's Alpine T-bar showed green "Open" beside its 3:30 pm
+    // closing time (only Vail's and MtnPowder's lifts were closed after their hours), and the Sea to Sky Gondola said
+    // "Open today" and "Skis and boards can go up today" after its 5 pm closing.
+    await step(p, sport, "Lift card: past its closing time at any resort", async () => {
+      const o = await liftBox("wb", { src: "other", t: ago(0), lifts: [{ n: "Harmony 6 Express", s: "open", o: "00:00", c: "00:01" }] }, "Harmony 6 Express Chairlift", "Closed for today: past its closing time", "min wait|walk on");
+      if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift past its closing time is drawn green (${o.c})`);
+    }, 500);
+    await step(p, sport, "Lift card: the gondola after its closing time", async () => {
+      await liftBox("s2sg", { src: "s2sg", t: ago(0), lifts: [{ n: "Sea to Sky Gondola", s: "open", o: "12:00am", c: "12:01am", ski: "Backcountry skis and snowboards will be allowed to go up gondola today.", skiOk: true }] }, "Sea to Sky Gondola", "Closed for today: past closing time", "Open today|can go up today|Today on the way up");
     }, 500);
     await step(p, sport, "Lift card: read again when opened later", async () => {
       await liftBox("wb", { src: "vail", t: ago(0), lifts: [{ n: "Harmony 6 Express", s: "open" }] }, "Harmony 6 Express Chairlift", "Run|Open");
@@ -4185,6 +4212,29 @@ async function sportRun(sport, dev) {
         return out;
       });
       if (!/no-snowmobile zone/.test(lead) || !/Test Zone/.test(lead) || !/Notice of Rescission/.test(lead)) throw new Error(`a trail into the zone leads with: "${lead}"`);
+    }, 300);
+    // Skiing bug hunt 2026-12-17 (N1): with the snowmobile closures on (as for every new phone), a tap anywhere in a park
+    // or a no-motor zone opened the snowmobile rule box instead of This spot: a ski tourer in Garibaldi Park got no
+    // slope, avalanche rating or weather there. Now This spot opens, led by the park's rule and its source.
+    await step(p, sport, "A tap in a park opens This spot, led by the park's rule", async () => {
+      if (!(await page.evaluate(() => window.tfSki && window.tfSki.layerOn("sledzone")))) {
+        await page.click("#layersBtn", { timeout: 3000 });
+        await page.locator('label:has-text("Snowmobile closures and watersheds")').first().click({ timeout: 5000 });
+        await page.keyboard.press("Escape").catch(() => {});
+      }
+      await page.evaluate(() => { const d = document.querySelector("dialog[open]"); if (d) d.close(); window.tfLeaflet.setView([52.05, -119.95], 11, { animate: false }); });
+      await page.waitForFunction(() => { let hit = false; window.tfLeaflet.eachLayer((l) => { if (l.getBounds && l.options && l.options.dashArray === "8 5" && l.getBounds().contains([52.05, -119.95])) hit = true; }); return hit; }, null, { timeout: 15000 });
+      await page.evaluate(() => { let pg = null; window.tfLeaflet.eachLayer((l) => { if (!pg && l.getBounds && l.options && l.options.dashArray === "8 5" && l.getBounds().contains([52.05, -119.95])) pg = l; });
+        pg.fire("click", { latlng: L.latLng(52.05, -119.95), originalEvent: new MouseEvent("click") }); });
+      await page.waitForFunction(() => /Snowmobiles only where a sign allows/.test((document.getElementById("skSpotZone") || {}).textContent || ""), null, { timeout: 15000 });
+      const o = await page.evaluate(() => ({ box: !!document.querySelector("dialog.sz-dlg[open]"), spot: !document.getElementById("skSpot").hidden, t: document.getElementById("skSpotZone").textContent,
+        first: (document.querySelector("#skSpot > div:not(:first-child), #skSpot > p ~ div") || {}).id || "" }));
+      if (o.box || !o.spot) throw new Error(`a tap in the park opened ${o.box ? "the rule box" : "nothing"} instead of This spot`);
+      if (!/Test Park/.test(o.t) || !/180\/90/.test(o.t) || /\b(undefined|NaN|null)\b/.test(o.t)) throw new Error(`This spot's park line reads: ${o.t.replace(/\s+/g, " ").slice(0, 240)}`);
+      if (o.first !== "skSpotZone") throw new Error(`This spot leads with #${o.first}, not the park's rule`);
+      await page.click("#skSpotZone .sz-more");
+      if (!(await page.evaluate(() => !!document.querySelector("dialog.sz-dlg[open]")))) throw new Error("the park line's button didn't open the rule box");
+      await page.evaluate(() => { document.querySelector("dialog.sz-dlg").close(); const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
     }, 300);
     // Snowmobile and glacier bug hunt 2026-12-16 (report: feature-review/ski-new-hunt):
     //  H1: one failed download of the closures hid every closure for the rest of the visit, with nothing saying so;

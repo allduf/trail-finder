@@ -44,7 +44,8 @@
     }));
     // What the colours and the stripes mean, and the treeline estimate (marked av-native in winter.js), in the
     // page's language.
-    const notes = [...c.querySelectorAll("#avMore > p.av-native")].map(txt).filter(Boolean);
+    const notes = [...c.querySelectorAll("#avMore > p.av-native, p.av-issued")]   // the issue line, now below the fold, always in view (hunt 2026-12-17, N5)
+     .map(txt).filter(Boolean);
     // The page's colour key (ul.av-legend: each rating's colour, plain and striped, and its words), so native 3D shows
     // what the colours and stripes mean even where the page's keys are hidden under it (2026-12-11 audit, N2).
     const key = [...c.querySelectorAll("#avMore ul.av-legend > li")].map((li) => { const i = li.querySelectorAll("i"); return { c: i[0] ? i[0].style.backgroundColor : "", s: darkOf(i[1]), t: txt(li) }; }).filter((x) => x.t && x.c);

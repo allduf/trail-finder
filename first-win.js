@@ -44,11 +44,13 @@
   const NONE = {
     area: "No avalanche forecast covers this spot, so no danger rating is shown. That says nothing about the avalanche danger here.",
     forecast: "Avalanche Canada has no rating for today here, so none is shown.",
+    later: "Avalanche Canada's forecast here is now for the next day, so no rating is shown for today.",
     old: "The last avalanche forecast here has run out, so no rating is shown. Check avalanche.ca.",
     early: "Avalanche Canada's early season bulletin here gives no danger rating.",
   };
   const NONE_JP = {
     forecast: "The Japan Avalanche Network has no rating for today here, so none is shown.",
+    later: "The Japan Avalanche Network's bulletin here is now for the next day, so no rating is shown for today.",
     old: "The last avalanche bulletin here has run out, so no rating is shown. Check nadare.jp.",
     early: "The Japan Avalanche Network gives no danger rating here today.",
   };

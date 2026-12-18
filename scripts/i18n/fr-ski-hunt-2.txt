@@ -1,0 +1,26 @@
+From 25° ||| À partir de 25°
+Slope angle (from 25°) ||| Inclinaison des pentes (à partir de 25°)
+Closed for today: past closing time ||| Fermé pour aujourd'hui : après l'heure de fermeture
+That was this morning's report; lifts may have closed since. ||| C'était le rapport de ce matin; des remontées ont pu fermer depuis.
+The gondola's page said this morning: ||| La page de la télécabine indiquait ce matin :
+On the way up, from this morning's page ||| En montant, selon la page de ce matin
+The rules' own words and maps ||| Le texte des règles et leurs cartes
+Wildlife Act closure ||| Fermeture en vertu de la Wildlife Act
+Issued ||| Publié
+issued ||| publié
+by Avalanche Canada, for the middle of the map. ||| par Avalanche Canada, pour le centre de la carte.
+by the Japan Avalanche Network, for the middle of the map. ||| par le Japan Avalanche Network, pour le centre de la carte.
+From Avalanche Canada, for the middle of the map. ||| D'Avalanche Canada, pour le centre de la carte.
+From the Japan Avalanche Network, for the middle of the map. ||| Du Japan Avalanche Network, pour le centre de la carte.
+Example, not a real forecast ||| Exemple, pas une vraie prévision
+Size 1: relatively harmless to people. ||| Taille 1 : relativement inoffensive pour les personnes.
+Heavy new snow: new slabs can be touchy until they settle. ||| Beaucoup de neige récente : de nouvelles plaques peuvent être sensibles jusqu'à ce qu'elles se tassent.
+New snow: new slabs can form. ||| Neige récente : de nouvelles plaques peuvent se former.
+Storm forecast: a lot of new snow in the next day. ||| Tempête prévue : beaucoup de neige récente au cours du prochain jour.
+Freezing level at the valley floor or lower, now and in the next day. ||| Isotherme 0 °C au fond des vallées ou plus bas, maintenant et au cours du prochain jour.
+low ||| bas
+Avalanche Canada's forecast here is now for the next day, so no rating is shown for today. ||| La prévision d'Avalanche Canada ici porte maintenant sur le lendemain, donc aucun indice n'est affiché pour aujourd'hui.
+The Japan Avalanche Network's bulletin here is now for the next day, so no rating is shown for today. ||| Le bulletin du Japan Avalanche Network ici porte maintenant sur le lendemain, donc aucun indice n'est affiché pour aujourd'hui.
+Forecast now for the next day ||| Prévision maintenant pour le lendemain
+None yet: record or import them in My tours (Saved) ||| Aucune pour l'instant : enregistrez-en ou importez-en dans Mes sorties de ski (Enregistrés)
+Skiing: a tap in a park opens This spot with the park's rule on top, lifts show closed after their hours, and the avalanche key names its source, day and issue time. ||| Ski : un toucher dans un parc ouvre Cet endroit avec la règle du parc en haut, les remontées s'affichent fermées après leurs heures, et la légende avalanche nomme sa source, son jour et son heure de publication.
