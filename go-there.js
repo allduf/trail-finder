@@ -202,7 +202,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
       <p>Or tap the map where you want it.</p></div>` : "";
     const sum = st.busy ? `<p class="go-sub">Finding the way…</p>` : st.err ? `<p class="go-err">${esc(st.err)}</p>`
       : r ? `<div class="go-sum"><b>${fmtT(r.sec)}</b><span class="go-km">(${fmtKm(r.m)})</span></div>
-        <div class="go-sub">${via(r) ? `via ${esc(via(r))} · ` : ""}arrive about ${clock(Date.now() + r.sec * 1000)}${r.src === "saved" ? " · from your saved offline maps" : ""}</div>` : "";
+        <div class="go-sub">${via(r) ? `via ${esc(via(r))} · ` : ""}arrive about ${clock(Date.now() + r.sec * 1000)}${r.src === "saved" ? " · from your saved offline maps" : ""}</div>${motoNote()}` : "";
     sheet.innerHTML = `<div class="go-grab"></div><div class="go-head"><h3>Directions</h3><button type="button" class="go-x" aria-label="Close">✕</button></div>
       <ol class="go-stops">${rows}</ol>
       <div class="go-tools">${n < 10 ? `<button type="button" class="go-chip" data-add>＋ Add stop</button>` : ""}${n === 2 ? `<button type="button" class="go-chip" data-swap aria-label="Swap start and destination">⇅ Swap</button>` : ""}</div>
@@ -210,6 +210,8 @@ body.go-picking .leaflet-container { cursor: crosshair; }
       <div class="go-modes">${MODES().map((m) => `<button type="button" class="go-chip${m.k === st.mode ? " on" : ""}" data-mode="${m.k}">${m.t}</button>`).join("")}</div>
       ${sum}
       <div class="go-acts"><button type="button" class="go-start" data-start${r && !st.busy ? "" : " disabled"}>▶ Start</button>${st.ext ? `<a class="go-other" href="${esc(st.ext)}" target="_blank" rel="noopener" data-ext>Other maps ↗</a>` : ""}</div>`;
+    // the app's line drawings, not colour emoji, on the mode chips and Start (ADV bug hunt J11, 2026-12-17)
+    if (window.tfLineify) try { window.tfLineify(sheet); } catch {}
     if (st.find >= 0 && window.tfPlaceSearch) {
       const box = window.tfPlaceSearch.box({ placeholder: "Search a place", button: "Search", onPick: (p) => setStop(st.find, [p.lat, p.lon], p.name) });
       $("goFindBox").appendChild(box);
@@ -282,9 +284,18 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     }
   }
 
+  // Adventure moto: the moto way can use forest roads and tracks, so it is route planning: the risk note first, and the
+  // card says these directions don't check closures (ADV bug hunt J7, 2026-12-17; CLAUDE.md "Wording must be liability-safe").
+  const motoMode = () => modeOf().k === "moto";
+  const motoNote = () => (motoMode() ? `<p class="go-sub">Not checked for forest road closures, locked gates or no-motor areas: Plan a route checks those.</p>${window.tfRiskLine ? window.tfRiskLine() : ""}` : "");
   async function replan() {
     const my = ++st.seq;
     render();
+    if (motoMode() && window.tfRiskOk && !(await window.tfRiskOk("route"))) {
+      if (my !== st.seq) return;
+      st.busy = false; st.route = null; st.err = "Moto directions wait on the route note. Pick another way to travel, or Other maps."; draw(true); render(); return;
+    }
+    if (my !== st.seq) return;
     if (st.stops[0].me && !st.stops[0].ll) {
       st.busy = true; render();
       st.here = st.here || (await locate());
