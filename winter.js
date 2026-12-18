@@ -1017,7 +1017,24 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // lines are needed), nor does a list saved before.
   const quiet = { was: store.get("skiQuietWas", null) };
   const groundOn = () => GROUND.some((x) => (x === "avy" ? avyOn : shown.has(x)));
-  if (quiet.was && !groundOn()) { quiet.was = null; store.set("skiQuietWas", null); }
+  // A list kept while no ground colour is on any more (the colour went off some other way, or the page closed in
+  // between) is put back, never dropped: dropping it left Snowmobile closures and the other layers off for good (alex
+  // 2026-12-18, computer 3D: "when i turned it of all the close area desapeared"). Other files' buttons load after this
+  // file: the ones still to tap back on are kept ("skiQuietBack") and tapped when tfSkiSlot places them.
+  const pendBack = new Set(store.get("skiQuietBack", null) || []);
+  const tapBack = (b) => {
+    if (!b || !pendBack.has(b.id)) return;
+    pendBack.delete(b.id); store.set("skiQuietBack", pendBack.size ? [...pendBack] : null);
+    setTimeout(() => { if (b.getAttribute("aria-pressed") !== "true") b.click(); }, 0);   // after its own file has set it up
+  };
+  const backLater = (ids) => { ids.forEach((id) => pendBack.add(id)); store.set("skiQuietBack", pendBack.size ? [...pendBack] : null); ids.forEach((id) => tapBack($(id))); };
+  if (quiet.was && !groundOn()) {
+    const w = quiet.was;
+    quiet.was = null; store.set("skiQuietWas", null);
+    (w.keys || []).forEach((x) => shown.add(x));
+    store.set("skiLayers2", [...shown]);
+    backLater(w.btns || []);
+  }
   // Other files' switches that are on, in the Skiing Layers menu (not Avalanche risk, a ground colour, nor the Japan
   // topo map, a base map).
   const slotsOn = () => [...document.querySelectorAll('.lm-ski .sk-slot button[aria-pressed="true"]')].filter((b) => b.id && b.id !== "avyBtn" && b.id !== "jpTopoBtn");
@@ -1037,6 +1054,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     quiet.was = null; store.set("skiQuietWas", null);
     w.keys.forEach((x) => shown.add(x));
     w.btns.forEach((id) => { const b = $(id); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); });
+    backLater(w.btns.filter((id) => !$(id)));   // a file not loaded yet: tapped back on when it is
     const qn = $("skQuietNote"); if (qn) qn.hidden = true;
     if (w.keys.includes("club")) loadClubs();
   }
@@ -1602,6 +1620,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!box) return false;
     if (!btn.querySelector(".sk-lic")) btn.innerHTML = `<span class="sk-lic" style="background:${ic.bg}" aria-hidden="true">${ic.sym || ""}</span><b>${esc(ic.label)}</b>`;
     if (btn.parentElement !== box) box.append(btn);
+    tapBack(btn);
     return true;
   };
   if (avyBtn) window.tfSkiSlot("avy", avyBtn, { label: "Avalanche risk", sym: "⚠", bg: "linear-gradient(135deg, #52ba4a, #fff300 40%, #f79218 70%, #ef1c29)" });
@@ -1670,6 +1689,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const qn = $("skQuietNote"); if (qn) qn.hidden = !quiet.was;
   }
   function applySwitches() {
+    // The last ground colour went off without the layers it turned off coming back (alex 2026-12-18): bring them back.
+    if (quiet.was && !groundOn()) bringBack();
     store.set("skiLayers2", [...shown]);
     if (shown.has("snow")) loadSnow();
     renderSwitches(); drawSki(); renderList(); refreshHeat(); refreshSlope(); refreshTerrainLayers(); refreshMoreLayers(); drawMine(); drawClubs(); drawSnow(); renderClubs(); renderForecast(); renderSkiKey();
