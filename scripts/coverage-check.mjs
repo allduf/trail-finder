@@ -13,12 +13,12 @@
 // got worse since then (a feature that dropped a step, or a count that fell by more than a third) in regressions.
 // .github/workflows/coverage-check.yml runs it each day and writes the drops on the issue "Coverage check".
 //
-//   node scripts/coverage-check.mjs                       (SITE=https://allduf.github.io/trail-finder/ by default)
+//   node scripts/coverage-check.mjs                       (SITE=https://trailfinderapp.ca/ by default)
 //   ONLY=whistler,bromont node scripts/coverage-check.mjs
 import { writeFile, readFile } from "node:fs/promises";
 
-const SITE = (process.env.SITE || "https://allduf.github.io/trail-finder/").replace(/\/?$/, "/");
-const WINTERS = ["../trail-finder-winter/", "../trail-finder-winter2/"].map((w) => new URL(w, SITE).href);   // the 3D map's Winter photo sites
+const SITE = (process.env.SITE || "https://trailfinderapp.ca/").replace(/\/?$/, "/");   // the old address answers "not found" for data since 2026-11-08
+const WINTERS = ["trail-finder-winter/", "trail-finder-winter2/"].map((w) => "https://allduf.github.io/" + w);   // the 3D map's Winter photo sites
 const OUT = process.env.OUT || "data/coverage.json";
 const R = 15;   // km around each spot for trails, runs, trailheads
 
