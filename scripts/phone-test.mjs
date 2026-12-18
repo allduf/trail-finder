@@ -4991,9 +4991,9 @@ async function nativeIconsCheck() {
   };
   const arr = (txt) => (txt.match(/\[[^\[\]]+\]|\{[^{}]+\}/g) || []).map((l) => (l.match(/-?\d*\.?\d+/g) || []).map(Number).join()).join(" | ");
   const pageMap = svg((icons.match(/^\s*map: '<path d="([^"]+)"/m) || [, ""])[1]), pageLayers = svg((html.match(/id="layersBtn"[^>]*><svg[^>]*><path d="([^"]+)"/) || [, ""])[1]);
-  const natMap = arr((t.match(/"map": \[(\[[^\n]*\])\],/) || [, ""])[1]), natLayers = arr((t.match(/"layers": \[(\[[^\n]*\])\]\n/) || [, ""])[1]);
+  const natMap = arr((t.match(/"map": \[(\[[^\n]*\])\],/) || [, ""])[1]), natLayers = arr((t.match(/"layers": \[(\[[^\n]*\])\],?\n/) || [, ""])[1]);
   const andMap = arr((a.match(/LINE_PATHS\.put\("map", new float\[\]\[\] \{ (.*) \}\);/) || [, ""])[1]), andLayers = arr((a.match(/LINE_PATHS\.put\("layers", new float\[\]\[\] \{ (.*) \}\);/) || [, ""])[1]);
-  if (!natMap || natMap !== andMap || natLayers !== andLayers) problems.push(`iPhone and Android line icons differ (${natMap} / ${andMap})`);
+  if (!natMap || !natLayers || natMap !== andMap || natLayers !== andLayers) problems.push(`iPhone and Android line icons differ (${natMap} / ${andMap})`);
   if (natMap !== pageMap || natLayers !== pageLayers) problems.push(`native line icons are not the page's own drawings (page map ${pageMap}, native ${natMap}; page layers ${pageLayers}, native ${natLayers})`);
   results.push({ sport: "app", step: "Native 3D buttons use the app's line icons", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: native 3D buttons use the app's line icons${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
