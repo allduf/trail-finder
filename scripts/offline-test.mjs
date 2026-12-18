@@ -8,6 +8,15 @@
 //    saved tiles are found under the address they were saved with (sw.js ofmElsewhere).
 //  - Outside every saved area: one line on the map says the spot isn't saved.
 //  - Signal back: the style that was on comes back (it stayed on the offline style until the app was opened again).
+// Every sport (Friday test 2026-12-18, "check every map style and sport"), with no signal and only that MTB area saved:
+//  - Each sport's flat map draws (it went blank after leaving Skiing for Hiking, Fishing or Hunting: their Satellite
+//    had nothing saved), and so does its 3D map.
+//  - Satellite or Winter picked in Layers shows the saved map with a note, never a blank one.
+//  - Signal back in Hunting: its Satellite comes back.
+//  - The same square saved again in Hunting (on Satellite, with our own summer photos): one name line, not two names
+//    written over each other; Satellite then draws from the saved photos; nothing from Esri is ever saved.
+//  - A style picked with no signal after one that couldn't show stays when the signal comes back.
+//  - The Offline maps square says the recommended size is about 300 MB, full detail.
 //
 // Run: node scripts/offline-test.mjs   (needs the playwright package; Chromium, as WebKit's test browser can't open a
 // page from its offline helper with the network cut). Optional: OUT (offline-shots), BROWSER (chromium).
@@ -186,6 +195,128 @@ await check("Signal back: the style that was on comes back", async () => {
   await ctx.setOffline(false); await wait(2500);
   const b = await base();
   if (b !== "topo") throw new Error(`back online the style is ${b}, not Topo`);
+});
+
+// ---------- every sport, with only the MTB area saved ----------
+// How much of the map's middle is one flat colour: about 0.9 for a blank map, under 0.5 for a drawn one.
+async function flat() {
+  const png = (await page.screenshot({ clip: { x: 40, y: 220, width: 350, height: 420 } })).toString("base64");
+  return ev(async (b64) => {
+    const im = new Image(); im.src = "data:image/png;base64," + b64; await im.decode();
+    const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const g = c.getContext("2d"); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data, h = new Map();
+    for (let i = 0; i < d.length; i += 4) { const k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4); h.set(k, (h.get(k) || 0) + 1); }
+    return Math.max(...h.values()) / (d.length / 4);
+  }, png);
+}
+const BLANK = 0.6;
+const sportTo = (s) => ev((s) => { const sel = document.getElementById("sport"); if (sel.value !== s) { sel.value = s; sel.dispatchEvent(new Event("change", { bubbles: true })); } }, s);
+const mapNote = () => ev(() => { const el = document.getElementById("mapNote"); return el && !el.hidden ? el.textContent : ""; });
+const rawText = () => ev(() => (document.body.innerText.match(/.{0,30}\b(undefined|NaN|null)\b.{0,20}/g) || []).join(" | "));
+async function drawn(what) {
+  const f = await flat();
+  if (f > BLANK) throw new Error(`${what}: the map is blank (${Math.round(f * 100)}% one colour)`);
+  return f;
+}
+offline = true;
+await dropHttpCache();
+await ctx.setOffline(true);
+await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+await open(); await wait(6000);
+for (const s of ["mtb", "ski", "hike", "fish", "hunt", "moto"]) {
+  await check(`${s}, no signal: the map draws`, async () => {
+    await sportTo(s); await wait(5000); await in3d(false); await fit(); await wait(4000);
+    await drawn(`${s} flat map (${await base()})`);
+    const raw = await rawText();
+    if (raw) throw new Error(`raw text on screen: ${raw}`);
+    return `style ${await base()}`;
+  });
+  await check(`${s}, no signal: Satellite and Winter show the saved map`, async () => {
+    for (const k of s === "ski" ? ["sathybrid", "winter"] : ["sathybrid"]) {
+      await ev((k) => window.tfSetBasemap(k, false), k); await wait(4000);
+      await drawn(`${s} ${k}`);
+      if (!(await mapNote())) throw new Error(`${s} ${k}: no note says why the saved map shows`);
+    }
+  });
+  await check(`${s}, no signal: 3D draws`, async () => {
+    await in3d(true);
+    await ev((b) => { window.trailMap3d.jumpTo({ center: [(b[1] + b[3]) / 2, (b[0] + b[2]) / 2], zoom: 13.5, pitch: 50 }); }, BOX); await wait(6000);
+    const k = await ground3d();
+    if (k <= 0) throw new Error("the 3D ground has no saved map tiles");
+    await drawn(`${s} 3D`);
+    await in3d(false);
+    return `${k} map tiles on the ground`;
+  });
+}
+await sportTo("hunt"); await wait(4000); await fit(); await wait(2000);
+await check("Signal back in Hunting: its Satellite comes back", async () => {
+  offline = false;
+  await ctx.setOffline(false); await wait(4000);
+  const b = await base();
+  if (!/^sat/.test(b)) throw new Error(`back online Hunting shows ${b}, not Satellite`);
+  if (await mapNote()) throw new Error("the no-signal note stays with the signal back");
+});
+
+// The same square saved in Hunting, on Satellite (our own summer photos are saved with it).
+await fit(); await wait(2000);
+await check("Hunting: the same square saved on Satellite", async () => {
+  await ev((b) => window.tfOffline.saveBox(b, "Hunting test"), BOX);
+  for (const t0 = Date.now(); Date.now() - t0 < 600_000; await wait(2000)) {
+    const st = await ev(() => window.tfOffline.status("Hunting test"));
+    if (st && st.state === "saved") break;
+    if (st && st.state === "missing") throw new Error(`${st.missing} files missing`);
+  }
+  const a = await ev(() => JSON.parse(localStorage.getItem("tf-offline-areas")).find((x) => x.name === "Hunting test"));
+  if (!a || a.sport !== "hunt") throw new Error(`saved in ${a ? a.sport : "no sport"}, not Hunting`);
+  if (!a.back) throw new Error("no summer photos saved with it");
+  return `${Math.round(a.bytes / 1e6)} MB, photos to zoom ${a.back}`;
+}, 0);
+await page.locator(".offline-card [data-x]").click().catch(() => {});
+await check("Nothing from Esri is saved", () => ev(async () => {
+  const db = await new Promise((ok, no) => { const r = indexedDB.open("tf-files"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  let all = await new Promise((ok) => { const r = db.transaction("offline").objectStore("offline").getAllKeys(); r.onsuccess = () => ok(r.result.map(String)); });
+  db.close();
+  for (const n of await caches.keys()) all = all.concat((await (await caches.open(n)).keys()).map((r) => r.url));
+  const esri = all.filter((u) => /arcgis|esri/i.test(u));
+  if (esri.length) throw new Error(`${esri.length} Esri files saved, e.g. ${esri[0].replace(/token=[^&]+/, "token=…")}`);
+  return `${all.length} saved files, none from Esri`;
+}));
+offline = true;
+await dropHttpCache();
+await ctx.setOffline(true);
+await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+await check("Hunting, no signal: one name line and Satellite from the saved photos", async () => {
+  await open(); await wait(6000); await sportTo("hunt"); await wait(4000); await in3d(false); await fit(); await wait(4000);
+  const names = await ev(() => [...document.querySelectorAll(".off-area-name")].map((e) => e.textContent));
+  if (names.length !== 1 || !/Offline test/.test(names[0]) || !/Hunting test/.test(names[0])) throw new Error(`name lines: ${JSON.stringify(names)}`);
+  const b = await base();
+  if (!/^sat/.test(b)) throw new Error(`Hunting shows ${b}, not its saved Satellite`);
+  await drawn("Hunting Satellite");
+  return names[0];
+});
+await check("No signal: a style picked after one that can't show stays with the signal back", async () => {
+  await sportTo("mtb"); await wait(4000);
+  await ev(() => window.tfSetBasemap("winter", true)); await wait(3000);   // nothing saved in Skiing: the saved map shows
+  if (await base() !== "vector") throw new Error(`Winter with nothing saved for it shows ${await base()}`);
+  await ev(() => window.tfSetBasemap("topo", true)); await wait(3000);
+  offline = false;
+  await ctx.setOffline(false); await wait(3000);
+  if (await base() !== "topo") throw new Error(`back online the style is ${await base()}, not the Topo picked last`);
+});
+offline = false;
+await ctx.setOffline(false); await wait(2000);
+
+// The square to save, zoomed out: the recommended size (300 MB, alex 2026-11-21) at full detail.
+await check("Offline maps: about 300 MB recommended, full detail", async () => {
+  await sportTo("mtb"); await wait(3000); await in3d(false);
+  await ev(() => { localStorage.setItem("tf-offline-3d", "1"); window.tfLeaflet.setView([50.1163, -122.9574], 9, { animate: false }); }); await wait(1500);
+  if (await ev(() => document.querySelector(".offline-card").hidden)) await ev(() => document.getElementById("offlineBtn").click());
+  await ev(() => document.querySelector(".offline-card [data-draw]").click()); await wait(2500);
+  const tip = await ev(() => document.querySelector("[data-sq-tip]").textContent);
+  const m = tip.match(/Recommended size, full detail \(about (\d+) MB\)/);
+  if (!m || +m[1] < 250 || +m[1] > 300) throw new Error(`the square says "${tip}"`);
+  await ev(() => document.querySelector("[data-sq-x]").click());
+  return tip;
 });
 
 await browser.close(); server.close();

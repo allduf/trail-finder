@@ -198,12 +198,23 @@
     const [s, w, n, e] = a.box;
     return [[w, s], [e, s], [e, n], [w, n], [w, s]];
   }
+  // One name line per spot (offline test 2026-12-18: the same square saved in two sports wrote both names on top of
+  // each other): areas whose name would sit at the same place share one line, "✓ Saved: Home, Whistler".
+  function labels(areas) {
+    const at = new Map();
+    for (const a of areas) {
+      const lat = a.box[2], lon = (a.box[1] + a.box[3]) / 2, k = `${lat.toFixed(3)},${lon.toFixed(3)}`, l = at.get(k);
+      if (l) { if (!l.names.includes(a.name)) l.names.push(a.name); l.missing = l.missing || !!a.missing; }
+      else at.set(k, { lat, lon, names: [a.name], missing: !!a.missing });
+    }
+    return [...at.values()].map((l) => ({ ...l, text: `${l.missing ? "⚠" : "✓"} Saved: ${l.names.join(", ")}` }));
+  }
   function outlineGeo() {
     const areas = outlinesOn() ? load() : [];
-    return { type: "FeatureCollection", features: areas.flatMap((a) => [
-      { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: areaRing(a) } },
-      { type: "Feature", properties: { n: `${a.missing ? "⚠ " : "✓ "}Saved: ${a.name}` }, geometry: { type: "Point", coordinates: [(a.box[1] + a.box[3]) / 2, a.box[2]] } },
-    ]) };
+    return { type: "FeatureCollection", features: [
+      ...areas.map((a) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: areaRing(a) } })),
+      ...labels(areas).map((l) => ({ type: "Feature", properties: { n: l.text }, geometry: { type: "Point", coordinates: [l.lon, l.lat] } })),
+    ] };
   }
   function drawOutlines3d() {
     const gl = window.trailMap3d;
@@ -224,12 +235,13 @@
     outlines.clearLayers();
     if (outlinesOn()) {
       outlines.addTo(map);
-      for (const a of load()) {
+      const areas = load();
+      for (const a of areas) {
         const r = L.rectangle([[a.box[0], a.box[1]], [a.box[2], a.box[3]]], { color: "#fff", weight: 6, opacity: 0.85, fill: false, interactive: false }).addTo(outlines);
         L.rectangle(r.getBounds(), { color: OUT_COLOR, weight: 3, dashArray: "8 6", fill: false, interactive: false }).addTo(outlines);
-        L.marker([a.box[2], (a.box[1] + a.box[3]) / 2], { interactive: false, keyboard: false,
-          icon: L.divIcon({ className: "off-area-name", html: `<span>${a.missing ? "⚠" : "✓"} Saved: ${esc(a.name)}</span>`, iconSize: [0, 0] }) }).addTo(outlines);
       }
+      for (const l of labels(areas)) L.marker([l.lat, l.lon], { interactive: false, keyboard: false,
+        icon: L.divIcon({ className: "off-area-name", html: `<span>${esc(l.text)}</span>`, iconSize: [0, 0] }) }).addTo(outlines);
     } else outlines.remove();
     drawOutlines3d();
   }
@@ -1068,12 +1080,27 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // the sport's own style comes back then, not what the select said.
   const hasPhotos = () => load().some((a) => a.back && sportOf(a) !== "ski");
   window.tfOfflinePhotos = hasPhotos;   // map3d.js: Summer 3D keeps them with no signal
+  // Whether a map style can draw here with no signal (offline test 2026-12-18: with only an MTB area saved, leaving
+  // Skiing for Hiking, Fishing or Hunting with no signal opened their Satellite, and the map went blank). Map, Topo, ADV
+  // topo and the Sharp outdoor map are drawn from the saved map; Satellite needs an area here saved with our summer
+  // photos, and Winter an area here saved in Skiing (Skiing's 3D shows Winter for Satellite too, so it needs both).
+  // index.html setBasemap shows the saved map instead of a style that can't, and that style comes back with the signal.
+  const covers = (a) => { const gl = gl3d(), c = gl ? gl.getCenter() : map.getCenter(), has = (b) => c.lat >= b[0] && c.lat <= b[2] && c.lng >= b[1] && c.lng <= b[3]; return a.boxes ? a.boxes.some(has) : has(a.box); };
+  function styleOk(key) {
+    if (navigator.onLine || !load().length) return true;
+    const here = load().filter(covers), photos = here.some((a) => a.back && sportOf(a) !== "ski"), ski = here.some((a) => sportOf(a) === "ski");
+    return /^sat/.test(key) ? photos && (sportNow() !== "ski" || ski) : key === "winter" ? ski : true;
+  }
+  window.tfOfflineStyleOk = styleOk;
+  // setBasemap, once its pick applies: the style asked for (shown as the saved map for now) comes back with the signal;
+  // null: a style picked with no signal that draws stays then.
+  window.tfOfflineWant = (key) => { if (navigator.onLine) return; if (key) { wasBase = key; wasSport = sportNow(); } else wasBase = null; };
   function goOffline(atStart) {
     if (!load().length || !window.tfSetBasemap) return;
     const sel = document.getElementById("basemap");
     if (sel && sel.value === "topo") contourForce(true);
     // On Satellite with an area saved on it: Satellite stays, drawn from the saved summer photos (tfBackup).
-    if (sel && /^sat/.test(sel.value) && hasPhotos()) return;
+    if (sel && /^sat/.test(sel.value) && styleOk(sel.value)) return;
     if (sel && sel.value !== "vector") { wasBase = sel.value; wasSport = atStart ? null : sportNow(); window.tfSetBasemap("vector", false); }
   }
   // Signal back (test 2026-11-27): the style that was on again, or after a change of sport that sport's own (Winter in
