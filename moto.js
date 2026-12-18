@@ -2949,6 +2949,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
         g.addLayer({ id: "mt-ften", type: "raster", source: "mt-ften", minzoom: 8, paint: { "raster-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 11, 0.8, 13, 0.95] } });
       }
       g.setLayoutProperty("mt-ften", "visibility", on && shown.has("roads") ? "visible" : "none");
+      // Crown land, under the roads as on the flat map (ADV bug hunt K5: it drew nothing in 3D).
+      if (window.tfCrown && window.tfCrown.web3d) window.tfCrown.web3d(g, "mt-cl-", on && shown.has("crown"), "mt-ften", 0.28);
       if (!g.getSource("mt-ofm")) g.addSource("mt-ofm", OFM);
       const far = !g.getLayer("mt-case") || g.getLayer("mt-far-road") ? dirtOk() : false;   // not added under roads already drawn without them
       if (far && !g.getSource("mt-dirt")) g.addSource("mt-dirt", DIRT);
@@ -3194,10 +3196,24 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // ---------- Crown land ----------
   // Each province's own Crown land map (crownland.js), as pictures under the roads.
   const crownLayer = window.tfCrown ? window.tfCrown.leaflet("motoRules", 0.28) : null;
+  let crownSent = null;   // the last native answer (text), so the same one isn't sent again
+  const FC0 = { type: "FeatureCollection", features: [] };
   function drawCrown() {
     if (!crownLayer) return;
     const want = isMoto() && shown.has("crown");
     if (want && !map.hasLayer(crownLayer)) crownLayer.addTo(map); else if (!want && map.hasLayer(crownLayer)) map.removeLayer(crownLayer);
+    // The 3D maps too (K5): the web 3D map's layers, and native 3D's (native-fishing.js sends tfMoto.crown3d, drawn by
+    // NativeFishing in any sport) when it changes.
+    try { if (gl3 && gl3.getStyle() && gl3.isStyleLoaded() && window.tfCrown.web3d) window.tfCrown.web3d(gl3, "mt-cl-", want, "mt-ften", 0.28); } catch {}
+    const n = crown3d();
+    if (n !== crownSent) { crownSent = n; window.dispatchEvent(new Event("tf:fishnative")); }
+  }
+  // Native 3D's Crown land in Adventure moto: NativeFishing's "main" with only the Crown land list (no fills, names or
+  // water), null outside Adventure moto (Fishing's own then).
+  function crown3d() {
+    if (!isMoto()) return null;
+    const crown = shown.has("crown") && window.tfCrown && window.tfCrown.tiles3d ? window.tfCrown.tiles3d(0.28) : [];
+    return JSON.stringify({ fills: FC0, names: FC0, pin: FC0, water: {}, crown, depth: null });
   }
   // The land at the spot, for a motorcycle.
   const CROWN_SAY = {
@@ -3896,6 +3912,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
 
   // ---------- for other scripts ----------
   window.tfMoto = {
+    crown3d: () => crown3d(),   // native-fishing.js: Crown land in native 3D (K5)
     spot(lat, lon) { setSpot(lat, lon, "tap"); toPanel(); },   // a shared spot (ski-points.js #pin=)
     rideInfo,
     openLog,
