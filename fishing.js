@@ -2828,6 +2828,27 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       return true;
     } catch { return false; }
   }
+  // The 3D map's pins come apart as the flat map's (pin-spread.js through map3d.js's unclutter): two side by side, three
+  // or more one count pin (fishing video thread 2026-12-17: at Alice Lake the stocked lake's pin sat on the access pin on
+  // the computer's 3D map). Only the zoomed-in pins (r 10 and up), as on the flat map (tfSpread).
+  let spread3 = {};
+  const pin3dId = (p) => `${p.kind}@${p.lat},${p.lon}@${p.label || ""}`;
+  function pts3dData() {
+    const out = [], base = window.tfPinMin || 28;
+    if (isFish()) pts3d.forEach((p, i) => {
+      const st = p.r >= 10 ? spread3[pin3dId(p)] : null;
+      if (st && st.hide) return;   // in a count pin
+      const k = side(p.r) / base, d = st ? [st.dx, st.dy] : [0, 0];
+      out.push({ type: "Feature", properties: { i, c: p.color, r: p.r, n: p.label || "", im: imOf(p), k, s: side(p.r), o: d, io: [d[0] / k, d[1] / k] }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } });
+    });
+    return { type: "FeatureCollection", features: out };
+  }
+  window.tf3dExtPins = window.tf3dExtPins || {};
+  window.tf3dExtPins.fish = {
+    source: "fs-pts",   // (the phone test's pins check reads the pins from it: s their side, o their move)
+    list: () => (gl3 && isFish() ? pts3d.filter((p) => p.r >= 10).map((p) => ({ id: pin3dId(p), c: [p.lon, p.lat], s: side(p.r) })) : []),
+    set: (st) => { spread3 = st || {}; const src = gl3 && gl3.getSource("fs-pts"); if (src) src.setData(pts3dData()); },
+  };
   function sync3d() {
     // The iPhone's native 3D (native-fishing.js) sends its copy again once things settle, when it's open.
     window.dispatchEvent(new Event("tf:fishnative"));
@@ -2835,11 +2856,12 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!gl || !window.maplibregl) return;
     const apply = () => {
       if (!gl.getStyle()) return;
-      const data = { type: "FeatureCollection", features: isFish() ? pts3d.map((p, i) => ({ type: "Feature", properties: { i, c: p.color, r: p.r, n: p.label || "", im: imOf(p) }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })) : [] };
+      const data = pts3dData();
       if (!gl.getSource("fs-pts")) {
         gl.addSource("fs-pts", { type: "geojson", data });
-        // Each point as its pin (line-icons.js tfPinCanvas, the flat map's look: alex 2026-12-02), or a dot as before.
-        if (pinPics3d(gl)) gl.addLayer({ id: "fs-pts", type: "symbol", source: "fs-pts", layout: { "icon-image": ["get", "im"], "icon-size": ["/", ["get", "r"], 10], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" } });
+        // Each point as its pin (line-icons.js tfPinCanvas, the flat map's look: alex 2026-12-02), or a dot as before;
+        // k: its size against the picture's, io: its move beside another pin (map3d.js, tf3dExtPins below).
+        if (pinPics3d(gl)) gl.addLayer({ id: "fs-pts", type: "symbol", source: "fs-pts", layout: { "icon-image": ["get", "im"], "icon-size": ["get", "k"], "icon-offset": ["get", "io"], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" } });
         else gl.addLayer({ id: "fs-pts", type: "circle", source: "fs-pts", paint: { "circle-color": ["get", "c"], "circle-radius": ["get", "r"], "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "viewport" } });
       } else { pinPics3d(gl); gl.getSource("fs-pts").setData(data); }
       const { fills, names } = fillsAndNames();
