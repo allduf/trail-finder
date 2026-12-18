@@ -9284,6 +9284,96 @@ function wxThreeModels(url) {
   const la = (q("latitude") || "50").split(",").map(Number), lo = (q("longitude") || "-123").split(",").map(Number), all = la.map((a, i) => one(a, lo[i] ?? lo[0]));
   return JSON.stringify(all.length > 1 ? all : all[0]);
 }
+// MTB bug hunt pass 4 (2026-12-17): rides filed as ski tours through the save form (P1), MTB rides never shared (P2),
+// the e-bike line "likely OK" on a closed trail (P3), saved areas without the closures file (P4), pink one-way arrows left
+// in other sports (P5), our own GPX type (P6), old ski tours counted on the map (P7), "today" by 24-hour blocks (P9).
+async function pass4Check() {
+  if (!SPORTS.includes("mtb")) return;
+  const at = (y, m, d) => new Date(y, m, d, 10).getTime();
+  {
+    const p = await phone(), { page } = p;
+    await page.route("**/account.js*", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_ACCOUNT }));
+    await step(p, "mtbhunt", "Pass 4: our own GPX types and MTB rides read as bike rides, and MTB rides can be shared", async () => {
+      await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfRideFiles && window.tfShare, null, { timeout: 20_000 });
+      const bad = await page.evaluate((may) => {
+        const pts = [[51.08, -115.39, 1400, 0], [51.09, -115.39, 1405, 1]], k = window.tfRideFiles.kindOf, out = [];
+        if (k({ sport: "mountain_biking", start: may, points: pts }) !== "mtb") out.push("a GPX of type mountain_biking in May at 1,400 m isn't a bike ride (P6)");
+        if (k({ sport: "hunting", start: may, points: pts }) !== "hunt") out.push("our own GPX type hunting isn't a hunt (P6)");
+        if (k({ sport: "motorcycling", start: may, points: pts }) !== "moto") out.push("our own GPX type motorcycling isn't a moto ride (P6)");
+        if (window.tfShare.isBike({ sport: "Run", start: may, points: pts })) out.push("a run from Strava is shareable as a bike ride (P2)");
+        if (!window.tfShare.isBike({ sport: "mtb", start: may, points: pts })) out.push("an MTB ride from Ride mode isn't shareable (P2)");
+        if (window.tfShare.isBike({ sport: "ski", start: may, points: pts })) out.push("a ski tour is shareable as a bike ride (P2)");
+        return out;
+      }, at(2026, 4, 20));
+      if (bad.length) throw new Error(bad.join("; "));
+    }, 0);
+    // P1: a Ride-mode MTB ride (sport "mtb") finished in the save form kept no sport, and a May ride at 1,400 m went to ski tours.
+    await step(p, "mtbhunt", "Pass 4: a ride saved from the save form stays an MTB ride", async () => {
+      const start = at(2026, 4, 20);
+      await page.evaluate(async (start) => {
+        const db = await new Promise((ok, no) => { const r = indexedDB.open("trail-finder-rides", 1); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+        await new Promise((ok) => { const t = db.transaction("current", "readwrite"); t.objectStore("current").put({ id: "current", sport: "mtb", start, end: start + 600000,
+          points: [[51.08, -115.39, 1400, start], [51.081, -115.39, 1405, start + 300000], [51.082, -115.39, 1410, start + 600000]] }); t.oncomplete = ok; });
+        db.close();
+      }, start);
+      await page.goto(SITE + "ride.html?n=" + Date.now() + "#save", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.click("#saveBtn", { timeout: 15_000 });
+      await page.waitForFunction(() => location.hash.startsWith("#ride/"), null, { timeout: 15_000 });
+      const sp = await page.evaluate(async () => {
+        const db = await new Promise((ok) => { const r = indexedDB.open("trail-finder-rides", 1); r.onsuccess = () => ok(r.result); });
+        const all = await new Promise((ok) => { const q = db.transaction("rides").objectStore("rides").getAll(); q.onsuccess = () => ok(q.result); });
+        db.close(); return all.map((r) => [r.sport, window.tfRideFiles.kindOf(r)]);
+      });
+      if (!sp.length || sp.some(([s, k]) => s !== "mtb" || k !== "mtb")) throw new Error("saved as " + JSON.stringify(sp));
+    }, 0);
+    // P7: an untagged ski tour (December, 1,600 m) counted as a bike ride on the map (the light copy had no heights).
+    await step(p, "mtbhunt", "Pass 4: an old untagged ski tour isn't counted as a ride on the map", async () => {
+      await page.evaluate(async (start) => {
+        const db = await new Promise((ok) => { const r = indexedDB.open("trail-finder-rides", 1); r.onsuccess = () => ok(r.result); });
+        await new Promise((ok) => { const t = db.transaction("rides", "readwrite"); const os = t.objectStore("rides"); os.clear();
+          os.put({ id: "ride-p7", title: "Tour", start, end: start + 600000, points: [[50.1, -122.9, 1600, start], [50.101, -122.9, 1640, start + 300000], [50.102, -122.9, 1680, start + 600000]] }); t.oncomplete = ok; });
+        db.close(); localStorage.removeItem("tf:ridesSeen");
+      }, at(2026, 11, 10));
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await page.waitForFunction(() => window.tfRiddenGps && window.tfRideFiles, null, { timeout: 30_000 });
+      await wait(2500);
+      if (await page.evaluate(() => localStorage.getItem("tf:ridesSeen") === "true")) throw new Error("the ski tour was taken as a bike ride (My rides turned on for it)");
+    }, 0);
+    await p.ctx.close();
+  }
+  const p = await phone(), { page } = p;
+  let ready = false;
+  await step(p, "mtbhunt", "Pass 4: open", async () => {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    await page.waitForFunction(() => window.tfEbike && window.tfOffline && window.tfReports && window.tfMtbLayers, null, { timeout: 20_000 });
+    ready = true;
+  }, 0);
+  if (!ready) { await p.ctx.close(); return; }
+  await step(p, "mtbhunt", "Pass 4: closed trails, saved areas, arrows and report days", async () => {
+    const bad = await page.evaluate(() => {
+      const out = [];
+      // P3: Alberta Parks lists e-bikes on the trail, but its status is Closed: the line said "Pedal-assist likely OK".
+      const r = window.tfEbike.of({ name: "Test trail" }, [51.08, -115.35], "ab", { closed: "closed (Alberta Parks)", ap: { act: ["bike", "ebike"], st: "Closed", area: "Canmore Nordic Centre", url: "https://www.albertaparks.ca/" } });
+      if (!r || r.k !== "no" || !/closed/i.test(r.text)) out.push("e-bike line on a closed Alberta Parks trail: " + (r && r.short));
+      // P4: a saved area keeps the land managers' closures for no signal.
+      if (!window.tfOffline.dataUrls([51.0, -115.5, 51.2, -115.2]).some((u) => /\/data\/closures\.json$/.test(u))) out.push("a saved area has no closures file");
+      // P5: the pink one-way arrows are hidden with the MTB layers.
+      if (!window.tfMtbLayers.some((l) => l.options && l.options.tfName === "comm-arrows")) out.push("the one-way arrows aren't with the MTB layers");
+      // P9: 11 PM yesterday is "yesterday" at 8 AM today, by calendar day.
+      const y = new Date(); y.setDate(y.getDate() - 1); y.setHours(23, 0, 0, 0);
+      const w = window.tfReports.when(y.toISOString());
+      if (Date.now() - y < 86400e3 && !/^yesterday/.test(w)) out.push("a report from 11 PM yesterday reads " + w);
+      return out;
+    });
+    if (bad.length) throw new Error(bad.join("; "));
+  }, 0);
+  await p.ctx.close();
+}
+
 async function huntFishHunt3Check() {
   if (!SPORTS.includes("hunt") && !SPORTS.includes("fish")) return;
   const p = await phone(), { page } = p;
@@ -10206,6 +10296,7 @@ for (const dev of DEVICES) {
     await rideHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: rides", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await mtbHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await pass4Check().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 4", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await huntFishHunt3Check().catch((e) => results.push({ sport: "huntfish", step: "Hunting and Fishing bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await advHunt4Check().catch((e) => results.push({ sport: "advhunt", step: "Adventure moto bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   }

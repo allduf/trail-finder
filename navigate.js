@@ -1348,8 +1348,11 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     const lastT = cur && (cur.points.length ? cur.points[cur.points.length - 1][3] : cur.start);
     if (cur && !cur.end && Date.now() - lastT > RESUME_MS) cur.end = lastT;   // left running long ago: that ride is over
     if (cur && cur.end) {
-      if (confirm("You have an earlier ride that isn't saved. Save it to My rides now?\n\nCancel starts a new ride and drops the old one.")) { if (!(await saveOrSay(cur))) return; }
-      else await delCurrent();
+      // Cancel never drops the earlier ride by itself: it is dropped only after a second, plain "Drop it?" (MTB bug hunt P8,
+      // 2026-12-17: Cancel meant "not now" to riders and deleted the ride)
+      if (confirm("You have an earlier ride that isn't saved. Save it to My rides now?")) { if (!(await saveOrSay(cur))) return; }
+      else if (confirm("Drop the earlier ride and start a new one? It won't be saved.")) await delCurrent();
+      else return;
       cur = null;
       await delCurrent();
     }
