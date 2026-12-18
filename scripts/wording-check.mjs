@@ -181,14 +181,19 @@ if (existsSync(new URL("data/fr/", root))) for (const f of readdirSync(new URL("
 // 2026-12-18) now get the same French check. Avalanche Canada's words in French (« indice de danger ») count there too.
 const frStrings = tracked.filter((f) => /^ios-app\/.*\.lproj\/[^/]+\.strings$/.test(f) && existsSync(new URL(f, root)));
 const frRules = tracked.filter((f) => /^scripts\/i18n\/rules(\.d\/[^/]+)?\.js$/.test(f) && existsSync(new URL(f, root)));
-const RULE_FR = /,\s*"((?:[^"\\]|\\.)*)"\s*\]\s*\)\s*;/;
+// A rule's English is its pattern (/^...$/), so the check reads the rest of the line: the French, whether a plain string,
+// a function's return or a line of a longer rule. Pages and native code hold keys like email: and parking: in code, so
+// they get only the French promise words and the French avalanche words (« cotes d'avalanche », « risque marqué »).
+const RULE_EN = /\/\^(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n])*\/[a-z]*/g;
+const FR_AVY = FRANCE_FR.filter(([re]) => /avalanche|arbres|marqu/.test(re.source));
 for (const f of [...frRules, ...frStrings, ...pages, ...native]) {
   const rules = frRules.includes(f), strings = frStrings.includes(f);
   readFileSync(new URL(f, root), "utf8").split("\n").forEach((raw, i) => {
-    if (/wording-ok/.test(raw)) return;
-    const fr = rules ? (RULE_FR.exec(raw) || [])[1] || "" : raw;
-    if (!fr) return;
-    if (rules || strings) for (const [re, use] of FRANCE_FR) if (re.test(fr)) { console.log(`${f}:${i + 1}: France French "${fr.match(re)[0]}": Québec says "${use}"`); frBad++; }
+    const t = raw.trim();
+    if (/wording-ok/.test(raw) || t.startsWith("//") || t.startsWith("*")) return;
+    // (object keys in a rule's lookup table, { "change the email": ..., parking: ... }, are English too)
+    const fr = rules ? raw.replace(RULE_EN, " ").replace(/"[^"\n]*"\s*:(?!\s)|"[^"\n]*"\s*:(?=\s*")|\b[A-Za-z_]\w*:(?=\s)/g, " ") : raw;
+    for (const [re, use] of rules || strings ? FRANCE_FR : FR_AVY) if (re.test(fr)) { console.log(`${f}:${i + 1}: France French "${fr.match(re)[0]}": Québec says "${use}"`); frBad++; }
     for (const [re, why] of FR_BAD) {
       const m = re.exec(fr);
       if (!m || FR_NEG.test(fr.slice(Math.max(0, m.index - 60), m.index))) continue;
