@@ -3002,6 +3002,12 @@ async function sportRun(sport, dev) {
           out.reset = asked.some((o) => o.reset);
           out.closed = !document.querySelector(".mt-alarm");
           out.sets = sets.length;
+          // An engine whose ride never started (location off) keeps answering kept: after 20 s the page takes the alarm
+          // and tells the engine to drop it, never no alarm at all (Fable review of the native pass 4 fixes, 2026-12-18).
+          const kAsked = [];
+          await T.naTest(async (o) => { kAsked.push(o); return { mins: o.mins ? o.mins : 0, kept: o.mins > 0, ringing: false, rangAt: 0 }; });
+          await new Promise((ok) => setTimeout(ok, 50));
+          out.keptDrop = kAsked.length > 1 && kAsked[kAsked.length - 1].mins === 0;
           R.riding = () => false;
           await T.naTest(NA);
           out.offMins = asked[asked.length - 1].mins;
@@ -3013,6 +3019,7 @@ async function sportRun(sport, dev) {
       if (!r.screen) throw new Error("the engine rang but the Are you OK? screen did not show");
       if (!r.reset || !r.closed) throw new Error(`I'm OK did not close the screen and tell the engine: ${JSON.stringify(r)}`);
       if (r.sets) throw new Error("notifications were set as well as the engine's alarm");
+      if (!r.keptDrop) throw new Error(`an engine still holding the alarm for a ride that never started left the rider with no alarm: ${JSON.stringify(r)}`);
       if (r.offMins !== 0) throw new Error("the engine's alarm stayed set after the ride stopped");
     }, 0);
     // ADV review 2026-12-08 (C5, C6): "asdfgh" in Plan a route answered "A ride from Ardagh" (the place search is loose

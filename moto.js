@@ -3476,7 +3476,13 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       if (my < naSeq) return;
       // (not in the first 20 s of a ride: the engine may still wait on the location question, and the whole ride would
       // fall back to the page's own alarm: review of the ADV bug hunt, 2026-12-17)
-      if (want && r && !r.mins) { if (Date.now() - rideOnAt > 20e3) naOff = true; return; }
+      // kept: the engine holds the minutes for when its ride starts (builds from the ADV bug hunt pass 4). Still not
+      // started after 20 s (location turned off, the question left unanswered): the page's own alarm, and the engine
+      // drops the wish so the two never ring together (Fable review, 2026-12-18).
+      if (want && r && (!r.mins || r.kept)) {
+        if (Date.now() - rideOnAt > 20e3) { naOff = true; if (r.kept) Promise.resolve(NA({ mins: 0 })).catch(() => {}); }
+        return;
+      }
       if (r && r.ringing && want && !alarm) ring();
       else if (r && !r.ringing && alarm && alarmEnd && alarmNative) alarmEnd(true);   // the rider moved on: the engine stopped ringing
     }, () => { naOff = true; });
