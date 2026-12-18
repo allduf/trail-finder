@@ -1313,10 +1313,11 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
       woods = { c: [c.lat, c.lng], km: Math.round(R / 100) / 10, where, shows };
     }
     // The skyline: mountains against the sky in the picture, compared with the skyline the terrain shows from each trail
-    // around where the AI places it (or in the area the rider gave). Only a small lift for the trails where it fits best:
-    // measured 2026-12-17 on 196 geotagged mountain photos, the best fit was within 1 km of the real spot for about 1 in
-    // 20, and no score told the right ones apart. It never places the picture, adds far trails or keeps the "Where was
-    // it taken?" question away (the old version did, and pushed wrong ridges up).
+    // around where the AI places it (or in the area the rider gave). Measured 2026-12-17 on 196 geotagged mountain photos:
+    // the best fit was within 1 km of the real spot for about 1 in 20, and no score told the right ones apart. So it is a
+    // hint only: a small lift for listed trails where it fits best, and the few right at the best fit join at the bottom.
+    // It never places the picture or keeps the "Where was it taken?" question away (the old version did both, and pushed
+    // wrong ridges up).
     const sky = await skylineSpot(my, vp, told, outside);
     if (my !== job) return null;
     if (sky) {
@@ -1326,6 +1327,13 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
         h.s += 0.08; h.sky = true;
         h.why.push("the mountain skyline in the picture may fit the view from it (estimate from terrain heights)");
       }
+      // The trails right where it fits best join low down, so the online check can look at them (a Cream Puff picture
+      // on 2026-12-18 fit 0.5 km from the trail, which nothing else had listed).
+      for (const g of (await trailsNear([sky.at], 500, 6)).list) {
+        if (hits.some((h) => keyOf(h.g) === keyOf(g))) continue;
+        hits.push({ g, s: 0.6, sky: true, why: ["the mountain skyline in the picture may fit the view from it (estimate from terrain heights)"] });
+      }
+      if (my !== job) return null;
     }
     // The trails in a riding area named in the words.
     for (const p of areas.slice(0, 2)) {
