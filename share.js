@@ -9,8 +9,12 @@
 // 1 km isn't sent. Rides that came in through Strava sync (strava.js) are never shared: Strava's API rules don't allow
 // it. Rides recorded here and rides imported from the rider's own files (a Strava archive too) are theirs to share.
 // Settings (kept in the account with the others when signed in): tf:shareOn, tf:shareKey (a random code: the table
-// only keeps an md5 of it, never the account), tf:sharePast, tf:shareFrom, tf:sharePlaces. This device remembers what
-// it sent in tf:shareSent ({ ride id: line size }) and the rides the rider kept back in tf:shareNo.
+// only keeps an md5 of it, never the account), tf:sharePast, tf:shareFrom, tf:sharePlaces, and tf:shareKeep: the rides
+// the rider kept back ("Don't share this ride"), { ride id: [when, 1 kept back | 2 kept back, its shared copy not deleted
+// yet | 0 shared again] }. It follows the account like the switch itself: kept on this device only, a ride kept back was
+// shared again after signing out and in, or from the rider's other phone (MTB bug hunt pass 5, 2026-12-18, D1).
+// tf:shareNo (the same rides as a plain list) is still written for a copy of this script from before.
+// This device remembers what it sent in tf:shareSent ({ ride id: line size }).
 (() => {
   "use strict";
   const acct = window.tfAccount;
@@ -36,7 +40,10 @@
     if (!r.ok) {
       let msg = "";
       try { msg = (await r.json()).message || ""; } catch {}
-      throw new Error(r.status === 404 ? "sharing isn't available right now" : msg || "the server couldn't do that right now, try again in a moment");
+      const err = new Error(r.status === 404 ? "sharing isn't available right now" : msg || "the server couldn't do that right now, try again in a moment");
+      // refused: the server turned this one ride down (its shape or size). Not when it is busy or not there: that is every ride.
+      err.refused = r.status >= 400 && r.status < 500 && r.status !== 404 && r.status !== 429 && !/busy|too many/i.test(msg);
+      throw err;
     }
     return r.json();
   }
@@ -59,8 +66,32 @@
   const isBike = (r) => window.tfRideFiles && window.tfRideFiles.kindOf
     ? window.tfRideFiles.kindOf(r) === "mtb" && (!r.sport || r.sport === "mtb" || window.tfRideFiles.isBike(r.sport) !== false)
     : !r.sport || r.sport === "mtb" || !/ski|run|hike|walk|hunt|fish|moto/i.test(r.sport);
+  // The rides kept back (tf:shareKeep, see the top), read once per change.
+  let keepRaw, keepObj = {};
+  const keep = () => {
+    let raw = null;
+    try { raw = localStorage.getItem("tf:shareKeep"); } catch {}
+    if (raw !== keepRaw) { keepRaw = raw; try { keepObj = JSON.parse(raw) || {}; } catch { keepObj = {}; } }
+    return keepObj;
+  };
+  const keptState = (id) => { const k = keep()[id]; return Array.isArray(k) ? k[1] | 0 : 0; };
+  // Newest first, at most 2,000, in the order account.js merges them (so a sync finds nothing to rewrite).
+  function saveKeep(o) {
+    const out = {};
+    Object.keys(o).filter((id) => Array.isArray(o[id])).sort((a, b) => o[b][0] - o[a][0] || (a < b ? -1 : 1)).slice(0, 2000).forEach((id) => { out[id] = o[id]; });
+    store.set("shareKeep", out, true);
+    store.set("shareNo", Object.keys(out).filter((id) => out[id][1]));
+  }
+  const setKeep = (id, state, at) => saveKeep({ ...keep(), [id]: [at || Date.now(), state] });
+  // The list a copy of this script from before kept on this device: into the new one, once, each with its shared copy
+  // still to delete (it may have been sent from another phone, D2).
+  (() => {
+    const old = store.get("shareNo", []), k = keep();
+    const add = (Array.isArray(old) ? old : []).filter((id) => !(id in k));
+    if (add.length) saveKeep({ ...k, ...Object.fromEntries(add.map((id) => [id, [1, 2]])) });
+  })();
   function shareable(r) {
-    return r.points && r.points.length > 20 && !viaStravaApi(r) && isBike(r) && !store.get("shareNo", []).includes(r.id);
+    return r.points && r.points.length > 20 && !viaStravaApi(r) && isBike(r) && !keptState(r.id);
   }
   function metres(a, b) {
     const R = 6371008.8, rad = Math.PI / 180, dLat = (b[0] - a[0]) * rad, dLon = (b[1] - a[1]) * rad;
@@ -105,7 +136,17 @@
     });
     if (cur && cur.m >= MIN_PIECE_M) pieces.push(cur);
     const m = pieces.reduce((a, c) => a + c.m, 0);
-    return m >= MIN_M ? pieces.map((c) => c.g).slice(0, 50) : [];
+    return m >= MIN_M ? thin(pieces.map((c) => c.g).slice(0, 50)) : [];
+  }
+  // The server takes 8,000 points a ride at most (supabase/ride-share.sql): a longer line keeps that many, spread evenly
+  // along each piece with its first and last point, so its shape stays. A 94.5 km ride (8,410 points) was refused every time
+  // (MTB bug hunt pass 5, 2026-12-18, D3).
+  const MAX_PTS = 8000, MIN_PTS = 20;
+  function thin(line) {
+    const n = line.reduce((a, l) => a + l.length, 0);
+    if (n <= MAX_PTS) return line;
+    const f = (MAX_PTS - 2 * line.length) / n;   // the share of points kept, evenly along each piece
+    return line.map((g) => g.filter((_, i) => !i || i === g.length - 1 || Math.floor(i * f) !== Math.floor((i - 1) * f)));
   }
 
   // ---------- sending ----------
@@ -125,43 +166,70 @@
     return [...store.get("sharePlaces", []).map((p) => [p[0], p[1]]), ...busyStarts(rides)];
   }
   async function shareOne(r, pl, sent) {
-    const line = trim(r, pl);
+    let line = trim(r, pl);
+    if (line.reduce((a, l) => a + l.length, 0) < MIN_PTS) line = [];   // under the server's 20 points: nothing to send, and done
     if (line.length) {
       const d = new Date(r.start);
-      await rpc("share_ride", { p_key: key(), p_ride: await rideRef(r.id), p_month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`, p_ebike: /e-?(mountain )?bike|électrique/i.test(r.sport || ""), p_line: line });
+      await rpc("share_ride", { p_key: key(), p_ride: await rideRef(r.id), p_month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`, p_ebike: /e[-_ ]?(mountain )?bik|électrique/i.test(r.sport || ""), p_line: line });
     }
     sent[r.id] = line.reduce((a, l) => a + l.length, 0);   // 0: nothing left after trimming
     store.set("shareSent", sent);
   }
+  const refused = new Set();   // rides the server turned down since the page opened: tried again the next time it opens
   function sync() {
     if (!on() || running) return running;
     running = (async () => {
       const rides = await allRides(), pl = await places(rides), sent = store.get("shareSent", {});
       const from = store.get("shareFrom", 0), past = store.get("sharePast", false), yes = store.get("shareYes", []);
-      const todo = rides.filter((r) => shareable(r) && !(r.id in sent) && (past || yes.includes(r.id) || (r.saved || r.start) >= from));
-      let n = 0;
+      const todo = rides.filter((r) => shareable(r) && !(r.id in sent) && !refused.has(r.id) && (past || yes.includes(r.id) || (r.saved || r.start) >= from));
+      let n = 0, stopped = false;
       for (const r of todo) {
         if (!on()) break;
+        if (keptState(r.id)) continue;   // kept back meanwhile (here, or on another phone)
         status = `Sharing ride ${++n} of ${todo.length}…`; paint();
         try { await shareOne(r, pl, sent); }
-        catch (e) { status = `Couldn't share just now (${(window.tfErrText ? window.tfErrText(e) : e.message)}). It tries again next time.`; paint(); running = null; return; }
+        catch (e) {
+          // One ride the server turns down no longer ends the queue (every later ride was never sent), and the line says
+          // it plainly, without the server's own words (D3). No signal or a busy server: the rest waits.
+          if (e && e.refused) { refused.add(r.id); continue; }
+          stopped = true; break;
+        }
       }
-      status = ""; running = null; refreshCount();
+      status = stopped ? "Couldn't share just now. It tries again next time." : refused.size ? (refused.size === 1 ? "1 ride couldn't be shared. It is tried again next time." : `${refused.size} rides couldn't be shared. They are tried again next time.`) : "";
+      running = null;
+      if (stopped) paint(); else refreshCount();
     })();
     return running;
   }
+  // "Don't share this ride": kept back from now on, on every device of the account, and its shared copy deleted,
+  // whichever phone sent it (this phone only deleted what it had sent itself: "Not shared" while the ride stayed on the
+  // server, D2). With no signal the delete waits (state 2) and is tried again; the ride's line says so until it is done.
+  let undoing = null;
+  function flushUndo() {
+    if (undoing) return undoing;
+    undoing = (async () => {
+      if (!store.get("shareKey", null)) return;   // nothing was ever shared with a key from this account
+      for (const id of Object.keys(keep())) {
+        const k = keep()[id];
+        if (!Array.isArray(k) || k[1] !== 2) continue;
+        try { await rpc("unshare_ride", { p_key: key(), p_ride: await rideRef(id) }); } catch { return; }
+        const now = keep()[id];
+        if (Array.isArray(now) && now[1] === 2) setKeep(id, 1, now[0]);
+      }
+    })().finally(() => { undoing = null; if (shownRide && shownRide[0].isConnected) mountRide(shownRide[0], shownRide[1]); });
+    return undoing;
+  }
   async function unshare(r) {
-    const no = store.get("shareNo", []).filter((x) => x !== r.id);
-    no.unshift(r.id);
-    store.set("shareNo", no.slice(0, 2000));
+    setKeep(r.id, 2);
     const sent = store.get("shareSent", {});
-    if (sent[r.id]) await rpc("unshare_ride", { p_key: key(), p_ride: await rideRef(r.id) });
     delete sent[r.id]; store.set("shareSent", sent);
+    await flushUndo();
+    if (keptState(r.id) === 2) await flushUndo();   // one was already running when this ride was added
     refreshCount();
   }
   // "Share this ride" on one kept back (or from before the switch, when past rides aren't shared): this one goes.
   async function reshare(r) {
-    store.set("shareNo", store.get("shareNo", []).filter((x) => x !== r.id));
+    setKeep(r.id, 0);
     store.set("shareYes", [r.id, ...store.get("shareYes", []).filter((x) => x !== r.id)].slice(0, 2000));
     const sent = store.get("shareSent", {}); delete sent[r.id];
     await shareOne(r, await places(await allRides()), sent);
@@ -256,6 +324,10 @@ ${pl.length ? `<ul>${pl.map((p, i) => `<li>${esc(p[2] || "Private place")} (${fm
       try {
         const n = await rpc("unshare_all", { p_key: key() });
         store.set("shareOn", false, true); store.set("shareSent", {}); store.set("shareAsked", true);
+        // every copy is gone: none of the kept-back rides still waits for its delete
+        const k = { ...keep() }; let was2 = false;
+        Object.keys(k).forEach((id) => { if (Array.isArray(k[id]) && k[id][1] === 2) { k[id] = [k[id][0], 1]; was2 = true; } });
+        if (was2) saveKeep(k);
         status = ""; count = 0; paint();
         alert(`Deleted ${n} shared ride${n === 1 ? "" : "s"}.`);
       } catch (err) { alert("Couldn't delete just now: " + (window.tfErrText ? window.tfErrText(err.message) : err.message) + "."); b.disabled = false; }
@@ -272,14 +344,17 @@ ${pl.length ? `<ul>${pl.map((p, i) => `<li>${esc(p[2] || "Private place")} (${fm
   }
 
   // ---------- one ride's line in its page ----------
+  let shownRide = null;   // the ride's line showing now, repainted when its state changes (a delete that went through, a sync)
   function mountRide(el, r) {
     if (!el) return;
+    shownRide = r ? [el, r] : null;
     if (!r) { el.innerHTML = ""; return; }
     if (!on()) { askOnce(el, r); return; }
     if (viaStravaApi(r)) { el.innerHTML = `<p class="ride-share">Not shared: rides from Strava sync never are.</p>`; return; }
     if (!isBike(r)) { el.innerHTML = ""; return; }
-    const no = store.get("shareNo", []).includes(r.id), sent = store.get("shareSent", {})[r.id];
-    el.innerHTML = no ? `<p class="ride-share">Not shared. <button class="linkish" type="button">Share this ride</button></p>`
+    const no = keptState(r.id), sent = store.get("shareSent", {})[r.id];
+    el.innerHTML = no === 2 ? `<p class="ride-share">Won't be shared. If a copy was already shared, it is deleted once you are back online. <button class="linkish" type="button">Share this ride</button></p>`
+      : no ? `<p class="ride-share">Not shared. <button class="linkish" type="button">Share this ride</button></p>`
       : sent ? `<p class="ride-share">Shared to help improve Trail Finder, trimmed and without your name. <button class="linkish" type="button">Don't share this ride</button></p>`
         : sent === 0 ? `<p class="ride-share">Too short to share after trimming the ends and private places.</p>`
           : !store.get("sharePast", false) && !store.get("shareYes", []).includes(r.id) && (r.saved || r.start) < store.get("shareFrom", 0)
@@ -315,12 +390,27 @@ ${pl.length ? `<ul>${pl.map((p, i) => `<li>${esc(p[2] || "Private place")} (${fm
   }
 
   window.tfShare = { kick: () => setTimeout(sync, 500), mountRide, trim, busyStarts, isBike };   // isBike: for the phone test (MTB bug hunt P2)
-  window.addEventListener("tf:settings-synced", (e) => { if (e.detail.some((k) => /^share/.test(k))) { paint(); sync(); } });
+  // The account's own list came in (another phone kept a ride back, or shared one again): what this phone sent of a
+  // kept-back ride is forgotten, so its line reads "Not shared" here too.
+  function keepSynced() {
+    const sent = store.get("shareSent", {}), k = keep();
+    let n = 0;
+    // One this phone sent before the list came in may be on the server again: its copy is deleted once more.
+    const again = {};
+    Object.keys(sent).forEach((id) => { if (Array.isArray(k[id]) && k[id][1]) { if (sent[id]) again[id] = [Date.now(), 2]; delete sent[id]; n++; } });
+    if (n) store.set("shareSent", sent);
+    if (Object.keys(again).length) saveKeep({ ...k, ...again });
+    else store.set("shareNo", Object.keys(k).filter((id) => Array.isArray(k[id]) && k[id][1]));
+    if (shownRide && shownRide[0].isConnected) mountRide(shownRide[0], shownRide[1]);
+  }
+  window.addEventListener("tf:settings-synced", (e) => { if (e.detail.some((k) => /^share/.test(k))) { if (e.detail.includes("shareKeep")) keepSynced(); paint(); sync(); flushUndo(); } });
+  window.addEventListener("online", () => { flushUndo(); });
   (async () => {
     const rides = await allRides();
     rideCount = rides.filter(shareable).length;
     const b = busyStarts(rides); suggest = b.length ? b[0] : null;
     paint();
     if (on()) { refreshCount(); sync(); }
+    flushUndo();
   })();
 })();

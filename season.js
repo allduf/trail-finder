@@ -70,10 +70,19 @@
   }
 
   // ---------- what was done, from the data already on this device ----------
+  // The same answer as My rides (ride-files.js kindOf): an untagged ride named like a ski tour, or a January one at
+  // 1,900 m, was a ski tour in My rides and a bike ride here; Strava's BackcountrySki, Snowshoe, Hike and Run and our own
+  // "hiking" export counted in no sport, our "motorcycling" one as MTB (MTB bug hunt pass 5, 2026-12-18, B7).
   const SPECIAL = new Set(["ski", "hunt", "fish", "moto", "hike"]);
   function sportOfRide(r) {
     const s = String(r.sport || "");
     if (SPECIAL.has(s)) return s;
+    if (window.tfRideFiles && window.tfRideFiles.kindOf) {
+      const k = window.tfRideFiles.kindOf(r);
+      // Still only bike rides in mountain biking: another app's type that says neither bike nor one of our sports
+      // (a swim, a paddle) counts nowhere, as before.
+      return k !== "mtb" ? (k in SPORTS ? k : null) : !s || s === "mtb" || window.tfRideFiles.isBike(s) !== false ? "mtb" : null;
+    }
     // Imported rides keep the other app's type ("Run", "Ride"): only bike rides count in mountain biking.
     const bike = window.tfRideFiles && window.tfRideFiles.isBike ? window.tfRideFiles.isBike("", s) : null;
     return bike === false ? null : "mtb";

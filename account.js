@@ -15,7 +15,7 @@
     // What each sport saves (alex 2026-10-30: trips, spots and pins on the account in every sport). Pins and tracks have
     // their own tables (ski-points.js, ride.html); these are the lists kept in localStorage. listGone comes first: the
     // lists' merges read it.
-    "listGone", "skiTrips", "skiTours", "tripPack", "skiWatch", "avyAlert", "fishAlert", "huntAlarms", "motoRoutes", "motoBikes", "motoBike", "hikeSaved", "hikePlans", "hikeTrips", "hikePack", "fishingTrips", "fishingPack", "huntTrips", "huntPack", "motoTrips", "motoPack", "bikeTrips", "bikePack", "seasonGoals", "riddenFirst", "stravaGone"];
+    "listGone", "skiTrips", "skiTours", "tripPack", "skiWatch", "avyAlert", "fishAlert", "huntAlarms", "motoRoutes", "motoBikes", "motoBike", "hikeSaved", "hikePlans", "hikeTrips", "hikePack", "fishingTrips", "fishingPack", "huntTrips", "huntPack", "motoTrips", "motoPack", "bikeTrips", "bikePack", "seasonGoals", "riddenFirst", "stravaGone", "shareKeep"];
   const STAMP = "tf:settingsAt";   // when this device last changed a setting (ms)
 
   const api = window.tfAccount = { enabled: !!(SUPABASE_URL && SUPABASE_ANON_KEY), url: SUPABASE_URL, key: SUPABASE_ANON_KEY, client: null, user: null, ready: null };
@@ -715,7 +715,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // merge both devices' lists (deleted ones are remembered in tf:planGone). Syncs run on sign-in, after a change,
   // when the app comes back to the screen, and when a page asks (tfAccount.sync(), e.g. opening 📂 Saved).
   const KEYAT = "tf:settingsKeyAt";
-  const LIVE = new Set(["planSaved", "planGone", "notifyRead", "loamAlert", "myFinds", "shareOn", "shareKey", "sharePast", "shareFrom", "sharePlaces", "newsSeen",
+  const LIVE = new Set(["planSaved", "planGone", "notifyRead", "loamAlert", "myFinds", "shareOn", "shareKey", "sharePast", "shareFrom", "sharePlaces", "shareKeep", "newsSeen",
     "listGone", "skiTrips", "skiTours", "tripPack", "skiWatch", "avyAlert", "fishAlert", "huntAlarms", "motoRoutes", "motoBikes", "motoBike", "hikeSaved", "hikePlans", "hikeTrips", "hikePack", "fishingTrips", "fishingPack", "huntTrips", "huntPack", "motoTrips", "motoPack", "bikeTrips", "bikePack", "seasonGoals", "riddenFirst"]);   // read fresh by the page, so no reload
   const jparse = (v, d) => { try { const x = JSON.parse(v); return x == null ? d : x; } catch { return d; } };
   // A saved list both devices add to: items by id, the newer edit wins, minus those deleted (tf:listGone) after their
@@ -808,6 +808,19 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     stravaGone: (a, b) => {
       const all = [...new Set([...jparse(a, []), ...jparse(b, [])].map(String))].slice(0, 2000);
       return all.length ? JSON.stringify(all) : null;
+    },
+    // Rides kept back from "Help improve Trail Finder" (share.js): { ride id: [when, 1 or 2 kept back | 0 shared again] }.
+    // Every device's, the newest answer per ride: kept on one device only, a ride kept back was shared again after
+    // signing out and in, or from another phone (MTB bug hunt pass 5, 2026-12-18, D1). At the same time, kept back wins
+    // over shared, and "its shared copy is deleted" (1) over "not deleted yet" (2).
+    shareKeep: (a, b) => {
+      const x = jparse(a, null) || {}, y = jparse(b, null) || {}, all = {};
+      const ok = (v) => Array.isArray(v) && v.length === 2 && v[0] > 0 && [0, 1, 2].includes(v[1]);
+      const newer = (p, q) => q[0] > p[0] || (q[0] === p[0] && (p[1] === 0 ? q[1] > 0 : q[1] > 0 && q[1] < p[1]));
+      [x, y].forEach((o) => { if (o && typeof o === "object") for (const id in o) if (ok(o[id]) && (!all[id] || newer(all[id], o[id]))) all[id] = o[id]; });
+      const out = {};
+      Object.keys(all).sort((p, q) => all[q][0] - all[p][0] || (p < q ? -1 : 1)).slice(0, 2000).forEach((id) => { out[id] = all[id]; });
+      return Object.keys(out).length ? JSON.stringify(out) : null;
     },
     planGone: (a, b) => {
       const all = {};
