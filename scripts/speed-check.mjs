@@ -22,7 +22,7 @@
 //
 // Run: BASE=../main-copy node scripts/speed-check.mjs   (needs playwright and its Chromium: Chromium is the browser that
 // lets a test read memory and time the page's work). Without BASE it measures this folder only and fails nothing.
-// Optional: ONLY (some steps: opening,turning,memory,switches,photos,laptop,native), ROUNDS (3; the computer check runs 1), OUT (speed-check-out), DATA (folder for data/ files a copy doesn't have;
+// Optional: ONLY (some steps: opening,french,turning,memory,switches,photos,laptop,native), ROUNDS (3; the computer check runs 1), OUT (speed-check-out), DATA (folder for data/ files a copy doesn't have;
 // default this folder), CHROMIUM (a Chromium to use).
 
 import { createServer } from "node:http";
@@ -135,6 +135,32 @@ async function opening(site) {
     await page.waitForSelector("#sportMapBtn", { state: "visible", timeout: 30_000 });
     return Math.round(await page.evaluate(() => performance.now()));
   } finally { await ctx.close(); }
+}
+// 1b. French against English (round 5 B1, 2026-12-18): French opened 0.8-1.6 s slower than English (3.5-3.6 s on LTE, over
+// the 2-second rule) because the French translator looked its own French up again after each change it made, every time
+// through all ~1,500 of its rules. At iPhone size with the processor 4x slower, English and French take turns 3 times;
+// the browser's script time (steady on this computer, unlike the clock) is compared: French's extra work fails over
+// FR_EXTRA_MS (it was ~1,900 ms before the fix, ~300 ms after).
+const FR_EXTRA_MS = 700;
+async function frenchOpen(site) {
+  const one = async (lang) => {
+    const ctx = await context(PHONE), page = await ctx.newPage(), cdp = await ctx.newCDPSession(page);
+    try {
+      await ctx.addInitScript((l) => { try { localStorage.setItem("tf:lang", l); } catch {} }, lang);
+      await cdp.send("Performance.enable");
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await page.goto(site + "index.html", { waitUntil: "commit", timeout: 60_000 });
+      await page.waitForSelector("#sportMapBtn", { state: "visible", timeout: 60_000 });
+      const open = Math.round(await page.evaluate(() => performance.now()));
+      const m = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((x) => [x.name, x.value]));
+      if (lang === "fr" && !(await page.evaluate(() => document.documentElement.lang === "fr-CA"))) throw new Error("the page didn't open in French");
+      return { open, script: Math.round(m.ScriptDuration * 1000) };
+    } finally { await ctx.close(); }
+  };
+  const en = [], fr = [];
+  for (let i = 0; i < 3; i++) { en.push(await one("en")); fr.push(await one("fr")); }
+  const m = (a, k) => mid(a.map((x) => x[k]));
+  return { en: m(en, "open"), fr: m(fr, "open"), enScript: m(en, "script"), frScript: m(fr, "script"), extra: Math.max(0, m(fr, "script") - m(en, "script")) };
 }
 // 2. Turning and moving Skiing's 3D map with the mouse, at computer size: every frame's time while it moves.
 async function turning(site, label, round) {
@@ -476,7 +502,7 @@ async function native(site, dir) {
 const copies = [["main", BASE], ["this change", HERE]].filter(([, d]) => d);
 const servers = await Promise.all(copies.map(([, d]) => serve(d)));
 const sites = servers.map((s) => `http://127.0.0.1:${s.address().port}/`);
-const got = copies.map(() => ({ open: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [], ski: [], roads: [], areas: [], nkb: [], nscript: [] }));
+const got = copies.map(() => ({ open: [], frOpen: [], enOpen: [], frExtra: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [], ski: [], roads: [], areas: [], nkb: [], nscript: [] }));
 const errors = [], slowest = [];
 for (let round = 0; round < ROUNDS; round++) {
   // main and this change take turns, starting with the other one each round, so a slower moment hits both alike.
@@ -484,10 +510,11 @@ for (let round = 0; round < ROUNDS; round++) {
   if (round % 2) order.reverse();
   for (const i of order) {
     const [label, dir] = copies[i], site = sites[i], g = got[i];
-    for (const [what, fn] of [["opening", () => opening(site)], ["turning", () => turning(site, label.replace(/\s+/g, "-"), round)], ["memory", () => memory(site)], ["switches", () => switches(site)], ["photos", () => photos(site)], ["laptop", () => laptopAll(site, label.replace(/\s+/g, "-"), round)], ["native", () => native(site, dir)]].filter(([w]) => !process.env.ONLY || process.env.ONLY.split(",").includes(w))) {
+    for (const [what, fn] of [["opening", () => opening(site)], ["french", () => frenchOpen(site)], ["turning", () => turning(site, label.replace(/\s+/g, "-"), round)], ["memory", () => memory(site)], ["switches", () => switches(site)], ["photos", () => photos(site)], ["laptop", () => laptopAll(site, label.replace(/\s+/g, "-"), round)], ["native", () => native(site, dir)]].filter(([w]) => !process.env.ONLY || process.env.ONLY.split(",").includes(w))) {
       try {
         const r = await fn();
         if (what === "opening") g.open.push(r);
+        else if (what === "french") { g.enOpen.push(r.en); g.frOpen.push(r.fr); g.frExtra.push(r.extra); }
         else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); g.work.push(r.work); }
         else if (what === "memory") { g.heap.push(r.heap); g.gpu.push(r.gpu); g.textures.push(r.textures); g.layers.push(r.layers); }
         else if (what === "photos") g.photos.push(r);
@@ -513,6 +540,8 @@ const worse = (k, pct, abs) => base && head[k] != null && base[k] != null && hea
 const overTwo = (k) => base && head[k] != null && base[k] != null && head[k] > 2000 && head[k] > base[k] * (1 + 0.12 * LOOSE) + 150 * LOOSE;
 if (worse("open", OPEN_PCT, OPEN_MS)) problems.push(`opening takes ${head.open} ms, main ${base.open} ms`);
 if (overTwo("open")) problems.push(`opening takes ${head.open} ms, over the 2-second rule and slower than main (${base.open} ms)`);
+if (base && head.frExtra != null && head.frExtra > FR_EXTRA_MS) problems.push(`French opening does ${head.frExtra} ms more script work than English (processor 4x slower; over ${FR_EXTRA_MS} ms: the French words slow the start)`);
+if (worse("frExtra", 50, 150 * LOOSE)) problems.push(`French opening does ${head.frExtra} ms more script work than English, main ${base.frExtra} ms`);
 if (worse("worst", FRAME_PCT, FRAME_MS)) problems.push(`the worst frame while turning and moving the 3D map is ${head.worst} ms, main ${base.worst} ms`);
 if (worse("p95", FRAME_PCT, FRAME_MS / 3)) problems.push(`most frames while turning and moving the 3D map take up to ${head.p95} ms, main ${base.p95} ms`);
 if (worse("work", WORK_PCT, WORK_MS)) problems.push(`the map's own processor work for a frame of the turn is ${head.work} ms, main ${base.work} ms`);
@@ -549,14 +578,15 @@ for (const [sp, name] of LAPTOP_SPORTS) {
 }
 if (base && (!process.env.ONLY || process.env.ONLY.split(",").includes("laptop")) && LAPTOP_SPORTS.some(([sp]) => head[`${sp}:stalls`] == null))
   problems.push(`the laptop turn couldn't be measured in ${LAPTOP_SPORTS.filter(([sp]) => head[`${sp}:stalls`] == null).map(([, n]) => n).join(", ")}`);
-const missing = ["open", "worst", "heap", "mtb", "nkb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", worst: "turning", heap: "memory", mtb: "switches", nkb: "native" }[k])));
+const missing = ["open", "frExtra", "worst", "heap", "mtb", "nkb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", frExtra: "french", worst: "turning", heap: "memory", mtb: "switches", nkb: "native" }[k])));
 if (missing.length) problems.push(`this change couldn't be measured (${missing.join(", ")}): ${errors.filter((e) => e.startsWith("this change")).slice(0, 2).join("; ")}`);
 
 const row = (name, k, unit) => `| ${name} | ${M.map((m) => (m[k] == null ? "?" : `${m[k]}${unit}`)).join(" | ")} |`;
 const md = ["## Speed and memory (Chromium, main against this change)", "",
   problems.length ? `**${problems.length} problem${problems.length > 1 ? "s" : ""}:** ${problems.join("; ")}.` : BASE ? "**Not slower or heavier than main.**" : "Measured this copy only (no BASE).", "",
   `| Middle of ${ROUNDS} rounds | ${copies.map(([l]) => l).join(" | ")} |`, `|---|${copies.map(() => "---").join("|")}|`,
-  row("Opening to the Sport button (iPhone size)", "open", " ms"), row("Worst frame turning and moving Skiing 3D (computer)", "worst", " ms"),
+  row("Opening to the Sport button (iPhone size)", "open", " ms"), row("Opening in English, processor 4x slower", "enOpen", " ms"), row("Opening in French, processor 4x slower", "frOpen", " ms"),
+  row("French opening's extra script work over English (processor 4x slower)", "frExtra", " ms"), row("Worst frame turning and moving Skiing 3D (computer)", "worst", " ms"),
   row("95% of frames under (computer)", "p95", " ms"), row("Processor work for a turning frame, middle (computer)", "work", " ms"), row("Waits on the graphics card while moving", "reads", ""),
   row("MTB's first trails after Hunting (iPhone size, processor 4x slower)", "mtb", " ms"), row("Skiing's first routes after MTB (iPhone size, processor 4x slower)", "ski", " ms"), row(`Slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"})`, "toggle", " ms"),
   row("Forest roads on in MTB", "roads", " ms"), row("Logging areas on in MTB", "areas", " ms"),
