@@ -6672,11 +6672,14 @@ out body;`;
     // The plain map (Map tab, nothing open): just the handle (alex 2026-12-06, "this should be the view you see when you
     // are on trails, not map"). Search, the quick buttons and Today live on the sport's own tab; a drag or tap opens it.
     const brand = canMini() ? $("sheetToggle") : [$("navBar"), window.innerHeight < 720 ? null : $("peekToday"), $("peekQuick"), panelEl.querySelector(".brand")].find((el) => el && el.offsetHeight);
-    const peek = brand ? Math.max(Math.round(brand.offsetTop + brand.offsetHeight), canMini() ? 32 : 0) : 130;   // the bar: big enough to grab
+    // A stuck sticky bar (the handle, a page's title bar) reads the panel's scroll in its offsetTop: with the panel
+    // scrolled, "half" came out as tall as "full" and the map's buttons rode up under the status bar (phone test 2026-12-17).
+    const natTop = (el) => (panelEl.scrollTop > 0 && getComputedStyle(el).position === "sticky" && el.offsetTop <= panelEl.scrollTop + 1 ? 0 : el.offsetTop);
+    const peek = brand ? Math.max(Math.round(natTop(brand) + brand.offsetHeight), canMini() ? 32 : 0) : 130;   // the bar: big enough to grab
     const full = Math.round(window.innerHeight - navH() - safeTop() - 52);     // the map chip row stays visible
     const half = Math.round(Math.min(full, Math.max(peek + 120, (window.innerHeight - navH()) * 0.5)));
     // slid down: only the handle and the search bar (alex, 2026-10-27)
-    const b = panelEl.querySelector(".brand"), mini = Math.min(peek, b && b.offsetHeight ? Math.round(b.offsetTop + b.offsetHeight) : peek);
+    const b = panelEl.querySelector(".brand"), mini = Math.min(peek, b && b.offsetHeight ? Math.round(natTop(b) + b.offsetHeight) : peek);
     return { peek: Math.min(sheet.mini && canMini() ? mini : peek, half), peekFull: Math.min(peek, half), mini, half, full };
   }
   function setSheetH(h, snap) {

@@ -9403,6 +9403,28 @@ async function huntFishHunt3Check() {
       .catch(() => { throw new Error("no Fishing pins at Alice Lake"); });
     await wait(1200);
   });
+  // PR 1394's phone check (2026-12-17, Skiing "Go asks where you start" and "Less exposed way"): with the panel scrolled,
+  // the sheet's stuck handle read the scroll in its offsetTop, so "half" came out as tall as "full" and Key and My
+  // location rode up under the status bar. The layout check after this step fails on that too.
+  await step(p, "huntfish", "Phone sheet: a scrolled panel keeps its half height", async () => {
+    const r = await page.evaluate(async () => {
+      const t = document.querySelector("#tabbar [data-nav=map]"); if (t) t.click();
+      await new Promise((ok) => setTimeout(ok, 400));
+      const panel = document.getElementById("panel"), fill = Object.assign(document.createElement("div"), { style: "height:3000px", className: "zz-fill" });
+      panel.append(fill);
+      window.tfSnapTo("full");
+      panel.scrollTop = 1500;
+      window.tfSnapTo("full");   // the sheet sized again while the panel is scrolled (a page's title, Today filling in)
+      const app = document.querySelector(".app"), vis = parseFloat(app.style.getPropertyValue("--sheet-vis")) || 0;
+      const nav = document.getElementById("tabbar").offsetHeight, half = Math.round((innerHeight - nav) * 0.5) + nav;
+      const out = { vis, half, scrolled: panel.scrollTop };
+      fill.remove(); panel.scrollTop = 0; window.tfSnapTo("peek");
+      return out;
+    });
+    if (!(r.scrolled > 0)) throw new Error("the panel couldn't be scrolled for the check");
+    if (r.vis > r.half + 140) throw new Error(`with the panel scrolled the map's buttons sat ${Math.round(r.vis)} px up (half is about ${r.half} px): Key and My location went under the status bar`);
+    await wait(500);
+  });
   await p.ctx.close();
   // T6: a day with no moonset at Whistler (Jan 13, 2027) read "sets none" ("coucher none" in French).
   const q2 = await phone(), pg = q2.page;
