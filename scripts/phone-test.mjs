@@ -7650,6 +7650,98 @@ async function closureTopCheck() {
   results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "ski-closure-top.png" });
   console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Every Layers switch on then off leaves every other switch as it was (alex 2026-12-18, Skiing: "I activated that
+// feature and when i turned it of all the close area desapeared", then "check if it does the same with the other feature
+// too"): each sport opens on a new device (its first-open set), each switch that is off is tapped on, then off, and the
+// sport must still be at its first-open set (closures and every other layer back on). In a page of its own per sport: a
+// switch such as My rides also opens a page, which the sport's other steps must not inherit.
+async function switchSweepCheck() {
+  const step = "Every Layers switch on then off leaves the others as they were";
+  for (const sport of ["mtb", "ski", "hike", "fish", "hunt", "moto"].filter((x) => SPORTS.includes(x))) {
+    const p = await phone(PHONE), { page } = p, problems = [];
+    try {
+      await p.ctx.addInitScript((sp) => { try { if (sessionStorage.getItem("sw")) return; sessionStorage.setItem("sw", "1"); localStorage.setItem("tf:sport", JSON.stringify(sp)); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} }, sport);
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction((sp) => document.body.classList.contains("sport-" + sp) && window.tfLayersDefault && window.tfLayersDefault.switches().length > 4, sport, { timeout: 30_000 });
+      await page.keyboard.press("Escape").catch(() => {});
+      await wait(2500);   // the sport's own switches settle
+      problems.push(...(await page.evaluate(async () => {
+        const D = window.tfLayersDefault, out = [], pause = (ms) => new Promise((r) => setTimeout(r, ms));
+        if (D.diff().length) { D.apply(); await pause(500); }
+        if (D.diff().length) return [`not at the first-open set to start with: ${D.diff().join(", ")}`];
+        const keys = D.switches().filter((x) => (x.tagName === "INPUT" ? !x.checked : x.getAttribute("aria-pressed") !== "true")).map(D.keyOf);
+        if (keys.length < 4) out.push(`only ${keys.length} switches found to try`);
+        for (const k of keys) {
+          const find = () => D.switches().find((y) => D.keyOf(y) === k);
+          const x = find(); if (!x) continue;
+          x.click(); await pause(150);
+          const y = find(); if (y) y.click();
+          await pause(150);
+          const left = D.diff();
+          if (left.length) { out.push(`${k} on then off changed: ${left.join(", ")}`); D.apply(); await pause(150); }
+        }
+        return out;
+      })));
+    } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+    finally { await p.ctx.close(); }
+    results.push({ sport, step, ok: !problems.length, note: problems.slice(0, 4).join(" · "), shot: "" });
+    console.log(`${problems.length ? "✗" : "✓"} ${NAMES[sport] || sport}: ${step}${problems.length ? "\n    " + problems.slice(0, 4).join("\n    ") : ""}`);
+  }
+}
+// The layers a ground colour turned off come back, even when the colour went off some other way or the page closed in
+// between (alex 2026-12-18, computer 3D Skiing: "I activated that feature and when i turned it of all the close area
+// desapeared", New snow and rain on then off; the Snowmobile tile stayed off). A list kept with no ground colour on was
+// thrown away when the page opened, leaving Snowmobile closures off for good. Here a device opens in that state: the
+// closures, Snowmobile trails and Webcams it held must be back on, closures drawn. Then New snow on then off, and
+// Avalanche risk on then off, must leave every switch as it was.
+async function quietBackCheck() {
+  const step = "Snowmobile closures come back after a ground colour goes off, also when the page closed in between";
+  const p = await phone(PHONE), { page } = p, problems = [];
+  try {
+    await p.ctx.addInitScript(() => { try {
+      if (sessionStorage.getItem("qb")) return; sessionStorage.setItem("qb", "1");
+      localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:skiLayers2", JSON.stringify(["glacier"])); localStorage.setItem("tf:avy", "false");
+      localStorage.setItem("tf:skiCams", "false");
+      localStorage.setItem("tf:skiQuietWas", JSON.stringify({ keys: ["snowmobile", "sledzone"], btns: ["camsBtn"] }));
+      ["skiShort", "skiMineOff", "skiSnowAdded", "skiParkAdded", "skiGuest", "skiSledZone", "skiGlacier", "skiCamsOn"].forEach((k) => localStorage.setItem("tf:" + k, "true"));
+      localStorage.setItem("sb-test-auth-token", "{}"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+    } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => document.body.classList.contains("sport-ski") && window.tfLeaflet && window.tfSki && window.tfSledZones, null, { timeout: 30_000 });
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {});
+    if (await page.evaluate(() => !!document.querySelector(".is3d"))) {
+      await page.locator("#btn3d").first().click({ timeout: 8000 });
+      await page.waitForFunction(() => !document.querySelector(".is3d"), null, { timeout: 15_000 });
+    }
+    await page.waitForFunction(() => { const b = document.getElementById("camsBtn"); return b && b.getAttribute("aria-pressed") === "true"; }, null, { timeout: 8000 }).catch(() => {});
+    const st = () => page.evaluate(() => ({ sz: window.tfSki.layerOn("sledzone"), sled: window.tfSki.layerOn("snowmobile"), cams: (document.getElementById("camsBtn") || {}).getAttribute?.("aria-pressed") === "true", quiet: localStorage.getItem("tf:skiQuietWas") }));
+    const a = await st();
+    if (!a.sz) problems.push("opening with a kept list and no ground colour on left Snowmobile closures off");
+    if (!a.sled) problems.push("opening with a kept list and no ground colour on left Snowmobile trails off");
+    if (!a.cams) problems.push("opening with a kept list and no ground colour on left Webcams off");
+    if (a.quiet && a.quiet !== "null") problems.push(`the kept list stayed after it was put back: ${a.quiet}`);
+    await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.lon], 12, { animate: false }); }, BREW);
+    await page.evaluate(() => window.tfSledZones.loadAll && window.tfSledZones.loadAll()).catch(() => {});
+    const drawn = () => page.evaluate(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof L.Polygon && /closed to snowmobiles|snowmobiles only/i.test(String(l.getTooltip && l.getTooltip() ? l.getTooltip().getContent() : ""))) n++; }); return n; });
+    await page.waitForFunction(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof L.Polygon && /closed to snowmobiles/i.test(String(l.getTooltip && l.getTooltip() ? l.getTooltip().getContent() : ""))) n++; }); return n > 0; }, null, { timeout: 15_000 }).catch(() => {});
+    if (!(await drawn())) problems.push("no snowmobile closure drawn at Mount Brew after the list was put back");
+    // New snow and rain, then Avalanche risk: on, then off, as a rider taps them.
+    for (const [name, on] of [["New snow and rain", () => { const x = document.querySelector('.lm-ski input.sk-sw[data-k="fresh"]'); x.checked = !x.checked; x.dispatchEvent(new Event("change", { bubbles: true })); }],
+      ["Avalanche risk", () => document.getElementById("avyBtn").click()]]) {
+      await page.evaluate(on); await wait(400);
+      const mid = await st();
+      if (mid.sz) problems.push(`${name} on left the other layers on (one ground colour shows alone)`);
+      await page.evaluate(on); await wait(600);
+      const b = await st();
+      if (!b.sz || !b.sled || !b.cams) problems.push(`after ${name} on then off: ${[!b.sz && "Snowmobile closures", !b.sled && "Snowmobile trails", !b.cams && "Webcams"].filter(Boolean).join(", ")} stayed off`);
+      if (!(await drawn())) problems.push(`after ${name} on then off, no snowmobile closure is drawn`);
+    }
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await page.screenshot({ path: join(OUT, "ski-quiet-back.png") }).catch(() => {}); await p.ctx.close(); }
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "ski-quiet-back.png" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // The same huts on the computer and the phones (alex 2026-12-10, Skiing 3D at Rogers Pass: "some cabin dont show on my
 // computer but on my phone yes", then "Make sure we see the same info on both all the time"). The house pins were drawn
 // for the flat map's box under the 3D map, which follows only the middle of a tilted view: Sorcerer, Sunrise and Vista
@@ -8394,6 +8486,8 @@ await huntTripFrenchCheck().catch((e) => results.push({ sport: "fr", step: "Fren
 await huntZoneHolesCheck().catch((e) => results.push({ sport: "app", step: "Hunting data: holes in a zone map are not written as zones", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await japanPinsCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await switchSweepCheck().catch((e) => results.push({ sport: "app", step: "Every Layers switch on then off leaves the others as they were", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await quietBackCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures come back after a ground colour goes off, also when the page closed in between", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await closureTopCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures: the Mount Brew closure's red is drawn over the Brew watershed, on the flat and 3D maps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

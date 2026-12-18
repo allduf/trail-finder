@@ -2540,15 +2540,20 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (!BASEMAPS[key]) key = "osm";
     const req = ++basemapReq;
     let use = key;
-    if (!(await tileWorks(key))) {
+    // No signal: a style with nothing saved for it (Satellite, Winter) shows the saved map instead (offline.js).
+    const noNet = window.tfOfflineStyleOk && !window.tfOfflineStyleOk(key);
+    if (noNet) use = "vector";
+    else if (!(await tileWorks(key))) {
       use = "vector";
       for (const k of FALLBACK) if (k !== key && await tileWorks(k)) { use = k; break; }
     }
     if (req !== basemapReq) return;
     const next = await makeBase(use);
     if (req !== basemapReq) return;
+    if (noNet && navigator.onLine) return setBasemap(key, remember);   // the signal came back meanwhile: the style asked for
     if (baseLayer) map.removeLayer(baseLayer);
     baseLayer = next.addTo(map);
+    if (window.tfOfflineWant && (noNet || remember)) window.tfOfflineWant(noNet ? key : null);
     if (!mapTimed) { mapTimed = true; const tl = next.getLayers ? next.getLayers()[0] : next; const g = tl.getMaplibreMap && tl.getMaplibreMap(); if (g) g.once("idle", () => logUse("speed", "map", performance.now())); else if (tl.once) tl.once("load", () => logUse("speed", "map", performance.now())); }
     $("basemap").value = use;
     window.dispatchEvent(new CustomEvent("tf:basemap", { detail: use }));   // map3d.js: the 3D map takes the same style
@@ -2558,7 +2563,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (remember && !skiing() && !satSport()) store.set(moto() ? "basemapMoto" : "basemap4", key);
     const note = $("mapNote");
     note.hidden = use === key;
-    if (use !== key) note.textContent = key === "osm" && FROM_FILE
+    if (use !== key) note.textContent = noNet ? "No signal: this map style isn't saved for offline use, so your saved map is shown."
+      : key === "osm" && FROM_FILE
       ? "The official OpenStreetMap map only loads on a website, not in a file opened from your computer. Showing the closest copy that works."
       : "That map style didn't load here, so a similar one is shown.";
   }
@@ -2625,7 +2631,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
   window.addEventListener("tf:sport", (e) => {
     const again = e.detail === baseSport;
     baseSport = e.detail;
-    if (!navigator.onLine && $("basemap").value === "vector") return;   // no signal: the saved offline map stays (offline.js)
+    // No signal: the saved offline map stays (offline.js), unless the sport's own style is saved here too (Hunting's
+    // Satellite again after Skiing's Winter had nothing saved: Fable review 2026-12-18).
+    if (!navigator.onLine && $("basemap").value === "vector" && !(window.tfOfflineStyleOk && window.tfOfflineStyleOk(savedBase()))) return;
     if (again && (skiing() || satSport())) return;   // the same sport sent again (a link, a settings sync): the style picked there stays
     const want = savedBase();
     if ($("basemap").value !== want) setBasemap(want, false);
