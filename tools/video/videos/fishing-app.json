@@ -13,12 +13,13 @@
   "Squamish": "Squamish",
   "license": "licence",
   "8,000": "eight thousand",
-  "TrailFinder": "Trail Finder"
+  "TrailFinder": "Trail Finder",
+  "Howe Sound": "Howe Sound"
  },
  "lines": [
   {
    "id": "h1",
-   "say": "Rivers, lakes and the sea across Canada, in one fishing app.",
+   "say": "From Howe Sound up the Squamish River: rivers, lakes and the sea across Canada, in one fishing app.",
    "cap": "Fishing in Trail Finder",
    "sub": "Rivers, lakes and the sea",
    "vo_at": 0.2,
@@ -26,16 +27,24 @@
     {
      "fly": [
       [
-       49.7,
+       49.625,
+       -123.218
+      ],
+      [
+       49.66,
+       -123.192
+      ],
+      [
+       49.69,
        -123.168
       ],
       [
-       49.725,
+       49.715,
        -123.16
       ],
       [
-       49.748,
-       -123.162
+       49.74,
+       -123.163
       ],
       [
        49.762,
@@ -44,7 +53,7 @@
      ],
      "alt": 1400,
      "pitch": 70,
-     "sec": 5
+     "sec": 6.5
     }
    ]
   },
@@ -281,9 +290,46 @@
     },
     {
      "hold": 1
+    }
+   ]
+  },
+  {
+   "id": "c2",
+   "say": "Your catch stays on your map, only for you.",
+   "cap": "Your catch, on your map",
+   "sub": "Private, only on your account",
+   "do": [
+    {
+     "tap": "dialog[open] button",
+     "text": "^Save catch$",
+     "settle": 2500
     },
     {
      "close": true
+    },
+    {
+     "sheet": "peek"
+    },
+    {
+     "view": [
+      49.7785,
+      -123.1222,
+      16
+     ],
+     "settle": 6000
+    },
+    {
+     "ring": [
+      49.779,
+      -123.1228
+     ],
+     "r": 34
+    },
+    {
+     "mark": "hold"
+    },
+    {
+     "hold": 1
     }
    ]
   },
