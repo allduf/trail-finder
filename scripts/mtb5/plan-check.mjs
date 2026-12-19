@@ -100,18 +100,23 @@ export async function pass5PlanCheck(h) {
 
   // ---------- C1: a ride opened before the park reports are in ----------
   {
-    // A shared link with two trails, one of them closed by the park's notice; the park reports take 7 s to arrive.
+    // A shared link with two trails, one of them closed by the park's notice; the park reports arrive after the ride is first built.
     const entry = { name: "Shared test ride", mode: "pick", how: "pedal", box: boxOf(A, C), km: 1.2, up: null, drive: 0,
       pick: { picks: [{ name: "Open Flow Test", ids: [9000101], pedal: false }, { name: "Shut Creek Trail", ids: [9000102], pedal: false }], start: null, startName: null, back: false, order: "tap", homePedal: false } };
-    const p = await open({ closures: 7000 }), { page } = p;
+    // The park reports arrive only once the step has read the ride as first built (they came after a fixed 7 s, and on
+    // a slow run of the phone check the ride was read before it was drawn: PR 1420, 2026-12-18).
+    let reports; const held = new Promise((ok) => { reports = ok; });
+    const p = await open({ closures: held }), { page } = p;
     // C1: "#route=" with "Old Shell Road" (Alberta Parks: Closed) on a fresh app showed "Ride Old Shell Road 1.0 km" with
     // Ride it at 8 s and at 28 s, while the park reports already said closed: nothing checked the plan again (rule 13).
     await step(p, "mtbhunt", "Pass 5: a shared ride opened before the park reports arrive drops its closed trail when they do", async () => {
       await load(page, "#route=" + b64(entry));
       await built(page).catch(() => { throw new Error("the shared ride was not built"); });
+      await page.waitForFunction(() => /Shut Creek Trail/.test(document.getElementById("planSteps").innerText), null, { timeout: 20_000 }).catch(() => {});
       const early = await bar(page), had = await page.evaluate(() => !!window.tfClosures.closedSync({ tags: {}, geom: [[50.136, -122.981]], name: "Shut Creek Trail" }));
       if (had) throw new Error("the park reports were in before the ride was built: this check needs them late");
       if (!/Shut Creek Trail/.test(early.steps)) throw new Error(`the ride as first built does not show its second trail: “${early.steps.slice(0, 120)}”`);
+      reports();
       await page.waitForFunction(() => !!window.tfClosures.closedSync({ tags: {}, geom: [[50.136, -122.981]], name: "Shut Creek Trail" }), null, { timeout: 30_000 }).catch(() => { throw new Error("the park reports never said the trail is closed"); });
       await page.waitForFunction(() => /Left out/.test(document.getElementById("planStats").innerText), null, { timeout: 5000 }).catch(() => {});
       const said = (await bar(page)).stats;
