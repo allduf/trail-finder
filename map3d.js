@@ -1450,7 +1450,9 @@
     // (worked out from the camera as for native 3D, index.html tfSeenOf, so both show the same pins for the same view)
     if (!window.tfSeenOf) return null;
     const c = gl.getCenter(), cv = gl.getCanvas();
-    return window.tfSeenOf({ lat: c.lat, lon: c.lng, zoom: gl.getZoom(), pitch: gl.getPitch(), bearing: gl.getBearing() }, cv.clientWidth, cv.clientHeight);
+    // (the map's own size, not the canvas's: reading clientWidth makes the browser work out the page's layout first)
+    const t = gl.transform;
+    return window.tfSeenOf({ lat: c.lat, lon: c.lng, zoom: gl.getZoom(), pitch: gl.getPitch(), bearing: gl.getBearing() }, (t && t.width) || cv.clientWidth, (t && t.height) || cv.clientHeight);
   };
   // A move the page made itself (the tilt as 3D opens, a search's or a card's flight, a flyover leg) doesn't move the flat
   // map, so pins drawn for what the 3D map shows (huts) are drawn again once it stops: "tf:seen" (winter.js, hike.js).
