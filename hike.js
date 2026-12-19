@@ -869,7 +869,9 @@ out center tags qt;`;
   function climbFacts(x) {
     const out = [];
     if (x.climbing === "boulder") out.push("Bouldering");
-    STYLES.forEach(([k, w]) => { if (/^(yes|limited)$/.test(x[k] || "") && !out.includes(w)) out.push(w); });
+    // A style's value is "yes", "limited" or, as OpenStreetMap also allows, its number of routes ("climbing:sport=15":
+    // Storybook Crag's card said "15 climbing routes" and never "Sport climbing", Hiking and Hunting bug hunt 2026-12-18).
+    STYLES.forEach(([k, w]) => { if ((/^(yes|limited)$/.test(x[k] || "") || +x[k] > 0) && !out.includes(w)) out.push(w); });
     const n = /^\d+$/.test(x["climbing:routes"] || "") ? +x["climbing:routes"] : 0;   // a range ("20-30") isn't shown as one number
     if (n > 0) out.push(n === 1 ? "1 climbing route" : `${n} climbing routes`);
     if (x["climbing:rock"] && !/;/.test(x["climbing:rock"])) out.push(`Rock: ${String(x["climbing:rock"]).replace(/_/g, " ").toLowerCase()}`);
@@ -885,17 +887,35 @@ out center tags qt;`;
     const num = (v) => { const t = String(v).trim(), n = parseFloat(/^\d{1,3}(,\d{3})+(\.\d+)?\b/.test(t) ? t.replace(/,/g, "") : t.replace(",", ".")); return isFinite(n) && n > 0 ? n : null; };
     if (num(x.ele)) out.push(`${fmtM(num(x.ele))} high`);
     if (num(x.height) && p.k === "fall") out.push(`${num(x.height) < 10 && !(window.tfUnits && window.tfUnits.imp()) ? `${+num(x.height).toFixed(1)} m` : fmtM(num(x.height))} drop`);
-    if (x.shelter_type) out.push(x.shelter_type.replace(/_/g, " "));
-    if (/^\d+$/.test(String(x.capacity || "")) && +x.capacity > 0 && (p.k === "park" || p.k === "hut")) out.push(`${+x.capacity} ${p.k === "park" ? "spots" : "beds"}`);
-    const charge = x.charge && !/^[\s$0.,]*(cad)?$/i.test(x.charge) ? x.charge : "";
+    if (x.shelter_type) out.push(x.shelter_type === "lean_to" ? "Lean-to" : x.shelter_type.replace(/_/g, " "));
+    // "1 space", never "1 spots"; and not "spots", which French reads as "endroits" (Hiking and Hunting bug hunt 2026-12-18).
+    const cap = /^\d+$/.test(String(x.capacity || "")) ? +x.capacity : 0;
+    if (cap > 0 && (p.k === "park" || p.k === "hut")) out.push(p.k === "park" ? (cap === 1 ? "1 parking space" : `${cap} parking spaces`) : cap === 1 ? "1 bed" : `${cap} beds`);
+    // A charge as the map writes it ("2.50 CAD/hour", "18.00 CAD") in the app's words: "$2.50 an hour", "$18.00".
+    const money = (v) => { const m = /^\$?\s*(\d+(?:\.\d{1,2})?)\s*(?:CAD|\$)?\s*(?:\/\s*(hour|hr|h|day|d|night))?$/i.exec(String(v).trim());
+      if (!m) return v;
+      const u = m[2] ? { hour: 0, hr: 0, h: 0, day: 1, d: 1, night: 2 }[m[2].toLowerCase()] : -1;
+      // French writes the amount first ("2,50 $ l'heure"); a bare amount has no words for the translator to catch.
+      return window.tfLang && window.tfLang.lang === "fr" ? `${m[1].replace(".", ",")} $${["", " l'heure", " par jour", " par nuit"][u + 1]}` : `$${m[1]}${["", " an hour", " a day", " a night"][u + 1]}`; };
+    const charge = x.charge && !/^[\s$0.,]*(cad)?$/i.test(x.charge) ? money(x.charge) : "";
     if (x.fee === "no") out.push("free"); else if (x.fee === "yes" || charge) out.push(charge || "Fee charged");
     if (x.reservation === "required") out.push("Must be booked");
     if (x.backcountry === "yes") out.push("Backcountry");
     if (x.drinking_water === "no" && p.k !== "water") out.push("No drinking water");
     if (x.seasonal && x.seasonal !== "no") out.push(x.seasonal === "yes" ? "Seasonal" : `Seasonal (${x.seasonal})`);
-    if (/^(closed|off)$/i.test(x.opening_hours || "")) out.push("Listed as closed");
-    else if (x.opening_hours) out.push(/^24\/7$/.test(x.opening_hours) ? "Open at all hours" : `Hours: ${x.opening_hours}`);
-    if (x.operator) out.push(x.operator);
+    const hrs = String(x.opening_hours || "").trim().replace(/^Mo-Su(,PH)? /, "");
+    if (/^(closed|off)$/i.test(hrs)) out.push("Listed as closed");
+    else if (hrs) {
+      // OpenStreetMap's own hours code ("Mo-Su,PH 00:00+", "Oct 16-Mar 31 08:00-17:00; Sep-Jun Mo-Fr 12:00-13:00 off") was
+      // shown as typed. Only the plain ones show: every day ("Mo-Su") is said by leaving it out; the rest is on the map's page.
+      const h = hrs;
+      if (/^24\/7$|^00:00-24:00$|^00:00\+$/.test(h)) out.push("Open at all hours");
+      else if (/^dawn-dusk$/i.test(h)) out.push("Hours: dawn to dusk");
+      else if (/^\d\d:\d\d-\d\d:\d\d$/.test(h)) out.push(`Hours: ${h}`);
+      else out.push("Hours vary: see OpenStreetMap");   // seasons, weekdays, holidays: the card's OpenStreetMap link has them
+    }
+    // "None" or "unknown" typed as the operator isn't one (a Burnaby trailhead's card said "Free · None").
+    if (x.operator && !/^(none|unknown|no|yes|private|public)$/i.test(x.operator.trim())) out.push(x.operator);
     // Each fact starts with a capital, as on the other sports' cards (alex 2026-12-07: "fee charged" in lower case).
     return out.map((f) => String(f).charAt(0).toUpperCase() + String(f).slice(1));
   }
@@ -903,17 +923,25 @@ out center tags qt;`;
     const p = places.get(id);
     if (!p) return;
     curPlace = p; drawPlaces();
-    const el = $("hkPlace"), k = PLACES[p.k];
+    const el = $("hkPlace"), k = PLACES[p.k], kindRow = `<div class="hk-row" data-kind><span class="hk-badge" style="--c:${k.c}">${esc(k.label)}</span></div>`;
     const render = (club) => {
-      const facts = placeFacts(p), t = club ? club.tags || {} : {};
+      const t = club ? club.tags || {} : {};
+      // The club's box gives the price, beds, booking and water: the facts line leaves those out, so they show once (Kees
+      // and Claire Hut showed its price and 38 beds twice on one card, Hiking and Hunting bug hunt 2026-12-18).
+      // Only what the box really says: "Book before you go" only for a required booking, "no drinking water" only for no.
+      const inBox = (k) => (k === "fee" ? t.charge != null : k === "reservation" ? t.reservation === "required"
+        : k === "drinking_water" ? t.drinking_water === "no" || t["drinking_water:note"] != null : t[k] != null);
+      const facts = placeFacts(club ? { ...p, x: Object.fromEntries(Object.entries(p.x).filter(([k]) => !/^(capacity|charge|fee|reservation|drinking_water)$/.test(k) || !inBox(k))) } : p);
       const near = hikesNear(p.ll, p.k === "park" || p.k === "th" ? 600 : p.k === "climb" ? 500 : 300).slice(0, 6);
       // Book (the hut club's or the mapped booking page), else the place's website: its own as mapped, or for a place
       // with a fee, a hand-checked official site or its operator's (place-site.js; alex 2026-12-07).
       const PS = window.tfPlaceSite, book = t["reservation:website"] || p.x["reservation:website"] || (club && t.website) || "";
       const site = book ? null : PS && PS.find ? PS.find(p.id, p.x, p.k) : (p.x.website ? { u: p.x.website } : null);
       const siteBtn = (f) => `<a class="hk-pill" data-site href="${esc(f.u)}" target="_blank" rel="noopener">${svg(IC.link, 16)}${PS && PS.label ? PS.label(f) : "Website"}</a>`;
+      // The kind under a name ("Hut or shelter" under "Kees and Claire Hut"); a place with no name has the kind as its title,
+      // so it isn't said twice ("Hut or shelter" over "Hut or shelter", Hiking and Hunting bug hunt 2026-12-18).
       el.innerHTML = `<header>${svg(p.k === "hut" ? IC.hut : IC.pin)}<h3>${esc(placeName(p) || k.label)}</h3>${closeX("hkPlace")}</header>
-        <div class="hk-row"><span class="hk-badge" style="--c:${k.c}">${esc(k.label)}</span></div>
+        ${placeName(p) ? kindRow : ""}
         <div data-ph-slot>${Array.isArray(p.photos) ? hikePhHtml(p.photos, k.label) : ""}</div>
         ${facts.length ? `<p class="hk-note">${facts.map((f) => `<span>${esc(f)}</span>`).join(" · ")}</p>` : ""}
         ${club ? `<div class="hk-warn ${t.reservation === "required" ? "bad" : ""}"><b>${t.reservation === "required" ? "Book before you go" : "Hut facts from the club"}</b><small>${[t.charge, t.capacity && `${t.capacity} beds`, t.heating && `heat: ${t.heating}`, t["drinking_water:note"] || (t.drinking_water === "no" ? "no drinking water" : ""), t["booking:note"], t.season].filter(Boolean).map(esc).join(" · ")}${club.src ? ` · <a href="${esc(club.src)}" target="_blank" rel="noopener">Source</a>` : ""}</small></div>` : ""}
@@ -952,6 +980,7 @@ out center tags qt;`;
         // Only the photo and the title change, so the weather below isn't asked for again.
         const slot = el.querySelector("[data-ph-slot]"), h3 = el.querySelector("header h3");
         if (h3) h3.textContent = placeName(p) || k.label;
+        if (h3 && placeName(p) && !el.querySelector("[data-kind]")) el.querySelector("header").insertAdjacentHTML("afterend", kindRow);
         if (slot && l.length) { slot.innerHTML = hikePhHtml(l, k.label); bindHikePh(el, l); }
       });
     }
