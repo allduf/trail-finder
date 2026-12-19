@@ -283,13 +283,12 @@
     map.flyTo(at, to, { duration: 0.5 });
   }
 
-  let timer = 0, laidNative = false;
-  const soon = () => { if (!timer) timer = setTimeout(run, 30); };
+  let timer = 0, laidNative = false, since = 0;
+  const soon = () => { if (!timer) { since = performance.now(); timer = setTimeout(run, 30); } };
   // Layers come and go in bursts (a sport's files coming in, a pan bringing a square of pins): laid out once the burst
-  // has settled for 80 ms, and never more than 300 ms after its first change. Each layout reads every pin's place from the
+  // has settled for 80 ms, and at most about 380 ms after its first change. Each layout reads every pin's place from the
   // page, which makes the browser work out the whole page's layout: Skiing's start ran it 10 times (0.69 s with the
   // processor 4x slower, 2026-12-19, the daily report's slow "App ready"); now about half that work.
-  let since = 0;
   const churn = () => { const n = performance.now(); if (!timer) since = n; clearTimeout(timer); timer = setTimeout(run, n - since > 300 ? 0 : 80); };
   map.on("zoomstart", () => { fan = new Set(); });
   map.on("zoomend viewreset moveend resize", soon);
@@ -313,7 +312,8 @@
     hidden: (l) => !!(l && l._tfHide),
     // Laid out again now if native 3D opened or closed since the last layout (native-pins.js, before it sends the pins;
     // and a move of the flat map after native 3D closes), so the first pins sent get native 3D's room.
-    fresh() { if (nativeOpen() !== laidNative) { clearTimeout(timer); run(); } },
+    // (a layout still waiting runs now: native 3D reads the pins right after, and must get them spread; Fable review)
+    fresh() { if (timer || nativeOpen() !== laidNative) { clearTimeout(timer); run(); } },
   };
   soon();
 })();
