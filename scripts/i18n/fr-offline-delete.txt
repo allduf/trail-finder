@@ -1,0 +1,2 @@
+Stop the save above first (or wait until it says Saved), then delete this one. ||| Arrêtez d'abord l'enregistrement en cours (ou attendez qu'il indique Enregistré), puis supprimez celle-ci.
+Offline maps: Delete on a saved area while another one is saving now says to stop that save first, instead of doing nothing. ||| Cartes hors ligne : Supprimer sur une zone enregistrée pendant qu'une autre s'enregistre indique maintenant d'arrêter d'abord cet enregistrement, au lieu de ne rien faire.

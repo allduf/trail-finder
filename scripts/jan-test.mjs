@@ -271,5 +271,13 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   ok(/ski: \[[^\]]*"jp-radar"/.test(R("winter.js")) && R("sw.js").includes('"jp-radar.js?v=__V__"'), "loads with Skiing, saved for offline");
 }
 
+// Offline maps: Delete on a saved area while another area is saving (alex 2026-12-18, saving Niseko: "I try to click
+// delete on the one already downloaded and it does nothing"). It did nothing silently; now it says why, on that area.
+{
+  const O = readFileSync(new URL("../offline.js", import.meta.url), "utf8");
+  ok(/else if \(busy\) \{[\s\S]{0,400}off-delnote[\s\S]{0,400}Stop the save above first/.test(O), "Delete during a save says why");
+  ok(!/else if \(!busy && confirm\(/.test(O), "Delete no longer ignored silently during a save");
+}
+
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
 process.exit(bad ? 1 : 0);

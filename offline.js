@@ -350,7 +350,15 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     if (b.dataset.show) map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]);
     else if (b.dataset.up) { if (busy || !upTo(a)) return; map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes, false, upTo(a)); }
     else if (b.dataset.finish) { map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes); }
-    else if (!busy && confirm(a.home ? `Delete the saved map of ${a.name}? Keep my home area saved on Wi-Fi turns off.` : `Delete the saved map of ${a.name}?`)) { if (a.home) homeSet(false); b.disabled = true; await remove(a, areas); renderList(); estimate(); tell(a.name); }   // tell: native-offline.js drops its copy too
+    // While a save runs, Delete waited silently (alex 2026-12-18, Japan test: "I try to click delete on the one already
+    // downloaded and it does nothing"): the cache is shared with the save in progress, so it says why instead.
+    else if (busy) {
+      const col = b.closest("li") && b.closest("li").firstElementChild;   // under the area's own lines
+      let note = col && col.querySelector(".off-delnote");
+      if (col && !note) { note = document.createElement("span"); note.className = "warn off-delnote"; note.setAttribute("role", "status"); note.style.display = "block"; col.append(note); }
+      if (note) note.textContent = tr("Stop the save above first (or wait until it says Saved), then delete this one.");
+    }
+    else if (confirm(a.home ? `Delete the saved map of ${a.name}? Keep my home area saved on Wi-Fi turns off.` : `Delete the saved map of ${a.name}?`)) { if (a.home) homeSet(false); b.disabled = true; await remove(a, areas); renderList(); estimate(); tell(a.name); }   // tell: native-offline.js drops its copy too
   });
 
   // ---------- saving ----------
