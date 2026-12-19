@@ -2609,7 +2609,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         try { areas = areas || (await load("areas")).areas; } catch { return { unknown: 1 }; }   // not "nothing closed here"
         await loadPv(pvsAt(lat, lon));
         let stop = null;
-        for (const x of at(A(), lat, lon)) { const k = AREA_KINDS[x.k], rank = k ? areaRank(x) : 0; if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k }; }   // towns too (alex 2026-12-18)
+        for (const x of at(A(), lat, lon)) { const k = AREA_KINDS[x.k], rank = k ? areaRank(x) : 0; if (rank >= 4 && (!stop || rank > stop.rank)) stop = { rank, x, k }; }   // not towns: the spot card leads with theirs, and the same rule here would show it twice
         return stop && { head: STOP_HEAD[stop.rank], label: stop.k.label, name: stop.x.n && stop.x.n !== stop.k.label ? stop.x.n : "", rule: ruleOf(stop.x, stop.k), src: stopSrc(stop.x) };
       },
       alarmPlace: () => alarmPlace(), alarmNote: () => `${alarmNote()} ${alarmNext()}`.trim(),
