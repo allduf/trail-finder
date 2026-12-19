@@ -8554,7 +8554,8 @@ out body;`;
     // Points: only the ones in view, from zoom 13, so a whole zone of markers never piles up.
     extraLayer.clearLayers();
     if (!on) return;
-    const view = map.getBounds().pad(0.2), seen = new Set();
+    // (all the ground a tilted 3D map shows, not only the flat map's box under its middle: tfSeen, as the huts)
+    const view = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2), seen = new Set();
     const pin = (x, kind, html) => {
       const ll = L.latLng(x.lat, x.lon);
       if (!view.contains(ll)) return;
@@ -8672,6 +8673,7 @@ out body;`;
     drawRoadExtras();
   });
   map.on("moveend", () => { loadRoads(); drawRoads(); });
+  window.addEventListener("tf:seen", drawRoadExtras);   // the 3D map moved by itself (a tilt, a flight): gates on the far ground (map3d.js)
   // The Snowmobile view tapped on or off (winter.js), or its trails turned on or off: the plain roads follow.
   window.addEventListener("tf:sled-view", (e) => { store.set("sledRoads", !!e.detail); loadRoads(); drawRoads(); });
   // Snowmobile trails turned off anywhere (Layers too): the roads go with them until the view is tapped again.
@@ -8878,27 +8880,31 @@ out body;`;
     if (b && b.hidden !== h) { b.hidden = h; drawAccess(); renderKey(); }
   }
   window.addEventListener("tf:sport", () => setTimeout(syncAccessShown, 0));
+  // Drawn for all the ground in view: the flat map's box and, under a tilted 3D map, the far ground it shows (tfSeen:
+  // the pins stopped part-way up the screen, as the huts did, alex 2026-12-10). seenBox: the box round it, for the files.
+  const seenBox = (pad) => { const b = map.getBounds().pad(pad), s = (window.tf3dSeen && window.tf3dSeen()) || (window.tfNativeSeen && window.tfNativeSeen()); return s && s.bounds ? b.extend(s.bounds) : b; };
   function drawAccess() {
     if (!accessOn() || map.getZoom() < FEAT_MIN_ZOOM) { accessLayer.clearLayers(); accessPins.clear(); return; }
-    const view = map.getBounds().pad(0.2);
-    accessPins.forEach((m, id) => { if (!view.contains(m.getLatLng())) { accessLayer.removeLayer(m); if (m.dot) accessLayer.removeLayer(m.dot); accessPins.delete(id); } });
-    accessZonesIn(view).then((zs) => zs.forEach((z) => accessZone(z).then((pts) => {
+    const view = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2);
+    accessPins.forEach((m, id) => { if (!view.contains(m.getLatLng())) { accessLayer.removeLayer(m); accessPins.delete(id); } });
+    accessZonesIn(seenBox(0.2)).then((zs) => zs.forEach((z) => accessZone(z).then((pts) => {
       if (!accessOn() || map.getZoom() < FEAT_MIN_ZOOM) return;
-      const now = map.getBounds().pad(0.2);
+      const now = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2);
       pts.forEach((x) => {
         const ll = L.latLng(x.lat, x.lon), k = ACCESS[x.k];
         if (!now.contains(ll) || accessPins.has(x.id)) return;
-        // A tap opens its card in the panel (openAccessPoint), as Skiing's huts do. A small dot of the same colour sits
-        // under the pin: the 3D map copies tappable dots (map3d.js), not pins, so the point is there and tappable in 3D too.
+        // A tap opens its card in the panel (openAccessPoint), as Skiing's huts do. On the website's 3D map the pin
+        // itself is copied (map3d.js pins3d): the round dot that used to sit under it for 3D showed there as a second
+        // point on the same spot (review 2026-12-18).
         const open = (e) => { if (e) L.DomEvent.stopPropagation(e); openAccessPoint(x); };
         const m = L.marker(ll, { icon: pinIcon(k), keyboard: false, title: `${k.label}: ${accessName(x)}` }).on("click", open);
-        m.dot = L.circleMarker(ll, { radius: 6, color: "#fff", weight: 2, fillColor: k.bg, fillOpacity: 1 }).on("click", open);   // pins-ok: the far-zoom form of the access point's own pin just above
         accessPins.set(x.id, m);
-        accessLayer.addLayer(m.dot); accessLayer.addLayer(m);
+        accessLayer.addLayer(m);
       });
     })));
   }
   map.on("moveend", drawAccess);
+  window.addEventListener("tf:seen", drawAccess);   // the 3D map moved by itself (a tilt, a flight): pins on the far ground (map3d.js)
   // The card of a tapped access point: what it is, its facts, the forest road it's on, then "At this spot"
   // (point-info.js): the weather there for 3 days (3 models checked), sunrise and sunset, BC fire bans and wildfires,
   // and for a BC rec site its full record. Phones: the sheet comes up to half with the card at the top.

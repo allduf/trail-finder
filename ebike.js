@@ -85,8 +85,13 @@
     // card's Closed lead (MTB bug hunt P3, 2026-12-17; rule 13).
     const CLOSED = { "closed (Alberta Parks)": "Alberta Parks lists this trail as closed now, so to e-bikes too.",
       "closed (Parks Canada)": "Parks Canada lists this trail as closed now, so to e-bikes too.",
-      "closed for the winter (RMOW)": "Closed for the winter by the Resort Municipality of Whistler, so to e-bikes too." };
-    if (opts.closed) return r("no", "Closed now", CLOSED[opts.closed] || "Closed now, so to e-bikes too.",
+      "closed for the winter (RMOW)": "Closed for the winter by the Resort Municipality of Whistler, so to e-bikes too.",
+      // The three reasons closures.js gives since pass 5 (2026-12-18) said only "Closed now, so to e-bikes too.", with no
+      // source. A partly closed trail is never called closed, and never "likely OK": the report does not say which part.
+      "closed (BC Parks)": "A BC Parks notice says this trail is closed now, so to e-bikes too.",
+      "closed (Ontario Parks)": "An Ontario Parks alert says this trail is closed now, so to e-bikes too.",
+      "partly closed (Alberta Parks)": "Alberta Parks lists this trail as partly closed now. Its report does not say which part, so there is no e-bike answer for it." };
+    if (opts.closed) return r("no", /^partly/.test(opts.closed) ? "Partly closed" : "Closed now", CLOSED[opts.closed] || "Closed now, so to e-bikes too.",
       /Alberta/.test(opts.closed) && opts.ap ? { name: `Alberta Parks trail report, ${opts.ap.area}`, url: opts.ap.url } : /Parks Canada/.test(opts.closed) ? "pc" : /RMOW/.test(opts.closed) ? "alpine" : undefined);
     const tag = ["emtb", "bicycle:electric", "electric_bicycle", "ebike", "e_bike"].find((k) => tags[k]);
     if (tag && tags[tag] === "no") return r("no", "No e-bikes", `Mapped as closed to e-bikes (${tag}=no).`);

@@ -920,6 +920,7 @@
     sendHits(s.hitLines);
     nameCands = s.names; placeNames();
     drawn = true;
+    growCopied();
   }
   // Only lines and dots are copied: names and pins coming and going (the trail names redraw after every move) don't
   // need the whole region's trails sent to the 3D map again.
@@ -935,7 +936,326 @@
   // And redraws a line on the map with new points (Plan a route's lines after you change the route: alex, 2026-10-26, a
   // trail taken out stayed on the 3D map). Only lines already on the map: their points before they're added don't matter.
   const setLatLngs = L.Polyline.prototype.setLatLngs;
-  L.Polyline.prototype.setLatLngs = function (lls) { const r = setLatLngs.call(this, lls); if (this._map) scheduleSync(); return r; };
+  // (a line with no points given no points again changes nothing: Ride mode clears its "on this trail" line at every
+  // GPS point while off every trail, and each one copied every line again)
+  L.Polyline.prototype.setLatLngs = function (lls) { const none = !this._latlngs || !this._latlngs.length, r = setLatLngs.call(this, lls); if (this._map && !(none && !this._latlngs.length)) scheduleSync(); return r; };
+  // And a line that grows one point at a time (Ride mode's recorded line, navigate.js track.addLatLng): only setStyle and
+  // setLatLngs were watched, so the pink line on the 3D map fell behind the rider until something else copied the lines
+  // (MTB bug hunt pass 5, E4: 26 points on the flat map, 19 on the 3D map). Never a copy of every line for one new point
+  // (about one a second for a whole ride: at Whistler each copy was ~70 ms of work and every line built and painted
+  // again, review 2026-12-18): the points added since the lines were last copied are drawn as a small line of their own
+  // ("grow": one short line sent to the 3D map per point, laid on the ground), and join the others at the next copy
+  // (any other change, or every GROW_MAX points).
+  const GROW_MAX = 300;
+  const grow = new Map();   // line -> { n: its points at the last copy of the lines, was: at the copy before, at: its last new point }
+  const growLen = (l) => { let n = 0; const q = l._latlngs || []; if (q.length && Array.isArray(q[0])) for (const r of q) n += r.length; else n = q.length; return n; };
+  // After a copy of the lines (syncData): drawn from the copy before this one, since this copy's own lines are still
+  // being built (the crisp lines, a moment later).
+  function growCopied() {
+    if (!grow.size) return;
+    for (const [l, g] of grow) { if (!l._map) grow.delete(l); else { g.was = g.n; g.n = growLen(l); } }
+    growSend();
+  }
+  function growSend() {
+    if (!on || !gl || !gl.getSource("lines")) return;
+    const feats = [];
+    for (const [l, g] of grow) {
+      const o = l.options, q = l._latlngs || [], rings = q.length && Array.isArray(q[0]) ? q : [q];
+      if (!l._map || !o.stroke || !(o.opacity > 0)) continue;
+      const pe = map.getPane((o.renderer && o.renderer.options.pane) || o.pane || "overlayPane");
+      if (pe && getComputedStyle(pe).display === "none") continue;   // (a pane the flat map hides, as snapshot)
+      // Its points past the first `was` (counted ring after ring), each stretch from the point before it.
+      let off = 0;
+      for (const r of rings) {
+        const from = Math.max(0, g.was - off - 1);
+        if (from < r.length - 1) feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: r.slice(from).map(ll) }, properties: { c: o.color, w: o.weight * LINE_SCALE, o: o.opacity } });
+        off += r.length;
+      }
+    }
+    try {
+      if (!gl.getSource("grow")) {
+        if (!feats.length) return;
+        gl.addSource("grow", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        // (with the other lines, under the tap lines and the dots: see "hits" in the style)
+        gl.addLayer({ id: "grow", type: "line", source: "grow", layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": ["get", "c"], "line-width": ["get", "w"], "line-opacity": ["get", "o"] } }, gl.getLayer("hits") ? "hits" : undefined);
+      }
+      sendData("grow", feats);
+    } catch {}
+  }
+  const addLatLng = L.Polyline.prototype.addLatLng;
+  L.Polyline.prototype.addLatLng = function (a, b) {
+    const r = addLatLng.call(this, a, b);
+    if (!on || !this._map) return r;
+    let g = grow.get(this);
+    if (!g) { const n = growLen(this) - 1; grow.set(this, (g = { n, was: n })); }   // (its points before this one: copied already, or a copy is on its way)
+    if (growLen(this) - g.n > GROW_MAX) scheduleSync(); else if (!pending) growSend();
+    return r;
+  };
+
+  // ---------- the flat map's pins on the 3D map ----------
+  // The 3D map hides the flat map (every Leaflet pane, above) and copies its lines and round dots, not its markers: so
+  // every pin with no 3D copy of its own was gone from the website's 3D map while Layers still showed it on (MTB bug hunt
+  // pass 5, E2: Closures and warnings with 279 pins, 74 of them red "closed", bike parks, trailheads, parking, gates,
+  // wildfires, riding-area names, rider-added trails' badges: rules 4 and 13). ONE copy for all of them, in every sport:
+  // each of the app's pins people can tap on the flat map (picked as native-pins.js picks the pins it sends to the
+  // phones' native 3D, its "tappable"; of those, the app's pin look and the riding areas' names) stands on the 3D map
+  // as a MapLibre marker with the flat pin's own html, and a tap on it is a tap on the flat map's pin (its card, or
+  // its popup shown here). Never a second copy of a pin a sport already draws in 3D itself:
+  //  - a MapLibre marker that isn't one of these already stands on the same spot (webcams, huts, saved spots, hiking
+  //    places, slackcountry, heli and cat, ski areas, Rogers Pass, Japan's resorts, the searched place);
+  //  - or its pane is drawn by a 3D layer of its own (OWN_3D: Adventure moto's stops, moto.js "mt-pts").
+  // Ride mode's arrow (.nav-you, navigate.js) comes too, though it takes no taps: recording on the 3D map showed no
+  // position at all (E4). It follows each fix and turns with the heading and the map (rotationAlignment "map").
+  // Being html pins inside #map3d, they are laid out by the 3D map's own pin layout (unclutter below, pin-spread.js's
+  // tfPinLayout): side by side, or one count pin; and pins far off the screen are skipped by quickPins as any other.
+  // Speed: only the pins on the ground the 3D map shows are copied (tfSeen, as native-pins.js), from a list of the flat
+  // map's markers kept as they come and go (never a walk over the ~10,000 trail lines), at most every 300 ms. And at
+  // most MAX_COPIES pins are DRAWN: each html pin shown is placed again by MapLibre on every frame of a turn. What is
+  // drawn is counted after the pins are grouped (pin-spread.js's layout, as unclutter below: three or more that would
+  // touch show as one pin with their count), so a crowd of 30 pins costs one; the pins inside a count pin are not placed
+  // again on every frame (tfLazy, quickPins). Closures first (rule 13: the red "closed" pins are never left out, then
+  // the other closure pins), then the other kinds, the nearest to the middle of the view first. Riding-area names are
+  // words, not pins: they don't count (MAX_NAMES of their own).
+  // Not copied: arrows that take no taps (one-way, riders' usual way, rider-added trails'): hundreds of html markers
+  // would slow turning the map.
+  const OWN_3D = /^(moto)$/, MAX_COPIES = 60, MAX_NAMES = 40;
+  const flatMarkers = new Set();   // every Leaflet marker on the flat map now
+  const gen = new Map();           // flat marker -> { l (the flat marker), mk (its MapLibre marker), el, sig, key, at, move }
+  let genT = 0, genAt = 0, genPop = null, genSeeded = false, genCss = false;
+  const isRideArrow = (l) => !!(l.options.icon && l.options.icon.options && l.options.icon.options.className === "nav-you");
+  function pins3dSoon() { if (on && !genT) genT = setTimeout(pins3d, Math.max(60, 300 - (performance.now() - genAt))); }
+  function pins3dOff() {
+    clearTimeout(genT); genT = 0;
+    pop3dHide();
+    for (const [l, g] of gen) { l.off("move", g.move); g.mk.remove(); }
+    gen.clear();
+  }
+  function pins3d() {
+    genT = 0;
+    if (!on || !gl || !box || !window.maplibregl || !maplibregl.Marker) return;
+    genAt = performance.now();
+    if (!genSeeded) { genSeeded = true; map.eachLayer((l) => { if (l instanceof L.Marker) flatMarkers.add(l); }); }
+    if (!genCss) {
+      // The 40 px tap area round each pin, as on the flat map (pin-spread.js); only to the pin's own edge when another
+      // pin sits beside it (tf-near, set by unclutter), so a tap goes to the one under the finger. The popup: the flat
+      // map's popup look (its own content box is moved in), with a close button big enough for a finger.
+      genCss = true;
+      const PINS = window.tfPinSel || ".tf-pin", st = document.createElement("style");
+      st.textContent = `#map3d .tf-gen3d { cursor: pointer; }
+#map3d .tf-gen3d:not(.tf-near) :is(${PINS})::before { content: ""; position: absolute; inset: -6px; border-radius: 12px; }
+#map3d .tf-pop3d { z-index: 3; }
+#map3d .tf-pop3d .maplibregl-popup-content { padding: 0 14px 0 0; font-weight: 400; border-radius: 16px; box-shadow: var(--shadow, 0 3px 14px rgba(0,0,0,.4)); overflow: hidden; }
+#map3d .tf-pop3d .leaflet-popup-content { max-width: calc(100vw - 76px); box-sizing: border-box; }
+#map3d .tf-pop3d .maplibregl-popup-close-button { width: 40px; height: 40px; font-size: 22px; line-height: 1; color: var(--muted, #5c6862); background: none; border: 0; }`;
+      document.head.append(st);
+    }
+    // A sport's own 3D pin made or taken away later than this copy: looked at again, so a pin is never there twice.
+    if (!gl.tfGenWatch) {
+      gl.tfGenWatch = true;
+      const own = (n) => n.classList && n.classList.contains("maplibregl-marker") && !n.classList.contains("tf-gen3d") && !n.classList.contains("tf-grp3d");
+      try { new MutationObserver((list) => { if (list.some((m) => [...m.addedNodes, ...m.removedNodes].some(own))) pins3dSoon(); }).observe(gl.getCanvasContainer(), { childList: true }); } catch {}
+    }
+    const near = (window.tfSeen && window.tfSeen(1)) || map.getBounds().pad(2), panes = new Map(), taken = new Set(), keep = new Set();
+    const COPIED = (window.tfPinSel || ".tf-pin") + ", .ride-area";
+    const mid = gl.getCenter(), kx = Math.cos((mid.lat * Math.PI) / 180), cand = [], names = [];
+    const spot = (lat, lng) => (+lat).toFixed(5) + "," + (+lng).toFixed(5);
+    for (const el of box.querySelectorAll(".maplibregl-marker:not(.tf-gen3d):not(.tf-grp3d)")) { const q = el.tfMk && el.tfMk.getLngLat && el.tfMk.getLngLat(); if (q) taken.add(spot(q.lat, q.lng)); }
+    for (const l of flatMarkers) {
+      const o = l.options, ic = l._icon;
+      if (!ic || !l._map || !o.icon) continue;
+      const you = isRideArrow(l);
+      // (native-pins.js "tappable", and what its pins() leaves out: a hidden pane, a pin faded to nothing, a name the
+      // flat map hides in a crowd, the searched place's own pin, pin-spread.js's count pins: the 3D map makes its own)
+      if (!you && (o.interactive === false || o.tfYou || o.tfGroupPin || o.draggable || o.opacity === 0 || !(l.listens("click") || l.getPopup()))) continue;
+      const pane = o.pane || "markerPane";
+      if (OWN_3D.test(pane)) continue;
+      if (!panes.has(pane)) { const pe = map.getPane(pane); panes.set(pane, !pe || getComputedStyle(pe).display === "none"); }
+      if (panes.get(pane)) continue;
+      const a = l.getLatLng();
+      // (the rider's arrow is never "taken": the My location dot's own 3D pin, index.html placeYou3d, glides to the
+      // same spot, and the arrow came and went with it)
+      if (!near.contains(a) || (!you && taken.has(spot(a.lat, a.lng))) || ic.querySelector(".ps-pin, .sc-crowd, .jr-crowd")) continue;
+      // Only the app's pins (pin-spread.js's list: these are the ones the 3D pin layout keeps apart, at 28 px or more)
+      // and the riding areas' names. Other words and buttons on the flat map stay as they were.
+      if (!you && !ic.matches(COPIED) && !ic.querySelector(COPIED)) continue;
+      const d = (a.lat - mid.lat) ** 2 + ((a.lng - mid.lng) * kx) ** 2;
+      if (!you && ic.matches(".ride-area")) { names.push([0, d, l]); continue; }
+      // 0: the rider's arrow and an open pin, always; 1: a red "closed" pin, always; 2: the other closure pins; 3: the rest.
+      // (an open pin: picked, or the one whose notice is showing)
+      const open = you || !!ic.querySelector(".on") || !!(genPop && genPop.l === l), cl = open ? null : ic.querySelector(".cl-pin");
+      cand.push([open ? 0 : cl ? (cl.classList.contains("bad") ? 1 : 2) : 3, d, l]);
+    }
+    const byRank = (x, y) => x[0] - y[0] || x[1] - y[1];
+    if (names.length > MAX_NAMES) names.sort(byRank).length = MAX_NAMES;
+    let take = cand;
+    if (cand.length > MAX_COPIES) {
+      // Zoomed far out with Closures on (~280 pins across BC and Alberta), every pin copied more than doubled the 3D
+      // map's work per frame (3.5 to 9 ms measured). Which pins would show as one count pin (their layout on the 3D
+      // screen, worked out here as unclutter will): a count pin and its pins come as one. Zoomed in as people ride
+      // (Whistler at zoom 12: 17 pins) nothing is left out and none of this runs.
+      cand.sort(byRank);
+      const PL = window.tfPinLayout, W = box.clientWidth, H = box.clientHeight, grp = new Map(), got = new Set(), shown = new Set();
+      try {
+        const items = cand.map(([r, , l]) => {
+          const ic = l._icon, q = gl.project(ll(l.getLatLng())), w = parseFloat(ic.style.width) || 28, h = parseFloat(ic.style.height) || 28;
+          return { x: q.x + (parseFloat(ic.style.marginLeft) || 0) + w / 2, y: q.y + (parseFloat(ic.style.marginTop) || 0) + h / 2, w, h, on: r === 0 };
+        });
+        // (pins off the screen are never grouped: unclutter leaves them as they are)
+        const seen = items.map((it, i) => (it.x > -40 && it.y > -40 && it.x < W + 40 && it.y < H + 40 ? i : -1)).filter((i) => i >= 0);
+        seen.forEach((i) => shown.add(i));
+        if (PL) PL(seen.map((i) => items[i]), new Set(), () => "").shown.forEach(({ g }, k) => g.members.forEach((m) => grp.set(seen[m], k)));
+      } catch { grp.clear(); }
+      // MAX_COPIES drawn on the screen, and as many round it (off the screen they are placed only when a move brings
+      // them near, quickPins: ready as the map is moved).
+      let n = 0, off = 0;
+      take = [];
+      const rest = [];
+      cand.forEach((c, i) => {
+        const k = grp.get(i);
+        if (k != null && got.has(k)) { take.push(c); return; }     // (its count pin is already drawn)
+        if (c[0] > 1 && (shown.has(i) ? n : off) >= MAX_COPIES) { if (k != null) rest.push([c, k]); return; }
+        if (shown.has(i)) n++; else off++;
+        take.push(c);
+        if (k != null) got.add(k);
+      });
+      for (const [c, k] of rest) if (got.has(k)) take.push(c);   // (a pin left out whose count pin came in after it: the count stays right)
+    }
+    // A layer that draws its pins again after every move (index.html drawRoadExtras: every gate, bridge and ford) takes
+    // each flat pin off and puts an identical new one in its place: the copy of the old one, still here, becomes the
+    // new one's (same spot, same look), so the pin on the 3D map is never made again: it keeps its place beside its
+    // neighbours and its open notice (review 2026-12-18: with Roads on, every gate flashed and an open notice closed on
+    // each pan).
+    let gone = null;
+    for (const [l, g] of gen) if (!map.hasLayer(l)) (gone || (gone = new Map())).set(g.key, g);
+    for (const [, , l] of take.concat(names)) {
+      keep.add(l);
+      if (gone && !gen.has(l)) {
+        const ic = l._icon, a = l.getLatLng(), g = gone.get(spot(a.lat, a.lng) + "|" + pinSig(ic));
+        if (g) {
+          gone.delete(g.key);
+          g.l.off("move", g.move); gen.delete(g.l);
+          if (genPop && genPop.l === g.l) genPop.l = l;
+          g.l = l; gen.set(l, g); l.on("move", g.move);
+        }
+      }
+      pin3dPlace(l);
+    }
+    for (const [l, g] of gen) if (!keep.has(l)) { l.off("move", g.move); g.mk.remove(); gen.delete(l); if (genPop && genPop.l === l) { const p = genPop.p; pop3dHide(); if (map.hasLayer(p)) map.closePopup(p); } }   // (its notice goes with it, on both maps)
+    // (a notice whose flat pin was taken off for good, with no copy either: gone)
+    if (genPop && !gen.has(genPop.l)) pop3dHide();
+  }
+  // What a flat pin looks like, as text: its copy is made again only when this changes.
+  const pinCls = (ic) => ic.className.replace(/(^|\s)(leaflet-\S+|tf-grouped|tf-near)(?=\s|$)/g, " ").trim();
+  const pinSig = (ic) => pinCls(ic) + "|" + ic.style.width + "|" + ic.style.height + "|" + ic.style.marginLeft + "|" + ic.style.marginTop + "|" + ic.title + "|" + ic.innerHTML;
+  // One flat pin's copy, made or brought up to date (its look, its spot). Cheap when nothing changed.
+  function pin3dPlace(l) {
+    const ic = l._icon, a = l.getLatLng();
+    if (!ic || !gl) return;
+    let g = gen.get(l);
+    if (!g) {
+      const el = document.createElement("div"), you = isRideArrow(l);
+      el.className = "tf-gen3d";
+      // Placed as Leaflet places its icon: the top left corner at the spot, moved by the icon's own margins (its anchor).
+      // Always solid: MapLibre fades a pin it thinks a ridge hides, and asks the graphics card for it (as the other 3D pins).
+      // rotateWithView (Ride mode's arrow): turns with the map, as map-turn.js turns it on the flat map, but stays
+      // facing the screen: laid on the tilted ground it was a thin blue sliver.
+      // (g.l: the flat pin it copies now, see "gone" in pins3d)
+      g = { l, el, sig: null, key: "", at: null, move: () => pin3dPlace(g.l),
+        mk: new maplibregl.Marker({ element: el, anchor: "top-left", opacity: "1", opacityWhenCovered: "1", ...(l.options.rotateWithView ? { rotationAlignment: "map", pitchAlignment: "viewport" } : {}) }) };
+      if (you) el.style.pointerEvents = "none";
+      else el.addEventListener("click", (e) => { e.stopPropagation(); pin3dTap(g); });
+      gen.set(l, g);
+      l.on("move", g.move);   // moved in place (setLatLng: the rider's arrow at each fix)
+    }
+    const sig = pinSig(ic);
+    if (sig !== g.sig) {
+      g.sig = sig;
+      // (a new box each time: the 3D pin layout keeps each pin's box by the marker's first child)
+      const inner = document.createElement("div");
+      inner.className = pinCls(ic); inner.style.width = ic.style.width; inner.style.height = ic.style.height; inner.innerHTML = ic.innerHTML;
+      g.el.replaceChildren(inner);
+      g.el.title = ic.title || "";
+      // (its box as the 3D pin layout reads it while the pin sits inside a count pin, unplaced: unclutter, tfLazy)
+      const w = parseFloat(ic.style.width) || 28, h = parseFloat(ic.style.height) || 28, off = [parseFloat(ic.style.marginLeft) || 0, parseFloat(ic.style.marginTop) || 0];
+      g.el.tfBox = [off[0] + w / 2, off[1] + h / 2, w, h];
+      g.mk.setOffset(off);
+    }
+    if (!g.at || g.at.lat !== a.lat || g.at.lng !== a.lng) { g.at = a; g.mk.setLngLat([a.lng, a.lat]); }
+    g.key = a.lat.toFixed(5) + "," + a.lng.toFixed(5) + "|" + sig;
+    if (g.mk._map !== gl) g.mk.addTo(gl);
+  }
+  // A new picture on a pin already copied (the rider's arrow turning to a new heading, a pin picked): its copy at once.
+  const setIcon = L.Marker.prototype.setIcon;
+  L.Marker.prototype.setIcon = function (icon) { const r = setIcon.call(this, icon); if (on && gen.has(this)) pin3dPlace(this); return r; };
+  // A tap on a copy is a tap on the flat map's pin: its own click (a card in the panel, a fly-to), and its popup shown
+  // on the 3D map, since the flat map's popup opens out of sight under it.
+  function pin3dTap(g) {
+    // (its flat pin just taken off and put back by its layer, drawRoadExtras: the new one, now)
+    if (!map.hasLayer(g.l)) pins3d();
+    const l = g.l;
+    if (!map.hasLayer(l) || gen.get(l) !== g) return;
+    // The popup this tap opens, the pin's own (bindPopup: closures, bike parks, gates, wildfires) or one its click
+    // makes (a rider-added trail's). Meanwhile the flat map must not slide to fit a popup nobody sees there: the 3D
+    // map follows the flat map's moves.
+    // And a tap that flies the flat map somewhere (a riding area's name: areas.js map.flyTo) jumps it there instead: the
+    // 3D map follows the flat map only once it has stopped, so nothing moved for the 1 to 2 s the hidden flat map took
+    // to fly, about 3 s in all (review 2026-12-18). Now the 3D map's own flight starts with the tap (from2d, 1.2 s).
+    let opened = null;
+    const seen = (e) => { opened = e.popup; }, pan = L.Popup.prototype._adjustPan, fly = map.flyTo;
+    map.on("popupopen", seen);
+    L.Popup.prototype._adjustPan = function () {};
+    map.flyTo = function (c, z) { return map.setView(c, z == null ? map.getZoom() : z, { animate: false }); };
+    try { l.fire("click", { latlng: l.getLatLng() }); } finally { map.flyTo = fly; L.Popup.prototype._adjustPan = pan; map.off("popupopen", seen); }
+    if (opened && map.hasLayer(opened)) pop3dShow(l, opened);
+  }
+  // The flat map's popup, on the 3D map: its own content box is moved into a MapLibre popup (so its links and buttons
+  // work as they are) and put back when it closes, for the flat map's next use of it.
+  function pop3dHide() {
+    const q = genPop;
+    if (!q) return;
+    genPop = null;
+    try { q.pop.remove(); } catch {}
+    try { q.node.style.maxHeight = q.mh; q.node.style.overflowY = q.ov; if (q.home && q.node.parentNode !== q.home) q.home.appendChild(q.node); } catch {}
+  }
+  function pop3dShow(l, p) {
+    pop3dHide();
+    const node = p._contentNode, a = (p.getLatLng && p.getLatLng()) || l.getLatLng();
+    if (!node || !gl || !maplibregl.Popup) return;
+    const home = node.parentNode;
+    // Moved sideways to stay on the screen (MapLibre's own choice of side ran a phone-width popup off the edge of the
+    // map), and above the pin or under it, whichever has more room between the buttons at the top of the map and the
+    // phone's sheet (index.html tfMapPad). Never taller than that room: a long notice (a closure naming 25 trails) ran
+    // off the top of the map or under the sheet with its close button (review 2026-12-18). The words scroll inside,
+    // the close button stays put.
+    const pt = gl.project([a.lng, a.lat]), W = box.clientWidth, H = box.clientHeight, w = Math.min(344, W - 32), r = box.getBoundingClientRect();
+    const pad = window.tfMapPad ? window.tfMapPad() : null;
+    const top = pad ? Math.max(0, pad.tl[1] - r.top) : 0, bottom = H - (pad ? Math.max(0, r.bottom - (innerHeight - pad.br[1])) : 0);
+    const GAP = 28;   // from the pin's spot to the popup's box (its tip and the pin's own half), and 8 px from the edge
+    const above = pt.y - GAP - top - 8, below = bottom - 8 - (pt.y + GAP), up = above >= below;
+    const dx = Math.round(Math.max(8 + w / 2 - pt.x, Math.min(W - 8 - w / 2 - pt.x, 0)));
+    const mh = node.style.maxHeight, ov = node.style.overflowY;
+    // (26: the words' own margins above and under them; at least a few lines, whatever the room)
+    node.style.maxHeight = Math.max(96, Math.min(innerHeight * 0.6, up ? above : below) - 26) + "px"; node.style.overflowY = "auto";
+    const pop = new maplibregl.Popup({ className: "tf-pop3d", closeButton: true, closeOnClick: true, focusAfterOpen: false, anchor: up ? "bottom" : "top", offset: [dx, up ? -18 : 18], maxWidth: w + "px" }).setLngLat([a.lng, a.lat]).setDOMContent(node).addTo(gl);
+    const x = pop.getElement() && pop.getElement().querySelector(".maplibregl-popup-close-button");
+    if (x) x.setAttribute("aria-label", window.tfLang && window.tfLang.t ? window.tfLang.t("Close") : "Close");
+    genPop = { pop, l, p, node, home, mh, ov };
+    // Closed here (its X, a tap on the map): the flat map's popup closes too.
+    pop.on("close", () => { if (genPop && genPop.pop === pop) { pop3dHide(); if (map.hasLayer(p)) map.closePopup(p); } });
+  }
+  // Closed by the flat map (another popup opened): gone here too. Closed because its pin was taken off the flat map:
+  // kept until the pins are looked at again, where an identical pin put back in its place keeps it open (pins3d "gone").
+  map.on("popupclose", (e) => { if (genPop && e.popup === genPop.p) { if (map.hasLayer(genPop.l)) pop3dHide(); else pins3dSoon(); } });
+  map.on("layeradd layerremove", (e) => {
+    if (!(e.layer instanceof L.Marker)) return;
+    if (e.type === "layeradd") flatMarkers.add(e.layer); else flatMarkers.delete(e.layer);
+    pins3dSoon();
+  });
+  map.on("moveend zoomend", pins3dSoon);
+  // The 3D map built or back after a pause, the ground it shows changed with no move of the flat map, panes shown or
+  // hidden by a sport or a Skiing layer, slackcountry names hidden or shown in a crowd.
+  ["tf:map3d", "tf:seen", "tf:sport", "tf:ski-layers", "tf:sc-declutter"].forEach((ev) => window.addEventListener(ev, pins3dSoon));
 
   // ---------- keep the two cameras together ----------
   // MapLibre zoom levels are one less than Leaflet's (512 px tiles against 256 px).
@@ -3571,6 +3891,9 @@
               return;
             }
             if (this._tfOff) { this._tfOff = false; if (el) el.classList.remove("tf-off"); }
+            // A copied flat pin inside a count pin (pins3d, unclutter): hidden, so not placed on every frame either
+            // (unclutter works out where it is by itself, and places it again the moment it shows).
+            if (el && el.tfLazy) return;
             return place(e);
           };
         }
@@ -4084,7 +4407,11 @@
     // 2026-10-30). Bigger kinds win (your own spots, then huts, gates, slackcountry lines...), then the nearer pin
     // (lower on the screen). A tapped pin (.on) is always shown; pins of other kinds are not touched.
     const PIN_RANK = [[".on", 99], [".sp-gl", 90], [".sk-hutgl", 60], [".sc-gate", 50], [".sc-pin", 45], [".sc-resort", 44], [".jr-pin", 43], [".rp-pin", 40],
-      [".sk-pin.park", 30], [".wc-gl", 20], [".hc-pin", 20]];
+      [".sk-pin.park", 30], [".wc-gl", 20], [".hc-pin", 20],
+      // Riding-area names (areas.js, copied from the flat map by pins3d): words, so they give way to pins and to each
+      // other where the tilt brings them together, the bigger areas first.
+      // (their span: the words themselves, centred on the spot from a box with no size)
+      [".ride-area.t1 span", 12], [".ride-area span", 10]];
     // A pin's kind never changes (only whether it is the tapped one), so it is looked up once per pin: looking up all
     // eleven kinds for every pin, 4 times a second while the map turns, was part of 40 to 80 ms each time in Skiing.
     const pinKind = new WeakMap();
@@ -4094,8 +4421,8 @@
       const first = el.firstElementChild;
       let k = pinKind.get(el);
       if (!k || k.first !== first) {   // (looked up again if the pin's content was put in or swapped since)
-        k = { n: 0, first, pin: null };
-        for (const [q, n] of PIN_RANK) if (n < 99 && (el.matches(q) || el.querySelector(q))) { k.n = n; break; }
+        k = { n: 0, first, pin: null, lab: null };
+        for (const [q, n] of PIN_RANK) if (n < 99 && (el.matches(q) || el.querySelector(q))) { k.n = n; k.lab = el.matches(q) ? el : el.querySelector(q); break; }
         k.pin = el.matches(PINSEL) ? el : el.querySelector(PINSEL);   // its pin box (pins come together, names give way)
         pinKind.set(el, k);
       }
@@ -4130,9 +4457,17 @@
         if (el.classList.contains("tf-grp3d")) continue;
         const n = pinRank(el), pin = pinBox(el);
         if (!pin && !n) continue;
+        // A copied flat pin inside a count pin isn't placed while it's hidden (tfLazy, quickPins): its box from its spot.
+        if (el.tfLazy && el.tfMk && el.tfBox && window.tfPinLayout) {
+          const p = gl.project(el.tfMk.getLngLat()), b = el.tfBox;
+          items.push({ el, x: p.x + b[0], y: p.y + b[1], w: b[2], h: b[3], on: n === 99 });
+          continue;
+        }
         // A pin in the sky (pinInSky) is hidden already and keeps no room.
         if (el.style.visibility === "hidden") { el.classList.remove("tf-crowd"); continue; }
-        const q = (pin || el).getBoundingClientRect();
+        let q = (pin || el).getBoundingClientRect();
+        // (a name whose marker has no size of its own, a riding area's: its words' box)
+        if (!q.width && !pin && n && n < 99) { const k = pinKind.get(el); if (k && k.lab && k.lab !== el) q = k.lab.getBoundingClientRect(); }
         if (!q.width) continue;
         if (pin && window.tfPinLayout) { const t = el.tfT || [0, 0]; items.push({ el, x: (q.left + q.right) / 2 - cr.left - t[0], y: (q.top + q.bottom) / 2 - cr.top - t[1], w: q.width, h: q.height, on: n === 99 }); }
         else labels.push({ el, n: n || 1, r: { left: q.left, right: q.right, top: q.top, bottom: q.bottom } });   // (plain numbers: compared pin against pin below)
@@ -4173,6 +4508,9 @@
           const t = it.el.tfT || [0, 0];
           if (t[0] !== d[0] || t[1] !== d[1]) { it.el.style.translate = d[0] || d[1] ? `${d[0]}px ${d[1]}px` : ""; it.el.tfT = d; }
           it.el.classList.toggle("tf-crowd", !!(w && w.hide));
+          it.el.classList.toggle("tf-near", !!(w && w.near));   // another pin within reach: its tap area stops at its own edge (the copied flat pins' 40 px tap area, pins3d)
+          // (a copied flat pin: not placed on every frame while it's inside a count pin, placed again as it comes out)
+          if (it.el.tfBox && !!it.el.tfLazy !== !!(w && w.hide)) { it.el.tfLazy = !!(w && w.hide); if (!it.el.tfLazy && it.el.tfMk && it.el.tfMk._update) it.el.tfMk._update(); }
         } else if (w) {
           // (sent again only when a pin is hidden, shown or moved by 3 px or more: not at every step of a tilt)
           const was = pinState.get(it.l), wd = was && was.shift ? [Math.round(was.shift.dx), Math.round(was.shift.dy)] : null;
@@ -4866,8 +5204,9 @@
     if (on) {
       if (!gl) build();
       else { wake3d(); box.hidden = false; gl.resize(); const c = map.getCenter(); syncing++; gl.jumpTo({ center: [c.lng, c.lat], zoom: map.getZoom() - 1, bearing: bearing2d(), pitch: 0 }); syncing--; tiltUp(); }
-      syncData(); keepView();
+      syncData(); keepView(); pins3dSoon();   // (the flat map's pins, copied for this 3D view)
     } else if (box) {
+      pins3dOff();   // back on the flat map: its own pins show again, their 3D copies and popup go
       if (gl) tilt = Math.max(gl.getPitch(), 30);
       box.hidden = true; lighten();
       // Phones: a little while on the flat map and the hidden 3D map gives back ALL its memory, like going to the

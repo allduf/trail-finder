@@ -224,7 +224,11 @@
     return added;
   }
   const roadWays = new WeakMap();
-  let roadN = 0;
+  // A forest tenure road has no id of its own in the roads file, and a counter gave it a new one every session: a saved
+  // or shared ride with one reopened on another road, once 100 km away (MTB bug hunt pass 5, 2026-12-18, C3). Its id is
+  // now made from its name and its first and last points, so it is the same road in every session and on every device.
+  const hash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0; return h.toString(36); };
+  const ftenId = (r) => { const g = r.geom, a = g[0], b = g[g.length - 1]; return "f." + hash([r.name || "", key(a), key(b)].join("|")); };
   const cache = { n: -1, r: -1, list: [], byId: new Map() };
   function allWays() {
     const trails = nav.ways(), roads = nav.roads ? nav.roads() : [];
@@ -235,7 +239,7 @@
       if (r.src === "osm" && byId.has(r.id)) return;   // a track that is also a trail
       let w = roadWays.get(r);
       if (!w) {
-        w = { id: r.src === "osm" ? "r" + r.id : "f" + ++roadN, road: true, name: r.name || "", st: r.st, geom: r.geom,
+        w = { id: r.src === "osm" ? "r" + r.id : ftenId(r), road: true, name: r.name || "", st: r.st, geom: r.geom,
           tags: r.tags || { highway: "track", name: r.name || "" } };
         roadWays.set(r, w);
       }
@@ -731,10 +735,10 @@
   async function legOn(a, b) {
     if (!a.snap || !b.snap) return { pts: [a.ll, b.ll], ways: [], gap: true, pick: -1 };
     const box = boxOf([a.ll, b.ll], PAD_DEG), ht = await terrainOr(box);
-    // No lift-only bike park trail and no trail closed now on the way, only the ones the taps are on (MTB bug hunt
-    // 2026-12-15, M9 and H2).
+    // No lift-only bike park trail on the way, only the ones the taps are on (MTB bug hunt 2026-12-15, M9), and no
+    // trail closed now at all (C7 below: a tap on one is refused, so no stop is on one).
     const tapped = new Set([a.snap.w, b.snap.w]);
-    const G = graph(allWays().filter((w) => inBox(w, box) && (tapped.has(w) || (!liftOnly(w) && !shutOf(w)))), ht);
+    const G = graph(allWays().filter((w) => inBox(w, box) && !shutOf(w) && (tapped.has(w) || !liftOnly(w))), ht);
     addPoint(G, "A", a.snap); addPoint(G, "B", b.snap);
     G.carFrom = stops[0] ? stops[0].ll : a.ll; G.carStrict = true;
     if (a.snap.w === b.snap.w && a.snap.i === b.snap.i) {   // both on one stretch
@@ -749,13 +753,47 @@
   // winter, park reports; kept per way until the park reports file comes in).
   const liftOnly = (w) => !!(window.tfLiftOnly && window.tfLiftOnly(w.tags));
   let shutKeep = new WeakMap();
-  addEventListener("tf:closures", () => { shutKeep = new WeakMap(); });
+  // When the park reports come in, the plan already on screen is checked again: a ride opened before them (a shared
+  // link, a kept plan, a saved route, the first trail tapped) kept a trail the park lists as closed, routed over it and
+  // offered Ride it (MTB bug hunt pass 5, 2026-12-18, C1). The trail is left out with the reason, and the ride is built again.
+  addEventListener("tf:closures", () => {
+    shutKeep = new WeakMap();
+    if (mode === "pick" && !pending && dropShut()) { changedPicks(); return; }
+    if (planning && shutPlan()) replan();
+  });
+  // The route in hand runs over a trail closed now, or (Tap points) has a stop on one: it is built again without it.
+  // Checked when the park reports come in, and when the planner opens again on a route kept in hand (they may have come
+  // in while it was closed).
+  const shutStop = () => stops.some((s) => s.snap && shutOf(s.snap.w));
+  const shutPlan = () => legs.some((l) => (l.ways || []).some(shutOf)) || (mode === "tap" && shutStop());
   function shutOf(w) {
     const C = window.tfClosures && window.tfClosures.closedSync;
     if (!C || w.conn) return null;
     if (!shutKeep.has(w)) shutKeep.set(w, C({ tags: w.tags || {}, geom: w.geom, name: nameOf(w) || "" }));
     return shutKeep.get(w);
   }
+  // "Left out, closed (Alberta Parks): Old Shell Road." for each reason (a Map: reason -> names).
+  const leftOut = (by) => [...by].map(([why, names]) => `Left out, ${why}: ${[...new Set(names)].join(", ")}.`).join(" ");
+  // Picked trails that are closed now leave the ride, and the bar says which and why. True when one left.
+  function dropShut() {
+    const by = new Map();
+    picks = picks.filter((p) => { const why = p.ways.map(shutOf).find(Boolean); if (why) (by.get(why) || by.set(why, []).get(why)).push(p.name); return !why; });
+    if (by.size) flash(leftOut(by), true, 6000);
+    return by.size > 0;
+  }
+  // ---- C7 (MTB bug hunt pass 5, 2026-12-18; alex was asked and had not answered: this is the recommended answer) ----
+  // Tap points on a trail closed now: the tap is refused with the line Pick trails shows ("<name>: closed (<source>).
+  // Not added."), a stop already on one (a kept or saved route, or one tapped before the park reports came in) is left
+  // out with "Left out, ...", and legOn above never takes a closed trail, tapped or not. A tapped lift-only bike park
+  // trail stays as it was. To change the answer: this block, the "C7" line in onTap, the two openTaps() calls in
+  // restore() and replan(), and the filter in legOn.
+  const shutAt = (ll) => { const sn = snap(ll), why = sn && shutOf(sn.w); return why ? [nameOf(sn.w) || (sn.w.road ? "Forest road" : "Unnamed trail"), why] : null; };
+  function openTaps(taps) {
+    const by = new Map(), out = taps.filter((ll) => { const x = shutAt(ll); if (x) (by.get(x[1]) || by.set(x[1], []).get(x[1])).push(x[0]); return !x; });
+    if (by.size) flash(leftOut(by), true, 6000);
+    return out;
+  }
+  // ---- end of C7 ----
   const makeStop = (ll) => { const sn = snap(ll); return { ll: sn ? sn.q : ll, tap: ll, snap: sn }; };
   let queue = Promise.resolve();
   const later = (fn) => (queue = queue.then(fn).catch((e) => console.warn("planner", e)));
@@ -770,7 +808,9 @@
       const k = pendingTaps.indexOf(ll);
       if (k >= 0) pendingTaps.splice(k, 1);
       if (g !== tapGen) return;
-      const stop = makeStop(ll);
+      const stop = makeStop(ll), why = stop.snap && shutOf(stop.snap.w);
+      // C7: the park reports came in between the tap and its turn here
+      if (why) { flash(`${nameOf(stop.snap.w) || (stop.snap.w.road ? "Forest road" : "Unnamed trail")}: ${why}. Not added.`); return; }
       busy++; render();
       try { if (stops.length) legs.push(await legFor(stops[stops.length - 1], stop)); } finally { busy--; }
       stops.push(stop);
@@ -785,7 +825,7 @@
   function clear() {
     edited(false);
     readyGpx = null;
-    if (mode === "pick") { picks = []; pickStart = null; pickStartName = null; pickManual = true; pickHomePedal = false; changedPicks(); return; }
+    if (mode === "pick") { picks = []; held = []; pickStart = null; pickStartName = null; pickManual = true; pickHomePedal = false; changedPicks(); return; }
     later(() => { stops = []; legs = []; elev = null; draw(); save(); });
   }
   function closeLoop() {
@@ -832,7 +872,7 @@
     changedPicks();
   }
   let flashTimer = 0;
-  function flash(text, warn = true) { note = text; noteWarn = warn; render(); clearTimeout(flashTimer); flashTimer = setTimeout(() => { note = ""; render(); }, 2600); }
+  function flash(text, warn = true, ms = 2600) { note = text; noteWarn = warn; render(); clearTimeout(flashTimer); flashTimer = setTimeout(() => { note = ""; render(); }, ms); }
 
   // A picked trail's line from one end to the other: in the pieces' own little graph, the two ends farthest apart.
   function through(t) {
@@ -1122,7 +1162,9 @@
         const at = [(pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2];
         if (!view.contains(at)) continue;
         n++;
-        arrows.addLayer(L.marker(at, { interactive: false, keyboard: false, icon: L.divIcon({ className: "plan-arrow", iconSize: [16, 16], iconAnchor: [8, 8],
+        // rotateWithView: the arrow turns with the map (map-turn.js), as the trails' own one-way arrows do; without it a
+        // turned map showed the route's arrows pointing the wrong way (MTB bug hunt pass 5, 2026-12-18, E1).
+        arrows.addLayer(L.marker(at, { interactive: false, keyboard: false, rotateWithView: true, icon: L.divIcon({ className: "plan-arrow", iconSize: [16, 16], iconAnchor: [8, 8],
           html: `<span style="transform:rotate(${Math.round(bearing(pts[i - 1], pts[i]))}deg)">▲</span>` }) }));
       }
     }
@@ -1220,13 +1262,15 @@
     const stop = l.stop ? ` <span class="gap-note">road ahead ${l.stop}, ride from here</span>` : "";
     return `<li class="ps-link"><span class="ps-n">${verb === "Climb" ? "↗" : verb === "Descend" ? "↘" : "→"}</span><span><b>${verb}</b>${names.length ? " on " + names.map(esc).join(", ") : ""} ${m}${onlyWay}${stop}</span></li>`;
   }
+  // A line icon by its name (line-icons.js), or the old symbol when that script is not on the page.
+  const ic = (name, old) => (window.tfLineName && window.tfLineName(name, 14)) || old;
   // About how long the riding takes (ride-stats.js): tuned to your own saved rides once there are some.
   const rs = window.tfRideStats;
   if (rs && rs.loadPace) rs.loadPace().then(() => { if (planning) render(); });
   function rideTime(m) {
     if (!rs || !rs.timeFor || m < 300) return "";
     const t = rs.timeFor(m, elev ? elev.up : 0);
-    return ` · <span class="plan-time" title="${t.rides ? `From your pace on ${t.rides} saved ride${t.rides > 1 ? "s" : ""}` : "For an average trail rider: 14 km an hour on the flat, 600 m of climbing an hour. Import or record rides and it learns your pace"}, riding time only (no stops${how === "shuttle" ? " or driving" : ""}).">⏱ about ${rs.fmtHours(t.h)}${t.rides ? " at your pace" : ""}</span>`;
+    return ` · <span class="plan-time" title="${t.rides ? `From your pace on ${t.rides} saved ride${t.rides > 1 ? "s" : ""}` : "For an average trail rider: 14 km an hour on the flat, 600 m of climbing an hour. Import or record rides and it learns your pace"}, riding time only (no stops${how === "shuttle" ? " or driving" : ""}).">${ic("timer", "⏱")} about ${rs.fmtHours(t.h)}${t.rides ? " at your pace" : ""}</span>`;
   }
   function render() {
     const gaps = legs.filter((l) => l.gap).length, climb = elev ? ` · ↑ ${elev.up} m · ↓ ${elev.down} m` : "";
@@ -1301,20 +1345,28 @@
   function savePicks() {
     if (pending) return;   // still waiting for the saved picks' trails to load
     // the box around the trails, so a plan kept from here alone (keepUnsaved) can bring the map back to them
-    const box = planBox(picks.flatMap((p) => p.ways.flatMap((w) => w.geom || [])));
-    try { localStorage.setItem("tf:planPicks", JSON.stringify({ box, picks: picks.map((p) => ({ name: p.name, ids: p.ways.map((w) => w.id), pedal: !!p.pedal })), start: pickStart, startName: pickStart ? pickStartName : null, back: pickBack, order: pickManual ? "tap" : "auto", homePedal: pickHomePedal })); } catch {}
+    let box = planBox(picks.flatMap((p) => p.ways.flatMap((w) => w.geom || [])));
+    const list = picks.map((p) => ({ name: p.name, ids: [...p.ways.map((w) => w.id), ...(p.keep || [])], pedal: !!p.pedal }));
+    // Picks whose forest roads did not load this time stay in the kept plan, at their place and inside its box (resolvePicks).
+    held.forEach((x) => list.splice(Math.min(x.at, list.length), 0, x.p));
+    const k = heldBox;
+    if (k && (held.length || picks.some((p) => p.keep))) box = box ? [Math.min(box[0], k[0]), Math.min(box[1], k[1]), Math.max(box[2], k[2]), Math.max(box[3], k[3])] : k;
+    try { localStorage.setItem("tf:planPicks", JSON.stringify({ box, picks: list, start: pickStart, startName: pickStart ? pickStartName : null, back: pickBack, order: pickManual ? "tap" : "auto", homePedal: pickHomePedal })); } catch {}
   }
   function restore() {
     let saved = [];
     try { saved = JSON.parse(localStorage.getItem("tf:plan") || "[]") || []; } catch {}
     later(async () => {
       stops = []; legs = [];
+      const n = saved.length;
+      saved = openTaps(saved);   // C7
       for (const ll of saved) {
         const stop = makeStop(ll);
         if (stops.length) legs.push(await legFor(stops[stops.length - 1], stop));
         stops.push(stop);
       }
       draw();
+      if (saved.length !== n) save();
     });
   }
   // The trail and road files load in the background (a zone's forest roads are several MB), so a leg planned before
@@ -1330,40 +1382,78 @@
   }, 1500);
   function replan() {
     if (mode === "pick") { if (picks.length && !pending) later(buildRide); return; }
-    if (stops.length < 2) return;
+    // (A single stop on a trail closed now still goes through: openTaps leaves it out. It used to stay, and the next tap
+    // started the route on the closed trail: pass 5 review, 2026-12-18.)
+    if (stops.length < 2 && !shutStop()) return;
     later(async () => {
-      const taps = stops.map((s) => s.tap || s.ll), next = [], nextLegs = [];
+      const n = stops.length, taps = openTaps(stops.map((s) => s.tap || s.ll)), next = [], nextLegs = [];   // C7
       for (const ll of taps) {
         const stop = makeStop(ll);
         if (next.length) nextLegs.push(await legFor(next[next.length - 1], stop));
         next.push(stop);
       }
-      if (mode !== "tap" || next.length !== stops.length) return;   // changed meanwhile
+      if (mode !== "tap" || n !== stops.length) return;   // changed meanwhile
       stops = next; legs = nextLegs; draw();
+      if (next.length !== n) save();
     });
   }
   // Saved picks come back once their trail files have loaded (tried for a little while after opening).
-  let pending = null, pendingTries = 0;
+  // roadsAt: the forest road files of every zone the saved ride's box touches: 1 all in, -1 one did not download, 0 still
+  // loading (or not known: no box, or an index.html without tfNav.roadsAlong). held: picks of the kept plan whose
+  // forest roads did not load this time ({ at: place in the list, p: as kept }), with heldBox the kept plan's box: they
+  // are left out of this session's ride and stay in the kept plan, so the next opening with signal finds them again.
+  // Before, a road file that was only late (roads load one zone at a time) or did not download took the pick out of the
+  // kept plan for good (pass 5 review, 2026-12-18).
+  let pending = null, pendingTries = 0, pendingBox = null, roadsAt = 0, held = [], heldBox = null;
+  const roadId = (id) => /^[rf]/.test(String(id));
   function restorePicks() {
-    try { const s = JSON.parse(localStorage.getItem("tf:planPicks") || "null"); if (s) { pending = s.picks || []; pickStart = s.start || null; pickStartName = s.startName || null; pickBack = s.back !== false; pickManual = s.order !== "auto"; pickHomePedal = !!s.homePedal; } } catch {}
+    held = []; heldBox = null; roadsAt = 0;
+    try { const s = JSON.parse(localStorage.getItem("tf:planPicks") || "null"); if (s) { pending = s.picks || []; pendingBox = Array.isArray(s.box) ? s.box : null; pickStart = s.start || null; pickStartName = s.startName || null; pickBack = s.back !== false; pickManual = s.order !== "auto"; pickHomePedal = !!s.homePedal; } } catch {}
+    const mine = pending, b = pendingBox;
+    if (mine && b && nav.roadsAlong && mine.some((p) => (p.ids || []).some(roadId))) {
+      const set = (v) => { if (pending === mine) roadsAt = v; };
+      try { Promise.resolve(nav.roadsAlong([L.latLngBounds([b[0] - 0.002, b[1] - 0.003], [b[2] + 0.002, b[3] + 0.003])])).then((zs) => set(zs && !zs.failed ? 1 : -1), () => set(-1)); } catch { roadsAt = -1; }
+    }
     pendingTries = 0; resolvePicks();
   }
   function resolvePicks() {
     if (!pending || !pending.length) { pending = null; return; }
     allWays();
+    // (C3) A forest tenure road's id: "f." and a hash of its name and ends. A ride saved before that has "f12" (a
+    // counter, another road in every session), and a nightly rebuild can move a road's ends: a forest road not found by
+    // its id is found again by its name inside the saved ride's box, when exactly one road of that name is there, and
+    // is left out otherwise.
+    const isF = (id) => String(id)[0] === "f", oldF = (id) => /^f\d+$/.test(String(id));
+    const byName = (name) => {
+      const b = pendingBox, c = b && name && name !== "Forest road" ? cache.list.filter((w) => w.road && isF(w.id) && nameOf(w) === name && inBox(w, [b[0] - 0.002, b[1] - 0.003, b[2] + 0.002, b[3] + 0.003])) : [];
+      const g = c.length ? joined(c[0], c.slice(1)) : [];
+      return g.length === c.length ? g : null;   // [] none there (yet); null: two roads of that name there, so not known which
+    };
     const got = pending.filter((p) => !p.ids.some((id) => String(id)[0] === "c"))   // a street picked before streets couldn't be
-      .map((p) => ({ name: p.name, ways: p.ids.map((id) => cache.byId.get(id)).filter(Boolean), pedal: !!p.pedal }));
-    if (got.every((p) => p.ways.length) || ++pendingTries > 15) {
-      picks = got.filter((p) => p.ways.length); pending = null;
+      .map((p) => {
+        const ways = p.ids.filter((id) => !oldF(id)).map((id) => cache.byId.get(id)).filter((w) => w && !(isF(w.id) && p.name !== "Forest road" && nameOf(w) !== p.name));
+        const missF = p.ids.some((id) => isF(id) && !ways.some((w) => w.id === id)), again = missF ? byName(p.name) : null;
+        // miss: a forest road of this pick not found yet (its file may still be loading); road: the pick is nothing but
+        // forest and dirt roads; lack: its roads not found (none when the name found it, or two roads have its name)
+        const lack = missF && (!again || again.length) ? [] : p.ids.filter((id) => roadId(id) && !ways.some((w) => w.id === id));
+        return { name: p.name, ways: [...new Set([...ways, ...(again || [])])], pedal: !!p.pedal, src: p, lack, road: p.ids.every(roadId), miss: !!again && !again.length };
+      });
+    // Every road file over the saved ride has loaded (roadsAt 1) or one did not download (-1): a road still not found is
+    // not waited for any longer.
+    if (got.every((p) => p.ways.length && !p.miss) || ++pendingTries > 15 || (roadsAt && got.every((p) => p.ways.length || p.road))) {
+      // sure: the road files are all in (or the kept plan has no box to say which they are), so a road not found is gone.
+      // Not sure (a file late or not downloaded): the pick stays in the kept plan.
+      const sure = roadsAt === 1 || !pendingBox;
+      held = sure ? [] : got.map((p, at) => ({ at, p: p.src, in: !p.ways.length && p.road })).filter((x) => x.in).map(({ at, p }) => ({ at, p }));
+      heldBox = sure ? null : pendingBox;
+      picks = got.filter((p) => p.ways.length).map(({ name, ways, pedal, lack }) => (!sure && lack.length ? { name, ways, pedal, keep: lack } : { name, ways, pedal })); pending = null;
       // A saved ride with a trail that has closed since (a summer ride opened in December): that trail is left out,
       // and the bar says which and why (MTB bug hunt 2026-12-15, H2).
-      const shut = picks.map((p) => [p, p.ways.map(shutOf).find(Boolean)]).filter((x) => x[1]);
-      if (shut.length) {
-        picks = picks.filter((p) => !shut.some((x) => x[0] === p));
-        const by = new Map();
-        shut.forEach(([p, why]) => (by.get(why) || by.set(why, []).get(why)).push(p.name));
-        flash([...by].map(([why, names]) => `Left out, ${why}: ${names.join(", ")}.`).join(" "));
-      }
+      const lost = got.filter((p) => !p.ways.length && p.road).map((p) => p.name);
+      const shut = dropShut();
+      // (C3) A forest road that can't be found again is left out by name, never swapped for another road.
+      // (Not sure: "not loaded yet", and the pick is still in the kept plan.)
+      if (lost.length) flash(`${shut ? note + " " : ""}Left out, forest ${sure ? "road not found again" : "roads not loaded yet"}: ${lost.join(", ")}.`, true, 6000);
       if (mode === "pick") changedPicks();
     } else setTimeout(() => { if (planning) resolvePicks(); }, 1500);
   }
@@ -1489,6 +1579,12 @@ body.planning:has(.app:not(.fullmap)) .plan-bar { left: 396px; }
 .plan-stop.pick span { background: #ffd43b; color: #2b2100; }
 .plan-stop.gate span { background: #f08c00; font-size: 12px; }
 .plan-arrow span { display: block; width: 16px; height: 16px; color: #fff; font: 700 11px/16px system-ui, sans-serif; text-align: center; text-shadow: 0 0 2px #4b1aa0, 0 0 2px #4b1aa0; }
+dialog.plan-ask { border: 1px solid var(--line, #d6dad3); border-radius: 14px; background: var(--panel, #fff); color: var(--fg, #14211a); padding: 16px; width: min(420px, calc(100vw - 24px)); box-sizing: border-box; box-shadow: 0 10px 40px rgba(0,0,0,.3); font: inherit; }
+dialog.plan-ask::backdrop { background: rgba(0,0,0,.4); }
+dialog.plan-ask h2 { margin: 0 0 10px; font-size: 1.05rem; overflow-wrap: anywhere; }
+dialog.plan-ask input { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 10px 12px; margin: 0 0 4px; border: 1px solid var(--line, #d6dad3); border-radius: 9px; background: var(--bg, #f4f5f0); color: inherit; }
+dialog.plan-ask .plan-btns button { min-height: 44px; margin: 0; }
+dialog.plan-ask .pa-bad { background: #c0392b; border-color: transparent; color: #fff; }
 body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .app.planning #planMapBtn { display: none; }
 #planMapBtn { font-weight: 700; }
 @media (max-width: 760px) { #planMapBtn { display: none; } }
@@ -1520,6 +1616,26 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
   const back = document.createElement("button");
   back.id = "planBack"; back.type = "button"; back.textContent = "✎ Back to my route";
   document.body.appendChild(back);
+  // The app's own box for a name or a yes/no, in place of the browser's prompt() and confirm(): those show the
+  // website's address, are not in the app's look, and their buttons are in the phone's language, not the app's (MTB bug
+  // hunt pass 5, 2026-12-18, C8). ask(title, { input, ok, bad }) -> the text typed (or true), null when cancelled.
+  // A browser with no <dialog> keeps the browser's box.
+  function ask(title, o = {}) {
+    const typed = o.input != null, d = document.createElement("dialog");
+    if (!d.showModal) return Promise.resolve(typed ? prompt(title, o.input) : confirm(title) || null);
+    d.className = "plan-ask";
+    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${typed ? `<input type="text" maxlength="120" autocomplete="off" enterkeyhint="done" aria-label="${esc(title)}">` : ""}
+      <div class="plan-btns"><button type="button" data-pa="no">Cancel</button><button type="submit" value="ok" class="${o.bad ? "pa-bad" : "go"}">${esc(o.ok || "OK")}</button></div></form>`;
+    const input = d.querySelector("input");
+    if (input) input.value = o.input;
+    document.body.appendChild(d);
+    d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-pa=no]")) d.close(""); });   // Cancel, or a tap outside
+    return new Promise((done) => {
+      d.addEventListener("close", () => { d.remove(); done(d.returnValue !== "ok" ? null : input ? input.value : true); });
+      d.showModal();
+      if (input) input.select();
+    });
+  }
   function setFind(on) {
     document.body.classList.toggle("plan-find", on);
     document.querySelector(".app").classList.toggle("plan-find", on);
@@ -1535,7 +1651,7 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
     legs = []; elev = null;
     if (m === "tap") restore();
     else if (!picks.length && !pending) restorePicks();
-    else if (!pending) changedPicks();
+    else if (!pending) { dropShut(); changedPicks(); }   // trails picked earlier that the park reports closed while Tap points was up
     draw();
   }
   function setPlanning(on) {
@@ -1552,11 +1668,16 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
     map.panBy([after.left - before.left, after.top - before.top], { animate: false });
     if (on) {
       nav.load(); loadAhead();
+      // The park reports start loading with the planner, in the background (they used to start at the first trail
+      // checked, or 4 s after opening in Alberta only): nothing waits for them, and "tf:closures" above checks the plan
+      // again when they are in (pass 5, C1).
+      try { const C = window.tfClosures; if (C && C.load) Promise.resolve(C.load()).catch(() => {}); } catch {}
       layer.addTo(map);
       try { mode = localStorage.getItem("tf:planMode") === "tap" ? "tap" : "pick"; } catch {}
       if (mode === "tap") { if (!stops.length) restore(); }
       else if (!picks.length) restorePicks();
       draw();
+      if (shutPlan()) replan();   // the park reports came in while the planner was closed
       const pts = allPts().length ? allPts() : mode === "tap" ? stops.map((s) => s.ll) : picks.flatMap((p) => p.ways.flatMap((w) => w.geom));
       if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 16 });
       else if (map.getZoom() < 13) map.setZoom(13);
@@ -1565,7 +1686,9 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
   }
   function onTap(latlng) {
     const ll = [latlng.lat, latlng.lng];
-    if (mode === "tap") addStop(ll);
+    const shut = mode === "tap" ? shutAt(ll) : null;   // C7: a tap on a trail closed now is refused
+    if (shut) flash(`${shut[0]}: ${shut[1]}. Not added.`);
+    else if (mode === "tap") addStop(ll);
     else if (settingStart) { settingStart = false; pickStart = ll; pickStartName = null; edited(true); changedPicks(); }
     else togglePick(ll);
   }
@@ -1624,7 +1747,7 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
   $("planSteps").addEventListener("drop", (e) => { const li = e.target.closest(".ps-trail"); if (li && dragI >= 0) { e.preventDefault(); movePick(dragI, +li.dataset.i); } dragI = -1; });
   $("planSteps").addEventListener("dragend", () => { dragI = -1; });
   $("planUndo").addEventListener("click", undo);
-  $("planClear").addEventListener("click", () => { if ((mode === "tap" ? stops.length : picks.length) < 3 || confirm("Clear this plan?")) clear(); });
+  $("planClear").addEventListener("click", async () => { if ((mode === "tap" ? stops.length : picks.length) < 3 || await ask("Clear this plan?", { ok: "Clear", bad: true })) clear(); });
   $("planLoop").addEventListener("click", closeLoop);
   $("planStart").addEventListener("click", () => { settingStart = !settingStart; render(); });
   $("planGpx").addEventListener("click", gpx);
@@ -1699,10 +1822,10 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
     else e.stops = stops.map((st) => st.tap || st.ll);
     return e;
   }
-  function saveRoute() {
+  async function saveRoute() {
     if (allPts().length < 2) return;
-    const guess = routeGuess(), name = prompt("Name this ride", guess);
-    if (name == null) return;
+    const guess = routeGuess(), name = await ask("Name this ride", { input: guess, ok: "Save" });
+    if (name == null || allPts().length < 2) return;
     const e = routeEntry(name.trim() || guess);
     if (setSaved([e, ...savedList()])) edited(false);
     window.tfHappy && window.tfHappy("mtb route"); flash(`Saved "${e.name}". Find it again in Saved.`, false);
@@ -1759,12 +1882,15 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
     savedOpen = on; $("planSaved").hidden = !on; $("planSavedBtn").setAttribute("aria-pressed", String(on)); $("planSavedTop").setAttribute("aria-pressed", String(on));
     if (on) { renderSaved(); window.tfAccount?.sync?.(); }   // routes saved on another device come in (account.js)
   }
+  // Dates and times in the app's language, not the phone's (pass 5, C8), as closures.js.
+  const loc = () => (window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA");
   function renderSaved() {
     if (!savedOpen) return;
     const list = savedList();
     $("planSaved").innerHTML = (!list.length ? `<li class="sv-empty">No saved routes yet. Plan one and tap Save.</li>` : list.map((e) => {
-      const meta = [e.mode === "pick" ? "Pick trails" : "Tap points", e.km != null ? `${e.drive ? "Ride " : ""}${e.km} km` : "", e.up != null ? `↑ ${e.up} m` : "", e.drive ? `🛻 ${e.drive} km` : "", e.km != null && rs && rs.timeFor ? `⏱ ${rs.fmtHours(rs.timeFor(e.km * 1000, e.up).h)}` : "", e.at ? new Date(e.at).toLocaleDateString() : ""].filter(Boolean).join(" · ");
-      return `<li><button type="button" class="sv-body" data-sv="open" data-id="${esc(e.id)}" title="Open this route"><b>${esc(e.name)}</b><small>${esc(meta)}</small></button>
+      // (The truck and the timer are line icons: in the middle of a line the emoji stayed as they were, in colour.)
+      const meta = [e.mode === "pick" ? "Pick trails" : "Tap points", e.km != null ? `${e.drive ? "Ride " : ""}${esc(e.km)} km` : "", e.up != null ? `↑ ${esc(e.up)} m` : "", e.drive ? `${ic("truck", "🛻")} ${esc(e.drive)} km` : "", e.km != null && rs && rs.timeFor ? `${ic("timer", "⏱")} ${esc(rs.fmtHours(rs.timeFor(e.km * 1000, e.up).h))}` : "", e.at ? new Date(e.at).toLocaleDateString(loc(), { year: "numeric", month: "short", day: "numeric" }) : ""].filter(Boolean).join(" · ");
+      return `<li><button type="button" class="sv-body" data-sv="open" data-id="${esc(e.id)}" title="Open this route"><b>${esc(e.name)}</b><small>${meta}</small></button>
         <span class="sv-ctl">${e.box && window.tfOffline ? `<button type="button" data-sv="offline" data-id="${esc(e.id)}" aria-label="Save offline" title="Save the map and trails around this route on this device, for riding with no signal">⤓</button> ` : ""}<button type="button" data-sv="rename" data-id="${esc(e.id)}" aria-label="Rename">✎</button> <button type="button" data-sv="del" data-id="${esc(e.id)}" aria-label="Delete">🗑</button></span></li>`;
     }).join("")) + syncLine();
   }
@@ -1776,7 +1902,7 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
       const st = acct.syncState || {}, again = (t) => ` <button type="button" data-sv="sync" data-id="">↻ ${t}</button>`;
       if (st.error) return `<li class="sv-sync sv-err">⚠ Couldn't sync with your account (${esc(acct.user.email || "")}): ${esc(st.error)}.${again("Try again")}</li>`;
       if (!st.at) return `<li class="sv-sync">☁ Checking your account (${esc(acct.user.email || "signed in")})…</li>`;
-      const when = new Date(st.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), n = st.routes || 0;
+      const when = new Date(st.at).toLocaleTimeString(loc(), { hour: "numeric", minute: "2-digit" }), n = st.routes || 0;
       return `<li class="sv-sync">☁ Synced with your account (${esc(acct.user.email || "signed in")}) at ${when}: ${n ? `${n} saved route${n > 1 ? "s" : ""}` : "no saved routes"} there, on all your devices.${again("Sync now")}</li>`;
     }
     return `<li class="sv-sync">Saved on this device only. <button type="button" data-sv="signin" data-id="">Sign in</button> on your phone and computer to see them on both.</li>`;
@@ -1803,7 +1929,10 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
       const entry = { ...e, id: Date.now().toString(36), at: new Date().toISOString(), name: String(e.name || "Shared route").slice(0, 120), shared: true };
       setSaved([entry, ...savedList()]);
       setTimeout(() => openSaved(entry), 600);
-      setTimeout(() => flash(`"${entry.name}" was shared with you. It's in Saved.`, false), 1500);
+      // Never over a warning still on the bar: with the park reports in at that moment, "Left out, closed (...)" was
+      // replaced at once by this line (phone check of PR 1420, 2026-12-18). It waits for the warning to go.
+      const say = () => (note && noteWarn ? setTimeout(say, 1000) : flash(`"${entry.name}" was shared with you. It's in Saved.`, false));
+      setTimeout(say, 1500);
     } catch { setTimeout(() => flash("That shared route link is broken."), 1000); }
   })();
   $("planFind").addEventListener("click", () => setFind(true));
@@ -1811,7 +1940,7 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
   $("planSavedBtn").addEventListener("click", () => showSaved(!savedOpen));
   $("planSavedTop").addEventListener("click", () => showSaved(!savedOpen));
   $("planToLoops").addEventListener("click", () => { if (toList) toList(); });
-  $("planSaved").addEventListener("click", (ev) => {
+  $("planSaved").addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-sv]");
     if (!b) return;
     if (b.dataset.sv === "signin") { window.tfAccount?.open?.(); return; }
@@ -1820,10 +1949,11 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
     if (!e) return;
     if (b.dataset.sv === "open") openSaved(e);
     else if (b.dataset.sv === "offline") { showSaved(false); window.tfOffline.saveBox(e.box, e.name); }
-    else if (b.dataset.sv === "rename") { const n = prompt("Rename this ride", e.name); if (n != null && n.trim()) { e.name = n.trim(); e.ed = Date.now(); setSaved(list); } }
-    else if (b.dataset.sv === "del" && confirm(`Delete "${e.name}"?`)) {
+    // (The list is read again after the box: an account sync may have changed it while the box was open.)
+    else if (b.dataset.sv === "rename") { const n = await ask("Rename this ride", { input: e.name, ok: "Rename" }), l2 = savedList(), e2 = l2.find((x) => x.id === e.id); if (n != null && n.trim() && e2) { e2.name = n.trim(); e2.ed = Date.now(); setSaved(l2); } }
+    else if (b.dataset.sv === "del" && await ask(`Delete "${e.name}"?`, { ok: "Delete", bad: true })) {
       try { const g = JSON.parse(localStorage.getItem("tf:planGone") || "[]"); localStorage.setItem("tf:planGone", JSON.stringify([{ id: e.id, at: Date.now() }, ...(Array.isArray(g) ? g : [])].slice(0, 300))); } catch {}
-      setSaved(list.filter((x) => x !== e));
+      setSaved(savedList().filter((x) => x.id !== e.id));
     }
   });
   window.addEventListener("tf:account", renderSaved);

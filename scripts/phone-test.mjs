@@ -123,6 +123,9 @@ async function phone(opts = PHONE) {
     const t = m.text();
     // Uncaught errors also show here in some browsers; downloads that were cut off and the map library's tile errors don't count.
     if (NETWORK.test(t) || /Failed to load resource|AJAXError|tile|status of 4\d\d|status of 5\d\d|WebGL|GL_|Unrecognized feature/i.test(t)) return;
+    // WebKit words the map library's same tile errors another way: a map picture cut off mid-download is a
+    // createImageBitmap error, and its AJAXError prints as the error's short class name ("pt"), from the library's file.
+    if (/reading the Blob argument to createImageBitmap/.test(t) || (/^[\w$]{1,3}$/.test(t.trim()) && /vendor\/maplibre-gl/.test((m.location() || {}).url || ""))) return;
     errors.push("console: " + t.split("\n")[0].slice(0, 200));
   });
   page.on("crash", () => errors.push("the page crashed (out of memory?)"));
@@ -10607,7 +10610,7 @@ for (const dev of DEVICES) {
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await pass4Check().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 4", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // MTB bug hunt pass 5 (2026-12-18): its steps live in scripts/mtb5/, one file per area.
-    for (const [file, fn] of [["closed", "pass5ClosedCheck"], ["card", "pass5CardCheck"], ["rides", "pass5RideCheck"]]) {
+    for (const [file, fn] of [["closed", "pass5ClosedCheck"], ["card", "pass5CardCheck"], ["rides", "pass5RideCheck"], ["plan", "pass5PlanCheck"], ["threed", "pass5ThreeDCheck"]]) {
       await import(`./mtb5/${file}-check.mjs`).then((m) => m[fn]({ phone, step, SITE, FAKE_ACCOUNT, wait, SPORTS, results }))
         .catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 5: " + file, ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     }
