@@ -127,7 +127,17 @@
   };
 
   // Load times over the 2-second rule that usage.js measures (page, map, 3D, native 3D, lists, sign-in check).
-  const slow = (what, ms) => { if (ms > 2000) report("slow " + String(what).split(":")[0], `Slow ${what}: ${(ms / 1000).toFixed(1)} s`, { what: String(what).slice(0, 40), ms: Math.round(ms) }); };
+  // A slow 3D open ("3D mountains shown") also says which step took the time (map3d.js tf3dSteps: library wait, tilt start, frames and
+  // the longest wait between two, photo layer; numbers and a layer name only).
+  const steps3d = (what) => {
+    const d = what === "3dshape" && window.tf3dSteps;   // (set just before that report, for the same open)
+    if (!d) return {};
+    const o = {};
+    for (const k of ["lib", "tilt", "frames", "worstGap"]) if (Number.isFinite(d[k])) o["3d_" + k] = d[k];
+    if (typeof d.photos === "string") o["3d_photos"] = d.photos.slice(0, 12);
+    return o;
+  };
+  const slow = (what, ms) => { if (ms > 2000) report("slow " + String(what).split(":")[0], `Slow ${what}: ${(ms / 1000).toFixed(1)} s`, { what: String(what).slice(0, 40), ms: Math.round(ms), ...steps3d(what) }); };
 
   const start = () => {
     const Sn = window.Sentry;

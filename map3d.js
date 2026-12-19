@@ -4615,7 +4615,8 @@
     // 0 m it sat inside the mountains up close (phone test at Whistler).
     let tilted = false;
     // At sea level (height 0) it waits for "load", as before.
-    const tiltNow = () => { if (tilted || !gl) return; tilted = true; gl.off("render", demIn); tiltUp(); };
+    let tiltAt = 0;   // (when the tilt started: a slow "3D mountains shown" report says which step took the time)
+    const tiltNow = () => { if (tilted || !gl) return; tilted = true; tiltAt = performance.now(); gl.off("render", demIn); tiltUp(); };
     const demIn = () => { if (gl.queryTerrainElevation(gl.getCenter())) tiltNow(); };
     gl.on("render", demIn);
     gl.once("load", tiltNow);
@@ -4670,9 +4671,20 @@
     // "3D mountains" below waits for every sharp photo of the view.
     // Timed on its own, also when the note went at 12 s before the ground was in (30 s or more counts as 30 s).
     let shaped = false;
+    // Which step a slow open waited on (the daily report, 2026-12-19: first 3D opens of 5-6.5 s on Windows computers,
+    // in Adventure moto and Fishing, that a test machine with no graphics card can't show): the tilt's start (the
+    // height under the centre), the frames drawn and the longest wait between two, the photos (network). Sent with
+    // the slow report only (sentry.js), never stored.
+    let frames = 0, lastFrame = t3d, worstGap = 0;
+    const frame = () => { const n = performance.now(); frames++; worstGap = Math.max(worstGap, n - lastFrame); lastFrame = n; };   // (MapLibre says only when a frame is done: the longest wait between two, drawing or waiting)
+    gl.on("render", frame);
     const shapeTime = () => {
       if (shaped) return;
-      shaped = true; if (watched()) logUse("speed", "3dshape", Math.min(performance.now() - t3d, 30000));
+      shaped = true; gl.off("render", frame);
+      const ms = Math.min(performance.now() - t3d, 30000);
+      const asked = window.tf3dAsked || t3d; window.tf3dAsked = 0;   // (each open times its own wait)
+      window.tf3dSteps = { tilt: tiltAt ? Math.round(tiltAt - t3d) : -1, frames, worstGap: Math.round(worstGap), photos: photoSource(), lib: Math.max(0, Math.round(t3d - asked)) };
+      if (watched()) logUse("speed", "3dshape", ms);
       gl.off("sourcedata", shapeIn); gl.off("idle", shapeIn); gl.off("moveend", shapeIn);
     };
     const shapeIn = () => { if (tilted && gl.isSourceLoaded(quickPhotos())) shapeTime(); };
@@ -5215,7 +5227,7 @@
   const inApp = () => { const C = window.Capacitor; return !!(C && C.isNativePlatform && C.isNativePlatform()); };
   function set3d(want, auto) {
     // An iPhone app build with native 3D for everything: no web 3D map on it (native-map.js tfNative3d).
-    if (!want) claimTok++;
+    if (!want) { claimTok++; window.tf3dAsked = 0; }   // (an open given up while the library loads isn't timed into the next one)
     // In the phone apps native-map.js, loaded just after this file, answers first: 3D asked for while the page is still
     // loading (a sport reopening in 3D) waits for it, so a full native iPhone build can't get the web 3D map at start.
     if (want && !on && !window.tfNative3d && inApp() && document.readyState === "loading") {
@@ -5231,9 +5243,10 @@
     want3d = want;
     if (want === on) { syncBtn(); return; }
     if (want) warmCentre();
+    if (want && !on && !window.tf3dAsked) window.tf3dAsked = performance.now();   // (this open's wait for the library and the map, below)
     if (want && !window.maplibregl) {
       btn.textContent = "⛰ Loading 3D…";
-      loadLib().then(() => { if (want3d) set3d(true, auto); }, () => { btn.textContent = "⛰ 3D unavailable"; setTimeout(syncBtn, 3000); });
+      loadLib().then(() => { if (want3d) set3d(true, auto); }, () => { window.tf3dAsked = 0; btn.textContent = "⛰ 3D unavailable"; setTimeout(syncBtn, 3000); });
       return;
     }
     on = want; mark(on);
