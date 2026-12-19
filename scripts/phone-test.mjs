@@ -9762,6 +9762,22 @@ async function huntFishHunt3Check() {
     const log = await page.evaluate(() => document.querySelectorAll('#huntPane [data-act="log"], #fishPane [data-act="log"]').length);
     if (log) throw new Error("Plan and tools still has a My hunts or Fishing log button (the top bar has it)");
   });
+  // 2026-12-19: every phone test went red with "pressure falling · light snow: fresh tracks · bright moon: more feeding at
+  // night" on two Hunt forecast rows at once (the stand-in weather gives every day the same reasons). A day with an earlier
+  // day's reasons says "Same as <that day>", and no two rows read alike.
+  await step(p, "huntfish", "Hunting: the Hunt forecast gives each day's reasons once", async () => {
+    await page.waitForFunction(() => document.querySelectorAll("#hnCast li small").length >= 2, null, { timeout: 20_000 })
+      .catch(() => { throw new Error("the Hunt forecast never showed two days"); });
+    const rows = await page.evaluate(() => [...document.querySelectorAll("#hnCast li")].map((li) => ({ day: li.querySelector("b").textContent.trim(), why: li.querySelector("small").textContent.trim() })));
+    const seen = new Set();
+    for (const [i, r] of rows.entries()) {
+      if (seen.has(r.why)) throw new Error(`"${r.why}" shows on two Hunt forecast rows`);
+      seen.add(r.why);
+      const m = /^Same as (.+)$/.exec(r.why);
+      if (m && !rows.slice(0, i).some((x) => x.day === m[1])) throw new Error(`${r.day} says "${r.why}" but no earlier row is ${m[1]}`);
+    }
+    if (!rows.some((r) => /^Same as /.test(r.why))) throw new Error(`the stand-in weather gives every day the same reasons, but no row says "Same as" (${rows.map((r) => r.why).join(" | ")})`);
+  });
   // T1: Prince Albert National Park led with its rule, then said it again in a chip and the open Rules row.
   const NP = "No hunting in national parks";
   await step(p, "huntfish", "Hunting: a closed place's card gives its rule once", async () => {

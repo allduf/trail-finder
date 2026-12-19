@@ -1451,7 +1451,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (!days.length) { el.innerHTML = ""; renderNow(); return; }
     const today = new Date(), next = new Date(Date.now() + 864e5), ymd = (t) => t.toLocaleDateString("en-CA");
     const name = (d) => (d === ymd(today) ? "Today" : d === ymd(next) ? "Tomorrow" : new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "long" }));
-    el.innerHTML = `<p class="hn-sub">${svg(IC.star, 16)}Hunt forecast</p><ul class="hn-cast">${days.map((x) => `<li><b>${name(x.day)}</b><span class="hn-stars" aria-label="${x.n} out of 5">${"★".repeat(x.n)}<i>${"★".repeat(5 - x.n)}</i></span><span>${SCORE[x.n]}</span><small>${esc(x.why.join(" · ") || "an ordinary day")}</small></li>`).join("")}</ul>
+    // A day whose reasons match an earlier day's says "Same as <that day>" (the latest one with them) instead of printing the
+    // line again: on 2026-12-19 every phone test went red with "pressure falling · light snow: fresh tracks · bright moon"
+    // shown on two rows at once (never the same information twice on one screen). Each row names a different day, so these
+    // lines never repeat either.
+    const said = {};
+    const line = (x) => { const t = x.why.join(" · ") || "an ordinary day", was = said[t]; said[t] = x.day; return was ? `Same as ${name(was)}` : t; };
+    el.innerHTML = `<p class="hn-sub">${svg(IC.star, 16)}Hunt forecast</p><ul class="hn-cast">${days.map((x) => `<li><b>${name(x.day)}</b><span class="hn-stars" aria-label="${x.n} out of 5">${"★".repeat(x.n)}<i>${"★".repeat(5 - x.n)}</i></span><span>${SCORE[x.n]}</span><small>${esc(line(x))}</small></li>`).join("")}</ul>
       <p class="hn-note">Rules of thumb hunters use (pressure, cold snaps, wind, rain, moon), not a promise.</p>`;
     renderNow();
   }
