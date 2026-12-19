@@ -7361,6 +7361,37 @@ async function sportRowCheck() {
     console.log(`${note ? "✗" : "✓"} App builds: Sport row: ${name}${note ? "\n    " + note : time ? ` (${time})` : ""}`);
   }
 }
+// Skiing's Winter map never shows the green summer photo first (alex's recordings 2026-12-18: after a language switch,
+// and at a cold open, the summer satellite map showed for about a second before Winter). Esri's photo under a square
+// waits for that square's winter photo (index.html winterHold): with the winter photos held back 1.5 s, no Esri square
+// shows before them, and all of them show after.
+async function winterFirstCheck() {
+  const p = await phone(), { page } = p, problems = [];
+  try {
+    await p.ctx.addInitScript(() => { localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99 })); });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.waitForFunction(() => window.tfWinterTile && window.tfSetBasemap, null, { timeout: 20_000 });
+    const esri = () => page.evaluate(() => { const b = [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile")].filter((d) => d.querySelector("img"));
+      return { n: b.length, shown: b.filter((d) => getComputedStyle(d).visibility !== "hidden").length }; });
+    await page.evaluate(() => {
+      const real = window.tfWinterTile;
+      window.tfWinterTile = (z, x, y, s) => new Promise((ok) => setTimeout(ok, 1500)).then(() => real(z, x, y, s)).catch(() => null);
+      window.tfSetBasemap("winter", false);
+    });
+    await page.waitForFunction(() => [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile")].some((d) => d.querySelector("img")), null, { timeout: 5000 }).catch(() => {});
+    await wait(500);
+    const early = await esri();
+    if (!early.n) problems.push("no Esri squares under Winter to check");
+    else if (early.shown) problems.push(`${early.shown} of ${early.n} summer photo squares showed before their winter photos`);
+    await wait(3500);
+    const late = await esri();
+    if (late.n && late.shown < late.n) problems.push(`${late.n - late.shown} of ${late.n} summer photo squares stayed hidden after the winter photos came`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: Winter map: no summer photo before the winter photos${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Fonts come from the site itself (vendor/fonts-<version>), never from Google Fonts or another font host: opening a page
 // must send nothing to Google (security and privacy check 2026-11-27). Reads the pages, scripts and stylesheets at the
 // site's root for a font host, and each font stylesheet a page links from vendor/ for its font files.
@@ -8544,6 +8575,7 @@ await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season spor
 await sportLinkCheck().catch((e) => results.push({ sport: "app", step: "Sport link", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await locateClearCheck().catch((e) => results.push({ sport: "ski", step: "My location stays off the 3D Winter switch", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sportRowCheck().catch((e) => results.push({ sport: "app", step: "Sport row", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await winterFirstCheck().catch((e) => results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
