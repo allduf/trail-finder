@@ -1,0 +1,8 @@
+# Avalanche weather signs, weather facts only (alex 2026-12-18)
+Heavy new snow: in the last 1 to 3 days. ||| Beaucoup de neige récente : au cours des 1 à 3 derniers jours.
+New snow: in the last 1 to 3 days. ||| Neige récente : au cours des 1 à 3 derniers jours.
+Heavy new snow ||| Beaucoup de neige récente
+Wind with snow to move ||| Vent avec de la neige à déplacer
+Flat on the terrain map: avalanches rarely start on ground this gentle. That says nothing about the slopes around it. ||| Plat sur la carte du relief : les avalanches partent rarement d'un terrain aussi doux. Cela ne dit rien des pentes autour.
+Skiing: the avalanche weather signs now give only what the weather models show (new snow, wind, rain, warming). Avalanche problems and slope directions come only from the avalanche forecast. ||| Ski : les signes météo d'avalanche indiquent maintenant seulement ce que montrent les modèles météo (neige récente, vent, pluie, réchauffement). Les problèmes d'avalanche et l'orientation des pentes viennent seulement de la prévision d'avalanche.
+Warming ||| Réchauffement
