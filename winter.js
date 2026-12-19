@@ -5194,13 +5194,17 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!want.length) return "";
     const all = (rep.z.zones || []).flatMap((x) => x.trails || []);
     const ts = want.map((k) => all.find((t) => t.n === k || t.n.split(" ")[0] === k)).filter(Boolean);
-    if (!ts.length) return "";
-    const shut = ts.filter((t) => /closed/i.test(t.st)), read = when(rep.fetchedAt);
-    const head = ts.length === 1 ? `Club lists ${ts[0].n} as ${ts[0].st.toLowerCase()}` : shut.length === ts.length ? `Club lists these ${ts.length} trails as closed` : shut.length ? `Club lists ${shut.length} of these ${ts.length} trails as closed` : `Club lists these ${ts.length} trails as open`;
+    // A trail the report no longer lists (renamed or recoded): the club-wide count instead, never a partial list.
+    if (!ts.length || ts.length < want.length) return "";
+    // Open or closed only when the club says so; any other word is the club's own, shown as it is.
+    const shut = ts.filter((t) => /closed/i.test(t.st)), open = ts.filter((t) => /^open$/i.test(t.st)), read = when(rep.fetchedAt);
+    const head = ts.length === 1 ? (ts[0].st ? `Club lists ${ts[0].n} as ${ts[0].st.toLowerCase()}` : `Club gives no status for ${ts[0].n}`)
+      : shut.length === ts.length ? `Club lists these ${ts.length} trails as closed` : shut.length ? `Club lists ${shut.length} of these ${ts.length} trails as closed`
+      : open.length === ts.length ? `Club lists these ${ts.length} trails as open` : `Club's status for these ${ts.length} trails`;
     // One trail: its name and status are in the heading, so only when it was groomed follows (never the same twice).
     const dot = (x) => (/\.$/.test(x) ? x : x + ".");
     const each = ts.length === 1 ? (ts[0].last ? [/^not groomed/i.test(ts[0].last) ? "Last groomed: not yet this season." : dot(`Last groomed ${lastTxt(ts[0])}`)] : [])
-      : ts.map((t) => dot(!t.last ? `${t.n}: ${t.st}` : /^not groomed/i.test(t.last) ? `${t.n}: ${t.st}, ${t.last.toLowerCase()}` : `${t.n}: ${t.st}, last groomed ${lastTxt(t)}`));
+      : ts.map((t) => dot(!t.last ? `${t.n}: ${t.st || "no status given"}` : /^not groomed/i.test(t.last) ? `${t.n}: ${t.st}, ${t.last.toLowerCase()}` : `${t.n}: ${t.st}, last groomed ${lastTxt(t)}`));
     return `<p class="sk-wbst ${shut.length === ts.length ? "closed" : ""} sb-trail" id="sbTrail" role="note"><span>${esc(head)}</span><small class="sk-note"> <span>${esc(`${c.name}'s grooming report, read ${read}.`)}</span>${each.map((x) => ` <span>${esc(x)}</span>`).join("")} ${link(rep.url || (c.report || {}).url, "Grooming report")}</small></p>`;
   }
   function clubLead(c, route) {

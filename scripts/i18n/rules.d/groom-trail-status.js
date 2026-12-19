@@ -16,3 +16,6 @@
   R.push([/^(.+): (Open|Closed), last groomed (.+)\.$/, function (m, t, s, w) { return t + " : " + sgS(s) + ", dernier damage " + (sgT(w) || sgT(w + ".") || w) + "."; }]);
   R.push([/^(.+): (Open|Closed), not groomed this season\.$/, function (m, t, s) { return t + " : " + sgS(s) + ", pas damé cette saison."; }]);
   R.push([/^(.+): (Open|Closed)\.$/, function (m, t, s) { return t + " : " + sgS(s) + "."; }]);
+  R.push([/^Club gives no status for (.+)$/, function (m, t) { return "Le club ne donne pas d'état pour " + t; }]);
+  R.push([/^Club's status for these (\d+) trails$/, function (m, n) { return "État de ces " + n + " sentiers selon le club"; }]);
+  R.push([/^(.+): no status given\.$/, function (m, t) { return t + " : aucun état donné."; }]);
