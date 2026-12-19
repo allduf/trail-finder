@@ -1,0 +1,4 @@
+# Avalanche weather signs, weather facts only (alex 2026-12-18)
+Heavy new snow in the last 1 to 3 days. ||| Beaucoup de neige récente au cours des 1 à 3 derniers jours.
+New snow in the last 1 to 3 days. ||| Neige récente au cours des 1 à 3 derniers jours.
+Skiing: the avalanche weather signs now give only what the weather models show (new snow, wind, rain, warming). Avalanche problems and slope directions come only from the avalanche forecast. ||| Ski : les signes météo d'avalanche indiquent maintenant seulement ce que montrent les modèles météo (neige récente, vent, pluie, réchauffement). Les problèmes d'avalanche et l'orientation des pentes viennent seulement du bulletin d'avalanche.

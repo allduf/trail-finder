@@ -2566,18 +2566,21 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (i > i0) warm = Math.max(warm, h.temperature_2m[i] ?? -99);
     }
     const fzNow = h.freezing_level_height[i0], fzMax = Math.max(...h.freezing_level_height.slice(i0, i0 + 25).filter((v) => v != null));
+    // Weather facts only (alex 2026-12-18, wording sweep): the signs say what the weather models show (new snow, wind with
+    // snow to move, rain on snow, warming), never an avalanche problem, a slope direction or what may slide: those come
+    // only from the avalanche forecast. lee is still worked out for the less exposed way's weighting.
     const signs = [], at = fmtM(ele);
     let lee = null;
-    if (snow24 >= 25 || snow72 >= 40) signs.push(["hi", "❄ Heavy new snow: new slabs can be touchy until they settle."]);
-    else if (snow24 >= 10 || snow72 >= 20) signs.push(["", "❄ New snow: new slabs can form."]);
+    if (snow24 >= 25 || snow72 >= 40) signs.push(["hi", "❄ Heavy new snow in the last 1 to 3 days."]);
+    else if (snow24 >= 10 || snow72 >= 20) signs.push(["", "❄ New snow in the last 1 to 3 days."]);
     if (next24 >= 15) signs.push([next24 >= 30 ? "hi" : "", "🌨 Storm forecast: a lot of new snow in the next day."]);
     if (windy >= 3 && (snow72 >= 5 || next24 >= 5)) {
       const from = Math.round((((Math.atan2(wx, wy) * 180) / Math.PI + 360) % 360) / 45) % 8;
       lee = [(from + 3) % 8, (from + 4) % 8, (from + 5) % 8];
-      signs.push([maxW >= 50 ? "hi" : "", `💨 Wind loading: ${COMPASS[from]} wind up to ${uKmh(maxW)} with snow to move. Slopes facing ${lee.map((x) => COMPASS[x]).join(", ")} (and below ridges) can get wind slabs.`]);
+      signs.push([maxW >= 50 ? "hi" : "", `💨 Strong ${COMPASS[from]} wind up to ${uKmh(maxW)} with new snow to move.`]);
     }
-    if (rain >= 2 && fzMax > ele) signs.push(["hi", `🌧 Rain on snow: about ${uMm(rain)} of rain at ${at}. Wet slides get more likely, and a crust can form after.`]);
-    if (warm >= 3) signs.push([warm >= 6 ? "hi" : "", `☀ Warming: up to ${uC(warm)} at ${at} in the next day. Wet avalanches and falling cornices get more likely, most on sunny steep slopes as the day warms.`]);
+    if (rain >= 2 && fzMax > ele) signs.push(["hi", `🌧 Rain on snow: about ${uMm(rain)} of rain at ${at}.`]);
+    if (warm >= 3) signs.push([warm >= 6 ? "hi" : "", `☀ Warming: up to ${uC(warm)} at ${at} in the next day.`]);
     return { signs, fzNow, fzMax, snow24, snow72, next24, lee, maxW, rain, warm };
   }
   // The signs above carry no numbers: they are on the models line under them, once (Skiing bug hunt 2026-12-17, N18).
@@ -4813,7 +4816,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <p class="sk-snowlbl">❄ Fell in the last</p><div class="sk-stats sk-stats3">${past.map((v, k) => box(v, LBL[k])).join("")}</div>
       <p class="sk-snowlbl">🌨 Forecast, next</p><div class="sk-stats sk-stats3">${next.map((v, k) => box(v, LBL[k])).join("")}</div>
 `;
-    if (aw.lee && g.slope >= 20 && aw.lee.includes(g.asp)) html += `<div class="sk-warn"><b>⚠ Wind loaded:</b> this slope faces ${ASPECT_NAME[g.asp]}, downwind of the ${uKmh(aw.maxW)} wind with snow to move. Wind slabs may have formed (weather model estimate).</div>`;
+    // Weather facts only (alex 2026-12-18, wording sweep): no "Wind loaded: wind slabs may have formed" on a slope from our
+    // own weather guess. Avalanche problems and their aspects come only from the avalanche forecast.
     // Day by day: snow, rain, high / low and wind, the 7 days before today and today plus the 6 after.
     let t0 = dd.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: w.timezone }));
     if (t0 < 0) t0 = 7;

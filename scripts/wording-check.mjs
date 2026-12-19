@@ -59,6 +59,11 @@ const BAD = [
   // Wording sweep 2026-12-18: Rogers Pass cards said "Skier avalanches here could reach the highway": an avalanche counts
   // like a slide.
   [/\b(slide paths?|(slides?|avalanches?) (here |there )?(can|could|may|might|will|would) (reach|run|hit|bury|carry|sweep)|funnels? (any |a |the )?(slides?|avalanches?|debris|snow)|(slides?|avalanches?|debris) (piles?|piling) up)\b/i, "slide paths, or what a slide would do (terrain facts only: angle, aspect, length, shape)"],
+  // alex 2026-12-18 (wording sweep, "weather facts only"): Skiing's weather signs said "New snow: new slabs can form",
+  // "Slopes facing NE (and below ridges) can get wind slabs", "Wet avalanches and falling cornices get more likely" and a
+  // slope card "Wind slabs may have formed": avalanche problems guessed from weather models. Only the avalanche forecast
+  // names problems and aspects. Avalanche Canada's own words may be quoted: mark the line // wording-ok.
+  [/\b((new |wind )?slabs? (can|may|might|could|will) (form|be touchy)|can get (wind )?slabs|(wind )?slabs may have formed|(wet (slides?|avalanches?)|cornices?|avalanches?)\b[^.]{0,40}\bget more likely)\b/i, "an avalanche problem guessed from the weather (only the avalanche forecast names problems and aspects)"],
   [/\btrailforks\b/i, "never mention Trailforks in the app"],
 ];
 const NEG = /(\bnot\b|n't\b|\bno\b|\bnever\b|\bnor\b|\bwithout\b|\bpromise|\bguess)[^.]{0,40}$/i;   // "not a guarantee", "doesn't mean the slope is safe"
