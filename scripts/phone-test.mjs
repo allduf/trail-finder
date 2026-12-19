@@ -7334,15 +7334,34 @@ async function sportRowCheck() {
     // open shows the row again.
     ["A language switch isn't a new open: no row, no tip", async (page) => {
       await page.waitForSelector("#sportRow", { timeout: 15_000 });
-      const lang = await page.evaluate(() => window.tfLang.lang);
-      await Promise.all([page.waitForEvent("load", { timeout: 60_000 }), page.evaluate((l) => window.tfLang.set(l), lang === "fr" ? "en" : "fr")]);
-      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
-      if (await page.evaluate(() => window.tfLang.lang) === lang) throw new Error("the language didn't switch");
-      await wait(2500);
-      if (await page.locator("#sportRow").count()) throw new Error("the sport row came back after the language switch");
-      if (await page.locator("#tfTip.on").count()) throw new Error("a tip showed after the language switch");
-      await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
-      await page.waitForSelector("#sportRow", { timeout: 15_000 }).catch(() => { throw new Error("the next open didn't show the sport row"); });
+      // The switch marks its reload (the reload itself stubbed: a reload here would cut off this page's map pictures
+      // mid-download, which WebKit reports as console errors that aren't the app's).
+      const lang = await page.evaluate(() => window.tfLang.lang), other = lang === "fr" ? "en" : "fr";
+      const mark = await page.evaluate((l) => { window.tfReload = () => {}; window.tfLang.set(l); return sessionStorage.getItem("tf:langSwitch"); }, other);
+      if (mark !== "1") throw new Error(`the language switch didn't mark its reload (tf:langSwitch ${mark})`);
+      // The reloaded page: a second page of the same phone with that mark (its own tab storage), tips not all seen yet.
+      const open = async (switched) => {
+        const pg = await page.context().newPage();
+        await pg.addInitScript((sw) => { if (sw) sessionStorage.setItem("tf:langSwitch", "1"); if (!localStorage.getItem("tf:tips")) localStorage.setItem("tf:tips", JSON.stringify({ seen: [] })); }, switched);
+        await pg.goto(SITE + "index.html?sportrow", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        return pg;
+      };
+      const sw = await open(true);
+      try {
+        if (await sw.evaluate(() => window.tfLang.lang) !== other) throw new Error("the language didn't switch");
+        // As long as the next open below takes to show its row and tip (up to 10 s), nothing comes up here.
+        const came = await sw.waitForSelector("#sportRow, #tfTip.on, #fwCard:not([hidden])", { timeout: 10_000 }).then((e) => e.evaluate((n) => n.id), () => null);
+        if (came === "sportRow") throw new Error("the sport row came back after the language switch");
+        if (came === "tfTip") throw new Error("a tip showed after the language switch");
+        if (came === "fwCard") throw new Error("the first answer card showed after the language switch");
+      } finally { await sw.close().catch(() => {}); }
+      // The next real open: the row (and a tip) again.
+      const nx = await open(false);
+      try {
+        await nx.waitForSelector("#sportRow", { timeout: 15_000 }).catch(() => { throw new Error("the next open didn't show the sport row"); });
+        await nx.waitForSelector("#tfTip.on", { timeout: 15_000 }).catch(() => { throw new Error("the next open showed no tip (so the check above can't see one)"); });
+      } finally { await nx.close().catch(() => {}); }
       return "";
     }],
     ["A new device gets the welcome, not the row", async (page) => {
