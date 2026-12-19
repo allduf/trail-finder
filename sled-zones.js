@@ -378,10 +378,10 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
   // Only the trail picked last writes its line: a slower answer for one picked before is dropped (2026-12-16 hunt H2:
   // before the files were in, a first trail's closure could land on the card of a second one tapped right after).
   let selSeq = 0, selItem = null;
-  // A closure (or closures not checked) leads the card, before the club's grooming line (#sbTrail): closed means closed
-  // (2026-12-19 snowmobile hunt B2: a club trail into a zone showed "Club lists 8 of 13 trails open" first). A park's
-  // line, not a closure, stays after the club's.
-  const lead1 = (el, tag) => { const sb = $("sbTrail"); if (sb) sb.before(el); else tag.after(el); };
+  // The rules here lead the card, right under the trail's type line and before the club's grooming line (#sbTrail):
+  // closed means closed (2026-12-19 snowmobile hunt B2: a club trail into a zone showed "Club lists 8 of 13 trails open"
+  // first). glaciers.js puts its line after this one, so the order is the same whichever file comes in first.
+  const lead1 = (el, tag) => tag.after(el);
   const MV_RULE = "Closed to snowmobiles now, except where the regulation allows (its words and map are in the zone's box on the map).";
   window.addEventListener("tf:ski-select", (e) => lead(e.detail && e.detail.item));
   // A card that said the closures or parks weren't checked gets its line again once they come in.
@@ -413,14 +413,14 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
         const el = document.createElement("p");
         el.id = "szLead"; el.className = "sk-wbst sz-lead"; el.setAttribute("role", "note");
         el.dataset.miss = "not checked"; el.innerHTML = `<span>Parks not checked</span><small class="sk-note">${pkMiss}</small>`;
-        ($("sbTrail") || tag).after(el);
+        lead1(el, tag);
         return;
       }
       if (!z.length && pz.length) {
         const el = document.createElement("p");
         el.id = "szLead"; el.className = "sk-wbst sz-park sz-lead"; el.setAttribute("role", "note");
         el.innerHTML = `<span>Goes into a park</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b><small class="sk-note">${pkNote}</small>`;
-        ($("sbTrail") || tag).after(el);
+        lead1(el, tag);
         return;
       }
       if (!z.length) return;

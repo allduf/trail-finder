@@ -4276,7 +4276,7 @@ async function sportRun(sport, dev) {
       if (!/no-snowmobile zone/.test(lead) || !/Test Zone/.test(lead) || !/Notice of Rescission/.test(lead)) throw new Error(`a trail into the zone leads with: "${lead}"`);
       // Snowmobile bug hunt 2026-12-19 (report: feature-review/snowmobile-hunt):
       //  B2: a club trail (its club's grooming line, #sbTrail, under the type line) going into a closure showed the club's
-      //      "N of M trails open" before the closure; the closure now leads, a park's line stays after the club's.
+      //      "N of M trails open" before the closure; the closure (or a park's rule) now leads, then the club's line.
       //  C5: a trail into a Wildlife Act area didn't say the regulation's exceptions (marked corridors) are in its box.
       //  C2: This spot's sources were joined in one text ("X; Y."), so the French never matched and stayed English.
       const h = await page.evaluate(async () => {
@@ -4295,7 +4295,7 @@ async function sportRun(sport, dev) {
         return { zone, park, mv, spot: window.tfSledZones.spotLead(50.13, -123.06) };
       });
       if (!h.zone.first) throw new Error(`B2: a club trail into a closure: the closure line isn't first (before the club's line): "${h.zone.t.slice(0, 120)}"`);
-      if (!h.park.after) throw new Error(`B2: a club trail into a park: the park line should stay after the club's line: "${h.park.t.slice(0, 120)}"`);
+      if (!h.park.first) throw new Error(`B2: a club trail into a park: the park's rule isn't first (before the club's line): "${h.park.t.slice(0, 120)}"`);
       if (!/Test Caribou Area/.test(h.mv.t) || !/except where the regulation allows/.test(h.mv.t)) throw new Error(`C5: a trail into a Wildlife Act area leads with: "${h.mv.t.replace(/\s+/g, " ").slice(0, 300)}"`);
       if (!/<span>Source: BC Ministry of Water, Land and Resource Stewardship, Notice of Rescission \(December 19, 2023, Land Act\)\.<\/span>/.test(h.spot) || /<span>Source:<\/span>|; /.test(h.spot))
         throw new Error(`C2: This spot's sources aren't one whole sentence each: ${h.spot.replace(/<[^>]+>/g, "|").slice(0, 300)}`);
