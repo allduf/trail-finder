@@ -64,6 +64,12 @@
   };
 
   let S = null, build = "", timer = 0;
+  // What was going on at a freeze, for the next one with no tap before it (Sentry TRAIL-FINDER-APP-14, 2026-12-19: Skiing
+  // stuck 5.3 s on the Saved tab after a burst of 3D height downloads): an offline map save's state (offline.js
+  // "tf:offline") and the time since the last tap.
+  let offline = "", tapAt = 0;
+  addEventListener("tf:offline", (e) => { const d = (e && e.detail) || {}; offline = d.state ? `${d.state}${d.pct != null ? " " + d.pct + "%" : ""}` : ""; });
+  addEventListener("pointerdown", () => { tapAt = performance.now(); }, true);
   const sent = new Map();   // kind -> times sent this visit (a slow phone reports a few, not hundreds)
   const report = (kind, msg, extra, max = 3) => {
     if (!S || stopped) return;
@@ -75,7 +81,7 @@
       sc.setLevel("warning");
       sc.setTag("lag", kind); sc.setTag("sport", w.sport); sc.setTag("map", w.map);
       sc.setFingerprint(["lag", kind, w.sport, w.map]);
-      sc.setContext("lag", { ...extra, tab: w.tab });
+      sc.setContext("lag", { ...extra, tab: w.tab, ...(offline ? { offline } : {}), ...(tapAt ? { sinceTap: Math.round(performance.now() - tapAt) } : {}) });
       S.captureMessage(msg);
     });
   };
