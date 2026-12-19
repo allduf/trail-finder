@@ -1049,10 +1049,14 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   card.addEventListener("focusout", () => setTimeout(() => { if (needRender && cur && !typing()) { needRender = false; render(); renderPhotos(); } }, 150));
 
   // ---------- drawing the card ----------
+  // The kits' own reasons ("no camp yet", "no signal") as they are; a browser's ("Failed to fetch", "Load failed", "HTTP
+  // 429", a timeout) in plain words: the Hunting trip said "Couldn't load the forecast (Failed to fetch)." (Hiking and
+  // Hunting bug hunt 2026-12-18).
+  const plainErr = (e) => (/^(no [a-z ]+|the weather service is busy)$/.test(String(e || "")) ? e : "no signal or the weather service is busy");
   function daysHtml() {
     const v = view;
     if (!v) return `<p class="tp-wait">Loading the forecast for your dates…</p>`;
-    if (!v.rows) return `<p class="sk-note">Couldn't load the forecast (${esc(v.err)}).</p>`;
+    if (!v.rows) return `<p class="sk-note">Couldn't load the forecast (${esc(plainErr(v.err))}).</p>`;
     return K.daysHtml(cur, v);
   }
   // The trip's lines. linesFirst (Moto, alex 2026-11-17: "make the part to make a route more visible, maybe place it
