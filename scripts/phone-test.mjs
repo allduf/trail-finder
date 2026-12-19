@@ -4274,6 +4274,31 @@ async function sportRun(sport, dev) {
         return out;
       });
       if (!/no-snowmobile zone/.test(lead) || !/Test Zone/.test(lead) || !/Notice of Rescission/.test(lead)) throw new Error(`a trail into the zone leads with: "${lead}"`);
+      // Snowmobile bug hunt 2026-12-19 (report: feature-review/snowmobile-hunt):
+      //  B2: a club trail (its club's grooming line, #sbTrail, under the type line) going into a closure showed the club's
+      //      "N of M trails open" before the closure; the closure now leads, a park's line stays after the club's.
+      //  C5: a trail into a Wildlife Act area didn't say the regulation's exceptions (marked corridors) are in its box.
+      //  C2: This spot's sources were joined in one text ("X; Y."), so the French never matched and stayed English.
+      const h = await page.evaluate(async () => {
+        const mine = !document.getElementById("skRcTag"), tag = document.getElementById("skRcTag") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        const sel = async (lines) => {
+          const old = document.getElementById("sbTrail"); if (old) old.remove();
+          const sb = Object.assign(document.createElement("p"), { id: "sbTrail", textContent: "Club lists 8 of 13 trails open" }); tag.after(sb);
+          window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "snowmobile", lines: [lines] } } }));
+          for (let i = 0; i < 50 && !document.getElementById("szLead"); i++) await new Promise((ok) => setTimeout(ok, 50));
+          const el = document.getElementById("szLead"), o = { t: el ? el.textContent : "", first: !!el && el.nextElementSibling === sb && tag.nextElementSibling === el, after: !!el && sb.nextElementSibling === el };
+          sb.remove(); if (el) el.remove();
+          return o;
+        };
+        const zone = await sel([[50.09, -123.2], [50.12, -123.05]]), park = await sel([[51.95, -119.95], [52.05, -119.95]]), mv = await sel([[50.95, -118.95], [51.05, -118.95]]);
+        if (mine) tag.remove();
+        return { zone, park, mv, spot: window.tfSledZones.spotLead(50.13, -123.06) };
+      });
+      if (!h.zone.first) throw new Error(`B2: a club trail into a closure: the closure line isn't first (before the club's line): "${h.zone.t.slice(0, 120)}"`);
+      if (!h.park.after) throw new Error(`B2: a club trail into a park: the park line should stay after the club's line: "${h.park.t.slice(0, 120)}"`);
+      if (!/Test Caribou Area/.test(h.mv.t) || !/except where the regulation allows/.test(h.mv.t)) throw new Error(`C5: a trail into a Wildlife Act area leads with: "${h.mv.t.replace(/\s+/g, " ").slice(0, 300)}"`);
+      if (!/<span>Source: BC Ministry of Water, Land and Resource Stewardship, Notice of Rescission \(December 19, 2023, Land Act\)\.<\/span>/.test(h.spot) || /<span>Source:<\/span>|; /.test(h.spot))
+        throw new Error(`C2: This spot's sources aren't one whole sentence each: ${h.spot.replace(/<[^>]+>/g, "|").slice(0, 300)}`);
     }, 300);
     // Skiing bug hunt 2026-12-17 (N1): with the snowmobile closures on (as for every new phone), a tap anywhere in a park
     // or a no-motor zone opened the snowmobile rule box instead of This spot: a ski tourer in Garibaldi Park got no
