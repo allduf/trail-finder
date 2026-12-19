@@ -5254,6 +5254,25 @@ async function sentryPrivateCheck() {
     w.tfSentry.stop();
     if (opts.beforeSend({ message: "x" }) !== null) problems.push("Don't share doesn't stop reports at once");
   }
+  // A confirm box open 6.4 s is not a stuck page (Sentry TRAIL-FINDER-APP-A, 2026-12-19: "Page stuck 1.3 s" and "6.4 s"
+  // after each Delete in Offline maps, whose confirm box held the timers); a real 6.4 s freeze still is. Fails without
+  // the fix (the box's wait was reported).
+  {
+    let now = 0, freeze = null; const msgs = [];
+    const S2 = { init: noop, setTag: noop, addEventProcessor: noop, close: noop, captureMessage: (m) => msgs.push(m), withScope: (f) => f({ setLevel: noop, setTag: noop, setFingerprint: noop, setContext: noop }),
+      browserTracingIntegration: () => ({ name: "BrowserTracing" }), breadcrumbsIntegration: () => ({ name: "Breadcrumbs" }) };
+    const { w: w2 } = page(new Map([["tf:useOn", "1"]]), { Sentry: S2, performance: { now: () => now, getEntriesByType: () => [] },
+      setInterval: (f) => { freeze = f; return 1; }, confirm: () => { now += 6400; return true; } });
+    vm.runInNewContext(src, w2);
+    if (!freeze) problems.push("sentry.js set no freeze timer");
+    else {
+      now += 500; freeze();
+      w2.confirm("Delete the saved map?"); now += 500; freeze();
+      if (msgs.some((m) => /Page stuck/.test(m))) problems.push(`a confirm box left open 6.4 s was reported as a stuck page (${msgs.join(", ")})`);
+      now += 500 + 6400; freeze();
+      if (!msgs.some((m) => /Page stuck 6\.4 s/.test(m))) problems.push(`a real 6.4 s freeze is no longer reported (${msgs.join(", ") || "nothing"})`);
+    }
+  }
   results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App: crash reports (Sentry) only after Share, nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
