@@ -660,7 +660,8 @@
       // ADV topo's close dirt roads start at zoom 13 when its far ones (tfdirt://, page only) are there: from any zoom here.
       const layers = st.layers.filter((l) => !PAGE_ONLY.includes(l.source) && (l.type !== "hillshade" || ios) && (l.id !== "trees" || pats))
         .map((l) => { const o = l.source ? { ...l, source: src(l.source) } : { ...l };
-          if (l.type === "hillshade") o.paint = { ...l.paint, "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 7, 0.3, 12, 0.5] };
+          if (l.type === "hillshade") { const x = l.paint && l.paint["hillshade-exaggeration"];   // each style's own, x1.6 (Topo stays lighter than Map)
+            if (Array.isArray(x) && x[0] === "interpolate") o.paint = { ...l.paint, "hillshade-exaggeration": x.map((v, i) => (i > 3 && i % 2 === 0 && typeof v === "number" ? Math.min(1, +(v * 1.6).toFixed(3)) : v)) }; }
           if (A && (l.id === "dirt" || l.id === "dirt-halo")) delete o.minzoom; return o; });
       return { sources, layers };
     };
