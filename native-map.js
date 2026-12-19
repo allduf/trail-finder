@@ -231,7 +231,7 @@
     const o = l.options, dot = l instanceof L.CircleMarker, lb = dot ? "" : label(l);
     const t = l.getTooltip && l.getTooltip(), tip = t ? t.getContent() : null;
     const geo = dot ? l.getLatLng() : l.getLatLngs();
-    const look = [L.stamp(l), open3d, tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
+    const look = [L.stamp(l), open3d, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11, tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
       dot ? l.getRadius() + "," + geo.lat + "," + geo.lng : points(geo) + "," + l.getBounds().toBBoxString()].join("|");
     const was = made.get(l);
     if (was && was.look === look && was.geo === geo && was.tip === tip) return was.f;
@@ -254,10 +254,16 @@
     const fa = l instanceof L.Polygon && o.fill !== false ? (o.fillOpacity == null ? 0.2 : +o.fillOpacity) : 0;
     const stroke = !!o.stroke && o.opacity > 0 && o.weight !== 0;   // weight 0: no outline (Moto's cell signal squares)
     if (!stroke && !(fa > 0)) return null;
+    // A lift this build draws in the air (native-air-lifts.js, lifts.js air3d): its line on the ground is a thin, half
+    // see-through line under the cable in its own colour (and dash), still taking taps, and its white edge goes (alex
+    // 2026-12-19, "more a realistic line": his iPhone showed the lift twice, on the ground and in the air).
+    // (only where the native map draws the lifts in the air: from its zoom 10, the flat map's 11)
+    const shade = open3d && Array.isArray(o.air3d) && !!nativeKeys && nativeKeys.has("airlifts") && map.getZoom() >= 11;
+    if (shade && !tap) return null;
     let lls = l.getLatLngs();
     if (!lls.length) return null;
     const d = stroke && o.dashArray ? dashKey(o.dashArray, o.weight) : "";
-    const base = { ...props, c: o.color || "#3388ff", w: (o.weight || 3) * (open3d ? LINE_SCALE : 1), o: stroke ? o.opacity : 0, d, ...(lb ? { lb } : {}) };
+    const base = { ...props, c: o.color || "#3388ff", w: (shade ? 2 : o.weight || 3) * (open3d ? LINE_SCALE : 1), o: stroke ? o.opacity * (shade ? 0.5 : 1) : 0, d, ...(lb ? { lb } : {}) };
     if (fa > 0) {
       // Leaflet: one ring [LatLng], one area [[LatLng]] (outer ring, then holes), or several [[[LatLng]]].
       const polys = !Array.isArray(lls[0]) ? [[lls]] : !Array.isArray(lls[0][0]) ? [lls] : lls;

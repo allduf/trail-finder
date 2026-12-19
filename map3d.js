@@ -253,11 +253,30 @@
         const up = (x, y, z0, z1, c, w, kk, mz) => towers.push({ type: "Feature", geometry: { type: "MultiLineString", coordinates: [[[x, y, z0], [x + 1e-7, y, z1]]] },
           properties: { c, w: w * LINE_SCALE, o: faded(o) ? 0.6 : 1, k: kk, d: "", mz } });
         if (o.stroke && o.opacity > 0) {
-          for (const t of o.airTowers || []) { up(t[0], t[1], t[3], t[2] + 2, "#fff", 6, order - 0.6, 11.5); up(t[0], t[1], t[3], t[2], "#2f363c", 3.5, order - 0.5, 11.5); }
+          // (alex 2026-12-19 "more a realistic line": every Whistler Blackcomb lift, towers with their cross-arm,
+          // chairs on chairlifts and cabins on gondolas, each its own size; Peak 2 Peak's cabins are the big ones)
+          const p0 = parts[0][0], p1 = parts[0][parts[0].length - 1], kx = Math.cos((p0[1] * Math.PI) / 180);
+          const ex = (p1[0] - p0[0]) * kx, ey = p1[1] - p0[1], el = Math.hypot(ex, ey) || 1;
+          const kd = o.airKind || "big", chair = kd === "chair", arm = (chair ? 3.5 : 4) / 111320;   // half the cross-arm (m)
+          const ax = (-ey / el) * arm / kx, ay = (ex / el) * arm;
+          for (const t of o.airTowers || []) {
+            up(t[0], t[1], t[3], t[2] + 2, "#fff", 6, order - 0.6, 11.5); up(t[0], t[1], t[3], t[2], "#2f363c", 3.5, order - 0.5, 11.5);
+            towers.push({ type: "Feature", geometry: { type: "MultiLineString", coordinates: [[[t[0] - ax, t[1] - ay, t[2] - 0.5], [t[0] + ax, t[1] + ay, t[2] - 0.5]]] },
+              properties: { c: "#2f363c", w: 3 * LINE_SCALE, o: faded(o) ? 0.6 : 1, k: order - 0.4, d: "", mz: 13.5 } });
+          }
           for (const c of o.airCabins || []) {
-            up(c[0], c[1], c[2] - 6, c[2], "#2f363c", 1.5, order + 0.1, 13);                 // the hanger
-            up(c[0], c[1], c[2] - 12, c[2] - 5.5, "#2f363c", 9, order + 0.2, 13);          // the cabin, its dark edge
-            up(c[0], c[1], c[2] - 11.2, c[2] - 6.3, "#e9ecef", 6.5, order + 0.3, 13);      // and light sides
+            if (chair) {
+              up(c[0], c[1], c[2] - 3.4, c[2], "#2f363c", 1.2, order + 0.1, 14.5);            // the hanger
+              up(c[0], c[1], c[2] - 4.4, c[2] - 3.2, "#2f363c", 5, order + 0.2, 14.5);        // the chair
+            } else if (kd === "cabin") {
+              up(c[0], c[1], c[2] - 2.6, c[2], "#2f363c", 1.2, order + 0.1, 14);             // the hanger
+              up(c[0], c[1], c[2] - 5.6, c[2] - 2.4, "#2f363c", 5.5, order + 0.2, 14);       // the cabin, its dark edge
+              up(c[0], c[1], c[2] - 5.2, c[2] - 2.8, "#e9ecef", 3.8, order + 0.3, 14);       // and light sides
+            } else {
+              up(c[0], c[1], c[2] - 6, c[2], "#2f363c", 1.5, order + 0.1, 13);                 // the hanger
+              up(c[0], c[1], c[2] - 12, c[2] - 5.5, "#2f363c", 9, order + 0.2, 13);          // the cabin, its dark edge
+              up(c[0], c[1], c[2] - 11.2, c[2] - 6.3, "#e9ecef", 6.5, order + 0.3, 13);      // and light sides
+            }
           }
         }
       }

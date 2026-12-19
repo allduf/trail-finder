@@ -81,17 +81,18 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     return d;
   }).catch(() => { data = null; return null; }));
   // Lifts drawn hanging in the air on the 3D maps, cable between its towers above the valley instead of on the ground
-  // (alex 2026-12-13: "Do it only for the peak to peak for now. I want to test it"): data/lift-air.json, by lift id.
-  // Today's look comes back in one step: take the lift out of that file (or, on one device, localStorage
-  // "tf:liftAir" = "0"). The flat map draws the same line as before; map3d.js lifts it (air3d: metres above sea per
+  // (alex 2026-12-13: "Do it only for the peak to peak for now. I want to test it"; 2026-12-19: every Whistler
+  // Blackcomb chair and gondola, scripts/build-lift-air.mjs): data/lift-air.json, by lift id. Peak 2 Peak only comes back
+  // in one step: copy data/lift-air-p2p-only.json over it (the phone test accepts that file too); none: take a lift
+  // out; on one device, localStorage "tf:liftAir" = "0". The flat map draws the same line as before; map3d.js lifts it (air3d: metres above sea per
   // point, airTowers), native-air-lifts.js sends it to native 3D.
   let air = null;
   const airOn = () => { try { return localStorage.getItem("tf:liftAir") !== "0"; } catch { return true; } };
-  const loadAir = () => (air = air || fetch("data/lift-air.json?v=1").then((r) => (r.ok ? r.json() : null)).then((d) => {
+  const loadAir = () => (air = air || fetch("data/lift-air.json?v=2").then((r) => (r.ok ? r.json() : null)).then((d) => {
     const out = {};
     for (const [id, a] of Object.entries((d && d.lifts) || {})) {
       if (!Array.isArray(a.p) || a.p.length < 2) continue;
-      out[id] = { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2]]), c: cabins(a.p, +a.cabin || 0) };
+      out[id] = { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: cabins(a.p, +a.cabin || 0), kd: a.kind === "chair" ? "chair" : id === "32774598" ? "big" : "cabin" };
     }
     return out;
   }).catch(() => { air = null; return {}; }));
@@ -324,10 +325,11 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   window.tfLiftAir = () => airDrawn;
   function draw() {
     layer.clearLayers();
-    const airWas = airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c)) : "";
+    // (k too: lines drawn again have new taps, which the blocks on the phones must carry)
+    const airWas = airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c + x.k)) : "";
     airDrawn = [];
     try { drawLifts(); } finally {
-      if ((airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c)) : "") !== airWas) window.dispatchEvent(new Event("tf:liftair"));
+      if ((airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c + x.k)) : "") !== airWas) window.dispatchEvent(new Event("tf:liftair"));
     }
   }
   function drawLifts() {
@@ -343,7 +345,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       const c = colorOf(l), sel = selected === l, st = statusOf(l);
       const sched = st.s === "scheduled", a = airOf(l), g = a ? a.g : l.g;
       layer.addLayer(L.polyline(g, { renderer, color: "#fff", weight: sel ? 10 : 7, opacity: 0.95, interactive: false, air3d: a && a.z }));
-      const ln = L.polyline(g, { renderer, color: sel ? "#ffe14d" : c, weight: sel ? 6 : 4, opacity: 1, dashArray: sched ? "8 6" : null, air3d: a && a.z, airTowers: a && a.t, airCabins: a && a.c });
+      const ln = L.polyline(g, { renderer, color: sel ? "#ffe14d" : c, weight: sel ? 6 : 4, opacity: 1, dashArray: sched ? "8 6" : null, air3d: a && a.z, airTowers: a && a.t, airCabins: a && a.c, airKind: a && a.kd });
       ln.bindTooltip(`${esc(l.n || KIND[l.k] || "Lift")}: ${esc(WORD[st.s])}${st.w > 0 && st.s === "open" ? `, ${st.w} min wait` : ""}`, { sticky: true });
       ln.on("click", (e) => { if (document.querySelector(".sk-planbar:not([hidden])")) return; L.DomEvent.stopPropagation(e); open(l); });   // planning a tour: a point there
       layer.addLayer(ln);
