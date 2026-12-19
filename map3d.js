@@ -903,22 +903,30 @@
     return true;
   }
   // The tap lines in another order only (the flat map's lines removed and added back after a move, slackcountry.js):
-  // the taps keep the order already sent, nothing is sent. Each tap line's number is its place in that order.
-  let hitOrder = null;   // the key of each tap line sent, by number
+  // the taps keep the order already sent, nothing is sent. Each tap line sent carries its layer's place in hits then
+  // (hitSent), so each layer goes back to that place; the lines in the air, which have no tap line (they take taps
+  // where they're drawn, nearestHit), fill the places left. (They used to be dropped here: a tap on Peak 2 Peak's
+  // cable in the air did nothing once a lift's card had closed and the lifts were drawn again, 2026-12-19.)
+  let hitOrder = null, hitSent = null;   // the key of each tap line sent, and its place in hits, by number
   function sendHits(feats) {
     const keys = feats.map((f) => f.properties.w + "|" + JSON.stringify(f.geometry.coordinates));
     const src = gl.getSource("hits");
-    if (src && src.tfSent && hitOrder && hitOrder.length === keys.length) {
+    if (src && src.tfSent && hitOrder && hitSent && hitOrder.length === keys.length) {
       const at = new Map();
       keys.forEach((k, i) => { const q = at.get(k); if (q) q.push(i); else at.set(k, [i]); });
-      const order = [];
-      for (const k of hitOrder) { const q = at.get(k); if (!q || !q.length) break; order.push(q.shift()); }
-      if (order.length === keys.length) {
-        hits = order.map((i) => hits[i]); hitParts = order.map((i) => hitParts[i]);
+      const slots = [];
+      for (let j = 0; j < hitOrder.length; j++) { const q = at.get(hitOrder[j]); if (!q || !q.length) break; slots.push([hitSent[j], q.shift()]); }
+      if (slots.length === keys.length) {
+        const nh = [], np = [], used = new Set();
+        for (const [to, fi] of slots) { const i = feats[fi].properties.i; nh[to] = hits[i]; np[to] = hitParts[i]; used.add(i); }
+        let free = 0;
+        hits.forEach((l, i) => { if (used.has(i)) return; while (nh[free] !== undefined) free++; nh[free] = l; np[free] = hitParts[i]; });
+        for (let i = 0; i < nh.length; i++) if (nh[i] === undefined) { nh[i] = null; np[i] = []; }   // (a place no layer has now)
+        hits = nh; hitParts = np;
         return;
       }
     }
-    if (sendData("hits", feats, keys.join("\n"))) hitOrder = keys;
+    if (sendData("hits", feats, keys.join("\n"))) { hitOrder = keys; hitSent = feats.map((f) => f.properties.i); }
   }
   function scheduleSync() { if (on && !pending) pending = setTimeout(syncData, 80); }
   function syncData() {
@@ -5016,6 +5024,7 @@
       const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
       const at = (c) => (c[2] != null ? airPoint(c) : gl.project(c));
       hits.forEach((l, i) => {
+        if (!l) return;
         if (airOnly && !hitParts[i].some((part) => part[0][2] != null)) return;
         const bb = l.getBounds && l.getBounds();
         if (!bb || !bb.isValid() || (!airOnly && (bb.getWest() > e || bb.getEast() < w || bb.getSouth() > n || bb.getNorth() < s))) return;   // (high up, a cable can show with the ground under it off screen)
