@@ -63,7 +63,10 @@ export async function pass5ClosedCheck(h) {
       if (/Nothing posted/.test(a.park)) throw new Error("with no signal the trip says nothing is posted near it");
       if (!/Spray Quarry/.test(a.park) || !/Couldn't check right now/.test(a.park)) throw new Error(`the saved closure or the "couldn't check" line is missing: "${a.park.replace(/\s+/g, " ").slice(0, 140)}"`);
       if (!a.snap || (a.snap.warn || []).length !== 1 || a.snap.at !== old) throw new Error(`the saved list was changed: ${JSON.stringify(a.snap).slice(0, 120)}`);
-      if (!new RegExp(`checked [^.]*\\b${new Date(old).getDate()}\\b`).test(a.park)) throw new Error(`the saved list doesn't keep its own time: "${a.park.replace(/\s+/g, " ").slice(-160)}"`);
+      // the day as the phone's own clock has it, not this script's (the check runs on UTC; from 4 PM Pacific the two
+      // days differ, and this step failed on main every evening: 2026-12-18)
+      const oldDay = await page.evaluate((o) => new Date(o).getDate(), old);
+      if (!new RegExp(`checked [^.]*\\b${oldDay}\\b`).test(a.park)) throw new Error(`the saved list doesn't keep its own time: "${a.park.replace(/\s+/g, " ").slice(-160)}"`);
       // a trip that never got a read: no list, no "nothing posted", no time
       await page.evaluate(() => { const T = window.tfTrips.bike; if (T.close) T.close(); });
       const b = await run(1);
@@ -76,7 +79,9 @@ export async function pass5ClosedCheck(h) {
   // ---------- the bell: lift trails, "likely", calendar days ----------
   {
     const p = await phone(), { page } = p;
-    const y = new Date(); y.setDate(y.getDate() - 1); y.setHours(23, 59, 0, 0);
+    // 11:59 PM yesterday by the phone's own clock (this script's clock is UTC: after 4 PM Pacific its "yesterday
+    // evening" was the phone's today, and the step failed on main: 2026-12-18)
+    const y = new Date(await page.evaluate(() => { const y = new Date(); y.setDate(y.getDate() - 1); y.setHours(23, 59, 0, 0); return y.getTime(); }));
     await page.addInitScript(() => { try {
       localStorage.setItem("tf:sport", JSON.stringify("mtb"));
       localStorage.setItem("tf:notify", JSON.stringify({ zones: ["wh"], since: "2026-11-01T00:00:00Z" }));
