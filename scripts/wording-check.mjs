@@ -59,6 +59,11 @@ const BAD = [
   // Wording sweep 2026-12-18: Rogers Pass cards said "Skier avalanches here could reach the highway": an avalanche counts
   // like a slide.
   [/\b(slide paths?|(slides?|avalanches?) (here |there )?(can|could|may|might|will|would) (reach|run|hit|bury|carry|sweep)|funnels? (any |a |the )?(slides?|avalanches?|debris|snow)|(slides?|avalanches?|debris) (piles?|piling) up)\b/i, "slide paths, or what a slide would do (terrain facts only: angle, aspect, length, shape)"],
+  // alex 2026-12-18 (wording sweep, "weather facts only"): Skiing's weather signs said "New snow: new slabs can form",
+  // "Slopes facing NE (and below ridges) can get wind slabs", "Wet avalanches and falling cornices get more likely" and a
+  // slope card "Wind slabs may have formed": avalanche problems guessed from weather models. Only the avalanche forecast
+  // names problems and aspects. Avalanche Canada's own words may be quoted: mark the line // wording-ok.
+  [/\b((new |wind )?slabs? (can|may|might|could|will) (form|be touchy)|can get (wind )?slabs|(wind )?slabs may have formed|(wet (slides?|avalanches?)|cornices?|avalanches?)\b[^.]{0,40}\b(get|become|are) more likely|slabs? (are |is )?(likely|possible|expected|forming)|slabs? ((may|might|could|can) )?have formed|(can|may|might|could) (get|hold) (wind |storm )?slabs|wind[- ]loaded|cornices? (can|may|could) (fall|break)|\((wind|storm) slabs?\)|one from steeper ground)\b/i, "an avalanche problem guessed from the weather, or what may slide onto a spot (only the avalanche forecast names problems and aspects)", "always"],
   [/\btrailforks\b/i, "never mention Trailforks in the app"],
 ];
 const NEG = /(\bnot\b|n't\b|\bno\b|\bnever\b|\bnor\b|\bwithout\b|\bpromise|\bguess)[^.]{0,40}$/i;   // "not a guarantee", "doesn't mean the slope is safe"
@@ -87,10 +92,10 @@ for (const f of files) {
     let line = raw.replace(/\s\/\/\s.*$/, "").replace(/\/\*.*?\*\//g, "").replace(/<!--.*?-->/g, "");
     if (data.includes(f)) for (const n of NAMES) line = line.replace(n, "the name");
     line = line.replace(URL_RE, (u) => (/trailforks/i.test(u) ? u : "the address"));
-    for (const [re, why] of BAD) {
+    for (const [re, why, always] of BAD) {
       const m = re.exec(line);
       if (!m) continue;
-      if (NEG.test(line.slice(Math.max(0, m.index - 60), m.index))) continue;
+      if (!always && NEG.test(line.slice(Math.max(0, m.index - 60), m.index))) continue;   // "always": "a guess" doesn't make it fine
       // only text people see: inside quotes, a template or between tags (skips code like plan.safe)
       const before = line.slice(0, m.index);
       if (!/["'`>][^"'`<]*$/.test(before) && !(/\.plist$/.test(f) && /<string>[^<]*$/.test(before))) continue;
