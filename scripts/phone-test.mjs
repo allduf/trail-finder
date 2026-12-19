@@ -9918,7 +9918,11 @@ async function huntFishHunt3Check() {
   // T3 + T4: Hunting today open beside Conditions; the step's twice-on-screen check reads the page. The card showed the
   // moon of tonight (62%) over Light and moon's moon of now (58%).
   await step(p, "huntfish", "Hunting: the Today part says the weather models and the moon once", async () => {
-    await page.waitForFunction(() => /middle value/.test((document.getElementById("hnWx") || {}).textContent || ""), null, { timeout: 20_000 })
+    // Either model note: "Middle value of 3 weather models checked against each other" (the stand-in Open-Meteo weather) or
+    // "middle value of N weather models read directly from their makers" (when the day's data/wx/blend file covers the spot).
+    // 2026-12-19: the blend job couldn't reach Environment Canada, the day's file had only ECMWF and GFS, the card rightly
+    // showed the first note, and this step failed on every PR because it read only the second, lower-case one.
+    await page.waitForFunction(() => /middle value of \d+ weather models/i.test((document.getElementById("hnWx") || {}).textContent || ""), null, { timeout: 20_000 })
       .catch(() => { throw new Error("Conditions didn't show the stand-in weather with its model note"); });
     await todayOpen("#huntPane");
     const r = await page.evaluate(() => [...document.querySelectorAll("#huntPane .tdy .tdy-kv > span:first-child")].map((e) => e.textContent.trim()));
@@ -9993,7 +9997,8 @@ async function huntFishHunt3Check() {
   // T3 in Adventure moto: its Today card repeated the Dirt today line's model note and "the models disagree" list.
   await step(p, "huntfish", "Adventure moto: the Today part says the weather models once", async () => {
     await pick("moto", "moto");
-    await page.waitForFunction(() => /middle value/.test((document.getElementById("mtNow") || {}).textContent || ""), null, { timeout: 25_000 })
+    // Either model note, as in Hunting's step above (2026-12-19: the day's blend file had no Environment Canada model).
+    await page.waitForFunction(() => /middle value of \d+ weather models/i.test((document.getElementById("mtNow") || {}).textContent || ""), null, { timeout: 25_000 })
       .catch(() => { throw new Error("Dirt today didn't show the stand-in weather with its model note"); });
     await todayOpen("#motoPane").catch(() => {});   // its note can be empty now: the twice-on-screen check is what counts
     await wait(1500);
