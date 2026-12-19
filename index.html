@@ -2376,11 +2376,18 @@ body.sport-alt #rideMapBtn { display: none !important; }
   const WINTER_HOLD_MS = 2500;
   function winterHold(grid) {
     const waits = new Map();
-    grid.on("tileload tileerror", (e) => { const k = grid._tileCoordsToKey(e.coords), l = waits.get(k); if (l) { waits.delete(k); l.forEach((f) => f()); } });
+    const free = (k) => { const l = waits.get(k); if (l) { waits.delete(k); l.forEach((f) => f()); } };
+    // A winter square that came, failed or was dropped before coming: its waits end (none left behind).
+    grid.on("tileload tileerror tileunload", (e) => free(grid._tileCoordsToKey(e.coords)));
     return (z, x, y) => {
       const n = Math.max(0, z - 16), k = `${x >> n}:${y >> n}:${z - n}`, t = grid._tiles && grid._tiles[k];
       if (t && t.loaded) return null;
-      return new Promise((ok) => { const l = waits.get(k) || []; l.push(ok); waits.set(k, l); setTimeout(ok, WINTER_HOLD_MS); });
+      return new Promise((ok) => {
+        const l = waits.get(k) || [];
+        const go = () => { clearTimeout(tm); const i = l.indexOf(go); if (i >= 0) l.splice(i, 1); if (!l.length && waits.get(k) === l) waits.delete(k); ok(); };
+        const tm = setTimeout(go, WINTER_HOLD_MS);
+        l.push(go); waits.set(k, l);
+      });
     };
   }
   // Summer and Satellite styles over the Sea to Sky: the late-summer mountains (map3d.js tfSummerTile, alex 2026-11-09:
@@ -2488,10 +2495,11 @@ body.sport-alt #rideMapBtn { display: none !important; }
       const box = document.createElement("div"), img = document.createElement("img");
       box.style.overflow = "hidden"; img.alt = ""; img.setAttribute("role", "presentation");
       box.append(img);
-      // Winter: hidden until this square's winter photo has come (winterHold above), and only then counted as loaded, so
-      // the map keeps the squares it had (the zoom before) until these can show.
-      const hold = this.options.hold && this.options.hold(c.z, c.x, c.y);
-      if (hold) { box.style.visibility = "hidden"; const d0 = done; done = (err, el) => hold.then(() => { box.style.visibility = ""; d0(err, el); }); }
+      // Winter: counted as loaded (and so shown) only once this square's winter photo has come (winterHold above). Until
+      // then the map keeps the squares it had (the zoom before): "complete" on every finished square tells Leaflet's
+      // clean-up on a zoom that it is one to keep, not a download to stop (a div has no "complete" of its own).
+      const hold = this.options.hold && this.options.hold(c.z, c.x, c.y), d0 = done;
+      done = (err, el) => { const fin = () => { box.complete = true; d0(err, el); }; if (hold) hold.then(fin); else fin(); };
       const size = this.getTileSize().x;
       const show = (z, x, y, url) => {
         const k = 2 ** (c.z - z), s = size * k;
@@ -2580,7 +2588,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (baseLayer) map.removeLayer(baseLayer);
     baseLayer = next.addTo(map);
     if (window.tfOfflineWant && (noNet || remember)) window.tfOfflineWant(noNet ? key : null);
-    if (!mapTimed) { mapTimed = true; const tl = next.getLayers ? next.getLayers()[0] : next; const g = tl.getMaplibreMap && tl.getMaplibreMap(); if (g) g.once("idle", () => logUse("speed", "map", performance.now())); else if (tl.once) tl.once("load", () => logUse("speed", "map", performance.now())); }
+    if (!mapTimed) { mapTimed = true; const tl = next.getLayers ? next.getLayers()[use === "winter" ? 1 : 0] : next; /* Winter: its own photos */ const g = tl.getMaplibreMap && tl.getMaplibreMap(); if (g) g.once("idle", () => logUse("speed", "map", performance.now())); else if (tl.once) tl.once("load", () => logUse("speed", "map", performance.now())); }
     $("basemap").value = use;
     window.dispatchEvent(new CustomEvent("tf:basemap", { detail: use }));   // map3d.js: the 3D map takes the same style
     satSync(use);

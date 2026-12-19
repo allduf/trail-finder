@@ -7372,21 +7372,37 @@ async function winterFirstCheck() {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
     await page.waitForFunction(() => window.tfWinterTile && window.tfSetBasemap, null, { timeout: 20_000 });
+    // Esri's squares (a div with its photo) shown: Leaflet shows a square once it counts it as loaded.
     const esri = () => page.evaluate(() => { const b = [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile")].filter((d) => d.querySelector("img"));
-      return { n: b.length, shown: b.filter((d) => getComputedStyle(d).visibility !== "hidden").length }; });
-    await page.evaluate(() => {
+      return { n: b.length, shown: b.filter((d) => d.classList.contains("leaflet-tile-loaded") && getComputedStyle(d).visibility !== "hidden").length, z: window.tfLeaflet.getZoom() }; });
+    // The winter photos held back 1.5 s, then Winter picked: sampled in the page every 100 ms, so a busy test computer
+    // can't skip the moment.
+    const seen = await page.evaluate(async () => {
       const real = window.tfWinterTile;
       window.tfWinterTile = (z, x, y, s) => new Promise((ok) => setTimeout(ok, 1500)).then(() => real(z, x, y, s)).catch(() => null);
+      const t0 = performance.now(), out = [];
       window.tfSetBasemap("winter", false);
+      while (performance.now() - t0 < 2300) {
+        await new Promise((ok) => setTimeout(ok, 100));
+        const b = [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile")].filter((d) => d.querySelector("img"));
+        out.push([Math.round(performance.now() - t0), b.length, b.filter((d) => d.classList.contains("leaflet-tile-loaded")).length]);
+      }
+      return out;
     });
-    await page.waitForFunction(() => [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile")].some((d) => d.querySelector("img")), null, { timeout: 5000 }).catch(() => {});
-    await wait(500);
-    const early = await esri();
-    if (!early.n) problems.push("no Esri squares under Winter to check");
-    else if (early.shown) problems.push(`${early.shown} of ${early.n} summer photo squares showed before their winter photos`);
-    await wait(3500);
-    const late = await esri();
-    if (late.n && late.shown < late.n) problems.push(`${late.n - late.shown} of ${late.n} summer photo squares stayed hidden after the winter photos came`);
+    const before = seen.filter(([t]) => t < 1400), shownEarly = before.filter(([, n, sh]) => n && sh);
+    if (!before.some(([, n]) => n)) problems.push("no Esri squares under Winter to check");
+    else if (shownEarly.length) problems.push(`summer photo squares showed before their winter photos (${shownEarly[0][2]} of ${shownEarly[0][1]} at ${shownEarly[0][0]} ms)`);
+    // Released by the winter photos themselves, before the 2.5 s limit.
+    const last = seen[seen.length - 1];
+    if (last && last[1] && last[2] < last[1]) problems.push(`${last[1] - last[2]} of ${last[1]} summer photo squares still hidden ${last[0]} ms in, after their winter photos came`);
+    // A zoom: the squares already there stay until the new zoom's can show (no empty map while zooming).
+    await wait(1500);
+    const z0 = (await esri()).z;
+    // A zoom as a pinch or a tap on + makes it (animated: a jump without animation starts the map over, in Leaflet too).
+    await page.evaluate(() => new Promise((ok) => { const m = window.tfLeaflet; m.once("zoomend", () => ok(0)); m.setZoom(m.getZoom() + 1); setTimeout(() => ok(0), 2000); }));
+    await wait(300);
+    const mid = await page.evaluate((z0) => [...document.querySelectorAll(".leaflet-tile-pane .leaflet-tile-container")].filter((c) => c.querySelector("div.leaflet-tile img")).map((c) => ({ z: +((c.style.zIndex || "0")), loaded: c.querySelectorAll("div.leaflet-tile.leaflet-tile-loaded").length })), z0);
+    if (!mid.some((c) => c.loaded > 0)) problems.push(`right after a zoom in, no summer photo squares were left on the map (${JSON.stringify(mid)})`);
   } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }
   await p.ctx.close().catch(() => {});
   results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: !problems.length, note: problems.join(" · "), shot: "" });
