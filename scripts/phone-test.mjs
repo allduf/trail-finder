@@ -6852,7 +6852,9 @@ async function appBuild(kind, desk = false) {
           if (/tfdirt:|"contours"/.test(lastDrawn ? lastDrawn.data : o.drawn)) throw new Error("ADV topo went to the phone with page-only sources (tfdirt:// or the elevation-line worker)");
           // Low power 3D, 2026-12-08: hill shading over native 3D's heights froze the Android app (MTB, Battery Saver on).
           const shaded = await ev((d) => { const j = JSON.parse(d || "{}"); return ["map", "topo"].filter((k) => j[k] && j[k].layers.some((l) => l.type === "hillshade")); }, lastDrawn ? lastDrawn.data : o.drawn);
-          if (shaded.length) throw new Error(`hill shading went to the phone's 3D map (${shaded.join(", ")}): it froze the Android app with Battery Saver on`);
+          // iPhones keep it (alex 2026-12-18, "see more the terrain contrast"); Android must not get it.
+          if (kind === "android" && shaded.length) throw new Error(`hill shading went to the Android 3D map (${shaded.join(", ")}): it froze the Android app with Battery Saver on`);
+          if (kind !== "android" && !shaded.includes("map")) throw new Error("the iPhone's 3D Map style came without its hill shading (alex 2026-12-18 asked for more terrain contrast in 3D)");
           // Map tapped in Layers over native 3D: the phone gets Map back in Map's place.
           if (await ev(() => window.__tm.screen)) {
             const l1 = await ev(() => (window.__tm.layers || []).length);

@@ -653,12 +653,15 @@
       for (const [k, v] of Object.entries(st.sources)) if (!PAGE_ONLY.includes(k)) sources[src(k)] = k === "dem" ? { ...v, maxzoom: 12 } : v;
       // The little trees over the woods: builds that draw the elevation lines (NativeContours, "contours") also take
       // their pattern (images below); older ones leave the layer out.
-      // No hill shading on the phones (Low power 3D, 2026-12-08: with Map's new shading (#1184) over native 3D's own
+      // No hill shading on Android (Low power 3D, 2026-12-08: with Map's new shading (#1184) over native 3D's own
       // heights, the Android app froze in MTB with Battery Saver on, 306 -> 442 MB, and "isn't responding" covered every
-      // sport after). The 3D ground shows the relief itself; the flat map keeps its shading.
+      // sport after). iPhones keep it, a bit stronger than the flat map's (alex 2026-12-18, MTB 3D near Pemberton: "Would
+      // be nice to see more the terrain contrast"; he chose iPhone only).
       // ADV topo's close dirt roads start at zoom 13 when its far ones (tfdirt://, page only) are there: from any zoom here.
-      const layers = st.layers.filter((l) => !PAGE_ONLY.includes(l.source) && l.type !== "hillshade" && (l.id !== "trees" || pats))
-        .map((l) => { const o = l.source ? { ...l, source: src(l.source) } : { ...l }; if (A && (l.id === "dirt" || l.id === "dirt-halo")) delete o.minzoom; return o; });
+      const layers = st.layers.filter((l) => !PAGE_ONLY.includes(l.source) && (l.type !== "hillshade" || ios) && (l.id !== "trees" || pats))
+        .map((l) => { const o = l.source ? { ...l, source: src(l.source) } : { ...l };
+          if (l.type === "hillshade") o.paint = { ...l.paint, "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 7, 0.3, 12, 0.5] };
+          if (A && (l.id === "dirt" || l.id === "dirt-halo")) delete o.minzoom; return o; });
       return { sources, layers };
     };
     try {
