@@ -17,14 +17,18 @@ const read = (f) => readFileSync(new URL(f, root), "utf8");
 export function liftAirProblems() {
   const problems = [];
   const air = JSON.parse(read("data/lift-air.json")).lifts || {};
-  const wb = JSON.parse(read("data/ski-lifts.json")).lifts.filter((l) => l.r === "wb" && /^(chair_lift|gondola|mixed_lift|cable_car)$/.test(l.k));
+  // (data/lift-air-p2p-only.json copied over it, to go back to Peak 2 Peak only, passes: then only that lift is checked)
+  const p2pOnly = Object.keys(air).length === 1 && !!air["32774598"];
+  const wb = JSON.parse(read("data/ski-lifts.json")).lifts.filter((l) => l.r === "wb" && /^(chair_lift|gondola|mixed_lift|cable_car)$/.test(l.k) && (!p2pOnly || l.id === 32774598));
   for (const l of wb) {
     const a = air[l.id];
     if (!a) { problems.push(`${l.n} isn't in data/lift-air.json`); continue; }
     if (!Array.isArray(a.p) || a.p.length < 10 || a.p.some((q) => q.length !== 4 || q.some((v) => !Number.isFinite(v)))) problems.push(`${l.n}: cable points aren't [lng, lat, height, above ground]`);
     else if (a.p.some((q) => q[3] < 0)) problems.push(`${l.n}: the cable goes under the ground`);
+    // chairs and cabins hang up to ~6 m under the cable: away from the stations it keeps 5 m over the phones' ground
+    else if (a.kind && a.p.slice(4, -4).some((q) => q[3] < 5)) problems.push(`${l.n}: the cable comes under 5 m from the ground the phones draw (chairs would hang into it)`);
     if (!Array.isArray(a.t) || !a.t.length && l.len > 400) problems.push(`${l.n} has no towers`);
-    if (a.kind !== "chair" && a.kind !== "cabin") problems.push(`${l.n} has no kind (chair or cabin)`);
+    if (!p2pOnly && a.kind !== "chair" && a.kind !== "cabin") problems.push(`${l.n} has no kind (chair or cabin)`);
   }
 
   // The made-up lift: 1.2 km due north up a 40% slope, the cable 12 m over the ground, points every 20 m (as the old

@@ -83,8 +83,8 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   // Lifts drawn hanging in the air on the 3D maps, cable between its towers above the valley instead of on the ground
   // (alex 2026-12-13: "Do it only for the peak to peak for now. I want to test it"; 2026-12-19: every Whistler
   // Blackcomb chair and gondola, scripts/build-lift-air.mjs): data/lift-air.json, by lift id. Peak 2 Peak only comes back
-  // in one step: copy data/lift-air-p2p-only.json over it (none: take a lift out; on one device, localStorage
-  // "tf:liftAir" = "0"). The flat map draws the same line as before; map3d.js lifts it (air3d: metres above sea per
+  // in one step: copy data/lift-air-p2p-only.json over it (the phone test accepts that file too); none: take a lift
+  // out; on one device, localStorage "tf:liftAir" = "0". The flat map draws the same line as before; map3d.js lifts it (air3d: metres above sea per
   // point, airTowers), native-air-lifts.js sends it to native 3D.
   let air = null;
   const airOn = () => { try { return localStorage.getItem("tf:liftAir") !== "0"; } catch { return true; } };

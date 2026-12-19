@@ -11,8 +11,9 @@
 // closer than 6 m to the ground (a tower is added, as an estimate, where a span would come closer). The spacing of the
 // chairs or cabins comes from the lift's seats, its hourly capacity and a usual speed (5 m/s detachable).
 // Peak 2 Peak keeps its hand-built entry (fitted to its published 436 m clearance, 2026-12-13).
-// data/lift-air-p2p-only.json is the file as it was before (Peak 2 Peak only): copy it over data/lift-air.json to go
-// back (alex 2026-12-19: "Keep a copy like it is now so if it lag too much we can come back to it").
+// data/lift-air-p2p-only.json is the file as it was before (Peak 2 Peak only): copy it over data/lift-air.json to take
+// the other lifts off again, or revert the whole pull request for the old look too (alex 2026-12-19: "Keep a copy like
+// it is now so if it lag too much we can come back to it").
 //
 // Run: node scripts/build-lift-air.mjs   (Node 18 or newer, no packages needed)
 
@@ -139,7 +140,7 @@ async function build(lift) {
 }
 
 const lifts = read("ski-lifts.json").lifts.filter((l) => l.r === "wb" && KINDS.has(l.k) && l.g && l.g.length > 1);
-const before = read("lift-air-p2p-only.json");
+const before = read("lift-air-p2p-only.json");   // Peak 2 Peak as built by hand, its "up" over the finer ground
 const out = {};
 for (const id of KEEP) if (before.lifts[id]) out[id] = { ...before.lifts[id], kind: "cabin" };
 for (const l of lifts) {
@@ -155,7 +156,8 @@ for (const a of Object.values(out)) { for (const q of a.p) pts.push([q[0], q[1]]
 const gN = JSON.parse(execFileSync("python3", [new URL("scripts/lift-air-ground.py", root).pathname], { input: JSON.stringify(pts), maxBuffer: 64 << 20 }).toString());
 let gi = 0;
 for (const a of Object.values(out)) {
-  a.p = a.p.map((q) => [q[0], q[1], q[2], Math.max(0, Math.round(q[2] - gN[gi++]))]);
+  // (never closer to the phones' ground than the clearance built over the finer ground, so chairs don't hang into it)
+  a.p = a.p.map((q) => [q[0], q[1], q[2], Math.max(q[3], Math.round(q[2] - gN[gi++]))]);
   a.t = (a.t || []).map((t) => [t[0], t[1], t[2], t[3], Math.round(gN[gi++])]);
 }
 const note = "Lifts drawn hanging in the air on the 3D maps (lifts.js, map3d.js, native-air-lifts.js): Whistler Blackcomb's chairs and gondolas (alex 2026-12-19), built by scripts/build-lift-air.mjs. p: [lng, lat, cable height m above sea, m above the ground the phones draw (Mapterhorn z12)] every ~10 m; t: towers [lng, lat, ground m, top m, ground m the phones draw]; cabin: metres between the chairs or cabins drawn; kind: chair or cabin. Station and tower spots from OpenStreetMap; ground from AWS Terrain Tiles z14; tower heights, the cable's sag and the spacing of the chairs are estimates. Peak 2 Peak (32774598) is hand-built, its sag set so the highest point above the ground is 436 m, the gondola's published clearance over Fitzsimmons Creek. data/lift-air-p2p-only.json is the Peak 2 Peak-only file from before.";
