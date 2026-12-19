@@ -39,12 +39,13 @@
   // snow get a new version every few seconds while their points come in after a move (Open-Meteo, a few hundred a
   // minute), so in a tilted view the repaint never caught up and the layer slid away to the horizon and was gone (alex's
   // recording 2026-12-18, Niseko, 2-day snow forecast). Those layers now take a new version at most every VER_HOLD ms;
-  // new pictures meanwhile are painted from the newest numbers all the same. Avalanche is never held (its card and
-  // stripes change together), nor a layer just turned on.
+  // new pictures meanwhile are painted from the newest numbers all the same. Every other layer (avalanche, its bands,
+  // sun and shade's moment) goes at once, as does a layer just turned on.
   const VER_HOLD = 20000, held = new Map();   // id -> [version sent, when]
   let holdT = 0;
+  const HOLD_IDS = /^ski(fresh|snowfc\d?)$/;   // only the snow layers, whose numbers stream in (never shade, bands, avalanche)
   function verOf(id, g, v) {
-    if (id === "avy" || g.keep) return v;
+    if (!HOLD_IDS.test(id) || g.keep) return v;
     const h = held.get(id), now = Date.now();
     if (!h || h[0] === v) { if (!h) held.set(id, [v, now]); return v; }
     if (now - h[1] >= VER_HOLD) { held.set(id, [v, now]); return v; }

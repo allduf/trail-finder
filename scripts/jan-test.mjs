@@ -300,7 +300,7 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
 {
   let t = 1e6; const timers = [], sends = [];
   let getter = null;
-  const ver = { skisnowfc2: "a.1", avy: "a.1" };
+  const ver = { skisnowfc2: "a.1", avy: "a.1", sunshade: "1001", skielev: "a.1" };
   const ctx = {
     Date: { now: () => t }, setTimeout: (f, ms) => { timers.push([t + ms, f]); return timers.length; }, clearTimeout: () => {},
     document: { querySelectorAll: () => [] }, window: null, Event: class { constructor(n) { this.type = n; } },
@@ -321,6 +321,11 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   ok(sends.length && sends[sends.length - 1].includes("skisnowfc2=a.9"), "the newest snow forecast version still goes after the wait");
   ver.avy = "a.2"; ctx.dispatchEvent(new ctx.Event("tf:ground")); run(t + 100);
   ok(sends[sends.length - 1].includes("avy=a.2"), "a new avalanche picture is never held");
+  // Review 2026-12-19: only the snow layers wait; sun and shade's slider and the elevation bands go within the usual pace.
+  for (let i = 2; i <= 4; i++) { ver.sunshade = String(1000 + i); ctx.dispatchEvent(Object.assign(new ctx.Event("tf:ground"), { detail: { fast: true } })); run(t + 1100); }
+  ok(sends[sends.length - 1].includes("sunshade=1004"), "sun and shade's moment is never held");
+  ver.skielev = "a.2"; ctx.dispatchEvent(new ctx.Event("tf:ground")); run(t + 4100);
+  ok(sends[sends.length - 1].includes("skielev=a.2"), "elevation bands are never held");
 }
 
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
