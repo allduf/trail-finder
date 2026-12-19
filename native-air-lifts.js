@@ -12,24 +12,22 @@
   const EX = 1.15;               // the native map's mountains are 1.15 times life (TrailMapPlugin.swift, TrailMapScreen.java)
   // alex 2026-12-19 ("Can we make it more a realistic line?", his iPhone showed a row of separate red blocks): each
   // block stands flat on the ground under its middle, so a piece of a sloping cable 20 m long was a level step with a
-  // gap to the next. Now the pieces are short (a new one each STEP m of height: BANDS), each set from the
+  // gap to the next. Now the pieces are short (a new one each P.step m of height), each set from the
   // cable's height above sea at its ends minus the ground under its middle, so they overlap into one smooth line.
-  // Close up (zoom 14 and in), around the view only: the cable in finer and thinner steps the closer the view (a step
-  // under a pixel or so), and from zoom 15 the chairs, cabins and cross-arms (parts). Farther out: longer pieces and the towers, for
-  // every lift drawn. So the set sent to the phone stays small; it is sent again when the band changes.
-  const NEAR = 14, BANDS = [
-    { z: 16, step: 0.9, thick: 1.1, cable: 2, min: 2, max: 14, parts: true },
-    { z: 15, step: 1.5, thick: 1.6, cable: 2.6, min: 3, max: 20, parts: true },
-    { z: NEAR, step: 3, thick: 2.4, cable: 3.5, min: 5, max: 30 },
-  ], FAR = { z: 0, step: 10, thick: 2.5, cable: 5, min: 12, max: 80 };
+  // alex's iPhone ran out of memory in Skiing native 3D on 2026-12-19, 35 min after every Whistler Blackcomb lift went
+  // up: close up, up to 2.4 MB of blocks (fine steps, chairs, cabins) were sent again at each move. Until the phones
+  // draw the cable as a real 3D line (their own code, next app build: alex's pick 2026-12-19), the blocks stay few: one
+  // size of piece, the towers, no chairs or cabins, only the lifts around the view, never over MAX blocks, and nothing
+  // for a while after the phone warns that memory is short.
+  const P = { step: 8, thick: 2.4, cable: 3.5, min: 10, max: 60 }, MAX = 1200, QUIET = 5 * 60e3;
   const map = window.tfLeaflet;
-  const band = () => { const z = map ? map.getZoom() : 0; return BANDS.find((b) => z >= b.z) || FAR; };
-  const near = () => !!map && map.getZoom() >= NEAR;
-  // Close-up detail only around the view (half a screen more on each side); the rest of each lift, out to the horizon
-  // of a tilted view, in FAR's long pieces.
-  const around = () => (map && near() ? map.getBounds().pad(0.5) : null);
-  const inBox = (box, lng, lat) => !!box && box.contains([lat, lng]);
-  const SIZE = { chair: { arm: 7, cab: 0, hang: 3.4 }, cabin: { arm: 8, cab: 3, hang: 2.6 }, big: { arm: 8, cab: 5, hang: 6 } };
+  const around = () => (map ? map.getBounds().pad(1) : null);
+  const inBox = (box, lng, lat) => !box || box.contains([lat, lng]);
+  // sent: the lifts (their a.z, the ground line's air3d) the phone has in the air now. native-map.js thins only their
+  // lines on the ground and keeps every other lift's full line (one cut by MAX or out of the box, or none at all after
+  // a memory warning), and sends them again when this set changes (tf:liftairshown).
+  let lowAt = 0, sent = new Set();
+  const quiet = () => Date.now() - lowAt < QUIET;
   const r6 = (v) => Math.round(v * 1e6) / 1e6;
   // A square or a strip around [lng, lat] points, as a GeoJSON ring: a: start, b: end (or null for a square of side w).
   function box(a, b, w) {
@@ -41,56 +39,73 @@
   // i, n: the lift's own tap and name, as its line on the ground has them (native-map.js), so a tap on the cable, a
   // tower or a cabin opens the lift's card. b, h: metres above the ground (already stretched like the mountains).
   const feat = (ring, b, h, c, i, n) => ({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: { b: Math.max(0, Math.round(b * 10) / 10), h: Math.max(0.5, Math.round(h * 10) / 10), c, i, n } });
-  function data() {
-    const all = window.tfLiftAir ? window.tfLiftAir() : [], out = [], view = around(), P0 = band();
-    for (const { c, a, k, n } of all) {
-      const g = a.g, z = a.z, up = a.up, sz = SIZE[a.kd] || SIZE.big;
-      if (!g || !z || !up || g.length !== z.length) continue;
-      const kx = Math.cos((g[0][0] * Math.PI) / 180) * 111320;
-      // the cable: cut into pieces where it has climbed or dropped STEP m, or every P.max m where it runs level
-      const pts = g.map((x, i) => [x[1], x[0], z[i], z[i] - up[i]]), dist = [0];
-      for (let i = 1; i < pts.length; i++) dist.push(dist[i - 1] + Math.hypot((pts[i][0] - pts[i - 1][0]) * kx, (pts[i][1] - pts[i - 1][1]) * 110540));
-      const at = (d) => {   // the cable [lng, lat, m above sea, ground] d metres along it
-        let i = 1;
-        while (i < pts.length - 1 && dist[i] < d) i++;
-        const t = Math.max(0, Math.min(1, (d - dist[i - 1]) / Math.max(1e-6, dist[i] - dist[i - 1])));
-        return pts[i - 1].map((v, j) => v + (pts[i][j] - v) * t);
-      };
-      const total = dist[dist.length - 1];
-      for (let d0 = 0, A = at(0); d0 < total - 0.01;) {
-        const P = inBox(view, A[0], A[1]) ? P0 : FAR, STEP = P.step, THICK = P.thick;
-        let d1 = Math.min(total, d0 + P.max), B = at(d1);
-        // shorter where it climbs: about STEP m of height per piece, never under P.min m long
-        if (Math.abs(B[2] - A[2]) > STEP) { d1 = Math.min(total, d0 + Math.max(P.min, ((d1 - d0) * STEP) / Math.abs(B[2] - A[2]))); B = at(d1); }
-        const gm = at((d0 + d1) / 2)[3], E = at(Math.min(total, d1 + 0.3));
-        out.push(feat(box(A, E, P.cable), (Math.min(A[2], B[2]) - gm) * EX - THICK / 2, (Math.max(A[2], B[2]) - gm) * EX + THICK / 2, c, k, n));
-        d0 = d1; A = B;
-      }
-      // the towers (t: [lng, lat, top m, ground m, the phones' ground m]) and their cross-arm, square to the line
-      const dir = [g[0][1], g[0][0]], end = [g[g.length - 1][1], g[g.length - 1][0]];
-      for (const t of a.t) {
-        const hgt = (t[2] - (t[4] == null ? t[3] : t[4])) * EX, ex = (end[0] - dir[0]) * kx, ey = (end[1] - dir[1]) * 110540, l = Math.hypot(ex, ey) || 1;
-        const hx = ((-ey / l) * (sz.arm / 2)) / kx, hy = ((ex / l) * (sz.arm / 2)) / 110540;
-        out.push(feat(box([t[0], t[1]], null, 2.2), 0, hgt - 0.5, "#2f363c", k, n));
-        if (P0.parts && inBox(view, t[0], t[1])) out.push(feat(box([t[0] - hx, t[1] - hy], [t[0] + hx, t[1] + hy], 1.4), hgt - 1.4, hgt + 0.2, "#2f363c", k, n));
-      }
-      // chairs or cabins (c: [lng, lat, cable m above sea, m above the ground]) on their hanger
-      if (P0.parts) for (const q of a.c) {
-        if (!inBox(view, q[0], q[1])) continue;
-        const u = q[3] * EX;
-        out.push(feat(box([q[0], q[1]], null, 0.6), u - sz.hang, u, "#2f363c", k, n));
-        if (sz.cab) out.push(feat(box([q[0], q[1]], null, sz.cab), u - sz.hang - sz.cab * (a.kd === "big" ? 1.1 : 1), u - sz.hang, "#e9ecef", k, n));
-        else out.push(feat(box([q[0], q[1]], null, 2.6), u - sz.hang - 1, u - sz.hang, "#2f363c", k, n));   // a chair: the seat
-      }
+  // One lift's blocks: the cable in pieces and its towers.
+  function pieces({ c, a, k, n }) {
+    const g = a.g, z = a.z, up = a.up, mine = [];
+    if (!z || !up || g.length !== z.length) return mine;
+    const kx = Math.cos((g[0][0] * Math.PI) / 180) * 111320;
+    // the cable: cut into pieces where it has climbed or dropped P.step m, or every P.max m where it runs level
+    const pts = g.map((x, i) => [x[1], x[0], z[i], z[i] - up[i]]), dist = [0];
+    for (let i = 1; i < pts.length; i++) dist.push(dist[i - 1] + Math.hypot((pts[i][0] - pts[i - 1][0]) * kx, (pts[i][1] - pts[i - 1][1]) * 110540));
+    const at = (d) => {   // the cable [lng, lat, m above sea, ground] d metres along it
+      let i = 1;
+      while (i < pts.length - 1 && dist[i] < d) i++;
+      const t = Math.max(0, Math.min(1, (d - dist[i - 1]) / Math.max(1e-6, dist[i] - dist[i - 1])));
+      return pts[i - 1].map((v, j) => v + (pts[i][j] - v) * t);
+    };
+    const total = dist[dist.length - 1];
+    for (let d0 = 0, A = at(0); d0 < total - 0.01;) {
+      let d1 = Math.min(total, d0 + P.max), B = at(d1);
+      if (Math.abs(B[2] - A[2]) > P.step) { d1 = Math.min(total, d0 + Math.max(P.min, ((d1 - d0) * P.step) / Math.abs(B[2] - A[2]))); B = at(d1); }
+      const gm = at((d0 + d1) / 2)[3], E = at(Math.min(total, d1 + 0.3));
+      mine.push(feat(box(A, E, P.cable), (Math.min(A[2], B[2]) - gm) * EX - P.thick / 2, (Math.max(A[2], B[2]) - gm) * EX + P.thick / 2, c, k, n));
+      d0 = d1; A = B;
     }
+    // the towers (t: [lng, lat, top m, ground m, the phones' ground m])
+    for (const t of a.t || []) mine.push(feat(box([t[0], t[1]], null, 2.2), 0, (t[2] - (t[4] == null ? t[3] : t[4])) * EX - 0.5, "#2f363c", k, n));
+    return mine;
+  }
+  // How many blocks each lift takes, counted once (a lift's line doesn't change; lifts.js makes new objects when it does).
+  const counts = new WeakMap();
+  const count = (x) => { let v = counts.get(x.a); if (v == null) counts.set(x.a, (v = pieces(x).length)); return v; };
+  // The lifts to put in the air: those around the view, as many as fit in MAX (one that doesn't fit is left out and the
+  // next ones still tried). First the lifts in the middle of the screen, then the rest of it (with a margin: the
+  // phone's tilted view sees further), then those just off it; in each, the lifts already in the air first, so a
+  // small move doesn't swap lifts in and out
+  // (a second review 2026-12-19: nudging the map sent 0.33 MB again on most moves), then the nearest.
+  function pick() {
+    if (quiet() || !window.tfLiftAir) return [];
+    const view = around(), b = map ? map.getBounds() : null, zones = b ? [b.pad(-0.25), b.pad(0.5)] : [];
+    const mid = map ? map.getCenter() : null;
+    const far = (g) => (mid ? Math.min(...g.map((p) => Math.abs(p[0] - mid.lat) + Math.abs(p[1] - mid.lng))) : 0);
+    const zone = (g) => { const i = zones.findIndex((z) => g.some((p) => inBox(z, p[1], p[0]))); return i < 0 ? zones.length : i; };
+    const rank = (x) => zone(x.a.g) * 2 + (sent.has(x.a.z) ? 0 : 1);
+    const lifts = window.tfLiftAir().filter(({ a }) => a && a.g && a.z && a.g.some((p) => inBox(view, p[1], p[0]))).map((x) => [rank(x), far(x.a.g), x]).sort((p, q) => p[0] - q[0] || p[1] - q[1]).map((p) => p[2]);
+    const out = [];
+    let total = 0;
+    for (const x of lifts) { const m = count(x); if (!m || total + m > MAX) continue; total += m; out.push(x); }
+    return out;
+  }
+  function data() {
+    const lifts = pick(), out = [];
+    for (const x of lifts) out.push(...pieces(x));
+    const now = new Set(lifts.map((x) => x.a.z));
+    const changed = now.size !== sent.size || [...now].some((z) => !sent.has(z));
+    sent = now;
+    if (changed) setTimeout(() => window.dispatchEvent(new Event("tf:liftairshown")), 0);
     return JSON.stringify({ type: "FeatureCollection", features: out });
   }
+  // Whether the phone has lifts in the air now (native-map.js keeps their full line on the ground when it hasn't).
+  // z: a lift's air3d (its heights array); none: whether any lift is.
+  window.tfLiftAirShown = (z) => !quiet() && (z ? sent.has(z) : sent.size > 0);
   N.addLayer("airlifts", data);
   window.addEventListener("tf:liftair", () => N.send("airlifts"));
-  // Sent again when the view crosses NEAR or, close up, brings other lifts in (the flat map follows the native camera).
+  // Sent again when the view brings other lifts in (the flat map follows the native camera), and taken off when the
+  // phone warns that memory is short (native-map.js: tf:nativememlow), back after QUIET.
   let was = "";
-  // (the close-up box in steps of a quarter of it, so a small move sends nothing)
-  const seen = () => { const v = around(); if (!v) return "far"; const c = v.getCenter(), sy = (v.getNorth() - v.getSouth()) / 4, sx = (v.getEast() - v.getWest()) / 4; return band().z + ":" + Math.round(c.lat / sy) + ":" + Math.round(c.lng / sx); };
-  // (nothing sent where no lift hangs in the air, other sports included)
-  if (map) map.on("moveend", () => { const s = seen(); if (s !== was) { was = s; if (window.tfLiftAir && window.tfLiftAir().length) N.send("airlifts"); } });
+  // (the key is the lifts that would go now, in any order, so a move that changes which ones fit in MAX sends too)
+  const seen = () => (quiet() ? "quiet" : pick().map((x) => x.id).sort().join(","));
+  const resend = () => { const s = seen(); if (s !== was) { was = s; if (window.tfLiftAir && (window.tfLiftAir().length || sent.size)) N.send("airlifts"); } };
+  if (map) map.on("moveend", resend);
+  window.addEventListener("tf:nativememlow", () => { lowAt = Date.now(); resend(); setTimeout(resend, QUIET + 1000); });
 })();

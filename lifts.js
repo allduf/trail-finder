@@ -340,7 +340,9 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     drawnBox = map.getBounds().pad(1);
     if (map.getZoom() < 8) return;
     for (const l of lifts) {
-      if (!drawnBox.contains(l.g[0])) continue;
+      // (the whole line, not its first point: a lift whose bottom is off screen still shows, and takes taps: the web 3D
+      // map lost Peak 2 Peak's cable after a card closed, close up over Fitzsimmons Creek, 2026-12-19)
+      if (!drawnBox.intersects(l.bb || (l.bb = L.latLngBounds(l.g)))) continue;
       if (small && /^(magic_carpet|rope_tow)$/.test(l.k)) continue;
       const c = colorOf(l), sel = selected === l, st = statusOf(l);
       const sched = st.s === "scheduled", a = airOf(l), g = a ? a.g : l.g;

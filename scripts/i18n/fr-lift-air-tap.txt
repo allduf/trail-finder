@@ -1,0 +1,1 @@
+Skiing 3D: a tap on a lift in the air opens its card every time, also after a card was closed. ||| Ski en 3D : toucher une remontée dans les airs ouvre sa fiche chaque fois, même après la fermeture d'une fiche.
