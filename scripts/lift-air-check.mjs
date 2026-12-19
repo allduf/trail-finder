@@ -55,6 +55,34 @@ export function liftAirProblems() {
     if (gaps) problems.push(`zoom ${zoom}: the native cable has ${gaps} gaps between its pieces (separate blocks, not one line)`);
     if (text.length / 1200 > 260) problems.push(`zoom ${zoom}: ${Math.round(text.length / 1200)} bytes per metre of cable sent to the phone (too much)`);
   }
+  // Every tower reaches the cable on the phones (its top, from the ground they draw, within 1.5 m of the cable there).
+  for (const [id, a] of Object.entries(air)) {
+    for (const t of a.t || []) {
+      if (t.length < 5) continue;
+      let best = null;
+      for (const q of a.p) { const d = Math.hypot(q[0] - t[0], q[1] - t[1]); if (!best || d < best.d) best = { d, up: q[3] }; }
+      if (best && Math.abs(t[3] - t[4] - best.up) > 1.5 && best.d < 0.0002) { problems.push(`lift ${id}: a tower ${Math.round(t[3] - t[4])} m tall under the cable ${best.up} m up on the phones`); break; }
+    }
+  }
+  // The whole set sent to the phones close up at the busiest spot (Whistler Blackcomb's bases), at zooms 14 to 16.
+  {
+    const src2 = read("lifts.js"), cabins = new Function(src2.slice(src2.indexOf("  function cabins(p, every)"), src2.indexOf("  let airLifts = {};")) + "; return cabins;")();
+    const lifts = Object.entries(air).map(([id, a]) => ({ id, c: "#e03131", k: 1, n: "Whistler Village Gondola Upper", a: { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: cabins(a.p, +a.cabin || 0), kd: a.kind === "chair" ? "chair" : id === "32774598" ? "big" : "cabin" } }));
+    for (const zoom of [14, 15, 16]) {
+      const mpp = 100623 / 2 ** zoom, hl = (932 * mpp) / 110540, hg = (430 * mpp) / 71500, lat = 50.09, lng = -122.94;
+      const v = { contains: (p) => Math.abs(p[0] - lat) < hl && Math.abs(p[1] - lng) < hg };
+      v.pad = () => v;
+      let layer = null;
+      new Function("window", src)({ tfLeaflet: { getZoom: () => zoom, getBounds: () => v, on() {} }, tfNative: { addLayer: (k, f) => (layer = f), send() {} }, tfLiftAir: () => lifts, addEventListener() {} });
+      const mb = layer().length / 1e6;
+      if (mb > 1.8) problems.push(`zoom ${zoom}: ${mb.toFixed(2)} MB sent to the phones for Whistler Blackcomb's lifts (over 1.8 MB)`);
+    }
+  }
+  // The lift twice on the phones (alex 2026-12-19: on the ground and in the air): native-map.js thins its ground line and
+  // drops its white edge where this build draws the lifts in the air, and only there.
+  const nm = read("native-map.js");
+  if (!/const shade = open3d && Array\.isArray\(o\.air3d\) && !!nativeKeys && nativeKeys\.has\("airlifts"\)/.test(nm) || !/if \(shade && !tap\) return null/.test(nm))
+    problems.push("native-map.js no longer thins a lift's ground line under its cable in the air (the lift shows twice)");
   return problems;
 }
 

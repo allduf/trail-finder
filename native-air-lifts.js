@@ -90,6 +90,7 @@
   // Sent again when the view crosses NEAR or, close up, brings other lifts in (the flat map follows the native camera).
   let was = "";
   // (the close-up box in steps of a quarter of it, so a small move sends nothing)
-  const seen = () => { const v = around(); if (!v) return "far"; const c = v.getCenter(), s = (v.getNorth() - v.getSouth()) / 4; return band().z + ":" + Math.round(c.lat / s) + ":" + Math.round(c.lng / s); };
-  if (map) map.on("moveend", () => { const s = seen(); if (s !== was) { was = s; N.send("airlifts"); } });
+  const seen = () => { const v = around(); if (!v) return "far"; const c = v.getCenter(), sy = (v.getNorth() - v.getSouth()) / 4, sx = (v.getEast() - v.getWest()) / 4; return band().z + ":" + Math.round(c.lat / sy) + ":" + Math.round(c.lng / sx); };
+  // (nothing sent where no lift hangs in the air, other sports included)
+  if (map) map.on("moveend", () => { const s = seen(); if (s !== was) { was = s; if (window.tfLiftAir && window.tfLiftAir().length) N.send("airlifts"); } });
 })();

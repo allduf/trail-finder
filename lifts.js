@@ -325,10 +325,11 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   window.tfLiftAir = () => airDrawn;
   function draw() {
     layer.clearLayers();
-    const airWas = airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c)) : "";
+    // (k too: lines drawn again have new taps, which the blocks on the phones must carry)
+    const airWas = airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c + x.k)) : "";
     airDrawn = [];
     try { drawLifts(); } finally {
-      if ((airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c)) : "") !== airWas) window.dispatchEvent(new Event("tf:liftair"));
+      if ((airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c + x.k)) : "") !== airWas) window.dispatchEvent(new Event("tf:liftair"));
     }
   }
   function drawLifts() {

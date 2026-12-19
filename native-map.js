@@ -231,7 +231,7 @@
     const o = l.options, dot = l instanceof L.CircleMarker, lb = dot ? "" : label(l);
     const t = l.getTooltip && l.getTooltip(), tip = t ? t.getContent() : null;
     const geo = dot ? l.getLatLng() : l.getLatLngs();
-    const look = [L.stamp(l), open3d, !!nativeKeys, tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
+    const look = [L.stamp(l), open3d, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11, tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
       dot ? l.getRadius() + "," + geo.lat + "," + geo.lng : points(geo) + "," + l.getBounds().toBBoxString()].join("|");
     const was = made.get(l);
     if (was && was.look === look && was.geo === geo && was.tip === tip) return was.f;
@@ -257,7 +257,8 @@
     // A lift this build draws in the air (native-air-lifts.js, lifts.js air3d): its line on the ground is a thin, half
     // see-through line under the cable in its own colour (and dash), still taking taps, and its white edge goes (alex
     // 2026-12-19, "more a realistic line": his iPhone showed the lift twice, on the ground and in the air).
-    const shade = open3d && Array.isArray(o.air3d) && !!nativeKeys && nativeKeys.has("airlifts");
+    // (only where the native map draws the lifts in the air: from its zoom 10, the flat map's 11)
+    const shade = open3d && Array.isArray(o.air3d) && !!nativeKeys && nativeKeys.has("airlifts") && map.getZoom() >= 11;
     if (shade && !tap) return null;
     let lls = l.getLatLngs();
     if (!lls.length) return null;
