@@ -351,14 +351,21 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     else if (b.dataset.up) { if (busy || !upTo(a)) return; map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes, false, upTo(a)); }
     else if (b.dataset.finish) { map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes); }
     // While a save runs, Delete waited silently (alex 2026-12-18, Japan test: "I try to click delete on the one already
-    // downloaded and it does nothing"): the cache is shared with the save in progress, so it says why instead.
-    else if (busy) {
+    // downloaded and it does nothing"): the cache is shared with the save in progress, so it says why instead. The home
+    // area's own Wi-Fi save, which nobody started by hand, gives way instead (as Save does in saveArea).
+    else if (busy && !busy.home) {
       const col = b.closest("li") && b.closest("li").firstElementChild;   // under the area's own lines
       let note = col && col.querySelector(".off-delnote");
       if (col && !note) { note = document.createElement("span"); note.className = "warn off-delnote"; note.setAttribute("role", "status"); note.style.display = "block"; col.append(note); }
       if (note) note.textContent = tr("Stop the save above first (or wait until it says Saved), then delete this one.");
     }
-    else if (confirm(a.home ? `Delete the saved map of ${a.name}? Keep my home area saved on Wi-Fi turns off.` : `Delete the saved map of ${a.name}?`)) { if (a.home) homeSet(false); b.disabled = true; await remove(a, areas); renderList(); estimate(); tell(a.name); }   // tell: native-offline.js drops its copy too
+    else if (confirm(a.home ? `Delete the saved map of ${a.name}? Keep my home area saved on Wi-Fi turns off.` : `Delete the saved map of ${a.name}?`)) {
+      if (a.home) homeSet(false);
+      b.disabled = true;
+      if (busy && busy.home) { busy.stop = true; for (let i = 0; busy && i < 150; i++) await new Promise((r) => setTimeout(r, 200)); }
+      const now = load();   // the home save may have rewritten the list while it stopped
+      await remove(now.find((x) => x.id === a.id) || a, now); renderList(); estimate(); tell(a.name);
+    }   // tell: native-offline.js drops its copy too
   });
 
   // ---------- saving ----------
@@ -1109,6 +1116,9 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     if (sel && sel.value === "topo") contourForce(true);
     // On Satellite with an area saved on it: Satellite stays, drawn from the saved summer photos (tfBackup).
     // (anywhere: the area's photos show once the map is moved there, and nothing checks again on a move)
+    // On Winter with a Skiing area saved here: Winter stays, drawn from its saved photos (alex 2026-12-18, airplane mode
+    // at Niseko: "It did not open in winter mode", while tapping Winter in Layers then worked).
+    if (sel && sel.value === "winter" && styleOk("winter")) return;
     if (sel && /^sat/.test(sel.value) && hasPhotos() && (sportNow() !== "ski" || load().some((a) => sportOf(a) === "ski"))) return;
     if (sel && sel.value !== "vector") { wasBase = sel.value; wasSport = atStart ? null : sportNow(); window.tfSetBasemap("vector", false); }
   }

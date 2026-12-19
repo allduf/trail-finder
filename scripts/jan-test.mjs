@@ -275,8 +275,19 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
 // delete on the one already downloaded and it does nothing"). It did nothing silently; now it says why, on that area.
 {
   const O = readFileSync(new URL("../offline.js", import.meta.url), "utf8");
-  ok(/else if \(busy\) \{[\s\S]{0,400}off-delnote[\s\S]{0,400}Stop the save above first/.test(O), "Delete during a save says why");
+  ok(/else if \(busy && !busy\.home\) \{[\s\S]{0,500}off-delnote[\s\S]{0,400}Stop the save above first/.test(O), "Delete during a save says why");
   ok(!/else if \(!busy && confirm\(/.test(O), "Delete no longer ignored silently during a save");
+  // The home area's own Wi-Fi save (not started by hand) gives way to Delete, as it does to Save (code review 2026-12-19).
+  ok(/if \(busy && busy\.home\) \{ busy\.stop = true;[^\n]*\n[^\n]*const now = load\(\)[^\n]*\n[^\n]*remove\(now\.find\(\(x\) => x\.id === a\.id\)/.test(O), "Delete stops the home area's Wi-Fi save, then deletes");
+  // Opened with no signal at a saved Skiing area, the map stayed on Map instead of Winter (alex 2026-12-18, Niseko:
+  // "It did not open in winter mode").
+  const go = (O.match(/function goOffline\(atStart\) \{[\s\S]*?\n  \}/) || [""])[0];
+  ok(/sel\.value === "winter" && styleOk\("winter"\)\) return;/.test(go) && go.indexOf('styleOk("winter")') < go.indexOf('tfSetBasemap("vector"'), "No signal at a saved Skiing area keeps Winter");
+  // "Works with no signal" showed while the phone's own copy (what the map draws with no signal) was still saving
+  // (alex 2026-12-18, airplane mode minutes after "Saved": black squares, blurry Winter photos).
+  const NO = readFileSync(new URL("../native-offline.js", import.meta.url), "utf8");
+  ok(/wait = !!\(p && !p\.saved\)[\s\S]{0,120}ok\.hidden = wait/.test(NO) && /Not ready for no signal yet/.test(NO), "Works with no signal waits for the phone's copy");
+  ok(/if \(!synced && list\.children\.length\) later\(0\)/.test(NO), "Offline maps asks the phone's copies as soon as the list opens");
 }
 
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
