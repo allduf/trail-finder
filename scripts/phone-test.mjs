@@ -5899,10 +5899,15 @@ async function usagePrivateCheck() {
 // phone and computer size: no script error, and every Overview section shows its numbers.
 async function usagePageCheck() {
   const now = Date.now(), at = (h) => new Date(now - h * 36e5).toISOString(), day = (h) => at(h).slice(0, 10);
+  // First visits on last week's Tuesday and Wednesday (UTC weeks, as usage.html's weekOf counts them), so the three phones
+  // always share one "Came back later" week. They were 150, 140 and 130 h ago, which split across two weeks from Saturday
+  // about 06:00 UTC to Monday: every PR's phone test went red on 2026-12-19 with "Week of Dec 14 1".
+  const wk0 = new Date(now); wk0.setUTCHours(0, 0, 0, 0); wk0.setUTCDate(wk0.getUTCDate() - ((wk0.getUTCDay() + 6) % 7) - 7);
+  const first = (i) => (now - (wk0.getTime() + 36 * 36e5 + i * 10 * 36e5)) / 36e5;   // hours ago: Tuesday 12:00 UTC, then 10 h apart
   const devs = [["dev-aaaa-1", "Tester one", "iOS 18.5 · iPhone16,2", "430x932"], ["dev-bbbb-2", "", "Android 14 · Pixel 8", "412x915"], ["dev-cccc-3", "", "Web · Chrome on Windows", "1440x900"]];
   const report = [];
   devs.forEach(([device, label, os, screen], i) => {
-    for (const h of [150 - i * 10, 30 + i]) {
+    for (const h of [first(i), 30 + i]) {
       const session = `${device}-${h}`, row = (dh, kind, what, ms = 0) => report.push({ device, label, os, screen, session, at: at(h - dh), page: "index", kind, what, ms });
       row(0, "open", "mtb"); row(0.01, "speed", "map", 900); row(0.02, "tap", "#layersBtn"); row(0.03, "search", "Trail name:half nelson", i);
       row(0.04, "pick", "Trail name"); row(0.05, "speed", "ride battery", 85); row(0.06, "error", "Something went wrong"); row(0.1, "end", "", 300e3);
@@ -5911,7 +5916,7 @@ async function usagePageCheck() {
   report.sort((a, b) => (a.at < b.at ? -1 : 1));
   const F = {
     report, roster: [],
-    devices: devs.map(([device, label, os, screen], i) => ({ device, label, os, screen, first_seen: at(150 - i * 10), last_seen: at(30) })),
+    devices: devs.map(([device, label, os, screen], i) => ({ device, label, os, screen, first_seen: at(first(i)), last_seen: at(30) })),
     kinds: [{ device: "dev-aaaa-1", kind: "app", days_used: 2, last_day: day(30) }, { device: "dev-bbbb-2", kind: "phone", days_used: 2, last_day: day(31) }, { device: "dev-cccc-3", kind: "computer", days_used: 2, last_day: day(32) }],
     limits: { db_bytes: 30e6, events: 5000, events_bytes: 2e6, photo: [{ day: day(0), kind: "ask", n: 3 }, { day: day(0), kind: "vision", n: 30 }, { day: day(30), kind: "ai", n: 10 }] },   // Google searches at their limit: a "Needs you" line
   };
