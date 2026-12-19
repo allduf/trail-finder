@@ -1,0 +1,103 @@
+{
+ "builtAt": "2026-12-19T20:25:56Z",
+ "reports": {
+  "pmsc": {
+   "url": "https://www.sledwhistler.com/grooming-report",
+   "fetchedAt": "2026-12-19T20:25:56Z",
+   "text": "Today: Grooming has started. We're open for the 2026/27 season.\nOpen trails: 8 of 13\nGroomed in the last 24 h: 9.4 km\nLast groomed: December 18\nBrandywine Bowl: 6 of 7 trails open (10.7 km)\nChocolate Bowl: 0 of 4 trails open (8.92 km)",
+   "date": "",
+   "changedAt": "2026-12-19T04:25:04Z",
+   "z": {
+    "today": "Grooming has started. We're open for the 2026/27 season.",
+    "open": 8,
+    "total": 13,
+    "groomed24km": 9.4,
+    "last": "December 18",
+    "zones": [
+     {
+      "n": "Brandywine Bowl",
+      "km": 10.7,
+      "open": 6,
+      "total": 7,
+      "trails": [
+       {
+        "n": "BB1 Main",
+        "km": 6.13,
+        "st": "Open",
+        "last": "Today"
+       },
+       {
+        "n": "BB2 Big Rock",
+        "km": 0.78,
+        "st": "Open",
+        "last": "Today"
+       },
+       {
+        "n": "BB3 Upper Meadows",
+        "km": 0.61,
+        "st": "Open",
+        "last": "36 weeks ago"
+       },
+       {
+        "n": "BB4 Skiers Drop Off",
+        "km": 0.62,
+        "st": "Open",
+        "last": "36 weeks ago"
+       },
+       {
+        "n": "BB7 Race Track",
+        "km": 0.82,
+        "st": "Closed",
+        "last": "Not groomed this season"
+       },
+       {
+        "n": "BB8 Lookout",
+        "km": 0.58,
+        "st": "Open",
+        "last": "43 weeks ago"
+       },
+       {
+        "n": "BB9 Ridge Line",
+        "km": 1.16,
+        "st": "Open",
+        "last": "43 weeks ago"
+       }
+      ]
+     },
+     {
+      "n": "Chocolate Bowl",
+      "km": 8.92,
+      "open": 0,
+      "total": 4,
+      "trails": [
+       {
+        "n": "CB1 Main",
+        "km": 5.6,
+        "st": "Closed",
+        "last": "Not groomed this season"
+       },
+       {
+        "n": "CB2 Rescue Cache",
+        "km": 1.2,
+        "st": "Closed",
+        "last": "Not groomed this season"
+       },
+       {
+        "n": "CB3 CB Entrance",
+        "km": 0.62,
+        "st": "Closed",
+        "last": "Not groomed this season"
+       },
+       {
+        "n": "CB4 Chocolate Bowl",
+        "km": 1.5,
+        "st": "Closed",
+        "last": "Not groomed this season"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}
