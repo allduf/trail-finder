@@ -285,12 +285,18 @@
 
   let timer = 0, laidNative = false;
   const soon = () => { if (!timer) timer = setTimeout(run, 30); };
+  // Layers come and go in bursts (a sport's files coming in, a pan bringing a square of pins): laid out once the burst
+  // has settled for 80 ms, and never more than 300 ms after its first change. Each layout reads every pin's place from the
+  // page, which makes the browser work out the whole page's layout: Skiing's start ran it 10 times (0.69 s with the
+  // processor 4x slower, 2026-12-19, the daily report's slow "App ready"); now about half that work.
+  let since = 0;
+  const churn = () => { const n = performance.now(); if (!timer) since = n; clearTimeout(timer); timer = setTimeout(run, n - since > 300 ? 0 : 80); };
   map.on("zoomstart", () => { fan = new Set(); });
   map.on("zoomend viewreset moveend resize", soon);
   map.on("layeradd layerremove", (e) => {
     const l = e.layer;
     if (!l || !l.options || l.options.tfGroupPin || !(l instanceof L.Marker || isDot(l))) return;
-    soon();
+    churn();
     if (e.type === "layeradd" && !l._tfMoveOn) { l._tfMoveOn = true; l.on("move", soon); }   // a pin moved in place (setLatLng)
   });
   // A sport picked or a Layers switch (panes shown or hidden with no layer change).
