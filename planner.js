@@ -1929,7 +1929,10 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
       const entry = { ...e, id: Date.now().toString(36), at: new Date().toISOString(), name: String(e.name || "Shared route").slice(0, 120), shared: true };
       setSaved([entry, ...savedList()]);
       setTimeout(() => openSaved(entry), 600);
-      setTimeout(() => flash(`"${entry.name}" was shared with you. It's in Saved.`, false), 1500);
+      // Never over a warning still on the bar: with the park reports in at that moment, "Left out, closed (...)" was
+      // replaced at once by this line (phone check of PR 1420, 2026-12-18). It waits for the warning to go.
+      const say = () => (note && noteWarn ? setTimeout(say, 1000) : flash(`"${entry.name}" was shared with you. It's in Saved.`, false));
+      setTimeout(say, 1500);
     } catch { setTimeout(() => flash("That shared route link is broken."), 1000); }
   })();
   $("planFind").addEventListener("click", () => setFind(true));
