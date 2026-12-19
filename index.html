@@ -2309,9 +2309,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (/^osm/.test(key)) opt.className = "base-calm";
     // Winter: Esri's summer photo under a square shows only once that square's winter photo has come (or isn't there),
     // never green summer first (alex's recordings 2026-12-18: the summer map for about a second before Winter in Skiing).
-    const held = key === "winter" ? winterHold() : null;
-    const layer = key === "sat" || key === "sathybrid" || key === "winter" ? new EsriDeep(url, { ...opt, backup: key !== "winter", hold: held && held.wait }) : L.tileLayer(url, opt);
-    if (key === "winter") return L.layerGroup([layer, winterPhotos(held.done)]);
+    const snow = key === "winter" ? winterPhotos() : null;
+    const layer = key === "sat" || key === "sathybrid" || key === "winter" ? new EsriDeep(url, { ...opt, backup: key !== "winter", hold: snow && winterHold(snow) }) : L.tileLayer(url, opt);
+    if (key === "winter") return L.layerGroup([layer, snow]);
     if (key === "sat") return L.layerGroup([layer, summerPhotos()]);
     if (key !== "sathybrid") return layer;
     const names = await liveBase("names");
@@ -2369,20 +2369,18 @@ body.sport-alt #rideMapBtn { display: none !important; }
   window.tfAdvNight = () => !!(advLayer && map.hasLayer(advLayer) && advNight);
   // Skiing's Winter map style: last winter's photos drawn by the 3D map's workers (map3d.js tfWinterTile), zooms 6 to
   // 16 (sharper close-ups from 15), enlarged past that. See-through where there are none, so the summer photo shows.
-  function winterPhotos(onTile) { return photoGrid((z, x, y, s) => window.tfWinterTile ? window.tfWinterTile(z, x, y, s) : Promise.resolve(null), { maxNativeZoom: 16, onTile }); }
-  // Which winter squares have come (done), and a wait for one (wait): by the winter photo's own square (zoom 16 at most),
-  // at most WINTER_HOLD_MS so a slow or missing winter photo never leaves a hole.
+  function winterPhotos() { return photoGrid((z, x, y, s) => window.tfWinterTile ? window.tfWinterTile(z, x, y, s) : Promise.resolve(null), { maxNativeZoom: 16 }); }
+  // A wait for the winter photo over a square (by the photo's own square, zoom 16 at most), read from the winter layer
+  // itself: none when it's already there, else until it comes, at most WINTER_HOLD_MS so a slow or missing winter photo
+  // never leaves a hole.
   const WINTER_HOLD_MS = 2500;
-  function winterHold() {
-    const seen = new Set(), waits = new Map();
-    const key = (z, x, y) => { const k = Math.max(0, z - 16); return `${z - k}/${x >> k}/${y >> k}`; };
-    return {
-      done(z, x, y) { const k = key(z, x, y); seen.add(k); if (seen.size > 4000) seen.clear(); const w = waits.get(k); if (w) { waits.delete(k); w.forEach((f) => f()); } },
-      wait(z, x, y) {
-        const k = key(z, x, y);
-        if (seen.has(k)) return null;
-        return new Promise((ok) => { const l = waits.get(k) || []; l.push(ok); waits.set(k, l); setTimeout(ok, WINTER_HOLD_MS); });
-      },
+  function winterHold(grid) {
+    const waits = new Map();
+    grid.on("tileload tileerror", (e) => { const k = grid._tileCoordsToKey(e.coords), l = waits.get(k); if (l) { waits.delete(k); l.forEach((f) => f()); } });
+    return (z, x, y) => {
+      const n = Math.max(0, z - 16), k = `${x >> n}:${y >> n}:${z - n}`, t = grid._tiles && grid._tiles[k];
+      if (t && t.loaded) return null;
+      return new Promise((ok) => { const l = waits.get(k) || []; l.push(ok); waits.set(k, l); setTimeout(ok, WINTER_HOLD_MS); });
     };
   }
   // Summer and Satellite styles over the Sea to Sky: the late-summer mountains (map3d.js tfSummerTile, alex 2026-11-09:
@@ -2400,7 +2398,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
         get(c.z, c.x, c.y, ac.signal)
           .then((bmp) => { if (bmp) { cv.getContext("2d").drawImage(bmp, 0, 0, 256, 256); try { bmp.close(); } catch {} } })
           .catch(() => {})
-          .then(() => { done(null, cv); if (o && o.onTile) o.onTile(c.z, c.x, c.y); });
+          .then(() => done(null, cv));
         return cv;
       },
     }))({ maxZoom: 22, ...FAST_TILES, ...o });
@@ -2490,9 +2488,10 @@ body.sport-alt #rideMapBtn { display: none !important; }
       const box = document.createElement("div"), img = document.createElement("img");
       box.style.overflow = "hidden"; img.alt = ""; img.setAttribute("role", "presentation");
       box.append(img);
-      // Winter: hidden until this square's winter photo has come (winterHold above).
+      // Winter: hidden until this square's winter photo has come (winterHold above), and only then counted as loaded, so
+      // the map keeps the squares it had (the zoom before) until these can show.
       const hold = this.options.hold && this.options.hold(c.z, c.x, c.y);
-      if (hold) { box.style.visibility = "hidden"; hold.then(() => { box.style.visibility = ""; }); }
+      if (hold) { box.style.visibility = "hidden"; const d0 = done; done = (err, el) => hold.then(() => { box.style.visibility = ""; d0(err, el); }); }
       const size = this.getTileSize().x;
       const show = (z, x, y, url) => {
         const k = 2 ** (c.z - z), s = size * k;
