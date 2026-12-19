@@ -2476,12 +2476,15 @@
   let fillWorkers = null, fillNext = 0, fillId = 0;
   const fillWaiting = new Map();
   // sharp: zooms 11-14 inside the sharpened squares, from the zoom-15 sharpened photos (see SHARP_MID).
-  const fillTile = (z, x, y, whole, abort, site, sharp) => new Promise((ok, no) => {
+  const fillStart = () => {
     if (!fillWorkers) fillWorkers = [0, 1].map(() => {
       const w = new Worker("winter-fill.js?v=4230");
       w.onmessage = ({ data: m }) => { const job = fillWaiting.get(m.id); if (!job) return drop(m.data); fillWaiting.delete(m.id); if (m.err) job.no(new Error(m.err)); else job.ok(m); };
       return w;
     });
+  };
+  const fillTile = (z, x, y, whole, abort, site, sharp) => new Promise((ok, no) => {
+    fillStart();
     const id = ++fillId, w = fillWorkers[fillNext++ % fillWorkers.length];
     fillWaiting.set(id, { ok, no });
     abort.signal.addEventListener("abort", () => {   // scrolled away before it came
@@ -2692,8 +2695,19 @@
     drop(wide); drop(own);
     return createImageBitmap(cv);
   };
+  // Skiing: the Winter lists are asked for as soon as this script runs (and on a switch to Skiing), while the page
+  // still sets up, so the first Winter photos don't wait for them (alex's pick 2026-12-18, "Load Winter sooner").
+  const warmWinter = () => {
+    if (!document.body.classList.contains("sport-ski")) return;
+    for (const f of [loadWinterBlocks, loadR2, loadSharp]) { try { const p = f(); if (p && p.catch) p.catch(() => {}); } catch {} }
+  };
+  window.addEventListener("tf:sport", (e) => { if (e.detail === "ski") warmWinter(); });
+  setTimeout(warmWinter, 0);
   const winterOwnTile = async (z, x, y, signal, native = false) => {
     if (z < 6) return null;
+    // The sharpened lists and the photo workers start now too, not after the first lists came (Winter sooner, alex's
+    // pick 2026-12-18: the flat Winter map waited for four steps one after the other, ~1.9 s for its first photos).
+    if (!native) { loadSharp().catch(() => {}); fillStart(); }
     const [have] = await Promise.all([loadWinterBlocks(), loadR2()]);   // both small; asked together, not one after the other
     if (!anyWinter(have, z, x, y)) {
       // A sharpened-only square: zooms 11-15 as they are, closer in the zoom-15 tile cut and enlarged. Not for the
