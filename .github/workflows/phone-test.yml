@@ -51,6 +51,8 @@ jobs:
         run: node scripts/fr-desc.mjs
       - name: Snowmobile club pins sit on a trail or forest road (scripts/sled-pins-check.mjs)
         run: node scripts/sled-pins-check.mjs
+      - name: Club grooming pages are read zone by zone, trail by trail (scripts/groom-zones-check.mjs)
+        run: node scripts/groom-zones-check.mjs
       - name: MTB bug hunt pass 5, the checks that need no browser (scripts/mtb5/*.test.mjs)
         # Closed trails in loam alerts, the new-trails feed, ride numbers across a Pause, zone boxes, the data jobs
         # (alex's Friday bug hunt, 2026-12-18).

@@ -22,7 +22,7 @@
           "lat": 50.06097,
           "lon": -123.11351,
           "radiusKm": 20,
-          "note": "Booth at the trailhead at the end of the parking lot, at the Callaghan Valley turn-off on Hwy 99. About 26 km of club trails (club's conditions page, 2026-12)."
+          "note": "Booth at the trailhead at the end of the parking lot, at the Callaghan Valley turn-off on Hwy 99. About 26 km of club trails (club's conditions page, 2026-12). The club monitors FRS/GMRS radio channel 16 (462.575 MHz) at the booth; it isn't marine channel 16 (club's Maps and Safety page, 2026-12)."
         }
       ],
       "pass": "Day trail pass $30 + GST per sled (buy online or pay at the booth; $5 off with another BCSF club card; passengers need a pass but ride free; under-16s with a parent free). Season pass $300 + GST per person, BCSF membership included, online only (2026/27).",
@@ -41,6 +41,10 @@
         {
           "url": "https://www.sledwhistler.com/maps-safety",
           "label": "Maps and safety"
+        },
+        {
+          "url": "https://www.sledwhistler.com/docs/pmsc-full-area-map.pdf",
+          "label": "Full area map (PDF)"
         },
         {
           "url": "https://www.sitesandtrailsbc.ca/search/search-result.aspx?site=REC6902&type=Trail",
@@ -64,7 +68,7 @@
           "label": "Buy a season pass"
         }
       ],
-      "passAt": "2026-12-13",
+      "passAt": "2026-12-19",
       "passUrl": "https://www.sledwhistler.com/tickets-passes"
     },
     {
