@@ -5908,11 +5908,23 @@ async function offlineWinterCheck() {
       await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.waitForFunction(() => window.tfLeaflet && document.body.classList.contains("sport-ski") && window.tfOfflineStyleOk, null, { timeout: 20_000 });
       await page.waitForTimeout(2000);
-      await page.evaluate(() => { window.tfLeaflet.setView([42.86, 140.70], 12); });
-      await page.waitForFunction((w) => document.getElementById("basemap").value === w, want, { timeout: 5000 }).catch(() => {});
+      await page.evaluate(() => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [140.70, 42.86], zoom: 11 }); else window.tfLeaflet.setView([42.86, 140.70], 12, { animate: false }); });
+      await page.waitForFunction((w) => document.getElementById("basemap").value === w, want, { timeout: 15_000 }).catch(() => {});
       await page.waitForTimeout(500);
       const got = await page.evaluate(() => document.getElementById("basemap").value);
       if (got !== want) problems.push(`Skiing with no signal over an area saved in ${sport === "ski" ? "Skiing" : "Mountain biking"} shows "${got}", not "${want}"`);
+      if (sport !== "ski" || got !== want) continue;
+      // Away from every saved Skiing area Winter has nothing kept: the saved map; back over it, Winter again. A Map picked
+      // by hand there stays Map on the next move.
+      const at = async (ll, w) => { await page.evaluate((c) => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [c[1], c[0]], zoom: 11 }); else window.tfLeaflet.setView(c, 12, { animate: false }); }, ll); await page.waitForFunction((x) => document.getElementById("basemap").value === x, w, { timeout: 15_000 }).catch(() => {}); await page.waitForTimeout(1200); return page.evaluate(() => document.getElementById("basemap").value); };
+      const away = await at([43.40, 141.30], "vector");
+      if (away !== "vector") problems.push(`Skiing with no signal away from the saved Skiing area shows "${away}", not the saved map`);
+      const back = await at([42.85, 140.72], "winter");
+      if (back !== "winter") problems.push(`Skiing with no signal back over the saved Skiing area shows "${back}", not Winter`);
+      await page.evaluate(() => { const sel = document.getElementById("basemap"); sel.value = "vector"; sel.dispatchEvent(new Event("change")); });
+      await page.waitForTimeout(1500);
+      const kept = await at([42.87, 140.69], "vector");
+      if (kept !== "vector") problems.push(`Map picked by hand with no signal changed to "${kept}" on the next move`);
     } finally { await p.ctx.close().catch(() => {}); }
   }
   results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: !problems.length, note: problems.join(" · "), shot: "" });
