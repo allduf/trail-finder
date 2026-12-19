@@ -275,11 +275,13 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
 // delete on the one already downloaded and it does nothing"). It did nothing silently; now it says why, on that area.
 {
   const O = readFileSync(new URL("../offline.js", import.meta.url), "utf8");
-  ok(/else if \(busy && !busy\.home\) \{[^}]*delNote\(b\)/.test(O) && /function delNote\(b\)[\s\S]{0,500}off-delnote[\s\S]{0,400}Stop the save above first/.test(O), "Delete during a save says why");
+  ok(/else if \(busy\) delNote\(b\);/.test(O) && /function delNote\(b\)[\s\S]{0,500}off-delnote[\s\S]{0,400}Stop the save above first/.test(O), "Delete during a save says why");
   ok(!/else if \(!busy && confirm\(/.test(O), "Delete no longer ignored silently during a save");
-  // The home area's own Wi-Fi save (not started by hand) gives way to Delete, as it does to Save (code review 2026-12-19).
-  ok(/if \(busy && busy\.home\) \{ busy\.stop = true;[^\n]*\n\s*if \(busy\) \{[^}]*delNote\(b\);\s*return;\s*\}\s*if \(a\.home\) homeSet\(false\);[^\n]*\n[^\n]*const now = load\(\)[^\n]*\n[^\n]*remove\(now\.find\(\(x\) => x\.id === a\.id\)/.test(O), "Delete stops the home area's Wi-Fi save, then deletes (never while it still writes, home switch kept until then)");
+  // Every save, the home area's Wi-Fi one too, shows above with its own Stop: the note is true for each (review 2026-12-19:
+  // stopping a save from Delete cut short saves started by hand).
+  ok(!/busy\.home\) \{ busy\.stop = true; for/.test(O.slice(O.indexOf("[data-list]\").addEventListener"), O.indexOf("[data-list]\").addEventListener") + 3000)), "Delete never stops a save by itself");
   ok(/if \(!synced && !saving && list\.children\.length\) later\(0\)/.test(readFileSync(new URL("../native-offline.js", import.meta.url), "utf8")), "No early phone-copy sync while a save runs");
+  ok(/if \(!saving \|\| d\.name === saving\) \{ saving = null;/.test(readFileSync(new URL("../native-offline.js", import.meta.url), "utf8")), "Only the end of that same save lets the phone copy sync");
   // Opened with no signal at a saved Skiing area, the map stayed on Map instead of Winter (alex 2026-12-18, Niseko:
   // "It did not open in winter mode").
   const go = (O.match(/function goOffline\(atStart\) \{[\s\S]*?\n  \}/) || [""])[0];

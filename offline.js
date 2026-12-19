@@ -358,23 +358,10 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     else if (b.dataset.up) { if (busy || !upTo(a)) return; map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes, false, upTo(a)); }
     else if (b.dataset.finish) { map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes); }
     // While a save runs, Delete waited silently (alex 2026-12-18, Japan test: "I try to click delete on the one already
-    // downloaded and it does nothing"): the cache is shared with the save in progress, so it says why instead. The home
-    // area's own Wi-Fi save, which nobody started by hand, gives way instead (as Save does in saveArea).
-    else if (busy && !busy.home) {
-      delNote(b);
-    }
-    else if (confirm(a.home ? `Delete the saved map of ${a.name}? Keep my home area saved on Wi-Fi turns off.` : `Delete the saved map of ${a.name}?`)) {
-      b.disabled = true;
-      if (busy && busy.home) { busy.stop = true; for (let i = 0; busy && i < 300; i++) await new Promise((r) => setTimeout(r, 200)); }
-      if (busy) {   // still stopping after a minute (a retry wait), or another save began: nothing deleted under it
-        b.disabled = false;
-        delNote(b);
-        return;
-      }
-      if (a.home) homeSet(false);
-      const now = load();   // the home save may have rewritten the list while it stopped
-      await remove(now.find((x) => x.id === a.id) || a, now); renderList(); estimate(); tell(a.name);
-    }   // tell: native-offline.js drops its copy too
+    // downloaded and it does nothing"): the cache is shared with the save in progress (the home area's Wi-Fi save too,
+    // which shows above with its own Stop), so it says why instead.
+    else if (busy) delNote(b);
+    else if (confirm(a.home ? `Delete the saved map of ${a.name}? Keep my home area saved on Wi-Fi turns off.` : `Delete the saved map of ${a.name}?`)) { if (a.home) homeSet(false); b.disabled = true; await remove(a, areas); renderList(); estimate(); tell(a.name); }   // tell: native-offline.js drops its copy too
   });
 
   // ---------- saving ----------
@@ -1118,7 +1105,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   window.tfOfflineStyleOk = styleOk;
   // setBasemap, once its pick applies: the style asked for (shown as the saved map for now) comes back with the signal;
   // null: a style picked with no signal that draws stays then.
-  let handPick = false;   // a style picked by hand with no signal: no move changes it
+  let handPick = false;   // a style picked by hand with no signal: no move brings another back (until a sport change)
   window.tfOfflineWant = (key) => { if (navigator.onLine) return; if (key) { wasBase = key; wasSport = sportNow(); } else { wasBase = null; handPick = true; } };
   function goOffline(atStart) {
     if (!load().length || !window.tfSetBasemap) return;
@@ -1148,16 +1135,17 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // map leaves every area saved in Skiing (its photos aren't kept there). A style picked by hand stays.
   function styleBack() {
     const sel = document.getElementById("basemap");
-    if (navigator.onLine || handPick || !sel || !window.tfSetBasemap) return;
+    if (navigator.onLine || !sel || !window.tfSetBasemap) return;
     if (sel.value === "winter" && !styleOk("winter")) { wasBase = "winter"; wasSport = sportNow(); window.tfSetBasemap("vector", false); return; }
-    if (sel.value !== "vector") return;
-    const k = wasBase && !(wasSport && wasSport !== sportNow()) ? wasBase : window.tfSavedBase ? window.tfSavedBase() : null;
+    if (handPick || sel.value !== "vector") return;
+    const k = wasBase && wasSport === sportNow() ? wasBase : window.tfSavedBase ? window.tfSavedBase() : null;
     if (!k || !/^(sat|winter$)/.test(k) || !styleOk(k)) return;
     wasBase = null; window.tfSetBasemap(k, false);
   }
   // The 3D map's own moves too: it catches up with a move of the flat one later (cold start at Niseko, 2026-12-19 review).
   const styleWatch3d = () => { const gl = window.trailMap3d; if (gl && gl.on && !gl._tfOffStyle) { gl._tfOffStyle = true; gl.on("moveend", styleBack); } };
   map.on("moveend", () => { styleWatch3d(); styleBack(); });
+  window.addEventListener("tf:sport", () => { handPick = false; });   // a pick lasts until another sport is picked
   if (!navigator.onLine) { goOffline(true); setTimeout(() => { styleWatch3d(); styleBack(); }, 1500); }
   window.addEventListener("offline", () => { goOffline(); estimate(); noteHere(); });
   window.addEventListener("online", () => { goOnline(); estimate(); noteHere(); });

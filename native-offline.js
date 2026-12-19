@@ -99,8 +99,12 @@
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(sync, ms); };
   if (TrailMap.addListener) TrailMap.addListener("offlinePacks", (r) => { packs = (r && r.areas) || {}; paint(); });
   // A save done (saved or missing some files) or an area deleted: the copy follows. Not while a save runs.
-  let saving = false;
-  window.addEventListener("tf:offline", (e) => { saving = !!(e.detail && e.detail.state === "saving"); if (!saving) later(2000); });
+  let saving = null;   // the name of the area being saved (an event about another area doesn't end it)
+  window.addEventListener("tf:offline", (e) => {
+    const d = e.detail || {};
+    if (d.state === "saving") { saving = d.name || saving || "?"; return; }
+    if (!saving || d.name === saving) { saving = null; later(2000); }
+  });
   window.addEventListener("online", () => later(5000));
   window.addEventListener("tf:admin", () => later(2000));
   later(30000);   // once the app has settled, so opening it stays as quick as before
