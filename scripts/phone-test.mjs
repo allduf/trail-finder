@@ -7011,10 +7011,27 @@ async function appBuild(kind, desk = false) {
       // Low power 3D, 2026-12-08: hill shading over native 3D's heights froze the Android app (MTB, Battery Saver on).
       // iPhones get it again since alex 2026-12-18 ("see more the terrain contrast"); Android must not.
       await check("no hill shading goes to Android's native 3D", async () => {
-        const all = await ev(() => (window.__tm.layers || []).filter((x) => x.key === "drawn").map((x) => x.data));
-        if (!all.length) throw new Error("no drawn style went to the phone's 3D map");
-        const shaded = await ev((ds) => ds.some((d) => { const j = JSON.parse(d || "{}"); return Object.values(j).some((v) => v && v.layers && v.layers.some((l) => l.type === "hillshade")); }), all);
-        if (shaded) throw new Error("hill shading went to the Android 3D map: it froze the Android app with Battery Saver on");
+        if (await ev(() => window.__tm.screen)) { await back(); await wait(1200); }
+        await ev(() => localStorage.setItem("tf-admin", "1"));
+        await sport("moto");   // ADV topo carries its own shading (adv-map.js), so a style with it goes to the phone
+        await until(() => document.body.classList.contains("sport-moto"), null, 15_000).catch(() => {});
+        await ev(() => window.tfSetBasemap("advtopo"));
+        await until(() => !!(window.tfAdvMap && window.tfAdvMap.style), null, 15_000).catch(() => {});
+        const n0 = await opens(), l0 = await ev(() => (window.__tm.layers || []).length);
+        try {
+          await tap3d();
+          await until((c) => window.__tm.opens.length > c, n0, 5000).catch(() => {});
+          await wait(1500);
+          // The open's own style and any sent right after it.
+          const all = await ev(([n, l]) => [...window.__tm.opens.slice(n).map((o) => o.drawn), ...(window.__tm.layers || []).slice(l).filter((x) => x.key === "drawn").map((x) => x.data)].filter(Boolean), [n0, l0]);
+          if (!all.length) throw new Error("no drawn style went to the phone's 3D map in Moto");
+          const shaded = await ev((ds) => ds.some((d) => { const j = JSON.parse(d || "{}"); return Object.values(j).some((v) => v && v.layers && v.layers.some((l) => l.type === "hillshade")); }), all);
+          if (shaded) throw new Error("hill shading went to the Android 3D map: it froze the Android app with Battery Saver on");
+        } finally {
+          if (await ev(() => window.__tm.screen)) { await back(); await wait(1200); }
+          await ev(() => window.tfSetBasemap && window.tfSetBasemap("osm")).catch(() => {});
+          await sport("ski").catch(() => {});
+        }
       });
       // A fresh install with avalanche on: the build says it draws ground and avalanche, so native 3D opens, not the
       // web 3D map (side-by-side test 2026-11-22: Skiing on alex's Android opened the web 3D map every time).
