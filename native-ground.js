@@ -35,12 +35,28 @@
     for (const g of Object.values(reg())) if (g.key && isOn(g)) { try { const k = g.key(); if (k) out.push(k.t ? { ...k, t: tr(k.t) } : k); } catch {} }
     return out;
   }
+  // A new version makes the native map drop that layer's pictures and paint them all again. The snow forecast and new
+  // snow get a new version every few seconds while their points come in after a move (Open-Meteo, a few hundred a
+  // minute), so in a tilted view the repaint never caught up and the layer slid away to the horizon and was gone (alex's
+  // recording 2026-12-18, Niseko, 2-day snow forecast). Those layers now take a new version at most every VER_HOLD ms;
+  // new pictures meanwhile are painted from the newest numbers all the same. Avalanche is never held (its card and
+  // stripes change together), nor a layer just turned on.
+  const VER_HOLD = 20000, held = new Map();   // id -> [version sent, when]
+  let holdT = 0;
+  function verOf(id, g, v) {
+    if (id === "avy" || g.keep) return v;
+    const h = held.get(id), now = Date.now();
+    if (!h || h[0] === v) { if (!h) held.set(id, [v, now]); return v; }
+    if (now - h[1] >= VER_HOLD) { held.set(id, [v, now]); return v; }
+    if (!holdT) holdT = setTimeout(() => { holdT = 0; window.dispatchEvent(new Event("tf:ground")); }, h[1] + VER_HOLD - now + 50);
+    return h[0];
+  }
   function state() {
     const layers = [];
     for (const [id, g] of Object.entries(reg())) {
-      if (!isOn(g)) continue;
+      if (!isOn(g)) { held.delete(id); continue; }
       let v = "0"; try { v = String(g.ver ? g.ver() : 0); } catch {}
-      layers.push({ id, v: v.replace(/[^\w.-]/g, ""), min: g.min || 0, max: g.max || 14, op: g.opacity || 1, z: g.z || 0, credit: tr(g.credit || ""), keep: !!g.keep });
+      layers.push({ id, v: verOf(id, g, v.replace(/[^\w.-]/g, "")), min: g.min || 0, max: g.max || 14, op: g.opacity || 1, z: g.z || 0, credit: tr(g.credit || ""), keep: !!g.keep });
     }
     return JSON.stringify({ layers, keys: keys() });
   }

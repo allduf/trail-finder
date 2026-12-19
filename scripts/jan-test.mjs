@@ -4,6 +4,7 @@
 // saved pages (scripts/fixtures/jan/, bulletin 11134 of 2026-12-10 and Niseko Avalanche Info No. 115) and checks every
 // field against what the page says. Run: node scripts/jan-test.mjs (the "phone" check runs it).
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { parseList, parseBulletin, JAN_AREAS } from "./japan-avalanche.mjs";
 import { parsePost } from "./niseko-avalanche.mjs";
 const F = (n) => readFileSync(new URL(`fixtures/jan/${n}`, import.meta.url), "utf8");
@@ -291,6 +292,35 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   const NO = readFileSync(new URL("../native-offline.js", import.meta.url), "utf8");
   ok(/wait = !!\(p && !p\.saved\)[\s\S]{0,120}ok\.hidden = wait/.test(NO) && /Not ready for no signal yet/.test(NO), "Works with no signal waits for the phone's copy");
   ok(/if \(!synced && !saving && list\.children\.length\) later\(0\)/.test(NO), "Offline maps asks the phone's copies as soon as the list opens");
+}
+
+// Native 3D snow forecast slid away and was gone (alex's recording 2026-12-18, Niseko, 2-day forecast): its version
+// changed every few seconds while points came in, and each change made the native map drop and repaint every picture.
+// native-ground.js now sends a new version of those layers at most every 20 s; avalanche goes at once.
+{
+  let t = 1e6; const timers = [], sends = [];
+  let getter = null;
+  const ver = { skisnowfc2: "a.1", avy: "a.1" };
+  const ctx = {
+    Date: { now: () => t }, setTimeout: (f, ms) => { timers.push([t + ms, f]); return timers.length; }, clearTimeout: () => {},
+    document: { querySelectorAll: () => [] }, window: null, Event: class { constructor(n) { this.type = n; } },
+    JSON, Object, String, Map, Set, Math, Uint32Array, Uint8Array, DataView, Promise,
+  };
+  const listeners = {};
+  ctx.window = ctx; ctx.addEventListener = (n, f) => { (listeners[n] = listeners[n] || []).push(f); }; ctx.dispatchEvent = (e) => (listeners[e.type] || []).forEach((f) => f(e));
+  ctx.Capacitor = { isNativePlatform: () => true };
+  ctx.tfNative = { addLayer: (k, f) => { if (k === "ground") getter = f; }, on: () => {}, post: () => {}, isOpen: () => true, send: (k) => { if (k === "ground") sends.push(JSON.parse(getter()).layers.map((l) => l.id + "=" + l.v).join(",")); } };
+  ctx.tfGround = Object.fromEntries(Object.keys(ver).map((id) => [id, { on: () => true, ver: () => ver[id], keep: false }]));
+  vm.runInNewContext(readFileSync(new URL("../native-ground.js", import.meta.url), "utf8"), ctx);
+  getter();   // the map opens
+  const run = (until) => { for (;;) { timers.sort((a, b) => a[0] - b[0]); if (!timers.length || timers[0][0] > until) break; const [at, f] = timers.shift(); t = Math.max(t, at); f(); } t = until; };
+  for (let i = 2; i <= 9; i++) { ver.skisnowfc2 = "a." + i; ctx.dispatchEvent(new ctx.Event("tf:ground")); run(t + 4000); }   // a new version every 4 s for 32 s
+  const snowVers = [...new Set(sends.map((x) => x.split(",")[0]))];
+  ok(snowVers.length <= 3, `snow forecast version sent at most every 20 s (${snowVers.length} in 32 s: ${snowVers.join(" ")})`);
+  run(t + 25000);
+  ok(sends.length && sends[sends.length - 1].includes("skisnowfc2=a.9"), "the newest snow forecast version still goes after the wait");
+  ver.avy = "a.2"; ctx.dispatchEvent(new ctx.Event("tf:ground")); run(t + 100);
+  ok(sends[sends.length - 1].includes("avy=a.2"), "a new avalanche picture is never held");
 }
 
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
