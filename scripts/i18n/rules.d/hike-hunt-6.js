@@ -5,3 +5,4 @@
     return "Impossible de charger la prévision (" + ({ "no signal or the weather service is busy": "pas de signal ou service météo occupé", "the weather service is busy": "service météo occupé", "no signal": "pas de signal",
       "no camp yet": "pas encore de camp", "no place yet": "pas encore d'endroit", "no water yet": "pas encore de plan d'eau", "no forecast": "pas de prévision" }[w]) + ").";
   }]);
+  R.push([/^times on this phone's clock \((.+)\)$/, "heures selon l'horloge de ce téléphone ($1)"]);

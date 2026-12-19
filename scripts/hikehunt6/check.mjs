@@ -7,6 +7,7 @@
 //  - Kees and Claire Hut showed its price and its 38 beds twice on one card (the facts line and the club's box), and a
 //    place with no name said its kind twice ("Hut or shelter" over "Hut or shelter").
 //  - Every trip planner's forecast line showed the browser's own error: "Couldn't load the forecast (Failed to fetch)."
+//  - With no weather, Hunting's Light and moon times were on the phone's clock with no zone named (Pacific times for Quebec).
 // The places are made up (in the Whistler zone's places file, which is stubbed); Kees and Claire Hut is data/huts.json's.
 
 const PLACES = { v: 1, builtAt: new Date().toISOString(), p: [
@@ -79,6 +80,12 @@ export async function hikeHunt6Check(h) {
         const line = await page.evaluate(() => (document.body.innerText.match(/Couldn't load the forecast[^\n]*/) || [""])[0]);
         if (line !== "Couldn't load the forecast (no signal or the weather service is busy).") throw new Error(`the trip's forecast line reads "${line}"`);
       }, 800);
+      // Q2: with no weather for the spot, Light and moon's times are on this phone's clock, and its title says so.
+      await step(p, "hikehunt", "Hiking and Hunting bug hunt: with no weather, Light and moon names the phone's time zone", async () => {
+        await page.evaluate(() => { const d = document.querySelector("dialog[open]"); if (d) d.close(); });
+        const z = await page.evaluate(() => { const e = document.querySelector("#hnSky [data-phone-zone]"); return e ? e.textContent : ""; });
+        if (!/^times on this phone's clock \(.+\)$/.test(z)) throw new Error(`Light and moon's title doesn't name the clock its times are on ("${z}")`);
+      }, 300);
     } finally { await p.ctx.close().catch(() => {}); }
   }
 }

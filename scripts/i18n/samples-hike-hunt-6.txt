@@ -7,3 +7,4 @@ Couldn't load the forecast (no camp yet). ||| Impossible de charger la prévisio
 1 parking space ||| 1 place de stationnement
 Lean-to ||| Appentis
 Hours vary: see OpenStreetMap ||| Heures variables : voir OpenStreetMap
+times on this phone's clock (PST) ||| heures selon l'horloge de ce téléphone (PST)

@@ -1096,7 +1096,10 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const major = [s.transit, s.under].filter(Boolean).sort((a, b) => a - b).map((d) => span(d, 60)).join(", ");
     const minor = [s.moonRise, s.moonSet].filter(Boolean).sort((a, b) => a - b).map((d) => span(d, 30)).join(", ");
     const al = alarms();
-    el.innerHTML = `<p class="hn-sub">${svg(IC.sun, 16)}Light and moon today</p>
+    // With no weather for the spot, the times are on this phone's clock: the zone is named by the title, so a Vancouver
+    // phone looking at a Quebec spot doesn't read Pacific times as the spot's (Hiking and Hunting bug hunt Q2, 2026-12-18).
+    const phoneZone = wx && wx.utc_offset_seconds != null ? "" : (() => { try { return (new Intl.DateTimeFormat("en-CA", { timeZoneName: "short" }).formatToParts(new Date()).find((x) => x.type === "timeZoneName") || {}).value || ""; } catch { return ""; } })();
+    el.innerHTML = `<p class="hn-sub">${svg(IC.sun, 16)}Light and moon today${phoneZone ? ` <small data-phone-zone>${esc(`times on this phone's clock (${phoneZone})`)}</small>` : ""}</p>
       <dl class="hn-sun">
         <dt>Legal light (estimate)</dt><dd>${legal}</dd>
         <dt>Sunrise · sunset</dt><dd>${hm(s.rise)} · ${hm(s.set)}</dd>
