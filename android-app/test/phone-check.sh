@@ -32,6 +32,9 @@ fi
 # A failed check: the app's crashes and the map engine's own lines in the log too (no artifact download needed).
 [ $status = 0 ] || grep -E "FATAL|Fatal signal|AndroidRuntime|MapLibre|Mbgl|backtrace|#0[0-9] pc" shots/logcat.txt | tail -60 || true
 [ $status = 0 ] && { node test/fgs-video.mjs || true; }
+# Google Play's video for the connected-device foreground service (Group with no signal, Bluetooth): made even when a
+# check above failed, since it only records the app.
+node test/fgs-mesh-video.mjs || true
 # The offline map save video: offline maps need a secure page (the browser's file storage), which http://10.0.2.2 isn't
 # and http://localhost is. A second test build opens localhost, sent to this runner's site with adb reverse.
 if [ $status = 0 ]; then
