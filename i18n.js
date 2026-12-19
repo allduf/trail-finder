@@ -33,8 +33,11 @@ window.tfErrText = window.tfErrText || function (e) {
   if (lang !== "fr" && lang !== "en") lang = /^fr/i.test((navigator.languages && navigator.languages[0]) || navigator.language || "") ? "fr" : "en";
   window.tfLang = {
     lang: lang,
-    // Switching reloads the page: every script's text comes back in the new language at once.
-    set: function (l) { try { localStorage.setItem(KEY, l); } catch (e) {} if (l !== lang) window.tfReload(); },
+    // Switching reloads the page: every script's text comes back in the new language at once. The reload isn't a new
+    // open (alex's recording 2026-12-18: the "Opened in Skiing" row came back after each switch): switched says so to
+    // the open-time extras (winter.js sport row, tips.js), for this one reload.
+    set: function (l) { try { localStorage.setItem(KEY, l); if (l !== lang) sessionStorage.setItem("tf:langSwitch", "1"); } catch (e) {} if (l !== lang) window.tfReload(); },
+    switched: (function () { try { var s = sessionStorage.getItem("tf:langSwitch") === "1"; sessionStorage.removeItem("tf:langSwitch"); return s; } catch (e) { return false; } })(),
     t: function (s) { return s; },   // i18n-fr.js replaces it: a script's own text in the user's language
   };
   // French descriptions (alex 2026-12-15, "translate them all"): the notes the app wrote from club, park and resort

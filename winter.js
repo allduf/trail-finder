@@ -2566,18 +2566,21 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (i > i0) warm = Math.max(warm, h.temperature_2m[i] ?? -99);
     }
     const fzNow = h.freezing_level_height[i0], fzMax = Math.max(...h.freezing_level_height.slice(i0, i0 + 25).filter((v) => v != null));
+    // Weather facts only (alex 2026-12-18, wording sweep): the signs say what the weather models show (new snow, wind with
+    // snow to move, rain on snow, warming), never an avalanche problem, a slope direction or what may slide: those come
+    // only from the avalanche forecast. lee is still worked out for the less exposed way's weighting.
     const signs = [], at = fmtM(ele);
     let lee = null;
-    if (snow24 >= 25 || snow72 >= 40) signs.push(["hi", "❄ Heavy new snow: new slabs can be touchy until they settle."]);
-    else if (snow24 >= 10 || snow72 >= 20) signs.push(["", "❄ New snow: new slabs can form."]);
+    if (snow24 >= 25 || snow72 >= 40) signs.push(["hi", "❄ Heavy new snow: in the last 1 to 3 days."]);
+    else if (snow24 >= 10 || snow72 >= 20) signs.push(["", "❄ New snow: in the last 1 to 3 days."]);
     if (next24 >= 15) signs.push([next24 >= 30 ? "hi" : "", "🌨 Storm forecast: a lot of new snow in the next day."]);
     if (windy >= 3 && (snow72 >= 5 || next24 >= 5)) {
       const from = Math.round((((Math.atan2(wx, wy) * 180) / Math.PI + 360) % 360) / 45) % 8;
       lee = [(from + 3) % 8, (from + 4) % 8, (from + 5) % 8];
-      signs.push([maxW >= 50 ? "hi" : "", `💨 Wind loading: ${COMPASS[from]} wind up to ${uKmh(maxW)} with snow to move. Slopes facing ${lee.map((x) => COMPASS[x]).join(", ")} (and below ridges) can get wind slabs.`]);
+      signs.push([maxW >= 50 ? "hi" : "", `💨 Wind with snow to move: from the ${COMPASS[from]}, with new snow in the last 3 days or the next day.`]);
     }
-    if (rain >= 2 && fzMax > ele) signs.push(["hi", `🌧 Rain on snow: about ${uMm(rain)} of rain at ${at}. Wet slides get more likely, and a crust can form after.`]);
-    if (warm >= 3) signs.push([warm >= 6 ? "hi" : "", `☀ Warming: up to ${uC(warm)} at ${at} in the next day. Wet avalanches and falling cornices get more likely, most on sunny steep slopes as the day warms.`]);
+    if (rain >= 2 && fzMax > ele) signs.push(["hi", `🌧 Rain on snow: about ${uMm(rain)} of rain at ${at}.`]);
+    if (warm >= 3) signs.push([warm >= 6 ? "hi" : "", `☀ Warming: up to ${uC(warm)} at ${at} in the next day.`]);
     return { signs, fzNow, fzMax, snow24, snow72, next24, lee, maxW, rain, warm };
   }
   // The signs above carry no numbers: they are on the models line under them, once (Skiing bug hunt 2026-12-17, N18).
@@ -4459,10 +4462,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (wx && !wx.none) {
       const bits = [];
       if (wx.snowF > 1) bits.push(`${IMP() ? uCm(wx.snow24) : `${wx.snow24} cm`} of new snow in the last day, ${IMP() ? uCm(wx.snow72) : `${wx.snow72} cm`} in 3 days: every slope counts ${wx.snowF}x`);
-      if (wx.lee && wx.lee.length) bits.push(`wind up to ${uKmh(wx.maxW)} with snow to move: ${wx.lee.map((x) => SAFE_ASP[x]).join(", ")}-facing slopes in the alpine and at treeline count 1.5x (wind slabs)`);
+      if (wx.lee && wx.lee.length) bits.push(`wind up to ${uKmh(wx.maxW)} with snow to move: ${wx.lee.map((x) => SAFE_ASP[x]).join(", ")}-facing slopes in the alpine and at treeline count 1.5x`);
       if (wx.rainTo) bits.push(`rain on snow up to about ${fmtM(wx.rainTo)}: 1.5x below that`);
       if (wx.warm >= 3) bits.push(`warming to ${uC(wx.warm)} at ${fmtM(wx.ele)}: sunny slopes count up to 1.4x`);
-      why.push(bits.length ? `Today's weather is in it too (at ${fmtM(wx.ele)}): ${bits.join("; ")}.` : `Today's weather (at ${fmtM(wx.ele)}) shows no new snow, wind loading, rain or warming to add.`);
+      why.push(bits.length ? `Today's weather is in it too (at ${fmtM(wx.ele)}): ${bits.join("; ")}.` : `Today's weather (at ${fmtM(wx.ele)}) shows no new snow, wind with snow to move, rain or warming to add.`);
     } else if (wx && wx.none) why.push("Today's weather couldn't be loaded, so only the avalanche forecast is in it: check for new snow, wind and warming yourself.");
     if (av.none) why.push("Terrain only: no avalanche forecast, no avalanche problems and no weather are in it.");
     for (const x of sp.alts || []) why.push(`Leaves the usual skin track (${esc(x.name)}) before its crux: that track sidehills ${fmtM(x.theirs.steep)} on 30°+ slopes, about ${mins(x.theirs.expo)} exposed. This way: ${x.mine.steep >= 20 ? fmtM(x.mine.steep) : "none"}, about ${mins(x.mine.expo)}${x.mine.sec - x.theirs.sec >= 120 ? `, for about ${mins(x.mine.sec - x.theirs.sec)} more on the move` : ""}.`);
@@ -4711,8 +4714,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function spotTerrain(g) {
     const s = g.slope, why = [];
     const c = s >= 35 || (g.above && g.trap) ? 3 : s >= 30 || g.max >= 30 || g.above || g.trap ? 2 : 1;
-    if (s < 5) why.push(["info", "Flat on the terrain map: avalanches rarely start on ground this gentle, but one from steeper ground can still reach it."]);
-    else if (s < 25) why.push(["info", `${Math.round(s)}°: gentle. Most slab avalanches start on slopes of 30° or more, but one from steeper ground can still reach it.`]);
+    if (s < 5) why.push(["info", "Flat on the terrain map: avalanches rarely start on ground this gentle. That says nothing about the slopes around it."]);
+    else if (s < 25) why.push(["info", `${Math.round(s)}°: gentle. Most slab avalanches start on slopes of 30° or more. That says nothing about the slopes around it.`]);
     else if (s < 30) why.push(["", `${Math.round(s)}°: low-angle avalanche terrain. It can slide when the snow is unstable.`]);
     else if (s <= 45) why.push(["hi", `${Math.round(s)}°: prime avalanche angle (30° to 45°, where most slab avalanches start).`]);
     else why.push(["hi", `${Math.round(s)}°: very steep. Sluffs run often and a fall here is serious.`]);
@@ -4813,7 +4816,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <p class="sk-snowlbl">❄ Fell in the last</p><div class="sk-stats sk-stats3">${past.map((v, k) => box(v, LBL[k])).join("")}</div>
       <p class="sk-snowlbl">🌨 Forecast, next</p><div class="sk-stats sk-stats3">${next.map((v, k) => box(v, LBL[k])).join("")}</div>
 `;
-    if (aw.lee && g.slope >= 20 && aw.lee.includes(g.asp)) html += `<div class="sk-warn"><b>⚠ Wind loaded:</b> this slope faces ${ASPECT_NAME[g.asp]}, downwind of the ${uKmh(aw.maxW)} wind with snow to move. Wind slabs may have formed (weather model estimate).</div>`;
+    // Weather facts only (alex 2026-12-18, wording sweep): no "Wind loaded: wind slabs may have formed" on a slope from our
+    // own weather guess. Avalanche problems and their aspects come only from the avalanche forecast.
     // Day by day: snow, rain, high / low and wind, the 7 days before today and today plus the 6 after.
     let t0 = dd.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: w.timezone }));
     if (t0 < 0) t0 = 7;
@@ -7629,7 +7633,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // #sport= link is already off the address, index.html), not while a window is open.
   // "Don't show again" (tf:sportRow = false) can be undone in You > Settings (index.html, "When the app opens").
   const sportRowStart = sportBtn && store.get("sportRow", true) !== false && !(window.tfWelcome && window.tfWelcome.pending) && !(window.tfTerms && window.tfTerms.pending)
-    && !/^#\w+=/.test(location.hash) && !window.tfSportLink && (!navigator.webdriver || /[?&]sportrow\b/.test(location.search));   // tests: only the sport row's own check
+    && !/^#\w+=/.test(location.hash) && !window.tfSportLink && !(window.tfLang && window.tfLang.switched) && (!navigator.webdriver || /[?&]sportrow\b/.test(location.search));   // tests: only the sport row's own check
   function showSportRow() {
     if (document.querySelector("dialog[open]") || document.getElementById("sportRow")) return;
     const host = document.querySelector(".mapwrap") || document.body;   // centred on the map, not the computer's side panel

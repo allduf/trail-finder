@@ -44,7 +44,7 @@ const PHONE_PART = PART !== "computer", COMPUTER_PART = PART !== "phone";
 const SPORTS = (process.env.SPORTS || "mtb,ski,hunt,fish,moto,hike").split(",").map((s) => s.trim()).filter(Boolean);
 // The devices this run goes through: "phone" (iPhone size, touch) and "desk" (a computer: 1440 x 900, mouse).
 const DEVICES = [PHONE_PART && "phone", COMPUTER_PART && "desk"].filter(Boolean);
-const NAMES = { cards: "Card rules", loops: "Loops", mtb: "MTB", ski: "Skiing", hunt: "Hunting", fish: "Fishing", moto: "Adventure moto", hike: "Hiking", app: "App builds", signin: "Sign-in check", fr: "French", desk: "Computer", site: "Website" };
+const NAMES = { cards: "Card rules", hikehunt: "Hiking and Hunting", loops: "Loops", mtb: "MTB", ski: "Skiing", hunt: "Hunting", fish: "Fishing", moto: "Adventure moto", hike: "Hiking", app: "App builds", signin: "Sign-in check", fr: "French", desk: "Computer", site: "Website" };
 // Code libraries (the 3D map's MapLibre) and the map pictures and heights: everything else outside is cut off.
 const ALLOWED = new Set(["unpkg.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com",
   "tile.openstreetmap.org", "tiles.openfreemap.org", "tiles.mapterhorn.com", "ibasemaps-api.arcgis.com", "server.arcgisonline.com", "allduf.github.io"]);   // the last: Winter 3D photos
@@ -5894,6 +5894,44 @@ async function usagePrivateCheck() {
   results.push({ sport: "app", step: "Usage holds nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: usage holds nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// No signal in Skiing (alex 2026-12-18, airplane mode at Niseko with a Skiing area saved there: "It did not open in winter
+// mode"). Opened cold with no signal, the map first stood elsewhere and Skiing's Winter fell back to the saved Map; once
+// over the saved Skiing area it must be Winter again (and stay Map over an area saved in another sport).
+async function offlineWinterCheck() {
+  const problems = [];
+  for (const [sport, want] of [["ski", "winter"], ["mtb", "vector"]]) {
+    const p = await phone(PHONE), { page } = p;
+    try {
+      await p.ctx.addInitScript((sp) => { try {
+        Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => false });
+        localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "Niseko", sport: sp, box: [42.80, 140.60, 42.92, 140.80], sources: [], bytes: 1e6, at: Date.now(), d3: true }]));
+        localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+      } catch {} }, sport);
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfLeaflet && document.body.classList.contains("sport-ski") && window.tfOfflineStyleOk, null, { timeout: 20_000 });
+      await page.waitForTimeout(2000);
+      await page.evaluate(() => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [140.70, 42.86], zoom: 11 }); else window.tfLeaflet.setView([42.86, 140.70], 12, { animate: false }); });
+      await page.waitForFunction((w) => document.getElementById("basemap").value === w, want, { timeout: 15_000 }).catch(() => {});
+      await page.waitForTimeout(500);
+      const got = await page.evaluate(() => document.getElementById("basemap").value);
+      if (got !== want) problems.push(`Skiing with no signal over an area saved in ${sport === "ski" ? "Skiing" : "Mountain biking"} shows "${got}", not "${want}"`);
+      if (sport !== "ski" || got !== want) continue;
+      // Away from every saved Skiing area Winter has nothing kept: the saved map; back over it, Winter again. A Map picked
+      // by hand there stays Map on the next move.
+      const at = async (ll, w) => { await page.evaluate((c) => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [c[1], c[0]], zoom: 11 }); else window.tfLeaflet.setView(c, 12, { animate: false }); }, ll); await page.waitForFunction((x) => document.getElementById("basemap").value === x, w, { timeout: 15_000 }).catch(() => {}); await page.waitForTimeout(1200); return page.evaluate(() => document.getElementById("basemap").value); };
+      const away = await at([43.40, 141.30], "vector");
+      if (away !== "vector") problems.push(`Skiing with no signal away from the saved Skiing area shows "${away}", not the saved map`);
+      const back = await at([42.85, 140.72], "winter");
+      if (back !== "winter") problems.push(`Skiing with no signal back over the saved Skiing area shows "${back}", not Winter`);
+      await page.evaluate(() => { const sel = document.getElementById("basemap"); sel.value = "vector"; sel.dispatchEvent(new Event("change")); });
+      await page.waitForTimeout(1500);
+      const kept = await at([42.87, 140.69], "vector");
+      if (kept !== "vector") problems.push(`Map picked by hand with no signal changed to "${kept}" on the next move`);
+    } finally { await p.ctx.close().catch(() => {}); }
+  }
+  results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: Winter with no signal over a saved Skiing area${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // The usage page (alex 2026-12-14, on a computer: "App or website", "Coming back", "Came back later" and "Costs and
 // limits" showed only empty boxes, and the counts at the top were gone). A second `pct` declared further down paint()
 // threw "Cannot access 'pct' before initialization" before anything was filled. The page opens with a stand-in admin
@@ -5901,10 +5939,15 @@ async function usagePrivateCheck() {
 // phone and computer size: no script error, and every Overview section shows its numbers.
 async function usagePageCheck() {
   const now = Date.now(), at = (h) => new Date(now - h * 36e5).toISOString(), day = (h) => at(h).slice(0, 10);
+  // First visits on last week's Tuesday and Wednesday (UTC weeks, as usage.html's weekOf counts them), so the three phones
+  // always share one "Came back later" week. They were 150, 140 and 130 h ago, which split across two weeks from Saturday
+  // about 06:00 UTC to Monday: every PR's phone test went red on 2026-12-19 with "Week of Dec 14 1".
+  const wk0 = new Date(now); wk0.setUTCHours(0, 0, 0, 0); wk0.setUTCDate(wk0.getUTCDate() - ((wk0.getUTCDay() + 6) % 7) - 7);
+  const first = (i) => (now - (wk0.getTime() + 36 * 36e5 + i * 10 * 36e5)) / 36e5;   // hours ago: Tuesday 12:00 UTC, then 10 h apart
   const devs = [["dev-aaaa-1", "Tester one", "iOS 18.5 · iPhone16,2", "430x932"], ["dev-bbbb-2", "", "Android 14 · Pixel 8", "412x915"], ["dev-cccc-3", "", "Web · Chrome on Windows", "1440x900"]];
   const report = [];
   devs.forEach(([device, label, os, screen], i) => {
-    for (const h of [150 - i * 10, 30 + i]) {
+    for (const h of [first(i), 30 + i]) {
       const session = `${device}-${h}`, row = (dh, kind, what, ms = 0) => report.push({ device, label, os, screen, session, at: at(h - dh), page: "index", kind, what, ms });
       row(0, "open", "mtb"); row(0.01, "speed", "map", 900); row(0.02, "tap", "#layersBtn"); row(0.03, "search", "Trail name:half nelson", i);
       row(0.04, "pick", "Trail name"); row(0.05, "speed", "ride battery", 85); row(0.06, "error", "Something went wrong"); row(0.1, "end", "", 300e3);
@@ -5913,7 +5956,7 @@ async function usagePageCheck() {
   report.sort((a, b) => (a.at < b.at ? -1 : 1));
   const F = {
     report, roster: [],
-    devices: devs.map(([device, label, os, screen], i) => ({ device, label, os, screen, first_seen: at(150 - i * 10), last_seen: at(30) })),
+    devices: devs.map(([device, label, os, screen], i) => ({ device, label, os, screen, first_seen: at(first(i)), last_seen: at(30) })),
     kinds: [{ device: "dev-aaaa-1", kind: "app", days_used: 2, last_day: day(30) }, { device: "dev-bbbb-2", kind: "phone", days_used: 2, last_day: day(31) }, { device: "dev-cccc-3", kind: "computer", days_used: 2, last_day: day(32) }],
     limits: { db_bytes: 30e6, events: 5000, events_bytes: 2e6, photo: [{ day: day(0), kind: "ask", n: 3 }, { day: day(0), kind: "vision", n: 30 }, { day: day(30), kind: "ai", n: 10 }] },   // Google searches at their limit: a "Needs you" line
   };
@@ -7331,6 +7374,41 @@ async function sportRowCheck() {
       } finally { await next.close().catch(() => {}); }
       return "";
     }, true],
+    // alex's recording 2026-12-18 (iPhone, Skiing): each tap on English or Français in You reloaded the app and the
+    // "Opened in Skiing" row came back each time. A language switch is no new open: no row and no tip; the next real
+    // open shows the row again.
+    ["A language switch isn't a new open: no row, no tip", async (page) => {
+      await page.waitForSelector("#sportRow", { timeout: 15_000 });
+      // The switch marks its reload (the reload itself stubbed: a reload here would cut off this page's map pictures
+      // mid-download, which WebKit reports as console errors that aren't the app's).
+      const lang = await page.evaluate(() => window.tfLang.lang), other = lang === "fr" ? "en" : "fr";
+      const mark = await page.evaluate((l) => { window.tfReload = () => {}; window.tfLang.set(l); return sessionStorage.getItem("tf:langSwitch"); }, other);
+      if (mark !== "1") throw new Error(`the language switch didn't mark its reload (tf:langSwitch ${mark})`);
+      // The reloaded page: a second page of the same phone with that mark (its own tab storage), tips not all seen yet.
+      const open = async (switched) => {
+        const pg = await page.context().newPage();
+        await pg.addInitScript((sw) => { if (sw) sessionStorage.setItem("tf:langSwitch", "1"); if (!localStorage.getItem("tf:tips")) localStorage.setItem("tf:tips", JSON.stringify({ seen: [] })); }, switched);
+        await pg.goto(SITE + "index.html?sportrow", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        return pg;
+      };
+      const sw = await open(true);
+      try {
+        if (await sw.evaluate(() => window.tfLang.lang) !== other) throw new Error("the language didn't switch");
+        // As long as the next open below takes to show its row and tip (up to 10 s), nothing comes up here.
+        const came = await sw.waitForSelector("#sportRow, #tfTip.on, #fwCard:not([hidden])", { timeout: 10_000 }).then((e) => e.evaluate((n) => n.id), () => null);
+        if (came === "sportRow") throw new Error("the sport row came back after the language switch");
+        if (came === "tfTip") throw new Error("a tip showed after the language switch");
+        if (came === "fwCard") throw new Error("the first answer card showed after the language switch");
+      } finally { await sw.close().catch(() => {}); }
+      // The next real open: the row (and a tip) again.
+      const nx = await open(false);
+      try {
+        await nx.waitForSelector("#sportRow", { timeout: 15_000 }).catch(() => { throw new Error("the next open didn't show the sport row"); });
+        await nx.waitForSelector("#tfTip.on", { timeout: 15_000 }).catch(() => { throw new Error("the next open showed no tip (so the check above can't see one)"); });
+      } finally { await nx.close().catch(() => {}); }
+      return "";
+    }],
     ["A new device gets the welcome, not the row", async (page) => {
       await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
       await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
@@ -7362,6 +7440,53 @@ async function sportRowCheck() {
     results.push({ sport: "app", step: `Sport row: ${name}`, ok: !note, note: note || time, shot });
     console.log(`${note ? "✗" : "✓"} App builds: Sport row: ${name}${note ? "\n    " + note : time ? ` (${time})` : ""}`);
   }
+}
+// Skiing's Winter map never shows the green summer photo first (alex's recordings 2026-12-18: after a language switch,
+// and at a cold open, the summer satellite map showed for about a second before Winter). Esri's photo under a square
+// waits for that square's winter photo (index.html winterHold): with the winter photos held back 1.5 s, no Esri square
+// shows before them, and all of them show after.
+async function winterFirstCheck() {
+  const p = await phone(), { page } = p, problems = [];
+  try {
+    await p.ctx.addInitScript(() => { localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99 })); });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.waitForFunction(() => window.tfWinterTile && window.tfSetBasemap, null, { timeout: 20_000 });
+    // Esri's squares (a div with its photo) shown: Leaflet shows a square once it counts it as loaded.
+    const esri = () => page.evaluate(() => { const b = [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile")].filter((d) => d.querySelector("img"));
+      return { n: b.length, shown: b.filter((d) => d.classList.contains("leaflet-tile-loaded") && getComputedStyle(d).visibility !== "hidden").length, z: window.tfLeaflet.getZoom() }; });
+    // The winter photos held back 1.5 s, then Winter picked: sampled in the page every 100 ms, so a busy test computer
+    // can't skip the moment.
+    const seen = await page.evaluate(async () => {
+      const real = window.tfWinterTile;
+      window.tfWinterTile = (z, x, y, s) => new Promise((ok) => setTimeout(ok, 1500)).then(() => real(z, x, y, s)).catch(() => null);
+      const t0 = performance.now(), out = [];
+      window.tfSetBasemap("winter", false);
+      while (performance.now() - t0 < 2300) {
+        await new Promise((ok) => setTimeout(ok, 100));
+        const b = [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile")].filter((d) => d.querySelector("img"));
+        out.push([Math.round(performance.now() - t0), b.length, b.filter((d) => d.classList.contains("leaflet-tile-loaded")).length]);
+      }
+      return out;
+    });
+    const before = seen.filter(([t]) => t < 1400), shownEarly = before.filter(([, n, sh]) => n && sh);
+    if (!before.some(([, n]) => n)) problems.push("no Esri squares under Winter to check");
+    else if (shownEarly.length) problems.push(`summer photo squares showed before their winter photos (${shownEarly[0][2]} of ${shownEarly[0][1]} at ${shownEarly[0][0]} ms)`);
+    // Released by the winter photos themselves, before the 2.5 s limit.
+    const last = seen[seen.length - 1];
+    if (last && last[1] && last[2] < last[1]) problems.push(`${last[1] - last[2]} of ${last[1]} summer photo squares still hidden ${last[0]} ms in, after their winter photos came`);
+    // A zoom: the squares already there stay until the new zoom's can show (no empty map while zooming).
+    await wait(1500);
+    const z0 = (await esri()).z;
+    // A zoom as a pinch or a tap on + makes it (animated: a jump without animation starts the map over, in Leaflet too).
+    await page.evaluate(() => new Promise((ok) => { const m = window.tfLeaflet; m.once("zoomend", () => ok(0)); m.setZoom(m.getZoom() + 1); setTimeout(() => ok(0), 2000); }));
+    await wait(300);
+    const mid = await page.evaluate((z0) => [...document.querySelectorAll(".leaflet-tile-pane .leaflet-tile-container")].filter((c) => c.querySelector("div.leaflet-tile img")).map((c) => ({ z: +((c.style.zIndex || "0")), loaded: c.querySelectorAll("div.leaflet-tile.leaflet-tile-loaded").length })), z0);
+    if (!mid.some((c) => c.loaded > 0)) problems.push(`right after a zoom in, no summer photo squares were left on the map (${JSON.stringify(mid)})`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: Winter map: no summer photo before the winter photos${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 // Fonts come from the site itself (vendor/fonts-<version>), never from Google Fonts or another font host: opening a page
 // must send nothing to Google (security and privacy check 2026-11-27). Reads the pages, scripts and stylesheets at the
@@ -8546,6 +8671,7 @@ await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season spor
 await sportLinkCheck().catch((e) => results.push({ sport: "app", step: "Sport link", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await locateClearCheck().catch((e) => results.push({ sport: "ski", step: "My location stays off the 3D Winter switch", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sportRowCheck().catch((e) => results.push({ sport: "app", step: "Sport row", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await winterFirstCheck().catch((e) => results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -8576,6 +8702,7 @@ await enginePinCheck().catch((e) => results.push({ sport: "app", step: "Both app
 await emptyTileCheck().catch((e) => results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await offlineWinterCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -9729,6 +9856,22 @@ async function huntFishHunt3Check() {
     const log = await page.evaluate(() => document.querySelectorAll('#huntPane [data-act="log"], #fishPane [data-act="log"]').length);
     if (log) throw new Error("Plan and tools still has a My hunts or Fishing log button (the top bar has it)");
   });
+  // 2026-12-19: every phone test went red with "pressure falling · light snow: fresh tracks · bright moon: more feeding at
+  // night" on two Hunt forecast rows at once (the stand-in weather gives every day the same reasons). A day with an earlier
+  // day's reasons says "Same as <that day>", and no two rows read alike.
+  await step(p, "huntfish", "Hunting: the Hunt forecast gives each day's reasons once", async () => {
+    await page.waitForFunction(() => document.querySelectorAll("#hnCast li small").length >= 2, null, { timeout: 20_000 })
+      .catch(() => { throw new Error("the Hunt forecast never showed two days"); });
+    const rows = await page.evaluate(() => [...document.querySelectorAll("#hnCast li")].map((li) => ({ day: li.querySelector("b").textContent.trim(), why: li.querySelector("small").textContent.trim() })));
+    const seen = new Set();
+    for (const [i, r] of rows.entries()) {
+      if (seen.has(r.why)) throw new Error(`"${r.why}" shows on two Hunt forecast rows`);
+      seen.add(r.why);
+      const m = /^Same as (.+)$/.exec(r.why);
+      if (m && !rows.slice(0, i).some((x) => x.day === m[1])) throw new Error(`${r.day} says "${r.why}" but no earlier row is ${m[1]}`);
+    }
+    if (!rows.some((r) => /^Same as /.test(r.why))) throw new Error(`the stand-in weather gives every day the same reasons, but no row says "Same as" (${rows.map((r) => r.why).join(" | ")})`);
+  });
   // T1: Prince Albert National Park led with its rule, then said it again in a chip and the open Rules row.
   const NP = "No hunting in national parks";
   await step(p, "huntfish", "Hunting: a closed place's card gives its rule once", async () => {
@@ -10677,6 +10820,9 @@ for (const dev of DEVICES) {
     }
     await huntFishHunt3Check().catch((e) => results.push({ sport: "huntfish", step: "Hunting and Fishing bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await advHunt4Check().catch((e) => results.push({ sport: "advhunt", step: "Adventure moto bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Hiking and Hunting bug hunt (2026-12-18): its steps live in scripts/hikehunt6/check.mjs.
+    await import("./hikehunt6/check.mjs").then((m) => m.hikeHunt6Check({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "hikehunt", step: "Hiking and Hunting bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   }
   else await appBuild("web", true);
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has

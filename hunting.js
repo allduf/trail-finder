@@ -1096,7 +1096,10 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const major = [s.transit, s.under].filter(Boolean).sort((a, b) => a - b).map((d) => span(d, 60)).join(", ");
     const minor = [s.moonRise, s.moonSet].filter(Boolean).sort((a, b) => a - b).map((d) => span(d, 30)).join(", ");
     const al = alarms();
-    el.innerHTML = `<p class="hn-sub">${svg(IC.sun, 16)}Light and moon today</p>
+    // With no weather for the spot, the times are on this phone's clock: the zone is named by the title, so a Vancouver
+    // phone looking at a Quebec spot doesn't read Pacific times as the spot's (Hiking and Hunting bug hunt Q2, 2026-12-18).
+    const phoneZone = wx && wx.utc_offset_seconds != null ? "" : (() => { try { return (new Intl.DateTimeFormat("en-CA", { timeZoneName: "short" }).formatToParts(new Date()).find((x) => x.type === "timeZoneName") || {}).value || ""; } catch { return ""; } })();
+    el.innerHTML = `<p class="hn-sub">${svg(IC.sun, 16)}Light and moon today${phoneZone ? ` <small data-phone-zone>${esc(`times on this phone's clock (${phoneZone})`)}</small>` : ""}</p>
       <dl class="hn-sun">
         <dt>Legal light (estimate)</dt><dd>${legal}</dd>
         <dt>Sunrise · sunset</dt><dd>${hm(s.rise)} · ${hm(s.set)}</dd>
@@ -1447,8 +1450,14 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const days = castDays();
     if (!days.length) { el.innerHTML = ""; renderNow(); return; }
     const today = new Date(), next = new Date(Date.now() + 864e5), ymd = (t) => t.toLocaleDateString("en-CA");
-    const name = (d) => (d === ymd(today) ? "Today" : d === ymd(next) ? "Tomorrow" : new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "long" }));
-    el.innerHTML = `<p class="hn-sub">${svg(IC.star, 16)}Hunt forecast</p><ul class="hn-cast">${days.map((x) => `<li><b>${name(x.day)}</b><span class="hn-stars" aria-label="${x.n} out of 5">${"★".repeat(x.n)}<i>${"★".repeat(5 - x.n)}</i></span><span>${SCORE[x.n]}</span><small>${esc(x.why.join(" · ") || "an ordinary day")}</small></li>`).join("")}</ul>
+    const name = (d, loc) => (d === ymd(today) ? "Today" : d === ymd(next) ? "Tomorrow" : new Date(`${d}T12:00:00`).toLocaleDateString(loc, { weekday: "long" }));   // "Same as" uses English names (French comes from rules.d/hunt-cast-same.js)
+    // A day whose reasons match an earlier day's says "Same as <that day>" (the latest one with them) instead of printing the
+    // line again: on 2026-12-19 every phone test went red with "pressure falling · light snow: fresh tracks · bright moon"
+    // shown on two rows at once (never the same information twice on one screen). Each row names a different day, so these
+    // lines never repeat either.
+    const said = {};
+    const line = (x) => { const t = x.why.join(" · ") || "an ordinary day", was = said[t]; said[t] = x.day; return was ? `Same as ${name(was, "en-CA")}` : t; };
+    el.innerHTML = `<p class="hn-sub">${svg(IC.star, 16)}Hunt forecast</p><ul class="hn-cast">${days.map((x) => `<li><b>${name(x.day)}</b><span class="hn-stars" aria-label="${x.n} out of 5">${"★".repeat(x.n)}<i>${"★".repeat(5 - x.n)}</i></span><span>${SCORE[x.n]}</span><small>${esc(line(x))}</small></li>`).join("")}</ul>
       <p class="hn-note">Rules of thumb hunters use (pressure, cold snaps, wind, rain, moon), not a promise.</p>`;
     renderNow();
   }
@@ -1779,11 +1788,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     for (const n of [...open]) { const m = / \((draw|permit|tag)\)$/.exec(n); if (m && open.has(n.slice(0, -m[0].length))) open.delete(n); }   // one unit general, the next by draw, permit or tag: the general one
     spotOpen = known ? [...open] : null;
     spotLive = live;
-    spotStop = stop && stop.rank >= 4 ? STOP_HEAD[stop.rank] : "";
+    // Every place that leads the card, towns too: alex 2026-12-18 ("Drop the invites in towns"): inside a town the card
+    // keeps the warning and the facts, never "In season today" or "Plan a hunting trip here" (rule 13).
+    spotStop = stop ? STOP_HEAD[stop.rank] : "";
     const name = z.map((u) => `${esc(zoneName(u, true))}${u.p !== "qc" && zoneSub(u) ? ` · ${esc(zoneSub(u))}` : ""}${u.cwd ? " · CWD surveillance zone" : ""}`).join(" / ");
     el.innerHTML = `<header>${svg(IC.pin)}<h3>This spot</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("hunt-spot", "Watch how it works", { small: true }) : ""}${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "hunt" }) : ""}<button type="button" class="hn-x" data-back-close aria-label="Close">${svg(IC.x, 14)}</button></header>
       ${stop ? stopHtml(stop) : ""}<p class="hn-zone">${name || (abHere || bcHere || pvHere.length ? `${esc(abHere ? "Alberta" : bcHere ? "British Columbia" : PV[pvHere[0]].name)}: no hunting zone here on the map` : "Outside the hunting zones on the map")}</p>
-      <div class="hn-chips">${known && !(stop && stop.rank > 2) ? `<span class="hn-chip hn-season" style="--c:${open.size ? "#2f9e44" : "var(--line)"}">${open.size ? `In season today: ${esc([...open].slice(0, 3).join(", "))}${open.size > 3 ? ` +${open.size - 3} more` : ""}` : (live ? "No general season today" : "Next season's dates aren't out yet")}</span>` : ""}<span id="hnLand"></span>${warn.join("")}</div>
+      <div class="hn-chips">${known && !stop ? `<span class="hn-chip hn-season" style="--c:${open.size ? "#2f9e44" : "var(--line)"}">${open.size ? `In season today: ${esc([...open].slice(0, 3).join(", "))}${open.size > 3 ? ` +${open.size - 3} more` : ""}` : (live ? "No general season today" : "Next season's dates aren't out yet")}</span>` : ""}<span id="hnLand"></span>${warn.join("")}</div>
       <p class="hn-lot" id="hnLot" hidden></p>
       ${folds.join("")}
       ${rules.length || !stop ? `<details${z.length ? "" : " open"}><summary>Rules here</summary><ul class="hn-list">${rules.join("") || "<li>No hunting zone found here: check the province's or territory's regulations.</li>"}</ul></details>` : ""}
@@ -1800,7 +1811,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     $("hnGlass").addEventListener("click", (e) => { const b = e.target.closest("[data-glass]"); if (b) glassDo(b.dataset.glass, lat, lon, b); });
     el.querySelector(".hn-x").addEventListener("click", () => { el.hidden = true; spotOpen = null; spotStop = ""; const c = map.getCenter(); centreChosen = true; setSpot(c.lat, c.lng, "centre"); });
     window.dispatchEvent(new CustomEvent("tf:hunt-spot", { detail: { el, lat, lon, zone: z.map((u) => (u.p === "bc" ? `MU ${u.id}` : u.p === "ab" ? `WMU ${u.id}` : zoneName(u, true))).join(" / ") } }));   // the Hunting trip adds its button (hunting-trip.js)
-    if (stop && stop.rank >= 4) el.querySelectorAll(".tp-addto").forEach((x) => x.remove());   // no trip or camp button where hunting isn't allowed
+    if (stop) el.querySelectorAll(".tp-addto").forEach((x) => x.remove());   // no trip or camp button where hunting isn't allowed, nor in a town
     renderNow();
     if (shown.has("lots")) liveLot(lat, lon, z.find((u) => window.tfCrown && window.tfCrown.has(u.p))?.p || pvHere.find((k) => window.tfCrown && window.tfCrown.has(k)), seq);
     if (abHere) liveAlberta(lat, lon, seq);
@@ -2604,7 +2615,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         try { areas = areas || (await load("areas")).areas; } catch { return { unknown: 1 }; }   // not "nothing closed here"
         await loadPv(pvsAt(lat, lon));
         let stop = null;
-        for (const x of at(A(), lat, lon)) { const k = AREA_KINDS[x.k], rank = k ? areaRank(x) : 0; if (rank >= 4 && (!stop || rank > stop.rank)) stop = { rank, x, k }; }
+        for (const x of at(A(), lat, lon)) { const k = AREA_KINDS[x.k], rank = k ? areaRank(x) : 0; if (rank >= 4 && (!stop || rank > stop.rank)) stop = { rank, x, k }; }   // not towns: the spot card leads with theirs, and the same rule here would show it twice
         return stop && { head: STOP_HEAD[stop.rank], label: stop.k.label, name: stop.x.n && stop.x.n !== stop.k.label ? stop.x.n : "", rule: ruleOf(stop.x, stop.k), src: stopSrc(stop.x) };
       },
       alarmPlace: () => alarmPlace(), alarmNote: () => `${alarmNote()} ${alarmNext()}`.trim(),
