@@ -6,3 +6,4 @@ Couldn't load the forecast (no signal or the weather service is busy). ||| Impos
 Couldn't load the forecast (no camp yet). ||| Impossible de charger la prévision (pas encore de camp).
 1 parking space ||| 1 place de stationnement
 Lean-to ||| Appentis
+Hours vary: see OpenStreetMap ||| Heures variables : voir OpenStreetMap

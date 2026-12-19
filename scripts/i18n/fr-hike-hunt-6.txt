@@ -8,3 +8,4 @@ Hours: dawn to dusk ||| Heures : de l'aube au crépuscule
 1 bed ||| 1 lit
 1 climbing route ||| 1 voie d'escalade
 Hiking: hut, crag and parking cards read more clearly, with nothing said twice; trip forecasts say plainly why they could not load. ||| Randonnée : les fiches des refuges, des sites d'escalade et des stationnements sont plus claires, sans rien de répété; les prévisions des sorties disent clairement pourquoi elles n'ont pas pu se charger.
+Hours vary: see OpenStreetMap ||| Heures variables : voir OpenStreetMap

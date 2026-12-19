@@ -591,7 +591,7 @@ out center tags qt;`;
   }
   // Trail facts by hand (data/trail-info.json), loaded once: for grades here and for the hike card.
   let tInfo = null;
-  const loadTInfo = () => (tInfo = tInfo || (window.tfFrDesc || ((n, p) => p))("trail-info-hikes", fetch("data/trail-info.json?v=hcd052e145").then((r) => r.json())).catch(() => { tInfo = null; return null; }));
+  const loadTInfo = () => (tInfo = tInfo || (window.tfFrDesc || ((n, p) => p))("trail-info-hikes", fetch("data/trail-info.json?v=__V__").then((r) => r.json())).catch(() => { tInfo = null; return null; }));
   const fold = (x) => String(x || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   // The park's or resort's own grade wins over the map's (alex 2026-12-01, call A of the Hiking review: Garibaldi Lake
   // Trail showed "Easy" while BC Parks calls it strenuous with 900 m of climbing). From data/trail-info.json, only an entry
@@ -635,7 +635,7 @@ out center tags qt;`;
     for (const h of hikes.values()) { const g = h.g, b = h.bike; officialGrade(h); bikeOf(h); if (h.bike !== b) any = true; if (h.g !== g) { any = true; const pl = lines.get(h.id); if (pl) pl.setStyle(styleOf(h, cur && cur.id === h.id, !!cur && cur.id !== h.id)); } }
     if (any) { draw(); renderList(); if (cur) renderHike(); }
   }
-  getJ("data/hike-grades.json?v=h86d1ee7f4").then((d) => {
+  getJ("data/hike-grades.json?v=__V__").then((d) => {
     if (!d || d.v !== 1) return;
     guide = new Map(); guide.src = d.src || {};
     for (const x of d.h) { const k = guideKey(x[0]); if (k) (guide.get(k) || guide.set(k, []).get(k)).push(x); }
@@ -903,14 +903,16 @@ out center tags qt;`;
     if (x.backcountry === "yes") out.push("Backcountry");
     if (x.drinking_water === "no" && p.k !== "water") out.push("No drinking water");
     if (x.seasonal && x.seasonal !== "no") out.push(x.seasonal === "yes" ? "Seasonal" : `Seasonal (${x.seasonal})`);
-    if (/^(closed|off)$/i.test(x.opening_hours || "")) out.push("Listed as closed");
-    else if (x.opening_hours) {
+    const hrs = String(x.opening_hours || "").trim().replace(/^Mo-Su(,PH)? /, "");
+    if (/^(closed|off)$/i.test(hrs)) out.push("Listed as closed");
+    else if (hrs) {
       // OpenStreetMap's own hours code ("Mo-Su,PH 00:00+", "Oct 16-Mar 31 08:00-17:00; Sep-Jun Mo-Fr 12:00-13:00 off") was
       // shown as typed. Only the plain ones show: every day ("Mo-Su") is said by leaving it out; the rest is on the map's page.
-      const h = String(x.opening_hours).trim().replace(/^Mo-Su(,PH)? /, "");
-      if (/^24\/7$|^00:00-24:00$/.test(h)) out.push("Open at all hours");
+      const h = hrs;
+      if (/^24\/7$|^00:00-24:00$|^00:00\+$/.test(h)) out.push("Open at all hours");
       else if (/^dawn-dusk$/i.test(h)) out.push("Hours: dawn to dusk");
       else if (/^\d\d:\d\d-\d\d:\d\d$/.test(h)) out.push(`Hours: ${h}`);
+      else out.push("Hours vary: see OpenStreetMap");   // seasons, weekdays, holidays: the card's OpenStreetMap link has them
     }
     // "None" or "unknown" typed as the operator isn't one (a Burnaby trailhead's card said "Free · None").
     if (x.operator && !/^(none|unknown|no|yes|private|public)$/i.test(x.operator.trim())) out.push(x.operator);
@@ -926,7 +928,9 @@ out center tags qt;`;
       const t = club ? club.tags || {} : {};
       // The club's box gives the price, beds, booking and water: the facts line leaves those out, so they show once (Kees
       // and Claire Hut showed its price and 38 beds twice on one card, Hiking and Hunting bug hunt 2026-12-18).
-      const inBox = (k) => (k === "fee" ? t.charge != null : k === "drinking_water" ? t.drinking_water != null || t["drinking_water:note"] != null : t[k] != null);
+      // Only what the box really says: "Book before you go" only for a required booking, "no drinking water" only for no.
+      const inBox = (k) => (k === "fee" ? t.charge != null : k === "reservation" ? t.reservation === "required"
+        : k === "drinking_water" ? t.drinking_water === "no" || t["drinking_water:note"] != null : t[k] != null);
       const facts = placeFacts(club ? { ...p, x: Object.fromEntries(Object.entries(p.x).filter(([k]) => !/^(capacity|charge|fee|reservation|drinking_water)$/.test(k) || !inBox(k))) } : p);
       const near = hikesNear(p.ll, p.k === "park" || p.k === "th" ? 600 : p.k === "climb" ? 500 : 300).slice(0, 6);
       // Book (the hut club's or the mapped booking page), else the place's website: its own as mapped, or for a place
@@ -2100,7 +2104,7 @@ out center tags qt;`;
   // What Offline maps saves for Hiking (offline.js): the hiking trails and places of the home zones in the box, the
   // Canada chunks over it, the grades and trail facts, and the terrain tiles for heights.
   window.tfHikeOffline = async (box) => {   // box = [south, west, north, east]
-    const abs = (u) => new URL(u, location.href).href, data = ["data/hike-grades.json?v=h86d1ee7f4", "data/trail-info.json?v=hcd052e145", "ca/h/index.json"];
+    const abs = (u) => new URL(u, location.href).href, data = ["data/hike-grades.json?v=__V__", "data/trail-info.json?v=__V__", "ca/h/index.json"];
     for (const z of window.tfZones || []) if (z.box[0] < box[2] && z.box[2] > box[0] && z.box[1] < box[3] && z.box[3] > box[1]) data.push(`data/hike-${z.id}.json`, `data/hike-places-${z.id}.json`);
     const have = await chunkList();
     for (let la = Math.floor(box[0] / CH_LAT) * CH_LAT; la < box[2]; la += CH_LAT)

@@ -15,6 +15,8 @@ const PLACES = { v: 1, builtAt: new Date().toISOString(), p: [
   ["n9100003", "park", 50.0961, -123.0123, "Test Lot Two", { amenity: "parking", capacity: "6", charge: "18.00 CAD", opening_hours: "Mo-Su,PH 00:00+" }],
   ["n9100004", "wc", 50.0971, -123.0093, "Test Toilets", { amenity: "toilets", opening_hours: "Mo-Su 06:00-22:00" }],
   ["n9100005", "hut", 50.0981, -123.0063, "", { shelter_type: "lean_to" }],
+  ["n9100006", "park", 50.0991, -123.0033, "Test Lot Three", { amenity: "parking", opening_hours: "Mo-Su off" }],
+  ["n9100007", "park", 50.1001, -123.0003, "Test Lot Four", { amenity: "parking", opening_hours: "May-Oct 07:00-21:00" }],
 ] };
 
 export async function hikeHunt6Check(h) {
@@ -40,8 +42,9 @@ export async function hikeHunt6Check(h) {
       await page.evaluate(() => { window.tfLeaflet.setView([50.096, -123.012], 15); });
       await page.waitForFunction(() => !!window.tfHike.trip.place("n9100001"), null, { timeout: 20_000 });
       await step(p, "hikehunt", "Hiking and Hunting bug hunt: place facts read in the app's words", async () => {
-        const f = await page.evaluate(() => Object.fromEntries(["n9100001", "n9100002", "n9100003", "n9100004", "n9100005"].map((id) => [id, window.tfHike.trip.placeFacts(window.tfHike.trip.place(id)).join(" · ")])));
-        const want = { n9100001: "Sport climbing · 15 climbing routes · Free", n9100002: "1 parking space · $2.50 an hour", n9100003: "6 parking spaces · $18.00", n9100004: "Hours: 06:00-22:00", n9100005: "Lean-to" };
+        const f = await page.evaluate(() => Object.fromEntries(["n9100001", "n9100002", "n9100003", "n9100004", "n9100005", "n9100006", "n9100007"].map((id) => [id, window.tfHike.trip.placeFacts(window.tfHike.trip.place(id)).join(" · ")])));
+        const want = { n9100001: "Sport climbing · 15 climbing routes · Free", n9100002: "1 parking space · $2.50 an hour", n9100003: "6 parking spaces · $18.00 · Open at all hours", n9100004: "Hours: 06:00-22:00", n9100005: "Lean-to",
+          n9100006: "Listed as closed", n9100007: "Hours vary: see OpenStreetMap" };
         const bad = Object.keys(want).filter((k) => f[k] !== want[k]).map((k) => `"${f[k]}" (expected "${want[k]}")`);
         if (bad.length) throw new Error("a place card's facts read " + bad.join(", "));
       }, 300);
