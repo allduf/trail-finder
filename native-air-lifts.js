@@ -68,13 +68,19 @@
   // How many blocks each lift takes, counted once (a lift's line doesn't change; lifts.js makes new objects when it does).
   const counts = new WeakMap();
   const count = (x) => { let v = counts.get(x.a); if (v == null) counts.set(x.a, (v = pieces(x).length)); return v; };
-  // The lifts to put in the air: those around the view, nearest to its middle first, as many as fit in MAX (one that
-  // doesn't fit is left out and the next ones still tried).
+  // The lifts to put in the air: those around the view, as many as fit in MAX (one that doesn't fit is left out and the
+  // next ones still tried). First the lifts in the middle of the screen, then the rest of it (with a margin: the
+  // phone's tilted view sees further), then those just off it; in each, the lifts already in the air first, so a
+  // small move doesn't swap lifts in and out
+  // (a second review 2026-12-19: nudging the map sent 0.33 MB again on most moves), then the nearest.
   function pick() {
     if (quiet() || !window.tfLiftAir) return [];
-    const view = around(), mid = map ? map.getCenter() : null;
+    const view = around(), b = map ? map.getBounds() : null, zones = b ? [b.pad(-0.25), b.pad(0.5)] : [];
+    const mid = map ? map.getCenter() : null;
     const far = (g) => (mid ? Math.min(...g.map((p) => Math.abs(p[0] - mid.lat) + Math.abs(p[1] - mid.lng))) : 0);
-    const lifts = window.tfLiftAir().filter(({ a }) => a && a.g && a.z && a.g.some((p) => inBox(view, p[1], p[0]))).map((x) => [far(x.a.g), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+    const zone = (g) => { const i = zones.findIndex((z) => g.some((p) => inBox(z, p[1], p[0]))); return i < 0 ? zones.length : i; };
+    const rank = (x) => zone(x.a.g) * 2 + (sent.has(x.a.z) ? 0 : 1);
+    const lifts = window.tfLiftAir().filter(({ a }) => a && a.g && a.z && a.g.some((p) => inBox(view, p[1], p[0]))).map((x) => [rank(x), far(x.a.g), x]).sort((p, q) => p[0] - q[0] || p[1] - q[1]).map((p) => p[2]);
     const out = [];
     let total = 0;
     for (const x of lifts) { const m = count(x); if (!m || total + m > MAX) continue; total += m; out.push(x); }
@@ -97,8 +103,8 @@
   // Sent again when the view brings other lifts in (the flat map follows the native camera), and taken off when the
   // phone warns that memory is short (native-map.js: tf:nativememlow), back after QUIET.
   let was = "";
-  // (the key is the lifts that would go now, so a move that changes which ones fit in MAX sends too)
-  const seen = () => (quiet() ? "quiet" : pick().map((x) => x.id).join(","));
+  // (the key is the lifts that would go now, in any order, so a move that changes which ones fit in MAX sends too)
+  const seen = () => (quiet() ? "quiet" : pick().map((x) => x.id).sort().join(","));
   const resend = () => { const s = seen(); if (s !== was) { was = s; if (window.tfLiftAir && (window.tfLiftAir().length || sent.size)) N.send("airlifts"); } };
   if (map) map.on("moveend", resend);
   window.addEventListener("tf:nativememlow", () => { lowAt = Date.now(); resend(); setTimeout(resend, QUIET + 1000); });

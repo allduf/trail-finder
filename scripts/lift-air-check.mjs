@@ -96,6 +96,36 @@ export function liftAirProblems() {
       else { low(); if (JSON.parse(layer()).features.length) problems.push("native-air-lifts.js still sends lifts just after a memory warning"); }
     }
   }
+  // Small moves send again only when the lifts in the air really change (a second review 2026-12-19: nudging the map
+  // sent 0.33 MB of blocks again on most moves, as the nearest lifts swapped order).
+  {
+    const src2 = read("lifts.js"), ca = src2.indexOf("function cabins("), cb = src2.indexOf("let airLifts", ca);
+    const cabins = new Function(src2.slice(ca, cb) + "; return cabins;")();
+    const lifts = Object.entries(air).map(([id, a], k) => ({ id, c: "#e03131", k, n: "Lift", a: { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: cabins(a.p, +a.cabin || 0), kd: a.kind } }));
+    for (const zoom of [13, 15]) {
+      const mpp = 100623 / 2 ** zoom, hl = (932 * mpp) / 110540, hg = (430 * mpp) / 71500, c0 = [50.09, -122.94];
+      let lat = c0[0], lng = c0[1], layer = null, moved = null, sends = 0, seed = 7;
+      const box = (k) => { const w = { contains: (p) => Math.abs(p[0] - lat) < hl * (1 + 2 * k) && Math.abs(p[1] - lng) < hg * (1 + 2 * k) }; w.pad = box; return w; };
+      new Function("window", src)({ tfLeaflet: { getZoom: () => zoom, getBounds: () => box(0), getCenter: () => ({ lat, lng }), on: (n, fn) => { if (n === "moveend") moved = fn; } },
+        tfNative: { addLayer: (k, f) => (layer = f), send: () => { sends++; layer(); } }, tfLiftAir: () => lifts, addEventListener() {}, dispatchEvent() {} });
+      if (!moved) { problems.push("native-air-lifts.js no longer sends again when the map moves"); break; }
+      layer(); moved(); sends = 0;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+      for (let i = 0; i < 200; i++) {   // nudges of up to a 20th of the screen, staying within half a screen of the start
+        lat = Math.max(c0[0] - hl, Math.min(c0[0] + hl, lat + rnd() * hl / 5));
+        lng = Math.max(c0[1] - hg, Math.min(c0[1] + hg, lng + rnd() * hg / 5));
+        moved();
+      }
+      if (sends > 30) problems.push(`zoom ${zoom}: ${sends} of 200 small map moves sent the lifts in the air again (should be rare)`);
+      // ...and a move to another lift still puts the lifts on screen in the air first
+      for (const x of lifts.filter((_, i) => i % 5 === 0)) {
+        const p = x.a.g[Math.floor(x.a.g.length / 2)];
+        lat = p[0]; lng = p[1]; moved();
+        const on = new Set(JSON.parse(layer()).features.map((f) => f.properties.i));
+        if (!on.has(x.k)) { problems.push(`zoom ${zoom}: lift ${x.id} in the middle of the screen isn't in the air after a move to it`); break; }
+      }
+    }
+  }
   // The lift twice on the phones (alex 2026-12-19: on the ground and in the air): native-map.js thins its ground line and
   // drops its white edge where this build draws the lifts in the air, and only there.
   const nm = read("native-map.js");
