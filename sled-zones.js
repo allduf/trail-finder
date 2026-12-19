@@ -378,6 +378,11 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
   // Only the trail picked last writes its line: a slower answer for one picked before is dropped (2026-12-16 hunt H2:
   // before the files were in, a first trail's closure could land on the card of a second one tapped right after).
   let selSeq = 0, selItem = null;
+  // The rules here lead the card, right under the trail's type line and before the club's grooming line (#sbTrail):
+  // closed means closed (2026-12-19 snowmobile hunt B2: a club trail into a zone showed "Club lists 8 of 13 trails open"
+  // first). glaciers.js puts its line after this one, so the order is the same whichever file comes in first.
+  const lead1 = (el, tag) => tag.after(el);
+  const MV_RULE = "Closed to snowmobiles now, except where the regulation allows (its words and map are in the zone's box on the map).";
   window.addEventListener("tf:ski-select", (e) => lead(e.detail && e.detail.item));
   // A card that said the closures or parks weren't checked gets its line again once they come in.
   window.addEventListener("tf:sled-zones", () => { const el = $("szLead"); if (selItem && el && /not checked|couldn/.test(el.dataset.miss || "")) lead(selItem); });
@@ -394,7 +399,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
         const el = document.createElement("p");
         el.id = "szLead"; el.className = "sk-wbst sz-lead"; el.setAttribute("role", "note");
         el.dataset.miss = "not checked"; el.innerHTML = `<span>Closures not checked</span><small class="sk-note"><span>${esc(FAIL)}</span></small>`;
-        ($("sbTrail") || tag).after(el);
+        lead1(el, tag);
         return;
       }
       let z = zonesOn(r.lines);
@@ -408,14 +413,14 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
         const el = document.createElement("p");
         el.id = "szLead"; el.className = "sk-wbst sz-lead"; el.setAttribute("role", "note");
         el.dataset.miss = "not checked"; el.innerHTML = `<span>Parks not checked</span><small class="sk-note">${pkMiss}</small>`;
-        ($("sbTrail") || tag).after(el);
+        lead1(el, tag);
         return;
       }
       if (!z.length && pz.length) {
         const el = document.createElement("p");
         el.id = "szLead"; el.className = "sk-wbst sz-park sz-lead"; el.setAttribute("role", "note");
         el.innerHTML = `<span>Goes into a park</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b><small class="sk-note">${pkNote}</small>`;
-        ($("sbTrail") || tag).after(el);
+        lead1(el, tag);
         return;
       }
       if (!z.length) return;
@@ -425,9 +430,11 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       const s2s = z.filter((x) => !x.sch), mv = z.filter((x) => x.sch);
       const el = document.createElement("p");
       el.id = "szLead"; el.className = "sk-wbst closed sz-lead"; el.setAttribute("role", "note");
-      el.innerHTML = `<span>${today ? "Goes into a no-snowmobile zone" : "Goes into a no-snowmobile zone (not in effect today)"}</span> <b>${esc(z.map((x) => x.n).join(", "))}</b><small class="sk-note">${s2s.length ? ` <span>${esc(ORDER.rule)}</span> <span>Source: ${esc(ORDER.name)}.</span> ${linkA(ORDER.url, "The order")}` : ""}${mv.length ? ` <span>Source: ${esc(REG_NAME)}.</span> ${linkA(REG, "The regulation")}` : ""}${pz.length ? ` <span>Also goes into a park:</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b>${pkNote}` : ""}${pkMiss}</small>`;
+      // A Wildlife Act area closed today says the regulation's exceptions are in its box, as a staging area's line does
+      // (2026-12-19 snowmobile hunt C5: several let sleds use marked corridors, such as the Chappell Creek trail).
+      el.innerHTML = `<span>${today ? "Goes into a no-snowmobile zone" : "Goes into a no-snowmobile zone (not in effect today)"}</span> <b>${esc(z.map((x) => x.n).join(", "))}</b><small class="sk-note">${s2s.length ? ` <span>${esc(ORDER.rule)}</span> <span>Source: ${esc(ORDER.name)}.</span> ${linkA(ORDER.url, "The order")}` : ""}${mv.length ? `${today ? ` <span>${esc(MV_RULE)}</span>` : ""} <span>Source: ${esc(REG_NAME)}.</span> ${linkA(REG, "The regulation")}` : ""}${pz.length ? ` <span>Also goes into a park:</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b>${pkNote}` : ""}${pkMiss}</small>`;
       if (pkMiss) el.dataset.miss = "not checked";
-      ($("sbTrail") || tag).after(el);
+      lead1(el, tag);
     });
   }
 
@@ -438,7 +445,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     const h = at(la, lo), now = inEffect();
     return [
       ...(now ? h.closed.map((x) => ({ n: x.n, rule: ORDER.rule, src: ORDER.name })) : []),
-      ...h.mv.filter((x) => !x.k && isNow(x)).map((x) => ({ n: x.g ? `${x.g}: ${x.n}` : x.n, rule: "Closed to snowmobiles now, except where the regulation allows (its words and map are in the zone's box on the map).", src: REG_NAME })),
+      ...h.mv.filter((x) => !x.k && isNow(x)).map((x) => ({ n: x.g ? `${x.g}: ${x.n}` : x.n, rule: MV_RULE, src: REG_NAME })),
       ...h.pk.map((x) => ({ n: x.n, park: true, rule: x.t === "np" ? NP.rule : PARK.rule, src: x.t === "np" ? NP.name : PARK.name })),
     ];
   }
@@ -461,7 +468,9 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       ...h.ws.map((x) => row(C.ws, "Community watershed", "Drinking water source", x.n)),
     ])];
     const src = [h.closed.length && ORDER.name, h.mv.length && REG_NAME, h.pk.some((x) => x.t !== "np") && PARK.name, h.pk.some((x) => x.t === "np") && NP.name, h.ws.length && "BC Data Catalogue (community watersheds)"].filter(Boolean);
-    return `<div class="sz-spot">${rows.join("")}<p class="sk-note"><span>Source:</span> <span>${esc(src.join("; "))}.</span></p>${pkMiss}<button type="button" class="sk-lowlink sz-more">The rules' own words and maps</button></div>`;
+    // One whole sentence per source, so each gets its French (2026-12-19 snowmobile hunt C2: joined with ";" the French
+    // never matched and the ministry's name stayed in English on This spot).
+    return `<div class="sz-spot">${rows.join("")}<p class="sk-note">${src.map((x) => `<span>Source: ${esc(x)}.</span>`).join(" ")}</p>${pkMiss}<button type="button" class="sk-lowlink sz-more">The rules' own words and maps</button></div>`;
   }
   window.addEventListener("tf:ski-spot", (e) => {
     const d = e.detail || {}, key = `${d.lat},${d.lon}`;

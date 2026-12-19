@@ -364,9 +364,10 @@ dialog.gl-dlg q { display: block; margin-top: 2px; font-size: .95rem; line-heigh
       el.innerHTML = gs.length
         ? `<span>${r.type === "snowmobile" ? "Goes onto a glacier: crevasses possible" : "Crosses a glacier: crevasses possible"}</span>${names.length ? ` <b>${esc(names.join(", "))}</b>` : ""}<small class="sk-note"><span>Crevasses can be hidden under snow, and the snow over them can be thin.</span> ${crLine(near, "within 500 m")}${srcLine(gs[0])}${reports(gs[0], s, w)}</small>`
         : `<span>Crevasses reported near this route</span><small class="sk-note">${crLine(near, "within 500 m")} <span>Glaciers' edges have changed since their outlines were drawn.</span></small>`;
-      // Under the closure line when there is one (closed means closed: the rule leads the card).
-      const sz = $("szLead");
-      (sz || $("sbTrail") || tag).after(el);
+      // Under the closure line when there is one (closed means closed: the rule leads the card), and before the club's
+      // grooming line (#sbTrail): closure, glacier, club, whichever file comes in first (2026-12-19 snowmobile hunt B2 review).
+      const sz = $("szLead"), sb = $("sbTrail");
+      if (sz) sz.after(el); else if (sb) sb.before(el); else tag.after(el);
     });
   });
 
