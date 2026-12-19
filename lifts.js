@@ -92,7 +92,9 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const out = {};
     for (const [id, a] of Object.entries((d && d.lifts) || {})) {
       if (!Array.isArray(a.p) || a.p.length < 2) continue;
-      out[id] = { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: cabins(a.p, +a.cabin || 0), kd: a.kind === "chair" ? "chair" : id === "32774598" ? "big" : "cabin" };
+      out[id] = { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: cabins(a.p, +a.cabin || 0), kd: a.kind === "chair" ? "chair" : id === "32774598" ? "big" : "cabin",
+        // the phones' real 3D cable (native-air-cable.js): its height over the ground they draw, and the chairs' spacing
+        hp: a.p.map((q) => (q[4] == null ? q[2] : q[4] + q[3])), ev: +a.cabin || 0 };
     }
     return out;
   }).catch(() => { air = null; return {}; }));

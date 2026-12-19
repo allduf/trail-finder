@@ -994,6 +994,8 @@ final class TrailMapScreen extends FrameLayout {
     // still none 5 s later, the page shows its own flat map with a note ("notDrawn"). One check at a time. Also on
     // resume: Android 14 and later no longer tell an app on screen that memory is short.
     private boolean redrawing = false, redrawReloaded = false;
+    // One more frame, for a layer that draws itself (NativeAirCable: new lifts).
+    void repaint() { if (map != null && !destroyed) map.triggerRepaint(); }
     void redraw() {
         if (left || destroyed || map == null || redrawing) return;
         redrawing = true;

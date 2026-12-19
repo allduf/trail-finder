@@ -23,7 +23,7 @@ export function liftAirProblems() {
   for (const l of wb) {
     const a = air[l.id];
     if (!a) { problems.push(`${l.n} isn't in data/lift-air.json`); continue; }
-    if (!Array.isArray(a.p) || a.p.length < 10 || a.p.some((q) => q.length !== 4 || q.some((v) => !Number.isFinite(v)))) problems.push(`${l.n}: cable points aren't [lng, lat, height, above ground]`);
+    if (!Array.isArray(a.p) || a.p.length < 10 || a.p.some((q) => (q.length !== 4 && q.length !== 5) || q.some((v) => !Number.isFinite(v)))) problems.push(`${l.n}: cable points aren't [lng, lat, height, above ground, the phones' ground]`);
     else if (a.p.some((q) => q[3] < 0)) problems.push(`${l.n}: the cable goes under the ground`);
     // chairs and cabins hang up to ~6 m under the cable: away from the stations it keeps 5 m over the phones' ground
     else if (a.kind && a.p.slice(4, -4).some((q) => q[3] < 5)) problems.push(`${l.n}: the cable comes under 5 m from the ground the phones draw (chairs would hang into it)`);
@@ -125,6 +125,59 @@ export function liftAirProblems() {
         if (!on.has(x.k)) { problems.push(`zoom ${zoom}: lift ${x.id} in the middle of the screen isn't in the air after a move to it`); break; }
       }
     }
+  }
+  // The real thin cable (alex 2026-12-19, his pick "Real 3D line (new app build)": the blocks still read as boxes on his
+  // iPhone). Builds with "aircable" draw it themselves (NativeAirCable.swift with Metal, NativeAirCable.java with our
+  // OpenGL ES layer, air_cable.cpp): both lists have it, the page sends it only to them, no blocks go to them, and what
+  // it sends stands on the ground the phones draw: every cable point its clearance over that ground, every tower from
+  // that ground up to the cable over it.
+  {
+    const ios = "ios-app/plugins/TrailMap/ios/Sources/TrailMap/", and = "android-app/plugins/TrailMap/android/";
+    const rd = (f) => { try { return read(f); } catch { return ""; } };
+    const flatOf = (f) => rd(f).replace(/\s+/g, "");
+    if (!flatOf(ios + "NativeLayers.swift").includes("{NativeAirCable()}") || !flatOf(and + "src/main/java/com/allduf/trailmap/NativeLayers.java").includes("NativeAirCable::new"))
+      problems.push("NativeAirCable isn't in both NativeLayers lists (iPhone and Android get the thin cable together)");
+    if (!rd(ios + "NativeAirCable.swift").includes('let key = "aircable"') || !rd(and + "src/main/java/com/allduf/trailmap/NativeAirCable.java").includes('String key() { return "aircable"; }'))
+      problems.push("NativeAirCable's key isn't \"aircable\" on both phones");
+    if (!/externalNativeBuild/.test(rd(and + "build.gradle")) || !/add_library\(tfaircable/.test(rd(and + "src/main/cpp/CMakeLists.txt")))
+      problems.push("the Android app no longer builds its air cable layer (build.gradle externalNativeBuild, src/main/cpp)");
+    // air_cable.cpp copies the engine's CustomLayerHost interface: a new Android engine must have it checked again
+    if (!rd(and + "build.gradle").includes('"org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13-tf2"'))
+      problems.push("the Android map engine changed: check air_cable.cpp's copy of its CustomLayerHost and render parameters against the new engine's headers, then update this check");
+    for (const f of ["index.html", "sw.js"]) if (!rd(f).includes("native-air-cable.js?v=")) problems.push(`${f} doesn't load native-air-cable.js`);
+    const src2 = read("native-air-cable.js"), srcB = read("native-air-lifts.js");
+    const lifts = Object.entries(air).map(([id, a], k) => ({ id, c: "#e03131", k, n: "Lift", a: { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), hp: a.p.map((q) => (q[4] == null ? q[2] : q[4] + q[3])), ev: +a.cabin || 0, t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: [], kd: a.kind } }));
+    const run = (src, has) => {
+      let layer = null;
+      const win = { tfLeaflet: { getZoom: () => 14, getBounds: () => ({ contains: () => true, pad() { return this; } }), getCenter: () => ({ lat: 50.09, lng: -122.94 }), on() {} },
+        tfNative: { has: (k) => has && k === "aircable", addLayer: (k, f) => (layer = f), send() {} }, tfLiftAir: () => lifts, addEventListener() {}, dispatchEvent() {} };
+      new Function("window", src)(win);
+      return { out: layer(), win };
+    };
+    if (run(src2, false).out != null) problems.push("native-air-cable.js sends the cable to a build that can't draw it");
+    const blocks = run(srcB, true);
+    if (JSON.parse(blocks.out).features.length) problems.push("native-air-lifts.js still sends blocks to a build that draws the thin cable (the lift twice)");
+    if (!blocks.win.tfLiftAirShown(lifts[0].a.z)) problems.push("with the thin cable, native-map.js isn't told the lifts are in the air (their full line on the ground too)");
+    const text = run(src2, true).out, sent = JSON.parse(text).lifts || [];
+    if (sent.length !== lifts.length) problems.push(`native-air-cable.js sends ${sent.length} of ${lifts.length} lifts`);
+    if (text.length > 250e3) problems.push(`native-air-cable.js sends ${Math.round(text.length / 1e3)} KB (over 250)`);
+    const idOf = Object.keys(air);
+    sent.forEach((l, i) => {
+      const a = air[idOf[i]];
+      if (!a || l.p.length !== a.p.length * 4 || l.t.length % 4 || l.s.length % 4) { problems.push(`aircable lift ${idOf[i]}: its numbers don't come in fours`); return; }
+      for (let j = 0; j < a.p.length; j++) {
+        const q = a.p[j], h = l.p[j * 4 + 2], up = l.p[j * 4 + 3];
+        if (q[4] != null && Math.abs(h - up - q[4]) > 0.2) { problems.push(`aircable lift ${idOf[i]}: the cable doesn't stand on the ground the phones draw`); break; }
+        if (h < q[2] - 0.2) { problems.push(`aircable lift ${idOf[i]}: the cable is lower on the phones than its height above sea`); break; }
+      }
+      for (let j = 0; j < l.t.length; j += 4) {
+        const top = l.t[j + 3];
+        let best = Infinity, bh = 0;
+        for (let k = 0; k < l.p.length; k += 4) { const d = Math.abs(l.p[k] - l.t[j]) + Math.abs(l.p[k + 1] - l.t[j + 1]); if (d < best) { best = d; bh = l.p[k + 2]; } }
+        if (Math.abs(top - bh) > 0.2 || l.t[j + 2] >= top) { problems.push(`aircable lift ${idOf[i]}: a tower doesn't reach the cable from the ground`); break; }
+      }
+      if (a.cabin > 0 && !l.s.length) problems.push(`aircable lift ${idOf[i]}: no chairs or cabins`);
+    });
   }
   // The lift twice on the phones (alex 2026-12-19: on the ground and in the air): native-map.js thins its ground line and
   // drops its white edge where this build draws the lifts in the air, and only there.

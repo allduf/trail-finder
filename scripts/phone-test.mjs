@@ -4878,7 +4878,7 @@ async function airLiftsCheck() {
     else {
       const top = Math.max(...p2p.p.map((q) => q[3]));
       if (top < 300 || top > 500) problems.push(`Peak 2 Peak's highest point is ${top} m above the ground (published: 436 m)`);
-      if (p2p.p.some((q) => q.length !== 4 || q.some((v) => !Number.isFinite(v)) || q[3] < 0)) problems.push("a Peak 2 Peak cable point isn't [lng, lat, height, above ground]");
+      if (p2p.p.some((q) => (q.length !== 4 && q.length !== 5) || q.some((v) => !Number.isFinite(v)) || q[3] < 0)) problems.push("a Peak 2 Peak cable point isn't [lng, lat, height, above ground]");
       if (!Array.isArray(p2p.t) || p2p.t.length !== 4) problems.push("Peak 2 Peak should have its 4 towers");
     }
   } catch (e) { problems.push("data/lift-air.json: " + e.message); }
