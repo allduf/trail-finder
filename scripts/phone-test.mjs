@@ -4982,6 +4982,63 @@ async function photoFailCheck() {
   results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: native map never stays blank (photos failed, memory warning)${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// MTB bug hunt E5 (2026-12-18, Android build 481): Layers on Android's native 3D screen left native 3D for the flat map
+// and nothing opened 3D again, while the iPhone keeps 3D (the page's Layers over it, the screen stepping aside). Both
+// apps' Layers ask the page first ("layers"), take its "ok" (setLayer "layers") and only go the old way after 1.5 s with
+// no answer. Fails without the fix (Android's Layers pill called leave() straight away).
+async function nativeLayersCheck() {
+  const problems = [];
+  const t = await readFile(join(root, APP_DIRS.ios, "TrailMapPlugin.swift"), "utf8");
+  const it = (t.match(/@objc private func layersTapped\(\) \{[\s\S]*?\n    \}\n/) || [""])[0];
+  if (!/send\("layers"/.test(it) || !/layersAsked/.test(it) || !/1\.5/.test(it)) problems.push("iPhone: Layers must ask the page first (\"layers\") and only leave after 1.5 s with no answer");
+  if (!/key == "layers" \{ layersAsked = false/.test(t)) problems.push("iPhone: the page's \"layers\" answer must stop the 1.5 s fallback");
+  const a = await readFile(join(root, APP_DIRS.android, "TrailMapScreen.java"), "utf8");
+  const pill = (a.match(/pill\("Layers", \(v\) -> ([^)]*\))\)/) || [, ""])[1];
+  const at = (a.match(/private void layersTapped\(\) \{[\s\S]*?\n    \}\n/) || [""])[0];
+  if (/leave\(/.test(pill)) problems.push("Android: native 3D's Layers button drops to the flat map (leave) instead of opening the page's Layers over it");
+  if (!/layersTapped\(\)/.test(pill) || !/send\("layers"/.test(at) || !/layersAsked/.test(at) || !/1500/.test(at) || !/leave\(false, true, null\)/.test(at)) problems.push("Android: Layers must ask the page first (\"layers\") and only leave after 1.5 s with no answer");
+  if (!/"layers"\.equals\(key\)\) \{ layersAsked = false; return; \}/.test(a)) problems.push("Android: the page's \"layers\" answer must stop the 1.5 s fallback (setLayer)");
+  results.push({ sport: "app", step: "Native 3D Layers opens over the map on both apps", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: native 3D Layers opens over the map on both apps${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
+// Phone test round 5, B3 (2026-12-18): native 3D's style button said "▦ Map" and its Layers "☰ Layers", where the
+// page's own buttons have the app's line drawings (line-icons.js "map", index.html's Layers button). Both apps draw
+// those two icons themselves (linePaths / LINE_PATHS, the same lines as the page's), and the old signs never come back.
+async function nativeIconsCheck() {
+  const problems = [];
+  const t = await readFile(join(root, APP_DIRS.ios, "TrailMapPlugin.swift"), "utf8");
+  const a = await readFile(join(root, APP_DIRS.android, "TrailMapScreen.java"), "utf8");
+  for (const [who, src] of [["iPhone", t], ["Android", a]]) if (/[▦☰]/.test(src)) problems.push(`${who}: native 3D still shows a "▦" or "☰" sign instead of the app's line icon`);
+  if (!/styled\(styleBtn, styleTitle\(\), #selector\(styleTapped\), icon: "map"\)/.test(t) || !/pill\("Layers", #selector\(layersTapped\), icon: "layers"\)/.test(t) || !/c\.image = TrailMapScreen\.lineIcon\(icon\)/.test(t)) problems.push("iPhone: the style and Layers buttons must show the app's map and layers line icons");
+  if (!/styleBtn = withIcon\(pill\(styleTitle\(\), \(v\) -> nextStyle\(\)\), "map"\)/.test(a) || !/withIcon\(pill\("Layers", [^;]*"layers"\)/.test(a)) problems.push("Android: the style and Layers buttons must show the app's map and layers line icons");
+  // The page's own drawings are the source (the phone test reads the publish's trimmed copy: no spaces before "map:"):
+  // the native lines must be the same points (SVG path: M, L, H, V, Z and their
+  // relative forms, which is all these two use).
+  const icons = await readFile(join(root, "line-icons.js"), "utf8"), html = await readFile(join(root, "index.html"), "utf8");
+  const svg = (d) => {
+    const out = []; let x = 0, y = 0, sx = 0, sy = 0, cmd = "", cur = null;
+    for (const [, c, args] of d.matchAll(/([MLHVZmlhvz])([^MLHVZmlhvz]*)/g)) {
+      const n = (args.match(/-?\d*\.?\d+/g) || []).map(Number);
+      cmd = c;
+      if (c === "Z" || c === "z") { if (cur) cur.push(sx, sy); x = sx; y = sy; continue; }
+      if (c === "H" || c === "h" || c === "V" || c === "v") { for (const v of n) { if (c === "H") x = v; else if (c === "h") x += v; else if (c === "V") y = v; else y += v; cur.push(x, y); } continue; }
+      for (let i = 0; i + 1 < n.length; i += 2) {
+        const rel = c === c.toLowerCase();
+        x = rel ? x + n[i] : n[i]; y = rel ? y + n[i + 1] : n[i + 1];
+        if (i === 0 && (c === "M" || c === "m")) { cur = [x, y]; out.push(cur); sx = x; sy = y; } else cur.push(x, y);
+      }
+    }
+    return out.map((l) => l.map((v) => Math.round(v * 100) / 100).join()).join(" | ");
+  };
+  const arr = (txt) => (txt.match(/\[[^\[\]]+\]|\{[^{}]+\}/g) || []).map((l) => (l.match(/-?\d*\.?\d+/g) || []).map(Number).join()).join(" | ");
+  const pageMap = svg((icons.match(/(?:^|[\s,{])map:\s*'<path d="([^"]+)"/m) || [, ""])[1]), pageLayers = svg((html.match(/id="layersBtn"[^>]*><svg[^>]*><path d="([^"]+)"/) || [, ""])[1]);
+  const natMap = arr((t.match(/"map": \[(\[[^\n]*\])\],/) || [, ""])[1]), natLayers = arr((t.match(/"layers": \[(\[[^\n]*\])\],?\n/) || [, ""])[1]);
+  const andMap = arr((a.match(/LINE_PATHS\.put\("map", new float\[\]\[\] \{ (.*) \}\);/) || [, ""])[1]), andLayers = arr((a.match(/LINE_PATHS\.put\("layers", new float\[\]\[\] \{ (.*) \}\);/) || [, ""])[1]);
+  if (!natMap || !natLayers || natMap !== andMap || natLayers !== andLayers) problems.push(`iPhone and Android line icons differ (${natMap} / ${andMap})`);
+  if (natMap !== pageMap || natLayers !== pageLayers) problems.push(`native line icons are not the page's own drawings (page map ${pageMap}, native ${natMap}; page layers ${pageLayers}, native ${natLayers})`);
+  results.push({ sport: "app", step: "Native 3D buttons use the app's line icons", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: native 3D buttons use the app's line icons${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // alex's iPhone, 2026-12-02 11:44 AM (video): Skiing, the app closed and opened again within 2 s. The native map said it
 // had drawn in 1 s, the page hid its flat map, and the screen showed plain white (the web view drawn as if not
 // see-through) until another sport was picked (which opens the map again and sets the web view see-through again).
@@ -8491,6 +8548,8 @@ await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come f
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await nativeLayersCheck().catch((e) => results.push({ sport: "app", step: "Native 3D Layers opens over the map on both apps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await nativeIconsCheck().catch((e) => results.push({ sport: "app", step: "Native 3D buttons use the app's line icons", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await airLiftsCheck().catch((e) => results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await winterListsQuickCheck().catch((e) => results.push({ sport: "app", step: "Skiing's native map opens from the kept Winter lists (no wait on the network)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

@@ -486,11 +486,11 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         tag.clipsToBounds = true
         tag.translatesAutoresizingMaskIntoConstraints = false
         let locate = pill("◎ Me", #selector(locateTapped))
-        styled(styleBtn, styleTitle(), #selector(styleTapped))
+        styled(styleBtn, styleTitle(), #selector(styleTapped), icon: "map")
         [back, tag, locate, styleBtn].forEach { view.addSubview($0) }
         if under { [back, tag, locate, styleBtn, toolStack].forEach { $0.isHidden = true } }   // the page's own buttons do these (its search bar and Tools too: no Search or Tools pills over the page, alex 2026-11-21 "Why is not the same?")
         if threeD && !under {
-            let layers = pill("☰ Layers", #selector(layersTapped))
+            let layers = pill("Layers", #selector(layersTapped), icon: "layers")
             view.addSubview(layers)
             NSLayoutConstraint.activate([
                 layers.trailingAnchor.constraint(equalTo: styleBtn.leadingAnchor, constant: -8),
@@ -572,9 +572,10 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
 
     // ---------- buttons ----------
-    private func styled(_ b: UIButton, _ title: String, _ action: Selector) {
+    private func styled(_ b: UIButton, _ title: String, _ action: Selector, icon: String? = nil) {
         var c = UIButton.Configuration.filled()
         c.title = title
+        if let icon = icon { c.image = TrailMapScreen.lineIcon(icon); c.imagePadding = 6 }
         c.baseBackgroundColor = UIColor.white.withAlphaComponent(0.96)
         c.baseForegroundColor = TrailMapScreen.ink
         c.cornerStyle = .capsule
@@ -589,7 +590,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     // The screen's own words in Canadian French when the app is in French (MTB bug hunt 2026-12-15, N1: French phones
     // saw "← Back", "Details ›", "Unnamed trail" and the style names in English). The same words as the page's French.
-    private static let frWords: [String: String] = ["← Back": "← Retour", "◎ Me": "◎ Moi", "☰ Layers": "☰ Couches", "Details ›": "Détails ›",
+    private static let frWords: [String: String] = ["← Back": "← Retour", "◎ Me": "◎ Moi", "Layers": "Couches", "Details ›": "Détails ›",
         "Unnamed trail": "Sentier sans nom", "Map": "Carte", "Topo": "Topo", "Satellite": "Satellite", "Sharp": "Nette", "Winter": "Hiver"]
     private func tr(_ s: String) -> String { fr ? (TrailMapScreen.frWords[s] ?? s) : s }
     // A name without emoji (a grade mark in a map name; the app shows line icons, never emoji). The same rule as
@@ -603,13 +604,37 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     private static func noEmoji(_ s: String) -> String {
         String(String.UnicodeScalarView(s.unicodeScalars.filter { !isEmojiPart($0.value) })).trimmingCharacters(in: .whitespaces)
     }
-    private func pill(_ title: String, _ action: Selector) -> UIButton {
+    private func pill(_ title: String, _ action: Selector, icon: String? = nil) -> UIButton {
         let b = UIButton(type: .system)
-        styled(b, tr(title), action)
+        styled(b, tr(title), action, icon: icon)
         return b
     }
     private func styleTitle() -> String {
-        "▦ " + tr(styles.first { $0.key == base }?.name ?? "Map")
+        tr(styles.first { $0.key == base }?.name ?? "Map")
+    }
+    // The app's own line icons (line-icons.js "map", index.html's Layers button: 24 x 24, 2 px stroke, round ends), drawn
+    // here in the button's text colour (phone test round 5, B3, 2026-12-18: the style button showed a square sign before
+    // its name and Layers a three-bar sign, while the page's own buttons have these drawings). The same lines as TrailMapScreen.java LineIcon.
+    static let linePaths: [String: [[CGFloat]]] = [
+        "map": [[3, 6.5, 9, 4, 15, 6.5, 21, 4, 21, 17.5, 15, 20, 9, 17.5, 3, 20, 3, 6.5], [9, 4, 9, 17.5], [15, 6.5, 15, 20]],
+        "layers": [[12, 3, 2.5, 8, 12, 13, 21.5, 8, 12, 3], [2.5, 12, 12, 17, 21.5, 12], [2.5, 16, 12, 21, 21.5, 16]]
+    ]
+    static func lineIcon(_ name: String, size: CGFloat = 16) -> UIImage? {
+        guard let lines = linePaths[name] else { return nil }
+        let k = size / 24
+        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
+            let p = UIBezierPath()
+            for l in lines where l.count >= 4 {
+                p.move(to: CGPoint(x: l[0] * k, y: l[1] * k))
+                stride(from: 2, to: l.count - 1, by: 2).forEach { p.addLine(to: CGPoint(x: l[$0] * k, y: l[$0 + 1] * k)) }
+            }
+            p.lineWidth = 2 * k
+            p.lineCapStyle = .round
+            p.lineJoinStyle = .round
+            UIColor.black.setStroke()
+            p.stroke()
+        }
+        return img.withRenderingMode(.alwaysTemplate)   // takes the button's text colour
     }
 
     @objc private func backTapped() { leave(details: false) }
