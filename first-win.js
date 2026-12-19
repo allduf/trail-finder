@@ -22,7 +22,9 @@
   const st = get();
   // A shared link opens its own thing; tests (?nowelcome) see the card only with ?firstwin.
   const testOff = /[?&]nowelcome\b/.test(location.search) && !/[?&]firstwin\b/.test(location.search);
-  if (st.done || (st.n || 0) >= MAX_OPENS || /^#\w+=/.test(location.hash) || testOff) { window.tfFirstWin = { on: false }; return; }
+  // A language switch reloads the page but isn't a new open (alex's recording 2026-12-18): no card, and no open counted.
+  const switched = !!(window.tfLang && window.tfLang.switched);
+  if (st.done || (st.n || 0) >= MAX_OPENS || /^#\w+=/.test(location.hash) || testOff || switched) { window.tfFirstWin = { on: false }; return; }
   const phoneMQ = matchMedia("(max-width: 760px)");
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
