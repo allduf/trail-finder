@@ -4521,6 +4521,23 @@ async function sportRun(sport, dev) {
     // (which rebuilds its shapes): 409 adds and 406 removals over 10 pans at Whistler. A pan that takes a glacier just
     // past the view and back now changes nothing; one far away still takes it out (memory). Fails without the fix
     // (1 removal + 1 add on the short pan).
+    // Pre-launch check B5 (2026-12-19): alex's iPhone drew its own map in 2.5-2.9 s from 2026-12-14 (1.7-2.0 s before),
+    // while Skiing's start also downloaded the snowmobile closures and parks (about 0.8 MB, read as 2.7 MB) with it.
+    // Those wait until the map people see is drawn (on the website: the page's load). Fails without the fix (asked
+    // about 2 s into the start, long before the load).
+    await step(p, sport, "Skiing's start: the closures and parks files wait until the map is drawn", async () => {
+      const pg = await p.ctx.newPage();
+      try {
+        await pg.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {}
+          window.__sz = []; const f = window.fetch; window.fetch = function (u, ...a) { if (/sled-(zones|parks)\.json/.test(String(u && u.url || u))) window.__sz.push(performance.now()); return f.call(this, u, ...a); }; });
+        await pg.goto(SITE + "index.html", { waitUntil: "load", timeout: 60_000 });
+        await pg.waitForFunction(() => window.__sz.length > 0, null, { timeout: 20_000 }).catch(() => {});
+        const r = await pg.evaluate(() => ({ asked: window.__sz, load: performance.getEntriesByType("navigation")[0].loadEventStart, on: !!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("sledzone")) }));
+        if (!r.on) return;   // (closures switched off in this run's Layers: nothing asked at the start)
+        if (!r.asked.length) throw new Error("the closures file was never asked with the closures on");
+        if (Math.min(...r.asked) < r.load) throw new Error(`the closures and parks files were asked ${Math.round(r.load - Math.min(...r.asked))} ms before the page had loaded (they hold the map's own downloads back)`);
+      } finally { await pg.close(); }
+    }, 300);
     await step(p, sport, "Glaciers: a short pan back and forth adds or takes out none (no resend to the phone's map)", async () => {
       const r = await page.evaluate(async () => {
         const G = window.tfGlaciers, S = window.tfSki, map = window.tfLeaflet;

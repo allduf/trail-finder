@@ -29,6 +29,19 @@
   const isSki = () => document.body.classList.contains("sport-ski");
   const on = () => isSki() && !!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("sledzone"));
   const MIN_Z = 8;
+  // The closures' and parks' files (about 0.8 MB to download, 2.7 MB to read) wait at the app's start until the map
+  // people see is drawn: the page's own load on the website, the phone's own map (native-map.js "tf:mapdrawn") in the apps,
+  // at most 4 s. They were asked with everything else at Skiing's start and took their share of the connection from the
+  // map itself (alex's iPhone: the phone's map drawn in 2.5-2.9 s from 2026-12-14, 1.7-2.0 s before; pre-launch check B5).
+  // A tap that needs them (a card, This spot) still asks at once (load, loadAll).
+  const app = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  let mapIn = performance.now() > 8000;   // (picked later than the app's start: nothing to wait for)
+  if (!mapIn) {
+    const go = () => { if (mapIn) return; mapIn = true; setTimeout(draw, 0); };
+    if (app) { addEventListener("tf:mapdrawn", go, { once: true }); setTimeout(go, Math.max(0, 4000 - performance.now())); }
+    else if (document.readyState === "complete") mapIn = true;
+    else addEventListener("load", go, { once: true });
+  }
 
   // The order's words (Ministry of Water, Land and Resource Stewardship, Notice of Rescission, December 19, 2023).
   const ORDER = {
@@ -165,7 +178,7 @@
     if (!want) { if (map.hasLayer(layer)) map.removeLayer(layer); clear(); return; }
     // Asked again after a failed download, at most every 15 s while the map moves (a tap on a trail asks at once).
     const again = () => { if (Date.now() - lastTry < 15e3) return false; lastTry = Date.now(); return true; };
-    if (!data) { if (!loading && again()) load(); return; }
+    if (!data) { if (mapIn && !loading && again()) load(); return; }
     if (!parks && !parksP && (!pFail || again())) loadParks();
     if (!map.hasLayer(layer)) layer.addTo(map);
     const v = map.getBounds().pad(0.3), now = inEffect(), season = `${now}${mmdd()}`;
