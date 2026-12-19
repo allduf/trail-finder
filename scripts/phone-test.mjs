@@ -7329,6 +7329,22 @@ async function sportRowCheck() {
       } finally { await next.close().catch(() => {}); }
       return "";
     }, true],
+    // alex's recording 2026-12-18 (iPhone, Skiing): each tap on English or Français in You reloaded the app and the
+    // "Opened in Skiing" row came back each time. A language switch is no new open: no row and no tip; the next real
+    // open shows the row again.
+    ["A language switch isn't a new open: no row, no tip", async (page) => {
+      await page.waitForSelector("#sportRow", { timeout: 15_000 });
+      const lang = await page.evaluate(() => window.tfLang.lang);
+      await Promise.all([page.waitForEvent("load", { timeout: 60_000 }), page.evaluate((l) => window.tfLang.set(l), lang === "fr" ? "en" : "fr")]);
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      if (await page.evaluate(() => window.tfLang.lang) === lang) throw new Error("the language didn't switch");
+      await wait(2500);
+      if (await page.locator("#sportRow").count()) throw new Error("the sport row came back after the language switch");
+      if (await page.locator("#tfTip.on").count()) throw new Error("a tip showed after the language switch");
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForSelector("#sportRow", { timeout: 15_000 }).catch(() => { throw new Error("the next open didn't show the sport row"); });
+      return "";
+    }],
     ["A new device gets the welcome, not the row", async (page) => {
       await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
       await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});

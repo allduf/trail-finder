@@ -110,7 +110,8 @@
     { id: () => "key", text: () => "Key: what the map's colours mean.", at: () => [...document.querySelectorAll("details.legend > summary, .fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn, .sk-keybtn")].find((e) => visible(e)) },   // each sport's own Key button
     { id: () => "layers", text: () => "Layers: turn this sport's map layers on and off.", at: () => layersBtn },
   ];
-  let shownThisOpen = false, tipEl = null, tipTimer = 0;
+  // A language switch reloads the page, but it isn't a new open: no tip then (alex's recording 2026-12-18).
+  let shownThisOpen = !!(window.tfLang && window.tfLang.switched), tipEl = null, tipTimer = 0;
   const seen = () => { const t = read("tf:tips"); return t && Array.isArray(t.seen) ? t : null; };
   const visible = (el) => { if (!el || !el.isConnected) return null; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight ? r : null; };
   // The map only (flat or 3D): no first answer card (or one still coming), no window, How it works or Layers, the sheet
