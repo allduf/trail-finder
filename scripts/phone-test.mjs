@@ -3794,7 +3794,8 @@ async function sportRun(sport, dev) {
         await page.waitForFunction(() => /Avalanche Canada · \S/.test((document.querySelector("#skBars [data-avy-src]") || {}).textContent || ""), null, { timeout: 10000 })
           .catch(async () => { throw new Error(`the avalanche key reads "${await page.evaluate(() => ((document.getElementById("skBars") || {}).textContent || "").replace(/\s+/g, " "))}"`); });
       } finally {
-        if (!was) await page.evaluate(() => { const b = document.getElementById("avShade"); if (b && b.getAttribute("aria-pressed") === "true") b.click(); });
+        // By the saved switch, not the card's button: the card can still be the one drawn before the tap.
+        if (!was) await page.evaluate(() => { const b = document.getElementById("avShade"); if (b && localStorage.getItem("tf:avy") === "true") b.click(); });
       }
     }, 300);
   }
