@@ -137,7 +137,7 @@ export function liftAirProblems() {
     const flatOf = (f) => rd(f).replace(/\s+/g, "");
     if (!flatOf(ios + "NativeLayers.swift").includes("{NativeAirCable()}") || !flatOf(and + "src/main/java/com/allduf/trailmap/NativeLayers.java").includes("NativeAirCable::new"))
       problems.push("NativeAirCable isn't in both NativeLayers lists (iPhone and Android get the thin cable together)");
-    if (!rd(ios + "NativeAirCable.swift").includes('let key = "aircable"') || !rd(and + "src/main/java/com/allduf/trailmap/NativeAirCable.java").includes('"aircable"'))
+    if (!rd(ios + "NativeAirCable.swift").includes('let key = "aircable"') || !rd(and + "src/main/java/com/allduf/trailmap/NativeAirCable.java").includes('String key() { return "aircable"; }'))
       problems.push("NativeAirCable's key isn't \"aircable\" on both phones");
     if (!/externalNativeBuild/.test(rd(and + "build.gradle")) || !/add_library\(tfaircable/.test(rd(and + "src/main/cpp/CMakeLists.txt")))
       problems.push("the Android app no longer builds its air cable layer (build.gradle externalNativeBuild, src/main/cpp)");
