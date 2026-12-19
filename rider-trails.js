@@ -225,7 +225,9 @@ body.rt-drawing:has(.app:not(.fullmap)) .rt-bar { left: 396px; }
       const a = g[i - 1], b = g[i];
       const deg = Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]) * 180 / Math.PI;
       const f = Math.min(1, want / Math.max(1e-6, pts[i].distanceTo(pts[i - 1])));
-      L.marker([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], { pane: "riderTrails", interactive: false, icon: L.divIcon({ className: "", html: `<div class="rt-arrow" style="transform: rotate(${deg - 90}deg)">➤</div>`, iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(arrows);
+      // rotateWithView: the arrow turns with a turned map (map-turn.js), as the trails' own one-way arrows do. Without it
+      // the arrow kept its compass angle on the screen: backwards with the map turned half-way round (MTB bug hunt pass 5, E1).
+      L.marker([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], { pane: "riderTrails", interactive: false, rotateWithView: true, icon: L.divIcon({ className: "", html: `<div class="rt-arrow" style="transform: rotate(${deg - 90}deg)">➤</div>`, iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(arrows);
     }
   }
 

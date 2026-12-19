@@ -1,0 +1,8 @@
+Left out, forest road not found again: R09492 BR RAF6. ||| Laissé de côté, chemin forestier introuvable : R09492 BR RAF6.
+Left out, closed (BC Parks): Relay Creek Trail. Left out, forest road not found again: R09492 BR RAF6, Branch 12. ||| Laissé de côté, fermé (BC Parks) : Relay Creek Trail. Laissés de côté, chemins forestiers introuvables : R09492 BR RAF6, Branch 12.
+Left out, forest roads not loaded yet: R09492 BR RAF6. ||| Laissé de côté, chemins forestiers pas encore chargés : R09492 BR RAF6.
+Left out, closed (BC Parks): Relay Creek Trail. Left out, forest roads not loaded yet: R09492 BR RAF6, Branch 12. ||| Laissé de côté, fermé (BC Parks) : Relay Creek Trail. Laissés de côté, chemins forestiers pas encore chargés : R09492 BR RAF6, Branch 12.
+Parking lot about 4.5 km from Seven ||| Stationnement à environ 4,5 km de Seven
+Loam is an estimate from Open-Meteo soil moisture, as of 9 h 12: the ground can differ. ||| Le loam est une estimation tirée de l'humidité du sol d'Open-Meteo, en date de 9 h 12 : le terrain peut être différent.
+Loam is an estimate from Open-Meteo soil moisture, as of 17 déc., 9 h 12: the ground can differ. ||| Le loam est une estimation tirée de l'humidité du sol d'Open-Meteo, en date du 17 déc., 9 h 12 : le terrain peut être différent.
+Delete "Morning lap"? ||| Supprimer « Morning lap »?

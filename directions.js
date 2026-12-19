@@ -95,7 +95,6 @@
     { name: "Stl'lhalem Sintl'", c: [49.745, -123.075], r: 4000, dir: "climb", who: "SORCA's trail report (Oct/Nov 2025) and the District of Squamish trail data", where: "sorca.ca", note: "SORCA calls it the Climb Trail; it was Legacy Climb (Squamish)" },
     { name: "50 Shades of Green", c: [49.776, -123.118], r: 3000, dir: "climb", who: "Tourism Squamish's Alice Lake and Highlands map", where: "exploresquamish.com", note: "a well built climb into the Alice Lake and Mashiter trails (Squamish)" },
     { name: "Of Mice and Men", c: [49.77, -123.111], r: 3000, dir: "climb", who: "Singletracks", where: "singletracks.com", note: "an intermediate climbing trail in the Alice Lake network (Squamish)" },
-    { name: "Upstream", c: [49.79, -123.099], r: 3000, dir: "climb", who: "Outmap", where: "outmap.pro", note: "built to be ridden uphill (Squamish)" },
     // Tourism Squamish's own trail pages and bike guides (checked 2026-11-27) say these are ridden both ways.
     ...[["Jack's", [49.776, -123.12], "a forest trail from Garibaldi Highlands to Alice Lake, ridden both ways"],
       ["Through the Looking Glass", [49.763, -123.135], "a connector between Brackendale and Alice Lake, built to be ridden either way"],

@@ -183,7 +183,9 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
       const named = (o) => {
         if (!o || o.name !== "Parking lot") return o;
         const at = set.map((t) => ({ t, d: Math.min(...t.geom.map((q) => kmTo(q, o.ll))) })).sort((a, b) => a.d - b.d)[0];
-        return { ...o, name: `Parking lot by ${at.t.name}` };
+        // "by" only for a lot within 1 km of that trail. Past that (the 8 km search: Mount Elphinstone's lot is 4.5 km
+        // from its nearest loop trail) the name says how far it is, an estimate (MTB bug hunt pass 5, 2026-12-18, C6).
+        return at.d > 1 ? { ...o, far: true, name: `Parking lot about ${fmtM(at.d * 1000)} from ${at.t.name}` } : { ...o, name: `Parking lot by ${at.t.name}` };
       };
       // No lot found is not kept: it can be a failed download, read again next time (MTB bug hunt 2026-12-15, M10).
       const p = !find ? Promise.resolve(null) : find(lines, 3000).then((o) => o || find(lines, 8000)).then(named).catch(() => null);
@@ -230,7 +232,8 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
   let areasP = null;
   const areasList = () => areasP || (areasP = fetch("data/riding-areas.json").then((r) => r.json()).then((f) => f.areas || f || []).catch(() => { areasP = null; return []; }));
   async function build(area, shift = {}) {
-    const trails = await window.tfZoneTrails(area.zone).catch(() => []);
+    // No trail at all for the area's zone: its trail file did not download (a zone with a riding area always has some).
+    const trails = (await window.tfZoneTrails(area.zone).catch(() => null)) || [], failed = !trails.length;
     const skip = skipOf(area);
     // A riding area that is mostly a bike park (Whistler Bike Park) gets no loop: its trails are lift access only.
     // (named one, or most rated trails within 2 km of its middle are bike park trails).
@@ -279,6 +282,7 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
     out.lift = park;
     out.off = Object.assign(new Map([...offToday].filter(([n]) => cand0.some((t) => t.name === n))), { snowBy: offToday.snowBy || null });   // the area's own trails left out today
     out.own = cand0.length;
+    out.failed = failed;
     out.late = offToday.late || null;
     return out;
   }
@@ -331,12 +335,15 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
       const skipped = skip.size ? `<p class="lp-skip">Left out: ${[...skip].map((n) => `<button type="button" data-back="${esc(n)}" title="Put it back in the loops">${esc(n)} ↺</button>`).join(" ")}</p>` : "";
       // Snow readings that come after the list is drawn: drawn again with them (a failed read draws nothing more).
       if (all.late) all.late.then((ok) => { if (ok && my === el.lpGen) draw(); });
-      if (!loops.length) { box.innerHTML = `<p class="lp-note">${loops.lift ? `${esc(area.name)} is a bike park: its trails are only reached by the lifts, so no pedal loop here.` : offs.size * 2 >= (loops.own || all.own || 0) ? `Most rated trails around ${esc(area.name)} are closed or likely under snow now (estimate), so no loop is suggested today.` : `Not enough rated trails mapped around ${esc(area.name)} to build a loop${skip.size ? " without the ones you left out" : ""}.`}</p>${today}${skipped}`; wire(box, loops); return; }
+      if (!loops.length) { box.innerHTML = `<p class="lp-note">${loops.lift ? `${esc(area.name)} is a bike park: its trails are only reached by the lifts, so no pedal loop here.` : all.failed ? "Couldn't load the trails. Try again with signal."
+        // (Only when some trails were left out today: with none rated, or the file not loaded, 0 >= 0 said "most are closed
+        // or likely under snow" at Britannia Beach in any season. MTB bug hunt pass 5, 2026-12-18, C4.)
+        : offs.size && offs.size * 2 >= (loops.own || all.own || 0) ? `Most rated trails around ${esc(area.name)} are closed or likely under snow now (estimate), so no loop is suggested today.` : `Not enough rated trails mapped around ${esc(area.name)} to build a loop${skip.size ? " without the ones you left out" : ""}.`}</p>${today}${skipped}`; wire(box, loops); return; }
       box.innerHTML = `<ol class="lp-list">${loops.map((l, i) => {
         const e = l.est, short = hasWant() && fill(e) < 0.8, long = hasWant() && fill(e) > 1.25;
         return `<li><button type="button" class="lp-open" data-l="${i}"><b>🔁 ${esc(l.name)}</b>
         <small class="lp-est">${e.known ? "About" : "Roughly"} ${e.km.toFixed(e.km < 10 ? 1 : 0)} km · ↑ ${e.up} m${e.time ? ` · ${e.time}` : ""}${short ? ` · <span class="lp-short">shorter than you asked: no more trails of this level close by</span>` : long ? ` · <span class="lp-short">longer than you asked: no closer loop of this level here</span>` : ""}</small></button>
-        <p class="lp-lot">${l.lot ? `🅿 Start and finish: <b>${esc(l.lot.name)}</b>${l.lot.d > 150 ? ` · ${fmtM(l.lot.d)} from the trails` : ""}` : "🅿 No parking lot mapped near these trails: starts at their lowest end"}</p>
+        <p class="lp-lot">${l.lot ? `🅿 Start and finish: <b>${esc(l.lot.name)}</b>${l.lot.d > 150 && !l.lot.far ? ` · ${fmtM(l.lot.d)} from the trails` : ""}` : "🅿 No parking lot mapped near these trails: starts at their lowest end"}</p>
         <div class="lp-trails">${l.trails.map((t) => `<span class="lp-t">${lvl(t.lvl)}${esc(t.name)}<button type="button" data-skip="${esc(t.name)}" aria-label="Leave out ${esc(t.name)}" title="Leave this trail out: the loops are rebuilt without it">✕</button></span>`).join("")}</div>
         <div class="lp-row"><button type="button" class="lp-other" data-other="${l.k}"${l.alt < 2 ? ` disabled title="No other ${esc(l.name.toLowerCase())} here"` : ""}>↻ Different loop${l.alt > 1 ? ` <small>${l.at + 1} of ${l.alt}</small>` : ""}</button></div></li>`;
       }).join("")}</ol>${today}${skipped}
