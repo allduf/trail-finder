@@ -7633,7 +7633,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // #sport= link is already off the address, index.html), not while a window is open.
   // "Don't show again" (tf:sportRow = false) can be undone in You > Settings (index.html, "When the app opens").
   const sportRowStart = sportBtn && store.get("sportRow", true) !== false && !(window.tfWelcome && window.tfWelcome.pending) && !(window.tfTerms && window.tfTerms.pending)
-    && !/^#\w+=/.test(location.hash) && !window.tfSportLink && (!navigator.webdriver || /[?&]sportrow\b/.test(location.search));   // tests: only the sport row's own check
+    && !/^#\w+=/.test(location.hash) && !window.tfSportLink && !(window.tfLang && window.tfLang.switched) && (!navigator.webdriver || /[?&]sportrow\b/.test(location.search));   // tests: only the sport row's own check
   function showSportRow() {
     if (document.querySelector("dialog[open]") || document.getElementById("sportRow")) return;
     const host = document.querySelector(".mapwrap") || document.body;   // centred on the map, not the computer's side panel
