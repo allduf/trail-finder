@@ -90,6 +90,16 @@
     if (late >= 1000 && late < 30000 && document.visibilityState === "visible") report("freeze", `Page stuck ${(late / 1000).toFixed(1)} s`, { ms: Math.round(late) });
   };
   document.addEventListener("visibilitychange", () => { tick = performance.now(); });
+  // A confirm, alert or prompt box holds the page's timers while it is open, for as long as the person takes to read it:
+  // that wait is not a stuck page (Sentry TRAIL-FINDER-APP-A, 2026-12-19: "Page stuck 1.3 s" and "6.4 s", each right
+  // after a Delete tap in Offline maps, whose confirm box asks first). The clock starts again when the box closes.
+  for (const k of ["confirm", "alert", "prompt"]) {
+    const f = window[k];
+    if (typeof f !== "function" || f.tfTimed) continue;
+    const g = function (...a) { try { return f.apply(this, a); } finally { tick = performance.now(); } };
+    g.tfTimed = true;
+    window[k] = g;
+  }
 
   // Slow map moves: while a finger or the mouse drags the map (turning the 3D map on a computer, alex 2026-12-10), the
   // frames drawn are counted; a drag of a second or more at under 20 frames a second is reported with its speed.
