@@ -32,8 +32,10 @@ jobs:
     # (libicu74, libvpx9, libx264-164) that aren't there, and the browser install failed before any test ran.
     runs-on: ubuntu-24.04
     # 45 (was 25), 2026-11-19: with archive.ubuntu.com slow, the browser's system files alone took over 20 min and runs
-    # were cancelled near the end of the download. A normal run takes about 7 min.
-    timeout-minutes: 45
+    # were cancelled near the end of the download.
+    # 75 (was 45), 2026-12-19: with every sport's bug hunt checks added, a normal run takes 39 to 43 min, and runs on
+    # PRs 1432 and 1433 were cancelled at 45 min before they finished. Splitting the job is the next step if it nears 75.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Add the data jobs' files
