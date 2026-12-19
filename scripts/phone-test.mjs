@@ -4524,7 +4524,7 @@ async function sportRun(sport, dev) {
     // Pre-launch check B5 (2026-12-19): alex's iPhone drew its own map in 2.5-2.9 s from 2026-12-14 (1.7-2.0 s before),
     // while Skiing's start also downloaded the snowmobile closures and parks (about 0.8 MB, read as 2.7 MB) with it.
     // Those wait until the map people see is drawn (on the website: the page's load). Fails without the fix (asked
-    // about 2 s into the start, long before the load).
+    // about 2 s into the start, long before the load; at most 4 s).
     await step(p, sport, "Skiing's start: the closures and parks files wait until the map is drawn", async () => {
       const pg = await p.ctx.newPage();
       try {
@@ -4535,7 +4535,8 @@ async function sportRun(sport, dev) {
         const r = await pg.evaluate(() => ({ asked: window.__sz, load: performance.getEntriesByType("navigation")[0].loadEventStart, on: !!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("sledzone")) }));
         if (!r.on) return;   // (closures switched off in this run's Layers: nothing asked at the start)
         if (!r.asked.length) throw new Error("the closures file was never asked with the closures on");
-        if (Math.min(...r.asked) < r.load) throw new Error(`the closures and parks files were asked ${Math.round(r.load - Math.min(...r.asked))} ms before the page had loaded (they hold the map's own downloads back)`);
+        const due = Math.min(r.load, 3900);   // (or at the 4 s cap, so a stuck picture never hides the closures)
+        if (Math.min(...r.asked) < due) throw new Error(`the closures and parks files were asked ${Math.round(due - Math.min(...r.asked))} ms before the page had loaded (they hold the map's own downloads back)`);
       } finally { await pg.close(); }
     }, 300);
     await step(p, sport, "Glaciers: a short pan back and forth adds or takes out none (no resend to the phone's map)", async () => {

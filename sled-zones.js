@@ -38,9 +38,8 @@
   let mapIn = performance.now() > 8000;   // (picked later than the app's start: nothing to wait for)
   if (!mapIn) {
     const go = () => { if (mapIn) return; mapIn = true; setTimeout(draw, 0); };
-    if (app) { addEventListener("tf:mapdrawn", go, { once: true }); setTimeout(go, Math.max(0, 4000 - performance.now())); }
-    else if (document.readyState === "complete") mapIn = true;
-    else addEventListener("load", go, { once: true });
+    if (document.readyState === "complete" && !app) mapIn = true;
+    else { addEventListener(app ? "tf:mapdrawn" : "load", go, { once: true }); setTimeout(go, Math.max(0, 4000 - performance.now())); }   // at most 4 s: a stuck picture never hides the closures
   }
 
   // The order's words (Ministry of Water, Land and Resource Stewardship, Notice of Rescission, December 19, 2023).
