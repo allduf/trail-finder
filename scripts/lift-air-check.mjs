@@ -41,7 +41,7 @@ export function liftAirProblems() {
   for (const zoom of [15, 11]) {
     let layer = null;
     const everywhere = { contains: () => true, pad: () => everywhere };
-    const win = { tfLeaflet: { getZoom: () => zoom, getBounds: () => everywhere, on() {} }, tfNative: { addLayer: (k, f) => (layer = f), send() {} }, tfLiftAir: () => [lift], addEventListener() {} };
+    const win = { tfLeaflet: { getZoom: () => zoom, getBounds: () => everywhere, getCenter: () => ({ lat: lat0, lng: lng0 }), on() {} }, tfNative: { addLayer: (k, f) => (layer = f), send() {} }, tfLiftAir: () => [lift], addEventListener() {}, dispatchEvent() {} };
     new Function("window", src)(win);
     if (!layer) { problems.push("native-air-lifts.js didn't add its layer"); break; }
     const text = layer(), fc = JSON.parse(text), EX = 1.15;
@@ -64,21 +64,66 @@ export function liftAirProblems() {
       if (best && Math.abs(t[3] - t[4] - best.up) > 1.5 && best.d < 0.0002) { problems.push(`lift ${id}: a tower ${Math.round(t[3] - t[4])} m tall under the cable ${best.up} m up on the phones`); break; }
     }
   }
-  // The whole set sent to the phones close up at the busiest spot (Whistler Blackcomb's bases), at zooms 14 to 16.
+  // alex's iPhone ran out of memory in Skiing native 3D on 2026-12-19 (35 min after every Whistler Blackcomb lift went
+  // up; up to 2.4 MB of blocks were sent close up). Every view, from the whole resort to one lift close up: never over
+  // 1,200 blocks or 0.4 MB, and nothing at all just after the phone warns that memory is short.
   {
     // (found without spacing: the phone test runs the trimmed site)
     const src2 = read("lifts.js"), ca = src2.indexOf("function cabins("), cb = src2.indexOf("let airLifts", ca);
     if (ca < 0 || cb < 0) return [...problems, "lifts.js has no cabins() before airLifts"];
     const cabins = new Function(src2.slice(ca, cb) + "; return cabins;")();
-    const lifts = Object.entries(air).map(([id, a]) => ({ id, c: "#e03131", k: 1, n: "Whistler Village Gondola Upper", a: { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: cabins(a.p, +a.cabin || 0), kd: a.kind === "chair" ? "chair" : id === "32774598" ? "big" : "cabin" } }));
-    for (const zoom of [14, 15, 16]) {
+    const lifts = Object.entries(air).map(([id, a], k) => ({ id, c: "#e03131", k, n: "Whistler Village Gondola Upper", a: { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: cabins(a.p, +a.cabin || 0), kd: a.kind === "chair" ? "chair" : id === "32774598" ? "big" : "cabin" } }));
+    for (const zoom of [11, 13, 14, 15, 16, 17]) {
       const mpp = 100623 / 2 ** zoom, hl = (932 * mpp) / 110540, hg = (430 * mpp) / 71500, lat = 50.09, lng = -122.94;
       const v = { contains: (p) => Math.abs(p[0] - lat) < hl && Math.abs(p[1] - lng) < hg };
-      v.pad = () => v;
-      let layer = null;
-      new Function("window", src)({ tfLeaflet: { getZoom: () => zoom, getBounds: () => v, on() {} }, tfNative: { addLayer: (k, f) => (layer = f), send() {} }, tfLiftAir: () => lifts, addEventListener() {} });
-      const mb = layer().length / 1e6;
-      if (mb > 1.8) problems.push(`zoom ${zoom}: ${mb.toFixed(2)} MB sent to the phones for Whistler Blackcomb's lifts (over 1.8 MB)`);
+      v.pad = (k) => { const w = { contains: (p) => Math.abs(p[0] - lat) < hl * (1 + 2 * k) && Math.abs(p[1] - lng) < hg * (1 + 2 * k) }; w.pad = v.pad; return w; };
+      let layer = null, low = null;
+      // zoom 13: a made-up lift nearest the middle, too big to fit alone (code review 2026-12-19: it stopped every other one)
+      const big = { id: "big", c: "#e03131", k: 999, n: "Big", a: { g: [[lat, lng], [lat + 0.001, lng]], z: [900, 900], up: [10, 10], t: Array.from({ length: 1300 }, () => [lng, lat, 900, 890, 890]), c: [], kd: "cabin" } };
+      const all = zoom === 13 ? [big, ...lifts] : lifts;
+      const win = { tfLeaflet: { getZoom: () => zoom, getBounds: () => v, getCenter: () => ({ lat, lng }), on() {} }, tfNative: { addLayer: (k, f) => (layer = f), send() {} }, tfLiftAir: () => all,
+        addEventListener: (name, fn) => { if (name === "tf:nativememlow") low = fn; }, dispatchEvent() {} };
+      new Function("window", src)(win);
+      const text = layer(), feats = JSON.parse(text).features, n = feats.length, mb = text.length / 1e6;
+      if (n > 1200 || mb > 0.4) problems.push(`zoom ${zoom}: ${n} blocks, ${mb.toFixed(2)} MB sent to the phones for Whistler Blackcomb's lifts (over 1,200 or 0.4 MB)`);
+      if (!n) problems.push(`zoom ${zoom}: no lift in the air at all${zoom === 13 ? " (one lift too big for the limit stops the others)" : ""}`);
+      // a lift's ground line goes thin only when its own cable is in the air (code review 2026-12-19: lifts cut by the
+      // limit kept only a faint line)
+      const inAir = new Set(feats.map((f) => f.properties.i));
+      const wrong = all.filter((x) => !!(win.tfLiftAirShown && win.tfLiftAirShown(x.a.z)) !== inAir.has(x.k));
+      if (wrong.length) problems.push(`zoom ${zoom}: ${wrong.length} lifts told to native-map.js as in the air when they aren't, or the other way (their ground line goes faint with no cable, or shows twice)`);
+      if (!low) problems.push("native-air-lifts.js doesn't listen for the phone's memory warning (tf:nativememlow)");
+      else { low(); if (JSON.parse(layer()).features.length) problems.push("native-air-lifts.js still sends lifts just after a memory warning"); }
+    }
+  }
+  // Small moves send again only when the lifts in the air really change (a second review 2026-12-19: nudging the map
+  // sent 0.33 MB of blocks again on most moves, as the nearest lifts swapped order).
+  {
+    const src2 = read("lifts.js"), ca = src2.indexOf("function cabins("), cb = src2.indexOf("let airLifts", ca);
+    const cabins = new Function(src2.slice(ca, cb) + "; return cabins;")();
+    const lifts = Object.entries(air).map(([id, a], k) => ({ id, c: "#e03131", k, n: "Lift", a: { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: cabins(a.p, +a.cabin || 0), kd: a.kind } }));
+    for (const zoom of [13, 15]) {
+      const mpp = 100623 / 2 ** zoom, hl = (932 * mpp) / 110540, hg = (430 * mpp) / 71500, c0 = [50.09, -122.94];
+      let lat = c0[0], lng = c0[1], layer = null, moved = null, sends = 0, seed = 7;
+      const box = (k) => { const w = { contains: (p) => Math.abs(p[0] - lat) < hl * (1 + 2 * k) && Math.abs(p[1] - lng) < hg * (1 + 2 * k) }; w.pad = box; return w; };
+      new Function("window", src)({ tfLeaflet: { getZoom: () => zoom, getBounds: () => box(0), getCenter: () => ({ lat, lng }), on: (n, fn) => { if (n === "moveend") moved = fn; } },
+        tfNative: { addLayer: (k, f) => (layer = f), send: () => { sends++; layer(); } }, tfLiftAir: () => lifts, addEventListener() {}, dispatchEvent() {} });
+      if (!moved) { problems.push("native-air-lifts.js no longer sends again when the map moves"); break; }
+      layer(); moved(); sends = 0;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+      for (let i = 0; i < 200; i++) {   // nudges of up to a 20th of the screen, staying within half a screen of the start
+        lat = Math.max(c0[0] - hl, Math.min(c0[0] + hl, lat + rnd() * hl / 5));
+        lng = Math.max(c0[1] - hg, Math.min(c0[1] + hg, lng + rnd() * hg / 5));
+        moved();
+      }
+      if (sends > 30) problems.push(`zoom ${zoom}: ${sends} of 200 small map moves sent the lifts in the air again (should be rare)`);
+      // ...and a move to another lift still puts the lifts on screen in the air first
+      for (const x of lifts.filter((_, i) => i % 5 === 0)) {
+        const p = x.a.g[Math.floor(x.a.g.length / 2)];
+        lat = p[0]; lng = p[1]; moved();
+        const on = new Set(JSON.parse(layer()).features.map((f) => f.properties.i));
+        if (!on.has(x.k)) { problems.push(`zoom ${zoom}: lift ${x.id} in the middle of the screen isn't in the air after a move to it`); break; }
+      }
     }
   }
   // The lift twice on the phones (alex 2026-12-19: on the ground and in the air): native-map.js thins its ground line and
@@ -87,6 +132,8 @@ export function liftAirProblems() {
   const flat = nm.replace(/\s+/g, "");   // (the phone test runs the trimmed site: no spacing)
   if (!flat.includes('constshade=open3d&&Array.isArray(o.air3d)&&!!nativeKeys&&nativeKeys.has("airlifts")') || !flat.includes("if(shade&&!tap)returnnull"))
     problems.push("native-map.js no longer thins a lift's ground line under its cable in the air (the lift shows twice)");
+  if (!flat.includes("airShown(o.air3d)") || !flat.includes('addEventListener("tf:liftairshown",soon)'))
+    problems.push("native-map.js doesn't thin only the lifts in the air, or doesn't send the ground lines again when they change (a lift twice, or only faint)");
   return problems;
 }
 
