@@ -5892,6 +5892,32 @@ async function usagePrivateCheck() {
   results.push({ sport: "app", step: "Usage holds nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: usage holds nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// No signal in Skiing (alex 2026-12-18, airplane mode at Niseko with a Skiing area saved there: "It did not open in winter
+// mode"). Opened cold with no signal, the map first stood elsewhere and Skiing's Winter fell back to the saved Map; once
+// over the saved Skiing area it must be Winter again (and stay Map over an area saved in another sport).
+async function offlineWinterCheck() {
+  const problems = [];
+  for (const [sport, want] of [["ski", "winter"], ["mtb", "vector"]]) {
+    const p = await phone(PHONE), { page } = p;
+    try {
+      await p.ctx.addInitScript((sp) => { try {
+        Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => false });
+        localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "Niseko", sport: sp, box: [42.80, 140.60, 42.92, 140.80], sources: [], bytes: 1e6, at: Date.now(), d3: true }]));
+        localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+      } catch {} }, sport);
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfLeaflet && document.body.classList.contains("sport-ski") && window.tfOfflineStyleOk, null, { timeout: 20_000 });
+      await page.waitForTimeout(2000);
+      await page.evaluate(() => { window.tfLeaflet.setView([42.86, 140.70], 12); });
+      await page.waitForFunction((w) => document.getElementById("basemap").value === w, want, { timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(500);
+      const got = await page.evaluate(() => document.getElementById("basemap").value);
+      if (got !== want) problems.push(`Skiing with no signal over an area saved in ${sport === "ski" ? "Skiing" : "Mountain biking"} shows "${got}", not "${want}"`);
+    } finally { await p.ctx.close().catch(() => {}); }
+  }
+  results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: Winter with no signal over a saved Skiing area${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // The usage page (alex 2026-12-14, on a computer: "App or website", "Coming back", "Came back later" and "Costs and
 // limits" showed only empty boxes, and the counts at the top were gone). A second `pct` declared further down paint()
 // threw "Cannot access 'pct' before initialization" before anything was filled. The page opens with a stand-in admin
@@ -8574,6 +8600,7 @@ await enginePinCheck().catch((e) => results.push({ sport: "app", step: "Both app
 await emptyTileCheck().catch((e) => results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await offlineWinterCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

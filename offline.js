@@ -362,7 +362,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     else if (confirm(a.home ? `Delete the saved map of ${a.name}? Keep my home area saved on Wi-Fi turns off.` : `Delete the saved map of ${a.name}?`)) {
       if (a.home) homeSet(false);
       b.disabled = true;
-      if (busy && busy.home) { busy.stop = true; for (let i = 0; busy && i < 150; i++) await new Promise((r) => setTimeout(r, 200)); }
+      if (busy && busy.home) { busy.stop = true; for (let i = 0; busy && i < 300; i++) await new Promise((r) => setTimeout(r, 200)); }
+      if (busy) { b.disabled = false; return; }   // still stopping after a minute (a retry wait): nothing deleted under it
       const now = load();   // the home save may have rewritten the list while it stopped
       await remove(now.find((x) => x.id === a.id) || a, now); renderList(); estimate(); tell(a.name);
     }   // tell: native-offline.js drops its copy too
@@ -1100,7 +1101,9 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // topo and the Sharp outdoor map are drawn from the saved map; Satellite needs an area here saved with our summer
   // photos, and Winter an area here saved in Skiing (Skiing's 3D shows Winter for Satellite too, so it needs both).
   // index.html setBasemap shows the saved map instead of a style that can't, and that style comes back with the signal.
-  const covers = (a) => { const gl = gl3d(), c = gl ? gl.getCenter() : map.getCenter(), has = (b) => c.lat >= b[0] && c.lat <= b[2] && c.lng >= b[1] && c.lng <= b[3]; return a.boxes ? a.boxes.some(has) : has(a.box); };
+  // Either map's centre: the 3D map catches up with a move of the flat one a moment later (and the other way round), and
+  // a check made in between read the old spot (cold start with no signal at Niseko, 2026-12-19 review).
+  const covers = (a) => { const gl = gl3d(), cs = gl ? [gl.getCenter(), map.getCenter()] : [map.getCenter()], has = (b) => cs.some((c) => c.lat >= b[0] && c.lat <= b[2] && c.lng >= b[1] && c.lng <= b[3]); return a.boxes ? a.boxes.some(has) : has(a.box); };
   function styleOk(key) {
     if (navigator.onLine || !load().length) return true;
     const here = load().filter(covers), photos = here.some((a) => a.back && sportOf(a) !== "ski"), ski = here.some((a) => sportOf(a) === "ski");
@@ -1130,7 +1133,18 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     if (wasBase && sel && sel.value === "vector" && window.tfSetBasemap) window.tfSetBasemap(wasSport !== sportNow() && window.tfSavedBase ? window.tfSavedBase() : wasBase, false);
     wasBase = null;
   }
-  if (!navigator.onLine) goOffline(true);
+  // A style that couldn't draw where the map first was (setBasemap at a cold start with no signal, before the view
+  // reached the saved area) comes back once the map is over an area saved for it, such as Winter over a saved Skiing area.
+  // Without a style kept from before, the sport's own (Winter in Skiing; a Map picked by hand there stays Map).
+  function styleBack() {
+    const sel = document.getElementById("basemap");
+    if (navigator.onLine || !sel || sel.value !== "vector" || !window.tfSetBasemap) return;
+    const k = wasBase && !(wasSport && wasSport !== sportNow()) ? wasBase : window.tfSavedBase ? window.tfSavedBase() : null;
+    if (!k || k === "vector" || !styleOk(k)) return;
+    wasBase = null; window.tfSetBasemap(k, false);
+  }
+  map.on("moveend", styleBack);
+  if (!navigator.onLine) { goOffline(true); setTimeout(styleBack, 1500); }
   window.addEventListener("offline", () => { goOffline(); estimate(); noteHere(); });
   window.addEventListener("online", () => { goOnline(); estimate(); noteHere(); });
 

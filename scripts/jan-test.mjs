@@ -278,7 +278,8 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   ok(/else if \(busy && !busy\.home\) \{[\s\S]{0,500}off-delnote[\s\S]{0,400}Stop the save above first/.test(O), "Delete during a save says why");
   ok(!/else if \(!busy && confirm\(/.test(O), "Delete no longer ignored silently during a save");
   // The home area's own Wi-Fi save (not started by hand) gives way to Delete, as it does to Save (code review 2026-12-19).
-  ok(/if \(busy && busy\.home\) \{ busy\.stop = true;[^\n]*\n[^\n]*const now = load\(\)[^\n]*\n[^\n]*remove\(now\.find\(\(x\) => x\.id === a\.id\)/.test(O), "Delete stops the home area's Wi-Fi save, then deletes");
+  ok(/if \(busy && busy\.home\) \{ busy\.stop = true;[^\n]*\n\s*if \(busy\) \{ b\.disabled = false; return; \}[^\n]*\n[^\n]*const now = load\(\)[^\n]*\n[^\n]*remove\(now\.find\(\(x\) => x\.id === a\.id\)/.test(O), "Delete stops the home area's Wi-Fi save, then deletes (never while it still writes)");
+  ok(/if \(!synced && !saving && list\.children\.length\) later\(0\)/.test(readFileSync(new URL("../native-offline.js", import.meta.url), "utf8")), "No early phone-copy sync while a save runs");
   // Opened with no signal at a saved Skiing area, the map stayed on Map instead of Winter (alex 2026-12-18, Niseko:
   // "It did not open in winter mode").
   const go = (O.match(/function goOffline\(atStart\) \{[\s\S]*?\n  \}/) || [""])[0];
@@ -287,7 +288,7 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   // (alex 2026-12-18, airplane mode minutes after "Saved": black squares, blurry Winter photos).
   const NO = readFileSync(new URL("../native-offline.js", import.meta.url), "utf8");
   ok(/wait = !!\(p && !p\.saved\)[\s\S]{0,120}ok\.hidden = wait/.test(NO) && /Not ready for no signal yet/.test(NO), "Works with no signal waits for the phone's copy");
-  ok(/if \(!synced && list\.children\.length\) later\(0\)/.test(NO), "Offline maps asks the phone's copies as soon as the list opens");
+  ok(/if \(!synced && !saving && list\.children\.length\) later\(0\)/.test(NO), "Offline maps asks the phone's copies as soon as the list opens");
 }
 
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");

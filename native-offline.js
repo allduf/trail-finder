@@ -99,7 +99,8 @@
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(sync, ms); };
   if (TrailMap.addListener) TrailMap.addListener("offlinePacks", (r) => { packs = (r && r.areas) || {}; paint(); });
   // A save done (saved or missing some files) or an area deleted: the copy follows. Not while a save runs.
-  window.addEventListener("tf:offline", (e) => { if (!e.detail || e.detail.state !== "saving") later(2000); });
+  let saving = false;
+  window.addEventListener("tf:offline", (e) => { saving = !!(e.detail && e.detail.state === "saving"); if (!saving) later(2000); });
   window.addEventListener("online", () => later(5000));
   window.addEventListener("tf:admin", () => later(2000));
   later(30000);   // once the app has settled, so opening it stays as quick as before
@@ -144,7 +145,7 @@
     const list = document.querySelector(".offline-card [data-list]");
     if (!list) return false;
     // Opened before the first sync (30 s after the app opens): ask now, so each area's line is right at once.
-    new MutationObserver(() => { paint(); if (!synced && list.children.length) later(0); }).observe(list, { childList: true });
+    new MutationObserver(() => { paint(); if (!synced && !saving && list.children.length) later(0); }).observe(list, { childList: true });
     return true;
   };
   if (!watch()) setTimeout(watch, 3000);
