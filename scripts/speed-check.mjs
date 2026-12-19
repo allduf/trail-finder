@@ -139,9 +139,10 @@ async function opening(site) {
 // 1b. French against English (round 5 B1, 2026-12-18): French opened 0.8-1.6 s slower than English (3.5-3.6 s on LTE, over
 // the 2-second rule) because the French translator looked its own French up again after each change it made, every time
 // through all ~1,500 of its rules. At iPhone size with the processor 4x slower, English and French take turns 3 times;
-// the browser's script time (steady on this computer, unlike the clock) is compared: French's extra work fails over
-// FR_EXTRA_MS (it was ~1,900 ms before the fix, ~300 ms after).
-const FR_EXTRA_MS = 700;
+// the browser's script time (steady on one computer, unlike the clock) is compared. French's extra work fails over
+// FR_EXTRA of English's own script work plus FR_EXTRA_MS, so a slower test computer moves both alike (before the fix:
+// 1,826 ms extra on 563 ms here, 3,782 on 1,072 ms in the computer check; after: 294 on 563, 485 on 1,075).
+const FR_EXTRA = 0.9, FR_EXTRA_MS = 200;
 async function frenchOpen(site) {
   const one = async (lang) => {
     const ctx = await context(PHONE), page = await ctx.newPage(), cdp = await ctx.newCDPSession(page);
@@ -160,7 +161,8 @@ async function frenchOpen(site) {
   const en = [], fr = [];
   for (let i = 0; i < 3; i++) { en.push(await one("en")); fr.push(await one("fr")); }
   const m = (a, k) => mid(a.map((x) => x[k]));
-  return { en: m(en, "open"), fr: m(fr, "open"), enScript: m(en, "script"), frScript: m(fr, "script"), extra: Math.max(0, m(fr, "script") - m(en, "script")) };
+  return { en: m(en, "open"), fr: m(fr, "open"), enScript: m(en, "script"), frScript: m(fr, "script"), extra: Math.max(0, m(fr, "script") - m(en, "script")),
+    limit: Math.round(m(en, "script") * FR_EXTRA + FR_EXTRA_MS) };
 }
 // 2. Turning and moving Skiing's 3D map with the mouse, at computer size: every frame's time while it moves.
 async function turning(site, label, round) {
@@ -502,7 +504,7 @@ async function native(site, dir) {
 const copies = [["main", BASE], ["this change", HERE]].filter(([, d]) => d);
 const servers = await Promise.all(copies.map(([, d]) => serve(d)));
 const sites = servers.map((s) => `http://127.0.0.1:${s.address().port}/`);
-const got = copies.map(() => ({ open: [], frOpen: [], enOpen: [], frExtra: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [], ski: [], roads: [], areas: [], nkb: [], nscript: [] }));
+const got = copies.map(() => ({ open: [], frOpen: [], enOpen: [], frExtra: [], frLimit: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [], ski: [], roads: [], areas: [], nkb: [], nscript: [] }));
 const errors = [], slowest = [];
 for (let round = 0; round < ROUNDS; round++) {
   // main and this change take turns, starting with the other one each round, so a slower moment hits both alike.
@@ -514,7 +516,7 @@ for (let round = 0; round < ROUNDS; round++) {
       try {
         const r = await fn();
         if (what === "opening") g.open.push(r);
-        else if (what === "french") { g.enOpen.push(r.en); g.frOpen.push(r.fr); g.frExtra.push(r.extra); }
+        else if (what === "french") { g.enOpen.push(r.en); g.frOpen.push(r.fr); g.frExtra.push(r.extra); g.frLimit.push(r.limit); }
         else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); g.work.push(r.work); }
         else if (what === "memory") { g.heap.push(r.heap); g.gpu.push(r.gpu); g.textures.push(r.textures); g.layers.push(r.layers); }
         else if (what === "photos") g.photos.push(r);
@@ -540,7 +542,7 @@ const worse = (k, pct, abs) => base && head[k] != null && base[k] != null && hea
 const overTwo = (k) => base && head[k] != null && base[k] != null && head[k] > 2000 && head[k] > base[k] * (1 + 0.12 * LOOSE) + 150 * LOOSE;
 if (worse("open", OPEN_PCT, OPEN_MS)) problems.push(`opening takes ${head.open} ms, main ${base.open} ms`);
 if (overTwo("open")) problems.push(`opening takes ${head.open} ms, over the 2-second rule and slower than main (${base.open} ms)`);
-if (base && head.frExtra != null && head.frExtra > FR_EXTRA_MS) problems.push(`French opening does ${head.frExtra} ms more script work than English (processor 4x slower; over ${FR_EXTRA_MS} ms: the French words slow the start)`);
+if (base && head.frExtra != null && head.frLimit != null && head.frExtra > head.frLimit) problems.push(`French opening does ${head.frExtra} ms more script work than English (processor 4x slower; over ${head.frLimit} ms: the French words slow the start)`);
 if (worse("frExtra", 50, 150 * LOOSE)) problems.push(`French opening does ${head.frExtra} ms more script work than English, main ${base.frExtra} ms`);
 if (worse("worst", FRAME_PCT, FRAME_MS)) problems.push(`the worst frame while turning and moving the 3D map is ${head.worst} ms, main ${base.worst} ms`);
 if (worse("p95", FRAME_PCT, FRAME_MS / 3)) problems.push(`most frames while turning and moving the 3D map take up to ${head.p95} ms, main ${base.p95} ms`);
