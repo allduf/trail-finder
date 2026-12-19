@@ -4274,6 +4274,31 @@ async function sportRun(sport, dev) {
         return out;
       });
       if (!/no-snowmobile zone/.test(lead) || !/Test Zone/.test(lead) || !/Notice of Rescission/.test(lead)) throw new Error(`a trail into the zone leads with: "${lead}"`);
+      // Snowmobile bug hunt 2026-12-19 (report: feature-review/snowmobile-hunt):
+      //  B2: a club trail (its club's grooming line, #sbTrail, under the type line) going into a closure showed the club's
+      //      "N of M trails open" before the closure; the closure (or a park's rule) now leads, then the club's line.
+      //  C5: a trail into a Wildlife Act area didn't say the regulation's exceptions (marked corridors) are in its box.
+      //  C2: This spot's sources were joined in one text ("X; Y."), so the French never matched and stayed English.
+      const h = await page.evaluate(async () => {
+        const mine = !document.getElementById("skRcTag"), tag = document.getElementById("skRcTag") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        const sel = async (lines) => {
+          const old = document.getElementById("sbTrail"); if (old) old.remove();
+          const sb = Object.assign(document.createElement("p"), { id: "sbTrail", textContent: "Club lists 8 of 13 trails open" }); tag.after(sb);
+          window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "snowmobile", lines: [lines] } } }));
+          for (let i = 0; i < 50 && !document.getElementById("szLead"); i++) await new Promise((ok) => setTimeout(ok, 50));
+          const el = document.getElementById("szLead"), o = { t: el ? el.textContent : "", first: !!el && el.nextElementSibling === sb && tag.nextElementSibling === el, after: !!el && sb.nextElementSibling === el };
+          sb.remove(); if (el) el.remove();
+          return o;
+        };
+        const zone = await sel([[50.09, -123.2], [50.12, -123.05]]), park = await sel([[51.95, -119.95], [52.05, -119.95]]), mv = await sel([[50.95, -118.95], [51.05, -118.95]]);
+        if (mine) tag.remove();
+        return { zone, park, mv, spot: window.tfSledZones.spotLead(50.13, -123.06) };
+      });
+      if (!h.zone.first) throw new Error(`B2: a club trail into a closure: the closure line isn't first (before the club's line): "${h.zone.t.slice(0, 120)}"`);
+      if (!h.park.first) throw new Error(`B2: a club trail into a park: the park's rule isn't first (before the club's line): "${h.park.t.slice(0, 120)}"`);
+      if (!/Test Caribou Area/.test(h.mv.t) || !/except where the regulation allows/.test(h.mv.t)) throw new Error(`C5: a trail into a Wildlife Act area leads with: "${h.mv.t.replace(/\s+/g, " ").slice(0, 300)}"`);
+      if (!/<span>Source: BC Ministry of Water, Land and Resource Stewardship, Notice of Rescission \(December 19, 2023, Land Act\)\.<\/span>/.test(h.spot) || /<span>Source:<\/span>|; /.test(h.spot))
+        throw new Error(`C2: This spot's sources aren't one whole sentence each: ${h.spot.replace(/<[^>]+>/g, "|").slice(0, 300)}`);
     }, 300);
     // Skiing bug hunt 2026-12-17 (N1): with the snowmobile closures on (as for every new phone), a tap anywhere in a park
     // or a no-motor zone opened the snowmobile rule box instead of This spot: a ski tourer in Garibaldi Park got no
@@ -4521,6 +4546,27 @@ async function sportRun(sport, dev) {
     // (which rebuilds its shapes): 409 adds and 406 removals over 10 pans at Whistler. A pan that takes a glacier just
     // past the view and back now changes nothing; one far away still takes it out (memory). Fails without the fix
     // (1 removal + 1 add on the short pan).
+    // Pre-launch check B5 (2026-12-19): alex's iPhone drew its own map in 2.5-2.9 s from 2026-12-14 (1.7-2.0 s before),
+    // while Skiing's start also downloaded the snowmobile closures and parks (about 0.8 MB, read as 2.7 MB) with it.
+    // Those wait until the map people see is drawn (on the website: the page's load). Fails without the fix (asked
+    // about 2 s into the start, long before the load; at most 4 s).
+    await step(p, sport, "Skiing's start: the closures and parks files wait until the map is drawn", async () => {
+      // (a fresh phone: in this run's own one, the Snowmobile clubs card can be open from a step before, and that card
+      // asks for the closures at once, as it must: it leads with them)
+      const q = await phone(), pg = q.page;
+      try {
+        await pg.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {}
+          window.__sz = []; const f = window.fetch; window.fetch = function (u, ...a) { if (/sled-(zones|parks)\.json/.test(String(u && u.url || u))) window.__sz.push(performance.now()); return f.call(this, u, ...a); }; });
+        await pg.goto(SITE + "index.html", { waitUntil: "load", timeout: 60_000 });
+        await pg.waitForFunction(() => window.__sz.length > 0, null, { timeout: 20_000 }).catch(() => {});
+        const r = await pg.evaluate(() => ({ asked: window.__sz, load: performance.getEntriesByType("navigation")[0].loadEventStart, on: !!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("sledzone")), card: !!(document.getElementById("sbCard") && !document.getElementById("sbCard").hidden) }));
+        if (!r.on) throw new Error("the closures aren't on at Skiing's first open");
+        if (r.card) throw new Error("the Snowmobile clubs card is open at Skiing's first open (it asks for the closures at once)");
+        if (!r.asked.length) throw new Error("the closures file was never asked with the closures on");
+        const due = Math.min(r.load, 3900);   // (or at the 4 s cap, so a stuck picture never hides the closures)
+        if (Math.min(...r.asked) < due) throw new Error(`the closures and parks files were asked ${Math.round(due - Math.min(...r.asked))} ms before the page had loaded (they hold the map's own downloads back)`);
+      } finally { await q.ctx.close(); }
+    }, 300);
     await step(p, sport, "Glaciers: a short pan back and forth adds or takes out none (no resend to the phone's map)", async () => {
       const r = await page.evaluate(async () => {
         const G = window.tfGlaciers, S = window.tfSki, map = window.tfLeaflet;
@@ -5232,6 +5278,45 @@ async function sentryPrivateCheck() {
     if (/latitude|50\.116/.test(JSON.stringify(crumb))) problems.push("a breadcrumb keeps a map point");
     w.tfSentry.stop();
     if (opts.beforeSend({ message: "x" }) !== null) problems.push("Don't share doesn't stop reports at once");
+  }
+  // A confirm box open 6.4 s is not a stuck page (Sentry TRAIL-FINDER-APP-A, 2026-12-19: "Page stuck 1.3 s" and "6.4 s"
+  // after each Delete in Offline maps, whose confirm box held the timers); a real 6.4 s freeze still is. Fails without
+  // the fix (the box's wait was reported).
+  {
+    let now = 0, freeze = null; const msgs = [];
+    const S2 = { init: noop, setTag: noop, addEventProcessor: noop, close: noop, captureMessage: (m) => msgs.push(m), withScope: (f) => f({ setLevel: noop, setTag: noop, setFingerprint: noop, setContext: noop }),
+      browserTracingIntegration: () => ({ name: "BrowserTracing" }), breadcrumbsIntegration: () => ({ name: "Breadcrumbs" }) };
+    const { w: w2 } = page(new Map([["tf:useOn", "1"]]), { Sentry: S2, performance: { now: () => now, getEntriesByType: () => [] },
+      setInterval: (f) => { freeze = f; return 1; }, confirm: () => { now += 6400; return true; } });
+    vm.runInNewContext(src, w2);
+    if (!freeze) problems.push("sentry.js set no freeze timer");
+    else {
+      now += 500; freeze();
+      w2.confirm("Delete the saved map?"); now += 500; freeze();
+      if (msgs.some((m) => /Page stuck/.test(m))) problems.push(`a confirm box left open 6.4 s was reported as a stuck page (${msgs.join(", ")})`);
+      now += 500 + 6400; freeze();
+      if (!msgs.some((m) => /Page stuck 6\.4 s/.test(m))) problems.push(`a real 6.4 s freeze is no longer reported (${msgs.join(", ") || "nothing"})`);
+    }
+  }
+  // A slow first 3D open says which step took the time (daily report 2026-12-19: Windows computers' first 3D opens took
+  // 5-6.5 s in Adventure moto and Fishing, with nothing to tell the library, the tilt, the frames or the photos apart).
+  // Other slow reports carry none of it.
+  {
+    const ctx = [];
+    const S3 = { init: noop, setTag: noop, addEventProcessor: noop, close: noop, captureMessage: noop, withScope: (f) => f({ setLevel: noop, setTag: noop, setFingerprint: noop, setContext: (k, v) => ctx.push(v) }),
+      browserTracingIntegration: () => ({ name: "BrowserTracing" }), breadcrumbsIntegration: () => ({ name: "Breadcrumbs" }) };
+    const { w: w3 } = page(new Map([["tf:useOn", "1"]]), { Sentry: S3 });
+    vm.runInNewContext(src, w3);
+    w3.tf3dSteps = { lib: 400, tilt: 2800, frames: 31, worstGap: 900, photos: "names" };
+    if (!w3.tfSentry || !w3.tfSentry.slow) problems.push("sentry.js has no slow report");
+    else {
+      w3.tfSentry.slow("3dshape", 6500);
+      const a = ctx.pop() || {};
+      if (a["3d_tilt"] !== 2800 || a["3d_frames"] !== 31 || a["3d_worstGap"] !== 900 || a["3d_lib"] !== 400 || a["3d_photos"] !== "names") problems.push(`a slow 3D open doesn't say which step took the time (${JSON.stringify(a)})`);
+      w3.tfSentry.slow("native", 3000);
+      const b = ctx.pop() || {};
+      if (Object.keys(b).some((k) => /^3d_/.test(k))) problems.push("a slow report that isn't 3D carries the 3D steps");
+    }
   }
   results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App: crash reports (Sentry) only after Share, nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
@@ -9878,7 +9963,11 @@ async function huntFishHunt3Check() {
   // T3 + T4: Hunting today open beside Conditions; the step's twice-on-screen check reads the page. The card showed the
   // moon of tonight (62%) over Light and moon's moon of now (58%).
   await step(p, "huntfish", "Hunting: the Today part says the weather models and the moon once", async () => {
-    await page.waitForFunction(() => /middle value/.test((document.getElementById("hnWx") || {}).textContent || ""), null, { timeout: 20_000 })
+    // Either model note: "Middle value of 3 weather models checked against each other" (the stand-in Open-Meteo weather) or
+    // "middle value of N weather models read directly from their makers" (when the day's data/wx/blend file covers the spot).
+    // 2026-12-19: the blend job couldn't reach Environment Canada, the day's file had only ECMWF and GFS, the card rightly
+    // showed the first note, and this step failed on every PR because it read only the second, lower-case one.
+    await page.waitForFunction(() => /middle value of \d+ weather models/i.test((document.getElementById("hnWx") || {}).textContent || ""), null, { timeout: 20_000 })
       .catch(() => { throw new Error("Conditions didn't show the stand-in weather with its model note"); });
     await todayOpen("#huntPane");
     const r = await page.evaluate(() => [...document.querySelectorAll("#huntPane .tdy .tdy-kv > span:first-child")].map((e) => e.textContent.trim()));
@@ -9953,7 +10042,8 @@ async function huntFishHunt3Check() {
   // T3 in Adventure moto: its Today card repeated the Dirt today line's model note and "the models disagree" list.
   await step(p, "huntfish", "Adventure moto: the Today part says the weather models once", async () => {
     await pick("moto", "moto");
-    await page.waitForFunction(() => /middle value/.test((document.getElementById("mtNow") || {}).textContent || ""), null, { timeout: 25_000 })
+    // Either model note, as in Hunting's step above (2026-12-19: the day's blend file had no Environment Canada model).
+    await page.waitForFunction(() => /middle value of \d+ weather models/i.test((document.getElementById("mtNow") || {}).textContent || ""), null, { timeout: 25_000 })
       .catch(() => { throw new Error("Dirt today didn't show the stand-in weather with its model note"); });
     await todayOpen("#motoPane").catch(() => {});   // its note can be empty now: the twice-on-screen check is what counts
     await wait(1500);

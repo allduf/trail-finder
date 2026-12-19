@@ -64,6 +64,12 @@
   };
 
   let S = null, build = "", timer = 0;
+  // What was going on at a freeze, for the next one with no tap before it (Sentry TRAIL-FINDER-APP-14, 2026-12-19: Skiing
+  // stuck 5.3 s on the Saved tab after a burst of 3D height downloads): an offline map save's state (offline.js
+  // "tf:offline") and the time since the last tap.
+  let offline = "", tapAt = 0;
+  addEventListener("tf:offline", (e) => { const d = (e && e.detail) || {}; offline = d.state ? `${d.state}${d.pct != null ? " " + d.pct + "%" : ""}` : ""; });
+  addEventListener("pointerdown", () => { tapAt = performance.now(); }, true);
   const sent = new Map();   // kind -> times sent this visit (a slow phone reports a few, not hundreds)
   const report = (kind, msg, extra, max = 3) => {
     if (!S || stopped) return;
@@ -75,7 +81,7 @@
       sc.setLevel("warning");
       sc.setTag("lag", kind); sc.setTag("sport", w.sport); sc.setTag("map", w.map);
       sc.setFingerprint(["lag", kind, w.sport, w.map]);
-      sc.setContext("lag", { ...extra, tab: w.tab });
+      sc.setContext("lag", { ...extra, tab: w.tab, ...(offline ? { offline } : {}), ...(tapAt ? { sinceTap: Math.round(performance.now() - tapAt) } : {}) });
       S.captureMessage(msg);
     });
   };
@@ -90,6 +96,16 @@
     if (late >= 1000 && late < 30000 && document.visibilityState === "visible") report("freeze", `Page stuck ${(late / 1000).toFixed(1)} s`, { ms: Math.round(late) });
   };
   document.addEventListener("visibilitychange", () => { tick = performance.now(); });
+  // A confirm, alert or prompt box holds the page's timers while it is open, for as long as the person takes to read it:
+  // that wait is not a stuck page (Sentry TRAIL-FINDER-APP-A, 2026-12-19: "Page stuck 1.3 s" and "6.4 s", each right
+  // after a Delete tap in Offline maps, whose confirm box asks first). The clock starts again when the box closes.
+  for (const k of ["confirm", "alert", "prompt"]) {
+    const f = window[k];
+    if (typeof f !== "function" || f.tfTimed) continue;
+    const g = function (...a) { try { return f.apply(this, a); } finally { tick = performance.now(); } };
+    g.tfTimed = true;
+    window[k] = g;
+  }
 
   // Slow map moves: while a finger or the mouse drags the map (turning the 3D map on a computer, alex 2026-12-10), the
   // frames drawn are counted; a drag of a second or more at under 20 frames a second is reported with its speed.
@@ -111,7 +127,17 @@
   };
 
   // Load times over the 2-second rule that usage.js measures (page, map, 3D, native 3D, lists, sign-in check).
-  const slow = (what, ms) => { if (ms > 2000) report("slow " + String(what).split(":")[0], `Slow ${what}: ${(ms / 1000).toFixed(1)} s`, { what: String(what).slice(0, 40), ms: Math.round(ms) }); };
+  // A slow 3D open ("3D mountains shown") also says which step took the time (map3d.js tf3dSteps: library wait, tilt start, frames and
+  // the longest wait between two, photo layer; numbers and a layer name only).
+  const steps3d = (what) => {
+    const d = what === "3dshape" && window.tf3dSteps;   // (set just before that report, for the same open)
+    if (!d) return {};
+    const o = {};
+    for (const k of ["lib", "tilt", "frames", "worstGap"]) if (Number.isFinite(d[k])) o["3d_" + k] = d[k];
+    if (typeof d.photos === "string") o["3d_photos"] = d.photos.slice(0, 12);
+    return o;
+  };
+  const slow = (what, ms) => { if (ms > 2000) report("slow " + String(what).split(":")[0], `Slow ${what}: ${(ms / 1000).toFixed(1)} s`, { what: String(what).slice(0, 40), ms: Math.round(ms), ...steps3d(what) }); };
 
   const start = () => {
     const Sn = window.Sentry;
