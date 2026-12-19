@@ -1,0 +1,8 @@
+# Hiking and Hunting bug hunt (2026-12-18): place facts and the trip forecast's reasons.
+12 parking spaces ||| 12 places de stationnement
+$2.50 an hour ||| 2,50 $ l'heure
+$5 a night ||| 5 $ par nuit
+Couldn't load the forecast (no signal or the weather service is busy). ||| Impossible de charger la prévision (pas de signal ou service météo occupé).
+Couldn't load the forecast (no camp yet). ||| Impossible de charger la prévision (pas encore de camp).
+1 parking space ||| 1 place de stationnement
+Lean-to ||| Appentis
