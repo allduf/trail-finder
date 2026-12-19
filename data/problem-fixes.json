@@ -11,6 +11,6 @@
     { "kind": "error", "match": "Crash details: .*8BADF00D.*MapLibre\\+0x2a4[de][0-9a-f]{2} < MapLibre\\+0x2a4a18 < MapLibre\\+0x29325c", "pr": 1372, "ios": 373, "android": 456, "live": "2026-12-16T16:16:29Z", "what": "Skiing native 3D: a photo missing on our side, and squares fetched ahead, no longer freeze the map" },
     { "kind": "error", "match": "Crash details: .*8BADF00D.*MapLibre\\+0x2a4[de][0-9a-f]{2} < MapLibre\\+0x2a4a18 < MapLibre\\+0x29325c", "pr": 1374, "ios": 383, "android": 470, "live": "2026-12-17T04:20:51Z", "what": "Skiing native 3D: the map engine itself no longer freezes while map squares load (our own MapLibre build with the fix)" },
     { "kind": "crash", "match": "whole app$", "pr": 1177, "live": "2026-12-07T22:38:37Z", "not": true, "what": "Not a crash: the app was swiped away and opened again (no crash report on the phone); no longer counted" },
-    { "kind": "crash", "match": "ski · native 3D .*low memory", "pr": 1431, "waiting": true, "what": "Skiing native 3D: lifts in the air send far fewer blocks to the phone (memory)" }
+    { "kind": "crash", "match": "ski · native 3D .*low memory", "pr": 1431, "live": "2026-12-19T20:48:25Z", "what": "Skiing native 3D: lifts in the air send far fewer blocks to the phone (memory)" }
   ]
 }
