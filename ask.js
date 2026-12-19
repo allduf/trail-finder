@@ -336,15 +336,20 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     let m;
     if (/\btomorrow\b/.test(s)) p.date = addDays(today, 1);
     else if ((m = s.match(/\bin (\d) days?\b/))) p.date = addDays(today, +m[1]);
-    else if (/\b(this )?weekend\b/.test(s)) p.date = addDays(today, (6 - wd + 7) % 7);
+    // "this weekend" asked on a Saturday or a Sunday is today (on a Sunday it used to be the next Saturday); "next
+    // weekend" asked then is the Saturday after (MTB bug hunt pass 5, 2026-12-18, C10).
+    else if (/\bweekend\b/.test(s)) { const nx = /\bnext weekend\b/.test(s); p.date = addDays(today, wd === 0 ? (nx ? 6 : 0) : wd === 6 ? (nx ? 7 : 0) : 6 - wd); }
     else { const i = DAYS.findIndex((d) => new RegExp(`\\b${d}\\b`).test(s)); if (i >= 0) p.date = addDays(today, (i - wd + 7) % 7); }
     // How long
-    if ((m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:-|\s)?\s*(?:h|hr|hrs|hour|hours)\b/))) p.hours = +m[1].replace(",", ".");
+    // "1h30", "2 h 15": hours and minutes (C10: it was not read as a time). Not "2 h 20 km".
+    if ((m = s.match(/\b(\d+)\s*h\s*([0-5]\d)(?:\s*(?:m|min|mins|minutes))?\b(?!\s*k)/))) p.hours = Math.round((+m[1] + +m[2] / 60) * 4) / 4;
+    else if ((m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:-|\s)?\s*(?:h|hr|hrs|hour|hours)\b/))) p.hours = +m[1].replace(",", ".");
     else if ((m = s.match(/(\d+)\s*(?:-|\s)?\s*(?:min|mins|minutes)\b/))) p.hours = Math.round((+m[1] / 60) * 4) / 4;
     else if (/\bhalf[- ]day\b/.test(s)) p.hours = 4;
     else if (/\b(an|one) hour\b/.test(s)) p.hours = 1;
     else if (/\bfull[- ]day\b|\ball[- ]day\b/.test(s)) p.hours = 6;
-    if ((m = s.match(/\b(within|less than \d+ ?km from|up to)\s*(\d+)\s*km\b/))) p.km_away = +m[2];
+    // "within 10 km" is how far away; "up to 20 km" is the ride's length, read below (C10).
+    if ((m = s.match(/\b(within|less than \d+ ?km from)\s*(\d+)\s*km\b/))) p.km_away = +m[2];
     else if ((m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:-|\s)?\s*(?:km|kms|kilomet\w*)\b/))) p.km = +m[1].replace(",", ".");
     // Levels
     const lv = new Set();
@@ -358,7 +363,8 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     p.not_ridden = /\b(havent|haven't|have not|never|not yet) (ridden|ride|done|been)\b|\bnew to me\b|\bunridden\b/.test(s);
     if ((m = s.match(SPECIES))) p.species = m[1];
     // What
-    if (sp === "mtb") p.what = /\bloop\b|\bride of\b|\bhour\b|\bhours\b|\d\s*h\b|\bkm\b|\bmin/.test(s) ? "loop" : /\bwhere (to|should|can|do) (i |we )?ride\b|\bwhich area|\bareas?\b|\bride today\b/.test(s) ? "areas" : "trails";
+    // A loop when a ride length or time was read, not for any "km": "trails within 10 km" asks for trails (C10).
+    if (sp === "mtb") p.what = /\bloop\b|\bride of\b|\bhour\b|\bhours\b|\d\s*h\b|\bmin/.test(s) || p.km > 0 || p.hours > 0 ? "loop" : /\bwhere (to|should|can|do) (i |we )?ride\b|\bwhich area|\bareas?\b|\bride today\b/.test(s) ? "areas" : "trails";
     else if (sp === "ski") p.what = /\bhut|\bcabin/.test(s) ? "huts" : /\bavalanche|\bavy\b|\bdanger\b/.test(s) ? "avalanche" : "tours";
     else if (sp === "hunt") p.what = "spot";
     else if (sp === "hike") p.what = "hikes";
@@ -938,7 +944,12 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       trails.forEach((t) => { const ts = born ? t.ids.map((id) => born.get(id)).filter(Boolean) : []; t.isNew = ts.length === t.ids.length && ts.length > 0 && Math.min(...ts) >= newSince; });
       const ridden = T.ridden();
       const dn = dayName(day), loamWord = (t) => (t.snow ? "Snow likely (estimate)" : t.frozen ? "Ground likely frozen" : t.v == null ? "Loam not known" : `${loamLv(t.v)[1]} · Loam ${t.v}`);
-      const LOAM_SRC = `<p class="ask-note">Loam is an estimate from Open-Meteo soil moisture: the ground can differ.</p>`;
+      // The source and the time of the reading (rule 9; MTB bug hunt pass 5, 2026-12-18, C9: the source had no time). A
+      // reading from the ready-made file says when it was taken (tfLoamAsOf, as Where to ride today: the oldest one
+      // here); the others were read from Open-Meteo in the last hour. Nothing is fetched for this.
+      const asOfs = read && window.tfLoamAsOf ? window.tfLoamAsOf(trails.map((t) => t.c)).filter(Boolean) : [];
+      const loamAt = !read || !read.some((x) => x && x.v != null) ? "" : asOfs.length && window.tfAsOf ? `, as of ${esc(window.tfAsOf(Math.min(...asOfs)))}` : ", read in the last hour";
+      const LOAM_SRC = `<p class="ask-note">Loam is an estimate from Open-Meteo soil moisture${loamAt}: the ground can differ.</p>`;
       const farNote = (far && p.loam ? `<p class="ask-note ask-warn">The loam forecast only goes ${fdays} day${fdays === 1 ? "" : "s"} ahead: ${esc(dn)} isn't known yet.</p>` : "")
         + (slow ? `<p class="ask-note ask-warn">The loam didn't load in time, so it isn't included. Ask again in a minute to include it.</p>` : "");
       const lvOk = (t) => !p.levels.length || p.levels.includes(t.lvl) || (p.levels.includes("dbl") && t.lvl === "pro");

@@ -116,7 +116,8 @@ body.sport-alt #parkBtn, body.sport-alt .leaflet-bikeParks-pane, body.sport-alt 
   function draw() {
     const z = map.getZoom();
     if (!on || !places) { layer.clearLayers(); pins.clear(); return; }
-    const view = map.getBounds().pad(0.2), placed = [], want = new Set();
+    // (all the ground a tilted 3D map shows, not only the flat map's box under its middle: index.html tfSeen)
+    const view = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2), placed = [], want = new Set();
     for (const x of places) {
       if (z < KIND[x.kind].zoom || !view.contains(x.c)) continue;
       const p = map.latLngToContainerPoint(x.c);
@@ -134,6 +135,7 @@ body.sport-alt #parkBtn, body.sport-alt .leaflet-bikeParks-pane, body.sport-alt 
     pins.forEach((m, id) => { if (!want.has(id) && !m.isPopupOpen()) { layer.removeLayer(m); pins.delete(id); } });
   }
   map.on("moveend zoomend", draw);
+  window.addEventListener("tf:seen", draw);   // the 3D map moved by itself (a tilt, a flight): pins on the far ground (map3d.js)
 
   function sync() {
     btn.setAttribute("aria-pressed", String(on));
