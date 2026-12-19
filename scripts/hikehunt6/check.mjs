@@ -7,6 +7,8 @@
 //  - Kees and Claire Hut showed its price and its 38 beds twice on one card (the facts line and the club's box), and a
 //    place with no name said its kind twice ("Hut or shelter" over "Hut or shelter").
 //  - Every trip planner's forecast line showed the browser's own error: "Couldn't load the forecast (Failed to fetch)."
+//  - Inside a town, Hunting's card warned "Shooting is often banned here" and still showed "In season today" and
+//    "Plan a hunting trip here" (alex chose to drop them, 2026-12-18).
 //  - With no weather, Hunting's Light and moon times were on the phone's clock with no zone named (Pacific times for Quebec).
 // The places are made up (in the Whistler zone's places file, which is stubbed); Kees and Claire Hut is data/huts.json's.
 
@@ -80,6 +82,17 @@ export async function hikeHunt6Check(h) {
         const line = await page.evaluate(() => (document.body.innerText.match(/Couldn't load the forecast[^\n]*/) || [""])[0]);
         if (line !== "Couldn't load the forecast (no signal or the weather service is busy).") throw new Error(`the trip's forecast line reads "${line}"`);
       }, 800);
+      // Q1 (alex 2026-12-18, "Drop the invites in towns"): inside a town (Whistler) the card leads with the warning and
+      // never invites: no "In season today", no "Plan a hunting trip here"; the TODAY line says the warning too.
+      await step(p, "hikehunt", "Hiking and Hunting bug hunt: inside a town the spot card doesn't invite to hunt", async () => {
+        await page.evaluate(() => { const d = document.querySelector("dialog[open]"); if (d) d.close(); window.tfLeaflet.setView([50.12, -122.95], 12); window.tfHunt.spot(50.12, -122.95); });
+        await page.waitForFunction(() => /Shooting is often banned here/.test((document.getElementById("hnSpot") || {}).innerText || ""), null, { timeout: 20_000 });
+        await page.waitForFunction(() => !!document.querySelector("#hnSpot .hn-zone"), null, { timeout: 8000 });
+        await new Promise((r) => setTimeout(r, 1500));   // the trip button comes with the card's event
+        const r = await page.evaluate(() => { const el = document.getElementById("hnSpot"), now = document.getElementById("hnNow"); return { card: el.innerText, now: now ? now.innerText : "" }; });
+        const bad = [/In season today/.test(r.card) && "\"In season today\"", /Plan a hunting trip here/.test(r.card) && "\"Plan a hunting trip here\"", /In season:/.test(r.now) && "\"In season:\" on the top line"].filter(Boolean);
+        if (bad.length) throw new Error(`a spot inside Whistler still shows ${bad.join(", ")}`);
+      }, 300);
       // Q2: with no weather for the spot, Light and moon's times are on this phone's clock, and its title says so.
       await step(p, "hikehunt", "Hiking and Hunting bug hunt: with no weather, Light and moon names the phone's time zone", async () => {
         await page.evaluate(() => { const d = document.querySelector("dialog[open]"); if (d) d.close(); });
