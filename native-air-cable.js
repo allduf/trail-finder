@@ -28,11 +28,23 @@
     }
     return out;
   }
+  // What the lifts look like now (which ones, their colours): lifts.js redraws its lines (and fires tf:liftair) on every
+  // status poll, pan or select, but the cable is sent again only when this changes.
+  const look = () => (window.tfLiftAir ? window.tfLiftAir().map((x) => x.id + x.c).join(",") : "");
+  let sentLook = null;
+  // The lifts the phone has in the air now (a.z, their heights), for native-air-lifts.js tfLiftAirShown: a lift left out
+  // here (no phone heights, an older cached lifts.js) keeps its full line on the ground.
+  const drawn = new Set();
+  let drawnIds = "";
+  window.tfLiftAirCable = (z) => drawn.has(z);
   function data() {
     if (!(N.has && N.has("aircable"))) return null;   // an older build: the blocks (native-air-lifts.js) instead
-    const lifts = [];
-    for (const { c, a } of window.tfLiftAir ? window.tfLiftAir() : []) {
+    const lifts = [], was = drawnIds, ids = [];
+    sentLook = look();
+    drawn.clear();
+    for (const { id, c, a } of window.tfLiftAir ? window.tfLiftAir() : []) {
       if (!a || !a.g || !a.hp || !a.up || a.g.length !== a.hp.length) continue;
+      drawn.add(a.z); ids.push(id);
       const pts = a.g.map((q, i) => [q[1], q[0], a.hp[i], a.up[i]]);
       // a tower from the ground the phones draw up to the cable over it (the nearest point of the cable)
       const t = [];
@@ -44,8 +56,10 @@
       }
       lifts.push({ c, kd: a.kd || "chair", p: pts.flatMap((q) => [r6(q[0]), r6(q[1]), r1(q[2]), r1(q[3])]), t, s: chairs(pts, a.ev) });
     }
+    drawnIds = ids.join();
+    if (drawnIds !== was) setTimeout(() => window.dispatchEvent(new Event("tf:liftairshown")), 0);
     return JSON.stringify({ lifts });
   }
   N.addLayer("aircable", data);
-  window.addEventListener("tf:liftair", () => N.send("aircable"));
+  window.addEventListener("tf:liftair", () => { if (look() !== sentLook) N.send("aircable"); });
 })();

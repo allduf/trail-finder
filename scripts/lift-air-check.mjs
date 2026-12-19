@@ -147,18 +147,36 @@ export function liftAirProblems() {
     for (const f of ["index.html", "sw.js"]) if (!rd(f).includes("native-air-cable.js?v=")) problems.push(`${f} doesn't load native-air-cable.js`);
     const src2 = read("native-air-cable.js"), srcB = read("native-air-lifts.js");
     const lifts = Object.entries(air).map(([id, a], k) => ({ id, c: "#e03131", k, n: "Lift", a: { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), hp: a.p.map((q) => (q[4] == null ? q[2] : q[4] + q[3])), ev: +a.cabin || 0, t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: [], kd: a.kind } }));
-    const run = (src, has) => {
-      let layer = null;
+    // both page sides on one window, as on a phone: get(key) builds what a send would carry, sends counts N.send calls
+    const run = (has, list = lifts) => {
+      const layers = {}, on = {}, w = { sends: 0, list };
       const win = { tfLeaflet: { getZoom: () => 14, getBounds: () => ({ contains: () => true, pad() { return this; } }), getCenter: () => ({ lat: 50.09, lng: -122.94 }), on() {} },
-        tfNative: { has: (k) => has && k === "aircable", addLayer: (k, f) => (layer = f), send() {} }, tfLiftAir: () => lifts, addEventListener() {}, dispatchEvent() {} };
-      new Function("window", src)(win);
-      return { out: layer(), win };
+        tfNative: { has: (k) => has && k === "aircable", addLayer: (k, f) => (layers[k] = f), send: (k) => { if (k === "aircable") { w.sends++; layers[k](); } } },
+        tfLiftAir: () => w.list, addEventListener: (n, f) => (on[n] = on[n] || []).push(f), dispatchEvent() {} };
+      new Function("window", srcB)(win);
+      new Function("window", src2)(win);
+      w.get = (k) => layers[k](); w.fire = (n) => (on[n] || []).forEach((f) => f()); w.win = win;
+      return w;
     };
-    if (run(src2, false).out != null) problems.push("native-air-cable.js sends the cable to a build that can't draw it");
-    const blocks = run(srcB, true);
-    if (JSON.parse(blocks.out).features.length) problems.push("native-air-lifts.js still sends blocks to a build that draws the thin cable (the lift twice)");
-    if (!blocks.win.tfLiftAirShown(lifts[0].a.z)) problems.push("with the thin cable, native-map.js isn't told the lifts are in the air (their full line on the ground too)");
-    const text = run(src2, true).out, sent = JSON.parse(text).lifts || [];
+    if (run(false).get("aircable") != null) problems.push("native-air-cable.js sends the cable to a build that can't draw it");
+    const both = run(true);
+    if (JSON.parse(both.get("airlifts")).features.length) problems.push("native-air-lifts.js still sends blocks to a build that draws the thin cable (the lift twice)");
+    if (both.win.tfLiftAirShown(lifts[0].a.z)) problems.push("with the thin cable, native-map.js is told a lift is in the air before the cable was sent");
+    const text = both.get("aircable"), sent = JSON.parse(text).lifts || [];
+    if (!lifts.every((x) => both.win.tfLiftAirShown(x.a.z))) problems.push("with the thin cable, native-map.js isn't told the lifts are in the air (their full line on the ground too)");
+    // (code review 2026-12-19) a lift the cable leaves out (no phone heights: an older cached lifts.js) keeps its ground line
+    const noHp = run(true, lifts.map((x, i) => (i ? x : { ...x, a: { ...x.a, hp: null } })));
+    noHp.get("aircable");
+    if (noHp.win.tfLiftAirShown(lifts[0].a.z) || !noHp.win.tfLiftAirShown(lifts[1].a.z)) problems.push("a lift the thin cable doesn't draw is still counted as in the air (or one it draws isn't)");
+    // (code review 2026-12-19) lifts.js fires tf:liftair on every redraw (status poll, pan, select): the cable (up to 250 KB)
+    // goes again only when a lift or its colour changed
+    for (let i = 0; i < 5; i++) both.fire("tf:liftair");
+    if (both.sends) problems.push(`the thin cable was sent again ${both.sends} times with nothing changed`);
+    both.list = lifts.map((x, i) => (i ? x : { ...x, c: "#ffe14d" }));
+    both.fire("tf:liftair");
+    if (both.sends !== 1) problems.push("the thin cable isn't sent again when a lift's colour changes");
+    // Android reports "aircable" only when its library loaded (otherwise the page keeps the blocks)
+    if (!/NativeAirCable\.ready\(\)/.test(rd(and + "src/main/java/com/allduf/trailmap/TrailMapScreen.java"))) problems.push("Android reports the air cable even when its library didn't load (the lifts would show neither cable nor blocks)");
     if (sent.length !== lifts.length) problems.push(`native-air-cable.js sends ${sent.length} of ${lifts.length} lifts`);
     if (text.length > 250e3) problems.push(`native-air-cable.js sends ${Math.round(text.length / 1e3)} KB (over 250)`);
     const idOf = Object.keys(air);

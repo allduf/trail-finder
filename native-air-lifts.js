@@ -100,7 +100,7 @@
   }
   // Whether the phone has lifts in the air now (native-map.js keeps their full line on the ground when it hasn't).
   // z: a lift's air3d (its heights array); none: whether any lift is.
-  window.tfLiftAirShown = (z) => (cable() ? !!(window.tfLiftAir && window.tfLiftAir().length) : !quiet() && (z ? sent.has(z) : sent.size > 0));
+  window.tfLiftAirShown = (z) => (cable() ? !!(window.tfLiftAirCable && (z ? window.tfLiftAirCable(z) : window.tfLiftAir && window.tfLiftAir().some((x) => window.tfLiftAirCable(x.a.z)))) : !quiet() && (z ? sent.has(z) : sent.size > 0));
   N.addLayer("airlifts", data);
   window.addEventListener("tf:liftair", () => N.send("airlifts"));
   // Sent again when the view brings other lifts in (the flat map follows the native camera), and taken off when the

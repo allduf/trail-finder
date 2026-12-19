@@ -615,7 +615,8 @@ final class TrailMapScreen extends FrameLayout {
     }
     static List<String> featureKeys() {
         List<String> out = new ArrayList<>();
-        for (NativeLayer f : NativeLayers.make()) out.add(f.key());
+        // (the air cable only when its own library loaded: otherwise the page keeps sending the lifts' raised blocks)
+        for (NativeLayer f : NativeLayers.make()) if (!(f instanceof NativeAirCable) || NativeAirCable.ready()) out.add(f.key());
         return out;
     }
     // The lowest trail layer: a feature drawn under the trails adds its layers below this one. The filled areas

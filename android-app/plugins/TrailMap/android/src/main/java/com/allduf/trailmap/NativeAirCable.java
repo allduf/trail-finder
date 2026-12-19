@@ -27,6 +27,7 @@ final class NativeAirCable implements NativeLayer {
     private boolean any;
     private int round = 0;
 
+    static boolean ready() { return loaded; }
     @Override public String key() { return "aircable"; }
     @Override public void added(Style style, TrailMapScreen screen) {
         this.screen = screen;

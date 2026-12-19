@@ -51,6 +51,7 @@ final class AirCableLayer: MLNCustomStyleLayer {
         var p: [SIMD4<Double>]   // the cable: mercator x, y (0...1), metres above sea, metres above the ground
         var t: [SIMD4<Double>]   // the towers: x, y, foot m, top m
         var s: [SIMD4<Double>]   // the chairs or cabins: x, y, m (the cable there), metres above the ground
+        var lo = SIMD4<Double>(repeating: .infinity), hi = SIMD4<Double>(repeating: -.infinity)   // its box (x, y, m, up)
     }
     var lifts: [Lift] = []
 
@@ -86,7 +87,10 @@ final class AirCableLayer: MLNCustomStyleLayer {
             if t.count % 4 == 0 { for i in stride(from: 0, to: t.count, by: 4) { let m = merc(t[i], t[i + 1]); towers.append(SIMD4(m.0, m.1, t[i + 2], t[i + 3])) } }
             var chairs: [SIMD4<Double>] = []
             if s.count % 4 == 0 { for i in stride(from: 0, to: s.count, by: 4) { let m = merc(s[i], s[i + 1]); chairs.append(SIMD4(m.0, m.1, s[i + 2], s[i + 3])) } }
-            out.append(Lift(color: colour(l["c"] as? String ?? ""), cabin: (l["kd"] as? String ?? "") != "chair", p: cable, t: towers, s: chairs))
+            var lift = Lift(color: colour(l["c"] as? String ?? ""), cabin: (l["kd"] as? String ?? "") != "chair", p: cable, t: towers, s: chairs)
+            for q in cable { lift.lo = simd_min(lift.lo, q); lift.hi = simd_max(lift.hi, q) }
+            for q in towers { lift.lo = simd_min(lift.lo, SIMD4(q.x, q.y, q.z, 0)); lift.hi = simd_max(lift.hi, SIMD4(q.x, q.y, q.w, q.w - q.z)) }
+            out.append(lift)
         }
         return out
     }
@@ -182,9 +186,23 @@ final class AirCableLayer: MLNCustomStyleLayer {
             let off = SIMD2(-d.y * width / w, d.x * width / h)   // half the width each side, in clip units per w
             let a0 = SIMD4(a.x + off.x * a.w, a.y + off.y * a.w, a.z, a.w), a1 = SIMD4(a.x - off.x * a.w, a.y - off.y * a.w, a.z, a.w)
             let b0 = SIMD4(b.x + off.x * b.w, b.y + off.y * b.w, b.z, b.w), b1 = SIMD4(b.x - off.x * b.w, b.y - off.y * b.w, b.z, b.w)
-            for q in [a0, a1, b0, a1, b1, b0] { v.append(Vertex(p: SIMD4<Float>(Float(q.x), Float(q.y), Float(q.z), Float(q.w)), c: c)) }
+            let fa0 = SIMD4<Float>(a0), fa1 = SIMD4<Float>(a1), fb0 = SIMD4<Float>(b0), fb1 = SIMD4<Float>(b1)
+            v.append(Vertex(p: fa0, c: c)); v.append(Vertex(p: fa1, c: c)); v.append(Vertex(p: fb0, c: c))
+            v.append(Vertex(p: fa1, c: c)); v.append(Vertex(p: fb1, c: c)); v.append(Vertex(p: fb0, c: c))
         }
-        for lift in lifts {
+        // A lift whose whole box is off one side of the screen (all eight corners in front of the camera) is skipped.
+        func offScreen(_ l: Lift) -> Bool {
+            var left = true, right = true, below = true, above = true
+            for i in 0..<8 {
+                let x = i & 1 == 0 ? l.lo.x : l.hi.x, y = i & 2 == 0 ? l.lo.y : l.hi.y
+                let c = i & 4 == 0 ? clip(x, y, l.lo.z, l.lo.w) : clip(x, y, l.hi.z, l.hi.w)
+                if c.w <= 1e-6 { return false }
+                let nx = c.x / c.w, ny = c.y / c.w
+                left = left && nx < -1.1; right = right && nx > 1.1; below = below && ny < -1.1; above = above && ny > 1.1
+            }
+            return left || right || below || above
+        }
+        for lift in lifts where !offScreen(lift) {
             var prev: SIMD4<Double>? = nil
             for q in lift.p {
                 let c = clip(q.x, q.y, q.z, q.w)
