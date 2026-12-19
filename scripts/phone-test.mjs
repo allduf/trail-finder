@@ -8832,6 +8832,14 @@ async function deskTurn() {
     const onCable = await lift(at.air), under = await lift(at.ground);
     if (!/Peak 2 Peak/.test(onCable)) throw new Error(`a tap on the cable opened ${onCable ? `"${onCable}"` : "nothing"}`);
     if (/Peak 2 Peak/.test(under)) throw new Error("a tap on the valley floor under the cable opened the lift");
+    // Again, after its card closed (2026-12-19: every pull request's run failed here: closing a lift's card draws the
+    // lifts again, and the 3D map's tap list, put back in its old order, dropped every line in the air)
+    await wait(1500);
+    for (let k = 0; k < 3; k++) {
+      const again = await lift(at.air);
+      if (!/Peak 2 Peak/.test(again)) throw new Error(`after the lift's card closed (${k + 1}), a tap on the cable opened ${again ? `"${again}"` : "nothing"}`);
+      await wait(k ? 300 : 1500);
+    }
   }, 0);
   // The 3D map's photo switch (Summer / Latest / Topo, Winter in Skiing) read as an empty white box above the zoom
   // buttons with the computer in dark mode (alex's screenshot 2026-12-08): its words took the page's white text on
