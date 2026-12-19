@@ -1,0 +1,163 @@
+// Whistler Blackcomb's chairs and gondolas hanging in the air on the 3D maps (alex 2026-12-19: "CAN we try only
+// Whistler Blackcomb the 3d chair lift like peak to peak", "Can we make it more a realistic line?").
+//
+// Writes data/lift-air.json (lifts.js, map3d.js, native-air-lifts.js), one entry per lift id of data/ski-lifts.json:
+//   p: the cable, [lng, lat, metres above sea, metres above the ground the phones draw] every ~10 m
+//   t: towers, [lng, lat, ground m, top m, ground m the phones draw]
+//   cabin: metres between the chairs or cabins drawn; kind: "chair" or "cabin"
+// Station and tower spots come from OpenStreetMap (each lift's way and its aerialway=pylon nodes), the ground from AWS
+// Terrain Tiles (Terrarium) at zoom 14. Tower heights, the cable's height at the stations and its sag are estimates
+// (OpenStreetMap gives no heights here): chairs 12 m towers, gondolas 18 m, the cable sagging 2% of each span but never
+// closer than 6 m to the ground (a tower is added, as an estimate, where a span would come closer). The spacing of the
+// chairs or cabins comes from the lift's seats, its hourly capacity and a usual speed (5 m/s detachable).
+// Peak 2 Peak keeps its hand-built entry (fitted to its published 436 m clearance, 2026-12-13).
+// data/lift-air-p2p-only.json is the file as it was before (Peak 2 Peak only): copy it over data/lift-air.json to go
+// back (alex 2026-12-19: "Keep a copy like it is now so if it lag too much we can come back to it").
+//
+// Run: node scripts/build-lift-air.mjs   (Node 18 or newer, no packages needed)
+
+import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { inflateSync } from "node:zlib";
+
+const root = new URL("../", import.meta.url);
+const read = (n) => JSON.parse(readFileSync(new URL("data/" + n, root), "utf8"));
+const UA = "trail-finder lift data (https://github.com/allduf/trail-finder)";
+const Z = 14, KEEP = new Set(["32774598"]);   // Peak 2 Peak: hand-built
+const KINDS = new Set(["chair_lift", "gondola", "mixed_lift", "cable_car"]);
+const log = (...a) => console.log(...a);
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+// ---------- Terrarium tiles (as scripts/build-heights.mjs) ----------
+function decodePng(buf) {
+  let p = 8, w = 0, h = 0, type = 0;
+  const idat = [];
+  while (p < buf.length) {
+    const len = buf.readUInt32BE(p), kind = buf.toString("ascii", p + 4, p + 8), data = buf.subarray(p + 8, p + 8 + len);
+    if (kind === "IHDR") { w = data.readUInt32BE(0); h = data.readUInt32BE(4); type = data[9]; }
+    else if (kind === "IDAT") idat.push(data);
+    else if (kind === "IEND") break;
+    p += 12 + len;
+  }
+  if (![2, 6].includes(type)) throw new Error("PNG type " + type);
+  const bpp = type === 2 ? 3 : 4, stride = w * bpp, raw = inflateSync(Buffer.concat(idat)), px = Buffer.alloc(stride * h);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, row = y * stride, up = row - stride;
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? px[row + i - bpp] : 0, b = y ? px[up + i] : 0, c = i >= bpp && y ? px[up + i - bpp] : 0;
+      let v = raw[src + i];
+      if (f === 1) v += a; else if (f === 2) v += b; else if (f === 3) v += (a + b) >> 1;
+      else if (f === 4) { const q = a + b - c, pa = Math.abs(q - a), pb = Math.abs(q - b), pc = Math.abs(q - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      px[row + i] = v & 255;
+    }
+  }
+  const e = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) e[i] = px[i * bpp] * 256 + px[i * bpp + 1] + px[i * bpp + 2] / 256 - 32768;
+  return e;
+}
+const tiles = new Map();
+async function tile(x, y) {
+  const k = x + "/" + y;
+  if (!tiles.has(k)) tiles.set(k, (async () => {
+    for (let i = 0; i < 4; i++) {
+      try {
+        const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${Z}/${x}/${y}.png`, { headers: { "User-Agent": UA } });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return decodePng(Buffer.from(await r.arrayBuffer()));
+      } catch (e) { if (i === 3) throw e; await sleep(2000 * 2 ** i); }
+    }
+  })());
+  return tiles.get(k);
+}
+const pix = (lng, lat) => {
+  const n = 2 ** Z, s = Math.sin((lat * Math.PI) / 180);
+  return [((lng + 180) / 360) * n * 256 - 0.5, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n * 256 - 0.5];
+};
+async function ground(lng, lat) {
+  const [px, py] = pix(lng, lat), x0 = Math.floor(px), y0 = Math.floor(py), fx = px - x0, fy = py - y0;
+  const at = async (x, y) => { const t = await tile(Math.floor(x / 256), Math.floor(y / 256)); return t[(y & 255) * 256 + (x & 255)]; };
+  const [a, b, c, d] = await Promise.all([at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1)]);
+  return a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy;
+}
+
+// ---------- OpenStreetMap: the lift's way, its stations and towers ----------
+async function osmWay(id) {
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch(`https://api.openstreetmap.org/api/0.6/way/${id}/full.json`, { headers: { "User-Agent": UA } });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const d = await r.json(), w = d.elements.find((e) => e.type === "way"), nodes = new Map(d.elements.filter((e) => e.type === "node").map((e) => [e.id, e]));
+      return { tags: w.tags || {}, nodes: w.nodes.map((n) => nodes.get(n)) };
+    } catch (e) { if (i === 3) throw e; await sleep(2000 * 2 ** i); }
+  }
+}
+
+const round = (v, k) => Math.round(v * k) / k;
+async function build(lift) {
+  const { tags, nodes } = await osmWay(lift.id);
+  const chair = lift.k === "chair_lift";
+  const TOWER = chair ? 12 : 18, STATION = chair ? 5 : 7, CLEAR = 6;
+  // Supports in order: the two stations (the way's ends) and every mapped tower between them.
+  const sup = nodes.filter((n, i) => i === 0 || i === nodes.length - 1 || (n.tags && n.tags.aerialway === "pylon"))
+    .map((n, i, all) => ({ lng: n.lon, lat: n.lat, end: i === 0 || i === all.length - 1, h: +(n.tags && n.tags.height) || 0, added: false }));
+  const kx = Math.cos((sup[0].lat * Math.PI) / 180) * 111320, ky = 110540;
+  const dist = (a, b) => Math.hypot((b.lng - a.lng) * kx, (b.lat - a.lat) * ky);
+  for (const s of sup) { s.g = await ground(s.lng, s.lat); s.top = s.g + (s.end ? STATION : s.h || TOWER); }
+  // The cable over one span: a straight line between the two tops, sagging 2% of the span in the middle.
+  const spanPts = async (a, b) => {
+    const len = dist(a, b), n = Math.max(1, Math.round(len / 10)), out = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, lng = a.lng + (b.lng - a.lng) * t, lat = a.lat + (b.lat - a.lat) * t;
+      const z = a.top + (b.top - a.top) * t - 4 * 0.02 * len * t * (1 - t), g = await ground(lng, lat);
+      out.push({ lng, lat, z, g, t });
+    }
+    return out;
+  };
+  // Where a span comes closer than CLEAR to the ground, a tower (an estimate) goes at its lowest point.
+  for (let guard = 0; guard < 40; guard++) {
+    let worst = null;
+    for (let i = 1; i < sup.length; i++) {
+      const pts = await spanPts(sup[i - 1], sup[i]);
+      for (const q of pts.slice(1, -1)) if (q.z - q.g < CLEAR && (!worst || q.z - q.g < worst.c)) worst = { i, q, c: q.z - q.g };
+    }
+    if (!worst) break;
+    const s = { lng: worst.q.lng, lat: worst.q.lat, g: worst.q.g, end: false, added: true };
+    s.top = s.g + TOWER;
+    sup.splice(worst.i, 0, s);
+  }
+  const p = [];
+  for (let i = 1; i < sup.length; i++) {
+    const pts = await spanPts(sup[i - 1], sup[i]);
+    for (const q of i === 1 ? pts : pts.slice(1)) p.push([round(q.lng, 1e6), round(q.lat, 1e6), Math.round(q.z), Math.max(1, Math.round(q.z - q.g))]);
+  }
+  const t = sup.filter((s) => !s.end).map((s) => [round(s.lng, 1e6), round(s.lat, 1e6), Math.round(s.g), Math.round(s.top)]);
+  const seats = +tags["aerialway:occupancy"] || lift.seats || (chair ? 4 : 8), cap = +tags["aerialway:capacity"] || lift.cap || 0;
+  const speed = chair && !/express|6|quad/i.test(lift.n) ? 2.3 : 5;
+  const cabin = cap > 0 ? Math.round(Math.min(150, Math.max(12, (speed * 3600 * seats) / cap))) : chair ? 30 : 60;
+  log(`  ${lift.n}: ${sup.filter((s) => !s.end && !s.added).length} towers mapped, ${sup.filter((s) => s.added).length} added, ${p.length} cable points, ${cabin} m apart`);
+  return { p, t, cabin, kind: chair ? "chair" : "cabin" };
+}
+
+const lifts = read("ski-lifts.json").lifts.filter((l) => l.r === "wb" && KINDS.has(l.k) && l.g && l.g.length > 1);
+const before = read("lift-air-p2p-only.json");
+const out = {};
+for (const id of KEEP) if (before.lifts[id]) out[id] = { ...before.lifts[id], kind: "cabin" };
+for (const l of lifts) {
+  if (KEEP.has(String(l.id))) continue;
+  try { out[l.id] = await build(l); } catch (e) { log(`  ${l.n}: left out (${e.message})`); }
+  await sleep(300);
+}
+// The phones' native 3D map stands each block on its own ground (Mapterhorn, zoom 12: coarser than the tiles above), so
+// "up" (the cable's height above the ground) and the towers' fifth number are measured from that ground, or the cable
+// would be drawn in steps where the two grounds differ (alex's iPhone, 2026-12-19). z (metres above sea) stays as built.
+const pts = [];
+for (const a of Object.values(out)) { for (const q of a.p) pts.push([q[0], q[1]]); for (const t of a.t || []) pts.push([t[0], t[1]]); }
+const gN = JSON.parse(execFileSync("python3", [new URL("scripts/lift-air-ground.py", root).pathname], { input: JSON.stringify(pts), maxBuffer: 64 << 20 }).toString());
+let gi = 0;
+for (const a of Object.values(out)) {
+  a.p = a.p.map((q) => [q[0], q[1], q[2], Math.max(0, Math.round(q[2] - gN[gi++]))]);
+  a.t = (a.t || []).map((t) => [t[0], t[1], t[2], t[3], Math.round(gN[gi++])]);
+}
+const note = "Lifts drawn hanging in the air on the 3D maps (lifts.js, map3d.js, native-air-lifts.js): Whistler Blackcomb's chairs and gondolas (alex 2026-12-19), built by scripts/build-lift-air.mjs. p: [lng, lat, cable height m above sea, m above the ground the phones draw (Mapterhorn z12)] every ~10 m; t: towers [lng, lat, ground m, top m, ground m the phones draw]; cabin: metres between the chairs or cabins drawn; kind: chair or cabin. Station and tower spots from OpenStreetMap; ground from AWS Terrain Tiles z14; tower heights, the cable's sag and the spacing of the chairs are estimates. Peak 2 Peak (32774598) is hand-built, its sag set so the highest point above the ground is 436 m, the gondola's published clearance over Fitzsimmons Creek. data/lift-air-p2p-only.json is the Peak 2 Peak-only file from before.";
+writeFileSync(new URL("data/lift-air.json", root), JSON.stringify({ note, lifts: out }) + "\n");
+log(`${Object.keys(out).length} lifts written`);
