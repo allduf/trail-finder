@@ -345,6 +345,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // Under the area's own lines: why Delete waits (a save is using the same saved files).
   function delNote(b) {
     const col = b.closest("li") && b.closest("li").firstElementChild;
+    for (const o of $("[data-list]").querySelectorAll(".off-delnote")) if (!col || !col.contains(o)) o.remove();   // one note, never on two rows
     let note = col && col.querySelector(".off-delnote");
     if (col && !note) { note = document.createElement("span"); note.className = "warn off-delnote"; note.setAttribute("role", "status"); note.style.display = "block"; col.append(note); }
     if (note) note.textContent = tr("Stop the save above first (or wait until it says Saved), then delete this one.");
@@ -1106,7 +1107,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // setBasemap, once its pick applies: the style asked for (shown as the saved map for now) comes back with the signal;
   // null: a style picked with no signal that draws stays then.
   let handPick = false;   // a style picked by hand with no signal: no move brings another back (until a sport change)
-  window.tfOfflineWant = (key) => { if (navigator.onLine) return; if (key) { wasBase = key; wasSport = sportNow(); } else { wasBase = null; handPick = true; } };
+  window.tfOfflineWant = (key) => { if (navigator.onLine) return; if (key) { wasBase = key; wasSport = sportNow(); handPick = false; } else { wasBase = null; handPick = true; } };
   function goOffline(atStart) {
     if (!load().length || !window.tfSetBasemap) return;
     const sel = document.getElementById("basemap");
@@ -1146,7 +1147,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   const styleWatch3d = () => { const gl = window.trailMap3d; if (gl && gl.on && !gl._tfOffStyle) { gl._tfOffStyle = true; gl.on("moveend", styleBack); } };
   map.on("moveend", () => { styleWatch3d(); styleBack(); });
   window.addEventListener("tf:sport", () => { handPick = false; });   // a pick lasts until another sport is picked
-  window.addEventListener("tf:3d", styleWatch3d);   // a 3D map opened (or made again) while there's no signal
+  window.addEventListener("tf:map3d", () => { styleWatch3d(); setTimeout(styleBack, 0); });   // a 3D map made (or made again) while there's no signal
   if (!navigator.onLine) { goOffline(true); setTimeout(() => { styleWatch3d(); styleBack(); }, 1500); }
   window.addEventListener("offline", () => { goOffline(); styleWatch3d(); estimate(); noteHere(); });
   window.addEventListener("online", () => { goOnline(); estimate(); noteHere(); });
