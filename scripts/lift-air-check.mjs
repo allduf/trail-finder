@@ -66,7 +66,10 @@ export function liftAirProblems() {
   }
   // The whole set sent to the phones close up at the busiest spot (Whistler Blackcomb's bases), at zooms 14 to 16.
   {
-    const src2 = read("lifts.js"), cabins = new Function(src2.slice(src2.indexOf("  function cabins(p, every)"), src2.indexOf("  let airLifts = {};")) + "; return cabins;")();
+    // (found without spacing: the phone test runs the trimmed site)
+    const src2 = read("lifts.js"), ca = src2.indexOf("function cabins("), cb = src2.indexOf("let airLifts", ca);
+    if (ca < 0 || cb < 0) return [...problems, "lifts.js has no cabins() before airLifts"];
+    const cabins = new Function(src2.slice(ca, cb) + "; return cabins;")();
     const lifts = Object.entries(air).map(([id, a]) => ({ id, c: "#e03131", k: 1, n: "Whistler Village Gondola Upper", a: { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: cabins(a.p, +a.cabin || 0), kd: a.kind === "chair" ? "chair" : id === "32774598" ? "big" : "cabin" } }));
     for (const zoom of [14, 15, 16]) {
       const mpp = 100623 / 2 ** zoom, hl = (932 * mpp) / 110540, hg = (430 * mpp) / 71500, lat = 50.09, lng = -122.94;
@@ -81,7 +84,8 @@ export function liftAirProblems() {
   // The lift twice on the phones (alex 2026-12-19: on the ground and in the air): native-map.js thins its ground line and
   // drops its white edge where this build draws the lifts in the air, and only there.
   const nm = read("native-map.js");
-  if (!/const shade = open3d && Array\.isArray\(o\.air3d\) && !!nativeKeys && nativeKeys\.has\("airlifts"\)/.test(nm) || !/if \(shade && !tap\) return null/.test(nm))
+  const flat = nm.replace(/\s+/g, "");   // (the phone test runs the trimmed site: no spacing)
+  if (!flat.includes('constshade=open3d&&Array.isArray(o.air3d)&&!!nativeKeys&&nativeKeys.has("airlifts")') || !flat.includes("if(shade&&!tap)returnnull"))
     problems.push("native-map.js no longer thins a lift's ground line under its cable in the air (the lift shows twice)");
   return problems;
 }
