@@ -227,11 +227,13 @@
   // trails into the box costs only those few (alex 2026-12-11: a move sent the whole 0.7-1.5 MB again).
   const made = new WeakMap();
   const points = (a) => (!a.length || !Array.isArray(a[0]) ? a.length : a.reduce((n, x) => n + points(x), 0));
+  // Lifts are in the air on the phone now (native-air-lifts.js; none for a while after a memory warning).
+  const airShown = () => (window.tfLiftAirShown ? !!window.tfLiftAirShown() : true);
   function featureOf(l, tap) {
     const o = l.options, dot = l instanceof L.CircleMarker, lb = dot ? "" : label(l);
     const t = l.getTooltip && l.getTooltip(), tip = t ? t.getContent() : null;
     const geo = dot ? l.getLatLng() : l.getLatLngs();
-    const look = [L.stamp(l), open3d, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11, tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
+    const look = [L.stamp(l), open3d, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11 && airShown(), tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
       dot ? l.getRadius() + "," + geo.lat + "," + geo.lng : points(geo) + "," + l.getBounds().toBBoxString()].join("|");
     const was = made.get(l);
     if (was && was.look === look && was.geo === geo && was.tip === tip) return was.f;
@@ -258,7 +260,7 @@
     // see-through line under the cable in its own colour (and dash), still taking taps, and its white edge goes (alex
     // 2026-12-19, "more a realistic line": his iPhone showed the lift twice, on the ground and in the air).
     // (only where the native map draws the lifts in the air: from its zoom 10, the flat map's 11)
-    const shade = open3d && Array.isArray(o.air3d) && !!nativeKeys && nativeKeys.has("airlifts") && map.getZoom() >= 11;
+    const shade = open3d && Array.isArray(o.air3d) && !!nativeKeys && nativeKeys.has("airlifts") && map.getZoom() >= 11 && airShown();
     if (shade && !tap) return null;
     let lls = l.getLatLngs();
     if (!lls.length) return null;
@@ -1046,6 +1048,7 @@
   // The phone warned that memory is short while its map was open (builds from 2026-12-02; alex's iPhone 2026-12-01 5:44 PM:
   // the map went black a moment after drawing): in alex's own usage log, with the memory the app could still use.
   TrailMap.addListener("memoryLow", (e) => {
+    window.dispatchEvent(new Event("tf:nativememlow"));   // native-air-lifts.js takes its blocks off a while
     if (isAdmin() && window.tfUse) window.tfUse("view", `Native map memory warning${e && e.free > 0 ? ` · ${e.free} MB free` : ""}`, 0);
   });
   // The page wasn't see-through over the phone's map and the app set it again (builds from 2026-12-02; alex's iPhone
