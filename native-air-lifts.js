@@ -28,6 +28,9 @@
   // a memory warning), and sends them again when this set changes (tf:liftairshown).
   let lowAt = 0, sent = new Set();
   const quiet = () => Date.now() - lowAt < QUIET;
+  // An app build that draws the real thin cable itself (native-air-cable.js, key "aircable"): no blocks, and every lift
+  // drawn in the air there.
+  const cable = () => !!(N.has && N.has("aircable"));
   const r6 = (v) => Math.round(v * 1e6) / 1e6;
   // A square or a strip around [lng, lat] points, as a GeoJSON ring: a: start, b: end (or null for a square of side w).
   function box(a, b, w) {
@@ -74,7 +77,7 @@
   // small move doesn't swap lifts in and out
   // (a second review 2026-12-19: nudging the map sent 0.33 MB again on most moves), then the nearest.
   function pick() {
-    if (quiet() || !window.tfLiftAir) return [];
+    if (quiet() || !window.tfLiftAir || cable()) return [];
     const view = around(), b = map ? map.getBounds() : null, zones = b ? [b.pad(-0.25), b.pad(0.5)] : [];
     const mid = map ? map.getCenter() : null;
     const far = (g) => (mid ? Math.min(...g.map((p) => Math.abs(p[0] - mid.lat) + Math.abs(p[1] - mid.lng))) : 0);
@@ -97,7 +100,7 @@
   }
   // Whether the phone has lifts in the air now (native-map.js keeps their full line on the ground when it hasn't).
   // z: a lift's air3d (its heights array); none: whether any lift is.
-  window.tfLiftAirShown = (z) => !quiet() && (z ? sent.has(z) : sent.size > 0);
+  window.tfLiftAirShown = (z) => (cable() ? !!(window.tfLiftAir && window.tfLiftAir().length) : !quiet() && (z ? sent.has(z) : sent.size > 0));
   N.addLayer("airlifts", data);
   window.addEventListener("tf:liftair", () => N.send("airlifts"));
   // Sent again when the view brings other lifts in (the flat map follows the native camera), and taken off when the

@@ -10,6 +10,7 @@ import java.util.function.Supplier;
 // once its Android side is written.
 final class NativeLayers {
     static final List<Supplier<NativeLayer>> ALL = List.of(
+        NativeAirCable::new,                   // NativeAirCable.java: lifts in the air as a real thin cable (OpenGL ES)
         NativeAirLifts::new,                   // NativeAirLifts.java: lifts hanging in the air (Peak 2 Peak, to try it)
         NativeAvalanche::new,                  // NativeAvalanche.java: the avalanche card (its colours come through NativeGround)
         NativeContours::new,                   // NativeContours.java: Topo's elevation lines, Map's little trees

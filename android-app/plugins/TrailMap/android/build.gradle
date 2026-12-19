@@ -29,6 +29,14 @@ android {
     lint {
         abortOnError = false
     }
+    // Our own small OpenGL ES layer (src/main/cpp: lifts in the air as a thin cable, NativeAirCable.java), built with the
+    // NDK and CMake that the Android SDK installs.
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 }
 
 // MapLibre Native for Android (free, open, no key) WITH 3D mountains. The official release has none yet (maplibre-native
