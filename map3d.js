@@ -4615,7 +4615,8 @@
     // 0 m it sat inside the mountains up close (phone test at Whistler).
     let tilted = false;
     // At sea level (height 0) it waits for "load", as before.
-    const tiltNow = () => { if (tilted || !gl) return; tilted = true; gl.off("render", demIn); tiltUp(); };
+    let tiltAt = 0;   // (when the tilt started: a slow "3D mountains shown" report says which step took the time)
+    const tiltNow = () => { if (tilted || !gl) return; tilted = true; tiltAt = performance.now(); gl.off("render", demIn); tiltUp(); };
     const demIn = () => { if (gl.queryTerrainElevation(gl.getCenter())) tiltNow(); };
     gl.on("render", demIn);
     gl.once("load", tiltNow);
@@ -4670,9 +4671,19 @@
     // "3D mountains" below waits for every sharp photo of the view.
     // Timed on its own, also when the note went at 12 s before the ground was in (30 s or more counts as 30 s).
     let shaped = false;
+    // Which step a slow open waited on (the daily report, 2026-12-19: first 3D opens of 5-6.5 s on Windows computers,
+    // in Adventure moto and Fishing, that a test machine with no graphics card can't show): the tilt's start (the
+    // height under the centre), the frames drawn and the longest one (graphics card), the photos (network). Sent with
+    // the slow report only (sentry.js), never stored.
+    let frames = 0, lastFrame = t3d, worstFrame = 0;
+    const frame = () => { const n = performance.now(); frames++; worstFrame = Math.max(worstFrame, n - lastFrame); lastFrame = n; };
+    gl.on("render", frame);
     const shapeTime = () => {
       if (shaped) return;
-      shaped = true; if (watched()) logUse("speed", "3dshape", Math.min(performance.now() - t3d, 30000));
+      shaped = true; gl.off("render", frame);
+      const ms = Math.min(performance.now() - t3d, 30000);
+      window.tf3dSteps = { tilt: tiltAt ? Math.round(tiltAt - t3d) : -1, frames, worstFrame: Math.round(worstFrame), photos: photoSource(), lib: Math.max(0, Math.round(t3d - (window.tf3dAsked || t3d))) };
+      if (watched()) logUse("speed", "3dshape", ms);
       gl.off("sourcedata", shapeIn); gl.off("idle", shapeIn); gl.off("moveend", shapeIn);
     };
     const shapeIn = () => { if (tilted && gl.isSourceLoaded(quickPhotos())) shapeTime(); };
@@ -5231,6 +5242,7 @@
     want3d = want;
     if (want === on) { syncBtn(); return; }
     if (want) warmCentre();
+    if (want && !window.tf3dAsked) window.tf3dAsked = performance.now();   // (the first 3D open's wait for its library, below)
     if (want && !window.maplibregl) {
       btn.textContent = "⛰ Loading 3D…";
       loadLib().then(() => { if (want3d) set3d(true, auto); }, () => { btn.textContent = "⛰ 3D unavailable"; setTimeout(syncBtn, 3000); });
