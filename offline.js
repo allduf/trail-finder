@@ -1136,7 +1136,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   function styleBack() {
     const sel = document.getElementById("basemap");
     if (navigator.onLine || !sel || !window.tfSetBasemap) return;
-    if (sel.value === "winter" && !styleOk("winter")) { wasBase = "winter"; wasSport = sportNow(); window.tfSetBasemap("vector", false); return; }
+    if (sel.value === "winter" && !styleOk("winter")) { wasBase = "winter"; wasSport = sportNow(); handPick = false; window.tfSetBasemap("vector", false); return; }
     if (handPick || sel.value !== "vector") return;
     const k = wasBase && wasSport === sportNow() ? wasBase : window.tfSavedBase ? window.tfSavedBase() : null;
     if (!k || !/^(sat|winter$)/.test(k) || !styleOk(k)) return;
@@ -1146,8 +1146,9 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   const styleWatch3d = () => { const gl = window.trailMap3d; if (gl && gl.on && !gl._tfOffStyle) { gl._tfOffStyle = true; gl.on("moveend", styleBack); } };
   map.on("moveend", () => { styleWatch3d(); styleBack(); });
   window.addEventListener("tf:sport", () => { handPick = false; });   // a pick lasts until another sport is picked
+  window.addEventListener("tf:3d", styleWatch3d);   // a 3D map opened (or made again) while there's no signal
   if (!navigator.onLine) { goOffline(true); setTimeout(() => { styleWatch3d(); styleBack(); }, 1500); }
-  window.addEventListener("offline", () => { goOffline(); estimate(); noteHere(); });
+  window.addEventListener("offline", () => { goOffline(); styleWatch3d(); estimate(); noteHere(); });
   window.addEventListener("online", () => { goOnline(); estimate(); noteHere(); });
 
   // Outside every saved area with no signal (test 2026-11-27: a blank map in Squamish with nothing saying why): one line
