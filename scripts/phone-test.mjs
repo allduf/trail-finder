@@ -5282,12 +5282,12 @@ async function sentryPrivateCheck() {
       browserTracingIntegration: () => ({ name: "BrowserTracing" }), breadcrumbsIntegration: () => ({ name: "Breadcrumbs" }) };
     const { w: w3 } = page(new Map([["tf:useOn", "1"]]), { Sentry: S3 });
     vm.runInNewContext(src, w3);
-    w3.tf3dSteps = { lib: 400, tilt: 2800, frames: 31, worstFrame: 900, photos: "names" };
+    w3.tf3dSteps = { lib: 400, tilt: 2800, frames: 31, worstGap: 900, photos: "names" };
     if (!w3.tfSentry || !w3.tfSentry.slow) problems.push("sentry.js has no slow report");
     else {
       w3.tfSentry.slow("3dshape", 6500);
       const a = ctx.pop() || {};
-      if (a["3d_tilt"] !== 2800 || a["3d_frames"] !== 31 || a["3d_worstFrame"] !== 900 || a["3d_lib"] !== 400 || a["3d_photos"] !== "names") problems.push(`a slow 3D open doesn't say which step took the time (${JSON.stringify(a)})`);
+      if (a["3d_tilt"] !== 2800 || a["3d_frames"] !== 31 || a["3d_worstGap"] !== 900 || a["3d_lib"] !== 400 || a["3d_photos"] !== "names") problems.push(`a slow 3D open doesn't say which step took the time (${JSON.stringify(a)})`);
       w3.tfSentry.slow("native", 3000);
       const b = ctx.pop() || {};
       if (Object.keys(b).some((k) => /^3d_/.test(k))) problems.push("a slow report that isn't 3D carries the 3D steps");
