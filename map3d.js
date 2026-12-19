@@ -4682,7 +4682,8 @@
       if (shaped) return;
       shaped = true; gl.off("render", frame);
       const ms = Math.min(performance.now() - t3d, 30000);
-      window.tf3dSteps = { tilt: tiltAt ? Math.round(tiltAt - t3d) : -1, frames, worstFrame: Math.round(worstFrame), photos: photoSource(), lib: Math.max(0, Math.round(t3d - (window.tf3dAsked || t3d))) };
+      const asked = window.tf3dAsked || t3d; window.tf3dAsked = 0;   // (each open times its own wait)
+      window.tf3dSteps = { tilt: tiltAt ? Math.round(tiltAt - t3d) : -1, frames, worstFrame: Math.round(worstFrame), photos: photoSource(), lib: Math.max(0, Math.round(t3d - asked)) };
       if (watched()) logUse("speed", "3dshape", ms);
       gl.off("sourcedata", shapeIn); gl.off("idle", shapeIn); gl.off("moveend", shapeIn);
     };
@@ -5242,7 +5243,7 @@
     want3d = want;
     if (want === on) { syncBtn(); return; }
     if (want) warmCentre();
-    if (want && !window.tf3dAsked) window.tf3dAsked = performance.now();   // (the first 3D open's wait for its library, below)
+    if (want && !on && !window.tf3dAsked) window.tf3dAsked = performance.now();   // (this open's wait for the library and the map, below)
     if (want && !window.maplibregl) {
       btn.textContent = "⛰ Loading 3D…";
       loadLib().then(() => { if (want3d) set3d(true, auto); }, () => { btn.textContent = "⛰ 3D unavailable"; setTimeout(syncBtn, 3000); });

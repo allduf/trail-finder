@@ -127,10 +127,10 @@
   };
 
   // Load times over the 2-second rule that usage.js measures (page, map, 3D, native 3D, lists, sign-in check).
-  // A slow first 3D open also says which step took the time (map3d.js tf3dSteps: library wait, tilt start, frames and
+  // A slow 3D open ("3D mountains shown") also says which step took the time (map3d.js tf3dSteps: library wait, tilt start, frames and
   // the longest one, photo layer; numbers and a layer name only).
   const steps3d = (what) => {
-    const d = /^3d/.test(String(what)) && window.tf3dSteps;
+    const d = what === "3dshape" && window.tf3dSteps;   // (set just before that report, for the same open)
     if (!d) return {};
     const o = {};
     for (const k of ["lib", "tilt", "frames", "worstFrame"]) if (Number.isFinite(d[k])) o["3d_" + k] = d[k];
