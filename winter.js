@@ -3218,7 +3218,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${r.wb ? `<p class="sk-wbst" id="skWbSt"><span>Whistler Blackcomb's status today</span> <b>…</b></p>` : ""}
         ${closeLead(r)}
         ${jpVolc(pt[0], pt[1])}
-        ${club ? clubLead(club.c) : ""}
+        ${club ? clubLead(club.c, r) : ""}
         ${place && place.lns && place.lns.length > 1 ? `<p class="sk-hint sk-lines">One of ${place.lns.length} lines with this name here: this card is for the one you picked.</p>` : ""}
         ${isUphill(r) ? `<p class="sk-hint sk-up">⬆ ${esc(UP_ABOUT)}</p>` : r.walk ? `<p class="sk-hint">${esc(WALK_ABOUT)}</p>` : ""}
         <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[uKm(len), "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : [[uKm(len), "Length"], ["…", "Climb"], ["…", "Descent"], ["…", noTrip(r) ? "Steepest" : "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
@@ -5131,10 +5131,13 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // A club page read by trail (scripts/build-winter.mjs zonesReport: Powder Mountain's conditions page): the club's own
   // line for today, its numbers, and each zone with its trails folded (tester via alex 2026-12-13: "grooming status").
   const kmTxt = (k) => (k == null ? "" : window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : `${k} km`);
+  // A trail's last grooming: the club's time ("Dec 18, 9:48 p.m."), with how long ago when it was weeks or more before
+  // the report was read (a time from last season), or the club's words ("Not groomed this season").
+  const lastTxt = (t) => (t.ago && /week|month|year/.test(t.ago) ? `${t.last} (${t.ago})` : t.last || "");
   function zonesHtml(z) {
     const nums = [z.open != null && z.total ? `<span>Trails the club lists as open <b>${z.open} of ${z.total}</b></span>` : "", z.groomed24km != null ? `<span>Groomed in 24 h <b>${esc(kmTxt(z.groomed24km))}</b></span>` : "", z.last ? `<span>Last groomed <b>${esc(z.last)}</b></span>` : ""].filter(Boolean).join("");
     return `<div class="sb-z">${z.today ? `<span class="sb-today">${esc(z.today)}</span>` : ""}${nums ? `<div class="sb-nums">${nums}</div>` : ""}
-      ${(z.zones || []).map((x) => `<details><summary><span>${esc(x.n)}</span>: <span>${x.open} of ${x.total} open</span>${x.km != null ? ` <span class="sb-when">(${esc(kmTxt(x.km))})</span>` : ""}</summary><table>${(x.trails || []).map((t) => `<tr><td>${esc(t.n)}</td><td>${esc(kmTxt(t.km))}</td><td>${esc(t.st)}</td><td>${esc(t.last)}</td></tr>`).join("")}</table></details>`).join("")}</div>`;
+      ${(z.zones || []).map((x) => `<details><summary><span>${esc(x.n)}</span>: <span>${x.open} of ${x.total} open</span>${x.km != null ? ` <span class="sb-when">(${esc(kmTxt(x.km))})</span>` : ""}</summary><table>${(x.trails || []).map((t) => `<tr><td>${esc(t.n)}</td><td>${esc(kmTxt(t.km))}</td><td>${esc(t.st)}</td><td>${esc(lastTxt(t))}</td></tr>`).join("")}</table></details>`).join("")}</div>`;
   }
   // A staging area inside a closure in effect today leads its line with the closure, its rule and source (closed means
   // closed; alex 2026-12-13: "Is that normal?", a pin north of Pemberton inside the South Creek zone). The closures load
@@ -5184,9 +5187,27 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // picture": Powder Mountain listed 0 of 13 open while its trails' cards said nothing). Only from a report read by trail,
   // with the club's name, when it was read and its link; none open is red (closed means closed), some open is plain
   // (the club's word, never a promise).
-  function clubLead(c) {
+  // A club trail the club's report names (data/ski-hand "groom": { club, trails: codes or names }, alex 2026-12-19
+  // sledwhistler.com): that trail's own status and last grooming lead instead, closed in red (closed means closed).
+  function trailLead(c, r, rep) {
+    const want = (r && r.groom && r.groom.club === c.id && r.groom.trails) || [];
+    if (!want.length) return "";
+    const all = (rep.z.zones || []).flatMap((x) => x.trails || []);
+    const ts = want.map((k) => all.find((t) => t.n === k || t.n.split(" ")[0] === k)).filter(Boolean);
+    if (!ts.length) return "";
+    const shut = ts.filter((t) => /closed/i.test(t.st)), read = when(rep.fetchedAt);
+    const head = ts.length === 1 ? `Club lists ${ts[0].n} as ${ts[0].st.toLowerCase()}` : shut.length === ts.length ? `Club lists these ${ts.length} trails as closed` : shut.length ? `Club lists ${shut.length} of these ${ts.length} trails as closed` : `Club lists these ${ts.length} trails as open`;
+    // One trail: its name and status are in the heading, so only when it was groomed follows (never the same twice).
+    const dot = (x) => (/\.$/.test(x) ? x : x + ".");
+    const each = ts.length === 1 ? (ts[0].last ? [/^not groomed/i.test(ts[0].last) ? "Last groomed: not yet this season." : dot(`Last groomed ${lastTxt(ts[0])}`)] : [])
+      : ts.map((t) => dot(!t.last ? `${t.n}: ${t.st}` : /^not groomed/i.test(t.last) ? `${t.n}: ${t.st}, ${t.last.toLowerCase()}` : `${t.n}: ${t.st}, last groomed ${lastTxt(t)}`));
+    return `<p class="sk-wbst ${shut.length === ts.length ? "closed" : ""} sb-trail" id="sbTrail" role="note"><span>${esc(head)}</span><small class="sk-note"> <span>${esc(`${c.name}'s grooming report, read ${read}.`)}</span>${each.map((x) => ` <span>${esc(x)}</span>`).join("")} ${link(rep.url || (c.report || {}).url, "Grooming report")}</small></p>`;
+  }
+  function clubLead(c, route) {
     const rep = grooming?.reports?.[c.id], z = rep && rep.z, r = c.report || {};
     if (!z || z.open == null || !z.total || !rep.fetchedAt) return "";
+    const own = trailLead(c, route, rep);
+    if (own) return own;
     const none = z.open === 0, read = when(rep.fetchedAt);
     const head = none ? `Club lists 0 of ${z.total} trails open` : `Club lists ${z.open} of ${z.total} trails open`;
     return `<p class="sk-wbst ${none ? "closed" : ""} sb-trail" id="sbTrail" role="note"><span>${esc(head)}</span><small class="sk-note"> <span>${esc(`${c.name}'s grooming report, read ${read}.`)}</span>${z.last ? ` <span>${esc(`Last groomed: ${z.last}.`)}</span>` : ""} ${link(rep.url || r.url, "Grooming report")}</small></p>`;
