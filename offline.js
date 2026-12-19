@@ -342,6 +342,14 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       if (s && s.quota) use.textContent = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? `The app is using ${mb(s.usage)} of about ${mb(s.quota)} the phone lets it use (the phone's estimate).` : `This site is using ${mb(s.usage)} of the ${mb(s.quota)} your browser allows it.`;
     }
   }
+  // Under the area's own lines: why Delete waits (a save is using the same saved files).
+  function delNote(b) {
+    const col = b.closest("li") && b.closest("li").firstElementChild;
+    for (const o of $("[data-list]").querySelectorAll(".off-delnote")) if (!col || !col.contains(o)) o.remove();   // one note, never on two rows
+    let note = col && col.querySelector(".off-delnote");
+    if (col && !note) { note = document.createElement("span"); note.className = "warn off-delnote"; note.setAttribute("role", "status"); note.style.display = "block"; col.append(note); }
+    if (note) note.textContent = tr("Stop the save above first (or wait until it says Saved), then delete this one.");
+  }
   $("[data-list]").addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -350,7 +358,11 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     if (b.dataset.show) map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]);
     else if (b.dataset.up) { if (busy || !upTo(a)) return; map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes, false, upTo(a)); }
     else if (b.dataset.finish) { map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes); }
-    else if (!busy && confirm(a.home ? `Delete the saved map of ${a.name}? Keep my home area saved on Wi-Fi turns off.` : `Delete the saved map of ${a.name}?`)) { if (a.home) homeSet(false); b.disabled = true; await remove(a, areas); renderList(); estimate(); tell(a.name); }   // tell: native-offline.js drops its copy too
+    // While a save runs, Delete waited silently (alex 2026-12-18, Japan test: "I try to click delete on the one already
+    // downloaded and it does nothing"): the cache is shared with the save in progress (the home area's Wi-Fi save too,
+    // which shows above with its own Stop), so it says why instead.
+    else if (busy) delNote(b);
+    else if (confirm(a.home ? `Delete the saved map of ${a.name}? Keep my home area saved on Wi-Fi turns off.` : `Delete the saved map of ${a.name}?`)) { if (a.home) homeSet(false); b.disabled = true; await remove(a, areas); renderList(); estimate(); tell(a.name); }   // tell: native-offline.js drops its copy too
   });
 
   // ---------- saving ----------
@@ -1094,13 +1106,17 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   window.tfOfflineStyleOk = styleOk;
   // setBasemap, once its pick applies: the style asked for (shown as the saved map for now) comes back with the signal;
   // null: a style picked with no signal that draws stays then.
-  window.tfOfflineWant = (key) => { if (navigator.onLine) return; if (key) { wasBase = key; wasSport = sportNow(); } else wasBase = null; };
+  let handPick = false;   // a style picked by hand with no signal: no move brings another back (until a sport change)
+  window.tfOfflineWant = (key) => { if (navigator.onLine) return; if (key) { wasBase = key; wasSport = sportNow(); handPick = false; } else { wasBase = null; handPick = true; } };
   function goOffline(atStart) {
     if (!load().length || !window.tfSetBasemap) return;
     const sel = document.getElementById("basemap");
     if (sel && sel.value === "topo") contourForce(true);
     // On Satellite with an area saved on it: Satellite stays, drawn from the saved summer photos (tfBackup).
     // (anywhere: the area's photos show once the map is moved there, and nothing checks again on a move)
+    // On Winter with a Skiing area saved here: Winter stays, drawn from its saved photos (alex 2026-12-18, airplane mode
+    // at Niseko: "It did not open in winter mode", while tapping Winter in Layers then worked).
+    if (sel && sel.value === "winter" && styleOk("winter")) return;
     if (sel && /^sat/.test(sel.value) && hasPhotos() && (sportNow() !== "ski" || load().some((a) => sportOf(a) === "ski"))) return;
     if (sel && sel.value !== "vector") { wasBase = sel.value; wasSport = atStart ? null : sportNow(); window.tfSetBasemap("vector", false); }
   }
@@ -1108,12 +1124,32 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // Skiing), not the saved map until the app is opened again. A style picked meanwhile stays.
   function goOnline() {
     contourForce(false);
+    handPick = false;
     const sel = document.getElementById("basemap");
     if (wasBase && sel && sel.value === "vector" && window.tfSetBasemap) window.tfSetBasemap(wasSport !== sportNow() && window.tfSavedBase ? window.tfSavedBase() : wasBase, false);
     wasBase = null;
   }
-  if (!navigator.onLine) goOffline(true);
-  window.addEventListener("offline", () => { goOffline(); estimate(); noteHere(); });
+  // A style that couldn't draw where the map first was (setBasemap at a cold start with no signal, before the view
+  // reached the saved area) comes back once the map is over an area saved for it, such as Winter over a saved Skiing area.
+  // Without a style kept from before, the sport's own (Winter in Skiing). Only the styles that need an area saved for
+  // them (Winter, Satellite); Map and Topo draw from the saved map anyway. And Winter goes back to the saved map when the
+  // map leaves every area saved in Skiing (its photos aren't kept there). A style picked by hand stays.
+  function styleBack() {
+    const sel = document.getElementById("basemap");
+    if (navigator.onLine || !sel || !window.tfSetBasemap) return;
+    if (sel.value === "winter" && !styleOk("winter")) { wasBase = "winter"; wasSport = sportNow(); handPick = false; window.tfSetBasemap("vector", false); return; }
+    if (handPick || sel.value !== "vector") return;
+    const k = wasBase && wasSport === sportNow() ? wasBase : window.tfSavedBase ? window.tfSavedBase() : null;
+    if (!k || !/^(sat|winter$)/.test(k) || !styleOk(k)) return;
+    wasBase = null; window.tfSetBasemap(k, false);
+  }
+  // The 3D map's own moves too: it catches up with a move of the flat one later (cold start at Niseko, 2026-12-19 review).
+  const styleWatch3d = () => { const gl = window.trailMap3d; if (gl && gl.on && !gl._tfOffStyle) { gl._tfOffStyle = true; gl.on("moveend", styleBack); } };
+  map.on("moveend", () => { styleWatch3d(); styleBack(); });
+  window.addEventListener("tf:sport", () => { handPick = false; });   // a pick lasts until another sport is picked
+  window.addEventListener("tf:map3d", () => { styleWatch3d(); setTimeout(styleBack, 0); });   // a 3D map made (or made again) while there's no signal
+  if (!navigator.onLine) { goOffline(true); setTimeout(() => { styleWatch3d(); styleBack(); }, 1500); }
+  window.addEventListener("offline", () => { goOffline(); styleWatch3d(); estimate(); noteHere(); });
   window.addEventListener("online", () => { goOnline(); estimate(); noteHere(); });
 
   // Outside every saved area with no signal (test 2026-11-27: a blank map in Squamish with nothing saying why): one line

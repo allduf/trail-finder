@@ -5892,6 +5892,44 @@ async function usagePrivateCheck() {
   results.push({ sport: "app", step: "Usage holds nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: usage holds nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// No signal in Skiing (alex 2026-12-18, airplane mode at Niseko with a Skiing area saved there: "It did not open in winter
+// mode"). Opened cold with no signal, the map first stood elsewhere and Skiing's Winter fell back to the saved Map; once
+// over the saved Skiing area it must be Winter again (and stay Map over an area saved in another sport).
+async function offlineWinterCheck() {
+  const problems = [];
+  for (const [sport, want] of [["ski", "winter"], ["mtb", "vector"]]) {
+    const p = await phone(PHONE), { page } = p;
+    try {
+      await p.ctx.addInitScript((sp) => { try {
+        Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => false });
+        localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "Niseko", sport: sp, box: [42.80, 140.60, 42.92, 140.80], sources: [], bytes: 1e6, at: Date.now(), d3: true }]));
+        localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+      } catch {} }, sport);
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfLeaflet && document.body.classList.contains("sport-ski") && window.tfOfflineStyleOk, null, { timeout: 20_000 });
+      await page.waitForTimeout(2000);
+      await page.evaluate(() => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [140.70, 42.86], zoom: 11 }); else window.tfLeaflet.setView([42.86, 140.70], 12, { animate: false }); });
+      await page.waitForFunction((w) => document.getElementById("basemap").value === w, want, { timeout: 15_000 }).catch(() => {});
+      await page.waitForTimeout(500);
+      const got = await page.evaluate(() => document.getElementById("basemap").value);
+      if (got !== want) problems.push(`Skiing with no signal over an area saved in ${sport === "ski" ? "Skiing" : "Mountain biking"} shows "${got}", not "${want}"`);
+      if (sport !== "ski" || got !== want) continue;
+      // Away from every saved Skiing area Winter has nothing kept: the saved map; back over it, Winter again. A Map picked
+      // by hand there stays Map on the next move.
+      const at = async (ll, w) => { await page.evaluate((c) => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [c[1], c[0]], zoom: 11 }); else window.tfLeaflet.setView(c, 12, { animate: false }); }, ll); await page.waitForFunction((x) => document.getElementById("basemap").value === x, w, { timeout: 15_000 }).catch(() => {}); await page.waitForTimeout(1200); return page.evaluate(() => document.getElementById("basemap").value); };
+      const away = await at([43.40, 141.30], "vector");
+      if (away !== "vector") problems.push(`Skiing with no signal away from the saved Skiing area shows "${away}", not the saved map`);
+      const back = await at([42.85, 140.72], "winter");
+      if (back !== "winter") problems.push(`Skiing with no signal back over the saved Skiing area shows "${back}", not Winter`);
+      await page.evaluate(() => { const sel = document.getElementById("basemap"); sel.value = "vector"; sel.dispatchEvent(new Event("change")); });
+      await page.waitForTimeout(1500);
+      const kept = await at([42.87, 140.69], "vector");
+      if (kept !== "vector") problems.push(`Map picked by hand with no signal changed to "${kept}" on the next move`);
+    } finally { await p.ctx.close().catch(() => {}); }
+  }
+  results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: Winter with no signal over a saved Skiing area${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // The usage page (alex 2026-12-14, on a computer: "App or website", "Coming back", "Came back later" and "Costs and
 // limits" showed only empty boxes, and the counts at the top were gone). A second `pct` declared further down paint()
 // threw "Cannot access 'pct' before initialization" before anything was filled. The page opens with a stand-in admin
@@ -7427,6 +7465,53 @@ async function sportRowCheck() {
     console.log(`${note ? "✗" : "✓"} App builds: Sport row: ${name}${note ? "\n    " + note : time ? ` (${time})` : ""}`);
   }
 }
+// Skiing's Winter map never shows the green summer photo first (alex's recordings 2026-12-18: after a language switch,
+// and at a cold open, the summer satellite map showed for about a second before Winter). Esri's photo under a square
+// waits for that square's winter photo (index.html winterHold): with the winter photos held back 1.5 s, no Esri square
+// shows before them, and all of them show after.
+async function winterFirstCheck() {
+  const p = await phone(), { page } = p, problems = [];
+  try {
+    await p.ctx.addInitScript(() => { localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99 })); });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.waitForFunction(() => window.tfWinterTile && window.tfSetBasemap, null, { timeout: 20_000 });
+    // Esri's squares (a div with its photo) shown: Leaflet shows a square once it counts it as loaded.
+    const esri = () => page.evaluate(() => { const b = [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile")].filter((d) => d.querySelector("img"));
+      return { n: b.length, shown: b.filter((d) => d.classList.contains("leaflet-tile-loaded") && getComputedStyle(d).visibility !== "hidden").length, z: window.tfLeaflet.getZoom() }; });
+    // The winter photos held back 1.5 s, then Winter picked: sampled in the page every 100 ms, so a busy test computer
+    // can't skip the moment.
+    const seen = await page.evaluate(async () => {
+      const real = window.tfWinterTile;
+      window.tfWinterTile = (z, x, y, s) => new Promise((ok) => setTimeout(ok, 1500)).then(() => real(z, x, y, s)).catch(() => null);
+      const t0 = performance.now(), out = [];
+      window.tfSetBasemap("winter", false);
+      while (performance.now() - t0 < 2300) {
+        await new Promise((ok) => setTimeout(ok, 100));
+        const b = [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile")].filter((d) => d.querySelector("img"));
+        out.push([Math.round(performance.now() - t0), b.length, b.filter((d) => d.classList.contains("leaflet-tile-loaded")).length]);
+      }
+      return out;
+    });
+    const before = seen.filter(([t]) => t < 1400), shownEarly = before.filter(([, n, sh]) => n && sh);
+    if (!before.some(([, n]) => n)) problems.push("no Esri squares under Winter to check");
+    else if (shownEarly.length) problems.push(`summer photo squares showed before their winter photos (${shownEarly[0][2]} of ${shownEarly[0][1]} at ${shownEarly[0][0]} ms)`);
+    // Released by the winter photos themselves, before the 2.5 s limit.
+    const last = seen[seen.length - 1];
+    if (last && last[1] && last[2] < last[1]) problems.push(`${last[1] - last[2]} of ${last[1]} summer photo squares still hidden ${last[0]} ms in, after their winter photos came`);
+    // A zoom: the squares already there stay until the new zoom's can show (no empty map while zooming).
+    await wait(1500);
+    const z0 = (await esri()).z;
+    // A zoom as a pinch or a tap on + makes it (animated: a jump without animation starts the map over, in Leaflet too).
+    await page.evaluate(() => new Promise((ok) => { const m = window.tfLeaflet; m.once("zoomend", () => ok(0)); m.setZoom(m.getZoom() + 1); setTimeout(() => ok(0), 2000); }));
+    await wait(300);
+    const mid = await page.evaluate((z0) => [...document.querySelectorAll(".leaflet-tile-pane .leaflet-tile-container")].filter((c) => c.querySelector("div.leaflet-tile img")).map((c) => ({ z: +((c.style.zIndex || "0")), loaded: c.querySelectorAll("div.leaflet-tile.leaflet-tile-loaded").length })), z0);
+    if (!mid.some((c) => c.loaded > 0)) problems.push(`right after a zoom in, no summer photo squares were left on the map (${JSON.stringify(mid)})`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: Winter map: no summer photo before the winter photos${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Fonts come from the site itself (vendor/fonts-<version>), never from Google Fonts or another font host: opening a page
 // must send nothing to Google (security and privacy check 2026-11-27). Reads the pages, scripts and stylesheets at the
 // site's root for a font host, and each font stylesheet a page links from vendor/ for its font files.
@@ -8610,6 +8695,7 @@ await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season spor
 await sportLinkCheck().catch((e) => results.push({ sport: "app", step: "Sport link", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await locateClearCheck().catch((e) => results.push({ sport: "ski", step: "My location stays off the 3D Winter switch", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sportRowCheck().catch((e) => results.push({ sport: "app", step: "Sport row", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await winterFirstCheck().catch((e) => results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -8640,6 +8726,7 @@ await enginePinCheck().catch((e) => results.push({ sport: "app", step: "Both app
 await emptyTileCheck().catch((e) => results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await offlineWinterCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

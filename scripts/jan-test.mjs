@@ -4,6 +4,7 @@
 // saved pages (scripts/fixtures/jan/, bulletin 11134 of 2026-12-10 and Niseko Avalanche Info No. 115) and checks every
 // field against what the page says. Run: node scripts/jan-test.mjs (the "phone" check runs it).
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { parseList, parseBulletin, JAN_AREAS } from "./japan-avalanche.mjs";
 import { parsePost } from "./niseko-avalanche.mjs";
 const F = (n) => readFileSync(new URL(`fixtures/jan/${n}`, import.meta.url), "utf8");
@@ -269,6 +270,62 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   // Environment Canada's radar and smoke go quiet in Japan (their switches are hidden there, so nobody could turn them off).
   for (const f of ["radar.js", "smoke.js"]) ok(/const away = \(\) =>/.test(R(f)) && /addEventListener\("tf:jp"/.test(R(f)) && /if \(!on \|\| away\(\)\) return;/.test(R(f)), `${f} quiet in Japan`);
   ok(/ski: \[[^\]]*"jp-radar"/.test(R("winter.js")) && R("sw.js").includes('"jp-radar.js?v=__V__"'), "loads with Skiing, saved for offline");
+}
+
+// Offline maps: Delete on a saved area while another area is saving (alex 2026-12-18, saving Niseko: "I try to click
+// delete on the one already downloaded and it does nothing"). It did nothing silently; now it says why, on that area.
+{
+  const O = readFileSync(new URL("../offline.js", import.meta.url), "utf8");
+  ok(/else if \(busy\) delNote\(b\);/.test(O) && /function delNote\(b\)[\s\S]{0,500}off-delnote[\s\S]{0,400}Stop the save above first/.test(O), "Delete during a save says why");
+  ok(!/else if \(!busy && confirm\(/.test(O), "Delete no longer ignored silently during a save");
+  // Every save, the home area's Wi-Fi one too, shows above with its own Stop: the note is true for each (review 2026-12-19:
+  // stopping a save from Delete cut short saves started by hand).
+  ok(!/busy\.home\) \{ busy\.stop = true; for/.test(O.slice(O.indexOf("[data-list]\").addEventListener"), O.indexOf("[data-list]\").addEventListener") + 3000)), "Delete never stops a save by itself");
+  ok(/if \(!synced && !saving && list\.children\.length\) later\(0\)/.test(readFileSync(new URL("../native-offline.js", import.meta.url), "utf8")), "No early phone-copy sync while a save runs");
+  ok(/if \(!saving \|\| d\.name === saving\) \{ saving = null;/.test(readFileSync(new URL("../native-offline.js", import.meta.url), "utf8")), "Only the end of that same save lets the phone copy sync");
+  // Opened with no signal at a saved Skiing area, the map stayed on Map instead of Winter (alex 2026-12-18, Niseko:
+  // "It did not open in winter mode").
+  const go = (O.match(/function goOffline\(atStart\) \{[\s\S]*?\n  \}/) || [""])[0];
+  ok(/sel\.value === "winter" && styleOk\("winter"\)\) return;/.test(go) && go.indexOf('styleOk("winter")') < go.indexOf('tfSetBasemap("vector"'), "No signal at a saved Skiing area keeps Winter");
+  // "Works with no signal" showed while the phone's own copy (what the map draws with no signal) was still saving
+  // (alex 2026-12-18, airplane mode minutes after "Saved": black squares, blurry Winter photos).
+  const NO = readFileSync(new URL("../native-offline.js", import.meta.url), "utf8");
+  ok(/wait = !!\(p && !p\.saved\)[\s\S]{0,120}ok\.hidden = wait/.test(NO) && /Not ready for no signal yet/.test(NO), "Works with no signal waits for the phone's copy");
+  ok(/if \(!synced && !saving && list\.children\.length\) later\(0\)/.test(NO), "Offline maps asks the phone's copies as soon as the list opens");
+}
+
+// Native 3D snow forecast slid away and was gone (alex's recording 2026-12-18, Niseko, 2-day forecast): its version
+// changed every few seconds while points came in, and each change made the native map drop and repaint every picture.
+// native-ground.js now sends a new version of those layers at most every 20 s; avalanche goes at once.
+{
+  let t = 1e6; const timers = [], sends = [];
+  let getter = null;
+  const ver = { skisnowfc2: "a.1", avy: "a.1", sunshade: "1001", skielev: "a.1" };
+  const ctx = {
+    Date: { now: () => t }, setTimeout: (f, ms) => { timers.push([t + ms, f]); return timers.length; }, clearTimeout: () => {},
+    document: { querySelectorAll: () => [] }, window: null, Event: class { constructor(n) { this.type = n; } },
+    JSON, Object, String, Map, Set, Math, Uint32Array, Uint8Array, DataView, Promise,
+  };
+  const listeners = {};
+  ctx.window = ctx; ctx.addEventListener = (n, f) => { (listeners[n] = listeners[n] || []).push(f); }; ctx.dispatchEvent = (e) => (listeners[e.type] || []).forEach((f) => f(e));
+  ctx.Capacitor = { isNativePlatform: () => true };
+  ctx.tfNative = { addLayer: (k, f) => { if (k === "ground") getter = f; }, on: () => {}, post: () => {}, isOpen: () => true, send: (k) => { if (k === "ground") sends.push(JSON.parse(getter()).layers.map((l) => l.id + "=" + l.v).join(",")); } };
+  ctx.tfGround = Object.fromEntries(Object.keys(ver).map((id) => [id, { on: () => true, ver: () => ver[id], keep: false }]));
+  vm.runInNewContext(readFileSync(new URL("../native-ground.js", import.meta.url), "utf8"), ctx);
+  getter();   // the map opens
+  const run = (until) => { for (;;) { timers.sort((a, b) => a[0] - b[0]); if (!timers.length || timers[0][0] > until) break; const [at, f] = timers.shift(); t = Math.max(t, at); f(); } t = until; };
+  for (let i = 2; i <= 9; i++) { ver.skisnowfc2 = "a." + i; ctx.dispatchEvent(new ctx.Event("tf:ground")); run(t + 4000); }   // a new version every 4 s for 32 s
+  const snowVers = [...new Set(sends.map((x) => x.split(",")[0]))];
+  ok(snowVers.length <= 3, `snow forecast version sent at most every 20 s (${snowVers.length} in 32 s: ${snowVers.join(" ")})`);
+  run(t + 25000);
+  ok(sends.length && sends[sends.length - 1].includes("skisnowfc2=a.9"), "the newest snow forecast version still goes after the wait");
+  ver.avy = "a.2"; ctx.dispatchEvent(new ctx.Event("tf:ground")); run(t + 100);
+  ok(sends[sends.length - 1].includes("avy=a.2"), "a new avalanche picture is never held");
+  // Review 2026-12-19: only the snow layers wait; sun and shade's slider and the elevation bands go within the usual pace.
+  for (let i = 2; i <= 4; i++) { ver.sunshade = String(1000 + i); ctx.dispatchEvent(Object.assign(new ctx.Event("tf:ground"), { detail: { fast: true } })); run(t + 1100); }
+  ok(sends[sends.length - 1].includes("sunshade=1004"), "sun and shade's moment is never held");
+  ver.skielev = "a.2"; ctx.dispatchEvent(new ctx.Event("tf:ground")); run(t + 4100);
+  ok(sends[sends.length - 1].includes("skielev=a.2"), "elevation bands are never held");
 }
 
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");

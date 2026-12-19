@@ -46,7 +46,7 @@
   window.addEventListener("tf:offline", redraw);
 
   // ---------- the iPhone's own copy ----------
-  let packs = {}, timer = 0;
+  let packs = {}, timer = 0, synced = false;
   // Squares in Japan whose Winter photo is only the sharpened one (data/sharp-r2.json: Japan's ski mountains, no 10 m
   // photo under them): a copy saved below full detail kept no Winter photo there, so most Japan squares were grey with no
   // signal (Japan report N6, 2026-12-16). A Japan area over 1-40 of them (about 1.8 MB each) saves the sharpened photos too
@@ -93,12 +93,18 @@
     // photos: saved on Satellite: the phone also keeps our own satellite photos for it (Esri's can't be kept), once the
     // site lists them (data/photo-backup.json, WinterTiles "back"); older app builds ignore it.
     const areas = load().filter((a) => a.d3).map((a) => ({ id: a.id, box: a.box, ...(a.boxes ? { boxes: a.boxes } : {}), ski: (a.sport || (a.ski ? "ski" : "mtb")) === "ski", sharp: +(a.dz0 || a.dz) >= 15 || !!(kept.a[a.id] && kept.a[a.id].v), ...(/^sat/.test(a.base || "") && (a.sport || "mtb") !== "ski" ? { photos: true } : {}) }));   // dz0: the detail first saved: a later "Full detail" doesn't make the iPhone fetch its whole copy again
+    synced = true;
     TrailMap.offline({ areas }).then((r) => { packs = (r && r.areas) || {}; paint(); }).catch(() => {});
   };
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(sync, ms); };
   if (TrailMap.addListener) TrailMap.addListener("offlinePacks", (r) => { packs = (r && r.areas) || {}; paint(); });
   // A save done (saved or missing some files) or an area deleted: the copy follows. Not while a save runs.
-  window.addEventListener("tf:offline", (e) => { if (!e.detail || e.detail.state !== "saving") later(2000); });
+  let saving = null;   // the name of the area being saved (an event about another area doesn't end it)
+  window.addEventListener("tf:offline", (e) => {
+    const d = e.detail || {};
+    if (d.state === "saving") { saving = d.name || saving || "?"; return; }
+    if (!saving || d.name === saving) { saving = null; later(2000); }
+  });
   window.addEventListener("online", () => later(5000));
   window.addEventListener("tf:admin", () => later(2000));
   later(30000);   // once the app has settled, so opening it stays as quick as before
@@ -128,15 +134,22 @@
       if (!div) continue;
       let el = div.querySelector("[data-n3d]");
       const text = line(p);
+      // The map with no signal is the phone's own copy, so "Works with no signal" waits for it (alex 2026-12-18, airplane
+      // mode at Niseko minutes after "Saved": black squares and blurry Winter photos, the phone's copy not done yet).
+      const ok = div.querySelector(".ok"), wait = !!(p && !p.saved);
+      if (ok && ok.hidden !== wait) ok.hidden = wait;
       if (!text) { if (el) el.remove(); continue; }
-      if (!el) { el = document.createElement("span"); el.className = "muted"; el.dataset.n3d = ""; el.style.display = "block"; div.append(el); }
-      if (el.textContent !== text) el.textContent = text;
+      if (!el) { el = document.createElement("span"); el.dataset.n3d = ""; el.style.display = "block"; div.append(el); }
+      const full = wait ? t("Not ready for no signal yet") + " · " + text : text, cls = wait ? "warn" : "muted";
+      if (el.textContent !== full) el.textContent = full;
+      if (el.className !== cls) el.className = cls;
     }
   }
   const watch = () => {
     const list = document.querySelector(".offline-card [data-list]");
     if (!list) return false;
-    new MutationObserver(paint).observe(list, { childList: true });
+    // Opened before the first sync (30 s after the app opens): ask now, so each area's line is right at once.
+    new MutationObserver(() => { paint(); if (!synced && !saving && list.children.length) later(0); }).observe(list, { childList: true });
     return true;
   };
   if (!watch()) setTimeout(watch, 3000);
