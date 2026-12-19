@@ -3787,9 +3787,16 @@ async function sportRun(sport, dev) {
       if (!card || card.folded || !/Avalanche Canada/.test(card.t)) throw new Error(`the card's issue line is ${card ? (card.folded ? "inside the folded part" : `"${card.t}"`) : "missing"}`);
       const was = await page.evaluate(() => document.getElementById("avShade") && document.getElementById("avShade").getAttribute("aria-pressed") === "true");
       if (!was) await page.evaluate(() => document.getElementById("avShade").click());
-      await page.waitForFunction(() => /Avalanche Canada ·/.test((document.querySelector("#skBars [data-avy-src]") || {}).textContent || ""), null, { timeout: 10000 })
-        .catch(async () => { throw new Error(`the avalanche key reads "${await page.evaluate(() => ((document.getElementById("skBars") || {}).textContent || "").replace(/\s+/g, " "))}"`); });
-      if (!was) await page.evaluate(() => { const b = document.getElementById("avShade"); if (b) b.click(); });
+      // An expired bulletin (CI 2026-12-18 23:40Z, after Avalanche Canada's 3 p.m. end and before the next read) names its
+      // source and when it expired, never a day. The switch goes back as it was even on a failure, so the next steps
+      // (the webcam key) don't run with the avalanche colours left on.
+      try {
+        await page.waitForFunction(() => /Avalanche Canada · \S/.test((document.querySelector("#skBars [data-avy-src]") || {}).textContent || ""), null, { timeout: 10000 })
+          .catch(async () => { throw new Error(`the avalanche key reads "${await page.evaluate(() => ((document.getElementById("skBars") || {}).textContent || "").replace(/\s+/g, " "))}"`); });
+      } finally {
+        // By the saved switch, not the card's button: the card can still be the one drawn before the tap.
+        if (!was) await page.evaluate(() => { const b = document.getElementById("avShade"); if (b && localStorage.getItem("tf:avy") === "true") b.click(); });
+      }
     }, 300);
   }
 
