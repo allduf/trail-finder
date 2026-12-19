@@ -6762,7 +6762,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // 2026-12-17, N4: in the evening the map is painted with the next day's ratings and the key named neither).
   function avyKeySrc() {
     const c = map.getCenter(), a = areaAt(c.lat, c.lng), f = a && a.forecast, d = f && dayOf(f);
-    if (!f) return "";
+    if (!f || (!f.days?.length && !isEarly(f))) return "";   // no days left: the card says "No forecast", so the key names none
     // An expired bulletin paints no slopes: the key says so and when it ended, never a day (CI 2026-12-18 23:40Z: between
     // the bulletin's end at 3 p.m. and the next read, the key named no source at all).
     if (fcExpired(f)) return `<span class="bt" data-avy-src><span>${esc(cap(avyOwner(f, c.lat, c.lng)))}</span> · <span>Forecast expired</span> <span>${esc(issuedAt(f.validUntil))}</span></span>`;

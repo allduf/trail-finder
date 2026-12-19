@@ -1,1 +1,1 @@
-Skiing: after an avalanche bulletin ends, the map key names Avalanche Canada and when the forecast expired. ||| Ski : après la fin d'un bulletin d'avalanche, la légende de la carte nomme Avalanche Canada et l'heure d'expiration de la prévision.
+Skiing: after an avalanche bulletin ends, the map key names its source and when the forecast expired. ||| Ski : après la fin d'un bulletin d'avalanche, la légende de la carte nomme sa source et l'heure d'expiration de la prévision.
