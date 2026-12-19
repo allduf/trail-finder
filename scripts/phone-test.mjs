@@ -5937,10 +5937,15 @@ async function offlineWinterCheck() {
 // phone and computer size: no script error, and every Overview section shows its numbers.
 async function usagePageCheck() {
   const now = Date.now(), at = (h) => new Date(now - h * 36e5).toISOString(), day = (h) => at(h).slice(0, 10);
+  // First visits on last week's Tuesday and Wednesday (UTC weeks, as usage.html's weekOf counts them), so the three phones
+  // always share one "Came back later" week. They were 150, 140 and 130 h ago, which split across two weeks from Saturday
+  // about 06:00 UTC to Monday: every PR's phone test went red on 2026-12-19 with "Week of Dec 14 1".
+  const wk0 = new Date(now); wk0.setUTCHours(0, 0, 0, 0); wk0.setUTCDate(wk0.getUTCDate() - ((wk0.getUTCDay() + 6) % 7) - 7);
+  const first = (i) => (now - (wk0.getTime() + 36 * 36e5 + i * 10 * 36e5)) / 36e5;   // hours ago: Tuesday 12:00 UTC, then 10 h apart
   const devs = [["dev-aaaa-1", "Tester one", "iOS 18.5 · iPhone16,2", "430x932"], ["dev-bbbb-2", "", "Android 14 · Pixel 8", "412x915"], ["dev-cccc-3", "", "Web · Chrome on Windows", "1440x900"]];
   const report = [];
   devs.forEach(([device, label, os, screen], i) => {
-    for (const h of [150 - i * 10, 30 + i]) {
+    for (const h of [first(i), 30 + i]) {
       const session = `${device}-${h}`, row = (dh, kind, what, ms = 0) => report.push({ device, label, os, screen, session, at: at(h - dh), page: "index", kind, what, ms });
       row(0, "open", "mtb"); row(0.01, "speed", "map", 900); row(0.02, "tap", "#layersBtn"); row(0.03, "search", "Trail name:half nelson", i);
       row(0.04, "pick", "Trail name"); row(0.05, "speed", "ride battery", 85); row(0.06, "error", "Something went wrong"); row(0.1, "end", "", 300e3);
@@ -5949,7 +5954,7 @@ async function usagePageCheck() {
   report.sort((a, b) => (a.at < b.at ? -1 : 1));
   const F = {
     report, roster: [],
-    devices: devs.map(([device, label, os, screen], i) => ({ device, label, os, screen, first_seen: at(150 - i * 10), last_seen: at(30) })),
+    devices: devs.map(([device, label, os, screen], i) => ({ device, label, os, screen, first_seen: at(first(i)), last_seen: at(30) })),
     kinds: [{ device: "dev-aaaa-1", kind: "app", days_used: 2, last_day: day(30) }, { device: "dev-bbbb-2", kind: "phone", days_used: 2, last_day: day(31) }, { device: "dev-cccc-3", kind: "computer", days_used: 2, last_day: day(32) }],
     limits: { db_bytes: 30e6, events: 5000, events_bytes: 2e6, photo: [{ day: day(0), kind: "ask", n: 3 }, { day: day(0), kind: "vision", n: 30 }, { day: day(30), kind: "ai", n: 10 }] },   // Google searches at their limit: a "Needs you" line
   };
@@ -7367,6 +7372,41 @@ async function sportRowCheck() {
       } finally { await next.close().catch(() => {}); }
       return "";
     }, true],
+    // alex's recording 2026-12-18 (iPhone, Skiing): each tap on English or Français in You reloaded the app and the
+    // "Opened in Skiing" row came back each time. A language switch is no new open: no row and no tip; the next real
+    // open shows the row again.
+    ["A language switch isn't a new open: no row, no tip", async (page) => {
+      await page.waitForSelector("#sportRow", { timeout: 15_000 });
+      // The switch marks its reload (the reload itself stubbed: a reload here would cut off this page's map pictures
+      // mid-download, which WebKit reports as console errors that aren't the app's).
+      const lang = await page.evaluate(() => window.tfLang.lang), other = lang === "fr" ? "en" : "fr";
+      const mark = await page.evaluate((l) => { window.tfReload = () => {}; window.tfLang.set(l); return sessionStorage.getItem("tf:langSwitch"); }, other);
+      if (mark !== "1") throw new Error(`the language switch didn't mark its reload (tf:langSwitch ${mark})`);
+      // The reloaded page: a second page of the same phone with that mark (its own tab storage), tips not all seen yet.
+      const open = async (switched) => {
+        const pg = await page.context().newPage();
+        await pg.addInitScript((sw) => { if (sw) sessionStorage.setItem("tf:langSwitch", "1"); if (!localStorage.getItem("tf:tips")) localStorage.setItem("tf:tips", JSON.stringify({ seen: [] })); }, switched);
+        await pg.goto(SITE + "index.html?sportrow", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        return pg;
+      };
+      const sw = await open(true);
+      try {
+        if (await sw.evaluate(() => window.tfLang.lang) !== other) throw new Error("the language didn't switch");
+        // As long as the next open below takes to show its row and tip (up to 10 s), nothing comes up here.
+        const came = await sw.waitForSelector("#sportRow, #tfTip.on, #fwCard:not([hidden])", { timeout: 10_000 }).then((e) => e.evaluate((n) => n.id), () => null);
+        if (came === "sportRow") throw new Error("the sport row came back after the language switch");
+        if (came === "tfTip") throw new Error("a tip showed after the language switch");
+        if (came === "fwCard") throw new Error("the first answer card showed after the language switch");
+      } finally { await sw.close().catch(() => {}); }
+      // The next real open: the row (and a tip) again.
+      const nx = await open(false);
+      try {
+        await nx.waitForSelector("#sportRow", { timeout: 15_000 }).catch(() => { throw new Error("the next open didn't show the sport row"); });
+        await nx.waitForSelector("#tfTip.on", { timeout: 15_000 }).catch(() => { throw new Error("the next open showed no tip (so the check above can't see one)"); });
+      } finally { await nx.close().catch(() => {}); }
+      return "";
+    }],
     ["A new device gets the welcome, not the row", async (page) => {
       await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
       await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
@@ -9765,6 +9805,22 @@ async function huntFishHunt3Check() {
     // T9: My hunts and the Fishing log are in the top bar on a computer and in Saved on a phone, never in Plan and tools too.
     const log = await page.evaluate(() => document.querySelectorAll('#huntPane [data-act="log"], #fishPane [data-act="log"]').length);
     if (log) throw new Error("Plan and tools still has a My hunts or Fishing log button (the top bar has it)");
+  });
+  // 2026-12-19: every phone test went red with "pressure falling · light snow: fresh tracks · bright moon: more feeding at
+  // night" on two Hunt forecast rows at once (the stand-in weather gives every day the same reasons). A day with an earlier
+  // day's reasons says "Same as <that day>", and no two rows read alike.
+  await step(p, "huntfish", "Hunting: the Hunt forecast gives each day's reasons once", async () => {
+    await page.waitForFunction(() => document.querySelectorAll("#hnCast li small").length >= 2, null, { timeout: 20_000 })
+      .catch(() => { throw new Error("the Hunt forecast never showed two days"); });
+    const rows = await page.evaluate(() => [...document.querySelectorAll("#hnCast li")].map((li) => ({ day: li.querySelector("b").textContent.trim(), why: li.querySelector("small").textContent.trim() })));
+    const seen = new Set();
+    for (const [i, r] of rows.entries()) {
+      if (seen.has(r.why)) throw new Error(`"${r.why}" shows on two Hunt forecast rows`);
+      seen.add(r.why);
+      const m = /^Same as (.+)$/.exec(r.why);
+      if (m && !rows.slice(0, i).some((x) => x.day === m[1])) throw new Error(`${r.day} says "${r.why}" but no earlier row is ${m[1]}`);
+    }
+    if (!rows.some((r) => /^Same as /.test(r.why))) throw new Error(`the stand-in weather gives every day the same reasons, but no row says "Same as" (${rows.map((r) => r.why).join(" | ")})`);
   });
   // T1: Prince Albert National Park led with its rule, then said it again in a chip and the open Rules row.
   const NP = "No hunting in national parks";
