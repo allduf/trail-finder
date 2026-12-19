@@ -4526,18 +4526,21 @@ async function sportRun(sport, dev) {
     // Those wait until the map people see is drawn (on the website: the page's load). Fails without the fix (asked
     // about 2 s into the start, long before the load; at most 4 s).
     await step(p, sport, "Skiing's start: the closures and parks files wait until the map is drawn", async () => {
-      const pg = await p.ctx.newPage();
+      // (a fresh phone: in this run's own one, the Snowmobile clubs card can be open from a step before, and that card
+      // asks for the closures at once, as it must: it leads with them)
+      const q = await phone(), pg = q.page;
       try {
         await pg.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {}
           window.__sz = []; const f = window.fetch; window.fetch = function (u, ...a) { if (/sled-(zones|parks)\.json/.test(String(u && u.url || u))) window.__sz.push(performance.now()); return f.call(this, u, ...a); }; });
         await pg.goto(SITE + "index.html", { waitUntil: "load", timeout: 60_000 });
         await pg.waitForFunction(() => window.__sz.length > 0, null, { timeout: 20_000 }).catch(() => {});
-        const r = await pg.evaluate(() => ({ asked: window.__sz, load: performance.getEntriesByType("navigation")[0].loadEventStart, on: !!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("sledzone")) }));
-        if (!r.on) return;   // (closures switched off in this run's Layers: nothing asked at the start)
+        const r = await pg.evaluate(() => ({ asked: window.__sz, load: performance.getEntriesByType("navigation")[0].loadEventStart, on: !!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("sledzone")), card: !!(document.getElementById("sbCard") && !document.getElementById("sbCard").hidden) }));
+        if (!r.on) throw new Error("the closures aren't on at Skiing's first open");
+        if (r.card) throw new Error("the Snowmobile clubs card is open at Skiing's first open (it asks for the closures at once)");
         if (!r.asked.length) throw new Error("the closures file was never asked with the closures on");
         const due = Math.min(r.load, 3900);   // (or at the 4 s cap, so a stuck picture never hides the closures)
         if (Math.min(...r.asked) < due) throw new Error(`the closures and parks files were asked ${Math.round(due - Math.min(...r.asked))} ms before the page had loaded (they hold the map's own downloads back)`);
-      } finally { await pg.close(); }
+      } finally { await q.ctx.close(); }
     }, 300);
     await step(p, sport, "Glaciers: a short pan back and forth adds or takes out none (no resend to the phone's map)", async () => {
       const r = await page.evaluate(async () => {
