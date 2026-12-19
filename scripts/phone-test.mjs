@@ -7439,6 +7439,53 @@ async function sportRowCheck() {
     console.log(`${note ? "✗" : "✓"} App builds: Sport row: ${name}${note ? "\n    " + note : time ? ` (${time})` : ""}`);
   }
 }
+// Skiing's Winter map never shows the green summer photo first (alex's recordings 2026-12-18: after a language switch,
+// and at a cold open, the summer satellite map showed for about a second before Winter). Esri's photo under a square
+// waits for that square's winter photo (index.html winterHold): with the winter photos held back 1.5 s, no Esri square
+// shows before them, and all of them show after.
+async function winterFirstCheck() {
+  const p = await phone(), { page } = p, problems = [];
+  try {
+    await p.ctx.addInitScript(() => { localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99 })); });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.waitForFunction(() => window.tfWinterTile && window.tfSetBasemap, null, { timeout: 20_000 });
+    // Esri's squares (a div with its photo) shown: Leaflet shows a square once it counts it as loaded.
+    const esri = () => page.evaluate(() => { const b = [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile")].filter((d) => d.querySelector("img"));
+      return { n: b.length, shown: b.filter((d) => d.classList.contains("leaflet-tile-loaded") && getComputedStyle(d).visibility !== "hidden").length, z: window.tfLeaflet.getZoom() }; });
+    // The winter photos held back 1.5 s, then Winter picked: sampled in the page every 100 ms, so a busy test computer
+    // can't skip the moment.
+    const seen = await page.evaluate(async () => {
+      const real = window.tfWinterTile;
+      window.tfWinterTile = (z, x, y, s) => new Promise((ok) => setTimeout(ok, 1500)).then(() => real(z, x, y, s)).catch(() => null);
+      const t0 = performance.now(), out = [];
+      window.tfSetBasemap("winter", false);
+      while (performance.now() - t0 < 2300) {
+        await new Promise((ok) => setTimeout(ok, 100));
+        const b = [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile")].filter((d) => d.querySelector("img"));
+        out.push([Math.round(performance.now() - t0), b.length, b.filter((d) => d.classList.contains("leaflet-tile-loaded")).length]);
+      }
+      return out;
+    });
+    const before = seen.filter(([t]) => t < 1400), shownEarly = before.filter(([, n, sh]) => n && sh);
+    if (!before.some(([, n]) => n)) problems.push("no Esri squares under Winter to check");
+    else if (shownEarly.length) problems.push(`summer photo squares showed before their winter photos (${shownEarly[0][2]} of ${shownEarly[0][1]} at ${shownEarly[0][0]} ms)`);
+    // Released by the winter photos themselves, before the 2.5 s limit.
+    const last = seen[seen.length - 1];
+    if (last && last[1] && last[2] < last[1]) problems.push(`${last[1] - last[2]} of ${last[1]} summer photo squares still hidden ${last[0]} ms in, after their winter photos came`);
+    // A zoom: the squares already there stay until the new zoom's can show (no empty map while zooming).
+    await wait(1500);
+    const z0 = (await esri()).z;
+    // A zoom as a pinch or a tap on + makes it (animated: a jump without animation starts the map over, in Leaflet too).
+    await page.evaluate(() => new Promise((ok) => { const m = window.tfLeaflet; m.once("zoomend", () => ok(0)); m.setZoom(m.getZoom() + 1); setTimeout(() => ok(0), 2000); }));
+    await wait(300);
+    const mid = await page.evaluate((z0) => [...document.querySelectorAll(".leaflet-tile-pane .leaflet-tile-container")].filter((c) => c.querySelector("div.leaflet-tile img")).map((c) => ({ z: +((c.style.zIndex || "0")), loaded: c.querySelectorAll("div.leaflet-tile.leaflet-tile-loaded").length })), z0);
+    if (!mid.some((c) => c.loaded > 0)) problems.push(`right after a zoom in, no summer photo squares were left on the map (${JSON.stringify(mid)})`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: Winter map: no summer photo before the winter photos${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Fonts come from the site itself (vendor/fonts-<version>), never from Google Fonts or another font host: opening a page
 // must send nothing to Google (security and privacy check 2026-11-27). Reads the pages, scripts and stylesheets at the
 // site's root for a font host, and each font stylesheet a page links from vendor/ for its font files.
@@ -8622,6 +8669,7 @@ await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season spor
 await sportLinkCheck().catch((e) => results.push({ sport: "app", step: "Sport link", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await locateClearCheck().catch((e) => results.push({ sport: "ski", step: "My location stays off the 3D Winter switch", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sportRowCheck().catch((e) => results.push({ sport: "app", step: "Sport row", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await winterFirstCheck().catch((e) => results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
