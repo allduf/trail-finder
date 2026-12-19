@@ -6895,7 +6895,8 @@ async function appBuild(kind, desk = false) {
           if (/tfdirt:|"contours"/.test(lastDrawn ? lastDrawn.data : o.drawn)) throw new Error("ADV topo went to the phone with page-only sources (tfdirt:// or the elevation-line worker)");
           // Low power 3D, 2026-12-08: hill shading over native 3D's heights froze the Android app (MTB, Battery Saver on).
           const shaded = await ev((d) => { const j = JSON.parse(d || "{}"); return ["map", "topo"].filter((k) => j[k] && j[k].layers.some((l) => l.type === "hillshade")); }, lastDrawn ? lastDrawn.data : o.drawn);
-          if (shaded.length) throw new Error(`hill shading went to the phone's 3D map (${shaded.join(", ")}): it froze the Android app with Battery Saver on`);
+          // iPhones keep it (alex 2026-12-18, "see more the terrain contrast"); Android's own check is in its branch below.
+          if (kind !== "android" && !shaded.includes("map")) throw new Error("the iPhone's 3D Map style came without its hill shading (alex 2026-12-18 asked for more terrain contrast in 3D)");
           // Map tapped in Layers over native 3D: the phone gets Map back in Map's place.
           if (await ev(() => window.__tm.screen)) {
             const l1 = await ev(() => (window.__tm.layers || []).length);
@@ -7050,6 +7051,31 @@ async function appBuild(kind, desk = false) {
       });
       if (await web3d()) { await tap3d().catch(() => {}); await until(() => !document.querySelector(".is3d"), null, 8000).catch(() => {}); }
       await check("alex's native 3D opens on Winter", () => nativeOpen("the 3D button", async () => { await ev(() => localStorage.setItem("tf-admin", "1")); await tap3d(); }));
+      // Low power 3D, 2026-12-08: hill shading over native 3D's heights froze the Android app (MTB, Battery Saver on).
+      // iPhones get it again since alex 2026-12-18 ("see more the terrain contrast"); Android must not.
+      await check("no hill shading goes to Android's native 3D", async () => {
+        if (await ev(() => window.__tm.screen)) { await back(); await wait(1200); }
+        await ev(() => localStorage.setItem("tf-admin", "1"));
+        await sport("moto");   // ADV topo carries its own shading (adv-map.js), so a style with it goes to the phone
+        await until(() => document.body.classList.contains("sport-moto"), null, 15_000).catch(() => {});
+        await ev(() => window.tfSetBasemap("advtopo"));
+        await until(() => !!(window.tfAdvMap && window.tfAdvMap.style), null, 15_000).catch(() => {});
+        const n0 = await opens(), l0 = await ev(() => (window.__tm.layers || []).length);
+        try {
+          await tap3d();
+          await until((c) => window.__tm.opens.length > c, n0, 5000).catch(() => {});
+          await wait(1500);
+          // The open's own style and any sent right after it.
+          const all = await ev(([n, l]) => [...window.__tm.opens.slice(n).map((o) => o.drawn), ...(window.__tm.layers || []).slice(l).filter((x) => x.key === "drawn").map((x) => x.data)].filter(Boolean), [n0, l0]);
+          if (!all.length) throw new Error("no drawn style went to the phone's 3D map in Moto");
+          const shaded = await ev((ds) => ds.some((d) => { const j = JSON.parse(d || "{}"); return Object.values(j).some((v) => v && v.layers && v.layers.some((l) => l.type === "hillshade")); }), all);
+          if (shaded) throw new Error("hill shading went to the Android 3D map: it froze the Android app with Battery Saver on");
+        } finally {
+          if (await ev(() => window.__tm.screen)) { await back(); await wait(1200); }
+          await ev(() => window.tfSetBasemap && window.tfSetBasemap("osm")).catch(() => {});
+          await sport("ski").catch(() => {});
+        }
+      });
       // A fresh install with avalanche on: the build says it draws ground and avalanche, so native 3D opens, not the
       // web 3D map (side-by-side test 2026-11-22: Skiing on alex's Android opened the web 3D map every time).
       await check("alex's native 3D opens with avalanche on, on a fresh install", () => nativeOpen("the 3D button with avalanche on", async () => {
