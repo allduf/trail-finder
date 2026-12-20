@@ -615,7 +615,8 @@ final class TrailMapScreen extends FrameLayout {
     }
     static List<String> featureKeys() {
         List<String> out = new ArrayList<>();
-        for (NativeLayer f : NativeLayers.make()) out.add(f.key());
+        // (the air cable only when its own library loaded: otherwise the page keeps sending the lifts' raised blocks)
+        for (NativeLayer f : NativeLayers.make()) if (!(f instanceof NativeAirCable) || NativeAirCable.ready()) out.add(f.key());
         return out;
     }
     // The lowest trail layer: a feature drawn under the trails adds its layers below this one. The filled areas
@@ -994,6 +995,8 @@ final class TrailMapScreen extends FrameLayout {
     // still none 5 s later, the page shows its own flat map with a note ("notDrawn"). One check at a time. Also on
     // resume: Android 14 and later no longer tell an app on screen that memory is short.
     private boolean redrawing = false, redrawReloaded = false;
+    // One more frame, for a layer that draws itself (NativeAirCable: new lifts).
+    void repaint() { if (map != null && !destroyed) map.triggerRepaint(); }
     void redraw() {
         if (left || destroyed || map == null || redrawing) return;
         redrawing = true;

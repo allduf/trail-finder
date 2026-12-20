@@ -110,6 +110,8 @@
       if (d != null) TrailMap.layer({ key: String(key), data: String(d) }).catch(() => {});
     },
     isOpen: () => open && open3d,
+    // Whether this app build draws a feature (its key, TrailMap.features): false until the build has said.
+    has: (key) => !!nativeKeys && nativeKeys.has(String(key)),
     // aside(on): the page shows around the native screen over it (a sheet of the page's, a tool's bars), or no more
     // (native-tools.js). The lines wake once the state that moves the native screen has gone (a full redraw can take a
     // moment), and rest again once that screen has faded back in (0.2 s).

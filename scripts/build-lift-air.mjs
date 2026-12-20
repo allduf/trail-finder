@@ -157,10 +157,11 @@ const gN = JSON.parse(execFileSync("python3", [new URL("scripts/lift-air-ground.
 let gi = 0;
 for (const a of Object.values(out)) {
   // (never closer to the phones' ground than the clearance built over the finer ground, so chairs don't hang into it)
-  a.p = a.p.map((q) => [q[0], q[1], q[2], Math.max(q[3], Math.round(q[2] - gN[gi++]))]);
+  // (and that ground itself fifth: the phones' real 3D cable stands that clearance over it, NativeAirCable)
+  a.p = a.p.map((q) => { const g = gN[gi++]; return [q[0], q[1], q[2], Math.max(q[3], Math.round(q[2] - g)), Math.round(g)]; });
   // (a tower's foot on the phones never higher than on the finer ground, so it still reaches the cable kept above)
   a.t = (a.t || []).map((t) => [t[0], t[1], t[2], t[3], Math.min(t[2], Math.round(gN[gi++]))]);
 }
-const note = "Lifts drawn hanging in the air on the 3D maps (lifts.js, map3d.js, native-air-lifts.js): Whistler Blackcomb's chairs and gondolas (alex 2026-12-19), built by scripts/build-lift-air.mjs. p: [lng, lat, cable height m above sea, m above the ground the phones draw (Mapterhorn z12)] every ~10 m; t: towers [lng, lat, ground m, top m, ground m the phones draw]; cabin: metres between the chairs or cabins drawn; kind: chair or cabin. Station and tower spots from OpenStreetMap; ground from AWS Terrain Tiles z14; tower heights, the cable's sag and the spacing of the chairs are estimates. Peak 2 Peak (32774598) is hand-built, its sag set so the highest point above the ground is 436 m, the gondola's published clearance over Fitzsimmons Creek. data/lift-air-p2p-only.json is the Peak 2 Peak-only file from before.";
+const note = "Lifts drawn hanging in the air on the 3D maps (lifts.js, map3d.js, native-air-lifts.js): Whistler Blackcomb's chairs and gondolas (alex 2026-12-19), built by scripts/build-lift-air.mjs. p: [lng, lat, cable height m above sea, m above the ground the phones draw (Mapterhorn z12), that ground m] every ~10 m; t: towers [lng, lat, ground m, top m, ground m the phones draw]; cabin: metres between the chairs or cabins drawn; kind: chair or cabin. Station and tower spots from OpenStreetMap; ground from AWS Terrain Tiles z14; tower heights, the cable's sag and the spacing of the chairs are estimates. Peak 2 Peak (32774598) is hand-built, its sag set so the highest point above the ground is 436 m, the gondola's published clearance over Fitzsimmons Creek. data/lift-air-p2p-only.json is the Peak 2 Peak-only file from before.";
 writeFileSync(new URL("data/lift-air.json", root), JSON.stringify({ note, lifts: out }) + "\n");
 log(`${Object.keys(out).length} lifts written`);
