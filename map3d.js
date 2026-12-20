@@ -4460,7 +4460,8 @@
     const pinKind = new WeakMap();
     const PINSEL = (window.tfPinSel || ".tf-pin") + ", .sp-gl, .sk-hutgl, .wc-gl";
     const pinRank = (el) => {
-      if (el.matches(".on") || el.querySelector(".on")) return 99;
+      // (its kind looked up first, also for a tapped pin: one drawn anew already tapped, a webcam opened from its card,
+      // had no pin box and was laid out as a name, over the pins next to it; 2026-12-19 snowmobile hunt, Brandywine)
       const first = el.firstElementChild;
       let k = pinKind.get(el);
       if (!k || k.first !== first) {   // (looked up again if the pin's content was put in or swapped since)
@@ -4469,7 +4470,7 @@
         k.pin = el.matches(PINSEL) ? el : el.querySelector(PINSEL);   // its pin box (pins come together, names give way)
         pinKind.set(el, k);
       }
-      return k.n;
+      return el.matches(".on") || el.querySelector(".on") ? 99 : k.n;
     };
     const pinBox = (el) => { pinRank(el); const k = pinKind.get(el); return k ? k.pin : null; };
     let unclutterAt = 0, unclutterT = 0;

@@ -1,5 +1,5 @@
 {
-  "about": "Snowmobile clubs in British Columbia, kept by hand. Staging area points come from BC Recreation Sites and Trails open data, OpenStreetMap or the club's own map; approx = placed roughly. pass/passAt: the club's posted prices and the day we read them; buy: the club's own store. report.auto = true: the winter data job (scripts/build-winter.mjs, ONLY=groom) reads the report page, if its robots.txt allows. check: other pages the job's test run looks at, to find a readable report.",
+  "about": "Snowmobile clubs in British Columbia, kept by hand. Staging area points come from BC Recreation Sites and Trails open data, OpenStreetMap or the club's own map; approx = placed roughly. pass/passAt: the club's posted prices and the day we read them; buy: the club's own store; fee false on a staging area: no trail fee there. report.auto = true: the winter data job (scripts/build-winter.mjs, ONLY=groom) reads the report page, if its robots.txt allows. check: other pages the job's test run looks at, to find a readable report.",
   "links": [
     {
       "url": "https://letsridebc.com/bc-snowmobile-trail-map",
@@ -186,6 +186,7 @@
           "radiusKm": 25,
           "note": "Starts at the foot of the Hurley FSR by the Lillooet River, north of Pemberton Meadows. Groomed by the club in winter.",
           "approx": true,
+          "fee": false,
           "pass": "The club's site posts no trail fee for the Hurley; club memberships help pay for its grooming.",
           "buy": []
         }

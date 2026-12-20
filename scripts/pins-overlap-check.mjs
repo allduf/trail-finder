@@ -59,6 +59,10 @@ export async function pinOverlapProblems(args) {
       });
     } else {
       const cont = g3.getContainer(), cr = cont.getBoundingClientRect();
+      // A canvas pin whose spot is outside the 3D map isn't drawn: on a computer the map starts right of the side panel,
+      // and pins 200+ km off on the turned map's horizon, left of it, counted as on top of each other (2026-12-19
+      // snowmobile hunt, with the club pins on from the first open).
+      const inMap = (x, y) => x >= cr.left && x <= cr.right && y >= cr.top && y <= cr.bottom;
       for (const mk of cont.querySelectorAll(".maplibregl-marker:not(.tf-crowd):not(.tf-off)")) {
         const el = mk.matches(SEL) ? mk : mk.querySelector(SEL);
         if (!el || !shown(el)) continue;
@@ -68,6 +72,7 @@ export async function pinOverlapProblems(args) {
       for (const f of (d && d.features) || []) {
         const s = +(String(f.properties.im).split(":")[3]) || 0, o = f.properties.o || [0, 0], p = g3.project(f.geometry.coordinates);
         const x = cr.left + p.x + o[0], y = cr.top + p.y + o[1];
+        if (!inMap(x, y)) continue;
         boxes.push({ n: "a map pin", r: { left: x - s / 2, right: x + s / 2, top: y - s / 2, bottom: y + s / 2 }, fade: false });
       }
       // A sport's own 3D pin layer (map3d.js tf3dExtPins: Fishing's "fs-pts"), unseen here until 2026-12-17 (Alice Lake).
@@ -77,6 +82,7 @@ export async function pinOverlapProblems(args) {
           const s = +f.properties.s || 0, o = f.properties.o || [0, 0];
           if (s < 20) continue;   // (the small dots of a zoomed-out view, as on the flat map: not pins)
           const p = g3.project(f.geometry.coordinates), cx = cr.left + p.x + o[0], cy = cr.top + p.y + o[1];
+          if (!inMap(cx, cy)) continue;
           boxes.push({ n: f.properties.n || "a map pin", r: { left: cx - s / 2, right: cx + s / 2, top: cy - s / 2, bottom: cy + s / 2 }, fade: false });
         }
       }

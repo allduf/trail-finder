@@ -4042,7 +4042,9 @@ async function sportRun(sport, dev) {
           window.tfLeaflet.setView([49.9, -119.4], 10, { animate: false }); await W(400);
           const away = ((document.getElementById("sb-pvsc") || {}).textContent || "").replace(/\s+/g, " "), back = /Rutherford trail/.test(away) && /Hurley FSR to/.test(away);
           if (el) window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
-          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt };
+          // Snowmobile hunt 2026-12-19 (C3): the staging area's name in its own text, so its French shows (it stayed English).
+          const areaSpan = el ? ((el.querySelector(".sb-zone b > span") || {}).textContent || "") : "";
+          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt, areaSpan } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt, areaSpan };
         });
         if (!/Rutherford/.test(t.ruth) || /Hurley|roughly|allowed to read/.test(t.ruth)) throw new Error(`Rutherford pin's card: ${t.ruth.slice(0, 300)}`);
         if (!/Hurley/.test(t.hur) || /Rutherford|roughly|allowed to read|Buy a/.test(t.hur) || !/no trail fee for the Hurley/.test(t.hur)) throw new Error(`Hurley pin's card: ${t.hur.slice(0, 300)}`);
@@ -4053,10 +4055,61 @@ async function sportRun(sport, dev) {
         if (t.pins < 20 || t.old) throw new Error(`club staging pins: ${t.pins} sled pins (20 or more expected), ${t.old} old snowflake squares`);
         const s = t.text.replace(/\s+/g, " ");
         if (!/Staging area inside a no-snowmobile zone: Brandywine[^;]*\(Test Staging Zone\)/.test(s) || !/Motor Vehicle Prohibition Regulation/.test(s)) throw new Error(`a staging area inside a closure doesn't lead with it: ${s.slice(0, 240)}`);
+        if (!/^Brandywine/.test(t.areaSpan)) throw new Error(`C3: the staging area's name isn't its own text in the closure line ("${t.areaSpan}")`);
         if (!/Test trailhead line/.test(s) || !/open 3 of 13/.test(s) || !/Test Bowl: 2 of 7 open/.test(s) || !/TB1 Main/.test(s) || !/read today/.test(s) || !/prices checked/.test(s) || t.buy < 1 || /\b(undefined|NaN|null)\b/.test(s))
           throw new Error(`the club's card reads: ${s.slice(0, 240)} (buy links: ${t.buy})`);
       } finally { await pg.close().catch(() => {}); }
     }, 300);
+  }
+
+  // Snowmobile bug hunt 2026-12-19 (report: feature-review/snowmobile-hunt):
+  //  B1 (alex 2026-12-20 "Yes, clubs on with Snowmobile"): a new phone's Skiing showed the Snowmobile button lit without
+  //      the club staging pins (one tap turned it all off); phones that opened before get the clubs once.
+  //  C1: a snowmobile trail's Club line said "grooming report and trail pass" also where the club posts no report.
+  //  C4: a tapped club stayed on top of the clubs card, outlined, even with the map in Quebec.
+  if (sport === "ski") {
+    await step(p, sport, "Snowmobile clubs: on with Snowmobile at first open, Club line names what the club has, a tapped club lets go far away", async () => {
+      const open1 = async (init) => {
+        const q = await phone(PHONE);
+        await q.ctx.addInitScript(init);
+        await q.page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await q.page.waitForFunction(() => window.tfSki && window.tfSki.layerOn && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
+        return q;
+      };
+      // A brand-new phone, and a phone that opened Skiing before with the old start set.
+      const fresh = await open1(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+      let q2 = null;
+      try {
+        const f = await fresh.page.evaluate(() => ({ club: window.tfSki.layerOn("club"), sled: window.tfSki.layerOn("snowmobile"), lit: (document.querySelector('#skViews [data-view="sled"]') || {}).getAttribute?.("aria-pressed") }));
+        if (!f.club || !f.sled || f.lit !== "true") throw new Error(`B1: a new phone opens with Snowmobile trails ${f.sled}, clubs ${f.club}, Snowmobile button lit ${f.lit}`);
+        q2 = await open1(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+          localStorage.setItem("tf:skiLayers2", JSON.stringify(["tour", "snowmobile", "sledzone", "glacier"])); ["skiShort", "skiMineOff", "skiSnowAdded", "skiParkAdded", "skiGuest", "skiCamsOn", "skiSledZone", "skiGlacier"].forEach((k) => localStorage.setItem("tf:" + k, "true")); } catch {} });
+        if (!(await q2.page.evaluate(() => window.tfSki.layerOn("club")))) throw new Error("B1: a phone that opened Skiing before (Snowmobile on, clubs off) didn't get the clubs once");
+        const r = await q2.page.evaluate(async () => {
+          const W = (ms) => new Promise((ok) => setTimeout(ok, ms));
+          const pinOf = async (re) => { for (let i = 0; i < 50; i++) { let m = null; window.tfLeaflet.eachLayer((l) => { if (!m && l.options && l.options.pinIcon === "sled" && re.test(l.options.title || "")) m = l; }); if (m) return m; await W(200); } return null; };
+          const club = async (m) => {
+            const ll = m.getLatLng(), r = window.tfSki.trip.route([[ll.lat, ll.lng], [ll.lat + 0.01, ll.lng + 0.01]], "Test sled trail");
+            r.type = "snowmobile"; window.tfSki.trip.select(r);
+            for (let i = 0; i < 30; i++) { await W(100); const dt = [...document.querySelectorAll("#skDetail dt")].find((x) => x.textContent === "Club"); if (dt) return dt.nextElementSibling.textContent; }
+            return "(no Club line)";
+          };
+          const bw = await pinOf(/^Brandywine/), sp = await pinOf(/Sproatt/), hu = await pinOf(/Hurley/);
+          if (!bw || !sp || !hu) return { err: "no Brandywine, Sproatt or Hurley pin" };
+          const bwT = await club(bw), spT = await club(sp), huT = await club(hu);
+          // C4: tap Brandywine's pin, then the map to Quebec City.
+          bw.fire("click", { latlng: bw.getLatLng() }); await W(400);
+          const tapped = !!document.querySelector("#sbBody .sb-club.on");
+          window.tfLeaflet.setView([46.8, -71.2], 10, { animate: false }); await W(800);
+          return { bwT, spT, huT, tapped, stillOn: !!document.querySelector("#sbBody .sb-club.on") };
+        });
+        if (r.err) throw new Error(r.err);
+        if (!/: grooming report and trail pass$/.test(r.bwT)) throw new Error(`C1: Brandywine trail's Club line: "${r.bwT}"`);
+        if (/grooming report/.test(r.spT) || !/: trail pass$/.test(r.spT)) throw new Error(`C1: Mount Sproatt trail's Club line (no grooming report online): "${r.spT}"`);
+        if (/trail pass/.test(r.huT)) throw new Error(`C1: a trail by the Hurley (no trail fee) has a Club line naming a trail pass: "${r.huT}"`);
+        if (!r.tapped || r.stillOn) throw new Error(`C4: tapped club outlined ${r.tapped}, still on top in Quebec ${r.stillOn}`);
+      } finally { await fresh.ctx.close().catch(() => {}); if (q2) await q2.ctx.close().catch(() => {}); }
+    }, 240);
   }
 
   // alex 2026-12-13: "show all the frs when you select snowmobile. Because sometime we take those to access a spot", then
@@ -4559,9 +4612,9 @@ async function sportRun(sport, dev) {
           window.__sz = []; const f = window.fetch; window.fetch = function (u, ...a) { if (/sled-(zones|parks)\.json/.test(String(u && u.url || u))) window.__sz.push(performance.now()); return f.call(this, u, ...a); }; });
         await pg.goto(SITE + "index.html", { waitUntil: "load", timeout: 60_000 });
         await pg.waitForFunction(() => window.__sz.length > 0, null, { timeout: 20_000 }).catch(() => {});
-        const r = await pg.evaluate(() => ({ asked: window.__sz, load: performance.getEntriesByType("navigation")[0].loadEventStart, on: !!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("sledzone")), card: !!(document.getElementById("sbCard") && !document.getElementById("sbCard").hidden) }));
+        const r = await pg.evaluate(() => ({ asked: window.__sz, load: performance.getEntriesByType("navigation")[0].loadEventStart, on: !!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("sledzone")), card: !!(document.getElementById("sbCard") && document.getElementById("sbCard").open) }));
         if (!r.on) throw new Error("the closures aren't on at Skiing's first open");
-        if (r.card) throw new Error("the Snowmobile clubs card is open at Skiing's first open (it asks for the closures at once)");
+        if (r.card) throw new Error("the Snowmobile clubs card is open at Skiing's first open (it asks for the closures at once)"); // (shown folded from 2026-12-20, hunt B1: a folded card waits)
         if (!r.asked.length) throw new Error("the closures file was never asked with the closures on");
         const due = Math.min(r.load, 3900);   // (or at the 4 s cap, so a stuck picture never hides the closures)
         if (Math.min(...r.asked) < due) throw new Error(`the closures and parks files were asked ${Math.round(due - Math.min(...r.asked))} ms before the page had loaded (they hold the map's own downloads back)`);

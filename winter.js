@@ -964,7 +964,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // parking and every ground colour start off. Signed-out devices get it once ("skiGuest"); after that their own choice
   // stays. Signed-in devices keep their own layers.
   const signedIn = (() => { try { return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k)); } catch { return false; } })();
-  const GUEST_START = ["tour", "snowmobile", "sledzone", "glacier"];
+  // Snowmobile clubs (staging areas, passes, grooming) come with Snowmobile trails (alex 2026-12-20, snowmobile hunt B1:
+  // the Snowmobile button showed lit without its club pins, so one tap turned it all off). Their file loads anyway.
+  const GUEST_START = ["tour", "snowmobile", "club", "sledzone", "glacier"];
   // alex 2026-11-22 (one starting set, "yes"): a device signed in before its first Skiing visit gets the same set too.
   // Layers already saved on a signed-in device stay.
   const SKI_START = GUEST_START;
@@ -998,6 +1000,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   if (shown.delete("access")) store.set("skiLayers2", [...shown]);
   // Snowmobile closures come with Snowmobile trails (a tester via alex 2026-12-13, "closed means closed"): once.
   if (!store.get("skiSledZone", false)) { if (shown.has("snowmobile") || shown.has("club")) shown.add("sledzone"); store.set("skiSledZone", true); store.set("skiLayers2", [...shown]); }
+  // Snowmobile clubs come with Snowmobile trails (alex 2026-12-20, B1 above): once, for phones that opened before.
+  if (!store.get("skiSledClub", false)) { if (shown.has("snowmobile")) shown.add("club"); store.set("skiSledClub", true); store.set("skiLayers2", [...shown]); }
   // Glaciers come with Ski touring and Snowmobile trails (alex 2026-12-14, crevasses for skiing and sleds): once.
   if (!store.get("skiGlacier", false)) { if (shown.has("tour") || shown.has("snowmobile")) shown.add("glacier"); store.set("skiGlacier", true); store.set("skiLayers2", [...shown]); }
   const typeOn = (t) => shown.has(t === "access" ? "tour" : t);
@@ -3243,7 +3247,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       ${r.diff ? `<dt>Difficulty</dt><dd>${esc(DIFF[r.diff] || r.diff)}</dd>` : ""}
       ${r.kind === "parking" || r.kind === "trailhead" ? `<dt>Drive</dt><dd><a href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lon}" target="_blank" rel="noopener">Directions to here</a></dd>` : ""}
       ${r.routes ? `<dt>Part of</dt><dd>${esc(r.routes.join(", "))}</dd>` : ""}
-      ${club ? `<dt>Club</dt><dd><a href="#" class="sb-go">${esc(club.c.name)}</a> (${esc(club.a.name)}, ${uKm(club.km, 0)} away): grooming report and trail pass</dd>` : ""}
+      ${club ? `<dt>Club</dt><dd><a href="#" class="sb-go">${esc(club.c.name)}</a> (${esc(club.a.name)}, ${uKm(club.km, 0)} away): ${clubHas(club.c, club.a)}</dd>` : ""}
       ${tags.plain}<span id="skNear"></span></dl>
       ${isHut || r.area ? "" : `<div class="sk-sec" id="skCheck"><h4>Avalanche check</h4><p class="sk-note">Working out the terrain…</p></div>`}
       ${isHut ? "" : `<div class="sk-sec" id="skElev"><h4>${isRoute ? "Slopes" : "Elevation"}</h4><p class="sk-note">Loading heights…</p></div>`}
@@ -4885,6 +4889,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!PHONE_UI()) { if (window.tfPanelScrollTo) window.tfPanelScrollTo(el); return; }
     if (window.tfSnapTo) { const p = document.querySelector(".panel"); if (!p || p.classList.contains("sheet-peek")) window.tfSnapTo("half"); }   // only grows the sheet
     setTimeout(() => {
+      // (the card can draw again meanwhile, a club's once its closures come in: the same card, found again by its id)
+      if (!el.isConnected && el.id && document.getElementById(el.id)) el = document.getElementById(el.id);
       if (window.tfPanelScrollTo) window.tfPanelScrollTo(el);
       const sc = window.tfPanelScroller && window.tfPanelScroller(el);
       if (sc) sc.scrollTop = Math.max(0, sc.scrollTop - 16);   // a little room above the card, clear of the sheet's handle
@@ -5038,6 +5044,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const d = Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
     return d < 1 ? "today" : d === 1 ? "yesterday" : d < 45 ? `${d} days ago` : new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
   };
+  // What the club's card has for this staging area: never "grooming report" where the club posts none online, nor
+  // "trail pass" where no pass is listed (2026-12-19 snowmobile hunt C1: Mount Sproatt and Roe Creek said both).
+  const clubHas = (c, a) => {
+    // (a club posting only on Facebook or Instagram has updates there, not a grooming report)
+    const r = c.report || {}, social = !!r.url && /^Updates on /.test(r.label || ""), rep = !!((r.url && !social) || grooming?.reports?.[c.id]?.text);
+    const pass = a && a.fee === false ? false : !!(a && a.pass != null ? a.pass : c.pass);   // (fee false: a staging area with no trail fee, the Hurley)
+    const has = rep ? "grooming report" : social ? "club updates" : "";
+    return has && pass ? `${has} and trail pass` : has || (pass ? "trail pass" : "the club's details");
+  };
   function clubNear(lat, lon) {
     let best = null;
     for (const c of clubs || []) for (const a of c.areas || []) {
@@ -5098,6 +5113,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   const permitHere = () => { const c = map.getCenter(), k = provAt(c.lat, c.lng); return permits[k] ? Object.assign({ k }, permits[k]) : null; };
   const checked = (at) => (/^\d+ days ago$|^today$|^yesterday$/.test(when(at)) ? when(at) : new Date(at + "T12:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }));
+  const CLUB_LET_GO = 150e3;   // m from the map's centre to the tapped club's nearest staging area (C4)
   const clubKey = () => clubsByNear().map((c) => c.id).join() + ((permitHere() || {}).k || "");
   const clubsByNear = () => {
     const ctr = map.getCenter(), d = new Map((clubs || []).map((c) => [c, c === clubOn ? -1 : Math.min(1e12, ...(c.areas || []).filter((a) => a.lat != null).map((a) => map.distance(ctr, [a.lat, a.lon])))]));
@@ -5106,6 +5122,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // The card keeps the nearest clubs on top as the map moves (only redrawn when the order changes).
   map.on("moveend", () => {
     const card = $("sbCard");
+    // A tapped club lets go of the top of the card once the map is far from all its staging areas (2026-12-19 snowmobile
+    // hunt C4: a BC club stayed on top, outlined, under Quebec's permit 4,000 km away).
+    if (clubOn && sport === "ski" && !(clubOn.areas || []).some((a) => a.lat != null && map.distance(map.getCenter(), [a.lat, a.lon]) < CLUB_LET_GO)) { clubOn = null; areaOn = null; drawClubs(); if (card && !card.hidden) renderClubs(); return; }
     // A tapped staging area shows alone only while its pin is on screen: moved away, the club lists all its areas again.
     if (areaOn && sport === "ski" && !map.getBounds().contains([areaOn.lat, areaOn.lon])) { areaOn = null; drawClubs(); if (card && !card.hidden) renderClubs(); return; }
     // (not while the person has a fold open: the redraw would close it and lose their place)
@@ -5114,7 +5133,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   });
   // Opened after the map moved while it was closed: brought up to where the map is now (the province's permit too).
   const sbCardEl = $("sbCard");
-  if (sbCardEl) sbCardEl.addEventListener("toggle", (e) => { if (e.target === sbCardEl && sbCardEl.open && clubs && clubs.length && clubKey() !== clubOrder) renderClubs(); });
+  if (sbCardEl) sbCardEl.addEventListener("toggle", (e) => { if (e.target === sbCardEl && sbCardEl.open && clubs && clubs.length && (zonesLate || clubKey() !== clubOrder)) { zonesLate = false; renderClubs(); } });
   // alex 2026-12-13, iPhone native 3D at the Brandywine staging area: a tap on the club's pin seemed to do nothing. The
   // card opened inside the sheet left down at the bottom of the screen: the sheet now comes up to it (cardInView).
   // alex 2026-12-14 (Pemberton, Rutherford pin): the card listed the Hurley too, "It not at the Hurley trail head". A
@@ -5142,7 +5161,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // A staging area inside a closure in effect today leads its line with the closure, its rule and source (closed means
   // closed; alex 2026-12-13: "Is that normal?", a pin north of Pemberton inside the South Creek zone). The closures load
   // once with the card, then it draws again.
-  let zonesAsked = false, zonesWait = 0, zonesFail = false, parksFail = false;
+  let zonesAsked = false, zonesWait = 0, zonesFail = false, parksFail = false, zonesLate = false;
   // A failed download is asked again 30 s later at most (no loop while offline), and the card draws again with the answer.
   function askZones(sz) {
     if (zonesAsked) return;
@@ -5175,13 +5194,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       return "";
     }
     // The closures first; the parks may still be missing (said once at the top, zonesNote).
-    if (!sz.data() || (sz.parksOk && !sz.parksOk())) askZones(sz);
+    // A folded card (clubs are on from Skiing's first open, 2026-12-19 hunt B1) waits: its leads show only once it opens,
+    // and the closures stay after the map is drawn (pre-launch check B5).
+    if (!sz.data() || (sz.parksOk && !sz.parksOk())) { if ($("sbCard").open) askZones(sz); else zonesLate = true; }
     if (!sz.data()) return "";
     // One block per club: each staging area inside a zone with the zone's name, each rule and source once (no doubles).
     const hits = (areas || c.areas || []).filter((a) => a.lat != null).map((a) => [a, sz.closedAt(a.lat, a.lon)]).filter(([, z]) => z.length);
     if (!hits.length) return "";
     const all = hits.flatMap(([, z]) => z);
-    return `<p class="sk-wbst ${all.every((x) => x.park) ? "sz-park" : "closed"} sb-zone" role="note"><span>${all.some((x) => x.park) ? (all.every((x) => x.park) ? (hits.length > 1 ? "Staging areas inside a park:" : "Staging area inside a park:") : hits.length > 1 ? "Staging areas inside a closure or park:" : "Staging area inside a closure or park:") : hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${esc(hits.map(([a, z]) => `${a.name} (${z.map((x) => x.n).join(", ")})`).join("; "))}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
+    return `<p class="sk-wbst ${all.every((x) => x.park) ? "sz-park" : "closed"} sb-zone" role="note"><span>${all.some((x) => x.park) ? (all.every((x) => x.park) ? (hits.length > 1 ? "Staging areas inside a park:" : "Staging area inside a park:") : hits.length > 1 ? "Staging areas inside a closure or park:" : "Staging area inside a closure or park:") : hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${hits.map(([a, z]) => `<span data-same-ok>${esc(a.name)}</span> (<span>${esc(z.map((x) => x.n).join(", "))}</span>)`).join("; ")}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
   }
   // A club trail's card: the club's own count of open trails from its grooming report (alex 2026-12-16 "Yes, as in the
   // picture": Powder Mountain listed 0 of 13 open while its trails' cards said nothing). Only from a report read by trail,
@@ -5220,6 +5241,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const card = $("sbCard");
     card.hidden = !(clubs && clubs.length && shown.has("club"));
     if (card.hidden) return;
+    zonesLate = false;   // (set again below while the card is folded and the closures aren't in: a pin's tap opens and draws it at once)
     $("sbSum").textContent = `Snowmobile clubs and grooming (${clubs.length})`;
     // Nearest to the map's centre first (the tapped club on top); past the nearest 4, folded under "More clubs".
     const order = clubsByNear();
