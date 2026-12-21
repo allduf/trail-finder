@@ -108,9 +108,9 @@ async function context(opts) {
   await ctx.addInitScript(gpuCount);
   return ctx;
 }
-async function firstOpen(page, site) {
+async function firstOpen(page, site, ms = 30_000) {
   await page.goto(site + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
-  await page.waitForSelector("#sportMapBtn", { state: "visible", timeout: 30_000 });
+  await page.waitForSelector("#sportMapBtn", { state: "visible", timeout: ms });
   await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
   await wait(500);
   await page.keyboard.press("Escape").catch(() => {});
@@ -268,7 +268,11 @@ async function laptop(site, sport, label, round) {
   try {
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 2 });
-    await firstOpen(page, site);
+    // Skiing opens straight into its 3D map here, so its first frames (0.3-0.9 s each in software, back to back) can hold
+    // the Sport button back too: PR 1444 (a Hunting-only change) hit "laptop Skiing: page.waitForSelector: Timeout
+    // 30000ms" on both of its runs (2026-12-21) while main passed and the same copy passed on another computer. The
+    // same 60 s as the waits below. This wait is before anything is timed, so no measured number changes.
+    await firstOpen(page, site, 60_000);
     // The app sets the sport before the page has finished loading, but Skiing opens its 3D map at once, and on this test
     // computer (3D drawn in software, processor slowed 2x) its frames take 0.3-0.9 s back to back while the ground comes
     // in: the test's own look at the Sport menu waited behind them over 15 s on slower runners (PRs 1350, 1351,
@@ -310,6 +314,10 @@ async function laptop(site, sport, label, round) {
       return { n: f.length, p95: Math.round(f[Math.floor(f.length * 0.95)] || 0), worst: Math.round(f[f.length - 1] || 0), stops: f.filter((x) => x > Math.max(100, 2.5 * (f[f.length >> 1] || 0))).length,
         stalls: s.stalls, compiles: s.compiles, kinds: s.kinds };
     });
+  } catch (e) {
+    // What the page showed when a sport couldn't be measured, so the next one isn't a guess.
+    await page.screenshot({ path: join(OUT, `laptop-${sport}-${label}-failed.png`) }).catch(() => {});
+    throw e;
   } finally { await ctx.close(); }
 }
 

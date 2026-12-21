@@ -10046,7 +10046,15 @@ async function huntFishHunt3Check() {
       const m = /^Same as (.+)$/.exec(r.why);
       if (m && !rows.slice(0, i).some((x) => x.day === m[1])) throw new Error(`${r.day} says "${r.why}" but no earlier row is ${m[1]}`);
     }
-    if (!rows.some((r) => /^Same as /.test(r.why))) throw new Error(`the stand-in weather gives every day the same reasons, but no row says "Same as" (${rows.map((r) => r.why).join(" | ")})`);
+    // The live rows' reasons change with the date (the moon phase is worked out for each day), so whether two of them match
+    // depends on the day the test runs: on 2026-12-21 none did and this step went red on every PR. Fixed days check the
+    // "Same as" line whatever the date: the third day repeats the first's reasons, the second's are its own.
+    const fixed = await page.evaluate(() => (window.tfHunt && window.tfHunt.castLines ? window.tfHunt.castLines([
+      { day: "2030-01-07", why: ["pressure falling", "cold snap"] }, { day: "2030-01-08", why: ["strong wind"] },
+      { day: "2030-01-09", why: ["pressure falling", "cold snap"] }, { day: "2030-01-10", why: [] }]) : null));
+    if (!fixed) throw new Error("tfHunt.castLines is missing");
+    const want = ["pressure falling · cold snap", "strong wind", "Same as Monday", "an ordinary day"];
+    if (fixed.map((x) => x.text).join(" | ") !== want.join(" | ")) throw new Error(`fixed days read "${fixed.map((x) => x.text).join(" | ")}", not "${want.join(" | ")}"`);
   });
   // T1: Prince Albert National Park led with its rule, then said it again in a chip and the open Rules row.
   const NP = "No hunting in national parks";
