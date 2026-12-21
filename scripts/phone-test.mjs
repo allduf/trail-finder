@@ -5103,7 +5103,7 @@ async function nativeTimingCheck() {
     if (!/"drawnTimes"/.test(t) || !/timing\.mark\("trails"\)/.test(t)) problems.push(`${who}: a sport switch must send "drawnTimes" once its trails are drawn`);
     if (!/\["times"\]|put\("times"/.test(ans)) problems.push(`${who}: open() must answer with its times`);
   }
-  if (!/nativeTimes\(r\.times/.test(page) || !/addListener\("drawnTimes"/.test(page) || !/key: "timing", data: "switch"/.test(page)) problems.push("native-map.js must send the open's and a sport switch's native times to the usage page");
+  if (!/nativeTimes\(r\.times/.test(page) || !/addListener\("drawnTimes"/.test(page) || !/key: "timing", data: "switch:" \+ n/.test(page)) problems.push("native-map.js must send the open's and a sport switch's native times to the usage page");
   for (const k of ["native_style", "native_tile", "native_frame", "native_full", "switch_native"]) if (!usage.includes(`["${k}",`)) problems.push(`usage.html's Speed card has no row for ${k}`);
   results.push({ sport: "app", step: "Phone map says where its time goes (open, sport switch)", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: phone map says where its time goes (open, sport switch)${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
