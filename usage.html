@@ -837,6 +837,9 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     let wait = null, again = null;
     for (const f of fixes) {
       if (f.kind !== kind || !f.re.test(text)) continue;
+      // A problem on an app build older than the fixes (old: that build), only between from and upto (crash lines don't
+      // say their build): the phone needs the update, nothing more to fix (alex 2026-12-21, a tester on build 303).
+      if (f.old) { const t = Date.parse(at); if (t >= Date.parse(f.from) && t <= Date.parse(f.upto)) return { f, s: "old" }; continue; }
       if (f.waiting) { wait = wait || { f, s: "wait" }; continue; }
       // The app build of the line's own phone (iPhone and Android builds are numbered apart), else the time it went out.
       const fb = /^iOS\b/.test(os || "") ? f.ios : /^Android\b/.test(os || "") ? f.android : null;
@@ -848,14 +851,14 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     return wait || again;
   };
   const TICK = `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" style="vertical-align:-1px;margin-right:3px"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const FIXTAG = { fixed: ["good", TICK + "Fixed"], not: ["good", TICK + "Not a crash"], wait: ["", "Fix on the way"], again: ["bad", "Back after the fix"] };
+  const FIXTAG = { fixed: ["good", TICK + "Fixed"], not: ["good", TICK + "Not a crash"], wait: ["", "Fix on the way"], again: ["bad", "Back after the fix"], old: ["", "Old app build: needs the update"] };
   const fixMark = (st) => {
     const n = st.length, by = new Map();
     for (const x of st) if (x) by.set(x.s, [...(by.get(x.s) || []), x.f]);
     if (!by.size) return "";
     // Seen again after a fix: that is the news, the times it covered before don't read as fixed.
     if (by.has("again")) { by.delete("fixed"); by.delete("not"); }
-    const tags = ["again", "wait", "fixed", "not"].filter((k) => by.has(k)).map((k) => {
+    const tags = ["again", "wait", "fixed", "old", "not"].filter((k) => by.has(k)).map((k) => {
       const c = by.get(k).length, [cls, label] = FIXTAG[k];
       return `<span class="tag ${cls}" data-fix="${k}">${label}${c < n ? ` (${c} of ${n})` : ""}</span>`;
     });
