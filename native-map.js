@@ -48,7 +48,10 @@
 
   let open = false, hits = new Map(), pending = 0;
   // A sport switch timed by the native map (NativeTiming, below): when the sport was picked, and its mark not sent yet.
-  let switchAt = 0, switchWait = 0;
+  // switchN numbers the switches (a late answer is never counted for the next one); switchTaps: tap time and whether the
+  // mark went out with trails (false: the 1.5 s wait, no trail change) by number.
+  let switchAt = 0, switchWait = 0, switchN = 0;
+  const switchTaps = new Map();
   // ---------- the flat map's lines rest while the native map covers it ----------
   // Hidden under (or behind) the native map, the flat map kept redrawing its trail lines as if they were on screen: in
   // Skiing 4 screen-size line canvases, after every move, none of it seen (page test, 2026-11-27). They rest as under the
@@ -353,7 +356,7 @@
     if (!s) return;
     sentAt = performance.now();
     TrailMap.update(s).catch(forget);
-    if (switchWait) setTimeout(switchMark, 0);   // a sport switch's first trails are sent: time from here (NativeTiming)
+    if (switchWait) setTimeout(() => switchMark(true), 0);   // a sport switch's first trails are sent: time from here (NativeTiming)
   }
   const later = (ms) => { if (open) { clearTimeout(pending); pending = setTimeout(send, ms); } };
   // Trails added or taken off (a sport picked, a Layers or Key switch): sent at once, then at most every 700 ms while
@@ -741,10 +744,14 @@
   // map in 3.3 s typical, 1.3 s on Dec 7-8): the open's style loaded, first picture in, first frame and everything in
   // (fully rendered also waits for the heights and the shading), once a visit, as speed rows on the usage page; the whole
   // breakdown in alex's own usage log. A sport switch's own "drawnTimes" the same way.
-  function switchMark() {
+  function switchMark(withTrails) {
     if (!switchWait) return;
     clearTimeout(switchWait); switchWait = 0;
-    if (open && under) TrailMap.layer({ key: "timing", data: "switch" }).catch(() => {});
+    if (!open || !under) return;
+    const n = ++switchN;
+    switchTaps.set(n, { at: switchAt, trails: withTrails === true });
+    if (switchTaps.size > 4) switchTaps.delete(switchTaps.keys().next().value);
+    TrailMap.layer({ key: "timing", data: "switch:" + n }).catch(() => {});
   }
   // Short names, so the whole line fits alex's usage log (usage.js keeps 120 characters): st style loaded, ask / net1 first
   // picture asked (from the network), pic first picture in, tr the new trails in, fr first frame, all fully drawn, rd
@@ -756,10 +763,13 @@
     const n = (k) => (typeof t[k] === "number" ? t[k] : 0);
     const line = Object.keys(SHORT).filter((k) => typeof t[k] === "number").map((k) => `${SHORT[k]} ${t[k]}`).join(" ") + ` c${n("cache")} n${n("net")} x${n("err")}`;
     if (t.kind === "switch") {
-      const end = switchAt ? Date.now() - switchAt : 0;   // from the tap: the page's own sorting and sending counted too
-      switchAt = 0;
-      if (!t.late && end) row("switch_native", end);
-      if (isAdmin()) window.tfUse("view", `Native times switch${t.late ? " late" : ""} ${line}`, end);
+      const tap = switchTaps.get(t.n);
+      if (!tap) return;
+      switchTaps.delete(t.n);
+      const end = Date.now() - tap.at;   // from the tap: the page's own sorting and sending counted too
+      // A switch with no trail change waited 1.5 s for trails that never came: not a speed row (it would read as slow).
+      if (!t.late && tap.trails) row("switch_native", end);
+      if (isAdmin()) window.tfUse("view", `Native times switch${t.late ? " late" : ""}${tap.trails ? "" : " same trails"} ${line}`, end);
       return;
     }
     row("native_style", t.style); row("native_tile", t.tile); row("native_frame", t.frame); row("native_full", t.full);

@@ -133,6 +133,7 @@ public class TrailMapPlugin extends Plugin {
                     if (drawn != null) r.put("drawn", drawn.booleanValue());
                     if (Boolean.TRUE.equals(drawn)) s.timing.mark("ready");
                     r.put("times", s.timing.snapshot());   // where the time went (NativeTiming.java)
+                    s.openAnswered();
                     call.resolve(r);
                     if (ok) s.postDelayed(s::tiltIn, 150);
                     return;

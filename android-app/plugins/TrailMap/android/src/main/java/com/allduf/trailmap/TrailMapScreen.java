@@ -453,7 +453,9 @@ final class TrailMapScreen extends FrameLayout {
     private void showStyle() {
         styleAsking = true;   // until a style loads (Winter's lists can come first): a sport switch then waits for it
         if (!"winter".equals(base) || WinterTiles.shared.ready()) { setStyle(base); return; }
+        winterWait = true;
         WinterTiles.shared.loadQuick(activity, (ok) -> {
+            winterWait = false;
             if (left || !"winter".equals(base)) return;
             if (ok) { setStyle("winter"); return; }
             // The lists couldn't come (no connection, no copy kept): back to Satellite.
@@ -466,8 +468,8 @@ final class TrailMapScreen extends FrameLayout {
     // A new style has no trails: they're added again on top of it.
     private void styleLoaded(Style style) {
         if (left) return;
-        styleAsking = false;
-        timing.mark("style");
+        // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
+        if (!winterWait) { styleAsking = false; timing.mark("style"); }
         photos.clear();   // the photos' news from here on are this style's
         dashLayers.clear();
         style.addSource(new GeoJsonSource("tf-lines", lines));
@@ -536,7 +538,11 @@ final class TrailMapScreen extends FrameLayout {
     // styleAsking: a style asked for and not loaded yet (Winter's lists can come first).
     private int switchRound = 0, appliedRound = 0;
     private boolean openTiming = true, switchWaiting = false, switchStyle = false, styleAsking = false;
-    private boolean styleOk() { Style st = map == null ? null : map.getStyle(); return st != null && st.isFullyLoaded() && !styleAsking; }
+    private boolean winterWait = false;   // Skiing's Winter lists still coming (Satellite stands in)
+    private int switchId = 0;
+    private boolean styleOk() { Style st = map == null ? null : map.getStyle(); return st != null && st.isFullyLoaded() && !styleAsking && !winterWait; }
+    // The open has answered: its times were read (open()), nothing more to time until a sport switch.
+    void openAnswered() { if (openTiming) { openTiming = false; timing.stop(); } }
     // A frame: the open's first frame and its first with everything in (fully rendered, on its loaded style), or a sport
     // switch's, once its trails are on the map (and its new style, when one was loading).
     private void timedFrame(boolean fully) {
@@ -550,11 +556,15 @@ final class TrailMapScreen extends FrameLayout {
         if (!fully || !styleOk()) return;
         timing.mark("full");
         switchWaiting = false;
-        send("drawnTimes", timing.snapshot());
+        timing.stop();
+        JSObject r = timing.snapshot();
+        r.put("n", switchId);
+        send("drawnTimes", r);
     }
     // A sport switch: the page sends "timing" once it has sent the new sport's style and first trails (native-map.js
     // switchMark). "drawnTimes" comes with the first frame with all of them in, or after 10 s with what came by then (late).
-    private void timeSwitch() {
+    private void timeSwitch(int id) {
+        switchId = id;
         final int round = ++switchRound;
         openTiming = false;
         timing.start("switch");
@@ -565,8 +575,10 @@ final class TrailMapScreen extends FrameLayout {
         MAIN.postDelayed(() -> {
             if (left || destroyed || !switchWaiting || switchRound != round) return;
             switchWaiting = false;
+            timing.stop();
             JSObject r = timing.snapshot();
             r.put("late", true);
+            r.put("n", switchId);
             send("drawnTimes", r);
         }, 10000);
     }
@@ -653,7 +665,7 @@ final class TrailMapScreen extends FrameLayout {
     // ---------- the native 3D features (NativeLayers.java) ----------
     void setLayer(String key, String data) {
         if ("base".equals(key)) { setBase(data); return; }
-        if ("timing".equals(key)) { if ("switch".equals(data)) timeSwitch(); return; }   // NativeTiming.java
+        if ("timing".equals(key)) { if (data.startsWith("switch")) { int n = 0; try { n = Integer.parseInt(data.substring(Math.min(7, data.length()))); } catch (NumberFormatException ignored) {} timeSwitch(n); } return; }   // NativeTiming.java ("switch:n")
         // The page's drawn Map and Topo came (map-style.js loaded after the screen opened): shown at once if on.
         // ("" : it came with a new open() while this screen showed.)
         if ("drawn".equals(key)) { if ((data.isEmpty() || BaseStyles.setDrawn(data)) && ("osm".equals(base) || "topo".equals(base))) setStyle(base); return; }

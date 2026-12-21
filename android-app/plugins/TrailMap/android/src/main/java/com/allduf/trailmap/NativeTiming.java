@@ -17,7 +17,9 @@ import org.maplibre.android.tile.TileOperation;
 //   - a sport switch: the page sends the key "timing" with "switch" once it has sent the new sport's style and first
 //     trails (or 1.5 s after the tap with no trail change), and the map sends "drawnTimes" { kind: "switch", style (when
 //     a new style was still loading), trails (those trails on the map), frame, full, cache, net, err } with the first
-//     frame with all of it in, or after 10 s with late: true. The page counts the switch from the tap.
+//     frame with all of it in, or after 10 s with late: true. The page counts the switch from the tap. "switch:n" numbers
+//     it (n comes back), so a late answer is never counted for the next switch. "Those trails" are what the page had
+//     sent by then: trails still coming from the network after that are not waited for.
 // Only timings: nothing on the map changes. This entry tells the page this build can (TrailMap.features has "timing");
 // the screen takes the key itself (TrailMapScreen.setLayer). Same as the iPhone's NativeTiming.swift.
 final class NativeTiming implements NativeLayer {
@@ -32,13 +34,16 @@ final class NativeTiming implements NativeLayer {
         private final Map<String, Integer> marks = new HashMap<>();
         private int cache = 0, net = 0, err = 0;
         private String kind = "open";
+        private boolean active = true;   // false once nobody reads the times (stop): tile news no longer counted
         synchronized String kind() { return kind; }
-        synchronized void start(String k, long at) { kind = k; t0 = at; marks.clear(); cache = net = err = 0; }
+        synchronized void start(String k, long at) { kind = k; t0 = at; marks.clear(); cache = net = err = 0; active = true; }
+        synchronized void stop() { active = false; }
         synchronized void start(String k) { start(k, SystemClock.elapsedRealtime()); }
         private int ms() { return (int) (SystemClock.elapsedRealtime() - t0); }
         synchronized void mark(String name) { if (!marks.containsKey(name)) marks.put(name, ms()); }
         synchronized boolean has(String name) { return marks.containsKey(name); }
         synchronized void tile(TileOperation op) {
+            if (!active) return;
             if (op == TileOperation.RequestedFromCache) mark("ask");
             else if (op == TileOperation.RequestedFromNetwork) { mark("ask"); mark("askNet"); }
             else if (op == TileOperation.LoadFromCache) { mark("tile"); cache++; }

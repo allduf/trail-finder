@@ -12,7 +12,9 @@ import QuartzCore
 //   - a sport switch: the page sends the key "timing" with "switch" once it has sent the new sport's style and first
 //     trails (or 1.5 s after the tap with no trail change), and the map sends "drawnTimes" { kind: "switch", style (when
 //     a new style was still loading), trails (those trails on the map), frame, full, cache, net, err } with the first
-//     frame with all of it in, or after 10 s with late: true. The page counts the switch from the tap.
+//     frame with all of it in, or after 10 s with late: true. The page counts the switch from the tap. "switch:n" numbers
+//     it (n comes back), so a late answer is never counted for the next switch. "Those trails" are what the page had
+//     sent by then: trails still coming from the network after that are not waited for.
 // Only timings: nothing on the map changes. This entry tells the page this build can (TrailMap.features has "timing");
 // the screen takes the key itself (TrailMapScreen.setLayer). Same as Android's NativeTiming.java.
 final class NativeTiming: NativeLayer {
@@ -28,17 +30,20 @@ final class NativeTiming: NativeLayer {
         private var marks: [String: Int] = [:]
         private var counts: [String: Int] = ["cache": 0, "net": 0, "err": 0]
         private var kindNow = "open"
+        private var active = true   // false once nobody reads the times (stop): tile news no longer counted
         var kind: String { lock.lock(); defer { lock.unlock() }; return kindNow }
         func start(_ k: String, at t: CFTimeInterval = CACurrentMediaTime()) {
-            lock.lock(); kindNow = k; t0 = t; marks = [:]; counts = ["cache": 0, "net": 0, "err": 0]; lock.unlock()
+            lock.lock(); kindNow = k; t0 = t; marks = [:]; counts = ["cache": 0, "net": 0, "err": 0]; active = true; lock.unlock()
         }
+        func stop() { lock.lock(); active = false; lock.unlock() }
         func mark(_ name: String) {
             lock.lock(); if marks[name] == nil { marks[name] = Int((CACurrentMediaTime() - t0) * 1000) }; lock.unlock()
         }
         func has(_ name: String) -> Bool { lock.lock(); defer { lock.unlock() }; return marks[name] != nil }
         func tile(_ op: MLNTileOperation) {
-            let ms = Int((CACurrentMediaTime() - t0) * 1000)
             lock.lock(); defer { lock.unlock() }
+            guard active else { return }
+            let ms = Int((CACurrentMediaTime() - t0) * 1000)
             switch op {
             case .requestedFromCache: if marks["ask"] == nil { marks["ask"] = ms }
             case .requestedFromNetwork:
