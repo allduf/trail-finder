@@ -9,9 +9,10 @@ import QuartzCore
 //     first frame drawn), full (the first frame with everything in: MapLibre's fully rendered, which also waits for the
 //     heights and the shading), ready (the open answered as drawn); cache / net / err: pictures in from the phone's
 //     cache, from the network, failed, until then.
-//   - a sport switch: the page sends the key "timing" with "switch" right before the new sport's style and trails, and the
-//     map sends "drawnTimes" { kind: "switch", style (only when the style changed), trails (the new trails in), frame,
-//     full, cache, net, err } once the new trails are fully drawn, or after 10 s with late: true.
+//   - a sport switch: the page sends the key "timing" with "switch" once it has sent the new sport's style and first
+//     trails (or 1.5 s after the tap with no trail change), and the map sends "drawnTimes" { kind: "switch", style (when
+//     a new style was still loading), trails (those trails on the map), frame, full, cache, net, err } with the first
+//     frame with all of it in, or after 10 s with late: true. The page counts the switch from the tap.
 // Only timings: nothing on the map changes. This entry tells the page this build can (TrailMap.features has "timing");
 // the screen takes the key itself (TrailMapScreen.setLayer). Same as Android's NativeTiming.java.
 final class NativeTiming: NativeLayer {

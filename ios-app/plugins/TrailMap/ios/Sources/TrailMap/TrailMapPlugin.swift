@@ -291,7 +291,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     private(set) var framesDrawn = 0
     // Where the time goes before the map is drawn, at open and after a sport switch (NativeTiming.swift).
     let timing = NativeTiming.Clock()
-    private var switchRound = 0, switchWaiting = false, switchStyle = false
+    // openTiming: the open's frame and full still to come; switchWaiting: a sport switch's (with switchStyle: its new
+    // style still loading when it started). appliedRound: the newest trails sent are on the map (setTrails).
+    private var openTiming = true, switchRound = 0, switchWaiting = false, switchStyle = false, appliedRound = 0, styleAsking = false
     // Low Power Mode on. The iPhone simulator has none: the "Low power 3D" test (.github/workflows/low-power.yml) starts
     // the simulator's app with TF_TEST_LOW_POWER=1 to take this path, and TF_TEST_NO_DRAW=1 to stand in for a map that
     // draws nothing (black over the map, no frame counted), as alex's iPhone did 2026-11-27. Simulator builds only:
@@ -679,10 +681,10 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         guard k != base, styles.contains(where: { $0.key == k }) else { return }
         base = k
         styleBtn.configuration?.title = styleTitle()
-        if switchWaiting { switchStyle = true }
         showStyle()
     }
     private func showStyle() {
+        styleAsking = true   // until a style loads (Winter's lists can come first): a sport switch then waits for it
         guard base == "winter", !WinterTiles.shared.ready else { if base == "winter" { waitWinter = false }; styleReady = false; map.styleURL = styleURL(base); return }
         WinterTiles.shared.loadQuick { [weak self] ok in
             guard let self = self, !self.left, self.base == "winter" else { return }
@@ -830,6 +832,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // A new style has no trails: they're added again on top of it.
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         styleReady = true
+        styleAsking = false
         timing.mark("style")
         photos = [:]   // the photos' news from here on are this style's
         dashLayers = []
@@ -1025,7 +1028,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
         if TrailMapScreen.testNoDraw { return }
         framesDrawn += 1
-        if framesDrawn == 1 || switchWaiting { if timing.kind == "open" || timing.has("trails") { timing.mark("frame") } }
+        if openTiming || switchWaiting { timedFrame(fullyRendered) }
     }
     // The map's own photos (the base styles' picture sources): each one's last news, by "source/z/x/y" (true: its picture
     // came, false: its download failed), since the style last loaded. alex's iPhone on LTE, 2026-12-01 4:24 and 4:36 PM:
@@ -1054,7 +1057,6 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // Failed ones and none come: a blank map, whatever MapLibre says.
     private var noPhoto: Bool { photos.values.contains(false) && !photos.values.contains(true) }
     func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
-        if fullyRendered && styleReady { timedFull() }
         guard fullyRendered, styleReady, !(waitWinter && base == "winter"), onReady != nil else { return }
         // One turn of the main queue first: the tile news sent from another thread is in by then.
         DispatchQueue.main.async { [weak self] in
@@ -1077,22 +1079,32 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         }
     }
 
-    // Everything in: the open's "full", or a sport switch's (its new trails in, on its new style when it asked for one).
-    private func timedFull() {
-        if timing.kind == "open" { timing.mark("full"); return }
+    // A frame: the open's first frame and its first with everything in (fully rendered, on its loaded style), or a sport
+    // switch's, once its trails are on the map (and its new style, when one was loading).
+    private func timedFrame(_ fully: Bool) {
+        if openTiming {
+            timing.mark("frame")
+            if fully && styleReady { timing.mark("full"); openTiming = false }
+            return
+        }
         guard switchWaiting, timing.has("trails"), !switchStyle || timing.has("style") else { return }
+        timing.mark("frame")
+        guard fully && styleReady else { return }
         timing.mark("full")
         switchWaiting = false
         onEvent?("drawnTimes", timing.snapshot())
     }
-    // A sport switch starts (the page sends "timing" right before the new sport's style and trails): "drawnTimes" once
-    // its trails are fully drawn, or after 10 s with what came by then (late).
+    // A sport switch: the page sends "timing" once it has sent the new sport's style and first trails (native-map.js
+    // switchMark). "drawnTimes" comes with the first frame with all of them in, or after 10 s with what came by then (late).
     private func timeSwitch() {
         switchRound += 1
         let round = switchRound
+        openTiming = false
         timing.start("switch")
         switchWaiting = true
-        switchStyle = false
+        switchStyle = !styleReady || styleAsking
+        if appliedRound == parseRound { timing.mark("trails") }   // nothing still being read: the trails sent are in
+        if isViewLoaded { map.triggerRepaint() }   // a frame, even when nothing changed
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let s = self, !s.left, s.switchWaiting, s.switchRound == round else { return }
             s.switchWaiting = false
@@ -1218,6 +1230,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 guard round == self.parseRound else { return }
                 self.lineShape = l
                 self.dotShape = d
+                self.appliedRound = round
                 if self.switchWaiting { self.timing.mark("trails") }
                 self.dashKeys = dashes.split(separator: "|").map(String.init)
                 guard let style = self.readyStyle else { return }

@@ -47,6 +47,8 @@
   document.head.append(css);
 
   let open = false, hits = new Map(), pending = 0;
+  // A sport switch timed by the native map (NativeTiming, below): when the sport was picked, and its mark not sent yet.
+  let switchAt = 0, switchWait = 0;
   // ---------- the flat map's lines rest while the native map covers it ----------
   // Hidden under (or behind) the native map, the flat map kept redrawing its trail lines as if they were on screen: in
   // Skiing 4 screen-size line canvases, after every move, none of it seen (page test, 2026-11-27). They rest as under the
@@ -351,6 +353,7 @@
     if (!s) return;
     sentAt = performance.now();
     TrailMap.update(s).catch(forget);
+    if (switchWait) setTimeout(switchMark, 0);   // a sport switch's first trails are sent: time from here (NativeTiming)
   }
   const later = (ms) => { if (open) { clearTimeout(pending); pending = setTimeout(send, ms); } };
   // Trails added or taken off (a sport picked, a Layers or Key switch): sent at once, then at most every 700 ms while
@@ -722,8 +725,9 @@
   window.addEventListener("tf:sport", () => {
     sportBase = true;
     if (!under || !open) return;
-    // Builds that time it (NativeTiming): the new sport's map drawn, sent back as "drawnTimes" (below).
-    if (nativeKeys && nativeKeys.has("timing")) { switchAt = Date.now(); TrailMap.layer({ key: "timing", data: "switch" }).catch(() => {}); }
+    // Builds that time it (NativeTiming): once the new sport's style and first trails are sent (or 1.5 s with no trail
+    // change), the native map says when it has drawn them all, as "drawnTimes" (below).
+    if (nativeKeys && nativeKeys.has("timing")) { switchAt = Date.now(); clearTimeout(switchWait); switchWait = setTimeout(switchMark, 1500); }
     setTimeout(() => {
       sendBase();
     }, 0);
@@ -737,19 +741,29 @@
   // map in 3.3 s typical, 1.3 s on Dec 7-8): the open's style loaded, first picture in, first frame and everything in
   // (fully rendered also waits for the heights and the shading), once a visit, as speed rows on the usage page; the whole
   // breakdown in alex's own usage log. A sport switch's own "drawnTimes" the same way.
-  let switchAt = 0;
+  function switchMark() {
+    if (!switchWait) return;
+    clearTimeout(switchWait); switchWait = 0;
+    if (open && under) TrailMap.layer({ key: "timing", data: "switch" }).catch(() => {});
+  }
+  // Short names, so the whole line fits alex's usage log (usage.js keeps 120 characters): st style loaded, ask / net1 first
+  // picture asked (from the network), pic first picture in, tr the new trails in, fr first frame, all fully drawn, rd
+  // answered; c / n / x pictures from the phone's cache, the network, failed.
+  const SHORT = { style: "st", ask: "ask", askNet: "net1", tile: "pic", trails: "tr", frame: "fr", full: "all", ready: "rd" };
   const nativeTimes = (t, total) => {
     if (!t || typeof t !== "object" || !window.tfUse) return;
     const row = (k, v) => { if (typeof v === "number" && v >= 0 && v < 60000) window.tfUse("speed", k, v); };
-    const line = ["style", "ask", "askNet", "tile", "trails", "frame", "full", "ready"].filter((k) => typeof t[k] === "number").map((k) => `${k} ${t[k]}`).join(" · ");
     const n = (k) => (typeof t[k] === "number" ? t[k] : 0);
+    const line = Object.keys(SHORT).filter((k) => typeof t[k] === "number").map((k) => `${SHORT[k]} ${t[k]}`).join(" ") + ` c${n("cache")} n${n("net")} x${n("err")}`;
     if (t.kind === "switch") {
-      if (!t.late) row("switch_native", t.full);
-      if (isAdmin()) window.tfUse("view", `Native map times · sport switch${t.late ? " · not all in after 10 s" : ""} · ${line} · cache ${n("cache")} · net ${n("net")} · failed ${n("err")}`, switchAt ? Date.now() - switchAt : 0);
+      const end = switchAt ? Date.now() - switchAt : 0;   // from the tap: the page's own sorting and sending counted too
+      switchAt = 0;
+      if (!t.late && end) row("switch_native", end);
+      if (isAdmin()) window.tfUse("view", `Native times switch${t.late ? " late" : ""} ${line}`, end);
       return;
     }
     row("native_style", t.style); row("native_tile", t.tile); row("native_frame", t.frame); row("native_full", t.full);
-    if (isAdmin()) window.tfUse("view", `Native map times · open · ${line} · cache ${n("cache")} · net ${n("net")} · failed ${n("err")}`, total);
+    if (isAdmin()) window.tfUse("view", `Native times open ${line}`, total);
   };
   TrailMap.addListener("drawnTimes", (e) => nativeTimes(e, 0));
   let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map was opened in Skiing (has Winter)

@@ -349,7 +349,7 @@ final class TrailMapScreen extends FrameLayout {
         mapView.addOnDidFinishRenderingFrameListener((fully, frameEncodingTime, frameRenderingTime) -> {
             if (testNoDraw) return;
             framesDrawn++;
-            if ((framesDrawn == 1 || switchWaiting) && ("open".equals(timing.kind()) || timing.has("trails"))) timing.mark("frame");
+            if (openTiming || switchWaiting) timedFrame(fully);
         });
         // The photos' last news, by tile (as TrailMapPlugin.swift, alex's iPhone on LTE 2026-12-01: a white Winter map that
         // said it had drawn): while the open waits for its first drawing, a map fully drawn with photos failed and none
@@ -375,7 +375,6 @@ final class TrailMapScreen extends FrameLayout {
             else MAIN.post(() -> photos.put(k, came));
         });
         mapView.addOnDidFinishRenderingMapListener((fully) -> {
-            if (fully && map.getStyle() != null && map.getStyle().isFullyLoaded()) timedFull();
             if (!fully || onReady == null) return;
             // One turn of the main thread first: tile news posted from another thread is in by then.
             MAIN.post(() -> {
@@ -438,6 +437,7 @@ final class TrailMapScreen extends FrameLayout {
 
     private void setStyle(String key) {
         if (map == null) return;
+        styleAsking = true;
         Style.Builder b = "vector".equals(key) ? new Style.Builder().fromUri("https://tiles.openfreemap.org/styles/liberty")
             : new Style.Builder().fromJson(threeD ? BaseStyles.threeD(key, esri, fr) : BaseStyles.flat(key, esri));
         map.setStyle(b, this::styleLoaded);
@@ -451,6 +451,7 @@ final class TrailMapScreen extends FrameLayout {
     private boolean photoRetrying = false;
 
     private void showStyle() {
+        styleAsking = true;   // until a style loads (Winter's lists can come first): a sport switch then waits for it
         if (!"winter".equals(base) || WinterTiles.shared.ready()) { setStyle(base); return; }
         WinterTiles.shared.loadQuick(activity, (ok) -> {
             if (left || !"winter".equals(base)) return;
@@ -465,6 +466,7 @@ final class TrailMapScreen extends FrameLayout {
     // A new style has no trails: they're added again on top of it.
     private void styleLoaded(Style style) {
         if (left) return;
+        styleAsking = false;
         timing.mark("style");
         photos.clear();   // the photos' news from here on are this style's
         dashLayers.clear();
@@ -529,23 +531,37 @@ final class TrailMapScreen extends FrameLayout {
     int framesDrawn = 0;
     // Where the time goes before the map is drawn, at open and after a sport switch (NativeTiming.java).
     final NativeTiming.Clock timing = new NativeTiming.Clock();
-    private int switchRound = 0;
-    private boolean switchWaiting = false, switchStyle = false;
-    // Everything in: the open's "full", or a sport switch's (its new trails in, on its new style when it asked for one).
-    private void timedFull() {
-        if ("open".equals(timing.kind())) { timing.mark("full"); return; }
+    // openTiming: the open's frame and full still to come; switchWaiting: a sport switch's (with switchStyle: its new
+    // style still loading when it started). appliedRound: the newest trails sent are on the map (setTrails).
+    // styleAsking: a style asked for and not loaded yet (Winter's lists can come first).
+    private int switchRound = 0, appliedRound = 0;
+    private boolean openTiming = true, switchWaiting = false, switchStyle = false, styleAsking = false;
+    private boolean styleOk() { Style st = map == null ? null : map.getStyle(); return st != null && st.isFullyLoaded() && !styleAsking; }
+    // A frame: the open's first frame and its first with everything in (fully rendered, on its loaded style), or a sport
+    // switch's, once its trails are on the map (and its new style, when one was loading).
+    private void timedFrame(boolean fully) {
+        if (openTiming) {
+            timing.mark("frame");
+            if (fully && styleOk()) { timing.mark("full"); openTiming = false; }
+            return;
+        }
         if (!switchWaiting || !timing.has("trails") || (switchStyle && !timing.has("style"))) return;
+        timing.mark("frame");
+        if (!fully || !styleOk()) return;
         timing.mark("full");
         switchWaiting = false;
         send("drawnTimes", timing.snapshot());
     }
-    // A sport switch starts (the page sends "timing" right before the new sport's style and trails): "drawnTimes" once
-    // its trails are fully drawn, or after 10 s with what came by then (late).
+    // A sport switch: the page sends "timing" once it has sent the new sport's style and first trails (native-map.js
+    // switchMark). "drawnTimes" comes with the first frame with all of them in, or after 10 s with what came by then (late).
     private void timeSwitch() {
         final int round = ++switchRound;
+        openTiming = false;
         timing.start("switch");
         switchWaiting = true;
-        switchStyle = false;
+        switchStyle = !styleOk();
+        if (appliedRound == trailRound) timing.mark("trails");   // nothing still being worked out: the trails sent are in
+        if (map != null) map.triggerRepaint();   // a frame, even when nothing changed
         MAIN.postDelayed(() -> {
             if (left || destroyed || !switchWaiting || switchRound != round) return;
             switchWaiting = false;
@@ -616,9 +632,9 @@ final class TrailMapScreen extends FrameLayout {
     private final NativeTrailDiff.Store store = new NativeTrailDiff.Store();
     private int trailRound = 0;
     void setTrails(NativeTrailDiff.Sent t) {
-        if (!t.diff) { store.forget(); trailRound++; setData(t.lines, t.dots, t.dashes); return; }
+        if (!t.diff) { store.forget(); appliedRound = ++trailRound; setData(t.lines, t.dots, t.dashes); return; }
         int round = ++trailRound;
-        store.apply(t, (lines, dots) -> activity.runOnUiThread(() -> { if (round == trailRound && !left) setData(lines, dots, t.dashes); }));
+        store.apply(t, (lines, dots) -> activity.runOnUiThread(() -> { if (round == trailRound && !left) { appliedRound = round; setData(lines, dots, t.dashes); } }));
     }
     private void setData(String lines, String dots, String dashes) {
         this.lines = lines == null || lines.isEmpty() ? EMPTY : lines;
@@ -852,7 +868,6 @@ final class TrailMapScreen extends FrameLayout {
         if (!known) return;
         base = k;
         styleBtn.setText(styleTitle());
-        if (switchWaiting) switchStyle = true;
         showStyle();
     }
 
