@@ -37,6 +37,7 @@
     "A climb to the top of Three Blind Mice (Penticton)": "Une montée jusqu'au sommet de Three Blind Mice (Penticton)",
     "A climb toward the top of Switchback (Hartland, Victoria)": "Une montée vers le haut de Switchback (Hartland, Victoria)",
     "A climbing trail (Rockwood Park, Saint John)": "Un sentier de montée (parc Rockwood, Saint John)",
+    "A climbing trail (Squamish)": "Un sentier de montée (Squamish)",
     "A climbing trail (Whistler)": "Un sentier de montée (Whistler)",
     "A climbing trail (Woolastook, near Fredericton)": "Un sentier de montée (Woolastook, près de Fredericton)",
     "A climbing trail for bikes up to Hidden Valley (Cypress Hills Provincial Park)": "Un sentier de montée pour vélos jusqu'à Hidden Valley (parc provincial Cypress Hills)",
