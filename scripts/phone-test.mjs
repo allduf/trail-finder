@@ -5097,10 +5097,11 @@ async function photoFailCheck() {
 // map shows them; native-map.js sends faded lines on "trailfocus". Fails without the fix (no trailArrows, no fade).
 async function nativeArrowsFadeCheck() {
   const problems = [];
-  const [nav, tools, page] = await Promise.all(["navigate.js", "native-tools.js", "native-map.js"].map((f) => readFile(join(root, f), "utf8")));
-  if (!/tfToolLayers = window\.tfToolLayers \|\| \{\}\)\.trailArrows = \[arrows\]/.test(nav)) problems.push("navigate.js must hand the trails' one-way arrows to native 3D (tfToolLayers.trailArrows)");
-  if (!/k === "trailArrows" && noTrailArrows/.test(tools)) problems.push("native-tools.js must leave the trails' arrows out where the flat map hides them (Hunting, Fishing, Adventure moto)");
-  if (!/map\.on\("trailfocus", sendFocus\)/.test(page) || !/props\.fz = 1/.test(page) || !/key: "focus"/.test(page)) problems.push("native-map.js must mark the trails that fade (fz) and tell native 3D when a trail's card opens and closes (focus)");
+  // (spaces left out: the phone test runs on the trimmed copy of the site's scripts, scripts/trim-site.mjs)
+  const [nav, tools, page] = (await Promise.all(["navigate.js", "native-tools.js", "native-map.js"].map((f) => readFile(join(root, f), "utf8")))).map((t) => t.replace(/\s+/g, ""));
+  if (!/tfToolLayers=window\.tfToolLayers\|\|\{\}\)\.trailArrows=\[arrows\]/.test(nav)) problems.push("navigate.js must hand the trails' one-way arrows to native 3D (tfToolLayers.trailArrows)");
+  if (!/k==="trailArrows"&&noTrailArrows/.test(tools)) problems.push("native-tools.js must leave the trails' arrows out where the flat map hides them (Hunting, Fishing, Adventure moto)");
+  if (!/map\.on\("trailfocus",sendFocus\)/.test(page) || !/props\.fz=1/.test(page) || !/key:"focus"/.test(page)) problems.push("native-map.js must mark the trails that fade (fz) and tell native 3D when a trail's card opens and closes (focus)");
   const [il, al, is, as] = await Promise.all([join(APP_DIRS.ios, "NativeLayers.swift"), join(APP_DIRS.android, "NativeLayers.java"), join(APP_DIRS.ios, "TrailMapPlugin.swift"), join(APP_DIRS.android, "TrailMapScreen.java")].map((f) => readFile(join(root, f), "utf8")));
   if (!/\{ NativeFocus\(\) \}/.test(il) || !/NativeFocus::new/.test(al)) problems.push("NativeFocus must be listed on both apps (NativeLayers)");
   for (const [who, t] of [["iPhone", is], ["Android", as]]) if (!/func applyFocus|void applyFocus/.test(t) || !/"fz"/.test(t) || !/0\.6/.test(t)) problems.push(`${who}: the native map must fade the marked trails to 0.6 while a card is open (applyFocus)`);
@@ -5112,14 +5113,14 @@ async function nativeTimingCheck() {
   const read = (d, f) => readFile(join(root, d, f), "utf8").catch(() => "");
   const [il, al, ip, as, ap, page, usage] = await Promise.all([read(APP_DIRS.ios, "NativeLayers.swift"), read(APP_DIRS.android, "NativeLayers.java"),
     read(APP_DIRS.ios, "TrailMapPlugin.swift"), read(APP_DIRS.android, "TrailMapScreen.java"), read(APP_DIRS.android, "TrailMapPlugin.java"),
-    readFile(join(root, "native-map.js"), "utf8"), readFile(join(root, "usage.html"), "utf8")]);
+    readFile(join(root, "native-map.js"), "utf8").then((t) => t.replace(/\s+/g, "")), readFile(join(root, "usage.html"), "utf8").then((t) => t.replace(/\s+/g, ""))]);   // (spaces out: the trimmed site copy)
   if (!/\{ NativeTiming\(\) \}/.test(il) || !/NativeTiming::new/.test(al)) problems.push("NativeTiming must be listed on both apps (NativeLayers), so the page knows the build times its map");
   for (const [who, t, ans] of [["iPhone", ip, ip], ["Android", as, ap]]) {
     if (!/timing\.tile\(/.test(t) || !/timing\.mark\("style"\)/.test(t) || !/timing\.mark\("frame"\)/.test(t) || !/timing\.mark\("full"\)/.test(t)) problems.push(`${who}: the map must time its style, pictures, first frame and fully drawn`);
     if (!/"drawnTimes"/.test(t) || !/timing\.mark\("trails"\)/.test(t)) problems.push(`${who}: a sport switch must send "drawnTimes" once its trails are drawn`);
     if (!/\["times"\]|put\("times"/.test(ans)) problems.push(`${who}: open() must answer with its times`);
   }
-  if (!/nativeTimes\(r\.times/.test(page) || !/addListener\("drawnTimes"/.test(page) || !/key: "timing", data: "switch:" \+ n/.test(page)) problems.push("native-map.js must send the open's and a sport switch's native times to the usage page");
+  if (!/nativeTimes\(r\.times/.test(page) || !/addListener\("drawnTimes"/.test(page) || !/key:"timing",data:"switch:"\+n/.test(page)) problems.push("native-map.js must send the open's and a sport switch's native times to the usage page");
   for (const k of ["native_style", "native_tile", "native_frame", "native_full", "switch_native"]) if (!usage.includes(`["${k}",`)) problems.push(`usage.html's Speed card has no row for ${k}`);
   results.push({ sport: "app", step: "Phone map says where its time goes (open, sport switch)", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: phone map says where its time goes (open, sport switch)${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
