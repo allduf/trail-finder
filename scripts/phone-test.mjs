@@ -5100,7 +5100,10 @@ async function nativeArrowsFadeCheck() {
   const [nav, tools, page] = await Promise.all(["navigate.js", "native-tools.js", "native-map.js"].map((f) => readFile(join(root, f), "utf8")));
   if (!/tfToolLayers = window\.tfToolLayers \|\| \{\}\)\.trailArrows = \[arrows\]/.test(nav)) problems.push("navigate.js must hand the trails' one-way arrows to native 3D (tfToolLayers.trailArrows)");
   if (!/k === "trailArrows" && noTrailArrows/.test(tools)) problems.push("native-tools.js must leave the trails' arrows out where the flat map hides them (Hunting, Fishing, Adventure moto)");
-  if (!/map\.on\("trailfocus"/.test(page) || !/\* fade : 0/.test(page) || !/allTrails\|boxTrails/.test(page)) problems.push("native-map.js must fade the other trails (0.6) while a trail's card is open, and send again on trailfocus");
+  if (!/map\.on\("trailfocus", sendFocus\)/.test(page) || !/props\.fz = 1/.test(page) || !/key: "focus"/.test(page)) problems.push("native-map.js must mark the trails that fade (fz) and tell native 3D when a trail's card opens and closes (focus)");
+  const [il, al, is, as] = await Promise.all([join(APP_DIRS.ios, "NativeLayers.swift"), join(APP_DIRS.android, "NativeLayers.java"), join(APP_DIRS.ios, "TrailMapPlugin.swift"), join(APP_DIRS.android, "TrailMapScreen.java")].map((f) => readFile(join(root, f), "utf8")));
+  if (!/\{ NativeFocus\(\) \}/.test(il) || !/NativeFocus::new/.test(al)) problems.push("NativeFocus must be listed on both apps (NativeLayers)");
+  for (const [who, t] of [["iPhone", is], ["Android", as]]) if (!/func applyFocus|void applyFocus/.test(t) || !/"fz"/.test(t) || !/0\.6/.test(t)) problems.push(`${who}: the native map must fade the marked trails to 0.6 while a card is open (applyFocus)`);
   results.push({ sport: "app", step: "Native 3D one-way arrows and faded trails with a card open", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: native 3D one-way arrows and faded trails with a card open${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }

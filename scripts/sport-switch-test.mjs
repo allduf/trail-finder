@@ -325,7 +325,7 @@ function nativeLook() {
     // words, answers and tools of the screen itself, not the sport's; "drawn" is the page's Map and Topo style
     // (map-style.js), the same in every sport and sent once it has loaded, so it stays on whatever sport comes next;
     // "timing" is a sport switch's timing mark (NativeTiming), sent only on a switch and drawing nothing
-    if (/^(fingers|search|flyover|offline|under|tools|drawn|timing)$/.test(k)) continue;
+    if (/^(fingers|search|flyover|offline|under|tools|drawn|timing|focus)$/.test(k)) continue;
     const j = parse(d);
     layers[k] = j && typeof j === "object" ? (some(j) ? "something" : "nothing") : d && String(d).length ? "something" : "nothing";
   }

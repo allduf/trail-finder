@@ -1163,11 +1163,28 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             }
             style.insertLayer(l, below: dots)
         }
+        if focusFade { applyFocus() }
+    }
+    // A trail's card open on the page: the lines it marks (fz: 1) at 0.6 of their opacity, their fills and names too, as
+    // the flat map fades its trail panes (NativeFocus.swift). Off: as sent.
+    private var focusFade = false
+    private func faded(_ base: Any) -> NSExpression {
+        NSExpression(mglJSONObject: focusFade ? ["*", base, ["case", ["==", ["get", "fz"], 1], 0.6, 1]] : base)
+    }
+    private func applyFocus() {
+        guard let style = readyStyle else { return }
+        (style.layer(withIdentifier: "tf-fill") as? MLNFillStyleLayer)?.fillOpacity = faded(["get", "fa"])
+        (style.layer(withIdentifier: "tf-names") as? MLNSymbolStyleLayer)?.textOpacity = faded(["get", "o"])
+        for id in ["tf-line"] + dashLayers { (style.layer(withIdentifier: id) as? MLNLineStyleLayer)?.lineOpacity = faded(["get", "o"]) }
+        for id in dashLayers where id.hasPrefix("tf-dash:") {
+            (style.layer(withIdentifier: "tf-band:" + id.dropFirst(8)) as? MLNLineStyleLayer)?.lineOpacity = faded(["*", ["get", "o"], 0.55])
+        }
     }
 
     // ---------- the native 3D features (NativeLayers.swift) ----------
     func setLayer(_ key: String, _ data: String) {
         if key == "base" { setBase(data); return }
+        if key == "focus" { let on = data == "1"; if on != focusFade { focusFade = on; applyFocus() }; return }   // NativeFocus.swift
         if key == "timing" { if data.hasPrefix("switch") { timeSwitch(Int(data.dropFirst(7)) ?? 0) }; return }   // NativeTiming.swift ("switch:n")
         // The page's drawn Map and Topo came (map-style.js loaded after the screen opened): shown at once if on.
         // ("" : it came with a new open() while this screen showed.)

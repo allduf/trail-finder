@@ -59,6 +59,7 @@ import org.maplibre.android.maps.Style;
 import org.maplibre.android.maps.TerrainLoadMode;
 import org.maplibre.android.style.layers.CircleLayer;
 import org.maplibre.android.style.layers.FillLayer;
+import org.maplibre.android.style.expressions.Expression;
 import org.maplibre.android.style.layers.Layer;
 import org.maplibre.android.style.layers.LineLayer;
 import org.maplibre.android.style.layers.Property;
@@ -635,6 +636,29 @@ final class TrailMapScreen extends FrameLayout {
             }
             style.addLayerBelow(l, "tf-dots");
         }
+        if (focusFade) applyFocus(style);
+    }
+    // A trail's card open on the page: the lines it marks (fz: 1) at 0.6 of their opacity, their fills and names too, as
+    // the flat map fades its trail panes (NativeFocus.java). Off: as sent.
+    private boolean focusFade = false;
+    private Expression faded(Expression base) {
+        return focusFade ? product(base, Expression.switchCase(eq(get("fz"), literal(1)), literal(0.6f), literal(1f))) : base;
+    }
+    private void applyFocus(Style style) {
+        if (style == null || !style.isFullyLoaded()) return;
+        Layer f = style.getLayer("tf-fill");
+        if (f != null) f.setProperties(PropertyFactory.fillOpacity(faded(get("fa"))));
+        Layer n = style.getLayer("tf-names");
+        if (n != null) n.setProperties(PropertyFactory.textOpacity(faded(get("o"))));
+        List<String> ids = new ArrayList<>();
+        ids.add("tf-line");
+        ids.addAll(dashLayers);
+        for (String id : ids) { Layer l = style.getLayer(id); if (l != null) l.setProperties(PropertyFactory.lineOpacity(faded(get("o")))); }
+        for (String id : dashLayers) {
+            if (!id.startsWith("tf-dash:")) continue;
+            Layer b = style.getLayer("tf-band:" + id.substring(8));
+            if (b != null) b.setProperties(PropertyFactory.lineOpacity(faded(product(get("o"), literal(0.55f)))));
+        }
     }
 
     // ---------- the trails ----------
@@ -665,6 +689,7 @@ final class TrailMapScreen extends FrameLayout {
     // ---------- the native 3D features (NativeLayers.java) ----------
     void setLayer(String key, String data) {
         if ("base".equals(key)) { setBase(data); return; }
+        if ("focus".equals(key)) { boolean on = "1".equals(data); if (on != focusFade) { focusFade = on; applyFocus(map == null ? null : map.getStyle()); } return; }   // NativeFocus.java
         if ("timing".equals(key)) { if (data.startsWith("switch")) { int n = 0; try { n = Integer.parseInt(data.substring(Math.min(7, data.length()))); } catch (NumberFormatException ignored) {} timeSwitch(n); } return; }   // NativeTiming.java ("switch:n")
         // The page's drawn Map and Topo came (map-style.js loaded after the screen opened): shown at once if on.
         // ("" : it came with a new open() while this screen showed.)

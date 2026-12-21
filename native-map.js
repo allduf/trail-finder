@@ -239,26 +239,35 @@
   const airShown = (z) => (window.tfLiftAirShown ? !!window.tfLiftAirShown(z) : true);
   // A trail's card is open: the other trail lines fade, as on the flat map (index.html .trail-focus: its trail panes at
   // 0.6) and the web 3D map (map3d.js faded). alex 2026-12-21 ("Both", MTB bug hunt E9: native 3D kept them full).
+  // The lines that fade carry fz: 1 (always, so nothing is sent again), and builds with "focus" (NativeFocus) get only
+  // on / off and fade them themselves. Older builds keep them full, as before.
   const focusOn = () => map.getContainer().classList.contains("trail-focus");
   const fadesOf = (l) => /^(allTrails|boxTrails)$/.test((l.options.renderer && l.options.renderer.options.pane) || l.options.pane || "");
-  map.on("trailfocus", () => soon());
+  let focusSent = false;
+  const sendFocus = () => {
+    const on = open && focusOn();
+    if (on === focusSent || !nativeKeys || !nativeKeys.has("focus")) return;
+    focusSent = on;
+    TrailMap.layer({ key: "focus", data: on ? "1" : "0" }).catch(() => {});
+  };
+  map.on("trailfocus", sendFocus);
   function featureOf(l, tap) {
     const o = l.options, dot = l instanceof L.CircleMarker, lb = dot ? "" : label(l);
-    const fade = !dot && focusOn() && fadesOf(l) ? 0.6 : 1;
     const t = l.getTooltip && l.getTooltip(), tip = t ? t.getContent() : null;
     const geo = dot ? l.getLatLng() : l.getLatLngs();
-    const look = [L.stamp(l), open3d, fade, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11 && airShown(o.air3d), tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
+    const look = [L.stamp(l), open3d, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11 && airShown(o.air3d), tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
       dot ? l.getRadius() + "," + geo.lat + "," + geo.lng : points(geo) + "," + l.getBounds().toBBoxString()].join("|");
     const was = made.get(l);
     if (was && was.look === look && was.geo === geo && was.tip === tip) return was.f;
-    const f = buildFeature(l, tap, dot, lb, fade);
+    const f = buildFeature(l, tap, dot, lb);
     made.set(l, { look, geo, tip, f });
     return f;
   }
   // { json, dot, d (its dash key) }, or null for a layer that draws nothing.
-  function buildFeature(l, tap, dot, lb, fade = 1) {
+  function buildFeature(l, tap, dot, lb) {
     const o = l.options, k = L.stamp(l);
     const props = { k }, n = nameOf(l);
+    if (!dot && fadesOf(l)) props.fz = 1;
     if (n) props.n = n;
     if (tap) props.i = k;
     if (dot) {
@@ -279,7 +288,7 @@
     let lls = l.getLatLngs();
     if (!lls.length) return null;
     const d = stroke && o.dashArray ? dashKey(o.dashArray, o.weight) : "";
-    const base = { ...props, c: o.color || "#3388ff", w: (shade ? 2 : o.weight || 3) * (open3d ? LINE_SCALE : 1), o: stroke ? o.opacity * (shade ? 0.5 : 1) * fade : 0, d, ...(lb ? { lb } : {}) };
+    const base = { ...props, c: o.color || "#3388ff", w: (shade ? 2 : o.weight || 3) * (open3d ? LINE_SCALE : 1), o: stroke ? o.opacity * (shade ? 0.5 : 1) : 0, d, ...(lb ? { lb } : {}) };
     if (fa > 0) {
       // Leaflet: one ring [LatLng], one area [[LatLng]] (outer ring, then holes), or several [[[LatLng]]].
       const polys = !Array.isArray(lls[0]) ? [[lls]] : !Array.isArray(lls[0][0]) ? [lls] : lls;
@@ -287,7 +296,7 @@
       const coords = polys.filter((rings) => rings.length && rings[0].length > 2)
         .map((rings) => rings.filter((r) => r.length > 2).map((r) => { const c = r.map(ll); c.push(c[0]); return c; }));
       if (!coords.length) return null;
-      return { dot: false, d, json: JSON.stringify({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: coords }, properties: { ...base, fc: o.fillColor || o.color || "#3388ff", fa: Math.min(1, fa) * fade } }) };
+      return { dot: false, d, json: JSON.stringify({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: coords }, properties: { ...base, fc: o.fillColor || o.color || "#3388ff", fa: Math.min(1, fa) } }) };
     }
     if (!Array.isArray(lls[0])) lls = [lls];
     else if (Array.isArray(lls[0][0])) lls = lls.flat();
@@ -424,7 +433,7 @@
     fingersSaid = false;
   });
   TrailMap.addListener("closed", (e) => {
-    open = false; clearTimeout(pending); pending = 0; moveWait = 500; forget();
+    open = false; clearTimeout(pending); pending = 0; moveWait = 500; forget(); focusSent = false;
     try {
       leaveUnder();
       follow(e);
@@ -838,6 +847,7 @@
         }
         if (und && open && r && r.under) {
           enterUnder();
+          focusSent = false; sendFocus();   // a new native map starts with nothing faded
           // How long the phone's own map took to draw the spot, once a visit (usage page's Speed card, alex 2026-11-29:
           // weak signal plan, to see whether a bigger saved map helps). Builds from 2026-11-28 say drawn: true.
           if (r.drawn === true) { try { window.dispatchEvent(new Event("tf:mapdrawn")); } catch {} }   // the launch screen can go (native.js)
