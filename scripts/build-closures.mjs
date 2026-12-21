@@ -194,8 +194,11 @@ async function parksCanada() {
     await sleep(1500);
   }
   if (!out.length) throw new Error("no bulletins read");
-  // Parks not read this run keep last run's bulletins, so one bad hour doesn't empty them.
-  for (const b of old.pc || []) if (!read.has(b.park)) out.push(b);
+  // Parks not read this run keep last run's bulletins, so one bad hour doesn't empty them. Then pcAt (the app's
+  // "read" time for undated bulletins) stays at the older read, never claiming a fresh read of old bulletins.
+  let carried = false;
+  for (const b of old.pc || []) if (PC[b.park] && !read.has(b.park)) { out.push(b); carried = true; }
+  if (carried && old.pcAt) out.keepAt = old.pcAt;
   return out;
 }
 
@@ -237,7 +240,7 @@ let failed = 0;
 for (const [key, fn] of [["ab", albertaParks], ["bc", bcParks], ["pc", parksCanada], ["on", ontarioParks]]) {
   if (ONLY && ONLY !== key) continue;
   log(`${key}:`);
-  try { file[key] = await fn(); file[key + "At"] = builtAt; }
+  try { file[key] = await fn(); file[key + "At"] = file[key].keepAt || builtAt; }
   catch (e) { failed++; log(`  failed (${e.message}), keeping the last good data`); }
 }
 writeFileSync(OUT, JSON.stringify(file));
