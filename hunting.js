@@ -1445,19 +1445,23 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     return out;
   }
+  // Each day's name and reasons line. A day whose reasons match an earlier day's says "Same as <that day>" (the latest one
+  // with them) instead of printing the line again: on 2026-12-19 every phone test went red with "pressure falling · light
+  // snow: fresh tracks · bright moon" shown on two rows at once (never the same information twice on one screen). Each row
+  // names a different day, so these lines never repeat either. "Same as" uses English day names (French comes from
+  // rules.d/hunt-cast-same.js).
+  function castLines(days) {
+    const today = new Date(), next = new Date(Date.now() + 864e5), ymd = (t) => t.toLocaleDateString("en-CA");
+    const name = (d, loc) => (d === ymd(today) ? "Today" : d === ymd(next) ? "Tomorrow" : new Date(`${d}T12:00:00`).toLocaleDateString(loc, { weekday: "long" }));
+    const said = {};
+    return days.map((x) => { const t = x.why.join(" · ") || "an ordinary day", was = said[t]; said[t] = x.day; return { name: name(x.day), text: was ? `Same as ${name(was, "en-CA")}` : t }; });
+  }
   function renderCast() {
     const el = $("hnCast"); if (!el) return;
     const days = castDays();
     if (!days.length) { el.innerHTML = ""; renderNow(); return; }
-    const today = new Date(), next = new Date(Date.now() + 864e5), ymd = (t) => t.toLocaleDateString("en-CA");
-    const name = (d, loc) => (d === ymd(today) ? "Today" : d === ymd(next) ? "Tomorrow" : new Date(`${d}T12:00:00`).toLocaleDateString(loc, { weekday: "long" }));   // "Same as" uses English names (French comes from rules.d/hunt-cast-same.js)
-    // A day whose reasons match an earlier day's says "Same as <that day>" (the latest one with them) instead of printing the
-    // line again: on 2026-12-19 every phone test went red with "pressure falling · light snow: fresh tracks · bright moon"
-    // shown on two rows at once (never the same information twice on one screen). Each row names a different day, so these
-    // lines never repeat either.
-    const said = {};
-    const line = (x) => { const t = x.why.join(" · ") || "an ordinary day", was = said[t]; said[t] = x.day; return was ? `Same as ${name(was, "en-CA")}` : t; };
-    el.innerHTML = `<p class="hn-sub">${svg(IC.star, 16)}Hunt forecast</p><ul class="hn-cast">${days.map((x) => `<li><b>${name(x.day)}</b><span class="hn-stars" aria-label="${x.n} out of 5">${"★".repeat(x.n)}<i>${"★".repeat(5 - x.n)}</i></span><span>${SCORE[x.n]}</span><small>${esc(line(x))}</small></li>`).join("")}</ul>
+    const lines = castLines(days);
+    el.innerHTML = `<p class="hn-sub">${svg(IC.star, 16)}Hunt forecast</p><ul class="hn-cast">${days.map((x, i) => `<li><b>${lines[i].name}</b><span class="hn-stars" aria-label="${x.n} out of 5">${"★".repeat(x.n)}<i>${"★".repeat(5 - x.n)}</i></span><span>${SCORE[x.n]}</span><small>${esc(lines[i].text)}</small></li>`).join("")}</ul>
       <p class="hn-note">Rules of thumb hunters use (pressure, cold snaps, wind, rain, moon), not a promise.</p>`;
     renderNow();
   }
@@ -2533,7 +2537,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     web3d: (ground, pics) => isHunt() && ((!ground && ["slope", "aspect"].some((k) => shown.has(k)))
       || (!pics && PICS.some((p) => shown.has(p.layer)))
       || (!ground && PICS.some((p) => p.recolor && shown.has(p.layer) && picNear(p)))),
-    spot(lat, lon) { tapSpot(lat, lon); },   // a shared spot (ski-points.js #pin=), a tap on the phones' 3D map
+    spot(lat, lon) { tapSpot(lat, lon); },
+    castLines,   // the Hunt forecast's day names and reasons lines (phone test: a repeated day says "Same as")   // a shared spot (ski-points.js #pin=), a tap on the phones' 3D map
     // moto.js (Can I ride here): the parks, reserves, closures and other land at a point or in a box, the same
     // outlines as the Hunting rules layer ({ k, n, p, b, g } with g as flat [lat, lon, ...] rings).
     async areasAt(lat, lon) {
