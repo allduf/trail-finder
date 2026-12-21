@@ -73,7 +73,13 @@
   const leaves = () => {
     const out = [], reg = window.tfToolLayers || {};
     const walk = (l) => { if (l instanceof L.LayerGroup) l.eachLayer(walk); else out.push(l); };
-    for (const groups of Object.values(reg)) for (const g of groups || []) if (g && map.hasLayer(g)) walk(g);
+    // The trails' one-way arrows (navigate.js) only where the flat map shows them: their pane is hidden in Hunting,
+    // Fishing and Adventure moto (a ride's own route arrows share it, but are always drawn).
+    const pane = map.getPane("onewayArrows"), noTrailArrows = !!pane && getComputedStyle(pane).display === "none";
+    for (const [k, groups] of Object.entries(reg)) {
+      if (k === "trailArrows" && noTrailArrows) continue;
+      for (const g of groups || []) if (g && map.hasLayer(g)) walk(g);
+    }
     return out;
   };
   let memo = null, memoAt = 0;

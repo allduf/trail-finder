@@ -1476,6 +1476,9 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   map.createPane("onewayArrows").style.zIndex = 396;
   map.getPane("onewayArrows").style.pointerEvents = "none";
   const arrows = L.layerGroup().addTo(map);
+  // Native 3D draws them too, flat on the ground and turning with the map, as the route's arrows (native-tools.js; alex
+  // 2026-12-21 "Both", MTB bug hunt E3: native 3D showed no one-way arrows).
+  (window.tfToolLayers = window.tfToolLayers || {}).trailArrows = [arrows];
   const ARROW_ZOOM = 14, ARROW_EVERY_PX = 140, MAX_ARROWS = 400;
   let arrowTimer = 0, arrowN = -1, arrowView = "";
   // How many trails are loaded. Only a count (wayCount, guarded for a page older than this script): a copy of every

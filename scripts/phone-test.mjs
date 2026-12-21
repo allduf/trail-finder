@@ -5091,6 +5091,19 @@ async function photoFailCheck() {
 // on Dec 7-8, and the page alone couldn't see why). Both apps time the open (style, first picture, first frame, fully
 // drawn) and a sport switch ("drawnTimes"), and the page sends them to the usage page. Fails if either app or the page
 // loses its side.
+// MTB bug hunt E3 + E9 (2026-12-15; alex 2026-12-21 "Both"): native 3D showed no one-way arrows on the trails, and the
+// other trails stayed full while a trail's card was open (the flat map and web 3D fade them to 0.6). The trails' arrows
+// go to native 3D with the tools' shapes (native-tools.js draws "oneway-arrow" flat on the ground), only where the flat
+// map shows them; native-map.js sends faded lines on "trailfocus". Fails without the fix (no trailArrows, no fade).
+async function nativeArrowsFadeCheck() {
+  const problems = [];
+  const [nav, tools, page] = await Promise.all(["navigate.js", "native-tools.js", "native-map.js"].map((f) => readFile(join(root, f), "utf8")));
+  if (!/tfToolLayers = window\.tfToolLayers \|\| \{\}\)\.trailArrows = \[arrows\]/.test(nav)) problems.push("navigate.js must hand the trails' one-way arrows to native 3D (tfToolLayers.trailArrows)");
+  if (!/k === "trailArrows" && noTrailArrows/.test(tools)) problems.push("native-tools.js must leave the trails' arrows out where the flat map hides them (Hunting, Fishing, Adventure moto)");
+  if (!/map\.on\("trailfocus"/.test(page) || !/\* fade : 0/.test(page) || !/allTrails\|boxTrails/.test(page)) problems.push("native-map.js must fade the other trails (0.6) while a trail's card is open, and send again on trailfocus");
+  results.push({ sport: "app", step: "Native 3D one-way arrows and faded trails with a card open", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: native 3D one-way arrows and faded trails with a card open${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 async function nativeTimingCheck() {
   const problems = [];
   const read = (d, f) => readFile(join(root, d, f), "utf8").catch(() => "");
@@ -8863,6 +8876,7 @@ await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhon
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeLayersCheck().catch((e) => results.push({ sport: "app", step: "Native 3D Layers opens over the map on both apps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeTimingCheck().catch((e) => results.push({ sport: "app", step: "Phone map says where its time goes (open, sport switch)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await nativeArrowsFadeCheck().catch((e) => results.push({ sport: "app", step: "Native 3D one-way arrows and faded trails with a card open", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeIconsCheck().catch((e) => results.push({ sport: "app", step: "Native 3D buttons use the app's line icons", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await airLiftsCheck().catch((e) => results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

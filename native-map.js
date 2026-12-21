@@ -237,20 +237,26 @@
   // This lift is in the air on the phone now (native-air-lifts.js: not when cut by its block limit or out of its box, and
   // none for a while after a memory warning). z: the line's air3d.
   const airShown = (z) => (window.tfLiftAirShown ? !!window.tfLiftAirShown(z) : true);
+  // A trail's card is open: the other trail lines fade, as on the flat map (index.html .trail-focus: its trail panes at
+  // 0.6) and the web 3D map (map3d.js faded). alex 2026-12-21 ("Both", MTB bug hunt E9: native 3D kept them full).
+  const focusOn = () => map.getContainer().classList.contains("trail-focus");
+  const fadesOf = (l) => /^(allTrails|boxTrails)$/.test((l.options.renderer && l.options.renderer.options.pane) || l.options.pane || "");
+  map.on("trailfocus", () => soon());
   function featureOf(l, tap) {
     const o = l.options, dot = l instanceof L.CircleMarker, lb = dot ? "" : label(l);
+    const fade = !dot && focusOn() && fadesOf(l) ? 0.6 : 1;
     const t = l.getTooltip && l.getTooltip(), tip = t ? t.getContent() : null;
     const geo = dot ? l.getLatLng() : l.getLatLngs();
-    const look = [L.stamp(l), open3d, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11 && airShown(o.air3d), tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
+    const look = [L.stamp(l), open3d, fade, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11 && airShown(o.air3d), tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
       dot ? l.getRadius() + "," + geo.lat + "," + geo.lng : points(geo) + "," + l.getBounds().toBBoxString()].join("|");
     const was = made.get(l);
     if (was && was.look === look && was.geo === geo && was.tip === tip) return was.f;
-    const f = buildFeature(l, tap, dot, lb);
+    const f = buildFeature(l, tap, dot, lb, fade);
     made.set(l, { look, geo, tip, f });
     return f;
   }
   // { json, dot, d (its dash key) }, or null for a layer that draws nothing.
-  function buildFeature(l, tap, dot, lb) {
+  function buildFeature(l, tap, dot, lb, fade = 1) {
     const o = l.options, k = L.stamp(l);
     const props = { k }, n = nameOf(l);
     if (n) props.n = n;
@@ -273,7 +279,7 @@
     let lls = l.getLatLngs();
     if (!lls.length) return null;
     const d = stroke && o.dashArray ? dashKey(o.dashArray, o.weight) : "";
-    const base = { ...props, c: o.color || "#3388ff", w: (shade ? 2 : o.weight || 3) * (open3d ? LINE_SCALE : 1), o: stroke ? o.opacity * (shade ? 0.5 : 1) : 0, d, ...(lb ? { lb } : {}) };
+    const base = { ...props, c: o.color || "#3388ff", w: (shade ? 2 : o.weight || 3) * (open3d ? LINE_SCALE : 1), o: stroke ? o.opacity * (shade ? 0.5 : 1) * fade : 0, d, ...(lb ? { lb } : {}) };
     if (fa > 0) {
       // Leaflet: one ring [LatLng], one area [[LatLng]] (outer ring, then holes), or several [[[LatLng]]].
       const polys = !Array.isArray(lls[0]) ? [[lls]] : !Array.isArray(lls[0][0]) ? [lls] : lls;
@@ -281,7 +287,7 @@
       const coords = polys.filter((rings) => rings.length && rings[0].length > 2)
         .map((rings) => rings.filter((r) => r.length > 2).map((r) => { const c = r.map(ll); c.push(c[0]); return c; }));
       if (!coords.length) return null;
-      return { dot: false, d, json: JSON.stringify({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: coords }, properties: { ...base, fc: o.fillColor || o.color || "#3388ff", fa: Math.min(1, fa) } }) };
+      return { dot: false, d, json: JSON.stringify({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: coords }, properties: { ...base, fc: o.fillColor || o.color || "#3388ff", fa: Math.min(1, fa) * fade } }) };
     }
     if (!Array.isArray(lls[0])) lls = [lls];
     else if (Array.isArray(lls[0][0])) lls = lls.flat();
