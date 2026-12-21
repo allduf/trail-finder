@@ -53,18 +53,14 @@
   // wind and warming into the risk for that day"): what Avalanche Canada lists for extra caution, on top of the forecast,
   // which was written the evening before and can't see a storm that came in overnight.
   //  - New snow: 10 cm+ in a day or 20 cm+ in 3 days 1.25x on every slope, 25 cm+ / 40 cm+ (a storm slab) 1.6x.
-  //  - Wind loading (25 km/h+ with snow to move): the slopes facing away from the wind (lee, wx.lee) 1.5x in the alpine
-  //    and at treeline, where wind moves snow.
-  //  - Rain on snow: 1.5x below the freezing level (wet slides).
-  //  - Warming to 3°C+ at the alpine height: sunny slopes (southeast to southwest) 1.4x, east and west 1.2x.
-  // At most 3x in all. wx: { snowF, lee: [aspect index...], rainTo (m), warm (°C) } or none.
-  const SUNNY = [1, 1, 1.2, 1.4, 1.4, 1.4, 1.2, 1];
+  //  - Rain on snow: 1.5x below the freezing level.
+  // Never by aspect (alex 2026-12-21, "Forecast only"): no downwind (lee) or sunny-slope weighting guessed from the
+  // weather models. Which aspects are a problem comes only from the avalanche forecast (av.mask).
+  // At most 3x in all. wx: { snowF, rainTo (m) } or none.
   const wxF = (wx, a, b, e) => {
     if (!wx) return 1;
     let f = wx.snowF || 1;
-    if (wx.lee && b < 2 && wx.lee.includes(a)) f *= 1.5;
     if (wx.rainTo && e < wx.rainTo) f *= 1.5;
-    if (wx.warm >= 3) f *= SUNNY[a];
     return Math.min(3, f);
   };
   // The ground on each cell in avalanche terms. av: { r: { alp, tln, btl }, mask: { alp, tln, btl }, bands: { lo, hi } }.

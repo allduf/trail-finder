@@ -1,0 +1,2 @@
+# Less exposed way: forecast only for slope directions (alex 2026-12-21)
+Skiing: the less exposed way no longer weighs downwind or sunny slopes from the weather models. Slope directions come only from the avalanche forecast. ||| Ski : l'itinéraire le moins exposé ne pondère plus les pentes sous le vent ou ensoleillées d'après les modèles météo. L'orientation des pentes vient seulement de la prévision d'avalanche.

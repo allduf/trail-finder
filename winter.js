@@ -4147,7 +4147,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       none: `${who} hasn't published a forecast${av.area ? ` for ${av.area}` : " for this area"} today.${off}` }[av.why] || "There's no avalanche forecast here today.";
   }
   // Today's weather signs for the safest way (ski-route.js wxF): Open-Meteo at the alpine height (the forecast's alpine
-  // band, where slabs form) where the tour starts. { snowF, lee, rainTo, warm, snow24, snow72, maxW, wind } or
+  // band) where the tour starts: new snow on every slope and rain below the freezing level, never by aspect (alex
+  // 2026-12-21). { snowF, rainTo, warm, snow24, snow72, maxW, ele } or
   // { none: true } when it can't be had (offline, Open-Meteo's daily limit): the route then reads the forecast only.
   async function routeWx(pt, av) {
     const ele = Math.round(((av.bands && av.bands.hi) || DEFAULT_BANDS.hi) + 150);
@@ -4156,7 +4157,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const a = avyWeather(w, ele);
       if (!a) return { none: true };
       const snowF = a.snow24 >= 25 || a.snow72 >= 40 ? 1.6 : a.snow24 >= 10 || a.snow72 >= 20 ? 1.25 : 1;
-      return { snowF, lee: a.lee, rainTo: a.rain >= 2 && a.fzMax > 0 ? a.fzMax : 0, warm: Math.round(a.warm), snow24: Math.round(a.snow24), snow72: Math.round(a.snow72), maxW: Math.round(a.maxW), ele };
+      return { snowF, rainTo: a.rain >= 2 && a.fzMax > 0 ? a.fzMax : 0, warm: Math.round(a.warm), snow24: Math.round(a.snow24), snow72: Math.round(a.snow72), maxW: Math.round(a.maxW), ele };
     } catch { return { none: true }; }
   }
   // What's kept of a found way (on this device, with the points it was found for).
@@ -4466,10 +4467,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (wx && !wx.none) {
       const bits = [];
       if (wx.snowF > 1) bits.push(`${IMP() ? uCm(wx.snow24) : `${wx.snow24} cm`} of new snow in the last day, ${IMP() ? uCm(wx.snow72) : `${wx.snow72} cm`} in 3 days: every slope counts ${wx.snowF}x`);
-      if (wx.lee && wx.lee.length) bits.push(`wind up to ${uKmh(wx.maxW)} with snow to move: ${wx.lee.map((x) => SAFE_ASP[x]).join(", ")}-facing slopes in the alpine and at treeline count 1.5x`);
       if (wx.rainTo) bits.push(`rain on snow up to about ${fmtM(wx.rainTo)}: 1.5x below that`);
-      if (wx.warm >= 3) bits.push(`warming to ${uC(wx.warm)} at ${fmtM(wx.ele)}: sunny slopes count up to 1.4x`);
-      why.push(bits.length ? `Today's weather is in it too (at ${fmtM(wx.ele)}): ${bits.join("; ")}.` : `Today's weather (at ${fmtM(wx.ele)}) shows no new snow, wind with snow to move, rain or warming to add.`);
+      why.push(bits.length ? `Today's weather is in it too (at ${fmtM(wx.ele)}): ${bits.join("; ")}.` : `Today's weather (at ${fmtM(wx.ele)}) shows no new snow or rain on snow to add. Slope directions come only from the avalanche forecast.`);
     } else if (wx && wx.none) why.push("Today's weather couldn't be loaded, so only the avalanche forecast is in it: check for new snow, wind and warming yourself.");
     if (av.none) why.push("Terrain only: no avalanche forecast, no avalanche problems and no weather are in it.");
     for (const x of sp.alts || []) why.push(`Leaves the usual skin track (${esc(x.name)}) before its crux: that track sidehills ${fmtM(x.theirs.steep)} on 30°+ slopes, about ${mins(x.theirs.expo)} exposed. This way: ${x.mine.steep >= 20 ? fmtM(x.mine.steep) : "none"}, about ${mins(x.mine.expo)}${x.mine.sec - x.theirs.sec >= 120 ? `, for about ${mins(x.mine.sec - x.theirs.sec)} more on the move` : ""}.`);
