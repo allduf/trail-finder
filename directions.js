@@ -20,6 +20,7 @@
   // No other trail map site: their terms don't allow copying.
   const HAND = [
     { name: "Into The Mystic", c: [50.111, -123.045], r: 4000, dir: "climb", who: "alex, who rides it", note: "a climbing trail (Whistler)" },
+    { name: "Upstream", c: [49.79, -123.099], r: 3000, dir: "climb", who: "alex, who rides it", note: "a climbing trail (Squamish)" },   // alex 2026-12-21: rides it as a climb
     // Tagged one-way on OpenStreetMap but drawn bottom to top, so the tag reads as a climb: wrongWay drops the tag's way and
     // the slope points it (scripts/build-directions.mjs).
     { name: "Sabertooth Horse", c: [50.085, -122.966], r: 1500, dir: "down", wrongWay: true, who: "alex, who rides it", note: "a Whistler Bike Park descent in Creekside, mapped the wrong way round" },
