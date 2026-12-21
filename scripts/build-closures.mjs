@@ -168,7 +168,13 @@ const PC_KEEP = /closure|closed|warning|bear|wildlife|cougar|wolf|bicycl|bike|cy
 const PC_SKIP = /campground|camping|paddl|angling|fishing|watercraft|scuba|cannabis|smok|vaping|alcohol|generator|quiet hours|firearm|base jump|paraglid|hang glid|horse|equine|equestrian|e-bikes|electric bicycles|no stopping|drone|swimming|motor vehicles is restricted/i;
 async function parksCanada() {
   const out = [];
+  // When parks.canada.ca stops answering GitHub's runners every page fails after about a minute of retries, and the
+  // ~30 parks ran the job past its 20 minute limit (cancelled twice on 2026-12-20). Three failures in a row = the
+  // site is down for us: stop, and keep what was read (or the last good bulletins).
+  let missed = 0;
+  const read = new Set();
   for (const [park, [path, list, lat, lon]] of Object.entries(PC)) {
+    if (missed >= 3) { log(`  Parks Canada: 3 parks in a row failed, skipping the rest this run`); break; }
     try {
       const page = await get(`https://parks.canada.ca/pn-np/${path}/${list}`);
       const seen = new Set();
@@ -183,10 +189,13 @@ async function parksCanada() {
         out.push({ park, c: [lat, lon], title: clip(title, 200), url: new URL(m[1], "https://parks.canada.ca").href, ...(day && !isNaN(day) ? { date: day.toISOString().slice(0, 10) } : {}) });
       }
       log(`  Parks Canada ${park}: ${out.filter((b) => b.park === park).length} bulletins kept`);
-    } catch (e) { log(`  Parks Canada ${park}: ${e.message}`); }
+      missed = 0; read.add(park);
+    } catch (e) { missed++; log(`  Parks Canada ${park}: ${e.message}`); }
     await sleep(1500);
   }
   if (!out.length) throw new Error("no bulletins read");
+  // Parks not read this run keep last run's bulletins, so one bad hour doesn't empty them.
+  for (const b of old.pc || []) if (!read.has(b.park)) out.push(b);
   return out;
 }
 
