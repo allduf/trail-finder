@@ -1085,6 +1085,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // A way found before 2026-11-11 kept "under steep slopes" and "terrain trap" pieces, which aren't shown any more (alex:
   // "the data is not accurate enough"): it's found again.
   try { if (plan.path && JSON.stringify([plan.path.runs, plan.path.legs]).match(/"(cls|worst|safeWorst)":"(under|trap)"/)) { plan.path = null; store.set("skiPlanPath", null); } } catch {}
+  // A way found before 2026-12-21 was weighed with downwind and sunny slopes from the weather models (alex: "Forecast
+  // only"): it's found again, so its card never says slope directions come only from the forecast when they didn't.
+  try { if (plan.path && /"lee":\[/.test(JSON.stringify(plan.path))) { plan.path = null; store.set("skiPlanPath", null); } } catch {}
   const SAFE_ASP = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"], SAFE_BAND = ["alpine", "treeline", "below treeline"];
   // The places to watch on a found way: its 30°+ pieces, those less than 150 m apart as one stretch.
   function safeWatch(sp) {
@@ -2572,20 +2575,18 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const fzNow = h.freezing_level_height[i0], fzMax = Math.max(...h.freezing_level_height.slice(i0, i0 + 25).filter((v) => v != null));
     // Weather facts only (alex 2026-12-18, wording sweep): the signs say what the weather models show (new snow, wind with
     // snow to move, rain on snow, warming), never an avalanche problem, a slope direction or what may slide: those come
-    // only from the avalanche forecast. lee is still worked out for the less exposed way's weighting.
+    // only from the avalanche forecast.
     const signs = [], at = fmtM(ele);
-    let lee = null;
     if (snow24 >= 25 || snow72 >= 40) signs.push(["hi", "❄ Heavy new snow: in the last 1 to 3 days."]);
     else if (snow24 >= 10 || snow72 >= 20) signs.push(["", "❄ New snow: in the last 1 to 3 days."]);
     if (next24 >= 15) signs.push([next24 >= 30 ? "hi" : "", "🌨 Storm forecast: a lot of new snow in the next day."]);
     if (windy >= 3 && (snow72 >= 5 || next24 >= 5)) {
       const from = Math.round((((Math.atan2(wx, wy) * 180) / Math.PI + 360) % 360) / 45) % 8;
-      lee = [(from + 3) % 8, (from + 4) % 8, (from + 5) % 8];
       signs.push([maxW >= 50 ? "hi" : "", `💨 Wind with snow to move: from the ${COMPASS[from]}, with new snow in the last 3 days or the next day.`]);
     }
     if (rain >= 2 && fzMax > ele) signs.push(["hi", `🌧 Rain on snow: about ${uMm(rain)} of rain at ${at}.`]);
     if (warm >= 3) signs.push([warm >= 6 ? "hi" : "", `☀ Warming: up to ${uC(warm)} at ${at} in the next day.`]);
-    return { signs, fzNow, fzMax, snow24, snow72, next24, lee, maxW, rain, warm };
+    return { signs, fzNow, fzMax, snow24, snow72, next24, maxW, rain, warm };
   }
   // The signs above carry no numbers: they are on the models line under them, once (Skiing bug hunt 2026-12-17, N18).
   // A freezing level under about 50 m is the model's "below the ground" (Open-Meteo gives 0), not a height (N21).
@@ -4468,8 +4469,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const bits = [];
       if (wx.snowF > 1) bits.push(`${IMP() ? uCm(wx.snow24) : `${wx.snow24} cm`} of new snow in the last day, ${IMP() ? uCm(wx.snow72) : `${wx.snow72} cm`} in 3 days: every slope counts ${wx.snowF}x`);
       if (wx.rainTo) bits.push(`rain on snow up to about ${fmtM(wx.rainTo)}: 1.5x below that`);
-      why.push(bits.length ? `Today's weather is in it too (at ${fmtM(wx.ele)}): ${bits.join("; ")}.` : `Today's weather (at ${fmtM(wx.ele)}) shows no new snow or rain on snow to add. Slope directions come only from the avalanche forecast.`);
-    } else if (wx && wx.none) why.push("Today's weather couldn't be loaded, so only the avalanche forecast is in it: check for new snow, wind and warming yourself.");
+      why.push(bits.length ? `Today's weather is in it too (at ${fmtM(wx.ele)}): ${bits.join("; ")}.` : `Today's weather (at ${fmtM(wx.ele)}) shows no new snow or rain on snow to add. Which slope directions count more comes only from the avalanche forecast.`);
+    } else if (wx && wx.none) why.push("Today's weather (new snow, rain on snow) couldn't be loaded, so only the avalanche forecast is in it.");
     if (av.none) why.push("Terrain only: no avalanche forecast, no avalanche problems and no weather are in it.");
     for (const x of sp.alts || []) why.push(`Leaves the usual skin track (${esc(x.name)}) before its crux: that track sidehills ${fmtM(x.theirs.steep)} on 30°+ slopes, about ${mins(x.theirs.expo)} exposed. This way: ${x.mine.steep >= 20 ? fmtM(x.mine.steep) : "none"}, about ${mins(x.mine.expo)}${x.mine.sec - x.theirs.sec >= 120 ? `, for about ${mins(x.mine.sec - x.theirs.sec)} more on the move` : ""}.`);
     if (!av.none && (av.probs || []).length) {

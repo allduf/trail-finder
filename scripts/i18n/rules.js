@@ -783,9 +783,9 @@
     [/^Today's weather \(at (.+?)\) shows no new snow, (?:wind loading|wind with snow to move), rain or warming to add\.$/, "La météo du jour (à $1) n'ajoute ni neige fraîche, ni transport par le vent, ni pluie, ni réchauffement."],
     [/^Today's weather is in it too \(at (.+?)\): (.+)\.$/, function (m, at, rest) {
       return "La météo du jour compte aussi (à " + at + ") : " + rest
-        .replace(/(\d+) cm of new snow in the last day, (\d+) cm in 3 days: every slope counts ([\d.]+)x/, "$1 cm de neige fraîche en 24 h, $2 cm en 3 jours : chaque pente compte $3x")
+        .replace(/(\d+) cm of new snow in the last day, (\d+) cm in 3 days: every slope counts ([\d.]+)x/, function (m2, a, b, f) { return a + " cm de neige fraîche en 24 h, " + b + " cm en 3 jours : chaque pente compte " + f.replace(".", ",") + "x"; })
         .replace(/wind up to (\d+) km\/h with snow to move: (.+?)-facing slopes in the alpine and at treeline count 1\.5x(?: \(wind slabs\))?/, function (m2, w, a) { return "vent jusqu'à " + w + " km/h avec de la neige à transporter : pentes orientées " + a.replace(/northeast/g, "nord-est").replace(/northwest/g, "nord-ouest").replace(/southeast/g, "sud-est").replace(/southwest/g, "sud-ouest").replace(/north/g, "nord").replace(/south/g, "sud").replace(/east/g, "est").replace(/west/g, "ouest") + " en alpin et à la limite forestière : 1,5x"; })
-        .replace(/rain on snow up to about (.+?): 1\.5x below that/, "pluie sur neige jusqu'à environ $1 : 1,5x en dessous")
+        .replace(/rain on snow up to about (.+?): 1\.5x below that/, "pluie sur la neige jusqu'à environ $1 : 1,5x en dessous")
         .replace(/warming to (-?\d+)°C at (.+?): sunny slopes count up to 1\.4x/, "réchauffement jusqu'à $1 °C à $2 : pentes ensoleillées jusqu'à 1,4x") + ".";
     }],
     // Frozen ground on MTB trails (index.html frostAt, status.js), 2026-11-19

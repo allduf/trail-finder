@@ -57,7 +57,7 @@
   // Never by aspect (alex 2026-12-21, "Forecast only"): no downwind (lee) or sunny-slope weighting guessed from the
   // weather models. Which aspects are a problem comes only from the avalanche forecast (av.mask).
   // At most 3x in all. wx: { snowF, rainTo (m) } or none.
-  const wxF = (wx, a, b, e) => {
+  const wxF = (wx, e) => {
     if (!wx) return 1;
     let f = wx.snowF || 1;
     if (wx.rainTo && e < wx.rainTo) f *= 1.5;
@@ -94,7 +94,7 @@
       asp[i] = Math.round(((Math.atan2(-dx, dyS) / RAD + 360) % 360) / 45) % 8;   // the way the slope faces (downhill)
       const e = at(r, c), b = e >= hi ? 0 : e >= lo ? 1 : 2;
       band[i] = b;
-      const rt = av.r[BAND[b]] || 0, m = av.mask[BAND[b]] || 0, A = m ? (m & (1 << asp[i]) ? 1.6 : 0.6) : 1, w = av.none ? 1 : WD[rt] * A * wxF(av.wx, asp[i], b, e);
+      const rt = av.r[BAND[b]] || 0, m = av.mask[BAND[b]] || 0, A = m ? (m & (1 << asp[i]) ? 1.6 : 0.6) : 1, w = av.none ? 1 : WD[rt] * A * wxF(av.wx, e);
       risk[i] = w * slopeTerm(s);
       if (s >= 30 && s <= 60) start[i] = w;
     } }
