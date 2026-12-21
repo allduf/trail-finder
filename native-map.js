@@ -722,6 +722,8 @@
   window.addEventListener("tf:sport", () => {
     sportBase = true;
     if (!under || !open) return;
+    // Builds that time it (NativeTiming): the new sport's map drawn, sent back as "drawnTimes" (below).
+    if (nativeKeys && nativeKeys.has("timing")) { switchAt = Date.now(); TrailMap.layer({ key: "timing", data: "switch" }).catch(() => {}); }
     setTimeout(() => {
       sendBase();
     }, 0);
@@ -731,6 +733,25 @@
   // switch, and a tap then tipped the map down or closed it (sport switch test 2026-11-22).
   if (b3) new MutationObserver(() => { if (under && open && b3Was && tipped !== /2D/.test(b3.textContent)) b3Label(); }).observe(b3, { childList: true, characterData: true, subtree: true });
 
+  // Where the phone's own map spent its time (builds from 2026-12-21, NativeTiming.swift / .java; alex's iPhone drew its
+  // map in 3.3 s typical, 1.3 s on Dec 7-8): the open's style loaded, first picture in, first frame and everything in
+  // (fully rendered also waits for the heights and the shading), once a visit, as speed rows on the usage page; the whole
+  // breakdown in alex's own usage log. A sport switch's own "drawnTimes" the same way.
+  let switchAt = 0;
+  const nativeTimes = (t, total) => {
+    if (!t || typeof t !== "object" || !window.tfUse) return;
+    const row = (k, v) => { if (typeof v === "number" && v >= 0 && v < 60000) window.tfUse("speed", k, v); };
+    const line = ["style", "ask", "askNet", "tile", "trails", "frame", "full", "ready"].filter((k) => typeof t[k] === "number").map((k) => `${k} ${t[k]}`).join(" · ");
+    const n = (k) => (typeof t[k] === "number" ? t[k] : 0);
+    if (t.kind === "switch") {
+      if (!t.late) row("switch_native", t.full);
+      if (isAdmin()) window.tfUse("view", `Native map times · sport switch${t.late ? " · not all in after 10 s" : ""} · ${line} · cache ${n("cache")} · net ${n("net")} · failed ${n("err")}`, switchAt ? Date.now() - switchAt : 0);
+      return;
+    }
+    row("native_style", t.style); row("native_tile", t.tile); row("native_frame", t.frame); row("native_full", t.full);
+    if (isAdmin()) window.tfUse("view", `Native map times · open · ${line} · cache ${n("cache")} · net ${n("net")} · failed ${n("err")}`, total);
+  };
+  TrailMap.addListener("drawnTimes", (e) => nativeTimes(e, 0));
   let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map was opened in Skiing (has Winter)
   TrailMap.addListener("closed", () => { if (!want3d) return; want3d = false; setTimeout(() => { if (!open && nativeOn() && !map.getContainer().classList.contains("is3d") && drawsAll() && !webOnly()) native3d(); }, 0); });
   let drawTimed = false;   // the native map's drawing time was sent this visit (usage.js Speed)
@@ -790,7 +811,7 @@
           // How long the phone's own map took to draw the spot, once a visit (usage page's Speed card, alex 2026-11-29:
           // weak signal plan, to see whether a bigger saved map helps). Builds from 2026-11-28 say drawn: true.
           if (r.drawn === true) { try { window.dispatchEvent(new Event("tf:mapdrawn")); } catch {} }   // the launch screen can go (native.js)
-          if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); }
+          if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); nativeTimes(r.times, Date.now() - askedAt); }
           pageMoved();   // the page's map moved while the native one loaded
           shown = true; rest();
           if (flat) { flatFails = 0; if (tipOnOpen) tip(true); syncSoon(); }   // a sport or style picked while it opened

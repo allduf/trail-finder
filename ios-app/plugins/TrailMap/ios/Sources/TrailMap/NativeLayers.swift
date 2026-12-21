@@ -65,6 +65,7 @@ enum NativeLayers {
         { NativeOverlay(key: "smoke", row: 1) },   // NativeWeather.swift: wildfire smoke forecast
         { NativePins() },
         { NativeSearch() },
+        { NativeTiming() },      // NativeTiming.swift: where the map spends its time before it is drawn (open, sport switch)
         { NativeTools() },
         { NativeTrailDiff() },   // NativeTrailDiff.swift: only the trails that changed come from the page
         { NativeUnder() },       // NativeUnder.swift: the page's own buttons over native 3D (this build can)

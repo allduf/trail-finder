@@ -346,7 +346,11 @@ final class TrailMapScreen extends FrameLayout {
     private void ready(MapLibreMap m) {
         if (left || destroyed) return;
         map = m;
-        mapView.addOnDidFinishRenderingFrameListener((fully, frameEncodingTime, frameRenderingTime) -> { if (!testNoDraw) framesDrawn++; });
+        mapView.addOnDidFinishRenderingFrameListener((fully, frameEncodingTime, frameRenderingTime) -> {
+            if (testNoDraw) return;
+            framesDrawn++;
+            if ((framesDrawn == 1 || switchWaiting) && ("open".equals(timing.kind()) || timing.has("trails"))) timing.mark("frame");
+        });
         // The photos' last news, by tile (as TrailMapPlugin.swift, alex's iPhone on LTE 2026-12-01: a white Winter map that
         // said it had drawn): while the open waits for its first drawing, a map fully drawn with photos failed and none
         // come loads its style again after 2 s, twice at most, and the page keeps its own flat map meanwhile.
@@ -360,6 +364,7 @@ final class TrailMapScreen extends FrameLayout {
         };
         activity.getApplicationContext().registerComponentCallbacks(memory);
         mapView.addOnTileActionListener((op, x, y, z, wrap, oz, sourceId) -> {
+            timing.tile(op);
             if (!PHOTO_SOURCES.contains(sourceId)) return;
             final boolean came;
             if (op == TileOperation.Error) came = false;
@@ -370,6 +375,7 @@ final class TrailMapScreen extends FrameLayout {
             else MAIN.post(() -> photos.put(k, came));
         });
         mapView.addOnDidFinishRenderingMapListener((fully) -> {
+            if (fully && map.getStyle() != null && map.getStyle().isFullyLoaded()) timedFull();
             if (!fully || onReady == null) return;
             // One turn of the main thread first: tile news posted from another thread is in by then.
             MAIN.post(() -> {
@@ -459,6 +465,7 @@ final class TrailMapScreen extends FrameLayout {
     // A new style has no trails: they're added again on top of it.
     private void styleLoaded(Style style) {
         if (left) return;
+        timing.mark("style");
         photos.clear();   // the photos' news from here on are this style's
         dashLayers.clear();
         style.addSource(new GeoJsonSource("tf-lines", lines));
@@ -520,6 +527,33 @@ final class TrailMapScreen extends FrameLayout {
     Runnable onReady;
     // Frames this map has drawn (as the iPhone's): none a while after opening, the page goes back to its own flat map.
     int framesDrawn = 0;
+    // Where the time goes before the map is drawn, at open and after a sport switch (NativeTiming.java).
+    final NativeTiming.Clock timing = new NativeTiming.Clock();
+    private int switchRound = 0;
+    private boolean switchWaiting = false, switchStyle = false;
+    // Everything in: the open's "full", or a sport switch's (its new trails in, on its new style when it asked for one).
+    private void timedFull() {
+        if ("open".equals(timing.kind())) { timing.mark("full"); return; }
+        if (!switchWaiting || !timing.has("trails") || (switchStyle && !timing.has("style"))) return;
+        timing.mark("full");
+        switchWaiting = false;
+        send("drawnTimes", timing.snapshot());
+    }
+    // A sport switch starts (the page sends "timing" right before the new sport's style and trails): "drawnTimes" once
+    // its trails are fully drawn, or after 10 s with what came by then (late).
+    private void timeSwitch() {
+        final int round = ++switchRound;
+        timing.start("switch");
+        switchWaiting = true;
+        switchStyle = false;
+        MAIN.postDelayed(() -> {
+            if (left || destroyed || !switchWaiting || switchRound != round) return;
+            switchWaiting = false;
+            JSObject r = timing.snapshot();
+            r.put("late", true);
+            send("drawnTimes", r);
+        }, 10000);
+    }
     // Stands in for a map that draws nothing (black over the map, no frame counted), as alex's iPhone did 2026-11-27 in
     // Low Power Mode: the "Low power 3D" test (.github/workflows/low-power.yml) turns it on from the computer with
     // "adb shell settings put global tf_test_nodraw 1" (no app can write that setting). Debuggable (test) builds only.
@@ -589,6 +623,7 @@ final class TrailMapScreen extends FrameLayout {
     private void setData(String lines, String dots, String dashes) {
         this.lines = lines == null || lines.isEmpty() ? EMPTY : lines;
         this.dots = dots == null || dots.isEmpty() ? EMPTY : dots;
+        if (switchWaiting) timing.mark("trails");
         dashKeys = new ArrayList<>();
         if (dashes != null) for (String d : dashes.split("\\|")) if (!d.isEmpty()) dashKeys.add(d);
         Style style = map == null ? null : map.getStyle();
@@ -602,6 +637,7 @@ final class TrailMapScreen extends FrameLayout {
     // ---------- the native 3D features (NativeLayers.java) ----------
     void setLayer(String key, String data) {
         if ("base".equals(key)) { setBase(data); return; }
+        if ("timing".equals(key)) { if ("switch".equals(data)) timeSwitch(); return; }   // NativeTiming.java
         // The page's drawn Map and Topo came (map-style.js loaded after the screen opened): shown at once if on.
         // ("" : it came with a new open() while this screen showed.)
         if ("drawn".equals(key)) { if ((data.isEmpty() || BaseStyles.setDrawn(data)) && ("osm".equals(base) || "topo".equals(base))) setStyle(base); return; }
@@ -816,6 +852,7 @@ final class TrailMapScreen extends FrameLayout {
         if (!known) return;
         base = k;
         styleBtn.setText(styleTitle());
+        if (switchWaiting) switchStyle = true;
         showStyle();
     }
 
