@@ -2826,7 +2826,10 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (lg) { const r = lg.getBoundingClientRect(); if (r.width && r.right - box.left < box.width / 2) left = Math.round(r.right - box.left) + 24; }
     const nw = map.latLngToContainerPoint(b.getNorthWest()), se = map.latLngToContainerPoint(b.getSouthEast());
     const tiny = Math.max(se.x - nw.x, se.y - nw.y) < 120 && map.getZoom() < 17;
-    const clear = nw.x >= left && nw.y >= 40 && se.x <= box.width - 40 && se.y <= box.height - 40;
+    // The phone's sheet covers the bottom of the map: a trail behind it isn't in view (alex 2026-12-21, iPhone native 3D,
+    // tapped a trail low on the map: its card came up over it and the map above showed other ground).
+    const cover = window.tfMapPad ? window.tfMapPad().br[1] : 0;
+    const clear = nw.x >= left && nw.y >= 40 && se.x <= box.width - 40 && se.y <= box.height - 40 - cover;
     if (!(force || tiny || !clear)) return;
     // In 3D the camera flies to the trail like a searched place: looked at 55° down, from the side with no ridge in
     // the way, the trail above the phone sheet (alex 2026-11-16: picked a trail in 3D and the map stayed on all of BC).
@@ -2834,6 +2837,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
       const pad = window.tfMapPad ? window.tfMapPad() : { tl: [0, 0], br: [0, 0] }, c = b.getCenter();
       window.tf3dSearchView({ lat: c.lat, lon: c.lng, dy: (pad.br[1] - pad.tl[1]) / 2, km: Math.max(1, b.getNorthWest().distanceTo(b.getSouthEast()) / 1000) });
     }
+    if (window.tfNative && window.tfNative.pageGoes) window.tfNative.pageGoes();
     map.fitBounds(b, { paddingTopLeft: [left, 40], paddingBottomRight: [40, 40], maxZoom: tiny ? 17 : 16 });
   }
   // Map button (under the zoom buttons) that clears whatever trail is selected. Shown only when one is.

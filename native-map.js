@@ -152,6 +152,9 @@
     moveWait(ms) { moveWait = ms > 0 ? ms : 500; },
     skip(fn, key = "tools") { if (typeof fn === "function") skips.push({ fn, key: String(key) }); },
     hit: (i) => hits.get(i) || null,
+    // pageGoes(): the page is about to move its map to show something (a picked trail above its card): that move goes
+    // to the native map even right after a tap (whose own moves, a popup making room, are held back for a moment).
+    pageGoes() { quietUntil = 0; },
     // trails(): the trails the native map is given now, whole (the phone test checks a trailDiff build ends up the same).
     trails: () => whole(collect(false)),
     // backOut(): Android's Back with nothing of the page's left to close (native.js): native 3D under the page closes its
@@ -659,9 +662,25 @@
     // Only a real move: the flat map follows the native one at whole zooms (up to its own deepest), and a resize nudges it.
     if (nativeAt && Math.abs(map.getZoom() - (nativeAt.fz != null ? nativeAt.fz : nativeAt.zoom + 1)) < 0.75 &&
         map.latLngToContainerPoint([nativeAt.lat, nativeAt.lon]).distanceTo(map.latLngToContainerPoint(c)) < 40) return;
-    nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, fz: map.getZoom(), pitch: nativeAt && nativeAt.pitch, bearing: nativeAt && nativeAt.bearing };   // (the native map keeps its tilt)
+    const to = seenFrom(c);
+    nativeAt = { lat: to.lat, lon: to.lng, zoom: map.getZoom() - 1, fz: map.getZoom(), pitch: nativeAt && nativeAt.pitch, bearing: nativeAt && nativeAt.bearing };   // (the native map keeps its tilt)
     camAt = Date.now();
-    TrailMap.layer({ key: "under", data: JSON.stringify({ cam: { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 } }) }).catch(() => {});
+    TrailMap.layer({ key: "under", data: JSON.stringify({ cam: { lat: to.lat, lon: to.lng, zoom: map.getZoom() - 1 } }) }).catch(() => {});
+  }
+  // Where the native map looks so that what the flat map put in the middle of the room above the phone's sheet sits
+  // there on the native map too. The flat map is north up and seen from straight above; the native map keeps its turn
+  // and tilt, so the flat map's own middle put a picked trail behind its card (alex 2026-12-21, iPhone native 3D in MTB,
+  // screen recording: tapped a trail, the card came up and the map above it showed other ground). Not turned and not
+  // tilted, or nothing covering the map: the flat map's middle, as before.
+  function seenFrom(c) {
+    const R = Math.PI / 180, turn = ((nativeAt && nativeAt.bearing) || 0) * R, tilt = Math.min(80, Math.max(0, (nativeAt && nativeAt.pitch) || 0)) * R;
+    const pad = window.tfMapPad ? window.tfMapPad() : null, up = pad ? (pad.br[1] - pad.tl[1]) / 2 : 0;
+    if (up < 20 || (Math.abs(turn) < R && tilt < R)) return c;
+    const size = map.getSize(), far = 1.5 * size.y;   // the camera's distance to the middle of the screen, in screen points (MapLibre's field of view)
+    // How far on the ground the spot is from the native map's middle, looking along the tilt (never out past the skyline).
+    const look = Math.min(tilt + Math.atan(up / far), Math.max(85 * R, tilt + Math.atan(40 / far)));
+    const ground = far * Math.cos(tilt) * Math.tan(look) - far * Math.sin(tilt);
+    return map.containerPointToLatLng([size.x / 2 - Math.sin(turn) * ground, size.y / 2 - up + Math.cos(turn) * ground]);
   }
   map.on("moveend", pageMoved);
   // Map and Topo drawn by the phone (map-style.js, alex 2026-12-03: names read the right way up at any turn): the page
