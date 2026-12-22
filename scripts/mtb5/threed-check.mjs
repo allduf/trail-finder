@@ -540,6 +540,46 @@ export async function pass5ThreeDCheck(h) {
         const z = await page.evaluate(() => window.tfLeaflet.getZoom());
         if (z < 15) throw new Error(`the tap zoomed the map out (15 to ${z}): the trail fits above its card as it was`);
       }, 0);
+      // The coordinator saw it in alex's screenshot of 2026-12-22 (iPhone, flat map turned): the compass button's
+      // needle sat squeezed against the top of its button, not in its middle.
+      await step(p, "mtbhunt", "Pass 5: the compass needle sits in the middle of its button on a turned map", async () => {
+        await page.evaluate(() => { const m = window.tfLeaflet; m.setBearing(-62); m.fire("rotateend"); });
+        await wait(700);
+        const r = await page.evaluate(() => {
+          const a = document.querySelector(".rotate-ctl a"), s = a && a.querySelector("svg");
+          if (!s || !a.getBoundingClientRect().width) return null;
+          const A = a.getBoundingClientRect(), S = s.getBoundingClientRect();
+          return { dx: Math.round(Math.abs(S.x + S.width / 2 - (A.x + A.width / 2))), dy: Math.round(Math.abs(S.y + S.height / 2 - (A.y + A.height / 2))) };
+        });
+        await page.evaluate(() => { const m = window.tfLeaflet; m.setBearing(0); m.fire("rotateend"); });
+        if (!r) throw new Error("no compass button on a turned map");
+        if (r.dx > 2 || r.dy > 2) throw new Error(`the compass needle is ${r.dx} px across and ${r.dy} px down from the middle of its button`);
+      }, 0);
+      await p.ctx.close();
+    }
+    // alex 2026-12-22 (iPhone, Blackcomb Bench Climb's card, "This is an uphill trail", then "double check all the
+    // uphill trail"): a climbing trail drawn top to bottom on the map said 249 m down and 3 m up, and Go to trail led to
+    // its top. The made-up trail as a climb, 300 m lower at its last point than at its first.
+    {
+      const p = await open(), { page } = p;
+      await page.route("**/data/directions.json*", (r) => json(r, { v: 1, builtAt, ways: { [WAY]: ["climb", -1, "name", ""] } }));
+      await page.route(/api\.open-meteo\.com\/v1\/elevation/, (r) => {
+        const lats = (new URL(r.request().url()).searchParams.get("latitude") || "").split(",").map(Number);
+        return json(r, { elevation: lats.map((lat) => Math.round(1000 - (lat - G[0]) / (G[6] - G[0]) * 300)) });
+      });
+      await step(p, "mtbhunt", "Pass 5: a climbing trail drawn top to bottom reads as a climb, and Go to trail leads to its bottom", async () => {
+        await load(page);
+        await page.evaluate(() => { window.tfLeaflet.setView([50.1315, -122.987], 15, { animate: false }); });
+        await page.evaluate(([id, name]) => window.tfShowFound({ type: "w", items: [{ id }], name }), [WAY, TAGS.name]);
+        await page.waitForFunction(() => /\d/.test((document.getElementById("fUp") || {}).textContent || "") && /Route from/.test((document.getElementById("goNote") || {}).textContent || ""), null, { timeout: 25_000 })
+          .catch(() => { throw new Error("the card's up and down numbers didn't come"); });
+        const r = await page.evaluate(() => ({ chip: (document.getElementById("dirChip") || {}).textContent || "", up: parseInt(document.getElementById("fUp").textContent.replace(/\D/g, ""), 10), down: parseInt(document.getElementById("fDown").textContent.replace(/\D/g, ""), 10),
+          note: document.getElementById("goNote").textContent, href: document.getElementById("goBtn").href }));
+        if (!/Climb/.test(r.chip)) throw new Error(`the made-up trail isn't a climb on its card ("${r.chip}")`);
+        if (!(r.up > 250 && r.down < 30)) throw new Error(`a climbing trail's card says ${r.down} m down and ${r.up} m up`);
+        if (!/bottom of the trail \(700 m\)/.test(r.note)) throw new Error(`Go to trail on a climbing trail says "${r.note}"`);
+        if (!r.href.includes(`destination=${G[6].toFixed(5)},${G[7].toFixed(5)}`)) throw new Error(`Go to trail on a climbing trail doesn't lead to its low end (${r.href.split("destination=")[1]})`);
+      }, 0);
       await p.ctx.close();
     }
     if (h.appStandIn && h.iosKeys) {

@@ -4495,6 +4495,16 @@ out body;`;
     const es = pts.map((p) => p.e);
     return { gain, loss, min: Math.min(...es), max: Math.max(...es), up, down, total: pts[pts.length - 1].d };
   }
+  // The trail's profile the way it is ridden: a climbing trail drawn top to bottom on the map (or a descent drawn
+  // bottom to top) reads from its other end (alex 2026-12-22, iPhone, Blackcomb Bench Climb's card: "This is an uphill
+  // trail", it said 249 m down, 3 m up and led to the top). The points stay in the map's order in t.elev.
+  function asRidden(t) {
+    const e = t.elev, r = e && window.tfDir && !t.ghost ? window.tfDir.of(t.tags, t.geom, t.id) : null;
+    const flip = !!r && ((r.dir === "climb" && e.stats.loss > e.stats.gain) || (r.dir === "down" && e.stats.gain > e.stats.loss));
+    if (!e || !flip) return e;
+    if (!e.back) { const total = e.pts[e.pts.length - 1].d, pts = e.pts.map((q) => ({ ...q, d: total - q.d })).reverse(); e.back = { pts, stats: elevStats(pts) }; }
+    return e.back;
+  }
   async function loadElevation(t) {
     const box = () => (state.selected === t.id ? $("elev") : null);
     try {
@@ -4520,10 +4530,13 @@ out body;`;
     if (!a) return;
     const p = t.elev && t.elev.pts, first = p && p[0], last = p && p[p.length - 1];
     const known = first && last && first.e != null && last.e != null;
-    const top = !known ? t.geom[0] : last.e > first.e ? t.geom[t.geom.length - 1] : t.geom[0];
+    // A climbing trail starts at its bottom: the route goes there (the lower of its two ends).
+    const r = window.tfDir && !t.ghost ? window.tfDir.of(t.tags, t.geom, t.id) : null, up = !!r && r.dir === "climb";
+    const top = !known ? t.geom[0] : (last.e > first.e) !== up ? t.geom[t.geom.length - 1] : t.geom[0];
     a.href = `https://www.google.com/maps/dir/?api=1&destination=${top[0].toFixed(5)},${top[1].toFixed(5)}`;
     a.removeAttribute("aria-disabled");
-    note.textContent = known ? `Route from where you are to the top of the trail (${Math.round(Math.max(first.e, last.e))} m), in Google Maps.`
+    note.textContent = known ? (up ? `Route from where you are to the bottom of the trail (${Math.round(Math.min(first.e, last.e))} m), in Google Maps.`
+      : `Route from where you are to the top of the trail (${Math.round(Math.max(first.e, last.e))} m), in Google Maps.`)
       : "Couldn't check which end is higher, so the route goes to where the trail starts on the map.";
   }
   // ---------- weather and Loam moisture index (Open-Meteo forecast, free, no key) ----------
@@ -5409,7 +5422,7 @@ out body;`;
   const niceStep = (span, n) => { const raw = span / n, p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw); };
   const fmtKm = (m, step) => (step < 1000 ? (m / 1000).toFixed(step < 100 ? 2 : 1) : (m / 1000).toFixed(0)) + " km";
   function renderElevation(el, t) {
-    const { pts, stats: s } = t.elev;
+    const { pts, stats: s } = asRidden(t);
     const W = Math.max(260, el.clientWidth || 320), H = 150, ml = 40, mr = 8, mt = 8, mb = 22;
     const pad = Math.max(5, (s.max - s.min) * 0.1);
     const yStep = niceStep(s.max - s.min + 2 * pad, 3);
@@ -5790,7 +5803,7 @@ out body;`;
       $("fLoam").innerHTML = v == null ? "–" : snowy ? snowIc(14) : frozen ? `<i class="lmi-dot" style="background:${FROZEN_COLOR}"></i>${v}` : `${lmiDot(v)}${v}`;
       if (k >= 0) $("fLoamL").textContent = snowy ? "Snow" : frozen ? "Frozen" : isPrimeLoam(v) ? "Prime loam" : LMI_RIDE[k][1];
     }
-    const s = t.elev && t.elev.stats;
+    const s = t.elev && asRidden(t).stats;
     if (s) { $("fDown").textContent = `↓${Math.round(s.loss)} m`; $("fUp").textContent = `↑${Math.round(s.gain)} m`; }
   }
   function wireFacts(t) {
@@ -5816,6 +5829,8 @@ out body;`;
   if (window.tfDir) window.tfDir.onChange(() => {
     const el = $("dirNote"); if (el && dirOpen) el.outerHTML = dirNote(dirOpen);
     const ch = $("dirChip"); if (ch && dirOpen) ch.outerHTML = dirChip(dirOpen);
+    // (the way it is ridden came in after the card: its numbers, profile and Go to trail follow it)
+    if (dirOpen && dirOpen.elev && state.selected === dirOpen.id) { paintFacts(dirOpen); if ($("elev")) renderElevation($("elev"), dirOpen); setGoLink(dirOpen); }
   });
   // Alberta Parks' trail table came in (closures.js): its e-bike rule wins, in the details and the E-bikes OK chip.
   addEventListener("tf:closures", () => {
