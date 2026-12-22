@@ -3989,6 +3989,17 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       }
       return out;
     },
+    // The same to one point with a full route: the router's quick table answers "no way" for most points over about 100 km
+    // of road, though there is one. null: no answer (signal).
+    wayTo: async (S, p, style) => {
+      const was = planStyle; planStyle = STYLES[style] ? style : was;
+      let co; try { co = costing(); } finally { planStyle = was; }
+      try {
+        const r = await postJ(`${VALHALLA}/route`, { locations: [S, p].map((q) => ({ lat: q[0], lon: q[1] })), costing: "motorcycle", costing_options: { motorcycle: co }, directions_type: "none" }, 12000);
+        const l = decode6(r.trip.legs[0].shape);
+        return { t: r.trip.summary.time, off: kmBetween(p, l[l.length - 1]) };
+      } catch (e) { return /\b400\b/.test(e && e.message) ? { t: null } : null; }
+    },
     // Day ride (Most dirt and Mix): the app's ADV routes this bike fits, with their lines.
     advFor: async () => (((await loadTrips()) || []).filter((t) => tripFits(t, cur())).map((t) => ({ id: t.id, n: t.n, pts: tripLine(t), dirtPct: t.dirtPct, src: t.src, season: t.season, desc: t.desc, ferry: !!(t.ferries && t.ferries.length) || !!t.ferry }))),
     narrowOf, scAction,   // the phone test: a sidecar's routes go around paths and trails

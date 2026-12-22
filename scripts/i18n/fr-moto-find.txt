@@ -73,5 +73,4 @@ A road on the map may be gated, private, washed out or overgrown. ||| Un chemin 
 Dirt road ||| Chemin de terre
 Adventure moto: describe the ride you want in the search box, like “forest road on an alpine ridge with an epic view”, and see dirt roads that fit, with why, ready to plan. ||| Moto aventure : décrivez la sortie voulue dans la boîte de recherche, comme « chemin forestier sur une crête alpine avec une vue superbe », et voyez les chemins de terre qui correspondent, avec les raisons, prêts à planifier.
 Checking closures… ||| Vérification des fermetures…
-Too far to check the way there from here. ||| Trop loin pour vérifier le chemin pour s'y rendre d'ici.
-Closures not fully checked here (weak signal?). Plan this ride checks them again. ||| Fermetures pas toutes vérifiées ici (signal faible?). Planifier cette sortie les vérifie de nouveau.
+Closures not fully checked (weak signal?). Plan this ride checks them again. ||| Fermetures pas toutes vérifiées (signal faible?). Planifier cette sortie les vérifie de nouveau.
