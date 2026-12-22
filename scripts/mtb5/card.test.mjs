@@ -61,5 +61,17 @@ const run = (script, args) => spawnSync(process.execPath, [join(root, "scripts",
   ok(o.status === 1 && /Sugarloaf Mountain/.test(o.stderr || ""), "zone-box-check.mjs does not catch Sugarloaf Mountain outside Merritt's old box (F3)");
 }
 
+// ---------- climbing trails a local source names (directions.js HAND) ----------
+// alex 2026-12-22 ("double check all the uphill trail"): Sunnyside Up in Revelstoke, one way uphill on the club's own
+// page, had no direction at all on its card. Upstream (alex rides it as a climb, 2026-12-21) with it.
+{
+  globalThis.window = globalThis;
+  await import(join(root, "directions.js"));
+  for (const [name, at] of [["Sunnyside Up", [50.9262, -118.1387]], ["Upstream", [49.79, -123.099]]]) {
+    const r = globalThis.tfDir.of({ highway: "path", name }, [at, [at[0] + 0.002, at[1] + 0.002]], 1);
+    ok(r && r.dir === "climb" && /says /.test(r.why), `${name} is not a climbing trail with its source on its card (${r && r.dir})`);
+  }
+}
+
 if (bad.length) { console.error(`mtb5 card test: ${bad.length} problem${bad.length === 1 ? "" : "s"}:\n  ` + bad.join("\n  ")); process.exit(1); }
 console.log("mtb5 card test: the Canada name index leaves out walkers' paths with no bike tag, and every riding area is inside its zone's box.");
