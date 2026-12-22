@@ -182,7 +182,7 @@ const phone = {
   launch() {
     if (web) { web.open(); return; }
     const t = phone.test;
-    ios ? tryp(`${t.lowPower ? "SIMCTL_CHILD_TF_TEST_LOW_POWER=1 " : ""}${t.noDraw ? "SIMCTL_CHILD_TF_TEST_NO_DRAW=1 " : ""}${t.ground ? `SIMCTL_CHILD_TF_TEST_GROUND=${t.ground} ` : ""}xcrun simctl launch booted ${APP}`)
+    ios ? tryp(`${t.lowPower ? "SIMCTL_CHILD_TF_TEST_LOW_POWER=1 " : ""}${t.noDraw ? "SIMCTL_CHILD_TF_TEST_NO_DRAW=1 " : ""}xcrun simctl launch booted ${APP}`)
       : (tryp(`adb shell settings put global tf_test_nodraw ${t.noDraw ? 1 : 0}`), tryp(`adb shell am start -W -n ${APP}/.MainActivity`));
   },
   kill() { if (web) { if (web.page) web.page.close().catch(() => {}); return; } ios ? tryp(`xcrun simctl terminate booted ${APP}`) : tryp(`adb shell am force-stop ${APP}`); },

@@ -440,7 +440,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             // close", then closed, 23 low memory warnings in 30 s): the pictures laid over the 3D ground took 660 MB of
             // graphics memory zoomed in with .balanced, 345 MB with .performance, the ground near you the same (iPhone
             // simulator, scripts/side-by-side/close-zoom.mjs, which fails over its limit). Same on Android (TrailMapScreen.java).
-            map.terrainLoadMode = ProcessInfo.processInfo.environment["TF_TEST_GROUND"] == "balanced" ? .balanced : .performance
+            map.terrainLoadMode = .performance
             map.isCenterClampedToGround = true
             // Fewer, coarser squares far from the camera once the map is tilted past 20° (MapLibre: from 60°, distance
             // x1; 3 squares round the centre stay at full detail): alex's iPhone froze and was closed zooming in Skiing 3D (build
@@ -1039,8 +1039,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // The close zoom test (scripts/side-by-side/close-zoom.mjs), simulator only: answers with the event "mapStats".
     private func sendStats() {
         guard let st = lastStats else { return }
-        send("mapStats", ["zoom": map.zoomLevel, "pitch": Double(map.camera.pitch), "texMB": picturesMB, "frames": framesDrawn, "styleReady": styleReady, "inTree": view.window != nil, "webInTree": web?.window != nil,
-                          "webSolid": web.map { $0.isOpaque || ($0.backgroundColor?.cgColor.alpha ?? 0) > 0.01 || ($0.scrollView.backgroundColor?.cgColor.alpha ?? 0) > 0.01 } ?? false,
+        send("mapStats", ["zoom": map.zoomLevel, "pitch": Double(map.camera.pitch), "texMB": picturesMB,
                           "tex": Int(st.numActiveTextures), "texMade": Int(st.numCreatedTextures)])
     }
     #endif
