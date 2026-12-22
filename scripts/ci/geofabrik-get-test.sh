@@ -32,7 +32,7 @@ case "$url" in
   https://download.openstreetmap.fr/*)
     [ "$MIRROR" = none ] && { echo "curl: (22) 404" >&2; exit 22; }
     printf data > "$out"
-    [ "$keep" = 1 ] && touch -d "@$(( $(date +%s) - MIRROR_AGE * 86400 ))" "$out" ;;
+    [ "$keep" = 1 ] && [ "$MIRROR_AGE" != undated ] && touch -d "@$(( $(date +%s) - MIRROR_AGE * 86400 - 60 ))" "$out"; true ;;
   *) exit 6 ;;
 esac
 EOF
@@ -72,7 +72,10 @@ run "the next province in the same job goes to the copy without waiting" 0 "came
 grep -q '^sleep' "$t/calls" && { echo "✗ the next province waited 5 minutes again"; fails=$((fails + 1)); }
 
 fresh
-run "a copy over 21 days old is never used: the job fails with a clear error" 1 "could not download prince-edward-island" refused fresh 30
+run "a copy over 21 days old is never used: the job fails with a clear error" 1 "30 days old, too old to use" refused fresh 30
+
+fresh
+run "a copy that gives no date is never used" 1 "gave no date, not used" refused fresh undated
 
 fresh
 run "no copy either: the job fails with a clear error once its waiting time is used" 1 "waited as long as this job allows" refused none 0

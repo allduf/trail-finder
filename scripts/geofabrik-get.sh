@@ -40,9 +40,13 @@ while :; do
     touch "$refused"
     rm -f "$out"
     echo "Geofabrik: $name could not be downloaded from Geofabrik, trying OpenStreetMap France's copy"
+    start=$(date +%s)
     if curl -sSfLR --connect-timeout 30 --speed-limit 20000 --speed-time 120 -o "$out" "$mirror" && whole "$out"; then
-      age=$(( ( $(date +%s) - $(stat -c %Y "$out") ) / 86400 ))
-      if [ "$age" -le "${MIRROR_MAX_DAYS:-21}" ]; then
+      # curl -R dates the file by the server's Last-Modified; a file dated now means no date was given: not used.
+      made=$(stat -c %Y "$out"); age=$(( ( $(date +%s) - made ) / 86400 ))
+      if [ "$made" -ge "$start" ]; then
+        echo "Geofabrik: OpenStreetMap France's copy of $name gave no date, not used"
+      elif [ "$age" -le "${MIRROR_MAX_DAYS:-21}" ]; then
         echo "::warning::Geofabrik: $name came from OpenStreetMap France's copy ($age days old), Geofabrik could not be reached"
         ls -lh "$out"; exit 0
       fi
