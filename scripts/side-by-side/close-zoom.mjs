@@ -2,7 +2,7 @@
 // end": 23 low memory warnings in 30 s on alex's iPhone). Opens Skiing's native 3D over Blackcomb's lifts on the iPhone
 // simulator, zooms in step by step and in and out, sends iOS's low memory warning, and reads the map's own graphics memory
 // (TrailMapPlugin.swift sendStats: MapLibre's count of its pictures; the simulator leaves it out of the app's footprint).
-// Fails over MAX_MB, on a plain white map, or on a crash. 2026-12-22: 660 MB before the fix (terrainLoadMode .balanced),
+// Then opens the app again in Skiing. Fails over MAX_MB, on a plain white map, or on a crash. 2026-12-22: 660 MB before the fix (terrainLoadMode .balanced),
 // 345 MB with it (.performance). Run by low-power.yml through run.mjs (WALK=closezoom). iPhone only: Android's twin
 // setting is checked by phone-test.mjs ("App builds").
 import { writeFileSync, appendFileSync } from "node:fs";
@@ -58,6 +58,14 @@ export async function closeZoomWalk(h) {
     const lows = await jsq("window.__lows", 0);
     if (!lows) setup.push("the low memory warning didn't reach the app");
     await go(13.5); await sleep(1500); await go(16.5); await look("in and out after the warning", 16.5, 4000); shot("after-warning");
+    // Closed and opened again with Skiing remembered, twice: the page's load finishes after the phone's map has opened, and
+    // the page must stay see-through over it (2026-12-22: plain white in 38 of 39 launches, TFWebView.isOpaque).
+    for (let i = 1; i <= 2; i++) {
+      phone.kill(); await sleep(1500); phone.launch(); await pageUp(120000);
+      await closeAll("reopened"); await sleep(12000);
+      if (!(await jsq(`document.documentElement.classList.contains("tf-under")`, false))) setup.push(`opened again ${i}: the phone's map isn't under the page`);
+      else shot(`opened-again-${i}`);
+    }
     const crash = phone.crashed();
     if (crash) problems.push(crash);
     return { rows, problems, setup, lows };
