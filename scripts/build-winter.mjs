@@ -1173,7 +1173,7 @@ function tripAvalanche(s) {
   const sizes = avs.map((a) => parseFloat(val(a.size))).filter((x) => x > 0), lo = Math.min(...sizes), hi = Math.max(...sizes);
   const uniq = (f) => [...new Set(avs.flatMap((a) => [].concat(a[f] ?? []).map(val)).filter(Boolean))];
   const what = !seen ? "" : `${avs.length ? `${avs.length} ${avs.length === 1 ? "avalanche" : "avalanches"}` : "avalanche seen"}${sizes.length ? ` size ${lo === hi ? hi : `${lo}-${hi}`}` : ""}${s.caught === "yes" ? ", someone caught" : ""}`;
-  return { seen, what, signs, trigger: uniq("startedBy").join(", "), aspect: uniq("aspect").map((x) => x.toUpperCase()).filter((x) => /^(N|NE|E|SE|S|SW|W|NW)$/.test(x)).join(" "),
+  return { seen, what, signs, trigger: uniq("startedBy").join(", "), aspect: ((t) => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].filter((x) => t.includes(x)))(uniq("aspect").map((x) => x.toUpperCase())).join(" "),   // compass order
     band: uniq("elevation").map((x) => TRIP_BANDS[x] || "").filter(Boolean).join(", ") };
 }
 // The day a report is about: a trip report's own day (YYYY-MM-DD) at noon, local time where it's read, so "yesterday"
