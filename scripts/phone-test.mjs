@@ -8206,11 +8206,17 @@ async function skiOfficialCheck() {
   const p = await phone(PHONE), { page } = p, problems = [];
   try {
     await p.ctx.addInitScript(() => { try { if (sessionStorage.getItem("oc")) return; sessionStorage.setItem("oc", "1"); localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:skiRogers", "false"); localStorage.setItem("sb-test-auth-token", "{}"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    // No location: the first fix (Whistler, the phone's set place) moved the map back there after the move to Rogers
+    // Pass, so its squares never came (failed on pull request 1460's run, passed on 1459's: whichever came first).
+    await p.ctx.clearPermissions();
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForFunction(() => document.body.classList.contains("sport-ski") && window.tfLeaflet && window.tfSkiData, null, { timeout: 30_000 });
     await page.evaluate(() => { window.tfLeaflet.setView([51.29, -117.52], 12, { animate: false }); });
     const ates = await page.waitForFunction(() => { const r = (window.tfSkiData.routes || []).find((x) => x.name === "Balu Pass Trail" && x.ates); return r ? r.ates : null; }, null, { timeout: 40_000 }).then((h) => h.jsonValue()).catch(() => null);
-    if (!ates) problems.push("Balu Pass Trail got no official class with the Rogers Pass layer off");
+    if (!ates) problems.push("Balu Pass Trail got no official class with the Rogers Pass layer off (" + await page.evaluate(() => {
+      const m = window.tfLeaflet, c = m.getCenter(), rp = performance.getEntriesByName ? performance.getEntriesByType("resource").filter((x) => /rogers-pass\.json/.test(x.name)).length : "?";
+      return `map at ${c.lat.toFixed(2)}, ${c.lng.toFixed(2)} z${m.getZoom()}, ${(window.tfSkiData.routes || []).filter((x) => x.name === "Balu Pass Trail").length} Balu lines, areas file read ${rp}x`;
+    }).catch(() => "?") + ")");
     else if (ates.cls !== 3) problems.push(`Balu Pass Trail's official class is ${ates.cls}, not Parks Canada's 3 (Complex)`);
     // The areas file can come after the routes are drawn: an open card of one of them switches to Parks Canada's class.
     if (ates) {
