@@ -152,6 +152,11 @@
     moveWait(ms) { moveWait = ms > 0 ? ms : 500; },
     skip(fn, key = "tools") { if (typeof fn === "function") skips.push({ fn, key: String(key) }); },
     hit: (i) => hits.get(i) || null,
+    // pageGoes(): the page is about to move its map to show something (a picked trail above its card): that move goes
+    // to the native map even right after a tap (whose own moves, a popup making room, are held back for a moment).
+    pageGoes() { quietUntil = 0; },
+    // frame(b, { left, force }): a picked trail's box shown above the phone's sheet on the native map (see frame below).
+    frame: (b, o) => frame(b, o),
     // trails(): the trails the native map is given now, whole (the phone test checks a trailDiff build ends up the same).
     trails: () => whole(collect(false)),
     // backOut(): Android's Back with nothing of the page's left to close (native.js): native 3D under the page closes its
@@ -662,6 +667,55 @@
     nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, fz: map.getZoom(), pitch: nativeAt && nativeAt.pitch, bearing: nativeAt && nativeAt.bearing };   // (the native map keeps its tilt)
     camAt = Date.now();
     TrailMap.layer({ key: "under", data: JSON.stringify({ cam: { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 } }) }).catch(() => {});
+  }
+  // frame(b, { left, force }): a picked trail's box shown in the room above the phone's sheet on the native map, as the
+  // flat map's own focusTrail does (index.html). The flat map under it is seen from straight above and isn't turned
+  // with it, so "in view" and "where to look" are worked out on the native map's own screen, from its last camera
+  // (flat ground, MapLibre's field of view): alex 2026-12-21, iPhone native 3D in MTB, screen recording: tapped a
+  // trail low on the map, its card came up over it and the map above showed other ground.
+  // null: no native map under the page (or its camera isn't known yet), the page moves its own map; false: the trail
+  // is in view already, nothing moves; true: the native map goes there. left: screen points kept free on the left.
+  function frame(b, o = {}) {
+    if (!under || !open || !nativeAt || !b || !b.isValid || !b.isValid() || !isFinite(nativeAt.zoom)) return null;
+    const R = Math.PI / 180, turn = (nativeAt.bearing || 0) * R, tilt = Math.min(80, Math.max(0, nativeAt.pitch || 0)) * R;
+    const sin = Math.sin(turn), cos = Math.cos(turn), size = map.getSize(), far = 1.5 * size.y;   // far: the camera's distance to the screen's middle, in screen points
+    const pad = window.tfMapPad ? window.tfMapPad() : { tl: [0, 0], br: [0, 0] };
+    const room = { l: o.left || 40, r: size.x - 40, t: pad.tl[1] + 40, b: size.y - pad.br[1] - 40 };
+    const zn = nativeAt.zoom + 1, c0 = map.project([nativeAt.lat, nativeAt.lon], zn);   // (on the flat map's scale)
+    // The box's corners on the native screen now, and its size along and across the way the map looks.
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, a0 = Infinity, a1 = -Infinity, s0 = Infinity, s1 = -Infinity;
+    for (const q of [b.getNorthWest(), b.getNorthEast(), b.getSouthEast(), b.getSouthWest()]) {
+      const at = map.project(q, zn), vx = at.x - c0.x, vy = at.y - c0.y, along = vx * sin - vy * cos, side = vx * cos + vy * sin;
+      const deep = far + along * Math.sin(tilt), k = deep > 1 ? far / deep : Infinity;   // (behind the camera: off the screen)
+      const x = size.x / 2 + side * k, y = size.y / 2 - along * Math.cos(tilt) * k;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      a0 = Math.min(a0, along); a1 = Math.max(a1, along); s0 = Math.min(s0, side); s1 = Math.max(s1, side);
+    }
+    const w = Math.max(1, s1 - s0), h = Math.max(1, a1 - a0);
+    const tiny = Math.max(w, h) < 120 && zn < 17;
+    const clear = x0 >= room.l && y0 >= 40 && x1 <= room.r && y1 <= room.b;
+    if (!(o.force || tiny || !clear)) return false;
+    // The zoom: as it is when the trail fits the room at it (a tap never zooms the map out for nothing), else the
+    // closest whole zoom that fits, to 16 at most (17 for a trail only a few points long).
+    const fit = zn + Math.log2(Math.min((room.r - room.l) / w, Math.max(60, room.b - room.t) / h));
+    let z = Math.min(Math.floor(fit + 1e-6), Math.max(tiny ? 17 : 16, o.force ? 0 : zn));
+    if (!o.force && !tiny && fit >= zn) z = zn;
+    z = Math.max(3, z);
+    // Where the map's middle goes so the box's middle sits in the room's middle: up the screen from the middle by
+    // "up", which is further on the ground the more the map is tilted (never out past the skyline).
+    const up = size.y / 2 - (room.t + room.b) / 2, across = (room.l + room.r) / 2 - size.x / 2;
+    const look = up > 0 ? Math.min(tilt + Math.atan(up / far), Math.max(85 * R, tilt + Math.atan(40 / far))) : tilt + Math.atan(up / far);
+    const ground = far * Math.cos(tilt) * Math.tan(look) - far * Math.sin(tilt), wide = across * (far + ground * Math.sin(tilt)) / far;
+    const f = map.project(b.getCenter(), z);
+    const to = map.unproject([f.x - sin * ground - cos * wide, f.y + cos * ground - sin * wide], z);
+    nativeAt = { lat: to.lat, lon: to.lng, zoom: z - 1, fz: null, pitch: nativeAt.pitch, bearing: nativeAt.bearing };   // (the native map keeps its turn and tilt)
+    camAt = Date.now();
+    // (the flat map with it, as after any move of the native map; not sent back)
+    following = true;
+    try { map.setView(to, Math.max(3, Math.round(z)), { animate: false }); } finally { following = false; }
+    nativeAt.fz = map.getZoom();
+    TrailMap.layer({ key: "under", data: JSON.stringify({ cam: { lat: to.lat, lon: to.lng, zoom: z - 1 } }) }).catch(() => {});
+    return true;
   }
   map.on("moveend", pageMoved);
   // Map and Topo drawn by the phone (map-style.js, alex 2026-12-03: names read the right way up at any turn): the page
