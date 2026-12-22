@@ -779,7 +779,7 @@ def build(out):
             if gone and sum(q in gone for q in cells) > len(cells) * .4:
                 f["ret"] = 1
             for q in p[::3]:
-                for kd in ("fall", "hot", "camp", "view"):
+                for kd in ("fall", "hot", "camp", "view", "light"):
                     if not on.get(kd):
                         h = spots.find(q[0], q[1], .5, kd)
                         if h:

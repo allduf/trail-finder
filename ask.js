@@ -278,14 +278,14 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   // Where to look: a region or a province riders name, the middle of two places, or a place on the map.
   async function rideWhere(F, d, p) {
     if (d.btw) {
-      const [a, b] = await Promise.all(d.btw.map((t) => (F.regionOf && F.regionOf(t)) || whereOf({ ...p, place: t })));
+      const [a, b] = await Promise.all(d.btw.map((t) => rideWhere(F, { place: t }, { ...p, place: t })));
       if (a && b && a.c && b.c) {
         const c = [(a.c[0] + b.c[0]) / 2, (a.c[1] + b.c[1]) / 2], half = map.distance(a.c, b.c) / 2000;
         if (half < 400) return { c, name: `${a.name} – ${b.name}`, region: true, R: Math.max(35, half + 20), in: null };
       }
       return a || b;
     }
-    return (F.regionOf && F.regionOf(d.place, d.place === d.prov ? d.prov : "")) || whereOf(p);
+    return (F.regionOf && F.regionOf(d.place, d.prov && d.place === d.prov ? d.prov : "")) || (d.place && F.placeOf && (await F.placeOf(d.place, d.prov))) || whereOf(p);
   }
   // true when it answered.
   async function rideAnswer(d, my, head, out, sendUse) {
