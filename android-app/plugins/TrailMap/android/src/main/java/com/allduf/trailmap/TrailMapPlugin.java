@@ -39,6 +39,7 @@ public class TrailMapPlugin extends Plugin {
 
     @PluginMethod
     public void open(PluginCall call) {
+        final long askedAt = android.os.SystemClock.elapsedRealtime();   // where the open's times start (NativeTiming.java)
         double lat = call.getDouble("lat", 50.1), lon = call.getDouble("lon", -122.95);
         double zoom = call.getDouble("zoom", 12.0), bearing = call.getDouble("bearing", 0.0);
         String base = call.getString("base", "osm"), esri = call.getString("esri");
@@ -84,6 +85,7 @@ public class TrailMapPlugin extends Plugin {
                 call.reject("The native map couldn't start: " + c);
                 return;
             }
+            s.timing.start("open", askedAt);
             if (flat) s.noTiltIn();
             s.setTrails(trails);
             for (Map.Entry<String, String> e : extra.entrySet()) s.setLayer(e.getKey(), e.getValue());
@@ -129,6 +131,9 @@ public class TrailMapPlugin extends Plugin {
                     JSObject r = new JSObject();
                     r.put("under", true);
                     if (drawn != null) r.put("drawn", drawn.booleanValue());
+                    if (Boolean.TRUE.equals(drawn)) s.timing.mark("ready");
+                    r.put("times", s.timing.snapshot());   // where the time went (NativeTiming.java)
+                    s.openAnswered();
                     call.resolve(r);
                     if (ok) s.postDelayed(s::tiltIn, 150);
                     return;

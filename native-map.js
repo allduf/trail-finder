@@ -47,6 +47,11 @@
   document.head.append(css);
 
   let open = false, hits = new Map(), pending = 0;
+  // A sport switch timed by the native map (NativeTiming, below): when the sport was picked, and its mark not sent yet.
+  // switchN numbers the switches (a late answer is never counted for the next one); switchTaps: tap time and whether the
+  // mark went out with trails (false: the 1.5 s wait, no trail change) by number.
+  let switchAt = 0, switchWait = 0, switchN = 0;
+  const switchTaps = new Map();
   // ---------- the flat map's lines rest while the native map covers it ----------
   // Hidden under (or behind) the native map, the flat map kept redrawing its trail lines as if they were on screen: in
   // Skiing 4 screen-size line canvases, after every move, none of it seen (page test, 2026-11-27). They rest as under the
@@ -232,6 +237,20 @@
   // This lift is in the air on the phone now (native-air-lifts.js: not when cut by its block limit or out of its box, and
   // none for a while after a memory warning). z: the line's air3d.
   const airShown = (z) => (window.tfLiftAirShown ? !!window.tfLiftAirShown(z) : true);
+  // A trail's card is open: the other trail lines fade, as on the flat map (index.html .trail-focus: its trail panes at
+  // 0.6) and the web 3D map (map3d.js faded). alex 2026-12-21 ("Both", MTB bug hunt E9: native 3D kept them full).
+  // The lines that fade carry fz: 1 (always, so nothing is sent again), and builds with "focus" (NativeFocus) get only
+  // on / off and fade them themselves. Older builds keep them full, as before.
+  const focusOn = () => map.getContainer().classList.contains("trail-focus");
+  const fadesOf = (l) => /^(allTrails|boxTrails)$/.test((l.options.renderer && l.options.renderer.options.pane) || l.options.pane || "");
+  let focusSent = false;
+  const sendFocus = () => {
+    const on = open && focusOn();
+    if (on === focusSent || !nativeKeys || !nativeKeys.has("focus")) return;
+    focusSent = on;
+    TrailMap.layer({ key: "focus", data: on ? "1" : "0" }).catch(() => {});
+  };
+  map.on("trailfocus", sendFocus);
   function featureOf(l, tap) {
     const o = l.options, dot = l instanceof L.CircleMarker, lb = dot ? "" : label(l);
     const t = l.getTooltip && l.getTooltip(), tip = t ? t.getContent() : null;
@@ -248,6 +267,7 @@
   function buildFeature(l, tap, dot, lb) {
     const o = l.options, k = L.stamp(l);
     const props = { k }, n = nameOf(l);
+    if (!dot && fadesOf(l)) props.fz = 1;
     if (n) props.n = n;
     if (tap) props.i = k;
     if (dot) {
@@ -351,6 +371,7 @@
     if (!s) return;
     sentAt = performance.now();
     TrailMap.update(s).catch(forget);
+    if (switchWait) setTimeout(() => switchMark(true), 0);   // a sport switch's first trails are sent: time from here (NativeTiming)
   }
   const later = (ms) => { if (open) { clearTimeout(pending); pending = setTimeout(send, ms); } };
   // Trails added or taken off (a sport picked, a Layers or Key switch): sent at once, then at most every 700 ms while
@@ -412,7 +433,7 @@
     fingersSaid = false;
   });
   TrailMap.addListener("closed", (e) => {
-    open = false; clearTimeout(pending); pending = 0; moveWait = 500; forget();
+    open = false; clearTimeout(pending); pending = 0; moveWait = 500; forget(); focusSent = false;
     try {
       leaveUnder();
       follow(e);
@@ -722,6 +743,9 @@
   window.addEventListener("tf:sport", () => {
     sportBase = true;
     if (!under || !open) return;
+    // Builds that time it (NativeTiming): once the new sport's style and first trails are sent (or 1.5 s with no trail
+    // change), the native map says when it has drawn them all, as "drawnTimes" (below).
+    if (nativeKeys && nativeKeys.has("timing")) { switchAt = Date.now(); clearTimeout(switchWait); switchWait = setTimeout(switchMark, 1500); }
     setTimeout(() => {
       sendBase();
     }, 0);
@@ -731,6 +755,42 @@
   // switch, and a tap then tipped the map down or closed it (sport switch test 2026-11-22).
   if (b3) new MutationObserver(() => { if (under && open && b3Was && tipped !== /2D/.test(b3.textContent)) b3Label(); }).observe(b3, { childList: true, characterData: true, subtree: true });
 
+  // Where the phone's own map spent its time (builds from 2026-12-21, NativeTiming.swift / .java; alex's iPhone drew its
+  // map in 3.3 s typical, 1.3 s on Dec 7-8): the open's style loaded, first picture in, first frame and everything in
+  // (fully rendered also waits for the heights and the shading), once a visit, as speed rows on the usage page; the whole
+  // breakdown in alex's own usage log. A sport switch's own "drawnTimes" the same way.
+  function switchMark(withTrails) {
+    if (!switchWait) return;
+    clearTimeout(switchWait); switchWait = 0;
+    if (!open || !under) return;
+    const n = ++switchN;
+    switchTaps.set(n, { at: switchAt, trails: withTrails === true });
+    if (switchTaps.size > 4) switchTaps.delete(switchTaps.keys().next().value);
+    TrailMap.layer({ key: "timing", data: "switch:" + n }).catch(() => {});
+  }
+  // Short names, so the whole line fits alex's usage log (usage.js keeps 120 characters): st style loaded, ask / net1 first
+  // picture asked (from the network), pic first picture in, tr the new trails in, fr first frame, all fully drawn, rd
+  // answered; c / n / x pictures from the phone's cache, the network, failed.
+  const SHORT = { style: "st", ask: "ask", askNet: "net1", tile: "pic", trails: "tr", frame: "fr", full: "all", ready: "rd" };
+  const nativeTimes = (t, total) => {
+    if (!t || typeof t !== "object" || !window.tfUse) return;
+    const row = (k, v) => { if (typeof v === "number" && v >= 0 && v < 60000) window.tfUse("speed", k, v); };
+    const n = (k) => (typeof t[k] === "number" ? t[k] : 0);
+    const line = Object.keys(SHORT).filter((k) => typeof t[k] === "number").map((k) => `${SHORT[k]} ${t[k]}`).join(" ") + ` c${n("cache")} n${n("net")} x${n("err")}`;
+    if (t.kind === "switch") {
+      const tap = switchTaps.get(t.n);
+      if (!tap) return;
+      switchTaps.delete(t.n);
+      const end = Date.now() - tap.at;   // from the tap: the page's own sorting and sending counted too
+      // A switch with no trail change waited 1.5 s for trails that never came: not a speed row (it would read as slow).
+      if (!t.late && tap.trails) row("switch_native", end);
+      if (isAdmin()) window.tfUse("view", `Native times switch${t.late ? " late" : ""}${tap.trails ? "" : " same trails"} ${line}`, end);
+      return;
+    }
+    row("native_style", t.style); row("native_tile", t.tile); row("native_frame", t.frame); row("native_full", t.full);
+    if (isAdmin()) window.tfUse("view", `Native times open ${line}`, total);
+  };
+  TrailMap.addListener("drawnTimes", (e) => nativeTimes(e, 0));
   let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map was opened in Skiing (has Winter)
   TrailMap.addListener("closed", () => { if (!want3d) return; want3d = false; setTimeout(() => { if (!open && nativeOn() && !map.getContainer().classList.contains("is3d") && drawsAll() && !webOnly()) native3d(); }, 0); });
   let drawTimed = false;   // the native map's drawing time was sent this visit (usage.js Speed)
@@ -787,10 +847,11 @@
         }
         if (und && open && r && r.under) {
           enterUnder();
+          focusSent = false; sendFocus();   // a new native map starts with nothing faded
           // How long the phone's own map took to draw the spot, once a visit (usage page's Speed card, alex 2026-11-29:
           // weak signal plan, to see whether a bigger saved map helps). Builds from 2026-11-28 say drawn: true.
           if (r.drawn === true) { try { window.dispatchEvent(new Event("tf:mapdrawn")); } catch {} }   // the launch screen can go (native.js)
-          if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); }
+          if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); nativeTimes(r.times, Date.now() - askedAt); }
           pageMoved();   // the page's map moved while the native one loaded
           shown = true; rest();
           if (flat) { flatFails = 0; if (tipOnOpen) tip(true); syncSoon(); }   // a sport or style picked while it opened

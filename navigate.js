@@ -1476,26 +1476,32 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   map.createPane("onewayArrows").style.zIndex = 396;
   map.getPane("onewayArrows").style.pointerEvents = "none";
   const arrows = L.layerGroup().addTo(map);
-  const ARROW_ZOOM = 14, ARROW_EVERY_PX = 140, MAX_ARROWS = 400;
+  // Native 3D draws them too, flat on the ground and turning with the map, as the route's arrows (native-tools.js; alex
+  // 2026-12-21 "Both", MTB bug hunt E3: native 3D showed no one-way arrows).
+  (window.tfToolLayers = window.tfToolLayers || {}).trailArrows = [arrows];
+  const ARROW_ZOOM = 14, ARROW_EVERY_PX = 140, MAX_ARROWS = 400, NATIVE_ARROWS = 150;
   let arrowTimer = 0, arrowN = -1, arrowView = "";
   // How many trails are loaded. Only a count (wayCount, guarded for a page older than this script): a copy of every
   // trail on each check, every 3 s in every sport and on each map move, was steady garbage collection (battery).
   const wayN = () => (nav.wayCount ? nav.wayCount() : nav.ways().length);
   function drawArrows() {
-    const z = map.getZoom(), view = map.getBounds(), count = wayN();
-    const k = z + "|" + view.toBBoxString() + "|" + count;
+    // Under native 3D (the apps): the ground its camera shows, turned and tilted (index.html tfSeenOf), not the hidden
+    // flat map's north-up box, and fewer arrows (they go to the phone with the tools' shapes, native-tools.js).
+    const seen = window.tfNativeSeen ? window.tfNativeSeen() : null;
+    const z = map.getZoom(), view = seen ? seen.bounds : map.getBounds(), count = wayN();
+    const k = z + "|" + view.toBBoxString() + "|" + count + "|" + document.body.className;
     if (k === arrowView) return;
     arrowView = k; arrowN = count;
     arrows.clearLayers();
     if (z < ARROW_ZOOM || document.body.classList.contains("sport-alt")) return;
     const all = nav.ways();
     const shown = nav.shown ? new Set(nav.shown()) : null;   // only on trails drawn on the map now
-    const seen = new Set(), pad = view.pad(0.1);
+    const done = new Set(), pad = view.pad(0.1), max = seen ? NATIVE_ARROWS : MAX_ARROWS, inView = (at) => (seen ? seen.contains(at) : pad.contains(at));
     let n = 0;
     for (const w of all) {
-      if (n >= MAX_ARROWS) break;
-      if (seen.has(w.id)) continue;
-      seen.add(w.id);
+      if (n >= max) break;
+      if (done.has(w.id)) continue;
+      done.add(w.id);
       const dir = onewayOf(w.tags);
       if (!dir || (shown && !shown.has(w.id))) continue;
       const b = boxOf(w);
@@ -1503,11 +1509,11 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
       const color = nav.diffColor(nav.difficulty(w.tags));
       let run = ARROW_EVERY_PX / 2;
       const px = w.geom.map((q) => map.latLngToLayerPoint(q));
-      for (let i = 1; i < px.length && n < MAX_ARROWS; i++) {
+      for (let i = 1; i < px.length && n < max; i++) {
         const seg = px[i].distanceTo(px[i - 1]);
-        while (run <= seg && n < MAX_ARROWS) {
+        while (run <= seg && n < max) {
           const t = run / seg, at = map.layerPointToLatLng(L.point(px[i - 1].x + t * (px[i].x - px[i - 1].x), px[i - 1].y + t * (px[i].y - px[i - 1].y)));
-          if (pad.contains(at)) {
+          if (inView(at)) {
             const deg = Math.atan2(px[i].y - px[i - 1].y, px[i].x - px[i - 1].x) * 180 / Math.PI + (dir > 0 ? 0 : 180);
             arrows.addLayer(L.marker(at, { pane: "onewayArrows", interactive: false, keyboard: false, rotateWithView: true, icon: L.divIcon({ className: "oneway-arrow", iconSize: [22, 22], iconAnchor: [11, 11],
               html: `<svg viewBox="0 0 22 22" width="22" height="22" style="transform: rotate(${Math.round(deg)}deg)" aria-hidden="true"><path d="M4 3.5 19 11 4 18.5 8.5 11z" fill="${color}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>` }) }));
@@ -1521,6 +1527,8 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   }
   const queueArrows = () => { clearTimeout(arrowTimer); arrowTimer = setTimeout(drawArrows, 120); };
   map.on("moveend zoomend", queueArrows);
+  // A sport picked with no move: its own arrows (none in Skiing) at once, never the sport before's.
+  window.addEventListener("tf:sport", () => { arrowView = ""; queueArrows(); });
   // Trail files still loading.
   setInterval(() => { if (document.visibilityState === "visible" && wayN() !== arrowN) queueArrows(); }, 3000);
   queueArrows();

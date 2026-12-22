@@ -59,6 +59,7 @@ import org.maplibre.android.maps.Style;
 import org.maplibre.android.maps.TerrainLoadMode;
 import org.maplibre.android.style.layers.CircleLayer;
 import org.maplibre.android.style.layers.FillLayer;
+import org.maplibre.android.style.expressions.Expression;
 import org.maplibre.android.style.layers.Layer;
 import org.maplibre.android.style.layers.LineLayer;
 import org.maplibre.android.style.layers.Property;
@@ -346,7 +347,11 @@ final class TrailMapScreen extends FrameLayout {
     private void ready(MapLibreMap m) {
         if (left || destroyed) return;
         map = m;
-        mapView.addOnDidFinishRenderingFrameListener((fully, frameEncodingTime, frameRenderingTime) -> { if (!testNoDraw) framesDrawn++; });
+        mapView.addOnDidFinishRenderingFrameListener((fully, frameEncodingTime, frameRenderingTime) -> {
+            if (testNoDraw) return;
+            framesDrawn++;
+            if (openTiming || switchWaiting) timedFrame(fully);
+        });
         // The photos' last news, by tile (as TrailMapPlugin.swift, alex's iPhone on LTE 2026-12-01: a white Winter map that
         // said it had drawn): while the open waits for its first drawing, a map fully drawn with photos failed and none
         // come loads its style again after 2 s, twice at most, and the page keeps its own flat map meanwhile.
@@ -360,6 +365,7 @@ final class TrailMapScreen extends FrameLayout {
         };
         activity.getApplicationContext().registerComponentCallbacks(memory);
         mapView.addOnTileActionListener((op, x, y, z, wrap, oz, sourceId) -> {
+            timing.tile(op);
             if (!PHOTO_SOURCES.contains(sourceId)) return;
             final boolean came;
             if (op == TileOperation.Error) came = false;
@@ -432,6 +438,7 @@ final class TrailMapScreen extends FrameLayout {
 
     private void setStyle(String key) {
         if (map == null) return;
+        styleAsking = true;
         Style.Builder b = "vector".equals(key) ? new Style.Builder().fromUri("https://tiles.openfreemap.org/styles/liberty")
             : new Style.Builder().fromJson(threeD ? BaseStyles.threeD(key, esri, fr) : BaseStyles.flat(key, esri));
         map.setStyle(b, this::styleLoaded);
@@ -445,8 +452,11 @@ final class TrailMapScreen extends FrameLayout {
     private boolean photoRetrying = false;
 
     private void showStyle() {
+        styleAsking = true;   // until a style loads (Winter's lists can come first): a sport switch then waits for it
         if (!"winter".equals(base) || WinterTiles.shared.ready()) { setStyle(base); return; }
+        winterWait = true;
         WinterTiles.shared.loadQuick(activity, (ok) -> {
+            winterWait = false;
             if (left || !"winter".equals(base)) return;
             if (ok) { setStyle("winter"); return; }
             // The lists couldn't come (no connection, no copy kept): back to Satellite.
@@ -459,6 +469,8 @@ final class TrailMapScreen extends FrameLayout {
     // A new style has no trails: they're added again on top of it.
     private void styleLoaded(Style style) {
         if (left) return;
+        // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
+        if (!winterWait) { styleAsking = false; timing.mark("style"); }
         photos.clear();   // the photos' news from here on are this style's
         dashLayers.clear();
         style.addSource(new GeoJsonSource("tf-lines", lines));
@@ -520,6 +532,57 @@ final class TrailMapScreen extends FrameLayout {
     Runnable onReady;
     // Frames this map has drawn (as the iPhone's): none a while after opening, the page goes back to its own flat map.
     int framesDrawn = 0;
+    // Where the time goes before the map is drawn, at open and after a sport switch (NativeTiming.java).
+    final NativeTiming.Clock timing = new NativeTiming.Clock();
+    // openTiming: the open's frame and full still to come; switchWaiting: a sport switch's (with switchStyle: its new
+    // style still loading when it started). appliedRound: the newest trails sent are on the map (setTrails).
+    // styleAsking: a style asked for and not loaded yet (Winter's lists can come first).
+    private int switchRound = 0, appliedRound = 0;
+    private boolean openTiming = true, switchWaiting = false, switchStyle = false, styleAsking = false;
+    private boolean winterWait = false;   // Skiing's Winter lists still coming (Satellite stands in)
+    private int switchId = 0;
+    private boolean styleOk() { Style st = map == null ? null : map.getStyle(); return st != null && st.isFullyLoaded() && !styleAsking && !winterWait; }
+    // The open has answered: its times were read (open()), nothing more to time until a sport switch.
+    void openAnswered() { if (openTiming) { openTiming = false; timing.stop(); } }
+    // A frame: the open's first frame and its first with everything in (fully rendered, on its loaded style), or a sport
+    // switch's, once its trails are on the map (and its new style, when one was loading).
+    private void timedFrame(boolean fully) {
+        if (openTiming) {
+            timing.mark("frame");
+            if (fully && styleOk()) { timing.mark("full"); openTiming = false; }
+            return;
+        }
+        if (!switchWaiting || !timing.has("trails") || (switchStyle && !timing.has("style"))) return;
+        timing.mark("frame");
+        if (!fully || !styleOk()) return;
+        timing.mark("full");
+        switchWaiting = false;
+        timing.stop();
+        JSObject r = timing.snapshot();
+        r.put("n", switchId);
+        send("drawnTimes", r);
+    }
+    // A sport switch: the page sends "timing" once it has sent the new sport's style and first trails (native-map.js
+    // switchMark). "drawnTimes" comes with the first frame with all of them in, or after 10 s with what came by then (late).
+    private void timeSwitch(int id) {
+        switchId = id;
+        final int round = ++switchRound;
+        openTiming = false;
+        timing.start("switch");
+        switchWaiting = true;
+        switchStyle = !styleOk();
+        if (appliedRound == trailRound) timing.mark("trails");   // nothing still being worked out: the trails sent are in
+        if (map != null) map.triggerRepaint();   // a frame, even when nothing changed
+        MAIN.postDelayed(() -> {
+            if (left || destroyed || !switchWaiting || switchRound != round) return;
+            switchWaiting = false;
+            timing.stop();
+            JSObject r = timing.snapshot();
+            r.put("late", true);
+            r.put("n", switchId);
+            send("drawnTimes", r);
+        }, 10000);
+    }
     // Stands in for a map that draws nothing (black over the map, no frame counted), as alex's iPhone did 2026-11-27 in
     // Low Power Mode: the "Low power 3D" test (.github/workflows/low-power.yml) turns it on from the computer with
     // "adb shell settings put global tf_test_nodraw 1" (no app can write that setting). Debuggable (test) builds only.
@@ -573,6 +636,29 @@ final class TrailMapScreen extends FrameLayout {
             }
             style.addLayerBelow(l, "tf-dots");
         }
+        if (focusFade) applyFocus(style);
+    }
+    // A trail's card open on the page: the lines it marks (fz: 1) at 0.6 of their opacity, their fills and names too, as
+    // the flat map fades its trail panes (NativeFocus.java). Off: as sent.
+    private boolean focusFade = false;
+    private Expression faded(Expression base) {
+        return focusFade ? product(base, Expression.switchCase(eq(get("fz"), literal(1)), literal(0.6f), literal(1f))) : base;
+    }
+    private void applyFocus(Style style) {
+        if (style == null || !style.isFullyLoaded()) return;
+        Layer f = style.getLayer("tf-fill");
+        if (f != null) f.setProperties(PropertyFactory.fillOpacity(faded(get("fa"))));
+        Layer n = style.getLayer("tf-names");
+        if (n != null) n.setProperties(PropertyFactory.textOpacity(faded(get("o"))));
+        List<String> ids = new ArrayList<>();
+        ids.add("tf-line");
+        ids.addAll(dashLayers);
+        for (String id : ids) { Layer l = style.getLayer(id); if (l != null) l.setProperties(PropertyFactory.lineOpacity(faded(get("o")))); }
+        for (String id : dashLayers) {
+            if (!id.startsWith("tf-dash:")) continue;
+            Layer b = style.getLayer("tf-band:" + id.substring(8));
+            if (b != null) b.setProperties(PropertyFactory.lineOpacity(faded(product(get("o"), literal(0.55f)))));
+        }
     }
 
     // ---------- the trails ----------
@@ -582,13 +668,14 @@ final class TrailMapScreen extends FrameLayout {
     private final NativeTrailDiff.Store store = new NativeTrailDiff.Store();
     private int trailRound = 0;
     void setTrails(NativeTrailDiff.Sent t) {
-        if (!t.diff) { store.forget(); trailRound++; setData(t.lines, t.dots, t.dashes); return; }
+        if (!t.diff) { store.forget(); appliedRound = ++trailRound; setData(t.lines, t.dots, t.dashes); return; }
         int round = ++trailRound;
-        store.apply(t, (lines, dots) -> activity.runOnUiThread(() -> { if (round == trailRound && !left) setData(lines, dots, t.dashes); }));
+        store.apply(t, (lines, dots) -> activity.runOnUiThread(() -> { if (round == trailRound && !left) { appliedRound = round; setData(lines, dots, t.dashes); } }));
     }
     private void setData(String lines, String dots, String dashes) {
         this.lines = lines == null || lines.isEmpty() ? EMPTY : lines;
         this.dots = dots == null || dots.isEmpty() ? EMPTY : dots;
+        if (switchWaiting) timing.mark("trails");
         dashKeys = new ArrayList<>();
         if (dashes != null) for (String d : dashes.split("\\|")) if (!d.isEmpty()) dashKeys.add(d);
         Style style = map == null ? null : map.getStyle();
@@ -602,6 +689,8 @@ final class TrailMapScreen extends FrameLayout {
     // ---------- the native 3D features (NativeLayers.java) ----------
     void setLayer(String key, String data) {
         if ("base".equals(key)) { setBase(data); return; }
+        if ("focus".equals(key)) { boolean on = "1".equals(data); if (on != focusFade) { focusFade = on; applyFocus(map == null ? null : map.getStyle()); } return; }   // NativeFocus.java
+        if ("timing".equals(key)) { if (data.startsWith("switch")) { int n = 0; try { n = Integer.parseInt(data.substring(Math.min(7, data.length()))); } catch (NumberFormatException ignored) {} timeSwitch(n); } return; }   // NativeTiming.java ("switch:n")
         // The page's drawn Map and Topo came (map-style.js loaded after the screen opened): shown at once if on.
         // ("" : it came with a new open() while this screen showed.)
         if ("drawn".equals(key)) { if ((data.isEmpty() || BaseStyles.setDrawn(data)) && ("osm".equals(base) || "topo".equals(base))) setStyle(base); return; }

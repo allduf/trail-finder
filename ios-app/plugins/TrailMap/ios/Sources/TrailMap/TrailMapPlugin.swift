@@ -61,6 +61,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func open(_ call: CAPPluginCall) {
+        let askedAt = CACurrentMediaTime()   // where the open's times start (NativeTiming.swift)
         let center = CLLocationCoordinate2D(latitude: call.getDouble("lat") ?? 50.1, longitude: call.getDouble("lon") ?? -122.95)
         let zoom = call.getDouble("zoom") ?? 12, bearing = call.getDouble("bearing") ?? 0
         let base = call.getString("base") ?? "osm", threeD = call.getBool("threeD") ?? false, winter = call.getBool("winter") ?? false
@@ -84,6 +85,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
             let under = underData != nil && threeD && web?.responds(to: NSSelectorFromString("setTfUnderlay:")) == true
             if flat && !under { call.reject("A flat map opens only under the page"); return }
             let s = TrailMapScreen(center: center, zoom: zoom, bearing: bearing, base: base, threeD: threeD, winter: winter, esri: esri, fr: fr, under: under)
+            s.timing.start("open", at: askedAt)
             if flat { s.noTiltIn() }
             s.onEvent = { [weak self] name, data in
                 self?.notifyListeners(name, data: data)
@@ -141,6 +143,9 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                     if drawn != false, let wv = s.web { wv.setValue(s.view, forKey: "tfUnderlay"); s.seeThrough(force: true) }
                     var r: [String: Any] = ["under": true]
                     if let d = drawn { r["drawn"] = d }
+                    if drawn == true { s.timing.mark("ready") }
+                    r["times"] = s.timing.snapshot()   // where the time went (NativeTiming.swift)
+                    s.openAnswered()
                     call.resolve(r)
                     if drawn != false { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak s] in s?.tiltIn() } }
                     return
@@ -285,6 +290,11 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // Frames this map has drawn. None a while after opening: MapLibre isn't drawing on this phone (2026-11-27: alex's
     // iPhone showed a black map in every sport, buttons over nothing), and the page goes back to its own flat map.
     private(set) var framesDrawn = 0
+    // Where the time goes before the map is drawn, at open and after a sport switch (NativeTiming.swift).
+    let timing = NativeTiming.Clock()
+    // openTiming: the open's frame and full still to come; switchWaiting: a sport switch's (with switchStyle: its new
+    // style still loading when it started). appliedRound: the newest trails sent are on the map (setTrails).
+    private var openTiming = true, switchRound = 0, switchWaiting = false, switchStyle = false, appliedRound = 0, styleAsking = false, switchId = 0
     // Low Power Mode on. The iPhone simulator has none: the "Low power 3D" test (.github/workflows/low-power.yml) starts
     // the simulator's app with TF_TEST_LOW_POWER=1 to take this path, and TF_TEST_NO_DRAW=1 to stand in for a map that
     // draws nothing (black over the map, no frame counted), as alex's iPhone did 2026-11-27. Simulator builds only:
@@ -675,6 +685,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         showStyle()
     }
     private func showStyle() {
+        styleAsking = true   // until a style loads (Winter's lists can come first): a sport switch then waits for it
         guard base == "winter", !WinterTiles.shared.ready else { if base == "winter" { waitWinter = false }; styleReady = false; map.styleURL = styleURL(base); return }
         WinterTiles.shared.loadQuick { [weak self] ok in
             guard let self = self, !self.left, self.base == "winter" else { return }
@@ -822,6 +833,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // A new style has no trails: they're added again on top of it.
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         styleReady = true
+        // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
+        if !(waitWinter && base == "winter") { styleAsking = false; timing.mark("style") }
         photos = [:]   // the photos' news from here on are this style's
         dashLayers = []
         let lines = MLNShapeSource(identifier: "tf-lines", shape: lineShape, options: nil)
@@ -1014,7 +1027,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     private var onScreen: Bool { UIApplication.shared.applicationState == .active && view.window != nil }
     @objc private func powerChanged() { DispatchQueue.main.async { [weak self] in if let s = self, s.isViewLoaded, !s.left { s.lowPowerFrames() } } }
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
-        if !TrailMapScreen.testNoDraw { framesDrawn += 1 }
+        if TrailMapScreen.testNoDraw { return }
+        framesDrawn += 1
+        if openTiming || switchWaiting { timedFrame(fullyRendered) }
     }
     // The map's own photos (the base styles' picture sources): each one's last news, by "source/z/x/y" (true: its picture
     // came, false: its download failed), since the style last loaded. alex's iPhone on LTE, 2026-12-01 4:24 and 4:36 PM:
@@ -1028,6 +1043,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     private var photoRetries = 0, photoRetrying = false
     @objc(mapView:tileDidTriggerAction:x:y:z:wrap:overscaledZ:sourceID:)
     func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int, wrap: Int, overscaledZ: Int, sourceID: String) {
+        timing.tile(operation)
         let came: Bool
         switch operation {
         case .error: came = false
@@ -1061,6 +1077,49 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             if s.noPhoto { return }
             s.onReady = nil
             ready()
+        }
+    }
+
+    // A frame: the open's first frame and its first with everything in (fully rendered, on its loaded style), or a sport
+    // switch's, once its trails are on the map (and its new style, when one was loading).
+    private func timedFrame(_ fully: Bool) {
+        if openTiming {
+            timing.mark("frame")
+            if fully && styleReady && !(waitWinter && base == "winter") { timing.mark("full"); openTiming = false }
+            return
+        }
+        guard switchWaiting, timing.has("trails"), !switchStyle || timing.has("style") else { return }
+        timing.mark("frame")
+        guard fully && styleReady else { return }
+        timing.mark("full")
+        switchWaiting = false
+        timing.stop()
+        var r = timing.snapshot()
+        r["n"] = switchId
+        send("drawnTimes", r)
+    }
+    // The open has answered: its times were read (open()), nothing more to time until a sport switch.
+    func openAnswered() { if openTiming { openTiming = false; timing.stop() } }
+    // A sport switch: the page sends "timing" once it has sent the new sport's style and first trails (native-map.js
+    // switchMark). "drawnTimes" comes with the first frame with all of them in, or after 10 s with what came by then (late).
+    private func timeSwitch(_ id: Int) {
+        switchId = id
+        switchRound += 1
+        let round = switchRound
+        openTiming = false
+        timing.start("switch")
+        switchWaiting = true
+        switchStyle = !styleReady || styleAsking
+        if appliedRound == parseRound { timing.mark("trails") }   // nothing still being read: the trails sent are in
+        if isViewLoaded { map.triggerRepaint() }   // a frame, even when nothing changed
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+            guard let s = self, !s.left, s.switchWaiting, s.switchRound == round else { return }
+            s.switchWaiting = false
+            s.timing.stop()
+            var r = s.timing.snapshot()
+            r["late"] = true
+            r["n"] = s.switchId
+            s.send("drawnTimes", r)
         }
     }
 
@@ -1104,11 +1163,29 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             }
             style.insertLayer(l, below: dots)
         }
+        if focusFade { applyFocus() }
+    }
+    // A trail's card open on the page: the lines it marks (fz: 1) at 0.6 of their opacity, their fills and names too, as
+    // the flat map fades its trail panes (NativeFocus.swift). Off: as sent.
+    private var focusFade = false
+    private func faded(_ base: Any) -> NSExpression {
+        NSExpression(mglJSONObject: focusFade ? ["*", base, ["case", ["==", ["get", "fz"], 1], 0.6, 1]] : base)
+    }
+    private func applyFocus() {
+        guard let style = readyStyle else { return }
+        (style.layer(withIdentifier: "tf-fill") as? MLNFillStyleLayer)?.fillOpacity = faded(["get", "fa"])
+        (style.layer(withIdentifier: "tf-names") as? MLNSymbolStyleLayer)?.textOpacity = faded(["get", "o"])
+        for id in ["tf-line"] + dashLayers { (style.layer(withIdentifier: id) as? MLNLineStyleLayer)?.lineOpacity = faded(["get", "o"]) }
+        for id in dashLayers where id.hasPrefix("tf-dash:") {
+            (style.layer(withIdentifier: "tf-band:" + id.dropFirst(8)) as? MLNLineStyleLayer)?.lineOpacity = faded(["*", ["get", "o"], 0.55])
+        }
     }
 
     // ---------- the native 3D features (NativeLayers.swift) ----------
     func setLayer(_ key: String, _ data: String) {
         if key == "base" { setBase(data); return }
+        if key == "focus" { let on = data == "1"; if on != focusFade { focusFade = on; applyFocus() }; return }   // NativeFocus.swift
+        if key == "timing" { if data.hasPrefix("switch") { timeSwitch(Int(data.dropFirst(7)) ?? 0) }; return }   // NativeTiming.swift ("switch:n")
         // The page's drawn Map and Topo came (map-style.js loaded after the screen opened): shown at once if on.
         // ("" : it came with a new open() while this screen showed.)
         if key == "drawn" { if data.isEmpty || TrailMapScreen.setDrawn(data), base == "osm" || base == "topo" { styleReady = false; map.styleURL = styleURL(base) }; return }
@@ -1179,6 +1256,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 guard round == self.parseRound else { return }
                 self.lineShape = l
                 self.dotShape = d
+                self.appliedRound = round
+                if self.switchWaiting { self.timing.mark("trails") }
                 self.dashKeys = dashes.split(separator: "|").map(String.init)
                 guard let style = self.readyStyle else { return }
                 (style.source(withIdentifier: "tf-lines") as? MLNShapeSource)?.shape = l

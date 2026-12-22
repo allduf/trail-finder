@@ -73,7 +73,13 @@
   const leaves = () => {
     const out = [], reg = window.tfToolLayers || {};
     const walk = (l) => { if (l instanceof L.LayerGroup) l.eachLayer(walk); else out.push(l); };
-    for (const groups of Object.values(reg)) for (const g of groups || []) if (g && map.hasLayer(g)) walk(g);
+    // The trails' one-way arrows (navigate.js) only where the flat map shows them: their pane is hidden in Hunting,
+    // Fishing and Adventure moto (a ride's own route arrows share it, but are always drawn).
+    const pane = map.getPane("onewayArrows"), noTrailArrows = document.body.classList.contains("sport-alt") || (!!pane && getComputedStyle(pane).display === "none");
+    for (const [k, groups] of Object.entries(reg)) {
+      if (k === "trailArrows" && noTrailArrows) continue;
+      for (const g of groups || []) if (g && map.hasLayer(g)) walk(g);
+    }
     return out;
   };
   let memo = null, memoAt = 0;
@@ -138,7 +144,8 @@
     let s = "";
     for (const l of leaves()) {
       const o = l.options || {};
-      s += L.stamp(l) + ":";
+      // (a marker by where it is and its look: the trails' arrows are made new on each redraw, the same ones mostly)
+      s += (l.getLatLngs ? L.stamp(l) : "") + ":";
       if (l.getLatLngs) { const a = l.getLatLngs().flat(2), z = a[a.length - 1]; s += a.length + (z ? z.lat.toFixed(5) + z.lng.toFixed(5) : ""); }
       else if (l.getLatLng) { const p = l.getLatLng(); s += p.lat.toFixed(5) + p.lng.toFixed(5); }
       if (o.icon && o.icon.options) { const h = o.icon.options.html; s += String(h && h.outerHTML != null ? h.outerHTML : h || "").length; }

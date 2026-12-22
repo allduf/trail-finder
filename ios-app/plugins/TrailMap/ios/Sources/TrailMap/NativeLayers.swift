@@ -54,7 +54,8 @@ enum NativeLayers {
         { NativeFishing() },        // NativeFishing.swift: Fishing fills, names, spot, water colours, Crown land, depth pictures
         { NativeFishCreeks() },     // NativeFishing.swift: creeks from further away
         { NativeFishDepth() },      // NativeFishing.swift: lake depth lines
-        { NativeFlat() },           // NativeFlat.swift: the one map on Winter (opens flat, tips to 3D and back)
+        { NativeFlat() },
+        { NativeFocus() },          // NativeFocus.swift: the other trails fade while a trail's card is open           // NativeFlat.swift: the one map on Winter (opens flat, tips to 3D and back)
         { NativeFlyover() },                        // NativeFlyover.swift: a ski tour's Flyover
         { NativeGround() },
         { NativeHunting() },
@@ -65,6 +66,7 @@ enum NativeLayers {
         { NativeOverlay(key: "smoke", row: 1) },   // NativeWeather.swift: wildfire smoke forecast
         { NativePins() },
         { NativeSearch() },
+        { NativeTiming() },      // NativeTiming.swift: where the map spends its time before it is drawn (open, sport switch)
         { NativeTools() },
         { NativeTrailDiff() },   // NativeTrailDiff.swift: only the trails that changed come from the page
         { NativeUnder() },       // NativeUnder.swift: the page's own buttons over native 3D (this build can)
