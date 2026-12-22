@@ -401,8 +401,9 @@ final class TrailMapScreen extends FrameLayout {
         placeMapMarks();
         if (threeD) {
             map.setMaxPitchPreference(80);
-            // New ground fills in over a few frames instead of all in one (which can stall a frame while turning).
-            map.setTerrainLoadMode(TerrainLoadMode.BALANCED);
+            // New ground fills in over a few frames instead of all in one, with fewer pieces of ground far away: about half
+            // the graphics memory zoomed in close (alex's iPhone, 2026-12-21, as TrailMapPlugin.swift: same MapLibre code here).
+            map.setTerrainLoadMode(TerrainLoadMode.PERFORMANCE);
             map.setCenterClampedToGround(true);
             // Fewer, coarser squares far from the camera once tilted past 20°, as TrailMapPlugin.swift (the 3D freeze
             // zooming in, alex's iPhone build 348, 2026-12-14: same MapLibre code here).
@@ -1077,6 +1078,8 @@ final class TrailMapScreen extends FrameLayout {
             JSObject e = new JSObject();
             e.put("free", AppHealth.freeMB(activity));
             events.send("memoryLow", e);
+            // From here on this map keeps only the ground on screen, not the zoom levels just left (as TrailMapPlugin.swift).
+            if (threeD) map.setTileCacheEnabled(false);
             MAIN.postDelayed(this::redraw, 500);
         });
     }

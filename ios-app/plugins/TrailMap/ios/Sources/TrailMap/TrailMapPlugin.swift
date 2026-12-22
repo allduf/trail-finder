@@ -436,8 +436,12 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if threeD {
             map.maximumPitch = 80
             map.backgroundColor = TrailMapScreen.sky   // above the far mountains: sky, not a blank page (as the web 3D map)
-            // New ground fills in over a few frames instead of all in one (which can stall a frame while turning).
-            map.terrainLoadMode = .balanced
+            // New ground fills in over a few frames instead of all in one (which can stall a frame while turning), with
+            // fewer pieces of ground far away. alex's iPhone, 2026-12-21 (Skiing 3D at Blackcomb, "It lag when you zoom
+            // close", then closed, 23 low memory warnings in 30 s): the pictures laid over the 3D ground took 660 MB of
+            // graphics memory zoomed in with .balanced, 345 MB with .performance, the ground near you the same (iPhone
+            // simulator, scripts/side-by-side/close-zoom.mjs, which fails over its limit). Same on Android (TrailMapScreen.java).
+            map.terrainLoadMode = .performance
             map.isCenterClampedToGround = true
             // Fewer, coarser squares far from the camera once the map is tilted past 20° (MapLibre: from 60°, distance
             // x1; 3 squares round the centre stay at full detail): alex's iPhone froze and was closed zooming in Skiing 3D (build
@@ -1022,6 +1026,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         DispatchQueue.main.async { [weak self] in
             guard let s = self, s.isViewLoaded, !s.left else { return }
             s.onEvent?("memoryLow", ["free": AppHealth.freeMB(), "graphics": s.graphicsMB, "zoom": s.map.zoomLevel])
+            // From here on this map keeps only the ground on screen, not the zoom levels just left: they come back from the
+            // phone's saved copy when needed.
+            if s.threeD { s.map.tileCacheEnabled = false }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak s] in s?.backOnScreen() }
         }
     }
@@ -1031,29 +1038,13 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // The close zoom test (scripts/side-by-side/close-zoom.mjs), simulator only: what the map itself holds in graphics
     // memory, which the simulator leaves out of the app's own footprint. MapLibre calls only one of these two.
     private var lastStats: MLNRenderingStats?
-    private var goAt: CFTimeInterval = 0, fullAt: CFTimeInterval = 0, wasFull = false   // a move's start, and when the map last had everything in
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool, renderingStats: MLNRenderingStats) {
         lastStats = renderingStats
-        if fullyRendered && !wasFull { fullAt = CACurrentMediaTime() }
-        wasFull = fullyRendered
         frameFinished(fullyRendered)
     }
-    // "" asks for the numbers (event "mapStats"); JSON tries other settings first, to see what each one costs.
-    private func mapTest(_ data: String) {
-        if let d = data.data(using: .utf8), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
-            if o["go"] as? Bool == true { goAt = CACurrentMediaTime(); return }
-            if let v = o["radius"] as? Double { map.tileLodMinRadius = v }
-            if let v = o["scale"] as? Double { map.tileLodScale = v }
-            if let v = o["shift"] as? Double { map.tileLodZoomShift = v }
-            if let v = o["cache"] as? Bool { map.tileCacheEnabled = v }
-            if let v = o["mode"] as? Int, let m = MLNTerrainLoadMode(rawValue: UInt(v)) { map.terrainLoadMode = m }
-            if o["flat"] as? Bool == true { map.style?.terrainSourceIdentifier = nil }
-            map.triggerRepaint()
-        }
-        var r: [String: Any] = ["gpu": graphicsMB, "frames": framesDrawn, "pitch": Double(map.camera.pitch), "zoom": map.zoomLevel,
-                                "fullMs": fullAt > goAt ? Int((fullAt - goAt) * 1000) : -1, "full": wasFull,
-                                "webSolid": web.map { $0.isOpaque || ($0.backgroundColor?.cgColor.alpha ?? 0) > 0.01 || ($0.scrollView.backgroundColor?.cgColor.alpha ?? 0) > 0.01 } ?? false,
-                                "styleReady": styleReady]
+    // Answers with the event "mapStats".
+    private func sendStats() {
+        var r: [String: Any] = ["frames": framesDrawn, "pitch": Double(map.camera.pitch), "zoom": map.zoomLevel]
         if let s = lastStats {
             r["texMB"] = Int(s.memTextures) / 1_048_576; r["bufMB"] = Int(s.memBuffers) / 1_048_576
             r["tex"] = Int(s.numActiveTextures); r["texMade"] = Int(s.numCreatedTextures); r["targets"] = Int(s.numFrameBuffers)
@@ -1232,7 +1223,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if key == "layers" { layersAsked = false; return }   // the page opens its Layers over this screen (layersTapped)
         if key == "under" { applyUnder(data); return }
         #if targetEnvironment(simulator)
-        if key == "mapTest" { if isViewLoaded { mapTest(data) }; return }
+        if key == "mapStats" { if isViewLoaded { sendStats() }; return }
         #endif
         guard let f = features.first(where: { $0.key == key }) else { return }
         f.setData(data, style: isViewLoaded && styleReady ? map.style : nil)

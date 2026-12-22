@@ -1,0 +1,1 @@
+Skiing in 3D: zooming in close uses about half the graphics memory, which should mean less lag and fewer closings (next app update). ||| Ski en 3D : le zoom rapproché utilise environ deux fois moins de mémoire graphique, ce qui devrait réduire les ralentissements et les fermetures (prochaine mise à jour de l'appli).

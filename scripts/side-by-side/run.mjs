@@ -354,10 +354,10 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
     const bad = await signalWalk({ PLATFORM, NAMES, OUT, jsq, phone, pageUp, click, closeAll, closeNative, sleep, tryp });
     process.exit(bad ? 1 : 0);
   }
-  // The close zoom test (low-power.yml, WALK=closezoom): Skiing's native 3D zoomed right in, its memory at each step.
+  // The close zoom test (low-power.yml, WALK=closezoom): Skiing's native 3D zoomed right in, its graphics memory at each step.
   if (process.env.WALK === "closezoom") {
     const { closeZoomWalk } = await import("./close-zoom.mjs");
-    const bad = await closeZoomWalk({ PLATFORM, OUT, jsq, phone, pageUp, click, tap, agree, closeAll, sleep, tryp });
+    const bad = await closeZoomWalk({ OUT, jsq, phone, pageUp, click, tap, agree, closeAll, sleep, tryp });
     process.exit(bad ? 1 : 0);
   }
   // The Low power 3D test (low-power.yml): its own steps instead of the side-by-side walk, and it fails on a problem.

@@ -21,8 +21,8 @@ on:
         default: "mtb,ski,hike,fish,hunt,moto"
         type: string
       walk:
-        description: "lowpower, or closezoom (Skiing zoomed right in: memory at each step, iPhone only)"
-        default: "lowpower"
+        description: "all, or closezoom (only Skiing zoomed right in, its graphics memory, iPhone only)"
+        default: "all"
         type: string
 
 permissions:
@@ -34,7 +34,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  WALK: ${{ inputs.walk || 'lowpower' }}
+  WALK: lowpower
   TF_LANG: en
   START: "0"
   TAG: lowpower
@@ -107,7 +107,12 @@ jobs:
           xcrun simctl privacy booted grant location-always com.allduf.trailfinder || true
           xcrun simctl location booted set 50.11,-122.95 || true
       - name: Native 3D with Low Power Mode, every sport
+        if: ${{ inputs.walk != 'closezoom' }}
         run: PLATFORM=ios node scripts/side-by-side/run.mjs
+      # Skiing 3D zoomed right in keeps its graphics memory under a limit (scripts/side-by-side/close-zoom.mjs).
+      - name: Skiing 3D zoomed in close, its graphics memory
+        if: ${{ !cancelled() }}
+        run: WALK=closezoom PLATFORM=ios node scripts/side-by-side/run.mjs
       - name: The app's crash reports, if it crashed
         if: always()
         run: |
