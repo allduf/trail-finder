@@ -1,0 +1,89 @@
+name: Moto views (what every dirt road is like)
+
+# How much of every dirt road in Canada runs along a ridge, above or near the treeline, with a view, beside water or
+# over a pass, for Adventure moto's Ask (moto-find.js; alex 2026-12-22: "I want to ride some fsr on top of a ridge in
+# the alpine or subalpine with epic view"). scripts/build-moto-views.py measures it from OpenStreetMap (Geofabrik), AWS
+# Terrain Tiles and ESA WorldCover, all open data, and saves data/moto-views/ on the site-data branch.
+# Weekly (roads don't change fast), when the script changes on main, and by hand. On a pull request that changes the
+# script it is a test run of one small province, without saving anything.
+on:
+  schedule:
+    - cron: "17 13 * * 0"    # Sundays 13:17 UTC, after the nightly Canada job and the dirt roads tiles
+  workflow_dispatch:
+  push:
+    branches: [main, claude/project-thread-21lnft]
+    paths:
+      - scripts/build-moto-views.py
+      - .github/workflows/moto-views.yml
+  pull_request:
+    paths:
+      - scripts/build-moto-views.py
+      - .github/workflows/moto-views.yml
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: moto-views-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      PROVINCES: ${{ github.event_name == 'pull_request' && 'pe' || 'pe nl ns nb yt nt nu sk mb ab bc on qc' }}
+      WORK: /tmp/moto-views
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install osmium and the Python packages
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install -q numpy pillow rasterio
+      - name: Download each province and keep its dirt roads
+        run: |
+          declare -A NAME=( [ab]=alberta [bc]=british-columbia [mb]=manitoba [nb]=new-brunswick [nl]=newfoundland-and-labrador
+            [ns]=nova-scotia [nt]=northwest-territories [nu]=nunavut [on]=ontario [pe]=prince-edward-island [qc]=quebec
+            [sk]=saskatchewan [yt]=yukon )
+          echo '{"attributes":{"type":false,"id":false},"linear_tags":true,"area_tags":false}' > /tmp/roads.json
+          echo '{"attributes":{"type":false,"id":false},"linear_tags":false,"area_tags":true}' > /tmp/areas.json
+          mkdir -p /tmp/osm "$WORK"
+          for p in $PROVINCES; do
+            echo "::group::${NAME[$p]}"
+            bash scripts/geofabrik-get.sh "north-america/canada/${NAME[$p]}" /tmp/osm/p.pbf
+            osmium tags-filter --overwrite -o /tmp/osm/r.pbf /tmp/osm/p.pbf w/highway=track,unclassified,tertiary,secondary,primary,road,residential,service
+            osmium export --overwrite -c /tmp/roads.json --geometry-types=linestring -f geojsonseq /tmp/osm/r.pbf -o /tmp/osm/r.geojsonseq
+            python3 scripts/build-moto-views.py ingest "$p" < /tmp/osm/r.geojsonseq
+            osmium tags-filter --overwrite -o /tmp/osm/a.pbf /tmp/osm/p.pbf a/landuse=winter_sports,quarry,military,landfill,industrial a/military \
+              a/leisure=nature_reserve a/boundary=national_park,protected_area,aboriginal_lands a/natural=water n/natural=peak,volcano
+            osmium export --overwrite -c /tmp/areas.json --geometry-types=point,polygon -f geojsonseq /tmp/osm/a.pbf -o "/tmp/osm/$p.geojsonseq"
+            python3 scripts/build-moto-views.py areas "/tmp/osm/$p.geojsonseq"
+            rm /tmp/osm/*
+            echo "::endgroup::"
+          done
+      - name: Campsites, viewpoints and hot springs on the way, and BC's forest road status
+        run: |
+          git fetch -q --depth 1 origin canada-data && git archive FETCH_HEAD ca/moto | tar -x
+          bash scripts/site-data.sh get
+      - name: Measure every road
+        env:
+          BBOX: ${{ github.event_name == 'pull_request' && '45,-65,48,-61' || '' }}
+        run: |
+          rm -rf data/moto-views
+          python3 scripts/build-moto-views.py build data/moto-views
+          du -sh data/moto-views && ls data/moto-views | wc -l && ls -lS data/moto-views | sed -n 2,6p
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name != 'main'
+        with:
+          name: moto-views
+          path: data/moto-views
+          retention-days: 3
+      - name: Save the new data
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
+        run: bash scripts/site-data.sh save "Moto views" "data/moto-views"
+      - name: Publish the website
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent || echo "Pages will publish on its own."
