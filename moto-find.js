@@ -53,7 +53,7 @@
     seav: { w: 1.2, k: "sv", re: W("(?:ocean|sea|coastal|pacific|atlantic) views?|views? (?:of|over|on) (?:the )?(?:ocean|sea|pacific|atlantic|coast|bay|gulf|strait)|overlook(?:ing|s)? the (?:ocean|sea|bay)", "vues? sur (?:la mer|le fleuve|le golfe|l'océan|la baie)"),
       s: (r) => cap1(len(r, "sv") / 2), y: "The sea in sight", n: "The sea isn't in sight", v: (r) => fmtKm(r.sv) },
     lakev: { w: 1.2, k: "wv", re: W("(?:lake|water) views?|views? (?:of|over|on|above) (?:the |a )?(?:lakes?|water)|overlook(?:ing|s)? (?:the |a )?(?:lakes?|water)|above (?:the |a )?lake", "vues? sur (?:le |les |un |des )?(?:lacs?|l'eau)"),
-      s: (r) => cap1(len(r, "wv") / 2), y: "A lake or river in sight", n: "No lake or river in sight", v: (r) => fmtKm(r.wv) },
+      s: (r) => cap1(len(r, "wv") / 2) * (.6 + .4 * cap1((r.dn || 0) / 300)), y: "A lake or river in sight", n: "No lake or river in sight", v: (r) => fmtKm(r.wv) },
     water: { w: 1, k: "wa", re: W("(?:water|shore)(?:s|side|line|front)?(?: road)?", "l'eau|eau|bord de l'eau"),
       s: (r) => cap1(len(r, "wa") / 3), y: "Beside water", n: "Not beside water", v: (r) => fmtKm(r.wa) },
     pass: { w: 1.1, k: "ps", re: W("(?:mountain |high )?pass(?:es)?|summit pass", "cols?(?: de montagne)?"),
@@ -68,13 +68,13 @@
       s: (r) => cap1((r.rm || 0) / 20), y: "Far from towns", n: "Not far from a town", v: (r) => fmtKm(r.rm), has: (r) => r.rm >= 12 },
     low: { w: 1, re: W("snow[- ]?free|(?:no|without|below the|under the) snow(?: ?-?line)?|low(?:er)? elevation|valley bottom|not snowed in|not under snow", "sans neige|pas de neige|(?:en )?basse altitude|fond de (?:la )?vallée"),
       s: (r) => cap1(1.1 - r.el[1] / 1400), y: "Lower road", n: "Higher road", v: () => "", has: (r) => r.el[1] <= 900 },
-    mine: { w: 1.1, re: W("(?:old |abandoned |historic )*(?:mines?|ghost ?towns?|gold rush|mining)(?: sites?| road| country)?", "(?:vieilles? |anciennes? )?mines?|villages? (?:fantômes?|abandonnés?)"),
+    mine: { w: 2.2, re: W("(?:old |abandoned |historic )*(?:mines?|ghost ?towns?|gold rush|mining)(?: sites?| road| country)?", "(?:vieilles? |anciennes? )?mines?|villages? (?:fantômes?|abandonnés?)"),
       s: (r) => (r.on && r.on.mine != null ? 1 : 0), y: "Old mine or ghost town", n: "No old mine mapped on it", v: (r) => r.on.mine },
-    light: { w: 1.1, re: W("light ?houses?", "phares?"),
+    light: { w: 2.2, re: W("light ?houses?", "phares?"),
       s: (r) => (r.on && r.on.light != null ? 1 : 0), y: "Lighthouse", n: "No lighthouse mapped on it", v: (r) => r.on.light },
-    tower: { w: 1.1, re: W("(?:fire )?(?:lookout |observation )?towers?|fire look-?outs?", "tours? (?:à feu|d'observation|de garde|de guet)"),
+    tower: { w: 2.2, re: W("(?:fire )?(?:lookout |observation )?towers?|fire look-?outs?", "tours? (?:à feu|d'observation|de garde|de guet)"),
       s: (r) => (r.on && r.on.tower != null ? 1 : 0), y: "Lookout tower", n: "No lookout tower mapped on it", v: (r) => r.on.tower },
-    gorge: { w: 1.1, re: W("canyons?|gorges?", "canyons?|gorges?"),
+    gorge: { w: 2.2, re: W("canyons?|gorges?", "canyons?|gorges?"),
       s: (r) => (r.on && r.on.gorge != null ? 1 : 0), y: "Canyon or gorge", n: "No canyon mapped on it", v: (r) => r.on.gorge },
     climb: { w: .8, re: W("(?:hill ?)?climbs?|climbing|steep|elevation gain", "montées?|montees?|grimpe(?:r|tte)?|abrupte?s?|dénivelé|denivele"),
       s: (r) => cap1(r.up / 900), y: "Long climb", n: "Short climb", v: (r) => ele(r.up), has: (r) => r.up >= 400 },
@@ -217,6 +217,7 @@
     if (round && !o.want.length) o.want.push("lake");
     o.not = o.not.filter((k) => !o.want.includes(k));
     if (o.want.some((k) => /^(?:ridge|alp|sub|high|pass|view|ice)$/.test(k))) o.want = o.want.filter((k) => k !== "mtn");   // these are in the mountains already
+    if (o.want.includes("lakev") && /(?<!\p{L})high above(?!\p{L})/iu.test(q)) o.want = o.want.filter((k) => k !== "high");   // above the lake, not in the alpine
     if (o.want.includes("seav") || o.want.includes("lakev")) o.want = o.want.filter((k) => k !== "view");
     if (o.want.includes("high") && (o.want.includes("alp") || o.want.includes("sub"))) o.want = o.want.filter((k) => k !== "high");
     if (o.want.includes("alp") && o.want.includes("sub")) o.want = o.want.filter((k) => k !== "alp" && k !== "sub").concat("high");
@@ -368,7 +369,7 @@
       if (by.length && by.filter((r) => has("view", r)).length < 3) widest = Math.max(...by.map(look));
     }
     const peak = ride.top ? roads.reduce((h, r) => { const l = lineOf(r); return kmB(c, l[l.length >> 1]) < R ? Math.max(h, r.el[1]) : h; }, 1) : 1;
-    const out = [], names = ride.left.concat(/\b(?:lake|lac|pass|hurley|trunk)\b/i.test(ride.place) ? ride.place.toLowerCase().split(/[^\p{L}'-]+/u) : []).filter((w) => w.length > 3 && !/^(?:lake|pass|road|river)$/.test(w));
+    const out = [], names = ride.left.concat(!want.includes("lakev") && /\b(?:lake|lac|pass|hurley|trunk)\b/i.test(ride.place) ? ride.place.toLowerCase().split(/[^\p{L}'-]+/u) : []).filter((w) => w.length > 3 && !/^(?:lake|pass|road|river)$/.test(w));
     const named = (r) => { const t = ` ${[r.n, r.of, r.nr, r.on && r.on.lake].filter(Boolean).join(" ").toLowerCase()} `; return names.some((w) => t.includes(` ${w} `)); }, any = names.length && roads.some(named);
     const o = mid || c, side = { N: (p) => p[0] > o[0] + .03, S: (p) => p[0] < o[0] - .03, E: (p) => p[1] > o[1] + .04, W: (p) => p[1] < o[1] - .04 }[ride.dir];
     for (const r of roads) {
@@ -413,6 +414,8 @@
     // A province named: only its own roads. What the first version of the data doesn't measure is asked for in its nearest words.
     const inProv = (r) => { const l = lineOf(r), m = l[l.length >> 1]; return m[0] >= at.box[0] && m[0] <= at.box[2] && m[1] >= at.box[1] && m[1] <= at.box[3] && (!H.provOf || (H.provOf(m[0], m[1]) || at.prov) === at.prov); };
     if (at.prov) data.roads = data.roads.filter(inProv);
+    // "Vue sur le fleuve" up the river from Québec City: river there, not sea.
+    if (/fleuve/i.test(ask.q) && at.c[1] < -71.3 && at.c[0] < 47) ask = { ...ask, want: [...new Set(ask.want.map((k) => ({ seav: "lakev", sea: "river" }[k] || k)))] };
     if (!(data.v >= 2) && ask.want.some((k) => NEW.has(k))) {
       const w = [...new Set(ask.want.flatMap((k) => ({ lakev: ["lake", "view"], seav: ["water", "view"], sea: ["water"] }[k] || (NEW.has(k) ? [] : [k]))))];
       if (!w.length) return { err: "load" };
@@ -423,7 +426,7 @@
     let list = pick(data.roads, c, R, ask, origin, at.region, at.prov && at.mid);
     const good = (l) => l.filter((x) => x.s >= .5).length;
     // A province: farther across it, when little fits around the rider.
-    if (at.prov && good(list) < 3) {
+    if (at.prov && (ask.top || good(list) < 3)) {
       const far = await near(at.c, 500, at.box).catch(() => null);
       if (off()) return null;
       if (far) list = pick(far.roads.filter(inProv), c, 500, ask, origin, true, at.mid);
@@ -433,13 +436,14 @@
       const far = await near(at.c, 240).catch(() => null);
       if (off()) return null;
       const l2 = far ? pick(far.roads, c, 240, ask, origin) : [];
-      if (good(l2) > good(list)) { list = l2; wider = 240; }
+      if (good(l2) > good(list) || (!list.length && l2.length)) { list = l2; wider = 240; }
     }
     // (kept aside until it is shown: the card on screen still belongs to the question before)
     const nu = { my, ask, at, from, list, wider, built: data.built, page: 0, shown: [] };
     const first = list.slice(0, 12);
     // The times are in before anything shows: the first ones in order of fit and riding time, not straight-line distance.
     const order = nu.order = () => {
+      if (ask.top) return;   // the highest first, however far
       const v = (x) => x.s * Math.exp(-(x.t != null ? x.t / 3600 : x.lost ? Math.max(3.5, x.d / 20) : x.d / 35) / 4.5);
       first.sort((a, b) => v(b) - v(a)); nu.list.splice(0, first.length, ...first);
     };

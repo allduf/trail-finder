@@ -61,7 +61,7 @@ NO = {"no", "private", "customers", "delivery", "agricultural", "forestry", "mil
 
 # ---------- 1. the roads ----------
 # Tracks named for something else than a dirt ride: winter trails, walking and cycling paths, a railway never finished.
-OTHER = re.compile(r"snow ?mobile|motoneige|ski trail|hiking trail|rail trail|nordic|cross[- ]country|not completed|railway(?! (?:ave|st|r|dr))|route verte|bike ?way|piste cyclable|cyclable", re.I)
+OTHER = re.compile(r"snow ?mobile|motoneige|ski trail|hiking trail|rail trail|nordic|cross[- ]country|not completed|railway(?! (?:ave|st|r|dr))|route verte|bike ?way|piste cyclable|cyclable|\bprivate\b|\bprivé", re.I)
 def wanted(t):
     """A dirt road a motorcycle isn't kept off by its OpenStreetMap tags."""
     h, s = t.get("highway", ""), str(t.get("surface", "")).split(";")[0]
@@ -160,7 +160,7 @@ def ingest_areas(path):
             q = g["coordinates"]
             while isinstance(q[0], list):       # an area: its first corner is close enough
                 q = q[0]
-            names.append((q[1], q[0], (t.get("name") or t.get("abandoned:name") or "")[:50], kd, rank, alt))
+            names.append((q[1], q[0], (t.get("name") or t.get("abandoned:name") or "")[:80], kd, rank, alt))
         if g.get("type") == "Point":
             if t.get("natural") in {"peak", "volcano"} and t.get("name"):
                 names.append((g["coordinates"][1], g["coordinates"][0], t["name"][:60], "peak", -1, []))
@@ -170,7 +170,7 @@ def ingest_areas(path):
             continue
         lu, le, bo = t.get("landuse"), t.get("leisure"), t.get("boundary")
         kind = "all" if lu in {"winter_sports", "quarry", "military", "landfill", "industrial"} or t.get("military") or t.get("site") == "piste" \
-            else "park" if bo == "national_park" and "provincial" not in (t.get("name") or "").lower() else "track" if le == "nature_reserve" or bo in {"national_park", "protected_area", "aboriginal_lands"} else ""
+            else "park" if bo in {"national_park", "protected_area"} and any(w in (t.get("name") or "").lower() for w in ("national park", "parc national")) else "track" if le == "nature_reserve" or bo in {"national_park", "protected_area", "aboriginal_lands"} else ""
         if kind:
             for p in polys:
                 areas.append((kind, np.asarray(p[0], np.float32)[:, :2][:, ::-1]))
@@ -448,7 +448,9 @@ def measure(G, P):
     tree = np.mean([G.cls(*at(az, d)) == 10 for az in AZ[::3] for d in (80, 200)], 0)
     water = np.max([G.cls(*at(az, d)) == 80 for az in AZ[::2] for d in (60, 120)], 0)
     # the sea: water at sea level that goes on for 4 km some way out (a river that wide is the St. Lawrence)
-    sealike = lambda h, c: ((c == 80) & (h <= 2)) | ((c == 0) & (h <= 0))
+    # (the St. Lawrence below Québec City is a few metres higher in the height tiles)
+    level = np.where((lat > 46.8) & (lat < 48.3) & (lon > -71.2) & (lon < -69), 8, 2)
+    sealike = lambda h, c: ((c == 80) & (h <= level)) | ((c == 0) & (h <= 0))
     wide = np.zeros(len(P), bool)
     for az in AZ:
         w = np.ones(len(P), bool)
