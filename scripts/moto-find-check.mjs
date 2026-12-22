@@ -60,6 +60,11 @@ export async function motoFindCheck(page) {
       t.checkLoop = async (x) => (x.line[0][0] > S[0] + 0.15 ? { pct: 100, longest: 5, closures: null } : { pct: 100, longest: 5, closures: { items: x.line[0][0] < S[0] ? [{ type: "area", stop: true, label: "Motor vehicle closure: Test Area", p: x.line[0] }] : [], failed: [] } });
       t.planAsk = (o) => { planned.push(o); };
       if (T) T.you = () => ({ lat: S[0], lng: S[1] });
+      // The road list starts loading when the search opens, not after the question (2026-12-22: 2.1 s for a first answer on the live site).
+      F.fresh(); let early = 0; const mock = window.fetch;
+      window.fetch = (u, ...a) => { if (/moto-views\/index/.test(String(u))) early++; return mock(u, ...a); };
+      window.tfAsk.open(""); await wait(200); document.querySelector("dialog.ask-dlg[open]").close(); window.fetch = mock;
+      if (!early) wrong.push("opening the search didn't start loading the road list");
       // Closed before the answer came: nothing opens on its own.
       window.tfAsk.open(Q); document.querySelector("dialog.ask-dlg[open]").close(); await wait(1500);
       const late = !!(el() && !el().hidden);
@@ -85,7 +90,7 @@ export async function motoFindCheck(page) {
         const a = await F.find(F.read(q), { c: S, name: "Test", region: true, R: 100 }); F.show(); await wait(60);
         const h = el().querySelector(".mf-ride"); return a && a.n && h ? `${h.querySelector("h4").textContent.trim()}: ${[...h.querySelectorAll(".mf-fit .y")].map((l) => l.textContent.trim()).join(", ")}` : `nothing (${JSON.stringify(a)})`;
       };
-      for (const [q, x, w] of [["ride to an old mine", { on: { mine: "Old Mine" } }, /Old mine/], ["gravel along the ocean", { se: 4, wa: 4 }, /Beside the sea/], ["remote road with no traffic", { rm: 40 }, /Far from towns/], ["gravel road with ocean view", { sv: 3 }, /sea in sight/], ["somewhere high up", { el: [500, 760] }, /higher roads around here/]]) {
+      for (const [q, x, w] of [["ride to an old mine", { on: { mine: "Old Mine" } }, /Old mine/], ["gravel along the ocean", { se: 4, wa: 4 }, /Beside the sea/], ["remote road with no traffic", { rm: 40 }, /Far from towns/], ["gravel road with ocean view", { sv: 3 }, /sea in sight/], ["dirt road with a nice view", { sv: 3, dn: 300 }, /Wide view/], ["somewhere high up", { el: [500, 760] }, /higher roads around here/]]) {
         const g = await first(q, x); if (!/^The One/.test(g) || !w.test(g)) wrong.push(`"${q}" should list the road that has it first, and say so: ${g}`);
       }
       return { wrong, late, note, ms, cards, planned: planned.map((o) => ({ n: o.pts.length, loop: o.loop })), dlg: !!document.querySelector("dialog.ask-dlg[open]") };

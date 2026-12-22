@@ -228,8 +228,12 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (had && dlg.open && q) open(q);
   });
   let token = 0;
+  // A finger in Adventure moto's search box: what an answer needs starts loading while the words are typed.
+  document.addEventListener("focusin", (e) => { if (e.target.matches && e.target.matches(".ask-in") && sportOf() === "moto") warmMoto(); });
+  function warmMoto() { const F = window.tfMotoFind; if (F && F.warm) F.warm(); motoRoutes(); }
   async function open(q, o) {
     const sp = sportOf(), my = ++token;
+    if (sp === "moto") warmMoto();
     if (o) planAsk = !!o.plan && (sp === "ski" || sp === "moto");
     dlg.querySelector(".ask-top").innerHTML = boxHtml(sp, "ask-in-dlg");
     const inp = dlg.querySelector(".ask-in");
