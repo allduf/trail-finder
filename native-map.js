@@ -1115,7 +1115,7 @@
   // the map went black a moment after drawing): in alex's own usage log, with the memory the app could still use.
   TrailMap.addListener("memoryLow", (e) => {
     window.dispatchEvent(new Event("tf:nativememlow"));   // native-air-lifts.js takes its blocks off a while
-    if (isAdmin() && window.tfUse) window.tfUse("view", `Native map memory warning${e && e.free > 0 ? ` · ${e.free} MB free` : ""}`, 0);
+    if (isAdmin() && window.tfUse) window.tfUse("view", `Native map memory warning${e && e.free > 0 ? ` · ${e.free} MB free` : ""}${e && e.graphics > 0 ? ` · graphics ${e.graphics} MB · zoom ${(+e.zoom).toFixed(1)}` : ""}`, 0);
   });
   // The page wasn't see-through over the phone's map and the app set it again (builds from 2026-12-02; alex's iPhone
   // 2026-12-02 11:44 AM: plain white in Skiing after a quick reopen): in alex's own usage log.

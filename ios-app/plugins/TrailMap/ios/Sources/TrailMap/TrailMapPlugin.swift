@@ -1020,13 +1020,45 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     @objc private func memoryLow() {
         DispatchQueue.main.async { [weak self] in
             guard let s = self, s.isViewLoaded, !s.left else { return }
-            s.onEvent?("memoryLow", ["free": AppHealth.freeMB()])
+            s.onEvent?("memoryLow", ["free": AppHealth.freeMB(), "graphics": s.graphicsMB, "zoom": s.map.zoomLevel])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak s] in s?.backOnScreen() }
         }
     }
     private var onScreen: Bool { UIApplication.shared.applicationState == .active && view.window != nil }
     @objc private func powerChanged() { DispatchQueue.main.async { [weak self] in if let s = self, s.isViewLoaded, !s.left { s.lowPowerFrames() } } }
-    func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
+    #if targetEnvironment(simulator)
+    // The close zoom test (scripts/side-by-side/close-zoom.mjs), simulator only: what the map itself holds in graphics
+    // memory, which the simulator leaves out of the app's own footprint. MapLibre calls only one of these two.
+    private var lastStats: MLNRenderingStats?
+    func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool, renderingStats: MLNRenderingStats) {
+        lastStats = renderingStats
+        frameFinished(fullyRendered)
+    }
+    // "" asks for the numbers (event "mapStats"); JSON tries other settings first, to see what each one costs.
+    private func mapTest(_ data: String) {
+        if let d = data.data(using: .utf8), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+            if let v = o["radius"] as? Double { map.tileLodMinRadius = v }
+            if let v = o["scale"] as? Double { map.tileLodScale = v }
+            if let v = o["shift"] as? Double { map.tileLodZoomShift = v }
+            if let v = o["cache"] as? Bool { map.tileCacheEnabled = v }
+            if let v = o["mode"] as? Int, let m = MLNTerrainLoadMode(rawValue: UInt(v)) { map.terrainLoadMode = m }
+            if o["flat"] as? Bool == true { map.style?.terrainSourceIdentifier = nil }
+            map.triggerRepaint()
+        }
+        var r: [String: Any] = ["gpu": graphicsMB, "frames": framesDrawn, "pitch": Double(map.camera.pitch), "zoom": map.zoomLevel]
+        if let s = lastStats {
+            r["texMB"] = Int(s.memTextures) / 1_048_576; r["bufMB"] = Int(s.memBuffers) / 1_048_576
+            r["tex"] = Int(s.numActiveTextures); r["texMade"] = Int(s.numCreatedTextures); r["targets"] = Int(s.numFrameBuffers)
+            r["draws"] = Int(s.numDrawCalls)
+        }
+        send("mapStats", r)
+    }
+    #else
+    func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) { frameFinished(fullyRendered) }
+    #endif
+    // The graphics memory the app holds now, in MB (Metal's own count: the map's pictures, heights and drawing surfaces).
+    private var graphicsMB: Int { (map.backendResource().device?.currentAllocatedSize ?? 0) / 1_048_576 }
+    private func frameFinished(_ fullyRendered: Bool) {
         if TrailMapScreen.testNoDraw { return }
         framesDrawn += 1
         if openTiming || switchWaiting { timedFrame(fullyRendered) }
@@ -1191,6 +1223,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if key == "drawn" { if data.isEmpty || TrailMapScreen.setDrawn(data), base == "osm" || base == "topo" { styleReady = false; map.styleURL = styleURL(base) }; return }
         if key == "layers" { layersAsked = false; return }   // the page opens its Layers over this screen (layersTapped)
         if key == "under" { applyUnder(data); return }
+        #if targetEnvironment(simulator)
+        if key == "mapTest" { if isViewLoaded { mapTest(data) }; return }
+        #endif
         guard let f = features.first(where: { $0.key == key }) else { return }
         f.setData(data, style: isViewLoaded && styleReady ? map.style : nil)
     }

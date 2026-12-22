@@ -9,8 +9,10 @@ import { memNow } from "./low-power.mjs";
 const SPOT = { lat: 50.0944, lon: -122.9055 };   // Rendezvous Lodge, Blackcomb, as in alex's recording
 // What each run turns off, to see what it costs.
 const RUNS = [
-  { id: "as-opened", before: "" },
-  { id: "no-air-lifts", before: `localStorage.setItem("tf:liftAir", "0")` },
+  { id: "as-opened" },
+  { id: "one-zoom-step-coarser", test: { shift: -1 } },
+  { id: "no-kept-zoom-levels", test: { cache: false } },
+  { id: "no-heights", test: { flat: true } },
 ];
 
 export async function closeZoomWalk(h) {
@@ -24,10 +26,13 @@ export async function closeZoomWalk(h) {
       s[0]++; s[1] += JSON.stringify(o).length / 1024; return was(o); }; } catch (e) { return String(e); } } return true; })()`;
   const SENT = `(() => { const s = window.__sent || {}; window.__sent = {}; return Object.entries(s).map(([k, v]) => k + " " + v[0] + "x " + Math.round(v[1]) + " KB").join(", "); })()`;
   const go = (zoom) => jsq(`window.Capacitor.Plugins.TrailMap.layer({ key: "under", data: JSON.stringify({ cam: ${JSON.stringify({ ...SPOT, zoom })} }) }).then(() => 1)`);
+  // The map's own graphics memory and counts (TrailMapPlugin.swift mapTest, simulator builds only).
+  const stats = (test) => jsq(`new Promise(async (ok) => { const T = window.Capacitor.Plugins.TrailMap, w = setTimeout(() => ok(null), 4000);
+    const l = await T.addListener("mapStats", (e) => { clearTimeout(w); l.remove(); ok(e); }); T.layer({ key: "mapTest", data: ${JSON.stringify(test ? JSON.stringify(test) : "")} }); })`);
   for (const run of RUNS) {
     phone.kill(); await sleep(2000);
     phone.launch(); await pageUp(120000);
-    await jsq(`(() => { localStorage.removeItem("tf:liftAir"); ${run.before}; location.reload(); })()`);
+    await jsq(`(() => { location.reload(); })()`);
     await sleep(4000); await pageUp();
     await closeAll("start");
     await click("#sportMapBtn"); await sleep(700); await click("#sportMenu [data-sport=ski]"); await sleep(9000);
@@ -36,10 +41,11 @@ export async function closeZoomWalk(h) {
     if (await agree()) await sleep(1500);
     await sleep(6000);
     const counted = await jsq(COUNT), rows = [];
+    if (run.test && ios) await stats(run.test);
     const look = async (what, wait) => {
       await sleep(wait);
-      const r = { what, mem: memNow(ios, tryp), cpu: cpu(), sent: await jsq(SENT, "no answer") };
-      rows.push(r); console.log(`${run.id} · ${what}: ${r.mem} MB · processor ${r.cpu}% · ${r.sent}`);
+      const r = { what, mem: memNow(ios, tryp), cpu: cpu(), gpu: ios ? await stats() : null, sent: await jsq(SENT, "no answer") };
+      rows.push(r); console.log(`${run.id} · ${what}: ${r.mem} MB · ${JSON.stringify(r.gpu)} · processor ${r.cpu}% · ${r.sent}`);
     };
     for (const z of [12, 13, 14, 15, 16, 17, 18]) { await go(z); await look(`zoom ${z}`, 7000); }
     phone.shot(join(OUT, "shots", `closezoom-${run.id}.png`));
@@ -55,7 +61,7 @@ export async function closeZoomWalk(h) {
     const crash = phone.crashed();
     out.push({ run: run.id, counted, crash, rows });
   }
-  const md = `## Close zoom, ${PLATFORM}\n\n` + out.map((r) => `### ${r.run}${r.crash ? " · " + r.crash : ""}\n\n| | memory MB | processor % | sent |\n|---|---|---|---|\n` + r.rows.map((x) => `| ${x.what} | ${x.mem} | ${x.cpu} | ${x.sent} |`).join("\n")).join("\n\n") + "\n";
+  const md = `## Close zoom, ${PLATFORM}\n\n` + out.map((r) => `### ${r.run}${r.crash ? " · " + r.crash : ""}\n\n| | memory MB | graphics MB | textures MB (count) | surfaces | processor % | sent |\n|---|---|---|---|---|---|---|\n` + r.rows.map((x) => `| ${x.what} | ${x.mem} | ${x.gpu ? x.gpu.gpu : "-"} | ${x.gpu ? `${x.gpu.texMB} (${x.gpu.tex})` : "-"} | ${x.gpu ? x.gpu.targets : "-"} | ${x.cpu} | ${x.sent} |`).join("\n")).join("\n\n") + "\n";
   writeFileSync(join(OUT, "close-zoom.json"), JSON.stringify(out, null, 1));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   console.log(md);
