@@ -74,3 +74,4 @@ Dirt road ||| Chemin de terre
 Adventure moto: describe the ride you want in the search box, like “forest road on an alpine ridge with an epic view”, and see dirt roads that fit, with why, ready to plan. ||| Moto aventure : décrivez la sortie voulue dans la boîte de recherche, comme « chemin forestier sur une crête alpine avec une vue superbe », et voyez les chemins de terre qui correspondent, avec les raisons, prêts à planifier.
 Checking closures… ||| Vérification des fermetures…
 Closures not fully checked (weak signal?). Plan this ride checks them again. ||| Fermetures pas toutes vérifiées (signal faible?). Planifier cette sortie les vérifie de nouveau.
+One of the wider views around here ||| Une des vues les plus larges du coin

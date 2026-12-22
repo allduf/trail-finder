@@ -366,7 +366,8 @@ class Ground:
                 top = max(k for k in range(len(cnt)) if cnt[k] >= 25) if (cnt >= 25).any() else None
                 if run is None or top is None or top - run < 2:     # the tops are forest
                     continue
-                out[a, b] = (run + lo_q + 1) * 50
+                if (run + lo_q + 1) * 50 >= lowest_treeline(y, x):
+                    out[a, b] = (run + lo_q + 1) * 50
         self.tl = (la, lo, out)
 
     def treeline(self, lat, lon):
@@ -374,6 +375,19 @@ class Ground:
         i = np.clip(np.round((lat - la[0]) / .1).astype(int), 0, len(la) - 1)
         j = np.clip(np.round((lon - lo[0]) / .1).astype(int), 0, len(lo) - 1)
         return t[i, j]
+
+
+def lowest_treeline(la, lo):
+    """No real treeline is below this (m): farmland and prairie on a hill end the forest too, and aren't alpine."""
+    if la >= 59 or (la >= 55 and lo > -80):     # the North, where the forest ends by latitude
+        return 0
+    if lo < -120:                                # the Coast Mountains, lower the wetter it is
+        return 800
+    if lo < -113.4:                              # the Interior and the Rockies: 2,000 m and more in the south
+        return 1700 if la < 54 else 1300
+    if lo < -95:                                 # the Prairies have none
+        return 1e9
+    return 350 if lo > -62 else 800              # Newfoundland, Labrador and Cape Breton's barrens; the Chic-Chocs and Charlevoix
 
 
 AZ = np.radians(np.arange(0, 360, 15))
@@ -689,7 +703,8 @@ def build(out):
             i = j
             f, seg = describe(r, r["p"], m)
             sc = worth(f)
-            if sc < 22:
+            # Hills are smaller and views shorter in the East: a real stretch of ridge or shore counts by itself there.
+            if sc < 22 and f.get("rg", 0) < .8 and f.get("lk", 0) < .8 and f.get("wa", 0) < 1.5 and sc < (12 if bk[1] >= -96 else 22):
                 continue
             p = r["p"]
             cells = list(map(tuple, np.round(p * [1600, 1000]).astype(int)))

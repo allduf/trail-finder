@@ -214,12 +214,15 @@
   // everything asked comes before one that lacks something. A campsite, a waterfall or an easy surface on it then counts
   // for less: an alpine road without a campsite beats a campsite in the valley.
   const EXTRA = /^(?:camp|fall|hot|easy|rough)$/;
-  function score(r, want, not = []) {
+  // Where no view is wide (most of Ontario), the widest ones there are what was asked for.
+  const look = (r) => r.vw * (.4 + .6 * cap1((r.dn || 0) / 300));
+  function score(r, want, not = [], widest = 0) {
     const kind = want.some((k) => !EXTRA.test(k));
     let t = 0, n = 0, x = 1;
     for (const k of want) {
       if (kind && EXTRA.test(k)) { x *= .6 + .4 * WANT[k].s(r); continue; }
-      const w = WANT[k].w; t += w * Math.log(.12 + .88 * WANT[k].s(r)); n += w; if (!has(k, r)) x *= .6;
+      const w = WANT[k].w, near = k === "view" && widest ? .75 * look(r) / widest : 0;
+      t += w * Math.log(.12 + .88 * Math.max(near, WANT[k].s(r))); n += w; if (!has(k, r) && near < .5) x *= .6;
     }
     for (const k of not) if (has(k, r)) x *= EXTRA.test(k) ? .5 : .3;
     return (n ? Math.exp(t / n) : 1) * x * (r.ret ? .45 : 1) * (.9 + .1 * cap1(r.vw / 80));
@@ -234,16 +237,21 @@
   }
   function pick(roads, c, R, ride, from, far) {
     const want = ride.want;
+    let widest = 0;
+    if (want.includes("view")) {
+      const by = roads.filter((r) => { const l = lineOf(r); return kmB(c, l[l.length >> 1]) < R; });
+      if (by.length && by.filter((r) => has("view", r)).length < 3) widest = Math.max(...by.map(look));
+    }
     const out = [];
     for (const r of roads) {
-      const s = score(r, want, ride.not); if (s < .1) continue;
+      const s = score(r, want, ride.not, widest); if (s < .1) continue;
       const l = lineOf(r), d = Math.min(kmB(c, l[0]), kmB(c, l[l.length >> 1]), kmB(c, l[l.length - 1]));
       if (d > R) continue;
       // The length or time asked, before the route planner's own time: roads wind about 1.4 times the straight line.
       const df = from === c ? d : from ? kmB(from, l[l.length >> 1]) : 0;
       const all = df * 2.8 + Math.min(r.km, 20) * 2;
       if (ride.km && all > ride.km * 1.35 || ride.hours && all / 45 > ride.hours * 1.35) continue;
-      out.push({ r, s, d, v: s * (far ? 1 : Math.exp(-d / 90)) });
+      out.push({ r, s, d, wide: widest && look(r) >= widest * .6, v: s * (far ? 1 : Math.exp(-d / 90)) });
     }
     out.sort((a, b) => b.v - a.v);
     // Not two pieces of the same road, nor two roads on the same hillside, in the first ones.
@@ -334,7 +342,7 @@
   const tick = '<path d="M5 12.5l4.5 4.5L19 7.5"/>', dash = '<path d="M6 12h12"/>';
   function cardHtml(x, i) {
     const r = x.r, W1 = st.ask.want, c = COLS[i];
-    const chips = W1.map((k) => { const w = WANT[k], y = has(k, r), v = y ? w.v(r) : ""; return `<li class="${y ? "y" : "n"}">${svg(y ? tick : dash, 14)}<span>${y ? w.y : w.n}</span>${v ? ` <b>${esc(v)}</b>` : ""}</li>`; }).concat(st.ask.not.map((k) => `<li class="${has(k, r) ? "n" : "y"}">${svg(has(k, r) ? dash : tick, 14)}<span>${has(k, r) ? WANT[k].y : WANT[k].n}</span></li>`)).join("");
+    const chips = W1.map((k) => { const w = WANT[k], y = has(k, r), v = y ? w.v(r) : ""; const t = y || (k === "view" && x.wide); return `<li class="${t ? "y" : "n"}">${svg(t ? tick : dash, 14)}<span>${y ? w.y : k === "view" && x.wide ? "One of the wider views around here" : w.n}</span>${v ? ` <b>${esc(v)}</b>` : ""}</li>`; }).concat(st.ask.not.map((k) => `<li class="${has(k, r) ? "n" : "y"}">${svg(has(k, r) ? dash : tick, 14)}<span>${has(k, r) ? WANT[k].y : WANT[k].n}</span></li>`)).join("");
     // What else it has, not asked: the two that stand out most.
     const more = ["ridge", "alp", "ice", "pass", "lake", "water", "view", "fall", "hot"].filter((k) => !W1.includes(k) && !st.ask.not.includes(k) && !(k === "alp" && W1.includes("high")) && !(k === "water" && (W1.includes("lake") || r.lk)) && has(k, r) && WANT[k].s(r) >= .5).slice(0, 2)
       .map((k) => `<span>${WANT[k].y}</span>${WANT[k].v(r) ? ` ${esc(WANT[k].v(r))}` : ""}`);
