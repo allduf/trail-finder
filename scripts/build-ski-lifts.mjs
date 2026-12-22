@@ -186,6 +186,10 @@ const HAND = {
   owlshead: { Sommet: "Main Quad", Familiale: "Little Quad", Bleue: "Blue Chair", Panorama: "Black Chair", "du Lac": "Lake Chair", "Tapis magique": "9" },
   horseshoe: { "Snow School Express": "Camp Horseshoe Express", "Double Chair": "C1", "Highland Express Quad": "Highland Quad" },
   msm: { Poma: "Promenade" },
+  // 2026-12-22: Bromont's new conditions page names its lifts by type and side (Skiing bug hunt N6).
+  bromont: { "A Tapis Magique": "1a (Tapis Magique)", "B Tapis Magique": "1b (Tapis Magique)", "C Tapis Magique": "1c (Tapis Magique)",
+    "Télésiège quadruple du Mont Soleil": "2 (Mt Soleil)", "Télésiège sextuple et télécabines - L'Express du Village": "4 (L'Express du Village)",
+    "Télésiège double de la Côte Ouest": "8 (Versant de la Côte Ouest)", "Télésiège quadruple des Cantons": "9 (Versant des Cantons)" },
   searchmont: { "Lumberjack Belt": "Lumberjack" },
   msl: { "Summit Express": "Summit6 Express", "Adventure 8": "Adventure8 Express", "Promenade Express": "Promenade6 Express", "Kinder B": "Kinder Carpet" },
 };

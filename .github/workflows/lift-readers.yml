@@ -1,0 +1,29 @@
+name: Lift readers
+
+# The lift-status function's page readers (supabase/functions/lift-status/index.ts) read short copies of each resort
+# page's lift markup (scripts/lift-readers-check.mjs). Skiing bug hunt N6 (2026-12-22): Bromont, Mount St. Louis and Mont
+# Sutton changed their pages and their readers found no lifts. Node 22 reads the function's TypeScript directly.
+on:
+  pull_request:
+    paths:
+      - supabase/functions/lift-status/**
+      - scripts/lift-readers-check.mjs
+      - .github/workflows/lift-readers.yml
+  push:
+    branches: [main]
+    paths:
+      - supabase/functions/lift-status/**
+      - scripts/lift-readers-check.mjs
+  workflow_dispatch:
+
+jobs:
+  readers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Each resort page's lifts are read (scripts/lift-readers-check.mjs)
+        run: node --experimental-strip-types scripts/lift-readers-check.mjs
