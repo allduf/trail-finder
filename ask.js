@@ -255,16 +255,21 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   }
   // A ride described in plain words (alex 2026-12-22: "I want to ride some fsr on top of a ridge in the alpine or
   // subalpine with epic view"): moto-find.js reads it on the phone at once and finds roads like it. The AI is asked too
-  // only when words are left that it doesn't know, for 4 s at most. null = not a described ride: the usual answers.
+  // only when words are left that it doesn't know (and only if it was already said yes to), for 1.2 s at most. null = not a described ride: the usual answers.
   async function describedRide(q, my) {
     if (window.tfLoadMoto && !window.tfMotoFind) await window.tfLoadMoto().catch(() => {});
     const F = window.tfMotoFind;
     if (!F || motoNights(q)) return null;
     let d = F.read(q);
     if (d && !d.place && motoNamed(q, ((await motoRoutes()) || {}).routes || []).length) return null;   // an ADV route named in the words
-    if (d && d.ab) return { ride: true, clean: d.clean };   // "Squamish to Pemberton with a view": a ride to plan, its places without the rest
-    if (d && d.left.length > 1) {
-      const ai = await Promise.race([aiParse(q, "moto"), new Promise((r) => setTimeout(() => r({ ok: false }), 4000))]);
+    // Its places without the rest: "Squamish to Pemberton with a view", or "start in Hope, over the pass, finish in
+    // Princeton", is a ride to plan. So is a loop from a place typed in Plan a route.
+    if (d) {
+      const m = motoSteps(d.clean), ns = [m.start, ...m.vias, m.end].filter((n) => n && !F.plain(n));
+      if (d.ab || (m.start && m.end && ns.length > 1) || (planAsk && m.loop && ns.length)) return { ride: true, clean: d.clean };
+    }
+    if (d && d.left.length > 1 && (!window.tfAiConsent || window.tfAiConsent.ok())) {
+      const ai = await Promise.race([aiParse(q, "moto"), new Promise((r) => setTimeout(() => r({ ok: false }), 1200))]);
       if (my !== token) return null;
       if (ai.ok) { d = F.merge(d, { ...ai, q }); d.ai = true; }
     }
@@ -276,7 +281,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     const p = { ...blank("moto"), q: d.q, place: d.place, near_me: !d.place };
     head.innerHTML = `<p class="ask-said">Rides like you described</p>`;
     out.innerHTML = `<p class="ask-wait">Finding the place…</p>`;
-    const at = await whereOf(p);
+    const at = (F.regionOf && F.regionOf(d.place)) || await whereOf(p);
     if (my !== token) return true;
     if (!at) { sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">Couldn't find “${esc(d.place)}” on the map. Try the town's name, or move the map there and ask “near here”.</p>`; return true; }
     out.innerHTML = `<p class="ask-wait">Looking at the dirt roads around there…</p>`;
@@ -284,6 +289,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (my !== token || !r) return true;
     if (r.err === "signal") { sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">No signal: finding rides needs the internet the first time around a place.</p>`; return true; }
     if (r.err) return false;   // the road list isn't there: the usual answers
+    if (!dlg.open || sportOf() !== "moto") { sendUse(r.n); return true; }   // closed, or another sport, while it looked
     sendUse(r.n); close(); F.show();
     return true;
   }
@@ -298,7 +304,8 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     const ai = await aiParse(q, sp);
     if (my !== token) return;
     // Said another way ("somewhere up there where you see for days"): the AI's own words for it are read as a ride too.
-    if (sp === "moto" && ai.ok && window.tfMotoFind && !motoNights(q) && !motoRide(q) && ai.what !== "spot") {
+    if (sp === "moto" && ai.ok && window.tfMotoFind && !motoNights(q) && !motoRide(q) && ai.what !== "spot" && !motoNamed(q, ((await motoRoutes()) || {}).routes || []).length) {
+      if (my !== token) return;
       const d = window.tfMotoFind.merge(null, { ...ai, q });
       if (d && !d.ab && (await rideAnswer(d, my, head, out, sendUse))) return;
       if (my !== token) return;

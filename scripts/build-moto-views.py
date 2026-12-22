@@ -59,8 +59,11 @@ NO = {"no", "private", "customers", "delivery", "agricultural", "forestry", "mil
 def wanted(t):
     """A dirt road a motorcycle isn't kept off by its OpenStreetMap tags."""
     h, s = t.get("highway", ""), str(t.get("surface", "")).split(";")[0]
+    # the most exact tag there is says who may ride it ("private;forestry": all of its values are looked at)
     moto = t.get("motorcycle") or t.get("motor_vehicle") or t.get("vehicle") or t.get("access") or ""
-    if moto in NO or (t.get("access") in NO and not (t.get("motorcycle") or t.get("motor_vehicle") or t.get("vehicle"))):
+    if moto and all(v.strip() in NO for v in moto.split(";")):
+        return False
+    if t.get("winter_road") == "yes" or t.get("ice_road") == "yes" or t.get("seasonal") == "winter":     # on frozen lakes and muskeg
         return False
     if t.get("area") == "yes" or t.get("service") in {"driveway", "parking_aisle", "drive-through", "emergency_access", "alley"}:
         return False
@@ -542,12 +545,14 @@ class Near:
         for it in items:
             self.g[(int(it[0] * 20), int(it[1] * 20))].append(it)
 
-    def find(self, la, lo, r):
+    def find(self, la, lo, r, kind=None):
         k = math.cos(math.radians(la)) * 111.32
         c = []
         for i in range(int(la * 20) - 1, int(la * 20) + 2):
             for j in range(int(lo * 20) - 1, int(lo * 20) + 2):
                 for it in self.g.get((i, j), ()):
+                    if kind and it[3] != kind:
+                        continue
                     d = math.hypot((it[0] - la) * 110.57, (it[1] - lo) * k)
                     if d <= r:
                         c.append((d, it))
@@ -692,9 +697,11 @@ def build(out):
                 f["ret"] = 1
             on = {}
             for q in p[::3]:
-                h = spots.find(q[0], q[1], .5)
-                if h and h[1][3] not in on and h[1][2]:
-                    on[h[1][3]] = h[1][2]
+                for kd in ("fall", "hot", "camp", "view"):
+                    if not on.get(kd):
+                        h = spots.find(q[0], q[1], .5, kd)
+                        if h:
+                            on[kd] = h[1][2]      # "" = it has no name
             if "lk" in f and lk:
                 on["lake"] = max(set(lk), key=lk.count)
             if on:

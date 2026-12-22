@@ -13,10 +13,15 @@ export async function motoFindCheck(page) {
       [Q]: "high,ridge,view", "alpine ridge road with views near Pemberton": "alp,ridge,view@Pemberton", "ride near Rogers Pass with big views": "view@Rogers Pass",
       "gravel road beside a lake from Lillooet": "lake@Lillooet", "somewhere above treeline within 80 km of Revelstoke": "alp@Revelstoke",
       "Je veux rouler une piste sur une crête avec une belle vue près de Chicoutimi": "ridge,view@Chicoutimi",
+      "views near Lac La Hache": "view@Lac La Hache", "alpine ride near 100 Mile House": "alp@100 Mile House", "Views near Big White": "view@Big White", "ridge road on Vancouver Island": "ridge@Vancouver Island", "a ride to Whistler with views": "view@Whistler",
+      // asked not to have it
+      "ridge ride not in the alpine": "ridge-alp", "ridge road, no camping": "ridge-camp", "crête alpine sans montée près de Québec": "alp,ridge-climb@Québec",
       // names and the other questions keep their own answers
-      "Dirt route under 300 km near Kamloops": "", "Whistler to Lillooet and back, paved": "", "Duffey Lake": "", "Gas and camping near Lillooet": "", "High Line Road": "", "3-day dirt trip from Kamloops": "",
+      "Dirt route under 300 km near Kamloops": "", "Whistler to Lillooet and back, paved": "", "Duffey Lake": "", "Gas and camping near Lillooet": "", "High Line Road": "", "Lake of the Woods": "", "3-day dirt trip from Kamloops": "",
     };
-    const wrong = Object.entries(reads).map(([q, w]) => { const x = F.read(q), g = x ? x.want.slice().sort().join() + (x.place ? "@" + x.place : "") : ""; return g === w ? "" : `"${q}" read as "${g}", expected "${w}"`; }).filter(Boolean);
+    const wrong = Object.entries(reads).map(([q, w]) => { const x = F.read(q), g = x ? x.want.slice().sort().join() + (x.not.length ? "-" + x.not.join() : "") + (x.place ? "@" + x.place : "") : ""; return g === w ? "" : `"${q}" read as "${g}", expected "${w}"`; }).filter(Boolean);
+    const mi = F.read("ridge ride 50 miles from Kamloops"), big = F.read("ridge ride 1,000 km, 90 minutes");
+    if (!mi || Math.round(mi.away) !== 80 || !big || big.km !== 1000 || big.hours !== 1.5) wrong.push(`miles, thousands or minutes: ${JSON.stringify([mi && mi.away, big && big.km, big && big.hours])}`);
     const T = window.tfToday, c0 = window.tfLeaflet.getCenter(), S = [c0.lat, c0.lng];
     const keep = { fetch: window.fetch, timesTo: t.timesTo, checkLoop: t.checkLoop, planAsk: t.planAsk, you: T && T.you }, planned = [];
     const enc = (pts) => {
@@ -28,24 +33,27 @@ export async function motoFindCheck(page) {
     const road = (n, dn, de, x) => ({ n, km: 5, r: 1, t: 1, vw: 80, dn: 800, vk: 3, el: [1200, 2100], up: 700, op: 60, sg: { rg: [0.2, 0.9], al: [0.4, 1], su: [0, 0.4], vk: [0.3, 0.9] },
       g: enc([[S[0] + dn, S[1] + de], [S[0] + dn + 0.02, S[1] + de + 0.02], [S[0] + dn + 0.04, S[1] + de + 0.02]]), ...x });
     const roads = [road("Valley Road", 0.02, 0.02, { vw: 30, dn: 0, vk: undefined, el: [600, 700], up: 50, sg: {} }), road("Test Ridge Road", 0.1, 0.1, { rg: 3, al: 2, su: 2 }),
-      road("Closed Ridge Road", -0.15, 0.1, { rg: 3, al: 2, su: 2 }), road("Unreached Ridge Road", 0.05, -0.1, { rg: 4, al: 3, su: 1 })];
+      road("Closed Ridge Road", -0.15, 0.1, { rg: 3, al: 2, su: 2 }), road("Unchecked Ridge Road", 0.2, 0.1, { rg: 3, al: 2, su: 2 }), road("Unreached Ridge Road", 0.05, -0.1, { rg: 4, al: 3, su: 1 })];
     const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), el = () => document.getElementById("mtFind");
     try {
       const key = `${Math.floor(S[0])}_${Math.floor(S[1])}`, js = (o) => Promise.resolve(new Response(JSON.stringify(o)));
-      window.fetch = (u, ...a) => (/moto-views\/index/.test(String(u)) ? js({ v: 1, built: "2026-12-20T00:00:00Z", cells: { [key]: 4 } }) : /moto-views\//.test(String(u)) ? js({ v: 1, roads }) : keep.fetch.call(window, u, ...a));
+      window.fetch = (u, ...a) => (/moto-views\/index/.test(String(u)) ? js({ v: 1, built: "2026-12-20T00:00:00Z", cells: { [key]: 5 } }) : /moto-views\//.test(String(u)) ? js({ v: 1, roads }) : keep.fetch.call(window, u, ...a));
       t.timesTo = async (S0, l) => l.map((q) => (q[1] < S[1] ? { t: null } : { t: 2400, off: 0 }));
-      t.checkLoop = async (x) => ({ pct: 100, longest: 5, closures: { items: x.line[0][0] < S[0] ? [{ type: "area", stop: true, label: "Motor vehicle closure: Test Area", p: x.line[0] }] : [], failed: [] } });
+      t.checkLoop = async (x) => (x.line[0][0] > S[0] + 0.15 ? { pct: 100, longest: 5, closures: null } : { pct: 100, longest: 5, closures: { items: x.line[0][0] < S[0] ? [{ type: "area", stop: true, label: "Motor vehicle closure: Test Area", p: x.line[0] }] : [], failed: [] } });
       t.planAsk = (o) => { planned.push(o); };
       if (T) T.you = () => ({ lat: S[0], lng: S[1] });
+      // Closed before the answer came: nothing opens on its own.
+      window.tfAsk.open(Q); document.querySelector("dialog.ask-dlg[open]").close(); await wait(1500);
+      const late = !!(el() && !el().hidden);
       const t0 = performance.now();
       window.tfAsk.open(Q);
       while (performance.now() - t0 < 8000 && !(el() && !el().hidden)) await wait(30);
       const ms = performance.now() - t0;
-      for (let i = 0; i < 60 && !(el() && el().querySelector(".mf-shut")); i++) await wait(100);
-      const cards = el() ? [...el().querySelectorAll(".mf-ride")].map((c) => ({ n: c.querySelector("h4").textContent.trim(), shut: c.firstElementChild.matches(".mf-shut") ? c.firstElementChild.textContent.trim() : "", plan: !!c.querySelector("[data-plan]"), yes: c.querySelectorAll(".mf-fit .y").length })) : [];
+      for (let i = 0; i < 60 && !(el() && el().querySelector(".mf-shut") && !el().querySelector("[data-plan][disabled]")); i++) await wait(100);
+      const cards = el() ? [...el().querySelectorAll(".mf-ride")].map((c) => ({ n: c.querySelector("h4").textContent.trim(), shut: c.firstElementChild.matches(".mf-shut") ? c.firstElementChild.textContent.trim() : "", plan: !!c.querySelector("[data-plan]"), note: /not fully checked/.test(c.textContent), yes: c.querySelectorAll(".mf-fit .y").length })) : [];
       const b = el() && el().querySelector("[data-plan]");
       if (b) b.click();
-      return { wrong, ms, cards, planned: planned.map((o) => ({ n: o.pts.length, loop: o.loop })), dlg: !!document.querySelector("dialog.ask-dlg[open]") };
+      return { wrong, late, ms, cards, planned: planned.map((o) => ({ n: o.pts.length, loop: o.loop })), dlg: !!document.querySelector("dialog.ask-dlg[open]") };
     } finally {
       window.fetch = keep.fetch; Object.assign(t, { timesTo: keep.timesTo, checkLoop: keep.checkLoop, planAsk: keep.planAsk });
       if (T) T.you = keep.you;
@@ -55,11 +63,13 @@ export async function motoFindCheck(page) {
   });
   if (r.err) throw new Error(r.err);
   if (r.wrong.length) throw new Error(`the words of a ride are misread: ${r.wrong.join("; ")}`);
+  if (r.late) throw new Error("the rides opened after the Ask window was closed");
   const c = r.cards, shut = c.find((x) => /Closed/.test(x.n));
   if (!c.length) throw new Error("a ride described in the search bar listed no road");
   if (c[0].n !== "Test Ridge Road" || c[0].yes !== 3) throw new Error(`the road with everything asked should come first: ${JSON.stringify(c)}`);
   if (c.some((x) => /Unreached/.test(x.n))) throw new Error("a road no motorcycle route reaches is listed");
   if (!shut || !/Motor vehicle closure/.test(shut.shut) || shut.plan) throw new Error(`a closed road must lead with its closure and offer no plan: ${JSON.stringify(c)}`);
+  if (!c.some((x) => /Unchecked/.test(x.n) && x.note) || c.some((x) => /Test Ridge/.test(x.n) && x.note)) throw new Error(`a road whose closures couldn't be checked should say so, and only that one: ${JSON.stringify(c)}`);
   if (r.ms > 2000) throw new Error(`the rides took ${Math.round(r.ms)} ms to show (2 s at most)`);
   if (r.dlg || !r.planned.length || r.planned[0].n < 3 || !r.planned[0].loop) throw new Error(`Plan this ride should plan there, along the road and back: ${JSON.stringify(r)}`);
 }
