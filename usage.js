@@ -182,7 +182,22 @@
     if (!t0) return;   // a device that used the app before this was measured
     add("view", `First answer: ${String(w).slice(0, 80)}${first && first.s === session ? "" : " (later visit)"}`, Math.round((Date.now() - t0) / 1000));
   };
+  // A load time that ran while the app was off the screen says nothing: phones hold pages back there (alex's iPhone,
+  // 2026-12-21: "Slow map: 18.5 s" in MTB, with the app put away 1 s after opening and back 13 s later). The page's own
+  // times (FROM_0) count from the start of loading, the others back from now.
+  const FROM_0 = new Set(["page", "html", "sw", "first", "dcl", "map"]);
+  const away = document.visibilityState === "hidden" ? [[0, Infinity]] : [];   // [hidden at, back at]
+  document.addEventListener("visibilitychange", () => {
+    const now = performance.now(), last = away[away.length - 1];
+    if (document.visibilityState === "hidden") { if (!last || last[1] !== Infinity) away.push([now, Infinity]); if (away.length > 20) away.splice(1, 1); }
+    else if (last && last[1] === Infinity) last[1] = now;
+  });
+  const wasAway = (w, ms) => {
+    const to = FROM_0.has(w) ? ms : performance.now(), from = to - ms;
+    return away.some(([a, b]) => a < to && b > from);
+  };
   const add = (k, w, ms) => {
+    if (k === "speed" && w !== "ride battery" && wasAway(w, ms)) return;
     if (off) {
       if (!first || first.s !== session || first.e.length >= 300) return;
       if (k === "crash" || k === "error" || k === "speed") return;
