@@ -8900,7 +8900,10 @@ out body;`;
     // Only for a trail with a real descent (150 m or more): an 834 m green trail with 28 m of climb had it (B5).
     const sh = $("shuttle"), st = t.elev && t.elev.stats, drop = st ? Math.max(st.loss || 0, st.gain || 0) : null;
     if (sh && drop != null && drop < SHUTTLE_MIN_M) { sh.innerHTML = ""; return; }
-    if (sh) sh.innerHTML = `<h3>Shuttle access</h3><p class="muted">Forest roads near the ends of the trail.</p><ul class="plain acc-ends">${ends.map(endRow).join("")}</ul>`;
+    // No forest road near either end of a trail whose top isn't known: said once, not on both rows (never the same
+    // information twice on one screen; the phone test's twice-on-screen check found it on a made-up trail, 2026-12-21).
+    const rows = !known && !ends.some(([, ll]) => nearestRoad(ll, roads, END_ROAD_M)) ? [["Start and end", ends[0][1]]] : ends;
+    if (sh) sh.innerHTML = `<h3>Shuttle access</h3><p class="muted">Forest roads near the ends of the trail.</p><ul class="plain acc-ends">${rows.map(endRow).join("")}</ul>`;
   }
   // Pins on the map, from zoom 13, only the ones in view. Pins are kept while in view, so an open popup that pans the map stays open.
   const accessLayer = L.layerGroup().addTo(map), accessPins = new Map();   // id -> marker

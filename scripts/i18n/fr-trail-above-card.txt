@@ -1,1 +1,3 @@
 Mountain biking: a trail you tap now stays in view above its card, also on the phones' 3D map when it is turned or tilted ||| Vélo de montagne : un sentier touché reste maintenant visible au-dessus de sa fiche, aussi sur la carte 3D des téléphones quand elle est tournée ou inclinée
+Start and end ||| Départ et arrivée
+Start and end: ||| Départ et arrivée :
