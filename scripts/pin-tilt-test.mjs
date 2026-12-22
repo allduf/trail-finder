@@ -111,10 +111,11 @@ export async function flatNamesProblems() {
   const rs = ((window.tfJpResorts && window.tfJpResorts.list()) || []).filter((r) => map.getBounds().contains([r.lat, r.lon]));
   for (const r of rs) dot([r.lat, r.lon], `On ${r.name}`);
   await wait(900);
+  if (!PS.boxes()) out.push("the pins were never laid out for the view at Hakuba");
   const names = [...document.querySelectorAll("#map .jr-pin:not(.jr-crowd)")].map((e) => ({ n: e.textContent, r: e.getBoundingClientRect() })).filter((q) => q.r.width);
   if (rs.length >= 5 && names.length < rs.length / 2) out.push(`only ${names.length} of ${rs.length} resort names show at Hakuba`);
   const box = map.getContainer().getBoundingClientRect();
-  for (const q of names) for (const k of PS.boxes()) {
+  for (const q of names) for (const k of PS.boxes() || []) {
     const x = Math.min(q.r.right, box.left + k.x + k.w / 2) - Math.max(q.r.left, box.left + k.x - k.w / 2), y = Math.min(q.r.bottom, box.top + k.y + k.h / 2) - Math.max(q.r.top, box.top + k.y - k.h / 2);
     if (x > 1 && y > 1) { out.push(`the name "${q.n}" covers a pin at Hakuba`); break; }
   }

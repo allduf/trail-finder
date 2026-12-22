@@ -270,15 +270,23 @@
   // are left out until a closer zoom, as on the computer's 3D map (alex 2026-12-18, iPhone native 3D at Niseko: "Niseko
   // Moiwa Ski Resort" on top of a pin). The flat map's own choice (declutter) was made for a view from straight above.
   const NAMES = ".sc-pin, .sc-gate, .sc-resort, .jr-pin";
+  // Where each moved name was last sent, so it stays there while there's room (a small move sends nothing new), and the
+  // spots before, for a card opened just before the map moved.
+  const nameWas = new Map();   // name + own spot -> its spot sent last
+  let nameOld = [];            // { at, key }
+  const nameKey = (l) => { const a = l.getLatLng(); return `${l.options.title}|${a.lat.toFixed(5)}|${a.lng.toFixed(5)}`; };
   function namesFit(out, boxes, view) {
     if (!boxes.some((b) => b.name)) return out;
     const kept = boxes.filter((b) => !b.name && b.p), off = new Set(), GAP = 5;
     for (const b of boxes.filter((x) => x.name).sort((x, y) => y.rank - x.rank)) {
       // A resort's name goes just beside what it would sit on (pin-spread.js nameAt).
-      const d = b.p && b.jr && window.tfPinSpread.nameAt ? window.tfPinSpread.nameAt({ x: b.p.x, y: b.p.y, w: b.w, h: b.h }, kept.map((k) => ({ x: k.p.x, y: k.p.y, w: k.w, h: k.h })), GAP) : null;
+      const key = b.jr ? nameKey(b.l) : "", old = b.p && nameWas.get(key), q = old && view.to(map.latLngToContainerPoint(old));
+      const was = q && Math.hypot(q.x - b.p.x, q.y - b.p.y) < 60 ? [q.x - b.p.x, q.y - b.p.y] : null;
+      const d = b.p && b.jr && window.tfPinSpread.nameAt ? window.tfPinSpread.nameAt({ x: b.p.x, y: b.p.y, w: b.w, h: b.h }, kept.map((k) => ({ x: k.p.x, y: k.p.y, w: k.w, h: k.h })), GAP, was) : null;
       if (d && (d[0] || d[1])) {
         b.p = { ...b.p, x: b.p.x + d[0], y: b.p.y + d[1] };
-        const ll = map.containerPointToLatLng(view.from(b.p));
+        const ll = d === was ? old : map.containerPointToLatLng(view.from(b.p));
+        if (d !== was) { nameWas.set(key, ll); nameOld.push({ at: ll, key }); if (nameOld.length > 60) nameOld = nameOld.slice(-40); }
         b.f.geometry.coordinates = [Math.round(ll.lng * 1e5) / 1e5, Math.round(ll.lat * 1e5) / 1e5];
         b.l._tfSent = ll;
       }
@@ -313,6 +321,8 @@
     // A count pin's spot changes when the pins are laid out on the flat map again: the one with the same pins.
     const gb = best ? null : groupsSent.find((q) => Math.abs(q.at.lat - latlng.lat) + Math.abs(q.at.lng - latlng.lng) < 3e-5);
     if (gb) map.eachLayer((l) => { if (!best && l.options && l.options.tfGroup && l.options.tfGroup.join(",") === gb.gb) best = l; });
+    const nm = best ? null : nameOld.find((q) => Math.abs(q.at.lat - latlng.lat) + Math.abs(q.at.lng - latlng.lng) < 3e-5);
+    if (nm) map.eachLayer((l) => { if (!best && tappable(l) && nameKey(l) === nm.key) best = l; });
     if (best) best.fire("click", { latlng: best.getLatLng() });
   }, 350));
 

@@ -231,14 +231,14 @@
       if (l._icon) { l._icon.classList.toggle("tf-grouped", !!hide); l._icon.classList.toggle("tf-near", !!near); }
       if (l._map) l.update();
       tipFollow(l, s, hide);
-    } else if (l._map) { l.redraw(); tipFollow(l, s, hide); }   // (a snow station's depth: it stayed over the count pin its pin had gone into, Japan pass 2026-12-22)
+    } else { if (l._map) l.redraw(); tipFollow(l, s, hide); }   // (a snow station's depth: it stayed over the count pin its pin had gone into, Japan pass 2026-12-22)
     return true;
   }
   // A pin's name tag (a group ride's rider names) moves with its pin, and hides with it in a count pin, so names never
   // pile up on the real spot while the pins sit side by side (ADV bug hunt G6, 2026-12-17).
   function tipFollow(l, s, hide) {
     const t = l.getTooltip && l.getTooltip();
-    if (!t || !t.options) return;
+    if (!t || !t.options || t.options.sticky) return;   // (sticky: at the mouse, not the pin)
     if (!l._tfTipOff) l._tfTipOff = L.point(t.options.offset || [0, 0]);
     t.options.offset = s ? l._tfTipOff.add(s) : l._tfTipOff;
     if (hide) { if (l.isTooltipOpen && l.isTooltipOpen()) l.closeTooltip(); }
@@ -314,6 +314,8 @@
     w.forEach((x, i) => { if (x) want.set(items[i].l, x); });
     const shown = sh.map((s) => ({ ...s, items }));
     // Where the pins sit now, for the names beside them (nameAt).
+    laidFor = viewOf();
+    laidTips = V ? [] : items.filter((it, i) => !(w[i] && w[i].hide) && it.l.getTooltip && it.l.getTooltip()).map((it) => it.l);
     laid = V ? [] : items.map((it, i) => ({ x: it.x + (w[i] && w[i].shift ? w[i].shift.dx : 0), y: it.y + (w[i] && w[i].shift ? w[i].shift.dy : 0), w: it.w, h: it.h, hide: !!(w[i] && w[i].hide) })).filter((b) => !b.hide)
       .concat(sh.map(({ g }) => ({ x: g.x, y: g.y, w: GROUP, h: GROUP })));
     let changed = false;
@@ -380,11 +382,22 @@
     for (const [dx, dy] of NAME_AT) if (free(dx, dy)) return [dx, dy];
     return null;
   }
-  let laid = [];
+  let laid = [], laidTips = [], laidFor = "";
+  const viewOf = () => { const c = map.getCenter(); return `${map.getZoom()},${c.lat},${c.lng},${map.getBearing ? map.getBearing() : 0}`; };
 
   window.tfPinSpread = {
     nameAt,
-    boxes: () => laid,   // the flat map's pins as they sit now
+    // The flat map's pins as they sit now, and the labels that stay by them (a snow station's depth); null when they
+    // aren't laid out for this view yet (tf:pins-laid says when).
+    boxes() {
+      if (timer || laidFor !== viewOf()) return null;
+      const mr = map.getContainer().getBoundingClientRect(), tips = [];
+      for (const l of laidTips) {
+        const t = l.getTooltip(), el = t && t.options.permanent && l.isTooltipOpen && l.isTooltipOpen() && t.getElement(), b = el && el.getBoundingClientRect();
+        if (b && b.width) tips.push({ x: (b.left + b.right) / 2 - mr.left, y: (b.top + b.bottom) / 2 - mr.top, w: b.width, h: b.height });
+      }
+      return laid.concat(tips);
+    },
     run,
     // Where a pin is shown (its spot a few pixels over when it sits beside another), for native 3D.
     spot(l) {

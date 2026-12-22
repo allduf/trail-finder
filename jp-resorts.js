@@ -133,34 +133,41 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
         glMarkers.push(new maplibregl.Marker({ element: el, anchor: "center", opacityWhenCovered: 1 }).setLngLat([r.at.lng, r.at.lat]).addTo(gl));
       }
     }
-    requestAnimationFrame(declutter);
+    requestAnimationFrame(() => { declutter(); if (gl && window.tf3dUnclutter) window.tf3dUnclutter(); });   // (the web 3D map's new names go to their places at once)
   }
   const planning = () => !!document.querySelector(".sk-planbar:not([hidden])");
   // The flat map: a name that would touch one already placed waits for a closer zoom, the bigger resorts first (the
   // 3D map does its own, map3d.js unclutter).
-  function declutter() {
+  let lastSig = "";
+  function declutter(moved) {   // moved: only the pins were laid out again (tf:pins-laid)
     // Native 3D draws the chips with no room of their own (it lets pins overlap and leans on the page): give them pin-spread.js's
     // native room, so chips that just clear each other here don't touch there (Fable review, 2026-12-16).
     // Its tilt known (tfNativeCam), native-pins.js chooses them itself, on its own tilted screen: all go to it.
     const nat = !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()), grow = nat ? 0.45 : 0;
     const own = nat && !!(window.tfNativeNamesFit && window.tfPinSpread && window.tfPinSpread.view && window.tfPinSpread.view());
-    const all = [];
-    pins.eachLayer((m) => { const el = m.getElement && m.getElement(); const s = el && el.firstElementChild; if (!s) return; s.classList.remove("jr-crowd"); s.style.left = s.style.top = ""; const b = s.getBoundingClientRect(), dx = (b.width * grow) / 2, dy = (b.height * grow) / 2; all.push({ s, n: m.options.n || 0, r: { left: b.left - dx, right: b.right + dx, top: b.top - dy, bottom: b.bottom + dy, width: b.width } }); });
+    // (all put back first, then all read: the page's layout is worked out once)
+    const all = [], els = [];
+    pins.eachLayer((m) => { const el = m.getElement && m.getElement(), s = el && el.firstElementChild; if (!s) return; s.classList.remove("jr-crowd"); s.style.left = s.style.top = ""; els.push([m, s]); });
+    els.forEach(([m, s]) => { const b = s.getBoundingClientRect(), dx = (b.width * grow) / 2, dy = (b.height * grow) / 2; all.push({ s, n: m.options.n || 0, r: { left: b.left - dx, right: b.right + dx, top: b.top - dy, bottom: b.bottom + dy, width: b.width } }); });
     all.sort((a, b) => b.n - a.n);
     // (the pins as they sit now: a name on one goes just beside it, pin-spread.js nameAt)
-    const PS = window.tfPinSpread, at = PS && PS.nameAt, mr = map.getContainer().getBoundingClientRect();
-    const kept = at && !nat ? PS.boxes().map((k) => ({ x: k.x + mr.left, y: k.y + mr.top, w: k.w, h: k.h })) : [], gap = 4;
+    // (null: the pins aren't laid out for this view yet; names only keep off each other until they are, tf:pins-laid)
+    const PS = window.tfPinSpread, laid = !nat && PS && PS.nameAt ? PS.boxes() : null, at = laid && PS.nameAt, mr = map.getContainer().getBoundingClientRect();
+    const kept = at ? laid.map((k) => ({ x: k.x + mr.left, y: k.y + mr.top, w: k.w, h: k.h })) : [], gap = 4;
     for (const p of all) {
       if (!p.r.width) continue;
       const box = { x: (p.r.left + p.r.right) / 2, y: (p.r.top + p.r.bottom) / 2, w: p.r.right - p.r.left, h: p.r.bottom - p.r.top };
       let d = [0, 0];
-      if (!own) d = at && !nat ? at(box, kept, gap) : kept.some((k) => Math.abs(k.x - box.x) < (k.w + box.w) / 2 + gap && Math.abs(k.y - box.y) < (k.h + box.h) / 2 + gap) ? null : d;
+      if (!own) d = at ? at(box, kept, gap) : kept.some((k) => Math.abs(k.x - box.x) < (k.w + box.w) / 2 + gap && Math.abs(k.y - box.y) < (k.h + box.h) / 2 + gap) ? null : d;
       p.s.classList.toggle("jr-crowd", !d);
       p.s.style.left = d && d[0] ? `${d[0]}px` : ""; p.s.style.top = d && d[1] ? `${d[1]}px` : "";
       if (d) { box.x += d[0]; box.y += d[1]; kept.push(box); }
     }
     // Native 3D sends its pins again now the hidden ones are marked (a class change fires no layeradd: it could have sent
     // them all just before this frame, as stacked dark squares; Japan report N1).
+    const sig = all.map((p) => p.s.textContent + p.s.className + p.s.style.left + p.s.style.top).join("|");
+    if (moved === true && sig === lastSig) return;
+    lastSig = sig;
     window.dispatchEvent(new Event("tf:sc-declutter"));
   }
   let drawT = 0;
@@ -168,7 +175,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   map.on("moveend zoomend", later);
   window.addEventListener("tf:seen", later);   // the 3D map moved by itself (a tilt, a flight): chips on the far ground (map3d.js)
   window.addEventListener("tf:jp-lifts", later);
-  window.addEventListener("tf:pins-laid", () => { if (map.hasLayer(pins)) declutter(); });   // the pins moved: the names beside them
+  window.addEventListener("tf:pins-laid", () => { if (map.hasLayer(pins) && !(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen())) declutter(true); });   // the pins moved: the names beside them
   window.addEventListener("tf:sport", later);
   // Skiing's files often load after the 3D map was built: draw on that one too.
   window.addEventListener("tf:map3d", () => {
@@ -218,10 +225,12 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   function liftsHtml(v, failed, saved, kagura) {
     if (!v) return `<p class="jr-sub">${failed ? "Lift status couldn't be read (no connection, or the resort's system didn't answer)." : "Reading the lift status…"}</p>`;
     if (!v.lifts.length) return `<p class="jr-sub">The resort's status system lists no lifts just now.</p>`;
-    const newest = v.lifts.map((l) => Date.parse(l.u) || 0).reduce((a, b) => Math.max(a, b), 0);
+    // (the feed's times have 6 decimals: cut to 3 for Safari)
+    const newest = v.lifts.map((l) => Date.parse(String(l.u || "").replace(/(\.\d{3})\d+/, "$1")) || 0).reduce((a, b) => Math.max(a, b), 0);
     if (newest && Date.now() - newest > STALE_H * 3600e3) return `<p class="jr-sub"><span>The resort's status system has no recent status</span> (<span>last change</span> ${esc(when(newest))} <span>Japan time</span>).</p>`;
+    const times = [saved ? "" : `<span>read</span> ${esc(when(v.at))}`, newest ? `<span>last change by the resort</span> ${esc(when(newest))}` : ""].filter(Boolean).join(", ");
     return `${kagura ? `<p class="jr-sub">All three Kagura areas (Mitsumata, Kagura, Tashiro).</p>` : ""}<ul class="jr-lifts">${v.lifts.map((l) => `<li><b>${esc(l.n)}</b> <span class="jr-st">${esc(word(l))}</span>${l.from && l.to ? ` <span class="jr-h">${esc(l.from)}-${esc(l.to)}</span>` : ""}${l.c ? `<br><span class="jr-c">${esc(l.c)}</span>` : ""}</li>`).join("")}</ul>
-      <p class="jr-foot">${saved ? `<span>Saved copy from</span> ${esc(when(v.at))} <span>Japan time</span>${failed ? "" : " (<span>reading the latest…</span>)"}. ` : ""}<span>As the resort's status system gives it</span> (${saved ? "" : `<span>read</span> ${esc(when(v.at))}${newest ? ", " : " <span>Japan time</span>"}`}${newest ? `<span>last change by the resort</span> ${esc(when(newest))} <span>Japan time</span>` : ""}). <span>It shows a lift as closed outside its hours.</span> <span>It can be late or wrong: check at the resort.</span></p>`;
+      <p class="jr-foot">${saved ? `<span>Saved copy from</span> ${esc(when(v.at))} <span>Japan time</span>${failed ? "" : " (<span>reading the latest…</span>)"}. ` : ""}<span>As the resort's status system gives it</span>${times ? ` (${times} <span>Japan time</span>)` : ""}. <span>It shows a lift as closed outside its hours.</span> <span>It can be late or wrong: check at the resort.</span></p>`;
   }
 
   // ---------- the resort's card ----------
