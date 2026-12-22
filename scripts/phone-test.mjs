@@ -5699,7 +5699,9 @@ async function lateCrashCheck() {
   {
     const store = new Map([["tf:useOn", "1"]]);
     const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
-    const noop = () => {}, timers = [], watchers = [];
+    const noop = () => {}, timers = [], watchers = [], every = [];
+    let left = 0, ahead = 0;
+    class Later extends Date { constructor(...a) { super(...(a.length ? a : [Later.now()])); } static now() { return Date.now() + ahead; } }
     const cls = new Set(["sport-mtb"]);
     let tab = "Trails";
     const body = { classList: { contains: (c) => cls.has(c) } }, bar = {};
@@ -5710,10 +5712,10 @@ async function lateCrashCheck() {
       location: { protocol: "https:", hostname: "trailfinderapp.ca", pathname: "/", href: "https://trailfinderapp.ca/", search: "" },
       document: { currentScript: null, visibilityState: "visible", readyState: "loading", addEventListener: noop,
         getElementById: (id) => (id === "tabbar" ? bar : null), querySelector: (q) => (q === "#tabbar [aria-current=true]" ? { textContent: tab } : null), body },
-      addEventListener: noop, setInterval: noop, setTimeout: (f) => timers.push(f), clearTimeout: noop, screen: { width: 440, height: 956 },
+      addEventListener: noop, Date: Later, setInterval: (f) => every.push(f), setTimeout: (f) => timers.push(f), clearTimeout: noop, screen: { width: 440, height: 956 },
       crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => 0, getEntriesByType: () => [] },
       fetch: () => Promise.resolve({ ok: true }), tfAccount: { enabled: true, url: "https://x", key: "k" },
-      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: {} } };
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: { TrailMap: { health: () => Promise.resolve({ freeNow: left }) } } } };
     w.window = w;
     vm.runInNewContext(src, w);
     const flush = () => { while (timers.length) timers.shift()(); };
@@ -5727,6 +5729,20 @@ async function lateCrashCheck() {
     const afterTab = store.get("tf:useCtx") || "";
     if (!/^ski\b/.test(afterSport) || !/Map tab/.test(afterSport)) problems.push(`a sport switch isn't kept at once for a crash line, after the page's own turn (it reads "${afterSport}")`);
     if (!/Ski tab/.test(afterTab)) problems.push(`a tab change isn't kept at once for a crash line (it reads "${afterTab}")`);
+    // The memory the phone still gives the app is in alex's own log: at the first look, then when it moved by 200 MB
+    // (alex 2026-12-22: 0.4-0.8 GB left in Skiing 3D, and nothing said when the rest went); never on another phone.
+    // Each look is 20 s after the one before (at most one line every 15 s); the queue is read before it is sent.
+    const rooms = [];
+    const look = async (mb) => {
+      left = mb; ahead += 20e3; every.forEach((f) => f());
+      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+      rooms.push(...[...String(store.get("tf:useQueue") || "").matchAll(/"w":"Memory left (\d+) MB/g)].map((m) => m[1]).filter((x) => x !== rooms.at(-1)));
+    };
+    await look(2500);
+    if (rooms.length) problems.push("the memory left is logged on a phone that isn't alex's");
+    store.set("tf-admin", "1");
+    for (const mb of [2500, 2400, 1900, 1950]) await look(mb);
+    if (rooms.join() !== "2500,1900") problems.push(`the memory left isn't logged as it moves by 200 MB (got "${rooms.join()}", expected "2500,1900")`);
   }
 
   const ios = await readFile(join(root, "ios-app/plugins/TrailMap/ios/Sources/TrailMap/AppHealth.swift"), "utf8").catch(() => "");
