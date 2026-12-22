@@ -10,8 +10,10 @@ const CASES = [
     <div class="statut strm_3"><span class="statut_titre_mobile"> En temps réel</span> <i></i> Fermé </div> </div><!-- liste -->
     <div class="liste remonte grid-4"><span class="nom">A Tapis Magique</span> <span class="jour "> <i class="ico-jour"></i>Ouvert </span>
     <span class="soir "> <i class="ico-soir"></i>Fermé </span> </div><!-- liste -->
+    <div class="liste remonte grid-4"><span class="nom">#8 Télésiège double de la Côte Ouest</span> <span class="jour "> <i class="ico-jour"></i>Ouvert </span>
+    <div class="statut strm_1"><span class="statut_titre_mobile"> En temps réel</span> <i></i> </div> </div><!-- liste -->
     <div class="liste"><span class="nom">Brome</span> <span class="jour txt-vert"> <i class="ico-jour"></i> Ouvert </span></div><!-- liste -->`,
-    [["Télésiège sextuple et télécabines - L'Express du Village", "closed"], ["A Tapis Magique", "open"]]],
+    [["Télésiège sextuple et télécabines - L'Express du Village", "closed"], ["A Tapis Magique", "open"], ["Télésiège double de la Côte Ouest", "open"]]],
   ["msl", `<h4>Mount St. Louis Lifts</h4>
     <table aria-label="Mount St. Louis lifts — day skiing" cellpadding = "0" cellspacing = "0" class = "availability_list table">
     <tr><th scope="col">Lift</th><th scope="col" style = "text-align: center;">Status</th></tr>
@@ -28,8 +30,15 @@ const CASES = [
     <div class="flexible_statuts_list_row js-pistes-row" data-name="II"><div class="flexible_statuts_list_cell -name">
     <span class="flexible_statuts_dot -open" aria-hidden="true"></span><span>II</span></div>
     <div class="flexible_statuts_list_cell -detail">quadruple détachable</div>
-    <div class="flexible_statuts_list_cell">Ouvert</div></div></div></section>`,
-    [["Télésiège I", "closed"], ["Télésiège II", "open"]]],
+    <div class="flexible_statuts_list_cell">Ouvert</div></div>
+    <div class="flexible_statuts_list_row js-pistes-row" data-name="V"><div class="flexible_statuts_list_cell -name">
+    <span class="flexible_statuts_dot -open" aria-hidden="true"></span><span>V</span></div>
+    <div class="flexible_statuts_list_cell"></div></div>
+    <div class="flexible_statuts_list_row js-pistes-row" data-name="VII"><div class="flexible_statuts_list_cell -name">
+    <span class="flexible_statuts_dot -closed" aria-hidden="true"></span><span>VII</span></div>
+    <div class="flexible_statuts_list_cell -detail">quadruple</div>
+    <div class="flexible_statuts_list_cell">Fermé</div></div></div></section>`,
+    [["Télésiège I", "closed"], ["Télésiège II", "open"], ["Télésiège V", "open"], ["Télésiège VII", "closed"]]],
 ];
 
 let bad = 0;

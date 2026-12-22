@@ -178,7 +178,7 @@ function bromont(html: string): Result {
     const n = text(m[1]).replace(/^#\d+\s*/, "");
     if (!/télésiège|télécabine|tapis|téléski|remontée|t-bar|chairlift/i.test(n) || /^balade/i.test(n) || seen.has(n)) continue;
     const live = /<div class="statut[^"]*">((?:(?!<\/div>)[\s\S])*)<\/div>/.exec(m[2]), day = /<span class="jour[^"]*">((?:(?!<\/span>)[\s\S])*)<\/span>/.exec(m[2]);
-    const st = live ? text(live[1].replace(/<span class="statut_titre_mobile">[^<]*<\/span>/, "")) : day ? text(day[1]) : "";
+    const st = (live ? text(live[1].replace(/<span class="statut_titre_mobile">[^<]*<\/span>/, "")) : "") || (day ? text(day[1]) : "");
     if (!st) continue;
     seen.add(n);
     lifts.push({ n, s: stateOf(st) });
@@ -261,9 +261,17 @@ const between = (html: string, a: string, b: string) => { const i = html.indexOf
 // Since Dec 2026 (page moved to /conditions/): a "Télésièges" section, one row per lift, data-name="II", then its type
 // and its state (Ouvert / Fermé). The old table reader found no lifts (Skiing bug hunt N6).
 function sutton(html: string): Result {
-  const part = between(html, 'flexible_statuts -telesieges', "</section>"), lifts: Lift[] = [];
-  for (const m of part.matchAll(/data-name="([^"]+)"[\s\S]*?-detail">[^<]*<\/div>\s*<div class="flexible_statuts_list_cell">([^<]*)<\/div>/g))
-    lifts.push({ n: "Télésiège " + text(m[1]), s: stateOf(text(m[2])) });
+  // Each row alone (up to the next one); its state cell is the last plain cell, its dot's class when that says nothing.
+  const part = between(html, 'flexible_statuts -telesieges', "</section>"), lifts: Lift[] = [], seen = new Set<string>();
+  for (const m of part.matchAll(/data-name="([^"]+)"((?:(?!data-name=)[\s\S])*)/g)) {
+    const n = "Télésiège " + text(m[1]);
+    if (seen.has(n)) continue;
+    const cells = [...m[2].matchAll(/<div class="flexible_statuts_list_cell">([^<]*)<\/div>/g)], dot = /flexible_statuts_dot -([a-z-]+)/.exec(m[2]);
+    let s = cells.length ? stateOf(text(cells[cells.length - 1][1])) : "unknown";
+    if (s === "unknown" && dot) s = iconState(dot[1]);
+    seen.add(n);
+    lifts.push({ n, s });
+  }
   return { lifts };
 }
 // Le Massif: <article class="node--type-lift"> letter + name in .cell.title, state in the .status icon's title.
