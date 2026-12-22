@@ -12,6 +12,9 @@ ridge or has a view, so this job measures it, every 150 m along every dirt road 
  - below:   how far down the land in sight goes, so a mountainside counts for more than a valley floor;
  - water:   a lake or a river within 120 m, and which lake;
  - pass:    the road climbs over a high point and goes down the other side;
+ - sea:     wide water at sea level beside the road or in sight; a lake or river in sight;
+ - remote:  how far the nearest town or village is;
+ - on it:   an old mine or ghost town, a lookout tower, a canyon mapped within 500 m;
  - climb, highest point, how rough OpenStreetMap says it is, viewpoints, waterfalls, hot springs and campsites on it.
 All of it is an estimate from maps and satellites, and the app says so.
 
@@ -121,6 +124,20 @@ def ingest_zones(part, files):
     ingest(part, feats())
 
 
+def thing(t):
+    """What a point or an area is worth a ride to, or how far from people a road is: mine, tower, gorge, town, or ""."""
+    nm = (t.get("name") or "").lower()
+    if t.get("place") in {"city", "town", "village"}:
+        return "town"
+    if t.get("historic") in {"mine", "mine_shaft", "ghost_town"} or t.get("abandoned:place") or (t.get("man_made") in {"mineshaft", "adit"} and (t.get("historic") or t.get("disused") == "yes" or t.get("abandoned") == "yes")):
+        return "mine"
+    if (t.get("man_made") == "tower" and t.get("tower:type") in {"observation", "watchtower", "fire_lookout"}) or t.get("emergency") == "fire_lookout" or "fire lookout" in nm or "fire tower" in nm or "tour à feu" in nm:
+        return "tower"
+    if t.get("natural") in {"gorge", "canyon"} or (t.get("natural") == "valley" and any(w in nm for w in ("canyon", "gorge"))):
+        return "gorge"
+    return ""
+
+
 def ingest_areas(path):
     """Grounds a track is left out in (ski resorts, mines, farms' and army land; tracks in parks and reserves), and the
     peaks and lakes used to name a road that has no name."""
@@ -131,6 +148,12 @@ def ingest_areas(path):
             continue
         f = json.loads(line)
         t, g = f.get("properties") or {}, f.get("geometry") or {}
+        kd = thing(t)
+        if kd:
+            q = g["coordinates"]
+            while isinstance(q[0], list):       # an area: its first corner is close enough
+                q = q[0]
+            names.append((q[1], q[0], (t.get("name") or t.get("abandoned:name") or "")[:50], kd))
         if g.get("type") == "Point":
             if t.get("natural") in {"peak", "volcano"} and t.get("name"):
                 names.append((g["coordinates"][1], g["coordinates"][0], t["name"][:60], "peak"))
@@ -415,8 +438,19 @@ def measure(G, P):
     ridge = (rid >= 1) & ((ring < e).mean(0) >= .6)
     tree = np.mean([G.cls(*at(az, d)) == 10 for az in AZ[::3] for d in (80, 200)], 0)
     water = np.max([G.cls(*at(az, d)) == 80 for az in AZ[::2] for d in (60, 120)], 0)
+    # the sea: water at sea level that goes on for 4 km some way out (a river that wide is the St. Lawrence)
+    sealike = lambda h, c: ((c == 80) & (h <= 2)) | ((c == 0) & (h <= 0))
+    wide = np.zeros(len(P), bool)
+    for az in AZ:
+        w = np.ones(len(P), bool)
+        for d in (600, 1200, 2000, 3000, 4000):
+            q = at(az, d)
+            w &= sealike(G.elev(*q), G.cls(*q))
+        wide |= w
+    beside = np.max([sealike(G.elev(*at(az, d)), G.cls(*at(az, d))) for az in AZ[::2] for d in (60, 150, 250)], 0).astype(bool)
     # the view: standing on the road, 24 ways, 13 km out
     far, rel_hi, rel_lo, ice = np.zeros(len(P)), np.full(len(P), -1e4), np.full(len(P), 1e4), np.zeros(len(P))
+    wet, salt = np.zeros(len(P)), np.zeros(len(P))
     for az in AZ:
         hor = np.full(len(P), -9.0)
         seen_far = np.zeros(len(P), bool)
@@ -428,6 +462,10 @@ def measure(G, P):
             ang, angt = (h - drop - e - 2) / d, (top - drop - e - 2) / d
             vis = ang >= hor
             hor = np.maximum(hor, angt)
+            if 500 <= d <= 7500:
+                s = sealike(h, c)
+                salt += vis & s
+                wet += vis & (c == 80) & ~s
             if d >= 2500:
                 seen_far |= vis & (d >= 4000)
                 rel_hi = np.where(vis, np.maximum(rel_hi, h), rel_hi)
@@ -443,7 +481,7 @@ def measure(G, P):
     with np.errstate(invalid="ignore"):
         alp = (e >= tl) & (tree < .5)
         sub = (e >= tl - 300) & ~alp
-    return {"e": e, "below": np.where(rel_lo < 1e4, np.maximum(e - rel_lo, 0), 0), "ridge": ridge, "alp": alp, "sub": sub, "view": view, "ice": ice >= 2, "water": water.astype(bool), "tree": tree}
+    return {"e": e, "below": np.where(rel_lo < 1e4, np.maximum(e - rel_lo, 0), 0), "ridge": ridge, "alp": alp, "sub": sub, "view": view, "ice": ice >= 2, "sea": beside & wide, "seav": (salt >= 5) & wide & (tree < .7), "wetv": (wet >= 5) & (tree < .7), "water": water.astype(bool), "tree": tree}
 
 
 # ---------- 3. one line per road ----------
@@ -524,6 +562,9 @@ def describe(road, P, M):
     put("su", M["sub"], .6)
     put("wa", M["water"], .6)
     put("lk", M["lake"], .45)
+    put("se", M["sea"], .6)
+    put("sv", M["seav"], .45)
+    put("wv", M["wetv"], .45)
     put("ic", M["ice"] & (M["view"] >= 25), .45)
     v = smooth(M["view"], 3)
     f["vw"] = int(round(float(np.sort(v)[-max(1, int(min(n, 2000 / STEP))):].mean())))     # the best 2 km of it
@@ -654,6 +695,9 @@ def build(out):
             if hit:
                 return True
         return False
+    things = Near([x for x in names if x[3] in {"mine", "tower", "gorge"}])
+    towns = np.array([x[:2] for x in names if x[3] == "town"] or [[0, 0]], float)
+    names = [x for x in names if x[3] in {"peak", "lake"}]
     named, spots, gone = Near(names), Near(load_places(os.environ.get("MOTO_DIR", f"{ROOT}/ca/moto"))), ended()
     box = [float(v) for v in os.environ["BBOX"].split(",")] if os.environ.get("BBOX") else None
     blocks = defaultdict(list)
@@ -705,14 +749,20 @@ def build(out):
             i = j
             f, seg = describe(r, r["p"], m)
             sc = worth(f)
+            on = {}
+            for q in r["p"][::3]:
+                for kd in ("mine", "tower", "gorge"):
+                    if not on.get(kd):
+                        h = things.find(q[0], q[1], .5, kd)
+                        if h:
+                            on[kd] = h[1][2]
             # Hills are smaller and views shorter in the East: a real stretch of ridge or shore counts by itself there.
-            if sc < 22 and f.get("rg", 0) < .8 and f.get("lk", 0) < .8 and f.get("wa", 0) < 1.5 and sc < (12 if bk[1] >= -96 else 22):
+            if not on and sc < 22 and f.get("rg", 0) < .8 and f.get("lk", 0) < .8 and f.get("wa", 0) < 1.5 and sc < (12 if bk[1] >= -96 else 22):
                 continue
             p = r["p"]
             cells = list(map(tuple, np.round(p * [1600, 1000]).astype(int)))
             if gone and sum(q in gone for q in cells) > len(cells) * .4:
                 f["ret"] = 1
-            on = {}
             for q in p[::3]:
                 for kd in ("fall", "hot", "camp", "view"):
                     if not on.get(kd):
@@ -723,6 +773,9 @@ def build(out):
                 on["lake"] = max(set(lk), key=lk.count)
             if on:
                 f["on"] = on
+            # the nearest town or village, in a straight line from the closest point of the road
+            t = p[::10]
+            f["rm"] = min(99, int(np.hypot((t[:, :1] - towns[None, :, 0]) * 110.57, (t[:, 1:] - towns[None, :, 1]) * 111.32 * math.cos(math.radians(la))).min()))
             nm = r["n"]
             if not nm:
                 hi = p[int(m["e"].argmax())]
@@ -738,8 +791,11 @@ def build(out):
         # the best overall, and the best for each thing asked, so a lake road isn't pushed out by ridges
         rows.sort(key=lambda q: -q[0])
         keep = {id(q[1]): q for q in rows[:KEEP_CELL]}
-        for k in ("rg", "al", "su", "wa", "lk", "ic", "vw", "up"):
+        for k in ("rg", "al", "su", "wa", "lk", "ic", "vw", "up", "se", "sv", "wv", "rm"):
             for q in sorted((q for q in rows if k in q[1]), key=lambda q: -q[1][k])[:25]:
+                keep[id(q[1])] = q
+        for q in rows:
+            if q[1].get("on", {}).keys() & {"mine", "tower", "gorge"}:
                 keep[id(q[1])] = q
         res = [q[1] for q in sorted(keep.values(), key=lambda q: -q[0])]
         return bk, len(rs), res
@@ -756,7 +812,7 @@ def build(out):
                 total += len(res)
             if k % 20 == 0:
                 print(f"{k + 1}/{len(blocks)} squares, {total} roads kept, {time.time() - t1:.0f} s", flush=True)
-    json.dump({"v": 1, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "cells": index}, open(f"{out}/index.json", "w"), separators=(",", ":"))
+    json.dump({"v": 2, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "cells": index}, open(f"{out}/index.json", "w"), separators=(",", ":"))
     print(f"Done: {total} roads in {len(index)} squares, {time.time() - t0:.0f} s")
     if not box and total < 3000:
         sys.exit("Too few roads: something went wrong, nothing to save")

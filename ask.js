@@ -275,13 +275,25 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     }
     return d;
   }
+  // Where to look: a region or a province riders name, the middle of two places, or a place on the map.
+  async function rideWhere(F, d, p) {
+    if (d.btw) {
+      const [a, b] = await Promise.all(d.btw.map((t) => (F.regionOf && F.regionOf(t)) || whereOf({ ...p, place: t })));
+      if (a && b && a.c && b.c) {
+        const c = [(a.c[0] + b.c[0]) / 2, (a.c[1] + b.c[1]) / 2], half = map.distance(a.c, b.c) / 2000;
+        if (half < 400) return { c, name: `${a.name} – ${b.name}`, region: true, R: Math.max(35, half + 20), in: null };
+      }
+      return a || b;
+    }
+    return (F.regionOf && F.regionOf(d.place, d.place === d.prov ? d.prov : "")) || whereOf(p);
+  }
   // true when it answered.
   async function rideAnswer(d, my, head, out, sendUse) {
     const F = window.tfMotoFind;
     const p = { ...blank("moto"), q: d.q, place: d.place, near_me: !d.place };
     head.innerHTML = `<p class="ask-said">Rides like you described</p>`;
     out.innerHTML = `<p class="ask-wait">Finding the place…</p>`;
-    const at = (F.regionOf && F.regionOf(d.place)) || await whereOf(p);
+    const at = await rideWhere(F, d, p);
     if (my !== token) return true;
     if (!at) { sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">Couldn't find “${esc(d.place)}” on the map. Try the town's name, or move the map there and ask “near here”.</p>`; return true; }
     out.innerHTML = `<p class="ask-wait">Looking at the dirt roads around there…</p>`;
