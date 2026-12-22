@@ -10,11 +10,10 @@ const SPOT = { lat: 50.0944, lon: -122.9055 };   // Rendezvous Lodge, Blackcomb,
 // What each run turns off, to see what it costs.
 const RUNS = [
   { id: "as-opened" },
-  { id: "lighter-load-mode", test: { mode: 2 } },
-  { id: "radius-2", test: { radius: 2 } },
-  { id: "scale-2.5", test: { scale: 2.5 } },
-  { id: "radius-2-scale-2.5-mode", test: { radius: 2, scale: 2.5, mode: 2 } },
-  { id: "half-step-coarser", test: { shift: -0.5 } },
+  { id: "lighter-1", test: { mode: 2 } },
+  { id: "lighter-2", test: { mode: 2 } },
+  { id: "lighter-3", test: { mode: 2 } },
+  { id: "as-opened-2" },
 ];
 
 export async function closeZoomWalk(h) {
@@ -27,7 +26,7 @@ export async function closeZoomWalk(h) {
     window.__sent = {}; for (const f of ["layer", "update"]) { const was = T[f].bind(T); try { T[f] = (o) => { const k = f === "layer" ? o.key : "trails", s = window.__sent[k] = window.__sent[k] || [0, 0];
       s[0]++; s[1] += JSON.stringify(o).length / 1024; return was(o); }; } catch (e) { return String(e); } } return true; })()`;
   const SENT = `(() => { const s = window.__sent || {}; window.__sent = {}; return Object.entries(s).map(([k, v]) => k + " " + v[0] + "x " + Math.round(v[1]) + " KB").join(", "); })()`;
-  const go = (zoom) => jsq(`window.Capacitor.Plugins.TrailMap.layer({ key: "under", data: JSON.stringify({ cam: ${JSON.stringify({ ...SPOT, zoom })} }) }).then(() => 1)`);
+  const go = (zoom) => jsq(`window.Capacitor.Plugins.TrailMap.layer({ key: "mapTest", data: '{"go":true}' }), window.Capacitor.Plugins.TrailMap.layer({ key: "under", data: JSON.stringify({ cam: ${JSON.stringify({ ...SPOT, zoom })} }) }).then(() => 1)`);
   // The map's own graphics memory and counts (TrailMapPlugin.swift mapTest, simulator builds only).
   const stats = (test) => jsq(`new Promise(async (ok) => { const T = window.Capacitor.Plugins.TrailMap, w = setTimeout(() => ok(null), 4000);
     const l = await T.addListener("mapStats", (e) => { clearTimeout(w); l.remove(); ok(e); }); T.layer({ key: "mapTest", data: ${JSON.stringify(test ? JSON.stringify(test) : "")} }); })`);
@@ -49,7 +48,7 @@ export async function closeZoomWalk(h) {
       const r = { what, mem: memNow(ios, tryp), cpu: cpu(), gpu: ios ? await stats() : null, sent: await jsq(SENT, "no answer") };
       rows.push(r); console.log(`${run.id} · ${what}: ${r.mem} MB · ${JSON.stringify(r.gpu)} · processor ${r.cpu}% · ${r.sent}`);
     };
-    for (const z of [12, 13, 14, 15, 16, 17, 18]) { await go(z); await look(`zoom ${z}`, 5000); if (z === 14 || z === 16 || z === 18) phone.shot(join(OUT, "shots", `closezoom-${run.id}-${z}.png`)); }
+    for (const z of [12, 13, 14, 15, 16, 17, 18]) { await go(z); await look(`zoom ${z}`, 5000); if (z === 12 || z === 14 || z === 16 || z === 18) phone.shot(join(OUT, "shots", `closezoom-${run.id}-${z}.png`)); }
     if (ios && run.id === "as-opened") {
       const p = pid();
       writeFileSync(join(OUT, `closezoom-${run.id}-memory.txt`), tryp(`footprint ${p}; vmmap -summary ${p}`, 90000));

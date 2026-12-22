@@ -1031,13 +1031,17 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // The close zoom test (scripts/side-by-side/close-zoom.mjs), simulator only: what the map itself holds in graphics
     // memory, which the simulator leaves out of the app's own footprint. MapLibre calls only one of these two.
     private var lastStats: MLNRenderingStats?
+    private var goAt: CFTimeInterval = 0, fullAt: CFTimeInterval = 0, wasFull = false   // a move's start, and when the map last had everything in
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool, renderingStats: MLNRenderingStats) {
         lastStats = renderingStats
+        if fullyRendered && !wasFull { fullAt = CACurrentMediaTime() }
+        wasFull = fullyRendered
         frameFinished(fullyRendered)
     }
     // "" asks for the numbers (event "mapStats"); JSON tries other settings first, to see what each one costs.
     private func mapTest(_ data: String) {
         if let d = data.data(using: .utf8), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+            if o["go"] as? Bool == true { goAt = CACurrentMediaTime(); return }
             if let v = o["radius"] as? Double { map.tileLodMinRadius = v }
             if let v = o["scale"] as? Double { map.tileLodScale = v }
             if let v = o["shift"] as? Double { map.tileLodZoomShift = v }
@@ -1046,7 +1050,10 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             if o["flat"] as? Bool == true { map.style?.terrainSourceIdentifier = nil }
             map.triggerRepaint()
         }
-        var r: [String: Any] = ["gpu": graphicsMB, "frames": framesDrawn, "pitch": Double(map.camera.pitch), "zoom": map.zoomLevel]
+        var r: [String: Any] = ["gpu": graphicsMB, "frames": framesDrawn, "pitch": Double(map.camera.pitch), "zoom": map.zoomLevel,
+                                "fullMs": fullAt > goAt ? Int((fullAt - goAt) * 1000) : -1, "full": wasFull,
+                                "webSolid": web.map { $0.isOpaque || ($0.backgroundColor?.cgColor.alpha ?? 0) > 0.01 || ($0.scrollView.backgroundColor?.cgColor.alpha ?? 0) > 0.01 } ?? false,
+                                "styleReady": styleReady]
         if let s = lastStats {
             r["texMB"] = Int(s.memTextures) / 1_048_576; r["bufMB"] = Int(s.memBuffers) / 1_048_576
             r["tex"] = Int(s.numActiveTextures); r["texMade"] = Int(s.numCreatedTextures); r["targets"] = Int(s.numFrameBuffers)
