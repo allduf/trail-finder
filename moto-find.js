@@ -41,7 +41,7 @@
     high: { w: 1.2, k: "hi", re: W("up high|high above|above the clouds|highest(?: roads?)?|somewhere high|to the (?:top|summit)|high(?! ?-?(?:way|line|street|school|quality|speed|clearance|land))|high (?:up|elevation|country|road|roads|altitude|mountain|mountains|places?)|mountain ?tops?|(?:the )?(?:highest|top) (?:road|roads|spot|spots)|summits?|(?:mountain )?peaks?|way up", "en altitude|au-dessus des nuages|(?:le |la |les )?plus haute?s?|sommets?|en hauteur|en haut(?: d'une montagne| des montagnes)?|haute?s?(?!-| saison)|très haut"),
       s: (r) => cap1((len(r, "al") + len(r, "su")) / 3), y: "Alpine or subalpine", n: "Not alpine or subalpine", v: (r) => fmtKm(Math.min(r.km, len(r, "al") + len(r, "su"))), has: (r) => len(r, "al") + len(r, "su") > 0 },
     view: { w: 1.2, k: "vk", re: W("(?:mountain )?views?(?: ?points?)?(?: of (?:the )?(?:mountains?|peaks|valley|rockies))?|sunsets?|sunrises?|vistas?|scenery|scenic|panoram(?:a|as|ic)|lookouts?|see (?:forever|everything|for miles|far)", "vues?(?: (?:sur|de|des) (?:les |la )?(?:montagnes?|vallée))?|couchers? de soleil|panoramas?|panoramiques?|paysages?|points? de vue|belvédères?|belvederes?"),
-      s: (r) => Math.max(cap1((r.vw - 20) / 50) * (.2 + .8 * cap1((r.dn || 0) / 600)), cap1(len(r, "sv") / 2) * (.4 + .4 * cap1((r.dn || 0) / 300))), y: "Wide view", n: "Little view", v: (r) => (r.vk ? fmtKm(r.vk) : ""), has: (r) => r.vk || r.vw >= 45 || len(r, "sv") >= 1 },   // (the sea in sight is one)
+      s: (r) => Math.max(cap1((r.vw - 20) / 50) * (.2 + .8 * cap1((r.dn || 0) / 600)), cap1(len(r, "sv") / 2) * (.4 + .4 * cap1((r.dn || 0) / 300))), y: "Wide view", n: "Little view", v: (r) => (r.vk || r.sv ? fmtKm(r.vk || r.sv) : ""), has: (r) => r.vk || r.vw >= 45 || len(r, "sv") >= 1 },   // (the sea in sight is one)
     ice: { w: 1, k: "ic", re: W("glaciers?|ice ?fields?", "glaciers?|champs? de glace"),
       s: (r) => cap1(len(r, "ic") / 2), y: "Glaciers in sight", n: "No glacier in sight", v: (r) => fmtKm(r.ic) },
     lake: { w: 1.1, k: "lk", re: W("lake(?:s|side|shore|front)?(?: road)?", "lacs?|bord du lac"),
@@ -319,7 +319,7 @@
   function stretch(r, want) {
     let a = 1, b = 0;
     for (const k of want) {
-      const key = WANT[k].k, g = key === "hi" ? [r.sg.al, r.sg.su].filter(Boolean) : key === "ps" ? (r.ps != null ? [[Math.max(0, r.ps - .1), Math.min(1, r.ps + .1)]] : []) : key && r.sg[key] ? [r.sg[key]] : [];
+      const key = WANT[k].k, g = key === "hi" ? [r.sg.al, r.sg.su].filter(Boolean) : key === "ps" ? (r.ps != null ? [[Math.max(0, r.ps - .1), Math.min(1, r.ps + .1)]] : []) : key === "vk" && !r.sg.vk && r.sg.sv ? [r.sg.sv] : key && r.sg[key] ? [r.sg[key]] : [];
       g.forEach(([x, y]) => { a = Math.min(a, x); b = Math.max(b, y); });
     }
     return b > a ? [a, b] : [0, 1];
@@ -345,7 +345,7 @@
     return (n ? Math.exp(t / n) : 1) * x * (r.ret ? .45 : 1) * (.9 + .1 * cap1(r.vw / 80));
   }
   // box: only a province's own squares, the 60 nearest, and what came within 1.2 s.
-  async function near(c, R, box) {
+  async function near(c, R, box, ms = 1200) {
     const j = await index(), k = Math.cos((c[0] * Math.PI) / 180), dl = R / 110.57, dn = R / (111.32 * k); let ks = [];
     for (let a = Math.floor(c[0] - dl); a <= Math.floor(c[0] + dl); a++) for (let b = Math.floor(c[1] - dn); b <= Math.floor(c[1] + dn); b++) if (j.cells[`${a}_${b}`]) ks.push(`${a}_${b}`);
     if (box) {
@@ -353,7 +353,7 @@
       ks = inBox.sort((x, y) => d(x) - d(y)).slice(0, 60);
     }
     let bad = 0;
-    const got = await Promise.all(ks.map((x) => { const p = cell(x).catch(() => { bad++; return []; }); return box ? late(p, 1200).then((l) => l || []) : p; }));
+    const got = await Promise.all(ks.map((x) => { const p = cell(x).catch(() => { bad++; return []; }); return box ? late(p, ms).then((l) => { if (!l) bad++; return l || []; }) : p; }));
     if (ks.length && bad === ks.length) throw new Error("no data");
     return { roads: got.flat(), built: j.built, v: j.v };
   }
@@ -415,9 +415,9 @@
     // A region named: its roads, and the ride starts where you are when that is within a day's ride (400 km).
     const y = at.region && H.you ? H.you() : null, from = !at.region ? at : y && kmB(y, at.c) < 400 ? { c: y, you: true } : null;
     let data;
-    const all = at.prov && ask.top;   // the highest of a whole province: all of it at once
+    const all = at.prov && ask.top;   // the highest of a whole province: all of it at once, waited for on a slow signal, or it would name the wrong one
     if (all) R = 500;
-    try { data = await near(at.c, R, all && at.box); } catch (e) { return { err: navigator.onLine ? "load" : "signal" }; }
+    try { data = await near(at.c, R, all && at.box, 6000); } catch (e) { return { err: navigator.onLine ? "load" : "signal" }; }
     if (off()) return null;
     // A province named: only its own roads. What the first version of the data doesn't measure is asked for in its nearest words.
     const inProv = (r) => { const l = lineOf(r), m = l[l.length >> 1]; return m[0] >= at.box[0] && m[0] <= at.box[2] && m[1] >= at.box[1] && m[1] <= at.box[3] && (!H.provOf || (H.provOf(m[0], m[1]) || at.prov) === at.prov); };
