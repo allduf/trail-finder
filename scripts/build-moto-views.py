@@ -381,6 +381,8 @@ def lowest_treeline(la, lo):
     """No real treeline is below this (m): farmland and prairie on a hill end the forest too, and aren't alpine."""
     if la >= 59 or (la >= 55 and lo > -80):     # the North, where the forest ends by latitude
         return 0
+    if la >= 54 and -124 < lo < -119:            # the Peace country's farms
+        return 1300
     if lo < -120:                                # the Coast Mountains, lower the wetter it is
         return 800
     if lo < -113.4:                              # the Interior and the Rockies: 2,000 m and more in the south
