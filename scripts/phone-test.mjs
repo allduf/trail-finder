@@ -8181,6 +8181,35 @@ async function quietBackCheck() {
   results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "ski-quiet-back.png" });
   console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Pins switched off and on again stayed invisible until the map moved, in every sport (found 2026-12-22 behind the phone
+// test's "this._ctx.save" error): a canvas taken off the map with a redraw waiting never asked for another (rotate.js).
+async function pinsBackOnCheck() {
+  const step = "Pins switched off and on again draw at once, without moving the map";
+  const p = await phone(PHONE), { page } = p;
+  let note = "";
+  try {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfLeaflet && window.tfPinDot && window.tfLeaflet.getSize().x > 0, null, { timeout: 30_000 });
+    const r = await page.evaluate(async () => {
+      const map = window.tfLeaflet, rend = L.canvas(), later = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      const pin = () => L.circleMarker(map.getCenter(), { renderer: rend, radius: 12, fillOpacity: 1 }).addTo(map);
+      const drawn = () => { const c = rend._container; if (!c || !c.width) return 0; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; };
+      const a = pin(); await later(300);
+      const first = drawn();
+      a.remove(); map.removeLayer(rend); await later(100);   // off, with the redraw still waiting
+      const b = pin(); await later(300);
+      const again = drawn();
+      b.remove(); map.removeLayer(rend);
+      rend._redraw();   // a redraw that comes late: nothing to draw on, and no error
+      return { first, again };
+    });
+    if (!r.first) note = "the test pin didn't draw the first time";
+    else if (!r.again) note = "a pin switched off and on again isn't drawn until the map moves (rotate.js L.Canvas)";
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step, ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: ${step}${note ? "\n    " + note : ""}`);
+}
 // The same huts on the computer and the phones (alex 2026-12-10, Skiing 3D at Rogers Pass: "some cabin dont show on my
 // computer but on my phone yes", then "Make sure we see the same info on both all the time"). The house pins were drawn
 // for the flat map's box under the 3D map, which follows only the middle of a tilted view: Sorcerer, Sunrise and Vista
@@ -8935,6 +8964,7 @@ await switchSweepCheck().catch((e) => results.push({ sport: "app", step: "Every 
 await quietBackCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures come back after a ground colour goes off, also when the page closed in between", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await closureTopCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures: the Mount Brew closure's red is drawn over the Brew watershed, on the flat and 3D maps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await pinsBackOnCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
