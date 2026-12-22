@@ -179,7 +179,7 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
   // up around the Spearhead). Gates first, then the open line, then the longer lines; the 3D map does its own (map3d.js).
   function declutter() {
     // (native 3D with its tilt known: native-pins.js chooses them itself, on its own tilted screen)
-    const all = [], own = !!(window.tfPinSpread && window.tfPinSpread.view && window.tfPinSpread.view());
+    const all = [], own = !!(window.tfNativeNamesFit && window.tfPinSpread && window.tfPinSpread.view && window.tfPinSpread.view());
     pins.eachLayer((m) => { const el = m.getElement && m.getElement(); const s = el && el.firstElementChild; if (!s) return;
       s.classList.remove("sc-crowd");
       const n = s.classList.contains("on") ? 99 : s.classList.contains("sc-gate") ? 50 : 40 + Math.min(4, (m.options.len || 0) / 1000);

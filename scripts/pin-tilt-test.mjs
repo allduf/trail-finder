@@ -4,11 +4,14 @@
 // brings the far ground much closer together than that, and shows ground past the flat map's edges, never laid out at all.
 // Run by phone-test.mjs (pinTiltCheck) with the app's stand-in: a crowd of stand-in pins and names round Niseko, the native
 // map "moved" to a few cameras, and what the page sends to native 3D put on that camera's screen here, with a projection
-// of its own (tfNativeCam and pin-spread.js's are what's tested). Fails when two pins, or a name and a pin, cover each other.
+// of its own (tfNativeCam and pin-spread.js's are what's tested). Fails when two pins, or a name and a pin, cover each other,
+// when a pin in view is neither sent nor inside a sent count pin's box (pins by the skyline went with a count pin placed
+// past it), and when a chip's picture went with a gate that was left out (review of the fix, 2026-12-22).
 
 export const TILT_CAMS = [
   { zoom: 11, pitch: 60, bearing: 0 }, { zoom: 11, pitch: 60, bearing: 75 }, { zoom: 11.45, pitch: 72, bearing: 200 },
   { zoom: 12.4, pitch: 55, bearing: 310 }, { zoom: 10.6, pitch: 0, bearing: 0 }, { zoom: 11.4, pitch: 0, bearing: 140 },
+  { zoom: 11, pitch: 76, bearing: 0 }, { zoom: 12, pitch: 72, bearing: 180 },
 ];
 const AT = { lat: 42.86, lon: 140.68 };
 
@@ -17,14 +20,19 @@ export function pinTiltAdd({ at }) {
   const L = window.L, map = window.tfLeaflet, lay = (window.__tilt = L.layerGroup().addTo(map));
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 90; i++) {
-    const ll = [at.lat + (rnd() - 0.5) * 0.5, at.lon + (rnd() - 0.5) * 0.6], title = `Tilt ${i}`;
+  // Three gates that look the same, the first on a pin.
+  const chip = (ll, cls, text, title, o) => { const n = L.marker(ll, { icon: L.divIcon({ className: "", html: `<span class="${cls}" style="display:inline-flex;font:700 11px/1.25 system-ui;padding:2px 8px;white-space:nowrap;background:#1d2b3a;color:#fff">${text}</span>`, iconSize: [0, 0], iconAnchor: [0, 0] }), title, ...o }); n.on("click", () => {}); lay.addLayer(n); };
+  const on = window.tfPinDot([at.lat - 0.02, at.lon - 0.03], { icon: "sled", c: "#c2255c", title: "Tilt gate pin" });
+  on.on("click", () => {}); lay.addLayer(on);
+  [[-0.02, -0.03], [-0.03, 0.03], [0.02, 0.03]].forEach(([a, b], i) => chip([at.lat + a, at.lon + b], "sc-gate", "GATE", `Tilt gate ${i}`));
+  // (the last 90 far to the north, out past the skyline)
+  for (let i = 0; i < 180; i++) {
+    const far = i >= 90, ll = far ? [at.lat + 0.3 + rnd() * 2.4, at.lon + (rnd() - 0.5) * 2] : [at.lat + (rnd() - 0.5) * 0.5, at.lon + (rnd() - 0.5) * 0.6], title = `Tilt ${i}`;
     const m = i % 2 ? window.tfPinDot(ll, { icon: "sled", c: "#c2255c", title }) : L.marker(ll, { icon: L.divIcon({ className: "", html: window.tfPin("camera", { cls: "wc-pin bc" }), iconSize: [30, 30], iconAnchor: [15, 15] }), title });
     m.on("click", () => {}); lay.addLayer(m);
-    if (i % 6) continue;
+    if (far || i % 6) continue;
     // A name a little way off the pin, as a resort's by its webcam.
-    const n = L.marker([ll[0] + 0.004, ll[1]], { icon: L.divIcon({ className: "", html: `<span class="jr-pin" style="display:inline-flex;font:700 11px/1.25 system-ui;padding:2px 8px;white-space:nowrap;background:#1d2b3a;color:#fff">Tilt Ski Resort ${i}</span>`, iconSize: [0, 0], iconAnchor: [0, 0] }), title: `Tilt Ski Resort ${i}`, n: i });
-    n.on("click", () => {}); lay.addLayer(n);
+    chip([ll[0] + 0.004, ll[1]], "jr-pin", `Tilt Ski Resort ${i}`, `Tilt Ski Resort ${i}`, { n: i });
   }
 }
 
@@ -40,17 +48,29 @@ export async function pinTiltProbe({ cam, at }) {
   const R = Math.PI / 180, W = innerWidth, H = innerHeight, far = H / 2 / Math.tan(18.435 * R), world = 512 * 2 ** cam.zoom;
   const merc = (lat, lon) => [((lon + 180) / 360) * world, ((1 - Math.asinh(Math.tan(lat * R)) / Math.PI) / 2) * world];
   const c = merc(at.lat, at.lon), b = cam.bearing * R, p = cam.pitch * R, pins = [], names = [];
-  for (const f of JSON.parse(data).features) {
-    const q = merc(f.geometry.coordinates[1], f.geometry.coordinates[0]), dx = q[0] - c[0], dy = q[1] - c[1];
+  const feats = JSON.parse(data).features, bad = [];
+  const spot = (lat, lon) => {
+    const q = merc(lat, lon), dx = q[0] - c[0], dy = q[1] - c[1];
     const right = dx * Math.cos(b) + dy * Math.sin(b), ahead = dx * Math.sin(b) - dy * Math.cos(b), deep = far + ahead * Math.sin(p);
-    if (deep <= 0) continue;
-    const x = W / 2 + (right * far) / deep, y = H / 2 - (ahead * Math.cos(p) * far) / deep;
-    if (x < 0 || x > W || y < 0 || y > H) continue;
-    const k = 0.5 + (0.5 * far) / deep, n = f.properties.n || "", name = /^Tilt Ski Resort/.test(n), side = f.properties.gb ? 34 : 28;
-    (name ? names : pins).push({ n, x, y, w: (name ? 100 : side) * k, h: (name ? 18 : side) * k });
+    return deep <= 0 ? null : { deep, x: W / 2 + (right * far) / deep, y: H / 2 - (ahead * Math.cos(p) * far) / deep };
+  };
+  for (const f of feats) {
+    const q = spot(f.geometry.coordinates[1], f.geometry.coordinates[0]);
+    if (!q || q.x < 0 || q.x > W || q.y < 0 || q.y > H) continue;
+    const { x, y, deep } = q;
+    const k = 0.5 + (0.5 * far) / deep, n = f.properties.n || "", name = /^Tilt (Ski Resort|gate \d)/.test(n), side = f.properties.gb ? 34 : 28;
+    (name ? names : pins).push({ n, x, y, w: (name ? (/gate/.test(n) ? 40 : 100) : side) * k, h: (name ? 18 : side) * k });
   }
   const hit = (a, z) => Math.abs(a.x - z.x) < (a.w + z.w) / 2 - 1 && Math.abs(a.y - z.y) < (a.h + z.h) / 2 - 1;
-  const out = { pins: pins.length, names: names.length, bad: [] };
+  const out = { pins: pins.length, names: names.length, bad, lost: [], noPic: [] };
+  const sent = new Set(feats.map((f) => f.properties.n)), boxes = feats.filter((f) => f.properties.gb).map((f) => f.properties.gb.split(",").map(Number));
+  window.__tilt.eachLayer((l) => {
+    const n = l.options.title, a = l.getLatLng(), q = spot(a.lat, a.lng);
+    if (/^Tilt (Ski Resort|gate \d)/.test(n) || !q || q.deep > 5 * far || q.x < 20 || q.x > W - 20 || q.y < 20 || q.y > H - 20 || sent.has(n)) return;
+    if (!boxes.some((g) => a.lat >= g[0] - 2e-5 && a.lng >= g[1] - 2e-5 && a.lat <= g[2] + 2e-5 && a.lng <= g[3] + 2e-5)) out.lost.push(n);
+  });
+  const pics = new Set(feats.filter((f) => f.properties.pic).map((f) => f.properties.pk));
+  for (const f of feats) if (f.properties.pk && !pics.has(f.properties.pk)) out.noPic.push(f.properties.n);
   pins.forEach((a, i) => { for (const z of pins.slice(i + 1)) if (hit(a, z)) out.bad.push(`"${a.n}" on "${z.n}"`); });
   names.forEach((a, i) => { for (const z of pins.concat(names.slice(i + 1))) if (hit(a, z)) out.bad.push(`the name "${a.n}" on "${z.n}"`); });
   return out;
@@ -64,6 +84,8 @@ export async function pinTiltProblems(page) {
     const r = await page.evaluate(pinTiltProbe, { cam, at: AT }), what = `zoom ${cam.zoom}, tilted ${cam.pitch}, turned ${cam.bearing}`;
     if (r.err) { problems.push(`${what}: ${r.err}`); continue; }
     if (r.pins < 4) problems.push(`${what}: only ${r.pins} pins on the screen, nothing to check`);
+    if (r.lost.length) problems.push(`${what}: ${r.lost.length} pins in view not sent, nor in a count pin (${r.lost.slice(0, 3).join(", ")})`);
+    if (r.noPic.length) problems.push(`${what}: sent with no picture: ${r.noPic.slice(0, 3).join(", ")}`);
     if (r.bad.length) problems.push(`${what}: ${r.bad.length} on top of each other (${r.bad.slice(0, 2).join(", ")})`);
   }
   await page.evaluate(() => { window.__tilt.remove(); });

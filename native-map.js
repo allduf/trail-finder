@@ -977,7 +977,7 @@
         following = true;
         try { map.setView([at.lat, at.lon], Math.round((at.zoom || 13) + 1), { animate: false }); } finally { following = false; }
         cam = { lat: at.lat, lon: at.lon, zoom: at.zoom || 12 };
-        nativeAt = { lat: at.lat, lon: at.lon, zoom: cam.zoom, fz: map.getZoom() };
+        nativeAt = { lat: at.lat, lon: at.lon, zoom: cam.zoom, fz: map.getZoom(), pitch: nativeAt && nativeAt.pitch, bearing: nativeAt && nativeAt.bearing };
       }
       tip(true, cam);
       return Promise.resolve(true);

@@ -35,7 +35,7 @@
     const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
     const touch = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + gap && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + gap;
     // A grid of 64 px cells: only pins in the same or next cells are compared (hundreds of pins, a few ms).
-    const cell = 64, grid = new Map(), key = (cx, cy) => cx * 100003 + cy;
+    const cell = items.cell || 64, grid = new Map(), key = (cx, cy) => cx * 100003 + cy;
     items.forEach((it, i) => {
       const cx = Math.floor(it.x / cell), cy = Math.floor(it.y / cell);
       for (let ax = cx - 1; ax <= cx + 1; ax++) for (let ay = cy - 1; ay <= cy + 1; ay++)
@@ -61,8 +61,10 @@
       for (const [r, m] of comps) {
         if (m.length === 1) { const it = items[m[0]]; boxes.push({ x: it.x, y: it.y, w: it.w, h: it.h, r }); }
         else if (m.length === 2) { pairs.push(m); for (const [i, p] of pairOf(m)) boxes.push({ x: p.x, y: p.y, w: items[i].w, h: items[i].h, r }); }
-        else { many.push(m); boxes.push({ x: m.reduce((t, i) => t + items[i].x, 0) / m.length, y: m.reduce((t, i) => t + items[i].y, 0) / m.length, w: GROUP * (items.room || 1), h: GROUP * (items.roomY || items.room || 1), r }); }
+        else { many.push(m); boxes.push({ x: m.reduce((t, i) => t + items[i].x, 0) / m.length, y: m.reduce((t, i) => t + items[i].y, 0) / m.length, w: 0, h: 0, r, many: true }); }
       }
+      // (a group's pin is drawn as big as the map draws pins there: items.drawn, native 3D's tilted map)
+      for (const b of boxes) if (b.many) { const d = GROUP * (items.drawn ? items.drawn(b.y) : 1); b.w = d * (items.room || 1); b.h = d * (items.roomY || items.room || 1); }
       let joined = false;
       if (pairs.length || many.length) {
         // (the same 64 px grid: hundreds of pins stay a few ms)
@@ -171,11 +173,14 @@
       },
       // How big a pin w by h pixels is drawn there (MapLibre draws a far pin up to half smaller, a near one bigger).
       drawn: (k) => 0.5 + 0.5 * k,
+      kAt: (y) => { const sy = y - H / 2; return 1 + (sy * st) / Math.max(D * ct, 1); },   // k at that height on the screen
     };
   }
   // The pins on the screen now, with where they are shown and how big. V: native 3D's own screen (nativeView), else null.
   function onScreen(V) {
     const out = [], size = map.getSize(), box = map.getContainer().getBoundingClientRect(), pad = 40;
+    // (only the ground native 3D is sent pins for: one near the skyline grouped with others past it went with their count pin)
+    const seen = V && window.tfNativeSeen ? window.tfNativeSeen() : null;
     panes.clear();
     map.eachLayer((l) => {
       const o = l.options;
@@ -197,9 +202,9 @@
           x = p.x; y = p.y; w = h = SIZE[["sm", "big"].find((c) => el.classList.contains(c))] || 30;
         }
       } else return;
-      if (V) {   // (as far as a third of a screen round it: ready as a finger moves the map)
-        const at = map.latLngToContainerPoint(l.getLatLng()), p = V.to(at);
-        if (!p || p.x < -V.W / 3 || p.y < -V.H / 3 || p.x > V.W * 4 / 3 || p.y > V.H * 4 / 3) return;
+      if (V) {
+        const at = map.latLngToContainerPoint(l.getLatLng()), p = V.to(at), r = 15;   // r: half a pin, so one at the edge isn't in a group off the screen
+        if (!p || p.x < -r || p.y < -r || p.x > V.W + r || p.y > V.H + r || (seen && !seen.contains(l.getLatLng()))) return;
         const d = V.drawn(p.k);
         out.push({ l, x: p.x, y: p.y, w: w * d, h: h * d, on, at });
         return;
@@ -212,6 +217,7 @@
 
   const touched = new Set();   // layers moved or hidden now
   const groupLayer = L.layerGroup();
+  let groupAt = new Map();   // where each group's pin (by its sig) was last put
   let groupSig = "", fan = new Set();   // groups opened in a ring (by their members), until the next zoom
   const sigOf = (items, m) => m.map((i) => { const a = items[i].l.getLatLng(); return a.lat.toFixed(6) + "," + a.lng.toFixed(6); }).sort().join(";");
   function place(l, shift, hide, near) {
@@ -251,7 +257,7 @@
       const open = g.members.filter((i) => items[i].on), rest = g.members.filter((i) => !items[i].on);
       for (const i of rest) want[i] = { hide: true };
       if (open.length) {
-        const half = (items[open[0]].w + GROUP * (items.room || 1)) / 4 + GAP / 2;
+        const half = (items[open[0]].w + GROUP * (items.room || 1) * (items.drawn ? items.drawn(g.y) : 1)) / 4 + GAP / 2;
         // (two or more open pins, as a saved tour's lifts: in a row to the left, none on top of another)
         let edge = g.x - half + items[open[0]].w / 2;
         open.forEach((i) => { const w = items[i].w; edge -= w; want[i] = { shift: { dx: edge + w / 2 - items[i].x, dy: g.y - items[i].y }, near: true }; edge -= GAP; });
@@ -287,17 +293,23 @@
     // (the group's pin too: items.room)
     laidNative = nativeOpen();
     // Its tilt and turn known (nativeView): laid out on its own screen instead, then put back on the flat map.
-    if (V) { items.room = VIEW_ROOM; items.roomY = VIEW_ROOM + TILT_ROOM * V.tilt; for (const it of items) { it.w *= items.room; it.h *= items.roomY; } }
+    if (V) { items.room = VIEW_ROOM; items.roomY = VIEW_ROOM + TILT_ROOM * V.tilt; items.drawn = (y) => V.drawn(V.kAt(y)); items.cell = 128; for (const it of items) { it.w *= items.room; it.h *= items.roomY; } }
     else if (laidNative) { items.room = NATIVE_ROOM; for (const it of items) { it.w *= NATIVE_ROOM; it.h *= NATIVE_ROOM; } }
+    // (a pin already within 3 px of its place stays there: a small move doesn't send native 3D every pin again)
+    const still = (p, to) => { const q = V.to(p); return !!q && Math.abs(q.x - to.x) < 3 && Math.abs(q.y - to.y) < 3; };
     const { want: w, shown: sh } = layout(items, fan, (m) => sigOf(items, m));
     if (V) {
       w.forEach((x, i) => {
         if (!x || !x.shift) return;
-        const it = items[i], p = V.from({ x: it.x + x.shift.dx, y: it.y + x.shift.dy });
-        x.shift = { dx: p.x - it.at.x, dy: p.y - it.at.y };
+        const it = items[i], to = { x: it.x + x.shift.dx, y: it.y + x.shift.dy }, p = V.from(to), was = it.l._tfShift;
+        x.shift = was && still(it.at.add(was), to) ? { dx: was.x, dy: was.y } : { dx: p.x - it.at.x, dy: p.y - it.at.y };
       });
-      for (const { g } of sh) { const p = V.from(g); g.x = p.x; g.y = p.y; }
+      for (const { g, sig } of sh) {
+        const was = groupAt.get(sig), q = was && map.latLngToContainerPoint(was), p = q && still(q, g) ? q : V.from(g);
+        g.x = p.x; g.y = p.y;
+      }
     }
+    groupAt = new Map(sh.map(({ g, sig }) => [sig, map.containerPointToLatLng([g.x, g.y])]));
     const want = new Map();
     w.forEach((x, i) => { if (x) want.set(items[i].l, x); });
     const shown = sh.map((s) => ({ ...s, items }));

@@ -138,6 +138,7 @@
     setTimeout(done, 0);
   }
 
+  let groupsSent = [];   // the count pins sent last: { at, gb (their pins' box) }
   let hits = [];   // the pins sent last, by number
   const paneHidden = new Map();
   const hiddenPane = (o) => {
@@ -165,8 +166,8 @@
     const out = [], near = window.tfSeen ? window.tfSeen(2) : map.getBounds().pad(2), given = new Set();
     // (a pin not sent this time, such as one now hidden in a group, is no longer found by its old spot: a tap on its
     // group's pin opened that pin's card instead)
-    for (const l of hits) l._tfSent = null;
-    hits = []; paneHidden.clear();
+    for (const l of hits) { l._tfSent = null; l._tfOff = false; }
+    hits = []; groupsSent = []; paneHidden.clear();
     // Native 3D's tilted, turned screen (pin-spread.js), when known: names are kept off the pins there, below.
     const view = window.tfPinSpread && window.tfPinSpread.view ? window.tfPinSpread.view() : null, boxes = [];
     map.eachLayer((l) => {
@@ -181,7 +182,7 @@
       const PS = window.tfPinSpread;
       if (PS && PS.hidden(l)) return;
       const at = PS ? PS.spot(l) : l.getLatLng();
-      if (!near.contains(at)) return;
+      if (!near.contains(at) && !near.contains(l.getLatLng())) return;   // (its own spot too: a pin moved over at the skyline)
       // A pin the flat map hides because it would sit on another (slackcountry.js declutter: names around the Spearhead)
       // stays off here too: the phone map showed them all, as dark squares (alex 2026-11-30, "There is too many point").
       if (!view && l._icon && l._icon.querySelector(".sc-crowd, .jr-crowd")) return;   // and Japan resort chips hidden the same way (jp-resorts.js; Japan report N1)
@@ -205,7 +206,7 @@
       const c = (kind && kind.k === "saved" && savedColour()) || (kind && kind.k !== "ski" && kind.c) || colourIn(html) || (kind && kind.c) || "#1c1c1e";
       const k = kind ? kind.k : "pin";
       const props = { i: hits.length, n: name, s: sub, k, c, nd: k === "search" ? 1 : 0, img: `tfpin:${k}:${c.toLowerCase()}`, r: -(kind ? kind.r : 10 + Math.min(9, (o.zIndexOffset || 0) / 100)) };
-      if (o.tfGroup) { props.gb = o.tfGroup.join(","); props.r = -70; }   // a group's pin: its pins' box (south, west, north, east)
+      if (o.tfGroup) { groupsSent.push({ at, gb: o.tfGroup.join(",") }); props.gb = o.tfGroup.join(","); props.r = -70; }   // a group's pin: its pins' box (south, west, north, east)
       // Its own picture (above), or a name only.
       const el = circ ? copyOf(o.tfPin) : l._icon;
       const line = el && el.querySelector(".sc-pin");
@@ -274,10 +275,15 @@
     const kept = boxes.filter((b) => !b.name && b.p), off = new Set(), GAP = 5;
     for (const b of boxes.filter((x) => x.name).sort((x, y) => y.rank - x.rank)) {
       if (b.p && (b.rank === 99 || !kept.some((k) => Math.abs(k.p.x - b.p.x) < (k.w + b.w) / 2 + GAP && Math.abs(k.p.y - b.p.y) < (k.h + b.h) / 2 + GAP))) { kept.push(b); continue; }
-      off.add(b.f); b.l._tfSent = null;
+      off.add(b.f); b.l._tfSent = null; b.l._tfOff = true;   // (not there: a tap is never its)
     }
-    return off.size ? out.filter((f) => !off.has(f)) : out;
+    if (!off.size) return out;
+    // (a picture goes with the first pin of its look only: with the next one when that name is left out)
+    const left = out.filter((f) => !off.has(f));
+    for (const { properties: q } of off) if (q.pic) { const f = left.find((x) => x.properties.pk === q.pk); if (f) f.properties.pic = q.pic; }
+    return left;
   }
+  window.tfNativeNamesFit = true;   // slackcountry.js and jp-resorts.js leave the choice to this
 
   // Details on a pin's card: its own card here, as a tap on it would open it. The pin is found again by where it is
   // (the card gives the pin's own spot), not by its number: the page redraws some pins after every move (huts,
@@ -290,12 +296,15 @@
   N.addLayer("pins", () => { const d = nextPins != null ? nextPins : pins(); nextPins = null; sentPins = d; return d; }, (n, latlng) => setTimeout(() => {
     let best = null, bd = 3e-5;
     map.eachLayer((l) => {
-      if (!tappable(l) && !canvasPin(l)) return;
+      if ((!tappable(l) && !canvasPin(l)) || l._tfOff) return;
       if (!l._tfSent && window.tfPinSpread && window.tfPinSpread.hidden(l)) return;
       const p = l._tfSent || (window.tfPinSpread ? window.tfPinSpread.spot(l) : l.getLatLng()), d = Math.abs(p.lat - latlng.lat) + Math.abs(p.lng - latlng.lng);
       const io = canvasPin(l) ? {} : l.options.icon.options || {}, h = io.html;
       if (d < bd && !/\bps-pin\b/.test(h && h.outerHTML != null ? h.outerHTML : String(h || ""))) { best = l; bd = d; }
     });
+    // A count pin's spot changes when the pins are laid out on the flat map again: the one with the same pins.
+    const gb = best ? null : groupsSent.find((q) => Math.abs(q.at.lat - latlng.lat) + Math.abs(q.at.lng - latlng.lng) < 3e-5);
+    if (gb) map.eachLayer((l) => { if (!best && l.options && l.options.tfGroup && l.options.tfGroup.join(",") === gb.gb) best = l; });
     if (best) best.fire("click", { latlng: best.getLatLng() });
   }, 350));
 
