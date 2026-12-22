@@ -8285,7 +8285,17 @@ async function hutParityCheck() {
         await page.waitForFunction((a) => (window.__tm.layers || []).slice(a).some((x) => x.key === "pins"), l0, { timeout: 15_000 }).catch(() => {});
         await wait(1500);
         want.ios = await huts(page, cam, await page.evaluate(() => [innerWidth, innerHeight]));
-        seen.ios = await page.evaluate(() => { const l = (window.__tm.layers || []).filter((x) => x.key === "pins").pop(); try { return JSON.parse(l.data).features.filter((f) => f.properties.k === "hut").map((f) => f.properties.n); } catch { return []; } });
+        // (three huts or more that would touch on the tilted screen are one pin with their count, alex 2026-12-13: a hut in
+        // a sent count pin's box has its pin; Meadow, Vista and Sentry Lodge, 2026-12-22)
+        seen.ios = await page.evaluate(async (c) => {
+          const l = (window.__tm.layers || []).filter((x) => x.key === "pins").pop();
+          try {
+            const fs = JSON.parse(l.data).features, out = fs.filter((f) => f.properties.k === "hut").map((f) => f.properties.n);
+            const boxes = fs.filter((f) => f.properties.gb).map((f) => f.properties.gb.split(",").map(Number));
+            for (const h of (await window.tfSki.near([c.lat, c.lon], 150)).huts) if (boxes.some((b) => h.lat >= b[0] - 2e-5 && h.lon >= b[1] - 2e-5 && h.lat <= b[2] + 2e-5 && h.lon <= b[3] + 2e-5)) out.push(h.name);
+            return out;
+          } catch { return []; }
+        }, cam);
       }
     } catch (e) { problems.push(`${kind === "web" ? "website" : "iPhone app"}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
     finally { await page.screenshot({ path: join(OUT, `app-huts-${kind}.png`) }).catch(() => {}); await p.ctx.close(); }

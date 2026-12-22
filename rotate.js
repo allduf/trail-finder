@@ -533,7 +533,8 @@
 
   const css = document.createElement("style");
   css.textContent = `
-.rotate-ctl a { display: grid; place-items: center; }
+/* (as strong as the map buttons' own rule, which made the link a plain block: the needle sat at the top of its button) */
+.leaflet-container .leaflet-bar.rotate-ctl a { display: grid; place-items: center; }
 .leaflet-bar.rotate-ctl.on a, .leaflet-bar.rotate-ctl.on a:hover, .leaflet-bar.rotate-ctl.on a:focus { background: #2b7de9; color: #fff; }
 .leaflet-container.map-turning { cursor: grabbing; }
 @media (max-width: 760px) { .app:not(.riding) .rotate-ctl.north { display: none; } }
