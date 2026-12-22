@@ -147,8 +147,8 @@ export function liftAirProblems() {
     // A lift waits for the ground under it (alex's iPhone, 2026-12-22 8:54 AM: turning to Whistler Mountain in Skiing 3D, two
     // lifts stood in the empty sky until their mountain had loaded): both phones leave it out until then.
     if (!flatOf(ios + "NativeAirCable.swift").includes("forliftinliftswhere!offScreen(lift)&&grounded(lift)")
-      || !flatOf(and + "src/main/cpp/air_cable.cpp").includes("if(!there){all=false;continue;}"))
-      problems.push("a lift in the air is drawn before the ground under it has loaded (NativeAirCable.swift grounded, air_cable.cpp ground)");
+      || !flatOf(and + "src/main/cpp/air_cable.cpp").includes("if(b<a||!grounded(a,b))continue;"))
+      problems.push("a lift in the air is drawn before the ground under it has loaded (NativeAirCable.swift grounded, air_cable.cpp grounded)");
     for (const f of ["index.html", "sw.js"]) if (!rd(f).includes("native-air-cable.js?v=")) problems.push(`${f} doesn't load native-air-cable.js`);
     const src2 = read("native-air-cable.js"), srcB = read("native-air-lifts.js");
     const lifts = Object.entries(air).map(([id, a], k) => ({ id, c: "#e03131", k, n: "Lift", a: { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), hp: a.p.map((q) => (q[4] == null ? q[2] : q[4] + q[3])), ev: +a.cabin || 0, t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: [], kd: a.kind } }));

@@ -1043,7 +1043,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // Everything the graphics card holds for this app in MB (Metal's own count: also depth surfaces and buffers, which
     // MapLibre's picture count leaves out), and all the memory iOS counts against the app. alex's iPhone, 2026-12-22 8:54 AM:
     // 60 low memory warnings in 10 s in Skiing 3D with only 83-347 MB of map pictures, so most of it was somewhere else.
-    private var metalMB: Int { (map.backendResource().device?.currentAllocatedSize ?? 0) / 1_048_576 }
+    // (the system's one device, the map's too: asking the map for it makes it take its next picture to draw on)
+    private static let device = MTLCreateSystemDefaultDevice()
+    private var metalMB: Int { (Self.device?.currentAllocatedSize ?? 0) / 1_048_576 }
     private static func footprintMB() -> Int {
         var info = task_vm_info_data_t()
         var n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
@@ -1089,6 +1091,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         default: return
         }
         guard Self.photoSources.contains(sourceID) else { return }
+        // The close-up photos' big squares far away are answered see-through on the phone (WinterTiles.swift): no photo came.
+        if overscaledZ < 11 && (sourceID == "sharp" || sourceID == "back") { return }
         let k = "\(sourceID)/\(overscaledZ)/\(x)/\(y)/\(wrap)"
         if Thread.isMainThread { photos[k] = came; return }   // the last news wins (a cache miss, then its download failing)
         DispatchQueue.main.async { [weak self] in self?.photos[k] = came }

@@ -21,7 +21,7 @@ final class NativeAirCable implements NativeLayer {
     // The drawing data lives in the native library, shared by every layer made from it (a new style makes a new layer;
     // MapLibre owns and frees each layer's host, so nothing here keeps its pointer).
     private static native long host();
-    private static native void set(int[] starts, float[] colours, double[] cable, double[] towers, double[] chairs);
+    private static native void set(int[] starts, int[] towerStarts, int[] chairStarts, float[] colours, double[] cable, double[] towers, double[] chairs);
 
     private TrailMapScreen screen;
     private boolean any;
@@ -42,7 +42,7 @@ final class NativeAirCable implements NativeLayer {
             final Parsed pd = d;
             NativeFishing.MAIN.post(() -> {
                 if (r != round) return;   // (only the newest data reaches the native library)
-                set(pd.starts, pd.colours, pd.cable, pd.towers, pd.chairs);
+                set(pd.starts, pd.towerStarts, pd.chairStarts, pd.colours, pd.cable, pd.towers, pd.chairs);
                 any = pd.any;
                 Style st = NativeFishing.ready(screen);
                 if (st == null) return;
@@ -73,7 +73,7 @@ final class NativeAirCable implements NativeLayer {
         return at;
     }
     private static final class Parsed {
-        int[] starts = new int[0]; float[] colours = new float[0];
+        int[] starts = new int[0], towerStarts = new int[0], chairStarts = new int[0]; float[] colours = new float[0];
         double[] cable = new double[0], towers = new double[0], chairs = new double[0];
         boolean any;
     }
@@ -87,7 +87,7 @@ final class NativeAirCable implements NativeLayer {
             nt += l.optJSONArray("t") == null ? 0 : l.optJSONArray("t").length() / 4;
             ns += l.optJSONArray("s") == null ? 0 : l.optJSONArray("s").length() / 4;
         }
-        int[] starts = new int[n + 1];
+        int[] starts = new int[n + 1], towerStarts = new int[n + 1], chairStarts = new int[n + 1];
         float[] colours = new float[n * 4];
         double[] cable = new double[np * 4], towers = new double[nt * 4], chairs = new double[ns * 5];
         int pc = 0, tc = 0, sc = 0;
@@ -96,14 +96,14 @@ final class NativeAirCable implements NativeLayer {
             int c = 0xe03131;
             try { String s = l.optString("c", "#e03131").replace("#", ""); if (s.length() == 3) s = "" + s.charAt(0) + s.charAt(0) + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2); c = Integer.parseInt(s, 16); } catch (Exception ignored) {}
             colours[i * 4] = ((c >> 16) & 255) / 255f; colours[i * 4 + 1] = ((c >> 8) & 255) / 255f; colours[i * 4 + 2] = (c & 255) / 255f; colours[i * 4 + 3] = 1f;
-            starts[i] = pc / 4;
+            starts[i] = pc / 4; towerStarts[i] = tc / 4; chairStarts[i] = sc / 5;
             pc = fill(l.optJSONArray("p"), cable, pc, -1);
             tc = fill(l.optJSONArray("t"), towers, tc, -1);
             sc = fill(l.optJSONArray("s"), chairs, sc, "chair".equals(l.optString("kd")) ? 0 : 1);
         }
-        starts[n] = pc / 4;
+        starts[n] = pc / 4; towerStarts[n] = tc / 4; chairStarts[n] = sc / 5;
         Parsed d = new Parsed();
-        d.starts = starts; d.colours = colours; d.cable = cable; d.towers = towers; d.chairs = chairs; d.any = n > 0 && np > 1;
+        d.starts = starts; d.towerStarts = towerStarts; d.chairStarts = chairStarts; d.colours = colours; d.cable = cable; d.towers = towers; d.chairs = chairs; d.any = n > 0 && np > 1;
         return d;
     }
 }
