@@ -30,6 +30,16 @@
     { name: "Tamarack", c: [49.0404, -117.8034], r: 2500, dir: "climb", who: "the Kootenay Columbia Trails Society", where: "kccts.wildapricot.org", note: "the climb into the Malde Creek trails (Rossland)" },
     { name: "Apex Trail", c: [49.9115, -119.4839], r: 1500, dir: "climb", who: "Tourism Kelowna", where: "tourismkelowna.com", note: "a climb with switchbacks on Knox Mountain (Kelowna)" },
     { name: "Royal Assent", c: [50.1661, -119.2085], r: 2000, dir: "climb", who: "the Greater Vernon trail map", where: "trails.tourismvernon.com", note: "a climb to My Crowning Achievement and Upper Ed, with a descent over its last third (Vernon)" },
+    // alex 2026-12-22 ("Search and add arrows"): trails a club, a trail society or a tourism office calls a climb.
+    { name: "50 Shades More", c: [49.7754, -123.1122], r: 1500, dir: "climb", who: "Tourism Squamish", where: "exploresquamish.com, June 2026", note: "with 50 Shades of Green, an uphill-only climbing trail above Alice Lake (Squamish)" },
+    { name: "Piece of Cake", c: [50.0963, -123.0047], r: 1500, dir: "climb", who: "WORCA", where: "worca.com, September 2019", note: "a climbing trail on the west side (Whistler)" },
+    { name: "Lower Griffen", c: [49.3558, -123.0329], r: 1500, dir: "climb", who: "the NSMBA", where: "nsmba.ca, December 2013", note: "an ascending-only trail for bikes, built with the District of North Vancouver (Mount Fromme)" },
+    { name: "Good Sir Martin Trail", c: [49.332, -122.9832], r: 1500, dir: "climb", who: "the NSMBA", where: "nsmba.ca, July 2015", note: "a climbing-only trail for bikes from Penny Lane to the Baden Powell trail (Mount Seymour)" },
+    { name: "Too Much Info", c: [50.0879, -120.7462], r: 2000, dir: "climb", who: "Mountain Biking BC", where: "mountainbikingbc.ca, June 2017", note: "with Lone Pine, the climbing route from the base of Iron Mountain (Merritt)" },
+    { name: "Lone Pine", c: [50.0792, -120.7379], r: 2000, dir: "climb", who: "Mountain Biking BC", where: "mountainbikingbc.ca, June 2017", note: "with Too Much Info, the climbing route from the base of Iron Mountain (Merritt)" },
+    { name: "Pneuma", c: [50.8901, -114.7468], r: 4000, dir: "climb", who: "the Moose Mountain Bike Trail Society", where: "mmbts.com", note: "the climbing route to the Moose Mountain trails (Bragg Creek)" },
+    { name: "Road to Gondor", c: [50.885, -114.7754], r: 2000, dir: "climb", who: "the Moose Mountain Bike Trail Society", where: "mmbts.com", note: "a singletrack climbing trail to the upper descents (Bragg Creek)" },
+    { name: "Sisyphus", c: [51.0194, -118.2542], r: 2000, dir: "climb", who: "Tourism Revelstoke", where: "seerevelstoke.com, November 2024", note: "the climb trail on Boulder Mountain (Revelstoke)" },
     { name: "Sunnyside Up", c: [50.9305, -118.1413], r: 1500, dir: "climb", who: "the Revelstoke Cycling Association", where: "bikerevelstoke.org", note: "a purpose-built climbing trail, one way uphill (Revelstoke)" },
     // Tagged one-way on OpenStreetMap but drawn bottom to top, so the tag reads as a climb: wrongWay drops the tag's way and
     // the slope points it (scripts/build-directions.mjs).
