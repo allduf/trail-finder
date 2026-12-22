@@ -56,7 +56,8 @@ jobs:
             osmium export --overwrite -c /tmp/roads.json --geometry-types=linestring -f geojsonseq /tmp/osm/r.pbf -o /tmp/osm/r.geojsonseq
             python3 scripts/build-moto-views.py ingest "$p" < /tmp/osm/r.geojsonseq
             osmium tags-filter --overwrite -o /tmp/osm/a.pbf /tmp/osm/p.pbf a/landuse=winter_sports,quarry,military,landfill,industrial a/military \
-              a/leisure=nature_reserve a/boundary=national_park,protected_area,aboriginal_lands a/natural=water n/natural=peak,volcano
+              a/leisure=nature_reserve a/boundary=national_park,protected_area,aboriginal_lands a/natural=water n/natural=peak,volcano \
+              n/place=city,town,village nwr/historic=mine,mine_shaft,ghost_town nwr/abandoned:place nwr/man_made=tower,mineshaft,adit nwr/natural=gorge,canyon,valley n/emergency=fire_lookout
             osmium export --overwrite -c /tmp/areas.json --geometry-types=point,polygon -f geojsonseq /tmp/osm/a.pbf -o "/tmp/osm/$p.geojsonseq"
             python3 scripts/build-moto-views.py areas "/tmp/osm/$p.geojsonseq"
             rm /tmp/osm/*

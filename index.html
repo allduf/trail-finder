@@ -646,6 +646,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
 /* Base styles for the element that has a tooltip */
 /* Your location: a marker that keeps its size and spot while zooming (index.html showYou). */
 .tf-you { background: none; border: 0; }
+/* The web 3D map's markers stack in the order they were added: the pins go over your location dot there too (N10),
+   and the name tips (plain popups) over the pins. */
+#map3d .maplibregl-marker:not(.tf-you) { z-index: 1; } #map3d .maplibregl-popup { z-index: 3; }   /* name tips stay over the pins */
 .tf-you i { display: block; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; background: #2b7de9; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .leaflet-tooltip {
 	position: absolute;
@@ -6648,7 +6651,12 @@ out body;`;
       // tfYou: left out of the iPhone's native 3D map, which shows your location itself (native-map.js, native-pins.js).
       // A marker (its own spot on the screen, the same size at every zoom), not a drawn circle: a drawn circle grew,
       // shrank and slid off your spot while zooming in and out (alex 2026-11-22: "My localization is moving when I zoom").
-      you.dot = L.marker(ll, { icon: L.divIcon({ className: "tf-you", html: "<i></i>", iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false, zIndexOffset: 900, tfYou: true })
+      // Under the map's pins (Skiing bug hunt N10, 2026-12-22: a 4-webcam count pin at Brohm Ridge was hidden by the dot):
+      // its own pane at 449, which rotate.js keeps with the pins that don't turn, under Hiking's places (450) and every
+      // other marker (600 and up) but over all trail lines and areas (the turning panes). Pins drawn on a canvas stay
+      // under it, as before.
+      if (!map.getPane("youDot")) map.createPane("youDot").style.zIndex = 449;
+      you.dot = L.marker(ll, { icon: L.divIcon({ className: "tf-you", html: "<i></i>", iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false, pane: "youDot", tfYou: true })
         .bindTooltip("You are here", { direction: "top", offset: [0, -10] }).addTo(youLayer);
       you.shown = ll; placeYou3d();
     } else moveDot(ll, acc);

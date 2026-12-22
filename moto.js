@@ -3991,6 +3991,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     },
     // The same to one point with a full route: the router's quick table answers "no way" for most points over about 100 km
     // of road, though there is one. null: no answer (signal).
+    provOf: (lat, lon) => { if (!provPolys) loadProvs(); return provPolys ? provOf(lat, lon) : ""; },   // "" until the outlines are read
     wayTo: async (S, p, style) => {
       const was = planStyle; planStyle = STYLES[style] ? style : was;
       let co; try { co = costing(); } finally { planStyle = was; }

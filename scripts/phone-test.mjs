@@ -5116,6 +5116,10 @@ async function nativeArrowsFadeCheck() {
   const [nav, tools, page] = (await Promise.all(["navigate.js", "native-tools.js", "native-map.js"].map((f) => readFile(join(root, f), "utf8")))).map((t) => t.replace(/\s+/g, ""));
   if (!/tfToolLayers=window\.tfToolLayers\|\|\{\}\)\.trailArrows=\[arrows\]/.test(nav)) problems.push("navigate.js must hand the trails' one-way arrows to native 3D (tfToolLayers.trailArrows)");
   if (!/k==="trailArrows"&&noTrailArrows/.test(tools)) problems.push("native-tools.js must leave the trails' arrows out where the flat map hides them (Hunting, Fishing, Adventure moto)");
+  // alex 2026-12-22 ("add it to the arrow"): a climbing trail's open arrow keeps its look in native 3D (white inside,
+  // the trail's colour round it); with no edge colour read, it went to the phone white on white.
+  if (!/stroke="\(#\[0-9a-f\]\{6\}\)"/.test(tools)) problems.push("native-tools.js must send an arrow's own edge colour (a climbing trail's open arrow)");
+  if (!/data-climb="1"/.test(nav)) problems.push("navigate.js must draw a climbing trail's arrow open (data-climb)");
   if (!/map\.on\("trailfocus",sendFocus\)/.test(page) || !/props\.fz=1/.test(page) || !/key:"focus"/.test(page)) problems.push("native-map.js must mark the trails that fade (fz) and tell native 3D when a trail's card opens and closes (focus)");
   const [il, al, is, as] = await Promise.all([join(APP_DIRS.ios, "NativeLayers.swift"), join(APP_DIRS.android, "NativeLayers.java"), join(APP_DIRS.ios, "TrailMapPlugin.swift"), join(APP_DIRS.android, "TrailMapScreen.java")].map((f) => readFile(join(root, f), "utf8")));
   if (!/\{ NativeFocus\(\) \}/.test(il) || !/NativeFocus::new/.test(al)) problems.push("NativeFocus must be listed on both apps (NativeLayers)");
@@ -8168,6 +8172,51 @@ async function switchSweepCheck() {
     console.log(`${problems.length ? "✗" : "✓"} ${NAMES[sport] || sport}: ${step}${problems.length ? "\n    " + problems.slice(0, 4).join("\n    ") : ""}`);
   }
 }
+// Skiing bug hunt N10 (2026-12-22): the location dot sat over the pins, so a 4-webcam count pin at Brohm Ridge and a hut
+// pin under it couldn't be read. Pins go over the dot: on the flat map a pin on your spot is what a tap there finds, and
+// on the web 3D map every other marker stacks above the dot (the phones' native 3D draws its own dot).
+async function pinsOverDotCheck() {
+  const step = "Pins sit over the location dot, on the flat map and the 3D map";
+  const problems = [];
+  for (const sport of ["mtb", "ski"]) {
+    const p = await phone(PHONE), { page } = p;
+    try {
+      await p.ctx.addInitScript((sp) => { try { if (sessionStorage.getItem("pd")) return; sessionStorage.setItem("pd", "1"); localStorage.setItem("tf:sport", JSON.stringify(sp)); localStorage.setItem("sb-test-auth-token", "{}"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} }, sport);
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      if (sport === "mtb") {
+        await page.waitForFunction(() => window.tfLeaflet && document.querySelector(".leaflet-marker-icon.tf-you") && !document.querySelector(".is3d"), null, { timeout: 30_000 });
+        const r = await page.evaluate(async () => {
+          const map = window.tfLeaflet, dot = document.querySelector(".leaflet-marker-icon.tf-you"), c = map.getContainer().getBoundingClientRect(), b = dot.getBoundingClientRect();
+          const x = b.left + b.width / 2, y = b.top + b.height / 2;
+          // A marker pin on your spot.
+          // (Not the app's pin class: pin-spread.js would move it beside a real pin there.)
+          const at = map.containerPointToLatLng([x - c.left, y - c.top]), out = [];
+          const m = L.marker(at, { icon: L.divIcon({ className: "tf-test-pin", html: "<b style='display:block;width:34px;height:34px'></b>", iconSize: [34, 34], iconAnchor: [17, 17] }) }).addTo(map);
+          await new Promise((f) => setTimeout(f, 50));
+          let top = document.elementFromPoint(x, y);
+          if (!(top && top.closest(".tf-test-pin"))) out.push(`a tap on a pin at your spot finds "${top ? top.className : "nothing"}"`);
+          m.remove();
+          // ...and over every trail line and area (the turning panes, rotate.js): the dot stays above them (review 2026-12-22).
+          const rot = map._rotatePane, dp = dot.closest(".leaflet-pane");
+          if (rot && dp && rot.contains(dp)) out.push("the dot sits in the turning panes, under some trail lines");
+          return out.join("; ");
+        });
+        if (r) problems.push("flat map: " + r);
+      } else {
+        await page.waitForFunction(() => document.querySelector("#map3d .maplibregl-marker.tf-you") && document.querySelector("#map3d .maplibregl-marker:not(.tf-you)"), null, { timeout: 45_000 });
+        const r = await page.evaluate(() => {
+          const z = (el) => { const v = getComputedStyle(el).zIndex; return v === "auto" ? 0 : +v; }, dz = z(document.querySelector("#map3d .maplibregl-marker.tf-you"));
+          const under = [...document.querySelectorAll("#map3d .maplibregl-marker:not(.tf-you)")].filter((m) => z(m) <= dz);
+          return under.length ? `${under.length} markers stack no higher than the dot (${String(under[0].className).slice(0, 60)})` : "";
+        });
+        if (r) problems.push("Skiing 3D map: " + r);
+      }
+    } catch (e) { problems.push(`${sport}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
+    finally { await p.ctx.close(); }
+  }
+  results.push({ sport: "app", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Skiing bug hunt 2026-12-22 (second pass, live checks): Rogers Pass's official terrain classes came only with the Rogers
 // Pass layer on (rogers.js loaded after Skiing's data and missed its event): Balu Pass Trail's card said "Complex
 // estimate" over Parks Canada's own Complex. With the layer off, the route must carry Parks Canada's class; its card shows
@@ -8177,11 +8226,17 @@ async function skiOfficialCheck() {
   const p = await phone(PHONE), { page } = p, problems = [];
   try {
     await p.ctx.addInitScript(() => { try { if (sessionStorage.getItem("oc")) return; sessionStorage.setItem("oc", "1"); localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:skiRogers", "false"); localStorage.setItem("sb-test-auth-token", "{}"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    // No location: the first fix (Whistler, the phone's set place) moved the map back there after the move to Rogers
+    // Pass, so its squares never came (failed on pull request 1460's run, passed on 1459's: whichever came first).
+    await p.ctx.clearPermissions();
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForFunction(() => document.body.classList.contains("sport-ski") && window.tfLeaflet && window.tfSkiData, null, { timeout: 30_000 });
     await page.evaluate(() => { window.tfLeaflet.setView([51.29, -117.52], 12, { animate: false }); });
     const ates = await page.waitForFunction(() => { const r = (window.tfSkiData.routes || []).find((x) => x.name === "Balu Pass Trail" && x.ates); return r ? r.ates : null; }, null, { timeout: 40_000 }).then((h) => h.jsonValue()).catch(() => null);
-    if (!ates) problems.push("Balu Pass Trail got no official class with the Rogers Pass layer off");
+    if (!ates) problems.push("Balu Pass Trail got no official class with the Rogers Pass layer off (" + await page.evaluate(() => {
+      const m = window.tfLeaflet, c = m.getCenter(), rp = performance.getEntriesByName ? performance.getEntriesByType("resource").filter((x) => /rogers-pass\.json/.test(x.name)).length : "?";
+      return `map at ${c.lat.toFixed(2)}, ${c.lng.toFixed(2)} z${m.getZoom()}, ${(window.tfSkiData.routes || []).filter((x) => x.name === "Balu Pass Trail").length} Balu lines, areas file read ${rp}x`;
+    }).catch(() => "?") + ")");
     else if (ates.cls !== 3) problems.push(`Balu Pass Trail's official class is ${ates.cls}, not Parks Canada's 3 (Complex)`);
     // The areas file can come after the routes are drawn: an open card of one of them switches to Parks Canada's class.
     if (ates) {
@@ -9063,6 +9118,7 @@ await huntZoneHolesCheck().catch((e) => results.push({ sport: "app", step: "Hunt
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await japanPinsCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await switchSweepCheck().catch((e) => results.push({ sport: "app", step: "Every Layers switch on then off leaves the others as they were", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await pinsOverDotCheck().catch((e) => results.push({ sport: "app", step: "Pins sit over the location dot, on the flat map and the 3D map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await skiOfficialCheck().catch((e) => results.push({ sport: "ski", step: "Rogers Pass official classes with the layer off, shown once; no closure named by a number; aspects in compass order", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await quietBackCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures come back after a ground colour goes off, also when the page closed in between", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await closureTopCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures: the Mount Brew closure's red is drawn over the Brew watershed, on the flat and 3D maps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
