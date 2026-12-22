@@ -53,7 +53,7 @@ export async function closeZoomWalk(h) {
     };
     for (const z of [12, 14, 16, 17, 18]) { await go(z); await look(`zoom ${z}`, z, 5000); shot(`zoom-${z}`); }
     for (let i = 1; i <= 2; i++) { await go(13.5); await sleep(1500); await go(16.5); await look(`in and out ${i}`, 16.5, 2500); }
-    tryp("xcrun simctl spawn booted notifyutil -p UISimulatedMemoryWarningNotification");
+    await jsq(`window.Capacitor.Plugins.TrailMap.layer({ key: "testMemoryLow", data: "" }).then(() => 1)`);
     await look("after a low memory warning", 16.5, 4000);
     const lows = await jsq("window.__lows", 0);
     if (!lows) setup.push("the low memory warning didn't reach the app");

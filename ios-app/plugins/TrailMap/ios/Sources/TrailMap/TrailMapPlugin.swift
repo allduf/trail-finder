@@ -1211,6 +1211,13 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if key == "under" { applyUnder(data); return }
         #if targetEnvironment(simulator)
         if key == "mapStats" { if isViewLoaded { sendStats() }; return }
+        // iOS's own low memory warning, as the simulator's menu sends it (posted from outside with notifyutil, it never
+        // reached the app: 2026-12-22): UIKit tells the app and MapLibre.
+        if key == "testMemoryLow" {
+            let warn = NSSelectorFromString("_performMemoryWarning"), app = UIApplication.shared
+            if app.responds(to: warn) { app.perform(warn) }
+            return
+        }
         #endif
         guard let f = features.first(where: { $0.key == key }) else { return }
         f.setData(data, style: isViewLoaded && styleReady ? map.style : nil)
