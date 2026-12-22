@@ -5796,6 +5796,12 @@ async function emptyTileCheck() {
   const plug = await read(iosDir, "TrailMapPlugin.swift"), scr = await read(andDir, "TrailMapScreen.java");
   if (!/map\.tileLodPitchThreshold = 20 \* \.pi \/ 180/.test(plug) || !/map\.tileLodMinRadius = 3\b/.test(plug) || !/map\.tileLodScale = 1\.5\b/.test(plug)) problems.push("iPhone 3D no longer keeps far squares fewer when tilted (TrailMapPlugin.swift tileLod*)");
   if (!/setTileLodPitchThreshold\(Math\.toRadians\(20\)\)/.test(scr) || !/setTileLodMinRadius\(3\)/.test(scr) || !/setTileLodScale\(1\.5\)/.test(scr)) problems.push("Android 3D no longer keeps far squares fewer when tilted (TrailMapScreen.java setTileLod*)");
+  // alex 2026-12-21, Skiing 3D at Blackcomb: "It lag when you zoom close", then closed (23 low memory warnings): the lighter
+  // 3D ground halves its graphics memory zoomed in (measured by scripts/side-by-side/close-zoom.mjs on the iPhone simulator).
+  if (!/map\.terrainLoadMode = \.performance\b/.test(plug)) problems.push("iPhone 3D no longer uses the lighter 3D ground (TrailMapPlugin.swift terrainLoadMode)");
+  // White map over a working phone map when the app opens again in Skiing (2026-12-22): Capacitor sets the page solid at the end of its first load.
+  if (!/override var isOpaque: Bool \{\s*didSet \{\s*guard isOpaque, tfUnderlay != nil/.test(await read(join(root, "ios-app", "ios", "App", "App"), "SceneDelegate.swift"))) problems.push("the iPhone page can turn solid white over the phone's map (SceneDelegate.swift TFWebView.isOpaque)");
+  if (!/setTerrainLoadMode\(TerrainLoadMode\.PERFORMANCE\)/.test(scr)) problems.push("Android 3D no longer uses the lighter 3D ground (TrailMapScreen.java setTerrainLoadMode)");
   // alex 2026-12-16 9:25 PM PT, build 369: the same freeze again in Skiing native 3D. A photo site's own "not found" (the
   // far-view photos have no list; a listed square can still miss a closer photo; the sharpened ones on R2) reached
   // MapLibre as a 404. Both apps now answer any 404/410 from our photo hosts with the see-through tile.

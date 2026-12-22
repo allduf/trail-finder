@@ -109,7 +109,8 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 // Under the page: behind the web view's own drawing, which turns see-through where its map was (the page
                 // hides its flat map once open() answers). Touches where the page shows nothing come here (TFWebView).
                 s.view.alpha = 1
-                s.webWas = (wv.isOpaque, wv.backgroundColor, wv.scrollView.backgroundColor)
+                // Solid once this map closes, whatever it says now: Capacitor has it see-through during the page's first load.
+                s.webWas = (true, wv.backgroundColor, wv.scrollView.backgroundColor)
                 wv.isOpaque = false
                 wv.backgroundColor = .clear
                 wv.scrollView.backgroundColor = .clear
@@ -435,8 +436,12 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if threeD {
             map.maximumPitch = 80
             map.backgroundColor = TrailMapScreen.sky   // above the far mountains: sky, not a blank page (as the web 3D map)
-            // New ground fills in over a few frames instead of all in one (which can stall a frame while turning).
-            map.terrainLoadMode = .balanced
+            // New ground fills in over a few frames instead of all in one (which can stall a frame while turning), with
+            // fewer pieces of ground far away. alex's iPhone, 2026-12-21 (Skiing 3D at Blackcomb, "It lag when you zoom
+            // close", then closed, 23 low memory warnings in 30 s): the pictures laid over the 3D ground took 660 MB of
+            // graphics memory zoomed in with .balanced, 345 MB with .performance, the ground near you the same (iPhone
+            // simulator, scripts/side-by-side/close-zoom.mjs, which fails over its limit). Same on Android (TrailMapScreen.java).
+            map.terrainLoadMode = .performance
             map.isCenterClampedToGround = true
             // Fewer, coarser squares far from the camera once the map is tilted past 20° (MapLibre: from 60°, distance
             // x1; 3 squares round the centre stay at full detail): alex's iPhone froze and was closed zooming in Skiing 3D (build
@@ -1020,13 +1025,27 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     @objc private func memoryLow() {
         DispatchQueue.main.async { [weak self] in
             guard let s = self, s.isViewLoaded, !s.left else { return }
-            s.onEvent?("memoryLow", ["free": AppHealth.freeMB()])
+            s.onEvent?("memoryLow", ["free": AppHealth.freeMB(), "graphics": s.picturesMB, "zoom": s.map.zoomLevel])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak s] in s?.backOnScreen() }
         }
     }
     private var onScreen: Bool { UIApplication.shared.applicationState == .active && view.window != nil }
     @objc private func powerChanged() { DispatchQueue.main.async { [weak self] in if let s = self, s.isViewLoaded, !s.left { s.lowPowerFrames() } } }
-    func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
+    // MapLibre's own count of what this map holds, from its newest frame.
+    private var lastStats: MLNRenderingStats?
+    // The graphics memory of the map's pictures, heights and drawing surfaces, in MB: in alex's usage log with a memory
+    // warning, and read by the close zoom test (the simulator leaves it out of the app's own footprint).
+    private var picturesMB: Int { Int(UInt32(bitPattern: Int32(truncatingIfNeeded: lastStats?.memTextures ?? 0))) / 1_048_576 }
+    #if targetEnvironment(simulator)
+    // The close zoom test (scripts/side-by-side/close-zoom.mjs), simulator only: answers with the event "mapStats".
+    private func sendStats() {
+        guard let st = lastStats else { return }
+        send("mapStats", ["zoom": map.zoomLevel, "pitch": Double(map.camera.pitch), "texMB": picturesMB,
+                          "tex": Int(st.numActiveTextures), "texMade": Int(st.numCreatedTextures)])
+    }
+    #endif
+    func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool, renderingStats: MLNRenderingStats) {
+        lastStats = renderingStats
         if TrailMapScreen.testNoDraw { return }
         framesDrawn += 1
         if openTiming || switchWaiting { timedFrame(fullyRendered) }
@@ -1191,6 +1210,16 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if key == "drawn" { if data.isEmpty || TrailMapScreen.setDrawn(data), base == "osm" || base == "topo" { styleReady = false; map.styleURL = styleURL(base) }; return }
         if key == "layers" { layersAsked = false; return }   // the page opens its Layers over this screen (layersTapped)
         if key == "under" { applyUnder(data); return }
+        #if targetEnvironment(simulator)
+        if key == "mapStats" { if isViewLoaded { sendStats() }; return }
+        // iOS's own low memory warning, as the simulator's menu sends it (posted from outside with notifyutil, it never
+        // reached the app: 2026-12-22): UIKit tells the app and MapLibre.
+        if key == "testMemoryLow" {
+            let warn = NSSelectorFromString("_performMemoryWarning"), app = UIApplication.shared
+            if app.responds(to: warn) { app.perform(warn) }
+            return
+        }
+        #endif
         guard let f = features.first(where: { $0.key == key }) else { return }
         f.setData(data, style: isViewLoaded && styleReady ? map.style : nil)
     }
