@@ -6144,6 +6144,11 @@ async function usageFixesCheck() {
     if (!["crash", "error"].includes(f.kind)) bad.push(`kind "${f.kind}"`);
     if (!Number.isInteger(f.pr)) bad.push("no pull request");
     if (!f.waiting && !(Date.parse(f.live) > 0) && !f.ios && !f.android) bad.push("no time it went out, no build and not waiting");
+    if (f.old && !(Date.parse(f.from) <= Date.parse(f.upto))) bad.push("an old build with no from / upto times");
+    // A crash's mark is matched on its Where line as the page writes it ("In the phone's 3D map · Skiing · ..."), never
+    // on the line the app sends ("app · ski · native 3D · ..."): PR 1431's fix (2026-12-19) was written that way and
+    // alex's Skiing low-memory crash showed no Fixed mark (2026-12-21).
+    if (f.kind === "crash" && /native 3D|(^|[^A-Za-z])(app|3d|ski|mtb|hike|fish|hunt|moto) · /.test(f.match)) bad.push("its match is on the app's own crash line, not the Where line the page shows");
     if (bad.length) problems.push(`data/problem-fixes.json fix ${i + 1}: ${bad.join(", ")}`);
   }
   if (!(real.fixes || []).length) problems.push("data/problem-fixes.json has no fixes");
@@ -6151,9 +6156,11 @@ async function usageFixesCheck() {
   const row = (h, kind, what, ms = 11000) => ({ device: "dev-aaaa-1", label: "Tester one", os: "iOS 18.5 · iPhone16,2", screen: "430x932", session: `s-${Math.round(h)}`, at: at(h), page: "index", kind, what, ms });
   const report = [row(300, "open", "ski"), row(300, "error", "Old error fixed"), row(300, "error", "Old error back"), row(10, "error", "Old error back"),
     row(300, "error", "Crash details: build 39 · 0x8BADF00D · Lib+0x2"), row(5, "open", "ski"), row(5, "crash", "app · ski · native 3D · Map tab · whole app"),
-    row(5, "error", "Crash details: build 40 · 0x8BADF00D · Lib+0x1"), row(4, "error", "Nobody fixed this one")].sort((a, b) => (a.at < b.at ? -1 : 1));
+    row(5, "error", "Crash details: build 40 · 0x8BADF00D · Lib+0x1"), row(4, "error", "Nobody fixed this one"),
+    row(8, "open", "hike"), row(8, "crash", "app · hike · flat map · Carte tab · page only"), row(2, "open", "fish"), row(2, "crash", "app · fish · flat map · Carte tab · page only")].sort((a, b) => (a.at < b.at ? -1 : 1));
   const FIX = { fixes: [{ kind: "error", match: "Old error fixed", pr: 11, live: at(200) }, { kind: "error", match: "Old error back", pr: 12, live: at(200) },
-    { kind: "error", match: "Lib\\+0x1", pr: 13, waiting: true }, { kind: "error", match: "Lib\\+0x2", pr: 14, ios: 40, live: at(1) }] };
+    { kind: "error", match: "Lib\\+0x1", pr: 13, waiting: true }, { kind: "error", match: "Lib\\+0x2", pr: 14, ios: 40, live: at(1) },
+    { kind: "crash", match: "^Not in 3D · (Hiking|Fishing) · flat map · Carte tab · page only$", pr: 15, ios: 40, old: 30, from: at(9), upto: at(7) }] };
   for (const opts of [PHONE, DESK]) {
     const p = await phone(opts), { page } = p, size = opts === DESK ? "computer" : "phone";
     try {
@@ -6169,7 +6176,7 @@ async function usageFixesCheck() {
       await page.waitForFunction(() => document.querySelectorAll("#errors tr").length > 1, null, { timeout: 15_000 }).catch(() => {});
       const got = await page.evaluate(() => [...document.querySelectorAll("#crashes tr, #errors tr")].slice(0).map((tr) => [tr.cells[0].innerText.split("\n")[0], [...tr.querySelectorAll("[data-fix]")].map((t) => t.dataset.fix).join(","), !!tr.querySelector(".fix svg")]));
       const mark = (text) => (got.find(([t]) => t.includes(text)) || [, "(row missing)"])[1];
-      for (const [text, want] of [["Old error fixed", "fixed"], ["Old error back", "again"], ["Lib+0x2", "fixed"], ["Lib+0x1", "wait"], ["Skiing · Map tab · whole app", "wait"], ["Nobody fixed this one", ""]])
+      for (const [text, want] of [["Old error fixed", "fixed"], ["Old error back", "again"], ["Lib+0x2", "fixed"], ["Lib+0x1", "wait"], ["Skiing · Map tab · whole app", "wait"], ["Nobody fixed this one", ""], ["Hiking · flat map · Carte tab", "old"], ["Fishing · flat map · Carte tab", ""]])
         if (mark(text) !== want) problems.push(`${size}: "${text}" shows "${mark(text)}", not "${want || "no mark"}"`);
       if (!got.some(([t, m, icon]) => t.includes("Old error fixed") && icon)) problems.push(`${size}: the Fixed mark has no line icon`);
       if (p.errors.length) problems.push(`${size}: ${p.errors.slice(0, 2).join(" · ")}`);
