@@ -463,6 +463,7 @@ def measure(G, P):
     for az in AZ:
         hor = np.full(len(P), -9.0)
         seen_far = np.zeros(len(P), bool)
+        blue = np.zeros(len(P))
         for d in DIST:
             la, lo = at(az, d)
             h, c = G.elev(la, lo), G.cls(la, lo)
@@ -471,9 +472,9 @@ def measure(G, P):
             ang, angt = (h - drop - e - 2) / d, (top - drop - e - 2) / d
             vis = ang >= hor
             hor = np.maximum(hor, angt)
+            s = sealike(h, c)
+            blue += vis & s & (d >= 1200)
             if 500 <= d <= 7500:
-                s = sealike(h, c)
-                salt += vis & s
                 wet += vis & (c == 80) & ~s
             if d >= 2500:
                 seen_far |= vis & (d >= 4000)
@@ -481,6 +482,7 @@ def measure(G, P):
                 rel_lo = np.where(vis, np.minimum(rel_lo, h), rel_lo)
                 ice += vis & (c == 70)
         far += seen_far
+        salt += blue >= 3          # the sea in sight over 3 km or so, not a pond by the shore
     far /= len(AZ)
     # roadside trees: a road cut lets some of the view through
     far = far * (1 - .5 * np.clip((tree - .4) / .6, 0, 1))
@@ -490,7 +492,7 @@ def measure(G, P):
     with np.errstate(invalid="ignore"):
         alp = (e >= tl) & (tree < .5)
         sub = (e >= tl - 300) & ~alp
-    return {"e": e, "below": np.where(rel_lo < 1e4, np.maximum(e - rel_lo, 0), 0), "ridge": ridge, "alp": alp, "sub": sub, "view": view, "ice": ice >= 2, "sea": beside & wide, "seav": (salt >= 5) & wide & (tree < .7), "wetv": (wet >= 5) & (tree < .7), "water": water.astype(bool), "tree": tree}
+    return {"e": e, "below": np.where(rel_lo < 1e4, np.maximum(e - rel_lo, 0), 0), "ridge": ridge, "alp": alp, "sub": sub, "view": view, "ice": ice >= 2, "sea": beside & wide, "seav": (salt >= 2) & (tree < .7), "wetv": (wet >= 5) & (tree < .7), "water": water.astype(bool), "tree": tree}
 
 
 # ---------- 3. one line per road ----------
@@ -766,9 +768,9 @@ def build(out):
             sc = worth(f)
             on = {}
             for q in r["p"][::3]:
-                for kd in ("mine", "tower", "gorge"):
+                for kd, where in (("mine", things), ("tower", things), ("gorge", things), ("light", spots)):
                     if not on.get(kd):
-                        h = things.find(q[0], q[1], .5, kd)
+                        h = where.find(q[0], q[1], .5, kd)
                         if h:
                             on[kd] = h[1][2]
             # Hills are smaller and views shorter in the East: a real stretch of ridge or shore counts by itself there.
@@ -779,7 +781,7 @@ def build(out):
             if gone and sum(q in gone for q in cells) > len(cells) * .4:
                 f["ret"] = 1
             for q in p[::3]:
-                for kd in ("fall", "hot", "camp", "view", "light"):
+                for kd in ("fall", "hot", "camp", "view"):
                     if not on.get(kd):
                         h = spots.find(q[0], q[1], .5, kd)
                         if h:
@@ -814,7 +816,7 @@ def build(out):
             for q in sorted((q for q in rows if k in q[1]), key=lambda q: -q[1][k])[:25]:
                 keep[id(q[1])] = q
         for q in rows:
-            if q[1].get("on", {}).keys() & {"mine", "tower", "gorge"}:
+            if q[1].get("on", {}).keys() & {"mine", "tower", "gorge", "light"}:
                 keep[id(q[1])] = q
         res = [q[1] for q in sorted(keep.values(), key=lambda q: -q[0])]
         return bk, len(rs), res

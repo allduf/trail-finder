@@ -22,6 +22,7 @@ export async function motoFindCheck(page) {
       "anything in the alpine open to dirt bikes around Smithers?": "alp@Smithers", "want to see some mountains and not see anyone all day": "mtn,remote", "ride up to a ski hill lookout in summer": "view", "technical rocky trail for my 500 exc": "rough", "gravel road to a lighthouse nova scotia": "light@Nova Scotia",
       "où aller faire de la moto en montagne": "mtn", "monter en haut d'une montagne": "high", "chemin sans trafic avec vue sur le fleuve": "remote,seav", "chemin de gravier dans les Chic-Chocs": "@Chic-Chocs", "un petit chemin de bois au bord d'un lac": "lake", "pas de roche, juste de la belle gravelle avec vue": "easy,view",
       "un endroit haut avec une vue sur les montagnes proche de Québec": "high,view@Québec", "gros bin de garnotte à Mont-Laurier": "@Mont-Laurier", "belle place pour faire de la moto aventure dans Lanaudière": "@Lanaudière", "chemin de terre au Québec avec une belle vue": "view@Québec",
+      "alpine ride near Lake Louise": "alp@Lake Louise", "views near north bay": "view@north bay", "views near Hope, Ontario": "view@Hope", "ridge ride in northern bc": "ridge@British Columbia", "views between Hope and Princeton this weekend": "view@Hope and Princeton", "waterfalls near Nelson": "fall@Nelson", "loop around okanagan lake on dirt": "lake@okanagan lake",
       // asked not to have it
       "Alpine ridge without rough or steep roads": "alp,ridge-climb,rough",
       "ridge ride not in the alpine": "ridge-alp", "ridge road, no camping": "ridge-camp", "crête alpine sans montée près de Québec": "alp,ridge-climb@Québec",
@@ -34,7 +35,8 @@ export async function motoFindCheck(page) {
     const hr = F.read("Alpine ridge within 30 min of Hope");
     if (!hr || hr.hours || !hr.away || hr.place !== "Hope") wrong.push(`"within 30 min of Hope" is how far, not how long: ${JSON.stringify(hr && [hr.hours, hr.away, hr.place])}`);
     const more = [["two hours of gravel with a view", (x) => x.hours === 2], ["a quick ride with a view after work", (x) => x.hours === 2.5 && x.now], ["fall colours ride in Algonquin", (x) => x.miss.join() === "fall colours"], ["chemin de terre au Québec avec une belle vue", (x) => x.prov === "Québec"],
-      ["un chemin avec une vue près de Québec", (x) => !x.prov], ["mountain views west of calgary", (x) => x.dir === "W" && x.place === "calgary"], ["best adv ride near Nelson BC with a mountain pass", (x) => x.place === "Nelson" && x.prov === "British Columbia"], ["dirt road between Nelson and Creston", (x) => x.btw && !x.ab]];
+      ["un chemin avec une vue près de Québec", (x) => !x.prov], ["mountain views west of calgary", (x) => x.dir === "W" && x.place === "calgary"], ["best adv ride near Nelson BC with a mountain pass", (x) => x.place === "Nelson" && x.prov === "British Columbia"], ["views near Hope, Ontario", (x) => x.prov === "Ontario"], ["ridge ride in northern bc", (x) => x.dir === "N"], ["two day trip with alpine views near Nelson", (x) => !x.hours], ["le plus haut chemin près de Québec", (x) => x.top],
+      ["dirt road between Nelson and Creston", (x) => x.btw && !x.ab]];
     for (const [q, ok] of more) { const x = F.read(q); if (!x || !ok(x)) wrong.push(`"${q}": ${JSON.stringify(x)}`); }
     const T = window.tfToday, c0 = window.tfLeaflet.getCenter(), S = [c0.lat, c0.lng];
     const keep = { fetch: window.fetch, timesTo: t.timesTo, wayTo: t.wayTo, checkLoop: t.checkLoop, planAsk: t.planAsk, you: T && T.you }, planned = [];

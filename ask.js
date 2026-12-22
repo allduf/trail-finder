@@ -285,7 +285,8 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       }
       return a || b;
     }
-    return (F.regionOf && F.regionOf(d.place, d.prov && d.place === d.prov ? d.prov : "")) || (d.place && F.placeOf && (await F.placeOf(d.place, d.prov))) || whereOf(p);
+    if (d.prov && d.place !== d.prov) { const a = F.placeOf && (await F.placeOf(d.place, d.prov)); if (a) return a; }   // "Thompson, Manitoba" isn't the river in BC
+    return (F.regionOf && F.regionOf(d.place, d.prov && d.place === d.prov ? d.prov : "", d.dir)) || (d.place && F.placeOf && (await F.placeOf(d.place, d.prov))) || whereOf(p);
   }
   // true when it answered.
   async function rideAnswer(d, my, head, out, sendUse) {
