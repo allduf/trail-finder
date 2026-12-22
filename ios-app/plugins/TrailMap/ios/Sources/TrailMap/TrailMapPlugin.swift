@@ -2,7 +2,6 @@ import Capacitor
 import CoreLocation
 import Foundation
 import MapLibre
-import MetalKit
 import UIKit
 import WebKit
 
@@ -1025,39 +1024,27 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     @objc private func memoryLow() {
         DispatchQueue.main.async { [weak self] in
             guard let s = self, s.isViewLoaded, !s.left else { return }
-            s.onEvent?("memoryLow", ["free": AppHealth.freeMB(), "graphics": s.graphicsMB, "zoom": s.map.zoomLevel])
-            // From here on this map keeps only the ground on screen, not the zoom levels just left: they come back from the
-            // phone's saved copy when needed.
-            if s.threeD { s.map.tileCacheEnabled = false }
+            s.onEvent?("memoryLow", ["free": AppHealth.freeMB(), "graphics": s.picturesMB, "zoom": s.map.zoomLevel])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak s] in s?.backOnScreen() }
         }
     }
     private var onScreen: Bool { UIApplication.shared.applicationState == .active && view.window != nil }
     @objc private func powerChanged() { DispatchQueue.main.async { [weak self] in if let s = self, s.isViewLoaded, !s.left { s.lowPowerFrames() } } }
-    #if targetEnvironment(simulator)
-    // The close zoom test (scripts/side-by-side/close-zoom.mjs), simulator only: what the map itself holds in graphics
-    // memory, which the simulator leaves out of the app's own footprint. MapLibre calls only one of these two.
+    // MapLibre's own count of what this map holds, from its newest frame.
     private var lastStats: MLNRenderingStats?
+    // The graphics memory of the map's pictures, heights and drawing surfaces, in MB: in alex's usage log with a memory
+    // warning, and read by the close zoom test (the simulator leaves it out of the app's own footprint).
+    private var picturesMB: Int { Int(UInt32(bitPattern: Int32(truncatingIfNeeded: lastStats?.memTextures ?? 0))) / 1_048_576 }
+    #if targetEnvironment(simulator)
+    // The close zoom test (scripts/side-by-side/close-zoom.mjs), simulator only: answers with the event "mapStats".
+    private func sendStats() {
+        guard let st = lastStats else { return }
+        send("mapStats", ["zoom": map.zoomLevel, "pitch": Double(map.camera.pitch), "texMB": picturesMB,
+                          "tex": Int(st.numActiveTextures), "texMade": Int(st.numCreatedTextures)])
+    }
+    #endif
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool, renderingStats: MLNRenderingStats) {
         lastStats = renderingStats
-        frameFinished(fullyRendered)
-    }
-    // Answers with the event "mapStats".
-    private func sendStats() {
-        var r: [String: Any] = ["frames": framesDrawn, "pitch": Double(map.camera.pitch), "zoom": map.zoomLevel]
-        if let s = lastStats {
-            r["texMB"] = Int(s.memTextures) / 1_048_576; r["bufMB"] = Int(s.memBuffers) / 1_048_576
-            r["tex"] = Int(s.numActiveTextures); r["texMade"] = Int(s.numCreatedTextures); r["targets"] = Int(s.numFrameBuffers)
-            r["draws"] = Int(s.numDrawCalls)
-        }
-        send("mapStats", r)
-    }
-    #else
-    func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) { frameFinished(fullyRendered) }
-    #endif
-    // The graphics memory the app holds now, in MB (Metal's own count: the map's pictures, heights and drawing surfaces).
-    private var graphicsMB: Int { ((map.backendResource().device ?? MTLCreateSystemDefaultDevice())?.currentAllocatedSize ?? 0) / 1_048_576 }
-    private func frameFinished(_ fullyRendered: Bool) {
         if TrailMapScreen.testNoDraw { return }
         framesDrawn += 1
         if openTiming || switchWaiting { timedFrame(fullyRendered) }

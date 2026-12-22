@@ -97,6 +97,7 @@ jobs:
             echo "::warning::The simulator build failed (try $i of 3): trying again"; sleep $((30 * i))
           done
       - name: iPhone simulator
+        id: sim
         run: |
           DEV=$(xcrun simctl list devices available -j | node -e '
             const d = Object.values(JSON.parse(require("fs").readFileSync(0, "utf8")).devices).flat().filter((x) => /^iPhone/.test(x.name));
@@ -111,7 +112,7 @@ jobs:
         run: PLATFORM=ios node scripts/side-by-side/run.mjs
       # Skiing 3D zoomed right in keeps its graphics memory under a limit (scripts/side-by-side/close-zoom.mjs).
       - name: Skiing 3D zoomed in close, its graphics memory
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.sim.outcome == 'success' }}
         run: WALK=closezoom PLATFORM=ios node scripts/side-by-side/run.mjs
       - name: The app's crash reports, if it crashed
         if: always()

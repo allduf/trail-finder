@@ -1078,8 +1078,6 @@ final class TrailMapScreen extends FrameLayout {
             JSObject e = new JSObject();
             e.put("free", AppHealth.freeMB(activity));
             events.send("memoryLow", e);
-            // From here on this map keeps only the ground on screen, not the zoom levels just left (as TrailMapPlugin.swift).
-            if (threeD) map.setTileCacheEnabled(false);
             MAIN.postDelayed(this::redraw, 500);
         });
     }

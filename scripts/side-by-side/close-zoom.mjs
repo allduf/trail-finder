@@ -25,8 +25,9 @@ export async function closeZoomWalk(h) {
   const go = (zoom) => jsq(`window.Capacitor.Plugins.TrailMap.layer({ key: "under", data: JSON.stringify({ cam: ${JSON.stringify({ ...SPOT, zoom })} }) }).then(() => 1)`);
   const stats = () => jsq(`new Promise(async (ok) => { const T = window.Capacitor.Plugins.TrailMap, w = setTimeout(() => ok(null), 4000);
     const l = await T.addListener("mapStats", (e) => { clearTimeout(w); l.remove(); ok(e); }); T.layer({ key: "mapStats", data: "" }); })`);
+  // setup: the test itself didn't get going (tried once more); problems: what the app did wrong (final).
   const walk = async (n) => {
-    const rows = [], problems = [];
+    const rows = [], problems = [], setup = [];
     phone.kill(); await sleep(2000);
     phone.launch(); await pageUp(120000);
     await closeAll("start");
@@ -36,36 +37,36 @@ export async function closeZoomWalk(h) {
     if (await agree()) await sleep(1500);
     await sleep(6000);
     await jsq(`(() => { window.__lows = 0; window.Capacitor.Plugins.TrailMap.addListener("memoryLow", () => { window.__lows++; }); return 1; })()`);
-    const look = async (what, wait) => {
+    const look = async (what, asked, wait) => {
       await sleep(wait);
       const s = await stats(), r = { what, app: memNow(true, tryp), graphics: s && s.texMB != null ? s.texMB : null, pictures: s && s.tex, made: s && s.texMade, zoom: s && s.zoom, pitch: s && s.pitch };
       rows.push(r); console.log(`${what}: graphics ${r.graphics} MB (${r.pictures} pictures, ${r.made} made) · app ${r.app} MB`);
-      if (r.graphics == null) problems.push(`${what}: the map didn't say its graphics memory`);
+      if (r.graphics == null) setup.push(`${what}: the map didn't say its graphics memory`);
       else if (r.graphics > MAX_MB) problems.push(`${what}: ${r.graphics} MB of graphics memory, over ${MAX_MB} MB`);
-      if (s && s.pitch < 40) problems.push(`${what}: not tilted into 3D (${Math.round(s.pitch)}°)`);
+      if (s && s.pitch < 40) setup.push(`${what}: not tilted into 3D (${Math.round(s.pitch)}°)`);
+      if (s && Math.abs(s.zoom - asked) > 0.3) setup.push(`${what}: the map is at zoom ${s.zoom.toFixed(1)}, not ${asked}`);
     };
     const shot = (name) => {
       const f = join(OUT, "shots", `closezoom-${n}-${name}.png`);
       phone.shot(f);
       try { if (plain(f)) problems.push(`${name}: the map is one plain colour`); } catch (e) { problems.push(`${name}: screenshot not read (${e.message})`); }
     };
-    for (const z of [12, 14, 16, 17, 18]) { await go(z); await look(`zoom ${z}`, 5000); shot(`zoom-${z}`); }
-    for (let i = 1; i <= 2; i++) { await go(13.5); await sleep(1500); await go(16.5); await look(`in and out ${i}`, 2500); }
+    for (const z of [12, 14, 16, 17, 18]) { await go(z); await look(`zoom ${z}`, z, 5000); shot(`zoom-${z}`); }
+    for (let i = 1; i <= 2; i++) { await go(13.5); await sleep(1500); await go(16.5); await look(`in and out ${i}`, 16.5, 2500); }
     tryp("xcrun simctl spawn booted notifyutil -p UISimulatedMemoryWarningNotification");
-    await look("after a low memory warning", 4000);
+    await look("after a low memory warning", 16.5, 4000);
     const lows = await jsq("window.__lows", 0);
-    await go(13.5); await sleep(1500); await go(16.5); await look("in and out after the warning", 4000); shot("after-warning");
+    if (!lows) setup.push("the low memory warning didn't reach the app");
+    await go(13.5); await sleep(1500); await go(16.5); await look("in and out after the warning", 16.5, 4000); shot("after-warning");
     const crash = phone.crashed();
     if (crash) problems.push(crash);
-    return { rows, problems, lows };
+    return { rows, problems, setup, lows };
   };
   const runs = [await walk(1)];
-  // The map was plain white for one whole launch of 15 while this test was written (2026-12-22, cause not found): tried
-  // once more, and named either way.
-  if (runs[0].problems.length) { console.log("  problems, trying once more: " + runs[0].problems.join(" · ")); runs.push(await walk(2)); }
-  const last = runs[runs.length - 1], bad = last.problems.length > 0;
-  const md = `## Close zoom, iPhone: ${bad ? last.problems.join(" · ") : `never over ${MAX_MB} MB of graphics memory`}\n\n`
-    + (runs.length > 1 ? `First try: ${runs[0].problems.join(" · ")}\n\n` : "")
+  if (runs[0].setup.length && !runs[0].problems.length) { console.log("  trying once more: " + runs[0].setup.join(" · ")); runs.push(await walk(2)); }
+  const last = runs[runs.length - 1], wrong = [...last.problems, ...last.setup], bad = wrong.length > 0;
+  const md = `## Close zoom, iPhone: ${bad ? wrong.join(" · ") : `never over ${MAX_MB} MB of graphics memory`}\n\n`
+    + (runs.length > 1 ? `First try: ${runs[0].setup.join(" · ")}\n\n` : "")
     + `| | graphics MB | pictures | app MB |\n|---|---|---|---|\n` + last.rows.map((r) => `| ${r.what} | ${r.graphics} | ${r.pictures} | ${r.app} |`).join("\n")
     + `\n\nLow memory warnings the app got: ${last.lows}\n`;
   writeFileSync(join(OUT, "close-zoom.json"), JSON.stringify(runs, null, 1));
