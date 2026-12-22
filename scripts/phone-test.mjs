@@ -5522,8 +5522,8 @@ async function testSwitchTimed() {
     later.length = 0;
     if (away) {   // the app put away and opened again, then the map's own time comes in
       for (const [at, state] of [[away[0], "hidden"], [away[1], "visible"]]) { now = at; w.document.visibilityState = state; for (const f of seenOn) f(); }
-      now = 18500; w.tfUse("speed", "map", away[2]);
-      return { map: (String(store.get("tf:useQueue") || "").match(/"w":"map","ms":(\d+)/) || [])[1] };
+      now = 18500; w.tfUse("speed", "map", away[2]); w.tfUse("speed", "sign-in check: no answer", away[2]);
+      return { check: /"w":"sign-in check: no answer"/.test(String(store.get("tf:useQueue") || "")), map: (String(store.get("tf:useQueue") || "").match(/"w":"map","ms":(\d+)/) || [])[1] };
     }
     now = 1000;
     if (pick) for (const f of sportOn.change || []) f({});
@@ -5550,6 +5550,7 @@ async function testSwitchTimed() {
   // alex's iPhone 2026-12-21: "Slow map: 18.5 s", with the app off the screen from 1 s to 14 s after it opened.
   const off = await run({ away: [1000, 14000, 18500] }), later = await run({ away: [9000, 14000, 2100] });
   if (off.map != null) problems.push(`the map's time was sent though the app was off the screen meanwhile (${off.map} ms)`);
+  if (!off.check) problems.push("how the sign-in check ended wasn't sent because the app was off the screen meanwhile");
   if (later.map !== "2100") problems.push("the map's time wasn't sent though the app was on screen until it was drawn");
   results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: sport switches are timed on real devices${problems.length ? "\n    " + problems.join("\n    ") : ""}`);

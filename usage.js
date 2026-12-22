@@ -197,7 +197,9 @@
     return away.some(([a, b]) => a < to && b > from);
   };
   const add = (k, w, ms) => {
-    if (k === "speed" && w !== "ride battery" && wasAway(w, ms)) return;
+    // ("sign-in check: ..." says how the person check ended (account.js): kept, only not reported as slow.)
+    const gone = k === "speed" && w !== "ride battery" && wasAway(w, ms);
+    if (gone && !/^sign-in check:/.test(w)) return;
     if (off) {
       if (!first || first.s !== session || first.e.length >= 300) return;
       if (k === "crash" || k === "error" || k === "speed") return;
@@ -209,7 +211,7 @@
     if (oldViewer && (k === "error" || k === "crash")) return;
     if (k === "crash") ms = PREV_VER; else if (k === "error") ms = ms === PREV_VER ? ms : VER;
     // A load time over the 2-second rule also goes to Sentry, with where in the app it happened.
-    else if (k === "speed" && ms > 2000 && w !== "ride battery") window.tfSentry ? window.tfSentry.slow(w, ms) : (window.tfSlowQ = window.tfSlowQ || []).push([w, ms]);
+    else if (k === "speed" && ms > 2000 && w !== "ride battery" && !gone) window.tfSentry ? window.tfSentry.slow(w, ms) : (window.tfSlowQ = window.tfSlowQ || []).push([w, ms]);
     // The phone's crash records can hold the system's own message: cleaned fully, like every other event.
     queue.push({ s: session, t: new Date().toISOString(), p: page, k, w: w == null ? null : scrub(w, k !== "error" || /^Crash details/.test(w)).slice(0, 120), ms });
     if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE);
