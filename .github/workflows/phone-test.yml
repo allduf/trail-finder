@@ -67,6 +67,8 @@ jobs:
         run: node scripts/jan-test.mjs
       - name: Weather cross-check line in the units picked (scripts/wx-units-test.mjs)
         run: node scripts/wx-units-test.mjs
+      - name: Map data downloads use a second source when Geofabrik turns the runner away (scripts/ci/geofabrik-get-test.sh)
+        run: bash scripts/ci/geofabrik-get-test.sh
       - name: Crevasse reports count only sentences that report one (scripts/crevasse-reports-test.mjs)
         run: node scripts/crevasse-reports-test.mjs
       - name: Crash alert on alex's phone reads in plain words (scripts/alert-words-test.mjs)
