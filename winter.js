@@ -382,7 +382,7 @@ html body #skiPane #skNow { display: none !important; }
 #skiPane .sk-explore > button::after { content: none !important; }
 #skiPane .sk-explore > .sa-open { order: 1 !important; } #skiPane .sk-explore > .hc-open { order: 2 !important; } #skiPane .sk-explore > .sc-open { order: 3 !important; } #skiPane .sk-explore > .fr-open { order: 4 !important; }
 #skiPane details.av-wxd > summary { cursor: pointer; font-weight: 700; font-size: .86rem; margin: 6px 0 2px; }
-#skiPane .av-wxn { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #b45309; color: #fff; font-size: .72rem; text-align: center; }
+#skiPane .av-wxn { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #495057; color: #fff; font-size: .72rem; text-align: center; }
 #skiPane details.sk-est-why > summary { cursor: pointer; font-weight: 700; margin-top: 6px; }
 #skiPane details.sk-est-why > p { margin: 4px 0 0; }
 @media (max-width: 760px) {
@@ -1172,6 +1172,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         tidyAccess(d);
         d.huts = hutFacts(d.huts || [], true);
         (d.routes || []).forEach((r) => { r.lines = r.g.map(lineOf); r.bounds = L.latLngBounds(r.lines.flat()); fixName(r); });
+        window.tfSkiData = d;   // also for a file loaded after the event below (rogers.js came after it and missed it)
         window.dispatchEvent(new CustomEvent("tf:ski-data", { detail: d }));   // rogers.js: official terrain classes (r.ates)
         drawSki(); renderSwitches(); renderList(); loadCanadaView();
       })
@@ -2301,7 +2302,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         // Each word in its own span, so the French page can put each one in its own words. The avalanche's trigger,
         // aspect and band right after it, then the signs the rider ticked (Avalanche Canada's own words).
         const a = m.av || {}, sp = (t) => `<span>${esc(t)}</span>`, list2 = (s) => String(s).split(", ").map(sp).join(", ");
-        const extra = [a.trigger && `${sp("trigger")}: ${list2(a.trigger)}`, a.aspect && `${sp("aspect")} ${esc(acFr() ? String(a.aspect).replace(/\b(N|S)?W\b/g, (w) => w.replace("W", "O")) : a.aspect)}`, a.band && list2(a.band)].filter(Boolean).join(", ");
+        const extra = [a.trigger && `${sp("trigger")}: ${list2(a.trigger)}`, a.aspect && `${sp("aspect")} ${esc(acFr() ? compassOrder(a.aspect).replace(/\b(N|S)?W\b/g, (w) => w.replace("W", "O")) : compassOrder(a.aspect))}`, a.band && list2(a.band)].filter(Boolean).join(", ");
         const what = [a.what && `${sp(a.what)}${extra ? ` (${extra})` : ""}`, a.signs && a.signs.length && `${a.what ? `${sp("also")} ` : ""}${a.signs.map(sp).join(", ")}`].filter(Boolean).join("; ");
         return `<li class="${a.seen ? "av" : ""}"><b>${esc(when(m.date) || "")}</b>, ${uKm(km, 0)} away${m.title ? `: ${esc(m.title)}` : ""}${what ? `<br>${what}` : ""}${m.text ? `<br><span class="sk-note">${esc(m.text.slice(0, 220))}${m.text.length > 220 ? "…" : ""}</span>` : ""}
           ${m.id ? `<br><a href="https://avalanche.ca/mountain-information-network/submissions/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">Full report</a>` : ""}</li>`;
@@ -2546,6 +2547,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return w;
   }
   const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  // A rider report's aspects in compass order, as the bulletin's problems are ("N NE E NW W SW SE" from the report's
+  // own order, Skiing bug hunt 2026-12-22, N19's rider-report half).
+  function compassOrder(x) { const t = String(x).split(/\s+/).filter(Boolean); return t.every((y) => COMPASS.includes(y)) ? COMPASS.filter((y) => t.includes(y)).join(" ") : String(x); }
   // Avalanche weather: the weather signs the avalanche courses teach (and Avalanche Canada's forecasts watch): lots of
   // new snow, wind moving snow onto the slopes facing away from it, rain on snow and warming. From the same
   // Open-Meteo forecast, at the height asked for (the route's top, or the alpine for the Avalanche card).
@@ -3164,6 +3168,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     selected = null; selToken++; $("skDetail").hidden = true; hoverLayer.clearLayers(); pinLayer.clearLayers(); stopFly();
     drawSki(); renderList(); renderForecast(); renderSkiKey();
   }
+  // Parks Canada's own terrain classes put on routes already drawn (rogers.js reads its areas file after them, Skiing bug
+  // hunt 2026-12-22): the lines, the list and an open card of one of those routes show it instead of the estimate.
+  window.addEventListener("tf:ski-ates", (e) => {
+    if (sport !== "ski" || !ski) return;
+    const got = (e.detail && e.detail.routes) || [];
+    // An open card of one of them is drawn again with the lines and list (select redraws them); before: drawn right after.
+    if (selected && !$("skDetail").hidden && (selGroup || [selected]).some((x) => got.includes(x))) select(selected, false);
+    else if (!(e.detail && e.detail.before)) { drawSki(); renderList(); }
+  });
   function select(it, fly) {
     if (spot) closeSpot();
     // A place's pieces (a list or search entry) or a tapped piece: the card is for the one line the piece is on, its
@@ -7256,6 +7269,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     layerOn: (k) => sport === "ski" && shown.has(k),   // sled-zones.js
     sledOn: () => sport === "ski" && shown.has("snowmobile"),   // index.html: the plain forest roads with the snowmobile trails
     hutPhotosOf: hutPhotos,   // the phone test reads it (wrong photos by name, 2026-12-06)
+    compassOrder,   // the phone test reads it (riders' aspects out of compass order, Skiing bug hunt 2026-12-22)
     // index.html's Saved tab (Skiing): the saved tours.
     tours: () => {
       if (sport !== "ski") setSport("ski");
