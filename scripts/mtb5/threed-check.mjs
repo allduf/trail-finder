@@ -537,6 +537,8 @@ export async function pass5ThreeDCheck(h) {
         await page.waitForFunction(() => !document.getElementById("detail").hidden, null, { timeout: 15_000 }).catch(() => { throw new Error("a tap on the trail opened no card"); });
         await wait(1500);
         inView(await where(page), "");
+        const z = await page.evaluate(() => window.tfLeaflet.getZoom());
+        if (z < 15) throw new Error(`the tap zoomed the map out (15 to ${z}): the trail fits above its card as it was`);
       }, 0);
       await p.ctx.close();
     }
@@ -551,7 +553,8 @@ export async function pass5ThreeDCheck(h) {
         await page.waitForFunction(() => window.tfNav && window.tfNav.ways().length > 0 && window.tfNative, null, { timeout: 25_000 }).catch(() => { throw new Error("the made-up trail isn't on the map"); });
         await page.locator("#btn3d").first().click({ timeout: 8000 });
         await page.waitForFunction(() => window.__tm && window.__tm.opens.some((o) => o.under), null, { timeout: 15_000 }).catch(() => { throw new Error("the phone's own map didn't open under the page"); });
-        for (const [turn, tilt] of [[150, 60], [-70, 65], [0, 0]]) {
+        // (half-way round: the flat map under it, north up, has the trail in its own middle already)
+        for (const [turn, tilt] of [[150, 60], [-70, 65], [180, 0], [0, 0]]) {
           // The phone's map as a person left it (turned, tilted), then their tap on the trail, low on the screen.
           await page.evaluate(([MID, turn, tilt]) => window.__tm.fire("moved", { lat: MID[0], lon: MID[1], zoom: 14, bearing: turn, pitch: tilt }), [MID, turn, tilt]);
           await wait(1200);
@@ -562,6 +565,7 @@ export async function pass5ThreeDCheck(h) {
           const on = ` on the phone's map turned ${turn}° and tilted ${tilt}°`;
           if (!cam) throw new Error(`the phone's map wasn't moved to the picked trail${on}`);
           inView(await where(page, { ...cam, turn, tilt }), on);
+          if (cam.zoom !== 14) throw new Error(`the tap changed the zoom${on} (14 to ${cam.zoom}): the trail fits above its card as it was`);
           // (the card closed and the sheet back down, so the next tap low on the screen is on the map again)
           await page.evaluate(() => { const b = document.getElementById("detailBack"); if (b && !document.getElementById("detail").hidden) b.click(); if (window.tfSnapTo) window.tfSnapTo("peek"); });
           await wait(600);
