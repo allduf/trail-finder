@@ -63,7 +63,7 @@
   // Words that belong to any ride: they ask for nothing more.
   const PLAIN = new Set(("i i'd i'll i'm we us me my our want wants wanna would like love need looking look find show give plan make suggest propose take go going get do ride rides riding rider ridden drive road roads route routes trail trails track tracks fsr fsrs forest service forestry logging dirt gravel backroad backroads offroad off back country backcountry adv adventure moto motorcycle bike bikes dual sport dualsport trip day days today tomorrow weekend afternoon morning evening this next loop loops out round with and or on in at to the a an of for from some any all lots lot more most mostly not no too very really that which where what how who there here it is are be can could you please somewhere something anywhere nice good great best cool fun epic awesome amazing beautiful big long short few km kms kilometers kilometres hour hours h hr hrs min mins half full about around near nearby close within less under than up top mountain mountains way twisty curvy spot spots place places area areas gas fuel stop stops see " +
     "je j'aimerais j'veux veux voudrais voudrait aimerais aimerait cherche trouve trouver montre faire rouler route routes chemin chemins forestier forestiers forestière forestières piste pistes gravier terre balade randonnée tour boucle une un des de du la le les l' d' avec et ou sur dans en au aux par pour près pres proche autour moi nous mon ma mes belle beau belles beaux bonne bon grande grand quelque part où ou qui il y a heures heure journée jour demain aujourd'hui fin semaine plus moins très tres haut montagne montagnes").split(/\s+/));
-  const PLACE_AT = /(?:^|[\s,])(near|nearby|around|close to|not far from|outside(?: of)?|from|starting (?:in|at|from)|in|at|by|to|north of|south of|east of|west of|près de|pres de|proche de|autour de|aux alentours de|à partir de|depuis|dans le coin de|à|au|de|d')\s*(?:the |l'|la |le |les )?([\p{L}][\p{L}0-9'’.-]*(?:[ ][\p{L}][\p{L}0-9'’.-]*){0,4})/giu;
+  const PLACE_AT = /(?:^|[\s,])(near|nearby|around|close to|not far from|outside(?: of)?|from|starting (?:in|at|from)|in|at|by|north of|south of|east of|west of|près de|pres de|proche de|autour de|aux alentours de|à partir de|depuis|dans le coin de|à|au|de|d')\s*(?:the |l'|la |le |les )?([\p{L}][\p{L}0-9'’.-]*(?:[ ][\p{L}][\p{L}0-9'’.-]*){0,4})/giu;
   const RIDE_AB = /(?:^|[\s,])(?:from |de )?([\p{L}'’.-]+(?: [\p{L}'’.-]+){0,3}) (?:to|via|à|jusqu'à) ([\p{L}][\p{L}'’.-]+(?: [\p{L}'’.-]+){0,3})/iu;
 
   // Regions riders name that the place search doesn't know: their middle, how far around it to look (km), and for one with
@@ -94,6 +94,8 @@
     cut(new RegExp(`(?:\\b(?:within|less than|under)|moins de|à moins de)?\\s*${N}\\s*-?\\s*${KM}\\s*(?:of|from|de|away)(?![\\p{L}])`, "giu"), (x, n, u) => { o.away = kmOf(n, u); return " near"; });
     cut(new RegExp(`(?:\\bwithin|dans un rayon de)\\s*${N}\\s*${KM}`, "giu"), (x, n, u) => { o.away = kmOf(n, u); });
     cut(new RegExp(`(?<![\\d.,])${N}\\s*-?\\s*${KM}`, "giu"), (x, n, u) => { o.km = kmOf(n, u); });
+    // "within 30 min of Hope", "à moins de 2 h de Québec": how far out, not how long a ride (about 40 km in a straight line an hour).
+    cut(new RegExp(`(?:\\b(?:within|less than|under|about)|à moins de|moins de|à)?\\s*${N}\\s*-?\\s*(h|hrs?|hours?|heures?|mins?|minutes?)\\s*(?:of|from|de|away)(?![\\p{L}])(?!\\s+(?:route|ride|riding|sortie))`, "giu"), (x, n, u) => { o.away = Math.max(15, num(n) / (/^m/i.test(u) ? 60 : 1) * 40); return " near"; });
     cut(/\b(\d+)\s*h\s*([0-5]\d)\b/giu, (x, a, b) => { o.hours = +a + +b / 60; });
     cut(/\b(\d+(?:[.,]\d+)?)\s*-?\s*(?:h|hr|hrs|hours?|heures?)(?![\p{L}])/giu, (x, n) => { o.hours = num(n); });
     cut(/\b(\d+)\s*-?\s*min(?:s|utes?)?(?![\p{L}])/giu, (x, n) => { o.hours += +n / 60; });
@@ -103,6 +105,7 @@
     // A place's own name keeps its words. In order: a region ("on Vancouver Island"), a name in capitals after near, in,
     // on, to... ("near Lake Louise", "to Whistler", "near 100 Mile House", "near Big White"), a feature's name in capitals
     // ("Rogers Pass"), and typed small after near or from ("near lost lake").
+    const DATE = "(?:I|Today|Tomorrow|Christmas|Spring|Summer|Fall|Winter|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)days?|January|February|March|April|May|June|July|August|September|October|November|December|Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche|Janvier|Février|Mars|Avril|Mai|Juin|Juillet|Août|Septembre|Octobre|Novembre|Décembre)";
     const keep = [];
     const hold = (at, t) => { if (!keep.some(([a, b]) => at < b && at + t.length > a)) keep.push([at, at + t.length, t]); };
     for (const g of REGIONS) { const x = s.match(g[g.length - 1]); if (x) hold(x.index, x[0]); }
@@ -110,7 +113,7 @@
     const CAP = "\\p{Lu}[\\p{L}'.-]*", FEAT = "(?:lakes?|pass|ridge|river|creek|falls|peak|mountain|glacier|col|hot springs?)";
     if (!title) {
       for (const x of s.matchAll(new RegExp(`(?:^|[\\s,])(?:[Nn]ear|[Aa]round|[Oo]utside(?: of)?|[Cc]lose to|[Ff]rom|[Ii]n|[Oo]n|[Aa]t|[Bb]y|[Tt]o|[Oo]f|[Tt]oward|[Pp]r[eè]s de|[Aa]utour de|[Dd]epuis|[Vv]ers|[Àà]|[Dd]e|[Dd]u|[Ss]ur|[Dd]ans) (?:the |le |la |les |l')?((?:\\d+ )?${CAP}(?: (?:(?:of|the|la|le|les|de|du|des|à|aux) )*(?:${CAP}|\\d+))*)`, "gu"))) {
-        const t = x[1].replace(/ (?:I|Today|Tomorrow|Saturday|Sunday)$/, ""); if (/^(?:I|FSRs?|ADV|Today|Tomorrow)$/.test(t)) continue;
+        const t = x[1].replace(new RegExp(`(?: ${DATE})+(?: \\d+)?$`), ""); if (new RegExp(`^(?:FSRs?|ADV|${DATE})(?: \\d+)?$`).test(t)) continue;
         hold(x.index + x[0].lastIndexOf(x[1]), t);
       }
       for (const x of s.matchAll(new RegExp(`(?<=[\\p{Ll},.] )((?:${CAP}\\s+){1,3}(?:Lakes?|Pass|Ridge|River|Creek|Falls|Peak|Mountain|Glacier|Springs?)|(?:Lake|Mount|Mt|River|Lac|Mont|Col|Rivière|Chutes?)[ -](?:(?:de|du|des|à|la|aux|of|the) )*${CAP})(?![\\p{L}])`, "gu"))) hold(x.index, x[1]);
@@ -126,7 +129,8 @@
     cut(new RegExp(`(?<![\\p{L}])${PRE}(?:the )?(?:alpine\\s*(?:or|and|\\/|,|&)\\s*(?:the )?sub-? ?alpine|sub-? ?alpine\\s*(?:or|and|\\/|,|&)\\s*(?:the )?alpine|(?:sub-?)?alpine? (?:ou|et) (?:sub-?)?alpine?)(?![\\p{L}])`, "giu"), (x, i, all) => { add("high", all.slice(0, i)); });
     // "not in the alpine", "without rough roads", "sans montée": asked not to have it.
     function add(k, before) {
-      const l = /(?<![\p{L}])(?:no|not|without|avoid(?:ing)?|sans|pas|éviter|evite[rz]?|évite[rz]?|except)\s+(?:(?!and|but|or|et|mais|ou)[\p{L}']+\s+){0,2}$/iu.test(before) ? o.not : o.want;
+      // It carries on over "or" ("without rough or steep roads"); "not far from a lake" and "not only" don't refuse anything.
+      const l = /(?<![\p{L}])(?:no|not(?!\s+(?:too\s+|very\s+)?(?:far|only|just))|without|avoid(?:ing)?|sans|pas(?!\s+(?:trop\s+)?(?:loin|seulement|juste))|éviter|evite[rz]?|évite[rz]?|except)\s+(?:(?!and|but|et|mais|with|avec)[\p{L}']+\s+){0,3}$/iu.test(before.replace(/ {2,},/g, " x")) ? o.not : o.want;
       if (!l.includes(k)) l.push(k);
     }
     for (const k of ["fall", "sub", "alp", "ridge", "hot", "ice", "high", "view", "pass", "lake", "water", "open", "climb", "camp", "easy", "rough"]) {
@@ -142,8 +146,13 @@
     else for (const x of s.matchAll(PLACE_AT)) {
       let t = x[2].split(/\s+(?:with|and|or|for|on|in|that|to|where|avec|et|ou|pour|sur|dans|qui|today|tomorrow|this|next|demain|aujourd'hui)(?=\s|$)/i)[0];
       t = real(t);
-      if (/^to$/i.test(x[1]) && !/(?:ride|trip|road|go|going|up|head|heading)\s*$/i.test(s.slice(0, x.index + 1).trim())) continue;
       if (t.length >= 3) o.place = t;
+    }
+    // "ride to whistler with big views": only when nothing else named a place.
+    if (!o.place) {
+      const x = s.match(/(?:ride|trip|road|go|going|up|head|heading|out)\s+to\s+([\p{L}][\p{L}'.-]*(?: [\p{L}][\p{L}'.-]*){0,3})/iu);
+      const t = x ? real(x[1].split(/\s+(?:with|and|or|for|on|in|that|to|where|near|around|from|avec|today|tomorrow|this|next)(?=\s|$)/i)[0]) : "";
+      if (t.length >= 3 && !/^(?:explore|see|do|find|enjoy|discover|visit|check|look|camp|swim|try|take|get|reach)(?!\p{L})/iu.test(t)) o.place = t;
     }
     // From one place to another: a ride to plan, not one to look for.
     const ab = o.clean.match(RIDE_AB), a1 = ab && real(ab[1]), b1 = ab && real(ab[2]);
@@ -152,7 +161,7 @@
     o.left = o.clean.toLowerCase().split(/[^\p{L}']+/u).filter((w) => w.length > 2 && !PLAIN.has(w) && !inPlace.has(w));
     // Gas, a campsite, a hot spring or "easy" by itself isn't a kind of road: the usual answers know those better.
     if (!o.want.some((k) => !/^(?:camp|hot|easy|rough|climb)$/.test(k))) return null;
-    if (/^(?:lakes?|rivers?|mount|mt|lac|mont|col|pass|creek|falls)\s+(?:of|on|de|du|des|à|\p{Lu})/iu.test(q.trim()) && !/(?<![\p{L}])(?:with|near|ride|road|avec|près)(?![\p{L}])/iu.test(q)) return null;   // "Lake of the Woods"
+    if (/^(?:lakes?|rivers?|mount|mt|lac|mont|col|pass|creek|falls)\s+(?:of|on|de|du|des|à)(?![\p{L}])/iu.test(q.trim()) && !/(?<![\p{L}])(?:with|near|ride|road|avec|près)(?![\p{L}])/iu.test(q)) return null;   // "Lake of the Woods"
     // A place's own name ("Duffey Lake Road", "Flute Ridge"): a word nobody knows, and nothing that describes.
     if (o.want.length === 1 && !o.not.length && o.left.length && !o.place && !/(?<![\p{L}])(?:with|near|along|over|on|to|by|a|an|the|ride|some|somewhere|avec|sur|une?|des|le long|près)(?![\p{L}])/iu.test(q)) return null;
     return o;
@@ -252,6 +261,7 @@
 
   // ask: read()'s answer; at: { c, name, you, mid }. true when it answered (also when nothing fits).
   async function find(ask, at, stale) {
+    next = null;
     const my = ++seq, off = () => my !== seq || (stale && stale());
     let R = at.region ? at.R : ask.away || (ask.hours ? Math.max(30, Math.min(220, ask.hours * 20)) : ask.km ? Math.max(20, Math.min(220, ask.km / 2.6)) : 110), wider = 0;
     // A region named: its roads, and the ride starts where you are when that is within a day's ride (400 km).
@@ -373,7 +383,7 @@
       if (b.dataset.plan) return plan(shownNow()[+b.dataset.plan]);
       if (b.dataset.see) { const x = shownNow()[+b.dataset.see]; map.fitBounds(L.latLngBounds(lineOf(x.r)).pad(.25)); return; }
       if (b.dataset.f === "again") return window.tfAsk && window.tfAsk.open(st.ask.q);
-      if (b.dataset.f === "more") { st.page = (st.page + 1) * PER < live().length ? st.page + 1 : 0; show(); }
+      if (b.dataset.f === "more") { st.page = (st.page + 1) * PER < live().length ? st.page + 1 : 0; next = null; show(); }
     });
     return el;
   }
@@ -415,7 +425,7 @@
     if (xs.length) map.fitBounds(L.latLngBounds(xs.flatMap((x) => lineOf(x.r))).pad(.12));
     const el = card();
     if (H.showCard) H.showCard(el);
-    const same = () => st === s && s.page === page && s.my === seq && !el.hidden;
+    const same = () => st === s && s.page === page && !el.hidden;
     const again = () => { if (same()) { render(); draw(); } };
     (async () => {
       await s.timed; if (!same()) return;
@@ -458,7 +468,7 @@
     H.planAsk({ pts, loop: !!f, style: "dirt" });
   }
   function hide() { const el = $("mtFind"); if (el) el.hidden = true; layer.remove(); }
-  function close() { seq++; hide(); layer.clearLayers(); st = null; }
+  function close() { seq++; next = null; hide(); layer.clearLayers(); st = null; }
   window.addEventListener("tf:sport", () => { if (!document.body.classList.contains("sport-moto") && st) hide(); });
 
   window.tfMotoFind = { plain: (t) => String(t || "").toLowerCase().split(/\s+/).every((w) => PLAIN.has(w)), read, merge, regionOf, find, show, close, score, WANT, state: () => st };

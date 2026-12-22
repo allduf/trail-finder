@@ -14,14 +14,18 @@ export async function motoFindCheck(page) {
       "gravel road beside a lake from Lillooet": "lake@Lillooet", "somewhere above treeline within 80 km of Revelstoke": "alp@Revelstoke",
       "Je veux rouler une piste sur une crête avec une belle vue près de Chicoutimi": "ridge,view@Chicoutimi",
       "views near Lac La Hache": "view@Lac La Hache", "alpine ride near 100 Mile House": "alp@100 Mile House", "Views near Big White": "view@Big White", "ridge road on Vancouver Island": "ridge@Vancouver Island", "a ride to Whistler with views": "view@Whistler",
+      "Ridge road near Pemberton on Saturday": "ridge@Pemberton", "Alpine ride near Hope in August": "alp@Hope", "i want to explore near squamish with views": "view@squamish", "Lake views around Whistler": "lake,view@Whistler", "ridge road not far from a lake": "lake,ridge",
       // asked not to have it
+      "Alpine ridge without rough or steep roads": "alp,ridge-climb,rough",
       "ridge ride not in the alpine": "ridge-alp", "ridge road, no camping": "ridge-camp", "crête alpine sans montée près de Québec": "alp,ridge-climb@Québec",
       // names and the other questions keep their own answers
       "Dirt route under 300 km near Kamloops": "", "Whistler to Lillooet and back, paved": "", "Duffey Lake": "", "Gas and camping near Lillooet": "", "High Line Road": "", "Lake of the Woods": "", "3-day dirt trip from Kamloops": "",
     };
-    const wrong = Object.entries(reads).map(([q, w]) => { const x = F.read(q), g = x ? x.want.slice().sort().join() + (x.not.length ? "-" + x.not.join() : "") + (x.place ? "@" + x.place : "") : ""; return g === w ? "" : `"${q}" read as "${g}", expected "${w}"`; }).filter(Boolean);
+    const wrong = Object.entries(reads).map(([q, w]) => { const x = F.read(q), g = x ? x.want.slice().sort().join() + (x.not.length ? "-" + x.not.slice().sort().join() : "") + (x.place ? "@" + x.place : "") : ""; return g === w ? "" : `"${q}" read as "${g}", expected "${w}"`; }).filter(Boolean);
     const mi = F.read("ridge ride 50 miles from Kamloops"), big = F.read("ridge ride 1,000 km, 90 minutes");
     if (!mi || Math.round(mi.away) !== 80 || !big || big.km !== 1000 || big.hours !== 1.5) wrong.push(`miles, thousands or minutes: ${JSON.stringify([mi && mi.away, big && big.km, big && big.hours])}`);
+    const hr = F.read("Alpine ridge within 30 min of Hope");
+    if (!hr || hr.hours || !hr.away || hr.place !== "Hope") wrong.push(`"within 30 min of Hope" is how far, not how long: ${JSON.stringify(hr && [hr.hours, hr.away, hr.place])}`);
     const T = window.tfToday, c0 = window.tfLeaflet.getCenter(), S = [c0.lat, c0.lng];
     const keep = { fetch: window.fetch, timesTo: t.timesTo, wayTo: t.wayTo, checkLoop: t.checkLoop, planAsk: t.planAsk, you: T && T.you }, planned = [];
     const enc = (pts) => {
