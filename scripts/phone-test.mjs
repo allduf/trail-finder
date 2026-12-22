@@ -8139,6 +8139,54 @@ async function switchSweepCheck() {
     console.log(`${problems.length ? "✗" : "✓"} ${NAMES[sport] || sport}: ${step}${problems.length ? "\n    " + problems.slice(0, 4).join("\n    ") : ""}`);
   }
 }
+// Skiing bug hunt N10 (2026-12-22): the location dot sat over the pins, so a 4-webcam count pin at Brohm Ridge and a hut
+// pin under it couldn't be read. Pins go over the dot: on the flat map a pin on your spot is what a tap there finds, and
+// on the web 3D map every other marker stacks above the dot (the phones' native 3D draws its own dot).
+async function pinsOverDotCheck() {
+  const step = "Pins sit over the location dot, on the flat map and the 3D map";
+  const problems = [];
+  for (const sport of ["mtb", "ski"]) {
+    const p = await phone(PHONE), { page } = p;
+    try {
+      await p.ctx.addInitScript((sp) => { try { if (sessionStorage.getItem("pd")) return; sessionStorage.setItem("pd", "1"); localStorage.setItem("tf:sport", JSON.stringify(sp)); localStorage.setItem("sb-test-auth-token", "{}"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} }, sport);
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      if (sport === "mtb") {
+        await page.waitForFunction(() => window.tfLeaflet && document.querySelector(".leaflet-marker-icon.tf-you") && !document.querySelector(".is3d"), null, { timeout: 30_000 });
+        const r = await page.evaluate(async () => {
+          const map = window.tfLeaflet, dot = document.querySelector(".leaflet-marker-icon.tf-you"), c = map.getContainer().getBoundingClientRect(), b = dot.getBoundingClientRect();
+          const x = b.left + b.width / 2, y = b.top + b.height / 2;
+          // A marker pin, and a pin in the shared pin canvas's pane (tfPins, line-icons.js: most sports' pins), on your spot.
+          // (Not the app's pin class: pin-spread.js would move it beside a real pin there.)
+          const at = map.containerPointToLatLng([x - c.left, y - c.top]), out = [];
+          const m = L.marker(at, { icon: L.divIcon({ className: "tf-test-pin", html: "<b style='display:block;width:34px;height:34px'></b>", iconSize: [34, 34], iconAnchor: [17, 17] }) }).addTo(map);
+          await new Promise((f) => setTimeout(f, 50));
+          let top = document.elementFromPoint(x, y);
+          if (!(top && top.closest(".tf-test-pin"))) out.push(`a tap on a pin at your spot finds "${top ? top.className : "nothing"}"`);
+          m.remove();
+          if (!map.getPane("tfPins")) map.createPane("tfPins").style.zIndex = 450;
+          const d = L.DomUtil.create("div", "tf-test-pin", map.getPane("tfPins"));
+          d.style.cssText = "position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:auto"; L.DomUtil.setPosition(d, map.latLngToLayerPoint(at));
+          top = document.elementFromPoint(x, y);
+          if (!(top && top.closest(".tf-test-pin"))) out.push(`a tap on a canvas pin at your spot finds "${top ? top.className : "nothing"}"`);
+          d.remove();
+          return out.join("; ");
+        });
+        if (r) problems.push("flat map: " + r);
+      } else {
+        await page.waitForFunction(() => document.querySelector("#map3d .maplibregl-marker.tf-you") && document.querySelector("#map3d .maplibregl-marker:not(.tf-you)"), null, { timeout: 45_000 });
+        const r = await page.evaluate(() => {
+          const z = (el) => { const v = getComputedStyle(el).zIndex; return v === "auto" ? 0 : +v; }, dz = z(document.querySelector("#map3d .maplibregl-marker.tf-you"));
+          const under = [...document.querySelectorAll("#map3d .maplibregl-marker:not(.tf-you)")].filter((m) => z(m) <= dz);
+          return under.length ? `${under.length} markers stack no higher than the dot (${String(under[0].className).slice(0, 60)})` : "";
+        });
+        if (r) problems.push("Skiing 3D map: " + r);
+      }
+    } catch (e) { problems.push(`${sport}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
+    finally { await p.ctx.close(); }
+  }
+  results.push({ sport: "app", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // The layers a ground colour turned off come back, even when the colour went off some other way or the page closed in
 // between (alex 2026-12-18, computer 3D Skiing: "I activated that feature and when i turned it of all the close area
 // desapeared", New snow and rain on then off; the Snowmobile tile stayed off). A list kept with no ground colour on was
@@ -8979,6 +9027,7 @@ await huntZoneHolesCheck().catch((e) => results.push({ sport: "app", step: "Hunt
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await japanPinsCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await switchSweepCheck().catch((e) => results.push({ sport: "app", step: "Every Layers switch on then off leaves the others as they were", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await pinsOverDotCheck().catch((e) => results.push({ sport: "app", step: "Pins sit over the location dot, on the flat map and the 3D map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await quietBackCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures come back after a ground colour goes off, also when the page closed in between", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await closureTopCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures: the Mount Brew closure's red is drawn over the Brew watershed, on the flat and 3D maps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

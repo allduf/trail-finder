@@ -96,7 +96,8 @@
   L.Marker.include({
     getPane(name) {
       const p = layerPane.call(this, name), map = this._map;
-      if (!p || !map || !map._rotatePane || p.parentNode !== map._rotatePane) return p;
+      // tfTurn: a round marker that may turn with its pane (the location dot, index.html: it sits under the pin canvas)
+      if (!p || !map || !map._rotatePane || p.parentNode !== map._rotatePane || this.options.tfTurn) return p;
       const twin = (name ? this.options[name] || name : this.options.pane) + "Pins";
       if (!map.getPane(twin)) {
         const t = createPane.call(map, twin, map._norotatePane);
