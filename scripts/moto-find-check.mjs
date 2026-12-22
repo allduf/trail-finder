@@ -93,6 +93,22 @@ export async function motoFindCheck(page) {
       for (const [q, x, w] of [["ride to an old mine", { on: { mine: "Old Mine" } }, /Old mine/], ["gravel along the ocean", { se: 4, wa: 4 }, /Beside the sea/], ["remote road with no traffic", { rm: 40 }, /Far from towns/], ["gravel road with ocean view", { sv: 3 }, /sea in sight/], ["dirt road with a nice view", { sv: 3, dn: 300 }, /Wide view/], ["somewhere high up", { el: [500, 760] }, /higher roads around here/]]) {
         const g = await first(q, x); if (!/^The One/.test(g) || !w.test(g)) wrong.push(`"${q}" should list the road that has it first, and say so: ${g}`);
       }
+      // "Highest road in BC" reads the squares with the highest roads, not all of the province's (2026-12-22: 2.4 to 2.7 s on the
+      // live site, over the 2 s limit), and still names the highest one, however far.
+      const bc = {}, hi = {}, got = [], bcAt = F.regionOf("British Columbia", "British Columbia"), mocked = window.fetch;
+      for (let a = 51; a < 57; a++) for (let o = -125; o < -120; o++) { bc[`${a}_${o}`] = 1; hi[`${a}_${o}`] = 900 + 40 * (a - 51) * 5 + 40 * (o + 125); }
+      window.fetch = (u, ...a) => {
+        const k = (String(u).match(/moto-views\/(-?\d+_-?\d+)\.json/) || [])[1];
+        if (/moto-views\/index/.test(String(u))) return js({ v: 2, built: "2026-12-20T00:00:00Z", cells: bc, hi });
+        if (!k) return mocked(u, ...a);
+        got.push(k); if (k === "56_-122") return Promise.resolve(new Response("", { status: 503 }));   // one square that fails doesn't stop the answer
+        const [y, x] = k.split("_").map(Number);
+        return js({ v: 1, roads: hi[k] ? [road(`High ${hi[k]}`, 0, 0, { ...low, al: 3, su: 1, el: [hi[k] - 300, hi[k]], g: enc([[y + 0.5, x + 0.5], [y + 0.52, x + 0.52], [y + 0.54, x + 0.52]]) })] : [] });
+      };
+      F.fresh(); await F.find(F.read("highest road in BC"), { name: "British Columbia", ...bcAt }); F.show(); await wait(60);
+      const top = (el().querySelector(".mf-ride h4") || {}).textContent;
+      if (!/High 2060/.test(top || "")) wrong.push(`"highest road in BC" should list the highest one first: ${top}`);
+      if (got.length > 24) wrong.push(`"highest road in BC" read ${got.length} of 30 squares: only those with the highest roads are needed`);
       return { wrong, late, note, ms, cards, planned: planned.map((o) => ({ n: o.pts.length, loop: o.loop })), dlg: !!document.querySelector("dialog.ask-dlg[open]") };
     } finally {
       window.fetch = keep.fetch; Object.assign(t, { timesTo: keep.timesTo, wayTo: keep.wayTo, checkLoop: keep.checkLoop, planAsk: keep.planAsk });

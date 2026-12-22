@@ -344,6 +344,7 @@
     for (const k of not) if (has(k, r)) x *= EXTRA.test(k) ? .5 : .3;
     return (n ? Math.exp(t / n) : 1) * x * (r.ret ? .45 : 1) * (.9 + .1 * cap1(r.vw / 80));
   }
+  const FAR = 3000;   // km: any road of a province, from anywhere in it
   // box: only a province's own squares, the 60 nearest, and what came within 1.2 s.
   async function near(c, R, box, ms = 1200) {
     const j = await index(), k = Math.cos((c[0] * Math.PI) / 180), dl = R / 110.57, dn = R / (111.32 * k); let ks = [];
@@ -356,6 +357,29 @@
     const got = await Promise.all(ks.map((x) => { const p = cell(x).catch(() => { bad++; return []; }); return box ? late(p, ms).then((l) => { if (!l) bad++; return l || []; }) : p; }));
     if (ks.length && bad === ks.length) throw new Error("no data");
     return { roads: got.flat(), built: j.built, v: j.v };
+  }
+  // "Highest road in BC": the squares with the province's highest roads (the list of squares says how high each one goes),
+  // then only those where a road could still come before the first 12 (60 squares at most). null: a list that doesn't say,
+  // or a side, a length or a time asked too, which the highest squares may not have (near() reads the ones around instead).
+  async function highest(at, ask, ours, from) {
+    const j = await index(), hi = j.hi, b = at.box;
+    if (!hi || ask.left.length || ask.dir || ask.km || ask.hours || ask.away || ask.near) return null;
+    const ks = Object.keys(hi).filter((x) => { const [a, o] = x.split("_").map(Number); return a + 1 >= b[0] && a <= b[2] && o + 1 >= b[1] && o <= b[3]; }).sort((x, y) => hi[y] - hi[x]);
+    const top = ks.slice(0, 16), rest = ks.slice(16), end = Date.now() + 6000;
+    let ok = 0;   // a square that fails or is slow is left out, as near() does
+    const get = async (l) => (await Promise.all(l.map((x) => late(cell(x).catch(() => null), Math.max(0, end - Date.now())).then((r) => { if (r) ok++; return r || []; })))).flat();
+    let roads = await get(top);
+    // The province outlines decide what is inside: without them BC's box has some of Alberta's high roads.
+    for (let i = 0; H.provOf && !H.provOf(50, -100) && i < 40; i++) await new Promise((ok) => setTimeout(ok, 50));
+    roads = roads.filter(ours);
+    if (rest.length) {
+      const peak = Math.max(1, ...roads.map((r) => r.el[1])), last = (pick(roads, at.c, FAR, ask, from, true, at.mid)[11] || { v: 0 }).v;
+      // (few high roads or wide views: pick() goes by the highest there are, so more of them are read)
+      const few = ["high", "view"].some((k) => ask.want.includes(k) && roads.filter((r) => has(k, r)).length < 3);
+      roads = roads.concat(await get(rest.filter((x) => few || (hi[x] / peak) ** 3 > last).slice(0, 44))).filter(ours);
+    }
+    if (ks.length && !ok) throw new Error("no data");
+    return { roads, built: j.built, v: j.v };
   }
   // While the words are being typed: the list of squares, the places and the roads around the rider, so the answer waits for less.
   function warm() {
@@ -416,11 +440,14 @@
     const y = at.region && H.you ? H.you() : null, from = !at.region ? at : y && kmB(y, at.c) < 400 ? { c: y, you: true } : null;
     let data;
     const all = at.prov && ask.top;   // the highest of a whole province: all of it at once, waited for on a slow signal, or it would name the wrong one
+    const inProv = (r) => { const l = lineOf(r), m = l[l.length >> 1]; return m[0] >= at.box[0] && m[0] <= at.box[2] && m[1] >= at.box[1] && m[1] <= at.box[3] && (!H.provOf || (H.provOf(m[0], m[1]) || at.prov) === at.prov); };
     if (all) R = 500;
-    try { data = await near(at.c, R, all && at.box, 6000); } catch (e) { return { err: navigator.onLine ? "load" : "signal" }; }
+    try {
+      data = all ? await highest(at, ask, inProv, from && from.c) : null;
+      if (data) R = FAR; else data = await near(at.c, R, all && at.box, 6000);
+    } catch (e) { return { err: navigator.onLine ? "load" : "signal" }; }
     if (off()) return null;
     // A province named: only its own roads. What the first version of the data doesn't measure is asked for in its nearest words.
-    const inProv = (r) => { const l = lineOf(r), m = l[l.length >> 1]; return m[0] >= at.box[0] && m[0] <= at.box[2] && m[1] >= at.box[1] && m[1] <= at.box[3] && (!H.provOf || (H.provOf(m[0], m[1]) || at.prov) === at.prov); };
     if (at.prov) data.roads = data.roads.filter(inProv);
     // "Vue sur le fleuve" up the river from Québec City: river there, not sea.
     if (/fleuve/i.test(ask.q) && at.c[1] < -71.3 && at.c[0] < 47) ask = { ...ask, want: [...new Set(ask.want.map((k) => ({ seav: "lakev", sea: "river" }[k] || k)))] };
