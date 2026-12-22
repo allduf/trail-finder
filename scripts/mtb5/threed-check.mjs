@@ -580,6 +580,21 @@ export async function pass5ThreeDCheck(h) {
         if (!/bottom of the trail \(700 m\)/.test(r.note)) throw new Error(`Go to trail on a climbing trail says "${r.note}"`);
         if (!r.href.includes(`destination=${G[6].toFixed(5)},${G[7].toFixed(5)}`)) throw new Error(`Go to trail on a climbing trail doesn't lead to its low end (${r.href.split("destination=")[1]})`);
       }, 0);
+      // alex 2026-12-22 ("I'm not seeing the arrow" on a climb the day before, then "add it to the arrow", and "Search and
+      // add arrows" on the card): a climbing trail with no one-way tag had no arrow on the map. It gets open arrows
+      // (white inside, the trail's colour round them) pointing up it: here from its last point to its first.
+      await step(p, "mtbhunt", "Pass 5: a climbing trail with no one-way tag has open arrows pointing up it", async () => {
+        await page.waitForFunction(() => document.querySelector(".oneway-arrow svg path[data-climb]"), null, { timeout: 15_000 }).catch(() => { throw new Error("no arrow on a climbing trail that has no one-way tag"); });
+        const r = await page.evaluate((G) => {
+          const m = window.tfLeaflet, a = m.latLngToContainerPoint([G[0], G[1]]), b = m.latLngToContainerPoint([G[6], G[7]]), up = [a.x - b.x, a.y - b.y];
+          const arrows = [...document.querySelectorAll(".oneway-arrow svg")].filter((s) => s.querySelector("path[data-climb]"));
+          const dots = arrows.map((s) => { const d = +(/rotate\((-?\d+)deg\)/.exec(s.getAttribute("style")) || [0, 0])[1] * Math.PI / 180; return Math.cos(d) * up[0] + Math.sin(d) * up[1]; });
+          const path = arrows[0].querySelector("path");
+          return { n: arrows.length, down: dots.filter((d) => d <= 0).length, fill: path.getAttribute("fill"), edge: path.getAttribute("stroke") };
+        }, G);
+        if (r.down) throw new Error(`${r.down} of ${r.n} arrows on a climbing trail point down it`);
+        if (r.fill !== "#ffffff" || !/^#[0-9a-f]{6}$/i.test(r.edge) || /^#f{6}$/i.test(r.edge)) throw new Error(`a climbing trail's arrow isn't open, white inside and the trail's colour round it (${r.fill}, ${r.edge})`);
+      }, 0);
       await p.ctx.close();
     }
     if (h.appStandIn && h.iosKeys) {
