@@ -141,14 +141,16 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   function declutter() {
     // Native 3D draws the chips with no room of their own (it lets pins overlap and leans on the page): give them pin-spread.js's
     // native room, so chips that just clear each other here don't touch there (Fable review, 2026-12-16).
+    // Its tilt known (tfNativeCam), native-pins.js chooses them itself, on its own tilted screen: all go to it.
     const nat = !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()), grow = nat ? 0.45 : 0;
+    const own = nat && !!(window.tfPinSpread && window.tfPinSpread.view && window.tfPinSpread.view());
     const all = [];
     pins.eachLayer((m) => { const el = m.getElement && m.getElement(); const s = el && el.firstElementChild; if (!s) return; s.classList.remove("jr-crowd"); const b = s.getBoundingClientRect(), dx = (b.width * grow) / 2, dy = (b.height * grow) / 2; all.push({ s, n: m.options.n || 0, r: { left: b.left - dx, right: b.right + dx, top: b.top - dy, bottom: b.bottom + dy, width: b.width } }); });
     all.sort((a, b) => b.n - a.n);
     const kept = [], gap = 4;
     for (const p of all) {
       if (!p.r.width) continue;
-      const hit = kept.some((k) => p.r.left < k.r.right + gap && k.r.left < p.r.right + gap && p.r.top < k.r.bottom + gap && k.r.top < p.r.bottom + gap);
+      const hit = !own && kept.some((k) => p.r.left < k.r.right + gap && k.r.left < p.r.right + gap && p.r.top < k.r.bottom + gap && k.r.top < p.r.bottom + gap);
       p.s.classList.toggle("jr-crowd", hit);
       if (!hit) kept.push(p);
     }

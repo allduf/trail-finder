@@ -167,6 +167,8 @@
     // group's pin opened that pin's card instead)
     for (const l of hits) l._tfSent = null;
     hits = []; paneHidden.clear();
+    // Native 3D's tilted, turned screen (pin-spread.js), when known: names are kept off the pins there, below.
+    const view = window.tfPinSpread && window.tfPinSpread.view ? window.tfPinSpread.view() : null, boxes = [];
     map.eachLayer((l) => {
       const circ = canvasPin(l);
       if (!circ && !tappable(l)) return;
@@ -182,7 +184,7 @@
       if (!near.contains(at)) return;
       // A pin the flat map hides because it would sit on another (slackcountry.js declutter: names around the Spearhead)
       // stays off here too: the phone map showed them all, as dark squares (alex 2026-11-30, "There is too many point").
-      if (l._icon && l._icon.querySelector(".sc-crowd, .jr-crowd")) return;   // and Japan resort chips hidden the same way (jp-resorts.js; Japan report N1)
+      if (!view && l._icon && l._icon.querySelector(".sc-crowd, .jr-crowd")) return;   // and Japan resort chips hidden the same way (jp-resorts.js; Japan report N1)
       const io = circ ? { html: o.tfPin } : o.icon.options || {}, h = io.html, html = (io.className || "") + " " + (h && h.outerHTML != null ? h.outerHTML : String(h || ""));
       const kind = KINDS.find((x) => x.re.test(html));
       // tfSub: what the pin is, from its own sport (Adventure moto's stops: "Gas station", moto.js), in the app's language.
@@ -250,10 +252,31 @@
         }
       }
       out.push({ type: "Feature", geometry: { type: "Point", coordinates: [Math.round(at.lng * 1e5) / 1e5, Math.round(at.lat * 1e5) / 1e5] }, properties: props });
+      if (view) {
+        const p = view.to(map.latLngToContainerPoint(at)), nm = el && el.querySelector(NAMES), d = p ? view.drawn(p.k) : 0;
+        const pin = nm || circ || !el ? null : el.querySelector(window.tfPinSel || ".tf-pin");
+        const w = nm ? nm.offsetWidth || 24 + 6 * nm.textContent.length : (circ && o.side) || (pin && pin.offsetWidth) || 30, h = nm ? nm.offsetHeight || 20 : (circ && o.side) || (pin && pin.offsetHeight) || 30;
+        // (as slackcountry.js and jp-resorts.js rank them: the open line, gates, the longer lines, the bigger resorts)
+        const rank = !nm ? 1e4 : nm.classList.contains("on") ? 99 : nm.classList.contains("sc-gate") ? 50 : 40 + Math.min(4, o.len ? o.len / 1000 : (o.n || 0) / 25);
+        boxes.push({ f: out[out.length - 1], l, name: !!nm, rank, p, w: w * d, h: h * d });
+      }
       hits.push(l);
       l._tfSent = at;   // where native 3D shows it: its Details finds it there, even if the flat map moved it since
     });
-    return JSON.stringify({ type: "FeatureCollection", features: out });
+    return JSON.stringify({ type: "FeatureCollection", features: view ? namesFit(out, boxes) : out });
+  }
+  // Names (slackcountry lines and gates, resorts) that would sit on a pin or on a bigger name on native 3D's tilted screen
+  // are left out until a closer zoom, as on the computer's 3D map (alex 2026-12-18, iPhone native 3D at Niseko: "Niseko
+  // Moiwa Ski Resort" on top of a pin). The flat map's own choice (declutter) was made for a view from straight above.
+  const NAMES = ".sc-pin, .sc-gate, .sc-resort, .jr-pin";
+  function namesFit(out, boxes) {
+    if (!boxes.some((b) => b.name)) return out;
+    const kept = boxes.filter((b) => !b.name && b.p), off = new Set(), GAP = 5;
+    for (const b of boxes.filter((x) => x.name).sort((x, y) => y.rank - x.rank)) {
+      if (b.p && (b.rank === 99 || !kept.some((k) => Math.abs(k.p.x - b.p.x) < (k.w + b.w) / 2 + GAP && Math.abs(k.p.y - b.p.y) < (k.h + b.h) / 2 + GAP))) { kept.push(b); continue; }
+      off.add(b.f); b.l._tfSent = null;
+    }
+    return off.size ? out.filter((f) => !off.has(f)) : out;
   }
 
   // Details on a pin's card: its own card here, as a tap on it would open it. The pin is found again by where it is
