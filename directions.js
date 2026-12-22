@@ -22,6 +22,14 @@
     { name: "Into The Mystic", c: [50.111, -123.045], r: 4000, dir: "climb", who: "alex, who rides it", note: "a climbing trail (Whistler)" },
     { name: "Upstream", c: [49.79, -123.099], r: 3000, dir: "climb", who: "alex, who rides it", note: "a climbing trail (Squamish)" },   // alex 2026-12-21: rides it as a climb
     // alex 2026-12-22 ("double check all the uphill trail"): the club's own page says one way, uphill; nothing on the map said so.
+    // alex 2026-12-22 ("add all", from the list of trails local sources describe as climbs but nothing marked as one).
+    { name: "Farside", c: [50.0818, -123.0363], r: 1500, dir: "climb", who: "WORCA", where: "worca.com, September 2026", note: "the climb of WORCA's Far Out and Flashback adaptive loop (Whistler)" },
+    { name: "Darwin's", c: [50.1156, -123.0029], r: 1500, dir: "climb", who: "WORCA", where: "worca.com, October 2023", note: "with Sirloin, a westside climbing route above Stonebridge (Whistler)" },
+    { name: "Sirloin", c: [50.1155, -122.9998], r: 1500, dir: "climb", who: "WORCA", where: "worca.com, October 2023", note: "with Darwin's, a westside climbing route above Stonebridge (Whistler)" },
+    { name: "Jack's", c: [49.776, -123.1199], r: 2500, dir: "climb", who: "Tourism Squamish", where: "exploresquamish.com", note: "used as a climb from Perth Road into Alice Lake Park, and also ridden down (Squamish)" },
+    { name: "Tamarack", c: [49.0404, -117.8034], r: 2500, dir: "climb", who: "the Kootenay Columbia Trails Society", where: "kccts.wildapricot.org", note: "the climb into the Malde Creek trails (Rossland)" },
+    { name: "Apex Trail", c: [49.9115, -119.4839], r: 1500, dir: "climb", who: "Tourism Kelowna", where: "tourismkelowna.com", note: "a climb with switchbacks on Knox Mountain (Kelowna)" },
+    { name: "Royal Assent", c: [50.1661, -119.2085], r: 2000, dir: "climb", who: "the Greater Vernon trail map", where: "trails.tourismvernon.com", note: "a climb to My Crowning Achievement and Upper Ed, with a descent over its last third (Vernon)" },
     { name: "Sunnyside Up", c: [50.9305, -118.1413], r: 1500, dir: "climb", who: "the Revelstoke Cycling Association", where: "bikerevelstoke.org", note: "a purpose-built climbing trail, one way uphill (Revelstoke)" },
     // Tagged one-way on OpenStreetMap but drawn bottom to top, so the tag reads as a climb: wrongWay drops the tag's way and
     // the slope points it (scripts/build-directions.mjs).
@@ -227,7 +235,8 @@
   }
   // Names that say it: "Ski Hill Climb", "Uptrack", "Paydirt (climb)", "Cypress East Climb Trail"; "Canadian Open DH",
   // "Soul Train Descent", "Down-Track". Not "Sunny Side Up", "Get Down", "Climb Connector ... Descend" (both words: no).
-  const UP_NAME = /\b(climb|climbing|ascent|uptrack|up ?track|up-track|uphill)\b/i, DOWN_NAME = /\b(dh|downhill|descent|down ?track|down-track)\b/i;
+  // "Going Up Trail" (Cranbrook; alex 2026-12-22, "add all").
+  const UP_NAME = /\b(climb|climbing|ascent|uptrack|up ?track|up-track|uphill|going up)\b/i, DOWN_NAME = /\b(dh|downhill|descent|down ?track|down-track)\b/i;
 
   // The direction from the trail's own tags and name (and the HAND list), without the nightly data. null: nothing says.
   function rules(t, geom) {
