@@ -8249,7 +8249,13 @@ async function hutParityCheck() {
       await page.waitForFunction(() => document.body.classList.contains("sport-ski") && window.tfSki && window.tfSeenOf, null, { timeout: 30_000 });
       await page.keyboard.press("Escape").catch(() => {});   // anything shown on a first open
       if (kind === "web") {
-        if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl())))) await page.locator("#btn3d").first().click({ timeout: 8000 });
+        // Skiing opens its 3D map by itself: a tap on 3D just after closed it again, and the 60 s wait below ran out (4 runs
+        // on 2026-12-21 and 22). The tap only if it doesn't come by itself, as in the Furano check above.
+        await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {});
+        if (!(await page.evaluate(() => !!document.querySelector(".is3d")))) {
+          await page.locator("#btn3d").first().click({ timeout: 8000 });
+          await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 });
+        }
         await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded() && !window.tf3dGl().isMoving(), null, { timeout: 60_000 });
         await wait(1500);
         // As a search: the flat map goes there, the 3D map flies after it; then it tilts by itself.
