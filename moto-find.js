@@ -41,7 +41,7 @@
     high: { w: 1.2, k: "hi", re: W("up high|high above|above the clouds|highest(?: roads?)?|somewhere high|to the (?:top|summit)|high(?! ?-?(?:way|line|street|school|quality|speed|clearance|land))|high (?:up|elevation|country|road|roads|altitude|mountain|mountains|places?)|mountain ?tops?|(?:the )?(?:highest|top) (?:road|roads|spot|spots)|summits?|(?:mountain )?peaks?|way up", "en altitude|au-dessus des nuages|(?:le |la |les )?plus haute?s?|sommets?|en hauteur|en haut(?: d'une montagne| des montagnes)?|haute?s?(?!-| saison)|très haut"),
       s: (r) => cap1((len(r, "al") + len(r, "su")) / 3), y: "Alpine or subalpine", n: "Not alpine or subalpine", v: (r) => fmtKm(Math.min(r.km, len(r, "al") + len(r, "su"))), has: (r) => len(r, "al") + len(r, "su") > 0 },
     view: { w: 1.2, k: "vk", re: W("(?:mountain )?views?(?: ?points?)?(?: of (?:the )?(?:mountains?|peaks|valley|rockies))?|sunsets?|sunrises?|vistas?|scenery|scenic|panoram(?:a|as|ic)|lookouts?|see (?:forever|everything|for miles|far)", "vues?(?: (?:sur|de|des) (?:les |la )?(?:montagnes?|vallée))?|couchers? de soleil|panoramas?|panoramiques?|paysages?|points? de vue|belvédères?|belvederes?"),
-      s: (r) => cap1((r.vw - 20) / 50) * (.2 + .8 * cap1((r.dn || 0) / 600)), y: "Wide view", n: "Little view", v: (r) => (r.vk ? fmtKm(r.vk) : ""), has: (r) => r.vk || r.vw >= 45 },
+      s: (r) => Math.max(cap1((r.vw - 20) / 50) * (.2 + .8 * cap1((r.dn || 0) / 600)), cap1(len(r, "sv") / 2) * (.4 + .4 * cap1((r.dn || 0) / 300))), y: "Wide view", n: "Little view", v: (r) => (r.vk || r.sv ? fmtKm(r.vk || r.sv) : ""), has: (r) => r.vk || r.vw >= 45 || len(r, "sv") >= 1 },   // (the sea in sight is one)
     ice: { w: 1, k: "ic", re: W("glaciers?|ice ?fields?", "glaciers?|champs? de glace"),
       s: (r) => cap1(len(r, "ic") / 2), y: "Glaciers in sight", n: "No glacier in sight", v: (r) => fmtKm(r.ic) },
     lake: { w: 1.1, k: "lk", re: W("lake(?:s|side|shore|front)?(?: road)?", "lacs?|bord du lac"),
@@ -112,7 +112,7 @@
     ["sea[- ]to[- ]sky(?: corridor)?", "Sea to Sky", 50.1, -122.9, 80], ["vancouver island|île de vancouver", "Vancouver Island", 49.5, -125.6, 240, [[48.6, -124, 60], [49.1, -124.3, 35], [49.2, -125, 75], [49.9, -126, 75], [50.4, -127.2, 70]]], ["sunshine coast", "the Sunshine Coast", 49.7, -123.9, 48], ["fraser valley", "the Fraser Valley", 49.3, -121.9, 70],
     ["similkameen", "the Similkameen", 49.3, -120.3, 70], ["monashees?", "the Monashees", 50.4, -118.4, 100], ["selkirks?", "the Selkirks", 50.6, -117.3, 110], ["purcells?", "the Purcells", 50.1, -116.4, 100],
     ["kananaskis(?: country)?", "Kananaskis", 50.7, -115.1, 70], ["crowsnest(?: pass)?", "Crowsnest Pass", 49.6, -114.5, 60], ["gasp[eé](?:sie)?(?: peninsula)?", "Gaspésie", 48.8, -65.7, 140, [[49, -65, 70], [48.6, -66.2, 60], [48.5, -67.2, 45]]], ["laurentians?|laurentides", "Laurentides", 46.3, -74.6, 90],
-    ["charlevoix", "Charlevoix", 47.7, -70.6, 70], ["eastern townships|estrie|cantons[- ]de[- ]l'est", "Estrie", 45.4, -71.6, 70], ["saguenay(?:[- –]lac[- ]saint[- ]jean)?", "Saguenay", 48.5, -71.3, 100], ["mauricie", "Mauricie", 46.9, -72.9, 90],
+    ["charlevoix", "Charlevoix", 47.65, -70.4, 75, [[47.45, -70.55, 22], [47.62, -70.25, 22], [47.8, -70, 22], [47.95, -69.8, 16], [47.75, -70.6, 35]]], ["eastern townships|estrie|cantons[- ]de[- ]l'est", "Estrie", 45.4, -71.6, 70], ["saguenay(?:[- –]lac[- ]saint[- ]jean)?", "Saguenay", 48.5, -71.3, 100], ["mauricie", "Mauricie", 46.9, -72.9, 90],
     ["cape breton highlands", "the Cape Breton Highlands", 46.7, -60.65, 55], ["cape breton(?: island)?", "Cape Breton", 46.5, -60.7, 90], ["long range mountains", "the Long Range Mountains", 49.3, -57.6, 130], ["northern peninsula", "the Northern Peninsula", 50.5, -57, 130],
     ["chic[- ]?chocs?", "Chic-Chocs", 48.95, -66.2, 70], ["outaouais", "Outaouais", 46, -76, 110], ["lanaudi[eè]re", "Lanaudière", 46.5, -73.8, 80], ["bas[- ]saint[- ]laurent", "Bas-Saint-Laurent", 48, -68.7, 110], ["côte[- ]nord|cote[- ]nord", "Côte-Nord", 49.6, -67.5, 200], ["abitibi(?:[- ]témiscamingue)?|temiscamingue|témiscamingue", "Abitibi-Témiscamingue", 48, -78.5, 150], ["beauce", "Beauce", 46.1, -70.7, 60], ["portneuf", "Portneuf", 46.9, -71.9, 50],
     ["lac[- ]saint[- ]jean|lac[- ]st[- ]jean", "Lac Saint-Jean", 48.6, -72, 75], ["lake superior|lac supérieur", "Lake Superior", 48.3, -86.8, 260, [[48.6, -89, 70], [48.8, -87.6, 55], [48.7, -86.3, 50], [48, -84.9, 50], [47, -84.6, 45]]], ["lake huron|lac huron", "Lake Huron", 45.6, -82.2, 200, [[46.2, -82.5, 45], [45.7, -82.2, 60], [44.3, -81.6, 45], [45.1, -81.4, 40]]], ["georgian bay|baie georgienne", "Georgian Bay", 45.3, -80.6, 110], ["bruce peninsula", "the Bruce Peninsula", 45, -81.3, 45], ["manitoulin(?: island)?", "Manitoulin Island", 45.7, -82.2, 65],
@@ -298,8 +298,9 @@
   // for. The one with that exact name: a city anywhere before a village, the nearest of two alike. null = not in the list.
   let placesP = null;
   const flat = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(?:saint|st)\b\.?/g, "st").replace(/\b(?:sainte|ste)\b\.?/g, "ste").replace(/[^a-z0-9]+/g, " ").trim();
+  const places = () => placesP || (placesP = getJ("data/moto-views/places.json").then((d) => { const by = new Map(); for (const x of d.places || []) for (const n of [x[0], ...(x[4] || [])]) { const k = flat(n); if (!by.has(k)) by.set(k, []); by.get(k).push(x); } return by; }).catch(() => { placesP = null; return null; }));
   async function placeOf(name, prov) {
-    const j = await late(placesP || (placesP = getJ("data/moto-views/places.json").then((d) => { const by = new Map(); for (const x of d.places || []) for (const n of [x[0], ...(x[4] || [])]) { const k = flat(n); if (!by.has(k)) by.set(k, []); by.get(k).push(x); } return by; }).catch(() => { placesP = null; return null; })), 1500);
+    const j = await late(places(), 1500);
     let hits = (j && j.get(flat(name))) || [];
     const b = prov && (PROVS.find((g) => g[1] === prov) || [])[2];
     if (b) hits = hits.filter((x) => x[1] >= b[0] && x[1] <= b[2] && x[2] >= b[1] && x[2] <= b[3]);
@@ -318,7 +319,7 @@
   function stretch(r, want) {
     let a = 1, b = 0;
     for (const k of want) {
-      const key = WANT[k].k, g = key === "hi" ? [r.sg.al, r.sg.su].filter(Boolean) : key === "ps" ? (r.ps != null ? [[Math.max(0, r.ps - .1), Math.min(1, r.ps + .1)]] : []) : key && r.sg[key] ? [r.sg[key]] : [];
+      const key = WANT[k].k, g = key === "hi" ? [r.sg.al, r.sg.su].filter(Boolean) : key === "ps" ? (r.ps != null ? [[Math.max(0, r.ps - .1), Math.min(1, r.ps + .1)]] : []) : key === "vk" && !r.sg.vk && r.sg.sv ? [r.sg.sv] : key && r.sg[key] ? [r.sg[key]] : [];
       g.forEach(([x, y]) => { a = Math.min(a, x); b = Math.max(b, y); });
     }
     return b > a ? [a, b] : [0, 1];
@@ -343,8 +344,8 @@
     for (const k of not) if (has(k, r)) x *= EXTRA.test(k) ? .5 : .3;
     return (n ? Math.exp(t / n) : 1) * x * (r.ret ? .45 : 1) * (.9 + .1 * cap1(r.vw / 80));
   }
-  // box: only a province's own squares, the 60 nearest, and what came within 1.5 s.
-  async function near(c, R, box) {
+  // box: only a province's own squares, the 60 nearest, and what came within 1.2 s.
+  async function near(c, R, box, ms = 1200) {
     const j = await index(), k = Math.cos((c[0] * Math.PI) / 180), dl = R / 110.57, dn = R / (111.32 * k); let ks = [];
     for (let a = Math.floor(c[0] - dl); a <= Math.floor(c[0] + dl); a++) for (let b = Math.floor(c[1] - dn); b <= Math.floor(c[1] + dn); b++) if (j.cells[`${a}_${b}`]) ks.push(`${a}_${b}`);
     if (box) {
@@ -352,9 +353,14 @@
       ks = inBox.sort((x, y) => d(x) - d(y)).slice(0, 60);
     }
     let bad = 0;
-    const got = await Promise.all(ks.map((x) => { const p = cell(x).catch(() => { bad++; return []; }); return box ? late(p, 1500).then((l) => l || []) : p; }));
+    const got = await Promise.all(ks.map((x) => { const p = cell(x).catch(() => { bad++; return []; }); return box ? late(p, ms).then((l) => { if (!l) bad++; return l || []; }) : p; }));
     if (ks.length && bad === ks.length) throw new Error("no data");
     return { roads: got.flat(), built: j.built, v: j.v };
+  }
+  // While the words are being typed: the list of squares, the places and the roads around the rider, so the answer waits for less.
+  function warm() {
+    const y = H.you ? H.you() : null;
+    places(); index().then(() => (y ? near(y, 110) : null)).catch(() => {});
   }
   function pick(roads, c, R, ride, from, far, mid) {
     const want = ride.want;
@@ -409,7 +415,9 @@
     // A region named: its roads, and the ride starts where you are when that is within a day's ride (400 km).
     const y = at.region && H.you ? H.you() : null, from = !at.region ? at : y && kmB(y, at.c) < 400 ? { c: y, you: true } : null;
     let data;
-    try { data = await near(at.c, R); } catch (e) { return { err: navigator.onLine ? "load" : "signal" }; }
+    const all = at.prov && ask.top;   // the highest of a whole province: all of it at once, waited for on a slow signal, or it would name the wrong one
+    if (all) R = 500;
+    try { data = await near(at.c, R, all && at.box, 6000); } catch (e) { return { err: navigator.onLine ? "load" : "signal" }; }
     if (off()) return null;
     // A province named: only its own roads. What the first version of the data doesn't measure is asked for in its nearest words.
     const inProv = (r) => { const l = lineOf(r), m = l[l.length >> 1]; return m[0] >= at.box[0] && m[0] <= at.box[2] && m[1] >= at.box[1] && m[1] <= at.box[3] && (!H.provOf || (H.provOf(m[0], m[1]) || at.prov) === at.prov); };
@@ -426,7 +434,7 @@
     let list = pick(data.roads, c, R, ask, origin, at.region, at.prov && at.mid);
     const good = (l) => l.filter((x) => x.s >= .5).length;
     // A province: farther across it, when little fits around the rider.
-    if (at.prov && (ask.top || good(list) < 3)) {
+    if (at.prov && !all && good(list) < 3) {
       const far = await near(at.c, 500, at.box).catch(() => null);
       if (off()) return null;
       if (far) list = pick(far.roads.filter(inProv), c, 500, ask, origin, true, at.mid);
@@ -444,7 +452,9 @@
     // The times are in before anything shows: the first ones in order of fit and riding time, not straight-line distance.
     const order = nu.order = () => {
       if (ask.top) return;   // the highest first, however far
-      const v = (x) => x.s * Math.exp(-(x.t != null ? x.t / 3600 : x.lost ? Math.max(3.5, x.d / 20) : x.d / 35) / 4.5);
+      // (from the rider, not from the middle of a region: one without a time yet isn't closer than one with)
+      const d = (x) => { const l = lineOf(x.r); return origin ? kmB(origin, l[l.length >> 1]) : x.d; };
+      const v = (x) => x.s * Math.exp(-(x.t != null ? x.t / 3600 : x.lost ? Math.max(3.5, d(x) / 20) : d(x) / 35) / 4.5);
       first.sort((a, b) => v(b) - v(a)); nu.list.splice(0, first.length, ...first);
     };
     const timed = reach(nu, first, () => { if (!nu.open) order(); });
@@ -638,5 +648,5 @@
   function close() { seq++; next = null; hide(); layer.clearLayers(); st = null; }
   window.addEventListener("tf:sport", () => { if (!document.body.classList.contains("sport-moto") && st) hide(); });
 
-  window.tfMotoFind = { placeOf, fresh: () => { idxP = null; cells.clear(); }, plain: (t) => String(t || "").toLowerCase().split(/\s+/).every((w) => PLAIN.has(w)), read, merge, regionOf, find, show, close, score, WANT, state: () => st };
+  window.tfMotoFind = { placeOf, fresh: () => { idxP = null; cells.clear(); }, plain: (t) => String(t || "").toLowerCase().split(/\s+/).every((w) => PLAIN.has(w)), read, warm, merge, regionOf, find, show, close, score, WANT, state: () => st };
 })();
