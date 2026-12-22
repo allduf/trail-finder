@@ -20,6 +20,10 @@ on:
         description: "Sports, comma separated (mtb,ski,hike,fish,hunt,moto)"
         default: "mtb,ski,hike,fish,hunt,moto"
         type: string
+      walk:
+        description: "lowpower, or closezoom (Skiing zoomed right in: memory at each step, iPhone only)"
+        default: "lowpower"
+        type: string
 
 permissions:
   contents: read
@@ -30,7 +34,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  WALK: lowpower
+  WALK: ${{ inputs.walk || 'lowpower' }}
   TF_LANG: en
   START: "0"
   TAG: lowpower
@@ -119,6 +123,7 @@ jobs:
 
   android:
     needs: slot
+    if: ${{ inputs.walk != 'closezoom' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
