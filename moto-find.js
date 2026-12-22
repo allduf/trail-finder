@@ -274,13 +274,12 @@
     const nu = { my, ask, at, from, list, wider, built: data.built, page: 0, shown: [] };
     const first = list.slice(0, 12);
     // The times are in before anything shows: the first ones in order of fit and riding time, not straight-line distance.
-    const order = () => {
-      if (nu.open) return;
-      const v = (x) => x.s * Math.exp(-(x.t != null ? x.t / 3600 : x.d / 35) / 2.6);
+    const order = nu.order = () => {
+      const v = (x) => x.s * Math.exp(-(x.t != null ? x.t / 3600 : x.lost ? Math.max(3.5, x.d / 20) : x.d / 35) / 4.5);
       first.sort((a, b) => v(b) - v(a)); nu.list.splice(0, first.length, ...first);
     };
-    const timed = reach(nu, first, order);
-    await late(timed, 900);   // the times usually come in well under a second; if not, the rides show and the times fill in
+    const timed = reach(nu, first, () => { if (!nu.open) order(); });
+    await late(timed, 700);   // the times usually come in well under a second; if not, the rides show and the times fill in
     if (off()) return null;
     nu.timed = timed;
     next = nu;
@@ -420,6 +419,7 @@
     const again = () => { if (same()) { render(); draw(); } };
     (async () => {
       await s.timed; if (!same()) return;
+      if (!s.sorted) { s.sorted = 1; if (!page) s.order(); }   // once, as the last riding times fill in
       // A dropped one lets the next one up, which needs its own check.
       for (let i = 0; i < 6 && shownNow().some((x) => !x.asked || x.lost); i++) { await reach(s, shownNow()).catch(() => {}); if (!same()) return; }
       again();
