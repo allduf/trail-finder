@@ -140,16 +140,21 @@ final class WinterTiles: NSObject {
     static func style(esri: String, credit: String) -> (sources: [String: Any], layers: [[String: Any]]) {
         let at = { (kind: String) -> [String] in ["https://\(host)/\(kind)/{z}/{x}/{y}"] }
         let canada = [-141.1, 41.6, -52, 70]
+        // "minzoom" 0 for the sharpened photos, though the first ones are at zoom 11: in tilted 3D MapLibre takes bigger squares
+        // far away, but never bigger than a source's minzoom, so all the ground to the horizon was asked for in zoom 11 squares.
+        // Tipped to 80° at Blackcomb a real iPhone held 9,306 pictures and drew 18 frames a second (2026-12-22, run 51164789930;
+        // alex the same day: "Did not crash but it is really slow"). The big squares are answered on the phone as see-through;
+        // the layer's own minzoom keeps it off where the flat map never had it.
         let sources: [String: Any] = [
             "esri": ["type": "raster", "tileSize": 256, "maxzoom": 12, "attribution": credit, "tiles": [esri]],
             "wide": ["type": "raster", "tileSize": 256, "minzoom": 3, "maxzoom": 10, "bounds": canada, "tiles": at("wide"), "attribution": WinterTiles.credit],
             "winter": ["type": "raster", "tileSize": 256, "minzoom": 6, "maxzoom": 14, "bounds": [-141, 24, 146.5, 70], "tiles": at("w")],
             // Canada and Japan's ski mountains (R2 since 2026-12-12, alex: "is all japan can have the winter image?"), the
             // same box as "winter": a tile in no list goes to the tiny "not found" (none), which MapLibre doesn't ask again.
-            "sharp": ["type": "raster", "tileSize": 256, "minzoom": 11, "maxzoom": 15, "bounds": [-141.1, 24, 146.5, 70], "tiles": at("s")]
+            "sharp": ["type": "raster", "tileSize": 256, "minzoom": 0, "maxzoom": 15, "bounds": [-141.1, 24, 146.5, 70], "tiles": at("s")]
         ]
         let layers: [[String: Any]] = [["id": "background", "type": "background", "paint": ["background-color": "#e8ebee"]]]
-            + ["esri", "wide", "winter", "sharp"].map { ["id": $0, "type": "raster", "source": $0] as [String: Any] }
+            + ["esri", "wide", "winter", "sharp"].map { (id: String) -> [String: Any] in id == "sharp" ? ["id": id, "type": "raster", "source": id, "minzoom": 9.5] : ["id": id, "type": "raster", "source": id] }
         return (sources, layers)
     }
 

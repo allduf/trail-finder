@@ -154,8 +154,24 @@ public:
         };
         const double cw = std::max(1.4, std::min(3.2, 1.4 + (zoom - 12) * 0.45)), tw = cw + 0.8;
         const float dark[4] = {0.18f, 0.21f, 0.24f, 1};
+        // The ground under a point has come: its height as the map draws it now is near the lift's own ground. Until then
+        // the ground there is empty or at sea level, and the lift would stand in the sky (alex's iPhone, 2026-12-22 8:54 AM).
+        auto ground = [&](double x, double y, double asl) {
+            if (flat || !p.terrain || !p.terrainElevation || asl < 100) return true;
+            const double e = p.terrainElevation(p.terrain, std::atan(std::sinh(M_PI * (1 - 2 * y))) * 180 / M_PI, x * 360 - 180);
+            return e > asl * 0.5;   // false for "not a number" too
+        };
         const size_t lifts = d->starts.size() - 1;
+        bool all = true;
         for (size_t i = 0; i < lifts; i++) {
+            const int a = d->starts[i], b = d->starts[i + 1] - 1;
+            bool there = b >= a;
+            for (int k : {a, (a + b) / 2, b}) {
+                if (!there) break;
+                const double* q = &d->cable[size_t(k) * 4];
+                there = ground(q[0], q[1], q[2] - q[3]);
+            }
+            if (!there) { all = false; continue; }
             const float* c = &d->colours[i * 4];
             std::array<double, 4> prev{};
             for (int k = d->starts[i]; k < d->starts[i + 1]; k++) {
@@ -167,12 +183,14 @@ public:
         }
         for (size_t k = 0; k + 3 < d->towers.size(); k += 4) {
             const double* t = &d->towers[k];
+            if (!all && !ground(t[0], t[1], t[2])) continue;
             seg(clip(t[0], t[1], t[2], 0), clip(t[0], t[1], t[3], t[3] - t[2]), tw, dark);
         }
         if (zoom >= 14) {
             // each chair or cabin: a short hanger from the cable, then the seat or the cabin under it
             for (size_t k = 0; k + 5 <= d->chairs.size(); k += 5) {
                 const double* s = &d->chairs[k];
+                if (!all && !ground(s[0], s[1], s[2] - s[3])) continue;
                 const bool cabin = s[4] > 0.5;
                 const double hang = cabin ? 1.5 : 1.8, body = cabin ? 2.6 : 1.4;
                 const double bw = std::max(2.0, std::min(6.0, (cabin ? 2.6 : 1.8) * std::pow(2.0, zoom - 15)));

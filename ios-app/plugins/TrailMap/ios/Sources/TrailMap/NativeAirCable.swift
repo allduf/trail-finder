@@ -202,7 +202,20 @@ final class AirCableLayer: MLNCustomStyleLayer {
             }
             return left || right || below || above
         }
-        for lift in lifts where !offScreen(lift) {
+        // The ground under a lift has come: the 3D squares under its two ends and its middle are drawn with their heights
+        // (a square still waiting for them has a 1 x 1 height picture, at sea level). Until then the lift would stand in
+        // the sky (alex's iPhone, 2026-12-22 8:54 AM, turning from Blackcomb to Whistler Mountain).
+        let squares = (ter?.tiles ?? []).filter { $0.demTexture.width > 1 }.map { t -> (Double, Double, Double) in
+            let n = pow(2.0, Double(t.zoomLevel))
+            return (n, Double(t.x) + Double(t.wrap) * n, Double(t.y))
+        }
+        func grounded(_ l: Lift) -> Bool {
+            if flat { return true }
+            return [l.p[0], l.p[l.p.count / 2], l.p[l.p.count - 1]].allSatisfy { q in
+                squares.contains { floor(q.x * $0.0) == $0.1 && floor(q.y * $0.0) == $0.2 }
+            }
+        }
+        for lift in lifts where !offScreen(lift) && grounded(lift) {
             var prev: SIMD4<Double>? = nil
             for q in lift.p {
                 let c = clip(q.x, q.y, q.z, q.w)
