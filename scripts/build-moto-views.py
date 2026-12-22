@@ -61,7 +61,7 @@ NO = {"no", "private", "customers", "delivery", "agricultural", "forestry", "mil
 
 # ---------- 1. the roads ----------
 # Tracks named for something else than a dirt ride: winter trails, walking and cycling paths, a railway never finished.
-OTHER = re.compile(r"snow ?mobile|motoneige|ski trail|hiking trail|rail trail|nordic|cross[- ]country|not completed|route verte|bike ?way|piste cyclable|cyclable", re.I)
+OTHER = re.compile(r"snow ?mobile|motoneige|ski trail|hiking trail|rail trail|nordic|cross[- ]country|not completed|railway(?! (?:ave|st|r|dr))|route verte|bike ?way|piste cyclable|cyclable", re.I)
 def wanted(t):
     """A dirt road a motorcycle isn't kept off by its OpenStreetMap tags."""
     h, s = t.get("highway", ""), str(t.get("surface", "")).split(";")[0]
