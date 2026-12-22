@@ -6186,7 +6186,7 @@ async function usageFixesCheck() {
     // A crash's mark is matched on its Where line as the page writes it ("In the phone's 3D map · Skiing · ..."), never
     // on the line the app sends ("app · ski · native 3D · ..."): PR 1431's fix (2026-12-19) was written that way and
     // alex's Skiing low-memory crash showed no Fixed mark (2026-12-21).
-    if (f.kind === "crash" && /native 3D|(^|[^A-Za-z])(app|3d|ski|mtb|hike|fish|hunt|moto) · /.test(f.match)) bad.push("its match is on the app's own crash line, not the Where line the page shows");
+    if (f.kind === "crash" && /native 3D|^\^?(app|3d) · |(^|[^A-Za-z])(ski|mtb|hike|fish|hunt|moto) · /.test(f.match)) bad.push("its match is on the app's own crash line, not the Where line the page shows");
     if (bad.length) problems.push(`data/problem-fixes.json fix ${i + 1}: ${bad.join(", ")}`);
   }
   if (!(real.fixes || []).length) problems.push("data/problem-fixes.json has no fixes");
