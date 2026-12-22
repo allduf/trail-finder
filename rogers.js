@@ -72,11 +72,12 @@
   function load() {
     if (loading || (info && Date.now() - gotAt < AGAIN)) return loading;
     const first = !info;
-    loading = Promise.all([info || get("data/rogers-pass.json"), get("data/rogers-status.json").catch((e) => { err = e.message; return null; })])
+    // The areas file is tried twice: one dropped read kept the official classes off for the next 20 s (phone test 2026-12-22).
+    loading = Promise.all([info || get("data/rogers-pass.json").catch(() => get("data/rogers-pass.json")), get("data/rogers-status.json").catch((e) => { err = e.message; return null; })])
       .then(([i, s]) => {
         info = i;
+        if (first) applyAtes();   // first: a status file that can't be read mustn't keep the official classes off
         if (s) { status = s; err = ""; prepAreas(); if (sel && sel.area) sel = areaById.has(sel.area.id) ? { area: areaById.get(sel.area.id) } : null; else if (sel && sel.lot) { const l = (s.parking || []).find((x) => x.id === sel.lot.id); sel = l ? { lot: l } : null; } }
-        if (first) applyAtes();
       })
       .catch((e) => { err = e.message; })
       .finally(() => { loading = null; gotAt = Date.now(); sync(); });
@@ -130,23 +131,32 @@
   // A route with the same name as one of the run's OpenStreetMap routes, within 4 km of the run, gets its class.
   let skiData = null;
   const norm = (s) => String(s || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-  function applyAtes() {
+  function applyAtes(before) {   // before: Skiing draws them right after (its own event)
+    skiData = skiData || window.tfSkiData || null;   // Skiing's data came before this file: its event was missed (Skiing bug hunt 2026-12-22)
     if (!info || !skiData) return;
     const runs = info.ates.runs.filter((r) => r.osm && r.lat != null);
-    let n = 0;
+    const got = [];
     for (const r of skiData.routes || []) {
       if (!r.name || r.ates) continue;
       const nm = norm(r.name), p = r.g?.[0];
       if (!p || !BOX.contains([p[0], p[1]])) continue;
       const near = (x) => { for (const part of r.g) for (let i = 0; i < part.length; i += 2) if (map.distance([x.lat, x.lon], [part[i], part[i + 1]]) < 4000) return true; return false; };
       const run = runs.find((x) => x.osm.some((o) => norm(o) === nm) && near(x));
-      if (run) { r.ates = { cls: run.cls, src: `Parks Canada: ${run.name}`, url: info.ates.url, run: run.name }; n++; }
+      if (run) { r.ates = { cls: run.cls, src: `Parks Canada: ${run.name}`, url: info.ates.url, run: run.name }; got.push(r); }
     }
-    if (n) window.dispatchEvent(new CustomEvent("tf:ski-ates", { detail: { count: n } }));
+    // winter.js redraws the routes, the list and an open card of one of them (the areas file can come after they're drawn).
+    if (got.length) window.dispatchEvent(new CustomEvent("tf:ski-ates", { detail: { count: got.length, routes: got, before: !!before } }));
   }
-  window.addEventListener("tf:ski-data", (e) => { skiData = e.detail; if (isSki() && on && map.getBounds().intersects(BOX)) load(); applyAtes(); });
+  // The official classes come with the areas file, read near Rogers Pass whether or not this layer is on: Balu Pass
+  // Trail's card said "Complex estimate" over Parks Canada's own Complex while the layer was off (Skiing bug hunt 2026-12-22).
+  // A failed read waits 20 s before the next try (gotAt is set on failure too).
+  const nearBox = () => isSki() && map.getBounds().intersects(BOX) && (!gotAt || Date.now() - gotAt > 20e3);
+  window.addEventListener("tf:ski-data", (e) => { skiData = e.detail; if (nearBox()) load(); applyAtes(true); });
   // Skiing's routes come square by square (winter.js loadCanada, data/ski-home/): the official classes go on each batch.
-  window.addEventListener("tf:ski-more", applyAtes);
+  // A square near Rogers Pass reads the areas file too: on a phone in 3D the map's moveend can come before the routes
+  // do, and then nothing read it (Skiing bug hunt 2026-12-22).
+  const routesNear = () => !!(skiData && (skiData.routes || []).some((r) => r.name && r.g?.[0] && BOX.contains([r.g[0][0], r.g[0][1]])));
+  window.addEventListener("tf:ski-more", () => { skiData = skiData || window.tfSkiData || null; if (!info && !loading && nearBox() && routesNear()) load(); applyAtes(true); });
 
   // ---------- map ----------
   map.createPane("rogers").style.zIndex = 405;   // under the ski routes (420), over the slope shading
@@ -236,7 +246,7 @@
   map.on("zoomend", () => { const b = map.getZoom() >= 13; if (b !== zBand) { zBand = b; if (shown()) draw(); } });
   // Panning only redraws the card when it comes into or goes out of view (a redraw would close its open sections).
   let cardWant = null;
-  map.on("moveend", () => { if (!isSki() || !on) return; if (!info && !loading && map.getBounds().intersects(BOX)) load(); if (cardWanted() !== cardWant) renderCard(); });
+  map.on("moveend", () => { if (!info && !loading && nearBox()) load(); if (!isSki() || !on) return; if (cardWanted() !== cardWant) renderCard(); });
 
   // ---------- the card ----------
   const card = document.createElement("details");
@@ -377,7 +387,7 @@
           ? `<p class="av-warn">Goes into a Restricted Area that Parks Canada posted as closed today (artillery avalanche control). Entering a closed area is illegal (Parks Canada).</p>`
           : `<p class="av-warn">Goes into a Winter Restricted Area. Parks Canada counts it as closed until today's status is posted.</p>`);
       }
-      if (r.ates) parts.push(`<p>Official terrain class: <b>ATES ${r.ates.cls} ${CLS[r.ates.cls]}</b> (Parks Canada, “${esc(r.ates.run)}”)</p>`);
+      // The route's official class shows once, in its own Terrain line (winter.js): not again here (Skiing bug hunt N22).
       const hut = r.lat != null && info.huts.find((h) => h.match.some((m) => norm(m) === norm(r.name)) || map.distance([h.lat, h.lon], at) < 250);
       if (hut) parts.push(hutHtml(hut));
       parts.push(`<p>A Winter Permit is needed for all backcountry in Glacier National Park. <a href="#" class="rp-open">Rogers Pass today</a></p>`);

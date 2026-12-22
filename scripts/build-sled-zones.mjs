@@ -183,10 +183,10 @@ try {
   const skipped = [], unmatched = [], unread = [], rt = {};   // rt: each section's words once, by schedule and name (r on an area)
   out.mv = fs.filter((f) => f.geometry).map((f) => {
     const p = f.properties, sch = String(p.SCHEDULE || "").trim(), full = tidy(p.REGULATION_GEOGRAPHIC_NAME);
-    const g = sch === "5" && full.includes(" - ") ? full.split(" - ")[0] : "", n = (sch === "5" ? full.replace(/^.+? - /, "") : full) || "Closed area";
+    const g = sch === "5" && full.includes(" - ") ? full.split(" - ")[0] : "", n0 = (sch === "5" ? full.replace(/^.+? - /, "") : full) || "Closed area", n = /^\d+$/.test(n0) ? `Closed area ${n0}` : n0;   // "42" alone (N25)
     const eff = tidy(p.EFFECTIVE_DESCRIPTION);
     if (!eff || /road closure/i.test(eff)) return null;   // a road's closure, not an area's
-    const sec = mvReg[sch] && mvReg[sch].get(key(g || n));
+    const sec = mvReg[sch] && mvReg[sch].get(key(g || n0));
     if (!sec) { unmatched.push(`${sch}: ${full}`); return null; }   // not in today's regulation (repealed): left out
     // Closed dates from the layer (the regulation's own words are in r).
     let w;
@@ -201,7 +201,7 @@ try {
     }
     const big = (() => { const g0 = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates; let s = 90, w0 = 180, nn = -90, e = -180; for (const pl of g0) for (const [lo, la] of pl[0]) { s = Math.min(s, la); nn = Math.max(nn, la); w0 = Math.min(w0, lo); e = Math.max(e, lo); } return Math.hypot((nn - s) * 111, (e - w0) * 70); })();
     const shape = shapeOf(f.geometry, big < 30 ? 40 : big < 150 ? 80 : 150, r4);   // big areas: coarser outline keeps the file small
-    return { id: "mv-" + p.MPRA_SYSID, n, g, sch, eff, ...(k ? { k } : {}), w, x, r: (rt[`${sch}:${key(g || n)}`] = short(sec), `${sch}:${key(g || n)}`), b: boxOf(shape), s: shape };
+    return { id: "mv-" + p.MPRA_SYSID, n, g, sch, eff, ...(k ? { k } : {}), w, x, r: (rt[`${sch}:${key(g || n0)}`] = short(sec), `${sch}:${key(g || n0)}`), b: boxOf(shape), s: shape };
   }).filter((x) => x && x.s.length).sort((a, b) => a.n.localeCompare(b.n));
   if (out.mv.length < 150) throw new Error(`only ${out.mv.length} areas (about 230 expected)`);
   out.mvr = rt; out.mvAt = out.builtAt;

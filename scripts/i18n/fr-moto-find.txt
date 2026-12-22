@@ -75,3 +75,38 @@ Adventure moto: describe the ride you want in the search box, like “forest roa
 Checking closures… ||| Vérification des fermetures…
 Closures not fully checked (weak signal?). Plan this ride checks them again. ||| Fermetures pas toutes vérifiées (signal faible?). Planifier cette sortie les vérifie de nouveau.
 One of the wider views around here ||| Une des vues les plus larges du coin
+Mountain country ||| En région montagneuse
+Not in the mountains ||| Pas en montagne
+Hilly ||| Vallonné
+Fairly flat ||| Plutôt plat
+Lots of turns ||| Beaucoup de virages
+Fairly straight ||| Plutôt droit
+Far from towns ||| Loin des villages
+Not far from a town ||| Pas loin d'un village
+Lower road ||| Chemin en basse altitude
+Higher road ||| Chemin en altitude
+Beside a river or creek ||| Au bord d'une rivière ou d'un ruisseau
+Not beside a river ||| Pas au bord d'une rivière
+Beside the sea ||| Au bord de la mer
+Not beside the sea ||| Pas au bord de la mer
+The sea in sight ||| La mer en vue
+The sea isn't in sight ||| La mer n'est pas en vue
+A lake or river in sight ||| Un lac ou une rivière en vue
+No lake or river in sight ||| Aucun lac ni rivière en vue
+Old mine or ghost town ||| Ancienne mine ou village fantôme
+No old mine mapped on it ||| Aucune ancienne mine sur la carte
+Lookout tower ||| Tour d'observation
+No lookout tower mapped on it ||| Aucune tour d'observation sur la carte
+Lighthouse ||| Phare
+No lighthouse mapped on it ||| Aucun phare sur la carte
+Canyon or gorge ||| Canyon ou gorge
+No canyon mapped on it ||| Aucun canyon sur la carte
+One of the higher roads around here ||| Un des chemins les plus hauts du coin
+Not in the map data, so not looked for: ||| Absent des données de la carte, donc non recherché :
+old growth ||| forêt ancienne
+bridges ||| ponts
+singletrack ||| sentier étroit
+wildlife ||| animaux sauvages
+flowers ||| fleurs
+fall colours ||| couleurs d'automne
+Adventure moto: the ride search understands many more ways to say it, like “gravel along Harrison Lake”, “ghost town ride in the Kootenays” or “twisty road near Haliburton”, and finds towns faster. ||| Moto aventure : la recherche de sorties comprend bien plus de façons de le dire, comme « gravelle le long du lac Harrison », « village fantôme dans les Kootenays » ou « route sinueuse près de Haliburton », et trouve les villes plus vite.
