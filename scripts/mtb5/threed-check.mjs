@@ -485,4 +485,93 @@ export async function pass5ThreeDCheck(h) {
     }, 0);
     await p.ctx.close();
   }
+
+  // ---------- E10: a picked trail shows above its card, on the flat map and on the phones' own 3D map ----------
+  // alex 2026-12-21 (iPhone, native 3D in MTB north of Whistler, screen recording with "I'm not seeing the arrow"):
+  // tapped a trail low on the map, its card came up over it and the strip of map left above the card showed other
+  // ground. The page counted a trail under the card as in view, and on a turned, tilted phone map the flat map's own
+  // middle isn't where the trail ends up.
+  {
+    const MID = [(G[0] + G[6]) / 2, (G[1] + G[7]) / 2], LINE = [[G[0], G[1]], [G[2], G[3]], [G[4], G[5]], [G[6], G[7]]];
+    // The trail's box on the screen and the card's top edge. cam: on a map looking from that spot, turned and tilted
+    // (flat ground, MapLibre's field of view), instead of the flat map as it is.
+    const where = (page, cam) => page.evaluate(([LINE, cam]) => {
+      const m = window.tfLeaflet, R = Math.PI / 180, far = 1.5 * innerHeight;
+      let top = 1e9, bottom = -1e9, left = 1e9, right = -1e9;
+      for (const q of LINE) {
+        let x, y;
+        if (cam) {
+          const z = cam.zoom + 1, c = m.project([cam.lat, cam.lon], z), at = m.project(q, z), vx = at.x - c.x, vy = at.y - c.y;
+          const along = vx * Math.sin(cam.turn * R) - vy * Math.cos(cam.turn * R), side = vx * Math.cos(cam.turn * R) + vy * Math.sin(cam.turn * R);
+          const k = far / (far + along * Math.sin(cam.tilt * R));
+          x = innerWidth / 2 + side * k; y = innerHeight / 2 - along * Math.cos(cam.tilt * R) * k;
+        } else { const at = m.latLngToContainerPoint(q); x = at.x; y = at.y; }
+        top = Math.min(top, y); bottom = Math.max(bottom, y); left = Math.min(left, x); right = Math.max(right, x);
+      }
+      const d = document.getElementById("detail"), panel = document.getElementById("panel");
+      return { top: Math.round(top), bottom: Math.round(bottom), left: Math.round(left), right: Math.round(right), w: innerWidth,
+        card: d && !d.hidden ? d.innerText.slice(0, 40) : "", sheet: Math.round(panel.getBoundingClientRect().top) };
+    }, [LINE, cam || null]);
+    const inView = (s, on) => {
+      if (!s.card.includes(TAGS.name)) throw new Error(`a tap on the trail opened no card for it${on}`);
+      if (s.bottom > s.sheet - 10) throw new Error(`the picked trail is behind its card${on}: it reaches ${s.bottom} px down and the card starts at ${s.sheet} px`);
+      if (s.top < 40 || s.left < 0 || s.right > s.w) throw new Error(`the picked trail is off the screen${on} (${s.left} to ${s.right} px across, from ${s.top} px down)`);
+    };
+    // What OpenStreetMap answers for the tapped spot: the made-up trail (this page's other requests stay as open() set them).
+    const spot = (page) => page.route(/api\.openstreetmap\.org\/api\/0\.6\/map\.json/, (r) => {
+      const els = [], nodes = [];
+      for (let i = 0; i < G.length; i += 2) { nodes.push(WAY * 100 + i); els.push({ type: "node", id: WAY * 100 + i, lat: G[i], lon: G[i + 1] }); }
+      els.push({ type: "way", id: WAY, nodes, tags: TAGS, version: 3, timestamp: "2024-05-01T00:00:00Z", user: "mapper", changeset: 1 });
+      return json(r, { elements: els });
+    });
+    {
+      const p = await open(), { page } = p;
+      await spot(page);
+      await step(p, "mtbhunt", "Pass 5: a trail tapped low on the map shows above its card", async () => {
+        await load(page);
+        await page.evaluate((MID) => { const m = window.tfLeaflet; m.setView(MID, 15, { animate: false }); m.panBy([0, -(600 - innerHeight / 2)], { animate: false }); }, MID);
+        await page.waitForFunction(() => window.tfNav && window.tfNav.ways().length > 0, null, { timeout: 25_000 }).catch(() => { throw new Error("the made-up trail isn't on the map"); });
+        await wait(1500);
+        const at = await page.evaluate((MID) => { const q = window.tfLeaflet.latLngToContainerPoint(MID); return [q.x, q.y]; }, MID);
+        await page.touchscreen.tap(at[0], at[1]);
+        await page.waitForFunction(() => !document.getElementById("detail").hidden, null, { timeout: 15_000 }).catch(() => { throw new Error("a tap on the trail opened no card"); });
+        await wait(1500);
+        inView(await where(page), "");
+        const z = await page.evaluate(() => window.tfLeaflet.getZoom());
+        if (z < 15) throw new Error(`the tap zoomed the map out (15 to ${z}): the trail fits above its card as it was`);
+      }, 0);
+      await p.ctx.close();
+    }
+    if (h.appStandIn && h.iosKeys) {
+      const p = await open(), { page } = p;
+      await spot(page);
+      // (the stand-in for the app picks Skiing: Mountain biking again, in the same script so the order is sure)
+      await p.ctx.addInitScript(`(${h.appStandIn})(${JSON.stringify({ platform: "ios", keys: [...(await h.iosKeys())], admin: true, photos: "sharp" })}); try { localStorage.setItem("tf:sport", JSON.stringify("mtb")); } catch {}`);
+      await step(p, "mtbhunt", "Pass 5: on a turned, tilted phone map a tapped trail shows above its card", async () => {
+        await load(page);
+        await page.evaluate((MID) => { window.tfLeaflet.setView(MID, 15, { animate: false }); }, MID);
+        await page.waitForFunction(() => window.tfNav && window.tfNav.ways().length > 0 && window.tfNative, null, { timeout: 25_000 }).catch(() => { throw new Error("the made-up trail isn't on the map"); });
+        await page.locator("#btn3d").first().click({ timeout: 8000 });
+        await page.waitForFunction(() => window.__tm && window.__tm.opens.some((o) => o.under), null, { timeout: 15_000 }).catch(() => { throw new Error("the phone's own map didn't open under the page"); });
+        // (half-way round: the flat map under it, north up, has the trail in its own middle already)
+        for (const [turn, tilt] of [[150, 60], [-70, 65], [180, 0], [0, 0]]) {
+          // The phone's map as a person left it (turned, tilted), then their tap on the trail, low on the screen.
+          await page.evaluate(([MID, turn, tilt]) => window.__tm.fire("moved", { lat: MID[0], lon: MID[1], zoom: 14, bearing: turn, pitch: tilt }), [MID, turn, tilt]);
+          await wait(1200);
+          await page.evaluate((MID) => { window.__tm.layers.length = 0; window.__tm.fire("tap", { tapLat: MID[0], tapLon: MID[1], x: innerWidth / 2, y: 600, open: -1 }); }, MID);
+          await page.waitForFunction(() => !document.getElementById("detail").hidden, null, { timeout: 15_000 }).catch(() => { throw new Error("a tap on the trail on the phone's map opened no card"); });
+          await wait(1500);
+          const cam = await page.evaluate(() => { const c = window.__tm.layers.filter((l) => l.key === "under").map((l) => { try { return JSON.parse(l.data).cam; } catch { return null; } }).filter(Boolean); return c[c.length - 1] || null; });
+          const on = ` on the phone's map turned ${turn}° and tilted ${tilt}°`;
+          if (!cam) throw new Error(`the phone's map wasn't moved to the picked trail${on}`);
+          inView(await where(page, { ...cam, turn, tilt }), on);
+          if (cam.zoom !== 14) throw new Error(`the tap changed the zoom${on} (14 to ${cam.zoom}): the trail fits above its card as it was`);
+          // (the card closed and the sheet back down, so the next tap low on the screen is on the map again)
+          await page.evaluate(() => { const b = document.getElementById("detailBack"); if (b && !document.getElementById("detail").hidden) b.click(); if (window.tfSnapTo) window.tfSnapTo("peek"); });
+          await wait(600);
+        }
+      }, 0);
+      await p.ctx.close();
+    }
+  }
 }

@@ -2824,9 +2824,14 @@ body.sport-alt #rideMapBtn { display: none !important; }
     const lg = document.querySelector("details.legend[open]");
     let left = 40;
     if (lg) { const r = lg.getBoundingClientRect(); if (r.width && r.right - box.left < box.width / 2) left = Math.round(r.right - box.left) + 24; }
+    // The phone's sheet covers the bottom of the map: a trail behind it isn't in view (alex 2026-12-21, iPhone native 3D,
+    // tapped a trail low on the map: its card came up over it and the map above showed other ground). The phones' own
+    // map under the page can be turned and tilted: it checks on its own screen and goes there itself (native-map.js).
+    if (window.tfNative && window.tfNative.frame && window.tfNative.frame(b, { left, force }) != null) return;
     const nw = map.latLngToContainerPoint(b.getNorthWest()), se = map.latLngToContainerPoint(b.getSouthEast());
     const tiny = Math.max(se.x - nw.x, se.y - nw.y) < 120 && map.getZoom() < 17;
-    const clear = nw.x >= left && nw.y >= 40 && se.x <= box.width - 40 && se.y <= box.height - 40;
+    const cover = window.tfMapPad ? window.tfMapPad().br[1] : 0;
+    const clear = nw.x >= left && nw.y >= 40 && se.x <= box.width - 40 && se.y <= box.height - 40 - cover;
     if (!(force || tiny || !clear)) return;
     // In 3D the camera flies to the trail like a searched place: looked at 55° down, from the side with no ridge in
     // the way, the trail above the phone sheet (alex 2026-11-16: picked a trail in 3D and the map stayed on all of BC).
@@ -2834,7 +2839,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
       const pad = window.tfMapPad ? window.tfMapPad() : { tl: [0, 0], br: [0, 0] }, c = b.getCenter();
       window.tf3dSearchView({ lat: c.lat, lon: c.lng, dy: (pad.br[1] - pad.tl[1]) / 2, km: Math.max(1, b.getNorthWest().distanceTo(b.getSouthEast()) / 1000) });
     }
-    map.fitBounds(b, { paddingTopLeft: [left, 40], paddingBottomRight: [40, 40], maxZoom: tiny ? 17 : 16 });
+    if (window.tfNative && window.tfNative.pageGoes) window.tfNative.pageGoes();
+    // (a tap on a trail never zooms the map out when the trail fits at the zoom it is at)
+    map.fitBounds(b, { paddingTopLeft: [left, 40], paddingBottomRight: [40, 40], maxZoom: Math.max(tiny ? 17 : 16, force ? 0 : map.getZoom()) });
   }
   // Map button (under the zoom buttons) that clears whatever trail is selected. Shown only when one is.
   const clearCtl = new (L.Control.extend({ options: { position: "topleft" }, onAdd() {
@@ -8893,7 +8900,10 @@ out body;`;
     // Only for a trail with a real descent (150 m or more): an 834 m green trail with 28 m of climb had it (B5).
     const sh = $("shuttle"), st = t.elev && t.elev.stats, drop = st ? Math.max(st.loss || 0, st.gain || 0) : null;
     if (sh && drop != null && drop < SHUTTLE_MIN_M) { sh.innerHTML = ""; return; }
-    if (sh) sh.innerHTML = `<h3>Shuttle access</h3><p class="muted">Forest roads near the ends of the trail.</p><ul class="plain acc-ends">${ends.map(endRow).join("")}</ul>`;
+    // No forest road near either end of a trail whose top isn't known: said once, not on both rows (never the same
+    // information twice on one screen; the phone test's twice-on-screen check found it on a made-up trail, 2026-12-21).
+    const rows = !known && !ends.some(([, ll]) => nearestRoad(ll, roads, END_ROAD_M)) ? [["Start and end", ends[0][1]]] : ends;
+    if (sh) sh.innerHTML = `<h3>Shuttle access</h3><p class="muted">Forest roads near the ends of the trail.</p><ul class="plain acc-ends">${rows.map(endRow).join("")}</ul>`;
   }
   // Pins on the map, from zoom 13, only the ones in view. Pins are kept while in view, so an open popup that pans the map stays open.
   const accessLayer = L.layerGroup().addTo(map), accessPins = new Map();   // id -> marker
