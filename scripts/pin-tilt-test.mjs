@@ -91,3 +91,33 @@ export async function pinTiltProblems(page) {
   await page.evaluate(() => { window.__tilt.remove(); });
   return problems;
 }
+
+// Japan pass 2026-12-22, on the flat map (iPhone size, live site): a snow station's depth ("21 cm (+1)") stayed over the
+// count pin its own pin had gone into (Furano's "9", Hakuba's "5"), and resort names covered the pins beside their lifts
+// (Happo One, Goryu, Tsugaike). In the page, on the flat map: stand-in pins at one spot, one with its label; then a pin
+// on each Hakuba resort's own spot (names left out where the resort data didn't load).
+export async function flatNamesProblems() {
+  const L = window.L, map = window.tfLeaflet, PS = window.tfPinSpread, out = [], wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  if (!PS.nameAt) return ["pin-spread.js nameAt is missing"];
+  const lay = L.layerGroup().addTo(map), dot = (ll, title) => { const m = window.tfPinDot(ll, { icon: "snow", c: "#1c7ed6", title }); m.on("click", () => {}); lay.addLayer(m); return m; };
+  map.setView([36.70, 137.84], 12, { animate: false });
+  const at = map.containerPointToLatLng([60, 500]);
+  const st = dot(at, "Station"); st.bindTooltip("21 cm", { permanent: true, direction: "top" });
+  dot(at, "Beside 1"); dot(at, "Beside 2");
+  await wait(600);
+  if (!PS.hidden(st)) out.push("three pins on one spot were not grouped");
+  if (st.isTooltipOpen()) out.push("a pin's label stays on the map over the count pin the pin went into");
+  await wait(2500);
+  const rs = ((window.tfJpResorts && window.tfJpResorts.list()) || []).filter((r) => map.getBounds().contains([r.lat, r.lon]));
+  for (const r of rs) dot([r.lat, r.lon], `On ${r.name}`);
+  await wait(900);
+  const names = [...document.querySelectorAll("#map .jr-pin:not(.jr-crowd)")].map((e) => ({ n: e.textContent, r: e.getBoundingClientRect() })).filter((q) => q.r.width);
+  if (rs.length >= 5 && names.length < rs.length / 2) out.push(`only ${names.length} of ${rs.length} resort names show at Hakuba`);
+  const box = map.getContainer().getBoundingClientRect();
+  for (const q of names) for (const k of PS.boxes()) {
+    const x = Math.min(q.r.right, box.left + k.x + k.w / 2) - Math.max(q.r.left, box.left + k.x - k.w / 2), y = Math.min(q.r.bottom, box.top + k.y + k.h / 2) - Math.max(q.r.top, box.top + k.y - k.h / 2);
+    if (x > 1 && y > 1) { out.push(`the name "${q.n}" covers a pin at Hakuba`); break; }
+  }
+  lay.remove();
+  return out;
+}

@@ -259,21 +259,29 @@
         const w = nm ? nm.offsetWidth || 24 + 6 * nm.textContent.length : (circ && o.side) || (pin && pin.offsetWidth) || 30, h = nm ? nm.offsetHeight || 20 : (circ && o.side) || (pin && pin.offsetHeight) || 30;
         // (as slackcountry.js and jp-resorts.js rank them: the open line, gates, the longer lines, the bigger resorts)
         const rank = !nm ? 1e4 : nm.classList.contains("on") ? 99 : nm.classList.contains("sc-gate") ? 50 : 40 + Math.min(4, o.len ? o.len / 1000 : (o.n || 0) / 25);
-        boxes.push({ f: out[out.length - 1], l, name: !!nm, rank, p, w: w * d, h: h * d });
+        boxes.push({ f: out[out.length - 1], l, name: !!nm, jr: !!nm && nm.classList.contains("jr-pin"), rank, p, w: w * d, h: h * d });
       }
       hits.push(l);
       l._tfSent = at;   // where native 3D shows it: its Details finds it there, even if the flat map moved it since
     });
-    return JSON.stringify({ type: "FeatureCollection", features: view ? namesFit(out, boxes) : out });
+    return JSON.stringify({ type: "FeatureCollection", features: view ? namesFit(out, boxes, view) : out });
   }
   // Names (slackcountry lines and gates, resorts) that would sit on a pin or on a bigger name on native 3D's tilted screen
   // are left out until a closer zoom, as on the computer's 3D map (alex 2026-12-18, iPhone native 3D at Niseko: "Niseko
   // Moiwa Ski Resort" on top of a pin). The flat map's own choice (declutter) was made for a view from straight above.
   const NAMES = ".sc-pin, .sc-gate, .sc-resort, .jr-pin";
-  function namesFit(out, boxes) {
+  function namesFit(out, boxes, view) {
     if (!boxes.some((b) => b.name)) return out;
     const kept = boxes.filter((b) => !b.name && b.p), off = new Set(), GAP = 5;
     for (const b of boxes.filter((x) => x.name).sort((x, y) => y.rank - x.rank)) {
+      // A resort's name goes just beside what it would sit on (pin-spread.js nameAt).
+      const d = b.p && b.jr && window.tfPinSpread.nameAt ? window.tfPinSpread.nameAt({ x: b.p.x, y: b.p.y, w: b.w, h: b.h }, kept.map((k) => ({ x: k.p.x, y: k.p.y, w: k.w, h: k.h })), GAP) : null;
+      if (d && (d[0] || d[1])) {
+        b.p = { ...b.p, x: b.p.x + d[0], y: b.p.y + d[1] };
+        const ll = map.containerPointToLatLng(view.from(b.p));
+        b.f.geometry.coordinates = [Math.round(ll.lng * 1e5) / 1e5, Math.round(ll.lat * 1e5) / 1e5];
+        b.l._tfSent = ll;
+      }
       if (b.p && (b.rank === 99 || !kept.some((k) => Math.abs(k.p.x - b.p.x) < (k.w + b.w) / 2 + GAP && Math.abs(k.p.y - b.p.y) < (k.h + b.h) / 2 + GAP))) { kept.push(b); continue; }
       off.add(b.f); b.l._tfSent = null; b.l._tfOff = true;   // (not there: a tap is never its)
     }

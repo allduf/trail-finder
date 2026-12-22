@@ -32,7 +32,7 @@ import { safeAreaCss, layoutProblems, LAYOUT_ARGS } from "./layout-check.mjs";
 import { doubleProblems, DOUBLES_ARGS } from "./doubles-check.mjs";
 import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
 import { closureCoverProblems } from "./closures-top-check.mjs";
-import { pinTiltProblems } from "./pin-tilt-test.mjs";
+import { pinTiltProblems, flatNamesProblems } from "./pin-tilt-test.mjs";
 import { pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
@@ -7970,6 +7970,7 @@ async function pinSpreadCheck() {
     await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.lon], 12, { animate: false }); }, SLED_VIEW);
     await wait(1500);
     problems.push(...pinSpreadProblems(await page.evaluate(pinSpreadProbe)));
+    problems.push(...(await page.evaluate(flatNamesProblems)));
     await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.lon], 12, { animate: false }); }, SLED_VIEW);
     const club = await page.waitForFunction(() => { let x = null; window.tfLeaflet.eachLayer((l) => { if (!x && l.options && l.options.pin3d && /Brandywine snowmobile/i.test(l.options.title || "")) x = l; }); if (!x) return null; const pt = window.tfLeaflet.latLngToContainerPoint(window.tfPinSpread ? window.tfPinSpread.spot(x) : x.getLatLng()); return { x: pt.x, y: pt.y }; }, null, { timeout: 20_000 })
       .then((h) => h.jsonValue()).catch(() => null);

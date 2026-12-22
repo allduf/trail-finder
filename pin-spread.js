@@ -231,7 +231,7 @@
       if (l._icon) { l._icon.classList.toggle("tf-grouped", !!hide); l._icon.classList.toggle("tf-near", !!near); }
       if (l._map) l.update();
       tipFollow(l, s, hide);
-    } else if (l._map) l.redraw();
+    } else if (l._map) { l.redraw(); tipFollow(l, s, hide); }   // (a snow station's depth: it stayed over the count pin its pin had gone into, Japan pass 2026-12-22)
     return true;
   }
   // A pin's name tag (a group ride's rider names) moves with its pin, and hides with it in a count pin, so names never
@@ -313,10 +313,14 @@
     const want = new Map();
     w.forEach((x, i) => { if (x) want.set(items[i].l, x); });
     const shown = sh.map((s) => ({ ...s, items }));
+    // Where the pins sit now, for the names beside them (nameAt).
+    laid = V ? [] : items.map((it, i) => ({ x: it.x + (w[i] && w[i].shift ? w[i].shift.dx : 0), y: it.y + (w[i] && w[i].shift ? w[i].shift.dy : 0), w: it.w, h: it.h, hide: !!(w[i] && w[i].hide) })).filter((b) => !b.hide)
+      .concat(sh.map(({ g }) => ({ x: g.x, y: g.y, w: GROUP, h: GROUP })));
     let changed = false;
     for (const l of [...touched]) if (!want.has(l) || !l._map) changed = place(l, null, false, false) || changed;
     for (const [l, w] of want) changed = place(l, w.shift, w.hide, w.near) || changed;
     drawGroups(shown);
+    window.dispatchEvent(new Event("tf:pins-laid"));   // jp-resorts.js places its names
     if (changed) window.dispatchEvent(new Event("tf:pins-spread"));   // native-pins.js sends them again
   }
   // One pin with the count for each group, where its pins are; a tap zooms in until they come apart.
@@ -363,7 +367,24 @@
   // A sport picked or a Layers switch (panes shown or hidden with no layer change).
   ["tf:sport", "tf:ski-layers"].forEach((ev) => window.addEventListener(ev, soon));
 
+  // A resort's name that would sit on a pin or another name goes just above, below or beside it instead (Hakuba, 2026-12-22: the
+  // names of Happo One, Goryu and Tsugaike covered the onsen pins beside their lifts). b: its box { x, y, w, h } (middle and
+  // size), kept: the boxes already there. Returns how far to move it, [right, down] ([0, 0]: it fits where it is), or null: no room.
+  const NAME_AT = [];   // the nearest first; straight up or down before sideways
+  for (const dx of [0, -22, 22, -44, 44]) for (const dy of [0, -14, 14, -26, 26, -38, 38]) NAME_AT.push([dx, dy]);
+  NAME_AT.sort((a, b) => Math.hypot(a[0] * 1.5, a[1]) - Math.hypot(b[0] * 1.5, b[1]));
+  // was: where it is now, kept while there's still room (a map being turned: no jumping about).
+  function nameAt(b, kept, gap = 4, was = null) {
+    const free = (dx, dy) => !kept.some((k) => Math.abs(k.x - b.x - dx) < (k.w + b.w) / 2 + gap && Math.abs(k.y - b.y - dy) < (k.h + b.h) / 2 + gap);
+    if (was && free(was[0], was[1])) return was;
+    for (const [dx, dy] of NAME_AT) if (free(dx, dy)) return [dx, dy];
+    return null;
+  }
+  let laid = [];
+
   window.tfPinSpread = {
+    nameAt,
+    boxes: () => laid,   // the flat map's pins as they sit now
     run,
     // Where a pin is shown (its spot a few pixels over when it sits beside another), for native 3D.
     spot(l) {

@@ -88,7 +88,7 @@
   // ---------- the map ----------
   const css = document.createElement("style");
   css.textContent = `
-.jr-pin { box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 6px; border-radius: 999px; background: #1d2b3a; color: #fff; border: 1.5px solid #fff; box-shadow: 0 1px 4px #0008; font: 700 11px/1.25 system-ui, sans-serif; white-space: nowrap; cursor: pointer; transform: translate(-50%, -50%); }
+.jr-pin { position: relative; box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 6px; border-radius: 999px; background: #1d2b3a; color: #fff; border: 1.5px solid #fff; box-shadow: 0 1px 4px #0008; font: 700 11px/1.25 system-ui, sans-serif; white-space: nowrap; cursor: pointer; transform: translate(-50%, -50%); }
 .jr-pin svg { flex: none; }
 .jr-pin.small { font-size: 9.5px; padding: 1px 7px 1px 5px; }
 .jr-pin.jr-crowd { display: none; }
@@ -145,14 +145,19 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     const nat = !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()), grow = nat ? 0.45 : 0;
     const own = nat && !!(window.tfNativeNamesFit && window.tfPinSpread && window.tfPinSpread.view && window.tfPinSpread.view());
     const all = [];
-    pins.eachLayer((m) => { const el = m.getElement && m.getElement(); const s = el && el.firstElementChild; if (!s) return; s.classList.remove("jr-crowd"); const b = s.getBoundingClientRect(), dx = (b.width * grow) / 2, dy = (b.height * grow) / 2; all.push({ s, n: m.options.n || 0, r: { left: b.left - dx, right: b.right + dx, top: b.top - dy, bottom: b.bottom + dy, width: b.width } }); });
+    pins.eachLayer((m) => { const el = m.getElement && m.getElement(); const s = el && el.firstElementChild; if (!s) return; s.classList.remove("jr-crowd"); s.style.left = s.style.top = ""; const b = s.getBoundingClientRect(), dx = (b.width * grow) / 2, dy = (b.height * grow) / 2; all.push({ s, n: m.options.n || 0, r: { left: b.left - dx, right: b.right + dx, top: b.top - dy, bottom: b.bottom + dy, width: b.width } }); });
     all.sort((a, b) => b.n - a.n);
-    const kept = [], gap = 4;
+    // (the pins as they sit now: a name on one goes just beside it, pin-spread.js nameAt)
+    const PS = window.tfPinSpread, at = PS && PS.nameAt, mr = map.getContainer().getBoundingClientRect();
+    const kept = at && !nat ? PS.boxes().map((k) => ({ x: k.x + mr.left, y: k.y + mr.top, w: k.w, h: k.h })) : [], gap = 4;
     for (const p of all) {
       if (!p.r.width) continue;
-      const hit = !own && kept.some((k) => p.r.left < k.r.right + gap && k.r.left < p.r.right + gap && p.r.top < k.r.bottom + gap && k.r.top < p.r.bottom + gap);
-      p.s.classList.toggle("jr-crowd", hit);
-      if (!hit) kept.push(p);
+      const box = { x: (p.r.left + p.r.right) / 2, y: (p.r.top + p.r.bottom) / 2, w: p.r.right - p.r.left, h: p.r.bottom - p.r.top };
+      let d = [0, 0];
+      if (!own) d = at && !nat ? at(box, kept, gap) : kept.some((k) => Math.abs(k.x - box.x) < (k.w + box.w) / 2 + gap && Math.abs(k.y - box.y) < (k.h + box.h) / 2 + gap) ? null : d;
+      p.s.classList.toggle("jr-crowd", !d);
+      p.s.style.left = d && d[0] ? `${d[0]}px` : ""; p.s.style.top = d && d[1] ? `${d[1]}px` : "";
+      if (d) { box.x += d[0]; box.y += d[1]; kept.push(box); }
     }
     // Native 3D sends its pins again now the hidden ones are marked (a class change fires no layeradd: it could have sent
     // them all just before this frame, as stacked dark squares; Japan report N1).
@@ -163,6 +168,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   map.on("moveend zoomend", later);
   window.addEventListener("tf:seen", later);   // the 3D map moved by itself (a tilt, a flight): chips on the far ground (map3d.js)
   window.addEventListener("tf:jp-lifts", later);
+  window.addEventListener("tf:pins-laid", () => { if (map.hasLayer(pins)) declutter(); });   // the pins moved: the names beside them
   window.addEventListener("tf:sport", later);
   // Skiing's files often load after the 3D map was built: draw on that one too.
   window.addEventListener("tf:map3d", () => {
@@ -183,7 +189,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   // Kagura's one feed lists all three of its areas (Mitsumata, Kagura, Tashiro): every Kagura card shows it, said so.
   const liveId = (r) => { if (r.part === "Kagura") return 133; const hit = LIVE.find(([re]) => re.test(r.name || "") || re.test(r.ja || "")); return hit ? hit[1] : 0; };
   const YK = "https://web-api.yukiyama.biz/web-api/latest-facility/backward?facilityType=lift&skiareaId=";
-  const WORD = { OPERATING: "Running", STANDBY: "Standby", SUSPENDED: "Not running", TODAY_CLOSED: "Closed today" };
+  const WORD = { OPERATING: "Running", STANDBY: "Standby", SUSPENDED: "Not running", TODAY_CLOSED: "Closed" };
   // A status stays until the resort changes it, so a day-old change can still be today's. In season lifts change every
   // day: a newest change older than a week means the feed isn't kept now (before the season, or stopped): no list.
   const STALE_H = 7 * 24;
@@ -203,13 +209,11 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   }
   // Japan time, like the lift hours the resorts give; the year once it isn't this one.
   const when = (t) => { const d = new Date(t); return d.toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "Asia/Tokyo", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(Date.now() - d > 300 * 864e5 ? { year: "numeric" } : {}) }); };
-  // "Closed today" only when the resort set it today, Japan time; from an earlier day it says the day it was set (Japan
-  // report E12, 2026-12-16: yesterday's "Closed today" read as today's).
-  const jpDay = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
-  const dayOnly = (t) => new Date(t).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "Asia/Tokyo", month: "short", day: "numeric" });
-  // The status as last set: a closure set on an earlier day says so, never as if the lift might run today. (The feed's
-  // times have 6 decimals, 2026-12-12T08:25:00.000000Z: cut to 3 for Safari's Date.parse.)
-  const word = (l) => { const u = Date.parse(String(l.u || "").replace(/(\.\d{3})\d+/, "$1")) || 0; return l.s === "TODAY_CLOSED" && u && jpDay(u) !== jpDay(Date.now()) ? `Closed (status set ${dayOnly(u)})` : WORD[l.s] || "Status not given"; };
+  // The system changes the word by itself with each lift's hours: every lift reads STANDBY before it opens (seen 7 a.m. on
+  // Dec 11) and TODAY_CLOSED once it has closed (2 a.m. on Dec 23), while its time stays that of the resort's own last
+  // change, days before. So a closed lift never gets a day: "Closed (status set Dec 12)" at night read as if the
+  // gondola had been closed since the 12th (Japan pass, 2026-12-22).
+  const word = (l) => WORD[l.s] || "Status not given";
   // saved: a copy kept on the device (shown with its time while reading, or when the reading failed).
   function liftsHtml(v, failed, saved, kagura) {
     if (!v) return `<p class="jr-sub">${failed ? "Lift status couldn't be read (no connection, or the resort's system didn't answer)." : "Reading the lift status…"}</p>`;
@@ -217,7 +221,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     const newest = v.lifts.map((l) => Date.parse(l.u) || 0).reduce((a, b) => Math.max(a, b), 0);
     if (newest && Date.now() - newest > STALE_H * 3600e3) return `<p class="jr-sub"><span>The resort's status system has no recent status</span> (<span>last change</span> ${esc(when(newest))} <span>Japan time</span>).</p>`;
     return `${kagura ? `<p class="jr-sub">All three Kagura areas (Mitsumata, Kagura, Tashiro).</p>` : ""}<ul class="jr-lifts">${v.lifts.map((l) => `<li><b>${esc(l.n)}</b> <span class="jr-st">${esc(word(l))}</span>${l.from && l.to ? ` <span class="jr-h">${esc(l.from)}-${esc(l.to)}</span>` : ""}${l.c ? `<br><span class="jr-c">${esc(l.c)}</span>` : ""}</li>`).join("")}</ul>
-      <p class="jr-foot">${saved ? `<span>Saved copy from</span> ${esc(when(v.at))} <span>Japan time</span>${failed ? "" : " (<span>reading the latest…</span>)"}. ` : ""}<span>As the resort's status system gives it</span>${newest ? ` (<span>last change</span> ${esc(when(newest))} <span>Japan time</span>)` : ""}. <span>It can be late or wrong: check at the resort.</span></p>`;
+      <p class="jr-foot">${saved ? `<span>Saved copy from</span> ${esc(when(v.at))} <span>Japan time</span>${failed ? "" : " (<span>reading the latest…</span>)"}. ` : ""}<span>As the resort's status system gives it</span> (${saved ? "" : `<span>read</span> ${esc(when(v.at))}${newest ? ", " : " <span>Japan time</span>"}`}${newest ? `<span>last change by the resort</span> ${esc(when(newest))} <span>Japan time</span>` : ""}). <span>It shows a lift as closed outside its hours.</span> <span>It can be late or wrong: check at the resort.</span></p>`;
   }
 
   // ---------- the resort's card ----------

@@ -185,7 +185,10 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   ok(/r\.src === "hw" \? HW_HUT/.test(R("winter.js")), "Hokkaido Wilds huts not called staffed or bookable");
   ok(/let nearKey = null;/.test(R("slackcountry.js")) && /nearKey = nr\.map/.test(R("slackcountry.js")), "slackcountry button follows the map (no Cypress in Japan)");
   ok(/c\.how !== "map"[^\n]*\n[^\n]*\n\s*if \(kmTo\(c\.from, \[m\.lat, m\.lng\]\) > 25\) fill\(sp, true\)/.test(R("today.js")), "Skiing today reads again after a long move");
-  ok(/l\.s === "TODAY_CLOSED" && u && jpDay\(u\) !== jpDay\(Date\.now\(\)\) \? `Closed \(status set/.test(R("jp-resorts.js")), "yesterday's Closed today says the day it was set");
+  // The feed says TODAY_CLOSED for every lift outside its hours, with the time of the resort's last change days before:
+  // never a day beside it (2026-12-22, 2 a.m. in Japan: Hanazono's gondola "Closed (status set Dec 12)").
+  ok(/TODAY_CLOSED: "Closed" \}/.test(R("jp-resorts.js")) && !/status set|Closed today"/.test(R("jp-resorts.js").replace(/\/\/.*$/gm, "")), "a lift closed for the night never reads as closed since an earlier day");
+  ok(/tf-in-jp #sbCard \{ display: none/.test(R("jp-radar.js")), "Canada's snowmobile clubs are not listed in Japan");
 }
 
 // Native 3D and search in Japan (Japan report pass 2, 2026-12-16, read in code; these lines fail if the fix is undone).
