@@ -254,7 +254,11 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     if (v.err) return { s: "none", err: 1 };
     // A report that isn't today's (resort time) is never shown as today's status: grey, with what it said and when.
     const old = (y) => (fresh(v, l.r) ? y : { ...y, s: "none", old: y.s, w: null });
-    const st = norm(l.st || l.n), x = v.lifts.find((y) => norm(y.n) === st);
+    // Vail's feed adds the zone to a few names ("Scampland Carpet - Whistler - CLC -Whistler Kids Only"): the part
+    // before " - " matches too, when the full name doesn't and only one lift has it (two zones' "Kids Carpet" stay unread)
+    // (Skiing bug hunt N17).
+    const st = norm(l.st || l.n), lead = st ? v.lifts.filter((y) => norm(String(y.n).split(" - ")[0]) === st) : [];
+    const x = st ? v.lifts.find((y) => norm(y.n) === st) || (lead.length === 1 ? lead[0] : null) : null;
     if (x) return fresh(v, l.r) ? late({ ...x, t: v.t }, v.src, l.r) : old({ ...x, t: v.t });
     // A resort that only says how many lifts run (Ski Garceau: "0/2 Remontées mécaniques"): none running = this one is
     // closed, all running = open; some = we can't tell which (never guessed).

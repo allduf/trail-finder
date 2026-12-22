@@ -99,7 +99,7 @@
     loadParks();
     if (data || loading) return loading || Promise.resolve(data);
     return (loading = getJson("data/sled-zones.json")
-      .then((d) => { data = d && (d.closed || d.ws || d.mv) ? d : { closed: [], ws: [], mv: [] }; loading = null; zFail = false; draw(); keyRender(); window.dispatchEvent(new Event("tf:sled-zones")); return data; },
+      .then((d) => { data = d && (d.closed || d.ws || d.mv) ? d : { closed: [], ws: [], mv: [] }; (data.mv || []).forEach(numName); loading = null; zFail = false; draw(); keyRender(); window.dispatchEvent(new Event("tf:sled-zones")); return data; },
         () => { loading = null; zFail = true; keyRender(); return null; }));
   }
   const pk = () => (parks && parks.parks) || [];
@@ -117,6 +117,9 @@
     return c;
   };
   const inShape = (la, lo, x) => la >= x.b[0] && la <= x.b[2] && lo >= x.b[1] && lo <= x.b[3] && x.s.some((p) => inRing(la, lo, p[0]) && !p.slice(1).some((h) => inRing(la, lo, h)));
+  // An area the regulation's layer names only by its number ("42", mv-329 north of Mackenzie: Skiing bug hunt N25) is
+  // titled as a closed area with that number (scripts/build-sled-zones.mjs does the same).
+  function numName(x) { if (/^\d+$/.test(String(x.n || "").trim())) x.n = `Closed area ${String(x.n).trim()}`; }
   const at = (la, lo) => (data ? { closed: (data.closed || []).filter((x) => inShape(la, lo, x)), mv: (data.mv || []).filter((x) => inShape(la, lo, x)), pk: pk().filter((x) => inShape(la, lo, x)), ws: (data.ws || []).filter((x) => inShape(la, lo, x)) } : { closed: [], mv: [], pk: [], ws: [] });
 
   // ---------- drawing ----------
