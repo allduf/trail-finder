@@ -330,7 +330,8 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
 
 // Skiing 3D filled the iPhone's memory once tipped to the horizon close up (alex's recording 2026-12-22, "Did not crash but it is
 // really slow"): the native map asked for Winter's close-ups to the horizon in zoom 15 squares, 9,306 pictures at once.
-// A layer that starts close up is sent with "min" 0 and only near its zoom; the big squares are answered empty, unpainted.
+// That photo layer is sent with "min" 0 and only near its zoom; the big squares are answered empty, unpainted. Painted
+// layers (avalanche, elevation lines) keep their own first zoom, so they still reach the horizon.
 {
   const on = {}, posts = [], sends = [], painted = [];
   let getter = null, page = 9;
@@ -342,18 +343,18 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   const list = () => JSON.parse(getter()).layers, has = (l, id) => l.some((x) => x.id === id);
   ctx.tfNative = { addLayer: (k, f) => { getter = f; }, on: (n, f) => (on[n] = on[n] || []).push(f), post: (k, d) => posts.push(d), isOpen: () => true, send: () => sends.push(list()) };
   const layer = (min) => ({ on: () => true, ver: () => "1", min, max: 16, paint: (z) => { painted.push(z); return null; } });
-  ctx.tfGround = { winterhd: layer(15), contours: layer(11), avy: layer(8) };
+  ctx.tfGround = { winterhd: { ...layer(15), photo: true }, contours: layer(11), avy: layer(8) };
   vm.runInNewContext(readFileSync(new URL("../native-ground.js", import.meta.url), "utf8"), ctx);
   const move = (zoom) => on.moved && on.moved.forEach((f) => f({ zoom }));
   const l0 = list();
   ok(!has(l0, "winterhd") && has(l0, "avy"), "a close-up layer isn't sent to a map far out");
-  move(12.5);
+  move(13.5);
   const l1 = sends.at(-1) || [];
-  ok(has(l1, "winterhd") && has(l1, "contours"), "a close-up layer goes once the map is near its zoom");
-  ok(l1.filter((x) => x.id !== "avy").every((x) => x.min === 0), "a close-up layer takes big squares far away (min 0)");
-  ok(l1.some((x) => x.id === "avy" && x.min === 8), "avalanche keeps its own first zoom");
+  ok(has(l1, "winterhd"), "a close-up layer goes once the map is near its zoom");
+  ok(l1.some((x) => x.id === "winterhd" && x.min === 0), "a close-up layer takes big squares far away (min 0)");
+  ok([l0, l1].every((l) => l.some((x) => x.id === "avy" && x.min === 8) && l.some((x) => x.id === "contours" && x.min === 11)), "avalanche and elevation lines keep their own first zoom, whatever the map's");
   const n = sends.length;
-  move(11.5); move(12.5);
+  move(12.5); move(13.5);
   ok(sends.length === n, "a small zoom back and forth sends nothing again");
   for (const z of [6, 14, 15]) (on.groundTile || []).forEach((f) => f({ r: z, id: "winterhd", z, x: 1, y: 1 }));
   ok(posts.includes("T|6|") && posts.includes("T|14|") && painted.join() === "15", `big far squares are answered empty, never painted (painted ${painted.join()})`);

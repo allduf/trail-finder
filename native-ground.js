@@ -52,19 +52,20 @@
     if (!holdT) holdT = setTimeout(() => { holdT = 0; window.dispatchEvent(new Event("tf:ground")); }, h[1] + VER_HOLD - now + 50);
     return h[0];
   }
-  // A layer that starts close up (Winter's close-ups at zoom 15, elevation lines at 11) goes to the native map with "min" 0.
+  // A photo layer over the map's own photos (Winter's close-ups, from zoom 15) goes to the native map with "min" 0.
   // In tilted 3D MapLibre takes bigger squares far away, but never bigger than a layer's first zoom, so all the ground
-  // to the horizon was asked for in small squares: tipped to 80° close up at Blackcomb a real iPhone held 9,306 pictures
-  // at 18 frames a second, then closed; with big squares far away it held 562 at 60 (2026-12-22, Real iPhone runs
-  // 51164789930 and 51176938457; alex the same day: "Did not crash but it is really slow"). The squares over its first
-  // zoom are answered empty at once (groundTile below), as they were never painted; and the layer is sent only from
-  // 3 zooms before it shows, so a far-out map asks for none of them. Layers that start far out keep their own (avalanche too).
-  const CLOSE = 10, near = new Set();
+  // to the horizon was asked for in zoom 15 squares: tipped to 80° close up at Blackcomb a real iPhone held 9,306
+  // pictures at 18 frames a second, then the app closed; with big squares far away it held 562 at 60 (2026-12-22, Real iPhone
+  // runs 51164789930 and 51176938457; alex the same day: "Did not crash but it is really slow"). The big squares are
+  // answered empty at once (groundTile below): the photos under them show there. The layer is sent only from 2 zooms
+  // before it shows, so a map further out asks for none of them. Painted layers (avalanche, slopes, elevation lines) have
+  // nothing under them, so they keep their own first zoom and still reach the horizon.
+  const near = new Set();
   let zoom = null;   // the native map's own zoom, from its last move; at opening the page's (one more than MapLibre's)
   const zoomNow = () => { if (zoom != null) return zoom; try { return window.tfLeaflet.getZoom() - 1; } catch { return 99; } };
   function isNear(id, g) {
-    if (!(g.min >= CLOSE)) return true;
-    const z = zoomNow(), yes = z > g.min - 3 || (near.has(id) && z > g.min - 4);
+    if (!g.photo) return true;
+    const z = zoomNow(), yes = z > g.min - 2 || (near.has(id) && z > g.min - 3);
     if (yes) near.add(id); else near.delete(id);
     return yes;
   }
@@ -74,7 +75,7 @@
       if (!isOn(g)) { held.delete(id); near.delete(id); continue; }
       if (!isNear(id, g)) continue;
       let v = "0"; try { v = String(g.ver ? g.ver() : 0); } catch {}
-      layers.push({ id, v: verOf(id, g, v.replace(/[^\w.-]/g, "")), min: g.min >= CLOSE ? 0 : g.min || 0, max: g.max || 14, op: g.opacity || 1, z: g.z || 0, credit: tr(g.credit || ""), keep: !!g.keep });
+      layers.push({ id, v: verOf(id, g, v.replace(/[^\w.-]/g, "")), min: g.photo ? 0 : g.min || 0, max: g.max || 14, op: g.opacity || 1, z: g.z || 0, credit: tr(g.credit || ""), keep: !!g.keep });
     }
     return JSON.stringify({ layers, keys: keys() });
   }
@@ -191,7 +192,7 @@
   N.on("groundTile", (e) => {
     if (jobs.has(e.r)) return;   // asked twice: once is enough
     const g = reg()[e.id];
-    if (g && +e.z < (g.min || 0)) { N.post("ground", `T|${e.r}|`); return; }   // a big square far away (CLOSE above)
+    if (g && g.photo && +e.z < (g.min || 0)) { N.post("ground", `T|${e.r}|`); return; }   // a big square far away (isNear above)
     const q = g && g.photo ? lines.photo : lines.paint;
     jobs.set(e.r, new AbortController());
     q.line.push([e, g]);
