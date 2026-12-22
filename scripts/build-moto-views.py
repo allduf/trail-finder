@@ -10,7 +10,7 @@ ridge or has a view, so this job measures it, every 150 m along every dirt road 
  - view:    how much of the horizon has land in sight 4 km away or more, the ground and the trees close by counted, and
             how high the mountains in sight stand; glaciers in sight within 13 km;
  - below:   how far down the land in sight goes, so a mountainside counts for more than a valley floor;
- - water:   a lake or a river within 120 m;
+ - water:   a lake or a river within 120 m, and which lake;
  - pass:    the road climbs over a high point and goes down the other side;
  - climb, highest point, how rough OpenStreetMap says it is, viewpoints, waterfalls, hot springs and campsites on it.
 All of it is an estimate from maps and satellites, and the app says so.
@@ -47,6 +47,7 @@ PAD = 0.2               # degrees of margin around a block, for the view (13 km)
 MIN_KM = 1.5
 PIECE_KM = 40.0         # longer roads are cut in pieces of about this
 KEEP_CELL = 110         # roads kept per 1 degree square
+SHORE = np.array([1100, 700])        # cells of about 100 m
 os.makedirs(WORK, exist_ok=True)
 
 UNPAVED = {"unpaved", "gravel", "fine_gravel", "compacted", "dirt", "earth", "ground", "mud", "sand", "grass", "pebblestone", "rock", "clay", "stone"}
@@ -120,7 +121,7 @@ def ingest_zones(part, files):
 def ingest_areas(path):
     """Grounds a track is left out in (ski resorts, mines, farms' and army land; tracks in parks and reserves), and the
     peaks and lakes used to name a road that has no name."""
-    areas, names = [], []
+    areas, names, shore = [], [], []
     for line in open(path):
         line = line.lstrip("\x1e").strip()
         if not line:
@@ -140,11 +141,16 @@ def ingest_areas(path):
         if kind:
             for p in polys:
                 areas.append((kind, np.asarray(p[0], np.float32)[:, :2][:, ::-1]))
-        if t.get("natural") == "water" and t.get("name"):
-            r = np.asarray(polys[0][0])
-            if (np.ptp(r[:, 1]) * 111 > 0.4) or (np.ptp(r[:, 0]) * 70 > 0.4):
-                names.append((float(r[:, 1].mean()), float(r[:, 0].mean()), t["name"][:60], "lake"))
-    pickle.dump((areas, names), open(f"{WORK}/areas-{os.path.basename(path)}.pkl", "wb"))
+        # lakes of 500 m or more: their shore, as cells of about 100 m, so a lake is told from a river
+        if t.get("natural") == "water" and t.get("water") not in {"river", "stream", "canal", "ditch", "rapids", "wastewater", "basin", "lock", "moat"} and not t.get("waterway"):
+            r = np.asarray(polys[0][0])[:, :2]
+            if max(np.ptp(r[:, 1]) * 111, np.ptp(r[:, 0]) * 70) > 0.5:
+                nm = (t.get("name") or "")[:60]
+                q = resample(r[:, ::-1], 80)
+                shore.append((nm, np.unique(np.round(q * SHORE).astype(np.int32), axis=0)))
+                if nm:
+                    names.append((float(r[:, 1].mean()), float(r[:, 0].mean()), nm, "lake"))
+    pickle.dump((areas, names, shore), open(f"{WORK}/areas-{os.path.basename(path)}.pkl", "wb"))
     print(f"{len(areas)} areas, {len(names)} peaks and lakes")
 
 
@@ -231,10 +237,10 @@ def chains(ways):
     return out
 
 
-def resample(p):
+def resample(p, step=STEP):
     k = math.cos(math.radians(float(p[0, 0]))) * 111320
     d = np.concatenate([[0], np.cumsum(np.hypot(np.diff(p[:, 0]) * 110570, np.diff(p[:, 1]) * k))])
-    n = max(2, int(d[-1] // STEP) + 1)
+    n = max(2, int(d[-1] // step) + 1)
     s = np.linspace(0, d[-1], n)
     return np.stack([np.interp(s, d, p[:, 0]), np.interp(s, d, p[:, 1])], 1)
 
@@ -498,6 +504,7 @@ def describe(road, P, M):
     put("al", M["alp"], .45)
     put("su", M["sub"], .6)
     put("wa", M["water"], .6)
+    put("lk", M["lake"], .45)
     put("ic", M["ice"] & (M["view"] >= 25), .45)
     v = smooth(M["view"], 3)
     f["vw"] = int(round(float(np.sort(v)[-max(1, int(min(n, 2000 / STEP))):].mean())))     # the best 2 km of it
@@ -576,6 +583,7 @@ def ended():
 
 
 ONE = None
+AROUND = sorted(((i, j) for i in range(-2, 3) for j in range(-2, 3)), key=lambda q: abs(q[0]) + abs(q[1]))
 
 
 def run_one(bk):
@@ -599,11 +607,16 @@ def build(out):
     roads = chains(uniq)
     print(f"{len(uniq)} ways, {len(roads)} roads of {MIN_KM} km or more, {time.time() - t0:.0f} s", flush=True)
     del ways, uniq
-    areas, names = [], []
+    areas, names, lakes = [], [], defaultdict(list)     # lakes: by square, so only the roads' own are looked up
     for p in glob.glob(f"{WORK}/areas-*.pkl"):
-        a, b = pickle.load(open(p, "rb"))
+        a, b, c = pickle.load(open(p, "rb"))
         areas += a
         names += b
+        for nm, q in c:
+            (a0, b0), (a1, b1) = np.floor(q.min(0) / SHORE).astype(int), np.floor(q.max(0) / SHORE).astype(int)
+            for i in range(a0, a1 + 1):
+                for j in range(b0, b1 + 1):
+                    lakes[(i, j)].append((nm, q))
     ag = defaultdict(list)
     for kind, r in areas:
         a0, b0 = r.min(0)
@@ -654,10 +667,20 @@ def build(out):
         G = Ground(s, w, n, e)
         G.treelines()
         M = measure(G, ext)
+        shore = {}
+        for a in range(int(math.floor(s)), int(math.floor(n)) + 1):
+            for b in range(int(math.floor(w)), int(math.floor(e)) + 1):
+                for nm, q in lakes.get((a, b), ()):
+                    for c0 in map(tuple, q):
+                        shore[c0] = nm or shore.get(c0, "")
+        ec = np.round(ext * SHORE).astype(np.int32)
+        by = [next((shore[(a + i, b + j)] or "?" for i, j in AROUND if (a + i, b + j) in shore), None) for a, b in map(tuple, ec)] if shore else [None] * len(ext)
+        M["lake"] = M["water"] & np.array([x is not None for x in by])
         rows, i = [], 0
         for r in rs:
             j = i + len(r["p"])
             m = {k: v[i:j] for k, v in M.items()}
+            lk = [x for x, on in zip(by[i:j], m["lake"]) if on and x != "?"]
             i = j
             f, seg = describe(r, r["p"], m)
             sc = worth(f)
@@ -672,6 +695,8 @@ def build(out):
                 h = spots.find(q[0], q[1], .5)
                 if h and h[1][3] not in on and h[1][2]:
                     on[h[1][3]] = h[1][2]
+            if "lk" in f and lk:
+                on["lake"] = max(set(lk), key=lk.count)
             if on:
                 f["on"] = on
             nm = r["n"]
@@ -689,7 +714,7 @@ def build(out):
         # the best overall, and the best for each thing asked, so a lake road isn't pushed out by ridges
         rows.sort(key=lambda q: -q[0])
         keep = {id(q[1]): q for q in rows[:KEEP_CELL]}
-        for k in ("rg", "al", "su", "wa", "ic", "vw", "up"):
+        for k in ("rg", "al", "su", "wa", "lk", "ic", "vw", "up"):
             for q in sorted((q for q in rows if k in q[1]), key=lambda q: -q[1][k])[:25]:
                 keep[id(q[1])] = q
         res = [q[1] for q in sorted(keep.values(), key=lambda q: -q[0])]
