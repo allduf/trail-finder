@@ -62,6 +62,22 @@ export async function closeZoomWalk(h) {
     if (crash) problems.push(crash);
     return { rows, problems, setup, lows };
   };
+  // TEMPORARY: many launches, the two ground modes in turn.
+  { const out = [], t0 = Date.now();
+    for (let n = 1; Date.now() - t0 < 38 * 60000 && n <= 40; n++) {
+      const ground = n % 2 ? "performance" : "balanced"; phone.test = { ground };
+      phone.kill(); await sleep(1500); phone.launch(); await pageUp(60000);
+      await jsq(`(() => { window.__rows = {}; const u = window.tfUse; window.tfUse = function (k, w, ms) { if (k === "speed") window.__rows[w] = ms; return u && u.apply(this, arguments); }; return 1; })()`);
+      await closeAll("start");
+      await click("#sportMapBtn"); await sleep(500); await click("#sportMenu [data-sport=ski]"); await sleep(6000);
+      await closeAll("after sport"); await tap("#btn3d"); await sleep(2000); if (await agree()) await sleep(1000);
+      await sleep(3000); await go(15); await sleep(5000);
+      const f = join(OUT, "shots", `launch-${String(n).padStart(2, "0")}-${ground}.png`); phone.shot(f);
+      let white = null; try { white = plain(f); } catch (e) { white = String(e); }
+      const r = { n, ground, white, s: await stats(), rows: await jsq("window.__rows", {}), html: await jsq("document.documentElement.className + ' | ' + getComputedStyle(document.body).backgroundColor + ' | ' + getComputedStyle(document.documentElement).backgroundColor", "") };
+      out.push(r); console.log(JSON.stringify(r)); writeFileSync(join(OUT, "launches.json"), JSON.stringify(out, null, 1));
+    }
+    return false; }
   const runs = [await walk(1)];
   if (runs[0].setup.length && !runs[0].problems.length) { console.log("  trying once more: " + runs[0].setup.join(" · ")); runs.push(await walk(2)); }
   const last = runs[runs.length - 1], wrong = [...last.problems, ...last.setup], bad = wrong.length > 0;
