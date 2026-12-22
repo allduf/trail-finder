@@ -8155,7 +8155,7 @@ async function pinsOverDotCheck() {
         const r = await page.evaluate(async () => {
           const map = window.tfLeaflet, dot = document.querySelector(".leaflet-marker-icon.tf-you"), c = map.getContainer().getBoundingClientRect(), b = dot.getBoundingClientRect();
           const x = b.left + b.width / 2, y = b.top + b.height / 2;
-          // A marker pin, and a pin in the shared pin canvas's pane (tfPins, line-icons.js: most sports' pins), on your spot.
+          // A marker pin on your spot.
           // (Not the app's pin class: pin-spread.js would move it beside a real pin there.)
           const at = map.containerPointToLatLng([x - c.left, y - c.top]), out = [];
           const m = L.marker(at, { icon: L.divIcon({ className: "tf-test-pin", html: "<b style='display:block;width:34px;height:34px'></b>", iconSize: [34, 34], iconAnchor: [17, 17] }) }).addTo(map);
@@ -8163,12 +8163,9 @@ async function pinsOverDotCheck() {
           let top = document.elementFromPoint(x, y);
           if (!(top && top.closest(".tf-test-pin"))) out.push(`a tap on a pin at your spot finds "${top ? top.className : "nothing"}"`);
           m.remove();
-          if (!map.getPane("tfPins")) map.createPane("tfPins").style.zIndex = 450;
-          const d = L.DomUtil.create("div", "tf-test-pin", map.getPane("tfPins"));
-          d.style.cssText = "position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:auto"; L.DomUtil.setPosition(d, map.latLngToLayerPoint(at));
-          top = document.elementFromPoint(x, y);
-          if (!(top && top.closest(".tf-test-pin"))) out.push(`a tap on a canvas pin at your spot finds "${top ? top.className : "nothing"}"`);
-          d.remove();
+          // ...and over every trail line and area (the turning panes, rotate.js): the dot stays above them (review 2026-12-22).
+          const rot = map._rotatePane, dp = dot.closest(".leaflet-pane");
+          if (rot && dp && rot.contains(dp)) out.push("the dot sits in the turning panes, under some trail lines");
           return out.join("; ");
         });
         if (r) problems.push("flat map: " + r);

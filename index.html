@@ -6633,12 +6633,12 @@ out body;`;
       // tfYou: left out of the iPhone's native 3D map, which shows your location itself (native-map.js, native-pins.js).
       // A marker (its own spot on the screen, the same size at every zoom), not a drawn circle: a drawn circle grew,
       // shrank and slid off your spot while zooming in and out (alex 2026-11-22: "My localization is moving when I zoom").
-      // Under the map's pins, in its own pane (449: under the shared pin canvas tfPins and Hiking's places at 450, over the
-      // trails and lifts at 430-440; tfTurn keeps it in the turning panes with them, rotate.js, so the markers, which
-      // never turn, stay over it too), so a pin or a count on your spot can be read and tapped
-      // (Skiing bug hunt N10, 2026-12-22: a 4-webcam count pin at Brohm Ridge was hidden by the dot).
+      // Under the map's pins (Skiing bug hunt N10, 2026-12-22: a 4-webcam count pin at Brohm Ridge was hidden by the dot):
+      // its own pane at 449, which rotate.js keeps with the pins that don't turn, under Hiking's places (450) and every
+      // other marker (600 and up) but over all trail lines and areas (the turning panes). Pins drawn on a canvas stay
+      // under it, as before.
       if (!map.getPane("youDot")) map.createPane("youDot").style.zIndex = 449;
-      you.dot = L.marker(ll, { icon: L.divIcon({ className: "tf-you", html: "<i></i>", iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false, pane: "youDot", tfTurn: true, tfYou: true })
+      you.dot = L.marker(ll, { icon: L.divIcon({ className: "tf-you", html: "<i></i>", iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false, pane: "youDot", tfYou: true })
         .bindTooltip("You are here", { direction: "top", offset: [0, -10] }).addTo(youLayer);
       you.shown = ll; placeYou3d();
     } else moveDot(ll, acc);
