@@ -1,0 +1,77 @@
+Search, or describe a ride ||| Cherchez ou décrivez une sortie
+Go to a town, region or mountain, or describe the ride you want in plain words ||| Allez à une ville, une région ou une montagne, ou décrivez la sortie voulue dans vos mots
+Forest road on an alpine ridge with an epic view ||| Chemin forestier sur une crête alpine avec une vue superbe
+4 hour ride to a pass with glacier views near Pemberton ||| Sortie de 4 heures vers un col avec vue sur des glaciers près de Pemberton
+Rides like you described ||| Des sorties comme vous les décrivez
+Looking at the dirt roads around there… ||| Recherche parmi les chemins de terre des environs…
+No signal: finding rides needs the internet the first time around a place. ||| Aucun signal : la recherche de sorties a besoin d'Internet la première fois autour d'un endroit.
+Change the words ||| Modifier les mots
+near you ||| près de vous
+near the middle of the map ||| près du centre de la carte
+near ||| près de
+On a ridge top ||| Sur une crête
+Not on a ridge top ||| Pas sur une crête
+Above the treeline ||| Au-dessus de la limite forestière
+Not above the treeline ||| Pas au-dessus de la limite forestière
+Near the treeline ||| Près de la limite forestière
+Not near the treeline ||| Loin de la limite forestière
+Alpine or subalpine ||| Alpin ou subalpin
+Not alpine or subalpine ||| Ni alpin ni subalpin
+Wide view ||| Grande vue
+Little view ||| Peu de vue
+Glaciers in sight ||| Glaciers en vue
+No glacier in sight ||| Aucun glacier en vue
+Beside water ||| Au bord de l'eau
+Beside a lake ||| Au bord d'un lac
+Not beside a lake ||| Pas au bord d'un lac
+Not beside water ||| Pas au bord de l'eau
+Over a pass ||| Passe par un col
+No pass on it ||| Aucun col
+Long climb ||| Longue montée
+Short climb ||| Courte montée
+Open land around it ||| Terrain dégagé autour
+Mostly forest ||| Surtout en forêt
+Waterfall ||| Chute d'eau
+No waterfall mapped on it ||| Aucune chute sur la carte
+Hot spring ||| Source thermale
+No hot spring mapped on it ||| Aucune source thermale sur la carte
+Campsite ||| Camping
+No campsite mapped on it ||| Aucun camping sur la carte
+Smoother surface ||| Surface plus roulante
+Not mapped as smooth ||| Surface roulante non indiquée
+Rough surface ||| Surface cahoteuse
+Not mapped as rough ||| Surface cahoteuse non indiquée
+Dirt road off ||| Chemin de terre à partir de
+Dirt road near ||| Chemin de terre près de
+Dirt road with no name ||| Chemin de terre sans nom
+To get there ||| Pour s'y rendre
+about ||| environ
+Straight-line distance ||| Distance à vol d'oiseau
+Length ||| Longueur
+Highest point ||| Point le plus haut
+Height above the land in sight ||| Hauteur au-dessus du terrain en vue
+up to ||| jusqu'à
+Surface in OpenStreetMap ||| Surface selon OpenStreetMap
+smooth gravel or dirt ||| gravier ou terre lisse
+some bumps and ruts ||| quelques bosses et ornières
+rough ||| cahoteuse
+very rough or 4x4 ||| très cahoteuse ou 4x4
+Also ||| Aussi
+Snow on the ground now ||| Neige au sol en ce moment
+Its BC forest road permit has ended: the road may be deactivated or grown in. ||| Son permis de route forestière de la C.-B. a pris fin : la route peut être désactivée ou envahie par la végétation.
+Plan this ride ||| Planifier cette sortie
+Show on the map ||| Montrer sur la carte
+No dirt road like that was found around there. Ask for fewer things, more time, or another place. ||| Aucun chemin de terre de ce genre n'a été trouvé dans les environs. Demandez moins de choses, plus de temps ou un autre endroit.
+Few roads fit close by: these are up to ||| Peu de chemins correspondent tout près : ceux-ci sont jusqu'à
+away. ||| de distance.
+Show other rides ||| Voir d'autres sorties
+Back to the best matches ||| Revenir aux meilleurs résultats
+Estimates, measured along each road from terrain heights (AWS Terrain Tiles), satellite land cover (ESA WorldCover 2021) and OpenStreetMap. Roads updated ||| Estimations, mesurées le long de chaque chemin à partir des altitudes du terrain (AWS Terrain Tiles), de la couverture du sol par satellite (ESA WorldCover 2021) et d'OpenStreetMap. Chemins mis à jour le
+Times: the route planner's estimate (Valhalla). ||| Temps : estimation du planificateur d'itinéraire (Valhalla).
+Snow: Environment Canada's snow analysis (CaLDAS, 2.5 km grid), read ||| Neige : analyse de la neige d'Environnement Canada (CaLDAS, grille de 2,5 km), lue à
+A road on the map may be gated, private, washed out or overgrown. ||| Un chemin sur la carte peut être fermé par une barrière, privé, emporté par l'eau ou envahi par la végétation.
+Dirt road ||| Chemin de terre
+Adventure moto: describe the ride you want in the search box, like “forest road on an alpine ridge with an epic view”, and see dirt roads that fit, with why, ready to plan. ||| Moto aventure : décrivez la sortie voulue dans la boîte de recherche, comme « chemin forestier sur une crête alpine avec une vue superbe », et voyez les chemins de terre qui correspondent, avec les raisons, prêts à planifier.
+Checking closures… ||| Vérification des fermetures…
+Closures not fully checked (weak signal?). Plan this ride checks them again. ||| Fermetures pas toutes vérifiées (signal faible?). Planifier cette sortie les vérifie de nouveau.
+One of the wider views around here ||| Une des vues les plus larges du coin

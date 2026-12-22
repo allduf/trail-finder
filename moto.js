@@ -456,7 +456,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     ${window.tfPartsHtml ? window.tfPartsHtml() : ""}${window.tfPhotosRow ? window.tfPhotosRow() : ""}
     <details class="mt-safe"><summary>A guide, not the law</summary>Road surfaces and grades come from OpenStreetMap and can be out of date: a road can wash out or be deactivated any day. Closures, parks and land rules come from the provinces' and Canada's open data and are simplified. Check posted signs, BC's resource road notices, Alberta's Public Land Use Zones, your province's off-highway vehicle rules, and ride to the conditions.</details>`;
   // Go to a place (place-search.js): a town, mountain, lake or region, and the map jumps there (alex 2026-10-26).
-  if (window.tfPlaceSearch) pane.querySelector(".mt-actions").after(window.tfPlaceSearch.box({ placeholder: "Search or ask a question", label: "Go to a town, region or mountain, or ask in plain words" }));
+  if (window.tfPlaceSearch) pane.querySelector(".mt-actions").after(window.tfPlaceSearch.box({ placeholder: "Search, or describe a ride", label: "Go to a town, region or mountain, or describe the ride you want in plain words" }));
   const lmMoto = document.createElement("div");
   lmMoto.className = "lm-moto";
   lmMoto.innerHTML = `<div class="lm-head">Adventure moto layers</div><p class="mt-note" id="mtLayerNote" style="margin:0;font-size:.74rem;color:var(--muted)"></p><div id="mtLayerList"></div>`;
@@ -3988,6 +3988,17 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
         part.forEach((p, j) => { const x = row && row[j]; out.push(!row ? null : !x || x.time == null ? { t: null } : { t: x.time, off: Number.isFinite(x.end_lat) ? kmBetween(p, [x.end_lat, x.end_lon]) : 0 }); });
       }
       return out;
+    },
+    // The same to one point with a full route: the router's quick table answers "no way" for most points over about 100 km
+    // of road, though there is one. null: no answer (signal).
+    wayTo: async (S, p, style) => {
+      const was = planStyle; planStyle = STYLES[style] ? style : was;
+      let co; try { co = costing(); } finally { planStyle = was; }
+      try {
+        const r = await postJ(`${VALHALLA}/route`, { locations: [S, p].map((q) => ({ lat: q[0], lon: q[1] })), costing: "motorcycle", costing_options: { motorcycle: co }, directions_type: "none" }, 12000);
+        const l = decode6(r.trip.legs[0].shape);
+        return { t: r.trip.summary.time, off: kmBetween(p, l[l.length - 1]) };
+      } catch (e) { return /\b400\b/.test(e && e.message) ? { t: null } : null; }
     },
     // Day ride (Most dirt and Mix): the app's ADV routes this bike fits, with their lines.
     advFor: async () => (((await loadTrips()) || []).filter((t) => tripFits(t, cur())).map((t) => ({ id: t.id, n: t.n, pts: tripLine(t), dirtPct: t.dirtPct, src: t.src, season: t.season, desc: t.desc, ferry: !!(t.ferries && t.ferries.length) || !!t.ferry }))),
