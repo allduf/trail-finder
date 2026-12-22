@@ -10,9 +10,11 @@ const SPOT = { lat: 50.0944, lon: -122.9055 };   // Rendezvous Lodge, Blackcomb,
 // What each run turns off, to see what it costs.
 const RUNS = [
   { id: "as-opened" },
-  { id: "one-zoom-step-coarser", test: { shift: -1 } },
-  { id: "no-kept-zoom-levels", test: { cache: false } },
-  { id: "no-heights", test: { flat: true } },
+  { id: "lighter-load-mode", test: { mode: 2 } },
+  { id: "radius-2", test: { radius: 2 } },
+  { id: "scale-2.5", test: { scale: 2.5 } },
+  { id: "radius-2-scale-2.5-mode", test: { radius: 2, scale: 2.5, mode: 2 } },
+  { id: "half-step-coarser", test: { shift: -0.5 } },
 ];
 
 export async function closeZoomWalk(h) {
@@ -47,17 +49,16 @@ export async function closeZoomWalk(h) {
       const r = { what, mem: memNow(ios, tryp), cpu: cpu(), gpu: ios ? await stats() : null, sent: await jsq(SENT, "no answer") };
       rows.push(r); console.log(`${run.id} · ${what}: ${r.mem} MB · ${JSON.stringify(r.gpu)} · processor ${r.cpu}% · ${r.sent}`);
     };
-    for (const z of [12, 13, 14, 15, 16, 17, 18]) { await go(z); await look(`zoom ${z}`, 7000); }
-    phone.shot(join(OUT, "shots", `closezoom-${run.id}.png`));
-    if (ios) {
+    for (const z of [12, 13, 14, 15, 16, 17, 18]) { await go(z); await look(`zoom ${z}`, 5000); if (z === 14 || z === 16 || z === 18) phone.shot(join(OUT, "shots", `closezoom-${run.id}-${z}.png`)); }
+    if (ios && run.id === "as-opened") {
       const p = pid();
       writeFileSync(join(OUT, `closezoom-${run.id}-memory.txt`), tryp(`footprint ${p}; vmmap -summary ${p}`, 90000));
       writeFileSync(join(OUT, `closezoom-${run.id}-processor.txt`), tryp(`sample ${p} 4 -mayDie -file /dev/stdout`, 60000));
     }
-    for (let i = 1; i <= 4; i++) { await go(13.5); await sleep(1500); await go(16.5); await look(`in and out ${i}`, 1500); }
-    await look("zoomed in, still, 15 s later", 15000);
+    for (let i = 1; i <= 3; i++) { await go(13.5); await sleep(1500); await go(16.5); await look(`in and out ${i}`, 1500); }
+    await look("zoomed in, still, 8 s later", 8000);
     // iOS's low memory warning while zoomed in: what the map lets go of, and how fast it takes it back.
-    if (ios) { tryp("xcrun simctl spawn booted notifyutil -p UISimulatedMemoryWarningNotification"); for (let i = 1; i <= 5; i++) await look(`low memory warning, look ${i}`, 300); }
+    if (ios) { tryp("xcrun simctl spawn booted notifyutil -p UISimulatedMemoryWarningNotification"); for (let i = 1; i <= 2; i++) await look(`low memory warning, look ${i}`, 300); }
     const crash = phone.crashed();
     out.push({ run: run.id, counted, crash, rows });
   }

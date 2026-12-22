@@ -2,6 +2,7 @@ import Capacitor
 import CoreLocation
 import Foundation
 import MapLibre
+import MetalKit
 import UIKit
 import WebKit
 
@@ -1057,7 +1058,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) { frameFinished(fullyRendered) }
     #endif
     // The graphics memory the app holds now, in MB (Metal's own count: the map's pictures, heights and drawing surfaces).
-    private var graphicsMB: Int { (map.backendResource().device?.currentAllocatedSize ?? 0) / 1_048_576 }
+    private var graphicsMB: Int { ((map.backendResource().device ?? MTLCreateSystemDefaultDevice())?.currentAllocatedSize ?? 0) / 1_048_576 }
     private func frameFinished(_ fullyRendered: Bool) {
         if TrailMapScreen.testNoDraw { return }
         framesDrawn += 1
