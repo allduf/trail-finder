@@ -62,8 +62,11 @@ export async function closeZoomWalk(h) {
     // the page must stay see-through over it (2026-12-22: plain white in 38 of 39 launches, TFWebView.isOpaque).
     for (let i = 1; i <= 2; i++) {
       phone.kill(); await sleep(1500); phone.launch(); await pageUp(120000);
-      await closeAll("reopened"); await sleep(12000);
-      if (!(await jsq(`document.documentElement.classList.contains("tf-under")`, false))) setup.push(`opened again ${i}: the phone's map isn't under the page`);
+      await closeAll("reopened");
+      let under = false;   // the phone's map may take up to 15 s to draw before the page goes see-through
+      for (let t = 0; t < 25 && !under; t++) { await sleep(1000); under = await jsq(`document.documentElement.classList.contains("tf-under")`, false); }
+      await sleep(10000);   // past the app's own last look, 3 s after opening
+      if (!under) setup.push(`opened again ${i}: the phone's map isn't under the page`);
       else shot(`opened-again-${i}`);
     }
     const crash = phone.crashed();

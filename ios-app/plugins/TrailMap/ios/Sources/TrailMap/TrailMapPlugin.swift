@@ -109,7 +109,8 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 // Under the page: behind the web view's own drawing, which turns see-through where its map was (the page
                 // hides its flat map once open() answers). Touches where the page shows nothing come here (TFWebView).
                 s.view.alpha = 1
-                s.webWas = (wv.isOpaque, wv.backgroundColor, wv.scrollView.backgroundColor)
+                // Solid once this map closes, whatever it says now: Capacitor has it see-through during the page's first load.
+                s.webWas = (true, wv.backgroundColor, wv.scrollView.backgroundColor)
                 wv.isOpaque = false
                 wv.backgroundColor = .clear
                 wv.scrollView.backgroundColor = .clear
