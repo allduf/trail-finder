@@ -1484,6 +1484,18 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   // How many trails are loaded. Only a count (wayCount, guarded for a page older than this script): a copy of every
   // trail on each check, every 3 s in every sport and on each map move, was steady garbage collection (battery).
   const wayN = () => (nav.wayCount ? nav.wayCount() : nav.ways().length);
+  // A climbing trail with no one-way tag (directions.js: a club, a resort, its name or the trail data says it's a climb)
+  // gets an arrow up it too, drawn open (white inside, the trail's colour round it): the way it is ridden up, not a
+  // one-way rule; its card says who says so (alex 2026-12-22, "Search and add arrows": "add it to the arrow"). Only
+  // where the way up is known (the nightly file works it out from the ground's height).
+  const climbs = new Map();
+  const climbOf = (w) => {
+    if (!window.tfDir || !window.tfDir.of) return 0;
+    let v = climbs.get(w.id);
+    if (v == null) { const r = window.tfDir.of(w.tags, w.geom, w.id); v = r && r.dir === "climb" && Math.abs(r.along) === 1 ? r.along : 0; climbs.set(w.id, v); }
+    return v;
+  };
+  if (window.tfDir && window.tfDir.onChange) window.tfDir.onChange(() => { climbs.clear(); arrowView = ""; queueArrows(); });
   function drawArrows() {
     // Under native 3D (the apps): the ground its camera shows, turned and tilted (index.html tfSeenOf), not the hidden
     // flat map's north-up box, and fewer arrows (they go to the phone with the tools' shapes, native-tools.js).
@@ -1502,11 +1514,15 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
       if (n >= max) break;
       if (done.has(w.id)) continue;
       done.add(w.id);
-      const dir = onewayOf(w.tags);
-      if (!dir || (shown && !shown.has(w.id))) continue;
+      if (shown && !shown.has(w.id)) continue;
+      const one = onewayOf(w.tags);
+      if (!one && !window.tfDir) continue;
       const b = boxOf(w);
       if (!pad.intersects([[b[0], b[1]], [b[2], b[3]]])) continue;
+      const dir = one || climbOf(w);
+      if (!dir) continue;
       const color = nav.diffColor(nav.difficulty(w.tags));
+      const look = one ? `fill="${color}" stroke="#fff"` : `fill="#ffffff" stroke="${color}" data-climb="1"`;
       let run = ARROW_EVERY_PX / 2;
       const px = w.geom.map((q) => map.latLngToLayerPoint(q));
       for (let i = 1; i < px.length && n < max; i++) {
@@ -1516,7 +1532,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
           if (inView(at)) {
             const deg = Math.atan2(px[i].y - px[i - 1].y, px[i].x - px[i - 1].x) * 180 / Math.PI + (dir > 0 ? 0 : 180);
             arrows.addLayer(L.marker(at, { pane: "onewayArrows", interactive: false, keyboard: false, rotateWithView: true, icon: L.divIcon({ className: "oneway-arrow", iconSize: [22, 22], iconAnchor: [11, 11],
-              html: `<svg viewBox="0 0 22 22" width="22" height="22" style="transform: rotate(${Math.round(deg)}deg)" aria-hidden="true"><path d="M4 3.5 19 11 4 18.5 8.5 11z" fill="${color}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>` }) }));
+              html: `<svg viewBox="0 0 22 22" width="22" height="22" style="transform: rotate(${Math.round(deg)}deg)" aria-hidden="true"><path d="M4 3.5 19 11 4 18.5 8.5 11z" ${look} stroke-width="2" stroke-linejoin="round"/></svg>` }) }));
             n++;
           }
           run += ARROW_EVERY_PX;

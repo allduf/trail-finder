@@ -5116,6 +5116,10 @@ async function nativeArrowsFadeCheck() {
   const [nav, tools, page] = (await Promise.all(["navigate.js", "native-tools.js", "native-map.js"].map((f) => readFile(join(root, f), "utf8")))).map((t) => t.replace(/\s+/g, ""));
   if (!/tfToolLayers=window\.tfToolLayers\|\|\{\}\)\.trailArrows=\[arrows\]/.test(nav)) problems.push("navigate.js must hand the trails' one-way arrows to native 3D (tfToolLayers.trailArrows)");
   if (!/k==="trailArrows"&&noTrailArrows/.test(tools)) problems.push("native-tools.js must leave the trails' arrows out where the flat map hides them (Hunting, Fishing, Adventure moto)");
+  // alex 2026-12-22 ("add it to the arrow"): a climbing trail's open arrow keeps its look in native 3D (white inside,
+  // the trail's colour round it); with no edge colour read, it went to the phone white on white.
+  if (!/stroke="\(#\[0-9a-f\]\{6\}\)"/.test(tools)) problems.push("native-tools.js must send an arrow's own edge colour (a climbing trail's open arrow)");
+  if (!/data-climb="1"/.test(nav)) problems.push("navigate.js must draw a climbing trail's arrow open (data-climb)");
   if (!/map\.on\("trailfocus",sendFocus\)/.test(page) || !/props\.fz=1/.test(page) || !/key:"focus"/.test(page)) problems.push("native-map.js must mark the trails that fade (fz) and tell native 3D when a trail's card opens and closes (focus)");
   const [il, al, is, as] = await Promise.all([join(APP_DIRS.ios, "NativeLayers.swift"), join(APP_DIRS.android, "NativeLayers.java"), join(APP_DIRS.ios, "TrailMapPlugin.swift"), join(APP_DIRS.android, "TrailMapScreen.java")].map((f) => readFile(join(root, f), "utf8")));
   if (!/\{ NativeFocus\(\) \}/.test(il) || !/NativeFocus::new/.test(al)) problems.push("NativeFocus must be listed on both apps (NativeLayers)");

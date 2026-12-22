@@ -67,10 +67,24 @@ const run = (script, args) => spawnSync(process.execPath, [join(root, "scripts",
 {
   globalThis.window = globalThis;
   await import(join(root, "directions.js"));
-  for (const [name, at] of [["Sunnyside Up", [50.9262, -118.1387]], ["Upstream", [49.79, -123.099]]]) {
+  // alex 2026-12-22, "add all": the seven a local source describes as a climb, and "Going Up Trail" by its name.
+  for (const [name, at] of [["Sunnyside Up", [50.9262, -118.1387]], ["Upstream", [49.79, -123.099]], ["Farside", [50.0818, -123.0363]], ["Darwin's", [50.1156, -123.0029]], ["Sirloin", [50.1155, -122.9998]],
+    ["Jack's", [49.776, -123.1199]], ["Tamarack", [49.0404, -117.8034]], ["Apex Trail", [49.9115, -119.4839]], ["Royal Assent", [50.1661, -119.2085]],
+    // alex 2026-12-22, "Search and add arrows": the climbs the search of club, society and tourism pages found.
+    ["50 Shades More", [49.7754, -123.1122]], ["Piece of Cake", [50.0963, -123.0047]], ["Lower Griffen", [49.3558, -123.0329]], ["Good Sir Martin Trail", [49.332, -122.9832]], ["Too Much Info", [50.0879, -120.7462]],
+    ["Lone Pine", [50.0792, -120.7379]], ["Pneuma", [50.8901, -114.7468]], ["Road to Gondor", [50.885, -114.7754]], ["Sisyphus", [51.0194, -118.2542]]]) {
     const r = globalThis.tfDir.of({ highway: "path", name }, [at, [at[0] + 0.002, at[1] + 0.002]], 1);
     ok(r && r.dir === "climb" && /says /.test(r.why), `${name} is not a climbing trail with its source on its card (${r && r.dir})`);
   }
+  const up = globalThis.tfDir.of({ highway: "path", name: "Going Up Trail" }, [[49.507, -115.708], [49.509, -115.731]], 1);
+  ok(up && up.dir === "climb", `Going Up Trail is not a climbing trail (${up && up.dir})`);
+  // (the other Farside, in Squamish, and names that only hold "up" stay as they were)
+  // (Pemberton's Piece of Cake is another trail: only Whistler's is the one WORCA calls a climbing trail)
+  const cake = globalThis.tfDir.of({ highway: "path", name: "Piece of Cake" }, [[50.3077, -122.8072], [50.308, -122.807]], 1);
+  ok(cake && cake.dir === "both", `Piece of Cake in Pemberton reads as ${cake && cake.dir}`);
+  const far = globalThis.tfDir.of({ highway: "path", name: "Farside" }, [[49.72, -123.1], [49.721, -123.101]], 1);
+  ok(far && far.dir === "both", `Farside in Squamish reads as ${far && far.dir}`);
+  for (const name of ["Sunny Side Up", "Get Up On It", "Surf's Up"]) { const r = globalThis.tfDir.of({ highway: "path", name }, [[50, -123], [50.001, -123.001]], 1); ok(r && r.dir === "both", `${name} reads as ${r && r.dir}`); }
 }
 
 if (bad.length) { console.error(`mtb5 card test: ${bad.length} problem${bad.length === 1 ? "" : "s"}:\n  ` + bad.join("\n  ")); process.exit(1); }
