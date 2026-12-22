@@ -5497,17 +5497,17 @@ async function testPhonesCheck() {
 async function testSwitchTimed() {
   const vm = await import("node:vm");
   const src = await readFile(join(root, "usage.js"), "utf8");
-  const run = async ({ pick = true, map3d = false } = {}) => {
+  const run = async ({ pick = true, map3d = false, away = null } = {}) => {
     const store = new Map([["tf:useOn", "1"]]);
     const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
     const noop = () => {};
     let now = 0, moving = true;
-    const winOn = {}, sportOn = {}, later = [], every = [];
+    const winOn = {}, sportOn = {}, later = [], every = [], seenOn = [];
     const sport = { value: "mtb", addEventListener: (t, f) => { (sportOn[t] = sportOn[t] || []).push(f); } };
     const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
       navigator: { webdriver: false, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)", onLine: false, maxTouchPoints: 5 },
       location: { protocol: "https:", hostname: "trailfinderapp.ca", pathname: "/", href: "https://trailfinderapp.ca/", search: "" },
-      document: { currentScript: null, visibilityState: "visible", readyState: "loading", addEventListener: noop, getElementById: (id) => (id === "sport" ? sport : null),
+      document: { currentScript: null, visibilityState: "visible", readyState: "loading", addEventListener: (t, f) => { if (t === "visibilitychange") seenOn.push(f); }, getElementById: (id) => (id === "sport" ? sport : null),
         querySelector: (q) => (map3d && q === "#map.is3d" ? {} : null), body: { classList: { contains: () => false } } },
       addEventListener: (t, f) => { (winOn[t] = winOn[t] || []).push(f); }, setInterval: (f, ms) => (ms === 100 ? every.push(f) : 0), clearInterval: () => { every.length = 0; },
       setTimeout: (f, ms) => { if (!ms) later.push(f); }, clearTimeout: noop, requestAnimationFrame: (f) => later.push(f), screen: { width: 440, height: 956 },
@@ -5520,6 +5520,11 @@ async function testSwitchTimed() {
     w.window = w;
     vm.runInNewContext(src, w);
     later.length = 0;
+    if (away) {   // the app put away and opened again, then the map's own time comes in
+      for (const [at, state] of [[away[0], "hidden"], [away[1], "visible"]]) { now = at; w.document.visibilityState = state; for (const f of seenOn) f(); }
+      now = 18500; w.tfUse("speed", "map", away[2]); w.tfUse("speed", "sign-in check: no answer", away[2]);
+      return { check: /"w":"sign-in check: no answer"/.test(String(store.get("tf:useQueue") || "")), map: (String(store.get("tf:useQueue") || "").match(/"w":"map","ms":(\d+)/) || [])[1] };
+    }
     now = 1000;
     if (pick) for (const f of sportOn.change || []) f({});
     for (const f of winOn["tf:sport"] || []) f({ detail: "ski" });
@@ -5542,6 +5547,11 @@ async function testSwitchTimed() {
   if (flat.sw3 != null) problems.push("a switch on the flat map sent a 3D time");
   if (in3d.sw3 !== "3200") problems.push(`a sport picked with the website's 3D map open sent ${in3d.sw3 == null ? "no 3D time" : in3d.sw3 + " ms"} (expected 3200 ms, when the map was still with its photos in)`);
   if (first.sw != null || first.sw3 != null) problems.push("the sport set as the page opens (nobody picked one) was timed as a switch");
+  // alex's iPhone 2026-12-21: "Slow map: 18.5 s", with the app off the screen from 1 s to 14 s after it opened.
+  const off = await run({ away: [1000, 14000, 18500] }), later = await run({ away: [9000, 14000, 2100] });
+  if (off.map != null) problems.push(`the map's time was sent though the app was off the screen meanwhile (${off.map} ms)`);
+  if (!off.check) problems.push("how the sign-in check ended wasn't sent because the app was off the screen meanwhile");
+  if (later.map !== "2100") problems.push("the map's time wasn't sent though the app was on screen until it was drawn");
   results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: sport switches are timed on real devices${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -8239,7 +8249,13 @@ async function hutParityCheck() {
       await page.waitForFunction(() => document.body.classList.contains("sport-ski") && window.tfSki && window.tfSeenOf, null, { timeout: 30_000 });
       await page.keyboard.press("Escape").catch(() => {});   // anything shown on a first open
       if (kind === "web") {
-        if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl())))) await page.locator("#btn3d").first().click({ timeout: 8000 });
+        // Skiing opens its 3D map by itself: a tap on 3D just after closed it again, and the 60 s wait below ran out (4 runs
+        // on 2026-12-21 and 22). The tap only if it doesn't come by itself, as in the Furano check above.
+        await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {});
+        if (!(await page.evaluate(() => !!document.querySelector(".is3d")))) {
+          await page.locator("#btn3d").first().click({ timeout: 8000 });
+          await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 });
+        }
         await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded() && !window.tf3dGl().isMoving(), null, { timeout: 60_000 });
         await wait(1500);
         // As a search: the flat map goes there, the 3D map flies after it; then it tilts by itself.
