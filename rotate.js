@@ -64,6 +64,19 @@
   };
 })();
 
+// A drawing canvas taken off the map with a redraw still waiting (the last pin of a layer switched off) kept that request
+// for good, so once back on the map it never asked for another: pins switched on again stayed invisible until the map
+// moved. And a redraw that still came through had nothing to draw on ("this._ctx.save", phone test 2026-12-21).
+(() => {
+  "use strict";
+  if (!window.L || !L.Canvas) return;
+  const { _destroyContainer: gone, _redraw: redraw } = L.Canvas.prototype;
+  L.Canvas.include({
+    _destroyContainer() { gone.call(this); this._redrawRequest = null; },
+    _redraw() { if (this._ctx) redraw.call(this); else this._redrawRequest = null; }
+  });
+})();
+
 (() => {
   "use strict";
   if (!window.L || !L.Map.prototype.setBearing) return;   // map-turn.js didn't load: the map just doesn't turn

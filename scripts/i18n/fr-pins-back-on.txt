@@ -1,0 +1,1 @@
+Maps: pins switched off and on again show right away, without moving the map. ||| Cartes : les épingles désactivées puis réactivées s'affichent tout de suite, sans bouger la carte.
