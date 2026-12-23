@@ -1103,6 +1103,8 @@
     e.stopImmediatePropagation(); e.preventDefault();
     camAt = Date.now();
     TrailMap.layer({ key: "under", data: JSON.stringify({ me: true }) }).catch(() => {});
+    // Location turned off: the native map does nothing, so the page says why (the tough conditions test, 2026-12-23).
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(() => {}, (err) => { if (err.code === 1 && window.tfLocOff) window.tfLocOff(); }, { maximumAge: Infinity, timeout: 12000 });
   }, true);
   const lbtn = document.getElementById("layersBtn");
   if (lbtn && lmenu) lbtn.addEventListener("click", () => { if (open && under) setTimeout(() => { if (open && under && !lmenu.hidden) watchLayers(); }, 0); });

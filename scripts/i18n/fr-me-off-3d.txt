@@ -1,0 +1,1 @@
+On the phone's 3D map, My location now says so when location is turned off, and the map opens a little sooner after a sport is picked. ||| Sur la carte 3D du téléphone, Ma position indique maintenant quand la localisation est désactivée, et la carte s'ouvre un peu plus vite après le choix d'un sport.
