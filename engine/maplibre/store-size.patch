@@ -1,67 +1,40 @@
 --- a/platform/default/src/mln/storage/offline_database.cpp
 +++ b/platform/default/src/mln/storage/offline_database.cpp
-@@ -1339,48 +1339,26 @@
+@@ -1339,6 +1339,37 @@
  std::exception_ptr OfflineDatabase::initAmbientCacheSize() {
      if (!currentAmbientCacheSize) {
          try {
-+            // Trail Finder patch: the store's size from its own page counts, less the saved areas' share. The sum over
-+            // every kept tile it replaces reads the whole store (500 MB: 39,000 reads) at each app start, and every
-+            // tile lookup waits behind it on this thread. A saved row's share is its data, twice its address (row and
-+            // unique index) and what SQLite spends around a blob of that length in 4 KB pages (measured, test/store.py),
-+            // set a little high so the kept tiles are never counted bigger than they are.
-+            const int64_t used = getPragma<int64_t>("PRAGMA page_size") *
-+                                 (getPragma<int64_t>("PRAGMA page_count") - getPragma<int64_t>("PRAGMA freelist_count"));
++            // Trail Finder patch: the store's size from SQLite's own page counts, less the saved areas' share. The sum over
++            // every kept tile below reads the whole store (500 MB: 40,000 reads) at each app start, and every tile lookup
++            // waits behind it on this thread. A saved row's share is set at the most its row can take in 4 KB pages (its
++            // data, its address in the row and the unique index, and the most room SQLite can leave around a row of that
++            // length), so saved tiles are never counted as kept ones: too high a kept size would make evict() drop every
++            // kept tile. test/store.py checks it on 60 store shapes. Other page sizes keep the engine's own sum.
++            const auto pageSize = getPragma<int64_t>("PRAGMA page_size");
++            if (pageSize == 4096) {
++                const int64_t used = pageSize * (getPragma<int64_t>("PRAGMA page_count") -
++                                                 getPragma<int64_t>("PRAGMA freelist_count"));
++                // clang-format off
++                mapbox::sqlite::Query query{ getStatement(
++                "SELECT "
++                "(SELECT IFNULL(SUM(l + 2 * k + e + 240 + l / 300 "
++                "        + CASE WHEN p < 4061 THEN MIN(p, 4096 - p) WHEN r <= 3572 THEN MIN(489 + r, 3607 - r) ELSE 4581 - r END), 0) "
++                "  FROM (SELECT l, k, e, p, (p - 489) % 4092 AS r "
++                "    FROM (SELECT IFNULL(LENGTH(data), 0) AS l, LENGTH(url_template) AS k, IFNULL(LENGTH(etag), 0) AS e, "
++                "                 IFNULL(LENGTH(data), 0) + LENGTH(url_template) + IFNULL(LENGTH(etag), 0) + 60 AS p "
++                "          FROM tiles WHERE id IN (SELECT tile_id FROM region_tiles)))) "
++                "+ "
++                "(SELECT IFNULL(SUM(l + 2 * k + e + 240 + l / 300 "
++                "        + CASE WHEN p < 4061 THEN MIN(p, 4096 - p) WHEN r <= 3572 THEN MIN(489 + r, 3607 - r) ELSE 4581 - r END), 0) "
++                "  FROM (SELECT l, k, e, p, (p - 489) % 4092 AS r "
++                "    FROM (SELECT IFNULL(LENGTH(data), 0) AS l, LENGTH(url) AS k, IFNULL(LENGTH(etag), 0) AS e, "
++                "                 IFNULL(LENGTH(data), 0) + LENGTH(url) + IFNULL(LENGTH(etag), 0) + 60 AS p "
++                "          FROM resources WHERE id IN (SELECT resource_id FROM region_resources)))) ") };
++                // clang-format on
++                query.run();
++                currentAmbientCacheSize = static_cast<uint64_t>(std::max<int64_t>(used - query.get<int64_t>(0), 0));
++                return nullptr;
++            }
              // clang-format off
              mapbox::sqlite::Query query{ getStatement(
--            "SELECT SUM(data) "
--            "FROM ( "
--            "    SELECT SUM(IFNULL(LENGTH(data), 0) "
--            "               + IFNULL(LENGTH(id), 0) "
--            "               + IFNULL(LENGTH(url_template), 0) "
--            "               + IFNULL(LENGTH(pixel_ratio), 0) "
--            "               + IFNULL(LENGTH(x), 0) "
--            "               + IFNULL(LENGTH(y), 0) "
--            "               + IFNULL(LENGTH(z), 0) "
--            "               + IFNULL(LENGTH(expires), 0) "
--            "               + IFNULL(LENGTH(modified), 0) "
--            "               + IFNULL(LENGTH(etag), 0) "
--            "               + IFNULL(LENGTH(compressed), 0) "
--            "               + IFNULL(LENGTH(accessed), 0) "
--            "               + IFNULL(LENGTH(must_revalidate), 0) "
--            "               ) as data "
--            "    FROM tiles "
--            "    LEFT JOIN region_tiles "
--            "    ON tile_id = tiles.id "
--            "    WHERE tile_id IS NULL "
--            "  UNION ALL "
--            "    SELECT SUM(IFNULL(LENGTH(data), 0) "
--            "               + IFNULL(LENGTH(id), 0) "
--            "               + IFNULL(LENGTH(url), 0) "
--            "               + IFNULL(LENGTH(kind), 0) "
--            "               + IFNULL(LENGTH(expires), 0) "
--            "               + IFNULL(LENGTH(modified), 0) "
--            "               + IFNULL(LENGTH(etag), 0) "
--            "               + IFNULL(LENGTH(compressed), 0) "
--            "               + IFNULL(LENGTH(accessed), 0) "
--            "               + IFNULL(LENGTH(must_revalidate), 0) "
--            "               ) as data "
--            "    FROM resources "
--            "    LEFT JOIN region_resources "
--            "    ON resource_id = resources.id "
--            "    WHERE resource_id IS NULL "
--            ") ") };
-+            "SELECT (SELECT IFNULL(SUM(l + 2 * k + (CASE WHEN l < 300 THEN 220 WHEN l < 1000 THEN 290 WHEN l < 2000 THEN 600 WHEN l < 4000 THEN 1250 "
-+            "        WHEN l < 6000 THEN 500 WHEN l < 10000 THEN 950 ELSE 970 + l / 400 END)), 0) "
-+            "        FROM (SELECT IFNULL(LENGTH(data), 0) AS l, LENGTH(url_template) AS k "
-+            "              FROM tiles WHERE id IN (SELECT tile_id FROM region_tiles))) "
-+            "     + (SELECT IFNULL(SUM(l + 2 * k + (CASE WHEN l < 300 THEN 220 WHEN l < 1000 THEN 290 WHEN l < 2000 THEN 600 WHEN l < 4000 THEN 1250 "
-+            "        WHEN l < 6000 THEN 500 WHEN l < 10000 THEN 950 ELSE 970 + l / 400 END)), 0) "
-+            "        FROM (SELECT IFNULL(LENGTH(data), 0) AS l, LENGTH(url) AS k "
-+            "              FROM resources WHERE id IN (SELECT resource_id FROM region_resources))) ") };
-             // clang-format on
-             query.run();
--            currentAmbientCacheSize = query.get<int64_t>(0);
-+            currentAmbientCacheSize = static_cast<uint64_t>(std::max<int64_t>(used - query.get<int64_t>(0), 0));
-         } catch (const mapbox::sqlite::Exception& ex) {
-             handleError(ex, "cannot get current ambient cache size");
-             return std::current_exception();
+             "SELECT SUM(data) "
