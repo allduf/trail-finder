@@ -5070,6 +5070,23 @@ async function airLiftsCheck() {
   results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: lifts in the air on web 3D, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// The sky over the 3D map is the website's blue in every sport, on the iPhone and Android (alex 2026-12-22, Fishing 3D with a
+// cream sky: "Should we put the sky blue?", his pick "Stronger blue"). Both phone maps draw it for every base map.
+async function skyCheck() {
+  const problems = [], web = (await readFile(join(root, "map3d.js"), "utf8")).match(/sky: \{ "sky-color": "#(\w{6})", "horizon-color": "#(\w{6})"[^}]*"sky-horizon-blend": ([\d.]+)/);
+  if (!web) problems.push("web 3D: no sky colours in map3d.js");
+  const hex = (h) => h.match(/../g).map((x) => "0x" + x);
+  const ios = await readFile(join(root, APP_DIRS.ios, "NativeSky.swift"), "utf8"), cpp = await readFile(join(root, APP_DIRS.android, "../../../../cpp/air_cable.cpp"), "utf8");
+  if (web) for (const c of [web[1], web[2]]) {
+    if (!ios.includes(`SIMD4<Float>(${hex(c).join(", ")}, 255)`)) problems.push(`iPhone: the 3D sky isn't the website's #${c}`);
+    if (!cpp.includes(`{${hex(c).map((x) => x + " / 255.f").join(", ")}, 1}`)) problems.push(`Android: the 3D sky isn't the website's #${c}`);
+  }
+  if (web && (!ios.includes(`blend = ${web[3]} `) || !cpp.includes(`blend = ${web[3]},`))) problems.push("the 3D sky fades over another height than the website's");
+  if (!/if threeD \{[^}]*SkyLayer\.add\(to: style\)/.test(await readFile(join(root, APP_DIRS.ios, "TrailMapPlugin.swift"), "utf8"))) problems.push("iPhone: the 3D map draws no sky");
+  if (!/if \(threeD\) NativeAirCable\.addSky\(style\);/.test(await readFile(join(root, APP_DIRS.android, "TrailMapScreen.java"), "utf8"))) problems.push("Android: the 3D map draws no sky");
+  results.push({ sport: "app", step: "The 3D sky is the same blue on web, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: the 3D sky is the same blue on web, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 async function sharpListsCheck() {
   const problems = [];
   const m = await readFile(join(root, "map3d.js"), "utf8");
@@ -9224,6 +9241,7 @@ await nativeTimingCheck().catch((e) => results.push({ sport: "app", step: "Phone
 await nativeArrowsFadeCheck().catch((e) => results.push({ sport: "app", step: "Native 3D one-way arrows and faded trails with a card open", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeIconsCheck().catch((e) => results.push({ sport: "app", step: "Native 3D buttons use the app's line icons", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await airLiftsCheck().catch((e) => results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await skyCheck().catch((e) => results.push({ sport: "app", step: "The 3D sky is the same blue on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await winterListsQuickCheck().catch((e) => results.push({ sport: "app", step: "Skiing's native map opens from the kept Winter lists (no wait on the network)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoKeepCheck().catch((e) => results.push({ sport: "app", step: "Our map photos stay on the phone a week (no re-check on every start)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

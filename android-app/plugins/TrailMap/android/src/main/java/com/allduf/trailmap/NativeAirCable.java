@@ -21,6 +21,7 @@ final class NativeAirCable implements NativeLayer {
     // The drawing data lives in the native library, shared by every layer made from it (a new style makes a new layer;
     // MapLibre owns and frees each layer's host, so nothing here keeps its pointer).
     private static native long host();
+    private static native long sky();
     private static native void set(int[] starts, int[] towerStarts, int[] chairStarts, float[] colours, double[] cable, double[] towers, double[] chairs);
 
     private TrailMapScreen screen;
@@ -28,6 +29,13 @@ final class NativeAirCable implements NativeLayer {
     private int round = 0;
 
     static boolean ready() { return loaded; }
+    // The sky over the 3D map, in every sport and on every base map (air_cable.cpp Sky, as NativeSky.swift): right over the
+    // background, so every name, line and pin is drawn over it.
+    static void addSky(Style style) {
+        if (!loaded || style.getLayer("tf-sky") != null || style.getLayer("background") == null) return;
+        long h = sky();
+        if (h != 0) style.addLayerAbove(new CustomLayer("tf-sky", h), "background");
+    }
     @Override public String key() { return "aircable"; }
     @Override public void added(Style style, TrailMapScreen screen) {
         this.screen = screen;

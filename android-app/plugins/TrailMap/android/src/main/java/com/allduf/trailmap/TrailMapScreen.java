@@ -489,6 +489,7 @@ final class TrailMapScreen extends FrameLayout {
         style.addSource(new GeoJsonSource("tf-dots", dots));
         // The ground is draped over the heights (a little taller than life, like the web 3D map).
         if (threeD && style.getSource("dem") != null) style.setTerrain(new Terrain("dem", 1.15f));
+        if (threeD) NativeAirCable.addSky(style);
         // Filled areas (native-map.js: polygons with fc, fa), see-through as on the flat map, under every trail line.
         put(style, new FillLayer("tf-fill", "tf-lines").withFilter(all(has("fa"), gt(get("fa"), literal(0)))).withProperties(
             PropertyFactory.fillColor(toColor(get("fc"))),

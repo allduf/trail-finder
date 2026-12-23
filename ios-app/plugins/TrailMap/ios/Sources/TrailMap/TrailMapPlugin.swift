@@ -873,6 +873,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             // The ground is draped over the heights (a little taller than life, like the web 3D map).
             style.terrainSourceIdentifier = "dem"
             style.terrainExaggeration = 1.15
+            SkyLayer.add(to: style)
         }
         // In 3D the trails go just under the place names (NativeBaseStyles.swift), so names stay readable over them.
         let names = style.layer(withIdentifier: TrailMapScreen.firstNameLayer)

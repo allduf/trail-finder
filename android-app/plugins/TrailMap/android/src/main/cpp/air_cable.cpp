@@ -99,7 +99,7 @@ GLuint shader(GLenum kind, const char* src) {
     return s;
 }
 
-class Host final : public mln::style::CustomLayerHost {
+class Host : public mln::style::CustomLayerHost {
 public:
     void initialize(const mln::style::CustomLayerInitParameters&) override {
         GLuint v = shader(GL_VERTEX_SHADER, VS), f = shader(GL_FRAGMENT_SHADER, FS);
@@ -201,7 +201,13 @@ public:
                 seg(mid, bot, bw, dark);
             }
         }
-        if (v.empty()) return;
+        draw(flat);
+    }
+
+protected:
+    // Draws the triangles in `v` (corners in clip space, premultiplied colours), hidden behind what stands nearer.
+    void draw(bool flat) {
+        if (v.empty() || !program || !buffer) return;
         glUseProgram(program);
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, buffer);
@@ -223,6 +229,7 @@ public:
         glBindBuffer(GL_ARRAY_BUFFER, 0);
     }
 
+public:
     void contextLost() override {
         program = 0;
         buffer = 0;
@@ -236,7 +243,41 @@ public:
 
 private:
     GLuint program = 0, buffer = 0;
+
+protected:
     std::vector<Vertex> v;
+};
+
+// The sky over the 3D map, as SkyLayer in NativeSky.swift (alex 2026-12-22, his pick "Stronger blue"): the website's two
+// colours and blend (map3d.js "sky"), drawn right after the ground, at the far end of the depth: only where no ground is.
+class Sky final : public Host {
+public:
+    void render(const mln::style::CustomLayerRenderParameters& p) override {
+        if (p.globe && p.projectionTransition > 0) return;
+        // The horizon's height on the screen (-1 the bottom, 1 the top): where the flat ground straight ahead ends.
+        const auto& m = p.projectionMatrix;
+        const double mx = m[3], my = m[7], w = mx * mx + my * my;
+        if (!(w > 1e-6)) return;   // looking straight down
+        const double h = (m[1] * mx + m[5] * my) / w, blend = 0.5, hazeFull = 0.35, hazeEnd = 0.7;
+        if (!(h - hazeEnd < 1)) return;
+        const float top[4] = {0x5d / 255.f, 0x9b / 255.f, 0xe0 / 255.f, 1}, low[4] = {0xd8 / 255.f, 0xe6 / 255.f, 0xf2 / 255.f, 1};
+        struct Row { double y; float c[4]; };
+        std::vector<Row> rows{{h - hazeEnd, {0, 0, 0, 0}}, {h - hazeFull, {low[0], low[1], low[2], 1}}};
+        for (int i = 0; i <= 12; i++) {
+            const double t = i / 12.0;
+            const float k = float((1 - t) * (1 - t));
+            rows.push_back({h + t * blend, {top[0] + (low[0] - top[0]) * k, top[1] + (low[1] - top[1]) * k, top[2] + (low[2] - top[2]) * k, 1}});
+        }
+        if (h + blend < 1) rows.push_back({1, {top[0], top[1], top[2], 1}});
+        v.clear();
+        auto at = [&](float x, const Row& r) { v.push_back({x, float(r.y), 1, 1, r.c[0], r.c[1], r.c[2], r.c[3]}); };
+        for (size_t i = 0; i + 1 < rows.size(); i++) {
+            const Row &a = rows[i], &b = rows[i + 1];
+            if (b.y <= -1 || a.y >= 1) continue;
+            at(-1, a); at(1, a); at(-1, b); at(1, a); at(1, b); at(-1, b);
+        }
+        draw(false);
+    }
 };
 
 template <typename T, typename A>
@@ -253,6 +294,10 @@ std::vector<T> copy(JNIEnv* env, A arr, void (JNIEnv::*get)(A, jsize, jsize, T*)
 extern "C" JNIEXPORT jlong JNICALL Java_com_allduf_trailmap_NativeAirCable_host(JNIEnv*, jclass) {
     // MapLibre's CustomLayer takes this pointer and owns the host from then on (it frees it with the layer).
     return reinterpret_cast<jlong>(static_cast<mln::style::CustomLayerHost*>(new Host()));
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_com_allduf_trailmap_NativeAirCable_sky(JNIEnv*, jclass) {
+    return reinterpret_cast<jlong>(static_cast<mln::style::CustomLayerHost*>(new Sky()));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_allduf_trailmap_NativeAirCable_set(JNIEnv* env, jclass, jintArray starts, jintArray towerStarts,

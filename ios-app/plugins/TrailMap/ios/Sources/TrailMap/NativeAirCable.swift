@@ -44,7 +44,7 @@ final class NativeAirCable: NativeLayer {
     }
 }
 
-final class AirCableLayer: MLNCustomStyleLayer {
+class AirCableLayer: MLNCustomStyleLayer {   // (NativeSky.swift draws the sky with the same shader and buffers)
     struct Lift {
         var color: SIMD4<Float>
         var cabin: Bool
@@ -55,7 +55,7 @@ final class AirCableLayer: MLNCustomStyleLayer {
     }
     var lifts: [Lift] = []
 
-    private struct Vertex { var p: SIMD4<Float>; var c: SIMD4<Float> }
+    struct Vertex { var p: SIMD4<Float>; var c: SIMD4<Float> }
     private var pipeline: MTLRenderPipelineState?
     private var depth: MTLDepthStencilState?
     private var buffers: [MTLBuffer] = []
@@ -150,7 +150,7 @@ final class AirCableLayer: MLNCustomStyleLayer {
     }
 
     override func draw(in mapView: MLNMapView, with context: MLNStyleLayerDrawingContext) {
-        guard !lifts.isEmpty, let enc = renderEncoder, ready(), let pipeline, let device else { return }
+        guard !lifts.isEmpty, let enc = renderEncoder, ready() else { return }
         // Tile coordinates of one tile the terrain draws (0...8192, z the elevation in metres: MLNTerrainTile), or the
         // world in points at this zoom with the flat map's matrix when there's no terrain (then heights over the ground).
         let ter = terrain
@@ -236,7 +236,11 @@ final class AirCableLayer: MLNCustomStyleLayer {
                 }
             }
         }
-        guard !v.isEmpty else { return }
+        submit(v, enc)
+    }
+    // Draws triangles (corners in clip space, premultiplied colours) in the map's own pass, hidden behind what stands nearer.
+    func submit(_ v: [Vertex], _ enc: MTLRenderCommandEncoder) {
+        guard !v.isEmpty, ready(), let pipeline, let device else { return }
         let bytes = v.count * MemoryLayout<Vertex>.stride
         frame = (frame + 1) % 3   // three buffers in turn: the GPU may still read the one before
         if buffers.count < 3 { buffers = (0..<3).compactMap { _ in device.makeBuffer(length: max(bytes, 1 << 16), options: .storageModeShared) } }
