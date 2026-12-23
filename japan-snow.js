@@ -313,7 +313,9 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
       let html = "";
       if (vs.length) html += volcHtml(vs);
       if (near.length) {
-        const rows = near.map((t) => {
+        // None of them could be read (no signal): said once, not once a town (rehearsal 2026-12-23).
+        const allOut = near.length > 1 && near.every((t) => !alerts[t[1]] && tried[t[1]] && !asking[t[1]]);
+        const rows = allOut ? `<li><b>${near.map((t) => esc(t[2])).join(", ")}</b>: <span>couldn't be read (no connection, or JMA didn't answer)</span></li>` : near.map((t) => {
           const o = alerts[t[1]];
           if (!o) return `<li><b>${esc(t[2])}</b>: <span>${tried[t[1]] && !asking[t[1]] ? "couldn't be read (no connection, or JMA didn't answer)" : "loading…"}</span></li>`;
           if (!Array.isArray(o.towns[t[0]])) return `<li><b>${esc(t[2])}</b>: <span>not in JMA's file</span></li>`;

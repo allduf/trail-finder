@@ -78,7 +78,7 @@
       daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,sunrise,sunset" });
     if (ele != null && isFinite(ele)) q.set("elevation", String(Math.round(ele)));
     const url = `https://api.open-meteo.com/v1/forecast?${q}`;
-    const p = (window.tfWx ? window.tfWx.getChecked(url, 15000) : getJ(url)).catch((e) => { wxCache.delete(key); throw e; });
+    const p = (window.tfWx ? window.tfWx.getChecked(url, 15000, { saved: true }) : getJ(url)).then((w) => { if (w && w.check && w.check.saved) wxCache.delete(key); return w; }, (e) => { wxCache.delete(key); throw e; });
     wxCache.set(key, { at: Date.now(), p });
     return p;
   }
@@ -194,7 +194,11 @@
     if (opts.weather !== false) {
       // Open-Meteo corrects for the ground's height at the point itself (its 90 m terrain), so the card doesn't wait
       // for a height of its own.
-      jobs.push(weather(lat, lon, opts.ele).then((w) => { if (ok()) part("wx").innerHTML = weatherHtml(w, { ele: opts.ele != null ? opts.ele : w.elevation }) || ""; })
+      const showWx = () => weather(lat, lon, opts.ele).then((w) => {
+        if (ok()) part("wx").innerHTML = weatherHtml(w, { ele: opts.ele != null ? opts.ele : w.elevation }) || "";
+        if (window.tfWx && window.tfWx.whenLate) window.tfWx.whenLate(w, () => { if (ok()) showWx().catch(() => {}); });
+      });
+      jobs.push(showWx()
         .catch((e) => { if (ok()) part("wx").innerHTML = `<h4>Weather here</h4><p class="pi-note">Couldn't get the forecast right now (no signal or the weather service is busy).</p>`; }));
     }
     // Skiing in winter leaves fire out (alex 2026-12-01: "Yes", with the Wildfires layer, Nov 15 to Apr 30; index.html

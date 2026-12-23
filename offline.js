@@ -120,7 +120,9 @@
       hunt: parts.find((p) => p.layers) || null, d3: d, back: (parts.find((p) => p.back) || {}).back || 0, backHi: (parts.find((p) => p.back) || {}).hi || 0 };
   }
   // Rough sizes for the estimate: one tile of each kind.
-  const tileKB = (u) => (/mapterhorn\.com\/15\//.test(u) ? 80 : /mapterhorn/.test(u) ? 100 : /trailfinder-sharp/.test(u) ? 5 : /elevation-tiles/.test(u) ? 60 : /trail-finder-winter/.test(u) ? 7 : /photos\.trailfinderapp\.ca/.test(u) ? 8 : 30);
+  // In Japan both are about 125 KB (Niseko, 2026-12-23: Japan's finer height data) and a map tile 50.
+  const inJp = (b) => b[0] > 24 && b[2] < 46.5 && b[1] > 122 && b[3] < 146.5;
+  const tileKB = (u, jp) => (/mapterhorn/.test(u) ? (jp ? 125 : /mapterhorn\.com\/15\//.test(u) ? 80 : 100) : /trailfinder-sharp/.test(u) ? 5 : /elevation-tiles/.test(u) ? 60 : /trail-finder-winter/.test(u) ? 7 : /photos\.trailfinderapp\.ca/.test(u) ? 8 : 30);
   const baseNow = () => (document.getElementById("basemap") || {}).value || "";
   const D3_KEY = "tf-offline-3d";
   const want3d = () => { try { return localStorage.getItem(D3_KEY) !== "0"; } catch { return true; } };
@@ -286,17 +288,33 @@
   function suggestName() {
     const box = areaBox(), c = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
     const z = (window.tfZones || []).find((z) => c[0] >= z.box[0] && c[0] <= z.box[2] && c[1] >= z.box[1] && c[1] <= z.box[3]);
-    return z ? z.name : `Area near ${c[0].toFixed(3)}, ${c[1].toFixed(3)}`;
+    if (z) return z.name;
+    // In Japan (no trail zones there): the closest ski resort within 10 km, not only numbers (rehearsal 2026-12-23).
+    const km = (r) => 111.2 * Math.hypot(r[2] - c[0], (r[3] - c[1]) * Math.cos(c[0] * Math.PI / 180));
+    const near = inJp(box) && jpNames ? jpNames.map((r) => [r[0], km(r)]).sort((a, b) => a[1] - b[1])[0] : null;
+    return near && near[1] <= 10 ? tr(`Area near ${near[0]}`) : `Area near ${c[0].toFixed(3)}, ${c[1].toFixed(3)}`;
+  }
+  let jpNames = null, jpNamesP = null;
+  function loadJpNames() {
+    if (jpNamesP || !inJp(areaBox())) return;
+    jpNamesP = fetch("data/jp-resorts.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((d) => {
+      jpNames = d.resorts || [];
+      const nm = $("[data-name]");
+      if (!nm.dataset.typed && !busy) nm.value = suggestName();
+    }).catch(() => { jpNamesP = null; });
   }
 
-  const sizeOf = new Map(); // data file URL -> bytes, from a HEAD request
+  // data file URL -> bytes, from a HEAD request. The live site sends them compressed, with no size: those counted as 0, so
+  // a Niseko area said about 26 MB and saved 50 (Japan trip rehearsal 2026-12-23). Such a file counts as the average one.
+  const DATA_B = 430e3, sizeOf = new Map();
   const headSize = (u) => {
-    if (!sizeOf.has(u)) sizeOf.set(u, fetch(u, { method: "HEAD" }).then((r) => (r.ok ? +r.headers.get("content-length") || 0 : 0)).catch(() => 0));
+    if (!sizeOf.has(u)) sizeOf.set(u, fetch(u, { method: "HEAD" }).then((r) => (r.ok ? +r.headers.get("content-length") || DATA_B : 0)).catch(() => 0));
     return sizeOf.get(u);
   };
   let estToken = 0;
   async function estimate() {
     if (card.hidden || busy) return;
+    loadJpNames();
     const box = areaBox(), tiles = countTiles(tileRanges(box, 0, MAX_Z)), my = ++estToken;
     const save = $("[data-save]"), est = $("[data-est]");
     if (tiles > MAX_TILES) {
@@ -310,14 +328,14 @@
     const sport = sportNow(), d3on = $("[data-3d]").checked, dz = detailFor(box, sport, d3on), x = await extras(box, sport, d3on, undefined, dz, baseNow());
     const data = (await Promise.all([...dataUrls(box), ...x.data].map(headSize))).reduce((a, b) => a + b, 0);
     if (my !== estToken) return;
-    const more = x.tiles.reduce((n, u) => n + tileKB(u), 0) * 1e3, d = x.d3;
+    const jp = inJp(box), more = x.tiles.reduce((n, u) => n + tileKB(u, jp), 0) * 1e3, d = x.d3;
     const kind = { ski: " Skiing: ski routes, the avalanche forecast, snow stations and the terrain for slope angles.",
       hunt: ` Hunting: zones, seasons and draws${x.hunt && x.hunt.label.length ? ` and ${x.hunt.label.join(", ")}` : " (turn on a hunting layer to save it too)"}.`,
       fish: " Fishing: the waters, fish, rules, stocking, launches and hidden spots, and the terrain for Route to a spot.",
       moto: " Moto: gas, camping, hot springs and ferries." }[sport] || "";
-    est.textContent = `About ${mb(tiles * TILE_KB * 1e3 + data + more)}: ${tiles.toLocaleString()} map tiles` +
-      (zones.length ? ` plus ${sport === "mtb" ? "trails and forest roads" : "trails, roads and tracks"} for ${zones.map((z) => z.name).join(", ")}.` : ". This area is outside the trail data region, so only the map is saved.") + kind +
-      (d ? ` 3D: ${d.heights.toLocaleString()} terrain tiles${d.photos ? ` and ${d.photos.toLocaleString()} winter photos` : ""} (about ${mb(d.tiles.reduce((n, u) => n + tileKB(u), 0) * 1e3)}), ${dz >= 15 ? "full detail" : `bigger than recommended, so less detail: ${lessDetail(dz, sport)}`}.` : "") +
+    est.textContent = `About ${mb(tiles * (jp ? 50 : TILE_KB) * 1e3 + data + more)}: ${tiles.toLocaleString()} map tiles` +
+      (zones.length ? ` plus ${sport === "mtb" ? "trails and forest roads" : "trails, roads and tracks"} for ${zones.map((z) => z.name).join(", ")}.` : kind ? "." : ". This area is outside the trail data region, so only the map is saved.") + kind +
+      (d ? ` 3D: ${d.heights.toLocaleString()} terrain tiles${d.photos ? ` and ${d.photos.toLocaleString()} winter photos` : ""} (about ${mb(d.tiles.reduce((n, u) => n + tileKB(u, jp), 0) * 1e3)}), ${dz >= 15 ? "full detail" : `bigger than recommended, so less detail: ${lessDetail(dz, sport)}`}.` : "") +
       (x.back ? ` Satellite: ${x.back.toLocaleString()} of our own summer photos for no signal (${x.back * 8e3 < 1e6 ? "under 1 MB" : "about " + mb(x.back * 8e3)}).` : "") +
       (navigator.onLine ? "" : " You're offline: connect to save it.");
   }
