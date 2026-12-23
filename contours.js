@@ -283,15 +283,16 @@ onmessage = async (e) => {
   // again. Never on the phone's word alone: it says "online" on one bar too, and the good ones would go for nothing.
   const REDO = "tf-contour-redo", VER = "tf-contour-ver";   // this phone only, never the account's settings
   const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} return null; };
-  let ver = +ls(VER) || 1, poor = ls(REDO), tried = 0;
+  let ver = +ls(VER) || 1, poor = ls(REDO), tried = 0, gap = 61_000;
   const paint3d = (z, x, y, signal) => render(z, x, y, "3d", 256, signal);
   async function retry() {
-    if (!poor || !shown() || document.hidden || !navigator.onLine || Date.now() - tried < 61_000) return;
+    if (!poor || !shown() || document.hidden || !navigator.onLine || Date.now() - tried < gap) return;
     tried = Date.now();
     const was = poor, r = await paint3d(...was.split("/").map(Number));
     if (r.bmp) r.bmp.close();
     if (!r.ok || !poor) return;
     ls(VER, String(++ver)); poor = null;
+    gap = Math.min(gap * 2, 1_800_000);   // a weak signal that loses a few of every 300: not all of them again each minute
     if (ls(VER) === String(ver)) ls(REDO, null);   // (storage full: tried again at the next start)
     window.dispatchEvent(new Event("tf:ground"));
   }
