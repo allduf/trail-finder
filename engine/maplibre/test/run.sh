@@ -18,3 +18,11 @@ sed -e 's/^#pragma once//' -e 's/^namespace algorithm {/namespace algorithm_patc
 grep -q 'namespace algorithm_orig {' "$w/orig_body.hpp" && grep -q 'namespace algorithm_patched {' "$w/patched_body.hpp"
 g++ -std=c++20 -O2 -I"$w/inc" -I"$w" "$here/harness.cpp" -o "$w/harness"
 "$w/harness"
+
+# store-size.patch: the map store's size without reading the whole store (store.py)
+db=platform/default/src/mln/storage/offline_database.cpp
+mkdir -p "$w/a/$(dirname $db)"
+curl -sfL "$src/$db" -o "$w/a/$db"
+cp "$w/a/$db" "$w/store_orig.cpp"
+(cd "$w/a" && patch -p1 --quiet < "$here/../store-size.patch")
+python3 "$here/store.py" "$w/store_orig.cpp" "$w/a/$db"

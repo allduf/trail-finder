@@ -1,0 +1,61 @@
+--- a/platform/default/src/mln/storage/offline_database.cpp
++++ b/platform/default/src/mln/storage/offline_database.cpp
+@@ -1339,48 +1339,20 @@
+ std::exception_ptr OfflineDatabase::initAmbientCacheSize() {
+     if (!currentAmbientCacheSize) {
+         try {
++            // Trail Finder patch: the store's size from its own page counts, less the saved areas' share. The sum over
++            // every kept tile it replaces reads the whole store (500 MB: 39,000 reads) at each app start, and every
++            // tile lookup waits behind it on this thread.
++            const int64_t used = getPragma<int64_t>("PRAGMA page_size") *
++                                 (getPragma<int64_t>("PRAGMA page_count") - getPragma<int64_t>("PRAGMA freelist_count"));
+             // clang-format off
+             mapbox::sqlite::Query query{ getStatement(
+-            "SELECT SUM(data) "
+-            "FROM ( "
+-            "    SELECT SUM(IFNULL(LENGTH(data), 0) "
+-            "               + IFNULL(LENGTH(id), 0) "
+-            "               + IFNULL(LENGTH(url_template), 0) "
+-            "               + IFNULL(LENGTH(pixel_ratio), 0) "
+-            "               + IFNULL(LENGTH(x), 0) "
+-            "               + IFNULL(LENGTH(y), 0) "
+-            "               + IFNULL(LENGTH(z), 0) "
+-            "               + IFNULL(LENGTH(expires), 0) "
+-            "               + IFNULL(LENGTH(modified), 0) "
+-            "               + IFNULL(LENGTH(etag), 0) "
+-            "               + IFNULL(LENGTH(compressed), 0) "
+-            "               + IFNULL(LENGTH(accessed), 0) "
+-            "               + IFNULL(LENGTH(must_revalidate), 0) "
+-            "               ) as data "
+-            "    FROM tiles "
+-            "    LEFT JOIN region_tiles "
+-            "    ON tile_id = tiles.id "
+-            "    WHERE tile_id IS NULL "
+-            "  UNION ALL "
+-            "    SELECT SUM(IFNULL(LENGTH(data), 0) "
+-            "               + IFNULL(LENGTH(id), 0) "
+-            "               + IFNULL(LENGTH(url), 0) "
+-            "               + IFNULL(LENGTH(kind), 0) "
+-            "               + IFNULL(LENGTH(expires), 0) "
+-            "               + IFNULL(LENGTH(modified), 0) "
+-            "               + IFNULL(LENGTH(etag), 0) "
+-            "               + IFNULL(LENGTH(compressed), 0) "
+-            "               + IFNULL(LENGTH(accessed), 0) "
+-            "               + IFNULL(LENGTH(must_revalidate), 0) "
+-            "               ) as data "
+-            "    FROM resources "
+-            "    LEFT JOIN region_resources "
+-            "    ON resource_id = resources.id "
+-            "    WHERE resource_id IS NULL "
+-            ") ") };
++            "SELECT (SELECT IFNULL(SUM(IFNULL(LENGTH(data), 0) + 900), 0) "
++            "        FROM tiles WHERE id IN (SELECT tile_id FROM region_tiles)) "
++            "     + (SELECT IFNULL(SUM(IFNULL(LENGTH(data), 0) + 900), 0) "
++            "        FROM resources WHERE id IN (SELECT resource_id FROM region_resources)) ") };
+             // clang-format on
+             query.run();
+-            currentAmbientCacheSize = query.get<int64_t>(0);
++            currentAmbientCacheSize = static_cast<uint64_t>(std::max<int64_t>(used - query.get<int64_t>(0), 0));
+         } catch (const mapbox::sqlite::Exception& ex) {
+             handleError(ex, "cannot get current ambient cache size");
+             return std::current_exception();
