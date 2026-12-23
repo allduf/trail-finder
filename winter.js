@@ -2100,14 +2100,18 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       // An access gondola (the Sea to Sky Gondola) isn't a ski resort: picking it opens its box (lifts.js).
       if (s) out.push({ name: r.name, sub: `${r.access ? "Backcountry access gondola" : "Ski resort"}${r.live ? " · live status" : ""} · ${kmAway(ptAway(c.lat, c.lng, r))}`, ic: "🚡", s: s + 0.5, d: ptAway(c.lat, c.lng, r), lat: r.lat, lon: r.lon, bb: r.bb || null, zoom: 15, access: r.access ? r.name : "" });
     }
-    // From Canada, a Japanese resort shows on the start of a word (3 letters), or a slip when nothing here matches: after
-    // the ones here, the biggest first ("happo": Hakuba Happo One, not a one-lift hill that is closer).
-    const inJp = document.body.classList.contains("tf-in-jp"), min = inJp || (q.length >= 4 && !out.length) ? 0.1 : 2;
-    if (inJp || q.length >= 3) for (const r of jpRes) {
+    return out.sort((x, y) => y.s - x.s || x.d - y.d);
+  }
+  // Japan's resorts for the words typed, best match first, then the nearest (in Japan) or the biggest ("happo" from
+  // Canada: Hakuba Happo One, not a one-lift hill that is closer).
+  function jpHits(q, slip) {
+    const c = map.getCenter(), inJp = document.body.classList.contains("tf-in-jp"), out = [];
+    if (!inJp && q.length < 3) return out;
+    for (const r of jpRes) {
       const s = Math.max(score(r.name, q), r.full ? score(r.full, q) : 0);
-      if (s < min) continue;
+      if (!s || (s < 2 && !slip)) continue;
       const d = map.distance(c, [r.lat, r.lon]);   // round the earth: the flat distance went the long way over Asia
-      out.push({ name: r.name, sub: `${r.n ? `${r.n} ski resorts` : "Ski resort"} · Japan · ${kmAway(d)}`, ic: "🚡", s: s + 0.5, d: r.n ? 0 : inJp ? d : 1e7 - 1e3 * r.lifts, lat: r.lat, lon: r.lon, bb: r.bb, zoom: 15, jp: 1 });
+      out.push({ name: r.name, full: r.full, sub: `${r.n ? `${r.n} ski resorts` : "Ski resort"} · Japan · ${kmAway(d)}`, ic: "🚡", s, d: r.n ? 0 : inJp ? d : 1e7 - 1e3 * r.lifts, lat: r.lat, lon: r.lon, bb: r.bb, zoom: 15, jp: r.lifts || 99 });
     }
     return out.sort((x, y) => y.s - x.s || x.d - y.d);
   }
@@ -2126,8 +2130,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const top = [...mine.filter((x) => x.zoom && x.s >= 3).slice(0, 2), ...areaTop.slice(0, asked ? 2 : 3)];
     const rest = [...mine.filter((x) => !top.includes(x)).slice(0, Math.max(2, 6 - top.length)), ...areaRest.slice(0, 2)];
     const towns = P.towns ? P.towns(q, asked ? 0 : 2, () => { if (findText.trim() === q) renderPlaces(); }) : [];
-    placeRows = asked ? [...top.slice(0, 3), ...rest.slice(0, 3), ...(placeFound || [])] : [...top, ...rest, ...towns];
-    placeLocal = top.length + rest.length;
+    // Japan's resorts after what's here by the letters typed ("white": Big White first; "canmore": the town), before
+    // what's only a slip away (Niskonlith for "niseko"). A slip on their own names only when nothing else is found
+    // ("Oshawa" is not Oshamambe). They don't count in placeLocal: "Sapporo" and Enter still goes to the city.
+    const spelled = (x) => score(x.name, pq) >= 2 || (x.s || 0) >= 2.5, own = [...top, ...rest], here = [...own, ...towns].filter(spelled);
+    const jp = jpHits(pq, !own.length && !towns.length).filter((x) => !own.some((y) => y.lat != null && y.name === x.name)).slice(0, here.length ? 3 : 6);
+    const near = asked ? [...top.slice(0, 3), ...rest.slice(0, 3)] : [...own, ...towns];
+    placeRows = [...near.filter(spelled), ...jp, ...near.filter((x) => !spelled(x)), ...(asked ? placeFound || [] : [])];
+    placeLocal = own.length;
     // Mountains, lakes, parks and regions from Photon once the typing pauses (place-search.js live), not already listed.
     if (!asked && P.live) P.addNew(placeRows, P.live(q, () => { if (findText.trim() === q) renderPlaces(); }), placeRows.length + 3);
     logUse("search", "Ski find:" + q, placeRows.length);   // the usage page's "What people search for"
@@ -2166,9 +2176,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (findTimer) findNow();
     const P = window.tfPlaceSearch, same = P && P.sameName ? P.sameName(placeRows, findText) : null;
     if (same) { pickPlace(same); return; }
-    // "Furano" for "Furano Ski Resort": the only Japanese resort of that name, with nothing else here by it.
-    const core = jpCore(findText), jp = core ? placeRows.filter((x) => x.jp && jpCore(x.name) === core) : [];
-    if (jp.length === 1 && placeRows[0] === jp[0]) { pickPlace(jp[0]); return; }
+    // "Niseko Annupuri" (Annupuri on the map), and "Furano" for Furano Ski Resort: the only one of that name, with
+    // nothing here by it. Not a small hill: its name is often a town's too (Matsuyama, Canmore in Hokkaido).
+    const pq = plain(findText), core = jpCore(findText), named = core ? placeRows.filter((x) => jpCore(x.name) === core) : [];
+    const jp = placeRows.find((x) => x.jp && plain(x.full) === pq) || (named.length === 1 && named[0].jp >= 5 ? named[0] : null);
+    if (jp) { pickPlace(jp); return; }
     askPlaces();
   });
   $("skPlaces").addEventListener("click", (e) => {

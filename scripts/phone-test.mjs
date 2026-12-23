@@ -490,8 +490,8 @@ async function sportRun(sport, dev) {
     await page.unroute(NOM); await page.unroute(PHO);
     // alex 2026-12-22 (recording from Squamish, "Long to load"): "Niseko" sat on "Finding Niseko..." for about 3 s and the
     // resort never showed in the list. Japan's resorts come from the app's own list (data/jp-resorts.json): here the
-    // place services never answer.
-    await page.route(NOM, () => {}); await page.route(PHO, () => {});
+    // place services can't be reached.
+    await page.route(NOM, (r) => r.abort()); await page.route(PHO, (r) => r.abort());
     await step(p, sport, "Ski search: Japan's resorts from the app's own list, no place service", async () => {
       const was = await page.evaluate(() => { const c = window.tfLeaflet.getCenter(); return [c.lat, c.lng, window.tfLeaflet.getZoom()]; });
       const list = JSON.parse(await readFile(new URL("../data/jp-resorts.json", import.meta.url), "utf8")).resorts.map((r) => r[0]);
@@ -512,13 +512,20 @@ async function sportRun(sport, dev) {
         if (r.ms > 2000) throw new Error(`"${q}" took ${r.ms} ms`);
       }
       // Search pressed: there at once, also for a resort's short name ("Furano" is Furano Ski Resort).
-      for (const [q, lat] of [["Niseko", 42.85], ["Furano", 43.33]]) {
-        await type(q, new RegExp(`^${q}`));
+      for (const [q, lat] of [["Niseko", 42.85], ["Furano", 43.33], ["Niseko Annupuri", 42.85]]) {
+        await type(q, new RegExp(q.split(" ").pop()));
         const at = await page.evaluate(() => { document.getElementById("skFindForm").requestSubmit(); return { lat: window.tfLeaflet.getCenter().lat, msg: document.getElementById("skPlaceMsg").textContent }; });
         if (Math.abs(at.lat - lat) > 0.2) throw new Error(`Search on "${q}" didn't go there (latitude ${at.lat.toFixed(2)}, "${at.msg}")`);
         await page.evaluate(([a, b, z]) => { window.tfLeaflet.setView([a, b], z, { animate: false }); }, was);
       }
       await page.evaluate(() => window.tfPlaceSearch.clearPin());
+      // The places here stay first, and a word that is a town's name is never taken for a small hill in Hokkaido.
+      await type("canmore", /^Canmore/);
+      const town = await page.evaluate(() => [...document.querySelectorAll("#skPlaces button[data-i] small")].map((x) => x.textContent));
+      if (/Japan/.test(town[0]) || !town.some((t) => /Japan/.test(t))) throw new Error(`"canmore" lists ${town.join(" / ")}`);
+      await type("canmore ski", /^Canmore/);
+      const lon = await page.evaluate(() => { document.getElementById("skFindForm").requestSubmit(); return window.tfLeaflet.getCenter().lng; });
+      if (lon > 0) throw new Error("Search on \"canmore ski\" went to Japan");
     }, 500);
     await page.unroute(NOM); await page.unroute(PHO);
     // 4. List distances are from the middle of the map, not from you: the lists say so.
