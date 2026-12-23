@@ -3991,13 +3991,15 @@ async function sportRun(sport, dev) {
     // C12: the webcam pins had no line in the map key, and a still picture said nothing about its age.
     const camPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
     await page.route(/sunpeaksresort\.com\/.*\.jpg/, (r) => r.fulfill({ contentType: "image/png", body: camPng }));
+    // The card closed before the next step opens its own: on a busy runner the Escape came in late and closed that one.
+    const camGone = async () => { await page.keyboard.press("Escape").catch(() => {}); await page.waitForFunction(() => !document.querySelector("dialog.wc-dlg[open]"), null, { timeout: 5000 }).catch(() => {}); };
     await step(p, sport, "Webcams: a key line and the picture's load time", async () => {
       const key = await page.evaluate(() => (window.tfSkiKeyExtra || []).map((f) => { try { return f(); } catch { return ""; } }).join(""));
       if (!/<svg[^>]*tf-line[\s\S]*?Webcam/.test(key)) throw new Error("no webcam line with a line icon in the Skiing key");
       await page.evaluate(() => window.tfWebcams && window.tfWebcams.open("sunpeaks-top-of-the-world"));
       await page.waitForFunction(() => /Picture loaded from sunpeaksresort\.com at .+; the camera doesn't give the picture's own time\./.test((document.querySelector("dialog[open] .wc-at") || {}).textContent || ""), null, { timeout: 10000 });
     }, 500);
-    await page.keyboard.press("Escape").catch(() => {});
+    await camGone();
     await page.unroute(/sunpeaksresort\.com\/.*\.jpg/);
     // alex 2026-12-13: the Brandywine webcams said "hasn't sent a new picture" while the club's site showed one (their
     // camera now names pictures by its own clock, BB1_20261213110544.jpg, so guessing the name found nothing), and
@@ -4020,7 +4022,7 @@ async function sportRun(sport, dev) {
       const b = await read();
       if (b.links !== 1) throw new Error(`with no picture, "Open their webcam page" shows ${b.links} times`);
     }, 500);
-    await page.keyboard.press("Escape").catch(() => {});
+    await camGone();
     // 2026-12-15: Nova Scotia Webcams allows a link to the Ski Wentworth cameras, never their pictures ("Please do not
     // embed any images directly"). Its card must hold no picture, frame or video, and link to their page once.
     await step(p, sport, "Webcams: a link-only owner's card shows no picture, only their page", async () => {
@@ -4031,7 +4033,7 @@ async function sportRun(sport, dev) {
       if (w.media) throw new Error(`the Ski Wentworth card shows ${w.media} picture(s), frame(s) or video(s)`);
       if (w.pages !== 1 || w.all !== 1) throw new Error(`the Ski Wentworth card links their page ${w.pages} time(s) (${w.all} links in all)`);
     }, 500);
-    await page.keyboard.press("Escape").catch(() => {});
+    await camGone();
     await page.unroute(/pmsccams\.com\/Images\/.*\.jpg/); await page.unroute(/\/functions\/v1\/super-service\?cams=pmsc/);
     // C13: a 3-day-old snow station reading (Crocker Creek) said "now" and "air now" and its pin gave no age, a station
     // with no height said "0 m", and a club page the nightly job can't read any more (pmsc, HTTP 404 since Dec 3) showed

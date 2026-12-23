@@ -163,6 +163,12 @@
     const n = Object.keys(r._layers).length;
     return ms + (r._tfWork != null && r._tfDraw != null && r._tfLines ? (r._tfWork + r._tfDraw) * Math.max(1, n / r._tfLines) : n * LINE_MS);
   }, 0);
+  // The quickest of them first, as many as fit in this time (a layer with thousands of lines never holds back the others).
+  const fitIn = (list, most) => {
+    let ms = 0;
+    const take = list.map((r) => [costOf([r]), r]).sort((x, y) => x[0] - y[0]).filter(([c]) => (ms + c <= most ? ((ms += c), true) : false)).map(([, r]) => r);
+    return { take, ms };
+  };
   // The lines worked out and drawn for where the map is now (nothing while 3D rests them: map3d.js pauses these three).
   function drawLines(r) { r._onZoomEnd(); r._update(); r._updateTransform(r._center, r._zoom); }
   function followZoom(map) {
@@ -170,10 +176,7 @@
     const off = (r) => { const k = map.getZoomScale(map.getZoom(), r._zoom); return Math.max(k, 1 / k); };
     const draw = (from, most) => {
       if (map._animatingZoom) return;
-      // The quickest first, as many as fit in the time there is.
-      let ms = 0;
-      const old = lineCanvases(map).filter((r) => off(r) > from).map((r) => [costOf([r]), r]).sort((x, y) => x[0] - y[0])
-        .filter(([c]) => (ms + c <= most ? ((ms += c), true) : false)).map(([, r]) => r);
+      const { take: old, ms } = fitIn(lineCanvases(map).filter((r) => off(r) > from), most);
       if (!old.length) return;
       const rest = last + ms * REDRAW_REST - performance.now();
       if (rest > 0) { if (from !== REDRAW_AT) timer = setTimeout(still, rest); return; }
@@ -206,8 +209,7 @@
     _animateZoom(center, zoom, startAnim) {
       const s = startAnim ? this.getZoomScale(zoom) : 0;
       // The end of a pinch (up to half a zoom), not a whole zoom or more by button: those lines would start twice as fat.
-      let list = s > 0.65 && s < 1.5 ? lineCanvases(this) : [];
-      if (list.length && costOf(list) > SNAP_MAX) list = [];
+      let list = s > 0.65 && s < 1.5 ? fitIn(lineCanvases(this), SNAP_MAX).take : [];
       // Where the end's screen middle shows now, and only the drawings that, shown 1/s as big round it, cover the screen
       // (all of this before the map takes its new place: a turned map's pane slides there with the zoom).
       const was = list.length && this.latLngToLayerPoint(center), size = this.getSize();
