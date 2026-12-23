@@ -1,0 +1,1 @@
+Skiing 3D on phones: tipping the map to the horizon close up loads far fewer pictures, so it turns and zooms smoother and uses less memory. ||| Ski en 3D sur téléphone : quand on incline la carte vers l'horizon de près, elle charge beaucoup moins d'images. Elle tourne et zoome plus doucement et prend moins de mémoire.

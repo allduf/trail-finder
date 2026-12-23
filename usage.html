@@ -882,7 +882,9 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     // the funnel and where visits end read every other "view" as an opened card.
     const shownAll = rows.filter((r) => realError(r) && keep(r.device));
     const isFirstAns = (r) => r.kind === "view" && /^First answer: /.test(r.what || "");
-    const shown = shownAll.filter((r) => !isFirstAns(r));
+    // The app's own notes in alex's log (native map times, memory left) aren't trail cards either (2026-12-22).
+    const isNote = (r) => r.kind === "view" && /^(Memory left|Native map|Native times) ?/.test(r.what || "");
+    const shown = shownAll.filter((r) => !isFirstAns(r) && !isNote(r));
     const devices = new Map(), sessions = new Map();
     for (const r of shown) {
       if (!devices.has(r.device)) devices.set(r.device, { ...r, taps: new Map(), sport: new Map(), sessions: new Set(), days: new Set(), ms: 0, errors: 0, crashes: 0, maps: [], last: r.at, first: r.at });

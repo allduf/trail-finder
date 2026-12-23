@@ -394,6 +394,23 @@
       });
     }
   }
+  // How much memory the phone still gives the app, while it's on screen, in alex's own usage log only (tf-admin): a line at
+  // the first look and whenever it has moved by 200 MB, at most one every 15 s. alex 2026-12-22 ("make sure no phone run out of memories"): his
+  // iPhone had 0.4-0.8 GB left in Skiing 3D where the test iPhone has 2.5 GB, and nothing said when the rest went.
+  let roomSaid = 0, roomAt = 0, roomAsking = false;
+  const room = () => {
+    let tm = null;
+    try { const C = window.Capacitor; tm = localStorage.getItem("tf-admin") === "1" && C && C.isNativePlatform && C.isNativePlatform() ? (C.Plugins || {}).TrailMap : null; } catch {}
+    if (!tm || typeof tm.health !== "function" || off || roomAsking || document.visibilityState !== "visible") return;
+    roomAsking = true;
+    Promise.resolve().then(() => tm.health({})).then((h) => {
+      roomAsking = false;
+      const mb = h && h.freeNow;
+      if (!(mb > 0) || (roomSaid && (Math.abs(mb - roomSaid) < 200 || Date.now() - roomAt < 15e3))) return;
+      roomSaid = mb; roomAt = Date.now();
+      add("view", `Memory left ${Math.round(mb)} MB · ${where()}`);
+    }, () => { roomAsking = false; });
+  };
   // The flat map within 15 s of leaving 3D says so, and the place is saved at once when 3D goes on or off: it was
   // saved every 5 s only, so a crash just after leaving 3D read "Not in 3D · 3D map" (alex 2026-11-16).
   const where = () => {
@@ -406,6 +423,7 @@
   const alive = (v) => { try { if (v) { localStorage.setItem(ALIVE, String(Date.now())); localStorage.setItem(CTX, where()); } else localStorage.removeItem(ALIVE); } catch {} };
   addEventListener("tf:3d", () => { if (document.visibilityState === "visible") alive(true); });
   setInterval(() => { if (document.visibilityState === "visible") alive(true); }, 5000);
+  setInterval(room, 5000);
   // A new sport or tab is kept at once, not at the next 5 s: alex's crash 2026-12-06 came 2 s after picking Skiing and
   // tapping its Ski tab, and the alert read "MTB · Trails tab". Watched where it shows (the page's sport class, the tab
   // bar's current tab), whatever changed it (a pick, a resort opened from search, a link), once the page is done (next turn).

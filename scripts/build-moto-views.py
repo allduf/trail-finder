@@ -12,6 +12,9 @@ ridge or has a view, so this job measures it, every 150 m along every dirt road 
  - below:   how far down the land in sight goes, so a mountainside counts for more than a valley floor;
  - water:   a lake or a river within 120 m, and which lake;
  - pass:    the road climbs over a high point and goes down the other side;
+ - sea:     wide water at sea level beside the road or in sight; a lake or river in sight;
+ - remote:  how far the nearest town or village is;
+ - on it:   an old mine or ghost town, a lookout tower, a canyon mapped within 500 m;
  - climb, highest point, how rough OpenStreetMap says it is, viewpoints, waterfalls, hot springs and campsites on it.
 All of it is an estimate from maps and satellites, and the app says so.
 
@@ -31,6 +34,7 @@ import math
 import multiprocessing
 import os
 import pickle
+import re
 import sys
 import threading
 import time
@@ -56,6 +60,8 @@ NO = {"no", "private", "customers", "delivery", "agricultural", "forestry", "mil
 
 
 # ---------- 1. the roads ----------
+# Tracks named for something else than a dirt ride: winter trails, walking and cycling paths, a railway never finished.
+OTHER = re.compile(r"snow ?mobile|motoneige|ski trail|hiking trail|rail trail|nordic|cross[- ]country|not completed|railway(?! (?:ave|st|r|dr))|route verte|bike ?way|piste cyclable|cyclable|\bprivate\b|\bprivé", re.I)
 def wanted(t):
     """A dirt road a motorcycle isn't kept off by its OpenStreetMap tags."""
     h, s = t.get("highway", ""), str(t.get("surface", "")).split(";")[0]
@@ -64,6 +70,8 @@ def wanted(t):
     if moto and all(v.strip() in NO for v in moto.split(";")):
         return False
     if t.get("winter_road") == "yes" or t.get("ice_road") == "yes" or t.get("seasonal") == "winter":     # on frozen lakes and muskeg
+        return False
+    if OTHER.search(t.get("name") or "") or (h != "unclassified" and "designated" in {t.get("bicycle"), t.get("foot")} and not moto):
         return False
     if t.get("area") == "yes" or t.get("service") in {"driveway", "parking_aisle", "drive-through", "emergency_access", "alley"}:
         return False
@@ -121,6 +129,20 @@ def ingest_zones(part, files):
     ingest(part, feats())
 
 
+def thing(t):
+    """What a point or an area is worth a ride to, or how far from people a road is: mine, tower, gorge, town, or ""."""
+    nm = (t.get("name") or "").lower()
+    if t.get("place") in {"city", "town", "village"}:
+        return "town"
+    if t.get("historic") in {"mine", "mine_shaft", "ghost_town"} or t.get("abandoned:place") or (t.get("man_made") in {"mineshaft", "adit"} and (t.get("historic") or t.get("disused") == "yes" or t.get("abandoned") == "yes")):
+        return "mine"
+    if (t.get("man_made") == "tower" and t.get("tower:type") in {"observation", "watchtower", "fire_lookout"}) or t.get("emergency") == "fire_lookout" or "fire lookout" in nm or "fire tower" in nm or "tour à feu" in nm:
+        return "tower"
+    if t.get("natural") in {"gorge", "canyon"} or (t.get("natural") == "valley" and any(w in nm for w in ("canyon", "gorge"))):
+        return "gorge"
+    return ""
+
+
 def ingest_areas(path):
     """Grounds a track is left out in (ski resorts, mines, farms' and army land; tracks in parks and reserves), and the
     peaks and lakes used to name a road that has no name."""
@@ -131,16 +153,24 @@ def ingest_areas(path):
             continue
         f = json.loads(line)
         t, g = f.get("properties") or {}, f.get("geometry") or {}
+        kd = thing(t)
+        if kd:
+            alt = sorted({t[k] for k in ("name:en", "name:fr", "alt_name", "short_name") if t.get(k) and t[k] != t.get("name")})
+            rank = {"city": 3, "town": 2}.get(t.get("place"), 1)
+            q = g["coordinates"]
+            while isinstance(q[0], list):       # an area: its first corner is close enough
+                q = q[0]
+            names.append((q[1], q[0], (t.get("name") or t.get("abandoned:name") or "")[:80], kd, rank, alt))
         if g.get("type") == "Point":
             if t.get("natural") in {"peak", "volcano"} and t.get("name"):
-                names.append((g["coordinates"][1], g["coordinates"][0], t["name"][:60], "peak"))
+                names.append((g["coordinates"][1], g["coordinates"][0], t["name"][:60], "peak", -1, []))
             continue
         polys = [g["coordinates"]] if g.get("type") == "Polygon" else g.get("coordinates", []) if g.get("type") == "MultiPolygon" else []
         if not polys:
             continue
         lu, le, bo = t.get("landuse"), t.get("leisure"), t.get("boundary")
         kind = "all" if lu in {"winter_sports", "quarry", "military", "landfill", "industrial"} or t.get("military") or t.get("site") == "piste" \
-            else "track" if le == "nature_reserve" or bo in {"national_park", "protected_area", "aboriginal_lands"} else ""
+            else "park" if bo in {"national_park", "protected_area"} and any(w in (t.get("name") or "").lower() for w in ("national park", "parc national")) else "track" if le == "nature_reserve" or bo in {"national_park", "protected_area", "aboriginal_lands"} else ""
         if kind:
             for p in polys:
                 areas.append((kind, np.asarray(p[0], np.float32)[:, :2][:, ::-1]))
@@ -149,10 +179,12 @@ def ingest_areas(path):
             r = np.asarray(polys[0][0])[:, :2]
             if max(np.ptp(r[:, 1]) * 111, np.ptp(r[:, 0]) * 70) > 0.5:
                 nm = (t.get("name") or "")[:60]
+                if re.search(r"\b(?:river|rivière|fleuve|estuaire|bay|baie|harbour|inlet|cove|channel|sound)\b", nm, re.I):
+                    nm = ""
                 q = resample(r[:, ::-1], 80)
                 shore.append((nm, np.unique(np.round(q * SHORE).astype(np.int32), axis=0)))
                 if nm:
-                    names.append((float(r[:, 1].mean()), float(r[:, 0].mean()), nm, "lake"))
+                    names.append((float(r[:, 1].mean()), float(r[:, 0].mean()), nm, "lake", 0 if max(np.ptp(r[:, 1]) * 111, np.ptp(r[:, 0]) * 70) > 7 else -1, []))
     pickle.dump((areas, names, shore), open(f"{WORK}/areas-{os.path.basename(path)}.pkl", "wb"))
     print(f"{len(areas)} areas, {len(names)} peaks and lakes")
 
@@ -415,11 +447,25 @@ def measure(G, P):
     ridge = (rid >= 1) & ((ring < e).mean(0) >= .6)
     tree = np.mean([G.cls(*at(az, d)) == 10 for az in AZ[::3] for d in (80, 200)], 0)
     water = np.max([G.cls(*at(az, d)) == 80 for az in AZ[::2] for d in (60, 120)], 0)
+    # the sea: water at sea level that goes on for 4 km some way out (a river that wide is the St. Lawrence)
+    # (the St. Lawrence below Québec City is a few metres higher in the height tiles)
+    level = np.where((lat > 46.8) & (lat < 48.3) & (lon > -71.2) & (lon < -69), 8, 2)
+    sealike = lambda h, c: ((c == 80) & (h <= level)) | ((c == 0) & (h <= 0))
+    wide = np.zeros(len(P), bool)
+    for az in AZ:
+        w = np.ones(len(P), bool)
+        for d in (600, 1200, 2000, 3000, 4000):
+            q = at(az, d)
+            w &= sealike(G.elev(*q), G.cls(*q))
+        wide |= w
+    beside = np.max([sealike(G.elev(*at(az, d)), G.cls(*at(az, d))) for az in AZ[::2] for d in (60, 150, 250)], 0).astype(bool)
     # the view: standing on the road, 24 ways, 13 km out
     far, rel_hi, rel_lo, ice = np.zeros(len(P)), np.full(len(P), -1e4), np.full(len(P), 1e4), np.zeros(len(P))
+    wet, salt = np.zeros(len(P)), np.zeros(len(P))
     for az in AZ:
         hor = np.full(len(P), -9.0)
         seen_far = np.zeros(len(P), bool)
+        blue = np.zeros(len(P))
         for d in DIST:
             la, lo = at(az, d)
             h, c = G.elev(la, lo), G.cls(la, lo)
@@ -428,12 +474,17 @@ def measure(G, P):
             ang, angt = (h - drop - e - 2) / d, (top - drop - e - 2) / d
             vis = ang >= hor
             hor = np.maximum(hor, angt)
+            s = sealike(h, c)
+            blue += vis & s & (d >= 1200)
+            if 500 <= d <= 7500:
+                wet += vis & (c == 80) & ~s
             if d >= 2500:
                 seen_far |= vis & (d >= 4000)
                 rel_hi = np.where(vis, np.maximum(rel_hi, h), rel_hi)
                 rel_lo = np.where(vis, np.minimum(rel_lo, h), rel_lo)
                 ice += vis & (c == 70)
         far += seen_far
+        salt += blue >= 3          # the sea in sight over 3 km or so, not a pond by the shore
     far /= len(AZ)
     # roadside trees: a road cut lets some of the view through
     far = far * (1 - .5 * np.clip((tree - .4) / .6, 0, 1))
@@ -443,7 +494,7 @@ def measure(G, P):
     with np.errstate(invalid="ignore"):
         alp = (e >= tl) & (tree < .5)
         sub = (e >= tl - 300) & ~alp
-    return {"e": e, "below": np.where(rel_lo < 1e4, np.maximum(e - rel_lo, 0), 0), "ridge": ridge, "alp": alp, "sub": sub, "view": view, "ice": ice >= 2, "water": water.astype(bool), "tree": tree}
+    return {"e": e, "below": np.where(rel_lo < 1e4, np.maximum(e - rel_lo, 0), 0), "ridge": ridge, "alp": alp, "sub": sub, "view": view, "ice": ice >= 2, "sea": beside & wide, "seav": (salt >= 2) & (tree < .7), "wetv": (wet >= 5) & (tree < .7), "water": water.astype(bool), "tree": tree}
 
 
 # ---------- 3. one line per road ----------
@@ -524,6 +575,9 @@ def describe(road, P, M):
     put("su", M["sub"], .6)
     put("wa", M["water"], .6)
     put("lk", M["lake"], .45)
+    put("se", M["sea"], .6)
+    put("sv", M["seav"], .45)
+    put("wv", M["wetv"], .45)
     put("ic", M["ice"] & (M["view"] >= 25), .45)
     v = smooth(M["view"], 3)
     f["vw"] = int(round(float(np.sort(v)[-max(1, int(min(n, 2000 / STEP))):].mean())))     # the best 2 km of it
@@ -650,10 +704,19 @@ def build(out):
         p = road["p"]
         for q in (p[len(p) // 2], p[0], p[-1]):
             hit = sum(1 for kind, r, a0, b0, a1, b1 in ag.get((int(math.floor(q[0] * 5)), int(math.floor(q[1] * 5))), ())
-                      if (kind == "all" or road["trk"]) and a0 <= q[0] <= a1 and b0 <= q[1] <= b1 and in_ring(q, r))
+                      if (kind == "all" or road["trk"] or (kind == "park" and (not road["n"] or "trail" in road["n"].lower()))) and a0 <= q[0] <= a1 and b0 <= q[1] <= b1 and in_ring(q, r))
             if hit:
                 return True
         return False
+    things = Near([x for x in names if x[3] in {"mine", "tower", "gorge"}])
+    town = [x for x in names if x[3] == "town" and x[2]] or [(0, 0, "", "town", 1, [])]
+    towns = np.array([x[:2] for x in town], float)
+    # Places to look around, for the words typed ("near Nelson"): no search server to wait for. [name, lat, lon, rank, other names]
+    places = {}
+    for x in names:
+        if x[4] >= 0 and x[2] and x[3] in {"town", "lake"}:
+            places.setdefault((x[2], round(x[0], 1), round(x[1], 1)), [x[2], round(x[0], 3), round(x[1], 3), x[4]] + ([x[5]] if x[5] else []))
+    names = [x for x in names if x[3] in {"peak", "lake"}]
     named, spots, gone = Near(names), Near(load_places(os.environ.get("MOTO_DIR", f"{ROOT}/ca/moto"))), ended()
     box = [float(v) for v in os.environ["BBOX"].split(",")] if os.environ.get("BBOX") else None
     blocks = defaultdict(list)
@@ -675,7 +738,7 @@ def build(out):
             blocks[(int(math.floor(m[0])), int(math.floor(m[1])))].append(x)
     print(f"{sum(map(len, blocks.values()))} pieces in {len(blocks)} squares, {left} left out (ski resorts, mines, parks' tracks)", flush=True)
     os.makedirs(out, exist_ok=True)
-    index, total, t1 = {}, 0, time.time()
+    index, high, total, t1 = {}, {}, 0, time.time()
 
     def one(bk):
         la, lo = bk
@@ -696,7 +759,7 @@ def build(out):
                         shore[c0] = nm or shore.get(c0, "")
         ec = np.round(ext * SHORE).astype(np.int32)
         by = [next((shore[(a + i, b + j)] or "?" for i, j in AROUND if (a + i, b + j) in shore), None) for a, b in map(tuple, ec)] if shore else [None] * len(ext)
-        M["lake"] = M["water"] & np.array([x is not None for x in by])
+        M["lake"] = M["water"] & ~M["sea"] & np.array([x is not None for x in by])
         rows, i = [], 0
         for r in rs:
             j = i + len(r["p"])
@@ -705,14 +768,20 @@ def build(out):
             i = j
             f, seg = describe(r, r["p"], m)
             sc = worth(f)
+            on = {}
+            for q in r["p"][::3]:
+                for kd, where in (("mine", things), ("tower", things), ("gorge", things), ("light", spots)):
+                    if not on.get(kd):
+                        h = where.find(q[0], q[1], .5, kd)
+                        if h:
+                            on[kd] = h[1][2]
             # Hills are smaller and views shorter in the East: a real stretch of ridge or shore counts by itself there.
-            if sc < 22 and f.get("rg", 0) < .8 and f.get("lk", 0) < .8 and f.get("wa", 0) < 1.5 and sc < (12 if bk[1] >= -96 else 22):
+            if not on and sc < 22 and f.get("rg", 0) < .8 and f.get("lk", 0) < .8 and f.get("wa", 0) < 1.5 and sc < (12 if bk[1] >= -96 else 22):
                 continue
             p = r["p"]
             cells = list(map(tuple, np.round(p * [1600, 1000]).astype(int)))
             if gone and sum(q in gone for q in cells) > len(cells) * .4:
                 f["ret"] = 1
-            on = {}
             for q in p[::3]:
                 for kd in ("fall", "hot", "camp", "view"):
                     if not on.get(kd):
@@ -723,11 +792,18 @@ def build(out):
                 on["lake"] = max(set(lk), key=lk.count)
             if on:
                 f["on"] = on
+            # the nearest town or village, in a straight line from the closest point of the road
+            t = p[::10]
+            f["rm"] = min(99, int(np.hypot((t[:, :1] - towns[None, :, 0]) * 110.57, (t[:, 1:] - towns[None, :, 1]) * 111.32 * math.cos(math.radians(la))).min()))
             nm = r["n"]
             if not nm:
                 hi = p[int(m["e"].argmax())]
                 h = named.find(hi[0], hi[1], 4)
-                f["nr"] = h[1][2] if h else ""
+                if h:
+                    f["nr"] = h[1][2]
+                else:
+                    d = np.hypot((towns[:, 0] - hi[0]) * 110.57, (towns[:, 1] - hi[1]) * 111.32 * math.cos(math.radians(la)))
+                    f["nr"] = town[int(d.argmin())][2] if d.min() <= 25 else ""
                 if r["off"]:
                     f["of"] = r["off"]
             # stretches as fractions of the line, so they still fit the thinned line
@@ -738,8 +814,11 @@ def build(out):
         # the best overall, and the best for each thing asked, so a lake road isn't pushed out by ridges
         rows.sort(key=lambda q: -q[0])
         keep = {id(q[1]): q for q in rows[:KEEP_CELL]}
-        for k in ("rg", "al", "su", "wa", "lk", "ic", "vw", "up"):
+        for k in ("rg", "al", "su", "wa", "lk", "ic", "vw", "up", "se", "sv", "wv", "rm"):
             for q in sorted((q for q in rows if k in q[1]), key=lambda q: -q[1][k])[:25]:
+                keep[id(q[1])] = q
+        for q in rows:
+            if q[1].get("on", {}).keys() & {"mine", "tower", "gorge", "light"}:
                 keep[id(q[1])] = q
         res = [q[1] for q in sorted(keep.values(), key=lambda q: -q[0])]
         return bk, len(rs), res
@@ -753,11 +832,13 @@ def build(out):
                 name = f"{bk[0]}_{bk[1]}"
                 json.dump({"v": 1, "roads": res}, open(f"{out}/{name}.json", "w"), ensure_ascii=False, separators=(",", ":"))
                 index[name] = len(res)
+                high[name] = max(q["el"][1] for q in res)
                 total += len(res)
             if k % 20 == 0:
                 print(f"{k + 1}/{len(blocks)} squares, {total} roads kept, {time.time() - t1:.0f} s", flush=True)
-    json.dump({"v": 1, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "cells": index}, open(f"{out}/index.json", "w"), separators=(",", ":"))
-    print(f"Done: {total} roads in {len(index)} squares, {time.time() - t0:.0f} s")
+    json.dump({"v": 2, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "cells": index, "hi": high}, open(f"{out}/index.json", "w"), separators=(",", ":"))
+    json.dump({"v": 1, "places": sorted(places.values(), key=lambda x: -x[3])}, open(f"{out}/places.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    print(f"Done: {len(places)} places, {total} roads in {len(index)} squares, {time.time() - t0:.0f} s")
     if not box and total < 3000:
         sys.exit("Too few roads: something went wrong, nothing to save")
 

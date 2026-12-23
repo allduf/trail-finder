@@ -224,13 +224,12 @@ final class RealIPhoneTests: XCTestCase {
     }
     @discardableResult
     private func shot(_ name: String) -> UIImage? {
-        // The screen as the phone shows it (the native map draws with Metal, which a copy of the app's views can miss).
-        var img = XCUIScreen.main.screenshot().image
-        if img.size.width < 10 {
-            guard let w = windows().first(where: { $0.isKeyWindow }) ?? windows().first else { return nil }
-            img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
-            shotFromViews = true
-        }
+        // A copy of the app's views: a test inside the app (not a UI test) may not take a screen shot (Test Lab's iPhone,
+        // 2026-12-16: XCUIScreen "Not authorized for performing UI testing actions", which failed the whole test). The native
+        // map draws with Metal, which such a copy can miss, so "black" isn't trusted from it.
+        guard let w = windows().first(where: { $0.isKeyWindow }) ?? windows().first else { return nil }
+        let img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+        shotFromViews = true
         if let png = img.pngData() { try? png.write(to: out.appendingPathComponent(name + ".png")) }
         let a = XCTAttachment(image: img)
         a.name = name

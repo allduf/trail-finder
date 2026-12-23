@@ -14,18 +14,30 @@ export async function motoFindCheck(page) {
       "gravel road beside a lake from Lillooet": "lake@Lillooet", "somewhere above treeline within 80 km of Revelstoke": "alp@Revelstoke",
       "Je veux rouler une piste sur une crête avec une belle vue près de Chicoutimi": "ridge,view@Chicoutimi",
       "views near Lac La Hache": "view@Lac La Hache", "alpine ride near 100 Mile House": "alp@100 Mile House", "Views near Big White": "view@Big White", "ridge road on Vancouver Island": "ridge@Vancouver Island", "a ride to Whistler with views": "view@Whistler",
-      "Ridge road near Pemberton on Saturday": "ridge@Pemberton", "Alpine ride near Hope in August": "alp@Hope", "i want to explore near squamish with views": "view@squamish", "Lake views around Whistler": "lake,view@Whistler", "ridge road not far from a lake": "lake,ridge",
+      "Ridge road near Pemberton on Saturday": "ridge@Pemberton", "Alpine ride near Hope in August": "alp@Hope", "i want to explore near squamish with views": "view@squamish", "Lake views around Whistler": "lakev@Whistler", "ridge road not far from a lake": "lake,ridge",
+      // How riders really write it (2026-12-22, about 160 descriptions tried by region: a third of the first ones weren't understood).
+      "epic mountain ride this weekend": "mtn", "ride to an old mine": "mine", "fire tower road near lillooet": "tower@lillooet", "ride to a fire lookout": "tower", "twisty fsr": "twist", "ridge line": "ridge", "remote road with no traffic": "remote",
+      "gravel along harrison lake": "lake@harrison lake", "ride high above okanagan lake": "lakev@okanagan lake", "fsr above kelowna with a lake view": "lakev@kelowna", "coastal dirt road with ocean views": "sea,seav", "snow free ride with a view": "low,view",
+      "mountain pass on dirt between whistler and lillooet": "pass@whistler and lillooet", "best fsr views in bc": "view@British Columbia", "gravel road in kananaskis": "@kananaskis", "not too far, high, dirt, view": "high,view", "remote lake with camping near 100 mile house": "camp,lake,remote@100 mile house",
+      "anything in the alpine open to dirt bikes around Smithers?": "alp@Smithers", "want to see some mountains and not see anyone all day": "mtn,remote", "ride up to a ski hill lookout in summer": "view", "technical rocky trail for my 500 exc": "rough", "gravel road to a lighthouse nova scotia": "light@Nova Scotia",
+      "où aller faire de la moto en montagne": "mtn", "monter en haut d'une montagne": "high", "chemin sans trafic avec vue sur le fleuve": "remote,seav", "chemin de gravier dans les Chic-Chocs": "@Chic-Chocs", "un petit chemin de bois au bord d'un lac": "lake", "pas de roche, juste de la belle gravelle avec vue": "easy,view",
+      "un endroit haut avec une vue sur les montagnes proche de Québec": "high,view@Québec", "gros bin de garnotte à Mont-Laurier": "@Mont-Laurier", "belle place pour faire de la moto aventure dans Lanaudière": "@Lanaudière", "chemin de terre au Québec avec une belle vue": "view@Québec",
+      "alpine ride near Lake Louise": "alp@Lake Louise", "views near north bay": "view@north bay", "views near Hope, Ontario": "view@Hope", "ridge ride in northern bc": "ridge@British Columbia", "views between Hope and Princeton this weekend": "view@Hope and Princeton", "waterfalls near Nelson": "fall@Nelson", "loop around okanagan lake on dirt": "lake@okanagan lake",
       // asked not to have it
       "Alpine ridge without rough or steep roads": "alp,ridge-climb,rough",
       "ridge ride not in the alpine": "ridge-alp", "ridge road, no camping": "ridge-camp", "crête alpine sans montée près de Québec": "alp,ridge-climb@Québec",
       // names and the other questions keep their own answers
-      "Dirt route under 300 km near Kamloops": "", "Whistler to Lillooet and back, paved": "", "Duffey Lake": "", "Gas and camping near Lillooet": "", "High Line Road": "", "Lake of the Woods": "", "3-day dirt trip from Kamloops": "",
+      "Dirt route under 300 km near Kamloops": "", "Whistler to Lillooet and back, paved": "", "Duffey Lake": "", "Gas and camping near Lillooet": "", "High Line Road": "", "Lake of the Woods": "", "3-day dirt trip from Kamloops": "", "ADV routes near Revelstoke": "", "200 km dirt loop from Kamloops": "", "campsite near pemberton": "", "hot springs near Pemberton": "",
     };
     const wrong = Object.entries(reads).map(([q, w]) => { const x = F.read(q), g = x ? x.want.slice().sort().join() + (x.not.length ? "-" + x.not.slice().sort().join() : "") + (x.place ? "@" + x.place : "") : ""; return g === w ? "" : `"${q}" read as "${g}", expected "${w}"`; }).filter(Boolean);
     const mi = F.read("ridge ride 50 miles from Kamloops"), big = F.read("ridge ride 1,000 km, 90 minutes");
     if (!mi || Math.round(mi.away) !== 80 || !big || big.km !== 1000 || big.hours !== 1.5) wrong.push(`miles, thousands or minutes: ${JSON.stringify([mi && mi.away, big && big.km, big && big.hours])}`);
     const hr = F.read("Alpine ridge within 30 min of Hope");
     if (!hr || hr.hours || !hr.away || hr.place !== "Hope") wrong.push(`"within 30 min of Hope" is how far, not how long: ${JSON.stringify(hr && [hr.hours, hr.away, hr.place])}`);
+    const more = [["two hours of gravel with a view", (x) => x.hours === 2], ["a quick ride with a view after work", (x) => x.hours === 2.5 && x.now], ["fall colours ride in Algonquin", (x) => x.miss.join() === "fall colours"], ["chemin de terre au Québec avec une belle vue", (x) => x.prov === "Québec"],
+      ["un chemin avec une vue près de Québec", (x) => !x.prov], ["mountain views west of calgary", (x) => x.dir === "W" && x.place === "calgary"], ["best adv ride near Nelson BC with a mountain pass", (x) => x.place === "Nelson" && x.prov === "British Columbia"], ["views near Hope, Ontario", (x) => x.prov === "Ontario"], ["ridge ride in northern bc", (x) => x.dir === "N"], ["two day trip with alpine views near Nelson", (x) => !x.hours], ["le plus haut chemin près de Québec", (x) => x.top],
+      ["dirt road between Nelson and Creston", (x) => x.btw && !x.ab]];
+    for (const [q, ok] of more) { const x = F.read(q); if (!x || !ok(x)) wrong.push(`"${q}": ${JSON.stringify(x)}`); }
     const T = window.tfToday, c0 = window.tfLeaflet.getCenter(), S = [c0.lat, c0.lng];
     const keep = { fetch: window.fetch, timesTo: t.timesTo, wayTo: t.wayTo, checkLoop: t.checkLoop, planAsk: t.planAsk, you: T && T.you }, planned = [];
     const enc = (pts) => {
@@ -38,15 +50,21 @@ export async function motoFindCheck(page) {
       g: enc([[S[0] + dn, S[1] + de], [S[0] + dn + 0.02, S[1] + de + 0.02], [S[0] + dn + 0.04, S[1] + de + 0.02]]), ...x });
     const roads = [road("Valley Road", 0.02, 0.02, { vw: 30, dn: 0, vk: undefined, el: [600, 700], up: 50, sg: {} }), road("Test Ridge Road", 0.1, 0.1, { rg: 3, al: 2, su: 2 }),
       road("Closed Ridge Road", -0.15, 0.1, { rg: 3, al: 2, su: 2 }), road("Unchecked Ridge Road", 0.2, 0.1, { rg: 3, al: 2, su: 2 }), road("Far Ridge Road", 0.12, 0.3, { rg: 3, al: 2, su: 2 }), road("Unreached Ridge Road", 0.05, -0.1, { rg: 4, al: 3, su: 1 })];
+    let set = roads;
     const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), el = () => document.getElementById("mtFind");
     try {
       const key = `${Math.floor(S[0])}_${Math.floor(S[1])}`, js = (o) => Promise.resolve(new Response(JSON.stringify(o)));
-      window.fetch = (u, ...a) => (/moto-views\/index/.test(String(u)) ? js({ v: 1, built: "2026-12-20T00:00:00Z", cells: { [key]: 6 } }) : /moto-views\//.test(String(u)) ? js({ v: 1, roads }) : keep.fetch.call(window, u, ...a));
+      window.fetch = (u, ...a) => (/moto-views\/index/.test(String(u)) ? js({ v: 2, built: "2026-12-20T00:00:00Z", cells: { [key]: 6 } }) : /moto-views\//.test(String(u)) ? js(/places/.test(String(u)) ? { v: 1, places: [["Penticton", 49.5, -119.593, 2], ["Hope", 49.38, -121.44, 2], ["Hope", 46.1, -81.2, 1]] } : { v: 1, roads: set }) : keep.fetch.call(window, u, ...a));
       t.timesTo = async (S0, l) => l.map((q) => (q[1] < S[1] || q[1] > S[1] + 0.25 ? { t: null } : { t: 2400, off: 0 }));
       t.wayTo = async (S0, q) => (q[1] < S[1] ? { t: null } : { t: 3000, off: 0 });
       t.checkLoop = async (x) => (x.line[0][0] > S[0] + 0.15 ? { pct: 100, longest: 5, closures: null } : { pct: 100, longest: 5, closures: { items: x.line[0][0] < S[0] ? [{ type: "area", stop: true, label: "Motor vehicle closure: Test Area", p: x.line[0] }] : [], failed: [] } });
       t.planAsk = (o) => { planned.push(o); };
       if (T) T.you = () => ({ lat: S[0], lng: S[1] });
+      // The road list starts loading when the search opens, not after the question (2026-12-22: 2.1 s for a first answer on the live site).
+      F.fresh(); let early = 0; const mock = window.fetch;
+      window.fetch = (u, ...a) => { if (/moto-views\/index/.test(String(u))) early++; return mock(u, ...a); };
+      window.tfAsk.open(""); await wait(200); document.querySelector("dialog.ask-dlg[open]").close(); window.fetch = mock;
+      if (!early) wrong.push("opening the search didn't start loading the road list");
       // Closed before the answer came: nothing opens on its own.
       window.tfAsk.open(Q); document.querySelector("dialog.ask-dlg[open]").close(); await wait(1500);
       const late = !!(el() && !el().hidden);
@@ -60,6 +78,37 @@ export async function motoFindCheck(page) {
       const b = el() && el().querySelector("[data-plan]");
       if (b) b.click();
       const note = el() && el().querySelector(".mf-part") ? el().querySelector(".mf-part").textContent : "";
+      // A town is found with no search server (Calgary, Penticton and Carcross weren't found when it was slow), and Hope BC is the one in BC.
+      const pen = F.placeOf && (await F.placeOf("penticton")), hope = F.placeOf && (await F.placeOf("hope", "Ontario"));
+      if (!pen || Math.abs(pen.c[0] - 49.5) > 0.1) wrong.push(`Penticton wasn't found: ${JSON.stringify(pen)}`);
+      if (!hope || hope.c[1] < -90) wrong.push(`Hope in Ontario: ${JSON.stringify(hope)}`);
+      // The road with what was asked first, by what is on it and beside it; and near Montréal, where nothing is near the treeline, the highest roads.
+      const low = { vw: 20, dn: 100, vk: undefined, el: [100, 200], up: 60, sg: {}, rm: 1 }, plain6 = [0, 1, 2, 3, 4, 5].map((i) => road(`Plain ${i}`, 0.05 * i, 0.1, low));
+      const first = async (q, x) => {
+        F.score && (set = [...plain6, road("The One", 0.12, 0.05, { ...low, ...x })]);
+        F.fresh && F.fresh();
+        const a = await F.find(F.read(q), { c: S, name: "Test", region: true, R: 100 }); F.show(); await wait(60);
+        const h = el().querySelector(".mf-ride"); return a && a.n && h ? `${h.querySelector("h4").textContent.trim()}: ${[...h.querySelectorAll(".mf-fit .y")].map((l) => l.textContent.trim()).join(", ")}` : `nothing (${JSON.stringify(a)})`;
+      };
+      for (const [q, x, w] of [["ride to an old mine", { on: { mine: "Old Mine" } }, /Old mine/], ["gravel along the ocean", { se: 4, wa: 4 }, /Beside the sea/], ["remote road with no traffic", { rm: 40 }, /Far from towns/], ["gravel road with ocean view", { sv: 3 }, /sea in sight/], ["dirt road with a nice view", { sv: 3, dn: 300 }, /Wide view/], ["somewhere high up", { el: [500, 760] }, /higher roads around here/]]) {
+        const g = await first(q, x); if (!/^The One/.test(g) || !w.test(g)) wrong.push(`"${q}" should list the road that has it first, and say so: ${g}`);
+      }
+      // "Highest road in BC" reads the squares with the highest roads, not all of the province's (2026-12-22: 2.4 to 2.7 s on the
+      // live site, over the 2 s limit), and still names the highest one, however far.
+      const bc = {}, hi = {}, got = [], bcAt = F.regionOf("British Columbia", "British Columbia"), mocked = window.fetch;
+      for (let a = 51; a < 57; a++) for (let o = -125; o < -120; o++) { bc[`${a}_${o}`] = 1; hi[`${a}_${o}`] = 900 + 40 * (a - 51) * 5 + 40 * (o + 125); }
+      window.fetch = (u, ...a) => {
+        const k = (String(u).match(/moto-views\/(-?\d+_-?\d+)\.json/) || [])[1];
+        if (/moto-views\/index/.test(String(u))) return js({ v: 2, built: "2026-12-20T00:00:00Z", cells: bc, hi });
+        if (!k) return mocked(u, ...a);
+        got.push(k); if (k === "56_-122") return Promise.resolve(new Response("", { status: 503 }));   // one square that fails doesn't stop the answer
+        const [y, x] = k.split("_").map(Number);
+        return js({ v: 1, roads: hi[k] ? [road(`High ${hi[k]}`, 0, 0, { ...low, al: 3, su: 1, el: [hi[k] - 300, hi[k]], g: enc([[y + 0.5, x + 0.5], [y + 0.52, x + 0.52], [y + 0.54, x + 0.52]]) })] : [] });
+      };
+      F.fresh(); await F.find(F.read("highest road in BC"), { name: "British Columbia", ...bcAt }); F.show(); await wait(60);
+      const top = (el().querySelector(".mf-ride h4") || {}).textContent;
+      if (!/High 2060/.test(top || "")) wrong.push(`"highest road in BC" should list the highest one first: ${top}`);
+      if (got.length > 24) wrong.push(`"highest road in BC" read ${got.length} of 30 squares: only those with the highest roads are needed`);
       return { wrong, late, note, ms, cards, planned: planned.map((o) => ({ n: o.pts.length, loop: o.loop })), dlg: !!document.querySelector("dialog.ask-dlg[open]") };
     } finally {
       window.fetch = keep.fetch; Object.assign(t, { timesTo: keep.timesTo, wayTo: keep.wayTo, checkLoop: keep.checkLoop, planAsk: keep.planAsk });
