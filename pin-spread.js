@@ -20,6 +20,9 @@
   const GAP = 4;   // room between two pins put side by side (screen pixels)
   const GROUP = 34;   // a group's pin (the "big" pin)
   const NATIVE_ROOM = 1.45;   // pins' room under native 3D (2^0.5 between whole zooms, and a little for the tilt)
+  // Native 3D's own screen (its tilt and turn known, below): room for the ground's heights, which move a pin up or down
+  // the screen (more the more the map is tilted) and which the page doesn't know.
+  const VIEW_ROOM = 1.25, TILT_ROOM = 0.35;
   const nativeOpen = () => !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen());
   const t = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
 
@@ -32,7 +35,7 @@
     const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
     const touch = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + gap && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + gap;
     // A grid of 64 px cells: only pins in the same or next cells are compared (hundreds of pins, a few ms).
-    const cell = 64, grid = new Map(), key = (cx, cy) => cx * 100003 + cy;
+    const cell = items.cell || 64, grid = new Map(), key = (cx, cy) => cx * 100003 + cy;
     items.forEach((it, i) => {
       const cx = Math.floor(it.x / cell), cy = Math.floor(it.y / cell);
       for (let ax = cx - 1; ax <= cx + 1; ax++) for (let ay = cy - 1; ay <= cy + 1; ay++)
@@ -58,8 +61,10 @@
       for (const [r, m] of comps) {
         if (m.length === 1) { const it = items[m[0]]; boxes.push({ x: it.x, y: it.y, w: it.w, h: it.h, r }); }
         else if (m.length === 2) { pairs.push(m); for (const [i, p] of pairOf(m)) boxes.push({ x: p.x, y: p.y, w: items[i].w, h: items[i].h, r }); }
-        else { many.push(m); boxes.push({ x: m.reduce((t, i) => t + items[i].x, 0) / m.length, y: m.reduce((t, i) => t + items[i].y, 0) / m.length, w: GROUP * (items.room || 1), h: GROUP * (items.room || 1), r }); }
+        else { many.push(m); boxes.push({ x: m.reduce((t, i) => t + items[i].x, 0) / m.length, y: m.reduce((t, i) => t + items[i].y, 0) / m.length, w: 0, h: 0, r, many: true }); }
       }
+      // (a group's pin is drawn as big as the map draws pins there: items.drawn, native 3D's tilted map)
+      for (const b of boxes) if (b.many) { const d = GROUP * (items.drawn ? items.drawn(b.y) : 1); b.w = d * (items.room || 1); b.h = d * (items.roomY || items.room || 1); }
       let joined = false;
       if (pairs.length || many.length) {
         // (the same 64 px grid: hundreds of pins stay a few ms)
@@ -140,9 +145,42 @@
   };
   const isDot = (l) => l instanceof L.CircleMarker && (l.options.pin3d || l.options.tfSpread) && typeof l.options.tfPin === "string";   // (tfSpread: Fishing's own canvas pins)
   const tapsTo = (l) => l.options.interactive !== false && (l.listens("click") || (l.getPopup && l.getPopup()));
-  // The pins on the screen now, with where they are shown and how big.
-  function onScreen() {
+  // Where native 3D shows the ground (alex 2026-12-18, iPhone native 3D at Niseko: count pins on top of each other and on
+  // a red pin, a resort's name on a pin): the flat map under it is seen from straight above and isn't turned with it, so
+  // pins well apart there sat on top of each other on the tilted map's far ground, and the ground past the flat map's
+  // edges was never laid out. Worked out from its last camera as native-map.js frame() does (flat ground, MapLibre's field
+  // of view). to(p): a flat map point (container pixels) on the native screen, k: how much smaller the far ground is there
+  // (null: behind the camera); from(p): back again. null: no native map, or its tilt isn't known yet.
+  function nativeView() {
+    const cam = nativeOpen() && window.tfNativeCam ? window.tfNativeCam() : null;
+    if (!cam || ![cam.lat, cam.lon, cam.zoom, cam.pitch].every(Number.isFinite)) return null;
+    const R = Math.PI / 180, W = innerWidth, H = innerHeight, D = 1.5 * H;   // D: the camera's distance to the screen's middle
+    const tilt = Math.min(80, Math.max(0, cam.pitch)) * R, st = Math.sin(tilt), ct = Math.cos(tilt);
+    const turn = -((cam.bearing || 0) + (map.getBearing ? map.getBearing() || 0 : 0)) * R, s = Math.sin(turn), c = Math.cos(turn);
+    const size = 2 ** (cam.zoom + 1 - map.getZoom()), mid = map.latLngToContainerPoint([cam.lat, cam.lon]);
+    return {
+      W, H, tilt: st,
+      to(p) {
+        const vx = (p.x - mid.x) * size, vy = (p.y - mid.y) * size, x = vx * c - vy * s, y = vx * s + vy * c, deep = D - y * st;
+        if (deep < D / 10) return null;
+        const k = D / deep;
+        return { x: W / 2 + x * k, y: H / 2 + y * ct * k, k };
+      },
+      from(p) {
+        // (never up to the skyline: as far as 20 camera distances)
+        const sx = p.x - W / 2, sy = p.y - H / 2, y = (sy * D) / Math.max(D * ct + sy * st, (D * ct) / 20), k = D / (D - y * st), x = sx / k;
+        return L.point(mid.x + (x * c + y * s) / size, mid.y + (y * c - x * s) / size);
+      },
+      // How big a pin w by h pixels is drawn there (MapLibre draws a far pin up to half smaller, a near one bigger).
+      drawn: (k) => 0.5 + 0.5 * k,
+      kAt: (y) => { const sy = y - H / 2; return 1 + (sy * st) / Math.max(D * ct, 1); },   // k at that height on the screen
+    };
+  }
+  // The pins on the screen now, with where they are shown and how big. V: native 3D's own screen (nativeView), else null.
+  function onScreen(V) {
     const out = [], size = map.getSize(), box = map.getContainer().getBoundingClientRect(), pad = 40;
+    // (only the ground native 3D is sent pins for: one near the skyline grouped with others past it went with their count pin)
+    const seen = V && window.tfNativeSeen ? window.tfNativeSeen() : null;
     panes.clear();
     map.eachLayer((l) => {
       const o = l.options;
@@ -164,6 +202,13 @@
           x = p.x; y = p.y; w = h = SIZE[["sm", "big"].find((c) => el.classList.contains(c))] || 30;
         }
       } else return;
+      if (V) {
+        const at = map.latLngToContainerPoint(l.getLatLng()), p = V.to(at), r = 15;   // r: half a pin, so one at the edge isn't in a group off the screen
+        if (!p || p.x < -r || p.y < -r || p.x > V.W + r || p.y > V.H + r || (seen && !seen.contains(l.getLatLng()))) return;
+        const d = V.drawn(p.k);
+        out.push({ l, x: p.x, y: p.y, w: w * d, h: h * d, on, at });
+        return;
+      }
       if (x < -pad || y < -pad || x > size.x + pad || y > size.y + pad) return;
       out.push({ l, x, y, w, h, on });
     });
@@ -172,6 +217,7 @@
 
   const touched = new Set();   // layers moved or hidden now
   const groupLayer = L.layerGroup();
+  let groupAt = new Map();   // where each group's pin (by its sig) was last put
   let groupSig = "", fan = new Set();   // groups opened in a ring (by their members), until the next zoom
   const sigOf = (items, m) => m.map((i) => { const a = items[i].l.getLatLng(); return a.lat.toFixed(6) + "," + a.lng.toFixed(6); }).sort().join(";");
   function place(l, shift, hide, near) {
@@ -185,14 +231,14 @@
       if (l._icon) { l._icon.classList.toggle("tf-grouped", !!hide); l._icon.classList.toggle("tf-near", !!near); }
       if (l._map) l.update();
       tipFollow(l, s, hide);
-    } else if (l._map) l.redraw();
+    } else { if (l._map) l.redraw(); tipFollow(l, s, hide); }   // (a snow station's depth: it stayed over the count pin its pin had gone into, Japan pass 2026-12-22)
     return true;
   }
   // A pin's name tag (a group ride's rider names) moves with its pin, and hides with it in a count pin, so names never
   // pile up on the real spot while the pins sit side by side (ADV bug hunt G6, 2026-12-17).
   function tipFollow(l, s, hide) {
     const t = l.getTooltip && l.getTooltip();
-    if (!t || !t.options) return;
+    if (!t || !t.options || t.options.sticky) return;   // (sticky: at the mouse, not the pin)
     if (!l._tfTipOff) l._tfTipOff = L.point(t.options.offset || [0, 0]);
     t.options.offset = s ? l._tfTipOff.add(s) : l._tfTipOff;
     if (hide) { if (l.isTooltipOpen && l.isTooltipOpen()) l.closeTooltip(); }
@@ -211,7 +257,7 @@
       const open = g.members.filter((i) => items[i].on), rest = g.members.filter((i) => !items[i].on);
       for (const i of rest) want[i] = { hide: true };
       if (open.length) {
-        const half = (items[open[0]].w + GROUP * (items.room || 1)) / 4 + GAP / 2;
+        const half = (items[open[0]].w + GROUP * (items.room || 1) * (items.drawn ? items.drawn(g.y) : 1)) / 4 + GAP / 2;
         // (two or more open pins, as a saved tour's lifts: in a row to the left, none on top of another)
         let edge = g.x - half + items[open[0]].w / 2;
         open.forEach((i) => { const w = items[i].w; edge -= w; want[i] = { shift: { dx: edge + w / 2 - items[i].x, dy: g.y - items[i].y }, near: true }; edge -= GAP; });
@@ -240,21 +286,43 @@
   function run() {
     timer = 0;
     if (!map._loaded) return;
-    const items = onScreen();
+    const V = nativeView(), items = onScreen(V);
     // Under the phones' native 3D the pins are laid out on the flat map, at the whole zoom nearest the native map's (which
     // shows them up to 1.4x closer together between whole zooms, and tilted): room for that, or the native map hid one
     // of two pins put side by side (alex 2026-12-13, iPhone at Brandywine: the club's pin went as he zoomed in).
     // (the group's pin too: items.room)
     laidNative = nativeOpen();
-    if (laidNative) { items.room = NATIVE_ROOM; for (const it of items) { it.w *= NATIVE_ROOM; it.h *= NATIVE_ROOM; } }
+    // Its tilt and turn known (nativeView): laid out on its own screen instead, then put back on the flat map.
+    if (V) { items.room = VIEW_ROOM; items.roomY = VIEW_ROOM + TILT_ROOM * V.tilt; items.drawn = (y) => V.drawn(V.kAt(y)); items.cell = 128; for (const it of items) { it.w *= items.room; it.h *= items.roomY; } }
+    else if (laidNative) { items.room = NATIVE_ROOM; for (const it of items) { it.w *= NATIVE_ROOM; it.h *= NATIVE_ROOM; } }
+    // (a pin already within 3 px of its place stays there: a small move doesn't send native 3D every pin again)
+    const still = (p, to) => { const q = V.to(p); return !!q && Math.abs(q.x - to.x) < 3 && Math.abs(q.y - to.y) < 3; };
     const { want: w, shown: sh } = layout(items, fan, (m) => sigOf(items, m));
+    if (V) {
+      w.forEach((x, i) => {
+        if (!x || !x.shift) return;
+        const it = items[i], to = { x: it.x + x.shift.dx, y: it.y + x.shift.dy }, p = V.from(to), was = it.l._tfShift;
+        x.shift = was && still(it.at.add(was), to) ? { dx: was.x, dy: was.y } : { dx: p.x - it.at.x, dy: p.y - it.at.y };
+      });
+      for (const { g, sig } of sh) {
+        const was = groupAt.get(sig), q = was && map.latLngToContainerPoint(was), p = q && still(q, g) ? q : V.from(g);
+        g.x = p.x; g.y = p.y;
+      }
+    }
+    groupAt = new Map(sh.map(({ g, sig }) => [sig, map.containerPointToLatLng([g.x, g.y])]));
     const want = new Map();
     w.forEach((x, i) => { if (x) want.set(items[i].l, x); });
     const shown = sh.map((s) => ({ ...s, items }));
+    // Where the pins sit now, for the names beside them (nameAt).
+    laidFor = viewOf();
+    laidTips = V ? [] : items.filter((it, i) => !(w[i] && w[i].hide) && it.l.getTooltip && it.l.getTooltip()).map((it) => it.l);
+    laid = V ? [] : items.map((it, i) => ({ x: it.x + (w[i] && w[i].shift ? w[i].shift.dx : 0), y: it.y + (w[i] && w[i].shift ? w[i].shift.dy : 0), w: it.w, h: it.h, hide: !!(w[i] && w[i].hide) })).filter((b) => !b.hide)
+      .concat(sh.map(({ g }) => ({ x: g.x, y: g.y, w: GROUP, h: GROUP })));
     let changed = false;
     for (const l of [...touched]) if (!want.has(l) || !l._map) changed = place(l, null, false, false) || changed;
     for (const [l, w] of want) changed = place(l, w.shift, w.hide, w.near) || changed;
     drawGroups(shown);
+    window.dispatchEvent(new Event("tf:pins-laid"));   // jp-resorts.js places its names
     if (changed) window.dispatchEvent(new Event("tf:pins-spread"));   // native-pins.js sends them again
   }
   // One pin with the count for each group, where its pins are; a tap zooms in until they come apart.
@@ -301,7 +369,35 @@
   // A sport picked or a Layers switch (panes shown or hidden with no layer change).
   ["tf:sport", "tf:ski-layers"].forEach((ev) => window.addEventListener(ev, soon));
 
+  // A resort's name that would sit on a pin or another name goes just above, below or beside it instead (Hakuba, 2026-12-22: the
+  // names of Happo One, Goryu and Tsugaike covered the onsen pins beside their lifts). b: its box { x, y, w, h } (middle and
+  // size), kept: the boxes already there. Returns how far to move it, [right, down] ([0, 0]: it fits where it is), or null: no room.
+  const NAME_AT = [];   // the nearest first; straight up or down before sideways
+  for (const dx of [0, -22, 22, -44, 44]) for (const dy of [0, -14, 14, -26, 26, -38, 38]) NAME_AT.push([dx, dy]);
+  NAME_AT.sort((a, b) => Math.hypot(a[0] * 1.5, a[1]) - Math.hypot(b[0] * 1.5, b[1]));
+  // was: where it is now, kept while there's still room (a map being turned: no jumping about).
+  function nameAt(b, kept, gap = 4, was = null) {
+    const free = (dx, dy) => !kept.some((k) => Math.abs(k.x - b.x - dx) < (k.w + b.w) / 2 + gap && Math.abs(k.y - b.y - dy) < (k.h + b.h) / 2 + gap);
+    if (was && free(was[0], was[1])) return was;
+    for (const [dx, dy] of NAME_AT) if (free(dx, dy)) return [dx, dy];
+    return null;
+  }
+  let laid = [], laidTips = [], laidFor = "";
+  const viewOf = () => { const c = map.getCenter(); return `${map.getZoom()},${c.lat},${c.lng},${map.getBearing ? map.getBearing() : 0}`; };
+
   window.tfPinSpread = {
+    nameAt,
+    // The flat map's pins as they sit now, and the labels that stay by them (a snow station's depth); null when they
+    // aren't laid out for this view yet (tf:pins-laid says when).
+    boxes() {
+      if (timer || laidFor !== viewOf()) return null;
+      const mr = map.getContainer().getBoundingClientRect(), tips = [];
+      for (const l of laidTips) {
+        const t = l.getTooltip(), el = t && t.options.permanent && l.isTooltipOpen && l.isTooltipOpen() && t.getElement(), b = el && el.getBoundingClientRect();
+        if (b && b.width) tips.push({ x: (b.left + b.right) / 2 - mr.left, y: (b.top + b.bottom) / 2 - mr.top, w: b.width, h: b.height });
+      }
+      return laid.concat(tips);
+    },
     run,
     // Where a pin is shown (its spot a few pixels over when it sits beside another), for native 3D.
     spot(l) {
@@ -310,6 +406,7 @@
       return map.containerPointToLatLng(map.latLngToContainerPoint(a).add(s));
     },
     hidden: (l) => !!(l && l._tfHide),
+    view: nativeView,   // native 3D's own screen (native-pins.js: names left out where they'd sit on a pin)
     // Laid out again now if native 3D opened or closed since the last layout (native-pins.js, before it sends the pins;
     // and a move of the flat map after native 3D closes), so the first pins sent get native 3D's room.
     // (a layout still waiting runs now: native 3D reads the pins right after, and must get them spread; Fable review)
