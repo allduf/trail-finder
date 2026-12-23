@@ -69,6 +69,7 @@ namespace {
 // What the page sent (NativeAirCable.java turns it into these): shared by every layer made from it, swapped whole.
 struct Lifts {
     std::vector<int> starts;        // where each lift's cable starts in `cable` (one more at the end)
+    std::vector<int> towerStarts, chairStarts;   // the same for `towers` and `chairs`
     std::vector<float> colours;     // r, g, b, a per lift
     std::vector<double> cable;      // mercator x, y (0..1), m above sea, m above the ground
     std::vector<double> towers;     // x, y, foot m, top m
@@ -154,25 +155,43 @@ public:
         };
         const double cw = std::max(1.4, std::min(3.2, 1.4 + (zoom - 12) * 0.45)), tw = cw + 0.8;
         const float dark[4] = {0.18f, 0.21f, 0.24f, 1};
+        // The ground under a lift has come: five points along it, and each one whose ground is on screen has a height near the
+        // lift's own ground as the map draws it now. Until then the ground there is empty or at sea level, and the lift
+        // would stand in the sky (alex's iPhone, 2026-12-22 8:54 AM). Ends off the screen don't count: their heights may not
+        // be held, and the rest of the lift still shows.
+        auto grounded = [&](int a, int b) {
+            if (flat || !p.terrain || !p.terrainElevation) return true;
+            for (int k = 0; k <= 4; k++) {
+                const double* q = &d->cable[size_t(a + (b - a) * k / 4) * 4];
+                const double asl = q[2] - q[3];
+                if (asl < 100) continue;
+                const auto c = clip(q[0], q[1], asl, 0);
+                if (c[3] <= 1e-6 || std::abs(c[0]) > c[3] * 0.95 || std::abs(c[1]) > c[3] * 0.95) continue;
+                const double e = p.terrainElevation(p.terrain, std::atan(std::sinh(M_PI * (1 - 2 * q[1]))) * 180 / M_PI, q[0] * 360 - 180);
+                if (!(e > asl * 0.5)) return false;   // "not a number" too
+            }
+            return true;
+        };
         const size_t lifts = d->starts.size() - 1;
         for (size_t i = 0; i < lifts; i++) {
+            const int a = d->starts[i], b = d->starts[i + 1] - 1;
+            if (b < a || !grounded(a, b)) continue;   // its towers and chairs wait with it
             const float* c = &d->colours[i * 4];
             std::array<double, 4> prev{};
-            for (int k = d->starts[i]; k < d->starts[i + 1]; k++) {
+            for (int k = a; k <= b; k++) {
                 const double* q = &d->cable[size_t(k) * 4];
                 const auto cur = clip(q[0], q[1], q[2], q[3]);
-                if (k > d->starts[i]) seg(prev, cur, cw, c);
+                if (k > a) seg(prev, cur, cw, c);
                 prev = cur;
             }
-        }
-        for (size_t k = 0; k + 3 < d->towers.size(); k += 4) {
-            const double* t = &d->towers[k];
-            seg(clip(t[0], t[1], t[2], 0), clip(t[0], t[1], t[3], t[3] - t[2]), tw, dark);
-        }
-        if (zoom >= 14) {
+            for (int k = d->towerStarts[i]; k < d->towerStarts[i + 1]; k++) {
+                const double* t = &d->towers[size_t(k) * 4];
+                seg(clip(t[0], t[1], t[2], 0), clip(t[0], t[1], t[3], t[3] - t[2]), tw, dark);
+            }
+            if (zoom < 14) continue;
             // each chair or cabin: a short hanger from the cable, then the seat or the cabin under it
-            for (size_t k = 0; k + 5 <= d->chairs.size(); k += 5) {
-                const double* s = &d->chairs[k];
+            for (int k = d->chairStarts[i]; k < d->chairStarts[i + 1]; k++) {
+                const double* s = &d->chairs[size_t(k) * 5];
                 const bool cabin = s[4] > 0.5;
                 const double hang = cabin ? 1.5 : 1.8, body = cabin ? 2.6 : 1.4;
                 const double bw = std::max(2.0, std::min(6.0, (cabin ? 2.6 : 1.8) * std::pow(2.0, zoom - 15)));
@@ -236,10 +255,13 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_allduf_trailmap_NativeAirCable_host(
     return reinterpret_cast<jlong>(static_cast<mln::style::CustomLayerHost*>(new Host()));
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_allduf_trailmap_NativeAirCable_set(JNIEnv* env, jclass, jintArray starts, jfloatArray colours,
+extern "C" JNIEXPORT void JNICALL Java_com_allduf_trailmap_NativeAirCable_set(JNIEnv* env, jclass, jintArray starts, jintArray towerStarts,
+                                                                              jintArray chairStarts, jfloatArray colours,
                                                                               jdoubleArray cable, jdoubleArray towers, jdoubleArray chairs) {
     auto d = std::make_shared<Lifts>();
     d->starts = copy<jint>(env, starts, &JNIEnv::GetIntArrayRegion);
+    d->towerStarts = copy<jint>(env, towerStarts, &JNIEnv::GetIntArrayRegion);
+    d->chairStarts = copy<jint>(env, chairStarts, &JNIEnv::GetIntArrayRegion);
     d->colours = copy<jfloat>(env, colours, &JNIEnv::GetFloatArrayRegion);
     d->cable = copy<jdouble>(env, cable, &JNIEnv::GetDoubleArrayRegion);
     d->towers = copy<jdouble>(env, towers, &JNIEnv::GetDoubleArrayRegion);
@@ -247,7 +269,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_allduf_trailmap_NativeAirCable_set(JN
     // a lift whose numbers don't add up is left out rather than read past its end
     const size_t lifts = d->starts.empty() ? 0 : d->starts.size() - 1;
     bool ok = d->colours.size() >= lifts * 4 && d->cable.size() % 4 == 0 && d->towers.size() % 4 == 0 && d->chairs.size() % 5 == 0;
-    for (size_t i = 0; ok && i < lifts; i++) ok = d->starts[i] >= 0 && d->starts[i] <= d->starts[i + 1] && size_t(d->starts[i + 1]) * 4 <= d->cable.size();
+    auto fits = [&](const std::vector<int>& at, size_t numbers, size_t each) {
+        if (at.size() != lifts + 1) return false;
+        for (size_t i = 0; i < lifts; i++) if (at[i] < 0 || at[i] > at[i + 1] || size_t(at[i + 1]) * each > numbers) return false;
+        return true;
+    };
+    ok = ok && lifts > 0 && fits(d->starts, d->cable.size(), 4) && fits(d->towerStarts, d->towers.size(), 4) && fits(d->chairStarts, d->chairs.size(), 5);
     std::lock_guard<std::mutex> l(lock);
-    now = ok && lifts > 0 ? std::shared_ptr<const Lifts>(d) : nullptr;
+    now = ok ? std::shared_ptr<const Lifts>(d) : nullptr;
 }

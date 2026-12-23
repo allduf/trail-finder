@@ -163,16 +163,22 @@ final class WinterTiles {
     // far out only, last winter's far-view photos of Canada, the 10 m Winter photos, the sharpened ones.
     static JSONObject sources(String esri, String credit) {
         JSONArray canada = BaseStyles.a(-141.1, 41.6, -52, 70);
+        // "minzoom" 0 for the sharpened photos, though the first ones are at zoom 11: in tilted 3D MapLibre takes bigger squares
+        // far away, but never bigger than a source's minzoom, so all the ground to the horizon was asked for in zoom 11 squares.
+        // Tipped to 80° at Blackcomb a real iPhone held 9,306 pictures and drew 18 frames a second (2026-12-22, run 51164789930;
+        // alex the same day: "Did not crash but it is really slow"). The big squares are answered on the phone as see-through;
+        // the layer's own minzoom keeps it off where the flat map never had it.
         return BaseStyles.o(
             "esri", BaseStyles.o("type", "raster", "tileSize", 256, "maxzoom", 12, "attribution", credit, "tiles", BaseStyles.a(esri)),
             "wide", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 3, "maxzoom", 10, "bounds", canada, "tiles", at("wide"), "attribution", CREDIT),
             "winter", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 6, "maxzoom", 14, "bounds", BaseStyles.a(-141, 24, 146.5, 70), "tiles", at("w")),
-            "sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 11, "maxzoom", 15, "bounds", BaseStyles.a(-141.1, 24, 146.5, 70), "tiles", at("s"))   // Canada and Japan's ski mountains (R2, 2026-12-12), the same box as "winter": a tile in no list gets the tiny "not found" (NONE)
+            "sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 0, "maxzoom", 15, "bounds", BaseStyles.a(-141.1, 24, 146.5, 70), "tiles", at("s"))   // Canada and Japan's ski mountains (R2, 2026-12-12), the same box as "winter": a tile in no list gets the tiny "not found" (NONE)
         );
     }
     static JSONArray layers() {
         JSONArray out = BaseStyles.a(BaseStyles.o("id", "background", "type", "background", "paint", BaseStyles.o("background-color", "#e8ebee")));
-        for (String id : new String[] { "esri", "wide", "winter", "sharp" }) out.put(BaseStyles.o("id", id, "type", "raster", "source", id));
+        for (String id : new String[] { "esri", "wide", "winter" }) out.put(BaseStyles.o("id", id, "type", "raster", "source", id));
+        out.put(BaseStyles.o("id", "sharp", "type", "raster", "source", "sharp", "minzoom", 9.5));
         return out;
     }
     private static JSONArray at(String kind) { return BaseStyles.a("https://" + HOST + "/" + kind + "/{z}/{x}/{y}"); }

@@ -5854,6 +5854,17 @@ async function emptyTileCheck() {
   if (!/canInit\(with request: URLRequest\) -> Bool \{ photo\(request\.url\) \}/.test(keep) || !/photos\.trailfinderapp\.ca/.test(keep)) problems.push("iPhone PhotoKeep no longer sees every photo of ours (photo(), photos.trailfinderapp.ca)");
   if (!/func missing\(_ c: Int\) -> Bool \{ c == 404 \|\| c == 410 \}/.test(keep) || !/missing\(h\.statusCode\)[\s\S]{0,800}didLoad: EmptyTile\.png/.test(keep)) problems.push("iPhone: a photo site's \"not found\" no longer becomes the see-through tile (PhotoKeep.swift)");
   if (!/photo\(r\.url\(\)\) && \(c == 404 \|\| c == 410\)[\s\S]{0,800}ResponseBody\.create\(EMPTY, PNG\)/.test(arw) || !/photos\.trailfinderapp\.ca/.test(arw)) problems.push("Android: a photo site's \"not found\" no longer becomes the see-through tile (TileRewriter.keep)");
+  // A photo source that starts close up (the sharpened photos and Satellite's backup, from zoom 11) has "minzoom" 0, with the
+  // layer kept to its own zooms: else a map tipped to the horizon asks for all the ground in small squares (alex's iPhone,
+  // 2026-12-22, "Did not crash but it is really slow": 9,306 pictures held at 80°, 562 with this).
+  {
+    const at = (dir, f) => readFile(join(root, dir, f), "utf8").catch(() => ""), I = APP_DIRS.ios, A = APP_DIRS.android;
+    const [wi, bi, wa, ba] = await Promise.all([at(I, "WinterTiles.swift"), at(I, "NativeBaseStyles.swift"), at(A, "WinterTiles.java"), at(A, "BaseStyles.java")]);
+    if (!/"sharp": \["type": "raster", "tileSize": 256, "minzoom": 0,/.test(wi) || !/"source": id, "minzoom": 9\.5\]/.test(wi)) problems.push("iPhone: the sharpened photos ask for small squares to the horizon again (WinterTiles.swift, sharp minzoom)");
+    if (!/"sharp", BaseStyles\.o\("type", "raster", "tileSize", 256, "minzoom", 0,/.test(wa) || !/"source", "sharp", "minzoom", 9\.5\)/.test(wa)) problems.push("Android: the sharpened photos ask for small squares to the horizon again (WinterTiles.java, sharp minzoom)");
+    if (!/sources\["back"\] = \["type": "raster", "tileSize": 256, "minzoom": 0,/.test(bi) || !/"source": "back", "minzoom": max\(0,/.test(bi)) problems.push("iPhone: Satellite's backup photos ask for small squares to the horizon again (NativeBaseStyles.swift, back minzoom)");
+    if (!/sources\.put\("back", o\("type", "raster", "tileSize", 256, "minzoom", 0,/.test(ba) || !/"source", "back", "minzoom", Math\.max\(0,/.test(ba)) problems.push("Android: Satellite's backup photos ask for small squares to the horizon again (BaseStyles.java, back minzoom)");
+  }
   if (!/map\.prefetchesTiles = false/.test(plug) || !/setPrefetchZoomDelta\(0\)/.test(scr)) problems.push("3D holds MapLibre's prefetched squares again (iPhone prefetchesTiles, Android setPrefetchZoomDelta): the search goes through all of them");
   results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: a missing map picture is a see-through tile, never "not found"${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
@@ -6771,6 +6782,10 @@ async function appBuild(kind, desk = false) {
         if (!(await isUnder())) throw new Error("Winter again: the one map didn't come back");
         if (await ev(() => document.getElementById("locate").classList.contains("on"))) throw new Error("My location stayed lit over the native map");
         const cams = () => ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"cam"/.test(x.data)).length);
+        // My location's own slide of the page's map (0.6 s) over before counting: ended during the count, it was taken for the
+        // page throwing the native map back (PR 1467's phone check, 2026-12-22; 36 runs since passed).
+        await until(() => { const a = window.tfLeaflet._panAnim; return !(a && a._inProgress); }, null, 5000).catch(() => {});
+        await wait(300);
         const c0 = await cams();
         // A finger moving and zooming the native map far from the rider: the page must not send it back.
         await ev(() => window.__tm.fire("moved", { lat: 50.3, lon: -122.6, zoom: 10, bearing: 0, pitch: 0 }));

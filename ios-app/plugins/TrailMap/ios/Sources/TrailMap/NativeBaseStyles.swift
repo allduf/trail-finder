@@ -71,8 +71,9 @@ extension TrailMapScreen {
             ground = [["id": "background", "type": "background", "paint": ["background-color": "#f2efe7"]]]
             // Our own photos under Esri's, shown where Esri's can't come (weak or no signal): WinterTiles "back".
             if let b = WinterTiles.shared.backup {
-                sources["back"] = ["type": "raster", "tileSize": 256, "minzoom": b.minZ, "maxzoom": b.maxZ, "tiles": ["https://\(WinterTiles.host)/back/{z}/{x}/{y}"], "attribution": b.credit]
-                ground.append(["id": "back", "type": "raster", "source": "back", "paint": ["raster-fade-duration": 0]])
+                sources["back"] = ["type": "raster", "tileSize": 256, "minzoom": 0, "maxzoom": b.maxZ, "tiles": ["https://\(WinterTiles.host)/back/{z}/{x}/{y}"], "attribution": b.credit]
+                // (minzoom 0 as Winter's "sharp": never the whole view to the horizon in small squares)
+                ground.append(["id": "back", "type": "raster", "source": "back", "minzoom": max(0, Double(b.minZ) - 1.5), "paint": ["raster-fade-duration": 0]])
             }
             ground += [
                 ["id": "sat", "type": "raster", "source": "sat", "paint": ["raster-contrast": 0.08, "raster-saturation": 0.12, "raster-brightness-min": 0.02]],
