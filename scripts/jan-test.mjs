@@ -187,7 +187,23 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   ok(/c\.how !== "map"[^\n]*\n[^\n]*\n\s*if \(kmTo\(c\.from, \[m\.lat, m\.lng\]\) > 25\) fill\(sp, true\)/.test(R("today.js")), "Skiing today reads again after a long move");
   // The feed says TODAY_CLOSED for every lift outside its hours, with the time of the resort's last change days before:
   // never a day beside it (2026-12-22, 2 a.m. in Japan: Hanazono's gondola "Closed (status set Dec 12)").
-  ok(/TODAY_CLOSED: "Closed" \}/.test(R("jp-resorts.js")) && !/status set|Closed today"/.test(R("jp-resorts.js").replace(/\/\/.*$/gm, "")), "a lift closed for the night never reads as closed since an earlier day");
+  ok(/TODAY_CLOSED: "Closed"[,}\s]/.test(R("jp-resorts.js")) && !/status set|Closed today"/.test(R("jp-resorts.js").replace(/\/\/.*$/gm, "")), "a lift closed for the night never reads as closed since an earlier day");
+  // 2026-12-23, 9:40 a.m. in Japan: Kiroro's nine lifts read "Closed", and "Running" 30 s later. The feed gives the first
+  // reader of an address its old copy. Here a stand-in feed that does the same: the card's reading must be the new one.
+  // The same morning a Happo lift on hold (OPERATION_TEMPORARILY_SUSPENDED) read "Status not given".
+  {
+    const src = R("jp-resorts.js"), from = src.indexOf("  const YK ="), to = src.indexOf("  // Japan time, like the lift hours");
+    const kept = new Map(), clock = { now: Date.parse("2026-12-22T17:00:00Z") };
+    const feed = (url) => { const was = kept.get(url), now = clock.now < Date.parse("2026-12-23T00:00:00Z") ? "TODAY_CLOSED" : "OPERATING"; kept.set(url, now);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ results: [{ id: 1, name: "Gondola", status: was || now }] }) }); };
+    class D extends Date { static now() { return clock.now; } }
+    const { liftsOf, WORD } = new Function("fetch", "localStorage", "Date", src.slice(from, to) + "\n return { liftsOf, WORD };")(feed, { getItem: () => null, setItem() {} }, D);
+    await liftsOf(392);                                       // someone looks at 2 a.m. in Japan
+    clock.now = Date.parse("2026-12-23T00:40:00Z");           // 9:40 a.m., the lifts are running
+    const v = await liftsOf(392);
+    ok(v.lifts[0].s === "OPERATING", `the lift card reads the feed's new copy, not the night's: ${v.lifts[0].s}`);
+    ok(!!WORD.OPERATION_TEMPORARILY_SUSPENDED, "a lift on hold has its word");
+  }
   ok(/tf-in-jp #sbCard \{ display: none/.test(R("jp-radar.js")), "Canada's snowmobile clubs are not listed in Japan");
 }
 

@@ -196,14 +196,18 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   // Kagura's one feed lists all three of its areas (Mitsumata, Kagura, Tashiro): every Kagura card shows it, said so.
   const liveId = (r) => { if (r.part === "Kagura") return 133; const hit = LIVE.find(([re]) => re.test(r.name || "") || re.test(r.ja || "")); return hit ? hit[1] : 0; };
   const YK = "https://web-api.yukiyama.biz/web-api/latest-facility/backward?facilityType=lift&skiareaId=";
-  const WORD = { OPERATING: "Running", STANDBY: "Standby", SUSPENDED: "Not running", TODAY_CLOSED: "Closed" };
+  const WORD = { OPERATING: "Running", STANDBY: "Standby", SUSPENDED: "Not running", TODAY_CLOSED: "Closed", OPERATION_TEMPORARILY_SUSPENDED: "Stopped for now" };
   // A status stays until the resort changes it, so a day-old change can still be today's. In season lifts change every
   // day: a newest change older than a week means the feed isn't kept now (before the season, or stopped): no list.
   const STALE_H = 7 * 24;
   const sig = () => { if (AbortSignal.timeout) return AbortSignal.timeout(8000); const c = new AbortController(); setTimeout(() => c.abort(), 8000); return c.signal; };
   const liftSaved = (id) => { try { const v = JSON.parse(localStorage.getItem("tf:jpLift:" + id) || "null"); return v && Array.isArray(v.lifts) && v.at > 0 && Date.now() - v.at < 48 * 3600e3 ? v : null; } catch { return null; } };
   async function liftsOf(id) {
-    const get = (lang) => fetch(`${YK}${id}&lang=${lang}`, { cache: "no-cache", signal: sig() }).then((x) => { if (!x.ok) throw new Error(x.status); return x.json(); }).then((j) => (Array.isArray(j && j.results) ? j.results : []));
+    // t = the minute: at a plain address the system hands the first reader its old copy, however old, and only then reads
+    // the new one (x-cache-status STALE, which a page can't see). On 2026-12-23 at 9:40 a.m. Kiroro's gondola read
+    // "Closed" that way, then "Running" 30 s later. A new minute has no old copy to give.
+    const t = Math.floor(Date.now() / 6e4);
+    const get = (lang) => fetch(`${YK}${id}&lang=${lang}&t=${t}`, { cache: "no-store", signal: sig() }).then((x) => { if (!x.ok) throw new Error(x.status); return x.json(); }).then((j) => (Array.isArray(j && j.results) ? j.results : []));
     const en = await get("en");
     if (!en.length) return { at: Date.now(), lifts: [] };
     // Some resorts give no English names: the Japanese ones. Still nameless = a failed reading (the saved copy stays).
@@ -217,8 +221,8 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   // Japan time, like the lift hours the resorts give; the year once it isn't this one.
   const when = (t) => { const d = new Date(t); return d.toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "Asia/Tokyo", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(Date.now() - d > 300 * 864e5 ? { year: "numeric" } : {}) }); };
   // The system changes the word by itself with each lift's hours: every lift reads STANDBY before it opens (seen 7 a.m. on
-  // Dec 11) and TODAY_CLOSED once it has closed (2 a.m. on Dec 23), while its time stays that of the resort's own last
-  // change, days before. So a closed lift never gets a day: "Closed (status set Dec 12)" at night read as if the
+  // Dec 11), OPERATING during its hours and TODAY_CLOSED once it has closed (Dec 23, 9:45 a.m. and 2 a.m.), while its
+  // time stays that of the resort's own last change, days before. So a closed lift never gets a day: "Closed (status set Dec 12)" at night read as if the
   // gondola had been closed since the 12th (Japan pass, 2026-12-22).
   const word = (l) => WORD[l.s] || "Status not given";
   // saved: a copy kept on the device (shown with its time while reading, or when the reading failed).
