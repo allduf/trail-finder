@@ -14,5 +14,5 @@ My location (Trail Finder): https://maps.google.com/?q=50.11630,-122.95740 ||| M
 My last known location (Trail Finder, 14 h 15): https://maps.google.com/?q=50.11630,-122.95740 ||| Ma dernière position connue (Trail Finder, 14 h 15) : https://maps.google.com/?q=50.11630,-122.95740
 I may need help: I haven't moved for 15 minutes on my moto ride. My location (Trail Finder): https://maps.google.com/?q=50.1,-122.9 ||| J'ai peut-être besoin d'aide : je n'ai pas bougé depuis 15 minutes pendant ma sortie à moto. Ma position (Trail Finder) : https://maps.google.com/?q=50.1,-122.9
 (800 ft, up 300 ft in all) ||| (800 pi, montée 300 pi en tout)
-(1,041 m, up 1,200 m in all) ||| (1\u00A0041 m, montée 1\u00A0200 m en tout)
-(14.3 mi, up 3,415 ft in all) ||| (14,3 mi, montée 3\u00A0415 pi en tout)
+(1,041 m, up 1,200 m in all) ||| (1 041 m, montée 1 200 m en tout)
+(14.3 mi, up 3,415 ft in all) ||| (14,3 mi, montée 3 415 pi en tout)
