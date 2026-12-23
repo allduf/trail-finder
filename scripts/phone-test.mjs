@@ -6782,6 +6782,10 @@ async function appBuild(kind, desk = false) {
         if (!(await isUnder())) throw new Error("Winter again: the one map didn't come back");
         if (await ev(() => document.getElementById("locate").classList.contains("on"))) throw new Error("My location stayed lit over the native map");
         const cams = () => ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"cam"/.test(x.data)).length);
+        // My location's own slide of the page's map (0.6 s) over before counting: ended during the count, it was taken for the
+        // page throwing the native map back (PR 1467's phone check, 2026-12-22; 36 runs since passed).
+        await until(() => { const a = window.tfLeaflet._panAnim; return !(a && a._inProgress); }, null, 5000).catch(() => {});
+        await wait(300);
         const c0 = await cams();
         // A finger moving and zooming the native map far from the rider: the page must not send it back.
         await ev(() => window.__tm.fire("moved", { lat: 50.3, lon: -122.6, zoom: 10, bearing: 0, pitch: 0 }));
