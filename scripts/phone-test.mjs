@@ -7194,7 +7194,10 @@ async function appBuild(kind, desk = false) {
           await until(() => document.documentElement.classList.contains("tf-under"), null, 5000).catch(() => {});
           if (!(await isUnder())) throw new Error("the native map didn't open once it had its ground");
           await wait(300);
-          if (!there((await cams()).slice(waiting.length))) throw new Error("the place wasn't sent again once the native map opened");
+          const opened = await cams();
+          if (!there(opened.slice(waiting.length))) throw new Error("the place wasn't sent again once the native map opened");
+          await ev(() => window.tfLeaflet.panBy([12, 0], { animate: false })); await wait(300);   // a nudge, as a resize gives
+          if ((await cams()).length !== opened.length) throw new Error("a nudge of the page's map after opening moved the native map");
         } finally { await ev(() => { if (window.__tm.release) window.__tm.release(); window.__tm.answer = null; }); }
       });
       // alex's iPhone on LTE (2026-11-28): the page hid its flat map before the native map had drawn anything, and the map

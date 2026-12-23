@@ -666,14 +666,15 @@
   // sent then, so the page's place is sent again once it opens (sentWaiting).
   let sentWaiting = false;
   function pageMoved() {
+    const again = under && sentWaiting;
+    if (under) sentWaiting = false;
     if (!(under || underAsk) || !open || following || Date.now() < quietUntil) return;
-    const c = map.getCenter(), again = under && sentWaiting;
-    sentWaiting = !under;
+    const c = map.getCenter();
     // Only a real move: the flat map follows the native one at whole zooms (up to its own deepest), and a resize nudges it.
     if (!again && nativeAt && Math.abs(map.getZoom() - (nativeAt.fz != null ? nativeAt.fz : nativeAt.zoom + 1)) < 0.75 &&
         map.latLngToContainerPoint([nativeAt.lat, nativeAt.lon]).distanceTo(map.latLngToContainerPoint(c)) < 40) return;
     nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, fz: map.getZoom(), pitch: nativeAt && nativeAt.pitch, bearing: nativeAt && nativeAt.bearing };   // (the native map keeps its tilt)
-    camAt = Date.now();
+    camAt = Date.now(); sentWaiting = !under;
     TrailMap.layer({ key: "under", data: JSON.stringify({ cam: { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 } }) }).catch(() => {});
   }
   // frame(b, { left, force }): a picked trail's box shown in the room above the phone's sheet on the native map, as the
@@ -878,7 +879,7 @@
     // Under the page on a build that can (above); older builds don't know "under" and open over the page. alex only for
     // its first build (no iPhone to try it on before): everyone once alex has checked it on the phone.
     const und = threeD && isAdmin() && !!nativeKeys && nativeKeys.has("under") ? JSON.stringify(underGrid()) : undefined;
-    tipped = !flat; flatOpening = flat; underAsk = !!und;
+    tipped = !flat; flatOpening = flat; underAsk = !!und; sentWaiting = false;
     const askedAt = Date.now(), seq = ++openSeq;
     // How the native map opened, in alex's own usage log only (isAdmin: the admin phone; 2026-11-27 a fully black native
     // 3D map on that iPhone that no simulator shows): an answer before 2.5 s means it had drawn the spot.

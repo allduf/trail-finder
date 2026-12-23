@@ -429,14 +429,20 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             pitchTo(t ? TrailMapScreen.tilt : 0, at: at)
         } else if isViewLoaded, let cam = o["cam"] as? [String: Any], let lat = (cam["lat"] as? NSNumber)?.doubleValue,
            let lon = (cam["lon"] as? NSNumber)?.doubleValue, let z = (cam["zoom"] as? NSNumber)?.doubleValue {
-            endTilt()
-            map.userTrackingMode = .none
             let to = CLLocationCoordinate2D(latitude: lat, longitude: lon)
             let dir = (cam["bearing"] as? NSNumber)?.doubleValue ?? map.direction
-            // Not shown yet (open() waits for ground): straight there, and ground counted again if that's another place.
-            let waiting = onReady != nil
-            if waiting && !MLNCoordinateInCoordinateBounds(to, map.visibleCoordinateBounds) { ground = 0 }
-            map.setCenter(to, zoomLevel: z, direction: dir, animated: !waiting)
+            // Sent again as this map opens (native-map.js sentWaiting) and there already: the tilt that has started goes on.
+            let now = map.centerCoordinate
+            let there = map.userTrackingMode == .none && abs(now.latitude - lat) < 1e-5 && abs(now.longitude - lon) < 1e-5 && abs(map.zoomLevel - z) < 0.01 && abs(map.direction - dir) < 0.1
+            if !there {
+                endTilt()
+                map.userTrackingMode = .none
+                // Not shown yet (open() waits for ground), or not tilted in yet: straight there. Ground is counted again if
+                // that's another place, or much further out.
+                let waiting = onReady != nil
+                if waiting && (z < map.zoomLevel - 1 || !MLNCoordinateInCoordinateBounds(to, map.visibleCoordinateBounds)) { ground = 0 }
+                map.setCenter(to, zoomLevel: z, direction: dir, animated: !waiting && tilted)
+            }
         }
         if isViewLoaded, o["me"] as? Bool == true { locateTapped() }
         // Back with nothing of the page's open (Android's; here for the same page): the card first, else back to 2D.

@@ -1009,6 +1009,14 @@ final class TrailMapScreen extends FrameLayout {
     }
     boolean isLeft() { return left; }
 
+    // This map is at the place the page asks for already, and not following you.
+    private boolean isAt(org.json.JSONObject cam) throws org.json.JSONException {
+        CameraPosition now = map.getCameraPosition();
+        if (now.target == null || (located && map.getLocationComponent().getCameraMode() != CameraMode.NONE)) return false;
+        return Math.abs(now.target.getLatitude() - cam.getDouble("lat")) < 1e-5 && Math.abs(now.target.getLongitude() - cam.getDouble("lon")) < 1e-5
+            && Math.abs(now.zoom - cam.getDouble("zoom")) < 0.01 && Math.abs(now.bearing - cam.optDouble("bearing", now.bearing)) < 0.1;
+    }
+
     // The page's grid: { s: cell size (dp), c: columns, r: rows, m: "0101…" row by row (1: map), t, b: its rows of
     // buttons from the top and bottom (dp), cam: { lat, lon, zoom, bearing } where the page moved its map (a search, a card),
     // me: true (the page's My location: follow you), back: true (Back with nothing of the page's open) }.
@@ -1041,17 +1049,19 @@ final class TrailMapScreen extends FrameLayout {
                 }
                 cam = null;
             }
-            if (cam != null && map != null && !left) {
+            // Sent again as this map opens (native-map.js sentWaiting) and there already: the tilt that has started goes on.
+            if (cam != null && map != null && !left && !isAt(cam)) {
                 stopFollowingMe();
                 CameraPosition now = map.getCameraPosition();
                 CameraPosition.Builder c = new CameraPosition.Builder(now)
                     .target(new LatLng(cam.getDouble("lat"), cam.getDouble("lon"))).zoom(cam.getDouble("zoom"));
                 if (cam.has("bearing")) c.bearing(cam.getDouble("bearing"));
-                // Not shown yet (open() waits for ground): straight there, and ground counted again if that's another place.
-                if (onReady != null) {
-                    if (!map.getProjection().getVisibleRegion().latLngBounds.contains(new LatLng(cam.getDouble("lat"), cam.getDouble("lon")))) ground = 0;
-                    map.moveCamera(CameraUpdateFactory.newCameraPosition(c.build()));
-                } else { map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600); }
+                // Not shown yet (open() waits for ground), or not tilted in yet: straight there. Ground is counted again if
+                // that's another place, or much further out.
+                if (onReady != null && (cam.getDouble("zoom") < now.zoom - 1
+                    || !map.getProjection().getVisibleRegion().latLngBounds.contains(new LatLng(cam.getDouble("lat"), cam.getDouble("lon"))))) ground = 0;
+                if (onReady != null || !tilted) map.moveCamera(CameraUpdateFactory.newCameraPosition(c.build()));
+                else map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600);
             }
             if (o.optBoolean("me") && map != null && !left) locate();   // the page's My location: follow you   // the page's My location: follow you
             if (o.optBoolean("back") && !left) { if (cardShown()) hideCard(); else leave(false, false, null); }   // Back
