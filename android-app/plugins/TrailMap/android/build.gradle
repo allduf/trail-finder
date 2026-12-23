@@ -44,12 +44,12 @@ android {
 // terrain work, NOT an official MapLibre release: SatSquatch's globe-terrain build, published by WxByte
 // (github.com/WxByte/maplibre-native-maven, OpenGL ES, every ABI, BSD-2-Clause). Since 2026-12-16 it is OUR build of
 // that same source (WxByte/maplibre-native 13bf4ec = ss.13) with two fixes (engine/maplibre: the Skiing 3D freeze in
-// TilePyramid::update, and a map store that opens without reading itself whole), made by the "Map engine" workflow: version "-tf3". It's read from one fixed commit of this
+// TilePyramid::update, and a map store that opens without reading itself whole), made by the "Map engine" workflow: version "-tf4". It's read from one fixed commit of this
 // repository's engine-builds branch (raw files never change at a commit; the address is in android/build.gradle, as the
 // app needs it too) and its sha256 is checked below before every build; both also in vendor/SOURCES.md. Only the alex-only native map
 // screens use it.
-def MAPLIBRE = "org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13-tf3"
-def MAPLIBRE_SHA256 = "bdd77c015e68772e41410c76c21330d630e27afabc193cc4c53ee495ae2dd948"
+def MAPLIBRE = "org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13-tf4"
+def MAPLIBRE_SHA256 = "a3d54557b8100d262e8d1f2cf7202c2417cc4f9dd09da43cef00e5348fe747ef"
 
 
 dependencies {
