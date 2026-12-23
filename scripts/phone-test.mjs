@@ -7290,7 +7290,22 @@ async function appBuild(kind, desk = false) {
         if ((await nativeBase()) !== "winter") throw new Error(`back in Skiing the native map is on ${await nativeBase()}, not Winter`);
         await tap3d(); await wait(400);
         await sport("hike"); await check1("Hiking from Skiing's 3D", null);
-        n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
+        // alex's iPhone 2026-12-21 to 23: 9 sport switches and no "Sport switch, phone map drawn" time. Into or out of Skiing
+        // the native map closes and opens again, and nothing timed that. One row a switch, from the tap; none for a map that
+        // opens again with no sport picked.
+        const timed = (go) => ev(() => { window.__sw = []; if (!window.__use0) { window.__use0 = window.tfUse || (() => {}); window.tfUse = (k, w, v) => { if (w === "switch_native" || /^Native times switch/.test(w)) window.__sw.push([w, v]); return window.__use0(k, w, v); }; }
+          window.__tm.answer = { under: true, drawn: true, times: { kind: "open", style: 90, tile: 300, frame: 100, full: 500, cache: 5, net: 1, err: 0 } }; }).then(go);
+        try {
+          await timed(() => 0);
+          n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
+          const sw = await ev(() => window.__sw), rows = sw.filter((x) => x[0] === "switch_native");
+          if (rows.length !== 1 || !(rows[0][1] > 0 && rows[0][1] < 8000)) throw new Error(`Hiking's 3D to Skiing: ${rows.length} "Sport switch, phone map drawn" times (${JSON.stringify(rows)}), not one`);
+          if (!sw.some((x) => /opened again st 90 pic 300 fr 100 all 500 c5 n1 x0/.test(x[0]))) throw new Error(`the switch's own breakdown didn't go to alex's log: ${JSON.stringify(sw)}`);
+          await timed(() => 0); n0 = await opens();
+          await ev(() => window.Capacitor.Plugins.TrailMap.close());
+          await until((n) => window.__tm.opens.length > n, n0, 5000).catch(() => {}); await wait(600);
+          if (await ev(() => window.__sw.length)) throw new Error("a map that opened again with no sport picked was timed as a switch");
+        } finally { await ev(() => { window.__tm.answer = null; if (window.__use0) { window.tfUse = window.__use0; window.__use0 = null; } }); }
         if (await isUnder() && /2D/.test(await b3Text())) { await tap3d(); await wait(400); }
       });
       // 3D waits for its first ground before it shows (alex 2026-12-23, iPhone: "3D opens blank"): the page's map moved
