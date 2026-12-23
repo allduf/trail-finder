@@ -18,6 +18,10 @@ on:
         description: "How many confirmed pictures to test"
         required: false
         default: "10"
+      mode:
+        description: "accuracy (the whole search) or mixup (does the online check credit the right trail)"
+        required: false
+        default: "accuracy"
 
 permissions:
   contents: read
@@ -36,11 +40,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Check the online check credits the right trail
+        if: github.event.inputs.mode == 'mixup'
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/photo-mixup-check.mjs
       - name: Install the test browser
+        if: github.event.inputs.mode != 'mixup'
         run: |
           npm install --no-save --no-package-lock playwright@1.48.2
           npx playwright install --with-deps chromium
       - name: Test photo find
+        if: github.event.inputs.mode != 'mixup'
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           CASES: ${{ github.event.inputs.cases || '10' }}
