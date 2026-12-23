@@ -1,12 +1,14 @@
 --- a/platform/default/src/mln/storage/offline_database.cpp
 +++ b/platform/default/src/mln/storage/offline_database.cpp
-@@ -1339,48 +1339,20 @@
+@@ -1339,48 +1339,26 @@
  std::exception_ptr OfflineDatabase::initAmbientCacheSize() {
      if (!currentAmbientCacheSize) {
          try {
 +            // Trail Finder patch: the store's size from its own page counts, less the saved areas' share. The sum over
 +            // every kept tile it replaces reads the whole store (500 MB: 39,000 reads) at each app start, and every
-+            // tile lookup waits behind it on this thread.
++            // tile lookup waits behind it on this thread. A saved row's share is its data, twice its address (row and
++            // unique index) and what SQLite spends around a blob of that length in 4 KB pages (measured, test/store.py),
++            // set a little high so the kept tiles are never counted bigger than they are.
 +            const int64_t used = getPragma<int64_t>("PRAGMA page_size") *
 +                                 (getPragma<int64_t>("PRAGMA page_count") - getPragma<int64_t>("PRAGMA freelist_count"));
              // clang-format off
@@ -48,10 +50,14 @@
 -            "    ON resource_id = resources.id "
 -            "    WHERE resource_id IS NULL "
 -            ") ") };
-+            "SELECT (SELECT IFNULL(SUM(IFNULL(LENGTH(data), 0) + 900), 0) "
-+            "        FROM tiles WHERE id IN (SELECT tile_id FROM region_tiles)) "
-+            "     + (SELECT IFNULL(SUM(IFNULL(LENGTH(data), 0) + 900), 0) "
-+            "        FROM resources WHERE id IN (SELECT resource_id FROM region_resources)) ") };
++            "SELECT (SELECT IFNULL(SUM(l + 2 * k + (CASE WHEN l < 300 THEN 220 WHEN l < 1000 THEN 290 WHEN l < 2000 THEN 600 WHEN l < 4000 THEN 1250 "
++            "        WHEN l < 6000 THEN 500 WHEN l < 10000 THEN 950 ELSE 970 + l / 400 END)), 0) "
++            "        FROM (SELECT IFNULL(LENGTH(data), 0) AS l, LENGTH(url_template) AS k "
++            "              FROM tiles WHERE id IN (SELECT tile_id FROM region_tiles))) "
++            "     + (SELECT IFNULL(SUM(l + 2 * k + (CASE WHEN l < 300 THEN 220 WHEN l < 1000 THEN 290 WHEN l < 2000 THEN 600 WHEN l < 4000 THEN 1250 "
++            "        WHEN l < 6000 THEN 500 WHEN l < 10000 THEN 950 ELSE 970 + l / 400 END)), 0) "
++            "        FROM (SELECT IFNULL(LENGTH(data), 0) AS l, LENGTH(url) AS k "
++            "              FROM resources WHERE id IN (SELECT resource_id FROM region_resources))) ") };
              // clang-format on
              query.run();
 -            currentAmbientCacheSize = query.get<int64_t>(0);

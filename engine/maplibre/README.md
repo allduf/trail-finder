@@ -26,13 +26,16 @@ alex's iPhone, 2026-12-22: at the first map of each app start, pictures the phon
 0.05 s the second time (the usage page's "Native times"). MapLibre adds up the length of every kept tile at each start
 (`OfflineDatabase::initAmbientCacheSize`), one database thread does that and every tile lookup, and our store holds up to
 500 MB (MapMemory.swift / .java): about 40,000 reads. The patch takes the size from SQLite's own page counts, less the saved
-areas' share: 10 reads. The size comes out up to 5% higher than the engine's sum, so a full store drops its oldest 25 MB or
-so once.
+areas' share: 10 reads. A saved tile's share is its data, twice its address and SQLite's measured cost around a blob of
+that length, set a little high so saved tiles are never counted as kept ones (that could make the engine drop every kept
+tile). The size comes out up to 5% higher than the engine's sum, so a full store drops its oldest 25 MB or so once.
 
 ## Checks
 
 - `test/store.py` runs both queries, read from the engine's source, on a 500 MB store: the size within 6%, at least 10
-  times fewer reads (4 times with a 100 MB saved area). It fails on the original.
+  times fewer reads (4 times with a 100 MB saved area). It fails on the original. Five saved-area-only stores (tiles of
+  50 B to 130 KB) must count at most 60 B a saved tile as kept and at most 150 B under (the first try's flat 900 B was
+  off by -729 to +462 B).
 - `test/run.sh` builds `test/harness.cpp` against the engine's own headers and runs the original and the patched code
   side by side: 300 random tile sets and 400 edge sets (the world's last column, zoom 0-2, wraps -1 to 1, overscaled
   tiles; asserts on) must give the same tiles in the same order, and the freeze case must take under
