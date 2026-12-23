@@ -8838,6 +8838,10 @@ async function japanDayCheck() {
     await wait(800);
     const hit = await page.evaluate(() => (document.querySelector("#skPlaces li") || {}).innerText || "");
     if (!/Niseko Moiwa/.test(hit)) bad.push(`"moiwa" at Niseko lists "${hit.replace(/\s+/g, " ")}" first`);
+    // Tsugaike's lift read "Running" at 4:55 a.m., its hours 9:00 to 15:30 (rehearsal 2026-12-23).
+    await page.waitForFunction(() => window.tfJpResorts, null, { timeout: 15_000 });
+    const lift = await page.evaluate(() => { const l = { s: "OPERATING", from: "9:00", to: "15:30" }, f = window.tfJpResorts.word; return f ? [f(l, Date.parse("2026-12-24T04:55:00+09:00")), f(l, Date.parse("2026-12-24T10:00:00+09:00"))].join(", ") : "Running at any hour"; });
+    if (lift !== "Outside its hours, Running") bad.push(`a lift at 4:55 and 10 a.m., hours 9:00-15:30: "${lift}"`);
     const jma = await page.evaluate(() => ((document.getElementById("avCard") || {}).innerText || "").split("couldn't be read").length - 1);
     if (jma > 1) bad.push(`JMA's failed read is said ${jma} times on the avalanche card`);
     await page.evaluate(() => { document.activeElement.blur(); document.getElementById("offlineBtn").click(); });

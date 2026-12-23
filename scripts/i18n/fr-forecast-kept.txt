@@ -3,3 +3,4 @@ Offline maps: the size estimate now counts the data files, and an area saved in 
 Saved forecast, read ||| Prévision enregistrée, lue le
 The latest couldn't be read: no signal, a weak one, or the weather service is busy. ||| La plus récente n'a pas pu être lue : pas de réseau, réseau faible ou service météo occupé.
 The clouds couldn't be read: no signal, or the service is busy. ||| Les nuages n'ont pas pu être lus : pas de réseau ou service occupé.
+Outside its hours ||| Hors de ses heures
