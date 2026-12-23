@@ -1145,7 +1145,7 @@
     setTimeout(b3Label, 0);   // after map3d.js's own button update, when it asked (claim)
     TrailMap.layer({ key: "under", data: JSON.stringify({ tilt: on, ...(cam ? { cam } : {}) }) }).catch(() => {});
   }
-  let closing = false;   // closed for a sport switch: the next map opens at once, not half a second later
+  let closing = false;   // closed for a sport switch, seen from above: opens again at once, not half a second later (tipped up: want3d does)
   function oneMapSync() {
     syncT = 0;
     if (open) {
@@ -1154,7 +1154,7 @@
       // opens again in the new sport, tipped up as it was (want3d: native 3D once closed) or seen from above (below).
       if (under && open3d && !flatOpening && openWinter !== document.body.classList.contains("sport-ski")) {
         want3d = tipped && !mapEl.classList.contains("is3d");
-        closing = true; clearTimeout(switchWait); switchWait = 0; switchTaps.clear();   // the next map times this switch, not the one leaving
+        closing = !want3d; clearTimeout(switchWait); switchWait = 0; switchTaps.clear();   // the next map times this switch, not the one leaving
         TrailMap.close().catch(() => { want3d = false; });
         return;
       }
