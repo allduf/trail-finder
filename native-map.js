@@ -1145,6 +1145,7 @@
     setTimeout(b3Label, 0);   // after map3d.js's own button update, when it asked (claim)
     TrailMap.layer({ key: "under", data: JSON.stringify({ tilt: on, ...(cam ? { cam } : {}) }) }).catch(() => {});
   }
+  let closing = false;   // closed for a sport switch: the next map opens at once, not half a second later
   function oneMapSync() {
     syncT = 0;
     if (open) {
@@ -1153,6 +1154,7 @@
       // opens again in the new sport, tipped up as it was (want3d: native 3D once closed) or seen from above (below).
       if (under && open3d && !flatOpening && openWinter !== document.body.classList.contains("sport-ski")) {
         want3d = tipped && !mapEl.classList.contains("is3d");
+        closing = true; clearTimeout(switchWait); switchWait = 0; switchTaps.clear();   // the next map times this switch, not the one leaving
         TrailMap.close().catch(() => { want3d = false; });
         return;
       }
@@ -1181,7 +1183,7 @@
     const t = e.pitch > 8;
     if (t !== tipped) { tipped = t; b3Label(); }
   });
-  TrailMap.addListener("closed", () => { tipped = true; cardUp = false; syncSoon(); });
+  TrailMap.addListener("closed", () => { tipped = true; cardUp = false; if (closing) syncNow(); else syncSoon(); closing = false; });
   // The phone's own map drew nothing 8 s after opening (builds from 2026-11-27: alex's iPhone showed the page's buttons
   // over a black screen in every sport): back to the page's own flat map, with a note, and it doesn't open again by
   // itself this visit (a tap on 3D tries again). Never the web 3D map.
