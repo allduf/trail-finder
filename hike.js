@@ -1110,7 +1110,7 @@ out center tags qt;`;
     if (!box || box.hidden) return;
     const line = (c, dash) => `<i class="${dash ? "dash" : ""}" style="--c:${c};background:${c}"></i>`, dot = (c, ic) => (window.tfPin ? window.tfPin(ic, { c, size: "sm", cls: "hk-kpin" }) : `<i class="d" style="background:${c}"></i>`);
     const places = Object.values(PLACES).filter((p) => p.layer && shown.has(p.layer));
-    box.innerHTML = (shown.has("trails") ? `<b>Hiking trails, by grade</b>${GRADES.slice(1).map((g, i) => `<div>${line(g.c, i === 3)}<span style="color:${g.c}">${g.sym}</span> ${esc(g.label)}</div>`).join("")}<div>${line(GRADES[0].c)}${esc(GRADES[0].label)}</div><div>${line("#8d6e46", true)}Other paths</div>` : "")
+    box.innerHTML = (shown.has("trails") ? `<b>Hiking trails, by grade</b>${GRADES.slice(1).map((g, i) => `<div>${line(g.c, i === 3)}<span style="color:${g.k === "hard" ? "inherit" : g.c}">${g.sym}</span> ${esc(g.label)}</div>`).join("")}<div>${line(GRADES[0].c)}${esc(GRADES[0].label)}</div><div>${line("#8d6e46", true)}Other paths</div>` : "")
       + (places.length ? `<b>Places</b>${places.map((p) => `<div>${dot(p.c, p.ic)}${esc(p.label)}</div>`).join("")}` : "")
       + (shown.has("slope") ? `<b>Slope angle</b><div><i class="box" style="background:#facc15"></i>25-35°</div><div><i class="box" style="background:#f08c00"></i>35-45°</div><div><i class="box" style="background:#e03131"></i>Over 45°</div>` : "")
       + (plan.route || plan.pts.length ? `<b>Your plan</b><div>${line("#d6336c")}Planned hike</div>` : "")
