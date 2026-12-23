@@ -300,7 +300,7 @@ final class RealIPhoneTests: XCTestCase {
             for (name, sky, far, rough) in [("as built", true, true, true), ("no sky", false, true, true), ("no far photo", true, false, true),
                                             ("no rough ground", true, true, false), ("no elevation lines", true, true, true), ("none of the three", false, false, false), ("as built again", true, true, true)] {
                 if name == "no elevation lines" && !lines { continue }
-                show("tf-sky", sky); show("far", far); show("tfg-contours", name != "no elevation lines") map.setValue(rough, forKey: "prefetchesTiles")
+                show("tf-sky", sky); show("far", far); show("tfg-contours", name != "no elevation lines"); map.setValue(rough, forKey: "prefetchesTiles")
                 rest(3, {})
                 step("why: \(name)") { look in
                     let d = num("direction"); slide("direction", to: d + 360, 4, look)
