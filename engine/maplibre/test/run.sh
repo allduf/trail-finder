@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds and runs harness.cpp against the engine's own headers, at the commit the iPhone engine is built from
+# Builds and runs harness.cpp against the engine's own headers, and store.py on the engine's store code, at the commit
+# the iPhone engine is built from
 # (the Android engine's file is the same: engine.yml checks it). Needs g++ (C++20) and curl.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -11,7 +12,7 @@ for f in tile/tile_id.hpp tile/tile_necessity.hpp util/range.hpp; do curl -sfL "
 printf '#pragma once\n#include <cstdint>\nnamespace mln { namespace util { constexpr double tileSize_D = 512; constexpr int32_t EXTENT = 8192; } }\n' > "$w/inc/mln/util/constants.hpp"
 curl -sfL "$src/src/mln/algorithm/update_renderables.hpp" -o "$w/a/src/mln/algorithm/update_renderables.hpp"
 cp "$w/a/src/mln/algorithm/update_renderables.hpp" "$w/orig.hpp"
-(cd "$w/a" && patch -p1 --quiet < "$here/../update-renderables.patch")
+(cd "$w/a" && git apply "$here/../update-renderables.patch")   # git apply, strict, as the build does
 # the two copies side by side in one program: own namespaces, no #pragma once
 sed -e 's/^#pragma once//' -e 's/^namespace algorithm {/namespace algorithm_orig {/' "$w/orig.hpp" > "$w/orig_body.hpp"
 sed -e 's/^#pragma once//' -e 's/^namespace algorithm {/namespace algorithm_patched {/' "$w/a/src/mln/algorithm/update_renderables.hpp" > "$w/patched_body.hpp"
@@ -24,5 +25,5 @@ db=platform/default/src/mln/storage/offline_database.cpp
 mkdir -p "$w/a/$(dirname $db)"
 curl -sfL "$src/$db" -o "$w/a/$db"
 cp "$w/a/$db" "$w/store_orig.cpp"
-(cd "$w/a" && patch -p1 --quiet < "$here/../store-size.patch")
+(cd "$w/a" && git apply "$here/../store-size.patch")
 python3 "$here/store.py" "$w/store_orig.cpp" "$w/a/$db"

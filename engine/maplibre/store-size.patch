@@ -1,38 +1,21 @@
 --- a/platform/default/src/mln/storage/offline_database.cpp
 +++ b/platform/default/src/mln/storage/offline_database.cpp
-@@ -1339,6 +1339,37 @@
+@@ -1339,6 +1339,20 @@
  std::exception_ptr OfflineDatabase::initAmbientCacheSize() {
      if (!currentAmbientCacheSize) {
          try {
-+            // Trail Finder patch: the store's size from SQLite's own page counts, less the saved areas' share. The sum over
-+            // every kept tile below reads the whole store (500 MB: 40,000 reads) at each app start, and every tile lookup
-+            // waits behind it on this thread. A saved row's share is set at the most its row can take in 4 KB pages (its
-+            // data, its address in the row and the unique index, and the most room SQLite can leave around a row of that
-+            // length), so saved tiles are never counted as kept ones: too high a kept size would make evict() drop every
-+            // kept tile. test/store.py checks it on 60 store shapes. Other page sizes keep the engine's own sum.
-+            const auto pageSize = getPragma<int64_t>("PRAGMA page_size");
-+            if (pageSize == 4096) {
-+                const int64_t used = pageSize * (getPragma<int64_t>("PRAGMA page_count") -
-+                                                 getPragma<int64_t>("PRAGMA freelist_count"));
-+                // clang-format off
-+                mapbox::sqlite::Query query{ getStatement(
-+                "SELECT "
-+                "(SELECT IFNULL(SUM(l + 2 * k + e + 240 + l / 300 "
-+                "        + CASE WHEN p < 4061 THEN MIN(p, 4096 - p) WHEN r <= 3572 THEN MIN(489 + r, 3607 - r) ELSE 4581 - r END), 0) "
-+                "  FROM (SELECT l, k, e, p, (p - 489) % 4092 AS r "
-+                "    FROM (SELECT IFNULL(LENGTH(data), 0) AS l, LENGTH(url_template) AS k, IFNULL(LENGTH(etag), 0) AS e, "
-+                "                 IFNULL(LENGTH(data), 0) + LENGTH(url_template) + IFNULL(LENGTH(etag), 0) + 60 AS p "
-+                "          FROM tiles WHERE id IN (SELECT tile_id FROM region_tiles)))) "
-+                "+ "
-+                "(SELECT IFNULL(SUM(l + 2 * k + e + 240 + l / 300 "
-+                "        + CASE WHEN p < 4061 THEN MIN(p, 4096 - p) WHEN r <= 3572 THEN MIN(489 + r, 3607 - r) ELSE 4581 - r END), 0) "
-+                "  FROM (SELECT l, k, e, p, (p - 489) % 4092 AS r "
-+                "    FROM (SELECT IFNULL(LENGTH(data), 0) AS l, LENGTH(url) AS k, IFNULL(LENGTH(etag), 0) AS e, "
-+                "                 IFNULL(LENGTH(data), 0) + LENGTH(url) + IFNULL(LENGTH(etag), 0) + 60 AS p "
-+                "          FROM resources WHERE id IN (SELECT resource_id FROM region_resources)))) ") };
-+                // clang-format on
-+                query.run();
-+                currentAmbientCacheSize = static_cast<uint64_t>(std::max<int64_t>(used - query.get<int64_t>(0), 0));
++            // Trail Finder patch: with no saved area, every tile and resource in the store is a kept one, so the kept size
++            // is the store's own size from SQLite's page counts: 3 reads. The sum below reads the whole store (500 MB:
++            // 40,000 reads) at each app start, and every tile lookup waits behind it on this thread (alex's iPhone
++            // 2026-12-22: the first map 3-8 s late). With a saved area the engine's own sum stays: no estimate is
++            // close enough to be safe (too high a kept size makes evict() drop every kept tile).
++            mapbox::sqlite::Query saved{ getStatement(
++                "SELECT EXISTS (SELECT 1 FROM region_tiles) OR EXISTS (SELECT 1 FROM region_resources)") };
++            if (saved.run() && saved.get<int64_t>(0) == 0) {
++                currentAmbientCacheSize = static_cast<uint64_t>(std::max<int64_t>(
++                    getPragma<int64_t>("PRAGMA page_size") *
++                        (getPragma<int64_t>("PRAGMA page_count") - getPragma<int64_t>("PRAGMA freelist_count")),
++                    0));
 +                return nullptr;
 +            }
              // clang-format off

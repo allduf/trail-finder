@@ -25,20 +25,18 @@ strip of columns and rows under it. Same tiles, same order, same calls: 0.25 s b
 alex's iPhone, 2026-12-22: at the first map of each app start, pictures the phone already had took 3 to 8 s to show, and
 0.05 s the second time (the usage page's "Native times"). MapLibre adds up the length of every kept tile at each start
 (`OfflineDatabase::initAmbientCacheSize`), one database thread does that and every tile lookup, and our store holds up to
-500 MB (MapMemory.swift / .java): about 40,000 reads. The patch takes the size from SQLite's own page counts, less the saved
-areas' share: 10 reads with no saved area, and reads that grow with the saved areas' tiles (about 3,000 for 100 MB). A saved
-tile's share is set at the most its row can take in 4 KB pages, so saved tiles are never counted as kept ones (too high a
-kept size could make the engine drop every kept tile); the kept size can come out up to about 2 KB a saved tile low, so the
-store can grow past its cap by that much for each saved tile. A store with another page size keeps the engine's own sum. With no saved area,
-the page count is up to 5% above the engine's sum for big tiles and up to about 40% for small ones (it counts SQLite's own
-room too), so a full store drops that much of its oldest tiles once after the update.
+500 MB (MapMemory.swift / .java): about 40,000 reads. With no saved area (the home area and saved maps are by choice),
+every tile in the store is a kept one, so the patch takes the size from SQLite's own page counts: 12 reads. The page count
+is up to 5% above the engine's sum for big tiles and up to about 40% for small ones (it counts SQLite's own room too, as
+the engine's running count already does), so a full store drops that much of its oldest tiles once after the update. With
+a saved area the engine's own sum stays: three estimates of the saved tiles' share were tried and second looks broke each
+one, and too high a kept size makes the engine drop every kept tile. Phones with a saved area keep today's start.
 
 ## Checks
 
-- `test/store.py` runs both queries, read from the engine's source, on a 500 MB store: the size within 6%, at least 10
-  times fewer reads (4 times with a 100 MB saved area). It fails on the original. 26 saved-area-only store shapes (tile
-  lengths in bands, fixed, skewed, long etags, random order, two areas, resources, saved tiles left among evicted ones) must
-  never count a saved tile as kept, and at most 2.5 KB under (the first try's flat 900 B was off by -729 to +1,736 B).
+- `test/store.py` runs the engine's code and the patched one, read from the engine's source, on a 500 MB store: with no
+  saved area the size within 6% in at least 100 times fewer reads; with a 100 MB saved area, or a saved font only, the
+  engine's own sum to the byte; once the saved area is deleted, the page counts again. It fails on the original.
 - `test/run.sh` builds `test/harness.cpp` against the engine's own headers and runs the original and the patched code
   side by side: 300 random tile sets and 400 edge sets (the world's last column, zoom 0-2, wraps -1 to 1, overscaled
   tiles; asserts on) must give the same tiles in the same order, and the freeze case must take under

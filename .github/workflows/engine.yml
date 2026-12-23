@@ -1,5 +1,5 @@
 # Map engine: builds our own copies of the two MapLibre Native engines the apps' native 3D map uses, with Trail
-# Finder's fix (engine/maplibre/update-renderables.patch), and keeps them on the engine-builds branch, where the apps
+# Finder's fixes (engine/maplibre/update-renderables.patch, store-size.patch), and keeps them on the engine-builds branch, where the apps
 # read them from one fixed commit and check their sha256 (alex 2026-12-16: "Yes, patch the map engine", after the
 # Skiing 3D freezes on his iPhone: 0x8BADF00D in TilePyramid::update). See engine/maplibre/README.md.
 #   - iPhone: kaiuhl's terrain build (the one the app used before), same Bazel command as its own release workflow.
@@ -42,8 +42,9 @@ env:
 
 jobs:
   check:
-    # The patch picks the same tiles in the same order as the original, and the freeze case is fast (test/run.sh), on
-    # both engines' own copy of the file (they are the same file today).
+    # The tile patch picks the same tiles in the same order as the original, the freeze case is fast, and the store
+    # size patch reads the store's size without reading the whole store (test/run.sh), on both engines' own copy of
+    # the files (they are the same files today).
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
