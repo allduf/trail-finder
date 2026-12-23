@@ -367,6 +367,8 @@ final class TrailMapScreen extends FrameLayout {
         mapView.addOnTileActionListener((op, x, y, z, wrap, oz, sourceId) -> {
             timing.tile(op);
             if (!PHOTO_SOURCES.contains(sourceId)) return;
+            // The close-up photos' big squares far away are answered see-through on the phone (WinterTiles.java): no photo came.
+            if (oz < 11 && ("sharp".equals(sourceId) || "back".equals(sourceId))) return;
             final boolean came;
             if (op == TileOperation.Error) came = false;
             else if (op == TileOperation.LoadFromNetwork || op == TileOperation.LoadFromCache || op == TileOperation.EndParse) came = true;

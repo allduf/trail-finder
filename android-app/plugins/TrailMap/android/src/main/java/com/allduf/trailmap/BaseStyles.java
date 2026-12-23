@@ -167,9 +167,9 @@ final class BaseStyles {
                     // Our own photos under Esri's, shown where Esri's can't come (weak or no signal): WinterTiles "back".
                     WinterTiles.Backup back = WinterTiles.shared.backup();
                     if (back != null) {
-                        sources.put("back", o("type", "raster", "tileSize", 256, "minzoom", back.minZ, "maxzoom", back.maxZ,
+                        sources.put("back", o("type", "raster", "tileSize", 256, "minzoom", 0, "maxzoom", back.maxZ,   // (0 as Winter's "sharp")
                             "tiles", a("https://" + WinterTiles.HOST + "/back/{z}/{x}/{y}"), "attribution", back.credit));
-                        ground.put(o("id", "back", "type", "raster", "source", "back", "paint", o("raster-fade-duration", 0)));
+                        ground.put(o("id", "back", "type", "raster", "source", "back", "minzoom", Math.max(0, back.minZ - 1.5), "paint", o("raster-fade-duration", 0)));
                     }
                     ground.put(o("id", "sat", "type", "raster", "source", "sat", "paint", o("raster-contrast", 0.08, "raster-saturation", 0.12, "raster-brightness-min", 0.02)));
                     ground.put(o("id", "sumhi", "type", "raster", "source", "sumhi", "paint", o("raster-fade-duration", 0)));

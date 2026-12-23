@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       sports:
-        description: "Sports, comma separated (a sport listed again runs again, for memory rounds)"
+        description: "Sports, comma separated (a sport listed again runs again, for memory rounds; ski-lines: with the elevation lines on too, tipped to the horizon)"
         type: string
         default: "ski,mtb,hike,fish,hunt,moto"
       device:

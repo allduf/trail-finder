@@ -136,6 +136,9 @@ export async function lowPowerWalk(h) {
         let a = {}, b = {}, sawNative = false, memOpen = null, memClosed = null;
         const anr0 = phone.anr ? phone.anr.length : 0;
         try {
+          // An app the try before left in the background comes back first: its page can't answer there. (That try has failed
+          // already, "the app went to the background"; a sport where it happens twice still fails.)
+          if (phone.front && !phone.front()) { phone.launch(); await sleep(4000); notes.push("the app was in the background: brought back"); }
           if (await jsq(`window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()`, false)) { await closeNative(); await sleep(2000); }
           const r = await click("#sportMapBtn"); if (r) throw new Error(r);
           await sleep(700);
