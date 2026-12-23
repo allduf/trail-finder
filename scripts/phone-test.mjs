@@ -32,6 +32,7 @@ import { safeAreaCss, layoutProblems, LAYOUT_ARGS } from "./layout-check.mjs";
 import { doubleProblems, DOUBLES_ARGS } from "./doubles-check.mjs";
 import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
 import { closureCoverProblems } from "./closures-top-check.mjs";
+import { pinTiltProblems, flatNamesProblems } from "./pin-tilt-test.mjs";
 import { pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
@@ -8086,6 +8087,7 @@ async function pinSpreadCheck() {
     await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.lon], 12, { animate: false }); }, SLED_VIEW);
     await wait(1500);
     problems.push(...pinSpreadProblems(await page.evaluate(pinSpreadProbe)));
+    problems.push(...(await page.evaluate(flatNamesProblems)));
     await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.lon], 12, { animate: false }); }, SLED_VIEW);
     const club = await page.waitForFunction(() => { let x = null; window.tfLeaflet.eachLayer((l) => { if (!x && l.options && l.options.pin3d && /Brandywine snowmobile/i.test(l.options.title || "")) x = l; }); if (!x) return null; const pt = window.tfLeaflet.latLngToContainerPoint(window.tfPinSpread ? window.tfPinSpread.spot(x) : x.getLatLng()); return { x: pt.x, y: pt.y }; }, null, { timeout: 20_000 })
       .then((h) => h.jsonValue()).catch(() => null);
@@ -8506,7 +8508,17 @@ async function hutParityCheck() {
         await page.waitForFunction((a) => (window.__tm.layers || []).slice(a).some((x) => x.key === "pins"), l0, { timeout: 15_000 }).catch(() => {});
         await wait(1500);
         want.ios = await huts(page, cam, await page.evaluate(() => [innerWidth, innerHeight]));
-        seen.ios = await page.evaluate(() => { const l = (window.__tm.layers || []).filter((x) => x.key === "pins").pop(); try { return JSON.parse(l.data).features.filter((f) => f.properties.k === "hut").map((f) => f.properties.n); } catch { return []; } });
+        // (three huts or more that would touch on the tilted screen are one pin with their count, alex 2026-12-13: a hut in
+        // a sent count pin's box has its pin; Meadow, Vista and Sentry Lodge, 2026-12-22)
+        seen.ios = await page.evaluate(async (c) => {
+          const l = (window.__tm.layers || []).filter((x) => x.key === "pins").pop();
+          try {
+            const fs = JSON.parse(l.data).features, out = fs.filter((f) => f.properties.k === "hut").map((f) => f.properties.n);
+            const boxes = fs.filter((f) => f.properties.gb).map((f) => f.properties.gb.split(",").map(Number));
+            for (const h of (await window.tfSki.near([c.lat, c.lon], 150)).huts) if (boxes.some((b) => h.lat >= b[0] - 2e-5 && h.lon >= b[1] - 2e-5 && h.lat <= b[2] + 2e-5 && h.lon <= b[3] + 2e-5)) out.push(h.name);
+            return out;
+          } catch { return []; }
+        }, cam);
       }
     } catch (e) { problems.push(`${kind === "web" ? "website" : "iPhone app"}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
     finally { await page.screenshot({ path: join(OUT, `app-huts-${kind}.png`) }).catch(() => {}); await p.ctx.close(); }
@@ -8525,6 +8537,26 @@ async function hutParityCheck() {
   }
   results.push({ sport: "app", step, ok: !problems.length, note: problems.join(" · "), shot: "app-huts-web.png" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ` (${(want.web || []).length} huts)`}`);
+}
+// Pins on native 3D's tilted map (alex 2026-12-18, Niseko): see scripts/pin-tilt-test.mjs.
+async function pinTiltCheck() {
+  const step = "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map";
+  const p = await phone(PHONE), { page } = p;
+  let note = "";
+  try {
+    await p.ctx.addInitScript(appStandIn, { platform: "ios", keys: [...(await iosKeys())], admin: false, photos: "sharp" });
+    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfPinSpread && window.tfPinDot && window.tfNativePinLook && window.tfNative && window.tfNative.has && window.tfNative.has("flat"), null, { timeout: 30_000 });
+    await page.keyboard.press("Escape").catch(() => {});
+    await wait(1500);
+    if (!(await page.evaluate(() => window.tfNative.isOpen()))) await page.locator("#btn3d").first().click({ timeout: 8000 });
+    await page.waitForFunction(() => window.tfNative.isOpen(), null, { timeout: 15_000 });
+    note = (await pinTiltProblems(page)).join(" · ");
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 160); }
+  finally { await p.ctx.close(); }
+  results.push({ sport: "app", step, ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: ${step}${note ? "\n    " + note : ""}`);
 }
 // A chip with a line icon and words on native 3D (alex 2026-12-13, iPhone native 3D over Whistler: "Peak to Peak look
 // weird"): a resort's slackcountry chip ("⛷ Whistler Blackcomb · 25 lines", its skier emoji drawn as a line icon) went to
@@ -9209,6 +9241,7 @@ await closureTopCheck().catch((e) => results.push({ sport: "ski", step: "Snowmob
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinsBackOnCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
