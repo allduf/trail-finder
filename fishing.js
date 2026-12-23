@@ -737,10 +737,11 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const z = map.getZoom(), b = map.getBounds().pad(0.4);
     const dot = (lat, lon, color, r, open, label, kind, glyph) => {
       const g = glyph || (kind === "gauge" ? "gauges" : kind);   // native 3D's pin always shows its picture
-      // Zoomed in, each point is the app's pin: 28 px at least, and never on top of another (pin-spread.js puts two side by
+      // From zoom 10 each point is the app's pin: 28 px at least, and never on top of another (pin-spread.js puts two side by
       // side, more as a count pin): Alice Lake's stocked pin sat half under its blue pin (fishing video thread, 2026-12-17).
-      if (r >= 10) r = (Math.max(window.tfPinMin || 28, 28) - 4) / 2;
-      const m = new GlyphDot([lat, lon], { renderer, radius: r, side: side(r), tfSpread: r >= 10, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1, bubblingMouseEvents: false, glyph: glyph || (kind === "gauge" && "gauges"),
+      // (from zoom 10 for all of them: spots and stocked lakes sat on top of each other there, on the flat map and in native 3D)
+      if (r >= 10 || (z >= 10 && GLYPH[g])) r = (Math.max(window.tfPinMin || 28, 28) - 4) / 2;
+      const m = new GlyphDot([lat, lon], { renderer, radius: r, side: side(r), tfSpread: r >= 10, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1, bubblingMouseEvents: false, glyph: r >= 10 && GLYPH[g] ? g : glyph || (kind === "gauge" && "gauges"),
         tfPin: GLYPH[g] ? pinHtml(color, g) : undefined }).on("click", (e) => { L.DomEvent.stop(e); open(); });
       if (label) m.bindTooltip(label, { direction: "top", offset: [0, -r], opacity: 0.95 });
       ptLayer.addLayer(m);
@@ -2840,7 +2841,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   }
   // The 3D map's pins come apart as the flat map's (pin-spread.js through map3d.js's unclutter): two side by side, three
   // or more one count pin (fishing video thread 2026-12-17: at Alice Lake the stocked lake's pin sat on the access pin on
-  // the computer's 3D map). Only the zoomed-in pins (r 10 and up), as on the flat map (tfSpread).
+  // the computer's 3D map). From zoom 10 (r 10 and up), as on the flat map (tfSpread).
   let spread3 = {};
   const pin3dId = (p) => `${p.kind}@${p.lat},${p.lon}@${p.label || ""}`;
   function pts3dData() {

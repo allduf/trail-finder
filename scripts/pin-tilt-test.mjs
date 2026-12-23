@@ -76,12 +76,13 @@ export async function pinTiltProbe({ cam, at }) {
   return out;
 }
 
-// All the cameras, on a page with native 3D open: the problems in plain words.
-export async function pinTiltProblems(page) {
+// All the cameras, on a page with native 3D open: the problems in plain words. at, cams: Skiing at Niseko, or another sport
+// where it has pins of its own (alex 2026-12-23, iPhone native 3D in Fishing at Squamish: two fish pins on each other).
+export async function pinTiltProblems(page, at = AT, cams = TILT_CAMS) {
   const problems = [];
-  await page.evaluate(pinTiltAdd, { at: AT });
-  for (const cam of TILT_CAMS) {
-    const r = await page.evaluate(pinTiltProbe, { cam, at: AT }), what = `zoom ${cam.zoom}, tilted ${cam.pitch}, turned ${cam.bearing}`;
+  await page.evaluate(pinTiltAdd, { at });
+  for (const cam of cams) {
+    const r = await page.evaluate(pinTiltProbe, { cam, at }), what = `zoom ${cam.zoom}, tilted ${cam.pitch}, turned ${cam.bearing}`;
     if (r.err) { problems.push(`${what}: ${r.err}`); continue; }
     if (r.pins < 4) problems.push(`${what}: only ${r.pins} pins on the screen, nothing to check`);
     if (r.lost.length) problems.push(`${what}: ${r.lost.length} pins in view not sent, nor in a count pin (${r.lost.slice(0, 3).join(", ")})`);
@@ -90,6 +91,32 @@ export async function pinTiltProblems(page) {
   }
   await page.evaluate(() => { window.__tilt.remove(); });
   return problems;
+}
+
+// The same screenshot: a fish pin half under the Key button, and Key white there but dark in Skiing. In the page, in the sport
+// that's on: Key's colours are the app's own (light or dark), and a pin on the flat map whose spot is under Key, or half
+// under it, shows beside it. Then the same with native 3D open, if it is.
+export async function keyButtonProblems() {
+  const L = window.L, map = window.tfLeaflet, out = [], wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const key = [...document.querySelectorAll("details.legend, .fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn")].find((e) => e.getBoundingClientRect().width);
+  if (!key) return ["no Key button on the map"];
+  const look = (e) => { const s = getComputedStyle(e); return `${s.backgroundColor}, words ${s.color}`; };
+  const own = document.createElement("div");
+  own.style.cssText = "background:var(--glass);color:var(--fg);position:fixed;left:-99px"; document.body.append(own);
+  if (look(key) !== look(own)) out.push(`Key is ${look(key)}, the app's own colours are ${look(own)}`);
+  own.remove();
+  const native = window.tfPinSpread.view && window.tfPinSpread.view(), mr = map.getContainer().getBoundingClientRect(), k = key.getBoundingClientRect();
+  for (const [dx, dy] of [[0, 0], [k.width / 2, 0], [0, -k.height / 2]]) {
+    const x = (k.left + k.right) / 2 + dx, y = (k.top + k.bottom) / 2 + dy;
+    const m = window.tfPinDot(map.containerPointToLatLng(native ? native.from({ x, y }) : [x - mr.left, y - mr.top]), { icon: "fish", c: "#1c7ed6", title: "Key test pin" });
+    m.on("click", () => {}); m.addTo(map);
+    await wait(700);
+    const p = map.latLngToContainerPoint(window.tfPinSpread.spot(m)), q = native ? native.to(p) : { x: p.x + mr.left, y: p.y + mr.top };
+    const over = Math.min((k.width + 28) / 2 - Math.abs(q.x - (k.left + k.right) / 2), (k.height + 28) / 2 - Math.abs(q.y - (k.top + k.bottom) / 2));
+    if (over > 1 && !window.tfPinSpread.hidden(m)) out.push(`a pin sits ${Math.round(over)} px under Key${native ? " in native 3D" : ""}`);
+    m.remove();
+  }
+  return out;
 }
 
 // Japan pass 2026-12-22, on the flat map (iPhone size, live site): a snow station's depth ("21 cm (+1)") stayed over the

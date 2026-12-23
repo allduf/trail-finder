@@ -32,7 +32,7 @@ import { safeAreaCss, layoutProblems, LAYOUT_ARGS } from "./layout-check.mjs";
 import { doubleProblems, DOUBLES_ARGS } from "./doubles-check.mjs";
 import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
 import { closureCoverProblems } from "./closures-top-check.mjs";
-import { pinTiltProblems, flatNamesProblems } from "./pin-tilt-test.mjs";
+import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-tilt-test.mjs";
 import { pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
@@ -286,6 +286,11 @@ async function sportRun(sport, dev) {
     await page.waitForTimeout(1500);
     await page.evaluate(() => document.querySelectorAll("details.legend[open]").forEach((d) => { d.open = false; }));
   }, 0);
+  // alex 2026-12-23 (iPhone, Fishing at Squamish): Key white there but dark in Skiing, and a pin half under it.
+  await step(p, sport, "Key: the same look in every sport, no pin under it", async () => {
+    const bad = await page.evaluate(keyButtonProblems);
+    if (bad.length) throw new Error(bad.join(" · "));
+  });
   // Phone test round 5 (2026-12-18, live site, every sport): Layers' shared rows showed text symbols (◐ Sun and shade,
   // ⛟ Forest roads, Ⓟ Trailheads, ▦ Logging areas, 〰 Elevation lines, ≋ All trails) next to the line drawings of Radar,
   // Wildfires and Closures. Every switch row in Layers starts with a line drawing, a colour swatch or a word, never a
@@ -8470,20 +8475,25 @@ async function hutParityCheck() {
   console.log(`${problems.length ? "✗" : "✓"} App builds: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ` (${(want.web || []).length} huts)`}`);
 }
 // Pins on native 3D's tilted map (alex 2026-12-18, Niseko): see scripts/pin-tilt-test.mjs.
-async function pinTiltCheck() {
-  const step = "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map";
+async function pinTiltCheck(sport = "ski") {
+  const step = sport === "ski" ? "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map" : "iPhone app: Fishing's pins never cover each other or sit under Key on native 3D's tilted map";
   const p = await phone(PHONE), { page } = p;
   let note = "";
   try {
     await p.ctx.addInitScript(appStandIn, { platform: "ios", keys: [...(await iosKeys())], admin: false, photos: "sharp" });
-    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await p.ctx.addInitScript((sport) => { try { localStorage.setItem("tf:sport", JSON.stringify(sport)); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} }, sport);
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForFunction(() => window.tfPinSpread && window.tfPinDot && window.tfNativePinLook && window.tfNative && window.tfNative.has && window.tfNative.has("flat"), null, { timeout: 30_000 });
     await page.keyboard.press("Escape").catch(() => {});
     await wait(1500);
     if (!(await page.evaluate(() => window.tfNative.isOpen()))) await page.locator("#btn3d").first().click({ timeout: 8000 });
     await page.waitForFunction(() => window.tfNative.isOpen(), null, { timeout: 15_000 });
-    note = (await pinTiltProblems(page)).join(" · ");
+    if (sport === "ski") note = (await pinTiltProblems(page)).join(" · ");
+    else {   // (alex 2026-12-23, Squamish: Fishing's own pins with the stand-ins, about the view of the screenshot)
+      await page.evaluate(() => { window.tfLeaflet.setView([49.735, -123.17], 11, { animate: false }); });
+      await wait(2500);
+      note = (await pinTiltProblems(page, { lat: 49.735, lon: -123.17 }, [{ zoom: 11, pitch: 72, bearing: 0 }, { zoom: 10.6, pitch: 70, bearing: 20 }, { zoom: 11.5, pitch: 74, bearing: 180 }, { zoom: 9.3, pitch: 0, bearing: 0 }, { zoom: 9.4, pitch: 50, bearing: 90 }])).concat(await page.evaluate(keyButtonProblems)).join(" · ");
+    }
   } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 160); }
   finally { await p.ctx.close(); }
   results.push({ sport: "app", step, ok: !note, note, shot: "" });
@@ -9173,6 +9183,7 @@ await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins clo
 await pinsBackOnCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await pinTiltCheck("fish").catch((e) => results.push({ sport: "app", step: "iPhone app: Fishing's pins never cover each other or sit under Key on native 3D's tilted map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }

@@ -577,6 +577,12 @@ html body :is(#huntPane, #fishPane) .tf-phone { display: none; }
 .legend:not([open]) { padding: 7px 12px; border-radius: 999px; }
 .legend > summary { font-weight: 800; }
 .legend:not([open]) > summary::after { content: ""; }
+/* Key: the same button and box in every sport, in the app's light or dark colours (alex 2026-12-23, iPhone: white in
+   Fishing, dark in Skiing). Hunting, Fishing, Hiking and Adventure moto draw their own, MTB and Skiing use .legend. */
+html body .leaflet-control :is(.fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn) { background: var(--glass); -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4); color: var(--fg); border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); box-shadow: var(--shadow); padding: 7px 12px; font-size: .8rem; line-height: 1.5; }
+html body .leaflet-control :is(.fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn) svg { color: var(--accent); }
+html body .leaflet-control :is(.fs-keybox, .hk-keybox, .hn-keybox, .mt-keybox) { background: var(--panel); color: var(--fg); }
+html body .leaflet-control :is(.fs-keybox, .hk-keybox, .hn-keybox, .mt-keybox) :is(p, .hn-key) { color: var(--muted); }
 .mapwrap.is3d details.legend { margin-bottom: 46px; }
 .sk-now:not([hidden]) { font: inherit; display: flex; flex-wrap: wrap; gap: 3px 12px; width: 100%; text-align: left; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); font-size: .82rem; cursor: pointer; }   /* clear of the 3D map's credits line, like the other sports' Key */
 @media (max-width: 760px) {

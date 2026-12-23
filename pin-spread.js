@@ -53,7 +53,7 @@
     // A pair put side by side, or a group's pin, that then touches another pin or group joins it (where everything ends
     // up), until none does.
     let comps, pairs, many;
-    for (let round = 0; round < 6; round++) {
+    for (let round = 0; round < 16; round++) {
       comps = new Map();
       items.forEach((it, i) => { const r = find(i); if (!comps.has(r)) comps.set(r, []); comps.get(r).push(i); });
       pairs = []; many = [];
@@ -247,7 +247,73 @@
   }
   // Where each pin goes: items as for clusters; fan: the groups opened in a ring (by sig), sig(members) names a group.
   // Returns want[i] (null, { shift: { dx, dy }, near } or { hide }) and the groups' pins to show ({ g, sig }).
+  // items.avoid: the map's own buttons ({ x, y, w, h }, middle and size; buttons() below). A pin or count pin that would sit
+  // under one goes just beside it (alex 2026-12-23, iPhone native 3D in Fishing at Squamish: a pin half under Key), unless
+  // that's further than NUDGE. Its new place then counts as its spot, so it never lands on another pin.
+  const NUDGE = 56;
   function layout(items, fan, sig) {
+    const avoid = items.avoid || [];
+    if (!avoid.length) return arrange(items, fan, sig);
+    const own = items.map((it) => ({ x: it.x, y: it.y }));
+    // (the pin as it's drawn, without native 3D's extra room: that room would push it past NUDGE)
+    const rx = items.room || 1, ry = items.roomY || rx;
+    // How far a pin's box moves to clear the buttons: towards the middle of the screen, or up; [0, 0] when it's clear.
+    const off = (b) => {
+      for (const a of avoid) {
+        const inX = (a.w + b.w) / 2 + 4 - Math.abs(b.x - a.x), inY = (a.h + b.h) / 2 + 4 - Math.abs(b.y - a.y);
+        if (inX <= 0 || inY <= 0) continue;
+        const up = b.y - (a.y - (a.h + b.h) / 2 - 4), side = a.left ? a.x + (a.w + b.w) / 2 + 4 - b.x : b.x - (a.x - (a.w + b.w) / 2 - 4);
+        return up <= side ? [0, -up] : [a.left ? side : -side, 0];
+      }
+      return null;
+    };
+    let r;
+    for (let round = 0; ; round++) {
+      r = arrange(items, fan, sig);
+      if (round === 6) break;
+      const push = new Map();
+      items.forEach((it, i) => {
+        const w = r.want[i];
+        if (w && w.hide) return;
+        const s = w && w.shift, d = off({ x: it.x + (s ? s.dx : 0), y: it.y + (s ? s.dy : 0), w: it.w / rx, h: it.h / ry });
+        if (d) push.set(i, d);
+      });
+      for (const { g } of r.shown) {
+        const k = GROUP * (items.drawn ? items.drawn(g.y) : 1), d = off({ x: g.x, y: g.y, w: k, h: k });
+        if (d) for (const i of g.members) push.set(i, d);
+      }
+      let any = false;
+      for (const [i, d] of push) {
+        const it = items[i], x = it.x + d[0], y = it.y + d[1];
+        if (Math.hypot(x - own[i].x, y - own[i].y) > NUDGE + 0.5) continue;
+        it.x = x; it.y = y; any = true;
+      }
+      if (!any) break;
+    }
+    items.forEach((it, i) => {
+      const dx = it.x - own[i].x, dy = it.y - own[i].y, w = r.want[i];
+      it.x = own[i].x; it.y = own[i].y;
+      if ((!dx && !dy) || (w && w.hide)) return;
+      const s = (w && w.shift) || { dx: 0, dy: 0 };
+      r.want[i] = { ...(w || {}), shift: { dx: s.dx + dx, dy: s.dy + dy } };
+    });
+    return r;
+  }
+  // The buttons that float over the map's ground, on the box of the map given: Key (each sport's own) and My location. (The
+  // row at the top is left out: a pin there would have to go too far from its spot.)
+  const BUTTONS = "details.legend > summary, .fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn, .map-tools #locate";
+  function buttons(box) {
+    const out = [];
+    for (const el of document.querySelectorAll(BUTTONS)) {
+      const r = (el.closest("details:not([open])") || el).getBoundingClientRect();
+      if (!r.width || r.top + r.height / 2 < innerHeight / 2 || getComputedStyle(el).visibility === "hidden") continue;
+      const x = (r.left + r.right) / 2 - box.left;
+      out.push({ x, y: (r.top + r.bottom) / 2 - box.top, w: r.width, h: r.height, left: x < box.width / 2 });
+    }
+    return out;
+  }
+  window.tfPinButtons = buttons;
+  function arrange(items, fan, sig) {
     const { moves, groups } = clusters(items), want = items.map(() => null), shown = [];
     items.forEach((it, i) => { const m = moves[i]; if (m && m.g == null) want[i] = { shift: m, near: true }; });
     for (const g of groups) {
@@ -295,6 +361,7 @@
     // Its tilt and turn known (nativeView): laid out on its own screen instead, then put back on the flat map.
     if (V) { items.room = VIEW_ROOM; items.roomY = VIEW_ROOM + TILT_ROOM * V.tilt; items.drawn = (y) => V.drawn(V.kAt(y)); items.cell = 128; for (const it of items) { it.w *= items.room; it.h *= items.roomY; } }
     else if (laidNative) { items.room = NATIVE_ROOM; for (const it of items) { it.w *= NATIVE_ROOM; it.h *= NATIVE_ROOM; } }
+    items.avoid = buttons(V ? { left: 0, top: 0, width: V.W } : map.getContainer().getBoundingClientRect());
     // (a pin already within 3 px of its place stays there: a small move doesn't send native 3D every pin again)
     const still = (p, to) => { const q = V.to(p); return !!q && Math.abs(q.x - to.x) < 3 && Math.abs(q.y - to.y) < 3; };
     const { want: w, shown: sh } = layout(items, fan, (m) => sigOf(items, m));
