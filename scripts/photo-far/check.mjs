@@ -67,6 +67,8 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
       }, z <= 11);
       for (let i = 0; i < 40; i++) {
         // (the app may still move the map itself just after it opens: back to the zoom this check needs)
+        // (Skiing opens its 3D map by itself, over the flat one read here: back to the flat map)
+        await page.evaluate(() => { const b = document.getElementById("btn3d"); if (b && b.getAttribute("aria-pressed") === "true") b.click(); });
         const there = await page.evaluate((z) => window.tfLeaflet.getZoom() === z || (window.tfLeaflet.setView([49.75, -123.1], z, { animate: false }), false), z);
         const r = there ? await read() : []; if (r.length) return r[0]; await new Promise((ok) => setTimeout(ok, 250));
       }
@@ -105,11 +107,12 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
       const read = (f) => readFile(join(root, f), "utf8").catch(() => "");
       const [web, m3, sw, jv] = await Promise.all(["index.html", "map3d.js", "ios-app/plugins/TrailMap/ios/Sources/TrailMap/EsriFar.swift",
         "android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/EsriFar.java"].map(read));
-      if (!/tileBytes = [\s\S]{0,400}z <= 11 \? farBytes\(buf\) : buf/.test(m3)) throw new Error("map3d.js: the 3D map's zoomed-out photos aren't lifted (tileBytes)");
+      // (spaces as they come: the test runs on the trimmed scripts)
+      if (!/tileBytes\s*=[\s\S]{0,400}z\s*<=\s*11\s*\?\s*farBytes\(buf\)\s*:\s*buf/.test(m3)) throw new Error("map3d.js: the 3D map's zoomed-out photos aren't lifted (tileBytes)");
       const NUMS = ["14", "34", "30", "0.23", "37", "0.24", "36", "0.18"];
       for (const [n, s] of [["index.html", web], ["EsriFar.swift", sw], ["EsriFar.java", jv]]) {
         if (!s) continue;   // (the apps get theirs with their next build)
-        const f = s.slice(s.search(/tfFarPhoto = \(pic\)|func lift|void lift/));
+        const f = s.slice(s.search(/tfFarPhoto\s*=\s*\(pic\)|func lift|void lift/));
         const miss = NUMS.filter((v) => !new RegExp(`(^|[^\\d.])${v.replace(".", "\\.")}f?([^\\d.]|$)`).test(f.slice(0, 1600)));
         if (miss.length) throw new Error(`${n} doesn't use the shared numbers: ${miss.join(", ")}`);
       }
