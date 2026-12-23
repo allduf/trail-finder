@@ -4538,6 +4538,7 @@
         }
       }
       const sig = (m) => m.map((i) => { const it = items[i]; return it.l ? "l" + L.stamp(it.l) : it.ext ? "x" + it.ext + ":" + it.q.id : "e" + (it.el.tfId || (it.el.tfId = ++pinIds)); }).sort().join(";");
+      if (window.tfPinButtons) items.avoid = window.tfPinButtons(cr);   // (no pin under Key)
       const PL = window.tfPinLayout, { want, shown } = PL ? PL(items, fan3d, sig) : { want: [], shown: [] };
       const next = new WeakMap(), kept = [], extOut = {};
       let gs = "";

@@ -76,12 +76,13 @@ export async function pinTiltProbe({ cam, at }) {
   return out;
 }
 
-// All the cameras, on a page with native 3D open: the problems in plain words.
-export async function pinTiltProblems(page) {
+// All the cameras, on a page with native 3D open: the problems in plain words. at, cams: Skiing at Niseko, or another sport
+// where it has pins of its own (alex 2026-12-23, iPhone native 3D in Fishing at Squamish: two fish pins on each other).
+export async function pinTiltProblems(page, at = AT, cams = TILT_CAMS) {
   const problems = [];
-  await page.evaluate(pinTiltAdd, { at: AT });
-  for (const cam of TILT_CAMS) {
-    const r = await page.evaluate(pinTiltProbe, { cam, at: AT }), what = `zoom ${cam.zoom}, tilted ${cam.pitch}, turned ${cam.bearing}`;
+  await page.evaluate(pinTiltAdd, { at });
+  for (const cam of cams) {
+    const r = await page.evaluate(pinTiltProbe, { cam, at }), what = `zoom ${cam.zoom}, tilted ${cam.pitch}, turned ${cam.bearing}`;
     if (r.err) { problems.push(`${what}: ${r.err}`); continue; }
     if (r.pins < 4) problems.push(`${what}: only ${r.pins} pins on the screen, nothing to check`);
     if (r.lost.length) problems.push(`${what}: ${r.lost.length} pins in view not sent, nor in a count pin (${r.lost.slice(0, 3).join(", ")})`);
@@ -90,6 +91,97 @@ export async function pinTiltProblems(page) {
   }
   await page.evaluate(() => { window.__tilt.remove(); });
   return problems;
+}
+
+// The same screenshot: a fish pin half under the Key button, and Key white there but dark in Skiing. In the page, in the sport
+// that's on: Key's colours are the app's own (light or dark), and a pin on the flat map whose spot is under Key, or half
+// under it, shows beside it. Then the same with native 3D open, if it is.
+export async function keyButtonProblems() {
+  const L = window.L, map = window.tfLeaflet, out = [], wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const key = [...document.querySelectorAll("details.legend, .fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn")].find((e) => e.getBoundingClientRect().width);
+  if (!key) return ["no Key button on the map"];
+  const look = (e) => { const s = getComputedStyle(e); return `${s.backgroundColor}, words ${s.color}`; };
+  const own = document.createElement("div");
+  own.style.cssText = "background:var(--glass);color:var(--fg);position:fixed;left:-99px"; document.body.append(own);
+  if (look(key) !== look(own)) out.push(`Key is ${look(key)}, the app's own colours are ${look(own)}`);
+  own.remove();
+  const mr = map.getContainer().getBoundingClientRect(), btns = [["Key", key]], loc = document.getElementById("locate");
+  if (loc && loc.getBoundingClientRect().width && getComputedStyle(loc).position === "fixed") btns.push(["My location", loc]);
+  // Pins whose spots are at these places on the screen: how far what shows for them (each, or their count pin) is under a button.
+  const under = async (what, at, then) => {
+    const V = window.tfPinSpread.view && window.tfPinSpread.view(), ms = [];
+    for (const [x, y] of at) {
+      const m = window.tfPinDot(map.containerPointToLatLng(V ? V.from({ x, y }) : [x - mr.left, y - mr.top]), { icon: "fish", c: "#1c7ed6", title: "Key test pin" });
+      m.on("click", () => {}); m.addTo(map); ms.push(m);
+    }
+    if (then) { await wait(300); then(); }
+    await wait(700);
+    const show = [];
+    for (const m of ms) if (!window.tfPinSpread.hidden(m)) show.push([window.tfPinSpread.spot(m), 28]);
+    if (show.length < ms.length) map.eachLayer((l) => { if (l.options.tfGroupPin) show.push([l.getLatLng(), 34]); });
+    if (!show.length) out.push(`${what}: nothing shows`);
+    for (const [ll, side] of show) {
+      const p = map.latLngToContainerPoint(ll), q = V ? V.to(p) : { x: p.x + mr.left, y: p.y + mr.top };
+      for (const [n, el] of btns) {
+        const k = el.getBoundingClientRect(), over = Math.min((k.width + side) / 2 - Math.abs(q.x - (k.left + k.right) / 2), (k.height + side) / 2 - Math.abs(q.y - (k.top + k.bottom) / 2));
+        if (over > 1) out.push(`${what} sits ${Math.round(over)} px under ${n}${V ? " in native 3D" : ""}`);
+      }
+    }
+    ms.forEach((m) => m.remove());
+    await wait(150);
+  };
+  for (const [n, el] of btns) {
+    const k = el.getBoundingClientRect(), x = (k.left + k.right) / 2, y = (k.top + k.bottom) / 2, out1 = n === "Key" ? -1 : 1;
+    await under(`a pin on ${n}'s middle`, [[x, y]]);
+    await under(`a pin at ${n}'s outer low corner`, [[x + 13 * out1, y + 13]]);
+    await under(`a pin at ${n}'s top edge`, [[x, y - k.height / 2]]);
+    await under(`two pins on ${n}`, [[x - 8, y], [x + 8, y - 6]]);
+    await under(`a count pin on ${n}`, [[x, y], [x - 6, y], [x, y - 6], [x + 6, y]]);
+  }
+  // The phone's sheet raised by 60 px takes the buttons up with it: over a pin that was clear of them.
+  const app = document.querySelector(".app"), was = app && app.style.getPropertyValue("--sheet-vis");
+  if (btns.length > 1 && was) {
+    const k = key.getBoundingClientRect();
+    await under("a pin the sheet brought Key over", [[(k.left + k.right) / 2, (k.top + k.bottom) / 2 - 60]], () => app.style.setProperty("--sheet-vis", `${parseFloat(was) + 60}px`));
+    app.style.setProperty("--sheet-vis", was); await wait(500);
+  }
+  // Key opened lifts its button: over a pin that was clear of it (second review, 2026-12-23).
+  const isBox = key.matches("details"), press = isBox ? key.querySelector("summary") : key, up = async () => { press.click(); await wait(500); };
+  if (!(isBox ? key.open : key.getAttribute("aria-expanded") === "true")) {
+    await up();
+    const k = press.getBoundingClientRect();
+    await up();
+    if (k.width && k.top > 80) {
+      if (isBox) btns[0][1] = press;   // (open, the whole box is the details)
+      await under("a pin the opened Key's button came over", [[(k.left + k.right) / 2, (k.top + k.bottom) / 2]], () => press.click());
+      btns[0][1] = key;
+      await up();
+    }
+  }
+  // An opened ring beside a button: none of its pins under it, also the ones that were clear before it moved.
+  const lay = window.tfPinLayout, sig = (m) => m.join(), B = { x: 352, y: 530, w: 52, h: 52, left: false };
+  let bad = 0;
+  for (let i = 0; lay && i < 400; i++) {
+    const a = i * 2.4, r = 25 + (i % 40), x = B.x + r * Math.cos(a), y = B.y + r * Math.sin(a);
+    const items = [[0, 0], [9, -2], [3, 12]].map(([p, q]) => ({ x: x + p, y: y + q, w: 28, h: 28 }));
+    items.avoid = [B];
+    const { want } = lay(items, new Set(["0,1,2"]), sig);
+    const over = want.some((w, j) => { const s = (w && w.shift) || { dx: 0, dy: 0 }; return Math.min(40 - Math.abs(items[j].x + s.dx - B.x), 40 - Math.abs(items[j].y + s.dy - B.y)) > 8; });
+    const far = want.every((w) => !w || !w.shift || Math.hypot(w.shift.dx, w.shift.dy) < 40);
+    if (over && !far) bad++;
+  }
+  if (bad) out.push(`${bad} of 400 opened rings moved off a button and still have a pin under it`);
+  // Fishing zoomed out: after a pan its pins, made anew, all showed for a moment before the count pins took them in.
+  if (key.matches(".fs-keybtn")) {
+    const c = map.getCenter(), z = map.getZoom(), hid = () => { let n = 0; map.eachLayer((l) => { if (window.tfPinSpread.hidden(l)) n++; }); return n; };
+    map.setView([49.7, -122.9], 9, { animate: false }); await wait(900);
+    const before = hid(); map.panBy([20, 0], { animate: false });
+    const after = hid();
+    if (before > 10 && after < before / 2) out.push(`a pan shows Fishing's pins on top of each other for a moment (${before} in count pins before, ${after} right after)`);
+    if (before <= 10) out.push(`only ${before} pins in count pins at zoom 9 at Squamish, nothing to check`);
+    map.setView(c, z, { animate: false }); await wait(500);
+  }
+  return out;
 }
 
 // Japan pass 2026-12-22, on the flat map (iPhone size, live site): a snow station's depth ("21 cm (+1)") stayed over the
