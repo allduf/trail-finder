@@ -25,7 +25,7 @@ import os
 final class RealIPhoneTests: XCTestCase {
     private var problems: [String] = []
     private var rounds: [String: Int] = [:]
-    private var lines = false, warnings = 0
+    private var lines = false, why = false, warnings = 0
     private var shotFromViews = false   // the screenshot is a copy of the app's views, not the screen: "black" isn't trusted
     private lazy var out: URL = {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tf")
@@ -46,7 +46,10 @@ final class RealIPhoneTests: XCTestCase {
             XCTFail("the app's page didn't load"); return
         }
         report(phone)
-        for s in sports where !s.isEmpty { lines = s.hasSuffix("-lines"); autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "")) } }
+        for s in sports where !s.isEmpty { 
+            lines = s.hasSuffix("-lines"); why = s.hasSuffix("-why")
+            autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "").replacingOccurrences(of: "-why", with: "")) }
+        }
         report(["kind": "done", "problems": problems])
         XCTAssertTrue(problems.isEmpty, "Problems: \(problems)")
     }
@@ -224,7 +227,8 @@ final class RealIPhoneTests: XCTestCase {
     // with 60 low memory warnings. Tipped right over (80°, as far as the map goes) close up, the test iPhone held 9,306
     // map pictures at 18 frames a second and the app closed: photo layers that start close up were asked for in small
     // squares to the horizon. So every sport is tipped over close up, turned and zoomed: more than MOST pictures, or more
-    // than MOST_MB of memory, fails. A sport named "ski-lines" does it with the elevation lines on as well.
+    // than MOST_MB of memory, fails. A sport named "ski-lines" does it with the elevation lines on as well; "ski-why"
+    // then turns the parts of the 3D map off one at a time, to tell which one slows it.
     // Each step is one "TFIPHONE" line of kind "zoom": frames, the app's memory at its highest, what iOS says is left, the
     // low memory warnings, and everything Metal holds by kind (GpuCount.swift, in this test's build only).
     private static let MOST = 2000.0, MOST_MB = 1600.0
@@ -254,7 +258,7 @@ final class RealIPhoneTests: XCTestCase {
             if held > Self.MOST { problems.append("\(sport), \(name): the map holds \(Int(held)) pictures") }
             if top > Self.MOST_MB { problems.append("\(sport), \(name): the app took \(Int(top)) MB") }
             report(["kind": "zoom", "step": "\(sport), \(name)", "frames": frames, "memTopMB": top, "memMB": footprintMB(), "parts": parts(),
-                    "freeLeastMB": least.rounded(), "warnings": warnings - was, "stats": stats ?? NSNull()])
+                    "freeLeastMB": least.rounded(), "warnings": warnings - was, "thermal": ProcessInfo.processInfo.thermalState.rawValue, "stats": stats ?? NSNull()])
         }
         let num = { (k: String) in (map.value(forKey: k) as? NSNumber)?.doubleValue ?? 0 }
         func rest(_ s: Double, _ look: () -> Void) { let e = CACurrentMediaTime() + s; while CACurrentMediaTime() < e { pause(0.1); look() } }
@@ -280,10 +284,28 @@ final class RealIPhoneTests: XCTestCase {
             _ = js("(function(){var b=document.getElementById('contourBtn');if(b.getAttribute('aria-pressed')!=='true')b.click();return 'ok'})()")
             step("tipped, elevation lines on") { look in rest(12, look) }
             step("tipped, elevation lines on, zooms") { look in for z in [13.0, 14.5, 12.5] { slide("zoomLevel", to: z, 1, look); rest(3, look) } }
+            // off again: the choice is kept, and every sport after this one ran with them on
+            _ = js("(function(){var b=document.getElementById('contourBtn');if(b.getAttribute('aria-pressed')==='true')b.click();return 'ok'})()")
         }
         step("low memory warning, zooms") { look in
             _ = self.js("Capacitor.Plugins.TrailMap.layer({key:'testMemoryLow',data:''});'ok'"); rest(1, look)
             for z in [14.6, 13.4, 14.5, 12.7] { slide("zoomLevel", to: z, 1.2, look); rest(0.8, look) }
+        }
+        if why {
+            let show = { (id: String, on: Bool) in
+                guard let style = map.value(forKey: "style") as? NSObject,
+                      let l = style.perform(NSSelectorFromString("layerWithIdentifier:"), with: id)?.takeUnretainedValue() as? NSObject else { return }
+                l.setValue(on, forKey: "visible")
+            }
+            for (name, sky, far, rough) in [("as built", true, true, true), ("no sky", false, true, true), ("no far photo", true, false, true),
+                                            ("no rough ground", true, true, false), ("none of the three", false, false, false), ("as built again", true, true, true)] {
+                show("tf-sky", sky); show("far", far); map.setValue(rough, forKey: "prefetchesTiles")
+                rest(3, {})
+                step("why: \(name)") { look in
+                    let d = num("direction"); slide("direction", to: d + 360, 4, look)
+                    for z in [14.5, 13.2] { slide("zoomLevel", to: z, 1, look); rest(1, look) }
+                }
+            }
         }
         tilt(60)
     }
