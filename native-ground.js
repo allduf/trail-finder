@@ -7,7 +7,7 @@
 // The painting runs in the page (its own process), never on the native map's drawing thread.
 //   - "ground" (window.tfNative.addLayer): which layers are on, with their zooms, versions and credits, and the colour
 //     keys shown on the map. Sent at opening, and again when a layer goes on or off or is drawn again ("tf:ground").
-//   - "groundTile" { r, id, z, x, y } from the native map: the picture comes back as "T|r|<base64 PNG>" ("" = nothing
+//   - "groundTile" { r, id, z, x, y, s } from the native map: the picture comes back as "T|r|<base64 PNG>" ("" = nothing
 //     there, "!" = it couldn't be painted now); "groundStop" { r } when the map no longer needs it.
 // Avalanche (step 8) comes through here too, winter.js's own paint(), only to app builds that show its card beside it
 // (native-avalanche.js): the PNGs are lossless, so the colours are Avalanche Canada's band ratings exactly.
@@ -69,13 +69,25 @@
     if (yes) near.add(id); else near.delete(id);
     return yes;
   }
+  // A layer with "big" goes to builds that can (TrailMap.features has "groundBig") in squares of 512 px, each the same four
+  // pictures side by side, one zoom further out (pictures that draw as images only, never painted pixels): the same look from a quarter of the requests and draws.
+  const isBig = (g) => !!g.big && !g.photo && !!N.has && N.has("groundBig");
+  async function paintBig(g, z, x, y, signal) {
+    const four = await Promise.all([0, 1, 2, 3].map((i) => g.paint(z + 1, 2 * x + (i & 1), 2 * y + (i >> 1), signal)));
+    const one = four.find(Boolean);
+    if (!one) return null;
+    const w = one.width, cv = new OffscreenCanvas(2 * w, 2 * w), cx = cv.getContext("2d");
+    four.forEach((im, i) => { if (!im) return; cx.drawImage(im, (i & 1) * w, (i >> 1) * w); if (im.close) im.close(); });
+    return cv;
+  }
   function state() {
     const layers = [];
     for (const [id, g] of Object.entries(reg())) {
       if (!isOn(g)) { held.delete(id); near.delete(id); continue; }
       if (!isNear(id, g)) continue;
       let v = "0"; try { v = String(g.ver ? g.ver() : 0); } catch {}
-      layers.push({ id, v: verOf(id, g, v.replace(/[^\w.-]/g, "")), min: g.photo ? 0 : g.min || 0, max: g.max || 14, op: g.opacity || 1, z: g.z || 0, credit: tr(g.credit || ""), keep: !!g.keep });
+      const big = isBig(g), less = big ? 1 : 0;
+      layers.push({ id, v: verOf(id, g, v.replace(/[^\w.-]/g, "")), min: g.photo ? 0 : (g.min || 0) - less, max: (g.max || 14) - less, ...(big && { size: 512 }), op: g.opacity || 1, z: g.z || 0, credit: tr(g.credit || ""), keep: !!g.keep });
     }
     return JSON.stringify({ layers, keys: keys() });
   }
@@ -177,7 +189,7 @@
   const jobs = new Map();
   async function paintOne(e, g, ac) {
     let data = "";
-    try { if (g && isOn(g)) data = await png(await g.paint(+e.z, +e.x, +e.y, ac.signal), !!g.photo); } catch { data = "!"; }   // failed (no signal...): asked again later
+    try { if (g && isOn(g)) data = await png(await (e.s === 512 ? paintBig(g, +e.z, +e.x, +e.y, ac.signal) : g.paint(+e.z, +e.x, +e.y, ac.signal)), !!g.photo); } catch { data = "!"; }   // failed (no signal...): asked again later
     jobs.delete(e.r);
     if (!ac.signal.aborted) N.post("ground", `T|${e.r}|${data}`);
   }

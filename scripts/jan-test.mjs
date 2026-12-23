@@ -381,5 +381,37 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   ok(!has(sends.at(-1), "winterhd"), "the close-ups leave the map once it is far out");
 }
 
+// Elevation lines on: some 300 pictures on a tipped map, and a hot iPhone 16 Pro at 45 frames a second, 55 with them hidden
+// (Real iPhone run 51287223886, 2026-12-23). Builds that can ("groundBig") get the same pictures four to a square.
+{
+  const run = async (can) => {
+    const on = {}, posts = [], drawn = []; let getter = null;
+    class OffscreenCanvas {
+      constructor(w, h) { this.width = w; this.height = h; }
+      getContext() { return { drawImage: (im, x, y) => { if (im.at) drawn.push(`${im.at}@${x},${y}`); } }; }
+      convertToBlob() { return Promise.resolve({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(this.width)) }); }
+    }
+    const ctx = { Date, setTimeout, clearTimeout, document: { querySelectorAll: () => [] }, window: null, Event: class {}, AbortController, ImageData: class {}, OffscreenCanvas, btoa,
+      localStorage: { setItem() {} }, JSON, Object, String, Map, Set, Math, Uint32Array, Uint8Array, DataView, Promise, isFinite };
+    ctx.window = ctx; ctx.addEventListener = () => {}; ctx.dispatchEvent = () => {};
+    ctx.Capacitor = { isNativePlatform: () => true };
+    ctx.tfNative = { addLayer: (k, f) => { getter = f; }, on: (n, f) => (on[n] = on[n] || []).push(f), post: (k, d) => posts.push(d), isOpen: () => true, send: () => {}, has: (k) => can && k === "groundBig" };
+    let fail = false;
+    const layer = (o) => ({ on: () => true, ver: () => "1", min: 11, max: 16, ...o, paint: (z, x, y) => { if (fail) throw new Error("no heights"); return Promise.resolve({ at: `${z}/${x}/${y}`, width: 256, height: 256, close() {} }); } });
+    ctx.tfGround = { contours: layer({ big: true }), avy: layer({ min: 8 }) };
+    vm.runInNewContext(readFileSync(new URL("../native-ground.js", import.meta.url), "utf8"), ctx);
+    const ls = JSON.parse(getter()).layers, ask = async (e) => { on.groundTile.forEach((f) => f(e)); await new Promise((r) => setTimeout(r, 20)); };
+    await ask({ r: 1, id: "contours", z: 12, x: 5, y: 7, s: can ? 512 : 256 });
+    fail = true; await ask({ r: 2, id: "contours", z: 12, x: 6, y: 7, s: can ? 512 : 256 });
+    return { c: ls.find((l) => l.id === "contours"), a: ls.find((l) => l.id === "avy"), drawn, posts };
+  };
+  const big = await run(true), old = await run(false);
+  ok(big.c.size === 512 && big.c.min === 10 && big.c.max === 15, `elevation lines go in squares of 512, one zoom out (${JSON.stringify(big.c)})`);
+  ok(big.drawn.join(" ") === "13/10/14@0,0 13/11/14@256,0 13/10/15@0,256 13/11/15@256,256", `the same four pictures, each in its place (${big.drawn.join(" ")})`);
+  ok(big.a.size === undefined && big.a.min === 8 && big.a.max === 16, "avalanche pictures stay as they are");
+  ok(old.c.size === undefined && old.c.min === 11 && old.c.max === 16 && old.drawn.join() === "12/5/7@0,0", "older app builds get the lines as before");
+  ok(big.posts.includes("T|2|!") && old.posts.includes("T|2|!"), "one that couldn't be painted is asked again");
+}
+
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
 process.exit(bad ? 1 : 0);
