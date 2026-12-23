@@ -508,10 +508,15 @@ async function restart() {
   await restart();
   await step("My location says so", async () => {
     // 14 s: the app says "Still finding your location..." after 12 s when the phone never answers.
-    await pick("mtb"); await click("#locate"); await sleep(14000);
-    // The phone's own question may show first: answered "Don't allow" is the same as off; its words are checked after.
-    const t = await jsq("document.body.innerText", "");
-    return /Location wasn't shared|Allow location|location is off|Couldn't get your location/i.test(t) ? "" : "no words saying location is off";
+    // Read each second, not once at the end: the words show for a few seconds only, and came and went before the 14th
+    // second (PR 1467, 2026-12-22: the same code passed, then failed).
+    await pick("mtb"); await click("#locate");
+    for (let i = 0; i < 16; i++) {
+      await sleep(1000);
+      // The phone's own question may show first: answered "Don't allow" is the same as off; its words are checked after.
+      if (/Location wasn't shared|Allow location|location is off|Couldn't get your location/i.test(await jsq("document.body.innerText", ""))) return "";
+    }
+    return "no words saying location is off";
   });
   noLoc = false;
   ios ? tryp(`xcrun simctl privacy booted grant location-always ${APP}`) : ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"].forEach((p) => { tryp(`adb shell pm clear-permission-flags ${APP} android.permission.${p} user-fixed`); tryp(`adb shell pm grant ${APP} android.permission.${p}`); });

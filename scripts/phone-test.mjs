@@ -1633,6 +1633,73 @@ async function sportRun(sport, dev) {
     });
   }
 
+  // Trail lines stay on the map during a pinch (alex 2026-12-22, iPhone recording at Whistler in MTB: "The trails are
+  // floating in 2d and slow to load"): their drawing was stretched up to 4 times until the fingers lifted, and letting go
+  // of a zoom out shrank the map to a box with black bars, the lines still drawn outside it. A pinch in and a pinch out
+  // here, made as rotate.js makes them: the lines are never shown at more than 1.6 times (or under 0.6 of) the size they were
+  // drawn at, their drawing covers the screen, and where the zoom lands the map and the lines both fill it.
+  if (sport !== "ski") {
+    await step(p, sport, "Trail lines and map stay together in a pinch", async () => {
+      const r = await page.evaluate(async () => {
+        const map = window.tfLeaflet, frame = () => new Promise((ok) => requestAnimationFrame(ok)), nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+        if (map.getContainer().classList.contains("is3d")) return null;
+        const at = map.getCenter(), z = map.getZoom(), size = map.getSize(), out = { most: 1, least: 1, bare: 0, lands: [] };
+        const pane = L.canvas({ padding: 0.3 }), line = L.polyline([[at.lat - 0.02, at.lng - 0.02], [at.lat + 0.02, at.lng + 0.02]], { renderer: pane, interactive: false }).addTo(map);
+        // (The picked trail is drawn as SVG, not on a canvas.)
+        const svg = L.svg({ padding: 0.3 }), picked = L.polyline(line.getLatLngs(), { renderer: svg, interactive: false }).addTo(map);
+        const scaleOf = (el) => { const m = new DOMMatrix(el.style.transform); return Math.hypot(m.a, m.b); };
+        try {
+          for (const [from, to, end] of [[13, 14.8, 15], [14, 12.4, 12]]) {
+            map.setView(at, from, { animate: false });
+            await frame();
+            map._moveStart(true, false);
+            for (let i = 1; i <= 18; i++) {
+              map._move(at, from + (to - from) * i / 18, { pinch: true, round: false });
+              for (const k of [scaleOf(pane._container), scaleOf(svg._container)]) { out.most = Math.max(out.most, k); out.least = Math.min(out.least, k); }
+              await nap(40);
+            }
+            await nap(400);   // the fingers hold still: sharp again
+            out.still = scaleOf(pane._container);
+            map._animateZoom(map.getCenter(), end, true, map.options.zoomSnap);
+            // Where the slide ends: each drawing's own place (Leaflet and the browser do the frames between).
+            const land = { zoom: end, lines: scaleOf(pane._container), linesFor: pane._zoom };
+            map.eachLayer((l) => { if (l._glMap && l.options.pane === "tilePane" && l._glMap.style && l._glMap.style._loaded) land.map = scaleOf(l._glMap._actualCanvas); });
+            out.lands.push(land);
+            await nap(700);
+            const b = pane._bounds, corners = [[0, 0], [size.x, 0], [0, size.y], [size.x, size.y]];
+            if (map.getZoom() !== end || scaleOf(pane._container) !== 1 || !corners.every((c) => b.contains(map.containerPointToLayerPoint(c)))) out.bare++;
+          }
+          // Turned, dragged, then pinched: the map drawn by MapLibre jumped hundreds of pixels away from its trails.
+          // (Turned back north before the pinch too: the drag's offset was still there.)
+          out.apart = 0;
+          for (const back of [false, true]) {
+            map.setView(at, 14, { animate: false }); map.setBearing(90); map.fire("rotateend");
+            await nap(300);
+            map.panBy([150, -120], { animate: false });
+            await nap(500);
+            if (back) { map.setBearing(0); map.fire("rotateend"); await nap(300); }
+            map._moveStart(true, false);
+            for (let i = 1; i <= 5; i++) { map._move(map.getCenter(), 14 + i * 0.08, { pinch: true, round: false }); await frame(); }
+            const mid = (el) => { const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }, m = mid(map.getContainer());
+            map.eachLayer((l) => { if (l._glMap && l.options.pane === "tilePane") { const c = mid(l._container); out.apart = Math.max(out.apart, Math.round(Math.hypot(c[0] - m[0], c[1] - m[1]))); } });
+            map._animateZoom(map.getCenter(), 14, true, map.options.zoomSnap);
+            await nap(700);
+          }
+        } finally { line.remove(); pane.remove(); picked.remove(); svg.remove(); map.setBearing(0); map.fire("rotateend"); map.setView(at, z, { animate: false }); }
+        return out;
+      });
+      if (!r) return;
+      if (r.most > 1.6 || r.least < 0.6) throw new Error(`the trail lines were stretched to ${r.least.toFixed(2)}-${r.most.toFixed(2)} times their size during a pinch: they float over the map`);
+      if (Math.abs(r.still - 1) > 0.01) throw new Error(`the trail lines stay stretched (${r.still.toFixed(2)}) while the fingers hold still`);
+      if (r.bare) throw new Error("after a pinch the trail lines don't cover the screen");
+      if (r.apart > 3) throw new Error(`on a turned and dragged map, a pinch moves the map ${r.apart} px away from its trails`);
+      for (const l of r.lands) {
+        if (l.linesFor !== l.zoom || l.lines !== 1) throw new Error(`letting go at zoom ${l.zoom}, the trail lines are stretched to it (${l.lines.toFixed(2)}) instead of drawn for it`);
+        if (l.map != null && l.map < 0.99) throw new Error(`letting go at zoom ${l.zoom}, the map shrinks to ${Math.round(l.map * 100)}% of the screen: black bars with the trails drawn over them`);
+      }
+    });
+  }
+
   // Hiking's numbers and its planner (feature review 2026-12-01, before alex or a tester met them):
   //  - the climb on a hike card was 2 to 4 times too high (Cheakamus Lake Trail: "up 562 m" and "about 3 h one way" for
   //    a flat 7 km; BC Parks gives 140 m). These are that trail's own 100 heights from the terrain model;
@@ -3930,13 +3997,15 @@ async function sportRun(sport, dev) {
     // C12: the webcam pins had no line in the map key, and a still picture said nothing about its age.
     const camPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
     await page.route(/sunpeaksresort\.com\/.*\.jpg/, (r) => r.fulfill({ contentType: "image/png", body: camPng }));
+    // The card closed before the next step opens its own: on a busy runner the Escape came in late and closed that one.
+    const camGone = async () => { await page.keyboard.press("Escape").catch(() => {}); await page.waitForFunction(() => !document.querySelector("dialog.wc-dlg[open]"), null, { timeout: 5000 }).catch(() => {}); };
     await step(p, sport, "Webcams: a key line and the picture's load time", async () => {
       const key = await page.evaluate(() => (window.tfSkiKeyExtra || []).map((f) => { try { return f(); } catch { return ""; } }).join(""));
       if (!/<svg[^>]*tf-line[\s\S]*?Webcam/.test(key)) throw new Error("no webcam line with a line icon in the Skiing key");
       await page.evaluate(() => window.tfWebcams && window.tfWebcams.open("sunpeaks-top-of-the-world"));
       await page.waitForFunction(() => /Picture loaded from sunpeaksresort\.com at .+; the camera doesn't give the picture's own time\./.test((document.querySelector("dialog[open] .wc-at") || {}).textContent || ""), null, { timeout: 10000 });
     }, 500);
-    await page.keyboard.press("Escape").catch(() => {});
+    await camGone();
     await page.unroute(/sunpeaksresort\.com\/.*\.jpg/);
     // alex 2026-12-13: the Brandywine webcams said "hasn't sent a new picture" while the club's site showed one (their
     // camera now names pictures by its own clock, BB1_20261213110544.jpg, so guessing the name found nothing), and
@@ -3959,7 +4028,7 @@ async function sportRun(sport, dev) {
       const b = await read();
       if (b.links !== 1) throw new Error(`with no picture, "Open their webcam page" shows ${b.links} times`);
     }, 500);
-    await page.keyboard.press("Escape").catch(() => {});
+    await camGone();
     // 2026-12-15: Nova Scotia Webcams allows a link to the Ski Wentworth cameras, never their pictures ("Please do not
     // embed any images directly"). Its card must hold no picture, frame or video, and link to their page once.
     await step(p, sport, "Webcams: a link-only owner's card shows no picture, only their page", async () => {
@@ -3970,7 +4039,7 @@ async function sportRun(sport, dev) {
       if (w.media) throw new Error(`the Ski Wentworth card shows ${w.media} picture(s), frame(s) or video(s)`);
       if (w.pages !== 1 || w.all !== 1) throw new Error(`the Ski Wentworth card links their page ${w.pages} time(s) (${w.all} links in all)`);
     }, 500);
-    await page.keyboard.press("Escape").catch(() => {});
+    await camGone();
     await page.unroute(/pmsccams\.com\/Images\/.*\.jpg/); await page.unroute(/\/functions\/v1\/super-service\?cams=pmsc/);
     // C13: a 3-day-old snow station reading (Crocker Creek) said "now" and "air now" and its pin gave no age, a station
     // with no height said "0 m", and a club page the nightly job can't read any more (pmsc, HTTP 404 since Dec 3) showed
