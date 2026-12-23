@@ -278,6 +278,7 @@ final class RealIPhoneTests: XCTestCase {
             map.setValue(cam, forKey: "camera")
         }
         step("tipped to the horizon") { look in tilt(80); rest(5, look) }
+        shot("\(sport)-horizon")   // the sky and the far ground
         step("tipped, close up") { look in for z in [13.6, 14.5] { slide("zoomLevel", to: z, 1, look); rest(4, look) } }
         step("tipped, turned round") { look in let d = num("direction"); slide("direction", to: d + 360, 5, look); rest(1, look) }
         if lines {
