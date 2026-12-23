@@ -2307,13 +2307,15 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   }
 
   // ---------- weather (Open-Meteo), sea (Open-Meteo marine), sun and moon ----------
-  let wx = null, wxKey = "", sea = null;
+  let wx = null, wxKey = "", sea = null, keptAsk = 0;   // keptAsk: when the kept forecast on screen was asked for again
   async function loadWeather() {
     if (!spot) return;
     const key = `${spot.lat.toFixed(2)},${spot.lon.toFixed(2)}`;
     const X = window.tfWx;
-    if (key === wxKey && wx && !(X && X.savedOf && X.savedOf(wx))) { renderCond(); return; }   // a kept one is asked for again
-    wxKey = key;
+    // A forecast kept on the phone is asked for again, once a minute at most.
+    const kept = (w) => !!(X && X.savedOf && X.savedOf(w));
+    if (key === wxKey && wx && (!kept(wx) || Date.now() - keptAsk < 60000)) { renderCond(); return; }
+    wxKey = key; keptAsk = Date.now();
     let wxIn; wxWait = new Promise((r) => { wxIn = r; });
     const p = new URLSearchParams({ latitude: spot.lat.toFixed(3), longitude: spot.lon.toFixed(3), timezone: "auto", past_days: "1", forecast_days: "3", wind_speed_unit: "kmh",
       current: "temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,precipitation,weather_code",
@@ -2324,10 +2326,11 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       const j = window.tfWx ? await window.tfWx.getChecked(`https://api.open-meteo.com/v1/forecast?${p}`, 12000, { saved: true }) : await getJ(`https://api.open-meteo.com/v1/forecast?${p}`);
       if (wxKey !== key) return;
       wx = j; wxAt = [spot.lat, spot.lon];
-      if (X && X.whenLate) X.whenLate(j, () => { if (wx === j) loadWeather(); });
+      if (X && X.whenLate) X.whenLate(j, () => { if (wx === j) { keptAsk = 0; loadWeather(); } }, true);
     } catch { wx = null; } finally { wxIn(); }
     sea = null;
     if (nearestTide(spot.lat, spot.lon, 40)) {
+      renderCond(); renderNow(); renderToday();   // first: the sea's own answer can take 12 seconds on a weak signal
       try {
         const m = await getJ(`https://marine-api.open-meteo.com/v1/marine?latitude=${spot.lat.toFixed(3)}&longitude=${spot.lon.toFixed(3)}&current=wave_height,wave_period,sea_surface_temperature&timezone=auto`);
         if (wxKey === key && m.current && atSea(m, spot.lat, spot.lon)) sea = m.current;

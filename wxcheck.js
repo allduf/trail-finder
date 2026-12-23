@@ -475,7 +475,8 @@
   // takes over 2 seconds, the kept one shows with the time it was read. Kept 3 days at most, for a spot within 5 km at
   // about the same height (3 km where the call gives no height: the card then says the kept one's height), and only while it still covers today. Route planning, avalanche weather signs and alarms
   // never ask for it: they need today's own answer.
-  const KEEP_MS = 3 * 86400000, KEEP_MAX = 80, KEEP_KM = 5, KEEP_KM_NOELE = 3, KEEP_ELE = 150, SLOW_MS = 2000;
+  // KEEP_MAX: for each kind of call, so moving the map in one sport never pushes out another's.
+  const KEEP_MS = 3 * 86400000, KEEP_MAX = 40, KEEP_KM = 5, KEEP_KM_NOELE = 3, KEEP_ELE = 150, SLOW_MS = 2000;
   let dbP = null;
   const db = () => dbP || (dbP = new Promise((ok, no) => {
     const r = indexedDB.open("tf-wx", 1);
@@ -501,7 +502,7 @@
       const seen = [];
       os.openCursor().onsuccess = (e) => {
         const c = e.target.result;
-        if (c) { if (at - c.value.at > KEEP_MS) c.delete(); else seen.push([c.value.at, c.value.k]); c.continue(); return; }
+        if (c) { if (at - c.value.at > KEEP_MS) c.delete(); else if (c.value.shape === shape) seen.push([c.value.at, c.value.k]); c.continue(); return; }
         seen.sort((a, b) => b[0] - a[0]).slice(KEEP_MAX).forEach((x) => os.delete(x[1]));
       };
     } catch {}
@@ -523,7 +524,7 @@
     const H = w.hourly, C = w.current;
     if (C) {
       const h = H && Array.isArray(H.time) ? H.time.findLastIndex((t) => t <= day(now).slice(0, 16)) : -1;
-      if (h < 0) return null;
+      if (h < 0 || Date.parse(day(now).slice(0, 16) + "Z") - Date.parse(H.time[h] + "Z") >= 3600000) return null;   // its hours ran out: an old hour is never "now"
       for (const k of Object.keys(C)) C[k] = k === "time" ? H.time[h] : k === "interval" ? C[k] : Array.isArray(H[k]) ? H[k][h] : null;
     }
     w.check = { ...w.check, today, splits: (w.check.splits || []).filter((x) => x.date >= today) };
@@ -565,8 +566,9 @@
     [].concat(kept).forEach((w) => { if (w) Object.defineProperty(w, "late", { value: came }); });
     return kept;
   }
-  // Calls again() once the new forecast came in after a kept one was shown (a weak signal). Never when it didn't.
-  const whenLate = (w, again) => { if (w && w.late) w.late.then((ok) => { if (ok) again(); }); };
+  // Calls again() once the new forecast came in after a kept one was shown (a weak signal). Never when it didn't, or
+  // with online: true, the next time the phone has a signal (again() checks that its card still shows that one).
+  const whenLate = (w, again, online) => { if (w && w.late) w.late.then((ok) => { if (ok) again(); else if (online) addEventListener("online", again, { once: true }); }); };
   const savedOf = (w) => (w && w.check && w.check.saved) || null;
   const savedWhen = (at) => new Date(at).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   // "Saved forecast, read Dec 23, 7:05 p.m. ...": on every card that shows a kept one.

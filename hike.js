@@ -1928,8 +1928,11 @@ out center tags qt;`;
       });
       wx = { at: Date.now(), k, cur: j.current, days, elev: j.elevation, check: j.check };
       const X = window.tfWx, mine = wx;
-      if (X && X.savedOf && X.savedOf(wx)) X.whenLate(j, () => { if (wx === mine) loadWx(); });   // a kept one: asked for again
-      else wxCache.set(k, wx);
+      if (X && X.savedOf && X.savedOf(wx)) {   // a kept one is asked for again after a minute
+        wx.at -= 29 * 60000;
+        X.whenLate(j, () => { if (wx === mine) { wxCache.delete(k); loadWx(); } }, true);
+      }
+      wxCache.set(k, wx);
     } catch { wx = null; }
     renderNow();
   }
@@ -2524,7 +2527,7 @@ out center tags qt;`;
     const sec = (k, title, color, sub) => groups[k].length ? `<p class="hk-today-h" style="color:${color}">${esc(title)} (${groups[k].length})</p>${sub ? `<p class="hk-note">${esc(sub)}</p>` : ""}<ul class="hk-list">${groups[k].slice(0, 12).map(row).join("")}</ul>` : "";
     const d = wx && wx.days[0];
     $("hkToday").innerHTML = head
-      + (d ? `<p class="hk-note">Here today: ${Math.round(d.min)} to ${Math.round(d.max)}°C${d.pop != null ? `, ${wetWord(d.max).toLowerCase()} ${d.pop}%` : ""}${d.line != null ? `, ${esc(lineWord(d.line))}` : ""}${d.sunset ? `, sunset ${hm(d.sunset)}` : ""}</p>` : "")
+      + (d ? `<p class="hk-note">Here today: ${Math.round(d.min)} to ${Math.round(d.max)}°C${d.pop != null ? `, ${wetWord(d.max).toLowerCase()} ${d.pop}%` : ""}${d.line != null ? `, ${esc(lineWord(d.line))}` : ""}${d.sunset ? `, sunset ${hm(d.sunset)}` : ""}${wx.check && wx.check.saved ? ` ${window.tfWx.nowSrc(wx)}` : ""}</p>` : "")
       + sec("good", "No snow or closures found today", "#495057", "Snow and trail condition: estimates from weather models; closures, warnings and fires from the feeds the app reads. Not a trail report.")
       + sec("snow", "Snow on the trail", "#1c7ed6", "Least snow first. Snow from a weather model, not a trail report.")
       + sec("check", "Check first", "#c92a2a", "A closure, warning or wildfire is reported near these: tap one for the details.")

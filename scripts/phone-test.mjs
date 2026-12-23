@@ -8865,7 +8865,8 @@ async function keptSportsCheck() {
   const p = await phone(PHONE), { page } = p, bad = [];
   try {
     let off = false;
-    await page.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => (off ? r.abort() : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: wxThreeModels(r.request().url()) })));
+    await page.route(/marine-api\.open-meteo\.com/, () => {});   // never answers: the kept forecast doesn't wait for the sea (review 2026-12-23)
+    await page.route(/\/api\.open-meteo\.com\/v1\/forecast/, (r) => (off ? r.abort() : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: wxThreeModels(r.request().url()) })));
     await p.ctx.addInitScript(() => { try { if (!localStorage.getItem("tf:sport")) localStorage.setItem("tf:sport", JSON.stringify("hike")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
     const open = async (sport, id, want) => {
       await page.evaluate((s) => localStorage.setItem("tf:sport", JSON.stringify(s)), sport).catch(() => {});
@@ -8879,18 +8880,19 @@ async function keptSportsCheck() {
     for (const [sport, id, want, now] of [["hike", "hkNow", "°C here", /-?\d+°C here/], ["fish", "fsCond", "hPa", /km\/h SW/], ["hunt", "hnCond", "Gusts", /From the SW, 12 km\/h.*24Gusts 70%Cloud/]]) {
       off = false;
       if (!(await open(sport, id, want))) { bad.push(`${sport}: no weather with a signal`); continue; }
+      if (sport === "fish") await page.evaluate(() => window.tfFish.spot(49.7016, -123.1558, "Squamish"));   // near the sea
       if (sport === "hunt") await page.evaluate(() => { const b = document.getElementById("hnCentre"); if (b) b.click(); });   // the map's centre, so a move asks for its weather
       await wait(1500);
       off = true;
       // "3 hours later": the same page, its clock moved on, asked again as when the map moves a little.
-      await page.evaluate(() => { const d = Date.now; Date.now = () => d() + 3 * 3600000; const c = window.tfLeaflet.getCenter(); window.tfLeaflet.setView([c.lat + 0.012, c.lng], 12, { animate: false }); });
+      await page.evaluate(() => { const d = Date.now; Date.now = () => d() + 3 * 3600000; if (document.getElementById("sport").value === "fish") { window.tfFish.spot(49.7116, -123.1558, "Squamish"); return; } const c = window.tfLeaflet.getCenter(); window.tfLeaflet.setView([c.lat + 0.012, c.lng], 12, { animate: false }); });
       const kept = await page.waitForFunction((i) => /saved forecast,? read/i.test((document.getElementById(i) || {}).textContent || ""), id, { timeout: 8000 }).then(() => true, () => false), t = await text(id);
       if (!kept) { bad.push(`${sport} with no signal: "${t.slice(0, 110)}"`); continue; }
       if (!now.test(t) || /undefined|NaN|null/.test(t)) bad.push(`${sport}'s kept "now": "${t.slice(0, 200)}"`);
       if (/less certain:.*(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun)(, \w+){2}.*Next 12 hours/.test(t)) bad.push(`${sport}: the models' disagreements name days past its 12 hours`);
       if (/as of/i.test(t)) bad.push(`${sport}: a kept forecast says "as of" its hour, as if just read`);
       off = false;
-      await page.evaluate(() => { const c = window.tfLeaflet.getCenter(); window.tfLeaflet.setView([c.lat + 0.012, c.lng], 12, { animate: false }); });
+      await page.evaluate(() => { dispatchEvent(new Event("online")); });   // the map left still
       await page.waitForFunction((i) => { const x = document.getElementById(i).textContent; return x && !/saved forecast/i.test(x); }, id, { timeout: 8000 }).catch(() => bad.push(`${sport}: with a signal again the kept forecast stays`));
     }
   } catch (e) { bad.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
@@ -10562,8 +10564,10 @@ function wxThreeModels(url) {
     const o = { latitude: lat, longitude: lon, utc_offset_seconds: off, timezone: "America/Vancouver", timezone_abbreviation: "GMT-7", elevation: 700 };
     const names = (k) => (q(k) || "").split(",").filter(Boolean), keys = (v) => models.map((m, i) => [m ? `${v}_${m}` : v, i]);
     if (q("current")) { o.current = { time: iso(Math.floor(now / 9e5) * 9e5, 1), interval: 900 }; for (const v of names("current")) for (const [k, i] of keys(v)) o.current[k] = val(v, 0, i); }
-    for (const [part, n, step] of [["hourly", (fd + pd) * 24, 36e5], ["daily", fd + pd, 864e5]]) if (q(part)) {
-      o[part] = { time: Array.from({ length: n }, (_, i) => iso(day0 + i * step, part === "hourly")) };
+    const fh = +(q("forecast_hours") || 0);   // that many hours from this one, as the real service
+    for (const [part, n, step] of [["hourly", fh || (fd + pd) * 24, 36e5], ["daily", fd + pd, 864e5]]) if (q(part)) {
+      const from = fh && part === "hourly" ? Math.floor(now / 36e5) * 36e5 : day0;
+      o[part] = { time: Array.from({ length: n }, (_, i) => iso(from + i * step, part === "hourly")) };
       for (const v of names(part)) for (const [k, i] of keys(v)) o[part][k] = Array.from({ length: n }, (_, j) => val(v, j, i));
     }
     return o;
