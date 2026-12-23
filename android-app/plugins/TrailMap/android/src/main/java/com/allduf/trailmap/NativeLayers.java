@@ -22,6 +22,7 @@ final class NativeLayers {
         NativeFocus::new,                      // NativeFocus.java: the other trails fade while a trail's card is open                       // NativeFlat.java: the one map on Winter (opens flat, tips to 3D and back)
         NativeFlyover::new,                    // NativeFlyover.java: a ski tour's Flyover
         NativeGround::new,                     // NativeGround.java: ground layers the page paints (slope, sun, snow, avalanche colours...)
+        NativeGroundBig::new,                  // NativeGroundBig.java: ground pictures in fewer, bigger squares
         NativeHunting::new,                    // NativeHunting.java: Hunting fills, zone names, cone, rings, glassing, pictures
         NativeMoto::new,                       // NativeMoto.java: Adventure moto dirt roads and stops
         NativeOffline::new,                    // NativeOffline.java: the saved map with no signal, and the saved areas

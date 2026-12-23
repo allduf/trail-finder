@@ -1064,6 +1064,7 @@ final class TrailMapScreen extends FrameLayout {
                 else map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600);
             }
             if (o.optBoolean("me") && map != null && !left) locate();   // the page's My location: follow you   // the page's My location: follow you
+            if (o.optBoolean("meAllowed") && !located && !left) locate();   // allowed just now, from that same tap: follow too
             if (o.optBoolean("back") && !left) { if (cardShown()) hideCard(); else leave(false, false, null); }   // Back
         } catch (Exception ignored) {}
     }

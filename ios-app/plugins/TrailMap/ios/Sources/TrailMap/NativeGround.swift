@@ -7,7 +7,7 @@ import UIKit
 // The page paints these pictures already, for its own 3D map; here the map asks the page for the very same pictures
 // (native-ground.js), so the colours, forecasts and estimates match the web exactly and live in one piece of code.
 // The page sends under "ground":
-//   - JSON { layers: [{ id, v, min, max, op, z, credit, keep }], keys: [{ t, c: [colours], l: [labels] }] }: the layers
+//   - JSON { layers: [{ id, v, min, max, op, z, credit, keep, size }], keys: [{ t, c: [colours], l: [labels] }] }: the layers
 //     that are on (drawn under the trails, lowest z first) and their colour keys;
 //   - "T|<request>|<base64 PNG>": a picture asked for ("" when there's nothing there, "!" when it couldn't be painted
 //     now, for example with no signal: MapLibre then asks again later).
@@ -16,9 +16,9 @@ import UIKit
 final class NativeGround: NativeLayer {
     let key = "ground"
     private struct Item: Equatable {
-        let id: String, v: String, min: Double, max: Double, op: Double, z: Double, credit: String, keep: Bool
+        let id: String, v: String, min: Double, max: Double, op: Double, z: Double, credit: String, keep: Bool, size: Int   // size: 256, or 512 (NativeGroundBig.swift)
         var sourceId: String { "tfg-" + id }
-        var url: String { "https://\(GroundTiles.host)/\(id)/{z}/{x}/{y}.png?v=\(v)&k=\(keep ? 1 : 0)" }
+        var url: String { "https://\(GroundTiles.host)/\(id)/{z}/{x}/{y}.png?v=\(v)&k=\(keep ? 1 : 0)\(size == 512 ? "&s=512" : "")" }
     }
     private var items: [Item] = []
     private var onMap: [String: String] = [:]   // source id -> its tile address, on the style now
@@ -47,7 +47,7 @@ final class NativeGround: NativeLayer {
             guard let id = l["id"] as? String, !id.isEmpty, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { return nil }
             let v = ((l["v"] as? String) ?? "0").filter { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "_" }
             return Item(id: id, v: v, min: num(l["min"], 0), max: num(l["max"], 14), op: num(l["op"], 1), z: num(l["z"], 0),
-                        credit: (l["credit"] as? String) ?? "", keep: (l["keep"] as? Bool) ?? false)
+                        credit: (l["credit"] as? String) ?? "", keep: (l["keep"] as? Bool) ?? false, size: num(l["size"], 256) == 512 ? 512 : 256)
         }.sorted { $0.z < $1.z }
         keys = ((j["keys"] as? [[String: Any]]) ?? []).map {
             (title: ($0["t"] as? String) ?? "", colours: ($0["c"] as? [String]) ?? [], labels: ($0["l"] as? [String]) ?? [])
@@ -65,7 +65,7 @@ final class NativeGround: NativeLayer {
             onMap[sid] = nil
         }
         for (n, it) in items.enumerated() where onMap[it.sourceId] == nil {
-            var opts: [MLNTileSourceOption: Any] = [.minimumZoomLevel: it.min, .maximumZoomLevel: it.max, .tileSize: 256]
+            var opts: [MLNTileSourceOption: Any] = [.minimumZoomLevel: it.min, .maximumZoomLevel: it.max, .tileSize: it.size]
             if !it.credit.isEmpty { opts[.attributionHTMLString] = it.credit }
             let src = MLNRasterTileSource(identifier: it.sourceId, tileURLTemplates: [it.url], options: opts)
             style.addSource(src)
@@ -195,7 +195,7 @@ final class GroundTiles: NSObject, MLNNetworkConfigurationDelegate {
     func session(for configuration: MLNNetworkConfiguration) -> URLSession { urlSession }
 
     // A picture asked for: the page paints it. Failed when there's no page or no answer in 30 s (asked again later).
-    func ask(_ id: String, _ z: Int, _ x: Int, _ y: Int, done: @escaping (Answer) -> Void) -> Int {
+    func ask(_ id: String, _ z: Int, _ x: Int, _ y: Int, big: Bool, done: @escaping (Answer) -> Void) -> Int {
         lock.lock()
         nextRequest += 1
         let r = nextRequest
@@ -203,7 +203,7 @@ final class GroundTiles: NSObject, MLNNetworkConfigurationDelegate {
         lock.unlock()
         DispatchQueue.main.async {
             guard let send = self.screen?.onEvent else { self.finish(r, .failed); return }
-            send("groundTile", ["r": r, "id": id, "z": z, "x": x, "y": y])
+            send("groundTile", ["r": r, "id": id, "z": z, "x": x, "y": y, "s": big ? 512 : 256])
         }
         // No answer in 30 s: the page is told to stop painting it (as Android's NativeGround.java does), so it doesn't keep
         // painting pictures nobody waits for while MapLibre asks again.
@@ -243,7 +243,7 @@ final class GroundTiles: NSObject, MLNNetworkConfigurationDelegate {
     }
 }
 
-// Answers MapLibre's requests for GroundTiles.host: "/<layer id>/<z>/<x>/<y>.png?v=<version>&k=<1: keep a day>".
+// Answers MapLibre's requests for GroundTiles.host: "/<layer id>/<z>/<x>/<y>.png?v=<version>&k=<1: keep a day>(&s=512)".
 final class GroundTileProtocol: URLProtocol {
     private var asked = 0
     private var thread: Thread?
@@ -265,7 +265,7 @@ final class GroundTileProtocol: URLProtocol {
             reply(.nothing)
             return
         }
-        asked = GroundTiles.shared.ask(p[0], z, x, y) { [weak self] a in self?.reply(a) }
+        asked = GroundTiles.shared.ask(p[0], z, x, y, big: request.url?.query?.contains("s=512") == true) { [weak self] a in self?.reply(a) }
     }
     override func stopLoading() {
         stopped = true

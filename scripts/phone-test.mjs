@@ -7069,6 +7069,9 @@ async function appBuild(kind, desk = false) {
         if (await ev(() => document.getElementById("locate").classList.contains("on"))) throw new Error("My location lit up again over the native map, where moves don't reach the page");
         // Location turned off (tough conditions test, 2026-12-23): the native map does nothing, so the page says why; with
         // location on, no words.
+        // Allowed by that very tap: Android's map is told, or it only followed after a second tap (review, 2026-12-23).
+        if (!(await ev(() => (window.__tm.layers || []).some((x) => x.key === "under" && /"meAllowed"/.test(x.data))))) throw new Error("My location didn't tell the native map that location is on");
+        if (!/optBoolean\("meAllowed"\) && !located/.test(await readFile(new URL("../android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/TrailMapScreen.java", import.meta.url), "utf8"))) throw new Error("Android's map doesn't follow right after location is allowed (TrailMapScreen.java)");
         const off = () => ev(() => /Location wasn't shared/.test(document.body.innerText));
         if (await off()) throw new Error("My location over the native map says location wasn't shared when it is");
         await ev(() => { window.__gcp = navigator.geolocation.getCurrentPosition; navigator.geolocation.getCurrentPosition = (ok, no) => setTimeout(() => no({ code: 1 }), 0); });
