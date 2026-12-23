@@ -8492,7 +8492,7 @@ async function pinTiltCheck(sport = "ski") {
     else {   // (alex 2026-12-23, Squamish: Fishing's own pins with the stand-ins, about the view of the screenshot)
       await page.evaluate(() => { window.tfLeaflet.setView([49.735, -123.17], 11, { animate: false }); });
       await wait(2500);
-      note = (await pinTiltProblems(page, { lat: 49.735, lon: -123.17 }, [{ zoom: 11, pitch: 72, bearing: 0 }, { zoom: 10.6, pitch: 70, bearing: 20 }, { zoom: 11.5, pitch: 74, bearing: 180 }, { zoom: 9.3, pitch: 0, bearing: 0 }, { zoom: 9.4, pitch: 50, bearing: 90 }])).concat(await page.evaluate(keyButtonProblems)).join(" · ");
+      note = (await pinTiltProblems(page, { lat: 49.735, lon: -123.17 }, [{ zoom: 11, pitch: 72, bearing: 0 }, { zoom: 10.6, pitch: 70, bearing: 20 }, { zoom: 11.5, pitch: 74, bearing: 180 }, { zoom: 9.3, pitch: 0, bearing: 0 }, { zoom: 9.4, pitch: 50, bearing: 90 }, { zoom: 7.6, pitch: 0, bearing: 0 }])).concat(await page.evaluate(keyButtonProblems)).join(" · ");
     }
   } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 160); }
   finally { await p.ctx.close(); }

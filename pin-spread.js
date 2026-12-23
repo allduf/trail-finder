@@ -181,7 +181,9 @@
   function onScreen(V) {
     const out = [], size = map.getSize(), box = map.getContainer().getBoundingClientRect(), pad = 40;
     // (only the ground native 3D is sent pins for: one near the skyline grouped with others past it went with their count pin)
-    const seen = V && window.tfNativeSeen ? window.tfNativeSeen() : null;
+    // (the same area as native-pins.js sends: far out, tfNativeSeen alone ends a few pixels above the screen's edge, and
+    // Fishing's pins there were sent on top of each other, never laid out, 2026-12-23)
+    const seen = V && window.tfSeen ? window.tfSeen(2) : null;
     panes.clear();
     map.eachLayer((l) => {
       const o = l.options;
