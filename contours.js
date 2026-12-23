@@ -64,7 +64,8 @@ function contourEngine() {
     y = Math.min(n - 1, Math.max(0, y)); x = ((x % n) + n) % n;
     if (cache.has(key)) { const p = cache.get(key); cache.delete(key); cache.set(key, p); return p; }
     const p = load(s, x, y);
-    p.then((e) => { if (e.soft && cache.get(key) === p) cache.delete(key); }, () => cache.delete(key));   // asked again next time
+    // Poorer heights are asked for again after a minute, not by each of the pictures that share them.
+    p.then((e) => { if (e.soft) setTimeout(() => { if (cache.get(key) === p) cache.delete(key); }, 60_000); }, () => cache.delete(key));
     cache.set(key, p);
     if (cache.size > 24) cache.delete(cache.keys().next().value);
     return p;
@@ -193,7 +194,7 @@ onmessage = async (e) => {
   if (m.cancel != null) { cancelled.add(m.cancel); return; }
   if (cancelled.delete(m.id)) { postMessage({ id: m.id }); return; }
   const cv = new OffscreenCanvas(m.size, m.size);
-  let ok = null;
+  let ok = false;
   try { ok = await draw(cv, m.z, m.x, m.y, m.look); } catch {}
   if (cancelled.delete(m.id)) { postMessage({ id: m.id }); return; }
   const bmp = cv.transferToImageBitmap(); postMessage({ id: m.id, bmp, ok }, [bmp]);
@@ -207,12 +208,12 @@ onmessage = async (e) => {
     }
   } catch { workers = null; }
   let localDraw = null;
-  // Draws one tile; resolves to { bmp, ok } (an ImageBitmap; ok: false from poorer heights on a bad signal, null with none); {} when cancelled.
+  // Draws one tile; resolves to { bmp, ok } (an ImageBitmap; ok: false from poorer heights on a bad signal or none); {} when cancelled.
   function render(z, x, y, look, size, signal) {
     if (!workers) {
       localDraw = localDraw || contourEngine();
       const cv = new OffscreenCanvas(size, size);
-      return localDraw(cv, z, x, y, look).catch(() => null).then((ok) => ({ bmp: cv.transferToImageBitmap(), ok }));
+      return localDraw(cv, z, x, y, look).catch(() => false).then((ok) => ({ bmp: cv.transferToImageBitmap(), ok }));
     }
     const id = nextId++, w = workers[id % workers.length];
     return new Promise((resolve) => {
@@ -277,20 +278,30 @@ onmessage = async (e) => {
   // layers. Kept a day on the phone: the heights don't change, and some 300 of them were drawn again at each opening and
   // after zooms. On a hot real iPhone 3D ran at 45 frames a second with the lines on, 55 with them hidden (2026-12-23,
   // Real iPhone run 51287223886).
-  // Ones drawn from poorer heights on a bad signal or none show too, and are all drawn again (a new version) once the
-  // signal is back or at the next start; one with no heights at all is asked again later.
+  // Ones drawn from poorer heights on a bad signal, or blank with none, show too. One of them (REDO: its z/x/y) is tried
+  // again now and then; once it comes out of the best heights the signal is really back, and a new version draws them all
+  // again. Never on the phone's word alone: it says "online" on one bar too, and the good ones would go for nothing.
   const REDO = "tf-contour-redo", VER = "tf-contour-ver";   // this phone only, never the account's settings
   const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} return null; };
-  let ver = +ls(VER) || 1;
-  const redo = () => { if (!ls(REDO) || !navigator.onLine) return false; ls(REDO, null); ls(VER, String(++ver)); return true; };
-  redo();
-  window.addEventListener("online", () => { if (redo() && shown()) window.dispatchEvent(new Event("tf:ground")); });
+  let ver = +ls(VER) || 1, poor = ls(REDO), tried = 0;
+  const paint3d = (z, x, y, signal) => render(z, x, y, "3d", 256, signal);
+  async function retry() {
+    if (!poor || !shown() || document.hidden || !navigator.onLine || Date.now() - tried < 61_000) return;
+    tried = Date.now();
+    const was = poor, r = await paint3d(...was.split("/").map(Number));
+    if (r.bmp) r.bmp.close();
+    if (!r.ok || !poor) return;
+    ls(VER, String(++ver)); poor = null;
+    if (ls(VER) === String(ver)) ls(REDO, null);   // (storage full: tried again at the next start)
+    window.dispatchEvent(new Event("tf:ground"));
+  }
+  setInterval(retry, 60_000);
+  window.addEventListener("online", retry);
+  document.addEventListener("visibilitychange", retry);
   (window.tfGround = window.tfGround || {}).contours = {
-    paint: (z, x, y, signal) => render(z, x, y, "3d", 256, signal).then((r) => {
-      if (!r.bmp) return null;
-      if (r.ok === null) { r.bmp.close(); throw new Error("no heights"); }
-      if (!r.ok) ls(REDO, "1");
-      return r.bmp;
+    paint: (z, x, y, signal) => paint3d(z, x, y, signal).then((r) => {
+      if (r.bmp && !r.ok) { poor = `${z}/${x}/${y}`; tried = Date.now(); ls(REDO, poor); }
+      return r.bmp || null;
     }),
     on: () => shown(), ver: () => String(ver), min: MIN_ZOOM + 1, max: 16, opacity: 1, z: 400, credit: ATTR.replace(/<[^>]+>/g, ""), keep: true,
   };
