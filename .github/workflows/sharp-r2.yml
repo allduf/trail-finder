@@ -12,6 +12,10 @@ name: Build sharpened Winter photos, mountains between ski spots (R2)
 # https://photos.trailfinderapp.ca/trail-finder-winter2/{z}/{x}/{y}.webp, which map3d.js (sharpBase) and the phone
 # apps' WinterTiles read for the squares in data/sharp-r2.json.
 # Runs by hand (Run workflow: some parts, e.g. "6,20", or empty = all 24, about 3 hours).
+# Japan's cloud gaps (alex 2026-12-22): earlier winters fill the summits with few clear looks (sharpen.py FILL); run with
+# region = japan, workers = 2, gaps = on to redo only the squares that had gaps. That run only keeps its photos as
+# artifacts, to look at first; then run it again with from_run = that run's number to put them live (it saves the photos
+# it replaces as the artifact old-photos).
 # Yearly refresh (early April, once March's passes are in): add the Sea to Sky / Revelstoke to Banff squares
 # (trailfinder-sharp-0..9 sharp.json) to data/sharp-r2.json (R2 is checked first, so they move with no app build; ~7 GB
 # of R2's free 10 GB with the summer photos), run this with winter = the new year, run sharp-canada.yml with the same
@@ -38,6 +42,16 @@ on:
         required: false
         default: "4"
 
+      gaps:
+        description: "Japan: only the squares whose photo had cloud gaps on 2026-12-22, and their neighbours (scripts/winter-photos/japan-gaps.json). Built only, nothing uploaded: see from_run"
+        required: false
+        type: boolean
+        default: false
+      from_run:
+        description: "Put a finished gaps run's photos live: its run number (in its address). Builds nothing"
+        required: false
+        default: ""
+
 permissions:
   contents: read
 
@@ -55,6 +69,7 @@ concurrency:
 
 jobs:
   passes:
+    if: ${{ !github.event.inputs.from_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -64,11 +79,14 @@ jobs:
       - name: Satellite passes for every square (Earth Search, free)
         run: |
           y="${{ github.event.inputs.winter }}"; y="${y:-2026}"
-          REGION="${{ github.event.inputs.region }}" python3 - <<'EOF'
+          GAPS="${{ github.event.inputs.gaps }}" REGION="${{ github.event.inputs.region }}" python3 - <<'EOF'
           import json, os
           region = os.environ.get("REGION") or "all"
           lon = lambda b: b[0] / 2048 * 360 - 180
           sq = [b for b in json.load(open("data/sharp-r2.json")) if region == "all" or (region == "japan") == (lon(b) > 0)]
+          if os.environ.get("GAPS") == "true":
+              gaps = json.load(open("scripts/winter-photos/japan-gaps.json"))
+              sq = [b for b in sq if b in gaps]
           west = [b for b in sq if lon(b) < -110]
           east = [b for b in sq if -110 <= lon(b) < 0]
           japan = [b for b in sq if lon(b) > 0]
@@ -80,11 +98,22 @@ jobs:
           [ "$(python3 -c 'import json;print(len(json.load(open("west.json"))))')" = 0 ] || OUT=$PWD/more.json WHEN=$y-01-01T00:00:00Z/$y-03-31T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py west.json | tail -2
           [ "$(python3 -c 'import json;print(len(json.load(open("east.json"))))')" = 0 ] || OUT=$PWD/more.json WHEN=$y-01-01T00:00:00Z/$y-03-15T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py east.json | tail -2
           [ "$(python3 -c 'import json;print(len(json.load(open("japan.json"))))')" = 0 ] || OUT=$PWD/more.json WHEN=$((y - 1))-12-15T00:00:00Z/$y-03-31T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py japan.json | tail -2
+          # Japan's summits sat in cloud all last winter (green summer patches near the top of Niseko Annupuri, alex
+          # 2026-12-22): the four winters before it fill the spots with few clear looks (sharpen.py FILL).
+          echo '{}' > fill.json
+          if [ "$(python3 -c 'import json;print(len(json.load(open("japan.json"))))')" != 0 ]; then
+            for k in 1 2 3 4; do
+              OUT=$PWD/fill-$k.json WHEN=$((y - k))-01-10T00:00:00Z/$((y - k))-03-31T23:59:59Z MAXCLOUD=90 KEEP=15 python3 scripts/winter-photos/scenes.py japan.json | tail -1 &
+            done
+            wait
+            python3 -c "import json; json.dump({f'{t}-{k}': v for k in (1, 2, 3, 4) for t, v in json.load(open(f'fill-{k}.json')).items()}, open('fill.json', 'w'))"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: passes
           path: |
             more.json
+            fill.json
             region.json
       - id: parts
         run: |
@@ -120,8 +149,11 @@ jobs:
           json.dump(sq, open('mine.json', 'w')); print(len(sq), 'squares')"
       - name: Sharpen (about 2 minutes a square)
         run: |
-          SCENES=$PWD/more.json MAXPASS=${{ github.event.inputs.region == 'japan' && '40' || '0' }} WORKERS=${{ github.event.inputs.workers || '4' }} SR_THREADS=1 python3 scripts/winter-photos/sharpen.py blocks mine.json 2>&1 | grep --line-buffered -v "it/s\]\|s/it\]\|^skip" || true
+          SCENES=$PWD/more.json FILL=$PWD/fill.json MAXPASS=${{ github.event.inputs.region == 'japan' && '40' || '0' }} WORKERS=${{ github.event.inputs.workers || '4' }} SR_THREADS=1 python3 scripts/winter-photos/sharpen.py blocks mine.json 2>&1 | grep --line-buffered -v "it/s\]\|s/it\]\|^skip" || true
           ls blocks | grep -c png || { echo "::error::no square came out"; exit 1; }
+      - name: No holes left (Japan; the summer photo shows through them)
+        if: github.event.inputs.region == 'japan'
+        run: python3 scripts/winter-photos/sharpen.py --gaps blocks
       - name: Cut into tiles, zooms 11-15
         run: |
           mkdir -p w2 site/trail-finder-winter2
@@ -129,13 +161,68 @@ jobs:
           python3 scripts/winter-photos/sharp-mid.py w2 site
           cp -r w2/15 site/trail-finder-winter2/15
           du -sh site && find site -name '*.webp' | wc -l
+      - if: github.event.inputs.gaps == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: new-photos-${{ matrix.part }}
+          path: site/trail-finder-winter2
+          retention-days: 30
+          compression-level: 0
       - name: Upload to R2 (trailfinder-photos)
+        if: github.event.inputs.gaps != 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
           for try in 1 2 3; do
             aws s3 sync site/trail-finder-winter2 "s3://$BUCKET/trail-finder-winter2" --endpoint-url "$R2_ENDPOINT" --only-show-errors \
+              --exclude "*.json" --content-type image/webp --cache-control "public, max-age=2592000" && break
+            [ $try = 3 ] && exit 1; sleep 30
+          done
+
+  put:
+    if: ${{ github.event.inputs.from_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: new-photos-*
+          path: new
+          merge-multiple: true
+          run-id: ${{ github.event.inputs.from_run }}
+          github-token: ${{ github.token }}
+      # So they can be put back: unzip the artifact and sync it to the same folder with the upload's options below.
+      - name: Copy of the photos being replaced
+        run: |
+          python3 - <<'EOF'
+          import os, subprocess
+          from concurrent.futures import ThreadPoolExecutor
+          def get(c):
+              subprocess.run(["aws", "s3", "cp", "--recursive", "--only-show-errors", "--endpoint-url", os.environ["R2_ENDPOINT"],
+                              f"s3://{os.environ['BUCKET']}/trail-finder-winter2/{c}/", f"old/{c}/", "--exclude", "*"]
+                             + [a for f in sorted(os.listdir(f"new/{c}")) for a in ("--include", f)], check=True)
+          cols = [f"{z}/{x}" for z in os.listdir("new") for x in os.listdir(f"new/{z}")]
+          with ThreadPoolExecutor(8) as ex: list(ex.map(get, cols))
+          EOF
+          n=$(find new -name '*.webp' | wc -l); o=$(find old -name '*.webp' | wc -l)
+          echo "$n new photos, $o old ones kept"; [ "$o" -gt $((n * 9 / 10)) ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: old-photos
+          path: old
+          retention-days: 60
+          compression-level: 0
+      - name: Upload to R2 (trailfinder-photos)
+        run: |
+          for try in 1 2 3; do
+            aws s3 sync new "s3://$BUCKET/trail-finder-winter2" --endpoint-url "$R2_ENDPOINT" --only-show-errors \
               --exclude "*.json" --content-type image/webp --cache-control "public, max-age=2592000" && break
             [ $try = 3 ] && exit 1; sleep 30
           done
