@@ -183,7 +183,7 @@ jobs:
   put:
     if: ${{ github.event.inputs.from_run }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     permissions:
       contents: read
       actions: read
@@ -206,6 +206,8 @@ jobs:
           gone = [b for b in json.load(open("scripts/winter-photos/japan-gaps.json")) if not os.path.exists(f"new/11/{b[0]}/{b[1]}.webp")]
           print(len(gone), "squares missing", gone); sys.exit(1 if gone else 0)
           EOF
+      - name: More files at once (10 at a time took over two hours for 113,000 photos)
+        run: aws configure set default.s3.max_concurrent_requests 64
       # So they can be put back: unzip the artifact and sync it to the same folder with the upload's options below.
       - name: Copy of the photos being replaced
         run: |
@@ -217,7 +219,7 @@ jobs:
                               f"s3://{os.environ['BUCKET']}/trail-finder-winter2/{c}/", f"old/{c}/", "--exclude", "*"]
                              + [a for f in sorted(os.listdir(f"new/{c}")) for a in ("--include", f)], check=True)
           cols = [f"{z}/{x}" for z in ("11", "12", "13", "14", "15") for x in os.listdir(f"new/{z}")]
-          with ThreadPoolExecutor(8) as ex: list(ex.map(get, cols))
+          with ThreadPoolExecutor(4) as ex: list(ex.map(get, cols))
           EOF
           n=$(find new -name '*.webp' | wc -l); o=$(find old -name '*.webp' | wc -l)
           echo "$n new photos, $o old ones kept"; [ "$o" -gt $((n * 9 / 10)) ]
