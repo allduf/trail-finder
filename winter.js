@@ -3448,12 +3448,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       // The card's stats, Conditions and Avalanche check said "Loading…" for ever (Skiing bug hunt 2026-12-10, B12b): they
       // say it too, with Try again (a tile that failed isn't kept, so it is asked again).
       const failP = `<p class="sk-note"><span>Couldn't load the heights. Check your connection.</span> <button type="button" class="sk-lowlink" data-retry>Try again</button></p>`;
+      // (the reason and Try again once, on the stats: the same line stood on the card up to three times, 2026-12-23)
+      let told = false;
+      const needs = (t) => { if (told) return `<p class="sk-note">${t}</p>`; told = true; return failP; };
       const st = $("skRcStats");
-      if (st) { st.querySelectorAll("b").forEach((x) => { if (x.textContent === "…") x.textContent = "–"; }); const n = st.querySelector(".sk-note"); if (n) n.outerHTML = failP; }
+      if (st) { st.querySelectorAll("b").forEach((x) => { if (x.textContent === "…") x.textContent = "–"; }); const n = st.querySelector(".sk-note"); if (n) n.outerHTML = needs(); }
       const cd = $("skCond");
-      if (cd && !(cond && cond.info)) cd.innerHTML = `<div class="sk-cond-head"><h4>Conditions</h4></div>${failP}`;
+      if (cd && !(cond && cond.info)) cd.innerHTML = `<div class="sk-cond-head"><h4>Conditions</h4></div>${needs("Conditions need this route's heights.")}`;
       const ck = $("skCheck");
-      if (ck && /Working out/.test(ck.textContent)) ck.innerHTML = `<h4>Avalanche check</h4>${failP}`;
+      if (ck && /Working out/.test(ck.textContent)) ck.innerHTML = `<h4>Avalanche check</h4>${needs("The avalanche check needs this route's heights.")}`;
       d.querySelectorAll("[data-retry]").forEach((b) => b.addEventListener("click", () => { if (live()) select(r); }));
       if (mine) renderPlan();
       showWx(pt[0], pt[1], null);

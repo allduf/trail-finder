@@ -684,8 +684,9 @@ async function sportRun(sport, dev) {
         }, pts);
         if (!r) throw new Error("tfSki.open or tfSki.routes missing");
         if (!/Couldn't load the heights/.test(r.elev)) throw new Error(`no failure shown in More details: ${r.elev.slice(0, 120)}`);
-        for (const [k, v] of [["stats", r.stats], ["Conditions", r.cond], ["Avalanche check", r.check]]) if (/Loading heights|Working out/.test(v) || !/Couldn't load the heights/.test(v)) throw new Error(`the card's ${k} still says: ${v.slice(0, 120)}`);
-        if (!r.retry) throw new Error("no Try again on the card");
+        for (const [k, v, re] of [["stats", r.stats, /Couldn't load the heights/], ["Conditions", r.cond, /Conditions need this route's heights/], ["Avalanche check", r.check, /The avalanche check needs this route's heights/]]) if (/Loading heights|Working out/.test(v) || !re.test(v)) throw new Error(`the card's ${k} still says: ${v.slice(0, 120)}`);
+        // The reason once: the same line stood under the stats, Conditions and Avalanche check (computer check, 2026-12-23).
+        if (r.retry !== 1) throw new Error(`Try again is on the card ${r.retry} times, not once`);
       } finally {
         await page.unroute(DEMT);
         await page.evaluate(() => { const a = window.tfSki.routes(), i = a.findIndex((x) => x.id === "wG3b12"); if (i >= 0) a.splice(i, 1); const c = document.querySelector("#skDetail .sk-x"); if (c) c.click(); });
