@@ -1047,7 +1047,11 @@ final class TrailMapScreen extends FrameLayout {
                 CameraPosition.Builder c = new CameraPosition.Builder(now)
                     .target(new LatLng(cam.getDouble("lat"), cam.getDouble("lon"))).zoom(cam.getDouble("zoom"));
                 if (cam.has("bearing")) c.bearing(cam.getDouble("bearing"));
-                map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600);
+                // Not shown yet (open() waits for ground): straight there, and ground counted again if that's another place.
+                if (onReady != null) {
+                    if (!map.getProjection().getVisibleRegion().latLngBounds.contains(new LatLng(cam.getDouble("lat"), cam.getDouble("lon")))) ground = 0;
+                    map.moveCamera(CameraUpdateFactory.newCameraPosition(c.build()));
+                } else { map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600); }
             }
             if (o.optBoolean("me") && map != null && !left) locate();   // the page's My location: follow you   // the page's My location: follow you
             if (o.optBoolean("back") && !left) { if (cardShown()) hideCard(); else leave(false, false, null); }   // Back

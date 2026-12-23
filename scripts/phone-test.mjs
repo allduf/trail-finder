@@ -7173,6 +7173,30 @@ async function appBuild(kind, desk = false) {
         n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
         if (await isUnder() && /2D/.test(await b3Text())) { await tap3d(); await wait(400); }
       });
+      // 3D waits for its first ground before it shows (alex 2026-12-23, iPhone: "3D opens blank"): the page's map moved
+      // meanwhile (a search, a finger) must reach the waiting native map, or it waits for ground at the old spot and then
+      // jumps to one with none. Sent once more when it opens: an app still making its map can miss the first.
+      await check("the page's map moved while the native map waits for its ground: it goes there too", async () => {
+        if (!(await isUnder())) throw new Error("the one map wasn't open to start with");
+        const n0 = await opens(), cams = () => ev(() => (window.__tm.layers || []).filter((x) => x.key === "under").map((x) => JSON.parse(x.data).cam).filter(Boolean));
+        try {
+          await ev(() => { window.__tm.answer = new Promise((r) => { window.__tm.release = () => r({ under: true, drawn: true }); }); window.Capacitor.Plugins.TrailMap.close(); });
+          await until((n) => window.__tm.opens.length > n, n0, 5000).catch(() => {});
+          if ((await opens()) === n0) throw new Error("the one map didn't open again");
+          await wait(700);
+          const was = (await cams()).length, to = await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); m.setView([c.lat + 0.3, c.lng + 0.3], m.getZoom(), { animate: false }); return [c.lat + 0.3, c.lng + 0.3]; });
+          await wait(400);
+          if (await isUnder()) throw new Error("the page hid its flat map before the native map answered");
+          const there = (l) => l.some((c) => Math.abs(c.lat - to[0]) < 0.01 && Math.abs(c.lon - to[1]) < 0.01);
+          const waiting = await cams();
+          if (!there(waiting.slice(was))) throw new Error("the waiting native map wasn't told where the page's map went");
+          await ev(() => window.__tm.release());
+          await until(() => document.documentElement.classList.contains("tf-under"), null, 5000).catch(() => {});
+          if (!(await isUnder())) throw new Error("the native map didn't open once it had its ground");
+          await wait(300);
+          if (!there((await cams()).slice(waiting.length))) throw new Error("the place wasn't sent again once the native map opened");
+        } finally { await ev(() => { if (window.__tm.release) window.__tm.release(); window.__tm.answer = null; }); }
+      });
       // alex's iPhone on LTE (2026-11-28): the page hid its flat map before the native map had drawn anything, and the map
       // stayed blank white under the buttons. A native map that hasn't drawn the spot (drawn: false) leaves the page's
       // own flat map on screen, tried once more, then the flat map stays; 3D tapped then never leaves a blank map either.
