@@ -59,6 +59,10 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
     override public func load() {
         NetworkKind.start()   // the first answer is ready by the time the page asks
         AppHealth.start()
+        // The map's own store is opened as the app starts, not with the first map: MapLibre first adds up everything in the store,
+        // with every picture waiting behind it (alex's iPhone, 2026-12-22: 3-8 s for pictures the phone already had, 0.05 s the
+        // second time; "Map load slowly", "3D opens blank" 2026-12-23). A turn later, so the page's own start isn't held.
+        DispatchQueue.main.async { MapMemory.setUp() }
     }
 
     @objc func open(_ call: CAPPluginCall) {
@@ -131,8 +135,10 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
             // Seen from above under the page (the one map, flat) it waits for that drawing, up to 15 s: the page hides
             // its own flat map once this answers, and on a slow connection (alex's iPhone on LTE, 2026-11-28) the 2.5 s
             // answer left a blank white map under the page's buttons while the tiles came. drawn: false (nothing drawn in
-            // 15 s): the page closes it and keeps its own flat map. 3D asked for (a tap) answers after 2.5 s as before
-            // (the sky and the ground fill in as they come), without drawn when it hasn't drawn yet.
+            // 15 s): the page closes it and keeps its own flat map. 3D asked for (a tap) answers after 2.5 s once some ground is
+            // in (the rest fills in as it comes), without drawn when it hasn't drawn yet. With none in, the page's flat map
+            // stays, still taking the touches, until the first is or 8.5 s have gone (alex 2026-12-23: "3D opens blank"),
+            // so a weak signal never keeps 3D shut. No signal at all, or over the page (not under; this map has the touches then): 2.5 s as before.
             var shown = false
             let show = { [weak s] (drawn: Bool?) in
                 if shown { return }
@@ -166,7 +172,17 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 if name == "closed" { show(false) }
             }
             if under && flat { DispatchQueue.main.asyncAfter(deadline: .now() + 15) { show(false) } }
-            else { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { show(nil) } }
+            else {
+                let limit = CACurrentMediaTime() + (under && (NetworkKind.now()["online"] as? Bool) != false ? 8.5 : 2.5)   // no signal: nothing more comes.  8.5: after "notDrawn" (8 s, below) has had its say
+                func answer(_ s: TrailMapScreen?, _ after: Double) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak s] in
+                        if shown { return }
+                        guard let s = s, !s.groundIn, CACurrentMediaTime() < limit else { show(nil); return }
+                        answer(s, 0.2)
+                    }
+                }
+                answer(s, 2.5)
+            }
             // Still not one frame drawn 8 s after opening (slow tiles still draw the background and what's in): the page
             // is told ("notDrawn") and goes back to its own flat map with a note, instead of buttons over a black screen.
             // Counted only while the app is on screen: in the background or under Control Center nothing draws.
@@ -454,10 +470,12 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             map.tileLodPitchThreshold = 20 * .pi / 180
             map.tileLodMinRadius = 3
             map.tileLodScale = 1.5
-            // No second, coarser set of squares held for each map layer (MapLibre's prefetch, 4 zoom levels out): that
-            // search also goes through every square held, so fewer held means a shorter search (alex's iPhone closed
-            // again in Skiing 3D, build 369, 2026-12-16 9:25 PM PT). Same on Android (setPrefetchZoomDelta(0)).
-            map.prefetchesTiles = false
+            // Rough ground first (MapLibre's prefetch: each layer's pictures and the heights 4 zoom levels out, asked for before
+            // the close ones). It was off from 2026-12-16 (build 373), when the search for a stand-in went through every
+            // square held and froze Skiing 3D; our engine's own fix (update-renderables.patch, build 383) ended that search.
+            // Without it a square whose heights weren't in lay at sea level, a striped wall next to its neighbours, and one
+            // with no photo yet was blank (alex's iPhone, 2026-12-22 9:25 PM, Blackcomb). Same on Android.
+            map.prefetchesTiles = true
         }
         map.logoView.isHidden = true
         // Low Power Mode: at most 30 frames a second, asked for plainly (2026-11-27: with it on, alex's iPhone drew no
@@ -845,6 +863,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
         if !(waitWinter && base == "winter") { styleAsking = false; timing.mark("style") }
         photos = [:]   // the photos' news from here on are this style's
+        ground = 0
         dashLayers = []
         let lines = MLNShapeSource(identifier: "tf-lines", shape: lineShape, options: nil)
         let dots = MLNShapeSource(identifier: "tf-dots", shape: dotShape, options: nil)
@@ -1078,12 +1097,15 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // own flat map. Now, while the open waits for its first drawing, a map fully drawn with photos failed and none come
     // loads its style again (asking for them again) after 2 s, twice at most; meanwhile the page keeps its flat map (up
     // to its 15 s, then it stays on it).
-    private static let photoSources: Set<String> = ["esri", "wide", "winter", "sharp", "sat", "osm", "topo", "sumhi", "back"]
+    private static let photoSources: Set<String> = ["esri", "wide", "winter", "sharp", "sharpjp", "sat", "osm", "topo", "sumhi", "back"]
     private var photos: [String: Bool] = [:]
     private var photoRetries = 0, photoRetrying = false
     @objc(mapView:tileDidTriggerAction:x:y:z:wrap:overscaledZ:sourceID:)
     func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int, wrap: Int, overscaledZ: Int, sourceID: String) {
         timing.tile(operation)
+        if operation == .endParse, let n = Self.groundParts[sourceID] {
+            if Thread.isMainThread { addGround(sourceID, n) } else { DispatchQueue.main.async { [weak self] in self?.addGround(sourceID, n) } }
+        }
         let came: Bool
         switch operation {
         case .error: came = false
@@ -1092,11 +1114,20 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         }
         guard Self.photoSources.contains(sourceID) else { return }
         // The close-up photos' big squares far away are answered see-through on the phone (WinterTiles.swift): no photo came.
-        if overscaledZ < 11 && (sourceID == "sharp" || sourceID == "back") { return }
+        if overscaledZ < 11 && (sourceID.hasPrefix("sharp") || sourceID == "back") { return }
         let k = "\(sourceID)/\(overscaledZ)/\(x)/\(y)/\(wrap)"
         if Thread.isMainThread { photos[k] = came; return }   // the last news wins (a cache miss, then its download failing)
         DispatchQueue.main.async { [weak self] in self?.photos[k] = came }
     }
+    // Enough ground in to show 3D (open(), above): one far-out picture, which covers the view, or four of the closer ones.
+    // Only pictures with no see-through parts count; the drawn Map and Topo ("names") only when they are the style.
+    private static let groundParts = ["far": 4, "names": 4, "esri": 1, "sat": 1, "osm": 1, "topo": 1]
+    private var ground = 0
+    private func addGround(_ source: String, _ n: Int) {
+        if source == "names" && (base == "winter" || base == "sat") { return }
+        ground += n
+    }
+    var groundIn: Bool { ground >= 4 && framesDrawn > 0 && styleReady && !(waitWinter && base == "winter") }   // (not Satellite standing in for Winter)
     // Failed ones and none come: a blank map, whatever MapLibre says.
     private var noPhoto: Bool { photos.values.contains(false) && !photos.values.contains(true) }
     func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {

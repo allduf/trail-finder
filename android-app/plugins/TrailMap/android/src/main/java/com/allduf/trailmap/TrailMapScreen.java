@@ -366,9 +366,11 @@ final class TrailMapScreen extends FrameLayout {
         activity.getApplicationContext().registerComponentCallbacks(memory);
         mapView.addOnTileActionListener((op, x, y, z, wrap, oz, sourceId) -> {
             timing.tile(op);
+            Integer part = op == TileOperation.EndParse ? GROUND_PARTS.get(sourceId) : null;
+            if (part != null) MAIN.post(() -> { if (!"names".equals(sourceId) || !("winter".equals(base) || "sat".equals(base))) ground += part; });
             if (!PHOTO_SOURCES.contains(sourceId)) return;
             // The close-up photos' big squares far away are answered see-through on the phone (WinterTiles.java): no photo came.
-            if (oz < 11 && ("sharp".equals(sourceId) || "back".equals(sourceId))) return;
+            if (oz < 11 && (sourceId.startsWith("sharp") || "back".equals(sourceId))) return;
             final boolean came;
             if (op == TileOperation.Error) came = false;
             else if (op == TileOperation.LoadFromNetwork || op == TileOperation.LoadFromCache || op == TileOperation.EndParse) came = true;
@@ -412,9 +414,9 @@ final class TrailMapScreen extends FrameLayout {
             map.setTileLodPitchThreshold(Math.toRadians(20));
             map.setTileLodMinRadius(3);
             map.setTileLodScale(1.5);
-            // No second, coarser set of squares held per map layer (prefetch): a shorter search, as TrailMapPlugin.swift
-            // (alex's iPhone closed again in Skiing 3D, build 369, 2026-12-16).
-            map.setPrefetchZoomDelta(0);
+            // Rough ground first (heights and photos 4 zoom levels out), so no square lies at sea level or blank while its own
+            // come, as TrailMapPlugin.swift (alex's iPhone, 2026-12-22: striped walls and blank ground at Blackcomb).
+            map.setPrefetchZoomDelta(4);
         } else {
             map.getUiSettings().setTiltGesturesEnabled(false);
         }
@@ -447,10 +449,16 @@ final class TrailMapScreen extends FrameLayout {
         map.setStyle(b, this::styleLoaded);
     }
 
-    private static final java.util.Set<String> PHOTO_SOURCES = new java.util.HashSet<>(Arrays.asList("esri", "wide", "winter", "sharp", "sat", "osm", "topo", "sumhi", "back"));
+    private static final java.util.Set<String> PHOTO_SOURCES = new java.util.HashSet<>(Arrays.asList("esri", "wide", "winter", "sharp", "sharpjp", "sat", "osm", "topo", "sumhi", "back"));
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Map<String, Boolean> photos = new java.util.HashMap<>();
     private boolean noPhoto() { return photos.containsValue(false) && !photos.containsValue(true); }
+    // Enough ground in to show 3D (TrailMapPlugin.open): one far-out picture, which covers the view, or four of the closer
+    // ones. Only pictures with no see-through parts count; the drawn Map and Topo ("names") only when they are the style.
+    private static final Map<String, Integer> GROUND_PARTS = new java.util.HashMap<>();
+    static { GROUND_PARTS.put("far", 4); GROUND_PARTS.put("names", 4); for (String k : new String[] { "esri", "sat", "osm", "topo" }) GROUND_PARTS.put(k, 1); }
+    private int ground = 0;
+    boolean groundIn() { return ground >= 4 && framesDrawn > 0 && styleOk(); }   // (not Satellite standing in for Winter)
     private int photoRetries = 0;
     private boolean photoRetrying = false;
 
@@ -475,6 +483,7 @@ final class TrailMapScreen extends FrameLayout {
         // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
         if (!winterWait) { styleAsking = false; timing.mark("style"); }
         photos.clear();   // the photos' news from here on are this style's
+        ground = 0;
         dashLayers.clear();
         style.addSource(new GeoJsonSource("tf-lines", lines));
         style.addSource(new GeoJsonSource("tf-dots", dots));

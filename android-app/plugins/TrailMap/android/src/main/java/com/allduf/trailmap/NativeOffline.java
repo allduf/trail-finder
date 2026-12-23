@@ -96,7 +96,7 @@ final class NativeOffline implements NativeLayer {
         for (Source s : style.getSources()) if (s.getId().startsWith("tf-off-")) style.removeSource(s);
         // Hidden, the photos aren't asked for at all (no retries with no signal). Winter's own photos stay. The 3D
         // styles' photo layers (BaseStyles.threeD): sat and sumhi (Satellite), topo, osm (Map), esri (under Winter).
-        for (String id : new String[] { "base", "esri", "sat", "sumhi", "topo", "osm" }) {
+        for (String id : new String[] { "base", "far", "esri", "sat", "sumhi", "topo", "osm" }) {
             Layer l = style.getLayer(id);
             if (l != null) l.setProperties(PropertyFactory.visibility(off ? Property.NONE : Property.VISIBLE));
         }

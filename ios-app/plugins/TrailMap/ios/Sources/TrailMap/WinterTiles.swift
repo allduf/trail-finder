@@ -23,7 +23,10 @@ final class WinterTiles: NSObject {
         // so squares can move there from the Pages sites with no new app build.
         "https://trailfinderapp.ca/data/sharp-r2.json"
     ]
-    private static let sharpRev = "?r=3"   // SHARP_REV in map3d.js: bump both when the sharpened squares are rebuilt
+    static let sharpRev = "?r=4"   // SHARP_REV in map3d.js: bump both when the sharpened squares are rebuilt
+
+    static let japanSharp = "sj" + sharpRev.filter(\.isNumber)   // "sj4": Japan's, asked for again after each rebuild (style, below)
+    static func inJapan(_ lon: Double) -> Bool { lon > 100 }
 
     private let lock = NSLock()
     private var have: [Int: Int] = [:]         // zoom-11 square (x * 4096 + y) -> 0 (first site) or 1 (second)
@@ -139,22 +142,31 @@ final class WinterTiles: NSObject {
     // Canada, the 10 m Winter photos, the sharpened ones.
     static func style(esri: String, credit: String) -> (sources: [String: Any], layers: [[String: Any]]) {
         let at = { (kind: String) -> [String] in ["https://\(host)/\(kind)/{z}/{x}/{y}"] }
-        let canada = [-141.1, 41.6, -52, 70]
+        let canada = [-141.1, 41.6, -52, 70], japan = [122.8, 24, 146.5, 45.8]
         // "minzoom" 0 for the sharpened photos, though the first ones are at zoom 11: in tilted 3D MapLibre takes bigger squares
         // far away, but never bigger than a source's minzoom, so all the ground to the horizon was asked for in zoom 11 squares.
         // Tipped to 80° at Blackcomb a real iPhone held 9,306 pictures and drew 18 frames a second (2026-12-22, run 51164789930;
         // alex the same day: "Did not crash but it is really slow"). The big squares are answered on the phone as see-through;
         // the layer's own minzoom keeps it off where the flat map never had it.
+        // "far": the same Esri photos far out (zoom 9 at most: a few pictures for a whole view) under everything, so ground whose
+        // own squares aren't in yet shows blurred, never white (alex's Niseko recordings, 2026-12-23: "Map load slowly", big white
+        // holes 8-10 s after a jump). Japan only here: in Canada "wide" already does this.
+        // "sharpjp": Japan's sharpened photos, at a made-up address with their revision in it. MapLibre files a photo without its
+        // ?r=, so photos seen before a rebuild stayed up to 30 days (alex 2026-12-22, Niseko: a summer patch in the winter photos).
         let sources: [String: Any] = [
+            "far": ["type": "raster", "tileSize": 256, "maxzoom": 9, "bounds": japan, "tiles": [esri]],
             "esri": ["type": "raster", "tileSize": 256, "maxzoom": 12, "attribution": credit, "tiles": [esri]],
             "wide": ["type": "raster", "tileSize": 256, "minzoom": 3, "maxzoom": 10, "bounds": canada, "tiles": at("wide"), "attribution": WinterTiles.credit],
             "winter": ["type": "raster", "tileSize": 256, "minzoom": 6, "maxzoom": 14, "bounds": [-141, 24, 146.5, 70], "tiles": at("w")],
             // Canada and Japan's ski mountains (R2 since 2026-12-12, alex: "is all japan can have the winter image?"), the
             // same box as "winter": a tile in no list goes to the tiny "not found" (none), which MapLibre doesn't ask again.
-            "sharp": ["type": "raster", "tileSize": 256, "minzoom": 0, "maxzoom": 15, "bounds": [-141.1, 24, 146.5, 70], "tiles": at("s")]
+            "sharp": ["type": "raster", "tileSize": 256, "minzoom": 0, "maxzoom": 15, "bounds": [-141.1, 41.6, -52, 70], "tiles": at("s")],
+            "sharpjp": ["type": "raster", "tileSize": 256, "minzoom": 0, "maxzoom": 15, "bounds": japan, "tiles": at(japanSharp)]
         ]
-        let layers: [[String: Any]] = [["id": "background", "type": "background", "paint": ["background-color": "#e8ebee"]]]
-            + ["esri", "wide", "winter", "sharp"].map { (id: String) -> [String: Any] in id == "sharp" ? ["id": id, "type": "raster", "source": id, "minzoom": 9.5] : ["id": id, "type": "raster", "source": id] }
+        let under: [[String: Any]] = [["id": "background", "type": "background", "paint": ["background-color": "#e8ebee"]],
+                                      ["id": "far", "type": "raster", "source": "far", "minzoom": 8.5, "paint": ["raster-fade-duration": 0]]]
+        let layers: [[String: Any]] = under
+            + ["esri", "wide", "winter", "sharp", "sharpjp"].map { (id: String) -> [String: Any] in id.hasPrefix("sharp") ? ["id": id, "type": "raster", "source": id, "minzoom": 9.5] : ["id": id, "type": "raster", "source": id] }
         return (sources, layers)
     }
 
@@ -306,7 +318,7 @@ final class WinterTiles: NSObject {
             let k = z < 11 ? 0 : (bx * 31 + by) % (two ? 4 : 14)
             let site = two ? "trailfinder-w2-\(k).pages.dev/trail-finder-winter2" : "trailfinder-w1-\(k).pages.dev/trail-finder-winter"
             return URL(string: "https://\(site)/\(z)/\(x)/\(y).webp")
-        case "s":      // sharpBase in map3d.js
+        case "s", Self.japanSharp:      // sharpBase in map3d.js
             guard z >= 11 && z <= 15 else { return nil }
             lock.lock(); defer { lock.unlock() }
             if sharpR2.contains(sq) { return URL(string: "https://photos.trailfinderapp.ca/trail-finder-winter2/\(z)/\(x)/\(y).webp\(Self.sharpRev)") }

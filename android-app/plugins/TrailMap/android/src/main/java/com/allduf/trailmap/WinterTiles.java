@@ -46,7 +46,9 @@ final class WinterTiles {
         // so squares can move there from the Pages sites with no new app build.
         "https://trailfinderapp.ca/data/sharp-r2.json"
     };
-    private static final String SHARP_REV = "?r=3";    // SHARP_REV in map3d.js (and WinterTiles.swift sharpRev)
+    static final String SHARP_REV = "?r=4";    // SHARP_REV in map3d.js (and WinterTiles.swift sharpRev)
+    static final String JAPAN_SHARP = "sj" + SHARP_REV.replaceAll("\\D", "");   // "sj4": Japan's, asked for again after each rebuild (sources, below)
+    static boolean inJapan(double lon) { return lon > 100; }
     private static final String SUMMER_REV = "?r=1";   // SUMMER_REV in map3d.js
 
     static final WinterTiles shared = new WinterTiles();
@@ -168,17 +170,25 @@ final class WinterTiles {
         // Tipped to 80° at Blackcomb a real iPhone held 9,306 pictures and drew 18 frames a second (2026-12-22, run 51164789930;
         // alex the same day: "Did not crash but it is really slow"). The big squares are answered on the phone as see-through;
         // the layer's own minzoom keeps it off where the flat map never had it.
+        // "far": the same Esri photos far out (zoom 9 at most: a few pictures for a whole view) under everything, so ground whose
+        // own squares aren't in yet shows blurred, never white (alex's Niseko recordings, 2026-12-23: "Map load slowly", big white
+        // holes 8-10 s after a jump). Japan only here: in Canada "wide" already does this.
+        // "sharpjp": Japan's sharpened photos, at a made-up address with their revision in it. MapLibre files a photo without its
+        // ?r=, so photos seen before a rebuild stayed up to 30 days (alex 2026-12-22, Niseko: a summer patch in the winter photos).
         return BaseStyles.o(
+            "far", BaseStyles.o("type", "raster", "tileSize", 256, "maxzoom", 9, "bounds", BaseStyles.a(122.8, 24, 146.5, 45.8), "tiles", BaseStyles.a(esri)),
             "esri", BaseStyles.o("type", "raster", "tileSize", 256, "maxzoom", 12, "attribution", credit, "tiles", BaseStyles.a(esri)),
             "wide", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 3, "maxzoom", 10, "bounds", canada, "tiles", at("wide"), "attribution", CREDIT),
             "winter", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 6, "maxzoom", 14, "bounds", BaseStyles.a(-141, 24, 146.5, 70), "tiles", at("w")),
-            "sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 0, "maxzoom", 15, "bounds", BaseStyles.a(-141.1, 24, 146.5, 70), "tiles", at("s"))   // Canada and Japan's ski mountains (R2, 2026-12-12), the same box as "winter": a tile in no list gets the tiny "not found" (NONE)
+            "sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 0, "maxzoom", 15, "bounds", canada, "tiles", at("s")),
+            "sharpjp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 0, "maxzoom", 15, "bounds", BaseStyles.a(122.8, 24, 146.5, 45.8), "tiles", at(JAPAN_SHARP))   // Canada and Japan's ski mountains (R2, 2026-12-12), the same box as "winter": a tile in no list gets the tiny "not found" (NONE)
         );
     }
     static JSONArray layers() {
-        JSONArray out = BaseStyles.a(BaseStyles.o("id", "background", "type", "background", "paint", BaseStyles.o("background-color", "#e8ebee")));
+        JSONArray out = BaseStyles.a(BaseStyles.o("id", "background", "type", "background", "paint", BaseStyles.o("background-color", "#e8ebee")),
+            BaseStyles.o("id", "far", "type", "raster", "source", "far", "minzoom", 8.5, "paint", BaseStyles.o("raster-fade-duration", 0)));
         for (String id : new String[] { "esri", "wide", "winter" }) out.put(BaseStyles.o("id", id, "type", "raster", "source", id));
-        out.put(BaseStyles.o("id", "sharp", "type", "raster", "source", "sharp", "minzoom", 9.5));
+        for (String id : new String[] { "sharp", "sharpjp" }) out.put(BaseStyles.o("id", id, "type", "raster", "source", id, "minzoom", 9.5));
         return out;
     }
     private static JSONArray at(String kind) { return BaseStyles.a("https://" + HOST + "/" + kind + "/{z}/{x}/{y}"); }
@@ -361,7 +371,7 @@ final class WinterTiles {
 
     private String real(String kind, int z, int x, int y) {
         int bx = z >= 11 ? x >> (z - 11) : 0, by = z >= 11 ? y >> (z - 11) : 0, sq = bx * 4096 + by;
-        switch (kind) {
+        switch (JAPAN_SHARP.equals(kind) ? "s" : kind) {
             case "wide": {   // wideSite in map3d.js
                 int k = z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3;
                 return "https://trailfinder-wide-" + k + ".pages.dev/trail-finder-wide/" + z + "/" + x + "/" + y + ".webp";

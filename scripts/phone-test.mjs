@@ -5079,6 +5079,23 @@ async function sharpListsCheck() {
   const hd = await readFile(join(root, "winter-hd.js"), "utf8");
   const revs = [rev(m, /SHARP_REV\s*=\s*"(\?r=\d+)"/), rev(hd, /\.webp(\?r=\d+)`/), rev(t, /sharpRev = "(\?r=\d+)"/), rev(a, /SHARP_REV = "(\?r=\d+)"/)];
   if (!revs[0] || revs.some((r) => r !== revs[0])) problems.push(`SHARP_REV differs: web ${revs[0]}, close-ups (winter-hd.js) ${revs[1]}, iPhone ${revs[2]}, Android ${revs[3]}`);
+  // An area saved before the rebuild keeps its sharpened photos with no signal: sw.js finds the copy under an earlier ?r=.
+  try {
+    const src = await readFile(join(root, "sw.js"), "utf8"), i = src.indexOf("async function orOlder"), body = src.slice(i, src.indexOf("\n}\n", src.indexOf("async function olderPhoto")) + 2);
+    const find = i < 0 ? null : new Function("offMatch", "F", body + "; return orOlder;")(async (u) => (/r=2$/.test(u) ? "saved" : null), null);
+    if (!find || (await find("https://a/1/2/3.webp?r=4", Promise.reject(new Error("no signal")))) !== "saved" || (await find("https://a/1/2/3.webp?r=4", new Promise(() => {}))) !== "saved" /* a signal that hangs */ || (await find("https://a/1/2/3.webp?r=4", Promise.resolve("new"))) !== "new" || src.split("orOlder(").length < 4) throw new Error("not found");
+  } catch (e) { problems.push(`sw.js: with no signal, an area saved before SHARP_REV went up loses its sharpened photos (${e.message})`); }
+  // Japan's rebuilt photos replace the ones a phone kept (alex 2026-12-22, Niseko: a summer patch in the winter photos;
+  // MapLibre files photos without the ?r=, so the made-up address carries the revision). Never by marking the whole store old
+  // (invalidateAmbientCache): nothing kept would show with no signal then, and it rewrites up to 500 MB at the app's start.
+  const files = async (d, e) => (await Promise.all((await readdir(join(root, d))).filter((f) => f.endsWith(e)).map((f) => readFile(join(root, d, f), "utf8")))).join("\n").replace(/(^|\s)\/\/.*$/gm, "");
+  const ios = await files(APP_DIRS.ios, ".swift"), and = await files(APP_DIRS.android, ".java");
+  if (!/"sharpjp": \[[^\n]*at\(japanSharp\)/.test(ios) || !/japanSharp = "sj" \+ sharpRev/.test(ios) || !/case "s", Self\.japanSharp:/.test(ios)) problems.push("iPhone: Japan's rebuilt sharpened photos (a new SHARP_REV) don't replace the ones the phone kept");
+  if (!/"sharpjp", BaseStyles[^\n]*at\(JAPAN_SHARP\)/.test(and) || !/JAPAN_SHARP = "sj" \+ SHARP_REV/.test(and) || !/switch \(JAPAN_SHARP\.equals\(kind\) \? "s" : kind\)/.test(and)) problems.push("Android: Japan's rebuilt sharpened photos (a new SHARP_REV) don't replace the ones the phone kept");
+  for (const [n, t] of [["iPhone", ios], ["Android", and]]) if (/invalidateAmbientCache/.test(t)) problems.push(`${n}: every kept map picture marked old (none would show with no signal)`);
+  if (!/drop\.push\(m\[1\] \+ r\)/.test(await readFile(join(root, "offline.js"), "utf8"))) problems.push("offline.js: deleting an area leaves its sharpened photos saved under an earlier ?r= on the phone");
+  if (!/keepIt = Self\.photo\(url\)/.test(await readFile(join(root, APP_DIRS.ios, "PhotoKeep.swift"), "utf8"))) problems.push("iPhone: photos.trailfinderapp.ca photos keep the site's own 30 days");
+  if (!/if \(!photo\(r\.url\(\)\) \|\|/.test(await readFile(join(root, APP_DIRS.android, "TileRewriter.java"), "utf8"))) problems.push("Android: photos.trailfinderapp.ca photos keep the site's own 30 days");
   for (const [n, s] of [["web", m], ["iPhone", t], ["Android", a]]) {
     if (!/data\/sharp-r2\.json/.test(s)) problems.push(`${n}: doesn't read data/sharp-r2.json`);
     if (!/photos\.trailfinderapp\.ca\/trail-finder-winter2\//.test(s)) problems.push(`${n}: no R2 address for sharpened squares`);
@@ -5850,6 +5867,36 @@ async function storeNoPauseCheck() {
   results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: leaving the app never waits on the map store${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// alex, 2026-12-23, iPhone recordings: "3D opens blank" (MTB) and "Map load slowly" (Skiing, a jump to Niseko: white ground
+// for 8-10 s). 1. MapLibre's store was opened with the first map, and every picture waited 3-8 s behind it: it is opened as
+// the app starts. 2. A 3D tap under the page was answered after 2.5 s whatever was drawn, so the page hid its flat map over a
+// blank one: it waits for some ground, 8.5 s at most. 3. Far-out photos lie under the close ones (Winter in Japan, where no
+// far-view Winter photos do it, and Satellite), hidden with the others when there is no signal. iPhone and Android alike.
+async function groundSoonCheck() {
+  const problems = [], at = (dir, f) => readFile(join(root, dir, f), "utf8").then((t) => t.replace(/(^|\s)\/\/.*$/gm, ""), () => ""), I = APP_DIRS.ios, A = APP_DIRS.android;
+  const [ip, iw, ib, io, ap, as, aw, ab, ao] = await Promise.all([at(I, "TrailMapPlugin.swift"), at(I, "WinterTiles.swift"), at(I, "NativeBaseStyles.swift"), at(I, "NativeOffline.swift"),
+    at(A, "TrailMapPlugin.java"), at(A, "TrailMapScreen.java"), at(A, "WinterTiles.java"), at(A, "BaseStyles.java"), at(A, "NativeOffline.java")]);
+  const load = (t, re) => (t.match(re) || [""])[0];
+  if (!/MapMemory\.setUp\(\)/.test(load(ip, /override public func load\(\)[\s\S]*?\n    \}/))) problems.push("iPhone: the map store is opened with the first map again, not as the app starts (TrailMapPlugin.swift load)");
+  if (!/MapMemory\.setUp\(ctx\)/.test(load(ap, /public void load\(\)[\s\S]*?\n    \}/))) problems.push("Android: the map store is opened with the first map again, not as the app starts (TrailMapPlugin.java load)");
+  if (/2\.5\) \{ show\(nil\) \}/.test(ip) || !/\(under && \(NetworkKind[^\n]*"online"[^\n]*\? 8\.5 : 2\.5\)/.test(ip) || !/!s\.groundIn, CACurrentMediaTime\(\) < limit else \{ show\(nil\)/.test(ip)) problems.push("iPhone: 3D shows after 2.5 s with no ground in (TrailMapPlugin.swift open)");
+  if (/show\.accept\(null\), 2500\)/.test(ap) || !/\(under && NetworkKind[^\n]*"online"[^\n]*\? 8500 : 2500\)/.test(ap) || !/s\.groundIn\(\) \|\| [\w.]+\(\) >= limit\) show\.accept\(null\)/.test(ap)) problems.push("Android: 3D shows after 2.5 s with no ground in (TrailMapPlugin.java open)");
+  if (!/operation == \.endParse, let n = Self\.groundParts/.test(ip) || !/TileOperation\.EndParse \? GROUND_PARTS/.test(as)) problems.push("the pictures that have come in are no longer counted (groundIn)");
+  // Pictures of a style no longer shown (Satellite standing in until Winter's lists are in) don't count.
+  if (!/photos = \[:\][^\n]*\n\s*ground = 0/.test(ip) || !/groundIn: Bool \{[^\n]*styleReady && !\(waitWinter/.test(ip)) problems.push("iPhone: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
+  if (!/photos\.clear\(\);[^\n]*\n\s*ground = 0;/.test(as) || !/groundIn\(\) \{[^\n]*styleOk\(\)/.test(as)) problems.push("Android: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
+  const far = (name, src, layers, close) => {
+    const z = +((src.match(/"?far"?\]?[:,]? ?=? ?(?:\[|(?:BaseStyles\.)?o\()"type"[:,] "raster"[^\n]*?"maxzoom"[:,] (\d+)/) || [])[1] || NaN);
+    if (!(z <= 9)) problems.push(`${name}: no far-out photos under the close ones, or too many of them (zoom ${z || "none"}, 9 at most)`);
+    const a = layers.search(/"id"[:,] "far"/), b = layers.search(close);
+    if (a < 0 || b < 0 || a > b) problems.push(`${name}: the far-out photos aren't under the close ones`);
+  };
+  far("iPhone Winter", iw, iw, /\+ \["esri", "wide"/); far("Android Winter", aw, aw, /\{ "esri", "wide"/);
+  far("iPhone Satellite", ib, ib, /"id": "sat"/); far("Android Satellite", ab, ab, /"id", "sat"/);
+  for (const [n, t] of [["iPhone", io], ["Android", ao]]) if (!/"base", "far", "esri"/.test(t)) problems.push(`${n}: with no signal the far-out photos are still asked for (NativeOffline)`);
+  results.push({ sport: "app", step: "Native 3D never opens on blank ground", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: native 3D never opens on blank ground${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // alex's iPhone, build 348, 2026-12-14 9:31 AM PT (and 12-13 8:31 PM): Skiing native 3D froze and iOS closed the app
 // (scene-update watchdog), main thread in MapLibre's TilePyramid::update, in the loop that looks through all of a layer's
 // tiles for a stand-in. MapLibre runs it on every frame for each raster tile that isn't drawn, and a tile that came back
@@ -5929,12 +5976,15 @@ async function emptyTileCheck() {
   {
     const at = (dir, f) => readFile(join(root, dir, f), "utf8").catch(() => ""), I = APP_DIRS.ios, A = APP_DIRS.android;
     const [wi, bi, wa, ba] = await Promise.all([at(I, "WinterTiles.swift"), at(I, "NativeBaseStyles.swift"), at(A, "WinterTiles.java"), at(A, "BaseStyles.java")]);
-    if (!/"sharp": \["type": "raster", "tileSize": 256, "minzoom": 0,/.test(wi) || !/"source": id, "minzoom": 9\.5\]/.test(wi)) problems.push("iPhone: the sharpened photos ask for small squares to the horizon again (WinterTiles.swift, sharp minzoom)");
-    if (!/"sharp", BaseStyles\.o\("type", "raster", "tileSize", 256, "minzoom", 0,/.test(wa) || !/"source", "sharp", "minzoom", 9\.5\)/.test(wa)) problems.push("Android: the sharpened photos ask for small squares to the horizon again (WinterTiles.java, sharp minzoom)");
+    if (!/"sharp": \["type": "raster", "tileSize": 256, "minzoom": 0,/.test(wi) || !/"source": id, "minzoom": 9\.5\]/.test(wi) || !/"sharpjp": \["type": "raster", "tileSize": 256, "minzoom": 0,/.test(wi)) problems.push("iPhone: the sharpened photos ask for small squares to the horizon again (WinterTiles.swift, sharp minzoom)");
+    if (!/"sharp", BaseStyles\.o\("type", "raster", "tileSize", 256, "minzoom", 0,/.test(wa) || !/\{ "sharp", "sharpjp" \}\) out\.put\([^\n]*"minzoom", 9\.5\)/.test(wa) || !/"sharpjp", BaseStyles\.o\("type", "raster", "tileSize", 256, "minzoom", 0,/.test(wa)) problems.push("Android: the sharpened photos ask for small squares to the horizon again (WinterTiles.java, sharp minzoom)");
     if (!/sources\["back"\] = \["type": "raster", "tileSize": 256, "minzoom": 0,/.test(bi) || !/"source": "back", "minzoom": max\(0,/.test(bi)) problems.push("iPhone: Satellite's backup photos ask for small squares to the horizon again (NativeBaseStyles.swift, back minzoom)");
     if (!/sources\.put\("back", o\("type", "raster", "tileSize", 256, "minzoom", 0,/.test(ba) || !/"source", "back", "minzoom", Math\.max\(0,/.test(ba)) problems.push("Android: Satellite's backup photos ask for small squares to the horizon again (BaseStyles.java, back minzoom)");
   }
-  if (!/map\.prefetchesTiles = false/.test(plug) || !/setPrefetchZoomDelta\(0\)/.test(scr)) problems.push("3D holds MapLibre's prefetched squares again (iPhone prefetchesTiles, Android setPrefetchZoomDelta): the search goes through all of them");
+  // Rough ground first (heights and photos 4 zoom levels out). Off from 2026-12-16 against the freeze above, which our engine
+  // has fixed since (enginePinCheck); without it, squares lay at sea level until their heights came: striped walls and blank
+  // ground (alex's iPhone, 2026-12-22 9:25 PM, Skiing 3D at Blackcomb).
+  if (!/map\.prefetchesTiles = true/.test(plug) || !/setPrefetchZoomDelta\(4\)/.test(scr)) problems.push("3D no longer loads rough ground first (iPhone prefetchesTiles, Android setPrefetchZoomDelta): striped walls and blank ground while the close squares come");
   results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: a missing map picture is a see-through tile, never "not found"${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -9184,6 +9234,7 @@ await folderMapToggleCheck().catch((e) => results.push({ sport: "app", step: "A 
 await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await alertsBoxCheck().catch((e) => results.push({ sport: "app", step: "Notifications: each sport counts its own, a new trail opens in Mountain biking", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await groundSoonCheck().catch((e) => results.push({ sport: "app", step: "Native 3D never opens on blank ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await storeNoPauseCheck().catch((e) => results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await enginePinCheck().catch((e) => results.push({ sport: "app", step: "Both apps use our map engine with the Skiing 3D freeze fix", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await emptyTileCheck().catch((e) => results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

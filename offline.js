@@ -946,6 +946,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     const keep = new Set([...(await Promise.all(rest.map(urlsOf))).flat(), ...hunts]);
     const cache = await store();
     const drop = (await urlsOf(a)).filter((u) => !keep.has(u));
+    // Sharpened photos saved before a rebuild sit under an earlier ?r= (SHARP_REV in map3d.js).
+    for (const u of drop.slice()) { const m = /^(.+\.webp\?r=)(\d+)$/.exec(u); for (let r = m ? +m[2] - 1 : 0; r > 0; r--) drop.push(m[1] + r); }
     await ofmSaved();
     for (let i = 0; i < drop.length; i += 50) await Promise.all(drop.slice(i, i + 50).map((u) => cache.delete(u)));
   }
