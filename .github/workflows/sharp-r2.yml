@@ -151,9 +151,6 @@ jobs:
         run: |
           SCENES=$PWD/more.json FILL=$PWD/fill.json MAXPASS=${{ github.event.inputs.region == 'japan' && '40' || '0' }} WORKERS=${{ github.event.inputs.workers || '4' }} SR_THREADS=1 python3 scripts/winter-photos/sharpen.py blocks mine.json 2>&1 | grep --line-buffered -v "it/s\]\|s/it\]\|^skip" || true
           ls blocks | grep -c png || { echo "::error::no square came out"; exit 1; }
-      - name: No holes left (Japan; the summer photo shows through them)
-        if: github.event.inputs.region == 'japan'
-        run: python3 scripts/winter-photos/sharpen.py --gaps blocks
       - name: Cut into tiles, zooms 11-15
         run: |
           mkdir -p w2 site/trail-finder-winter2
@@ -179,6 +176,9 @@ jobs:
               --exclude "*.json" --content-type image/webp --cache-control "public, max-age=2592000" && break
             [ $try = 3 ] && exit 1; sleep 30
           done
+      - name: No square missing and no holes left (Japan; the summer photo shows through them)   # last: the good squares are kept
+        if: github.event.inputs.region == 'japan'
+        run: python3 scripts/winter-photos/sharpen.py --gaps blocks mine.json
 
   put:
     if: ${{ github.event.inputs.from_run }}
@@ -191,6 +191,7 @@ jobs:
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: new-photos-*
@@ -198,6 +199,13 @@ jobs:
           merge-multiple: true
           run-id: ${{ github.event.inputs.from_run }}
           github-token: ${{ github.token }}
+      - name: Every square is there
+        run: |
+          python3 - <<'EOF'
+          import json, os, sys
+          gone = [b for b in json.load(open("scripts/winter-photos/japan-gaps.json")) if not os.path.exists(f"new/11/{b[0]}/{b[1]}.webp")]
+          print(len(gone), "squares missing", gone); sys.exit(1 if gone else 0)
+          EOF
       # So they can be put back: unzip the artifact and sync it to the same folder with the upload's options below.
       - name: Copy of the photos being replaced
         run: |

@@ -1,7 +1,7 @@
 """AI-sharpened Winter photos (alex 2026-11-03, "do that" on the AI sharpening trial, then "Sea to Sky first"):
     python3 scripts/winter-photos/sharpen.py <block-dir> blocks.json        (a list of zoom-11 [x, y] blocks)
     python3 scripts/winter-photos/sharpen.py --tiles <block-dir> <site>     cuts them into <site>/15/{x}/{y}.webp + <site>/sharp.json
-    python3 scripts/winter-photos/sharpen.py --gaps <block-dir>             fails when a block still has holes
+    python3 scripts/winter-photos/sharpen.py --gaps <block-dir> blocks.json fails when a block still has holes
 
 Same cloud-free mix of last winter's Sentinel-2 passes as build.py (for each pixel the middle-brightness clear
 value), but made on the satellite's own 10 m grid with its near-infrared band too, then 4x sharpened to 2.5 m by
@@ -104,7 +104,8 @@ def composite(bx, by):
     l, t = merc(bx, by, 11); r, b = merc(bx + 1, by + 1, 11)
     ll = transform_bounds("EPSG:3857", "EPSG:4326", l, b, r, t)
     mine = [s for s in scenes if s["bbox"][0] < ll[2] and s["bbox"][2] > ll[0] and s["bbox"][1] < ll[3] and s["bbox"][3] > ll[1]]
-    if not mine: return None
+    more = [s for s in fills if s["bbox"][0] < ll[2] and s["bbox"][2] > ll[0] and s["bbox"][1] < ll[3] and s["bbox"][3] > ll[1]][:int(os.environ.get("MAXFILL", 120))]   # clearest first
+    if not mine and not more: return None
     crs = rasterio.crs.CRS.from_epsg(32600 + int(((ll[0] + ll[2]) / 2 + 180) // 6) + 1)   # the block's own UTM zone: its 10 m pixels as they are
     x0, y0, x1, y1 = transform_bounds("EPSG:3857", crs, l, b, r, t)
     x0, y0, x1, y1 = np.floor(x0 / 10) * 10 - 200, np.floor(y0 / 10) * 10 - 200, np.ceil(x1 / 10) * 10 + 200, np.ceil(y1 / 10) * 10 + 200
@@ -116,13 +117,13 @@ def composite(bx, by):
         if cap and len(passes) >= cap: break
         got = look(s, (x0, y0, x1, y1), crs, grid, w, h)
         if got and got[1].any(): passes.append(got)
-    if not passes: return None
+    if not passes and not more: return None
+    if not passes: passes.append((np.zeros((4, h, w), np.float32), *np.zeros((3, h, w), bool)))   # cloud all last winter: the winters before it draw it all
     good = np.stack([ok & ~fog for _, ok, fog, _ in passes]).any(0)
     out, n = middle(passes, [ok & ~(fog & good) for _, ok, fog, _ in passes])
     # Summits that sat in cloud all winter (Niseko Annupuri, alex's recording 2026-12-22: a green summer patch in the
     # snow): where last winter had fewer than FILL_MIN clear looks, the winters before it (FILL, scenes.py lists) join in.
     few = np.stack([ok & ~fog for _, ok, fog, _ in passes]).sum(0) < FILL_MIN
-    more = [s for s in fills if s["bbox"][0] < ll[2] and s["bbox"][2] > ll[0] and s["bbox"][1] < ll[3] and s["bbox"][3] > ll[1]][:int(os.environ.get("MAXFILL", 120))]   # clearest first
     if more and few.any():
         ring = grow(few, 8)                    # a little past the gap, to blend into the photo around it
         kept = [(half(p[:, ring]), ok[ring], fog[ring], snow[ring]) for p, ok, fog, snow in passes]
@@ -138,6 +139,7 @@ def composite(bx, by):
         mix = np.where(n > 0, np.clip(soft(grow(few, 5), 2), 0, 1), 1)[ring] * (seen > 0)
         out[:, ring] = out[:, ring] * (1 - mix) + there * mix
         n[ring] = np.maximum(n[ring], seen)
+    if not n.any(): return None
     return out, n, grid, crs, (l, b, r, t)
 
 _model = None
@@ -204,18 +206,19 @@ def tiles(src, site, quality=70):
     json.dump(sorted(have), open(listed, "w"), separators=(",", ":"))
     print(len(done), "blocks,", len(have), "listed")
 
-def gaps(src, most=0.005):
-    """Fails when a block still has holes (the green summer photo shows through them: alex, Niseko, 2026-12-22)."""
+def gaps(src, listed, most=0.005):
+    """Fails when a listed block is missing or still has holes (the green summer photo shows through them: alex, Niseko, 2026-12-22)."""
     bad = []
-    for f in sorted(os.listdir(src)):
-        if not f.endswith(".png"): continue
+    for x, y in json.load(open(listed)):
+        f = f"{x}_{y}.png"
+        if not os.path.exists(os.path.join(src, f)): bad.append(f"{x}_{y} missing"); continue
         hole = float((np.asarray(Image.open(os.path.join(src, f)).convert("RGBA").getchannel("A")) < 128).mean())
         if hole > most: bad.append(f"{f[:-4]} {hole:.1%}")
     print("holes left:", ", ".join(bad) or "none")
     sys.exit(1 if bad else 0)
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--gaps": gaps(sys.argv[2])
+    if sys.argv[1] == "--gaps": gaps(sys.argv[2], sys.argv[3])
     if sys.argv[1] == "--tiles": tiles(sys.argv[2], sys.argv[3]); sys.exit()
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
