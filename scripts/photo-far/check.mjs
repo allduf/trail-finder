@@ -38,7 +38,11 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
   let asked = 0;
   await page.route(/ws\.geoservices\.lrc\.gov\.on\.ca/, () => { asked++; });   // never answers
   const big = Buffer.alloc(5000, 1);
-  await page.route(/servicesmatriciels\.mern\.gouv\.qc\.ca/, async (r) => { await new Promise((ok) => setTimeout(ok, 1200)); return r.fulfill({ contentType: "image/jpeg", headers: cors, body: big }).catch(() => {}); });
+  let wait = 1200;
+  // New Brunswick's, made to be a server that breaks: 1 square in 4 gets "too busy" at once, the others no answer.
+  let nb = 0;
+  await page.route(/geonb\.snb\.ca/, (r) => (nb++ % 4 ? null : r.fulfill({ status: 503, headers: cors, body: "" }).catch(() => {})));
+  await page.route(/servicesmatriciels\.mern\.gouv\.qc\.ca/, async (r) => { await new Promise((ok) => setTimeout(ok, wait)); return r.fulfill({ contentType: "image/jpeg", headers: cors, body: big }).catch(() => {}); });
   try {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForFunction(() => window.tfLeaflet && document.getElementById("basemap"), null, { timeout: 30_000 });
@@ -92,15 +96,21 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
     // 20 squares at once in southern Ontario, on a server that never answers; then 20 in Quebec, on a working one that
     // takes 1.2 s a square: those must all come (they wait their turn, six at a time: that isn't the server being slow).
     await step(p, "app", "A slow province photo server never holds the satellite map back, a busy one is waited for", async () => {
-      const ask = (x, y) => page.evaluate(async ([x, y]) => {
-        const t0 = performance.now(), got = await Promise.all(Array.from({ length: 20 }, (_, i) => Promise.race([
+      const ask = (x, y, n = 20) => page.evaluate(async ([x, y, n]) => {
+        const t0 = performance.now(), got = await Promise.all(Array.from({ length: n }, (_, i) => Promise.race([
           window.tfLocalPhoto(16, x + i, y), new Promise((ok) => setTimeout(() => ok(null), 12000))])));
         return { ms: Math.round(performance.now() - t0), n: got.filter(Boolean).length };
-      }, [x, y]);
+      }, [x, y, n]);
       const on = await ask(18100, 23900), again = await ask(18130, 23900), qc = await ask(19200, 23150);
+      wait = 4000;   // the same server, now slow but answering: 30 squares would take 20 s in line
+      const line = await ask(19230, 23150, 30);
       if (!asked) throw new Error("Ontario's server was never asked: this check tests nothing");
       if (on.ms > 4000) throw new Error(`Ontario's squares waited ${on.ms} ms`);
       if (again.ms > 500) throw new Error(`the next Ontario squares still waited ${again.ms} ms`);
+      const bad = await ask(20753, 23600), rest = await ask(20785, 23600);
+      if (!nb) throw new Error("New Brunswick's server was never asked: this check tests nothing");
+      if (bad.ms > 4000 || rest.ms > 500) throw new Error(`a server that answers "too busy" held the squares ${bad.ms} ms, then ${rest.ms} ms`);
+      if (line.ms > 9000) throw new Error(`squares waited ${line.ms} ms in line for a slow server`);
       if (qc.n !== 20) throw new Error(`only ${qc.n} of 20 Quebec photos came from a working server`);
     }, 300);
     await step(p, "app", "Zoomed-out satellite: the same lift in 3D, on iPhone and Android", async () => {
@@ -108,7 +118,8 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
       const [web, m3, sw, jv] = await Promise.all(["index.html", "map3d.js", "ios-app/plugins/TrailMap/ios/Sources/TrailMap/EsriFar.swift",
         "android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/EsriFar.java"].map(read));
       // (spaces as they come: the test runs on the trimmed scripts)
-      if (!/tileBytes\s*=[\s\S]{0,400}z\s*<=\s*11\s*\?\s*farBytes\(buf\)\s*:\s*buf/.test(m3)) throw new Error("map3d.js: the 3D map's zoomed-out photos aren't lifted (tileBytes)");
+      if (!/z\s*<=\s*11\s*&&\s*!asIs\)\s*return own\.then\(farBytes\)/.test(m3)) throw new Error("map3d.js: the 3D map's zoomed-out photos aren't lifted (photoBytes)");
+      if (!/rawP\s*=\s*photoBytes\(z,\s*x,\s*y,\s*sig,\s*true\)/.test(m3)) throw new Error("map3d.js: Skiing's painted snow must read the photo as it comes: lifted trees turn white");
       const NUMS = ["14", "34", "30", "0.23", "37", "0.24", "36", "0.18"];
       for (const [n, s] of [["index.html", web], ["EsriFar.swift", sw], ["EsriFar.java", jv]]) {
         if (!s) continue;   // (the apps get theirs with their next build)

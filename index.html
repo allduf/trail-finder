@@ -2233,34 +2233,48 @@ body.sport-alt #rideMapBtn { display: none !important; }
     return esriAerial.get(key).then((d) => !!d && d[(cy - by * 32) * 32 + (cx - bx * 32)] === 1);
   };
   // A province's photo server that is slow never holds the satellite map back (Ontario's took 6 s to over 25 s to answer,
-  // 2026-12-22, and every square there waited for it): 3 s, then it's Esri's photo; 8 s once that server has shown it is
-  // working. Three late answers with none in time since: not asked again for a minute. Six at a time per server, as the
-  // browser does itself, so a square's time starts when it is really asked, not while it waits its turn.
+  // 2026-12-22, and every square there waited for it). A square gets 8 s in all, its turn in line and the download
+  // included, then it's Esri's photo. The server gets 3 s to start answering, unless it has answered well in the last
+  // minute: only that start counts against it, so a weak signal that downloads slowly isn't taken for a slow server.
+  // Three late or failed answers with no good one since: not asked again for a minute. Six at a time per server, as the
+  // browser does itself (more on New Brunswick's, which takes many at once: HTTP/2).
   const SLOW = {}, localLine = new Map();   // server -> { on: asked now, next: [waiting] }
   async function localGet(p, host, url, signal) {
     if (p.rest > Date.now()) return SLOW;
     if (!localLine.has(host)) localLine.set(host, { on: 0, next: [] });
-    const line = localLine.get(host);
-    if (line.on >= 6) await new Promise((ok) => line.next.push(ok)); else line.on++;   // (its place is handed on below)
-    const stop = new AbortController(), end = () => stop.abort(), t0 = Date.now();
-    let late = false, timer = 0;
+    const line = localLine.get(host), stop = new AbortController(), end = () => stop.abort();
+    const all = setTimeout(end, 8000);
+    let mine = false, late = false, first = 0, t0 = 0;
+    const bad = () => { if (t0 >= (p.ok || 0) && (p.late = (p.late || 0) + 1) >= 3) { p.late = 0; p.ok = 0; p.rest = Date.now() + 60000; } };
+    if (signal) { if (signal.aborted) end(); else signal.addEventListener("abort", end, { once: true }); }
     try {
+      if (line.on < (host === "geonb.snb.ca" ? 30 : 6)) { line.on++; mine = true; }
+      else mine = await new Promise((ok) => {   // its turn (true), or its time is up first (false)
+        const go = () => ok(true);
+        line.next.push(go);
+        stop.signal.addEventListener("abort", () => { const i = line.next.indexOf(go); if (i >= 0) { line.next.splice(i, 1); ok(false); } }, { once: true });
+      });
       if (signal && signal.aborted) throw new DOMException("aborted", "AbortError");
-      if (p.rest > t0) return SLOW;
-      if (signal) signal.addEventListener("abort", end, { once: true });
-      timer = setTimeout(() => { late = true; end(); }, t0 - (p.ok || 0) < 60000 ? 8000 : 3000);
-      const r = await fetch(url, { signal: stop.signal }), b = r.ok ? await r.arrayBuffer() : null;
-      p.ok = Date.now(); p.late = 0;
-      return b;
+      if (!mine || stop.signal.aborted || p.rest > Date.now()) return SLOW;
+      t0 = Date.now();
+      if (t0 - (p.ok || 0) >= 60000) first = setTimeout(end, 3000);
+      late = true;   // (until it starts to answer)
+      const r = await fetch(url, { signal: stop.signal });
+      late = false;
+      clearTimeout(first);
+      if (r.status === 429 || r.status >= 500) { bad(); return SLOW; }   // busy or broken, not "no photo here"
+      if (r.ok) { p.ok = Date.now(); p.late = 0; }
+      return r.ok ? await r.arrayBuffer() : null;
     } catch (e) {
-      if (!late || (signal && signal.aborted)) throw e;
-      if (t0 >= (p.ok || 0) && (p.late = (p.late || 0) + 1) >= 3) { p.late = 0; p.ok = 0; p.rest = Date.now() + 60000; }
+      if (!stop.signal.aborted || (signal && signal.aborted)) { late = false; throw e; }
+      if (late && Date.now() - t0 >= 2900) bad();   // (a square that had little of its 8 s left says nothing about the server)
       return SLOW;
     } finally {
-      clearTimeout(timer);
+      clearTimeout(all);
+      clearTimeout(first);
       if (signal) signal.removeEventListener("abort", end);
       const pass = () => { const go = line.next.shift(); if (go) go(); else line.on--; };
-      if (late) setTimeout(pass, 100); else pass();   // (late ones come together: all counted before another is asked)
+      if (mine) { if (late) setTimeout(pass, 100); else pass(); }   // (late ones come together: all counted before another is asked)
     }
   }
   const localNone = new Set();   // tiles that came back flat (outside the province, or open water)
@@ -2552,6 +2566,11 @@ body.sport-alt #rideMapBtn { display: none !important; }
         .then((r) => r.json()).then((j) => j.valid === false || !j.data || j.location?.left !== bx * 32 || j.location?.top !== by * 32 ? null : j.data)
         .catch(() => null));
       return this._have.get(k).then((d) => d ? d[(y - by * 32) * 32 + (x - bx * 32)] === 1 : z <= 19);
+    },
+    // A lifted zoomed-out photo is a canvas: its memory is freed as its square goes (an iPhone may keep it a long time).
+    onAdd(m) {
+      if (!this._freeFar) this.on("tileunload", this._freeFar = (e) => { const cv = e.tile.querySelector("canvas.tf-far"); if (cv) cv.width = cv.height = 0; });
+      return L.TileLayer.prototype.onAdd.call(this, m);
     },
     createTile(c, done) {
       const box = document.createElement("div"), img = document.createElement("img");

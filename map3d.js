@@ -1651,7 +1651,7 @@
   const tileBytes = (z, x, y, sig) => getBytes(ESRI(z, x, y), sig).catch((e) => {
     if (sig.aborted || summerTiles === ESRI_NOW) throw e;
     return getBytes(ESRI_NOW.replace("{z}", z).replace("{y}", y).replace("{x}", x), sig);
-  }).then((buf) => (z <= 11 ? farBytes(buf) : buf));
+  });
   // Zoomed out, Esri's photo is a much darker one: lifted to match the photo from zoom 12 (index.html, tfFarPhoto).
   const farBytes = async (buf) => {
     try {
@@ -1659,6 +1659,7 @@
       const cv = pic ? window.tfFarPhoto(pic) : null;
       if (pic) pic.close();
       const blob = cv && await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.92));
+      if (cv) cv.width = cv.height = 0;   // its memory freed now: an iPhone may keep a canvas until it runs out
       return blob ? await blob.arrayBuffer() : buf;
     } catch { return buf; }
   };
@@ -1678,7 +1679,7 @@
     }
     return haveBlocks.get(k).then((d) => d ? d[(y - by * 32) * 32 + (x - bx * 32)] === 1 : z <= 19);
   };
-  async function photoBytes(z, x, y, sig) {
+  async function photoBytes(z, x, y, sig, asIs) {   // (asIs: a zoomed-out photo as Esri sends it)
     // Quebec's and New Brunswick's own air photos where Esri has only satellite (index.html, tfLocalPhoto).
     if (z >= 15 && window.tfLocalPhoto) { const local = await window.tfLocalPhoto(z, x, y, sig).catch((e) => { if (sig.aborted) throw e; return null; }); if (local) return local; }
     // Handled at once: Esri answers "not found" for a missing tile while its tile map is still asked, and that waiting
@@ -1686,6 +1687,7 @@
     // caller still gets the failure when this tile is the one returned.
     const own = tileBytes(z, x, y, sig);
     own.catch(() => null);
+    if (z <= 11 && !asIs) return own.then(farBytes);
     if (z <= 12 || await esriHas(z, x, y)) return own;
     let d = z - 1;
     while (d > 0 && d > z - 6 && !(await esriHas(d, x >> (z - d), y >> (z - d)))) d--;
@@ -1835,7 +1837,7 @@
       // at Whistler, twice the Winter photos, in the same download line, and each was painted with snow on the page:
       // the Winter photos arrived late and the map lagged (phone tests and alex, 2026-10-27).
       if (mode === "fill" && covered(await loadWinterBlocks(), z, x, y)) return noTile();
-      const rawP = photoBytes(z, x, y, sig);
+      const rawP = photoBytes(z, x, y, sig, true);   // (not lifted: trees and water are told by how dark they are, below)
       if (mode === "live") {   // a real recent photo first (liveRecent below)
         const recent = await liveRecent(z, x, y, await rawP, sig).catch((e) => { if (sig.aborted) throw e; return null; });
         if (recent) { liveTiles++; liveSnowy++; return { data: recent }; }
