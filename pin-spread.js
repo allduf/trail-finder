@@ -34,6 +34,7 @@
     const parent = items.map((_, i) => i);
     const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
     const touch = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + gap && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + gap;
+    for (const [a, b] of items.join || []) parent[find(a)] = find(b);   // (pins put together by layout, beside a button)
     // A grid of 64 px cells: only pins in the same or next cells are compared (hundreds of pins, a few ms).
     const cell = items.cell || 64, grid = new Map(), key = (cx, cy) => cx * 100003 + cy;
     items.forEach((it, i) => {
@@ -95,9 +96,9 @@
         const ky = Math.abs(A.y - B.y) > 0.5 ? ((A.h + B.h) / 2 + gap) / Math.abs(A.y - B.y) : Infinity;
         zoom = Math.max(zoom, Math.log2(Math.min(kx, ky)));
       }
-      groups.push({ x: sx / m.length, y: sy / m.length, n: m.length, members: m, zoom });
+      groups.push({ x: sx / m.length, y: sy / m.length, n: m.length, members: m, all: m, zoom });
     }
-    return { moves: out, groups };
+    return { moves: out, groups, comps: [...comps.values()] };
   }
   window.tfPinClusters = clusters;
   // A ring of n pins around a spot, the first at the top (when they can't come apart by zooming).
@@ -247,66 +248,62 @@
   }
   // Where each pin goes: items as for clusters; fan: the groups opened in a ring (by sig), sig(members) names a group.
   // Returns want[i] (null, { shift: { dx, dy }, near } or { hide }) and the groups' pins to show ({ g, sig }).
-  // items.avoid: the map's own buttons ({ x, y, w, h }, middle and size; buttons() below). A pin or count pin that would sit
-  // under one goes just beside it (alex 2026-12-23, iPhone native 3D in Fishing at Squamish: a pin half under Key), unless
-  // that's further than NUDGE. Its new place then counts as its spot, so it never lands on another pin.
-  const NUDGE = 56;
+  // items.avoid: the map's own buttons ({ x, y, w, h, left }, middle and size; buttons() below). A pin, a pair, a count pin or
+  // an open ring that would sit under one goes just beside it, all of it together (alex 2026-12-23, iPhone native 3D in
+  // Fishing at Squamish: a pin half under Key). One that would then touch another pin joins it, as any two that touch.
+  const NUDGE = 80;   // never further than this from its spot
   function layout(items, fan, sig) {
     const avoid = items.avoid || [];
-    if (!avoid.length) return arrange(items, fan, sig);
-    const own = items.map((it) => ({ x: it.x, y: it.y }));
-    // (the pin as it's drawn, without native 3D's extra room: that room would push it past NUDGE)
-    const rx = items.room || 1, ry = items.roomY || rx;
-    // How far a pin's box moves to clear the buttons: towards the middle of the screen, or up; [0, 0] when it's clear.
-    const off = (b) => {
-      for (const a of avoid) {
-        const inX = (a.w + b.w) / 2 + 4 - Math.abs(b.x - a.x), inY = (a.h + b.h) / 2 + 4 - Math.abs(b.y - a.y);
-        if (inX <= 0 || inY <= 0) continue;
-        const up = b.y - (a.y - (a.h + b.h) / 2 - 4), side = a.left ? a.x + (a.w + b.w) / 2 + 4 - b.x : b.x - (a.x - (a.w + b.w) / 2 - 4);
-        return up <= side ? [0, -up] : [a.left ? side : -side, 0];
-      }
-      return null;
-    };
-    let r;
-    for (let round = 0; ; round++) {
-      r = arrange(items, fan, sig);
-      if (round === 6) break;
-      const push = new Map();
-      items.forEach((it, i) => {
-        const w = r.want[i];
-        if (w && w.hide) return;
-        const s = w && w.shift, d = off({ x: it.x + (s ? s.dx : 0), y: it.y + (s ? s.dy : 0), w: it.w / rx, h: it.h / ry });
-        if (d) push.set(i, d);
+    items.join = [];
+    let r = arrange(items, fan, sig);
+    if (!avoid.length) return r;
+    // (against the buttons a pin is as big as it's drawn, without native 3D's extra room)
+    const rx = items.room || 1, ry = items.roomY || rx, G = 4;
+    for (let round = 0; round < 6; round++) {
+      const units = r.comps.map((m) => {
+        const s = r.shown.find((q) => q.g.all === m), boxes = [];
+        for (const i of m) {
+          const w = r.want[i], d = (w && w.shift) || { dx: 0, dy: 0 };
+          if (!(w && w.hide)) boxes.push({ x: items[i].x + d.dx, y: items[i].y + d.dy, w: items[i].w, h: items[i].h });
+        }
+        if (s) { const k = GROUP * (items.drawn ? items.drawn(s.g.y) : 1); boxes.push({ x: s.g.x, y: s.g.y, w: k * rx, h: k * ry }); }
+        // How far it goes: up, or towards the middle of the screen, whichever is nearer.
+        let up = 0, side = 0, left = false;
+        for (const a of avoid) for (const b of boxes) {
+          const w = (a.w + b.w / rx) / 2 + G, h = (a.h + b.h / ry) / 2 + G;
+          if (Math.abs(b.x - a.x) >= w || Math.abs(b.y - a.y) >= h) continue;
+          up = Math.max(up, b.y - a.y + h); side = Math.max(side, a.left ? a.x + w - b.x : b.x - a.x + w); left = a.left;
+        }
+        const d = !up || Math.min(up, side) > NUDGE ? null : up <= side ? [0, -up] : [left ? side : -side, 0];
+        if (d) for (const b of boxes) { b.x += d[0]; b.y += d[1]; }
+        return { m, s, d, boxes };
       });
-      for (const { g } of r.shown) {
-        const k = GROUP * (items.drawn ? items.drawn(g.y) : 1), d = off({ x: g.x, y: g.y, w: k, h: k });
-        if (d) for (const i of g.members) push.set(i, d);
+      const moved = units.filter((u) => u.d), join = [];
+      if (!moved.length) return r;
+      const touch = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + GAP && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + GAP;
+      if (round < 5) for (const u of moved) for (const v of units) if (v !== u && u.boxes.some((a) => v.boxes.some((b) => touch(a, b)))) join.push([u.m[0], v.m[0]]);
+      if (join.length) { items.join.push(...join); r = arrange(items, fan, sig); continue; }
+      for (const { m, s, d } of moved) {
+        for (const i of m) {
+          const w = r.want[i], q = (w && w.shift) || { dx: 0, dy: 0 };
+          if (!(w && w.hide)) r.want[i] = { ...(w || {}), shift: { dx: q.dx + d[0], dy: q.dy + d[1] } };
+        }
+        if (s) { s.g.x += d[0]; s.g.y += d[1]; }
       }
-      let any = false;
-      for (const [i, d] of push) {
-        const it = items[i], x = it.x + d[0], y = it.y + d[1];
-        if (Math.hypot(x - own[i].x, y - own[i].y) > NUDGE + 0.5) continue;
-        it.x = x; it.y = y; any = true;
-      }
-      if (!any) break;
+      return r;
     }
-    items.forEach((it, i) => {
-      const dx = it.x - own[i].x, dy = it.y - own[i].y, w = r.want[i];
-      it.x = own[i].x; it.y = own[i].y;
-      if ((!dx && !dy) || (w && w.hide)) return;
-      const s = (w && w.shift) || { dx: 0, dy: 0 };
-      r.want[i] = { ...(w || {}), shift: { dx: s.dx + dx, dy: s.dy + dy } };
-    });
     return r;
   }
   // The buttons that float over the map's ground, on the box of the map given: Key (each sport's own) and My location. (The
   // row at the top is left out: a pin there would have to go too far from its spot.)
-  const BUTTONS = "details.legend > summary, .fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn, .map-tools #locate";
+  const BUTTONS = "details.legend > summary, .fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn, .map-tools #locate";   // (My location: on a computer it's in the row at the top)
   function buttons(box) {
     const out = [];
     for (const el of document.querySelectorAll(BUTTONS)) {
       const r = (el.closest("details:not([open])") || el).getBoundingClientRect();
-      if (!r.width || r.top + r.height / 2 < innerHeight / 2 || getComputedStyle(el).visibility === "hidden") continue;
+      if (!r.width) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden" || (el.id === "locate" && cs.position !== "fixed")) continue;
       const x = (r.left + r.right) / 2 - box.left;
       out.push({ x, y: (r.top + r.bottom) / 2 - box.top, w: r.width, h: r.height, left: x < box.width / 2 });
     }
@@ -314,7 +311,7 @@
   }
   window.tfPinButtons = buttons;
   function arrange(items, fan, sig) {
-    const { moves, groups } = clusters(items), want = items.map(() => null), shown = [];
+    const { moves, groups, comps } = clusters(items), want = items.map(() => null), shown = [];
     items.forEach((it, i) => { const m = moves[i]; if (m && m.g == null) want[i] = { shift: m, near: true }; });
     for (const g of groups) {
       const key = sig(g.members);
@@ -343,7 +340,7 @@
         if (Math.abs(a.x - b.x) < TAP && Math.abs(a.y - b.y) < TAP) { want[i] = { near: true }; break; }
       }
     });
-    return { want, shown };
+    return { want, shown, comps };
   }
   window.tfPinLayout = layout;
   // The group's pin (the count), its html.
@@ -433,6 +430,9 @@
     churn();
     if (e.type === "layeradd" && !l._tfMoveOn) { l._tfMoveOn = true; l.on("move", soon); }   // a pin moved in place (setLatLng)
   });
+  // Key and My location ride on the phone's sheet, and Key goes up as it opens: pins beside them follow once they've settled.
+  document.addEventListener("transitionend", (e) => { if (e.propertyName === "bottom" && e.target.matches && e.target.matches(".leaflet-bottom, #locate")) soon(); });
+  document.addEventListener("toggle", (e) => { if (e.target.matches && e.target.matches("details.legend")) soon(); }, true);
   // A sport picked or a Layers switch (panes shown or hidden with no layer change).
   ["tf:sport", "tf:ski-layers"].forEach((ev) => window.addEventListener(ev, soon));
 
