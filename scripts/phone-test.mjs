@@ -8797,11 +8797,12 @@ async function japanDayCheck() {
   const p = await phone(PHONE), { page } = p;
   let note = "";
   try {
-    let wx = "on";
+    let wx = "on", asked = 0;
     await page.exposeFunction("__wx", (m) => { wx = m; });
     await page.route(/api\.open-meteo\.com\/v1\/forecast/, async (r) => {
       if (wx === "off") return r.abort();
       if (wx === "slow") await wait(3500);
+      if (wx === "mixed" && /past_days=2/.test(r.request().url())) await wait(asked++ % 2 ? 1400 : 3000);
       return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: wxThreeModels(r.request().url()) }).catch(() => {});
     });
     await page.route(/jma\.go\.jp/, (r) => r.abort());
@@ -8816,11 +8817,22 @@ async function japanDayCheck() {
     const card = () => page.evaluate(() => { const e = [...document.querySelectorAll(".tdy")].find((x) => x.getBoundingClientRect().width); return e ? e.innerText.replace(/\s+/g, " ") : ""; });
     await page.evaluate(() => window.tfTodaySport.open("ski"));
     await page.waitForFunction(() => /New snow, last 24 h/i.test((document.querySelector(".tdy.open") || {}).innerText || ""), null, { timeout: 20_000 }).catch(() => bad.push("the Today card didn't fill at Niseko"));
+    // (a minute and a half later: what was read in the last minute is still the latest)
+    const later = () => page.evaluate(() => { const d = Date.now; Date.now = () => d() + 90000; });
+    await later();
     wx = "off";
     await page.evaluate(() => window.tfTodaySport.fill("ski"));
     await wait(3000);
     const t = await card();
     if (!/Saved forecast, read \w+ \d+/.test(t) || !/New snow, last 24 h/i.test(t)) bad.push(`the Today card with no signal: "${t.slice(0, 140)}"`);
+    // A weak signal, one of the card's two reads late: the card kept reloading, 9 reads in 20 s (review 2026-12-23).
+    await later();
+    wx = "mixed";
+    await page.evaluate(() => { window.tfTodaySport.fill("ski"); });
+    await wait(9000);
+    const w = await card();
+    if (asked > 2 || /Saved forecast|Checking/.test(w)) bad.push(`the Today card on a weak signal: ${asked} reads (2 expected), "${w.slice(0, 80)}"`);
+    wx = "off";
     await page.evaluate(() => { const f = document.getElementById("skFind"); f.focus(); f.value = "moiwa"; f.dispatchEvent(new Event("input", { bubbles: true })); });
     await page.waitForFunction(() => /Niseko Moiwa/.test(document.getElementById("skPlaces").innerText), null, { timeout: 10_000 }).catch(() => {});
     await wait(800);

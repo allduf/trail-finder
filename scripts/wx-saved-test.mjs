@@ -37,6 +37,13 @@ export async function wxSavedProbe() {
   await window.__wx("off");
   const again = came ? await get(url("42.862", "140.690"), S) : {};
   say(!came || (again.check && !again.check.saved), "weak signal: the card drew the kept forecast again, not the new one");
+  // The phone's storage hanging (review 2026-12-23): the card still gets the new answer, or its error.
+  await window.__wx("slow");
+  const ga = IDBIndex.prototype.getAll;
+  IDBIndex.prototype.getAll = () => ({});
+  const hung = await Promise.race([get(url("42.90", "140.75"), S), wait(6000)]);
+  IDBIndex.prototype.getAll = ga;
+  say(hung && hung.daily, "with the phone's storage hanging, the card waits forever");
   await window.__wx("on");
   return bad;
 }

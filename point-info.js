@@ -195,7 +195,7 @@
       // Open-Meteo corrects for the ground's height at the point itself (its 90 m terrain), so the card doesn't wait
       // for a height of its own.
       const showWx = () => weather(lat, lon, opts.ele).then((w) => {
-        if (ok()) part("wx").innerHTML = weatherHtml(w, { ele: opts.ele != null ? opts.ele : w.elevation }) || "";
+        if (ok()) part("wx").innerHTML = weatherHtml(w, { ele: opts.ele != null ? opts.ele : w.check && w.check.saved && w.check.saved.km >= 1 ? null : w.elevation }) || "";
         if (window.tfWx && window.tfWx.whenLate) window.tfWx.whenLate(w, () => { if (ok()) showWx().catch(() => {}); });
       });
       jobs.push(showWx()

@@ -56,11 +56,14 @@
   // "i think user will mostly save on wifi": 300 MB recommended (about a 35 km square at full detail), and Bigger up
   // to twice that (BIG_MAX).
   const BUDGET = 300e6, BIG_MAX = 2 * BUDGET;
-  const DEM_KB = (z) => (z >= 15 ? 80 : 100);
+  // In Japan a height tile is about 125 KB at every zoom and a map tile 50 (Niseko, 2026-12-23: finer height data).
+  const inJp = (b) => b[0] > 24 && b[2] < 46.5 && b[1] > 122 && b[3] < 146.5;
+  const DEM_KB = (z, jp) => (jp ? 125 : z >= 15 ? 80 : 100), MAP_KB = (jp) => (jp ? 50 : TILE_KB);
   function sizeAt(box, dz, sport, d3) {
-    let kb = countTiles(tileRanges(box, 0, MAX_Z)) * TILE_KB;
+    const jp = inJp(box);
+    let kb = countTiles(tileRanges(box, 0, MAX_Z)) * MAP_KB(jp);
     if (d3) {
-      for (const r of tileRanges(box, 6, dz)) kb += countTiles([r]) * DEM_KB(r.z);
+      for (const r of tileRanges(box, 6, dz)) kb += countTiles([r]) * DEM_KB(r.z, jp);
       if (sport === "ski") kb += countTiles(tileRanges(box, 11, 14)) * 7 + (dz >= 15 ? countTiles(tileRanges(box, 15, 15)) * 5 : 0);
     }
     return kb * 1e3;
@@ -120,9 +123,7 @@
       hunt: parts.find((p) => p.layers) || null, d3: d, back: (parts.find((p) => p.back) || {}).back || 0, backHi: (parts.find((p) => p.back) || {}).hi || 0 };
   }
   // Rough sizes for the estimate: one tile of each kind.
-  // In Japan both are about 125 KB (Niseko, 2026-12-23: Japan's finer height data) and a map tile 50.
-  const inJp = (b) => b[0] > 24 && b[2] < 46.5 && b[1] > 122 && b[3] < 146.5;
-  const tileKB = (u, jp) => (/mapterhorn/.test(u) ? (jp ? 125 : /mapterhorn\.com\/15\//.test(u) ? 80 : 100) : /trailfinder-sharp/.test(u) ? 5 : /elevation-tiles/.test(u) ? 60 : /trail-finder-winter/.test(u) ? 7 : /photos\.trailfinderapp\.ca/.test(u) ? 8 : 30);
+  const tileKB = (u, jp) => (/mapterhorn/.test(u) ? DEM_KB(/mapterhorn\.com\/15\//.test(u) ? 15 : 14, jp) : /trailfinder-sharp/.test(u) ? 5 : /elevation-tiles/.test(u) ? 60 : /trail-finder-winter/.test(u) ? 7 : /photos\.trailfinderapp\.ca/.test(u) ? 8 : 30);
   const baseNow = () => (document.getElementById("basemap") || {}).value || "";
   const D3_KEY = "tf-offline-3d";
   const want3d = () => { try { return localStorage.getItem(D3_KEY) !== "0"; } catch { return true; } };
@@ -305,8 +306,9 @@
   }
 
   // data file URL -> bytes, from a HEAD request. The live site sends them compressed, with no size: those counted as 0, so
-  // a Niseko area said about 26 MB and saved 50 (Japan trip rehearsal 2026-12-23). Such a file counts as the average one.
-  const DATA_B = 430e3, sizeOf = new Map();
+  // a Niseko area said about 26 MB and saved 50 (Japan trip rehearsal 2026-12-23). Such a file counts as the average one
+  // (Whistler 44 files, 15.2 MB; Niseko 34, 11.8; Tremblant 31, 13.8).
+  const DATA_B = 380e3, sizeOf = new Map();
   const headSize = (u) => {
     if (!sizeOf.has(u)) sizeOf.set(u, fetch(u, { method: "HEAD" }).then((r) => (r.ok ? +r.headers.get("content-length") || DATA_B : 0)).catch(() => 0));
     return sizeOf.get(u);
@@ -333,8 +335,8 @@
       hunt: ` Hunting: zones, seasons and draws${x.hunt && x.hunt.label.length ? ` and ${x.hunt.label.join(", ")}` : " (turn on a hunting layer to save it too)"}.`,
       fish: " Fishing: the waters, fish, rules, stocking, launches and hidden spots, and the terrain for Route to a spot.",
       moto: " Moto: gas, camping, hot springs and ferries." }[sport] || "";
-    est.textContent = `About ${mb(tiles * (jp ? 50 : TILE_KB) * 1e3 + data + more)}: ${tiles.toLocaleString()} map tiles` +
-      (zones.length ? ` plus ${sport === "mtb" ? "trails and forest roads" : "trails, roads and tracks"} for ${zones.map((z) => z.name).join(", ")}.` : kind ? "." : ". This area is outside the trail data region, so only the map is saved.") + kind +
+    est.textContent = `About ${mb(tiles * MAP_KB(jp) * 1e3 + data + more)}: ${tiles.toLocaleString()} map tiles` +
+      (zones.length ? ` plus ${sport === "mtb" ? "trails and forest roads" : "trails, roads and tracks"} for ${zones.map((z) => z.name).join(", ")}.` : sport === "ski" ? "." : kind ? ". This area is outside the trail data region, so trails and roads aren't saved." : ". This area is outside the trail data region, so only the map is saved.") + kind +
       (d ? ` 3D: ${d.heights.toLocaleString()} terrain tiles${d.photos ? ` and ${d.photos.toLocaleString()} winter photos` : ""} (about ${mb(d.tiles.reduce((n, u) => n + tileKB(u, jp), 0) * 1e3)}), ${dz >= 15 ? "full detail" : `bigger than recommended, so less detail: ${lessDetail(dz, sport)}`}.` : "") +
       (x.back ? ` Satellite: ${x.back.toLocaleString()} of our own summer photos for no signal (${x.back * 8e3 < 1e6 ? "under 1 MB" : "about " + mb(x.back * 8e3)}).` : "") +
       (navigator.onLine ? "" : " You're offline: connect to save it.");

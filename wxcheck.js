@@ -472,15 +472,15 @@
   // With no signal at Niseko the maps, lifts and avalanche card all worked and there was no weather at all, though the
   // same cards had read it an hour before. A card that says how old its forecast is (noteHtml does) asks with
   // { saved: true }: its answer is kept here for each place (never sent anywhere), and when a new one can't be read, or
-  // takes over 2 seconds, the kept one shows with the time it was read. Kept 3 days at most, for a spot within 5 km and
-  // at about the same height, and only while it still covers today. Route planning, avalanche weather signs and alarms
+  // takes over 2 seconds, the kept one shows with the time it was read. Kept 3 days at most, for a spot within 5 km at
+  // about the same height (3 km where the call gives no height: the card then says the kept one's height), and only while it still covers today. Route planning, avalanche weather signs and alarms
   // never ask for it: they need today's own answer.
-  const KEEP_MS = 3 * 86400000, KEEP_MAX = 80, KEEP_KM = 5, KEEP_ELE = 150, SLOW_MS = 2000;
+  const KEEP_MS = 3 * 86400000, KEEP_MAX = 80, KEEP_KM = 5, KEEP_KM_NOELE = 3, KEEP_ELE = 150, SLOW_MS = 2000;
   let dbP = null;
   const db = () => dbP || (dbP = new Promise((ok, no) => {
     const r = indexedDB.open("tf-wx", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("last", { keyPath: "k" }).createIndex("shape", "shape");
-    r.onsuccess = () => ok(r.result);
+    r.onsuccess = () => { const d = r.result; d.onclose = () => { dbP = null; }; d.onversionchange = () => { d.close(); dbP = null; }; ok(d); };
     r.onerror = () => no(r.error);
   }).catch((e) => { dbP = null; throw e; }));
   // What a call asks for, without where: { shape, places: [{ lat, lon, ele }] }.
@@ -522,7 +522,7 @@
     }
     const H = w.hourly, C = w.current;
     if (C) {
-      const h = H && Array.isArray(H.time) ? H.time.indexOf(day(now).slice(0, 13) + ":00") : -1;
+      const h = H && Array.isArray(H.time) ? H.time.findLastIndex((t) => t <= day(now).slice(0, 16)) : -1;
       if (h < 0) return null;
       for (const k of Object.keys(C)) C[k] = k === "time" ? H.time[h] : k === "interval" ? C[k] : Array.isArray(H[k]) ? H[k][h] : null;
     }
@@ -536,28 +536,31 @@
     const out = places.map((p) => {
       // The nearest one, an older one only when it's clearly nearer (6 hours count as 1 km).
       const best = rows.filter((x) => now - x.at < KEEP_MS && (x.ele == null) === (p.ele == null) && (p.ele == null || Math.abs(x.ele - p.ele) <= KEEP_ELE))
-        .map((x) => ({ x, km: kmBetween(p, x) })).filter((x) => x.km <= KEEP_KM)
+        .map((x) => ({ x, km: kmBetween(p, x) })).filter((x) => x.km <= (p.ele == null ? KEEP_KM_NOELE : KEEP_KM))
         .sort((a, b) => a.km + (now - a.x.at) / 21600000 - b.km - (now - b.x.at) / 21600000)[0];
       const w = best && agedTo(JSON.parse(best.x.j), best.x.at, now);
-      if (w) w.check.saved = { at: best.x.at, km: best.km };
+      if (w) w.check.saved = { at: best.x.at, km: best.km, ele: p.ele == null && Number.isFinite(w.elevation) ? w.elevation : null };
       return w || null;
     });
     return out[0] ? (places.length > 1 ? out : out[0]) : null;
   }
-  const justRead = new Map();   // url -> { at, j }: a card drawing itself again when a slow answer came in doesn't ask twice
+  // url -> { at, j }, for a minute: a card draws itself again when a slow answer comes in, and what it had just read (its
+  // other calls too) isn't asked for again. Without it, two calls near 2 s took turns being late and the card kept reloading.
+  const justRead = new Map(), READ_MS = 60000;
+  const freshen = () => { for (const [u, x] of justRead) if (!(Math.abs(Date.now() - x.at) < READ_MS)) justRead.delete(u); };
   async function getChecked(url, ms = 15000, opts) {
     if (!(opts && opts.saved)) return readChecked(url, ms);
-    const had = justRead.get(url);
-    justRead.delete(url);
-    if (had && Date.now() - had.at < 60000) return JSON.parse(had.j);
-    let late = false;
-    const p = readChecked(url, ms).then((j) => { if (late) justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); keepLast(url, j); return j; });
+    freshen();
+    if (justRead.has(url)) return JSON.parse(justRead.get(url).j);
+    const p = readChecked(url, ms).then((j) => { freshen(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); keepLast(url, j); return j; });
     const first = await Promise.race([p.then((j) => ({ j }), (err) => ({ err })), new Promise((ok) => setTimeout(ok, SLOW_MS, {}))]);
     if (first.j) return first.j;
-    const kept = await lastKept(url).catch(() => null);
+    // The phone's storage can hang (WebKit): a new answer that comes in meanwhile wins, and once there is none to wait
+    // for, it gets 10 seconds more (a busy phone just opened; else only an error would show).
+    const kept = await Promise.race([lastKept(url).catch(() => null), p.then((j) => ({ fresh: j }), () => new Promise((ok) => setTimeout(ok, 10000, null)))]);
+    if (kept && kept.fresh) return kept.fresh;
     if (!kept) return p;
     // late: true once the new answer came in after all (whenLate draws the card again then).
-    late = !first.err;
     const came = p.then(() => true, () => false);
     [].concat(kept).forEach((w) => { if (w) Object.defineProperty(w, "late", { value: came }); });
     return kept;
@@ -571,7 +574,8 @@
     const s = savedOf(w);
     if (!s) return "";
     const U = window.tfUnits, far = s.km >= 1 ? (U && U.imp && U.imp() ? `${(s.km / 1.609344).toFixed(1)} mi` : `${Math.round(s.km)} km`) : "";
-    return `<p class="${cls} wx-saved"><b><span>Saved forecast, read</span> ${esc(savedWhen(s.at).replace(/\.$/, ""))}.</b>${far ? ` <span>For a spot about ${far} from here.</span>` : ""} <span>The latest couldn't be read: no signal, a weak one, or the weather service is busy.</span></p>`;
+    const high = far && s.ele != null ? (U && U.imp && U.imp() ? U.ele(s.ele) : `${Math.round(s.ele).toLocaleString("en-CA")} m`) : "";
+    return `<p class="${cls} wx-saved"><b><span>Saved forecast, read</span> ${esc(savedWhen(s.at).replace(/\.$/, ""))}.</b>${far ? ` <span>For a spot about ${far} from here${high ? `, at ${esc(high)}` : ""}.</span>` : ""} <span>The latest couldn't be read: no signal, a weak one, or the weather service is busy.</span></p>`;
   }
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
