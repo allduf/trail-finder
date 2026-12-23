@@ -136,7 +136,6 @@
     "One way up (Mont-Bellevue, Sherbrooke)": "À sens unique en montée (Mont-Bellevue, Sherbrooke)",
     "One way down (Mont-Bellevue, Sherbrooke)": "À sens unique en descente (Mont-Bellevue, Sherbrooke)",
     "A climb from the park entrance (Massif du Sud)": "Une montée depuis l'entrée du parc (Massif du Sud)",
-    "A short climb (Massif du Sud)": "Une courte montée (Massif du Sud)",
     "A descent (Massif du Sud)": "Une descente (Massif du Sud)",
     "The climbing trail onto Bighorn Ridge (Hinton)": "Le sentier de montée vers Bighorn Ridge (Hinton)",
     "A climb for advanced riders (Mont-Tremblant)": "Une montée pour cyclistes avancés (Mont-Tremblant)",
@@ -144,8 +143,7 @@
     "Mostly ridden downhill (Cranbrook Community Forest)": "Surtout roulé en descente (Cranbrook Community Forest)",
     "A descent from Stewart Creek Road (Christina Lake)": "Une descente depuis Stewart Creek Road (Christina Lake)",
     "Downhill only (Rubberhead, Salmon Arm)": "En descente seulement (Rubberhead, Salmon Arm)",
-    "One way on the map (Gorge de Coaticook)": "À sens unique sur la carte (gorge de Coaticook)",
-    "One way on the map (Forêt Hereford)": "À sens unique sur la carte (Forêt Hereford)",
+    "One way down (Forêt Hereford)": "À sens unique en descente (Forêt Hereford)",
   };
   var MH_WHO = {
     "Alberta Parks' Canmore and Area trail report": "le rapport sur les sentiers de Canmore et environs d'Alberta Parks",
@@ -192,7 +190,6 @@
     "the Kaslo area trail maps (2026)": "les cartes des sentiers de la région de Kaslo (2026)",
     "the Cranbrook Community Forest Society": "la Cranbrook Community Forest Society",
     "Christina Lake's visitor site": "le site touristique de Christina Lake",
-    "the Parc de la Gorge de Coaticook trail map (2025)": "la carte des sentiers du Parc de la Gorge de Coaticook (2025)",
     "the Forêt Hereford trail map (2025)": "la carte des sentiers de la Forêt Hereford (2025)",
     "the Rubberhead trail map (2025)": "la carte des sentiers de Rubberhead (2025)",
   };
