@@ -379,7 +379,7 @@ async function gemini(key: string, parts: unknown[], o: { schema?: unknown; sear
         if (!/thinking/i.test(await r.clone().text())) break;   // another 400: handled below
       }
     } catch (e) {
-      if (e instanceof DOMException && e.name === "TimeoutError") { slow.add(model); late = true; note(`too slow (${Math.round((Date.now() - t1) / 1000)} s)`); continue; }
+      if (e instanceof DOMException && e.name === "TimeoutError") { if (Date.now() - t1 >= PER_MODEL - 500) slow.add(model); late = true; note(`too slow (${Math.round((Date.now() - t1) / 1000)} s)`); continue; }
       note("network error " + String(e).slice(0, 80));
       continue;
     }
@@ -427,7 +427,7 @@ function quota(msg: string): string {
 // ---------- compare: the app's likely trails against what's online about them ----------
 type Trail = { name: string; area: string; kind: string; c: [number, number] | null };
 type Compare = { trails?: unknown; more?: unknown; scene?: string; description?: string; spot?: { lat?: unknown; lon?: unknown; km?: unknown; where?: unknown }; skip?: unknown;
-  woods?: unknown };
+  woods?: unknown; view?: unknown };
 type Photo = { img: string; page: string; title: string; trail: string; data: string; mime: string; from: string; at?: [number, number]; near?: boolean };
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const UA = { "user-agent": "TrailFinder/1.0 (https://allduf.github.io/trail-finder/)" };
@@ -823,7 +823,7 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
   parts.push({ text: `Which of these mountain bike trails is the rider's picture from?\n${list}\n${said}\n` +
     (web.length ? `What Google search found about them:\n${web.map((w) => `- ${w.trail}: ${w.looks} (fit ${w.fit}: ${w.why})`).join("\n")}\n`
       : `Google search wasn't available this time: use what you know about these trails too, if anything.\n`) +
-    (woods ? `The rider's picture was taken in the woods somewhere around ${spot?.where || "there"}, with no view to go by: compare the trail itself, ` +
+    (woods && body.view !== true ? `The rider's picture was taken in the woods somewhere around ${spot?.where || "there"}, with no view to go by: compare the trail itself, ` +
       `the shapes of its rocks and roots, the trees and stumps, bridges, berms and signs.\n` : "") +
     `Compare the rider's picture with each found photo. The same place means individual things line up one for one: the same rock's shape and ` +
     `cracks, the same tree, stump or log, the same bridge or sign, the same skyline from about the same spot. The same kind of rock, slope, forest ` +
@@ -851,15 +851,18 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
     ranks = (Array.isArray(o.ranks) ? o.ranks : []).filter((x) => x && typeof x.trail === "string").slice(0, 8).map((x) => {
       // The "same spot" photo counts only with its proof.
       // Pointing to another trail's photo isn't proof for this one: the photo's own label says whose it is.
-      const at = photos[Math.round(+x.photo || 0) - 1], other = !!at?.trail && norm(at.trail) !== norm(named(x.trail));
+      const at = photos[Math.round(+x.photo || 0) - 1], other = !!at?.trail && norm(named(at.trail)) !== norm(named(x.trail));
       const proof = other ? "" : proofOf(x.proof), p = proof ? at : undefined;
       return { trail: named(x.trail), fit: capped(x.fit, proof), why: String(x.why || "").slice(0, 200), proof, photo: pub(p), confirmed: p?.from === "confirmed" };
     });
     // A rider's picture of a listed trail it called the same place, with proof, counts for that trail whatever the ranks say.
     for (const x of Array.isArray(o.photos) ? o.photos : []) {
       const p = photos[Math.round(+x?.n || 0) - 1], proof = proofOf(x?.proof), c = capped(x?.close, proof);
-      const k = p?.from === "confirmed" && proof && c > 0.6 ? ranks.find((q) => norm(q.trail) === norm(p.trail)) : undefined;
-      if (k && c > k.fit) Object.assign(k, { fit: c, why: String(x?.why || "").slice(0, 200), proof, photo: null, confirmed: true });
+      const t = p?.from === "confirmed" && proof && c > 0.6 ? trails.find((q) => norm(q.name) === norm(p.trail)) : undefined;
+      if (!t) continue;
+      const k = ranks.find((q) => norm(q.trail) === norm(t.name)), up = { fit: c, why: String(x?.why || "").slice(0, 200), proof, photo: null, confirmed: true };
+      if (!k) ranks.push({ trail: t.name, ...up });
+      else if (c > k.fit) Object.assign(k, up);
     }
     other = (Array.isArray(o.other) ? o.other : []).filter((x) => x && typeof x.trail === "string").map((x) => {
       const proof = proofOf(x.proof);

@@ -22,6 +22,10 @@ on:
         description: "accuracy (the whole search) or compare (only the online check, on riders' pictures)"
         required: false
         default: "accuracy"
+      fn:
+        description: "Function to ask, to measure a test copy (empty: the live one)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -48,6 +52,7 @@ jobs:
       - name: Test photo find
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FN: ${{ github.event.inputs.fn }}
           CASES: ${{ github.event.inputs.cases || '10' }}
           GITHUB_TOKEN: ${{ github.token }}
           OWNER: allduf
@@ -69,5 +74,6 @@ jobs:
       - name: Test the online check
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FN: ${{ github.event.inputs.fn }}
           PART: ${{ matrix.part }}
         run: node scripts/photo-compare-test.mjs

@@ -44,7 +44,7 @@
   const FRESH_MS = 5 * 60e3;  // a photo and a phone fix this new: "I took it here, just now" can use where the phone is
   const STRONG = 1.05;        // a match this good in the areas looked at first doesn't need the other regions
   // The Supabase function holding supabase/functions/which-trail (the dashboard deployed it as "smooth-worker").
-const AI_FN = "smooth-worker";
+const AI_FN = (window.tfPhotoTest && window.tfPhotoTest.fn) || "smooth-worker";   // the accuracy test can ask a test copy of it
 const AI_WAIT = 45000;     // ms the AI may take before the search goes on without it
 const CMP_WAIT = 80000;    // ms the online check (Google search + photos of the likely trails) may take; the list shows meanwhile
 const CMP_FEW = 6, CMP_MAX = 8;   // riders' pictures compared in one online check: more than CMP_FEW go in two checks side by side (CMP_MAX: the function's limit)
@@ -812,8 +812,10 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     // time. In 410 test pictures to 2026-12-23 it got 9 to 16 photos at once, online ones of the wider area too, and was sure
     // of a wrong trail as often as of the right one: often the trail whose photo came next. With 5 riders' pictures alone the
     // same pictures found their trail 3 times out of 4. A trail without a picture isn't sent: the AI only guesses about it.
-    const taught = [...rows, ...more].filter((r) => ok(r) && r.taught).slice(0, 2 * CMP_MAX), only = woods ? taught.length > 0 : taught.length > 1;
-    const list = only ? taught : rows.filter(ok).slice(0, 8);
+    const taught = [...rows, ...more].filter((r) => ok(r) && r.taught).slice(0, 2 * CMP_MAX), riders = woods ? taught.length > 0 : taught.length > 1;
+    let only = riders;
+    const listed = rows.filter(ok).slice(0, 8);
+    let list = only ? taught : listed;
     more = more.filter((r) => ok(r) && !list.some((x) => F.norm(x.name) === F.norm(r.name))).slice(0, 30);
     if (aiOff || !list.length || !media || !acct || !acct.client) return;
     if (window.tfAiConsent && !window.tfAiConsent.ok()) return;   // the online check goes to Google too
@@ -825,7 +827,7 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
       out.textContent = only ? `Comparing your picture with riders' pictures of these trails… up to ${CMP_WAIT / 1000} s`
         : `Looking for photos of ${list.length > 1 ? "these trails" : "this trail"}${vp ? " and of riding around where it seems taken" : ""} to compare with yours… up to ${CMP_WAIT / 1000} s`;
       const base = { mode: "compare", images: media.jpegs, scene: seen.scene, description: $("pfCaption").value.slice(0, 800), skip: skipIds.length ? skipIds : undefined };
-      const trail = (r) => ({ name: r.name, area: r.zone, kind: r.kind, c: only ? null : r.save.c });   // c: online photos taken near it are looked for too
+      const trail = (r) => ({ name: (only && r.taught) || r.name, area: r.zone, kind: r.kind, c: only ? null : r.save.c });   // c: online photos taken near it are looked for too
       const askOne = (more) => acct.client.functions.invoke(AI_FN, { timeout: CMP_WAIT, body: { ...base, ...more } }).then(async ({ data, error }) => {
         if (!error) return data;
         let msg = "";
@@ -836,10 +838,16 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
       // woods: true asks the function for riders' pictures, one per trail. The two checks get every second trail each, so
       // both hold likely ones.
       const sets = list.length > CMP_FEW ? [0, 1].map((k) => list.filter((_, i) => i % 2 === k)) : [list];
-      const look = only ? Promise.all(sets.map((l) => askOne({ trails: l.map(trail), woods: true }))).then(joinChecks)
-        : askOne({ trails: list.map(trail), more: more.length ? more.map((r) => ({ name: r.name })) : undefined,
-          // In the woods: the area's middle and size.
-          spot: vp || (woods ? { lat: woods.c[0], lon: woods.c[1], km: woods.km, where: woods.where } : undefined), woods: woods ? true : undefined });
+      // view: the AI placed it from what's in the background, so that counts too (not only the trail itself).
+      const full = () => askOne({ trails: list.map(trail), more: more.length ? more.map((r) => ({ name: r.name })) : undefined,
+        // In the woods: the area's middle and size.
+        spot: vp || (woods ? { lat: woods.c[0], lon: woods.c[1], km: woods.km, where: woods.where } : undefined), woods: woods ? true : undefined });
+      const look = !only ? full() : Promise.all(sets.map((l) => askOne({ trails: l.map(trail), woods: true, view: woods ? undefined : true }))).then(joinChecks).then((g) => {
+        // None of those trails' pictures could be read: the check on the listed trails instead.
+        if (!g || g.ok || g.photos || !listed.length) return g;
+        only = false; list = listed;
+        return full();
+      });
       got = await Promise.race([look, new Promise((res) => setTimeout(() => { why = "too slow"; res(null); }, CMP_WAIT + 2000))]);
       if (my !== job) return;
       if (got && got.ok && !got.part) { cmp = got; cmpKey = key; }
@@ -858,11 +866,12 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     // one unofficial bridge line, an unofficial slab line, Hanging Gardens and Peak Express Traverse, each 0.7 to 1 "with proof", all wrong).
     // That stays for the trail's name in the words or a past confirmed match.
     const fitOf = new Map((got.ranks || []).map((k) => [F.norm(String(k.trail).replace(/^\s*\d+[.)]\s*/, "").replace(/\s*\(.*$/, "")), k]));
+    const fitFor = (r) => (r.taught && fitOf.get(F.norm(r.taught))) || fitOf.get(F.norm(r.name));
     const fitted = (r, k) => ({ ...r, s: r.s + 0.4 * (k.fit - 0.5) + (k.photo ? 0.1 : 0) + (k.confirmed && k.fit > 0.6 ? 0.15 : 0), web: k });
-    let next = shown.map((r) => { const k = fitOf.get(F.norm(r.name)); return k ? fitted(r, k) : r; });
+    let next = shown.map((r) => { const k = fitFor(r); return k ? fitted(r, k) : r; });
     // A trail checked from further down the list (taught, in the woods) joins it when it fits.
     for (const r of list) {
-      const k = fitOf.get(F.norm(r.name));
+      const k = fitFor(r);
       if (k && k.fit > 0.5 && !next.some((x) => F.norm(x.name) === F.norm(r.name))) next.push(fitted(r, k));
     }
     // A listed trail whose picture a rider confirmed is the same place (with proof) goes to the top, as a confirmed
@@ -923,7 +932,8 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     const src = (got.sources || []).map((w) => `<a href="${esc(w.uri)}" target="_blank" rel="noopener">${esc(w.title || "page")}</a>`).join("");
     out.innerHTML = `Checked online${got.ms ? ` (${Math.round(got.ms / 1000)} s)` : ""}: ${got.searched ? "Google search" : "no Google search" + (got.noSearch ? ` (${esc(got.noSearch)})` : "")}` +
       `${got.photos ? `, ${got.photos} photo${got.photos > 1 ? "s" : ""} compared with yours${got.area ? ` (${got.area} ${woods ? `riders' pictures from around ${woods.where}` : "from around where it seems taken"})` : ""}` : ""}.` +
-      ` ${found.length ? `Close-looking photos point to: ${esc([...new Set(found)].join(", "))}.` : vp ? "No photo from around there looked close." : ""}` +
+      ` ${found.length ? `Close-looking photos point to: ${esc([...new Set(found)].join(", "))}.` : vp && !only ? "No photo from around there looked close." : ""}` +
+      `${got.part ? " <span>Some of the trails couldn't be compared this time.</span>" : ""}` +
       (src ? `<div class="src">${src}</div>` : "") +
       // Google asks for its search suggestions to be shown wherever search results are used.
       (got.suggest ? `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" title="Google searches used" srcdoc="${esc(got.suggest)}"></iframe>` : "");
@@ -1274,8 +1284,8 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
         const d = spot.distanceTo([m.lat, m.lon]);
         if (d > R) continue;
         const g = pastGroup(m), have = hits.find((h) => keyOf(h.g) === keyOf(g)), why = "a rider confirmed a picture of it near there";
-        if (have) { if (!have.why.includes(why)) { have.s += 0.1; have.why.push(why); } have.taught = true; }
-        else hits.push({ g, s: 0.72 + 0.1 * (1 - d / R), why: [why], lm: true, taught: true });
+        if (have) { if (!have.why.includes(why)) { have.s += 0.1; have.why.push(why); } have.taught = m.trail_name; }
+        else hits.push({ g, s: 0.72 + 0.1 * (1 - d / R), why: [why], lm: true, taught: m.trail_name });
       }
       if (my !== job) return null;
     }
@@ -1299,7 +1309,7 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
       // here, and the online check gets all of them (compareOnline), not only the ones listed first (2026-10-27: Cowboy
       // Town and Glory Hole, both taught, weren't among Squamish's first 8 by looks, so their pictures were never compared).
       const pastIn = (await pastMatches()).filter((m) => typeof m.lat === "number" && b.contains([m.lat, m.lon]) && Array.isArray(m.osm_ids) && m.osm_ids.length);
-      const taught = new Set(pastIn.map((m) => F.norm(m.trail_name)));
+      const taught = new Map(pastIn.map((m) => [F.norm(m.trail_name), m.trail_name]));
       const fits = list.map((g) => {
         const has = looksOf(g), why = [], like = shows.filter((k) => has[k] && LOOKS[k].gain);
         let s = 0.5 + like.reduce((a, k) => a + LOOKS[k].gain, 0);
@@ -1315,14 +1325,14 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
             else if (top < 900) s -= 0.1;
           }
         }
-        const t = taught.has(F.norm(g.name));
+        const t = taught.get(F.norm(g.name)) || "";   // the name its pictures are saved under
         if (t) { s += 0.15; why.push("riders' pictures of it to compare"); }
         return { g, s, why, n: g.items.length, t };
       });
       // A taught trail the lists don't have as a riding trail there joins as it was taught.
       for (const m of pastIn) {
         const g = pastGroup(m);
-        if (toldIds.has(g.zone.id) && !fits.some((f) => F.norm(f.g.name) === F.norm(g.name))) fits.push({ g, s: 0.65, why: ["riders' pictures of it to compare"], n: 1, t: true });
+        if (toldIds.has(g.zone.id) && !fits.some((f) => F.norm(f.g.name) === F.norm(g.name))) fits.push({ g, s: 0.65, why: ["riders' pictures of it to compare"], n: 1, t: m.trail_name });
       }
       fits.sort((a, z) => z.s - a.s || z.n - a.n);
       for (const { g, s, why, t } of [...fits.slice(0, 40), ...fits.slice(40).filter((f) => f.t)]) {
@@ -1446,10 +1456,10 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
       // looked at as in the woods).
       askArea: !told.length && (!placed || !seenFrom) && !hits.some((h) => (h.named || h.past) && h.s >= STRONG) ? (placed ? "guess" : "none") : "",
       places: [...new Set(found.map((p) => p.label))],
-      more: more.map((h) => ({ ...rowOf(h, h.lm && !h.woods ? "landmark" : aiSeen ? "mixed" : "words"), sure: !!(h.named || h.past), conf: "Possible", taught: !!h.taught })),
+      more: more.map((h) => ({ ...rowOf(h, h.lm && !h.woods ? "landmark" : aiSeen ? "mixed" : "words"), sure: !!(h.named || h.past), conf: "Possible", taught: h.taught || "" })),
       rows: rows.map((h, i) => {
         const sure = !!(h.named || h.past), best = i === 0 && sure && h.s >= STRONG && (rows.length === 1 || rows[1].s <= h.s - 0.049);
-        return { ...rowOf(h, h.lm && !h.woods ? "landmark" : aiSeen ? "mixed" : "words"), sure, best, conf: best ? "Best match" : h.s >= top - 0.05 && h.s >= STRONG ? "Likely" : "Possible", taught: !!h.taught };
+        return { ...rowOf(h, h.lm && !h.woods ? "landmark" : aiSeen ? "mixed" : "words"), sure, best, conf: best ? "Best match" : h.s >= top - 0.05 && h.s >= STRONG ? "Likely" : "Possible", taught: h.taught || "" };
       }),
     };
   }
