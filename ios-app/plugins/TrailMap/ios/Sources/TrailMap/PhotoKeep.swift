@@ -84,8 +84,8 @@ final class PhotoKeepProtocol: URLProtocol {
             client?.urlProtocolDidFinishLoading(self)
             return
         }
-        // (photos.trailfinderapp.ca's answers otherwise pass as they come: kept as MapLibre would)
-        let keepIt = Self.mine(url)
+        // (photos.trailfinderapp.ca says 30 days: 1 day here, so rebuilt photos show)
+        let keepIt = Self.photo(url)
         var f: [String: String] = [:]
         for (k, v) in h.allHeaderFields {
             guard let k = k as? String else { continue }

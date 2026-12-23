@@ -25,9 +25,11 @@ import org.maplibre.android.style.layers.Layer;
 import org.maplibre.android.style.layers.LineLayer;
 import org.maplibre.android.style.layers.Property;
 import org.maplibre.android.style.layers.PropertyFactory;
+import org.maplibre.android.style.layers.RasterLayer;
 import org.maplibre.android.style.layers.SymbolLayer;
 import org.maplibre.android.style.sources.GeoJsonSource;
 import org.maplibre.android.style.sources.RasterDemSource;
+import org.maplibre.android.style.sources.RasterSource;
 import org.maplibre.android.style.sources.Source;
 import org.maplibre.android.style.sources.TileSet;
 import org.maplibre.android.style.sources.VectorSource;
@@ -96,7 +98,7 @@ final class NativeOffline implements NativeLayer {
         for (Source s : style.getSources()) if (s.getId().startsWith("tf-off-")) style.removeSource(s);
         // Hidden, the photos aren't asked for at all (no retries with no signal). Winter's own photos stay. The 3D
         // styles' photo layers (BaseStyles.threeD): sat and sumhi (Satellite), topo, osm (Map), esri (under Winter).
-        for (String id : new String[] { "base", "esri", "sat", "sumhi", "topo", "osm" }) {
+        for (String id : new String[] { "base", "far", "esri", "sat", "sumhi", "topo", "osm" }) {
             Layer l = style.getLayer(id);
             if (l != null) l.setProperties(PropertyFactory.visibility(off ? Property.NONE : Property.VISIBLE));
         }
@@ -136,6 +138,19 @@ final class NativeOffline implements NativeLayer {
         shade.setProperties(PropertyFactory.hillshadeExaggeration(0.35f), PropertyFactory.hillshadeShadowColor(new String[] { "#3a4a66" }),
             PropertyFactory.hillshadeHighlightColor(new String[] { "#ffffff" }), PropertyFactory.hillshadeAccentColor(Color.rgb(0x5a, 0x6a, 0x80)));
         put(style, shade, under);
+        // Japan's sharpened photos saved before they were rebuilt sit under their old address: shown under the rebuilt
+        // ones until the phone's copy is made again (OfflinePacks, dropOlder).
+        if (style.getLayer("sharpjp") != null) {
+            List<String> kinds = OfflinePacks.shared.olderSharp();
+            for (int i = 0; i < kinds.size(); i++) {
+                TileSet set = new TileSet("2.2.0", "https://" + WinterTiles.HOST + "/" + kinds.get(i) + "/{z}/{x}/{y}");
+                set.setMinZoom(0); set.setMaxZoom(15);
+                style.addSource(new RasterSource("tf-off-sharp-" + i, set, 256));
+                RasterLayer l = new RasterLayer("tf-off-sharp-" + i, "tf-off-sharp-" + i);
+                l.setMinZoom(9.5f);
+                style.addLayerBelow(l, "sharpjp");
+            }
+        }
 
         // The saved areas' edges, on top (as on the web map).
         if (areas.isEmpty()) return;

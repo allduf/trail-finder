@@ -77,7 +77,7 @@ final class TileRewriter {
             return new Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .header("Content-Type", "image/png").header("Cache-Control", "max-age=300").body(ResponseBody.create(EMPTY, PNG)).build();
         }
-        if (!mine(r.url()) || (res.code() != 200 && res.code() != 304)) return res;
+        if (!photo(r.url()) || (res.code() != 200 && res.code() != 304)) return res;
         return res.newBuilder().removeHeader("Expires").removeHeader("Cache-Control").header("Cache-Control", keepFor(r.url().host())).build();
     }
 
@@ -113,6 +113,7 @@ final class TileRewriter {
                         .header("Cache-Control", "no-cache").body(ResponseBody.create(new byte[0], null)).build();
                     r = r.newBuilder().url(u).build();
                 }
+                if (EsriFar.far(r.url())) return EsriFar.answer(chain.proceed(EsriFar.ask(r)));   // Esri's dark zoomed-out photo, lifted
                 return keep(r, chain.proceed(r));
             })
             .build());
