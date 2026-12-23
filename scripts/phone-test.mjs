@@ -1375,6 +1375,45 @@ async function sportRun(sport, dev) {
         await page.unroute("**/data/rider-heat.json*");
       }
     }, 0);
+    // Real iPhone 16 Pro, 2026-12-23: with the elevation lines on, native 3D fell to 45 frames a second on a hot phone; its
+    // some 300 line pictures were drawn again at every opening. The apps keep them now (keep: true, a day), so one drawn from
+    // poorer heights on a bad signal must bring a new version once the signal is back, and one with no heights is never kept.
+    await step(p, sport, "Elevation lines: native 3D keeps their pictures, drawn again after a bad signal", async () => {
+      const pic = await readFile(fileURLToPath(new URL("./fixtures/terrarium/12/649/1387.png", import.meta.url)));
+      let near = 404, far = 200;   // Mapterhorn's answer, and the other heights'
+      const cors = { "access-control-allow-origin": "*" };
+      const A = /tiles\.mapterhorn\.com/, B = /elevation-tiles-prod\/terrarium/;
+      const a = (r) => r.fulfill({ status: near, headers: cors, body: "" }), b = (r) => r.fulfill(far === 200 ? { status: 200, contentType: "image/png", headers: cors, body: pic } : { status: far, headers: cors, body: "" });
+      await page.route(A, a); await page.route(B, b);
+      try {
+        const paint = (z, x, y) => page.evaluate(async ([z, x, y]) => {
+          const g = window.tfGround.contours, out = { keep: g.keep };
+          try {
+            const im = await g.paint(z, x, y);
+            const cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d"); cx.drawImage(im, 0, 0);
+            out.px = cx.getImageData(0, 0, 256, 256).data.filter((v, i) => i % 4 === 3 && v).length;
+          } catch (e) { out.failed = true; }
+          return { ...out, redo: localStorage.getItem("tf-contour-redo"), ver: g.ver() };
+        }, [z, x, y]);
+        const online = () => page.evaluate(() => { window.dispatchEvent(new Event("online")); return window.tfGround.contours.ver(); });
+        const good = await paint(13, 1300, 2772);
+        if (!good.keep) throw new Error("native 3D doesn't keep the elevation lines' pictures");
+        if (good.failed || !good.px) throw new Error("no lines drawn from the heights");
+        if (good.redo) throw new Error("a picture from the best heights there are is marked to be drawn again");
+        if ((await online()) !== good.ver) throw new Error("every kept picture is drawn again though none was poor");
+        near = 503;
+        const poor = await paint(13, 1500, 2600);
+        if (poor.failed || !poor.px) throw new Error("no lines on a bad signal, though there are poorer heights");
+        if (!poor.redo) throw new Error("a picture drawn on a bad signal stays for a day");
+        if ((await online()) === poor.ver) throw new Error("signal back: the poorer pictures aren't drawn again");
+        far = 503;
+        const none = await paint(13, 1700, 2400);
+        if (!none.failed) throw new Error("a picture with no heights at all is kept, blank");
+      } finally {
+        await page.unroute(A, a); await page.unroute(B, b);
+        await page.evaluate(() => localStorage.removeItem("tf-contour-redo")).catch(() => {});
+      }
+    }, 0);
   } else {
     await step(p, sport, "Rider heatmap stays in MTB", async () => {
       const r = await page.evaluate(() => { const b = document.getElementById("riderHeatBtn"); return !!b && getComputedStyle(b).display !== "none"; });

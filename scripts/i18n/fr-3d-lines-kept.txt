@@ -1,0 +1,1 @@
+3D on phones: elevation lines you have already seen stay on the phone for a day, so they show again without being redrawn. ||| 3D sur téléphone : les courbes de niveau déjà vues restent sur le téléphone pendant une journée et s'affichent de nouveau sans être redessinées.

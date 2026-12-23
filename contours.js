@@ -28,19 +28,23 @@ function contourEngine() {
     for (let i = 0; i < e.length; i++) e[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
     return e;
   }
+  // soft: heights that came from further out because of a bad signal (not because there are none closer), said to the
+  // iPhone's and Android's own 3D map, which keeps a picture for a day (render's "ok", below).
+  const softly = (e) => { e.soft = true; return e; };
   async function load(s, x, y) {
+    let lost = false;
     const cv = new OffscreenCanvas(512, 512), cx = cv.getContext("2d", { willReadFrequently: true });
     cx.imageSmoothingEnabled = false;   // blending pixels would scramble the colour-coded heights
     if (!isMissing(s, x, y)) {
       try { cx.drawImage(await image(MAPTERHORN(s, x, y)), 0, 0, 512, 512); return heights(cv); }
-      catch (e) { if (e.status === 404 || e.status === 204) missing.add(`${s}/${x}/${y}`); }
+      catch (e) { if (e.status === 404 || e.status === 204) missing.add(`${s}/${x}/${y}`); else lost = true; }
     }
     if (s + 1 <= 15) {
       try {
         const parts = await Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([dx, dy]) => image(AWS(s + 1, 2 * x + dx, 2 * y + dy))));
         parts.forEach((b, i) => cx.drawImage(b, (i % 2) * 256, (i >> 1) * 256));
-        return heights(cv);
-      } catch {}
+        return lost ? softly(heights(cv)) : heights(cv);
+      } catch (e) { if (e.status !== 404 && e.status !== 403) lost = true; }
     }
     if (s === 0) throw new Error("no terrain");
     // Enlarge a quarter of the parent, smoothly, so the lines don't come out in steps.
@@ -52,7 +56,7 @@ function contourEngine() {
         e[j * 512 + i] = (P[v0 * 512 + u0] * (1 - fu) + P[v0 * 512 + u1] * fu) * (1 - fv) + (P[v1 * 512 + u0] * (1 - fu) + P[v1 * 512 + u1] * fu) * fv;
       }
     }
-    return e;
+    return lost || P.soft ? softly(e) : e;
   }
   const cache = new Map();
   function src(s, x, y) {
@@ -60,7 +64,7 @@ function contourEngine() {
     y = Math.min(n - 1, Math.max(0, y)); x = ((x % n) + n) % n;
     if (cache.has(key)) { const p = cache.get(key); cache.delete(key); cache.set(key, p); return p; }
     const p = load(s, x, y);
-    p.catch(() => cache.delete(key));
+    p.then((e) => { if (e.soft && cache.get(key) === p) cache.delete(key); }, () => cache.delete(key));   // asked again next time
     cache.set(key, p);
     if (cache.size > 24) cache.delete(cache.keys().next().value);
     return p;
@@ -87,7 +91,7 @@ function contourEngine() {
         G[j * 257 + i] = (at(u0, v0) * (1 - fu) + at(u0 + 1, v0) * fu) * (1 - fv) + (at(u0, v0 + 1) * (1 - fu) + at(u0 + 1, v0 + 1) * fu) * fv;
       }
     }
-    return G;
+    return Object.values(tiles).some((t) => t.soft) ? softly(G) : G;
   }
 
   // ---------- drawing ----------
@@ -101,7 +105,7 @@ function contourEngine() {
   async function draw(cv, z, x, y, look) {
     const cx = cv.getContext("2d"), S = cv.width / 256, c = LOOK[look];
     cx.clearRect(0, 0, cv.width, cv.height);
-    if (z < MIN_ZOOM) return;
+    if (z < MIN_ZOOM) return true;
     const G = await grid(z, x, y), [every, bold] = step(c.coarse ? z - 1 : z);
     const thin = new Path2D(), thick = new Path2D(), best = new Map();
     // Marching squares: for each cell, every line level between its lowest and highest corner.
@@ -153,6 +157,7 @@ function contourEngine() {
       cx.fillStyle = c.text; cx.fillText(text, 0, 0.5 * S);
       cx.restore();
     }
+    return !G.soft;
   }
   return draw;
 }
@@ -188,9 +193,10 @@ onmessage = async (e) => {
   if (m.cancel != null) { cancelled.add(m.cancel); return; }
   if (cancelled.delete(m.id)) { postMessage({ id: m.id }); return; }
   const cv = new OffscreenCanvas(m.size, m.size);
-  try { await draw(cv, m.z, m.x, m.y, m.look); } catch {}
+  let ok = null;
+  try { ok = await draw(cv, m.z, m.x, m.y, m.look); } catch {}
   if (cancelled.delete(m.id)) { postMessage({ id: m.id }); return; }
-  const bmp = cv.transferToImageBitmap(); postMessage({ id: m.id, bmp }, [bmp]);
+  const bmp = cv.transferToImageBitmap(); postMessage({ id: m.id, bmp, ok }, [bmp]);
 };`;
       const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
       workers = [0, 1].map(() => {
@@ -201,12 +207,12 @@ onmessage = async (e) => {
     }
   } catch { workers = null; }
   let localDraw = null;
-  // Draws one tile; resolves to { bmp } (an ImageBitmap); {} when cancelled.
+  // Draws one tile; resolves to { bmp, ok } (an ImageBitmap; ok: false from poorer heights on a bad signal, null with none); {} when cancelled.
   function render(z, x, y, look, size, signal) {
     if (!workers) {
       localDraw = localDraw || contourEngine();
       const cv = new OffscreenCanvas(size, size);
-      return localDraw(cv, z, x, y, look).catch(() => {}).then(() => ({ bmp: cv.transferToImageBitmap() }));
+      return localDraw(cv, z, x, y, look).catch(() => null).then((ok) => ({ bmp: cv.transferToImageBitmap(), ok }));
     }
     const id = nextId++, w = workers[id % workers.length];
     return new Promise((resolve) => {
@@ -267,10 +273,26 @@ onmessage = async (e) => {
     try { apply(); } catch { gl.once("style.load", () => { try { apply(); } catch {} }); }
   }
   window.addEventListener("tf:map3d", () => setTimeout(sync3d, 0));
-  // The iPhone's own 3D map asks for the same pictures (native-ground.js); on top of the other ground layers.
+  // The iPhone's and Android's own 3D map asks for the same pictures (native-ground.js); on top of the other ground
+  // layers. Kept a day on the phone: the heights don't change, and some 300 of them were drawn again at each opening and
+  // after zooms. On a hot real iPhone 3D ran at 45 frames a second with the lines on, 55 with them hidden (2026-12-23,
+  // Real iPhone run 51287223886).
+  // Ones drawn from poorer heights on a bad signal or none show too, and are all drawn again (a new version) once the
+  // signal is back or at the next start; one with no heights at all is asked again later.
+  const REDO = "tf-contour-redo", VER = "tf-contour-ver";   // this phone only, never the account's settings
+  const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} return null; };
+  let ver = +ls(VER) || 1;
+  const redo = () => { if (!ls(REDO) || !navigator.onLine) return false; ls(REDO, null); ls(VER, String(++ver)); return true; };
+  redo();
+  window.addEventListener("online", () => { if (redo() && shown()) window.dispatchEvent(new Event("tf:ground")); });
   (window.tfGround = window.tfGround || {}).contours = {
-    paint: (z, x, y, signal) => render(z, x, y, "3d", 256, signal).then((r) => r.bmp || null),
-    on: () => shown(), ver: () => "1", min: MIN_ZOOM + 1, max: 16, opacity: 1, z: 400, credit: ATTR.replace(/<[^>]+>/g, ""), keep: false,   // a failed drawing comes back blank: never kept
+    paint: (z, x, y, signal) => render(z, x, y, "3d", 256, signal).then((r) => {
+      if (!r.bmp) return null;
+      if (r.ok === null) { r.bmp.close(); throw new Error("no heights"); }
+      if (!r.ok) ls(REDO, "1");
+      return r.bmp;
+    }),
+    on: () => shown(), ver: () => String(ver), min: MIN_ZOOM + 1, max: 16, opacity: 1, z: 400, credit: ATTR.replace(/<[^>]+>/g, ""), keep: true,
   };
 
   // ---------- the button ----------
