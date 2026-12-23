@@ -18,6 +18,10 @@ on:
         description: "How many confirmed pictures to test"
         required: false
         default: "10"
+      size:
+        description: "compare mode: trails in each check (one or more sizes, like 5,8)"
+        required: false
+        default: "8"
       mode:
         description: "accuracy (the whole search) or compare (only the online check, on riders' pictures)"
         required: false
@@ -44,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Install the test browser
         run: |
           npm install --no-save --no-package-lock playwright@1.48.2
@@ -70,10 +74,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Test the online check
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           FN: ${{ github.event.inputs.fn }}
           PART: ${{ matrix.part }}
+          SIZE: ${{ github.event.inputs.size }}
         run: node scripts/photo-compare-test.mjs

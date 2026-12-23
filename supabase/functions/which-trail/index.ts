@@ -614,7 +614,7 @@ async function confirmed(trails: Trail[], skip: number[], spot: Spot | null, woo
       } catch { /* no rider photos */ }
     }
     type Want = { trail: string; path: string; bucket: string; at?: [number, number] };
-    const want: Want[] = [...per.entries()].flatMap(([trail, ps]) => ps.map(({ photo }) => ({ trail, path: photo, bucket: "trail-match-photos" }))).concat(extra).slice(0, woods ? 8 : 4);
+    const want: Want[] = [...per.entries()].flatMap(([trail, ps]) => ps.map(({ photo }) => ({ trail, path: photo, bucket: "trail-match-photos" }))).concat(extra).slice(0, woods ? 14 : 4);
     // Around the spot: the newest confirmed picture of each other trail there, nearest first. Out to 10 km even when the
     // AI is sure of its spot: it placed a Cream Puff picture at Signal Hill, 5 km off on the other side of Pemberton.
     if (spot) {
@@ -715,7 +715,7 @@ const proved = (v: unknown) => {
 };
 
 async function compare(body: Compare, images: string[], key: string, t0: number, reply: (s: number, b: unknown) => Response) {
-  const trails: Trail[] = (Array.isArray(body.trails) ? body.trails : []).slice(0, 8).map((t: Record<string, unknown>) => ({
+  const trails: Trail[] = (Array.isArray(body.trails) ? body.trails : []).slice(0, body.woods === true ? 14 : 8).map((t: Record<string, unknown>) => ({
     name: String(t?.name || "").slice(0, 120), area: String(t?.area || "").slice(0, 80), kind: String(t?.kind || "").slice(0, 60),
     c: Array.isArray(t?.c) && typeof t.c[0] === "number" && typeof t.c[1] === "number" ? [t.c[0], t.c[1]] as [number, number] : null,
   })).filter((t) => t.name);
@@ -795,7 +795,7 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
   const pics = found.filter((f): f is NonNullable<typeof f> => !!f && (!!f.trail || f.from === "area"));
   // Each kind gets its share of the photos the AI looks at.
   const cands = [...pics.filter((f) => f.from === "web").slice(0, 5), ...near.flat().slice(0, 4), ...pics.filter((f) => f.from === "area").slice(0, 4), ...around];
-  const photos: Photo[] = (await mine).slice(0, woods ? 10 : 6);
+  const photos: Photo[] = (await mine).slice(0, woods ? 14 : 6);
   const seenImg = new Set<string>();
   for (const c of cands) { if (seenImg.has(c.img)) continue; seenImg.add(c.img); }
   const loaded = await Promise.all([...seenImg].slice(0, 20).map(async (u) => ({ u, p: await picture(u) })));
@@ -848,7 +848,7 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
   const proofOf = (v: unknown) => (proved(v) ? String(v).trim().slice(0, 200) : "");
   if (!("error" in f) && f.text) {
     const o = json(f.text) || {};
-    ranks = (Array.isArray(o.ranks) ? o.ranks : []).filter((x) => x && typeof x.trail === "string").slice(0, 8).map((x) => {
+    ranks = (Array.isArray(o.ranks) ? o.ranks : []).filter((x) => x && typeof x.trail === "string").slice(0, 14).map((x) => {
       // The "same spot" photo counts only with its proof.
       // Pointing to another trail's photo isn't proof for this one: the photo's own label says whose it is.
       const at = photos[Math.round(+x.photo || 0) - 1], other = !!at?.trail && norm(named(at.trail)) !== norm(named(x.trail));

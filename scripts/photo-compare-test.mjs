@@ -1,12 +1,12 @@
 // How well the online check of photo find (the which-trail function's "compare") picks the right trail out of riders'
 // pictures (run by the "Photo find accuracy" workflow with mode "compare"; needs SUPABASE_SECRET_KEY). The accuracy test
 // runs the whole search; this asks only the check, so a change to what it's given can be measured on its own.
-// Each test picture is compared with one other rider's picture of each trail around it, nearest first: "with" the right
+// Each test picture is compared with one other rider's picture of each trail around it, the nearest ones: "with" the right
 // trail among them (only when another picture of it exists), and "without" it (any sure answer is wrong).
 // Measured 2026-12-23: with 5 trails and nothing but riders' pictures the right one won 15 of 18 times; the app was sending
 // up to 14 photos at once, online ones too, and got about half.
 // Prints match ids and scores only (this repository is public).
-// Optional: SIZE (trails a call, 8 at most, default "5,8"), PART ("1/2": a share of the pictures, as each address gets 20 checks a day).
+// Optional: SIZE (trails a call, 14 at most, default "5,8"), PART ("1/2": a share of the pictures, as each address gets 20 checks a day).
 const URL_ = process.env.SUPABASE_URL || "https://fohdmserpbkurcvcrbbb.supabase.co", KEY = process.env.SUPABASE_SECRET_KEY;
 if (!KEY) { console.log("No SUPABASE_SECRET_KEY secret: nothing to test."); process.exit(0); }
 const FN = process.env.FN || "smooth-worker";
@@ -28,7 +28,7 @@ for (const [n, c] of mine.entries()) {
   const refs = [];
   for (const r of rows) if (!skip.includes(r.id) && km(r, c) < 25 && !refs.some((x) => x.trail_name === r.trail_name)) refs.push(r);
   const me = refs.find((r) => r.trail_name === c.trail_name), others = refs.filter((r) => r !== me).sort((a, b) => km(a, c) - km(b, c));
-  const tries = SIZES.flatMap((k) => [me && ["with " + k, [...others.slice(0, k - 1), me]], ["without " + k, others.slice(0, k)]]).filter((t) => t && t[1].length > 1);
+  const tries = SIZES.flatMap((k) => [me && ["with " + k, others.slice(0, k - 1).toSpliced(c.id % k, 0, me)], ["without " + k, others.slice(0, k)]]).filter((t) => t && t[1].length > 1);
   const picture = Buffer.from(await (await get("/storage/v1/object/trail-match-photos/" + c.photo.split("/").map(encodeURIComponent).join("/"))).arrayBuffer()).toString("base64");
   for (const [name, list] of tries) {
     const r = await fetch(`${URL_}/functions/v1/${FN}`, { method: "POST", headers: { ...headers, "content-type": "application/json", origin: "http://localhost" },
