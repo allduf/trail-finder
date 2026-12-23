@@ -39,6 +39,8 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
   await page.route(/ws\.geoservices\.lrc\.gov\.on\.ca/, () => { asked++; });   // never answers
   let big = Buffer.alloc(5000, 1);
   let wait = 1200, qcAsked = 0, qcSent = 0;
+  let since = 0, log = [];   // when each square of the map was asked for and answered, for the message if one is missing
+  const note = (r, what) => { if (since) log.push(`${((Date.now() - since) / 1000).toFixed(1)}s ${r.request().url().match(/(\d+\/\d+)\.jpg/)[1]} ${what}`); };
   // New Brunswick's, made to be a server that breaks: half its squares get "too busy" at once, the others no answer.
   let nb = 0;
   await page.route(/geonb\.snb\.ca/, (r) => {
@@ -46,9 +48,9 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
     if (k < 3) return r.fulfill([{ status: 503, body: "" }, { status: 503, headers: cors, body: "" }, { contentType: "image/jpeg", headers: cors, body: '{"error":{"code":500}}' }][k]).catch(() => {});
   });
   await page.route(/servicesmatriciels\.mern\.gouv\.qc\.ca/, async (r) => {
-    qcAsked++;
+    qcAsked++; note(r, "asked");
     await new Promise((ok) => setTimeout(ok, wait));
-    return r.fulfill({ contentType: "image/jpeg", headers: cors, body: big }).then(() => { qcSent++; }, () => {});
+    return r.fulfill({ contentType: "image/jpeg", headers: cors, body: big }).then(() => { qcSent++; note(r, "sent"); }, () => note(r, "gone"));
   });
   try {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -118,7 +120,7 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
       // First let the made-up server finish with the squares just given up on: Safari's engine may keep their connections
       // until then, and the map's squares would wait behind them (a real server's are dropped at once).
       await new Promise((ok) => setTimeout(ok, 4500));
-      qcAsked = qcSent = 0;
+      qcAsked = qcSent = 0; since = Date.now();
       wait = 4000;   // (12 squares, six at a time: the last ones come after their 8 s)
       big = Buffer.from(await page.evaluate(() => {
         const cv = document.createElement("canvas"); cv.width = cv.height = 256;
@@ -134,7 +136,13 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
       await page.evaluate(() => { window.tfLeaflet.setView([46.6, -73.2], 16, { animate: false }); const b = document.getElementById("basemap"); b.value = "sat"; b.dispatchEvent(new Event("change")); });
       let had = { all: 0, sharp: 0 };
       for (let i = 0; i < 80 && !(had.all >= 8 && had.sharp === had.all); i++) { await new Promise((ok) => setTimeout(ok, 500)); had = await shown(); }
-      if (!(had.all >= 8 && had.sharp === had.all)) throw new Error(`only ${had.sharp} of ${had.all} squares got their sharp photo in the end (asked ${qcAsked}, sent ${qcSent}; before, on their own: ${qc.n} of 20, ${line.n} of 30; map at zoom ${await page.evaluate(() => window.tfLeaflet.getZoom())})`);
+      if (!(had.all >= 8 && had.sharp === had.all)) console.log("DETAIL", big.length, JSON.stringify(await page.evaluate(async () => {
+        const b = await window.tfLocalPhoto(16, 19300, 23150).catch((e) => String(e)), out = { ask: b && (b.byteLength || b) };
+        if (b && b.byteLength) { const i = new Image(); i.src = URL.createObjectURL(new Blob([b], { type: "image/jpeg" })); out.decode = await i.decode().then(() => i.naturalWidth, (e) => String(e)); }
+        out.boxes = [...document.querySelectorAll(".leaflet-tile-loaded")].filter((x) => x.querySelector("img")).map((x) => [...x.children].map((k) => k.tagName + " " + (k.src || "").slice(0, 90) + " " + k.naturalWidth));
+        return out;
+      })), log.join(", "));
+      if (!(had.all >= 8 && had.sharp === had.all)) throw new Error(`only ${had.sharp} of ${had.all} squares got their sharp photo in the end (asked ${qcAsked}, sent ${qcSent}; before, on their own: ${qc.n} of 20, ${line.n} of 30; picture ${big.length} bytes; map at zoom ${await page.evaluate(() => window.tfLeaflet.getZoom())}; ${log.join(", ")})`);
       const bad = await ask(20753, 23600), rest = await ask(20785, 23600);
       if (!nb) throw new Error("New Brunswick's server was never asked: this check tests nothing");
       if (bad.ms > 6000 || rest.ms > 1500) throw new Error(`a server that answers "too busy" held the squares ${bad.ms} ms, then ${rest.ms} ms`);
