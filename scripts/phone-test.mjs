@@ -5084,6 +5084,8 @@ async function skyCheck() {
   if (web && (!ios.includes(`blend = ${web[3]} `) || !cpp.includes(`blend = ${web[3]},`))) problems.push("the 3D sky fades over another height than the website's");
   if (!/if threeD \{[^}]*SkyLayer\.add\(to: style\)/.test(await readFile(join(root, APP_DIRS.ios, "TrailMapPlugin.swift"), "utf8"))) problems.push("iPhone: the 3D map draws no sky");
   if (!/if \(threeD\) NativeAirCable\.addSky\(style\);/.test(await readFile(join(root, APP_DIRS.android, "TrailMapScreen.java"), "utf8"))) problems.push("Android: the 3D map draws no sky");
+  // On every base map: over the style's background layer, whatever its name (the page's own Map and Topo call it "bg").
+  if (!/layers\.first\(where: \{ \$0 is MLNBackgroundStyleLayer \}\)/.test(ios) || !/instanceof BackgroundLayer\) \{ ground = l\.getId\(\)/.test(await readFile(join(root, APP_DIRS.android, "NativeAirCable.java"), "utf8"))) problems.push("the 3D sky is missing on the base maps whose background has another name (Map, Topo)");
   results.push({ sport: "app", step: "The 3D sky is the same blue on web, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: the 3D sky is the same blue on web, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -5100,7 +5102,7 @@ async function sharpListsCheck() {
   try {
     const src = await readFile(join(root, "sw.js"), "utf8"), i = src.indexOf("async function orOlder"), body = src.slice(i, src.indexOf("\n}\n", src.indexOf("async function olderPhoto")) + 2);
     const find = i < 0 ? null : new Function("offMatch", "F", body + "; return orOlder;")(async (u) => (/r=2$/.test(u) ? "saved" : null), null);
-    if (!find || (await find("https://a/1/2/3.webp?r=4", Promise.reject(new Error("no signal")))) !== "saved" || (await find("https://a/1/2/3.webp?r=4", new Promise(() => {}))) !== "saved" /* a signal that hangs */ || (await find("https://a/1/2/3.webp?r=4", Promise.resolve("new"))) !== "new" || src.split("orOlder(").length < 4
+    if (!find || (await find("https://a/1/2/3.webp?r=4", Promise.reject(new Error("no signal")))) !== "saved" || (await find("https://a/1/2/3.webp?r=4", new Promise(() => {}))) !== "saved" /* a signal that hangs */ || (await find("https://a/1/2/3.webp?r=4", Promise.resolve("new"))) !== "new" || !/orOlder\(req\.url, fetch\(req\), req\)/.test(src) || !/orOlder\(url, get\(\), req\)/.test(src)
       || (await find("https://a/1/2/3.webp?r=4", new Promise((ok) => setTimeout(ok, 2300, "new")), { cache: "no-cache" })) !== "new" /* saving an area: never the earlier photo under the new address */) throw new Error("not found");
   } catch (e) { problems.push(`sw.js: with no signal, an area saved before SHARP_REV went up loses its sharpened photos (${e.message})`); }
   // Japan's rebuilt photos replace the ones a phone kept (alex 2026-12-22, Niseko: a summer patch in the winter photos;
@@ -5108,13 +5110,15 @@ async function sharpListsCheck() {
   // (invalidateAmbientCache): nothing kept would show with no signal then, and it rewrites up to 500 MB at the app's start.
   const files = async (d, e) => (await Promise.all((await readdir(join(root, d))).filter((f) => f.endsWith(e)).map((f) => readFile(join(root, d, f), "utf8")))).join("\n").replace(/(^|\s)\/\/.*$/gm, "");
   const ios = await files(APP_DIRS.ios, ".swift"), and = await files(APP_DIRS.android, ".java");
-  if (!/"sharpjp": \[[^\n]*at\(japanSharp\)/.test(ios) || !/japanSharp = "sj" \+ sharpRev/.test(ios) || !/case "s", Self\.japanSharp:/.test(ios)) problems.push("iPhone: Japan's rebuilt sharpened photos (a new SHARP_REV) don't replace the ones the phone kept");
-  if (!/"sharpjp", BaseStyles[^\n]*at\(JAPAN_SHARP\)/.test(and) || !/JAPAN_SHARP = "sj" \+ SHARP_REV/.test(and) || !/switch \(JAPAN_SHARP\.equals\(kind\) \? "s" : kind\)/.test(and)) problems.push("Android: Japan's rebuilt sharpened photos (a new SHARP_REV) don't replace the ones the phone kept");
+  if (!/"sharpjp": \[[^\n]*at\(japanSharp\)/.test(ios) || !/japanSharp = "sj" \+ sharpRev/.test(ios) || !/case "s", _ where kind\.hasPrefix\("sj"\):/.test(ios)) problems.push("iPhone: Japan's rebuilt sharpened photos (a new SHARP_REV) don't replace the ones the phone kept");
+  if (!/"sharpjp", BaseStyles[^\n]*at\(JAPAN_SHARP\)/.test(and) || !/JAPAN_SHARP = "sj" \+ SHARP_REV/.test(and) || !/switch \(kind\.startsWith\("sj"\) \? "s" : kind\)/.test(and)) problems.push("Android: Japan's rebuilt sharpened photos (a new SHARP_REV) don't replace the ones the phone kept");
   if (!/fetch\(u, \{ cache: "no-cache" \}\)/.test(await readFile(join(root, "offline.js"), "utf8"))) problems.push("offline.js: saving an area on a slow signal can keep a photo from before the rebuild for good");
   // An area in Japan saved before a rebuild keeps its photos with no signal, and its copy goes only once the new one is
   // complete (review of the same change, 2026-12-23: the first version removed it first, so a lost signal left nothing).
   for (const [n, t, a, b] of [["iPhone", ios, /\.older\(\$0\.ctx\) && \$0\.pack\.state == \.complete/, /OfflinePacks\.shared\.olderSharp\(\)/], ["Android", and, /newerMain\(n, [^\n]*s\.isComplete\(\)\) \{ remove\(o\)/, /OfflinePacks\.shared\.olderSharp\(\)/]]) {
     if (!a.test(t)) problems.push(`${n}: an area's saved copy goes before the one made again is complete`);
+    // and the sync itself leaves it, with the removal run each time a copy reports
+    if (!(n === "iPhone" ? /if !same \|\| \(part == "back" && !a!\.photos\) \{/ : /if \(!same \|\| \("back"\.equals\(part\) && !a\.photos\)\) \{ remove\(o\); continue; \}/).test(t) || !/notifyQueued = false;?\s+(self\.)?dropOlder\(\)/.test(t)) problems.push(`${n}: an older saved copy is taken away by the sync, or never`);
     if (!b.test(t)) problems.push(`${n}: an area in Japan saved before the photos were rebuilt loses them with no signal`);
   }
   for (const [n, t] of [["iPhone", ios], ["Android", and]]) if (/invalidateAmbientCache/.test(t)) problems.push(`${n}: every kept map picture marked old (none would show with no signal)`);

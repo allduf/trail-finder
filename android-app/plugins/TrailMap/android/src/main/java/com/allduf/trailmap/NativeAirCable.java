@@ -4,7 +4,9 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.maplibre.android.maps.Style;
+import org.maplibre.android.style.layers.BackgroundLayer;
 import org.maplibre.android.style.layers.CustomLayer;
+import org.maplibre.android.style.layers.Layer;
 
 // Lifts hanging in the air as a real thin cable, as NativeAirCable.swift (alex 2026-12-19, his pick "Real 3D line (new
 // app build)": the raised blocks of NativeAirLifts still read as a row of boxes). The page (native-air-cable.js) sends
@@ -32,9 +34,11 @@ final class NativeAirCable implements NativeLayer {
     // The sky over the 3D map, in every sport and on every base map (air_cable.cpp Sky, as NativeSky.swift): right over the
     // background, so every name, line and pin is drawn over it.
     static void addSky(Style style) {
-        if (!loaded || style.getLayer("tf-sky") != null || style.getLayer("background") == null) return;
-        long h = sky();
-        if (h != 0) style.addLayerAbove(new CustomLayer("tf-sky", h), "background");
+        if (!loaded || style.getLayer("tf-sky") != null) return;
+        String ground = null;   // (its name differs: "background" here, "bg" in the page's own Map and Topo)
+        for (Layer l : style.getLayers()) if (l instanceof BackgroundLayer) { ground = l.getId(); break; }
+        long h = ground == null ? 0 : sky();
+        if (h != 0) style.addLayerAbove(new CustomLayer("tf-sky", h), ground);
     }
     @Override public String key() { return "aircable"; }
     @Override public void added(Style style, TrailMapScreen screen) {

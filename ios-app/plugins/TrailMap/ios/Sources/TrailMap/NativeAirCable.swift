@@ -96,6 +96,7 @@ class AirCableLayer: MLNCustomStyleLayer {   // (NativeSky.swift draws the sky w
     }
 
     private var lib: MTLLibrary?
+    private static var compiled: (dev: MTLDevice, lib: MTLLibrary)?   // (didMove runs on the main thread)
     private var made: [UInt] = []
     private weak var view: MTKView?
 
@@ -104,6 +105,7 @@ class AirCableLayer: MLNCustomStyleLayer {   // (NativeSky.swift draws the sky w
         guard let dev = res.device else { return }
         device = dev
         view = res.mtkView
+        if let kept = AirCableLayer.compiled, kept.dev === dev { lib = kept.lib; return }   // compiled once: a style loads with it at once
         let src = """
         #include <metal_stdlib>
         using namespace metal;
@@ -113,6 +115,7 @@ class AirCableLayer: MLNCustomStyleLayer {   // (NativeSky.swift draws the sky w
         fragment float4 tfCableF(R in [[stage_in]]) { return in.c; }
         """
         lib = try? dev.makeLibrary(source: src, options: nil)
+        if let lib { AirCableLayer.compiled = (dev, lib) }
     }
     override func willMove(from mapView: MLNMapView) {
         pipeline = nil; depth = nil; buffers = []; device = nil; lib = nil; made = []

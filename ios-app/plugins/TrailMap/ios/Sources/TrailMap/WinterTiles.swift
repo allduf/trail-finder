@@ -318,7 +318,7 @@ final class WinterTiles: NSObject {
             let k = z < 11 ? 0 : (bx * 31 + by) % (two ? 4 : 14)
             let site = two ? "trailfinder-w2-\(k).pages.dev/trail-finder-winter2" : "trailfinder-w1-\(k).pages.dev/trail-finder-winter"
             return URL(string: "https://\(site)/\(z)/\(x)/\(y).webp")
-        case "s", Self.japanSharp:      // sharpBase in map3d.js
+        case "s", _ where kind.hasPrefix("sj"):      // sharpBase in map3d.js ("sj4"...: Japan's, an earlier revision's too: a copy still being saved)
             guard z >= 11 && z <= 15 else { return nil }
             lock.lock(); defer { lock.unlock() }
             if sharpR2.contains(sq) { return URL(string: "https://photos.trailfinderapp.ca/trail-finder-winter2/\(z)/\(x)/\(y).webp\(Self.sharpRev)") }

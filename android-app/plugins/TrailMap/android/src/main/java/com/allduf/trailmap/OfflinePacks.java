@@ -393,9 +393,16 @@ final class OfflinePacks {
     JSObject status() {
         Map<String, long[]> by = new LinkedHashMap<>();   // id -> { expected, done, bytes, all complete (1/0), active (1/0) }
         Set<String> unknown = new HashSet<>();            // a region MapLibre hasn't reported on yet
+        // An area whose older copy is all there works with no signal while it's made again: it isn't "not ready" meanwhile.
+        Set<String> whole = new HashSet<>();
+        if (ours != null) for (Ours o : ours) {
+            OfflineRegionStatus s = statuses.get(o.region.getId());
+            if (older(o.ctx) && s != null && s.isComplete()) whole.add(o.ctx.optString("id", ""));
+        }
         if (ours != null) for (Ours o : ours) {
             String id = o.ctx.optString("id", "");
             OfflineRegionStatus s = statuses.get(o.region.getId());
+            if (whole.contains(id) && newerMain(o, id) && (s == null || !s.isComplete())) continue;
             if (s == null) { unknown.add(id); continue; }
             long[] v = by.computeIfAbsent(id, k -> new long[] { 0, 0, 0, 1, 0 });
             v[0] += Math.max(s.getRequiredResourceCount(), s.getCompletedResourceCount());

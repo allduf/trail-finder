@@ -14,7 +14,7 @@ final class SkyLayer: AirCableLayer {
     private static let haze = (full: 0.35, end: 0.7)   // the ground stops short of the horizon: pale haze over the gap, then faded out
 
     static func add(to style: MLNStyle) {
-        guard style.layer(withIdentifier: id) == nil, let ground = style.layer(withIdentifier: "background") else { return }
+        guard style.layer(withIdentifier: id) == nil, let ground = style.layers.first(where: { $0 is MLNBackgroundStyleLayer }) else { return }
         style.insertLayer(SkyLayer(identifier: id), above: ground)
     }
 

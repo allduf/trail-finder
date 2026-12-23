@@ -94,8 +94,8 @@ final class NativeOffline: NativeLayer {
         shade.hillshadeHighlightColor = NSExpression(forConstantValue: [UIColor.white])
         shade.hillshadeAccentColor = NSExpression(forConstantValue: UIColor(red: 0x5a / 255.0, green: 0x6a / 255.0, blue: 0x80 / 255.0, alpha: 1))
         put(shade)
-        // Japan's sharpened photos saved before they were rebuilt sit under their old address: shown over the other Winter
-        // photos until the phone's copy is made again (OfflinePacks, dropOlder).
+        // Japan's sharpened photos saved before they were rebuilt sit under their old address: shown under the rebuilt
+        // ones until the phone's copy is made again (OfflinePacks, dropOlder).
         if style.layer(withIdentifier: "sharpjp") != nil {
             for (i, kind) in OfflinePacks.shared.olderSharp().enumerated() {
                 let src = MLNRasterTileSource(identifier: "tf-off-sharp-\(i)", tileURLTemplates: ["https://\(WinterTiles.host)/\(kind)/{z}/{x}/{y}"],
@@ -103,7 +103,7 @@ final class NativeOffline: NativeLayer {
                 style.addSource(src)
                 let l = MLNRasterStyleLayer(identifier: "tf-off-sharp-\(i)", source: src)
                 l.minimumZoomLevel = 9.5
-                if let top = style.layer(withIdentifier: "sharpjp") { style.insertLayer(l, above: top) }
+                if let top = style.layer(withIdentifier: "sharpjp") { style.insertLayer(l, below: top) }
             }
         }
 
@@ -455,8 +455,11 @@ final class OfflinePacks: NSObject {
     func status() -> [String: Any] {
         var by: [String: (exp: UInt64, done: UInt64, bytes: UInt64, all: Bool, active: Bool)] = [:]
         var unknown: Set<String> = []   // a pack MapLibre hasn't reported on yet (just after the app starts)
+        // An area whose older copy is all there works with no signal while it's made again: it isn't "not ready" meanwhile.
+        let whole = Set(ours.filter { OfflinePacks.older($0.ctx) && $0.pack.state == .complete }.compactMap { $0.ctx["id"] as? String })
         for (p, c) in ours {
             let id = (c["id"] as? String) ?? ""
+            if whole.contains(id), (c["part"] as? String) == "main", !OfflinePacks.older(c), p.state != .complete { continue }
             if p.state == .unknown { unknown.insert(id) }
             var s = by[id] ?? (0, 0, 0, true, false)
             let g = p.progress

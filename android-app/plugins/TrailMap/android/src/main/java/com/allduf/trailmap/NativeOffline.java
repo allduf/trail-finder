@@ -138,8 +138,8 @@ final class NativeOffline implements NativeLayer {
         shade.setProperties(PropertyFactory.hillshadeExaggeration(0.35f), PropertyFactory.hillshadeShadowColor(new String[] { "#3a4a66" }),
             PropertyFactory.hillshadeHighlightColor(new String[] { "#ffffff" }), PropertyFactory.hillshadeAccentColor(Color.rgb(0x5a, 0x6a, 0x80)));
         put(style, shade, under);
-        // Japan's sharpened photos saved before they were rebuilt sit under their old address: shown over the other Winter
-        // photos until the phone's copy is made again (OfflinePacks, dropOlder).
+        // Japan's sharpened photos saved before they were rebuilt sit under their old address: shown under the rebuilt
+        // ones until the phone's copy is made again (OfflinePacks, dropOlder).
         if (style.getLayer("sharpjp") != null) {
             List<String> kinds = OfflinePacks.shared.olderSharp();
             for (int i = 0; i < kinds.size(); i++) {
@@ -148,7 +148,7 @@ final class NativeOffline implements NativeLayer {
                 style.addSource(new RasterSource("tf-off-sharp-" + i, set, 256));
                 RasterLayer l = new RasterLayer("tf-off-sharp-" + i, "tf-off-sharp-" + i);
                 l.setMinZoom(9.5f);
-                style.addLayerAbove(l, "sharpjp");
+                style.addLayerBelow(l, "sharpjp");
             }
         }
 

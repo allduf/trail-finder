@@ -371,7 +371,7 @@ final class WinterTiles {
 
     private String real(String kind, int z, int x, int y) {
         int bx = z >= 11 ? x >> (z - 11) : 0, by = z >= 11 ? y >> (z - 11) : 0, sq = bx * 4096 + by;
-        switch (JAPAN_SHARP.equals(kind) ? "s" : kind) {
+        switch (kind.startsWith("sj") ? "s" : kind) {
             case "wide": {   // wideSite in map3d.js
                 int k = z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3;
                 return "https://trailfinder-wide-" + k + ".pages.dev/trail-finder-wide/" + z + "/" + x + "/" + y + ".webp";
