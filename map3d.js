@@ -1651,7 +1651,17 @@
   const tileBytes = (z, x, y, sig) => getBytes(ESRI(z, x, y), sig).catch((e) => {
     if (sig.aborted || summerTiles === ESRI_NOW) throw e;
     return getBytes(ESRI_NOW.replace("{z}", z).replace("{y}", y).replace("{x}", x), sig);
-  });
+  }).then((buf) => (z <= 11 ? farBytes(buf) : buf));
+  // Zoomed out, Esri's photo is a much darker one: lifted to match the photo from zoom 12 (index.html, tfFarPhoto).
+  const farBytes = async (buf) => {
+    try {
+      const pic = window.tfFarPhoto && await createImageBitmap(new Blob([buf]));
+      const cv = pic ? window.tfFarPhoto(pic) : null;
+      if (pic) pic.close();
+      const blob = cv && await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.92));
+      return blob ? await blob.arrayBuffer() : buf;
+    } catch { return buf; }
+  };
   // Esri's photos stop at a different zoom in each place (19 in town, 17-18 around Garibaldi Lake), and past that
   // Esri sends a grey "Map data not yet available" picture: zoomed in, most of the 3D ground was grey there (alex
   // 2026-10-26). Esri's tile map says which tiles exist (32 x 32 at a time, like EsriDeep on the flat map), so a
