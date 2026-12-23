@@ -1,0 +1,9 @@
+# Levels and trail types of the Kootenay, Shuswap, Hinton and Quebec sources added 2026-12-23 (data/trail-info.json)
+Advanced (double blue) ||| Avancé (double bleu)
+Beginner (green) ||| Débutant (vert)
+Easy (double green) ||| Facile (double vert)
+Expert (black) ||| Expert (noir)
+Moderate/Difficult ||| Modéré/difficile
+Very difficult (double black) ||| Très difficile (double noir)
+# What's new
+Mountain biking: over 300 trails in the Kootenays, the Shuswap, Hinton and Quebec now show grades, directions and descriptions from their clubs, parks and towns. ||| Vélo de montagne : plus de 300 sentiers dans les Kootenays, le Shuswap, à Hinton et au Québec affichent maintenant les niveaux, les sens et les descriptions de leurs clubs, parcs et villes.
