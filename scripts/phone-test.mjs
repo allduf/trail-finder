@@ -494,6 +494,63 @@ async function sportRun(sport, dev) {
       if (!/Decker (Glacier|Mountain)/.test(st.list)) throw new Error(`the list lost the app's own Decker lines (input "${st.input}"): ${st.list.slice(0, 120)}`);
     }, 500);
     await page.unroute(NOM); await page.unroute(PHO);
+    // alex 2026-12-22 (recording from Squamish, "Long to load"): "Niseko" sat on "Finding Niseko..." for about 3 s and the
+    // resort never showed in the list. Japan's resorts come from the app's own list (data/jp-resorts.json): here the
+    // place services can't be reached.
+    await page.route(NOM, (r) => r.abort()); await page.route(PHO, (r) => r.abort());
+    await step(p, sport, "Ski search: Japan's resorts from the app's own list, no place service", async () => {
+      const was = await page.evaluate(() => { const c = window.tfLeaflet.getCenter(); return [c.lat, c.lng, window.tfLeaflet.getZoom()]; });
+      const list = JSON.parse(await readFile(new URL("../data/jp-resorts.json", import.meta.url), "utf8")).resorts.map((r) => r[0]);
+      const lost = ["Grand Hirafu", "Hanazono", "Niseko Village", "Annupuri", "Rusutsu Resort Ski Area", "Kiroro Resort", "Furano Ski Resort", "Asahidake", "Hakuba Happo One", "Tsugaike Kogen", "Nozawa Onsen"].filter((n) => !list.includes(n));
+      if (lost.length) throw new Error(`not in the list: ${lost.join(", ")}`);
+      const type = (q, first = /Japan/) => page.evaluate(async ([q, first]) => {
+        const want = new RegExp(first);
+        const f = document.getElementById("skFind"), t0 = performance.now();
+        f.dispatchEvent(new Event("focus")); f.value = q; f.dispatchEvent(new Event("input", { bubbles: true }));
+        const rows = () => [...document.querySelectorAll("#skPlaces button[data-i]")].map((b) => [...b.querySelectorAll("b, small")].map((x) => x.textContent).join(" | "));
+        while (!want.test(rows()[0] || "") && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 30));
+        return { ms: Math.round(performance.now() - t0), rows: rows() };
+      }, [q, first.source]);
+      await type("nis");   // the first letters also read the box's files: times are taken after it
+      for (const [q, first] of [["nisek", /Niseko \| 5 ski resorts · Japan · ([67] ?,?\d{3} km|4,?\d{3} mi)/], ["rusutsu", /Rusutsu Resort/], ["happo", /Hakuba Happo One/], ["niseko annupuri", /Annupuri/]]) {
+        const r = await type(q, first);
+        if (!first.test(r.rows[0] || "")) throw new Error(`"${q}" lists first: ${r.rows[0] || "nothing"}`);
+        if (r.ms > 2000) throw new Error(`"${q}" took ${r.ms} ms`);
+      }
+      // Search pressed: there at once, also for a resort's short name ("Furano" is Furano Ski Resort).
+      for (const [q, lat] of [["Niseko", 42.85], ["Furano", 43.33], ["Niseko Annupuri", 42.85]]) {
+        await type(q, new RegExp(q.split(" ").pop()));
+        const at = await page.evaluate(() => { document.getElementById("skFindForm").requestSubmit(); return { lat: window.tfLeaflet.getCenter().lat, msg: document.getElementById("skPlaceMsg").textContent }; });
+        if (Math.abs(at.lat - lat) > 0.2) throw new Error(`Search on "${q}" didn't go there (latitude ${at.lat.toFixed(2)}, "${at.msg}")`);
+        await page.evaluate(([a, b, z]) => { window.tfLeaflet.setView([a, b], z, { animate: false }); }, was);
+      }
+      await page.evaluate(() => window.tfPlaceSearch.clearPin());
+      // Japan's own tours stay loaded after a look there: they don't hold Search back, and no distance goes the long
+      // way round the earth ("18831 km").
+      await page.evaluate(() => { window.tfLeaflet.setView([43.33, 142.38], 12, { animate: false }); });
+      await page.waitForFunction(() => { const f = document.getElementById("skFind"); f.value = "furano"; f.dispatchEvent(new Event("input", { bubbles: true })); return /touring/.test(document.getElementById("skPlaces").textContent); }, null, { timeout: 20000, polling: 400 });
+      await page.evaluate(([a, b, z]) => { window.tfLeaflet.setView([a, b], z, { animate: false }); }, was);
+      const long = (await type("furano", /Furano/)).rows.filter((x) => +((x.match(/([\d,.]+) (km|mi)$/) || [])[1] || "0").replace(/,/g, "") > 9000);
+      if (long.length) throw new Error(`distance the long way round: ${long.join(" / ")}`);
+      const back = await page.evaluate(() => { document.getElementById("skFindForm").requestSubmit(); return window.tfLeaflet.getCenter().lng; });
+      if (back < 0) throw new Error('Search on "Furano" stays in Canada once Japan was open');
+      await page.evaluate(([a, b, z]) => { window.tfLeaflet.setView([a, b], z, { animate: false }); }, was);
+      // The places here stay first, and a word that is a town's name is never taken for a small hill in Hokkaido.
+      await type("canmore", /^Canmore/);
+      const town = await page.evaluate(() => [...document.querySelectorAll("#skPlaces button[data-i] small")].map((x) => x.textContent));
+      if (/Japan/.test(town[0]) || !town.some((t) => /Japan/.test(t))) throw new Error(`"canmore" lists ${town.join(" / ")}`);
+      for (const [q, first] of [["canmore ski", /^Canmore/], ["echo valley", /^Echo Valley Provincial Park/]]) {
+        const r = await type(q, first);
+        if (!first.test(r.rows[0] || "")) throw new Error(`"${q}" lists first: ${r.rows[0] || "nothing"}`);
+        const lon = await page.evaluate(() => { document.getElementById("skFindForm").requestSubmit(); return window.tfLeaflet.getCenter().lng; });
+        if (lon > 0) throw new Error(`Search on "${q}" went to Japan`);
+      }
+      // The 3D map's flight to Furano goes on after the flat map is put back: both end where they were, as a saved
+      // view left in Japan would open the next steps there.
+      await page.waitForFunction(() => { const g = window.tf3dGl && window.tf3dGl(); return !g || !g.isMoving(); }, null, { timeout: 10000 });
+      await page.evaluate(([a, b, z]) => { window.tfLeaflet.setView([a, b], z, { animate: false }); const g = window.tf3dGl && window.tf3dGl(); if (g) g.jumpTo({ center: [b, a], zoom: z - 1 }); }, was);
+    }, 500);
+    await page.unroute(NOM); await page.unroute(PHO);
     // 4. List distances are from the middle of the map, not from you: the lists say so.
     await step(p, sport, "Backcountry areas and heli lists say where distances are from", async () => {
       await page.evaluate(() => window.tfLoadSport && window.tfLoadSport("ski"));
@@ -633,8 +690,9 @@ async function sportRun(sport, dev) {
         }, pts);
         if (!r) throw new Error("tfSki.open or tfSki.routes missing");
         if (!/Couldn't load the heights/.test(r.elev)) throw new Error(`no failure shown in More details: ${r.elev.slice(0, 120)}`);
-        for (const [k, v] of [["stats", r.stats], ["Conditions", r.cond], ["Avalanche check", r.check]]) if (/Loading heights|Working out/.test(v) || !/Couldn't load the heights/.test(v)) throw new Error(`the card's ${k} still says: ${v.slice(0, 120)}`);
-        if (!r.retry) throw new Error("no Try again on the card");
+        for (const [k, v, re] of [["stats", r.stats, /Couldn't load the heights/], ["Conditions", r.cond, /Conditions need this route's heights/], ["Avalanche check", r.check, /The avalanche check needs this route's heights/]]) if (/Loading heights|Working out/.test(v) || !re.test(v)) throw new Error(`the card's ${k} still says: ${v.slice(0, 120)}`);
+        // The reason once: the same line stood under the stats, Conditions and Avalanche check (computer check, 2026-12-23).
+        if (r.retry !== 1) throw new Error(`Try again is on the card ${r.retry} times, not once`);
       } finally {
         await page.unroute(DEMT);
         await page.evaluate(() => { const a = window.tfSki.routes(), i = a.findIndex((x) => x.id === "wG3b12"); if (i >= 0) a.splice(i, 1); const c = document.querySelector("#skDetail .sk-x"); if (c) c.click(); });
