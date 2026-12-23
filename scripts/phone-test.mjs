@@ -7305,6 +7305,13 @@ async function appBuild(kind, desk = false) {
           await ev(() => window.Capacitor.Plugins.TrailMap.close());
           await until((n) => window.__tm.opens.length > n, n0, 5000).catch(() => {}); await wait(600);
           if (await ev(() => window.__sw.length)) throw new Error("a map that opened again with no sport picked was timed as a switch");
+          // A first try that hadn't drawn: the second try's time still counts from the tap.
+          await sport("hike"); await wait(2500);
+          await timed(() => ev(() => { const t = window.__tm, good = t.answer, op = window.Capacitor.Plugins.TrailMap.open; let n = 0; window.Capacitor.Plugins.TrailMap.open = (o) => { t.answer = n++ ? good : { under: true, drawn: false }; return op(o); }; window.__op1 = op; }));
+          n0 = await opens(); await sport("ski"); await until((n) => window.__tm.opens.length > n + 1, n0, 8000).catch(() => {}); await wait(800);
+          await ev(() => { window.Capacitor.Plugins.TrailMap.open = window.__op1; });
+          if ((await opens()) < n0 + 2) throw new Error("a map that hadn't drawn wasn't tried again");
+          if ((await ev(() => window.__sw.filter((x) => x[0] === "switch_native").length)) !== 1) throw new Error("a switch whose map drew on the second try left no time");
         } finally { await ev(() => { window.__tm.answer = null; if (window.__use0) { window.tfUse = window.__use0; window.__use0 = null; } }); }
         if (await isUnder() && /2D/.test(await b3Text())) { await tap3d(); await wait(400); }
       });

@@ -56,7 +56,9 @@
   // no "timing" mark ever comes back: that open's own answer is the switch's time (alex's iPhone 2026-12-23: 9 switches,
   // no row). pickedAt: the sport tapped, until a map took it; menuGone: when the menu over the map closed; bySwitch: the
   // open about to be asked comes from the page itself.
-  let pickedAt = 0, menuGone = 0, bySwitch = false;
+  // leftAt: when the app was last left (the wait for its return is no drawing time).
+  let pickedAt = 0, menuGone = 0, bySwitch = false, leftAt = 0;
+  document.addEventListener("visibilitychange", () => { if (document.hidden) leftAt = Date.now(); });
   // ---------- the flat map's lines rest while the native map covers it ----------
   // Hidden under (or behind) the native map, the flat map kept redrawing its trail lines as if they were on screen: in
   // Skiing 4 screen-size line canvases, after every move, none of it seen (page test, 2026-11-27). They rest as under the
@@ -845,7 +847,11 @@
     const row = (k, v) => { if (typeof v === "number" && v >= 0 && v < 60000) window.tfUse("speed", k, v); };
     const n = (k) => (typeof t[k] === "number" ? t[k] : 0);
     const line = Object.keys(SHORT).filter((k) => typeof t[k] === "number").map((k) => `${SHORT[k]} ${t[k]}`).join(" ") + ` c${n("cache")} n${n("net")} x${n("err")}`;
-    if (reopened) { if (isAdmin()) window.tfUse("view", `Native times switch opened again ${line}`, total); return; }
+    if (reopened) {
+      if (!t.late) row("switch_native", total);
+      if (isAdmin()) window.tfUse("view", `Native times switch opened again${t.late ? " late" : ""} ${line}`, total);
+      return;
+    }
     if (t.kind === "switch") {
       const tap = switchTaps.get(t.n);
       if (!tap) return;
@@ -889,7 +895,8 @@
     tipped = !flat; flatOpening = flat; underAsk = !!und; sentWaiting = false;
     const askedAt = Date.now(), seq = ++openSeq;
     // The first map of a visit is timed as an open, never as a switch. The menu over the map holds back only the one map.
-    const picked = bySwitch && seq > 1 && askedAt - pickedAt < 15000 ? (flat ? Math.max(pickedAt, menuGone) : pickedAt) : 0;
+    const tapped = bySwitch && seq > 1 && askedAt - pickedAt < 30000 ? pickedAt : 0, picked = tapped && flat ? Math.max(tapped, menuGone) : tapped;
+    const again = () => { if (!pickedAt) pickedAt = tapped; };   // not drawn, tried again: still the same switch
     bySwitch = false; pickedAt = 0; clearTimeout(switchWait); switchWait = 0;   // (a mark sent now would restart the opening map's own clock)
     // How the native map opened, in alex's own usage log only (isAdmin: the admin phone; 2026-11-27 a fully black native
     // 3D map on that iPhone that no simulator shows): an answer before 2.5 s means it had drawn the spot.
@@ -909,10 +916,11 @@
         // so seen from above (the one map) an answer that slow leaves the page's own flat map, which already shows the
         // spot (a second try, below, finds the tiles loaded). Never a blank map. 3D asked for still opens after 2.5 s
         // (the sky and the ground fill in as they come; Low power 3D test 2026-11-28: closing it there kept 3D shut).
+        if (und && !r) again();   // asked while the last map was still closing: it opens once more after that
         if (und && r && r.under && (r.drawn === false || (r.drawn === undefined && flat && Date.now() - askedAt >= 2500))) {
           // 3D tapped while the one map waited: native 3D opens once this one has closed (it answers after 2.5 s, the
           // ground filling in as it comes), as a 3D tap on the page's flat map does (tough conditions test 2026-11-28).
-          want3d = flat && tipOnOpen;
+          want3d = flat && tipOnOpen; again();
           open = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++;
           if (isAdmin() && window.tfUse) window.tfUse("view", "Native map not drawn in time · the 2D map stays", Date.now() - askedAt);
           TrailMap.close().catch(() => { want3d = false; });
@@ -924,7 +932,8 @@
           // How long the phone's own map took to draw the spot, once a visit (usage page's Speed card, alex 2026-11-29:
           // weak signal plan, to see whether a bigger saved map helps). Builds from 2026-11-28 say drawn: true.
           if (r.drawn === true) { try { window.dispatchEvent(new Event("tf:mapdrawn")); } catch {} }   // the launch screen can go (native.js)
-          if (r.drawn === true && picked && window.tfUse) { window.tfUse("speed", "switch_native", Date.now() - picked); nativeTimes(r.times || {}, Date.now() - picked, true); }
+          // 3D that opened before all was in (r.drawn missing): "late" in alex's own log only, no time to count.
+          if (picked && leftAt < tapped) nativeTimes({ ...r.times, late: r.drawn !== true }, Date.now() - picked, true);
           if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); nativeTimes(r.times, Date.now() - askedAt); }
           pageMoved();   // the page's map moved while the native one loaded
           shown = true; rest();
@@ -940,7 +949,7 @@
         if (flat && open) { flatFails++; TrailMap.close().catch(() => {}); return false; }
         shown = true; rest();
         return true;
-      }, () => { if (seq !== openSeq) return null; note(false); open = false; shown = false; rest(); forget(); flatOpening = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++; return false; });
+      }, () => { if (seq !== openSeq) return null; note(false); again(); open = false; shown = false; rest(); forget(); flatOpening = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++; return false; });
   }
   btn.addEventListener("click", () => openNative(false));
   btn3d.addEventListener("click", () => openNative(true));
@@ -1209,8 +1218,9 @@
   }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   // Back in the app: at once. Going away: after the usual pause, so a quick look at Control Center leaves it as it was.
   document.addEventListener("visibilitychange", () => (document.hidden ? syncSoon() : syncNow()));
-  // The menu closed: at the next frame too (it waited half a second after a sport picked with the menu open).
-  if (lmenu) new MutationObserver(() => { if (lmenu.hidden) { menuGone = Date.now(); syncNow(); } else syncSoon(); }).observe(lmenu, { attributes: true, attributeFilter: ["hidden"] });
+  // The menu closed: at the next frame too (it waited half a second after a sport picked with the menu open). Opened
+  // again: what comes next (a style picked) is no sport switch.
+  if (lmenu) new MutationObserver(() => { if (lmenu.hidden) { menuGone = Date.now(); syncNow(); } else { pickedAt = 0; syncSoon(); } }).observe(lmenu, { attributes: true, attributeFilter: ["hidden"] });
   let was3d = mapEl.classList.contains("is3d");   // the web 3D map closing (older builds, Android's testers)
   new MutationObserver(() => { const now = mapEl.classList.contains("is3d"); if (now !== was3d) { was3d = now; syncSoon(); } }).observe(mapEl, { attributes: true, attributeFilter: ["class"] });
   // Opening the app: the phone's map 150 ms after it says what it can draw, not 500 ms (alex 2026-12-07: "If it can be
