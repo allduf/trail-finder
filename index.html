@@ -2103,20 +2103,23 @@ body.sport-alt #rideMapBtn { display: none !important; }
   // the same with the same numbers (EsriFar.swift, EsriFar.java).
   // window.tfFarPhoto(picture) -> a canvas with the lifted picture, or null when it can't be read (then: as it came).
   const FAR_Z = 11;
+  window.tfFarPixels = (d) => {   // (red, green, blue, see-through: lifted in place)
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2], v = Math.min(1, (g - b + 14) / 34);
+      if (v <= 0) continue;
+      if (r < 130) d[i] = r + v * (30 - 0.23 * r);
+      if (g < 154) d[i + 1] = g + v * (37 - 0.24 * g);
+      if (b < 200) d[i + 2] = b + v * (36 - 0.18 * b);
+    }
+  };
   window.tfFarPhoto = (pic) => {
     try {
       const w = pic.naturalWidth || pic.width, h = pic.naturalHeight || pic.height, cv = document.createElement("canvas");
       cv.width = w; cv.height = h;
       const cx = cv.getContext("2d", { willReadFrequently: true });
       cx.drawImage(pic, 0, 0);
-      const px = cx.getImageData(0, 0, w, h), d = px.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const r = d[i], g = d[i + 1], b = d[i + 2], v = Math.min(1, (g - b + 14) / 34);
-        if (v <= 0) continue;
-        if (r < 130) d[i] = r + v * (30 - 0.23 * r);
-        if (g < 154) d[i + 1] = g + v * (37 - 0.24 * g);
-        if (b < 200) d[i + 2] = b + v * (36 - 0.18 * b);
-      }
+      const px = cx.getImageData(0, 0, w, h);
+      window.tfFarPixels(px.data);
       cx.putImageData(px, 0, 0);
       return cv;
     } catch { return null; }
@@ -2239,11 +2242,11 @@ body.sport-alt #rideMapBtn { display: none !important; }
   // Three late or failed answers with no good one since: not asked again for a minute. Six at a time per server, as the
   // browser does itself (more on New Brunswick's, which takes many at once: HTTP/2).
   const SLOW = {}, localLine = new Map();   // server -> { on: asked now, next: [waiting] }
-  async function localGet(p, host, url, signal) {
+  async function localGet(p, host, url, until, signal) {
     if (p.rest > Date.now()) return SLOW;
     if (!localLine.has(host)) localLine.set(host, { on: 0, next: [] });
     const line = localLine.get(host), stop = new AbortController(), end = () => stop.abort();
-    const all = setTimeout(end, 8000);
+    const all = setTimeout(end, until - Date.now());
     let mine = false, late = false, first = 0, t0 = 0;
     const bad = () => { if (t0 >= (p.ok || 0) && (p.late = (p.late || 0) + 1) >= 3) { p.late = 0; p.ok = 0; p.rest = Date.now() + 60000; } };
     if (signal) { if (signal.aborted) end(); else signal.addEventListener("abort", end, { once: true }); }
@@ -2262,11 +2265,14 @@ body.sport-alt #rideMapBtn { display: none !important; }
       const r = await fetch(url, { signal: stop.signal });
       late = false;
       clearTimeout(first);
-      if (r.status === 429 || r.status >= 500) { bad(); return SLOW; }   // busy or broken, not "no photo here"
-      if (r.ok) { p.ok = Date.now(); p.late = 0; }
-      return r.ok ? await r.arrayBuffer() : null;
+      const b = r.ok ? await r.arrayBuffer() : null, c = b && new Uint8Array(b)[0];
+      // Busy or broken, not "no photo here" (Ontario's sends its errors as a good answer holding a text: "{").
+      if (r.status === 429 || r.status >= 500 || c === 123 || c === 60) { bad(); return SLOW; }
+      if (b) { p.ok = Date.now(); p.late = 0; }
+      return b;
     } catch (e) {
-      if (!stop.signal.aborted || (signal && signal.aborted)) { late = false; throw e; }
+      if (signal && signal.aborted) { late = false; throw e; }
+      if (!stop.signal.aborted) { late = false; if (navigator.onLine !== false) bad(); return SLOW; }   // refused, or an error page we can't read
       if (late && Date.now() - t0 >= 2900) bad();   // (a square that had little of its 8 s left says nothing about the server)
       return SLOW;
     } finally {
@@ -2284,13 +2290,14 @@ body.sport-alt #rideMapBtn { display: none !important; }
     const srcs = LOCAL_PHOTOS.filter((p) => lat >= p.box[0] && lat <= p.box[2] && lon >= p.box[1] && lon <= p.box[3]);
     if (!srcs.length || await hasEsriAerial(z, x, y)) return null;
     let slowHost = "";
+    const until = Date.now() + 8000;   // for all its sources together
     for (const p of srcs) {
       const key = `${LOCAL_PHOTOS.indexOf(p)}/${z}/${x}/${y}`;
       if (localNone.has(key)) continue;
       const zz = Math.min(z, 21), xx = z > 21 ? x >> 1 : x, yy = z > 21 ? y >> 1 : y, url = p.url && p.url(zz, xx, yy), host = url && new URL(url).host;
       if (host && host === slowHost) continue;   // (Ontario's two sets are one server)
       try {
-        const b = p.get ? await p.get(zz, xx, yy) : await localGet(p, host, url, signal);
+        const b = p.get ? await p.get(zz, xx, yy) : await localGet(p, host, url, until, signal);
         if (b === SLOW) { slowHost = host; continue; }
         if (b && b.byteLength > 3000) return b;
         localNone.add(key);
@@ -2567,15 +2574,21 @@ body.sport-alt #rideMapBtn { display: none !important; }
         .catch(() => null));
       return this._have.get(k).then((d) => d ? d[(y - by * 32) * 32 + (x - bx * 32)] === 1 : z <= 19);
     },
-    // A lifted zoomed-out photo is a canvas: its memory is freed as its square goes (an iPhone may keep it a long time).
+    // A square that left the map: it stops asking for its province photo (its place goes to one on screen), and the
+    // canvas of a lifted zoomed-out photo is freed (an iPhone may keep it a long time).
     onAdd(m) {
-      if (!this._freeFar) this.on("tileunload", this._freeFar = (e) => { const cv = e.tile.querySelector("canvas.tf-far"); if (cv) cv.width = cv.height = 0; });
+      if (!this._left) this.on("tileunload tileabort", this._left = (e) => {
+        if (e.tile._stop) e.tile._stop.abort();
+        const cv = e.tile.querySelector("canvas.tf-far");
+        if (cv) cv.width = cv.height = 0;
+      });
       return L.TileLayer.prototype.onAdd.call(this, m);
     },
     createTile(c, done) {
       const box = document.createElement("div"), img = document.createElement("img");
       box.style.overflow = "hidden"; img.alt = ""; img.setAttribute("role", "presentation");
       box.append(img);
+      const gone = (box._stop = new AbortController()).signal;
       // Winter: counted as loaded (and so shown) only once this square's winter photo has come (winterHold above). Until
       // then the map keeps the squares it had (the zoom before): "complete" on every finished square tells Leaflet's
       // clean-up on a zoom that it is one to keep, not a download to stop (a div has no "complete" of its own).
@@ -2593,7 +2606,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
       // Zoomed out: Esri's dark photo lifted (tfFarPhoto above), in the picture's place.
       let far = false;
       const farLift = () => {
-        const cv = far && window.tfFarPhoto(img);
+        const cv = far && !gone.aborted && window.tfFarPhoto(img);
         if (!cv) return;
         cv.style.cssText = img.style.cssText;
         cv.className = "tf-far";
@@ -2621,7 +2634,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
       (async () => {
         let z = c.z, x = c.x, y = c.y;
         // A sharper provincial air photo here (tfLocalPhoto above)?
-        const local = z >= LOCAL_Z ? await window.tfLocalPhoto(z, x, y).catch(() => null) : null;
+        const local = z >= LOCAL_Z ? await window.tfLocalPhoto(z, x, y, gone).catch(() => null) : null;
+        if (gone.aborted) { clearTimeout(slow); return; }
         if (ended) return;
         if (local) {
           ended = true;

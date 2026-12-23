@@ -1653,7 +1653,8 @@
     return getBytes(ESRI_NOW.replace("{z}", z).replace("{y}", y).replace("{x}", x), sig);
   });
   // Zoomed out, Esri's photo is a much darker one: lifted to match the photo from zoom 12 (index.html, tfFarPhoto).
-  const farBytes = async (buf) => {
+  const farBytes = async (buf, sig) => {
+    if (sig && sig.aborted) return buf;
     try {
       const pic = window.tfFarPhoto && await createImageBitmap(new Blob([buf]));
       const cv = pic ? window.tfFarPhoto(pic) : null;
@@ -1687,7 +1688,7 @@
     // caller still gets the failure when this tile is the one returned.
     const own = tileBytes(z, x, y, sig);
     own.catch(() => null);
-    if (z <= 11 && !asIs) return own.then(farBytes);
+    if (z <= 11 && !asIs) return own.then((buf) => farBytes(buf, sig));
     if (z <= 12 || await esriHas(z, x, y)) return own;
     let d = z - 1;
     while (d > 0 && d > z - 6 && !(await esriHas(d, x >> (z - d), y >> (z - d)))) d--;
@@ -1864,11 +1865,12 @@
         }
       }
       if (mode === "live") { liveTiles++; if (any) liveSnowy++; }
-      if (!any) return { data: raw };   // no snow here today: the sharp photo exactly as it is
-      const photo = pixels(await createImageBitmap(new Blob([raw]))), P = photo.data;
+      if (!any) return { data: z <= 11 ? await farBytes(raw, sig) : raw };   // no snow here today: the sharp photo exactly as it is
+      const photo = pixels(await createImageBitmap(new Blob([raw]))), P = photo.data, Q = z <= 11 && window.tfFarPixels ? P.slice() : P;   // Q: as Esri sent it, P: what is drawn
+      if (Q !== P) window.tfFarPixels(P);
       const dz = Math.min(z, 13);
       const heights = await under(dz, z, x, y, (a, b, c) => cached(`d${a}/${b}/${c}`, () => demTile(a, b, c, new AbortController().signal).then(pixels))).catch(() => null);
-      if (!heights) return { data: raw };   // no heights for the slopes: the photo as it is rather than a hole
+      if (!heights) return { data: z <= 11 ? await farBytes(raw, sig) : raw };   // no heights for the slopes: the photo as it is rather than a hole
       const [dem, dl, dt, ds] = heights;
       const D = dem.data, DW = dem.width, h = (px, py) => {
         px = Math.min(DW - 1, Math.max(0, px | 0)); py = Math.min(DW - 1, Math.max(0, py | 0));
@@ -1877,7 +1879,7 @@
       const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / (1 << z))));
       const mpp = 40075016 * Math.cos(lat) / ((1 << dz) * DW);   // metres per height pixel
       for (let py = 0; py < W; py++) for (let px = 0; px < W; px++) {
-        const i = (py * W + px) * 4, r = P[i], g = P[i + 1], b = P[i + 2];
+        const i = (py * W + px) * 4, r = Q[i], g = Q[i + 1], b = Q[i + 2];
         const hx = dl + (px + 0.5) * ds / W, hy = dt + (py + 0.5) * ds / W;
         let s = snowAt[py * W + px];
         if (s <= 0.02) continue;   // bare ground keeps the photo untouched
@@ -1889,7 +1891,7 @@
         const forest = smooth(20, 6, lum - 55) * smooth(-4, 10, g - r);   // dark and green: trees
         const a = s * (water ? 0.15 : 0.95 - 0.75 * forest);   // trees keep their dark green, with a dusting
         const snow = 222 + (lum - 110) * 0.22;   // keeps the photo's light and shade in the snow
-        P[i] = r + (snow - 6 - r) * a; P[i + 1] = g + (snow - 2 - g) * a; P[i + 2] = b + (snow + 10 - b) * a;
+        P[i] += (snow - 6 - P[i]) * a; P[i + 1] += (snow - 2 - P[i + 1]) * a; P[i + 2] += (snow + 10 - P[i + 2]) * a;
       }
       return { data: await createImageBitmap(photo) };   // a picture, not JPEG bytes (see tfdem above)
     });

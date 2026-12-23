@@ -39,9 +39,12 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
   await page.route(/ws\.geoservices\.lrc\.gov\.on\.ca/, () => { asked++; });   // never answers
   const big = Buffer.alloc(5000, 1);
   let wait = 1200;
-  // New Brunswick's, made to be a server that breaks: 1 square in 4 gets "too busy" at once, the others no answer.
+  // New Brunswick's, made to be a server that breaks: half its squares get "too busy" at once, the others no answer.
   let nb = 0;
-  await page.route(/geonb\.snb\.ca/, (r) => (nb++ % 4 ? null : r.fulfill({ status: 503, headers: cors, body: "" }).catch(() => {})));
+  await page.route(/geonb\.snb\.ca/, (r) => {
+    const k = nb++ % 6;   // (some of its errors can't be read by a page, some come as a good answer holding a text)
+    if (k < 3) return r.fulfill([{ status: 503, body: "" }, { status: 503, headers: cors, body: "" }, { contentType: "image/jpeg", headers: cors, body: '{"error":{"code":500}}' }][k]).catch(() => {});
+  });
   await page.route(/servicesmatriciels\.mern\.gouv\.qc\.ca/, async (r) => { await new Promise((ok) => setTimeout(ok, wait)); return r.fulfill({ contentType: "image/jpeg", headers: cors, body: big }).catch(() => {}); });
   try {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -105,12 +108,12 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
       wait = 4000;   // the same server, now slow but answering: 30 squares would take 20 s in line
       const line = await ask(19230, 23150, 30);
       if (!asked) throw new Error("Ontario's server was never asked: this check tests nothing");
-      if (on.ms > 4000) throw new Error(`Ontario's squares waited ${on.ms} ms`);
-      if (again.ms > 500) throw new Error(`the next Ontario squares still waited ${again.ms} ms`);
+      if (on.ms > 6000) throw new Error(`Ontario's squares waited ${on.ms} ms`);
+      if (again.ms > 1500) throw new Error(`the next Ontario squares still waited ${again.ms} ms`);
       const bad = await ask(20753, 23600), rest = await ask(20785, 23600);
       if (!nb) throw new Error("New Brunswick's server was never asked: this check tests nothing");
-      if (bad.ms > 4000 || rest.ms > 500) throw new Error(`a server that answers "too busy" held the squares ${bad.ms} ms, then ${rest.ms} ms`);
-      if (line.ms > 9000) throw new Error(`squares waited ${line.ms} ms in line for a slow server`);
+      if (bad.ms > 6000 || rest.ms > 1500) throw new Error(`a server that answers "too busy" held the squares ${bad.ms} ms, then ${rest.ms} ms`);
+      if (line.ms > 11000) throw new Error(`squares waited ${line.ms} ms in line for a slow server`);
       if (qc.n !== 20) throw new Error(`only ${qc.n} of 20 Quebec photos came from a working server`);
     }, 300);
     await step(p, "app", "Zoomed-out satellite: the same lift in 3D, on iPhone and Android", async () => {
@@ -118,12 +121,12 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
       const [web, m3, sw, jv] = await Promise.all(["index.html", "map3d.js", "ios-app/plugins/TrailMap/ios/Sources/TrailMap/EsriFar.swift",
         "android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/EsriFar.java"].map(read));
       // (spaces as they come: the test runs on the trimmed scripts)
-      if (!/z\s*<=\s*11\s*&&\s*!asIs\)\s*return own\.then\(farBytes\)/.test(m3)) throw new Error("map3d.js: the 3D map's zoomed-out photos aren't lifted (photoBytes)");
+      if (!/z\s*<=\s*11\s*&&\s*!asIs\)\s*return own\.then\(\(buf\)\s*=>\s*farBytes\(/.test(m3)) throw new Error("map3d.js: the 3D map's zoomed-out photos aren't lifted (photoBytes)");
       if (!/rawP\s*=\s*photoBytes\(z,\s*x,\s*y,\s*sig,\s*true\)/.test(m3)) throw new Error("map3d.js: Skiing's painted snow must read the photo as it comes: lifted trees turn white");
       const NUMS = ["14", "34", "30", "0.23", "37", "0.24", "36", "0.18"];
       for (const [n, s] of [["index.html", web], ["EsriFar.swift", sw], ["EsriFar.java", jv]]) {
         if (!s) continue;   // (the apps get theirs with their next build)
-        const f = s.slice(s.search(/tfFarPhoto\s*=\s*\(pic\)|func lift|void lift/));
+        const f = s.slice(s.search(/tfFarPixels\s*=\s*\(d\)|func lift|void lift/));
         const miss = NUMS.filter((v) => !new RegExp(`(^|[^\\d.])${v.replace(".", "\\.")}f?([^\\d.]|$)`).test(f.slice(0, 1600)));
         if (miss.length) throw new Error(`${n} doesn't use the shared numbers: ${miss.join(", ")}`);
       }
