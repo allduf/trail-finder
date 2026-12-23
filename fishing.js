@@ -3003,6 +3003,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   map.on("moveend", () => {
     if (!isFish()) return;
     drawPoints();
+    // (made anew, each showed for a moment before the count pins took them in: laid out before the map draws them)
+    if (window.tfPinSpread && window.tfPinSpread.fresh) window.tfPinSpread.fresh();
     clearTimeout(moveTimer);
     moveTimer = setTimeout(() => {
       loadReadings(); loadAccess();

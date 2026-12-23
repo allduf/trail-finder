@@ -145,6 +145,42 @@ export async function keyButtonProblems() {
     await under("a pin the sheet brought Key over", [[(k.left + k.right) / 2, (k.top + k.bottom) / 2 - 60]], () => app.style.setProperty("--sheet-vis", `${parseFloat(was) + 60}px`));
     app.style.setProperty("--sheet-vis", was); await wait(500);
   }
+  // Key opened lifts its button: over a pin that was clear of it (second review, 2026-12-23).
+  const isBox = key.matches("details"), press = isBox ? key.querySelector("summary") : key, up = async () => { press.click(); await wait(500); };
+  if (!(isBox ? key.open : key.getAttribute("aria-expanded") === "true")) {
+    await up();
+    const k = press.getBoundingClientRect();
+    await up();
+    if (k.width && k.top > 80) {
+      if (isBox) btns[0][1] = press;   // (open, the whole box is the details)
+      await under("a pin the opened Key's button came over", [[(k.left + k.right) / 2, (k.top + k.bottom) / 2]], () => press.click());
+      btns[0][1] = key;
+      await up();
+    }
+  }
+  // An opened ring beside a button: none of its pins under it, also the ones that were clear before it moved.
+  const lay = window.tfPinLayout, sig = (m) => m.join(), B = { x: 352, y: 530, w: 52, h: 52, left: false };
+  let bad = 0;
+  for (let i = 0; lay && i < 400; i++) {
+    const a = i * 2.4, r = 25 + (i % 40), x = B.x + r * Math.cos(a), y = B.y + r * Math.sin(a);
+    const items = [[0, 0], [9, -2], [3, 12]].map(([p, q]) => ({ x: x + p, y: y + q, w: 28, h: 28 }));
+    items.avoid = [B];
+    const { want } = lay(items, new Set(["0,1,2"]), sig);
+    const over = want.some((w, j) => { const s = (w && w.shift) || { dx: 0, dy: 0 }; return Math.min(40 - Math.abs(items[j].x + s.dx - B.x), 40 - Math.abs(items[j].y + s.dy - B.y)) > 8; });
+    const far = want.every((w) => !w || !w.shift || Math.hypot(w.shift.dx, w.shift.dy) < 40);
+    if (over && !far) bad++;
+  }
+  if (bad) out.push(`${bad} of 400 opened rings moved off a button and still have a pin under it`);
+  // Fishing zoomed out: after a pan its pins, made anew, all showed for a moment before the count pins took them in.
+  if (key.matches(".fs-keybtn")) {
+    const c = map.getCenter(), z = map.getZoom(), hid = () => { let n = 0; map.eachLayer((l) => { if (window.tfPinSpread.hidden(l)) n++; }); return n; };
+    map.setView([49.7, -122.9], 9, { animate: false }); await wait(900);
+    const before = hid(); map.panBy([20, 0], { animate: false });
+    const after = hid();
+    if (before > 10 && after < before / 2) out.push(`a pan shows Fishing's pins on top of each other for a moment (${before} in count pins before, ${after} right after)`);
+    if (before <= 10) out.push(`only ${before} pins in count pins at zoom 9 at Squamish, nothing to check`);
+    map.setView(c, z, { animate: false }); await wait(500);
+  }
   return out;
 }
 

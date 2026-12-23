@@ -292,7 +292,7 @@
         }
         if (s) { s.g.x += d[0]; s.g.y += d[1]; }
       }
-      return r;
+      // (looked at again: a ring moved off one side of a button can bring another of its pins under it)
     }
     return r;
   }
@@ -435,6 +435,8 @@
   // Key and My location ride on the phone's sheet, and Key goes up as it opens: pins beside them follow once they've settled.
   document.addEventListener("transitionend", (e) => { if (e.propertyName === "bottom" && e.target.matches && e.target.matches(".leaflet-bottom, #locate")) soon(); });
   document.addEventListener("toggle", (e) => { if (e.target.matches && e.target.matches("details.legend")) soon(); }, true);
+  // (Fishing's, Hiking's, Hunting's and Adventure moto's Key is a button with its box under it: no toggle event)
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest(".fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn")) soon(); }, true);
   // A sport picked or a Layers switch (panes shown or hidden with no layer change).
   ["tf:sport", "tf:ski-layers"].forEach((ev) => window.addEventListener(ev, soon));
 
