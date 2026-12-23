@@ -35,10 +35,10 @@ for (const [n, c] of mine.entries()) {
       body: JSON.stringify({ mode: "compare", images: [picture], woods: true, skip, trails: list.map((t) => ({ name: t.trail_name, area: "", kind: "Trail", c: null })) }) }).catch(() => null);
     const j = r && await r.json().catch(() => null);
     if (!j || !j.ranks) { console.log(`${c.id} ${name}: no answer (${r ? r.status : "network"} ${j && (j.error || j.why) || ""})`); continue; }
-    const fit = list.map((t) => { const x = j.ranks.find((q) => q.trail === t.trail_name); return [t, x ? x.fit : 0]; }).sort((a, b) => b[1] - a[1]);
+    const fit = list.map((t) => { const x = j.ranks.find((q) => q.trail === t.trail_name); return [t, x ? x.fit : 0, x]; }).sort((a, b) => b[1] - a[1]);
     const [top, second] = fit, say = top[1] <= 0.6 ? "unsure" : second && second[1] === top[1] ? "tie" : top[0] === me ? "right" : "wrong";
     (tally[name] ||= {})[say] = (tally[name][say] || 0) + 1;
-    console.log(`${c.id} ${name}: ${say}  [${fit.map(([t, f]) => `${t === me ? "*" : ""}${t.id} ${f}`).join(", ")}] ${j.model} ${Math.round(j.ms / 1000)} s, ${j.photos} photos`);
+    console.log(`${c.id} ${name}: ${say}  [${fit.map(([t, f, x]) => `${t === me ? "*" : ""}${t.id} ${f}${x && x.seen > 0.6 ? " photo " + x.seen : ""}${x && x.again != null ? " again " + x.again : ""}`).join(", ")}] ${j.model} ${Math.round(j.ms / 1000)} s, ${j.photos} photos`);
     await new Promise((ok) => setTimeout(ok, 6000));
   }
 }

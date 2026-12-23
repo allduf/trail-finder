@@ -707,6 +707,18 @@ const FINAL = {
   // The photos first, then the trails they prove, then the others (alphabetical without it: the scores came first).
   propertyOrdering: ["photos", "ranks", "other"],
 };
+// Two pictures only: the same spot, or two spots that look alike?
+const PAIR = {
+  type: "OBJECT",
+  properties: {
+    differs: { type: "STRING", description: "What can't be the same place: rock shapes, trees, slope or built features that differ" },
+    lines_up: { type: "STRING", description: "Individual things that line up one for one: the same rock's outline and cracks, the same tree, stump, bridge or skyline. Empty when nothing does" },
+    same: { type: "NUMBER", description: "0 to 1: the chance both pictures show the same spot on the same trail" },
+  },
+  required: ["differs", "lines_up", "same"], propertyOrdering: ["differs", "lines_up", "same"],
+};
+const PAIR_ASK = "Two mountain bike pictures. One may be several shots of a trail in one picture. Do both show the very same spot, or two spots that only look alike? " +
+  "Most pairs are only alike: the same kind of rock, slab, bridge, slope or forest is on many trails. Say first what differs, then what lines up one for one, then the chance.";
 // "None", "no clear match", "similar granite slabs"...: no proof (the same kind of country isn't).
 const proved = (v: unknown) => {
   const t = String(v || "").trim();
@@ -838,7 +850,7 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
   const f = await gemini(key, parts, { schema: FINAL, each: photos.length <= 8 ? 10000 : PER_MODEL }, t0 + 75000);
   type Pic = { img: string; page: string; title: string };
   const pub = (p: Photo | undefined): Pic | null => p && p.from !== "confirmed" ? { img: p.img, page: p.page, title: p.title.slice(0, 100) } : null;
-  let ranks: { trail: string; fit: number; why: string; proof?: string; photo: Pic | null; confirmed?: boolean }[] = [];
+  let ranks: { trail: string; fit: number; why: string; proof?: string; photo: Pic | null; confirmed?: boolean; seen?: number; again?: number }[] = [];
   let other: { trail: string; fit: number; why: string; proof: string }[] = [];
   // Photos from around the viewpoint that look close: their spot (or the trail their page is about) goes back to the
   // site, which adds the trails there to the list.
@@ -855,15 +867,24 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
       const proof = other ? "" : proofOf(x.proof), p = proof ? at : undefined;
       return { trail: named(x.trail), fit: capped(x.fit, proof), why: String(x.why || "").slice(0, 200), proof, photo: pub(p), confirmed: p?.from === "confirmed" };
     });
-    // A rider's picture of a listed trail it called the same place, with proof, counts for that trail whatever the ranks say.
+    // How close it called the rider's picture of each listed trail, on its own (0.6 at most without proof).
     for (const x of Array.isArray(o.photos) ? o.photos : []) {
-      const p = photos[Math.round(+x?.n || 0) - 1], proof = proofOf(x?.proof), c = capped(x?.close, proof);
-      const t = p?.from === "confirmed" && proof && c > 0.6 ? trails.find((q) => norm(q.name) === norm(p.trail)) : undefined;
+      const p = photos[Math.round(+x?.n || 0) - 1], t = p?.from === "confirmed" ? trails.find((q) => norm(q.name) === norm(p.trail)) : undefined;
       if (!t) continue;
-      const k = ranks.find((q) => norm(q.trail) === norm(t.name)), up = { fit: c, why: String(x?.why || "").slice(0, 200), proof, photo: null, confirmed: true };
-      if (!k) ranks.push({ trail: t.name, ...up });
-      else if (c > k.fit) Object.assign(k, up);
+      const c = capped(x?.close, proofOf(x?.proof));
+      let k = ranks.find((q) => norm(q.trail) === norm(t.name));
+      if (!k) ranks.push(k = { trail: t.name, fit: Math.min(c, 0.6), why: String(x?.why || "").slice(0, 200), proof: "", photo: null, confirmed: false });
+      k.seen = Math.max(k.seen || 0, c);
     }
+    // A second look at what it's sure of: only the two pictures side by side. Among many photos the AI often finds one that
+    // "lines up" even when none is of the place (2026-12-23: 8 of 12 pictures whose trail wasn't there).
+    await Promise.all(ranks.filter((k) => Math.max(k.fit, k.seen || 0) > 0.6).sort((a, b) => Math.max(b.fit, b.seen || 0) - Math.max(a.fit, a.seen || 0)).slice(0, 2).map(async (k) => {
+      const p = photos.find((q) => q.from === "confirmed" && norm(q.trail) === norm(k.trail));
+      if (!p) return;
+      const a = await gemini(key, [{ text: "PICTURE A" }, ...images.slice(0, 1).map((d) => img(d)), { text: "PICTURE B" }, img(p.data, p.mime), { text: PAIR_ASK }], { schema: PAIR, each: 8000 }, Date.now() + 16000);
+      const v = "error" in a ? null : json(a.text);
+      if (v && typeof v.same === "number") k.again = Math.max(0, Math.min(1, v.same));
+    }));
     other = (Array.isArray(o.other) ? o.other : []).filter((x) => x && typeof x.trail === "string").map((x) => {
       const proof = proofOf(x.proof);
       return { trail: more.find((n) => norm(n) === norm(String(x.trail).replace(/\s*\(.*$/, ""))) || "", fit: capped(x.fit, proof), why: String(x.why || "").slice(0, 200), proof };
