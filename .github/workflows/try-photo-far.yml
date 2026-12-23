@@ -1,4 +1,5 @@
 # Temporary: one step of the phone test in Safari's engine (removed before this pull request merges).
+# Second run: the picture filled up.
 name: Try photo check
 on:
   push:
