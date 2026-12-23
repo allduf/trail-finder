@@ -1648,10 +1648,16 @@
       await new Promise((ok) => setTimeout(ok, 600 * (n + 1) ** 2));
     }
   };
-  const tileBytes = (z, x, y, sig) => getBytes(ESRI(z, x, y), sig).catch((e) => {
-    if (sig.aborted || summerTiles === ESRI_NOW) throw e;
-    return getBytes(ESRI_NOW.replace("{z}", z).replace("{y}", y).replace("{x}", x), sig);
-  });
+  // Which of Esri's photos each came from (summerTiles changes with the view): "evened" below needs to know.
+  const photoFrom = new WeakMap();
+  const from = (buf, tiles) => { photoFrom.set(buf, tiles); return buf; };
+  const tileBytes = (z, x, y, sig) => {
+    const tiles = summerTiles;
+    return getBytes(ESRI(z, x, y), sig).then((buf) => from(buf, tiles), (e) => {
+      if (sig.aborted || tiles === ESRI_NOW) throw e;
+      return getBytes(ESRI_NOW.replace("{z}", z).replace("{y}", y).replace("{x}", x), sig).then((buf) => from(buf, ESRI_NOW));
+    });
+  };
   // Zoomed out, Esri's photo is a much darker one: lifted to match the photo from zoom 12 (index.html, tfFarPhoto).
   const farBytes = async (buf, sig) => {
     if (sig && sig.aborted) return buf;
@@ -1680,9 +1686,40 @@
     }
     return haveBlocks.get(k).then((d) => d ? d[(y - by * 32) * 32 + (x - bx * 32)] === 1 : z <= 19);
   };
+  // Up close: the patches in Esri's photo evened out (even-photo.js), as a picture. null: the photo as it came (a
+  // province's own photo, or its colours aren't known 1 s after it came: then that square is drawn again once they are).
+  async function evened(buf, z, x, y, sig) {
+    const tiles = photoFrom.get(buf);
+    if (z <= 11 || !window.tfEven || !tiles) return null;
+    let late = false;
+    const grid = window.tfEven.grid(z, x, y, tiles, ESRI_NOW).then((g) => { if (late && g) evenLate(z, x, y); return g; });
+    const g = await Promise.race([grid, new Promise((ok) => setTimeout(ok, 1000))]);
+    if (!g) late = true;
+    if (!g || sig.aborted) return null;
+    const pic = await createImageBitmap(new Blob([buf])), cv = window.tfEven.draw(pic, g, z, x, y, true);
+    pic.close();
+    return cv && cv.transferToImageBitmap();
+  }
+  let lateSquares = [], lateSoon = 0;
+  function evenLate(z, x, y) {
+    lateSquares.push([z, x, y]);
+    if (lateSoon) return;
+    lateSoon = setTimeout(() => {
+      const list = lateSquares; lateSquares = []; lateSoon = 0;
+      for (const id of ["sat", "live", "fill"]) try {
+        const src = gl && gl.getSource(id);
+        if (!src || !src.tiles || gl.getLayoutProperty(id, "visibility") === "none") continue;
+        const k = /^tfquad:/.test(src.tiles[0]) ? QUAD : 0;
+        gl.refreshTiles(id, [...new Map(list.map(([z, x, y]) => [`${z - k}/${x >> k}/${y >> k}`, { z: z - k, x: x >> k, y: y >> k }])).values()]);
+      } catch {}
+    }, 400);
+  }
+  // A photo ready to show: evened out where it can be.
+  const photoPic = async (z, x, y, sig) => { const buf = await photoBytes(z, x, y, sig); return (await evened(buf, z, x, y, sig).catch(() => null)) || buf; };
   async function photoBytes(z, x, y, sig, asIs) {   // (asIs: a zoomed-out photo as Esri sends it)
     // Quebec's and New Brunswick's own air photos where Esri has only satellite (index.html, tfLocalPhoto).
     if (z >= 15 && window.tfLocalPhoto) { const local = await window.tfLocalPhoto(z, x, y, sig).catch((e) => { if (sig.aborted) throw e; return null; }); if (local) return local; }
+    if (z > 11 && window.tfEven) window.tfEven.grid(z, x, y, summerTiles, ESRI_NOW, sig);   // (its colours, asked with the photo)
     // Handled at once: Esri answers "not found" for a missing tile while its tile map is still asked, and that waiting
     // promise was reported as an error (alex's computer 2026-12-02 5:51 PM, Hiking 3D near Squamish: 7 "HTTP 404"). The
     // caller still gets the failure when this tile is the one returned.
@@ -1698,7 +1735,7 @@
     cx.imageSmoothingQuality = "high";
     cx.drawImage(big, (x % n) * size, (y % n) * size, size, size, 0, 0, 256, 256);
     big.close();
-    return (await cv.convertToBlob({ type: "image/jpeg", quality: 0.9 })).arrayBuffer();
+    return from(await (await cv.convertToBlob({ type: "image/jpeg", quality: 0.9 })).arrayBuffer(), photoFrom.get(buf));
   }
   // The photo tiles (summer, Live snow, Winter, Winter close-ups) arrive as pictures that MapLibre copies to the
   // graphics card and then forgets: each decoded picture (~0.25 MB) stays in memory until the browser cleans up,
@@ -1823,7 +1860,7 @@
     satProtocol = true;
     photoProtocol("tfsat", async (params, abort) => {
       const [z, x, y] = params.url.replace("tfsat://", "").split("/").map(Number);
-      try { return { data: await photoBytes(z, x, y, abort.signal) }; }
+      try { return { data: await photoPic(z, x, y, abort.signal) }; }
       catch (e) { if (abort.signal.aborted) throw e; const b = await backupBytes(z, x, y, abort.signal); if (b) return { data: b }; throw e; }
     });
   }
@@ -1865,12 +1902,15 @@
         }
       }
       if (mode === "live") { liveTiles++; if (any) liveSnowy++; }
-      if (!any) return { data: z <= 11 ? await farBytes(raw, sig) : raw };   // no snow here today: the sharp photo exactly as it is
-      const photo = pixels(await createImageBitmap(new Blob([raw]))), P = photo.data, Q = z <= 11 && window.tfFarPixels ? P.slice() : P;   // Q: as Esri sent it, P: what is drawn
-      if (Q !== P) window.tfFarPixels(P);
+      const plain = async () => ({ data: z <= 11 ? await farBytes(raw, sig) : (await evened(raw, z, x, y, sig).catch(() => null)) || raw });
+      if (!any) return plain();   // no snow here today: the sharp photo exactly as it is
+      const asSent = pixels(await createImageBitmap(new Blob([raw]))), Q = asSent.data;   // Q: as Esri sent it, P: what is drawn
+      const even = z > 11 ? await evened(raw, z, x, y, sig).catch(() => null) : null;
+      const photo = even ? pixels(even) : new ImageData(Q.slice(), asSent.width, asSent.height), P = photo.data;
+      if (z <= 11 && window.tfFarPixels) window.tfFarPixels(P);
       const dz = Math.min(z, 13);
       const heights = await under(dz, z, x, y, (a, b, c) => cached(`d${a}/${b}/${c}`, () => demTile(a, b, c, new AbortController().signal).then(pixels))).catch(() => null);
-      if (!heights) return { data: z <= 11 ? await farBytes(raw, sig) : raw };   // no heights for the slopes: the photo as it is rather than a hole
+      if (!heights) return plain();   // no heights for the slopes: the photo as it is rather than a hole
       const [dem, dl, dt, ds] = heights;
       const D = dem.data, DW = dem.width, h = (px, py) => {
         px = Math.min(DW - 1, Math.max(0, px | 0)); py = Math.min(DW - 1, Math.max(0, py | 0));
@@ -2512,7 +2552,7 @@
       // not where the far-view winter photos of all of Canada are under it: a summer square over them (zoomed far out
       // over the Yukon and northern BC, 2026-11-11 test) looked like the gap alex had asked to fill.
       if (z <= WIDE_TOP && hasWide(await loadWide(), z, x, y)) return noTile();
-      return covered(have, z, x, y) ? { data: await photoBytes(z, x, y, abort.signal) } : noTile();
+      return covered(have, z, x, y) ? { data: await photoPic(z, x, y, abort.signal) } : noTile();
     });
   }
   // Workers that fetch the Winter photos and fill their cloudy holes (winter-fill.js), off the page.

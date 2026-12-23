@@ -34,29 +34,39 @@ final class EsriFarProtocol: URLProtocol {
             i += 4
         }
     }
-    // The lifted picture as a JPEG, or nil when it can't be read.
-    static func lifted(_ data: Data) -> Data? {
+    // The picture's pixels (4 bytes each: red, green, blue, unused), or nil when it can't be read.
+    static func read(_ data: Data) -> CGContext? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
         let w = img.width, h = img.height
         guard w > 0, h > 0, w <= 1024, h <= 1024 else { return nil }
         // Its own colours, not converted.
         let own = img.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB()
         guard let cx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: own,
-                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
-              let px = cx.data else { return nil }
+                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return nil }
         cx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
-        lift(px.assumingMemoryBound(to: UInt8.self), w * h * 4)
+        return cx
+    }
+    static func jpeg(_ cx: CGContext) -> Data? {
         let out = NSMutableData()
         guard let done = cx.makeImage(), let dst = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(dst, done, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
         return CGImageDestinationFinalize(dst) ? out as Data : nil
     }
+    // The lifted picture as a JPEG, or nil when it can't be read.
+    static func lifted(_ data: Data) -> Data? {
+        guard let cx = read(data), let px = cx.data else { return nil }
+        lift(px.assumingMemoryBound(to: UInt8.self), cx.width * cx.height * 4)
+        return jpeg(cx)
+    }
 
     // MapLibre keeps the lifted picture and later asks "changed since?" with its ETag. A dark copy kept by an older build
     // would get "not changed" and stay dark for good, so ours carry their own mark: without it the picture is downloaded again.
-    static let mark = "far1-"
+    // From zoom 12 the photos are evened out instead (EsriEven.swift), with a mark of their own.
+    static func mark(_ u: URL?) -> String { far(u) ? "far1-" : EsriEven.mark }
     static func ask(_ r: URLRequest) -> URLRequest {
         var q = r
+        if let u = r.url, let real = URL(string: EsriEven.real(u.absoluteString)) { q.url = real }
+        let mark = Self.mark(r.url)
         let tag = r.value(forHTTPHeaderField: "If-None-Match")
         q.setValue(nil, forHTTPHeaderField: "If-None-Match")
         q.setValue(nil, forHTTPHeaderField: "If-Modified-Since")
@@ -65,7 +75,7 @@ final class EsriFarProtocol: URLProtocol {
     }
 
     // The real download, with MapLibre's own settings (its app name) and no page cache: MapLibre keeps the photos itself.
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let c = (MLNNetworkConfiguration.sharedManager.sessionConfiguration.copy() as? URLSessionConfiguration) ?? .default
         c.protocolClasses = nil
         c.urlCache = nil
@@ -79,15 +89,24 @@ final class EsriFarProtocol: URLProtocol {
     private var modes: [String] = [RunLoop.Mode.default.rawValue]
     private var stopped = false
 
-    override class func canInit(with request: URLRequest) -> Bool { far(request.url) }
+    override class func canInit(with request: URLRequest) -> Bool { far(request.url) || EsriEven.tile(request.url) != nil }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         thread = Thread.current
         if let m = RunLoop.current.currentMode { modes = [m.rawValue] }
+        let url = request.url, tile = EsriEven.tile(url)
+        if let u = url, let t = tile { EsriEven.grid(u, t.x >> (t.z - 12), t.y >> (t.z - 12)) { _ in } }   // asked with the photo, not after it
         dl = Self.session.dataTask(with: Self.ask(request)) { [weak self] data, res, err in
             // Here, on the download's own thread: the pixels.
             let ok = (res as? HTTPURLResponse)?.statusCode == 200
+            if ok, let data = data, let url = url, let t = tile {
+                EsriEven.grid(url, t.x >> (t.z - 12), t.y >> (t.z - 12)) { d in
+                    let new = d.flatMap { EsriEven.evened(data, $0, t) }
+                    self?.back { s in s.answer(new ?? data, new != nil, res, err) }
+                }
+                return
+            }
             let new = ok ? data.flatMap { Self.lifted($0) } : nil
             self?.back { s in s.answer(new ?? data, new != nil, res, err) }
         }
@@ -113,7 +132,12 @@ final class EsriFarProtocol: URLProtocol {
             f[Self.spell[k.lowercased()] ?? k] = "\(v)"
         }
         // "Not changed" is only ever about a lifted one (ask above).
-        if let t = f["ETag"], isLifted || h.statusCode == 304 { f["ETag"] = Self.mark + t }
+        if let t = f["ETag"], isLifted || h.statusCode == 304 { f["ETag"] = Self.mark(request.url) + t }
+        // Its colours weren't known in time: shown as it came, not kept that way, and asked for once more in 2 s.
+        if h.statusCode == 200, let t = EsriEven.tile(request.url) {
+            let again = EsriEven.again(t, known: isLifted)
+            if !isLifted { f["Cache-Control"] = again ? "max-age=2" : "no-cache"; f["Expires"] = nil }
+        }
         let out = HTTPURLResponse(url: url, statusCode: h.statusCode, httpVersion: "HTTP/1.1", headerFields: f) ?? h
         client?.urlProtocol(self, didReceive: out, cacheStoragePolicy: .notAllowed)
         if let d = data, !d.isEmpty { client?.urlProtocol(self, didLoad: d) }

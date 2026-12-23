@@ -2601,19 +2601,31 @@ body.sport-alt #rideMapBtn { display: none !important; }
         const k = 2 ** (c.z - z), s = size * k;
         Object.assign(img.style, { position: "absolute", width: s + "px", height: s + "px", maxWidth: "none",
           left: -(c.x - x * k) * size + "px", top: -(c.y - y * k) * size + "px" });
-        if (!url && z <= FAR_Z) img.crossOrigin = "anonymous"; else img.removeAttribute("crossorigin");   // (its pixels are read: farLift)
+        if (!url) img.crossOrigin = "anonymous"; else img.removeAttribute("crossorigin");   // (its colours are changed: farLift, even)
         img.src = url || L.Util.template(this._url, { z, x, y });
         far = !url && z <= FAR_Z;
+        at = url ? null : [z, x, y];
       };
       // Zoomed out: Esri's dark photo lifted (tfFarPhoto above), in the picture's place.
-      let far = false;
+      let far = false, at = null;
       const farLift = () => {
         const cv = far && !gone.aborted && window.tfFarPhoto(img);
         if (!cv) return;
+        inPlace(cv);
+      };
+      const inPlace = (cv) => {
         cv.style.cssText = img.style.cssText;
         cv.className = "tf-far";
         img.style.display = "none";
-        box.append(cv);
+        img.after(cv);
+      };
+      // Up close: the patches in Esri's photo evened out (even-photo.js). Where its square's colours are known already, the
+      // photo shows evened at once; else it shows as it is, never held back, and changes once they are.
+      const even = async () => {
+        if (!at || at[0] <= FAR_Z) return;
+        const [z, x, y] = at, ready = window.tfEven || document.readyState !== "loading" ? null : new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true }));   // (the first squares can be here before even-photo.js)
+        const later = Promise.resolve(ready).then(() => window.tfEven && !gone.aborted ? window.tfEven.grid(z, x, y, this._url, this._url, gone) : null).then((g) => { const cv = g && !gone.aborted && window.tfEven.draw(img, g, z, x, y); if (cv) inPlace(cv); });
+        await Promise.race([later, new Promise((ok) => setTimeout(ok, 30))]);
       };
       // Esri's photo couldn't come (weak or no signal): our own summer photo there, if Satellite has it (tfBackup above).
       // A tile that can't come either (no signal, past the zooms an area saved) tries the one above it, down to zoom 11.
@@ -2627,7 +2639,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
         if (!t && err && err.slow) return;   // slow, but none of ours here: Esri's keeps coming
         ended = true;
         clearTimeout(slow);
-        if (!t) { if (!err) farLift(); done(err, box); return; }
+        if (!t) { if (!err) { farLift(); await even(); } done(err, box); return; }
         img.onload = () => done(null, box);
         img.onerror = () => { t = t.z > b.lo ? B.tile(b, t.z - 1, t.x >> 1, t.y >> 1) : null; if (t) show(t.z, t.x, t.y, t.url); else done(err, box); };
         show(t.z, t.x, t.y, t.url);
@@ -11004,6 +11016,7 @@ out tags center qt;`;
 })();
 </script>
 
+<script src="even-photo.js?v=__V__"></script>
 <script src="pin-spread.js?v=__V__"></script>
 <script src="area-order.js?v=__V__"></script>
 <script src="map3d.js?v=__V__"></script>
