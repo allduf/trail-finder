@@ -21,3 +21,77 @@
              // clang-format off
              mapbox::sqlite::Query query{ getStatement(
              "SELECT SUM(data) "
+@@ -1354,7 +1368,7 @@
+             "               + IFNULL(LENGTH(modified), 0) "
+             "               + IFNULL(LENGTH(etag), 0) "
+             "               + IFNULL(LENGTH(compressed), 0) "
+-            "               + IFNULL(LENGTH(accessed), 0) "
++            "               + 10 "
+             "               + IFNULL(LENGTH(must_revalidate), 0) "
+             "               ) as data "
+             "    FROM tiles "
+@@ -1370,7 +1384,7 @@
+             "               + IFNULL(LENGTH(modified), 0) "
+             "               + IFNULL(LENGTH(etag), 0) "
+             "               + IFNULL(LENGTH(compressed), 0) "
+-            "               + IFNULL(LENGTH(accessed), 0) "
++            "               + 10 "
+             "               + IFNULL(LENGTH(must_revalidate), 0) "
+             "               ) as data "
+             "    FROM resources "
+@@ -1393,6 +1407,55 @@
+ std::exception_ptr OfflineDatabase::setMaximumAmbientCacheSize(uint64_t size) {
+     uint64_t previousMaximumAmbientCacheSize = maximumAmbientCacheSize;
+ 
++    // Trail Finder patch: with a saved area the kept size is the sum above (initAmbientCacheSize), which read every tile
++    // in the store at each app start while the first map waited (3-8 s). An index on the very same sum, made once, lets
++    // SQLite add it up from the index alone: the same number, about 100 reads and not 40,000. Made here, at the app's
++    // start and never inside a put's transaction; if it can't be made (a full phone), the sum reads the store. The
++    // sum's own text must stay the index's, word for word, or SQLite doesn't use it (engine/maplibre/test/store.py).
++    // "accessed" (10 digits until the year 2286) counts as 10 in both: every tile read writes it, and with it in the
++    // index each of those reads would write the index too.
++    if (!currentAmbientCacheSize && !readOnly) {
++        try {
++            bool hasSaved = false;
++            {
++                mapbox::sqlite::Query saved{ getStatement(
++                    "SELECT EXISTS (SELECT 1 FROM region_tiles) OR EXISTS (SELECT 1 FROM region_resources)") };
++                hasSaved = saved.run() && saved.get<int64_t>(0) != 0;
++            }
++            if (hasSaved) {
++                db->exec(
++                    "CREATE INDEX IF NOT EXISTS tiles_size ON tiles ("
++                    "IFNULL(LENGTH(data), 0) "
++                    "+ IFNULL(LENGTH(id), 0) "
++                    "+ IFNULL(LENGTH(url_template), 0) "
++                    "+ IFNULL(LENGTH(pixel_ratio), 0) "
++                    "+ IFNULL(LENGTH(x), 0) "
++                    "+ IFNULL(LENGTH(y), 0) "
++                    "+ IFNULL(LENGTH(z), 0) "
++                    "+ IFNULL(LENGTH(expires), 0) "
++                    "+ IFNULL(LENGTH(modified), 0) "
++                    "+ IFNULL(LENGTH(etag), 0) "
++                    "+ IFNULL(LENGTH(compressed), 0) "
++                    "+ 10 "
++                    "+ IFNULL(LENGTH(must_revalidate), 0))");
++                db->exec(
++                    "CREATE INDEX IF NOT EXISTS resources_size ON resources ("
++                    "IFNULL(LENGTH(data), 0) "
++                    "+ IFNULL(LENGTH(id), 0) "
++                    "+ IFNULL(LENGTH(url), 0) "
++                    "+ IFNULL(LENGTH(kind), 0) "
++                    "+ IFNULL(LENGTH(expires), 0) "
++                    "+ IFNULL(LENGTH(modified), 0) "
++                    "+ IFNULL(LENGTH(etag), 0) "
++                    "+ IFNULL(LENGTH(compressed), 0) "
++                    "+ 10 "
++                    "+ IFNULL(LENGTH(must_revalidate), 0))");
++            }
++        } catch (const std::exception& ex) {
++            Log::Warning(Event::Database, std::string("Can't index the store's sizes: ") + ex.what());
++        }
++    }
++
+     if (auto exception = initAmbientCacheSize()) {
+         return exception;
+     }

@@ -37,7 +37,7 @@ env:
   ANDROID_SHA: 13bf4ec42606751eaa615c4fb8a0557fd2496a39
   ANDROID_VERSION: 2026.10.19-globe-terrain-ss.13
   # Raise for every new build of the same engines with another patch: tf1, tf2...
-  TF_REV: tf3
+  TF_REV: tf4
   PATCH_FILES: update-renderables.patch store-size.patch   # in engine/maplibre
 
 jobs:

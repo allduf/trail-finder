@@ -30,13 +30,18 @@ every tile in the store is a kept one, so the patch takes the size from SQLite's
 is up to 5% above the engine's sum for big tiles and up to about 40% for small ones (it counts SQLite's own room too, as
 the engine's running count already does), so a full store drops that much of its oldest tiles once after the update. With
 a saved area the engine's own sum stays: three estimates of the saved tiles' share were tried and second looks broke each
-one, and too high a kept size makes the engine drop every kept tile. Phones with a saved area keep today's start.
+one, and too high a kept size makes the engine drop every kept tile. Since tf4 (alex 2026-11-30: "i dont want anything to
+take more than 2sec") that sum is read from an index on the very same expression, made once at the first start with a saved
+area: the same number to the byte, about 100 reads and not 40,000. That first start is as slow as before. It needs SQLite
+3.43 or later (checked: 3.43 and 3.45 use the index, 3.39 reads the store as before): Android's is 3.45 (inside the engine),
+the iPhone's comes with iOS, so iOS 16 keeps the old start.
 
 ## Checks
 
 - `test/store.py` runs the engine's code and the patched one, read from the engine's source, on a 500 MB store: with no
   saved area the size within 6% in at least 100 times fewer reads; with a 100 MB saved area, or a saved font only, the
-  engine's own sum to the byte; once the saved area is deleted, the page counts again. It fails on the original.
+  engine's own sum to the byte, from the index; once the saved area is deleted, the page counts again; a store made again
+  gets its index again; reading a kept tile writes no more than before. It fails on the original.
 - `test/run.sh` builds `test/harness.cpp` against the engine's own headers and runs the original and the patched code
   side by side: 300 random tile sets and 400 edge sets (the world's last column, zoom 0-2, wraps -1 to 1, overscaled
   tiles; asserts on) must give the same tiles in the same order, and the freeze case must take under
