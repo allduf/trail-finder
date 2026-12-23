@@ -304,7 +304,7 @@ onmessage = async (e) => {
       if (r.bmp && !r.ok) { poor = `${z}/${x}/${y}`; tried = Date.now(); ls(REDO, poor); }
       return r.bmp || null;
     }),
-    on: () => shown(), ver: () => String(ver), min: MIN_ZOOM + 1, max: 16, opacity: 1, z: 400, credit: ATTR.replace(/<[^>]+>/g, ""), keep: true,
+    on: () => shown(), ver: () => String(ver), min: MIN_ZOOM + 1, max: 16, opacity: 1, z: 400, credit: ATTR.replace(/<[^>]+>/g, ""), keep: true, big: true,   // big: four pictures to a square on builds that can (native-ground.js)
   };
 
   // ---------- the button ----------
