@@ -2,6 +2,7 @@ import Capacitor
 import CoreLocation
 import Foundation
 import MapLibre
+import Metal
 import UIKit
 import WebKit
 
@@ -429,6 +430,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         view.backgroundColor = threeD ? TrailMapScreen.sky : TrailMapScreen.paper
         MapMemory.setUp()   // up to 500 MB of map kept after it's seen (MapMemory.swift)
         // Winter waits for its lists of photo squares (a moment, once a session): Satellite until then.
+        #if DEBUG
+        GpuCount.start()   // the real iPhone test's own count
+        #endif
         map = MLNMapView(frame: view.bounds, styleURL: styleURL(base == "winter" && !WinterTiles.shared.ready ? "sat" : base))
         map.translatesAutoresizingMaskIntoConstraints = false
         map.delegate = self
@@ -1025,7 +1029,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     @objc private func memoryLow() {
         DispatchQueue.main.async { [weak self] in
             guard let s = self, s.isViewLoaded, !s.left else { return }
-            s.onEvent?("memoryLow", ["free": AppHealth.freeMB(), "graphics": s.picturesMB, "zoom": s.map.zoomLevel])
+            s.onEvent?("memoryLow", ["free": AppHealth.freeMB(), "graphics": s.picturesMB, "metal": s.metalMB, "app": Self.footprintMB(), "zoom": s.map.zoomLevel])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak s] in s?.backOnScreen() }
         }
     }
@@ -1036,12 +1040,29 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // The graphics memory of the map's pictures, heights and drawing surfaces, in MB: in alex's usage log with a memory
     // warning, and read by the close zoom test (the simulator leaves it out of the app's own footprint).
     private var picturesMB: Int { Int(UInt32(bitPattern: Int32(truncatingIfNeeded: lastStats?.memTextures ?? 0))) / 1_048_576 }
-    #if targetEnvironment(simulator)
-    // The close zoom test (scripts/side-by-side/close-zoom.mjs), simulator only: answers with the event "mapStats".
+    // Everything the graphics card holds for this app in MB (Metal's own count: also depth surfaces and buffers, which
+    // MapLibre's picture count leaves out), and all the memory iOS counts against the app. alex's iPhone, 2026-12-22 8:54 AM:
+    // 60 low memory warnings in 10 s in Skiing 3D with only 83-347 MB of map pictures, so most of it was somewhere else.
+    // (the system's one device, the map's too: asking the map for it makes it take its next picture to draw on)
+    private static let device = MTLCreateSystemDefaultDevice()
+    private var metalMB: Int { (Self.device?.currentAllocatedSize ?? 0) / 1_048_576 }
+    private static func footprintMB() -> Int {
+        var info = task_vm_info_data_t()
+        var n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let ok = withUnsafeMutablePointer(to: &info) { p in
+            p.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) }
+        }
+        return ok == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : 0
+    }
+    #if DEBUG
+    // For the tests (scripts/side-by-side/close-zoom.mjs, ios-test/), never in a tester's build: answers with the event "mapStats".
     private func sendStats() {
         guard let st = lastStats else { return }
         send("mapStats", ["zoom": map.zoomLevel, "pitch": Double(map.camera.pitch), "texMB": picturesMB,
-                          "tex": Int(st.numActiveTextures), "texMade": Int(st.numCreatedTextures)])
+                          "tex": Int(st.numActiveTextures), "texMade": Int(st.numCreatedTextures),
+                          "metalMB": metalMB, "appMB": Self.footprintMB(), "bufMB": Int(st.memBuffers) / 1_048_576, "bufs": Int(st.numBuffers),
+                          "totalBufs": Int(st.totalBuffers), "draws": Int(st.numDrawCalls), "encMs": st.encodingTime * 1000, "frames": framesDrawn,
+                          "gpu": GpuCount.now()])
     }
     #endif
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool, renderingStats: MLNRenderingStats) {
@@ -1070,6 +1091,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         default: return
         }
         guard Self.photoSources.contains(sourceID) else { return }
+        // The close-up photos' big squares far away are answered see-through on the phone (WinterTiles.swift): no photo came.
+        if overscaledZ < 11 && (sourceID == "sharp" || sourceID == "back") { return }
         let k = "\(sourceID)/\(overscaledZ)/\(x)/\(y)/\(wrap)"
         if Thread.isMainThread { photos[k] = came; return }   // the last news wins (a cache miss, then its download failing)
         DispatchQueue.main.async { [weak self] in self?.photos[k] = came }
@@ -1210,7 +1233,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if key == "drawn" { if data.isEmpty || TrailMapScreen.setDrawn(data), base == "osm" || base == "topo" { styleReady = false; map.styleURL = styleURL(base) }; return }
         if key == "layers" { layersAsked = false; return }   // the page opens its Layers over this screen (layersTapped)
         if key == "under" { applyUnder(data); return }
-        #if targetEnvironment(simulator)
+        #if DEBUG
         if key == "mapStats" { if isViewLoaded { sendStats() }; return }
         // iOS's own low memory warning, as the simulator's menu sends it (posted from outside with notifyutil, it never
         // reached the app: 2026-12-22): UIKit tells the app and MapLibre.
