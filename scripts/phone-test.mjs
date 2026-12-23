@@ -1375,6 +1375,62 @@ async function sportRun(sport, dev) {
         await page.unroute("**/data/rider-heat.json*");
       }
     }, 0);
+    // Real iPhone 16 Pro, 2026-12-23: with the elevation lines on, native 3D fell to 45 frames a second on a hot phone; its
+    // some 300 line pictures were drawn again at every opening. The apps keep them now (keep: true, a day), so one drawn from
+    // poorer heights on a bad signal must bring a new version once the signal is back, and one with no heights is a plain blank one
+    // that does the same.
+    await step(p, sport, "Elevation lines: native 3D keeps their pictures, drawn again after a bad signal", async () => {
+      const pic = await readFile(fileURLToPath(new URL("./fixtures/terrarium/12/649/1387.png", import.meta.url)));
+      let near = 404, far = 200;   // Mapterhorn's answer, and the other heights'
+      const cors = { "access-control-allow-origin": "*" };
+      const A = /tiles\.mapterhorn\.com/, B = /elevation-tiles-prod\/terrarium/;
+      const a = (r) => r.fulfill({ status: near, headers: cors, body: "" }), b = (r) => r.fulfill(far === 200 ? { status: 200, contentType: "image/png", headers: cors, body: pic } : { status: far, headers: cors, body: "" });
+      await page.route(A, a); await page.route(B, b);
+      try {
+        const paint = (z, x, y) => page.evaluate(async ([z, x, y]) => {
+          const g = window.tfGround.contours, out = { keep: g.keep };
+          try {
+            const im = await g.paint(z, x, y);
+            const cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d"); cx.drawImage(im, 0, 0);
+            out.px = cx.getImageData(0, 0, 256, 256).data.filter((v, i) => i % 4 === 3 && v).length;
+          } catch (e) { out.failed = true; }
+          return { ...out, redo: localStorage.getItem("tf-contour-redo"), ver: g.ver() };
+        }, [z, x, y]);
+        // The minute between two tries, passed at once (the page's clock moved on).
+        const later = (min, wait = 1500) => page.evaluate(async ([min, wait]) => {
+          const g = window.tfGround.contours, was = Date.now; let n = 0;
+          const on = () => n++; window.addEventListener("tf:ground", on);
+          Date.now = () => was() + min * 60_000;
+          try { window.dispatchEvent(new Event("online")); await new Promise((ok) => setTimeout(ok, wait)); } finally { Date.now = was; window.removeEventListener("tf:ground", on); }
+          return { ver: g.ver(), told: n > 0, redo: localStorage.getItem("tf-contour-redo") };
+        }, [min, wait]);
+        await page.evaluate(() => { if (document.getElementById("contourBtn").getAttribute("aria-pressed") !== "true") document.getElementById("contourBtn").click(); });
+        const good = await paint(13, 1300, 2772);
+        if (!good.keep) throw new Error("native 3D doesn't keep the elevation lines' pictures");
+        if (good.failed || !good.px) throw new Error("no lines drawn from the heights");
+        if (good.redo) throw new Error("a picture from the best heights there are is marked to be drawn again");
+        if ((await later(2)).ver !== good.ver) throw new Error("every kept picture is drawn again though none was poor");
+        near = 503;
+        const poor = await paint(13, 1500, 2600);
+        if (poor.failed || !poor.px) throw new Error("no lines on a bad signal, though there are poorer heights");
+        if (!poor.redo) throw new Error("a picture drawn on a bad signal stays for a day");
+        far = 503;
+        const none = await paint(13, 1700, 2400);
+        // (a failed picture is asked for again and again, and never counts as drawn: NativeGround.swift, EmptyTile)
+        if (none.failed || none.px) throw new Error("with no heights the picture isn't a plain blank one");
+        if ((await later(4, 4000)).ver !== good.ver) throw new Error("the phone says online on a bad signal: the good pictures were thrown away");
+        near = 404; far = 200;
+        const back = await later(6, 3000);
+        if (back.ver === good.ver || !back.told || back.redo) throw new Error("signal back: the poorer pictures aren't drawn again");
+        near = 503;
+        if (!(await paint(13, 1900, 2300)).redo) throw new Error("a second poor picture isn't marked");
+        near = 404;
+        if ((await later(1.5)).ver !== back.ver) throw new Error("on a weak signal every picture is drawn again each minute");
+      } finally {
+        await page.unroute(A, a); await page.unroute(B, b);
+        await page.evaluate(() => { localStorage.removeItem("tf-contour-redo"); const b = document.getElementById("contourBtn"); if (b.getAttribute("aria-pressed") === "true") b.click(); }).catch(() => {});
+      }
+    }, 0);
   } else {
     await step(p, sport, "Rider heatmap stays in MTB", async () => {
       const r = await page.evaluate(() => { const b = document.getElementById("riderHeatBtn"); return !!b && getComputedStyle(b).display !== "none"; });
