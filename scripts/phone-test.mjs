@@ -539,6 +539,10 @@ async function sportRun(sport, dev) {
         const lon = await page.evaluate(() => { document.getElementById("skFindForm").requestSubmit(); return window.tfLeaflet.getCenter().lng; });
         if (lon > 0) throw new Error(`Search on "${q}" went to Japan`);
       }
+      // The 3D map's flight to Furano goes on after the flat map is put back: both end where they were, as a saved
+      // view left in Japan would open the next steps there.
+      await page.waitForFunction(() => { const g = window.tf3dGl && window.tf3dGl(); return !g || !g.isMoving(); }, null, { timeout: 10000 });
+      await page.evaluate(([a, b, z]) => { window.tfLeaflet.setView([a, b], z, { animate: false }); const g = window.tf3dGl && window.tf3dGl(); if (g) g.jumpTo({ center: [b, a], zoom: z - 1 }); }, was);
     }, 500);
     await page.unroute(NOM); await page.unroute(PHO);
     // 4. List distances are from the middle of the map, not from you: the lists say so.
