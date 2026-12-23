@@ -5,8 +5,8 @@
 //    real photos' colours: forest at zoom 10 must come out close to forest at zoom 13, in every sport; the sea and snow,
 //    which already match, must stay as they were. The 3D map's photos go through the same lift.
 //  - The iPhone and Android apps must use the same numbers as the website, once they have the lift (EsriFar).
-//  - Ontario's photo server took 6 s to over 25 s to answer (2026-12-22) and every square waited for it: now 2 s at most,
-//    then Esri's photo, and after three slow answers it's left alone for a while.
+//  - Ontario's photo server took 6 s to over 25 s to answer (2026-12-22) and every square waited for it: now 3 s at
+//    most, then Esri's photo, and after three late answers it's left alone for a minute.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -37,6 +37,8 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
   });
   let asked = 0;
   await page.route(/ws\.geoservices\.lrc\.gov\.on\.ca/, () => { asked++; });   // never answers
+  const big = Buffer.alloc(5000, 1);
+  await page.route(/servicesmatriciels\.mern\.gouv\.qc\.ca/, async (r) => { await new Promise((ok) => setTimeout(ok, 1200)); return r.fulfill({ contentType: "image/jpeg", headers: cors, body: big }).catch(() => {}); });
   try {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForFunction(() => window.tfLeaflet && document.getElementById("basemap"), null, { timeout: 30_000 });
@@ -85,16 +87,19 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
         if (gap(c, FAR[k]) > 8) throw new Error(`${k} is rgb(${c}), it was rgb(${FAR[k]})`);
       }
     }, 300);
-    await step(p, "app", "A slow province photo server never holds the satellite map back", async () => {
-      const t = await page.evaluate(async () => {
-        const one = async (i) => { const t0 = performance.now(); await Promise.race([window.tfLocalPhoto(16, 18200 + i, 23900), new Promise((ok) => setTimeout(ok, 5000))]); return Math.round(performance.now() - t0); };   // southern Ontario
-        const rounds = [];
-        for (let k = 0; k < 3; k++) rounds.push(Math.max(...await Promise.all([0, 1, 2].map((i) => one(k * 3 + i)))));
-        return rounds;
-      });
+    // 20 squares at once in southern Ontario, on a server that never answers; then 20 in Quebec, on a working one that
+    // takes 1.2 s a square: those must all come (they wait their turn, six at a time: that isn't the server being slow).
+    await step(p, "app", "A slow province photo server never holds the satellite map back, a busy one is waited for", async () => {
+      const ask = (x, y) => page.evaluate(async ([x, y]) => {
+        const t0 = performance.now(), got = await Promise.all(Array.from({ length: 20 }, (_, i) => Promise.race([
+          window.tfLocalPhoto(16, x + i, y), new Promise((ok) => setTimeout(() => ok(null), 12000))])));
+        return { ms: Math.round(performance.now() - t0), n: got.filter(Boolean).length };
+      }, [x, y]);
+      const on = await ask(18100, 23900), again = await ask(18130, 23900), qc = await ask(19200, 23150);
       if (!asked) throw new Error("Ontario's server was never asked: this check tests nothing");
-      if (Math.max(...t) > 2600) throw new Error(`squares waited ${t.join(", ")} ms for Ontario's photo`);
-      if (t[2] > 500) throw new Error(`Ontario's two photo sets were both slow, and the next squares still waited ${t[2]} ms`);
+      if (on.ms > 4000) throw new Error(`Ontario's squares waited ${on.ms} ms`);
+      if (again.ms > 500) throw new Error(`the next Ontario squares still waited ${again.ms} ms`);
+      if (qc.n !== 20) throw new Error(`only ${qc.n} of 20 Quebec photos came from a working server`);
     }, 300);
     await step(p, "app", "Zoomed-out satellite: the same lift in 3D, on iPhone and Android", async () => {
       const read = (f) => readFile(join(root, f), "utf8").catch(() => "");
