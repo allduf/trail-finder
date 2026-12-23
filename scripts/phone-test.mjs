@@ -7067,16 +7067,16 @@ async function appBuild(kind, desk = false) {
         await wait(300);
         if ((await ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"me"/.test(x.data)).length)) !== me0 + 1) throw new Error("My location didn't ask the native map to follow");
         if (await ev(() => document.getElementById("locate").classList.contains("on"))) throw new Error("My location lit up again over the native map, where moves don't reach the page");
-        // Location turned off (tough conditions test, 2026-12-23): the native map does nothing, so the page says why; with
-        // location on, no words.
-        // Allowed by that very tap: Android's map is told, or it only followed after a second tap (review, 2026-12-23).
-        if (!(await ev(() => (window.__tm.layers || []).some((x) => x.key === "under" && /"meAllowed"/.test(x.data))))) throw new Error("My location didn't tell the native map that location is on");
-        if (!/optBoolean\("meAllowed"\) && !located/.test(await readFile(new URL("../android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/TrailMapScreen.java", import.meta.url), "utf8"))) throw new Error("Android's map doesn't follow right after location is allowed (TrailMapScreen.java)");
+        // Location turned off (tough conditions test, 2026-12-23): the native map can't follow, so the page says why; with
+        // location on, no words. The iPhone's map says it's off ("meDenied"). On Android the page asks (the tough
+        // conditions test taps it there), and tells the map once location is allowed: it follows from that same tap.
         const off = () => ev(() => /Location wasn't shared/.test(document.body.innerText));
         if (await off()) throw new Error("My location over the native map says location wasn't shared when it is");
-        await ev(() => { window.__gcp = navigator.geolocation.getCurrentPosition; navigator.geolocation.getCurrentPosition = (ok, no) => setTimeout(() => no({ code: 1 }), 0); });
-        try { await page.locator("#locate").first().click({ timeout: 8000 }); await wait(400); if (!(await off())) throw new Error("My location over the native map says nothing with location turned off"); }
-        finally { await ev(() => { delete navigator.geolocation.getCurrentPosition; if (navigator.geolocation.getCurrentPosition !== window.__gcp) navigator.geolocation.getCurrentPosition = window.__gcp; }); }
+        await ev(() => window.__tm.fire("meDenied", {})); await wait(400);
+        if (!(await off())) throw new Error("My location over the native map says nothing with location turned off");
+        const src = (f) => readFile(new URL("../" + f, import.meta.url), "utf8"), tm = "TrailMap/";
+        if (!/authorizationStatus[\s\S]{0,120}onEvent\?\("meDenied"/.test(await src("ios-app/plugins/" + tm + "ios/Sources/TrailMap/TrailMapPlugin.swift"))) throw new Error("the iPhone's map doesn't say that location is off (TrailMapPlugin.swift)");
+        if (!/optBoolean\("meAllowed"\) && !left\) followWanted\(\)/.test(await src("android-app/plugins/" + tm + "android/src/main/java/com/allduf/trailmap/TrailMapScreen.java"))) throw new Error("Android's map doesn't follow right after location is allowed (TrailMapScreen.java)");
       });
       await check("another style: the page's own flat map, its 3D native under the page", async () => {
         await ev(() => { const s = document.getElementById("basemap"); s.value = "topo"; s.dispatchEvent(new Event("change")); });

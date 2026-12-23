@@ -116,7 +116,7 @@ final class TrailMapScreen extends FrameLayout {
     private int picked = -1;
     private LatLng pickedAt = new LatLng(0, 0);
     private String pickedFeature;
-    private boolean left = false, tilted = false, located = false;
+    private boolean left = false, tilted = false, located = false, wantMe = false;
     // Fresh Winter photo lists unlike the kept ones drawn at start: Winter's style again (WinterTiles.onChanged).
     private final Runnable listsChanged = () -> { if (!left && map != null && "winter".equals(base)) setStyle("winter"); };
     // ---------- under the page (alex 2026-11-22: "i want to keep the same interface for both i never want the map to
@@ -432,6 +432,7 @@ final class TrailMapScreen extends FrameLayout {
         map.addOnCameraMoveStartedListener((reason) -> {
             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                 if (!fingerMoving && !left) events.send("fingers", new JSObject());
+                wantMe = false;   // moved by hand: a My location still waiting no longer pulls the map back
                 fingerMoving = true; fingerMovedAt = android.os.SystemClock.uptimeMillis();
             }
         });
@@ -523,6 +524,7 @@ final class TrailMapScreen extends FrameLayout {
         addDashLayers(style);
         for (NativeLayer f : features) { try { f.added(style, this); } catch (Exception ignored) {} }
         showMe(style);
+        followWanted();
     }
     // 3D opens flat where the flat map was, then tilts in (as the web 3D map does), once it shows (TrailMapPlugin.open).
     void tiltIn() {
@@ -941,9 +943,20 @@ final class TrailMapScreen extends FrameLayout {
         if (map == null) return;
         Style style = map.getStyle();
         if (!located && style != null && style.isFullyLoaded()) showMe(style);
+        wantMe = !located;
         if (!located) return;
         LocationComponent lc = map.getLocationComponent();
         lc.setCameraMode(lc.getCameraMode() == CameraMode.NONE ? CameraMode.TRACKING : CameraMode.NONE);
+    }
+    // My location tapped before the location was allowed, or before the map was ready: follows you once it can, unless the
+    // map was moved since (wantMe).
+    private void followWanted() {
+        if (!wantMe || map == null) return;
+        Style style = map.getStyle();
+        if (!located && style != null && style.isFullyLoaded()) showMe(style);
+        if (!located) return;
+        wantMe = false;
+        map.getLocationComponent().setCameraMode(CameraMode.TRACKING);
     }
     // A tool follows you: "heading" turns the map with you, "follow" keeps you in the middle, anything else stops.
     void followUser(String how) {
@@ -957,6 +970,7 @@ final class TrailMapScreen extends FrameLayout {
         } catch (Exception ignored) {}
     }
     void stopFollowingMe() {
+        wantMe = false;
         if (located && map != null) { try { map.getLocationComponent().setCameraMode(CameraMode.NONE); } catch (Exception ignored) {} }
     }
 
@@ -1064,7 +1078,7 @@ final class TrailMapScreen extends FrameLayout {
                 else map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600);
             }
             if (o.optBoolean("me") && map != null && !left) locate();   // the page's My location: follow you   // the page's My location: follow you
-            if (o.optBoolean("meAllowed") && !located && !left) locate();   // allowed just now, from that same tap: follow too
+            if (o.optBoolean("meAllowed") && !left) followWanted();   // allowed just now, from that same tap: follow too
             if (o.optBoolean("back") && !left) { if (cardShown()) hideCard(); else leave(false, false, null); }   // Back
         } catch (Exception ignored) {}
     }

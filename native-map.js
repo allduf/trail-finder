@@ -1104,9 +1104,13 @@
     camAt = Date.now();
     TrailMap.layer({ key: "under", data: JSON.stringify({ me: true }) }).catch(() => {});
     // Location turned off: the native map does nothing, so the page says why (the tough conditions test, 2026-12-23).
-    // Allowed just now by this tap: "meAllowed", for Android, whose map couldn't follow before (the iPhone's asks by itself).
-    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(() => { if (open && under) TrailMap.layer({ key: "under", data: JSON.stringify({ meAllowed: true }) }).catch(() => {}); }, (err) => { if (err.code === 1 && window.tfLocOff) window.tfLocOff(); }, { maximumAge: Infinity, timeout: 12000 });
+    // The iPhone's map says so itself ("meDenied" below: the page's own question there is a second one). On Android the
+    // page asks, and tells the map once that's answered: it couldn't follow before ("meAllowed").
+    if (!android || !navigator.geolocation) return;
+    const now = () => { if (open && under) TrailMap.layer({ key: "under", data: JSON.stringify({ meAllowed: true }) }).catch(() => {}); };
+    navigator.geolocation.getCurrentPosition(now, (err) => { if (err.code !== 1) now(); if (window.tfLocOff) window.tfLocOff(err.code !== 1); }, { maximumAge: Infinity, timeout: 12000 });
   }, true);
+  TrailMap.addListener("meDenied", () => { if (window.tfLocOff) window.tfLocOff(); });
   const lbtn = document.getElementById("layersBtn");
   if (lbtn && lmenu) lbtn.addEventListener("click", () => { if (open && under) setTimeout(() => { if (open && under && !lmenu.hidden) watchLayers(); }, 0); });
   // "Layers" on an older native 3D screen: the web 3D map here, with its Layers open.

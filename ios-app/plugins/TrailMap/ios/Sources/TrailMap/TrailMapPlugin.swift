@@ -701,6 +701,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     @objc private func cardClose() { showCard(nil) }
     @objc private func locateTapped() {
         endTilt()
+        // Location turned off for the app: the map can't follow, so the page says why (native-map.js).
+        let may = CLLocationManager().authorizationStatus
+        if may == .denied || may == .restricted { onEvent?("meDenied", [:]); return }
         map.userTrackingMode = map.userTrackingMode == .none ? .follow : .none
     }
     @objc private func styleTapped() {
