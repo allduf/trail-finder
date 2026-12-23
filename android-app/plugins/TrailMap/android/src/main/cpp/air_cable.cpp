@@ -258,7 +258,7 @@ public:
         const auto& m = p.projectionMatrix;
         const double mx = m[3], my = m[7], w = mx * mx + my * my;
         if (!(w > 1e-6)) return;   // looking straight down
-        const double h = (m[1] * mx + m[5] * my) / w, blend = 0.5, hazeFull = 0.35, hazeEnd = 0.7;
+        const double h = (m[1] * mx + m[5] * my) / w, blend = 0.5, hazeFull = 1.0, hazeEnd = 1.6;
         if (!(h - hazeEnd < 1)) return;
         const float top[4] = {0x5d / 255.f, 0x9b / 255.f, 0xe0 / 255.f, 1}, low[4] = {0xd8 / 255.f, 0xe6 / 255.f, 0xf2 / 255.f, 1};
         struct Row { double y; float c[4]; };

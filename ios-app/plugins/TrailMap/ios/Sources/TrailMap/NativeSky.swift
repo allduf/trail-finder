@@ -11,7 +11,7 @@ final class SkyLayer: AirCableLayer {
     static let id = "tf-sky"
     private static let top = SIMD4<Float>(0x5d, 0x9b, 0xe0, 255) / 255, low = SIMD4<Float>(0xd8, 0xe6, 0xf2, 255) / 255
     private static let blend = 0.5      // full blue a quarter of the screen above the horizon (the website's "sky-horizon-blend")
-    private static let haze = (full: 0.35, end: 0.7)   // the ground stops short of the horizon: pale haze over the gap, then faded out
+    private static let haze = (full: 1.0, end: 1.6)   // the ground stops short of the horizon: pale haze over the gap, faded out well below it
 
     static func add(to style: MLNStyle) {
         guard style.layer(withIdentifier: id) == nil, let ground = style.layers.first(where: { $0 is MLNBackgroundStyleLayer }) else { return }
