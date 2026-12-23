@@ -37,7 +37,7 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
   });
   let asked = 0;
   await page.route(/ws\.geoservices\.lrc\.gov\.on\.ca/, () => { asked++; });   // never answers
-  const big = Buffer.alloc(5000, 1);
+  let big = Buffer.alloc(5000, 1);
   let wait = 1200;
   // New Brunswick's, made to be a server that breaks: half its squares get "too busy" at once, the others no answer.
   let nb = 0;
@@ -110,6 +110,23 @@ export async function photoFarCheck({ phone, step, SITE, SPORTS, root }) {
       if (!asked) throw new Error("Ontario's server was never asked: this check tests nothing");
       if (on.ms > 6000) throw new Error(`Ontario's squares waited ${on.ms} ms`);
       if (again.ms > 1500) throw new Error(`the next Ontario squares still waited ${again.ms} ms`);
+      // The same on the map itself: every square gets its sharp photo in the end, also the ones Esri's stood in for.
+      wait = 4000;   // (12 squares, six at a time: the last ones come after their 8 s)
+      big = Buffer.from(await page.evaluate(() => {
+        const cv = document.createElement("canvas"); cv.width = cv.height = 256;
+        const cx = cv.getContext("2d"), px = cx.createImageData(256, 256);
+        for (let i = 0; i < px.data.length; i++) px.data[i] = i % 4 === 3 ? 255 : (i * 7919) % 251;
+        cx.putImageData(px, 0, 0);
+        return cv.toDataURL("image/jpeg", 0.9).split(",")[1];
+      }), "base64");
+      const shown = () => page.evaluate(() => {
+        const all = [...document.querySelectorAll(".leaflet-tile-loaded")].filter((b) => b.querySelector("img"));
+        return { all: all.length, sharp: all.filter((b) => /^blob:/.test(b.lastElementChild.src || "")).length };
+      });
+      await page.evaluate(() => { window.tfLeaflet.setView([46.6, -73.2], 16, { animate: false }); const b = document.getElementById("basemap"); b.value = "sat"; b.dispatchEvent(new Event("change")); });
+      let had = { all: 0, sharp: 0 };
+      for (let i = 0; i < 80 && !(had.all >= 8 && had.sharp === had.all); i++) { await new Promise((ok) => setTimeout(ok, 500)); had = await shown(); }
+      if (!(had.all >= 8 && had.sharp === had.all)) throw new Error(`only ${had.sharp} of ${had.all} squares got their sharp photo in the end`);
       const bad = await ask(20753, 23600), rest = await ask(20785, 23600);
       if (!nb) throw new Error("New Brunswick's server was never asked: this check tests nothing");
       if (bad.ms > 6000 || rest.ms > 1500) throw new Error(`a server that answers "too busy" held the squares ${bad.ms} ms, then ${rest.ms} ms`);

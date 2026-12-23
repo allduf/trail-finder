@@ -1840,7 +1840,7 @@
       if (mode === "fill" && covered(await loadWinterBlocks(), z, x, y)) return noTile();
       const rawP = photoBytes(z, x, y, sig, true);   // (not lifted: trees and water are told by how dark they are, below)
       if (mode === "live") {   // a real recent photo first (liveRecent below)
-        const recent = await liveRecent(z, x, y, await rawP, sig).catch((e) => { if (sig.aborted) throw e; return null; });
+        const recent = await liveRecent(z, x, y, z <= 11 ? await farBytes(await rawP, sig) : await rawP, sig).catch((e) => { if (sig.aborted) throw e; return null; });
         if (recent) { liveTiles++; liveSnowy++; return { data: recent }; }
       }
       const [raw, live] = await Promise.all([

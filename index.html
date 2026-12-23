@@ -2241,14 +2241,14 @@ body.sport-alt #rideMapBtn { display: none !important; }
   // minute: only that start counts against it, so a weak signal that downloads slowly isn't taken for a slow server.
   // Three late or failed answers with no good one since: not asked again for a minute. Six at a time per server, as the
   // browser does itself (more on New Brunswick's, which takes many at once: HTTP/2).
-  const SLOW = {}, localLine = new Map();   // server -> { on: asked now, next: [waiting] }
+  const SLOW = {}, BUSY = {}, localLine = new Map();   // server -> { on: asked now, next: [waiting] }
   async function localGet(p, host, url, until, signal) {
-    if (p.rest > Date.now()) return SLOW;
+    if (p.rest > Date.now()) return p.why;
     if (!localLine.has(host)) localLine.set(host, { on: 0, next: [] });
     const line = localLine.get(host), stop = new AbortController(), end = () => stop.abort();
     const all = setTimeout(end, until - Date.now());
     let mine = false, late = false, first = 0, t0 = 0;
-    const bad = () => { if (t0 >= (p.ok || 0) && (p.late = (p.late || 0) + 1) >= 3) { p.late = 0; p.ok = 0; p.rest = Date.now() + 60000; } };
+    const bad = (why) => { if (t0 >= (p.ok || 0) && (p.late = (p.late || 0) + 1) >= 3) { p.late = 0; p.ok = 0; p.why = why; p.rest = Date.now() + 60000; } return why; };
     if (signal) { if (signal.aborted) end(); else signal.addEventListener("abort", end, { once: true }); }
     try {
       if (line.on < (host === "geonb.snb.ca" ? 30 : 6)) { line.on++; mine = true; }
@@ -2258,7 +2258,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
         stop.signal.addEventListener("abort", () => { const i = line.next.indexOf(go); if (i >= 0) { line.next.splice(i, 1); ok(false); } }, { once: true });
       });
       if (signal && signal.aborted) throw new DOMException("aborted", "AbortError");
-      if (!mine || stop.signal.aborted || p.rest > Date.now()) return SLOW;
+      if (p.rest > Date.now()) return p.why;
+      if (!mine || stop.signal.aborted) return SLOW;
       t0 = Date.now();
       if (t0 - (p.ok || 0) >= 60000) first = setTimeout(end, 3000);
       late = true;   // (until it starts to answer)
@@ -2267,13 +2268,13 @@ body.sport-alt #rideMapBtn { display: none !important; }
       clearTimeout(first);
       const b = r.ok ? await r.arrayBuffer() : null, c = b && new Uint8Array(b)[0];
       // Busy or broken, not "no photo here" (Ontario's sends its errors as a good answer holding a text: "{").
-      if (r.status === 429 || r.status >= 500 || c === 123 || c === 60) { bad(); return SLOW; }
+      if (r.status === 429 || r.status >= 500 || c === 123 || c === 60) return bad(BUSY);
       if (b) { p.ok = Date.now(); p.late = 0; }
       return b;
     } catch (e) {
       if (signal && signal.aborted) { late = false; throw e; }
-      if (!stop.signal.aborted) { late = false; if (navigator.onLine !== false) bad(); return SLOW; }   // refused, or an error page we can't read
-      if (late && Date.now() - t0 >= 2900) bad();   // (a square that had little of its 8 s left says nothing about the server)
+      if (!stop.signal.aborted) { late = false; return navigator.onLine === false ? SLOW : bad(BUSY); }   // refused, or an error page we can't read
+      if (late && Date.now() - t0 >= 2900 && Date.now() - (p.ok || 0) >= 6000) bad(SLOW);   // (cut short by its own 8 s, or while others get theirs: says nothing about the server)
       return SLOW;
     } finally {
       clearTimeout(all);
@@ -2284,13 +2285,13 @@ body.sport-alt #rideMapBtn { display: none !important; }
     }
   }
   const localNone = new Set();   // tiles that came back flat (outside the province, or open water)
-  window.tfLocalPhoto = async (z, x, y, signal) => {
+  window.tfLocalPhoto = async (z, x, y, signal, ask = {}) => {   // (ask: { ms: how long at most }, and .late comes back set if time ran out)
     if (z < LOCAL_Z || z > 22) return null;
     const n = 2 ** z, lon = ((x + 0.5) / n) * 360 - 180, lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / n))) * 180) / Math.PI;
     const srcs = LOCAL_PHOTOS.filter((p) => lat >= p.box[0] && lat <= p.box[2] && lon >= p.box[1] && lon <= p.box[3]);
     if (!srcs.length || await hasEsriAerial(z, x, y)) return null;
     let slowHost = "";
-    const until = Date.now() + 8000;   // for all its sources together
+    const until = Date.now() + (ask.ms || 8000);   // for all its sources together
     for (const p of srcs) {
       const key = `${LOCAL_PHOTOS.indexOf(p)}/${z}/${x}/${y}`;
       if (localNone.has(key)) continue;
@@ -2298,7 +2299,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
       if (host && host === slowHost) continue;   // (Ontario's two sets are one server)
       try {
         const b = p.get ? await p.get(zz, xx, yy) : await localGet(p, host, url, until, signal);
-        if (b === SLOW) { slowHost = host; continue; }
+        if (b === SLOW) { slowHost = host; ask.late = true; continue; }
+        if (b === BUSY) continue;   // (its other set may work)
         if (b && b.byteLength > 3000) return b;
         localNone.add(key);
       } catch (e) { if (signal && signal.aborted) throw e; }
@@ -2630,12 +2632,28 @@ body.sport-alt #rideMapBtn { display: none !important; }
         img.onerror = () => { t = t.z > b.lo ? B.tile(b, t.z - 1, t.x >> 1, t.y >> 1) : null; if (t) show(t.z, t.x, t.y, t.url); else done(err, box); };
         show(t.z, t.x, t.y, t.url);
       };
+      // Its province photo didn't come in time: Esri's shows, and the sharp one takes its place if it still comes.
+      const sharper = async (z, x, y) => {
+        await new Promise((ok) => setTimeout(ok, 1000));
+        const b = !gone.aborted && await window.tfLocalPhoto(z, x, y, gone, { ms: 60000 }).catch(() => null);
+        if (!b || gone.aborted) return;
+        const url = URL.createObjectURL(new Blob([b], { type: "image/jpeg" })), pic = new Image();
+        pic.src = url;
+        try { await pic.decode(); } catch { URL.revokeObjectURL(url); return; }
+        for (let i = 0; i < 40 && !ended && !gone.aborted; i++) await new Promise((ok) => setTimeout(ok, 500));   // (Esri's first: "end" draws in the same place)
+        if (gone.aborted || !ended) { URL.revokeObjectURL(url); return; }
+        pic.alt = ""; pic.setAttribute("role", "presentation");
+        Object.assign(pic.style, { position: "absolute", width: size + "px", height: size + "px", maxWidth: "none", left: 0, top: 0 });
+        box.append(pic);
+        URL.revokeObjectURL(url);
+      };
       const slow = this.options.backup ? setTimeout(() => { if (!img.complete || !img.naturalWidth) end(Object.assign(new Error("slow"), { slow: 1 })); }, 10000) : 0;
       (async () => {
         let z = c.z, x = c.x, y = c.y;
         // A sharper provincial air photo here (tfLocalPhoto above)?
-        const local = z >= LOCAL_Z ? await window.tfLocalPhoto(z, x, y, gone).catch(() => null) : null;
+        const ask = {}, local = z >= LOCAL_Z ? await window.tfLocalPhoto(z, x, y, gone, ask).catch(() => null) : null;
         if (gone.aborted) { clearTimeout(slow); return; }
+        if (ask.late) sharper(z, x, y);
         if (ended) return;
         if (local) {
           ended = true;
