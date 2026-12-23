@@ -1687,13 +1687,13 @@
     return haveBlocks.get(k).then((d) => d ? d[(y - by * 32) * 32 + (x - bx * 32)] === 1 : z <= 19);
   };
   // Up close: the patches in Esri's photo evened out (even-photo.js), as a picture. null: the photo as it came (a
-  // province's own photo, or its colours aren't known 0.3 s after it came: then that square is drawn again once they are).
+  // province's own photo, or its colours aren't known yet: then that square is drawn again once they are).
   async function evened(buf, z, x, y, sig) {
     const tiles = photoFrom.get(buf);
     if (z <= 11 || !window.tfEven || !tiles) return null;
     let late = false;
-    const grid = window.tfEven.grid(z, x, y, tiles, ESRI_NOW).then((g) => { if (late && g) evenLate(z, x, y); return g; });
-    const g = await Promise.race([grid, new Promise((ok) => setTimeout(ok, 300))]);
+    const grid = window.tfEven.later(z, x, y, tiles, ESRI_NOW, sig).then((g) => { if (late && g) evenLate(z, x, y); return g; });
+    const g = await Promise.race([grid, new Promise((ok) => setTimeout(ok, 30))]);
     if (!g) late = true;
     if (!g || sig.aborted) return null;
     const pic = await createImageBitmap(new Blob([buf])), cv = window.tfEven.draw(pic, g, z, x, y, true);

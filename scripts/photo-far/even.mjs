@@ -96,8 +96,9 @@ export async function photoEvenCheck({ phone, step, SITE, SPORTS, root }) {
         const I = "ios-app/plugins/TrailMap/ios/Sources/TrailMap/", A = "android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/", ej = await read(A + "EsriEven.java");
         if (!/EsriEven\.own\(/.test(await read(I + "TrailMapPlugin.swift")) || !/EsriEven\.own\(/.test(await read(A + "TrailMapScreen.java"))) throw new Error("native 3D: photos kept with their old colours can show beside the new ones (EsriEven.own)");
         if (!/even=1"/.test(await read(I + "NativeBaseStyles.swift")) || !/even=1"/.test(await read(A + "BaseStyles.java"))) throw new Error("native 3D: the keyless photo address has no even=1");
-        if (!/\.now\(\) \+ 0\.3\)/.test(sw) || !/grid\.get\(100,[\s\S]{0,120}i >= 2 /.test(ej)) throw new Error("native 3D: a photo waits over 0.3 s for its colours");
-        if (!/n <= 3 \? "max-age=/.test(sw) || !/n <= 3 \? "max-age=/.test(ej)) throw new Error("native 3D: a photo shown as it came must be asked for again, three times at most");
+        if (/asyncAfter/.test(sw) || !/grid\.getNow\(null\)/.test(ej)) throw new Error("native 3D: a photo must never wait for its colours");
+        if (!/EsriEven\.raw\(t\)/.test(await read(I + "EsriFar.swift")) || !/raws\.get\(key\)/.test(ej)) throw new Error("native 3D: a photo asked for again for its colours must come from memory, not be downloaded again");
+        if (!/asked <= 14 \? "max-age=/.test(sw) || !/asked < 14 \? "max-age=/.test(ej)) throw new Error("native 3D: a photo shown as it came is asked for again for its colours, but not forever");
       }
     }, 100);
   } finally { await p.ctx.close(); }

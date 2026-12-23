@@ -46,10 +46,10 @@ final class EsriFarProtocol: URLProtocol {
         cx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
         return cx
     }
-    static func jpeg(_ cx: CGContext) -> Data? {
+    static func jpeg(_ cx: CGContext, _ quality: Double = 0.92) -> Data? {
         let out = NSMutableData()
         guard let done = cx.makeImage(), let dst = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(dst, done, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+        CGImageDestinationAddImage(dst, done, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         return CGImageDestinationFinalize(dst) ? out as Data : nil
     }
     // The lifted picture as a JPEG, or nil when it can't be read.
@@ -97,16 +97,18 @@ final class EsriFarProtocol: URLProtocol {
         if let m = RunLoop.current.currentMode { modes = [m.rawValue] }
         let url = request.url, tile = EsriEven.tile(url)
         if let u = url, let t = tile { EsriEven.grid(u, t.x >> (t.z - 12), t.y >> (t.z - 12)) { _ in } }   // asked with the photo, not after it
+        // Up close: its colours if they're known, else as it came.
+        let even: (Data, URL, (z: Int, x: Int, y: Int), URLResponse?) -> Void = { [weak self] data, url, t, res in
+            EsriEven.grid(url, t.x >> (t.z - 12), t.y >> (t.z - 12)) { d in
+                let new = d.flatMap { EsriEven.evened(data, $0, t) }
+                self?.back { s in s.answer(new ?? data, new != nil, res, nil) }
+            }
+        }
+        if let u = url, let t = tile, let had = EsriEven.raw(t) { even(had.data, u, t, had.res); return }   // asked again for its colours only
         dl = Self.session.dataTask(with: Self.ask(request)) { [weak self] data, res, err in
             // Here, on the download's own thread: the pixels.
             let ok = (res as? HTTPURLResponse)?.statusCode == 200
-            if ok, let data = data, let url = url, let t = tile {
-                EsriEven.grid(url, t.x >> (t.z - 12), t.y >> (t.z - 12)) { d in
-                    let new = d.flatMap { EsriEven.evened(data, $0, t) }
-                    self?.back { s in s.answer(new ?? data, new != nil, res, err) }
-                }
-                return
-            }
+            if ok, let data = data, let url = url, let t = tile { even(data, url, t, res); return }
             let new = ok ? data.flatMap { Self.lifted($0) } : nil
             self?.back { s in s.answer(new ?? data, new != nil, res, err) }
         }
@@ -133,9 +135,9 @@ final class EsriFarProtocol: URLProtocol {
         }
         // "Not changed" is only ever about a lifted one (ask above).
         if let t = f["ETag"], isLifted || h.statusCode == 304 { f["ETag"] = Self.mark(request.url) + t }
-        // Its colours weren't known in time: shown as it came, not kept that way, and asked for again soon.
+        // Its colours aren't known yet: shown as it came, not kept that way, and asked for again soon.
         if h.statusCode == 200, let t = EsriEven.tile(request.url) {
-            if let keep = EsriEven.keep(t, known: isLifted) { f["Cache-Control"] = keep; f["Expires"] = nil }
+            if let keep = EsriEven.keep(t, data, h, known: isLifted) { f["Cache-Control"] = keep; f["Expires"] = nil }
         }
         let out = HTTPURLResponse(url: url, statusCode: h.statusCode, httpVersion: "HTTP/1.1", headerFields: f) ?? h
         client?.urlProtocol(self, didReceive: out, cacheStoragePolicy: .notAllowed)

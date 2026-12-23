@@ -2624,7 +2624,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
       const even = async () => {
         if (!at || at[0] <= FAR_Z) return;
         const [z, x, y] = at, ready = window.tfEven || document.readyState !== "loading" ? null : new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true }));   // (the first squares can be here before even-photo.js)
-        const later = Promise.resolve(ready).then(() => window.tfEven && !gone.aborted ? window.tfEven.grid(z, x, y, this._url, this._url, gone) : null).then((g) => { const cv = g && !gone.aborted && window.tfEven.draw(img, g, z, x, y); if (cv) inPlace(cv); });
+        const later = Promise.resolve(ready).then(() => window.tfEven && !gone.aborted ? window.tfEven.later(z, x, y, this._url, this._url, gone) : null).then((g) => { const cv = g && !gone.aborted && window.tfEven.draw(img, g, z, x, y); if (cv) inPlace(cv); });
         await Promise.race([later, new Promise((ok) => setTimeout(ok, 30))]);
       };
       // Esri's photo couldn't come (weak or no signal): our own summer photo there, if Satellite has it (tfBackup above).

@@ -9,7 +9,7 @@
 // 100 m a cell), worked out off the page's main thread from that square, its 8 neighbours and the zoom-11 squares under
 // them. The squares' edges meet because each looks past its own edge. Every closer photo in it uses the same grid.
 // Nothing is saved or sent. A photo already on screen is never held back: see index.html (EsriDeep) and map3d.js (evened).
-// window.tfEven = { grid(z, x, y, photos) -> Promise of a grid or null, draw(picture, grid, z, x, y) -> canvas or null }
+// window.tfEven = { grid(z, x, y, photos) and later(...) -> Promise of a grid or null, draw(picture, grid, z, x, y) -> canvas or null }
 (() => {
   // Runs in the worker. Also read by scripts/photo-far/check.mjs. The iPhone and Android do the same sums (EsriEven).
   const engine = () => {
@@ -67,7 +67,7 @@
 const { C, N } = E, cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d", { willReadFrequently: true });
 const read = (url, far) => {
   if (!seen.has(url)) {
-    if (seen.size > 150) seen.delete(seen.keys().next().value);
+    if (seen.size > 300) seen.delete(seen.keys().next().value);
     seen.set(url, (async () => {
       const r = await fetch(url, { signal: AbortSignal.timeout(10000) });   // (one that hangs is asked again later)
       if (!r.ok) throw new Error("HTTP " + r.status);
@@ -103,7 +103,7 @@ onmessage = async (e) => {
   } catch { postMessage({ id }); }
 };`;
 
-  let worker = null, dead = false, nextId = 0;
+  let worker = null, dead = false, nextId = 0, stuck = 0;
   const waiting = new Map(), grids = new Map();
   const start = () => {
     if (worker || dead) return worker;
@@ -111,10 +111,11 @@ onmessage = async (e) => {
       if (!window.Worker || !window.OffscreenCanvas || !window.tfFarPixels) throw 0;
       worker = new Worker(URL.createObjectURL(new Blob([workerCode(window.tfFarPixels)], { type: "text/javascript" })));
       worker.onmessage = (e) => { const go = waiting.get(e.data.id); waiting.delete(e.data.id); if (go) go(e.data.up ? e.data : null); };
-      worker.onerror = () => { dead = true; const all = [...waiting.values(), ...line.map((s) => s.go)]; waiting.clear(); line.length = 0; for (const go of all) go(null); };
+      worker.onerror = () => { dead = true; giveUp(); };
     } catch { dead = true; worker = null; }
     return worker;
   };
+  const giveUp = () => { const all = [...waiting.values(), ...line.splice(0).map((s) => s.go)]; waiting.clear(); for (const go of all) go(null); };
   // Six squares at a time, the latest asked first: after a quick move, the ones on screen don't wait for those left behind.
   const line = [];
   let on = 0, soon = 0;
@@ -124,8 +125,10 @@ onmessage = async (e) => {
       if (s.signals && s.signals.every((g) => g.aborted)) { if (grids.get(s.key) === s.p) grids.delete(s.key); s.go(null); continue; }   // (nobody needs it any more)
       on++;
       const id = nextId++;
-      waiting.set(id, (r) => { on--; s.go(r); next(); });
-      worker.postMessage({ id, x: s.x, y: s.y, near: s.near, far: s.far });
+      // (an iPhone short of memory can stop the worker without a word: after 25 s without an answer a new one is started)
+      const watch = setTimeout(() => { if (!waiting.has(id)) return; if (worker) worker.terminate(); worker = null; if (++stuck > 2) dead = true; giveUp(); }, 25000);
+      waiting.set(id, (r) => { clearTimeout(watch); if (r) stuck = 0; on--; s.go(r); if (start()) next(); });
+      start().postMessage({ id, x: s.x, y: s.y, near: s.near, far: s.far });
     }
   };
   // photos: the address of Esri's photos shown there ({z}, {x}, {y}); far: of today's, for the zoomed-out one; signal:
@@ -149,10 +152,20 @@ onmessage = async (e) => {
       }
     }
     grids.set(key, p);   // the latest used last
-    if (grids.size > 120) grids.delete(grids.keys().next().value);
+    if (grids.size > 300) for (const [k, q] of grids) if (!q.s) { grids.delete(k); break; }   // (never one still being worked out)
     // The photos themselves download first: a new square is worked out a moment later.
     if (line.length && !soon) soon = setTimeout(() => { soon = 0; next(); }, 200);
     return p;
+  }
+  // The same for a photo already on screen: asked again a few times where it couldn't be worked out (a weak signal).
+  async function later(z, x, y, photos, far, signal) {
+    for (const s of [0, 5, 15, 40]) {
+      if (s) await new Promise((ok) => setTimeout(ok, s * 1000));
+      if (dead || (signal && signal.aborted)) return null;
+      const g = await grid(z, x, y, photos, far, signal);
+      if (g) return g;
+    }
+    return null;
   }
   // The photo of z/x/y with its colours evened out. Drawn by the graphics card: the page never reads the pixels.
   function draw(pic, g, z, x, y, off = false) {
@@ -168,5 +181,5 @@ onmessage = async (e) => {
       return cv;
     } catch { return null; }
   }
-  window.tfEven = { grid, draw, engine };
+  window.tfEven = { grid, later, draw, engine };
 })();

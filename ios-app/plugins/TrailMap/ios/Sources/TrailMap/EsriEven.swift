@@ -5,8 +5,8 @@ import Foundation
 // with hard edges and other colours (alex 2026-12-22, Fishing 3D at Squamish). Its broad colours come from the even,
 // zoomed-out photo (zoom 11, lifted as EsriFar does); every detail stays the sharp photo's own. The website does the same
 // (even-photo.js, which explains how) and Android in EsriEven.java and EvenColours.java. Called by EsriFarProtocol, off
-// the main thread. A photo whose colours aren't known 0.3 s after it came goes on as it came, and the map asks for it again
-// a few seconds later (keep).
+// the main thread. A photo never waits for its colours: it shows as it came, and the map asks for it again a moment
+// later (Raw).
 
 // The sums, with the same numbers as the website's and Android's: change all three together (scripts/photo-far/even.mjs).
 enum EvenColours {
@@ -150,25 +150,38 @@ enum EsriEven {
     static func own(_ u: String) -> String { u + (u.contains("?") ? "&" : "?") + "even=1" }
     static func real(_ u: String) -> String { u.replacingOccurrences(of: "&even=1", with: "").replacingOccurrences(of: "?even=1", with: "") }
 
-    // A photo shown as it came, because its colours weren't known yet, is asked for again 2, 4, then 8 s later. No more
-    // than that: a signal too weak for the colours must not download the same photo over and over.
+    // A photo whose colours aren't known yet shows at once as it came. It's kept here in memory, and the map asks for it
+    // again 1, 2, 4, then every 8 s: answered from here, with its colours once they're known, never downloaded twice.
+    // After about a minute and a half (a signal too weak for the colours) it stays as it is until it's needed again.
+    final class Raw {
+        let data: Data, res: HTTPURLResponse
+        var asked = 0
+        init(_ data: Data, _ res: HTTPURLResponse) { self.data = data; self.res = res }
+    }
     private static let lock = NSLock()
-    private static var asked: [String: Int] = [:]
-    static func keep(_ t: (z: Int, x: Int, y: Int), known: Bool) -> String? {
+    private static let raws: NSCache<NSString, Raw> = {   // (~4 MB, let go when the phone runs short)
+        let c = NSCache<NSString, Raw>()
+        c.countLimit = 150
+        return c
+    }()
+    private static func key(_ t: (z: Int, x: Int, y: Int)) -> NSString { "\(t.z)/\(t.x)/\(t.y)" as NSString }
+    static func raw(_ t: (z: Int, x: Int, y: Int)) -> Raw? { raws.object(forKey: key(t)) }
+    // How long the map may keep it as it came. nil once its colours are in it.
+    static func keep(_ t: (z: Int, x: Int, y: Int), _ data: Data?, _ res: HTTPURLResponse, known: Bool) -> String? {
+        if known { raws.removeObject(forKey: key(t)); return nil }
+        guard let data = data else { return "no-cache" }
         lock.lock(); defer { lock.unlock() }
-        let key = "\(t.z)/\(t.x)/\(t.y)"
-        if known { asked[key] = nil; return nil }
-        if asked.count > 3000 { asked.removeAll() }
-        let n = (asked[key] ?? 0) + 1
-        asked[key] = n
-        return n <= 3 ? "max-age=\(1 << n)" : "no-cache"
+        let r = raw(t) ?? Raw(data, res)
+        raws.setObject(r, forKey: key(t))
+        r.asked += 1
+        return r.asked <= 14 ? "max-age=\(1 << min(3, r.asked - 1))" : "no-cache"
     }
 
     // The evened picture as a JPEG, or nil when it can't be read.
     static func evened(_ data: Data, _ d: [Float], _ t: (z: Int, x: Int, y: Int)) -> Data? {
         guard let cx = EsriFarProtocol.read(data), let px = cx.data else { return nil }
         EvenColours.apply(px.assumingMemoryBound(to: UInt8.self), cx.width, cx.height, d, t.z, t.x, t.y)
-        return EsriFarProtocol.jpeg(cx)
+        return EsriFarProtocol.jpeg(cx, 0.85)
     }
 
     // ---------- the grids ----------
@@ -226,7 +239,7 @@ enum EsriEven {
     private static func next() {
         while on < 4, let s = queue.popLast() { on += 1; s.go() }
     }
-    // The grid of the zoom-12 square x, y. "then" is called once, after 0.3 s at the latest (nil: not known).
+    // The grid of the zoom-12 square x, y. "then" is called once, at once (nil: not known yet, it's being worked out).
     static func grid(_ url: URL, _ x: Int, _ y: Int, _ then: @escaping ([Float]?) -> Void) {
         let like = real(url.absoluteString)
         line.async {
@@ -236,7 +249,6 @@ enum EsriEven {
                 told = true
                 work.async { then(d) }
             }
-            line.asyncAfter(deadline: .now() + 0.3) { tell(nil) }
             let key = "\(x)/\(y)"
             if let i = queue.firstIndex(where: { $0.key == key }) { queue.append(queue.remove(at: i)) }
             grids.get(key, tell) { made in
@@ -244,6 +256,7 @@ enum EsriEven {
                 if queue.count > 24 { queue.removeFirst().drop() }
                 next()
             }
+            tell(nil)
         }
     }
     // (on "line")
