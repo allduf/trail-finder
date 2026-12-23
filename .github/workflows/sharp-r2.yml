@@ -208,7 +208,7 @@ jobs:
               subprocess.run(["aws", "s3", "cp", "--recursive", "--only-show-errors", "--endpoint-url", os.environ["R2_ENDPOINT"],
                               f"s3://{os.environ['BUCKET']}/trail-finder-winter2/{c}/", f"old/{c}/", "--exclude", "*"]
                              + [a for f in sorted(os.listdir(f"new/{c}")) for a in ("--include", f)], check=True)
-          cols = [f"{z}/{x}" for z in os.listdir("new") for x in os.listdir(f"new/{z}")]
+          cols = [f"{z}/{x}" for z in ("11", "12", "13", "14", "15") for x in os.listdir(f"new/{z}")]
           with ThreadPoolExecutor(8) as ex: list(ex.map(get, cols))
           EOF
           n=$(find new -name '*.webp' | wc -l); o=$(find old -name '*.webp' | wc -l)
