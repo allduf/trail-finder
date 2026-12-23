@@ -111,3 +111,4 @@ flowers ||| fleurs
 fall colours ||| couleurs d'automne
 Adventure moto: the ride search understands many more ways to say it, like “gravel along Harrison Lake”, “ghost town ride in the Kootenays” or “twisty road near Haliburton”, and finds towns faster. ||| Moto aventure : la recherche de sorties comprend bien plus de façons de le dire, comme « gravelle le long du lac Harrison », « village fantôme dans les Kootenays » ou « route sinueuse près de Haliburton », et trouve les villes plus vite.
 Adventure moto: described rides show faster, and a view of the sea or the St. Lawrence counts as a view. ||| Moto aventure : les sorties décrites s'affichent plus vite, et une vue sur la mer ou le Saint-Laurent compte comme une vue.
+Adventure moto: asking for the highest road in a province shows its answer faster. ||| Moto aventure : demander le plus haut chemin d'une province donne la réponse plus vite.

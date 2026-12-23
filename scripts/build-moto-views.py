@@ -738,7 +738,7 @@ def build(out):
             blocks[(int(math.floor(m[0])), int(math.floor(m[1])))].append(x)
     print(f"{sum(map(len, blocks.values()))} pieces in {len(blocks)} squares, {left} left out (ski resorts, mines, parks' tracks)", flush=True)
     os.makedirs(out, exist_ok=True)
-    index, total, t1 = {}, 0, time.time()
+    index, high, total, t1 = {}, {}, 0, time.time()
 
     def one(bk):
         la, lo = bk
@@ -832,10 +832,11 @@ def build(out):
                 name = f"{bk[0]}_{bk[1]}"
                 json.dump({"v": 1, "roads": res}, open(f"{out}/{name}.json", "w"), ensure_ascii=False, separators=(",", ":"))
                 index[name] = len(res)
+                high[name] = max(q["el"][1] for q in res)
                 total += len(res)
             if k % 20 == 0:
                 print(f"{k + 1}/{len(blocks)} squares, {total} roads kept, {time.time() - t1:.0f} s", flush=True)
-    json.dump({"v": 2, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "cells": index}, open(f"{out}/index.json", "w"), separators=(",", ":"))
+    json.dump({"v": 2, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "cells": index, "hi": high}, open(f"{out}/index.json", "w"), separators=(",", ":"))
     json.dump({"v": 1, "places": sorted(places.values(), key=lambda x: -x[3])}, open(f"{out}/places.json", "w"), ensure_ascii=False, separators=(",", ":"))
     print(f"Done: {len(places)} places, {total} roads in {len(index)} squares, {time.time() - t0:.0f} s")
     if not box and total < 3000:
