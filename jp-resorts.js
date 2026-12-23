@@ -99,6 +99,7 @@ dialog.jr-dlg .jr-ja { margin: 0 0 6px; font-size: 1rem; }
 dialog.jr-dlg .jr-sub { margin: 0 0 10px; color: var(--muted); font-size: .86rem; }
 dialog.jr-dlg .jr-x { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 18px; cursor: pointer; }
 dialog.jr-dlg .jr-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+dialog.jr-dlg .jr-btns > * { margin: 0; box-sizing: border-box; height: 44px; }
 dialog.jr-dlg .jr-btns button, dialog.jr-dlg .jr-btns a { min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
 dialog.jr-dlg .jr-btns .go { background: #1d2b3a; border-color: #1d2b3a; color: #fff; }
 dialog.jr-dlg .jr-h3 { margin: 8px 0 4px; font-size: .95rem; }
@@ -224,7 +225,11 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   // Dec 11), OPERATING during its hours and TODAY_CLOSED once it has closed (Dec 23, 9:45 a.m. and 2 a.m.), while its
   // time stays that of the resort's own last change, days before. So a closed lift never gets a day: "Closed (status set Dec 12)" at night read as if the
   // gondola had been closed since the 12th (Japan pass, 2026-12-22).
-  const word = (l) => WORD[l.s] || "Status not given";
+  // One lift can stay OPERATING all night (Tsugaike's Tsuga No.2 at 4:55 a.m., hours 9:00-15:30; rehearsal 2026-12-23): never
+  // "Running" outside the hours the resort gives for it.
+  const mins = (t) => { const m = /^(\d{1,2}):(\d\d)/.exec(t || ""); return m ? +m[1] * 60 + +m[2] : null; };
+  const outside = (l, now = Date.now()) => { const a = mins(l.from), b = mins(l.to), d = new Date(now + 9 * 3600e3), n = d.getUTCHours() * 60 + d.getUTCMinutes(); return a != null && b != null && a < b && (n < a || n > b); };
+  const word = (l, now) => (l.s === "OPERATING" && outside(l, now) ? "Outside its hours" : WORD[l.s] || "Status not given");
   // saved: a copy kept on the device (shown with its time while reading, or when the reading failed).
   function liftsHtml(v, failed, saved, kagura) {
     if (!v) return `<p class="jr-sub">${failed ? "Lift status couldn't be read (no connection, or the resort's system didn't answer)." : "Reading the lift status…"}</p>`;
@@ -265,6 +270,6 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   }
   const FIXED = new Set(Object.values(FIX).map((f) => f.name).filter(Boolean));
 
-  window.tfJpResorts = { list: () => (build(), list.map((r) => ({ name: r.name, ja: r.ja, n: r.n, lat: +r.at.lat.toFixed(4), lon: +r.at.lng.toFixed(4), page: r.page }))), open: (name) => { build(); const r = list.find((x) => x.name === name); if (r) open(r); }, latin };
+  window.tfJpResorts = { word, list: () => (build(), list.map((r) => ({ name: r.name, ja: r.ja, n: r.n, lat: +r.at.lat.toFixed(4), lon: +r.at.lng.toFixed(4), page: r.page }))), open: (name) => { build(); const r = list.find((x) => x.name === name); if (r) open(r); }, latin };
   later();
 })();

@@ -646,8 +646,11 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 #skiPane #avMore > summary:hover { background: #33495e; }
 #skiPane #avMore > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #skiPane .av-warn { background: #fff3cd; color: #5c4400; border-radius: 8px; padding: 6px 8px; font-size: .82rem; font-weight: 600; }
+#skiPane .av-card h5 { margin: 12px 0 2px; font-size: .85rem; }
 #skiPane .av-adv { margin: 4px 0 6px; padding-left: 18px; font-size: .82rem; }
 #skiPane .av-adv li { margin: 2px 0; }
+#skiPane .av-card > h5 { margin: 4px 0 -6px; }   /* (the card itself spaces its parts) */
+#skiPane .av-card > .av-adv { margin: 0; }
 #skiPane .av-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; font-size: .8rem; }
 #skiPane .av-legend i.av-dk { margin-left: -6px; }
 #skiPane .av-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; border: 1px solid #0002; }
@@ -2137,7 +2140,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const spelled = (x) => score(x.name, pq) >= 2 || (x.s || 0) >= 2.5, own = [...top, ...rest], here = [...own, ...towns].filter(spelled);
     const jp = jpHits(pq, !own.length && !towns.length).filter((x) => !own.some((y) => y.lat != null && y.name === x.name)).slice(0, here.length ? 3 : 6);
     const near = asked ? [...top.slice(0, 3), ...rest.slice(0, 3)] : [...own, ...towns];
-    placeRows = [...near.filter(spelled), ...jp, ...near.filter((x) => !spelled(x)), ...(asked ? placeFound || [] : [])];
+    // With the map in Japan its resorts are what's here: one list, best match first, a resort before a run or a tour with
+    // the same words, then the nearest ("moiwa" at Niseko: a run 54 km away came before Niseko Moiwa; rehearsal 2026-12-23).
+    const inJp = document.body.classList.contains("tf-in-jp"), rank = (x) => (x.s != null ? x.s : score(x.name, pq)) + (x.jp ? 0.5 : 0);
+    const first = inJp ? [...near.filter((x) => spelled(x) && !towns.includes(x)), ...jp].sort((a, b) => rank(b) - rank(a) || (a.d || 0) - (b.d || 0)).concat(near.filter((x) => spelled(x) && towns.includes(x)))
+      : [...near.filter(spelled), ...jp];
+    placeRows = [...first, ...near.filter((x) => !spelled(x)), ...(asked ? placeFound || [] : [])];
     placeLocal = own.length;
     // Mountains, lakes, parks and regions from Photon once the typing pauses (place-search.js live), not already listed.
     if (!asked && P.live) P.addNew(placeRows, P.live(q, () => { if (findText.trim() === q) renderPlaces(); }), placeRows.length + 3);
@@ -2405,19 +2413,25 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // review 2026-12-01: the This spot card's 7-day tables showed them). Nothing when there is no drawing.
   const wic = (code) => { const e = WICON[code], h = e && window.tfLine ? window.tfLine(e, 16) : ""; return /^<svg/.test(h) ? `<span class="sk-wic" aria-hidden="true">${h}</span>` : ""; };
   const wxCache = new Map();
-  const wxNote = (w) => (window.tfWx ? window.tfWx.noteHtml(w, { cls: "sk-note" }) : "");
-  function weather(lat, lon, ele) {
-    const key = `${lat.toFixed(2)},${lon.toFixed(2)},${Math.round(ele / 50) * 50}`, c = wxCache.get(key);
+  const wxKept = (w) => !!(window.tfWx && window.tfWx.savedOf && window.tfWx.savedOf(w));   // the last forecast, kept on this phone
+  const wxLate = (w, again) => { if (window.tfWx && window.tfWx.whenLate) window.tfWx.whenLate(w, again); };
+  const wxNote = (w, noSaved) => (window.tfWx ? window.tfWx.noteHtml(w, { cls: "sk-note", noSaved }) : "");
+  const wxKeptHtml = (w) => (wxKept(w) ? window.tfWx.savedHtml(w, "sk-note") : "");   // over the numbers it is for
+  // saved: the last forecast kept on this phone when a new one can't be read (wxcheck.js), for cards that show wxNote.
+  // Never for route planning, trip plans or the avalanche weather signs.
+  function weather(lat, lon, ele, saved) {
+    const key = `${lat.toFixed(2)},${lon.toFixed(2)},${Math.round(ele / 50) * 50}${saved ? ",s" : ""}`, c = wxCache.get(key);
     if (c && Date.now() - c.at < 30 * 60000) return c.p;
     // Checked across three weather models (wxcheck.js): the middle value of Environment Canada, ECMWF and NOAA.
     const p = (window.tfWx ? window.tfWx.getChecked : (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status === 429 ? "too many requests today, try later" : `HTTP ${r.status}`); return r.json(); }))(`${WX}?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}${ele != null ? `&elevation=${Math.round(ele)}` : ""}&timezone=auto&past_days=7&forecast_days=8`
       + "&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant"
-      + "&hourly=freezing_level_height,temperature_2m,precipitation,snowfall,wind_speed_10m,wind_direction_10m&current=temperature_2m,weather_code")
+      + "&hourly=freezing_level_height,temperature_2m,precipitation,snowfall,wind_speed_10m,wind_direction_10m&current=temperature_2m,weather_code", 15000, saved ? { saved: true } : undefined)
       .then((w) => {
+        if (w && w.check && w.check.saved) wxCache.delete(key);
         // Environment Canada's snow level for the wet hours (the rest don't matter), up to 5 s; without it the split
         // falls back on the freezing level.
         const h = w.hourly, off = (w.utc_offset_seconds || 0) * 1000;
-        if (!h || !h.time || !h.precipitation || ele == null) return splitAtHeight(w, ele);
+        if (!h || !h.time || !h.precipitation || ele == null || wxKept(w)) return splitAtHeight(w, ele);   // a kept one shows now, not after 5 s of a weak signal
         const now = Date.now(), wet = [];
         h.time.forEach((t, i) => { const ms = Date.parse(t + "Z") - off; if (h.precipitation[i] > 0 && ms > now - 6 * 3600000) wet.push([i, ms]); });
         const sl = eccSnowLevels(lat, lon, wet.map((x) => x[1])).then((v) => { const a = h.time.map(() => null); wet.forEach(([i], k) => { a[i] = v[k]; }); return a; });
@@ -2662,12 +2676,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         <td>${uSpdN(dd.wind_speed_10m_max[i])}<span class="sk-note">/${uSpdN(dd.wind_gusts_10m_max[i])}</span> ${COMPASS[Math.round(dd.wind_direction_10m_dominant[i] / 45) % 8]}</td>
         <td>${f != null ? fzTxt(f) : "–"}</td></tr>`;
     }).join("");
-    const aw = ele != null ? avyWeather(w, ele) : null;
+    const aw = ele != null && !wxKept(w) ? avyWeather(w, ele) : null;   // no avalanche weather signs from a kept forecast
     // A hut's weather is at the hut, not "the top" (Skiing bug hunt 2026-12-10, C14).
-    return `<h4>Weather at ${ele != null ? `${hut ? "the hut" : "the top"} (${fmtM(ele)})` : hut ? "the hut" : "this spot"}</h4>
+    return `<h4>Weather at ${ele != null ? `${hut ? "the hut" : "the top"} (${fmtM(ele)})` : hut ? "the hut" : "this spot"}</h4>${wxKeptHtml(w)}
       ${aw ? `<h5>Avalanche weather</h5>${signsHtml(aw, ele)}` : `<p>New snow in the last 3 days: <b>${uCm(past)}</b></p>`}
       <table class="sk-wx"><tr><th></th><th></th><th>Low / high</th><th>Snow</th><th>Wind ${uSpd()}</th><th>Freezing level</th></tr>${rows}</table>
-      <p class="sk-note">Model forecast from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Wind: strongest / gusts.</p>${wxNote(w)}`;
+      <p class="sk-note">Model forecast from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Wind: strongest / gusts.</p>${wxNote(w, true)}`;
   }
 
   // Whistler Blackcomb's uphill and backcountry access routes (data/ski-hand/ "wb": the name on their map): today's state
@@ -2978,9 +2992,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     c.info = info;
     const bot = info.pts.reduce((b, p) => (p.e < b.e ? p : b), info.pts[0]);
     const got = (k) => (v) => { if (cond === c && c.live()) { c[k] = v; renderCond(); } };
-    weather(info.top.lat, info.top.lon, info.max).then(got("top"), (e) => { if (cond === c) { c.err = e.message; renderCond(); } });
-    weather(bot.lat, bot.lon, info.min).then(got("bot"), () => got("bot")(null));
-    if (window.tfClouds && window.tfClouds.hours) window.tfClouds.hours(info.top.lat, info.top.lon, info.min, info.max).then(got("hrs"), () => got("hrs")([]));
+    const top = () => weather(info.top.lat, info.top.lon, info.max, true).then((w) => { got("top")(w); wxLate(w, () => { if (cond === c && c.live()) top(); }); }, (e) => { if (cond === c && !c.top) { c.err = e.message; renderCond(); } });
+    const low = () => weather(bot.lat, bot.lon, info.min, true).then((w) => { got("bot")(w); wxLate(w, () => { if (cond === c && c.live()) low(); }); }, () => { if (!c.bot) got("bot")(null); });
+    top(); low();
+    if (window.tfClouds && window.tfClouds.hours) window.tfClouds.hours(info.top.lat, info.top.lon, info.min, info.max).then(got("hrs"), () => { if (cond === c) c.noHrs = true; got("hrs")([]); });
     renderCond();
   }
   function renderCond() {
@@ -3075,7 +3090,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     else {
       const hs = c.hrs.filter((x) => { if (!x.day) return false; const t = new Date(x.t * 1000), h = zHour(t, tz); return zDate(t, tz) === D.date && h >= 8 && h <= 15; });
       const S = window.tfClouds.STATES, fogCode = dd.weather_code[D.i] === 45 || dd.weather_code[D.i] === 48;
-      if (!hs.length) visTile = tile("skClouds", fogCode ? CHIGH : CGREY, "Visibility", fogCode ? "Fog" : "Daylight is over", [{ m: condDay === 0 ? "Pick a day above for its forecast." : "No forecast for that day yet." }]);
+      if (!hs.length && c.noHrs && !fogCode) visTile = tile("skClouds", CGREY, "Visibility", "–", [{ m: "The clouds couldn't be read: no signal, or the service is busy." }]);
+      else if (!hs.length) visTile = tile("skClouds", fogCode ? CHIGH : CGREY, "Visibility", fogCode ? "Fog" : "Daylight is over", [{ m: condDay === 0 ? "Pick a day above for its forecast." : "No forecast for that day yet." }]);
       else {
         const n = (st) => hs.filter((x) => x.top === st).length, inside = n("inside"), under = n("under"), good = n("clear") + n("above");
         const run = (st) => { let best = null, cur = null; hs.forEach((x, i) => { if (x.top === st) { cur = cur && cur.e === i - 1 ? { ...cur, e: i } : { s: i, e: i }; if (!best || cur.e - cur.s > best.e - best.s) best = cur; } else cur = null; }); return best; };
@@ -3122,9 +3138,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     ]);
 
     // The weather's avalanche warning signs (today only), as short words that open the full text.
-    const aw = condDay === 0 ? avyWeather(w, info.max) : null;
+    const aw = condDay === 0 && !wxKept(w) ? avyWeather(w, info.max) : null;
     const signs = aw && aw.signs.length ? `<div class="sk-cond-signs">${aw.signs.map(([cl, t]) => `<button type="button" class="${cl}" data-go="skWx" title="${esc(t)}">${esc(t.split(":")[0])}</button>`).join("")}</div>` : "";
-    return `${head(days)}<div class="sk-cond-grid">${wxTile}${avTile}${visTile}${snowTile}</div>${signs}
+    const kept = wxKept(w) ? w : wxKept(b) ? b : null;
+    return `${head(days)}${kept ? `<p class="sk-note wx-saved">Weather and snow: saved forecast read ${esc(window.tfWx.savedWhen(window.tfWx.savedOf(kept).at).replace(/\.$/, ""))}.</p>` : ""}<div class="sk-cond-grid">${wxTile}${avTile}${visTile}${snowTile}</div>${signs}
       <p class="sk-note">${condDay === 0 ? "Today" : esc(D.label)}, 8 am to 4 pm. Model forecasts (Open-Meteo) and ${avyWho(fc, info.top.lat, info.top.lon)}; the snow surface is a guess from the last 3 days' weather. Tap a box for the details.</p>`;
   }
 
@@ -3404,8 +3421,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       showCheck();
     };
     // Under the weather: clouds by height against the route's top and bottom (clouds.js).
-    const showWx = (lat, lon, ele, lo) => weather(lat, lon, ele).then((w) => {
+    const showWx = (lat, lon, ele, lo) => weather(lat, lon, ele, true).then((w) => {
       if (!live()) return;
+      wxLate(w, () => { if (live()) showWx(lat, lon, ele, lo); });
       $("skWx").innerHTML = wxHtml(w, ele, isHut && !isStart && !/^(parking|trailhead)$/.test(r.kind || "")) + (window.tfClouds ? `<div class="sk-sec" id="skClouds"></div>` : "");
       if (window.tfClouds) window.tfClouds.chart($("skClouds"), { lat, lon, lo: lo ?? ele, hi: ele, kind: lo != null && ele - lo >= 60 ? "route" : "here" });
     })
@@ -4871,12 +4889,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     let i0 = h.time.findIndex((t) => t > w.current.time) - 1;
     if (i0 < 0) i0 = h.time.length - 1;
     const sum = (arr, a, b) => { let t = 0; for (let i = Math.max(0, a); i <= Math.min(arr.length - 1, b); i++) t += arr[i] || 0; return t; };
-    const past = [aw.snow24, aw.snow72, sum(h.snowfall, i0 - 167, i0)], next = [aw.next24, sum(h.snowfall, i0 + 1, i0 + 72), sum(h.snowfall, i0 + 1, i0 + 168)];
-    const n = (v) => (v >= 0.5 ? uCm(v) : "0");
+    const past = [aw.snow24, aw.snow72, sum(h.snowfall, i0 - 167, i0)], ahead = (b) => (i0 + b > h.time.length - 1 ? null : sum(h.snowfall, i0 + 1, i0 + b)), next = [24, 72, 168].map(ahead);   // null: a kept forecast stops before then, never a part of it
+    const n = (v) => (v == null ? "–" : v >= 0.5 ? uCm(v) : "0");
     const box = (v, label) => { const c = snowColor(v); return `<div${c ? ` style="background:rgba(${c.map(Math.round).join(",")},.55)"` : ""}><b>${n(v)}</b><span>${label}</span></div>`; };
     const LBL = ["24 h", "3 days", "7 days"];
     const wind = h.wind_speed_10m[i0], wdir = COMPASS[Math.round((h.wind_direction_10m[i0] || 0) / 45) % 8];
-    let html = `<h4>Snow at ${fmtM(g.e)}</h4>
+    let html = `<h4>Snow at ${fmtM(g.e)}</h4>${wxKeptHtml(w)}
       <p class="sk-snowlbl">❄ Fell in the last</p><div class="sk-stats sk-stats3">${past.map((v, k) => box(v, LBL[k])).join("")}</div>
       <p class="sk-snowlbl">🌨 Forecast, next</p><div class="sk-stats sk-stats3">${next.map((v, k) => box(v, LBL[k])).join("")}</div>
 `;
@@ -4903,9 +4921,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     };
     html += `<h4>Weather at ${fmtM(g.e)}</h4>
       <p>Now <b>${wic(w.current.weather_code ?? dd.weather_code[t0])} ${uC(w.current.temperature_2m)}</b> · wind ${uKmh(wind || 0)} from the ${wdir}</p>
-      ${strip("Next 7 days", t0, t0 + 7)}${strip("Last 7 days", t0 - 7, t0)}
-      <p class="sk-note">${IMP() ? "Snow and rain in inches, wind in mph" : "Snow in cm, rain in mm, wind in km/h"} (strongest of the day, and where it comes from). Weather through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> and the models named below, at this spot's height. Snow and rain split by Environment Canada's snow level where it has one, else by the freezing level. All estimates.</p>${wxNote(w)}`;
-    html += `<h5>Avalanche weather</h5>${signsHtml(aw, g.e, { noSnow: true })}`;
+      ${strip(dd.time.length >= t0 + 7 ? "Next 7 days" : `Next ${dd.time.length - t0} days`, t0, t0 + 7)}${strip("Last 7 days", t0 - 7, t0)}
+      <p class="sk-note">${IMP() ? "Snow and rain in inches, wind in mph" : "Snow in cm, rain in mm, wind in km/h"} (strongest of the day, and where it comes from). Weather through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> and the models named below, at this spot's height. Snow and rain split by Environment Canada's snow level where it has one, else by the freezing level. All estimates.</p>${wxNote(w, true)}`;
+    if (!wxKept(w)) html += `<h5>Avalanche weather</h5>${signsHtml(aw, g.e, { noSnow: true })}`;
     return html;
   }
   // The closest route on the map (within 3 km), hut (within 10 km) and snow station (within 30 km).
@@ -5012,9 +5030,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Rapid taps around the map ask Open-Meteo once, for the spot they stop on.
     await new Promise((ok) => setTimeout(ok, 400));
     if (!live()) return;
-    weather(lat, lon, g.e).then((w) => {
+    const wxIn = () => weather(lat, lon, g.e, true).then((w) => {
       fill("skSpotSnow", spotSnowHtml(w, g));
-    }, (e) => fill("skSpotSnow", `<p class="sk-note">Couldn't load the weather here. Check your connection and try again.</p>`));
+      wxLate(w, () => { if (live()) wxIn(); });
+    });
+    wxIn().catch(() => fill("skSpotSnow", `<p class="sk-note">Couldn't load the weather here. Check your connection and try again.</p>`));
   }
   // The spot's slope, aspect, height and terrain estimate, with what they mean (the top of This spot).
   function spotGroundHtml(g, cls) {

@@ -154,11 +154,14 @@
       daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset",
       hourly: "snowfall,precipitation" + (fish ? ",temperature_2m,pressure_msl,wind_speed_10m,wind_gusts_10m,cloud_cover" : "")
         + (hike ? ",temperature_2m,snow_depth,soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm" : ""),
-      past_days: "2", forecast_days: "2", timezone: "auto", wind_speed_unit: "kmh" });
+      past_days: "2", forecast_days: "4", timezone: "auto", wind_speed_unit: "kmh" });
     if (ele != null) q.set("elevation", pts.map(() => Math.round(ele)).join(","));
     const url = `https://api.open-meteo.com/v1/forecast?${q}`;
-    let j = await (window.tfWx ? window.tfWx.getChecked(url, 15000) : fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }));
+    let j = await (window.tfWx ? window.tfWx.getChecked(url, 15000, { saved: true }) : fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }));
     if (!Array.isArray(j)) j = [j];
+    // 4 days are asked for so a kept forecast (wxcheck.js) still has the next 24 hours two days later; the card itself
+    // only speaks of today and tomorrow, so the models' disagreements past that stay out.
+    j.forEach((w) => { if (w && w.check && w.check.splits) { const to = new Date(Date.now() + (w.utc_offset_seconds || 0) * 1000 + 864e5).toISOString().slice(0, 10); w.check.splits = w.check.splits.filter((x) => x.date <= to); } });
     return j.map(sum);
   }
   // One place's numbers: snow and rain in the last and next 24 h (and the last 48 h), today's day values.
@@ -167,7 +170,8 @@
     const off = (w.utc_offset_seconds || 0) * 1000, now = Date.now(), h = w.hourly, d = w.daily;
     const placeOff = Number.isFinite(w.utc_offset_seconds) ? off : undefined;   // for clock times: unknown = this device's clock
     const at = (t) => Date.parse(t + ":00Z") - off;
-    const add = (key, from, to) => h.time.reduce((s, t, i) => { const x = at(t); return x > from && x <= to ? s + (h[key][i] || 0) : s; }, 0);
+    // null, never a part of it, when the forecast stops before the end (a kept one, days old).
+    const add = (key, from, to) => (at(h.time[h.time.length - 1]) < to - 36e5 ? null : h.time.reduce((s, t, i) => { const x = at(t); return x > from && x <= to ? s + (h[key][i] || 0) : s; }, 0));
     const today = new Date(now + off).toISOString().slice(0, 10), i = d.time.indexOf(today);
     const day = (k) => (i >= 0 && d[k] ? d[k][i] : null);
     // For a hike's trail condition (hike.js trailCond): snow on the ground, the lowest temperature within a day, the
@@ -214,6 +218,9 @@
     early: "The Japan Avalanche Network gives no danger rating here today.",
     load: "The avalanche bulletin didn't load, so no rating is shown. Check nadare.jp.",
   };
+  // A forecast kept from before says so over its own numbers (wxcheck.js); the ground's and the one up high are two calls.
+  const keptHtml = (s) => (s && window.tfWx && window.tfWx.savedHtml ? window.tfWx.savedHtml(s.w, "tdy-note") : "");
+  const keptAt = (s) => { const k = s && window.tfWx && window.tfWx.savedOf ? window.tfWx.savedOf(s.w) : null; return k ? k.at : 0; };
   const jpAt = (ll) => ll[0] > 24 && ll[0] < 46.5 && ll[1] > 122 && ll[1] < 146.5;   // winter.js inJapan's box
   const avyAt = (ll) => (window.tfSki && window.tfSki.avyToday ? window.tfSki.avyToday(ll[0], ll[1]).catch(() => ({ none: "load", jp: jpAt(ll) })) : Promise.resolve({ none: "load", jp: jpAt(ll) }));
 
@@ -251,6 +258,7 @@
         : [["New snow, last 24 h", cm(s.snowPast)], ["Snow forecast, next 24 h", cm(s.snowNext)], ["High and low", `${deg(s.hi)} / ${deg(s.lo)}`]]),
       here: (s, u) => (u = upOf(s, u), `${s ? kv("New snow, last 24 h", cm(s.snowPast)) + kv("Snow forecast, next 24 h", cm(s.snowNext)) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) : ""}`
         + (u ? `<p class="tdy-up"><span>Up high, at ${esc(U() ? U().ele(u.hiM) : `${Math.round(u.hiM).toLocaleString("en-CA")} m`)}</span> <span>(where the alpine starts in this avalanche forecast area, an estimate)</span></p>`
+          + (Math.abs(keptAt(u.s) - keptAt(s)) > 10 * 60000 ? keptHtml(u.s) : "")
           + kv("New snow, last 24 h", cm(u.s.snowPast)) + kv("Snow forecast, next 24 h", cm(u.s.snowNext)) + kv("High and low", `${deg(u.s.hi)} / ${deg(u.s.lo)}`) : "")
         + avyLine(avys[0])),
       why: (x, s, k) => snow(s),
@@ -380,7 +388,7 @@
   // ---------- the card ----------
   // fill: reads today's numbers for the sport's card, unless they're under 20 minutes old and from the same place.
   // Closed, it reads only the weather where you are, for the short line (one place); open, every place on the card.
-  async function fill(sp, force) {
+  async function fill(sp, force, quiet) {   // quiet: a slow answer came in, so the numbers on the card stay up until the new ones are in
     const W = WORDS[sp], c = card(sp);
     if (!W || !c) return;
     const from = whereFrom(), full = c.el.classList.contains("open");
@@ -393,9 +401,11 @@
     // Open, the short line under the title is hidden: the top of the card shows the same numbers (alex 2026-12-12:
     // never the same information twice on one screen). It shows when it is the only place a message is (sum-only).
     el.classList.remove("sum-only"); q(".tdy-here").hidden = false;
-    q(".tdy-sum").innerHTML = q(".tdy-here").innerHTML = `<span class="tdy-wait">Checking today's weather…</span>`;
-    q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = `<li class="tdy-wait">Loading…</li>`;
-    q(".tdy-notes").innerHTML = "";
+    if (!quiet) {
+      q(".tdy-sum").innerHTML = q(".tdy-here").innerHTML = `<span class="tdy-wait">Checking today's weather…</span>`;
+      q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = `<li class="tdy-wait">Loading…</li>`;
+      q(".tdy-notes").innerHTML = "";
+    }
     let S;
     try { S = await BUILD[sp](from, !full); } catch { S = null; }
     if (my !== c.seq) return;
@@ -408,18 +418,25 @@
     let wx = [], err = "", up = null;
     try { [wx, up] = await Promise.all([weather(places, S.fish, sp === "hike"), S.up || null]); } catch (e) { c.at = 0; err = navigator.onLine ? "The weather service is busy: try again in a minute." : "No signal: the weather needs a connection."; }
     if (my !== c.seq) return;
-    if (err) retry(); else c.retried = false;
+    // A forecast kept from before (no signal, or a slow one): its own time shows with the numbers, and the card reads
+    // again when the new answer comes in, else once a little later, and when the signal is back (refreshIfOld).
+    const wxW = wx[0] && wx[0].w, upW = up && up.s && up.s.w, X = window.tfWx, ks = X && X.savedOf ? [wxW, upW].filter((w) => X.savedOf(w)) : [];
+    // The older of the two for the one line under the title; each block of numbers names its own (keptHtml).
+    const kept = ks.sort((a, b) => X.savedOf(a).at - X.savedOf(b).at)[0] || null;
+    if (err) retry();
+    else if (kept) { const readAt = c.at; c.at = 0; Promise.all(ks.map((w) => w.late || false)).then((r) => { if (my !== c.seq || sportNow() !== sp) return; if (r.some(Boolean)) fill(sp, true, true); else if (Date.now() - readAt < 40000) retry(); }); }
+    else c.retried = false;
     // The short line under the title: two or three of the same numbers as the top of the card, each with its name
     // (a number the weather didn't give is left out).
     const brief = wx[0] && S.brief ? S.brief(wx[0], up).filter((p) => p && p[1] != null && p[1] !== "" && !/^[–\s/°CF]*$/.test(p[1])) : [];
     // Where the numbers are for, that they are a model estimate and when they were read, on the short line itself (rule 9;
     // Skiing bug hunt 2026-12-17, N11: after a search to Tremblant the line kept Whistler's numbers with nothing saying so).
-    const srcTxt = `${from.how === "you" ? "Where you are" : "Middle of the map"}: weather models' estimate, read ${new Date(c.at).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" })}`;
+    const srcTxt = `${from.how === "you" ? "Where you are" : "Middle of the map"}: weather models' estimate, ${kept ? `saved forecast read ${X.savedWhen(X.savedOf(kept).at)}` : `read ${new Date(c.at).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" })}`}`;
     q(".tdy-sum").innerHTML = err ? `<span>${esc(err)}</span>` : brief.length ? brief.map(([k2, v]) => `<span><span>${esc(k2)}</span>: <b>${esc(v)}</b></span>`).join(" · ") + ` <small class="tdy-src"><span>${esc(srcTxt)}</span></small>` : `<span>${esc(W.near)}</span>`;
     if (!full) return;   // the lists fill when the card opens
     let k = 1;
     const nearS = S.near.map((x) => (x.ll ? wx[k++] : null)), savedS = S.saved.map(() => wx[k++]);
-    const here = S.here(wx[0], up) || "";
+    const here0 = S.here(wx[0], up) || "", here = here0 && keptHtml(wx[0]) + here0;
     // A weather error already shows in the line under the title: not a second time just below it.
     // Places in the same avalanche forecast area as here: named once, under the ratings at the top, not a line on each
     // place (2026-12-12: "Avalanche ratings: the same forecast area as at the top." showed on every row).
@@ -438,7 +455,7 @@
     // The up-high call's own model check, only where it says something the main one doesn't (models that disagree).
     // S.wxNote: the sport's own weather card on the same page already explains the models ("splits": keep only where they
     // disagree): the Hunt page said it twice (bug hunt T3, 2026-12-17). Adventure moto's Dirt today: dropRepeats below.
-    const wxOpt = { cls: "tdy-note", noMethod: S.wxNote === "splits" };
+    const wxOpt = { cls: "tdy-note", noMethod: S.wxNote === "splits", noSaved: true };   // a kept forecast says so at the top
     const wxNote = wx[0] && window.tfWx ? window.tfWx.noteHtml(wx[0].w, wxOpt) : "";
     const upNote = up && up.s && window.tfWx ? window.tfWx.noteHtml(up.s.w, wxOpt) : "";
     q(".tdy-notes").innerHTML = [].concat(S.note).filter(Boolean).map((n) => `<p class="tdy-note">${esc(n)}</p>`).join("") + wxNote
