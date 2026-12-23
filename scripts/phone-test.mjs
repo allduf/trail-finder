@@ -8869,7 +8869,8 @@ async function keptSportsCheck() {
     const noSoil = (j) => JSON.stringify(JSON.parse(j), (k, v) => (/^soil_moisture_0_to_1cm_/.test(k) ? v.map(() => null) : v));
     await page.route(/marine-api\.open-meteo\.com/, () => {});   // never answers: the kept forecast doesn't wait for the sea (review 2026-12-23)
     await page.route(/\/api\.open-meteo\.com\/v1\/forecast/, (r) => (off ? r.abort() : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: noSoil(wxThreeModels(r.request().url())) })));
-    await p.ctx.addInitScript(() => { try { if (!localStorage.getItem("tf:sport")) localStorage.setItem("tf:sport", JSON.stringify("hike")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await p.ctx.addInitScript(() => { try { if (!localStorage.getItem("tf:sport")) localStorage.setItem("tf:sport", JSON.stringify("hike")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {}
+      const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 60000 && /hike/.test(localStorage.getItem("tf:sport")) ? 400 : ms, ...a); });
     const open = async (sport, id, want) => {
       await page.evaluate((s) => localStorage.setItem("tf:sport", JSON.stringify(s)), sport).catch(() => {});
       await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -8894,7 +8895,8 @@ async function keptSportsCheck() {
       if (/less certain:.*(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun)(, \w+){2}.*Next 12 hours/.test(t)) bad.push(`${sport}: the models' disagreements name days past its 12 hours`);
       if (/as of/i.test(t)) bad.push(`${sport}: a kept forecast says "as of" its hour, as if just read`);
       off = false;
-      await page.evaluate(() => { dispatchEvent(new Event("online")); });   // the map left still
+      // The map left still. Hiking: no "online" comes on a weak signal, it asks again after a minute (0.4 s here).
+      if (sport !== "hike") await page.evaluate(() => { dispatchEvent(new Event("online")); });
       await page.waitForFunction((i) => { const x = document.getElementById(i).textContent; return x && !/saved forecast/i.test(x); }, id, { timeout: 8000 }).catch(() => bad.push(`${sport}: with a signal again the kept forecast stays`));
     }
   } catch (e) { bad.push(String(e.message || e).split("\n")[0].slice(0, 160)); }

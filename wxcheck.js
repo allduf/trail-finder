@@ -553,8 +553,7 @@
     if (!(opts && opts.saved)) return readChecked(url, ms);
     freshen();
     if (justRead.has(url)) return JSON.parse(justRead.get(url).j);
-    // add: what the card adds to the new answer before it's kept (Adventure moto's soil).
-    const p = readChecked(url, ms).then(opts.add).then((j) => { freshen(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); keepLast(url, j); return j; });
+    const p = readChecked(url, ms).then((j) => { freshen(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); keepLast(url, j); return j; });
     const first = await Promise.race([p.then((j) => ({ j }), (err) => ({ err })), new Promise((ok) => setTimeout(ok, SLOW_MS, {}))]);
     if (first.j) return first.j;
     // The phone's storage can hang (WebKit): a new answer that comes in meanwhile wins, and once there is none to wait
@@ -568,8 +567,19 @@
     return kept;
   }
   // Calls again() once the new forecast came in after a kept one was shown (a weak signal). Never when it didn't, or
-  // with online: true, the next time the phone has a signal (again() checks that its card still shows that one).
-  const whenLate = (w, again, online) => { if (w && w.late) w.late.then((ok) => { if (ok) again(); else if (online) addEventListener("online", again, { once: true }); }); };
+  // with retry: true, as soon as the phone says it has a signal, else a minute later (a weak signal never goes offline,
+  // so no "online" comes). again() checks that its card still shows that one.
+  const whenLate = (w, again, retry) => {
+    if (!w || !w.late) return;
+    w.late.then((ok) => {
+      if (ok) return again();
+      if (!retry) return;
+      let t = 0;
+      const go = () => { clearTimeout(t); removeEventListener("online", go); again(); };
+      const tick = () => { t = setTimeout(() => (document.hidden || navigator.onLine === false ? tick() : go()), 60000); };
+      addEventListener("online", go); tick();
+    });
+  };
   const savedOf = (w) => (w && w.check && w.check.saved) || null;
   const savedWhen = (at) => new Date(at).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   // "Saved forecast, read Dec 23, 7:05 p.m. ...": on every card that shows a kept one.

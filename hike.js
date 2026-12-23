@@ -1912,15 +1912,17 @@ out center tags qt;`;
   // Open-Meteo at the middle of the map: the next 3 days, with the freezing level at noon. The snow line is about 300 m
   // under the freezing level.
   const wxCache = new Map();
-  let wx = null;
+  let wx = null, wxSeq = 0;
   async function loadWx() {
     if (!isHike()) return;
+    const my = ++wxSeq;   // a slow answer, or failure, for an earlier place never lands over a later one
     const c = map.getCenter(), k = `${c.lat.toFixed(1)},${c.lng.toFixed(1)}`, got = wxCache.get(k);
     if (got && Date.now() - got.at < 30 * 60000) { wx = got; renderNow(); return; }
     try {
       const q = new URLSearchParams({ latitude: c.lat.toFixed(2), longitude: c.lng.toFixed(2), current: "temperature_2m,precipitation,weather_code", hourly: "freezing_level_height,temperature_2m,precipitation,weather_code",   // the last three: "now" in a forecast kept on the phone
         daily: "temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,snowfall_sum,sunset", forecast_days: "3", timezone: "auto" });
       const j = await wxGet(`https://api.open-meteo.com/v1/forecast?${q}`, { saved: true });
+      if (my !== wxSeq) return;
       const days = (j.daily.time || []).map((d, i) => {
         const at = j.hourly.time.findIndex((t) => t === `${d}T12:00`);
         const fl = at >= 0 ? j.hourly.freezing_level_height[at] : null;
@@ -1933,7 +1935,7 @@ out center tags qt;`;
         X.whenLate(j, () => { if (wx === mine) { wxCache.delete(k); loadWx(); } }, true);
       }
       wxCache.set(k, wx);
-    } catch { wx = null; }
+    } catch { if (my !== wxSeq) return; wx = null; }
     renderNow();
   }
   const lineWord = (m) => (m == null ? "" : m < 200 ? "snow down to the valley" : `snow above about ${fmtM(m)}`);

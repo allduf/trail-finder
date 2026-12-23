@@ -1000,29 +1000,39 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // them; the map's mud squares stay on the one-model call (many squares at once). ADV review 2026-12-08: the card
   // read one model and named no source.
   const cardCache = new Map();   // "lat,lon" -> { at, w }
+  // The last soil read at 12 places, for a forecast kept on the phone (3 days at most, as the forecast): { k, at, t0, v }.
+  const soils = () => { try { return JSON.parse(localStorage.getItem("tf:motoSoil") || "[]").filter((x) => Date.now() - x.at < 3 * 864e5); } catch { return []; } };
+  const keptSoil = (k) => soils().find((x) => x.k === k) || null;
+  function keepSoil(k, h) {
+    const x = { k, at: Date.now(), t0: Date.parse(h.time[0] + "Z"), v: h.soil_moisture_0_to_1cm };
+    try { localStorage.setItem("tf:motoSoil", JSON.stringify([x, ...soils().filter((y) => y.k !== k)].slice(0, 12))); } catch {}
+    return x;
+  }
   async function weatherCard(c) {
     const key = c.join(","), x = cardCache.get(key);
     if (x && Date.now() - x.at < MUD_TTL) return x.w;
     if (!(window.tfWx && window.tfWx.getChecked)) return (await weatherAt([c]))[0];
     const p = new URLSearchParams({ latitude: c[0].toFixed(3), longitude: c[1].toFixed(3),
-      hourly: "precipitation,soil_moisture_0_to_1cm,snow_depth,temperature_2m", past_days: "3", forecast_days: "2", timezone: "GMT" });
+      hourly: "precipitation,soil_moisture_0_to_1cm,snow_depth,temperature_2m", past_days: "3", forecast_days: "5", timezone: "GMT" });   // 5: kept 3 days, it still has a tomorrow
     // GEM, ECMWF and GFS give no top-centimetre soil moisture, so the three-model answer comes back without it and mud
     // was read from rain alone while the card spoke of "wet soil" (ADV bug hunt M6, 2026-12-11). Soil comes from the
     // map's one-model call (Open-Meteo's own pick, the same as the mud squares and MTB's loam), named on the card.
+    // It is read next to the forecast, never waited for over a second: a late one changes the card when it comes in.
     const oneP = () => weatherAt([c]).then((a) => a[0], () => null);
-    const withSoil = async (w) => {
-      const sm = w && w.hourly && w.hourly.soil_moisture_0_to_1cm;
-      if (!w || !w.hourly || (sm && sm.some((v) => v != null))) return w;
-      const one = await oneP();
-      const o = one && one.hourly && one.hourly.soil_moisture_0_to_1cm;
-      w.hourly.soil_moisture_0_to_1cm = o && one.hourly.time.length === w.hourly.time.length ? o.slice() : w.hourly.time.map(() => null);
-      w.soilOne = !!(o && one.hourly.time.length === w.hourly.time.length);
-      return w;
-    };
-    // The last one read, its soil too, is kept on the phone for when there is no signal (wxcheck.js).
-    const w = await window.tfWx.getChecked(`https://api.open-meteo.com/v1/forecast?${p}`, 15000, { saved: true, add: withSoil }).catch(() => null);
+    const soilP = getJ(`https://api.open-meteo.com/v1/forecast?${new URLSearchParams({ latitude: c[0].toFixed(3), longitude: c[1].toFixed(3), hourly: "soil_moisture_0_to_1cm", past_days: "3", forecast_days: "5", timezone: "GMT" })}`, 15000)
+      .then((o) => (o.hourly && o.hourly.time ? keepSoil(key, o.hourly) : null)).catch(() => null);
+    // The last one read is kept on the phone for when there is no signal (wxcheck.js), its soil too (keepSoil).
+    const w = await window.tfWx.getChecked(`https://api.open-meteo.com/v1/forecast?${p}`, 15000, { saved: true }).catch(() => null);
     if (!w || !w.hourly) return oneP();
     w.utc_offset_seconds = 0;
+    const H = w.hourly, sm = H.soil_moisture_0_to_1cm, day2 = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+    if (w.check && w.check.splits) w.check.splits = w.check.splits.filter((s) => s.date <= day2);   // the card shows today and tomorrow
+    if (!sm || !sm.some((v) => v != null)) {
+      const put = (o) => { H.soil_moisture_0_to_1cm = H.time.map((t) => (o ? o.v[(Date.parse(t + "Z") - o.t0) / 36e5] ?? null : null)); w.soilOne = H.soil_moisture_0_to_1cm.some((v) => v != null); };
+      const soon = await Promise.race([soilP, new Promise((r) => setTimeout(r, 1000))]);
+      put(soon || (keptWx(w) ? keptSoil(key) : null));
+      if (!soon) soilP.then((o) => { if (o && !keptWx(w) && (cardCache.get(key) || {}).w === w) { put(o); if (isMoto()) renderNow(); } });
+    }
     cardCache.set(key, { at: Date.now() - (keptWx(w) ? MUD_TTL - 60000 : 0), w });   // a kept one is asked for again after a minute
     return w;
   }
@@ -1035,7 +1045,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const place = spot && spot.how !== "centre" ? "At the spot you picked" : !spot && you ? "Near you" : "At the map's centre";
     const w = await weatherCard(c);
     if (my !== nowSeq) return;   // a slow answer for an earlier spot never lands over a later one (ADV bug hunt M4, 2026-12-11)
-    if (keptWx(w)) window.tfWx.whenLate(w, () => { if (my === nowSeq) { cardCache.delete(c.join(",")); renderNow(); } }, true);
+    if (keptWx(w)) window.tfWx.whenLate(w, () => { if (my === nowSeq && isMoto()) { cardCache.delete(c.join(",")); renderNow(); } }, true);
     const m = mudOf(w), t = mudOf(w, true);
     if (!m) { el.innerHTML = `<span>${svg(IC.drop, 16)} Dirt today: no forecast right now</span>`; return; }
     const [label, color, what] = MUD[m.k];

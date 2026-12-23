@@ -2326,8 +2326,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       const j = window.tfWx ? await window.tfWx.getChecked(`https://api.open-meteo.com/v1/forecast?${p}`, 12000, { saved: true }) : await getJ(`https://api.open-meteo.com/v1/forecast?${p}`);
       if (wxKey !== key) return;
       wx = j; wxAt = [spot.lat, spot.lon];
-      if (X && X.whenLate) X.whenLate(j, () => { if (wx === j) { keptAsk = 0; loadWeather(); } }, true);
-    } catch { wx = null; } finally { wxIn(); }
+      if (X && X.whenLate) X.whenLate(j, () => { if (wx === j && isFish()) { keptAsk = 0; loadWeather(); } }, true);
+    } catch { if (wxKey !== key) return; wx = null; } finally { wxIn(); }   // a slow failure for an earlier spot never takes this one's away
     sea = null;
     if (nearestTide(spot.lat, spot.lon, 40)) {
       renderCond(); renderNow(); renderToday();   // first: the sea's own answer can take 12 seconds on a weak signal
