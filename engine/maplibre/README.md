@@ -1,7 +1,7 @@
 # Our own MapLibre Native engines
 
 The native 3D map in the iPhone and Android apps (the TrailMap plugin) draws with MapLibre Native. Since 2026-12-16 the
-apps use our own builds of the same two community terrain engines they used before, with one fix of ours
+apps use our own builds of the same two community terrain engines they used before, with two fixes of ours
 (alex 2026-12-16: "Yes, patch the map engine"):
 
 | App | Engine source (unchanged except the patch) |
@@ -20,8 +20,23 @@ tiles loading and 20,000 held, frame after frame while tiles load at Whistler.
 The patch finds the same tiles with range lookups in the sorted tile map: for each zoom below the needed tile, only the
 strip of columns and rows under it. Same tiles, same order, same calls: 0.25 s becomes 0.3 ms.
 
+## The second fix: `store-size.patch`
+
+alex's iPhone, 2026-12-22: at the first map of each app start, pictures the phone already had took 3 to 8 s to show, and
+0.05 s the second time (the usage page's "Native times"). MapLibre adds up the length of every kept tile at each start
+(`OfflineDatabase::initAmbientCacheSize`), one database thread does that and every tile lookup, and our store holds up to
+500 MB (MapMemory.swift / .java): about 40,000 reads. With no saved area (the home area and saved maps are by choice),
+every tile in the store is a kept one, so the patch takes the size from SQLite's own page counts: 12 reads. The page count
+is up to 5% above the engine's sum for big tiles and up to about 40% for small ones (it counts SQLite's own room too, as
+the engine's running count already does), so a full store drops that much of its oldest tiles once after the update. With
+a saved area the engine's own sum stays: three estimates of the saved tiles' share were tried and second looks broke each
+one, and too high a kept size makes the engine drop every kept tile. Phones with a saved area keep today's start.
+
 ## Checks
 
+- `test/store.py` runs the engine's code and the patched one, read from the engine's source, on a 500 MB store: with no
+  saved area the size within 6% in at least 100 times fewer reads; with a 100 MB saved area, or a saved font only, the
+  engine's own sum to the byte; once the saved area is deleted, the page counts again. It fails on the original.
 - `test/run.sh` builds `test/harness.cpp` against the engine's own headers and runs the original and the patched code
   side by side: 300 random tile sets and 400 edge sets (the world's last column, zoom 0-2, wraps -1 to 1, overscaled
   tiles; asserts on) must give the same tiles in the same order, and the freeze case must take under

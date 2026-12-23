@@ -1,0 +1,23 @@
+--- a/platform/default/src/mln/storage/offline_database.cpp
++++ b/platform/default/src/mln/storage/offline_database.cpp
+@@ -1339,6 +1339,20 @@
+ std::exception_ptr OfflineDatabase::initAmbientCacheSize() {
+     if (!currentAmbientCacheSize) {
+         try {
++            // Trail Finder patch: with no saved area, every tile and resource in the store is a kept one, so the kept size
++            // is the store's own size from SQLite's page counts: 3 reads. The sum below reads the whole store (500 MB:
++            // 40,000 reads) at each app start, and every tile lookup waits behind it on this thread (alex's iPhone
++            // 2026-12-22: the first map 3-8 s late). With a saved area the engine's own sum stays: no estimate is
++            // close enough to be safe (too high a kept size makes evict() drop every kept tile).
++            mapbox::sqlite::Query saved{ getStatement(
++                "SELECT EXISTS (SELECT 1 FROM region_tiles) OR EXISTS (SELECT 1 FROM region_resources)") };
++            if (saved.run() && saved.get<int64_t>(0) == 0) {
++                currentAmbientCacheSize = static_cast<uint64_t>(std::max<int64_t>(
++                    getPragma<int64_t>("PRAGMA page_size") *
++                        (getPragma<int64_t>("PRAGMA page_count") - getPragma<int64_t>("PRAGMA freelist_count")),
++                    0));
++                return nullptr;
++            }
+             // clang-format off
+             mapbox::sqlite::Query query{ getStatement(
+             "SELECT SUM(data) "
