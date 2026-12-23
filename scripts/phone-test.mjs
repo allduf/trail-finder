@@ -523,9 +523,12 @@ async function sportRun(sport, dev) {
       await type("canmore", /^Canmore/);
       const town = await page.evaluate(() => [...document.querySelectorAll("#skPlaces button[data-i] small")].map((x) => x.textContent));
       if (/Japan/.test(town[0]) || !town.some((t) => /Japan/.test(t))) throw new Error(`"canmore" lists ${town.join(" / ")}`);
-      await type("canmore ski", /^Canmore/);
-      const lon = await page.evaluate(() => { document.getElementById("skFindForm").requestSubmit(); return window.tfLeaflet.getCenter().lng; });
-      if (lon > 0) throw new Error("Search on \"canmore ski\" went to Japan");
+      for (const [q, first] of [["canmore ski", /^Canmore/], ["echo valley", /^Echo Valley Provincial Park/]]) {
+        const r = await type(q, first);
+        if (!first.test(r.rows[0] || "")) throw new Error(`"${q}" lists first: ${r.rows[0] || "nothing"}`);
+        const lon = await page.evaluate(() => { document.getElementById("skFindForm").requestSubmit(); return window.tfLeaflet.getCenter().lng; });
+        if (lon > 0) throw new Error(`Search on "${q}" went to Japan`);
+      }
     }, 500);
     await page.unroute(NOM); await page.unroute(PHO);
     // 4. List distances are from the middle of the map, not from you: the lists say so.

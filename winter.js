@@ -2175,11 +2175,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     e.preventDefault();
     if (findTimer) findNow();
     const P = window.tfPlaceSearch, same = P && P.sameName ? P.sameName(placeRows, findText) : null;
-    if (same) { pickPlace(same); return; }
+    // Outside Japan, a place here with those words in its name keeps Search from jumping to Japan ("echo valley": the
+    // park in Saskatchewan): it searches every place, the list first.
+    const pq = plain(findText), here = !document.body.classList.contains("tf-in-jp") && placeRows.some((x) => !x.jp && score(x.name, pq) >= 2);
+    if (same && !(same.jp && here)) { pickPlace(same); return; }
     // "Niseko Annupuri" (Annupuri on the map), and "Furano" for Furano Ski Resort: the only one of that name, with
     // nothing here by it. Not a small hill: its name is often a town's too (Matsuyama, Canmore in Hokkaido).
-    const pq = plain(findText), core = jpCore(findText), named = core ? placeRows.filter((x) => jpCore(x.name) === core) : [];
-    const jp = placeRows.find((x) => x.jp && plain(x.full) === pq) || (named.length === 1 && named[0].jp >= 5 ? named[0] : null);
+    const core = jpCore(findText), named = core ? placeRows.filter((x) => jpCore(x.name) === core) : [];
+    const jp = placeRows.find((x) => x.jp && plain(x.full) === pq) || (named.length === 1 && named[0].jp >= 5 && !here ? named[0] : null);
     if (jp) { pickPlace(jp); return; }
     askPlaces();
   });
