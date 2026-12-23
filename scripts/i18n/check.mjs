@@ -34,6 +34,14 @@ for (const f of WHOLE) {
         if ((/^[A-Z(]/.test(t) || /^[a-z]+ [a-z ,.]+$/.test(t) && / /.test(t)) && /[a-z]{2}/.test(t) && !/[{};=]|^[A-Z]\w*\(|\.(js|css|json)\b/.test(t) && !SAME.has(t)) texts.add(t);
   for (const en of texts) { n++; if (window.tfLang.t(en) === en) bad.push(`${f}: "${en}" has no French`); }
 }
+// Adventure moto's "Send my location" (pre-launch check 2026-12-23: with the app in French the message a contact got,
+// and the note shown when it can only be copied, were in English): the message is passed through the translator before
+// it is sent, and both forms read in French.
+{
+  const src = readFileSync(new URL("moto.js", root), "utf8");
+  n++;
+  if (!/const\s+body\s*=\s*inLang\(/.test(src) || !/inLang\s*=\s*\(x\)\s*=>\s*\(?\s*window\.tfLang\s*&&\s*window\.tfLang\.t/.test(src)) bad.push("moto.js: the location message is not passed through the translator before it is sent");
+}
 // Which way a trail is ridden, from a local source (directions.js HAND): every note reads in French (MTB bug hunt A4,
 // 2026-12-18: the trail card's direction reasons stayed English). A new note needs its line in rules.d/mtb-fr-handoff.js.
 {
