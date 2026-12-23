@@ -34,7 +34,7 @@ one, and too high a kept size makes the engine drop every kept tile. Since tf4 (
 take more than 2sec") that sum is read from an index on the very same expression, made once at the first start with a saved
 area: the same number to the byte, about 100 reads and not 40,000. That first start is as slow as before. It needs SQLite
 3.43 or later (checked: 3.43 and 3.45 use the index, 3.39 reads the store as before): Android's is 3.45 (inside the engine),
-the iPhone's comes with iOS, so iOS 16 keeps the old start.
+the iPhone's comes with iOS, so on iOS 16 no index is made and the start stays as it was.
 
 ## Checks
 
