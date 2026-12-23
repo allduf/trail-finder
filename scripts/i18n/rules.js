@@ -11,6 +11,7 @@
     End: [["button", "Terminer"], ["", "Arrivée"]],
     High: [["table.sk-days", "Max."]],
     Low: [["table.sk-days", "Min."]],
+    Closed: [[".jr-st", "Fermée"]],   // a lift in Japan ("une remontée": Arrêtée, En marche beside it)
     Bike: [["dialog.welc", "Moto"]],   // the Adventure moto welcome's tag (elsewhere "Bike" is a bicycle)
     Hunt: [[".hh, .hh-bar", "Chasse"]],   // an untitled hunt in My hunts (elsewhere "Hunt" is the tab: "Chasser")
     Light: [["#rdKey", "Faible"]],   // the radar key's light rain or snow (the fishing catch card's "Light" is the time of day)

@@ -16,14 +16,16 @@ import os
 //     frame here;
 //   - memory: the app's own memory (iOS counts this against the app, and closes it when it gets too much) with native
 //     3D open, and again after native 3D has closed: a leak keeps climbing from sport to sport, a cache levels off.
+//   - tipped to the horizon close up (horizon, below): the map pictures held, the memory and the frames, in every sport.
 // Each result is one "TFIPHONE {json}" line in the log, and the same lines in Documents/tf/results.jsonl with a
 // screenshot per sport (the workflow pulls that folder). Fails on a black map, native 3D that didn't open or drew
-// nothing, or a sport that couldn't run; never on slowness alone (the workflow's summary shows the numbers, and a
+// nothing, a map that holds far too many pictures tipped to the horizon, or a sport that couldn't run; never on slowness alone (the workflow's summary shows the numbers, and a
 // later version can hold them to the build before).
 // Low Power Mode can't be turned on by a test on a real iPhone: the simulator workflow "Low power 3D" covers it.
 final class RealIPhoneTests: XCTestCase {
     private var problems: [String] = []
     private var rounds: [String: Int] = [:]
+    private var lines = false, warnings = 0
     private var shotFromViews = false   // the screenshot is a copy of the app's views, not the screen: "black" isn't trusted
     private lazy var out: URL = {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tf")
@@ -44,7 +46,7 @@ final class RealIPhoneTests: XCTestCase {
             XCTFail("the app's page didn't load"); return
         }
         report(phone)
-        for s in sports where !s.isEmpty { run(s) }
+        for s in sports where !s.isEmpty { lines = s.hasSuffix("-lines"); autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "")) } }
         report(["kind": "done", "problems": problems])
         XCTAssertTrue(problems.isEmpty, "Problems: \(problems)")
     }
@@ -107,7 +109,9 @@ final class RealIPhoneTests: XCTestCase {
         r["toast"] = js("(document.getElementById('tfToast')||{}).textContent||''") ?? ""
         let img = shot(name)
         r["black"] = open && !shotFromViews ? (img.map(blackShare) ?? -1) : -1
-        if open, let map = mapView() {
+        weak var closed: UIView?   // the native map, once closed: nothing may hold on to it (a whole map's memory each time)
+        if open { autoreleasepool { if let map = mapView() {
+            closed = map
             _ = js("window.__tf.moves=0;'ok'")
             let meter = FrameMeter()
             meter.start()
@@ -119,9 +123,10 @@ final class RealIPhoneTests: XCTestCase {
             r["moves"] = num(js("window.__tf.moves"))
             r["memMB"] = footprintMB()
             r["freeMB"] = Double(os_proc_available_memory()) / 1048576
-        } else if open {
+            horizon(map, name)
+        } else {
             r["turning"] = "the native map's view wasn't found"
-        }
+        } } }
         r["style"] = js("(document.getElementById('basemap')||{}).value||''") ?? ""
         // Native 3D closed again: what the native map gave back (a leak stays, a cache may too, but levels off).
         _ = js("(function(){var T=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TrailMap;if(T)T.close();return 'ok'})()")
@@ -129,6 +134,8 @@ final class RealIPhoneTests: XCTestCase {
         r["memAfterMB"] = footprintMB()
         pause(10)
         r["memLaterMB"] = footprintMB()
+        r["memLaterParts"] = parts()
+        if closed != nil { r["held"] = true; problems.append("\(name): the closed native map is still in memory") }
         finish(r, name: name)
     }
 
@@ -155,14 +162,18 @@ final class RealIPhoneTests: XCTestCase {
         return nil
     }
     // The native map (MapLibre's MLNMapView, found by its class name: this test doesn't link MapLibre).
+    // In its own pool, as is everything here that lists views: the lists would hold a closed map until the whole test ends,
+    // and its memory looked like the app's (2026-12-22: 570 MB closed after the first sport, 1,077 after the seventh).
     private func mapView() -> UIView? {
-        guard let cls = NSClassFromString("MLNMapView") else { return nil }
-        for w in windows() { if let v = find(w, { $0.isKind(of: cls) && $0.window != nil && !$0.isHidden }) { return v } }
-        return nil
+        return autoreleasepool { () -> UIView? in
+            guard let cls = NSClassFromString("MLNMapView") else { return nil }
+            for w in windows() { if let v = find(w, { $0.isKind(of: cls) && $0.window != nil && !$0.isHidden }) { return v } }
+            return nil
+        }
     }
     // Runs page JavaScript and waits for its answer (a string or number), letting the app's main thread run meanwhile.
     private func js(_ code: String, timeout: Double = 20) -> String? {
-        guard let w = webView() else { return nil }
+        guard let w = autoreleasepool(invoking: { webView() }) else { return nil }
         var done = false, out: String?
         w.evaluateJavaScript(code) { r, _ in
             if let s = r as? String { out = s } else if let n = r as? NSNumber { out = n.stringValue } else if let b = r as? Bool { out = b ? "true" : "false" }
@@ -208,6 +219,87 @@ final class RealIPhoneTests: XCTestCase {
         }
     }
 
+    // ---------- tipped to the horizon ----------
+    // alex's iPhone 15 Pro Max, 2026-12-22 8:54 AM, Skiing 3D at Whistler Blackcomb: "Did not crash but it is really slow",
+    // with 60 low memory warnings. Tipped right over (80°, as far as the map goes) close up, the test iPhone held 9,306
+    // map pictures at 18 frames a second and the app closed: photo layers that start close up were asked for in small
+    // squares to the horizon. So every sport is tipped over close up, turned and zoomed: more than MOST pictures, or more
+    // than MOST_MB of memory, fails. A sport named "ski-lines" does it with the elevation lines on as well.
+    // Each step is one "TFIPHONE" line of kind "zoom": frames, the app's memory at its highest, what iOS says is left, the
+    // low memory warnings, and everything Metal holds by kind (GpuCount.swift, in this test's build only).
+    private static let MOST = 2000.0, MOST_MB = 1600.0
+    private func horizon(_ map: UIView, _ sport: String) {
+        let seen = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { [weak self] _ in self?.warnings += 1 }
+        defer { NotificationCenter.default.removeObserver(seen) }
+        _ = js("(function(){var T=Capacitor.Plugins.TrailMap;if(!window.__stOn){window.__stOn=1;T.addListener('mapStats',function(e){window.__st=JSON.stringify(e)})}T.layer({key:'under',data:JSON.stringify({cam:{lat:50.0944,lon:-122.9055,zoom:12.7}})});return 'ok'})()")
+        pause(5)
+        // One step: what is done while every frame is timed and the memory read five times a second.
+        func step(_ name: String, _ work: (@escaping () -> Void) -> Void) {
+            let was = warnings
+            var top = 0.0, least = Double.infinity, next = 0.0
+            let look = { [self] in
+                let t = CACurrentMediaTime()
+                if t < next { return }
+                next = t + 0.2
+                top = max(top, footprintMB()); least = min(least, Double(os_proc_available_memory()) / 1048576)
+            }
+            let meter = FrameMeter()
+            meter.start()
+            work(look)
+            let frames = meter.stop()
+            _ = js("window.__st=null;Capacitor.Plugins.TrailMap.layer({key:'mapStats',data:''});'ok'")
+            pause(1)
+            let stats = parse(js("window.__st"))
+            let held = (((stats as? [String: Any])?["gpu"] as? [String: Any])?["tex"] as? NSNumber)?.doubleValue ?? 0
+            if held > Self.MOST { problems.append("\(sport), \(name): the map holds \(Int(held)) pictures") }
+            if top > Self.MOST_MB { problems.append("\(sport), \(name): the app took \(Int(top)) MB") }
+            report(["kind": "zoom", "step": "\(sport), \(name)", "frames": frames, "memTopMB": top, "memMB": footprintMB(), "parts": parts(),
+                    "freeLeastMB": least.rounded(), "warnings": warnings - was, "stats": stats ?? NSNull()])
+        }
+        let num = { (k: String) in (map.value(forKey: k) as? NSNumber)?.doubleValue ?? 0 }
+        func rest(_ s: Double, _ look: () -> Void) { let e = CACurrentMediaTime() + s; while CACurrentMediaTime() < e { pause(0.1); look() } }
+        func slide(_ key: String, to: Double, _ secs: Double, _ look: () -> Void) {
+            let from = num(key), t0 = CACurrentMediaTime()
+            while true {
+                let f = min(1, (CACurrentMediaTime() - t0) / secs)
+                map.setValue(from + (to - from) * f, forKey: key)
+                look()
+                if f >= 1 { break }
+                RunLoop.current.run(until: Date().addingTimeInterval(1.0 / 120))
+            }
+        }
+        func tilt(_ p: Double) {
+            guard let cam = map.value(forKey: "camera") as? NSObject else { return }
+            cam.setValue(p, forKey: "pitch")
+            map.setValue(cam, forKey: "camera")
+        }
+        step("tipped to the horizon") { look in tilt(80); rest(5, look) }
+        step("tipped, close up") { look in for z in [13.6, 14.5] { slide("zoomLevel", to: z, 1, look); rest(4, look) } }
+        step("tipped, turned round") { look in let d = num("direction"); slide("direction", to: d + 360, 5, look); rest(1, look) }
+        if lines {
+            _ = js("(function(){var b=document.getElementById('contourBtn');if(b.getAttribute('aria-pressed')!=='true')b.click();return 'ok'})()")
+            step("tipped, elevation lines on") { look in rest(12, look) }
+            step("tipped, elevation lines on, zooms") { look in for z in [13.0, 14.5, 12.5] { slide("zoomLevel", to: z, 1, look); rest(3, look) } }
+        }
+        step("low memory warning, zooms") { look in
+            _ = self.js("Capacitor.Plugins.TrailMap.layer({key:'testMemoryLow',data:''});'ok'"); rest(1, look)
+            for z in [14.6, 13.4, 14.5, 12.7] { slide("zoomLevel", to: z, 1.2, look); rest(0.8, look) }
+        }
+        tilt(60)
+    }
+    // Where iOS counts the app's memory (task_vm_info): its own (internal), pressed small (compressed), the graphics card's.
+    private func parts() -> [String: Double] {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        guard kr == KERN_SUCCESS else { return [:] }
+        let mb = { (n: Double) in (n / 1048576).rounded() }
+        return ["internal": mb(Double(info.internal)), "compressed": mb(Double(info.compressed)), "external": mb(Double(info.external)),
+                "graphics": mb(Double(info.ledger_tag_graphics_footprint)), "media": mb(Double(info.ledger_tag_media_footprint))]
+    }
+
     // ---------- memory, screen ----------
     private func footprintMB() -> Double {
         var info = task_vm_info_data_t()
@@ -224,6 +316,9 @@ final class RealIPhoneTests: XCTestCase {
     }
     @discardableResult
     private func shot(_ name: String) -> UIImage? {
+        autoreleasepool { shotOnce(name) }
+    }
+    private func shotOnce(_ name: String) -> UIImage? {
         // A copy of the app's views: a test inside the app (not a UI test) may not take a screen shot (Test Lab's iPhone,
         // 2026-12-16: XCUIScreen "Not authorized for performing UI testing actions", which failed the whole test). The native
         // map draws with Metal, which such a copy can miss, so "black" isn't trusted from it.

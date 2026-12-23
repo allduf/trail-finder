@@ -4528,6 +4528,7 @@
         if (!q.width && !pin && n && n < 99) { const k = pinKind.get(el); if (k && k.lab && k.lab !== el) q = k.lab.getBoundingClientRect(); }
         if (!q.width) continue;
         if (pin && window.tfPinLayout) { const t = el.tfT || [0, 0]; items.push({ el, x: (q.left + q.right) / 2 - cr.left - t[0], y: (q.top + q.bottom) / 2 - cr.top - t[1], w: q.width, h: q.height, on: n === 99 }); }
+        else if (el.tfN) labels.push({ el, n: n || 1, r: { left: q.left - el.tfN[0], right: q.right - el.tfN[0], top: q.top - el.tfN[1], bottom: q.bottom - el.tfN[1] } });   // (its own place, before it was moved below)
         else labels.push({ el, n: n || 1, r: { left: q.left, right: q.right, top: q.top, bottom: q.bottom } });   // (plain numbers: compared pin against pin below)
       }
       for (const l of pinLayers) {
@@ -4551,6 +4552,7 @@
         }
       }
       const sig = (m) => m.map((i) => { const it = items[i]; return it.l ? "l" + L.stamp(it.l) : it.ext ? "x" + it.ext + ":" + it.q.id : "e" + (it.el.tfId || (it.el.tfId = ++pinIds)); }).sort().join(";");
+      if (window.tfPinButtons) items.avoid = window.tfPinButtons(cr);   // (no pin under Key)
       const PL = window.tfPinLayout, { want, shown } = PL ? PL(items, fan3d, sig) : { want: [], shown: [] };
       const next = new WeakMap(), kept = [], extOut = {};
       let gs = "";
@@ -4609,6 +4611,15 @@
       labels.sort((a, b) => b.n - a.n || b.r.bottom - a.r.bottom);
       const gap = 5;
       for (const p of labels) {
+        // A resort's name goes just beside what it would sit on, if there's room (pin-spread.js nameAt).
+        let d = null;
+        if (p.n === 43 && window.tfPinSpread && window.tfPinSpread.nameAt) {
+          const bx = (r) => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: r.right - r.left, h: r.bottom - r.top });
+          d = window.tfPinSpread.nameAt(bx(p.r), kept.map((k) => bx(k.r)), gap, gl.isMoving() ? p.el.tfN : null);
+          if (d && !d[0] && !d[1]) d = null;
+          if (d) { p.r.left += d[0]; p.r.right += d[0]; p.r.top += d[1]; p.r.bottom += d[1]; }
+        }
+        if (String(p.el.tfN || "") !== String(d || "")) { p.el.tfN = d; p.el.style.translate = d ? `${d[0]}px ${d[1]}px` : ""; }
         const hit = p.n < 99 && kept.some((k) => p.r.left < k.r.right + gap && k.r.left < p.r.right + gap && p.r.top < k.r.bottom + gap && k.r.top < p.r.bottom + gap);
         p.el.classList.toggle("tf-crowd", hit);
         if (!hit) kept.push(p);

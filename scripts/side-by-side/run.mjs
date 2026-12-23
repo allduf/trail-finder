@@ -169,7 +169,9 @@ function waitOnAnr() {
     phone.anr.push((w.match(/Not Responding: ([\w.]+)/i) || [])[1] || "?");
     const xml = tryp(`adb shell uiautomator dump /sdcard/tf-ui.xml >/dev/null; adb shell cat /sdcard/tf-ui.xml`, 30000);
     const m = xml.match(/text="(?:Wait|Attendre)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    tryp(m ? `adb shell input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}` : "adb shell input keyevent KEYCODE_BACK");
+    // "Wait" not read (the busy simulator can fail to list the screen): look again. Never Back: it went to the app under the
+    // box and sent it to the background, and every check after that failed (PR 1467's Low power 3D, Hunting, 2026-12-22).
+    if (m) tryp(`adb shell input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`);
     execSync("sleep 2");
   }
 }
@@ -188,12 +190,16 @@ const phone = {
   kill() { if (web) { if (web.page) web.page.close().catch(() => {}); return; } ios ? tryp(`xcrun simctl terminate booted ${APP}`) : tryp(`adb shell am force-stop ${APP}`); },
   // Android's own Back button (iPhones have none: the page's own close buttons are used there, as a person would).
   back() { if (!ios) tryp("adb shell input keyevent KEYCODE_BACK"); },
+  // Asked twice, a second apart, filtered on the phone: the whole dump can come back cut or empty mid-transition.
+  front() {
+    if (ios) return true;
+    const f = () => /com\.allduf\.trailfinder/.test(tryp("adb shell \"dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'\""));
+    return f() || (execSync("sleep 1"), f());
+  },
   crashed() {
     if (web) return "";
     if (PLATFORM === "ios") { const pid = tryp(`xcrun simctl spawn booted launchctl list | grep UIKitApplication:${APP}`).trim().split(/\s+/)[0]; return /^\d+$/.test(pid || "") ? "" : "the app isn't running"; }
-    // Asked twice, a second apart, filtered on the phone: the whole dump can come back cut or empty mid-transition.
-    const front = () => /com\.allduf\.trailfinder/.test(tryp("adb shell \"dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'\""));
-    if (!front() && (execSync("sleep 1"), !front())) return "the app went to the background";
+    if (!phone.front()) return "the app went to the background";
     const c = tryp("adb logcat -d -b crash").trim();
     return c && c !== phone._c ? ((phone._c = c), "APP CRASHED: " + (c.match(/(?:Exception|Error|signal)[^\n]*/) || [c.slice(-160)])[0].slice(0, 200)) : "";
   },

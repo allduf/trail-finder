@@ -1769,9 +1769,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const step = Math.max(1, line.length >> 5);
       for (let i = 0; i < line.length; i += step) { const dx = (line[i][1] - lon) * kx, dy = (line[i][0] - lat) * 110540, d = dx * dx + dy * dy; if (d < best) best = d; }
     }
-    return Math.sqrt(best);
+    const m = Math.sqrt(best);
+    return m > 1e6 && m < Infinity ? map.distance([lat, lon], rs[0].lines[0][0]) : m;   // far (Japan from Canada): round the earth, as flat sums go the long way
   }
-  const ptAway = (lat, lon, h) => Math.hypot((h.lon - lon) * Math.cos((lat * Math.PI) / 180) * 111320, (h.lat - lat) * 110540);
+  const ptAway = (lat, lon, h) => Math.abs(h.lon - lon) > 15 ? map.distance([lat, lon], [h.lat, h.lon]) : Math.hypot((h.lon - lon) * Math.cos((lat * Math.PI) / 180) * 111320, (h.lat - lat) * 110540);
   // camptocamp names are "Summit : way up": the summit is the title, the way up goes under it.
   const c2cName = (n) => { const i = (n || "").indexOf(" : "); return i > 0 ? [n.slice(0, i), n.slice(i + 3)] : [n || "camptocamp route", ""]; };
   const KIND = { alpine_hut: "Alpine hut", wilderness_hut: "Backcountry cabin", shelter: "Shelter", basic_hut: "Hut", cabin: "Cabin", parking: "Trailhead parking", trailhead: "Trailhead" };
@@ -2015,6 +2016,20 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // "Rogers Pass") jumps the map there and the list fills with what's near it (alex 2026-10-26: "add search an region").
   let placeQ = "", placeFound = null, placeRows = [], placeLocal = 0;   // placeLocal: the app's own hits for the words typed
   let resorts = [], slack = [];
+  // Japan's ski resorts by name (data/jp-resorts.json, scripts/jp-resort-list.mjs), so one shows as it's typed wherever
+  // the map is: its lifts and name tag come only once the map is there (alex 2026-12-22, recording from Squamish:
+  // "Niseko" looked for on the network for 3 s, the resort never in the list). "Niseko" and "Hakuba" are several resorts.
+  let jpRes = [], jpResP = null;
+  const JP_WORDS = /\b(ski|snow|resort|area|park|field)\b/g, jpCore = (n) => plain(n).replace(JP_WORDS, " ").replace(/\s+/g, " ").trim();
+  const loadJpRes = () => jpResP || (jpResP = fetch("data/jp-resorts.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((d) => {
+    const pad = (b) => [b[0] - 0.006, b[1] + 0.006, b[2] - 0.008, b[3] + 0.008];
+    jpRes = [...(d.places || []).map(([name, , b, n]) => ({ name, n, bb: pad(b), lat: (b[0] + b[1]) / 2, lon: (b[2] + b[3]) / 2 })),
+      ...(d.resorts || []).map(([name, , lat, lon, b, lifts, part]) => ({ name, lifts, lat, lon, bb: pad(b), full: part ? `${part.split(" ")[0]} ${name}` : "" }))];
+    if (findText.trim()) renderPlaces();
+  }).catch(() => { jpResP = null; }));
+  // In Japan the list is kept for no signal too.
+  window.addEventListener("tf:jp", () => { if (document.body.classList.contains("tf-in-jp")) loadJpRes(); });
+  $("skFind").addEventListener("focus", loadJpRes);
   $("skFind").addEventListener("focus", () => window.tfLoadSport("ski").then(() => {   // ski-areas.js and helicat.js come with Skiing
     if (window.tfSkiAreas && window.tfSkiAreas.load) window.tfSkiAreas.load().then(renderPlaces);
     if (window.tfHeliCat && window.tfHeliCat.load) window.tfHeliCat.load().then(renderPlaces);   // heli and cat skiing (helicat.js)
@@ -2088,6 +2103,19 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     return out.sort((x, y) => y.s - x.s || x.d - y.d);
   }
+  // Japan's resorts for the words typed, best match first, then the nearest (in Japan) or the biggest ("happo" from
+  // Canada: Hakuba Happo One, not a one-lift hill that is closer).
+  function jpHits(q, slip) {
+    const c = map.getCenter(), inJp = document.body.classList.contains("tf-in-jp"), out = [];
+    if (!inJp && q.length < 3) return out;
+    for (const r of jpRes) {
+      const s = Math.max(score(r.name, q), r.full ? score(r.full, q) : 0);
+      if (!s || (s < 2 && !slip)) continue;
+      const d = map.distance(c, [r.lat, r.lon]);   // round the earth: the flat distance went the long way over Asia
+      out.push({ name: r.name, full: r.full, sub: `${r.n ? `${r.n} ski resorts` : "Ski resort"} · Japan · ${kmAway(d)}`, ic: "🚡", s, d: r.n ? 0 : inJp ? d : 1e7 - 1e3 * r.lifts, lat: r.lat, lon: r.lon, bb: r.bb, zoom: 15, jp: r.lifts || 99 });
+    }
+    return out.sort((x, y) => y.s - x.s || x.d - y.d);
+  }
   function renderPlaces() {
     const P = window.tfPlaceSearch, ul = $("skPlaces"), msg = $("skPlaceMsg"), q = findText.trim(), pq = plain(q);
     if (!P || pq.length < 2) { ul.innerHTML = ""; msg.textContent = ""; placeRows = []; placeLocal = 0; return; }
@@ -2103,8 +2131,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const top = [...mine.filter((x) => x.zoom && x.s >= 3).slice(0, 2), ...areaTop.slice(0, asked ? 2 : 3)];
     const rest = [...mine.filter((x) => !top.includes(x)).slice(0, Math.max(2, 6 - top.length)), ...areaRest.slice(0, 2)];
     const towns = P.towns ? P.towns(q, asked ? 0 : 2, () => { if (findText.trim() === q) renderPlaces(); }) : [];
-    placeRows = asked ? [...top.slice(0, 3), ...rest.slice(0, 3), ...(placeFound || [])] : [...top, ...rest, ...towns];
-    placeLocal = top.length + rest.length;
+    // Japan's resorts after what's here by the letters typed ("white": Big White first; "canmore": the town), before
+    // what's only a slip away (Niskonlith for "niseko"). A slip on their own names only when nothing else is found
+    // ("Oshawa" is not Oshamambe). They don't count in placeLocal: "Sapporo" and Enter still goes to the city.
+    const spelled = (x) => score(x.name, pq) >= 2 || (x.s || 0) >= 2.5, own = [...top, ...rest], here = [...own, ...towns].filter(spelled);
+    const jp = jpHits(pq, !own.length && !towns.length).filter((x) => !own.some((y) => y.lat != null && y.name === x.name)).slice(0, here.length ? 3 : 6);
+    const near = asked ? [...top.slice(0, 3), ...rest.slice(0, 3)] : [...own, ...towns];
+    placeRows = [...near.filter(spelled), ...jp, ...near.filter((x) => !spelled(x)), ...(asked ? placeFound || [] : [])];
+    placeLocal = own.length;
     // Mountains, lakes, parks and regions from Photon once the typing pauses (place-search.js live), not already listed.
     if (!asked && P.live) P.addNew(placeRows, P.live(q, () => { if (findText.trim() === q) renderPlaces(); }), placeRows.length + 3);
     logUse("search", "Ski find:" + q, placeRows.length);   // the usage page's "What people search for"
@@ -2138,11 +2172,21 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   // Enter or Go with a resort, route or place by the very name typed already in the list: go there now, as a tap on
   // it would (alex 2026-11-18: typed "squamish", pressed Enter and still had to tap). Otherwise every place is searched.
+  // A row in Japan: its tours and huts stay loaded after a look there ("Furano" from Whistler, once Niseko was open).
+  const rowInJp = (x) => { const y = x.point || x.slack || x, [lat, lon] = x.route ? x.route[0].lines[0][0] : [y.lat, y.lon]; return inJapan(lat, lon); };
   $("skFindForm").addEventListener("submit", (e) => {
     e.preventDefault();
     if (findTimer) findNow();
     const P = window.tfPlaceSearch, same = P && P.sameName ? P.sameName(placeRows, findText) : null;
-    if (same) { pickPlace(same); return; }
+    // Outside Japan, a place in Canada with those words in its name keeps Search from jumping to Japan ("echo valley": the
+    // park in Saskatchewan): it searches every place, the list first.
+    const pq = plain(findText), here = !document.body.classList.contains("tf-in-jp") && placeRows.some((x) => !x.jp && !rowInJp(x) && score(x.name, pq) >= 2);
+    if (same && !(same.jp && here)) { pickPlace(same); return; }
+    // "Niseko Annupuri" (Annupuri on the map), and "Furano" for Furano Ski Resort: the only one of that name, with
+    // nothing here by it. Not a small hill: its name is often a town's too (Matsuyama, Canmore in Hokkaido).
+    const core = jpCore(findText), named = core ? placeRows.filter((x) => jpCore(x.name) === core) : [];
+    const jp = placeRows.find((x) => x.jp && plain(x.full) === pq) || (named.length === 1 && named[0].jp >= 5 && !here ? named[0] : null);
+    if (jp) { pickPlace(jp); return; }
     askPlaces();
   });
   $("skPlaces").addEventListener("click", (e) => {
@@ -3404,12 +3448,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       // The card's stats, Conditions and Avalanche check said "Loading…" for ever (Skiing bug hunt 2026-12-10, B12b): they
       // say it too, with Try again (a tile that failed isn't kept, so it is asked again).
       const failP = `<p class="sk-note"><span>Couldn't load the heights. Check your connection.</span> <button type="button" class="sk-lowlink" data-retry>Try again</button></p>`;
+      // (the reason and Try again once, on the stats: the same line stood on the card up to three times, 2026-12-23)
+      let told = false;
+      const needs = (t) => { if (told) return `<p class="sk-note">${t}</p>`; told = true; return failP; };
       const st = $("skRcStats");
-      if (st) { st.querySelectorAll("b").forEach((x) => { if (x.textContent === "…") x.textContent = "–"; }); const n = st.querySelector(".sk-note"); if (n) n.outerHTML = failP; }
+      if (st) { st.querySelectorAll("b").forEach((x) => { if (x.textContent === "…") x.textContent = "–"; }); const n = st.querySelector(".sk-note"); if (n) n.outerHTML = needs(); }
       const cd = $("skCond");
-      if (cd && !(cond && cond.info)) cd.innerHTML = `<div class="sk-cond-head"><h4>Conditions</h4></div>${failP}`;
+      if (cd && !(cond && cond.info)) cd.innerHTML = `<div class="sk-cond-head"><h4>Conditions</h4></div>${needs("Conditions need this route's heights.")}`;
       const ck = $("skCheck");
-      if (ck && /Working out/.test(ck.textContent)) ck.innerHTML = `<h4>Avalanche check</h4>${failP}`;
+      if (ck && /Working out/.test(ck.textContent)) ck.innerHTML = `<h4>Avalanche check</h4>${needs("The avalanche check needs this route's heights.")}`;
       d.querySelectorAll("[data-retry]").forEach((b) => b.addEventListener("click", () => { if (live()) select(r); }));
       if (mine) renderPlan();
       showWx(pt[0], pt[1], null);

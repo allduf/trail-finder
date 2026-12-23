@@ -410,6 +410,9 @@
   // What the native map shows, for the pins sent to it (huts in Skiing, places in Hiking): the same box the computer's 3D
   // map gives for the same view (index.html tfSeenOf), the screen being the native map's size. null while it isn't open.
   window.tfNativeSeen = () => (open && nativeAt && window.tfSeenOf ? window.tfSeenOf(nativeAt, innerWidth, innerHeight) : null);
+  // The native map's camera, so pins are kept apart as its tilted, turned screen shows them (pin-spread.js). null while it
+  // isn't open, or until it has said its tilt (just opened).
+  window.tfNativeCam = () => (open && nativeAt && Number.isFinite(nativeAt.pitch) ? nativeAt : null);
   // movedAt: when the native map last moved. A tap that comes with a move, or just after one (a short drag read as a
   // tap too, a touch that stops a fling) is not a tap on what's there: it opened a spot's or a pin's page while the
   // map was being moved (alex 2026-11-22: "When you navigate on the map often the page pops up").
@@ -974,7 +977,7 @@
         following = true;
         try { map.setView([at.lat, at.lon], Math.round((at.zoom || 13) + 1), { animate: false }); } finally { following = false; }
         cam = { lat: at.lat, lon: at.lon, zoom: at.zoom || 12 };
-        nativeAt = { lat: at.lat, lon: at.lon, zoom: cam.zoom, fz: map.getZoom() };
+        nativeAt = { lat: at.lat, lon: at.lon, zoom: cam.zoom, fz: map.getZoom(), pitch: nativeAt && nativeAt.pitch, bearing: nativeAt && nativeAt.bearing };
       }
       tip(true, cam);
       return Promise.resolve(true);
