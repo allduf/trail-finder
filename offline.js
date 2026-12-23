@@ -424,7 +424,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
         if (!res) {
           for (let tries = 0; tries < 3 && !res; tries++) {
             try {
-              const r = await fetch(u);
+              const r = await (/\.webp\?r=\d+$/.test(u) ? fetch(u, { cache: "no-cache" }) : fetch(u));   // (a rebuilt photo itself, never sw.js's earlier one: orOlder)
               if (r.ok) { size = sizeOfRes(r); await cache.put(u, r); res = r; continue; }
               if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) { gone = true; break; }   // not there: asking again won't help
             }

@@ -116,6 +116,34 @@ final class OfflinePacks {
         return seen;
     }
 
+    // The addresses (WinterTiles: "s", "sj4"...) of Japan's sharpened photos in copies saved before they were rebuilt.
+    List<String> olderSharp() {
+        List<String> seen = new ArrayList<>();
+        if (ours != null) for (Ours o : ours) if (older(o.ctx)) {
+            String r = o.ctx.optString("rev", ""), kind = r.isEmpty() ? "s" : r;
+            if (!seen.contains(kind)) seen.add(kind);
+        }
+        return seen;
+    }
+    private static boolean older(JSONObject c) {
+        if (!"main".equals(c.optString("part", "")) || !c.optBoolean("ski", false) || !c.optBoolean("sharp", false)
+            || WinterTiles.JAPAN_SHARP.equals(c.optString("rev", ""))) return false;
+        for (double[] b : boxes(c.optJSONArray("boxes"))) if (WinterTiles.inJapan(b[1])) return true;
+        return false;
+    }
+    private static boolean newerMain(Ours n, String id) { return id.equals(n.ctx.optString("id", "")) && "main".equals(n.ctx.optString("part", "")) && !older(n.ctx); }
+    // An older copy goes only once the one made again is all there: a signal lost halfway never leaves an area with nothing.
+    private void dropOlder() {
+        if (ours == null) return;
+        for (Ours o : new ArrayList<>(ours)) {
+            if (!older(o.ctx)) continue;
+            for (Ours n : ours) {
+                OfflineRegionStatus s = statuses.get(n.region.getId());
+                if (newerMain(n, o.ctx.optString("id", "")) && s != null && s.isComplete()) { remove(o); break; }
+            }
+        }
+    }
+
     void sync(Context c, JSONArray list, Consumer<JSObject> done) {
         List<Area> want = new ArrayList<>();
         if (list != null) for (int i = 0; i < list.length(); i++) {
@@ -139,16 +167,17 @@ final class OfflinePacks {
                 boolean same = a != null && sameBoxes(boxes(o.ctx.optJSONArray("boxes")), a.boxes)
                     && o.ctx.optBoolean("ski", false) == a.ski && o.ctx.optBoolean("sharp", false) == a.sharp;
                 String part = o.ctx.optString("part", "");
-                // Japan's sharpened photos rebuilt since this copy: made again, on Wi-Fi only (never taken away with no signal).
-                boolean old = a != null && "main".equals(part) && japanSharp(a) && !WinterTiles.JAPAN_SHARP.equals(o.ctx.optString("rev", ""))
-                    && NetworkKind.now(ctx).optBoolean("wifi", false);
-                if (!same || old || ("back".equals(part) && !a.photos)) { remove(o); continue; }
-                have.computeIfAbsent(id, k -> new HashSet<>()).add(part);
+                if (!same || ("back".equals(part) && !a.photos)) { remove(o); continue; }
+                // Japan's sharpened photos rebuilt since this copy: made again on Wi-Fi, this one staying until then (dropOlder).
+                boolean remade = false;
+                for (Ours n : all) if (newerMain(n, id)) remade = true;
+                boolean leave = older(o.ctx) && (remade || NetworkKind.now(ctx).optBoolean("wifi", false));
+                if (!leave) have.computeIfAbsent(id, k -> new HashSet<>()).add(part);
                 watch(o.region);
                 o.region.getStatus(new OfflineRegion.OfflineRegionStatusCallback() {
                     @Override public void onStatus(OfflineRegionStatus s) {
                         statuses.put(o.region.getId(), s);
-                        if (!s.isComplete() && s.getDownloadState() != OfflineRegion.STATE_ACTIVE) resume(o);
+                        if (!leave && !s.isComplete() && s.getDownloadState() != OfflineRegion.STATE_ACTIVE) resume(o);
                         changed();
                     }
                     @Override public void onError(String error) {}
@@ -397,6 +426,7 @@ final class OfflinePacks {
         notifyQueued = true;
         main.postDelayed(() -> {
             notifyQueued = false;
+            dropOlder();
             Consumer<JSObject> f = onChange;
             if (f != null) f.accept(status());
         }, 1000);

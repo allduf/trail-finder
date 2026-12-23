@@ -1121,7 +1121,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     // Enough ground in to show 3D (open(), above): one far-out picture, which covers the view, or four of the closer ones.
     // Only pictures with no see-through parts count; the drawn Map and Topo ("names") only when they are the style.
-    private static let groundParts = ["far": 4, "names": 4, "esri": 1, "sat": 1, "osm": 1, "topo": 1]
+    private static let groundParts = ["far": 4, "names": 4, "wide": 1, "esri": 1, "sat": 1, "osm": 1, "topo": 1]
     private var ground = 0
     private func addGround(_ source: String, _ n: Int) {
         if source == "names" && (base == "winter" || base == "sat") { return }

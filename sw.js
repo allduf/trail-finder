@@ -213,12 +213,13 @@ const HUNT_HOSTS = ["openmaps.gov.bc.ca", "geospatial.alberta.ca", "s3.amazonaws
 async function savedFirst(req) {
   const hit = await offMatch(req.url);
   if (hit) return hit;
-  return orOlder(req.url, fetch(req));
+  return orOlder(req.url, fetch(req), req);
 }
 // A sharpened photo rebuilt since an area was saved has a new ?r= (SHARP_REV in map3d.js): with no signal, the copy saved
 // or seen under an earlier one shows, newest first, instead of none.
-async function orOlder(url, asked) {
-  if (!/\.webp\?r=\d+$/.test(url)) return asked;
+// (not while an area is being saved, offline.js fetchAll: the earlier photo would be kept under the new address for good)
+async function orOlder(url, asked, req) {
+  if (!/\.webp\?r=\d+$/.test(url) || (req && req.cache === "no-cache")) return asked;
   // A weak signal can hang instead of failing: the earlier copy after 2 s, if there is one.
   try { return await Promise.race([asked, new Promise((_, no) => setTimeout(() => no(new Error("slow")), 2000))]); }
   catch { return (await olderPhoto(url)) || asked; }
@@ -287,7 +288,7 @@ async function tileFirst(req, kind, e) {
     if (kind.fresh && age > kind.fresh * DAY_MS) { const p = get().catch(() => {}); try { e.waitUntil(p); } catch {} }
     return hit;
   }
-  if (!hit) return orOlder(url, get());
+  if (!hit) return orOlder(url, get(), req);
   try { return await get(); } catch { return hit; }
 }
 

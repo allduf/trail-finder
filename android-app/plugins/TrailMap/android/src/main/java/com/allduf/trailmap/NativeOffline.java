@@ -25,9 +25,11 @@ import org.maplibre.android.style.layers.Layer;
 import org.maplibre.android.style.layers.LineLayer;
 import org.maplibre.android.style.layers.Property;
 import org.maplibre.android.style.layers.PropertyFactory;
+import org.maplibre.android.style.layers.RasterLayer;
 import org.maplibre.android.style.layers.SymbolLayer;
 import org.maplibre.android.style.sources.GeoJsonSource;
 import org.maplibre.android.style.sources.RasterDemSource;
+import org.maplibre.android.style.sources.RasterSource;
 import org.maplibre.android.style.sources.Source;
 import org.maplibre.android.style.sources.TileSet;
 import org.maplibre.android.style.sources.VectorSource;
@@ -136,6 +138,19 @@ final class NativeOffline implements NativeLayer {
         shade.setProperties(PropertyFactory.hillshadeExaggeration(0.35f), PropertyFactory.hillshadeShadowColor(new String[] { "#3a4a66" }),
             PropertyFactory.hillshadeHighlightColor(new String[] { "#ffffff" }), PropertyFactory.hillshadeAccentColor(Color.rgb(0x5a, 0x6a, 0x80)));
         put(style, shade, under);
+        // Japan's sharpened photos saved before they were rebuilt sit under their old address: shown over the other Winter
+        // photos until the phone's copy is made again (OfflinePacks, dropOlder).
+        if (style.getLayer("sharpjp") != null) {
+            List<String> kinds = OfflinePacks.shared.olderSharp();
+            for (int i = 0; i < kinds.size(); i++) {
+                TileSet set = new TileSet("2.2.0", "https://" + WinterTiles.HOST + "/" + kinds.get(i) + "/{z}/{x}/{y}");
+                set.setMinZoom(0); set.setMaxZoom(15);
+                style.addSource(new RasterSource("tf-off-sharp-" + i, set, 256));
+                RasterLayer l = new RasterLayer("tf-off-sharp-" + i, "tf-off-sharp-" + i);
+                l.setMinZoom(9.5f);
+                style.addLayerAbove(l, "sharpjp");
+            }
+        }
 
         // The saved areas' edges, on top (as on the web map).
         if (areas.isEmpty()) return;

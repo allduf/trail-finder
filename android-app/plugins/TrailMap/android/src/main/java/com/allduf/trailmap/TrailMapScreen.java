@@ -456,7 +456,7 @@ final class TrailMapScreen extends FrameLayout {
     // Enough ground in to show 3D (TrailMapPlugin.open): one far-out picture, which covers the view, or four of the closer
     // ones. Only pictures with no see-through parts count; the drawn Map and Topo ("names") only when they are the style.
     private static final Map<String, Integer> GROUND_PARTS = new java.util.HashMap<>();
-    static { GROUND_PARTS.put("far", 4); GROUND_PARTS.put("names", 4); for (String k : new String[] { "esri", "sat", "osm", "topo" }) GROUND_PARTS.put(k, 1); }
+    static { GROUND_PARTS.put("far", 4); GROUND_PARTS.put("names", 4); for (String k : new String[] { "wide", "esri", "sat", "osm", "topo" }) GROUND_PARTS.put(k, 1); }
     private int ground = 0;
     boolean groundIn() { return ground >= 4 && framesDrawn > 0 && styleOk(); }   // (not Satellite standing in for Winter)
     private int photoRetries = 0;
