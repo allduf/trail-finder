@@ -1769,9 +1769,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const step = Math.max(1, line.length >> 5);
       for (let i = 0; i < line.length; i += step) { const dx = (line[i][1] - lon) * kx, dy = (line[i][0] - lat) * 110540, d = dx * dx + dy * dy; if (d < best) best = d; }
     }
-    return Math.sqrt(best);
+    const m = Math.sqrt(best);
+    return m > 1e6 && m < Infinity ? map.distance([lat, lon], rs[0].lines[0][0]) : m;   // far (Japan from Canada): round the earth, as flat sums go the long way
   }
-  const ptAway = (lat, lon, h) => Math.hypot((h.lon - lon) * Math.cos((lat * Math.PI) / 180) * 111320, (h.lat - lat) * 110540);
+  const ptAway = (lat, lon, h) => Math.abs(h.lon - lon) > 15 ? map.distance([lat, lon], [h.lat, h.lon]) : Math.hypot((h.lon - lon) * Math.cos((lat * Math.PI) / 180) * 111320, (h.lat - lat) * 110540);
   // camptocamp names are "Summit : way up": the summit is the title, the way up goes under it.
   const c2cName = (n) => { const i = (n || "").indexOf(" : "); return i > 0 ? [n.slice(0, i), n.slice(i + 3)] : [n || "camptocamp route", ""]; };
   const KIND = { alpine_hut: "Alpine hut", wilderness_hut: "Backcountry cabin", shelter: "Shelter", basic_hut: "Hut", cabin: "Cabin", parking: "Trailhead parking", trailhead: "Trailhead" };
@@ -2171,13 +2172,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   // Enter or Go with a resort, route or place by the very name typed already in the list: go there now, as a tap on
   // it would (alex 2026-11-18: typed "squamish", pressed Enter and still had to tap). Otherwise every place is searched.
+  // A row in Japan: its tours and huts stay loaded after a look there ("Furano" from Whistler, once Niseko was open).
+  const rowInJp = (x) => { const y = x.point || x.slack || x, [lat, lon] = x.route ? x.route[0].lines[0][0] : [y.lat, y.lon]; return inJapan(lat, lon); };
   $("skFindForm").addEventListener("submit", (e) => {
     e.preventDefault();
     if (findTimer) findNow();
     const P = window.tfPlaceSearch, same = P && P.sameName ? P.sameName(placeRows, findText) : null;
-    // Outside Japan, a place here with those words in its name keeps Search from jumping to Japan ("echo valley": the
+    // Outside Japan, a place in Canada with those words in its name keeps Search from jumping to Japan ("echo valley": the
     // park in Saskatchewan): it searches every place, the list first.
-    const pq = plain(findText), here = !document.body.classList.contains("tf-in-jp") && placeRows.some((x) => !x.jp && score(x.name, pq) >= 2);
+    const pq = plain(findText), here = !document.body.classList.contains("tf-in-jp") && placeRows.some((x) => !x.jp && !rowInJp(x) && score(x.name, pq) >= 2);
     if (same && !(same.jp && here)) { pickPlace(same); return; }
     // "Niseko Annupuri" (Annupuri on the map), and "Furano" for Furano Ski Resort: the only one of that name, with
     // nothing here by it. Not a small hill: its name is often a town's too (Matsuyama, Canmore in Hokkaido).

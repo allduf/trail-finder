@@ -519,6 +519,16 @@ async function sportRun(sport, dev) {
         await page.evaluate(([a, b, z]) => { window.tfLeaflet.setView([a, b], z, { animate: false }); }, was);
       }
       await page.evaluate(() => window.tfPlaceSearch.clearPin());
+      // Japan's own tours stay loaded after a look there: they don't hold Search back, and no distance goes the long
+      // way round the earth ("18831 km").
+      await page.evaluate(() => { window.tfLeaflet.setView([43.33, 142.38], 12, { animate: false }); });
+      await page.waitForFunction(() => { const f = document.getElementById("skFind"); f.value = "furano"; f.dispatchEvent(new Event("input", { bubbles: true })); return /touring/.test(document.getElementById("skPlaces").textContent); }, null, { timeout: 20000, polling: 400 });
+      await page.evaluate(([a, b, z]) => { window.tfLeaflet.setView([a, b], z, { animate: false }); }, was);
+      const long = (await type("furano", /Furano/)).rows.filter((x) => +((x.match(/([\d,.]+) (km|mi)$/) || [])[1] || "0").replace(/,/g, "") > 9000);
+      if (long.length) throw new Error(`distance the long way round: ${long.join(" / ")}`);
+      const back = await page.evaluate(() => { document.getElementById("skFindForm").requestSubmit(); return window.tfLeaflet.getCenter().lng; });
+      if (back < 0) throw new Error('Search on "Furano" stays in Canada once Japan was open');
+      await page.evaluate(([a, b, z]) => { window.tfLeaflet.setView([a, b], z, { animate: false }); }, was);
       // The places here stay first, and a word that is a town's name is never taken for a small hill in Hokkaido.
       await type("canmore", /^Canmore/);
       const town = await page.evaluate(() => [...document.querySelectorAll("#skPlaces button[data-i] small")].map((x) => x.textContent));
