@@ -133,10 +133,9 @@ final class EsriFarProtocol: URLProtocol {
         }
         // "Not changed" is only ever about a lifted one (ask above).
         if let t = f["ETag"], isLifted || h.statusCode == 304 { f["ETag"] = Self.mark(request.url) + t }
-        // Its colours weren't known in time: shown as it came, not kept that way, and asked for once more in 2 s.
+        // Its colours weren't known in time: shown as it came, not kept that way, and asked for again soon.
         if h.statusCode == 200, let t = EsriEven.tile(request.url) {
-            let again = EsriEven.again(t, known: isLifted)
-            if !isLifted { f["Cache-Control"] = again ? "max-age=2" : "no-cache"; f["Expires"] = nil }
+            if let keep = EsriEven.keep(t, known: isLifted) { f["Cache-Control"] = keep; f["Expires"] = nil }
         }
         let out = HTTPURLResponse(url: url, statusCode: h.statusCode, httpVersion: "HTTP/1.1", headerFields: f) ?? h
         client?.urlProtocol(self, didReceive: out, cacheStoragePolicy: .notAllowed)

@@ -1687,31 +1687,51 @@
     return haveBlocks.get(k).then((d) => d ? d[(y - by * 32) * 32 + (x - bx * 32)] === 1 : z <= 19);
   };
   // Up close: the patches in Esri's photo evened out (even-photo.js), as a picture. null: the photo as it came (a
-  // province's own photo, or its colours aren't known 1 s after it came: then that square is drawn again once they are).
+  // province's own photo, or its colours aren't known 0.3 s after it came: then that square is drawn again once they are).
   async function evened(buf, z, x, y, sig) {
     const tiles = photoFrom.get(buf);
     if (z <= 11 || !window.tfEven || !tiles) return null;
     let late = false;
     const grid = window.tfEven.grid(z, x, y, tiles, ESRI_NOW).then((g) => { if (late && g) evenLate(z, x, y); return g; });
-    const g = await Promise.race([grid, new Promise((ok) => setTimeout(ok, 1000))]);
+    const g = await Promise.race([grid, new Promise((ok) => setTimeout(ok, 300))]);
     if (!g) late = true;
     if (!g || sig.aborted) return null;
     const pic = await createImageBitmap(new Blob([buf])), cv = window.tfEven.draw(pic, g, z, x, y, true);
     pic.close();
     return cv && cv.transferToImageBitmap();
   }
-  let lateSquares = [], lateSoon = 0;
+  // A square drawn before its colours were known is asked for again once they are. Only a tile that has its picture:
+  // one still loading is looked at again a moment later, one that failed is left to "tileTries" (an "expired" tile with
+  // no picture throws on every frame), and one off the screen waits for the end of the next move.
+  const lateSquares = new Map();
+  let lateSoon = 0, lateMap = null;
   function evenLate(z, x, y) {
-    lateSquares.push([z, x, y]);
-    if (lateSoon) return;
+    lateSquares.set(`${z}/${x}/${y}`, [z, x, y]);
+    if (lateSquares.size > 400) lateSquares.delete(lateSquares.keys().next().value);
+    if (gl && lateMap !== gl) { lateMap = gl; gl.on("moveend", lateLook); }
+    lateLook();
+  }
+  function lateLook() {
+    if (lateSoon || !lateSquares.size) return;
     lateSoon = setTimeout(() => {
-      const list = lateSquares; lateSquares = []; lateSoon = 0;
-      for (const id of ["sat", "live", "fill"]) try {
-        const src = gl && gl.getSource(id);
-        if (!src || !src.tiles || gl.getLayoutProperty(id, "visibility") === "none") continue;
-        const k = /^tfquad:/.test(src.tiles[0]) ? QUAD : 0;
-        gl.refreshTiles(id, [...new Map(list.map(([z, x, y]) => [`${z - k}/${x >> k}/${y >> k}`, { z: z - k, x: x >> k, y: y >> k }])).values()]);
+      lateSoon = 0;
+      const done = new Set(), again = [];
+      let busy = false;
+      for (const id of ["sat", "live", "fill", "winter"]) try {
+        const src = gl && gl.getSource(id), m = gl && gl.style?.tileManagers?.[id], tiles = m?._inViewTiles;
+        if (!src || !src.tiles || !tiles || typeof m._reloadTile !== "function") continue;
+        const k = /^tfquad:/.test(src.tiles[0]) ? QUAD : 0, want = new Map();
+        for (const [key, [z, x, y]] of lateSquares) { const t = `${z - k}/${x >> k}/${y >> k}`; want.set(t, [...(want.get(t) || []), key]); }
+        for (const t of tiles.getAllIds()) {
+          const tile = tiles.getTileById(t), c = tile?.tileID?.canonical, keys = c && want.get(`${c.z}/${c.x}/${c.y}`);
+          if (!keys) continue;
+          if (tile.state === "loaded") { again.push([m, t]); keys.forEach((key) => done.add(key)); }
+          else if (tile.state !== "errored") busy = true;
+        }
       } catch {}
+      for (const key of done) lateSquares.delete(key);
+      for (const [m, t] of again) try { m._reloadTile(t, "expired"); } catch {}
+      if (busy) lateLook();
     }, 400);
   }
   // A photo ready to show: evened out where it can be.
@@ -1904,13 +1924,14 @@
       if (mode === "live") { liveTiles++; if (any) liveSnowy++; }
       const plain = async () => ({ data: z <= 11 ? await farBytes(raw, sig) : (await evened(raw, z, x, y, sig).catch(() => null)) || raw });
       if (!any) return plain();   // no snow here today: the sharp photo exactly as it is
-      const asSent = pixels(await createImageBitmap(new Blob([raw]))), Q = asSent.data;   // Q: as Esri sent it, P: what is drawn
-      const even = z > 11 ? await evened(raw, z, x, y, sig).catch(() => null) : null;
-      const photo = even ? pixels(even) : new ImageData(Q.slice(), asSent.width, asSent.height), P = photo.data;
-      if (z <= 11 && window.tfFarPixels) window.tfFarPixels(P);
       const dz = Math.min(z, 13);
       const heights = await under(dz, z, x, y, (a, b, c) => cached(`d${a}/${b}/${c}`, () => demTile(a, b, c, new AbortController().signal).then(pixels))).catch(() => null);
       if (!heights) return plain();   // no heights for the slopes: the photo as it is rather than a hole
+      const readOnce = (pic) => { const p = pixels(pic); pic.close(); return p; };   // (its memory freed now: an iPhone may run out first)
+      const asSent = readOnce(await createImageBitmap(new Blob([raw]))), Q = asSent.data;   // Q: as Esri sent it, P: what is drawn
+      const even = z > 11 ? await evened(raw, z, x, y, sig).catch(() => null) : null;
+      const photo = even ? readOnce(even) : new ImageData(Q.slice(), asSent.width, asSent.height), P = photo.data;
+      if (z <= 11 && window.tfFarPixels) window.tfFarPixels(P);
       const [dem, dl, dt, ds] = heights;
       const D = dem.data, DW = dem.width, h = (px, py) => {
         px = Math.min(DW - 1, Math.max(0, px | 0)); py = Math.min(DW - 1, Math.max(0, py | 0));

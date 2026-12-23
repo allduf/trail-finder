@@ -4,10 +4,10 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -28,7 +28,7 @@ import okhttp3.ResponseBody;
 // zoomed-out photo (zoom 11, lifted as EsriFar does); every detail stays the sharp photo's own. The website does the same
 // (even-photo.js, which explains how) and the iPhone in EsriEven.swift. The sums are in EvenColours.
 // Called by TileRewriter's interceptor, off the main thread. A photo whose colours aren't known 0.3 s after it came
-// goes on as it came, and the map asks for it once more 2 s later (again).
+// goes on as it came, and the map asks for it again a few seconds later (keep).
 final class EsriEven {
     private static final String TILE = "/World_Imagery/MapServer/tile/", MARK = "even1-";
 
@@ -51,15 +51,16 @@ final class EsriEven {
     static String own(String u) { return u + (u.contains("?") ? "&" : "?") + "even=1"; }
     static String real(String u) { return u.replace("&even=1", "").replace("?even=1", ""); }
 
-    // A photo shown as it came, because its colours weren't known yet, is asked for once more 2 s later: true the first
-    // time only, so a signal too weak for the colours doesn't download the same photo over and over.
-    private static final Set<String> asked = new HashSet<>();
-    private static boolean again(int[] t, boolean known) {
+    // A photo shown as it came, because its colours weren't known yet, is asked for again 2, 4, then 8 s later. No more
+    // than that: a signal too weak for the colours must not download the same photo over and over.
+    private static final Map<String, Integer> asked = new HashMap<>();
+    private static String keep(int[] t, boolean known) {
         String key = t[0] + "/" + t[1] + "/" + t[2];
         synchronized (asked) {
-            if (known) { asked.remove(key); return false; }
+            if (known) { asked.remove(key); return null; }
             if (asked.size() > 3000) asked.clear();
-            return asked.add(key);
+            int n = asked.merge(key, 1, Integer::sum);
+            return n <= 3 ? "max-age=" + (1 << n) : "no-cache";
         }
     }
 
@@ -89,9 +90,9 @@ final class EsriEven {
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("stopped"); }
         catch (Exception | OutOfMemoryError ignored) {}
         Response.Builder b = res.newBuilder().removeHeader("Content-Length").body(ResponseBody.create(out != null ? out : in, type));
-        boolean again = again(t, out != null);
+        String keep = keep(t, out != null);
         if (out != null) { if (tag != null) b.header("ETag", MARK + tag); }
-        else b.removeHeader("Expires").header("Cache-Control", again ? "max-age=2" : "no-cache");   // as it came: not kept
+        else b.removeHeader("Expires").header("Cache-Control", keep);   // as it came: not kept
         return b.build();
     }
 
@@ -163,24 +164,65 @@ final class EsriEven {
             return f;
         });
     }
+    // Four squares worked out at a time, the latest asked for first: after a quick move, the ones on screen don't wait for
+    // those left behind. More than 24 in line: the oldest is let go (asked again if its photos are needed again).
+    private static final class Job {
+        final String key; final HttpUrl like; final int x, y;
+        final CompletableFuture<float[]> done = new CompletableFuture<>();
+        Job(String key, HttpUrl like, int x, int y) { this.key = key; this.like = like; this.x = x; this.y = y; }
+    }
+    private static final ArrayList<Job> line = new ArrayList<>();
+    private static int on = 0;
     private static CompletableFuture<float[]> grid(HttpUrl like, int x, int y) {
-        return once(grids, x + "/" + y, () -> {
-            final int n = 4096, C = EvenColours.C;
-            CompletableFuture<?>[] all = new CompletableFuture<?>[18];
+        String key = x + "/" + y;
+        CompletableFuture<float[]> f;
+        Job old = null;
+        synchronized (line) {
+            f = grids.get(key);
+            if (f == null || f.isCompletedExceptionally()) {
+                Job j = new Job(key, like, x, y);
+                grids.put(key, f = j.done);
+                line.add(j);
+                if (line.size() > 24) old = line.remove(0);
+            } else {
+                for (int i = 0; i < line.size(); i++) if (line.get(i).key.equals(key)) { line.add(line.remove(i)); break; }
+            }
+        }
+        if (old != null) old.done.completeExceptionally(new IOException("left behind"));
+        next();
+        return f;
+    }
+    private static void next() {
+        while (true) {
+            Job j;
+            synchronized (line) {
+                if (on >= 4 || line.isEmpty()) return;
+                on++;
+                j = line.remove(line.size() - 1);
+            }
+            make(j.like, j.x, j.y).whenComplete((d, e) -> {
+                synchronized (line) { on--; }
+                if (d != null) j.done.complete(d); else j.done.completeExceptionally(e);
+                next();
+            });
+        }
+    }
+    private static CompletableFuture<float[]> make(HttpUrl like, int x, int y) {
+        final int n = 4096, C = EvenColours.C;
+        CompletableFuture<?>[] all = new CompletableFuture<?>[18];
+        for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) {
+            int X = (x + i - 1 + n) % n, Y = Math.min(n - 1, Math.max(0, y + j - 1));
+            all[j * 3 + i] = cells(like, 12, X, Y);
+            all[9 + j * 3 + i] = cells(like, 11, X >> 1, Y >> 1);
+        }
+        return CompletableFuture.allOf(all).thenApply((v) -> {
+            float[] a = new float[EvenColours.N * EvenColours.N * 3], b = new float[a.length];
             for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) {
                 int X = (x + i - 1 + n) % n, Y = Math.min(n - 1, Math.max(0, y + j - 1));
-                all[j * 3 + i] = cells(like, 12, X, Y);
-                all[9 + j * 3 + i] = cells(like, 11, X >> 1, Y >> 1);
+                EvenColours.put(a, i, j, (float[]) all[j * 3 + i].join(), C, 0, 0);
+                EvenColours.put(b, i, j, (float[]) all[9 + j * 3 + i].join(), 2 * C, (X & 1) * C, (Y & 1) * C);
             }
-            return CompletableFuture.allOf(all).thenApply((v) -> {
-                float[] a = new float[EvenColours.N * EvenColours.N * 3], b = new float[a.length];
-                for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) {
-                    int X = (x + i - 1 + n) % n, Y = Math.min(n - 1, Math.max(0, y + j - 1));
-                    EvenColours.put(a, i, j, (float[]) all[j * 3 + i].join(), C, 0, 0);
-                    EvenColours.put(b, i, j, (float[]) all[9 + j * 3 + i].join(), 2 * C, (X & 1) * C, (Y & 1) * C);
-                }
-                return EvenColours.work(a, b);
-            });
+            return EvenColours.work(a, b);
         });
     }
 }

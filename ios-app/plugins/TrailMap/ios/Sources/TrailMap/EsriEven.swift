@@ -5,8 +5,8 @@ import Foundation
 // with hard edges and other colours (alex 2026-12-22, Fishing 3D at Squamish). Its broad colours come from the even,
 // zoomed-out photo (zoom 11, lifted as EsriFar does); every detail stays the sharp photo's own. The website does the same
 // (even-photo.js, which explains how) and Android in EsriEven.java and EvenColours.java. Called by EsriFarProtocol, off
-// the main thread. A photo whose colours aren't known 0.3 s after it came goes on as it came, and the map asks for it once
-// more 2 s later (again).
+// the main thread. A photo whose colours aren't known 0.3 s after it came goes on as it came, and the map asks for it again
+// a few seconds later (keep).
 
 // The sums, with the same numbers as the website's and Android's: change all three together (scripts/photo-far/even.mjs).
 enum EvenColours {
@@ -150,16 +150,18 @@ enum EsriEven {
     static func own(_ u: String) -> String { u + (u.contains("?") ? "&" : "?") + "even=1" }
     static func real(_ u: String) -> String { u.replacingOccurrences(of: "&even=1", with: "").replacingOccurrences(of: "?even=1", with: "") }
 
-    // A photo shown as it came, because its colours weren't known yet, is asked for once more 2 s later: true the first
-    // time only, so a signal too weak for the colours doesn't download the same photo over and over.
+    // A photo shown as it came, because its colours weren't known yet, is asked for again 2, 4, then 8 s later. No more
+    // than that: a signal too weak for the colours must not download the same photo over and over.
     private static let lock = NSLock()
-    private static var asked = Set<String>()
-    static func again(_ t: (z: Int, x: Int, y: Int), known: Bool) -> Bool {
+    private static var asked: [String: Int] = [:]
+    static func keep(_ t: (z: Int, x: Int, y: Int), known: Bool) -> String? {
         lock.lock(); defer { lock.unlock() }
         let key = "\(t.z)/\(t.x)/\(t.y)"
-        if known { asked.remove(key); return false }
+        if known { asked[key] = nil; return nil }
         if asked.count > 3000 { asked.removeAll() }
-        return asked.insert(key).inserted
+        let n = (asked[key] ?? 0) + 1
+        asked[key] = n
+        return n <= 3 ? "max-age=\(1 << n)" : "no-cache"
     }
 
     // The evened picture as a JPEG, or nil when it can't be read.
@@ -218,6 +220,12 @@ enum EsriEven {
             }.resume()
         }
     }
+    // Four squares worked out at a time, the latest asked for first: after a quick move, the ones on screen don't wait for
+    // those left behind. More than 24 in line: the oldest is let go (asked again if its photos are needed again).
+    private static var queue: [(key: String, go: () -> Void, drop: () -> Void)] = [], on = 0
+    private static func next() {
+        while on < 4, let s = queue.popLast() { on += 1; s.go() }
+    }
     // The grid of the zoom-12 square x, y. "then" is called once, after 0.3 s at the latest (nil: not known).
     static func grid(_ url: URL, _ x: Int, _ y: Int, _ then: @escaping ([Float]?) -> Void) {
         let like = real(url.absoluteString)
@@ -229,30 +237,38 @@ enum EsriEven {
                 work.async { then(d) }
             }
             line.asyncAfter(deadline: .now() + 0.3) { tell(nil) }
-            grids.get("\(x)/\(y)", tell) { made in
-                let n = 4096, C = EvenColours.C, count = EvenColours.N * EvenColours.N * 3
-                var near = [[Float]?](repeating: nil, count: 9), out = near, left = 18
-                let one = {
-                    left -= 1
-                    if left > 0 { return }
-                    let a = near.compactMap { $0 }, b = out.compactMap { $0 }
-                    if a.count < 9 || b.count < 9 { made(nil); return }
-                    work.async {
-                        var A = [Float](repeating: 0, count: count), B = A
-                        for j in 0..<3 { for i in 0..<3 {
-                            let X = (x + i - 1 + n) % n, Y = min(n - 1, max(0, y + j - 1))
-                            EvenColours.put(&A, i, j, a[j * 3 + i], C, 0, 0)
-                            EvenColours.put(&B, i, j, b[j * 3 + i], 2 * C, (X & 1) * C, (Y & 1) * C)
-                        } }
-                        made(EvenColours.work(A, B))
-                    }
-                }
-                for j in 0..<3 { for i in 0..<3 {
-                    let X = (x + i - 1 + n) % n, Y = min(n - 1, max(0, y + j - 1))
-                    cells(like, 12, X, Y) { d in near[j * 3 + i] = d; one() }
-                    cells(like, 11, X >> 1, Y >> 1) { d in out[j * 3 + i] = d; one() }
-                } }
+            let key = "\(x)/\(y)"
+            if let i = queue.firstIndex(where: { $0.key == key }) { queue.append(queue.remove(at: i)) }
+            grids.get(key, tell) { made in
+                queue.append((key, { make(like, x, y) { d in made(d); line.async { on -= 1; next() } } }, { made(nil) }))
+                if queue.count > 24 { queue.removeFirst().drop() }
+                next()
             }
         }
+    }
+    // (on "line")
+    private static func make(_ like: String, _ x: Int, _ y: Int, _ made: @escaping ([Float]?) -> Void) {
+        let n = 4096, C = EvenColours.C, count = EvenColours.N * EvenColours.N * 3
+        var near = [[Float]?](repeating: nil, count: 9), out = near, left = 18
+        let one = {
+            left -= 1
+            if left > 0 { return }
+            let a = near.compactMap { $0 }, b = out.compactMap { $0 }
+            if a.count < 9 || b.count < 9 { made(nil); return }
+            work.async {
+                var A = [Float](repeating: 0, count: count), B = A
+                for j in 0..<3 { for i in 0..<3 {
+                    let X = (x + i - 1 + n) % n, Y = min(n - 1, max(0, y + j - 1))
+                    EvenColours.put(&A, i, j, a[j * 3 + i], C, 0, 0)
+                    EvenColours.put(&B, i, j, b[j * 3 + i], 2 * C, (X & 1) * C, (Y & 1) * C)
+                } }
+                made(EvenColours.work(A, B))
+            }
+        }
+        for j in 0..<3 { for i in 0..<3 {
+            let X = (x + i - 1 + n) % n, Y = min(n - 1, max(0, y + j - 1))
+            cells(like, 12, X, Y) { d in near[j * 3 + i] = d; one() }
+            cells(like, 11, X >> 1, Y >> 1) { d in out[j * 3 + i] = d; one() }
+        } }
     }
 }

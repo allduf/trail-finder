@@ -79,6 +79,7 @@ export async function photoEvenCheck({ phone, step, SITE, SPORTS, root }) {
       if (r.snow > 0.5) throw new Error(`snow changed by ${r.snow.toFixed(1)}`);
       if (r.ms > 400) throw new Error(`one square took ${Math.round(r.ms)} ms`);
       const m3 = await readFile(join(root, "map3d.js"), "utf8");
+      if (/refreshTiles\(/.test(m3) || !/tile\.state\s*===\s*"loaded"\)\s*\{\s*again\.push/.test(m3)) throw new Error("map3d.js: a late colour change may only reload a photo that has its picture (evenLate)");
       if (!/tfsat[\s\S]{0,400}await photoPic\(/.test(m3)) throw new Error("map3d.js: the 3D map's photos aren't evened out");
       // The iPhone and Android do the same sums with the same numbers, once they have them.
       const read = (f) => readFile(join(root, f), "utf8").catch(() => "");
@@ -96,7 +97,7 @@ export async function photoEvenCheck({ phone, step, SITE, SPORTS, root }) {
         if (!/EsriEven\.own\(/.test(await read(I + "TrailMapPlugin.swift")) || !/EsriEven\.own\(/.test(await read(A + "TrailMapScreen.java"))) throw new Error("native 3D: photos kept with their old colours can show beside the new ones (EsriEven.own)");
         if (!/even=1"/.test(await read(I + "NativeBaseStyles.swift")) || !/even=1"/.test(await read(A + "BaseStyles.java"))) throw new Error("native 3D: the keyless photo address has no even=1");
         if (!/\.now\(\) \+ 0\.3\)/.test(sw) || !/grid\.get\(100,[\s\S]{0,120}i >= 2 /.test(ej)) throw new Error("native 3D: a photo waits over 0.3 s for its colours");
-        if (!/again \? "max-age=2" : "no-cache"/.test(await read(I + "EsriFar.swift")) || !/again \? "max-age=2" : "no-cache"/.test(ej)) throw new Error("native 3D: a photo shown as it came must be asked for once more, and only once");
+        if (!/n <= 3 \? "max-age=/.test(sw) || !/n <= 3 \? "max-age=/.test(ej)) throw new Error("native 3D: a photo shown as it came must be asked for again, three times at most");
       }
     }, 100);
   } finally { await p.ctx.close(); }
