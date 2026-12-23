@@ -2015,6 +2015,20 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // "Rogers Pass") jumps the map there and the list fills with what's near it (alex 2026-10-26: "add search an region").
   let placeQ = "", placeFound = null, placeRows = [], placeLocal = 0;   // placeLocal: the app's own hits for the words typed
   let resorts = [], slack = [];
+  // Japan's ski resorts by name (data/jp-resorts.json, scripts/jp-resort-list.mjs), so one shows as it's typed wherever
+  // the map is: its lifts and name tag come only once the map is there (alex 2026-12-22, recording from Squamish:
+  // "Niseko" looked for on the network for 3 s, the resort never in the list). "Niseko" and "Hakuba" are several resorts.
+  let jpRes = [], jpResP = null;
+  const JP_WORDS = /\b(ski|snow|resort|area|park|field)\b/g, jpCore = (n) => plain(n).replace(JP_WORDS, " ").replace(/\s+/g, " ").trim();
+  const loadJpRes = () => jpResP || (jpResP = fetch("data/jp-resorts.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((d) => {
+    const pad = (b) => [b[0] - 0.006, b[1] + 0.006, b[2] - 0.008, b[3] + 0.008];
+    jpRes = [...(d.places || []).map(([name, , b, n]) => ({ name, n, bb: pad(b), lat: (b[0] + b[1]) / 2, lon: (b[2] + b[3]) / 2 })),
+      ...(d.resorts || []).map(([name, , lat, lon, b, lifts, part]) => ({ name, lifts, lat, lon, bb: pad(b), full: part ? `${part.split(" ")[0]} ${name}` : "" }))];
+    if (findText.trim()) renderPlaces();
+  }).catch(() => { jpResP = null; }));
+  // In Japan the list is kept for no signal too.
+  window.addEventListener("tf:jp", () => { if (document.body.classList.contains("tf-in-jp")) loadJpRes(); });
+  $("skFind").addEventListener("focus", loadJpRes);
   $("skFind").addEventListener("focus", () => window.tfLoadSport("ski").then(() => {   // ski-areas.js and helicat.js come with Skiing
     if (window.tfSkiAreas && window.tfSkiAreas.load) window.tfSkiAreas.load().then(renderPlaces);
     if (window.tfHeliCat && window.tfHeliCat.load) window.tfHeliCat.load().then(renderPlaces);   // heli and cat skiing (helicat.js)
@@ -2086,6 +2100,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       // An access gondola (the Sea to Sky Gondola) isn't a ski resort: picking it opens its box (lifts.js).
       if (s) out.push({ name: r.name, sub: `${r.access ? "Backcountry access gondola" : "Ski resort"}${r.live ? " · live status" : ""} · ${kmAway(ptAway(c.lat, c.lng, r))}`, ic: "🚡", s: s + 0.5, d: ptAway(c.lat, c.lng, r), lat: r.lat, lon: r.lon, bb: r.bb || null, zoom: 15, access: r.access ? r.name : "" });
     }
+    // From Canada, a Japanese resort shows on the start of a word (3 letters), or a slip when nothing here matches: after
+    // the ones here, the biggest first ("happo": Hakuba Happo One, not a one-lift hill that is closer).
+    const inJp = document.body.classList.contains("tf-in-jp"), min = inJp || (q.length >= 4 && !out.length) ? 0.1 : 2;
+    if (inJp || q.length >= 3) for (const r of jpRes) {
+      const s = Math.max(score(r.name, q), r.full ? score(r.full, q) : 0);
+      if (s < min) continue;
+      const d = map.distance(c, [r.lat, r.lon]);   // round the earth: the flat distance went the long way over Asia
+      out.push({ name: r.name, sub: `${r.n ? `${r.n} ski resorts` : "Ski resort"} · Japan · ${kmAway(d)}`, ic: "🚡", s: s + 0.5, d: r.n ? 0 : inJp ? d : 1e7 - 1e3 * r.lifts, lat: r.lat, lon: r.lon, bb: r.bb, zoom: 15, jp: 1 });
+    }
     return out.sort((x, y) => y.s - x.s || x.d - y.d);
   }
   function renderPlaces() {
@@ -2143,6 +2166,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (findTimer) findNow();
     const P = window.tfPlaceSearch, same = P && P.sameName ? P.sameName(placeRows, findText) : null;
     if (same) { pickPlace(same); return; }
+    // "Furano" for "Furano Ski Resort": the only Japanese resort of that name, with nothing else here by it.
+    const core = jpCore(findText), jp = core ? placeRows.filter((x) => x.jp && jpCore(x.name) === core) : [];
+    if (jp.length === 1 && placeRows[0] === jp[0]) { pickPlace(jp[0]); return; }
     askPlaces();
   });
   $("skPlaces").addEventListener("click", (e) => {

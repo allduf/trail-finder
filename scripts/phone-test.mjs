@@ -488,6 +488,39 @@ async function sportRun(sport, dev) {
       if (!/Decker (Glacier|Mountain)/.test(st.list)) throw new Error(`the list lost the app's own Decker lines (input "${st.input}"): ${st.list.slice(0, 120)}`);
     }, 500);
     await page.unroute(NOM); await page.unroute(PHO);
+    // alex 2026-12-22 (recording from Squamish, "Long to load"): "Niseko" sat on "Finding Niseko..." for about 3 s and the
+    // resort never showed in the list. Japan's resorts come from the app's own list (data/jp-resorts.json): here the
+    // place services never answer.
+    await page.route(NOM, () => {}); await page.route(PHO, () => {});
+    await step(p, sport, "Ski search: Japan's resorts from the app's own list, no place service", async () => {
+      const was = await page.evaluate(() => { const c = window.tfLeaflet.getCenter(); return [c.lat, c.lng, window.tfLeaflet.getZoom()]; });
+      const list = JSON.parse(await readFile(new URL("../data/jp-resorts.json", import.meta.url), "utf8")).resorts.map((r) => r[0]);
+      const lost = ["Grand Hirafu", "Hanazono", "Niseko Village", "Annupuri", "Rusutsu Resort Ski Area", "Kiroro Resort", "Furano Ski Resort", "Asahidake", "Hakuba Happo One", "Tsugaike Kogen", "Nozawa Onsen"].filter((n) => !list.includes(n));
+      if (lost.length) throw new Error(`not in the list: ${lost.join(", ")}`);
+      const type = (q, first = /Japan/) => page.evaluate(async ([q, first]) => {
+        const want = new RegExp(first);
+        const f = document.getElementById("skFind"), t0 = performance.now();
+        f.dispatchEvent(new Event("focus")); f.value = q; f.dispatchEvent(new Event("input", { bubbles: true }));
+        const rows = () => [...document.querySelectorAll("#skPlaces button[data-i]")].map((b) => [...b.querySelectorAll("b, small")].map((x) => x.textContent).join(" | "));
+        while (!want.test(rows()[0] || "") && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 30));
+        return { ms: Math.round(performance.now() - t0), rows: rows() };
+      }, [q, first.source]);
+      await type("nis");   // the first letters also read the box's files: times are taken after it
+      for (const [q, first] of [["nisek", /Niseko \| 5 ski resorts · Japan · ([67] ?,?\d{3} km|4,?\d{3} mi)/], ["rusutsu", /Rusutsu Resort/], ["happo", /Hakuba Happo One/], ["niseko annupuri", /Annupuri/]]) {
+        const r = await type(q, first);
+        if (!first.test(r.rows[0] || "")) throw new Error(`"${q}" lists first: ${r.rows[0] || "nothing"}`);
+        if (r.ms > 2000) throw new Error(`"${q}" took ${r.ms} ms`);
+      }
+      // Search pressed: there at once, also for a resort's short name ("Furano" is Furano Ski Resort).
+      for (const [q, lat] of [["Niseko", 42.85], ["Furano", 43.33]]) {
+        await type(q, new RegExp(`^${q}`));
+        const at = await page.evaluate(() => { document.getElementById("skFindForm").requestSubmit(); return { lat: window.tfLeaflet.getCenter().lat, msg: document.getElementById("skPlaceMsg").textContent }; });
+        if (Math.abs(at.lat - lat) > 0.2) throw new Error(`Search on "${q}" didn't go there (latitude ${at.lat.toFixed(2)}, "${at.msg}")`);
+        await page.evaluate(([a, b, z]) => { window.tfLeaflet.setView([a, b], z, { animate: false }); }, was);
+      }
+      await page.evaluate(() => window.tfPlaceSearch.clearPin());
+    }, 500);
+    await page.unroute(NOM); await page.unroute(PHO);
     // 4. List distances are from the middle of the map, not from you: the lists say so.
     await step(p, sport, "Backcountry areas and heli lists say where distances are from", async () => {
       await page.evaluate(() => window.tfLoadSport && window.tfLoadSport("ski"));
