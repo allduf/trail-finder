@@ -8856,6 +8856,49 @@ async function japanDayCheck() {
   results.push({ sport: "ski", step, ok: !note, note, shot: "" });
   console.log(`${note ? "✗" : "✓"} ${step}${note ? "\n    " + note : ""}`);
 }
+// Fishing, Hunting and Hiking keep their last forecast too (Japan trip rehearsal T8, 2026-12-23: with no signal Fishing
+// said "Getting the weather…" for good, Hunting "check the connection" and Hiking's line went away, though each had read
+// the forecast an hour before). Three hours later with no signal, each shows it with the time it was read, "now" is that
+// hour's own numbers (never 0° for a number the kept one lacks), and with a signal again the new one takes its place.
+async function keptSportsCheck() {
+  const step = "Fishing, Hunting and Hiking: the last forecast shows with no signal, with the time it was read";
+  const p = await phone(PHONE), { page } = p, bad = [];
+  try {
+    let off = false;
+    await page.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => (off ? r.abort() : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: wxThreeModels(r.request().url()) })));
+    await p.ctx.addInitScript(() => { try { if (!localStorage.getItem("tf:sport")) localStorage.setItem("tf:sport", JSON.stringify("hike")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    const open = async (sport, id, want) => {
+      await page.evaluate((s) => localStorage.setItem("tf:sport", JSON.stringify(s)), sport).catch(() => {});
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfWx && window.tfLeaflet, null, { timeout: 30_000 });
+      await page.evaluate(() => { window.tfLeaflet.setView([49.7016, -123.1558], 12, { animate: false }); });
+      return page.waitForFunction(([i, w]) => new RegExp(w, "i").test((document.getElementById(i) || {}).textContent || ""), [id, want], { timeout: 20_000 }).then(() => true, () => false);
+    };
+    const text = (id) => page.evaluate((i) => (document.getElementById(i) || {}).textContent.replace(/\s+/g, " ").trim(), id);
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    for (const [sport, id, want, now] of [["hike", "hkNow", "°C here", /-?\d+°C here/], ["fish", "fsCond", "hPa", /km\/h SW/], ["hunt", "hnCond", "Gusts", /From the SW, 12 km\/h.*24Gusts 70%Cloud/]]) {
+      off = false;
+      if (!(await open(sport, id, want))) { bad.push(`${sport}: no weather with a signal`); continue; }
+      if (sport === "hunt") await page.evaluate(() => { const b = document.getElementById("hnCentre"); if (b) b.click(); });   // the map's centre, so a move asks for its weather
+      await wait(1500);
+      off = true;
+      // "3 hours later": the same page, its clock moved on, asked again as when the map moves a little.
+      await page.evaluate(() => { const d = Date.now; Date.now = () => d() + 3 * 3600000; const c = window.tfLeaflet.getCenter(); window.tfLeaflet.setView([c.lat + 0.012, c.lng], 12, { animate: false }); });
+      const kept = await page.waitForFunction((i) => /saved forecast,? read/i.test((document.getElementById(i) || {}).textContent || ""), id, { timeout: 8000 }).then(() => true, () => false), t = await text(id);
+      if (!kept) { bad.push(`${sport} with no signal: "${t.slice(0, 110)}"`); continue; }
+      if (!now.test(t) || /undefined|NaN|null/.test(t)) bad.push(`${sport}'s kept "now": "${t.slice(0, 200)}"`);
+      if (/less certain:.*(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun)(, \w+){2}.*Next 12 hours/.test(t)) bad.push(`${sport}: the models' disagreements name days past its 12 hours`);
+      if (/as of/i.test(t)) bad.push(`${sport}: a kept forecast says "as of" its hour, as if just read`);
+      off = false;
+      await page.evaluate(() => { const c = window.tfLeaflet.getCenter(); window.tfLeaflet.setView([c.lat + 0.012, c.lng], 12, { animate: false }); });
+      await page.waitForFunction((i) => { const x = document.getElementById(i).textContent; return x && !/saved forecast/i.test(x); }, id, { timeout: 8000 }).catch(() => bad.push(`${sport}: with a signal again the kept forecast stays`));
+    }
+  } catch (e) { bad.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await p.ctx.close(); }
+  const note = bad.join(" · ");
+  results.push({ sport: "hike", step, ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} ${step}${note ? "\n    " + note : ""}`);
+}
 // A chip with a line icon and words on native 3D (alex 2026-12-13, iPhone native 3D over Whistler: "Peak to Peak look
 // weird"): a resort's slackcountry chip ("⛷ Whistler Blackcomb · 25 lines", its skier emoji drawn as a line icon) went to
 // the phone as an empty pink oval as wide as the chip, with only the skier in it (native-pins.js look() kept the icon and
@@ -9543,6 +9586,7 @@ await pinsBackOnCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 if (SPORTS.includes("ski")) await japanDayCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await keptSportsCheck().catch((e) => results.push({ sport: "hike", step: "Fishing, Hunting and Hiking: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck("fish").catch((e) => results.push({ sport: "app", step: "iPhone app: Fishing's pins never cover each other or sit under Key on native 3D's tilted map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);

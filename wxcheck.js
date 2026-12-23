@@ -577,6 +577,9 @@
     const high = far && s.ele != null ? (U && U.imp && U.imp() ? U.ele(s.ele) : `${Math.round(s.ele).toLocaleString("en-CA")} m`) : "";
     return `<p class="${cls} wx-saved"><b><span>Saved forecast, read</span> ${esc(savedWhen(s.at).replace(/\.$/, ""))}.</b>${far ? ` <span>For a spot about ${far} from here${high ? `, at ${esc(high)}` : ""}.</span>` : ""} <span>The latest couldn't be read: no signal, a weak one, or the weather service is busy.</span></p>`;
   }
+  // The grey "Open-Meteo, 2:00 p.m." of a sport's one-line weather on the map (t: that time, already written out): a
+  // kept forecast gives the time it was read instead.
+  const nowSrc = (w, t) => { const s = savedOf(w), x = s ? `saved forecast read ${savedWhen(s.at)}` : t; return x ? `<small class="now-src">Open-Meteo, ${esc(x)}</small>` : ""; };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const dayName = (ymd, today) => (ymd === today ? "Today" : DAY[new Date(ymd + "T12:00:00Z").getUTCDay()]);
@@ -653,7 +656,7 @@
       if (left && h && h.hidden && h.classList.contains("wx-split")) { h.hidden = false; h.textContent = "The models also disagree on these:"; }
     });
   }
-  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels, dropRepeats, whenLate, savedOf, savedWhen, savedHtml };
+  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels, dropRepeats, whenLate, savedOf, savedWhen, savedHtml, nowSrc };
   const st = document.createElement("style");
   st.textContent = ".wx-check{font-size:12px;color:#5d6670;margin:6px 0 0;line-height:1.35}ul.wx-check{padding-left:18px;margin:2px 0 0}.wx-split,.wx-saved{color:#8a5a00}";
   (document.head || document.documentElement).appendChild(st);
