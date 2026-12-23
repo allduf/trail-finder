@@ -973,7 +973,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const h = w.hourly, now = Date.now();
     let i = h.time.findIndex((t) => new Date(t + "Z").getTime() - w.utc_offset_seconds * 1000 > now) - 1;
     if (i < 0) i = h.time.length - 1;
-    if (tomorrow) i = Math.min(h.time.length - 1, i + 24);
+    if (tomorrow) i += 24;
+    if (i >= h.time.length) return null;   // a kept forecast that ends before then
     const sum = (a, b) => h.precipitation.slice(Math.max(0, a), Math.max(0, b)).reduce((x, y) => x + (y || 0), 0);
     const r24 = sum(i - 24, i + 1), r72 = sum(i - 72, i + 1), soil = h.soil_moisture_0_to_1cm[i], snow = h.snow_depth[i], t = h.temperature_2m[i];
     const k = snow >= 0.03 ? "snow" : r24 >= 8 || soil >= 0.42 ? "mud" : r24 >= 2 || soil >= 0.34 ? "slick" : r72 < 0.5 && soil != null && soil < 0.14 && t >= 18 ? "dust" : "good";
@@ -1009,19 +1010,23 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     // was read from rain alone while the card spoke of "wet soil" (ADV bug hunt M6, 2026-12-11). Soil comes from the
     // map's one-model call (Open-Meteo's own pick, the same as the mud squares and MTB's loam), named on the card.
     const oneP = () => weatherAt([c]).then((a) => a[0], () => null);
-    const w = await window.tfWx.getChecked(`https://api.open-meteo.com/v1/forecast?${p}`, 15000).catch(() => null);
-    if (!w || !w.hourly) return oneP();
-    const sm = w.hourly.soil_moisture_0_to_1cm;
-    if (!sm || !sm.some((v) => v != null)) {
+    const withSoil = async (w) => {
+      const sm = w && w.hourly && w.hourly.soil_moisture_0_to_1cm;
+      if (!w || !w.hourly || (sm && sm.some((v) => v != null))) return w;
       const one = await oneP();
       const o = one && one.hourly && one.hourly.soil_moisture_0_to_1cm;
       w.hourly.soil_moisture_0_to_1cm = o && one.hourly.time.length === w.hourly.time.length ? o.slice() : w.hourly.time.map(() => null);
       w.soilOne = !!(o && one.hourly.time.length === w.hourly.time.length);
-    }
+      return w;
+    };
+    // The last one read, its soil too, is kept on the phone for when there is no signal (wxcheck.js).
+    const w = await window.tfWx.getChecked(`https://api.open-meteo.com/v1/forecast?${p}`, 15000, { saved: true, add: withSoil }).catch(() => null);
+    if (!w || !w.hourly) return oneP();
     w.utc_offset_seconds = 0;
-    cardCache.set(key, { at: Date.now(), w });
+    cardCache.set(key, { at: Date.now() - (keptWx(w) ? MUD_TTL - 60000 : 0), w });   // a kept one is asked for again after a minute
     return w;
   }
+  const keptWx = (w) => !!(window.tfWx && window.tfWx.savedOf && window.tfWx.savedOf(w));
   let nowSeq = 0;
   async function renderNow() {
     const el = $("mtNow"), at = spot || (you ? { lat: you.lat, lon: you.lon } : (() => { const c = map.getCenter(); return { lat: c.lat, lon: c.lng }; })());
@@ -1030,12 +1035,13 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const place = spot && spot.how !== "centre" ? "At the spot you picked" : !spot && you ? "Near you" : "At the map's centre";
     const w = await weatherCard(c);
     if (my !== nowSeq) return;   // a slow answer for an earlier spot never lands over a later one (ADV bug hunt M4, 2026-12-11)
+    if (keptWx(w)) window.tfWx.whenLate(w, () => { if (my === nowSeq) { cardCache.delete(c.join(",")); renderNow(); } }, true);
     const m = mudOf(w), t = mudOf(w, true);
     if (!m) { el.innerHTML = `<span>${svg(IC.drop, 16)} Dirt today: no forecast right now</span>`; return; }
     const [label, color, what] = MUD[m.k];
     // where it is for and when the forecast was read, next to the value (rule 9; ADV bug hunt K6, 2026-12-17)
     const got = (cardCache.get(c.join(",")) || {}).at || Date.now();
-    const asOf = `<span class="mt-note">${place} · forecast read ${new Date(got).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>`;
+    const asOf = `<span class="mt-note">${place}${keptWx(w) ? "" : ` · forecast read ${new Date(got).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`}</span>`;   // a kept one: its note below says when
     el.innerHTML = `<span><i class="mt-light" style="--c:${color}"></i><b>Dirt today: ${esc(label)}</b></span><span>${esc(what)}</span>
       <span>${m.r24 >= 0.5 ? `${m.r24.toFixed(0)} mm of ${m.t != null && m.t <= 0 ? "rain or snow (as water)" : "rain"} in 24 h` : m.r72 >= 0.5 ? `${m.r72.toFixed(0)} mm in 3 days` : "No rain in 3 days"}${m.t != null ? ` · ${Math.round(m.t)}°C` : ""}</span>
       ${t ? `<span>Tomorrow: <i class="mt-light" style="--c:${MUD[t.k][1]}"></i>${esc(MUD[t.k][0])}</span>` : ""}

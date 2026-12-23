@@ -8856,17 +8856,19 @@ async function japanDayCheck() {
   results.push({ sport: "ski", step, ok: !note, note, shot: "" });
   console.log(`${note ? "✗" : "✓"} ${step}${note ? "\n    " + note : ""}`);
 }
-// Fishing, Hunting and Hiking keep their last forecast too (Japan trip rehearsal T8, 2026-12-23: with no signal Fishing
+// Fishing, Hunting, Hiking and Adventure moto keep their last forecast too (Japan trip rehearsal T8, 2026-12-23: with no signal Fishing
 // said "Getting the weather…" for good, Hunting "check the connection" and Hiking's line went away, though each had read
 // the forecast an hour before). Three hours later with no signal, each shows it with the time it was read, "now" is that
 // hour's own numbers (never 0° for a number the kept one lacks), and with a signal again the new one takes its place.
 async function keptSportsCheck() {
-  const step = "Fishing, Hunting and Hiking: the last forecast shows with no signal, with the time it was read";
+  const step = "Fishing, Hunting, Hiking and Adventure moto: the last forecast shows with no signal, with the time it was read";
   const p = await phone(PHONE), { page } = p, bad = [];
   try {
     let off = false;
+    // As the real service: the three models have no top-centimetre soil, only the one-model call does (kept with the rest).
+    const noSoil = (j) => JSON.stringify(JSON.parse(j), (k, v) => (/^soil_moisture_0_to_1cm_/.test(k) ? v.map(() => null) : v));
     await page.route(/marine-api\.open-meteo\.com/, () => {});   // never answers: the kept forecast doesn't wait for the sea (review 2026-12-23)
-    await page.route(/\/api\.open-meteo\.com\/v1\/forecast/, (r) => (off ? r.abort() : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: wxThreeModels(r.request().url()) })));
+    await page.route(/\/api\.open-meteo\.com\/v1\/forecast/, (r) => (off ? r.abort() : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: noSoil(wxThreeModels(r.request().url())) })));
     await p.ctx.addInitScript(() => { try { if (!localStorage.getItem("tf:sport")) localStorage.setItem("tf:sport", JSON.stringify("hike")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
     const open = async (sport, id, want) => {
       await page.evaluate((s) => localStorage.setItem("tf:sport", JSON.stringify(s)), sport).catch(() => {});
@@ -8877,7 +8879,7 @@ async function keptSportsCheck() {
     };
     const text = (id) => page.evaluate((i) => (document.getElementById(i) || {}).textContent.replace(/\s+/g, " ").trim(), id);
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
-    for (const [sport, id, want, now] of [["hike", "hkNow", "°C here", /-?\d+°C here/], ["fish", "fsCond", "hPa", /km\/h SW/], ["hunt", "hnCond", "Gusts", /From the SW, 12 km\/h.*24Gusts 70%Cloud/]]) {
+    for (const [sport, id, want, now] of [["hike", "hkNow", "°C here", /-?\d+°C here/], ["fish", "fsCond", "hPa", /km\/h SW/], ["moto", "mtNow", "Dirt today", /Dirt today: .*°C.*Soil moisture/], ["hunt", "hnCond", "Gusts", /From the SW, 12 km\/h.*24Gusts 70%Cloud/]]) {
       off = false;
       if (!(await open(sport, id, want))) { bad.push(`${sport}: no weather with a signal`); continue; }
       if (sport === "fish") await page.evaluate(() => window.tfFish.spot(49.7016, -123.1558, "Squamish"));   // near the sea
@@ -9588,7 +9590,7 @@ await pinsBackOnCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 if (SPORTS.includes("ski")) await japanDayCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
-await keptSportsCheck().catch((e) => results.push({ sport: "hike", step: "Fishing, Hunting and Hiking: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await keptSportsCheck().catch((e) => results.push({ sport: "hike", step: "Fishing, Hunting, Hiking and Adventure moto: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck("fish").catch((e) => results.push({ sport: "app", step: "iPhone app: Fishing's pins never cover each other or sit under Key on native 3D's tilted map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);

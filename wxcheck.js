@@ -553,7 +553,8 @@
     if (!(opts && opts.saved)) return readChecked(url, ms);
     freshen();
     if (justRead.has(url)) return JSON.parse(justRead.get(url).j);
-    const p = readChecked(url, ms).then((j) => { freshen(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); keepLast(url, j); return j; });
+    // add: what the card adds to the new answer before it's kept (Adventure moto's soil).
+    const p = readChecked(url, ms).then(opts.add).then((j) => { freshen(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); keepLast(url, j); return j; });
     const first = await Promise.race([p.then((j) => ({ j }), (err) => ({ err })), new Promise((ok) => setTimeout(ok, SLOW_MS, {}))]);
     if (first.j) return first.j;
     // The phone's storage can hang (WebKit): a new answer that comes in meanwhile wins, and once there is none to wait
