@@ -212,7 +212,27 @@ async function ofmElsewhere(url) {
 const HUNT_HOSTS = ["openmaps.gov.bc.ca", "geospatial.alberta.ca", "s3.amazonaws.com", "tiles.mapterhorn.com"];
 async function savedFirst(req) {
   const hit = await offMatch(req.url);
-  return hit || fetch(req);
+  if (hit) return hit;
+  return orOlder(req.url, fetch(req), req);
+}
+// A sharpened photo rebuilt since an area was saved has a new ?r= (SHARP_REV in map3d.js): with no signal, the copy saved
+// or seen under an earlier one shows, newest first, instead of none.
+// (not while an area is being saved, offline.js fetchAll: the earlier photo would be kept under the new address for good)
+async function orOlder(url, asked, req) {
+  if (!/\.webp\?r=\d+$/.test(url) || (req && req.cache === "no-cache")) return asked;
+  // A weak signal can hang instead of failing: the earlier copy after 2 s, if there is one.
+  try { return await Promise.race([asked, new Promise((_, no) => setTimeout(() => no(new Error("slow")), 2000))]); }
+  catch { return (await olderPhoto(url)) || asked; }
+}
+async function olderPhoto(url) {
+  const m = /^(.+\.webp\?r=)(\d+)$/.exec(url);
+  for (let r = m ? +m[2] - 1 : 0; r > 0; r--) {
+    const h = await offMatch(m[1] + r);
+    if (h) return h;
+    const rec = F ? await F.tileGet(m[1] + r) : null;
+    if (rec && rec.b) return F.response(rec);
+  }
+  return null;
 }
 // Their lists of squares (blocks.json, sharp.json) change when the photos are rebuilt: the network first, and the copy
 // saved with an area only with no signal. Before 2026-11-21 nothing answered them offline, so with no signal the saved
@@ -268,7 +288,8 @@ async function tileFirst(req, kind, e) {
     if (kind.fresh && age > kind.fresh * DAY_MS) { const p = get().catch(() => {}); try { e.waitUntil(p); } catch {} }
     return hit;
   }
-  try { return await get(); } catch (err) { if (hit) return hit; throw err; }
+  if (!hit) return orOlder(url, get(), req);
+  try { return await get(); } catch { return hit; }
 }
 
 self.addEventListener("fetch", (e) => {

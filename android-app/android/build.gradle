@@ -24,7 +24,7 @@ allprojects {
         // engine-builds branch, for that one library only; its sha256 is checked before every build.
         exclusiveContent {
             forRepository {
-                maven { url = "https://raw.githubusercontent.com/allduf/trail-finder/a8b5e2f7a80cfb6bf96940bd3ea6604ece619423" }
+                maven { url = "https://raw.githubusercontent.com/allduf/trail-finder/09f0dbcb0403d54c9ca736c5ae24f6eb57332be1" }
             }
             filter { includeModule("org.maplibre.gl", "android-sdk-opengl") }
         }

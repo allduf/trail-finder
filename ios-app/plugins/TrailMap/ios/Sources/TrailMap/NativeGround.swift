@@ -181,7 +181,7 @@ final class GroundTiles: NSObject, MLNNetworkConfigurationDelegate {
 
     private override init() {
         let c = (MLNNetworkConfiguration.sharedManager.sessionConfiguration.copy() as? URLSessionConfiguration) ?? .default
-        c.protocolClasses = [GroundTileProtocol.self, PhotoKeepProtocol.self] + (c.protocolClasses ?? [])   // PhotoKeep.swift: our photos kept a week
+        c.protocolClasses = [GroundTileProtocol.self, PhotoKeepProtocol.self, EsriFarProtocol.self] + (c.protocolClasses ?? [])   // PhotoKeep.swift: our photos kept a week; EsriFar.swift: Esri's dark zoomed-out photo lifted
         urlSession = URLSession(configuration: c)
         super.init()
     }

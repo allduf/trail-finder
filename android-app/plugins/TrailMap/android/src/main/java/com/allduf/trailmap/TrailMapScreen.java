@@ -366,9 +366,11 @@ final class TrailMapScreen extends FrameLayout {
         activity.getApplicationContext().registerComponentCallbacks(memory);
         mapView.addOnTileActionListener((op, x, y, z, wrap, oz, sourceId) -> {
             timing.tile(op);
+            Integer part = op == TileOperation.EndParse ? GROUND_PARTS.get(sourceId) : null;
+            if (part != null) MAIN.post(() -> { if (!"names".equals(sourceId) || !("winter".equals(base) || "sat".equals(base))) ground += part; });
             if (!PHOTO_SOURCES.contains(sourceId)) return;
             // The close-up photos' big squares far away are answered see-through on the phone (WinterTiles.java): no photo came.
-            if (oz < 11 && ("sharp".equals(sourceId) || "back".equals(sourceId))) return;
+            if (oz < 11 && (sourceId.startsWith("sharp") || "back".equals(sourceId))) return;
             final boolean came;
             if (op == TileOperation.Error) came = false;
             else if (op == TileOperation.LoadFromNetwork || op == TileOperation.LoadFromCache || op == TileOperation.EndParse) came = true;
@@ -412,9 +414,9 @@ final class TrailMapScreen extends FrameLayout {
             map.setTileLodPitchThreshold(Math.toRadians(20));
             map.setTileLodMinRadius(3);
             map.setTileLodScale(1.5);
-            // No second, coarser set of squares held per map layer (prefetch): a shorter search, as TrailMapPlugin.swift
-            // (alex's iPhone closed again in Skiing 3D, build 369, 2026-12-16).
-            map.setPrefetchZoomDelta(0);
+            // Rough ground first (heights and photos 4 zoom levels out), so no square lies at sea level or blank while its own
+            // come, as TrailMapPlugin.swift (alex's iPhone, 2026-12-22: striped walls and blank ground at Blackcomb).
+            map.setPrefetchZoomDelta(4);
         } else {
             map.getUiSettings().setTiltGesturesEnabled(false);
         }
@@ -447,10 +449,16 @@ final class TrailMapScreen extends FrameLayout {
         map.setStyle(b, this::styleLoaded);
     }
 
-    private static final java.util.Set<String> PHOTO_SOURCES = new java.util.HashSet<>(Arrays.asList("esri", "wide", "winter", "sharp", "sat", "osm", "topo", "sumhi", "back"));
+    private static final java.util.Set<String> PHOTO_SOURCES = new java.util.HashSet<>(Arrays.asList("esri", "wide", "winter", "sharp", "sharpjp", "sat", "osm", "topo", "sumhi", "back"));
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Map<String, Boolean> photos = new java.util.HashMap<>();
     private boolean noPhoto() { return photos.containsValue(false) && !photos.containsValue(true); }
+    // Enough ground in to show 3D (TrailMapPlugin.open): one far-out picture, which covers the view, or four of the closer
+    // ones. Only pictures with no see-through parts count; the drawn Map and Topo ("names") only when they are the style.
+    private static final Map<String, Integer> GROUND_PARTS = new java.util.HashMap<>();
+    static { GROUND_PARTS.put("far", 4); GROUND_PARTS.put("names", 4); for (String k : new String[] { "wide", "esri", "sat", "osm", "topo" }) GROUND_PARTS.put(k, 1); }
+    private int ground = 0;
+    boolean groundIn() { return ground >= 4 && framesDrawn > 0 && styleOk(); }   // (not Satellite standing in for Winter)
     private int photoRetries = 0;
     private boolean photoRetrying = false;
 
@@ -475,11 +483,13 @@ final class TrailMapScreen extends FrameLayout {
         // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
         if (!winterWait) { styleAsking = false; timing.mark("style"); }
         photos.clear();   // the photos' news from here on are this style's
+        ground = 0;
         dashLayers.clear();
         style.addSource(new GeoJsonSource("tf-lines", lines));
         style.addSource(new GeoJsonSource("tf-dots", dots));
         // The ground is draped over the heights (a little taller than life, like the web 3D map).
         if (threeD && style.getSource("dem") != null) style.setTerrain(new Terrain("dem", 1.15f));
+        if (threeD) NativeAirCable.addSky(style);
         // Filled areas (native-map.js: polygons with fc, fa), see-through as on the flat map, under every trail line.
         put(style, new FillLayer("tf-fill", "tf-lines").withFilter(all(has("fa"), gt(get("fa"), literal(0)))).withProperties(
             PropertyFactory.fillColor(toColor(get("fc"))),
@@ -999,6 +1009,14 @@ final class TrailMapScreen extends FrameLayout {
     }
     boolean isLeft() { return left; }
 
+    // This map is at the place the page asks for already, and not following you.
+    private boolean isAt(org.json.JSONObject cam) throws org.json.JSONException {
+        CameraPosition now = map.getCameraPosition();
+        if (now.target == null || (located && map.getLocationComponent().getCameraMode() != CameraMode.NONE)) return false;
+        return Math.abs(now.target.getLatitude() - cam.getDouble("lat")) < 1e-5 && Math.abs(now.target.getLongitude() - cam.getDouble("lon")) < 1e-5
+            && Math.abs(now.zoom - cam.getDouble("zoom")) < 0.01 && Math.abs(now.bearing - cam.optDouble("bearing", now.bearing)) < 0.1;
+    }
+
     // The page's grid: { s: cell size (dp), c: columns, r: rows, m: "0101…" row by row (1: map), t, b: its rows of
     // buttons from the top and bottom (dp), cam: { lat, lon, zoom, bearing } where the page moved its map (a search, a card),
     // me: true (the page's My location: follow you), back: true (Back with nothing of the page's open) }.
@@ -1031,13 +1049,19 @@ final class TrailMapScreen extends FrameLayout {
                 }
                 cam = null;
             }
-            if (cam != null && map != null && !left) {
+            // Sent again as this map opens (native-map.js sentWaiting) and there already: the tilt that has started goes on.
+            if (cam != null && map != null && !left && !isAt(cam)) {
                 stopFollowingMe();
                 CameraPosition now = map.getCameraPosition();
                 CameraPosition.Builder c = new CameraPosition.Builder(now)
                     .target(new LatLng(cam.getDouble("lat"), cam.getDouble("lon"))).zoom(cam.getDouble("zoom"));
                 if (cam.has("bearing")) c.bearing(cam.getDouble("bearing"));
-                map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600);
+                // Not shown yet (open() waits for ground), or not tilted in yet: straight there. Ground is counted again if
+                // that's another place, or much further out.
+                if (onReady != null && (cam.getDouble("zoom") < now.zoom - 1
+                    || !map.getProjection().getVisibleRegion().latLngBounds.contains(new LatLng(cam.getDouble("lat"), cam.getDouble("lon"))))) ground = 0;
+                if (onReady != null || !tilted) map.moveCamera(CameraUpdateFactory.newCameraPosition(c.build()));
+                else map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600);
             }
             if (o.optBoolean("me") && map != null && !left) locate();   // the page's My location: follow you   // the page's My location: follow you
             if (o.optBoolean("back") && !left) { if (cardShown()) hideCard(); else leave(false, false, null); }   // Back

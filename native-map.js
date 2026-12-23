@@ -661,14 +661,20 @@
     document.head.append(css);
   }
   // This page's map moved by itself (a search, a card, My location): the native map goes there too.
+  // While the native map still waits for its first ground (3D tapped, a slow signal) too: it stayed at the spot tapped, then
+  // jumped to where the page's map had gone since, with no ground there yet. An app still making its map can miss one
+  // sent then, so the page's place is sent again once it opens (sentWaiting).
+  let sentWaiting = false;
   function pageMoved() {
-    if (!under || !open || following || Date.now() < quietUntil) return;
+    const again = under && sentWaiting;
+    if (under) sentWaiting = false;
+    if (!(under || underAsk) || !open || following || Date.now() < quietUntil) return;
     const c = map.getCenter();
     // Only a real move: the flat map follows the native one at whole zooms (up to its own deepest), and a resize nudges it.
-    if (nativeAt && Math.abs(map.getZoom() - (nativeAt.fz != null ? nativeAt.fz : nativeAt.zoom + 1)) < 0.75 &&
+    if (!again && nativeAt && Math.abs(map.getZoom() - (nativeAt.fz != null ? nativeAt.fz : nativeAt.zoom + 1)) < 0.75 &&
         map.latLngToContainerPoint([nativeAt.lat, nativeAt.lon]).distanceTo(map.latLngToContainerPoint(c)) < 40) return;
     nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, fz: map.getZoom(), pitch: nativeAt && nativeAt.pitch, bearing: nativeAt && nativeAt.bearing };   // (the native map keeps its tilt)
-    camAt = Date.now();
+    camAt = Date.now(); sentWaiting = !under;
     TrailMap.layer({ key: "under", data: JSON.stringify({ cam: { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 } }) }).catch(() => {});
   }
   // frame(b, { left, force }): a picked trail's box shown in the room above the phone's sheet on the native map, as the
@@ -873,7 +879,7 @@
     // Under the page on a build that can (above); older builds don't know "under" and open over the page. alex only for
     // its first build (no iPhone to try it on before): everyone once alex has checked it on the phone.
     const und = threeD && isAdmin() && !!nativeKeys && nativeKeys.has("under") ? JSON.stringify(underGrid()) : undefined;
-    tipped = !flat; flatOpening = flat; underAsk = !!und;
+    tipped = !flat; flatOpening = flat; underAsk = !!und; sentWaiting = false;
     const askedAt = Date.now(), seq = ++openSeq;
     // How the native map opened, in alex's own usage log only (isAdmin: the admin phone; 2026-11-27 a fully black native
     // 3D map on that iPhone that no simulator shows): an answer before 2.5 s means it had drawn the spot.
@@ -1172,7 +1178,7 @@
   // the map went black a moment after drawing): in alex's own usage log, with the memory the app could still use.
   TrailMap.addListener("memoryLow", (e) => {
     window.dispatchEvent(new Event("tf:nativememlow"));   // native-air-lifts.js takes its blocks off a while
-    if (isAdmin() && window.tfUse) window.tfUse("view", `Native map memory warning${e && e.free > 0 ? ` · ${e.free} MB free` : ""}${e && e.graphics > 0 ? ` · map pictures ${e.graphics} MB · zoom ${(+e.zoom).toFixed(1)}` : ""}`, 0);
+    if (isAdmin() && window.tfUse) window.tfUse("view", `Native map memory warning${e && e.free > 0 ? ` · ${e.free} MB free` : ""}${e && e.graphics > 0 ? ` · map pictures ${e.graphics} MB${e.metal > 0 ? ` · all graphics ${e.metal} MB · app ${e.app} MB` : ""} · zoom ${(+e.zoom).toFixed(1)}` : ""}`, 0);
   });
   // The page wasn't see-through over the phone's map and the app set it again (builds from 2026-12-02; alex's iPhone
   // 2026-12-02 11:44 AM: plain white in Skiing after a quick reopen): in alex's own usage log.

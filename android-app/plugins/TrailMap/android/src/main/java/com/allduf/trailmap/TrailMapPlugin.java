@@ -37,6 +37,21 @@ public class TrailMapPlugin extends Plugin {
     private TrailMapScreen closing;   // a screen fading out after "closed": still torn down if the app goes meanwhile
     private OnBackPressedCallback back;
 
+    // The map's own store is opened as the app starts, not with the first map: MapLibre first adds up everything in the store,
+    // with every picture waiting behind it (alex's iPhone, 2026-12-22: 3-8 s for pictures the phone already had, 0.05 s the
+    // second time; "Map load slowly", "3D opens blank" 2026-12-23). A turn later, so the page's own start isn't held.
+    @Override
+    public void load() {
+        AppHealth.start(getContext());
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try {
+                android.content.Context ctx = getContext().getApplicationContext();
+                org.maplibre.android.MapLibre.getInstance(ctx);
+                MapMemory.setUp(ctx);
+            } catch (Throwable ignored) {}   // the first map does it then
+        });
+    }
+
     @PluginMethod
     public void open(PluginCall call) {
         final long askedAt = android.os.SystemClock.elapsedRealtime();   // where the open's times start (NativeTiming.java)
@@ -115,7 +130,9 @@ public class TrailMapPlugin extends Plugin {
             // waits for that drawing, up to 15 s: the page hides its own flat map once this answers, and on a slow
             // connection (alex's iPhone on LTE, 2026-11-28) the 2.5 s answer left a blank white map under the page's
             // buttons while the tiles came. drawn: false (nothing drawn in 15 s): the page closes it and keeps its own
-            // flat map. 3D asked for (a tap) answers after 2.5 s as before, without drawn when it hasn't drawn yet.
+            // flat map. 3D asked for (a tap) answers after 2.5 s once some ground is in, without drawn when it hasn't drawn
+            // yet. With none in, the page's flat map stays, still taking the touches, until the first is or 8.5 s have gone
+            // (alex 2026-12-23: "3D opens blank"). No signal at all, or over the page (this map has the touches then): 2.5 s as before.
             // Same as the iPhone's.
             boolean[] shown = { false };
             java.util.function.Consumer<Boolean> show = (drawn) -> {
@@ -145,7 +162,16 @@ public class TrailMapPlugin extends Plugin {
             answer = s;
             answerNow = () -> show.accept(false);
             if (under && flat) s.postDelayed(() -> show.accept(false), 15000);
-            else s.postDelayed(() -> show.accept(null), 2500);
+            else {
+                long limit = android.os.SystemClock.elapsedRealtime() + (under && NetworkKind.now(getContext()).optBoolean("online", true) ? 8500 : 2500);   // no signal: nothing more comes. 8.5 s: after "notDrawn" (8 s, below)
+                s.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (shown[0]) return;
+                        if (s.isLeft() || s.groundIn() || android.os.SystemClock.elapsedRealtime() >= limit) show.accept(null);
+                        else s.postDelayed(this, 200);
+                    }
+                }, 2500);
+            }
             // Still not one frame drawn 8 s after opening: the page goes back to its own flat map with a note ("notDrawn",
             // as the iPhone's), instead of its buttons over a black screen.
             checkDrawn(a, s);
@@ -294,8 +320,6 @@ public class TrailMapPlugin extends Plugin {
     public void health(PluginCall call) {
         call.resolve(AppHealth.now(getContext(), Boolean.TRUE.equals(call.getBoolean("diags", false))));
     }
-
-    @Override public void load() { AppHealth.start(getContext()); }
 
     @PluginMethod
     public void close(PluginCall call) {
