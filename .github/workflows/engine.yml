@@ -157,8 +157,10 @@ jobs:
           # The settings file asks plugins.gradle.org for the foojay plugin, which only downloads Java when none is
           # installed (setup-java below installs 17). That lookup failed in 3 of 4 runs on 2026-12-16 while the portal
           # answered curl fine, so the build goes without it.
-          sed -i '/org\.gradle\.toolchains\.foojay-resolver-convention/d' platform/android/settings.gradle.kts
-          if grep -q foojay platform/android/settings.gradle.kts; then echo "::error::foojay still in settings.gradle.kts"; exit 1; fi
+          # The render test's own settings ask for it too, and that lookup failed the same way (2026-12-23).
+          f=$(git ls-files '*settings.gradle.kts'); [ -n "$f" ]
+          sed -i '/org\.gradle\.toolchains\.foojay-resolver-convention/d' $f
+          if grep -n foojay $f; then echo "::error::foojay still in a settings.gradle.kts"; exit 1; fi
       - uses: actions/setup-node@v4
         with:
           node-version-file: src/.nvmrc
