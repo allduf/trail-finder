@@ -10,7 +10,7 @@
 //
 // Run: SUPABASE_SECRET_KEY=... node scripts/photo-find-test.mjs   (needs the playwright package and its Chromium)
 // Optional: CASES (how many pictures, 10), CHROMIUM (a browser to use), GITHUB_TOKEN + GITHUB_REPOSITORY (update the issue), OWNER (allduf),
-// PUBLIC=1 (test the public map instead of alex's).
+// PUBLIC=1 (test the public map instead of alex's), FN (another copy of the function to ask, to measure a change before it goes live).
 // The app runs as alex and the friends see it (localStorage "tf-friend", friends.js): since PR #619 the public map leaves
 // out every unofficial trail, so 3 of the 10 test trails (Glory Hole, Cowboy Town, Green Therapy, all informal=yes) could
 // never be found by a signed-out browser, and the runs from 2026-11-03 on measured that, not photo find.
@@ -110,7 +110,7 @@ for (const [i, c] of cases.entries()) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   // The Today card (today.js, opens with the app since 2026-11-19) sits over the page, so the tap on "Where was it
   // taken?" never landed: off for the test, as a rider can turn it off.
-  await page.addInitScript(([skip, pub]) => { window.tfPhotoTest = { skip }; try { localStorage.setItem("tf:todayAuto", "false"); if (!pub) localStorage.setItem("tf-friend", "1"); } catch {} }, [c.skip, PUBLIC]);
+  await page.addInitScript(([skip, pub, fn]) => { window.tfPhotoTest = { skip, fn }; try { localStorage.setItem("tf:todayAuto", "false"); if (!pub) localStorage.setItem("tf-friend", "1"); } catch {} }, [c.skip, PUBLIC, process.env.FN || ""]);
   // Signed out, friends.js would turn the friend view off again (and reload): not loaded in alex's view.
   if (!PUBLIC) await page.route(/\/friends\.js(\?|$)/, (r) => r.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
   const t0 = Date.now();
