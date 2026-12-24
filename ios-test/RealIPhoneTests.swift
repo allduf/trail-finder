@@ -54,16 +54,21 @@ final class RealIPhoneTests: XCTestCase {
         XCTAssertTrue(problems.isEmpty, "Problems: \(problems)")
     }
 
-    private func run(_ sport: String) {
-        let round = (rounds[sport] ?? 0) + 1
-        rounds[sport] = round
-        let name = sport + (round > 1 ? "-\(round)" : "")
-        var r: [String: Any] = ["kind": "sport", "sport": sport, "round": round]
+    private func run(_ asked: String) {
+        // "happo-on" / "happo-off" (2026-12-24, lifts in the air at every resort): Skiing at Hakuba Happo One with the other
+        // resorts' lifts in the air (tf:liftAirAll) or not, so frames, memory and the 3D opening time can be compared.
+        let happo = asked.hasPrefix("happo-"), lifts = asked == "happo-on"
+        let sport = happo ? "ski" : asked
+        let round = (rounds[asked] ?? 0) + 1
+        rounds[asked] = round
+        let name = asked + (round > 1 ? "-\(round)" : "")
+        var r: [String: Any] = ["kind": "sport", "sport": asked, "round": round]
         // A fresh page: the sport, alex's switch on, no welcome pop-ups (as the Android test).
         _ = js("""
             (function(){localStorage.setItem('tf-admin','1');localStorage.setItem('tf:sport',JSON.stringify('\(sport)'));
             localStorage.setItem('tf:todayAuto','false');localStorage.setItem('tf:appUpdateSeen','99999:'+Date.now());
             localStorage.setItem('tf:useOff','1');localStorage.removeItem('tfLagCheck');
+            \(happo ? "localStorage.setItem('tf:liftAirAll','\(lifts ? 1 : 0)');" : "localStorage.removeItem('tf:liftAirAll');")
             var T=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TrailMap;if(T&&window.tfNative&&tfNative.isOpen())T.close();
             window.__tfOld=1;location.reload();return 'ok'})()
             """)
@@ -75,12 +80,17 @@ final class RealIPhoneTests: XCTestCase {
             finish(r, name: name); return
         }
         r["openMs"] = num(ready)
+        // ...and to the phone's own map showing under the page (alex 2026-12-23, iPhone 441: 9 s, waiting for one last
+        // picture). The first sport is a new phone's; the same sport again reads its pictures from the phone.
+        r["mapMs"] = num(waitFor("document.documentElement.classList.contains('tf-under')", 20, every: 0.1, answer: "Math.round(performance.now())"))
+        // Each try at opening it, with where the time went (native-map.js, tfNativeOpens).
+        if let o = js("JSON.stringify(window.tfNativeOpens||[])"), let a = parse(o) as? [Any], !a.isEmpty { r["opens"] = a }
         _ = js("""
             (function(){var b=document.querySelector('dialog.tf-terms [data-terms=ok]');if(b)b.click();
             document.querySelectorAll('dialog[open]').forEach(function(d){d.close()});
             window.__tf={moves:0,notDrawn:null};var T=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TrailMap;
             if(T){T.addListener('moved',function(){window.__tf.moves++});T.addListener('notDrawn',function(e){window.__tf.notDrawn=e||{}})}
-            window.tfLeaflet.setView([50.09,-122.95],13);return 'ok'})()
+            window.tfLeaflet.setView(\(happo ? "[36.6975,137.829],14" : "[50.09,-122.95],13"));return 'ok'})()
             """)
         pause(5)
         // Into 3D. On the iPhone a page click opens native 3D (map3d.js asks native-map.js's claim()). Any pop-up still
@@ -92,7 +102,9 @@ final class RealIPhoneTests: XCTestCase {
                 JSON.stringify((function(){var n=[];document.querySelectorAll('dialog[open]').forEach(function(d){
                 var h=d.querySelector('h1,h2,h3');n.push(((h&&h.textContent)||d.id||d.className||'pop-up').trim().slice(0,60));d.close()});return n})())
                 """), let a = parse(closed) as? [String] { pops += a }
+            let t3 = CACurrentMediaTime()
             _ = js("(function(){var b=document.getElementById('btn3d');if(b)b.click();return 'ok'})()")
+            if i == 0 { r["open3dMs"] = tippedSince(t3) }
             pause(3)
             _ = js("(function(){var b=document.querySelector('#tfRisk [data-rk=ok], #tfRisk .rk-ok');if(b&&b.offsetParent){b.click();return 'yes'}return 'no'})()")
             pause(4)
@@ -102,7 +114,11 @@ final class RealIPhoneTests: XCTestCase {
         // Open but seen from above: one more tap tips it up (alex's one map); never a tap that could close it.
         if nativeOpen() && !tipped() {
             pause(4)
-            if nativeOpen() && !tipped() { _ = js("(function(){var b=document.getElementById('btn3d');if(b&&!/2D/.test(b.textContent))b.click();return 'ok'})()") }
+            if nativeOpen() && !tipped() {
+                let t3 = CACurrentMediaTime()
+                _ = js("(function(){var b=document.getElementById('btn3d');if(b&&!/2D/.test(b.textContent))b.click();return 'ok'})()")
+                r["open3dMs"] = tippedSince(t3)
+            }
         }
         pause(20)   // the ground and photos come in; a map that draws nothing goes back to 2D after 8 s
         let notDrawn = parse(js("JSON.stringify(window.__tf&&window.__tf.notDrawn)"))
@@ -126,7 +142,7 @@ final class RealIPhoneTests: XCTestCase {
             r["moves"] = num(js("window.__tf.moves"))
             r["memMB"] = footprintMB()
             r["freeMB"] = Double(os_proc_available_memory()) / 1048576
-            horizon(map, name)
+            horizon(map, name, at: happo ? "lat:36.6975,lon:137.829" : "lat:50.0944,lon:-122.9055")
         } else {
             r["turning"] = "the native map's view wasn't found"
         } } }
@@ -197,6 +213,14 @@ final class RealIPhoneTests: XCTestCase {
     }
     private func nativeOpen() -> Bool { js("(window.tfNative&&tfNative.isOpen())?'yes':'no'") == "yes" }
     private func tipped() -> Bool { js("(function(){var b=document.getElementById('btn3d');return b&&/2D/.test(b.textContent)?'yes':'no'})()") == "yes" || mapPitch() > 5 }
+    // From a tap on 3D to the native map tipped up (the page calls it open at the tap itself); null when not in 4 s.
+    private func tippedSince(_ t: Double) -> Any {
+        while CACurrentMediaTime() - t < 4 {
+            if mapPitch() > 5 { return ((CACurrentMediaTime() - t) * 1000).rounded() }
+            pause(0.05)
+        }
+        return NSNull()
+    }
     private func mapPitch() -> Double {
         guard let m = mapView(), let cam = m.value(forKey: "camera") as? NSObject else { return 0 }
         return (cam.value(forKey: "pitch") as? NSNumber)?.doubleValue ?? 0
@@ -232,10 +256,10 @@ final class RealIPhoneTests: XCTestCase {
     // Each step is one "TFIPHONE" line of kind "zoom": frames, the app's memory at its highest, what iOS says is left, the
     // low memory warnings, and everything Metal holds by kind (GpuCount.swift, in this test's build only).
     private static let MOST = 2000.0, MOST_MB = 1600.0
-    private func horizon(_ map: UIView, _ sport: String) {
+    private func horizon(_ map: UIView, _ sport: String, at spot: String) {
         let seen = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { [weak self] _ in self?.warnings += 1 }
         defer { NotificationCenter.default.removeObserver(seen) }
-        _ = js("(function(){var T=Capacitor.Plugins.TrailMap;if(!window.__stOn){window.__stOn=1;T.addListener('mapStats',function(e){window.__st=JSON.stringify(e)})}T.layer({key:'under',data:JSON.stringify({cam:{lat:50.0944,lon:-122.9055,zoom:12.7}})});return 'ok'})()")
+        _ = js("(function(){var T=Capacitor.Plugins.TrailMap;if(!window.__stOn){window.__stOn=1;T.addListener('mapStats',function(e){window.__st=JSON.stringify(e)})}T.layer({key:'under',data:JSON.stringify({cam:{\(spot),zoom:12.7}})});return 'ok'})()")
         pause(5)
         // One step: what is done while every frame is timed and the memory read five times a second.
         func step(_ name: String, _ work: (@escaping () -> Void) -> Void) {
