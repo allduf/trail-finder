@@ -1,6 +1,7 @@
 import Foundation
 import MapLibre
 import QuartzCore
+import UIKit
 
 // Where the phone's own map spends its time before it is drawn (alex 2026-12-21, the 2-second rule: alex's iPhone drew
 // its map in 3.3 s typical, 1.3 s on Dec 7-8, and the page alone can't see why). From this build on:
@@ -64,3 +65,33 @@ final class NativeTiming: NativeLayer {
         }
     }
 }
+
+#if DEBUG
+// For the tests only (ios-test/, scripts/side-by-side/signal.mjs "fresh"), never in a tester's build: which pictures the
+// opening map still waits for, and how far the phone's own download steps got (s started, n answered by the network,
+// d handed to MapLibre). A brand-new phone's first Skiing map took 17 s in 2 of 3 runs (2026-12-24).
+enum OpenDiag {
+    private static let lock = NSLock()
+    private static var pending: [String: Set<String>] = [:], done: [String: Int] = [:], steps: [String: Int] = [:], runLoops: Set<String> = []
+    static func tile(_ source: String, _ k: String, _ op: MLNTileOperation) {
+        lock.lock(); defer { lock.unlock() }
+        switch op {
+        case .requestedFromCache, .requestedFromNetwork: pending[source, default: []].insert(k)
+        case .endParse, .error: if pending[source]?.remove(k) != nil { done[source, default: 0] += 1 }
+        case .cancelled: pending[source]?.remove(k)
+        default: break
+        }
+    }
+    static func step(_ s: String) { lock.lock(); steps[s, default: 0] += 1; lock.unlock() }
+    static func started(_ s: String, _ modes: [String]) {
+        let q = String(cString: __dispatch_queue_get_label(nil))
+        lock.lock(); steps[s, default: 0] += 1; runLoops.insert("\(s) \(Thread.current.name ?? "") \(q) \(modes.joined(separator: "+"))\(RunLoop.current.currentMode == nil ? " (no mode)" : "")"); lock.unlock()
+    }
+    static func reset() { lock.lock(); pending = [:]; done = [:]; steps = [:]; lock.unlock() }
+    static func snapshot() -> [String: Any] {
+        lock.lock(); defer { lock.unlock() }
+        return ["pending": pending.filter { !$0.value.isEmpty }.mapValues { Array($0.sorted().prefix(12)) }, "done": done, "steps": steps, "loops": Array(runLoops).sorted(),
+                "active": Thread.isMainThread ? UIApplication.shared.applicationState.rawValue : -1]
+    }
+}
+#endif

@@ -153,6 +153,9 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                     if let d = drawn { r["drawn"] = d }
                     if drawn == true { s.timing.mark("ready") }
                     r["times"] = s.timing.snapshot()   // where the time went (NativeTiming.swift)
+                    #if DEBUG
+                    r["diag"] = OpenDiag.snapshot().merging(["frames": s.framesDrawn, "flat": s.flatState()]) { a, _ in a }
+                    #endif
                     s.openAnswered()
                     call.resolve(r)
                     if drawn != false { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak s] in s?.tiltIn() } }
@@ -165,6 +168,9 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
             s.onReady = { show(true) }
+            #if DEBUG
+            OpenDiag.reset()
+            #endif
             // Closed while it waited (the page's own close, "notDrawn"): answered at once, with nothing opened.
             let onEvent = s.onEvent
             s.onEvent = { name, data in
@@ -1130,6 +1136,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     @objc(mapView:tileDidTriggerAction:x:y:z:wrap:overscaledZ:sourceID:)
     func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int, wrap: Int, overscaledZ: Int, sourceID: String) {
         timing.tile(operation)
+        #if DEBUG
+        OpenDiag.tile(sourceID, "\(z)/\(x)/\(y)", operation)
+        #endif
         if Self.photoSources.contains(sourceID) || sourceID == "names" || sourceID == "far" {
             if Thread.isMainThread { count(sourceID, z, x, y, operation) } else { DispatchQueue.main.async { [weak self] in self?.count(sourceID, z, x, y, operation) } }
         }
@@ -1190,6 +1199,11 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         }
         return true
     }
+    #if DEBUG
+    func flatState() -> String {
+        "style \(styleReady) waitWinter \(waitWinter) noPhoto \(noPhoto) asked \(asked.count) arrived \(asked.intersection(arrived).count) failed \(failed.count) under \(covered(by: ["far", "esri"])) wide \(covered(by: ["wide"])) zoom \((map.zoomLevel * 10).rounded() / 10)"
+    }
+    #endif
     func flatIn(_ share: Double) -> Bool {
         guard framesDrawn > 0, styleReady, !(waitWinter && base == "winter"), !noPhoto, !asked.isEmpty else { return false }
         let done = asked.filter { arrived.contains($0) || failed.contains($0) }.count

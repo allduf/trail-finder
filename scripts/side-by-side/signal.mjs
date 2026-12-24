@@ -45,6 +45,29 @@ export async function signalWalk(h) {
   const only = (process.env.NETS || "").split(",").map((s) => s.trim()).filter(Boolean);
   const nets = only.length ? NETS.filter((n) => only.includes(n.id)) : NETS;
 
+  // Only when asked for (NETS=fresh): a brand-new phone's first Skiing map, again and again. On a real iPhone it took 17 s in
+  // 2 of 3 runs (2026-12-24, Real iPhone runs 51543219440 and 51593719402): half of its pictures never came at the first try.
+  if (only.includes("fresh")) {
+    if (!ios) { console.log("fresh: iPhone only"); return false; }
+    const app = join(process.env.RUNNER_TEMP, "dd/Build/Products/Debug-iphonesimulator/App.app"), tries = +(process.env.FRESH || 15);
+    let slow = 0;
+    for (let i = 1; i <= tries; i++) {
+      phone.kill(); await sleep(1000);
+      tryp("xcrun simctl uninstall booted com.allduf.trailfinder"); tryp(`xcrun simctl install booted "${app}"`);
+      tryp("xcrun simctl privacy booted grant location-always com.allduf.trailfinder");
+      phone.launch(); await pageUp(60000); await sleep(1500);
+      await jsq(`(() => { localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); localStorage.setItem("tf:useOff", "1"); window.__old = 1; setTimeout(() => location.reload(), 50); return 1; })()`);
+      let ms = null;
+      for (let k = 0; k < 80 && ms == null; k++) { await sleep(500); ms = await jsq(`!window.__old && document.documentElement.classList.contains("tf-under") ? Math.round(performance.now()) : null`); }
+      const o = await jsq(`JSON.stringify(window.tfNativeOpens || [])`, "[]"), first = (JSON.parse(o || "[]")[0]) || {};
+      const bad = first.drawn !== true || first.ms > 10000;
+      if (bad) slow++;
+      console.log(`fresh ${i}: ${bad ? "✗" : "✓"} shown by ${ms} ms · ${o}`);
+    }
+    console.log(`fresh: ${slow} of ${tries} first maps not drawn at the first try`);
+    return slow > 0;
+  }
+
   // ---------- the connection ----------
   const IF = ios ? (tryp("route -n get default | awk '/interface:/{print $2}'").trim() || "en0") : "";
   // The runner's own link to GitHub goes through the same interface: blocking it got the job cancelled twice

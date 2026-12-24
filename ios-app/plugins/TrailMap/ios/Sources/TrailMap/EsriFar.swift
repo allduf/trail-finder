@@ -95,6 +95,9 @@ final class EsriFarProtocol: URLProtocol {
     override func startLoading() {
         thread = Thread.current
         if let m = RunLoop.current.currentMode { modes = [m.rawValue] }
+        #if DEBUG
+        OpenDiag.started("esri s", modes)
+        #endif
         let url = request.url, tile = EsriEven.tile(url)
         if let u = url, let t = tile { EsriEven.grid(u, t.x >> (t.z - 12), t.y >> (t.z - 12)) { _ in } }   // asked with the photo, not after it
         // Up close: its colours if they're known, else as it came.
@@ -148,9 +151,17 @@ final class EsriFarProtocol: URLProtocol {
     // Back on the thread that asked, as URLProtocol needs (as PhotoKeepProtocol).
     private final class Box: NSObject { let f: () -> Void; init(_ f: @escaping () -> Void) { self.f = f } }
     private func back(_ f: @escaping (EsriFarProtocol) -> Void) {
+        #if DEBUG
+        OpenDiag.step("esri n")
+        #endif
         guard let t = thread else { return }
         let box = Box { [weak self] in if let s = self { f(s) } }
         perform(#selector(run(_:)), on: t, with: box, waitUntilDone: false, modes: modes)
     }
-    @objc private func run(_ b: Any?) { (b as? Box)?.f() }
+    @objc private func run(_ b: Any?) {
+        #if DEBUG
+        OpenDiag.step("esri d")
+        #endif
+        (b as? Box)?.f()
+    }
 }

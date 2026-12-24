@@ -58,6 +58,9 @@ final class PhotoKeepProtocol: URLProtocol {
     override func startLoading() {
         thread = Thread.current
         if let m = RunLoop.current.currentMode { modes = [m.rawValue] }
+        #if DEBUG
+        OpenDiag.started("ours s", modes)
+        #endif
         // MapLibre's own request, as it is: a photo it has comes with If-None-Match, and the site's "not changed" (304)
         // goes back with the week's keeping too.
         dl = Self.session.dataTask(with: request) { [weak self] data, res, err in
@@ -104,9 +107,17 @@ final class PhotoKeepProtocol: URLProtocol {
     // Back on the thread that asked, as URLProtocol needs (as GroundTileProtocol).
     private final class Box: NSObject { let f: () -> Void; init(_ f: @escaping () -> Void) { self.f = f } }
     private func back(_ f: @escaping (PhotoKeepProtocol) -> Void) {
+        #if DEBUG
+        OpenDiag.step("ours n")
+        #endif
         guard let t = thread else { return }
         let box = Box { [weak self] in if let s = self { f(s) } }
         perform(#selector(run(_:)), on: t, with: box, waitUntilDone: false, modes: modes)
     }
-    @objc private func run(_ b: Any?) { (b as? Box)?.f() }
+    @objc private func run(_ b: Any?) {
+        #if DEBUG
+        OpenDiag.step("ours d")
+        #endif
+        (b as? Box)?.f()
+    }
 }
