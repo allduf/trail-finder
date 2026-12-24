@@ -6033,12 +6033,12 @@ async function groundSoonCheck() {
   if (/show\.accept\(null\), 2500\)/.test(ap) || !/\(under && NetworkKind[^\n]*"online"[^\n]*\? 8500 : 2500\)/.test(ap) || !/s\.groundIn\(\) \|\| [\w.]+\(\) >= limit\) show\.accept\(null\)/.test(ap)) problems.push("Android: 3D shows after 2.5 s with no ground in (TrailMapPlugin.java open)");
   if (!/operation == \.endParse, let n = Self\.groundParts/.test(ip) || !/TileOperation\.EndParse \? GROUND_PARTS/.test(as)) problems.push("the pictures that have come in are no longer counted (groundIn)");
   // Pictures of a style no longer shown (Satellite standing in until Winter's lists are in) don't count.
-  if (!/photos = \[:\][^\n]*\n\s*ground = 0/.test(ip) || !/groundIn: Bool \{[^\n]*styleReady && !\(waitWinter/.test(ip)) problems.push("iPhone: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
-  if (!/photos\.clear\(\);[^\n]*\n\s*ground = 0;/.test(as) || !/groundIn\(\) \{[^\n]*styleOk\(\)/.test(as)) problems.push("Android: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
+  if (!/photos = \[:\][^\n]*\n\s*countAgain\(\)/.test(ip) || !/groundIn: Bool \{[^\n]*styleReady && !\(waitWinter/.test(ip)) problems.push("iPhone: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
+  if (!/photos\.clear\(\);[^\n]*\n\s*countAgain\(\);/.test(as) || !/groundIn\(\) \{[^\n]*styleOk\(\)/.test(as)) problems.push("Android: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
   // alex's recording 2026-12-23 (build 441): the one map had its ground in after about a second, and stayed hidden 7.7 s for
   // one last picture from a slow network. It shows once its ground covers the view, and in Winter never over summer photos.
-  if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/groundIn && ground - summer >= 4/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
-  if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/groundIn\(\) && ground - summer >= 4/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
+  if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/if covered\(by: \["wide"\]\)/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
+  if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/covered\("wide"\)/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
   const far = (name, src, layers, close) => {
     const z = +((src.match(/"?far"?\]?[:,]? ?=? ?(?:\[|(?:BaseStyles\.)?o\()"type"[:,] "raster"[^\n]*?"maxzoom"[:,] (\d+)/) || [])[1] || NaN);
     if (!(z <= 9)) problems.push(`${name}: no far-out photos under the close ones, or too many of them (zoom ${z || "none"}, 9 at most)`);

@@ -2471,7 +2471,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
       return new Promise((ok) => {
         const l = waits.get(k) || [];
         const go = () => { clearTimeout(tm); const i = l.indexOf(go); if (i >= 0) l.splice(i, 1); if (!l.length && waits.get(k) === l) waits.delete(k); ok(); };
-        const tm = setTimeout(go, WINTER_HOLD_MS);
+        // Where there is no far-view photo to show meanwhile (Japan), the summer photo comes sooner than an empty square.
+        let tm = setTimeout(() => { const s = grid._tiles && grid._tiles[k]; if (s && s.el._bare) go(); else tm = setTimeout(go, WINTER_HOLD_MS - 2500); }, 2500);
         l.push(go); waits.set(k, l);
       });
     };
@@ -2484,19 +2485,26 @@ body.sport-alt #rideMapBtn { display: none !important; }
   }
   // soon: a quick, coarser picture of the square, shown until its own is in (Winter).
   function photoGrid(get, o, soon) {
+    // A square of the zoom before covers this one: a bigger one, or its four smaller ones.
+    const stillThere = (c) => {
+      const has = (x, y, z) => { const t = g._tiles[`${x}:${y}:${z}`]; return !!(t && t.loaded); };
+      for (let k = 1; k <= 5; k++) if (has(c.x >> k, c.y >> k, c.z - k)) return true;
+      return [0, 1, 2, 3].every((i) => has(c.x * 2 + (i & 1), c.y * 2 + (i >> 1), c.z + 1));
+    };
     const g = new (L.GridLayer.extend({
       createTile(c, done) {
         const cv = document.createElement("canvas"), ac = new AbortController();
         cv.width = cv.height = 256;
         cv._stop = () => ac.abort();
-        const cx = cv.getContext("2d"), draw = (bmp) => { cx.clearRect(0, 0, 256, 256); if (bmp) { cx.drawImage(bmp, 0, 0, 256, 256); try { bmp.close(); } catch {} } };
+        const cx = cv.getContext("2d"), draw = (bmp) => { cx.clearRect(0, 0, 256, 256); cx.drawImage(bmp, 0, 0, 256, 256); try { bmp.close(); } catch {} };
         let ended = false, shown = false;   // its own picture came (or can't); the square is on the map
         const show = () => { if (!shown) { shown = true; done(null, cv); } };
-        // Only when its own takes a moment: a kept picture is there at once, with nothing coarser before it.
-        if (soon) setTimeout(() => { if (!ended && !ac.signal.aborted) soon(c.z, c.x, c.y).then((bmp) => { if (!bmp) return; if (ended || ac.signal.aborted) { bmp.close(); return; } draw(bmp); show(); }).catch(() => {}); }, 150);
+        // Only when its own takes a moment (a kept picture is there at once) and no sharper square of the zoom before is
+        // still there: Leaflet takes those away once this one shows.
+        if (soon) setTimeout(() => { if (!ended && !ac.signal.aborted && !stillThere(c)) soon(c.z, c.x, c.y).then((bmp) => { if (!bmp) { cv._bare = true; return; } if (ended || ac.signal.aborted) { bmp.close(); return; } draw(bmp); show(); }).catch(() => {}); }, 150);
         get(c.z, c.x, c.y, ac.signal)
-          .then((bmp) => { ended = true; draw(bmp); })
-          .catch(() => {})   // couldn't come: the coarser one stays
+          .then((bmp) => { if (bmp) { ended = true; draw(bmp); } })
+          .catch(() => {})   // none, or it couldn't come: the coarser one stays
           .then(show);
         return cv;
       },

@@ -163,7 +163,7 @@ public class TrailMapPlugin extends Plugin {
             answerNow = () -> show.accept(false);
             if (under && flat) {
                 s.postDelayed(() -> show.accept(false), 15000);
-                // Shown as soon as the ground covers the view, not once the very last picture is in, as TrailMapPlugin.swift
+                // Shown as soon as the ground covers the screen (flatIn), not once the very last picture is in, as TrailMapPlugin.swift
                 // (alex 2026-12-23: 67 pictures ready in about a second, 7.7 s waiting for one more from a slow network).
                 // Nearly all of the pictures asked for in, or half of them after 2 s: the rest sharpens as it comes.
                 long opened = android.os.SystemClock.elapsedRealtime();
