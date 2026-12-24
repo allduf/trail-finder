@@ -183,6 +183,18 @@ function phoneGround(out) {
 }
 const FORMAT = "p: [lng, lat, cable height m above sea, m above the ground the phones draw (Mapterhorn z12), that ground m] every ~10 m; t: towers [lng, lat, ground m, top m, ground m the phones draw]; cabin: metres between the chairs or cabins drawn; kind: chair or cabin. Station and tower spots from OpenStreetMap; ground from AWS Terrain Tiles z14; tower heights, the cable's sag and the spacing of the chairs are estimates.";
 
+// Lifts by square degree of their first point ("<lat>_<lng>"), and the box [south, west, north, east] around some lifts.
+function splitBySquare(out) {
+  const by = {};
+  for (const [id, a] of Object.entries(out)) { const k = `${Math.floor(a.p[0][1])}_${Math.floor(a.p[0][0])}`; (by[k] = by[k] || {})[id] = a; }
+  return by;
+}
+function boxOf(lifts) {
+  let s = 90, w = 180, n = -90, e = -180;
+  for (const a of Object.values(lifts)) for (const q of a.p) { s = Math.min(s, q[1]); n = Math.max(n, q[1]); w = Math.min(w, q[0]); e = Math.max(e, q[0]); }
+  return [s, w, n, e].map((v) => Math.round(v * 1e4) / 1e4);
+}
+
 if (process.argv.includes("--all")) {
   // Every other resort in the app, Canada (data/ski-lifts.json) and Japan (the jp/w/ squares of the live site,
   // scripts/build-japan.mjs), alex 2026-12-24: "Should we do it every Where?", "Do all", "Make sure it doesnt lag".
@@ -213,10 +225,12 @@ if (process.argv.includes("--all")) {
   for (const [r, out] of Object.entries(byR)) {
     phoneGround(out);
     const f = r.replace(/[^a-z0-9-]+/gi, "_");
-    index[r] = f;
-    writeFileSync(new URL(f + ".json", dir), JSON.stringify({ lifts: out }) + "\n");
+    if (r !== "jp") { index[r] = f; writeFileSync(new URL(f + ".json", dir), JSON.stringify({ lifts: out }) + "\n"); continue; }
+    // Japan's lifts of no resort (ropeways all over the country): one file per square degree, with its box, so a phone
+    // fetches only the one in view (lifts.js airResorts)
+    index[r] = Object.entries(splitBySquare(out)).map(([k, part]) => { writeFileSync(new URL(`${f}_${k}.json`, dir), JSON.stringify({ lifts: part }) + "\n"); return [`${f}_${k}`, ...boxOf(part)]; });
   }
-  const note = "Lifts drawn hanging in the air on the 3D maps at every resort but Whistler Blackcomb (data/lift-air.json), alex 2026-12-24, built by scripts/build-lift-air.mjs --all: only lifts whose towers are all mapped in OpenStreetMap, the rest keep their flat line. resorts: resort id -> its file here. Each file: { lifts: { <lift id>: { p, t, cabin, kind } } }, " + FORMAT;
+  const note = "Lifts drawn hanging in the air on the 3D maps at every resort but Whistler Blackcomb (data/lift-air.json), alex 2026-12-24, built by scripts/build-lift-air.mjs --all: only lifts whose towers are all mapped in OpenStreetMap, the rest keep their flat line. resorts: resort id -> its file here (for Japan's lifts of no resort, "jp": [file, south, west, north, east] per square degree). Each file: { lifts: { <lift id>: { p, t, cabin, kind } } }, " + FORMAT;
   writeFileSync(new URL("index.json", dir), JSON.stringify({ note, resorts: index }) + "\n");
   log(`${made} lifts in the air at ${Object.keys(byR).length} resorts; ${flat} kept flat (towers not all mapped, or too close to the ground); ${gone} left out`);
 } else {

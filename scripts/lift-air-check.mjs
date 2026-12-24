@@ -222,16 +222,19 @@ export function liftAirProblems() {
     try { idx = JSON.parse(read("data/lift-air/index.json")).resorts; } catch { problems.push("data/lift-air/index.json is missing"); }
     const all = JSON.parse(read("data/ski-lifts.json")).lifts, byId = new Map(all.map((l) => [String(l.id), l]));
     let n = 0;
-    for (const [r, f] of Object.entries(idx || {})) {
+    const files = Object.entries(idx || {}).flatMap(([r, f]) => (Array.isArray(f) ? f.map((x) => [r, x[0], x.slice(1)]) : [[r, f, null]]));
+    for (const [r, f, box] of files) {
+      if (box && (box.length !== 4 || !(box[0] <= box[2] && box[1] <= box[3]))) problems.push(`data/lift-air/index.json: ${f} has no box [south, west, north, east]`);
       let d = null;
       try { d = JSON.parse(read(`data/lift-air/${f}.json`)).lifts; } catch { problems.push(`data/lift-air/${f}.json (${r}) is missing`); continue; }
       const kb = JSON.stringify(d).length / 1e3;
-      if (kb > 600) problems.push(`data/lift-air/${f}.json is ${Math.round(kb)} KB (a resort's file must stay small)`);
+      if (kb > 150) problems.push(`data/lift-air/${f}.json is ${Math.round(kb)} KB (a resort's file must stay small)`);
       for (const [id, a] of Object.entries(d)) {
         n++;
         if (air[id]) problems.push(`lift ${id} is in data/lift-air.json and data/lift-air/${f}.json`);
         const l = byId.get(id);
         if (l && l.r !== r) problems.push(`lift ${id} is in ${f}.json but belongs to ${l.r}`);
+        if (box && a.p && a.p.some((q) => q[1] < box[0] - 1e-3 || q[1] > box[2] + 1e-3 || q[0] < box[1] - 1e-3 || q[0] > box[3] + 1e-3)) problems.push(`${f}.json lift ${id} is outside its file's box (it would never be fetched)`);
         if (!Array.isArray(a.p) || a.p.length < 3 || a.p.some((q) => q.length !== 5 || q.some((v) => !Number.isFinite(v)))) { problems.push(`${f}.json lift ${id}: cable points aren't [lng, lat, height, above ground, the phones' ground]`); continue; }
         if (a.p.some((q) => q[3] < 0 || q[3] < q[2] - q[4] - 1.01)) problems.push(`${f}.json lift ${id}: the cable doesn't stand over the ground the phones draw`);
         const len = a.p.reduce((s, q, i) => (i ? s + Math.hypot((q[0] - a.p[i - 1][0]) * 71e3, (q[1] - a.p[i - 1][1]) * 111e3) : 0), 0);
@@ -246,6 +249,9 @@ export function liftAirProblems() {
     }
     if (idx && n < 100) problems.push(`only ${n} lifts in the air outside Whistler Blackcomb (every resort was built on 2026-12-24)`);
     const lj = read("lifts.js").replace(/\s+/g, "");
+    // (code review 2026-12-24) with no signal a file that failed must not be fetched again on each redraw (a loop)
+    if (!lj.includes("airFail.set(f,Date.now())") || !lj.includes("if(added&&shown()"))
+      problems.push("lifts.js: a resort file that failed must wait before it's fetched again, and only lifts that came redraw the map");
     if (!/constAIR_Z=1[01];/.test(lj) || !lj.includes("map.getZoom()>=AIR_Z?newSet():null") || !lj.includes("(!airFar.has(String(l.id))||airNear.has(String(l.id)))") || !/constAIR_PTS=(\d+);/.test(lj) || +lj.match(/constAIR_PTS=(\d+);/)[1] > 4300)
       problems.push("lifts.js must fetch a resort's air lifts only close up (AIR_Z), and draw in the air only the nearest ones, up to Whistler Blackcomb's cable points (AIR_PTS)");
   }

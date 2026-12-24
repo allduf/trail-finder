@@ -100,25 +100,33 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   const loadAir = () => (air = air || fetch("data/lift-air.json?v=2").then((r) => (r.ok ? r.json() : null)).then((d) => airOfFile(d)).catch(() => { air = null; return {}; }));
   // Every other resort (alex 2026-12-24: "Do all", "Make sure it doesnt lag"): one small file per resort in
   // data/lift-air/ (scripts/build-lift-air.mjs --all; only lifts with all their towers mapped, the rest stay flat),
-  // fetched only once that resort's lifts are drawn from AIR_Z in (a resort or two around the view, never a whole
-  // region), and drawn in the air only from AIR_Z in. data/lift-air/index.json: resort id -> its file.
+  // fetched only once that resort's lifts are on screen from AIR_Z in (the resorts in view, never a whole region), and
+  // drawn in the air only from AIR_Z in. data/lift-air/index.json: resort id -> its file, or for lifts of no resort
+  // (Japan's "jp") a list of [file, south, west, north, east], one per square, of which only those in view are fetched.
   const AIR_Z = 11;
   let airIdx = null;
-  const airGot = new Map();   // resort id -> its file's loading promise
+  const airGot = new Set(), airFail = new Map();   // files fetched (or on their way); files that failed -> when
   const airIndex = () => (airIdx = airIdx || fetch(`data/lift-air/index.json`).then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.resorts) || {}).catch(() => { airIdx = null; return {}; }));
   const airFar = new Set();   // lift ids from those files: in the air only from AIR_Z in
-  function airResorts(rs) {
+  function airResorts(rs, view) {
     airIndex().then((idx) => {
-      const want = [...rs].filter((r) => idx[r] && !airGot.has(r));
+      const files = new Set();
+      for (const r of rs) {
+        const f = idx[r];
+        if (typeof f === "string") files.add(f);
+        else if (Array.isArray(f)) for (const [name, s, w, n, e] of f) if (view.intersects([[s, w], [n, e]])) files.add(name);
+      }
+      // (a file that failed, with no signal or a Wi-Fi sign-in page, waits a minute: never fetched again on each redraw)
+      const want = [...files].filter((f) => !airGot.has(f) && !(Date.now() - (airFail.get(f) || 0) < 60e3));
       if (!want.length) return;
-      Promise.all(want.map((r) => {
-        const p = fetch(`data/lift-air/${idx[r]}.json`).then((x) => (x.ok ? x.json() : null)).then((d) => {
+      let added = 0;
+      Promise.all(want.map((f) => {
+        airGot.add(f);
+        return fetch(`data/lift-air/${f}.json`).then((x) => (x.ok ? x.json() : null)).then((d) => {
           const got = airOfFile(d);
-          for (const id of Object.keys(got)) if (!airLifts[id]) { airLifts[id] = got[id]; airFar.add(id); }
-        }).catch(() => { airGot.delete(r); });   // (no signal: asked again on the next draw)
-        airGot.set(r, p);
-        return p;
-      })).then(() => { if (shown() && map.getZoom() >= AIR_Z) draw(); });
+          for (const id of Object.keys(got)) if (!airLifts[id]) { airLifts[id] = got[id]; airFar.add(id); added++; }
+        }).catch(() => { airGot.delete(f); airFail.set(f, Date.now()); });
+      })).then(() => { if (added && shown() && map.getZoom() >= AIR_Z) draw(); });   // (only when lifts came: never a loop)
     });
   }
   // Cabins hanging on the cable every `every` m (none for 0), clear of the stations: [lng, lat, metres above sea of
@@ -373,7 +381,8 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     // Only the lifts around the view (about 1,000 lifts across Canada since 2026-11-10), none when zoomed out to a province.
     drawnBox = map.getBounds().pad(1);
     if (map.getZoom() < 8) return;
-    const near = map.getZoom() >= AIR_Z ? new Set() : null;   // resorts drawn close up: their air lifts are fetched
+    const near = map.getZoom() >= AIR_Z ? new Set() : null;   // resorts on screen close up: their air lifts are fetched
+    const view = map.getBounds();
     airNear = new Set();
     if (near && airFar.size) {
       const mid = map.getCenter(), far = (g) => { let d = Infinity; for (const q of g) d = Math.min(d, Math.abs(q[0] - mid.lat) + Math.abs(q[1] - mid.lng)); return d; };
@@ -388,7 +397,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       // map lost Peak 2 Peak's cable after a card closed, close up over Fitzsimmons Creek, 2026-12-19)
       if (!drawnBox.intersects(l.bb || (l.bb = L.latLngBounds(l.g)))) continue;
       if (small && /^(magic_carpet|rope_tow)$/.test(l.k)) continue;
-      if (near && l.r) near.add(l.r);
+      if (near && l.r && view.intersects(l.bb)) near.add(l.r);
       const c = colorOf(l), sel = selected === l, st = statusOf(l);
       const sched = st.s === "scheduled", a = airOf(l), g = a ? a.g : l.g;
       layer.addLayer(L.polyline(g, { renderer, color: "#fff", weight: sel ? 10 : 7, opacity: 0.95, interactive: false, air3d: a && a.z }));
@@ -399,10 +408,19 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       if (a) airDrawn.push({ id: l.id, c: sel ? "#ffe14d" : c, a, k: L.stamp(ln), n: l.n || KIND[l.k] || "Lift" });   // k: its tap on native 3D (native-map.js hits)
       if (!small) for (const p of [g[0], g[g.length - 1]]) layer.addLayer(L.circleMarker(p, { renderer, radius: 3.5, color: "#fff", weight: 1.5, fillColor: c, fillOpacity: 1, interactive: false }));
     }
-    if (near && near.size && airOn()) airResorts(near);
+    if (near && near.size && airOn()) airResorts(near, view);
   }
   let drawnBox = null;
-  map.on("moveend", () => { if (shown() && drawnBox && !drawnBox.contains(map.getBounds())) draw(); });
+  map.on("moveend", () => {
+    if (!shown()) return;
+    if (drawnBox && !drawnBox.contains(map.getBounds())) return draw();
+    // a small move close up: the resorts that came into view get their lifts in the air (a redraw once they're in)
+    if (map.getZoom() >= AIR_Z && airOn() && airIdx) {
+      const view = map.getBounds(), rs = new Set();
+      for (const l of lifts) if (l.r && l.bb && view.intersects(l.bb)) rs.add(l.r);
+      if (rs.size) airResorts(rs, view);
+    }
+  });
   let zBand = map.getZoom() >= 12;
   let zFar = map.getZoom() < 8;
   let zAir = map.getZoom() >= AIR_Z;
