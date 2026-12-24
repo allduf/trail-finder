@@ -6033,8 +6033,12 @@ async function groundSoonCheck() {
   if (/show\.accept\(null\), 2500\)/.test(ap) || !/\(under && NetworkKind[^\n]*"online"[^\n]*\? 8500 : 2500\)/.test(ap) || !/s\.groundIn\(\) \|\| [\w.]+\(\) >= limit\) show\.accept\(null\)/.test(ap)) problems.push("Android: 3D shows after 2.5 s with no ground in (TrailMapPlugin.java open)");
   if (!/operation == \.endParse, let n = Self\.groundParts/.test(ip) || !/TileOperation\.EndParse \? GROUND_PARTS/.test(as)) problems.push("the pictures that have come in are no longer counted (groundIn)");
   // Pictures of a style no longer shown (Satellite standing in until Winter's lists are in) don't count.
-  if (!/photos = \[:\][^\n]*\n\s*ground = 0/.test(ip) || !/groundIn: Bool \{[^\n]*styleReady && !\(waitWinter/.test(ip)) problems.push("iPhone: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
-  if (!/photos\.clear\(\);[^\n]*\n\s*ground = 0;/.test(as) || !/groundIn\(\) \{[^\n]*styleOk\(\)/.test(as)) problems.push("Android: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
+  if (!/photos = \[:\][^\n]*\n\s*countAgain\(\)/.test(ip) || !/groundIn: Bool \{[^\n]*styleReady && !\(waitWinter/.test(ip)) problems.push("iPhone: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
+  if (!/photos\.clear\(\);[^\n]*\n\s*countAgain\(\);/.test(as) || !/groundIn\(\) \{[^\n]*styleOk\(\)/.test(as)) problems.push("Android: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
+  // alex's recording 2026-12-23 (build 441): the one map had its ground in after about a second, and stayed hidden 7.7 s for
+  // one last picture from a slow network. It shows once its ground covers the view, and in Winter never over summer photos.
+  if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/if covered\(by: \["wide"\]\)/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
+  if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/covered\("wide"\)/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
   const far = (name, src, layers, close) => {
     const z = +((src.match(/"?far"?\]?[:,]? ?=? ?(?:\[|(?:BaseStyles\.)?o\()"type"[:,] "raster"[^\n]*?"maxzoom"[:,] (\d+)/) || [])[1] || NaN);
     if (!(z <= 9)) problems.push(`${name}: no far-out photos under the close ones, or too many of them (zoom ${z || "none"}, 9 at most)`);
@@ -8062,6 +8066,7 @@ async function winterFirstCheck() {
     // can't skip the moment.
     const seen = await page.evaluate(async () => {
       const real = window.tfWinterTile;
+      window.tfWinterSoon = () => Promise.resolve(null);   // (the far-view photo has its own check below)
       window.tfWinterTile = (z, x, y, s) => new Promise((ok) => setTimeout(ok, 1500)).then(() => real(z, x, y, s)).catch(() => null);
       const t0 = performance.now(), out = [];
       window.tfSetBasemap("winter", false);
@@ -8086,6 +8091,28 @@ async function winterFirstCheck() {
     await wait(300);
     const mid = await page.evaluate((z0) => [...document.querySelectorAll(".leaflet-tile-pane .leaflet-tile-container")].filter((c) => c.querySelector("div.leaflet-tile img")).map((c) => ({ z: +((c.style.zIndex || "0")), loaded: c.querySelectorAll("div.leaflet-tile.leaflet-tile-loaded").length })), z0);
     if (!mid.some((c) => c.loaded > 0)) problems.push(`right after a zoom in, no summer photo squares were left on the map (${JSON.stringify(mid)})`);
+    // alex's recording 2026-12-23 (iPhone 441, Skiing opened on a slow network): winter photos over 2.5 s late, and green
+    // summer squares showed beside the ones that had come. The far-view winter photo covers each square until its own is
+    // in, and where that is late too, no summer square shows by itself after 2.5 s.
+    const slow = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), col = (c) => { const v = new OffscreenCanvas(8, 8), x = v.getContext("2d"); x.fillStyle = c; x.fillRect(0, 0, 8, 8); return createImageBitmap(v); };
+      const squares = () => [...document.querySelectorAll(".leaflet-tile-pane canvas.leaflet-tile")].map((c) => ({ on: c.classList.contains("leaflet-tile-loaded"), px: [...c.getContext("2d").getImageData(128, 128, 1, 1).data].join() }));
+      const summer = () => [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile.leaflet-tile-loaded")].filter((d) => d.querySelector("img")).length;
+      window.tfSetBasemap("topo", false); await wait(400);
+      let own; const held = new Promise((ok) => { own = ok; });
+      window.tfWinterTile = () => held.then(() => col("#ff0000"));
+      window.tfWinterSoon = () => col("#0000ff");
+      window.tfSetBasemap("winter", false); await wait(1200);
+      const far = squares(); own(); await wait(600);
+      const sharp = squares();
+      window.tfSetBasemap("topo", false); await wait(400);
+      window.tfWinterTile = () => new Promise(() => {}); window.tfWinterSoon = () => new Promise(() => {});
+      window.tfSetBasemap("winter", false); await wait(3500);
+      return { far, sharp, alone: summer() };
+    });
+    if (!slow.far.length || slow.far.some((s) => !s.on || s.px !== "0,0,255,255")) problems.push(`with its own photo late, a winter square doesn't show the far-view winter photo (${JSON.stringify(slow.far.slice(0, 3))})`);
+    if (!slow.sharp.length || slow.sharp.some((s) => s.px !== "255,0,0,255")) problems.push(`a winter square keeps the far-view photo once its own came (${JSON.stringify(slow.sharp.slice(0, 3))})`);
+    if (slow.alone) problems.push(`${slow.alone} summer squares showed by themselves 3.5 s in, their winter photos still coming`);
   } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }
   await p.ctx.close().catch(() => {});
   results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: !problems.length, note: problems.join(" · "), shot: "" });
