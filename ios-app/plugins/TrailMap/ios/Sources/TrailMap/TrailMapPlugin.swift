@@ -849,6 +849,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     func hideCard() { showCard(nil) }
 
+    var pose: (zoom: Double, pitch: Double, turn: Double) { (map.zoomLevel, Double(map.camera.pitch), map.direction) }   // NativePins
     private func camera() -> [String: Any] {
         let c = map.centerCoordinate
         return ["lat": c.latitude, "lon": c.longitude, "zoom": map.zoomLevel, "bearing": map.direction, "pitch": map.camera.pitch]
@@ -1426,11 +1427,14 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         }
     }
 
+    // By finger only: a ride being followed or a Flyover moves all the time, and the page lays its pins out once it stops.
+    func mapViewRegionIsChanging(_ mapView: MLNMapView) { if !left && fingerMoving { for f in features { f.moving(screen: self) } } }
     // hand: the move was made with the fingers (the page stops following the rider then, alex 2026-12-05).
     func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
         let hand = fingerMoving
         if fingerMoving { fingerMoving = false; fingerMovedAt = CACurrentMediaTime() }
         if !left && tiltLink == nil { var c = camera(); c["hand"] = hand; onEvent?("moved", c) }   // mid-tilt: once at its end (endTilt)
+        if hand && !left { for f in features { f.rested(screen: self) } }
     }
 
     // A tap on a trail or a dot shows its card; a tap anywhere else closes it. Dots win: they sit on the trails.
