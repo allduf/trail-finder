@@ -554,11 +554,16 @@
     freshen();
     if (justRead.has(url)) return JSON.parse(justRead.get(url).j);
     const p = readChecked(url, ms).then((j) => { freshen(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); keepLast(url, j); return j; });
+    // The phone's storage is looked in after a second without an answer (it took over a second on a busy one), so the
+    // kept forecast is ready at 2.
+    let keptP = null;
+    const look = () => keptP || (keptP = lastKept(url).catch(() => null)), early = setTimeout(look, SLOW_MS / 2);
     const first = await Promise.race([p.then((j) => ({ j }), (err) => ({ err })), new Promise((ok) => setTimeout(ok, SLOW_MS, {}))]);
+    clearTimeout(early);
     if (first.j) return first.j;
     // The phone's storage can hang (WebKit): a new answer that comes in meanwhile wins, and once there is none to wait
     // for, it gets 10 seconds more (a busy phone just opened; else only an error would show).
-    const kept = await Promise.race([lastKept(url).catch(() => null), p.then((j) => ({ fresh: j }), () => new Promise((ok) => setTimeout(ok, 10000, null)))]);
+    const kept = await Promise.race([look(), p.then((j) => ({ fresh: j }), () => new Promise((ok) => setTimeout(ok, 10000, null)))]);
     if (kept && kept.fresh) return kept.fresh;
     if (!kept) return p;
     // late: true once the new answer came in after all (whenLate draws the card again then).

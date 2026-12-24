@@ -8868,6 +8868,7 @@ async function keptSportsCheck() {
     let off = false;
     // As the real service: the three models have no top-centimetre soil, only the one-model call does (kept with the rest).
     const noSoil = (j) => JSON.stringify(JSON.parse(j), (k, v) => (/^soil_moisture_0_to_1cm_/.test(k) ? v.map(() => null) : v));
+    await page.route(/\/data\/wx\/blend\//, (r) => r.fulfill({ status: 404, body: "" }));   // the day's real wind would change the stand-in's numbers
     await page.route(/marine-api\.open-meteo\.com/, () => {});   // never answers: the kept forecast doesn't wait for the sea (review 2026-12-23)
     await page.route(/\/api\.open-meteo\.com\/v1\/forecast/, (r) => (off ? r.abort() : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: noSoil(wxThreeModels(r.request().url())) })));
     await p.ctx.addInitScript(() => { try { if (!localStorage.getItem("tf:sport")) localStorage.setItem("tf:sport", JSON.stringify("hike")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {}
@@ -8881,7 +8882,7 @@ async function keptSportsCheck() {
     };
     const text = (id) => page.evaluate((i) => (document.getElementById(i) || {}).textContent.replace(/\s+/g, " ").trim(), id);
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
-    for (const [sport, id, want, now] of [["hike", "hkNow", "°C here", /-?\d+°C here/], ["fish", "fsCond", "hPa", /km\/h SW/], ["moto", "mtNow", "Dirt today", /Dirt today: .*°C.*Soil moisture/], ["hunt", "hnCond", "Gusts", /From the SW, 12 km\/h.*24Gusts 70%Cloud/]]) {
+    for (const [sport, id, want, now] of [["hike", "hkNow", "°C here", /-?\d+°C here/], ["fish", "fsCond", "hPa", /km\/h SW/], ["moto", "mtNow", "Dirt today", /Dirt today: .*°C.*Soil moisture/], ["hunt", "hnCond", "Gusts", /From the SW, 12 km\/h.*24Gusts 70%Cloud0\.7mm now/]]) {
       off = false;
       if (!(await open(sport, id, want))) { bad.push(`${sport}: no weather with a signal`); continue; }
       if (sport === "fish") await page.evaluate(() => window.tfFish.spot(49.7016, -123.1558, "Squamish"));   // near the sea
