@@ -2419,8 +2419,8 @@
     return r && r.ok ? r.arrayBuffer() : null;
   };
   // As a picture, zooms 3-13 (11-13 cut from the zoom-10 one and enlarged), for the flat map.
-  const widePicture = async (z, x, y, signal) => {
-    const d = Math.min(z, 10), k = z - d, b = await wideBytes(d, x >> k, y >> k, signal);
+  const widePicture = async (z, x, y, signal, bytes) => {
+    const d = Math.min(z, 10), k = z - d, b = bytes !== undefined ? bytes : await wideBytes(d, x >> k, y >> k, signal);
     if (!b) return null;
     const big = await createImageBitmap(new Blob([b]));
     if (!k) return big;
@@ -2798,6 +2798,25 @@
     cx.drawImage(wide, 0, 0, 256, 256); cx.drawImage(own, 0, 0, 256, 256);
     drop(wide); drop(own);
     return createImageBitmap(cv);
+  };
+  // A Winter square's far-view photo on its own, enlarged, for the flat map to show while the square's own photo is still
+  // coming (alex 2026-12-23: green summer squares beside the winter ones for 3 s while Skiing opened on a slow network).
+  // One small far-view photo covers up to 64 squares across. null where the finished square would have no winter photo.
+  const soonKept = new Map();   // the last few far-view photos, by address
+  window.tfWinterSoon = async (z, x, y) => {
+    if (z > WIDE_TOP) {
+      const [have, r2] = await Promise.all([loadWinterBlocks(), loadR2()]);
+      if (!anyWinter(have, z, x, y) && !(r2 && r2.has((x >> (z - 11)) + "/" + (y >> (z - 11))))) return null;
+    }
+    const d = Math.min(z, 10), k = z - d, key = `${d}/${x >> k}/${y >> k}`;
+    let got = soonKept.get(key);
+    if (!got) {
+      got = wideBytes(d, x >> k, y >> k);
+      soonKept.set(key, got);
+      if (soonKept.size > 12) soonKept.delete(soonKept.keys().next().value);
+      got.then((b) => { if (!b) soonKept.delete(key); }, () => soonKept.delete(key));   // none came: asked again next time
+    }
+    return widePicture(z, x, y, undefined, await got);
   };
   // Skiing: the Winter lists are asked for as soon as this script runs (and on a switch to Skiing), while the page
   // still sets up, so the first Winter photos don't wait for them (alex's pick 2026-12-18, "Load Winter sooner").
