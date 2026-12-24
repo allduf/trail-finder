@@ -383,15 +383,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     if (map.getZoom() < 8) return;
     const near = map.getZoom() >= AIR_Z ? new Set() : null;   // resorts on screen close up: their air lifts are fetched
     const view = map.getBounds();
-    airNear = new Set();
-    if (near && airFar.size) {
-      const mid = map.getCenter(), far = (g) => { let d = Infinity; for (const q of g) d = Math.min(d, Math.abs(q[0] - mid.lat) + Math.abs(q[1] - mid.lng)); return d; };
-      const cand = [];
-      for (const id of airFar) { const a = airLifts[id]; if (a && drawnBox.intersects(a.bb || (a.bb = L.latLngBounds(a.g)))) cand.push([far(a.g), id, a.g.length]); }
-      cand.sort((x, y) => x[0] - y[0]);
-      let pts = 0;
-      for (const [, id, n] of cand) { if (pts + n > AIR_PTS) break; pts += n; airNear.add(id); }
-    }
+    airNear = near ? nearestAir(drawnBox) : new Set();
     for (const l of lifts) {
       // (the whole line, not its first point: a lift whose bottom is off screen still shows, and takes taps: the web 3D
       // map lost Peak 2 Peak's cable after a card closed, close up over Fitzsimmons Creek, 2026-12-19)
@@ -411,6 +403,22 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     if (near && near.size && airOn()) airResorts(near, view);
   }
   let drawnBox = null;
+  // The lifts of data/lift-air/ to put in the air around box: nearest to the middle of the view first, up to AIR_PTS
+  // cable points with Whistler Blackcomb's own (data/lift-air.json) in the box counted first.
+  function nearestAir(box) {
+    const out = new Set();
+    if (!airFar.size) return out;
+    const mid = map.getCenter(), far = (g) => { let d = Infinity; for (const q of g) d = Math.min(d, Math.abs(q[0] - mid.lat) + Math.abs(q[1] - mid.lng)); return d; };
+    const cand = [];
+    let pts = 0;
+    for (const [id, a] of Object.entries(airLifts)) {
+      if (!box.intersects(a.bb || (a.bb = L.latLngBounds(a.g)))) continue;
+      if (airFar.has(id)) cand.push([far(a.g), id, a.g.length]); else pts += a.g.length;
+    }
+    cand.sort((x, y) => x[0] - y[0]);
+    for (const [, id, n] of cand) { if (pts + n > AIR_PTS) break; pts += n; out.add(id); }
+    return out;
+  }
   map.on("moveend", () => {
     if (!shown()) return;
     if (drawnBox && !drawnBox.contains(map.getBounds())) return draw();
@@ -419,6 +427,9 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       const view = map.getBounds(), rs = new Set();
       for (const l of lifts) if (l.r && l.bb && view.intersects(l.bb)) rs.add(l.r);
       if (rs.size) airResorts(rs, view);
+      // (and the nearest ones put in the air again once the view has moved to another resort in the box: Fable review)
+      const now = nearestAir(drawnBox);
+      if (now.size !== airNear.size || [...now].some((id) => !airNear.has(id))) draw();
     }
   });
   let zBand = map.getZoom() >= 12;

@@ -185,10 +185,11 @@ export function liftAirProblems() {
     // nearest the middle of the view first. Here 12 copies of Whistler Blackcomb, each farther out.
     const many = [];
     for (let k = 0; k < 12; k++) for (const x of lifts) many.push({ ...x, id: x.id + "-" + k, a: { ...x.a, z: [...x.a.z], g: x.a.g.map((q) => [q[0] + k * 0.2, q[1]]) } });
+    many.reverse();   // (farthest first in the list: the send must sort them itself, Fable review)
     const big = run(true, many), bigText = big.get("aircable"), bigSent = JSON.parse(bigText).lifts;
     if (bigText.length > 181e3) problems.push(`with lifts from many resorts in view, ${Math.round(bigText.length / 1e3)} KB go to the phone in one send (over 180)`);
     if (!bigSent.length || bigSent.some((l) => l.p[1] > lifts[0].a.g[0][0] + 0.15)) problems.push("with lifts from many resorts in view, the ones nearest the middle aren't the ones sent");
-    if (big.win.tfLiftAirShown(many[many.length - 1].a.z)) problems.push("a lift left out of the send (too far out) is counted as in the air");
+    if (big.win.tfLiftAirShown(many[0].a.z)) problems.push("a lift left out of the send (too far out) is counted as in the air");
     // Android reports "aircable" only when its library loaded (otherwise the page keeps the blocks)
     if (!/NativeAirCable\.ready\(\)/.test(rd(and + "src/main/java/com/allduf/trailmap/TrailMapScreen.java"))) problems.push("Android reports the air cable even when its library didn't load (the lifts would show neither cable nor blocks)");
     if (sent.length !== lifts.length) problems.push(`native-air-cable.js sends ${sent.length} of ${lifts.length} lifts`);
