@@ -33,6 +33,7 @@ import { doubleProblems, DOUBLES_ARGS } from "./doubles-check.mjs";
 import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
 import { closureCoverProblems } from "./closures-top-check.mjs";
 import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-tilt-test.mjs";
+import { wxSavedProbe } from "./wx-saved-test.mjs";
 import { pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
@@ -8788,6 +8789,73 @@ async function pinTiltCheck(sport = "ski") {
   results.push({ sport: "app", step, ok: !note, note, shot: "" });
   console.log(`${note ? "✗" : "✓"} App builds: ${step}${note ? "\n    " + note : ""}`);
 }
+// A ski day at Niseko with no signal (Japan trip rehearsal, alex 2026-12-23): no weather at all though it had been read an
+// hour before (wx-saved-test.mjs), "moiwa" listing a run 54 km away before Niseko Moiwa, JMA's failed read said once a
+// town, and Offline maps saying "only the map is saved" over Skiing's list, a name of numbers and half the real size.
+async function japanDayCheck() {
+  const step = "Skiing in Japan: the last forecast shows with no signal, with its time; search and Offline maps read right there";
+  const p = await phone(PHONE), { page } = p;
+  let note = "";
+  try {
+    let wx = "on", asked = 0;
+    await page.exposeFunction("__wx", (m) => { wx = m; });
+    await page.route(/api\.open-meteo\.com\/v1\/forecast/, async (r) => {
+      if (wx === "off") return r.abort();
+      if (wx === "slow") await wait(3500);
+      if (wx === "mixed" && /past_days=2/.test(r.request().url())) await wait(asked++ % 2 ? 1400 : 3000);
+      return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: wxThreeModels(r.request().url()) }).catch(() => {});
+    });
+    await page.route(/jma\.go\.jp/, (r) => r.abort());
+    // As the live site: the data files come compressed, with no size.
+    await page.route(/\/data\/[^?]+\.json/, async (r) => (r.request().method() === "HEAD" ? r.fulfill({ status: 200, contentType: "application/json", body: "" }) : r.fallback()));
+    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfWx && window.tfTodaySport && window.tfLeaflet && document.getElementById("offlineBtn"), null, { timeout: 30_000 });
+    const bad = await page.evaluate(wxSavedProbe);
+    await page.evaluate(() => { window.tfLeaflet.setView([42.862, 140.69], 13, { animate: false }); });
+    await page.waitForFunction(() => document.body.classList.contains("tf-in-jp"), null, { timeout: 15_000 });
+    const card = () => page.evaluate(() => { const e = [...document.querySelectorAll(".tdy")].find((x) => x.getBoundingClientRect().width); return e ? e.innerText.replace(/\s+/g, " ") : ""; });
+    await page.evaluate(() => window.tfTodaySport.open("ski"));
+    await page.waitForFunction(() => /New snow, last 24 h/i.test((document.querySelector(".tdy.open") || {}).innerText || ""), null, { timeout: 20_000 }).catch(() => bad.push("the Today card didn't fill at Niseko"));
+    // (a minute and a half later: what was read in the last minute is still the latest)
+    const later = () => page.evaluate(() => { const d = Date.now; Date.now = () => d() + 90000; });
+    await later();
+    wx = "off";
+    await page.evaluate(() => window.tfTodaySport.fill("ski"));
+    await wait(3000);
+    const t = await card();
+    if (!/Saved forecast, read \w+ \d+/.test(t) || !/New snow, last 24 h/i.test(t)) bad.push(`the Today card with no signal: "${t.slice(0, 140)}"`);
+    // A weak signal, one of the card's two reads late: the card kept reloading, 9 reads in 20 s (review 2026-12-23).
+    await later();
+    wx = "mixed";
+    await page.evaluate(() => { window.tfTodaySport.fill("ski"); });
+    await wait(9000);
+    const w = await card();
+    if (asked > 2 || /Saved forecast|Checking/.test(w)) bad.push(`the Today card on a weak signal: ${asked} reads (2 expected), "${w.slice(0, 80)}"`);
+    wx = "off";
+    await page.evaluate(() => { const f = document.getElementById("skFind"); f.focus(); f.value = "moiwa"; f.dispatchEvent(new Event("input", { bubbles: true })); });
+    await page.waitForFunction(() => /Niseko Moiwa/.test(document.getElementById("skPlaces").innerText), null, { timeout: 10_000 }).catch(() => {});
+    await wait(800);
+    const hit = await page.evaluate(() => (document.querySelector("#skPlaces li") || {}).innerText || "");
+    if (!/Niseko Moiwa/.test(hit)) bad.push(`"moiwa" at Niseko lists "${hit.replace(/\s+/g, " ")}" first`);
+    // Tsugaike's lift read "Running" at 4:55 a.m., its hours 9:00 to 15:30 (rehearsal 2026-12-23).
+    await page.waitForFunction(() => window.tfJpResorts, null, { timeout: 15_000 });
+    const lift = await page.evaluate(() => { const l = { s: "OPERATING", from: "9:00", to: "15:30" }, f = window.tfJpResorts.word; return f ? [f(l, Date.parse("2026-12-24T04:55:00+09:00")), f(l, Date.parse("2026-12-24T10:00:00+09:00"))].join(", ") : "Running at any hour"; });
+    if (lift !== "Outside its hours, Running") bad.push(`a lift at 4:55 and 10 a.m., hours 9:00-15:30: "${lift}"`);
+    const jma = await page.evaluate(() => ((document.getElementById("avCard") || {}).innerText || "").split("couldn't be read").length - 1);
+    if (jma > 1) bad.push(`JMA's failed read is said ${jma} times on the avalanche card`);
+    await page.evaluate(() => { document.activeElement.blur(); document.getElementById("offlineBtn").click(); });
+    await page.waitForFunction(() => /^About /.test((document.querySelector("[data-est]") || {}).textContent || ""), null, { timeout: 20_000 }).catch(() => {});
+    const off = await page.evaluate(() => ({ est: document.querySelector("[data-est]").textContent, name: document.querySelector("[data-name]").value }));
+    if (/only the map is saved/.test(off.est) || !/Skiing: ski routes/.test(off.est)) bad.push(`Offline maps: "${off.est.slice(0, 160)}"`);
+    if (!/^Area near [A-Z]/.test(off.name)) bad.push(`Offline maps names the area "${off.name}"`);
+    if (!(+(/About ([\d.]+) MB/.exec(off.est) || [])[1] >= 35)) bad.push(`Offline maps' size for a Niseko area (50 MB when saved on 2026-12-23): "${off.est.slice(0, 40)}"`);
+    note = bad.join(" · ");
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 160); }
+  finally { await p.ctx.close(); }
+  results.push({ sport: "ski", step, ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} ${step}${note ? "\n    " + note : ""}`);
+}
 // A chip with a line icon and words on native 3D (alex 2026-12-13, iPhone native 3D over Whistler: "Peak to Peak look
 // weird"): a resort's slackcountry chip ("⛷ Whistler Blackcomb · 25 lines", its skier emoji drawn as a line icon) went to
 // the phone as an empty pink oval as wide as the chip, with only the skier in it (native-pins.js look() kept the icon and
@@ -9474,6 +9542,7 @@ await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins clo
 await pinsBackOnCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+if (SPORTS.includes("ski")) await japanDayCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck("fish").catch((e) => results.push({ sport: "app", step: "iPhone app: Fishing's pins never cover each other or sit under Key on native 3D's tilted map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
@@ -11603,6 +11672,9 @@ for (const dev of DEVICES) {
     // Zoomed-out satellite brightness and slow province photos (2026-12-22): scripts/photo-far/check.mjs.
     await import("./photo-far/check.mjs").then((m) => m.photoFarCheck({ phone, step, SITE, SPORTS, root }))
       .catch((e) => results.push({ sport: "app", step: "Zoomed-out satellite", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // The patches in the satellite photos evened out (2026-12-23): scripts/photo-far/even.mjs.
+    await import("./photo-far/even.mjs").then((m) => m.photoEvenCheck({ phone, step, SITE, SPORTS, root }))
+      .catch((e) => results.push({ sport: "app", step: "Satellite photo colours", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   }
   else await appBuild("web", true);
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has

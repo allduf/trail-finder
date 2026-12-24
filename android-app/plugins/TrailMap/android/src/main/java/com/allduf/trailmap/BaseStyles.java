@@ -16,7 +16,7 @@ import org.json.JSONObject;
 //   winter: Skiing only (WinterTiles.java).
 // Keep the colours and numbers here in step with NativeBaseStyles.swift and map3d.js.
 final class BaseStyles {
-    static final String KEYLESS_ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false";   // not found, instead of a grey "Map data not yet available" picture, as with the key
+    static final String KEYLESS_ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false&even=1";   // not found, instead of a grey "Map data not yet available" picture, as with the key
     static final String ESRI_CREDIT = "Imagery © Esri, Maxar, Earthstar Geographics";
     static final String OSM_CREDIT = "© OpenStreetMap contributors";
     // Heights: Mapterhorn (free, open), Terrarium-coded 512 px tiles, every spot down to zoom 12; deeper ones exist only

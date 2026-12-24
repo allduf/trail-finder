@@ -3427,7 +3427,10 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   async function sendWhere(help) {
     const t = whereText();
     if (!t) { hint("Turn on your location (◎ on the map) first."); return; }
-    const body = help ? `I may need help: I haven't moved for ${safe.mins} minutes on my moto ride. ${t}` : t;
+    // The message goes out in the app's language (pre-launch check 2026-12-23: with the app in French, the contact
+    // got it in English, and the copy note showed it in English). Patterns: scripts/i18n/rules.d/prelaunch-23.js.
+    const inLang = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);
+    const body = inLang(help ? `I may need help: I haven't moved for ${safe.mins} minutes on my moto ride. ${t}` : t);
     if (help && safe.phone) { location.href = smsHref(safe.phone, body); return; }
     if (navigator.share) { try { await navigator.share({ text: body }); return; } catch (e) { if (e.name === "AbortError") return; } }
     if (safe.phone) location.href = smsHref(safe.phone, body);

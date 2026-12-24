@@ -114,6 +114,8 @@ final class TileRewriter {
                     r = r.newBuilder().url(u).build();
                 }
                 if (EsriFar.far(r.url())) return EsriFar.answer(chain.proceed(EsriFar.ask(r)));   // Esri's dark zoomed-out photo, lifted
+                int[] photo = EsriEven.tile(r.url());
+                if (photo != null) return EsriEven.answer(chain, r, photo);   // Esri's patchwork of photo years, evened out
                 return keep(r, chain.proceed(r));
             })
             .build());

@@ -1,0 +1,6 @@
+Weather with no signal: the last forecast read stays on your phone for up to 3 days and shows with the time it was read, on the Today card, This spot and ski route cards. ||| Météo sans réseau : la dernière prévision lue reste sur votre téléphone jusqu'à 3 jours et s'affiche avec l'heure de lecture, dans la carte Aujourd'hui, Cet endroit et les fiches d'itinéraires de ski.
+Offline maps: the size estimate now counts the data files, and an area saved in Japan is named after the closest ski resort. ||| Cartes hors ligne : l'estimation de la taille compte maintenant les fichiers de données, et une zone enregistrée au Japon porte le nom de la station de ski la plus proche.
+Saved forecast, read ||| Prévision enregistrée, lue le
+The latest couldn't be read: no signal, a weak one, or the weather service is busy. ||| La plus récente n'a pas pu être lue : pas de réseau, réseau faible ou service météo occupé.
+The clouds couldn't be read: no signal, or the service is busy. ||| Les nuages n'ont pas pu être lus : pas de réseau ou service occupé.
+Outside its hours ||| Hors de ses heures

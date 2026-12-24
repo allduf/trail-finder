@@ -14,7 +14,7 @@ import UIKit
 //   winter: Skiing only (WinterTiles.swift).
 // Keep the colours and numbers here in step with map3d.js.
 extension TrailMapScreen {
-    static let keylessEsri = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false"   // not found, instead of a grey "Map data not yet available" picture, as with the key
+    static let keylessEsri = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false&even=1"   // not found, instead of a grey "Map data not yet available" picture, as with the key
     static let esriCredit = "Imagery © Esri, Maxar, Earthstar Geographics"
     static let osmCredit = "© OpenStreetMap contributors"
     // Heights: Mapterhorn (free, open), Terrarium-coded 512 px tiles, every spot down to zoom 12 (~12 m a pixel here).

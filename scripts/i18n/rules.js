@@ -1076,6 +1076,7 @@
   function offRest(r) {
     return r.replace(/^ plus trails and forest roads for (.+?)\./, " plus les sentiers et chemins forestiers de $1.")
       .replace(/^ plus trails, roads and tracks for (.+?)\./, " plus les sentiers, routes et pistes de $1.")
+      .replace(/^\. This area is outside the trail data region, so trails and roads aren't saved\./, ". Cette zone est hors de la région des données de sentiers : les sentiers et les routes ne sont pas enregistrés.")
       .replace(/^\. This area is outside the trail data region, so only the map is saved\./, ". Cette zone est hors de la région des données de sentiers : seule la carte est enregistrée.")
       .replace(" Skiing: ski routes, the avalanche forecast, snow stations and the terrain for slope angles.", " Ski : itinéraires de ski, prévision d'avalanche, stations de neige et le terrain pour l'angle des pentes.")
       .replace(" Hunting: zones, seasons and draws (turn on a hunting layer to save it too).", " Chasse : zones, saisons et tirages (activez une couche de chasse pour l'enregistrer aussi).")
