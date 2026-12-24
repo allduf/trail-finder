@@ -6464,7 +6464,9 @@ async function nisekoNoSignalCheck() {
     if (!b.media || !b.live) problems.push("a webcam card stays on its no signal note once there is signal");
     // A switch from Wi-Fi to cell must not start a playing camera over; signal gone for 5 s gives the note.
     await page.evaluate(() => { document.querySelector("dialog.wc-dlg .wc-feed iframe").__same = 1; });
-    await net(true); await page.waitForTimeout(300); await net(false); await page.waitForTimeout(300);
+    // Two short losses 4.8 s apart are not one long one (the first one's 5 s ran out during the second).
+    await net(true); await page.waitForTimeout(300); await net(false); await page.waitForTimeout(4500);
+    await net(true); await page.waitForTimeout(600); await net(false); await page.waitForTimeout(300);
     if (!(await page.evaluate(() => (document.querySelector("dialog.wc-dlg .wc-feed iframe") || {}).__same))) problems.push("a short loss of signal started a playing camera over");
     await net(true); await page.waitForTimeout(5600);
     if (!/No signal/.test((await card()).t)) problems.push("a playing camera says nothing once the signal is gone");

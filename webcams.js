@@ -190,13 +190,14 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // No signal: the players showed a black box with nothing said, and "Open the live stream" under it (alex 2026-12-23,
   // Niseko in airplane mode). The card says so, without the links, and starts by itself once there is signal.
   const noSignal = (c) => (c.linkOnly || !(c.embed || c.img || c.feed) ? "No signal: this camera is on its owner's page, which needs an internet connection." : "No signal: this camera's picture needs an internet connection. It shows here once you're connected.");
-  window.addEventListener("online", () => { if (dlg.open && selected && dlg.querySelector("[data-nosignal]")) open(selected); });
+  let goneT = 0;
+  window.addEventListener("online", () => { clearTimeout(goneT); if (dlg.open && selected && dlg.querySelector("[data-nosignal]")) open(selected); });
   // Signal lost with the card open: a still picture stays (its age is under it), a player gets the note once the signal
   // has been gone for 5 seconds (a switch from Wi-Fi to cell is shorter, and must not start a stream over).
-  window.addEventListener("offline", () => setTimeout(() => {
+  window.addEventListener("offline", () => { clearTimeout(goneT); goneT = setTimeout(() => {
     if (navigator.onLine || !dlg.open || !selected || dlg.querySelector("[data-nosignal]")) return;
     if (dlg.querySelector(".wc-feed img")) { const l = dlg.querySelector(".wc-links"); if (l) l.remove(); } else open(selected);
-  }, 5000));
+  }, 5000); });
   const boxFor = (c, seq) => (selected === c && seq === feedSeq && dlg.open ? dlg.querySelector(".wc-feed") : null);
   // The camera is off or its video won't start: show its last picture (kept fresh) with a plain note, or just the note.
   function off(c, seq, why, opts = {}) {
