@@ -58,17 +58,14 @@
   // pictures at 18 frames a second, then the app closed; with big squares far away it held 562 at 60 (2026-12-22, Real iPhone
   // runs 51164789930 and 51176938457; alex the same day: "Did not crash but it is really slow"). The big squares are
   // answered empty at once (groundTile below): the photos under them show there. The layer is sent only from 2 zooms
-  // before it shows, so a map further out asks for none of them. Painted layers (avalanche, slopes) have
-  // nothing under them, so they keep their own first zoom and still reach the horizon. Elevation lines ("far": the first
-  // zoom they paint simpler lines for far ground at) go with "min" 0 too: with the map tipped over, squares of their own
-  // first zoom to the horizon took 418 to 609 MB on a real iPhone (2026-12-24, Real iPhone run 51543219440).
+  // before it shows, so a map further out asks for none of them. Painted layers (avalanche, slopes, elevation lines) have
+  // nothing under them, so they keep their own first zoom and still reach the horizon.
   const near = new Set();
   let zoom = null;   // the native map's own zoom, from its last move; at opening the page's (one more than MapLibre's)
   const zoomNow = () => { if (zoom != null) return zoom; try { return window.tfLeaflet.getZoom() - 1; } catch { return 99; } };
   function isNear(id, g) {
-    if (!g.photo && !g.far) return true;
-    // Photos: 2 zooms before they show. Lines: just as their first zoom shows (far squares would show sooner), half a zoom to spare going out.
-    const z = zoomNow(), first = g.min - (g.photo ? 2 : 1.5), yes = z >= first || (near.has(id) && z > first - (g.photo ? 1 : 0.5));
+    if (!g.photo) return true;
+    const z = zoomNow(), yes = z > g.min - 2 || (near.has(id) && z > g.min - 3);
     if (yes) near.add(id); else near.delete(id);
     return yes;
   }
@@ -90,7 +87,7 @@
       if (!isNear(id, g)) continue;
       let v = "0"; try { v = String(g.ver ? g.ver() : 0); } catch {}
       const big = isBig(g), less = big ? 1 : 0;
-      layers.push({ id, v: verOf(id, g, v.replace(/[^\w.-]/g, "")), min: g.photo || g.far ? 0 : (g.min || 0) - less, max: (g.max || 14) - less, ...(big && { size: 512 }), op: g.opacity || 1, z: g.z || 0, credit: tr(g.credit || ""), keep: !!g.keep });
+      layers.push({ id, v: verOf(id, g, v.replace(/[^\w.-]/g, "")), min: g.photo ? 0 : (g.min || 0) - less, max: (g.max || 14) - less, ...(big && { size: 512 }), op: g.opacity || 1, z: g.z || 0, credit: tr(g.credit || ""), keep: !!g.keep });
     }
     return JSON.stringify({ layers, keys: keys() });
   }
@@ -207,7 +204,7 @@
   N.on("groundTile", (e) => {
     if (jobs.has(e.r)) return;   // asked twice: once is enough
     const g = reg()[e.id];
-    if (g && (g.photo ? +e.z < (g.min || 0) : g.far && +e.z + (e.s === 512 ? 1 : 0) < g.far)) { N.post("ground", `T|${e.r}|`); return; }   // a big square far away (isNear above)
+    if (g && g.photo && +e.z < (g.min || 0)) { N.post("ground", `T|${e.r}|`); return; }   // a big square far away (isNear above)
     const q = g && g.photo ? lines.photo : lines.paint;
     jobs.set(e.r, new AbortController());
     q.line.push([e, g]);
