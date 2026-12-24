@@ -5454,7 +5454,8 @@ out body;`;
               const h = json.hourly, i = Math.max(0, h.time.findLastIndex((x) => x <= json.current.time)), today = json.current.time.slice(0, 10);
               json.cell = { at: 0, file: saved.at, kept: true, off: json.utc_offset_seconds, ec: ecSnowOn(key) || !!K.ec, lmi: lmiAt(h, i, key), today, days: lmiDays(h, today, key, fz, json.elevation, i), snow: snowAt(h, i, key), frost: frostAt(h, i, fz, json.elevation), fzNow: null, el: Number.isFinite(json.elevation) ? json.elevation : null };
               // 5 min: the same visit's reading for the lists is stamped a little apart from the card's.
-              if (!was || was.lmi == null || (was.file || was.got || 0) < saved.at + 5 * 60000) { loamCells.set(key, json.cell); render(); }
+              // A forecast from a spot nearby (saved.km) stays on the card, which says so.
+              if (!(saved.km > 0.1) && (!was || was.lmi == null || (was.file || was.got || 0) < saved.at + 5 * 60000)) { loamCells.set(key, json.cell); render(); }
               const el = box(); if (el) renderWeather(el, json, key, t);
               paintFacts(t);
             };
@@ -5469,7 +5470,7 @@ out body;`;
             const key = cellOf(t), h = json.hourly, i = Math.max(0, h.time.findIndex((x) => x > json.current.time) - 1), ec = ecSnowAt(key), v0 = h.snow_depth && h.snow_depth[i], fz = fzOf(key);
             const { gemLmi, snowPending, ...w } = json;   // the check's soil is for this hour only
             if (json.check && json.check.pending) w.check = { models: [], splits: [] };
-            w.kept = { ec: ec != null && v0 != null, ends: ec != null && t.elev ? snowEnds(t.elev.pts) : null, fz: fz ? [...fz.t].map(([x, y]) => [x, y.m, y.lo, y.hi, y.per.map((p) => [p.name, p.h])]) : null };
+            w.kept = { id: t.id, ec: ec != null && v0 != null, ends: ec != null && t.elev ? snowEnds(t.elev.pts) : null, fz: fz ? [...fz.t].map(([x, y]) => [x, y.m, y.lo, y.hi, y.per.map((p) => [p.name, p.h])]) : null };
             if (w.kept.ec) w.hourly = { ...h, snow_depth: h.snow_depth.map((v) => (v == null ? v : Math.max(0, ec / 100 + v - v0))) };
             X.keepLast(url, w);
           };
@@ -5558,7 +5559,7 @@ out body;`;
     const fz = fzOf(key) || keptFz(w), snow = snowAt(h, i, key), aheadDays = lmiDays(h, today, key, fz, w.elevation, i), ecSn = ecSnowOn(key);
     // Snow at the trail's lowest and highest points too (snowEnds). Their squares of Environment Canada's grid are read
     // first when the trail reaches into one not read yet, then the card is drawn again.
-    const ends = ecSn ? (t && t.elev ? snowEnds(t.elev.pts) : null) : (w.kept && w.kept.ends) || null;
+    const ends = ecSn ? (t && t.elev ? snowEnds(t.elev.pts) : null) : (w.kept && t && w.kept.id === t.id && w.kept.ends) || null;
     if (ecSn && t && t.elev && !ends && endsAsked !== t.id) {
       endsAsked = t.id;
       const ps = t.elev.pts.filter((p) => Number.isFinite(p.e));
