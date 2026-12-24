@@ -1196,10 +1196,12 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if base == "sat" { return covered(by: ["far", "sat"]) }
         // The drawn Map and Topo; or their pictures, when those are asked for (nothing much shows under them).
         if base != "winter" { return covered(by: asked.contains { $0.hasPrefix(base + "/") } ? [base] : ["names"]) }
+        // The summer photo is needed too: past the border a far-view square with no photo comes see-through.
+        guard covered(by: ["far", "esri"]) else { return false }
         if covered(by: ["wide"]) { return true }
         let snow = asked.filter { $0.hasPrefix("winter/") || $0.hasPrefix("sharp") }
         if asked.contains(where: { $0.hasPrefix("wide/") && !arrived.contains($0) && !failed.contains($0) }) { return false }   // one still to come
-        return Double(snow.intersection(arrived).count) >= 0.95 * Double(snow.count) && covered(by: ["far", "esri"])
+        return Double(snow.intersection(arrived).count) >= 0.95 * Double(snow.count)
     }
     var groundIn: Bool { ground >= 4 && framesDrawn > 0 && styleReady && !(waitWinter && base == "winter") }   // (not Satellite standing in for Winter)
     // Failed ones and none come: a blank map, whatever MapLibre says.

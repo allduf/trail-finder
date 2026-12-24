@@ -507,7 +507,8 @@ final class TrailMapScreen extends FrameLayout {
         if ("sat".equals(base)) return covered("far", "sat");
         // The drawn Map and Topo; or their pictures, when those are asked for (nothing much shows under them).
         if (!"winter".equals(base)) return covered(pictures ? base : "names");
-        return covered("wide") || (!wideToCome && snowIn >= 0.95 * snow && covered("far", "esri"));
+        // The summer photo is needed too: past the border a far-view square with no photo comes see-through.
+        return covered("far", "esri") && (covered("wide") || (!wideToCome && snowIn >= 0.95 * snow));
     }
     private int photoRetries = 0;
     private boolean photoRetrying = false;
