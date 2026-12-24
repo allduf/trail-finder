@@ -512,14 +512,10 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         lowPowerFrames()
         NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(backOnScreen), name: UIApplication.didBecomeActiveNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(drawOn), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(memoryLow), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         map.setCenter(start, zoomLevel: startZoom, direction: startBearing, animated: false)
         map.showsUserLocation = true
         view.addSubview(map)
-        if TrailMapScreen.testQuestion {
-            DispatchQueue.main.async { NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared) }
-        }
         if TrailMapScreen.testNoDraw {   // the simulator's test only (see lowPower): black over the map, as alex's iPhone showed
             let black = UIView(frame: view.bounds)
             black.backgroundColor = .black
@@ -896,6 +892,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     // A new style has no trails: they're added again on top of it.
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+        // The test's question comes when the real one did: the map drawing already, this style's pictures not asked for yet.
+        if TrailMapScreen.testQuestion { NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared) }
         styleReady = true
         // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
         if !(waitWinter && base == "winter") { styleAsking = false; timing.mark("style") }
