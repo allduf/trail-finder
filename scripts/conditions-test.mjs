@@ -418,8 +418,8 @@ const CONDS = {
         await p.ctx.setOffline(false);
         const t0 = Date.now();
         let t = "";
-        while (Date.now() - t0 < 30_000) { t = await text(p, `${todaySel(sp)} .tdy-here, ${todaySel(sp)} .tdy-sum`); if (!/No signal/.test(t)) return ""; await wait(1000); }
-        return `still says "No signal" 30 s after the signal came back`;
+        while (Date.now() - t0 < 30_000) { t = await text(p, `${todaySel(sp)} .tdy-here, ${todaySel(sp)} .tdy-sum`); if (!/No signal|Saved forecast/.test(t)) return ""; await wait(1000); }
+        return `still says "No signal" or shows the saved forecast 30 s after the signal came back`;
       });
       await closeToday(p);
     }

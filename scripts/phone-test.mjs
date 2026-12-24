@@ -6033,8 +6033,12 @@ async function groundSoonCheck() {
   if (/show\.accept\(null\), 2500\)/.test(ap) || !/\(under && NetworkKind[^\n]*"online"[^\n]*\? 8500 : 2500\)/.test(ap) || !/s\.groundIn\(\) \|\| [\w.]+\(\) >= limit\) show\.accept\(null\)/.test(ap)) problems.push("Android: 3D shows after 2.5 s with no ground in (TrailMapPlugin.java open)");
   if (!/operation == \.endParse, let n = Self\.groundParts/.test(ip) || !/TileOperation\.EndParse \? GROUND_PARTS/.test(as)) problems.push("the pictures that have come in are no longer counted (groundIn)");
   // Pictures of a style no longer shown (Satellite standing in until Winter's lists are in) don't count.
-  if (!/photos = \[:\][^\n]*\n\s*ground = 0/.test(ip) || !/groundIn: Bool \{[^\n]*styleReady && !\(waitWinter/.test(ip)) problems.push("iPhone: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
-  if (!/photos\.clear\(\);[^\n]*\n\s*ground = 0;/.test(as) || !/groundIn\(\) \{[^\n]*styleOk\(\)/.test(as)) problems.push("Android: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
+  if (!/photos = \[:\][^\n]*\n\s*countAgain\(\)/.test(ip) || !/groundIn: Bool \{[^\n]*styleReady && !\(waitWinter/.test(ip)) problems.push("iPhone: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
+  if (!/photos\.clear\(\);[^\n]*\n\s*countAgain\(\);/.test(as) || !/groundIn\(\) \{[^\n]*styleOk\(\)/.test(as)) problems.push("Android: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
+  // alex's recording 2026-12-23 (build 441): the one map had its ground in after about a second, and stayed hidden 7.7 s for
+  // one last picture from a slow network. It shows once its ground covers the view, and in Winter never over summer photos.
+  if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/if covered\(by: \["wide"\]\)/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
+  if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/covered\("wide"\)/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
   const far = (name, src, layers, close) => {
     const z = +((src.match(/"?far"?\]?[:,]? ?=? ?(?:\[|(?:BaseStyles\.)?o\()"type"[:,] "raster"[^\n]*?"maxzoom"[:,] (\d+)/) || [])[1] || NaN);
     if (!(z <= 9)) problems.push(`${name}: no far-out photos under the close ones, or too many of them (zoom ${z || "none"}, 9 at most)`);
@@ -7067,6 +7071,16 @@ async function appBuild(kind, desk = false) {
         await wait(300);
         if ((await ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"me"/.test(x.data)).length)) !== me0 + 1) throw new Error("My location didn't ask the native map to follow");
         if (await ev(() => document.getElementById("locate").classList.contains("on"))) throw new Error("My location lit up again over the native map, where moves don't reach the page");
+        // Location turned off (tough conditions test, 2026-12-23): the native map can't follow, so the page says why; with
+        // location on, no words. The iPhone's map says it's off ("meDenied"). On Android the page asks (the tough
+        // conditions test taps it there), and tells the map once location is allowed: it follows from that same tap.
+        const off = () => ev(() => /Location wasn't shared/.test(document.body.innerText));
+        if (await off()) throw new Error("My location over the native map says location wasn't shared when it is");
+        await ev(() => window.__tm.fire("meDenied", {})); await wait(400);
+        if (!(await off())) throw new Error("My location over the native map says nothing with location turned off");
+        const src = (f) => readFile(new URL("../" + f, import.meta.url), "utf8"), tm = "TrailMap/";
+        if (!/authorizationStatus[\s\S]{0,120}onEvent\?\("meDenied"/.test(await src("ios-app/plugins/" + tm + "ios/Sources/TrailMap/TrailMapPlugin.swift"))) throw new Error("the iPhone's map doesn't say that location is off (TrailMapPlugin.swift)");
+        if (!/optBoolean\("meAllowed"\) && !left\) followWanted\(\)/.test(await src("android-app/plugins/" + tm + "android/src/main/java/com/allduf/trailmap/TrailMapScreen.java"))) throw new Error("Android's map doesn't follow right after location is allowed (TrailMapScreen.java)");
       });
       await check("another style: the page's own flat map, its 3D native under the page", async () => {
         await ev(() => { const s = document.getElementById("basemap"); s.value = "topo"; s.dispatchEvent(new Event("change")); });
@@ -7290,7 +7304,29 @@ async function appBuild(kind, desk = false) {
         if ((await nativeBase()) !== "winter") throw new Error(`back in Skiing the native map is on ${await nativeBase()}, not Winter`);
         await tap3d(); await wait(400);
         await sport("hike"); await check1("Hiking from Skiing's 3D", null);
-        n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
+        // alex's iPhone 2026-12-21 to 23: 9 sport switches and no "Sport switch, phone map drawn" time. Into or out of Skiing
+        // the native map closes and opens again, and nothing timed that. One row a switch, from the tap; none for a map that
+        // opens again with no sport picked.
+        const timed = (go) => ev(() => { window.__sw = []; if (!window.__use0) { window.__use0 = window.tfUse || (() => {}); window.tfUse = (k, w, v) => { if (w === "switch_native" || /^Native times switch/.test(w)) window.__sw.push([w, v]); return window.__use0(k, w, v); }; }
+          window.__tm.answer = { under: true, drawn: true, times: { kind: "open", style: 90, tile: 300, frame: 100, full: 500, cache: 5, net: 1, err: 0 } }; }).then(go);
+        try {
+          await timed(() => 0);
+          n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
+          const sw = await ev(() => window.__sw), rows = sw.filter((x) => x[0] === "switch_native");
+          if (rows.length !== 1 || !(rows[0][1] > 0 && rows[0][1] < 8000)) throw new Error(`Hiking's 3D to Skiing: ${rows.length} "Sport switch, phone map drawn" times (${JSON.stringify(rows)}), not one`);
+          if (!sw.some((x) => /opened again st 90 pic 300 fr 100 all 500 c5 n1 x0/.test(x[0]))) throw new Error(`the switch's own breakdown didn't go to alex's log: ${JSON.stringify(sw)}`);
+          await timed(() => 0); n0 = await opens();
+          await ev(() => window.Capacitor.Plugins.TrailMap.close());
+          await until((n) => window.__tm.opens.length > n, n0, 5000).catch(() => {}); await wait(600);
+          if (await ev(() => window.__sw.length)) throw new Error("a map that opened again with no sport picked was timed as a switch");
+          // A first try that hadn't drawn: the second try's time still counts from the tap.
+          await sport("hike"); await wait(2500);
+          await timed(() => ev(() => { const t = window.__tm, good = t.answer, op = window.Capacitor.Plugins.TrailMap.open; let n = 0; window.Capacitor.Plugins.TrailMap.open = (o) => { t.answer = n++ ? good : { under: true, drawn: false }; return op(o); }; window.__op1 = op; }));
+          n0 = await opens(); await sport("ski"); await until((n) => window.__tm.opens.length > n + 1, n0, 8000).catch(() => {}); await wait(800);
+          await ev(() => { window.Capacitor.Plugins.TrailMap.open = window.__op1; });
+          if ((await opens()) < n0 + 2) throw new Error("a map that hadn't drawn wasn't tried again");
+          if ((await ev(() => window.__sw.filter((x) => x[0] === "switch_native").length)) !== 1) throw new Error("a switch whose map drew on the second try left no time");
+        } finally { await ev(() => { window.__tm.answer = null; if (window.__use0) { window.tfUse = window.__use0; window.__use0 = null; } }); }
         if (await isUnder() && /2D/.test(await b3Text())) { await tap3d(); await wait(400); }
       });
       // 3D waits for its first ground before it shows (alex 2026-12-23, iPhone: "3D opens blank"): the page's map moved
@@ -8030,6 +8066,7 @@ async function winterFirstCheck() {
     // can't skip the moment.
     const seen = await page.evaluate(async () => {
       const real = window.tfWinterTile;
+      window.tfWinterSoon = () => Promise.resolve(null);   // (the far-view photo has its own check below)
       window.tfWinterTile = (z, x, y, s) => new Promise((ok) => setTimeout(ok, 1500)).then(() => real(z, x, y, s)).catch(() => null);
       const t0 = performance.now(), out = [];
       window.tfSetBasemap("winter", false);
@@ -8054,6 +8091,28 @@ async function winterFirstCheck() {
     await wait(300);
     const mid = await page.evaluate((z0) => [...document.querySelectorAll(".leaflet-tile-pane .leaflet-tile-container")].filter((c) => c.querySelector("div.leaflet-tile img")).map((c) => ({ z: +((c.style.zIndex || "0")), loaded: c.querySelectorAll("div.leaflet-tile.leaflet-tile-loaded").length })), z0);
     if (!mid.some((c) => c.loaded > 0)) problems.push(`right after a zoom in, no summer photo squares were left on the map (${JSON.stringify(mid)})`);
+    // alex's recording 2026-12-23 (iPhone 441, Skiing opened on a slow network): winter photos over 2.5 s late, and green
+    // summer squares showed beside the ones that had come. The far-view winter photo covers each square until its own is
+    // in, and where that is late too, no summer square shows by itself after 2.5 s.
+    const slow = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), col = (c) => { const v = new OffscreenCanvas(8, 8), x = v.getContext("2d"); x.fillStyle = c; x.fillRect(0, 0, 8, 8); return createImageBitmap(v); };
+      const squares = () => [...document.querySelectorAll(".leaflet-tile-pane canvas.leaflet-tile")].map((c) => ({ on: c.classList.contains("leaflet-tile-loaded"), px: [...c.getContext("2d").getImageData(128, 128, 1, 1).data].join() }));
+      const summer = () => [...document.querySelectorAll(".leaflet-tile-pane div.leaflet-tile.leaflet-tile-loaded")].filter((d) => d.querySelector("img")).length;
+      window.tfSetBasemap("topo", false); await wait(400);
+      let own; const held = new Promise((ok) => { own = ok; });
+      window.tfWinterTile = () => held.then(() => col("#ff0000"));
+      window.tfWinterSoon = () => col("#0000ff");
+      window.tfSetBasemap("winter", false); await wait(1200);
+      const far = squares(); own(); await wait(600);
+      const sharp = squares();
+      window.tfSetBasemap("topo", false); await wait(400);
+      window.tfWinterTile = () => new Promise(() => {}); window.tfWinterSoon = () => new Promise(() => {});
+      window.tfSetBasemap("winter", false); await wait(3500);
+      return { far, sharp, alone: summer() };
+    });
+    if (!slow.far.length || slow.far.some((s) => !s.on || s.px !== "0,0,255,255")) problems.push(`with its own photo late, a winter square doesn't show the far-view winter photo (${JSON.stringify(slow.far.slice(0, 3))})`);
+    if (!slow.sharp.length || slow.sharp.some((s) => s.px !== "255,0,0,255")) problems.push(`a winter square keeps the far-view photo once its own came (${JSON.stringify(slow.sharp.slice(0, 3))})`);
+    if (slow.alone) problems.push(`${slow.alone} summer squares showed by themselves 3.5 s in, their winter photos still coming`);
   } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }
   await p.ctx.close().catch(() => {});
   results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: !problems.length, note: problems.join(" · "), shot: "" });
@@ -8856,6 +8915,115 @@ async function japanDayCheck() {
   results.push({ sport: "ski", step, ok: !note, note, shot: "" });
   console.log(`${note ? "✗" : "✓"} ${step}${note ? "\n    " + note : ""}`);
 }
+// Fishing, Hunting, Hiking and Adventure moto keep their last forecast too (Japan trip rehearsal T8, 2026-12-23: with no signal Fishing
+// said "Getting the weather…" for good, Hunting "check the connection" and Hiking's line went away, though each had read
+// the forecast an hour before). Three hours later with no signal, each shows it with the time it was read, "now" is that
+// hour's own numbers (never 0° for a number the kept one lacks), and with a signal again the new one takes its place.
+async function keptSportsCheck() {
+  const step = "Fishing, Hunting, Hiking and Adventure moto: the last forecast shows with no signal, with the time it was read";
+  const p = await phone(PHONE), { page } = p, bad = [];
+  try {
+    await p.ctx.clearPermissions();   // no location: Hunting stays at the map's centre
+    let off = false;
+    // As the real service: the three models have no top-centimetre soil, only the one-model call does (kept with the rest).
+    const noSoil = (j) => JSON.stringify(JSON.parse(j), (k, v) => (/^soil_moisture_0_to_1cm_/.test(k) ? v.map(() => null) : v));
+    await page.route(/\/data\/wx\/blend\//, (r) => r.fulfill({ status: 404, body: "" }));   // the day's real wind would change the stand-in's numbers
+    await page.route(/marine-api\.open-meteo\.com/, () => {});   // never answers: the kept forecast doesn't wait for the sea (review 2026-12-23)
+    await page.route(/\/api\.open-meteo\.com\/v1\/forecast/, (r) => (off ? r.abort() : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: noSoil(wxThreeModels(r.request().url())) })));
+    await p.ctx.addInitScript(() => { try { if (!localStorage.getItem("tf:sport")) localStorage.setItem("tf:sport", JSON.stringify("hike")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {}
+      const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 60000 && /hike/.test(localStorage.getItem("tf:sport")) ? 400 : ms, ...a); });
+    const open = async (sport, id, want) => {
+      await page.evaluate((s) => localStorage.setItem("tf:sport", JSON.stringify(s)), sport).catch(() => {});
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfWx && window.tfLeaflet, null, { timeout: 30_000 });
+      await page.evaluate(() => { window.tfLeaflet.setView([49.7016, -123.1558], 12, { animate: false }); });
+      return page.waitForFunction(([i, w]) => new RegExp(w, "i").test((document.getElementById(i) || {}).textContent || ""), [id, want], { timeout: 20_000 }).then(() => true, () => false);
+    };
+    const text = (id) => page.evaluate((i) => (document.getElementById(i) || {}).textContent.replace(/\s+/g, " ").trim(), id);
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    for (const [sport, id, want, now] of [["hike", "hkNow", "°C here", /-?\d+°C here/], ["fish", "fsCond", "hPa", /km\/h SW/], ["moto", "mtNow", "Dirt today", /Dirt today: .*°C.*Soil moisture/], ["hunt", "hnCond", "Gusts", /From the SW, 12 km\/h.*24Gusts 70%Cloud0\.7mm now/]]) {
+      off = false;
+      if (!(await open(sport, id, want))) { bad.push(`${sport}: no weather with a signal`); continue; }
+      if (sport === "fish") await page.evaluate(() => window.tfFish.spot(49.7016, -123.1558, "Squamish"));   // near the sea
+      if (sport === "hunt") await page.evaluate(() => { const b = document.getElementById("hnCentre"); if (b) b.click(); });   // the map's centre, so a move asks for its weather
+      await wait(1500);
+      off = true;
+      // "3 hours later": the same page, its clock moved on, asked again as when the map moves a little.
+      await page.evaluate(() => { const d = Date.now; Date.now = () => d() + 3 * 3600000; if (document.getElementById("sport").value === "fish") { window.tfFish.spot(49.7116, -123.1558, "Squamish"); return; } const c = window.tfLeaflet.getCenter(); window.tfLeaflet.setView([c.lat + 0.012, c.lng], 12, { animate: false }); });
+      const kept = await page.waitForFunction((i) => /saved forecast,? read/i.test((document.getElementById(i) || {}).textContent || ""), id, { timeout: 8000 }).then(() => true, () => false), t = await text(id);
+      if (!kept) { bad.push(`${sport} with no signal: "${t.slice(0, 110)}"`); continue; }
+      if (!now.test(t) || /undefined|NaN|null/.test(t)) bad.push(`${sport}'s kept "now": "${t.slice(0, 200)}"`);
+      if (/less certain:.*(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun)(, \w+){2}.*Next 12 hours/.test(t)) bad.push(`${sport}: the models' disagreements name days past its 12 hours`);
+      if (/as of/i.test(t)) bad.push(`${sport}: a kept forecast says "as of" its hour, as if just read`);
+      off = false;
+      // The map left still. Hiking: no "online" comes on a weak signal, it asks again after a minute (0.4 s here).
+      if (sport !== "hike") await page.evaluate(() => { dispatchEvent(new Event("online")); });
+      await page.waitForFunction((i) => { const x = document.getElementById(i).textContent; return x && !/saved forecast/i.test(x); }, id, { timeout: 8000 }).catch(() => bad.push(`${sport}: with a signal again the kept forecast stays`));
+    }
+  } catch (e) { bad.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await p.ctx.close(); }
+  const note = bad.join(" · ");
+  results.push({ sport: "hike", step, ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} ${step}${note ? "\n    " + note : ""}`);
+}
+// MTB keeps its trail weather and loam too (2026-12-24, after the Japan trip rehearsal): opened again with no signal, a
+// trail card said "Couldn't load the weather" and its loam was a dash, though the phone had read both that morning. The
+// app opened again 3 hours, then 30 hours later with no signal: both show with the time they were read, today first, and
+// the new reading takes their place once there is a signal.
+// snowy: Environment Canada's snow analysis reads 20 cm there and the weather model none; both stay with the kept forecast.
+async function keptMtbCheck(snowy) {
+  const step = snowy ? "MTB: Environment Canada's snow stays on a trail card with no signal" : "MTB: a trail card's weather and loam show with no signal, with the time they were read";
+  const p = await phone(PHONE), { page } = p, bad = [], LL = [57.12, -126.95];
+  try {
+    let off = false;
+    const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: typeof body === "string" ? body : JSON.stringify(body) });
+    await page.route(/\/api\.open-meteo\.com\/v1\/forecast/, (r) => (off ? r.abort() : json(r, wxThreeModels(r.request().url()))));
+    await page.route(/geo\.weather\.gc\.ca/, (r) => (off || !snowy ? r.abort() : r.fulfill({ contentType: "text/plain", headers: { "access-control-allow-origin": "*" },
+      body: `ncols 2\nnrows 2\nxllcorner -127\nyllcorner 57\ncellsize 0.25\nnodata_value -9999\n0.2 0.2\n0.2 0.2\n` })));
+    await page.route(/api\.openstreetmap\.org\/api\/0\.6\/way\/\d+\/full\.json/, (r) => json(r, { elements: [{ type: "node", id: 1, lat: LL[0], lon: LL[1] }, { type: "node", id: 2, lat: LL[0] + 0.005, lon: LL[1] + 0.01 },
+      { type: "way", id: 990000003, nodes: [1, 2], tags: { highway: "path", name: "Test Kept", mtb: "designated" } }] }));
+    await p.ctx.addInitScript(() => {
+      try { localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {}
+      const D = Date, h = +localStorage.getItem("zzHours") || 0;
+      if (h) window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + h * 36e5); } static now() { return D.now() + h * 36e5; } };
+    });
+    const open = async (h) => {
+      await page.evaluate((x) => localStorage.setItem("zzHours", String(x)), h).catch(() => {});
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfOpenWay && window.tfWx && window.tfLoamAt, null, { timeout: 30_000 });
+      const t0 = Date.now();
+      await page.evaluate((c) => { window.tfOpenWay(990000003, window.L.latLng(c[0], c[1])); }, LL);
+      await page.waitForFunction(() => { const w = document.getElementById("wx"); return w && !/Loading weather/.test(w.textContent); }, null, { timeout: 15_000 });
+      return Date.now() - t0;
+    };
+    const read = () => page.evaluate(async (c) => ({ wx: document.getElementById("wx").innerText.replace(/\s+/g, " "), top: ["fLoam", "fLoamL"].map((i) => (document.getElementById(i) || {}).innerText || "").join(" ").trim(), rows: document.querySelectorAll("#wx .wx-days tbody tr").length,
+      v: (await window.tfLoamAt([c]))[0], asOf: !!window.tfLoamAsOf([c])[0], kept: window.tfLoamKept([c])[0], src: window.tfSnowSrcAt([c])[0], cm: (await window.tfSnowAt([c]))[0] }), LL);
+    await open(0);
+    await wait(4500);   // the loam list is written 2 s after it is read
+    const first = await read();
+    if (first.v == null || /Saved forecast/.test(first.wx)) bad.push(`with a signal: loam ${first.v}, "${first.wx.slice(0, 80)}"`);
+    off = true;
+    // 3.1: opened again just after a failed read, which must not make the kept reading look new (code review 2026-12-24).
+    for (const h of snowy ? [3] : [3, 3.1, 30]) {
+      await open(h);
+      await wait(2600);
+      const r = await read();
+      if (!/Saved forecast, read \w+ \d+/.test(r.wx) || !/-?\d+°C/.test(r.wx) || /NaN|undefined|null/.test(r.wx)) bad.push(`${h} h later with no signal: "${r.wx.slice(0, 110)}"`);
+      if (!/\d|Snow/.test(r.top)) bad.push(`${h} h later the card's top row has no loam ("${r.top}")`);
+      if (r.v == null || !r.asOf) bad.push(`${h} h later the lists have ${r.v == null ? "no loam" : "a loam reading with no time"}`);
+      if (snowy && (!/Snow/.test(r.top) || !/under snow: about 20 cm[^.]*Environment Canada/.test(r.wx) || r.src !== "ec" || r.cm !== 20)) bad.push(`the snow read with a signal is gone: top "${r.top}", lists ${r.cm} cm from ${r.src}, "${(r.wx.match(/[^.]*snow[^.]*/i) || [""])[0].slice(0, 120)}"`);
+      if (!r.kept) bad.push(`${h} h later loam alerts would take the kept reading as news`);
+      if (!/^.*Day Sky High \/ low Rain Loam Today /i.test(r.wx)) bad.push(`${h} h later the days don't start today`);
+    }
+    off = false;
+    await page.evaluate(() => { dispatchEvent(new Event("online")); });
+    await page.waitForFunction(() => /read at/.test(document.getElementById("wx").textContent) && !/Saved forecast/.test(document.getElementById("wx").textContent), null, { timeout: 10_000 }).catch(() => bad.push("with a signal again the kept weather stays"));
+  } catch (e) { bad.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await p.ctx.close(); }
+  const note = bad.join(" · ");
+  results.push({ sport: "mtb", step, ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} ${step}${note ? "\n    " + note : ""}`);
+}
 // A chip with a line icon and words on native 3D (alex 2026-12-13, iPhone native 3D over Whistler: "Peak to Peak look
 // weird"): a resort's slackcountry chip ("⛷ Whistler Blackcomb · 25 lines", its skier emoji drawn as a line icon) went to
 // the phone as an empty pink oval as wide as the chip, with only the skier in it (native-pins.js look() kept the icon and
@@ -9543,6 +9711,9 @@ await pinsBackOnCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 if (SPORTS.includes("ski")) await japanDayCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await keptMtbCheck().catch((e) => results.push({ sport: "mtb", step: "MTB: a trail card's weather and loam show with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await keptMtbCheck(true).catch((e) => results.push({ sport: "mtb", step: "MTB: Environment Canada's snow stays on a trail card with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await keptSportsCheck().catch((e) => results.push({ sport: "hike", step: "Fishing, Hunting, Hiking and Adventure moto: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck("fish").catch((e) => results.push({ sport: "app", step: "iPhone app: Fishing's pins never cover each other or sit under Key on native 3D's tilted map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
@@ -10518,8 +10689,10 @@ function wxThreeModels(url) {
     const o = { latitude: lat, longitude: lon, utc_offset_seconds: off, timezone: "America/Vancouver", timezone_abbreviation: "GMT-7", elevation: 700 };
     const names = (k) => (q(k) || "").split(",").filter(Boolean), keys = (v) => models.map((m, i) => [m ? `${v}_${m}` : v, i]);
     if (q("current")) { o.current = { time: iso(Math.floor(now / 9e5) * 9e5, 1), interval: 900 }; for (const v of names("current")) for (const [k, i] of keys(v)) o.current[k] = val(v, 0, i); }
-    for (const [part, n, step] of [["hourly", (fd + pd) * 24, 36e5], ["daily", fd + pd, 864e5]]) if (q(part)) {
-      o[part] = { time: Array.from({ length: n }, (_, i) => iso(day0 + i * step, part === "hourly")) };
+    const fh = +(q("forecast_hours") || 0);   // that many hours from this one, as the real service
+    for (const [part, n, step] of [["hourly", fh || (fd + pd) * 24, 36e5], ["daily", fd + pd, 864e5]]) if (q(part)) {
+      const from = fh && part === "hourly" ? Math.floor(now / 36e5) * 36e5 : day0;
+      o[part] = { time: Array.from({ length: n }, (_, i) => iso(from + i * step, part === "hourly")) };
       for (const v of names(part)) for (const [k, i] of keys(v)) o[part][k] = Array.from({ length: n }, (_, j) => val(v, j, i));
     }
     return o;

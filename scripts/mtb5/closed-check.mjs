@@ -264,7 +264,7 @@ export async function pass5ClosedCheck(h) {
       for (let i = 0; i < 60 && !/prime/.test(txt(".td-loam")); i++) await sleep(100);
       out.loam2 = txt(".td-loam"); out.frozen2 = txt(".td-frozen"); out.reads = n;
       // B14 and B4, snow: one trail under 12 cm, from the file both times.
-      n = 0; W.tfLoamAt = async (pts) => { n++; return pts.map(() => 50); }; W.tfSnowAt = async (pts) => pts.map(() => 12); W.tfFrostAt = async (pts) => pts.map(() => 0); W.tfLoamAsOf = (pts) => pts.map(() => fileAt);
+      n = 0; W.tfLoamAt = async (pts) => { n++; return pts.map(() => 50); }; W.tfSnowAt = async (pts) => pts.map(() => 12); W.tfFrostAt = async (pts) => pts.map(() => 0); W.tfLoamAsOf = W.tfSnowAsOf = (pts) => pts.map(() => fileAt);
       W.tfTodayOpen();
       for (let i = 0; i < 80 && !/snow/.test(txt(".td-snow")); i++) await sleep(100);
       await sleep(300);

@@ -411,6 +411,8 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   ok(big.a.size === undefined && big.a.min === 8 && big.a.max === 16, "avalanche pictures stay as they are");
   ok(old.c.size === undefined && old.c.min === 11 && old.c.max === 16 && old.drawn.join() === "12/5/7@0,0", "older app builds get the lines as before");
   ok(big.posts.includes("T|2|!") && old.posts.includes("T|2|!"), "one that couldn't be painted is asked again");
+  const R = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8"), sw = R("ios-app/plugins/TrailMap/ios/Sources/TrailMap/NativeGround.swift"), ja = R("android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/NativeGround.java");
+  ok(/\.tileSize: it\.size/.test(sw) && /"s": big \? 512 : 256/.test(sw) && /set, it\.size\)/.test(ja) && /o\.put\("s", side\)/.test(ja), "iPhone and Android ask for a 512 square as one");
 }
 
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");

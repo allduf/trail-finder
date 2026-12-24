@@ -161,8 +161,20 @@ public class TrailMapPlugin extends Plugin {
             // Closed while it waited (the page's own close, "notDrawn"): answered at once, with nothing opened (fromScreen).
             answer = s;
             answerNow = () -> show.accept(false);
-            if (under && flat) s.postDelayed(() -> show.accept(false), 15000);
-            else {
+            if (under && flat) {
+                s.postDelayed(() -> show.accept(false), 15000);
+                // Shown as soon as the ground covers the screen (flatIn), not once the very last picture is in, as TrailMapPlugin.swift
+                // (alex 2026-12-23: 67 pictures ready in about a second, 7.7 s waiting for one more from a slow network).
+                // Nearly all of the pictures asked for in, or half of them after 2 s: the rest sharpens as it comes.
+                long opened = android.os.SystemClock.elapsedRealtime();
+                s.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (shown[0] || s.isLeft()) return;
+                        if (s.flatIn(android.os.SystemClock.elapsedRealtime() - opened < 2000 ? 0.9 : 0.5)) show.accept(true);
+                        else s.postDelayed(this, 100);
+                    }
+                }, 400);
+            } else {
                 long limit = android.os.SystemClock.elapsedRealtime() + (under && NetworkKind.now(getContext()).optBoolean("online", true) ? 8500 : 2500);   // no signal: nothing more comes. 8.5 s: after "notDrawn" (8 s, below)
                 s.postDelayed(new Runnable() {
                     @Override public void run() {

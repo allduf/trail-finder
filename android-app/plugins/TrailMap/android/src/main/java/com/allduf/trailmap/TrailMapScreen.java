@@ -116,7 +116,7 @@ final class TrailMapScreen extends FrameLayout {
     private int picked = -1;
     private LatLng pickedAt = new LatLng(0, 0);
     private String pickedFeature;
-    private boolean left = false, tilted = false, located = false;
+    private boolean left = false, tilted = false, located = false, wantMe = false;
     // Fresh Winter photo lists unlike the kept ones drawn at start: Winter's style again (WinterTiles.onChanged).
     private final Runnable listsChanged = () -> { if (!left && map != null && "winter".equals(base)) setStyle("winter"); };
     // ---------- under the page (alex 2026-11-22: "i want to keep the same interface for both i never want the map to
@@ -366,6 +366,10 @@ final class TrailMapScreen extends FrameLayout {
         activity.getApplicationContext().registerComponentCallbacks(memory);
         mapView.addOnTileActionListener((op, x, y, z, wrap, oz, sourceId) -> {
             timing.tile(op);
+            if (PHOTO_SOURCES.contains(sourceId) || "names".equals(sourceId) || "far".equals(sourceId)) {
+                String t = sourceId + "/" + z + "/" + x + "/" + y;
+                MAIN.post(() -> count(t, op));
+            }
             Integer part = op == TileOperation.EndParse ? GROUND_PARTS.get(sourceId) : null;
             if (part != null) MAIN.post(() -> { if (!"names".equals(sourceId) || !("winter".equals(base) || "sat".equals(base))) ground += part; });
             if (!PHOTO_SOURCES.contains(sourceId)) return;
@@ -432,6 +436,7 @@ final class TrailMapScreen extends FrameLayout {
         map.addOnCameraMoveStartedListener((reason) -> {
             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                 if (!fingerMoving && !left) events.send("fingers", new JSObject());
+                wantMe = false;   // moved by hand: a My location still waiting no longer pulls the map back
                 fingerMoving = true; fingerMovedAt = android.os.SystemClock.uptimeMillis();
             }
         });
@@ -459,6 +464,52 @@ final class TrailMapScreen extends FrameLayout {
     static { GROUND_PARTS.put("far", 4); GROUND_PARTS.put("names", 4); for (String k : new String[] { "wide", "esri", "sat", "osm", "topo" }) GROUND_PARTS.put(k, 1); }
     private int ground = 0;
     boolean groundIn() { return ground >= 4 && framesDrawn > 0 && styleOk(); }   // (not Satellite standing in for Winter)
+    // The one map seen from above (TrailMapPlugin.open) shows once pictures with no see-through parts cover the whole screen,
+    // and at least this share of all the pictures asked for has come or failed. In Winter the green summer photo ("esri",
+    // "far") doesn't cover: only the far-view winter photo does, or, where there is none (Japan), the summer photo once
+    // nearly every winter photo asked for has come (one see-through for "none here" counts, a failed one doesn't).
+    private final java.util.Set<String> asked = new java.util.HashSet<>(), came = new java.util.HashSet<>(), failed = new java.util.HashSet<>();   // "source/z/x/y"
+    private void count(String k, TileOperation op) {
+        if (onReady == null) return;   // shown already
+        if (op == TileOperation.RequestedFromCache || op == TileOperation.RequestedFromNetwork) asked.add(k);
+        else if (op == TileOperation.EndParse) { came.add(k); failed.remove(k); }
+        else if (op == TileOperation.Error) failed.add(k);
+        else if (op == TileOperation.Cancelled && !came.contains(k)) { asked.remove(k); failed.remove(k); }
+    }
+    private void countAgain() { ground = 0; asked.clear(); came.clear(); failed.clear(); }
+    private boolean covered(String... sources) {
+        float w = mapView.getWidth(), h = mapView.getHeight();
+        if (w <= 0 || h <= 0) return false;
+        for (int i = 0; i < 5; i++) for (int j = 0; j < 7; j++) {
+            LatLng c = map.getProjection().fromScreenLocation(new PointF(w * (i + 0.05f) / 4.1f, h * (j + 0.05f) / 6.1f));
+            double u = (c.getLongitude() + 180) / 360, s = Math.sin(Math.toRadians(c.getLatitude())), v = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
+            boolean hit = false;
+            for (int z = 0; z <= 22 && !hit; z++) {
+                double n = 1 << z;
+                String at = "/" + z + "/" + (int) Math.floor((u - Math.floor(u)) * n) + "/" + (int) Math.floor(v * n);
+                for (String k : sources) if (came.contains(k + at)) { hit = true; break; }
+            }
+            if (!hit) return false;
+        }
+        return true;
+    }
+    boolean flatIn(double share) {
+        if (map == null || framesDrawn <= 0 || !styleOk() || noPhoto() || asked.isEmpty()) return false;
+        int done = 0, snow = 0, snowIn = 0;
+        boolean wideToCome = false, pictures = false;
+        for (String k : asked) {
+            if (came.contains(k) || failed.contains(k)) done++;
+            else if (k.startsWith("wide/")) wideToCome = true;
+            if (k.startsWith(base + "/")) pictures = true;
+            if (k.startsWith("winter/") || k.startsWith("sharp")) { snow++; if (came.contains(k)) snowIn++; }
+        }
+        if (done < share * asked.size()) return false;
+        if ("sat".equals(base)) return covered("far", "sat");
+        // The drawn Map and Topo; or their pictures, when those are asked for (nothing much shows under them).
+        if (!"winter".equals(base)) return covered(pictures ? base : "names");
+        // The summer photo is needed too: past the border a far-view square with no photo comes see-through.
+        return covered("far", "esri") && (covered("wide") || (!wideToCome && snowIn >= 0.95 * snow));
+    }
     private int photoRetries = 0;
     private boolean photoRetrying = false;
 
@@ -483,7 +534,7 @@ final class TrailMapScreen extends FrameLayout {
         // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
         if (!winterWait) { styleAsking = false; timing.mark("style"); }
         photos.clear();   // the photos' news from here on are this style's
-        ground = 0;
+        countAgain();
         dashLayers.clear();
         style.addSource(new GeoJsonSource("tf-lines", lines));
         style.addSource(new GeoJsonSource("tf-dots", dots));
@@ -523,6 +574,7 @@ final class TrailMapScreen extends FrameLayout {
         addDashLayers(style);
         for (NativeLayer f : features) { try { f.added(style, this); } catch (Exception ignored) {} }
         showMe(style);
+        followWanted();
     }
     // 3D opens flat where the flat map was, then tilts in (as the web 3D map does), once it shows (TrailMapPlugin.open).
     void tiltIn() {
@@ -941,9 +993,20 @@ final class TrailMapScreen extends FrameLayout {
         if (map == null) return;
         Style style = map.getStyle();
         if (!located && style != null && style.isFullyLoaded()) showMe(style);
+        wantMe = !located;
         if (!located) return;
         LocationComponent lc = map.getLocationComponent();
         lc.setCameraMode(lc.getCameraMode() == CameraMode.NONE ? CameraMode.TRACKING : CameraMode.NONE);
+    }
+    // My location tapped before the location was allowed, or before the map was ready: follows you once it can, unless the
+    // map was moved since (wantMe).
+    private void followWanted() {
+        if (!wantMe || map == null) return;
+        Style style = map.getStyle();
+        if (!located && style != null && style.isFullyLoaded()) showMe(style);
+        if (!located) return;
+        wantMe = false;
+        map.getLocationComponent().setCameraMode(CameraMode.TRACKING);
     }
     // A tool follows you: "heading" turns the map with you, "follow" keeps you in the middle, anything else stops.
     void followUser(String how) {
@@ -957,6 +1020,7 @@ final class TrailMapScreen extends FrameLayout {
         } catch (Exception ignored) {}
     }
     void stopFollowingMe() {
+        wantMe = false;
         if (located && map != null) { try { map.getLocationComponent().setCameraMode(CameraMode.NONE); } catch (Exception ignored) {} }
     }
 
@@ -1059,11 +1123,12 @@ final class TrailMapScreen extends FrameLayout {
                 // Not shown yet (open() waits for ground), or not tilted in yet: straight there. Ground is counted again if
                 // that's another place, or much further out.
                 if (onReady != null && (cam.getDouble("zoom") < now.zoom - 1
-                    || !map.getProjection().getVisibleRegion().latLngBounds.contains(new LatLng(cam.getDouble("lat"), cam.getDouble("lon"))))) ground = 0;
+                    || !map.getProjection().getVisibleRegion().latLngBounds.contains(new LatLng(cam.getDouble("lat"), cam.getDouble("lon"))))) countAgain();
                 if (onReady != null || !tilted) map.moveCamera(CameraUpdateFactory.newCameraPosition(c.build()));
                 else map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600);
             }
             if (o.optBoolean("me") && map != null && !left) locate();   // the page's My location: follow you   // the page's My location: follow you
+            if (o.optBoolean("meAllowed") && !left) followWanted();   // allowed just now, from that same tap: follow too
             if (o.optBoolean("back") && !left) { if (cardShown()) hideCard(); else leave(false, false, null); }   // Back
         } catch (Exception ignored) {}
     }
