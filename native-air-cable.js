@@ -41,6 +41,7 @@
   // than Whistler Blackcomb's 26 lifts (174 KB), where lifts on or off made no difference on a real iPhone 16 Pro
   // (2026-12-23). The lifts nearest the middle of the view go first; the farthest keep their flat line.
   const CAP = 180e3;
+  const STEP = 3;
   function data() {
     if (!(N.has && N.has("aircable"))) return null;   // an older build: the blocks (native-air-lifts.js) instead
     const lifts = [], was = drawnIds, ids = [];
@@ -54,14 +55,19 @@
     for (const { id, c, a } of order) {
       const pts = a.g.map((q, i) => [q[1], q[0], a.hp[i], a.up[i]]);
       // a tower from the ground the phones draw up to the cable over it (the nearest point of the cable)
-      const t = [];
+      const t = [], keep = new Set([0, pts.length - 1]);
       for (const q of a.t || []) {
         let best = 0, bd = Infinity;
         for (let i = 0; i < pts.length; i++) { const d = Math.abs(pts[i][0] - q[0]) + Math.abs(pts[i][1] - q[1]); if (d < bd) { bd = d; best = i; } }
         const foot = q[4] == null ? q[3] : q[4];
         if (pts[best][2] > foot) t.push(r6(q[0]), r6(q[1]), r1(foot), r1(pts[best][2]));
+        keep.add(best);
       }
-      const one = { c, kd: a.kd || "chair", p: pts.flatMap((q) => [r6(q[0]), r6(q[1]), r1(q[2]), r1(q[3])]), t, s: chairs(pts, a.ev) };
+      // The cable every STEP points (about every 30 m: its sag between two towers is a smooth curve), always with the
+      // stations and the point at each tower: a third of the points for the phone to draw each frame (2026-12-24, the
+      // iPhone simulator at Happo One: about 26 frames a second with lifts in the air, 30 without).
+      const line = pts.filter((q, i) => i % STEP === 0 || keep.has(i));
+      const one = { c, kd: a.kd || "chair", p: line.flatMap((q) => [r6(q[0]), r6(q[1]), r1(q[2]), r1(q[3])]), t, s: chairs(pts, a.ev) };
       const n = JSON.stringify(one).length;
       if (size + n > CAP) { if (lifts.length) break; continue; }   // (nearest first: no far lift in the air while a nearer one is flat)
       size += n;
