@@ -8968,19 +8968,21 @@ async function keptMtbCheck() {
       return Date.now() - t0;
     };
     const read = () => page.evaluate(async (c) => ({ wx: document.getElementById("wx").innerText.replace(/\s+/g, " "), top: ["fLoam", "fLoamL"].map((i) => (document.getElementById(i) || {}).innerText || "").join(" ").trim(), rows: document.querySelectorAll("#wx .wx-days tbody tr").length,
-      v: (await window.tfLoamAt([c]))[0], asOf: !!window.tfLoamAsOf([c])[0] }), LL);
+      v: (await window.tfLoamAt([c]))[0], asOf: !!window.tfLoamAsOf([c])[0], kept: window.tfLoamKept([c])[0] }), LL);
     await open(0);
     await wait(4500);   // the loam list is written 2 s after it is read
     const first = await read();
     if (first.v == null || /Saved forecast/.test(first.wx)) bad.push(`with a signal: loam ${first.v}, "${first.wx.slice(0, 80)}"`);
     off = true;
-    for (const h of [3, 30]) {
+    // 3.1: opened again just after a failed read, which must not make the kept reading look new (code review 2026-12-24).
+    for (const h of [3, 3.1, 30]) {
       await open(h);
-      await wait(1500);
+      await wait(2600);
       const r = await read();
       if (!/Saved forecast, read \w+ \d+/.test(r.wx) || !/-?\d+°C/.test(r.wx) || /NaN|undefined|null/.test(r.wx)) bad.push(`${h} h later with no signal: "${r.wx.slice(0, 110)}"`);
       if (!/\d|Snow/.test(r.top)) bad.push(`${h} h later the card's top row has no loam ("${r.top}")`);
       if (r.v == null || !r.asOf) bad.push(`${h} h later the lists have ${r.v == null ? "no loam" : "a loam reading with no time"}`);
+      if (!r.kept) bad.push(`${h} h later loam alerts would take the kept reading as news`);
       if (!/^.*Day Sky High \/ low Rain Loam Today /i.test(r.wx)) bad.push(`${h} h later the days don't start today`);
     }
     off = false;

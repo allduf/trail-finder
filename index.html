@@ -4977,17 +4977,19 @@ out body;`;
   // time shown to riders (a ready-made file's reading: file). Code review 2026-12-18.
   try {
     Object.entries(JSON.parse(localStorage.getItem(LOAM_STORE) || "{}") || {})
-      .forEach(([k, [at, lmi, today, days, snow, frost, el, got]]) => { 
-        const c = { at, got: got > 0 ? got : undefined, lmi, today, days, el: Number.isFinite(el) ? el : null, snow: snow == null ? null : snow, frost: frost == null ? null : frost };
-        if (Date.now() - at < WX_FRESH_MS) { loamCells.set(k, c); return; }
+      .forEach(([k, [at, lmi, today, days, snow, frost, el, got, off]]) => { 
+        const c = { at, got: got > 0 ? got : undefined, off, lmi, today, days, el: Number.isFinite(el) ? el : null, snow: snow == null ? null : snow, frost: frost == null ? null : frost };
+        // By when it was read: a failed refresh moves at (loamFail).
+        if (Date.now() - at < WX_FRESH_MS && !(Date.now() - got > WX_FRESH_MS)) { loamCells.set(k, c); return; }
         if (!(Date.now() - got < LOAM_KEEP_MS)) return;
-        const d0 = new Date(), now = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, "0")}-${String(d0.getDate()).padStart(2, "0")}`;
+        // Today where the trail is: a phone in Japan is a day ahead of BC.
+        const d0 = new Date(), now = Number.isFinite(off) ? new Date(Date.now() + off * 1000).toISOString().slice(0, 10) : `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, "0")}-${String(d0.getDate()).padStart(2, "0")}`;
         if (now > today) {
           const x = (days || []).find((y) => y.d === now);
           if (!x) return;
           Object.assign(c, { lmi: x.v, snow: x.s == null ? null : x.s, frost: x.f == null ? null : x.f, today: now, days: days.filter((y) => y.d > now) });
         }
-        loamCells.set(k, { ...c, at: 0, file: got, kept: true });
+        loamCells.set(k, { ...c, at: Date.now() - at < WX_FRESH_MS ? at : 0, file: got, kept: true });
       });
   } catch {}
   let loamSaveT = 0;
@@ -4997,7 +4999,7 @@ out body;`;
       const o = {};
       const when = (c) => c.file || c.got || 0;
       [...loamCells].filter(([, c]) => c.lmi !== null && (Date.now() - c.at < WX_FRESH_MS || Date.now() - when(c) < LOAM_KEEP_MS)).sort((a, b) => when(b[1]) - when(a[1])).slice(0, LOAM_KEEP_MAX)
-        .forEach(([k, c]) => { o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost, c.el, when(c)]; });
+        .forEach(([k, c]) => { o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost, c.el, when(c), c.off]; });
       try { localStorage.setItem(LOAM_STORE, JSON.stringify(o)); } catch {}
     }, 2000);
   };
@@ -5316,7 +5318,7 @@ out body;`;
           let j = w.hourly.time.findIndex((x) => x > w.current.time) - 1;
           if (j < 0) j = w.hourly.time.length - 1;
           const today = w.current.time.slice(0, 10);
-          loamCells.set(chunk[k], { at: Date.now(), got: Date.now(), lmi: lmiAt(w.hourly, j, chunk[k]), today, days: lmiDays(w.hourly, today, chunk[k], fzOf(chunk[k]), w.elevation, j), snow: snowAt(w.hourly, j, chunk[k]), frost: frostAt(w.hourly, j, fzOf(chunk[k]), w.elevation),
+          loamCells.set(chunk[k], { at: Date.now(), got: Date.now(), off: w.utc_offset_seconds, lmi: lmiAt(w.hourly, j, chunk[k]), today, days: lmiDays(w.hourly, today, chunk[k], fzOf(chunk[k]), w.elevation, j), snow: snowAt(w.hourly, j, chunk[k]), frost: frostAt(w.hourly, j, fzOf(chunk[k]), w.elevation),
             fzNow: (() => { const f = fzOf(chunk[k]), x = f && f.t.get(w.hourly.time[j]); return x ? x.m : null; })(), el: w.elevation });
         });
         saveLoamCells();
@@ -5384,6 +5386,8 @@ out body;`;
   // A Loam number still from the ready-made file (data/loam-now.json, up to 26 h old) says when that reading was taken,
   // once it is over an hour old (MTB bug hunt M4, rule 9): live readings replace it, but they can fail on a weak signal.
   const loamFileAt = (k) => { const c = loamCells.get(k); return c && c.file && Date.now() - c.file > 3600e3 ? c.file : null; };
+  // true where the reading is one kept on this device from an earlier visit: loam alerts wait for a new one (notify.js).
+  window.tfLoamKept = (pts) => pts.map((p) => !!(loamCells.get(cellOf({ center: L.latLng(p[0], p[1]) })) || {}).kept);
   window.tfLoamAsOf = (pts) => pts.map((p) => loamFileAt(cellOf({ center: L.latLng(p[0], p[1]) })));
   // A time in the page's language: today's as the hour, an earlier one with its day.
   window.tfAsOf = (ts) => {
@@ -5402,7 +5406,7 @@ out body;`;
   async function loadWeather(t) {
     const box = () => (state.selected === t.id ? $("wx") : null);
     try {
-      if (!t.wx || Date.now() - t.wx.at > WX_FRESH_MS) {
+      if (!t.wx || Date.now() - t.wx.at > WX_FRESH_MS || (t.wx.json.check && t.wx.json.check.saved)) {   // a kept one is asked for again
         const mid = cellOf(t).split(",");          // the same point the lists read, so the numbers match
         {
           const url = `${WX_API}?latitude=${mid[0]}&longitude=${mid[1]}&timezone=auto&past_days=2&forecast_days=4` +
@@ -5441,6 +5445,13 @@ out body;`;
             X.whenLate(json, () => { if (t.wx && t.wx.json === json && state.selected === t.id) { t.wx = null; loadWeather(t); } }, true);
             extras.then(() => { const el = box(); if (el && t.wx && t.wx.json === json) renderWeather(el, json, cellOf(t), t); });
             await Promise.race([loamTuneReady, new Promise((ok) => setTimeout(ok, 300))]);
+            // The lists and the card's top row read the same hour of the same forecast as the box.
+            const key = cellOf(t), was = loamCells.get(key);
+            if (!was || was.file || was.lmi == null || !(was.got > saved.at)) {
+              const h = json.hourly, i = Math.max(0, h.time.findLastIndex((x) => x <= json.current.time)), today = json.current.time.slice(0, 10);
+              loamCells.set(key, { at: 0, file: saved.at, kept: true, off: json.utc_offset_seconds, lmi: lmiAt(h, i, key), today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow: snowAt(h, i, key), frost: frostAt(h, i, fzOf(key), json.elevation), fzNow: null, el: Number.isFinite(json.elevation) ? json.elevation : null });
+              render();
+            }
             const el = box(); if (el) renderWeather(el, json, cellOf(t), t);
             paintFacts(t);
             return;
@@ -5499,7 +5510,7 @@ out body;`;
             const key = cellOf(t), was = loamCells.get(key), lmi = lmiAt(h, i, key), today = json.current.time.slice(0, 10), snow = snowAt(h, i, key), frost = frostAt(h, i, fzOf(key), json.elevation);
             // A fresher reading: the list shows it too. Its height and freeze level stay (bug hunt L2: trail colours split by
             // height and the Today line's freeze phrase changed after a card opened).
-            loamCells.set(key, { at: Date.now(), got: Date.now(), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost,
+            loamCells.set(key, { at: Date.now(), got: Date.now(), off: json.utc_offset_seconds, lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost,
               el: Number.isFinite(json.elevation) ? json.elevation : was && Number.isFinite(was.el) ? was.el : null, fzNow: (() => { const f = fzOf(key), x = f && f.t.get(h.time[i]); return x ? x.m : was ? was.fzNow : null; })() });
             saveLoamCells();
             if (!was || was.lmi !== lmi || was.snow !== snow || was.frost !== frost) render();
@@ -9190,11 +9201,12 @@ out body;`;
       if (staleCells([key]).length) await fetchLoamCells([key]).catch(() => {});
       const c = loamCells.get(key), box = live() && el.querySelector("[data-loam]");
       if (!box || !c) return;
-      if (isSnowy(c.snow)) { box.innerHTML = `<p><b>Snow likely on the ground here</b> <span class="mp-muted">(${snowSrc(key)})</span></p>`; return; }
-      if (isFrozen(c.frost)) { box.innerHTML = `<p><b style="color:${FROZEN_COLOR}">Ground likely frozen here</b> <span class="mp-muted">(Open-Meteo soil temperature at or below 0°C, an estimate: trails differ)</span></p>`; return; }
+      const f = loamFileAt(key), asOf = f ? ` <span class="mp-muted">as of ${esc(window.tfAsOf(f))}</span>` : "";
+      if (isSnowy(c.snow)) { box.innerHTML = `<p><b>Snow likely on the ground here</b> <span class="mp-muted">(${snowSrc(key)})</span>${ecSnowOn(key) ? "" : asOf}</p>`; return; }
+      if (isFrozen(c.frost)) { box.innerHTML = `<p><b style="color:${FROZEN_COLOR}">Ground likely frozen here</b> <span class="mp-muted">(Open-Meteo soil temperature at or below 0°C, an estimate: trails differ)</span>${asOf}</p>`; return; }
       if (c.lmi == null) return;
       const lv = lmiLevel(c.lmi), ride = LMI_RIDE[LMI_LEVELS.indexOf(lv)];
-      box.innerHTML = `<p><b style="color:${ride[0]}">Loam index ${c.lmi}: ${esc(lv[1])}</b>. ${esc(lv[2])}${c.frost === 1 ? ` <span>${esc(FROST_THAW)}</span>` : ""} <span class="mp-muted">Soil moisture around here today from Open-Meteo, tuned by rider reports. An estimate: trails differ.</span></p>`;
+      box.innerHTML = `<p><b style="color:${ride[0]}">Loam index ${c.lmi}: ${esc(lv[1])}</b>. ${esc(lv[2])}${c.frost === 1 ? ` <span>${esc(FROST_THAW)}</span>` : ""} <span class="mp-muted">Soil moisture around here today from Open-Meteo, tuned by rider reports. An estimate: trails differ.</span>${asOf}</p>`;
     })();
     // A rec site's full record replaces the short lines from the nightly file; if the province's record can't be read
     // (no signal, or a rec trail), the short lines come back.

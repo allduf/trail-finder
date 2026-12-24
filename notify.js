@@ -247,6 +247,9 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       if (!ride.length && !region.length) { loamList = []; loamAt = Date.now(); throw null; }
       const pts = ride.map((t) => t.c).concat(region.map((t) => t.c));
       const vals = await window.tfLoamAt(pts);
+      // No signal: a reading kept from an earlier visit (up to 3 days old) is no news.
+      const kept = window.tfLoamKept ? window.tfLoamKept(pts) : [];
+      kept.forEach((k, i) => { if (k) vals[i] = null; });
       // Loam forecast: the first coming day each spot turns prime (same readings, nothing more to download).
       const soon = window.tfLoamSoon ? await window.tfLoamSoon(pts).catch(() => pts.map(() => null)) : pts.map(() => null);
       // Snow on the ground (same readings): the soil under snow can read prime, but it isn't.

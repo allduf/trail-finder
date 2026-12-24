@@ -553,8 +553,9 @@
     if (!(opts && opts.saved)) return readChecked(url, ms);
     freshen();
     if (justRead.has(url)) return JSON.parse(justRead.get(url).j);
-    // read: the card's own way to read it (MTB's trail card: one model, its own error words), any answer with a check.
-    const p = (opts.read ? opts.read() : readChecked(url, ms)).then((j) => { freshen(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); keepLast(url, j); return j; });
+    // read: the card's own way to read it (MTB's trail card: one model, its own error words), any answer with a check. It keeps it itself
+    // (keepLast) once it is whole.
+    const p = (opts.read ? opts.read() : readChecked(url, ms)).then((j) => { freshen(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); if (!opts.read) keepLast(url, j); return j; });
     // The phone's storage is looked in after a second without an answer (it took over a second on a busy one), so the
     // kept forecast is ready at 2.
     let keptP = null;
