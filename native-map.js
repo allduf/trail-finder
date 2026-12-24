@@ -906,7 +906,7 @@
       .then((r) => {
         // The visit's first opens, for the Real iPhone test's report: a new phone's first Skiing map took 17 s (2026-12-24).
         const log = window.tfNativeOpens = window.tfNativeOpens || [];
-        if (log.length < 6) log.push({ asked: Math.round(performance.now() - (Date.now() - askedAt)), ms: Date.now() - askedAt, base, zoom: nativeAt && Math.round(nativeAt.zoom * 10) / 10, drawn: r && r.drawn, times: r && r.times, ...(r && r.diag && { diag: r.diag }) });
+        if (log.length < 6) log.push({ asked: Math.round(performance.now() - (Date.now() - askedAt)), ms: Date.now() - askedAt, base, zoom: nativeAt && Math.round(nativeAt.zoom * 10) / 10, drawn: r && r.drawn, times: r && r.times });
         // An answer for a map closed since (it waited for its drawing, below) or replaced by a newer one: nothing opened.
         // null: no answer to give (no "didn't open" note: the close said what it had to, e.g. Low Power Mode's note).
         if (seq !== openSeq) return null;

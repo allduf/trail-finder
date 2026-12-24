@@ -154,7 +154,9 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                     if drawn == true { s.timing.mark("ready") }
                     r["times"] = s.timing.snapshot()   // where the time went (NativeTiming.swift)
                     #if DEBUG
-                    r["diag"] = OpenDiag.snapshot().merging(["frames": s.framesDrawn, "flat": s.flatState()]) { a, _ in a }
+                    var t = s.timing.snapshot()   // in the times: the page keeps those as they are (native-map.js, tfNativeOpens)
+                    t["diag"] = OpenDiag.snapshot().merging(["frames": s.framesDrawn, "flat": s.flatState()]) { a, _ in a }
+                    r["times"] = t
                     #endif
                     s.openAnswered()
                     call.resolve(r)
