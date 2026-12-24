@@ -84,7 +84,11 @@ final class RealIPhoneTests: XCTestCase {
         // picture). The first sport is a new phone's; the same sport again reads its pictures from the phone.
         r["mapMs"] = num(waitFor("document.documentElement.classList.contains('tf-under')", 20, every: 0.1, answer: "Math.round(performance.now())"))
         // Each try at opening it, with where the time went (native-map.js, tfNativeOpens).
-        if let o = js("JSON.stringify(window.tfNativeOpens||[])"), let a = parse(o) as? [Any], !a.isEmpty { r["opens"] = a }
+        if let o = js("JSON.stringify(window.tfNativeOpens||[])"), let a = parse(o) as? [Any], !a.isEmpty {
+            r["opens"] = a
+            // Nobody answers the iPhone's own location question here: the map must still draw under it (17 s, 2026-12-24).
+            if (a[0] as? [String: Any])?["drawn"] as? Bool == false { problems.append("\(name): the first map wasn't drawn at the first try") }
+        }
         _ = js("""
             (function(){var b=document.querySelector('dialog.tf-terms [data-terms=ok]');if(b)b.click();
             document.querySelectorAll('dialog[open]').forEach(function(d){d.close()});

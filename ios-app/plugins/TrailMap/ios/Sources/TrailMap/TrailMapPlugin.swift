@@ -153,11 +153,6 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                     if let d = drawn { r["drawn"] = d }
                     if drawn == true { s.timing.mark("ready") }
                     r["times"] = s.timing.snapshot()   // where the time went (NativeTiming.swift)
-                    #if DEBUG
-                    var t = s.timing.snapshot()   // in the times: the page keeps those as they are (native-map.js, tfNativeOpens)
-                    t["diag"] = OpenDiag.snapshot().merging(["frames": s.framesDrawn, "flat": s.flatState()]) { a, _ in a }
-                    r["times"] = t
-                    #endif
                     s.openAnswered()
                     call.resolve(r)
                     if drawn != false { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak s] in s?.tiltIn() } }
@@ -170,9 +165,6 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
             s.onReady = { show(true) }
-            #if DEBUG
-            OpenDiag.reset()
-            #endif
             // Closed while it waited (the page's own close, "notDrawn"): answered at once, with nothing opened.
             let onEvent = s.onEvent
             s.onEvent = { name, data in
@@ -351,6 +343,13 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         return false
         #endif
     }
+    static var testQuestion: Bool {   // a question of iOS's own over the opening map (signal.mjs, "question")
+        #if targetEnvironment(simulator)
+        return ProcessInfo.processInfo.environment["TF_TEST_QUESTION"] == "1"
+        #else
+        return false
+        #endif
+    }
     private var listsObs: NSObjectProtocol?   // WinterTiles.changed (fresh photo lists after the kept ones)
     deinit { if let o = listsObs { NotificationCenter.default.removeObserver(o) } }
     private var waitWinter = false   // Skiing's Winter asked for but its lists still coming: not ready on Satellite
@@ -517,6 +516,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         map.setCenter(start, zoomLevel: startZoom, direction: startBearing, animated: false)
         map.showsUserLocation = true
         view.addSubview(map)
+        if TrailMapScreen.testQuestion {
+            DispatchQueue.main.async { NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared) }
+        }
         if TrailMapScreen.testNoDraw {   // the simulator's test only (see lowPower): black over the map, as alex's iPhone showed
             let black = UIView(frame: view.bounds)
             black.backgroundColor = .black
@@ -1053,6 +1055,18 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             for t in [1.0, 3.0] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.seeThrough() } }
         }
     }
+    // A question of iOS's own over the app ("Allow Trail Finder to use your location?" on a new phone's first open): MapLibre
+    // stops drawing until it's answered, and a map that doesn't draw asks for no pictures. The first Skiing map of a real
+    // iPhone stood still half loaded until its 15 s limit, 17 s in all (Real iPhone runs, 2026-12-24). A map still opening
+    // draws on; once the app really leaves the screen MapLibre stops it as before (didEnterBackground). Setting isHidden,
+    // even to what it is, is what starts MapLibre's drawing again. Android's draws on by itself (it stops in onStop only).
+    @objc private func drawOn() {
+        DispatchQueue.main.async { [weak self] in   // after MapLibre's own stop, whichever hears it first
+            guard let s = self, !s.left, s.onReady != nil, UIApplication.shared.applicationState != .background else { return }
+            s.map.isHidden = s.map.isHidden
+            s.map.triggerRepaint()
+        }
+    }
     @objc private func backOnScreen() {
         DispatchQueue.main.async { [weak self] in
             guard let s = self, s.isViewLoaded, !s.left else { return }
@@ -1138,9 +1152,6 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     @objc(mapView:tileDidTriggerAction:x:y:z:wrap:overscaledZ:sourceID:)
     func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int, wrap: Int, overscaledZ: Int, sourceID: String) {
         timing.tile(operation)
-        #if DEBUG
-        OpenDiag.tile(sourceID, "\(z)/\(x)/\(y)", operation)
-        #endif
         if Self.photoSources.contains(sourceID) || sourceID == "names" || sourceID == "far" {
             if Thread.isMainThread { count(sourceID, z, x, y, operation) } else { DispatchQueue.main.async { [weak self] in self?.count(sourceID, z, x, y, operation) } }
         }
@@ -1201,11 +1212,6 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         }
         return true
     }
-    #if DEBUG
-    func flatState() -> String {
-        "style \(styleReady) waitWinter \(waitWinter) noPhoto \(noPhoto) asked \(asked.count) arrived \(asked.intersection(arrived).count) failed \(failed.count) under \(covered(by: ["far", "esri"])) wide \(covered(by: ["wide"])) zoom \((map.zoomLevel * 10).rounded() / 10)"
-    }
-    #endif
     func flatIn(_ share: Double) -> Bool {
         guard framesDrawn > 0, styleReady, !(waitWinter && base == "winter"), !noPhoto, !asked.isEmpty else { return false }
         let done = asked.filter { arrived.contains($0) || failed.contains($0) }.count

@@ -259,9 +259,6 @@ final class GroundTileProtocol: URLProtocol {
     override func startLoading() {
         thread = Thread.current
         if let m = RunLoop.current.currentMode { modes = [m.rawValue] }
-        #if DEBUG
-        OpenDiag.started(request.url?.host == EmptyTile.host ? "none s" : "ground s", modes)
-        #endif
         if request.url?.host == EmptyTile.host { deliver(NSNull()); return }   // "no picture here", answered at once
         let p = (request.url?.path ?? "").split(separator: "/").map(String.init)
         guard p.count == 4, let z = Int(p[1]), let x = Int(p[2]), let y = Int(p[3].replacingOccurrences(of: ".png", with: "")) else {
