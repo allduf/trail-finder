@@ -7616,6 +7616,40 @@ async function appBuild(kind, desk = false) {
           else await back();
         }
       });
+      // Real iPhone 16 Pro, 2026-12-24 (run 51543219440): with the elevation lines on and the map tipped over, their squares to the
+      // horizon took 418 to 609 MB, since none may be bigger than the layer's first zoom (alex 2026-12-22: "make sure no phone
+      // run out of memories"). They go with "min" 0 when the map is close enough to show them, and paint far squares.
+      await check("elevation lines ask for big squares far away, and none on a map zoomed out", async () => {
+        if (!(await ev(() => window.tfNative.isOpen()))) { await tap3d(); await until(() => window.tfNative.isOpen(), null, 20_000).catch(() => {}); }
+        if (!(await ev(() => window.tfNative.isOpen()))) throw new Error("native 3D didn't open");
+        try {
+          const r = await ev(async () => {
+            const t = window.__tm, g = window.tfGround.contours, real = g.paint, asked = [], sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+            const fire = (n, e) => (t.on[n] || []).forEach((f) => f(e)), l0 = (t.layers || []).length;
+            const now = () => { const a = (t.layers || []).filter((y) => y.key === "ground" && String(y.data).startsWith("{")); return a.length ? JSON.parse(a[a.length - 1].data).layers.find((x) => x.id === "contours") || null : null; };
+            g.paint = async (z) => { asked.push(z); return null; };
+            try {
+              fire("moved", { lat: 50.1, lon: -122.95, zoom: 13 });
+              const b = document.getElementById("contourBtn"); if (b.getAttribute("aria-pressed") !== "true") b.click();
+              for (let k = 0; k < 60 && !now(); k++) await sleep(100);
+              const close = now();
+              fire("groundTile", { r: 990001, id: "contours", z: 6, x: 10, y: 22, s: close && close.size }); fire("groundTile", { r: 990002, id: "contours", z: 9, x: 81, y: 173, s: close && close.size });
+              const answers = () => (t.layers || []).slice(l0).filter((y) => /^T\|99000[12]\|/.test(String(y.data))).length;
+              for (let k = 0; k < 50 && answers() < 2; k++) await sleep(100);
+              fire("moved", { lat: 50.1, lon: -122.95, zoom: 6 }); await sleep(300);
+              return { close, asked, answers: answers(), out: now() };
+            } finally { g.paint = real; const b = document.getElementById("contourBtn"); if (b.getAttribute("aria-pressed") === "true") b.click(); fire("moved", { lat: 50.1, lon: -122.95, zoom: 13 }); }
+          });
+          if (!r.close) throw new Error("the elevation lines never went to native 3D");
+          if (r.close.min !== 0) throw new Error(`the elevation lines' squares stop growing at zoom ${r.close.min}: hundreds of MB to the horizon`);
+          if (r.answers !== 2) throw new Error(`${r.answers} of 2 pictures answered`);
+          if (r.asked.some((z) => z < 9) || !r.asked.length) throw new Error(`far squares painted at zooms ${r.asked.join(", ") || "none"}`);
+          if (r.out) throw new Error("the elevation lines go to a map zoomed far out");
+        } finally {
+          if (await ev(() => document.documentElement.classList.contains("tf-under"))) { await tap3d(); await until(() => !document.documentElement.classList.contains("tf-under"), null, 4000).catch(() => {}); }
+          else await back();
+        }
+      });
       await check("the one map draws nothing (Low Power Mode): flat map back with a note", () => notDrawn(["ski", "hike"]));
     } else if (kind === "android") {
       // Testers on Android builds before 293: the web 3D map (from 293 on, native 3D: androidFullCheck). friends.js keeps "tf-admin" for alex's

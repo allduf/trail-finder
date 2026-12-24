@@ -103,11 +103,13 @@ function contourEngine() {
     // 3D: one step wider apart and fainter, since the tilted view packs many tiles toward the horizon.
     "3d": { line: "rgba(255,238,205,.38)", bold: "rgba(255,232,190,.75)", text: "#fff3dc", halo: "rgba(40,25,10,.8)", coarse: true },
   };
+  // Zooms 9 and 10 in native 3D are far ground only, seen across a tipped map: a line every 250 m, bold every 1,000 m.
+  const FAR_ZOOM = 9;
   async function draw(cv, z, x, y, look) {
     const cx = cv.getContext("2d"), S = cv.width / 256, c = LOOK[look];
     cx.clearRect(0, 0, cv.width, cv.height);
-    if (z < MIN_ZOOM) return true;
-    const G = await grid(z, x, y), [every, bold] = step(c.coarse ? z - 1 : z);
+    if (z < (c.coarse ? FAR_ZOOM : MIN_ZOOM)) return true;
+    const G = await grid(z, x, y), [every, bold] = c.coarse && z <= MIN_ZOOM ? [250, 1000] : step(c.coarse ? z - 1 : z);
     const thin = new Path2D(), thick = new Path2D(), best = new Map();
     // Marching squares: for each cell, every line level between its lowest and highest corner.
     for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
@@ -304,7 +306,7 @@ onmessage = async (e) => {
       if (r.bmp && !r.ok) { poor = `${z}/${x}/${y}`; tried = Date.now(); ls(REDO, poor); }
       return r.bmp || null;
     }),
-    on: () => shown(), ver: () => String(ver), min: MIN_ZOOM + 1, max: 16, opacity: 1, z: 400, credit: ATTR.replace(/<[^>]+>/g, ""), keep: true, big: true,   // big: four pictures to a square on builds that can (native-ground.js)
+    on: () => shown(), ver: () => String(ver), min: MIN_ZOOM + 1, far: 9, max: 16, opacity: 1, z: 400, credit: ATTR.replace(/<[^>]+>/g, ""), keep: true, big: true,   // big: four pictures to a square on builds that can; far: bigger squares of simpler lines far away (native-ground.js)
   };
 
   // ---------- the button ----------
