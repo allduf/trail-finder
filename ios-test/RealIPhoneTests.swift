@@ -75,6 +75,9 @@ final class RealIPhoneTests: XCTestCase {
             finish(r, name: name); return
         }
         r["openMs"] = num(ready)
+        // ...and to the phone's own map showing under the page (alex 2026-12-23, iPhone 441: 9 s, waiting for one last
+        // picture). The first sport is a new phone's; the same sport again reads its pictures from the phone.
+        r["mapMs"] = num(waitFor("document.documentElement.classList.contains('tf-under')", 20, every: 0.1, answer: "Math.round(performance.now())"))
         _ = js("""
             (function(){var b=document.querySelector('dialog.tf-terms [data-terms=ok]');if(b)b.click();
             document.querySelectorAll('dialog[open]').forEach(function(d){d.close()});
