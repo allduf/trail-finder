@@ -35,8 +35,10 @@ export async function wxSavedProbe() {
   try { say((await get(short, S)).err, "a forecast whose hours ran out gave its last hour as now"); } finally { Date.now = real; }
   // A weak signal: the kept one within about 2 seconds, then the new one when it comes in.
   await window.__wx("slow");
-  const t0 = performance.now(), weak = await get(url("42.862", "140.690"), S), ms = Math.round(performance.now() - t0);
-  say(weak.check && weak.check.saved && ms < 3000, `weak signal: ${weak.check && weak.check.saved ? "" : "no kept forecast "}after ${ms} ms`);
+  // The app's 2 second wait next to one of our own: a busy test machine runs both late (PR 1486: 3,015 ms, 2026-12-24).
+  const t0 = performance.now(), own = wait(2000).then(() => performance.now() - t0);
+  const weak = await get(url("42.862", "140.690"), S), ms = Math.round(performance.now() - t0), late = Math.max(0, (await own) - 2000);
+  say(weak.check && weak.check.saved && ms - late < 3000, `weak signal: ${weak.check && weak.check.saved ? "" : "no kept forecast "}after ${ms} ms`);
   const came = await new Promise((r) => { if (X.whenLate) X.whenLate(weak, () => r(true)); setTimeout(() => r(false), 6000); });
   say(came, "weak signal: the new forecast came in and the card wasn't told");
   await window.__wx("off");
