@@ -7067,6 +7067,16 @@ async function appBuild(kind, desk = false) {
         await wait(300);
         if ((await ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"me"/.test(x.data)).length)) !== me0 + 1) throw new Error("My location didn't ask the native map to follow");
         if (await ev(() => document.getElementById("locate").classList.contains("on"))) throw new Error("My location lit up again over the native map, where moves don't reach the page");
+        // Location turned off (tough conditions test, 2026-12-23): the native map can't follow, so the page says why; with
+        // location on, no words. The iPhone's map says it's off ("meDenied"). On Android the page asks (the tough
+        // conditions test taps it there), and tells the map once location is allowed: it follows from that same tap.
+        const off = () => ev(() => /Location wasn't shared/.test(document.body.innerText));
+        if (await off()) throw new Error("My location over the native map says location wasn't shared when it is");
+        await ev(() => window.__tm.fire("meDenied", {})); await wait(400);
+        if (!(await off())) throw new Error("My location over the native map says nothing with location turned off");
+        const src = (f) => readFile(new URL("../" + f, import.meta.url), "utf8"), tm = "TrailMap/";
+        if (!/authorizationStatus[\s\S]{0,120}onEvent\?\("meDenied"/.test(await src("ios-app/plugins/" + tm + "ios/Sources/TrailMap/TrailMapPlugin.swift"))) throw new Error("the iPhone's map doesn't say that location is off (TrailMapPlugin.swift)");
+        if (!/optBoolean\("meAllowed"\) && !left\) followWanted\(\)/.test(await src("android-app/plugins/" + tm + "android/src/main/java/com/allduf/trailmap/TrailMapScreen.java"))) throw new Error("Android's map doesn't follow right after location is allowed (TrailMapScreen.java)");
       });
       await check("another style: the page's own flat map, its 3D native under the page", async () => {
         await ev(() => { const s = document.getElementById("basemap"); s.value = "topo"; s.dispatchEvent(new Event("change")); });
@@ -7290,7 +7300,29 @@ async function appBuild(kind, desk = false) {
         if ((await nativeBase()) !== "winter") throw new Error(`back in Skiing the native map is on ${await nativeBase()}, not Winter`);
         await tap3d(); await wait(400);
         await sport("hike"); await check1("Hiking from Skiing's 3D", null);
-        n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
+        // alex's iPhone 2026-12-21 to 23: 9 sport switches and no "Sport switch, phone map drawn" time. Into or out of Skiing
+        // the native map closes and opens again, and nothing timed that. One row a switch, from the tap; none for a map that
+        // opens again with no sport picked.
+        const timed = (go) => ev(() => { window.__sw = []; if (!window.__use0) { window.__use0 = window.tfUse || (() => {}); window.tfUse = (k, w, v) => { if (w === "switch_native" || /^Native times switch/.test(w)) window.__sw.push([w, v]); return window.__use0(k, w, v); }; }
+          window.__tm.answer = { under: true, drawn: true, times: { kind: "open", style: 90, tile: 300, frame: 100, full: 500, cache: 5, net: 1, err: 0 } }; }).then(go);
+        try {
+          await timed(() => 0);
+          n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
+          const sw = await ev(() => window.__sw), rows = sw.filter((x) => x[0] === "switch_native");
+          if (rows.length !== 1 || !(rows[0][1] > 0 && rows[0][1] < 8000)) throw new Error(`Hiking's 3D to Skiing: ${rows.length} "Sport switch, phone map drawn" times (${JSON.stringify(rows)}), not one`);
+          if (!sw.some((x) => /opened again st 90 pic 300 fr 100 all 500 c5 n1 x0/.test(x[0]))) throw new Error(`the switch's own breakdown didn't go to alex's log: ${JSON.stringify(sw)}`);
+          await timed(() => 0); n0 = await opens();
+          await ev(() => window.Capacitor.Plugins.TrailMap.close());
+          await until((n) => window.__tm.opens.length > n, n0, 5000).catch(() => {}); await wait(600);
+          if (await ev(() => window.__sw.length)) throw new Error("a map that opened again with no sport picked was timed as a switch");
+          // A first try that hadn't drawn: the second try's time still counts from the tap.
+          await sport("hike"); await wait(2500);
+          await timed(() => ev(() => { const t = window.__tm, good = t.answer, op = window.Capacitor.Plugins.TrailMap.open; let n = 0; window.Capacitor.Plugins.TrailMap.open = (o) => { t.answer = n++ ? good : { under: true, drawn: false }; return op(o); }; window.__op1 = op; }));
+          n0 = await opens(); await sport("ski"); await until((n) => window.__tm.opens.length > n + 1, n0, 8000).catch(() => {}); await wait(800);
+          await ev(() => { window.Capacitor.Plugins.TrailMap.open = window.__op1; });
+          if ((await opens()) < n0 + 2) throw new Error("a map that hadn't drawn wasn't tried again");
+          if ((await ev(() => window.__sw.filter((x) => x[0] === "switch_native").length)) !== 1) throw new Error("a switch whose map drew on the second try left no time");
+        } finally { await ev(() => { window.__tm.answer = null; if (window.__use0) { window.tfUse = window.__use0; window.__use0 = null; } }); }
         if (await isUnder() && /2D/.test(await b3Text())) { await tap3d(); await wait(400); }
       });
       // 3D waits for its first ground before it shows (alex 2026-12-23, iPhone: "3D opens blank"): the page's map moved
