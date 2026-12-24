@@ -11704,6 +11704,9 @@ for (const dev of DEVICES) {
     // Zoomed-out satellite brightness and slow province photos (2026-12-22): scripts/photo-far/check.mjs.
     await import("./photo-far/check.mjs").then((m) => m.photoFarCheck({ phone, step, SITE, SPORTS, root }))
       .catch((e) => results.push({ sport: "app", step: "Zoomed-out satellite", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // The patches in the satellite photos evened out (2026-12-23): scripts/photo-far/even.mjs.
+    await import("./photo-far/even.mjs").then((m) => m.photoEvenCheck({ phone, step, SITE, SPORTS, root }))
+      .catch((e) => results.push({ sport: "app", step: "Satellite photo colours", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   }
   else await appBuild("web", true);
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has

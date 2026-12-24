@@ -362,7 +362,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     init(center: CLLocationCoordinate2D, zoom: Double, bearing: Double, base: String, threeD: Bool = false, winter: Bool = false, esri: String? = nil, fr: Bool = false, under: Bool = false) {
         start = center; startZoom = zoom; startBearing = bearing
         self.under = under
-        self.esri = esri.flatMap { $0.contains("{z}") && $0.hasPrefix("https://") ? $0 : nil }
+        self.esri = esri.flatMap { $0.contains("{z}") && $0.hasPrefix("https://") ? EsriEven.own($0) : nil }
         self.fr = fr
         self.threeD = threeD
         let ski = threeD && winter
