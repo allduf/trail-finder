@@ -104,10 +104,11 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   // drawn in the air only from AIR_Z in. data/lift-air/index.json: resort id -> its file, or for lifts of no resort
   // (Japan's "jp") a list of [file, south, west, north, east], one per square, of which only those in view are fetched.
   const AIR_Z = 11;
-  // Off for everyone until a real iPhone has timed it (2026-12-24: the iPhone simulator at Hakuba Happo One showed about
-  // 26 frames a second with these lifts in the air against 30 without, alex: "Make sure it doesnt lag"): only on a device
-  // with localStorage "tf:liftAirAll" = "1" (the Real iPhone test sets it on and off). Whistler Blackcomb is unchanged.
-  const airAll = () => { try { return localStorage.getItem("tf:liftAirAll") === "1"; } catch { return false; } };
+  // On for everyone since a real iPhone 16 Pro timed it at Hakuba Happo One (2026-12-24, Real iPhone run 51593719402,
+  // with the thinner cable of PR 1494): 60 frames a second turning with and without, 57 against 59 in a full spin, about
+  // 30 MB more, 3D opening no slower (alex: "Make sure it doesnt lag"). Off on a device with localStorage
+  // "tf:liftAirAll" = "0" (the Real iPhone test sets it on and off); to take it off for everyone, return false here.
+  const airAll = () => { try { return localStorage.getItem("tf:liftAirAll") !== "0"; } catch { return true; } };
   let airIdx = null;
   const airGot = new Set(), airFail = new Map();   // files fetched (or on their way); files that failed -> when
   const airIndex = () => (airIdx = airIdx || fetch(`data/lift-air/index.json`).then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.resorts) || {}).catch(() => { airIdx = null; return {}; }));
