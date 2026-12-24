@@ -366,8 +366,12 @@ final class TrailMapScreen extends FrameLayout {
         activity.getApplicationContext().registerComponentCallbacks(memory);
         mapView.addOnTileActionListener((op, x, y, z, wrap, oz, sourceId) -> {
             timing.tile(op);
+            if (PHOTO_SOURCES.contains(sourceId) || "names".equals(sourceId)) {
+                String t = sourceId + "/" + oz + "/" + x + "/" + y + "/" + wrap;
+                MAIN.post(() -> count(t, op));
+            }
             Integer part = op == TileOperation.EndParse ? GROUND_PARTS.get(sourceId) : null;
-            if (part != null) MAIN.post(() -> { if (!"names".equals(sourceId) || !("winter".equals(base) || "sat".equals(base))) ground += part; });
+            if (part != null) MAIN.post(() -> { if (!"names".equals(sourceId) || !("winter".equals(base) || "sat".equals(base))) { ground += part; if ("esri".equals(sourceId) && "winter".equals(base)) summer += part; } });
             if (!PHOTO_SOURCES.contains(sourceId)) return;
             // The close-up photos' big squares far away are answered see-through on the phone (WinterTiles.java): no photo came.
             if (oz < 11 && (sourceId.startsWith("sharp") || "back".equals(sourceId))) return;
@@ -460,6 +464,21 @@ final class TrailMapScreen extends FrameLayout {
     static { GROUND_PARTS.put("far", 4); GROUND_PARTS.put("names", 4); for (String k : new String[] { "wide", "esri", "sat", "osm", "topo" }) GROUND_PARTS.put(k, 1); }
     private int ground = 0;
     boolean groundIn() { return ground >= 4 && framesDrawn > 0 && styleOk(); }   // (not Satellite standing in for Winter)
+    // The one map seen from above (TrailMapPlugin.open) shows once its ground is in and at least this share of the pictures
+    // asked for has come or failed. Winter counts only winter photos: never the green summer photo under them.
+    private int summer = 0;
+    private final java.util.Set<String> asked = new java.util.HashSet<>(), settled = new java.util.HashSet<>();
+    private void count(String k, TileOperation op) {
+        if (onReady == null) return;   // shown already
+        if (op == TileOperation.RequestedFromCache || op == TileOperation.RequestedFromNetwork) asked.add(k);
+        else if (op == TileOperation.EndParse || op == TileOperation.Error) settled.add(k);
+        else if (op == TileOperation.Cancelled) { asked.remove(k); settled.remove(k); }
+    }
+    boolean flatIn(double share) {
+        int in = 0;
+        for (String k : asked) if (settled.contains(k)) in++;
+        return groundIn() && ground - summer >= 4 && in >= share * asked.size();
+    }
     private int photoRetries = 0;
     private boolean photoRetrying = false;
 
@@ -484,7 +503,7 @@ final class TrailMapScreen extends FrameLayout {
         // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
         if (!winterWait) { styleAsking = false; timing.mark("style"); }
         photos.clear();   // the photos' news from here on are this style's
-        ground = 0;
+        ground = 0; summer = 0; asked.clear(); settled.clear();
         dashLayers.clear();
         style.addSource(new GeoJsonSource("tf-lines", lines));
         style.addSource(new GeoJsonSource("tf-dots", dots));
