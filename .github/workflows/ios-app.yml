@@ -134,6 +134,7 @@ jobs:
             done
           fi
       - uses: actions/checkout@v4
+        if: steps.keys.outputs.ok == 'true'
       - name: Map engine through GitHub's API (its file site said "too many requests", 2026-12-24)
         working-directory: .
         env:
