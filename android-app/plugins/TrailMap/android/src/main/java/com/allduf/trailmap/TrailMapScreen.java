@@ -151,7 +151,7 @@ final class TrailMapScreen extends FrameLayout {
         this.threeD = threeD;
         this.winter = threeD && winter;
         this.fr = fr;
-        this.esri = esri != null && esri.startsWith("https://") && esri.contains("{z}") ? esri : null;
+        this.esri = esri != null && esri.startsWith("https://") && esri.contains("{z}") ? EsriEven.own(esri) : null;
         this.start = new LatLng(lat, lon);
         this.startZoom = zoom;
         this.startBearing = bearing;

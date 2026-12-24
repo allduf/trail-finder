@@ -68,7 +68,7 @@ final class EsriFar {
     private static final String MARK = "far1-";
     static Request ask(Request r) {
         String t = r.header("If-None-Match");
-        Request.Builder q = r.newBuilder().removeHeader("If-None-Match").removeHeader("If-Modified-Since");
+        Request.Builder q = r.newBuilder().url(EsriEven.real(r.url().toString())).removeHeader("If-None-Match").removeHeader("If-Modified-Since");
         if (t != null && t.startsWith(MARK)) q.header("If-None-Match", t.substring(MARK.length()));
         return q.build();
     }
