@@ -20,51 +20,7 @@ function plain(file) {
   return hi - lo < 8;
 }
 
-// TEMPORARY (PR 1490, taken out before it merges): lifts in the air on and off at Hakuba Happo One, the resort area
-// with the most lifts built: opening time, 3D opening time, frames a second over quick zooms, graphics and app memory.
-async function liftsOnOff(h) {
-  const { OUT, jsq, phone, pageUp, click, tap, agree, closeAll, sleep, tryp } = h;
-  const HAPPO = { lat: 36.7042, lon: 137.83 };
-  const go = (zoom) => jsq(`window.Capacitor.Plugins.TrailMap.layer({ key: "under", data: JSON.stringify({ cam: ${JSON.stringify({ ...HAPPO, zoom })} }) }).then(() => 1)`);
-  const stats = () => jsq(`new Promise(async (ok) => { const T = window.Capacitor.Plugins.TrailMap, w = setTimeout(() => ok(null), 4000);
-    const l = await T.addListener("mapStats", (e) => { clearTimeout(w); l.remove(); ok(e); }); T.layer({ key: "mapStats", data: "" }); })`);
-  const rows = [];
-  phone.kill(); await sleep(2000); phone.launch(); await pageUp(120000);
-  for (const on of [true, false, true, false]) {
-    await jsq(`(() => { localStorage.setItem("tf:liftAir", "${on ? 1 : 0}"); return 1; })()`);
-    phone.kill(); await sleep(2000);
-    const t0 = Date.now(); phone.launch(); await pageUp(120000); const openS = (Date.now() - t0) / 1000;
-    await closeAll("start");
-    await click("#sportMapBtn"); await sleep(700); await click("#sportMenu [data-sport=ski]"); await sleep(6000);
-    await closeAll("after sport");
-    await jsq(`(() => { window.tfLeaflet.setView([${HAPPO.lat}, ${HAPPO.lon}], 13, { animate: false }); return 1; })()`); await sleep(3000);
-    const t1 = Date.now(); await tap("#btn3d"); if (await agree()) await sleep(1500);
-    let f3 = null;
-    for (let i = 0; i < 30 && f3 == null; i++) { await sleep(500); const s = await stats(); if (s && s.frames > 0 && s.pitch > 30) f3 = (Date.now() - t1) / 1000; }
-    await go(13); await sleep(9000);   // the resort files and the cable in
-    const air = await jsq("(window.tfLiftAir ? window.tfLiftAir().length : -1)", -1);
-    const fps = [];
-    for (let r = 1; r <= 3; r++) {
-      const before = await stats(), ts = Date.now();
-      for (const z of [12.7, 13.5, 14.6, 14.3, 13.4, 14.5, 13, 14.4, 15.2, 13.8]) { await go(z); await sleep(700); }
-      const now = await stats();
-      if (before && now) fps.push(+((now.frames - before.frames) / ((Date.now() - ts) / 1000)).toFixed(1));
-    }
-    const s = await stats();
-    const row = { lifts: on ? "on" : "off", airLifts: air, openS, open3dS: f3, fps, graphicsMB: s && s.texMB, pictures: s && s.tex, appMB: memNow(true, tryp), cableMsFrame: s && s.cableFrames ? +(s.cableMs / s.cableFrames).toFixed(2) : null };
-    rows.push(row); console.log("LIFTS " + JSON.stringify(row));
-    phone.shot(join(OUT, "shots", `lifts-${rows.length}-${on ? "on" : "off"}.png`));
-  }
-  const md = "## Lifts in the air on / off, Hakuba Happo One, iPhone simulator\n\n| lifts | in the air | app open s | 3D open s | frames a second (3 rounds of quick zooms) | graphics MB | app MB |\n|---|---|---|---|---|---|---|\n"
-    + rows.map((r) => `| ${r.lifts} | ${r.airLifts} | ${r.openS} | ${r.open3dS} | ${r.fps.join(", ")} | ${r.graphicsMB} | ${r.appMB} |`).join("\n") + "\n";
-  writeFileSync(join(OUT, "lifts-onoff.json"), JSON.stringify(rows, null, 1));
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
-  console.log(md);
-  return false;
-}
-
 export async function closeZoomWalk(h) {
-  if (process.env.WALK === "closezoom") return liftsOnOff(h);   // TEMPORARY (PR 1490)
   const { OUT, jsq, phone, pageUp, click, tap, agree, closeAll, sleep, tryp } = h;
   const go = (zoom) => jsq(`window.Capacitor.Plugins.TrailMap.layer({ key: "under", data: JSON.stringify({ cam: ${JSON.stringify({ ...SPOT, zoom })} }) }).then(() => 1)`);
   const stats = () => jsq(`new Promise(async (ok) => { const T = window.Capacitor.Plugins.TrailMap, w = setTimeout(() => ok(null), 4000);

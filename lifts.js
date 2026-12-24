@@ -104,6 +104,10 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   // drawn in the air only from AIR_Z in. data/lift-air/index.json: resort id -> its file, or for lifts of no resort
   // (Japan's "jp") a list of [file, south, west, north, east], one per square, of which only those in view are fetched.
   const AIR_Z = 11;
+  // Off for everyone until a real iPhone has timed it (2026-12-24: the iPhone simulator at Hakuba Happo One showed about
+  // 26 frames a second with these lifts in the air against 30 without, alex: "Make sure it doesnt lag"): only on a device
+  // with localStorage "tf:liftAirAll" = "1" (the Real iPhone test sets it on and off). Whistler Blackcomb is unchanged.
+  const airAll = () => { try { return localStorage.getItem("tf:liftAirAll") === "1"; } catch { return false; } };
   let airIdx = null;
   const airGot = new Set(), airFail = new Map();   // files fetched (or on their way); files that failed -> when
   const airIndex = () => (airIdx = airIdx || fetch(`data/lift-air/index.json`).then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.resorts) || {}).catch(() => { airIdx = null; return {}; }));
@@ -400,7 +404,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       if (a) airDrawn.push({ id: l.id, c: sel ? "#ffe14d" : c, a, k: L.stamp(ln), n: l.n || KIND[l.k] || "Lift" });   // k: its tap on native 3D (native-map.js hits)
       if (!small) for (const p of [g[0], g[g.length - 1]]) layer.addLayer(L.circleMarker(p, { renderer, radius: 3.5, color: "#fff", weight: 1.5, fillColor: c, fillOpacity: 1, interactive: false }));
     }
-    if (near && near.size && airOn()) airResorts(near, view);
+    if (near && near.size && airOn() && airAll()) airResorts(near, view);
   }
   let drawnBox = null;
   // The lifts of data/lift-air/ to put in the air around box: nearest to the middle of the view first, up to AIR_PTS
@@ -423,7 +427,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     if (!shown()) return;
     if (drawnBox && !drawnBox.contains(map.getBounds())) return draw();
     // a small move close up: the resorts that came into view get their lifts in the air (a redraw once they're in)
-    if (map.getZoom() >= AIR_Z && airOn() && airIdx) {
+    if (map.getZoom() >= AIR_Z && airOn() && airAll() && airIdx) {
       const view = map.getBounds(), rs = new Set();
       for (const l of lifts) if (l.r && l.bb && view.intersects(l.bb)) rs.add(l.r);
       if (rs.size) airResorts(rs, view);

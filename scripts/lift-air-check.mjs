@@ -251,6 +251,9 @@ export function liftAirProblems() {
     if (idx && n < 100) problems.push(`only ${n} lifts in the air outside Whistler Blackcomb (every resort was built on 2026-12-24)`);
     const lj = read("lifts.js").replace(/\s+/g, "");
     // (code review 2026-12-24) with no signal a file that failed must not be fetched again on each redraw (a loop)
+    // (off for everyone until a real iPhone has timed them, 2026-12-24: only with tf:liftAirAll = "1")
+    if (!lj.includes('localStorage.getItem("tf:liftAirAll")==="1"') || !lj.includes("airOn()&&airAll()&&airResorts") && !lj.includes("airOn()&&airAll())airResorts"))
+      problems.push("lifts.js: the other resorts' air lifts must stay off unless tf:liftAirAll is \"1\" (not yet timed on a real iPhone)");
     if (!lj.includes("airFail.set(f,Date.now())") || !lj.includes("if(added&&shown()"))
       problems.push("lifts.js: a resort file that failed must wait before it's fetched again, and only lifts that came redraw the map");
     if (!/constAIR_Z=1[01];/.test(lj) || !lj.includes("map.getZoom()>=AIR_Z?newSet():null") || !lj.includes("(!airFar.has(String(l.id))||airNear.has(String(l.id)))") || !/constAIR_PTS=(\d+);/.test(lj) || +lj.match(/constAIR_PTS=(\d+);/)[1] > 4300)
