@@ -92,6 +92,13 @@ jobs:
           gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
           ruby ../ios-test/add-test-target.rb ios/App/App.xcodeproj ../ios-test/RealIPhoneTests.swift
           set -o pipefail
+          # The packages first, up to 4 tries, 1 to 3 min apart: GitHub's file site said "too many requests" (429) for the map
+          # engine twice on 2026-12-24 (runs 51593719402 and 51639183173).
+          for i in 1 2 3 4; do
+            if xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme RealIPhone -derivedDataPath "$RUNNER_TEMP/dd" | tail -5; then break; fi
+            [ "$i" = 4 ] && exit 1
+            echo "::warning::The app's packages didn't come (try $i of 4): trying again"; sleep $((60 * i))
+          done
           # Built unsigned, as Firebase's own Test Lab build (firebase/quickstart-ios scripts/build-for-testing.sh): Test Lab
           # signs it itself. ENABLE_DEBUG_DYLIB=NO: a Debug build otherwise carries App.debug.dylib and __preview.dylib, which
           # Test Lab fails to sign (2026-12-10/11: "Failed to sign the iOS application or test bundle").
