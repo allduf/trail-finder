@@ -44,7 +44,7 @@ const MODELS = ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3-flash-previ
 // Gemini 3 and later a level. A model that refuses one setting is asked with the next.
 const THINK = [{ thinkingLevel: "minimal" }, { thinkingBudget: 0 }, { thinkingLevel: "low" }, null];
 // The Flash-Lite models first: for steps where they do about as well, so the small free Flash allowance is kept for comparing pictures.
-const LITE_FIRST = [...MODELS.filter((m) => /lite/.test(m)), ...MODELS.filter((m) => !/lite/.test(m))];
+const LITE_FIRST = [Deno.env.get("GEMINI_MODEL") || "", ...MODELS.filter((m) => /lite/.test(m)), ...MODELS.filter((m) => !/lite/.test(m))];
 const slow = new Set<string>();   // models that ran out of time in this running copy: tried last from then on
 // model (or "model search": Google Search with it) -> when to try it again: that free allowance was used up (429). Google
 // Search has an allowance of its own (often none on a free key): running out of it doesn't stop plain answers.
@@ -382,7 +382,7 @@ async function gemini(key: string, parts: unknown[], o: { schema?: unknown; sear
         if (!/thinking/i.test(await r.clone().text())) break;   // another 400: handled below
       }
     } catch (e) {
-      if (e instanceof DOMException && e.name === "TimeoutError") { if (Date.now() - t1 >= PER_MODEL - 500) slow.add(model); late = true; note(`too slow (${Math.round((Date.now() - t1) / 1000)} s)`); continue; }
+      if (e instanceof DOMException && e.name === "TimeoutError") { if (Date.now() - t1 >= (o.each || PER_MODEL) - 500) slow.add(model); late = true; note(`too slow (${Math.round((Date.now() - t1) / 1000)} s)`); continue; }
       note("network error " + String(e).slice(0, 80));
       continue;
     }
@@ -594,7 +594,7 @@ type Spot = { c: [number, number]; r: number; where: string };
 async function confirmed(trails: Trail[], skip: number[], spot: Spot | null, woods = false): Promise<Photo[]> {
   const names = trails.map((t) => '"' + t.name.replace(/["\\]/g, (c) => "\\" + c) + '"').join(",");
   const notSkip = skip.length ? `&id=not.in.(${skip.join(",")})` : "";
-  const r = await db(`/rest/v1/trail_matches?select=trail_name,photo,hash:details->>hash&photo=not.is.null${notSkip}&trail_name=in.(${encodeURIComponent(names)})&order=created_at.desc&limit=30`);
+  const r = await db(`/rest/v1/trail_matches?select=trail_name,photo,hash:details->>hash&photo=not.is.null${notSkip}&trail_name=in.(${encodeURIComponent(names)})&order=created_at.desc&limit=300`);
   if (!r?.ok) return [];
   try {
     const rows = (await r.json()) as { trail_name: string; photo: string; hash: string | null }[];
@@ -853,6 +853,7 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
   type Pic = { img: string; page: string; title: string };
   const pub = (p: Photo | undefined): Pic | null => p && p.from !== "confirmed" ? { img: p.img, page: p.page, title: p.title.slice(0, 100) } : null;
   let ranks: { trail: string; fit: number; why: string; proof?: string; photo: Pic | null; confirmed?: boolean; seen?: number; again?: number }[] = [];
+  const shows = new Map<string, Photo>();   // the rider's photo each trail was matched with, for the second look
   let other: { trail: string; fit: number; why: string; proof: string }[] = [];
   // Photos from around the viewpoint that look close: their spot (or the trail their page is about) goes back to the
   // site, which adds the trails there to the list.
@@ -867,6 +868,7 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
       // Pointing to another trail's photo isn't proof for this one: the photo's own label says whose it is.
       const at = photos[Math.round(+x.photo || 0) - 1], other = !!at?.trail && norm(named(at.trail)) !== norm(named(x.trail));
       const proof = other ? "" : proofOf(x.proof), p = proof ? at : undefined;
+      if (p?.from === "confirmed") shows.set(norm(named(x.trail)), p);
       return { trail: named(x.trail), fit: capped(x.fit, proof), why: String(x.why || "").slice(0, 200), proof, photo: pub(p), confirmed: p?.from === "confirmed" };
     });
     // How close it called the rider's picture of each listed trail, on its own (0.6 at most without proof).
@@ -876,20 +878,23 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
       const c = capped(x?.close, proofOf(x?.proof));
       let k = ranks.find((q) => norm(q.trail) === norm(t.name));
       if (!k) ranks.push(k = { trail: t.name, fit: Math.min(c, 0.6), why: String(x?.why || "").slice(0, 200), proof: "", photo: null, confirmed: false });
+      if (!shows.has(norm(t.name)) || (!k.confirmed && c > (k.seen || 0))) shows.set(norm(t.name), p);
       k.seen = Math.max(k.seen || 0, c);
     }
     // A second look at what it's sure of: only the two pictures side by side. Among many photos the AI often finds one that
     // "lines up" even when none is of the place (2026-12-23: 8 of 12
     // pictures whose trail wasn't there). In that test it turned down 10 of 13 false matches and none of 4 right ones.
+    // Skipped when the app is about to stop waiting (80 s): the answer above is worth more.
+    const end = Math.min(Date.now() + 16000, t0 + 72000);
     await Promise.all(ranks.filter((k) => Math.max(k.fit, k.seen || 0) > 0.6).sort((a, b) => Math.max(b.fit, b.seen || 0) - Math.max(a.fit, a.seen || 0)).slice(0, 2).map(async (k) => {
-      const p = photos.find((q) => q.from === "confirmed" && norm(q.trail) === norm(k.trail));
-      if (!p) return;
-      const a = await gemini(key, [{ text: "PICTURE A" }, ...images.slice(0, 1).map((d) => img(d)), { text: "PICTURE B" }, img(p.data, p.mime), { text: PAIR_ASK }], { schema: PAIR, each: 8000, models: LITE_FIRST }, Date.now() + 16000);
+      const p = shows.get(norm(k.trail));
+      if (!p || end - Date.now() < 3000) return;
+      const a = await gemini(key, [{ text: images.length > 1 ? "PICTURE A (two frames of one video)" : "PICTURE A" }, ...images.slice(0, 2).map((d) => img(d)), { text: "PICTURE B" }, img(p.data, p.mime), { text: PAIR_ASK }], { schema: PAIR, each: 8000, models: LITE_FIRST }, end);
       const v = "error" in a ? null : json(a.text);
       if (!v || typeof v.same !== "number") return;
       k.again = Math.max(0, Math.min(1, v.same));
-      // Sure it's another place: still a hint, no longer enough to put the trail at the top (0.8 in the app).
-      if (k.again < 0.1) k.fit = Math.min(k.fit, 0.7);
+      // Sure it's another place: still a hint, but no longer said to be the same place, nor put at the top.
+      if (k.again < 0.1) { k.fit = Math.min(k.fit, 0.7); k.confirmed = false; k.proof = ""; }
     }));
     other = (Array.isArray(o.other) ? o.other : []).filter((x) => x && typeof x.trail === "string").map((x) => {
       const proof = proofOf(x.proof);

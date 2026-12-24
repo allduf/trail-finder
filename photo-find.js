@@ -832,8 +832,8 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
         // In the woods: the area's middle and size.
         spot: vp || (woods ? { lat: woods.c[0], lon: woods.c[1], km: woods.km, where: woods.where } : undefined), woods: woods ? true : undefined });
       const look = !only ? full() : askOne({ trails: list.map(trail), woods: true, view: woods ? undefined : true }).then((g) => {
-        // None of those trails' pictures could be read: the check on the listed trails instead.
-        if (!g || g.ok || g.photos || !listed.length) return g;
+        // Too few of those trails' pictures could be read to tell them apart: the check on the listed trails instead.
+        if (!g || g.photos >= (woods ? 1 : 2) || !listed.length) return g;
         only = false; list = listed;
         return full();
       });
