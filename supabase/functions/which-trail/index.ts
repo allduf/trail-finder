@@ -43,6 +43,8 @@ const MODELS = ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3-flash-previ
 // Ways to ask for little or no thinking (it answers in seconds instead of tens of seconds): Gemini 2.5 takes a budget,
 // Gemini 3 and later a level. A model that refuses one setting is asked with the next.
 const THINK = [{ thinkingLevel: "minimal" }, { thinkingBudget: 0 }, { thinkingLevel: "low" }, null];
+// The Flash-Lite models first: for steps where they do about as well, so the small free Flash allowance is kept for comparing pictures.
+const LITE_FIRST = [...MODELS.filter((m) => /lite/.test(m)), ...MODELS.filter((m) => !/lite/.test(m))];
 const slow = new Set<string>();   // models that ran out of time in this running copy: tried last from then on
 // model (or "model search": Google Search with it) -> when to try it again: that free allowance was used up (429). Google
 // Search has an allowance of its own (often none on a free key): running out of it doesn't stop plain answers.
@@ -185,7 +187,8 @@ Deno.serve(async (req) => {
   const early = await Promise.race([searching, new Promise<null>((ok) => setTimeout(() => ok(null), 2000))]);
   const found = early && early.pages.length ? `The ${images.length > 1 ? "video's first frame" : "same picture"} was found online on these pages (their titles and addresses often name the trail and area):\n` +
     early.pages.map((p) => `- ${p.title} (${p.url.slice(0, 160)})`).join("\n") + (early.labels.length ? `\nGoogle's best guess for it: ${early.labels.join("; ")}` : "") + "\n" : "";
-  const r = await gemini(key, [...images.map((d) => img(d)), { text: prompt + found }], { schema: SCHEMA }, t0 + 40000);
+  // Flash-Lite places a picture about as well as Flash (410 test pictures to 2026-12-23), but looked worse at comparing them.
+  const r = await gemini(key, [...images.map((d) => img(d)), { text: prompt + found }], { schema: SCHEMA, models: LITE_FIRST }, t0 + 40000);
   const online = await searching;
   const empty = clean({});
   if ("error" in r) return online?.pages.length ? reply(200, { ok: true, ms: Date.now() - t0, ...empty, online, aiError: r.error }) : reply(r.status, { error: r.error, detail: r.detail, online });
@@ -827,9 +830,8 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
     : p.from === "area" && p.at ? `a photo taken ${spot ? km1(p.at, spot.c).toFixed(1) + " km from" : "near"} where the picture seems taken ("${p.title.slice(0, 100)}")`
     : p.from === "area" ? `from a page about riding around ${spot?.where || "there"}${p.trail ? ` (about ${p.trail})` : ""} ("${p.title.slice(0, 100)}")`
     : `from a page about ${p.trail} ("${p.title.slice(0, 100)}")`;
-  // Each photo between its number and its label, closed before the next one starts. With only a line before each photo the
-  // AI read it as the caption of the photo above: a match was credited to the trail of the next photo (found 2026-12-23 in
-  // 217 past checks: 21 of 23 for one picture, 13 of 15 for another).
+  // Each photo between its number and its label, closed before the next one starts: a line before a photo can also be read as
+  // the caption of the photo above it.
   const parts: unknown[] = [{ text: "THE RIDER'S PICTURE (start)" }, ...images.slice(0, 2).map((d) => img(d)), { text: "THE RIDER'S PICTURE (end)" }];
   photos.forEach((p, i) => { parts.push({ text: `FOUND PHOTO ${i + 1} (start)` }, img(p.data, p.mime), { text: `FOUND PHOTO ${i + 1} (end). The photo just above, number ${i + 1}, is ${label(p)}.` }); });
   parts.push({ text: `Which of these mountain bike trails is the rider's picture from?\n${list}\n${said}\n` +
@@ -877,13 +879,17 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
       k.seen = Math.max(k.seen || 0, c);
     }
     // A second look at what it's sure of: only the two pictures side by side. Among many photos the AI often finds one that
-    // "lines up" even when none is of the place (2026-12-23: 8 of 12 pictures whose trail wasn't there).
+    // "lines up" even when none is of the place (2026-12-23: 8 of 12
+    // pictures whose trail wasn't there). In that test it turned down 10 of 13 false matches and none of 4 right ones.
     await Promise.all(ranks.filter((k) => Math.max(k.fit, k.seen || 0) > 0.6).sort((a, b) => Math.max(b.fit, b.seen || 0) - Math.max(a.fit, a.seen || 0)).slice(0, 2).map(async (k) => {
       const p = photos.find((q) => q.from === "confirmed" && norm(q.trail) === norm(k.trail));
       if (!p) return;
-      const a = await gemini(key, [{ text: "PICTURE A" }, ...images.slice(0, 1).map((d) => img(d)), { text: "PICTURE B" }, img(p.data, p.mime), { text: PAIR_ASK }], { schema: PAIR, each: 8000 }, Date.now() + 16000);
+      const a = await gemini(key, [{ text: "PICTURE A" }, ...images.slice(0, 1).map((d) => img(d)), { text: "PICTURE B" }, img(p.data, p.mime), { text: PAIR_ASK }], { schema: PAIR, each: 8000, models: LITE_FIRST }, Date.now() + 16000);
       const v = "error" in a ? null : json(a.text);
-      if (v && typeof v.same === "number") k.again = Math.max(0, Math.min(1, v.same));
+      if (!v || typeof v.same !== "number") return;
+      k.again = Math.max(0, Math.min(1, v.same));
+      // Sure it's another place: still a hint, no longer enough to put the trail at the top (0.8 in the app).
+      if (k.again < 0.1) k.fit = Math.min(k.fit, 0.7);
     }));
     other = (Array.isArray(o.other) ? o.other : []).filter((x) => x && typeof x.trail === "string").map((x) => {
       const proof = proofOf(x.proof);

@@ -47,7 +47,7 @@
 const AI_FN = (window.tfPhotoTest && window.tfPhotoTest.fn) || "smooth-worker";   // the accuracy test can ask a test copy of it
 const AI_WAIT = 45000;     // ms the AI may take before the search goes on without it
 const CMP_WAIT = 80000;    // ms the online check (Google search + photos of the likely trails) may take; the list shows meanwhile
-const CMP_FEW = 6, CMP_MAX = 8;   // riders' pictures compared in one online check: more than CMP_FEW go in two checks side by side (CMP_MAX: the function's limit)
+const CMP_MAX = 14;        // riders' pictures compared in one online check (the function's limit)
 const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirmed match
   const SEE_M = 12000;        // trails up to this far from a landmark are checked for a view of it
   // The accuracy test (scripts/photo-find-test.mjs) sets window.tfPhotoTest = { skip: [match ids] } before the page loads:
@@ -797,22 +797,13 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     }
     return out.slice(0, 10);
   }
-  // Two checks side by side as one answer: each trail was in one of them. part: one of them didn't answer.
-  function joinChecks(all) {
-    const ok = all.filter((g) => g && g.ok);
-    if (!ok.length) return all.find(Boolean) || null;
-    const flat = (k) => ok.flatMap((g) => g[k] || []);
-    return { ...ok[0], ranks: flat("ranks"), other: flat("other"), close: flat("close"), sources: flat("sources"), photos: ok.reduce((n, g) => n + (g.photos || 0), 0),
-      ms: Math.max(...ok.map((g) => g.ms || 0)), model: [...new Set(ok.map((g) => g.model).filter(Boolean))].join(" + "), part: ok.length < all.length };
-  }
   // vp: the AI's spot when it stands (match() says), photos from around it are compared too.
   async function compareOnline(my, rows, seen, more = [], woods = null, vp = null) {
     const acct = window.tfAccount, ok = (r) => r.save && r.name !== "Unnamed trail";
-    // Riders' pictures of the trails there (one each), when there are any: the check compares only with those, a few at a
-    // time. In 410 test pictures to 2026-12-23 it got 9 to 16 photos at once, online ones of the wider area too, and was sure
-    // of a wrong trail as often as of the right one: often the trail whose photo came next. With 5 riders' pictures alone the
-    // same pictures found their trail 3 times out of 4. A trail without a picture isn't sent: the AI only guesses about it.
-    const taught = [...rows, ...more].filter((r) => ok(r) && r.taught).slice(0, 2 * CMP_MAX), riders = woods ? taught.length > 0 : taught.length > 1;
+    // Riders' pictures of the trails there (one each), when there are any: the check compares only with those. In 410 test
+    // pictures to 2026-12-23 it also got online photos of the wider area (9 to 16 in all) and was sure of a wrong trail as
+    // often as of the right one. A trail without a picture isn't sent: the AI only guesses about it.
+    const taught = [...rows, ...more].filter((r) => ok(r) && r.taught).slice(0, CMP_MAX), riders = woods ? taught.length > 0 : taught.length > 1;
     let only = riders;
     const listed = rows.filter(ok).slice(0, 8);
     let list = only ? taught : listed;
@@ -835,14 +826,12 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
         why = msg || (error.context && error.context.status === 546 ? "it took too long" : "it failed");
         return null;
       }).catch(() => { why = "it failed"; return null; });
-      // woods: true asks the function for riders' pictures, one per trail. The two checks get every second trail each, so
-      // both hold likely ones.
-      const sets = list.length > CMP_FEW ? [0, 1].map((k) => list.filter((_, i) => i % 2 === k)) : [list];
+      // woods: true asks the function for riders' pictures, one per trail.
       // view: the AI placed it from what's in the background, so that counts too (not only the trail itself).
       const full = () => askOne({ trails: list.map(trail), more: more.length ? more.map((r) => ({ name: r.name })) : undefined,
         // In the woods: the area's middle and size.
         spot: vp || (woods ? { lat: woods.c[0], lon: woods.c[1], km: woods.km, where: woods.where } : undefined), woods: woods ? true : undefined });
-      const look = !only ? full() : Promise.all(sets.map((l) => askOne({ trails: l.map(trail), woods: true, view: woods ? undefined : true }))).then(joinChecks).then((g) => {
+      const look = !only ? full() : askOne({ trails: list.map(trail), woods: true, view: woods ? undefined : true }).then((g) => {
         // None of those trails' pictures could be read: the check on the listed trails instead.
         if (!g || g.ok || g.photos || !listed.length) return g;
         only = false; list = listed;
@@ -850,7 +839,7 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
       });
       got = await Promise.race([look, new Promise((res) => setTimeout(() => { why = "too slow"; res(null); }, CMP_WAIT + 2000))]);
       if (my !== job) return;
-      if (got && got.ok && !got.part) { cmp = got; cmpKey = key; }
+      if (got && got.ok) { cmp = got; cmpKey = key; }
     }
     if (TEST && TEST.diag) TEST.diag.cmp = got ? { ok: !!got.ok, model: got.model || "", searched: !!got.searched, noSearch: got.noSearch || "", photos: got.photos || 0, why: got.why || "", detail: got.detail || "",
       close: (got.close || []).map((c) => `${c.trail || "?"} ${c.close}${c.proof ? " with proof" : ""}${c.confirmed ? " (a rider's)" : ""}`),
@@ -933,7 +922,6 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     out.innerHTML = `Checked online${got.ms ? ` (${Math.round(got.ms / 1000)} s)` : ""}: ${got.searched ? "Google search" : "no Google search" + (got.noSearch ? ` (${esc(got.noSearch)})` : "")}` +
       `${got.photos ? `, ${got.photos} photo${got.photos > 1 ? "s" : ""} compared with yours${got.area ? ` (${got.area} ${woods ? `riders' pictures from around ${woods.where}` : "from around where it seems taken"})` : ""}` : ""}.` +
       ` ${found.length ? `Close-looking photos point to: ${esc([...new Set(found)].join(", "))}.` : vp && !only ? "No photo from around there looked close." : ""}` +
-      `${got.part ? " <span>Some of the trails couldn't be compared this time.</span>" : ""}` +
       (src ? `<div class="src">${src}</div>` : "") +
       // Google asks for its search suggestions to be shown wherever search results are used.
       (got.suggest ? `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" title="Google searches used" srcdoc="${esc(got.suggest)}"></iframe>` : "");
