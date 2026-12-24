@@ -43,7 +43,7 @@ import org.maplibre.android.style.sources.TileSet;
 // The page paints these pictures already, for its own 3D map; here the map asks the page for the very same pictures
 // (native-ground.js), so the colours, forecasts and estimates match the web exactly and live in one piece of code.
 // The page sends under "ground":
-//   - JSON { layers: [{ id, v, min, max, op, z, credit, keep }], keys: [{ t, c: [colours], l: [labels] }] }: the layers
+//   - JSON { layers: [{ id, v, min, max, op, z, credit, keep, size }], keys: [{ t, c: [colours], l: [labels] }] }: the layers
 //     that are on (drawn under the trails, lowest z first) and their colour keys;
 //   - "T|<request>|<base64 PNG>": a picture asked for ("" when there's nothing there, "!" when it couldn't be painted
 //     now, for example with no signal: MapLibre then asks again later).
@@ -56,12 +56,12 @@ final class NativeGround implements NativeLayer {
     static final List<String> CEILING = Collections.singletonList("hn-bottom");
 
     private static final class Item {
-        final String id, v, credit; final double min, max, op, z; final boolean keep;
-        Item(String id, String v, double min, double max, double op, double z, String credit, boolean keep) {
-            this.id = id; this.v = v; this.min = min; this.max = max; this.op = op; this.z = z; this.credit = credit; this.keep = keep;
+        final String id, v, credit; final double min, max, op, z; final boolean keep; final int size;   // 256, or 512 (NativeGroundBig.java)
+        Item(String id, String v, double min, double max, double op, double z, String credit, boolean keep, int size) {
+            this.id = id; this.v = v; this.min = min; this.max = max; this.op = op; this.z = z; this.credit = credit; this.keep = keep; this.size = size;
         }
         String sourceId() { return "tfg-" + id; }
-        String url() { return "https://" + HOST + "/" + id + "/{z}/{x}/{y}.png?v=" + v + "&k=" + (keep ? 1 : 0); }
+        String url() { return "https://" + HOST + "/" + id + "/{z}/{x}/{y}.png?v=" + v + "&k=" + (keep ? 1 : 0) + (size == 512 ? "&s=512" : ""); }
     }
     private List<Item> items = new ArrayList<>();
     private final Map<String, String> onMap = new HashMap<>();   // source id -> its tile address, on the style now
@@ -96,7 +96,7 @@ final class NativeGround implements NativeLayer {
             if (id.isEmpty() || !id.matches("[\\p{L}\\p{N}-]+")) continue;
             String v = l.optString("v", "0").replaceAll("[^\\p{L}\\p{N}._-]", "");
             its.add(new Item(id, v, l.optDouble("min", 0), l.optDouble("max", 14), l.optDouble("op", 1), l.optDouble("z", 0),
-                l.optString("credit", ""), l.optBoolean("keep", false)));
+                l.optString("credit", ""), l.optBoolean("keep", false), l.optInt("size", 256) == 512 ? 512 : 256));
         }
         its.sort((a, b) -> Double.compare(a.z, b.z));
         items = its;
@@ -136,7 +136,7 @@ final class NativeGround implements NativeLayer {
             set.setMinZoom((float) it.min);
             set.setMaxZoom((float) it.max);
             if (!it.credit.isEmpty()) set.setAttribution(it.credit);
-            style.addSource(new RasterSource(it.sourceId(), set, 256));
+            style.addSource(new RasterSource(it.sourceId(), set, it.size));
             RasterLayer layer = new RasterLayer(it.sourceId(), it.sourceId());
             layer.setProperties(PropertyFactory.rasterOpacity((float) it.op), PropertyFactory.rasterFadeDuration(0f));
             // Under the first of ours above it, else under Hunting's, else under the trails.
@@ -238,7 +238,7 @@ final class NativeGround implements NativeLayer {
     }
 
     // ---------- the pictures: MapLibre's download threads ask, the page paints ----------
-    // "/<layer id>/<z>/<x>/<y>.png?v=<version>&k=<1: keep a day>". A download thread waits for the page's answer (30 s
+    // "/<layer id>/<z>/<x>/<y>.png?v=<version>&k=<1: keep a day>(&s=512)". A download thread waits for the page's answer (30 s
     // at most); a picture comes back as a PNG, nothing there as the see-through tile (the ground shows under it, never
     // a "not found": see TileRewriter.EMPTY), and one that couldn't be painted now as an error, so MapLibre asks again later.
     static final class Tiles {
@@ -269,6 +269,7 @@ final class NativeGround implements NativeLayer {
                 z = Integer.parseInt(p.get(1)); x = Integer.parseInt(p.get(2)); y = Integer.parseInt(p.get(3).replace(".png", ""));
             } catch (NumberFormatException e) { return reply(chain, null, false); }
             String id = p.get(0);
+            int side = "512".equals(chain.request().url().queryParameter("s")) ? 512 : 256;
             int r = next.incrementAndGet();
             Waiting w = new Waiting();
             waiting.put(r, w);
@@ -276,7 +277,7 @@ final class NativeGround implements NativeLayer {
                 TrailMapScreen s = screen;
                 if (s == null || s.isLeft()) { finish(r, null, false); return; }
                 JSObject o = new JSObject();
-                o.put("r", r); o.put("id", id); o.put("z", z); o.put("x", x); o.put("y", y);
+                o.put("r", r); o.put("id", id); o.put("z", z); o.put("x", x); o.put("y", y); o.put("s", side);
                 s.send("groundTile", o);
             });
             try {

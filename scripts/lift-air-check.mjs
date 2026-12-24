@@ -142,7 +142,7 @@ export function liftAirProblems() {
     if (!/externalNativeBuild/.test(rd(and + "build.gradle")) || !/add_library\(tfaircable/.test(rd(and + "src/main/cpp/CMakeLists.txt")))
       problems.push("the Android app no longer builds its air cable layer (build.gradle externalNativeBuild, src/main/cpp)");
     // air_cable.cpp copies the engine's CustomLayerHost interface: a new Android engine must have it checked again
-    if (!rd(and + "build.gradle").includes('"org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13-tf3"'))
+    if (!rd(and + "build.gradle").includes('"org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13-tf4"'))
       problems.push("the Android map engine changed: check air_cable.cpp's copy of its CustomLayerHost and render parameters against the new engine's headers, then update this check");
     // A lift waits for the ground under it (alex's iPhone, 2026-12-22 8:54 AM: turning to Whistler Mountain in Skiing 3D, two
     // lifts stood in the empty sky until their mountain had loaded): both phones leave it out until then.

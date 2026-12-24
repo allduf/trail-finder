@@ -58,6 +58,7 @@ enum NativeLayers {
         { NativeFocus() },          // NativeFocus.swift: the other trails fade while a trail's card is open           // NativeFlat.swift: the one map on Winter (opens flat, tips to 3D and back)
         { NativeFlyover() },                        // NativeFlyover.swift: a ski tour's Flyover
         { NativeGround() },
+        { NativeGroundBig() },      // NativeGroundBig.swift: ground pictures in fewer, bigger squares
         { NativeHunting() },
         { NativeMoto() },
         { NativeMotoSafe() },   // NativeMoto.swift: this build's Moto layer doesn't close the app (native-moto.js waits for it)
