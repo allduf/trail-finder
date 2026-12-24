@@ -31,6 +31,7 @@ final class NativePins: NativeLayer {
 
     func added(to style: MLNStyle, screen: TrailMapScreen) {
         made = []
+        crowded = false
         self.screen = screen
         let src = MLNShapeSource(identifier: NativePins.source, shape: shape, options: nil)
         style.addSource(src)
@@ -90,8 +91,40 @@ final class NativePins: NativeLayer {
                 guard let style = self.screen?.readyStyle else { return }
                 self.addPictures(style)
                 (style.source(withIdentifier: NativePins.source) as? MLNShapeSource)?.shape = s
+                self.settled()
             }
         }
+    }
+
+    // While the map moves, the pins stand as they were laid out before: zoomed out, 20 of them piled up around Niseko until
+    // the fingers let go (alex 2026-12-23; pins never sit on top of each other). Once the view has changed enough to bring
+    // them together, MapLibre leaves out those that would overlap (the one that matters most stays), until the page's new
+    // layout is in, or a moment after the map stops when the same one still fits.
+    private var laid: (zoom: Double, pitch: Double, turn: Double)?
+    private var crowded = false
+    private var rest = 0
+    func moving(screen: TrailMapScreen) {
+        rest += 1
+        guard !crowded, let v = view(screen) else { return }
+        guard let l = laid else { laid = v; return }
+        let turn = abs((v.turn - l.turn + 540).truncatingRemainder(dividingBy: 360) - 180)
+        if l.zoom - v.zoom > 0.3 || v.pitch - l.pitch > 8 || (turn > 25 && v.pitch > 20) { overlap(false) }
+    }
+    func rested(screen: TrailMapScreen) {
+        rest += 1
+        let r = rest
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in if let s = self, s.rest == r { s.settled() } }
+    }
+    private func settled() {
+        if let sc = screen { laid = view(sc) }
+        if crowded { overlap(true) }
+    }
+    private func view(_ sc: TrailMapScreen) -> (zoom: Double, pitch: Double, turn: Double)? {
+        sc.readyStyle == nil ? nil : sc.pose
+    }
+    private func overlap(_ on: Bool) {
+        crowded = !on
+        (screen?.readyStyle?.layer(withIdentifier: NativePins.layer) as? MLNSymbolStyleLayer)?.iconAllowsOverlap = NSExpression(forConstantValue: on)
     }
 
     func tapped(_ f: MLNFeature, screen: TrailMapScreen) -> Bool {

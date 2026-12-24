@@ -425,7 +425,9 @@ final class TrailMapScreen extends FrameLayout {
             boolean hand = fingerMoving;
             if (fingerMoving) { fingerMoving = false; fingerMovedAt = android.os.SystemClock.uptimeMillis(); }
             if (!left) { JSObject c = camera(); c.put("hand", hand); events.send("moved", c); }
+            if (!left) for (NativeLayer f : features) f.rested(this);
         });
+        map.addOnCameraMoveListener(() -> { if (!left) for (NativeLayer f : features) f.moving(this); });
         // "fingers": a finger starts moving the map. The page stops following the rider right away (Ride mode, alex
         // 2026-12-05: "When I record I still want to be able to look on the map"), so its next fix doesn't pull the map
         // back from under the fingers.

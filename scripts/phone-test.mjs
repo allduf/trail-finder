@@ -6401,6 +6401,71 @@ async function usagePrivateCheck() {
   results.push({ sport: "app", step: "Usage holds nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: usage holds nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// alex's recording 2026-12-23 (iPhone, airplane mode, native 3D at Niseko): a webcam card was a black box with nothing said
+// and still offered its live stream; the saved map stood in summer green and blue around Winter's photos; the 51 lanes of
+// one holiday village closed in winter were a red tangle on the whole valley; pins piled up while the map was zoomed out.
+async function nisekoNoSignalCheck() {
+  const problems = [], p = await phone(PHONE), { page } = p;
+  try {
+    const json = (r, o) => r.fulfill({ contentType: "application/json", body: JSON.stringify(o) });
+    await page.route(/\/jp\/c\/index\.json/, (r) => json(r, { tiles: { "42_140": { box: [42, 140, 43, 141] } } }));
+    await page.route(/\/jp\/c\/42_140\.json/, (r) => json(r, { points: [], closed: [
+      { id: 1, n: "", ref: "", why: "no @ (Dec-Apr)", g: [42.8606, 140.7052, 42.8615, 140.7066] },
+      { id: 2, n: "", ref: "", h: "service", why: "no @ (Dec-Apr)", g: [42.862, 140.705, 42.862, 140.713] },
+      { id: 3, n: "", ref: "", h: "tertiary", why: "no @ (Dec-Apr)", g: [42.863, 140.7, 42.8633, 140.703] },
+      { id: 4, n: "Panorama Line", ref: "58", why: "no @ (Nov-Apr)", g: [42.864, 140.7, 42.87, 140.71] }] }));
+    await p.ctx.addInitScript(() => { try {
+      window.__off = false;
+      Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => !window.__off });
+      localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "Niseko", sport: "ski", box: [42.80, 140.60, 42.92, 140.80], sources: [], bytes: 1e6, at: Date.now(), d3: true }]));
+      localStorage.setItem("tf:skiCamper", "true");
+      localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+    } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfLeaflet && window.tfWebcams && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
+    const net = (off) => page.evaluate((o) => { window.__off = o; dispatchEvent(new Event(o ? "offline" : "online")); }, off);
+    // Roads closed in winter: the small lanes only from zoom 14.
+    const roads = async (z) => {
+      await page.evaluate((zz) => { window.tfLeaflet.setView([42.863, 140.706], zz, { animate: false }); }, z);
+      const n = () => page.evaluate(() => { let k = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof L.Polyline && l.options.color === "#e03131" && l.options.dashArray === "6 5") k++; }); return k; });
+      const until = Date.now() + 6000; let k = 0;
+      do { await page.waitForTimeout(300); k = await n(); } while (!k && Date.now() < until);
+      return k;
+    };
+    const far = await roads(12), near = await roads(15);
+    if (far !== 2) problems.push(`${far} roads closed in winter show at zoom 12 (2 expected: the lanes of a village wait for zoom 14)`);
+    if (near !== 4) problems.push(`${near} roads closed in winter show at zoom 15, not 4`);
+    // Web 3D: snow-grey ground and dark water around Winter's photos with no signal, summer's colours on Map.
+    if (await page.waitForFunction(() => window.trailMap3d && window.trailMap3d.getLayer && window.trailMap3d.getLayer("off-land"), null, { timeout: 15_000 }).then(() => true, () => false)) {
+      // (said again until the map, still starting, listens)
+      for (let i = 0; i < 20 && !(await page.evaluate(() => window.trailMap3d.getLayoutProperty("off-land", "visibility") === "visible")); i++) { await net(true); await page.waitForTimeout(500); }
+      const c = await page.evaluate(() => { const g = window.trailMap3d; return JSON.stringify([g.getLayoutProperty("off-land", "visibility"), g.getPaintProperty("off-land", "fill-color"), g.getPaintProperty("off-water", "fill-color")]); });
+      if (!/visible/.test(c) || /a7c496|98c0e4/i.test(c)) problems.push(`Winter with no signal has summer's colours around its photos: ${c.slice(0, 120)}`);
+    } else problems.push("no web 3D map to look at");
+    // The webcam card with no signal, then with signal again.
+    await net(true);
+    await page.evaluate(() => window.tfWebcams.open("nisekou-hirafu-acehill"));
+    await page.waitForSelector("dialog.wc-dlg[open] .wc-feed", { timeout: 10_000 });
+    const card = () => page.evaluate(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return { t: d.querySelector(".wc-feed").innerText.trim(), media: d.querySelectorAll("iframe, img, video").length, live: d.querySelectorAll(".wc-links a").length }; });
+    const a = await card();
+    if (!/No signal/.test(a.t) || a.media || a.live) problems.push(`a webcam with no signal: "${a.t}", ${a.media} players, ${a.live} links`);
+    await net(false);
+    await page.waitForTimeout(300);
+    const b = await card();
+    if (!b.media || !b.live) problems.push("a webcam card stays on its no signal note once there is signal");
+    // The phones' own maps (Swift, Java): the same winter ground, and pins kept apart while the map moves.
+    for (const [who, dir, ext] of [["iPhone", APP_DIRS.ios, "swift"], ["Android", APP_DIRS.android, "java"]]) {
+      const off = await readFile(join(root, dir, `NativeOffline.${ext}`), "utf8"), pins = await readFile(join(root, dir, `NativePins.${ext}`), "utf8");
+      const web = (await readFile(join(root, "map3d.js"), "utf8")).match(/OFF_WINTER = .*?"off-land": \[(.*?)\], "off-water"/)[1].match(/#[0-9a-f]{6}/g);
+      if (!web || !web.every((h) => off.includes(h))) problems.push(`${who}: the saved ground around Winter's photos isn't the web's`);
+      if (!/void moving\(|func moving\(/.test(pins) || !/overlap\(false\)/.test(pins)) problems.push(`${who}: pins pile up while the map is zoomed out`);
+    }
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await p.ctx.close().catch(() => {}); }
+  const step = "Niseko with no signal: webcam card, winter ground around the photos, closed village lanes, pins while zooming";
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // No signal in Skiing (alex 2026-12-18, airplane mode at Niseko with a Skiing area saved there: "It did not open in winter
 // mode"). Opened cold with no signal, the map first stood elsewhere and Skiing's Winter fell back to the saved Map; once
 // over the saved Skiing area it must be Winter again (and stay Map over an area saved in another sport).
@@ -9605,6 +9670,7 @@ await emptyTileCheck().catch((e) => results.push({ sport: "app", step: "A missin
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await offlineWinterCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await nisekoNoSignalCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

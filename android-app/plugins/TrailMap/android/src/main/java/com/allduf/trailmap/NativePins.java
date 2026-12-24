@@ -61,6 +61,7 @@ final class NativePins implements NativeLayer {
     @Override
     public void added(Style style, TrailMapScreen screen) {
         made.clear();
+        crowded = false;
         this.screen = screen;
         style.addSource(new GeoJsonSource(SOURCE, data));
         addPictures(style);
@@ -113,6 +114,47 @@ final class NativePins implements NativeLayer {
         addPictures(style);
         GeoJsonSource s = style.getSourceAs(SOURCE);
         if (s != null) s.setGeoJson(data);
+        settled();
+    }
+
+    // While the map moves, the pins stand as they were laid out before: zoomed out, 20 of them piled up around Niseko until
+    // the fingers let go (alex 2026-12-23; pins never sit on top of each other). Once the view has changed enough to bring
+    // them together, MapLibre leaves out those that would overlap (the one that matters most stays), until the page's new
+    // layout is in, or a moment after the map stops when the same one still fits. As the iPhone.
+    private double[] laid;   // zoom, tilt, bearing
+    private boolean crowded = false;
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable settle = this::settled;
+    @Override
+    public void moving(TrailMapScreen screen) {
+        main.removeCallbacks(settle);
+        double[] v = crowded ? null : view(screen);
+        if (v == null) return;
+        if (laid == null) { laid = v; return; }
+        double turn = Math.abs((v[2] - laid[2] + 540) % 360 - 180);
+        if (laid[0] - v[0] > 0.3 || v[1] - laid[1] > 8 || (turn > 25 && v[1] > 20)) overlap(false);
+    }
+    @Override
+    public void rested(TrailMapScreen screen) {
+        main.removeCallbacks(settle);
+        main.postDelayed(settle, 2500);
+    }
+    private void settled() {
+        double[] v = view(screen);
+        if (v != null) laid = v;
+        if (crowded) overlap(true);
+    }
+    private static double[] view(TrailMapScreen s) {
+        if (s == null || s.mapLibre() == null) return null;
+        org.maplibre.android.camera.CameraPosition c = s.mapLibre().getCameraPosition();
+        return new double[] { c.zoom, c.tilt, c.bearing };
+    }
+    private void overlap(boolean on) {
+        crowded = !on;
+        Style s = screen == null || screen.mapLibre() == null ? null : screen.mapLibre().getStyle();
+        org.maplibre.android.style.layers.Layer l = s == null || !s.isFullyLoaded() ? null : s.getLayer(LAYER);
+        if (l != null) l.setProperties(PropertyFactory.iconAllowOverlap(on));
+        else if (s != null && !on) crowded = false;   // not drawn yet: nothing to change back
     }
 
     @Override
