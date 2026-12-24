@@ -96,28 +96,38 @@ final class NativePins: NativeLayer {
         }
     }
 
-    // While the map moves, the pins stand as they were laid out before: zoomed out, 20 of them piled up around Niseko until
+    // While fingers move the map, the pins stand as they were laid out before: zoomed out, 20 of them piled up around Niseko until
     // the fingers let go (alex 2026-12-23; pins never sit on top of each other). Once the view has changed enough to bring
     // them together, MapLibre leaves out those that would overlap (the one that matters most stays), until the page's new
     // layout is in, or a moment after the map stops when the same one still fits.
     private var laid: (zoom: Double, pitch: Double, turn: Double)?
     private var crowded = false
-    private var rest = 0
     private var going = false   // the map is moving: a layout that comes now was made for where it stood before
+    private var last = 0.0, armed = false
     func moving(screen: TrailMapScreen) {
-        rest += 1
         going = true
+        last = CACurrentMediaTime()
+        arm()
         guard !crowded, let v = view(screen) else { return }
         guard let l = laid else { laid = v; return }
         let turn = abs((v.turn - l.turn + 540).truncatingRemainder(dividingBy: 360) - 180)
         if l.zoom - v.zoom > 0.3 || v.pitch - l.pitch > 8 || (turn > 25 && v.pitch > 20) { overlap(false) }
     }
     func rested(screen: TrailMapScreen) {
-        rest += 1
         going = false
-        let r = rest
-        // The page sends its new layout about 1.1 s after the map stops, and nothing when the same one still fits.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in if let s = self, s.rest == r { s.settled() } }
+        last = CACurrentMediaTime()
+        arm()
+    }
+    // 1.5 s with no move: every pin shows again. The page sends its new layout about 1.1 s after the map stops, and nothing
+    // when the same one still fits. One timer at a time, however many moves.
+    private func arm() {
+        guard !armed else { return }
+        armed = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, 1.5 - (CACurrentMediaTime() - last))) { [weak self] in
+            guard let s = self else { return }
+            s.armed = false
+            if CACurrentMediaTime() - s.last < 1.45 { s.arm() } else { s.going = false; s.settled() }
+        }
     }
     private func settled() {
         if let sc = screen { laid = view(sc) }
@@ -130,7 +140,9 @@ final class NativePins: NativeLayer {
         crowded = !on
         guard let l = screen?.readyStyle?.layer(withIdentifier: NativePins.layer) as? MLNSymbolStyleLayer else { return }
         l.iconAllowsOverlap = NSExpression(forConstantValue: on)
-        l.textIgnoresPlacement = NSExpression(forConstantValue: !on)   // only pins push pins out, never a name
+        // Only pins push pins out, never a name (their own, or a riding area's, placed before them).
+        l.textIgnoresPlacement = NSExpression(forConstantValue: !on)
+        (screen?.readyStyle?.layer(withIdentifier: NativePins.names) as? MLNSymbolStyleLayer)?.textIgnoresPlacement = NSExpression(forConstantValue: !on)
     }
 
     func tapped(_ f: MLNFeature, screen: TrailMapScreen) -> Bool {

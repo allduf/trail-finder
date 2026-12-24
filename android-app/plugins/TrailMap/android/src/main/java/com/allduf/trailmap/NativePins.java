@@ -117,7 +117,7 @@ final class NativePins implements NativeLayer {
         if (!going) settled();
     }
 
-    // While the map moves, the pins stand as they were laid out before: zoomed out, 20 of them piled up around Niseko until
+    // While fingers move the map, the pins stand as they were laid out before: zoomed out, 20 of them piled up around Niseko until
     // the fingers let go (alex 2026-12-23; pins never sit on top of each other). Once the view has changed enough to bring
     // them together, MapLibre leaves out those that would overlap (the one that matters most stays), until the page's new
     // layout is in, or a moment after the map stops when the same one still fits. As the iPhone.
@@ -125,10 +125,13 @@ final class NativePins implements NativeLayer {
     private boolean crowded = false;
     private boolean going = false;   // the map is moving: a layout that comes now was made for where it stood before
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable settle = this::settled;
+    // 1.5 s with no move: every pin shows again. The page sends its new layout about 1.1 s after the map stops, and nothing
+    // when the same one still fits.
+    private final Runnable settle = () -> { going = false; settled(); };
+    private void arm() { main.removeCallbacks(settle); main.postDelayed(settle, 1500); }
     @Override
     public void moving(TrailMapScreen screen) {
-        main.removeCallbacks(settle);
+        arm();
         going = true;
         double[] v = crowded ? null : view(screen);
         if (v == null) return;
@@ -138,10 +141,8 @@ final class NativePins implements NativeLayer {
     }
     @Override
     public void rested(TrailMapScreen screen) {
-        main.removeCallbacks(settle);
         going = false;
-        // The page sends its new layout about 1.1 s after the map stops, and nothing when the same one still fits.
-        main.postDelayed(settle, 1500);
+        arm();
     }
     private void settled() {
         double[] v = view(screen);
@@ -157,7 +158,9 @@ final class NativePins implements NativeLayer {
         crowded = !on;
         Style s = screen == null || screen.mapLibre() == null ? null : screen.mapLibre().getStyle();
         org.maplibre.android.style.layers.Layer l = s == null || !s.isFullyLoaded() ? null : s.getLayer(LAYER);
-        // textIgnorePlacement: only pins push pins out, never a name.
+        // textIgnorePlacement: only pins push pins out, never a name (their own, or a riding area's, placed before them).
+        org.maplibre.android.style.layers.Layer n = l == null ? null : s.getLayer(NAMES);
+        if (n != null) n.setProperties(PropertyFactory.textIgnorePlacement(!on));
         if (l != null) l.setProperties(PropertyFactory.iconAllowOverlap(on), PropertyFactory.textIgnorePlacement(!on));
         else if (s != null && !on) crowded = false;   // not drawn yet: nothing to change back
     }
