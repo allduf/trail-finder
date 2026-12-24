@@ -1404,6 +1404,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     el.innerHTML = `<header style="margin-bottom:8px">${svg(IC.wind)}<h3>Conditions <small class="hn-note">${where}</small></h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("hunt-scent", "Watch how it works", { small: true }) : ""}${spot.how !== "centre" ? `<button type="button" class="hn-pill" id="hnCentre">Map centre</button>` : ""}</header>${body}`;
     if (wx) fillWind();
+    if (window.tfWx && window.tfWx.dropRepeats) window.tfWx.dropRepeats($("huntPane"));   // Today's same notes, as Adventure moto
     const hr = $("hnHour"); if (hr) hr.addEventListener("input", () => { windHour = +hr.value; fillWind(); drawWind(); });
     const cb = $("hnCentre"); if (cb) cb.addEventListener("click", () => { const c = map.getCenter(); centreChosen = true; setSpot(c.lat, c.lng, "centre"); $("hnSpot").hidden = true; spotOpen = null; spotStop = ""; renderNow(); });
     renderNow();

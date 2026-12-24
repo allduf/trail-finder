@@ -8864,6 +8864,7 @@ async function keptSportsCheck() {
   const step = "Fishing, Hunting, Hiking and Adventure moto: the last forecast shows with no signal, with the time it was read";
   const p = await phone(PHONE), { page } = p, bad = [];
   try {
+    await p.ctx.clearPermissions();   // no location: Hunting stays at the map's centre
     let off = false;
     // As the real service: the three models have no top-centimetre soil, only the one-model call does (kept with the rest).
     const noSoil = (j) => JSON.stringify(JSON.parse(j), (k, v) => (/^soil_moisture_0_to_1cm_/.test(k) ? v.map(() => null) : v));

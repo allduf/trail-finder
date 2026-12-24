@@ -653,12 +653,12 @@
     return h + splitList(c, cls);
   }
   // Hide a Today card's model notes that read word for word like a weather note the sport's own card already shows in the
-  // same pane (Adventure moto's Dirt today, bug hunt T3 2026-12-17). Text match only: a note for another point stays.
+  // same pane (Adventure moto's Dirt today, bug hunt T3 2026-12-17; Hunting's Conditions). Text match only: a note for another point stays.
   function dropRepeats(pane) {
     if (!pane) return;
     const t = (e) => e.textContent.replace(/\s+/g, " ").trim().toLowerCase();
     const seen = new Set();
-    pane.querySelectorAll(".mt-note, .mt-note li").forEach((e) => { if (!e.closest(".tdy")) seen.add(t(e)); });
+    pane.querySelectorAll(".mt-note, .mt-note li, .hn-note, .hn-note li").forEach((e) => { if (!e.closest(".tdy")) seen.add(t(e)); });
     pane.querySelectorAll(".tdy-notes > .tdy-note").forEach((e) => {
       if (e.tagName !== "UL") { e.hidden = seen.has(t(e)); return; }
       // A list of models that disagree: drop the lines already shown; any line left gets its own short heading.
@@ -666,7 +666,9 @@
       e.querySelectorAll("li").forEach((li) => { li.hidden = seen.has(t(li)); if (!li.hidden) left++; });
       e.hidden = !left;
       const h = e.previousElementSibling;
-      if (left && h && h.hidden && h.classList.contains("wx-split")) { h.hidden = false; h.textContent = "The models also disagree on these:"; }
+      if (!h || !h.classList.contains("wx-split")) return;
+      if (!left) h.hidden = true;
+      else if (h.hidden) { h.hidden = false; h.textContent = "The models also disagree on these:"; }
     });
   }
   window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels, dropRepeats, whenLate, savedOf, savedWhen, savedHtml, nowSrc };
