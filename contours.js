@@ -107,7 +107,7 @@ function contourEngine() {
     const cx = cv.getContext("2d"), S = cv.width / 256, c = LOOK[look];
     cx.clearRect(0, 0, cv.width, cv.height);
     if (z < MIN_ZOOM) return true;
-    const G = await grid(z, x, y), [every, bold] = step(c.coarse ? z - 1 : z);
+    const G = await grid(z, x, y), [every, bold] = c.coarse && z <= MIN_ZOOM ? [250, 1000] : step(c.coarse ? z - 1 : z);   // 3D's zoom 10: far ground, simpler lines
     const thin = new Path2D(), thick = new Path2D(), best = new Map();
     // Marching squares: for each cell, every line level between its lowest and highest corner.
     for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
@@ -278,6 +278,8 @@ onmessage = async (e) => {
   // layers. Kept a day on the phone: the heights don't change, and some 300 of them were drawn again at each opening and
   // after zooms. On a hot real iPhone 3D ran at 45 frames a second with the lines on, 55 with them hidden (2026-12-23,
   // Real iPhone run 51287223886).
+  // min: no square is bigger than the first zoom's, so with the map tipped over, zoom 11's went on to the horizon: 418 to
+  // 609 MB of them on a real iPhone (2026-12-24, Real iPhone run 51543219440). Zoom 10's cover four times the ground.
   // Ones drawn from poorer heights on a bad signal, or blank with none, show too. One of them (REDO: its z/x/y) is tried
   // again now and then; once it comes out of the best heights the signal is really back, and a new version draws them all
   // again. Never on the phone's word alone: it says "online" on one bar too, and the good ones would go for nothing.
@@ -304,7 +306,7 @@ onmessage = async (e) => {
       if (r.bmp && !r.ok) { poor = `${z}/${x}/${y}`; tried = Date.now(); ls(REDO, poor); }
       return r.bmp || null;
     }),
-    on: () => shown(), ver: () => String(ver), min: MIN_ZOOM + 1, max: 16, opacity: 1, z: 400, credit: ATTR.replace(/<[^>]+>/g, ""), keep: true, big: true,   // big: four pictures to a square on builds that can (native-ground.js)
+    on: () => shown(), ver: () => String(ver), min: MIN_ZOOM, max: 16, opacity: 1, z: 400, credit: ATTR.replace(/<[^>]+>/g, ""), keep: true, big: true,   // big: four pictures to a square on builds that can (native-ground.js)
   };
 
   // ---------- the button ----------

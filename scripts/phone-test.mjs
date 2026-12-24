@@ -1389,7 +1389,7 @@ async function sportRun(sport, dev) {
       await page.route(A, a); await page.route(B, b);
       try {
         const paint = (z, x, y) => page.evaluate(async ([z, x, y]) => {
-          const g = window.tfGround.contours, out = { keep: g.keep };
+          const g = window.tfGround.contours, out = { keep: g.keep, min: g.min };
           try {
             const im = await g.paint(z, x, y);
             const cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d"); cx.drawImage(im, 0, 0);
@@ -1409,6 +1409,11 @@ async function sportRun(sport, dev) {
         const good = await paint(13, 1300, 2772);
         if (!good.keep) throw new Error("native 3D doesn't keep the elevation lines' pictures");
         if (good.failed || !good.px) throw new Error("no lines drawn from the heights");
+        // Real iPhone 16 Pro, 2026-12-24 (run 51543219440): with the map tipped over, zoom 11's squares went on to the horizon,
+        // 418 to 609 MB of them (alex 2026-12-22: "make sure no phone run out of memories").
+        const farOff = await paint(10, 162, 346);
+        if (good.min > 10) throw new Error(`the elevation lines' squares stop growing at zoom ${good.min}: hundreds of MB to the horizon`);
+        if (farOff.failed || !farOff.px) throw new Error("the big squares far away have no lines");
         if (good.redo) throw new Error("a picture from the best heights there are is marked to be drawn again");
         if ((await later(2)).ver !== good.ver) throw new Error("every kept picture is drawn again though none was poor");
         near = 503;
