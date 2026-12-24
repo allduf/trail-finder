@@ -54,16 +54,21 @@ final class RealIPhoneTests: XCTestCase {
         XCTAssertTrue(problems.isEmpty, "Problems: \(problems)")
     }
 
-    private func run(_ sport: String) {
-        let round = (rounds[sport] ?? 0) + 1
-        rounds[sport] = round
-        let name = sport + (round > 1 ? "-\(round)" : "")
-        var r: [String: Any] = ["kind": "sport", "sport": sport, "round": round]
+    private func run(_ asked: String) {
+        // "happo-on" / "happo-off" (2026-12-24, lifts in the air at every resort): Skiing at Hakuba Happo One with the other
+        // resorts' lifts in the air (tf:liftAirAll) or not, so frames, memory and the 3D opening time can be compared.
+        let happo = asked.hasPrefix("happo-"), lifts = asked == "happo-on"
+        let sport = happo ? "ski" : asked
+        let round = (rounds[asked] ?? 0) + 1
+        rounds[asked] = round
+        let name = asked + (round > 1 ? "-\(round)" : "")
+        var r: [String: Any] = ["kind": "sport", "sport": asked, "round": round]
         // A fresh page: the sport, alex's switch on, no welcome pop-ups (as the Android test).
         _ = js("""
             (function(){localStorage.setItem('tf-admin','1');localStorage.setItem('tf:sport',JSON.stringify('\(sport)'));
             localStorage.setItem('tf:todayAuto','false');localStorage.setItem('tf:appUpdateSeen','99999:'+Date.now());
             localStorage.setItem('tf:useOff','1');localStorage.removeItem('tfLagCheck');
+            \(happo ? "localStorage.setItem('tf:liftAirAll','\(lifts ? 1 : 0)');" : "")
             var T=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TrailMap;if(T&&window.tfNative&&tfNative.isOpen())T.close();
             window.__tfOld=1;location.reload();return 'ok'})()
             """)
@@ -75,12 +80,17 @@ final class RealIPhoneTests: XCTestCase {
             finish(r, name: name); return
         }
         r["openMs"] = num(ready)
+        // ...and to the phone's own map showing under the page (alex 2026-12-23, iPhone 441: 9 s, waiting for one last
+        // picture). The first sport is a new phone's; the same sport again reads its pictures from the phone.
+        r["mapMs"] = num(waitFor("document.documentElement.classList.contains('tf-under')", 20, every: 0.1, answer: "Math.round(performance.now())"))
+        // Each try at opening it, with where the time went (native-map.js, tfNativeOpens).
+        if let o = js("JSON.stringify(window.tfNativeOpens||[])"), let a = parse(o) as? [Any], !a.isEmpty { r["opens"] = a }
         _ = js("""
             (function(){var b=document.querySelector('dialog.tf-terms [data-terms=ok]');if(b)b.click();
             document.querySelectorAll('dialog[open]').forEach(function(d){d.close()});
             window.__tf={moves:0,notDrawn:null};var T=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TrailMap;
             if(T){T.addListener('moved',function(){window.__tf.moves++});T.addListener('notDrawn',function(e){window.__tf.notDrawn=e||{}})}
-            window.tfLeaflet.setView([50.09,-122.95],13);return 'ok'})()
+            window.tfLeaflet.setView(\(happo ? "[36.6975,137.829],14" : "[50.09,-122.95],13"));return 'ok'})()
             """)
         pause(5)
         // Into 3D. On the iPhone a page click opens native 3D (map3d.js asks native-map.js's claim()). Any pop-up still
@@ -92,7 +102,10 @@ final class RealIPhoneTests: XCTestCase {
                 JSON.stringify((function(){var n=[];document.querySelectorAll('dialog[open]').forEach(function(d){
                 var h=d.querySelector('h1,h2,h3');n.push(((h&&h.textContent)||d.id||d.className||'pop-up').trim().slice(0,60));d.close()});return n})())
                 """), let a = parse(closed) as? [String] { pops += a }
+            let t3 = CACurrentMediaTime()
             _ = js("(function(){var b=document.getElementById('btn3d');if(b)b.click();return 'ok'})()")
+            // the 3D opening time: from the tap to the native map open (the first tap only)
+            if i == 0, waitFor("!!(window.tfNative&&tfNative.isOpen())", 3, every: 0.05) != nil { r["open3dMs"] = ((CACurrentMediaTime() - t3) * 1000).rounded() }
             pause(3)
             _ = js("(function(){var b=document.querySelector('#tfRisk [data-rk=ok], #tfRisk .rk-ok');if(b&&b.offsetParent){b.click();return 'yes'}return 'no'})()")
             pause(4)
