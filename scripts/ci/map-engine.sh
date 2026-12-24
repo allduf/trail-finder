@@ -21,7 +21,7 @@ rm -rf "$dir/MapLibre.xcframework" && unzip -q "$zip" -d "$(dirname "$zip")/x" |
 fw=$(find "$(dirname "$zip")/x" -maxdepth 2 -name '*.xcframework' -type d | head -1)
 [ -n "$fw" ] || { echo "::warning::Map engine: no framework in the file, Xcode downloads it itself"; exit 0; }
 mv "$fw" "$dir/MapLibre.xcframework"
-python3 - "$pkg" <<'P'
+python3 - "$pkg" <<'P' || { echo "::warning::Map engine: Package.swift doesn't read as expected, Xcode downloads it itself"; exit 0; }
 import re, sys
 p = sys.argv[1]; s = open(p).read()
 n, k = re.subn(r'url: "https://raw\.githubusercontent\.com/[^"]*",\s*checksum: "[0-9a-f]*"', 'path: "MapLibre.xcframework"', s)

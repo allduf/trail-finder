@@ -894,7 +894,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // A new style has no trails: they're added again on top of it.
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         // The test's question comes when the real one did: the map drawing already, this style's pictures not asked for yet.
-        if TrailMapScreen.testQuestion { NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared) }
+        if TrailMapScreen.testQuestion, onReady != nil { NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared) }
         styleReady = true
         // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
         if !(waitWinter && base == "winter") { styleAsking = false; timing.mark("style") }
