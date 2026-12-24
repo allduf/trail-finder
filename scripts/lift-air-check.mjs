@@ -219,6 +219,18 @@ export function liftAirProblems() {
         for (let k = 0; k < l.p.length; k += 4) { const d = Math.abs(l.p[k] - l.t[j]) + Math.abs(l.p[k + 1] - l.t[j + 1]); if (d < best) { best = d; bh = l.p[k + 2]; } }
         if (Math.abs(top - bh) > 0.2 || l.t[j + 2] >= top) { problems.push(`aircable lift ${idOf[i]}: a tower doesn't reach the cable from the ground`); break; }
       }
+      // every chair hangs on the cable sent (Fable review 2026-12-24: chairs placed on every point sat up to 3.9 m off the
+      // thinned cable): its height is the sent cable's at its spot
+      for (let j = 0; j < l.s.length; j += 4) {
+        let off = Infinity;
+        for (let k = 4; k < l.p.length; k += 4) {
+          const dx = l.p[k] - l.p[k - 4], dy = l.p[k + 1] - l.p[k - 3], d2 = dx * dx + dy * dy || 1e-18;
+          const f = Math.max(0, Math.min(1, ((l.s[j] - l.p[k - 4]) * dx + (l.s[j + 1] - l.p[k - 3]) * dy) / d2));
+          const far = Math.hypot(l.p[k - 4] + dx * f - l.s[j], l.p[k - 3] + dy * f - l.s[j + 1]);
+          if (far < 2e-5) off = Math.min(off, Math.abs(l.p[k - 2] + (l.p[k + 2] - l.p[k - 2]) * f - l.s[j + 2]));
+        }
+        if (!(off <= 0.3)) { problems.push(`aircable lift ${idOf[i]}: a chair isn't on the cable sent (${off === Infinity ? "away from it" : off.toFixed(1) + " m off"})`); break; }
+      }
       if (a.cabin > 0 && !l.s.length) problems.push(`aircable lift ${idOf[i]}: no chairs or cabins`);
     });
   }

@@ -67,7 +67,7 @@
       // stations and the point at each tower: a third of the points for the phone to draw each frame (2026-12-24, the
       // iPhone simulator at Happo One: about 26 frames a second with lifts in the air, 30 without).
       const line = pts.filter((q, i) => i % STEP === 0 || keep.has(i));
-      const one = { c, kd: a.kd || "chair", p: line.flatMap((q) => [r6(q[0]), r6(q[1]), r1(q[2]), r1(q[3])]), t, s: chairs(pts, a.ev) };
+      const one = { c, kd: a.kd || "chair", p: line.flatMap((q) => [r6(q[0]), r6(q[1]), r1(q[2]), r1(q[3])]), t, s: chairs(line, a.ev) };
       const n = JSON.stringify(one).length;
       if (size + n > CAP) { if (lifts.length) break; continue; }   // (nearest first: no far lift in the air while a nearer one is flat)
       size += n;
