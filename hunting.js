@@ -1332,7 +1332,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       ? "Thermals likely rising: your scent drifts uphill, so stay above the animals."
       : "Thermals likely sinking: your scent drifts downhill, so stay below the animals.";
   }
-  const wxCache = new Map();
+  const wxCache = new Map(), keptWx = (w) => !!(window.tfWx && window.tfWx.savedOf && window.tfWx.savedOf(w));
   // fromSpot: setSpot is calling, and writes Light and moon itself right after (it isn't worked out twice).
   async function loadWeather(fromSpot) {
     if (!spot || !isHunt()) return;
@@ -1351,17 +1351,25 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     try {
       const u = `https://api.open-meteo.com/v1/forecast?latitude=${spot.lat.toFixed(3)}&longitude=${spot.lon.toFixed(3)}`
         + "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover"
-        + "&hourly=temperature_2m,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code&forecast_hours=13&timezone=auto";
+        + "&hourly=temperature_2m,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,apparent_temperature,precipitation,cloud_cover&forecast_hours=85&timezone=auto";   // 3 days and 12 hours: a forecast kept on the phone (3 days at most) still has its next hours
       // Checked across three weather models (wxcheck.js): the middle value of Environment Canada, ECMWF and NOAA.
       if (window.tfWx) {
-        wx = await window.tfWx.getChecked(u).catch((e) => { throw new Error(e.status === 429 ? "the free weather service is busy, try again in a minute" : e.message); });
+        wx = await window.tfWx.getChecked(u, undefined, { saved: true }).catch((e) => { throw new Error(e.status === 429 ? "the free weather service is busy, try again in a minute" : e.message); });
       } else {
         const r = await fetch(u);
         if (!r.ok) throw new Error(r.status === 429 ? "the free weather service is busy, try again in a minute" : `HTTP ${r.status}`);
         wx = await r.json();
       }
-      wxKey = key; wxRetry = "";
-      wxCache.set(key, { at: Date.now(), d: wx });
+      wxKey = key;
+      const got = wx;
+      if (keptWx(got)) {   // a forecast kept on the phone: its hours start now, and the new one is asked for again
+        const H = got.hourly, i = H && H.time ? H.time.indexOf(got.current.time) : -1;
+        if (i > 0) for (const k of Object.keys(H)) if (Array.isArray(H[k])) H[k] = H[k].slice(i);
+        window.tfWx.whenLate(got, () => { if (wx === got) { wxCache.delete(key); loadWeather(); } }, true);
+      } else wxRetry = "";
+      wxCache.set(key, { at: Date.now() - (keptWx(got) ? 14 * 60000 : 0), d: got });   // a kept one is asked for again after a minute
+      const last = ((got.hourly || {}).time || []).slice(0, 13).pop();   // the days the models disagree on: only those the card shows
+      if (last && got.check && got.check.splits) got.check.splits = got.check.splits.filter((x) => x.date <= last.slice(0, 10));
     } catch (e) { wxErr = e.message || "no connection"; if (wxKey !== key) { wx = null; wxKey = ""; } }   // never the last spot's weather under this spot's name
     wxBusy = false;
     renderWx(); renderSky(); drawWind(); loadCast(); phoneSoon();   // alarm texts on the spot's own clock
@@ -1369,7 +1377,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     // spot's weather next, even when this one failed. A failed one is tried once more after 20 s.
     const now = spot ? `${spot.lat.toFixed(2)},${spot.lon.toFixed(2)}` : "";
     if (spot && now !== tried) loadWeather();
-    else if (wxErr && wxRetry !== tried) { wxRetry = tried; setTimeout(() => { if (spot && `${spot.lat.toFixed(2)},${spot.lon.toFixed(2)}` === tried && wxKey !== tried) loadWeather(); }, 20000); }
+    else if ((wxErr || keptWx(wx)) && wxRetry !== tried) { wxRetry = tried; setTimeout(() => { if (spot && `${spot.lat.toFixed(2)},${spot.lon.toFixed(2)}` === tried && (wxKey !== tried || keptWx(wx))) { wxCache.delete(tried); loadWeather(); } }, 20000); }
   }
   function renderWx() {
     const el = $("hnWx");
@@ -1390,12 +1398,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         ${hours > 0 ? `<label class="hn-hour"><span id="hnHourLbl"></span><input type="range" id="hnHour" min="0" max="${hours}" step="1" value="${Math.min(windHour, hours)}" aria-label="Wind at this hour"></label>` : ""}
         <p class="hn-therm" id="hnTherm"></p>
         <div class="hn-stats" style="margin-top:8px"><div><b>${Math.round(c.temperature_2m ?? 0)}°</b><span>Feels ${Math.round(c.apparent_temperature ?? 0)}°</span></div><div><b>${g || sp}</b><span>Gusts</span></div>
-          <div><b>${c.cloud_cover ?? "–"}%</b><span>Cloud</span></div><div><b>${c.precipitation ?? 0}</b><span>mm now</span></div></div>
-        <p class="hn-note">${esc(WX[c.weather_code] || "")} · weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · ${fmtLL(spot.lat, spot.lon)}${c.time ? ` · as of ${clockLabel(c.time)}` : ""}</p>${window.tfWx ? window.tfWx.noteHtml(wx, { cls: "hn-note" }) : ""}
+          <div><b>${c.cloud_cover ?? "–"}%</b><span>Cloud</span></div><div><b>${Math.round((c.precipitation ?? 0) * 10) / 10}</b><span>mm now</span></div></div>
+        <p class="hn-note">${esc(WX[c.weather_code] || "")} · weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · ${fmtLL(spot.lat, spot.lon)}${c.time && !keptWx(wx) ? ` · as of ${clockLabel(c.time)}` : ""}</p>${window.tfWx ? window.tfWx.noteHtml(wx, { cls: "hn-note" }) : ""}
         <details><summary>Next 12 hours</summary><div class="hn-hours">${hourHtml}</div><p class="hn-note">Hour, wind from (km/h), temperature, chance of rain or snow.</p></details>`;
     }
     el.innerHTML = `<header style="margin-bottom:8px">${svg(IC.wind)}<h3>Conditions <small class="hn-note">${where}</small></h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("hunt-scent", "Watch how it works", { small: true }) : ""}${spot.how !== "centre" ? `<button type="button" class="hn-pill" id="hnCentre">Map centre</button>` : ""}</header>${body}`;
     if (wx) fillWind();
+    if (window.tfWx && window.tfWx.dropRepeats) window.tfWx.dropRepeats($("huntPane"));   // Today's same notes, as Adventure moto
     const hr = $("hnHour"); if (hr) hr.addEventListener("input", () => { windHour = +hr.value; fillWind(); drawWind(); });
     const cb = $("hnCentre"); if (cb) cb.addEventListener("click", () => { const c = map.getCenter(); centreChosen = true; setSpot(c.lat, c.lng, "centre"); $("hnSpot").hidden = true; spotOpen = null; spotStop = ""; renderNow(); });
     renderNow();
@@ -1413,8 +1422,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     try {
       const u = `https://api.open-meteo.com/v1/forecast?latitude=${spot.lat.toFixed(2)}&longitude=${spot.lon.toFixed(2)}`
         + "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&hourly=surface_pressure&past_days=1&forecast_days=3&timezone=auto";
-      const j = window.tfWx ? await window.tfWx.getChecked(u).catch(() => null) : await fetch(u).then((r) => (r.ok ? r.json() : null));
-      if (j) { cast = j; castKey = key; castCache.set(key, { at: Date.now(), d: cast }); }
+      const j = window.tfWx ? await window.tfWx.getChecked(u, undefined, { saved: true }).catch(() => null) : await fetch(u).then((r) => (r.ok ? r.json() : null));
+      if (j) { cast = j; castKey = key; if (keptWx(j)) window.tfWx.whenLate(j, () => { if (cast === j) loadCast(); }, true); else castCache.set(key, { at: Date.now(), d: cast }); }
     } catch {}
     castBusy = false;
     renderCast();
@@ -1456,13 +1465,18 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const said = {};
     return days.map((x) => { const t = x.why.join(" · ") || "an ordinary day", was = said[t]; said[t] = x.day; return { name: name(x.day), text: was ? `Same as ${name(was, "en-CA")}` : t }; });
   }
+  // From a kept forecast: says so, unless Conditions above already does for the same read.
+  function castSrc() {
+    if (!keptWx(cast) || (keptWx(wx) && Math.abs(cast.check.saved.at - wx.check.saved.at) < 120000)) return "";
+    return ` ${window.tfWx.nowSrc(cast)}`;
+  }
   function renderCast() {
     const el = $("hnCast"); if (!el) return;
     const days = castDays();
     if (!days.length) { el.innerHTML = ""; renderNow(); return; }
     const lines = castLines(days);
     el.innerHTML = `<p class="hn-sub">${svg(IC.star, 16)}Hunt forecast</p><ul class="hn-cast">${days.map((x, i) => `<li><b>${lines[i].name}</b><span class="hn-stars" aria-label="${x.n} out of 5">${"★".repeat(x.n)}<i>${"★".repeat(5 - x.n)}</i></span><span>${SCORE[x.n]}</span><small>${esc(lines[i].text)}</small></li>`).join("")}</ul>
-      <p class="hn-note">Rules of thumb hunters use (pressure, cold snaps, wind, rain, moon), not a promise.</p>`;
+      <p class="hn-note">Rules of thumb hunters use (pressure, cold snaps, wind, rain, moon), not a promise.${castSrc()}</p>`;
     renderNow();
   }
   // The wind lines for the slider's hour, changed in place so the slider keeps working while it's dragged.

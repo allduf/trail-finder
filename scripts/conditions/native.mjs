@@ -474,7 +474,7 @@ async function restart() {
         await jsq(`(window.tfTodayOpen && window.tfTodayOpen(), window.tfTodaySport && window.tfTodaySport.fill("${sp}"))`); await sleep(25000);
         const t = await jsq(`(document.querySelector(".tdy.open[data-sp=${sp}]") || {}).innerText || ""`, "");
         if (/Checking today's weather…|Loading…/.test(t)) return "still waiting after 25 s";
-        return /No signal/.test(t) ? "" : `no word of the missing signal: "${t.slice(0, 100)}"`;
+        return /No signal|Saved forecast, read[^]*no signal/.test(t) ? "" : `no word of the missing signal: "${t.slice(0, 100)}"`;
       });
       await closeAll();
     }

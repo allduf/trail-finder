@@ -475,7 +475,8 @@
   // takes over 2 seconds, the kept one shows with the time it was read. Kept 3 days at most, for a spot within 5 km at
   // about the same height (3 km where the call gives no height: the card then says the kept one's height), and only while it still covers today. Route planning, avalanche weather signs and alarms
   // never ask for it: they need today's own answer.
-  const KEEP_MS = 3 * 86400000, KEEP_MAX = 80, KEEP_KM = 5, KEEP_KM_NOELE = 3, KEEP_ELE = 150, SLOW_MS = 2000;
+  // KEEP_MAX: for each kind of call, so moving the map in one sport never pushes out another's.
+  const KEEP_MS = 3 * 86400000, KEEP_MAX = 40, KEEP_KM = 5, KEEP_KM_NOELE = 3, KEEP_ELE = 150, SLOW_MS = 2000;
   let dbP = null;
   const db = () => dbP || (dbP = new Promise((ok, no) => {
     const r = indexedDB.open("tf-wx", 1);
@@ -501,7 +502,7 @@
       const seen = [];
       os.openCursor().onsuccess = (e) => {
         const c = e.target.result;
-        if (c) { if (at - c.value.at > KEEP_MS) c.delete(); else seen.push([c.value.at, c.value.k]); c.continue(); return; }
+        if (c) { if (at - c.value.at > KEEP_MS) c.delete(); else if (c.value.shape === shape) seen.push([c.value.at, c.value.k]); c.continue(); return; }
         seen.sort((a, b) => b[0] - a[0]).slice(KEEP_MAX).forEach((x) => os.delete(x[1]));
       };
     } catch {}
@@ -523,7 +524,7 @@
     const H = w.hourly, C = w.current;
     if (C) {
       const h = H && Array.isArray(H.time) ? H.time.findLastIndex((t) => t <= day(now).slice(0, 16)) : -1;
-      if (h < 0) return null;
+      if (h < 0 || Date.parse(day(now).slice(0, 16) + "Z") - Date.parse(H.time[h] + "Z") >= 3600000) return null;   // its hours ran out: an old hour is never "now"
       for (const k of Object.keys(C)) C[k] = k === "time" ? H.time[h] : k === "interval" ? C[k] : Array.isArray(H[k]) ? H[k][h] : null;
     }
     w.check = { ...w.check, today, splits: (w.check.splits || []).filter((x) => x.date >= today) };
@@ -553,11 +554,16 @@
     freshen();
     if (justRead.has(url)) return JSON.parse(justRead.get(url).j);
     const p = readChecked(url, ms).then((j) => { freshen(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); keepLast(url, j); return j; });
+    // The phone's storage is looked in after a second without an answer (it took over a second on a busy one), so the
+    // kept forecast is ready at 2.
+    let keptP = null;
+    const look = () => keptP || (keptP = lastKept(url).catch(() => null)), early = setTimeout(look, SLOW_MS / 2);
     const first = await Promise.race([p.then((j) => ({ j }), (err) => ({ err })), new Promise((ok) => setTimeout(ok, SLOW_MS, {}))]);
+    clearTimeout(early);
     if (first.j) return first.j;
     // The phone's storage can hang (WebKit): a new answer that comes in meanwhile wins, and once there is none to wait
     // for, it gets 10 seconds more (a busy phone just opened; else only an error would show).
-    const kept = await Promise.race([lastKept(url).catch(() => null), p.then((j) => ({ fresh: j }), () => new Promise((ok) => setTimeout(ok, 10000, null)))]);
+    const kept = await Promise.race([look(), p.then((j) => ({ fresh: j }), () => new Promise((ok) => setTimeout(ok, 10000, null)))]);
     if (kept && kept.fresh) return kept.fresh;
     if (!kept) return p;
     // late: true once the new answer came in after all (whenLate draws the card again then).
@@ -565,8 +571,20 @@
     [].concat(kept).forEach((w) => { if (w) Object.defineProperty(w, "late", { value: came }); });
     return kept;
   }
-  // Calls again() once the new forecast came in after a kept one was shown (a weak signal). Never when it didn't.
-  const whenLate = (w, again) => { if (w && w.late) w.late.then((ok) => { if (ok) again(); }); };
+  // Calls again() once the new forecast came in after a kept one was shown (a weak signal). Never when it didn't, or
+  // with retry: true, as soon as the phone says it has a signal, else a minute later (a weak signal never goes offline,
+  // so no "online" comes). again() checks that its card still shows that one.
+  const whenLate = (w, again, retry) => {
+    if (!w || !w.late) return;
+    w.late.then((ok) => {
+      if (ok) return again();
+      if (!retry) return;
+      let t = 0;
+      const go = () => { clearTimeout(t); removeEventListener("online", go); again(); };
+      const tick = () => { t = setTimeout(() => (document.hidden || navigator.onLine === false ? tick() : go()), 60000); };
+      addEventListener("online", go); tick();
+    });
+  };
   const savedOf = (w) => (w && w.check && w.check.saved) || null;
   const savedWhen = (at) => new Date(at).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   // "Saved forecast, read Dec 23, 7:05 p.m. ...": on every card that shows a kept one.
@@ -577,6 +595,9 @@
     const high = far && s.ele != null ? (U && U.imp && U.imp() ? U.ele(s.ele) : `${Math.round(s.ele).toLocaleString("en-CA")} m`) : "";
     return `<p class="${cls} wx-saved"><b><span>Saved forecast, read</span> ${esc(savedWhen(s.at).replace(/\.$/, ""))}.</b>${far ? ` <span>For a spot about ${far} from here${high ? `, at ${esc(high)}` : ""}.</span>` : ""} <span>The latest couldn't be read: no signal, a weak one, or the weather service is busy.</span></p>`;
   }
+  // The grey "Open-Meteo, 2:00 p.m." of a sport's one-line weather on the map (t: that time, already written out): a
+  // kept forecast gives the time it was read instead.
+  const nowSrc = (w, t) => { const s = savedOf(w), x = s ? `saved forecast read ${savedWhen(s.at)}` : t; return x ? `<small class="now-src">Open-Meteo, ${esc(x)}</small>` : ""; };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const dayName = (ymd, today) => (ymd === today ? "Today" : DAY[new Date(ymd + "T12:00:00Z").getUTCDay()]);
@@ -637,12 +658,12 @@
     return h + splitList(c, cls);
   }
   // Hide a Today card's model notes that read word for word like a weather note the sport's own card already shows in the
-  // same pane (Adventure moto's Dirt today, bug hunt T3 2026-12-17). Text match only: a note for another point stays.
+  // same pane (Adventure moto's Dirt today, bug hunt T3 2026-12-17; Hunting's Conditions). Text match only: a note for another point stays.
   function dropRepeats(pane) {
     if (!pane) return;
     const t = (e) => e.textContent.replace(/\s+/g, " ").trim().toLowerCase();
     const seen = new Set();
-    pane.querySelectorAll(".mt-note, .mt-note li").forEach((e) => { if (!e.closest(".tdy")) seen.add(t(e)); });
+    pane.querySelectorAll(".mt-note, .mt-note li, .hn-note, .hn-note li").forEach((e) => { if (!e.closest(".tdy")) seen.add(t(e)); });
     pane.querySelectorAll(".tdy-notes > .tdy-note").forEach((e) => {
       if (e.tagName !== "UL") { e.hidden = seen.has(t(e)); return; }
       // A list of models that disagree: drop the lines already shown; any line left gets its own short heading.
@@ -650,10 +671,12 @@
       e.querySelectorAll("li").forEach((li) => { li.hidden = seen.has(t(li)); if (!li.hidden) left++; });
       e.hidden = !left;
       const h = e.previousElementSibling;
-      if (left && h && h.hidden && h.classList.contains("wx-split")) { h.hidden = false; h.textContent = "The models also disagree on these:"; }
+      if (!h || !h.classList.contains("wx-split")) return;
+      if (!left) h.hidden = true;
+      else if (h.hidden) { h.hidden = false; h.textContent = "The models also disagree on these:"; }
     });
   }
-  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels, dropRepeats, whenLate, savedOf, savedWhen, savedHtml };
+  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels, dropRepeats, whenLate, savedOf, savedWhen, savedHtml, nowSrc };
   const st = document.createElement("style");
   st.textContent = ".wx-check{font-size:12px;color:#5d6670;margin:6px 0 0;line-height:1.35}ul.wx-check{padding-left:18px;margin:2px 0 0}.wx-split,.wx-saved{color:#8a5a00}";
   (document.head || document.documentElement).appendChild(st);

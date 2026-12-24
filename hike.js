@@ -43,7 +43,7 @@
   const timeout = (ms) => (AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
   const getJ = (url, ms = 15000, opt = {}) => fetch(url, { signal: timeout(ms), ...opt }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
   // Weather checked across three models (wxcheck.js): the middle value of Environment Canada, ECMWF and NOAA.
-  const wxGet = (url) => (window.tfWx ? window.tfWx.getChecked(url) : getJ(url));
+  const wxGet = (url, opts) => (window.tfWx ? window.tfWx.getChecked(url, undefined, opts) : getJ(url));
   const kmTo = (a, b) => Math.hypot((a[1] - b[1]) * 111.32 * Math.cos((a[0] * Math.PI) / 180), (a[0] - b[0]) * 110.57);
   const fmtKm = (k) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : (k < 1 ? `${Math.round(k * 1000)} m` : k < 10 ? `${k.toFixed(1)} km` : `${Math.round(k)} km`));
   const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.ele(m) : `${Math.round(m).toLocaleString()} m`);
@@ -1912,23 +1912,30 @@ out center tags qt;`;
   // Open-Meteo at the middle of the map: the next 3 days, with the freezing level at noon. The snow line is about 300 m
   // under the freezing level.
   const wxCache = new Map();
-  let wx = null;
+  let wx = null, wxSeq = 0;
   async function loadWx() {
     if (!isHike()) return;
+    const my = ++wxSeq;   // a slow answer, or failure, for an earlier place never lands over a later one
     const c = map.getCenter(), k = `${c.lat.toFixed(1)},${c.lng.toFixed(1)}`, got = wxCache.get(k);
     if (got && Date.now() - got.at < 30 * 60000) { wx = got; renderNow(); return; }
     try {
-      const q = new URLSearchParams({ latitude: c.lat.toFixed(2), longitude: c.lng.toFixed(2), current: "temperature_2m,precipitation,weather_code", hourly: "freezing_level_height",
+      const q = new URLSearchParams({ latitude: c.lat.toFixed(2), longitude: c.lng.toFixed(2), current: "temperature_2m,precipitation,weather_code", hourly: "freezing_level_height,temperature_2m,precipitation,weather_code",   // the last three: "now" in a forecast kept on the phone
         daily: "temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,snowfall_sum,sunset", forecast_days: "3", timezone: "auto" });
-      const j = await wxGet(`https://api.open-meteo.com/v1/forecast?${q}`);
+      const j = await wxGet(`https://api.open-meteo.com/v1/forecast?${q}`, { saved: true });
+      if (my !== wxSeq) return;
       const days = (j.daily.time || []).map((d, i) => {
         const at = j.hourly.time.findIndex((t) => t === `${d}T12:00`);
         const fl = at >= 0 ? j.hourly.freezing_level_height[at] : null;
         return { d, max: j.daily.temperature_2m_max[i], min: j.daily.temperature_2m_min[i], pop: j.daily.precipitation_probability_max[i], rain: j.daily.precipitation_sum[i], snow: j.daily.snowfall_sum[i], sunset: j.daily.sunset[i], line: fl == null ? null : Math.max(0, Math.round((fl - 300) / 100) * 100) };
       });
       wx = { at: Date.now(), k, cur: j.current, days, elev: j.elevation, check: j.check };
+      const X = window.tfWx, mine = wx;
+      if (X && X.savedOf && X.savedOf(wx)) {   // a kept one is asked for again after a minute
+        wx.at -= 29 * 60000;
+        X.whenLate(j, () => { if (wx === mine) { wxCache.delete(k); loadWx(); } }, true);
+      }
       wxCache.set(k, wx);
-    } catch { wx = null; }
+    } catch { if (my !== wxSeq) return; wx = null; }
     renderNow();
   }
   const lineWord = (m) => (m == null ? "" : m < 200 ? "snow down to the valley" : `snow above about ${fmtM(m)}`);
@@ -1942,7 +1949,7 @@ out center tags qt;`;
     if (!wx || !wx.days.length) { b.hidden = true; return; }
     const d = wx.days[0], t = wx.cur ? Math.round(wx.cur.temperature_2m) : Math.round(d.max);
     b.hidden = false;
-    b.innerHTML = `<span>${svg(IC.sun, 15)}<b>${t}°C here</b></span>${d.pop != null ? `<span>${wetWord(d.max)} ${d.pop}%</span>` : ""}${d.line != null ? `<span>${svg(IC.snow, 15)}${esc(lineWord(d.line))}</span>` : ""}${d.sunset ? `<span>Sunset ${hm(d.sunset)}</span>` : ""}${wx.cur && wx.cur.time ? `<small class="now-src">Open-Meteo, ${esc(clockOf(wx.cur.time))}</small>` : ""}`;
+    b.innerHTML = `<span>${svg(IC.sun, 15)}<b>${t}°C here</b></span>${d.pop != null ? `<span>${wetWord(d.max)} ${d.pop}%</span>` : ""}${d.line != null ? `<span>${svg(IC.snow, 15)}${esc(lineWord(d.line))}</span>` : ""}${d.sunset ? `<span>Sunset ${hm(d.sunset)}</span>` : ""}${window.tfWx && window.tfWx.nowSrc ? window.tfWx.nowSrc(wx, wx.cur && wx.cur.time ? clockOf(wx.cur.time) : "") : ""}`;
     if (!$("hkSnow").hidden) renderSnow();
   }
   function renderSnow() {
@@ -2522,7 +2529,7 @@ out center tags qt;`;
     const sec = (k, title, color, sub) => groups[k].length ? `<p class="hk-today-h" style="color:${color}">${esc(title)} (${groups[k].length})</p>${sub ? `<p class="hk-note">${esc(sub)}</p>` : ""}<ul class="hk-list">${groups[k].slice(0, 12).map(row).join("")}</ul>` : "";
     const d = wx && wx.days[0];
     $("hkToday").innerHTML = head
-      + (d ? `<p class="hk-note">Here today: ${Math.round(d.min)} to ${Math.round(d.max)}°C${d.pop != null ? `, ${wetWord(d.max).toLowerCase()} ${d.pop}%` : ""}${d.line != null ? `, ${esc(lineWord(d.line))}` : ""}${d.sunset ? `, sunset ${hm(d.sunset)}` : ""}</p>` : "")
+      + (d ? `<p class="hk-note">Here today: ${Math.round(d.min)} to ${Math.round(d.max)}°C${d.pop != null ? `, ${wetWord(d.max).toLowerCase()} ${d.pop}%` : ""}${d.line != null ? `, ${esc(lineWord(d.line))}` : ""}${d.sunset ? `, sunset ${hm(d.sunset)}` : ""}${wx.check && wx.check.saved ? ` ${window.tfWx.nowSrc(wx)}` : ""}</p>` : "")
       + sec("good", "No snow or closures found today", "#495057", "Snow and trail condition: estimates from weather models; closures, warnings and fires from the feeds the app reads. Not a trail report.")
       + sec("snow", "Snow on the trail", "#1c7ed6", "Least snow first. Snow from a weather model, not a trail report.")
       + sec("check", "Check first", "#c92a2a", "A closure, warning or wildfire is reported near these: tap one for the details.")

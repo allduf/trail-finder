@@ -2307,24 +2307,30 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   }
 
   // ---------- weather (Open-Meteo), sea (Open-Meteo marine), sun and moon ----------
-  let wx = null, wxKey = "", sea = null;
+  let wx = null, wxKey = "", sea = null, keptAsk = 0;   // keptAsk: when the kept forecast on screen was asked for again
   async function loadWeather() {
     if (!spot) return;
     const key = `${spot.lat.toFixed(2)},${spot.lon.toFixed(2)}`;
-    if (key === wxKey && wx) { renderCond(); return; }
-    wxKey = key;
+    const X = window.tfWx;
+    // A forecast kept on the phone is asked for again, once a minute at most.
+    const kept = (w) => !!(X && X.savedOf && X.savedOf(w));
+    if (key === wxKey && wx && (!kept(wx) || Date.now() - keptAsk < 60000)) { renderCond(); return; }
+    wxKey = key; keptAsk = Date.now();
     let wxIn; wxWait = new Promise((r) => { wxIn = r; });
     const p = new URLSearchParams({ latitude: spot.lat.toFixed(3), longitude: spot.lon.toFixed(3), timezone: "auto", past_days: "1", forecast_days: "3", wind_speed_unit: "kmh",
       current: "temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,precipitation,weather_code",
-      hourly: "temperature_2m,pressure_msl,wind_speed_10m,wind_gusts_10m,cloud_cover,precipitation" });
+      // (wind direction and weather code: for "now" when the forecast is one kept on the phone)
+      hourly: "temperature_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation,weather_code" });
     try {
       // Checked across three weather models (wxcheck.js): the middle value of Environment Canada, ECMWF and NOAA.
-      const j = window.tfWx ? await window.tfWx.getChecked(`https://api.open-meteo.com/v1/forecast?${p}`, 12000) : await getJ(`https://api.open-meteo.com/v1/forecast?${p}`);
+      const j = window.tfWx ? await window.tfWx.getChecked(`https://api.open-meteo.com/v1/forecast?${p}`, 12000, { saved: true }) : await getJ(`https://api.open-meteo.com/v1/forecast?${p}`);
       if (wxKey !== key) return;
       wx = j; wxAt = [spot.lat, spot.lon];
-    } catch { wx = null; } finally { wxIn(); }
+      if (X && X.whenLate) X.whenLate(j, () => { if (wx === j && isFish()) { keptAsk = 0; loadWeather(); } }, true);
+    } catch { if (wxKey !== key) return; wx = null; } finally { wxIn(); }   // a slow failure for an earlier spot never takes this one's away
     sea = null;
     if (nearestTide(spot.lat, spot.lon, 40)) {
+      renderCond(); renderNow(); renderToday();   // first: the sea's own answer can take 12 seconds on a weak signal
       try {
         const m = await getJ(`https://marine-api.open-meteo.com/v1/marine?latitude=${spot.lat.toFixed(3)}&longitude=${spot.lon.toFixed(3)}&current=wave_height,wave_period,sea_surface_temperature&timezone=auto`);
         if (wxKey === key && m.current && atSea(m, spot.lat, spot.lon)) sea = m.current;
@@ -2491,7 +2497,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       ${c ? `<div class="fs-stats"><div><b>${Math.round(c.temperature_2m)}°</b><span>${esc(WX[c.weather_code] || "Air")}</span></div><div><b>${Math.round(c.wind_speed_10m)}</b><span>km/h ${compass(c.wind_direction_10m)}</span></div>
         <div><b>${Math.round(c.pressure_msl)}</b><span>hPa ${pt ? esc(pt.word) : ""}</span></div><div><b>${sea && sea.sea_surface_temperature != null ? `${Math.round(sea.sea_surface_temperature)}°` : `${Math.round(c.cloud_cover)}%`}</b><span>${sea && sea.sea_surface_temperature != null ? "Sea" : "Cloud"}</span></div></div>
         ${sea && sea.wave_height != null ? `<p class="fs-note">Waves ${sea.wave_height.toFixed(1)} m${sea.wave_period ? ` every ${Math.round(sea.wave_period)} s` : ""} offshore (Open-Meteo marine forecast).</p>` : ""}
-        ${wx && wx.check && window.tfWx ? `${c.time ? `<p class="fs-note">As of ${esc(clockOf(c.time))}</p>` : ""}${window.tfWx.noteHtml(wx, { cls: "fs-note" })}` : `<p class="fs-note">Weather from Open-Meteo${c.time ? ` · as of ${esc(clockOf(c.time))}` : ""}</p>`}` : `<p class="fs-note">Getting the weather…</p>`}
+        ${wx && wx.check && window.tfWx ? `${c.time && !wx.check.saved ? `<p class="fs-note">As of ${esc(clockOf(c.time))}</p>` : ""}${window.tfWx.noteHtml(wx, { cls: "fs-note" })}` : `<p class="fs-note">Weather from Open-Meteo${c.time ? ` · as of ${esc(clockOf(c.time))}` : ""}</p>`}` : `<p class="fs-note">Getting the weather…</p>`}
       ${fold("days", IC.star, "Next 3 days", days.length ? days.map((d) => `<span class="fs-mini">${d.s}★</span>`).join("") : "", days.length ? `<ul class="fs-days">${days.map((d, i) => `<li><b>${i === 0 ? "Today" : esc(new Date(d.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }))}</b>${stars(d.s)}<span></span><small>${esc(d.why.join(", "))}</small></li>`).join("")}</ul><p class="fs-note">A 1 to 5 estimate from the weather forecast, the moon and river flow: what many anglers go by, not a promise of fish.</p>` : "")}
       ${fold("sun", IC.sun, "Sun and moon", `${hm(s.rise)}–${hm(s.set)} · ${(window.tfLineName && window.tfLineName("moon", 14)) || p[2]} ${Math.round(ph.fraction * 100)}%`, `<dl class="fs-sun"><dt>Sunrise · sunset</dt><dd>${hm(s.rise)} · ${hm(s.set)}</dd><dt>Moon</dt><dd>${p[2]} ${p[1]}, ${Math.round(ph.fraction * 100)}%</dd>
         <dt>Feeding times</dt><dd>${major || "none"}${minor ? ` <small>· minor ${minor}</small>` : ""}</dd></dl>
@@ -2506,7 +2512,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!spot || !wx) { b.hidden = true; return; }
     const d = castDays()[0], pt = pressureTrend(), f = nearFlowLight();
     b.hidden = false;
-    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span title="The middle of several weather models: an estimate">Rain or snow today: ${rainToday()} mm (estimate)</span>` : ""}${wx.current && wx.current.time ? `<small class="now-src">Open-Meteo, ${esc(clockOf(wx.current.time))}</small>` : ""}`;
+    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span title="The middle of several weather models: an estimate">Rain or snow today: ${rainToday()} mm (estimate)</span>` : ""}${window.tfWx && window.tfWx.nowSrc ? window.tfWx.nowSrc(wx, wx.current && wx.current.time ? clockOf(wx.current.time) : "") : ""}`;
   }
   // Today's rain or snow at the spot, mm (the Today card's line that the old Fishing today box had).
   function rainToday() {
@@ -2674,7 +2680,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     async snapshot(lat, lon) {
       const out = {};
       try {
-        let w = wx && wx.current && spot && km(lat, lon, spot.lat, spot.lon) < 30 ? wx : null, sw = w ? sea : null;
+        let w = wx && wx.current && !(wx.check && wx.check.saved) && spot && km(lat, lon, spot.lat, spot.lon) < 30 ? wx : null, sw = w ? sea : null;
         if (!w) {   // a catch away from the spot on the panel: the weather right there
           const p = new URLSearchParams({ latitude: lat.toFixed(3), longitude: lon.toFixed(3), timezone: "auto", past_days: "1", forecast_days: "1", wind_speed_unit: "kmh",
             current: "temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,weather_code", hourly: "pressure_msl" });
