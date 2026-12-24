@@ -6432,12 +6432,14 @@ async function nisekoNoSignalCheck() {
     await page.waitForFunction(() => window.tfLeaflet && window.tfWebcams && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
     const net = (off) => page.evaluate((o) => { window.__off = o; dispatchEvent(new Event(o ? "offline" : "online")); }, off);
     // Roads closed in winter: the small lanes only from zoom 14.
+    // (Skiing's extras come one after the other: about a minute on a slow runner, 2026-12-24)
+    await Promise.race([page.evaluate(() => window.tfLoadSport("ski").then(() => true)), page.waitForTimeout(120_000)]);
     const roads = async (z) => {
       await page.evaluate((zz) => { window.tfLeaflet.setView([42.863, 140.706], zz, { animate: false }); }, z);
       // (counted once the closed roads reached the page: on a slow runner Skiing's extras can take longer than the 6 s)
       await Promise.race([tile, page.waitForTimeout(30_000)]);
       const n = () => page.evaluate(() => { let k = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof L.Polyline && l.options.color === "#e03131" && l.options.dashArray === "6 5") k++; }); return k; });
-      const until = Date.now() + 6000; let k = 0;
+      const until = Date.now() + 25_000; let k = 0;
       do { await page.waitForTimeout(300); k = await n(); } while (!k && Date.now() < until);
       return k;
     };
