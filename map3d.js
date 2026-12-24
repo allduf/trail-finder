@@ -4973,8 +4973,16 @@
     };
     // No signal (alex 2026-10-27, offline maps for every sport): the photos can't come, so the ground is the saved map
     // with the hills shaded; Skiing's Winter photos saved with the area stay on top of it. Back online, the photos return.
+    // Around Winter's saved photos the saved map takes their colours, snow-grey ground and dark water: in summer's green and
+    // blue it stood in hard squares beside them (alex 2026-12-23, Niseko in airplane mode). As NativeOffline on the phones.
+    const OFF = { "off-bg": ["background-color"], "off-land": ["fill-color"], "off-water": ["fill-color"] };
+    const OFF_WINTER = { "off-bg": "#cfcdc9", "off-land": ["match", ["get", "class"], "wood", "#a5a3a0", "grass", "#dcdad6", "rock", "#c4c2be", "ice", "#f0f1f2", "sand", "#cfccc6", "wetland", "#c3c2be", "farmland", "#dcdad6", "#cfcdc9"], "off-water": "#1b2730" };
     const offGround = () => {
       const off = !navigator.onLine;
+      for (const id in OFF) {
+        if (!OFF[id][1]) OFF[id][1] = gl.getPaintProperty(id, OFF[id][0]);
+        gl.setPaintProperty(id, OFF[id][0], off && photos === "winter" ? OFF_WINTER[id] : OFF[id][1]);
+      }
       for (const id of ["off-bg", "off-land", "off-water", "shade"]) gl.setLayoutProperty(id, "visibility", off ? "visible" : "none");
       // Live online: the hill shading over the photo too (see the live layer), stronger than offline so it shows on snow.
       const liveShade = !off && photos === "live";

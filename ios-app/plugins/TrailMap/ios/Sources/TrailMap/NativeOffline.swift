@@ -64,8 +64,12 @@ final class NativeOffline: NativeLayer {
         // Satellite: under our own photos (WinterTiles "back", kept visible with no signal), which show where they're saved.
         let under = style.layer(withIdentifier: "back") ?? style.layer(withIdentifier: "wide") ?? style.layer(withIdentifier: "tf-line")
         let put = { (l: MLNStyleLayer) in if let u = under { style.insertLayer(l, below: u) } else { style.addLayer(l) } }
+        // Around Winter's saved photos the saved map takes their colours, snow-grey ground and dark water: in summer's green
+        // and blue it stood in hard squares beside them (alex 2026-12-23, Niseko in airplane mode). As offGround in map3d.js.
+        let snow = style.layer(withIdentifier: "winter") != nil
         let bg = MLNBackgroundStyleLayer(identifier: "tf-off-bg")
-        bg.backgroundColor = NSExpression(forConstantValue: UIColor(red: 0xdf / 255.0, green: 0xe5 / 255.0, blue: 0xd2 / 255.0, alpha: 1))
+        bg.backgroundColor = NSExpression(forConstantValue: snow ? UIColor(red: 0xcf / 255.0, green: 0xcd / 255.0, blue: 0xc9 / 255.0, alpha: 1)
+            : UIColor(red: 0xdf / 255.0, green: 0xe5 / 255.0, blue: 0xd2 / 255.0, alpha: 1))
         put(bg)
         // One map source per OpenFreeMap edition the copies were saved from (its tile addresses change each week).
         for (i, t) in OfflinePacks.shared.savedTemplates().enumerated() {
@@ -74,12 +78,13 @@ final class NativeOffline: NativeLayer {
             style.addSource(src)
             let land = MLNFillStyleLayer(identifier: "tf-off-land-\(i)", source: src)
             land.sourceLayerIdentifier = "landcover"
-            land.fillColor = NSExpression(mglJSONObject: ["match", ["get", "class"], "wood", "#a7c496", "grass", "#d4e3b5", "rock", "#d3cfc6",
+            land.fillColor = NSExpression(mglJSONObject: snow ? ["match", ["get", "class"], "wood", "#a5a3a0", "grass", "#dcdad6", "rock", "#c4c2be", "ice", "#f0f1f2", "sand", "#cfccc6", "wetland", "#c3c2be", "farmland", "#dcdad6", "#cfcdc9"]
+                : ["match", ["get", "class"], "wood", "#a7c496", "grass", "#d4e3b5", "rock", "#d3cfc6",
                                                           "ice", "#f3f7fa", "sand", "#ece2c3", "wetland", "#c2dacb", "farmland", "#e3e6c3", "#d6e0c4"])
             put(land)
             let water = MLNFillStyleLayer(identifier: "tf-off-water-\(i)", source: src)
             water.sourceLayerIdentifier = "water"
-            water.fillColor = NSExpression(forConstantValue: UIColor(red: 0x98 / 255.0, green: 0xc0 / 255.0, blue: 0xe4 / 255.0, alpha: 1))
+            water.fillColor = NSExpression(forConstantValue: snow ? UIColor(red: 0x1b / 255.0, green: 0x27 / 255.0, blue: 0x30 / 255.0, alpha: 1) : UIColor(red: 0x98 / 255.0, green: 0xc0 / 255.0, blue: 0xe4 / 255.0, alpha: 1))
             put(water)
         }
         // The hills shaded, from the same saved heights as the 3D ground (same addresses: nothing more to save).

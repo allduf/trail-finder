@@ -17,6 +17,7 @@ import MapLibre
 //   - tapBegan(screen:) hears every tap on the map first (a feature's own card that a new tap should close), and
 //     emptyTap(_:screen:) is asked for a tap that found no trail, dot or feature: true when it showed its own card there
 //     (NativeAvalanche: that slope's avalanche card).
+//   - moving(screen:) runs on every frame the map moves (keep it to a comparison), rested(screen:) once it stopped.
 // Rules for every feature (CLAUDE.md): nothing slower than the build before (check-lag), nothing drawn while switched
 // off, avalanche only exactly as Avalanche Canada gives it (avalanche-rules), and each sport's own wording.
 protocol NativeLayer: AnyObject {
@@ -28,6 +29,8 @@ protocol NativeLayer: AnyObject {
     var wantsTaps: Bool { get }
     func mapTapped(_ at: CLLocationCoordinate2D, trail: Int, screen: TrailMapScreen) -> Bool
     func tapBegan(screen: TrailMapScreen)
+    func moving(screen: TrailMapScreen)
+    func rested(screen: TrailMapScreen)
     func emptyTap(_ at: CLLocationCoordinate2D, screen: TrailMapScreen) -> Bool
 }
 
@@ -37,6 +40,8 @@ extension NativeLayer {
     var wantsTaps: Bool { false }
     func mapTapped(_ at: CLLocationCoordinate2D, trail: Int, screen: TrailMapScreen) -> Bool { false }
     func tapBegan(screen: TrailMapScreen) {}
+    func moving(screen: TrailMapScreen) {}
+    func rested(screen: TrailMapScreen) {}
     func emptyTap(_ at: CLLocationCoordinate2D, screen: TrailMapScreen) -> Bool { false }
 }
 

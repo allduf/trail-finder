@@ -110,8 +110,11 @@ final class NativeOffline implements NativeLayer {
         // Satellite: under our own photos (WinterTiles "back", kept visible with no signal), which show where they're saved.
         String under = style.getLayer("back") != null ? "back" : style.getLayer("wide") != null ? "wide" : style.getLayer("osm-roads") != null ? "osm-roads"
             : style.getLayer("tf-line") != null ? "tf-line" : null;
+        // Around Winter's saved photos the saved map takes their colours, snow-grey ground and dark water: in summer's green
+        // and blue it stood in hard squares beside them (alex 2026-12-23, Niseko in airplane mode). As the iPhone.
+        boolean snow = style.getLayer("winter") != null;
         BackgroundLayer bg = new BackgroundLayer("tf-off-bg");
-        bg.setProperties(PropertyFactory.backgroundColor(Color.rgb(0xdf, 0xe5, 0xd2)));
+        bg.setProperties(PropertyFactory.backgroundColor(snow ? Color.rgb(0xcf, 0xcd, 0xc9) : Color.rgb(0xdf, 0xe5, 0xd2)));
         put(style, bg, under);
         // One map source per OpenFreeMap edition the copies were saved from (its tile addresses change each week).
         List<String> tmpls = OfflinePacks.shared.savedTemplates();
@@ -121,12 +124,13 @@ final class NativeOffline implements NativeLayer {
             style.addSource(new VectorSource("tf-off-ofm-" + i, set));
             FillLayer land = new FillLayer("tf-off-land-" + i, "tf-off-ofm-" + i);
             land.setSourceLayer("landcover");
-            land.setProperties(PropertyFactory.fillColor(raw("[\"match\", [\"get\", \"class\"], \"wood\", \"#a7c496\", \"grass\", \"#d4e3b5\", \"rock\", \"#d3cfc6\","
+            land.setProperties(PropertyFactory.fillColor(raw(snow ? "[\"match\", [\"get\", \"class\"], \"wood\", \"#a5a3a0\", \"grass\", \"#dcdad6\", \"rock\", \"#c4c2be\", \"ice\", \"#f0f1f2\", \"sand\", \"#cfccc6\", \"wetland\", \"#c3c2be\", \"farmland\", \"#dcdad6\", \"#cfcdc9\"]"
+                : "[\"match\", [\"get\", \"class\"], \"wood\", \"#a7c496\", \"grass\", \"#d4e3b5\", \"rock\", \"#d3cfc6\","
                 + " \"ice\", \"#f3f7fa\", \"sand\", \"#ece2c3\", \"wetland\", \"#c2dacb\", \"farmland\", \"#e3e6c3\", \"#d6e0c4\"]")));
             put(style, land, under);
             FillLayer water = new FillLayer("tf-off-water-" + i, "tf-off-ofm-" + i);
             water.setSourceLayer("water");
-            water.setProperties(PropertyFactory.fillColor(Color.rgb(0x98, 0xc0, 0xe4)));
+            water.setProperties(PropertyFactory.fillColor(snow ? Color.rgb(0x1b, 0x27, 0x30) : Color.rgb(0x98, 0xc0, 0xe4)));
             put(style, water, under);
         }
         // The hills shaded, from the same saved heights as the 3D ground (same addresses: nothing more to save).

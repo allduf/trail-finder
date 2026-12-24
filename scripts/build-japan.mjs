@@ -247,7 +247,7 @@ async function ingest(region, skiFile, relsFile, areasFile, pointsFile, roadsFil
     const why = winterClosed(p);
     if (!why) continue;
     const { name } = nameOf(p);
-    add({ k: "closed", id: p["@id"], n: name || p.ref || "", ref: p.ref || "", why: String(why).slice(0, 120), g: flat(f.geometry.coordinates.map(([lon, lat]) => [lat, lon]), 15) });
+    add({ k: "closed", id: p["@id"], n: name || p.ref || "", ref: p.ref || "", h: p.highway || "", why: String(why).slice(0, 120), g: flat(f.geometry.coordinates.map(([lon, lat]) => [lat, lon]), 15) });
     nClosed++;
   }
   mkdirSync(PART, { recursive: true });
