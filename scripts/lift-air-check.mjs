@@ -180,11 +180,22 @@ export function liftAirProblems() {
     both.list = lifts.map((x, i) => (i ? x : { ...x, c: "#ffe14d" }));
     both.fire("tf:liftair");
     if (both.sends !== 1) problems.push("the thin cable isn't sent again when a lift's colour changes");
+    // Every resort (alex 2026-12-24 "Do all", "Make sure it doesnt lag"): one send carries at most 180 KB (Whistler Blackcomb's
+    // 26 lifts, where a real iPhone showed no difference with lifts on or off), the lifts
+    // nearest the middle of the view first. Here 12 copies of Whistler Blackcomb, each farther out.
+    const many = [];
+    for (let k = 0; k < 12; k++) for (const x of lifts) many.push({ ...x, id: x.id + "-" + k, a: { ...x.a, z: [...x.a.z], g: x.a.g.map((q) => [q[0] + k * 0.2, q[1]]) } });
+    many.reverse();   // (farthest first in the list: the send must sort them itself, Fable review)
+    const big = run(true, many), bigText = big.get("aircable"), bigSent = JSON.parse(bigText).lifts;
+    if (bigText.length > 181e3) problems.push(`with lifts from many resorts in view, ${Math.round(bigText.length / 1e3)} KB go to the phone in one send (over 180)`);
+    if (!bigSent.length || bigSent.some((l) => l.p[1] > lifts[0].a.g[0][0] + 0.15)) problems.push("with lifts from many resorts in view, the ones nearest the middle aren't the ones sent");
+    if (big.win.tfLiftAirShown(many[0].a.z)) problems.push("a lift left out of the send (too far out) is counted as in the air");
     // Android reports "aircable" only when its library loaded (otherwise the page keeps the blocks)
     if (!/NativeAirCable\.ready\(\)/.test(rd(and + "src/main/java/com/allduf/trailmap/TrailMapScreen.java"))) problems.push("Android reports the air cable even when its library didn't load (the lifts would show neither cable nor blocks)");
     if (sent.length !== lifts.length) problems.push(`native-air-cable.js sends ${sent.length} of ${lifts.length} lifts`);
     if (text.length > 250e3) problems.push(`native-air-cable.js sends ${Math.round(text.length / 1e3)} KB (over 250)`);
-    const idOf = Object.keys(air);
+    // (sent nearest the middle of the view first: each matched to its lift by its first cable point)
+    const idOf = sent.map((l) => Object.keys(air).find((id) => Math.abs(air[id].p[0][0] - l.p[0]) < 1e-5 && Math.abs(air[id].p[0][1] - l.p[1]) < 1e-5));
     sent.forEach((l, i) => {
       const a = air[idOf[i]];
       if (!a || l.p.length !== a.p.length * 4 || l.t.length % 4 || l.s.length % 4) { problems.push(`aircable lift ${idOf[i]}: its numbers don't come in fours`); return; }
@@ -201,6 +212,65 @@ export function liftAirProblems() {
       }
       if (a.cabin > 0 && !l.s.length) problems.push(`aircable lift ${idOf[i]}: no chairs or cabins`);
     });
+  }
+  // Every other resort (data/lift-air/, scripts/build-lift-air.mjs --all; alex 2026-12-24 "Do all"): each file in the
+  // index is there and every lift in it stands on the ground the phones draw, with its towers reaching the cable; a lift
+  // over 400 m has mapped towers (never added ones: lifts without them keep their flat line). lifts.js fetches a resort's
+  // file only close up (AIR_Z) and draws in the air only the lifts nearest the view, never more cable than Whistler
+  // Blackcomb's (AIR_PTS), so the website's 3D map and the phones carry no more than there.
+  {
+    let idx = null;
+    try { idx = JSON.parse(read("data/lift-air/index.json")).resorts; } catch { problems.push("data/lift-air/index.json is missing"); }
+    const all = JSON.parse(read("data/ski-lifts.json")).lifts, byId = new Map(all.map((l) => [String(l.id), l]));
+    let n = 0;
+    const files = Object.entries(idx || {}).flatMap(([r, f]) => (Array.isArray(f) ? f.map((x) => [r, x[0], x.slice(1)]) : [[r, f, null]]));
+    for (const [r, f, box] of files) {
+      if (box && (box.length !== 4 || !(box[0] <= box[2] && box[1] <= box[3]))) problems.push(`data/lift-air/index.json: ${f} has no box [south, west, north, east]`);
+      let d = null;
+      try { d = JSON.parse(read(`data/lift-air/${f}.json`)).lifts; } catch { problems.push(`data/lift-air/${f}.json (${r}) is missing`); continue; }
+      const kb = JSON.stringify(d).length / 1e3;
+      if (kb > 150) problems.push(`data/lift-air/${f}.json is ${Math.round(kb)} KB (a resort's file must stay small)`);
+      for (const [id, a] of Object.entries(d)) {
+        n++;
+        if (air[id]) problems.push(`lift ${id} is in data/lift-air.json and data/lift-air/${f}.json`);
+        const l = byId.get(id);
+        if (l && l.r !== r) problems.push(`lift ${id} is in ${f}.json but belongs to ${l.r}`);
+        if (box && a.p && a.p.some((q) => q[1] < box[0] - 1e-3 || q[1] > box[2] + 1e-3 || q[0] < box[1] - 1e-3 || q[0] > box[3] + 1e-3)) problems.push(`${f}.json lift ${id} is outside its file's box (it would never be fetched)`);
+        if (!Array.isArray(a.p) || a.p.length < 3 || a.p.some((q) => q.length !== 5 || q.some((v) => !Number.isFinite(v)))) { problems.push(`${f}.json lift ${id}: cable points aren't [lng, lat, height, above ground, the phones' ground]`); continue; }
+        if (a.p.some((q) => q[3] < 0 || q[3] < q[2] - q[4] - 1.01)) problems.push(`${f}.json lift ${id}: the cable doesn't stand over the ground the phones draw`);
+        const len = a.p.reduce((s, q, i) => (i ? s + Math.hypot((q[0] - a.p[i - 1][0]) * 71e3, (q[1] - a.p[i - 1][1]) * 111e3) : 0), 0);
+        if (len > 400 && !(a.t || []).length) problems.push(`${f}.json lift ${id}: ${Math.round(len)} m with no towers`);
+        for (const t of a.t || []) {
+          let best = Infinity, top = 0;
+          for (const q of a.p) { const dd = Math.abs(q[0] - t[0]) + Math.abs(q[1] - t[1]); if (dd < best) { best = dd; top = q[2]; } }
+          if (Math.abs(top - t[3]) > 3 || t[4] > t[2]) { problems.push(`${f}.json lift ${id}: a tower doesn't reach the cable from the ground`); break; }
+        }
+        if (a.kind !== "chair" && a.kind !== "cabin") problems.push(`${f}.json lift ${id} has no kind (chair or cabin)`);
+      }
+    }
+    if (idx && n < 100) problems.push(`only ${n} lifts in the air outside Whistler Blackcomb (every resort was built on 2026-12-24)`);
+    const lj = read("lifts.js").replace(/\s+/g, "");
+    // (code review 2026-12-24) with no signal a file that failed must not be fetched again on each redraw (a loop)
+    // (off for everyone until a real iPhone has timed them, 2026-12-24: only with tf:liftAirAll = "1")
+    if (!lj.includes('localStorage.getItem("tf:liftAirAll")==="1"') || !lj.includes("airOn()&&airAll()&&airResorts") && !lj.includes("airOn()&&airAll())airResorts"))
+      problems.push("lifts.js: the other resorts' air lifts must stay off unless tf:liftAirAll is \"1\" (not yet timed on a real iPhone)");
+    if (!lj.includes("airFail.set(f,Date.now())") || !lj.includes("if(added&&shown()"))
+      problems.push("lifts.js: a resort file that failed must wait before it's fetched again, and only lifts that came redraw the map");
+    if (!/constAIR_Z=1[01];/.test(lj) || !lj.includes("map.getZoom()>=AIR_Z?newSet():null") || !lj.includes("(!airFar.has(String(l.id))||airNear.has(String(l.id)))") || !/constAIR_PTS=(\d+);/.test(lj) || +lj.match(/constAIR_PTS=(\d+);/)[1] > 4300)
+      problems.push("lifts.js must fetch a resort's air lifts only close up (AIR_Z), and draw in the air only the nearest ones, up to Whistler Blackcomb's cable points (AIR_PTS)");
+  }
+  // Chairs and cabins stand still on the cable, open or not (alex 2026-12-24: "when there are open they are not moving on
+  // the map? I dont want that"): where they hang comes from the data only, never from a clock, on the website (lifts.js
+  // cabins, map3d.js), the page side of the phones (native-air-cable.js, native-air-lifts.js) and both phones' layers.
+  {
+    const clock = /\b(requestAnimationFrame|performance\.now|CACurrentMediaTime|CADisplayLink|uptimeMillis|nanoTime|currentTimeMillis|steady_clock|system_clock|Date\(\)|timeIntervalSince)/;
+    const files = ["native-air-cable.js", "ios-app/plugins/TrailMap/ios/Sources/TrailMap/NativeAirCable.swift", "android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/NativeAirCable.java", "android-app/plugins/TrailMap/android/src/main/cpp/air_cable.cpp"];
+    for (const f of files) { let t = ""; try { t = read(f); } catch {} if (clock.test(t.replace(/\/\/.*$/gm, ""))) problems.push(`${f} reads a clock: chairs or cabins could move along the cable`); }
+    // (spaces taken out first: the phone test runs on the trimmed site)
+    const lj2 = read("lifts.js").replace(/\s+/g, ""), ci = lj2.indexOf("functioncabins(p,every){"), cab = ci < 0 ? "" : lj2.slice(ci, lj2.indexOf("returnout;}", ci));
+    if (!cab || clock.test(cab) || /Date\.now/.test(cab)) problems.push("lifts.js cabins() must place the chairs from the cable only (no clock)");
+    const m3 = read("map3d.js").replace(/\s+/g, ""), at = m3.indexOf("for(constcofo.airCabins||[])");
+    if (at < 0 || /Date\.now|performance\.now|requestAnimationFrame/.test(m3.slice(at, at + 1200))) problems.push("map3d.js must draw the cabins where lifts.js put them (no clock)");
   }
   // The lift twice on the phones (alex 2026-12-19: on the ground and in the air): native-map.js thins its ground line and
   // drops its white edge where this build draws the lifts in the air, and only there.

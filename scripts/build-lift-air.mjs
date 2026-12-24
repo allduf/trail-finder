@@ -15,9 +15,10 @@
 // the other lifts off again, or revert the whole pull request for the old look too (alex 2026-12-19: "Keep a copy like
 // it is now so if it lag too much we can come back to it").
 //
-// Run: node scripts/build-lift-air.mjs   (Node 18 or newer, no packages needed)
+// Run: node scripts/build-lift-air.mjs   (Node 18 or newer, no packages needed; Python 3 with Pillow for the phones' ground)
+//      node scripts/build-lift-air.mjs --all   (every other resort, data/lift-air/; OSM_CACHE=<folder> keeps the answers)
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { inflateSync } from "node:zlib";
 
@@ -82,20 +83,34 @@ async function ground(lng, lat) {
 }
 
 // ---------- OpenStreetMap: the lift's way, its stations and towers ----------
+// (OSM_CACHE=<folder>: each way's answer kept there, so a second run asks OpenStreetMap nothing)
+const CACHE = process.env.OSM_CACHE || "";
 async function osmWay(id) {
   for (let i = 0; i < 4; i++) {
     try {
-      const r = await fetch(`https://api.openstreetmap.org/api/0.6/way/${id}/full.json`, { headers: { "User-Agent": UA } });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      const d = await r.json(), w = d.elements.find((e) => e.type === "way"), nodes = new Map(d.elements.filter((e) => e.type === "node").map((e) => [e.id, e]));
+      const file = CACHE && `${CACHE}/${id}.json`;
+      let d = file && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+      if (!d) {
+        const r = await fetch(`https://api.openstreetmap.org/api/0.6/way/${id}/full.json`, { headers: { "User-Agent": UA } });
+        if (r.status === 404 || r.status === 410) throw Object.assign(new Error("gone from OpenStreetMap"), { gone: true });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        d = await r.json();
+        if (file) writeFileSync(file, JSON.stringify(d));
+        await sleep(400);   // (one at a time, gently)
+      }
+      const w = d.elements.find((e) => e.type === "way"), nodes = new Map(d.elements.filter((e) => e.type === "node").map((e) => [e.id, e]));
       return { tags: w.tags || {}, nodes: w.nodes.map((n) => nodes.get(n)) };
-    } catch (e) { if (i === 3) throw e; await sleep(2000 * 2 ** i); }
+    } catch (e) { if (i === 3 || e.gone) throw e; await sleep(2000 * 2 ** i); }
   }
 }
 
 const round = (v, k) => Math.round(v * k) / k;
-async function build(lift) {
+// strict (every resort but Whistler Blackcomb, alex 2026-12-24 "Do all", with no guessed towers): only the towers mapped
+// in OpenStreetMap. A lift whose mapped towers are too far apart to be all of them, or whose cable would come closer
+// than CLEAR to the ground even with less sag, is left out (null): it keeps its flat line.
+async function build(lift, strict = false) {
   const { tags, nodes } = await osmWay(lift.id);
+  if (!nodes.length || nodes.some((n) => !n)) throw new Error("incomplete way");
   const chair = lift.k === "chair_lift";
   const TOWER = chair ? 12 : 18, STATION = chair ? 5 : 7, CLEAR = 6;
   // Supports in order: the two stations (the way's ends) and every mapped tower between them.
@@ -104,12 +119,21 @@ async function build(lift) {
   const kx = Math.cos((sup[0].lat * Math.PI) / 180) * 111320, ky = 110540;
   const dist = (a, b) => Math.hypot((b.lng - a.lng) * kx, (b.lat - a.lat) * ky);
   for (const s of sup) { s.g = await ground(s.lng, s.lat); s.top = s.g + (s.end ? STATION : s.h || TOWER); }
+  let SAG = 0.02;
+  if (strict) {
+    // a usual span: chairs up to 350 m between towers, gondolas and trams 900 m (longer: towers missing from the map)
+    // (and a lift over 400 m with no tower mapped at all, or one under 50 m: a way drawn as a loop, not a cable)
+    const most = chair ? 350 : 900;
+    let len = 0;
+    for (let i = 1; i < sup.length; i++) { const d = dist(sup[i - 1], sup[i]); if (d > most) return null; len += d; }
+    if (len < 50 || (sup.length === 2 && len > 400)) return null;
+  }
   // The cable over one span: a straight line between the two tops, sagging 2% of the span in the middle.
   const spanPts = async (a, b) => {
     const len = dist(a, b), n = Math.max(1, Math.round(len / 10)), out = [];
     for (let i = 0; i <= n; i++) {
       const t = i / n, lng = a.lng + (b.lng - a.lng) * t, lat = a.lat + (b.lat - a.lat) * t;
-      const z = a.top + (b.top - a.top) * t - 4 * 0.02 * len * t * (1 - t), g = await ground(lng, lat);
+      const z = a.top + (b.top - a.top) * t - 4 * SAG * len * t * (1 - t), g = await ground(lng, lat);
       out.push({ lng, lat, z, g, t });
     }
     return out;
@@ -122,6 +146,7 @@ async function build(lift) {
       for (const q of pts.slice(1, -1)) if (q.z - q.g < CLEAR && (!worst || q.z - q.g < worst.c)) worst = { i, q, c: q.z - q.g };
     }
     if (!worst) break;
+    if (strict) { if (SAG > 0.005) { SAG /= 2; continue; } return null; }   // no tower is ever added
     const s = { lng: worst.q.lng, lat: worst.q.lat, g: worst.q.g, end: false, added: true };
     s.top = s.g + TOWER;
     sup.splice(worst.i, 0, s);
@@ -139,29 +164,87 @@ async function build(lift) {
   return { p, t, cabin, kind: chair ? "chair" : "cabin" };
 }
 
-const lifts = read("ski-lifts.json").lifts.filter((l) => l.r === "wb" && KINDS.has(l.k) && l.g && l.g.length > 1);
-const before = read("lift-air-p2p-only.json");   // Peak 2 Peak as built by hand, its "up" over the finer ground
-const out = {};
-for (const id of KEEP) if (before.lifts[id]) out[id] = { ...before.lifts[id], kind: "cabin" };
-for (const l of lifts) {
-  if (KEEP.has(String(l.id))) continue;
-  try { out[l.id] = await build(l); } catch (e) { log(`  ${l.n}: left out (${e.message})`); }
-  await sleep(300);
-}
 // The phones' native 3D map stands each block on its own ground (Mapterhorn, zoom 12: coarser than the tiles above), so
 // "up" (the cable's height above the ground) and the towers' fifth number are measured from that ground, or the cable
 // would be drawn in steps where the two grounds differ (alex's iPhone, 2026-12-19). z (metres above sea) stays as built.
-const pts = [];
-for (const a of Object.values(out)) { for (const q of a.p) pts.push([q[0], q[1]]); for (const t of a.t || []) pts.push([t[0], t[1]]); }
-const gN = JSON.parse(execFileSync("python3", [new URL("scripts/lift-air-ground.py", root).pathname], { input: JSON.stringify(pts), maxBuffer: 64 << 20 }).toString());
-let gi = 0;
-for (const a of Object.values(out)) {
-  // (never closer to the phones' ground than the clearance built over the finer ground, so chairs don't hang into it)
-  // (and that ground itself fifth: the phones' real 3D cable stands that clearance over it, NativeAirCable)
-  a.p = a.p.map((q) => { const g = gN[gi++]; return [q[0], q[1], q[2], Math.max(q[3], Math.round(q[2] - g)), Math.round(g)]; });
-  // (a tower's foot on the phones never higher than on the finer ground, so it still reaches the cable kept above)
-  a.t = (a.t || []).map((t) => [t[0], t[1], t[2], t[3], Math.min(t[2], Math.round(gN[gi++]))]);
+function phoneGround(out) {
+  const pts = [];
+  for (const a of Object.values(out)) { for (const q of a.p) pts.push([q[0], q[1]]); for (const t of a.t || []) pts.push([t[0], t[1]]); }
+  if (!pts.length) return;
+  const gN = JSON.parse(execFileSync("python3", [new URL("scripts/lift-air-ground.py", root).pathname], { input: JSON.stringify(pts), maxBuffer: 256 << 20 }).toString());
+  let gi = 0;
+  for (const a of Object.values(out)) {
+    // (never closer to the phones' ground than the clearance built over the finer ground, so chairs don't hang into it)
+    // (and that ground itself fifth: the phones' real 3D cable stands that clearance over it, NativeAirCable)
+    a.p = a.p.map((q) => { const g = gN[gi++]; return [q[0], q[1], q[2], Math.max(q[3], Math.round(q[2] - g)), Math.round(g)]; });
+    // (a tower's foot on the phones never higher than on the finer ground, so it still reaches the cable kept above)
+    a.t = (a.t || []).map((t) => [t[0], t[1], t[2], t[3], Math.min(t[2], Math.round(gN[gi++]))]);
+  }
 }
-const note = "Lifts drawn hanging in the air on the 3D maps (lifts.js, map3d.js, native-air-lifts.js): Whistler Blackcomb's chairs and gondolas (alex 2026-12-19), built by scripts/build-lift-air.mjs. p: [lng, lat, cable height m above sea, m above the ground the phones draw (Mapterhorn z12), that ground m] every ~10 m; t: towers [lng, lat, ground m, top m, ground m the phones draw]; cabin: metres between the chairs or cabins drawn; kind: chair or cabin. Station and tower spots from OpenStreetMap; ground from AWS Terrain Tiles z14; tower heights, the cable's sag and the spacing of the chairs are estimates. Peak 2 Peak (32774598) is hand-built, its sag set so the highest point above the ground is 436 m, the gondola's published clearance over Fitzsimmons Creek. data/lift-air-p2p-only.json is the Peak 2 Peak-only file from before.";
-writeFileSync(new URL("data/lift-air.json", root), JSON.stringify({ note, lifts: out }) + "\n");
-log(`${Object.keys(out).length} lifts written`);
+const FORMAT = "p: [lng, lat, cable height m above sea, m above the ground the phones draw (Mapterhorn z12), that ground m] every ~10 m; t: towers [lng, lat, ground m, top m, ground m the phones draw]; cabin: metres between the chairs or cabins drawn; kind: chair or cabin. Station and tower spots from OpenStreetMap; ground from AWS Terrain Tiles z14; tower heights, the cable's sag and the spacing of the chairs are estimates.";
+
+// Lifts by square degree of their first point ("<lat>_<lng>"), and the box [south, west, north, east] around some lifts.
+function splitBySquare(out) {
+  const by = {};
+  for (const [id, a] of Object.entries(out)) { const k = `${Math.floor(a.p[0][1])}_${Math.floor(a.p[0][0])}`; (by[k] = by[k] || {})[id] = a; }
+  return by;
+}
+function boxOf(lifts) {
+  let s = 90, w = 180, n = -90, e = -180;
+  for (const a of Object.values(lifts)) for (const q of a.p) { s = Math.min(s, q[1]); n = Math.max(n, q[1]); w = Math.min(w, q[0]); e = Math.max(e, q[0]); }
+  return [s, w, n, e].map((v) => Math.round(v * 1e4) / 1e4);
+}
+
+if (process.argv.includes("--all")) {
+  // Every other resort in the app, Canada (data/ski-lifts.json) and Japan (the jp/w/ squares of the live site,
+  // scripts/build-japan.mjs), alex 2026-12-24: "Should we do it every Where?", "Do all", "Make sure it doesnt lag".
+  // One file per resort, data/lift-air/<resort>.json, loaded by lifts.js only when that resort's lifts are drawn close up;
+  // data/lift-air/index.json lists them. Only lifts whose towers are all mapped (build strict); the rest keep their
+  // flat line. Whistler Blackcomb stays in data/lift-air.json (above, without --all).
+  const SITE = process.env.SITE || "https://trailfinderapp.ca/";
+  const get = async (u) => { const r = await fetch(SITE + u, { headers: { "User-Agent": UA } }); if (!r.ok) throw new Error(u + ": HTTP " + r.status); return r.json(); };
+  const all = read("ski-lifts.json").lifts.filter((l) => l.r !== "wb");
+  const jIdx = await get("jp/w/index.json");
+  for (const [k, v] of Object.entries(jIdx.tiles || {})) if (v.l > 0) all.push(...((await get(`jp/w/${k}.json`)).lifts || []));
+  const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;   // (ONLY=<resort id pattern>: a few resorts, for a try)
+  const todo = all.filter((l) => KINDS.has(l.k) && l.g && l.g.length > 1 && !KEEP.has(String(l.id)) && (!only || only.test(l.r)));
+  const seen = new Set(), byR = {};
+  let made = 0, flat = 0, gone = 0;
+  for (const l of todo) {
+    if (seen.has(l.id)) continue;
+    seen.add(l.id);
+    let a = null;
+    try { a = await build(l, true); } catch (e) { gone++; log(`  ${l.r} ${l.n || l.id}: left out (${e.message})`); continue; }
+    if (!a) { flat++; continue; }
+    (byR[l.r] = byR[l.r] || {})[l.id] = a;
+    made++;
+  }
+  const dir = new URL("data/lift-air/", root);
+  mkdirSync(dir, { recursive: true });
+  const index = {};
+  for (const [r, out] of Object.entries(byR)) {
+    phoneGround(out);
+    const f = r.replace(/[^a-z0-9-]+/gi, "_");
+    if (r !== "jp") { index[r] = f; writeFileSync(new URL(f + ".json", dir), JSON.stringify({ lifts: out }) + "\n"); continue; }
+    // Japan's lifts of no resort (ropeways all over the country): one file per square degree, with its box, so a phone
+    // fetches only the one in view (lifts.js airResorts)
+    index[r] = Object.entries(splitBySquare(out)).map(([k, part]) => { writeFileSync(new URL(`${f}_${k}.json`, dir), JSON.stringify({ lifts: part }) + "\n"); return [`${f}_${k}`, ...boxOf(part)]; });
+  }
+  const note = "Lifts drawn hanging in the air on the 3D maps at every resort but Whistler Blackcomb (data/lift-air.json), alex 2026-12-24, built by scripts/build-lift-air.mjs --all: only lifts whose towers are all mapped in OpenStreetMap, the rest keep their flat line. resorts: resort id -> its file here (for Japan's lifts of no resort, "jp": [file, south, west, north, east] per square degree). Each file: { lifts: { <lift id>: { p, t, cabin, kind } } }, " + FORMAT;
+  writeFileSync(new URL("index.json", dir), JSON.stringify({ note, resorts: index }) + "\n");
+  log(`${made} lifts in the air at ${Object.keys(byR).length} resorts; ${flat} kept flat (towers not all mapped, or too close to the ground); ${gone} left out`);
+} else {
+  const lifts = read("ski-lifts.json").lifts.filter((l) => l.r === "wb" && KINDS.has(l.k) && l.g && l.g.length > 1);
+  const before = read("lift-air-p2p-only.json");   // Peak 2 Peak as built by hand, its "up" over the finer ground
+  const out = {};
+  for (const id of KEEP) if (before.lifts[id]) out[id] = { ...before.lifts[id], kind: "cabin" };
+  for (const l of lifts) {
+    if (KEEP.has(String(l.id))) continue;
+    try { out[l.id] = await build(l); } catch (e) { log(`  ${l.n}: left out (${e.message})`); }
+    await sleep(300);
+  }
+  phoneGround(out);
+  const note = "Lifts drawn hanging in the air on the 3D maps (lifts.js, map3d.js, native-air-lifts.js): Whistler Blackcomb's chairs and gondolas (alex 2026-12-19), built by scripts/build-lift-air.mjs. " + FORMAT + " Peak 2 Peak (32774598) is hand-built, its sag set so the highest point above the ground is 436 m, the gondola's published clearance over Fitzsimmons Creek. data/lift-air-p2p-only.json is the Peak 2 Peak-only file from before. Other resorts: data/lift-air/ (--all).";
+  writeFileSync(new URL("data/lift-air.json", root), JSON.stringify({ note, lifts: out }) + "\n");
+  log(`${Object.keys(out).length} lifts written`);
+}

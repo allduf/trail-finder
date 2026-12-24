@@ -37,14 +37,21 @@
   const drawn = new Set();
   let drawnIds = "";
   window.tfLiftAirCable = (z) => drawn.has(z);
+  // At most CAP of text in one send (every resort's lifts since 2026-12-24, alex: "Make sure it doesnt lag"): never more
+  // than Whistler Blackcomb's 26 lifts (174 KB), where lifts on or off made no difference on a real iPhone 16 Pro
+  // (2026-12-23). The lifts nearest the middle of the view go first; the farthest keep their flat line.
+  const CAP = 180e3;
   function data() {
     if (!(N.has && N.has("aircable"))) return null;   // an older build: the blocks (native-air-lifts.js) instead
     const lifts = [], was = drawnIds, ids = [];
     sentLook = look();
     drawn.clear();
-    for (const { id, c, a } of window.tfLiftAir ? window.tfLiftAir() : []) {
-      if (!a || !a.g || !a.hp || !a.up || a.g.length !== a.hp.length) continue;
-      drawn.add(a.z); ids.push(id);
+    const m = window.tfLeaflet, mid = m && m.getCenter ? m.getCenter() : null;
+    const far = (a) => { let d = Infinity; if (mid) for (const q of a.g) d = Math.min(d, Math.abs(q[0] - mid.lat) + Math.abs(q[1] - mid.lng)); return d; };
+    const all = (window.tfLiftAir ? window.tfLiftAir() : []).filter(({ a }) => a && a.g && a.hp && a.up && a.g.length === a.hp.length);
+    const order = mid ? all.map((x) => [far(x.a), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]) : all;
+    let size = 0;
+    for (const { id, c, a } of order) {
       const pts = a.g.map((q, i) => [q[1], q[0], a.hp[i], a.up[i]]);
       // a tower from the ground the phones draw up to the cable over it (the nearest point of the cable)
       const t = [];
@@ -54,7 +61,11 @@
         const foot = q[4] == null ? q[3] : q[4];
         if (pts[best][2] > foot) t.push(r6(q[0]), r6(q[1]), r1(foot), r1(pts[best][2]));
       }
-      lifts.push({ c, kd: a.kd || "chair", p: pts.flatMap((q) => [r6(q[0]), r6(q[1]), r1(q[2]), r1(q[3])]), t, s: chairs(pts, a.ev) });
+      const one = { c, kd: a.kd || "chair", p: pts.flatMap((q) => [r6(q[0]), r6(q[1]), r1(q[2]), r1(q[3])]), t, s: chairs(pts, a.ev) };
+      const n = JSON.stringify(one).length;
+      if (size + n > CAP) { if (lifts.length) break; continue; }   // (nearest first: no far lift in the air while a nearer one is flat)
+      size += n;
+      lifts.push(one); drawn.add(a.z); ids.push(id);
     }
     drawnIds = ids.join();
     if (drawnIds !== was) setTimeout(() => window.dispatchEvent(new Event("tf:liftairshown")), 0);
