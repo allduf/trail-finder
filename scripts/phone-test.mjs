@@ -6409,13 +6409,14 @@ async function nisekoNoSignalCheck() {
   try {
     const json = (r, o) => r.fulfill({ contentType: "application/json", body: JSON.stringify(o) });
     await page.route(/\/jp\/c\/index\.json/, (r) => json(r, { tiles: { "42_140": { box: [42, 140, 43, 141] } } }));
-    await page.route(/\/jp\/c\/42_140\.json/, (r) => json(r, { points: [], closed: [
+    let served; const tile = new Promise((ok) => { served = ok; });
+    await page.route(/\/jp\/c\/42_140\.json/, (r) => { served(); return json(r, { points: [], closed: [
       // 12 lanes of one village (data from before h), and one short piece alone: a road's, never a gap in it.
       ...Array.from({ length: 12 }, (_, i) => ({ id: 10 + i, n: "", ref: "", why: "no @ (Dec-Apr)", g: [42.8606 + i * 0.0002, 140.7052, 42.8609 + i * 0.0002, 140.7066] })),
       { id: 1, n: "", ref: "", why: "no @ (Dec-Apr)", g: [42.89, 140.72, 42.891, 140.722] },
       { id: 2, n: "", ref: "", h: "service", why: "no @ (Dec-Apr)", g: [42.862, 140.705, 42.862, 140.713] },
       { id: 3, n: "", ref: "", h: "tertiary", why: "no @ (Dec-Apr)", g: [42.863, 140.7, 42.8633, 140.703] },
-      { id: 4, n: "Panorama Line", ref: "58", why: "no @ (Nov-Apr)", g: [42.864, 140.7, 42.87, 140.71] }] }));
+      { id: 4, n: "Panorama Line", ref: "58", why: "no @ (Nov-Apr)", g: [42.864, 140.7, 42.87, 140.71] }] }); });
     await p.ctx.addInitScript(() => { try {
       window.__off = false;
       Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => !window.__off });
@@ -6429,6 +6430,8 @@ async function nisekoNoSignalCheck() {
     // Roads closed in winter: the small lanes only from zoom 14.
     const roads = async (z) => {
       await page.evaluate((zz) => { window.tfLeaflet.setView([42.863, 140.706], zz, { animate: false }); }, z);
+      // (counted once the closed roads reached the page: on a slow runner Skiing's extras can take longer than the 6 s)
+      await Promise.race([tile, page.waitForTimeout(30_000)]);
       const n = () => page.evaluate(() => { let k = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof L.Polyline && l.options.color === "#e03131" && l.options.dashArray === "6 5") k++; }); return k; });
       const until = Date.now() + 6000; let k = 0;
       do { await page.waitForTimeout(300); k = await n(); } while (!k && Date.now() < until);
@@ -6464,7 +6467,7 @@ async function nisekoNoSignalCheck() {
     // The phones' own maps (Swift, Java): the same winter ground, and pins kept apart while the map moves.
     for (const [who, dir, ext] of [["iPhone", APP_DIRS.ios, "swift"], ["Android", APP_DIRS.android, "java"]]) {
       const off = await readFile(join(root, dir, `NativeOffline.${ext}`), "utf8"), pins = await readFile(join(root, dir, `NativePins.${ext}`), "utf8");
-      const web = (await readFile(join(root, "map3d.js"), "utf8")).match(/OFF_WINTER = .*?"off-land": \[(.*?)\], "off-water"/)[1].match(/#[0-9a-f]{6}/g);
+      const web = (await readFile(join(root, "map3d.js"), "utf8")).match(/OFF_WINTER\s*=.*?"off-land":\s*\[(.*?)\],\s*"off-water"/ /* (the publish takes the spaces out) */)[1].match(/#[0-9a-f]{6}/g);
       if (!web || !web.every((h) => off.includes(h))) problems.push(`${who}: the saved ground around Winter's photos isn't the web's`);
       if (!/void moving\(|func moving\(/.test(pins) || !/overlap\(false\)/.test(pins)) problems.push(`${who}: pins pile up while the map is zoomed out`);
     }
