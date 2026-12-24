@@ -221,10 +221,10 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
     // has usually read it already).
     const [closed, snow] = await Promise.all([C ? Promise.all(list.map((t) => C(t, 600).catch(() => null))) : list.map(() => null), snowP]);
     const cm = window.tfSnowCm || 5;
-    const asOf = window.tfLoamAsOf ? window.tfLoamAsOf(list.map((t) => t.c)) : [];
+    const asOf = window.tfSnowAsOf ? window.tfSnowAsOf(list.map((t) => t.c)) : [];
     let at = Date.now();   // the oldest reading used: one from the ready-made file or kept on the phone has its own time
     const src = snow && window.tfSnowSrcAt ? window.tfSnowSrcAt(list.map((t) => t.c)) : null, srcs = new Set();
-    list.forEach((t, i) => { if (closed[i]) out.set(t.name, closed[i]); else if (snow && snow[i] != null && snow[i] >= cm) { out.set(t.name, "snow"); srcs.add(src ? src[i] : "om"); if (asOf[i] && !(src && src[i] === "ec")) at = Math.min(at, asOf[i]); } });
+    list.forEach((t, i) => { if (closed[i]) out.set(t.name, closed[i]); else if (snow && snow[i] != null && snow[i] >= cm) { out.set(t.name, "snow"); srcs.add(src ? src[i] : "om"); if (asOf[i]) at = Math.min(at, asOf[i]); } });
     // Where the snow figure comes from and when it was read (MTB bug hunt L9, rule 9), as Where to ride today names it.
     if (srcs.size) out.snowBy = { src: srcs.size === 1 && srcs.has("ec") ? "Environment Canada snow analysis" : srcs.has("ec") ? "Environment Canada snow analysis and Open-Meteo snow depth" : "Open-Meteo snow depth", at };
     out.full = !!snow;   // false: snow not read in time, so this isn't kept for the next rebuild

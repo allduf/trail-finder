@@ -264,7 +264,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const mark = (key, prime) => { const was = alertState[key]; if (prime) { if (!was || !was.p) alertState[key] = { p: 1, r: 0 }; } else if (was) alertState[key] = { p: 0, r: 1 }; };
       ride.forEach((t, i) => {
         const v = vals[i];
-        if (v == null) { seen.add(t.key); return; }   // no soil data: leave its state alone
+        if (v == null) { seen.add(t.key); seen.add("s:" + t.key); return; }   // no soil data: leave its state alone
         seen.add(t.key);
         if (primeAt(i)) now.push({ ...t, v });
         mark(t.key, primeAt(i));
@@ -284,7 +284,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         else if (soon[ride.length + i] && !closed[ride.length + i]) a.soonTrails.push({ ...t, v: soon[ride.length + i].v, soon: soon[ride.length + i] });
       });
       areas.forEach((a) => {
-        if (!a.known) return;
+        if (!a.known) { seen.add("s:" + a.key); return; }
         // Nothing prime now but some trails will be: one "prime loam <day>" line for the area, earliest day first.
         const sk = "s:" + a.key, first = a.trails.length ? null : a.soonTrails.map((t) => t.soon).sort((x, y) => x.d.localeCompare(y.d))[0];
         seen.add(sk);
