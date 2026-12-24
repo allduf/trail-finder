@@ -188,7 +188,10 @@ export function liftAirProblems() {
     many.reverse();   // (farthest first in the list: the send must sort them itself, Fable review)
     const big = run(true, many), bigText = big.get("aircable"), bigSent = JSON.parse(bigText).lifts;
     if (bigText.length > 181e3) problems.push(`with lifts from many resorts in view, ${Math.round(bigText.length / 1e3)} KB go to the phone in one send (over 180)`);
-    if (!bigSent.length || bigSent.some((l) => l.p[1] > lifts[0].a.g[0][0] + 0.15)) problems.push("with lifts from many resorts in view, the ones nearest the middle aren't the ones sent");
+    // (the nearest by the same measure as native-air-cable.js: the closest cable point to the middle of the view)
+    const mid = { lat: 50.09, lng: -122.94 }, dist = (x) => Math.min(...x.a.g.map((q) => Math.abs(q[0] - mid.lat) + Math.abs(q[1] - mid.lng)));
+    const nearest = new Set([...many].sort((x, y) => dist(x) - dist(y)).slice(0, bigSent.length).map((x) => x.a.g[0][1].toFixed(5) + "," + x.a.g[0][0].toFixed(5)));
+    if (!bigSent.length || bigSent.length === many.length || bigSent.some((l) => !nearest.has(l.p[0].toFixed(5) + "," + l.p[1].toFixed(5)))) problems.push("with lifts from many resorts in view, the ones nearest the middle aren't the ones sent");
     if (big.win.tfLiftAirShown(many[0].a.z)) problems.push("a lift left out of the send (too far out) is counted as in the air");
     // Android reports "aircable" only when its library loaded (otherwise the page keeps the blocks)
     if (!/NativeAirCable\.ready\(\)/.test(rd(and + "src/main/java/com/allduf/trailmap/TrailMapScreen.java"))) problems.push("Android reports the air cable even when its library didn't load (the lifts would show neither cable nor blocks)");
@@ -198,9 +201,15 @@ export function liftAirProblems() {
     const idOf = sent.map((l) => Object.keys(air).find((id) => Math.abs(air[id].p[0][0] - l.p[0]) < 1e-5 && Math.abs(air[id].p[0][1] - l.p[1]) < 1e-5));
     sent.forEach((l, i) => {
       const a = air[idOf[i]];
-      if (!a || l.p.length !== a.p.length * 4 || l.t.length % 4 || l.s.length % 4) { problems.push(`aircable lift ${idOf[i]}: its numbers don't come in fours`); return; }
-      for (let j = 0; j < a.p.length; j++) {
-        const q = a.p[j], h = l.p[j * 4 + 2], up = l.p[j * 4 + 3];
+      if (!a || l.p.length % 4 || l.t.length % 4 || l.s.length % 4) { problems.push(`aircable lift ${idOf[i]}: its numbers don't come in fours`); return; }
+      // (every third point since 2026-12-24, with the stations and each tower's point: each sent point is one of the
+      // lift's own, in order, and no gap is longer than 3 of them)
+      const at = [];
+      for (let j = 0, k = 0; j < l.p.length; j += 4) { while (k < a.p.length && (Math.abs(a.p[k][0] - l.p[j]) > 2e-6 || Math.abs(a.p[k][1] - l.p[j + 1]) > 2e-6)) k++; at.push(k); }
+      if (at.some((k, j) => k >= a.p.length || (j && k - at[j - 1] > 3)) || at[0] !== 0 || at[at.length - 1] !== a.p.length - 1) { problems.push(`aircable lift ${idOf[i]}: the cable sent isn't the lift's own points (stations, towers, every third one)`); return; }
+      if (!(l.p.length / 4 <= Math.ceil(a.p.length / 3) + (a.t || []).length + 2)) problems.push(`aircable lift ${idOf[i]}: ${l.p.length / 4} cable points sent of ${a.p.length} (every third one is enough)`);
+      for (let jj = 0; jj < at.length; jj++) {
+        const j = at[jj], q = a.p[j], h = l.p[jj * 4 + 2], up = l.p[jj * 4 + 3];
         if (q[4] != null && Math.abs(h - up - q[4]) > 0.2) { problems.push(`aircable lift ${idOf[i]}: the cable doesn't stand on the ground the phones draw`); break; }
         if (h < q[2] - 0.2) { problems.push(`aircable lift ${idOf[i]}: the cable is lower on the phones than its height above sea`); break; }
       }
@@ -209,6 +218,18 @@ export function liftAirProblems() {
         let best = Infinity, bh = 0;
         for (let k = 0; k < l.p.length; k += 4) { const d = Math.abs(l.p[k] - l.t[j]) + Math.abs(l.p[k + 1] - l.t[j + 1]); if (d < best) { best = d; bh = l.p[k + 2]; } }
         if (Math.abs(top - bh) > 0.2 || l.t[j + 2] >= top) { problems.push(`aircable lift ${idOf[i]}: a tower doesn't reach the cable from the ground`); break; }
+      }
+      // every chair hangs on the cable sent (Fable review 2026-12-24: chairs placed on every point sat up to 3.9 m off the
+      // thinned cable): its height is the sent cable's at its spot
+      for (let j = 0; j < l.s.length; j += 4) {
+        let off = Infinity;
+        for (let k = 4; k < l.p.length; k += 4) {
+          const dx = l.p[k] - l.p[k - 4], dy = l.p[k + 1] - l.p[k - 3], d2 = dx * dx + dy * dy || 1e-18;
+          const f = Math.max(0, Math.min(1, ((l.s[j] - l.p[k - 4]) * dx + (l.s[j + 1] - l.p[k - 3]) * dy) / d2));
+          const far = Math.hypot(l.p[k - 4] + dx * f - l.s[j], l.p[k - 3] + dy * f - l.s[j + 1]);
+          if (far < 2e-5) off = Math.min(off, Math.abs(l.p[k - 2] + (l.p[k + 2] - l.p[k - 2]) * f - l.s[j + 2]));
+        }
+        if (!(off <= 0.3)) { problems.push(`aircable lift ${idOf[i]}: a chair isn't on the cable sent (${off === Infinity ? "away from it" : off.toFixed(1) + " m off"})`); break; }
       }
       if (a.cabin > 0 && !l.s.length) problems.push(`aircable lift ${idOf[i]}: no chairs or cabins`);
     });
