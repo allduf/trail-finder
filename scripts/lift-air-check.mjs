@@ -263,10 +263,11 @@ export function liftAirProblems() {
     const clock = /\b(requestAnimationFrame|performance\.now|CACurrentMediaTime|CADisplayLink|uptimeMillis|nanoTime|currentTimeMillis|steady_clock|system_clock|Date\(\)|timeIntervalSince)/;
     const files = ["native-air-cable.js", "ios-app/plugins/TrailMap/ios/Sources/TrailMap/NativeAirCable.swift", "android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/NativeAirCable.java", "android-app/plugins/TrailMap/android/src/main/cpp/air_cable.cpp"];
     for (const f of files) { let t = ""; try { t = read(f); } catch {} if (clock.test(t.replace(/\/\/.*$/gm, ""))) problems.push(`${f} reads a clock: chairs or cabins could move along the cable`); }
-    const cab = (read("lifts.js").match(/function cabins\(p, every\) \{[\s\S]*?\n  \}/) || [""])[0];
+    // (spaces taken out first: the phone test runs on the trimmed site)
+    const lj2 = read("lifts.js").replace(/\s+/g, ""), ci = lj2.indexOf("functioncabins(p,every){"), cab = ci < 0 ? "" : lj2.slice(ci, lj2.indexOf("returnout;}", ci));
     if (!cab || clock.test(cab) || /Date\.now/.test(cab)) problems.push("lifts.js cabins() must place the chairs from the cable only (no clock)");
-    const m3 = read("map3d.js"), at = m3.indexOf("for (const c of o.airCabins || [])");
-    if (at < 0 || /Date\.now|performance\.now|requestAnimationFrame/.test(m3.slice(at, at + 1500))) problems.push("map3d.js must draw the cabins where lifts.js put them (no clock)");
+    const m3 = read("map3d.js").replace(/\s+/g, ""), at = m3.indexOf("for(constcofo.airCabins||[])");
+    if (at < 0 || /Date\.now|performance\.now|requestAnimationFrame/.test(m3.slice(at, at + 1200))) problems.push("map3d.js must draw the cabins where lifts.js put them (no clock)");
   }
   // The lift twice on the phones (alex 2026-12-19: on the ground and in the air): native-map.js thins its ground line and
   // drops its white edge where this build draws the lifts in the air, and only there.
