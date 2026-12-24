@@ -83,6 +83,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Map engine through GitHub's API (its file site said "too many requests", 2026-12-24)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/map-engine.sh
       - name: The app with the test inside (opens the live website)
         working-directory: ios-app
         run: |

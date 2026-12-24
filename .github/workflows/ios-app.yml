@@ -58,6 +58,11 @@ jobs:
         working-directory: ios-app
     steps:
       - uses: actions/checkout@v4
+      - name: Map engine through GitHub's API (its file site said "too many requests", 2026-12-24)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/map-engine.sh
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90   # v1.7.0, pinned to one exact version: runs beside the Apple keys
         with:
           xcode-version: '27'
@@ -129,6 +134,11 @@ jobs:
             done
           fi
       - uses: actions/checkout@v4
+      - name: Map engine through GitHub's API (its file site said "too many requests", 2026-12-24)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/map-engine.sh
         if: steps.keys.outputs.ok == 'true'
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90   # v1.7.0, pinned to one exact version: runs beside the Apple keys
         if: steps.keys.outputs.ok == 'true'
