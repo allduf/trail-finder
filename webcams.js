@@ -190,12 +190,19 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // No signal: the players showed a black box with nothing said, and "Open the live stream" under it (alex 2026-12-23,
   // Niseko in airplane mode). The card says so, without the links, and starts by itself once there is signal.
   const noSignal = (c) => (c.linkOnly || !(c.embed || c.img || c.feed) ? "No signal: this camera is on its owner's page, which needs an internet connection." : "No signal: this camera's picture needs an internet connection. It shows here once you're connected.");
-  window.addEventListener("online", () => { if (dlg.open && selected) open(selected); });
+  window.addEventListener("online", () => { if (dlg.open && selected && dlg.querySelector("[data-nosignal]")) open(selected); });
+  // Signal lost with the card open: a still picture stays (its age is under it), a player gets the note once the signal
+  // has been gone for 5 seconds (a switch from Wi-Fi to cell is shorter, and must not start a stream over).
+  window.addEventListener("offline", () => setTimeout(() => {
+    if (navigator.onLine || !dlg.open || !selected || dlg.querySelector("[data-nosignal]")) return;
+    if (dlg.querySelector(".wc-feed img")) { const l = dlg.querySelector(".wc-links"); if (l) l.remove(); } else open(selected);
+  }, 5000));
   const boxFor = (c, seq) => (selected === c && seq === feedSeq && dlg.open ? dlg.querySelector(".wc-feed") : null);
   // The camera is off or its video won't start: show its last picture (kept fresh) with a plain note, or just the note.
   function off(c, seq, why, opts = {}) {
     const box = boxFor(c, seq);
     if (!box) return;
+    if (!navigator.onLine) return open(c);   // not the camera: no signal
     clearInterval(refresh);
     const still = opts.still === undefined ? stillOf(c) : opts.still, blob = still.startsWith("blob:");
     const links = opts.retry ? `<button type="button" class="wc-retry">${esc(opts.retry)}</button>` : "";   // the card's own links are just below
@@ -363,7 +370,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     dlg.innerHTML = `<button type="button" class="wc-x" aria-label="Close">✕</button>
       <h2>${esc(c.name)}</h2>
       <p class="wc-sub">${sub}</p>
-      <div class="wc-feed">${no ? `<p>${esc(noSignal(c))}</p>` : feedHtml(c)}</div>
+      <div class="wc-feed">${no ? `<p data-nosignal>${esc(noSignal(c))}</p>` : feedHtml(c)}</div>
       <p class="wc-at"></p>
       ${live || page ? `<div class="wc-links">${live ? `<a class="wc-live" href="${esc(live)}" target="_blank" rel="noopener">▶ Open the live stream ↗</a>` : ""}${page ? `<a href="${esc(page)}" target="_blank" rel="noopener">${live ? "Their webcam page ↗" : "Open their webcam page ↗"}</a>` : ""}</div>` : ""}
       ${same.length > 1 ? `<div class="wc-more" role="group" aria-label="Other webcams at ${esc(groupOf(c))}">${same.map((x) => `<button type="button" data-id="${esc(x.id)}" aria-current="${x === c}">${esc(x.name.replace(/,\s*(Whistler|Blackcomb) Mountain$/, ""))}</button>`).join("")}</div>` : ""}

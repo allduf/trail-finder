@@ -103,7 +103,14 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
   if (window.tfSkiTapThrough) window.tfSkiTapThrough(renderer);
   const layer = L.layerGroup();
   let selected = null;
-  const small = (c) => (c.sm == null ? (c.sm = !c.n && !c.ref && (c.h ? /^(residential|service)/.test(c.h) : L.latLng(c.ll[0]).distanceTo(c.ll[c.ll.length - 1]) < 500)) : c.sm);
+  // Older data has no h: a short piece with no name counts only among a crowd of them (10 more within 1.5 km), so a gap
+  // never opens in a mountain road mapped in short pieces.
+  const short = (c) => !c.n && !c.ref && !c.h && L.latLng(c.ll[0]).distanceTo(c.ll[c.ll.length - 1]) < 500;
+  const small = (c) => {
+    if (c.sm == null) c.sm = c.h ? !c.n && !c.ref && /^(residential|service)/.test(c.h)
+      : short(c) && closed.filter((o) => Math.abs(o.g[0] - c.g[0]) < 0.0135 && Math.abs(o.g[1] - c.g[1]) < 0.0185 && short(o)).length > 10;
+    return c.sm;
+  };
   const shownZone = () => on && isSki() && map.getZoom() >= MIN_Z && inJapan(map.getBounds());
   function draw() {
     layer.clearLayers();
@@ -111,7 +118,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     // Stops: all the ground a tilted 3D map shows (index.html tfSeen), as huts do; the flat box missed the far ones in
     // web and native 3D (Japan report N4, 2026-12-16). Closed roads keep the flat box (a line, not a pin).
     const z = map.getZoom(), b = map.getBounds().pad(0.2), seen = window.tfSeen ? window.tfSeen(0.2) : b;
-    // A small street (h: residential or service road; older data: a short piece with no name or number) waits for a close
+    // A small street (h: residential or service road) waits for a close
     // zoom: the 51 lanes of one holiday village by Niseko were a red tangle on the whole valley (alex 2026-12-23).
     for (const c of closed) {
       if (z < 14 && small(c)) continue;

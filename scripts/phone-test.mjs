@@ -6410,7 +6410,9 @@ async function nisekoNoSignalCheck() {
     const json = (r, o) => r.fulfill({ contentType: "application/json", body: JSON.stringify(o) });
     await page.route(/\/jp\/c\/index\.json/, (r) => json(r, { tiles: { "42_140": { box: [42, 140, 43, 141] } } }));
     await page.route(/\/jp\/c\/42_140\.json/, (r) => json(r, { points: [], closed: [
-      { id: 1, n: "", ref: "", why: "no @ (Dec-Apr)", g: [42.8606, 140.7052, 42.8615, 140.7066] },
+      // 12 lanes of one village (data from before h), and one short piece alone: a road's, never a gap in it.
+      ...Array.from({ length: 12 }, (_, i) => ({ id: 10 + i, n: "", ref: "", why: "no @ (Dec-Apr)", g: [42.8606 + i * 0.0002, 140.7052, 42.8609 + i * 0.0002, 140.7066] })),
+      { id: 1, n: "", ref: "", why: "no @ (Dec-Apr)", g: [42.89, 140.72, 42.891, 140.722] },
       { id: 2, n: "", ref: "", h: "service", why: "no @ (Dec-Apr)", g: [42.862, 140.705, 42.862, 140.713] },
       { id: 3, n: "", ref: "", h: "tertiary", why: "no @ (Dec-Apr)", g: [42.863, 140.7, 42.8633, 140.703] },
       { id: 4, n: "Panorama Line", ref: "58", why: "no @ (Nov-Apr)", g: [42.864, 140.7, 42.87, 140.71] }] }));
@@ -6433,8 +6435,8 @@ async function nisekoNoSignalCheck() {
       return k;
     };
     const far = await roads(12), near = await roads(15);
-    if (far !== 2) problems.push(`${far} roads closed in winter show at zoom 12 (2 expected: the lanes of a village wait for zoom 14)`);
-    if (near !== 4) problems.push(`${near} roads closed in winter show at zoom 15, not 4`);
+    if (far !== 3) problems.push(`${far} roads closed in winter show at zoom 12 (3 expected: the lanes of a village wait for zoom 14)`);
+    if (near < 14) problems.push(`${near} roads closed in winter show at zoom 15, not all`);
     // Web 3D: snow-grey ground and dark water around Winter's photos with no signal, summer's colours on Map.
     if (await page.waitForFunction(() => window.trailMap3d && window.trailMap3d.getLayer && window.trailMap3d.getLayer("off-land"), null, { timeout: 15_000 }).then(() => true, () => false)) {
       // (said again until the map, still starting, listens)
@@ -6453,6 +6455,12 @@ async function nisekoNoSignalCheck() {
     await page.waitForTimeout(300);
     const b = await card();
     if (!b.media || !b.live) problems.push("a webcam card stays on its no signal note once there is signal");
+    // A switch from Wi-Fi to cell must not start a playing camera over; signal gone for 5 s gives the note.
+    await page.evaluate(() => { document.querySelector("dialog.wc-dlg .wc-feed iframe").__same = 1; });
+    await net(true); await page.waitForTimeout(300); await net(false); await page.waitForTimeout(300);
+    if (!(await page.evaluate(() => (document.querySelector("dialog.wc-dlg .wc-feed iframe") || {}).__same))) problems.push("a short loss of signal started a playing camera over");
+    await net(true); await page.waitForTimeout(5600);
+    if (!/No signal/.test((await card()).t)) problems.push("a playing camera says nothing once the signal is gone");
     // The phones' own maps (Swift, Java): the same winter ground, and pins kept apart while the map moves.
     for (const [who, dir, ext] of [["iPhone", APP_DIRS.ios, "swift"], ["Android", APP_DIRS.android, "java"]]) {
       const off = await readFile(join(root, dir, `NativeOffline.${ext}`), "utf8"), pins = await readFile(join(root, dir, `NativePins.${ext}`), "utf8");

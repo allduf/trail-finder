@@ -91,7 +91,7 @@ final class NativePins: NativeLayer {
                 guard let style = self.screen?.readyStyle else { return }
                 self.addPictures(style)
                 (style.source(withIdentifier: NativePins.source) as? MLNShapeSource)?.shape = s
-                self.settled()
+                if !self.going { self.settled() }
             }
         }
     }
@@ -103,8 +103,10 @@ final class NativePins: NativeLayer {
     private var laid: (zoom: Double, pitch: Double, turn: Double)?
     private var crowded = false
     private var rest = 0
+    private var going = false   // the map is moving: a layout that comes now was made for where it stood before
     func moving(screen: TrailMapScreen) {
         rest += 1
+        going = true
         guard !crowded, let v = view(screen) else { return }
         guard let l = laid else { laid = v; return }
         let turn = abs((v.turn - l.turn + 540).truncatingRemainder(dividingBy: 360) - 180)
@@ -112,8 +114,10 @@ final class NativePins: NativeLayer {
     }
     func rested(screen: TrailMapScreen) {
         rest += 1
+        going = false
         let r = rest
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in if let s = self, s.rest == r { s.settled() } }
+        // The page sends its new layout about 1.1 s after the map stops, and nothing when the same one still fits.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in if let s = self, s.rest == r { s.settled() } }
     }
     private func settled() {
         if let sc = screen { laid = view(sc) }
@@ -124,7 +128,9 @@ final class NativePins: NativeLayer {
     }
     private func overlap(_ on: Bool) {
         crowded = !on
-        (screen?.readyStyle?.layer(withIdentifier: NativePins.layer) as? MLNSymbolStyleLayer)?.iconAllowsOverlap = NSExpression(forConstantValue: on)
+        guard let l = screen?.readyStyle?.layer(withIdentifier: NativePins.layer) as? MLNSymbolStyleLayer else { return }
+        l.iconAllowsOverlap = NSExpression(forConstantValue: on)
+        l.textIgnoresPlacement = NSExpression(forConstantValue: !on)   // only pins push pins out, never a name
     }
 
     func tapped(_ f: MLNFeature, screen: TrailMapScreen) -> Bool {

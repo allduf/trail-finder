@@ -114,7 +114,7 @@ final class NativePins implements NativeLayer {
         addPictures(style);
         GeoJsonSource s = style.getSourceAs(SOURCE);
         if (s != null) s.setGeoJson(data);
-        settled();
+        if (!going) settled();
     }
 
     // While the map moves, the pins stand as they were laid out before: zoomed out, 20 of them piled up around Niseko until
@@ -123,11 +123,13 @@ final class NativePins implements NativeLayer {
     // layout is in, or a moment after the map stops when the same one still fits. As the iPhone.
     private double[] laid;   // zoom, tilt, bearing
     private boolean crowded = false;
+    private boolean going = false;   // the map is moving: a layout that comes now was made for where it stood before
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable settle = this::settled;
     @Override
     public void moving(TrailMapScreen screen) {
         main.removeCallbacks(settle);
+        going = true;
         double[] v = crowded ? null : view(screen);
         if (v == null) return;
         if (laid == null) { laid = v; return; }
@@ -137,7 +139,9 @@ final class NativePins implements NativeLayer {
     @Override
     public void rested(TrailMapScreen screen) {
         main.removeCallbacks(settle);
-        main.postDelayed(settle, 2500);
+        going = false;
+        // The page sends its new layout about 1.1 s after the map stops, and nothing when the same one still fits.
+        main.postDelayed(settle, 1500);
     }
     private void settled() {
         double[] v = view(screen);
@@ -153,7 +157,8 @@ final class NativePins implements NativeLayer {
         crowded = !on;
         Style s = screen == null || screen.mapLibre() == null ? null : screen.mapLibre().getStyle();
         org.maplibre.android.style.layers.Layer l = s == null || !s.isFullyLoaded() ? null : s.getLayer(LAYER);
-        if (l != null) l.setProperties(PropertyFactory.iconAllowOverlap(on));
+        // textIgnorePlacement: only pins push pins out, never a name.
+        if (l != null) l.setProperties(PropertyFactory.iconAllowOverlap(on), PropertyFactory.textIgnorePlacement(!on));
         else if (s != null && !on) crowded = false;   // not drawn yet: nothing to change back
     }
 
