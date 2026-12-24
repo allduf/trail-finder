@@ -104,7 +104,8 @@ const front = () => /mResumedActivity|topResumedActivity/.test(adb("shell dumpsy
   ok(/Chooser|ResolverActivity|intentresolver/i.test(top), "…and the share sheet opens with it", top.trim());
   shot("1b-save-file");
   adb("shell input keyevent KEYCODE_BACK");
-  await sleep(1500);
+  // Up to 10 s: a busy simulator still showed the share sheet after 1.5 s (PR 1486, 2026-12-24).
+  for (let i = 0; i < 20 && !front(); i++) await sleep(500);
   ok(front(), "…and Back comes back to the app");
 
   // Record a ride
