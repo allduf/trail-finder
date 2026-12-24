@@ -190,7 +190,7 @@ jobs:
     name: computer (speed)
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75   # 24 to 40 min as a rule; a slow test computer was stopped at 45 (PR 1487, 2026-12-24)
     steps:
       - uses: actions/checkout@v4
       - name: Add the data jobs' files

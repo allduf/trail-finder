@@ -171,7 +171,20 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 onEvent?(name, data)
                 if name == "closed" { show(false) }
             }
-            if under && flat { DispatchQueue.main.asyncAfter(deadline: .now() + 15) { show(false) } }
+            if under && flat {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 15) { show(false) }
+                // Shown as soon as the ground covers the screen (flatIn), not once the very last picture is in (alex 2026-12-23, build
+                // 441: 67 pictures ready in about a second, 7.7 s waiting for one more from a slow network). Nearly all of
+                // the pictures asked for in, or half of them after 2 s: the rest sharpens as it comes.
+                let opened = CACurrentMediaTime()
+                func early(_ s: TrailMapScreen?, _ after: Double) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak s] in
+                        guard let s = s, !shown, !s.left else { return }
+                        if s.flatIn(CACurrentMediaTime() - opened < 2 ? 0.9 : 0.5) { show(true) } else { early(s, 0.1) }
+                    }
+                }
+                early(s, 0.4)
+            }
             else {
                 let limit = CACurrentMediaTime() + (under && (NetworkKind.now()["online"] as? Bool) != false ? 8.5 : 2.5)   // no signal: nothing more comes.  8.5: after "notDrawn" (8 s, below) has had its say
                 func answer(_ s: TrailMapScreen?, _ after: Double) {
@@ -440,7 +453,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 // Not shown yet (open() waits for ground), or not tilted in yet: straight there. Ground is counted again if
                 // that's another place, or much further out.
                 let waiting = onReady != nil
-                if waiting && (z < map.zoomLevel - 1 || !MLNCoordinateInCoordinateBounds(to, map.visibleCoordinateBounds)) { ground = 0 }
+                if waiting && (z < map.zoomLevel - 1 || !MLNCoordinateInCoordinateBounds(to, map.visibleCoordinateBounds)) { countAgain() }
                 map.setCenter(to, zoomLevel: z, direction: dir, animated: !waiting && tilted)
             }
         }
@@ -875,7 +888,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
         if !(waitWinter && base == "winter") { styleAsking = false; timing.mark("style") }
         photos = [:]   // the photos' news from here on are this style's
-        ground = 0
+        countAgain()
         dashLayers = []
         let lines = MLNShapeSource(identifier: "tf-lines", shape: lineShape, options: nil)
         let dots = MLNShapeSource(identifier: "tf-dots", shape: dotShape, options: nil)
@@ -1116,6 +1129,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     @objc(mapView:tileDidTriggerAction:x:y:z:wrap:overscaledZ:sourceID:)
     func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int, wrap: Int, overscaledZ: Int, sourceID: String) {
         timing.tile(operation)
+        if Self.photoSources.contains(sourceID) || sourceID == "names" || sourceID == "far" {
+            if Thread.isMainThread { count(sourceID, z, x, y, operation) } else { DispatchQueue.main.async { [weak self] in self?.count(sourceID, z, x, y, operation) } }
+        }
         if operation == .endParse, let n = Self.groundParts[sourceID] {
             if Thread.isMainThread { addGround(sourceID, n) } else { DispatchQueue.main.async { [weak self] in self?.addGround(sourceID, n) } }
         }
@@ -1139,6 +1155,53 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     private func addGround(_ source: String, _ n: Int) {
         if source == "names" && (base == "winter" || base == "sat") { return }
         ground += n
+    }
+    // The one map seen from above (open(), above) shows once pictures with no see-through parts cover the whole screen, and
+    // at least this share of all the pictures asked for has come or failed. In Winter the green summer photo ("esri", "far")
+    // doesn't cover: only the far-view winter photo does, or, where there is none (Japan), the summer photo once nearly
+    // every winter photo asked for has come (one see-through for "none here" counts, a failed one doesn't).
+    private var asked: Set<String> = [], arrived: Set<String> = [], failed: Set<String> = []   // "source/z/x/y"
+    private func count(_ source: String, _ z: Int, _ x: Int, _ y: Int, _ op: MLNTileOperation) {
+        if onReady == nil { return }   // shown already
+        let k = "\(source)/\(z)/\(x)/\(y)"
+        switch op {
+        case .requestedFromCache, .requestedFromNetwork: asked.insert(k)
+        case .endParse: arrived.insert(k); failed.remove(k)
+        case .error: failed.insert(k)
+        case .cancelled: if !arrived.contains(k) { asked.remove(k); failed.remove(k) }
+        default: break
+        }
+    }
+    private func countAgain() { ground = 0; asked = []; arrived = []; failed = [] }
+    private func covered(by sources: [String]) -> Bool {
+        let b = map.bounds
+        guard b.width > 0, b.height > 0 else { return false }
+        for i in 0..<5 {
+            for j in 0..<7 {
+                let c = map.convert(CGPoint(x: b.minX + b.width * (CGFloat(i) + 0.05) / 4.1, y: b.minY + b.height * (CGFloat(j) + 0.05) / 6.1), toCoordinateFrom: map)
+                let u = (c.longitude + 180) / 360, s = sin(c.latitude * .pi / 180), v = 0.5 - log((1 + s) / (1 - s)) / (4 * .pi)
+                let hit = (0...22).contains { z in
+                    let n = Double(1 << z), x = Int(floor((u - floor(u)) * n)), y = Int(floor(v * n))
+                    return sources.contains { arrived.contains("\($0)/\(z)/\(x)/\(y)") }
+                }
+                if !hit { return false }
+            }
+        }
+        return true
+    }
+    func flatIn(_ share: Double) -> Bool {
+        guard framesDrawn > 0, styleReady, !(waitWinter && base == "winter"), !noPhoto, !asked.isEmpty else { return false }
+        let done = asked.filter { arrived.contains($0) || failed.contains($0) }.count
+        if Double(done) < share * Double(asked.count) { return false }
+        if base == "sat" { return covered(by: ["far", "sat"]) }
+        // The drawn Map and Topo; or their pictures, when those are asked for (nothing much shows under them).
+        if base != "winter" { return covered(by: asked.contains { $0.hasPrefix(base + "/") } ? [base] : ["names"]) }
+        // The summer photo is needed too: past the border a far-view square with no photo comes see-through.
+        guard covered(by: ["far", "esri"]) else { return false }
+        if covered(by: ["wide"]) { return true }
+        let snow = asked.filter { $0.hasPrefix("winter/") || $0.hasPrefix("sharp") }
+        if asked.contains(where: { $0.hasPrefix("wide/") && !arrived.contains($0) && !failed.contains($0) }) { return false }   // one still to come
+        return Double(snow.intersection(arrived).count) >= 0.95 * Double(snow.count)
     }
     var groundIn: Bool { ground >= 4 && framesDrawn > 0 && styleReady && !(waitWinter && base == "winter") }   // (not Satellite standing in for Winter)
     // Failed ones and none come: a blank map, whatever MapLibre says.

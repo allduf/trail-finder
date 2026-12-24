@@ -366,6 +366,10 @@ final class TrailMapScreen extends FrameLayout {
         activity.getApplicationContext().registerComponentCallbacks(memory);
         mapView.addOnTileActionListener((op, x, y, z, wrap, oz, sourceId) -> {
             timing.tile(op);
+            if (PHOTO_SOURCES.contains(sourceId) || "names".equals(sourceId) || "far".equals(sourceId)) {
+                String t = sourceId + "/" + z + "/" + x + "/" + y;
+                MAIN.post(() -> count(t, op));
+            }
             Integer part = op == TileOperation.EndParse ? GROUND_PARTS.get(sourceId) : null;
             if (part != null) MAIN.post(() -> { if (!"names".equals(sourceId) || !("winter".equals(base) || "sat".equals(base))) ground += part; });
             if (!PHOTO_SOURCES.contains(sourceId)) return;
@@ -460,6 +464,52 @@ final class TrailMapScreen extends FrameLayout {
     static { GROUND_PARTS.put("far", 4); GROUND_PARTS.put("names", 4); for (String k : new String[] { "wide", "esri", "sat", "osm", "topo" }) GROUND_PARTS.put(k, 1); }
     private int ground = 0;
     boolean groundIn() { return ground >= 4 && framesDrawn > 0 && styleOk(); }   // (not Satellite standing in for Winter)
+    // The one map seen from above (TrailMapPlugin.open) shows once pictures with no see-through parts cover the whole screen,
+    // and at least this share of all the pictures asked for has come or failed. In Winter the green summer photo ("esri",
+    // "far") doesn't cover: only the far-view winter photo does, or, where there is none (Japan), the summer photo once
+    // nearly every winter photo asked for has come (one see-through for "none here" counts, a failed one doesn't).
+    private final java.util.Set<String> asked = new java.util.HashSet<>(), came = new java.util.HashSet<>(), failed = new java.util.HashSet<>();   // "source/z/x/y"
+    private void count(String k, TileOperation op) {
+        if (onReady == null) return;   // shown already
+        if (op == TileOperation.RequestedFromCache || op == TileOperation.RequestedFromNetwork) asked.add(k);
+        else if (op == TileOperation.EndParse) { came.add(k); failed.remove(k); }
+        else if (op == TileOperation.Error) failed.add(k);
+        else if (op == TileOperation.Cancelled && !came.contains(k)) { asked.remove(k); failed.remove(k); }
+    }
+    private void countAgain() { ground = 0; asked.clear(); came.clear(); failed.clear(); }
+    private boolean covered(String... sources) {
+        float w = mapView.getWidth(), h = mapView.getHeight();
+        if (w <= 0 || h <= 0) return false;
+        for (int i = 0; i < 5; i++) for (int j = 0; j < 7; j++) {
+            LatLng c = map.getProjection().fromScreenLocation(new PointF(w * (i + 0.05f) / 4.1f, h * (j + 0.05f) / 6.1f));
+            double u = (c.getLongitude() + 180) / 360, s = Math.sin(Math.toRadians(c.getLatitude())), v = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
+            boolean hit = false;
+            for (int z = 0; z <= 22 && !hit; z++) {
+                double n = 1 << z;
+                String at = "/" + z + "/" + (int) Math.floor((u - Math.floor(u)) * n) + "/" + (int) Math.floor(v * n);
+                for (String k : sources) if (came.contains(k + at)) { hit = true; break; }
+            }
+            if (!hit) return false;
+        }
+        return true;
+    }
+    boolean flatIn(double share) {
+        if (map == null || framesDrawn <= 0 || !styleOk() || noPhoto() || asked.isEmpty()) return false;
+        int done = 0, snow = 0, snowIn = 0;
+        boolean wideToCome = false, pictures = false;
+        for (String k : asked) {
+            if (came.contains(k) || failed.contains(k)) done++;
+            else if (k.startsWith("wide/")) wideToCome = true;
+            if (k.startsWith(base + "/")) pictures = true;
+            if (k.startsWith("winter/") || k.startsWith("sharp")) { snow++; if (came.contains(k)) snowIn++; }
+        }
+        if (done < share * asked.size()) return false;
+        if ("sat".equals(base)) return covered("far", "sat");
+        // The drawn Map and Topo; or their pictures, when those are asked for (nothing much shows under them).
+        if (!"winter".equals(base)) return covered(pictures ? base : "names");
+        // The summer photo is needed too: past the border a far-view square with no photo comes see-through.
+        return covered("far", "esri") && (covered("wide") || (!wideToCome && snowIn >= 0.95 * snow));
+    }
     private int photoRetries = 0;
     private boolean photoRetrying = false;
 
@@ -484,7 +534,7 @@ final class TrailMapScreen extends FrameLayout {
         // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
         if (!winterWait) { styleAsking = false; timing.mark("style"); }
         photos.clear();   // the photos' news from here on are this style's
-        ground = 0;
+        countAgain();
         dashLayers.clear();
         style.addSource(new GeoJsonSource("tf-lines", lines));
         style.addSource(new GeoJsonSource("tf-dots", dots));
@@ -1073,7 +1123,7 @@ final class TrailMapScreen extends FrameLayout {
                 // Not shown yet (open() waits for ground), or not tilted in yet: straight there. Ground is counted again if
                 // that's another place, or much further out.
                 if (onReady != null && (cam.getDouble("zoom") < now.zoom - 1
-                    || !map.getProjection().getVisibleRegion().latLngBounds.contains(new LatLng(cam.getDouble("lat"), cam.getDouble("lon"))))) ground = 0;
+                    || !map.getProjection().getVisibleRegion().latLngBounds.contains(new LatLng(cam.getDouble("lat"), cam.getDouble("lon"))))) countAgain();
                 if (onReady != null || !tilted) map.moveCamera(CameraUpdateFactory.newCameraPosition(c.build()));
                 else map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600);
             }
