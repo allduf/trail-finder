@@ -8939,6 +8939,64 @@ async function keptSportsCheck() {
   results.push({ sport: "hike", step, ok: !note, note, shot: "" });
   console.log(`${note ? "✗" : "✓"} ${step}${note ? "\n    " + note : ""}`);
 }
+// MTB keeps its trail weather and loam too (2026-12-24, after the Japan trip rehearsal): opened again with no signal, a
+// trail card said "Couldn't load the weather" and its loam was a dash, though the phone had read both that morning. The
+// app opened again 3 hours, then 30 hours later with no signal: both show with the time they were read, today first, and
+// the new reading takes their place once there is a signal.
+// snowy: Environment Canada's snow analysis reads 20 cm there and the weather model none; both stay with the kept forecast.
+async function keptMtbCheck(snowy) {
+  const step = snowy ? "MTB: Environment Canada's snow stays on a trail card with no signal" : "MTB: a trail card's weather and loam show with no signal, with the time they were read";
+  const p = await phone(PHONE), { page } = p, bad = [], LL = [57.12, -126.95];
+  try {
+    let off = false;
+    const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: typeof body === "string" ? body : JSON.stringify(body) });
+    await page.route(/\/api\.open-meteo\.com\/v1\/forecast/, (r) => (off ? r.abort() : json(r, wxThreeModels(r.request().url()))));
+    await page.route(/geo\.weather\.gc\.ca/, (r) => (off || !snowy ? r.abort() : r.fulfill({ contentType: "text/plain", headers: { "access-control-allow-origin": "*" },
+      body: `ncols 2\nnrows 2\nxllcorner -127\nyllcorner 57\ncellsize 0.25\nnodata_value -9999\n0.2 0.2\n0.2 0.2\n` })));
+    await page.route(/api\.openstreetmap\.org\/api\/0\.6\/way\/\d+\/full\.json/, (r) => json(r, { elements: [{ type: "node", id: 1, lat: LL[0], lon: LL[1] }, { type: "node", id: 2, lat: LL[0] + 0.005, lon: LL[1] + 0.01 },
+      { type: "way", id: 990000003, nodes: [1, 2], tags: { highway: "path", name: "Test Kept", mtb: "designated" } }] }));
+    await p.ctx.addInitScript(() => {
+      try { localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {}
+      const D = Date, h = +localStorage.getItem("zzHours") || 0;
+      if (h) window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + h * 36e5); } static now() { return D.now() + h * 36e5; } };
+    });
+    const open = async (h) => {
+      await page.evaluate((x) => localStorage.setItem("zzHours", String(x)), h).catch(() => {});
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfOpenWay && window.tfWx && window.tfLoamAt, null, { timeout: 30_000 });
+      const t0 = Date.now();
+      await page.evaluate((c) => { window.tfOpenWay(990000003, window.L.latLng(c[0], c[1])); }, LL);
+      await page.waitForFunction(() => { const w = document.getElementById("wx"); return w && !/Loading weather/.test(w.textContent); }, null, { timeout: 15_000 });
+      return Date.now() - t0;
+    };
+    const read = () => page.evaluate(async (c) => ({ wx: document.getElementById("wx").innerText.replace(/\s+/g, " "), top: ["fLoam", "fLoamL"].map((i) => (document.getElementById(i) || {}).innerText || "").join(" ").trim(), rows: document.querySelectorAll("#wx .wx-days tbody tr").length,
+      v: (await window.tfLoamAt([c]))[0], asOf: !!window.tfLoamAsOf([c])[0], kept: window.tfLoamKept([c])[0], src: window.tfSnowSrcAt([c])[0], cm: (await window.tfSnowAt([c]))[0] }), LL);
+    await open(0);
+    await wait(4500);   // the loam list is written 2 s after it is read
+    const first = await read();
+    if (first.v == null || /Saved forecast/.test(first.wx)) bad.push(`with a signal: loam ${first.v}, "${first.wx.slice(0, 80)}"`);
+    off = true;
+    // 3.1: opened again just after a failed read, which must not make the kept reading look new (code review 2026-12-24).
+    for (const h of snowy ? [3] : [3, 3.1, 30]) {
+      await open(h);
+      await wait(2600);
+      const r = await read();
+      if (!/Saved forecast, read \w+ \d+/.test(r.wx) || !/-?\d+°C/.test(r.wx) || /NaN|undefined|null/.test(r.wx)) bad.push(`${h} h later with no signal: "${r.wx.slice(0, 110)}"`);
+      if (!/\d|Snow/.test(r.top)) bad.push(`${h} h later the card's top row has no loam ("${r.top}")`);
+      if (r.v == null || !r.asOf) bad.push(`${h} h later the lists have ${r.v == null ? "no loam" : "a loam reading with no time"}`);
+      if (snowy && (!/Snow/.test(r.top) || !/under snow: about 20 cm[^.]*Environment Canada/.test(r.wx) || r.src !== "ec" || r.cm !== 20)) bad.push(`the snow read with a signal is gone: top "${r.top}", lists ${r.cm} cm from ${r.src}, "${(r.wx.match(/[^.]*snow[^.]*/i) || [""])[0].slice(0, 120)}"`);
+      if (!r.kept) bad.push(`${h} h later loam alerts would take the kept reading as news`);
+      if (!/^.*Day Sky High \/ low Rain Loam Today /i.test(r.wx)) bad.push(`${h} h later the days don't start today`);
+    }
+    off = false;
+    await page.evaluate(() => { dispatchEvent(new Event("online")); });
+    await page.waitForFunction(() => /read at/.test(document.getElementById("wx").textContent) && !/Saved forecast/.test(document.getElementById("wx").textContent), null, { timeout: 10_000 }).catch(() => bad.push("with a signal again the kept weather stays"));
+  } catch (e) { bad.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await p.ctx.close(); }
+  const note = bad.join(" · ");
+  results.push({ sport: "mtb", step, ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} ${step}${note ? "\n    " + note : ""}`);
+}
 // A chip with a line icon and words on native 3D (alex 2026-12-13, iPhone native 3D over Whistler: "Peak to Peak look
 // weird"): a resort's slackcountry chip ("⛷ Whistler Blackcomb · 25 lines", its skier emoji drawn as a line icon) went to
 // the phone as an empty pink oval as wide as the chip, with only the skier in it (native-pins.js look() kept the icon and
@@ -9626,6 +9684,8 @@ await pinsBackOnCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 if (SPORTS.includes("ski")) await japanDayCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await keptMtbCheck().catch((e) => results.push({ sport: "mtb", step: "MTB: a trail card's weather and loam show with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await keptMtbCheck(true).catch((e) => results.push({ sport: "mtb", step: "MTB: Environment Canada's snow stays on a trail card with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await keptSportsCheck().catch((e) => results.push({ sport: "hike", step: "Fishing, Hunting, Hiking and Adventure moto: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck("fish").catch((e) => results.push({ sport: "app", step: "iPhone app: Fishing's pins never cover each other or sit under Key on native 3D's tilted map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

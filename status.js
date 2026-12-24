@@ -160,8 +160,8 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     trails.forEach((t, i) => { t.snow = snow[i] >= (window.tfSnowCm || 5) ? snow[i] : 0; t.frozen = !t.snow && frozen[i] === 2; t.icy = !t.snow && frozen[i] === 1; t.v = vals[i]; t.closed = closed[i] || null; t.prime = isPrime(t.v) && !t.snow && !t.frozen && !t.closed; t.soon = t.prime || t.closed ? null : soon[i]; });
     const newSince = Date.now() - NEW_DAYS * 864e5;
     trails.forEach((t) => { const ts = born ? t.ids.map((id) => born.get(id)).filter(Boolean) : []; t.born = ts.length === t.ids.length && ts.length ? Math.min(...ts) : null; t.isNew = !!t.born && t.born >= newSince; });
-    const src = window.tfSnowSrcAt ? window.tfSnowSrcAt(pts) : pts.map(() => "om"), asOf = window.tfLoamAsOf ? window.tfLoamAsOf(pts) : [];
-    trails.forEach((t, i) => { t.snowSrc = src[i]; t.asOf = asOf[i] || null; });
+    const src = window.tfSnowSrcAt ? window.tfSnowSrcAt(pts) : pts.map(() => "om"), asOf = window.tfLoamAsOf ? window.tfLoamAsOf(pts) : [], snAs = window.tfSnowAsOf ? window.tfSnowAsOf(pts) : [];
+    trails.forEach((t, i) => { t.snowSrc = src[i]; t.asOf = asOf[i] || null; t.snowAsOf = snAs[i] || null; });
     renderGo(trails);
     // No loam read anywhere: "Couldn't read the loam" above says it once, not "Loam not available" on every area too
     // (alex 2026-12-12: never the same information twice on one screen).
@@ -245,7 +245,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const n = a.trails.length, who = (k) => (n === 1 ? "The trail:" : `${k === n ? "All" : `${k} of ${n}`} trails`);
     // Snow or frozen ground still from the ready-made file says when it was read, and not "now" (pass 5, B4): the
     // oldest reading among those trails. Environment Canada's snow analysis is read fresh, not from the file.
-    const fileAt = (ts) => { const t = Math.min(...ts.map((x) => x.asOf || Infinity)); return t < Infinity ? readAt(t) : ""; };
+    const fileAt = (ts, k = "asOf") => { const t = Math.min(...ts.map((x) => x[k] || Infinity)); return t < Infinity ? readAt(t) : ""; };
     const lo = a.el.querySelector(".td-loam");
     // Readings still from the ready-made file say how old they are (MTB bug hunt M4): the oldest one in the area.
     const asOf = !blocked && mid != null ? Math.min(...read.map((t) => t.asOf || Infinity)) : Infinity;
@@ -255,7 +255,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const sn = a.el.querySelector(".td-snow"), fr = a.el.querySelector(".td-frozen"), icy = a.el.querySelector(".td-icy"), icyN = a.trails.filter((t) => t.icy).length;
     sn.hidden = !snowed.length;
     // The snowflake as a line drawing (line-icons.js), and where the number comes from.
-    const snAt = fileAt(snowed.filter((t) => t.snowSrc !== "ec")), frAt = fileAt(frozen);
+    const snAt = fileAt(snowed, "snowAsOf"), frAt = fileAt(frozen);
     if (snowed.length) sn.innerHTML = `${window.tfLineName ? window.tfLineName("snow", 14) : ""} ${who(snowed.length)} likely under snow (up to about ${Math.max(...snowed.map((t) => t.snow))} cm, ${snowed.every((t) => t.snowSrc === "ec") ? "Environment Canada snow analysis" : "Open-Meteo snow depth"}, an estimate${snAt ? `, as of ${esc(snAt)}` : ""})`;
     // Froze overnight, above 0°C now: roots, rocks and wet spots may be icy (alex 2026-11-20, Whistler: "no snow on the
     // ground but it might be icy").

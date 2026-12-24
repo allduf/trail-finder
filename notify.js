@@ -247,6 +247,9 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       if (!ride.length && !region.length) { loamList = []; loamAt = Date.now(); throw null; }
       const pts = ride.map((t) => t.c).concat(region.map((t) => t.c));
       const vals = await window.tfLoamAt(pts);
+      // No signal: a reading kept from an earlier visit (up to 3 days old) is no news.
+      const kept = window.tfLoamKept ? window.tfLoamKept(pts) : [];
+      kept.forEach((k, i) => { if (k) vals[i] = null; });
       // Loam forecast: the first coming day each spot turns prime (same readings, nothing more to download).
       const soon = window.tfLoamSoon ? await window.tfLoamSoon(pts).catch(() => pts.map(() => null)) : pts.map(() => null);
       // Snow on the ground (same readings): the soil under snow can read prime, but it isn't.
@@ -261,7 +264,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const mark = (key, prime) => { const was = alertState[key]; if (prime) { if (!was || !was.p) alertState[key] = { p: 1, r: 0 }; } else if (was) alertState[key] = { p: 0, r: 1 }; };
       ride.forEach((t, i) => {
         const v = vals[i];
-        if (v == null) { seen.add(t.key); return; }   // no soil data: leave its state alone
+        if (v == null) { seen.add(t.key); seen.add("s:" + t.key); return; }   // no soil data: leave its state alone
         seen.add(t.key);
         if (primeAt(i)) now.push({ ...t, v });
         mark(t.key, primeAt(i));
@@ -281,7 +284,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         else if (soon[ride.length + i] && !closed[ride.length + i]) a.soonTrails.push({ ...t, v: soon[ride.length + i].v, soon: soon[ride.length + i] });
       });
       areas.forEach((a) => {
-        if (!a.known) return;
+        if (!a.known) { seen.add("s:" + a.key); return; }
         // Nothing prime now but some trails will be: one "prime loam <day>" line for the area, earliest day first.
         const sk = "s:" + a.key, first = a.trails.length ? null : a.soonTrails.map((t) => t.soon).sort((x, y) => x.d.localeCompare(y.d))[0];
         seen.add(sk);
