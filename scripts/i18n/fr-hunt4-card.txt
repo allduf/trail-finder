@@ -1,0 +1,15 @@
+Fair ||| Passable
+Poor ||| Mauvais
+Great ||| Excellent
+General ||| Général
+Rifle ||| Carabine
+Snares ||| Collets
+Crow ||| Corneille
+Gray partridge ||| Perdrix grise
+Gray partridge (Hungarian) ||| Perdrix grise (de Hongrie)
+Male pheasant ||| Faisan mâle
+Residents only ||| Résidents seulement
+1 tag ||| 1 étiquette
+Rifles, shotguns, muzzle-loading guns and bows (the "gun" seasons when "gun tags" are valid) ||| Carabines, fusils de chasse, armes à chargement par la bouche et arcs (les saisons « arme à feu », quand les étiquettes « arme à feu » sont valides)
+Bows only (season when "bow tags" are valid) ||| Arcs seulement (la saison où les étiquettes « arc » sont valides)
+Hunting: with no signal a new spot no longer keeps the last spot's Hunt forecast, Ontario units read every season on file, and the range rings show their distances in 3D. ||| Chasse : sans signal, un nouvel endroit ne garde plus la prévision de chasse du dernier endroit, les unités de l'Ontario lisent toutes les saisons en dossier, et les cercles de distance affichent leurs distances en 3D.
