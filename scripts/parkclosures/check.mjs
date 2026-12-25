@@ -36,8 +36,8 @@ export function buildChunks(withParks = true) {
   const dir = mkdtempSync(join(tmpdir(), "park-closures-")), put = (n, l) => { const f = join(dir, n); writeFileSync(f, l.map((x) => JSON.stringify(x)).join("\n")); return f; };
   try {
     const run = (...a) => execFileSync(process.execPath, [SCRIPT, ...a], { env: { ...process.env, HIKE_OUT: dir }, encoding: "utf8" });
-    run("ingest", "zz", put("w", WAYS), put("r", []), put("p", []), ...(withParks ? [put("k", PARKS)] : []));
-    run("finish");
+    run("ingest", "zz", put("w", WAYS), put("r", []), put("p", []));
+    run("finish", ...(withParks ? [put("k", PARKS)] : []));
     const read = (f) => JSON.parse(readFileSync(join(dir, "ca/h", f), "utf8")), index = read("index.json");
     return { index, files: Object.fromEntries(index.chunks.map((c) => [c, read(c + ".json")])) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -87,6 +87,37 @@ export async function parkClosuresCheck({ phone, step, SITE, wait }) {
       if (!/No other closures/.test(c.list)) bad.push(`under Closures and warnings: "${c.list}"`);
       if (bad.length) throw new Error(bad.join("; "));
     }, 800);
+    // The code review's cases, most from the live lists of 2026-12-25: who and what a title closes.
+    await step(p, "hikehunt7", "Park closures: a closure leads only the hike it closes", async () => {
+      const cases = [   // [the hike, the notice's title, the park, leads the card, no Start hike]
+        ["West Coast Trail", "West Coast Trail Unit: AREA CLOSED TO DOMESTIC ANIMALS", "pc", false, false], ["Fang Trail", "Fang Trail temporarily closed", "bc", true, true],
+        ["Lake Trail", "Area Closure - Moon Lake Trail", "pc", false, false], ["Moon Lake", "Area Closure - Moon Lake Trail", "pc", true, true], ["Valley Trail", "Stein Valley Trail closed", "bc", false, false],
+        ["Wallace Brook Trail", "Trail closure: Wallace Brook", "pc", true, true], ["Dog Lake Trail", "Area Closure: Dog Lake Trail and Bridge", "pc", true, true],
+        ["Spray River East Trail", "Trail Closure: Spray Quarry Trail and Spray River East Trail", "pc", true, true], ["Juan de Fuca Marine Trail", "Juan de Fuca Marine Trail closed from Bear Beach to Chin Beach", "bc", true, false],
+        ["Any Trail", "Access road to the park closed", "bc", false, false], ["Any Trail", "Park closed to vehicles", "bc", false, false], ["Any Trail", "Park partially closed due to wildfire impacts", "bc", false, false],
+        ["Any Trail", "Thorson Creek Conservancy is closed to the public until further notice", "bc", true, true], ["Any Trail", "Test National Park is closed until further notice", "pc", true, true],
+        ["Highland Trail", "Repairs to the Highland Trail boardwalk are complete", "on", false, false], ["Singing Creek", "Singing Creek and Cheakamus campgrounds closed until further notice", "bc", false, false],
+      ];
+      const bad = await page.evaluate(async ({ cases, date }) => {
+        const out = [];
+        for (const [name, title, src, lead, shut] of cases) {
+          const park = src === "pc" ? "Test National Park" : "Test Provincial Park", d = { ab: [], bc: [], pc: [], on: [] };
+          if (src === "bc") d.bc = [{ title, type: "Trail closure", date, parks: [{ name: park }] }];
+          if (src === "pc") d.pc = [{ title, park, date }];
+          if (src === "on") d.on = [{ title, park, closed: true }];
+          const w = await window.tfHike.warningsNear({ c: [47.5, -84.6], name, ways: [{ t: { name } }] }, [{ name: park }], d);
+          const l = w.some((x) => x.own && x.bad), s = w.some((x) => x.all);
+          if (l !== lead || s !== shut) out.push(`${name} / "${title}": ${l ? "leads" : "doesn't lead"}, ${s ? "no Start hike" : "Start hike"}`);
+        }
+        // A route with only one of its trails in the closed park keeps Start hike.
+        const way = (n) => ({ t: { name: "Long Route" }, pk: [{ name: n }] });
+        const r = await window.tfHike.warningsNear({ c: [47.5, -84.6], name: "Long Route", ways: [way("Test Provincial Park"), way("Other Park")] }, [{ name: "Test Provincial Park" }, { name: "Other Park" }],
+          { bc: [{ title: "Park closed due to wildfire", type: "Wildfire", date, parks: [{ name: "Test Park" }] }] });
+        if (!r[0] || !r[0].own || r[0].all) out.push("a long route partly in a closed park reads as closed end to end");
+        return out;
+      }, { cases, date: new Date(Date.now() - 864e5).toISOString().slice(0, 10) });
+      if (bad.length) throw new Error(bad.join("; "));
+    }, 100);
     await step(p, "hikehunt7", "Park closures: another trail in that park lists the notice and keeps Start hike", async () => {
       const c = await card(at(0.05, 0));
       if (c.lead) throw new Error(`another trail's closure leads the card: "${c.lead}"`);

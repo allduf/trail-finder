@@ -73,11 +73,10 @@ jobs:
               nwr/highway=trailhead nwr/tourism=alpine_hut,wilderness_hut,viewpoint,camp_site nwr/amenity=shelter,parking,drinking_water,toilets \
               n/natural=peak,volcano n/waterway=waterfall nwr/sport=climbing nwr/climbing=crag,area,boulder,sector
             osmium export --overwrite -a type,id -f geojsonseq -o /tmp/osm/hp.geojsonseq /tmp/osm/hp.pbf
-            # Park outlines, for the park each hiking trail is in (scripts/build-canada-hike.mjs). If they fail, the trails are
-            # still built and their cards ask the live map server for the park, as before 2026-12-25.
-            { osmium tags-filter --overwrite -o /tmp/osm/pk.pbf /tmp/osm/p.pbf wr/boundary=national_park,protected_area wr/leisure=nature_reserve,park \
-              && osmium export --overwrite -a type,id --geometry-types=polygon -f geojsonseq -o /tmp/osm/pk.geojsonseq /tmp/osm/pk.pbf; } \
-              || { echo "::warning::Park outlines failed for $p"; rm -f /tmp/osm/pk.geojsonseq; : > /tmp/osm/pk.geojsonseq; }
+            # Park outlines, for the park each hiking trail is in: put together from every province at the end (below).
+            mkdir -p /tmp/parks
+            osmium tags-filter --overwrite -o "/tmp/parks/$p.pbf" /tmp/osm/p.pbf \
+              wr/boundary=national_park,protected_area wr/leisure=nature_reserve,park || { echo "::warning::Park outlines failed for $p"; rm -f "/tmp/parks/$p.pbf"; }
             rm /tmp/osm/p.pbf
             osmium export --overwrite -c /tmp/export.json -n --geometry-types=linestring -f geojsonseq -o /tmp/osm/s.geojsonseq /tmp/osm/s.pbf
             osmium cat --overwrite -t relation -f opl -o /tmp/osm/s.opl /tmp/osm/s.pbf
@@ -89,7 +88,7 @@ jobs:
             osmium export --overwrite -c /tmp/export.json -f geojsonseq -o /tmp/osm/w.geojsonseq /tmp/osm/f.pbf
             osmium cat --overwrite -t relation -f opl -o /tmp/osm/r.opl /tmp/osm/f.pbf
             node scripts/build-canada.mjs ingest "$p" /tmp/osm/w.geojsonseq /tmp/osm/r.opl
-            node scripts/build-canada-hike.mjs ingest "$p" /tmp/osm/w.geojsonseq /tmp/osm/r.opl /tmp/osm/hp.geojsonseq /tmp/osm/pk.geojsonseq || echo "::warning::Hiking trails failed for $p"
+            node scripts/build-canada-hike.mjs ingest "$p" /tmp/osm/w.geojsonseq /tmp/osm/r.opl /tmp/osm/hp.geojsonseq || echo "::warning::Hiking trails failed for $p"
             node scripts/build-bike-parks.mjs ingest "$p" /tmp/osm/b.geojsonseq /tmp/osm/w.geojsonseq || echo "::warning::Bike parks failed for $p"
             node scripts/build-canada-roads.mjs ingest "$p" /tmp/osm/rd.geojsonseq || echo "::warning::Forest roads failed for $p"
             rm /tmp/osm/*
@@ -105,7 +104,12 @@ jobs:
           node scripts/build-canada-roads.mjs finish || echo "::warning::Forest roads failed"
           node scripts/build-canada-winter.mjs finish || echo "::warning::Winter trails failed"
           node scripts/build-moto.mjs finish || echo "::warning::Moto points failed"
-          node scripts/build-canada-hike.mjs finish || echo "::warning::Hiking trails failed"
+          # Every province's park outlines together, so a park on a provincial border (Wood Buffalo) is whole. If this fails the
+          # trails are still built, and a hike's card asks the live map server for its park, as before 2026-12-25.
+          { osmium merge --overwrite -o /tmp/parks-all.pbf /tmp/parks/*.pbf \
+            && osmium export --overwrite -a type,id --geometry-types=polygon -f geojsonseq -o /tmp/parks.geojsonseq /tmp/parks-all.pbf; } \
+            || { echo "::warning::Park outlines failed"; : > /tmp/parks.geojsonseq; }
+          node scripts/build-canada-hike.mjs finish /tmp/parks.geojsonseq || echo "::warning::Hiking trails failed"
       - name: Government forest road maps near the roads (scripts/build-gov-roads.mjs, a week's cache from last night)
         run: |
           git fetch -q --depth=1 origin canada-data:refs/ca/last || echo "No canada-data branch yet"

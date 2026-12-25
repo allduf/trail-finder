@@ -181,18 +181,20 @@ async function parksCanada() {
     if (missed >= 3) { log(`  Parks Canada: 3 parks in a row failed, skipping the rest this run`); break; }
     try {
       const page = await get(`https://parks.canada.ca/pn-np/${path}/${list}`);
-      const seen = new Set();
+      const seen = new Set(), links = (page.match(/href="[^"]*bulletin[^"]*\/[0-9a-f-]{36}"/gi) || []).length;
+      let read1 = 0;
       // Each link is followed by the day the bulletin was posted ("December 07, 2023"). Parks Canada keeps old ones
       // on the list (Cape Breton Highlands still lists 2022's "closed until further notice"), so the day is kept and
       // the app can tell an old bulletin from today's (Fable bug hunt 2026-12-10).
-      for (const m of page.matchAll(/<a[^>]+href="([^"]*\/bulletins?\/[0-9A-Fa-f-]{36})"[^>]*>([\s\S]*?)<\/a>(?:\s*<span[^>]*>\s*([A-Z][a-z]+ \d{1,2}, \d{4})\s*<\/span>)?/g)) {
-        const title = text(m[2]).replace(/\s+/g, " ");
+      for (const m of page.matchAll(/<a[^>]+href="([^"]*\/bulletins?(?:-important)?\/[0-9a-f-]{36})"[^>]*>([\s\S]*?)<\/a>(?:\s*<span[^>]*>\s*([A-Z][a-z]+ \d{1,2}, \d{4})\s*<\/span>)?/gi)) {
+        const title = text(m[2]).replace(/\s+/g, " "); read1++;
         if (!title || seen.has(title) || !PC_KEEP.test(title) || PC_SKIP.test(title)) continue;
         seen.add(title);
         const day = m[3] ? new Date(`${m[3]} 12:00 UTC`) : null;
         out.push({ park, c: [lat, lon], title: clip(title, 200), url: new URL(m[1], "https://parks.canada.ca").href, ...(day && !isNaN(day) ? { date: day.toISOString().slice(0, 10) } : {}) });
       }
       log(`  Parks Canada ${park}: ${out.filter((b) => b.park === park).length} bulletins kept`);
+      if (links && !read1) log(`  ::warning::Parks Canada ${park}: ${links} bulletin links and none read`);
       missed = 0; read.add(park);
     } catch (e) { missed++; log(`  Parks Canada ${park}: ${e.message}`); }
     await sleep(1500);
@@ -239,7 +241,8 @@ async function ontarioParks() {
 }
 
 const builtAt = new Date().toISOString().slice(0, 19) + "Z";
-const file = { v: 1, builtAt, ab: old.ab || [], abAt: old.abAt || null, bc: old.bc || [], bcAt: old.bcAt || null, pc: old.pc || [], pcAt: old.pcAt || null, on: old.on || [], onAt: old.onAt || null };
+const file = { v: 1, builtAt, ab: old.ab || [], abAt: old.abAt || null, bc: old.bc || [], bcAt: old.bcAt || null, pc: old.pc || [], pcAt: old.pcAt || null, on: old.on || [], onAt: old.onAt || null,
+  pcParks: Object.keys(PC) };   // the parks whose bulletins are read: hike.js says so for a national park that isn't one
 let failed = 0;
 for (const [key, fn] of [["ab", albertaParks], ["bc", bcParks], ["pc", parksCanada], ["on", ontarioParks]]) {
   if (ONLY && ONLY !== key) continue;
