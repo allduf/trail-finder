@@ -45,8 +45,8 @@
   // The same "no rating" words as the Today card (today.js), each reason its own: nothing reads as an all-clear.
   const NONE = {
     area: "No avalanche forecast covers this spot, so no danger rating is shown. That says nothing about the avalanche danger here.",
-    forecast: "Avalanche Canada has no rating for today here, so none is shown.",
-    later: "Avalanche Canada's forecast here is now for the next day, so no rating is shown for today.",
+    forecast: "There is no avalanche rating for today here, so none is shown.",
+    later: "The avalanche forecast here is now for the next day, so no rating is shown for today.",
     old: "The last avalanche forecast here has run out, so no rating is shown. Check avalanche.ca.",
     early: "Avalanche Canada's early season bulletin here gives no danger rating.",
   };
