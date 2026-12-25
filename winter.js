@@ -7594,7 +7594,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     twoWays: (top, start, startName, name) => twoWays(top, start, startName, name),
     KIND, HUT_ABOUT, DANGER, BANDS, WICON, COMPASS, noWord, noWords,
   };
-  window.tfSkiOfflineReady = loadCanIdx;   // the list of squares tfSkiOffline picks from (offline.js waits for it)
+  // The lists of squares tfSkiOffline picks from (offline.js waits for them); false: one didn't come. Lists built outside
+  // Skiing with one missing aren't kept past this save, so Skiing asks again when it opens (as warmSki does).
+  window.tfSkiOfflineReady = async () => {
+    await loadCanIdx();
+    const all = !!canIdx && !canIdx.partial;
+    if (!all) setTimeout(async () => { if (ski || skiLoading) return; canIdx = null; canIdxLoading = null; if (!(await homeIdx())) homeIdxP = null; });
+    return all;
+  };
   window.tfSkiOffline = (box) => {
     const tx = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
     const ty = (lat, z) => { const r = (lat * Math.PI) / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z); };

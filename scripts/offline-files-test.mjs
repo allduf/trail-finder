@@ -20,7 +20,7 @@ const HOME = [50.105, -122.96, 50.115, -122.95], QUEBEC = [47.06, -70.91, 47.07,
 const box1 = (la, lo) => ({ box: [la, lo, la + 1, lo + 1] });
 // The site's lists of squares, small; every other data file is "{}".
 const FIX = {
-  "data/official/index.json": { v: 2, squares: { "50_-123": 1, "47_-71": 1 } }, "data/ratings/index.json": { v: 1, squares: { "50_-123": 1 } },
+  "data/official/index.json": { v: 2, squares: { "50_-123": 1, "50.5_-123": 1, "47_-71": 1 } }, "data/ratings/index.json": { v: 1, squares: { "50_-123": 1 } },
   "ca/index.json": { v: 1, chunkLat: 1, chunkLon: 1.2, provinces: [{ name: "Quebec", chunks: ["47_-72.0"] }], chunks: { "47_-72.0": { bytes: 9 }, "50_-123.6": { bytes: 9 } } },
   "ca/r/index.json": { chunks: ["47_-72.0"] }, "ca/a/index.json": { chunks: ["47_-72.0"] }, "ca/h/index.json": { chunks: [] },
   "data/ski-home/index.json": { tiles: { "50_-123": box1(50, -123) } }, "data/ski-canada/index.json": { tiles: {} }, "ca/w/index.json": { tiles: {} }, "jp/w/index.json": { tiles: {} },
@@ -101,6 +101,22 @@ await Promise.all([
     const { ctx, page } = await open("mtb");
     await save(page, QUEBEC, "T"); await done(page, "T");
     await need(page, ["ca/index.json", "ca/c/47_-72.0.json", "ca/r/47_-72.0.json", "ca/a/47_-72.0.json", "data/official/47_-71.json"]);
+    // Deleted with no signal: its trails go too, and nothing waits on the network.
+    await save(page, HOME, "Keep"); await done(page, "Keep");
+    page.on("dialog", (d) => d.accept());
+    await ctx.setOffline(true); await wait(500);
+    await page.evaluate(() => { const li = [...document.querySelectorAll(".offline-card [data-list] li")].find((l) => l.querySelector("b").textContent.trim() === "T"); li.querySelector("[data-del]").click(); });
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("tf-offline-areas")).length === 1, null, { timeout: 5000 }); await wait(500);
+    if ((await lacks(page, ["ca/c/47_-72.0.json", "ca/a/47_-72.0.json"])).length !== 2) throw new Error("its trails stayed on the phone after Delete");
+    await need(page, ["data/trail-info.json", "data/official/50_-123.json"]);
+    await ctx.close();
+  }),
+  check("A saved route keeps the trail squares it crosses, not every one around it", async () => {
+    const { ctx, page } = await open("moto");
+    await page.evaluate(() => { localStorage.setItem("tf-offline-3d", "0"); window.tfOffline.saveCorridor([[50.2, -122.98], [50.2, -122.8]], "R"); });
+    await page.waitForFunction(() => window.tfOffline.status("R")); await done(page, "R");
+    const got = await page.evaluate(() => JSON.parse(localStorage.getItem("tf-offline-areas"))[0].place);
+    if (!got.includes("data/official/50_-123.json") || got.includes("data/official/50.5_-123.json")) throw new Error("kept " + got.join(", "));
     await ctx.close();
   }),
 ]);
@@ -156,6 +172,17 @@ await check("A trail file the server doesn't give: the area says it isn't finish
     if ((await status(page, "T") || {}).state === "saved") throw new Error("it says Works with no signal without its trails");
     await wait(300);
   }
+  await ctx.close();
+});
+await check("A list of trail squares that didn't come: the area says it isn't finished", async () => {
+  broken.clear(); broken.add("ca/r/index.json");
+  const { ctx, page } = await open("mtb");
+  await save(page, QUEBEC, "T"); const s = await done(page, "T");
+  if (s.state !== "missing") throw new Error("saved as finished without its roads");
+  broken.clear();
+  await page.evaluate(() => document.querySelector("[data-finish]").click()); await wait(500);
+  if ((await done(page, "T")).state !== "saved") throw new Error("Try again didn't finish it");
+  await need(page, ["ca/r/47_-72.0.json"]);
   await ctx.close();
 });
 await browser.close(); server.close();
