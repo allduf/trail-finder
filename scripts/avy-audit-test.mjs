@@ -8,7 +8,8 @@
 //  5. the same bulletin with its aspects in another order (as Avalanche Canada's service gives them) reads as a new one;
 //  6. an area with no forecast hides its bulletin's own words (Haines Pass: when forecasts resume);
 //  7. the bell or the push job holds an old alert level for a paused area, or drops Japan's between two bulletins;
-//  8. French: a problem's name in English on the card's words, or not Avalanche Canada's.
+//  8. two riders' reports with the same sign count as the same information twice;
+//  9. French: a problem's name in English on the card's words, or not Avalanche Canada's.
 // Run: node scripts/avy-audit-test.mjs (ROOT=<folder> for another copy); needs playwright and i18n-fr.js
 // (node scripts/i18n/build.mjs). BROWSER=webkit uses Safari's engine, as the checks do. The "computer (website)" check runs it.
 import { createServer } from "node:http";
@@ -16,6 +17,7 @@ import { readFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { doubleProblems, DOUBLES_ARGS } from "./doubles-check.mjs";
 const pw = await import("playwright").catch(() => createRequire(import.meta.url)("playwright"));
 const { [process.env.BROWSER || "chromium"]: engine } = pw.chromium ? pw : pw.default;
 const root = process.env.ROOT || fileURLToPath(new URL("../", import.meta.url));
@@ -48,9 +50,10 @@ const live = (order) => [{ id: "s2s", area: { id: "a-s2s", name: "Sea to Sky" },
 const bad = [], say = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) bad.push(what); };
 const browser = await engine.launch();
 async function scene(o, fn) {
-  const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, isMobile: true, hasTouch: true, locale: o.fr ? "fr-CA" : "en-CA", timezoneId: o.tz || "America/Vancouver", serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: o.wide ? { width: 1440, height: 900 } : { width: 430, height: 932 }, isMobile: !o.wide, hasTouch: !o.wide, locale: o.fr ? "fr-CA" : "en-CA", timezoneId: o.tz || "America/Vancouver", serviceWorkers: "block" });
   await ctx.route("**/*", (r) => {
     const u = new URL(r.request().url());
+    if (o.riders && /data\/avalanche-reports\.json$/.test(u.pathname)) return r.fulfill({ contentType: "application/json", body: JSON.stringify(o.riders) });
     if (u.hostname === "localhost") return /data\/avalanche\.json$/.test(u.pathname) ? r.fulfill({ contentType: "application/json", body: JSON.stringify(o.file) }) : r.continue();
     if (u.hostname === "api.avalanche.ca" && /products/.test(u.pathname)) { if (!o.live) return r.abort(); return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(o.live) }); }
     return r.abort();
@@ -92,6 +95,15 @@ for (const tz of ["America/Vancouver", "Asia/Tokyo"]) await scene({ name: tz, tz
     await p.move([59.65, -136.6]);
     say(/will resume forecasting/.test(await p.card()) && /by Avalanche Canada/.test(await p.card()), "no forecast in Haines Pass: the bulletin's own words and issuer show");
   }
+});
+// Two riders near each other ticked the same sign (every pull request's website check went red on 2026-12-25): each
+// report keeps its own words, and that isn't the same information twice.
+const rider = (id, title) => ({ id, lat: CHIC[0], lon: CHIC[1], date: "2026-12-24T12:00:00", title, types: ["skiing"], av: { seen: false, what: "", signs: ["30 cm or more of new snow in past 24 hours"], trigger: "", aspect: "", band: "" }, text: "" });
+await scene({ name: "riders", wide: true, now: NOW, at: CHIC, file: file(old), riders: { builtAt: "2026-12-25T16:00:00Z", days: 14, reports: [rider("r1", "North bowl"), rider("r2", "South bowl")] } }, async (p) => {
+  await p.evaluate(() => { document.getElementById("avMore").open = true; document.querySelectorAll("#avCard details").forEach((d) => { d.open = true; }); const m = document.querySelector("#avCard .sk-min"); if (m) m.scrollIntoView({ block: "center" }); });
+  await p.waitForTimeout(500);
+  const n = await p.evaluate(() => [...document.querySelectorAll("#avCard .sk-min li")].filter((x) => /30\s*cm or more/.test(x.innerText)).length), twice = (await p.evaluate(doubleProblems, DOUBLES_ARGS)).filter((x) => /30\s*cm or more/.test(x));
+  say(n === 2 && !twice.length, `two riders' reports with the same sign both show, and don't count as a double (${n}${twice.length ? `; ${twice[0]}` : ""})`);
 });
 await scene({ name: "Chic-Chocs", now: NOW, at: CHIC, file: file(old) }, async (p) => {
   const c = await p.card(), s = await p.evaluate(`(() => { const d = document.createElement("div"); d.innerHTML = ${spot(CHIC)}; return d.textContent.replace(/\\s+/g, " "); })()`);

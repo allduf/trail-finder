@@ -2363,10 +2363,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return `${head}<p>${seen ? `<b>${seen} report${seen === 1 ? "" : "s"} of avalanches</b>` : "No avalanches in these reports"}, ${list.length} report${list.length === 1 ? "" : "s"} in all.</p>
       <ul class="sk-min">${list.slice(0, 8).map(({ m, km }) => {
         // Each word in its own span, so the French page can put each one in its own words. The avalanche's trigger,
-        // aspect and band right after it, then the signs the rider ticked (Avalanche Canada's own words).
+        // aspect and band right after it, then the signs the rider ticked (Avalanche Canada's own words): two riders can
+        // tick the same one, and each report keeps its own (data-same-ok; CI 2026-12-25).
         const a = m.av || {}, sp = (t) => `<span>${esc(t)}</span>`, list2 = (s) => String(s).split(", ").map(sp).join(", ");
         const extra = [a.trigger && `${sp("trigger")}: ${list2(a.trigger)}`, a.aspect && `${sp("aspect")} ${esc(acFr() ? compassOrder(a.aspect).replace(/\b(N|S)?W\b/g, (w) => w.replace("W", "O")) : compassOrder(a.aspect))}`, a.band && list2(a.band)].filter(Boolean).join(", ");
-        const what = [a.what && `${sp(a.what)}${extra ? ` (${extra})` : ""}`, a.signs && a.signs.length && `${a.what ? `${sp("also")} ` : ""}${a.signs.map(sp).join(", ")}`].filter(Boolean).join("; ");
+        const what = [a.what && `${sp(a.what)}${extra ? ` (${extra})` : ""}`, a.signs && a.signs.length && `${a.what ? `${sp("also")} ` : ""}${a.signs.map((t) => `<span data-same-ok>${esc(t)}</span>`).join(", ")}`].filter(Boolean).join("; ");
         return `<li class="${a.seen ? "av" : ""}"><b>${esc(when(m.date) || "")}</b>, ${uKm(km, 0)} away${m.title ? `: ${esc(m.title)}` : ""}${what ? `<br>${what}` : ""}${m.text ? `<br><span class="sk-note">${esc(m.text.slice(0, 220))}${m.text.length > 220 ? "…" : ""}</span>` : ""}
           ${m.id ? `<br><a href="https://avalanche.ca/mountain-information-network/submissions/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">Full report</a>` : ""}</li>`;
       }).join("")}</ul>${list.length > 8 ? `<p class="sk-note">…and ${list.length - 8} more on <a href="https://avalanche.ca/map" target="_blank" rel="noopener">avalanche.ca</a>.</p>` : ""}${form}`;
@@ -5293,7 +5294,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const hits = (areas || c.areas || []).filter((a) => a.lat != null).map((a) => [a, sz.closedAt(a.lat, a.lon)]).filter(([, z]) => z.length);
     if (!hits.length) return "";
     const all = hits.flatMap(([, z]) => z);
-    return `<p class="sk-wbst ${all.every((x) => x.park) ? "sz-park" : "closed"} sb-zone" role="note"><span>${all.some((x) => x.park) ? (all.every((x) => x.park) ? (hits.length > 1 ? "Staging areas inside a park:" : "Staging area inside a park:") : hits.length > 1 ? "Staging areas inside a closure or park:" : "Staging area inside a closure or park:") : hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${hits.map(([a, z]) => `<span data-same-ok>${esc(a.name)}</span> (<span>${esc(z.map((x) => x.n).join(", "))}</span>)`).join("; ")}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
+    return `<p class="sk-wbst ${all.every((x) => x.park) ? "sz-park" : "closed"} sb-zone" role="note"><span>${all.some((x) => x.park) ? (all.every((x) => x.park) ? (hits.length > 1 ? "Staging areas inside a park:" : "Staging area inside a park:") : hits.length > 1 ? "Staging areas inside a closure or park:" : "Staging area inside a closure or park:") : hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${hits.map(([a, z]) => `<span>${esc(a.name)}</span> (<span>${esc(z.map((x) => x.n).join(", "))}</span>)`).join("; ")}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
   }
   // A club trail's card: the club's own count of open trails from its grooming report (alex 2026-12-16 "Yes, as in the
   // picture": Powder Mountain listed 0 of 13 open while its trails' cards said nothing). Only from a report read by trail,
