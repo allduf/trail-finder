@@ -136,7 +136,7 @@ export async function buildJapanAvalanche({ log = console.log, dir = "", now = D
         days: [{ date, label: dayName, alp: top.alp, tln: top.tln, btl: top.btl }], problems: b.problems,
       };
       log(`  JAN ${name}: ${top.issued} alp ${top.alp} tl ${top.tln} btl ${top.btl}; ${b.problems.map((p) => `${p.type} ${p.elevations.join("")}/${p.aspects.join("")} ${p.likelihood} ${p.size}`).join("; ") || "no problems"}`);
-    } catch (e) { log(`  JAN ${name}: failed (${e.message})`); }
+    } catch (e) { area.failed = true; log(`  JAN ${name}: failed (${e.message})`); }
   }
   return out;
 }
