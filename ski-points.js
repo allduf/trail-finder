@@ -190,6 +190,7 @@ body.sport-fish #spBox .sp-filt button[aria-pressed="true"] { background: ${FISH
 .sp-banner { position: absolute; z-index: 650; left: 50%; top: 12px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); box-sizing: border-box;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 8px 12px; border-radius: 12px; background: var(--panel); color: var(--fg); box-shadow: 0 4px 16px #0004; font-size: .88rem; font-weight: 600; }
 @media (max-width: 760px) { .sp-banner { top: calc(env(safe-area-inset-top, 0px) + 84px); } }   /* under the map buttons, clear of the iPhone's top bar */
+.sp-banner button svg { vertical-align: -2px; }
 .sp-banner button { font: inherit; font-size: .82rem; font-weight: 600; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 dialog.sp-dlg, dialog.sp-dlg * { box-sizing: border-box; }
 dialog.sp-dlg { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); padding: 16px; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.3); font: inherit; }
@@ -341,6 +342,10 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
   function startPick(preset) {
     pickPreset = preset && preset.kind ? preset : null;
     if (picking) return;
+    // Measure's bar sits where this banner goes (the two lay on top of each other on a computer; Hunting bug hunt pass 4,
+    // 2026-12-25): placing a point ends a measure, and a measure started meanwhile ends the placing (below).
+    const mb = document.body.classList.contains("hn-measuring") && document.getElementById("hnMeasure");
+    if (mb) mb.click();
     setPins(true);
     picking = true;
     document.body.classList.add("sp-picking");
@@ -348,7 +353,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     banner = document.createElement("div");
     banner.className = "sp-banner";
     const pk = pickPreset && kindOf({ kind: pickPreset.kind }, sportNow());
-    banner.innerHTML = `<span>${pickPreset && pickPreset.kind === "catch" ? "Tap the map where you caught it" : pk ? `Tap the map to place it: ${esc(pk[1])}` : "Tap the map where the point goes"}</span><button type="button" data-a="me">◎ Use my location</button><button type="button" data-a="x">Cancel</button>`;
+    banner.innerHTML = `<span>${pickPreset && pickPreset.kind === "catch" ? "Tap the map where you caught it" : pk ? `Tap the map to place it: ${esc(pk[1])}` : "Tap the map where the point goes"}</span><button type="button" data-a="me">${window.tfLine ? window.tfLine("◎", 14) : "◎"} Use my location</button><button type="button" data-a="x">Cancel</button>`;
     L.DomEvent.disableClickPropagation(banner);
     map.getContainer().append(banner);
     stack();
@@ -385,9 +390,18 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
       const r = glBox.getBoundingClientRect();
       ll = gl.unproject([e.clientX - r.left, e.clientY - r.top]);
     } else ll = map.mouseEventToLatLng(e);
-    const pre = pickPreset;
-    stopPick(); edit(null, { lat: ll.lat, lon: ll.lng }, pre);
+    placeAt(ll.lat, ll.lng);
   }, true);
+  // The point goes where the map was tapped. In native 3D (iPhone and Android) the tap never comes as a touch on the page:
+  // it comes from the phone's own map (native-tools.js "pin", or the flat map's "click" that native-map.js fires), so
+  // "Tap the map to place it" did nothing there and Hunting opened its spot card instead (Hunting bug hunt pass 4, 2026-12-25).
+  function placeAt(lat, lon) {
+    if (!picking || !isFinite(lat) || !isFinite(lon)) return false;
+    const pre = pickPreset;
+    stopPick(); edit(null, { lat, lon }, pre);
+    return true;
+  }
+  map.on("click", (e) => { if (picking && e && e.latlng) placeAt(e.latlng.lat, e.latlng.lng); });
   map.on("contextmenu", (e) => { if (isSki()) { if (window.tfHaptic) window.tfHaptic("MEDIUM"); stopPick(); setPins(true); edit(null, { lat: e.latlng.lat, lon: e.latlng.lng }); } });   // right-click, or a long press on a phone
 
   // ---------- add / edit form ----------
@@ -735,6 +749,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
       del.disabled = true;
       try {
         await dbDel(p.id);
+        if (guideTo && guideTo.id === p.id) stopGuide();   // its banner stayed up, "You're at Truck" with no truck (Hunting bug hunt pass 4, 2026-12-25)
         // Kept on a list until the account confirms: with no signal the delete failed quietly and the next sync brought
         // the pin back (Fable Hunting bug hunt pass 2, 2026-12-14, H5).
         // Signed in, a pin still on its way up has no owner yet: it goes on the list too, so the upload can't bring it back.
@@ -768,6 +783,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     stopGuide();
     if (!navigator.geolocation) { alert("This browser can't share your location."); return; }
     guideTo = p;
+    if (window.tfLowerSheet) window.tfLowerSheet();   // on a phone the sheet left up hid the guide's banner and line (Hunting bug hunt pass 4, 2026-12-25)
     guideBanner = document.createElement("div");
     guideBanner.className = "sp-banner sp-guide";
     guideBanner.innerHTML = `<span id="spgText">Finding you… (to ${esc(p.name)})</span><button type="button" data-a="x">Stop</button>`;
@@ -826,6 +842,9 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
 
   // ---------- hunting log: harvests by season, trail cameras and their checks ----------
   // A season is the licence year, April 1 to March 31.
+  // A season's line counts each species in the app's language, as the table under it names them (French read
+  // "1 mule deer" over "Cerf mulet"; Hunting bug hunt pass 4, 2026-12-25). The Fishing log's year line too.
+  const logWord = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
   const seasonOf = (d) => { const m = String(d).match(/^(\d{4})-(\d\d)/); const y = m ? +m[1] : new Date(d).getFullYear(), mo = m ? +m[2] : new Date(d).getMonth() + 1; const s = mo >= 4 ? y : y - 1; return `${s}-${String((s + 1) % 100).padStart(2, "0")}`; };
   const logDlg = document.createElement("dialog");
   logDlg.className = "sp-dlg sp-log";
@@ -853,7 +872,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
         body = [...by.entries()].map(([season, rows]) => {
           const counts = {};
           for (const r of rows) { const k = r.h.species || "Not set"; counts[k] = (counts[k] || 0) + 1; }
-          return `<div class="sp-season"><h3>${season} season</h3><span class="sp-meta">${esc(Object.entries(counts).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(", "))}</span></div>
+          return `<div class="sp-season"><h3>${season} season</h3><span class="sp-meta">${esc(Object.entries(counts).map(([k, n]) => `${n} ${logWord(k).toLowerCase()}`).join(", "))}</span></div>
             <table><thead><tr><th></th><th>Species</th><th>Date</th><th>Zone</th></tr></thead><tbody>${rows.map(({ p, h, day }) => `<tr data-id="${esc(p.id)}"><td>${p.thumb || p.photo ? `<img alt="" src="${logUrl(p.thumb || p.photo)}">` : "🎯"}</td>
               <td><b>${esc(h.species || p.name)}</b>${h.sex ? `<br><span class="sp-meta">${esc(h.sex)}</span>` : ""}</td><td>${esc(fmtDay(day))}</td><td>${esc(h.zone || "")}</td></tr>`).join("")}</tbody></table>`;
         }).join("") + `<div class="sp-row" style="margin-top:12px"><button type="button" data-a="csv">Save as CSV</button></div>`;
@@ -880,7 +899,10 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
       const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
       const lines = [["Season", "Date", "Species", "Animal", "Zone", "Latitude", "Longitude", "Name", "Notes"].join(",")]
         .concat(hv.map(({ p, h, day }) => [seasonOf(day), day, h.species, h.sex, h.zone, p.lat.toFixed(5), p.lon.toFixed(5), p.name, p.note].map(q).join(",")));
-      const url = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/csv" }));
+      const blob = new Blob([lines.join("\r\n")], { type: "text/csv" }), file = new File([blob], "hunting-harvests.csv", { type: "text/csv" });
+      // The phone apps can't download files: the share sheet saves it there, as the Fishing log does
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: "Hunting harvests" }).catch(() => {}); return; }
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a"); a.href = url; a.download = "hunting-harvests.csv"; document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     });
@@ -911,7 +933,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
         body = [...by.entries()].map(([year, rs]) => {
           const counts = {};
           for (const r of rs) { const k = r.c.species || "Not set"; counts[k] = (counts[k] || 0) + 1; }
-          return `<div class="sp-season"><h3>${year}: ${rs.length} fish</h3><span class="sp-meta">${esc(Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(", "))}</span></div>
+          return `<div class="sp-season"><h3>${year}: ${rs.length} fish</h3><span class="sp-meta">${esc(Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${logWord(k).toLowerCase()}`).join(", "))}</span></div>
             <table><thead><tr><th></th><th>Fish</th><th>Date</th><th>Fly or lure</th></tr></thead><tbody>${rs.map(({ p, c, day }) => `<tr data-id="${esc(p.id)}"><td>${p.thumb || p.photo ? `<img alt="" src="${logUrl(p.thumb || p.photo)}">` : "🐟"}</td>
               <td><b>${esc(c.species || p.name)}</b><br><span class="sp-meta">${[c.len ? `${c.len} cm` : "", c.kept === "kept" ? "kept" : "released"].filter(Boolean).join(", ")}</span></td><td>${esc(fmtDay(day))}${c.time ? `<br><span class="sp-meta">${esc(c.time)}</span>` : ""}</td><td>${esc(c.fly || "")}</td></tr>`).join("")}</tbody></table>`;
         }).join("") + `<div class="sp-row" style="margin-top:12px"><button type="button" data-a="csv">Save as CSV</button></div>`;
@@ -966,7 +988,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
   // Compass mode (compass.js): a new point at a place it worked out (the rangefinder's target), and the point being guided to.
   const addAt = (lat, lon, preset) => { stopPick(); setPins(true); edit(null, { lat, lon }, preset); };
   const guiding = () => (guideTo ? { lat: guideTo.lat, lon: guideTo.lon, name: guideTo.name } : null);
-  window.tfPoints = { sync: () => sync(), add: () => startPick(), addCatch: () => startPick({ kind: "catch" }), addKind: (kind) => startPick({ kind }), addAt, guiding, markTruck, backToTruck, openLog,
+  window.tfPoints = { sync: () => sync(), add: () => startPick(), addCatch: () => startPick({ kind: "catch" }), addKind: (kind) => startPick({ kind }), addAt, placeAt, picking: () => picking, guiding, markTruck, backToTruck, openLog,
     // The Today card (today.js): this sport's saved points, without their photos.
     list: (sp) => all.filter((p) => sportOf(p) === sp && p.lat != null).map((p) => ({ id: p.id, lat: p.lat, lon: p.lon, name: p.name || "", kind: p.kind || "" })),
     hasTruck: () => all.some((p) => sportOf(p) === (isFish() ? "fish" : "hunt") && p.kind === "truck"),
@@ -1224,8 +1246,14 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     if (!isSki()) stopPick();
     draw();
   }
+  let measWas = document.body.classList.contains("hn-measuring");
   let lastSport = sportNow();   // winter.js sets body.sport-ski / sport-hunt when the sport menu changes
-  new MutationObserver(() => { if (sportNow() !== lastSport) { lastSport = sportNow(); readFilt(); placeBox(); points = all.filter((p) => sportOf(p) === sportNow()); if (guideTo && sportOf(guideTo) !== sportNow()) stopGuide(); onSport(); } })
+  new MutationObserver(() => { if (sportNow() !== lastSport) { lastSport = sportNow(); readFilt(); placeBox(); points = all.filter((p) => sportOf(p) === sportNow()); if (guideTo && sportOf(guideTo) !== sportNow()) stopGuide(); stopPick(); onSport(); }
+    // (stopPick: "Tap the map to place it: Trail camera" stayed up in MTB; every sport counts as one with points, so
+    // onSport never stopped it. Hunting bug hunt pass 4, 2026-12-25.) A measure started while placing ends the placing.
+    const measNow = document.body.classList.contains("hn-measuring");
+    if (measNow && !measWas && picking) stopPick();
+    measWas = measNow; })
     .observe(document.body, { attributes: true, attributeFilter: ["class"] });
   reload().then(() => { onSport(); openShared(); openTripLink(); });
   window.addEventListener("hashchange", () => { if (/^#trip=/.test(location.hash)) openTripLink(); });   // a trip link opened in the tab that's already on the app

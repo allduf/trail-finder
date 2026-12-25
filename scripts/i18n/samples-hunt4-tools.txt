@@ -1,0 +1,9 @@
+# Hunting trip log, My hunts and the compass (Hunting bug hunt pass 4, 2026-12-25)
+Pressure ||| Pression
+Harvest: 1 ||| Récolte : 1
+Seen: 2 ||| Vu : 2
+Harvest: Moose ||| Récolte : Orignal
+Seen: Mule deer × 2 · Bull / buck / male ||| Vu : Cerf mulet × 2 · Mâle
+1 harvest in the log. Reporting, tagging and inspection rules are in the regulations. ||| 1 récolte dans le journal. Les règles de déclaration, d'étiquetage et d'inspection sont dans la réglementation.
+Tap the map to set how far, or type what your rangefinder says. ||| Touchez la carte pour régler la distance, ou tapez ce que dit votre télémètre.
+Use my location ||| Utiliser ma position

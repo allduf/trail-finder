@@ -79,6 +79,8 @@
 #huntPane .ht-sum span { font-size: .76rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--chip); border: 1px solid var(--line); }
 #huntPane .ht-camp { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .ht-draw { position: fixed; z-index: 3000; left: 50%; top: 14px; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); box-sizing: border-box; background: var(--panel, #fff); color: var(--fg, #212529); border: 2px solid ${COL}; border-radius: 14px; padding: 10px 12px; box-shadow: 0 8px 28px #0005; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: .86rem; }
+/* On a phone it sat on the Sport, Layers and 3D buttons, and under the iPhone's top bar (Hunting bug hunt pass 4, 2026-12-25): below them, like Measure's bar. */
+@media (max-width: 760px) { .ht-draw { top: calc(env(safe-area-inset-top, 0px) + 84px); } }
 .ht-draw b { flex: 1 1 100%; }
 .ht-draw button { font: inherit; font-weight: 800; border: 1px solid var(--line, #ddd); border-radius: 10px; padding: 8px 12px; background: var(--bg, #fff); color: inherit; cursor: pointer; }
 .ht-draw button.go { background: ${COL}; border-color: ${COL}; color: #fff; }
@@ -244,6 +246,8 @@
     const s = H.skyOn(c[0], c[1], date, off);
     return { ...s, a: s.rise && new Date(s.rise - 30 * 60000), b: s.set && new Date(s.set.valueOf() + 30 * 60000) };
   }
+  // West is "ouest": French read "Vent surtout du SW" (Hunting bug hunt pass 4, 2026-12-25).
+  const dirFr = (d) => (window.tfLang && window.tfLang.lang === "fr" ? { SW: "SO", W: "O", NW: "NO" }[d] || d : d);
   function daysHtml(t, v) {
     // The camp's clock, from the saved forecast while it is for this camp (a moved camp waits for its new forecast).
     const c0 = centre(t), own = c0 && v.ll && Math.abs(v.ll[0] - c0[0]) < 0.01 && Math.abs(v.ll[1] - c0[1]) < 0.01, off = own ? v.off : undefined, tz = own ? v.tz : undefined;
@@ -252,7 +256,7 @@
       const r = byDate[date] || { date }, l = lightOf(t, date, off), has = r.code != null;
       const c = !has ? "var(--line)" : r.rain >= 5 || r.snow >= 2 || r.code >= 95 ? "#1c7ed6" : r.lo != null && r.lo <= -10 ? "#74c0fc" : COL;
       const wx = has ? `<span class="tp-wx"><big>${deg(r.hi)}</big><br>low ${deg(r.lo)}</span>` : `<span class="tp-wx sk-note">${v.end && date > v.end ? "Too far<br>ahead" : "–"}</span>`;
-      const wind = has ? (r.wind < 5 ? "Wind light" : `Wind mostly from <b>${H.compass(r.dir)}</b> ${Math.round(r.wind)} km/h${r.gust >= 40 ? `, gusts ${Math.round(r.gust)}` : ""}: your scent drifts ${H.compass(r.dir + 180)}`) : "";
+      const wind = has ? (r.wind < 5 ? "Wind light" : `Wind mostly from <b>${dirFr(H.compass(r.dir))}</b> ${Math.round(r.wind)} km/h${r.gust >= 40 ? `, gusts ${Math.round(r.gust)}` : ""}: your scent drifts ${dirFr(H.compass(r.dir + 180))}`) : "";
       const bits = has ? [r.snow >= 0.5 ? `${Math.round(r.snow)} cm of snow` : r.rain >= 1 ? `${Math.round(r.rain)} mm of rain` : "Little or no rain", wxWord(r.code)] : [];
       const light = l ? `Legal light ${l.a ? hm(l.a, off, tz) : "–"} to ${l.b ? hm(l.b, off, tz) : "–"} · moon ${esc(l.moon.name.toLowerCase())}, ${l.moon.pct}%` : "";
       return `<li style="--c:${c}"><b>${esc(dayWord(date))}${j === 0 ? " · first day" : j === t.nights ? " · last day" : ""}</b>${wx}<span>${wind || (has ? "" : "Weather: not in the forecast yet")}</span><small>${[...bits].filter(Boolean).map(esc).join(" · ")}${bits.length ? "<br>" : ""}<span class="ht-light">${light}</span></small></li>`;
