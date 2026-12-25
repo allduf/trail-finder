@@ -1899,7 +1899,9 @@ out center tags qt;`;
     const at = bb && top != null ? (top >= bb.hi ? "alp" : top >= bb.lo ? "tln" : "btl") : "";
     const bands = a.bands.map((b) => `<span class="hk-avb"><i style="background:${b.color}"></i><span>${esc(b.name)}:</span> <b>${esc(b.label)}</b></span>`).join("");
     const where = at ? `<span>The top (${fmtM(top)}) is likely ${at === "btl" ? "below treeline" : at === "tln" ? "at treeline" : "in the alpine"}: an estimate of where treeline is here.</span> ` : "";
-    return `<div class="hk-warn">${svg(IC.snow, 14)} <b>Avalanche danger today (Avalanche Canada)</b><div class="hk-avy">${bands}</div>`
+    // The heading names no forecaster: the bulletin can be Avalanche Québec's, Parks Canada's or Kananaskis Country's,
+    // and the line under the ratings names whose it is (avalanche audit 2026-12-25).
+    return `<div class="hk-warn">${svg(IC.snow, 14)} <b>Avalanche danger today</b><div class="hk-avy">${bands}</div>`
       + `<small>${where}<span>${esc(a.owner)}</span>, <span>${esc(a.area)}</span>${issuedAt(a.issued) ? `, <span>issued</span> <span>${esc(issuedAt(a.issued))}</span>` : ""}. ${link}${a.stale ? " · Saved copy: a newer forecast may be out." : ""}</small></div>`;
   }
   // A name that already says what the place is ("Piccolo Summit", "Barrier Viewpoint") isn't followed by the word again.

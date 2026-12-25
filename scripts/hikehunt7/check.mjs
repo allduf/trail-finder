@@ -141,6 +141,9 @@ export async function hikeHunt7Check(h) {
       });
       if (!/issued\s+Dec\.? 2[45]\b/.test(r.text.replace(/\u202f|\u00a0/g, " "))) throw new Error(`the avalanche line reads "${r.text.replace(/\s+/g, " ")}"`);
       if (!/3 - Considerable/.test(r.text)) throw new Error("the rating isn't shown as given");
+      // The forecaster is named once, under the ratings, as the bulletin gives it (it can be Avalanche Québec's).
+      const q = await page.evaluate(() => { const d = document.createElement("div"); d.innerHTML = window.tfHike.avyLineOf({ bands: [{ name: "Alpine", label: "2 - Moderate", color: "#fff300" }], owner: "Avalanche Québec", area: "Chic-Chocs", url: "https://avalanchequebec.ca/", issued: "2026-12-25T00:00:00Z" }, { hi: 1100 }); return d.textContent; });
+      if (/Avalanche Canada/.test(q) || !/Avalanche Québec/.test(q)) throw new Error(`Avalanche Québec's bulletin reads "${q.replace(/\s+/g, " ").slice(0, 160)}"`);
       if (r.jp !== "") throw new Error("a Japanese forecast shows under Avalanche Canada's name");
       if (/issued/.test(r.none)) throw new Error("a bulletin with no issue time says \"issued\"");
     }, 300);
