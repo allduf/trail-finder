@@ -107,6 +107,20 @@ export async function hikeHunt7Check(h) {
       if (/NaN/.test(r.along) || !/Test Summit[\s\S]*2,504 m/.test(r.along)) throw new Error(`Along the way reads "${r.along.replace(/\s+/g, " ")}"`);
     }, 800);
 
+    // alex 2026-12-12: never the same information twice on one screen. The card had the climb in its facts row ("up
+    // 900 m") and again in the heights line ("From 500 m to 1,400 m · up 900 m from the low end").
+    await step(p, "hikehunt7", "Hiking bug hunt: a hike's card shows its climb once", async () => {
+      await page.waitForFunction(() => { const h = window.tfHike.trip.hike(window.tfHike.hikesNear([50.106, -123.01], 400)[0].id); return h.info && h.info.ht !== "loading" && h.info.top !== "loading"; }, null, { timeout: 30_000 });
+      await page.evaluate(() => { const h = window.tfHike.trip.hike(window.tfHike.hikesNear([50.106, -123.01], 400)[0].id);
+        h.info.ht = { lo: 500, hi: 1400, up: 900, down: 60, kind: "line", hiAt: h.ways[0].g[40], loAt: h.ways[0].g[0] }; h.info.top = null;
+        const b = document.querySelector("#hkHike [data-save]"); b.click(); });   // saving draws the card again
+      await page.waitForFunction(() => /1,400 m/.test(document.getElementById("hkHike").textContent), null, { timeout: 8000 });
+      const t = await page.evaluate(() => document.getElementById("hkHike").textContent.replace(/\s+/g, " "));
+      const n = (t.match(/up 900 m/g) || []).length;
+      if (n !== 1) throw new Error(`"up 900 m" shows ${n} times on the hike's card`);
+      if (!/From 500 m to 1,400 m \(climb counted from the low end\)/.test(t)) throw new Error("the heights line doesn't say where the climb is counted from");
+    }, 800);
+
     await step(p, "hikehunt7", "Hiking bug hunt: a charge typed as hours isn't shown as typed, and a booking link must be a web address", async () => {
       const f = await page.evaluate(() => window.tfHike.trip.placeFacts(window.tfHike.trip.place("n9200003")).join(" · "));
       if (f !== "Fee charged") throw new Error(`the lot's facts read "${f}"`);
