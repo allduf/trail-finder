@@ -838,7 +838,6 @@
     { name: "Benchlands Ridge", c: [51.091, -115.338], r: 3000, d: "green", src: "MTB Project, Canmore (rated Easy)", url: "https://www.mtbproject.com/trail/7064622/benchlands-ridge" },
     // Okanagan local sources (2026-11-27): Greater Vernon trail map levels for trails its shapes didn't match, Visit Penticton's
     // Swagman ride guides and Summerland.com. Ward 1 and Sourkraut: Visit Penticton's Skaha Bluffs guide rides them as bike trails.
-    { name: "The Baconator", c: [50.262, -119.099], r: 1500, d: "black", src: "Greater Vernon trail map (Difficult)", url: "https://trails.tourismvernon.com/" },
     { name: "Blister's Sister", c: [50.175, -119.426], r: 1500, d: "blue", src: "Greater Vernon trail map (Blisters Sisters, Moderate)", url: "https://trails.tourismvernon.com/" },
     { name: "Home Run", c: [50.173, -119.431], r: 1500, d: "blue", src: "Greater Vernon trail map (Homerun, Moderate)", url: "https://trails.tourismvernon.com/" },
     { name: "Dagmal", c: [50.359, -119.093], r: 1500, d: "black", src: "Greater Vernon trail map (Dagamal, Difficult)", url: "https://trails.tourismvernon.com/" },
@@ -955,6 +954,27 @@
     { name: "La Tourilli", c: [46.9094, -71.8085], r: 1000, d: "black", src: "Vallée Bras-du-Nord, Saint-Raymond sector map (2024)", url: "https://valleebrasdunord.com/wp-content/uploads/2025/03/Carte-St-Ray-tempo-2024-MR.pdf" },
     { name: "Gévu Gézu", c: [46.906, -71.8063], r: 1000, d: "dbl", src: "Vallée Bras-du-Nord, Saint-Raymond sector map (2024)", url: "https://valleebrasdunord.com/wp-content/uploads/2025/03/Carte-St-Ray-tempo-2024-MR.pdf" },
     { name: "Traversier", c: [47.2924, -70.6], r: 1000, d: "blue", src: "Le Massif de Charlevoix, trail map (2024)", url: "https://www.lemassif.com/sites/default/files/2024-08/P-7673-Massif-Carte-2024-24x24-RANDO-VELO-WEB-LEGER.pdf" },
+    // Quebec (2026-12-25): levels from the park's or town's own map or list, where OpenStreetMap has none or a different one
+    { name: "Terminator", c: [47.3443, -70.0211], r: 1000, d: "black", src: "Boisé Beaupré, La Pocatière, trail map (2026)", url: "https://www.bassaintlaurent.ca/app/uploads/2026/03/Carte_BoiseBeaupre_2026.pdf" },
+    { name: "Comète", c: [47.3422, -70.0193], r: 1000, d: "green", src: "Boisé Beaupré, La Pocatière, trail map (2026)", url: "https://www.bassaintlaurent.ca/app/uploads/2026/03/Carte_BoiseBeaupre_2026.pdf" },
+    { name: "Green Machine", c: [47.3447, -70.0232], r: 1000, d: "green", src: "Boisé Beaupré, La Pocatière, trail map (2026)", url: "https://www.bassaintlaurent.ca/app/uploads/2026/03/Carte_BoiseBeaupre_2026.pdf" },
+    { name: "Ancienne", c: [47.3405, -70.0211], r: 1000, d: "blue", src: "Boisé Beaupré, La Pocatière, trail map (2026)", url: "https://www.bassaintlaurent.ca/app/uploads/2026/03/Carte_BoiseBeaupre_2026.pdf" },
+    { name: "Joker", c: [47.3383, -70.0192], r: 1100, d: "blue", src: "Boisé Beaupré, La Pocatière, trail map (2026)", url: "https://www.bassaintlaurent.ca/app/uploads/2026/03/Carte_BoiseBeaupre_2026.pdf" },
+    { name: "Furtive", c: [47.3401, -70.0192], r: 1000, d: "black", src: "Boisé Beaupré, La Pocatière, trail map (2026)", url: "https://www.bassaintlaurent.ca/app/uploads/2026/03/Carte_BoiseBeaupre_2026.pdf" },
+    { name: "Fury", c: [47.3401, -70.0191], r: 1000, d: "black", src: "Boisé Beaupré, La Pocatière, trail map (2026)", url: "https://www.bassaintlaurent.ca/app/uploads/2026/03/Carte_BoiseBeaupre_2026.pdf" },
+    { name: "La Croix", c: [46.0375, -71.9018], r: 1000, d: "black", src: "Ville de Victoriaville, Mont Arthabaska mountain bike map (June 2025)", url: "https://d16k40le270owi.cloudfront.net/CRV/Carte-Estivale-V%C3%A9lo-de-montagne-2025-06-13-1.pdf" },
+    { name: "La Courailleuse #2", c: [46.8234, -71.4898], r: 1300, d: "blue", src: "Ville de Québec, Mont-Bélair mountain bike map", url: "https://www.ville.quebec.qc.ca/citoyens/loisirs_sports/parcs/base_plein_air_decouverte/docs/sentier_velomontagne_montbelair.pdf" },
+    { name: "La Fougueuse #3", c: [46.8218, -71.4892], r: 1100, d: "blue", src: "Ville de Québec, Mont-Bélair mountain bike map", url: "https://www.ville.quebec.qc.ca/citoyens/loisirs_sports/parcs/base_plein_air_decouverte/docs/sentier_velomontagne_montbelair.pdf" },
+    { name: "Coupe de Roche", c: [48.1551, -66.1096], r: 2200, d: "black", src: "Parc régional du Mont-Saint-Joseph, trail list", url: "https://montsaintjoseph.com/activites/plein-air/liste-des-sentiers/" },
+    { name: "Le Trait carré", c: [48.1547, -66.1005], r: 1500, d: "black", src: "Parc régional du Mont-Saint-Joseph, trail list", url: "https://montsaintjoseph.com/activites/plein-air/liste-des-sentiers/" },
+    { name: "Le Valentin", c: [48.148, -66.0981], r: 1500, d: "black", src: "Parc régional du Mont-Saint-Joseph, trail list", url: "https://montsaintjoseph.com/activites/plein-air/liste-des-sentiers/" },
+    { name: "Pic Poc", c: [48.1307, -66.1337], r: 1100, d: "blue", src: "Parc régional du Mont-Saint-Joseph, trail list", url: "https://montsaintjoseph.com/activites/plein-air/liste-des-sentiers/" },
+    // Noble Canyon, Vernon (2026-12-25): the North Okanagan Cycling Society wrote on 2026-03-29 that this network "remains unsanctioned". The
+    // City of Vernon's trail map still lists some of these trails. https://nocs.ca/news/2026/3/29/who-looks-after-vernons-mountain-bike-trails
+    // Listed by way id and nh, never by name; delete this block to undo it.
+    { ids: [448358321], c: [50.262, -119.099], r: 2500, d: "black", src: "Greater Vernon trail map (Difficult)", url: "https://trails.tourismvernon.com/", unoff: "The North Okanagan Cycling Society (NOCS) calls the Noble Canyon trails unsanctioned (March 29, 2026).", note: "an unsanctioned trail, Noble Canyon, Vernon" },
+    { nh: "ibsd9r", c: [50.262, -119.099], r: 2500, d: "black", src: "Greater Vernon trail map (Difficult)", url: "https://trails.tourismvernon.com/", unoff: "The North Okanagan Cycling Society (NOCS) calls the Noble Canyon trails unsanctioned (March 29, 2026).", note: "an unsanctioned trail, Noble Canyon, Vernon" },
+    { nh: "mf9v2o", c: [50.261, -119.112], r: 2500, d: "black", src: "Greater Vernon trail map (Difficult)", url: "https://trails.tourismvernon.com/", unoff: "The North Okanagan Cycling Society (NOCS) calls the Noble Canyon trails unsanctioned (March 29, 2026).", note: "an unsanctioned trail, Noble Canyon, Vernon" },
     // Kaslo (2026-12-23): 11 trails the area's own 2026 trail map (Visit Kaslo, KORTS) marks "Unsanctioned". Listed by way id and nh, never by
     // name; names that are also common words are by way id only (see Vancouver Island above). The map's other trails keep their status.
     { ids: [649413195, 649413204, 649413236, 649413244, 649413255, 649413259, 702295381, 1210896418, 1267241169, 1267241170, 1267241171, 1273980836, 1276283444, 1276283445, 1391200118, 1395089611], c: [49.913, -116.932], r: 5000, src: "Visit Kaslo and Kaslo Outdoor Recreation and Trails Society, area trail maps (2026)", url: "https://www.korts.ca/VisitKasloMap2026.pdf", unoff: "The Kaslo area trail map (2026) marks this trail as unsanctioned.", note: "unsanctioned trails, Kaslo" },

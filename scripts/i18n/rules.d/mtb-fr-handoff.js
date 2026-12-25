@@ -144,6 +144,7 @@
     "A descent from Stewart Creek Road (Christina Lake)": "Une descente depuis Stewart Creek Road (Christina Lake)",
     "Downhill only (Rubberhead, Salmon Arm)": "En descente seulement (Rubberhead, Salmon Arm)",
     "One way down (Forêt Hereford)": "À sens unique en descente (Forêt Hereford)",
+    "A climb shared by walkers and riders (Wilden, Kelowna)": "Une montée partagée entre marcheurs et cyclistes (Wilden, Kelowna)",
   };
   var MH_WHO = {
     "Alberta Parks' Canmore and Area trail report": "le rapport sur les sentiers de Canmore et environs d'Alberta Parks",
@@ -192,6 +193,7 @@
     "Christina Lake's visitor site": "le site touristique de Christina Lake",
     "the Forêt Hereford trail map (2025)": "la carte des sentiers de la Forêt Hereford (2025)",
     "the Rubberhead trail map (2025)": "la carte des sentiers de Rubberhead (2025)",
+    "the Mountain Bikers of the Central Okanagan": "les Mountain Bikers of the Central Okanagan",
   };
   var MH_MON = { January: "janvier", February: "février", March: "mars", April: "avril", May: "mai", June: "juin", July: "juillet", August: "août", September: "septembre", October: "octobre", November: "novembre", December: "décembre" };
   // Which way a trail is ridden (directions.js, the trail card's direction note), from a local source:
