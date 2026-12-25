@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       nets:
-        description: "Connections, comma separated (reopen,reopen-lte,wifi,5g,lte,roaming,3g,edge,veryslow,dropping,switch,cabin,offline); empty = all"
+        description: "Connections, comma separated (reopen,reopen-lte,wifi,question,5g,lte,roaming,3g,edge,veryslow,dropping,switch,cabin,offline); empty = all"
         default: ""
         type: string
 
@@ -67,9 +67,14 @@ jobs:
           node-version: 22
       - name: French words (i18n-fr.js)
         run: node scripts/i18n/build.mjs
+      - name: Map engine through GitHub's API (its file site said "too many requests", 2026-12-24)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/map-engine.sh
       - name: Test build for the simulator (opens this runner's site)
         working-directory: ios-app
-        # As side-by-side.yml. A simulator build: its TF_TEST_LOW_POWER / TF_TEST_NO_DRAW switches exist only there.
+        # As side-by-side.yml. A simulator build: its TF_TEST_LOW_POWER / TF_TEST_NO_DRAW / TF_TEST_QUESTION switches exist only there.
         run: |
           npm ci
           node -e '

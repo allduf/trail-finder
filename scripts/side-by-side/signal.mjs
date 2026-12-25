@@ -26,6 +26,10 @@ const NETS = [
   // 2 s, and the second open showed plain white over the phone's map until another sport was picked.
   { id: "reopen", name: "Closed and opened again quickly (Wi-Fi)", ios: null, android: { speed: "full", delay: "none" }, reopen: true },
   { id: "reopen-lte", name: "Closed and opened again quickly (LTE)", ios: { bw: 10000, delay: 50 }, android: { speed: "hsdpa", delay: "umts" }, reopen: true },
+  // A new iPhone's first Skiing map took 17 s on a real iPhone (2026-12-24): iOS asked "Allow to use your location?" while it
+  // opened, and MapLibre stops drawing under a question. This test's simulator has location allowed, so it never asked:
+  // the app's own stand-in (TF_TEST_QUESTION) says the same to MapLibre as each map opens, and nobody answers.
+  { id: "question", name: "An iPhone question over the app while it opens (Wi-Fi)", ios: null, android: null, question: true },
   { id: "5g", name: "5G", ios: { bw: 100000, delay: 15 }, android: { speed: "lte", delay: "none" } },
   { id: "lte", name: "LTE", ios: { bw: 10000, delay: 50 }, android: { speed: "hsdpa", delay: "umts" } },
   { id: "roaming", name: "Roaming (LTE, far network)", ios: { bw: 5000, delay: 250 }, android: { speed: "hsdpa", delay: "gprs" } },
@@ -132,6 +136,7 @@ export async function signalWalk(h) {
       if (!ios) { if (power) adb("shell dumpsys battery unplug"); adb(`shell settings put global low_power ${power ? 1 : 0}`); adb(`shell cmd power set-mode ${power ? 1 : 0}`); if (!power) adb("shell dumpsys battery reset"); }
       for (const n of nets) {
         const label = `${n.name}${power ? (ios ? ", Low Power Mode" : ", Battery Saver") : ""}`, tag = `${n.id}${power ? "-power" : ""}`;
+        if (n.question && (!ios || power)) continue;   // iPhone only, once: Android draws on under a question
         const problems = [], notes = [], seen = [];
         // Without GitHub's addresses kept out, cutting the Mac's connection cuts the runner's own link and the whole job
         // is cancelled (2026-12-02, twice): those two are left out then, and said so.
@@ -145,7 +150,7 @@ export async function signalWalk(h) {
           phone.kill(); await sleep(1500);
           setNet(n);
           // A cold open in Skiing (the sport the app was left in), as alex's phone opened it.
-          phone.test = { lowPower: ios && power };
+          phone.test = { lowPower: ios && power, question: !!n.question };
           if (n.reopen) {   // closed once the phone's map is under the page (as in alex's video), opened again 1 s later
             phone.launch(); await pageUp(60000);
             for (let w = 0; w < 30 && !(await jsq(STATE, {})).under; w++) await sleep(500);
@@ -180,6 +185,12 @@ export async function signalWalk(h) {
           if (n.flap || n.switch) setNet(n);   // the test download on the connection itself, not where the last change left it
           speed = await jsq(SPEED, null);
           mem = memNow(ios, tryp);
+          if (n.question) {
+            const first = (await jsq(`window.tfNativeOpens || []`, []))[0];
+            if (!first) problems.push("the phone's map was never asked for");
+            else if (first.drawn !== true || first.ms > 10000) problems.push(`the first map stood still under the question (${first.ms} ms, ${first.drawn === true ? "drawn" : "not drawn"})`);
+            else notes.push(`first map in ${first.ms} ms`);
+          }
           if (!up) (seen.some((x) => / map/.test(x)) ? notes : problems).push("the app's page took over 60 s to say it was ready");
           if (last.sport && last.sport !== "ski") problems.push(`opened in ${NAMES[last.sport] || last.sport}, not Skiing`);
           // A connection that works must show a map after 30 s. With no data (or one that never answers) the app may

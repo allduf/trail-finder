@@ -343,6 +343,13 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         return false
         #endif
     }
+    static var testQuestion: Bool {   // a question of iOS's own over the opening map (signal.mjs, "question")
+        #if targetEnvironment(simulator)
+        return ProcessInfo.processInfo.environment["TF_TEST_QUESTION"] == "1"
+        #else
+        return false
+        #endif
+    }
     private var listsObs: NSObjectProtocol?   // WinterTiles.changed (fresh photo lists after the kept ones)
     deinit { if let o = listsObs { NotificationCenter.default.removeObserver(o) } }
     private var waitWinter = false   // Skiing's Winter asked for but its lists still coming: not ready on Satellite
@@ -505,6 +512,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         lowPowerFrames()
         NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(backOnScreen), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(drawOn), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(memoryLow), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         map.setCenter(start, zoomLevel: startZoom, direction: startBearing, animated: false)
         map.showsUserLocation = true
@@ -885,6 +893,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     // A new style has no trails: they're added again on top of it.
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+        // The test's question comes when the real one did: the map drawing already, this style's pictures not asked for yet.
+        if TrailMapScreen.testQuestion, onReady != nil { NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared) }
         styleReady = true
         // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
         if !(waitWinter && base == "winter") { styleAsking = false; timing.mark("style") }
@@ -1043,6 +1053,18 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if wrong { onEvent?("seeThrough", ["force": force]) }
         if force {
             for t in [1.0, 3.0] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.seeThrough() } }
+        }
+    }
+    // A question of iOS's own over the app ("Allow Trail Finder to use your location?" on a new phone's first open): MapLibre
+    // stops drawing until it's answered, and a map that doesn't draw asks for no pictures. The first Skiing map of a real
+    // iPhone stood still half loaded until its 15 s limit, 17 s in all (Real iPhone runs, 2026-12-24). A map still opening
+    // draws on; once the app really leaves the screen MapLibre stops it as before (didEnterBackground). Setting isHidden,
+    // even to what it is, is what starts MapLibre's drawing again. Android's draws on by itself (it stops in onStop only).
+    @objc private func drawOn() {
+        DispatchQueue.main.async { [weak self] in   // after MapLibre's own stop, whichever hears it first
+            guard let s = self, !s.left, s.onReady != nil, UIApplication.shared.applicationState != .background else { return }
+            s.map.isHidden = s.map.isHidden
+            s.map.triggerRepaint()
         }
     }
     @objc private func backOnScreen() {

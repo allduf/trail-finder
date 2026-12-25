@@ -54,6 +54,11 @@ jobs:
           node-version: 22
       - name: French words (i18n-fr.js)
         run: node scripts/i18n/build.mjs
+      - name: Map engine through GitHub's API (its file site said "too many requests", 2026-12-24)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/map-engine.sh
       - name: Test build for the simulator (opens this runner's site)
         working-directory: ios-app
         run: |
