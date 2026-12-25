@@ -11928,6 +11928,11 @@ for (const dev of DEVICES) {
     // Hiking and Hunting bug hunt (2026-12-18): its steps live in scripts/hikehunt6/check.mjs.
     await import("./hikehunt6/check.mjs").then((m) => m.hikeHunt6Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hikehunt", step: "Hiking and Hunting bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Hunting bug hunt pass 4 (Friday burn 2026-12-25): its steps live in scripts/hunt4/ (the spot card, then pins and tools).
+    await import("./hunt4/check-card.mjs").then((m) => m.hunt4CardCheck({ phone, step, SITE, wait, SPORTS, wxThreeModels, appStandIn, iosKeys }))
+      .catch((e) => results.push({ sport: "hunt", step: "Hunting bug hunt pass 4: spot card", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await import("./hunt4/check-tools.mjs").then((m) => m.hunt4ToolsCheck({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "hunt", step: "Hunting bug hunt pass 4: pins and tools", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Zoomed-out satellite brightness and slow province photos (2026-12-22): scripts/photo-far/check.mjs.
     await import("./photo-far/check.mjs").then((m) => m.photoFarCheck({ phone, step, SITE, SPORTS, root }))
       .catch((e) => results.push({ sport: "app", step: "Zoomed-out satellite", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
