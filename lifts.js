@@ -355,7 +355,9 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     if (!shown()) return "";
     const li = (c, t) => `<li><span class="sk-kic"><i class="lf-kline" style="background:${c}"></i></span>${t}</li>`;
     return li(C.open, "Lift open") + li(C.hold, "Lift on standby / on hold") + li(C.closed, "Lift closed") + li(C.none, "Lift, no live status")
-      + `<li class="lg-note" style="list-style:none">Lift status ${esc(liveErr ? liveErr.toLowerCase() : gotAt ? "updated " + ago(gotAt) : "loading")}, from each resort's own lift report</li>`;
+      // No resort near has a live report the app reads (Niseko, Canmore): "loading" stayed for good (phone test round 6).
+      + (!liveErr && !gotAt && !near().length ? `<li class="lg-note" style="list-style:none">No live lift report for the resorts near here</li>`
+        : `<li class="lg-note" style="list-style:none">Lift status ${esc(liveErr ? liveErr.toLowerCase() : gotAt ? "updated " + ago(gotAt) : "loading")}, from each resort's own lift report</li>`);
   });
   const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
 
@@ -472,6 +474,9 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const fast = l.k === "chair_lift" && (l.fast || /express/i.test(l.n)) ? "high-speed" : "";
     return [KIND[l.k] || "Lift", [seats, fast, l.bubble ? "bubble" : "", l.heated ? "heated" : ""].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   }
+  // A Japanese resort's card can have a live list (jp-resorts.js) while this layer has none: the lift's box said Niseko
+  // publishes no lift status, one tap from the card that showed it (phone test round 6).
+  const jpCard = (l) => !!(window.tfJpResorts && window.tfJpResorts.liveFor && window.tfJpResorts.liveFor(l.r));
   function open(l) {
     selected = l;
     if ((resorts[l.r] || {}).access) { openAccess(l); return; }
@@ -479,7 +484,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const c = C[st.s] || C.none, waiting = st.s === "none" && st.wait && !liveErr;
     const wait = st.w != null && st.s === "open" ? (st.w > 0 ? `<span><strong>${st.w} min</strong>wait</span>` : `<span><strong>No wait</strong>walk on</span>`) : "";
     const hours = st.o || st.c ? `${st.o ? fmtT(st.o) : "?"} – ${st.c ? fmtT(st.c) : "?"}` : "";
-    const why = st.err ? "Couldn't read the resort's lift report just now." : st.stale ? (st.night ? "Read during the night: it may still be yesterday's report." : "That was this morning's report; lifts may have closed since.") : st.before ? `The resort's report was read before its opening time, ${esc(st.o)}.` : st.old ? "No lift report from today yet." : st.late ? "Past its opening time and not running yet: the resort lists it as scheduled." : st.day ? "Closed for today: past its closing time." : st.some ? `${esc(r.name || "The resort")} says ${st.some[0]} of its ${st.some[1]} lifts run today but not which ones.` : st.byCount ? `${esc(r.name || "The resort")} says ${st.byCount[0]} of its ${st.byCount[1]} lifts run today.` : st.s !== "none" ? "" : !r.live || (v && v.missing) ? `${esc(r.name || "This resort")} doesn't publish a lift status the app can read yet.` : liveErr ? esc(liveErr) + "." : waiting ? "Getting the live status…" : st.empty ? `The app found no lifts in ${esc(r.name || "the resort")}'s lift report.` : "This lift isn't in the resort's lift report.";
+    const why = st.err ? "Couldn't read the resort's lift report just now." : st.stale ? (st.night ? "Read during the night: it may still be yesterday's report." : "That was this morning's report; lifts may have closed since.") : st.before ? `The resort's report was read before its opening time, ${esc(st.o)}.` : st.old ? "No lift report from today yet." : st.late ? "Past its opening time and not running yet: the resort lists it as scheduled." : st.day ? "Closed for today: past its closing time." : st.some ? `${esc(r.name || "The resort")} says ${st.some[0]} of its ${st.some[1]} lifts run today but not which ones.` : st.byCount ? `${esc(r.name || "The resort")} says ${st.byCount[0]} of its ${st.byCount[1]} lifts run today.` : st.s !== "none" ? "" : !r.live && jpCard(l) ? "Today's lift status is on the resort's own card: tap the resort's name on the map." : !r.live || (v && v.missing) ? `${esc(r.name || "This resort")} doesn't publish a lift status the app can read yet.` : liveErr ? esc(liveErr) + "." : waiting ? "Getting the live status…" : st.empty ? `The app found no lifts in ${esc(r.name || "the resort")}'s lift report.` : "This lift isn't in the resort's lift report.";
     const today1 = fresh(v, l.r), head = st.stale ? lastRep(WORD[st.old] || WORD.unknown, Date.parse(st.t), l.r) : st.old ? lastRep(WORD[st.old] || WORD.unknown, Date.parse(st.t)) : esc(WORD[st.s]);
     const seasonNote = (season(l.r) ? `<p class="lf-sub" style="margin:8px 0 0">Every lift was closed in the resort's last lift report, ${esc(fmtD(Date.parse(v.t)))}, with no report since.</p>` : "")
       // Every lift closed in the resort's report (any age), no report yet, or no live status: never over a report of
