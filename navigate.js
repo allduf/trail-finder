@@ -13,7 +13,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   // Same rules as ride.html, so a ride recorded here gives the same numbers there.
-  const MAX_ACC_M = 30, MIN_STEP_M = 5, MAX_SPEED_MS = 33;
+  const MAX_ACC_M = 30, MIN_STEP_M = 5, MAX_SPEED_MS = 33, MAX_MOTO_MS = 60;
   const ON_TRAIL_M = 25;      // within this of a trail line counts as on it (GPS under trees is often 10-20 m out)
   const STAY_M = 40;          // keep the trail you're on until you're this far from it, so a side trail doesn't steal it
   const AHEAD_M = 2000;       // look this far ahead for the next junction
@@ -491,7 +491,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     if (last) {
       const d = metres(last, q), dt = (t - last[3]) / 1000;
       if (d < MIN_STEP_M) return;
-      if (dt > 0 && dt < 10 && d / dt > MAX_SPEED_MS) return;
+      if (dt > 0 && dt < 10 && d / dt > (rec.sport === "moto" ? MAX_MOTO_MS : MAX_SPEED_MS)) return;   // Moto: 120 km/h on a highway isn't a GPS jump (ADV bug hunt V17, 2026-12-25)
       if (!fresh && dt >= STATS.GAP_S && d > 30) fillGap(last, q, dt);   // the phone stopped the GPS (locked, page closed)
     }
     rec.points.push(q);
@@ -972,12 +972,15 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     const list = [];
     if (rec && route && route.parts && voiceOn()) {
       const all = route.parts, pos = route.pos;
+      // Roads are faster: said 500 m ahead, as routeVoice does with the screen on (at 90 km/h 200 m is 8 seconds; ADV bug
+      // hunt V18, 2026-12-25).
+      const road = all[0].kind === "moto" || all[0].kind === "road", preM = road ? 500 : PRE_M, apart = road ? 800 : PRE_MAX + 100;
       for (let n = 1; n < all.length; n++) {
         const x = all[n];
         if (x.from < pos - 15 || voice.said.has("at" + n)) continue;
-        if (x.from - all[n - 1].from > PRE_MAX + 100 && x.from - PRE_M > pos && !voice.said.has("pre" + n)) {
-          const q = sliceSeq(x.from - PRE_M, x.from - PRE_M)[0];
-          if (q && turnText(n, PRE_M)) list.push([q[0], q[1], 35, spoken(turnText(n, PRE_M))]);
+        if (x.from - all[n - 1].from > apart && x.from - preM > pos && !voice.said.has("pre" + n)) {
+          const q = sliceSeq(x.from - preM, x.from - preM)[0];
+          if (q && turnText(n, preM)) list.push([q[0], q[1], 35, spoken(turnText(n, preM))]);
         }
         if (turnText(n)) list.push([x.pts[0][0], x.pts[0][1], 30, spoken(turnText(n))]);
       }
