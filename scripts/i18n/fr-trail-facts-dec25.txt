@@ -1,4 +1,2 @@
 # What's new
 Trail facts: over 100 trails in Quebec, Squamish and Kelowna now show levels, lengths and news from their parks, towns and clubs. ||| Infos sur les sentiers : plus de 100 sentiers au Québec, à Squamish et à Kelowna affichent maintenant les niveaux, les longueurs et les nouvelles de leurs parcs, villes et clubs.
-# Noble Canyon's trails that the local club calls unsanctioned (ratings.js)
-The North Okanagan Cycling Society (NOCS) calls the Noble Canyon trails unsanctioned (March 29, 2026). ||| La North Okanagan Cycling Society (NOCS) qualifie les sentiers de Noble Canyon de sentiers non autorisés (29 mars 2026).
