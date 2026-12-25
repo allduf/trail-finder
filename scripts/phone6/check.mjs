@@ -108,6 +108,7 @@ export async function phone6Check(h) {
         });
         if (/doesn't publish/.test(r.said) || !/resort's own card/.test(r.said)) throw new Error(`a Niseko lift's box says "${r.said.replace(/\s+/g, " ").slice(0, 160)}"`);
         if (!/Lift open/.test(r.key)) throw new Error("the key has no lifts part");
+        if (/No live lift report/.test(r.key)) throw new Error("the key says no live report near here, over a resort whose card lists its lifts");
         if (/Lift status loading/.test(r.key)) throw new Error("the key says the lift status is loading where no resort has one");
       });
     } finally { await p.ctx.close().catch(() => {}); }
