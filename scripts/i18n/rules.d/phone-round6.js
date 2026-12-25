@@ -5,6 +5,7 @@
     "snow level": "limite pluie-neige", "Snow (estimate): middle value of 3 weather models through": "Neige (estimation) : valeur médiane de 3 modèles météo par" };
   R.push([/^((?:\([^()]+\))?, )((?:Smoke|Clouds|Satellite clouds|Radar|Forecast|Elevation lines|Land|Crown land|Private land|Lots|Roads|Forest|Burns|Cut blocks|Wetlands|Terrain|Slope angle|Slope direction|Flats|Ski heatmap|Snow cover|Photos|Avalanche forecast|snow level)(?=:$)|Sun and shade: an estimate from$|Snow \(estimate\): middle value of 3 weather models through$)(:?)$/, function (m, a, b, c) { return a + CREDIT[b] + (c ? "\u00a0:" : ""); }]);
   R.push([/^(\([^()]+\)), ((?:Forest loss|Rider heatmap|Lake depth): .+)$/, function (m, a, b) { return a + ", " + tt(b); }]);
+  R.push([/^(.+) doesn't publish a lift status the app can read yet\.$/, function (m, a) { return (a === "This resort" ? "Cette station" : a) + " ne publie pas encore d'état des remontées que l'application peut lire."; }]);
   // What a trail's photos are: "4 photos from Whistler Blackcomb's website, labelled with this trail's name. Tap one ..."
   R.push([/^(?:(\d+) photos? from (.+)'s website, labelled with this trail's name\. ?)?(?:(\d+) photos? (linked to this trail on the map|taken on or within (\d+) m of the trail), from (.+?)\. ?)?(Tap one for its author and licence\.)?$/, function (m, n, src, k, how, d, from, tap) {
     if (!n && !k) return m;

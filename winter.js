@@ -5828,7 +5828,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return (at && at.forecast && at.forecast.days && at.forecast.days.length ? at.forecast : !example && nearestArea(c.lat, c.lng)?.a.forecast) || null;
   }
   const midDay = () => { const f = midForecast(); return f ? fcDay(f) : localDay(); };   // today there
-  let dayJan = false, dayGuess = false;   // dayGuess: the day shown is the phone's own, taken where there is no forecast
+  let dayJan = false, dayGuess = false;   // dayGuess: the day shown is by the phone's own date (no forecast there, or a saved copy that doesn't name its zone)
   function syncDay() {
     const data = example ? exampleData() : avy;
     if (!data) return dayDate;
@@ -5849,8 +5849,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // A Japan Avalanche Network bulletin kept past its date (janPast) never moves the day shown back to it: the day stays
     // today, and dayOf gives that area its last bulletin (expired once past validUntil) while other areas keep today's.
     // Between Japan and Canada, a day apart: never the other country's day kept, nor the phone's own (a day ahead of B.C.).
-    const crossed = jan !== dayJan || dayGuess;
-    dayJan = jan; dayGuess = false;
+    // A saved copy with no time zone goes by the phone's date too: the live bulletin, which has one, picks again (live
+    // check 2026-12-25: a phone on Tokyo time kept Saturday from the saved copy once Friday's ratings came in).
+    const zone = jan || !!f.tz, crossed = jan !== dayJan || (dayGuess && zone);
+    dayJan = jan; dayGuess = !zone;
     if (janPast(f)) return (dayDate = today);
     // The day shown stays while the forecast in the middle has it (fewer changes going back and forth over a line).
     if (dayDate && !crossed && f.days.some((x) => x.date === dayDate)) return dayDate;

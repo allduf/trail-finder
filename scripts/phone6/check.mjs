@@ -10,6 +10,7 @@
 //    its row; the snow key named its source but not when it was read; the empty key pointed at buttons that moved.
 //  - Japan: a Niseko lift's box said the resort publishes no lift status, while the resort's card listed it; the key's
 //    "Lift status loading" never ended where no resort near has a live report (Niseko, Canmore).
+//  - Japan: Default layers turned off Snow depth and Camper stops, both on at first open.
 //  - Cabin and bike trips said "the brown dots", for pins (scripts/wording-check.mjs now fails on that).
 // (An uphill route's old status date, shown twice, is checked in phone-test.mjs's own Uphill routes step.)
 
@@ -102,11 +103,13 @@ export async function phone6Check(h) {
           window.tfLeaflet.setView([42.86, 140.7], 13, { animate: false });
           await window.tfLifts.add({ resorts: { "jp:t": { name: "Niseko United", lat: 42.86, lon: 140.7 } }, lifts: [{ id: "t1", r: "jp:t", n: "Ace Test Lift", k: "chair_lift", g: [[42.86, 140.7], [42.865, 140.69]], len: 900, lo: 300, hi: 500 }] });
           await window.tfLifts.open("Ace Test Lift");
+          for (let i = 0; i < 40 && !(document.getElementById("jpSnowBtn") && document.getElementById("skiCamperBtn")); i++) await new Promise((r) => setTimeout(r, 200));
           const box = document.querySelector("dialog.lf-dlg"), said = box.innerText; box.close();
           window.tfSkiKeyRender();
-          return { said, key: (document.getElementById("skKeyList") || {}).textContent || "" };
+          return { said, off: window.tfLayersDefault.diff(), key: (document.getElementById("skKeyList") || {}).textContent || "" };
         });
         if (/doesn't publish/.test(r.said) || !/resort's own card/.test(r.said)) throw new Error(`a Niseko lift's box says "${r.said.replace(/\s+/g, " ").slice(0, 160)}"`);
+        if (r.off.length) throw new Error(`Default layers would change a new device's layers in Japan: ${r.off.join(", ")}`);
         if (!/Lift open/.test(r.key)) throw new Error("the key has no lifts part");
         if (/No live lift report/.test(r.key)) throw new Error("the key says no live report near here, over a resort whose card lists its lifts");
         if (/Lift status loading/.test(r.key)) throw new Error("the key says the lift status is loading where no resort has one");
