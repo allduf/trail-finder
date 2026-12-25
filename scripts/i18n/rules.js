@@ -569,7 +569,7 @@
     [/^From the ([NSEW]{1,3}), (\d+) km\/h$/, function (m, d, n) { return "Du " + d.replace(/W/g, "O") + ", " + n + " km/h"; }],
     [/^Feels (-?\d+)°$/, "Ressenti $1°"],
     [/^Elevation profile: from (.+) to (.+) over (.+)$/, "Profil d'altitude : de $1 à $2 sur $3"],
-    [/^Route from where you are to the top of the trail \((.+)\), in Google Maps\.$/, "Trajet de votre position au haut du sentier ($1), dans Google Maps."],
+    [/^Route from where you are to the top of the trail \((.+)\)\.$/, "Trajet de votre position au haut du sentier ($1)."],
     [/^([\d.,]+ k?m) from the trail$/, "$1 du sentier"],
     [/^([\d.,]+ k?m) from$/, "à $1 de"],
     [/^Burned in (\d{4})$/, "Brûlé en $1"],

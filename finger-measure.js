@@ -1,5 +1,5 @@
 // Two-finger measure (alex 2026-11-21, "small extras"): hold two fingers still on the map for a moment and a line
-// joins them, with the straight-line distance between the two spots of ground under them. Slide the fingers to measure
+// joins them, with the straight-line distance and the height difference between the two spots of ground under them. Slide the fingers to measure
 // something else; the map holds still meanwhile. Lift a finger and the result stays a moment, then fades.
 // Works on the flat map and the web 3D map, in every sport, on phones and tablets (touch only). The iPhone's own 3D map
 // does the same (ios-app/.../NativeFingers.swift; native-fingers.js sends it the words).
@@ -8,8 +8,44 @@
 (() => {
   "use strict";
   const map = window.tfLeaflet, L = window.L;
-  if (!map || !L || !("ontouchstart" in window)) return;
   const t = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
+  if (!map || !L) return;
+
+  // ---------- the height difference between the two spots (alex 2026-12-25, "All four") ----------
+  // From the same terrain heights as the rest of the app (AWS Terrain Tiles, zoom 12: a height about every 25 m, and what
+  // Offline maps keep). An estimate, to 10 m; the sea counts as 0. Native 3D asks for the same words (native-fingers.js).
+  const Z = 12, tiles = new Map();
+  function tile(x, y) {
+    const k = `${x}/${y}`;
+    if (!tiles.has(k)) {
+      if (tiles.size > 11) tiles.delete(tiles.keys().next().value);
+      const p = fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${Z}/${k}.png`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(createImageBitmap).then((b) => {
+        const c = document.createElement("canvas"); c.width = b.width; c.height = b.height;
+        const x2 = c.getContext("2d", { willReadFrequently: true });
+        x2.drawImage(b, 0, 0);
+        return x2.getImageData(0, 0, c.width, c.height);
+      });
+      tiles.set(k, p);
+      p.catch(() => tiles.delete(k));
+    }
+    return tiles.get(k);
+  }
+  async function heightAt(p) {
+    const n = 2 ** Z, la = (p.lat * Math.PI) / 180, fx = ((((p.lng + 180) / 360) % 1) + 1) % 1 * n, fy = ((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2) * n;
+    const d = await tile(Math.floor(fx), Math.floor(fy)), i = (Math.floor((fy % 1) * d.height) * d.width + Math.floor((fx % 1) * d.width)) * 4;
+    return Math.max(0, d.data[i] * 256 + d.data[i + 1] + d.data[i + 2] / 256 - 32768);
+  }
+  // The words for it ("about 240 m height difference"), or "" when the heights can't be had (no signal).
+  async function rise(a, b) {
+    try {
+      const [x, y] = await Promise.all([heightAt(a), heightAt(b)]), m = Math.round(Math.abs(x - y) / 10) * 10, U = window.tfUnits;
+      const h = U && U.imp() ? U.ele(m) : `${m.toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA")} m`;
+      return isFinite(m) ? t(m ? `about ${h} height difference` : "about the same height") : "";
+    } catch { return ""; }
+  }
+  window.tfFingers = { rise };
+
+  if (!("ontouchstart" in window)) return;
   // It showed while moving the map (alex 2026-11-22: "it appears when I don't really want to see it"): now both fingers
   // must come down together (TOGETHER_MS: a second finger added to a pan or a pinch never counts) and stay still
   // for 1 s (alex: "hold still for 1sec").
@@ -23,6 +59,7 @@
 .fm-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .fm-layer .fm-label { position: absolute; left: 0; top: 0; white-space: nowrap; padding: 5px 12px; border-radius: 14px; background: rgba(255,255,255,.96);
   color: #14211a; font: 700 14px/18px system-ui, -apple-system, sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,.3); transition: opacity .4s; }
+.fm-layer .fm-label small { display: block; text-align: center; font-size: 13px; font-weight: 600; }
 .fm-layer.fm-fade { opacity: 0; transition: opacity .4s; }
 `;
   document.head.append(css);
@@ -70,12 +107,25 @@
     const dot = (p) => `M${p[0] + 5} ${p[1]}a5 5 0 1 0 -10 0a5 5 0 1 0 10 0`;
     const d = `M${a[0]} ${a[1]}L${b[0]} ${b[1]}${dot(a)}${dot(b)}`;
     caseEl.setAttribute("d", d); lineEl.setAttribute("d", d);
+    asked++;
     const ga = ground(a[0], a[1]), gb = ground(b[0], b[1]);
     // A finger on the sky (far tilted 3D views) has no ground under it: the line shows, with no distance.
     label.hidden = !(ga && gb);
     if (label.hidden) return;
     const far = fmt(ga.distanceTo(gb));
     label.textContent = `${window.tfLang && window.tfLang.lang === "fr" ? far.replace(".", ",") : far} ${t("straight line")}`;
+    // The heights come a moment after the distance. While the fingers slide the last ones stay, for 0.3 s at most, so an
+    // old height never stands beside a new distance on a slow signal.
+    if (performance.now() - upAt > 300) up = "";
+    showUp(a, b);
+    const my = asked;
+    rise(ga, gb).then((s) => { if (my === asked) { up = s; upAt = performance.now(); showUp(a, b); } });
+  }
+  let up = "", upAt = 0, asked = 0;
+  function showUp(a, b) {
+    const old = label.querySelector("small");
+    if (old) old.remove();
+    if (up) label.append(Object.assign(document.createElement("small"), { textContent: up }));
     const w = label.offsetWidth, h = label.offsetHeight;
     const x = Math.min(Math.max(8, (a[0] + b[0]) / 2 - w / 2), innerWidth - w - 8), y = Math.min(Math.max(8, Math.min(a[1], b[1]) - 70), innerHeight - h - 8);
     label.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
@@ -121,11 +171,11 @@
     if (p.some((q, i) => Math.hypot(q[0] - start[i][0], q[1] - start[i][1]) > STILL_PX)) reset();
     else last = p;
   }, { capture: true, passive: false });
-  const up = (e) => {
+  const lifted = (e) => {
     const n = e.touches ? e.touches.length : 0;
     if ((active || start) && n < 2) finish();
     if (!n) held = false;
   };
-  addEventListener("touchend", up, { capture: true, passive: true });
-  addEventListener("touchcancel", up, { capture: true, passive: true });
+  addEventListener("touchend", lifted, { capture: true, passive: true });
+  addEventListener("touchcancel", lifted, { capture: true, passive: true });
 })();
