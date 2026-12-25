@@ -27,6 +27,12 @@ final class NativeHunting: NativeLayer {
     private var parsed: [String: MLNShape] = [:]
     private var glass: (at: String, image: UIImage, quad: MLNCoordinateQuad)?
     private var glassShown: String?   // the glassing view on the current style (its "at"), so a move doesn't reload it
+    // The last glassing picture read from the page, whichever send carried it (read and written on the reader's queue
+    // only). A send without the picture right behind the one with it used to look for it in `glass`, which the first
+    // send had not set yet, so the picture was dropped and never came again (Fable Hunting bug hunt L5).
+    private var lastPicture: (at: String, image: UIImage)?
+    private static let reader = DispatchQueue(label: "tf.hunt.reader", qos: .userInitiated)   // one at a time, in order
+    private var shown: [String: Data] = [:]   // each source's GeoJSON as last set: an unchanged one isn't set again
     private var round = 0
     // A picture layer: one raster source + layer per entry ("hn-pic:" + id); its address keyed so a change reloads it.
     private struct Pic: Equatable { let id: String, tiles: String, z: Int, to: Int?, opacity: Double, bounds: [Double], attr: String }
@@ -45,6 +51,7 @@ final class NativeHunting: NativeLayer {
               let spot = src("spot"), style.layer(withIdentifier: "hn-fill") == nil else { return }
         glassShown = nil   // a new style has no glassing view or pictures yet
         picsShown = [:]
+        shown = [:]        // its sources were just made from `parsed`: the next send sets them all
         screen.onEvent?("huntPics", [:])   // tells the page this build draws the picture layers (native-map.js webOnly)
         let below = screen.trailsBottomLayer()
         let under = { (l: MLNStyleLayer) in if let b = below { style.insertLayer(l, below: b) } else { style.addLayer(l) } }
@@ -120,19 +127,21 @@ final class NativeHunting: NativeLayer {
     // Read off the main thread (a zone-dense view can be a few hundred KB), newest wins.
     func setData(_ json: String, style: MLNStyle?) {
         round += 1
-        let mine = round, prior = glass
-        DispatchQueue.global(qos: .userInitiated).async {
+        let mine = round
+        NativeHunting.reader.async {
             guard let d = json.data(using: .utf8), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
             var shapes: [String: MLNShape] = [:]
+            var raw: [String: Data] = [:]
             for k in NativeHunting.shapes {
-                if let fc = o[k], let data = try? JSONSerialization.data(withJSONObject: fc),
-                   let s = try? MLNShape(data: data, encoding: String.Encoding.utf8.rawValue) { shapes[k] = s }
+                if let fc = o[k], let data = try? JSONSerialization.data(withJSONObject: fc, options: [.sortedKeys]),
+                   let s = try? MLNShape(data: data, encoding: String.Encoding.utf8.rawValue) { shapes[k] = s; raw[k] = data }
             }
             let g = o["glass"] as? [String: Any], at = (g?["at"] as? String) ?? ""
             var img: UIImage?
             if let b64 = g?["png"] as? String, let bytes = Data(base64Encoded: b64) { img = UIImage(data: bytes) }
+            if let i = img { self.lastPicture = (at, i) } else if g == nil { self.lastPicture = nil }
             var glass: (at: String, image: UIImage, quad: MLNCoordinateQuad)?
-            if let box = g?["box"] as? [Double], box.count == 4, let image = img ?? (prior?.at == at ? prior?.image : nil) {
+            if let box = g?["box"] as? [Double], box.count == 4, let image = img ?? (self.lastPicture?.at == at ? self.lastPicture?.image : nil) {
                 let (w, s, e, n) = (box[0], box[1], box[2], box[3])
                 glass = (at, image, MLNCoordinateQuad(topLeft: CLLocationCoordinate2D(latitude: n, longitude: w),
                                                  bottomLeft: CLLocationCoordinate2D(latitude: s, longitude: w),
@@ -151,7 +160,12 @@ final class NativeHunting: NativeLayer {
                 self.pics = pics
                 // Only a style this feature has set up (added(to:) runs again for a new one, with what's here now).
                 guard let style = self.screen?.readyStyle, style.layer(withIdentifier: "hn-fill") != nil else { return }
-                for k in NativeHunting.shapes { (style.source(withIdentifier: "hn-" + k) as? MLNShapeSource)?.shape = shapes[k] }
+                // Only what changed: while "My location" follows you every fix sends the whole text again (the spot, the
+                // cone and the rings moved), and the parks and zone names, most of it, were laid out again each time.
+                for k in NativeHunting.shapes where self.shown[k] != raw[k] {
+                    (style.source(withIdentifier: "hn-" + k) as? MLNShapeSource)?.shape = shapes[k]
+                    self.shown[k] = raw[k]
+                }
                 self.showGlass(style)
                 self.showPics(style)
             }
