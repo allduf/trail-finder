@@ -2253,7 +2253,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       add({ type: "site", stop: false, label: x.label, p: r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))], a, b });
     });
     items.sort((x, y) => x.a - y.a);
-    return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), old511: live.old || 0, missed511: live.missed || [], at: Date.now(), riders: !!R && R.ready() && !rr.failed.length };
+    return { day: when.toDateString(), items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), old511: live.old || 0, missed511: live.missed || [], at: Date.now(), riders: !!R && R.ready() && !rr.failed.length };
   }
   // ---------- city traffic ----------
   // No live traffic speeds are free and open in Canada (the 511 sites draw theirs as pictures, Google, HERE and TomTom
@@ -2563,7 +2563,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     renderRoute();
     const r = route;
     if (!r || !r.file) { buildRoute(); return; }
-    if (r.checking) return;
+    clearTimeout(leaveChanged.t);
+    if (r.checking) { leaveChanged.t = setTimeout(leaveChanged, 400); return; }   // after the check under way, for the day picked last
     r.checking = true; renderRoute();
     closuresOf(r, []).then((c) => { r.closures = c; }, () => {}).then(() => { r.checking = false; if (route === r) { renderRoute(); scCheck(); } });
   }
@@ -2606,6 +2607,15 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   function rideRoute() {
     if (!route || !window.tfRide) return;
     setPlanning(false);
+    // Planned for another day and ridden today: today's closures, read now (code review 2026-12-25).
+    const r = route, had = r.closures;
+    if (had && had.day !== new Date().toDateString()) closuresOf(r, r.file ? [] : r.pts, new Date()).then((c) => {
+      if (route !== r) return;
+      const now = c.items.filter((x) => x.stop && !had.items.some((y) => y.stop && y.label === x.label)).map((x) => x.label);
+      r.closures = c;
+      if (now.length) { r.liveNote = `${now.join("; ")}.`; hint(`Closed on this route today: ${now.join("; ")}`); }
+      renderRoute();
+    }).catch(() => {});
     rideAt = { line: null, pos: 0 };   // a second ride of the same route starts at its start
     window.tfRide.follow([route.line], route.name || "your route", route.parts.map((x) => ({ ...x })), route.file ? {} : { reroute: rerouteFrom });   // a GPX file's line is never planned again, not even off it
   }
@@ -2855,20 +2865,30 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // Where the ride is along its route: { line, cum (km at each point), pos (km), fp, n (stations it was read with) }.
   let rideAt = { line: null, pos: 0 };
   const cumOf = (line) => { const c = [0]; for (let i = 1; i < line.length; i++) c.push(c[i - 1] + kmBetween(line[i - 1], line[i])); return c; };
-  // How far along the line p is (km): the first pass within 150 m that isn't behind where the ride already was, else the
-  // nearest point (back down the route). On an out and back both ways share the road, and the nearest point alone gave the gas of the way out
-  // on the way home (ADV bug hunt V5, 2026-12-25).
+  // How far along the line p is: { at (km), on (within 150 m of it) }. An out and back passes the same road twice, and the
+  // nearest point alone gave the gas of the way out on the way home (ADV bug hunt V5, 2026-12-25). So of the passes near
+  // p, the one that goes least far from where the ride was (was, km), going back counting three times over: a U-turn
+  // on the way out stays on the way out, the turnaround goes on to the way home.
   function posOn(line, cum, p, was) {
-    const kx = Math.cos((p[0] * Math.PI) / 180) * 111.32, ky = 110.54;
-    let ahead = null, near = was, nd = Infinity;
+    const kx = Math.cos((p[0] * Math.PI) / 180) * 111.32, ky = 110.54, seg = [];
+    let nd = Infinity;
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i], ax = (a[1] - p[1]) * kx, ay = (a[0] - p[0]) * ky, dx = (b[1] - a[1]) * kx, dy = (b[0] - a[0]) * ky, l2 = dx * dx + dy * dy;
-      const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy), at = cum[i - 1] + t * (cum[i] - cum[i - 1]);
-      if (d < nd) { nd = d; near = at; }
-      // the closest point of that pass, not its first one within 150 m
-      if (d < 0.15 && at >= was - 0.15) { if (!ahead || (d < ahead.d && at - ahead.at < 0.5)) ahead = { d, at }; } else if (ahead && at - ahead.at > 0.5) break;
+      const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
+      if (d < nd) nd = d;
+      if (d < nd + 0.15) seg.push([d, cum[i - 1] + t * (cum[i] - cum[i - 1])]);
     }
-    return ahead ? Math.max(was, ahead.at) : nd < 0.15 ? near : was;   // off the route: where it was
+    const near = nd < 0.15 ? 0.15 : nd + 0.15, cost = (at) => (at >= was ? at - was : (was - at) * 3);   // off the route: about its nearest points
+    let best = was, bc = Infinity, run = null, last = 0;
+    const end = () => { if (run && cost(run[1]) < bc) { bc = cost(run[1]); best = run[1]; } run = null; };
+    for (const x of seg) {   // one pass: the closest point of a stretch near p
+      if (x[0] >= near) continue;
+      if (x[1] - last > 0.5) end();
+      last = x[1];
+      if (!run || x[0] < run[0]) run = x;
+    }
+    end();
+    return { at: best < was && was - best < 1 ? was : best, on: nd < 0.15 };   // back a little: still where it was, so a missed turnaround sorts itself out
   }
   function rideInfo(p, speed, acc) {
     const b = cur();
@@ -2888,7 +2908,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       if (rideAt.n !== n) { rideAt.n = n; rideAt.fp = fuelPlan(route); }   // once per route, not at each fix
       const fp = rideAt.fp;
       if (fp) {
-        const pos = rideAt.pos = posOn(route.line, rideAt.cum, p, rideAt.pos);
+        const w = posOn(route.line, rideAt.cum, p, rideAt.pos), pos = w.at;
+        if (w.on) rideAt.pos = pos;
         const s = fp.stops.find((x) => x.km > pos + 0.3);
         if (s) next = { km: s.km - pos, name: s.p[2] };
       }

@@ -127,10 +127,11 @@ export async function adv5Check(h) {
     const say = await page.evaluate((pts) => {
       const keep = window.tfRide; window.tfRide = { ...keep, riding: () => true };
       try { return pts.map((q) => window.tfMoto.rideInfo(q, 20, 10).sub.replace(/<[^>]+>/g, "")); } finally { window.tfRide = keep; }
-    }, [0, 20, 59.9, 60, 59.7, 50, 20].map(at));
+    }, [0, 20, 19.7, 20, 59.9, 60, 59.7, 50, 20].map(at));
     if (!/Test Gas B 20(\.\d)? km on the route/.test(say[1])) throw new Error(`at km 20 on the way out the bar reads "${say[1]}"`);
-    if (!/Test Gas B 10(\.\d)? km on the route/.test(say[5])) throw new Error(`10 km before Test Gas B on the way home the bar reads "${say[5]}"`);
-    if (!/Test Gas A 10(\.\d)? km on the route/.test(say[6])) throw new Error(`10 km before Test Gas A on the way home the bar reads "${say[6]}"`);
+    if (!/Test Gas B 20(\.\d)? km on the route/.test(say[3])) throw new Error(`back 300 m and on again on the way out, the bar reads "${say[3]}"`);
+    if (!/Test Gas B 10(\.\d)? km on the route/.test(say[7])) throw new Error(`10 km before Test Gas B on the way home the bar reads "${say[7]}"`);
+    if (!/Test Gas A 10(\.\d)? km on the route/.test(say[8])) throw new Error(`10 km before Test Gas A on the way home the bar reads "${say[8]}"`);
   }, 200);
 
   await step(p, "advhunt5", "Adventure moto bug hunt 5: a plan undone while it's looked up leaves no \"Finding the roads\"", async () => {
@@ -219,8 +220,8 @@ export async function adv5Check(h) {
   await step(p, "advhunt5", "Adventure moto bug hunt 5: recording, spoken turns and old rider reports", async () => {
     const [nav, rep, day] = await page.evaluate(() => Promise.all(["navigate.js", "road-reports.js", "moto-day.js"].map((f) => fetch(f, { cache: "no-store" }).then((r) => r.text()))));
     const bad = [];
-    if (!/rec\.sport ?=== ?"moto" ?\? ?MAX_MOTO_MS/.test(nav)) bad.push("a Moto recording drops the points over 120 km/h");
-    if (!/preM ?= ?road ?\? ?500/.test(nav)) bad.push("with the phone locked, a moto route's turns are said only 200 m ahead");
+    if (!/STATS\.maxMs\(rec\.sport\)/.test(nav) || !(await page.evaluate(() => window.tfRideStats && window.tfRideStats.maxMs && window.tfRideStats.maxMs("moto") > 50 && window.tfRideStats.maxMs("mtb") === 33))) bad.push("a Moto recording drops the points over 120 km/h");
+    if (!/preM ?= ?road ?&& ?gap ?> ?800 ?\? ?500/.test(nav)) bad.push("with the phone locked, a moto route's turns are said only 200 m ahead");
     if (!/Math\.min\(k\.days, ?2\) ?\* ?DAY\) ?\{[^}]*lost\+\+/.test(rep)) bad.push("a rider report too old to post is dropped without a word");
     if (!/style: ?loopSt/.test(day)) bad.push("Day ride opens a loop with the roads picked now, not the ones it was found for");
     if (bad.length) throw new Error(bad.join("; "));
