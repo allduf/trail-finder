@@ -2374,7 +2374,9 @@ async function sportRun(sport, dev) {
       } finally { await pg.close().catch(() => {}); }
       if (!/No hunting here/.test(r.stop)) throw new Error(`a tap in Pacific Rim National Park doesn't lead with "No hunting here" (${r.stop.slice(0, 60) || "no lead"})`);
       if (!p.desk && !(r.top < r.h - 150)) throw new Error(`the tapped spot's card opened under the sheet: its top is at y=${r.top} on a ${r.h} px screen`);
-      if (/In season/.test(r.now) || !/No hunting here/.test(r.now)) throw new Error(`the TODAY line in a national park reads "${r.now.slice(-70)}"`);
+      // The TODAY line says nothing about seasons there and, since 2026-12-25, no longer says the card's lead again (the
+      // same words twice on one screen: "Shooting is often banned here" in a town failed the twice-on-screen check).
+      if (/In season/.test(r.now) || /No hunting here/.test(r.now)) throw new Error(`the TODAY line in a national park reads "${r.now.slice(-70)}"`);
       if (r.green) throw new Error(`${r.green} green "in season" marks under "No hunting here"`);
       if (!/^Seasons in the unit around it/.test(r.fold)) throw new Error(`the seasons fold under "No hunting here" reads "${r.fold.slice(0, 70)}"`);
       if (r.chip !== "none" && r.chip !== "#868e96") throw new Error(`the Crown land chip under "No hunting here" is coloured ${r.chip}, not grey`);
