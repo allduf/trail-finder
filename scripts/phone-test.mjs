@@ -11924,6 +11924,9 @@ for (const dev of DEVICES) {
         .catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 5: " + file, ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     }
     await huntFishHunt3Check().catch((e) => results.push({ sport: "huntfish", step: "Hunting and Fishing bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Fishing bug hunt, pass 2 (2026-12-25): its steps live in scripts/fish2/check.mjs.
+    await import("./fish2/check.mjs").then((m) => m.fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
+      .catch((e) => results.push({ sport: "fish", step: "Fishing bug hunt 2", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await advHunt4Check().catch((e) => results.push({ sport: "advhunt", step: "Adventure moto bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Hiking and Hunting bug hunt (2026-12-18): its steps live in scripts/hikehunt6/check.mjs.
     await import("./hikehunt6/check.mjs").then((m) => m.hikeHunt6Check({ phone, step, SITE, wait, SPORTS }))

@@ -1001,7 +1001,7 @@ async function buildGauges() {
         if (q.some((a) => a.length >= 3)) flow = q.map((a) => (a.length >= 3 ? sig(med(a)) : null));
         if (l.some((a) => a.length >= 3)) level = l.map((a) => (a.length >= 3 ? +med(a).toFixed(3) : null));
       } catch { failed++; const o = old.get(id); if (o) { flow = o[5]; level = o[6]; } }
-      out.push([id, title(p.STATION_NAME), r4(lat), r4(lon), p.PROV_TERR_STATE_LOC || "", flow, level]);
+      out.push([id, title(p.STATION_NAME).replace(/ (At|Near|Above|Below) /g, (w) => w.toLowerCase()), r4(lat), r4(lon), p.PROV_TERR_STATE_LOC || "", flow, level]);
     }
   }
   await Promise.all(Array.from({ length: 6 }, worker));
@@ -1499,19 +1499,51 @@ async function buildOnRules() {
     let h;
     try { h = String(await get(`https://www.ontario.ca/document/ontario-fishing-regulations-summary/fisheries-management-zone-${z}`, { json: false, tries: 3 })); }
     catch (e) { log(`  zone ${z}: ${e.message}`); if (old && old.zones[z]) zones[z] = old.zones[z]; return; }
-    const sec = (title) => { const i = h.search(new RegExp(`<h2[^>]*>\\s*${title}`)); if (i < 0) return ""; const j = h.indexOf("<h2", i + 5); return h.slice(i, j < 0 ? undefined : j); };
-    const sl = (p) => { const S = (p.match(/<strong>Season<\/strong>:?([\s\S]*?)(<br|<\/p>)/) || [])[1], Lm = (p.match(/<strong>Limits<\/strong>:?([\s\S]*?)<\/p>/) || [])[1]; return [txt(S || "").replace(/^:\s*/, ""), txt(Lm || "").replace(/^:\s*/, "")]; };
+    // The pages as of December 2026 (bug hunt 2, 2026-12-25): every <li> carries an id, which left every list unread (a
+    // lake's own rules came out empty), and a long dash (—) stands where " - " did, which the app splits a rule on.
+    h = h.replace(/<li\b[^>]*>/g, "<li>").replace(/\s*(?:&nbsp;|&#160;|\s)(?:—|&mdash;|&#8212;)(?:&nbsp;|&#160;|\s)\s*/g, " - ");
+    const sec = (title) => { const i = h.search(new RegExp(`<h2[^>]*>\\s*${title}`)); if (i < 0) return ""; const j = h.indexOf("<h2", i + 5), t = h.slice(i, j < 0 ? undefined : j), n = t.indexOf("<nav"); return n < 0 ? t : t.slice(0, n); };   // not the page's own menu after the last list
+    // The pages write a label three ways: <strong>Season</strong>:, <strong>Season:</strong> and a bare "Limits:" (bug hunt 2,
+    // 2026-12-25: Zone 6's lake trout came out with no season or limit, Zones 9 and 10's trout and salmon total with no limit).
+    const sl = (p) => { const S = (p.match(/<strong>Season:?<\/strong>:?([\s\S]*?)(<br|<\/p>)/) || [])[1], Lm = (p.match(/(?:<strong>Limits:?<\/strong>|<p>\s*Limits):?([\s\S]*?)(?:<br\s*\/?>\s*<strong>|<\/p>)/) || [])[1]; return [txt(S || "").replace(/^:\s*/, ""), txt(Lm || "").replace(/^:\s*/, "")]; };
     const wide = [];
-    for (const m of sec("Zone-wide seasons").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>\s*(<p>[\s\S]*?<\/p>)/g)) wide.push([txt(m[1]), ...sl(m[2])]);
+    for (const m of sec("Zone-wide seasons").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>([\s\S]*?)(?=<h3|$)/g)) {
+      // A fish split into kinds, each with its own seasons (Zone 20's bass: largemouth and smallmouth under <h4>, each with
+      // an early catch and release season and a regular one): one row per kind, both seasons kept in words, and no single
+      // season for the app to call open or closed. It came out as one row whose name was the whole block of text.
+      const kinds = [...m[2].matchAll(/<h4[^>]*>([\s\S]*?)<\/h4>\s*(<p>[\s\S]*?<\/p>)/g)];
+      for (const k of kinds) {
+        if (/<strong>Season:?<\/strong>/.test(k[2])) { wide.push([txt(k[1]), ...sl(k[2])]); continue; }
+        const bits = k[2].split(/<br\s*\/?>/i).map(txt).filter(Boolean), out = [];
+        for (const b of bits) { if (/^Limits:?/i.test(b) && out.length) out[out.length - 1] += `, ${b.replace(/^Limits:?\s*/i, "")}`; else out.push(b); }
+        wide.push([txt(k[1]), "", out.join(". ").slice(0, 400)]);
+      }
+      const p1 = kinds.length ? null : m[2].match(/^\s*(<p>[\s\S]*?<\/p>)/);
+      if (p1) wide.push([txt(m[1]), ...sl(p1[1])]);
+    }
+    // Better no line than a wrong one: a name that is a block of text, or a fish with neither season nor limit read.
+    for (let i = wide.length - 1; i >= 0; i--) if (wide[i][0].length > 60 || (!wide[i][1] && !wide[i][2])) { log(`  zone ${z}: left out "${wide[i][0].slice(0, 50)}" (not read)`); wide.splice(i, 1); }
     const spx = [];
     for (const m of sec("Species exceptions").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>([\s\S]*?)(?=<h3|$)/g)) {
-      for (const b of m[2].matchAll(/(<p>(?:(?!<\/p>)[\s\S])*?<strong>Season[\s\S]*?<\/p>)\s*<ul>([\s\S]*?)<\/ul>/g)) {
-        const [season, limits] = sl(b[1]);
-        for (const li of b[2].matchAll(/<li>([\s\S]*?)<\/li>/g)) spx.push([txt(m[1]), season, limits, txt(li[1]).slice(0, 300)]);
+      // A season and its limits (in one paragraph or two), then the waters they are for, in one list or several (two
+      // columns, lists inside a list): each water is an innermost <li>. The next season or limits after a list starts anew.
+      let season = "", limits = "", listed = false;
+      for (const b of m[2].matchAll(/(<p>\s*<strong>(?:Season|Limits)[\s\S]*?<\/p>)|<li>((?:(?!<li>|<\/li>)[\s\S])*)<\/li>/g)) {
+        if (b[1]) { if (listed) { season = limits = ""; listed = false; } const [a, c] = sl(b[1]); if (a) season = a; if (c) limits = c; }
+        else if (season || limits) { listed = true; const t = txt(b[2]).slice(0, 300); if (t) spx.push([txt(m[1]), season, limits, t]); }
       }
     }
     const wx = [];
-    for (const m of sec("Waterbody exceptions").matchAll(/<p>\s*<strong>([\s\S]*?)<\/strong>([\s\S]*?)<\/p>\s*<ul>([\s\S]*?)<\/ul>/g))
+    // Rules given fish by fish with the lakes listed under each (Algonquin Park's own rules, Zone 15): a line for each lake.
+    // They were read as waters named "Limits:" and "Season:".
+    const wxSec = sec("Waterbody exceptions");
+    for (const m of wxSec.matchAll(/<h5[^>]*>([\s\S]*?)<\/h5>([\s\S]*?)(?=<h[2-5]|<p>\s*<strong>(?!Season|Limits|Gear)|$)/g))
+      for (const b of m[2].matchAll(/(<p>[\s\S]*?<\/p>)\s*<ul>([\s\S]*?)<\/ul>/g)) {
+        const [season, limits] = sl(b[1]), gear = txt((b[1].match(/<strong>Gear restriction:?<\/strong>:?([\s\S]*?)(<br|<\/p>)/) || [])[1] || "").replace(/^:\s*/, "");
+        const rules = [season && `${txt(m[1])} - ${/^(open|closed)/i.test(season) ? season : `open from ${season}`}`, limits && `${txt(m[1])} - ${limits}`, gear && `${txt(m[1])} - ${gear}`].filter(Boolean);
+        for (const li of b[2].matchAll(/<li>([\s\S]*?)<\/li>/g)) { const t = txt(li[1]), at = (t.match(/\(\d[^)]*\)\s*$/) || [""])[0]; if (rules.length) wx.push([t.slice(0, t.length - at.length).trim(), at.trim(), rules.map((x) => x.slice(0, 400))]); }
+      }
+    for (const m of wxSec.matchAll(/<p>\s*<strong>(?!Season|Limits|Gear)([\s\S]*?)<\/strong>([\s\S]*?)<\/p>\s*<ul>([\s\S]*?)<\/ul>/g))
       wx.push([txt(m[1]), txt(m[2]).replace(/^[-–\s]+/, "").slice(0, 300), [...m[3].matchAll(/<li>([\s\S]*?)(?=<li>|<\/ul>|$)/g)].map((x) => txt(x[1]).slice(0, 400)).filter(Boolean)]);
     const sanct = [];
     for (const m of sec("Fish sanctuaries").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>([\s\S]*?)(?=<h3|$)/g))
