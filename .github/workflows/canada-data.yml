@@ -5,7 +5,7 @@ name: Canada trail data
 # the canada-data branch (one commit, replaced each night, so the repo doesn't grow) and published with the
 # website by pages.yml. They are never committed to main. The same run lists Canada's bike parks, pump tracks and
 # MTB centres (scripts/build-bike-parks.mjs -> ca/bike-parks.json), the trailheads and parking near the trails
-# (scripts/build-canada-access.mjs -> ca/a/), the forest roads near them (scripts/build-canada-roads.mjs -> ca/r/, with each province's government road map from scripts/build-gov-roads.mjs), the gas stations, campsites and hot springs for Moto mode (scripts/build-moto.mjs -> ca/moto/), every trail name for the name box (scripts/build-name-index.mjs -> ca/names.json), the new trails for the 🔔 (scripts/build-new-trails.mjs ca -> ca/new-trails.json), the ski resort runs, groomed nordic and snowmobile trails (scripts/build-canada-winter.mjs -> ca/w/) and every hiking trail with the hiking places (scripts/build-canada-hike.mjs -> ca/h/, for Hiking outside the home zones).
+# (scripts/build-canada-access.mjs -> ca/a/), the forest roads near them (scripts/build-canada-roads.mjs -> ca/r/, with each province's government road map from scripts/build-gov-roads.mjs), the gas stations, campsites and hot springs for Moto mode (scripts/build-moto.mjs -> ca/moto/), every trail name for the name box (scripts/build-name-index.mjs -> ca/names.json), the new trails for the 🔔 (scripts/build-new-trails.mjs ca -> ca/new-trails.json), the ski resort runs, groomed nordic and snowmobile trails (scripts/build-canada-winter.mjs -> ca/w/) and every hiking trail with the hiking places (scripts/build-canada-hike.mjs -> ca/h/, for Hiking outside the home zones, each trail with the parks it is in).
 on:
   schedule:
     - cron: "17 8 * * *"    # 08:17 UTC; Geofabrik's daily extracts are out by then
@@ -73,6 +73,11 @@ jobs:
               nwr/highway=trailhead nwr/tourism=alpine_hut,wilderness_hut,viewpoint,camp_site nwr/amenity=shelter,parking,drinking_water,toilets \
               n/natural=peak,volcano n/waterway=waterfall nwr/sport=climbing nwr/climbing=crag,area,boulder,sector
             osmium export --overwrite -a type,id -f geojsonseq -o /tmp/osm/hp.geojsonseq /tmp/osm/hp.pbf
+            # Park outlines, for the park each hiking trail is in (scripts/build-canada-hike.mjs). If they fail, the trails are
+            # still built and their cards ask the live map server for the park, as before 2026-12-25.
+            { osmium tags-filter --overwrite -o /tmp/osm/pk.pbf /tmp/osm/p.pbf wr/boundary=national_park,protected_area wr/leisure=nature_reserve,park \
+              && osmium export --overwrite -a type,id --geometry-types=polygon -f geojsonseq -o /tmp/osm/pk.geojsonseq /tmp/osm/pk.pbf; } \
+              || { echo "::warning::Park outlines failed for $p"; rm -f /tmp/osm/pk.geojsonseq; : > /tmp/osm/pk.geojsonseq; }
             rm /tmp/osm/p.pbf
             osmium export --overwrite -c /tmp/export.json -n --geometry-types=linestring -f geojsonseq -o /tmp/osm/s.geojsonseq /tmp/osm/s.pbf
             osmium cat --overwrite -t relation -f opl -o /tmp/osm/s.opl /tmp/osm/s.pbf
@@ -84,7 +89,7 @@ jobs:
             osmium export --overwrite -c /tmp/export.json -f geojsonseq -o /tmp/osm/w.geojsonseq /tmp/osm/f.pbf
             osmium cat --overwrite -t relation -f opl -o /tmp/osm/r.opl /tmp/osm/f.pbf
             node scripts/build-canada.mjs ingest "$p" /tmp/osm/w.geojsonseq /tmp/osm/r.opl
-            node scripts/build-canada-hike.mjs ingest "$p" /tmp/osm/w.geojsonseq /tmp/osm/r.opl /tmp/osm/hp.geojsonseq || echo "::warning::Hiking trails failed for $p"
+            node scripts/build-canada-hike.mjs ingest "$p" /tmp/osm/w.geojsonseq /tmp/osm/r.opl /tmp/osm/hp.geojsonseq /tmp/osm/pk.geojsonseq || echo "::warning::Hiking trails failed for $p"
             node scripts/build-bike-parks.mjs ingest "$p" /tmp/osm/b.geojsonseq /tmp/osm/w.geojsonseq || echo "::warning::Bike parks failed for $p"
             node scripts/build-canada-roads.mjs ingest "$p" /tmp/osm/rd.geojsonseq || echo "::warning::Forest roads failed for $p"
             rm /tmp/osm/*

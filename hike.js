@@ -475,7 +475,7 @@ out center tags qt;`;
       if (!have.has(id)) return "none";   // no hiking trails mapped there
       return getJ(`ca/h/${id}.json`, 30000).then((j) => {
         if (!j || j.v !== 1 || !Array.isArray(j.w)) return "fail";
-        absorb({ w: j.w.map((w) => ({ id: w.id, t: w.t, g: w.g || decode(w.e) })), r: j.r || [], p: j.p || [] });
+        absorb({ pk: j.pk, w: j.w.map((w) => ({ id: w.id, t: w.t, g: w.g || decode(w.e), k: w.k })), r: j.r || [], p: j.p || [] });
         drawPlaces();
         return "done";
       });
@@ -1400,7 +1400,7 @@ out center tags qt;`;
   const inBC = (ll) => ll[0] > 48.2 && ll[0] < 60 && ll[1] < -114 && ll[1] > -139.1 && !inAlberta(ll) && !(ll[0] < 49 && ll[1] > -123.1);
   const inUS = (ll) => (ll[0] < 49 && ll[1] < -95.2 && !(ll[0] > 48.2 && ll[1] < -123.1)) || (ll[1] < -141 && ll[0] > 54);
   const inKan = (ll) => ll[0] > 50.4 && ll[0] < 51.3 && ll[1] > -115.7 && ll[1] < -114.5;
-  const PC_QC = /\b(forillon|mauricie|mingan)\b/i;
+  const PC_QC = /\b(forillon|mauricie|mingan|kouchibouguac)\b/i;   // Parks Canada's, named "Parc national …" on the map
   function passFor(parks, ll) {
     if (inUS(ll)) return parks.length ? { park: parks[0].name, p: PASSES.other } : null;
     for (const t of parks) {
@@ -1462,6 +1462,10 @@ out center tags qt;`;
   const parkKeys = new Map();
   const parkKey = (n) => { let k = parkKeys.get(n); if (k === undefined) { k = nameKey(n).replace(/\b(provincial|national|urban|park|parc|reserve|and|of canada|du canada|protected area|recreation area|wildland|de|du|des|la|le|les|l|d|the|of)\b/g, " ").replace(/\s+/g, " ").trim(); parkKeys.set(n, k); } return k; };
   const BC_TRAIL = /\btrails?\b|\bbridge|\broute\b/i;
+  // A notice that closes the whole park ("Park closed due to wildfire", "Thorson Creek Conservancy is closed to the
+  // public"), not a part of it, and one that closes only a stretch of the trail it names.
+  const ALL_SHUT = /^(the )?([\w'’. -]+ )?(park|conservancy) (is |remains )?(temporarily )?closed\b|^(full )?park closure\b/i;
+  const PART_SHUT = /partial|partly|\bsections?\b|\bportions?\b|\bbridge\b|\bbeyond\b|\bbetween\b|\bfrom .+ to\b|re-?route|campground|parking|\broad\b/i;
   const YEAR_MS = 365 * 864e5;
   // parks: the parks the hike is in when known (saved with the trails, or the live lookup), else null. Fable bug hunt
   // 2026-12-10: notices were matched by distance to a park's middle point only, so Garibaldi Lake (27 km from the
@@ -1481,11 +1485,16 @@ out center tags qt;`;
     const pcKnown = !!keys && (d && d.pc || []).some((b) => keys.has(parkKey(b.park)));
     const pcFar = !!keys && !pcKnown && parks.some((p) => /national|parks canada|parcs canada/i.test(`${p.name} ${p.operator || ""}`));
     const inPark = (n) => !!keys && keys.has(parkKey(n));
-    const names = [...mine].filter((n) => n.length >= 6), named = (t) => { const k = nameKey(t); return names.some((n) => k.includes(n)); };
+    const names = [...mine].filter((n) => n.length >= 6), named = (t) => { const k = " " + nameKey(t); return names.some((n) => k.includes(" " + n)); };
+    // "Trail closure: Wallace Brook" is about the Wallace Brook Trail: in a trail closure's title the word "trail" may be left out.
+    const short = names.map((n) => n.replace(/ trail$/, "")).filter((n) => n.length >= 8 && n.includes(" "));
+    const about = (t) => named(t) || (/\btrail clos/i.test(t) && short.some((n) => (" " + nameKey(t) + " ").includes(" " + n + " ")));
+    // The hike itself is named, not only a trail it shares.
+    const self = nameKey(h.name).replace(/ trail$/, ""), isSelf = (t) => self.length >= 6 && (" " + nameKey(t)).includes(" " + self);
     if (d) {
       (d.ab || []).forEach((a) => {
         if (!a.c || kmTo(a.c, c) > 15) return;
-        (a.trails || []).filter((r) => mine.has(nameKey(r.n)) && !/^open$/i.test(r.st || "")).forEach((r) => out.push({ own: true, bad: /closed/i.test(r.st), text: `${r.n}: ${r.st}`, sub: r.warn ? r.warn.split("\n")[0].slice(0, 160) : "", url: r.url || a.url, src: "Alberta Parks" }));
+        (a.trails || []).filter((r) => mine.has(nameKey(r.n)) && !/^open$/i.test(r.st || "")).forEach((r) => out.push({ own: true, bad: /closed/i.test(r.st), all: /^closed/i.test(r.st) && nameKey(r.n) === nameKey(h.name), text: `${r.n}: ${r.st}`, sub: r.warn ? r.warn.split("\n")[0].slice(0, 160) : "", url: r.url || a.url, src: "Alberta Parks", when: a.updated ? `updated ${a.updated}` : "" }));
         (a.closures || []).slice(0, 4).forEach((x) => out.push({ bad: true, text: x, url: a.url, src: `Alberta Parks, ${a.name}`, when: a.updated ? `updated ${a.updated}` : "" }));
         if (a.note) out.push({ text: `${a.name} trail report`, sub: a.note.slice(0, 220) + (a.note.length > 220 ? "…" : ""), url: a.url, src: a.updated ? `Updated ${a.updated}` : "Alberta Parks" });
       });
@@ -1495,17 +1504,20 @@ out center tags qt;`;
         // A camping notice is left out unless it is about a trail too ("… Campground and the trail beyond … are closed").
         const t = a.title || "", skip = BC_SKIP.test(t) && !(BC_TRAIL.test(t) && /clos/i.test(t));
         if (!p || skip || !(BC_TYPES.test(a.type || "") || (BC_WORKS.test(a.type || "") && BC_WORKS_T.test(t)))) return;
-        const day = dayOf(a.date);
-        out.push({ bad: bcShut(a), first: named(t), text: t, sub: p.name, url: p.url, src: day ? `BC Parks, posted ${day}` : "BC Parks" });
+        const day = dayOf(a.date), bad = bcShut(a), whole = bad && inPark(p.name) && ALL_SHUT.test(t), me = about(t);
+        out.push({ bad, own: bad && (me || whole), all: whole || (bad && me && isSelf(t) && !PART_SHUT.test(t)), first: me, text: t, sub: p.name, url: p.url, src: day ? `BC Parks, posted ${day}` : "BC Parks", when: !day && dayOf(d.bcAt) ? `list read ${dayOf(d.bcAt)}` : "" });
       });
       (d.pc || []).forEach((b) => {
         if (!(keys && !pcFar ? inPark(b.park) : b.c && kmTo(b.c, c) <= 35) || !/closure|closed|warning|restriction|bear|wildlife/i.test(b.title)) return;
         const at = b.date ? Date.parse(b.date + "T12:00:00") : NaN, old = isFinite(at) && Date.now() - at > YEAR_MS;
-        const day = dayOf(b.date);
-        out.push({ bad: !old && /closure|closed/i.test(b.title), old, first: named(b.title), text: b.title, sub: b.park, url: b.url, src: day ? `Parks Canada, posted ${day}` : "Parks Canada" });
+        const day = dayOf(b.date), bad = !old && /closure|closed/i.test(b.title), me = about(b.title);
+        out.push({ bad, old, own: bad && me, all: bad && me && isSelf(b.title) && !PART_SHUT.test(b.title), first: me, text: b.title, sub: b.park, url: b.url, src: day ? `Parks Canada, posted ${day}` : "Parks Canada", when: !day && dayOf(d.pcAt) ? `list read ${dayOf(d.pcAt)}` : "" });
       });
       const onDay = dayOf(d.onAt);
-      (d.on || []).forEach((a) => { if (inPark(a.park) || (a.c && kmTo(a.c, c) <= 15)) out.push({ bad: a.closed, first: named(a.title), text: a.title, sub: a.park, url: a.url, src: "Ontario Parks", when: onDay ? `list read ${onDay}` : "" }); });
+      (d.on || []).forEach((a) => {
+        if (!inPark(a.park) && !(a.c && kmTo(a.c, c) <= 15)) return;
+        const me = about(a.title); out.push({ bad: a.closed, own: a.closed && me, all: a.closed && me && isSelf(a.title) && !PART_SHUT.test(a.title), first: me, text: a.title, sub: a.park, url: a.url, src: "Ontario Parks", when: onDay ? `list read ${onDay}` : "" });
+      });
     }
     (fires || []).forEach((f) => {
       if (f.lat == null || /^out$/i.test(f.st || "")) return;
@@ -1515,7 +1527,7 @@ out center tags qt;`;
     const seen = new Set();
     const res = out.filter((w) => { const k = w.text.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
       // Notices naming this hike's own trails first, then closures, and Parks Canada's year-old ones last.
-      .sort((a, b) => (a.old ? 1 : 0) - (b.old ? 1 : 0) || (b.first ? 1 : 0) - (a.first ? 1 : 0) || (b.bad ? 1 : 0) - (a.bad ? 1 : 0)).slice(0, 8);
+      .sort((a, b) => (b.own && b.bad ? 1 : 0) - (a.own && a.bad ? 1 : 0) || (a.old ? 1 : 0) - (b.old ? 1 : 0) || (b.first ? 1 : 0) - (a.first ? 1 : 0) || (b.bad ? 1 : 0) - (a.bad ? 1 : 0)).slice(0, 8);
     res.far = !keys;   // matched by distance only: the park isn't known
     // When the lists were last read, for the card's "none reported" line: the oldest of them (a source that failed
     // keeps its last list and its own time).
@@ -1808,7 +1820,8 @@ out center tags qt;`;
     else if (pk && pk !== "error") parkHtml = `<div class="hk-warn">${svg(IC.pass, 14)} <b>${esc(pk.park)}</b><small><b>${esc(pk.p.name)}:</b> ${esc(pk.p.what)}${pk.p.url ? ` <a href="${esc(pk.p.url)}" target="_blank" rel="noopener">Check</a>` : ""}</small></div>`;
     else if (pk === "error") parkHtml = `<p class="hk-note">${navigator.onLine ? "Couldn't check which park this is in right now (the map service didn't answer)." : "No signal: the park couldn't be checked."}</p><div class="hk-row"><button type="button" class="hk-pill" data-hk="passes">${svg(IC.pass, 16)}Parks and passes in Canada</button></div>`;
     else if (pk === null) parkHtml = `<p class="hk-note">Not in a park on the map: no pass needed that we know of. Watch for private land and posted signs.</p>`;
-    // This hike's own trail listed as closed (Alberta Parks' report names it) leads the card (alex 2026-11-30).
+    // This hike's own trail listed as closed (Alberta Parks' report names it) leads the card (alex 2026-11-30), and since
+    // 2026-12-25 one named closed by BC Parks, Parks Canada or Ontario Parks, or a hike in a park that is closed whole.
     const own = Array.isArray(i.warn) ? i.warn.filter((w) => w.own && w.bad) : [];
     // A closed season counts as this hike's own only when the entry names the hike itself. A hike that only shares ways
     // with a listed trail names that trail in the lead and keeps Start hike (code review 2026-12-01).
@@ -1818,8 +1831,11 @@ out center tags qt;`;
     const leadHtml = seasonHtml + own.map((w) => `<div class="hk-warn bad" role="note"><b>${esc(w.text)}</b><small>${warnBits(w, pk && pk.park)}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
     let warnHtml = "";
     if (i.warn === "loading") warnHtml = `<p class="hk-note">Checking closures and wildfires nearby…</p>`;
-    else if (i.warn && i.warn.length) warnHtml = i.warn.filter((w) => !(w.own && w.bad)).map((w) => `<div class="hk-warn ${w.bad ? "bad" : ""}"><b>${esc(w.text)}</b><small>${warnBits(w, pk && pk.park)}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
-    else if (i.warn) warnHtml = `<p class="hk-note">${season ? "No other closures or wildfires reported near it" : "No closures or wildfires reported near it"} in the parks' and wildfire services' lists. They post new ones often: check before you go.${i.warn.at ? ` <span>Lists last read ${esc(i.warn.at)}.</span>` : ""}</p>`;
+    else if (i.warn && i.warn.length > own.length) warnHtml = i.warn.filter((w) => !(w.own && w.bad)).map((w) => `<div class="hk-warn ${w.bad ? "bad" : ""}"><b>${esc(w.text)}</b><small>${warnBits(w, pk && pk.park)}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
+    else if (i.warn) warnHtml = `<p class="hk-note">${season || own.length ? "No other closures or wildfires reported near it" : "No closures or wildfires reported near it"} in the parks' and wildfire services' lists. They post new ones often: check before you go.${i.warn.at ? ` <span>Lists last read ${esc(i.warn.at)}.</span>` : ""}</p>`;
+    // Sépaq, Alberta outside Kananaskis, the other provinces, towns and clubs have no notices list the app reads: said
+    // here, so that "none reported" isn't taken for the park's own word (2026-12-25).
+    if (pk && pk !== "loading" && pk !== "error" && (pk.p === PASSES.sepaq || pk.p === PASSES.other) && Array.isArray(i.warn)) warnHtml += `<p class="hk-note">This park's own notices aren't in the lists the app reads. Check its page for closures.</p>`;
     // The park couldn't be checked: the notices are those of parks nearby, and may be another park's (Lake Agnes listed
     // Yoho's and none of Banff's, Fable bug hunt 2026-12-25).
     if (pk === "error" && Array.isArray(i.warn) && i.warn.far && i.warn.some((w) => /^(BC Parks|Parks Canada|Ontario Parks)/.test(w.src || ""))) warnHtml = `<p class="hk-note">The park this hike is in couldn't be checked, so these are notices from parks nearby: some may be about another park.</p>` + warnHtml;
@@ -1840,7 +1856,7 @@ out center tags qt;`;
       <h4>Park and pass</h4>${parkHtml}
       <h4>Closures and warnings</h4>${warnHtml}
       <div class="hk-row">
-        ${season && !season.part ? "" : `<button type="button" class="hk-pill go" data-hk="start">${svg(IC.play, 16)}Start hike</button>`}
+        ${(season && !season.part) || own.some((w) => w.all) ? "" : `<button type="button" class="hk-pill go" data-hk="start">${svg(IC.play, 16)}Start hike</button>`}
         <a class="hk-pill" href="${dirUrl(start)}" target="_blank" rel="noopener">${svg(IC.car, 16)}Drive to the start</a>
         <button type="button" class="hk-pill" data-hk="zoom">${svg(IC.zoom, 16)}Show all of it</button>
         ${web ? `<a class="hk-pill" href="${esc(web)}" target="_blank" rel="noopener">Website</a>` : ""}

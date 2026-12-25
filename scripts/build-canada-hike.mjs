@@ -4,13 +4,17 @@
 // on "Finding more hiking trails…" with only a few hikes drawn. Now every hiking trail in Canada is built each night
 // from the same Geofabrik extracts as the MTB data, and hike.js reads it first (Overpass only where no file loads).
 // Runs inside the nightly Canada job (.github/workflows/canada-data.yml):
-//   node scripts/build-canada-hike.mjs ingest <prov> <ways.geojsonseq> <relations.opl> <places.geojsonseq>   per province
+//   node scripts/build-canada-hike.mjs ingest <prov> <ways.geojsonseq> <relations.opl> <places.geojsonseq> [parks.geojsonseq]   per province
 //   node scripts/build-canada-hike.mjs finish                                                             once at the end
 // and writes out/ca/h/<chunk>.json for each map chunk (1° x 1.2°, as scripts/build-canada.mjs) that has hiking trails,
 // in hike.js's own format (as data/hike-<zone>.json and data/hike-places-<zone>.json together):
-//   { v: 1, builtAt, box, w: [{ id, t, e }], r: [{ id, n, t, m }], p: [[id, kind, lat, lon, name, extra]] }
+//   { v: 1, builtAt, box, pk: [[name, operator]], w: [{ id, t, e, k }], r: [{ id, n, t, m }], p: [[id, kind, lat, lon, name, extra]] }
 // where e is the trail's shape as an encoded polyline (Google's format, 5 decimals; about a quarter of the size of
 // [lat, lon] pairs, hike.js turns it back into g).
+// pk and k are the parks each trail is in, as in data/hike-<zone>.json (Hiking report N17, 2026-12-25: outside the home
+// zones a hike's card waited on the live map server for its park, so the park's closures and notices were often matched
+// by distance only, or not at all): k is the indexes in pk of the parks the trail's middle point is in, the smallest park
+// first ([] = in none on the map; no k = that province's parks couldn't be read, and the card asks live).
 // plus out/ca/h/index.json ({ v: 1, builtAt, chunks: [...] }). A trail crossing a chunk edge is in both chunks. Trails
 // and places inside the home zones are left out (data/hike-<zone>.json has them).
 // Which trails and places: the same rules as scripts/build-hike.mjs (TRAIL_TRACK, keepWay, placeKind, near a trail).
@@ -20,11 +24,13 @@
 import { writeFileSync, readFileSync, mkdirSync, readdirSync, createReadStream, appendFileSync, rmSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 // Places taken off the app by hand (hidden-places.js: Tom's Hut) are left out of the data too.
 const hiddenPlace = createRequire(import.meta.url)("../hidden-places.js");
 
 const root = new URL("../", import.meta.url);
-const OUT = new URL("out/ca/h/", root), PART = new URL("out/hike/", root);
+const BASE = process.env.HIKE_OUT ? pathToFileURL(process.env.HIKE_OUT + "/") : new URL("out/", root);   // HIKE_OUT: the phone test builds a small file of its own
+const OUT = new URL("ca/h/", BASE), PART = new URL("hike/", BASE);
 const log = (...a) => console.log(...a);
 const round = (n) => Math.round(n * 1e5) / 1e5;
 const html = readFileSync(new URL("index.html", root), "utf8");
@@ -124,8 +130,56 @@ async function* jsonLines(file) {
   }
 }
 
+// ---------- parks ----------
+// The same parks as scripts/build-hike.mjs (national parks, protected areas, nature reserves, and parks with an
+// operator), from osmium's whole areas: an outline that doesn't close in the province's extract isn't in the file, so a
+// broken border never puts a trail in the wrong park.
+const parkWanted = (t) => !!t.name && (/^(national_park|protected_area)$/.test(t.boundary || "") || t.leisure === "nature_reserve" || (t.leisure === "park" && !!t.operator));
+const GRID = 0.25;   // degrees: each park is listed in the squares its box touches, so a trail is tested against a few parks only
+async function readParks(file) {
+  const grid = new Map(), add = (y, x, p) => { const k = `${y},${x}`; (grid.get(k) || grid.set(k, []).get(k)).push(p); };
+  let n = 0;
+  for await (const f of jsonLines(file)) {
+    const t = f.properties || {}, geo = f.geometry;
+    if (!parkWanted(t) || !geo || !/Polygon$/.test(geo.type)) continue;
+    // Outer borders and holes alike: a point is inside when a line from it crosses them an odd number of times.
+    const polys = geo.type === "Polygon" ? [geo.coordinates] : geo.coordinates;
+    const rings = polys.flat().map((r) => Float64Array.from(r.flatMap((c) => [c[1], c[0]])));
+    // Its size (outer borders less the holes), in square degrees: enough to put the smaller park first.
+    const size = polys.reduce((sum, rs) => sum + rs.reduce((a, r, i) => a + (i ? -1 : 1) * Math.abs(r.reduce((x, c, k) => (k ? x + r[k - 1][0] * c[1] - c[0] * r[k - 1][1] : 0), 0) / 2), 0), 0);
+    let s = 90, w = 180, no = -90, e = -180;
+    for (const r of rings) for (let i = 0; i < r.length; i += 2) { s = Math.min(s, r[i]); no = Math.max(no, r[i]); w = Math.min(w, r[i + 1]); e = Math.max(e, r[i + 1]); }
+    const p = { name: String(t.name).slice(0, 200), op: String(t.operator || "").slice(0, 200), box: [s, w, no, e], size, rings };
+    for (let y = Math.floor(s / GRID); y <= Math.floor(no / GRID); y++) for (let x = Math.floor(w / GRID); x <= Math.floor(e / GRID); x++) add(y, x, p);
+    n++;
+  }
+  return { n, at: (lat, lon) => (grid.get(`${Math.floor(lat / GRID)},${Math.floor(lon / GRID)}`) || []).filter((p) => inPark(p, lat, lon)).sort((a, b) => a.size - b.size) };
+}
+// The point halfway along a trail: a straight one is only its two ends once thinned.
+function halfway(g) {
+  const len = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(a[0] * Math.PI / 180));
+  let left = g.reduce((s, p, i) => (i ? s + len(g[i - 1], p) : 0), 0) / 2;
+  for (let i = 1; i < g.length; i++) {
+    const d = len(g[i - 1], g[i]);
+    if (d >= left && d) { const t = left / d; return [g[i - 1][0] + t * (g[i][0] - g[i - 1][0]), g[i - 1][1] + t * (g[i][1] - g[i - 1][1])]; }
+    left -= d;
+  }
+  return g[0];
+}
+function inPark(p, lat, lon) {
+  if (lat < p.box[0] || lat > p.box[2] || lon < p.box[1] || lon > p.box[3]) return false;
+  let inside = false;
+  for (const r of p.rings) for (let i = 2; i < r.length; i += 2) {
+    const y1 = r[i - 2], x1 = r[i - 1], y2 = r[i], x2 = r[i + 1];
+    if ((y1 > lat) !== (y2 > lat) && lon < x1 + ((lat - y1) * (x2 - x1)) / (y2 - y1)) inside = !inside;
+  }
+  return inside;
+}
+
 // ---------- ingest: one province -> out/hike/<prov>.ways (one way per line), <prov>.json (routes, places) ----------
-async function ingest(prov, waysFile, relsFile, placesFile) {
+async function ingest(prov, waysFile, relsFile, placesFile, parksFile) {
+  let parks = null;
+  if (parksFile) try { parks = await readParks(parksFile); if (!parks.n) parks = null; } catch (e) { log(`::warning::${prov}: parks not read (${e.message}), the cards there ask live`); }
   const rels = new Map();
   for await (const line of createInterface({ input: createReadStream(relsFile) })) {
     if (!line.startsWith("r")) continue;
@@ -137,6 +191,7 @@ async function ingest(prov, waysFile, relsFile, placesFile) {
   const waysOut = new URL(`${prov}.ways`, PART);
   rmSync(waysOut, { force: true });
   const lines = [], kept = new Set();
+  let parked = 0;
   for await (const f of jsonLines(waysFile)) {
     const p = f.properties || {};
     if (p["@type"] !== "way" || !f.geometry || f.geometry.type !== "LineString") continue;
@@ -149,7 +204,9 @@ async function ingest(prov, waysFile, relsFile, placesFile) {
     const mid = g[g.length >> 1];
     if (inZones(mid[0], mid[1])) continue;
     const t = {}; KEEP.forEach((k) => { if (all[k] != null) t[k] = String(all[k]).slice(0, 300); });
-    lines.push(JSON.stringify({ id, t, g }));
+    const k = parks ? [...new Map(parks.at(...halfway(g)).map((p) => [`${p.name}|${p.op}`, [p.name, p.op]])).values()] : undefined;
+    if (k && k.length) parked++;
+    lines.push(JSON.stringify({ id, t, g, k }));
     kept.add(id);
     if (lines.length >= 20000) { appendFileSync(waysOut, lines.join("\n") + "\n"); lines.length = 0; }
   }
@@ -172,7 +229,7 @@ async function ingest(prov, waysFile, relsFile, placesFile) {
     p.push([id, k, round(lat), round(lon), t.name ? String(t.name) : "", x]);
   }
   writeFileSync(new URL(`${prov}.json`, PART), JSON.stringify({ r, p }));
-  log(`${prov}: ${kept.size} hiking trail ways, ${r.length} hiking routes, ${p.length} places`);
+  log(`${prov}: ${kept.size} hiking trail ways, ${r.length} hiking routes, ${p.length} places, ${parks ? `${parked} trails in one of ${parks.n} parks` : "no parks read"}`);
 }
 
 // ---------- finish: every province into chunks ----------
@@ -215,7 +272,10 @@ async function finish() {
   let bytes = 0;
   for (const [id, c] of chunks) {
     if (!c.w.length) continue;
-    const s = JSON.stringify({ v: 1, builtAt, box: chunkBox(id), w: c.w.map((w) => ({ id: w.id, t: w.t, e: encode(w.g) })), r: [...c.r.values()], p: c.p });
+    // Each park once per file, the trails pointing to it by its place in the list.
+    const seen = new Map(), pk = [], num = ([n, op]) => { const key = `${n}|${op}`; if (!seen.has(key)) { seen.set(key, pk.length); pk.push([n, op]); } return seen.get(key); };
+    const w = c.w.map((x) => ({ id: x.id, t: x.t, e: encode(x.g), k: x.k && x.k.map(num) }));
+    const s = JSON.stringify({ v: 1, builtAt, box: chunkBox(id), pk, w, r: [...c.r.values()], p: c.p });
     writeFileSync(new URL(`${id}.json`, OUT), s);
     bytes += s.length;
   }
@@ -227,4 +287,4 @@ async function finish() {
 const [cmd, ...args] = process.argv.slice(2);
 if (cmd === "ingest") await ingest(...args);
 else if (cmd === "finish") await finish();
-else throw new Error("Use: ingest <prov> <ways.geojsonseq> <relations.opl> <places.geojsonseq> | finish");
+else throw new Error("Use: ingest <prov> <ways.geojsonseq> <relations.opl> <places.geojsonseq> [parks.geojsonseq] | finish");

@@ -163,6 +163,10 @@ const PC = {
   "La Mauricie National Park": ["qc/mauricie", "securite-safety/bulletins", 46.73, -72.97], "Fundy National Park": ["nb/fundy", "securite-safety/bulletins", 45.60, -65.03],
   "Kouchibouguac National Park": ["nb/kouchibouguac", "bulletin", 46.81, -64.97], "Cape Breton Highlands National Park": ["ns/cbreton", "bulletins", 46.73, -60.65],
   "Kejimkujik National Park": ["ns/kejimkujik", "securite-safety/bulletins", 44.38, -65.22], "Gros Morne National Park": ["nl/grosmorne", "bulletins", 49.59, -57.80],
+  // 2026-12-25, with the parks saved for every trail in Canada (Hiking report N17).
+  "Prince Edward Island National Park": ["pe/pei-ipe", "bulletins", 46.42, -63.08], "Forillon National Park": ["qc/forillon", "securite-safety/bulletins-important", 48.90, -64.35],
+  "Mingan Archipelago National Park Reserve": ["qc/mingan", "securite-safety/bulletins", 50.22, -63.60], "Wood Buffalo National Park": ["nt/woodbuffalo", "securite_safety/bulletins", 59.55, -112.25],
+  "Nahanni National Park Reserve": ["nt/nahanni", "securite-safety/bulletins", 61.55, -125.60], "Gwaii Haanas National Park Reserve": ["bc/gwaiihaanas", "bulletins", 52.35, -131.45],
 };
 const PC_KEEP = /closure|closed|warning|bear|wildlife|cougar|wolf|bicycl|bike|cycling|trail|hazard|washout|flood|fire/i;
 const PC_SKIP = /campground|camping|paddl|angling|fishing|watercraft|scuba|cannabis|smok|vaping|alcohol|generator|quiet hours|firearm|base jump|paraglid|hang glid|horse|equine|equestrian|e-bikes|electric bicycles|no stopping|drone|swimming|motor vehicles is restricted/i;

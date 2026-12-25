@@ -1,0 +1,107 @@
+// Park closures across Canada (Hiking report N17, 2026-12-25): outside the 31 home zones the hiking trails carried no
+// saved parks, so a hike's card there waited on the live map server for its park, and with no answer it listed the
+// notices of whatever parks were near (Lake Agnes got Yoho's and none of Banff's), or none at all.
+// Called by scripts/hikehunt7/check.mjs with the phone test's helpers: parkClosuresCheck({ phone, step, SITE, wait }).
+// A made-up province goes through the real nightly script (scripts/build-canada-hike.mjs), and the page reads what it
+// wrote, so the two can't drift apart. The live park lookup is cut off in the phone test, as with no signal.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SCRIPT = fileURLToPath(new URL("../build-canada-hike.mjs", import.meta.url));
+const LAT = 47.5, LON = -84.6;   // Ontario, outside every home zone
+const line = (dy, dx) => Array.from({ length: 30 }, (_, i) => [+(LON + dx + i * 0.0004 + (i % 2) * 0.0002).toFixed(5), +(LAT + dy + i * 0.0005).toFixed(5)]);
+const box = (dy, dx, h, w) => [[LON + dx, LAT + dy], [LON + dx + w, LAT + dy], [LON + dx + w, LAT + dy + h], [LON + dx, LAT + dy + h], [LON + dx, LAT + dy]];
+const way = (id, name, g) => ({ type: "Feature", properties: { "@type": "way", "@id": id, highway: "path", name, sac_scale: "hiking" }, geometry: { type: "LineString", coordinates: g } });
+const area = (id, t, polys) => ({ type: "Feature", properties: { "@type": "relation", "@id": id, ...t }, geometry: { type: "MultiPolygon", coordinates: polys } });
+const WAYS = [way(9300001, "Closedpine Trail", line(0, 0)), way(9300002, "Birchbark Trail", line(0.05, 0)), way(9300003, "Sentier du Harfang", line(0, 0.1)), way(9300004, "Holelake Trail", line(0.1, 0)),
+  way(9300005, "Burntpark Trail", line(0, -0.1))];
+const PARKS = [
+  // A park in two pieces with a hole (the hole holds the Holelake Trail).
+  area(1, { boundary: "protected_area", name: "Test Pines Provincial Park", operator: "Ontario Parks" }, [[box(-0.02, -0.02, 0.2, 0.07), box(0.08, -0.01, 0.05, 0.05)], [box(-0.4, -0.02, 0.05, 0.05)]]),
+  area(2, { boundary: "protected_area", name: "Test Pines Reserve Zone" }, [[box(-0.03, -0.03, 0.25, 0.09)]]),   // larger, around it: listed after
+  area(3, { boundary: "national_park", name: "Parc national du Harfang", operator: "Sépaq" }, [[box(-0.02, 0.08, 0.06, 0.06)]]),
+  area(4, { leisure: "park", name: "Unrun Green" }, [[box(-0.02, -0.02, 0.2, 0.07)]]),   // no operator: not asked for live either
+  area(5, { boundary: "protected_area", name: "Test Burnt Park", operator: "BC Parks" }, [[box(-0.02, -0.12, 0.06, 0.06)]]),
+];
+const day = "2026-12-20T12:00:00Z";
+// The parks' own middles are far away (as Algonquin's is from most of its trails): only the park's name can match.
+const CLOSURES = { v: 1, builtAt: day, bcAt: day, onAt: day, pcAt: day, ab: [], pc: [],
+  on: [{ park: "Test Pines Provincial Park", c: [46, -80], title: "Please be advised that the Closedpine Trail is closed to the public for the season.", closed: true, url: "https://www.ontarioparks.ca/alerts" }],
+  bc: [{ id: 1, title: "Park closed due to wildfire", type: "Wildfire", date: "2026-11-02", parks: [{ name: "Test Burnt Park", url: "https://bcparks.ca/", c: [52, -121] }] }] };
+
+export function buildChunks(withParks = true) {
+  const dir = mkdtempSync(join(tmpdir(), "park-closures-")), put = (n, l) => { const f = join(dir, n); writeFileSync(f, l.map((x) => JSON.stringify(x)).join("\n")); return f; };
+  try {
+    const run = (...a) => execFileSync(process.execPath, [SCRIPT, ...a], { env: { ...process.env, HIKE_OUT: dir }, encoding: "utf8" });
+    run("ingest", "zz", put("w", WAYS), put("r", []), put("p", []), ...(withParks ? [put("k", PARKS)] : []));
+    run("finish");
+    const read = (f) => JSON.parse(readFileSync(join(dir, "ca/h", f), "utf8")), index = read("index.json");
+    return { index, files: Object.fromEntries(index.chunks.map((c) => [c, read(c + ".json")])) };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+export async function parkClosuresCheck({ phone, step, SITE, wait }) {
+  const p = await phone(), { page } = p;
+  const json = (r, body) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+  try {
+    let built = null;
+    await step(p, "hikehunt7", "Park closures: the nightly Canada file says which park each trail is in", async () => {
+      built = buildChunks();
+      const f = Object.values(built.files)[0], of = (id) => { const w = f.w.find((x) => x.id === id); return w && w.k ? w.k.map((i) => f.pk[i][0]).join(", ") : "(nothing saved)"; };
+      const want = { 9300001: "Test Pines Provincial Park, Test Pines Reserve Zone", 9300003: "Parc national du Harfang", 9300004: "Test Pines Reserve Zone", 9300005: "Test Burnt Park" };
+      const bad = Object.entries(want).filter(([id, w]) => of(+id) !== w).map(([id, w]) => `trail ${id} is in "${of(+id)}", not "${w}"`);
+      const none = Object.values(buildChunks(false).files)[0];
+      if (none.w.some((w) => w.k)) bad.push("with no park outlines the trails read as in no park");
+      if (bad.length) throw new Error(bad.join("; "));
+    }, 100);
+    await page.route("**/ca/h/*.json*", (r) => { const id = decodeURIComponent(new URL(r.request().url()).pathname).split("/").pop().replace(".json", ""); return id === "index" ? json(r, built.index) : built.files[id] ? json(r, built.files[id]) : r.fulfill({ status: 404, body: "" }); });
+    await page.route("**/data/closures.json*", (r) => json(r, CLOSURES));
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.evaluate(() => { const el = document.getElementById("sport"); el.value = "hike"; el.dispatchEvent(new Event("change")); });
+    await page.waitForFunction(() => document.body.classList.contains("sport-hike") && window.tfHike && window.tfHike.trip, null, { timeout: 20_000 });
+    await page.evaluate((c) => { window.tfLeaflet.setView(c, 13); }, [LAT + 0.01, LON]);
+    const at = (dy, dx) => [LAT + dy + 0.007, LON + dx + 0.006];
+    // Opens the hike nearest a spot and gives its card's text in order, once its notices are in.
+    const card = async (ll) => {
+      await page.waitForFunction((c) => window.tfHike.hikesNear(c, 400).length > 0, ll, { timeout: 20_000 });
+      await page.evaluate((c) => window.tfHike.open(window.tfHike.hikesNear(c, 400)[0].id), ll);
+      await page.waitForFunction(() => { const t = (document.getElementById("hkHike") || {}).textContent || ""; return /Closures and warnings/.test(t) && !/Checking closures/.test(t); }, null, { timeout: 15_000 });
+      return page.evaluate(() => { const el = document.getElementById("hkHike"), lead = el.querySelector('[role="note"]');
+        const h4 = [...el.querySelectorAll("h4")].find((x) => x.textContent.trim() === "Closures and warnings"), list = [];
+        for (let n = h4.nextElementSibling; n && !n.classList.contains("hk-row"); n = n.nextElementSibling) list.push(n.textContent);
+        return { text: el.textContent.replace(/\s+/g, " "), lead: lead ? lead.textContent.replace(/\s+/g, " ") : "", list: list.join(" ").replace(/\s+/g, " "), start: !!el.querySelector('[data-hk="start"]') }; });
+    };
+    await step(p, "hikehunt7", "Park closures: a trail its park lists as closed says so first, with the source and date, and has no Start hike", async () => {
+      const c = await card(at(0, 0)), bad = [];
+      if (!/Closedpine Trail is closed/.test(c.lead)) bad.push(`the card starts with "${c.lead || "no closure"}"`);
+      if (!/Ontario Parks/.test(c.lead) || !/list read Dec 20, 2026/.test(c.lead)) bad.push("the closure has no source or date");
+      if (c.start) bad.push("the card still has Start hike");
+      if (!/Test Pines Provincial Park/.test(c.text) || !/Ontario Parks permit/.test(c.text)) bad.push("the card doesn't name the park and its permit");
+      if (/Closedpine Trail is closed/.test(c.list)) bad.push("the closure shows twice");
+      if (!/No other closures/.test(c.list)) bad.push(`under Closures and warnings: "${c.list}"`);
+      if (bad.length) throw new Error(bad.join("; "));
+    }, 800);
+    await step(p, "hikehunt7", "Park closures: another trail in that park lists the notice and keeps Start hike", async () => {
+      const c = await card(at(0.05, 0));
+      if (c.lead) throw new Error(`another trail's closure leads the card: "${c.lead}"`);
+      if (!/Closedpine Trail is closed/.test(c.list)) throw new Error(`its park's notice isn't listed: "${c.list}"`);
+      if (!c.start) throw new Error("Start hike is gone");
+    }, 800);
+    await step(p, "hikehunt7", "Park closures: a hike in a park that is closed whole says so first and has no Start hike", async () => {
+      const c = await card(at(0, -0.1));
+      if (!/Park closed due to wildfire/.test(c.lead) || !/BC Parks, posted Nov 2, 2026/.test(c.lead)) throw new Error(`the card starts with "${c.lead || "no closure"}"`);
+      if (c.start) throw new Error("the card still has Start hike");
+    }, 800);
+    await step(p, "hikehunt7", "Park closures: a park whose notices the app doesn't read says so", async () => {
+      const c = await card(at(0, 0.1));
+      if (!/Sépaq access fee/.test(c.text)) throw new Error("the card doesn't name the park's fee");
+      if (!/own notices aren't in the lists the app reads/.test(c.list)) throw new Error(`under Closures and warnings: "${c.list}"`);
+    }, 800);
+  } finally { await p.ctx.close().catch(() => {}); }
+}

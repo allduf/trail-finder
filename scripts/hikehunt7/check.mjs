@@ -181,4 +181,7 @@ export async function hikeHunt7Check(h) {
       if (/\b(Easy|Moderate|Hard|Expert|Not graded)\b/.test(t) || !/Difficile/.test(t)) throw new Error(`a hike's line in the list reads "${t}"`);
     }, 800);
   } finally { await f.ctx.close().catch(() => {}); }
+
+  // Park closures across Canada (2026-12-25): outside the home zones, from the nightly Canada files.
+  await (await import("../parkclosures/check.mjs")).parkClosuresCheck({ phone, step, SITE, wait });
 }
