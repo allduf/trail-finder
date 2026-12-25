@@ -348,11 +348,15 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const areas = window.tfSki && window.tfSki.avyAreas ? await window.tfSki.avyAreas().catch(() => null) : null;
       const d = areas ? { areas } : await fetch("data/avalanche.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null));
       if (!d || !d.areas) throw null;
-      const today = new Date().toLocaleDateString("en-CA"), now = [], seen = new Set();
+      const now = [], seen = new Set();
+      const dayOf = (f) => (TT.today ? TT.today(f) : new Date().toLocaleDateString("en-CA"));   // today where the area is
       const live = (f) => f && f.days && !(f.validUntil && new Date(f.validUntil) < new Date());
       const justEnded = (f) => !!(f && f.validUntil && Date.now() - Date.parse(f.validUntil) < 48 * 3600e3);   // ran out under 2 days ago
-      const soon = (f) => f.days.filter((x) => x.date >= today).slice(0, 2);   // today and tomorrow
-      const dayWord = (x) => (x.date === today ? "today" : x.label || x.date);
+      const soon = (f) => { const d = dayOf(f); return f.days.filter((x) => x.date >= d).slice(0, 2); };   // today and tomorrow
+      const dayWord = (x, f) => (x.date === dayOf(f) ? "today" : x.label || x.date);
+      // Nothing to compare yet: the bulletin ran out and the next isn't read, or (Japan, one a day) it is yesterday's
+      // until the morning's comes. Its state is kept, so the same level doesn't ring "up" again (audit 2026-12-25).
+      const waiting = (f) => justEnded(f) && (!live(f) || !soon(f).length);
       const mark = (key, lv) => { seen.add(key); const was = avyState[key]; if (!was || lv > was.lv) avyState[key] = { lv, r: 0 }; else was.lv = lv; };
       const zones = pickedZones(prefs());
       for (const a of d.areas) {
@@ -360,7 +364,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         if (!zones.some((z) => z.box[0] <= b[2] && z.box[2] >= b[0] && z.box[1] <= b[3] && z.box[3] >= b[1])) continue;
         // A bulletin just past its end, the next not read yet: its alert state is kept, so the same level doesn't ring
         // "up" again when the new one comes (2026-12-11 audit).
-        if (!live(f)) { if (avyState["v:" + a.id] && justEnded(f)) seen.add("v:" + a.id); continue; }
+        if (!live(f) || waiting(f)) { if (avyState["v:" + a.id] && waiting(f)) seen.add("v:" + a.id); continue; }
         let best = null;
         for (const x of soon(f)) { const r = Math.max(x.alp || 0, x.tln || 0, x.btl || 0); if (!best || r > best.r) best = { r, x }; }
         const key = "v:" + a.id;
@@ -369,11 +373,11 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         // The bands with that rating, named ("Alpine and treeline, in your regions"): Avalanche Canada rates each band
         // on its own, and the others can be lower or have none.
         const at = BANDS.filter(([k]) => best.x[k] === best.r).map(([, n]) => n), where = at.length === 3 ? "all bands" : at.join(" and ");
-        now.push({ key, name: f.title || a.name, lv: best.r, color: DANGER_C[best.r], label: `${DANGER[best.r]} ${dayWord(best.x)}`, why: where ? `${where[0].toUpperCase()}${where.slice(1)}, in your regions` : "In your regions", c: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] });
+        now.push({ key, name: f.title || a.name, lv: best.r, color: DANGER_C[best.r], label: `${DANGER[best.r]} ${dayWord(best.x, f)}`, why: where ? `${where[0].toUpperCase()}${where.slice(1)}, in your regions` : "In your regions", c: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] });
       }
       for (const t of skiWatch()) {
         const a = t.c && TT.areaAt(d.areas, t.c[0], t.c[1]), f = a && a.forecast, key = "t:" + t.k;
-        if (!live(f)) { if (avyState[key] && justEnded(f)) seen.add(key); continue; }
+        if (!live(f) || waiting(f)) { if (avyState[key] && waiting(f)) seen.add(key); continue; }
         let best = null;
         // A band of the tour with no rating that day (Early season, No rating) can't lower its light, so the rated bands'
         // light still rings (alex 2026-11-27). The tour's card shows no light then: the alert shows the rating instead,
@@ -385,8 +389,8 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         const none = gaps.map((b) => `${bandN(b)}: ${TT.noWord ? TT.noWord(best.x, b) : "No rating"}`).join(", ").replace(/^./, (c) => c.toUpperCase());
         // With a band unrated, the tour's own rating (dg0), never another band's.
         const own = best.dg0 || dg;
-        now.push(gaps.length ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[own.r], label: `${DANGER[own.r]} ${inBand(own.band)} ${dayWord(best.x)}`, why: `Tour you watch · ${none}${dg.lifted ? ` · Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)}` : ""}`, c: t.c }
-          : { key, name: t.n, k: t.k, lv: best.l, color: L.color, label: `${L.label} ${dayWord(best.x)}`, why: `Tour you watch · ${dg.lifted ? `Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)} (this tour: ${DANGER[best.dg0.r]} ${inBand(best.dg0.band)})` : `${DANGER[dg.r]} ${inBand(dg.band)}`}`, c: t.c });
+        now.push(gaps.length ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[own.r], label: `${DANGER[own.r]} ${inBand(own.band)} ${dayWord(best.x, f)}`, why: `Tour you watch · ${none}${dg.lifted ? ` · Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)}` : ""}`, c: t.c }
+          : { key, name: t.n, k: t.k, lv: best.l, color: L.color, label: `${L.label} ${dayWord(best.x, f)}`, why: `Tour you watch · ${dg.lifted ? `Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)} (this tour: ${DANGER[best.dg0.r]} ${inBand(best.dg0.band)})` : `${DANGER[dg.r]} ${inBand(dg.band)}`}`, c: t.c });
       }
       Object.keys(avyState).forEach((k) => { if (!seen.has(k)) delete avyState[k]; });
       putAvy();

@@ -205,6 +205,13 @@ window.tfDragSort = (root, o) => {
   // A problem's aspects in one elevation band: from its own pairs when the bulletin gave them apart (p.ae, acPairs),
   // else every aspect it lists (Skiing bug hunt 2026-12-10, C6: cards go by the same pairs as the stripes).
   const probAsp = (p, b) => (p.ae ? p.ae.filter((x) => x.endsWith("_" + b)).map((x) => x.split("_")[0]) : (p.elevations || []).includes(b) ? p.aspects || [] : []);
+  // Where a problem is, in words: aspects then bands, each band's own aspects when the bulletin gave them apart (audit
+  // 2026-12-25: "N NE E SE S SW W NW · Alpine, Treeline, Below treeline" beside a rose with pairs left out).
+  const probWhere = (p) => {
+    const by = new Map();
+    for (const [b, n] of BANDS) { if (!(p.elevations || []).includes(b)) continue; const a = probAsp(p, b).slice().sort((x, y) => ASPECTS.indexOf(x) - ASPECTS.indexOf(y)).map(aspUp).join(" "); if (a) by.set(a, (by.get(a) || []).concat(n)); }
+    return [...by].map(([a, ns]) => `<span>${esc(a)}</span> · <span>${esc(ns.join(", "))}</span>`).join("; ");
+  };
   const allWays = (f) => BANDS.filter(([b]) => new Set((f.problems || []).flatMap((p) => (p.ae ? p.ae.filter((x) => x.endsWith("_" + b)).map((x) => x.split("_")[0]) : (p.elevations || []).includes(b) ? p.aspects || [] : []))).size >= 8).map(([, n]) => n);
   // Avalanche Canada's likelihood codes ("veryLikely_likely") in words, lower end first: "likely to very likely".
   const LIKELY = ["unlikely", "possible", "likely", "veryLikely", "certain"];
@@ -240,7 +247,7 @@ window.tfDragSort = (root, o) => {
   // phone test round 5, 2026-12-18, This spot with a Storm slab and a Persistent slab both size 3).
   const probNotes = (p, seen) => [probWhat(p), sizeWhat(p)].filter((x) => x && (!seen || (!seen.has(x) && seen.add(x)))).map((x) => `<p class="sk-note">${esc(x)}</p>`).join("");
   // Avalanche Canada's own travel and terrain advice and the forecaster's confidence, quoted as they wrote them.
-  const adviceHtml = (f) => `${(f.advice || []).length ? `<h5>${/^jan-/.test(f.id || "") ? "What the Japan Avalanche Network says" : "What Avalanche Canada says to do"}</h5><ul class="av-adv">${f.advice.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${f.confidence ? `<p class="sk-note"><span>Forecaster confidence</span>: <b>${esc(f.confidence)}</b></p>` : ""}`;
+  const adviceHtml = (f) => `${(f.advice || []).length ? `<h5>${/^jan-/.test(f.id || "") ? "What the Japan Avalanche Network says" : `What ${esc(avyOwner(f))} says to do`}</h5><ul class="av-adv">${f.advice.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${f.confidence ? `<p class="sk-note"><span>Forecaster confidence</span>: <b>${esc(f.confidence)}</b></p>` : ""}`;
   const bandsFor = (area) => T.bandsFor(area.name);   // where treeline and alpine start, roughly (ski-terrain.js)
   // Who forecasts avalanches at a spot. Japan (Skiing only; alex 2026-10-30, a winter trip to Hakuba and Hokkaido): the
   // Japan Avalanche Network's bulletins, read into data/avalanche.json as "jan-" areas by scripts/japan-avalanche.mjs.
@@ -263,13 +270,17 @@ window.tfDragSort = (root, o) => {
   const isJan = (f, lat, lon) => (f ? /^jan-/.test(f.id || "") : lat != null && inJapan(lat, lon));
   // When a bulletin was issued, in the app's language (Skiing bug hunt 2026-12-17, N4/N5).
   const issuedAt = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/:00(?=\s?[ap])| h 00$/i, (m) => (m.trim() === "h 00" ? " h" : "")); };
-  const avyWho = (f, lat, lon) => (isJan(f, lat, lon) ? "the Japan Avalanche Network" : "Avalanche Canada");
-  // The bulletin's own issuer on its issue line and the key (Parks Canada, Avalanche Québec... not always Avalanche Canada).
+  // The bulletin's own issuer (Parks Canada, Avalanche Québec, Kananaskis... not always Avalanche Canada).
   const avyOwner = (f, lat, lon) => (isJan(f, lat, lon) ? "the Japan Avalanche Network" : (f && f.owner) || "Avalanche Canada");
-  const avyWhose = (f, lat, lon) => (isJan(f, lat, lon) ? "the Japan Avalanche Network's" : "Avalanche Canada's");
+  // Every card names that issuer (audit 2026-12-25: This spot in the Chic-Chocs said "Avalanche Canada's rating").
+  const avyWho = avyOwner, avyWhose = (f, lat, lon) => `${avyOwner(f, lat, lon)}'s`;
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  // Today where a bulletin's area is, not the phone's own date (ski-terrain.js today(), audit 2026-12-25).
+  const fcDay = (f) => (T.today ? T.today(f) : localDay());
+  // Who issued a bulletin and when, on the cards that show its ratings (every condition says its source and age).
+  const issuedHtml = (f) => (f && f.issued && issuedAt(f.issued) ? `<span>Issued</span> <span>${esc(issuedAt(f.issued))}</span> <span>by ${esc(avyOwner(f))}.</span>` : f ? `<span>From ${esc(avyOwner(f))}.</span>` : "");
   // A Japan Avalanche Network bulletin whose one day (its Japan date) is before today's: kept as their latest (trimDays).
-  const janPast = (f) => !!f && /^jan-/.test(f.id || "") && f.days?.length === 1 && !!f.days[0].date && f.days[0].date < localDay();
+  const janPast = (f) => !!f && /^jan-/.test(f.id || "") && f.days?.length === 1 && !!f.days[0].date && f.days[0].date < fcDay(f);
   // A local avalanche report on the area (Niseko Avalanche Info, scripts/niseko-avalanche.mjs: no danger rating, text
   // only), for a spot inside its own ring: its English text as written, with its number, date and link. Over 30 hours old
   // it says a newer one may be out; the data job drops it after 4 days.
@@ -1894,8 +1905,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // The light's day, named when it isn't today ("Fri:"): the list's lights go by the day shown on the map (a day picked on
   // the avalanche card, an evening bulletin already on tomorrow) while the card's Conditions go by today's date, and
   // nothing said which day a light was for (Skiing bug hunt 2026-12-10, B3). In the page's language; nothing for today.
-  const lightDay = (d) => (d && d.date && d.date !== localDay() && /^\d{4}-\d\d-\d\d$/.test(d.date) ? `<span>${esc(whenFmt(d.date + "T12:00", { weekday: "short" }))}:</span> ` : "");
-  const lightPill = (l, d) => { const x = T.LIGHTS[l]; return `<span class="sk-light" style="--c:${x.color}"><i aria-hidden="true"></i>${lightDay(d)}<span>${x.label}</span></span>`; };
+  const lightDay = (d, f) => (d && d.date && d.date !== fcDay(f) && /^\d{4}-\d\d-\d\d$/.test(d.date) ? `<span>${esc(whenFmt(d.date + "T12:00", { weekday: "short" }))}:</span> ` : "");
+  const lightPill = (l, d, f) => { const x = T.LIGHTS[l]; return `<span class="sk-light" style="--c:${x.color}"><i aria-hidden="true"></i>${lightDay(d, f)}<span>${x.label}</span></span>`; };
   // An estimated class says so on the pill itself, not only in a tooltip phones never show (Skiing review 2026-12-01).
   const classPill = (c, title) => { const x = T.CLASSES[c];
     if (!x) return `<span class="sk-ates" style="--c:#868e96" title="${esc(SHORT_WHY)}">Not estimated</span>`;   // a short line (class 0)
@@ -2391,14 +2402,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         const onAsp = [...new Set(bHit.flatMap((b) => probAsp(p, b)))];
         const aHit = info && info.faces.length ? onAsp.filter((a) => info.faces.includes(a)) : [];
         const names = (bs) => bs.map((b) => BANDS.find((x) => x[0] === b)[1].toLowerCase()).join(", ");
-        const where = !bandsOn ? (p.ae ? p.elevations.filter((b) => probAsp(p, b).length).map((b) => `${esc(probAsp(p, b).map((s) => s.toUpperCase()).join(" "))} · ${names([b])}`).join("; ") : `${esc(p.aspects.map((s) => s.toUpperCase()).join(" "))} · ${names(p.elevations)}`)
+        const where = !bandsOn ? probWhere(p)
           : !bHit.length ? `not in the bands this route goes through (${names(p.elevations)})`
           : `on this route: ${names(bHit)}${aHit.length ? `, on its ${aHit.map(aspUp).join(", ")} slopes` : info.faces.length ? `, but its steep slopes face other ways (problem on ${onAsp.map(aspUp).join(" ")})` : ""}`;
         return `<div class="av-prob${bandsOn && !bHit.length ? " off" : ""}">${rose(p)}<div><b>${esc(p.type)}</b><p>${where}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p></div></div>`;
       }).join("");
       const sum = f.summaries?.["avalanche-summary"] || f.summaries?.["avalanche summary"];
       if (sum) html += `<h5>Recent avalanches (forecaster)</h5><p class="sk-pre">${esc(sum.slice(0, 900))}${sum.length > 900 ? "…" : ""}</p>`;
-      html += `${janNote(f)}<p><a href="${esc(f.url || site.url)}" target="_blank" rel="noopener">Full ${/^jan-/.test(f.id || "") ? "bulletin" : "forecast"} on ${site.host}</a></p>`;
+      html += `${janNote(f)}${example ? "" : `<p class="sk-note">${issuedHtml(f)}</p>`}<p><a href="${esc(f.url || site.url)}" target="_blank" rel="noopener">Full ${/^jan-/.test(f.id || "") ? "bulletin" : "forecast"} on ${site.host}</a></p>`;
     }
     if (at) html += localHtml(area, at[0], at[1]);
     html += minHtml(info ? info.pts : [{ lat: pt[0], lon: pt[1] }]);
@@ -3080,7 +3091,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ...gaps.map((b) => `<span>${esc(BANDS.find((x) => x[0] === b)[1])}</span>: <span>${esc(noWord(dg.d, b))}</span>`),
         !cls ? `<span>Terrain class not estimated (${IMP() ? "under 0.62 mi" : "under 1 km"})</span> · <span>no trip planner light</span>` : L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span> · <span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"}` : `<span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"}${nt ? "" : " · <span>no trip planner light</span>"}`,
         ...(cd && cd.lifted ? [{ m: `<span>Light from the day's highest:</span> <span>${esc(DANGER[cd.r].label.replace(/^\d /, ""))} ${inBand(cd.band)}</span>` }] : []),
-        probs.length ? `⚠ ${esc([...new Set(probs)].slice(0, 3).join(", "))}` : { m: `${cap(avyWho(dg.area.forecast))} lists no problems for its bands` },
+        probs.length ? `⚠ ${[...new Set(probs)].slice(0, 3).map((x) => `<span>${esc(x)}</span>`).join(", ")}` : { m: `${esc(cap(avyWho(dg.area.forecast)))} lists no problems for its bands` },
       ]);
     }
 
@@ -3142,7 +3153,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const signs = aw && aw.signs.length ? `<div class="sk-cond-signs">${aw.signs.map(([cl, t]) => `<button type="button" class="${cl}" data-go="skWx" title="${esc(t)}">${esc(t.split(":")[0])}</button>`).join("")}</div>` : "";
     const kept = wxKept(w) ? w : wxKept(b) ? b : null;
     return `${head(days)}${kept ? `<p class="sk-note wx-saved">Weather and snow: saved forecast read ${esc(window.tfWx.savedWhen(window.tfWx.savedOf(kept).at).replace(/\.$/, ""))}.</p>` : ""}<div class="sk-cond-grid">${wxTile}${avTile}${visTile}${snowTile}</div>${signs}
-      <p class="sk-note">${condDay === 0 ? "Today" : esc(D.label)}, 8 am to 4 pm. Model forecasts (Open-Meteo) and ${avyWho(fc, info.top.lat, info.top.lon)}; the snow surface is a guess from the last 3 days' weather. Tap a box for the details.</p>`;
+      <p class="sk-note">${condDay === 0 ? "Today" : esc(D.label)}, 8 am to 4 pm. Model forecasts (Open-Meteo) and ${esc(avyWho(fc, info.top.lat, info.top.lon))}; the snow surface is a guess from the last 3 days' weather. Tap a box for the details.</p>`;
   }
 
   // The selected tour's start (its lower end, where you put the skins on) and top, as FATMAP pinned them.
@@ -3506,7 +3517,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // A light only for a day with a rating in every band the route goes through (gaps: "Early season", "No rating").
     const all = f && !expired && f.days ? f.days.map((d, j) => ({ d, j, ...dangerAt(top.lat, top.lon, lo, hi, j) })) : [];
     const days = all.filter((x) => lightOf(x, cls.c) >= 0).map((x) => chartOf(x, cls.c));
-    const dayName = (d) => (d.date && d.date === localDay() ? "Today" : d.label || d.date);
+    const dayName = (d) => (d.date && d.date === fcDay(f) ? "Today" : d.label || d.date);
     // The day shown on the map first (by its date), else this bulletin's first rated day, named.
     const isNow = (x) => (dayDate && x.d.date ? x.d.date === dayDate : x.j === Math.min(day, f.days.length - 1));
     // The day shown, when a band the route goes through has no rating then (or the first such day, with no light on
@@ -3562,7 +3573,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const tg = $("skRcTag");
     if (tg) {
       const now = nt ? null : days.find(isNow), L1 = now ? T.LIGHTS[T.light(now.r, cls.c)] : null;
-      tg.innerHTML = [L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${lightDay(now.d)}<span>${esc(L1.label)}</span></span>` : "", classPill(cls.c, official ? "Official ATES rating" : ""),
+      tg.innerHTML = [L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${lightDay(now.d, f)}<span>${esc(L1.label)}</span></span>` : "", classPill(cls.c, official ? "Official ATES rating" : ""),
         esc(kindLabel(r, TYPES[r.type] || TYPES.other)), diffPill(r.diff)].filter(Boolean).join(" · ");
     }
     renderCond();
@@ -4201,29 +4212,29 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const early = !rated && (d ? Object.values(d.no || {}).includes("early") || (!d.no && isEarly(f)) : isEarly(f));
       const why = !avy && !example ? "net" : !a ? "off" : early ? "early" : live && !d ? "noday" : d ? "norating" : !example && !avy.liveAt && !/^jan-/.test(a.id || "") ? "net" : "none";
       const area = (f && f.title) || (a && a.name) || "";
-      return { r: {}, mask: {}, bands, none: true, why, area: area.length <= 40 ? area : "", date: dayDate };
+      return { r: {}, mask: {}, bands, none: true, why, area: area.length <= 40 ? area : "", date: dayDate, tz: f && f.tz, owner: f ? avyOwner(f) : "" };
     }
     // date: the day it's for (a way found for another day than the one shown is found again, refreshAvy).
     // no: the bands with no level, by kind (Early season...), for the card's words.
-    return { r: { alp: d.alp || 0, tln: d.tln || 0, btl: d.btl || 0 }, no: d.no ? { ...d.no } : undefined, mask: { ...a.mask }, bands, title: f.title || a.name || "", day: d.label || d.date || "", date: d.date || dayDate, example: !!example, until: f.validUntil || "",
+    return { r: { alp: d.alp || 0, tln: d.tln || 0, btl: d.btl || 0 }, no: d.no ? { ...d.no } : undefined, mask: { ...a.mask }, bands, title: f.title || a.name || "", day: d.label || d.date || "", date: d.date || dayDate, tz: f.tz, example: !!example, until: f.validUntil || "",
       probs: (f.problems || []).map((p) => ({ type: p.type || "", aspects: p.aspects || [], elevations: p.elevations || [], ...(p.ae ? { ae: p.ae } : {}) })) };
   }
   // Why a way has no forecast in it (avyFor's why), in plain words.
   // The day a way's danger ratings are for, as the cards say it (Skiing bug hunt 2026-12-10, A2: with tomorrow picked on
   // the map the tour card said "Avalanche danger today:" over tomorrow's ratings). Same rule as This spot (spotAvyHtml):
   // "today" only when the ratings' own date is today's; another day by its name; no date kept with them: no day said.
-  const fcOther = (av) => (av && av.date && av.date !== localDay() ? String(av.day || weekday(av.date) || av.date) : "");
+  const fcOther = (av) => (av && av.date && av.date !== fcDay(av) ? String(av.day || weekday(av.date) || av.date) : "");
   const fcWhen = (av) => { const o = fcOther(av); return o ? `on ${o}` : av && av.date ? "today" : av && av.day ? `on ${av.day}` : ""; };
   const fcOf = (av) => (fcWhen(av) === "today" ? "today's" : "the forecast's");   // "today's problem aspects" only when they are today's
   function noFcWhy(av, pt) {
-    const jp = pt && inJapan(pt[0], pt[1]), who = jp ? "The Japan Avalanche Network" : "Avalanche Canada", m = new Date().getMonth();
+    const jp = pt && inJapan(pt[0], pt[1]), who = jp ? "The Japan Avalanche Network" : "Avalanche Canada", by = cap(av.owner || who), m = new Date().getMonth();
     const off = m >= 4 && m <= 10 || (m === 3 && new Date().getDate() > 15) ? ` ${avySite(pt ? pt[0] : null, pt ? pt[1] : null).season}` : "";
     return { net: `The app couldn't reach ${who} for today's forecast (no connection, or their site didn't answer), and its saved copy has none for this area today.`,
       off: "No avalanche forecast area covers this spot.",
       early: "Avalanche Canada has only its early season bulletin here, which gives no danger ratings. Their daily forecasts start about late November.",
-      norating: `${who}'s forecast${av.area ? ` for ${av.area}` : ""} gives no danger rating ${av.date && av.date !== localDay() ? `for ${weekday(av.date)}` : "today"}.`,   // the day shown may be tomorrow (Skiing bug hunt 2026-12-10, A2)
-      noday: `${who}'s forecast${av.area ? ` for ${av.area}` : ""} has no rating for ${weekday(av.date)}, the day shown on the map.`,
-      none: `${who} hasn't published a forecast${av.area ? ` for ${av.area}` : " for this area"} today.${off}` }[av.why] || "There's no avalanche forecast here today.";
+      norating: `${by}'s forecast${av.area ? ` for ${av.area}` : ""} gives no danger rating ${av.date && av.date !== fcDay(av) ? `for ${weekday(av.date)}` : "today"}.`,   // the day shown may be tomorrow (Skiing bug hunt 2026-12-10, A2)
+      noday: `${by}'s forecast${av.area ? ` for ${av.area}` : ""} has no rating for ${weekday(av.date)}, the day shown on the map.`,
+      none: `${by} hasn't published a forecast${av.area ? ` for ${av.area}` : " for this area"} today.${off}` }[av.why] || "There's no avalanche forecast here today.";
   }
   // Today's weather signs for the safest way (ski-route.js wxF): Open-Meteo at the alpine height (the forecast's alpine
   // band) where the tour starts: new snow on every slope and rain below the freezing level, never by aspect (alex
@@ -4511,7 +4522,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (plan.fail) return `<div class="sk-safe"><p>${esc({ water: "That point is out on open water: move it to the shore.", noway: "Couldn't find a way between these points (cliffs or open water in the way, or too far apart). Move a point or add one between.",
       noroad: `No paved road or parking within ${uKm(9, 0)} of this spot that the map knows of. Use ✎ Plan a tour and tap where you start.`, net: "Couldn't get the terrain for this area. Check your connection and try again." }[plan.fail] || "")}</p>${plan.fail === "net" && plan.pts.length > 1 ? `<div class="sk-row"><button type="button" class="btn" id="skSafeAgain">Try again</button></div>` : ""}</div>`;   // Try again (skSafeAgain: finds it again), Skiing bug hunt 2026-12-10, B12c
     const sp = safePath();
-    if (!sp) return plan.pts.length < 2 ? `<p class="sk-note">Tap where you start and where you want to go: the way between them keeps off steep slopes and ${dayDate && dayDate !== localDay() ? "the forecast's" : "today's"} avalanche problem aspects where it can.</p>`
+    if (!sp) return plan.pts.length < 2 ? `<p class="sk-note">Tap where you start and where you want to go: the way between them keeps off steep slopes and ${dayDate && dayDate !== midDay() ? "the forecast's" : "today's"} avalanche problem aspects where it can.</p>`
       : `<div class="sk-row"><button type="button" class="btn" id="skSafeAgain">Find a less exposed way between my points</button></div>`;
     const st = sp.stats, av = sp.av || {}, old = avOld(av), tot = Math.max(1, st.total), C = SAFE_CLS, sl = sp.straight || { total: 0, steep: 0, under: 0 };
     const chip = (b) => `<span class="sk-dg"><i style="background:${DANGER[(av.r && av.r[b]) || 0].color}"></i>${esc(bandLabel({ ...av.r, no: av.no }, b))}</span>`;   // a band with no level: Avalanche Canada's word for it
@@ -4840,7 +4851,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const cd = r ? chartOf({ r, band, all: T.dangerIn(d, bands, g.e, g.e).all }, cls.c) : null, li = cd ? T.light(cd.r, cls.c) : -1;
     // A bulletin without the day shown on the map (it starts on another day): said, never another day's rating.
     if (!d) html += `<p>This bulletin has no rating for ${esc(weekday(dayDate))}.</p>`;
-    const when = d && d.date && d.date !== localDay() ? `on ${d.label || d.date}` : "today";   // the day shown may be tomorrow
+    const when = d && d.date && d.date !== fcDay(f) ? `on ${d.label || d.date}` : "today";   // the day shown may be tomorrow
     // This band without a level that day: Avalanche Canada's word for it (Early season, No rating...).
     const noneIn = (b) => `<span>No danger rating ${inBand(b)} ${esc(when)}</span> (<span>${esc(noWord(d, b))}</span>).`;
     if (d && !r) html += `<p>${noneIn(band)}</p>`;
@@ -4879,7 +4890,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     else if ((f.problems || []).length) html += `<p class="sk-note">None of this bulletin's avalanche problems are ${inBand(band)}.</p>`;
     if (f.highlights) html += `<p><strong>${esc(f.highlights)}</strong></p>`;
     html += jpAlerts(lat, lon) + adviceHtml(f) + localHtml(a, lat, lon);
-    return html + `${janNote(f)}<p><a href="${esc(f.url || site.url)}" target="_blank" rel="noopener">Full ${/^jan-/.test(f.id || "") ? "bulletin" : "forecast"} on ${site.host}</a></p>`;
+    return html + `${janNote(f)}${example ? "" : `<p class="sk-note">${issuedHtml(f)}</p>`}<p><a href="${esc(f.url || site.url)}" target="_blank" rel="noopener">Full ${/^jan-/.test(f.id || "") ? "bulletin" : "forecast"} on ${site.host}</a></p>`;
   }
   // Snow that fell (last 24 h, 3 days, week) and snow coming (next 24 h, 3 days, week) at the spot's height, each box
   // tinted with the New snow / Snow forecast map colours, then the weather day by day: the last 7 days and the next 7.
@@ -5464,7 +5475,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const raw = (Array.isArray(v) ? v : []).map((x) => { const [a, b] = acVal(x).split("_"); return acAspect(a) && acBand(b) ? `${acAspect(a)}_${acBand(b)}` : ""; });
     // A pair we can't read means the list may be short: fall back to every aspect at every elevation (never fewer stripes).
     if (raw.includes("")) return {};
-    const ae = [...new Set(raw)];
+    const ae = [...new Set(raw)].sort();   // their service gives them in another order at each read (audit 2026-12-25): the same bulletin must read the same
     return ae.length && (ae.length !== aspects.length * elevations.length || ae.some((x) => !aspects.includes(x.split("_")[0]) || !elevations.includes(x.split("_")[1]))) ? { ae } : {};
   };
   function acForecast(p, old) {
@@ -5476,12 +5487,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const problems = (r.problems || []).map((pr) => {
       const d = pr.data || pr;
       const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).join("-") : "";
-      const aspects = [...new Set((d.aspects || []).map(acAspect).filter(Boolean))], elevations = ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(acBand)));
+      const aspects = [...new Set((d.aspects || []).map(acAspect).filter(Boolean))].sort((x, y) => ASPECTS.indexOf(x) - ASPECTS.indexOf(y)), elevations = ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(acBand)));
       return { type: acText(pr.type) || acText(pr.name), typeCode: acVal(pr.type), aspects, elevations, ...acPairs(d.aspectElevations, aspects, elevations), likelihood: acText(d.likelihood), size, comment: acText(pr.comment).slice(0, 1200) };
     });
     const summaries = Object.fromEntries((r.summaries || []).map((x) => [acVal(x.type).toLowerCase(), acText(x.content).slice(0, 1500)]));
     return { ...(old || {}), id: p.id || r.id || "", url: p.url || (p.slug ? `https://avalanche.ca/forecasts/${p.slug}` : (old && old.url) || "https://avalanche.ca/map"),
-      owner: acText(p.owner) || "Avalanche Canada", issued: acVal(r.dateIssued), validUntil: acVal(r.validUntil), forecaster: acText(r.forecaster),
+      owner: acText(p.owner) || "Avalanche Canada", issued: acVal(r.dateIssued), validUntil: acVal(r.validUntil), tz: acVal(r.timezone) || (old && old.tz) || "", forecaster: acText(r.forecaster),
       highlights: acText(r.highlights).slice(0, 1500), confidence: acText(r.confidence?.rating), summaries,
       advice: (r.terrainAndTravelAdvice || []).map(acText).filter(Boolean).slice(0, 8), days, problems, allDays: undefined, live: true,
       // Avalanche Canada's early season bulletin: its ratings say "earlyseason" (no danger level), so the card can say why.
@@ -5638,7 +5649,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && !avy) avyRetry();
     if (document.visibilityState !== "visible" || !avy) return;
-    if (trimmedFor !== localDay()) newDay();
+    if (trimmedFor !== trimKey(avy)) newDay();
     // A bulletin that expired (or a copy that got old) while the app was away: drawn again at once, signal or not
     // (Skiing bug hunt 2026-12-10: with no signal both reads below fail and draw nothing, so the expired colours
     // stayed until the minute's check further down, up to 60 s).
@@ -5648,6 +5659,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         .then((d) => {
           // A bulletin already here stays when it was issued at the same time or later than the saved copy's (that copy
           // can be the phone's older one with no signal): never back to an older bulletin, and its live read time kept.
+          janRaw = janText(d); janAt = Date.now();
           const had = new Map((avy?.areas || []).map((a) => [a.id, a.forecast]));
           for (const a of d.areas || []) {
             const o = had.get(a.id), n = a.forecast;
@@ -5669,15 +5681,42 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // bulletin's colours go, and its card says so, even with no signal.
   const avyClock = () => (avy?.areas || []).map((a) => (a.forecast ? (fcExpired(a.forecast) ? "x" : "") + (avyStale(a.forecast) ? "s" : "") : "")).join(",");
   let avyTry = 0, avyBg = null, clockWas = "";
+  // Japan's bulletins come only in the data file: with Skiing left open there, the file is read again too (audit
+  // 2026-12-25: the card stayed on "This forecast expired" hours after the morning's bulletin was in the file).
+  let janRaw = "", janAt = 0, janBusy = false;
+  const janText = (d) => JSON.stringify((d.areas || []).filter((a) => /^jan-/.test(a.id || "")));
+  async function janRead() {
+    if (janBusy) return;
+    janBusy = true; janAt = Date.now();
+    try {
+      const r = await fetch("data/avalanche.json", { cache: "no-cache", signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
+      if (!r.ok) return;
+      const d = await r.json(), raw = janText(d);
+      if (!avy || raw === janRaw) return;
+      const was = trimmedFor, at = Date.parse(d.builtAt || "") || Date.now();
+      const fresh = prepAreas({ areas: d.areas.filter((a) => /^jan-/.test(a.id || "")) }).areas;
+      trimmedFor = was;
+      // Never back to an older bulletin (a phone's own saved copy of the file).
+      for (const n of fresh) {
+        const i = avy.areas.findIndex((a) => a.id === n.id), o = i >= 0 ? avy.areas[i] : null;
+        if (o && o.forecast && !(n.forecast && Date.parse(n.forecast.issued) >= Date.parse(o.forecast.issued))) continue;
+        if (n.forecast) n.forecast.liveAt = n.forecast.liveAt || at;
+        if (o) avy.areas[i] = n; else avy.areas.push(n);
+      }
+      janRaw = raw;
+      refreshAvy();
+    } catch { /* no signal: the next minute's check tries again later */ } finally { janBusy = false; }
+  }
   setInterval(() => {
     if (!avy && document.visibilityState === "visible") avyRetry();
     if (!avy || document.visibilityState !== "visible") return;
-    if (trimmedFor !== localDay()) newDay();
+    if (trimmedFor !== trimKey(avy)) newDay();
     else if (avyClock() !== clockWas) refreshAvy();
     // An expired bulletin in the middle of the map is read again 5 minutes after the last read, not 30 (Skiing bug hunt
     // 2026-12-10, C1: the new bulletin is usually out by then, and the card said "expired" for up to half an hour). Only in
     // the 2 hours after it expired, and never for Japan's (one a day from the data file): past that, every 30 minutes.
     const mid = map.getCenter(), at = areaAt(mid.lat, mid.lng), fx = at && at.forecast, every = fx && fcExpired(fx) && !/^jan-/.test(fx.id || "") && Date.now() - new Date(fx.validUntil) < 2 * 3600000 ? 5 : 30;
+    if (sport === "ski" && !example && !avyLoading && at && /^jan-/.test(at.id || "") && Date.now() - janAt > (fcExpired(fx) ? 10 : 30) * 60000) janRead();
     // Its own read, apart from avyLoading: a way being found doesn't wait for it (the forecast is already in).
     if (sport === "ski" && !example && !avyLoading && !avyBg && (avyOn || !$("avCard").hidden) && Date.now() - Math.max(avyAt, avyTry) > every * 60000) {
       avyTry = Date.now();
@@ -5701,9 +5740,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // without a date (none so far) is kept. Run again when the app comes back after midnight.
   const localDay = () => new Date().toLocaleDateString("en-CA");
   let trimmedFor = "";
+  const trimKey = (d) => [...new Set([localDay(), ...((d && d.areas) || []).map((a) => (a.forecast ? fcDay(a.forecast) : ""))])].sort().join();   // every area's own today
   function trimDays(d) {
-    const today = localDay();
-    if (!d.example) trimmedFor = today;   // the real forecast's (the example has its own days)
+    if (!d.example) trimmedFor = trimKey(d);   // the real forecast's (the example has its own days)
     (d.areas || []).forEach((a) => {
       const f = a.forecast;
       if (!f || !f.days) return;
@@ -5711,6 +5750,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (!f.allDays) { f.allDays = f.days; f.allDays.forEach((x) => { if (x.date) x.date = acDay(x.date, x.label); }); }
       // Japan's day named in the page's language (the data job writes it in English).
       if (/^jan-/.test(f.id || "")) f.allDays.forEach((x) => { if (/^\d{4}-\d\d-\d\d$/.test(x.date || "")) x.label = whenFmt(x.date + "T12:00", { weekday: "short", month: "short", day: "numeric" }); });
+      if (!f.tz && /^jan-/.test(f.id || "")) f.tz = "Asia/Tokyo";
+      const today = fcDay(f);
       f.days = f.allDays.filter((x) => !x.date || x.date >= today);
       // The Japan Avalanche Network's one day (conditions that morning, Japan date) stays after it's past: until its
       // validUntil it is still their latest, then the cards show it expired with its date and the slopes uncoloured.
@@ -5735,7 +5776,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function loadAvy() {
     if (avy || avyLoading) return avyLoading;
     avyLoading = fetch("data/avalanche.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then((d) => { avy = prepAreas(d); avyAt = Date.now(); refreshAvy(); return avyLive().catch(() => {}); })
+      .then((d) => { janRaw = janText(d); janAt = Date.now(); avy = prepAreas(d); avyAt = Date.now(); refreshAvy(); return avyLive().catch(() => {}); })
       .catch((e) => { avyErr = e.message; renderForecast(); })
       .finally(() => { avyLoading = null; });
     return avyLoading;
@@ -5779,30 +5820,38 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // pickDate: a day picked on the card or asked for (a tour "tomorrow"), until it's past. Otherwise the first day of the
   // forecast in the middle of the map (or the nearest one). An area without that date shows nothing for it, never
   // another day's rating. Days without a date (none so far) go by their place in the list (day).
+  function midForecast() {
+    const c = map.getCenter(), at = areaAt(c.lat, c.lng);
+    return (at && at.forecast && at.forecast.days && at.forecast.days.length ? at.forecast : !example && nearestArea(c.lat, c.lng)?.a.forecast) || null;
+  }
+  const midDay = () => { const f = midForecast(); return f ? fcDay(f) : localDay(); };   // today there
+  let dayJan = false;
   function syncDay() {
     const data = example ? exampleData() : avy;
     if (!data) return dayDate;
-    if (pickDate && pickDate < localDay()) pickDate = "";
+    const f = midForecast(), today = f ? fcDay(f) : localDay(), jan = !!f && isJan(f);
+    if (pickDate && pickDate < today) pickDate = "";
     if (pickDate) return (dayDate = pickDate);
     // A less exposed way on the map keeps the day it was found for: moving the map to a forecast that starts on another
     // day doesn't find it again (a long search nobody asked for). A day picked on the card still does. A tour hidden
     // from the map (or not shown since the app opened) leaves the day alone.
     const sp = sport === "ski" && (plan.show || plan.on) ? safePath() : null, spDay = sp && sp.av && sp.av.date;
-    if (spDay && spDay >= localDay()) return (dayDate = spDay);
-    const c = map.getCenter(), at = areaAt(c.lat, c.lng), f = at && at.forecast && at.forecast.days && at.forecast.days.length ? at.forecast : !example && nearestArea(c.lat, c.lng)?.a.forecast;
+    if (spDay && spDay >= (today < localDay() ? today : localDay())) return (dayDate = spDay);
     // No forecast near (far from every area): the day already shown, or today.
     if (!f) return (dayDate = dayDate && dayDate >= localDay() ? dayDate : localDay());
     // A Japan Avalanche Network bulletin kept past its date (janPast) never moves the day shown back to it: the day stays
     // today, and dayOf gives that area its last bulletin (expired once past validUntil) while other areas keep today's.
-    if (janPast(f)) return (dayDate = localDay());
+    const crossed = jan !== dayJan;   // between Japan and Canada, a day apart: never the other country's day kept
+    dayJan = jan;
+    if (janPast(f)) return (dayDate = today);
     // The day shown stays while the forecast in the middle has it (fewer changes going back and forth over a line).
-    if (dayDate && f.days.some((x) => x.date === dayDate)) return dayDate;
+    if (dayDate && !crossed && f.days.some((x) => x.date === dayDate)) return dayDate;
     const x = f.days[Math.min(day, f.days.length - 1)];
     return (dayDate = (x && x.date) || "");
   }
   const dayOf = (f) => {
     if (!f || !f.days || !f.days.length) return null;
-    if (janPast(f) && (!dayDate || dayDate === localDay())) return f.days[0];
+    if (janPast(f) && (!dayDate || dayDate === fcDay(f))) return f.days[0];
     if (dayDate && f.days.every((x) => x.date)) return f.days.find((x) => x.date === dayDate) || null;
     return f.days[Math.min(day, f.days.length - 1)] || null;
   };
@@ -5900,7 +5949,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // 2026-11-02): the nearest forecast, how far, its rating today, and riders' reports near the spot.
     if (!area) {
       // Its rating only when the day shown is today (the words say "today"), never from an expired bulletin.
-      const nb = nearestArea(c.lat, c.lng), nd = nb && !fcExpired(nb.a.forecast) && dayOf(nb.a.forecast), r = nd && nd.date === localDay() ? Math.max(nd.alp || 0, nd.tln || 0, nd.btl || 0) : 0;
+      const nb = nearestArea(c.lat, c.lng), nd = nb && !fcExpired(nb.a.forecast) && dayOf(nb.a.forecast), r = nd && nd.date === fcDay(nb.a.forecast) ? Math.max(nd.alp || 0, nd.tln || 0, nd.btl || 0) : 0;
       const reps = minData ? (minData.reports || []).filter((m) => map.distance([m.lat, m.lon], c) <= 40000) : [];
       const seen = reps.filter((m) => m.av && m.av.seen).length;
       const days = (minData && minData.days) || 14, nm = nb ? (nb.a.forecast.title || nb.a.name) : "";
@@ -5912,7 +5961,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     // Avalanche Canada's early season bulletin stays readable when its days are past (it's valid for weeks).
     const early = isEarly(f);
-    if (!f || (!f.days?.length && !early)) return short(esc(area.name), "No forecast for this area right now.", false, localHtml(area, c.lat, c.lng));
+    if (!f || (!f.days?.length && !early)) return short(esc(area.name), `<span>No forecast for this area right now.</span>${f && f.highlights && !fcExpired(f) ? ` <span>${esc(f.highlights)}</span> <span>${issuedHtml(f)}</span> ${siteLink(site)}` : ""}`, false, localHtml(area, c.lat, c.lng));
     const d = dayOf(f), expired = fcExpired(f);
     const notes = Object.values(f.summaries || {}).filter(Boolean), rated = example || (f.days || []).some((x) => x.alp || x.tln || x.btl);
     // The row that opens the problems: a line icon (guarded: an old cached line-icons.js) and how many problems there are.
@@ -5932,7 +5981,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <div id="avWx">${cardWeather(c, area.bands.hi)}</div>
       <details id="avMore"${avMore ? " open" : ""}><summary>${moreIcon}<span class="av-mt">${rated ? "Problems, notes and riders' reports" : "Read the bulletin"}</span>${nProb ? `<span class="av-mn">${nProb} problem${nProb === 1 ? "" : "s"}</span>` : ""}</summary>
         ${f.highlights ? `<p><strong>${esc(f.highlights)}</strong></p>` : ""}
-        ${((seen) => (f.problems || []).map((p) => `<div class="av-prob">${rose(p)}<div><b>${esc(p.type)}</b><p>${esc(p.aspects.slice().sort((x, y) => ASPECTS.indexOf(x) - ASPECTS.indexOf(y)).map(aspUp).join(" "))} · ${esc(p.elevations.map((b) => BANDS.find((x) => x[0] === b)[1]).join(", "))}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? " · Size " + esc(p.size) : ""}</p>${probNotes(p, seen)}${p.comment ? `<details><summary>More</summary><p>${esc(p.comment)}</p></details>` : ""}</div></div>`).join(""))(new Set())}
+        ${((seen) => (f.problems || []).map((p) => `<div class="av-prob">${rose(p)}<div><b>${esc(p.type)}</b><p>${probWhere(p)}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? " · Size " + esc(p.size) : ""}</p>${probNotes(p, seen)}${p.comment ? `<details><summary>More</summary><p>${esc(p.comment)}</p></details>` : ""}</div></div>`).join(""))(new Set())}
         ${(f.problems || []).length ? `<p class="sk-note">Each rose shows where a problem is: dark parts are the slopes facing that way (north at the top), the middle ring is the alpine, then treeline, then below treeline.</p>` : ""}
         ${adviceHtml(f)}
         ${localHtml(area, c.lat, c.lng)}
@@ -5958,7 +6007,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const bands = [...card.querySelectorAll(".av-band")].map((x) => [x.querySelector("b")?.textContent || "", x.querySelector("span")?.textContent || "", x.getAttribute("style") || ""]);
     const line = card.querySelector(".av-line"), exp = card.querySelector(".av-expired");
     // The ratings' day, named when it isn't today (a day picked, a tour asked for tomorrow, an evening bulletin).
-    const on = card.querySelector('.av-days button[aria-pressed="true"]'), dayT = on && dayDate && dayDate !== localDay() ? on.textContent.trim() : "";
+    const on = card.querySelector('.av-days button[aria-pressed="true"]'), dayT = on && dayDate && dayDate !== midDay() ? on.textContent.trim() : "";
     // An expired bulletin's ratings are on the card under its warning, never on this line as if current.
     const html = card.hidden ? "" : exp ? `<span>⚠ <b>Avalanche:</b> ${esc(exp.textContent.split(/\s?:\s/)[0].trim())}</span>`
       // The ratings in their colours, as on the card (alex 2026-11-25: "today avalanche forecast with the color"): the
@@ -6898,7 +6947,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // the bulletin's end at 3 p.m. and the next read, the key named no source at all).
     if (fcExpired(f)) return `<span class="bt" data-avy-src><span>${esc(cap(avyOwner(f, c.lat, c.lng)))}</span> · <span>Forecast expired</span> <span>${esc(issuedAt(f.validUntil))}</span></span>`;
     if (!d) return "";
-    const day = d.date && d.date === localDay() ? "Today" : d.label || d.date || "";
+    const day = d.date && d.date === fcDay(f) ? "Today" : d.label || d.date || "";
     return `<span class="bt" data-avy-src><span>${esc(example ? "Example, not a real forecast" : cap(avyOwner(f, c.lat, c.lng)))}</span>${day ? ` · <span>${esc(day)}</span>` : ""}${f.issued && !example ? ` · <span>issued</span> <span>${esc(issuedAt(f.issued))}</span>` : ""}</span>`;
   }
   function renderBars() {
@@ -7410,18 +7459,18 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (fcExpired(f)) return { none: "old", area: a.name, ...w };
       // Today's ratings as given, whenever one band has one: a bulletin can rate the alpine and say "Early season"
       // lower down (Kananaskis, Banff and Glacier 2026-11-27, which read as having no rating at all).
-      const d = (f.days || []).find((x) => x.date && x.date === localDay());
+      const d = (f.days || []).find((x) => x.date && x.date === fcDay(f));
       if (!d || !BANDS.some(([b]) => d[b])) {
         // "early" only for the early season bulletin (no level on any day), as avyFor().
         const rated = (f.days || []).some((x) => x.alp || x.tln || x.btl);
         const early = !rated && (d ? Object.values(d.no || {}).includes("early") || (!d.no && isEarly(f)) : !(f.days || []).length && isEarly(f));
         // In the evening the bulletin is already on the next day: said so, never "no rating here" (hunt 2026-12-17, N12).
-        const later = !early && !d && (f.days || []).some((x) => x.date && x.date > localDay() && (x.alp || x.tln || x.btl));
+        const later = !early && !d && (f.days || []).some((x) => x.date && x.date > fcDay(f) && (x.alp || x.tln || x.btl));
         return { none: early ? "early" : later ? "later" : "forecast", area: a.name, ...w };
       }
       const band = (b) => ({ r: d[b] || 0, label: bandLabel(d, b), color: DANGER[d[b] || 0].color });
       // until: when the bulletin runs out, so the card can take the ratings off then (today.js, also with no signal).
-      return { ...w, area: f.title || a.name, owner: f.owner || "Avalanche Canada", url: f.url || "https://avalanche.ca/map", stale: !!avyStale(f), issued: f.issued || null,
+      return { ...w, area: f.title || a.name, owner: f.owner || "Avalanche Canada", url: f.url || "https://avalanche.ca/map", stale: !!avyStale(f), issued: f.issued || null, when: f.issued ? issuedAt(f.issued) : "",
         until: f.validUntil ? Date.parse(f.validUntil) || null : null, bands: BANDS.map(([b, name]) => ({ b, name, ...band(b) })) };
     },
     // slackcountry.js: today's danger at a line's top, for its go/caution light (null until the forecast is loaded, and
@@ -7429,7 +7478,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     dangerAt: (lat, lon, lo, hi) => {
       if (example) return null;   // never a light from the simulated example, as avyToday and alpineAt (Skiing bug hunt 2026-12-10, B11)
       if (!avy) loadAvy();
-      const a = avy || example ? areaAt(lat, lon) : null, i = a && a.forecast && a.forecast.days ? a.forecast.days.findIndex((d) => d.date === localDay()) : -1;
+      const a = avy || example ? areaAt(lat, lon) : null, i = a && a.forecast && a.forecast.days ? a.forecast.days.findIndex((d) => d.date === fcDay(a.forecast)) : -1;
       return i >= 0 ? dangerAt(lat, lon, lo, hi, i) : null;
     },
     // freeride.js: every route loaded so far (home region and the Canada squares), loading the squares in bounds;
@@ -7461,7 +7510,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // The avalanche forecast on a date (yyyy-mm-dd) from lo to hi m: { r, band, area, d }, { none: "why" } without one.
     dangerOn: (lat, lon, lo, hi, date) => {
       const a = avy || example ? areaAt(lat, lon) : null, f = a && a.forecast;
-      if (!f || !f.days || !f.days.length || (!example && f.validUntil && new Date(f.validUntil) < new Date())) return { none: "no forecast here today" };
+      if (!f || !f.days || !f.days.length) return { none: "no forecast here today" };
+      if (fcExpired(f)) return { none: "the forecast has expired" };
       const i = f.days.findIndex((d) => d.date === date);
       if (i < 0) return { none: date < f.days[0].date ? "past" : "not forecast yet" };
       return dangerAt(lat, lon, lo, hi, i);

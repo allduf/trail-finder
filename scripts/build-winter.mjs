@@ -32,7 +32,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node
 import { writeHome } from "./ski-home.mjs";
 import { buildJapanAvalanche } from "./japan-avalanche.mjs";
 import { buildNisekoAvalanche } from "./niseko-avalanche.mjs";
-import { avyMerge } from "./avy-saved-check.mjs";
+import { avyMerge, janKeep } from "./avy-saved-check.mjs";
 import { buildCrevasses } from "./crevasse-reports.mjs";
 import { createRequire } from "node:module";
 import { zonesReport } from "./groom-zones.mjs";
@@ -911,6 +911,7 @@ const pairs = (v, aspects, elevations) => {
   const ae = [...new Set(raw)];
   return ae.length && (ae.length !== aspects.length * elevations.length || ae.some((x) => !aspects.includes(x.split("_")[0]) || !elevations.includes(x.split("_")[1]))) ? { ae } : {};
 };
+const COMPASS8 = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];   // their service gives the aspects in another order at each read
 function normalizeForecast(p) {
   const r = p.report || p;
   const days = (r.dangerRatings || []).map((d) => {
@@ -920,7 +921,7 @@ function normalizeForecast(p) {
   const problems = (r.problems || []).map((pr) => {
     const d = pr.data || pr;
     const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).join("-") : "";
-    const aspects = [...new Set((d.aspects || []).map(ASPECT).filter(Boolean))], elevations = ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(BAND)));
+    const aspects = [...new Set((d.aspects || []).map(ASPECT).filter(Boolean))].sort((x, y) => COMPASS8.indexOf(x) - COMPASS8.indexOf(y)), elevations = ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(BAND)));
     return {
       type: text(pr.type) || text(pr.name), aspects, elevations, ...pairs(d.aspectElevations, aspects, elevations), likelihood: text(d.likelihood), size,
       comment: text(pr.comment).slice(0, 1200),
@@ -929,7 +930,7 @@ function normalizeForecast(p) {
   const summaries = Object.fromEntries((r.summaries || []).map((s) => [val(s.type).toLowerCase(), text(s.content).slice(0, 1500)]));
   return {
     id: p.id || r.id || "", title: shortTitle(text(r.title) || text(p.area?.name), p), url: p.url || (p.slug ? `https://avalanche.ca/forecasts/${p.slug}` : "https://avalanche.ca/map"),
-    owner: text(p.owner) || "Avalanche Canada", issued: val(r.dateIssued), validUntil: val(r.validUntil), forecaster: text(r.forecaster),
+    owner: text(p.owner) || "Avalanche Canada", issued: val(r.dateIssued), validUntil: val(r.validUntil), tz: val(r.timezone), forecaster: text(r.forecaster),
     highlights: text(r.highlights).slice(0, 1500), confidence: text(r.confidence?.rating), summaries,
     advice: (r.terrainAndTravelAdvice || []).map(text).filter(Boolean).slice(0, 8),
     days, problems,
@@ -1300,7 +1301,9 @@ if (runs("avy")) {
     log("Japan Avalanche Network bulletins");
     let jan;
     try { jan = await buildJapanAvalanche({ log }); }
-    catch (e) { log(`  Japan failed: ${e.message}`); jan = (old?.areas || []).filter((a) => /^jan-/.test(a.id)).map((a) => ({ ...a, forecast: null, local: undefined })); }
+    catch (e) { log(`  Japan failed: ${e.message}`); jan = (old?.areas || []).filter((a) => /^jan-/.test(a.id)).map((a) => ({ ...a, forecast: null, local: undefined, failed: true })); }
+    const janKept = janKeep(jan, old);   // a page that didn't answer: its bulletin still in date stays (audit 2026-12-25)
+    if (janKept.length) log(`  ::warning::kept Japan's last saved bulletin (still in date) for: ${janKept.join("; ")}`);
     // Niseko's own daily report (niseko.nadare.info) on the SW Hokkaido area, shown on cards inside its ring (read even
     // when JAN's site didn't answer).
     const sw = jan.find((a) => a.id === "jan-6"), nai = sw && await buildNisekoAvalanche({ log });

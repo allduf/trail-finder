@@ -1,0 +1,128 @@
+// Avalanche cards, audit of 2026-12-25 (round 2, with a Fable second look): what it found, on the app's own page with a
+// stand-in for the forecasts and a set clock. Fails when:
+//  1. a phone on another time zone shows tomorrow's ratings as "Today" (10:30 Friday in B.C., phone on Tokyo time:
+//     Saturday's ratings showed as today's, and Friday was gone), or crossing from Japan keeps Japan's day in Canada;
+//  2. a problem's words list aspects the bulletin left out for a band, beside a rose that has them right;
+//  3. Skiing left open in Japan stays on an expired bulletin after the new one is in the data file;
+//  4. a card shows ratings without their issuer and issue time, or names Avalanche Canada for another issuer's;
+//  5. the same bulletin with its aspects in another order (as Avalanche Canada's service gives them) reads as a new one;
+//  6. an area with no forecast hides its bulletin's own words (Haines Pass: when forecasts resume);
+//  7. French: a problem's name in English on the card's words, or not Avalanche Canada's.
+// Run: node scripts/avy-audit-test.mjs (ROOT=<folder> for another copy); needs playwright and i18n-fr.js
+// (node scripts/i18n/build.mjs). BROWSER=webkit uses Safari's engine, as the checks do. The "computer (website)" check runs it.
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { join, extname, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+const pw = await import("playwright").catch(() => createRequire(import.meta.url)("playwright"));
+const { [process.env.BROWSER || "chromium"]: engine } = pw.chromium ? pw : pw.default;
+const root = process.env.ROOT || fileURLToPath(new URL("../", import.meta.url));
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html", file = normalize(join(root, path));
+  try { if (!file.startsWith(normalize(root)) || path.startsWith(".git")) throw 0; const b = await readFile(file); res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream" }).end(b); } catch { res.writeHead(404).end(); }
+});
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+const SITE = `http://localhost:${server.address().port}/?nowelcome`;
+
+const box = (s, w, n, e) => [s, w, s, e, n, e, n, w, s, w];
+const ALL = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
+const DAYS = [["2026-12-25", "Friday"], ["2026-12-26", "Saturday"], ["2026-12-27", "Sunday"]];
+const days = (r) => r.map(([alp, tln, btl], i) => ({ date: DAYS[i][0], label: DAYS[i][1], alp, tln, btl }));
+const fc = (o) => ({ url: "https://avalanche.ca/map", owner: "Avalanche Canada", issued: "2026-12-24T23:00:00Z", validUntil: "2026-12-25T23:00:00Z", tz: "America/Vancouver", highlights: "", confidence: "", summaries: {}, advice: [], problems: [], ...o });
+const janDay = (date, id, r) => fc({ id: `jan-${id}`, title: "Hakuba", owner: "Japan Avalanche Network", tz: undefined, issued: `${date}T07:00:00+09:00`, validUntil: new Date(Date.parse(`${date}T07:00:00+09:00`) + 864e5).toISOString(), days: [{ date, label: date, alp: r, tln: r, btl: r }] });
+const slab = { type: "Deep Persistent Slab", typeCode: "deeppersistentslab", aspects: ["n", "ne", "e"], elevations: ["alp", "tln"], ae: ["n_alp", "ne_alp", "e_alp", "n_tln"], likelihood: "possible", size: "1-3", comment: "" };
+const file = (jan) => ({ builtAt: "2026-12-25T16:00:00Z", source: "test", season: "on", areas: [
+  { id: "a-s2s", name: "Sea to Sky", rings: [box(49.3, -124, 50.7, -122)], forecast: fc({ id: "s2s", title: "Sea to Sky", days: days([[3, 3, 2], [4, 4, 3], [2, 2, 1]]) }) },
+  { id: "a-chic", name: "Chic-Chocs", rings: [box(48.6, -67, 49.3, -65.5)], forecast: fc({ id: "chic", title: "Chic-Chocs", owner: "Avalanche Québec", tz: "America/New_York", advice: ["Test advice."], problems: [slab], days: days([[3, 2, 1], [3, 2, 1], [2, 1, 1]]) }) },
+  { id: "a-haines", name: "Haines Pass", rings: [box(59.3, -137.2, 60, -136)], forecast: fc({ id: "haines", title: "Haines Pass", issued: "2026-12-09T23:00:00Z", validUntil: "2027-03-01T23:00:00Z", highlights: "Avalanche Canada will resume forecasting for Haines Pass on March 1.", days: [{ date: "2026-12-10", label: "Thursday", alp: 0, tln: 0, btl: 0 }] }) },
+  { id: "jan-1", name: "Hakuba (Japan)", rings: [box(36.4, 137.5, 37, 138)], forecast: jan },
+] });
+const live = (order) => [{ id: "s2s", area: { id: "a-s2s", name: "Sea to Sky" }, owner: { value: "avalanche-canada", display: "Avalanche Canada" }, type: { value: "avalancheforecast" }, slug: "x", report: {
+  id: "s2s", title: "Sea to Sky", timezone: "America/Vancouver", dateIssued: "2026-12-24T23:00:00Z", validUntil: "2026-12-25T23:00:00Z", highlights: "", summaries: [], terrainAndTravelAdvice: [], confidence: { rating: { display: "High" } },
+  dangerRatings: [["considerable", "considerable", "moderate"], ["high", "high", "considerable"], ["moderate", "moderate", "low"]].map((r, i) => ({ date: { value: `2026-12-${25 + i}T00:00:00Z`, display: DAYS[i][1] }, ratings: Object.fromEntries(["alp", "tln", "btl"].map((b, k) => [b, { rating: { value: r[k], display: r[k] } }])) })),
+  problems: [{ type: { value: "windslab", display: "Wind Slab" }, comment: "", data: { aspects: order.map((v) => ({ value: v })), elevations: [{ value: "alp" }], aspectElevations: [], likelihood: { value: "possible" }, expectedSize: { min: "1", max: "2" } } }] } }];
+
+const bad = [], say = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) bad.push(what); };
+const browser = await engine.launch();
+async function scene(o, fn) {
+  const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, isMobile: true, hasTouch: true, locale: o.fr ? "fr-CA" : "en-CA", timezoneId: o.tz || "America/Vancouver", serviceWorkers: "block" });
+  await ctx.route("**/*", (r) => {
+    const u = new URL(r.request().url());
+    if (u.hostname === "localhost") return /data\/avalanche\.json$/.test(u.pathname) ? r.fulfill({ contentType: "application/json", body: JSON.stringify(o.file) }) : r.continue();
+    if (u.hostname === "api.avalanche.ca" && /products/.test(u.pathname)) { if (!o.live) return r.abort(); return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(o.live) }); }
+    return r.abort();
+  });
+  await ctx.addInitScript((fr) => {
+    localStorage.setItem("tf:sport", '"ski"'); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:skiGuest", "true"); localStorage.setItem("tf:skiLayers2", '["tour"]'); localStorage.setItem("tf:avy", "true"); if (fr) localStorage.setItem("tf:lang", "fr");
+  }, !!o.fr);
+  const page = await ctx.newPage();
+  page.move = async (at) => { await page.evaluate((c) => { window.tfLeaflet.setView(c, 11, { animate: false }); }, at); await page.waitForTimeout(700); };
+  page.card = () => page.evaluate(() => document.getElementById("avCard").textContent.replace(/\s+/g, " ").trim());
+  page.day = () => page.evaluate(() => (document.querySelector('#avCard .av-days [aria-pressed="true"]') || {}).textContent || "");
+  await page.clock.setFixedTime(new Date(o.now));
+  // The once-a-minute checks, run by hand below instead of waited for (after the clock, which has its own setInterval).
+  await page.addInitScript(() => { const si = window.setInterval; window.__min = []; window.setInterval = (f, ms, ...a) => { if (ms === 60000) window.__min.push(f); return si(f, ms, ...a); }; });
+  try {
+    await page.goto(SITE, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.tfLeaflet && window.tfSki && window.tfSki.avyToday && window.tfSkiAvySpot, null, { timeout: 60000 });
+    await page.move(o.at);
+    await page.waitForFunction(() => { const c = document.getElementById("avCard"); return c && !c.hidden && c.querySelector(".av-days, .av-line") && !/Loading|Chargement/.test(c.textContent); }, null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    await fn(page);
+  } catch (e) { say(false, `${o.name}: ${String(e.message).split("\n")[0]}`); } finally { await ctx.close(); }
+}
+const NOW = "2026-12-25T17:30:00Z", S2S = [50.1, -123], CHIC = [48.95, -66.2], HAK = [36.7, 137.8], old = janDay("2026-12-25", 1, 3), next = janDay("2026-12-26", 2, 2);
+const spot = (at) => `window.tfSkiAvySpot.html(${at[0]}, ${at[1]}, { g: { e: 1900, slope: 35, asp: 0, max: 35 }, cls: { c: 2, label: "Challenging", color: "#000", why: [] } }).avy`;
+
+for (const tz of ["America/Vancouver", "Asia/Tokyo"]) await scene({ name: tz, tz, now: NOW, at: S2S, file: file(old) }, async (p) => {
+  const t = await p.evaluate((c) => window.tfSki.avyToday(c[0], c[1]), S2S), key = await p.evaluate(() => (document.querySelector("[data-avy-src]") || {}).textContent || "");
+  say(await p.day() === "Friday" && /Considerable/.test(await p.card()), `phone on ${tz}, Friday in B.C.: the card shows Friday (${await p.day()})`);
+  say(!!t.bands && t.bands.map((b) => b.r).join() === "3,3,2" && /Today/.test(key), `phone on ${tz}: "Today" is Friday's 3, 3, 2 (${t.bands ? t.bands.map((b) => b.r).join() : t.none}; key "${key}")`);
+  if (tz === "Asia/Tokyo") { await p.move(HAK); await p.move(S2S); say(await p.day() === "Friday", `back from Japan's map: still Friday in B.C. (${await p.day()})`); }
+  if (tz === "America/Vancouver") {
+    await p.move([59.65, -136.6]);
+    say(/will resume forecasting/.test(await p.card()) && /by Avalanche Canada/.test(await p.card()), "no forecast in Haines Pass: the bulletin's own words and issuer show");
+  }
+});
+await scene({ name: "Chic-Chocs", now: NOW, at: CHIC, file: file(old) }, async (p) => {
+  const c = await p.card(), s = await p.evaluate(`(() => { const d = document.createElement("div"); d.innerHTML = ${spot(CHIC)}; return d.textContent.replace(/\\s+/g, " "); })()`);
+  say(/N NE E · Alpine; N · Treeline/.test(c) && !/N NE E · Alpine, Treeline/.test(c), "a problem's words give each band's own aspects");
+  say(/What Avalanche Québec says to do/.test(c) && /Avalanche Québec's/.test(s) && !/Avalanche Canada's (alpine|treeline|below|problem)/.test(c + s), "Avalanche Québec's bulletin is never called Avalanche Canada's");
+  say(/Issued Dec\.? 24.*by Avalanche Québec\./.test(s), "This spot says who issued its ratings and when");
+  const w = await p.evaluate((x) => window.tfSki.avyToday(x[0], x[1]), CHIC);
+  say(/Dec/.test(w.when || "") && w.owner === "Avalanche Québec", `the Today card gets the issuer and issue time (${w.owner}, ${w.when})`);
+});
+{
+  const o = { name: "Japan left open", tz: "Asia/Tokyo", now: "2026-12-25T22:20:00Z", at: HAK, file: file(old) };
+  await scene(o, async (p) => {
+    say(/expired/.test(await p.card()), "Japan, 7:20 am: yesterday's bulletin has expired");
+    o.file = file(next);
+    await p.clock.setFixedTime(new Date("2026-12-25T22:45:00Z"));
+    await p.evaluate(() => window.__min.forEach((f) => { try { f(); } catch {} }));
+    await p.waitForTimeout(1500);
+    const c = await p.card();
+    say(!/expired/.test(c) && /Moderate/.test(c), `left open, the morning's bulletin shows by itself (${c.slice(0, 90)})`);
+  });
+}
+{
+  const o = { name: "same bulletin, other order", now: NOW, at: S2S, file: file(old), live: live(["north", "east", "southwest"]) };
+  await scene(o, async (p) => {
+    await p.evaluate(() => { document.querySelector("#avCard .av-bands").dataset.mine = "1"; });
+    o.live = live(["southwest", "north", "east"]);
+    await p.clock.setFixedTime(new Date("2026-12-25T18:10:00Z"));
+    await p.evaluate(() => window.__min.forEach((f) => { try { f(); } catch {} }));
+    await p.waitForTimeout(1500);
+    say(await p.evaluate(() => !!document.querySelector('#avCard .av-bands[data-mine]')), "the same bulletin with its aspects in another order draws nothing again");
+    say(/N E SW · Alpine/.test(await p.card()), "aspects read in compass order");
+  });
+}
+await scene({ name: "French", fr: true, now: NOW, at: CHIC, file: file(old) }, async (p) => {
+  const c = await p.card();
+  say(/Plaque persistante et profonde/.test(c) && /N NE E · Alpin; N · Limite forestière/.test(c), `French problem name and bands as Avalanche Canada writes them (${(c.match(/Plaque[^P]{0,70}/) || [c.slice(0, 80)])[0]})`);
+  say(/Ce qu'Avalanche Québec conseille de faire/.test(c) && /par Avalanche Québec/.test(c), "French names the issuer");
+});
+await browser.close(); server.close();
+if (bad.length) { console.log(`${bad.length} avalanche audit check(s) failed`); process.exit(1); }
+console.log("Avalanche audit checks passed");
