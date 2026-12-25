@@ -119,6 +119,13 @@ export async function hikeHunt7Check(h) {
       const n = (t.match(/up 900 m/g) || []).length;
       if (n !== 1) throw new Error(`"up 900 m" shows ${n} times on the hike's card`);
       if (!/From 500 m to 1,400 m \(climb counted from the low end\)/.test(t)) throw new Error("the heights line doesn't say where the climb is counted from");
+      if (!/up 960 m in all/.test(t)) throw new Error("there and back doesn't give its own climb when the way back climbs too");
+      // With no way down, there and back climbs the same 900 m: said once, in the facts row (seen live on Garibaldi Lake).
+      await page.evaluate(() => { const h = window.tfHike.trip.hike(window.tfHike.hikesNear([50.106, -123.01], 400)[0].id); h.info.ht = { ...h.info.ht, down: 0 }; window.tfHike.open(h.id); });
+      await page.waitForFunction(() => !/in all/.test(document.getElementById("hkHike").textContent), null, { timeout: 8000 }).catch(() => {});
+      const t0 = await page.evaluate(() => document.getElementById("hkHike").textContent.replace(/\s+/g, " "));
+      const n0 = (t0.match(/up 900 m/g) || []).length;
+      if (n0 !== 1 || !/there and back/.test(t0)) throw new Error(`with no way down, "up 900 m" shows ${n0} times on the hike's card`);
     }, 800);
 
     await step(p, "hikehunt7", "Hiking bug hunt: a charge typed as hours isn't shown as typed, and a booking link must be a web address", async () => {
