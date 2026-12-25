@@ -76,6 +76,61 @@
   // (MTB bug hunt P4, 2026-12-17; rule 13)
   const dataUrls = (box) => [...zonesIn(box).flatMap((z) => DATA.map((d) => `data/${d}-${z.id}.json`)), "data/fires.json", "data/motor-closures.json", "data/closures.json", ...(window.tfMotoOffline ? window.tfMotoOffline() : [])]
     .map((u) => new URL(u, location.href).href);
+  // The small files a saved area's map and cards also read, with their size in KB (offline test 2026-12-25). Before, they
+  // were only on the phone while the app itself still had them from an earlier visit, and an app update lets those go: then,
+  // with no signal, Satellite was blank inside an area saved on it, and Skiing had no lifts, no webcam pins and no hut facts.
+  // Saved under their plain address: sw.js finds them whatever ?v= a script asks with.
+  const MORE = {
+    all: { "data/riding-areas": 24, "data/road-splits": 51, "data/trail-info": 882, "data/directions": 95, "data/ratings/osm": 271, "data/lift-parks": 2,
+      "data/place-sites": 2, "data/places": 1080, "ca/bike-parks": 81, "ca/index": 40 },
+    mtb: { "data/loam-tune": 2, "data/loam-soil": 256, "data/loam-ground": 166 },
+    ski: { "data/ski-lifts": 327, "data/access-lifts": 5, "data/lift-notes": 1, "data/ski-opening": 1, "data/lift-air": 168, "data/webcams": 104, "data/huts": 65, "data/ski-areas": 104,
+      "data/helicat": 52, "data/helicat-areas": 256, "data/crevasse-reports": 9 },
+    hike: { "data/huts": 65, "data/hike-grades": 10 },
+    moto: { "ca/moto/fuel": 638, "ca/moto/camp": 797, "ca/moto/hot": 2, "ca/moto/ferry": 30, "ca/moto/shop": 17, "ca/moto/sight": 236, "data/moto-scenic": 11, "data/moto-cell": 422, "data/moto-routes": 358, "data/moto-models": 41 },
+    fr: { "data/fr/trail-info": 301 }, "fr-ski": { "data/fr/huts": 26, "data/fr/webcams": 20, "data/fr/ski-areas": 46, "data/fr/helicat": 23, "data/fr/slackcountry": 43 },
+    "fr-hike": { "data/fr/huts": 26, "data/fr/trail-info-hikes": 215 }, "fr-fish": { "data/fr/fishing-hidden": 8 }, "fr-moto": { "data/fr/moto-routes": 30 },
+    jp: { "data/jp-resorts": 58, "data/jma-towns": 127 },   // Skiing in Japan
+    photos: { "data/photo-backup": 1, "data/photo-backup-squares": 33 },
+  };
+  const siteUrl = (f) => new URL(f, location.href).href;
+  const siteJson = (f) => fetch(f).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  function moreUrls(box, sport, photos) {
+    const fr = !!(window.tfLang && window.tfLang.lang === "fr"), out = [];
+    for (const k of ["all", sport, ...(photos ? ["photos"] : []), ...(sport === "ski" && inJp(box) ? ["jp"] : []), ...(fr ? ["fr", "fr-" + sport] : [])])
+      for (const [f, kb] of Object.entries(MORE[k] || {})) { const u = siteUrl(f + ".json"); if (!sizeOf.has(u)) sizeOf.set(u, kb * 1e3); out.push(u); }
+    return out;
+  }
+  // The trail files by place: official trails and town ratings (half-degree squares) and, outside the home zones, the
+  // Canada-wide trails, roads and trailheads (ca/, 1 by 1.2 degree squares: index.html caIndex). Before 2026-12-25 an area
+  // saved in Quebec, Ontario or anywhere else outside the home zones kept only the map, no trails at all.
+  // names: the provinces those Canada-wide squares are in.
+  async function placeFiles(box) {
+    const urls = [], names = new Set(), grid = (a, b, st) => { const out = []; for (let i = Math.floor(a / st + 1e-9); i * st < b; i++) out.push(i); return out; };
+    const [off, rat, ca, caR, caA] = await Promise.all(["data/official/index.json", "data/ratings/index.json", "ca/index.json", "ca/r/index.json", "ca/a/index.json"].map(siteJson));
+    for (const [d, ix] of [["official", off], ["ratings", rat]]) {
+      if (!ix) continue;
+      urls.push(`data/${d}/index.json`);
+      for (const i of grid(box[0], box[2], 0.5)) for (const j of grid(box[1], box[3], 0.5)) { const k = `${i * 0.5}_${j * 0.5}`; if ((ix.squares || {})[k]) urls.push(`data/${d}/${k}.json`); }
+    }
+    const zones = zonesIn(box), covered = (lat, lon) => zones.some((z) => lat >= z.box[0] && lat <= z.box[2] && lon >= z.box[1] && lon <= z.box[3]);
+    if (ca && ca.chunks) {
+      const dLa = ca.chunkLat || 1, dLo = ca.chunkLon || 1.2;
+      for (const i of grid(box[0], box[2], dLa)) for (const j of grid(box[1], box[3], dLo)) {
+        const s = Math.max(box[0], i * dLa), n = Math.min(box[2], (i + 1) * dLa), w = Math.max(box[1], j * dLo), e = Math.min(box[3], (j + 1) * dLo);
+        let out = false;
+        for (let a = 0; a <= 8 && !out; a++) for (let b = 0; b <= 8 && !out; b++) out = !covered(s + ((n - s) * a) / 8, w + ((e - w) * b) / 8);
+        const id = `${i * dLa}_${(j * dLo).toFixed(1)}`;
+        if (!out || !ca.chunks[id]) continue;
+        const pv = (ca.provinces || []).find((p) => (p.chunks || []).includes(id));
+        if (pv) names.add(pv.name);
+        urls.push(`ca/c/${id}.json`);
+        if (caR && (caR.chunks || []).includes(id)) urls.push("ca/r/index.json", `ca/r/${id}.json`);
+        if (caA && (caA.chunks || []).includes(id)) urls.push("ca/a/index.json", `ca/a/${id}.json`);
+      }
+    }
+    return { urls: [...new Set(urls)].map(siteUrl), names: [...names] };
+  }
   // What each sport adds to a saved area (alex 2026-10-27: offline maps for every sport, 3D too): Skiing's routes,
   // forecast and slope terrain (winter.js), Hunting's zones, seasons and the picture layers that are on (hunting.js),
   // Fishing's waters, rules and stocking (fishing.js), Moto's gas and camping lists (dataUrls above), and with "3D map"
@@ -113,13 +168,22 @@
     // Hunting's and Fishing's files load with their sport (winter.js): an area saved there, deleted from MTB, needs them.
     if ((sport === "hunt" || sport === "fish" || sport === "hike") && window.tfLoadSport) await window.tfLoadSport(sport).catch(() => {});
     if (sport === "hike" && window.tfHikeOffline) parts.push(await window.tfHikeOffline(box).catch(() => ({ data: [], tiles: [] })));
+    // (its list of squares first: an area finished from another sport, or right after the app opens, went without its routes)
+    if (sport === "ski" && window.tfSkiOfflineReady) await window.tfSkiOfflineReady().catch(() => {});
     if (sport === "ski" && window.tfSkiOffline) parts.push(window.tfSkiOffline(box));
     if (sport === "ski" && window.tfCamperOffline) parts.push(await window.tfCamperOffline(box).catch(() => ({ data: [], tiles: [] })));
     if (sport === "hunt" && window.tfHuntOffline) parts.push(window.tfHuntOffline(box, huntLayers));
     if (sport === "fish" && window.tfFishOffline) parts.push(window.tfFishOffline(box));
+    // A ride's parks, reserves and closures (its Riding access card, so a closed place still leads with it): Hunting's outlines.
+    if (sport === "moto" && window.tfLoadSport) {
+      await window.tfLoadSport("hunt").catch(() => {});
+      if (window.tfHuntOffline) parts.push({ data: window.tfHuntOffline(box, []).data.filter((u) => /\/areas(-\w+)?\.json$/.test(u)), tiles: [] });
+    }
+    const place = await placeFiles(box).catch(() => ({ urls: [], names: [] }));
+    parts.push({ data: [...moreUrls(box, sport, !!back || parts.some((p) => p.back)), ...place.urls], tiles: [] });
     const d = d3 && window.tf3dOffline ? await window.tf3dOffline(box, sport, dz).catch(() => null) : null;
     if (d) parts.push(d);
-    return { data: [...new Set(parts.flatMap((p) => p.data))], tiles: [...new Set(parts.flatMap((p) => p.tiles))],
+    return { data: [...new Set(parts.flatMap((p) => p.data))], tiles: [...new Set(parts.flatMap((p) => p.tiles))], place,
       hunt: parts.find((p) => p.layers) || null, d3: d, back: (parts.find((p) => p.back) || {}).back || 0, backHi: (parts.find((p) => p.back) || {}).hi || 0 };
   }
   // Rough sizes for the estimate: one tile of each kind.
@@ -328,15 +392,16 @@
     const zones = zonesIn(box);
     est.textContent = `${tiles.toLocaleString()} map tiles${zones.length ? " plus trails and roads for " + zones.map((z) => z.name).join(", ") : ""}…`;
     const sport = sportNow(), d3on = $("[data-3d]").checked, dz = detailFor(box, sport, d3on), x = await extras(box, sport, d3on, undefined, dz, baseNow());
-    const data = (await Promise.all([...dataUrls(box), ...x.data].map(headSize))).reduce((a, b) => a + b, 0);
+    const data = (await Promise.all([...new Set([...dataUrls(box), ...x.data])].map(headSize))).reduce((a, b) => a + b, 0);
     if (my !== estToken) return;
+    const areas = zones.map((z) => z.name).concat(x.place.names);
     const jp = inJp(box), more = x.tiles.reduce((n, u) => n + tileKB(u, jp), 0) * 1e3, d = x.d3;
     const kind = { ski: " Skiing: ski routes, the avalanche forecast, snow stations and the terrain for slope angles.",
       hunt: ` Hunting: zones, seasons and draws${x.hunt && x.hunt.label.length ? ` and ${x.hunt.label.join(", ")}` : " (turn on a hunting layer to save it too)"}.`,
       fish: " Fishing: the waters, fish, rules, stocking, launches and hidden spots, and the terrain for Route to a spot.",
       moto: " Moto: gas, camping, hot springs and ferries." }[sport] || "";
     est.textContent = `About ${mb(tiles * MAP_KB(jp) * 1e3 + data + more)}: ${tiles.toLocaleString()} map tiles` +
-      (zones.length ? ` plus ${sport === "mtb" ? "trails and forest roads" : "trails, roads and tracks"} for ${zones.map((z) => z.name).join(", ")}.` : sport === "ski" ? "." : kind ? ". This area is outside the trail data region, so trails and roads aren't saved." : ". This area is outside the trail data region, so only the map is saved.") + kind +
+      (areas.length ? ` plus ${sport === "mtb" ? "trails and forest roads" : "trails, roads and tracks"} for ${areas.join(", ")}.` : sport === "ski" ? "." : kind ? ". This area is outside the trail data region, so trails and roads aren't saved." : ". This area is outside the trail data region, so only the map is saved.") + kind +
       (d ? ` 3D: ${d.heights.toLocaleString()} terrain tiles${d.photos ? ` and ${d.photos.toLocaleString()} winter photos` : ""} (about ${mb(d.tiles.reduce((n, u) => n + tileKB(u, jp), 0) * 1e3)}), ${dz >= 15 ? "full detail" : `bigger than recommended, so less detail: ${lessDetail(dz, sport)}`}.` : "") +
       (x.back ? ` Satellite: ${x.back.toLocaleString()} of our own summer photos for no signal (${x.back * 8e3 < 1e6 ? "under 1 MB" : "about " + mb(x.back * 8e3)}).` : "") +
       (navigator.onLine ? "" : " You're offline: connect to save it.");
@@ -434,7 +499,12 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // download for that) put thousands of map tiles through the phone's memory during a save (2026-11-09, the usage
   // page's crashes on Hunting's Saved tab, where Offline maps is). Only a file without the header is read back.
   const sizeOfRes = (r) => +r.headers.get("content-length") || 0;
-  async function fetchAll(cache, urls, onDone, optional) {
+  // A file no server has (404) is never missing: a zone may not have every kind of file.
+  // Signal lost during a save: up to 10 s for it to come back, then the rest counts as missing at once (the save picks up
+  // where it left off with signal: autoFinish). Before 2026-12-25 every file left was asked for three times all the same,
+  // and the bar climbed to 95% with nothing coming, for minutes.
+  async function noSignal() { for (let i = 0; i < 20 && !navigator.onLine && !busy.stop && !busy.cut; i++) await wait(500); if (!navigator.onLine) busy.cut = true; return !navigator.onLine; }
+  async function fetchAll(cache, urls, onDone) {
     let i = 0, bytes = 0;
     const failed = [];
     async function worker() {
@@ -443,6 +513,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
         let res = await cache.match(u), gone = false, size = res ? sizeOfRes(res) : 0;
         if (!res) {
           for (let tries = 0; tries < 3 && !res; tries++) {
+            if (!navigator.onLine && await noSignal()) break;
             try {
               const r = await (/\.webp\?r=\d+$/.test(u) ? fetch(u, { cache: "no-cache" }) : fetch(u));   // (a rebuilt photo itself, never sw.js's earlier one: orOlder)
               if (r.ok) { size = sizeOfRes(r); await cache.put(u, r); res = r; continue; }
@@ -457,8 +528,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
         // "Not finished" for good over a file no server has.
         let got = 0;
         if (res) { got = size || await cache.match(u).then((m) => (m ? m.blob() : null)).then((b) => (b ? b.size : 0), () => 0); bytes += got; }
-        else if (!optional && !gone) failed.push(u);
-        if (onDone) onDone(got);
+        else if (!gone) failed.push(u);
+        if (onDone) onDone(got, !res && !gone);
       }
     }
     await Promise.all(Array.from({ length: 6 }, worker));
@@ -469,7 +540,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   const RETRY_WAIT = [3000, 10000, 30000];
   async function retryFailed(cache, failed, onWait) {
     let bytes = 0;
-    for (let r = 0; r < RETRY_WAIT.length && failed.length && !busy.stop; r++) {
+    for (let r = 0; r < RETRY_WAIT.length && failed.length && !busy.stop && navigator.onLine; r++) {
       onWait(failed.length, RETRY_WAIT[r], r);
       await wait(RETRY_WAIT[r]);
       if (busy.stop) break;
@@ -687,8 +758,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // Files that still don't come are tried again on their own: when the signal comes back, each time Offline maps
   // opens, and once more a couple of minutes after a save that missed some.
   const files = (n) => `${n.toLocaleString()} file${n === 1 ? "" : "s"}`;
-  const KINDS = [[/mapterhorn|elevation-tiles/, "3D heights"], [/trail-finder-winter/, "winter photos"], [/openfreemap\.org\/(?!styles|fonts|sprites)/, "map tiles"],
-    [/\/data\//, "trail data"], [/unpkg\.com|openfreemap|\/vendor\//, "map style"]];
+  const KINDS = [[/mapterhorn|elevation-tiles/, "3D heights"], [/trail-finder-winter/, "winter photos"], [/trail-finder-summer/, "satellite photos"], [/openfreemap\.org\/(?!styles|fonts|sprites)/, "map tiles"],
+    [/\/(data|ca)\/.*\.json/, "trail data"], [/unpkg\.com|openfreemap|\/vendor\//, "map style"]];
   const whatsMissing = (urls) => [...new Set(urls.map((u) => (KINDS.find(([re]) => re.test(u)) || [0, "other files"])[1]))].join(", ");
   function showState(kind, head, text, pct, acts) {
     const st = $("[data-state]");
@@ -736,8 +807,29 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     if (!load().length || !navigator.onLine || !window.caches) return;
     try { const cache = await store(); for (const u of LIBS) if (!(await cache.match(u))) { const r = await fetch(u); if (r.ok) await cache.put(u, r); } } catch {}
   };
-  setTimeout(libsTopUp, 25000);
-  window.addEventListener("online", () => setTimeout(libsTopUp, 5000));
+  // Areas saved before 2026-12-25 lack the small files above (MORE, placeFiles) and could keep a lost data file unnoticed:
+  // added once, quietly, with signal (the home area on Wi-Fi, as its own save).
+  async function moreTopUp() {
+    for (const a of load().filter((x) => !x.more && !x.missing)) {
+      if (busy || !navigator.onLine) return;
+      if (a.home && !(await onWifi())) continue;
+      const x = await extras(a.box, sportOf(a), false, a.huntLayers, 12, a.base, +a.back || 0).catch(() => null);
+      if (!x || busy) return;
+      const cache = await store().catch(() => null);
+      if (!cache) return;
+      let ok = true;
+      for (const u of new Set([...dataUrls(a.box), ...x.data])) {
+        if (busy) return;
+        if (await cache.match(u)) continue;
+        try { const r = await fetch(u); if (r.ok) await cache.put(u, r); else if (r.status !== 404) ok = false; } catch { ok = false; }
+      }
+      const areas = load(), now = areas.find((y) => y.id === a.id);
+      if (ok && now) { now.more = 1; save(areas); }
+    }
+  }
+  const topUp = () => libsTopUp().then(moreTopUp).catch(() => {});
+  setTimeout(topUp, 25000);
+  window.addEventListener("online", () => setTimeout(topUp, 5000));
 
   // Leaving the app while a save runs (alex 2026-11-21): the phone may pause it, and closing the app stops it. A
   // notification on the phone itself (no server) says so a few seconds after the app goes to the background, and is
@@ -822,7 +914,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       // files are all in; one cut short is just tapped again.
       if (wantDz && (partial || failed.length || busy.stop)) return;
       const areas = load(), old = areas.find((x) => x.id === id);
-      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, base: old && old.base ? old.base : baseNow(), ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}), ...(home ? { home: 1 } : {}), ...(ext.backHi ? { back: ext.backHi } : {}) };
+      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, more: 1, base: old && old.base ? old.base : baseNow(), ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}), ...(home ? { home: 1 } : {}), ...(ext.backHi ? { back: ext.backHi } : {}) };
       if (old) { delete old.missing; delete old.missingUrls; }
       if (failed.length || busy.stop || partial) { entry.missing = Math.max(1, failed.length + busy.left); if (failed.length) entry.missingUrls = failed.slice(0, 20); }
       if (old) Object.assign(old, entry); else areas.push(entry);
@@ -835,24 +927,25 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       const parts = await styleParts(cache);
       sources = parts.sources;
       const tiles = sources.flatMap((s) => [...tileUrls(s, box, boxes)]);
-      const data = [...dataUrls(box), ...ext.data];
+      const data = [...new Set([...dataUrls(box), ...ext.data])];
       const total = tiles.length + data.length + parts.extra.length + LIBS.length + ext.tiles.length;
-      let done = 0, shown = 0;
+      let done = 0, lost = 0, shown = 0;   // lost: files that didn't come (they never count as saved in the bar)
       busy.left = total;
       record(true);
       await ofmSaved(parts.tj);
       keepGoing(true, name, 0);
-      const tick = (size) => {
+      const tick = (size, miss) => {
         runBytes += size || 0;
-        done++; busy.left = total - done; busy.pct = Math.floor((100 * done) / total);
+        done++; if (miss) lost++;
+        busy.left = total - done; busy.pct = Math.floor((100 * (done - lost)) / total);
         if (done % 250 === 0) record(true);
         if (busy.pct === shown && done < total) return;
         shown = busy.pct;
         keepGoing(true, name, busy.pct);
-        showState("", `Saving ${name}… ${busy.pct}%`, `${done.toLocaleString()} of ${total.toLocaleString()} files. Keep the app open until it says Saved.`, busy.pct, stop);
+        showState("", `Saving ${name}… ${busy.pct}%`, `${(done - lost).toLocaleString()} of ${total.toLocaleString()} files. Keep the app open until it says Saved.`, busy.pct, stop);
       };
-      for (const [urls, optional] of [[[...LIBS, ...parts.extra]], [data, true], [tiles], [ext.tiles]]) {   // a zone may not have every kind of file
-        const got = await fetchAll(cache, urls, tick, optional);
+      for (const [urls] of [[[...LIBS, ...parts.extra]], [data], [tiles], [ext.tiles]]) {
+        const got = await fetchAll(cache, urls, tick);
         bytes += got.bytes; failed.push(...got.failed);
       }
       if (failed.length && !busy.stop) {
@@ -975,7 +1068,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // Every file an area saved, except the sports' data files (small and shared by every area).
   async function urlsOf(x) {
     const k = await extras(x.box, sportOf(x), x.d3, x.huntLayers, +x.dz || 12, x.base, +x.back || 0);
-    return [...x.sources.flatMap((s) => [...tileUrls(s, x.box, x.boxes)]), ...dataUrls(x.box), ...k.tiles];
+    return [...x.sources.flatMap((s) => [...tileUrls(s, x.box, x.boxes)]), ...dataUrls(x.box), ...k.place.urls, ...k.tiles];
   }
   // hunting.js keeps these when it deletes one of its own saves.
   window.tfOfflineUrls = async () => (await Promise.all(load().map(urlsOf))).flat();
