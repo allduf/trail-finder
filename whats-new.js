@@ -49,8 +49,8 @@ dialog.wnew button.wn-ok { display: block; width: 100%; margin-top: 12px; font: 
   // belongs to a sport when it starts with that sport's name, as the changelog lines do ("Skiing: ...", "Fishing: ...");
   // any other line is about the whole app and shows in every sport. More › What's new can still show every sport.
   const SPORT_OF = [
-    ["ski", /^(Skiing|Ski |(?:\d+ BC |A )?snowmobile|Powder Mountain|Resort uphill|Hokkaido|Live lift status|Cabin trip|Shared cabin trip|Avalanche|Lift status|Lift cards|Webcams|Japan|Planning a ski tour)/i],
-    ["fish", /^(Fishing|Weather with no signal in Fishing)/i], ["hunt", /^Hunting/i], ["moto", /^((?:The |Group ride in |Plan a route in |Day ride in )?Adventure moto|ADV\b|Moto\b)/i],
+    ["ski", /^(Skiing|Ski |(?:\d+ BC |A )?snowmobile|Powder Mountain|Hokkaido|Cabin trip|Shared cabin trip|Avalanche|Lift status|Lift cards|Webcams|Japan|Planning a ski tour)/i],
+    ["fish", /^Fishing/i], ["hunt", /^Hunting/i], ["moto", /^((?:The |Group ride in |Plan a route in |Day ride in )?Adventure moto|ADV\b|Moto\b)/i],
     ["hike", /^(Hiking|Hike |Offline maps for Hiking|Plan a hike)/i],
     ["mtb", /^(MTB|Mountain bik(?:ing|e)|In Loam colours|Prime loam|Loam|Bike trips|Bike parks?\b|Which trail|Photo find)/i],
   ];

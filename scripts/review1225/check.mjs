@@ -122,6 +122,17 @@ export async function review1225Check(h) {
         await wait(1300);
         const r = await page.evaluate(() => [document.getElementById("smWhen").textContent, document.getElementById("smHour").value]);
         if (r[0] !== was || r[1] !== "28") throw new Error(`2 hours later ${was} (30 h ahead) reads ${r[0]} (${r[1]} h ahead)`);
+        // The chart starts at the new "Now" too: its cursor stood an hour off for each hour gone.
+        await page.evaluate(() => { window.__skip = 0; document.getElementById("smMore").open = true; });
+        await page.waitForSelector("#smChart svg .sm-cur", { timeout: 8000, state: "attached" });
+        await page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); const s = document.getElementById("smHour"); s.value = 30; s.dispatchEvent(new Event("input")); });
+        await wait(400);
+        await page.evaluate(() => { window.__skip = 2 * 3600e3; });
+        await wait(1800);
+        const day = await page.evaluate(() => [...document.querySelectorAll("#smChart svg text")].map((t) => t.textContent + Math.round(t.getAttribute("x"))).join());
+        const now = await page.evaluate(() => { const m = document.getElementById("smMore"); m.open = false; return new Promise((r) => setTimeout(() => { m.open = true; setTimeout(() => r([...document.querySelectorAll("#smChart svg text")].map((t) => t.textContent + Math.round(t.getAttribute("x"))).join()), 900); }, 100)); });
+        if (day !== now) throw new Error("smoke's open chart still starts two hours ago");
+        await page.evaluate(() => { document.getElementById("smMore").open = false; });
         net.noSmoke = true;
         await page.evaluate(() => { window.tfLeaflet.setView([50.4, -122.5], 12, { animate: false }); document.getElementById("smMore").open = true; });
         await until(page, "#smChart", "Couldn't load", "smoke's chart with no answer");
@@ -161,7 +172,7 @@ export async function review1225Check(h) {
       }, 100);
 
       await step(p, "review", "Search: GPS points with letters or degrees and minutes", async () => {
-        const bad = await page.evaluate(() => [["50.1 N 122.9 W", 50.1, -122.9], ["50°19'09\"N 122°48'10\"W", 50.31917, -122.80278], ["N50.1, W122.9", 50.1, -122.9], ["122.9 O 50.1 N", 50.1, -122.9], ["50° 19.15' N, 122° 48.2' W", 50.31917, -122.80333],
+        const bad = await page.evaluate(() => [["50.1 N 122.9 W", 50.1, -122.9], ["50°19'09\"N 122°48'10\"W", 50.31917, -122.80278], ["N50.1, W122.9", 50.1, -122.9], ["N 50.1 W 122.9", 50.1, -122.9], ["N50°19'09\" W122°48'10\"", 50.31917, -122.80278], ["122.9 O 50.1 N", 50.1, -122.9], ["50° 19.15' N, 122° 48.2' W", 50.31917, -122.80333],
           ["50.32, -122.80", 50.32, -122.8], ["12 Mile Creek", 0], ["Highway 99 N", 0], ["100 Mile House", 0], ["50.1 N 122.9 S", 0]]
           .filter(([q, la, lo]) => { const g = window.tfPlaceSearch.parseGps(q); return la ? !g || Math.abs(g[0] - la) + Math.abs(g[1] - lo) > 1e-3 : !!g; }).map((x) => x[0]));
         if (bad.length) throw new Error(`read wrong: ${bad.join(" | ")}`);
@@ -182,7 +193,7 @@ export async function review1225Check(h) {
     const f = await open("mtb", "fr");
     try {
       await step(f, "review", "French: radar and cloud times, kinds of place, At this spot, the measuring line", async () => {
-        const left = await f.page.evaluate(() => [["Today 2 pm", /^Aujourd'hui 14 h$/], ["Satellite 3:05 pm · 40% cloud", /^Satellite, 15 h 05 · 40 % de nuages$/], ["Forecast · 40% cloud · in cloud above 1,500 m", /^Prévision · 40 % de nuages · dans les nuages/],
+        const left = await f.page.evaluate(() => [["Today 2 pm", /^Aujourd'hui 14 h$/], ["Satellite 3:05 pm · 40% cloud", /^Satellite, 15 h 05 · 40 % de nuages$/], ["Forecast · 40% cloud · in cloud above 1,500 m", /^Prévision · 40 % de nuages · dans les nuages au-dessus de 1\s500 m$/],
           ["Forecast, next 3 days, to Mon 5 pm, map centre: 2 mm rain.", /^Prévision, 3 prochains jours, jusqu'à lun\. 17 h, centre de la carte : 2 mm de pluie\.$/], ["Here 680 m", /^Ici 680 m$/], ["Town · QC", /^Ville · QC$/],
           ["Pass · British Columbia", /^Col · Colombie-Britannique$/], ["Sunset 4:15 p.m.", /^Coucher du soleil à 16 h 15$/], ["5 campsites on record", /^5 emplacements de camping/], ["Icefishing", /^Pêche sur glace$/], ["Show older changes (20)", /plus anciens \(20\)$/],
           ["Sent with it:", /^Envoyé avec\s:$/]].filter(([en, fr]) => !fr.test(window.tfLang.t(en))).map(([en]) => `${en} → ${window.tfLang.t(en)}`));

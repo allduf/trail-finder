@@ -48,12 +48,13 @@ ul.ps-hits:empty { display: none; }
   // (feature review 2026-12-25). Both halves need their letter.
   function parseDms(q) {
     const s = String(q).trim().toUpperCase().replace(/[′’]/g, "'").replace(/[″“”]|''/g, '"');
-    const half = String.raw`([NSEWO])?\s*(\d{1,3}(?:\.\d+)?)\s*(?:°\s*(?:(\d{1,2}(?:\.\d+)?)\s*'\s*(?:(\d{1,2}(?:\.\d+)?)\s*"\s*)?)?)?([NSEWO])?`;
-    const m = new RegExp(`^${half}\\s*[,;]?\\s*${half}$`).exec(s);
-    if (!m) return null;
-    const read = (a, d, min, sec, b) => ((a ? !b : b) ? { L: a || b, v: +d + (+min || 0) / 60 + (+sec || 0) / 3600 } : null);
-    const p = [read(...m.slice(1, 6)), read(...m.slice(6, 11))];
-    if (!p[0] || !p[1]) return null;
+    const num = String.raw`(\d{1,3}(?:\.\d+)?)\s*(?:°\s*(?:(\d{1,2}(?:\.\d+)?)\s*'\s*(?:(\d{1,2}(?:\.\d+)?)\s*"\s*)?)?)?`, L = "([NSEWO])", gap = String.raw`\s*[,;]?\s*`;
+    const val = (d, min, sec) => +d + (+min || 0) / 60 + (+sec || 0) / 3600;
+    // The letters after the numbers, or before them.
+    let m = new RegExp(`^${num}${L}${gap}${num}${L}$`).exec(s), p = null;
+    if (m) p = [{ L: m[4], v: val(m[1], m[2], m[3]) }, { L: m[8], v: val(m[5], m[6], m[7]) }];
+    else if ((m = new RegExp(`^${L}\\s*${num}${gap}${L}\\s*${num}$`).exec(s))) p = [{ L: m[1], v: val(m[2], m[3], m[4]) }, { L: m[5], v: val(m[6], m[7], m[8]) }];
+    if (!p) return null;
     if (/[EWO]/.test(p[0].L)) p.reverse();
     if (!/[NS]/.test(p[0].L) || !/[EWO]/.test(p[1].L) || p[0].v > 90 || p[1].v > 180) return null;
     return [p[0].L === "S" ? -p[0].v : p[0].v, p[1].L === "E" ? p[1].v : -p[1].v];

@@ -83,7 +83,7 @@
         const [a, b] = time.split("/");
         if (k !== kind) return span;   // Rain or Snow was tapped meanwhile: these are the other one's times
         span = { t0: Date.parse(a) / 1000, t1: Date.parse(b) / 1000 };
-        spanAt = Date.now();
+        spanAt = Date.now(); note = "";   // the radar is back: an earlier "Couldn't load" is over
         return span;
       })
       .finally(() => { if (spanP === p) spanP = null; });
@@ -430,7 +430,7 @@
   }
   // Back to the same part of the slider (and the same time, if it's still there) after new radar or forecast times
   function goTo({ sec, t, end }) {
-    if (sec === "radar" && !end && span && t >= span.t0) return setFrame((t - span.t0) / STEP_S);
+    if (sec === "radar" && !end && span && t > span.t0 - 3600) return setFrame((t - span.t0) / STEP_S);   // just off the end: the oldest one
     if (sec === "radar" || !fcN()) return setFrame(frames());
     if (sec === "total") return setFrame(lastF());
     const i = fc.times.indexOf(t);
@@ -546,7 +546,7 @@
       return;
     }
     hereT = setTimeout(() => {
-      if (note) { el.textContent = note; note = ""; return; }   // the picture didn't load: said here too, as for the forecast
+      if (note) { hereN++; el.textContent = note; note = ""; return; }   // the picture didn't load: said here too, as for the forecast
       const c = map.getCenter(), f = frame, n = ++hereN, unit = kind === "rain" ? "mm/h" : "cm/h", slow = waiting(el, n, "Loading the radar…");
       rateAt(c.lat, c.lng, f).then((v) => {
         clearTimeout(slow);

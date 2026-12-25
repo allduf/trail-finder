@@ -9,7 +9,7 @@
   R.push([/^(Satellite \d{1,2}:\d\d [ap]m|Satellite|Forecast now|Forecast) · (.+)$/, function (m, a, rest) {
     return (a === "Forecast" ? "Prévision" : a === "Forecast now" ? "Prévision actuelle" : a === "Satellite" ? a : "Satellite, " + clockFr(a.slice(10))) + " · " + rest.split(" · ").map(function (x) {
       var c = /^(\d+)% cloud$/.exec(x), r = /^(rain|snow) ([\d.]+) (mm|cm)\/h$/.exec(x);
-      return c ? c[1] + " % de nuages" : r ? (r[1] === "rain" ? "pluie " : "neige ") + r[2].replace(".", ",") + " " + r[3] + "/h" : /^in cloud above /.test(x) ? "dans les nuages au-dessus de " + x.slice(15) : x === "cloud down to the valleys" ? "nuages jusque dans les vallées" : tw(x);
+      return c ? c[1] + " % de nuages" : r ? (r[1] === "rain" ? "pluie " : "neige ") + r[2].replace(".", ",") + " " + r[3] + "/h" : /^in cloud above /.test(x) ? "dans les nuages au-dessus de " + x.slice(15).replace(/,(?=\d{3})/g, " ") : x === "cloud down to the valleys" ? "nuages jusque dans les vallées" : tw(x);
     }).join(" · "); }]);
   R.push([/^(Here|Route|Top|Bottom) ([\d,. ]+ (?:m|ft))$/, function (m, w, h) { return { Here: "Ici", Route: "Itinéraire", Top: "Haut", Bottom: "Bas" }[w] + " " + h; }]);
   R.push([/^(Town|Village|Hamlet|Neighbourhood|Ridge|Pass|Bay|Island|Glacier|Plateau) · (.+)$/, function (m, k, w) {
