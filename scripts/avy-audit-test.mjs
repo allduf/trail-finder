@@ -105,6 +105,14 @@ await scene({ name: "riders", wide: true, now: NOW, at: CHIC, file: file(old), r
   const n = await p.evaluate(() => [...document.querySelectorAll("#avCard .sk-min li")].filter((x) => /30\s*cm or more/.test(x.innerText)).length), twice = (await p.evaluate(doubleProblems, DOUBLES_ARGS)).filter((x) => /30\s*cm or more/.test(x));
   say(n === 2 && !twice.length, `two riders' reports with the same sign both show, and don't count as a double (${n}${twice.length ? `; ${twice[0]}` : ""})`);
 });
+{
+  // The saved copy without its time zone (older files), then the live bulletin with it.
+  const f = file(old); f.areas.forEach((a) => { if (a.forecast) delete a.forecast.tz; });
+  await scene({ name: "saved copy with no zone", tz: "Asia/Tokyo", now: NOW, at: S2S, file: f, live: live(["north"]) }, async (p) => {
+    await p.waitForFunction(() => document.querySelectorAll("#avCard .av-days button").length === 3, null, { timeout: 10000 }).catch(() => {});
+    say(await p.day() === "Friday", `phone on Tokyo time, saved copy with no zone, then the live bulletin: Friday (${await p.day()})`);
+  });
+}
 await scene({ name: "Chic-Chocs", now: NOW, at: CHIC, file: file(old) }, async (p) => {
   const c = await p.card(), s = await p.evaluate(`(() => { const d = document.createElement("div"); d.innerHTML = ${spot(CHIC)}; return d.textContent.replace(/\\s+/g, " "); })()`);
   say(/N NE E · Alpine; N · Treeline/.test(c) && !/N NE E · Alpine, Treeline/.test(c), "a problem's words give each band's own aspects");
