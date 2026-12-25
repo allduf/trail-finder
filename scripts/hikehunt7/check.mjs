@@ -1,0 +1,151 @@
+// Hiking bug hunt (alex's Friday burn, Fable pass, 2026-12-25): the checks that need the real page.
+// Called by scripts/phone-test.mjs with its own helpers: hikeHunt7Check({ phone, step, SITE, wait, SPORTS }).
+// What this hunt found in the running app, each step below failing before its fix:
+//  - BC Parks notices: "Rampart Ponds Campground and the trail beyond Zig Zag Creek are closed" showed grey (not as a
+//    closure) and Today kept the hike out of "Check first"; whole kinds of notice never reached a hike's card ("Fish
+//    Ladder Trail closed" filed under Windstorm damage, Shannon Falls' "Temporary trail closures and repairs" under Park
+//    maintenance); and BC Parks' and Ontario Parks' notices had no date.
+//  - A hike trip to Garibaldi Lake said "Couldn't check which park the trip is in" and "No closures or wildfires
+//    reported" while the lake's own hike card listed Garibaldi Park's notices.
+//  - A hike whose website is typed "www.kcts.ca" on the map had a Website button that opened a missing page on our own
+//    site; "Ozone Summit · NaN m" under Along the way (its height is typed "2504m").
+//  - The avalanche ratings on a hike's card didn't say when the bulletin was issued; a planned hike with snow at its
+//    top had no avalanche line at all.
+//  - A saved plan opened and cleared before its route came back showed "Tap Plan to start." with a Delete button that
+//    removed the saved plan.
+//  - In French the hikes' list kept the grade in English ("Hard · 12 km de sentier").
+//  - A parking charge typed as hours ("Su-Sa 10:00-19:00 $2/hr") showed as typed.
+// The trail, park and places are made up (the Whistler zone's files are stubbed).
+
+const g = []; for (let i = 0; i <= 40; i++) g.push([+(50.094 + i * 0.0006).toFixed(5), +(-123.018 + i * 0.0004).toFixed(5)]);
+const ZONE = { v: 1, rules: 8, builtAt: new Date().toISOString(), at: Date.now(), box: [49.96, -123.2, 50.25, -122.85], r: [], pk: [["Test Ridge Provincial Park", "BC Parks"]],
+  w: [{ id: 9200001, t: { highway: "path", name: "Test Ridge Trail", sac_scale: "demanding_mountain_hiking", website: "www.example.org" }, g, k: [0] }] };
+const PLACES = { v: 1, builtAt: new Date().toISOString(), p: [
+  ["n9200002", "peak", g[40][0], g[40][1], "Test Summit", { natural: "peak", ele: "2504m" }],
+  ["n9200003", "park", g[0][0], g[0][1], "Test Ridge Lot", { amenity: "parking", charge: "Su-Sa 10:00-19:00 $2/hr", "reservation:website": "javascript:void(0)" }],
+] };
+const park = (far) => [{ name: "Test Ridge Park", url: "https://bcparks.ca/test-ridge-park/", c: far ? [51.2, -121.0] : [50.1, -123.0] }];
+const CLOSURES = { v: 1, builtAt: "2026-12-25T07:44:12Z", bcAt: "2026-12-25T07:44:12Z", onAt: "2026-12-25T07:44:12Z", ab: [], pc: [],
+  bc: [
+    { id: 1, title: "Test Ponds Campground and the trail beyond Test Creek are closed", type: "Trail conditions", closed: false, date: "2026-11-05", parks: park(true) },
+    { id: 2, title: "Test Ladder Trail closed", type: "Windstorm damage", closed: false, date: "2026-11-06", parks: park(true) },
+    { id: 3, title: "Temporary trail closures and repairs, December 21 to January 15", type: "Park maintenance", closed: false, date: "2026-12-10", parks: park(true) },
+    { id: 4, title: "Annual mowing of the former fields", type: "Park maintenance", closed: false, date: "2026-06-13", parks: park(true) },
+    { id: 5, title: "Possible road closures due to slide potential", type: "Road closure", closed: false, date: "2026-05-14", parks: park(true) },
+  ],
+  on: [{ park: "Test Ridge Provincial Park", c: [45, -78], kind: "Park Notice", title: "Test bridge notice", closed: false, url: "https://www.ontarioparks.ca/alerts" }] };
+
+export async function hikeHunt7Check(h) {
+  const { phone, step, SITE, wait, SPORTS } = h;
+  if (!SPORTS.includes("hike")) return;
+  const json = (r, body) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+  async function open(setup) {
+    const p = await phone(), { page } = p;
+    await page.route("**/data/hike-wh.json*", (r) => json(r, ZONE));
+    await page.route("**/data/hike-places-wh.json*", (r) => json(r, PLACES));
+    await page.route("**/data/closures.json*", (r) => json(r, CLOSURES));
+    if (setup) await setup(page);
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.evaluate(() => { const el = document.getElementById("sport"); el.value = "hike"; el.dispatchEvent(new Event("change")); });
+    await page.waitForFunction(() => document.body.classList.contains("sport-hike") && window.tfHike && window.tfHike.trip, null, { timeout: 20_000 });
+    await page.evaluate((c) => { window.tfLeaflet.setView(c, 14); }, g[20]);
+    await page.waitForFunction(() => window.tfHike.hikesNear([50.106, -123.01], 400).length > 0 && !!window.tfHike.trip.place("n9200002"), null, { timeout: 20_000 });
+    return p;
+  }
+
+  const p = await open();
+  const { page } = p;
+  try {
+    await step(p, "hikehunt7", "Hiking bug hunt: BC Parks notices that say a trail is closed are closures, each with its date", async () => {
+      const w = await page.evaluate((use) => window.tfHike.warningsNear({ c: [50.106, -123.01], name: "Test Ridge Trail", ways: [] }, [{ name: "Test Ridge Provincial Park" }], use)
+        .then((l) => l.map((x) => ({ text: x.text, bad: !!x.bad, src: x.src, when: x.when || "" }))), CLOSURES);
+      const by = (re) => w.find((x) => re.test(x.text));
+      const bad = [];
+      for (const [re, what] of [[/Test Ponds Campground/, "a trail closed in a notice filed under Trail conditions"], [/Test Ladder Trail closed/, "a trail closed in a notice filed under Windstorm damage"], [/Temporary trail closures/, "trail closures filed under Park maintenance"]]) {
+        const x = by(re);
+        if (!x) bad.push(`${what} isn't listed`); else if (!x.bad) bad.push(`${what} isn't shown as a closure`);
+      }
+      if (by(/Annual mowing/)) bad.push("a mowing notice is listed");
+      const maybe = by(/Possible road closures/);
+      if (!maybe) bad.push("a road notice isn't listed"); else if (maybe.bad) bad.push("a closure that is only possible shows as a closure");
+      const d = by(/Test Ladder/);
+      if (d && d.src !== "BC Parks, posted Nov 6, 2026") bad.push(`a BC Parks notice's source reads "${d.src}"`);
+      const on = by(/Test bridge notice/);
+      if (!on || on.when !== "list read Dec 25, 2026") bad.push(`an Ontario Parks notice says "${on ? on.when : "(not listed)"}" for its age`);
+      if (bad.length) throw new Error(bad.join("; "));
+    }, 300);
+
+    // The park's own middle is 150 km away, so only the parks saved with the trail can match its notices; the live park
+    // lookup is cut off in the phone test, as with no signal.
+    await step(p, "hikehunt7", "Hiking bug hunt: a hike trip gets its park and the park's notices from the saved trails", async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.tfHike.trip, c = [50.1062, -123.0098];
+        const pk = await T.parks(c).catch((e) => "error: " + e.message), w = await T.warnings(c, []);
+        return { park: pk && pk.park ? pk.park : String(pk), n: w.filter((x) => /Test Ridge Park/.test(x.sub || "")).length };
+      });
+      if (r.park !== "Test Ridge Provincial Park") throw new Error(`the trip's park reads "${r.park}"`);
+      if (r.n < 3) throw new Error(`the trip lists ${r.n} of its park's notices`);
+    }, 300);
+
+    await step(p, "hikehunt7", "Hiking bug hunt: a hike's Website opens a web address, and a typed height reads as a number", async () => {
+      const id = await page.evaluate(() => window.tfHike.hikesNear([50.106, -123.01], 400)[0].id);
+      await page.evaluate((i) => window.tfHike.open(i), id);
+      await page.waitForFunction(() => /Along the way/.test((document.getElementById("hkHike") || {}).textContent || ""), null, { timeout: 10_000 });
+      const r = await page.evaluate(() => { const el = document.getElementById("hkHike"), a = [...el.querySelectorAll("a.hk-pill")].find((x) => x.textContent.trim() === "Website");
+        return { href: a ? a.getAttribute("href") : "", along: (el.querySelector(".hk-along") || {}).textContent || "" }; });
+      if (r.href !== "https://www.example.org") throw new Error(`the Website button opens "${r.href}"`);
+      if (/NaN/.test(r.along) || !/Test Summit[\s\S]*2,504 m/.test(r.along)) throw new Error(`Along the way reads "${r.along.replace(/\s+/g, " ")}"`);
+    }, 800);
+
+    await step(p, "hikehunt7", "Hiking bug hunt: a charge typed as hours isn't shown as typed, and a booking link must be a web address", async () => {
+      const f = await page.evaluate(() => window.tfHike.trip.placeFacts(window.tfHike.trip.place("n9200003")).join(" · "));
+      if (f !== "Fee charged") throw new Error(`the lot's facts read "${f}"`);
+      await page.evaluate(() => window.tfHike.trip.openPlace("n9200003"));
+      await page.waitForSelector("#hkPlace [data-acts]", { timeout: 8000 });
+      const hrefs = await page.evaluate(() => [...document.querySelectorAll("#hkPlace a")].map((a) => a.getAttribute("href")));
+      const off = hrefs.filter((u) => !/^https:\/\//.test(u));
+      if (off.length) throw new Error(`the place card links to ${off.join(", ")}`);
+    }, 800);
+
+    await step(p, "hikehunt7", "Hiking bug hunt: the avalanche line says when the bulletin was issued, and shows nothing in Japan", async () => {
+      const r = await page.evaluate(() => {
+        const a = { bands: [{ name: "Alpine", label: "3 - Considerable", color: "#f79218" }], owner: "Avalanche Canada", area: "Sea to Sky", url: "https://avalanche.ca/map", issued: "2026-12-25T00:00:00Z" };
+        const d = document.createElement("div"); d.innerHTML = window.tfHike.avyLineOf(a, { hi: 2100 });
+        return { text: d.innerText || d.textContent, jp: window.tfHike.avyLineOf({ ...a, jp: true }, { hi: 2100 }), none: window.tfHike.avyLineOf({ ...a, issued: null }, { hi: 2100 }) };
+      });
+      if (!/issued\s+Dec\.? 2[45]\b/.test(r.text.replace(/\u202f|\u00a0/g, " "))) throw new Error(`the avalanche line reads "${r.text.replace(/\s+/g, " ")}"`);
+      if (!/3 - Considerable/.test(r.text)) throw new Error("the rating isn't shown as given");
+      if (r.jp !== "") throw new Error("a Japanese forecast shows under Avalanche Canada's name");
+      if (/issued/.test(r.none)) throw new Error("a bulletin with no issue time says \"issued\"");
+    }, 300);
+
+    // The route server answers after 2 s here: Clear is tapped while the saved plan's route is still on its way.
+    await step(p, "hikehunt7", "Hiking bug hunt: a saved plan cleared while it loads leaves no Delete button", async () => {
+      await page.route(/valhalla/, async (r) => { await wait(2000); await r.abort().catch(() => {}); });
+      const line = g.slice(0, 20);
+      await page.evaluate((line) => {
+        localStorage.setItem("tf:hikePlans", JSON.stringify([{ id: "ptest7", n: "Test plan", pts: [line[0], line[line.length - 1]], line, km: 1.6, up: 100, at: Date.now() }]));
+        window.tfHike.trip.openPlan("ptest7");
+      }, line);
+      await page.waitForSelector("#hkPlan [data-pl=clear]", { timeout: 8000 });
+      await page.evaluate(() => document.querySelector("#hkPlan [data-pl=clear]").click());
+      await wait(4500);
+      const r = await page.evaluate(() => ({ del: !!document.querySelector("#hkPlan [data-pl=del]"), text: document.getElementById("hkPlan").innerText, left: JSON.parse(localStorage.getItem("tf:hikePlans") || "[]").length }));
+      if (r.del) throw new Error("the cleared card has a Delete button for the saved plan");
+      if (r.left !== 1) throw new Error("the saved plan is gone");
+    }, 300);
+  } finally { await p.ctx.close().catch(() => {}); }
+
+  // In French (the site's own French build is loaded by the page).
+  const f = await open((page) => page.addInitScript(() => localStorage.setItem("tf:lang", "fr")));
+  try {
+    await step(f, "hikehunt7", "Hiking bug hunt: in French the hikes' list gives the grade in French", async () => {
+      await f.page.waitForFunction(() => /sentier/.test((document.getElementById("hkList") || {}).textContent || ""), null, { timeout: 15_000 });
+      const t = await f.page.evaluate(() => (document.querySelector("#hkList small") || {}).textContent || "");
+      if (/\b(Easy|Moderate|Hard|Expert|Not graded)\b/.test(t) || !/Difficile/.test(t)) throw new Error(`a hike's line in the list reads "${t}"`);
+    }, 800);
+  } finally { await f.ctx.close().catch(() => {}); }
+}
