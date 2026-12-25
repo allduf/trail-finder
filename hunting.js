@@ -1764,7 +1764,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       if (!low || !p || map.getContainer().closest(".is3d")) return;
       // On the phone's own map under the page (turned, tilted) the move is worked out on its screen, and sent to it: the
       // page's own move right after a tap is never passed on (native-map.js quietUntil), so the spot stayed under the sheet.
-      const m80 = (80 * 40075016.686 * Math.cos(lat * rad)) / (256 * 2 ** map.getZoom());   // 80 px each way: a box frame() doesn't zoom in on
+      const m80 = (120 * 40075016.686 * Math.cos(lat * rad)) / (256 * 2 ** map.getZoom());   // 120 px each way: a box frame() doesn't zoom in on, also when the phone's map sits half a zoom level under the page's rounded one
       if (window.tfNative && window.tfNative.frame && window.tfNative.frame(L.latLng(lat, lon).toBounds(2 * m80)) != null) return;
       const top = p.getBoundingClientRect().top, y = box.top + map.latLngToContainerPoint([lat, lon]).y;
       if (y >= top - 40) map.panBy([0, y - (box.top + (top - box.top) * 0.6)]);
@@ -2741,7 +2741,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     clearTimeout(moveTimer);
     moveTimer = setTimeout(() => { autoSpot(); if (!offBusy) renderOffline(); }, 600);
   });
-  map.on("zoomend", () => { if (isHunt()) { drawLabels(); renderLayers(); drawRings(); } });
+  map.on("zoomend", () => { if (isHunt()) { drawLabels(); renderLayers(); drawRings(); if (shown.has("rings") && spot) sync3d(); } });   // sync3d: the web 3D map names the same rings as the flat map at this zoom
   let started = false;
   function sync() {
     const on = isHunt();

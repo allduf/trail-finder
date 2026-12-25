@@ -321,7 +321,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
   // ---------- bars over the map, one under the other ----------
   // Guide me here, "Tap the map to place it", a hunt's bar and the compass card all sit at the top of the map: two at once
   // lay on top of each other (Fable Hunting bug hunt pass 2, 2026-12-14, L2). Each one showing goes under the one before.
-  const BARS = ".cp-card, .hh-bar, .sp-banner.sp-guide, .sp-banner:not(.sp-guide):not(.hn-meas)";
+  const BARS = ".cp-card, .hh-bar, .sp-banner.sp-guide, .sp-banner:not(.sp-guide):not(.hn-meas), .ht-draw";   // .ht-draw: a hunting trip's Draw a walk bar (hunting-trip.js), which sits in the same slot on a phone
   function stack() {
     const els = [...document.querySelectorAll(BARS)];
     for (const el of els) el.style.top = "";

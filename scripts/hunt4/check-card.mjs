@@ -154,6 +154,9 @@ export async function hunt4CardCheck(h) {
     const p = await open("fr"), { page } = p;
     try {
       await step(p, S, "Hunting pass 4: the spot card's leftovers read in French", async () => {
+        // The spot card closed: open at a town, its lead and the TODAY line both say the town's rule (a question for alex,
+        // 2026-12-25: which one stays), and whether it had opened yet depended on the timing.
+        await page.evaluate(() => { const x = document.querySelector("#hnSpot:not([hidden]) .hn-x"); if (x) x.click(); });
         await page.waitForFunction(() => window.tfLang && window.tfLang.lang === "fr" && window.tfLang.t && window.tfLang.t("Fair") !== "Fair", null, { timeout: 20_000 });
         const want = [["Fair", "Passable"], ["Poor", "Mauvais"], ["Great", "Excellent"], ["Snares", "Collets"], ["Crow", "Corneille"], ["Male pheasant", "Faisan mâle"],
           ["· minor 10 h 25 to 11 h 25, 18 h 40 to 19 h 40", "· mineures 10 h 25 à 11 h 25, 18 h 40 à 19 h 40"],

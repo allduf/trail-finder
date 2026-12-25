@@ -124,6 +124,22 @@ export async function hunt4ToolsCheck(h) {
         });
         if (!r) throw new Error("no draw-a-walk bar on the page");
         if (r.hit.length) throw new Error(`the bar (top at ${r.top}) covers ${r.hit.join(", ")}`);
+        // And never on the compass card, which sits in the same slot (code review, 2026-12-25): they go one under the other.
+        const o = await page.evaluate(async () => {
+          const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+          if (!window.tfCompass || !window.tfCompass.start) return null;
+          window.tfCompass.start(); await nap(400);
+          const bar = document.querySelector(".ht-draw"), card = document.querySelector(".cp-card");
+          if (!card || !card.getClientRects().length) { window.tfCompass.stop(); return null; }
+          const was = bar.hidden; bar.hidden = false; if (!bar.textContent.trim()) bar.innerHTML = "<b>Draw the walk</b>";
+          window.dispatchEvent(new Event("tf:bars")); await nap(300);
+          const b = bar.getBoundingClientRect(), c = card.getBoundingClientRect();
+          const over = b.left < c.right && b.right > c.left && b.top < c.bottom && b.bottom > c.top;
+          bar.hidden = was; bar.style.top = ""; window.tfCompass.stop(); window.dispatchEvent(new Event("tf:bars")); await nap(200);
+          return { over, bar: Math.round(b.top), card: Math.round(c.top) };
+        });
+        if (!o) throw new Error("the test couldn't show the compass card");
+        if (o.over) throw new Error(`the walk bar (top at ${o.bar}) lies on the compass card (top at ${o.card})`);
       }, 200);
 
       await step(p, "hunt4", "Hunting bug hunt 4: the compass card's Range button has the app's line icon", async () => {

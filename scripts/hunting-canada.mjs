@@ -672,7 +672,7 @@ async function onSeasons(curlText) {
         const note = /except|portion|part of|north of|south of|east of|west of/i.test(r[wi]);
         // "2-4" is WMUs 2 to 4 (a range), "69A-1" one unit: the range was filed under a key no unit has, so WMU 3 had no
         // moose season (Fable Hunting bug hunt pass 4, 2026-12-25).
-        const units = [...String(r[wi]).matchAll(/\b(\d{1,2}[A-E]?(?:-\d{1,2})?)\b/g)].flatMap((m) => { const g = /^(\d+)-(\d+)$/.exec(m[1]); return g && +g[2] > +g[1] ? range(+g[1], +g[2]).map(String) : [m[1]]; });
+        const units = [...String(r[wi]).replace(/(\d[A-E]?)\s*[\u2010-\u2015]\s*(?=\d)/g, "$1-").matchAll(/\b(\d{1,2}[A-E]?(?:-\d{1,2})?)\b/g)].flatMap((m) => { const g = /^(\d+)-(\d+)$/.exec(m[1]); return g && +g[2] > +g[1] ? range(+g[1], +g[2]).map(String) : [m[1]]; });
         const cls = ci >= 0 ? r[ci] || "" : "";
         for (const u of new Set(units)) (wmu[u] = wmu[u] || []).push([sp, qual.replace(/^(rifles|muzzle|bows)/i, (m) => m[0].toUpperCase() + m.slice(1)), cls, dates, note ? 1 : 0]);
         if (units.length) n++;

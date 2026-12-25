@@ -256,7 +256,7 @@
       const r = byDate[date] || { date }, l = lightOf(t, date, off), has = r.code != null;
       const c = !has ? "var(--line)" : r.rain >= 5 || r.snow >= 2 || r.code >= 95 ? "#1c7ed6" : r.lo != null && r.lo <= -10 ? "#74c0fc" : COL;
       const wx = has ? `<span class="tp-wx"><big>${deg(r.hi)}</big><br>low ${deg(r.lo)}</span>` : `<span class="tp-wx sk-note">${v.end && date > v.end ? "Too far<br>ahead" : "–"}</span>`;
-      const wind = has ? (r.wind < 5 ? "Wind light" : `Wind mostly from <b>${dirFr(H.compass(r.dir))}</b> ${Math.round(r.wind)} km/h${r.gust >= 40 ? `, gusts ${Math.round(r.gust)}` : ""}: your scent drifts ${dirFr(H.compass(r.dir + 180))}`) : "";
+      const wind = has ? (r.wind < 5 ? "Wind light" : `Wind mostly from <b>${dirFr(H.compass(r.dir))}</b> ${Math.round(r.wind)} km/h${r.gust >= 40 ? `, gusts ${Math.round(r.gust)}` : ""}: your scent drifts ${H.compass(r.dir + 180)}`) : "";
       const bits = has ? [r.snow >= 0.5 ? `${Math.round(r.snow)} cm of snow` : r.rain >= 1 ? `${Math.round(r.rain)} mm of rain` : "Little or no rain", wxWord(r.code)] : [];
       const light = l ? `Legal light ${l.a ? hm(l.a, off, tz) : "–"} to ${l.b ? hm(l.b, off, tz) : "–"} · moon ${esc(l.moon.name.toLowerCase())}, ${l.moon.pct}%` : "";
       return `<li style="--c:${c}"><b>${esc(dayWord(date))}${j === 0 ? " · first day" : j === t.nights ? " · last day" : ""}</b>${wx}<span>${wind || (has ? "" : "Weather: not in the forecast yet")}</span><small>${[...bits].filter(Boolean).map(esc).join(" · ")}${bits.length ? "<br>" : ""}<span class="ht-light">${light}</span></small></li>`;
@@ -519,7 +519,8 @@
     const km = drawing.pts.reduce((s, p, i) => (i ? s + map.distance(drawing.pts[i - 1], p) : 0), 0) / 1000;
     bar.innerHTML = `<b>Draw a walk: tap the map along it${drawing.pts.length ? ` · ${km.toFixed(1)} km` : ""}</b><input type="text" id="htDrawName" maxlength="60" placeholder="Name, like: Way in to the meadow" value="${esc(drawing.name || "")}" style="flex:1 1 100%;font:inherit;font-size:16px;padding:7px;border:1px solid var(--line,#ddd);border-radius:9px"><button type="button" data-dr="undo" ${drawing.pts.length ? "" : "disabled"}>Undo</button><button type="button" data-dr="cancel">Cancel</button><button type="button" class="go" data-dr="done" ${drawing.pts.length > 1 ? "" : "disabled"}>Done</button>`;
   }
-  function drawStop() { drawing = null; drawLayer.remove(); bar.hidden = true; document.body.classList.remove("ht-drawing"); }
+  const barsSay = () => window.dispatchEvent(new Event("tf:bars"));   // ski-points.js puts the bars over the map one under the other (a hunt's bar, the compass card, a guide)
+  function drawStop() { drawing = null; drawLayer.remove(); bar.hidden = true; document.body.classList.remove("ht-drawing"); barsSay(); }
   bar.addEventListener("input", (e) => { if (e.target.id === "htDrawName" && drawing) drawing.name = e.target.value; });
   bar.addEventListener("click", (e) => {
     const b = e.target.closest("[data-dr]");
@@ -544,7 +545,7 @@
     if (k === "drawline") {
       drawing = { id: t.id, pts: t.hut ? [[t.hut.lat, t.hut.lon]] : [], name: "" };
       drawLayer.addTo(map); bar.hidden = false; document.body.classList.add("ht-drawing");
-      drawShow();
+      drawShow(); barsSay();
       if (window.tfSnapTo) window.tfSnapTo("peek");
     } else if (k === "spotcard" && t.hut) {
       H.openAt(t.hut.lat, t.hut.lon);
