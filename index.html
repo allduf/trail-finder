@@ -1321,6 +1321,21 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .legend .lg-ico { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 .legend .lg-ico svg { width: 14px; height: 14px; }
 .legend .lg-area { width: 18px; height: 12px; border-radius: 2px; flex: none; }
+/* Forest roads and Logging areas in Hiking's, Hunting's, Fishing's and Adventure moto's Key (tfKeyList): MTB's look */
+.key-lis, .key-lis.key-lis ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.key-lis { margin-top: 4px; }
+.key-lis li { display: flex; align-items: center; gap: 7px; }
+.key-lis .lg-more { display: block; }
+.key-lis .lg-more ul { margin: 4px 0 2px; }
+.key-lis summary { cursor: pointer; font-weight: 700; list-style: none; padding: 4px 0; }
+.key-lis summary::-webkit-details-marker { display: none; }
+.key-lis summary::after { content: " ▸"; opacity: .6; }
+.key-lis details[open] > summary::after { content: " ▾"; }
+.key-lis.key-lis.key-lis i { display: block; box-sizing: content-box; width: 24px; height: 5px; border-radius: 3px; margin: 0; flex: none; }
+.key-lis .lg-ico { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.key-lis .lg-ico.round { border-radius: 50%; }
+.key-lis .lg-ico svg { width: 14px; height: 14px; }
+.key-lis .lg-area { box-sizing: border-box; width: 18px; height: 12px; border-radius: 2px; flex: none; }
 .map-tools #locate.on.lost { background: var(--panel); color: #2b7de9; }
 .map-tools select, .map-tools button { font: inherit; font-size: .85rem; font-weight: 600; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
 .map-note { max-width: 240px; font-size: .8rem; padding: 6px 8px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-fg); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
@@ -8969,6 +8984,8 @@ out body;`;
   window.addEventListener("tf:ski-layers", () => { if (store.get("sledRoads", false) && document.body.classList.contains("sport-ski") && window.tfSki && window.tfSki.sledOn && !window.tfSki.sledOn()) store.set("sledRoads", false); loadRoads(); drawRoads(); });
   window.addEventListener("tf:sport", () => setTimeout(() => { loadRoads(); drawRoads(); }, 0));
   // In Skiing's own Key (its main Key is hidden there)
+  (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => (window.tfKeyShared ? window.tfKeyShared() : ""));
+  window.addEventListener("tf:key", () => { if (window.tfSkiKeyRender && document.body.classList.contains("sport-ski")) window.tfSkiKeyRender(); });
   (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => (sledRoads() && !state.roads
     ? `<li><span class="sk-kic"><i style="background:var(--road-plain)"></i></span>Forest and dirt roads (BC government and OpenStreetMap). Snow on them isn't shown</li>` : ""));
   syncRoadsBtn();
@@ -9297,14 +9314,31 @@ out body;`;
     if (popped) store.set("keySeen", [...keySeen]);
     return popped;
   }
+  const sw = (style, label) => `<li><i style="${style}"></i>${label}</li>`;
+  const section = (title, items) => `<li class="lg-more"><details data-k="${title}"${keyOpen.has(title) ? " open" : ""}><summary>${title}</summary><ul>${items}</ul></details></li>`;
+  const keyRoads = () => section("Forest roads", ["good", "degraded", "heavy", "impass", "unknown", "closed"].map((st) => {
+      const c = roadStyle(st).color;
+      return sw(ROAD_STYLE[st].dashArray ? `background: repeating-linear-gradient(90deg, ${c} 0 6px, #fff 6px 10px)` : `background: ${c}`, ROAD_STATUS[st].label);
+    }).join("") + EAST_ROADS.filter((r) => map.hasLayer(r.layer)).map((r) => sw("background: repeating-linear-gradient(90deg, #8a8f98 0 6px, #fff 6px 10px)", r.key)).join(""))
+    + section("Road features (zoom in)", Object.values(FEAT).map((k) => `<li>${pinHtml(k, "lg-ico")}${k.label}</li>`).join(""));
+  const keyAreas = () => section("Logging areas", Object.values(AREA_STYLE).map(areaSw).join("")
+    + (map.hasLayer(qcLogging) ? sw("background: #d4e3b5; border: 2px solid #d4a017", "Quebec: authorized cut (CR = clear cut)") + sw("background: #ffd6ec; border: 2px solid #f0509c", `Quebec: logged ${QC_LOG_YEARS[0]} to ${QC_LOG_YEARS.at(-1)}`) : "")
+    + (onAreas.some((a) => a.k === "plan") ? sw("background: #f2c94c; border: 2px solid #b8860b", "Ontario: logging planned this year (April to March)") : "")
+    + (onAreas.some((a) => a.k === "done") ? sw("background: #ffd6ec; border: 2px solid #f0509c", "Ontario: logged in the newest reported year") : "")
+    + (map.hasLayer(lossLayer) && lossSkip(map.getCenter().lat, map.getCenter().lng) === false ? sw("background: #f050a0", "Forest cut or burned 2020 and later (from space)") + sw("background: #7b2cbf", "Forest cut or burned 2010 to 2019") : ""));
+  // Forest roads and Logging areas are one switch and one look in every sport, so every sport's own Key explains them as
+  // MTB's does, folded, while they're on (phone test round 6: only MTB did, and Adventure moto opens with Forest roads on).
+  // tfKeyShared: the list items (Skiing's Key is a list too); tfKeyList: those in their own list, for a Key box.
+  window.tfKeyShared = () => (state.roads ? keyRoads() : "") + (state.areas ? keyAreas() : "");
+  window.tfKeyList = () => { const li = window.tfKeyShared(); return li && `<ul class="key-lis">${li}</ul>`; };
+  // (a section stays open or folded as the rider left it; "toggle" doesn't bubble)
+  document.addEventListener("toggle", (e) => { const d = e.target; if (d.matches && d.matches(".lg-more details[data-k]") && d.isConnected) { if (d.open) keyOpen.add(d.dataset.k); else keyOpen.delete(d.dataset.k); } }, true);
   function renderKey() {
     const popped = popFirstKey();
     const byDiff = state.colorBy === "diff";
     document.querySelectorAll(".legend .lg-mode button, #lmColours button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.c === state.colorBy)));
-    const sw = (style, label) => `<li><i style="${style}"></i>${label}</li>`;
     const dots = "background: repeating-linear-gradient(90deg, var(--fg) 0 3px, transparent 3px 7px)";
     const unoffSw = FRIEND ? sw(dots, "Unofficial") : "";   // the public map never shows unofficial trails (pubHidden)
-    const section = (title, items) => `<li class="lg-more"><details data-k="${title}"${keyOpen.has(title) ? " open" : ""}><summary>${title}</summary><ul>${items}</ul></details></li>`;
     let html = state.colorBy === "loam"
       ? LMI_LEVELS.map((l, k) => sw(`background: ${LMI_RIDE[k][0]}`, `${k * 20}–${Math.min(100, l[0] - 1)} ${esc(l[1])}`)).join("") + sw(`background: ${SNOW_COLOR}`, `${snowIc(13)} Snow (${SNOW_CM} cm or more, estimate)`) + sw(`background: ${FROZEN_COLOR}`, "Frozen ground (soil at or below 0°C, estimate)")
         + sw(`background: ${THAW_COLOR}`, "Thawing or snowmelt likely (estimate)") + sw(`background: ${UNRATED}`, "Not read yet") + unoffSw
@@ -9314,17 +9348,9 @@ out body;`;
       : sw("background: var(--mtb)", "MTB tagged") + (!FRIEND ? "" : sw("background: repeating-linear-gradient(90deg, var(--looks) 0 8px, transparent 8px 12px)", "Likely MTB")
         + sw("background: repeating-linear-gradient(90deg, var(--ghost) 0 3px, transparent 3px 8px)", "Possible unmapped") + unoffSw);
     if (window.tfAlpine && window.tfAlpine.on()) html += window.tfAlpine.keyItem(sw);
-    if (state.roads) html += section("Forest roads", ["good", "degraded", "heavy", "impass", "unknown", "closed"].map((st) => {
-        const c = roadStyle(st).color;
-        return sw(ROAD_STYLE[st].dashArray ? `background: repeating-linear-gradient(90deg, ${c} 0 6px, #fff 6px 10px)` : `background: ${c}`, ROAD_STATUS[st].label);
-      }).join("") + EAST_ROADS.filter((r) => map.hasLayer(r.layer)).map((r) => sw("background: repeating-linear-gradient(90deg, #8a8f98 0 6px, #fff 6px 10px)", r.key)).join(""))
-      + section("Road features (zoom in)", Object.values(FEAT).map((k) => `<li>${pinHtml(k, "lg-ico")}${k.label}</li>`).join(""));
+    if (state.roads) html += keyRoads();
     else html += section("Forest roads", sw("background: var(--road-plain)", "Forest road (turn on Forest roads in Layers for status)"));
-    if (state.areas) html += section("Logging areas", Object.values(AREA_STYLE).map(areaSw).join("")
-      + (map.hasLayer(qcLogging) ? sw("background: #d4e3b5; border: 2px solid #d4a017", "Quebec: authorized cut (CR = clear cut)") + sw("background: #ffd6ec; border: 2px solid #f0509c", `Quebec: logged ${QC_LOG_YEARS[0]} to ${QC_LOG_YEARS.at(-1)}`) : "")
-      + (onAreas.some((a) => a.k === "plan") ? sw("background: #f2c94c; border: 2px solid #b8860b", "Ontario: logging planned this year (April to March)") : "")
-      + (onAreas.some((a) => a.k === "done") ? sw("background: #ffd6ec; border: 2px solid #f0509c", "Ontario: logged in the newest reported year") : "")
-      + (map.hasLayer(lossLayer) && lossSkip(map.getCenter().lat, map.getCenter().lng) === false ? sw("background: #f050a0", "Forest cut or burned 2020 and later (from space)") + sw("background: #7b2cbf", "Forest cut or burned 2010 to 2019") : ""));
+    if (state.areas) html += keyAreas();
     if (firesOn()) {
       // The satellite fire areas and Alberta's fire orders only get a key line when some are on the map.
       const has = (k) => fires && (k === "m3" ? fires.perims.some((p) => p.src === "m3") : fires.restr.some((a) => a.kind === k));
@@ -9341,7 +9367,7 @@ out body;`;
       const sec = $("keyList").querySelector(`details[data-k="${popped}"]`);
       if (sec) sec.scrollIntoView({ block: "nearest" });
     }
-    $("keyList").querySelectorAll(".lg-more details").forEach((d) => d.addEventListener("toggle", () => { if (d.open) keyOpen.add(d.dataset.k); else keyOpen.delete(d.dataset.k); }));
+    window.dispatchEvent(new Event("tf:key"));   // the other sports' Keys: their Forest roads and Logging areas parts
     $("keyNote").textContent = state.colorBy === "loam"
       ? `Today's Loam moisture index estimate on each trail. 40–59 is prime loam. Where a trail's heights are known, its colour changes along it at the snow line and freeze line (Environment Canada snow analysis and 3 weather models, estimates).${map.getZoom() < LOAM_MAP_ZOOM ? " Zoom in to colour more trails." : ""}`
       : byDiff

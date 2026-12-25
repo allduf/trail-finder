@@ -1114,6 +1114,7 @@ out center tags qt;`;
     d.querySelector("button").addEventListener("click", (e) => { const box = d.querySelector(".hk-keybox"); box.hidden = !box.hidden; e.currentTarget.setAttribute("aria-expanded", String(!box.hidden)); renderKey(); });
     return d;
   };
+  window.addEventListener("tf:key", () => renderKey());
   function renderKey() {
     const box = document.querySelector(".hk-mapkey .hk-keybox");
     if (!box || box.hidden) return;
@@ -1124,6 +1125,7 @@ out center tags qt;`;
       + (shown.has("slope") ? `<b>Slope angle</b><div><i class="box" style="background:#facc15"></i>25-35°</div><div><i class="box" style="background:#f08c00"></i>35-45°</div><div><i class="box" style="background:#e03131"></i>Over 45°</div>` : "")
       + (plan.route || plan.pts.length ? `<b>Your plan</b><div>${line("#d6336c")}Planned hike</div>` : "")
       + ((plan.route && plan.route.off && plan.route.off.runs && plan.route.off.offM >= 10) || (cur && cur.link && cur.link.runs) ? `${plan.route || plan.pts.length ? "" : "<b>Your plan</b>"}<div>${line("#e8590c", true)}Off trail (estimate)</div>` : "")
+      + (window.tfKeyList ? window.tfKeyList() : "")   // Forest roads, Logging areas (index.html)
       + (map.getZoom() < MIN_ZOOM ? `<p>Zoom in to see the trails.</p>` : "") + `<p>Tap any line or pin on the map to see what it is.</p>`;
   }
 

@@ -2940,6 +2940,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     d.querySelector("button").addEventListener("click", (e) => { const box = d.querySelector(".mt-keybox"); box.hidden = !box.hidden; e.currentTarget.setAttribute("aria-expanded", String(!box.hidden)); renderKey(); });
     return d;
   };
+  window.addEventListener("tf:key", () => renderKey());
   function renderKey() {
     const box = document.querySelector(".mt-mapkey .mt-keybox");
     if (!box || box.hidden) return;
@@ -2950,6 +2951,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       + (["fuel", "camp", "hot", "shop", "ferry"].some((k) => shown.has(k)) ? `<b>Stops</b>${["fuel", "camp", "hot", "shop", "ferry"].filter((k) => shown.has(k)).map((k) => `<div>${window.tfPin && window.tfLine ? window.tfPin(window.tfLine(PT[k].t, 11), { c: PT[k].c, size: "sm", cls: "mt-kpin" }) : i(PT[k].c, 1)}${esc(PT[k].name)}</div>`).join("")}` : "")
       + (shown.has("reports") ? `<b>Riders</b><div>${window.tfPin && window.tfLine ? window.tfPin(window.tfLine(PT.road.t, 11), { c: PT.road.c, size: "sm", cls: "mt-kpin" }) : i(PT.road.c, 1)}Rider road report (paler when older)</div>` : "")
       + (route ? `<b>Your route</b><div>${i("#495057")}Paved</div><div>Dirt in the colours above</div>` : "")
+      + (window.tfKeyList ? window.tfKeyList() : "")   // Forest roads, Logging areas (index.html)
       || "<p>No layers on: turn some on in Layers.</p>";
   }
 
