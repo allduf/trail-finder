@@ -341,7 +341,8 @@
   const satLayer = new SatLayer({ pane: "clouds", maxNativeZoom: 6, minZoom: 1, maxZoom: 22, updateWhenZooming: false,
     attribution: 'Satellite clouds: <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>, NOAA GOES' });
   const useSat = () => hour === 0 && !!(satTime.west || satTime.east);
-  const satLabel = () => { const t = satTime.west || satTime.east; return t ? new Date(t).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\s?([ap])\.?m\.?/i, " $1m") : ""; };
+  // The satellite the map centre's picture comes from (as in createTile): the east's has its own time.
+  const satLabel = () => { const t = map.getCenter().lng < -100 ? satTime.west || satTime.east : satTime.east || satTime.west; return t ? new Date(t).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\s?([ap])\.?m\.?/i, " $1m") : ""; };
 
   // ---------- not on the 3D map ----------
   // The clouds are for the flat map only (alex 2026-10-26: "i dont want to see the interactif cloud in the 3d map").
@@ -626,7 +627,15 @@
   let moveT = 0;
   map.on("moveend", () => { if (!on) return; clearTimeout(moveT); moveT = setTimeout(() => { refresh(); here(); }, 400); });
   // Back after a while: the forecast moves on with the clock.
-  document.addEventListener("visibilitychange", () => { if (on && document.visibilityState === "visible" && nowHour() !== baseT) { baseT = nowHour(); hourCache = null; refresh(); setHour(hour); } });
+  // And while it stays open: "Now" stayed the hour it was turned on at (feature review 2026-12-25). An hour picked on the
+  // slider keeps its time.
+  const tick = () => {
+    if (!on || playing || document.visibilityState !== "visible" || nowHour() === baseT) return;
+    const gone = (nowHour() - baseT) / 3600;
+    baseT = nowHour(); hourCache = null; refresh(); setHour(hour - gone);
+  };
+  document.addEventListener("visibilitychange", tick);
+  setInterval(tick, 60000);
   // The satellite every 10 minutes while the clouds are on.
   setInterval(() => {
     if (!on || document.visibilityState !== "visible") return;

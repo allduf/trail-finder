@@ -75,18 +75,19 @@
   function getSpan(force) {
     if (span && !force && Date.now() - spanAt < 180000) return Promise.resolve(span);
     if (spanP) return spanP;
-    spanP = fetch(`${GEOMET}?service=WMS&version=1.3.0&request=GetCapabilities&layer=${layer()}`)
+    const k = kind, p = fetch(`${GEOMET}?service=WMS&version=1.3.0&request=GetCapabilities&layer=${layer()}`)
       .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
       .then((x) => {
         const time = (x.match(/<Dimension name="time"[^>]*>([^<]+)</) || [])[1];
         if (!time) throw new Error("no radar times");
         const [a, b] = time.split("/");
+        if (k !== kind) return span;   // Rain or Snow was tapped meanwhile: these are the other one's times
         span = { t0: Date.parse(a) / 1000, t1: Date.parse(b) / 1000 };
         spanAt = Date.now();
         return span;
       })
-      .finally(() => { spanP = null; });
-    return spanP;
+      .finally(() => { if (spanP === p) spanP = null; });
+    return (spanP = p);
   }
   const frames = () => (span ? Math.max(0, Math.round((span.t1 - span.t0) / STEP_S)) : 0);
   let frame = 0;                                   // 0 = the oldest, frames() = the newest
@@ -96,8 +97,7 @@
   function getFc(force) {
     if (fc && !force && Date.now() - fcAt < 1800000) return Promise.resolve(fc);
     if (fcP) return fcP;
-    const k = kind;
-    fcP = fetch(`${GEOMET}?service=WMS&version=1.3.0&request=GetCapabilities&layer=${FC[k]}`)
+    const k = kind, p = fetch(`${GEOMET}?service=WMS&version=1.3.0&request=GetCapabilities&layer=${FC[k]}`)
       .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
       .then((x) => {
         const time = (x.match(/<Dimension name="time"[^>]*>([^<]+)</) || [])[1];
@@ -110,8 +110,8 @@
         fcAt = Date.now();
         return fc;
       })
-      .finally(() => { fcP = null; });
-    return fcP;
+      .finally(() => { if (fcP === p) fcP = null; });
+    return (fcP = p);
   }
   const fcN = () => (fc ? fc.times.length : 0);
   const lastF = () => frames() + (fcN() ? fcN() + 1 : 0);        // the 3-day total is the last stop
@@ -418,10 +418,10 @@
   bar.querySelector(".rd-kind").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-k]");
     if (!b || b.dataset.k === kind) return;
-    const was = secOf(frame), wasT = timeOf(frame);
+    const was = pick;
     kind = b.dataset.k; store.set("radarKind", kind); keyFor = "";
-    shownUrl = ""; span = null; fc = null; syncKind();
-    getSpan().then(() => { setFrame(frames()); loadFc().then(() => { if (was !== "radar") goTo(was, wasT); }); },
+    shownUrl = ""; span = null; fc = null; spanP = null; fcP = null; syncKind();
+    getSpan().then(() => { goTo(was); loadFc().then(() => { if (was.sec !== "radar") goTo(was); }); },
       () => { note = "Couldn't load the radar, try again soon."; here(); });
   });
   // The forecast's times come in next to the radar's; the slider grows to the right of Latest.
@@ -429,7 +429,8 @@
     return getFc(force).then(() => { if (span) setFrame(frame); else syncKind(); }, () => { syncKind(); });
   }
   // Back to the same part of the slider (and the same time, if it's still there) after new radar or forecast times
-  function goTo(sec, t) {
+  function goTo({ sec, t, end }) {
+    if (sec === "radar" && !end && span && t >= span.t0) return setFrame((t - span.t0) / STEP_S);
     if (sec === "radar" || !fcN()) return setFrame(frames());
     if (sec === "total") return setFrame(lastF());
     const i = fc.times.indexOf(t);
@@ -444,8 +445,12 @@
     if (!fcN()) { $("rdHere").textContent = "Loading the forecast…"; return loadFc(true).then(() => { if (fcN()) setFrame(j === "fc" ? frames() + 1 : lastF()); else $("rdHere").textContent = "Couldn't load the forecast, try again soon."; }); }
     setFrame(j === "fc" ? frames() + 1 : lastF());
   });
+  // What is picked, by its time and not its place on the slider: new times move every place along (feature review
+  // 2026-12-25: a radar time drifted 6 minutes at each refresh, and coming back to the app left the forecast).
+  let pick = { sec: "radar", t: 0, end: true };
   function setFrame(f, from) {
     frame = clamp(Math.round(f), 0, lastF());
+    pick = { sec: secOf(frame), t: timeOf(frame), end: frame === frames() };
     slider.max = String(lastF());
     if (from !== "slider") slider.value = String(frame);
     whenEl.textContent = label(frame);
@@ -504,21 +509,18 @@
     if (cache.size > 300) cache.delete(cache.keys().next().value);
     return p;
   }
-  // Forecast at the map centre: rain AND snow (whichever the map shows), for the 3 hours or the whole 3 days.
-  // The model leaves snow out where none falls, so "nothing" reads as 0 there.
-  const z = (p) => p.then((v) => (Number.isNaN(v) ? 0 : v));
+  // Forecast at the map centre: rain AND snow (whichever the map shows), for the 3 hours or the whole 3 days, from the
+  // same numbers as the picture on the map. It asked the server 4 to 6 more times, and the line kept the frame before's
+  // words for 1 to 3 s (feature review 2026-12-25).
   const amt = (v, u) => `${v < 1 ? v.toFixed(1) : Math.round(v)} ${u}`;
   function fcHere(el, c, f, n) {
-    const s = secOf(f), t = fcTime(f), get = (k) => {
-      if (s === "fc") return z(valAt(FC[k], c.lat, c.lng, t));
-      // Total from now: (total since the run at the end) - (total since the run at the first frame) + the first frame
-      const t0 = fc.times[0];
-      return Promise.all([z(valAt(FC_TOTAL[k], c.lat, c.lng, fc.end)), z(valAt(FC_TOTAL[k], c.lat, c.lng, t0)), z(valAt(FC[k], c.lat, c.lng, t0))])
-        .then(([a, b, d]) => Math.max(0, a - b + d));
-    };
+    const s = secOf(f), t = fcTime(f), box = fcBox(nativeOpen() ? 4 : undefined);
+    const get = (k) => (s === "fc" ? grid(FC[k], t, box) : totalGrid(k, box)).then((g) => sample(g, c.lat, c.lng));
+    const slow = waiting(el, n, "Loading the forecast…");
     Promise.all([get("rain"), get("snow")]).then(([r, sn]) => {
+      clearTimeout(slow);
       if (n !== hereN) return;
-      const when = s === "fc" ? `${dayTime(t - FC_STEP_S)} to ${dayTime(t).replace(/^\S+ /, "")}` : `Next 3 days, to ${dayTime(fc.end)}`;
+      const when = s === "fc" ? `${dayTime(t - FC_STEP_S)} to ${dayTime(t).replace(/^\S+ /, "")}` : `next 3 days, to ${dayTime(fc.end)}`;
       const bits = [];
       if (r >= 0.1) bits.push(`${amt(r, "mm")} rain`);
       if (sn >= 0.1) bits.push(`${amt(sn, "cm")} snow`);
@@ -530,27 +532,31 @@
       src.className = "cl-src";
       src.textContent = `Estimate: Environment Canada RDPS model${fcAt && window.tfAsOf ? `, read ${window.tfAsOf(fcAt)}` : ""}`;
       el.append(src);
-    }, () => { if (n === hereN) el.textContent = "Couldn't read the forecast at the map centre, try again soon."; });
+    }, () => { clearTimeout(slow); if (n === hereN) el.textContent = "Couldn't read the forecast at the map centre, try again soon."; });
   }
   let note = "", hereT = 0, hereN = 0;
+  // An answer that takes a moment: the line says so, instead of keeping the words of the time before.
+  const waiting = (el, n, text) => (playing ? 0 : setTimeout(() => { if (n === hereN) el.textContent = text; }, 250));
   function here() {
     const el = $("rdHere");
     if (!span) { el.textContent = note || "Loading the radar…"; return; }
     clearTimeout(hereT);
     if (secOf(frame) !== "radar") {
-      hereT = setTimeout(() => { if (note) { el.textContent = note; note = ""; return; } fcHere(el, map.getCenter(), frame, ++hereN); }, playing ? 0 : 300);
+      hereT = setTimeout(() => { if (note) { el.textContent = note; note = ""; return; } fcHere(el, map.getCenter(), frame, ++hereN); }, 0);
       return;
     }
     hereT = setTimeout(() => {
-      const c = map.getCenter(), f = frame, n = ++hereN, unit = kind === "rain" ? "mm/h" : "cm/h";
+      if (note) { el.textContent = note; note = ""; return; }   // the picture didn't load: said here too, as for the forecast
+      const c = map.getCenter(), f = frame, n = ++hereN, unit = kind === "rain" ? "mm/h" : "cm/h", slow = waiting(el, n, "Loading the radar…");
       rateAt(c.lat, c.lng, f).then((v) => {
+        clearTimeout(slow);
         if (n !== hereN) return;
         const when = f >= frames() ? `now (radar ${agoText()})` : `at ${label(f)}`;
         if (Number.isNaN(v)) { el.textContent = `Map centre ${when}: no radar here (too far from a radar station), or nothing falling.`; return; }
         const w = wordOf(v);
         el.textContent = v < 0.1 ? `Map centre ${when}: ${w}.` : `Map centre ${when}: ${w}, ${v < 1 ? v.toFixed(1) : Math.round(v)} ${unit}.`;
         if (kind === "rain" && v >= 0.1 && coldMonth()) el.textContent += " Could be snow up high: try Snow.";
-      }, () => { if (n === hereN) el.textContent = "Couldn't read the radar at the map centre, try again soon."; });
+      }, () => { clearTimeout(slow); if (n === hereN) el.textContent = "Couldn't read the radar at the map centre, try again soon."; });
     }, playing ? 0 : 300);
   }
 
@@ -590,13 +596,10 @@
   // the same forecast time (the radar part of the slider may have grown or shrunk; new model runs every 6 hours).
   setInterval(() => {
     if (!on || away() || playing || document.visibilityState !== "visible") return;
-    const atEnd = frame === frames(), sec = secOf(frame), t = timeOf(frame), f = frame;
-    getSpan(true).then(() => getFc().catch(() => {})).then(() => {
-      if (sec !== "radar") goTo(sec, t); else setFrame(atEnd ? frames() : f);
-    }, () => {});
+    getSpan(true).then(() => getFc().catch(() => {})).then(() => goTo(pick), () => {});
   }, STEP_S * 1000);
   document.addEventListener("visibilitychange", () => {
-    if (on && !away() && document.visibilityState === "visible") getSpan(true).then(() => getFc(true).catch(() => {})).then(() => setFrame(frames()), () => {});
+    if (on && !away() && document.visibilityState === "visible") getSpan(true).then(() => getFc(true).catch(() => {})).then(() => goTo(pick), () => {});
   });
   apply();
 

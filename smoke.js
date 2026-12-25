@@ -193,7 +193,7 @@
   });
   $("smClose").addEventListener("click", () => btn.click());
   // With ☁ Clouds on, the smoke lines sit in the clouds bar and follow its slider.
-  window.addEventListener("tf:cloudhour", (e) => { if (on && follow() && e.detail !== hour) { hour = e.detail; slider.value = String(hour); whenEl.textContent = label(hour); draw(); } });
+  window.addEventListener("tf:cloudhour", (e) => { if (on && follow() && (e.detail !== hour || nowHour() !== baseT)) { baseT = nowHour(); hour = e.detail; slider.value = String(hour); whenEl.textContent = label(hour); draw(); } });
   function place() {
     const cl = document.querySelector(".cl-bar:not(#smBar)");
     if (on && follow() && cl) {
@@ -278,11 +278,16 @@
       await getRun();
       const hs = [];
       for (let h = 0; h <= HOURS; h += 3) if (covered(h)) hs.push(h);
+      let bad = 0;
       const vals = new Array(hs.length).fill(NaN), queue = hs.map((h, i) => [h, i]);
-      await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) { const [h, i] = queue.shift(); vals[i] = await pmAt(c.lat, c.lng, h).catch(() => NaN); } }));
+      await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) { const [h, i] = queue.shift(); vals[i] = await pmAt(c.lat, c.lng, h).catch(() => { bad++; return NaN; }); } }));
       if (chartKey !== key) return;
+      // No answer isn't "no smoke forecast for this spot" (feature review 2026-12-25, with no signal): said, and asked
+      // again next time.
+      if (bad && !vals.some(Number.isFinite)) throw new Error("no answer");
+      if (bad) chartKey = "";
       chartData = { hs, vals };
-      el.innerHTML = chartSvg(hs, vals) + summary(hs, vals)
+      el.innerHTML = chartSvg(hs, vals) + summary(hs, vals) + (bad ? `<p class="sm-note">Some hours couldn't be read, try again soon.</p>` : "")
         + `<p class="sm-note">Wildfire smoke near the ground, every 3 hours, for the map centre. Tap the chart to see that hour on the map. Forecast: Environment Canada FireWork (10 km; smoke from fires only, not city haze).</p>`;
       el.querySelector("svg").addEventListener("pointerdown", (e) => {
         const svg = e.currentTarget, b = svg.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * CW;
@@ -291,7 +296,7 @@
       });
       chartCursor();
     } catch (e) {
-      if (chartKey === key) el.innerHTML = `<p class="sm-note">Couldn't load the smoke forecast here, try again soon.</p>`;
+      if (chartKey === key) { chartKey = ""; el.innerHTML = `<p class="sm-note">Couldn't load the smoke forecast here, try again soon.</p>`; }
     }
   }
   const CW = 340, CL = 30, CH = 90, CT = 6;
@@ -368,10 +373,19 @@
   let moveT = 0;
   window.addEventListener("tf:jp", () => { if (!on) return; if (away()) { stop(); draw2d(); sync3d(); sendNative(); } else draw(); });
   map.on("moveend", () => { if (!on || away()) return; clearTimeout(moveT); moveT = setTimeout(() => { draw(); if ($("smMore").open) chartHere(); }, 400); });
+  // "Now" moves on with the clock while it stays open; an hour picked on the slider keeps its time (as clouds.js, which
+  // leads while it's on).
+  function tick() {
+    if (!on || away() || playing || document.visibilityState !== "visible" || nowHour() === baseT) return;
+    if (follow()) return;
+    const gone = (nowHour() - baseT) / 3600;
+    baseT = nowHour(); setHour(hour - gone);
+  }
+  setInterval(tick, 60000);
   // Back after a while: the forecast moves on with the clock, and a new run may be out.
   document.addEventListener("visibilitychange", () => {
     if (!on || away() || document.visibilityState !== "visible") return;
-    if (nowHour() !== baseT) baseT = nowHour();
+    tick();
     getRun().then(() => setHour(follow() && window.tfClouds.hour ? window.tfClouds.hour() : hour), () => {});
   });
   apply();

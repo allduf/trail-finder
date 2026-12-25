@@ -43,9 +43,24 @@ ul.ps-hits:empty { display: none; }
   document.head.append(css);
 
   // ---------- GPS points ----------
+  // With letters or degrees, minutes and seconds, as signs, maps and other apps write them: "50.1 N 122.9 W",
+  // "50°19'09"N 122°48'10"W" (O is west in French). They went to the place search, which found a street or nothing
+  // (feature review 2026-12-25). Both halves need their letter.
+  function parseDms(q) {
+    const s = String(q).trim().toUpperCase().replace(/[′’]/g, "'").replace(/[″“”]|''/g, '"');
+    const half = String.raw`([NSEWO])?\s*(\d{1,3}(?:\.\d+)?)\s*(?:°\s*(?:(\d{1,2}(?:\.\d+)?)\s*'\s*(?:(\d{1,2}(?:\.\d+)?)\s*"\s*)?)?)?([NSEWO])?`;
+    const m = new RegExp(`^${half}\\s*[,;]?\\s*${half}$`).exec(s);
+    if (!m) return null;
+    const read = (a, d, min, sec, b) => ((a ? !b : b) ? { L: a || b, v: +d + (+min || 0) / 60 + (+sec || 0) / 3600 } : null);
+    const p = [read(...m.slice(1, 6)), read(...m.slice(6, 11))];
+    if (!p[0] || !p[1]) return null;
+    if (/[EWO]/.test(p[0].L)) p.reverse();
+    if (!/[NS]/.test(p[0].L) || !/[EWO]/.test(p[1].L) || p[0].v > 90 || p[1].v > 180) return null;
+    return [p[0].L === "S" ? -p[0].v : p[0].v, p[1].L === "E" ? p[1].v : -p[1].v];
+  }
   function parseGps(q) {
     const m = String(q).trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:\.\d+)?)$/);
-    if (!m) return null;
+    if (!m) return parseDms(q);
     const lat = +m[1], lon = +m[2];
     return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? [lat, lon] : null;
   }
