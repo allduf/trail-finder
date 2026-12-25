@@ -889,9 +889,10 @@
     const esri = window.tfEsriPhoto ? window.tfEsriPhoto() : null, lang = window.tfLang && window.tfLang.lang === "fr" ? "fr" : "en";
     forget();
     const snap = trailsFor(collect());
-    // Under the page on a build that can (above); older builds don't know "under" and open over the page. alex only for
-    // its first build (no iPhone to try it on before): everyone once alex has checked it on the phone.
-    const und = threeD && isAdmin() && !!nativeKeys && nativeKeys.has("under") ? JSON.stringify(underGrid()) : undefined;
+    // Under the page on a build that can (above); older builds don't know "under" and open over the page. Everyone since
+    // alex 2026-12-25 (it was his alone since its first build): over the page, a tap on the ground never reached the page,
+    // so testers couldn't pick a Hunting or Fishing spot, or open Skiing's spot card, in native 3D (Fable bug hunt F29).
+    const und = threeD && !!nativeKeys && nativeKeys.has("under") ? JSON.stringify(underGrid()) : undefined;
     tipped = !flat; flatOpening = flat; underAsk = !!und; sentWaiting = false;
     const askedAt = Date.now(), seq = ++openSeq;
     // The first map of a visit is timed as an open, never as a switch. The menu over the map holds back only the one map.

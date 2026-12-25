@@ -7702,6 +7702,33 @@ async function appBuild(kind, desk = false) {
         }
       });
       await check("the one map draws nothing (Low Power Mode): flat map back with a note", () => notDrawn(["ski", "hike"]));
+      // Fable Hunting bug hunt F29 (2026-12-25): native 3D went under the page for alex only, so on a tester's phone it
+      // opened over the page and a tap on the ground never reached the page: no Hunting spot could be picked in 3D (nor
+      // a Fishing spot, nor Skiing's spot card). Since alex's yes that day, a tester's 3D opens under the page too.
+      await check("a tester's native 3D opens under the page, and a tap on the ground picks a Hunting spot", async () => {
+        await ev(() => localStorage.removeItem("tf-admin"));
+        try {
+          if (await ev(() => window.__tm.screen)) { await back(); await wait(1200); }
+          await sport("hunt");
+          await until(() => document.body.classList.contains("sport-hunt") && !!(window.tfHunt && window.tfHunt.trip), null, 15_000);
+          await wait(1200);
+          if (await ev(() => window.__tm.screen)) { await back(); await wait(1200); }
+          const n0 = await opens();
+          await tap3d();
+          await until((c) => window.__tm.opens.length > c && document.documentElement.classList.contains("tf-under"), n0, 8000).catch(() => {});
+          const o = await ev((c) => window.__tm.opens[c] || null, n0);
+          if (!o) throw new Error("3D didn't open the native map");
+          if (!o.under) throw new Error("a tester's native 3D opened over the page: a tap on the ground can't reach the page there");
+          const at = await ev(() => { const c = window.tfLeaflet.getCenter(), t = { lat: c.lat + 0.003, lon: c.lng - 0.003 }; window.__tm.fire("tap", { open: -1, tapLat: t.lat, tapLon: t.lon }); return t; });
+          await until((t) => { const s = window.tfHunt.trip.spot(); return !!s && Math.abs(s.lat - t.lat) < 1e-4 && Math.abs(s.lon - t.lon) < 1e-4; }, at, 6000).catch(() => {});
+          const s = await ev(() => window.tfHunt.trip.spot());
+          if (!s || Math.abs(s.lat - at.lat) > 1e-4 || Math.abs(s.lon - at.lon) > 1e-4) throw new Error(`a tap on the ground of a tester's native 3D picked no Hunting spot (spot: ${JSON.stringify(s)})`);
+        } finally {
+          if (await ev(() => window.__tm.screen)) { await back(); await wait(1200); }
+          await ev(() => localStorage.setItem("tf-admin", "1"));
+          await sport("ski").catch(() => {});
+        }
+      });
     } else if (kind === "android") {
       // Testers on Android builds before 293: the web 3D map (from 293 on, native 3D: androidFullCheck). friends.js keeps "tf-admin" for alex's
       // account only, so it's set again just before alex's tap.
