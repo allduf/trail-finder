@@ -945,7 +945,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     // after this tap's copy on the flat map (in 3D), which lowers the sheet
     if (phone() && window.tfSnapTo) setTimeout(() => {
       if (document.querySelector(".panel.sheet-peek")) window.tfSnapTo("half");
-      setTimeout(() => showCard($("mtSpot")), 350);
+      setTimeout(() => { const el = $("mtSpot"); if (isMoto() && el && !el.hidden) showCard(el); }, 350);   // (closed meanwhile: the panel stays put)
     }, 50);
   }
 

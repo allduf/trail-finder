@@ -103,17 +103,19 @@ export async function phone6Check(h) {
           window.tfLeaflet.setView([42.86, 140.7], 13, { animate: false });
           await window.tfLifts.add({ resorts: { "jp:t": { name: "Niseko United", lat: 42.86, lon: 140.7 } }, lifts: [{ id: "t1", r: "jp:t", n: "Ace Test Lift", k: "chair_lift", g: [[42.86, 140.7], [42.865, 140.69]], len: 900, lo: 300, hi: 500 }] });
           await window.tfLifts.open("Ace Test Lift");
-          for (let i = 0; i < 40 && !(document.getElementById("jpSnowBtn") && document.getElementById("skiCamperBtn")); i++) await new Promise((r) => setTimeout(r, 200));
+          for (let i = 0; i < 40 && !["jpSnowBtn", "skiCamperBtn"].every((k) => { const b = document.getElementById(k); return b && !b.hidden; }); i++) await new Promise((r) => setTimeout(r, 200));
           const box = document.querySelector("dialog.lf-dlg"), said = box.innerText; box.close();
           window.tfSkiKeyRender();
-          return { said, off: window.tfLayersDefault.diff(), key: (document.getElementById("skKeyList") || {}).textContent || "" };
+          const shown = window.tfLayersDefault.switches().map((x) => x.id);
+          return { said, seen: shown.includes("jpSnowBtn") && shown.includes("skiCamperBtn"), off: window.tfLayersDefault.diff(), key: (document.getElementById("skKeyList") || {}).textContent || "" };
         });
         if (/doesn't publish/.test(r.said) || !/resort's own card/.test(r.said)) throw new Error(`a Niseko lift's box says "${r.said.replace(/\s+/g, " ").slice(0, 160)}"`);
+        if (!r.seen) throw new Error("Layers has no Snow depth and Camper stops switches in Japan");
         if (r.off.length) throw new Error(`Default layers would change a new device's layers in Japan: ${r.off.join(", ")}`);
         if (!/Lift open/.test(r.key)) throw new Error("the key has no lifts part");
         if (/No live lift report/.test(r.key)) throw new Error("the key says no live report near here, over a resort whose card lists its lifts");
         if (/Lift status loading/.test(r.key)) throw new Error("the key says the lift status is loading where no resort has one");
       });
-    } finally { await p.ctx.close().catch(() => {}); }
+    } finally { await q.ctx.close().catch(() => {}); }
   }
 }

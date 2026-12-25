@@ -271,6 +271,6 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   const FIXED = new Set(Object.values(FIX).map((f) => f.name).filter(Boolean));
 
   // liveFor(id): does a card of this resort (or of one of its parts) have a live lift list? (lifts.js, the lift's box)
-  window.tfJpResorts = { word, liveFor: (id) => (build(), list.some((r) => !!liveId(r) && r.ids.some((x) => x === id || x.startsWith(id + ":")))), list: () => (build(), list.map((r) => ({ name: r.name, ja: r.ja, n: r.n, lat: +r.at.lat.toFixed(4), lon: +r.at.lng.toFixed(4), page: r.page }))), open: (name) => { build(); const r = list.find((x) => x.name === name); if (r) open(r); }, latin };
+  window.tfJpResorts = { word, liveFor: (id) => (build(), list.some((r) => r.ids.some((x) => x === id || x.startsWith(id + ":")) && !!liveId(r))), list: () => (build(), list.map((r) => ({ name: r.name, ja: r.ja, n: r.n, lat: +r.at.lat.toFixed(4), lon: +r.at.lng.toFixed(4), page: r.page }))), open: (name) => { build(); const r = list.find((x) => x.name === name); if (r) open(r); }, latin };
   later();
 })();

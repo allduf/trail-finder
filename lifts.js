@@ -358,7 +358,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     return li(C.open, "Lift open") + li(C.hold, "Lift on standby / on hold") + li(C.closed, "Lift closed") + li(C.none, "Lift, no live status")
       // No resort near has a live report the app reads (Niseko, Canmore): "loading" stayed for good (phone test round 6).
       // A Japanese resort in view has its status on its own card (jp-resorts.js).
-      + (!liveErr && !gotAt && !near().length ? `<li class="lg-note" style="list-style:none">${nearJp() ? "Today's lift status is on the resort's own card: tap the resort's name on the map." : "No live lift report for the resorts near here"}</li>`
+      + (!near().length ? `<li class="lg-note" style="list-style:none">${nearJp() ? "Today's lift status is on the resort's own card: tap the resort's name on the map." : "No live lift report for the resorts near here"}</li>`
         : `<li class="lg-note" style="list-style:none">Lift status ${esc(liveErr ? liveErr.toLowerCase() : gotAt ? "updated " + ago(gotAt) : "loading")}, from each resort's own lift report</li>`);
   });
   const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
