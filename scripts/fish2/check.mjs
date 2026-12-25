@@ -20,7 +20,11 @@ const ON_ZONE = {
     [LONG, "open all year", "S-5 and C-2"], ["Largemouth bass", "", "Early catch and release season: January 1 to May 10, S-0 and C-0. Regular season: third Saturday in June to December 31, S-6 and C-2"],
     ["Brook trout", "fourth Saturday in April to Labour Day", "S-5 and C-2"]],
   spx: [["Rainbow trout", "open all year", "S-5 and C-2", "Opeongo Lake (48°15′35″N, 87°31′04″W)"]],   // a lake of that name 700 km away
-  wx: [["Lake Opeongo", "", ["Lake whitefish - closed all year"]], ["Opeongo Lake", "the north arm", ["Fish sanctuary - no fishing from January 1 to December 31"]],
+  wx: [["Lake Opeongo", "", ["Lake whitefish - closed all year"]],
+    // the whole lake's line, with a bay 700 km away named further on: stays (only a place right after the name counts)
+    ["Lake Opeongo", "except the bay at (48°15′35″N, 87°31′04″W)", ["Muskellunge - closed all year"]],
+    // open on most of the lake, closed all year on part of it: the closed line is the one kept
+    ["Lake Opeongo", "", ["Northern pike - open from January 1 to December 31"]], ["Lake Opeongo", "the narrows", ["Northern pike - closed all year"]], ["Opeongo Lake", "the north arm", ["Fish sanctuary - no fishing from January 1 to December 31"]],
     ["Opeongo Lake", "the south arm", ["Fish sanctuary - no fishing from January 1 to December 31"]]],
   sanct: [] };
 // The same stand-in rules in every Ontario zone: the check doesn't depend on where the zone lines run.
@@ -33,7 +37,9 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
   let ready = false;
   await page.route("**/data/fishing/onrules.json*", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(ON_RULES) }));
   await page.route("**/data/fishing/boating.json*", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ updated: "2026-12-25", src: "https://laws-lois.justice.gc.ca/eng/regulations/SOR-2008-120/", rules: [
-    [44.0231, -79.0453, 2, "on", "Chalk Lake, Scugog Twp, Regional Municipality of Durham", "", ""], [44.15, -78.85, 5, "on", "Lake Scugog, Scugog Twp", "", "10"]] }) }));
+    [44.0231, -79.0453, 2, "on", "Chalk Lake, Scugog Twp, Regional Municipality of Durham", "", ""], [44.15, -78.85, 5, "on", "Lake Scugog, Scugog Twp", "", "10"],
+    // a lake named before its township with no comma, listed 10 km from the spot: still the lake's own rule
+    [44.26, -78.83, 6, "on", "Lake Scugog in Scugog Township", "", ""]] }) }));
   await step(p, "fish", "Bug hunt 2: Fishing opens", async () => {
     await page.clock.setFixedTime(new Date("2026-12-25T20:00:00Z"));
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -59,6 +65,9 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
     if (r.lines.some((l) => /Fish sanctuary (Closed|Open) now/.test(l))) throw new Error(`a sanctuary on part of the lake reads as the lake's own line: ${r.lines.filter((l) => /sanctuary/i.test(l)).join(" | ")}`);
     if (r.lines.filter((l) => /sanctuary on part of this water/i.test(l)).length !== 1) throw new Error(`"A fish sanctuary on part of this water" shows ${r.lines.filter((l) => /sanctuary on part/i.test(l)).length} times; wanted once`);
     if (r.lines.some((l) => /Rainbow trout/.test(l) && /Opeongo/.test(l))) throw new Error("a lake of the same name 700 km away gave its rainbow trout season");
+    if (!r.lines.some((l) => /Muskellunge/.test(l) && /Closed now/.test(l))) throw new Error("the lake's own line was dropped for a bay's place named further on in it");
+    const pike = r.lines.filter((l) => /Opeongo: Northern pike/.test(l));
+    if (pike.length !== 1 || !/Closed now/.test(pike[0])) throw new Error(`a fish open on most of the lake and closed all year on part of it reads: ${pike.join(" | ") || "(no line)"}`);
     const laker = r.lines.find((l) => /^Lake trout/.test(l)) || "";
     if (laker && !/^Lake trout: 2 a day, with conditions/.test(laker)) throw new Error(`the lake trout limit reads "${laker}"; wanted "2 a day, with conditions"`);
     if (r.all.includes("BassLargemouth")) throw new Error("a zone line whose name is a block of text shows on the card");
@@ -73,6 +82,16 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       .catch(async () => { throw new Error(`Lake Scugog's Boating never showed its own 10 km/h rule: "${await page.evaluate(() => (document.getElementById("fsBoat") || {}).textContent || "(no Boating)").then((t) => t.replace(/\s+/g, " ").slice(0, 100)).catch(() => "")}"`); });
     const t = await page.evaluate(() => document.getElementById("fsBoat").textContent.replace(/\s+/g, " "));
     if (/No motors|Chalk Lake/.test(t)) throw new Error(`Lake Scugog's Boating shows Chalk Lake's rule: "${t.slice(0, 120)}"`);
+    if (!/No waterskiing or towing/.test(t)) throw new Error("a rule listed as \"Lake Scugog in Scugog Township\" was left out of Lake Scugog's Boating");
+  }, 300);
+  // Phone test round 6 (2026-12-25, live site at Whistler): with "Flies to try" unfolded, each hatch's name showed twice, as
+  // a chip and as the fly's heading ("Salmon eggs and flesh").
+  await step(p, "fish", "Bug hunt 2: the hatch chart names each hatch once when Flies to try is open", async () => {
+    await page.evaluate(() => { window.tfLeaflet.setView([50.1127, -122.9822], 12, { animate: false }); window.tfFish.spot(50.1127, -122.9822, "Alta Lake"); });
+    await page.waitForFunction(() => document.querySelector("#fsHatch .fs-chips + details"), null, { timeout: 20_000 }).catch(() => { throw new Error("no hatch chips with a Flies to try fold at Whistler in December (the chart changed? then this check sees nothing)"); });
+    const r = await page.evaluate(async () => { const c = document.querySelector("#fsHatch .fs-chips"), d = c.nextElementSibling; const shut = !!c.offsetParent; d.open = true; await new Promise((ok) => setTimeout(ok, 200)); return { shut, open: !!c.offsetParent, heads: d.querySelectorAll("li b").length }; });
+    if (!r.shut) throw new Error("the hatch chips don't show with Flies to try folded");
+    if (r.open || !r.heads) throw new Error(`with Flies to try open, the chips ${r.open ? "still show above" : "are hidden but"} ${r.heads} headings with the same names`);
   }, 300);
   await step(p, "fish", "Bug hunt 2: Yukon's rules stop at Yukon's border, sea fish only in salt water, the far north", async () => {
     const r = await page.evaluate(() => {

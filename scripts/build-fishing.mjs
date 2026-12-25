@@ -1543,8 +1543,22 @@ async function buildOnRules() {
         const rules = [season && `${txt(m[1])} - ${/^(open|closed)/i.test(season) ? season : `open from ${season}`}`, limits && `${txt(m[1])} - ${limits}`, gear && `${txt(m[1])} - ${gear}`].filter(Boolean);
         for (const li of b[2].matchAll(/<li>([\s\S]*?)<\/li>/g)) { const t = txt(li[1]), at = (t.match(/\(\d[^)]*\)\s*$/) || [""])[0]; if (rules.length) wx.push([t.slice(0, t.length - at.length).trim(), at.trim(), rules.map((x) => x.slice(0, 400))]); }
       }
-    for (const m of wxSec.matchAll(/<p>\s*<strong>(?!Season|Limits|Gear)([\s\S]*?)<\/strong>([\s\S]*?)<\/p>\s*<ul>([\s\S]*?)<\/ul>/g))
-      wx.push([txt(m[1]), txt(m[2]).replace(/^[-–\s]+/, "").slice(0, 300), [...m[3].matchAll(/<li>([\s\S]*?)(?=<li>|<\/ul>|$)/g)].map((x) => txt(x[1]).slice(0, 400)).filter(Boolean)]);
+    // A water's rules are the outer list's own lines: a list inside a line (the places a sanctuary covers, "Also
+    // including:" and its rivers) belongs to that line, not to the rules, and the outer list ends at its own </ul>
+    // (Lake Nipigon lost 10 of its 19 lines, its lake trout season among them, at the first list inside).
+    const topItems = (from) => {   // from: just after the outer <ul>
+      const items = []; let depth = 1, li = 0, cur = "", at = from;
+      for (const t of wxSec.slice(from).matchAll(/<(\/?)(ul|li)>/g)) {
+        const pos = from + t.index;
+        if (li === 1 && depth === 1) cur += wxSec.slice(at, pos);
+        at = pos + t[0].length;
+        if (t[2] === "ul") { depth += t[1] ? -1 : 1; if (!depth) break; }
+        else if (depth === 1) { if (t[1]) { items.push(cur); cur = ""; li = 0; } else li = 1; }
+      }
+      return items;
+    };
+    for (const m of wxSec.matchAll(/<p>\s*<strong>(?!Season|Limits|Gear)([\s\S]*?)<\/strong>([\s\S]*?)<\/p>\s*<ul>/g))
+      wx.push([txt(m[1]), txt(m[2]).replace(/^[-–\s]+/, "").slice(0, 300), topItems(m.index + m[0].length).map((x) => txt(x).slice(0, 400)).filter((x) => x && !/^also including:?$/i.test(x))]);
     const sanct = [];
     for (const m of sec("Fish sanctuaries").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>([\s\S]*?)(?=<h3|$)/g))
       for (const li of m[2].matchAll(/<li>([\s\S]*?)<\/li>/g)) sanct.push([txt(m[1]), txt(li[1]).slice(0, 300)]);
