@@ -33,6 +33,7 @@ final class NativeHunting: NativeLayer {
     private var lastPicture: (at: String, image: UIImage)?
     private static let reader = DispatchQueue(label: "tf.hunt.reader", qos: .userInitiated)   // one at a time, in order
     private var shown: [String: Data] = [:]   // each source's GeoJSON as last set: an unchanged one isn't set again
+    private var fresh = true                  // a new style: the next send sets every source (a missing one empties it)
     private var round = 0
     // A picture layer: one raster source + layer per entry ("hn-pic:" + id); its address keyed so a change reloads it.
     private struct Pic: Equatable { let id: String, tiles: String, z: Int, to: Int?, opacity: Double, bounds: [Double], attr: String }
@@ -51,7 +52,7 @@ final class NativeHunting: NativeLayer {
               let spot = src("spot"), style.layer(withIdentifier: "hn-fill") == nil else { return }
         glassShown = nil   // a new style has no glassing view or pictures yet
         picsShown = [:]
-        shown = [:]        // its sources were just made from `parsed`: the next send sets them all
+        shown = [:]; fresh = true   // its sources were just made from `parsed`: the next send sets them all
         screen.onEvent?("huntPics", [:])   // tells the page this build draws the picture layers (native-map.js webOnly)
         let below = screen.trailsBottomLayer()
         let under = { (l: MLNStyleLayer) in if let b = below { style.insertLayer(l, below: b) } else { style.addLayer(l) } }
@@ -162,10 +163,11 @@ final class NativeHunting: NativeLayer {
                 guard let style = self.screen?.readyStyle, style.layer(withIdentifier: "hn-fill") != nil else { return }
                 // Only what changed: while "My location" follows you every fix sends the whole text again (the spot, the
                 // cone and the rings moved), and the parks and zone names, most of it, were laid out again each time.
-                for k in NativeHunting.shapes where self.shown[k] != raw[k] {
+                for k in NativeHunting.shapes where self.fresh || self.shown[k] != raw[k] {
                     (style.source(withIdentifier: "hn-" + k) as? MLNShapeSource)?.shape = shapes[k]
                     self.shown[k] = raw[k]
                 }
+                self.fresh = false
                 self.showGlass(style)
                 self.showPics(style)
             }
