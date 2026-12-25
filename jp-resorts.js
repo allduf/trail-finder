@@ -78,8 +78,8 @@
     list = [];
     for (const r of out) {
       const o = seen.get(r.name);
-      if (o && o.box.getCenter().distanceTo(r.box.getCenter()) < 4000) { o.n += r.n; o.box.extend(r.box); continue; }
-      seen.set(r.name, r); list.push(r);
+      if (o && o.box.getCenter().distanceTo(r.box.getCenter()) < 4000) { o.n += r.n; o.box.extend(r.box); o.ids.push(r.id); continue; }
+      r.ids = [r.id]; seen.set(r.name, r); list.push(r);
     }
     for (const r of list) r.at = r.box.getCenter();
     list.sort((a, b) => b.n - a.n);
@@ -270,6 +270,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   }
   const FIXED = new Set(Object.values(FIX).map((f) => f.name).filter(Boolean));
 
-  window.tfJpResorts = { word, list: () => (build(), list.map((r) => ({ name: r.name, ja: r.ja, n: r.n, lat: +r.at.lat.toFixed(4), lon: +r.at.lng.toFixed(4), page: r.page }))), open: (name) => { build(); const r = list.find((x) => x.name === name); if (r) open(r); }, latin };
+  // liveFor(id): does a card of this resort (or of one of its parts) have a live lift list? (lifts.js, the lift's box)
+  window.tfJpResorts = { word, liveFor: (id) => (build(), list.some((r) => r.ids.some((x) => x === id || x.startsWith(id + ":")) && !!liveId(r))), list: () => (build(), list.map((r) => ({ name: r.name, ja: r.ja, n: r.n, lat: +r.at.lat.toFixed(4), lon: +r.at.lng.toFixed(4), page: r.page }))), open: (name) => { build(); const r = list.find((x) => x.name === name); if (r) open(r); }, latin };
   later();
 })();
