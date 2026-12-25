@@ -38,7 +38,6 @@
   R.push([/^The trails on the map end (.+) from your last point$/, "Les sentiers sur la carte se terminent à $1 de votre dernier point"]);
   R.push([/^Game bags \(6 or more for a moose or elk\)$/, "Sacs à gibier (6 ou plus pour un orignal ou un wapiti)"]);
   R.push([/^This phone rings these alarms even with Trail Finder closed, for the next (\d+) days at this place\. Opening the app adds more days\.( Android can ring them a few minutes late while the phone sleeps\.)?$/, function (m, n, a) { return "Ce téléphone sonne ces alarmes même quand Trail Finder est fermé, pour les " + n + " prochains jours à cet endroit. Ouvrir l'appli ajoute des jours." + (a ? " Android peut les sonner quelques minutes en retard quand le téléphone est en veille." : ""); }]);
-  R.push([/^Your scent drifts (.+) \(the orange cone\)\. Approach from the (.+), into the wind\.$/, function (m, a, b) { return "Votre odeur dérive vers le " + tt(a) + " (le cône orange). Approchez par le " + tt(b) + ", face au vent."; }]);
   R.push([/^Limited entry hunts in MU (.+)$/, "Chasses à accès limité dans la MU $1"]);
   R.push([/^Saved, but (\d+) files didn't download: save it again with signal to finish\.$/, "Enregistré, mais $1 fichiers ne se sont pas téléchargés : enregistrez-le de nouveau avec du signal pour terminer."]);
   R.push([/^Saved, but (\d+) files didn't download: save it again with signal\.$/, "Enregistré, mais $1 fichiers ne se sont pas téléchargés : enregistrez-le de nouveau avec du signal."]);

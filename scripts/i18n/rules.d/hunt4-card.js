@@ -1,4 +1,6 @@
   // Fable Hunting bug hunt pass 4 (Friday burn 2026-12-25): the Hunting spot card's French leftovers.
+  // The wind line states the wind's drift only (no "approach from" line: facts, no advice on how to move).
+  R.unshift([/^Your scent drifts ([NSEW]{1,3}) \(the orange cone\)\.$/, function (m, a) { return "Votre odeur dérive vers le " + a.replace(/W/g, "O") + " (le cône orange)."; }]);
   // Draw rows: "1 tag · 13 applied", "drawn from 1 pt (95%)".
   R.unshift([/^1 tag · (\d+) applied$/, function (m, n) { return "1 étiquette · " + n + (n === "1" ? " demande" : " demandes"); }]);
   R.unshift([/^drawn from 1 pt(?: \((\d+)%\))?$/, function (m, c) { return "tiré dès 1 pt" + (c ? " (" + c + "\u00a0%)" : ""); }]);

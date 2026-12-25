@@ -1360,8 +1360,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const local = (d) => { const x = new Date(d.valueOf() + tzOff()); return x.getUTCHours() + x.getUTCMinutes() / 60; };
     const h = t ? +t.slice(11, 13) + 0.5 : local(new Date());
     return h >= local(s.rise) + 2 && h < local(s.set) - 1
-      ? "Thermals likely rising: your scent drifts uphill, so stay above the animals."
-      : "Thermals likely sinking: your scent drifts downhill, so stay below the animals.";
+      ? "Thermals likely rising: your scent drifts uphill."
+      : "Thermals likely sinking: your scent drifts downhill.";
   }
   const wxCache = new Map(), keptWx = (w) => !!(window.tfWx && window.tfWx.savedOf && window.tfWx.savedOf(w));
   // fromSpot: setSpot is calling, and writes Light and moon itself right after (it isn't worked out twice).
@@ -1526,7 +1526,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const sp = Math.round(w.sp), to = (w.dir + 180) % 360, calm = sp < 4;
     $("hnArrow").innerHTML = arrow(to);
     $("hnWindBig").textContent = calm ? "Light and variable" : `From the ${compass(w.dir)}, ${sp} km/h`;
-    $("hnWindTxt").textContent = calm ? "Little wind: your scent follows the thermals (below)." : `Your scent drifts ${compass(to)} (the orange cone). Approach from the ${compass(to)}, into the wind.`;
+    $("hnWindTxt").textContent = calm ? "Little wind: your scent follows the thermals (below)." : `Your scent drifts ${compass(to)} (the orange cone).`   // the wind and the drift only: no "approach from" line (rule 2: facts, no advice on how to move; 2026-12-25);
     if ($("hnHourLbl")) $("hnHourLbl").innerHTML = w.t ? `Wind at <b>${hourLabel(w.t)}</b>` : "Wind <b>now</b> · slide for later";
     // Thermals only lead the scent when the wind is light (the calm line points to them): at 32 km/h the card said "drifts NE" and "drifts uphill" one under the
     // other (Fable Hunting bug hunt B4, 2026-12-10).
