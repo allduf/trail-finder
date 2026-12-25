@@ -1881,8 +1881,8 @@ out center tags qt;`;
     window.tfSki.avyToday(ht.hiAt[0], ht.hiAt[1]).catch(() => ({ none: "load" })).then((a) => { h.info.avy = a; if (cur && cur.id === h.id) renderHike(h); });
   }
   const AVY_NONE = {
-    forecast: "Avalanche Canada has no rating for today here, so none is shown.",
-    later: "Avalanche Canada's forecast here is now for the next day, so no rating is shown for today.",
+    forecast: "There is no avalanche rating for today here, so none is shown.",
+    later: "The avalanche forecast here is now for the next day, so no rating is shown for today.",
     old: "The last avalanche forecast here has run out, so no rating is shown.",
     early: "Avalanche Canada's early season bulletin here gives no danger rating.",
     load: "The avalanche forecast didn't load, so no rating is shown.",
