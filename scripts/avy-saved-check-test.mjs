@@ -5,7 +5,7 @@
 // Chic-Chocs...). Checks scripts/avy-saved-check.mjs on that case and its neighbours, and that scripts/build-winter.mjs
 // uses it before writing the file. Run: node scripts/avy-saved-check-test.mjs (phone test).
 import { readFileSync } from "node:fs";
-import { avyMerge } from "./avy-saved-check.mjs";
+import { avyMerge, janKeep } from "./avy-saved-check.mjs";
 
 let bad = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) bad++; };
@@ -53,10 +53,22 @@ r = avyMerge([], { ok: false, ids: [], areasOk: false }, expired, now);
 ok(full(r) === 0 && r.areas.length === 24, "no outlines and expired old bulletins: outlines kept, no bulletins");
 ok(avyMerge(partial.concat([{ id: "jan-1", name: "Tateyama (Japan)", forecast: null }]), { ok: true, ids }, good, now).areas.some((a) => a.id === "jan-1"), "Japan's areas are left alone");
 
+// Japan (audit 2026-12-25): one failed read of an area's page saved it with no bulletin while its last one was in date.
+{
+  const jan = (o) => ({ id: "jan-1", name: "Hakuba (Japan)", rings, ...o }), last = { builtAt: good.builtAt, areas: [jan({ forecast: fc("jan-9") })] }, late = Date.parse("2026-12-15T00:00:00Z");
+  const run = (a, t = now) => { const l = [jan(a)], kept = janKeep(l, last, t); return { a: l[0], kept }; };
+  let k = run({ failed: true, forecast: null });
+  ok(k.a.forecast?.id === "jan-9" && k.a.forecast.liveAt === Date.parse(good.builtAt) && k.kept.length === 1 && !("failed" in k.a), "Japan, page not read: the last in-date bulletin is kept, with when it was read");
+  ok(run({ failed: true, forecast: null }, late).a.forecast === null, "  never an expired one");
+  ok(run({ forecast: null }).a.forecast === null, "  a page read with no bulletin stands");
+  ok(run({ forecast: fc("jan-10") }).a.forecast.id === "jan-10", "  a new bulletin stands");
+}
+
 // build-winter.mjs merges before it writes data/avalanche.json.
 const src = readFileSync(new URL("./build-winter.mjs", import.meta.url), "utf8");
 const at = src.indexOf("avyMerge(areas, list, old)"), write = src.indexOf('writeFileSync(new URL("avalanche.json"');
 ok(at > 0 && write > at, "build-winter.mjs merges the new copy with the last one before writing data/avalanche.json");
+ok(/janKeep\(/.test(src.slice(0, write).replace(/^import.*$/gm, "")), "build-winter.mjs keeps Japan's bulletins the same way");
 ok(/list\.ok = true/.test(src) && /list\.ids\.add/.test(src), "build-winter.mjs says whether Avalanche Canada's full list was read and what it forecasts");
 
 if (bad) { console.log(`${bad} failed`); process.exit(1); }

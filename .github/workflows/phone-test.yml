@@ -166,6 +166,10 @@ jobs:
           printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
           npm install --no-save --no-package-lock playwright@1.48.2
           npx playwright install --with-deps webkit
+      - name: Avalanche cards name the right day, issuer and slopes, in every area (scripts/avy-audit-test.mjs)
+        run: node scripts/avy-audit-test.mjs
+        env:
+          BROWSER: webkit
       - name: Test the website at computer size
         run: node scripts/phone-test.mjs
         env:

@@ -296,6 +296,16 @@
   const NO_WORDS = { early: "Early season", nofc: "No forecast", spring: "Spring", off: "Off season" };
   const noWord = (day, b) => { const w = day && day.no && NO_WORDS[day.no[b]]; return typeof w === "string" ? w : "No rating"; };
 
-  root.tfTerrain = { dist, chain, sampleLine, heights, overhead, info, terrainClass, light, minSlope, CLASSES, LIGHTS, ASPECTS, SAMPLE_M, ABOVE_M, ABOVE_DEG, TRAP_M,
+  // Today where a forecast's area is (f.tz, the bulletin's own time zone; Japan's areas are Tokyo's), as yyyy-mm-dd.
+  // Avalanche audit 2026-12-25: with a phone on Tokyo time, Friday morning in B.C. showed Saturday's ratings as
+  // "Today" (the phone's own date dropped Friday). The phone's own day when the zone isn't known (an older saved copy).
+  const dayFmt = {};
+  function today(f) {
+    const tz = (f && f.tz) || (/^jan-/.test((f && f.id) || "") ? "Asia/Tokyo" : "");
+    if (tz) try { return (dayFmt[tz] = dayFmt[tz] || new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" })).format(new Date()); } catch { /* a zone this phone doesn't know */ }
+    return new Date().toLocaleDateString("en-CA");
+  }
+
+  root.tfTerrain = { today, dist, chain, sampleLine, heights, overhead, info, terrainClass, light, minSlope, CLASSES, LIGHTS, ASPECTS, SAMPLE_M, ABOVE_M, ABOVE_DEG, TRAP_M,
     bandsFor, bandRule, inRing, areaAt, dangerIn, chartDanger, noWord };
 })(typeof window !== "undefined" ? window : globalThis);

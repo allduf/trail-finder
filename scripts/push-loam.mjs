@@ -239,10 +239,13 @@ const BAND = { alp: "alpine", tln: "treeline", btl: "below treeline" };
 const inBands = (ks) => (ks.length === 3 ? "in all bands" : ks.length === 1 && ks[0] === "btl" ? "below treeline" : `in the ${ks.map((k) => BAND[k]).join(" and ")}`);
 const avyToday = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
 const avyLive = (f) => f && f.days && !(f.validUntil && new Date(f.validUntil) < new Date());
-const avySoon = (f) => f.days.filter((x) => x.date >= avyToday).slice(0, 2);
-const avyDay = (x) => (x.date === avyToday ? "today" : x.label || x.date);
+const dayAt = (f) => (f.tz || /^jan-/.test(f.id || "") ? TT.today(f) : avyToday);   // today where the area is (audit 2026-12-25)
+const avySoon = (f) => { const d = dayAt(f); return f.days.filter((x) => x.date >= d).slice(0, 2); };
+const avyDay = (x, f) => (x.date === dayAt(f) ? "today" : x.label || x.date);
 const avyAll = (avyData && avyData.areas) || [];
 const avyJustEnded = (f) => !!(f && f.validUntil && Date.now() - Date.parse(f.validUntil) < 48 * 3600e3);   // ran out under 2 days ago
+// Japan only: a paused area's bulletin (Haines Pass, valid for months, its days long past) must not hold an old level.
+const avyWait = (f) => /^jan-/.test(f.id || "") && !avySoon(f).length;
 const avyAreas = avyAll.filter((a) => avyLive(a.forecast)).map((a) => {
   let s = 90, w = 180, n = -90, e = -180;
   (a.rings || []).forEach((r) => { for (let i = 0; i < r.length; i += 2) { s = Math.min(s, r[i]); n = Math.max(n, r[i]); w = Math.min(w, r[i + 1]); e = Math.max(e, r[i + 1]); } });
@@ -341,7 +344,7 @@ for (const s of subs) {
       now[key] = best.r;
       // The bands with that rating, named, as the bell does (notify.js): each band is rated on its own.
       const at = Object.keys(BAND).filter((k) => best.x[k] === best.r), where = at.length ? ` ${inBands(at)}` : "";
-      if (best.r > (was[key] || 0)) { const nm = a.forecast.title || a.name; names.push(nm); lines.push(`${nm}: ${DANGER[best.r]}${where} ${avyDay(best.x)}`); keys.push(key); }
+      if (best.r > (was[key] || 0)) { const nm = a.forecast.title || a.name; names.push(nm); lines.push(`${nm}: ${DANGER[best.r]}${where} ${avyDay(best.x, a.forecast)}`); keys.push(key); }
     }
     for (const t of (w.tours || []).filter((t) => t && t.k && Array.isArray(t.c))) {
       const a = TT.areaAt(avyAreas.map((x) => x.a), t.c[0], t.c[1]);
@@ -350,19 +353,21 @@ for (const s of subs) {
       // A band of the tour with no rating that day (Early season, No rating) can't lower its light: the rated bands'
       // light still rings, shown as their rating with the band that has none named, as the bell (notify.js).
       for (const x of avySoon(a.forecast)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), dg = TT.chartDanger ? TT.chartDanger(dg0, t.cls) : dg0, l = TT.light(dg.r, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg, dg0 }; }
+      // No day from today on yet (Japan, one bulletin a day): its state is kept until the morning's one comes.
+      if (avyWait(a.forecast) && was["t:" + t.k]) now["t:" + t.k] = was["t:" + t.k];
       if (!best || best.l < 1) continue;
       const key = "t:" + t.k, dg = best.dg, gaps = dg.gaps || [];
       now[key] = best.l;
       if (best.l > (was[key] || 0)) {
         names.unshift(t.n);
-        lines.unshift(gaps.length ? `${t.n}: ${DANGER[(best.dg0 || dg).r]} ${inBands([(best.dg0 || dg).band])} ${avyDay(best.x)} (${gaps.map((b) => `${BAND[b]}: ${TT.noWord(best.x, b)}`).join(", ")}${dg.lifted ? `; light from the day's highest: ${DANGER[dg.r]} ${inBands([dg.band])}` : ""})`
-          : `${t.n}: ${TT.LIGHTS[best.l].label} ${avyDay(best.x)} (${dg.lifted ? `day's highest: ${DANGER[dg.r]} ${inBands([dg.band])}; this tour: ${DANGER[best.dg0.r]} ${inBands([best.dg0.band])}` : `${DANGER[dg.r]} ${inBands([dg.band])}`})`);
+        lines.unshift(gaps.length ? `${t.n}: ${DANGER[(best.dg0 || dg).r]} ${inBands([(best.dg0 || dg).band])} ${avyDay(best.x, a.forecast)} (${gaps.map((b) => `${BAND[b]}: ${TT.noWord(best.x, b)}`).join(", ")}${dg.lifted ? `; light from the day's highest: ${DANGER[dg.r]} ${inBands([dg.band])}` : ""})`
+          : `${t.n}: ${TT.LIGHTS[best.l].label} ${avyDay(best.x, a.forecast)} (${dg.lifted ? `day's highest: ${DANGER[dg.r]} ${inBands([dg.band])}; this tour: ${DANGER[best.dg0.r]} ${inBands([best.dg0.band])}` : `${DANGER[dg.r]} ${inBands([dg.band])}`})`);
         keys.push(key);
       }
     }
     // An area whose bulletin just ran out (BC's at 23:00Z, this job at 23:07Z), the next not read yet: its state is kept,
     // so the same level doesn't ring "up" again when the new one comes (2026-12-11 audit).
-    avyAll.forEach((a) => { const k = "v:" + a.id; if (was[k] && now[k] == null && !avyLive(a.forecast) && avyJustEnded(a.forecast)) now[k] = was[k]; });
+    avyAll.forEach((a) => { const k = "v:" + a.id; if (was[k] && now[k] == null && avyJustEnded(a.forecast) && (!avyLive(a.forecast) || avyWait(a.forecast))) now[k] = was[k]; });
     if (lines.length) msgs.unshift({ title: `⚠ Avalanche danger up: ${list(names, 2)}`, body: lines.slice(0, 5).join("\n") + (lines.length > 5 ? `\nand ${lines.length - 5} more` : "") + "\nRead the full forecast before you go.", keys });
   } else if (w.avy) Object.keys(was).forEach((k) => { if (/^[vt]:/.test(k)) now[k] = was[k]; });   // no forecasts read: leave them as they were
   // Fresh stocking (Fishing): lakes and rivers near the spot it watches, stocked in the last 3 weeks, once each.
