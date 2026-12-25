@@ -386,7 +386,7 @@ ul.ps-hits:empty { display: none; }
   // 2026-12-25, "All four"). Kept on this device only. A place shows in every sport; something only one sport can open
   // (a hike, a ski route) shows in that sport's box.
   const PAST = "tf:recentPlaces", PAST_MAX = 12, PAST_SHOW = 5;
-  const sportNow = () => (/\bsport-(\w+)/.exec(document.body.className) || [])[1] || "mtb";
+  const sportNow = () => (/\bsport-(?!alt\b)(\w+)/.exec(document.body.className) || [])[1] || "mtb";
   const readPast = () => { try { const l = JSON.parse(localStorage.getItem(PAST) || "[]"); return Array.isArray(l) ? l.filter((p) => p && p.name && isFinite(p.lat) && isFinite(p.lon)) : []; } catch { return []; } };
   const writePast = (l) => { try { localStorage.setItem(PAST, JSON.stringify(l)); } catch {} };
   const recent = () => readPast().filter((p) => !p.sport || p.sport === sportNow()).slice(0, PAST_SHOW);

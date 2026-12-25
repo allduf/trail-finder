@@ -124,9 +124,11 @@
     const rows = h.time.slice(from, from + 24).map((t, n) => {
       const i = from + n, temp = v("temperature_2m", i), mm = v("precipitation", i), cm = v("snowfall", i), wind = v("wind_speed_10m", i), hr = +String(t).slice(11, 13);
       if (temp == null) return "";
-      const wet = cm >= 0.1 ? `${Math.round(cm * 10) / 10} cm snow` : mm >= 0.1 ? `${Math.round(mm * 10) / 10} mm rain` : "";
+      // On a snow hour with too little snow to count, the water is named as rain or snow, as on the days above.
+      const code = v("weather_code", i), snowy = (code >= 71 && code <= 77) || code === 85 || code === 86;
+      const wet = cm >= 0.1 ? `${Math.round(cm * 10) / 10} cm snow` : mm >= 0.1 ? `${Math.round(mm * 10) / 10} mm rain${snowy ? " or snow (as water)" : ""}` : "";
       const time = `${hr % 12 || 12} ${hr < 12 ? "a.m." : "p.m."}`;
-      return `<li><b>${n && !hr ? `${DAY[new Date(t.slice(0, 10) + "T12:00:00Z").getUTCDay()]} ${time}` : time}</b><span class="t">${Math.round(temp)}°</span><small>${esc(WX[v("weather_code", i)] || "")}</small>${wet ? `<small>${wet}</small>` : ""}${wind != null ? `<small>Wind ${Math.round(wind)} km/h</small>` : ""}</li>`;
+      return `<li><b>${n && !hr ? `${DAY[new Date(t.slice(0, 10) + "T12:00:00Z").getUTCDay()]} ${time}` : time}</b><span class="t">${Math.round(temp)}°</span><small>${esc(WX[code] || "")}</small>${wet ? `<small>${wet}</small>` : ""}${wind != null ? `<small>Wind ${Math.round(wind)} km/h</small>` : ""}</li>`;
     }).join("");
     return rows ? `<ul class="pi-hrs" tabindex="0" aria-label="Next 24 hours">${rows}</ul>` : "";
   }

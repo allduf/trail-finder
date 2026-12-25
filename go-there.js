@@ -220,7 +220,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     const sum = st.busy ? `<p class="go-sub">Finding the way…</p>` : st.err ? `<p class="go-err">${esc(st.err)}</p>`
       : r ? `<div class="go-sum"><b>${fmtT(r.sec)}</b><span class="go-km">(${fmtKm(r.m)})</span></div>
         <div class="go-sub">${via(r) ? `via ${esc(via(r))} · ` : ""}arrive about ${clock(Date.now() + r.sec * 1000)}${r.src === "saved" ? " · from your saved offline maps" : ""}</div>${endNote(r)}${wayNote()}` : "";
-    sheet.innerHTML = `<div class="go-grab"></div><div class="go-head"><h3>Directions</h3><button type="button" class="go-x" aria-label="Close">✕</button></div>
+    sheet.innerHTML = `<div class="go-grab"></div><div class="go-head"><h3>Directions</h3><button type="button" class="go-x" data-back-close aria-label="Close">✕</button></div>
       <ol class="go-stops">${rows}</ol>
       <div class="go-tools">${n < 10 ? `<button type="button" class="go-chip" data-add>＋ Add stop</button>` : ""}${n === 2 ? `<button type="button" class="go-chip" data-swap aria-label="Swap start and destination">⇅ Swap</button>` : ""}</div>
       ${find}
@@ -351,16 +351,19 @@ body.go-picking .leaflet-container { cursor: crosshair; }
   function close() {
     st.seq++; st.find = -1;
     sheet.hidden = true;
+    if (window.tfNavSync) window.tfNavSync();
     document.body.classList.remove("go-picking");
     map.removeLayer(routeLayer);
   }
 
   // Escape closes what is on top: the place being chosen first, then the sheet. Another sport closes it too: it stayed
   // over the other sport's map (feature review 2026-12-25).
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || sheet.hidden || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+  // First in line for the key (window, capture): the trail's card behind the sheet closed with it.
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || sheet.hidden || document.querySelector("dialog[open], #tfRisk")) return;
+    e.preventDefault(); e.stopImmediatePropagation();
     if (st.find >= 0) cancelFind(); else close();
-  });
+  }, true);
   window.addEventListener("tf:sport", () => { if (!sheet.hidden) close(); });
 
   // ---------- go ----------
@@ -387,6 +390,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
   async function to(o) {
     if (!o || !isFinite(o.lat) || !isFinite(o.lon)) return;
     try { const m = localStorage.getItem("tf:goMode"); st.mode = m === "moto" || m === "drive" ? (isMoto() ? "moto" : "drive") : m || (isMoto() ? "moto" : "drive"); } catch { st.mode = isMoto() ? "moto" : "drive"; }
+    if (o.drive) st.mode = isMoto() ? "moto" : "drive";   // the link said drive: not the bike or walk picked last time
     if (st.mode === "moto" && !isMoto()) st.mode = "drive";
     st.here = null;   // a fresh fix each time: cleared before the start stop is made, or it kept the last use's spot (ADV bug hunt R5, 2026-12-11)
     st.stops = [{ me: true, ll: null, name: "Your location" }, { ll: [o.lat, o.lon], name: o.name || "" }];
@@ -394,6 +398,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     st.route = null; st.err = ""; st.find = -1;
     st.ext = o.ext || `https://www.google.com/maps/dir/?api=1&destination=${o.lat.toFixed(5)},${o.lon.toFixed(5)}`;
     sheet.hidden = false;
+    if (window.tfNavSync) window.tfNavSync();
     replan();
   }
 
@@ -405,7 +410,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     try { u = new URL(a.href); } catch { return null; }
     const q = /google\.[^/]+\/maps\/dir/.test(u.href) ? u.searchParams.get("destination") : /maps\.apple\.com/.test(u.host) ? u.searchParams.get("daddr") : null;
     const m = q && q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
-    return m ? { lat: +m[1], lon: +m[2], ext: a.href } : null;
+    return m ? { lat: +m[1], lon: +m[2], ext: a.href, drive: u.searchParams.get("travelmode") === "driving" || u.searchParams.get("dirflg") === "d" } : null;
   }
   function nameNear(a) {
     if (a.dataset.goName) return a.dataset.goName;
@@ -426,5 +431,5 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     to({ ...d, name });
   }, true);
 
-  window.tfGo = { to, close };
+  window.tfGo = { to, close, isOpen: () => !sheet.hidden, el: () => sheet };
 })();

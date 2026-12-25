@@ -73,6 +73,21 @@ export async function upgrades1225Check({ phone, step, SITE, wait, SPORTS }) {
         if (!/Not checked for/.test(r.t)) throw new Error(`${s}: nothing says what the directions don't check`);
         if (!/ends about .+ from the place/.test(r.t)) throw new Error(`${s}: the route ends far from the place and the sheet doesn't say so`);
       }
+      // Going back (Escape, the iPhone's swipe, the browser's back) closes Directions and nothing under it
+      await sport("mtb");
+      const open = () => page.evaluate(() => window.tfGo.to({ lat: 50.32, lon: -122.8, name: "Test Lot" })), shut = () => page.evaluate(() => document.querySelector(".go-sheet").hidden);
+      await page.evaluate(() => { window.__esc = 0; document.addEventListener("keydown", (e) => { if (e.key === "Escape") window.__esc++; }); });
+      await open(); await page.keyboard.press("Escape");
+      if (!(await shut())) throw new Error("Escape doesn't close Directions");
+      if (await page.evaluate(() => window.__esc)) throw new Error("the Escape that closes Directions also reaches the trail's card behind it");
+      await open();
+      if (!(await page.evaluate(() => window.tfBackSwipe.can() && window.tfBackSwipe.el().matches(".go-sheet")))) throw new Error("a swipe back moves the panel under Directions");
+      await page.evaluate(() => window.tfBackSwipe.go());
+      if (!(await shut())) throw new Error("a swipe back leaves Directions open");
+      // A link that says Drive opens on Drive, whatever was picked last
+      await page.evaluate(() => { localStorage.setItem("tf:goMode", "walk"); const a = document.createElement("a"); a.href = "https://maps.apple.com/?daddr=50.32,-122.80&dirflg=d"; document.body.append(a); a.click(); a.remove(); });
+      if (!(await page.evaluate(() => !!document.querySelector(".go-sheet .on[data-mode=drive]")))) throw new Error("a Drive link opens on Walk");
+      await page.evaluate(() => { localStorage.removeItem("tf:goMode"); window.tfGo.close(); });
       // Walking uses trails: the risk line, and what isn't checked
       await sport("ski");
       await page.evaluate(() => window.tfGo.to({ lat: 50.32, lon: -122.8, name: "Test Hut" }));
@@ -102,8 +117,11 @@ export async function upgrades1225Check({ phone, step, SITE, wait, SPORTS }) {
       await page.waitForFunction(() => { const i = document.activeElement, b = i.getBoundingClientRect(); return i.matches("#hikePane .ps-in") && document.elementFromPoint(b.left + 60, b.top + b.height / 2) === i; }, null, { timeout: 4000 })
         .catch(() => { throw new Error("the search box is hidden after a tap on Search on the map"); });
       await sport("moto");
+      // What a sport keeps for itself is found again after going through other sports
+      await page.evaluate(() => window.tfPlaceSearch.remember({ name: "Moto's own", lat: 50, lon: -122 }, { find: "x" }));
+      if (!(await page.evaluate(() => JSON.parse(localStorage.getItem("tf:recentPlaces"))[0].sport === "moto"))) throw new Error("a search is kept under the wrong sport");
       // One picked goes there, and Clear empties the list
-      await page.evaluate(([b, l]) => { document.querySelector(b).dispatchEvent(new Event("focus")); document.querySelector(l + " [data-i]").click(); }, BOX.moto);
+      await page.evaluate(([b, l]) => { document.querySelector(b).dispatchEvent(new Event("focus")); [...document.querySelectorAll(l + " [data-i]")].find((b) => /Test Town/.test(b.textContent)).click(); }, BOX.moto);
       await wait(400);
       const c = await page.evaluate(() => { const c = window.tfLeaflet.getCenter(); return [c.lat, c.lng]; });
       if (Math.abs(c[0] - 50.32) + Math.abs(c[1] + 122.8) > 0.2) throw new Error(`a recent search picked: the map is at ${c}`);
