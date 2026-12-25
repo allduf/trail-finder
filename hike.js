@@ -54,7 +54,8 @@
   // our own site, Fable bug hunt 2026-12-25), cleaned by place-site.js.
   const siteUrl = (v) => (window.tfPlaceSite && window.tfPlaceSite.url ? window.tfPlaceSite.url(v) : /^https?:\/\/[^\s"<>]+$/i.test(String(v || "").trim()) ? String(v).trim() : "");
   // A number as people typed it on the map ("2504m", "1,250", "13;10"): read from the start, or null.
-  const numOf = (v) => { const t = String(v == null ? "" : v).trim(), n = parseFloat(/^\d{1,3}(,\d{3})+(\.\d+)?\b/.test(t) ? t.replace(/,/g, "") : t.replace(",", ".")); return isFinite(n) && n > 0 ? n : null; };
+  const numOf = (v) => { const t = String(v == null ? "" : v).trim(), n = parseFloat(/^\d{1,3}(,\d{3})+(\.\d+)?\b/.test(t) ? t.replace(/,/g, "") : t.replace(",", "."));
+    return isFinite(n) && n > 0 ? (/^[\d.,\s]+(ft|feet|')/i.test(t) ? Math.round(n * 0.3048) : n) : null; };   // "8200 ft" is 2,499 m
   const ACC = "#2b8a3e";   // the Hiking accent (forest green)
   const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
   const MIN_ZOOM = 11;
@@ -904,8 +905,9 @@ out center tags qt;`;
       const u = m[2] ? { hour: 0, hr: 0, h: 0, day: 1, d: 1, night: 2 }[m[2].toLowerCase()] : -1;
       // French writes the amount first ("2,50 $ l'heure"); a bare amount has no words for the translator to catch.
       return window.tfLang && window.tfLang.lang === "fr" ? `${m[1].replace(".", ",")} $${["", " l'heure", " par jour", " par nuit"][u + 1]}` : `$${m[1]}${["", " an hour", " a day", " a night"][u + 1]}`; };
-    const paid = !!x.charge && !/^[\s$0.,]*(cad)?$/i.test(x.charge), charge = paid ? money(x.charge) : "";
-    if (x.fee === "no") out.push("free"); else if (x.fee === "yes" || paid) out.push(charge || "Fee charged");
+    // A charge counts when it holds an amount; "free" or "none" typed there is no fee, and other words say nothing.
+    const paid = !!x.charge && /[1-9]/.test(x.charge), charge = paid ? money(x.charge) : "", nofee = x.fee === "no" || /^(free|none|no|gratuit)$/i.test(String(x.charge || "").trim());
+    if (nofee) out.push("free"); else if (x.fee === "yes" || paid) out.push(charge || "Fee charged");
     if (x.reservation === "required") out.push("Must be booked");
     if (x.backcountry === "yes") out.push("Backcountry");
     if (x.drinking_water === "no" && p.k !== "water") out.push("No drinking water");
@@ -1356,10 +1358,22 @@ out center tags qt;`;
     const kx = Math.cos(ll[0] * Math.PI / 180);
     let best = null, bd = 0.009 * 0.009;
     for (const w of ways.values()) {
-      if (!Array.isArray(w.pk) || !w.pk.length || !w.g || !w.g.length || Math.abs(w.g[0][0] - ll[0]) > 0.3 || Math.abs(w.g[0][1] - ll[1]) > 0.45) continue;
+      if (!Array.isArray(w.pk) || !w.g || !w.g.length || Math.abs(w.g[0][0] - ll[0]) > 0.3 || Math.abs(w.g[0][1] - ll[1]) > 0.45) continue;
       for (const q of w.g) { const dy = q[0] - ll[0], dx = (q[1] - ll[1]) * kx, d = dy * dy + dx * dx; if (d < bd) { bd = d; best = w; } }
     }
-    return best ? best.pk : null;
+    // The nearest trail's own answer: one saved in no park asks live, as a hike's card does (savedParks).
+    return best && best.pk.length ? best.pk : null;
+  }
+  // A trip's parks, for its notices: those at its camp or middle and those of its hikes' trails (by name, within about
+  // 30 km), so a trip camped in one park with a hike in the next lists both parks' notices. null when none is saved.
+  function tripParks(c, names) {
+    const m = new Map(), mine = new Set((names || []).map(nameKey).filter(Boolean));
+    (parksBy(c) || []).forEach((p) => m.set(p.name, p));
+    if (mine.size) for (const w of ways.values()) {
+      if (!Array.isArray(w.pk) || !w.pk.length || !w.g || !w.g.length || !w.t.name || Math.abs(w.g[0][0] - c[0]) > 0.3 || Math.abs(w.g[0][1] - c[1]) > 0.45 || !mine.has(nameKey(w.t.name))) continue;
+      w.pk.forEach((p) => m.set(p.name, p));
+    }
+    return m.size ? [...m.values()] : null;
   }
   // Every park saved with any of the hike's trails (for matching the parks' notices), or null when none is saved.
   function hikeParks(h) {
@@ -1417,8 +1431,27 @@ out center tags qt;`;
   // Ponds Campground and the trail beyond Zig Zag Creek are closed" (Trail conditions) showed grey, and Today kept the
   // hike out of "Check first". A title that says a trail, park, area, road or bridge is closed is a closure; one that
   // says a closure is only possible is not.
-  const BC_SHUT = /\bclos(ed|ures?)\b|\binaccessible\b/i, BC_SHUT_WHAT = /\btrails?\b|\bpark\b|\barea\b|\broute\b|\bbridge|\broad\b|\baccess\b|conservancy|\bcanyon|\blake\b|\bfalls\b/i, BC_MAYBE = /possible|potential|\bmay\b|short notice|sewage|reassess/i;
-  const bcShut = (a) => { const t = a.title || ""; return !BC_MAYBE.test(t) && (!!a.closed || /closure/i.test(a.type || "") || (BC_SHUT.test(t) && BC_SHUT_WHAT.test(t))); };
+  const BC_SHUT = /\bclos(ed|ures?)\b|\binaccessible\b/i, BC_SHUT_WHAT = /\btrails?\b|\bpark\b|\barea\b|\broute\b|\bbridge|\broad\b|\baccess\b|conservancy|\bcanyon|\blake\b|\bfalls\b/i;
+  // Not a closure today: one that is only possible, one lifted, gates shut with the way in on foot left, and one whose
+  // title gives its dates when today is outside them ("bridge closure October 5 to 15", "closed March 1 - August 31
+  // annually", "Park closure from January 15 to March 15"): BC Parks' list gives no end date of its own. Those still
+  // show, in grey. "may" the verb only: "closed until May 15" is a closure.
+  const BC_MAYBE = /possible|potential|short notice|sewage|reassess|\bnow open\b|\bre-?open|\blifted\b|walk-in access/i, BC_MAY = /\bmay (be|close|occur|take)\b/;
+  const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" "), MON_RE = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+  const BC_RANGE = new RegExp(`\\b${MON_RE} (\\d{1,2})(?:st|nd|rd|th)?(?:,? \\d{4})?\\s*(?:to|until|through|-|–)\\s*(?:${MON_RE} )?(\\d{1,2})\\b`, "i");
+  // Is today inside the dates a title gives? null when it gives none we can read.
+  function inDates(t, now = new Date()) {
+    const m = BC_RANGE.exec(t); if (!m) return null;
+    const a = MONTHS.indexOf(m[1].toLowerCase()) * 100 + +m[2], b = MONTHS.indexOf((m[3] || m[1]).toLowerCase()) * 100 + +m[4], d = now.getMonth() * 100 + now.getDate();
+    return a <= b ? d >= a && d <= b : d >= a || d <= b;
+  }
+  const bcShut = (a) => {
+    const t = a.title || "", type = a.type || "";
+    // As before this hunt: BC Parks' own mark, and its "Trail closure" and "Area closure" kinds.
+    if (a.closed || /^(trail|area) closure/i.test(type)) return true;
+    if (!(/closure/i.test(type) || (BC_SHUT.test(t) && BC_SHUT_WHAT.test(t))) || BC_MAYBE.test(t) || BC_MAY.test(t)) return false;
+    return inDates(t) !== false;
+  };
   // "Dec 10, 2026" from a date the lists give (2026-12-10, or a full time): every notice says when it was posted, or
   // when its list was last read when the source gives no date (alex 2026-12-12: every condition shows how old it is).
   const dayFmt = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric" });
@@ -1484,7 +1517,9 @@ out center tags qt;`;
       // Notices naming this hike's own trails first, then closures, and Parks Canada's year-old ones last.
       .sort((a, b) => (a.old ? 1 : 0) - (b.old ? 1 : 0) || (b.first ? 1 : 0) - (a.first ? 1 : 0) || (b.bad ? 1 : 0) - (a.bad ? 1 : 0)).slice(0, 8);
     res.far = !keys;   // matched by distance only: the park isn't known
-    res.at = dayOf(d && d.builtAt);   // when the parks' lists were last read, for the card's "none reported" line
+    // When the lists were last read, for the card's "none reported" line: the oldest of them (a source that failed
+    // keeps its last list and its own time).
+    res.at = dayOf([d && d.bcAt, d && d.abAt, d && d.pcAt, d && d.onAt, ...new Set((fires || []).map((f) => f.at))].filter(Boolean).sort()[0] || (d && d.builtAt));
     return res;
   }
 
@@ -1780,7 +1815,7 @@ out center tags qt;`;
     else if (i.warn) warnHtml = `<p class="hk-note">${season ? "No other closures or wildfires reported near it" : "No closures or wildfires reported near it"} in the parks' and wildfire services' lists. They post new ones often: check before you go.${i.warn.at ? ` <span>Lists last read ${esc(i.warn.at)}.</span>` : ""}</p>`;
     // The park couldn't be checked: the notices are those of parks nearby, and may be another park's (Lake Agnes listed
     // Yoho's and none of Banff's, Fable bug hunt 2026-12-25).
-    if (pk === "error" && Array.isArray(i.warn) && i.warn.far && i.warn.some((w) => !w.own && w.sub)) warnHtml = `<p class="hk-note">The park this hike is in couldn't be checked, so these are notices from parks nearby: some may be about another park.</p>` + warnHtml;
+    if (pk === "error" && Array.isArray(i.warn) && i.warn.far && i.warn.some((w) => /^(BC Parks|Parks Canada|Ontario Parks)/.test(w.src || ""))) warnHtml = `<p class="hk-note">The park this hike is in couldn't be checked, so these are notices from parks nearby: some may be about another park.</p>` + warnHtml;
     const start0 = ht && ht.start ? ht.start : ht && ht.loAt ? ht.loAt : h.ways[0].g[0];
     const st = startPlace(h, start0), start = st ? st.ll : start0;
     const along = alongHike(h);
@@ -2397,7 +2432,7 @@ out center tags qt;`;
         ${tot.el.length > 3 ? profileSvg(tot.el, tot.km) : ""}
         ${r.hi > -Infinity ? `<p class="hk-note"><span>Highest point ${fmtM(o && tot.el.length ? Math.max(r.hi, ...tot.el) : r.hi)}.</span> <span>Time: 4 km/h plus 1 h for every 500 m up; add breaks.</span>${o ? " <span>Off trail: slower, by the ground and slope.</span>" : ""}</p>` : ""}
         ${offHtml(r)}
-        ${t === "loading" ? `<p class="hk-note">Checking the snow at the top…</p>` : t ? `<div class="hk-warn ${t.snow >= 0.1 ? "bad" : t.snow > 0 || t.fall >= 1 ? "" : "ok"}">${svg(IC.snow, 14)} <b>${t.snow >= 0.01 ? `About ${Math.round(t.snow * 100)} cm of snow at the top now` : t.fall >= 1 ? `${Math.round(t.fall)} cm of snow coming at the top` : "Little or no snow at the top"}</b><small>Weather model, not a trail report${t.sunset ? ` · sunset ${hm(t.sunset)}` : ""}</small></div>` : ""}${avyLineOf(r.avy, r.hi > -Infinity ? { hi: r.hi } : null)}
+        ${t === "loading" ? `<p class="hk-note">Checking the snow at the top…</p>` : t ? `<div class="hk-warn ${t.snow >= 0.1 ? "bad" : t.snow > 0 || t.fall >= 1 ? "" : "ok"}">${svg(IC.snow, 14)} <b>${t.snow >= 0.01 ? `About ${Math.round(t.snow * 100)} cm of snow at the top now` : t.fall >= 1 ? `${Math.round(t.fall)} cm of snow coming at the top` : "Little or no snow at the top"}</b><small>Weather model, not a trail report${t.sunset ? ` · sunset ${hm(t.sunset)}` : ""}</small></div>` : ""}${avyLineOf(r.avy, r.hi > -Infinity ? { hi: o && tot.el.length ? Math.max(r.hi, ...tot.el) : r.hi } : null)}
         <label class="hk-note" style="display:flex;gap:6px;align-items:center">Name <input id="hkPlanName" maxlength="60" value="${esc(plan.name)}" placeholder="My hike" style="flex:1;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)"></label>`;
     }
     const btns = `<div class="hk-row">
@@ -2667,7 +2702,7 @@ out center tags qt;`;
     // a trip to Garibaldi Lake said "Couldn't check which park" and "No closures or wildfires reported" while the lake's
     // own hike card listed BC Parks' notices for Garibaldi Park (Fable bug hunt 2026-12-25).
     parks: (ll) => { const s = parksBy(ll); return s ? Promise.resolve(passFor(s, ll)) : parksAt(ll).then((ps) => passFor(ps, ll)); },
-    warnings: (c, names) => warningsNear({ c, name: "", ways: (names || []).map((n) => ({ t: { name: n } })) }, parksBy(c)),
+    warnings: (c, names) => warningsNear({ c, name: "", ways: (names || []).map((n) => ({ t: { name: n } })) }, tripParks(c, names)),
     siteUrl,
     wx: (url) => wxGet(url),
     showCard, toPanel,

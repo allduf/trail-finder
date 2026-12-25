@@ -25,11 +25,16 @@ const PLACES = { v: 1, builtAt: new Date().toISOString(), p: [
   ["n9200003", "park", g[0][0], g[0][1], "Test Ridge Lot", { amenity: "parking", charge: "Su-Sa 10:00-19:00 $2/hr", "reservation:website": "javascript:void(0)" }],
 ] };
 const park = (far) => [{ name: "Test Ridge Park", url: "https://bcparks.ca/test-ridge-park/", c: far ? [51.2, -121.0] : [50.1, -123.0] }];
-const CLOSURES = { v: 1, builtAt: "2026-12-25T07:44:12Z", bcAt: "2026-12-25T07:44:12Z", onAt: "2026-12-25T07:44:12Z", ab: [], pc: [],
+// Dates in a notice's title, around today: a closure that is on now, and one that ended a month ago.
+const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const md = (n) => { const d = new Date(Date.now() + n * 864e5); return `${MON[d.getMonth()]} ${d.getDate()}`; };
+const CLOSURES = { v: 1, builtAt: "2026-12-25T20:00:00Z", bcAt: "2026-12-25T20:00:00Z", onAt: "2026-12-25T20:00:00Z", ab: [], pc: [],
   bc: [
     { id: 1, title: "Test Ponds Campground and the trail beyond Test Creek are closed", type: "Trail conditions", closed: false, date: "2026-11-05", parks: park(true) },
     { id: 2, title: "Test Ladder Trail closed", type: "Windstorm damage", closed: false, date: "2026-11-06", parks: park(true) },
-    { id: 3, title: "Temporary trail closures and repairs, December 21 to January 15", type: "Park maintenance", closed: false, date: "2026-12-10", parks: park(true) },
+    { id: 3, title: `Temporary trail closures and repairs, ${md(-3)} to ${md(20)}`, type: "Park maintenance", closed: false, date: "2026-12-10", parks: park(true) },
+    { id: 6, title: `Test Lake Trail bridge closure ${md(-60)} to ${md(-40)}`, type: "Bridge outage", closed: false, date: "2026-10-01", parks: park(true) },
+    { id: 7, title: "Test Creek Trail closed until May 15", type: "Trail conditions", closed: false, date: "2026-11-20", parks: park(true) },
     { id: 4, title: "Annual mowing of the former fields", type: "Park maintenance", closed: false, date: "2026-06-13", parks: park(true) },
     { id: 5, title: "Possible road closures due to slide potential", type: "Road closure", closed: false, date: "2026-05-14", parks: park(true) },
   ],
@@ -64,11 +69,13 @@ export async function hikeHunt7Check(h) {
         .then((l) => l.map((x) => ({ text: x.text, bad: !!x.bad, src: x.src, when: x.when || "" }))), CLOSURES);
       const by = (re) => w.find((x) => re.test(x.text));
       const bad = [];
-      for (const [re, what] of [[/Test Ponds Campground/, "a trail closed in a notice filed under Trail conditions"], [/Test Ladder Trail closed/, "a trail closed in a notice filed under Windstorm damage"], [/Temporary trail closures/, "trail closures filed under Park maintenance"]]) {
+      for (const [re, what] of [[/Test Ponds Campground/, "a trail closed in a notice filed under Trail conditions"], [/Test Ladder Trail closed/, "a trail closed in a notice filed under Windstorm damage"], [/Temporary trail closures/, "trail closures filed under Park maintenance"], [/closed until May 15/, "a trail closed until a day in May"]]) {
         const x = by(re);
         if (!x) bad.push(`${what} isn't listed`); else if (!x.bad) bad.push(`${what} isn't shown as a closure`);
       }
       if (by(/Annual mowing/)) bad.push("a mowing notice is listed");
+      const over = by(/bridge closure/);
+      if (!over) bad.push("a closure whose dates are over isn't listed"); else if (over.bad) bad.push("a closure whose dates ended a month ago shows as a closure");
       const maybe = by(/Possible road closures/);
       if (!maybe) bad.push("a road notice isn't listed"); else if (maybe.bad) bad.push("a closure that is only possible shows as a closure");
       const d = by(/Test Ladder/);
@@ -103,6 +110,8 @@ export async function hikeHunt7Check(h) {
     await step(p, "hikehunt7", "Hiking bug hunt: a charge typed as hours isn't shown as typed, and a booking link must be a web address", async () => {
       const f = await page.evaluate(() => window.tfHike.trip.placeFacts(window.tfHike.trip.place("n9200003")).join(" · "));
       if (f !== "Fee charged") throw new Error(`the lot's facts read "${f}"`);
+      const free = await page.evaluate(() => window.tfHike.trip.placeFacts({ k: "camp", x: { charge: "free" } }).join(" · "));
+      if (free !== "Free") throw new Error(`a campsite with "free" typed as its charge reads "${free}"`);
       await page.evaluate(() => window.tfHike.trip.openPlace("n9200003"));
       await page.waitForSelector("#hkPlace [data-acts]", { timeout: 8000 });
       const hrefs = await page.evaluate(() => [...document.querySelectorAll("#hkPlace a")].map((a) => a.getAttribute("href")));
