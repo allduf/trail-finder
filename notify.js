@@ -356,7 +356,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const dayWord = (x, f) => (x.date === dayOf(f) ? "today" : x.label || x.date);
       // Nothing to compare yet: the bulletin ran out and the next isn't read, or (Japan, one a day) it is yesterday's
       // until the morning's comes. Its state is kept, so the same level doesn't ring "up" again (audit 2026-12-25).
-      const waiting = (f) => justEnded(f) && (!live(f) || !soon(f).length);
+      const waiting = (f) => justEnded(f) && (!live(f) || (/^jan-/.test(f.id || "") && !soon(f).length));
       const mark = (key, lv) => { seen.add(key); const was = avyState[key]; if (!was || lv > was.lv) avyState[key] = { lv, r: 0 }; else was.lv = lv; };
       const zones = pickedZones(prefs());
       for (const a of d.areas) {

@@ -1911,7 +1911,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const classPill = (c, title) => { const x = T.CLASSES[c];
     if (!x) return `<span class="sk-ates" style="--c:#868e96" title="${esc(SHORT_WHY)}">Not estimated</span>`;   // a short line (class 0)
     return `<span class="sk-ates" style="--c:${x.color}" title="${esc(title || "Avalanche terrain, estimated")}">${x.label}${title ? "" : ` <small class="sk-est">estimate</small>`}</span>`; };
-  const riskPill = (k) => (!k ? "" : k.l >= 0 ? lightPill(k.l, k.dg && k.dg.d) : classPill(k.c, k.official ? "Official ATES rating" : ""));
+  const riskPill = (k) => (!k ? "" : k.l >= 0 ? lightPill(k.l, k.dg && k.dg.d, k.dg && k.dg.area && k.dg.area.forecast) : classPill(k.c, k.official ? "Official ATES rating" : ""));
   // Lowest risk first: by the light when there's a rating, else by the terrain class; routes not rated yet last.
   let sortSafe = store.get("skiSort", "near") === "safe";
   const riskRank = (x) => (!x.k ? 5 : x.k.l >= 0 ? x.k.l : x.k.c ? x.k.c - 1 : 4);
@@ -5825,7 +5825,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return (at && at.forecast && at.forecast.days && at.forecast.days.length ? at.forecast : !example && nearestArea(c.lat, c.lng)?.a.forecast) || null;
   }
   const midDay = () => { const f = midForecast(); return f ? fcDay(f) : localDay(); };   // today there
-  let dayJan = false;
+  let dayJan = false, dayGuess = false;   // dayGuess: the day shown is the phone's own, taken where there is no forecast
   function syncDay() {
     const data = example ? exampleData() : avy;
     if (!data) return dayDate;
@@ -5838,11 +5838,16 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const sp = sport === "ski" && (plan.show || plan.on) ? safePath() : null, spDay = sp && sp.av && sp.av.date;
     if (spDay && spDay >= (today < localDay() ? today : localDay())) return (dayDate = spDay);
     // No forecast near (far from every area): the day already shown, or today.
-    if (!f) return (dayDate = dayDate && dayDate >= localDay() ? dayDate : localDay());
+    if (!f) {
+      if (dayDate && dayDate >= localDay()) return dayDate;
+      dayGuess = true;
+      return (dayDate = localDay());
+    }
     // A Japan Avalanche Network bulletin kept past its date (janPast) never moves the day shown back to it: the day stays
     // today, and dayOf gives that area its last bulletin (expired once past validUntil) while other areas keep today's.
-    const crossed = jan !== dayJan;   // between Japan and Canada, a day apart: never the other country's day kept
-    dayJan = jan;
+    // Between Japan and Canada, a day apart: never the other country's day kept, nor the phone's own (a day ahead of B.C.).
+    const crossed = jan !== dayJan || dayGuess;
+    dayJan = jan; dayGuess = false;
     if (janPast(f)) return (dayDate = today);
     // The day shown stays while the forecast in the middle has it (fewer changes going back and forth over a line).
     if (dayDate && !crossed && f.days.some((x) => x.date === dayDate)) return dayDate;
@@ -5961,7 +5966,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     // Avalanche Canada's early season bulletin stays readable when its days are past (it's valid for weeks).
     const early = isEarly(f);
-    if (!f || (!f.days?.length && !early)) return short(esc(area.name), `<span>No forecast for this area right now.</span>${f && f.highlights && !fcExpired(f) ? ` <span>${esc(f.highlights)}</span> <span>${issuedHtml(f)}</span> ${siteLink(site)}` : ""}`, false, localHtml(area, c.lat, c.lng));
+    if (!f || (!f.days?.length && !early)) return short(esc(area.name), `<span>No forecast for this area right now.</span>`, false,
+      (f && f.highlights && !fcExpired(f) ? `<p class="sk-note"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p><p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
     const d = dayOf(f), expired = fcExpired(f);
     const notes = Object.values(f.summaries || {}).filter(Boolean), rated = example || (f.days || []).some((x) => x.alp || x.tln || x.btl);
     // The row that opens the problems: a line icon (guarded: an old cached line-icons.js) and how many problems there are.

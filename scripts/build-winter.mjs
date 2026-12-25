@@ -908,7 +908,7 @@ function dayDate(iso, label) {
 const pairs = (v, aspects, elevations) => {
   const raw = (Array.isArray(v) ? v : []).map((x) => { const [a, b] = val(x).split("_"); return ASPECT(a) && BAND(b) ? `${ASPECT(a)}_${BAND(b)}` : ""; });
   if (raw.includes("")) return {}; // a pair we can't read: every aspect at every elevation, never fewer
-  const ae = [...new Set(raw)];
+  const ae = [...new Set(raw)].sort();
   return ae.length && (ae.length !== aspects.length * elevations.length || ae.some((x) => !aspects.includes(x.split("_")[0]) || !elevations.includes(x.split("_")[1]))) ? { ae } : {};
 };
 const COMPASS8 = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];   // their service gives the aspects in another order at each read

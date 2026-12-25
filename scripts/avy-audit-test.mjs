@@ -7,7 +7,8 @@
 //  4. a card shows ratings without their issuer and issue time, or names Avalanche Canada for another issuer's;
 //  5. the same bulletin with its aspects in another order (as Avalanche Canada's service gives them) reads as a new one;
 //  6. an area with no forecast hides its bulletin's own words (Haines Pass: when forecasts resume);
-//  7. French: a problem's name in English on the card's words, or not Avalanche Canada's.
+//  7. the bell or the push job holds an old alert level for a paused area, or drops Japan's between two bulletins;
+//  8. French: a problem's name in English on the card's words, or not Avalanche Canada's.
 // Run: node scripts/avy-audit-test.mjs (ROOT=<folder> for another copy); needs playwright and i18n-fr.js
 // (node scripts/i18n/build.mjs). BROWSER=webkit uses Safari's engine, as the checks do. The "computer (website)" check runs it.
 import { createServer } from "node:http";
@@ -80,7 +81,13 @@ for (const tz of ["America/Vancouver", "Asia/Tokyo"]) await scene({ name: tz, tz
   const t = await p.evaluate((c) => window.tfSki.avyToday(c[0], c[1]), S2S), key = await p.evaluate(() => (document.querySelector("[data-avy-src]") || {}).textContent || "");
   say(await p.day() === "Friday" && /Considerable/.test(await p.card()), `phone on ${tz}, Friday in B.C.: the card shows Friday (${await p.day()})`);
   say(!!t.bands && t.bands.map((b) => b.r).join() === "3,3,2" && /Today/.test(key), `phone on ${tz}: "Today" is Friday's 3, 3, 2 (${t.bands ? t.bands.map((b) => b.r).join() : t.none}; key "${key}")`);
-  if (tz === "Asia/Tokyo") { await p.move(HAK); await p.move(S2S); say(await p.day() === "Friday", `back from Japan's map: still Friday in B.C. (${await p.day()})`); }
+  if (tz === "Asia/Tokyo") {
+    // Opened where nobody forecasts (the phone's own date is taken there), then moved to B.C.
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => window.tfLeaflet && window.tfSki && window.tfSkiAvySpot, null, { timeout: 60000 });
+    await p.move([43.6, -79.4]); await p.move(S2S);
+    say(await p.day() === "Friday", `opened in Toronto, moved to B.C.: Friday (${await p.day()})`);
+    await p.move(HAK); await p.move(S2S); say(await p.day() === "Friday", `back from Japan's map: still Friday in B.C. (${await p.day()})`); }
   if (tz === "America/Vancouver") {
     await p.move([59.65, -136.6]);
     say(/will resume forecasting/.test(await p.card()) && /by Avalanche Canada/.test(await p.card()), "no forecast in Haines Pass: the bulletin's own words and issuer show");
@@ -123,6 +130,23 @@ await scene({ name: "French", fr: true, now: NOW, at: CHIC, file: file(old) }, a
   say(/Plaque persistante et profonde/.test(c) && /N NE E · Alpin; N · Limite forestière/.test(c), `French problem name and bands as Avalanche Canada writes them (${(c.match(/Plaque[^P]{0,70}/) || [c.slice(0, 80)])[0]})`);
   say(/Ce qu'Avalanche Québec conseille de faire/.test(c) && /par Avalanche Québec/.test(c), "French names the issuer");
 });
+// The bell (notify.js) and the push job (push-loam.mjs) keep an alert's last level only while Japan's next bulletin is on
+// its way, so the same level doesn't ring "up" each morning; a paused area's old bulletin (Haines Pass, valid until
+// March, its days past) never holds one, or the first real rise when forecasts resume would not ring.
+{
+  const read = (f) => readFile(join(root, f), "utf8"), between = (src, x, y) => { const at = src.slice(src.search(x)); return at.slice(0, at.search(y)); };
+  const night = Date.parse("2026-12-25T17:30:00Z"), jan = janDay("2026-12-25", 1, 3), haines = file(jan).areas.find((x) => x.name === "Haines Pass").forecast;   // 2:30 am on the 26th in Japan
+  const env = `const Date = class extends globalThis.Date { constructor(...a) { super(...(a.length ? a : [${night}])); } static now() { return ${night}; } };`;
+  const TT = `const TT = { today: (f) => new Date().toLocaleDateString("en-CA", { timeZone: f.tz || "Asia/Tokyo" }) };`;
+  const run = (code, end) => { try { return new Function("jan", "haines", env + TT + code + end)(jan, haines); } catch (e) { return [String(e.message)]; } };
+  const bell = run(between(await read("notify.js"), /const\s+dayOf\s*=/, /const\s+mark\s*=/), ";return [waiting(jan), waiting(haines)];");
+  say(bell.join() === "true,false", `the bell keeps a level overnight in Japan only (${bell.join()})`);
+  const push = run(`const avyData = null;${between(await read("scripts/push-loam.mjs"), /const avyToday =/, /const avyAreas =/)}`, ";return [avyWait(jan), avyWait(haines)];");
+  say(push.join() === "true,false", `the push job does the same (${push.join()})`);
+  // The tour list's light goes by the area's day too (it named no day for tomorrow's light on a phone ahead of B.C.).
+  const pill = ((await read("winter.js")).match(/lightPill\(k\.l[^\n]{0,90}/) || [""])[0];
+  say(/area\.forecast\)/.test(pill), "the tour list's light gets its forecast, for its day");
+}
 await browser.close(); server.close();
 if (bad.length) { console.log(`${bad.length} avalanche audit check(s) failed`); process.exit(1); }
 console.log("Avalanche audit checks passed");

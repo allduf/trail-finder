@@ -247,6 +247,10 @@
     const all = [from.ll, ...near.map((x) => x.ll), ...saved.map((x) => x.ll)];
     const same = [];   // places in the same forecast area as here (named once under the top ratings)
     const avys = lite ? [] : await Promise.all(all.map(avyAt));   // the short line has no ratings: read them when the card opens
+    // The note's issuer: the one service behind the ratings shown, or each line's own when they differ (audit 2026-12-25).
+    const jp0 = avys[0] && typeof avys[0].jp === "boolean" ? avys[0].jp : jpAt(from.ll);
+    const owners = [...new Set(avys.filter((a) => a && a.bands).map((a) => (a.jp ? "the Japan Avalanche Network" : a.owner || "Avalanche Canada")))];
+    const by = owners.length > 1 ? "the service named with each" : owners[0] || (jp0 ? "the Japan Avalanche Network" : "Avalanche Canada");
     // Up high only when it is above where you are (the ground under the main call, from Open-Meteo's terrain).
     const upOf = (s, u) => (u && u.s && !(s && s.w && Number.isFinite(s.w.elevation) && s.w.elevation >= u.hiM - 50) ? u : null);
     const snow = (s) => (s ? `New snow ${cm(s.snowPast)} in the last 24 h, ${cm(s.snowNext)} forecast in the next 24 h` : "");
@@ -271,7 +275,7 @@
         if (a && h && a.bands && h.bands && a.area === h.area && a.url === h.url) { same.push(x.name); return ""; }
         return avyLine(a);
       },
-      note: `New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: ${(avys[0] && typeof avys[0].jp === "boolean" ? avys[0].jp : jpAt(from.ll)) ? "the Japan Avalanche Network" : (avys[0] && avys[0].owner) || "Avalanche Canada"}, exactly as given for today, by elevation band.`,
+      note: `New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: ${by}, exactly as given for today, by elevation band.`,
     };
   }
 
