@@ -1,2 +1,15 @@
 # What's new
 Trail facts: over 100 trails in Quebec, Squamish and Kelowna now show levels, lengths and news from their parks, towns and clubs. ||| Infos sur les sentiers : plus de 100 sentiers au Québec, à Squamish et à Kelowna affichent maintenant les niveaux, les longueurs et les nouvelles de leurs parcs, villes et clubs.
+# The trail card's source line (index.html aboutHTML: "From <source>, summarised"), left in English on French cards until 2026-12-25
+, summarised ||| , résumé
+# Names of the sources added 2026-12-25 (data/trail-info.json)
+SORCA, Local Dirt report, fall 2026 ||| SORCA, rapport Local Dirt, automne 2026
+Mountain Bikers of the Central Okanagan, Wilden trails (November 2026) ||| Mountain Bikers of the Central Okanagan, sentiers de Wilden (novembre 2026)
+Boisé Beaupré, La Pocatière, trail map (2026) ||| Boisé Beaupré, La Pocatière, carte des sentiers (2026)
+Ville de Victoriaville, Mont Arthabaska mountain bike map (June 2025) ||| Ville de Victoriaville, carte de vélo de montagne du mont Arthabaska (juin 2025)
+Chantecler, Sainte-Adèle, mountain bike map (2018) ||| Chantecler, Sainte-Adèle, carte de vélo de montagne (2018)
+Tournée des cantons de Rawdon, summer trail map (2019) ||| Tournée des cantons de Rawdon, carte d'été des sentiers (2019)
+Le Norvégien, Saguenay, mountain bike and fat bike map ||| Le Norvégien, Saguenay, carte de vélo de montagne et de vélo à pneus surdimensionnés
+Ville de Québec, Mont-Bélair mountain bike map ||| Ville de Québec, carte de vélo de montagne du mont Bélair
+Parc régional du Mont-Saint-Joseph, trail list ||| Parc régional du Mont-Saint-Joseph, liste des sentiers
+Parks Canada, La Mauricie National Park, biking page (December 2026) ||| Parcs Canada, parc national de la Mauricie, page sur le vélo (décembre 2026)
