@@ -1764,7 +1764,9 @@ out center tags qt;`;
     parksAt(onTrail(h)).then((ps) => { i.park = passFor(ps, h.c); warn(ps); }).catch(() => { i.park = "error"; }).finally(() => renderHike(h));
   }
   // Under a notice: its park, who posted it and when (each its own piece of text, for French).
-  const warnBits = (w) => [w.sub, w.src, w.when].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(" · ");
+  // A notice of the card's own park doesn't name the park again: "Park and pass" just above has it (the phone test's
+  // "twice on screen" check, 2026-12-25).
+  const warnBits = (w, park) => [park && w.sub && parkKey(w.sub) === parkKey(park) ? "" : w.sub, w.src, w.when].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(" · ");
   function renderHike(only) {
     const h = cur, el = $("hkHike");
     if (!h || (only && only.id !== h.id)) return;
@@ -1811,10 +1813,10 @@ out center tags qt;`;
     const season = operatorFacts(h).map((e) => { const s = seasonClosed(e); if (!s || e.n.some((n) => fold(n) === fold(h.name))) return s;
       return { ...s, what: e.n[0], part: true }; }).find(Boolean) || null;
     const seasonHtml = season ? `<div class="hk-warn bad" role="note"><b>${esc(season.by)} lists ${esc(season.what)} as closed ${esc(season.say)}</b><small>A yearly closure, in the source's words. Dates can change: check its page for today's status.${season.src && season.src.url ? ` <a href="${esc(season.src.url)}" target="_blank" rel="noopener">${esc(season.src.name)}</a>` : ""}</small></div>` : "";
-    const leadHtml = seasonHtml + own.map((w) => `<div class="hk-warn bad" role="note"><b>${esc(w.text)}</b><small>${warnBits(w)}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
+    const leadHtml = seasonHtml + own.map((w) => `<div class="hk-warn bad" role="note"><b>${esc(w.text)}</b><small>${warnBits(w, pk && pk.park)}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
     let warnHtml = "";
     if (i.warn === "loading") warnHtml = `<p class="hk-note">Checking closures and wildfires nearby…</p>`;
-    else if (i.warn && i.warn.length) warnHtml = i.warn.filter((w) => !(w.own && w.bad)).map((w) => `<div class="hk-warn ${w.bad ? "bad" : ""}"><b>${esc(w.text)}</b><small>${warnBits(w)}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
+    else if (i.warn && i.warn.length) warnHtml = i.warn.filter((w) => !(w.own && w.bad)).map((w) => `<div class="hk-warn ${w.bad ? "bad" : ""}"><b>${esc(w.text)}</b><small>${warnBits(w, pk && pk.park)}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
     else if (i.warn) warnHtml = `<p class="hk-note">${season ? "No other closures or wildfires reported near it" : "No closures or wildfires reported near it"} in the parks' and wildfire services' lists. They post new ones often: check before you go.${i.warn.at ? ` <span>Lists last read ${esc(i.warn.at)}.</span>` : ""}</p>`;
     // The park couldn't be checked: the notices are those of parks nearby, and may be another park's (Lake Agnes listed
     // Yoho's and none of Banff's, Fable bug hunt 2026-12-25).

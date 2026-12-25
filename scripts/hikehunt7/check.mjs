@@ -113,7 +113,7 @@ export async function hikeHunt7Check(h) {
       await page.waitForFunction(() => { const h = window.tfHike.trip.hike(window.tfHike.hikesNear([50.106, -123.01], 400)[0].id); return h.info && h.info.ht !== "loading" && h.info.top !== "loading"; }, null, { timeout: 30_000 });
       await page.evaluate(() => { const h = window.tfHike.trip.hike(window.tfHike.hikesNear([50.106, -123.01], 400)[0].id);
         h.info.ht = { lo: 500, hi: 1400, up: 900, down: 60, kind: "line", hiAt: h.ways[0].g[40], loAt: h.ways[0].g[0] }; h.info.top = null;
-        const b = document.querySelector("#hkHike [data-save]"); b.click(); });   // saving draws the card again
+        window.tfHike.open(h.id); });   // opening it again draws the card with these heights
       await page.waitForFunction(() => /1,400 m/.test(document.getElementById("hkHike").textContent), null, { timeout: 8000 });
       const t = await page.evaluate(() => document.getElementById("hkHike").textContent.replace(/\s+/g, " "));
       const n = (t.match(/up 900 m/g) || []).length;
