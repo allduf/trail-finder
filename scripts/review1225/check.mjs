@@ -19,7 +19,7 @@ const cors = { "access-control-allow-origin": "*", "access-control-allow-headers
 
 export async function review1225Check(h) {
   const { phone, step, SITE, wait, SPORTS } = h;
-  const net = { slowInfo: 0, slowTimes: 0, noSmoke: false, dropTile: 0 };   // how the made-up servers behave now
+  const net = { slowInfo: 0, slowTimes: 0, noSmoke: false, noPic: false, dropTile: 0 };   // how the made-up servers behave now
   const json = (r, body) => r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(body) }).catch(() => {});
 
   async function geomet(r) {
@@ -42,12 +42,13 @@ export async function review1225Check(h) {
       if (/RDPS/.test(lay) && net.slowInfo) await wait(net.slowInfo);
       return json(r, { features: [{ properties: { value: /RADAR/.test(lay) ? 0 : /RDPS/.test(lay) ? 2 : 2e-9 } }] });
     }
+    if (net.noPic) return r.abort().catch(() => {});
     return r.fulfill({ status: 200, contentType: "image/png", headers: cors, body: PNG }).catch(() => {});
   }
   // Old vs new photos: 4 releases, each with its own photo here.
   const REL = Object.fromEntries(["2020-03-01", "2021-03-01", "2022-03-01", "2023-03-01"].map((d, i) => [String(i + 1), { itemTitle: `World Imagery (Wayback ${d})`,
     itemURL: "https://wayback.maptiles.arcgis.com/tile/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/" + (i + 1) + "/{level}/{row}/{col}", metadataLayerUrl: "" }]));
-  const NEWS = { items: Array.from({ length: 60 }, (_, i) => ({ date: `2026-11-${String(30 - Math.floor(i / 2)).padStart(2, "0")}`, text: `Test change ${i + 1}` })) };
+  const NEWS = { items: Array.from({ length: 60 }, (_, i) => ({ date: `2026-11-${String(30 - Math.floor(i / 2)).padStart(2, "0")}`, text: i === 1 ? "Snowmobile clubs' test line" : i === 2 ? "Resort lifts and Adventure moto test line" : `Test change ${i + 1}` })) };
   const LINE = "_kbvaBxytmhF_ibE_ibE";   // two points, in the route server's own code
 
   async function open(sport, lang) {
@@ -60,6 +61,10 @@ export async function review1225Check(h) {
       try { if (lang) localStorage.setItem("tf:lang", lang); } catch {}
     }, lang || "");
     await page.route(/geo\.weather\.gc\.ca\/geomet/, geomet);
+    await page.route(/gibs\.earthdata\.nasa\.gov/, (r) => {
+      const u = r.request().url(), t = Date.parse((/(\d{4}-\d\d-\d\dT\d\d:\d\d:00Z)/.exec(u) || [])[1]);
+      return r.fulfill(/West/.test(u) && Date.now() - t < 50 * 60e3 ? { status: 404, headers: cors } : { status: 200, contentType: "image/png", headers: cors, body: PNG }).catch(() => {});
+    });
     await page.route(/waybackconfig\.json/, (r) => json(r, REL));
     await page.route(/wayback\.maptiles\.arcgis\.com/, (r) => {
       const m = /tilemap\/(\d+)\//.exec(r.request().url());
@@ -110,6 +115,12 @@ export async function review1225Check(h) {
         await tap(page, "#rdBar [data-k=rain]"); await wait(300); await tap(page, "#rdBar [data-k=snow]"); await wait(3200);
         net.slowTimes = 0;
         if (await page.evaluate(() => document.getElementById("rdJumpTot").hidden)) throw new Error("the forecast is gone after Rain or Snow was tapped while it loaded");
+        // A radar picture that doesn't come is said under the slider
+        net.noPic = true;
+        await tap(page, "#rdBar [data-j=radar]");
+        await page.evaluate(() => { const s = document.getElementById("rdFrame"); s.value = 5; s.dispatchEvent(new Event("input")); });
+        await until(page, "#rdHere", "Couldn't load the radar", "with no radar picture the line reads", 5000);
+        net.noPic = false;
         await tap(page, "#radarBtn");
       }, 300);
 
@@ -139,6 +150,13 @@ export async function review1225Check(h) {
         net.noSmoke = false;
         await page.evaluate(() => { window.__skip = 0; document.getElementById("smMore").open = false; document.getElementById("smokeBtn").click(); document.getElementById("cloudBtn").click(); });
         await wait(300);
+        await page.evaluate(() => { const s = document.getElementById("clHour"); s.value = 30; s.dispatchEvent(new Event("input")); });
+        // The satellite's time is the one of the satellite over the map: the west's is 30 minutes behind here.
+        await page.evaluate(() => { const s = document.getElementById("clHour"); s.value = 0; s.dispatchEvent(new Event("input")); });
+        await until(page, "#clHere", "Satellite", "the clouds' line");
+        const west = (await text(page, "#clHere")).slice(0, 18);
+        await page.evaluate(() => window.tfLeaflet.setView([46.8, -71.2], 11, { animate: false })); await wait(900);
+        if ((await text(page, "#clHere")).slice(0, 18) === west) throw new Error("in Quebec the clouds' line gives the western satellite's time");
         await page.evaluate(() => { const s = document.getElementById("clHour"); s.value = 30; s.dispatchEvent(new Event("input")); });
         const c0 = await text(page, "#clWhen");
         await page.evaluate(() => { window.__skip = 2 * 3600e3; });
@@ -184,8 +202,9 @@ export async function review1225Check(h) {
         const t = await text(page, "dialog.wnew");
         if (/more in More/.test(t)) throw new Error("the full list sends people to the list they are in");
         await tap(page, "dialog.wnew .wn-older");
+        if (/Snowmobile clubs' test line/.test(await text(page, "dialog.wnew"))) throw new Error("a snowmobile line shows in Mountain biking");
         const n = await page.evaluate(() => document.querySelectorAll("dialog.wnew[open] li").length);
-        if (n !== 60) throw new Error(`${n} of 60 changes show after Show older changes`);
+        if (n !== 59) throw new Error(`${n} of 59 changes show after Show older changes`);
         await tap(page, "dialog.wnew .wn-ok");
       }, 300);
     } finally { await p.ctx.close().catch(() => {}); }
