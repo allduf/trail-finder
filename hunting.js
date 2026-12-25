@@ -1173,8 +1173,10 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     // same call as Fishing's Today line, PR 1394).
     const today = castDays()[0];
     if (today) parts.push([IC.star, `Today: <b>${SCORE[today.n]}</b>`]);
-    if (spotStop) parts.push([IC.pin, `<b>${esc(spotStop)}</b>`]);
-    else if (spotOpen) parts.push([IC.pin, spotOpen.length ? `In season: <b>${esc(spotOpen.slice(0, 3).map(tr).join(", "))}${spotOpen.length > 3 ? ` +${spotOpen.length - 3}` : ""}</b>` : spotLive ? "No general season today" : "Next season's dates aren't out yet"]);
+    // With a lead on the open spot card ("No hunting here", "Shooting is often banned here") this line says nothing about
+    // seasons and doesn't say the lead again: the card right under it leads with the rule, its name and its source
+    // (the same words twice on one screen, phone check 2026-12-25).
+    if (!spotStop && spotOpen) parts.push([IC.pin, spotOpen.length ? `In season: <b>${esc(spotOpen.slice(0, 3).map(tr).join(", "))}${spotOpen.length > 3 ? ` +${spotOpen.length - 3}` : ""}</b>` : spotLive ? "No general season today" : "Next season's dates aren't out yet"]);
     el.innerHTML = parts.map(([ic, t]) => `<span>${svg(ic, 15)}${t}</span>`).join("");
     el.hidden = !parts.length;
   }
