@@ -11925,6 +11925,9 @@ for (const dev of DEVICES) {
         .catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 5: " + file, ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     }
     await huntFishHunt3Check().catch((e) => results.push({ sport: "huntfish", step: "Hunting and Fishing bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Fishing bug hunt, pass 2 (2026-12-25): its steps live in scripts/fish2/check.mjs.
+    await import("./fish2/check.mjs").then((m) => m.fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
+      .catch((e) => results.push({ sport: "fish", step: "Fishing bug hunt 2", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await advHunt4Check().catch((e) => results.push({ sport: "advhunt", step: "Adventure moto bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Hiking and Hunting bug hunt (2026-12-18): its steps live in scripts/hikehunt6/check.mjs.
     await import("./hikehunt6/check.mjs").then((m) => m.hikeHunt6Check({ phone, step, SITE, wait, SPORTS }))
@@ -11938,6 +11941,9 @@ for (const dev of DEVICES) {
     // Adventure moto bug hunt, pass 5 (2026-12-25): its steps live in scripts/adv5/check.mjs.
     await import("./adv5/check.mjs").then((m) => m.adv5Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "advhunt5", step: "Adventure moto bug hunt 5", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Feature review of the shared features (2026-12-25): its steps live in scripts/review1225/check.mjs.
+    await import("./review1225/check.mjs").then((m) => m.review1225Check({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "review", step: "Feature review", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Zoomed-out satellite brightness and slow province photos (2026-12-22): scripts/photo-far/check.mjs.
     await import("./photo-far/check.mjs").then((m) => m.photoFarCheck({ phone, step, SITE, SPORTS, root }))
       .catch((e) => results.push({ sport: "app", step: "Zoomed-out satellite", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));

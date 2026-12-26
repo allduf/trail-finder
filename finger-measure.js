@@ -74,7 +74,8 @@
     // A finger on the sky (far tilted 3D views) has no ground under it: the line shows, with no distance.
     label.hidden = !(ga && gb);
     if (label.hidden) return;
-    label.textContent = `${fmt(ga.distanceTo(gb))} ${t("straight line")}`;
+    const far = fmt(ga.distanceTo(gb));
+    label.textContent = `${window.tfLang && window.tfLang.lang === "fr" ? far.replace(".", ",") : far} ${t("straight line")}`;
     const w = label.offsetWidth, h = label.offsetHeight;
     const x = Math.min(Math.max(8, (a[0] + b[0]) / 2 - w / 2), innerWidth - w - 8), y = Math.min(Math.max(8, Math.min(a[1], b[1]) - 70), innerHeight - h - 8);
     label.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
