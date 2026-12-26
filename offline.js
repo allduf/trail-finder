@@ -1182,7 +1182,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   note.hidden = true;
   document.querySelector(".mapwrap").append(note);
   const css2 = document.createElement("style");
-  css2.textContent = `.off-here-note { position: absolute; z-index: 1000; left: 50%; top: 66px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
+  css2.textContent = `.off-here-note { position: absolute; z-index: 1000; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
   padding: 5px 10px; border-radius: 8px; background: rgba(20,30,25,.85); color: #fff; font: 600 12px/1.3 var(--font-body, system-ui); text-align: center; pointer-events: none; }
 body.box-on .off-here-note, .mapwrap:has(.sun-bar:not([hidden])) .off-here-note { display: none; }`;
   document.head.append(css2);

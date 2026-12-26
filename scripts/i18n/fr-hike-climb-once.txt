@@ -1,0 +1,1 @@
+Hiking: a one-way hike's card gives its climb once. ||| Randonnée : la fiche d'une randonnée en aller simple donne sa montée une seule fois.

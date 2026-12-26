@@ -328,9 +328,11 @@ onmessage = async (e) => {
   const css = document.createElement("style");
   css.textContent = `
 .map-tools #shadeBtn.on { background: #2f3a5c; border-color: #2f3a5c; color: #fff; }
-.sun-bar { position: absolute; z-index: 1001; top: 66px; left: 10px; right: 10px; max-width: 440px; margin: 0 auto; box-sizing: border-box;
+.sun-bar { position: absolute; z-index: 1001; top: calc(env(safe-area-inset-top, 0px) + 66px); left: 10px; right: 10px; max-width: 440px; margin: 0 auto; box-sizing: border-box;
   background: var(--card, #fff); color: var(--ink, #1d2433); border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.18); padding: 8px 10px 6px; font-size: .82rem; }
 .sun-bar[hidden] { display: none; }
+/* On a phone, Layers is a full sheet: the bar waits under it (it covered the sheet's title and close button, phone test 2026-12-25). */
+@media (max-width: 760px) { body:has(#layersMenu:not([hidden])) .sun-bar { visibility: hidden; } }
 .sun-bar .sb-row { display: flex; align-items: center; gap: 8px; }
 .sun-bar .sb-ic { flex: none; width: 20px; height: 20px; }
 .sun-bar .sb-when { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }

@@ -6,7 +6,7 @@
 //    each day). The packing list and each day follow it.
 //  - Where you sleep: each night's campsite, hut or shelter, from the places the weekly job maps for Hiking
 //    (data/hike-places-<zone>.json, OpenStreetMap), or OpenStreetMap itself (Overpass) outside the home zones. They
-//    show on the map as brown dots while the trip is open: tap one to sleep there.
+//    show on the map as brown pins while the trip is open: tap one to sleep there.
 //  - Your rides for this trip: trails added from their card (Add to bike trip), routes from Plan a route, and which
 //    day each one is ridden.
 //  - Each day: the weather (Open-Meteo, the middle of three models, wxcheck.js) and the Loam moisture index estimate at
@@ -231,7 +231,7 @@ body.sport-alt #bkTripBtn { display: none; }
     }).join("");
     const picked = uniq(nightCamps(t)).map((c) => { const f = facts(c.tags || {}); return f.length ? `<p class="sk-note"><b>${esc(c.name)}</b>: ${esc(f.join(" · "))}</p>` : ""; }).join("");
     const none = !near.length && !nightCamps(t).some(Boolean);
-    return `${rows}${picked}<p class="sk-note">${none ? "No campsites loaded near here yet: move the map to where you're going, or " : "Or "}tap a brown dot on the map to sleep there. Campsites and huts come from OpenStreetMap, as mapped: check with whoever runs them (fees, booking, bikes allowed) before you go.</p>`;
+    return `${rows}${picked}<p class="sk-note">${none ? "No campsites loaded near here yet: move the map to where you're going, or " : "Or "}tap a brown pin on the map to sleep there. Campsites and huts come from OpenStreetMap, as mapped: check with whoever runs them (fees, booking, bikes allowed) before you go.</p>`;
   }
   function setCamp(t, i, p) {
     t.camps = { ...campsOf(t) };
@@ -254,7 +254,7 @@ body.sport-alt #bkTripBtn { display: none; }
   const refreshCamps = (t) => { const el = E.part("tpCamps"); if (el && !el.contains(document.activeElement)) el.innerHTML = `<h4>Where you sleep</h4>${campsHtml(t)}`; };
 
   // ---------- the map ----------
-  // The trip's camps (numbered) and, while the card is open, the other campsites near it as small brown dots to tap.
+  // The trip's camps (numbered) and, while the card is open, the other campsites near it as brown pins to tap.
   const near = L.layerGroup();
   const numIcon = (n) => L.divIcon({ className: "", html: `<span style="display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:${CAMP};color:#fff;font:800 11px/1 system-ui;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)">${n}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] });
   function drawExtra(t, layer) {
