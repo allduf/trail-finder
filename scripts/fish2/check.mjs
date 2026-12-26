@@ -204,9 +204,12 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       ["open from January 1 to last day in February and May 15 to December 31", "ouvert du 1er janvier au dernier jour de février et du 15 mai au 31 décembre"],
       ["Open all year · 3 with a sport licence and 1 with a conservation licence", "Ouvert toute l'année · 3 avec un permis de pêche sportive et 1 avec un permis de pêche écologique"],
       ["1 with a sport licence and 0 with a conservation licence; must be less than 51 centimetres and possessing a fin clip with a healed scar", "1 with a sport licence and 0 with a conservation licence; must be less than 51 centimetres and possessing a fin clip with a healed scar"],
+      // phone check 2026-12-26: these never ended ("Maximum call stack size exceeded") and broke French in MTB's Saved list
+      ["Closed Year Round", "Closed Year Round"], ["Open Database License (ODbL).", "Open Database License (ODbL)."],
       // Ontario's own sentence: left whole, not half and half
       ["Only barbless hooks may be used from January 1 to Friday before the third Saturday in May", "Only barbless hooks may be used from January 1 to Friday before the third Saturday in May"]];
-    const bad = want.map(([en, fr]) => [en, fr, String(w.tfLang.t(en)).replace(/\u00a0/g, " ")]).filter((x) => x[1] !== x[2]);
+    const say = (en) => { try { return String(w.tfLang.t(en)).replace(/\u00a0/g, " "); } catch (e) { return `(error: ${String(e.message).slice(0, 60)})`; } };
+    const bad = want.map(([en, fr]) => [en, fr, say(en)]).filter((x) => x[1] !== x[2]);
     if (bad.length) throw new Error(`${bad.length} of ${want.length} Ontario lines not as wanted in French, e.g. "${bad[0][0].slice(0, 60)}" reads "${bad[0][2].slice(0, 110)}"`);
   }, 300);
   await p.ctx.close();

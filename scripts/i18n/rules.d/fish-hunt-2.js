@@ -56,7 +56,11 @@
     return /\b(?:to|from|and|before|after|day|days|last|in|of|the|limit|limits|size|open|closed|all|year|no|fishing|with|licence|must|be|not|more|than|greater|less|none|between|only|may|is|are|used|season|residents|catch|daily|species|new|except|including|waters|refer|portions|within|prohibited|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|January|February|March|April|May|June|July|August|September|October|November|December)\b/i.test(out) ? m : out;
   }
   // The rule fits a text only when the whole line comes out in French: a line it can't finish is left to the other rules.
-  function fh2Rule(re) { re.test = function (k) { return RegExp.prototype.test.call(re, k) && fh2Line(k) !== k; }; return [re, fh2Line]; }
+  // While a line is being worked out, its pieces (a fish's name, a part left as it was) go to the other rules only: asking
+  // this rule again for the same text never ended ("Maximum call stack size exceeded", phone check 2026-12-26).
+  var fh2Busy = false;
+  function fh2Once(k) { if (fh2Busy) return k; fh2Busy = true; try { return fh2Line(k); } finally { fh2Busy = false; } }
+  function fh2Rule(re) { re.test = function (k) { return !fh2Busy && RegExp.prototype.test.call(re, k) && fh2Once(k) !== k; }; return [re, fh2Once]; }
   // Ontario's own turns of phrase (its two licences, "third Saturday in May", limits by residency): before every other rule.
   R.unshift(fh2Rule(/^(?:.*(?:with a (?:sport|conservation) licence|\b(?:first|second|third|fourth|last) (?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day in (?:January|February|March|April|May|June|July|August|September|October|November|December)\b|Labour Day)|(?:Ontario and Canadian|Non-Canadian) residents\b|(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2} to ).*$/));
   // Plain seasons ("No fishing - April 1 to June 14", "open July 1 to December 31"): after the other rules, so a line another
