@@ -25,7 +25,7 @@ final class NativeFingers: NSObject, NativeLayer, UIGestureRecognizerDelegate {
     private var far = "", rise = ""             // the label's two lines
     private var fingers = (a: CGPoint.zero, b: CGPoint.zero)
     private var asked = 0, wanted = 1           // the last question sent; answers from this one on are shown
-    private var askedAt: TimeInterval = 0, riseAt: TimeInterval = 0
+    private var askedAt: TimeInterval = 0, waitingAt: TimeInterval = 0   // last asked; waiting for an answer since
     private var askLater: DispatchWorkItem?
     private var held: (zoom: Bool, rotate: Bool, pitch: Bool, scroll: Bool)?
     private var fade: DispatchWorkItem?
@@ -74,7 +74,7 @@ final class NativeFingers: NSObject, NativeLayer, UIGestureRecognizerDelegate {
         if let r = o["rise"] as? String, let n = o["n"] as? Int, n >= wanted, !overlay.isHidden, !label.isHidden {
             wanted = n + 1   // held fingers tremble, so a newer question is often out: still a good answer, never an older one after it
             rise = r
-            riseAt = ProcessInfo.processInfo.systemUptime
+            waitingAt = ProcessInfo.processInfo.systemUptime
             layLabel()
         }
     }
@@ -138,8 +138,8 @@ final class NativeFingers: NSObject, NativeLayer, UIGestureRecognizerDelegate {
         let metres = CLLocation(latitude: ca.latitude, longitude: ca.longitude).distance(from: CLLocation(latitude: cb.latitude, longitude: cb.longitude))
         far = "\(NativeFingers.format(metres)) \(line)"
         fingers = (a, b)
-        // The last height stays while the fingers slide, but never for long beside a new distance.
-        if ProcessInfo.processInfo.systemUptime - riseAt > 0.6 { rise = "" }
+        // The last height stays while the fingers slide, but not beside a new distance when no answer has come for 0.6 s.
+        if asked >= wanted && ProcessInfo.processInfo.systemUptime - waitingAt > 0.6 { rise = "" }
         label.isHidden = false
         layLabel()
         ask(ca, cb)
@@ -150,8 +150,9 @@ final class NativeFingers: NSObject, NativeLayer, UIGestureRecognizerDelegate {
         askLater?.cancel()
         let w = DispatchWorkItem { [weak self] in
             guard let self = self else { return }
-            self.asked += 1
             self.askedAt = ProcessInfo.processInfo.systemUptime
+            if self.asked < self.wanted { self.waitingAt = self.askedAt }
+            self.asked += 1
             self.screen?.send("fingersAt", ["n": self.asked, "a": [a.latitude, a.longitude], "b": [b.latitude, b.longitude]])
         }
         askLater = w
@@ -161,9 +162,10 @@ final class NativeFingers: NSObject, NativeLayer, UIGestureRecognizerDelegate {
     private func layLabel() {
         guard let m = map else { return }
         let (a, b) = fingers
-        label.text = rise.isEmpty ? "  \(far)  " : "  \(far)  \n  \(rise)  "
-        label.sizeToFit()
-        let w = label.bounds.width, h = max(28, label.bounds.height + 8)
+        label.text = rise.isEmpty ? far : "\(far)\n\(rise)"
+        // (sizeToFit keeps the width it has once there are two lines: longer words would wrap)
+        label.bounds.size = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+        let w = label.bounds.width + 24, h = max(28, label.bounds.height + 8)
         let mid = CGPoint(x: (a.x + b.x) / 2, y: min(a.y, b.y) - 70)   // above the fingers, so they don't hide it
         let x = min(max(8, mid.x - w / 2), m.bounds.width - w - 8), y = min(max(8, mid.y), m.bounds.height - h - 8)
         label.frame = CGRect(x: x, y: y, width: w, height: h)

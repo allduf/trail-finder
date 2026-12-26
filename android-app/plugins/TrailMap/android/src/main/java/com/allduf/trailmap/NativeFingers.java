@@ -42,7 +42,7 @@ final class NativeFingers implements NativeLayer, TrailMapScreen.TouchWatcher {
     private Drawing drawing;
     private String line = "straight line";
     private int asked = 0, wanted = 1;   // the last question sent; answers from this one on are shown
-    private long askedAt = 0, riseAt = 0;
+    private long askedAt = 0, waitingAt = 0;   // last asked; waiting for an answer since
     private LatLng askA, askB;
     private final Runnable ask = this::askPage;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -73,7 +73,7 @@ final class NativeFingers implements NativeLayer, TrailMapScreen.TouchWatcher {
             if (!w.isEmpty()) line = w;
             if (o.has("rise") && o.optInt("n", -1) >= wanted && drawing != null) {
                 wanted = o.optInt("n") + 1;   // held fingers tremble, so a newer question is often out: still a good answer, never an older one after it
-                riseAt = SystemClock.uptimeMillis();
+                waitingAt = SystemClock.uptimeMillis();
                 drawing.rise(o.optString("rise", ""));
             }
         } catch (Exception ignored) {}
@@ -153,15 +153,16 @@ final class NativeFingers implements NativeLayer, TrailMapScreen.TouchWatcher {
             askA = ca; askB = cb;
             main.postDelayed(ask, Math.max(0, 200 - (SystemClock.uptimeMillis() - askedAt)));
         } else wanted = asked + 1;
-        // The last height stays while the fingers slide, but never for long beside a new distance.
-        if (SystemClock.uptimeMillis() - riseAt > 600) drawing.rise("");
+        // The last height stays while the fingers slide, but not beside a new distance when no answer has come for 0.6 s.
+        if (asked >= wanted && SystemClock.uptimeMillis() - waitingAt > 600) drawing.rise("");
         drawing.show(a, b, text);
     }
 
     private void askPage() {
         if (screen == null || screen.isLeft()) return;
-        asked++;
         askedAt = SystemClock.uptimeMillis();
+        if (asked < wanted) waitingAt = askedAt;
+        asked++;
         try {
             JSObject d = new JSObject();
             d.put("n", asked);
