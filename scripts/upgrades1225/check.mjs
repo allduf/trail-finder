@@ -158,18 +158,21 @@ export async function upgrades1225Check({ phone, step, SITE, wait, SPORTS }) {
       // On the screen: two fingers held for a second
       await sport("mtb");
       await page.evaluate(() => { window.tfLeaflet.setView([50.1163, -122.9574], 11, { animate: false }); });
-      const hold = () => page.evaluate(async () => {
-        const el = document.querySelector("#map .leaflet-map-pane"), pt = (id, x, y) => new Touch({ identifier: id, target: el, clientX: x, clientY: y }), two = [pt(1, 60, 260), pt(2, 330, 300)];
-        const fire = (type, touches) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: two }));
+      // Plain events carrying the fingers: Safari's engine lets no page make a Touch ("Illegal constructor", 2026-12-26).
+      const hold = (up) => page.evaluate(async (up) => {
+        const el = document.querySelector("#map .leaflet-map-pane"), pt = (identifier, clientX, clientY) => ({ identifier, target: el, clientX, clientY, pageX: clientX, pageY: clientY }), two = [pt(1, 60, 260), pt(2, 330, 300)];
+        const fire = (type, touches) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, targetTouches: touches, changedTouches: two }));
         fire("touchstart", two); await new Promise((ok) => setTimeout(ok, 1500));
-        const t = document.querySelector(".fm-label"), b = t.getBoundingClientRect(), o = { t: t.innerText.replace(/\s+/g, " "), in: b.left >= 0 && b.right <= innerWidth && b.top >= 0 };
+        const t = document.querySelector(".fm-label");
+        for (let i = 0; up && i < 40 && !t.querySelector("small"); i++) await new Promise((ok) => setTimeout(ok, 100));   // a slow test computer
+        const b = t.getBoundingClientRect(), o = { t: t.innerText.replace(/\s+/g, " "), in: b.left >= 0 && b.right <= innerWidth && b.top >= 0 };
         fire("touchend", []); return o;
-      });
-      const on = await hold();
+      }, up);
+      const on = await hold(true);
       if (!/^[\d.]+ km straight line about (the same height|240 m height difference)$/.test(on.t) || !on.in) throw new Error(`two fingers held: ${JSON.stringify(on)}`);
       net.dem = false;
       await page.evaluate(() => window.tfLeaflet.setView([51.4, -120.2], 11, { animate: false })); await wait(3000);
-      const off = await hold();
+      const off = await hold(false);
       if (!/^[\d.]+ km straight line$/.test(off.t)) throw new Error(`with no heights the line reads "${off.t}"`);
     }, 200);
   } finally { await p.ctx.close().catch(() => {}); }
