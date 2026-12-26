@@ -62,7 +62,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
         // The map's own store is opened as the app starts, not with the first map: MapLibre first adds up everything in the store,
         // with every picture waiting behind it (alex's iPhone, 2026-12-22: 3-8 s for pictures the phone already had, 0.05 s the
         // second time; "Map load slowly", "3D opens blank" 2026-12-23). A turn later, so the page's own start isn't held.
-        DispatchQueue.main.async { MapMemory.setUp() }
+        DispatchQueue.main.async { MapMemory.setUp(); WinterTiles.shared.loadFirst() }   // (Winter's lists: a phone without them yet)
     }
 
     @objc func open(_ call: CAPPluginCall) {
