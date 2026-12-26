@@ -935,11 +935,17 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     // A rider road report opens the road's own card there, with the reports and the form (road-reports.js).
     if (k === "road") setSpot(p[0], p[1], "tap"); else
     setSpot(p[0], p[1], "pin", { k, p });
-    toPanel();
+    spotUp();
+  }
+  // The spot's card at the top of the sheet, for a tap on a dot or anywhere on the map. The scroll comes after the tab
+  // opens, which puts the panel back at its top: a map tap from the Map tab showed only "This spot" at the very bottom
+  // of the screen, the card itself below it (phone test 2026-12-25).
+  function spotUp() {
+    toPanel(); showCard($("mtSpot"));
     // after this tap's copy on the flat map (in 3D), which lowers the sheet
     if (phone() && window.tfSnapTo) setTimeout(() => {
       if (document.querySelector(".panel.sheet-peek")) window.tfSnapTo("half");
-      setTimeout(() => showCard($("mtSpot")), 350);
+      setTimeout(() => { const el = $("mtSpot"); if (isMoto() && el && !el.hidden) showCard(el); }, 350);   // (closed meanwhile: the panel stays put)
     }, 50);
   }
 
@@ -3051,7 +3057,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       spot = null;
       setSpot(ev.lngLat.lat, ev.lngLat.lng, "tap");
       if (rd) { spot.road = { ...rd.properties }; renderSpot(); }
-      toPanel();
+      spotUp();
     });
     if (window.tfLoadVectorLib) sync3d();
     drawWaypoints();
@@ -3932,7 +3938,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // ---------- for other scripts ----------
   window.tfMoto = {
     crown3d: () => crown3d(),   // native-fishing.js: Crown land in native 3D (K5)
-    spot(lat, lon) { setSpot(lat, lon, "tap"); toPanel(); },   // a shared spot (ski-points.js #pin=)
+    spot(lat, lon) { setSpot(lat, lon, "tap"); spotUp(); },   // a shared spot (ski-points.js #pin=)
     rideInfo,
     openLog,
     openTrip: async (id) => { await openTrips(); showTrip(id); },   // Ask in plain words (ask.js): one ADV route
@@ -4043,7 +4049,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     planNow: () => ({ pts: planPts.map((p) => ({ ll: p, name: wpNames.get(wpKey(p)) || "" })), style: planStyle, loop: planLoop, planning }),
     STYLES,
     planFrom: (ll) => { toPanel(); planPts = ll ? [[+ll[0].toFixed(5), +ll[1].toFixed(5)]] : []; route = null; routeErr = ""; store.set("motoPlan", planPts); drawWaypoints(); drawRoute(); setPlanning(true); renderRoute(); showCard($("mtRoute")); },
-    openSpot: (lat, lon) => { map.setView([lat, lon], Math.max(map.getZoom(), 12)); setSpot(lat, lon, "tap"); toPanel(); },
+    openSpot: (lat, lon) => { map.setView([lat, lon], Math.max(map.getZoom(), 12)); setSpot(lat, lon, "tap"); spotUp(); },
     cellNear: async (lat, lon) => { const c = await loadCell(); return c ? cellNear(lat, lon) : null; },
     showCard, toPanel, hint, getJ, postJ, OVERPASS,
     goesAround: (x) => !!goAround(x),   // a closure found on a route: gone around with Today's road conditions as set (phone test)
@@ -4059,7 +4065,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (in3d()) return;
     if (planning) { addPoint([e.latlng.lat, e.latlng.lng]); return; }
     setSpot(e.latlng.lat, e.latlng.lng, "tap");
-    toPanel();
+    spotUp();
   });
   // The rider road reports in view (zoom 7 and in), read once every 5 minutes per box; the pins come when they're in.
   let repsOk = false;   // not before Moto's map has shown (sync's first start)

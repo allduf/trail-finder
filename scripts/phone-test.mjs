@@ -4981,6 +4981,7 @@ async function sportRun(sport, dev) {
         await page.evaluate(() => { window.tfLeaflet.setView([50.09, -122.93], 13, { animate: false }); return window.tfUphill.poll(); });
         const o = await box("Old Route");
         if (o.c !== "#868e96" || !/Status not updated by the resort since Nov 24, 2024/.test(o.t) || !/Mountain\s*Whistler/.test(o.t) || /Whister/.test(o.t)) throw new Error(`a route set in 2024 reads (${o.c}): ${o.t.slice(0, 220)}`);
+        if (o.t.split("Nov 24, 2024").length !== 2) throw new Error(`an old status gives its date twice (deep phone test 2026-12-25): ${o.t.slice(0, 260)}`);
         mode = "part"; await page.evaluate(() => window.tfUphill.poll());
         const sl = await slot();
         if (/None marked closed/.test(sl) || !/didn't answer for its closed zones/.test(sl)) throw new Error(`closed zones that didn't answer read: ${sl.slice(0, 200)}`);
@@ -11935,6 +11936,9 @@ for (const dev of DEVICES) {
       .catch((e) => results.push({ sport: "hunt", step: "Hunting bug hunt pass 4: spot card", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await import("./hunt4/check-tools.mjs").then((m) => m.hunt4ToolsCheck({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hunt", step: "Hunting bug hunt pass 4: pins and tools", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
+    await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 6", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Hiking bug hunt, Fable pass (2026-12-25): its steps live in scripts/hikehunt7/check.mjs.
     await import("./hikehunt7/check.mjs").then((m) => m.hikeHunt7Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hikehunt7", step: "Hiking bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
