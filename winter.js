@@ -793,7 +793,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 #skiPane .sk-days .sk-dsnow { display: inline-block; min-width: 1.8em; border-radius: 4px; padding: 0 2px; }
 #skiPane .sk-spot .sk-fold summary { cursor: pointer; font-weight: 700; font-size: .85rem; padding: 4px 0; }
 #skiPane .sk-spot .sk-spotacts { margin-top: 4px; }
-#skiPane .sk-spot .sk-spotplan { order: 0; margin: 0; }
+html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
 #skiPane .sk-spot .sk-spotplan .sk-act { grid-column: 1 / -1; }   /* right under the spot's name and any rule there (alex 2026-12-26): it was a full screen down */
 #skiPane .sk-watch[aria-pressed="true"] { background: #1f5fe0; border-color: #1f5fe0; color: #fff; }
 #skiPane .sk-keyrow { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: .78rem; }

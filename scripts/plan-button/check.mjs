@@ -65,9 +65,11 @@ export async function planButtonCheck({ phone, step, SITE, wait, SPORTS, DESK, P
           await page.locator("#skSpot").waitFor({ state: "visible", timeout: 5000 }).catch(() => { throw new Error("This spot's card didn't open"); });
           await wait(1500);
           const r = await page.evaluate(() => { const b = document.querySelector("#skSpot [data-act=plan]"), q = b.getBoundingClientRect(), z = document.getElementById("skSpotZone").getBoundingClientRect();
-            const t = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return { n: document.querySelectorAll("#skSpot [data-act=plan]").length, on: !!t && b.contains(t), after: q.top >= z.bottom - 1, y: Math.round(q.top) }; });
+            const t = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return { n: document.querySelectorAll("#skSpot [data-act=plan]").length, on: !!t && b.contains(t), after: q.top >= z.bottom - 1, first: q.bottom <= document.getElementById("skSpotGround").getBoundingClientRect().top + 1, y: Math.round(q.top) }; });
           if (r.n !== 1) throw new Error(`Plan a tour from here is on the card ${r.n} times`);
           if (!r.on) throw new Error(`Plan a tour from here isn't in view on the card (at ${r.y} px)`);
+          // Above the terrain and the forecast, not only in view: a card whose forecast hasn't loaded is short enough to show its end.
+          if (!r.first) throw new Error("Plan a tour from here sits under the terrain and the forecast");
           if (!r.after) throw new Error("Plan a tour from here sits above the rules at this spot");
           await page.click("#skSpot [data-act=plan]");
           await wait(500);
