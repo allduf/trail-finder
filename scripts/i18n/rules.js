@@ -724,7 +724,6 @@
     [/^zone (.+) map \(PDF\)$/, "carte de la zone $1 (PDF)"],
     [/^Nothing stocked or with a river reading within (\d+ km)\. Move the map or zoom in\.$/, "Rien d'ensemencé ni de station de débit à moins de $1. Déplacez la carte ou zoomez."],
     [/^No new trails here in the last (.+)\. Try a longer time or another area\.$/, function (m, p) { return "Aucun nouveau sentier ici " + lastP(p, "dans") + ". Essayez une période plus longue ou une autre zone."; }],
-    [/^Your scent drifts ([NSEW]{1,3}) \(the orange cone\)\. Approach from the ([NSEW]{1,3}), into the wind\.$/, function (m, a, b) { return "Votre odeur dérive vers le " + a.replace(/W/g, "O") + " (le cône orange). Approchez par le " + b.replace(/W/g, "O") + ", face au vent."; }],
     // The spot card's band line (winter.js spotAvyHtml), with or without its period; "2,000 m" -> "2 000 m" (French check 2026-12-11)
     [/^(Alpine|Treeline|Below treeline) here \((above ~|below ~)?(.+)\)(\.?)$/, function (m, b, w, h, d) {
       return AVBC[b] + " ici (" + (w === "above ~" ? "au-dessus de ~" : w ? "sous ~" : "") + h.replace(/(\d),(\d{3})/g, "$1 $2").replace(" to ", " à ") + ")" + d; }],
@@ -1076,9 +1075,14 @@
   }
   function mbF(s) { return s === "under 1 MB" ? "moins de 1 Mo" : s.replace(/\./g, ",").replace(/ MB$/, " Mo").replace(/ GB$/, " Go"); }
   // The rest of an offline size estimate (offline.js estimate), one sentence at a time.
+  // The places a saved area's trails are for: zones by name, and the provinces outside them ("du Québec", "de l'Ontario").
+  var OF_PROV = { "Alberta": "de l'Alberta", "British Columbia": "de la Colombie-Britannique", "Manitoba": "du Manitoba", "New Brunswick": "du Nouveau-Brunswick",
+    "Newfoundland and Labrador": "de Terre-Neuve-et-Labrador", "Northwest Territories": "des Territoires du Nord-Ouest", "Nova Scotia": "de la Nouvelle-Écosse", "Nunavut": "du Nunavut",
+    "Ontario": "de l'Ontario", "Prince Edward Island": "de l'Île-du-Prince-Édouard", "Quebec": "du Québec", "Saskatchewan": "de la Saskatchewan", "Yukon": "du Yukon" };
+  function ofPlaces(l) { return l.split(", ").map(function (p) { return OF_PROV[p] || deV(p); }).join(", "); }
   function offRest(r) {
-    return r.replace(/^ plus trails and forest roads for (.+?)\./, " plus les sentiers et chemins forestiers de $1.")
-      .replace(/^ plus trails, roads and tracks for (.+?)\./, " plus les sentiers, routes et pistes de $1.")
+    return r.replace(/^ plus trails and forest roads for (.+?)\./, function (x, l) { return " plus les sentiers et chemins forestiers " + ofPlaces(l) + "."; })
+      .replace(/^ plus trails, roads and tracks for (.+?)\./, function (x, l) { return " plus les sentiers, routes et pistes " + ofPlaces(l) + "."; })
       .replace(/^\. This area is outside the trail data region, so trails and roads aren't saved\./, ". Cette zone est hors de la région des données de sentiers : les sentiers et les routes ne sont pas enregistrés.")
       .replace(/^\. This area is outside the trail data region, so only the map is saved\./, ". Cette zone est hors de la région des données de sentiers : seule la carte est enregistrée.")
       .replace(" Skiing: ski routes, the avalanche forecast, snow stations and the terrain for slope angles.", " Ski : itinéraires de ski, prévision d'avalanche, stations de neige et le terrain pour l'angle des pentes.")

@@ -21,7 +21,9 @@
       let fr = seen.get(name);
       if (fr != null) return fr;
       const m = /^([^:]{2,40}): (.+)$/.exec(name), k2 = m && t(m[1]);
-      fr = m ? (k2 !== m[1] ? `${k2}\u00a0: ${m[2]}` : name) : / [a-z]/.test(name) ? t(name) : name;
+      // A point the app named itself with its day ("Truck, Dec 25", ski-points.js): the page reads "Camion, 25 déc." and
+      // the native card kept the English (Hunting bug hunt pass 4, 2026-12-25).
+      fr = m ? (k2 !== m[1] ? `${k2}\u00a0: ${m[2]}` : name) : / [a-z]/.test(name) || /, [A-Z][a-z]{2} \d{1,2}$/.test(name) ? t(name) : name;
       if (seen.size > 2000) seen.clear();
       seen.set(name, fr);
       return fr;

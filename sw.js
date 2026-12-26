@@ -10,6 +10,9 @@ const OFFLINE = "tf-offline-1";   // before 2026-11-21: Offline maps' files; now
 // file in the browser's caches slowed the iPhone app's start (2026-11-21, scripts/start-speed.mjs).
 try { importScripts("offline-store.js?v=__V__"); } catch {}
 const F = self.tfFiles || null;
+// The site's data files are saved with an area under their plain address: a script may ask with a ?v= that changes later.
+const plainData = (url) => { const u = new URL(url); return u.origin === self.location.origin && u.search && /\/(data|ca|jp)\/.*\.json$/.test(u.pathname) ? u.origin + u.pathname : ""; };
+const savedData = async (url) => (F ? (await F.offline.match(url)) || (plainData(url) ? F.offline.match(plainData(url)) : null) : null);
 // A saved Offline maps file: IndexedDB (and the old cache until it's moved), else nothing.
 const offMatch = async (url) => (F ? F.offline.match(url) : (await caches.open(OFFLINE)).match(url, { ignoreVary: true }));
 const SHELL = [
@@ -136,7 +139,7 @@ async function networkFirst(req, e) {
     }
     return await plain(await net);
   } catch (err) {
-    const hit = await caches.match(req, { ignoreSearch: req.mode === "navigate" }) || (req.mode === "navigate" || !F ? null : await F.offline.match(req.url));
+    const hit = await caches.match(req, { ignoreSearch: req.mode === "navigate" }) || (req.mode === "navigate" ? null : await savedData(req.url));
     if (hit) return plain(hit);
     if (req.mode === "navigate") { const home = await cache.match("index.html"); if (home) return plain(home); }
     throw err;
@@ -152,8 +155,13 @@ async function cacheFirst(req) {
   if (usable(hit)) return hit;
   // Not in the app's own caches: the network, and every cache (Offline maps' 3D files) only with no network.
   let res;
-  try { res = await fetch(req); } catch (err) { const any = await caches.match(req) || (F ? await F.offline.match(req.url) : null); if (usable(any)) return any; throw err; }
-  if (res.ok || res.type === "opaque") (await caches.open(VERSION)).put(req, res.clone());
+  try { res = await fetch(req); } catch (err) { const any = await caches.match(req) || await savedData(req.url); if (usable(any)) return any; throw err; }
+  if (res.ok || res.type === "opaque") {
+    (await caches.open(VERSION)).put(req, res.clone());
+    // A new copy of a data file saved with an area: the saved one is kept as fresh (as networkFirst does).
+    const saved = F && res.ok && plainData(req.url);
+    if (saved) { const copy = res.clone(); F.offline.has(saved).then((has) => (has ? F.offline.put(saved, copy) : null)).catch(() => null); }
+  }
   return res;
 }
 
