@@ -88,7 +88,7 @@ export async function pinSpreadProbe() {
   PS.run(); await wait(120);
   const groupOf = (q) => { let g = null; map.eachLayer((l) => { const b = l.options && l.options.tfGroupPin && l.options.tfGroup; if (b && q.lat >= b[0] - 1e-4 && q.lat <= b[2] + 1e-4 && q.lng >= b[1] - 1e-4 && q.lng <= b[3] + 1e-4) g = l; }); return g; };
   const gs = groupOf(shutAt), g0 = groupOf(three[0].getLatLng()), mark = gs && gs._icon.querySelector(".tf-shut");
-  out.shut = { hidden: PS.hidden(closed), text: gs ? label(gs) : "", mark: mark ? { bg: getComputedStyle(mark).backgroundColor, sign: !!mark.querySelector("svg"), w: mark.offsetWidth } : null, title: gs ? gs.options.title : "",
+  out.shut = { hidden: PS.hidden(closed), text: gs ? label(gs) : "", mark: mark ? { bg: getComputedStyle(mark).backgroundColor, sign: !!mark.querySelector("svg"), w: mark.offsetWidth } : null, title: gs ? gs.options.title : "", name: gs ? gs.options.tfName : "",
     plain: g0 ? !!g0._icon.querySelector(".tf-shut") : null };
   lay.remove(); PS.run();
   return out;
@@ -132,6 +132,7 @@ export function pinSpreadProblems(r) {
   else {
     if (s.mark.bg !== "rgb(229, 72, 77)" || !s.mark.sign || s.mark.w < 16) p.push(`the closure mark isn't the closure pin's red sign: ${JSON.stringify(s.mark)}`);
     if (!/closure notice|avis de fermeture/.test(s.title)) p.push(`the count pin's name doesn't say there is a closure: "${s.title}"`);
+    if (/closure|fermeture/.test(s.name || "closure")) p.push(`the name native 3D writes under the count pin isn't the short one: "${s.name}"`);
   }
   if (s.plain !== false) p.push(s.plain == null ? "the three pins with no closure weren't one count pin again" : "a count pin with no closure in it has the closure mark");
   return p;

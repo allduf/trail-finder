@@ -1,2 +1,3 @@
 # Count pins with a closure (pin-spread.js), 2026-12-26
 Map: a count pin with a closed park or trail in it now shows a small red closure sign, in every sport. ||| Carte : un repère de regroupement qui contient un parc ou un sentier fermé affiche maintenant un petit symbole rouge de fermeture, dans tous les sports.
+Includes a closure notice: zoom in to see each one ||| Comprend un avis de fermeture : zoomez pour voir chaque endroit

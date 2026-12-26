@@ -108,7 +108,7 @@
   function draw(o) {
     pics.set(o.key, "");
     // (a count pin's closure mark stands out past the corner: the same room on every side, so the pin stays on its spot)
-    const S = 2, pad = o.mk ? 11 : 5, c = document.createElement("canvas");
+    const S = 2, pad = o.mk ? 7 : 5, c = document.createElement("canvas");
     c.width = (o.w + pad * 2) * S; c.height = (o.h + pad * 2) * S;
     const g = c.getContext("2d");
     g.scale(S, S);
@@ -149,7 +149,7 @@
     if (o.mk) {
       const m = o.mk, x = pad + m.x, y = pad + m.y, box = (d, c) => { g.beginPath(); if (g.roundRect) g.roundRect(x - d, y - d, m.w + 2 * d, m.w + 2 * d, Math.max(0, m.br + d)); else g.rect(x - d, y - d, m.w + 2 * d, m.w + 2 * d); g.fillStyle = c; g.fill(); };
       box(1, "rgba(0,0,0,.65)"); box(0, m.bc); box(-m.bw, m.bg);
-      if (m.svg) { const s = 13; picture(m.svg, s, s, m.fg, (img) => { g.drawImage(img, x + (m.w - s) / 2, y + (m.w - s) / 2, s, s); done(); }, done); return; }
+      if (m.svg) { const s = 12; picture(m.svg, s, s, m.fg, (img) => { g.drawImage(img, x + (m.w - s) / 2, y + (m.w - s) / 2, s, s); done(); }, done); return; }
     }
     setTimeout(done, 0);
   }
@@ -205,7 +205,7 @@
       const io = circ ? { html: o.tfPin } : o.icon.options || {}, h = io.html, html = (io.className || "") + " " + (h && h.outerHTML != null ? h.outerHTML : String(h || ""));
       const kind = KINDS.find((x) => x.re.test(html));
       // tfSub: what the pin is, from its own sport (Adventure moto's stops: "Gas station", moto.js), in the app's language.
-      let name = String(o.title || "").trim(), sub = kind ? t(kind.s) : o.tfSub ? t(o.tfSub) : "";
+      let name = String(o.tfName || o.title || "").trim(), sub = kind ? t(kind.s) : o.tfSub ? t(o.tfSub) : "";
       if (o.tfSub && name === o.tfSub) name = sub;   // a stop with no name of its own: its kind, translated
       if (kind && kind.k === "search") name = textOf((/class="ps-pin-tx">([^<]*)</.exec(html) || [])[1]) || name.replace(/\s*\(.*\)$/, "");
       if (!name) { const tip = l.getTooltip && l.getTooltip(); name = tip ? textOf(typeof tip.getContent() === "function" ? "" : tip.getContent()) : ""; }

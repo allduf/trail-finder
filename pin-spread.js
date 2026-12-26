@@ -135,7 +135,7 @@
 .leaflet-marker-icon :is(${PIN})::before { content: ""; position: absolute; inset: -8px; border-radius: 12px; }
 .leaflet-marker-icon.tf-near :is(${PIN})::before { inset: -2px; }
 .tf-pin.tf-pin-group { font-size: 14px; }
-.tf-pin-group > .tf-shut { position: absolute; top: -9px; right: -9px; width: 19px; height: 19px; box-sizing: border-box; border-radius: 6px; background: #e5484d; border: 1.5px solid #fff; color: #fff; display: grid; place-items: center; box-shadow: 0 0 0 1px #000a; }
+.tf-pin-group > .tf-shut { position: absolute; top: -6px; right: -6px; width: 17px; height: 17px; box-sizing: border-box; border-radius: 6px; background: #e5484d; border: 1.5px solid #fff; color: #fff; display: grid; place-items: center; box-shadow: 0 0 0 1px #000a; }
 :is(.leaflet-marker-icon, .maplibregl-marker) :is(${PIN}):not(.on, .late) { box-shadow: 0 0 0 1.5px #000a, 0 2px 6px #0009 !important; }
 :is(.leaflet-marker-icon, .maplibregl-marker) :is(${PIN}).on { box-shadow: 0 0 0 3px #ffe14d, 0 0 0 4.5px #000a, 0 2px 6px #0009 !important; }`;
   document.head.append(css);
@@ -354,7 +354,7 @@
   const groupName = (n, shut) => t(shut ? `${n} places close together, with a closure notice` : `${n} places close together`);
   window.tfPinGroupName = groupName;
   // The group's pin (the count), its html. Native 3D draws the same, mark and all (native-pins.js look).
-  const groupHtml = (n, shut) => { const h = countHtml(n); return shut ? h.replace(/<\/div>\s*$/, `<i class="tf-shut">${window.tfLine ? window.tfLine("⚠", 13) : "!"}</i></div>`) : h; };
+  const groupHtml = (n, shut) => { const h = countHtml(n); return shut ? h.replace(/<\/div>\s*$/, `<i class="tf-shut">${window.tfLine ? window.tfLine("⚠", 12) : "!"}</i></div>`) : h; };
   const countHtml = (n) => { const t = n > 99 ? "99+" : String(n); return window.tfPin ? window.tfPin(t, { c: "#1c1c1e", size: "big", cls: "tf-pin-group" }) : `<div class="tf-pin big tx tf-pin-group">${t}</div>`; };
   window.tfPinGroupHtml = groupHtml;
   function run() {
@@ -412,7 +412,8 @@
       const lls = g.members.map((i) => items[i].l.getLatLng()), b = L.latLngBounds(lls), at = map.containerPointToLatLng([g.x, g.y]);
       const shut = g.members.some((i) => isShut(items[i].l._icon)), html = groupHtml(g.n, shut);
       const m = L.marker(at, { icon: L.divIcon({ className: "", html, iconSize: [34, 34], iconAnchor: [17, 17] }), keyboard: true, zIndexOffset: 700,
-        title: groupName(g.n, shut), tfSub: "Zoom in to see each one", tfGroupPin: true,
+        title: groupName(g.n, shut), tfSub: shut ? "Includes a closure notice: zoom in to see each one" : "Zoom in to see each one",
+        tfName: groupName(g.n), tfGroupPin: true,   // (tfName: native 3D writes a pin's name on the map, so the short one; the closure is on its card)
         tfGroup: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map((v) => Math.round(v * 1e5) / 1e5) });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); open(g, key, at); });
       groupLayer.addLayer(m);
