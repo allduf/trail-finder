@@ -62,6 +62,7 @@ final class WinterTiles {
     private Set<Integer> summer;                                     // late-summer squares (null until known)
     private boolean loaded = false, stale = false, installed = false, summerAsked = false;
     private final List<Consumer<Boolean>> waiting = new ArrayList<>();
+    private boolean starting = false;   // the load under way is loadFirst's
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final OkHttpClient http = new OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build();
@@ -193,8 +194,9 @@ final class WinterTiles {
     }
     private static JSONArray at(String kind) { return BaseStyles.a("https://" + HOST + "/" + kind + "/{z}/{x}/{y}"); }
 
-    private String get(String url) {
-        try (Response r = http.newCall(new Request.Builder().url(url).build()).execute()) {
+    private String get(String url) { return get(url, http); }
+    private String get(String url, OkHttpClient by) {
+        try (Response r = by.newCall(new Request.Builder().url(url).build()).execute()) {
             if (r.code() != 200 || r.body() == null) return null;
             return r.body().string();
         } catch (Exception e) { return null; }
@@ -229,11 +231,19 @@ final class WinterTiles {
     // done(true) once the lists are in (on the main thread); done(false) when they couldn't come (offline, no copy).
     void load(Context ctx, Consumer<Boolean> done) {
         install(ctx);
+        load(ctx, false, done);
+    }
+    // atStart: loadFirst's own load. It gives up after 6 s and counts only with all five lists in; whoever joined it
+    // meanwhile (a map opening) then gets a load of its own, on the connection of that moment. As WinterTiles.swift load.
+    private void load(Context ctx, boolean atStart, Consumer<Boolean> done) {
         synchronized (lock) {
             if (loaded && !stale) { main.post(() -> done.accept(true)); return; }
-            waiting.add(done);
-            if (waiting.size() > 1) return;
+            boolean first = waiting.isEmpty();
+            if (first) starting = atStart;
+            waiting.add(!first && starting ? (ok) -> { if (ok) done.accept(true); else load(ctx, done); } : done);
+            if (!first) return;
         }
+        OkHttpClient by = atStart ? http.newBuilder().callTimeout(6, TimeUnit.SECONDS).build() : http;
         pool.execute(() -> {
             List<List<int[]>> got = new ArrayList<>();
             boolean[] kept = { false };
@@ -242,7 +252,7 @@ final class WinterTiles {
             for (int i = 0; i < LISTS.length; i++) {
                 final int n = i;
                 new Thread(() -> {
-                    String t = get(LISTS[n]);
+                    String t = get(LISTS[n], by);
                     List<int[]> list = t == null ? null : pairs(t);
                     File f = kept(n);
                     if (list != null && f != null) {   // whole or not at all (useKept may read it at the same time)
@@ -262,7 +272,7 @@ final class WinterTiles {
             try { all.await(60, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
             List<Consumer<Boolean>> calls;
             boolean ok;
-            synchronized (got) { ok = got.get(0) != null || got.get(1) != null; }
+            synchronized (got) { ok = atStart ? !got.contains(null) : got.get(0) != null || got.get(1) != null; }
             synchronized (lock) {
                 if (ok) {
                     boolean old, wasKept = loaded && stale;
@@ -273,6 +283,7 @@ final class WinterTiles {
                 }
                 calls = new ArrayList<>(waiting);
                 waiting.clear();
+                starting = false;
             }
             final boolean res = ok;
             main.post(() -> { for (Consumer<Boolean> f : calls) f.accept(res); });
@@ -340,7 +351,7 @@ final class WinterTiles {
             if (dir == null) { dir = new File(ctx.getFilesDir(), "trail-map"); dir.mkdirs(); }
         }
         for (int i = 0; i < 2; i++) { File f = kept(i); if (f != null && f.exists()) return; }
-        load(ctx, (ok) -> {});
+        load(ctx, true, (ok) -> {});
     }
     // true once lists are in memory, from the kept copy if none were yet.
     // A first load still under way (nothing kept before it): false, so the caller waits for it (its files are being

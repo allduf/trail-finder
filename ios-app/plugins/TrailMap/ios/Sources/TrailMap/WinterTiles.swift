@@ -36,6 +36,7 @@ final class WinterTiles: NSObject {
     private var sharpR2: Set<Int> = []         // sharpened squares on photos.trailfinderapp.ca (R2)
     private var loaded = false
     private var waiting: [(Bool) -> Void] = []
+    private var starting = false   // the load under way is loadFirst's
 
     private var stale = false                  // the lists came from the copy kept for no signal: fetched again next load
     var ready: Bool { lock.lock(); defer { lock.unlock() }; return loaded }
@@ -171,21 +172,26 @@ final class WinterTiles: NSObject {
     }
 
     // done(true) once the lists are in (on the main thread); done(false) when they couldn't come (offline).
-    func load(_ done: @escaping (Bool) -> Void) {
+    // atStart: loadFirst's own load. It gives up on a list after 5 s and counts only with all five in; whoever joined it
+    // meanwhile (a map opening) then gets a load of its own, on the connection of that moment.
+    func load(atStart: Bool = false, _ done: @escaping (Bool) -> Void) {
+        if !atStart { install() }
         lock.lock()
         if loaded && !stale { lock.unlock(); DispatchQueue.main.async { done(true) }; return }
-        waiting.append(done)
-        let first = waiting.count == 1
+        let first = waiting.isEmpty
+        if first { starting = atStart }
+        if !first && starting {
+            waiting.append({ [weak self] (ok: Bool) in if ok { done(true) } else { self?.load(done) } })
+        } else { waiting.append(done) }
         lock.unlock()
         if !first { return }
-        install()
         var got = [[[Int]]?](repeating: nil, count: Self.lists.count)
         var kept = false
         let gotLock = NSLock(), group = DispatchGroup()
         for (i, s) in Self.lists.enumerated() {
             guard let u = URL(string: s) else { continue }
             group.enter()
-            URLSession.shared.dataTask(with: u) { data, resp, _ in
+            URLSession.shared.dataTask(with: URLRequest(url: u, timeoutInterval: atStart ? 5 : 60)) { data, resp, _ in
                 var list: [[Int]]?
                 if let data = data, (resp as? HTTPURLResponse)?.statusCode == 200 {
                     list = (try? JSONSerialization.jsonObject(with: data)) as? [[Int]]
@@ -203,12 +209,13 @@ final class WinterTiles: NSObject {
         }
         group.notify(queue: .main) {
             // The two photo lists are needed; a missing sharpened list only leaves those photos out.
-            let ok = got[0] != nil || got[1] != nil
+            let ok = atStart ? !got.contains { $0 == nil } : got[0] != nil || got[1] != nil
             self.lock.lock()
             let wasKept = self.loaded && self.stale
             let moved = ok && self.apply(got, stale: kept) && wasKept
             let calls = self.waiting
             self.waiting = []
+            self.starting = false
             self.lock.unlock()
             calls.forEach { $0(ok) }
             if moved { NotificationCenter.default.post(name: Self.changed, object: nil) }
@@ -264,7 +271,7 @@ final class WinterTiles: NSObject {
     // The map's own loadQuick then joins this load. Offline, or failed: asked again when the map opens.
     func loadFirst() {
         if [0, 1].contains(where: { i in Self.kept(i).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }) { return }
-        load { _ in }
+        load(atStart: true) { _ in }
     }
     // true once lists are in memory, from the kept copy if none were yet.
     // A first load still under way (nothing kept before it): false, so the caller waits for it (its files are being

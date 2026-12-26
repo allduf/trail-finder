@@ -48,7 +48,7 @@ public class TrailMapPlugin extends Plugin {
                 android.content.Context ctx = getContext().getApplicationContext();
                 org.maplibre.android.MapLibre.getInstance(ctx);
                 MapMemory.setUp(ctx);
-                WinterTiles.shared.loadFirst(ctx);   // Winter's lists: a phone without them yet
+                new Thread(() -> WinterTiles.shared.loadFirst(ctx)).start();   // Winter's lists: a phone without them yet
             } catch (Throwable ignored) {}   // the first map does it then
         });
     }

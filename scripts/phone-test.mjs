@@ -5310,9 +5310,10 @@ async function winterListsQuickCheck() {
     if (/WinterTiles\.shared\.load\(/.test(s) || /WinterTiles\.shared\.load \{/.test(s)) problems.push(`${n}: the map screen waits for fresh Winter lists (load) instead of loadQuick`);
     if (!/WinterTiles\.shared\.loadQuick/.test(s)) problems.push(`${n}: the map screen doesn't use loadQuick`);
     // A new phone's first Skiing map took 2.5 s, 0.6 s of it waiting for these lists (Real iPhone test 2026-12-26): with
-    // nothing kept, they are asked for as the app starts. The start itself waits for nothing (after the map store, a turn later).
+    // nothing kept, they are asked for as the app starts. The start itself waits for nothing (after the map store, a turn later),
+    // and a map that joined a start-up load that failed gets one of its own (it would open Skiing on Satellite).
     const start = (await readFile(join(root, dir, n === "iPhone" ? "TrailMapPlugin.swift" : "TrailMapPlugin.java"), "utf8")).match(/(?:func|void) load\(\)[\s\S]*?\n    \}\n/) || [""];
-    if (!/MapMemory\.setUp\([\s\S]*WinterTiles\.shared\.loadFirst\(/.test(start[0]) || !/(?:func|void) loadFirst\([\s\S]*?ile[Ee]xists[\s\S]*?load|void loadFirst\([\s\S]*?exists\(\)[\s\S]*?load\(/.test(w)) problems.push(`${n}: a phone with no Winter lists yet must ask for them as the app starts (loadFirst)`);
+    if (!/MapMemory\.setUp\([\s\S]*WinterTiles\.shared\.loadFirst\(/.test(start[0]) || !/!first && starting\b/.test(w) || !/(?:func|void) loadFirst\([\s\S]*?ile[Ee]xists[\s\S]*?load|void loadFirst\([\s\S]*?exists\(\)[\s\S]*?load\(/.test(w)) problems.push(`${n}: a phone with no Winter lists yet must ask for them as the app starts (loadFirst)`);
   }
   // Saving a map for no signal keeps waiting for fresh lists (the kept copy may lack newer squares).
   for (const [n, f, dir] of [["iPhone", "NativeOffline.swift", APP_DIRS.ios], ["Android", "OfflinePacks.java", APP_DIRS.android]]) {
