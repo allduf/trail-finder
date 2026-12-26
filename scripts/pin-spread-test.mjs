@@ -15,6 +15,8 @@
 //     Moto/Fishing pictures use too), so it reads on snow and on dark forest (alex 2026-12-13, native 3D Satellite);
 //  3c. under native 3D two pins side by side get more room (the native map shows them up to 1.4x closer and hid one:
 //     alex's recording 2026-12-13, the club's pin went as he zoomed in at Brandywine);
+//  3d. a count pin with a red closure pin in it wears the closure's red sign, and one without has none (2026-12-26, alex "Yes, add the red mark": Shannon Falls Park's
+//     closure was a plain "3" at Squamish in every sport). Native 3D's picture of it: phone-test.mjs nativeChipCheck;
 //  4. the real Brandywine club pin (Skiing, Snowmobile view): a tap brings the sheet up with the club's card in view.
 
 // In the page: stand-in pins around the map's centre; returns what the pins look like after pin-spread.js ran.
@@ -79,8 +81,30 @@ export async function pinSpreadProbe() {
   out.htmlRing = pinEl ? getComputedStyle(pinEl).boxShadow : "";
   const cv = window.tfPinCanvas("sled", "#c2255c", 28, 1), cg = cv && cv.getContext("2d");
   if (cg) { const d = cg.getImageData(4, Math.round(cv.height / 2), 1, 1).data; out.canvasRing = { a: d[3], dark: Math.max(d[0], d[1], d[2]) }; }
+  // A red closure pin (closures.js) in a group: the mark, and native 3D's picture of it.
+  map.setZoom(z0, { animate: false });
+  const shutAt = at(-90, -20), closed = L.marker(shutAt, { title: "Closed park", icon: L.divIcon({ className: "", html: window.tfPin(window.tfLine("⚠", 16), { c: "#e5484d", size: "sm", cls: "cl-pin bad" }), iconSize: [28, 28], iconAnchor: [14, 14] }) });
+  closed.on("click", () => {}); lay.addLayer(closed); dot(shutAt, "C1"); dot(shutAt, "C2");
+  PS.run(); await wait(120);
+  const groupOf = (q) => { let g = null; map.eachLayer((l) => { const b = l.options && l.options.tfGroupPin && l.options.tfGroup; if (b && q.lat >= b[0] - 1e-4 && q.lat <= b[2] + 1e-4 && q.lng >= b[1] - 1e-4 && q.lng <= b[3] + 1e-4) g = l; }); return g; };
+  const gs = groupOf(shutAt), g0 = groupOf(three[0].getLatLng()), mark = gs && gs._icon.querySelector(".tf-shut");
+  out.shut = { hidden: PS.hidden(closed), text: gs ? label(gs) : "", mark: mark ? { bg: getComputedStyle(mark).backgroundColor, sign: !!mark.querySelector("svg"), w: mark.offsetWidth } : null, title: gs ? gs.options.title : "",
+    plain: g0 ? !!g0._icon.querySelector(".tf-shut") : null };
   lay.remove(); PS.run();
   return out;
+}
+
+// On the website's 3D map: a red closure pin and two others on one spot are a count pin with the red mark (alex 2026-12-26).
+// Returns a problem, or "".
+export async function pinShut3dProbe() {
+  const L = window.L, map = window.tfLeaflet, lay = L.layerGroup().addTo(map), at = map.getCenter();
+  const pin = (icon, o, title) => { const m = L.marker(at, { title, icon: L.divIcon({ className: "", html: window.tfPin(window.tfLine(icon, 16), { size: "sm", ...o }), iconSize: [28, 28], iconAnchor: [14, 14] }) }); m.on("click", () => {}); lay.addLayer(m); };
+  pin("⚠", { c: "#e5484d", cls: "cl-pin bad" }, "Closed park"); pin("⚠", { c: "#f5a524" }, "P1"); pin("⚠", { c: "#f5a524" }, "P2");
+  const seen = () => !!document.querySelector("#map3d .maplibregl-marker .tf-pin-group > .tf-shut");
+  for (let i = 0; i < 100 && !seen(); i++) await new Promise((r) => setTimeout(r, 100));
+  const ok = seen(), groups = [...document.querySelectorAll("#map3d .tf-pin-group")].map((e) => e.textContent.trim()).join(", ");
+  lay.remove();
+  return ok ? "" : `on the website's 3D map a closed park inside a count pin has no red mark (count pins there: ${groups || "none"})`;
 }
 
 // The problems in a probe's answer.
@@ -103,5 +127,12 @@ export function pinSpreadProblems(r) {
   if (!/rgba\(0, 0, 0, 0\.[4-9]\d*\) 0px 0px 0px 1\.5px/.test(r.htmlRing || "")) p.push(`an html pin has no dark ring round its white edge (box-shadow: ${r.htmlRing || "none"})`);
   if (!r.canvasRing || r.canvasRing.a < 120 || r.canvasRing.dark > 60) p.push(`a canvas pin has no dark ring round its white edge (${JSON.stringify(r.canvasRing || null)})`);
   if (!(r.nativeDx >= 28 * 1.4)) p.push(`under native 3D two pins side by side are ${Math.round(r.nativeDx)} px apart (the native map shows them up to 1.4x closer: ${Math.round(28 * 1.4)} px at least)`);
+  const s = r.shut || {};
+  if (!s.hidden || !s.mark) p.push(`a closed park inside a count pin has no red mark on it (${JSON.stringify(s)})`);
+  else {
+    if (s.mark.bg !== "rgb(229, 72, 77)" || !s.mark.sign || s.mark.w < 16) p.push(`the closure mark isn't the closure pin's red sign: ${JSON.stringify(s.mark)}`);
+    if (!/closure notice|avis de fermeture/.test(s.title)) p.push(`the count pin's name doesn't say there is a closure: "${s.title}"`);
+  }
+  if (s.plain !== false) p.push(s.plain == null ? "the three pins with no closure weren't one count pin again" : "a count pin with no closure in it has the closure mark");
   return p;
 }

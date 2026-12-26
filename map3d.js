@@ -4668,8 +4668,8 @@
       }
       // The groups' pins.
       shown.forEach(({ g, sig: key }, k) => {
-        const mk = groupPin(k), el = mk.getElement(), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n) : String(g.n);
-        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfLang && window.tfLang.t ? window.tfLang.t(`${g.n} places close together`) : `${g.n} places close together`; }
+        const mk = groupPin(k), el = mk.getElement(), shut = !!window.tfPinShut && g.members.some((i) => window.tfPinShut(items[i].el)), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n, shut) : String(g.n);
+        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfPinGroupName ? window.tfPinGroupName(g.n, shut) : `${g.n} places close together`; }
         // Placed at one member's own spot, moved over by pixels: unproject would read the ground back from the
         // graphics card (on phones, and on computers wherever cpuGround finds no ground), 4 times a second while moving.
         const m0 = items[g.members[0]], mm = m0 && (m0.l || (m0.ext ? m0.q : m0.el.tfMk));
