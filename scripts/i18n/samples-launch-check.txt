@@ -22,5 +22,5 @@ Whistler Village Gondola Lower: Closed ||| Whistler Village Gondola Lower : Hors
 Chairlift: Open, 5 min wait ||| Télésiège : En service, 5 min d'attente
 # Skiing bug hunt 2026-12-18: the closure box read "1er nov. au 30 avr. every year.", heights "1,330 m" (a decimal in French).
 Nov 1 to Apr 30 every year. ||| du 1er novembre au 30 avril, chaque année.
-Freezing level now about 1,330 m, up to 1,800 m in the next day. ||| Isotherme 0 °C vers 1 330 m en ce moment, jusqu'à 1 800 m d'ici demain.
+Freezing level now about 1,330 m, up to 1,800 m in the next day. ||| Niveau de gel vers 1 330 m en ce moment, jusqu'à 1 800 m d'ici demain.
 Avalanche weather at 1,330 m ||| Météo avalanche à 1 330 m

@@ -1,1 +1,1 @@
-In the phone apps' 3D map, pins and resort names no longer sit on top of each other when the map is tilted or turned. ||| Sur la carte 3D des applis, les repères et les noms de stations ne se chevauchent plus quand la carte est inclinée ou tournée.
+In the phone apps' 3D map, pins and resort names no longer sit on top of each other when the map is tilted or turned. ||| Sur la carte 3D des applis, les épingles et les noms de stations ne se chevauchent plus quand la carte est inclinée ou tournée.
