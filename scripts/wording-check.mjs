@@ -45,6 +45,8 @@ const BAD = [
   [/\bclean air\b/i, "promises clean air"],
   [/\b(good to go|all clear|no risk|risk-free|nothing to worry)\b/i, "an all-clear"],
   [/\bstill rideable\b/i, "riding advice on conditions"],
+  // Trip cards said "tap a cabin (the brown dots)" after every map point became a pin (deep phone test, 2026-12-25).
+  [/\b(brown|purple|orange|blue|green|red|teal|yellow)( and \w+)? dots?\b/i, "calls a map pin a dot"],
   // "Don't go alone" / "never go alone" on ski area and slackcountry cards (Skiing bug hunt 2026-12-17, N9).
   [/\b(one at a time|don't stop|regroup (here|at|point)|spread out|(move|cross|go|ski|travel) (quickly|fast)|avoid stopping|don't linger|(never|don't|do not) go alone)\b/i, "travel advice on a route (no-route-advice rule)"],
   [/\b(always|definitely|certainly) (open|safe|dry|passable|rideable|allowed|legal)\b/i, "promises access or conditions"],

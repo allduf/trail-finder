@@ -1636,7 +1636,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const h = `<h4 class="sk-group"><span>${esc(x.g)}</span>${x.tut ? `<span data-tut-ids="${x.tut}" data-tut-small></span>` : ""}</h4>`;
     if (x.tiles) return `${h}<div class="sk-tilegrid">${slot}${rows}</div><div class="sk-palrow" id="skPalRow" hidden></div><p class="sk-note" id="skQuietNote" hidden>While a ground colour such as Avalanche risk is on, the other Skiing layers are off so the map stays fast. They come back when you turn it off.</p>`;
     return `${h}${x.slotAfter ? "" : slot}${rows}${x.slotAfter ? slot : ""}`;
-  }).join("") + `<p class="sk-note">What the lines and dots mean: tap Key on the map.</p>`;
+  }).join("") + `<p class="sk-note">What the lines and pins mean: tap Key on the map.</p>`;
   const lmStyle = document.querySelector("#layersMenu .lm-style");
   if (lmStyle) lmStyle.after(lm); else if (avyBtn) avyBtn.before(lm);
   // Puts another file's switch in a group, drawn as a row like the others: icon (a symbol on a colour), label, switch.
@@ -1672,8 +1672,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const swIcon = (k) => {
     const t = TYPES[k];
     const st = t ? `border:3px ${t.dashArray ? "dashed" : "solid"} ${t.color}` : SW_ICON[k] || "";
-    // Snowmobile clubs: the same sled pin as on the map (2026-12-13).
-    if (k === "club" && window.tfPin) return `<span class="sk-lic" aria-hidden="true">${window.tfPin("sled", { c: CLUB.color, size: "sm" })}</span>`;
+    // Huts and snowmobile clubs: their map pin's drawing on its colour, the size of every other row's icon (phone test
+    // 2026-12-25: huts still had the old brown dot, and the full-size sled pin sat out of line with the rows).
+    const pic = { hut: ["hut", HUT.color], club: ["sled", CLUB.color] }[k], ln = pic && window.tfLineName && window.tfLineName(pic[0], 15);
+    if (ln) return `<span class="sk-lic" style="background:${pic[1]}" aria-hidden="true">${ln}</span>`;
     return `<span class="sk-lic" style="${st}" aria-hidden="true">${SW_SYM[k] || ""}</span>`;
   };
   const SW_TITLE = {
@@ -1726,7 +1728,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const skiKey = L.control({ position: "bottomleft" });   // "Key", bottom left, like every sport
   skiKey.onAdd = () => {
     const el = L.DomUtil.create("details", "legend sk-key");
-    el.innerHTML = `<summary><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z M2 13l10 5 10-5 M2 17.5l10 5 10-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Key</summary><ul id="skKeyList"></ul><p class="lg-note">Tap any line, dot or pin on the map to see what it is.</p>`;
+    el.innerHTML = `<summary><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z M2 13l10 5 10-5 M2 17.5l10 5 10-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Key</summary><ul id="skKeyList"></ul><p class="lg-note">Tap any line or pin on the map to see what it is.</p>`;
     L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el);
     return el;
   };
@@ -1745,7 +1747,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       + (shown.has("mine") ? line(MINE) : "")
       + (pinLayer.getLayers().length ? `<li><span class="sk-kic"><span class="sk-kdot" style="background:#2f9e44"></span><span class="sk-kdot" style="background:#e03131;margin-left:3px"></span></span>Start and top of the tour you opened</li>` : "")
       + (window.tfSkiKeyExtra || []).map((f) => { try { return f() || ""; } catch { return ""; } }).join("")   // other files' layers (lifts.js)
-      || `<li>No ski layers on. Turn some on with the buttons in the panel.</li>`;
+      || `<li>No ski layers on. Turn some on in Layers.</li>`;
   }
   renderSkiKey();
   window.tfSkiKeyRender = renderSkiKey;
@@ -6740,6 +6742,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
             slFill(k);
             p.done.forEach((d) => d());
           });
+          barsSoon();   // the key says when it was read
           snowSave();
         })
         .catch(() => {
@@ -6787,6 +6790,19 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // A tile doesn't wait longer than SNOW_WAIT_MS (one Open-Meteo answer): a waiting tile holds one of the map's
   // download places, which the Winter photos need too. It waited 3 s before, and the ground filled in slower after
   // each move (alex's recording, 2026-10-29); it now draws the coarse grid or the points around meanwhile.
+  // When the points painted on screen were read: the oldest of them, 0 with none yet.
+  function snowReadAt() {
+    const st = snowStep(map.getZoom()), b = map.getBounds().pad(0.05), now = Date.now();
+    let fine = 0, any = 0;   // (3D can paint another step than the flat map's zoom asks for)
+    for (const [k, v] of snowGrid) {
+      if (v.err || now - v.at >= SNOW_KEEP_MS) continue;
+      const [s, i, j] = k.split("|").map(Number);
+      if (!b.contains([i * s, j * s])) continue;
+      if (!any || v.at < any) any = v.at;
+      if (s === st && (!fine || v.at < fine)) fine = v.at;
+    }
+    return fine || any;
+  }
   let snowAgain = 0;
   const snowRedraw = () => { if (!snowAgain) snowAgain = setTimeout(() => { snowAgain = 0; snowVer++; snowLayersRedraw(); }, 700); };
   // Snow (cm) and rain (mm) at every 100 m of height from 0 to 5,000 m at one grid point, over a span of its hours,
@@ -6959,6 +6975,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const day = d.date && d.date === fcDay(f) ? "Today" : d.label || d.date || "";
     return `<span class="bt" data-avy-src><span>${esc(example ? "Example, not a real forecast" : cap(avyOwner(f, c.lat, c.lng)))}</span>${day ? ` · <span>${esc(day)}</span>` : ""}${f.issued && !example ? ` · <span>issued</span> <span>${esc(issuedAt(f.issued))}</span>` : ""}</span>`;
   }
+  let barsHtml = "", barsT = 0;
+  const SNOW_KEYS = ["fresh", "snowfc1", "snowfc2", "snowfc"];
+  const barsSoon = () => { if (!barsT) barsT = setTimeout(() => { barsT = 0; renderBars(); }, 300); };
   function renderBars() {
     const el = $("skBars");
     if (!el) return;
@@ -6975,7 +6994,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const imp = IMP(), inch = (v, per) => { const x = v / per; return String(x >= 10 ? Math.round(x) : Math.round(x * 10) / 10 || Math.round(x * 100) / 100); };
       const cm = SNOW_CM.map(([v, c], i) => [c, (imp ? inch(v, 2.54) : String(v)) + (i === SNOW_CM.length - 1 ? "+" : "")]);
       const mm = [[LOW, imp ? `<${inch(1, 25.4)}` : "<1"], [MIX, "mix"], ...RAIN_MM.map(([v, c], i) => [c, (imp ? inch(v, 25.4) : String(v)) + (i === RAIN_MM.length - 1 ? "+" : "")])];
-      const src = `<span class="bt">${window.tfWx && window.tfWx.withModels ? "Estimate: middle of 3 models" : "Estimate: one model"} <span style="white-space:nowrap">(Open-Meteo)</span></span></button>`;
+      // When the painted forecast was read (rule: every condition says its source and how old it is; phone test 2026-12-25).
+      const readAt = SNOW_KEYS.some((k) => shown.has(k)) ? snowReadAt() : 0;
+      const src = `<span class="bt">${window.tfWx && window.tfWx.withModels ? "Estimate: middle of 3 models" : "Estimate: one model"} <span style="white-space:nowrap">(Open-Meteo)</span></span>${readAt ? `<span class="bt" data-snow-read><span>Weather read</span> <span>${esc(issuedAt(readAt))}</span></span>` : ""}</button>`;
       // Why This spot's Snow box can differ from the colours (alex's pick 2026-12-18, N15: moved here from This spot), once.
       // Only from zoom 9, where the snow tiles' points are 0.1° apart (snowStep); zoomed out they are far coarser.
       let blend = map.getZoom() < 9 ? "" : `<span class="bt">The map blends forecast points ${imp ? "4 to 7 mi" : "7 to 11 km"} apart; This spot shows the forecast for the spot itself.</span>`;
@@ -6985,11 +7006,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (shown.has("snowfc2")) snowBars("Snow forecast, next 2 days (cm)", "Rain instead, next 2 days (mm)");
       if (shown.has("snowfc")) snowBars("Snow forecast, next 3 days (cm)", "Rain instead, next 3 days (mm)");
     }
-    el.innerHTML = out.join("");
+    const html = out.join("");
+    if (html !== barsHtml) { barsHtml = html; el.innerHTML = html; }   // (native 3D watches it: only real changes)
     el.hidden = !out.length;
   }
   map.on("zoomend", () => { if (sport === "ski") renderBars(); });
-  map.on("moveend", () => { if (sport === "ski" && avyOn) renderBars(); });   // the avalanche key names the middle area's day
+  map.on("moveend", () => { if (sport === "ski" && (avyOn || SNOW_KEYS.some((k) => shown.has(k)))) renderBars(); });   // the avalanche key names the middle area's day
 
   // The slope colours choice, in the Layers menu under the tiles while Slope angle is on.
   function renderPalRow() {

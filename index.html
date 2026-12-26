@@ -6400,8 +6400,8 @@ out body;`;
       });
       const ol = d.querySelector("ol");
       if (!items.length) ol.innerHTML = ridden
-        ? `<li class="muted">Empty. Open a trail and tap + Ridden to add it here. Trails you ride with Ride › Start riding, or in rides you import, show up here on their own.</li>`
-        : `<li class="muted">Empty. Open a trail and tap ${x.id === TO_RIDE ? "☆ To ride" : "📁 Save"} to add it here.</li>`;
+        ? `<li class="muted">Open a trail and tap + Ridden to add it here. Trails you ride with Ride › Start riding, or in rides you import, show up here on their own.</li>`
+        : `<li class="muted">Open a trail and tap ${x.id === TO_RIDE ? "☆ To ride" : "📁 Save"} to add it here.</li>`;
       const lay = x.id === TO_RIDE ? toRide : ridden ? riddenMap : null;
       if (lay && items.length) {
         const mb = document.createElement("button");
