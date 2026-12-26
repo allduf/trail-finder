@@ -105,7 +105,7 @@ earliest of its segments ||| le plus ancien de ses tronçons
 The tags, history and links are for its main segment. All segments: ||| Les étiquettes, l'historique et les liens sont ceux de son tronçon principal. Tous les tronçons :
 Backcountry ski areas across Canada ||| Secteurs de ski hors-piste partout au Canada
 Done planning ||| Planification terminée
-Or start from a cabin: tap one (the brown dots) on the map, then ||| Ou partez d'un refuge : touchez-en un (les points bruns) sur la carte, puis
+Or start from a cabin: tap one (the brown pins) on the map, then ||| Ou partez d'un refuge : touchez-en un (les épingles brunes) sur la carte, puis
 , or pick one near you: ||| , ou choisissez-en un près de vous :
 Tap to change the layers ||| Touchez pour changer les couches
 Named off-piste lines: chutes, couloirs, faces, glades. Not the groomed runs ||| Lignes hors-piste nommées : couloirs, faces, sous-bois. Pas les pistes damées

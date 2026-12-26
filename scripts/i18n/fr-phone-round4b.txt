@@ -456,7 +456,7 @@ Rain instead, last 24 h (mm) ||| Pluie plutôt, dernières 24 h (mm)
 Ski heatmap: OpenStreetMap public GPS traces ||| Carte de chaleur ski : traces GPS publiques d'OpenStreetMap
 Make this tour ||| Faire cette sortie
 Start and top of the tour you opened ||| Départ et sommet de la sortie ouverte
-No ski layers on. Turn some on with the buttons in the panel. ||| Aucune couche de ski activée. Activez-en avec les boutons du panneau.
+No ski layers on. Turn some on in Layers. ||| Aucune couche de ski activée. Activez-en dans Couches.
 A region, range, mountain or town: the map goes there ||| Une région, une chaîne, une montagne ou une ville : la carte s'y rend
 Loading riders' reports… ||| Chargement des rapports des usagers…
 EXAMPLE, not a real forecast. ||| EXEMPLE, pas une vraie prévision.
