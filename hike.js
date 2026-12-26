@@ -1841,7 +1841,7 @@ out center tags qt;`;
       <h4>Closures and warnings</h4>${warnHtml}
       <div class="hk-row">
         ${season && !season.part ? "" : `<button type="button" class="hk-pill go" data-hk="start">${svg(IC.play, 16)}Start hike</button>`}
-        <a class="hk-pill" href="${dirUrl(start)}" target="_blank" rel="noopener">${svg(IC.car, 16)}Drive to the start</a>
+        <a class="hk-pill" href="${dirUrl(start)}&dirflg=d" target="_blank" rel="noopener">${svg(IC.car, 16)}Drive to the start</a>
         <button type="button" class="hk-pill" data-hk="zoom">${svg(IC.zoom, 16)}Show all of it</button>
         ${web ? `<a class="hk-pill" href="${esc(web)}" target="_blank" rel="noopener">Website</a>` : ""}
       </div>

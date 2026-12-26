@@ -11948,6 +11948,9 @@ for (const dev of DEVICES) {
     // Feature review of the shared features (2026-12-25): its steps live in scripts/review1225/check.mjs.
     await import("./review1225/check.mjs").then((m) => m.review1225Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "review", step: "Feature review", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Directions in every sport, hours at a spot, height difference, recent searches (alex 2026-12-25).
+    await import("./upgrades1225/check.mjs").then((m) => m.upgrades1225Check({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "upgrades", step: "Directions, hours, height, recent searches", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Zoomed-out satellite brightness and slow province photos (2026-12-22): scripts/photo-far/check.mjs.
     await import("./photo-far/check.mjs").then((m) => m.photoFarCheck({ phone, step, SITE, SPORTS, root }))
       .catch((e) => results.push({ sport: "app", step: "Zoomed-out satellite", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));

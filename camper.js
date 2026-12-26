@@ -194,8 +194,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
       ${k.what ? `<p>${esc(k.what)}</p>` : ""}
       ${rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` : ""}
       <div class="cv-acts">
-        <a class="go" href="https://www.google.com/maps/dir/?api=1&destination=${ll}" target="_blank" rel="noopener">Drive here (Google Maps)</a>
-        <a href="https://maps.apple.com/?daddr=${ll}" target="_blank" rel="noopener">Apple Maps</a>
+        <a class="go" href="https://www.google.com/maps/dir/?api=1&destination=${ll}" target="_blank" rel="noopener">Directions</a>
         ${t.website ? `<a href="${esc(t.website)}" target="_blank" rel="noopener">Website ↗</a>` : ""}
         ${window.tfJapanese ? `<a href="#" data-jp="1">🗣 Japanese help</a>` : ""}
         ${t["name:ja"] || /[\u3040-\u30ff\u4e00-\u9fff]/.test(p.n || "") ? `<a href="${window.tfJapanese ? window.tfJapanese.url(t["name:ja"] || p.n) : "#"}" target="_blank" rel="noopener">Translate the name ↗</a>` : ""}

@@ -4,6 +4,7 @@
 // adds this under its own facts:
 //  - The weather at the point for 3 days: high, low, rain or snow, wind, from 3 forecast models checked against each
 //    other (wxcheck.js: Environment Canada GEM, ECMWF, NOAA GFS, the middle value), at the point's own height.
+//  - The next 24 hours, hour by hour, once that row is opened.
 //  - Sunrise and sunset there (the same call).
 //  - In BC: a BC Wildfire Service fire ban or area restriction that covers the point, and wildfires still burning
 //    within 30 km (DataBC, the open data behind BC Wildfire Service's map).
@@ -47,6 +48,10 @@
 .pi .pi-box a { color: inherit; }
 .pi .pi-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .pi .pi-tags li { font-size: .74rem; border: 1px solid var(--line, #dfe5e1); border-radius: 999px; padding: 2px 8px; }
+.pi .pi-hrs { list-style: none; margin: 8px 0 0; padding: 0 0 6px; display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.pi .pi-hrs li { flex: 0 0 82px; box-sizing: border-box; border: 1px solid var(--line, #dfe5e1); border-radius: 10px; padding: 6px 7px; display: flex; flex-direction: column; gap: 1px; font-size: .78rem; line-height: 1.3; }
+.pi .pi-hrs .t { font-size: .95rem; font-weight: 700; }
+.pi .pi-hrs small { color: var(--muted, #5c6862); font-size: .72rem; overflow-wrap: anywhere; }
 .pi details { border-top: 1px solid var(--line, #dfe5e1); padding-top: 5px; }
 .pi details summary { cursor: pointer; font-weight: 700; font-size: .8rem; }
 .pi details p { font-size: .8rem; line-height: 1.4; margin: 6px 0 0; white-space: pre-line; }
@@ -70,12 +75,14 @@
   };
 
   // ---------- weather and sun at the point ----------
+  const DAYS = { forecast_days: "3", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,sunrise,sunset" };
+  const HOURS = { forecast_days: "2", hourly: "weather_code,temperature_2m,precipitation,snowfall,wind_speed_10m" };
   const wxCache = new Map();   // "lat,lon,ele" -> { at, p }
-  function weather(lat, lon, ele) {
-    const key = `${lat.toFixed(3)},${lon.toFixed(3)},${ele == null ? "" : Math.round(ele)}`, hit = wxCache.get(key);
+  const weather = (lat, lon, ele) => ask(lat, lon, ele, DAYS);
+  function ask(lat, lon, ele, what) {
+    const key = `${lat.toFixed(3)},${lon.toFixed(3)},${ele == null ? "" : Math.round(ele)}${what === HOURS ? ",h" : ""}`, hit = wxCache.get(key);
     if (hit && Date.now() - hit.at < 30 * 60000) return hit.p;
-    const q = new URLSearchParams({ latitude: lat.toFixed(4), longitude: lon.toFixed(4), timezone: "auto", forecast_days: "3",
-      daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,sunrise,sunset" });
+    const q = new URLSearchParams({ latitude: lat.toFixed(4), longitude: lon.toFixed(4), timezone: "auto", ...what });
     if (ele != null && isFinite(ele)) q.set("elevation", String(Math.round(ele)));
     const url = `https://api.open-meteo.com/v1/forecast?${q}`;
     const p = (window.tfWx ? window.tfWx.getChecked(url, 15000, { saved: true }) : getJ(url)).then((w) => { if (w && w.check && w.check.saved) wxCache.delete(key); return w; }, (e) => { wxCache.delete(key); throw e; });
@@ -102,8 +109,43 @@
     const sunOn = (a) => !!(a && a[0] && String(a[0]).slice(0, 10) === String(d.time[0]).slice(0, 10));
     const sun = sunOn(d.sunrise) && sunOn(d.sunset) ? `<p class="pi-sun"><span>${SUNUP}Sunrise ${esc(hhmm(d.sunrise[0]))}</span><span>${SUNDN}Sunset ${esc(hhmm(d.sunset[0]))}</span></p>` : "";
     const at = opts.ele != null && isFinite(opts.ele) ? ` at about ${Math.round(opts.ele).toLocaleString()} m above sea level` : "";
-    return `<h4>Weather here</h4><ul class="pi-days">${days}</ul>${sun}
+    return `<h4>Weather here</h4><ul class="pi-days">${days}</ul>${sun}${opts.hours ? `<details class="pi-hours"><summary>Hour by hour</summary><div></div></details>` : ""}
       <p class="pi-note">High / low, forecast for this point${at}, from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, local time. An estimate: conditions can be different on the ground.</p>${window.tfWx ? window.tfWx.noteHtml(w, { cls: "pi-note" }) : ""}`;
+  }
+
+  // The next 24 hours (alex 2026-12-25, "All four"), asked for only once the row is opened: the card stays as quick as
+  // before. The hours are the place's own, from the hour it is now.
+  function hoursHtml(w) {
+    const h = w && w.hourly;
+    if (!h || !Array.isArray(h.time)) return "";
+    const now = new Date(Date.now() + (w.utc_offset_seconds || 0) * 1000).toISOString().slice(0, 13), from = h.time.findIndex((t) => String(t).slice(0, 13) >= now);
+    if (from < 0) return "";
+    const v = (k, i) => (h[k] ? h[k][i] : null);
+    const rows = h.time.slice(from, from + 24).map((t, n) => {
+      const i = from + n, temp = v("temperature_2m", i), mm = v("precipitation", i), cm = v("snowfall", i), wind = v("wind_speed_10m", i), hr = +String(t).slice(11, 13);
+      if (temp == null) return "";
+      // On a snow hour with too little snow to count, the water is named as rain or snow, as on the days above.
+      const code = v("weather_code", i), snowy = (code >= 71 && code <= 77) || code === 85 || code === 86;
+      const wet = cm >= 0.1 ? `${Math.round(cm * 10) / 10} cm snow` : mm >= 0.1 ? `${Math.round(mm * 10) / 10} mm rain${snowy ? " or snow (as water)" : ""}` : "";
+      const time = `${hr % 12 || 12} ${hr < 12 ? "a.m." : "p.m."}`;
+      return `<li><b>${n && !hr ? `${DAY[new Date(t.slice(0, 10) + "T12:00:00Z").getUTCDay()]} ${time}` : time}</b><span class="t">${Math.round(temp)}°</span><small>${esc(WX[code] || "")}</small>${wet ? `<small>${wet}</small>` : ""}${wind != null ? `<small>Wind ${Math.round(wind)} km/h</small>` : ""}</li>`;
+    }).join("");
+    return rows ? `<ul class="pi-hrs" tabindex="0" aria-label="Next 24 hours">${rows}</ul>` : "";
+  }
+  function wireHours(part, lat, lon, ele, ok) {
+    const d = part.querySelector(".pi-hours"), body = d && d.querySelector("div");
+    if (!d) return;
+    const load = () => {
+      body.innerHTML = `<p class="pi-note">Looking up the hours…</p>`;
+      ask(lat, lon, ele, HOURS).then((w) => {
+        if (!ok() || !d.isConnected) return;
+        // The models, and the days they disagree on, are under the three days: here only a kept forecast's own time.
+        const html = hoursHtml(w);
+        body.innerHTML = html ? html + (window.tfWx && window.tfWx.savedHtml ? window.tfWx.savedHtml(w, "pi-note") : "") : `<p class="pi-note">No hours in the forecast right now.</p>`;
+        if (window.tfWx && window.tfWx.whenLate) window.tfWx.whenLate(w, () => { if (d.isConnected && d.open) load(); });
+      }, () => { if (ok() && d.isConnected) body.innerHTML = `<p class="pi-note">Couldn't get the hours right now (no signal or the weather service is busy).</p>`; });
+    };
+    d.addEventListener("toggle", () => { if (d.open) load(); });
   }
 
   // ---------- BC fire bans and wildfires near the point ----------
@@ -199,7 +241,10 @@
       // Open-Meteo corrects for the ground's height at the point itself (its 90 m terrain), so the card doesn't wait
       // for a height of its own.
       const showWx = () => weather(lat, lon, opts.ele).then((w) => {
-        if (ok()) part("wx").innerHTML = weatherHtml(w, { ele: opts.ele != null ? opts.ele : w.check && w.check.saved && w.check.saved.km >= 1 ? null : w.elevation }) || "";
+        // Drawn again with a newer forecast: the hours stay open if they were.
+        const was = part("wx") && part("wx").querySelector(".pi-hours[open]");
+        if (ok()) part("wx").innerHTML = weatherHtml(w, { hours: true, ele: opts.ele != null ? opts.ele : w.check && w.check.saved && w.check.saved.km >= 1 ? null : w.elevation }) || "";
+        if (ok()) { wireHours(part("wx"), lat, lon, opts.ele, ok); const h = was && part("wx").querySelector(".pi-hours"); if (h) h.open = true; }
         if (window.tfWx && window.tfWx.whenLate) window.tfWx.whenLate(w, () => { if (ok()) showWx().catch(() => {}); });
       });
       jobs.push(showWx()
