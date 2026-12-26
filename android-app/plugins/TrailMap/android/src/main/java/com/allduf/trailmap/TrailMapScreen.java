@@ -468,13 +468,14 @@ final class TrailMapScreen extends FrameLayout {
     private int ground = 0;
     boolean groundIn() { return ground >= 4 && framesDrawn > 0 && styleOk(); }   // (not Satellite standing in for Winter)
     // The one map seen from above (TrailMapPlugin.open) shows once pictures with no see-through parts cover the whole screen,
-    // and at least this share of all the pictures asked for has come or failed. In Winter the green summer photo ("esri",
+    // and at least a share (flatIn) of all the pictures asked for has come or failed. In Winter the green summer photo ("esri",
     // "far") doesn't cover: only the far-view winter photo does, or, where there is none (Japan), the summer photo once
     // nearly every winter photo asked for has come (one see-through for "none here" counts, a failed one doesn't).
     private final java.util.Set<String> asked = new java.util.HashSet<>(), came = new java.util.HashSet<>(), failed = new java.util.HashSet<>();   // "source/z/x/y"
+    private long askedAt = 0;   // when the first of them was asked for
     private void count(String k, TileOperation op) {
         if (onReady == null) return;   // shown already
-        if (op == TileOperation.RequestedFromCache || op == TileOperation.RequestedFromNetwork) asked.add(k);
+        if (op == TileOperation.RequestedFromCache || op == TileOperation.RequestedFromNetwork) { if (asked.isEmpty()) askedAt = android.os.SystemClock.elapsedRealtime(); asked.add(k); }
         else if (op == TileOperation.EndParse) { came.add(k); failed.remove(k); }
         else if (op == TileOperation.Error) failed.add(k);
         else if (op == TileOperation.Cancelled && !came.contains(k)) { asked.remove(k); failed.remove(k); }
@@ -496,7 +497,7 @@ final class TrailMapScreen extends FrameLayout {
         }
         return true;
     }
-    boolean flatIn(double share) {
+    boolean flatIn() {
         if (map == null || framesDrawn <= 0 || !styleOk() || noPhoto() || asked.isEmpty()) return false;
         int done = 0, snow = 0, snowIn = 0;
         boolean wideToCome = false, pictures = false;
@@ -506,6 +507,7 @@ final class TrailMapScreen extends FrameLayout {
             if (k.startsWith(base + "/")) pictures = true;
             if (k.startsWith("winter/") || k.startsWith("sharp")) { snow++; if (came.contains(k)) snowIn++; }
         }
+        double share = android.os.SystemClock.elapsedRealtime() - askedAt < 600 ? 0.9 : 0.5;   // of the pictures asked for
         if (done < share * asked.size()) return false;
         if ("sat".equals(base)) return covered("far", "sat");
         // The drawn Map and Topo; or their pictures, when those are asked for (nothing much shows under them).

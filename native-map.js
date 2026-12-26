@@ -636,7 +636,9 @@
     map.on("popupopen popupclose", gridSoon);
     document.addEventListener("transitionend", gridSoon, true);
     document.addEventListener("animationend", gridSoon, true);
-    gridSoon();   // the map has the grid it was opened with: looking again (~2,800 looks) waits until it shows
+    // Looking over the whole screen again (~2,800 looks) waits for the frame that shows the map (it has the grid it opened with).
+    clearTimeout(gridT); gridT = setTimeout(sendGrid, 30);
+    window.tfUnderAt = window.tfUnderAt || performance.now();   // usage.js: the page's own map is out of sight from here
   }
   // The 3D button over the native map: "2D map" while it's tipped into 3D, its own "3D" while seen from above (the one map).
   // The same dark button as on the flat map either way (alex 2026-11-21: "Why is not the same?").

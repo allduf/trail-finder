@@ -175,13 +175,12 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 15) { show(false) }
                 // Shown as soon as the ground covers the screen (flatIn), not once the very last picture is in (alex 2026-12-23, build
                 // 441: 67 pictures ready in about a second, 7.7 s waiting for one more from a slow network). Nearly all of
-                // the pictures asked for in, or half of them after 0.8 s (2 s until alex 2026-12-25: build 457 had its first picture at
-                // 0.7 s and showed the map at 2.8 s): the rest sharpens as it comes.
-                let opened = CACurrentMediaTime()
+                // the pictures asked for in, or half of them 0.6 s after the first was asked for (2 s until alex 2026-12-25: build 457 had
+                // its first picture at 0.7 s and showed the map at 2.8 s): the rest sharpens as it comes.
                 func early(_ s: TrailMapScreen?, _ after: Double) {
                     DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak s] in
                         guard let s = s, !shown, !s.left else { return }
-                        if s.flatIn(CACurrentMediaTime() - opened < 0.8 ? 0.9 : 0.5) { show(true) } else { early(s, 0.1) }
+                        if s.flatIn() { show(true) } else { early(s, 0.1) }
                     }
                 }
                 early(s, 0.4)
@@ -1181,15 +1180,16 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         ground += n
     }
     // The one map seen from above (open(), above) shows once pictures with no see-through parts cover the whole screen, and
-    // at least this share of all the pictures asked for has come or failed. In Winter the green summer photo ("esri", "far")
+    // at least a share (flatIn) of all the pictures asked for has come or failed. In Winter the green summer photo ("esri", "far")
     // doesn't cover: only the far-view winter photo does, or, where there is none (Japan), the summer photo once nearly
     // every winter photo asked for has come (one see-through for "none here" counts, a failed one doesn't).
+    private var askedAt: CFTimeInterval = 0   // when the first of them was asked for
     private var asked: Set<String> = [], arrived: Set<String> = [], failed: Set<String> = []   // "source/z/x/y"
     private func count(_ source: String, _ z: Int, _ x: Int, _ y: Int, _ op: MLNTileOperation) {
         if onReady == nil { return }   // shown already
         let k = "\(source)/\(z)/\(x)/\(y)"
         switch op {
-        case .requestedFromCache, .requestedFromNetwork: asked.insert(k)
+        case .requestedFromCache, .requestedFromNetwork: if asked.isEmpty { askedAt = CACurrentMediaTime() }; asked.insert(k)
         case .endParse: arrived.insert(k); failed.remove(k)
         case .error: failed.insert(k)
         case .cancelled: if !arrived.contains(k) { asked.remove(k); failed.remove(k) }
@@ -1213,8 +1213,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         }
         return true
     }
-    func flatIn(_ share: Double) -> Bool {
+    func flatIn() -> Bool {
         guard framesDrawn > 0, styleReady, !(waitWinter && base == "winter"), !noPhoto, !asked.isEmpty else { return false }
+        let share = CACurrentMediaTime() - askedAt < 0.6 ? 0.9 : 0.5   // of the pictures asked for
         let done = asked.filter { arrived.contains($0) || failed.contains($0) }.count
         if Double(done) < share * Double(asked.count) { return false }
         if base == "sat" { return covered(by: ["far", "sat"]) }
