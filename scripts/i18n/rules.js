@@ -724,7 +724,6 @@
     [/^zone (.+) map \(PDF\)$/, "carte de la zone $1 (PDF)"],
     [/^Nothing stocked or with a river reading within (\d+ km)\. Move the map or zoom in\.$/, "Rien d'ensemencé ni de station de débit à moins de $1. Déplacez la carte ou zoomez."],
     [/^No new trails here in the last (.+)\. Try a longer time or another area\.$/, function (m, p) { return "Aucun nouveau sentier ici " + lastP(p, "dans") + ". Essayez une période plus longue ou une autre zone."; }],
-    [/^Your scent drifts ([NSEW]{1,3}) \(the orange cone\)\. Approach from the ([NSEW]{1,3}), into the wind\.$/, function (m, a, b) { return "Votre odeur dérive vers le " + a.replace(/W/g, "O") + " (le cône orange). Approchez par le " + b.replace(/W/g, "O") + ", face au vent."; }],
     // The spot card's band line (winter.js spotAvyHtml), with or without its period; "2,000 m" -> "2 000 m" (French check 2026-12-11)
     [/^(Alpine|Treeline|Below treeline) here \((above ~|below ~)?(.+)\)(\.?)$/, function (m, b, w, h, d) {
       return AVBC[b] + " ici (" + (w === "above ~" ? "au-dessus de ~" : w ? "sous ~" : "") + h.replace(/(\d),(\d{3})/g, "$1 $2").replace(" to ", " à ") + ")" + d; }],

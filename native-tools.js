@@ -29,6 +29,11 @@
   };
   // The tool that's on, first that matches: whether it takes map taps, and how the map follows you.
   const TOOLS = [
+    // Placing a saved point (ski-points.js "Tap the map to place it", every sport with pins): the native map shrinks
+    // under the banner and its tap places the point. Before, the tap never reached the pin code (Hunting bug hunt pass 4, 2026-12-25).
+    { k: "pin", on: () => body.contains("sp-picking"), taps: true, follow: "none" },
+    // A trip's walk being drawn (hunting-trip.js "ht-drawing"): each tap is a point of the walk, as on the flat map.
+    { k: "walk", on: () => body.contains("ht-drawing"), taps: true, follow: "none" },
     { k: "measure", on: () => body.contains("hn-measuring"), taps: true, follow: "none" },
     { k: "compass", on: () => body.contains("cp-on"), taps: true, follow: () => ($('.cp-card [data-c="lock"][aria-pressed="true"]') ? "none" : "heading") },
     { k: "plan", on: () => body.contains("planning") || body.contains("mt-planning") || body.contains("hk-planning") || map.getContainer().classList.contains("sk-planning"), taps: true, follow: "none" },
@@ -214,6 +219,9 @@
     const tool = current();
     if (!tool || !tool.taps || !isFinite(e.lat) || !isFinite(e.lon)) return;
     const latlng = L.latLng(e.lat, e.lon);
+    // A saved point being placed takes the tap whatever is under it (a trail, a zone), as on the flat map. An older
+    // ski-points.js without placeAt gets the flat map's click below.
+    if (tool.k === "pin" && window.tfPoints && window.tfPoints.placeAt) { window.tfPoints.placeAt(e.lat, e.lon); return; }
     // Planning a ski tour: a freeride or slackcountry line asks whether to add the whole line, as on the web 3D map.
     const layer = e.i >= 0 && N.hit ? N.hit(e.i) : null;
     if (tool.k === "plan" && map.getContainer().classList.contains("sk-planning") && layer && layer.options && layer.options.planOffer) {

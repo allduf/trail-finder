@@ -209,6 +209,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 #fishPane .fs-pill { font: inherit; font-size: .76rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; }
 #fishPane .fs-pill svg { color: ${ACC}; }
 #fishPane .fs-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+#fsHatch .fs-chips:has(+ details[open]) { display: none; }
 #fishPane .fs-chip { font-size: .74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1.5px solid var(--c, var(--line)); background: color-mix(in srgb, var(--c, transparent) 12%, var(--panel)); color: var(--fg); }
 #fishPane ul.fs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 #fishPane ul.fs-list li { border-left: 4px solid var(--c, var(--line)); padding-left: 9px; font-size: .84rem; }
@@ -342,7 +343,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   window.addEventListener("online", () => { if (isFish()) renderToday(); });
   const ready = Promise.all([
     load("stocked").then((j) => { stocked = j; }).catch(() => {}),
-    load("gauges").then((j) => { gauges = j.gauges; }).catch(() => {}),
+    // a station reads "Sackville River at Bedford", not "At" (bug hunt 2, 2026-12-25)
+    load("gauges").then((j) => { gauges = j.gauges; for (const g of gauges) g[1] = String(g[1] || "").replace(/ (At|Near|Above|Below) /g, (w) => w.toLowerCase()); }).catch(() => {}),
     load("tides").then((j) => { tides = j.stations; }).catch(() => {}),
   ]);
   // Hidden spots: stocked lakes with no road near them (data/fishing/walkin.json, built by scripts/build-fishing.mjs)
@@ -373,11 +375,19 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     return out.slice(0, 400);
   }
 
+  // North of 60: where Yukon ends and where Nunavut starts, as rough lines along the real borders (bug hunt 2, 2026-12-25:
+  // with 124° W for all of Yukon's east side, Norman Wells, Fort McPherson and Inuvik, in the Northwest Territories, got
+  // Yukon's rules and seasons). Yukon's follows the Mackenzie Mountains divide north-west to 136° W; Nunavut's is the
+  // Nunavut Act's line (102° W to 64°14' N, north-west to the coast, 110° W on the islands), as in Hunting.
+  const YT_EAST = [[60, -123.8], [60.8, -124.6], [60.9, -126.9], [61.5, -127.2], [62.25, -129.2], [63.25, -130], [64, -130.8], [65, -132.4], [66.05, -132.6], [66.25, -133.6], [67, -133.9], [67.1, -136.1], [67.75, -136.45]];
+  const lineAt = (pts, lat) => { const i = pts.findIndex((p) => p[0] > lat); if (i < 0) return pts.at(-1)[1]; if (i === 0) return pts[0][1]; const a = pts[i - 1], b = pts[i]; return a[1] + ((lat - a[0]) / (b[0] - a[0])) * (b[1] - a[1]); };
+  const ytEast = (lat) => lineAt(YT_EAST, lat);
+  const nuWest = (lat) => (lat >= 70 ? -110 : lineAt([[60, -102], [64.233, -102], [64.833, -109.333], [65.5, -110.667], [68, -120.68], [70, -120.68]], lat));
   // The province for links when no zone file covers the spot (rough lines, only to pick which rules to point to).
   function provinceAt(lat, lon, zs) {
     const k = zs.find((z) => ["bc", "ab", "on", "qc", "nb", "ns", "nl"].includes(z.k));
     if (k) return k.k;
-    if (lat > 60) return lon < -124 ? "yt" : lon < -102 ? "nt" : "nu";
+    if (lat > 60) return lon < ytEast(lat) ? "yt" : lon < nuWest(lat) ? "nt" : "nu";
     if (lat > 45.9 && lat < 47.1 && lon > -64.5 && lon < -61.9) return "pe";
     if (lat < 47.1 && lon > -66.4 && lon < -59.6 && !(lat > 45.6 && lon < -64.1)) return "ns";
     if (lon > -69.1 && lon < -63.7 && lat > 44.5 && lat < 48.1) return "nb";
@@ -464,6 +474,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if ((m = t.match(/(\d+)\s?km\/h/i))) return `${m[1]} km/h`;
     return "Has limits";
   }
+  // "Scugog Twp", "Regional Municipality of Durham": where a water is, not its name. Read on the start of each part
+  // ("Graham Lake in Front of Yonge Township" starts with the lake).
+  const BOAT_PLACE = /^(?:the )?(?:(?:regional |united |rural )?(?:municipality|city|town|township|village|county|district|parish|canton)s? of\b)|\b(?:twp|township|county|district|parish)\.?$/i;
+  const boatPlace = (x) => BOAT_PLACE.test(String(x).split(/\s+(?:in|near|at|within)\s+/i)[0].trim());
   async function boatHtml(lat, lon, name, prov, extra = []) {
     const [b, sign] = await Promise.all([loadBoating(), boatSignAt(lat, lon)]);
     if (!b && !sign) return "";
@@ -477,7 +491,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (r[0] == null) return nm && r[3] === prov && (plain(r[4]) === nm || plain(r[5]) === nm);
       if (Math.abs(r[0] - lat) > 0.25 || Math.abs(r[1] - lon) > 0.4) return false;
       const d = km(lat, lon, r[0], r[1]);
-      return d <= 1.5 || (re && re.test(plain(r[4])));   // the water's own name, not its "where" note (Alpha Lake is "near Alta Lake")
+      // The water's own name, not its "where" note (Alpha Lake is "near Alta Lake"), and not the township after it (bug
+      // hunt 2, 2026-12-25: Lake Scugog read "No motors" from "Chalk Lake, Scugog Twp, Regional Municipality of Durham").
+      return d <= 1.5 || (re && String(r[4]).split(/,\s*/).some((x) => !boatPlace(x) && re.test(plain(x))));
     });
     // "That part of …" rules cover a bay or beach only, so they read "in parts" and come after whole-water rules.
     const part = (r) => (/\b(that part|those parts|parts? of|portion|an area|areas? of|within \d+ ?m|adjacent to|swimming area|beach)\b/i.test(r[4]) ? 1 : 0);
@@ -1312,9 +1328,12 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (!w) $("fsSpot").classList.add("fs-nowater");
       if (w && w.rules) fill("fsRules", fold("rules", IC.rules, "Rules", "This water has its own rules", unhead(w.rules) + unhead(rulesHtml(lat, lon, here, prov)), true));
       if (w && w.rules) boat.extra.push({ t: w.rules.replace(/<[^>]+>/g, ". ").replace(/&amp;/g, "&"), src: "the water's fishing rules" });
-      rulesShort(here, prov, w, lat, lon).then((h) => { const b = seq === spotSeq && document.querySelector("#fsRules .fs-secb"); if (!b || !h) return; b.querySelector(".fs-short")?.remove(); b.insertAdjacentHTML("afterbegin", h); }).catch(() => {});
+      // The name lookup didn't answer (weak signal) but the spot came with its name, or sits on a stocked water: its own
+      // rules still show by that name (bug hunt 2, 2026-12-25: a named lake lost its own seasons and limits then).
+      const wn = w || (nm && (prov === "on" || prov === "bc") ? { name: nm, guess: true } : null);   // Ontario and BC find a water's lines by its name
+      rulesShort(here, prov, wn, lat, lon).then((h) => { const b = seq === spotSeq && document.querySelector("#fsRules .fs-secb"); if (!b || !h) return; b.querySelector(".fs-short")?.remove(); b.insertAdjacentHTML("afterbegin", h); }).catch(() => {});
       const bx = [];
-      seasonHtml(here, prov, w, bx, lat, lon).then((h) => { if (seq !== spotSeq) return; fill("fsSeason", h); boat.extra.push(...bx); renderBoat(); });
+      seasonHtml(here, prov, wn, bx, lat, lon).then((h) => { if (seq !== spotSeq) return; fill("fsSeason", h); boat.extra.push(...bx); renderBoat(); });
       if (prov === "on" || prov === "qc") eatHtml(lat, lon, prov, (w && w.name) || title).then((h) => {
         fill("fsEat", h.html);
         if (h.sp && h.sp.length) { h.sp.forEach((x) => baitSp.add(x)); bait(); }
@@ -1490,7 +1509,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (prov === "nl") return lat > 51.6 || lon > -56.4 && !(lat < 47.65 && lon < -53.55) ? "nlNE" : "nlSW";
     if (prov === "pe" || (prov === "nb" && lat > 46.0) || (prov === "ns" && ((lat > 45.55 && lon > -64.05 && lon < -61.3) || (lat > 45.9 && lon < -60.95 && lon > -61.7)))) return "gulf";
     if (prov === "ns" || prov === "nb") return lon < -63.45 ? "marW" : "marE";
-    if (prov === "qc") return "qc";
+    // Quebec's sea fish (mackerel, cod) live in salt water: the St. Lawrence is fresh up to the east tip of Île d'Orléans,
+    // though its tide reaches Trois-Rivières (bug hunt 2, 2026-12-25: Trois-Rivières and Québec got "In the sea here"), and
+    // Nunavik's coasts (Hudson Bay, Ungava Bay) are Arctic waters.
+    if (prov === "qc") return lat > 55 || (lat > 51 && lon < -72) ? "arctic" : lon < -70.75 && lat < 48 ? "" : "qc";
     if (["nu", "nt", "yt", "mb", "on"].includes(prov) && lat > 51) return "arctic";
     return "";
   }
@@ -1538,8 +1560,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       ["Cod and other groundfish", "Sat to Mon, Jul 4 to Sep 7, and Sep 19 to 27, 2026", "Open each weekend Saturday to Monday. 5 a day per person, cod included. Rod or handline with up to 3 hooks; from an hour before sunrise to an hour after sunset. No licence.", [[7, 4, 9, 7, [6, 0, 1]], [9, 19, 9, 27]]],
       ...NL_REST] },
     arctic: { n: "Hudson Bay and the Arctic coast", sum: "Arctic char", links: [["Arctic sport fishing", "https://www.dfo-mpo.gc.ca/fisheries-peches/recreational-recreative/arctic-arctique/index-eng.html"]], fish: [
-      ["Arctic char", "Check limits", "Sea-run char run up the rivers in late summer. The territory's sport fishing licence and limits apply."],
-      ["Lake trout and grayling", "Check limits", "In the rivers and lakes near the coast, under the territory's guide."]] },
+      ["Arctic char", "Check limits", "Sea-run char run up the rivers in late summer. The sport fishing licence and limits of the province or territory you are in apply."],
+      ["Lake trout and grayling", "Check limits", "In the rivers and lakes near the coast, under the province's or territory's own rules."]] },
   };
 
   // ---------- seasons and limits for the water itself (alex: "the season and limits for each lake on the spot card") ----------
@@ -1553,7 +1575,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   // One date in the year from words: "April 23rd, 2026", "Dec 1", "fourth Saturday in April", "Friday before the second Saturday in May".
   function dayOf(t, y) {
     t = String(t).toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g, "$1").trim();
-    let m = t.match(/^(friday|saturday|sunday) (before|after) (?:the )?(.+)$/);
+    if (/^labou?r day/.test(t)) t = "first monday in september";   // Ontario's brook trout seasons end on it
+    let m = t.match(/^(friday|saturday|sunday|monday|tuesday) (before|after) (?:the )?(.+)$/);
     if (m) { const d = dayOf(m[3], y); if (!d) return null; const w = WDAY.indexOf(m[1]); const r = new Date(d); do r.setDate(r.getDate() + (m[2] === "before" ? -1 : 1)); while (r.getDay() !== w); return r; }
     m = t.match(/^(first|second|third|fourth|last) (\w+day) (?:in|of) (\w+)/);
     if (m) {
@@ -1589,6 +1612,15 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   const qcRow = (r) => { const shut = /prohibited/i.test(r[2]), open = shut ? false : /same as the zone/i.test(r[0]) ? null : openToday(r[0]);
     return `<li style="--c:${open == null ? C.zone : open ? C.ok : C.blown}"><b>${esc(r[1])} ${chipOf(open)}</b><small>${esc([shut ? "No fishing" : r[2] && `${r[2]}${/^\d+$/.test(r[2]) ? " a day" : ""}`, r[3], r[4]].filter(Boolean).join(" · "))}${!shut && r[0] && !/^same/i.test(r[0]) ? `<br>${esc(r[0].replace(/^From /, "").replace(/-\s*Other species$/, ""))}` : ""}${r[5] ? `<br>${esc(r[5])}` : ""}</small></li>`; };
   const nameParts = (n) => String(n || "").replace(/\(.*?\)/g, " ").split(/\s*\/\s*|\s+and\s+|\s+et\s+|,\s*/i).map((x) => plain(x)).filter(Boolean);
+  // Ontario's zone-wide lines, without one whose "name" is a block of text (bug hunt 2, 2026-12-25: Zone 20's bass, two
+  // kinds with two seasons each, was read as one name 300 letters long and became the fold's title on Lake Ontario).
+  // Ontario's summary gives many small lakes with their place, "Trout Lake (48°15′35″N, 87°31′04″W)": a line is this
+  // water's only within 60 km of it (a zone can hold several lakes of one name). Only a place written right after the
+  // water's own name counts: one further on is a bay's or a river mouth's (Lake of the Woods' lines name Clearwater Bay,
+  // 80 km from its south shore), and those lines are the whole lake's.
+  const onAt = (t) => { const m = String(t).match(/^[^(,]*\(\s*(\d{1,2})[°º]\s*(\d{1,2})[′'’]\s*(?:(\d{1,2})[″"”]\s*)?N,?\s*(\d{2,3})[°º]\s*(\d{1,2})[′'’]\s*(?:(\d{1,2})[″"”]\s*)?W\s*\)/); return m ? [+m[1] + m[2] / 60 + (m[3] || 0) / 3600, -(+m[4] + m[5] / 60 + (m[6] || 0) / 3600)] : null; };
+  const onHere = (t, lat, lon) => { const c = lat != null && onAt(t); return !c || km(lat, lon, c[0], c[1]) < 60; };
+  const onWide = (zr) => zr.wide.filter((r) => r[0] && r[0].length <= 60);
   const sameWater = (a, b) => { const p = plain(b); return !!p && nameParts(a).includes(p); };
   const files2 = {};
   const loadOnce = (n) => files2[n] || (files2[n] = load(n).catch(() => { delete files2[n]; return null; }));
@@ -1841,9 +1873,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (name && z) {
         const j = await loadOnce("bcregs"), rows = j && j.regions[z.id];
         const mine = await bcMine(rows ? rows.filter((r) => sameWater(r[0], name) && !/TRIBUTARIES/i.test(r[0])) : [], lat, lon);
-        for (const t of mine.flatMap((r) => r[2]).slice(0, 3)) {
+        for (const [nm, t] of mine.flatMap((r) => r[2].map((t) => [r[0], t])).slice(0, 3)) {   // each line under its own water's name
           const m = t.match(/^No Fishing\s+(?:from\s+)?([A-Z][a-z]{2,}\.? \d{1,2})\s*[-–]\s*([A-Z][a-z]{2,}\.? \d{1,2})$/);
-          out.push([`${esc(titleCase(mine[0][0]))}: ${esc(t.length > 120 ? t.slice(0, 117).replace(/\s\S*$/, "") + "…" : t)}`, m ? shut(`${m[1]} to ${m[2]}`) : ""]);
+          out.push([`${esc(titleCase(nm))}: ${esc(t.length > 120 ? t.slice(0, 117).replace(/\s\S*$/, "") + "…" : t)}`, m ? shut(`${m[1]} to ${m[2]}`) : ""]);
         }
       }
       if (g) {
@@ -1869,22 +1901,33 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       const j = await loadOnce("onrules"), z = here.find((x) => x.k === "on"), zr = j && z && j.zones[z.id];
       if (zr) {
         const lim = (t) => String(t || "").replace(/\s*(?:and|;|,)?\s*C-\d+.*$/, "").replace(/\bS-(\d+)/g, "$1").trim();
-        const spx = name ? zr.spx.filter((x) => sameWater(x[3].split(/\s[-–]\s/)[0], name)) : [];
-        for (const x of spx.slice(0, 2)) out.push([`${esc(name)}: ${esc(x[0])}${x[2] ? `, ${esc(lim(x[2]))} a day` : ""}`, chipOf(openToday(x[1]))]);
+        // "2; not more than 1 greater than 56 centimetres" reads "2 a day, with conditions" (it read "2; not more than ... a day").
+        const aDay = (t) => { const m = t.match(/^(\d+)\s*[;,]\s*\S/); return m ? `${m[1]} a day, with conditions` : `${t} a day`; };
+        const spx = name ? zr.spx.filter((x) => sameWater(x[3].split(/\s[-–]\s/)[0], name) && onHere(x[3], lat, lon)) : [];
+        for (const x of spx.slice(0, 2)) out.push([`${esc(name)}: ${esc(x[0])}${x[2] ? `, ${esc(aDay(lim(x[2])))}` : ""}`, chipOf(x[1] ? openToday(x[1]) : null)]);
         // The lake's own seasons (the summary's water exceptions: Lake Simcoe's lake trout, whitefish and cisco; Fishing
         // review C6, 2026-12-10, In short showed only the zone's lines). Closed ones first, up to 3.
-        const own = name ? zr.wx.filter((x) => sameWater(x[0], name)).flatMap((x) => x[2]).map((r) => {
+        const own = name ? zr.wx.filter((x) => sameWater(x[0], name) && onHere(/^\(/.test(x[1]) ? `${x[0]} ${x[1]}` : x[0], lat, lon)).flatMap((x) => x[2]).map((r) => {
           const [sp, ...rest] = r.split(/\s[-–]\s/), t = rest.join(" - ");
           if (!/^(open|closed|no fishing)/i.test(t)) return null;
-          const o = /closed all year/i.test(t) ? false : openToday(t.replace(/^(open|no fishing|closed)( from)?\s*/i, ""));
+          // "closed all year" is closed, not the other way round (bug hunt 2, 2026-12-25: Lake Opeongo's whitefish and Lake
+          // Scugog's walleye, closed all year, read "Open now" here while Seasons and limits said "Closed now").
+          if (/closed all year/i.test(t)) return [sp, false];
+          const o = openToday(t.replace(/^(open|no fishing|closed)( from)?\s*/i, ""));
           return o == null ? null : [sp, /^(no fishing|closed)/i.test(t) ? !o : o];
         }).filter(Boolean) : [];
-        for (const [sp, o] of own.sort((a, b) => a[1] - b[1]).slice(0, Math.max(0, Math.min(3, 5 - out.length)))) out.push([`${esc(name)}: ${esc(sp)}`, chipOf(o)]);
-        if (out.length < 5 && name && zr.sanct.some((x) => sameWater(x[1].split(/\s[-–]\s/)[0], name))) out.push(["A fish sanctuary on part of this water: see Seasons and limits", ""]);
-        for (const r of zr.wide.slice().sort((a, b) => gameRank(a[0]) - gameRank(b[0]))) {
+        // A sanctuary covers part of the water (its line is below): "Lake Scugog: Fish sanctuary Closed now" read as the whole
+        // lake closed, and twice. One line per fish.
+        // Closed first, so a fish open on most of the lake and closed on part of it keeps its closed line.
+        const part = own.some((x) => /sanctuary/i.test(x[0])), byShut = own.filter((x) => !/sanctuary/i.test(x[0])).sort((a, b) => a[1] - b[1]);
+        const fishOwn = byShut.filter((x, i) => byShut.findIndex((y) => y[0].toLowerCase() === x[0].toLowerCase()) === i);
+        for (const [sp, o] of fishOwn.slice(0, Math.max(0, Math.min(3, 5 - out.length)))) out.push([`${esc(name)}: ${esc(sp)}`, chipOf(o)]);
+        if (out.length < 5 && name && (part || zr.sanct.some((x) => sameWater(x[1].split(/\s[-–]\s/)[0], name) && onHere(x[1], lat, lon)))) out.push(["A fish sanctuary on part of this water: see Seasons and limits", ""]);
+        for (const r of onWide(zr).sort((a, b) => gameRank(a[0]) - gameRank(b[0]))) {
           if (out.length >= 5) break;
+          if (/season:/i.test(r[2])) continue;   // two seasons with their own limits (Zone 20's bass): too long for one line, in Seasons and limits
           if (!MAIN_SP.test(r[0]) || /aggregate/i.test(r[0]) || out.some((o) => o[0].includes(esc(r[0])))) continue;
-          out.push([`${esc(r[0])}${r[2] ? `: ${esc(lim(r[2]))} a day` : ""}`, chipOf(r[1] ? openToday(r[1]) : null)]);
+          out.push([`${esc(r[0])}${r[2] ? `: ${esc(aDay(lim(r[2])))}` : ""}`, chipOf(r[1] ? openToday(r[1]) : null)]);
         }
       }
     } else if (prov === "nb" && lat != null) {
@@ -1912,20 +1955,20 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (prov === "on") {
       const j = await loadOnce("onrules"), z = here.find((x) => x.k === "on"), zr = j && z && j.zones[z.id];
       if (!zr) return "";
-      const wx = name ? zr.wx.filter((x) => sameWater(x[0], name)) : [];
-      const spx = name ? zr.spx.filter((x) => sameWater(x[3].split(/\s[-–]\s/)[0], name)) : [];
-      const sanct = name ? zr.sanct.filter((x) => sameWater(x[1].split(/\s[-–]\s/)[0], name)) : [];
+      const wx = name ? zr.wx.filter((x) => sameWater(x[0], name) && onHere(/^\(/.test(x[1]) ? `${x[0]} ${x[1]}` : x[0], lat, lon)) : [];
+      const spx = name ? zr.spx.filter((x) => sameWater(x[3].split(/\s[-–]\s/)[0], name) && onHere(x[3], lat, lon)) : [];
+      const sanct = name ? zr.sanct.filter((x) => sameWater(x[1].split(/\s[-–]\s/)[0], name) && onHere(x[1], lat, lon)) : [];
       for (const x of wx) boatOut.push({ t: [x[1], ...x[2]].join(". "), src: "Ontario's fishing regulations" });
       const lim = (t) => String(t).replace(/\bS-(\d+)/g, "$1 with a sport licence").replace(/\bC-(\d+)/g, "$1 with a conservation licence");
       const own = [
         ...wx.map((x) => `<li style="--c:${C.high}"><b>${esc(x[0].replace(/\s*\([^)]*$/, ""))}</b><small>${x[1] && !/^[A-Z]\W/.test(x[1]) ? `${esc(x[1].length > 110 ? x[1].slice(0, 110).replace(/\s\S*$/, "") + "…" : x[1])}<br>` : ""}${x[2].map((r) => { const [sp, ...rest] = r.split(/\s[-–]\s/), t = rest.join(" - "), o = /open|closed|no fishing/i.test(t) ? openToday(t.replace(/^(open|no fishing|closed)( from)?\s*/i, "")) : null;
           return `<span class="fs-sea-p"><b>${esc(sp)}</b>${t ? `: ${esc(lim(t))}` : ""} ${(/no fishing|sanctuary/i.test(r) || /^closed\b(?! all year)/i.test(t)) && o != null ? chipOf(!o) : chipOf(/closed all year/i.test(t) ? false : o)}</span>`; }).join("")}</small></li>`),
-        ...spx.map((x) => { const o = openToday(x[1]); return `<li style="--c:${o == null ? C.high : o ? C.ok : C.blown}"><b>${esc(x[0])} ${chipOf(o)}</b><small>${esc(x[1])}${x[2] ? ` · ${esc(lim(x[2]))}` : ""}<br>${esc(x[3])}</small></li>`; }),
+        ...spx.map((x) => { const o = openToday(x[1]); return `<li style="--c:${o == null ? C.high : o ? C.ok : C.blown}"><b>${esc(x[0])} ${chipOf(o)}</b><small>${esc([x[1], x[2] && lim(x[2])].filter(Boolean).join(" · "))}<br>${esc(x[3])}</small></li>`; }),
         ...sanct.map((x) => `<li style="--c:${C.blown}"><b>Fish sanctuary</b><small>${esc(x[0])}<br>${esc(x[1])}</small></li>`),
       ];
-      const wide = zr.wide.map((r) => { const o = r[1] ? openToday(r[1]) : null; return `<li style="--c:${o == null ? C.zone : o ? C.ok : C.blown}"><b>${esc(r[0])} ${chipOf(o)}</b><small>${esc([r[1], lim(r[2])].filter(Boolean).join(" · "))}</small></li>`; }).join("");
-      const opens = zr.wide.filter((r) => r[1] && openToday(r[1])).map((r) => r[0]).filter((n) => /walleye|bass|trout|pike|perch|musk/i.test(n));
-      const body = `${own.length ? `<h4>${esc(name)}: its own rules</h4><ul class="fs-list">${own.join("")}</ul>` : `<p class="fs-note">${esc(name || "This water")} has no exception in Zone ${esc(z.id)}: the zone's seasons and limits apply.</p>`}
+      const wide = onWide(zr).map((r) => { const o = r[1] ? openToday(r[1]) : null; return `<li style="--c:${o == null ? C.zone : o ? C.ok : C.blown}"><b>${esc(r[0])} ${chipOf(o)}</b><small>${esc([r[1], lim(r[2])].filter(Boolean).join(" · "))}</small></li>`; }).join("");
+      const opens = onWide(zr).filter((r) => r[1] && openToday(r[1])).map((r) => r[0]).filter((n) => /walleye|bass|trout|pike|perch|musk/i.test(n));
+      const body = `${own.length ? `<h4>${esc(name)}: its own rules</h4><ul class="fs-list">${own.join("")}</ul>` : `<p class="fs-note">${esc((!(w && w.guess) && name) || "This water")} has no exception in Zone ${esc(z.id)}: the zone's seasons and limits apply.</p>`}
         ${own.length ? `<details class="fs-more"><summary>Zone ${esc(z.id)} seasons and limits</summary><ul class="fs-list">${wide}</ul></details>` : `<ul class="fs-list">${wide}</ul>`}
         <p class="fs-note">From Ontario's fishing regulations summary (${esc(j.updated)}). <a href="https://www.ontario.ca/document/ontario-fishing-regulations-summary/fisheries-management-zone-${esc(z.id)}" target="_blank" rel="noopener">Check the official rules</a>.</p>`;
       return fold("season", IC.sun, "Seasons and limits", own.length ? "This lake has its own rules" : opens.length ? `${esc(opens.slice(0, 2).map((n) => n.replace(/ (combined|and sauger combined)$/i, "")).join(", "))} open` : `Zone ${esc(z.id)}`, body);
@@ -1934,6 +1977,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       const j = await loadOnce("bcregs"), z = here.find((x) => x.k === "bc"), rows = j && z && j.regions[z.id];
       if (!rows || !name) return "";
       const mine = await bcMine(rows.filter((r) => sameWater(r[0], name) && !/TRIBUTARIES/i.test(r[0])), lat, lon);
+      if (!mine.length && w.guess) return "";   // a name the lookup didn't confirm: no "isn't in the list" about it
       for (const r of mine) boatOut.push({ t: r[2].join("; "), src: "BC Freshwater Fishing Regulations Synopsis" });
       const li = mine.flatMap((r) => r[2].map((t) => { const m = t.match(/^No Fishing\s+(?:from\s+)?([A-Z][a-z]{2,}\.? \d{1,2})\s*[-–]\s*([A-Z][a-z]{2,}\.? \d{1,2})$/); const o = m ? openToday(`${m[1]} to ${m[2]}`) : null;
         const head = t.length > 60 ? t.split(/[;:,]/)[0] : t, rest = t.slice(head.length).replace(/^[;:,]\s*/, "");
@@ -2117,7 +2161,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const name = `${a.VA_TYPE_DESCR_FR ? a.VA_TYPE_DESCR_FR + " " : ""}${a.NM_ENDRO_FR || ""}`.replace(/\s*\(\d[^)]*\)\s*$/, "").trim();
     return { name, qcId: a.ID_ENDRO, html: "" };   // its own rules are under Seasons and limits (review C2: not under Fish here)
   }
-  const titleCase = (s) => String(s || "").toLowerCase().replace(/(^|[\s\-'(/])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Of|The|And|De|Du|La|Le|Des)\b/g, (w) => w.toLowerCase()).replace(/^./, (c) => c.toUpperCase());
+  const titleCase = (s) => String(s || "").toLowerCase().replace(/(^|[\s\-'(/])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Of|The|And|De|Du|La|Le|Des|At|Near|Above|Below)\b/g, (w) => w.toLowerCase()).replace(/^./, (c) => c.toUpperCase());
 
   function rulesHtml(lat, lon, here, prov) {
     const items = [], seen = new Set();
@@ -2164,7 +2208,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     for (const t of tides) { if (Math.abs(t[2] - lat) > 0.6 || Math.abs(t[3] - lon) > 1) continue; const d = km(lat, lon, t[2], t[3]); if (d < bd) { bd = d; best = t; } }
     return best ? { t: best, d: bd } : null;
   };
-  const near = (list, lat, lon, maxKm, ll) => (list || []).map((x) => { const [a, b] = ll(x); return [x, Math.abs(a - lat) < maxKm / 100 && Math.abs(b - lon) < maxKm / 60 ? km(lat, lon, a, b) : 1e9]; })
+  const near = (list, lat, lon, maxKm, ll) => (list || []).map((x) => { const [a, b] = ll(x); return [x, Math.abs(a - lat) < maxKm / 100 && Math.abs(b - lon) < maxKm / Math.min(60, 100 * Math.cos(lat * rad)) ? km(lat, lon, a, b) : 1e9]; })   // a degree of longitude is short up north (past 57° N the old fixed 60 km left out gauges, launches and stocked lakes in reach)
     .filter(([, d]) => d <= maxKm).sort((a, b) => a[1] - b[1]);
   function stockHtml(lat, lon) {
     if (!stocked) return "";
@@ -2425,6 +2469,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (m < minM) { minM = m; out.under = dt; }
       ps = s; pm = m;
     }
+    // No sunrise and no sunset (the far north, winter and summer): is the sun up or down all day?
+    if (!out.rise && !out.set) out.allDay = sunAlt(new Date(start.valueOf() + dayMs / 2), lat, lon) >= -0.833 ? "up" : "down";
     return out;
   }
   const hm = (d) => {
@@ -2433,6 +2479,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const mm = String(x.getUTCMinutes()).padStart(2, "0");
     return window.tfLang && window.tfLang.lang === "fr" ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "a.m." : "p.m."}`;   // French: 19 h 09 (review F1)
   };
+  // Sunrise and sunset, or what the sun does on a day with neither (bug hunt 2, 2026-12-25: Resolute in December read
+  // "none–none").
+  const sunLine = (s, sep) => (s.allDay ? (s.allDay === "up" ? "Sun up all day" : "No sunrise today") : `${s.rise ? hm(s.rise) : "no sunrise"}${sep}${s.set ? hm(s.set) : "no sunset"}`);
   const dayName = (d) => new Date(d.valueOf() + tzOff()).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" });
   const span = (d, mins) => (d ? `${hm(new Date(d - mins * 60000))} to ${hm(new Date(d.valueOf() + mins * 60000))}` : "");
 
@@ -2499,7 +2548,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         ${sea && sea.wave_height != null ? `<p class="fs-note">Waves ${sea.wave_height.toFixed(1)} m${sea.wave_period ? ` every ${Math.round(sea.wave_period)} s` : ""} offshore (Open-Meteo marine forecast).</p>` : ""}
         ${wx && wx.check && window.tfWx ? `${c.time && !wx.check.saved ? `<p class="fs-note">As of ${esc(clockOf(c.time))}</p>` : ""}${window.tfWx.noteHtml(wx, { cls: "fs-note" })}` : `<p class="fs-note">Weather from Open-Meteo${c.time ? ` · as of ${esc(clockOf(c.time))}` : ""}</p>`}` : `<p class="fs-note">Getting the weather…</p>`}
       ${fold("days", IC.star, "Next 3 days", days.length ? days.map((d) => `<span class="fs-mini">${d.s}★</span>`).join("") : "", days.length ? `<ul class="fs-days">${days.map((d, i) => `<li><b>${i === 0 ? "Today" : esc(new Date(d.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }))}</b>${stars(d.s)}<span></span><small>${esc(d.why.join(", "))}</small></li>`).join("")}</ul><p class="fs-note">A 1 to 5 estimate from the weather forecast, the moon and river flow: what many anglers go by, not a promise of fish.</p>` : "")}
-      ${fold("sun", IC.sun, "Sun and moon", `${hm(s.rise)}–${hm(s.set)} · ${(window.tfLineName && window.tfLineName("moon", 14)) || p[2]} ${Math.round(ph.fraction * 100)}%`, `<dl class="fs-sun"><dt>Sunrise · sunset</dt><dd>${hm(s.rise)} · ${hm(s.set)}</dd><dt>Moon</dt><dd>${p[2]} ${p[1]}, ${Math.round(ph.fraction * 100)}%</dd>
+      ${fold("sun", IC.sun, "Sun and moon", `${sunLine(s, "–")} · ${(window.tfLineName && window.tfLineName("moon", 14)) || p[2]} ${Math.round(ph.fraction * 100)}%`, `<dl class="fs-sun"><dt>Sunrise · sunset</dt><dd>${sunLine(s, " · ")}</dd><dt>Moon</dt><dd>${p[2]} ${p[1]}, ${Math.round(ph.fraction * 100)}%</dd>
         <dt>Feeding times</dt><dd>${major || "none"}${minor ? ` <small>· minor ${minor}</small>` : ""}</dd></dl>
       <p class="fs-note">The first and last hour of light are often best. Feeding times are solunar, a traditional guide.</p>`)}`;
   }
@@ -2785,6 +2834,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     // phone test (Fable hunt 2026-12-11): a sea season's windows on a day, the hatch chart's region, the rating stars
     seaOpen: (key, i, day) => seaOpen(SEA[key].fish[i][3], new Date(day)), hatchRegion: (lat, lon) => hatchRegion(lat, lon), stars: (n) => stars(n),
     bcMine: (rows, lat, lon) => bcMine(rows, lat, lon),
+    // phone test (bug hunt 2, 2026-12-25): the province by rough lines, the coast for sea fish, points within reach, the sun's line
+    provAt: (lat, lon) => provinceAt(lat, lon, []), seaRegion: (lat, lon, prov) => seaRegion(lat, lon, prov), nearCount: (list, lat, lon, maxKm) => near(list, lat, lon, maxKm, (x) => x).length,
+    sun: (lat, lon) => sunLine(skyDay(lat, lon), "–"), gaugeNames: () => (gauges || []).map((g) => g[1]),
     zoneAt: (lat, lon) => zoneAt(lat, lon), clockIn: (ms, zone) => { const c = clockIn(new Date(ms), zone); return `${c.day} ${hmOf(c.h, c.mm)}`; },
     stale: (t) => stale({ t }), atSea: (m, lat, lon) => atSea(m, lat, lon),
     // A BC water its own synopsis line closes on one of a trip's days ("YYYY-MM-DD"): { day, rule, src, url }, or null.

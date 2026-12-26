@@ -49,6 +49,9 @@ const BAD = [
   [/\b(brown|purple|orange|blue|green|red|teal|yellow)( and \w+)? dots?\b/i, "calls a map pin a dot"],
   // "Don't go alone" / "never go alone" on ski area and slackcountry cards (Skiing bug hunt 2026-12-17, N9).
   [/\b(one at a time|don't stop|regroup (here|at|point)|spread out|(move|cross|go|ski|travel) (quickly|fast)|avoid stopping|don't linger|(never|don't|do not) go alone)\b/i, "travel advice on a route (no-route-advice rule)"],
+  // Hunting's wind card told hunters how to move ("Approach from the NE, into the wind", "stay above the animals"): it
+  // states the wind and where the scent drifts, nothing else (2026-12-25).
+  [/\b(approach from the (N|NE|E|SE|S|SW|W|NW)\b|approach from the \$\{|into the wind\b|stay (above|below) the animals|approchez par le)/i, "advice on how to approach in Hunting (facts only: the wind and the scent's drift)"],
   [/\b(always|definitely|certainly) (open|safe|dry|passable|rideable|allowed|legal)\b/i, "promises access or conditions"],
   [/\b(terrain traps?|run-?out zones?|bad run-?outs?|above you|slopes? above (the|this|your) (route|spot|line|trail))\b/i, "terrain traps, runouts or what is above you (CLAUDE.md: never shown; Avalanche Canada's own wording may be quoted: mark it // wording-ok)"],
   // alex's rule names "what is above you": hand-written cards said "Avalanche paths cross the Singing Pass trail on the way

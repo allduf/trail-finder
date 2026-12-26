@@ -141,8 +141,10 @@
       eats: { su: "anything on the bottom, most at night" }, fly: [], lure: [],
       bait: ["Worms, cut bait or chicken liver on the bottom, at night"], troll: [], ice: [] },
     { k: "sturgeon", m: /sturgeon|esturgeon/i, n: "Sturgeon",
-      eats: { sp: "eulachon and salmon (Fraser)", su: "lamprey and salmon carcasses", fa: "salmon roe and flesh" },
-      fly: [], lure: [], bait: ["Fraser: eulachon, lamprey or salmon roe on a barbless hook, heavy bottom rig", "Catch and release only: keep it in the water"], troll: [], ice: [] },
+      // For every sturgeon water: the Fraser's own food (eulachon, salmon) is in LOCAL below (bug hunt 2, 2026-12-25: lake
+      // sturgeon in Ontario and on the prairies got "Fraser: eulachon, lamprey or salmon roe").
+      eats: { sp: "small fish, crayfish and worms on the bottom", su: "crayfish, insect larvae and dead fish on the bottom", fa: "fish eggs and dead fish on the bottom" },
+      fly: [], lure: [], bait: ["Worms, cut fish or roe on a barbless hook, heavy bottom rig", "Often release only or closed: read this water's rule first, and keep the fish in the water"], troll: [], ice: [] },
     { k: "burbot", m: /burbot|lotte/i, n: "Burbot",
       eats: { wi: "fish and crayfish on the bottom, at night" }, fly: [], lure: ["Glow jig on the bottom"],
       bait: ["Cut bait or a minnow on the bottom at night"], troll: [], ice: ["Glow jig or rattle spoon tipped with fish, on the bottom after dark"] },
@@ -259,5 +261,6 @@
     }));
   }
 
-  window.tfFishBait = { render, fishKeys, styles: STYLES.map((s) => s[0]), local: (lat, lon, name, water) => { const l = localAt(lat, lon, name, water); return l ? l[3] : ""; } };
+  // lines: every line written for one fish (phone test)
+  window.tfFishBait = { render, fishKeys, lines: (k) => { const f = byKey[k]; return f ? [...Object.values(f.eats || {}), ...f.fly, ...f.lure, ...f.bait, ...f.troll, ...f.ice] : []; }, styles: STYLES.map((s) => s[0]), local: (lat, lon, name, water) => { const l = localAt(lat, lon, name, water); return l ? l[3] : ""; } };
 })();
