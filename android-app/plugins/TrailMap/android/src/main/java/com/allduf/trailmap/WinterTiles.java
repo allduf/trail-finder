@@ -332,6 +332,16 @@ final class WinterTiles {
         }
         load(ctx, done);
     }
+    // As the app starts, on a phone with no kept copy (new, or never in Skiing): the lists are on their way before the page
+    // asks for the map, not after. The map's own loadQuick then joins this load. Offline, or failed: asked again when the
+    // map opens. As WinterTiles.swift loadFirst.
+    void loadFirst(Context ctx) {
+        synchronized (lock) {
+            if (dir == null) { dir = new File(ctx.getFilesDir(), "trail-map"); dir.mkdirs(); }
+        }
+        for (int i = 0; i < 2; i++) { File f = kept(i); if (f != null && f.exists()) return; }
+        load(ctx, (ok) -> {});
+    }
     // true once lists are in memory, from the kept copy if none were yet.
     // A first load still under way (nothing kept before it): false, so the caller waits for it (its files are being
     // written). Files are read outside the lock (the tile rewriter takes it for every download).
