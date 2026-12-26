@@ -393,7 +393,7 @@ dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color:
 .mt-planbar { position: absolute; z-index: 1000; left: 50%; top: 12px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; white-space: nowrap;
   background: var(--panel); color: var(--fg); border: 2px solid ${ACC}; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.25); padding: 6px 6px 6px 14px; font-size: .86rem; font-weight: 700; }
 .mt-planbar button { font: inherit; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--fg); padding: 6px 12px; cursor: pointer; }
-.mt-planbar button.go { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+.mt-planbar button.go { background: ${ACC}; border-color: ${ACC}; color: #fff; margin: 0; }
 @media (max-width: 760px) { .mt-planbar { top: calc(env(safe-area-inset-top, 0px) + 84px); left: 12px; right: 12px; transform: none; justify-content: space-between; white-space: normal; } }
 /* The ride typed in plain words (alex 2026-11-17: "the same ask box as skiing"), under the tip while there's no route. */
 .mt-planbar.asking { flex-wrap: wrap; border-radius: 18px; white-space: normal; max-width: calc(100% - 24px); box-sizing: border-box; padding: 8px 8px 8px 14px; }

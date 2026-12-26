@@ -15,6 +15,7 @@
 //  - V16 the route card said every province's 511 was read on a route in the Northwest Territories.
 //  - V17 Moto recordings dropped points over 120 km/h.
 //  - V19, V20 a group ride sent an old position as a new one, and showed as shared after its time ran out.
+//  - V23 the plan bar's Done button sat lower than its Undo button.
 //  - V21 a rider report too old to post was dropped without a word.
 // Places, roads and closures are made up; the route server, the gas list and the closures are stubbed.
 
@@ -30,7 +31,7 @@ const at = (km) => [LAT, +(-120 + km * KM).toFixed(6)];                    // a 
 const GAS = { list: [[at(10)[0], at(10)[1], "Test Gas A"], [at(40)[0], at(40)[1], "Test Gas B"]] };
 
 export async function adv5Check(h) {
-  const { phone, step, SITE, wait, SPORTS } = h;
+  const { phone, SITE, wait, SPORTS } = h;
   if (!SPORTS.includes("moto")) return;
   const p = await phone(), { page } = p;
   const json = (r, body) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
@@ -51,6 +52,11 @@ export async function adv5Check(h) {
     return json(r, { hourly: { time, temperature_2m: time.map(() => 10), precipitation: time.map(() => 1) } });
   });
   let ready = false;
+  // A plan brings its card up in the panel. Back to the top with the sheet down, as after a tap on the map: scrolled, the
+  // buttons under the sheet's own heading read as covered (nobody sees them there).
+  const step = (q, sport, name, fn, settle) => h.step(q, sport, name, async () => {
+    try { await fn(); } finally { await q.page.evaluate(() => { const el = document.getElementById("panel"); if (el) el.scrollTop = 0; }).catch(() => {}); }
+  }, settle);
   await step(p, "advhunt5", "Adventure moto bug hunt 5: open", async () => {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
@@ -138,11 +144,14 @@ export async function adv5Check(h) {
     asked.delay = 1500;
     await page.evaluate((pts) => { const T = window.tfMoto.trip; T.planFrom(null); pts.forEach((q) => T.addPoint(q)); }, [0, 30].map(at));
     await page.waitForFunction(() => /Finding the roads|checking closures/.test(document.getElementById("mtRoute").textContent), null, { timeout: 5000 });
+    // The plan bar's Undo and Done on one line (Done sat 7 px low: index.html's ".go" margin).
+    const off = await page.evaluate(() => { const m = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.top + b.height / 2; }; return Math.abs(m("mtPlanUndo") - m("mtPlanDone")); });
     await page.evaluate(() => document.getElementById("mtPlanUndo").click());
     await wait(2200);
     asked.delay = 0;
     const t = await page.evaluate(() => document.getElementById("mtRoute").textContent.replace(/\s+/g, " "));
     if (/Finding the roads|checking closures/.test(t)) throw new Error("one point left, and the card still says it is finding the roads");
+    if (off > 2) throw new Error(`the plan bar's Done button sits ${Math.round(off)} px off its Undo button`);
   }, 200);
 
   await step(p, "advhunt5", "Adventure moto bug hunt 5: a plan on its way doesn't replace or name the next one", async () => {
@@ -248,8 +257,8 @@ export async function adv5Check(h) {
   await pg.route(/\/rest\/v1\/rpc\/live_/, (r) => { const f = r.request().url().split("/").pop(); if (f === "live_put") sent.push(JSON.parse(r.request().postData())); return json(r, []); });
   await pg.addInitScript(() => {
     window.__gps = [];
-    const geo = { getCurrentPosition: (ok) => { window.__gps.push(ok); }, watchPosition: () => 1, clearWatch: () => {} };
-    Object.defineProperty(navigator, "geolocation", { configurable: true, get: () => geo });
+    // On the prototype: WebKit went back to its own geolocation when only navigator's was replaced (first CI run).
+    Object.assign(Geolocation.prototype, { getCurrentPosition(ok) { window.__gps.push(ok); }, watchPosition: () => 1, clearWatch: () => {} });
     window.__skew = 0; const now = Date.now.bind(Date); Date.now = () => now() + window.__skew;
   });
   await step(q, "advhunt5", "Group ride: an old position isn't sent as a new one, and a share ends at its time", async () => {
