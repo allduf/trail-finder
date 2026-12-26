@@ -33,7 +33,7 @@ Lift-served, says ||| Accès par remontée, selon
 MTB trail ||| Sentier de vélo de montagne
 Also mapped as ||| Aussi cartographié comme
 Ski line ||| Ligne de ski
-No cabin yet: everything else works without one. Tap a cabin (the brown dots) on the map and then ||| Aucun refuge pour l'instant : tout le reste fonctionne sans. Touchez un refuge (les points bruns) sur la carte, puis
+No cabin yet: everything else works without one. Tap a cabin (the brown pins) on the map and then ||| Aucun refuge pour l'instant : tout le reste fonctionne sans. Touchez un refuge (les épingles brunes) sur la carte, puis
 Cabin details ||| Détails du refuge
 Park beside ||| Stationner à côté de
 Plan to do ||| Prévu
@@ -321,7 +321,7 @@ It has no bike tags yet. If it's a bike trail, adding ||| Il n'a pas encore d'é
 GPS traces ||| Traces GPS
 First trace ||| Première trace
 Latest trace ||| Dernière trace
-Empty. Open a trail and tap ||| Vide. Ouvrez un sentier et touchez
+Open a trail and tap ||| Ouvrez un sentier et touchez
 On: rings after ||| Activé : sonne après
 BC Wildfire map ||| Carte de BC Wildfire
 CWFIS fire map ||| Carte des feux du SCIFI

@@ -399,7 +399,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       x.m && ["Mountain", x.m],
       x.kind === "route" && ["Length", fmtLen(lengthKm(x))],
       x.top && ["Top of zone", `${x.top.toLocaleString("en-US")} m`],
-      x.t && ["Status set", fmtDay(x.t)],
+      x.t && !oldSet(x) && ["Status set", fmtDay(x.t)],   // (an old one says its date in the status box above: phone test 2026-12-25)
     ].filter(Boolean);
     const shut = x.kind !== "route" && (st === "closed" || st === "perm");
     const lead = x.kind === "perm" ? `${s.name} marks this area as permanently closed.` : shut ? `${s.name} marks this zone as closed.` : "";

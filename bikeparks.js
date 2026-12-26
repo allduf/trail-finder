@@ -76,6 +76,8 @@ body.sport-alt #parkBtn, body.sport-alt .leaflet-bikeParks-pane, body.sport-alt 
   }
 
   const nameOf = (x) => x.t.name || x.t["name:en"] || x.t["name:fr"] || (x.lifts && x.lifts.length ? `${x.lifts[0]} bike lift` : null) || (x.kind === "pump" ? SUB[x.sub] || KIND.pump.label : `Unnamed ${KIND[x.kind].label.toLowerCase()}`);
+  // The kind under the name, only when the name doesn't already say it ("BMX track" twice, phone test 2026-12-25).
+  const subOf = (x) => { const k = what(x); return k.toLowerCase() === nameOf(x).trim().toLowerCase() ? "" : k; };
   const what = (x) => (x.kind === "pump" ? SUB[x.sub] || KIND.pump.label : x.lift === "likely" ? "Bike park, likely lift-served" : KIND[x.kind].label);
   const link = (u) => { const s = String(u).trim(); return /^https?:\/\//i.test(s) ? s : /^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(s) ? `https://${s}` : null; };
   function popup(x) {
@@ -108,7 +110,7 @@ body.sport-alt #parkBtn, body.sport-alt .leaflet-bikeParks-pane, body.sport-alt 
       `<a href="https://www.google.com/maps/dir/?api=1&destination=${ll}" target="_blank" rel="noopener">Directions</a>`,
       osm && `<a href="https://www.openstreetmap.org/${osm}/${x.id.slice(1)}" target="_blank" rel="noopener">OpenStreetMap</a>`,
     ].filter(Boolean);
-    return `<div class="road-pop bp-pop"><h4>${esc(nameOf(x))}</h4><p><span class="st">${esc(what(x))}</span><br>${tags.join("")}</p>
+    return `<div class="road-pop bp-pop"><h4>${esc(nameOf(x))}</h4>${subOf(x) || tags.length ? `<p>${subOf(x) ? `<span class="st">${esc(subOf(x))}</span><br>` : ""}${tags.join("")}</p>` : ""}
       ${facts.length ? `<p>${facts.map(esc).join("<br>")}</p>` : ""}<p class="src">${links.join(" · ")}</p>
       <p class="src">From OpenStreetMap. Check the website for this season's dates and prices.</p></div>`;
   }
@@ -125,7 +127,7 @@ body.sport-alt #parkBtn, body.sport-alt .leaflet-bikeParks-pane, body.sport-alt 
       placed.push(p); want.add(x.id);
       if (!pins.has(x.id)) {
         const k = KIND[x.kind], big = x.kind === "lift";
-        const m = L.marker(x.c, { pane: "bikeParks", keyboard: false, title: `${what(x)}: ${nameOf(x)}`,
+        const m = L.marker(x.c, { pane: "bikeParks", keyboard: false, title: `${subOf(x) ? subOf(x) + ": " : ""}${nameOf(x)}`,
           // The app's pin (tfPin; MTB bug hunt M7: these weren't spread or ringed like every other pin).
           icon: L.divIcon({ className: "", html: window.tfPin ? window.tfPin(k.svg, { c: k.bg, size: big ? "big" : "sm", cls: "bp-pin" }) : `<span class="bp-pin">${pin(k)}</span>`, iconSize: big ? [34, 34] : [28, 28] }) })
           .bindPopup(() => popup(x), { maxWidth: 290 });
