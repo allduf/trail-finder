@@ -43,9 +43,25 @@ ul.ps-hits:empty { display: none; }
   document.head.append(css);
 
   // ---------- GPS points ----------
+  // With letters or degrees, minutes and seconds, as signs, maps and other apps write them: "50.1 N 122.9 W",
+  // "50°19'09"N 122°48'10"W" (O is west in French). They went to the place search, which found a street or nothing
+  // (feature review 2026-12-25). Both halves need their letter.
+  function parseDms(q) {
+    const s = String(q).trim().toUpperCase().replace(/[′’]/g, "'").replace(/[″“”]|''/g, '"');
+    const num = String.raw`(\d{1,3}(?:\.\d+)?)\s*(?:°\s*(?:(\d{1,2}(?:\.\d+)?)\s*'\s*(?:(\d{1,2}(?:\.\d+)?)\s*"\s*)?)?)?`, L = "([NSEWO])", gap = String.raw`\s*[,;]?\s*`;
+    const val = (d, min, sec) => +d + (+min || 0) / 60 + (+sec || 0) / 3600;
+    // The letters after the numbers, or before them.
+    let m = new RegExp(`^${num}${L}${gap}${num}${L}$`).exec(s), p = null;
+    if (m) p = [{ L: m[4], v: val(m[1], m[2], m[3]) }, { L: m[8], v: val(m[5], m[6], m[7]) }];
+    else if ((m = new RegExp(`^${L}\\s*${num}${gap}${L}\\s*${num}$`).exec(s))) p = [{ L: m[1], v: val(m[2], m[3], m[4]) }, { L: m[5], v: val(m[6], m[7], m[8]) }];
+    if (!p) return null;
+    if (/[EWO]/.test(p[0].L)) p.reverse();
+    if (!/[NS]/.test(p[0].L) || !/[EWO]/.test(p[1].L) || p[0].v > 90 || p[1].v > 180) return null;
+    return [p[0].L === "S" ? -p[0].v : p[0].v, p[1].L === "E" ? p[1].v : -p[1].v];
+  }
   function parseGps(q) {
     const m = String(q).trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:\.\d+)?)$/);
-    if (!m) return null;
+    if (!m) return parseDms(q);
     const lat = +m[1], lon = +m[2];
     return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? [lat, lon] : null;
   }

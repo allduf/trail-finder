@@ -76,6 +76,9 @@
     return `${today ? "Today" : d.toLocaleDateString("en-CA", { weekday: "short" })} ${t}`;
   };
 
+  // The hour the slider counts from: the clouds' own while they lead (it waits while they play), so both show one hour.
+  const lead = () => (follow() && window.tfClouds.base && window.tfClouds.base()) || nowHour();
+
   // ---------- flat map: one small picture of the view ----------
   map.createPane("smoke").style.zIndex = 378;   // just under the clouds, over the photos; under trails and pins
   map.getPane("smoke").style.pointerEvents = "none";
@@ -158,6 +161,7 @@
     clearTimeout(draw3dTimer);
     draw3dTimer = setTimeout(sync3d, playing ? 0 : 250);
     here();
+    if ($("smMore").open && chartKey && !chartKey.includes(`,${baseT},`)) chartHere();   // drawn from an earlier "Now"
     chartCursor();
   }
 
@@ -193,7 +197,7 @@
   });
   $("smClose").addEventListener("click", () => btn.click());
   // With ☁ Clouds on, the smoke lines sit in the clouds bar and follow its slider.
-  window.addEventListener("tf:cloudhour", (e) => { if (on && follow() && e.detail !== hour) { hour = e.detail; slider.value = String(hour); whenEl.textContent = label(hour); draw(); } });
+  window.addEventListener("tf:cloudhour", (e) => { if (on && follow() && (e.detail !== hour || lead() !== baseT)) { baseT = lead(); hour = e.detail; slider.value = String(hour); whenEl.textContent = label(hour); draw(); } });
   function place() {
     const cl = document.querySelector(".cl-bar:not(#smBar)");
     if (on && follow() && cl) {
@@ -201,7 +205,7 @@
       if (info.parentElement !== cl) cl.append(info);
       bar.hidden = true;
       const h = window.tfClouds.hour ? window.tfClouds.hour() : hour;
-      if (h !== hour) { hour = h; slider.value = String(hour); whenEl.textContent = label(hour); draw(); }
+      if (h !== hour || lead() !== baseT) { baseT = lead(); hour = h; slider.value = String(hour); whenEl.textContent = label(hour); draw(); }
     } else {
       if (info.parentElement !== bar) bar.append(info);
       bar.hidden = !on;
@@ -278,11 +282,16 @@
       await getRun();
       const hs = [];
       for (let h = 0; h <= HOURS; h += 3) if (covered(h)) hs.push(h);
+      let bad = 0;
       const vals = new Array(hs.length).fill(NaN), queue = hs.map((h, i) => [h, i]);
-      await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) { const [h, i] = queue.shift(); vals[i] = await pmAt(c.lat, c.lng, h).catch(() => NaN); } }));
+      await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) { const [h, i] = queue.shift(); vals[i] = await pmAt(c.lat, c.lng, h).catch(() => { bad++; return NaN; }); } }));
       if (chartKey !== key) return;
+      // No answer isn't "no smoke forecast for this spot" (feature review 2026-12-25, with no signal): said, and asked
+      // again next time.
+      if (bad && !vals.some(Number.isFinite)) throw new Error("no answer");
+      if (bad) chartKey = "";
       chartData = { hs, vals };
-      el.innerHTML = chartSvg(hs, vals) + summary(hs, vals)
+      el.innerHTML = chartSvg(hs, vals) + summary(hs, vals) + (bad ? `<p class="sm-note">Some hours couldn't be read, try again soon.</p>` : "")
         + `<p class="sm-note">Wildfire smoke near the ground, every 3 hours, for the map centre. Tap the chart to see that hour on the map. Forecast: Environment Canada FireWork (10 km; smoke from fires only, not city haze).</p>`;
       el.querySelector("svg").addEventListener("pointerdown", (e) => {
         const svg = e.currentTarget, b = svg.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * CW;
@@ -291,7 +300,7 @@
       });
       chartCursor();
     } catch (e) {
-      if (chartKey === key) el.innerHTML = `<p class="sm-note">Couldn't load the smoke forecast here, try again soon.</p>`;
+      if (chartKey === key) { chartKey = ""; el.innerHTML = `<p class="sm-note">Couldn't load the smoke forecast here, try again soon.</p>`; }
     }
   }
   const CW = 340, CL = 30, CH = 90, CT = 6;
@@ -312,7 +321,8 @@
     });
     for (let h = 0; h <= HOURS; h++) {
       const d = new Date(hourT(h) * 1000);
-      if (h === 0 || d.getHours() === 0) s += `<text x="${(X(h) + 2).toFixed(1)}" y="${CT + CH + 13}" font-size="9" fill="currentColor">${h === 0 ? "Now" : d.toLocaleDateString("en-CA", { weekday: "short" })}</text>`
+      const words = h === 0 || h >= (window.tfLang && window.tfLang.lang === "fr" ? 12 : 5);   // a day starting under "Now" gets its line only
+      if (h === 0 || d.getHours() === 0) s += (words ? `<text x="${(X(h) + 2).toFixed(1)}" y="${CT + CH + 13}" font-size="9" fill="currentColor">${h === 0 ? "Now" : d.toLocaleDateString("en-CA", { weekday: "short" })}</text>` : "")
         + `<line x1="${X(h).toFixed(1)}" x2="${X(h).toFixed(1)}" y1="${CT}" y2="${CT + CH}" stroke="currentColor" stroke-opacity=".25" stroke-width=".8"/>`;
     }
     s += `<text x="2" y="${CT + CH + 13}" font-size="8" fill="currentColor" opacity=".7">µg/m³</text>`;
@@ -349,7 +359,7 @@
     btn.classList.toggle("on", on);
     btn.setAttribute("aria-pressed", String(on));
     if (on) {
-      if (nowHour() !== baseT) { baseT = nowHour(); }
+      baseT = lead();
       whenEl.textContent = label(hour);
       place();
       note = "";
@@ -368,11 +378,20 @@
   let moveT = 0;
   window.addEventListener("tf:jp", () => { if (!on) return; if (away()) { stop(); draw2d(); sync3d(); sendNative(); } else draw(); });
   map.on("moveend", () => { if (!on || away()) return; clearTimeout(moveT); moveT = setTimeout(() => { draw(); if ($("smMore").open) chartHere(); }, 400); });
+  // "Now" moves on with the clock while it stays open; an hour picked on the slider keeps its time (as clouds.js, which
+  // leads while it's on).
+  function tick() {
+    if (!on || away() || playing || document.visibilityState !== "visible" || nowHour() === baseT) return;
+    if (follow()) return;
+    const gone = (nowHour() - baseT) / 3600;
+    baseT = nowHour(); setHour(hour - gone);
+  }
+  setInterval(tick, 60000);
   // Back after a while: the forecast moves on with the clock, and a new run may be out.
   document.addEventListener("visibilitychange", () => {
     if (!on || away() || document.visibilityState !== "visible") return;
-    if (nowHour() !== baseT) baseT = nowHour();
-    getRun().then(() => setHour(follow() && window.tfClouds.hour ? window.tfClouds.hour() : hour), () => {});
+    tick();
+    getRun().then(() => { baseT = lead(); setHour(follow() && window.tfClouds.hour ? window.tfClouds.hour() : hour); }, () => {});
   });
   apply();
 

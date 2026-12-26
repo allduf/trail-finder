@@ -45,7 +45,7 @@ ol.go-stops { list-style: none; margin: 0; padding: 0; position: relative; }
 .go-dot.end i { width: 14px; height: 14px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #d6202a; border: 0; }
 .go-dot b { font: 800 .75rem/1 system-ui, sans-serif; color: #fff; background: #5b6068; border-radius: 50%; width: 18px; height: 18px; display: grid; place-items: center; }
 .go-place { all: unset; box-sizing: border-box; flex: 1; min-width: 0; cursor: pointer; padding: 10px 12px; border-radius: 12px; background: var(--chip, #eef0ea); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.go-place.empty { color: var(--muted, #5b6660); }
+.go-place.go-none { color: var(--muted, #5b6660); }
 .go-ic { all: unset; cursor: pointer; width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 10px; color: var(--muted, #5b6660); font-size: 1rem; }
 .go-ic:disabled { opacity: .25; cursor: default; }
 .go-tools { display: flex; gap: 8px; margin: 8px 0 4px 30px; }
@@ -76,7 +76,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
 
   // ---------- state ----------
   // stops[0] is where you start (me: your location), the last is where you go; between them, the stops on the way.
-  const st = { stops: [], mode: "drive", route: null, busy: false, err: "", seq: 0, find: -1, here: null, ext: "" };
+  const st = { stops: [], mode: "drive", route: null, busy: false, err: "", seq: 0, find: -1, here: null, ext: "", first: null };
   const routeLayer = L.layerGroup();
   const caseLine = L.polyline([], { color: "#0b4fb3", weight: 10, opacity: 0.9, lineCap: "round", lineJoin: "round", interactive: false });
   const mainLine = L.polyline([], { color: BLUE, weight: 6, opacity: 1, lineCap: "round", lineJoin: "round", interactive: false });
@@ -188,12 +188,29 @@ body.go-picking .leaflet-container { cursor: crosshair; }
 
   // ---------- the sheet ----------
   const placeName = (s, i) => s.me ? "Your location" : s.ll ? s.name || `${s.ll[0].toFixed(4)}, ${s.ll[1].toFixed(4)}` : i === 0 ? "Choose start" : i === st.stops.length - 1 ? "Choose destination" : "Choose stop";
+  // "Other maps" opens the trip as it is in the sheet now: the link the person tapped while it is still "from here to that
+  // place", else Google Maps with the start, stops and destination picked since (feature review 2026-12-25: after a
+  // change of destination or Swap it still went to the first place).
+  function otherMaps() {
+    const n = st.stops.length, end = st.stops[n - 1], pt = (s) => `${s.ll[0].toFixed(5)},${s.ll[1].toFixed(5)}`;
+    if (!end || (!end.ll && !end.me)) return "";
+    if (n === 2 && st.stops[0].me && end === st.first) return st.ext;
+    if (!end.ll) return "";   // your location, still being found
+    const mid = st.stops.slice(1, -1).filter((s) => s.ll).map(pt);
+    return `https://www.google.com/maps/dir/?api=1${st.stops[0].ll && !st.stops[0].me ? `&origin=${pt(st.stops[0])}` : ""}&destination=${pt(end)}${mid.length ? `&waypoints=${encodeURIComponent(mid.join("|"))}` : ""}`;
+  }
+  // Cancel while choosing a place: a stop added but never picked goes away with it. It stayed as an empty "Choose stop"
+  // row, with the route gone and Start off (feature review 2026-12-25).
+  function cancelFind() {
+    st.stops = st.stops.filter((s, i) => s.ll || s.me || i === 0 || i === st.stops.length - 1);
+    st.find = -1; render();
+  }
   function render() {
     const n = st.stops.length, r = st.route;
     const rows = st.stops.map((s, i) => {
       const dot = i === 0 ? `<span class="go-dot${s.me ? " me" : ""}"><i></i></span>` : i === n - 1 ? `<span class="go-dot end"><i></i></span>` : `<span class="go-dot"><b>${String.fromCharCode(64 + i)}</b></span>`;
       const mid = i > 0 && i < n - 1;
-      return `<li>${dot}<button type="button" class="go-place${s.ll || s.me ? "" : " empty"}" data-find="${i}">${esc(placeName(s, i))}</button>
+      return `<li>${dot}<button type="button" class="go-place${s.ll || s.me ? "" : " go-none"}" data-find="${i}">${esc(placeName(s, i))}</button>
         ${mid ? `<button type="button" class="go-ic" data-up="${i}" aria-label="Move up"${i <= 1 ? " disabled" : ""}>▲</button><button type="button" class="go-ic" data-down="${i}" aria-label="Move down"${i >= n - 2 ? " disabled" : ""}>▼</button>` : ""}
         ${mid || (n > 2 && i === n - 1) ? `<button type="button" class="go-ic" data-del="${i}" aria-label="Remove this stop">✕</button>` : ""}</li>`;
     }).join("");
@@ -209,7 +226,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
       ${find}
       <div class="go-modes">${MODES().map((m) => `<button type="button" class="go-chip${m.k === st.mode ? " on" : ""}" data-mode="${m.k}">${m.t}</button>`).join("")}</div>
       ${sum}
-      <div class="go-acts"><button type="button" class="go-start" data-start${r && !st.busy ? "" : " disabled"}>▶ Start</button>${st.ext ? `<a class="go-other" href="${esc(st.ext)}" target="_blank" rel="noopener" data-ext>Other maps ↗</a>` : ""}</div>`;
+      <div class="go-acts"><button type="button" class="go-start" data-start${r && !st.busy ? "" : " disabled"}>▶ Start</button>${otherMaps() ? `<a class="go-other" href="${esc(otherMaps())}" target="_blank" rel="noopener" data-ext>Other maps ↗</a>` : ""}</div>`;
     // the app's line drawings, not colour emoji, on the mode chips and Start (ADV bug hunt J11, 2026-12-17)
     if (window.tfLineify) try { window.tfLineify(sheet); } catch {}
     if (st.find >= 0 && window.tfPlaceSearch) {
@@ -234,9 +251,9 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     const d = b.dataset;
     if (b.classList.contains("go-x")) { close(); return; }
     if (d.find != null) { st.find = +d.find; render(); return; }
-    if (d.cancel != null) { st.find = -1; render(); return; }
+    if (d.cancel != null) { cancelFind(); return; }
     if (d.mine != null) { st.stops[0] = { me: true, ll: st.here, name: "Your location" }; st.find = -1; replan(); return; }
-    if (d.add != null) { st.stops.splice(st.stops.length - 1, 0, { ll: null, name: "" }); st.find = st.stops.length - 2; st.route = null; draw(); render(); return; }
+    if (d.add != null) { st.stops.splice(st.stops.length - 1, 0, { ll: null, name: "" }); st.find = st.stops.length - 2; render(); return; }
     if (d.swap != null) { st.stops.reverse(); replan(); return; }
     if (d.up != null || d.down != null) { const i = +(d.up || d.down), j = d.up != null ? i - 1 : i + 1; [st.stops[i], st.stops[j]] = [st.stops[j], st.stops[i]]; replan(); return; }
     if (d.del != null) { st.stops.splice(+d.del, 1); if (st.stops.length < 2) st.stops.push({ ll: null, name: "" }); st.find = -1; replan(); return; }
@@ -296,11 +313,12 @@ body.go-picking .leaflet-container { cursor: crosshair; }
       st.busy = false; st.route = null; st.err = "Moto directions wait on the route note. Pick another way to travel, or Other maps."; draw(true); render(); return;
     }
     if (my !== st.seq) return;
-    if (st.stops[0].me && !st.stops[0].ll) {
+    const mine = st.stops.filter((s) => s.me && !s.ll);   // your location can be the end too, after Swap
+    if (mine.length) {
       st.busy = true; render();
       st.here = st.here || (await locate());
       if (my !== st.seq) return;
-      st.stops[0].ll = st.here;
+      mine.forEach((s) => { s.ll = st.here; });
       if (!st.here) { st.busy = false; st.err = "Couldn't find where you are. Turn on Location for Trail Finder, or tap “Your location” to choose a start."; st.route = null; draw(); render(); return; }
     }
     const ready = st.stops.filter((s) => s.ll);
@@ -326,6 +344,14 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     map.removeLayer(routeLayer);
   }
 
+  // Escape closes what is on top: the place being chosen first, then the sheet. Another sport closes it too (it is
+  // Adventure moto's): it stayed over Mountain biking's map (feature review 2026-12-25).
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || sheet.hidden || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if (st.find >= 0) cancelFind(); else close();
+  });
+  window.addEventListener("tf:sport", () => setTimeout(() => { if (!sheet.hidden && !isMoto()) close(); }, 0));
+
   // ---------- go ----------
   // Ride mode follows the route: next turn on top, the map following you, turns spoken, a new route if you leave it
   // (from where you are, through the stops not reached yet, to the end).
@@ -333,7 +359,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     const r = st.route;
     if (!r || !window.tfRide) return;
     const ready = st.stops.filter((s) => s.ll), dest = ready[ready.length - 1];
-    const name = dest.name && dest.name !== "Dropped pin" ? dest.name : "your destination";
+    const name = dest.name && !dest.me && dest.name !== "Dropped pin" ? dest.name : "your destination";
     let cur = { r, stops: ready.slice(1).map((s, i) => ({ ll: s.ll, name: s.me ? "" : s.name, at: r.stopAt[i] || 0 })) };
     const reroute = async (p, pos) => {
       const left = cur.stops.filter((s) => s.at > pos + 50);
@@ -353,6 +379,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     if (st.mode === "moto" && !isMoto()) st.mode = "drive";
     st.here = null;   // a fresh fix each time: cleared before the start stop is made, or it kept the last use's spot (ADV bug hunt R5, 2026-12-11)
     st.stops = [{ me: true, ll: null, name: "Your location" }, { ll: [o.lat, o.lon], name: o.name || "" }];
+    st.first = st.stops[1];
     st.route = null; st.err = ""; st.find = -1;
     st.ext = o.ext || `https://www.google.com/maps/dir/?api=1&destination=${o.lat.toFixed(5)},${o.lon.toFixed(5)}`;
     sheet.hidden = false;
