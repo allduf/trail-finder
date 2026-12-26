@@ -144,7 +144,7 @@
   R.unshift([/^Delete the saved map of (.+?)\?( Keep my home area saved on Wi-Fi turns off\.)?$/, function (m, n, h) { return "Supprimer la carte enregistrée de " + n + "?" + (h ? " « Garder ma région enregistrée par Wi-Fi » se désactive." : ""); }]);
   R.push([/^Almost there: (\d+) files? to go$/, function (m, n) { return "Presque fini : encore " + n + (n === "1" ? " fichier" : " fichiers"); }]);
   R.push([/^(.+) \(([\d.,]+ [MGk]B)\) is on this (phone|device)\. Tap Show below to see it on the map\.$/, function (m, n, s, d) {
-    return n + " (" + s.replace(".", ",").replace("MB", "Mo").replace("GB", "Go").replace("kB", "ko") + ") est sur cet " + (d === "phone" ? "téléphone" : "appareil") + ". Touchez Afficher ci-dessous pour la voir sur la carte."; }]);
+    return n + " (" + s.replace(".", ",").replace("MB", "Mo").replace("GB", "Go").replace("kB", "ko") + ") est sur " + (d === "phone" ? "ce téléphone" : "cet appareil") + ". Touchez Afficher ci-dessous pour la voir sur la carte."; }]);
   R.push([/^in cloud above (.+)$/, function (m, h) { return "dans les nuages au-dessus de " + h; }]);
   R.push([/^Snow coming, (.+) \(cm\)$/, function (m, w) { return "Neige à venir, " + tt(w) + " (cm)"; }]);
   R.push([/^Rain instead, (.+) \(mm\)$/, function (m, w) { return "Pluie plutôt, " + tt(w) + " (mm)"; }]);
