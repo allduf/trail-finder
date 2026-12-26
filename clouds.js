@@ -341,7 +341,8 @@
   const satLayer = new SatLayer({ pane: "clouds", maxNativeZoom: 6, minZoom: 1, maxZoom: 22, updateWhenZooming: false,
     attribution: 'Satellite clouds: <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>, NOAA GOES' });
   const useSat = () => hour === 0 && !!(satTime.west || satTime.east);
-  const satLabel = () => { const t = satTime.west || satTime.east; return t ? new Date(t).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\s?([ap])\.?m\.?/i, " $1m") : ""; };
+  // The satellite the map centre's picture comes from (as in createTile): the east's has its own time.
+  const satLabel = () => { const t = map.getCenter().lng < -100 ? satTime.west || satTime.east : satTime.east || satTime.west; return t ? new Date(t).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\s?([ap])\.?m\.?/i, " $1m") : ""; };
 
   // ---------- not on the 3D map ----------
   // The clouds are for the flat map only (alex 2026-10-26: "i dont want to see the interactif cloud in the 3d map").
@@ -526,7 +527,7 @@
       if (d0.getHours() === 0 || i === 0) {
         const name = i === 0 ? "Now" : d0.toLocaleDateString("en-CA", { weekday: "short" });   // a day starting under "Now" gets its line only
         s += `<line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${top}" y2="${sy + stripH}" stroke="#fff" stroke-opacity=".5" stroke-width=".8"/>`;
-        if (i === 0 || i >= 5) s += `<text x="${(X(i) + 2).toFixed(1)}" y="${sy + stripH + 11}" font-size="9" fill="currentColor">${name}</text>`;
+        if (i === 0 || i >= (window.tfLang && window.tfLang.lang === "fr" ? 12 : 5)) s += `<text x="${(X(i) + 2).toFixed(1)}" y="${sy + stripH + 11}" font-size="9" fill="currentColor">${name}</text>`;
       }
     }
     s += `<line class="cl-cur" x1="${X(hour).toFixed(1)}" x2="${X(hour).toFixed(1)}" y1="${top}" y2="${sy + stripH}" stroke="#e8590c" stroke-width="2"/>`;
@@ -570,15 +571,17 @@
         <p class="cl-sum">${summary(d, c.states, words.what)}</p>
         <p class="cl-note">Height goes up, time goes right. The strip under the chart says where ${kind === "route" ? "the top of the route" : "this spot"} is each hour. Tap the chart to see that hour on the map${on ? "" : " (with Clouds on)"}. Model forecast from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>`;
       const svg = el.querySelector("svg");
+      // The chart starts at the hour it was drawn: later, the slider's hours count from a later "Now".
+      const T0 = baseT || nowHour(), gone = () => (baseT ? (baseT - T0) / 3600 : 0);
       const pick = (e) => {
         const b = svg.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * c.W;
         const i = Math.round(((x - c.L0) / (c.W - c.L0 - c.R0)) * HOURS);
         if (!on) { cur(i); return; }
-        setHour(i);
+        setHour(i - gone());
       };
       const cur = (i) => { const ln = svg.querySelector(".cl-cur"), x = c.X(Math.max(0, Math.min(HOURS, i))).toFixed(1); ln.setAttribute("x1", x); ln.setAttribute("x2", x); };
       svg.addEventListener("pointerdown", pick);
-      const sync = (e) => { if (!el.isConnected) return window.removeEventListener("tf:cloudhour", sync); cur(e.detail); };
+      const sync = (e) => { if (!el.isConnected) return window.removeEventListener("tf:cloudhour", sync); cur(e.detail + gone()); };
       window.addEventListener("tf:cloudhour", sync);
     } catch (e) {
       if (el.isConnected) el.innerHTML = `<p class="cl-note">Couldn't load clouds by height (${esc(/^too many/.test(e.message) ? e.message : "no signal or the weather server is busy, try again soon")}).</p>`;
@@ -586,7 +589,7 @@
   }
   let chartKey = "";
   function chartHere() {
-    const c = map.getCenter(), key = `${c.lat.toFixed(2)},${c.lng.toFixed(2)}`;
+    const c = map.getCenter(), key = `${c.lat.toFixed(2)},${c.lng.toFixed(2)},${baseT}`;
     if (key === chartKey && $("clChart").firstChild) return;
     chartKey = key;
     chart($("clChart"), { lat: c.lat, lon: c.lng, kind: "here" });
@@ -626,7 +629,15 @@
   let moveT = 0;
   map.on("moveend", () => { if (!on) return; clearTimeout(moveT); moveT = setTimeout(() => { refresh(); here(); }, 400); });
   // Back after a while: the forecast moves on with the clock.
-  document.addEventListener("visibilitychange", () => { if (on && document.visibilityState === "visible" && nowHour() !== baseT) { baseT = nowHour(); hourCache = null; refresh(); setHour(hour); } });
+  // And while it stays open: "Now" stayed the hour it was turned on at (feature review 2026-12-25). An hour picked on the
+  // slider keeps its time.
+  const tick = () => {
+    if (!on || playing || document.visibilityState !== "visible" || nowHour() === baseT) return;
+    const gone = (nowHour() - baseT) / 3600;
+    baseT = nowHour(); hourCache = null; refresh(); setHour(hour - gone);
+  };
+  document.addEventListener("visibilitychange", tick);
+  setInterval(tick, 60000);
   // The satellite every 10 minutes while the clouds are on.
   setInterval(() => {
     if (!on || document.visibilityState !== "visible") return;
@@ -675,5 +686,5 @@
   window.addEventListener("resize", liftSoon);
   if (keyCorner) keyCorner.addEventListener("transitionend", liftSoon);   // the bottom sheet moved
 
-  window.tfClouds = { chart, hours, STATES, isOn: () => on, hour: () => hour, setHour: (h) => { if (on) setHour(h); } };   // smoke.js follows this slider
+  window.tfClouds = { chart, hours, STATES, isOn: () => on, hour: () => hour, base: () => baseT, setHour: (h) => { if (on) setHour(h); } };   // smoke.js follows this slider
 })();

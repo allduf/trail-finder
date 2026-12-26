@@ -171,8 +171,19 @@
   const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   const compass = (d) => (d == null ? "" : DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8]);
   const frT = () => window.tfLang && window.tfLang.lang === "fr";   // French: 19 h 09 (Fishing review F1)
-  const hmIso = (iso) => { if (!iso) return ""; const [h, m] = iso.slice(11, 16).split(":").map(Number), mm = String(m).padStart(2, "0"); return frT() ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "AM" : "PM"}`; };
-  const hmMs = (ms) => { const d = new Date(ms); return frT() ? `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}` : d.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }); };
+  const hmIso = (iso) => { if (!iso) return ""; const [h, m] = iso.slice(11, 16).split(":").map(Number), mm = String(m).padStart(2, "0"); return frT() ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "a.m." : "p.m."}`; };   // the app's one way of writing a time (bug hunt 2, 2026-12-25: "sun 7:58 AM" beside "Checked 1:06 p.m.")
+  // A moment on the clock of the water's own time zone ("" or none = the device's), and its day there. Bug hunt 2,
+  // 2026-12-25: a trip to Halifax planned in Whistler wrote its tides in Pacific time, 4 hours off, under the wrong day,
+  // while the sunrise and weather beside them were Halifax's.
+  const partsIn = (ms, zone, o) => { const out = {}; for (const x of new Intl.DateTimeFormat("en-CA", { ...(zone ? { timeZone: zone } : {}), ...o }).formatToParts(new Date(ms))) out[x.type] = x.value; return out; };
+  const hmMs = (ms, zone) => {
+    let h, mm;
+    try { const o = partsIn(ms, zone, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); h = +o.hour % 24; mm = o.minute; }
+    catch { const d = new Date(ms); h = d.getHours(); mm = String(d.getMinutes()).padStart(2, "0"); }
+    return frT() ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "a.m." : "p.m."}`;
+  };
+  const dateIn = (ms, zone) => { try { const o = partsIn(ms, zone, { year: "numeric", month: "2-digit", day: "2-digit" }); return `${o.year}-${o.month}-${o.day}`; } catch { return localDate(new Date(ms)); } };
+  const hmClock = (t) => (/^\d{1,2}:\d{2}/.test(t || "") ? hmIso(`0000-00-00T${t.padStart(5, "0")}`) : t || "");   // a catch's "14:05"
   async function snapOf(t) {
     const c = at(t);
     if (!c) return { err: "no water yet" };
@@ -188,19 +199,21 @@
     // The river's flow counts in the estimate only for today and tomorrow: it's a reading from now, not a forecast.
     const flow = await F.flowAt(c[0], c[1]).catch(() => null);
     let tides = null;
-    if (F.nearTide(c[0], c[1])) tides = await F.tides(c[0], c[1], new Date(dates[0] + "T00:00"), new Date(addDays(dates.at(-1), 1) + "T00:00")).catch(() => null);
+    const tz = w.timezone && w.timezone !== "GMT" ? w.timezone : "";   // the water's time zone, from its weather
+    // A day more on each side: the water's days start and end at other moments than the device's.
+    if (F.nearTide(c[0], c[1])) tides = await F.tides(c[0], c[1], new Date(addDays(dates[0], -1) + "T00:00"), new Date(addDays(dates.at(-1), 2) + "T00:00")).catch(() => null);
     const dd = w.daily || {}, end = dd.time ? dd.time.at(-1) : "";
     const rows = dates.map((date, j) => {
       const row = { date, tag: dates.length > 1 ? (j === 0 ? "first" : j === dates.length - 1 ? "last" : "") : "", moon: F.moon(date) };
       const i = dd.time ? dd.time.indexOf(date) : -1;
       if (i < 0) return row;
       const sc = w.hourly ? F.dayScore(w.hourly, date, flow && (date === today || date === addDays(today, 1)) ? flow.light : null) : null;
-      if (tides) row.tides = tides.list.filter((x) => localDate(new Date(x[0])) === date).map((x) => [x[0], Math.round(x[1] * 10) / 10, x[2]]);
+      if (tides) row.tides = tides.list.filter((x) => dateIn(x[0], tz) === date).map((x) => [x[0], Math.round(x[1] * 10) / 10, x[2]]);
       return Object.assign(row, { code: dd.weather_code[i], hi: dd.temperature_2m_max[i], lo: dd.temperature_2m_min[i], rain: dd.precipitation_sum[i] || 0, snow: dd.snowfall_sum[i] || 0,
         pop: dd.precipitation_probability_max ? dd.precipitation_probability_max[i] : null, wind: dd.wind_speed_10m_max[i], gust: dd.wind_gusts_10m_max[i],
         dir: compass(dd.wind_direction_10m_dominant ? dd.wind_direction_10m_dominant[i] : null), rise: dd.sunrise[i], set: dd.sunset[i], s: sc ? sc.s : null, why: sc ? sc.why : [] });
     });
-    return { snap: { at: Date.now(), rows, end, models: (w.check && w.check.models) || [], tideAt: tides ? tides.name : "",
+    return { snap: { at: Date.now(), rows, end, models: (w.check && w.check.models) || [], tz, tideAt: tides ? tides.name : "",
       flow: flow ? { name: flow.name, word: flow.word, color: flow.color, tip: flow.tip, ratio: flow.ratio, light: flow.light } : null } };
   }
   const stars = (n) => `<span class="fs-stars" data-no-line aria-label="${n} of 5">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>`;
@@ -212,11 +225,11 @@
       const bits = r.code != null ? [r.snow >= 0.5 ? `${Math.round(r.snow)} cm of snow` : r.rain >= 1 ? `${Math.round(r.rain)} mm of rain${r.pop != null ? ` (${r.pop}% chance)` : ""}` : "Little or no rain",
         `wind ${Math.round(r.wind || 0)} km/h${r.dir ? ` ${r.dir}` : ""}${r.gust >= 40 ? `, gusts ${Math.round(r.gust)}` : ""}`, ...(r.why || []).filter((x) => !/^(windy|light chop|calm)/.test(x)), r.moon && !(r.why || []).some((x) => /moon/.test(x)) ? r.moon : "",
         r.rise ? `sun ${hmIso(r.rise)} to ${hmIso(r.set)}` : ""].filter(Boolean) : [r.moon || ""].filter(Boolean);
-      const tide = (r.tides || []).length ? `<small>${r.tides.map((x) => `<span>${x[2] === "High" ? "high tide" : "low tide"} ${esc(hmMs(x[0]))}, ${x[1]} m</span>`).join(" · ")}</small>` : "";
+      const tide = (r.tides || []).length ? `<small>${r.tides.map((x) => `<span>${x[2] === "High" ? "high tide" : "low tide"} ${esc(hmMs(x[0], v.tz))}, ${x[1]} m</span>`).join(" · ")}</small>` : "";
       return `<li style="--c:${c}"><b>${esc(dayWord(r.date))}${r.tag ? ` · ${r.tag === "first" ? "first day" : "last day"}` : ""}</b>${wx}<span>${r.s != null ? `${stars(r.s)} <span class="sk-note">fishing estimate</span>` : ""}${r.code != null ? ` <span>${esc(wxWord(r.code))}</span>` : ""}</span>${bits.length ? `<small>${bits.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</small>` : ""}${tide}</li>`;
     }).join("");
     const far = v.rows.some((r) => r.code == null && v.end && r.date > v.end), f = v.flow;
-    return `${f ? `<div class="tp-warn" style="border-color:${esc(f.color)}"><b>River now: ${esc(f.name)}, ${esc(f.word)}</b><small>${esc([f.ratio, f.tip].filter(Boolean).join(". "))}. Environment Canada river gauge, read ${esc(when(v.at))}: a reading from now, not a forecast for your dates.</small></div>` : ""}
+    return `${f ? `<div class="tp-warn" style="border-color:${esc(f.color)}"><b>River now: ${esc(f.name)}, ${esc(f.word)}</b><small>${esc([f.ratio, f.tip].filter(Boolean).join(". ").replace(/\.$/, ""))}. Environment Canada river gauge, read ${esc(when(v.at))}: a reading from now, not a forecast for your dates.</small></div>` : ""}
       <ul class="tp-days">${rows}</ul>
       <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(when(v.at))}</b> (no signal now). ` : v.at ? `Checked ${esc(when(v.at).replace(/\.$/, ""))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}. ` : ""}The fishing estimate (1 to 5) comes from the pressure, wind, cloud, rain and moon${f ? ", and the river's flow for today and tomorrow" : ""}: what many anglers go by, not a promise of fish. Weather at the water: ${v.models && v.models.length ? `the middle of ${v.models.length} weather models` : "Open-Meteo"}, an estimate${far ? `, about two weeks ahead at most: come back closer to the trip` : ""}.${v.tideAt ? ` Tides at ${esc(v.tideAt)}: Canadian Hydrographic Service predictions, not for navigation.` : ""}</p>`;
   }
@@ -324,13 +337,13 @@
     const sorted = (l) => l.slice().sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")));
     const logs = fromLog(t), dates = E.tripDates(t), today = localDate(new Date()), d0 = catchDraft.date || (dates.includes(today) ? today : dates[0]);
     const sp = t.hut ? F.species(t.hut.lat, t.hut.lon) : [], me = E.meOf(t), who = E.names(t), sh = !!t.share;
-    const row = (x, mine) => `<li><span><b>${esc(x.sp || "Fish")}</b><small>${esc([catchLine(x), dates.length > 1 ? dayWord(x.date) : "", x.time, x.by].filter(Boolean).join(" · "))}</small>${mine ? "" : E.byHtml(t, x.ab && x.ab !== x.by ? x : null)}</span>${sh && mine ? `<button type="button" class="add" data-cxshare1="${esc(x.id)}">Share</button>` : sh && !mine && (!x.ab || x.ab === me) ? `<button type="button" data-cxunshare="${esc(x.id)}" aria-label="Take it back: only you see it">Only me</button>` : ""}<button type="button" data-cxrm="${esc(x.id)}" aria-label="Delete this catch">✕</button></li>`;
+    const row = (x, mine) => `<li><span><b>${esc(x.sp || "Fish")}</b><small>${esc([catchLine(x), dates.length > 1 ? dayWord(x.date) : "", hmClock(x.time), x.by].filter(Boolean).join(" · "))}</small>${mine ? "" : E.byHtml(t, x.ab && x.ab !== x.by ? x : null)}</span>${sh && mine ? `<button type="button" class="add" data-cxshare1="${esc(x.id)}">Share</button>` : sh && !mine && (!x.ab || x.ab === me) ? `<button type="button" data-cxunshare="${esc(x.id)}" aria-label="Take it back: only you see it">Only me</button>` : ""}<button type="button" data-cxrm="${esc(x.id)}" aria-label="Delete this catch">✕</button></li>`;
     const mine = sorted(mineOf(t)), group = sorted(groupOf(t));
     const lists = sh ? `${mine.length ? `<h5>Only you see these</h5><ul class="tp-catches">${mine.map((x) => row(x, true)).join("")}</ul>` : ""}${group.length ? `<h5>The group's log</h5><ul class="tp-catches">${group.map((x) => row(x, false)).join("")}</ul>` : ""}`
       : `<ul class="tp-catches">${sorted(allCatches(t)).map((x) => row(x, mineOf(t).includes(x))).join("")}</ul>`;
     return `${tally(t)}
       ${mine.length || group.length ? lists : `<p class="sk-note">No catches yet. Add each fish here as you go (or after), and the trip keeps its own log book: what you caught, how big, on what, and who.</p>`}
-      ${logs.length ? `<h5>From your Fishing log</h5><ul class="tp-catches">${logs.map((p) => `<li><span><b>${esc(p.c.species || p.name || "Fish")}</b><small>${esc([catchLine({ len: p.c.len, fly: p.c.fly, kept: p.c.kept }), dayWord(p.day), p.c.time].filter(Boolean).join(" · "))}</small></span><button type="button" class="add" data-cxlog="${esc(p.id)}">Add</button></li>`).join("")}</ul>
+      ${logs.length ? `<h5>From your Fishing log</h5><ul class="tp-catches">${logs.map((p) => `<li><span><b>${esc(p.c.species || p.name || "Fish")}</b><small>${esc([catchLine({ len: p.c.len, fly: p.c.fly, kept: p.c.kept }), dayWord(p.day), hmClock(p.c.time)].filter(Boolean).join(" · "))}</small></span><button type="button" class="add" data-cxlog="${esc(p.id)}">Add</button></li>`).join("")}</ul>
         <p class="sk-note">Catches you saved with Save a catch during these dates near this water. Adding one copies the fish into this trip, not where you caught it${sh ? ", and only you see it until you tap Share" : ""}.</p>${logs.length > 1 ? `<div class="tp-btns"><button type="button" data-cxlogall="1">Add all ${logs.length}</button></div>` : ""}` : ""}
       <form class="tp-catchf" data-cxadd="1">
         <input type="text" name="sp" maxlength="40" list="tpFishList" placeholder="Fish (like rainbow trout)" aria-label="Fish" value="${esc(catchDraft.sp || "")}" autocomplete="off">
@@ -530,5 +543,6 @@
     if (t && !t.hut) setWater(t, { lat, lon, name: a.dataset.n });
     else openFrom({ lat, lon, name: a.dataset.n });
   });
+  api.clock = { iso: hmIso, at: hmMs, day: dateIn, catchTime: hmClock };   // phone test
   window.tfFishTrip = api;
 })();

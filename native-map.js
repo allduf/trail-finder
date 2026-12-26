@@ -268,7 +268,7 @@
     const t = l.getTooltip && l.getTooltip(), tip = t ? t.getContent() : null;
     const geo = dot ? l.getLatLng() : l.getLatLngs();
     const look = [L.stamp(l), open3d, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11 && airShown(o.air3d), tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
-      dot ? l.getRadius() + "," + geo.lat + "," + geo.lng : points(geo) + "," + l.getBounds().toBBoxString()].join("|");
+      o.nativeFill, dot ? l.getRadius() + "," + geo.lat + "," + geo.lng : points(geo) + "," + l.getBounds().toBBoxString()].join("|");
     const was = made.get(l);
     if (was && was.look === look && was.geo === geo && was.tip === tip) return was.f;
     const f = buildFeature(l, tap, dot, lb);
@@ -288,7 +288,11 @@
     }
     // A filled area (Where you can't ride, hunting zones...) goes as a polygon with its fill (fc, fa): builds from
     // 2026-11-22 fill it as the flat map does (tf-fill); older ones draw its outline only, as before.
-    const fa = l instanceof L.Polygon && o.fill !== false ? (o.fillOpacity == null ? 0.2 : +o.fillOpacity) : 0;
+    // nativeFill: the native layer that fills it itself on builds that have it (Hunting's parks, closures and scent cone:
+    // "hunt"), so only its outline goes: they were filled twice, darker than on the web 3D map. A fill that isn't a
+    // plain colour (a closed area's stripes: a canvas pattern) never goes as one: fc {} drew 60% black (2026-12-25).
+    const own = !!o.nativeFill && !!nativeKeys && nativeKeys.has(o.nativeFill), plain = typeof (o.fillColor || o.color || "") === "string";
+    const fa = l instanceof L.Polygon && o.fill !== false && !own && plain ? (o.fillOpacity == null ? 0.2 : +o.fillOpacity) : 0;
     const stroke = !!o.stroke && o.opacity > 0 && o.weight !== 0;   // weight 0: no outline (Moto's cell signal squares)
     if (!stroke && !(fa > 0)) return null;
     // A lift this build draws in the air (native-air-lifts.js, lifts.js air3d): its line on the ground is a thin, half

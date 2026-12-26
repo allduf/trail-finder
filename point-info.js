@@ -66,7 +66,7 @@
     const m = /T(\d\d):(\d\d)/.exec(String(iso || ""));
     if (!m) return "";
     const h = +m[1];
-    return `${h % 12 || 12}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
+    return `${h % 12 || 12}:${m[2]} ${h < 12 ? "a.m." : "p.m."}`;
   };
 
   // ---------- weather and sun at the point ----------
@@ -98,7 +98,9 @@
       const wind = d.wind_speed_10m_max && d.wind_speed_10m_max[i], gust = d.wind_gusts_10m_max && d.wind_gusts_10m_max[i];
       return `<li><b>${name}</b><span class="t">${r(d.temperature_2m_max[i])}° / ${r(d.temperature_2m_min[i])}°</span><small>${esc(WX[d.weather_code && d.weather_code[i]] || "")}</small><small>${esc(wet)}</small>${wind != null ? `<small>Wind ${r(wind)}${gust != null && gust > wind + 10 ? `, gusts ${r(gust)}` : ""} km/h</small>` : ""}</li>`;
     }).join("");
-    const sun = d.sunrise && d.sunset && d.sunrise[0] ? `<p class="pi-sun"><span>${SUNUP}Sunrise ${esc(hhmm(d.sunrise[0]))}</span><span>${SUNDN}Sunset ${esc(hhmm(d.sunset[0]))}</span></p>` : "";
+    // In the far north the sun can stay down (or up) all day: the forecast then gives a day that isn't today, so no line.
+    const sunOn = (a) => !!(a && a[0] && String(a[0]).slice(0, 10) === String(d.time[0]).slice(0, 10));
+    const sun = sunOn(d.sunrise) && sunOn(d.sunset) ? `<p class="pi-sun"><span>${SUNUP}Sunrise ${esc(hhmm(d.sunrise[0]))}</span><span>${SUNDN}Sunset ${esc(hhmm(d.sunset[0]))}</span></p>` : "";
     const at = opts.ele != null && isFinite(opts.ele) ? ` at about ${Math.round(opts.ele).toLocaleString()} m above sea level` : "";
     return `<h4>Weather here</h4><ul class="pi-days">${days}</ul>${sun}
       <p class="pi-note">High / low, forecast for this point${at}, from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, local time. An estimate: conditions can be different on the ground.</p>${window.tfWx ? window.tfWx.noteHtml(w, { cls: "pi-note" }) : ""}`;
@@ -117,7 +119,7 @@
       getJ(wfs("pub:WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_PNTS_SP", "INCIDENT_NAME,FIRE_NUMBER,FIRE_STATUS,CURRENT_SIZE,GEOGRAPHIC_DESCRIPTION,FIRE_URL,FIRE_OF_NOTE_IND,SHAPE", `FIRE_STATUS<>'Out' AND DWITHIN(SHAPE,${pt},30000,meters)`, 30), 12000),
     ]).then(([b, f]) => ({
       bans: (b.features || []).map((x) => x.properties),
-      fires: (f.features || []).filter((x) => x.geometry).map((x) => ({ ...x.properties, d: km([lat, lon], [x.geometry.coordinates[1], x.geometry.coordinates[0]]) })).sort((a, c) => a.d - c.d),
+      fires: (f.features || []).filter((x) => x.geometry).map((x) => ({ ...x.properties, d: km([lat, lon], [x.geometry.coordinates[1], x.geometry.coordinates[0]]) })).sort((a, c) => a.d - c.d), at: Date.now(),
     })).catch((e) => { fireCache.delete(key); throw e; });
     fireCache.set(key, { at: Date.now(), p });
     return p;
@@ -138,7 +140,7 @@
       ? `<div class="pi-box warn"><b>${x.fires.length === 1 ? "A wildfire" : `${x.fires.length} wildfires`} within 30 km</b><ul style="margin:4px 0 0;padding-left:18px">${fires}</ul></div>`
       : `<p class="pi-note">No wildfire still burning within 30 km on BC Wildfire Service's list.</p>`;
     return `${opts.head === false ? "" : "<h4>Fire</h4>"}${bans || `<p class="pi-note">No fire ban or area restriction from BC Wildfire Service covers this spot on their map right now.</p>`}${firesBox}
-      <p class="pi-note">From BC Wildfire Service (DataBC), checked now. Their <a href="${BANS_URL}" target="_blank" rel="noopener">bans page</a> and <a href="${MAP_URL}" target="_blank" rel="noopener">wildfire map</a> are the final word; local parks and sites can have their own rules.</p>`;
+      <p class="pi-note">From BC Wildfire Service (DataBC)${x.at && window.tfAsOf ? `, checked ${window.tfAsOf(x.at)}` : ""}. Their <a href="${BANS_URL}" target="_blank" rel="noopener">bans page</a> and <a href="${MAP_URL}" target="_blank" rel="noopener">wildfire map</a> are the final word; local parks and sites can have their own rules.</p>`;
   }
 
   // ---------- BC recreation sites: the full record ----------
@@ -157,6 +159,8 @@
   }
   // The record's text has <br> and stray spaces: plain lines.
   const plain = (s) => String(s || "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{2,}/g, "\n\n").trim();
+  // The record's own fixed words (activities, access, upkeep) in the page's language: scripts/i18n/fr-review-1225.txt.
+  const T = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
   // "Toilet - Wood" -> "Toilet"; one tag per kind of thing.
   const STRUCT = [[/toilet/i, "Toilets"], [/table/i, "Picnic tables"], [/fire ring|fire pit/i, "Fire rings"], [/boat launch/i, "Boat launch"], [/dock|wharf|pier/i, "Dock"], [/shelter|cabin|hut/i, "Shelter"],
     [/tent pad/i, "Tent pads"], [/bear.*(cache|locker|box)|food cache/i, "Food cache"], [/water/i, "Water source"], [/kiosk|info/i, "Info kiosk"], [/corral|hitching/i, "Horse facilities"]];
@@ -165,16 +169,16 @@
     const tags = new Set();
     for (let i = 1; i <= 10; i++) { const s = r[`STRUCTURE_DESC${i}`]; if (!s) continue; const m = STRUCT.find(([re]) => re.test(s)); if (m) tags.add(m[1]); }
     if (/wheelchair/i.test(Array.from({ length: 10 }, (_, i) => r[`STRUCTURE_DESC${i + 1}`] || "").join(" "))) tags.add("Wheelchair toilet");
-    const acts = [1, 2, 3].map((i) => r[`ACTIVITY_DESC${i}`]).filter(Boolean);
-    const access = [1, 2, 3].map((i) => [r[`ACCESS_DESC${i}`], r[`SUB_ACCESS_DESC${i}`]].filter(Boolean).join(" · ")).filter(Boolean);
+    const acts = [1, 2, 3].map((i) => r[`ACTIVITY_DESC${i}`]).filter(Boolean).map(T);
+    const access = [1, 2, 3].map((i) => [r[`ACCESS_DESC${i}`], r[`SUB_ACCESS_DESC${i}`]].filter(Boolean).map(T).join(" · ")).filter(Boolean);
     const closed = plain(r.CLOSURE_DESCRIPTION), desc = plain(r.PROJECT_DESCRIPTION), dir = plain(r.DRIVING_DIRECTIONS);
     const link = `https://www.sitesandtrailsbc.ca/search/search-result.aspx?site=${encodeURIComponent(id)}`;
     return `<h4>Recreation Sites and Trails BC</h4>
       ${closed ? `<div class="pi-box bad"><b>Closure on record</b><br>${esc(closed.slice(0, 400))}</div>` : ""}
-      <ul class="pi-tags">${r.NUM_CAMP_SITES ? `<li>${r.NUM_CAMP_SITES} campsites</li>` : ""}${[...tags].map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+      <ul class="pi-tags">${r.NUM_CAMP_SITES ? `<li>${r.NUM_CAMP_SITES} ${+r.NUM_CAMP_SITES === 1 ? "campsite" : "campsites"} on record</li>` : ""}${[...tags].map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
       ${access.length ? `<p class="pi-note"><b>Access on record:</b> ${esc(access.join("; "))}</p>` : ""}
-      ${r.MAINTAIN_STD_DESC ? `<p class="pi-note"><b>Upkeep:</b> ${esc(String(r.MAINTAIN_STD_DESC).toLowerCase())}</p>` : ""}
-      ${acts.length ? `<p class="pi-note"><b>Activities:</b> ${esc(acts.join(", "))}${r.MORE_ACTIVITY_IND === "Y" ? " and more" : ""}</p>` : ""}
+      ${r.MAINTAIN_STD_DESC ? `<p class="pi-note"><b>Upkeep:</b> ${esc(T(String(r.MAINTAIN_STD_DESC).toLowerCase()))}</p>` : ""}
+      ${acts.length ? `<p class="pi-note"><b>Activities:</b> ${esc(acts.join(", "))}${r.MORE_ACTIVITY_IND === "Y" ? ` ${esc(T("and more"))}` : ""}</p>` : ""}
       ${desc ? `<details><summary>About the site</summary><p>${esc(desc.slice(0, 1200))}</p></details>` : ""}
       ${dir ? `<details><summary>Getting there, as the site record describes it</summary><p>${esc(dir.slice(0, 1200))}</p></details>` : ""}
       <p class="pi-note">From the province's recreation site record (DataBC, ${esc(id)}); roads and sites change. <a href="${link}" target="_blank" rel="noopener">The site's page</a> has fees, closures and updates.</p>`;

@@ -1784,10 +1784,12 @@ out center tags qt;`;
       // The climb itself is in the facts row at the top of the card ("up 920 m"), once: this line had it again (alex
       // 2026-12-12: never the same information twice on one screen; Fable bug hunt 2026-12-25). It keeps where the climb
       // is counted from.
+      // There and back's own climb is said only when it differs from the climb in the facts row: a one-way hike with no
+      // way down repeated it ("up 920 m" at the top, "up 920 m in all" here; seen live on Garibaldi Lake, 2026-12-25).
       heightHtml = `<p>${svg(IC.peak, 14)} From <b>${fmtM(ht.lo)}</b> to <b>${fmtM(ht.hi)}</b>${ht.up != null && (sh === "line" || ht.main) ? ` <span class="hk-note">(${sh === "line" ? "climb counted from the low end" : "climb counted from the start"})</span>` : ""}</p>
         ${ht.main ? `<p class="hk-note">Along the main trail, ${fmtKm(ht.main)} from the start to the far end; side branches not counted.</p>` : ""}
         ${time != null ? `<p><b>About ${fmtH(time)}</b> ${sh === "loop" ? "for the loop" : "one way"} <span class="hk-note">(4 km/h plus 1 h for every 500 m up; add breaks)</span></p>` : `<p class="hk-note">Several branches: pick your way on the map for a time.</p>`}
-        ${back != null ? `<p><b>About ${fmtH(back)}</b> there and back <span class="hk-note">(${fmtKm(2 * km)}, up ${fmtM(ht.up + (ht.down || 0))} in all)</span></p>` : ""}
+        ${back != null ? `<p><b>About ${fmtH(back)}</b> there and back <span class="hk-note">(${fmtKm(2 * km)}${fmtM(ht.up + (ht.down || 0)) === fmtM(ht.up) ? "" : `, up ${fmtM(ht.up + (ht.down || 0))} in all`})</span></p>` : ""}
         ${ht.prof && ht.prof.length > 3 ? profileSvg(ht.prof, km) : ""}`;
     }
     let topHtml = "";
