@@ -8020,16 +8020,29 @@ async function sportRowCheck() {
       } finally { await next.close().catch(() => {}); }
       return "";
     }],
-    // "What do you do?" (alex 2026-12-12, simpler first minutes): several sports, the first picked is the main one,
-    // a picked one tapped again becomes the main one; Continue opens the main one within 2 s and lists the picks first.
+    // "What do you do?" (alex 2026-12-12, simpler first minutes): several sports, the first picked is the main one;
+    // Continue opens the main one within 2 s and lists the picks first. A tap only turns a sport on or off, and the
+    // "Opens on" row picks the main one (alex 2026-12-26: new phones tapped the list 5 to 15 times when a second tap
+    // made a sport main and a third took it away).
     ["Welcome: pick several sports, main first", async (page) => {
       await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
       await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
       await page.waitForSelector("dialog.welc[open]", { timeout: 6000 });
       // Hiking is never the season's sport, so Continue has to switch to it.
-      for (const s of ["ski", "hike", "hike"]) await page.locator(`dialog.welc [data-sport=${s}]`).click({ timeout: 4000 });
-      const main = await page.evaluate(() => document.querySelector("dialog.welc .welc-sports .main")?.dataset.sport);
-      if (main !== "hike") throw new Error(`Main is "${main}" after tapping Hiking again, not Hiking`);
+      for (const s of ["ski", "hike", "fish"]) await page.locator(`dialog.welc [data-sport=${s}]`).click({ timeout: 4000 });
+      const read = () => page.evaluate(() => ({ main: document.querySelector("dialog.welc .welc-sports .main")?.dataset.sport,
+        on: [...document.querySelectorAll("dialog.welc .welc-sports [aria-pressed=true]")].map((b) => b.dataset.sport).sort().join(","),
+        opens: [...document.querySelectorAll("dialog.welc .welc-opens [data-main]")].map((b) => b.dataset.main + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(",") }));
+      let r = await read();
+      if (r.main !== "ski" || r.opens !== "ski*,hike,fish") throw new Error(`after Skiing, Hiking, Fishing: Main is "${r.main}", Opens on reads "${r.opens}"`);
+      await page.locator("dialog.welc [data-sport=fish]").click({ timeout: 4000 });   // a second tap only takes it away
+      r = await read();
+      if (r.on !== "hike,ski" || r.main !== "ski") throw new Error(`Fishing tapped again: picked "${r.on}", Main "${r.main}" (it should only come off)`);
+      await page.locator("dialog.welc .welc-opens [data-main=hike]").click({ timeout: 4000 });
+      r = await read();
+      if (r.main !== "hike" || r.opens !== "hike*,ski") throw new Error(`Opens on Hiking: Main is "${r.main}", Opens on reads "${r.opens}"`);
+      const main = r.main;
+      if (main !== "hike") throw new Error(`Main is "${main}", not Hiking`);
       const t0 = Date.now();
       await page.locator("dialog.welc [data-cont]").click({ timeout: 4000 });
       await page.waitForFunction(() => document.body.classList.contains("sport-hike"), null, { timeout: 5000 });
