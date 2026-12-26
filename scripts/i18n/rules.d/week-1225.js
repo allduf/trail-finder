@@ -10,7 +10,7 @@
   R.push([/^(\d+) males? a day$/, function (m, n) { return n + (n === "1" ? " mâle" : " mâles") + " par jour"; }]);
   R.unshift([/^males, (\d+) a day$/, "mâles, $1 par jour"]);
   R.push([/^males, (\d+)(?:: (.+)| (\(area limits apply\)|\(please leave the Ethel Lake herd, [\d, to-]+\)))?$/, function (m, n, a, b) {
-    return "mâles, " + n + (a ? " : " + tt(a) : b ? (/^\(area/.test(b) ? " (des limites par secteur s'appliquent)" : " (veuillez épargner la harde d'Ethel Lake, " + b.slice(36, -1).replace(/ to /g, " à ") + ")") : ""); }]);
+    return "mâles, " + n + (a ? " : " + tt(a) : b ? (/^\(area/.test(b) ? " (des limites par secteur s'appliquent)" : " (veuillez épargner la harde d'Ethel Lake, " + b.replace(/^.*?herd, |\)$/g, "").replace(/ to /g, " à ") + ")") : ""); }]);
   R.push([/^(\d+) a year in total, spring and fall$/, "$1 par année au total, printemps et automne"]);
   R.push([/^1 every (\d+) years in total$/, "1 tous les $1 ans au total"]);
   R.push([/^1: dates on the permit$/, "1 : dates inscrites sur le permis"]);
@@ -29,7 +29,7 @@
   R.push([/^((?:no|only|closed|lottery|along|between|Cape|Donjek|Ddhaw|Kluane) .+), Closed$/, function (m, a) { return tt(a) + ", fermé"; }]);
   R.push([/^(Ddhaw Ghro Habitat Protection Area|Kluane Game Sanctuary): (closed to .+)$/, function (m, a, b) { return tw(a) + " : " + tw(b); }]);
   R.unshift([/^(Permit by lottery \(PHA\)): (1: dates on the permit), See permit$/, function (m, a, b) { return tw(a) + " : " + tt(b); }]);
-  R.unshift([new RegExp("^(Licence by draw): (\\d+ either-sex .+?), (\\*|Zone \\d+:) (" + MONRE + " \\d.*)$"), function (m, a, b, z, d) { return tw(a) + " : " + tt(b) + ", " + z + " " + dt(d); }]);
+  R.unshift([new RegExp("^(Licence by draw): (\\d+ either-sex .+?), (\\*|Zone \\d+:) (" + MONRE + " \\d.*)$"), function (m, a, b, z, d) { return tt(a) + " : " + tt(b) + ", " + z + " " + dt(d); }]);
   // Alberta's and BC's dates: "Fall 2026, Sept. 1 – Nov. 30", "(Wed – Sat only), Nov 4 - Nov 7", "(Monday to Saturday only)".
   var W25D = MONRE + "\\.? ?\\d{1,2}(?:,? \\d{4})?", W25S = W25D + " ?[–-] ?" + W25D;
   var W25NOTE = { "Monday to Saturday only": "du lundi au samedi seulement", "WMU 624 – Monday to Friday only": "WMU 624 : du lundi au vendredi seulement", "west of Highway 40": "à l'ouest de la route 40" };
@@ -80,7 +80,7 @@
   R.push([/^☀ Warming: up to (.+?) at (.+) in the next day\.$/, function (m, t, h) { return "☀ Réchauffement : jusqu'à " + t.replace(/(\d)°/, "$1\u00a0°") + " " + w25h(h) + " d'ici demain."; }]);
   R.push([/^Rain on snow: about (.+?) of rain at (.+)\.?$/, function (m, n, h) { return "Pluie sur la neige : environ " + n + " de pluie " + w25h(h); }]);
   R.push([/^Warming: up to (.+?) at (.+) in the next day\.?$/, function (m, t, h) { return "Réchauffement : jusqu'à " + t.replace(/(\d)°/, "$1\u00a0°") + " " + w25h(h) + " d'ici demain"; }]);
-  var W25W = { Monday: "lundi", Tuesday: "mardi", Wednesday: "mercredi", Thursday: "jeudi", Friday: "vendredi", Saturday: "samedi", Sunday: "dimanche" }, W25WR = "(" + Object.keys(W25W).join("|") + ")";
+  var W25W = { Monday: "lundi", Tuesday: "mardi", Wednesday: "mercredi", Thursday: "jeudi", Friday: "vendredi", Saturday: "samedi", Sunday: "dimanche", Tomorrow: "demain", tomorrow: "demain" }, W25WR = "(" + Object.keys(W25W).join("|") + ")";
   R.unshift([new RegExp("^(.+?)'s forecast(?: for (.+?))? has no rating for " + W25WR + ", the day shown on the map\\.$"), function (m, o, a, d) {
     return "La prévision " + avOf(o) + (a ? " pour " + a : "") + " n'a pas d'indice pour " + W25W[d] + ", le jour affiché sur la carte."; }]);
   R.push([new RegExp("^(" + Object.keys(W25W).join("|") + "|Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche)'s avalanche danger$"), function (m, d) { return "Danger d'avalanche de " + (W25W[d] || d.toLowerCase()); }]);
@@ -95,7 +95,11 @@
   // Loam and MTB weather.
   R.push([/^Loam (\d+) to (\d+)$/, "Loam $1 à $2"]);
   R.push([/^about (\d+ cm) here \((weather model|.+?), an estimate, at ([\d,\s]+ m)\)\.?$/, function (m, n, s, h) { return "environ " + n + " ici (" + (s === "weather model" ? "modèle météo" : tt(s)) + ", une estimation, à " + h.replace(",", " ") + ")."; }]);
-  R.push([/^Patches of snow likely: (about .+)$/, function (m, r) { return "Plaques de neige probables : " + tt(r); }]);
+  // The loam card (index.html endsTxt, snowFrom): one height or the trail's lowest and highest points, and where it comes from.
+  R.push([/^Patches of snow likely: about (?:(\d+) cm here|(\d+) cm at its lowest point \(([\d,\s]+) m\)(?:, (\d+) cm at its middle)? and (\d+) cm at its highest point \(([\d,\s]+) m\)) \((Environment Canada snow analysis, an estimate; the days ahead add the weather model's change|weather model, an estimate(?:, at ([\d,\s]+) m)?)\)\.$/, function (m, n, a, lo, mid, b, hi, s, h) {
+    var num = function (x) { return x.replace(/,/g, "\u00a0"); };
+    return "Plaques de neige probables : environ " + (n ? n + " cm ici" : a + " cm à son point le plus bas (" + num(lo) + " m)" + (mid ? ", " + mid + " cm au milieu" : "") + " et " + b + " cm à son point le plus haut (" + num(hi) + " m)") +
+      " (" + (/^Env/.test(s) ? tw(s) : "modèle météo, une estimation" + (h ? ", à " + num(h) + " m" : "")) + ")."; }]);
   R.push([/^(\d+–\d+) (Wet and muddy|Low moisture, dusty|Dry|Damp|Wet)$/, function (m, n, w) { return n + " " + { "Wet and muddy": "Mouillé et boueux", "Low moisture, dusty": "Peu humide, poussiéreux", Dry: "Sec", Damp: "Humide", Wet: "Mouillé" }[w]; }]);
   // Offline maps: while a save runs.
   R.push([/^([\d,.\s]+) map tiles…$/, "$1 tuiles de carte…"]);
@@ -109,8 +113,8 @@
   R.unshift([/^The app found no lifts in (.+)'s lift report\.$/, function (m, r) { return "L'appli n'a trouvé aucune remontée dans le rapport de " + (r === "the resort" ? "la station" : r) + "."; }]);
   R.push([/^In the report of (.+) at$/, "Dans le rapport de $1 à"]);
   R.unshift([/^In the report of (.+?) at the resort:$/, "Dans le rapport de $1 à la station :"]);
-  R.push([/^On (.+) at the resort:$/, function (m, d) { return "Le " + dt(d) + " à la station :"; }]);
-  R.push([/^Today at the resort:$/, "Aujourd'hui à la station :"]);
+  R.unshift([/^On (.+) at the resort:$/, function (m, d) { return "Le " + dt(d) + " à la station :"; }]);
+  R.unshift([/^Today at the resort:$/, "Aujourd'hui à la station :"]);
   R.push([/^Lift status (no signal|.+), from each resort's own lift report$/, function (m, w) { return "État des remontées : " + (w === "no signal" ? "pas de réseau" : tt(w)) + ", selon le rapport de chaque station"; }]);
   R.push([/^Other webcams at (.+)$/, "Autres webcams à $1"]);
   R.push([/^(.+): slackcountry lines from the lifts$/, "$1 : descentes de slackcountry à partir des remontées"]);
@@ -135,7 +139,7 @@
   // The same weather signs in feet and inches.
   R.push([/^Freezing level about ([\d,\s]+ ft) now and in the next day\.$/, "Niveau de gel vers $1 en ce moment et d'ici demain."]);
   R.push([/^Freezing level now about ([\d,\s]+ ft), up to ([\d,\s]+ ft) in the next day\.$/, "Niveau de gel vers $1 en ce moment, jusqu'à $2 d'ici demain."]);
-  R.push([/^Weather models at ([\d,\s]+ ft): (?:([\d.]+) in of new snow in the last day, ([\d.]+) in in 3 days, about ([\d.]+) in in the next day, )?wind up to (\d+) mph in the last day and the next 12 hours\.$/, function (m, e, a, b, c, w) {
+  R.push([/^Weather models at ([\d,\s]+ ft): (?:([\d.,]+) in of new snow in the last day, ([\d.,]+) in in 3 days, about ([\d.,]+) in in the next day, )?wind up to (\d+) mph in the last day and the next 12 hours\.$/, function (m, e, a, b, c, w) {
     return "Modèles météo à " + e + " : " + (a ? a + " in de neige fraîche dans les 24 dernières heures, " + b + " in en 3 jours, environ " + c + " in d'ici demain, " : "") + "vent jusqu'à " + w + " mph dans les 24 dernières heures et les 12 prochaines."; }]);
   // The map's land credits: "Land: ParcelMap BC, DataBC | Leases: Alberta Recreational Access | Crown land: GeoNB...".
   var W25C = { Land: "Terres", Leases: "Baux", "Crown land": "Terres publiques", "Crown titles": "Titres de la Couronne", "Private land": "Terres privées", "Agricultural Crown land": "Terres publiques agricoles", "Fish and Wildlife Development Fund land": "Terres du Fish and Wildlife Development Fund" };
