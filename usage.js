@@ -196,7 +196,12 @@
     const to = FROM_0.has(w) ? ms : performance.now(), from = to - ms;
     return away.some(([a, b]) => a < to && b > from);
   };
+  // The page's own flat map finishing out of sight, under the phone's own map (native-map.js), is nobody's wait: that map's
+  // own times are sent ("native"). alex's iPhone 2026-12-25: "Slow map: 48.7 s", with the phone's map shown since 4.8 s.
+  // (It stops drawing there, so it can finish only once the phone's map closes: any time that ran past tfUnderAt is out.)
+  const hiddenMap = (w, ms) => w === "map" && window.tfUnderAt > 0 && window.tfUnderAt < ms;
   const add = (k, w, ms) => {
+    if (k === "speed" && hiddenMap(w, ms)) return;
     // ("sign-in check: ..." says how the person check ended (account.js): kept, only not reported as slow.)
     const gone = k === "speed" && w !== "ride battery" && wasAway(w, ms);
     if (gone && !/^sign-in check:/.test(w)) return;

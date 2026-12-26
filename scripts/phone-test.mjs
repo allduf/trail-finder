@@ -5758,7 +5758,7 @@ async function testPhonesCheck() {
 async function testSwitchTimed() {
   const vm = await import("node:vm");
   const src = await readFile(join(root, "usage.js"), "utf8");
-  const run = async ({ pick = true, map3d = false, away = null } = {}) => {
+  const run = async ({ pick = true, map3d = false, away = null, under = null } = {}) => {
     const store = new Map([["tf:useOn", "1"]]);
     const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
     const noop = () => {};
@@ -5781,6 +5781,11 @@ async function testSwitchTimed() {
     w.window = w;
     vm.runInNewContext(src, w);
     later.length = 0;
+    if (under != null) {   // the page's own flat map still loading when the phone's own map covers it (ms), or as the map people see (0)
+      if (under) w.tfUnderAt = under;
+      now = 48671; w.tfUse("speed", "map", 48671);
+      return (String(store.get("tf:useQueue") || "").match(/"w":"map","ms":(\d+)/) || [])[1];
+    }
     if (away) {   // the app put away and opened again, then the map's own time comes in
       for (const [at, state] of [[away[0], "hidden"], [away[1], "visible"]]) { now = at; w.document.visibilityState = state; for (const f of seenOn) f(); }
       now = 18500; w.tfUse("speed", "map", away[2]); w.tfUse("speed", "sign-in check: no answer", away[2]);
@@ -5813,6 +5818,10 @@ async function testSwitchTimed() {
   if (off.map != null) problems.push(`the map's time was sent though the app was off the screen meanwhile (${off.map} ms)`);
   if (!off.check) problems.push("how the sign-in check ended wasn't sent because the app was off the screen meanwhile");
   if (later.map !== "2100") problems.push("the map's time wasn't sent though the app was on screen until it was drawn");
+  // alex's iPhone 2026-12-25 (build 457): "Slow map: 48.7 s" was the page's own flat map, hidden under the phone's own map.
+  const hid = await run({ under: 4800 }), seen = await run({ under: 0 });
+  if (hid != null) problems.push(`the page's flat map, hidden under the phone's own map, was sent as a wait (${hid} ms)`);
+  if (seen !== "48671") problems.push("the page's flat map, the one people see, wasn't timed any more");
   results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: sport switches are timed on real devices${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -6047,6 +6056,15 @@ async function groundSoonCheck() {
   // one last picture from a slow network. It shows once its ground covers the view, and in Winter never over summer photos.
   if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/if covered\(by: \["wide"\]\)/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
   if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/covered\("wide"\)/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
+  // alex's iPhone 2026-12-25 (build 457): first picture in at 0.7 s, the map shown at 2.8 s, waiting 2 s for nearly all of them.
+  const wait = [+(ip.match(/CACurrentMediaTime\(\) - askedAt < ([\d.]+) \? 0\.9 : 0\.5/) || [])[1], +(as.match(/elapsedRealtime\(\) - askedAt < (\d+) \? 0\.9 : 0\.5/) || [])[1] / 1000];
+  if (!(wait[0] <= 0.6) || !(wait[1] <= 0.6)) problems.push(`the map opening from above holds out for nearly all of its pictures for ${wait.join(" s (iPhone) and ")} s (Android): 0.6 s at most`);
+  const enter = ((await readFile(join(root, "native-map.js"), "utf8")).match(/function enterUnder\(\)[\s\S]*?function b3Label/) || [""])[0];
+  if (!/setTimeout\(sendGrid,\s*\d\d\)/.test(enter) || !/tfUnderAt\s*=/.test(enter) || /sendGrid\(\)/.test(enter)) problems.push("the page looks over the whole screen again before the phone's map shows, or never, or no longer says when it covers the page's own (native-map.js enterUnder)");
+  // The two-finger measure's height difference (alex 2026-12-25): held fingers tremble and ask again every 0.2 s, so an answer
+  // that takes longer than that must still show, not only the very last question's.
+  for (const [os, f, late] of [["iPhone", await at(I, "NativeFingers.swift"), /n >= wanted/], ["Android", await at(A, "NativeFingers.java"), /"n", -1\) >= wanted/]])
+    if (!/"fingersAt"/.test(f) || !late.test(f)) problems.push(`${os}: the two-finger measure doesn't show the height difference (NativeFingers)`);
   const far = (name, src, layers, close) => {
     const z = +((src.match(/"?far"?\]?[:,]? ?=? ?(?:\[|(?:BaseStyles\.)?o\()"type"[:,] "raster"[^\n]*?"maxzoom"[:,] (\d+)/) || [])[1] || NaN);
     if (!(z <= 9)) problems.push(`${name}: no far-out photos under the close ones, or too many of them (zoom ${z || "none"}, 9 at most)`);
