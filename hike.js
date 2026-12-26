@@ -1398,6 +1398,7 @@ out center tags qt;`;
   // gets Sépaq's fee, and a park south of the border gets no Canadian pass.
   const inAlberta = (ll) => ll[0] > 49 && ll[0] < 60 && ll[1] <= -110 && ll[1] > -120 && (ll[0] >= 53.8 || ll[1] > -114.07 - (ll[0] - 49) * 0.7);
   const inBC = (ll) => ll[0] > 48.2 && ll[0] < 60 && ll[1] < -114 && ll[1] > -139.1 && !inAlberta(ll) && !(ll[0] < 49 && ll[1] > -123.1);
+  const inNS = (ll) => ll[0] > 43.3 && ll[0] < 47.1 && ll[1] > -66.5 && ll[1] < -59.6 && !(ll[0] > 45.7 && ll[1] < -62.6 && ll[1] > -64.6) && !(ll[0] > 45.3 && ll[1] < -64.6);
   const inUS = (ll) => (ll[0] < 49 && ll[1] < -95.2 && !(ll[0] > 48.2 && ll[1] < -123.1)) || (ll[1] < -141 && ll[0] > 54);
   const inKan = (ll) => ll[0] > 50.4 && ll[0] < 51.3 && ll[1] > -115.7 && ll[1] < -114.5;
   const PC_QC = /\b(forillon|mauricie|mingan|kouchibouguac)\b/i;   // Parks Canada's, named "Parc national …" on the map
@@ -1498,7 +1499,7 @@ out center tags qt;`;
   async function warningsNear(h, parks, use) {   // use: the closures data to read instead (the phone test's)
     if (!closeP) closeP = nightly("closures.json").catch(() => { closeP = null; return null; });
     if (!firesP) firesP = Promise.all(["fires.json", "fires-ca.json"].map((f) => nightly(f).catch(() => null))).then((fs) => fs.flatMap((f) => ((f && f.fires) || []).map((x) => ({ ...x, at: f.builtAt }))));
-    const [d, fires] = use ? [use, []] : await Promise.all([closeP, firesP]), c = h.c, out = [];
+    const [d, fires] = use ? [use, []] : await Promise.all([closeP, firesP]), c = h.c; let out = [];
     const mine = new Set(h.ways.map((w) => nameKey(w.t.name)).concat(nameKey(h.name)).filter(Boolean));
     // An empty list is an answer too (the live lookup found the hike in no park): no park-wide notice is its own.
     const keys = parks ? new Set(parks.map((p) => parkKey(p.name)).filter(Boolean)) : null;
@@ -1517,11 +1518,13 @@ out center tags qt;`;
       const whole = inPark(park) && ALL_SHUT.test(nameKey(t)) && !/partial/i.test(t);
       return { first, own: first || whole, all: (whole && inAll(park)) || (names1(h.name, t) && !partShut(t)) };
     };
+    let reported = false, abNear = false;   // a Kananaskis trail report says one of this hike's trails isn't open
     if (d) {
       (d.ab || []).forEach((a) => {
         if (!a.c || kmTo(a.c, c) > 15) return;
-        (a.trails || []).filter((r) => mine.has(nameKey(r.n)) && !/^open$/i.test(r.st || "")).forEach((r) => out.push({ own: true, bad: /closed/i.test(r.st), all: /^closed/i.test(r.st) && nameKey(r.n) === nameKey(h.name), text: `${r.n}: ${r.st}`, sub: r.warn ? r.warn.split("\n")[0].slice(0, 160) : "", url: r.url || a.url, src: "Alberta Parks", when: a.updated ? `updated ${a.updated}` : "" }));
-        (a.closures || []).slice(0, 4).forEach((x) => out.push({ bad: true, text: x, url: a.url, src: `Alberta Parks, ${a.name}`, when: a.updated ? `updated ${a.updated}` : "" }));
+        abNear = true;
+        (a.trails || []).filter((r) => mine.has(nameKey(r.n)) && !/^open$/i.test(r.st || "")).forEach((r) => (reported = true) && out.push({ own: true, bad: /closed/i.test(r.st), all: /^closed/i.test(r.st) && nameKey(r.n) === nameKey(h.name), text: `${r.n}: ${r.st}`, sub: r.warn ? r.warn.split("\n")[0].slice(0, 160) : "", url: r.url || a.url, src: "Alberta Parks", when: a.updated ? `updated ${a.updated}` : "" }));
+        (a.closures || []).slice(0, 4).forEach((x) => out.push({ bad: true, area: true, text: x, url: a.url, src: `Alberta Parks, ${a.name}`, when: a.updated ? `updated ${a.updated}` : "" }));
         if (a.note) out.push({ text: `${a.name} trail report`, sub: a.note.slice(0, 220) + (a.note.length > 220 ? "…" : ""), url: a.url, src: a.updated ? `Updated ${a.updated}` : "Alberta Parks" });
       });
       (d.bc || []).forEach((a) => {
@@ -1547,6 +1550,23 @@ out center tags qt;`;
         out.push({ bad: a.closed, ...fit(a.title, shut, a.park), text: a.title, sub: a.park, url: a.url, src: "Ontario Parks", when: onDay ? `list read ${onDay}` : "" });
       });
     }
+    // Alberta Parks' advisories for every park in the province, and Nova Scotia Parks' (2026-12-26). Each is listed only
+    // for hikes in its park; one that gives no park of its own (Kananaskis Country) only when it names the trail. One
+    // the Kananaskis reports above already tell (this hike's trail isn't open, or another trail near is closed) is left
+    // out: the same closure twice.
+    if (d) [["aa", "Alberta Parks"], ["ns", "Nova Scotia Parks"]].forEach(([k, src]) => (d[k] || []).forEach((a) => {
+      const has = (n) => mine.has(nameKey(n)) || mine.has(nameKey(n + " Trail")), said = (a.shut || []).filter(has), tr = said.concat((a.tr || []).filter(has));
+      const f = fit(a.title, a.closed, a.park), named = f.first || tr.length > 0;
+      if (a.wide ? !named || kmTo(a.c, c) > 40 : keys ? !inPark(a.park) : !a.c || kmTo(a.c, c) > 10) return;
+      if (a.rep && (named ? reported : abNear)) return;
+      const soon = !!a.date && Date.parse(a.date + "T00:00:00") > Date.now();   // not closed yet: listed with its date
+      const whole = !!a.whole && inPark(a.park), bad = !soon && (!!a.closed || said.length > 0 || (named && /^partial closure/i.test(a.title))), main = nameKey(h.name), read = dayOf(d[k + "At"]), day = dayOf(a.date);
+      const all = (whole && inAll(a.park)) || (!a.part && (f.all || (a.closed && !partShut(a.title) && tr.some((n) => nameKey(n) === main)))) || said.some((n) => nameKey(n) === main || nameKey(n + " Trail") === main);
+      // The Kananaskis report's own line about that trail ("Many Springs Interpretive Trail: Trail Damage") says it again.
+      if (a.rep && named) out = out.filter((x) => !(x.area && (a.tr || []).some((n) => x.text.startsWith(n))));
+      out.push({ bad, first: named, own: bad && (whole || named), all: bad && all, text: a.title, sub: a.desc || a.park, url: a.url, src: day ? `${src}, in effect ${day}` : src,
+        when: a.upd ? `updated ${dayOf(a.upd)}` : read ? `list read ${read}` : "" });
+    }));
     (fires || []).forEach((f) => {
       if (f.lat == null || /^out$/i.test(f.st || "")) return;
       const k = kmTo([f.lat, f.lon], c);
@@ -1557,14 +1577,16 @@ out center tags qt;`;
       // Notices naming this hike's own trails first, then closures, and Parks Canada's year-old ones last.
       .sort((a, b) => (b.own && b.bad ? 1 : 0) - (a.own && a.bad ? 1 : 0) || (a.old ? 1 : 0) - (b.old ? 1 : 0) || (b.first ? 1 : 0) - (a.first ? 1 : 0) || (b.bad ? 1 : 0) - (a.bad ? 1 : 0)).slice(0, 8);
     // Is there a list of notices the app reads for this park? Parks Canada's (the parks listed in the file), BC Parks',
-    // Ontario Parks', and Alberta Parks' reports near the hike.
+    // Ontario Parks', Nova Scotia Parks', and Alberta Parks' (its advisories, or its reports near the hike).
     res.read = !keys || parks.some((p) => { const n = `${p.name} ${p.operator || ""}`;
       return /ontario parks/i.test(n) || (/provincial park/i.test(n) && passFor([p], c).p === PASSES.on) || (inBC(c) && /bc parks|provincial|conservancy|marine park|heritage park|protected area/i.test(n))
+        || (d && d.aaAt && inAlberta(c) && /alberta parks|provincial|wildland|natural area|ecological reserve/i.test(n) && !/regional|municipal/i.test(n))
+        || (d && d.nsAt && inNS(c) && /provincial (park|wilderness)/i.test(n))
         || (passFor([p], c) || {}).p === PASSES.pc && (!d || !d.pcParks || d.pcParks.some((x) => parkKey(x) === parkKey(p.name))); }) || !!(d && d.ab || []).some((a) => a.c && kmTo(a.c, c) <= 15);
     res.far = !keys;   // matched by distance only: the park isn't known
     // When the lists were last read, for the card's "none reported" line: the oldest of them (a source that failed
     // keeps its last list and its own time).
-    res.at = dayOf([d && d.bcAt, d && d.abAt, d && d.pcAt, d && d.onAt, ...new Set((fires || []).map((f) => f.at))].filter(Boolean).sort()[0] || (d && d.builtAt));
+    res.at = dayOf([d && d.bcAt, d && d.abAt, d && d.pcAt, d && d.onAt, d && d.aaAt, d && d.nsAt, ...new Set((fires || []).map((f) => f.at))].filter(Boolean).sort()[0] || (d && d.builtAt));
     return res;
   }
 

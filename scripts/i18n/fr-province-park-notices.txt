@@ -1,0 +1,11 @@
+# Alberta Parks' and Nova Scotia Parks' advisories (hike.js, closures.js, ebike.js, bike-trip.js), 2026-12-26
+Nova Scotia Parks ||| Parcs Nouvelle-Écosse
+Alberta Parks advisories ||| Avis d'Alberta Parks
+Nova Scotia Parks advisories ||| Avis de Parcs Nouvelle-Écosse
+Alberta Parks lists this trail as closed ||| Alberta Parks indique ce sentier comme fermé
+Nova Scotia Parks lists this trail as closed ||| Parcs Nouvelle-Écosse indique ce sentier comme fermé
+closed (Nova Scotia Parks) ||| fermé (Parcs Nouvelle-Écosse)
+A Nova Scotia Parks notice says this trail is closed now, so to e-bikes too. ||| Un avis de Parcs Nouvelle-Écosse indique que ce sentier est fermé en ce moment, donc aux vélos électriques aussi.
+Show closures and warnings from Alberta Parks, BC Parks, Ontario Parks, Nova Scotia Parks, Parks Canada and riders ||| Afficher les fermetures et avertissements d'Alberta Parks, BC Parks, Parcs Ontario, Parcs Nouvelle-Écosse, Parcs Canada et des cyclistes
+From Alberta Parks, BC Parks, Parks Canada, Ontario Parks and Nova Scotia Parks, checked ||| Selon Alberta Parks, BC Parks, Parcs Canada, Parcs Ontario et Parcs Nouvelle-Écosse, vérifié
+Hiking and mountain biking: notices from every Alberta provincial park and from Nova Scotia's parks now show on their trails, with their source and date. A closed trail or park leads the card. ||| Randonnée et vélo de montagne : les avis de tous les parcs provinciaux de l'Alberta et des parcs de la Nouvelle-Écosse s'affichent maintenant sur leurs sentiers, avec leur source et leur date. Un sentier ou un parc fermé est indiqué en premier sur la fiche.

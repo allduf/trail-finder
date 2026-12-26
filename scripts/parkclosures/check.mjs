@@ -9,6 +9,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { advisoriesProblems } from "./advisories.test.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../build-canada-hike.mjs", import.meta.url));
 const LAT = 47.5, LON = -84.6;   // Ontario, outside every home zone
@@ -48,6 +49,10 @@ export async function parkClosuresCheck({ phone, step, SITE, wait }) {
   const json = (r, body) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
   try {
     let built = null;
+    await step(p, "hikehunt7", "Park closures: Alberta Parks' and Nova Scotia Parks' pages are read as they say", async () => {
+      const bad = advisoriesProblems();
+      if (bad.length) throw new Error(bad.join("; "));
+    }, 0);
     await step(p, "hikehunt7", "Park closures: the nightly Canada file says which park each trail is in", async () => {
       built = buildChunks();
       const f = Object.values(built.files)[0], of = (id) => { const w = f.w.find((x) => x.id === id); return w && w.k ? w.k.map((i) => f.pk[i][0]).join(", ") : "(nothing saved)"; };
@@ -97,14 +102,22 @@ export async function parkClosuresCheck({ phone, step, SITE, wait }) {
         ["Spray River East Trail", "Trail Closure: Spray Quarry Trail and Spray River East Trail", "pc", true, true], ["Juan de Fuca Marine Trail", "Juan de Fuca Marine Trail closed from Bear Beach to Chin Beach", "bc", true, false],
         ["Any Trail", "Access road to the park closed", "bc", false, false], ["Any Trail", "Park closed to vehicles", "bc", false, false], ["Any Trail", "Park partially closed due to wildfire impacts", "bc", false, false],
         ["Any Trail", "Thorson Creek Conservancy is closed to the public until further notice", "bc", true, true], ["Any Trail", "Test National Park is closed until further notice", "pc", true, true],
+        // Alberta Parks' and Nova Scotia Parks' advisories, 2026-12-26, as the nightly script writes them
+        ["Wagon Test Trail", "Construction Closure – Wagon Test Trail", "aa", true, true, { closed: true, tr: ["Wagon Test Trail"] }], ["Wagon Test Trail", "Construction Closure – River and Wagon Test Trails", "aa", true, false, { closed: true, part: true, tr: ["River Test Trail", "Wagon Test Trail"] }],
+        ["Pioneer Path Trail", "Partial Closure – Test Area", "aa", true, true, { closed: false, shut: ["Pioneer Path"] }], ["Any Trail", "Partial Closure – Test Area", "aa", false, false, { closed: false, shut: ["Pioneer Path"] }],
+        ["West Test Trail", "Partial Closure – West Test Trail", "aa", true, false, { closed: false, tr: ["West Test Trail"] }],
+        ["Any Trail", "Test Provincial Park is closed for the 2026 season.", "aa", true, true, { closed: true, whole: true }], ["Any Trail", "Test Provincial Park closed for the season on September 7th.", "ns", true, true, { closed: true, whole: true }],
+        ["Any Trail", "Trail Warning – Test Lake Trails", "aa", false, false, { closed: false }], ["Wagon Test Trail", "Closure – Wagon Test Trail", "aa", false, false, { closed: true, tr: ["Wagon Test Trail"], date: "2099-01-01" }],
+        ["Special Test Trail", "Closure – Special Test Trail", "aa", true, true, { closed: true, wide: true, park: "Kananaskis Country", c: [47.5, -84.6], tr: ["Special Test Trail"] }],
         ["Highland Trail", "Repairs to the Highland Trail boardwalk are complete", "on", false, false], ["Singing Creek", "Singing Creek and Cheakamus campgrounds closed until further notice", "bc", false, false],
       ];
       const bad = await page.evaluate(async ({ cases, date }) => {
         const out = [];
-        for (const [name, title, src, lead, shut] of cases) {
+        for (const [name, title, src, lead, shut, more] of cases) {
           const park = src === "pc" ? "Test National Park" : "Test Provincial Park", d = { ab: [], bc: [], pc: [], on: [] };
           if (src === "bc") d.bc = [{ title, type: "Trail closure", date, parks: [{ name: park }] }];
           if (src === "pc") d.pc = [{ title, park, date }];
+          if (src === "aa" || src === "ns") { d[src] = [{ title, park, date, desc: "", url: "https://example.org/", ...more }]; d[src + "At"] = date; }
           if (src === "on") d.on = [{ title, park, closed: true }];
           const w = await window.tfHike.warningsNear({ c: [47.5, -84.6], name, ways: [{ t: { name } }] }, [{ name: park }], d);
           const l = w.some((x) => x.own && x.bad), s = w.some((x) => x.all);
@@ -115,6 +128,16 @@ export async function parkClosuresCheck({ phone, step, SITE, wait }) {
         const r = await window.tfHike.warningsNear({ c: [47.5, -84.6], name: "Long Route", ways: [way("Test Provincial Park"), way("Other Park")] }, [{ name: "Test Provincial Park" }, { name: "Other Park" }],
           { bc: [{ title: "Park closed due to wildfire", type: "Wildfire", date, parks: [{ name: "Test Park" }] }] });
         if (!r[0] || !r[0].own || r[0].all) out.push("a long route partly in a closed park reads as closed end to end");
+        // Alberta's list repeats the Kananaskis trail report: the closure shows once. Another park's advisory never shows.
+        const ad = { title: "Closure – Wagon Test Trail", park: "Test Provincial Park", closed: true, rep: true, tr: ["Wagon Test Trail"], date, upd: date, url: "" }, one = { c: [47.5, -84.6], name: "Wagon Test Trail", ways: [{ t: { name: "Wagon Test Trail" } }] };
+        const twice = await window.tfHike.warningsNear(one, [{ name: "Test Provincial Park" }], { aa: [ad], ab: [{ name: "Test Area", c: [47.5, -84.6], trails: [{ n: "Wagon Test Trail", st: "Closed" }] }] });
+        if (twice.length !== 1) out.push(`a closure in both of Alberta's lists shows ${twice.length} times`);
+        const line = await window.tfHike.warningsNear(one, [{ name: "Test Provincial Park" }], { aa: [ad], ab: [{ name: "Test Area", c: [47.5, -84.6], trails: [], closures: ["Wagon Test Trail: Trail Damage", "Other Valley: Closed"] }] });
+        if (line.length !== 2) out.push(`a closure the trail report's area lines repeat: ${line.map((x) => x.text).join(" / ")}`);
+        const other = await window.tfHike.warningsNear(one, [{ name: "Other Provincial Park" }], { aa: [ad] });
+        if (other.length) out.push("another park's advisory is listed");
+        const src = await window.tfHike.warningsNear(one, [{ name: "Test Provincial Park" }], { aa: [ad] });
+        if (!src[0] || !/^Alberta Parks, in effect /.test(src[0].src) || !/^updated /.test(src[0].when)) out.push(`an Alberta advisory has no source or date: ${JSON.stringify(src[0])}`);
         return out;
       }, { cases, date: new Date(Date.now() - 864e5).toISOString().slice(0, 10) });
       if (bad.length) throw new Error(bad.join("; "));

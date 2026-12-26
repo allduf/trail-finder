@@ -32,7 +32,12 @@ export async function pass5ClosedCheck(h) {
     pc: [{ park: "Banff National Park", c: [51.178, -115.571], title: "Area Closure: Rundle Rock", url: "https://parks.canada.ca/", date: "2017-07-07" },
       { park: "Banff National Park", c: [51.178, -115.571], title: "Trail Closure: Spray Quarry Trail and Spray River East Trail", url: "https://parks.canada.ca/", date: day(20) }],
     on: [{ park: "Test Provincial Park", c: [45.39, -79.2], kind: "Park Notice", title: "Hemlock Bluff Trail is closed due to flooding.", desc: "", closed: true, url: "https://www.ontarioparks.ca/alerts" },
-      { park: "Test Provincial Park", c: [45.39, -79.2], kind: "Park Notice", title: "The bridge on the Beaver Meadow Trail is CLOSED. A re-route is posted.", desc: "", closed: true, url: "https://www.ontarioparks.ca/alerts" }] };
+      { park: "Test Provincial Park", c: [45.39, -79.2], kind: "Park Notice", title: "The bridge on the Beaver Meadow Trail is CLOSED. A re-route is posted.", desc: "", closed: true, url: "https://www.ontarioparks.ca/alerts" }],
+    // Alberta Parks' and Nova Scotia Parks' advisories (2026-12-26), as scripts/park-advisories.mjs writes them
+    aaAt: stamp, nsAt: stamp,
+    aa: [{ park: "Test Hills Provincial Park", c: [53.5, -112], kind: "Construction Closure", title: "Construction Closure – Wagon Rut Trail", desc: "Bank work.", closed: true, tr: ["Wagon Rut Trail"], date: day(9), url: "https://www.albertaparks.ca/" },
+      { park: "Test Hills Provincial Park", c: [53.5, -112], kind: "Partial Closure", title: "Partial Closure – North Loop Area", desc: "Bank work.", closed: false, shut: ["Pioneer Rut"], date: day(9), url: "https://www.albertaparks.ca/" }],
+    ns: [{ park: "Test Shore Provincial Park", c: [45, -63], kind: "Advisory", title: "Gull Point Trail closed", desc: "", closed: true, url: "https://parks.novascotia.ca/advisories" }] };
 
   // ---------- C2: no signal for the closures file on a bike trip ----------
   // "Closures and warnings" said "Nothing posted near the trip…" with a fresh "checked" time, and the list saved with
@@ -179,6 +184,10 @@ export async function pass5ClosedCheck(h) {
       is("Mill Creek Trail", at, null, "a trail a notice only names (bridge out) (B1)");
       is("Old Mill Trail", at, null, "a trail the notice says remains open (B1)");
       is("Hemlock Bluff Trail", [45.4, -79.21], "closed (Ontario Parks)", "an Ontario Parks closed alert naming the trail (B1)");
+      is("Wagon Rut Trail", [53.51, -112.01], "closed (Alberta Parks)", "an Alberta Parks advisory closing the trail");
+      is("Pioneer Rut Trail", [53.51, -112.01], "closed (Alberta Parks)", "a trail an Alberta advisory's text says is closed");
+      is("Ridge Rut Trail", [53.51, -112.01], null, "another trail in that park");
+      is("Gull Point Trail", [45.01, -63.01], "closed (Nova Scotia Parks)", "a Nova Scotia Parks advisory closing the trail");
       is("Beaver Meadow Trail", [45.4, -79.21], null, "a trail whose bridge is closed, with a re-route (B1)");
       is("Highline", [50.55, -115.991], null, "Highline in Invermere, 75 km from Canmore's report (C5)");
       is("Highline", [51.07, -115.36], "partly closed (Alberta Parks)", "Canmore's Highline, Partially Closed (C5)");
@@ -214,6 +223,11 @@ export async function pass5ClosedCheck(h) {
       if (k.closed || k.lead) out.push("a short name inside a longer one leads its card with the other trail's closure (B1)");
       k = await card("Hemlock Bluff Trail", [45.4, -79.21]);
       if (!k.closed || !/Ontario Parks lists this trail as closed/.test(k.lead)) out.push("an Ontario Parks closed alert naming the trail doesn't lead its card (B1)");
+      k = await card("Wagon Rut Trail", [53.51, -112.01]);
+      if (!k.closed || !/Alberta Parks lists this trail as closed/.test(k.lead) || !/checked /.test(k.lead)) out.push(`an Alberta Parks advisory doesn't lead its trail's card with its source and age: "${k.lead}"`);
+      k = await card("Gull Point Trail", [45.01, -63.01]);
+      if (!k.closed || !/Nova Scotia Parks lists this trail as closed/.test(k.lead)) out.push(`a Nova Scotia Parks advisory doesn't lead its trail's card: "${k.lead}"`);
+      k = await card("Hemlock Bluff Trail", [45.4, -79.21]);
       // B6 (rule 9): Parks Canada bulletins printed no date (a 2017 one read like last week's); Ontario gives none.
       if (!/checked /.test(k.lead)) out.push(`the Ontario Parks alert doesn't say when it was checked: "${k.lead.slice(-120)}" (B6)`);
       k = await card("Rundle", [51.178, -115.571]);

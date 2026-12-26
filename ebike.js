@@ -90,6 +90,7 @@
       // source. A partly closed trail is never called closed, and never "likely OK": the report does not say which part.
       "closed (BC Parks)": "A BC Parks notice says this trail is closed now, so to e-bikes too.",
       "closed (Ontario Parks)": "An Ontario Parks alert says this trail is closed now, so to e-bikes too.",
+      "closed (Nova Scotia Parks)": "A Nova Scotia Parks notice says this trail is closed now, so to e-bikes too.",
       "partly closed (Alberta Parks)": "Alberta Parks lists this trail as partly closed now. Its report does not say which part, so there is no e-bike answer for it." };
     if (opts.closed) return r("no", /^partly/.test(opts.closed) ? "Partly closed" : "Closed now", CLOSED[opts.closed] || "Closed now, so to e-bikes too.",
       /Alberta/.test(opts.closed) && opts.ap ? { name: `Alberta Parks trail report, ${opts.ap.area}`, url: opts.ap.url } : /Parks Canada/.test(opts.closed) ? "pc" : /RMOW/.test(opts.closed) ? "alpine" : undefined);
