@@ -2031,7 +2031,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // (place-search.js). Go or Enter asks OpenStreetMap for any other place: a region, range or mountain ("Chic-Chocs",
   // "Rogers Pass") jumps the map there and the list fills with what's near it (alex 2026-10-26: "add search an region").
   let placeQ = "", placeFound = null, placeRows = [], placeLocal = 0;   // placeLocal: the app's own hits for the words typed
-  let resorts = [], slack = [];
+  let resorts = [], slack = [], past = false;   // past: the empty box shows the recent searches
   // Japan's ski resorts by name (data/jp-resorts.json, scripts/jp-resort-list.mjs), so one shows as it's typed wherever
   // the map is: its lifts and name tag come only once the map is there (alex 2026-12-22, recording from Squamish:
   // "Niseko" looked for on the network for 3 s, the resort never in the list). "Niseko" and "Hakuba" are several resorts.
@@ -2045,6 +2045,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }).catch(() => { jpResP = null; }));
   // In Japan the list is kept for no signal too.
   window.addEventListener("tf:jp", () => { if (document.body.classList.contains("tf-in-jp")) loadJpRes(); });
+  for (const ev of ["focus", "click"]) $("skFind").addEventListener(ev, () => { if (!findText.trim() && !(past && placeRows.length)) { past = true; renderPlaces(); } });
+  document.addEventListener("pointerdown", (e) => { if (past && !e.target.closest("#skFindForm, #skPlaces")) { past = false; if (!findText.trim()) renderPlaces(); } }, true);
   $("skFind").addEventListener("focus", loadJpRes);
   $("skFind").addEventListener("focus", () => window.tfLoadSport("ski").then(() => {   // ski-areas.js and helicat.js come with Skiing
     if (window.tfSkiAreas && window.tfSkiAreas.load) window.tfSkiAreas.load().then(renderPlaces);
@@ -2134,7 +2136,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   function renderPlaces() {
     const P = window.tfPlaceSearch, ul = $("skPlaces"), msg = $("skPlaceMsg"), q = findText.trim(), pq = plain(q);
-    if (!P || pq.length < 2) { ul.innerHTML = ""; msg.textContent = ""; placeRows = []; placeLocal = 0; return; }
+    if (!P || pq.length < 2) {
+      // Tapped while empty: the places picked last, as in every sport's box (place-search.js, alex 2026-12-25).
+      placeRows = past && !q && P.recent ? P.recent() : [];
+      ul.innerHTML = placeRows.length ? P.pastHtml(placeRows) : ""; msg.textContent = ""; placeLocal = 0; return;
+    }
     const areas = [...(window.tfSkiAreas && window.tfSkiAreas.match ? window.tfSkiAreas.match(q) : []),
       ...(window.tfHeliCat && window.tfHeliCat.match ? window.tfHeliCat.match(q) : [])];
     const asked = placeQ === q.toLowerCase();
@@ -2213,10 +2219,21 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   $("skPlaces").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.hasAttribute("data-more")) { askPlaces(); return; }
+    if (b.hasAttribute("data-forget")) { window.tfPlaceSearch.forget(); renderPlaces(); return; }
     const p = placeRows[+b.dataset.i]; if (p) pickPlace(p);
   });
   function pickPlace(p) {
     logUse("pick", "Ski find");
+    past = false;
+    // A route, hut or line from the recent searches: found again by its name, so its card opens as it did. Not loaded
+    // around here now: the map goes to where it was.
+    if (p.find) {
+      const near = (x) => { const y = x.route ? { lat: x.route[0].lines[0][0][0], lon: x.route[0].lines[0][0][1] } : x.point || x.slack; return y && map.distance([y.lat, y.lon], [p.lat, p.lon]) < 30000; };
+      p = localHits(plain(p.find)).find((x) => plain(x.name) === plain(p.find) && near(x)) || p;
+    }
+    const P = window.tfPlaceSearch, spot = p.route ? { lat: p.route[0].lines[0][0][0], lon: p.route[0].lines[0][0][1] } : p.point || p.slack || p;
+    if (P.remember) P.remember({ name: p.name, sub: p.sub, ic: p.ic, bb: p.bb, zoom: p.zoom, km: p.km, ca: p.ca, lat: spot.lat, lon: spot.lon },
+      p.route || p.point || p.slack || p.find ? { find: p.find || p.name } : p.helicat ? { helicat: p.helicat } : p.access ? { access: p.access } : null);
     findText = ""; $("skFind").value = ""; $("skFind").blur();
     renderPlaces();
     // A route, hut or line: its card, as when it's tapped on the map (its kind of route goes on if it was off).
@@ -7615,6 +7632,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Ask (ask.js): the two ways to a place, drawn to pick from on the map.
     twoWays: (top, start, startName, name) => twoWays(top, start, startName, name),
     KIND, HUT_ABOUT, DANGER, BANDS, WICON, COMPASS, noWord, noWords,
+  };
+  // The lists of squares tfSkiOffline picks from (offline.js waits for them); false: one didn't come. Lists built outside
+  // Skiing with one missing aren't kept past this save, so Skiing asks again when it opens (as warmSki does).
+  window.tfSkiOfflineReady = async () => {
+    await loadCanIdx();
+    const all = !!canIdx && !canIdx.partial;
+    if (!all) setTimeout(async () => { if (ski || skiLoading) return; canIdx = null; canIdxLoading = null; if (!(await homeIdx())) homeIdxP = null; });
+    return all;
   };
   window.tfSkiOffline = (box) => {
     const tx = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);

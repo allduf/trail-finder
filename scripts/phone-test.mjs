@@ -2374,7 +2374,9 @@ async function sportRun(sport, dev) {
       } finally { await pg.close().catch(() => {}); }
       if (!/No hunting here/.test(r.stop)) throw new Error(`a tap in Pacific Rim National Park doesn't lead with "No hunting here" (${r.stop.slice(0, 60) || "no lead"})`);
       if (!p.desk && !(r.top < r.h - 150)) throw new Error(`the tapped spot's card opened under the sheet: its top is at y=${r.top} on a ${r.h} px screen`);
-      if (/In season/.test(r.now) || !/No hunting here/.test(r.now)) throw new Error(`the TODAY line in a national park reads "${r.now.slice(-70)}"`);
+      // The TODAY line says nothing about seasons there and, since 2026-12-25, no longer says the card's lead again (the
+      // same words twice on one screen: "Shooting is often banned here" in a town failed the twice-on-screen check).
+      if (/In season/.test(r.now) || /No hunting here/.test(r.now)) throw new Error(`the TODAY line in a national park reads "${r.now.slice(-70)}"`);
       if (r.green) throw new Error(`${r.green} green "in season" marks under "No hunting here"`);
       if (!/^Seasons in the unit around it/.test(r.fold)) throw new Error(`the seasons fold under "No hunting here" reads "${r.fold.slice(0, 70)}"`);
       if (r.chip !== "none" && r.chip !== "#868e96") throw new Error(`the Crown land chip under "No hunting here" is coloured ${r.chip}, not grey`);
@@ -11932,6 +11934,11 @@ for (const dev of DEVICES) {
     // Hiking and Hunting bug hunt (2026-12-18): its steps live in scripts/hikehunt6/check.mjs.
     await import("./hikehunt6/check.mjs").then((m) => m.hikeHunt6Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hikehunt", step: "Hiking and Hunting bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Hunting bug hunt pass 4 (Friday burn 2026-12-25): its steps live in scripts/hunt4/ (the spot card, then pins and tools).
+    await import("./hunt4/check-card.mjs").then((m) => m.hunt4CardCheck({ phone, step, SITE, wait, SPORTS, wxThreeModels, appStandIn, iosKeys }))
+      .catch((e) => results.push({ sport: "hunt", step: "Hunting bug hunt pass 4: spot card", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await import("./hunt4/check-tools.mjs").then((m) => m.hunt4ToolsCheck({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "hunt", step: "Hunting bug hunt pass 4: pins and tools", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 6", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -11944,6 +11951,9 @@ for (const dev of DEVICES) {
     // Feature review of the shared features (2026-12-25): its steps live in scripts/review1225/check.mjs.
     await import("./review1225/check.mjs").then((m) => m.review1225Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "review", step: "Feature review", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Directions in every sport, hours at a spot, height difference, recent searches (alex 2026-12-25).
+    await import("./upgrades1225/check.mjs").then((m) => m.upgrades1225Check({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "upgrades", step: "Directions, hours, height, recent searches", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Zoomed-out satellite brightness and slow province photos (2026-12-22): scripts/photo-far/check.mjs.
     await import("./photo-far/check.mjs").then((m) => m.photoFarCheck({ phone, step, SITE, SPORTS, root }))
       .catch((e) => results.push({ sport: "app", step: "Zoomed-out satellite", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
