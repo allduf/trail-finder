@@ -1190,6 +1190,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     d.querySelector("button").addEventListener("click", (e) => { const box = d.querySelector(".fs-keybox"); box.hidden = !box.hidden; e.currentTarget.setAttribute("aria-expanded", String(!box.hidden)); renderKey(); });
     return d;
   };
+  window.addEventListener("tf:key", () => renderKey());
   function renderKey() {
     const box = document.querySelector(".fs-mapkey .fs-keybox");
     if (!box || box.hidden) return;
@@ -1206,6 +1207,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       + (shown.has("tides") ? `<b>Ocean</b><div>${ip(C.tide, "tides")}Tide station</div>` : "")
       + (shown.has("zones") ? `<b>Rules</b><div><i style="border:2px dashed ${C.zone};border-radius:2px"></i>Fishing zone or region</div><div><i style="border:2px dashed ${C.tide};border-radius:2px"></i>Pacific tidal area</div>` : "")
       + (shown.has("areas") ? `<b>Parks and reserves</b><div>${i(C.nofish)}Ecological reserve: no fishing</div><div>${i(C.park, "areas")}National park: Parks Canada permit</div><div>${i(C.zec)}Quebec zec: daily fee</div><div>${i(C.fee)}Wildlife reserve or Quebec park: access fee</div>` : "")
+      + (window.tfKeyList ? window.tfKeyList() : "")   // Forest roads, Logging areas (index.html)
       || "<p>No layers on: turn some on in Layers.</p>";
   }
 

@@ -196,7 +196,10 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
   .map-tools::-webkit-scrollbar { display: none; }
   .map-tools select, .map-tools button { flex: none; white-space: nowrap; min-height: 36px; padding: 6px 12px; border-radius: 999px; }
   .map-tools select { width: 128px; }
-  .map-tools .map-note { flex: none; max-width: 220px; }
+  /* its own line under the buttons, whole on the screen: beside them it was cut off at the edge (offline test 2026-12-25) */
+  .map-tools:has(> .map-note:not([hidden])) { flex-wrap: wrap; overflow: visible; }
+  .mapwrap:has(.off-here-note:not([hidden])) .map-tools .map-note { display: none; }   /* off every saved area, that line says it all */
+  .map-tools .map-note { flex: 0 0 auto; order: 9; max-width: min(320px, 100%); box-sizing: border-box; }
   .leaflet-top.leaflet-left { top: 52px; }
   .modes button { padding: 8px; font-size: .88rem; }
   .list ol { padding: 6px 6px 14px; }

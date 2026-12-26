@@ -107,6 +107,12 @@ export async function pinOverlapProblems(args) {
   if (!first.length) return first;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const g3 = document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl(), map = window.tfLeaflet;
+  // The 3D map still opening ("Loading the mountains…" up): the ground rises under the pins and carries them up the screen,
+  // so on a slow runner two could cross just as they were read (moto's Crown land step, PRs 1507 and 1508, 2026-12-25:
+  // two fords and a bridge, the note still up in both pictures). Read once the note is gone (the app takes it away
+  // after 20 s at the latest).
+  const opening = () => !!(g3 && document.querySelector(".g3-wait"));
+  for (let t = 0; t < 200 && opening(); t++) await wait(100);
   for (let t = 0; t < 40; t++) {
     const moving = (g3 && g3.isMoving && g3.isMoving()) || (map && (map._animatingZoom || (map._panAnim && map._panAnim._inProgress)));
     if (!moving) break;

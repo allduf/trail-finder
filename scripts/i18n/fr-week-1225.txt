@@ -1,0 +1,178 @@
+# Canadian French pass over the week of 2026-12-18 to 12-25: texts that still showed in English.
+Hunting seasons, trip planning, lift reports and avalanche signs: more of the app now reads in Canadian French, and avalanche texts use Avalanche Canada's own French words. ||| Saisons de chasse, planification de sorties, état des remontées et signes d'avalanche : une plus grande partie de l'appli est maintenant en français canadien, et les textes sur les avalanches emploient les mots d'Avalanche Canada.
+where you are (when the forecast covers that day): alpine, treeline or below treeline ||| là où vous êtes (quand la prévision couvre ce jour) : alpin, limite forestière ou sous la limite forestière
+⚠ Open the avalanche forecast here ||| ⚠ Ouvrir la prévision d'avalanche ici
+Open the avalanche forecast here ||| Ouvrir la prévision d'avalanche ici
+Loam not known today ||| Loam inconnu aujourd'hui
+Forecast a day, with conditions ||| Une prévision par jour, avec les conditions
+: first come, first served (as mapped), ||| : premier arrivé, premier servi (selon la carte),
+first come, first served (as mapped) ||| premier arrivé, premier servi (selon la carte)
+an hour ||| par heure
+a day ||| par jour
+a night ||| par nuit
+Environment Canada snow analysis, an estimate; the days ahead add the weather model's change ||| analyse de neige d'Environnement Canada, une estimation; les jours à venir ajoutent le changement prévu par le modèle météo
+Looking around you… ||| Recherche autour de vous…
+Trails near you ||| Sentiers près de vous
+No avalanche bulletin covers this spot ||| Aucune prévision d'avalanche ne couvre cet endroit
+No avalanche forecast covers this spot, so no danger rating is shown ||| Aucune prévision d'avalanche ne couvre cet endroit, donc aucun indice de danger n'est affiché
+What the Japan Avalanche Network says to do ||| Ce que le Japan Avalanche Network recommande de faire
+3D ran out of memory: back on the flat map here. Tap 3D to return. ||| La 3D a manqué de mémoire : retour à la carte à plat ici. Touchez 3D pour y revenir.
+grooming report and trail pass ||| rapport de damage et droit d'accès aux sentiers
+the resort ||| la station
+the camera's owner ||| le propriétaire de la caméra
+From the camera's owner, shown from their own feed. ||| Source : le propriétaire de la caméra, image tirée de son propre flux.
+From the camera's owner, on their own page. ||| Source : le propriétaire de la caméra, sur sa propre page.
+The app found no lifts in the resort's lift report. ||| L'appli n'a trouvé aucune remontée dans le rapport de la station.
+sharing isn't available right now ||| le partage n'est pas disponible en ce moment
+no answer ||| pas de réponse
+Yesterday ||| Hier
+notifications not allowed ||| notifications non autorisées
+no signal or the server is busy ||| pas de réseau ou serveur occupé
+From BC Wildfire Service (DataBC). Their ||| Source : BC Wildfire Service (DataBC). Leur
+4 km around the spot ||| 4 km autour de l'endroit
+Estimated resident harvest in the last season from Alberta's ||| Récolte estimée des résidents pour la dernière saison, selon les
+Success: the share of hunters who took one. ||| Succès : la part des chasseurs qui ont récolté un animal.
+0–19 Low moisture, dusty ||| 0–19 Peu humide, poussiéreux
+20–39 Dry ||| 20–39 Sec
+Patches of snow likely ||| Plaques de neige probables
+Press Find new trails to see trails in this area. ||| Appuyez sur Trouver de nouveaux sentiers pour voir les sentiers de ce secteur.
+Save this tour ||| Enregistrer cette sortie
+Fishing spot, pier or dock ||| Endroit de pêche, quai ou jetée
+From trip reports and guidebooks (not on OpenStreetMap yet) ||| Selon des comptes rendus de sortie et des guides (pas encore sur OpenStreetMap)
+This camera hasn't sent a new picture in the last day. ||| Cette caméra n'a envoyé aucune nouvelle image depuis 24 heures.
+backcountry here, Unrestricted Areas too. ||| l'arrière-pays ici, y compris les zones sans restriction.
+. Zoom in close to see them as numbered pins. ||| . Zoomez de près pour les voir en épingles numérotées.
+(Parks Canada dispatch). Cell service is patchy. Areas and status: Parks Canada; the map is a guide, Parks Canada's posted order wins. ||| (répartition de Parcs Canada). Le réseau cellulaire est inégal. Zones et état : Parcs Canada; la carte est un guide, l'avis affiché par Parcs Canada l'emporte.
+A Winter Permit is needed for ||| Un permis d'hiver est requis pour
+Snow (estimate): middle value of 3 weather models through ||| Neige (estimation) : valeur médiane de 3 modèles météo, par
+Line mapped on OpenStreetMap by skiers who know it. Steepness and aspect come from terrain tiles about 30 m apart, so short steeper rolls, cliffs and cornices don't show. ||| Ligne cartographiée sur OpenStreetMap par des skieurs qui la connaissent. La pente et l'orientation viennent de données de relief aux 30 m environ : les courts ressauts plus raides, les falaises et les corniches n'y paraissent pas.
+Runs in winter; the club turns it off in summer. ||| Active en hiver; le club l'éteint en été.
+# Hunting season tables: the animals
+Wolf and coyote ||| Loup et coyote
+Ruffed grouse and spruce grouse ||| Gélinotte huppée et tétras du Canada
+Ruffed and spruce grouse ||| Gélinotte huppée et tétras du Canada
+Spruce and ruffed grouse ||| Tétras du Canada et gélinotte huppée
+Spruce & ruffed grouse ||| Tétras du Canada et gélinotte huppée
+Ruffed & spruce ||| Gélinotte huppée et tétras du Canada
+Ruffed, & spruce ||| Gélinotte huppée et tétras du Canada
+Double-crested cormorant ||| Cormoran à aigrettes
+Snowshoe (varying) hare ||| Lièvre d'Amérique
+Varying hare ||| Lièvre d'Amérique
+Arctic fox ||| Renard arctique
+Raccoon and opossum ||| Raton laveur et opossum
+Bullfrog ||| Ouaouaron
+Gray (black) and fox squirrel ||| Écureuil gris (noir) et écureuil fauve
+Cottontail and European hare ||| Lapin à queue blanche et lièvre d'Europe
+Snowshoe hare, ground squirrel, porcupine ||| Lièvre d'Amérique, spermophile, porc-épic
+Dusky (blue) grouse ||| Tétras sombre (bleu)
+Dusky (Blue) grouse ||| Tétras sombre (bleu)
+Blue grouse ||| Tétras sombre (bleu)
+Wood bison ||| Bison des bois
+Muskox ||| Bœuf musqué
+All hunting ||| Toute chasse
+All big game ||| Tout le gros gibier
+Snow or Ross’s geese ||| Oie des neiges ou oie de Ross
+Canada or white-fronted geese ||| Bernache du Canada ou oie rieuse
+Ducks, coots, snipe, cormorants ||| Canards, foulques, bécassines, cormorans
+Class 1 sheep ||| Mouflon de classe 1
+California quail ||| Colin de Californie
+Band-tailed pigeons ||| Pigeons à queue barrée
+Common snipe ||| Bécassine
+Coots ||| Foulques
+Snipe ||| Bécassine
+Pheasant (Cocks) ||| Faisan (mâles)
+Grouse: dusky (Blue), ruffed & spruce ||| Tétras : sombre (bleu), gélinotte huppée et tétras du Canada
+Grouse: sooty/dusky (Blue) ||| Tétras : fuligineux et sombre (bleu)
+Grouse: dusky (Blue) ||| Tétras : sombre (bleu)
+Grouse: sooty/dusky (Blue), ||| Tétras : fuligineux et sombre (bleu)
+Grouse: dusky (Blue), ||| Tétras : sombre (bleu)
+Grouse: spruce & ruffed ||| Tétras : tétras du Canada et gélinotte huppée
+Chukar partridge ||| Perdrix choukar
+Dove: mourning, eurasian ||| Tourterelles : triste et turque
+Bighorn mountain sheep ||| Mouflon d'Amérique
+Thinhorn mountain sheep ||| Mouflon de Dall
+Dark Geese (Canada, White-front, Brant, Cackling) ||| Oies foncées (bernache du Canada, oie rieuse, bernache cravant et bernache de Hutchins)
+White Geese (Snow, Blue and Ross's) ||| Oies blanches (oie des neiges, oie bleue et oie de Ross)
+Sandhill Crane ||| Grue du Canada
+Grouse and Gray (Hungarian) Partridge ||| Tétras et perdrix grise
+Conservation Canada Goose ||| Bernache du Canada (saison de conservation)
+# ... the licences and weapons
+Spring wild turkey season — shotgun or bow ||| Saison du dindon sauvage au printemps, fusil de chasse ou arc
+Fall wild turkey season — shotgun or bow ||| Saison du dindon sauvage à l'automne, fusil de chasse ou arc
+Fall wild turkey season — bow ||| Saison du dindon sauvage à l'automne, arc
+Elk season ||| Saison du wapiti
+Resident seasons with controlled hunter numbers ||| Saisons des résidents à nombre de chasseurs contrôlé
+Bows and muzzle-loading guns only (seasons when bows and muzzle-loading guns only tags are valid) ||| Arcs et armes à chargement par la bouche seulement (les saisons où les étiquettes « arcs et armes à chargement par la bouche seulement » sont valides)
+Rifles, shotguns, muzzle-loading guns ||| Carabines, fusils de chasse, armes à chargement par la bouche
+Firearm ||| Arme à feu
+Archery and muzzleloader ||| Arc et arme à chargement par la bouche
+Youth (12-17) ||| Jeunes (12 à 17 ans)
+Snaring ||| Collets
+Bow only ||| Arc seulement
+Bow only (no crossbows) ||| Arc seulement (pas d'arbalète)
+Permit by lottery (PHA) ||| Permis par tirage (PHA)
+Bow only, permit by lottery (PHA) ||| Arc seulement, permis par tirage (PHA)
+Permit needed ||| Permis requis
+Mayo threshold hunt ||| Chasse à seuil de Mayo
+Faro threshold hunt ||| Chasse à seuil de Faro
+Woodland caribou ||| Caribou des bois
+Hart River herd ||| Harde de la rivière Hart
+Porcupine herd ||| Harde de la Porcupine
+Nelchina herd ||| Harde de Nelchina
+Fortymile herd (threshold hunt) ||| Harde de Fortymile (chasse à seuil)
+Fortymile herd, summer (permit) ||| Harde de Fortymile, été (permis)
+Fortymile herd, winter ||| Harde de Fortymile, hiver
+Fall corridors (permit) ||| Corridors d'automne (permis)
+Special licence (draw) ||| Permis spécial (tirage)
+Youth Only ||| Jeunes seulement
+Youth Bow Only ||| Jeunes, arc seulement
+Youth ||| Jeunes
+Resident ||| Résident
+Non-resident and non-resident alien ||| Non-résident et étranger non résident
+# ... the limits and notes
+One bearded turkey, per tag ||| Un dindon barbu par étiquette
+One wild turkey ||| Un dindon sauvage
+1 bearded turkey ||| 1 dindon barbu
+antlered only ||| avec bois seulement
+for the one WMZ on the licence (not every WMZ has licences) ||| pour la seule zone (WMZ) inscrite sur le permis (certaines zones n'ont pas de permis)
+antlerless needs a drawn authorization ||| sans bois : autorisation par tirage requise
+authorization needed, unfilled deer tag ||| autorisation requise, étiquette de cerf non utilisée
+either sex ||| mâle ou femelle
+Either Sex ||| Mâle ou femelle
+no antlerless stamp needed in this zone ||| aucun timbre « sans bois » requis dans cette zone
+either sex: no antlerless stamp needed in this zone ||| mâle ou femelle : aucun timbre « sans bois » requis dans cette zone
+antlered only, unless you drew an antlerless stamp for this zone ||| avec bois seulement, sauf si vous avez obtenu au tirage un timbre « sans bois » pour cette zone
+residents with a bear snaring stamp ||| résidents qui ont un timbre de piégeage de l'ours au collet
+from Nov 1 in Annapolis, Kings and Hants ||| à partir du 1er nov. dans Annapolis, Kings et Hants
+Cape Breton's moose hunt is suspended in 2026 ||| La chasse à l'orignal au Cap-Breton est suspendue en 2026
+closes early once enough are taken ||| ferme plus tôt quand assez d'animaux ont été récoltés
+until closed by public notice ||| jusqu'à la fermeture par avis public
+only if the herd is in the area ||| seulement si la harde est dans le secteur
+Ddhaw Ghro Habitat Protection Area ||| Aire de protection de l'habitat Ddhaw Ghro
+closed to all hunting ||| fermée à toute chasse
+closed to all big game hunting ||| fermé à toute chasse au gros gibier
+closed to licensed hunters ||| fermé aux chasseurs titulaires d'un permis
+Kluane Game Sanctuary ||| Refuge faunique de Kluane
+along the Alaska Hwy (Whitehorse to Slims River) and North Klondike Hwy (Whitehorse to Braeburn) ||| le long de la route de l'Alaska (de Whitehorse à Slims River) et de la route du Klondike Nord (de Whitehorse à Braeburn)
+Donjek sheep closure until Oct 31, 2026 ||| Fermeture de la chasse au mouflon de Donjek jusqu'au 31 oct. 2026
+between Slims River Bridge and Congdon Creek ||| entre le pont de la rivière Slims et le ruisseau Congdon
+dates on the permit ||| dates inscrites sur le permis
+lottery only, no permits this year ||| par tirage seulement, aucun permis cette année
+See permit ||| Voir le permis
+Antlered ||| Avec bois
+Antlered deer ||| Cerf avec bois
+Any moose ||| Tout orignal
+Antlerless (calf only) ||| Sans bois (veau seulement)
+Antlered (3-point or larger) ||| Avec bois (3 pointes ou plus)
+Antlered (6-point or larger) ||| Avec bois (6 pointes ou plus)
+Antlered (3-point or larger)1 and antlerless ||| Avec bois (3 pointes ou plus)1 et sans bois
+Antlered (6-point or larger)1 and antlerless ||| Avec bois (6 pointes ou plus)1 et sans bois
+Spike-fork Bulls ||| Mâles à bois simples ou fourchus
+Bulls ||| Mâles
+Any turkey ||| Tout dindon
+Any Turkey ||| Tout dindon
+Full Curl Bighorn Rams ||| Béliers mouflons d'Amérique à cornes en boucle complète
+Mature Bighorn Rams ||| Béliers mouflons d'Amérique adultes
+Full Curl Thinhorn Rams ||| Béliers mouflons de Dall à cornes en boucle complète
+Kaskatamagan WMA closed Aug 31 - Sept 30 ||| aire de gestion de la faune Kaskatamagan fermée du 31 août au 30 sept.
+8 daily*, 24 possession (*12 daily between Sep. 1 - 23) ||| 8 par jour*, 24 en possession (*12 par jour du 1er au 23 sept.)

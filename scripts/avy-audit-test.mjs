@@ -136,6 +136,9 @@ await scene({ name: "Chic-Chocs", now: NOW, at: CHIC, file: file(old) }, async (
 {
   const o = { name: "same bulletin, other order", now: NOW, at: S2S, file: file(old), live: live(["north", "east", "southwest"]) };
   await scene(o, async (p) => {
+    // The live bulletin's first drawing comes before the mark: only it names a problem, the saved copy has none. (On a slow
+    // runner it came after, and its own drawing wiped the mark: PR 1507's website check, 2026-12-26.)
+    await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
     await p.evaluate(() => { document.querySelector("#avCard .av-bands").dataset.mine = "1"; });
     o.live = live(["southwest", "north", "east"]);
     await p.clock.setFixedTime(new Date("2026-12-25T18:10:00Z"));

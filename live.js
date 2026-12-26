@@ -112,18 +112,28 @@ dialog.live .lv-pin { flex: none; }
   // me: { grp, id, secret, name, due (ms or null), until (ms), since (ms) } while sharing, else null
   let me = ls.get("liveShare", null);
   if (me && !(me.until > Date.now())) { me = null; ls.set("liveShare", null); }
-  let watch = null, lastFix = null, lastSent = 0, sendErr = "", sending = false;
+  let watch = null, lastFix = null, fixAt = 0, lastSent = 0, sendErr = "", sending = false;
   const sharing = () => !!me;
 
   function startGps() {
     if (watch != null || !navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((p) => { lastFix = p; send(true); }, () => {}, { enableHighAccuracy: true, maximumAge: 60000, timeout: 20000 });
-    watch = navigator.geolocation.watchPosition((p) => { lastFix = p; send(); }, (e) => { if (e.code === 1) { sendErr = "Location is turned off for Trail Finder, so nothing is sent."; render(); } },
+    navigator.geolocation.getCurrentPosition((p) => { lastFix = p; fixAt = Date.now(); send(true); }, () => {}, { enableHighAccuracy: true, maximumAge: 60000, timeout: 20000 });
+    watch = navigator.geolocation.watchPosition((p) => { lastFix = p; fixAt = Date.now(); send(); }, (e) => { if (e.code === 1) { sendErr = "Location is turned off for Trail Finder, so nothing is sent."; render(); } },
       { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
   }
   function stopGps() { if (watch != null) navigator.geolocation.clearWatch(watch); watch = null; }
   // The blue dot's fixes count too (it may already be watching)
-  window.addEventListener("tf:you", (e) => { if (e.detail && !e.detail.compass) { lastFix = { coords: { latitude: e.detail.lat, longitude: e.detail.lon, accuracy: e.detail.acc || null, speed: null }, timestamp: Date.now() }; send(); } });
+  window.addEventListener("tf:you", (e) => { if (e.detail && !e.detail.compass) { lastFix = { coords: { latitude: e.detail.lat, longitude: e.detail.lon, accuracy: e.detail.acc || null, speed: null }, timestamp: Date.now() }; fixAt = Date.now(); send(); } });
+  // The server dates a position when it arrives, so an old one (the page back after an hour, a sport switched) showed
+  // friends where the rider was then as "just now" (ADV bug hunt V19, 2026-12-25). Older than 5 minutes: a new one first.
+  const OLD_FIX_MS = 5 * 60000;
+  let asking = false;
+  function freshFix() {
+    if (asking || !navigator.geolocation) return;
+    asking = true;
+    navigator.geolocation.getCurrentPosition((p) => { asking = false; lastFix = p; fixAt = Date.now(); send(true); },
+      () => { asking = false; if (me) { sendErr = "Waiting for a new GPS position: it sends as soon as there is one."; render(); } }, { enableHighAccuracy: true, maximumAge: 60000, timeout: 20000 });
+  }
 
   // Group ride extras (supabase/live-share-2.sql): the phone's battery level and a meeting spot go with the position.
   // ext: whether the server takes them (null until known). A server without them yet answers that it has no such
@@ -140,8 +150,12 @@ dialog.live .lv-pin { flex: none; }
     } catch {}
   }
   async function send(force) {
-    if (!me || !lastFix || sending) return;
+    if (!me || !lastFix) return;
+    // A forced send (a sport switch, the page back) while another is on its way still asks for a new position when
+    // the last one is old: it was dropped, and the share stayed on the old position (phone test advhunt5, 2026-12-26).
+    if (sending) { if (force && Date.now() - fixAt > OLD_FIX_MS) freshFix(); return; }
     if (Date.now() > me.until) { stop(true); return; }
+    if (Date.now() - fixAt > OLD_FIX_MS) { if (force || meetDirty) freshFix(); return; }
     if (!force && !(meetDirty && ext !== false) && Date.now() - lastSent < sendMs()) return;   // a server without meeting spots: no send at each fix
     sending = true;
     const c = lastFix.coords;
@@ -308,6 +322,8 @@ dialog.live .lv-pin { flex: none; }
     } catch {}   // before the list is set up (page still opening)
   }
   async function poll() {
+    // Its time ran out with no new position since: it ends here too, not only at the next send (ADV bug hunt V20, 2026-12-25).
+    if (me && Date.now() > me.until) { stop(true); return; }
     syncGroups();
     clearTimeout(pollT);
     if (!groups.length) { people = []; draw(); return; }

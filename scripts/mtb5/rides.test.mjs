@@ -127,8 +127,8 @@ check(/SP === "mtb" && !sid && !ride\.sport[^\n]*ride\.sport = "mtb"/.test(src("
 }
 
 // ---------- D9: nothing the phone's GPS kept during a Pause is added to the ride ----------
-check(/tfGps\.leftover && !cur\.end && !cur\.paused && await tfGps\.leftover\(cur\.points\)/.test(src("navigate.js")), "D9: Ride mode adds the GPS fixes kept during a Pause when the app reopens");
-check(/!rec\.end && !rec\.paused && [^\n]*tfGps\.leftover\(rec\.points\)/.test(src("ride.html")), "D9: ride.html adds the GPS fixes kept during a Pause when the page reopens");
+check(/tfGps\.leftover && !cur\.end && !cur\.paused && await tfGps\.leftover\(cur\.points(?:, cur\.sport)?\)/.test(src("navigate.js")), "D9: Ride mode adds the GPS fixes kept during a Pause when the app reopens");
+check(/!rec\.end && !rec\.paused && [^\n]*tfGps\.leftover\(rec\.points(?:, rec\.sport)?\)/.test(src("ride.html")), "D9: ride.html adds the GPS fixes kept during a Pause when the page reopens");
 
 if (bad.length) { console.error(`${bad.length} problem(s):\n- ` + bad.join("\n- ")); process.exit(1); }
 console.log("MTB pass 5, rides and sharing: all logic checks passed.");

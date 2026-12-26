@@ -17,7 +17,7 @@ The trail: ground likely frozen now (soil temperature estimate) ||| Le sentier :
 All trails: ground likely frozen as of 17 déc., 21 h 10 (soil temperature estimate) ||| Tous les sentiers : sol probablement gelé en date du 17 déc., 21 h 10 (estimation de la température du sol)
 2 of 5 trails: ground likely frozen now (soil temperature estimate) ||| 2 sentiers sur 5 : sol probablement gelé maintenant (estimation de la température du sol)
 The trail: ground likely froze overnight, so it may be icy in spots (soil temperature estimate) ||| Le sentier : le sol a probablement gelé pendant la nuit, il peut donc être glacé par endroits (estimation de la température du sol)
-Likely prime loam tomorrow · 3 trails · Loam 45 to 50 ||| Loam probablement parfait demain · 3 sentiers · Loam 45 to 50
+Likely prime loam tomorrow · 3 trails · Loam 45 to 50 ||| Loam probablement parfait demain · 3 sentiers · Loam 45 à 50
 On for this phone, but your latest changes didn't reach Trail Finder (no signal or the server is busy). Tap Save to try again. ||| Activé pour ce téléphone, mais vos derniers changements ne se sont pas rendus à Trail Finder (pas de signal ou le serveur est occupé). Touchez Enregistrer pour réessayer.
 Estimate: Environment Canada model (Open-Meteo), read 9 h 12 ||| Estimation : modèle d'Environnement Canada (Open-Meteo), lu à 9 h 12
 Estimate: Environment Canada RDPS model, read 17 déc., 9 h 12 ||| Estimation : modèle SRPD d'Environnement Canada, lu le 17 déc., 9 h 12

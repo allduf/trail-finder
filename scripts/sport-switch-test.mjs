@@ -80,6 +80,9 @@ async function phone(init) {
     if (m.type() !== "error") return;
     const t = m.text();
     if (NETWORK.test(t) || /Failed to load resource|AJAXError|tile|status of 4\d\d|status of 5\d\d|WebGL|GL_|Unrecognized feature/i.test(t)) return;
+    // WebKit words a map picture cut off mid-download as a createImageBitmap error, as phone-test.mjs already
+    // leaves out (PR 1505's switch check, 2026-12-26: "3d: Open the app in Hunting" failed on only that).
+    if (/reading the Blob argument to createImageBitmap/.test(t)) return;
     errors.push("console: " + t.split("\n")[0].slice(0, 200));
   });
   page.on("crash", () => errors.push("the page crashed (out of memory?)"));

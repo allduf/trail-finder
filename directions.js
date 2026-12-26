@@ -248,6 +248,7 @@
     { name: "Westlake Trail", c: [49.0454, -118.2465], r: 1000, dir: "down", who: "Christina Lake's visitor site", where: "christinalake.ca", note: "a descent from Stewart Creek Road (Christina Lake)" },
     { name: "Hemlock Glide", c: [50.7486, -119.1598], r: 1000, dir: "down", who: "the Rubberhead trail map (2025)", where: "csrd.bc.ca", note: "downhill only (Rubberhead, Salmon Arm)" },
     { name: "24 - Chasse-Gallerie", c: [45.0921, -71.5816], r: 1000, dir: "down", who: "the Forêt Hereford trail map (2025)", where: "circuitsfrontieres.com", note: "one way down (Forêt Hereford)" },
+    { name: "Up & at 'Em", c: [49.9493, -119.4447], r: 1000, dir: "climb", who: "the Mountain Bikers of the Central Okanagan", where: "mtbco.ca", note: "a climb shared by walkers and riders (Wilden, Kelowna)" },
   ];
   const WHY = {
     none: "No map tag, local trail data or rider report says which way it's ridden, so it's shown as both ways.",

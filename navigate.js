@@ -75,7 +75,7 @@
   }
   async function saveRide(r) {
     const end = r.end || (r.points.length ? r.points[r.points.length - 1][3] : Date.now());
-    const ride = { id: "ride-" + r.start, start: r.start, end, points: r.points, stats: STATS.statsOf(r.points, r.start, end, r.breaks), saved: Date.now() };
+    const ride = { id: "ride-" + r.start, start: r.start, end, points: r.points, stats: STATS.statsOf(r.points, r.start, end, r.breaks, r.sport), saved: Date.now() };
     if (r.breaks && r.breaks.length) ride.breaks = r.breaks;
     if (r.sport in NOUN || r.sport === "mtb") ride.sport = r.sport;   // MTB too: never read as a ski tour (bug hunt H3)
     ride.title = rideTitle(r.start, ride.sport);
@@ -491,7 +491,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     if (last) {
       const d = metres(last, q), dt = (t - last[3]) / 1000;
       if (d < MIN_STEP_M) return;
-      if (dt > 0 && dt < 10 && d / dt > MAX_SPEED_MS) return;
+      if (dt > 0 && dt < 10 && d / dt > (STATS.maxMs ? STATS.maxMs(rec.sport) : MAX_SPEED_MS)) return;   // Moto: 120 km/h on a highway isn't a GPS jump (ADV bug hunt V17, 2026-12-25)
       if (!fresh && dt >= STATS.GAP_S && d > 30) fillGap(last, q, dt);   // the phone stopped the GPS (locked, page closed)
     }
     rec.points.push(q);
@@ -972,12 +972,15 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     const list = [];
     if (rec && route && route.parts && voiceOn()) {
       const all = route.parts, pos = route.pos;
+      // Roads are faster: said 500 m ahead, as routeVoice does with the screen on (at 90 km/h 200 m is 8 seconds; ADV bug
+      // hunt V18, 2026-12-25).
+      const road = all[0].kind === "moto" || all[0].kind === "road";
       for (let n = 1; n < all.length; n++) {
-        const x = all[n];
+        const x = all[n], gap = x.from - all[n - 1].from, preM = road && gap > 800 ? 500 : PRE_M;   // turns close together keep the 200 m
         if (x.from < pos - 15 || voice.said.has("at" + n)) continue;
-        if (x.from - all[n - 1].from > PRE_MAX + 100 && x.from - PRE_M > pos && !voice.said.has("pre" + n)) {
-          const q = sliceSeq(x.from - PRE_M, x.from - PRE_M)[0];
-          if (q && turnText(n, PRE_M)) list.push([q[0], q[1], 35, spoken(turnText(n, PRE_M))]);
+        if (gap > PRE_MAX + 100 && x.from - preM > pos && !voice.said.has("pre" + n)) {
+          const q = sliceSeq(x.from - preM, x.from - preM)[0];
+          if (q && turnText(n, preM)) list.push([q[0], q[1], 35, spoken(turnText(n, preM))]);
         }
         if (turnText(n)) list.push([x.pts[0][0], x.pts[0][1], 30, spoken(turnText(n))]);
       }
@@ -1211,7 +1214,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
       route.drive = true; route.mode = opts.mode || "drive"; autoZ = null;
       if (canTurn && !faceWay) { faceWay = true; faceTemp = true; syncCompass(); }   // like Google Maps: the way you're going is up
       [routeLine, routeRest].forEach((l) => l.setStyle({ color: "#2f7cf6" })); routeCase.setStyle({ color: "#0b4fb3", opacity: 0.9 });   // a blue route, like Apple Maps
-      if (rec.drive) lockScreen("start", STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks));   // "To <place>" on the lock screen
+      if (rec.drive) lockScreen("start", STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks, rec.sport));   // "To <place>" on the lock screen
     }
     driveButtons();
     [...voice.said.keys()].forEach((k) => { if (/^(pre|at)\d/.test(k)) voice.said.delete(k); });
@@ -1240,7 +1243,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   }
   function tick() {
     if (!rec) return;
-    if (!lastStats || Date.now() - statsAt > 2000) { lastStats = STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks); statsAt = Date.now(); }
+    if (!lastStats || Date.now() - statsAt > 2000) { lastStats = STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks, rec.sport); statsAt = Date.now(); }
     const st = lastStats, v = speedNow(), stopped = !rec.paused && v < STATS.MOVING_MS && (!rec.lastReal || Date.now() - rec.lastReal > 10000);
     $("navTime").textContent = mins(st.moving);
     $("navTimeK").textContent = rec.paused ? "Paused" : stopped && rec.points.length ? "Stopped" : "Moving";
@@ -1385,7 +1388,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     if (map.getZoom() < RIDE_ZOOM) map.setZoom(RIDE_ZOOM);
     gps = GPS.watch(onFix, onGpsError, { after: rec.points.length ? rec.points[rec.points.length - 1][3] : rec.start });
     keepAwake();
-    lockScreen("start", STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks));
+    lockScreen("start", STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks, rec.sport));
     ticker = setInterval(tick, 1000); tick();
     putCurrent(rec);
     // Said at once, so a check-in alarm is set on the phone before it is locked (ADV bug hunt J3, 2026-12-17: it waited
@@ -1560,7 +1563,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     // What the app's GPS kept after the page closed (the app closed mid-ride): part of this ride, also if it's saved now.
     // Not while the ride is on Pause: what the phone's GPS kept during the pause (the drive home, a shuttle) is no part
     // of the ride, as the fixes dropped while paused with the page open (MTB bug hunt pass 5, 2026-12-18, D9).
-    if (window.tfGps && tfGps.leftover && !cur.end && !cur.paused && await tfGps.leftover(cur.points)) await putCurrent(cur);
+    if (window.tfGps && tfGps.leftover && !cur.end && !cur.paused && await tfGps.leftover(cur.points, cur.sport)) await putCurrent(cur);
     if (rec) return;
     const lastT = cur.points.length ? cur.points[cur.points.length - 1][3] : cur.start;
     if (!cur.points.length && !cur.end && Date.now() - lastT > RESUME_MS) { await delCurrent(); freeGps(); return; }   // nothing recorded, long ago
@@ -1577,7 +1580,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
       go();
       return;
     }
-    const st = STATS.statsOf(cur.points, cur.start, cur.end || lastT, cur.breaks);
+    const st = STATS.statsOf(cur.points, cur.start, cur.end || lastT, cur.breaks, cur.sport);
     const at = new Date(cur.start).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
     const day = new Date(cur.start).toDateString() === new Date().toDateString() ? "" : new Date(cur.start).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + " ";
     $("navResumeText").innerHTML = over ? `<b>Your ride from ${esc(day + at)} isn't saved yet</b> (${(st.dist / 1000).toFixed(2)} km).`

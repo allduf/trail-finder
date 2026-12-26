@@ -166,7 +166,7 @@ export async function hunt4CardCheck(h) {
           ["· minor 10 h 25 to 11 h 25, 18 h 40 to 19 h 40", "· mineures 10 h 25 à 11 h 25, 18 h 40 à 19 h 40"],
           ["Harvest in MU 3-32: mule deer 30%, black bear 38% success", "Récolte en MU 3-32 : succès cerf mulet 30\u00a0%, ours noir 38\u00a0%"],
           ["General: Antlered and antlerless, Nov 1 - Nov 30", "Général : Avec et sans bois, 1er nov. au 30 nov."],
-          ["4 Point Bucks, Sept 1 - Sept 9", "4 Point Bucks, 1er sept. au 9 sept."],
+          ["4 Point Bucks, Sept 1 - Sept 9", "Mâles à 4 pointes, 1er sept. au 9 sept."],
           ["Rifle: Nov 1 - Nov 30; Archery only: Sept 1 - Oct 31", "Carabine : 1er nov. au 30 nov.; Arc seulement : 1er sept. au 31 oct."],
           ["drawn from 1 pt (95%)", "tiré dès 1 pt (95\u00a0%)"], ["1 tag", "1 étiquette"],
           ["Wildlife reserve (Quebec): Réserve faunique des Laurentides", "Réserve faunique (Québec) : Réserve faunique des Laurentides"]];

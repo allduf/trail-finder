@@ -64,7 +64,7 @@
   // Skiing 4 screen-size line canvases, after every move, none of it seen (page test, 2026-11-27). They rest as under the
   // web 3D map (map3d.js tfRestFlat); the trail lines, pins and taps this file sends don't use the canvases. shown: the
   // native map has opened and covers it; once it closes the lines are drawn once, where it was. Where native 3D opens
-  // over the page as its own screen (all but alex's "under"), the page shows at times (native-tools.js, tfNative.aside):
+  // over the page as its own screen (older builds: see "und" below), the page shows at times (native-tools.js, tfNative.aside):
   // the native screen steps aside for a sheet of the page's, or a tool's bars take some of the screen and the page shows
   // there. The lines draw meanwhile.
   // Its map pictures rest too while the native map moves (moving), and load once it has been still STILL_MS: following
@@ -893,9 +893,12 @@
     const esri = window.tfEsriPhoto ? window.tfEsriPhoto() : null, lang = window.tfLang && window.tfLang.lang === "fr" ? "fr" : "en";
     forget();
     const snap = trailsFor(collect());
-    // Under the page on a build that can (above); older builds don't know "under" and open over the page. alex only for
-    // its first build (no iPhone to try it on before): everyone once alex has checked it on the phone.
-    const und = threeD && isAdmin() && !!nativeKeys && nativeKeys.has("under") ? JSON.stringify(underGrid()) : undefined;
+    // Under the page on a build that can (above); older builds don't know "under" and open over the page. Everyone since
+    // alex 2026-12-25 (it was his alone since its first build): over the page, a tap on the ground never reached the page,
+    // so testers couldn't pick a Hunting or Fishing spot, or open Skiing's spot card, in native 3D (Fable bug hunt F29).
+    // Testers only on a build with the later repairs under the page (drawn wait 11-28, see-through again 12-02): the
+    // first builds that knew "under" lacked them, so a build that sends trail changes ("trailDiff", 12-11) stands for them.
+    const und = threeD && !!nativeKeys && nativeKeys.has("under") && (isAdmin() || nativeKeys.has("trailDiff")) ? JSON.stringify(underGrid()) : undefined;
     tipped = !flat; flatOpening = flat; underAsk = !!und; sentWaiting = false;
     const askedAt = Date.now(), seq = ++openSeq;
     // The first map of a visit is timed as an open, never as a switch. The menu over the map holds back only the one map.
@@ -1136,7 +1139,7 @@
   // the native map under the page seen straight down: the 3D button (or a tilt, a tour, another script asking for 3D)
   // tips it up in place and "2D map" tips it back down, with no change of map. Two fingers sliding on it tilt it too (the
   // native map's own gesture), and the button follows. Picking another style or sport, the page's own flat map comes
-  // back as before (in 3D, other styles stay on native 3D, as today). alex only first (as the page over native 3D was).
+  // back as before (in 3D, other styles stay on native 3D, as today). alex only first (as 3D under the page was until 12-25).
   // If the native map can't open under the page, the page's own flat map stays.
   let flatFails = 0, syncT = 0, cardUp = false, notDrawn = false;
   function canFlat() { return !!nativeKeys && nativeKeys.has("under") && nativeKeys.has("flat"); }

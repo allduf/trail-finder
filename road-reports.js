@@ -345,7 +345,7 @@
         // The server dates a report when it arrives, so one seen days ago would show as today's and send routes around
         // it for 7 more days: after 2 days with no signal it is dropped (ADV bug hunt M8, 2026-12-11).
         const k = kindOf(row.kind);
-        if (!k || Date.now() - made > Math.min(k.days, 2) * DAY) continue;
+        if (!k || Date.now() - made > Math.min(k.days, 2) * DAY) { if (!uid || uid === me) lost++; continue; }   // said below too (ADV bug hunt V21, 2026-12-25)
         if (uid && uid !== me) { left.push({ made, tries, uid, ...row }); continue; }   // waits for its own rider
         const late = Date.now() - made > 30 * 60000 ? `(${new Date(made).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}) ` : "";
         try {

@@ -348,6 +348,8 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.48.2
           # Chromium too: the "Opened again with no signal" check needs it (see scripts/conditions-test.mjs).
           npx playwright install --with-deps webkit chromium
+      - name: Offline maps, what a save keeps (scripts/offline-files-test.mjs)
+        run: node scripts/offline-files-test.mjs
       - name: Tough conditions at iPhone size
         run: node scripts/conditions-test.mjs
         env:
