@@ -97,7 +97,10 @@ export async function pinSpreadProbe() {
 // On the website's 3D map: a red closure pin and two others on one spot are a count pin with the red mark (alex 2026-12-26).
 // Returns a problem, or "".
 export async function pinShut3dProbe() {
-  const L = window.L, map = window.tfLeaflet, lay = L.layerGroup().addTo(map), at = map.getCenter();
+  const L = window.L, map = window.tfLeaflet, lay = L.layerGroup().addTo(map), mid = map.latLngToContainerPoint(map.getCenter());
+  // (60 px beside the middle: the map opens on the phone's own location, and a flat pin on the very spot of a marker the
+  // 3D map already has, the location dot, is not copied there)
+  const at = map.containerPointToLatLng([mid.x + 60, mid.y]);
   const pin = (icon, o, title) => { const m = L.marker(at, { title, icon: L.divIcon({ className: "", html: window.tfPin(window.tfLine(icon, 16), { size: "sm", ...o }), iconSize: [28, 28], iconAnchor: [14, 14] }) }); m.on("click", () => {}); lay.addLayer(m); };
   pin("⚠", { c: "#e5484d", cls: "cl-pin bad" }, "Closed park"); pin("⚠", { c: "#f5a524" }, "P1"); pin("⚠", { c: "#f5a524" }, "P2");
   const seen = () => !!document.querySelector("#map3d .maplibregl-marker .tf-pin-group > .tf-shut");
