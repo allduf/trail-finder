@@ -9,7 +9,7 @@ Looking up the hours… ||| Recherche des heures…
 No hours in the forecast right now. ||| Aucune heure dans la prévision en ce moment.
 Couldn't get the hours right now (no signal or the weather service is busy). ||| Impossible d'obtenir les heures en ce moment (pas de signal ou service météo occupé).
 about the same height ||| à peu près la même altitude
-Directions now open in the app in every sport: add stops, pick drive, bike or walk, and follow the route turn by turn. ||| L'itinéraire s'ouvre maintenant dans l'app dans tous les sports : ajoutez des arrêts, choisissez voiture, vélo ou marche, et suivez le trajet virage par virage.
+Directions now open in the app in every sport: add stops, pick drive, bike or walk, and follow the route turn by turn. ||| L'itinéraire s'ouvre maintenant dans l'appli dans tous les sports : ajoutez des arrêts, choisissez voiture, vélo ou marche, et suivez le trajet virage par virage.
 Tap a trailhead, parking lot or campsite, then Hour by hour, for the next 24 hours of weather there. ||| Touchez un départ de sentier, un stationnement ou un camping, puis Heure par heure, pour la météo des 24 prochaines heures à cet endroit.
 Hold two fingers on the map: the line now gives the height difference too (an estimate). ||| Tenez deux doigts sur la carte : la ligne donne maintenant aussi la différence d'altitude approximative.
 Tap an empty search box to see the places you searched last, in every sport. ||| Touchez une boîte de recherche vide pour voir les derniers endroits cherchés, dans tous les sports.

@@ -214,7 +214,7 @@
     [/^(.+) is a bike park: its trails are only reached by the lifts, so no pedal loop here\.$/, "$1 est un parc de vélo : on accède à ses sentiers par les remontées, donc pas de boucle à pédaler ici."],
     [/^Not enough rated trails mapped around (.+?) to build a loop( without the ones you left out)?\.$/, function (m, a, w) { return "Pas assez de sentiers cotés cartographiés autour de " + a + " pour faire une boucle" + (w ? " sans ceux que vous avez laissés de côté" : "") + "."; }],
     // ride.html gapsNote: "No GPS position for 12 min (2 stretches), likely while the phone was locked."
-    [/^No GPS position for (\d+) min(?: \((\d+) stretches\))?, likely (with no GPS signal or while the app was closed|while the phone was locked)\.$/, function (m, n, k, w) { return "Aucune position GPS pendant " + n + " min" + (k ? " (" + k + " passages)" : "") + ", probablement " + (/^with/.test(w) ? "sans signal GPS ou pendant que l'app était fermée" : "pendant que le téléphone était verrouillé") + "."; }],
+    [/^No GPS position for (\d+) min(?: \((\d+) stretches\))?, likely (with no GPS signal or while the app was closed|while the phone was locked)\.$/, function (m, n, k, w) { return "Aucune position GPS pendant " + n + " min" + (k ? " (" + k + " passages)" : "") + ", probablement " + (/^with/.test(w) ? "sans signal GPS ou pendant que l'appli était fermée" : "pendant que le téléphone était verrouillé") + "."; }],
     [/^(\d+) filled in along the trails, the rest straight dashed lines\. The distance counts them as drawn\.$/, "$1 complétés le long des sentiers, les autres en lignes droites pointillées. La distance les compte comme tracés."],
     // Plan a route's loop from Ask (moto.js askedHtml): asked vs planned, by length or riding time
     [/^You asked for a loop of about (.+?)(?: from (.+?))?: this one is (.+)\.$/, function (m, a, f, g) {
@@ -292,7 +292,7 @@
       return "Fermé à la pêche le " + { Sun: "dim.", Mon: "lun.", Tue: "mar.", Wed: "mer.", Thu: "jeu.", Fri: "ven.", Sat: "sam." }[d] + " " + dt(x); }],
     [/^BC Freshwater Fishing Regulations Synopsis, Region (\d)$/, "Synopsis de la réglementation de la pêche en eau douce de la C.-B., région $1"],
     [/^of about (.+?)( of riding \(estimate\))?\.( \(you didn't say how long: type it, like “250 km loop”\))? The app picks two points on the way to make it that long, checked with the route planner: (gas stations|gas stations, campsites or BC rec sites)\.$/, function (m, x, r, g, k) {
-      return "d'environ " + x + (r ? " de route (estimation)" : "") + "." + (g ? " (vous n'avez pas dit quelle longueur : tapez-la, comme « boucle de 250 km »)" : "") + " L'app choisit deux points en chemin pour lui donner cette longueur, vérifiés avec le planificateur d'itinéraire : " + (k === "gas stations" ? "des stations-service" : "des stations-service, des terrains de camping ou des sites récréatifs de la C.-B.") + "."; }],
+      return "d'environ " + x + (r ? " de route (estimation)" : "") + "." + (g ? " (vous n'avez pas dit quelle longueur : tapez-la, comme « boucle de 250 km »)" : "") + " L'appli choisit deux points en chemin pour lui donner cette longueur, vérifiés avec le planificateur d'itinéraire : " + (k === "gas stations" ? "des stations-service" : "des stations-service, des terrains de camping ou des sites récréatifs de la C.-B.") + "."; }],
     [/^No (campsites or rec sites|gas stations or campsites|gas stations) reached by road in the right places for a loop of about (.+) from here: tap the map where you want to go\.$/, function (m, c, x) {
       return ({ "campsites or rec sites": "Aucun terrain de camping ni site récréatif", "gas stations or campsites": "Aucune station-service ni aucun terrain de camping", "gas stations": "Aucune station-service" })[c] + " accessible par la route aux bons endroits pour une boucle d'environ " + x + " à partir d'ici : touchez la carte là où vous voulez aller."; }],
     // A route's ground line under Slopes (winter.js elevHtml): steepest, average, km on 30°+ and 35°+
@@ -309,7 +309,7 @@
     [/^About (.+) from the road$/, "À environ $1 de la route"],
     [/^About (\d+) cm here \(estimate\)$/, "Environ $1 cm ici (estimation)"],
     [/^Surface: (paved|partly gravel|gravel)$/, function (m, x) { return "Surface : " + tw(x); }],
-    [/^No closures, gates, washouts or fire closures found on it in the sources the app reads \(couldn't load (.+)\)\.$/, "Aucune fermeture, barrière, route emportée ou fermeture pour feu trouvée sur le trajet dans les sources que lit l'app (impossible de charger $1)."],
+    [/^No closures, gates, washouts or fire closures found on it in the sources the app reads \(couldn't load (.+)\)\.$/, "Aucune fermeture, barrière, route emportée ou fermeture pour feu trouvée sur le trajet dans les sources que lit l'appli (impossible de charger $1)."],
     [/^Via (.+) and (.+)$/, "Par $1 et $2"],
     [/^Via (.+)$/, "Par $1"],
     // BC lake facts and survey depth (fishing.js)
@@ -594,11 +594,11 @@
     [/^Land: (.+)$/, function (m, l) { return "Terre : " + tt(l); }],
     [/^Hatch chart: (.+)$/, "Éclosions : $1"],
     [/^(\d+) new trails? from the last (.+), newest first\.(.*)$/, function (m, n, p, rest) { return (n === "1" ? "1 nouveau sentier" : n + " nouveaux sentiers") + " " + lastP(p, "des") + ", les plus récents d'abord." + rest; }],
-    [/^Freezing level now about ([\d,\s]+ m), up to ([\d,\s]+ m) in the next day\.$/, "Isotherme 0 °C vers $1 en ce moment, jusqu'à $2 d'ici demain."],
+    [/^Freezing level now about ([\d,\s]+ m), up to ([\d,\s]+ m) in the next day\.$/, "Niveau de gel vers $1 en ce moment, jusqu'à $2 d'ici demain."],
     [/^Avalanche weather at ([\d,\s]+ m)$/, "Météo avalanche à $1"],
     [/^Up high, at ([\d,\s]+) m$/, function (m, e) { return "En altitude, à " + e.replace(/,/g, " ") + " m"; }],
-    [/^Weather models at ([\d,\s]+) m: (\d+) cm of new snow in the last day, (\d+) cm in 3 days, about (\d+) cm in the next day, wind up to (\d+) km\/h in the last day and the next 12 hours\.$/, function (m, e, a, b, c, w) { return "Modèles météo à " + e.replace(/,/g, " ") + " m : " + a + " cm de neige fraîche le dernier jour, " + b + " cm en 3 jours, environ " + c + " cm d'ici demain, vent jusqu'à " + w + " km/h le dernier jour et les 12 prochaines heures."; }],
-    [/^Freezing level about ([\d,\s]+) m now and in the next day\.$/, function (m, e) { return "Isotherme 0 °C vers " + e.replace(/,/g, " ") + " m en ce moment et d'ici demain."; }],
+    [/^Weather models at ([\d,\s]+) m: (\d+) cm of new snow in the last day, (\d+) cm in 3 days, about (\d+) cm in the next day, wind up to (\d+) km\/h in the last day and the next 12 hours\.$/, function (m, e, a, b, c, w) { return "Modèles météo à " + e.replace(/,/g, " ") + " m : " + a + " cm de neige fraîche dans les 24 dernières heures, " + b + " cm en 3 jours, environ " + c + " cm d'ici demain, vent jusqu'à " + w + " km/h dans les 24 dernières heures et les 12 prochaines."; }],
+    [/^Freezing level about ([\d,\s]+) m now and in the next day\.$/, function (m, e) { return "Niveau de gel vers " + e.replace(/,/g, " ") + " m en ce moment et d'ici demain."; }],
     [/^(\d+) operations: (\d+) heli-skiing, (\d+) cat skiing(?: \((\d+) do both\))?\. Tap one for terrain, season, trips, price and booking\.$/, function (m, n, h, c, b) { return n + " entreprises : " + h + " d'héliski, " + c + " de ski en chenillette" + (b ? " (" + b + " font les deux)" : "") + ". Touchez-en une pour le terrain, la saison, les séjours, le prix et la réservation."; }],
     [/^The weather model shows no warning signs at ([\d,\s]+ m)\. It can miss what's happening on the slope: check the avalanche forecast too\.?$/, "Le modèle météo ne montre aucun signe d'alerte à $1. Il peut manquer ce qui se passe sur la pente : vérifiez aussi la prévision d'avalanche."],
     [/^(\d+)°: gentle\. Most slab avalanches start on slopes of 30° or more\. That says nothing about the slopes around it\.?$/, "$1° : pente douce. La plupart des avalanches de plaque partent sur des pentes de 30° ou plus. Cela ne dit rien des pentes autour."],
@@ -608,9 +608,9 @@
     [/^(\d+)°: very steep\. Sluffs run often and a fall here is serious\.?$/, "$1° : très raide. Les coulées de neige sans cohésion sont fréquentes et une chute ici est grave."],
     [/^Steeper ground close by: up to (\d+)° within (\d+) m\.?$/, "Terrain plus raide tout près : jusqu'à $1° dans un rayon de $2 m."],
     // Snow signs on the ski card (winter.js): heavy or new snow, storm forecast, wind loading (French check 2026-12-11).
-    [/^Heavy new snow: (.+?) in the last day, (.+?) in 3 days\. New slabs can be touchy until they settle\.?$/, "Beaucoup de neige récente : $1 au cours du dernier jour, $2 en 3 jours. Les nouvelles plaques peuvent être sensibles jusqu'à ce qu'elles se tassent."],
-    [/^New snow: (.+?) in the last day, (.+?) in 3 days\. New slabs can form\.?$/, "Neige récente : $1 au cours du dernier jour, $2 en 3 jours. De nouvelles plaques peuvent se former."],
-    [/^Storm forecast: about (.+?) of snow in the next day\.?$/, "Tempête prévue : environ $1 de neige au cours du prochain jour."],
+    [/^Heavy new snow: (.+?) in the last day, (.+?) in 3 days\. New slabs can be touchy until they settle\.?$/, "Beaucoup de neige fraîche : $1 au cours des 24 dernières heures, $2 en 3 jours. Les nouvelles plaques peuvent être sensibles jusqu'à ce qu'elles se tassent."],
+    [/^New snow: (.+?) in the last day, (.+?) in 3 days\. New slabs can form\.?$/, "Neige fraîche : $1 au cours des 24 dernières heures, $2 en 3 jours. De nouvelles plaques peuvent se former."],
+    [/^Storm forecast: about (.+?) of snow in the next day\.?$/, "Tempête prévue : environ $1 de neige d'ici demain."],
     [/^Wind loading: ([NESW]{1,3}) wind up to (.+?) with snow to move\. Slopes facing (.+?) \(and below ridges\) can get wind slabs\.?$/, function (m, d, v, l) { var o = function (x) { return x.replace(/W/g, "O"); }; return "Transport par le vent : vent de direction " + o(d) + " jusqu'à " + v + " avec de la neige à déplacer. Les pentes orientées " + l.split(", ").map(o).join(", ") + " (et sous les crêtes) peuvent recevoir des plaques à vent."; }],
     // Hunting light and feeding times: "1 h 10 to 3 h 10, 13 h 40 to 15 h 40" (hunting.js).
     [/^\d{1,2} h \d{2} to \d{1,2} h \d{2}(?:, \d{1,2} h \d{2} to \d{1,2} h \d{2})*$/, function (m) { return m.replace(/ to /g, " à "); }],
@@ -991,7 +991,7 @@
     // Offline maps (offline.js): the card's first line, the size estimate and the storage line
     [/^Save the area on screen, or pick a square on the map, to use (.+) with no signal\. With no signal, each saved area shows as a green dashed square on the map\.( Inside it the 3D map keeps last winter's photos, like online; the flat map uses the Sharp outdoor style\.| The map uses the Sharp outdoor style there\. Saved on Satellite, it also keeps our own summer satellite photos \(Esri's photos can't be saved\)\.)?$/, function (m, w, e) {
       return "Enregistrez la zone à l'écran, ou choisissez un carré sur la carte, pour utiliser " + tt(w) + " sans réseau. Sans réseau, chaque zone enregistrée s'affiche en carré pointillé vert sur la carte." +
-        (!e ? "" : /Inside/.test(e) ? " À l'intérieur, la carte 3D garde les photos de l'hiver dernier, comme en ligne; la carte plane utilise le style Plein air net." : " La carte y utilise le style Plein air net. Enregistrée sur Satellite, elle garde aussi nos propres photos satellites d'été (les photos d'Esri ne peuvent pas être enregistrées)."); }],
+        (!e ? "" : /Inside/.test(e) ? " À l'intérieur, la carte 3D garde les photos de l'hiver dernier, comme en ligne; la carte plane utilise le style Plein air net." : " La carte y utilise le style Plein air net. Enregistrée sur Satellite, elle garde aussi nos propres photos satellite d'été (les photos d'Esri ne peuvent pas être enregistrées)."); }],
     [/^About (under 1 MB|[\d.,]+ [MG]B): ([\d\s  ,]+) map tiles([\s\S]*)$/, function (m, a, n, rest) { return (a === "under 1 MB" ? "Moins de 1 Mo" : "Environ " + mbF(a)) + " : " + n.replace(/,/g, " ") + " tuiles de carte" + offRest(rest); }],
     [/^This site is using (under 1 MB|[\d.,]+ [MG]B) of the (under 1 MB|[\d.,]+ [MG]B) your browser allows it\.$/, function (m, a, b) { return "Ce site utilise " + mbF(a) + " des " + mbF(b) + " que votre navigateur lui permet."; }],
     [/^The app is using (under 1 MB|[\d.,]+ [MG]B) of about (under 1 MB|[\d.,]+ [MG]B) the phone lets it use \(the phone's estimate\)\.$/, function (m, a, b) { return "L'appli utilise " + mbF(a) + " sur environ " + mbF(b) + " que le téléphone lui permet (estimation du téléphone)."; }],
@@ -1087,7 +1087,7 @@
       .replace(/^\. This area is outside the trail data region, so only the map is saved\./, ". Cette zone est hors de la région des données de sentiers : seule la carte est enregistrée.")
       .replace(" Skiing: ski routes, the avalanche forecast, snow stations and the terrain for slope angles.", " Ski : itinéraires de ski, prévision d'avalanche, stations de neige et le terrain pour l'angle des pentes.")
       .replace(" Hunting: zones, seasons and draws (turn on a hunting layer to save it too).", " Chasse : zones, saisons et tirages (activez une couche de chasse pour l'enregistrer aussi).")
-      .replace(/ Hunting: zones, seasons and draws and (.+?)\.(?= 3D:| Satellite:| You're|$)/, function (x, l) { return " Chasse : zones, saisons et tirages, et " + l.split(", ").map(tt).join(", ") + "."; })
+      .replace(/ Hunting: zones, seasons and draws and (.+?)\.(?= 3D:| Satellite:| You're|$)/, function (x, l) { return " Chasse : zones, saisons et tirages, et " + w25l(l) + "."; })
       .replace(" Fishing: the waters, fish, rules, stocking, launches and hidden spots, and the terrain for Route to a spot.", " Pêche : les plans d'eau, poissons, règles, ensemencements, mises à l'eau et endroits cachés, et le terrain pour Trajet vers un endroit.")
       .replace(" Moto: gas, camping, hot springs and ferries.", " Moto : stations-service, camping, sources thermales et traversiers.")
       .replace(/ 3D: ([\d\s  ,]+) terrain tiles(?: and ([\d\s  ,]+) winter photos)? \(about (under 1 MB|[\d.,]+ [MG]B)\), (full detail|bigger than recommended, so less detail: heights every ([\d.]+) m up close instead of 1\.5 m(, Winter photos less sharp)?)\./, function (x, t, p, a, d, e, w) {

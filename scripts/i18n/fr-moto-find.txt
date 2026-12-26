@@ -71,7 +71,7 @@ Times: the route planner's estimate (Valhalla). ||| Temps : estimation du planif
 Snow: Environment Canada's snow analysis (CaLDAS, 2.5 km grid), read ||| Neige : analyse de la neige d'Environnement Canada (CaLDAS, grille de 2,5 km), lue à
 A road on the map may be gated, private, washed out or overgrown. ||| Un chemin sur la carte peut être fermé par une barrière, privé, emporté par l'eau ou envahi par la végétation.
 Dirt road ||| Chemin de terre
-Adventure moto: describe the ride you want in the search box, like “forest road on an alpine ridge with an epic view”, and see dirt roads that fit, with why, ready to plan. ||| Moto aventure : décrivez la sortie voulue dans la boîte de recherche, comme « chemin forestier sur une crête alpine avec une vue superbe », et voyez les chemins de terre qui correspondent, avec les raisons, prêts à planifier.
+Adventure moto: describe the ride you want in the search box, like “forest road on an alpine ridge with an epic view”, and see dirt roads that fit, with why, ready to plan. ||| Moto d'aventure : décrivez la sortie voulue dans la boîte de recherche, comme « chemin forestier sur une crête alpine avec une vue superbe », et voyez les chemins de terre qui correspondent, avec les raisons, prêts à planifier.
 Checking closures… ||| Vérification des fermetures…
 Closures not fully checked (weak signal?). Plan this ride checks them again. ||| Fermetures pas toutes vérifiées (signal faible?). Planifier cette sortie les vérifie de nouveau.
 One of the wider views around here ||| Une des vues les plus larges du coin
@@ -109,6 +109,6 @@ singletrack ||| sentier étroit
 wildlife ||| animaux sauvages
 flowers ||| fleurs
 fall colours ||| couleurs d'automne
-Adventure moto: the ride search understands many more ways to say it, like “gravel along Harrison Lake”, “ghost town ride in the Kootenays” or “twisty road near Haliburton”, and finds towns faster. ||| Moto aventure : la recherche de sorties comprend bien plus de façons de le dire, comme « gravelle le long du lac Harrison », « village fantôme dans les Kootenays » ou « route sinueuse près de Haliburton », et trouve les villes plus vite.
-Adventure moto: described rides show faster, and a view of the sea or the St. Lawrence counts as a view. ||| Moto aventure : les sorties décrites s'affichent plus vite, et une vue sur la mer ou le Saint-Laurent compte comme une vue.
-Adventure moto: asking for the highest road in a province shows its answer faster. ||| Moto aventure : demander le plus haut chemin d'une province donne la réponse plus vite.
+Adventure moto: the ride search understands many more ways to say it, like “gravel along Harrison Lake”, “ghost town ride in the Kootenays” or “twisty road near Haliburton”, and finds towns faster. ||| Moto d'aventure : la recherche de sorties comprend bien plus de façons de le dire, comme « gravelle le long du lac Harrison », « village fantôme dans les Kootenays » ou « route sinueuse près de Haliburton », et trouve les villes plus vite.
+Adventure moto: described rides show faster, and a view of the sea or the St. Lawrence counts as a view. ||| Moto d'aventure : les sorties décrites s'affichent plus vite, et une vue sur la mer ou le Saint-Laurent compte comme une vue.
+Adventure moto: asking for the highest road in a province shows its answer faster. ||| Moto d'aventure : demander le plus haut chemin d'une province donne la réponse plus vite.
