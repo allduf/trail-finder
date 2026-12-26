@@ -6060,7 +6060,7 @@ async function groundSoonCheck() {
   const wait = [+(ip.match(/CACurrentMediaTime\(\) - askedAt < ([\d.]+) \? 0\.9 : 0\.5/) || [])[1], +(as.match(/elapsedRealtime\(\) - askedAt < (\d+) \? 0\.9 : 0\.5/) || [])[1] / 1000];
   if (!(wait[0] <= 0.6) || !(wait[1] <= 0.6)) problems.push(`the map opening from above holds out for nearly all of its pictures for ${wait.join(" s (iPhone) and ")} s (Android): 0.6 s at most`);
   const enter = ((await readFile(join(root, "native-map.js"), "utf8")).match(/function enterUnder\(\)[\s\S]*?function b3Label/) || [""])[0];
-  if (!/setTimeout\(sendGrid, \d\d\)/.test(enter) || !/tfUnderAt = /.test(enter) || /sendGrid\(\)/.test(enter)) problems.push("the page looks over the whole screen again before the phone's map shows, or never, or no longer says when it covers the page's own (native-map.js enterUnder)");
+  if (!/setTimeout\(sendGrid,\s*\d\d\)/.test(enter) || !/tfUnderAt\s*=/.test(enter) || /sendGrid\(\)/.test(enter)) problems.push("the page looks over the whole screen again before the phone's map shows, or never, or no longer says when it covers the page's own (native-map.js enterUnder)");
   // The two-finger measure's height difference (alex 2026-12-25): held fingers tremble and ask again every 0.2 s, so an answer
   // that takes longer than that must still show, not only the very last question's.
   for (const [os, f, late] of [["iPhone", await at(I, "NativeFingers.swift"), /n >= wanted/], ["Android", await at(A, "NativeFingers.java"), /"n", -1\) >= wanted/]])
