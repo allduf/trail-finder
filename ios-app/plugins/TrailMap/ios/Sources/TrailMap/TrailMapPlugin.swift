@@ -175,12 +175,13 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 15) { show(false) }
                 // Shown as soon as the ground covers the screen (flatIn), not once the very last picture is in (alex 2026-12-23, build
                 // 441: 67 pictures ready in about a second, 7.7 s waiting for one more from a slow network). Nearly all of
-                // the pictures asked for in, or half of them after 2 s: the rest sharpens as it comes.
+                // the pictures asked for in, or half of them after 0.8 s (2 s until alex 2026-12-25: build 457 had its first picture at
+                // 0.7 s and showed the map at 2.8 s): the rest sharpens as it comes.
                 let opened = CACurrentMediaTime()
                 func early(_ s: TrailMapScreen?, _ after: Double) {
                     DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak s] in
                         guard let s = s, !shown, !s.left else { return }
-                        if s.flatIn(CACurrentMediaTime() - opened < 2 ? 0.9 : 0.5) { show(true) } else { early(s, 0.1) }
+                        if s.flatIn(CACurrentMediaTime() - opened < 0.8 ? 0.9 : 0.5) { show(true) } else { early(s, 0.1) }
                     }
                 }
                 early(s, 0.4)

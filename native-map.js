@@ -636,7 +636,7 @@
     map.on("popupopen popupclose", gridSoon);
     document.addEventListener("transitionend", gridSoon, true);
     document.addEventListener("animationend", gridSoon, true);
-    sendGrid();
+    gridSoon();   // the map has the grid it was opened with: looking again (~2,800 looks) waits until it shows
   }
   // The 3D button over the native map: "2D map" while it's tipped into 3D, its own "3D" while seen from above (the one map).
   // The same dark button as on the flat map either way (alex 2026-11-21: "Why is not the same?").
