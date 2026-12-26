@@ -11120,7 +11120,13 @@ out tags center qt;`;
         return out;
       });
     }),
-    firesNow: () => Promise.all([nightly("fires.json"), nightly("fires-ca.json")]).then((fs) => { const out = fs.filter((f) => f && f.v === 1).flatMap((f) =>
+    // again: the two files asked anew (Moto's 10-minute check), 8 s at most; the last ones read stay until the new ones are in.
+    firesNow: (again) => Promise.all(["fires.json", "fires-ca.json"].map((n) => {
+      const had = again && useNightly && nightlyFiles.get(n);
+      if (!had) return nightly(n);
+      return fetch("data/" + n, { cache: "no-cache", signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        .then((f) => { if (!f) return had; nightlyFiles.set(n, Promise.resolve(f)); nightlyFail.delete(n); return f; });
+    })).then((fs) => { const out = fs.filter((f) => f && f.v === 1).flatMap((f) =>
       [...withRings(f.restr).map((a) => ({ ...a, what: a.kind === "ohv" || a.kind === "ban" || a.kind === "frestr" ? a.kind : "restr" })), ...withRings(f.evac).map((a) => ({ ...a, what: a.kind === "alert" ? "alert" : "order" })),
         ...withRings(f.perims).map((a) => ({ ...a, what: a.src === "m3" ? "m3" : "perim" }))].map((a) => ({ ...a, label: FIRE_STYLE[a.what].label }))); if (nightlyFail.has("fires.json") || nightlyFail.has("fires-ca.json")) out.failed = true; return out; }),   // what loaded is used; .failed says the rest wasn't read
     load: () => { const v = map.getBounds(); ZONES.filter((z) => z.bounds.intersects(v)).forEach((z) => { loadZoneTrails(z); roadZone(z); }); caIndexLoad().then(() => caZonesIn([v]).forEach((z) => { loadZoneTrails(z); roadZone(z); })); } };

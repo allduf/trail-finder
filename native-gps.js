@@ -5,7 +5,7 @@
 //   const w = tfGps.watch(onFix, onError, { after })   // onFix gets a browser-style position; after = ms, older fixes skipped
 //   w.catchUp()   // the fixes missed since the last one passed on (call when the page shows again)
 //   w.stop()      // stop the GPS (the app also forgets the kept fixes)
-//   await tfGps.leftover(points)   // a ride from before the page opened (the "carry on" box): the fixes the app's GPS
+//   await tfGps.leftover(points, sport)   // a ride from before the page opened (the "carry on" box): the fixes the app's GPS
 //                                  // kept after its last point (it carries on by itself when the app was closed
 //                                  // mid-ride), added to points as [lat, lon, alt, time, acc]; gives how many
 //   tfGps.release()   // no ride on this page any more (saved, dropped, or none): if the app's GPS still records one, stop it
@@ -55,9 +55,9 @@
     if (!native) return false;
     try { const r = await C.nativePromise("TrailGps", "fixes", { after: Date.now() }); return !!(r && r.recording === true); } catch { return false; }   // app builds from 2026-12-07 say so
   }
-  async function leftover(points) {
+  async function leftover(points, sport) {
     if (!native || !points) return 0;
-    const S = window.tfRideStats || {}, last0 = points[points.length - 1];
+    const S = window.tfRideStats || {}, top = S.maxMs ? S.maxMs(sport) : 33, last0 = points[points.length - 1];
     let n = 0;
     try {
       const r = await C.nativePromise("TrailGps", "fixes", { after: last0 ? last0[3] : 0 });
@@ -68,7 +68,7 @@
         if (last) {
           if (!(f.time > last[3])) continue;
           const d = S.metres ? S.metres(last, [f.lat, f.lon]) : 99, dt = (f.time - last[3]) / 1000;
-          if (d < 5 || (dt < 10 && d / dt > 33)) continue;
+          if (d < 5 || (dt < 10 && d / dt > top)) continue;
         }
         points.push([+f.lat.toFixed(6), +f.lon.toFixed(6), f.alt == null ? null : +f.alt.toFixed(1), f.time, Math.round(f.acc)]);
         n++;
