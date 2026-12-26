@@ -150,7 +150,10 @@ dialog.live .lv-pin { flex: none; }
     } catch {}
   }
   async function send(force) {
-    if (!me || !lastFix || sending) return;
+    if (!me || !lastFix) return;
+    // A forced send (a sport switch, the page back) while another is on its way still asks for a new position when
+    // the last one is old: it was dropped, and the share stayed on the old position (phone test advhunt5, 2026-12-26).
+    if (sending) { if (force && Date.now() - fixAt > OLD_FIX_MS) freshFix(); return; }
     if (Date.now() > me.until) { stop(true); return; }
     if (Date.now() - fixAt > OLD_FIX_MS) { if (force || meetDirty) freshFix(); return; }
     if (!force && !(meetDirty && ext !== false) && Date.now() - lastSent < sendMs()) return;   // a server without meeting spots: no send at each fix
