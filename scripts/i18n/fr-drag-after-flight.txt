@@ -1,0 +1,1 @@
+Website 3D map: dragging the map right after it flies somewhere now keeps its pins and the 2D map on the place you dragged to. ||| Carte 3D du site Web : faire glisser la carte juste après qu'elle a volé vers un endroit garde maintenant ses repères et la carte 2D à l'endroit où vous l'avez glissée.

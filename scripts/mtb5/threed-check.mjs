@@ -18,7 +18,7 @@ const RIDER = { id: "rt-test-1", name: "Rider Line Test", level: "blue", directi
   line: [[50.1250, -122.9800], [50.1240, -122.9790], [50.1230, -122.9780], [50.1220, -122.9770]] };
 // What the land managers posted: one closed park and one with a warning, both in view at Whistler. Made-up names.
 const stamp = new Date(Date.now() - 3 * 3600e3).toISOString();
-const CLOSED = { name: "Test Closed Park", c: [50.1230, -122.9500], url: "https://bcparks.ca/" }, WARN = { name: "Test Warning Park", c: [50.1120, -122.9700], url: "https://bcparks.ca/" };
+const CLOSED = { name: "Test Closed Park", c: [50.1380, -122.9760], url: "https://bcparks.ca/" }, WARN = { name: "Test Warning Park", c: [50.1120, -122.9700], url: "https://bcparks.ca/" };
 const CLOSURES = { v: 1, builtAt: stamp, abAt: stamp, bcAt: stamp, pcAt: stamp, onAt: stamp, ab: [], pc: [], on: [],
   bc: [{ id: 1, title: "Test park is closed for the season", type: "Park closure", closed: true, date: "2026-12-01", desc: "", parks: [CLOSED] },
     { id: 2, title: "Test bridge is out on the lake loop", type: "Trail conditions", closed: false, date: "2026-12-02", desc: "", parks: [WARN] }] };
@@ -169,24 +169,50 @@ export async function pass5ThreeDCheck(h) {
       await load(page);
       await page.evaluate(() => { window.tfLeaflet.setView([50.1180, -122.9560], 13, { animate: false }); });
       await page.waitForFunction(() => document.querySelectorAll(".leaflet-marker-icon .cl-pin").length >= 2, null, { timeout: 20_000 }).catch(() => { throw new Error("the flat map drew no closure pins"); });
-      if (!(await page.evaluate(() => !!document.querySelector(".is3d")))) await page.locator("#btn3d").first().click({ timeout: 8000 });
+      if (!(await page.evaluate(() => !!document.querySelector(".is3d")))) await page.locator("#btn3d").first().click({ timeout: 20_000 });
       await in3d();
       await page.waitForFunction(() => document.querySelectorAll("#map3d .maplibregl-marker .cl-pin").length >= 2, null, { timeout: 30_000 })
         .catch(() => { throw new Error("the 3D map shows no closure pin while Closures and warnings is on"); });
       await page.waitForFunction(() => { const g = window.tf3dGl && window.tf3dGl(); return g && !g.isMoving(); }, null, { timeout: 30_000 }).catch(() => {});
       await wait(1200);
       await page.evaluate(() => window.tf3dUnclutter && window.tf3dUnclutter());   // (laid out once more, so the pin tapped is where it was read)
-      const s = await pins();
+      // The pins at rest: the same pins at the same spots on two looks 500 ms apart (up to 20 s).
+      const atRest = async () => {
+        let s = await pins();
+        for (let i = 0, was = ""; i < 40; i++) {
+          const now = JSON.stringify(s.gl.map((x) => [x.title, Math.round(x.x), Math.round(x.y), x.seen]));
+          if (now === was && s.gl.length === s.flat.length) break;
+          was = now; await wait(500); s = await pins();
+        }
+        return s;
+      };
+      const s = await atRest();
       if (s.gl.length !== s.flat.length) throw new Error(`${s.flat.length} closure pins on the flat map, ${s.gl.length} on the 3D map`);
       if (new Set(s.gl.map((x) => x.title)).size !== s.gl.length) throw new Error("a closure pin is on the 3D map twice");
       const red = s.gl.find((x) => x.bad && /Test Closed Park/.test(x.title));
       if (!red) throw new Error("the closed park's red pin isn't on the 3D map");
+      // The phone check failed here now and then ("a tap on a closure pin on the 3D map opens nothing", 2026-12-22 and
+      // 2026-12-26, on pull requests that touch none of this). Cause: the closed park sat by Lost Lake, with a dozen
+      // parking, toilet and gate pins round it at this zoom. When their file came in before the tap, the pins were laid
+      // out again and the red pin went into their count pin (pin-spread.js: three or more show as one), so the tap landed
+      // on the count pin, which zooms in, as it should. The park is now 1 km clear of every such pin (CLOSED, above), the
+      // step waits for the pins to rest, and a pin that still ends up in a count pin says so, with its neighbours.
       const small = s.gl.find((x) => Math.min(x.w, x.h) < 28);
       if (small) throw new Error(`a closure pin is ${Math.min(small.w, small.h)} px on the 3D map, under 28 px`);
-      if (!red.seen) throw new Error("the closed park's pin is off the screen or hidden on the 3D map");
+      if (!red.seen) {
+        const why = await page.evaluate(() => { const mk = [...document.querySelectorAll("#map3d .maplibregl-marker")].find((m) => /Test Closed Park/.test(m.title)), c = getComputedStyle(mk), r = mk.getBoundingClientRect(), g = window.tf3dGl(), m = g.getCenter();
+          const near = [...document.querySelectorAll("#map3d .maplibregl-marker")].filter((o) => { const q = o.getBoundingClientRect(); return o !== mk && Math.hypot(q.left - r.left, q.top - r.top) < 60; }).map((o) => (o.title || o.textContent || "").trim().slice(0, 24) + "/" + o.className.replace(/maplibregl-\S+/g, "").trim() + "/" + getComputedStyle(o).visibility);
+          return `near it: ${near.join(" · ")}; ${c.visibility}, ${c.display}, at ${Math.round(r.left)},${Math.round(r.top)}, class ${mk.className.replace(/maplibregl-\S+/g, "").trim()}; camera ${m.lat.toFixed(4)},${m.lng.toFixed(4)} z${g.getZoom().toFixed(1)} tilt ${Math.round(g.getPitch())}; flat ${window.tfLeaflet.getCenter().lat.toFixed(4)},${window.tfLeaflet.getCenter().lng.toFixed(4)} z${window.tfLeaflet.getZoom()}`; }).catch(() => "");
+        throw new Error(`the closed park's pin is off the screen or hidden on the 3D map (${why})`);
+      }
       // A tap on it: the land manager's notice, on the 3D map (the flat map's own popup opens out of sight).
       await page.touchscreen.tap(red.x, red.y);
-      await page.waitForSelector("#map3d .tf-pop3d", { timeout: 8000 }).catch(() => { throw new Error("a tap on a closure pin on the 3D map opens nothing"); });
+      await page.waitForSelector("#map3d .tf-pop3d", { timeout: 8000 }).catch(async () => {
+        // What the tap met (so a miss says why): the thing at that point now, and where the pin is now.
+        const at = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y), mk = [...document.querySelectorAll("#map3d .maplibregl-marker")].find((m) => /Test Closed Park/.test(m.title)), r = mk && mk.getBoundingClientRect();
+          return `at the tap: ${e ? e.tagName.toLowerCase() + "." + String(e.className && e.className.baseVal != null ? e.className.baseVal : e.className).replace(/\s+/g, ".").slice(0, 60) : "nothing"}; the pin is now ${r ? Math.round(r.left + r.width / 2 - x) + " px across and " + Math.round(r.top + r.height / 2 - y) + " px down from it" : "gone"}`; }, [red.x, red.y]).catch(() => "");
+        throw new Error(`a tap on a closure pin on the 3D map opens nothing (${at})`);
+      });
       const pop = await page.evaluate(() => { const e = document.querySelector("#map3d .tf-pop3d"), r = e.getBoundingClientRect(); return { text: e.innerText, left: r.left, right: r.right, link: !!e.querySelector('a[href^="https://bcparks.ca"]') }; });
       if (!/Test Closed Park/.test(pop.text) || !/closed for the season/.test(pop.text) || !pop.link) throw new Error(`the closure's notice on the 3D map reads “${pop.text.replace(/\s+/g, " ").slice(0, 80)}”`);
       if (pop.left < 0 || pop.right > 430.5) throw new Error("the closure's notice runs off the screen on the 3D map");
@@ -473,6 +499,22 @@ export async function pass5ThreeDCheck(h) {
       if (r.far > 1500 || r.zoom < 11.5) throw new Error(`the flight ended ${r.far} m from the riding area, at zoom ${r.zoom.toFixed(1)}`);
     }, 0);
     // Back on the flat map: its own pins show again, and no copy stays behind.
+    // Found 2026-12-26 while fixing the closure pin step: the step below failed now and then here, with the flat map
+    // still at the riding area a step before had flown to. A move of the 3D map by hand that ended within 1.3 s of a
+    // flight (the guard after the flat map moved) never reached the flat map: its pins stayed drawn for the old place,
+    // and the 2D button opened the flat map there.
+    await step(p, "mtbhunt", "Pass 5: a drag of the 3D map let go just after a flight still moves the flat map", async () => {
+      await view(50.1180, -122.9560, 12, 0);
+      const far = await page.evaluate(async () => {
+        const map = window.tfLeaflet, g = window.tf3dGl();
+        map.setView([50.20, -122.90], 13, { animate: false });   // (the flat map moved: the 3D map flies there, 1.2 s)
+        await new Promise((ok) => setTimeout(ok, 300));
+        g.stop(); g.jumpTo({ center: [-122.9560, 50.1180], zoom: 12, pitch: 0, bearing: 0 }, { originalEvent: { type: "touchend" } });   // (a drag, let go)
+        await new Promise((ok) => setTimeout(ok, 2600));
+        return Math.round(map.distance(map.getCenter(), [50.1180, -122.9560]));
+      });
+      if (far > 500) throw new Error(`the flat map is ${(far / 1000).toFixed(1)} km from where the 3D map was dragged to`);
+    }, 0);
     await step(p, "mtbhunt", "Pass 5: leaving the 3D map takes the copied pins with it", async () => {
       await view(50.1180, -122.9560, 12, 0);   // (back where the first closure pins are)
       await page.locator("#btn3d").first().click({ timeout: 8000 });
