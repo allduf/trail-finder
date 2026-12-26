@@ -158,6 +158,24 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
     if (!r.has || r.sturgeon.length) throw new Error(`every sturgeon gets the Fraser's own food: ${r.sturgeon.join(" | ") || "(no sturgeon lines at all)"}`);
     if (r.local !== "the lower Fraser") throw new Error(`the Fraser lost its own forage note: "${r.local}"`);
   }, 300);
+  // Phone test round 6 (2026-12-25, G14): in the Key, "Wildlife reserve or Quebec park: access fee" wrapped with "fee"
+  // under its dot, and parks and reserves (tinted areas on the map) had round dots.
+  await step(p, "fish", "Bug hunt 2: the Key's long rows wrap beside their swatch; areas are squares", async () => {
+    const btn = page.locator(".fs-keybtn").first();
+    if (await page.evaluate(() => { const b = document.querySelector(".fs-keybox"); return !b || b.hidden; })) await btn.click();
+    await page.waitForFunction(() => document.querySelectorAll(".fs-keybox > div").length > 3, null, { timeout: 10_000 }).catch(() => { throw new Error("Fishing's Key never listed its rows"); });
+    const r = await page.evaluate(() => [...document.querySelectorAll(".fs-keybox > div")].map((d) => {
+      const i = d.querySelector("i"), ib = i.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(d.lastChild);
+      const rs = [...rg.getClientRects()];
+      return { t: d.textContent.trim(), under: rs.some((x) => x.left < ib.right), round: parseFloat(getComputedStyle(i).borderRadius) >= 6 && !/%/.test(getComputedStyle(i).borderRadius) ? true : /50%/.test(getComputedStyle(i).borderRadius) };
+    }));
+    const under = r.find((x) => x.under);
+    if (under) throw new Error(`"${under.t}" wraps under its swatch in the Key`);
+    const area = r.filter((x) => /reserve|park|zec|zone$/i.test(x.t)), round = area.find((x) => x.round);
+    if (!area.length) throw new Error("the Key lists no parks or reserves row (Parks, zecs and reserves is on by default)");
+    if (round) throw new Error(`"${round.t}", an area on the map, has a round dot in the Key`);
+    await btn.click().catch(() => {});
+  }, 300);
   // G13 (2026-12-25): Ontario's seasons and limits read half French, "1er janvier au 31 mars and second Saturday in May
   // au 31 décembre · 6 with a sport licence and 2 with a conservation licence"; a water's own free-text rule stays whole.
   await step(p, "fish", "Bug hunt 2: Ontario's seasons and limits are whole in French", async () => {

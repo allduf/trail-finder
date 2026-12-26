@@ -272,6 +272,12 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 .fs-mapkey .fs-keybox { margin-top: 6px; background: #fff; color: #212529; border-radius: 12px; padding: 8px 10px; box-shadow: 0 2px 10px #0004; width: min(240px, calc(100vw - 40px)); max-height: 45vh; overflow: auto; font: 500 11px/1.35 var(--font-body, system-ui); }
 .fs-mapkey .fs-keybox b { display: block; margin: 4px 0 2px; font-size: 11px; }
 .fs-mapkey .fs-keybox i { display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; margin-right: 6px; vertical-align: -2px; }
+/* A long row ("Wildlife reserve or Quebec park: access fee") wraps beside its swatch, not under it; an area on the map
+   (a park, a reserve) is a tinted square like the boating zones, never a round dot (phone test round 6, G14). */
+.fs-mapkey .fs-keybox > div { display: flex; align-items: flex-start; }
+.fs-mapkey .fs-keybox > div > i { flex: none; margin-top: 1px; }
+.fs-mapkey .fs-keybox > div > i.p { margin-top: -1px; }
+.fs-mapkey .fs-keybox i.a { box-sizing: border-box; border-radius: 3px; }
 .fs-mapkey .fs-keybox i.p { box-sizing: border-box; width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid #fff; box-shadow: 0 0 0 1px #0003; vertical-align: -4px; }
 .mapwrap.is3d .fs-mapkey { margin-bottom: 46px; }
 .fs-spot { width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 3px solid ${ACC}; background: #fff6; box-shadow: 0 0 0 2px #fff; }
@@ -1196,17 +1202,18 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!box || box.hidden) return;
     const i = (c, g) => `<i style="background:${c}">${g ? badge(g, 9) : ""}</i>`;
     const ip = (c, g) => `<i class="p" style="background:${c}">${g ? badge(g, 9) : ""}</i>`;   // a map point: its rounded-square pin
+    const ia = (c) => `<i class="a" style="background:${c}55;border:1.5px solid ${c}"></i>`;   // an area: a tinted square
     box.innerHTML = (shown.has("gauges") ? `<b>River gauges: flow for the month</b>${["vlow", "low", "ok", "high", "blown", "none"].map((k) => `<div>${ip(LIGHTS[k][1], "gauges")}${LIGHTS[k][0]}</div>`).join("")}` : "")
       + (HL.some((k) => shown.has(k)) ? `<b>Water</b>${shown.has("rivers") ? `<div>${i("#15d1ff")}River</div>` : ""}${shown.has("creeks") ? `<div>${i("#8cf0ff")}Creek or stream</div>` : ""}${shown.has("lakes") ? `<div>${i("#12d6b4")}Lake or pond</div>` : ""}${shown.has("ocean") ? `<div>${i("#2f7bff")}Ocean: tidal licence</div>` : ""}` : "")
       + (shown.has("stocked") ? `<b>Stocked waters</b><div>${ip(C.fresh, "stocked")}Stocked in the last 30 days</div><div>${ip(C.stocked, "stocked")}Stocked in the last 3 years</div>` : "")
       + (shown.has("hidden") ? `<b>Hidden spots</b><div>${ip(C.hidden, "hidden")}Walk-in or hike-in water</div>` : "")
       + (shown.has("access") || shown.has("launch") ? `<b>Access</b>${shown.has("access") ? `<div>${ip(C.access, "access")}Fishing spot, pier or dock</div>` : ""}${shown.has("launch") ? `<div>${ip(C.launch, "launch")}Boat launch</div>` : ""}` : "")
       // Signed lakes' boating zones draw with Boat launches from zoom 12 (review C4, 2026-12-10: the Key didn't say what the orange "No wake" areas were).
-      + (shown.has("launch") ? `<b>Boating zones (signed lakes)</b>${Object.values(BZ).map(([c, n]) => `<div><i style="background:${c}33;border:1.5px solid ${c}"></i>${n}</div>`).join("")}` : "")
+      + (shown.has("launch") ? `<b>Boating zones (signed lakes)</b>${Object.values(BZ).map(([c, n]) => `<div><i class="a" style="background:${c}33;border:1.5px solid ${c}"></i>${n}</div>`).join("")}` : "")
       + (shown.has("crown") && window.tfCrown ? `<b>Crown land</b><div>${i(window.tfCrown.COL.crown)}Crown land: public</div><div>${i(window.tfCrown.COL.private)}Private land</div>` : "")
       + (shown.has("tides") ? `<b>Ocean</b><div>${ip(C.tide, "tides")}Tide station</div>` : "")
       + (shown.has("zones") ? `<b>Rules</b><div><i style="border:2px dashed ${C.zone};border-radius:2px"></i>Fishing zone or region</div><div><i style="border:2px dashed ${C.tide};border-radius:2px"></i>Pacific tidal area</div>` : "")
-      + (shown.has("areas") ? `<b>Parks and reserves</b><div>${i(C.nofish)}Ecological reserve: no fishing</div><div>${i(C.park, "areas")}National park: Parks Canada permit</div><div>${i(C.zec)}Quebec zec: daily fee</div><div>${i(C.fee)}Wildlife reserve or Quebec park: access fee</div>` : "")
+      + (shown.has("areas") ? `<b>Parks and reserves</b><div>${ia(C.nofish)}Ecological reserve: no fishing</div><div>${ia(C.park)}National park: Parks Canada permit</div><div>${ia(C.zec)}Quebec zec: daily fee</div><div>${ia(C.fee)}Wildlife reserve or Quebec park: access fee</div>` : "")
       + (window.tfKeyList ? window.tfKeyList() : "")   // Forest roads, Logging areas (index.html)
       || "<p>No layers on: turn some on in Layers.</p>";
   }
