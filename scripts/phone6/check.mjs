@@ -118,4 +118,27 @@ export async function phone6Check(h) {
       });
     } finally { await q.ctx.close().catch(() => {}); }
   }
+
+  // Forest roads and Logging areas drew colours no Key explained outside MTB (Adventure moto opens with Forest roads on).
+  for (const [sport, btn, box] of [["hike", ".hk-keybtn", ".hk-keybox"], ["moto", ".mt-keybtn", ".mt-keybox"], ["fish", ".fs-keybtn", ".fs-keybox"], ["hunt", ".hn-keybtn", ".hn-keybox"], ["ski", ".sk-key > summary", "#skKeyList"]]) {
+    if (!SPORTS.includes(sport)) continue;
+    const p = await open(sport), { page } = p;
+    try {
+      await step(p, sport, "The Key explains Forest roads and Logging areas while they're on", async () => {
+        await page.waitForSelector(btn, { state: "attached", timeout: 15_000 });
+        const set = (on) => page.evaluate((on) => ["roadsBtn", "areasBtn"].forEach((id) => { const b = document.getElementById(id); if ((b.getAttribute("aria-pressed") === "true") !== on) b.click(); }), on);
+        const read = () => page.evaluate((box) => [...document.querySelectorAll(`${box} details[data-k]`)].map((d) => ({ k: d.dataset.k, n: d.querySelectorAll("ul li").length })), box);
+        await set(false);
+        await page.locator("#tabbar [data-nav=map]").click({ timeout: 8000 });
+        await page.locator(btn).click({ timeout: 8000 });
+        if ((await read()).some((x) => /Forest roads|Logging areas/.test(x.k))) throw new Error("the Key explains a layer that is off");
+        await set(true);   // the Key is open: it follows
+        const on = await read();
+        for (const k of ["Forest roads", "Road features (zoom in)", "Logging areas"]) if (on.filter((x) => x.k === k && x.n > 1).length !== 1) throw new Error(`the Key has no "${k}" part: ${JSON.stringify(on)}`);
+        const r = await page.evaluate((box) => { const b = document.querySelector(box), d = b.querySelector('details[data-k="Forest roads"]'); d.open = true; d.scrollIntoView({ block: "nearest" });
+          const i = d.querySelector("li i").getBoundingClientRect(), w = b.getBoundingClientRect(), wide = [...d.querySelectorAll("li")].some((x) => x.getBoundingClientRect().right > w.right + 1); return { iw: Math.round(i.width), ih: Math.round(i.height), wide }; }, box);
+        if (r.iw < 20 || r.ih > 8 || r.wide) throw new Error(`the Key's Forest roads part is off: ${JSON.stringify(r)}`);
+      });
+    } finally { await p.ctx.close().catch(() => {}); }
+  }
 }

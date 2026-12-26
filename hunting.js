@@ -939,12 +939,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     d.querySelector("button").addEventListener("click", (e) => { const box = d.querySelector(".hn-keybox"); box.hidden = !box.hidden; e.currentTarget.setAttribute("aria-expanded", String(!box.hidden)); renderMapKey(); });
     return d;
   };
+  window.addEventListener("tf:key", () => renderMapKey());
   function renderMapKey() {
     const box = document.querySelector(".hn-mapkey .hn-keybox");
     if (!box || box.hidden) return;
-    const on = Object.keys(LAYERS).filter((k) => shown.has(k));
+    const on = Object.keys(LAYERS).filter((k) => shown.has(k)), more = window.tfKeyList ? window.tfKeyList() : "";   // more: Forest roads, Logging areas (index.html)
     box.innerHTML = (glass ? `<b>What you can see</b><ul class="hn-key"><li><i style="background:${GLASS_DARK}"></i>Hidden from the spot</li><li><i style="background:#fff8;border:1px solid var(--line)"></i>In sight (bare ground: trees not counted)</li><li><i style="border:2px dashed ${ORANGE}"></i>${GLASS_M / 1000} km around the spot</li></ul>` : "")
-      + (on.length ? on.map((k) => `<b>${esc(LAYERS[k].label)}</b><ul class="hn-key">${KEYS[k]().join("")}</ul>`).join("") : `<p>No layers on: turn some on in Layers.</p>`);
+      + (on.length ? on.map((k) => `<b>${esc(LAYERS[k].label)}</b><ul class="hn-key">${KEYS[k]().join("")}</ul>`).join("") : more ? "" : `<p>No layers on: turn some on in Layers.</p>`) + more;
   }
   $("hnLayerList").addEventListener("change", (e) => {
     const b = e.target.closest("[data-k]"); if (!b) return;
