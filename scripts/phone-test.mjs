@@ -7472,6 +7472,8 @@ async function appBuild(kind, desk = false) {
         try {
         await ev(() => { window.__tm.answer = { under: true, drawn: false }; window.Capacitor.Plugins.TrailMap.close(); });
         await wait(4000);
+        // (on a slow runner the second try can be just opening at that moment: it gets 5 s to close again)
+        await until(() => !window.__tm.screen, null, 5000).catch(() => {});
         const r = await ev(() => {
           const out = [], tile = window.tfLeaflet.getPane("tilePane");
           if (document.documentElement.classList.contains("tf-under")) out.push("the page hid its flat map");
