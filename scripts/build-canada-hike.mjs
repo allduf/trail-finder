@@ -35,7 +35,7 @@ const OUT = new URL("ca/h/", BASE), PART = new URL("hike/", BASE);
 const log = (...a) => console.log(...a);
 const round = (n) => Math.round(n * 1e5) / 1e5;
 const html = readFileSync(new URL("index.html", root), "utf8");
-const ZONES = [...html.matchAll(/\{ id: "(\w+)", name: "([^"]+)", box: \[([^\]]+)\] \}/g)].map((m) => m[3].split(",").map(Number));
+const ZONES = [...html.matchAll(/\{\s*id:\s*"(\w+)",\s*name:\s*"([^"]+)",\s*box:\s*\[([^\]]+)\]\s*\}/g)].map((m) => m[3].split(",").map(Number));
 if (ZONES.length < 2) throw new Error("Couldn't read the zones from index.html");
 const inZones = (lat, lon) => ZONES.some(([s, w, n, e]) => lat >= s && lat <= n && lon >= w && lon <= e);
 const CHUNK_LAT = 1, CHUNK_LON = 1.2;

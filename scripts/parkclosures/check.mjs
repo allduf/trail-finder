@@ -57,6 +57,7 @@ export async function parkClosuresCheck({ phone, step, SITE, wait }) {
       if (none.w.some((w) => w.k)) bad.push("with no park outlines the trails read as in no park");
       if (bad.length) throw new Error(bad.join("; "));
     }, 100);
+    if (!built) return;   // the step above failed: nothing to open the page on
     await page.route("**/ca/h/*.json*", (r) => { const id = decodeURIComponent(new URL(r.request().url()).pathname).split("/").pop().replace(".json", ""); return id === "index" ? json(r, built.index) : built.files[id] ? json(r, built.files[id]) : r.fulfill({ status: 404, body: "" }); });
     await page.route("**/data/closures.json*", (r) => json(r, CLOSURES));
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
