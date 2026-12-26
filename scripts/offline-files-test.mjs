@@ -29,9 +29,11 @@ const FIX = {
   "data/photo-backup-squares.json": [[324, 693], [324, 694]],
 };
 const broken = new Set();   // files the server fails on (500)
+const dead = new Set();     // files with no answer at all, as with no signal (setOffline doesn't reach sw.js on every Playwright version)
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html", file = normalize(join(root, path));
   const json = (o) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(o));
+  if (dead.has(path)) return req.socket.destroy();
   if (broken.has(path)) return res.writeHead(500).end();
   if (FIX[path]) return json(FIX[path]);
   try {
@@ -157,7 +159,7 @@ await Promise.all([
     await page.evaluate(() => navigator.serviceWorker.ready); await wait(500);
     await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => navigator.serviceWorker.controller && window.tfFiles, null, { timeout: 20000 });
     await page.evaluate(() => window.tfFiles.offline.put(new URL("data/test-only.json", location.href).href, new Response('{"t":1}', { headers: { "content-type": "application/json" } })));
-    await ctx.setOffline(true);
+    dead.add("data/test-only.json"); await ctx.setOffline(true);
     const got = await page.evaluate(() => Promise.all(["", "?v=h123456789"].map((v) => fetch("data/test-only.json" + v).then((r) => r.text(), () => "nothing"))));
     if (got.join() !== '{"t":1},{"t":1}') throw new Error(`plain: ${got[0]}, with ?v=: ${got[1]}`);
     await ctx.close();
