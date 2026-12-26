@@ -7,7 +7,7 @@
 //    account (account.js SETTINGS), so a line read on the phone isn't shown again on the computer.
 //  - A brand-new device sees nothing the first time (everything counts as seen); a device that already used the app
 //    before this card existed sees the latest lines once.
-//  - At most 6 lines on open; More › What's new opens the list again (window.tfWhatsNew.open()).
+//  - At most 6 lines on open, the older ones one tap away; You › What's new (Menu on a computer) opens the list again (window.tfWhatsNew.open()).
 (() => {
   "use strict";
   const KEY = "tf:newsSeen", MAX = 6, WAIT_MS = 2500, AGAIN_MS = 3600e3;
@@ -28,7 +28,7 @@
   })();
   const dayLabel = (d) => {
     const t = new Date(d + "T12:00"), days = Math.round((new Date().setHours(12, 0, 0, 0) - t) / 864e5);
-    return days <= 0 ? "Today" : days === 1 ? "Yesterday" : t.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return days <= 0 ? "Today" : days === 1 ? "Yesterday" : t.toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric" });
   };
 
   const css = document.createElement("style");
@@ -41,8 +41,7 @@ dialog.wnew ul { list-style: none; margin: 0; padding: 0; }
 dialog.wnew li { padding: 6px 0 6px 18px; position: relative; font-size: .95rem; line-height: 1.3; border-top: 1px solid var(--line); }
 dialog.wnew h3 + ul li:first-child { border-top: 0; }
 dialog.wnew li::before { content: ""; position: absolute; left: 3px; top: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-dialog.wnew .wn-more { color: var(--muted); font-size: .85rem; margin: 8px 0 0; }
-dialog.wnew button.wn-all { display: block; margin: 10px 0 0; padding: 6px 0; font: inherit; font-size: .88rem; font-weight: 700; color: var(--accent); background: none; border: 0; cursor: pointer; }
+dialog.wnew button.wn-all, dialog.wnew button.wn-older { display: block; margin: 10px 0 0; padding: 6px 0; font: inherit; font-size: .88rem; font-weight: 700; color: var(--accent); background: none; border: 0; cursor: pointer; }
 dialog.wnew button.wn-ok { display: block; width: 100%; margin-top: 12px; font: inherit; font-weight: 700; padding: 11px; border-radius: 12px; border: 0; background: var(--cta); color: var(--cta-fg); cursor: pointer; }`;
   document.head.append(css);
 
@@ -50,14 +49,15 @@ dialog.wnew button.wn-ok { display: block; width: 100%; margin-top: 12px; font: 
   // belongs to a sport when it starts with that sport's name, as the changelog lines do ("Skiing: ...", "Fishing: ...");
   // any other line is about the whole app and shows in every sport. More › What's new can still show every sport.
   const SPORT_OF = [
-    ["ski", /^(Skiing|Ski |Cabin trip|Shared cabin trip|Avalanche|Lift status|Lift cards|Webcams|Japan|Planning a ski tour)/i],
-    ["fish", /^Fishing/i], ["hunt", /^Hunting/i], ["moto", /^(Adventure moto|ADV\b|Moto\b)/i],
+    ["ski", /^(Skiing|Ski |(?:\d+ BC |A )?snowmobile|Powder Mountain|Hokkaido|Cabin trip|Shared cabin trip|Avalanche|Lift status|Lift cards|Webcams|Japan|Planning a ski tour)/i],
+    ["fish", /^Fishing/i], ["hunt", /^Hunting/i], ["moto", /^((?:The |Group ride in |Plan a route in |Day ride in )?Adventure moto|ADV\b|Moto\b)/i],
     ["hike", /^(Hiking|Hike |Offline maps for Hiking|Plan a hike)/i],
-    ["mtb", /^(MTB|Mountain biking|Prime loam|Loam|Bike trips|Bike parks?\b|Which trail|Photo find)/i],
+    ["mtb", /^(MTB|Mountain bik(?:ing|e)|In Loam colours|Prime loam|Loam|Bike trips|Bike parks?\b|Which trail|Photo find)/i],
   ];
   // "Hunting and fishing: ..." names two sports: it's for everyone.
   const oneSport = (t) => { for (const [s, re] of SPORT_OF) if (re.test(t)) return s; return ""; };
   const lineSport = (t) => {
+    t = t.replace(/^New tutorial video for /i, "");
     const head = /^([^:]{1,50}):/.exec(t), named = head ? new Set(head[1].split(/,| and /i).map((x) => oneSport(x.trim())).filter(Boolean)) : null;
     return named && named.size > 1 ? "" : oneSport(t);
   };
@@ -80,18 +80,20 @@ dialog.wnew button.wn-ok { display: block; width: 100%; margin-top: 12px; font: 
       dlg = document.createElement("dialog");
       dlg.className = "wnew";
       dlg.addEventListener("click", (e) => {   // one tap anywhere closes it, but Every sport
+        if (e.target.closest(".wn-older")) { const y = dlg.scrollTop; dlg._older(); dlg.scrollTop = y; return; }
         if (e.target.closest(".wn-all")) { e.stopPropagation(); if (dlg._all) show(dlg._all, "What's new", 40); return; }
         dlg.close();
       });
       document.body.append(dlg);
     }
     dlg._all = all;
+    dlg._older = () => show(list, title, max + 40, all);
     const others = all ? all.length - list.length : 0;
     const shown = list.slice(0, max), groups = [];
     shown.forEach((x) => { const g = groups[groups.length - 1]; if (g && g.date === x.date) g.lines.push(x.text); else groups.push({ date: x.date, lines: [x.text] }); });
     const more = list.length - shown.length;
     dlg.innerHTML = `<h2>${esc(title)}</h2>${groups.map((g) => `<h3>${esc(dayLabel(g.date))}</h3><ul>${g.lines.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`).join("")}
-      ${more > 0 ? `<p class="wn-more">and ${more} more in More › What's new</p>` : ""}${others > 0 ? `<button type="button" class="wn-all">Show every sport's changes too</button>` : ""}<button type="button" class="wn-ok">Got it</button>`;
+      ${more > 0 ? `<button type="button" class="wn-older">Show older changes (${more})</button>` : ""}${others > 0 ? `<button type="button" class="wn-all">Show every sport's changes too</button>` : ""}<button type="button" class="wn-ok">Got it</button>`;
     if (!dlg.open) dlg.showModal();
     dlg.scrollTop = 0;   // the first line first, not scrolled down to the focused button
   }
