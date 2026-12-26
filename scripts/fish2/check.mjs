@@ -33,7 +33,7 @@ const ON_ZONE = {
 // The same stand-in rules in every Ontario zone: the check doesn't depend on where the zone lines run.
 // G12: Lake Helen's own rules are listed under Zone 6 with its place; the zone map puts the lake in Zone 7.
 const ON_RULES = { updated: "2026-12-25", src: "test", zones: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, i + 1 === 6
-  ? { ...ON_ZONE, wx: [...ON_ZONE.wx, ["Lake Helen", "(49°04′20″N, 88°16′17″W)", ["Northern pike - closed all year"]], ["Lake Helen", "(45°04′20″N, 79°16′17″W)", ["Muskellunge - closed all year"]]] } : ON_ZONE])) };
+  ? { ...ON_ZONE, wx: [...ON_ZONE.wx, ["Lake Helen", "(49°04′20″N, 88°16′17″W)", ["Northern pike - closed all year", "Walleye and sauger - closed all year"]], ["Helen River", "(49°04′20″N, 88°16′17″W)", ["Brook trout - closed all year"]], ["Lake Helen", "(45°04′20″N, 79°16′17″W)", ["Muskellunge - closed all year"]]] } : ON_ZONE])) };
 
 export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }) {
   if (!SPORTS.includes("fish")) return;
@@ -103,8 +103,14 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       .catch(async () => { throw new Error(`Lake Helen's own pike line (listed under the zone next door, with the lake's place) never showed: "${await page.evaluate(() => (document.getElementById("fsRules") || {}).textContent || "(no Rules)").then((t) => t.replace(/\s+/g, " ").slice(0, 140)).catch(() => "")}"`); });
     const t = await page.evaluate(() => document.getElementById("fsSpot").textContent.replace(/\s+/g, " "));
     if (/Lake Helen: Muskellunge/.test(t)) throw new Error("a lake of the same name 450 km away, in another zone, gave its rule");
+    // code review 2026-12-26: the zone's "Walleye and sauger combined ... Open now" stood under the lake's own "Walleye and
+    // sauger Closed now"; the other fish kept the map's zone; "Helen River" counted as Lake Helen.
+    const sh = await page.evaluate(() => [...document.querySelectorAll("#fsRules .fs-short li")].map((li) => li.textContent.replace(/\s+/g, " ").trim()));
+    if (sh.some((l) => /^Walleye and sauger combined/.test(l))) throw new Error(`the lake's own walleye line and the zone's both show: ${sh.filter((l) => /walleye/i.test(l)).join(" | ")}`);
+    if (/Lake Helen: Brook trout/.test(t)) throw new Error("a river of the same name next door gave the lake its rule");
     const zone = (t.match(/RulesZone (\d+)/) || [])[1];
-    if (zone !== "6" && !/Ontario lists these under Zone 6/.test(t)) throw new Error(`the card (Zone ${zone}) doesn't say Ontario lists the lake's rules under Zone 6`);
+    if (zone !== "6" && !/Zone 6 seasons and limits/.test(t)) throw new Error(`the lake's rules come from Zone 6 but the other fish are listed under "${(t.match(/Zone \d+ seasons and limits/) || ["(no zone list)"])[0]}"`);
+    if (zone !== "6" && !/Ontario lists this water.s rules under Zone 6/.test(t)) throw new Error(`the card (Zone ${zone}) doesn't say Ontario lists the lake's rules under Zone 6`);
   }, 300);
   // Phone test round 6 (2026-12-25, live site at Whistler): with "Flies to try" unfolded, each hatch's name showed twice, as
   // a chip and as the fly's heading ("Salmon eggs and flesh").
@@ -193,6 +199,11 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       ["Lake trout: open from January 1 to March 15 and second Saturday in May to September 30", "Touladi : ouvert du 1er janvier au 15 mars et du deuxième samedi de mai au 30 septembre"],
       ["1 with a sport licence; must be greater than 91 centimetres, and 0 with a conservation licence", "1 avec un permis de pêche sportive ; doit mesurer plus de 91 cm, et 0 avec un permis de pêche écologique"],
       ["Walleye and sauger combined", "Doré jaune et doré noir combinés"],
+      // code review 2026-12-26: these came out half and half ("No fishing - 1er mars to Thursday before troisième samedi de mai")
+      ["No fishing - March 1 to Thursday before third Saturday in May", "Pêche interdite du 1er mars au jeudi précédant le troisième samedi de mai"],
+      ["open from January 1 to last day in February and May 15 to December 31", "ouvert du 1er janvier au dernier jour de février et du 15 mai au 31 décembre"],
+      ["Open all year · 3 with a sport licence and 1 with a conservation licence", "Ouvert toute l'année · 3 avec un permis de pêche sportive et 1 avec un permis de pêche écologique"],
+      ["1 with a sport licence and 0 with a conservation licence; must be less than 51 centimetres and possessing a fin clip with a healed scar", "1 with a sport licence and 0 with a conservation licence; must be less than 51 centimetres and possessing a fin clip with a healed scar"],
       // Ontario's own sentence: left whole, not half and half
       ["Only barbless hooks may be used from January 1 to Friday before the third Saturday in May", "Only barbless hooks may be used from January 1 to Friday before the third Saturday in May"]];
     const bad = want.map(([en, fr]) => [en, fr, String(w.tfLang.t(en)).replace(/\u00a0/g, " ")]).filter((x) => x[1] !== x[2]);

@@ -16,10 +16,11 @@
       .replace(/\bnone between ([\d.]+)(?: centimetres to |[-–])([\d.]+) centimetres\b/g, "aucun entre $1 et $2 cm").replace(/\bmust be between ([\d.]+)(?: centimetres to |[-–])([\d.]+) centimetres\b/g, "doit mesurer entre $1 et $2 cm")
       .replace(/\bonly (\d+) may be greater than ([\d.]+) centimetres\b/g, "seulement $1 peuvent mesurer plus de $2 cm")
       .replace(/, of which /g, ", dont ").replace(/\b(?:the )?rest of (?:the )?season\b/g, "le reste de la saison").replace(/\bany size\b/g, "toute taille").replace(/\(extended fall season\)/g, "(saison d'automne prolongée)")
-      .replace(new RegExp("\\b(Friday|Saturday|Sunday|Monday) before (?:the )?(first|second|third|fourth|last) (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) in " + FH2_M, "g"), function (m, d0, o, d, mo) { return FH2_DAY[d0] + " précédant le " + FH2_ORD[o] + " " + FH2_DAY[d] + " " + fh2De(mo); })
+      .replace(/\bday after Labour Day\b/g, "lendemain de la fête du Travail").replace(new RegExp("\\blast day in " + FH2_M, "g"), function (m, mo) { return "dernier jour " + fh2De(mo); })
+      .replace(/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) (before|after) (?:the )?(?=first|second|third|fourth|last|Labour Day)/g, function (m, d, w) { return FH2_DAY[d] + (w === "before" ? " précédant le " : " suivant le "); })
       .replace(new RegExp("\\b(first|second|third|fourth|last) (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) in " + FH2_M, "g"), function (m, o, d, mo) { return FH2_ORD[o] + " " + FH2_DAY[d] + " " + fh2De(mo); })
       .replace(new RegExp("\\b" + FH2_M + " (\\d{1,2})\\b", "g"), function (m, mo, d) { return (d === "1" ? "1er" : d) + " " + FH2_MON[mo]; })
-      .replace(/\bLabour Day\b/g, "la fête du Travail")
+      .replace(/\bLabour Day\b/g, "la fête du Travail").replace(/\b(précédant|suivant) le la fête\b/g, "$1 la fête")
       .replace(/\bEarly catch and release season\s*:/g, "Saison hâtive avec remise à l'eau :").replace(/\bRegular season\s*:/g, "Saison régulière :")
       .replace(/\bOntario and Canadian residents\b/g, "Résidents de l'Ontario et du Canada").replace(/\bNon-Canadian residents\b/g, "Non-résidents du Canada")
       .replace(/\bDaily catch and retain limit\b/g, "Limite quotidienne de prise et de garde").replace(/\bPossession limit\b/g, "Limite de possession")
@@ -28,23 +29,37 @@
       .replace(/\bnone greater than ([\d.]+) centimetres\b/g, "aucun de plus de $1 cm").replace(/\bnone less than ([\d.]+) centimetres\b/g, "aucun de moins de $1 cm")
       .replace(/\bmust be greater than ([\d.]+) centimetres\b/g, "doit mesurer plus de $1 cm").replace(/\bmust be less than ([\d.]+) centimetres\b/g, "doit mesurer moins de $1 cm")
       .replace(/\bno size limit\b/g, "aucune limite de taille")
-      .replace(/\bin 1 day, possession limit of (\d+)/g, "en 1 jour, limite de possession de $1")
+      .replace(/\bin 1 day(,| and) possession limit of (\d+)/g, function (m, a, n) { return "en 1 jour" + (a === "," ? "," : " et") + " limite de possession de " + n; }).replace(/\bpossession limit of (\d+)/g, "limite de possession de $1")
+      .replace(/\bno size limits\b/g, "aucune limite de taille").replace(/\bClosed to all species\b/g, "Fermé pour toutes les espèces").replace(/\bAll species\b/g, "Toutes les espèces")
       .replace(/\btotal daily catch and possession limit for all trout and salmon species combined\b/g, "limite quotidienne de prise et de possession pour toutes les espèces de truites et de saumons combinées")
-      .replace(/\bopen all year\b/g, "ouvert toute l'année").replace(/\bclosed all year\b/g, "fermé toute l'année")
-      .replace(/\b[Nn]o fishing(?: -)? from /g, "pêche interdite du ").replace(/\bopen from /g, "ouvert du ").replace(/\bclosed from /g, "fermé du ").replace(/\bfrom (?=\d|1er|premier|deuxième|troisième|quatrième|dernier)/g, "du ")
-      .replace(/ to (?=\d|1er|premier|deuxième|troisième|quatrième|dernier|vendredi|la fête)/g, " au ").replace(/\bau la fête\b/g, "à la fête")
+      .replace(/\bopen all year\b/g, "ouvert toute l'année").replace(/\bclosed all year\b/g, "fermé toute l'année").replace(/\bOpen all year\b/g, "Ouvert toute l'année").replace(/\bClosed all year\b/g, "Fermé toute l'année")
+      .replace(/\b[Nn]o [Ff]ishing(?: -)?(?: from)? (?=\d|1er|premier|deuxième|troisième|quatrième|dernier|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lendemain)/g, "pêche interdite du ").replace(/\bopen (?:from )?(?=\d|1er|premier|deuxième|troisième|quatrième|dernier)/g, "ouvert du ").replace(/\bclosed (?:from )?(?=\d|1er|premier|deuxième|troisième|quatrième|dernier)/g, "fermé du ").replace(/\bfrom (?=\d|1er|premier|deuxième|troisième|quatrième|dernier|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lendemain)/g, "du ")
+      .replace(/ to (?=\d|1er|premier|deuxième|troisième|quatrième|dernier|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lendemain|la fête)/g, " au ").replace(/\bau la fête\b/g, "à la fête")
       .replace(/ and /g, " et ").replace(/\s*;\s*/g, " ; ").replace(/([^\s]): /g, "$1 : ");
   }
-  R.unshift([/^(?:.*(?:with a (?:sport|conservation) licence|\b(?:first|second|third|fourth|last) (?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day in (?:January|February|March|April|May|June|July|August|September|October|November|December)\b)|(?:open|closed|no fishing) from |No fishing - from |(?:Ontario and Canadian|Non-Canadian) residents\b|(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2} to ).*$/, function (m) {
+  function fh2Line(m) {
     var s = m, i = s.indexOf(": "), head = "";
-    // "Lake trout: open from ..." (a water's own line): the fish's name by the page's own words.
-    if (i > 0 && i < 60 && !/\d/.test(s.slice(0, i)) && !/season|residents|limit/i.test(s.slice(0, i))) { head = tt(s.slice(0, i)) + " : "; s = s.slice(i + 2); }
-    var out = s.split(" · ").map(function (p) {
+    // "Lake trout: open from ..." (a water's own line): the fish's name by the page's own words ("Lake trout and Atlantic
+    // salmon": each fish).
+    if (i > 0 && i < 60 && !/\d/.test(s.slice(0, i)) && !/season|residents|limit|species/i.test(s.slice(0, i))) {
+      var h = s.slice(0, i), hf = tr(h);
+      if (hf == null) { var hp = h.split(/ and |, /), hq = hp.map(function (x, k) { var f = tr(x) || tr(x.charAt(0).toUpperCase() + x.slice(1)); return f == null ? null : k ? f.trim().charAt(0).toLowerCase() + f.trim().slice(1) : f.trim(); }); hf = hq.indexOf(null) < 0 ? hq.join(hp.length > 2 ? ", " : " et ") : h; }
+      head = hf.trim() + " : "; s = s.slice(i + 2);
+    }
+    var out = head + s.split(" · ").map(function (p) {
       var f = fh2On(p); if (f === p) return tt(p);
-      if (/^(?:ouvert|fermé|pêche interdite) du /.test(f)) f = f.replace(/ et (?=\d|1er|premier|deuxième|troisième|quatrième|dernier)/g, " et du ");
+      if (/^(?:ouvert|fermé|pêche interdite) du /.test(f)) f = f.replace(/ et (?=\d|1er|premier|deuxième|troisième|quatrième|dernier|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lendemain)/g, " et du ");
       return /^[A-Z]/.test(p) ? f.charAt(0).toUpperCase() + f.slice(1) : f;
     }).join(" · ");
-    // A sentence in Ontario's own words (a water's free-text rule) stays whole in English, never half and half.
-    return /\b(?:the|is|are|may|only|used|prohibited|portions|including|waters|refer|except|between|within)\b/i.test(out) ? m : head + out;
-  }]);
-  R.unshift([/^Ontario lists these under Zone (\d+)\. Our map puts this spot in Zone (\d+), near the line between the two: an estimate\.$/, "L'Ontario les place dans la zone $1. Notre carte situe cet endroit dans la zone $2, près de la limite entre les deux : une estimation."]);
+    // Any English word left (a sentence in Ontario's own words, a turn of phrase not known here): the line stays whole in
+    // English, never half and half.
+    return /\b(?:to|from|and|before|after|day|days|last|in|of|the|limit|limits|size|open|closed|all|year|no|fishing|with|licence|must|be|not|more|than|greater|less|none|between|only|may|is|are|used|season|residents|catch|daily|species|new|except|including|waters|refer|portions|within|prohibited|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|January|February|March|April|May|June|July|August|September|October|November|December)\b/i.test(out) ? m : out;
+  }
+  // The rule fits a text only when the whole line comes out in French: a line it can't finish is left to the other rules.
+  function fh2Rule(re) { re.test = function (k) { return RegExp.prototype.test.call(re, k) && fh2Line(k) !== k; }; return [re, fh2Line]; }
+  // Ontario's own turns of phrase (its two licences, "third Saturday in May", limits by residency): before every other rule.
+  R.unshift(fh2Rule(/^(?:.*(?:with a (?:sport|conservation) licence|\b(?:first|second|third|fourth|last) (?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day in (?:January|February|March|April|May|June|July|August|September|October|November|December)\b|Labour Day)|(?:Ontario and Canadian|Non-Canadian) residents\b|(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2} to ).*$/));
+  // Plain seasons ("No fishing - April 1 to June 14", "open July 1 to December 31"): after the other rules, so a line another
+  // sport already has in French keeps it.
+  R.push(fh2Rule(/^(?:(?:[^:]{1,60}: )?(?:[Oo]pen|[Cc]losed|[Nn]o [Ff]ishing)(?: all year| from | - | (?=[A-Z]|first|second|third|fourth|last))).*$/));
+  R.unshift([/^Ontario lists this water's rules under Zone (\d+), so that zone's seasons and limits are shown\. Our map puts this spot in Zone (\d+), near the line between the two: an estimate\.$/, "L'Ontario place les règles de ce plan d'eau dans la zone $1 : ce sont les saisons et limites de cette zone qui sont affichées. Notre carte situe cet endroit dans la zone $2, près de la limite entre les deux : une estimation."]);

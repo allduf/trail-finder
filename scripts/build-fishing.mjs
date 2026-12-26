@@ -1526,7 +1526,7 @@ async function buildOnRules() {
         // the card printed "Ontario and Canadian residents a day" with no number. Each group is read with its own list.
         if (row[2] && !/\d/.test(row[2])) {
           const groups = [...m[2].matchAll(/Limits:?<\/strong>:?\s*([^<]*?)\s*<\/p>\s*<ul>([\s\S]*?)<\/ul>/g)].map((g) => `${txt(g[1])}: ${[...g[2].matchAll(/<li>([\s\S]*?)<\/li>/g)].map((l) => txt(l[1])).join(". ")}`).filter((g) => /\d/.test(g));
-          row[2] = groups.join(". ").slice(0, 500);
+          if (groups.length) row[2] = groups.join(". ").slice(0, 500);   // "no limit" and the like stay as read
         }
         wide.push(row);
       }
