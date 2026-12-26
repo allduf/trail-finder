@@ -2,7 +2,7 @@
 // "🚧 Closures and warnings" layer and the trail details (closures.js). alex, 2026-10-24: "closures and warnings from
 // clubs and land managers shown on the map".
 //
-// Writes data/closures.json from three official sources (each that fails keeps its last good part):
+// Writes data/closures.json from these official sources (each that fails keeps its last good part):
 //  - Alberta Parks trail reports (Kananaskis Country, Bragg Creek, Canmore, Glenbow Ranch): each area's report (updated
 //    date, conditions, closures) and its table of trails, with each trail's status (Open, Closed, Caution...), warning,
 //    length and permitted activities (bikes, e-bikes). albertaparks.ca, scraped from the report pages.
@@ -13,10 +13,13 @@
 //    and trail restrictions (the lists on parks.canada.ca; camping, fishing and boating ones are left out), with the park's middle.
 //  - Ontario Parks alerts (ontarioparks.ca/alerts): trail and bridge closures, washouts and wildlife warnings, placed at
 //    the park (its spot looked up once on OpenStreetMap's Nominatim and kept in the file).
+//  - Alberta Parks advisories for every park in the province ("aa") and Nova Scotia Parks' ("ns"), 2026-12-26: closed
+//    trails and parks, washed-out bridges, wildlife (scripts/park-advisories.mjs; which sources were left out, and why).
 //
-// Run: node scripts/build-closures.mjs   (Node 18 or newer, no packages needed; ONLY=ab|bc|pc|on runs one part)
+// Run: node scripts/build-closures.mjs   (Node 18 or newer, no packages needed; ONLY=ab|bc|pc|on|aa|ns runs one part)
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { albertaAdvisories, novaScotiaAdvisories, LISTS } from "./park-advisories.mjs";
 
 const root = new URL("../", import.meta.url);
 const html = readFileSync(new URL("index.html", root), "utf8");
@@ -211,6 +214,20 @@ async function parksCanada() {
 // ---------- Ontario Parks alerts ----------
 // One page lists every park's alerts: "<strong>Park name - Kind</strong></p><div ...>text</div>". Kept: the lines about
 // trails, bridges, washouts, closures and wildlife; campground, beach, water and fee notices are not.
+// A park's spot, looked up once on OpenStreetMap's Nominatim (one request a second); null when it isn't found.
+// After two that fail it isn't asked again in this run: those parks wait for the next one (6 h), and the job goes on.
+let noPlace = 0;
+async function placed(pins, park, province) {
+  if (!pins.has(park)) {
+    if (noPlace >= 2) return null;
+    await sleep(1100);
+    try {
+      const r = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ca&q=${encodeURIComponent(`${park}, ${province}`)}`, "json");
+      pins.set(park, r[0] ? [+(+r[0].lat).toFixed(4), +(+r[0].lon).toFixed(4)] : null);
+    } catch { noPlace++; pins.set(park, null); }
+  }
+  return pins.get(park);
+}
 const ON_KEEP = /trail|bridge|washout|wash-out|boardwalk|portage|bear|wildlife|hazard|flood|storm damage|blowdown/i;
 const ON_SKIP = /^(campground|beach|water|fees?|reservation|comfort station|boat launch|sanitation)/i;
 async function ontarioParks() {
@@ -224,14 +241,7 @@ async function ontarioParks() {
     const lines = body.split("\n").map((l) => l.replace(/^[-•\s]+/, "").trim())
       .filter((l) => l.length > 12 && ON_KEEP.test(l) && !/campsite|campground|trailer|sanitation|comfort station|reservation|beach|office|pool|cabin|yurt|store|visitor cent/i.test(l));
     if (!lines.length) continue;
-    if (!pins.has(park)) {
-      await sleep(1100);   // Nominatim: one request a second
-      try {
-        const r = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ca&q=${encodeURIComponent(park + ", Ontario")}`, "json");
-        pins.set(park, r[0] ? [+(+r[0].lat).toFixed(4), +(+r[0].lon).toFixed(4)] : null);
-      } catch { pins.set(park, null); }
-    }
-    if (!pins.get(park)) continue;
+    if (!await placed(pins, park, "Ontario")) continue;
     out.push({ park, c: pins.get(park), kind, title: clip(lines[0], 200), desc: clip(lines.slice(1).join(" "), 360),
       closed: lines.some((l) => /closed|closure/i.test(l)), url: "https://www.ontarioparks.ca/alerts" });
   }
@@ -240,16 +250,48 @@ async function ontarioParks() {
   return out;
 }
 
+// ---------- Alberta Parks (every park) and Nova Scotia Parks advisories: scripts/park-advisories.mjs ----------
+// A park with no spot found is kept: a hike is matched to it by the park's name. Only the map's pin and the mountain
+// bike cards, which go by distance, need the spot. "Kananaskis Country" is no one park: "wide", matched by a trail's name.
+const oldPins = (list) => new Map((list || []).filter((a) => a.c).map((a) => [a.park, a.c]));
+const nothing = (name, seen) => { if (!seen) throw new Error(`no ${name} advisories read: has the page changed?`); };
+async function albertaAll() {
+  const { seen, list } = albertaAdvisories(await get(LISTS.aa)), pins = oldPins(old.aa), out = [];
+  nothing("Alberta Parks", seen);
+  for (const a of list) {
+    if (a.park === "Kananaskis Country") { out.push({ ...a, c: [50.9, -114.85], wide: true }); continue; }
+    const c = await placed(pins, a.park, "Alberta");
+    out.push(c ? { ...a, c } : a);
+  }
+  log(`  Alberta Parks: ${out.length} of ${seen} advisories matter on a trail, in ${new Set(out.map((a) => a.park)).size} parks (${out.filter((a) => !a.c).length} with no spot found)`);
+  return out;
+}
+async function novaScotia() {
+  const { seen, empty, list } = novaScotiaAdvisories(await get(LISTS.ns)), pins = oldPins(old.ns), out = [], known = new Map((old.ns || []).map((a) => [a.park, true]));
+  nothing("Nova Scotia Parks", seen || empty);
+  for (const { slug, ...a } of list) {
+    // The page names the park in its words only: left out when there is no such park page (404). Any other answer (a
+    // server that is down) keeps the notice.
+    if (!known.has(a.park)) known.set(a.park, await fetch(LISTS.nsPark(slug), { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(30000) }).then((r) => r.status !== 404, () => true));
+    if (!known.get(a.park)) { log(`  Nova Scotia Parks: no park page for "${a.park}", left out: ${a.title}`); continue; }
+    const c = await placed(pins, a.park, "Nova Scotia");
+    out.push(c ? { ...a, c } : a);
+  }
+  log(`  Nova Scotia Parks: ${out.length} of ${seen} advisories matter on a trail`);
+  return out;
+}
+
 const builtAt = new Date().toISOString().slice(0, 19) + "Z";
 const file = { v: 1, builtAt, ab: old.ab || [], abAt: old.abAt || null, bc: old.bc || [], bcAt: old.bcAt || null, pc: old.pc || [], pcAt: old.pcAt || null, on: old.on || [], onAt: old.onAt || null,
+  aa: old.aa || [], aaAt: old.aaAt || null, ns: old.ns || [], nsAt: old.nsAt || null,
   pcParks: Object.keys(PC) };   // the parks whose bulletins are read: hike.js says so for a national park that isn't one
 let failed = 0;
-for (const [key, fn] of [["ab", albertaParks], ["bc", bcParks], ["pc", parksCanada], ["on", ontarioParks]]) {
+for (const [key, fn] of [["ab", albertaParks], ["bc", bcParks], ["pc", parksCanada], ["on", ontarioParks], ["aa", albertaAll], ["ns", novaScotia]]) {
   if (ONLY && ONLY !== key) continue;
   log(`${key}:`);
   try { file[key] = await fn(); file[key + "At"] = file[key].keepAt || builtAt; }
   catch (e) { failed++; log(`  failed (${e.message}), keeping the last good data`); }
+  writeFileSync(OUT, JSON.stringify(file));   // after each source: a job stopped later keeps what was read
 }
-writeFileSync(OUT, JSON.stringify(file));
-log(`Wrote data/closures.json: ${file.ab.length} Alberta Parks areas, ${file.bc.length} BC Parks advisories, ${file.pc.length} Parks Canada bulletins, ${file.on.length} Ontario Parks alerts${failed ? `; ${failed} source(s) failed` : ""}.`);
-if (failed === 4) process.exit(1);
+log(`Wrote data/closures.json: ${file.ab.length} Alberta Parks areas, ${file.bc.length} BC Parks advisories, ${file.pc.length} Parks Canada bulletins, ${file.on.length} Ontario Parks alerts, ${file.aa.length} Alberta and ${file.ns.length} Nova Scotia park advisories${failed ? `; ${failed} source(s) failed` : ""}.`);
+if (failed === 6) process.exit(1);

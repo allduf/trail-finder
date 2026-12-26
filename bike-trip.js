@@ -356,7 +356,7 @@ body.sport-alt #bkTripBtn { display: none; }
   }
 
   // ---------- closures and warnings ----------
-  // What the land managers post near the trip (closures.js: Alberta Parks, BC Parks, Parks Canada, Ontario Parks),
+  // What the land managers post near the trip (closures.js: Alberta Parks, BC Parks, Parks Canada, Ontario Parks, Nova Scotia Parks),
   // within 25 km of its camps and rides. Kept with the trip (t.warnSnap) for no signal.
   async function loadWarn(t) {
     const C = window.tfClosures, c = centre(t);
@@ -382,7 +382,7 @@ body.sport-alt #bkTripBtn { display: none; }
     if (!s.at) return `<p class="sk-note">Couldn't check right now (no signal or the server is busy). Check the land manager's and the trail club's pages for closures before you go.</p>`;
     const w = (s.warn || []).slice(0, 10).map((x) => `<div class="tp-warn ${x.bad ? "bad" : ""}"><b>${esc(x.text)}</b><small>${[x.sub, x.src, x.date].filter(Boolean).map(esc).join(" · ")}${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
     return `${w || `<p class="sk-note">Nothing posted near the trip in the land managers' lists we read. They post new ones often, and many trails have none: check with the land manager or trail club before you go.</p>`}
-      <p class="sk-note">${s.err ? "Couldn't check right now (no signal or the server is busy). " : ""}From Alberta Parks, BC Parks, Parks Canada and Ontario Parks, checked ${esc(when(s.at).replace(/\.$/, ""))}. The land manager's own page is the final word on closures and fire bans.</p>`;
+      <p class="sk-note">${s.err ? "Couldn't check right now (no signal or the server is busy). " : ""}From Alberta Parks, BC Parks, Parks Canada, Ontario Parks and Nova Scotia Parks, checked ${esc(when(s.at).replace(/\.$/, ""))}. The land manager's own page is the final word on closures and fire bans.</p>`;
   }
 
   // More or fewer nights (MTB bug hunt L5): a base camp covers the new nights too, camps past the last night go, and a
