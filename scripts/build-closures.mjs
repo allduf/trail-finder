@@ -215,13 +215,16 @@ async function parksCanada() {
 // One page lists every park's alerts: "<strong>Park name - Kind</strong></p><div ...>text</div>". Kept: the lines about
 // trails, bridges, washouts, closures and wildlife; campground, beach, water and fee notices are not.
 // A park's spot, looked up once on OpenStreetMap's Nominatim (one request a second); null when it isn't found.
+// After two that fail it isn't asked again in this run: those parks wait for the next one (6 h), and the job goes on.
+let noPlace = 0;
 async function placed(pins, park, province) {
   if (!pins.has(park)) {
+    if (noPlace >= 2) return null;
     await sleep(1100);
     try {
       const r = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ca&q=${encodeURIComponent(`${park}, ${province}`)}`, "json");
       pins.set(park, r[0] ? [+(+r[0].lat).toFixed(4), +(+r[0].lon).toFixed(4)] : null);
-    } catch { pins.set(park, null); }
+    } catch { noPlace++; pins.set(park, null); }
   }
   return pins.get(park);
 }
@@ -264,11 +267,12 @@ async function albertaAll() {
   return out;
 }
 async function novaScotia() {
-  const { seen, list } = novaScotiaAdvisories(await get(LISTS.ns)), pins = oldPins(old.ns), out = [], known = new Map((old.ns || []).map((a) => [a.park, true]));
-  nothing("Nova Scotia Parks", seen);
+  const { seen, empty, list } = novaScotiaAdvisories(await get(LISTS.ns)), pins = oldPins(old.ns), out = [], known = new Map((old.ns || []).map((a) => [a.park, true]));
+  nothing("Nova Scotia Parks", seen || empty);
   for (const { slug, ...a } of list) {
-    // The page names the park in its words only: kept when the park has a page of its own.
-    if (!known.has(a.park)) known.set(a.park, await fetch(LISTS.nsPark(slug), { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(30000) }).then((r) => r.ok, () => false));
+    // The page names the park in its words only: left out when there is no such park page (404). Any other answer (a
+    // server that is down) keeps the notice.
+    if (!known.has(a.park)) known.set(a.park, await fetch(LISTS.nsPark(slug), { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(30000) }).then((r) => r.status !== 404, () => true));
     if (!known.get(a.park)) { log(`  Nova Scotia Parks: no park page for "${a.park}", left out: ${a.title}`); continue; }
     const c = await placed(pins, a.park, "Nova Scotia");
     out.push(c ? { ...a, c } : a);
@@ -287,7 +291,7 @@ for (const [key, fn] of [["ab", albertaParks], ["bc", bcParks], ["pc", parksCana
   log(`${key}:`);
   try { file[key] = await fn(); file[key + "At"] = file[key].keepAt || builtAt; }
   catch (e) { failed++; log(`  failed (${e.message}), keeping the last good data`); }
+  writeFileSync(OUT, JSON.stringify(file));   // after each source: a job stopped later keeps what was read
 }
-writeFileSync(OUT, JSON.stringify(file));
 log(`Wrote data/closures.json: ${file.ab.length} Alberta Parks areas, ${file.bc.length} BC Parks advisories, ${file.pc.length} Parks Canada bulletins, ${file.on.length} Ontario Parks alerts, ${file.aa.length} Alberta and ${file.ns.length} Nova Scotia park advisories${failed ? `; ${failed} source(s) failed` : ""}.`);
 if (failed === 6) process.exit(1);

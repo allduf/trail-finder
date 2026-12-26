@@ -108,18 +108,21 @@ export async function parkClosuresCheck({ phone, step, SITE, wait }) {
         ["West Test Trail", "Partial Closure – West Test Trail", "aa", true, false, { closed: false, tr: ["West Test Trail"] }],
         ["Any Trail", "Test Provincial Park is closed for the 2026 season.", "aa", true, true, { closed: true, whole: true }], ["Any Trail", "Test Provincial Park closed for the season on September 7th.", "ns", true, true, { closed: true, whole: true }],
         ["Any Trail", "Trail Warning – Test Lake Trails", "aa", false, false, { closed: false }], ["Wagon Test Trail", "Closure – Wagon Test Trail", "aa", false, false, { closed: true, tr: ["Wagon Test Trail"], date: "2099-01-01" }],
-        ["Special Test Trail", "Closure – Special Test Trail", "aa", true, true, { closed: true, wide: true, park: "Kananaskis Country", c: [47.5, -84.6], tr: ["Special Test Trail"] }],
+        ["Special Test Trail", "Closure – Special Test Trail", "aa", true, true, { closed: true, wide: true, park: "Kananaskis Country", c: [50.9, -114.85], tr: ["Special Test Trail"] }],
+        // its code review, 2026-12-26: closed to some only, to one trail of a pair, a Wildland park of the same name
+        ["Wagon Test Trail", "Closure – Wagon Test Trail closed to horses", "aa", false, false, { closed: true, tr: ["Wagon Test Trail"] }],
+        ["Any Trail", "Test Wildland Provincial Park is closed for the 2026 season.", "aa", false, false, { closed: true, whole: true, park: "Test Wildland Provincial Park" }],
         ["Highland Trail", "Repairs to the Highland Trail boardwalk are complete", "on", false, false], ["Singing Creek", "Singing Creek and Cheakamus campgrounds closed until further notice", "bc", false, false],
       ];
       const bad = await page.evaluate(async ({ cases, date }) => {
-        const out = [];
+        const out = [], AB = [50.4, -114.6];   // the south of Kananaskis Country
         for (const [name, title, src, lead, shut, more] of cases) {
           const park = src === "pc" ? "Test National Park" : "Test Provincial Park", d = { ab: [], bc: [], pc: [], on: [] };
           if (src === "bc") d.bc = [{ title, type: "Trail closure", date, parks: [{ name: park }] }];
           if (src === "pc") d.pc = [{ title, park, date }];
           if (src === "aa" || src === "ns") { d[src] = [{ title, park, date, desc: "", url: "https://example.org/", ...more }]; d[src + "At"] = date; }
           if (src === "on") d.on = [{ title, park, closed: true }];
-          const w = await window.tfHike.warningsNear({ c: [47.5, -84.6], name, ways: [{ t: { name } }] }, [{ name: park }], d);
+          const w = await window.tfHike.warningsNear({ c: src === "aa" ? AB : src === "ns" ? [45.97, -61.1] : [47.5, -84.6], name, ways: [{ t: { name } }] }, [{ name: park }], d);
           const l = w.some((x) => x.own && x.bad), s = w.some((x) => x.all);
           if (l !== lead || s !== shut) out.push(`${name} / "${title}": ${l ? "leads" : "doesn't lead"}, ${s ? "no Start hike" : "Start hike"}`);
         }
@@ -129,10 +132,16 @@ export async function parkClosuresCheck({ phone, step, SITE, wait }) {
           { bc: [{ title: "Park closed due to wildfire", type: "Wildfire", date, parks: [{ name: "Test Park" }] }] });
         if (!r[0] || !r[0].own || r[0].all) out.push("a long route partly in a closed park reads as closed end to end");
         // Alberta's list repeats the Kananaskis trail report: the closure shows once. Another park's advisory never shows.
-        const ad = { title: "Closure – Wagon Test Trail", park: "Test Provincial Park", closed: true, rep: true, tr: ["Wagon Test Trail"], date, upd: date, url: "" }, one = { c: [47.5, -84.6], name: "Wagon Test Trail", ways: [{ t: { name: "Wagon Test Trail" } }] };
-        const twice = await window.tfHike.warningsNear(one, [{ name: "Test Provincial Park" }], { aa: [ad], ab: [{ name: "Test Area", c: [47.5, -84.6], trails: [{ n: "Wagon Test Trail", st: "Closed" }] }] });
+        const ad = { title: "Closure – Wagon Test Trail", park: "Test Provincial Park", closed: true, rep: true, tr: ["Wagon Test Trail"], date, upd: date, url: "" }, one = { c: AB, name: "Wagon Test Trail", ways: [{ t: { name: "Wagon Test Trail" } }] };
+        const twice = await window.tfHike.warningsNear(one, [{ name: "Test Provincial Park" }], { aa: [ad], ab: [{ name: "Test Area", c: AB, trails: [{ n: "Wagon Test Trail", st: "Closed" }] }] });
         if (twice.length !== 1) out.push(`a closure in both of Alberta's lists shows ${twice.length} times`);
-        const line = await window.tfHike.warningsNear(one, [{ name: "Test Provincial Park" }], { aa: [ad], ab: [{ name: "Test Area", c: [47.5, -84.6], trails: [], closures: ["Wagon Test Trail: Trail Damage", "Other Valley: Closed"] }] });
+        const warn = await window.tfHike.warningsNear(one, [{ name: "Test Provincial Park" }], { aa: [ad], ab: [{ name: "Test Area", c: AB, trails: [{ n: "Wagon Test Trail", st: "Warning" }] }] });
+        if (!warn[0] || !warn[0].all) out.push("a closure is lost when the trail report only gives a warning");
+        const far = await window.tfHike.warningsNear({ ...one, c: [45.97, -61.1] }, [{ name: "Test Provincial Park" }], { aa: [ad] });
+        if (far.length) out.push("an Alberta advisory shows in a Nova Scotia park of the same name");
+        const shutPark = await window.tfHike.warningsNear(one, [{ name: "Test Provincial Park" }], { aa: [{ title: "Test Provincial Park is closed for the 2026 season.", park: "Test Provincial Park", closed: true, whole: true, rep: true, date }], ab: [{ name: "Test Area", c: AB, trails: [], closures: ["Other Valley: Closed"] }] });
+        if (!shutPark[0] || !shutPark[0].all) out.push("a closed park is lost near a trail report");
+        const line = await window.tfHike.warningsNear(one, [{ name: "Test Provincial Park" }], { aa: [ad], ab: [{ name: "Test Area", c: AB, trails: [], closures: ["Wagon Test Trail: Trail Damage", "Other Valley: Closed"] }] });
         if (line.length !== 2) out.push(`a closure the trail report's area lines repeat: ${line.map((x) => x.text).join(" / ")}`);
         const other = await window.tfHike.warningsNear(one, [{ name: "Other Provincial Park" }], { aa: [ad] });
         if (other.length) out.push("another park's advisory is listed");

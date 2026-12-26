@@ -26,17 +26,37 @@ const CAMP = /camp(ground|ing|site)|group use/i, TRAIL = /\btrails?\b/i;
 const ADVICE = /\bplease\b|use caution|with caution|be (aware|prepared|careful)|\bavoid\b|follow (the|all|any)|recommend|encouraged|consider|stay (on|out)|alternat|\bsafe(ty|ly)?\b|unsafe|for more information|\bdetour|\bmake (plenty|noise)|\bcarry\b|^keep\b|look and listen|keep your|caution is advised|travel in groups|apologi|need to know|see map|\b(is|are|remains?) open\b|\baccessible\b|not affected/i;
 const says = (d) => d.split(/\n|(?<=[.!?])\s+(?=[A-Z0-9])/).map((s) => s.trim().replace(/^please be (advised|aware),? (that )?([a-z])/i, (m, a, b, c) => c.toUpperCase()).replace(/\s+([.,])/g, "$1"));
 const facts = (d, n = 200) => { let out = ""; for (const x of says(d)) { if (x.length < 12 || ADVICE.test(x)) continue; if (out && out.length + x.length > n) break; out += (out ? " " : "") + x; } return clip(out, n); };
-const PART = /\b(sections?|portions?|stretch|parts?) of\b|\bsome (walking )?trails\b|\btrails? (from|between)\b|remains? (open|accessible)|(is|are|still) (still )?(open|accessible)\b/i;
+// "The day use area remains open" doesn't make a trail's closure partial: only a trail or a stretch that stays open does.
+const PART = /\b(sections?|portions?|stretch|parts?) of\b|\bsome (walking )?trails\b|\btrails? (from|between)\b|(?<!\b(?:other|nearby|surrounding) )\b(trails?|pathways?|loop|rest|remainder|sections?|portions?)\b[^.\n]{0,40}\b(remains?|is|are|still) (still )?(open|accessible)\b/i;
+// Closed to some only (campers, dogs, vehicles), or by the hour ("closed from 11 p.m. to 7 a.m.").
+const SOME = "(?! (to|for) (all |regular |public )*(camp|vehic|boat|swim|dog|pet|horse|equest|bik|cycl|e-?bik|motor|atv|ohv|off-highway|fish|hunt|day.use|overnight|snowmob))(?! (from|between|at|after|daily|overnight|nightly) ?(\\d|dusk|night|sunset|each|every|$))(?! (overnight|nightly|daily)\\b)";
 const base = (park) => park.replace(/\s+(Wildland )?(Provincial (Park|Recreation Area)|Natural Area|Ecological Reserve)$/i, "").trim();
 // "Sheep Creek Provincial Recreation Area is closed for the 2026 season." The sentence that says the park itself is
 // closed, or null. Not "Mitchell Lake Campground is closed".
 function parkShut(park, d) {
-  const re = new RegExp(`^${esc(base(park))}(\\s+(Wildland\\s+)?(Provincial (Park|Recreation Area)|PRA|PP))?\\s+(has transitioned to [\\w ]+ and )?(is |remains |will be )?(now |currently |temporarily |officially )*closed\\b(?! (to|for) (regular )?(camp|vehic|boat|swim))`, "i");
+  const re = new RegExp(`^${esc(base(park))}(\\s+(Wildland\\s+)?(Provincial (Park|Recreation Area)|PRA|PP))?\\s+(has transitioned to [\\w ]+ and )?(is |remains |will be )?(now |currently |temporarily |officially )*closed\\b${SOME}`, "i");
   return says(d).find((s) => re.test(s)) || null;
 }
 // The trails its text says are closed, one by one ("Pioneer Path trail is closed." in a partial closure's list), without
 // the word trail; a stretch of one ("the trail between … is closed") isn't.
 const shutTrails = (d) => says(d).map((s) => (s.match(/^(?:The )?((?:[A-Z][\w'’.]*|of|the|and)(?: (?:[A-Z][\w'’.]*|of|the))*) [Tt]rail (?:is|remains) (?:now |currently |temporarily )*closed\b(?! (?:from|between|at|near|beyond|past)\b)/) || [])[1]).filter(Boolean);
+
+const reopened = (s) => /\bre-?open(ed|s|ing)?\b|\bnow open\b|\blifted\b|no longer closed/i.test(s) && !/\b(until|remains?|still) .*clos|closed until/i.test(s);
+// "The park will be closed on January 15": not closed yet. Its day, in the year nearest to today; null when it gives none.
+function fromDay(s, today) {
+  const m = /\bwill be closed\b/i.test(s) && s.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2})(?:st|nd|rd|th)?\b(?:, (\d{4}))?/);
+  if (!m) return null;
+  const y = +today.slice(0, 4), far = (d) => Math.abs(Date.parse(d) - Date.parse(today));
+  return (m[3] ? [m[3]] : [y - 1, y, y + 1]).map((n) => isoDay(`${m[1]} ${m[2]}, ${n}`)).filter(Boolean).sort((a, b) => far(a) - far(b))[0] || null;
+}
+// "October 1, 2026 - Until Further Notice", "October 1 to November 30, 2026": its first and last day.
+function span(eff) {
+  const l = [...eff.matchAll(/([A-Z][a-z]+ \d{1,2})\b(?:, (\d{4}))?/g)].filter((m) => isoDay(`${m[1]}, 2026`)), end = [...l].reverse().find((m) => m[2]);
+  if (!end) return [];
+  const days = l.map((m) => isoDay(`${m[1]}, ${m[2] || end[2]}`));
+  if (days[1] && days[0] > days[1]) days[0] = isoDay(`${l[0][1]}, ${end[2] - 1}`);   // "December 1 to March 31, 2027"
+  return days;
+}
 
 const AB = "https://www.albertaparks.ca", AB_LIST = AB + "/albertaparks-ca/plan-your-visit/know-before-you-go/advisories/";
 export function albertaAdvisories(page, today = new Date().toISOString().slice(0, 10)) {
@@ -51,17 +71,17 @@ export function albertaAdvisories(page, today = new Date().toISOString().slice(0
       const kind = text((x.match(/<strong>([\s\S]*?)<\/strong>/) || [])[1]), name = head.slice(kind.length).replace(/^\s*[–-]\s*/, "").replace(/\s*[–-]\s*(proceed with|use) caution$/i, "").trim();
       if (!park || !kind || !name) continue;
       const field = (k) => (x.match(new RegExp(`<b>\\s*${k}:?\\s*</b>([\\s\\S]*?)</p>`)) || [])[1] || "";
-      const eff = text(field("Effective Date")).replace(/\s+/g, " "), days = [...eff.matchAll(/[A-Z][a-z]+ \d{1,2}, \d{4}/g)].map((m) => isoDay(m[0]));
+      const eff = text(field("Effective Date")).replace(/\s+/g, " "), days = span(eff);
       if (days[1] && days[1] < today) continue;   // its own end date is past
       const upd = isoDay((text((x.match(/<b>\s*Updated:?\s*<\/b>([^<]*)/) || [])[1]).match(/[A-Z][a-z]+ \d{1,2}, \d{4}/) || [])[0]);
       const where = field("Where"), body = text((x.match(/<b>\s*Details:?\s*<\/b>([\s\S]*?)(?=<i class="fa fa-map"|<b>\s*Updated|$)/) || [])[1]);
-      const whole = parkShut(park, body), full = `${kind} ${name}`;
-      if (!whole && (SKIP.test(full) || !KEEP.test(full) || (CAMP.test(name) && !TRAIL.test(name)))) continue;
+      const says1 = parkShut(park, body), later = says1 && /\bwill be closed\b/i.test(says1), start = later ? fromDay(says1, today) : null, whole = later && !start ? null : says1, full = `${kind} ${name}`;
       // The trails its "Where" line names in full ("River Valley Trail, Wagon Trail"), when its title is about them.
       const tr = [...new Set(text(where).split(/\n|,/).map((s) => s.replace(/\s+/g, " ").trim()).filter((s) => / (Trail|Loop|Pathway)$/.test(s) && new RegExp(`\\b${esc(s.replace(/ (Trail|Loop|Pathway)$/, ""))}\\b`, "i").test(name)))];
-      const shut = shutTrails(body), closed = !!whole || (/closure/i.test(kind) && !/partial/i.test(kind));
-      out.push({ park, kind, title: whole ? clip(whole, 200) : clip(`${kind} – ${name}`, 200), desc: whole ? "" : facts(body), closed, ...(whole ? { whole: true } : {}), ...(closed && !whole && PART.test(body) ? { part: true } : {}), ...(tr.length ? { tr } : {}), ...(shut.length ? { shut } : {}),
-        ...(/\/trail-reports\/[a-z-]+\/[a-z]/.test(where) ? { rep: true } : {}), date: days[0] || null, ...(upd ? { upd } : {}), url: urls.get(id) || AB_LIST });
+      const shut = shutTrails(body), closed = !!whole || (/closure/i.test(kind) && !/partial/i.test(kind) && !reopened(name));
+      if (!says1 && !shut.length && (SKIP.test(full) || !(KEEP.test(full) || tr.length) || (CAMP.test(name) && !TRAIL.test(name)))) continue;
+      out.push({ park, kind, title: says1 ? clip(says1, 200) : clip(`${kind} – ${name}`, 200), desc: says1 ? "" : facts(body), closed: closed && !(later && !start), ...(whole ? { whole: true } : {}), ...(closed && !whole && PART.test(body) ? { part: true } : {}), ...(tr.length ? { tr } : {}), ...(shut.length ? { shut } : {}),
+        ...(/\/trail-reports\/[a-z-]+\/[a-z]/.test(where) ? { rep: true } : {}), date: start || days[0] || null, ...(upd ? { upd } : {}), url: urls.get(id) || AB_LIST });
     }
   }
   return { seen, list: out };
@@ -71,7 +91,7 @@ const NS = "https://parks.novascotia.ca";
 // Nova Scotia Parks dates nothing and names the park only in its words: park is a guess ("at Whycocomagh"), kept only
 // when the park has a page of its own (slug), which build-closures.mjs asks for.
 export const nsSlug = (park) => park.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-export function novaScotiaAdvisories(page) {
+export function novaScotiaAdvisories(page, today = new Date().toISOString().slice(0, 10)) {
   const out = []; let seen = 0;
   for (const m of page.matchAll(/<a href="(\/[a-z0-9-]+)">\s*<div class="advisory-teaser-wrapper[\s\S]*?field--name-title[^>]*>([\s\S]*?)<\/span>([\s\S]*?)<\/a>/g)) {
     seen++;
@@ -79,12 +99,13 @@ export function novaScotiaAdvisories(page) {
     const CAP = "([A-Z][\\w'’]+(?: (?:(?:and|of) )?[A-Z][\\w'’]+)*)", both = title + "\n" + body;
     const park = ((both.match(new RegExp(`${CAP} Provincial Park\\b(?!s)`)) || both.match(new RegExp(`\\bat ${CAP}(?= (?:is|are)\\b|\\n|\\.|$)`)) || [])[1] || "").replace(/^The /, "");
     if (!park) continue;
-    const name = `${park} Provincial Park`, whole = parkShut(name, body);
-    if (!whole && (SKIP.test(title) || !(TRAIL.test(title) || /bridge|boardwalk|flood|washout/i.test(title)))) continue;
+    const name = `${park} Provincial Park`, says1 = parkShut(name, body), later = says1 && /\bwill be closed\b/i.test(says1), start = later ? fromDay(says1, today) : null, whole = later && !start ? null : says1;
+    if (!says1 && (SKIP.test(title) || !(TRAIL.test(title) || /bridge|boardwalk|flood|washout/i.test(title)))) continue;
     // "The unpaved trails … are closed" names no trail: listed, and never said of one trail.
-    const shut = shutTrails(body), closed = !!whole || /\bclosed\b|closure/i.test(title);
-    out.push({ park: name, slug: nsSlug(park), kind: "Advisory", title: clip(whole || title, 200), desc: whole ? "" : facts(body), closed, ...(whole ? { whole: true } : {}), ...(closed && !whole && PART.test(body) ? { part: true } : {}), ...(shut.length ? { shut } : {}), url: NS + m[1] });
+    const shut = shutTrails(body), closed = !!whole || (!says1 && /\bclosed\b|closure/i.test(title) && !reopened(title));
+    out.push({ park: name, slug: nsSlug(park), kind: "Advisory", title: clip(says1 || title, 200), desc: says1 ? "" : facts(body), closed, ...(start ? { date: start } : {}), ...(whole ? { whole: true } : {}), ...(closed && !whole && PART.test(body) ? { part: true } : {}), ...(shut.length ? { shut } : {}), url: NS + m[1] });
   }
-  return { seen, list: out };
+  // No advisory at all is an answer when it is the advisories page: the last one was taken down.
+  return { seen, empty: !seen && /All Advisories<\/h1>/.test(page), list: out };
 }
 export const LISTS = { aa: AB_LIST, ns: NS + "/advisories", nsPark: (slug) => `${NS}/park/${slug}` };

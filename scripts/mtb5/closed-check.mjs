@@ -12,7 +12,8 @@ export async function pass5ClosedCheck(h) {
   const long = { name: "Test Long Valley Park", c: [50.2573, -122.0033], url: "https://bcparks.ca/" };
   const CLOSURES = { v: 1, builtAt: stamp, abAt: stamp, bcAt: stamp, pcAt: stamp, onAt: stamp,
     ab: [{ id: "canmore", name: "Canmore and Area", c: [51.06, -115.35], url: "https://www.albertaparks.ca/", updated: "December 16, 2026", note: "", closures: [],
-      trails: [{ n: "Highline", st: "Partially Closed", warn: "Closure (Partial): Fireguard", act: ["bike", "ebike"], url: "https://www.albertaparks.ca/" }] }],
+      trails: [{ n: "Highline", st: "Partially Closed", warn: "Closure (Partial): Fireguard", act: ["bike", "ebike"], url: "https://www.albertaparks.ca/" },
+        { n: "Warned Rut", st: "Warning", warn: "", act: ["bike"], url: "https://www.albertaparks.ca/" }] }],
     bc: [
       // the trail's name comes after the first 220 characters of the text, in a list of closed trails
       { id: 1, title: "Park is partially closed, trail access impacted", type: "Trail closure", urgency: "Medium", closed: false, date: "2026-09-02", parks: [far],
@@ -36,7 +37,11 @@ export async function pass5ClosedCheck(h) {
     // Alberta Parks' and Nova Scotia Parks' advisories (2026-12-26), as scripts/park-advisories.mjs writes them
     aaAt: stamp, nsAt: stamp,
     aa: [{ park: "Test Hills Provincial Park", c: [53.5, -112], kind: "Construction Closure", title: "Construction Closure – Wagon Rut Trail", desc: "Bank work.", closed: true, tr: ["Wagon Rut Trail"], date: day(9), url: "https://www.albertaparks.ca/" },
-      { park: "Test Hills Provincial Park", c: [53.5, -112], kind: "Partial Closure", title: "Partial Closure – North Loop Area", desc: "Bank work.", closed: false, shut: ["Pioneer Rut"], date: day(9), url: "https://www.albertaparks.ca/" }],
+      { park: "Test Hills Provincial Park", c: [53.5, -112], kind: "Partial Closure", title: "Partial Closure – North Loop Area", desc: "Bank work.", closed: false, shut: ["Pioneer Rut"], date: day(9), url: "https://www.albertaparks.ca/" },
+      // the code review of 2026-12-26: a closed stretch, a closed park, a trail the Kananaskis report only warns about
+      { park: "Test Hills Provincial Park", c: [53.5, -112], kind: "Construction Closure", title: "Construction Closure – Stretch Rut Trail", desc: "Sections of the trail are closed.", closed: true, part: true, tr: ["Stretch Rut Trail"], date: day(9), url: "https://www.albertaparks.ca/" },
+      { park: "Test Dale Provincial Park", c: [55, -115], kind: "Notice", title: "Test Dale Provincial Park is closed for the season.", desc: "", closed: true, whole: true, date: day(9), url: "https://www.albertaparks.ca/" },
+      { park: "Kananaskis Country", c: [50.9, -114.85], wide: true, rep: true, kind: "Closure", title: "Closure – Warned Rut Trail", desc: "", closed: true, tr: ["Warned Rut Trail"], date: day(9), url: "https://www.albertaparks.ca/" }],
     ns: [{ park: "Test Shore Provincial Park", c: [45, -63], kind: "Advisory", title: "Gull Point Trail closed", desc: "", closed: true, url: "https://parks.novascotia.ca/advisories" }] };
 
   // ---------- C2: no signal for the closures file on a bike trip ----------
@@ -187,6 +192,9 @@ export async function pass5ClosedCheck(h) {
       is("Wagon Rut Trail", [53.51, -112.01], "closed (Alberta Parks)", "an Alberta Parks advisory closing the trail");
       is("Pioneer Rut Trail", [53.51, -112.01], "closed (Alberta Parks)", "a trail an Alberta advisory's text says is closed");
       is("Ridge Rut Trail", [53.51, -112.01], null, "another trail in that park");
+      is("Stretch Rut Trail", [53.51, -112.01], null, "a trail closed on a stretch only");
+      is("Warned Rut Trail", [51.06, -115.35], "closed (Alberta Parks)", "an advisory closing a trail the Kananaskis report only warns about");
+      if (!(await C.near([51.06, -115.35], 10)).some((x) => x.bad && /Warned Rut/.test(x.text))) out.push("Where to ride today lacks a Kananaskis Country closure");
       is("Gull Point Trail", [45.01, -63.01], "closed (Nova Scotia Parks)", "a Nova Scotia Parks advisory closing the trail");
       is("Beaver Meadow Trail", [45.4, -79.21], null, "a trail whose bridge is closed, with a re-route (B1)");
       is("Highline", [50.55, -115.991], null, "Highline in Invermere, 75 km from Canmore's report (C5)");
@@ -225,6 +233,8 @@ export async function pass5ClosedCheck(h) {
       if (!k.closed || !/Ontario Parks lists this trail as closed/.test(k.lead)) out.push("an Ontario Parks closed alert naming the trail doesn't lead its card (B1)");
       k = await card("Wagon Rut Trail", [53.51, -112.01]);
       if (!k.closed || !/Alberta Parks lists this trail as closed/.test(k.lead) || !/checked /.test(k.lead)) out.push(`an Alberta Parks advisory doesn't lead its trail's card with its source and age: "${k.lead}"`);
+      k = await card("Valley Rut Trail", [55.01, -115.01]);
+      if (!/Test Dale Provincial Park is closed for the season/.test(k.lead)) out.push(`a park closed whole doesn't lead the card of a trail at its middle: "${k.lead}"`);
       k = await card("Gull Point Trail", [45.01, -63.01]);
       if (!k.closed || !/Nova Scotia Parks lists this trail as closed/.test(k.lead)) out.push(`a Nova Scotia Parks advisory doesn't lead its trail's card: "${k.lead}"`);
       k = await card("Hemlock Bluff Trail", [45.4, -79.21]);

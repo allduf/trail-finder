@@ -48,6 +48,7 @@
     { k: "ns", at: "nsAt", src: "Nova Scotia Parks", list: "Nova Scotia Parks advisories", url: "https://parks.novascotia.ca/advisories" }];
   // Grouped by park; one with no spot on the map, or no one park ("wide": Kananaskis Country), has no pin.
   const provParks = () => PROV.flatMap((P) => { const m = new Map(); ((data && data[P.k]) || []).forEach((a) => { if (!a.c || a.wide) return; if (!m.has(a.park)) m.set(a.park, { P, park: a.park, c: a.c, list: [] }); m.get(a.park).list.push(a); }); return [...m.values()]; });
+  const inKananaskis = (ll) => ll[0] > 50.05 && ll[0] < 51.4 && ll[1] > -115.8 && ll[1] < -114.2;
   const provShut = (a) => (!!a.closed || !!(a.shut && a.shut.length)) && !(a.date && Date.parse(a.date + "T00:00:00") > Date.now());   // one that starts later isn't closed yet
   // By calendar day (MTB bug hunt L4): a notice from 11 PM yesterday reads "yesterday" the next morning. A bare date
   // (BC Parks, Parks Canada) is that local day, not UTC midnight (yesterday evening in Canada).
@@ -214,11 +215,15 @@
       // past the usual reach, only a notice that gives the trail's whole name
       if (km <= NAMED_KM ? r || near : r && r.whole) bc.push({ a, r, shut: bcShut(a, r), near });
     });
-    // An Alberta advisory about a trail the Kananaskis report already gives as not open is left out: the same closure twice.
-    const ap = apRow(name, ll), told = !!ap && stClass(ap.row.st) !== "ok";
-    const on = PROV.flatMap((P) => (data[P.k] || []).filter((a) => a.c && kmTo(a.c, ll) <= NAMED_KM && !(a.rep && told)).map((a) => {
-      const r = has(a) ? named(name, txt(a)) : null, is = (n) => nameKey(n) === nameKey(name), tr = provShut(a) && ((!!a.closed && !a.part && (a.tr || []).some(is)) || (a.shut || []).some(is));
-      return { P, a, r: r || (tr ? { whole: true } : null), shut: tr || (!!r && provShut(a) && r.shut), near: !a.wide && kmTo(a.c, ll) <= 8 }; }).filter((x) => x.r || x.near));
+    // An Alberta advisory about a trail the Kananaskis report already gives as closed is left out, and a warning about one
+    // it gives a warning for: the same closure twice.
+    const ap = apRow(name, ll), st = ap ? stClass(ap.row.st) : "ok", isIt = (n) => nameKey(n) === nameKey(name);
+    const told = (a) => !!a.rep && !a.whole && st !== "ok" && (st === "bad" || !provShut(a)) && ((a.tr || []).some(isIt) || !!(named(name, a.title) || {}).whole);
+    const reach = (a) => (a.wide ? inKananaskis(ll) : kmTo(a.c, ll) <= NAMED_KM);
+    const on = PROV.flatMap((P) => (data[P.k] || []).filter((a) => a.c && reach(a) && !told(a)).map((a) => {
+      const r = has(a) ? named(name, txt(a)) : null, partly = !!a.part || (!a.closed && P.k !== "on"), now = provShut(a);
+      const tr = now && ((!!a.closed && !partly && (a.tr || []).some(isIt)) || (a.shut || []).some(isIt));   // a closed stretch doesn't close the trail
+      return { P, a, r: r || (tr ? { whole: true } : null), shut: tr || (!!r && now && !partly && r.shut), near: !a.wide && kmTo(a.c, ll) <= 8, whole: !!a.whole && now && kmTo(a.c, ll) <= 3 }; }).filter((x) => x.r || x.near));
     if (noticeMemo.size > 4000) noticeMemo.clear();
     const out = { bc, on };
     noticeMemo.set(k, out);
@@ -286,12 +291,12 @@
       PROV.forEach((P) => {
         const on = all.filter((x) => x.P === P);
         if (!on.length) return;
-        const shut = on.filter((x) => x.shut), rest = on.filter((x) => !x.shut).sort((x, y) => !!y.r - !!x.r), at = readAt(P.at);
+        const shut = on.filter((x) => x.shut), rest = on.filter((x) => !x.shut).sort((x, y) => !!y.r - !!x.r || y.whole - x.whole), at = readAt(P.at);   // whole: a closed park whose middle is within 3 km
         const many = new Set(on.map((x) => x.a.park)).size > 1, where = (a) => (many && !a.title.includes(a.park) ? ` (${esc(a.park)})` : "");
         const onLi = ({ a }, full) => `<li>${esc(a.title)}${where(a)}${a.date ? ` <span class="muted">${esc(day(a.date))}</span>` : ""}${a.desc ? `<br><span class="muted">${esc(full ? a.desc : a.desc.slice(0, 200))}</span>` : ""}</li>`;
         const src = `<p class="src"><a href="${esc(on.length === 1 ? on[0].a.url : P.url)}" target="_blank" rel="noopener">${P.list}</a>${at ? `<span>, checked ${esc(at)}</span>` : ""}</p>`;
         if (shut.length) parts.push({ lead: true, cls: "bad", html: `<h4>${P.src} lists this trail as closed</h4><ul>${shut.map((x) => onLi(x, true)).join("")}</ul>${src}` });
-        if (rest.length) parts.push({ lead: rest.some((x) => x.r && x.r.whole), cls: "warn", html: `<h4>${P.list}${many ? "" : `: ${esc(rest[0].a.park)}`}</h4><ul>${rest.slice(0, 5).map((x) => onLi(x)).join("")}</ul>${src}` });
+        if (rest.length) parts.push({ lead: rest.some((x) => (x.r && x.r.whole) || x.whole), cls: "warn", html: `<h4>${P.list}${many ? "" : `: ${esc(rest[0].a.park)}`}</h4><ul>${rest.slice(0, 5).map((x) => onLi(x)).join("")}</ul>${src}` });
       });
     }
     const el = box();
@@ -338,7 +343,11 @@
     const forRide = (a) => /trail|bridge|wildlife|hazard|flood|wildfire|closure|access/i.test(a.type) || trailShut(a) || (shutSays(a) && /\b(trails?|bridges?|roads?|access|park (is |are |remains? |will be |will remain |has been )?((temporarily|currently|now|fully|still|partially|partly) )?closed|park closures?|closures? of the park)\b/i.test(a.title || ""));
     (data.bc || []).forEach((a) => { if (a.parks.some((p) => kmTo(p.c, c) <= km) && forRide(a) && !general(a)) out.push({ bad: shutSays(a), text: `${a.title} (${a.parks[0].name})`, url: a.parks[0].url, src: "BC Parks", t: t0(a.date), date: day(a.date), at: readAt("bcAt") }); });
     pcPins().forEach(([park, p]) => { if (kmTo(p, c) <= km + 15) (data.pc || []).filter((b) => b.park === park && /closure|closed|warning/i.test(b.title)).forEach((b) => out.push({ text: b.title, url: b.url, src: "Parks Canada", t: t0(b.date), date: day(b.date), at: readAt("pcAt") })); });
-    provParks().forEach(({ P, park, c: pc, list }) => { if (kmTo(pc, c) <= km + 8) list.forEach((a) => { if (!a.rep) out.push({ bad: provShut(a), text: a.whole ? a.title : `${a.title} (${park})`, url: a.url, src: P.src, t: t0(a.date) || Date.parse(data[P.at] || data.builtAt) || 0, date: day(a.date), at: readAt(P.at) }); }); });
+    // Alberta's advisory about a trail the Kananaskis report has as closed is left out: listed above, or not a bike trail. One for
+    // Kananaskis Country (no one park) goes by the report area that lists its trail.
+    const listed = new Set((data.ab || []).filter((x) => x.c && kmTo(x.c, c) <= km + 8).flatMap((x) => (x.trails || []).filter((r) => /closed/i.test(r.st || "")).map((r) => nameKey(r.n)))), said = (a) => a.rep && (a.tr || []).length && a.tr.every((n) => listed.has(nameKey(n)));
+    (data.aa || []).filter((a) => a.wide && !said(a) && (data.ab || []).some((x) => x.c && kmTo(x.c, c) <= km + 8 && (x.trails || []).some((r) => (a.tr || []).some((n) => nameKey(n) === nameKey(r.n))))).forEach((a) => out.push({ bad: provShut(a), text: a.title, url: a.url, src: "Alberta Parks", t: t0(a.date), date: day(a.date), at: readAt("aaAt") }));
+    provParks().forEach(({ P, park, c: pc, list }) => { if (kmTo(pc, c) <= km + 8) list.forEach((a) => { if (!said(a)) out.push({ bad: provShut(a), text: a.whole ? a.title : `${a.title} (${park})`, url: a.url, src: P.src, t: t0(a.date) || Date.parse(data[P.at] || data.builtAt) || 0, date: day(a.date), at: readAt(P.at) }); }); });
     return out.sort((x, y) => y.t - x.t);
   }
 
