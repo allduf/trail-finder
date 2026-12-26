@@ -1586,8 +1586,9 @@ dialog.plan-ask input { display: block; width: 100%; box-sizing: border-box; fon
 dialog.plan-ask .plan-btns button { min-height: 44px; margin: 0; }
 dialog.plan-ask .pa-bad { background: #c0392b; border-color: transparent; color: #fff; }
 body.sport-alt #planBtn { display: none; }
-/* The map's Plan button (index.html): every sport with a planner, not while planning or recording. */
-html body:is(.sport-hunt, .sport-fish, .hk-planning, .mt-planning) .map-tools #planMapBtn, html body .app:is(.riding, .planning) .map-tools #planMapBtn, html body .mapwrap:has(.sk-planning) .map-tools #planMapBtn { display: none; }
+/* The map's Plan button (index.html): every sport with a planner, not while planning, recording or placing a saved point. */
+html body:is(.sport-hunt, .sport-fish, .hk-planning, .mt-planning, .sp-picking) .map-tools #planMapBtn, html body .app:is(.riding, .planning) .map-tools #planMapBtn { display: none; }
+html body .mapwrap:has(.sk-planning) .map-tools #planMapBtn { display: none; }   /* on its own: an older browser without :has() drops the whole rule it's in */
 #planMapBtn { font-weight: 700; }
 #planMapBtn .pm-i, #planMapBtn .pm-s { display: none; }
 `;

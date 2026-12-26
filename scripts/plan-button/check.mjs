@@ -75,7 +75,29 @@ export async function planButtonCheck({ phone, step, SITE, wait, SPORTS, DESK, P
           if (now.length !== 1 || Math.abs(now[0][0] - 50.09) > 0.001) throw new Error(`the tour has ${now.length} points, not just the spot tapped`);
           const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("tf:skiTours"))[0].pts.length);
           if (kept !== 2) throw new Error("the tour kept before was changed");
-          await page.evaluate(() => { document.querySelector(".sk-planbar [data-p=done]").click(); });
+          // Undo to nothing, once more: the tour kept before must not come back to be changed.
+          await page.evaluate(() => { for (let i = 0; i < 3; i++) document.querySelector(".sk-planbar [data-p=undo]").click(); });
+          if ((await pts()).length) throw new Error("Undo in a new tour brought back the tour kept before");
+          await page.evaluate(() => document.querySelector(".sk-planbar [data-p=done]").click());
+        }, 200);
+        await step(p, "planbutton", `${desk ? "Computer: " : ""}Plan on the map starts a new tour, with nothing open over the map`, async () => {
+          await page.evaluate((k) => window.tfSki.trip.planSet(k), KEPT);   // a tour just made, still showing
+          await wait(2500);
+          const kept = () => page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem("tf:skiTours")).map((t) => t.pts.length)));
+          const was = await kept();
+          await page.evaluate(() => { document.getElementById("sportMapBtn").click(); document.getElementById("planMapBtn").click(); });
+          await wait(500);
+          if (!(await page.evaluate(() => document.getElementById("sportMenu").hidden))) throw new Error("the Sport menu stays open over the map while planning");
+          if ((await pts()).length) throw new Error("the tour made before is still being drawn");
+          await page.evaluate(() => { window.tfLeaflet.fire("click", { latlng: window.L.latLng(50.09, -122.99) }); });
+          await page.evaluate(() => document.querySelector(".sk-planbar [data-p=done]").click());
+          await wait(300);
+          if ((await kept()) !== was) throw new Error(`the saved tours changed: ${was} points, now ${await kept()}`);
+          // That lone point doesn't start the next tour either.
+          await page.evaluate(() => document.getElementById("planMapBtn").click());
+          await wait(300);
+          if ((await pts()).length) throw new Error("a point left over from before starts the new tour");
+          await page.evaluate(() => document.querySelector(".sk-planbar [data-p=done]").click());
         }, 200);
       }
     } finally { await p.ctx.close(); }

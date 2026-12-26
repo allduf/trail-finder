@@ -4017,19 +4017,24 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     window.tfToast && window.tfToast("New tour: tap the map where you start.");
   }
   // The map's Plan button and This spot's "Plan a tour from here": a tour kept from before (saved) isn't carried on with,
-  // or the first tap would go on from its end, maybe far away; it stays in Saved tours. One not saved is never dropped.
+  // or the first tap would go on from its end, maybe far away; it stays in Saved tours. A lone point left over goes too.
+  // One not saved is never dropped. Nothing is left to Undo: Undo would bring the kept tour back, and the next taps
+  // would change it (code review 2026-12-26).
   function putAway() {
-    if (plan.on || plan.pts.length < 2 || !tourSame(tourOf())) return;
-    snap();
+    if (plan.on || !plan.pts.length || (plan.pts.length > 1 && !tourSame(tourOf()))) return;
+    plan.offer = null; plan.hist.length = histTour.length = 0;
     plan.pts = []; plan.fail = ""; plan.safe = false; store.set("skiSafe", false);
     setTour(null);
     planChanged();
   }
-  // Plan on the map (index.html): a line picked on the map goes in first, a tour showing on the map is edited, else a new one.
+  // Plan on the map (index.html): a new tour, with the line picked on the map in it first. ✎ Edit my tour (Ski page) and
+  // Saved tours change one made before.
   function planNow() {
     riskThen(() => {
       if (plan.on) return;
-      if (!plan.show) putAway();
+      const had = plan.show && plan.pts.length > 1;
+      putAway();
+      if (had && !plan.pts.length && window.tfToast) window.tfToast("New tour. Your last one is in Saved tours.");
       if (!planFromSelected()) setPlanning(true);
     });
   }

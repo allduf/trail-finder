@@ -7718,11 +7718,12 @@ out body;`;
     hike: () => !!window.tfHike && (window.tfHike.hub("plan"), true),
     moto: () => !!window.tfMoto && (window.tfMoto.hub("plan"), true),
   };
-  if (planBtn) planBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
+  if (planBtn) planBtn.addEventListener("click", () => {
     const sp = sportOf(), open = planOpen[sp];
     if (!open || open() || !window.tfLoadSport) return;
-    window.tfLoadSport(sp).then(() => { if (sportOf() === sp) open(); }).catch(() => {});   // unless another sport was picked meanwhile
+    const say = (t) => window.tfToast && window.tfToast(t);
+    say("Opening the planner…");
+    window.tfLoadSport(sp).then(() => sportOf() !== sp || open(), () => false).then((ok) => { if (!ok) say("Couldn't open the planner. Check your connection."); });   // another sport picked meanwhile: nothing
   });
   // Share or Don't share picked in usage.js's own question while More (or the computer's Menu) is open: show it there too.
   document.addEventListener("tf:usage", () => { if (!window.tfUsage) return; document.querySelectorAll("[data-usage-nc]").forEach((n) => n.remove()); document.querySelectorAll("[data-usage]").forEach((b) => b.setAttribute("aria-pressed", String(window.tfUsage.on() === (b.dataset.usage === "true")))); });
