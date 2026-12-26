@@ -11992,6 +11992,9 @@ for (const dev of DEVICES) {
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 6", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // The Plan button on the map (alex 2026-12-25, a friend couldn't find how to draw a ski route): scripts/plan-button/check.mjs.
+    await import("./plan-button/check.mjs").then((m) => m.planButtonCheck({ phone, step, SITE, wait, SPORTS, DESK, PART }))
+      .catch((e) => results.push({ sport: "planbutton", step: "Plan on the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Hiking bug hunt, Fable pass (2026-12-25): its steps live in scripts/hikehunt7/check.mjs.
     await import("./hikehunt7/check.mjs").then((m) => m.hikeHunt7Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hikehunt7", step: "Hiking bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));

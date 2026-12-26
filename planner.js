@@ -1585,9 +1585,12 @@ dialog.plan-ask h2 { margin: 0 0 10px; font-size: 1.05rem; overflow-wrap: anywhe
 dialog.plan-ask input { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 10px 12px; margin: 0 0 4px; border: 1px solid var(--line, #d6dad3); border-radius: 9px; background: var(--bg, #f4f5f0); color: inherit; }
 dialog.plan-ask .plan-btns button { min-height: 44px; margin: 0; }
 dialog.plan-ask .pa-bad { background: #c0392b; border-color: transparent; color: #fff; }
-body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .app.planning #planMapBtn { display: none; }
+body.sport-alt #planBtn { display: none; }
+/* The map's Plan button (index.html): every sport with a planner, not while planning, recording or placing a saved point. */
+html body:is(.sport-hunt, .sport-fish, .hk-planning, .mt-planning, .sp-picking) .map-tools #planMapBtn, html body .app:is(.riding, .planning) .map-tools #planMapBtn { display: none; }
+html body .mapwrap:has(.sk-planning) .map-tools #planMapBtn { display: none; }   /* on its own: an older browser without :has() drops the whole rule it's in */
 #planMapBtn { font-weight: 700; }
-@media (max-width: 760px) { #planMapBtn { display: none; } }
+#planMapBtn .pm-i, #planMapBtn .pm-s { display: none; }
 `;
   document.head.appendChild(css);
   const bar = document.createElement("div");
@@ -1968,7 +1971,6 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
   if (tools) tools.prepend(btn);
   btn.addEventListener("click", () => { setPlanning(!planning); if ($("layersMenu") && !$("layersMenu").hidden) $("layersBtn").click(); });
 
-  if ($("planMapBtn")) $("planMapBtn").addEventListener("click", () => setPlanning(true));   // on the map, under ▶ Ride (desktop)
 
   window.tfPlan = { open: () => setPlanning(true), planning: () => planning, saved: () => { setPlanning(true); showSaved(true); },
     square: (sq) => fetchSquare(sq),   // the phone test's check of the OpenStreetMap road fallback
