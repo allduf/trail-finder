@@ -1435,7 +1435,13 @@ body.sport-alt #rideMapBtn { display: none !important; }
 @media (max-width: 760px) {
   body .map-tools, html body.sport-hunt .map-tools { gap: 8px; padding-right: 12px; overflow: visible; }
   body .map-tools #satBtn, body .map-tools #spAdd, body .map-tools #compassBtn { display: none; }
-  body .map-tools #sportMapBtn, body .map-tools #layersBtn, html body.sport-alt .map-tools #layersBtn, body .map-tools #btn3d, body .map-tools #locate {
+  /* Plan, beside 3D: the sport's own route planner in one tap (alex 2026-12-25, a friend couldn't find how to place the
+     points of a ski route). planner.js hides it in sports with no planner, while planning and while recording. */
+  body .map-tools #planMapBtn { order: 1; }
+  body .map-tools #planMapBtn .pm-i, body .map-tools #planMapBtn .pm-s { display: block; }
+  body .map-tools #planMapBtn .pm-l { display: none; }
+  body .map-tools #planMapBtn .pm-s { font-size: .68rem; font-weight: 700; letter-spacing: .01em; line-height: 1.1; }
+  body .map-tools #sportMapBtn, body .map-tools #layersBtn, html body.sport-alt .map-tools #layersBtn, body .map-tools #btn3d, body .map-tools #planMapBtn, body .map-tools #locate {
     position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     width: 58px; min-width: 58px; height: 52px; min-height: 52px; padding: 4px 2px; border-radius: 14px; font-size: 0; line-height: 1;
   }
@@ -1541,7 +1547,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
       </div>
       <button id="locate" type="button" aria-label="My location">◎ My location</button>
       <button id="navRideBtn" type="button" title="Ride with the map: it follows you, shows the trail you're on and the next junction, and records the ride">▶ Ride</button>
-      <button id="planMapBtn" type="button" title="Plan a route: tap points on the map, or pick the trails you want and the app builds the ride">✎ Plan a route</button>
+      <button id="planMapBtn" type="button" title="Plan a route"><svg class="pm-i" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 18h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="19" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="pm-s">Plan</span><span class="pm-l">✎ Plan a route</span></button>
       <button id="fullBtn" type="button" aria-pressed="false" title="Hide the search panel so the map fills the screen">⤢ Full map</button>
       <button id="btn3d" type="button" aria-pressed="false" title="Show the mountains in 3D">⛰ 3D</button>
       <button id="satBtn" type="button" aria-pressed="false" title="Aerial and satellite photos, as sharp as they come for each area">🛰 Satellite</button>
@@ -7700,6 +7706,24 @@ out body;`;
     quick(b.dataset.q);
   });
   hubEl.addEventListener("click", (e) => hubClick(e, hubEl));
+  // Plan on the map (beside 3D on phones, in the map's tools on computers): the sport's own planner, in one tap, in each
+  // sport that has one (alex 2026-12-26). A sport's files still loading: it opens as soon as they are in.
+  const PLAN_WORD = { mtb: "Plan a route", ski: "Plan a tour", hike: "Plan a hike", moto: "Plan a route" };
+  const planBtn = $("planMapBtn");
+  const planWord = () => { const w = PLAN_WORD[sportOf()]; if (!planBtn || !w || planBtn.dataset.w === w) return; planBtn.dataset.w = w; planBtn.title = w; planBtn.setAttribute("aria-label", w); planBtn.querySelector(".pm-l").textContent = "✎ " + w; };
+  planWord(); window.addEventListener("tf:sport", planWord);
+  const planOpen = {   // each opens its planner and says so; false: that sport's files aren't in yet
+    mtb: () => !!window.tfPlan && (window.tfPlan.open(), true),
+    ski: () => !!(window.tfSki && window.tfSki.planNow) && (window.tfSki.planNow(), true),
+    hike: () => !!window.tfHike && (window.tfHike.hub("plan"), true),
+    moto: () => !!window.tfMoto && (window.tfMoto.hub("plan"), true),
+  };
+  if (planBtn) planBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const sp = sportOf(), open = planOpen[sp];
+    if (!open || open() || !window.tfLoadSport) return;
+    window.tfLoadSport(sp).then(() => { if (sportOf() === sp) open(); }).catch(() => {});   // unless another sport was picked meanwhile
+  });
   // Share or Don't share picked in usage.js's own question while More (or the computer's Menu) is open: show it there too.
   document.addEventListener("tf:usage", () => { if (!window.tfUsage) return; document.querySelectorAll("[data-usage-nc]").forEach((n) => n.remove()); document.querySelectorAll("[data-usage]").forEach((b) => b.setAttribute("aria-pressed", String(window.tfUsage.on() === (b.dataset.usage === "true")))); });
   // The buttons of a hub page: the phone's sheet (#hub) or the computer's ☰ Menu (#deskMenu)
