@@ -83,6 +83,11 @@
   const layer = L.layerGroup();
   const styleNow = () => style || (H.planNow ? H.planNow().style : "mix") || "mix";
 
+  // The loops' lines and pins leave the map with Moto and come back with it (ADV bug hunt V10, 2026-12-25: they stayed on the
+  // Skiing and MTB maps; a search that ended in another sport drew them, and moved the map, there).
+  const onMoto = () => document.body.classList.contains("sport-moto");
+  window.addEventListener("tf:sport", () => { if (!onMoto()) layer.remove(); else if (loops.length) layer.addTo(map); });
+
   // ---------- the card ----------
   function open(o = {}) {
     if (H.toPanel) H.toPanel();
@@ -402,7 +407,7 @@
     loopSt = st;
     loops.forEach((x, i) => (x.col = COLS[i]));
     msg = ""; draw(); render();
-    map.fitBounds(L.latLngBounds(loops.flatMap((x) => x.r.line)).pad(0.1));
+    if (onMoto()) map.fitBounds(L.latLngBounds(loops.flatMap((x) => x.r.line)).pad(0.1));
     // The heights for each, one at a time (the public route server): surfaces and closures were checked above.
     for (const x of loops) {
       try { const h = await H.heightsOf(x.r.line, x.r.km); x.high = h.length ? h.reduce((a, b) => (b.m > a.m ? b : a)) : null; x.heights = h; } catch { x.high = null; }
@@ -466,7 +471,7 @@
         layer.addLayer(m.bindTooltip(esc(s.n)));
       });
     });
-    layer.addTo(map);
+    if (onMoto()) layer.addTo(map);
   }
 
   // ---------- the results ----------
@@ -535,8 +540,8 @@
     const stops = x.stops.map((s) => ({ name: s.n, kind: (KIND[s.k] || KIND.view).n, ll: s.ll, src: s.road ? s.road.src : "", from: fromOf(s) }));
     seq++; busy = 0; layer.remove(); layer.clearLayers();
     const el = $("mtDay"); if (el) el.hidden = true;
-    H.planAsk({ pts, loop: true, style: styleNow(), stops, title: names.length ? `Via ${names.join(" and ")}` : "Day ride" });
+    H.planAsk({ pts, loop: true, style: loopSt || styleNow(), stops, title: names.length ? `Via ${names.join(" and ")}` : "Day ride" });
   }
 
-  window.tfMotoDay = { open, close, startHits };   // startHits: the phone test
+  window.tfMotoDay = { open, close, startHits, drawTest: (l) => { loops = l; draw(); } };   // startHits, drawTest: the phone test
 })();

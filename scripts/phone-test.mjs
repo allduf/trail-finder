@@ -11972,6 +11972,9 @@ for (const dev of DEVICES) {
     // Hiking bug hunt, Fable pass (2026-12-25): its steps live in scripts/hikehunt7/check.mjs.
     await import("./hikehunt7/check.mjs").then((m) => m.hikeHunt7Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hikehunt7", step: "Hiking bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Adventure moto bug hunt, pass 5 (2026-12-25): its steps live in scripts/adv5/check.mjs.
+    await import("./adv5/check.mjs").then((m) => m.adv5Check({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "advhunt5", step: "Adventure moto bug hunt 5", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Feature review of the shared features (2026-12-25): its steps live in scripts/review1225/check.mjs.
     await import("./review1225/check.mjs").then((m) => m.review1225Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "review", step: "Feature review", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
