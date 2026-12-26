@@ -9,11 +9,15 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
+import com.getcapacitor.JSObject;
 import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.maplibre.android.geometry.LatLng;
 import org.maplibre.android.maps.MapLibreMap;
@@ -25,8 +29,10 @@ import org.maplibre.android.maps.UiSettings;
 // ground under them. Slide the fingers to measure something else; the map stays still meanwhile. Lift a finger and the
 // result stays a moment, then fades. The web map does the same (finger-measure.js).
 // Page -> here (key "fingers"): { "line": the page's words for "straight line" }. Nothing is drawn until two fingers are
-// held, nothing is sent back, and nothing changes the map's own data. The map keeps getting every touch (its gestures
-// are only switched off while measuring).
+// held, and nothing changes the map's own data. The map keeps getting every touch (its gestures are only switched off
+// while measuring).
+// The height difference under it (alex 2026-12-25): while measuring, "fingersAt" { n, a, b } gives the page the two spots
+// (at most 5 times a second), and it answers under the same key with { n, rise }: the words to show, or "" for none.
 final class NativeFingers implements NativeLayer, TrailMapScreen.TouchWatcher {
     // It showed while moving the map (alex 2026-11-22: "it appears when I don't really want to see it"): both fingers
     // must come down together (a second finger added to a pan never counts) and stay still for 1 s (alex: "hold still for 1sec").
@@ -35,6 +41,10 @@ final class NativeFingers implements NativeLayer, TrailMapScreen.TouchWatcher {
     private TrailMapScreen screen;
     private Drawing drawing;
     private String line = "straight line";
+    private int asked = 0, wanted = 1;   // the last question sent; answers from this one on are shown
+    private long askedAt = 0, waitingAt = 0;   // last asked; waiting for an answer since
+    private LatLng askA, askB;
+    private final Runnable ask = this::askPage;
     private final Handler main = new Handler(Looper.getMainLooper());
     private PointF a0, b0;                       // where the two fingers came down
     private boolean measuring = false;
@@ -58,8 +68,14 @@ final class NativeFingers implements NativeLayer, TrailMapScreen.TouchWatcher {
     @Override
     public void setData(String json, Style style) {
         try {
-            String w = new JSONObject(json).optString("line", "");
+            JSONObject o = new JSONObject(json);
+            String w = o.optString("line", "");
             if (!w.isEmpty()) line = w;
+            if (o.has("rise") && o.optInt("n", -1) >= wanted && drawing != null) {
+                wanted = o.optInt("n") + 1;   // held fingers tremble, so a newer question is often out: still a good answer, never an older one after it
+                waitingAt = SystemClock.uptimeMillis();
+                drawing.rise(o.optString("rise", ""));
+            }
         } catch (Exception ignored) {}
     }
 
@@ -95,6 +111,9 @@ final class NativeFingers implements NativeLayer, TrailMapScreen.TouchWatcher {
         MapLibreMap m = screen == null ? null : screen.mapLibre();
         if (m == null || last == null || last.getPointerCount() < 2 || screen.isLeft()) return;
         measuring = true;
+        askedAt = 0;
+        wanted = asked + 1;
+        drawing.rise("");
         main.removeCallbacks(fade);
         UiSettings u = m.getUiSettings();
         held = new boolean[] { u.isZoomGesturesEnabled(), u.isRotateGesturesEnabled(), u.isTiltGesturesEnabled(), u.isScrollGesturesEnabled() };
@@ -127,8 +146,30 @@ final class NativeFingers implements NativeLayer, TrailMapScreen.TouchWatcher {
         // A finger on the sky (far tilted views) has no ground under it: the line shows, with no distance. Only a spot
         // that lands back under the finger counts as ground.
         String text = null;
-        if (onGround(m, a, ca) && onGround(m, b, cb)) text = format(ca.distanceTo(cb)) + " " + line;
+        main.removeCallbacks(ask);
+        if (onGround(m, a, ca) && onGround(m, b, cb)) {
+            text = format(ca.distanceTo(cb)) + " " + line;
+            // Asks the page for the height difference: right away, or 0.2 s after the last time.
+            askA = ca; askB = cb;
+            main.postDelayed(ask, Math.max(0, 200 - (SystemClock.uptimeMillis() - askedAt)));
+        } else wanted = asked + 1;
+        // The last height stays while the fingers slide, but not beside a new distance when no answer has come for 0.6 s.
+        if (asked >= wanted && SystemClock.uptimeMillis() - waitingAt > 600) drawing.rise("");
         drawing.show(a, b, text);
+    }
+
+    private void askPage() {
+        if (screen == null || screen.isLeft()) return;
+        askedAt = SystemClock.uptimeMillis();
+        if (asked < wanted) waitingAt = askedAt;
+        asked++;
+        try {
+            JSObject d = new JSObject();
+            d.put("n", asked);
+            d.put("a", new JSONArray().put(askA.getLatitude()).put(askA.getLongitude()));
+            d.put("b", new JSONArray().put(askB.getLatitude()).put(askB.getLongitude()));
+            screen.send("fingersAt", d);
+        } catch (JSONException ignored) {}
     }
 
     private boolean onGround(MapLibreMap m, PointF p, LatLng c) {
@@ -151,7 +192,7 @@ final class NativeFingers implements NativeLayer, TrailMapScreen.TouchWatcher {
         private final Paint casing = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint pill = new Paint(Paint.ANTI_ALIAS_FLAG), ink = new Paint(Paint.ANTI_ALIAS_FLAG);
         private PointF a, b;
-        private String text;
+        private String text, rise = "";
         private final float d;
 
         Drawing(Context c) {
@@ -168,6 +209,8 @@ final class NativeFingers implements NativeLayer, TrailMapScreen.TouchWatcher {
 
         void show(PointF a, PointF b, String text) { this.a = a; this.b = b; this.text = text; invalidate(); }
 
+        void rise(String r) { if (!r.equals(rise)) { rise = r; invalidate(); } }
+
         @Override
         protected void onDraw(Canvas c) {
             if (a == null || b == null) return;
@@ -179,12 +222,15 @@ final class NativeFingers implements NativeLayer, TrailMapScreen.TouchWatcher {
                 c.drawCircle(b.x, b.y, p == casing ? 6.5f * d : 5 * d, dot);
             }
             if (text == null) return;
-            float w = ink.measureText(text) + 24 * d, h = 28 * d;
+            boolean two = !rise.isEmpty();
+            float w = Math.max(ink.measureText(text), two ? ink.measureText(rise) : 0) + 24 * d, h = (two ? 46 : 28) * d;
             float mx = (a.x + b.x) / 2, my = Math.min(a.y, b.y) - 70 * d;   // above the fingers, so they don't hide it
             float x = Math.min(Math.max(8 * d, mx - w / 2), getWidth() - w - 8 * d), y = Math.min(Math.max(8 * d, my), getHeight() - h - 8 * d);
             c.drawRoundRect(new RectF(x, y, x + w, y + h), 14 * d, 14 * d, pill);
             Paint.FontMetrics fm = ink.getFontMetrics();
-            c.drawText(text, x + w / 2, y + h / 2 - (fm.ascent + fm.descent) / 2, ink);
+            float mid = -(fm.ascent + fm.descent) / 2;
+            c.drawText(text, x + w / 2, y + 14 * d + mid, ink);
+            if (two) c.drawText(rise, x + w / 2, y + 32 * d + mid, ink);
         }
     }
 }
