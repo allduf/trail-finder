@@ -108,7 +108,12 @@ const front = () => /mResumedActivity|topResumedActivity/.test(adb("shell dumpsy
   for (let i = 0; i < 20 && !front(); i++) await sleep(500);
   ok(front(), "…and Back comes back to the app");
 
-  // Record a ride
+  // Record a ride. First the page's own look at start-up must be over: with no ride of its own it stops one the app's GPS
+  // still records (navigate.js offerResume, tfGps.release), and on a slow simulator that came late enough to stop this
+  // test's ride (0 fixes, PRs 1508 and 1510, 2026-12-26). The ride is started here behind the page's back, so it can't know.
+  for (let i = 0; i < 60 && !(await js("!!(window.tfRide && window.tfGps)").catch(() => false)); i++) await sleep(500);
+  await js("tfGps.release()").catch(() => {});
+  await sleep(3000);
   const st = await native("start");
   ok(st.running === true, "ride recording starts");
   await native("activity", { action: "start", sport: "mtb", title: "Riding", start: Date.now(), km: 0, climb: 0, line: "Test trail" });

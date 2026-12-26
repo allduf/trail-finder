@@ -6061,6 +6061,10 @@ async function groundSoonCheck() {
   if (!(wait[0] <= 0.6) || !(wait[1] <= 0.6)) problems.push(`the map opening from above holds out for nearly all of its pictures for ${wait.join(" s (iPhone) and ")} s (Android): 0.6 s at most`);
   const enter = ((await readFile(join(root, "native-map.js"), "utf8")).match(/function enterUnder\(\)[\s\S]*?function b3Label/) || [""])[0];
   if (!/setTimeout\(sendGrid, \d\d\)/.test(enter) || !/tfUnderAt = /.test(enter) || /sendGrid\(\)/.test(enter)) problems.push("the page looks over the whole screen again before the phone's map shows, or never, or no longer says when it covers the page's own (native-map.js enterUnder)");
+  // The two-finger measure's height difference (alex 2026-12-25): held fingers tremble and ask again every 0.2 s, so an answer
+  // that takes longer than that must still show, not only the very last question's.
+  for (const [os, f, late] of [["iPhone", await at(I, "NativeFingers.swift"), /n >= wanted/], ["Android", await at(A, "NativeFingers.java"), /"n", -1\) >= wanted/]])
+    if (!/"fingersAt"/.test(f) || !late.test(f)) problems.push(`${os}: the two-finger measure doesn't show the height difference (NativeFingers)`);
   const far = (name, src, layers, close) => {
     const z = +((src.match(/"?far"?\]?[:,]? ?=? ?(?:\[|(?:BaseStyles\.)?o\()"type"[:,] "raster"[^\n]*?"maxzoom"[:,] (\d+)/) || [])[1] || NaN);
     if (!(z <= 9)) problems.push(`${name}: no far-out photos under the close ones, or too many of them (zoom ${z || "none"}, 9 at most)`);
