@@ -4694,8 +4694,7 @@ out body;`;
     }
     if (box()) { setGoLink(t); renderAccess(t); }
   }
-  // "Go to trail": Google Maps directions to the top of the trail (the higher of its two ends). With no
-  // starting point given, Google Maps starts from where you are, and on a phone it opens ready to navigate.
+  // "Go to trail": directions (go-there.js) from where you are to the top of the trail (the higher of its two ends).
   function setGoLink(t) {
     const a = $("goBtn"), note = $("goNote");
     if (!a) return;
@@ -4706,8 +4705,8 @@ out body;`;
     const top = !known ? t.geom[0] : (last.e > first.e) !== up ? t.geom[t.geom.length - 1] : t.geom[0];
     a.href = `https://www.google.com/maps/dir/?api=1&destination=${top[0].toFixed(5)},${top[1].toFixed(5)}`;
     a.removeAttribute("aria-disabled");
-    note.textContent = known ? (up ? `Route from where you are to the bottom of the trail (${Math.round(Math.min(first.e, last.e))} m), in Google Maps.`
-      : `Route from where you are to the top of the trail (${Math.round(Math.max(first.e, last.e))} m), in Google Maps.`)
+    note.textContent = known ? (up ? `Route from where you are to the bottom of the trail (${Math.round(Math.min(first.e, last.e))} m).`
+      : `Route from where you are to the top of the trail (${Math.round(Math.max(first.e, last.e))} m).`)
       : "Couldn't check which end is higher, so the route goes to where the trail starts on the map.";
   }
   // ---------- weather and Loam moisture index (Open-Meteo forecast, free, no key) ----------
@@ -7487,7 +7486,11 @@ out body;`;
       if (bk && tripSeen !== bk) { tripSeen = bk; new MutationObserver(() => { if (navTop() === "trip") $("navTitle").textContent = tripTitle(); }).observe(bk, { childList: true }); }
     } else if (navTop() === "trip") navBack();
   };
+  // Directions (go-there.js) lies over everything: going back closes it first, and what was under it stays.
+  const goOpen = () => !!(window.tfGo && window.tfGo.isOpen && window.tfGo.isOpen());
+  window.tfNavSync = () => syncHistory();
   function navBack() {
+    if (goOpen()) { window.tfGo.close(); return; }
     if (!$("about").hidden) { $("about").hidden = true; return; }
     if (!$("layersMenu").hidden && $("layersBtn").getAttribute("aria-expanded") === "true") { $("layersBtn").click(); return; }
     if (panelEl.classList.contains("detail-open")) { closeDetail(); syncHistory(); return; }
@@ -7500,7 +7503,7 @@ out body;`;
     navStack.pop();
     showNav(navStack.length ? "keep" : "peek");
   }
-  const canGoBack = () => phoneMQ.matches && (!$("about").hidden || panelEl.classList.contains("detail-open") || navStack.length > 0);
+  const canGoBack = () => phoneMQ.matches && (goOpen() || !$("about").hidden || panelEl.classList.contains("detail-open") || navStack.length > 0);
   // The browser's back (swipe from the edge, Android's back button) steps back inside the app: one history
   // entry stands for "there's something to go back from", and is taken off again when there isn't.
   let histHeld = false, skipPop = 0;
@@ -7523,7 +7526,7 @@ out body;`;
   $("navBack").addEventListener("click", (e) => { e.stopPropagation(); navBack(); });   // not the sheet's "grow when tapped"
   // The iPhone app's swipe back from the left edge (native.js) does what ← Back does here, and slides the sheet with the
   // finger. A sport's own card in the sheet with nothing under it goes to native.js's own rule (its close button).
-  window.tfBackSwipe = { can: () => canGoBack(), el: () => (!$("about").hidden ? $("about") : panelEl), go: () => navBack() };
+  window.tfBackSwipe = { can: () => canGoBack(), el: () => (goOpen() ? window.tfGo.el() : !$("about").hidden ? $("about") : panelEl), go: () => navBack() };
   window.tfShowSaved = () => { if (!phoneMQ.matches && isAlt()) return false; if (panelEl.classList.contains("detail-open")) closeDetail(); navTo("saved", { root: true }); return true; };
   $("tabbar").addEventListener("click", (e) => {
     const b = e.target.closest("[data-nav]"); if (!b) return;
@@ -7547,7 +7550,8 @@ out body;`;
     navTo("find", { root: true });
     // in the same tap, or iPhones don't open the keyboard; the other sports' tabs search places (and Skiing routes)
     const box = isAlt() ? document.querySelector(`#${{ ski: "skiPane #skFind", hunt: "huntPane .ps-box input", fish: "fishPane .ps-box input", moto: "motoPane .ps-box input", hike: "hikePane .ps-box input" }[sportOf()]}`) : $("trailQ");
-    if (box) box.focus();
+    // Not scrolled to: the sheet is still on its way up, and the browser slid the box under the sheet's title (2026-12-25).
+    if (box) box.focus({ preventScroll: true });
   });
   $("peekPhoto").addEventListener("click", (e) => { e.stopPropagation(); if (window.tfPhotoFind) window.tfPhotoFind.open(); });
   // Same look in every sport (alex picked option B, 2026-10-27): the map's sheet has the same search box, a row of the

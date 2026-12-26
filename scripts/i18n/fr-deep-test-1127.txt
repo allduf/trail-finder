@@ -45,7 +45,7 @@ No new tours imported. ||| Aucune nouvelle sortie de ski importée.
 Discard this tour? It won't be saved. ||| Supprimer cette sortie de ski? Elle ne sera pas enregistrée.
 A Strava archive (.zip) goes in from MTB's My rides. Here, pick GPX, FIT or TCX files. ||| Une archive Strava (.zip) s'importe depuis Mes sorties du vélo de montagne. Ici, choisissez des fichiers GPX, FIT ou TCX.
 Tours are saved on this device, and in your account when you're signed in. Use ||| Les sorties de ski sont enregistrées sur cet appareil, et dans votre compte quand vous êtes connecté. Utilisez
-on one to keep a copy or open it in another app. ||| sur l'une d'elles pour en garder une copie ou l'ouvrir dans une autre app.
+on one to keep a copy or open it in another app. ||| sur l'une d'elles pour en garder une copie ou l'ouvrir dans une autre appli.
 Keep this page open while you record. Your phone's screen stays on while recording if the browser allows it. If the page is closed, the tour so far is kept and you can carry on. ||| Gardez cette page ouverte pendant l'enregistrement. L'écran reste allumé pendant l'enregistrement si le navigateur le permet. Si la page est fermée, la sortie de ski jusqu'ici est gardée et vous pouvez continuer.
 My tours · Trail Finder ||| Mes sorties de ski · Trail Finder
 No tours yet. Go to ||| Aucune sortie de ski pour l'instant. Allez dans

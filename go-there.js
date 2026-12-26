@@ -1,7 +1,7 @@
 // Directions inside the app, like Google Maps (alex 2026-11-05: "When we click direction can we make it so it stays in
 // the app and create a route to that location ... like google map navigation", then "Make the itinerary option similar
-// ... how you can add stops"; then "In moto mode only for now"). In Adventure moto, every Directions link opens this sheet instead of leaving the
-// app: From (your location) → stops → To, + Add stop (search a place or tap the map), drag-free ▲▼ to reorder, ✕ to
+// ... how you can add stops"; then "In moto mode only for now"; every sport since 2026-12-25, alex picked "All four" of
+// the feature review's ideas). Every Directions link opens this sheet instead of leaving the app: From (your location) → stops → To, + Add stop (search a place or tap the map), drag-free ▲▼ to reorder, ✕ to
 // remove, Drive / Bike / Walk (Moto in Adventure moto), the time, distance and arrival, then ▶ Start, which hands the
 // route to Ride mode (navigate.js tfRide.follow) for turn-by-turn: next-turn banner, spoken turns, map following you,
 // new route when you leave it, and in the iPhone app the next turn on the lock screen.
@@ -216,11 +216,11 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     }).join("");
     const find = st.find >= 0 ? `<div class="go-find" id="goFind"><b>${st.find === 0 ? "Start from" : st.find === n - 1 ? "Go to" : "Stop on the way"}</b><div id="goFindBox"></div>
       <div class="go-row">${st.find === 0 ? `<button type="button" class="go-chip" data-mine>◎ Your location</button>` : ""}<button type="button" class="go-chip" data-cancel>Cancel</button></div>
-      <p>Or tap the map where you want it.</p></div>` : "";
+      ${window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen() ? "" : "<p>Or tap the map where you want it.</p>"}</div>` : "";
     const sum = st.busy ? `<p class="go-sub">Finding the way…</p>` : st.err ? `<p class="go-err">${esc(st.err)}</p>`
       : r ? `<div class="go-sum"><b>${fmtT(r.sec)}</b><span class="go-km">(${fmtKm(r.m)})</span></div>
-        <div class="go-sub">${via(r) ? `via ${esc(via(r))} · ` : ""}arrive about ${clock(Date.now() + r.sec * 1000)}${r.src === "saved" ? " · from your saved offline maps" : ""}</div>${motoNote()}` : "";
-    sheet.innerHTML = `<div class="go-grab"></div><div class="go-head"><h3>Directions</h3><button type="button" class="go-x" aria-label="Close">✕</button></div>
+        <div class="go-sub">${via(r) ? `via ${esc(via(r))} · ` : ""}arrive about ${clock(Date.now() + r.sec * 1000)}${r.src === "saved" ? " · from your saved offline maps" : ""}</div>${endNote(r)}${wayNote()}` : "";
+    sheet.innerHTML = `<div class="go-grab"></div><div class="go-head"><h3>Directions</h3><button type="button" class="go-x" data-back-close aria-label="Close">✕</button></div>
       <ol class="go-stops">${rows}</ol>
       <div class="go-tools">${n < 10 ? `<button type="button" class="go-chip" data-add>＋ Add stop</button>` : ""}${n === 2 ? `<button type="button" class="go-chip" data-swap aria-label="Swap start and destination">⇅ Swap</button>` : ""}</div>
       ${find}
@@ -301,16 +301,27 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     }
   }
 
-  // Adventure moto: the moto way can use forest roads and tracks, so it is route planning: the risk note first, and the
-  // card says these directions don't check closures (ADV bug hunt J7, 2026-12-17; CLAUDE.md "Wording must be liability-safe").
-  const motoMode = () => modeOf().k === "moto";
-  const motoNote = () => (motoMode() ? `<p class="go-sub">Not checked for forest road closures, locked gates or no-motor areas: Plan a route checks those.</p>${window.tfRiskLine ? window.tfRiskLine() : ""}` : "");
+  // The moto way can use forest roads and tracks, and bike and walk ways use trails, so those are route planning: the risk
+  // note first. The card says what these directions don't check (ADV bug hunt J7, 2026-12-17; CLAUDE.md "Wording must be
+  // liability-safe").
+  const riskMode = () => modeOf().k !== "drive";
+  const NOTE = {
+    moto: "Not checked for forest road closures, locked gates or no-motor areas: Plan a route checks those.",
+    drive: "Not checked for road closures, locked gates or roads that aren't plowed in winter.",
+    trail: "Not checked for trail closures, private land, snow or avalanche terrain.",
+  };
+  const wayNote = () => `<p class="go-sub">${NOTE[modeOf().k] || NOTE.trail}</p>${riskMode() && window.tfRiskLine ? window.tfRiskLine() : ""}`;
+  // The route server ends at the closest road or trail it knows, which can be far from a peak, a ski line or a lake.
+  const endNote = (r) => {
+    const end = st.stops[st.stops.length - 1], m = end && end.ll && r.line.length ? metres(r.line[r.line.length - 1], end.ll) : 0;
+    return m > 300 ? `<p class="go-sub">This way ends about ${fmtKm(m)} from the place, in a straight line.</p>` : "";
+  };
   async function replan() {
     const my = ++st.seq;
     render();
-    if (motoMode() && window.tfRiskOk && !(await window.tfRiskOk("route"))) {
+    if (riskMode() && window.tfRiskOk && !(await window.tfRiskOk("route"))) {
       if (my !== st.seq) return;
-      st.busy = false; st.route = null; st.err = "Moto directions wait on the route note. Pick another way to travel, or Other maps."; draw(true); render(); return;
+      st.busy = false; st.route = null; st.err = `${{ moto: "Moto", bike: "Bike", walk: "Walking" }[st.mode] || "These"} directions wait on the route note. Pick another way to travel, or Other maps.`; draw(true); render(); return;
     }
     if (my !== st.seq) return;
     const mine = st.stops.filter((s) => s.me && !s.ll);   // your location can be the end too, after Swap
@@ -340,17 +351,20 @@ body.go-picking .leaflet-container { cursor: crosshair; }
   function close() {
     st.seq++; st.find = -1;
     sheet.hidden = true;
+    if (window.tfNavSync) window.tfNavSync();
     document.body.classList.remove("go-picking");
     map.removeLayer(routeLayer);
   }
 
-  // Escape closes what is on top: the place being chosen first, then the sheet. Another sport closes it too (it is
-  // Adventure moto's): it stayed over Mountain biking's map (feature review 2026-12-25).
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || sheet.hidden || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+  // Escape closes what is on top: the place being chosen first, then the sheet. Another sport closes it too: it stayed
+  // over the other sport's map (feature review 2026-12-25).
+  // First in line for the key (window, capture): the trail's card behind the sheet closed with it.
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || sheet.hidden || document.querySelector("dialog[open], #tfRisk")) return;
+    e.preventDefault(); e.stopImmediatePropagation();
     if (st.find >= 0) cancelFind(); else close();
-  });
-  window.addEventListener("tf:sport", () => setTimeout(() => { if (!sheet.hidden && !isMoto()) close(); }, 0));
+  }, true);
+  window.addEventListener("tf:sport", () => { if (!sheet.hidden) close(); });
 
   // ---------- go ----------
   // Ride mode follows the route: next turn on top, the map following you, turns spoken, a new route if you leave it
@@ -376,6 +390,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
   async function to(o) {
     if (!o || !isFinite(o.lat) || !isFinite(o.lon)) return;
     try { const m = localStorage.getItem("tf:goMode"); st.mode = m === "moto" || m === "drive" ? (isMoto() ? "moto" : "drive") : m || (isMoto() ? "moto" : "drive"); } catch { st.mode = isMoto() ? "moto" : "drive"; }
+    if (o.drive) st.mode = isMoto() ? "moto" : "drive";   // the link said drive: not the bike or walk picked last time
     if (st.mode === "moto" && !isMoto()) st.mode = "drive";
     st.here = null;   // a fresh fix each time: cleared before the start stop is made, or it kept the last use's spot (ADV bug hunt R5, 2026-12-11)
     st.stops = [{ me: true, ll: null, name: "Your location" }, { ll: [o.lat, o.lon], name: o.name || "" }];
@@ -383,6 +398,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     st.route = null; st.err = ""; st.find = -1;
     st.ext = o.ext || `https://www.google.com/maps/dir/?api=1&destination=${o.lat.toFixed(5)},${o.lon.toFixed(5)}`;
     sheet.hidden = false;
+    if (window.tfNavSync) window.tfNavSync();
     replan();
   }
 
@@ -394,7 +410,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     try { u = new URL(a.href); } catch { return null; }
     const q = /google\.[^/]+\/maps\/dir/.test(u.href) ? u.searchParams.get("destination") : /maps\.apple\.com/.test(u.host) ? u.searchParams.get("daddr") : null;
     const m = q && q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
-    return m ? { lat: +m[1], lon: +m[2], ext: a.href } : null;
+    return m ? { lat: +m[1], lon: +m[2], ext: a.href, drive: u.searchParams.get("travelmode") === "driving" || u.searchParams.get("dirflg") === "d" } : null;
   }
   function nameNear(a) {
     if (a.dataset.goName) return a.dataset.goName;
@@ -407,12 +423,13 @@ body.go-picking .leaflet-container { cursor: crosshair; }
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("a[href]");
     if (!a || a.hasAttribute("data-ext") || e.metaKey || e.ctrlKey || e.shiftKey) return;
-    if (!isMoto()) return;   // Adventure moto only for now (alex 2026-11-05); the other sports still open Google Maps
     const d = destOf(a);
     if (!d) return;
     e.preventDefault(); e.stopPropagation();
-    to({ ...d, name: nameNear(a) });
+    const name = nameNear(a), dlg = a.closest("dialog[open]");
+    if (dlg && dlg.close) dlg.close();   // a card in its own window (a camper stop, a saved spot) would cover the sheet
+    to({ ...d, name });
   }, true);
 
-  window.tfGo = { to, close };
+  window.tfGo = { to, close, isOpen: () => !sheet.hidden, el: () => sheet };
 })();

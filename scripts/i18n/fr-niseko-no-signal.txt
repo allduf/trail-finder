@@ -1,4 +1,4 @@
-No signal: webcam cards say so, the ground around Winter's saved photos is snow-grey, and pins stay apart while you zoom out in 3D. ||| Sans réseau : les fiches des webcams le disent, le sol autour des photos d'hiver enregistrées est gris neige, et les repères restent séparés quand vous dézoomez en 3D.
+No signal: webcam cards say so, the ground around Winter's saved photos is snow-grey, and pins stay apart while you zoom out in 3D. ||| Sans réseau : les fiches des webcams le disent, le sol autour des photos d'hiver enregistrées est gris neige, et les épingles restent séparées quand vous dézoomez en 3D.
 No signal: this camera's picture needs an internet connection. It shows here once you're connected. ||| Pas de réseau : l'image de cette caméra demande une connexion Internet. Elle s'affiche ici dès que vous êtes connecté.
 No signal: this camera is on its owner's page, which needs an internet connection. ||| Pas de réseau : cette caméra est sur la page de son propriétaire, qui demande une connexion Internet.
 Starting the live picture… ||| Démarrage de l'image en direct…

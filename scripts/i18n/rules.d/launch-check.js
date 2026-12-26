@@ -12,7 +12,7 @@
     return "du " + (b === "1" ? "1er" : b) + " " + M[a] + " au " + (d === "1" ? "1er" : d) + " " + M[c] + ", chaque année.";
   }]);
   // ... and heights with a comma for thousands ("1,330 m") read as decimals in French: "1 330 m".
-  R.unshift([/^Freezing level now about ([\d,\s]+) m, up to ([\d,\s]+) m in the next day\.$/, function (m, a, b) { return "Isotherme 0 °C vers " + lcNum(a) + " m en ce moment, jusqu'à " + lcNum(b) + " m d'ici demain."; }]);
+  R.unshift([/^Freezing level now about ([\d,\s]+) m, up to ([\d,\s]+) m in the next day\.$/, function (m, a, b) { return "Niveau de gel vers " + lcNum(a) + " m en ce moment, jusqu'à " + lcNum(b) + " m d'ici demain."; }]);
   R.unshift([/^Avalanche weather at ([\d,\s]+) m$/, function (m, a) { return "Météo avalanche à " + lcNum(a) + " m"; }]);
 
   // Bike parks card (bikeparks.js): "18 pay-to-ride trails mapped".

@@ -1,0 +1,4 @@
+satellite photos ||| photos satellite
+Offline maps keep more with no signal, in every sport: trails everywhere in Canada, lifts, webcam pins, huts, trail facts, closure outlines, and our summer satellite photos in areas saved on Satellite. Areas you already saved get them by themselves. If the signal drops during a save, it now says so in seconds and finishes later. ||| Les cartes hors ligne gardent plus d'information sans réseau, dans tous les sports : sentiers partout au Canada, remontées, webcams, refuges, détails des sentiers, contours des fermetures et nos photos satellite d'été dans les zones enregistrées en mode Satellite. Les zones déjà enregistrées les reçoivent d'elles-mêmes. Si le réseau coupe pendant un enregistrement, l'appli le dit maintenant en quelques secondes et termine plus tard.
+✓ Saved: works with no signal ||| ✓ Enregistré : fonctionne sans réseau
+⚠ Not saved ||| ⚠ Pas enregistré

@@ -79,6 +79,11 @@ final class NativeHunting implements NativeLayer {
     private Map<String, String> parsed = new HashMap<>();
     private Glass glass;
     private String glassShown;                           // the glassing view on the current style (its "at")
+    // The last glassing picture read from the page, whichever send carried it (read and written on READER's one thread
+    // only). A send without the picture right behind the one with it used to look for it in `glass`, which the first
+    // send had not set yet, so the picture was dropped and never came again (Fable Hunting bug hunt L5).
+    private Glass lastPicture;
+    private final Map<String, String> shownJson = new HashMap<>();   // each source's GeoJSON as last set: an unchanged one isn't set again
     private int round = 0;
     private List<Pic> pics = new ArrayList<>();
     private final Map<String, Pic> picsShown = new HashMap<>();   // on the current style, by id
@@ -98,6 +103,7 @@ final class NativeHunting implements NativeLayer {
         if (style.getLayer("hn-fill") != null) return;
         glassShown = null;   // a new style has no glassing view or pictures yet
         picsShown.clear();
+        shownJson.clear();   // its sources were just made from `parsed`: the next send sets them all
         screen.send("huntPics", new JSObject());   // tells the page this build draws the picture layers (native-map.js webOnly)
 
         // Under the trails, bottom to top: a marker the ground pictures go under, the picture layers and the glassing
@@ -172,7 +178,6 @@ final class NativeHunting implements NativeLayer {
     @Override
     public void setData(String json, Style style) {
         final int mine = ++round;
-        final Glass prior = glass;
         READER.execute(() -> {
             JSONObject o;
             try { o = new JSONObject(json); } catch (Exception e) { return; }
@@ -191,13 +196,15 @@ final class NativeHunting implements NativeLayer {
                     try { byte[] bytes = Base64.decode(b64, Base64.DEFAULT); img = BitmapFactory.decodeByteArray(bytes, 0, bytes.length); }
                     catch (IllegalArgumentException ignored) {}
                 }
-                if (img == null && prior != null && prior.at.equals(at)) img = prior.image;
+                if (img != null) lastPicture = new Glass(at, img, null);
+                else if (lastPicture != null && lastPicture.at.equals(at)) img = lastPicture.image;
                 JSONArray box = g.optJSONArray("box");
                 if (img != null && box != null && box.length() == 4) {
                     double w = box.optDouble(0), s = box.optDouble(1), e = box.optDouble(2), n = box.optDouble(3);
                     gl = new Glass(at, img, new LatLngQuad(new LatLng(n, w), new LatLng(n, e), new LatLng(s, e), new LatLng(s, w)));
                 }
             }
+            else lastPicture = null;
             List<Pic> ps = new ArrayList<>();
             JSONArray raw = o.optJSONArray("pics");
             if (raw != null) for (int i = 0; i < raw.length(); i++) {
@@ -218,9 +225,13 @@ final class NativeHunting implements NativeLayer {
                 // Only a style this feature has set up (added() runs again for a new one, with what's here now).
                 Style now = screen == null || screen.mapLibre() == null ? null : screen.mapLibre().getStyle();
                 if (now == null || !now.isFullyLoaded() || now.getLayer("hn-fill") == null) return;
+                // Only what changed: while "My location" follows you every fix sends the whole text again (the spot, the
+                // cone and the rings moved), and the parks and zone names, most of it, were laid out again each time.
                 for (String k : SHAPES) {
+                    String json2 = shapes.containsKey(k) ? shapes.get(k) : EMPTY;
+                    if (json2.equals(shownJson.get(k))) continue;
                     GeoJsonSource src = now.getSourceAs("hn-" + k);
-                    if (src != null) src.setGeoJson(shapes.containsKey(k) ? shapes.get(k) : EMPTY);
+                    if (src != null) { src.setGeoJson(json2); shownJson.put(k, json2); }
                 }
                 showGlass(now);
                 showPics(now);

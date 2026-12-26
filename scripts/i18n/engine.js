@@ -105,9 +105,13 @@
     // French decimals: "2,7 km", never "2.7 km" (ADV review pass 2, 2026-12-10). Also a text with no French of its own.
     // On the app's own translated text only, and on a text that is just a number and its unit ("1.1 km" in a turn list):
     // never on a name or a note someone wrote.
-    var dec = function (x) { return x.replace(/(\d)\.(\d+)(?=\s?(?:km|cm|mm|m|h|%|°[CF]?)(?![a-zA-Z]))/g, "$1,$2"); };
+    var dec = function (x) { return x.replace(/(\d)\.(\d+)(?=\s?(?:km|cm|mm|m|h|%|°[CF]?|mi|ft|in|mph)(?![a-zA-Z]))/g, "$1,$2")
+      // Feet and inches are "pi" and "po", with a space for thousands: "3 415 pi" (French pass 2026-12-26). "in" only where
+      // no English word follows it.
+      .replace(/(\d),(\d{3})(?=[\s\u00a0](?:ft|mi)(?![a-zA-Z]))/g, "$1\u00a0$2").replace(/(\d)([\s\u00a0])ft(?![a-zA-Z])/g, "$1$2pi")
+      .replace(/(\d)([\s\u00a0])in(?=$|[).,;:/]|\s(?:·|\(|de |d'|à |au |en |et |ou |sur ))/g, "$1$2po"); };
     if (f != null) f = dec(f);
-    else if (/^[~≈−-]?\d+\.\d+\s?(?:km|cm|mm|m|h|%|°[CF]?)$/.test(k)) f = dec(k);
+    else if (/^[~≈−-]?\d+\.\d+\s?(?:km|cm|mm|m|h|%|°[CF]?)$/.test(k) || /^[~≈−+↑↓-]?\s?\d[\d,.]*\s(?:ft|in|mi)$/.test(k)) f = dec(k);
     // A space before a colon at the end, whichever way the French was found (OQLF)
     if (f != null && /[^\s:]:$/.test(f)) f = f.slice(0, -1) + "\u00a0:";
     // ... and inside it: "Confiance du prévisionniste : Modéré", "ven. : Non recommandé" (full French check 2026-12-18,

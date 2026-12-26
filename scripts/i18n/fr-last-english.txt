@@ -53,7 +53,7 @@ Forecast now ||| Prévision actuelle
 No clear daylight hours ||| Aucune heure de jour dégagée
 The top ||| Le sommet
 Clear sky ||| Ciel dégagé
-Freezing level ||| Isotherme zéro
+Freezing level ||| Niveau de gel
 Height goes up, time goes right. The strip under the chart says where ||| La hauteur monte, le temps va vers la droite. La bande sous le graphique indique où
 Compass is rough (± ||| Boussole approximative (±
 Finding you… (the line starts at the middle of the map until then) ||| Recherche de votre position… (la ligne part du centre de la carte d'ici là)
