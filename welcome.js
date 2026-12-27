@@ -74,6 +74,10 @@ dialog.welc .welc-sports .i { grid-row: auto; }
 dialog.welc .welc-sports button[aria-pressed="true"] { border: 2px solid var(--accent); padding: 9px 11px; }
 dialog.welc .welc-mark { font-size: .75rem; font-weight: 800; background: var(--accent); color: #fff; border-radius: 8px; padding: 4px 8px; display: inline-flex; align-items: center; }
 dialog.welc .welc-mark.tick { padding: 4px 5px; }
+dialog.welc .welc-opens { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; }
+dialog.welc .welc-opens span { color: var(--muted); font-size: .85rem; margin-right: 2px; }
+dialog.welc .welc-opens button { font: inherit; font-size: .88rem; font-weight: 700; color: var(--fg); background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 0 14px; min-height: 44px; cursor: pointer; }
+dialog.welc .welc-opens button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 dialog.welc .welc-go:disabled { opacity: .45; cursor: default; }
 dialog.welc .welc-sports small { color: var(--muted); font-size: .82rem; line-height: 1.25; }
 dialog.welc .welc-pin { text-align: center; margin: 0 0 6px; line-height: 0; }
@@ -112,9 +116,11 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
     if (step === 0) {
       // "What do you do?" (alex 2026-12-12, simpler first minutes): pick every sport you do; the first one picked is the
       // main one, which the app opens on. The picks go first in the Sport menu and the sport row (tf:sportRecent).
+      // A tap only turns a sport on or off (a tick); with two or more, an "Opens on" row picks the main one, said only there (alex 2026-12-26: the
+      // first two weeks' new phones tapped the list 5 to 15 times when a second tap made a sport main and a third took it away).
       dlg.innerHTML = `${top}<h2>What do you do?</h2><p class="welc-lead">Pick every sport you do. The app opens on your main one, near you. Change it any time with the sport button on the map.</p>
-        <div class="welc-sports" role="group" aria-label="Sports">${[...SPORTS].sort((a, b) => (b[0] === lead) - (a[0] === lead)).map(([id, icon, name]) => { const at = picks.indexOf(id); return `<button type="button" data-sport="${id}" aria-pressed="${at >= 0}" class="${at === 0 ? "main" : ""}"><span class="i" aria-hidden="true">${ln(icon, 28)}</span><b>${name}</b>${at === 0 ? `<span class="welc-mark">Main</span>` : at > 0 ? `<span class="welc-mark tick" aria-hidden="true">${tick}</span>` : ""}</button>`; }).join("")}</div>
-        <p class="welc-note">${picks.length > 1 ? "Tap a picked sport again to make it your main one." : "Pick one or more."}</p>
+        <div class="welc-sports" role="group" aria-label="Sports">${[...SPORTS].sort((a, b) => (b[0] === lead) - (a[0] === lead)).map(([id, icon, name]) => { const at = picks.indexOf(id); return `<button type="button" data-sport="${id}" aria-pressed="${at >= 0}" class="${at === 0 ? "main" : ""}"><span class="i" aria-hidden="true">${ln(icon, 28)}</span><b>${name}</b>${at >= 0 ? `<span class="welc-mark tick" aria-hidden="true">${tick}</span>` : ""}</button>`; }).join("")}</div>
+        ${picks.length > 1 ? `<div class="welc-opens" role="group" aria-label="Opens on"><span>Opens on</span>${picks.map((id) => `<button type="button" data-main="${id}" aria-pressed="${id === picks[0]}">${(SPORTS.find((p) => p[0] === id) || [, , id])[2]}</button>`).join("")}</div>` : `<p class="welc-note">Pick one or more.</p>`}
         <button type="button" class="welc-go" data-cont ${picks.length ? "" : "disabled"}>Continue</button>`;
     } else {
       dlg.innerHTML = `${top}<div class="welc-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="52" height="52"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" fill="#e03131"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg></div><h2>See what's around you</h2><p class="welc-lead">${HERE[sport]}</p>
@@ -144,10 +150,16 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
         if (!b) return;
         if (b.dataset.skip != null) { close(); return; }
         if (b.dataset.sport) {
-          // Not picked: add it (the first is the main one). Picked, not main: it becomes the main one. Main: unpicked.
+          // On or off: not picked, it is added (the first is the main one); picked, it is taken away (the next one is main).
           const id = b.dataset.sport, at = picks.indexOf(id);
-          if (at < 0) picks.push(id); else if (at > 0) picks.splice(0, 0, ...picks.splice(at, 1)); else picks.shift();
+          if (at < 0) picks.push(id); else picks.splice(at, 1);
           render(); dlg.querySelector(`[data-sport="${id}"]`)?.focus({ preventScroll: true });
+          return;
+        }
+        if (b.dataset.main) {
+          const id = b.dataset.main, at = picks.indexOf(id);
+          if (at > 0) picks.splice(0, 0, ...picks.splice(at, 1));
+          render(); dlg.querySelector(`[data-main="${id}"]`)?.focus({ preventScroll: true });
           return;
         }
         if (b.dataset.cont != null && picks.length) {

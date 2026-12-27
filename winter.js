@@ -793,6 +793,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 #skiPane .sk-days .sk-dsnow { display: inline-block; min-width: 1.8em; border-radius: 4px; padding: 0 2px; }
 #skiPane .sk-spot .sk-fold summary { cursor: pointer; font-weight: 700; font-size: .85rem; padding: 4px 0; }
 #skiPane .sk-spot .sk-spotacts { margin-top: 4px; }
+html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
+#skiPane .sk-spot .sk-spotplan .sk-act { grid-column: 1 / -1; }   /* right under the spot's name and any rule there (alex 2026-12-26): it was a full screen down */
 #skiPane .sk-watch[aria-pressed="true"] { background: #1f5fe0; border-color: #1f5fe0; color: #fff; }
 #skiPane .sk-keyrow { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: .78rem; }
 #skiPane .sk-keyrow i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
@@ -4014,6 +4016,28 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     setPlanning(true);
     window.tfToast && window.tfToast("New tour: tap the map where you start.");
   }
+  // The map's Plan button and This spot's "Plan a tour from here": a tour kept from before (saved) isn't carried on with,
+  // or the first tap would go on from its end, maybe far away; it stays in Saved tours. A lone point left over goes too.
+  // One not saved is never dropped. Nothing is left to Undo: Undo would bring the kept tour back, and the next taps
+  // would change it (code review 2026-12-26).
+  function putAway() {
+    if (plan.on || !plan.pts.length || (plan.pts.length > 1 && !tourSame(tourOf()))) return;
+    plan.offer = null; plan.hist.length = histTour.length = 0;
+    plan.pts = []; plan.fail = ""; plan.safe = false; store.set("skiSafe", false);
+    setTour(null);
+    planChanged();
+  }
+  // Plan on the map (index.html): a new tour, with the line picked on the map in it first. ✎ Edit my tour (Ski page) and
+  // Saved tours change one made before.
+  function planNow() {
+    riskThen(() => {
+      if (plan.on) return;
+      const had = plan.show && plan.pts.length > 1;
+      putAway();
+      if (had && !plan.pts.length && window.tfToast) window.tfToast("New tour. Your last one is in Saved tours.");
+      if (!planFromSelected()) setPlanning(true);
+    });
+  }
   function openTour(id) {
     const t = tours().find((x) => x.id === id);
     if (!t) return;
@@ -5018,12 +5042,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     el.hidden = false;
     el.innerHTML = `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button>${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "ski" }) : ""}<h3>📍 This spot</h3></div>
       <p class="sk-hint">${lat.toFixed(4)}, ${lon.toFixed(4)}</p>
-      <div id="skSpotZone"></div><div id="skSpotWhy"></div><div id="skSpotGlac"></div><div id="skSpotGround"><p class="sk-note">Reading the terrain…</p></div><div id="skSpotAvy"></div><div id="skSpotSnow"></div><div id="skSpotNear"></div><div id="skSpotMin"></div>${inJapan(lat, lon) ? "" : `<div class="sk-sec rr-box" id="skSpotRep" hidden></div>`}
-      <div class="sk-acts sk-spotacts"><button type="button" class="sk-act" data-act="safe">Less exposed way here</button><button type="button" class="sk-act" data-act="plan">✎ Plan a tour from here</button>${shown.has("slope") ? "" : `<button type="button" class="sk-act" data-act="slope">Show slope angles</button>`}</div>`;
+      <div id="skSpotZone"></div><div class="sk-acts sk-spotplan"><button type="button" class="sk-act" data-act="plan">✎ Plan a tour from here</button></div><div id="skSpotWhy"></div><div id="skSpotGlac"></div><div id="skSpotGround"><p class="sk-note">Reading the terrain…</p></div><div id="skSpotAvy"></div><div id="skSpotSnow"></div><div id="skSpotNear"></div><div id="skSpotMin"></div>${inJapan(lat, lon) ? "" : `<div class="sk-sec rr-box" id="skSpotRep" hidden></div>`}
+      <div class="sk-acts sk-spotacts"><button type="button" class="sk-act" data-act="safe">Less exposed way here</button>${shown.has("slope") ? "" : `<button type="button" class="sk-act" data-act="slope">Show slope angles</button>`}</div>`;
     el.querySelector(".sk-x").addEventListener("click", closeSpot);
     // sled-zones.js leads the card with the closure, park or watershed rules here (closed means closed; hunt 2026-12-17 N1)
     window.dispatchEvent(new CustomEvent("tf:ski-spot", { detail: { lat, lon } }));
-    el.querySelector("[data-act=plan]").addEventListener("click", () => riskThen(() => { closeSpot(); setPlanning(true); planAdd(L.latLng(lat, lon)); }));   // (B4: Cancel leaves the card open)
+    el.querySelector("[data-act=plan]").addEventListener("click", () => riskThen(() => { closeSpot(); putAway(); setPlanning(true); planAdd(L.latLng(lat, lon)); }));   // (B4: Cancel leaves the card open)
     el.querySelector("[data-act=safe]").addEventListener("click", () => { closeSpot(); if (plan.on) setPlanning(false); safeTo(lat, lon); });
     const sb = el.querySelector("[data-act=slope]");
     if (sb) sb.addEventListener("click", () => { shown.add("slope"); const off = oneGround("slope"); applySwitches(); if (off.includes("avy")) refreshAvy(); sb.remove(); });
@@ -7428,6 +7452,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // OFFLINE_DEM_Z (closer zooms are cut from those when offline, see dem()).
   const OFFLINE_DEM_Z = 12;
   window.tfSki = {
+    planNow,   // the map's Plan button (index.html)
     layerOn: (k) => sport === "ski" && shown.has(k),   // sled-zones.js
     sledOn: () => sport === "ski" && shown.has("snowmobile"),   // index.html: the plain forest roads with the snowmobile trails
     hutPhotosOf: hutPhotos,   // the phone test reads it (wrong photos by name, 2026-12-06)
