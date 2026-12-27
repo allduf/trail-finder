@@ -16,7 +16,10 @@
 //  - Boating: Lake Scugog read "No motors", the rule of Chalk Lake 20 km away, listed as "Chalk Lake, Scugog Twp, ...".
 const LONG = "BassLargemouth bassEarly season catch and release: January 1 to May 10 Limits: S-0 and C-0 Regular season: third Saturday in June to December 31";
 const ON_ZONE = {
-  wide: [["Walleye and sauger combined", "open all year", "S-4 and C-2"], ["Lake trout", "January 1 to September 30", "S-2; not more than 1 greater than 56 centimetres, and C-1"],
+  // Walleye as Zone 5 gives it (one limit for Ontario and Canadian residents, another for others), and muskellunge as the
+  // data read it before the reader took both lists: the group's name alone, no number.
+  wide: [["Walleye and sauger combined", "open all year", "Ontario and Canadian residents: S-4 and C-2; not more than 1 greater than 46 centimetres. Non-Canadian residents: Daily catch and retain limit: S-2 and C-2"],
+    ["Muskellunge", "third Saturday in June to December 15", "Ontario and Canadian residents"], ["Lake trout", "January 1 to September 30", "S-2; not more than 1 greater than 56 centimetres, and C-1"],
     [LONG, "open all year", "S-5 and C-2"], ["Largemouth bass", "", "Early catch and release season: January 1 to May 10, S-0 and C-0. Regular season: third Saturday in June to December 31, S-6 and C-2"],
     ["Brook trout", "fourth Saturday in April to Labour Day", "S-5 and C-2"]],
   spx: [["Rainbow trout", "open all year", "S-5 and C-2", "Opeongo Lake (48°15′35″N, 87°31′04″W)"]],   // a lake of that name 700 km away
@@ -28,7 +31,9 @@ const ON_ZONE = {
     ["Opeongo Lake", "the south arm", ["Fish sanctuary - no fishing from January 1 to December 31"]]],
   sanct: [] };
 // The same stand-in rules in every Ontario zone: the check doesn't depend on where the zone lines run.
-const ON_RULES = { updated: "2026-12-25", src: "test", zones: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, ON_ZONE])) };
+// G12: Lake Helen's own rules are listed under Zone 6 with its place; the zone map puts the lake in Zone 7.
+const ON_RULES = { updated: "2026-12-25", src: "test", zones: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, i + 1 === 6
+  ? { ...ON_ZONE, wx: [...ON_ZONE.wx, ["Lake Helen", "(49°04′20″N, 88°16′17″W)", ["Northern pike - closed all year", "Walleye and sauger - closed all year"]], ["Helen River", "(49°04′20″N, 88°16′17″W)", ["Brook trout - closed all year"]], ["Lake Helen", "(45°04′20″N, 79°16′17″W)", ["Muskellunge - closed all year"]]] } : ON_ZONE])) };
 
 export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }) {
   if (!SPORTS.includes("fish")) return;
@@ -76,13 +81,36 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
     if (r.lines.some((l) => /^Largemouth bass/.test(l))) throw new Error("a fish with two seasons (early catch and release, regular) got one line in In short");
     if (!/Brook trout\s*Closed now/.test(r.all)) throw new Error("a season ending on Labour Day has no Open now / Closed now (Dec 25: closed)");
   }, 300);
-  await step(p, "fish", "Bug hunt 2: Boating doesn't take a lake's rule from a township of the same name", async () => {
+  await step(p, "fish", "Bug hunt 2: Boating doesn't take a lake's rule from a township of the same name; a limit that differs by residency keeps its number", async () => {
     await page.evaluate(() => { window.tfLeaflet.setView([44.17, -78.83], 12, { animate: false }); window.tfFish.spot(44.17, -78.83, "Lake Scugog"); });
     await page.waitForFunction(() => /10 km\/h/.test((document.getElementById("fsBoat") || {}).textContent || ""), null, { timeout: 25_000 })
       .catch(async () => { throw new Error(`Lake Scugog's Boating never showed its own 10 km/h rule: "${await page.evaluate(() => (document.getElementById("fsBoat") || {}).textContent || "(no Boating)").then((t) => t.replace(/\s+/g, " ").slice(0, 100)).catch(() => "")}"`); });
     const t = await page.evaluate(() => document.getElementById("fsBoat").textContent.replace(/\s+/g, " "));
     if (/No motors|Chalk Lake/.test(t)) throw new Error(`Lake Scugog's Boating shows Chalk Lake's rule: "${t.slice(0, 120)}"`);
     if (!/No waterskiing or towing/.test(t)) throw new Error("a rule listed as \"Lake Scugog in Scugog Township\" was left out of Lake Scugog's Boating");
+    // Seen on the live site 2026-12-25 (Lake of the Woods, Zone 5): "Walleye and sauger combined: Ontario and Canadian
+    // residents a day", a limit with no number, where the limit differs by who is fishing.
+    const lines = await page.evaluate(() => [...document.querySelectorAll("#fsRules .fs-short li")].map((li) => li.textContent.replace(/\s+/g, " ").trim()));
+    const bad = lines.find((l) => /residents a day/i.test(l));
+    if (bad) throw new Error(`a limit with no number shows in In short: "${bad}"`);
+    const wall = lines.find((l) => /^Walleye/.test(l)) || "", musk = lines.find((l) => /^Muskellunge/.test(l)) || "";
+    if (!/^Walleye and sauger combined: 4 a day, with conditions/.test(wall)) throw new Error(`a limit that differs for residents and others reads "${wall || lines.join(" | ")}"; wanted "4 a day, with conditions"`);
+    if (!musk || /a day/.test(musk)) throw new Error(`a limit line with no number reads "${musk || "(no muskellunge line)"}"; wanted the fish and its season only`);
+  }, 300);
+  await step(p, "fish", "Bug hunt 2: a lake on the line between two Ontario zones shows its own rules", async () => {
+    await page.evaluate(() => { window.tfLeaflet.setView([49.07, -88.27], 12, { animate: false }); window.tfFish.spot(49.07, -88.27, "Lake Helen"); });
+    await page.waitForFunction(() => /Lake Helen: Northern pike/.test((document.querySelector("#fsRules .fs-short") || {}).textContent || ""), null, { timeout: 25_000 })
+      .catch(async () => { throw new Error(`Lake Helen's own pike line (listed under the zone next door, with the lake's place) never showed: "${await page.evaluate(() => (document.getElementById("fsRules") || {}).textContent || "(no Rules)").then((t) => t.replace(/\s+/g, " ").slice(0, 140)).catch(() => "")}"`); });
+    const t = await page.evaluate(() => document.getElementById("fsSpot").textContent.replace(/\s+/g, " "));
+    if (/Lake Helen: Muskellunge/.test(t)) throw new Error("a lake of the same name 450 km away, in another zone, gave its rule");
+    // code review 2026-12-26: the zone's "Walleye and sauger combined ... Open now" stood under the lake's own "Walleye and
+    // sauger Closed now"; the other fish kept the map's zone; "Helen River" counted as Lake Helen.
+    const sh = await page.evaluate(() => [...document.querySelectorAll("#fsRules .fs-short li")].map((li) => li.textContent.replace(/\s+/g, " ").trim()));
+    if (sh.some((l) => /^Walleye and sauger combined/.test(l))) throw new Error(`the lake's own walleye line and the zone's both show: ${sh.filter((l) => /walleye/i.test(l)).join(" | ")}`);
+    if (/Lake Helen: Brook trout/.test(t)) throw new Error("a river of the same name next door gave the lake its rule");
+    const zone = (t.match(/RulesZone (\d+)/) || [])[1];
+    if (zone !== "6" && !/Zone 6 seasons and limits/.test(t)) throw new Error(`the lake's rules come from Zone 6 but the other fish are listed under "${(t.match(/Zone \d+ seasons and limits/) || ["(no zone list)"])[0]}"`);
+    if (zone !== "6" && !/Ontario lists this water.s rules under Zone 6/.test(t)) throw new Error(`the card (Zone ${zone}) doesn't say Ontario lists the lake's rules under Zone 6`);
   }, 300);
   // Phone test round 6 (2026-12-25, live site at Whistler): with "Flies to try" unfolded, each hatch's name showed twice, as
   // a chip and as the fly's heading ("Salmon eggs and flesh").
@@ -130,8 +158,59 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
     const late = await page.evaluate(() => window.tfFishTrip.clock.day(Date.UTC(2026, 11, 26, 5), "America/Halifax") + " " + window.tfFishTrip.clock.day(Date.UTC(2026, 11, 26, 5), "America/Vancouver"));
     if (late !== "2026-12-26 2026-12-25") throw new Error(`05:00 UTC on Dec 26 (1 a.m. at Halifax, 10 p.m. the day before in Whistler) falls on ${late}; wanted 2026-12-26 at Halifax`);
     if (r.caught !== "2:05 p.m." || r.early !== "9:05 a.m." || r.none !== "") throw new Error(`a catch at 14:05 reads "${r.caught}", at 9:05 "${r.early}", with no time "${r.none}"`);
+    // G11: the Fishing log's own card and table (ski-points.js) still showed the form's raw "14:05".
+    const log = await page.evaluate(() => (window.tfPoints && window.tfPoints.catchTime ? [window.tfPoints.catchTime("14:05"), window.tfPoints.catchTime("00:07"), window.tfPoints.catchTime("")].join("|") : null));
+    if (log !== "2:05 p.m.|12:07 a.m.|") throw new Error(`the Fishing log writes a catch at 14:05, 00:07 and with no time as "${log}"; wanted "2:05 p.m.|12:07 a.m.|"`);
     if (!r.has || r.sturgeon.length) throw new Error(`every sturgeon gets the Fraser's own food: ${r.sturgeon.join(" | ") || "(no sturgeon lines at all)"}`);
     if (r.local !== "the lower Fraser") throw new Error(`the Fraser lost its own forage note: "${r.local}"`);
+  }, 300);
+  // Phone test round 6 (2026-12-25, G14): in the Key, "Wildlife reserve or Quebec park: access fee" wrapped with "fee"
+  // under its dot, and parks and reserves (tinted areas on the map) had round dots.
+  await step(p, "fish", "Bug hunt 2: the Key's long rows wrap beside their swatch; areas are squares", async () => {
+    const btn = page.locator(".fs-keybtn").first();
+    if (await page.evaluate(() => { const b = document.querySelector(".fs-keybox"); return !b || b.hidden; })) await btn.click();
+    await page.waitForFunction(() => document.querySelectorAll(".fs-keybox > div").length > 3, null, { timeout: 10_000 }).catch(() => { throw new Error("Fishing's Key never listed its rows"); });
+    const r = await page.evaluate(() => [...document.querySelectorAll(".fs-keybox > div")].map((d) => {
+      const i = d.querySelector("i"), ib = i.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(d.lastChild);
+      const rs = [...rg.getClientRects()];
+      return { t: d.textContent.trim(), under: rs.some((x) => x.left < ib.right), round: parseFloat(getComputedStyle(i).borderRadius) >= 6 && !/%/.test(getComputedStyle(i).borderRadius) ? true : /50%/.test(getComputedStyle(i).borderRadius) };
+    }));
+    const under = r.find((x) => x.under);
+    if (under) throw new Error(`"${under.t}" wraps under its swatch in the Key`);
+    const area = r.filter((x) => /reserve|park|zec|zone$/i.test(x.t)), round = area.find((x) => x.round);
+    if (!area.length) throw new Error("the Key lists no parks or reserves row (Parks, zecs and reserves is on by default)");
+    if (round) throw new Error(`"${round.t}", an area on the map, has a round dot in the Key`);
+    await btn.click().catch(() => {});
+  }, 300);
+  // G13 (2026-12-25): Ontario's seasons and limits read half French, "1er janvier au 31 mars and second Saturday in May
+  // au 31 décembre · 6 with a sport licence and 2 with a conservation licence"; a water's own free-text rule stays whole.
+  await step(p, "fish", "Bug hunt 2: Ontario's seasons and limits are whole in French", async () => {
+    const vm = await import("node:vm"), { execFileSync } = await import("node:child_process"), { readFile } = await import("node:fs/promises"), { fileURLToPath } = await import("node:url");
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    execFileSync(process.execPath, [root + "scripts/i18n/build.mjs"], { stdio: "ignore" });
+    const noop = () => {}, el = () => ({ setAttribute: noop, appendChild: noop, style: {} });
+    const w = { tfLang: { lang: "fr", t: (x) => x }, document: { documentElement: {}, readyState: "complete", addEventListener: noop, createElement: el, querySelectorAll: () => [], head: { appendChild: noop }, body: null },
+      MutationObserver: class { observe() {} }, addEventListener: noop, setTimeout: noop, navigator: {} };
+    w.window = w;
+    try { vm.runInNewContext(await readFile(root + "i18n-fr.js", "utf8"), w); } catch {}   // the page parts need a real page; the words are set up before them
+    const want = [
+      ["January 1 to March 31 and second Saturday in May to December 31 · 6 with a sport licence and 2 with a conservation licence", "1er janvier au 31 mars et deuxième samedi de mai au 31 décembre · 6 avec un permis de pêche sportive et 2 avec un permis de pêche écologique"],
+      ["fourth Saturday in April to Labour Day", "quatrième samedi d'avril à la fête du Travail"],
+      ["Lake trout: open from January 1 to March 15 and second Saturday in May to September 30", "Touladi : ouvert du 1er janvier au 15 mars et du deuxième samedi de mai au 30 septembre"],
+      ["1 with a sport licence; must be greater than 91 centimetres, and 0 with a conservation licence", "1 avec un permis de pêche sportive ; doit mesurer plus de 91 cm, et 0 avec un permis de pêche écologique"],
+      ["Walleye and sauger combined", "Doré jaune et doré noir combinés"],
+      // code review 2026-12-26: these came out half and half ("No fishing - 1er mars to Thursday before troisième samedi de mai")
+      ["No fishing - March 1 to Thursday before third Saturday in May", "Pêche interdite du 1er mars au jeudi précédant le troisième samedi de mai"],
+      ["open from January 1 to last day in February and May 15 to December 31", "ouvert du 1er janvier au dernier jour de février et du 15 mai au 31 décembre"],
+      ["Open all year · 3 with a sport licence and 1 with a conservation licence", "Ouvert toute l'année · 3 avec un permis de pêche sportive et 1 avec un permis de pêche écologique"],
+      ["1 with a sport licence and 0 with a conservation licence; must be less than 51 centimetres and possessing a fin clip with a healed scar", "1 with a sport licence and 0 with a conservation licence; must be less than 51 centimetres and possessing a fin clip with a healed scar"],
+      // phone check 2026-12-26: these never ended ("Maximum call stack size exceeded") and broke French in MTB's Saved list
+      ["Closed Year Round", "Closed Year Round"], ["Open Database License (ODbL).", "Open Database License (ODbL)."],
+      // Ontario's own sentence: left whole, not half and half
+      ["Only barbless hooks may be used from January 1 to Friday before the third Saturday in May", "Only barbless hooks may be used from January 1 to Friday before the third Saturday in May"]];
+    const say = (en) => { try { return String(w.tfLang.t(en)).replace(/\u00a0/g, " "); } catch (e) { return `(error: ${String(e.message).slice(0, 60)})`; } };
+    const bad = want.map(([en, fr]) => [en, fr, say(en)]).filter((x) => x[1] !== x[2]);
+    if (bad.length) throw new Error(`${bad.length} of ${want.length} Ontario lines not as wanted in French, e.g. "${bad[0][0].slice(0, 60)}" reads "${bad[0][2].slice(0, 110)}"`);
   }, 300);
   await p.ctx.close();
 }

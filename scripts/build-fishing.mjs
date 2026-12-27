@@ -1519,7 +1519,17 @@ async function buildOnRules() {
         wide.push([txt(k[1]), "", out.join(". ").slice(0, 400)]);
       }
       const p1 = kinds.length ? null : m[2].match(/^\s*(<p>[\s\S]*?<\/p>)/);
-      if (p1) wide.push([txt(m[1]), ...sl(p1[1])]);
+      if (p1) {
+        const row = [txt(m[1]), ...sl(p1[1])];
+        // Limits that differ by who is fishing (Zone 5's walleye and lake trout: "Limits: Ontario and Canadian residents",
+        // then a list, then "Limits: Non-Canadian residents" and its list): the paragraph holds only the group's name, and
+        // the card printed "Ontario and Canadian residents a day" with no number. Each group is read with its own list.
+        if (row[2] && !/\d/.test(row[2])) {
+          const groups = [...m[2].matchAll(/Limits:?<\/strong>:?\s*([^<]*?)\s*<\/p>\s*<ul>([\s\S]*?)<\/ul>/g)].map((g) => `${txt(g[1])}: ${[...g[2].matchAll(/<li>([\s\S]*?)<\/li>/g)].map((l) => txt(l[1])).join(". ")}`).filter((g) => /\d/.test(g));
+          if (groups.length) row[2] = groups.join(". ").slice(0, 500);   // "no limit" and the like stay as read
+        }
+        wide.push(row);
+      }
     }
     // Better no line than a wrong one: a name that is a block of text, or a fish with neither season nor limit read.
     for (let i = wide.length - 1; i >= 0; i--) if (wide[i][0].length > 60 || (!wide[i][1] && !wide[i][2])) { log(`  zone ${z}: left out "${wide[i][0].slice(0, 50)}" (not read)`); wide.splice(i, 1); }

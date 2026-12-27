@@ -584,7 +584,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     if (c.len) rows.push(["Length", `${c.len} cm`]);
     if (c.fly) rows.push(["Fly or lure", c.fly]);
     rows.push(["", c.kept === "kept" ? "Kept" : "Released"]);
-    if (c.date) rows.push(["When", `${fmtDay(c.date)}${c.time ? `, ${c.time}` : ""}`]);
+    if (c.date) rows.push(["When", `${fmtDay(c.date)}${c.time ? `, ${hmCatch(c.time)}` : ""}`]);
     if (k.air != null) rows.push(["Weather", `${k.air}°C${k.sky ? `, ${k.sky.toLowerCase()}` : ""}, wind ${k.wind} km/h ${k.dir || ""}`]);
     if (k.hpa) rows.push(["Pressure", `${k.hpa} hPa${k.trend ? `, ${k.trend}` : ""}`]);
     for (const [f, n] of COND_FACTS.slice(1)) if (k[f] && f !== "sky") rows.push([n, f === "flow" && k.river ? `${k[f]} (${k.river}${k.q != null ? `, ${k.q} m³/s` : ""})` : k[f]]);
@@ -650,6 +650,8 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     if (selected) { selected = null; draw(); }
   });
   viewer.addEventListener("click", (e) => { if (e.target === viewer) viewer.close(); });
+  // A catch's time the app's way ("2:05 p.m.", French by the page's rules), never the form's raw "14:05" (Fishing bug hunt 2, G11).
+  const hmCatch = (t) => { const m = String(t || "").match(/^(\d{1,2}):(\d\d)/); return !m ? t || "" : LOC() === "fr-CA" ? `${+m[1]} h ${m[2]}` : `${+m[1] % 12 || 12}:${m[2]} ${+m[1] < 12 ? "a.m." : "p.m."}`; };
   const fmtDay = (d) => { const m = String(d || "").match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(LOC(), { year: "numeric", month: "short", day: "numeric" }) : String(d || ""); };
   let chkUrls = [];
   const chkUrl = (c) => { const b = c.thumb || c.photo; if (!b) return ""; const u = URL.createObjectURL(b); chkUrls.push(u); return u; };
@@ -935,7 +937,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
           for (const r of rs) { const k = r.c.species || "Not set"; counts[k] = (counts[k] || 0) + 1; }
           return `<div class="sp-season"><h3>${year}: ${rs.length} fish</h3><span class="sp-meta">${esc(Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${logWord(k).toLowerCase()}`).join(", "))}</span></div>
             <table><thead><tr><th></th><th>Fish</th><th>Date</th><th>Fly or lure</th></tr></thead><tbody>${rs.map(({ p, c, day }) => `<tr data-id="${esc(p.id)}"><td>${p.thumb || p.photo ? `<img alt="" src="${logUrl(p.thumb || p.photo)}">` : "🐟"}</td>
-              <td><b>${esc(c.species || p.name)}</b><br><span class="sp-meta">${[c.len ? `${c.len} cm` : "", c.kept === "kept" ? "kept" : "released"].filter(Boolean).join(", ")}</span></td><td>${esc(fmtDay(day))}${c.time ? `<br><span class="sp-meta">${esc(c.time)}</span>` : ""}</td><td>${esc(c.fly || "")}</td></tr>`).join("")}</tbody></table>`;
+              <td><b>${esc(c.species || p.name)}</b><br><span class="sp-meta">${[c.len ? `${c.len} cm` : "", c.kept === "kept" ? "kept" : "released"].filter(Boolean).join(", ")}</span></td><td>${esc(fmtDay(day))}${c.time ? `<br><span class="sp-meta">${esc(hmCatch(c.time))}</span>` : ""}</td><td>${esc(c.fly || "")}</td></tr>`).join("")}</tbody></table>`;
         }).join("") + `<div class="sp-row" style="margin-top:12px"><button type="button" data-a="csv">Save as CSV</button></div>`;
       }
     } else {
@@ -988,7 +990,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
   // Compass mode (compass.js): a new point at a place it worked out (the rangefinder's target), and the point being guided to.
   const addAt = (lat, lon, preset) => { stopPick(); setPins(true); edit(null, { lat, lon }, preset); };
   const guiding = () => (guideTo ? { lat: guideTo.lat, lon: guideTo.lon, name: guideTo.name } : null);
-  window.tfPoints = { sync: () => sync(), add: () => startPick(), addCatch: () => startPick({ kind: "catch" }), addKind: (kind) => startPick({ kind }), addAt, placeAt, picking: () => picking, guiding, markTruck, backToTruck, openLog,
+  window.tfPoints = { sync: () => sync(), add: () => startPick(), addCatch: () => startPick({ kind: "catch" }), addKind: (kind) => startPick({ kind }), addAt, placeAt, picking: () => picking, guiding, markTruck, backToTruck, openLog, catchTime: hmCatch,
     // The Today card (today.js): this sport's saved points, without their photos.
     list: (sp) => all.filter((p) => sportOf(p) === sp && p.lat != null).map((p) => ({ id: p.id, lat: p.lat, lon: p.lon, name: p.name || "", kind: p.kind || "" })),
     hasTruck: () => all.some((p) => sportOf(p) === (isFish() ? "fish" : "hunt") && p.kind === "truck"),
