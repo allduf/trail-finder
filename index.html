@@ -7290,6 +7290,17 @@ out body;`;
     hunt: [["trips", "🏕", "Hunting trips", "Camp, each day's wind and light, seasons on your dates"]],
     fish: [["trips", "🏕", "Fishing trips", "The water, each day's fishing estimate and weather, your catches"]],
   };
+  // What you recorded in each sport: the same row under Start on the Record page and in Saved (alex 2026-12-27, Skiing:
+  // "Not clear where to click to see the ride you recorded").
+  const REC_ROW = {
+    mtb: ["tours", "🚵", "My rides", "Rides you recorded or imported"],
+    ski: ["tours", "⛷", "My tours", "Ski tours you recorded or imported"],
+    hike: ["hike-log", "🥾", "My hikes", "Hikes you recorded: distance and climb"],
+    moto: ["moto-log", "🏍", "My adventure rides", "Rides you recorded or imported, with km of dirt"],
+    hunt: ["log-hunts", "🦌", "My hunts", "Each hunt you tracked: where you walked, the weather, what you saw"],
+    fish: ["tours", "🎣", "My fishing days", "Days you recorded: where you went, distance, photos"],
+  };
+  const recRow = () => card(...(REC_ROW[sportOf()] || REC_ROW.mtb));
   const rideRows = () => (RIDE_ROWS[sportOf()] || []).map((r) => card(...r)).join("");
   // A sport's trips (trip-core.js) open on that sport's own page, where their card lives.
   function openTrips() {
@@ -7299,7 +7310,7 @@ out body;`;
     if (phoneMQ.matches && t && t.getAttribute("aria-current") !== "true") t.click();
     (window.tfLoadSport ? window.tfLoadSport(sp) : Promise.resolve()).catch(() => {}).then(() => { const T = window.tfTrips && window.tfTrips[id]; if (T && T.list) T.list(); });
   }
-  function hubHtml(page) {
+  function hubHtml(page, desk) {
     const mtb = !isAlt();
     // The same order as every sport's own tab (alex picked "one home for every sport", 2026-10-27): search, Today,
     // big buttons, then a list. The "On the map" chips are gone: they repeated Layers (alex picked "Yes, remove them"
@@ -7321,6 +7332,7 @@ out body;`;
     const w = words();
     if (page === "ride") return `<button type="button" class="hub-start" data-hub="start">${w.start}</button>
       <p class="hub-note">${w.note}</p>
+      ${desk ? "" : recRow()}
       ${mtb ? card("plan", "✎", "Plan a route", "Tap points, or pick the trails you want") : ""}
       ${mtb && window.tfLoops && window.tfLoops.near ? card("loops", "🔁", "Suggested loops", "From parking near you: Easy, Classic, Technical, Big day") : ""}
       ${mtb ? card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day") : ""}
@@ -7329,7 +7341,7 @@ out body;`;
       ${rideRows()}
       ${!window.tfLive ? "" : sportOf() === "moto" ? card("live", "👥", "Group ride", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Every rider in your group on one map")
         : card("live", "📡", "Share my live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Friends and family see where you are")}
-      ${window.tfNearby ? card("nearby", "👥", "Group with no signal", window.tfNearby.on() ? "On now: tap to see your group or stop" : "Phones and radios share over Bluetooth") : ""}`;   // My rides and Add a trail live in Saved; Offline maps in Saved
+      ${window.tfNearby ? card("nearby", "👥", "Group with no signal", window.tfNearby.on() ? "On now: tap to see your group or stop" : "Phones and radios share over Bluetooth") : ""}`;   // Add a trail lives in Saved; Offline maps in Saved
     // (and at the bottom of Layers), Live location here only (one home each, test of 2026-11-29)
     // Saved in each sport is that sport's own (alex, 2026-10-26: "every mode should have its own feature"): no bike
     // folders or routes in Skiing, Hunting or Fishing, but their log and the points saved in them (ski-points.js #spBox).
@@ -7337,14 +7349,14 @@ out body;`;
     const seasonCard = () => (window.tfSeason ? card("season", "📈", "Season goals", window.tfSeason.line() || "Goals for this season, and a recap") : "");
     if (page === "saved" && !mtb) {
       const sp = sportOf();
-      return seasonCard() + (sp === "hunt" ? card("log-hunts", "🦌", "My hunts", "Each hunt you tracked: where you walked, the weather, what you saw")
+      return seasonCard() + (sp === "hunt" ? recRow()
           + card("log-works", "📈", "What works", "The wind, pressure and moon when you find animals")
           + card("log-harvest", "🎯", "Harvests", "By season, with a CSV")
           + card("log-cam", "📷", "Trail cameras", "Every check, in order")
-        : sp === "fish" ? card("log", "🎣", "Fishing log", "Your catches and what works for you")
-        : sp === "hike" ? card("hike-saved", "✎", "Saved hikes", "Hikes you planned or starred to do") + card("hike-log", "🥾", "My hikes", "Hikes you recorded: distance and climb")
-        : sp === "moto" ? card("moto-routes", "✎", "Saved adventure routes", "Routes you planned") + card("moto-log", "🏍", "My adventure rides", "Rides you recorded or imported, with km of dirt") + card("moto-bike", "⚙", "My bikes", "Your bikes: weight, tank, tires, skill")
-        : card("ski-planned", "✎", "Planned tours", "Tours you planned and saved") + card("tours", "⛷", "My tours", "Ski tours you recorded or imported"))
+        : sp === "fish" ? recRow() + card("log", "📓", "Fishing log", "Your catches and what works for you")
+        : sp === "hike" ? card("hike-saved", "✎", "Saved hikes", "Hikes you planned or starred to do") + recRow()
+        : sp === "moto" ? card("moto-routes", "✎", "Saved adventure routes", "Routes you planned") + recRow() + card("moto-bike", "⚙", "My bikes", "Your bikes: weight, tank, tires, skill")
+        : card("ski-planned", "✎", "Planned tours", "Tours you planned and saved") + recRow())
         + offlineCard()
         + `<div class="hub-slot" data-slot="points"></div>`;
     }
@@ -7352,7 +7364,7 @@ out body;`;
     // 2026-11-02: "Your spots" and "Add a trail" sat above the list a rider had just asked for).
     // MTB's Saved in the same order as Skiing's (alex 2026-12-06, "make all saved page like skiing"): season goals, what
     // you planned, what you rode, offline maps, then your trail folders and spots.
-    if (page === "saved") return seasonCard() + card("routes", "✎", "Planned routes", (() => { let n = 0; try { n = (JSON.parse(localStorage.getItem("tf:planSaved") || "[]") || []).length; } catch {} return n ? `${n} saved route${n > 1 ? "s" : ""}` : "Routes you planned and saved"; })()) + card("tours", "🚵", "My rides", "Rides you recorded or imported")
+    if (page === "saved") return seasonCard() + card("routes", "✎", "Planned routes", (() => { let n = 0; try { n = (JSON.parse(localStorage.getItem("tf:planSaved") || "[]") || []).length; } catch {} return n ? `${n} saved route${n > 1 ? "s" : ""}` : "Routes you planned and saved"; })()) + recRow()
       + offlineCard() + `<div class="hub-slot" data-slot="saved"></div><div class="hub-slot" data-slot="points"></div>`;
     if (page === "more") {
       // What Google's AI is used for, in this sport only: fish ID is Fishing's (MTB review 2026-12-09, C4).
@@ -7784,7 +7796,7 @@ out body;`;
     const box = document.createElement("div");
     // MTB: My trails (folders) and spots open the Saved page in the side panel (U7); other sports keep them in their page.
     const mine = isAlt() ? "" : card("folders", "★", "My trails and spots", "Trail folders and the spots you saved");
-    box.innerHTML = `<div class="hub-sec">${esc(words().tab)}</div>${hubHtml("ride")}<div class="hub-sec">Saved</div>${hubHtml("saved")}${mine}${hubHtml("more")}`;
+    box.innerHTML = `<div class="hub-sec">${esc(words().tab)}</div>${hubHtml("ride", true)}<div class="hub-sec">Saved</div>${hubHtml("saved")}${mine}${hubHtml("more")}`;
     box.querySelectorAll(".hub-slot").forEach((x) => x.remove());   // the phone's borrowed lists stay in the side panel here
     const seen = new Set();   // Offline maps and Live location are on two phone pages: once here
     box.querySelectorAll(".hub-card[data-hub]").forEach((c) => { if (seen.has(c.dataset.hub)) c.remove(); else seen.add(c.dataset.hub); });

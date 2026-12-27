@@ -8364,6 +8364,52 @@ async function namesCheck() {
   console.log(`${note ? "✗" : "✓"} App builds: names show without emoji${note ? "\n    " + note : ""}`);
 }
 
+// Skiing's Record page had nothing that leads to what was recorded, and the note after a save said "saved to My rides", a
+// list Skiing doesn't have (alex 2026-12-27: "Not clear where to click to see the ride you recorded in skiing"). In every
+// sport the first row under Start opens a list with the recording in it, Saved has the same row, and the note after a
+// save names that row.
+async function recordedCheck() {
+  const ROW = { ski: "My tours", mtb: "My rides", hike: "My hikes", hunt: "My hunts", fish: "My fishing days", moto: "My adventure rides" };
+  const one = async (sport) => {
+    const p = await phone(), { page } = p;
+    let note = "";
+    try {
+      await page.addInitScript((sp) => { try { localStorage.setItem("tf:sport", JSON.stringify(sp)); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} }, sport);
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfRide && document.querySelector("#tabbar [data-nav=ride]"), null, { timeout: 30_000 });
+      await page.evaluate((sp) => new Promise((ok, no) => {   // a recording from yesterday, as Ride mode saves it
+        const t0 = Date.now() - 864e5, pts = [];
+        for (let i = 0; i < 60; i++) pts.push([50.03 + i * 0.0004, -122.93, 1500 + i * 5, t0 + i * 20000, 5]);
+        const r = indexedDB.open("trail-finder-rides", 1);
+        r.onupgradeneeded = () => { const db = r.result; db.createObjectStore("rides", { keyPath: "id" }); db.createObjectStore("photos", { keyPath: "id" }).createIndex("rideId", "rideId"); db.createObjectStore("current", { keyPath: "id" }); };
+        r.onsuccess = () => { const tx = r.result.transaction("rides", "readwrite"); tx.objectStore("rides").put({ id: "ride-" + t0, start: t0, end: pts.at(-1)[3], points: pts, sport: sp, title: "Morning test track", saved: Date.now(), stats: { dist: 2600, climb: 295, descent: 0, moving: 1180, elapsed: 1180, max: 3 } }); tx.oncomplete = () => { r.result.close(); ok(); }; tx.onerror = () => no(tx.error); };
+        r.onerror = () => no(r.error);
+      }), sport);
+      const rows = () => page.evaluate(() => [...document.querySelectorAll("#hub .hub-card[data-hub]")].map((b) => b.querySelector("b").textContent.trim()));
+      await tap(page, "#tabbar [data-nav=saved]");
+      await wait(500);
+      if (!(await rows()).includes(ROW[sport])) throw new Error(`Saved has no ${ROW[sport]} row`);
+      await tap(page, "#tabbar [data-nav=ride]");
+      await wait(500);
+      const got = await rows();
+      if (got[0] !== ROW[sport]) throw new Error(`the first row under Start is ${got[0]}, not ${ROW[sport]}`);
+      await tap(page, "#hub .hub-card[data-hub]");
+      await page.waitForFunction(() => document.body && document.body.innerText.includes("Morning test track"), null, { timeout: 10_000 }).catch(() => { throw new Error(`${ROW[sport]} opened without the recording in it`); });
+    } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+    note = [note, ...p.errors].filter(Boolean).join(" · ");
+    await p.ctx.close().catch(() => {});
+    results.push({ sport, step: "Record page leads to your recordings", ok: !note, note, shot: "" });
+    console.log(`${note ? "✗" : "✓"} ${NAMES[sport]}: Record page leads to your recordings${note ? "\n    " + note : ""}`);
+  };
+  const nav = await readFile(join(root, "navigate.js"), "utf8"), listed = (nav.match(/const LISTED = (\{[^}]*\})/) || [])[1] || "";
+  const wrong = Object.entries(ROW).filter(([k, v]) => k !== "mtb" && !listed.includes(`${k}: "${v}"`)).map(([k, v]) => `${k}: ${v}`);
+  if (/saved to My rides</.test(nav)) wrong.push("the note says My rides in every sport");
+  results.push({ sport: "app", step: "The note after a save names the sport's own list", ok: !wrong.length, note: wrong.join(" · "), shot: "" });
+  console.log(`${wrong.length ? "✗" : "✓"} App builds: the note after a save names the sport's own list${wrong.length ? "\n    " + wrong.join("\n    ") : ""}`);
+  const todo = Object.keys(ROW).filter((x) => SPORTS.includes(x));
+  await Promise.all([0, 1].map(async () => { while (todo.length) await one(todo.shift()); }));   // two phones at a time
+}
+
 // A ski tour with a stretch of no GPS (alex 2026-12-04, Flute tour on his iPhone: "Why I see a straight line?"). The note
 // that explains the straight dashed line sat below the height chart, out of sight, and the MTB-only "possible new trails"
 // box showed under the ski tour. Now the note is right under the map and the box is only under bike rides.
@@ -9887,6 +9933,7 @@ await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test ph
 await testSwitchTimed().catch((e) => results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testReliefLight().catch((e) => results.push({ sport: "app", step: "The flat map's relief is light to download", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await recordedCheck().catch((e) => results.push({ sport: "app", step: "Record page leads to your recordings", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await folderMapToggleCheck().catch((e) => results.push({ sport: "app", step: "A second tap on Show them on the map hides the trails", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
