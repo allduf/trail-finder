@@ -1,0 +1,33 @@
+name: Deleted ride probe
+# Temporary (branch only): can a ride deleted from the page's database still be read from the iPhone's storage?
+on:
+  push:
+    branches: [claude/project-thread-ieocy0]
+    paths: [".github/idb-probe/**", ".github/workflows/idb-probe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: .github }
+      - run: |
+          set -x
+          xcrun simctl list runtimes
+          DEV=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; l=[(k,x["udid"]) for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")]; print(l[-1][1]); print(l[-1][0], file=sys.stderr)')
+          python3 .github/idb-probe/server.py & 
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
+          D=~/Library/Developer/CoreSimulator/Devices/$DEV/data
+          sleep 15
+          xcrun simctl openurl "$DEV" http://localhost:8123/page.html?do=ride
+          for i in $(seq 1 90); do [ -f /tmp/step-ride ] && break; sleep 2; done
+          python3 .github/idb-probe/scan.py "$D" "while recording"
+          xcrun simctl openurl "$DEV" http://localhost:8123/page.html?do=drop
+          for i in $(seq 1 60); do [ -f /tmp/step-drop ] && break; sleep 2; done
+          python3 .github/idb-probe/scan.py "$D" "just dropped"
+          for n in 1 2 3 4; do xcrun simctl openurl "$DEV" "http://localhost:8123/page.html?do=look&n=$n"; sleep 8; done
+          python3 .github/idb-probe/scan.py "$D" "page opened 4 more times"
+          xcrun simctl terminate "$DEV" com.apple.mobilesafari; sleep 5
+          python3 .github/idb-probe/scan.py "$D" "app closed"
