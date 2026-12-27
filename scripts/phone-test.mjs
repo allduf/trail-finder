@@ -8401,8 +8401,8 @@ async function recordedCheck() {
     results.push({ sport, step: "Record page leads to your recordings", ok: !note, note, shot: "" });
     console.log(`${note ? "✗" : "✓"} ${NAMES[sport]}: Record page leads to your recordings${note ? "\n    " + note : ""}`);
   };
-  const nav = await readFile(join(root, "navigate.js"), "utf8"), listed = (nav.match(/const LISTED = (\{[^}]*\})/) || [])[1] || "";
-  const wrong = Object.entries(ROW).filter(([k, v]) => k !== "mtb" && !listed.includes(`${k}: "${v}"`)).map(([k, v]) => `${k}: ${v}`);
+  const nav = await readFile(join(root, "navigate.js"), "utf8"), listed = (nav.match(/LISTED\s*=\s*(\{[^}]*\})/) || [])[1] || "";   // the test runs on the trimmed copy: spacing can differ
+  const wrong = Object.entries(ROW).filter(([k, v]) => k !== "mtb" && !new RegExp(`\\b${k}\\s*:\\s*"${v}"`).test(listed)).map(([k, v]) => `${k}: ${v}`);
   if (/saved to My rides</.test(nav)) wrong.push("the note says My rides in every sport");
   results.push({ sport: "app", step: "The note after a save names the sport's own list", ok: !wrong.length, note: wrong.join(" · "), shot: "" });
   console.log(`${wrong.length ? "✗" : "✓"} App builds: the note after a save names the sport's own list${wrong.length ? "\n    " + wrong.join("\n    ") : ""}`);
