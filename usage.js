@@ -287,7 +287,8 @@
   }
   // The page is going: what is on its way is not kept for the next page, which sent it again (alex's test 2026-12-27:
   // the same 5 events two and three times). A page that comes back from the browser's memory still has its own copy.
-  const leave = () => { if (onWay) lsSet(QKEY, JSON.stringify(queue.slice(onWay))); };
+  // A batch with a crash or an error is kept anyway: twice is better than lost if the signal drops now.
+  const leave = () => { if (onWay && !queue.slice(0, onWay).some((e) => e.k === "crash" || e.k === "error")) lsSet(QKEY, JSON.stringify(queue.slice(onWay))); };
   setInterval(flush, 30e3);
 
   // What a tap was on: the element's id, a data-* choice (sport, hub, layer...), or a short button label.
@@ -530,13 +531,17 @@
   // A visit's length counts only time on screen.
   let shownAt = Date.now();
   const opened = () => { shownAt = Date.now(); add("open", sport ? sport.value : null); flush(); };
+  // A page that goes away says pagehide first, then hidden: its end is counted once.
+  let left = false;
+  addEventListener("pageshow", () => { left = false; });
   document.addEventListener("visibilitychange", () => {
+    if (left && document.visibilityState === "hidden") return;
     if (document.visibilityState === "hidden") { typing.forEach((_, b) => sendSearch(b)); alive(false); add("end", null, Date.now() - shownAt); flush(); }
     else {
       if (Date.now() - Number(lsGet("tf:useSeen") || 0) > SESSION_GAP) { session = rid().slice(0, 12); lsSet("tf:useSession", session); }
       alive(true); opened();
     }
   });
-  addEventListener("pagehide", () => { typing.forEach((_, b) => sendSearch(b)); alive(false); if (document.visibilityState !== "hidden") { add("end", null, Date.now() - shownAt); flush(); } leave(); });
+  addEventListener("pagehide", () => { typing.forEach((_, b) => sendSearch(b)); alive(false); if (document.visibilityState !== "hidden") { add("end", null, Date.now() - shownAt); flush(); } leave(); left = true; });
   if (document.readyState === "complete") opened(); else addEventListener("load", opened);
 })();

@@ -5891,19 +5891,19 @@ async function pageChangeUsageCheck() {
   const vm = await import("node:vm");
   const src = await readFile(join(root, "usage.js"), "utf8");
   const run = (type, referrer, leaving) => {
-    const store = new Map([["tf:useOn", "1"], ...(leaving ? [] : [["tf:useAlive", String(Date.now() - 2000)], ["tf:useCtx", "ski · flat map"]])]), on = {}, sent = [];
+    const store = new Map([["tf:useOn", "1"], ...(leaving ? [] : [["tf:useAlive", String(Date.now() - 2000)], ["tf:useCtx", "ski · flat map"]])]), on = {}, docOn = {}, sent = [];
     const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
     const noop = () => {};
     const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
       navigator: { webdriver: false, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)", onLine: !!leaving, maxTouchPoints: 5 },
       location: { protocol: "https:", hostname: "trailfinderapp.ca", origin: "https://trailfinderapp.ca", pathname: "/", href: "https://trailfinderapp.ca/", search: "" },
-      document: { currentScript: null, referrer, visibilityState: "visible", readyState: "loading", addEventListener: noop, getElementById: () => null, querySelector: () => null, body: { classList: { contains: () => false } } },
+      document: { currentScript: null, referrer, visibilityState: "visible", readyState: "loading", addEventListener: (k, f) => { (docOn[k] = docOn[k] || []).push(f); }, getElementById: () => null, querySelector: () => null, body: { classList: { contains: () => false } } },
       addEventListener: (k, f) => { (on[k] = on[k] || []).push(f); }, setInterval: noop, setTimeout: noop, clearTimeout: noop, screen: { width: 440, height: 956 },
       crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => 0, getEntriesByType: (k) => (k === "navigation" ? [{ type }] : []) },
       fetch: (u, o) => { sent.push(...JSON.parse(o.body).events); return new Promise(noop); }, tfAccount: { enabled: true, url: "https://x", key: "k" } };
     w.window = w;
     vm.runInNewContext(src, w);
-    if (leaving) { w.tfUse("view", "Trail card"); (on.pagehide || []).forEach((f) => f()); }
+    if (leaving) { w.tfUse("view", "Trail card"); (on.pagehide || []).forEach((f) => f()); w.document.visibilityState = "hidden"; (docOn.visibilitychange || []).forEach((f) => f()); }
     const queue = JSON.parse(store.get("tf:useQueue") || "[]");
     return { crash: queue.some((e) => e.k === "crash"), again: queue.filter((e) => sent.some((s) => s.t === e.t && s.k === e.k && s.w === e.w)).length, sent: sent.length };
   };
