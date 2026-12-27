@@ -6710,14 +6710,15 @@ function appStandIn({ platform, keys, admin, photos, build, slowInfo }) {
       if (tm.screen) return ok(undefined);
       tm.screen = true;
       // tm.answer: what the app answers instead (a build from 2026-11-28 whose map hadn't drawn the spot: drawn false).
-      if (tm.answer && o.under && keys.includes("under")) return ok(tm.answer);
+      // Closed while it waits: answered with nothing right after "closed", as both apps do.
+      if (tm.answer && o.under && keys.includes("under")) return Promise.race([ok(tm.answer), new Promise((r) => { tm.waits = r; })]);
       return ok(o.under && keys.includes("under") ? { under: true } : undefined);
     },
     update: (o) => { tm.trails = keep(o); tm.sent = (tm.sent || 0) + sentSize(o); tm.updates = (tm.updates || 0) + 1; return ok(); },
     offline: () => ok({ areas: {} }),
     layer: (o) => { (tm.layers = tm.layers || []).push(o); return ok(); },
     // As the app: the screen goes, and says so.
-    close: () => { if (!tm.screen) return ok(); tm.closes++; setTimeout(() => { const c = tm.closeAt || window.tfLeaflet.getCenter(); tm.fire("closed", { lat: c.lat, lon: c.lng, zoom: 12, bearing: 0, details: false, layers: false, open: -1 }); }, 0); return ok(); },
+    close: () => { if (!tm.screen) return ok(); tm.closes++; setTimeout(() => { const c = tm.closeAt || window.tfLeaflet.getCenter(); tm.fire("closed", { lat: c.lat, lon: c.lng, zoom: 12, bearing: 0, details: false, layers: false, open: -1 }); if (tm.waits) { const r = tm.waits; tm.waits = null; r(undefined); } }, 0); return ok(); },
     addListener: (name, fn) => { (tm.on[name] = tm.on[name] || []).push(fn); return ok({ remove() {} }); },
   };
   // The app's other plugins: every call answers with nothing. App keeps the page's Back button listener (Android's

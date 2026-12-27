@@ -161,13 +161,14 @@ const phone = {
   // in the log; a second one in a run is a failure.
   async stuck() {
     if (ios) return "";
-    const n = +tryp(`adb logcat -d -s ActivityManager:E | grep -c "ANR in ${APP}"`) || 0;
+    // (counted in the whole run's log, android.sh: the phone's own forgets its first minutes)
+    let n = 0; try { n = readFileSync(join(OUT, "logcat.txt"), "utf8").split(`ANR in ${APP}`).length - 1; } catch {}
     if (n <= phone._stuck) return "";
     phone._stuck = n;
     tryp("adb shell uiautomator dump /sdcard/tc.xml", 40000);
     const b = tryp("adb shell cat /sdcard/tc.xml").match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/) || tryp("adb shell cat /sdcard/tc.xml").match(/aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
     if (b) { tryp(`adb shell input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); await sleep(2000); }
-    console.log(`    (the app didn't answer the phone for 5 s, ${n} so far${b ? "; Wait tapped" : ""})`);
+    console.log(`::warning::Tough conditions: the app didn't answer the phone for 5 s, ${n} so far${b ? "; Wait tapped" : ""}`);
     return n > 1 ? `the app stopped answering for 5 s, ${n} times in this run` : "";
   },
   // The phone's own settings.
@@ -314,7 +315,9 @@ const WHY = `(() => { const w = window.__w3d || {}; return "tap reached 3D: " + 
 // Native 3D in the sport picked: open under the page, which shows it only once it has drawn, or fail. The simulator draws
 // without a graphics card, so it gets more time than a phone (how fast it opens is timed on real phones: real-phones.yml,
 // real-iphone.yml). When the app itself gave up on a map with no picture in 8 s, 3D is tapped once more, as a person
-// would, and the log says so: a map that never draws fails both times.
+// would, and the log says so: a map that never draws fails both times, and
+// a second map given up on in the same run fails too.
+let gaveUp = 0;
 const GAVE_UP = `((window.__w3d || {}).toasts || []).filter((t) => /couldn't draw|may not draw/i.test(t)).length`;
 const shows3d = () => jsq(`!!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()) && document.documentElement.classList.contains("tf-under") && /2D/.test((document.getElementById("btn3d") || {}).textContent)`, false);   // tipped: the button offers the 2D map
 async function open3d() {
@@ -332,7 +335,8 @@ async function open3d() {
       await sleep(1000);
     }
     if (!gone) break;
-    if (!i) console.log(`    (the app gave up on a map with no picture: ${await jsq(WHY, "")})`);
+    if (!i) console.log(`::warning::Tough conditions: the app gave up on a map with no picture: ${await jsq(WHY, "")}`);
+    if (++gaveUp > 1) return `the app gave up on a map with no picture, ${gaveUp} times in this run (${await jsq(WHY, "")})`;
   }
   return `native 3D didn't open (${await jsq(WHY, "")})`;
 }

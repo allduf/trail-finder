@@ -876,15 +876,16 @@
   TrailMap.addListener("drawnTimes", (e) => nativeTimes(e, 0));
   let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map was opened in Skiing (has Winter)
   // The one map let go of while it still opens (dropOpening below): what its answer would have set is set here.
-  let dropped = 0;   // that open's number
+  let dropped = 0, ended = 0;   // that open's number; the last one that ended (its answer comes after "closed", with nothing)
   // tipOnOpen "auto": the 3D a sport opens on by itself. It stays for that sport's own map (autoFor: which sport asked),
   // and goes with the map of a sport left.
   let autoFor = "";
   const sportNow = () => (document.body.className.match(/\bsport-\w+/) || [""])[0];
   const autoTip = () => { autoFor = sportNow(); if (!tipOnOpen) tipOnOpen = "auto"; };
   const dropEnds = () => {
-    dropped = 0; want3d = want3d || tipOnOpen === true; flatOpening = false; underAsk = false;
-    tipOnOpen = !want3d && tipOnOpen === "auto" && autoFor === sportNow() && oneMap() ? "auto" : false;
+    ended = dropped; dropped = 0; want3d = want3d || tipOnOpen === true; flatOpening = false; underAsk = false;
+    tipOnOpen = !want3d && tipOnOpen === "auto" && autoFor === sportNow() ? "auto" : false;
+    if (want3d) closing = false;   // 3D opens next, not the map seen from above
   };
   TrailMap.addListener("closed", () => { if (dropped) dropEnds(); if (!want3d) return; want3d = false; setTimeout(() => { if (!open && nativeOn() && !map.getContainer().classList.contains("is3d") && drawsAll() && !webOnly()) { bySwitch = true; native3d(); } }, 0); });
   let drawTimed = false;   // the native map's drawing time was sent this visit (usage.js Speed)
@@ -930,7 +931,7 @@
         if (log.length < 6) log.push({ asked: Math.round(performance.now() - (Date.now() - askedAt)), ms: Date.now() - askedAt, base, zoom: nativeAt && Math.round(nativeAt.zoom * 10) / 10, drawn: r && r.drawn, times: r && r.times });
         // An answer for a map closed since (it waited for its drawing, below) or replaced by a newer one: nothing opened.
         // null: no answer to give (no "didn't open" note: the close said what it had to, e.g. Low Power Mode's note).
-        if (seq !== openSeq || seq === dropped) return null;
+        if (seq !== openSeq || seq === dropped || seq === ended) return null;
         note(r);
         flatOpening = false;
         if (!open) { underAsk = false; tipOnOpen = false; return null; }
@@ -961,7 +962,7 @@
           if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); nativeTimes(r.times, Date.now() - askedAt); }
           pageMoved();   // the page's map moved while the native one loaded
           shown = true; rest();
-          if (flat) { flatFails = 0; if (tipOnOpen) tip(true); syncSoon(); }   // a sport or style picked while it opened
+          if (flat) { flatFails = 0; if (tipOnOpen === true || (tipOnOpen && autoFor === sportNow())) tip(true); syncSoon(); }   // a sport or style picked while it opened
           tipOnOpen = false;
           return true;
         }
@@ -973,7 +974,7 @@
         if (flat && open) { flatFails++; TrailMap.close().catch(() => {}); return false; }
         shown = true; rest();
         return true;
-      }, () => { if (seq !== openSeq) return null; dropped = 0; note(false); again(); open = false; shown = false; rest(); forget(); flatOpening = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++; return false; });
+      }, () => { if (seq !== openSeq || seq === ended) return null; if (seq === dropped) { dropDone(); return null; } note(false); again(); open = false; shown = false; rest(); forget(); flatOpening = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++; return false; });
   }
   btn.addEventListener("click", () => openNative(false));
   btn3d.addEventListener("click", () => openNative(true));
@@ -1181,8 +1182,12 @@
     if (dropped || !open || !flatOpening || under) return;
     const seq = dropped = openSeq;
     // (nothing to close, the open came while the last map was still closing: no "closed" comes, so it ends here)
-    const ends = () => setTimeout(() => { if (dropped !== seq) return; open = false; forget(); dropEnds(); if (want3d) { want3d = false; bySwitch = true; native3d(); } else syncNow(); }, 500);
+    const ends = () => setTimeout(() => { if (dropped === seq) dropDone(); }, 500);
     TrailMap.close().then(ends, ends);
+  }
+  function dropDone() {
+    open = false; forget(); dropEnds(); closing = false;
+    if (want3d) { want3d = false; bySwitch = true; native3d(); } else syncNow();
   }
   // 3D tapped while the one map opens: it tips up once it's in. With no signal nothing more comes after the first moments:
   // 3D opens with what the phone has.
