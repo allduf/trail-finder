@@ -34,7 +34,7 @@ import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
 import { closureCoverProblems } from "./closures-top-check.mjs";
 import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-tilt-test.mjs";
 import { wxSavedProbe } from "./wx-saved-test.mjs";
-import { pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
+import { pinShut3dProbe, pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
 const BROWSER = process.env.BROWSER || "webkit";
@@ -7477,6 +7477,8 @@ async function appBuild(kind, desk = false) {
         try {
         await ev(() => { window.__tm.answer = { under: true, drawn: false }; window.Capacitor.Plugins.TrailMap.close(); });
         await wait(4000);
+        // (on a slow runner the second try can be just opening at that moment: it gets 5 s to close again)
+        await until(() => !window.__tm.screen, null, 5000).catch(() => {});
         const r = await ev(() => {
           const out = [], tile = window.tfLeaflet.getPane("tilePane");
           if (document.documentElement.classList.contains("tf-under")) out.push("the page hid its flat map");
@@ -8504,6 +8506,8 @@ async function pinSpreadCheck() {
     // The flat map (Skiing opens its 3D map by itself on a first open).
     await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {});
     if (await page.evaluate(() => !!document.querySelector(".is3d"))) {
+      const shut3d = await page.evaluate(pinShut3dProbe);
+      if (shut3d) problems.push(shut3d);
       await page.locator("#btn3d").first().click({ timeout: 8000 });
       await page.waitForFunction(() => !document.querySelector(".is3d"), null, { timeout: 15_000 });
     }
@@ -9189,13 +9193,18 @@ async function nativeChipCheck() {
       // (Fable's second look at this fix, 2026-12-13: they were drawn with the badge as words spilling out of the pin).
       const badges = [window.tfPin && window.tfPin("camera", { n: 3 }), window.tfPin && window.tfPin("camera", { tag: "Book" }), '<div class="sp-pin"><span>' + '<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>' + "</span><i>+2</i></div>"]
         .filter(Boolean).map((html) => { box.innerHTML = html; const b = window.tfNativePinLook(box); return b && b.label ? `"${b.label}"` : ""; }).filter(Boolean);
+      // A count pin with a red closure mark (pin-spread.js, alex 2026-12-26) keeps its count in native 3D's picture, with the
+      // mark: the first icon in a pin was drawn in place of its words.
+      box.innerHTML = window.tfPinGroupHtml ? window.tfPinGroupHtml(12, true) : "";
+      const c = window.tfNativePinLook(box), shut = c ? { text: c.text, svg: !!c.svg, mark: c.mk ? c.mk.bg : "", sign: !!(c.mk && c.mk.svg) } : null;
       box.remove();
-      return o ? { svg: !!o.svg, label: o.label || "", text: o.text || "", round: o.round, w: o.w, h: o.h, badges } : null;
+      return o ? { svg: !!o.svg, label: o.label || "", text: o.text || "", round: o.round, w: o.w, h: o.h, badges, shut } : null;
     });
     if (!r) note = "the chip had no picture of its own";
     else if (r.badges.length) note = `a pin's badge was drawn as words in native 3D: ${r.badges.join(", ")}`;
     else if (!/Whistler Blackcomb/.test(r.label || r.text)) note = `the chip's picture dropped its words (icon: ${r.svg}, words: "${r.label || r.text}", ${r.w} x ${r.h} px, ${r.round ? "an oval" : "a box"})`;
     else if (r.round) note = "the chip is drawn as an oval, not a pill";
+    else if (!r.shut || r.shut.text !== "12" || r.shut.svg || r.shut.mark !== "rgb(229, 72, 77)" || !r.shut.sign) note = `a count pin with a closure in it lost its count or its red mark: ${JSON.stringify(r.shut)}`;
   } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 160); }
   finally { await p.ctx.close(); }
   results.push({ sport: "app", step, ok: !note, note, shot: "" });
