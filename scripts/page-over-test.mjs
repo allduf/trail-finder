@@ -37,6 +37,9 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
   await page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "load", timeout: 60_000 });
   await page.waitForFunction(() => window.tfLeaflet && window.tfRideStats && window.tfRide, null, { timeout: 30_000 });
   await page.waitForTimeout(3000);   // the first location answer and the sport's own scripts
+  // The first visit saves the app's files for no signal: at computer size in Safari's engine every page is slow until it has.
+  await page.evaluate(() => Promise.race([navigator.serviceWorker ? navigator.serviceWorker.ready : null, new Promise((ok) => setTimeout(ok, 30_000))])).catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
   await putRides(page);
   // A place of the person's own, not the one the app opens at, and a mark a reload would lose.
   await page.evaluate(() => { window.__mark = 1; window.tfLeaflet.setView([50.32, -122.79], 13, { animate: false }); });
@@ -50,7 +53,7 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
   if (app) await page.waitForFunction(() => window.__tm.screen, null, { timeout: 15_000 }).catch(() => bad.push("the phone's own map never opened"));
   const wasNative = app ? await native() : null;
   const same = async (how, { tab } = {}) => {
-    await page.waitForFunction(() => !document.getElementById("pageOver"), null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => !document.getElementById("pageOver"), null, { timeout: 20_000 }).catch(() => {});
     await page.waitForTimeout(400);
     const n = await now();
     if (!n.mark) throw new Error(`${how}: the map page loaded again`);
@@ -66,10 +69,10 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     at = step; await page.evaluate((s) => console.log("STEP " + s), step).catch(() => {});
     if (desk) { await page.click("#deskMenuBtn"); await page.click('#deskMenu [data-hub="tours"]'); }
     else { await page.click('#tabbar [data-nav="saved"]'); await page.waitForTimeout(400); await page.click('#hub [data-hub="tours"], #hub [data-wl="rides"]'); }
-    await page.waitForFunction(() => !document.getElementById("tabbar") || document.getElementById("pageOver"), null, { timeout: 10_000 }).catch(() => {});
+    await page.waitForFunction(() => !document.getElementById("tabbar") || document.getElementById("pageOver"), null, { timeout: 20_000 }).catch(() => {});
     if (!(await now().catch(() => ({}))).mark) throw new Error("My rides took the map page's place, so ‹ Map loads the whole app again");
     await page.evaluate(() => console.log("STEP layer up"));
-    await inside.getByText(title).first().waitFor({ timeout: 10_000 }); await page.evaluate(() => console.log("STEP title shows"));
+    await inside.getByText(title).first().waitFor({ timeout: 20_000 }); await page.evaluate(() => console.log("STEP title shows"));
     if (app) { await page.waitForTimeout(500); if ((await native()).map) bad.push("My rides over the map lets taps through to the phone's own map"); }
   };
   const goBack = () => (android ? page.evaluate(() => window.__app.back()) : page.goBack({ waitUntil: "commit", timeout: 3000 }).catch(() => {}));
@@ -82,9 +85,9 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     // A recording and back, back: the list, then where it was opened from.
     await openList("a recording and Back");
     await inside.getByText(title).first().click();
-    await inside.locator("#viewRide").waitFor({ timeout: 5000 });
+    await inside.locator("#viewRide").waitFor({ timeout: 20_000 });
     await goBack();
-    await inside.locator("#viewRides").waitFor({ timeout: 5000 }).catch(() => bad.push("Back from a recording didn't show the list"));
+    await inside.locator("#viewRides").waitFor({ timeout: 20_000 }).catch(() => bad.push("Back from a recording didn't show the list"));
     await goBack();
     await same("Back", { tab: "saved" });
     // Help, and its own link to the map.
@@ -98,25 +101,24 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     const len = await page.evaluate(() => history.length);
     await page.evaluate(() => window.tfOver.open("support.html"));
     await inside.locator('a[href^="privacy"]:visible').first().click();
-    await inside.locator("body").getByText(/privacy/i).first().waitFor({ timeout: 5000 });
-    await page.waitForFunction(() => /privacy/.test(document.querySelector("#pageOver iframe").contentWindow.location.pathname), null, { timeout: 5000 });
+    await inside.locator("body").getByText(/privacy/i).first().waitFor({ timeout: 20_000 });
+    await page.waitForFunction(() => /privacy/.test(document.querySelector("#pageOver iframe").contentWindow.location.pathname), null, { timeout: 20_000 });
     await page.waitForTimeout(300);
     await goBack();
-    await page.waitForFunction(() => { const f = document.querySelector("#pageOver iframe"); return f && /support/.test(f.contentWindow.location.pathname) && f.contentWindow.tfFrameStep; }, null, { timeout: 5000 }).catch(() => bad.push("Back from Privacy didn't show Help"));
+    await page.waitForFunction(() => { const f = document.querySelector("#pageOver iframe"); return f && /support/.test(f.contentWindow.location.pathname) && f.contentWindow.tfFrameStep; }, null, { timeout: 20_000 }).catch(() => bad.push("Back from Privacy didn't show Help"));
     await goBack();
     await same("Help and Privacy");
     if (await page.evaluate((n) => !!(history.state && history.state.tfOver) || history.length > n + 1, len)) bad.push("Help and Privacy left steps behind in the browser's history");
     at = "a deleted recording";
     // A recording deleted right where it was opened: the list, then the map.
     await page.evaluate(() => window.tfOver.open("ride.html#ride/ride-over-gone"));
-    await page.waitForFunction(() => { const w = document.querySelector("#pageOver iframe").contentWindow; return w.location.hash === "#rides" && w.tfFramed; }, null, { timeout: 5000 });
+    await page.waitForFunction(() => { const w = document.querySelector("#pageOver iframe").contentWindow; return w.location.hash === "#rides" && w.tfFramed; }, null, { timeout: 20_000 });
     await goBack();
     await same("Back after a deleted recording");
     at = "a page that didn't load";
     // A page that can't load says so and leaves the way back.
-    await page.route("**/credits.html", (r) => r.fulfill({ status: 503, contentType: "text/html", body: "" }));
-    await page.evaluate(() => window.tfOver.open("credits.html"));
-    await page.locator("#pageOver .po-wait p").waitFor({ timeout: 5000 });
+    await page.evaluate(() => window.tfOver.open("no-such-page.html"));
+    await page.locator("#pageOver .po-wait p").waitFor({ timeout: 20_000 });
     await page.locator("#pageOver .po-wait button").click();
     await same("A page that didn't load");
     // A ride recording on the map: My rides leaves it, and the phone's GPS, alone.
@@ -131,7 +133,7 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     await openList("Open on the map");
     await inside.getByText(title).first().click();
     await inside.locator("#rideMap .map-open").click();
-    await page.waitForFunction((t) => { const b = document.querySelector(".rs-bar"); return b && !b.hidden && b.textContent.includes(t); }, title, { timeout: 10_000 }).catch(() => bad.push("Open on the map didn't show the recording"));
+    await page.waitForFunction((t) => { const b = document.querySelector(".rs-bar"); return b && !b.hidden && b.textContent.includes(t); }, title, { timeout: 20_000 }).catch(() => bad.push("Open on the map didn't show the recording"));
     const n = await now();
     if (!n.mark || n.open) bad.push("Open on the map loaded the map page again, or left the page over it");
   } catch (e) {

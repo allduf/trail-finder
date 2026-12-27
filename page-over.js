@@ -87,7 +87,7 @@
 
   // ---------- the map page ----------
   if (!isMap(location.pathname)) return;
-  let dlg = null, frame = null, closing = null, stale = false, back = null, owed = 0, here = null;
+  let dlg = null, frame = null, closing = null, stale = false, back = null, owed = false, here = null;
   const seen = [];   // the frame's own steps back
   // An entry left by this page before it was loaded again: nothing is open now.
   if (history.state && history.state.tfOver) history.replaceState(null, "");
@@ -149,7 +149,7 @@
     let late = 0;
     closing = () => { clearTimeout(late); closing = null; finish(hash); };
     // A step back that takes longer: close now, and let it pass when it comes.
-    late = setTimeout(() => { if (!closing) return; if (history.state && history.state.tfOver) owed = Date.now(); closing(); }, 300);
+    late = setTimeout(() => { if (!closing) return; if (history.state && history.state.tfOver) owed = true; closing(); }, 300);
     history.back();   // its entry goes first, so the map page's own entry is the current one again
   }
   function finish(hash) {
@@ -195,11 +195,11 @@
   // Before index.html's own steps back: the entries of a page over the map are not its business.
   window.addEventListener("popstate", (e) => {
     if (closing) { e.stopImmediatePropagation(); closing(); return; }
-    const late = owed && Date.now() - owed < 5000, over = !!(e.state && e.state.tfOver);
-    owed = 0;
+    const late = owed, over = !!(e.state && e.state.tfOver);
+    owed = false;
     if (late) {
       e.stopImmediatePropagation();
-      if (dlg) { if (!over) history.pushState({ tfOver: 1 }, ""); } else if (over) { owed = Date.now(); history.back(); }
+      if (dlg) { if (!over) history.pushState({ tfOver: 1 }, ""); } else if (over) { owed = true; history.back(); }
       return;
     }
     if (dlg) {
@@ -207,7 +207,7 @@
       if (step()) history.pushState({ tfOver: 1 }, ""); else finish(null);
       return;
     }
-    if (over) { e.stopImmediatePropagation(); owed = Date.now(); history.back(); }   // Forward to a page closed since
+    if (over) { e.stopImmediatePropagation(); owed = true; history.back(); }   // Forward to a page closed since
   }, true);
   document.addEventListener("click", (e) => {
     const a = linkOf(e);
