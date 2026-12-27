@@ -54,7 +54,7 @@
   async function dropCurrent(r) {
     if (!r || r.drive || !r.points || r.points.length < 2) { await delCurrent(); return null; }
     const kept = { ...r, id: "dropped-" + r.start, end: r.end || r.points[r.points.length - 1][3], dropped: Date.now() };
-    delete kept.paused;
+    if (kept.paused) { kept.breaks = [...(r.breaks || []), r.points.length]; delete kept.paused; }   // carried on later: the pause is no part of it
     try { const os = await store("readwrite"); os.put(kept); await commit(os, os.delete("current")); return kept; }   // one step: kept and no longer "being recorded"
     catch { return null; }                         // couldn't be kept: the ride stays as it was and is offered again
   }
@@ -144,7 +144,7 @@
   }
   async function saveOrSay(r) {
     try { await saveRide(r); return true; }
-    catch (e) { console.warn(e); alert("Couldn't save the ride. It's still kept on this phone: open the map again to save it."); return false; }
+    catch (e) { console.warn(e); alert(r && r.dropped ? "Couldn't save the ride. It's still kept on this device, under Not saved in your list of rides." : "Couldn't save the ride. It's still kept on this phone: open the map again to save it."); return false; }
   }
 
   // ---------- geometry: metres on a flat patch around the rider (fine over a few km) ----------
@@ -1490,10 +1490,11 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     if (rec && rec.points.length > 1 && !confirm("Drop this ride? It won't be saved.")) return;
     askBusy(true);                               // no second tap while it works
     await lastFixes();
+    if (!rec) { askBusy(false); return; }
+    stopWatching();
+    const r = rec; rec = null;                    // nothing may write the ride back as "being recorded"
+    const kept = await dropCurrent(r), stuck = !kept && r.points.length > 1;
     askBusy(false);
-    if (!rec) return;
-    stopWatching();                               // no fix may write the ride back as "being recorded"
-    const kept = await dropCurrent(rec), stuck = !kept && rec.points.length > 1;
     leave();
     if (kept) droppedNote(kept); else if (stuck) offerResume();   // couldn't be kept: the Save / Don't save box comes back
   });

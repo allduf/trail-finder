@@ -9,7 +9,7 @@ const T0 = Date.now() - 3 * 3600000, OLD = T0 - 8 * 86400000;
 const pt = (i, base) => [+(50 + i * 1e-5).toFixed(6), +(-116 - i * 1e-5).toFixed(6), +(1500 + i / 10).toFixed(1), base + i * 1000 , 5];
 (async () => { try {
   if (q === "ride") {
-    localStorage.setItem("tf:sport", JSON.stringify("ski"));
+    localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:sport", JSON.stringify("ski"));
     const old = []; for (let i = 0; i < 1500; i++) old.push(pt(i, OLD));
     await tx("rides", "readwrite", (s) => s.put({ id: "ride-" + OLD, start: OLD, end: OLD + 1500000, points: old, sport: "ski", title: "Morning ski tour", saved: OLD, stats: { dist: 9000, climb: 700, moving: 1400, elapsed: 1500, max: 9 } }));
     const cur = { id: "current", start: T0, points: [], from: "ride", sport: "ski" };

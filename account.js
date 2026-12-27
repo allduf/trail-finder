@@ -602,18 +602,20 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   });
   // Recordings not saved in the last 7 days (navigate.js dropCurrent) carry no account: they leave with the rider, and so
   // does the iPhone app's copy of the ride storage (lost-ride.js).
-  const dropUnsaved = () => new Promise((resolve) => {
-    try { const C = window.Capacitor; if (C && C.nativePromise) C.nativePromise("TrailGps", "rideCopy", { drop: true }).catch(() => {}); } catch {}
+  // count: only says how many there are.
+  const dropUnsaved = (count) => new Promise((resolve) => {
+    if (!count) try { const C = window.Capacitor; if (C && C.nativePromise) C.nativePromise("TrailGps", "rideCopy", { drop: true }).catch(() => {}); } catch {}
+    let n = 0;
     let r;
-    try { r = indexedDB.open("trail-finder-rides"); } catch { resolve(); return; }
+    try { r = indexedDB.open("trail-finder-rides"); } catch { resolve(0); return; }
     r.onupgradeneeded = () => { try { r.transaction.abort(); } catch {} };
-    r.onerror = () => resolve();
+    r.onerror = () => resolve(0);
     r.onsuccess = () => {
       const db = r.result;
-      if (!db.objectStoreNames.contains("current")) { db.close(); resolve(); return; }
+      if (!db.objectStoreNames.contains("current")) { db.close(); resolve(0); return; }
       const tx = db.transaction("current", "readwrite"), os = tx.objectStore("current");
-      os.openCursor().onsuccess = (e) => { const c = e.target.result; if (!c) return; if (c.value && c.value.dropped) c.delete(); c.continue(); };
-      tx.oncomplete = tx.onerror = tx.onabort = () => { db.close(); resolve(); };
+      os.openCursor().onsuccess = (e) => { const c = e.target.result; if (!c) return; if (c.value && c.value.dropped) { n++; if (!count) c.delete(); } c.continue(); };
+      tx.oncomplete = tx.onerror = tx.onabort = () => { db.close(); resolve(n); };
     };
   });
   api.clearDevice = async () => {
@@ -632,6 +634,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     return { rides, pins };
   };
   async function signOut() {
+    if (await dropUnsaved(true) && !confirm("The recordings you didn't save are only on this device, and signing out deletes them. Sign out anyway?")) return;
     const note = q("acctSync"), btns = [q("acctSignOut"), q("acctSignOutTop")];
     btns.forEach((b) => { b.disabled = true; });
     note.textContent = "Saving your last changes to your account…";

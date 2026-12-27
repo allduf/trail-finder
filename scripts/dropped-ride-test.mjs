@@ -79,7 +79,7 @@ export function lostRideProblems(source) {
   if (got.length !== 1 || got[0].start !== t2) bad.push(`found ${JSON.stringify(got.map((r) => [r.start, r.points.length]))}, not just the dropped ride`);
   else if (JSON.stringify(got[0].points) !== JSON.stringify(walk(t2))) bad.push(`the dropped ride came back with ${got[0].points.length} of 40 points, or changed ones`);
   // Its start written over (as on the simulator): the points still make one ride, not part of the saved one before it.
-  const cut = new Uint8Array(Buffer.concat([ride(t1, walk(t1)), Buffer.alloc(64), ...walk(t1 + 7200000).map(point)]));
+  const cut = new Uint8Array(Buffer.concat([ride(t1, walk(t1)), Buffer.alloc(64), ...walk(t1 + 14400000).map(point)]));
   const back = window.tfLostRide.find([cut], saved);
   if (back.length !== 1 || back[0].points.length !== 40) bad.push(`with its start gone, found ${JSON.stringify(back.map((r) => r.points.length))} points, not one ride of 40`);
   if (window.tfLostRide.find([file], [...saved, { start: t2, points: walk(t2) }]).length) bad.push("a saved ride is offered as not saved");

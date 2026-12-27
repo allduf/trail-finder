@@ -24,11 +24,11 @@ public enum LostRide {
             if now - at > keepMs { DispatchQueue.global(qos: .utility).async { drop() } }
             return
         }
-        d.set(now, forKey: flagKey)
         let fm = FileManager.default
+        drop()                                              // a copy cut short by the app closing
         let web = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("WebKit")
         guard let all = fm.enumerator(at: web, includingPropertiesForKeys: nil) else { return }
-        var n = 0
+        var n = 0, ok = true
         for case let url as URL in all where url.lastPathComponent == folder {
             all.skipDescendants()
             for name in names {
@@ -41,10 +41,11 @@ public enum LostRide {
                     var to = dir
                     try? to.setResourceValues(noBackup)
                 }
-                try? fm.copyItem(at: from, to: dir.appendingPathComponent("\(n)-\(name)"))
+                do { try fm.copyItem(at: from, to: dir.appendingPathComponent("\(n)-\(name)")) } catch { ok = false }
                 n += 1
             }
         }
+        if ok { d.set(now, forKey: flagKey) }               // else tried again at the next launch
     }
 
     static func files() -> [[String: Any]] {

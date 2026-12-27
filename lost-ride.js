@@ -1,6 +1,6 @@
 // Looks for a ride dropped by mistake before unsaved rides were kept (alex's ski day 2026-12-27: a double tap on Stop hit
 // Don't save). The iPhone app copies the page's ride storage at the first launch of the build that has LostRide.swift; a
-// deleted ride's bytes are often still in it. My rides (ride.html) loads this once, and what it finds shows under "Not saved".
+// deleted ride's bytes are often still in it. My rides (ride.html, lookForLost) loads this when asked, and what it finds shows under "Not saved".
 //   tfLostRide.read()              // the copy, one Uint8Array per file ([] when the app has none)
 //   tfLostRide.find(files, saved)  // rides in it that aren't saved: [{ start, points }], newest first; saved = rides kept
 (() => {
@@ -33,16 +33,18 @@
         else if (b[i + 3] === 128 && at(b, i, START)) { const t = v.getFloat64(i + 10, true); if (t > 1.7e12 && t < 4e12) starts.add(t); }
       }
     }
-    // Each point belongs to the last unsaved ride started before it. A start is often gone (the first bytes of freed space
-    // are the ones written over): then the ride starts at its first point found, and a gap over 3 hours starts another.
-    const order = [...starts].filter((t) => !known.has(t)).sort((a, b) => a - b), rides = new Map();
-    let loose = null, last = 0;
+    // A ride starts where a start was found, or after a gap over 3 hours: a start is often gone (the first bytes of freed
+    // space are the ones written over), and then the ride starts at its first point found.
+    const order = [...starts].sort((a, b) => a - b), rides = new Map();
+    let ride = null, last = 0, n = 0;
     for (const p of [...points.values()].sort((a, b) => a[3] - b[3])) {
       let s = null;
-      for (const t of order) { if (t <= p[3]) s = t; else break; }
-      if (s === null || p[3] - s > 24 * 3600000) { if (loose === null || p[3] - last > 3 * 3600000) loose = p[3]; s = loose; last = p[3]; }
-      if (!rides.has(s)) rides.set(s, []);
-      rides.get(s).push(p);
+      while (n < order.length && order[n] <= p[3]) s = order[n++];
+      if (s !== null || !ride || p[3] - last > 3 * 3600000) {
+        ride = s !== null && !known.has(s) && p[3] - s < 3 * 3600000 ? s : p[3];
+        rides.set(ride, []);
+      }
+      rides.get(ride).push(p); last = p[3];
     }
     return [...rides].filter(([, l]) => l.length >= 10).map(([start, l]) => ({ start, points: l })).sort((a, b) => b.start - a.start);
   }
@@ -50,7 +52,7 @@
     const C = window.Capacitor, ask = (o) => C.nativePromise("TrailGps", "rideCopy", o), out = [];
     const { files } = await ask({});
     for (const f of files || []) {
-      if (f.size > 64e6) continue;
+      if (f.size > 150e6) continue;
       const b = new Uint8Array(f.size);
       let n = 0;
       while (n < f.size) {

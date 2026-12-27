@@ -835,32 +835,33 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     await new Promise((res, rej) => { t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); });
     return ok;
   }
-  // Once, on iPhone builds that made a copy of the ride storage: rides dropped in the 14 days before (lost-ride.js).
+  // iPhone builds that made a copy of the ride storage (LostRide.swift): rides dropped in the 14 days before, found by
+  // lost-ride.js. Only on alex's own devices or at ride.html#lost: a raw search can also turn up rides deleted on purpose.
   let looking = false;
   async function lookForLost() {
-    const C = window.Capacitor, m = ((C && C.PluginHeaders) || []).find((h) => h.name === "TrailGps");
-    if (looking || !m || !(m.methods || []).some((x) => x.name === "rideCopy") || localStorage.getItem("tf:lostLooked")) return;
+    const C = window.Capacitor, m = ((C && C.PluginHeaders) || []).find((h) => h.name === "TrailGps"), asked = location.hash === "#lost";
+    if (looking || !m || !(m.methods || []).some((x) => x.name === "rideCopy")) return;
+    if (!asked && (!localStorage.getItem("tf-admin") || localStorage.getItem("tf:lostLooked"))) return;
     looking = true;
     await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "lost-ride.js?v=" + ((window.tfVer || {})["lost-ride.js"] || ""); s.onload = ok; s.onerror = no; document.head.appendChild(s); });
-    const saved = await dbAll("rides"), cur = await dbAll("current"), out = gone();
-    const found = tfLostRide.find(await tfLostRide.read(), [...saved, ...cur]).filter((r) => Date.now() - r.start < 14 * 86400000 && !out.has("ride-" + r.start));
-    for (const r of found) await dbPut("current", { id: "dropped-" + r.start, start: r.start, end: r.points[r.points.length - 1][3], points: r.points, sport: SP, from: "ride", dropped: Date.now() });
-    localStorage.setItem("tf:lostLooked", String(found.length));
-    if (found.length) renderDropped();
+    const saved = await dbAll("rides"), cur = await dbAll("current");
+    const found = tfLostRide.find(await tfLostRide.read(), [...saved, ...cur]).filter((r) => Date.now() - r.start < 14 * 86400000);
+    for (const r of found) await dbPut("current", { id: "dropped-" + r.start, start: r.start, end: r.points[r.points.length - 1][3], points: r.points, sport: SP, from: "ride", dropped: Date.now(), found: true });
+    if (found.length) { localStorage.setItem("tf:lostLooked", "1"); renderDropped(); }   // nothing found: looked again next time
   }
   async function renderDropped() {
     const box = $("droppedBox"), all = (await dbAll("current")).filter((r) => r.dropped);
     for (const r of all) if (Date.now() - r.dropped > DROP_KEEP_MS) await dbDel("current", r.id);
-    const list = mineOnly(all.filter((r) => Date.now() - r.dropped <= DROP_KEEP_MS)).sort((a, b) => b.start - a.start);
+    const kept = all.filter((r) => Date.now() - r.dropped <= DROP_KEEP_MS), list = [...mineOnly(kept.filter((r) => !r.found)), ...kept.filter((r) => r.found)].sort((a, b) => b.start - a.start);
     box.innerHTML = `<p class="hint">Recordings you didn't save stay on this device for 7 days.</p>`;
     box.hidden = !list.length;
     for (const r of list) {
       const st = statsOf(r.points, r.start, r.end, r.breaks, r.sport), d = document.createElement("div");
       d.className = "banner";
-      d.innerHTML = `<span><b>Not saved</b><br><span>${esc(fmtDay(r.start))}</span> · <span>${esc(fmtTime(r.start))}</span> · <span>${km(st.dist)} km</span></span><div class="row"><button class="btn primary" type="button">Save it</button><button class="btn" type="button">Delete now</button></div>`;
+      d.innerHTML = `<span><b>Not saved</b><br><span>${esc(fmtDay(r.start))}</span> · <span>${esc(fmtTime(r.start))}</span> · <span>${km(st.dist)} km</span>${r.found ? "<br><span>Found in this phone's storage. Parts and pauses may be missing.</span>" : ""}</span><div class="row"><button class="btn primary" type="button">Save it</button><button class="btn" type="button">Delete now</button></div>`;
       const [save, del] = d.querySelectorAll("button");
       save.addEventListener("click", async () => {
-        const { dropped, ...back } = r, next = { ...back, id: "current" };
+        const { dropped, found, ...back } = r, next = { ...back, id: "current" };
         try {
           // Also one being recorded on the map in another tab
           if (rec || gps || !(await swapCurrent(r.id, next, true))) { alert("Save or discard the ride you're recording first."); return; }

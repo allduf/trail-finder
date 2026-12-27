@@ -34,7 +34,7 @@ jobs:
       - run: |
           set -x
           xcrun simctl list runtimes
-          DEV=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; l=[(tuple(map(int,k.rsplit("iOS-")[-1].split("-"))),x["udid"]) for k in d if "iOS-" in k for x in d[k] if x["name"].startswith("iPhone")]; l.sort(); print(l[-1][1]); print(l[-1][0], file=sys.stderr)')
+          DEV=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; l=[(tuple(map(int,k.rsplit("iOS-")[-1].split("-")[:2])),x["udid"]) for k in d if "iOS-" in k and "iPhone" not in k for x in d[k] if x["name"].startswith("iPhone")]; l.sort(); print(l[-1][1]); print(l[-1][0], file=sys.stderr)')
           python3 .github/idb-probe/server.py &
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
           APP=com.allduf.trailfinder
@@ -45,7 +45,7 @@ jobs:
           mkdir -p out; for f in $(find "$D/Library/WebKit" -path '*2950A0A8*' -name 'IndexedDB.sqlite3*'); do cp "$f" out/; done
           # As if this build were just installed over the old one: its first launch
           rm -rf "$D/Library/Application Support/ride-copy"
-          echo tours > /tmp/do; xcrun simctl launch "$DEV" $APP -tfRideCopyAt 0; sleep 25
+          echo tours > /tmp/do; xcrun simctl launch "$DEV" $APP -tfRideCopyAt 0; sleep 30
           xcrun simctl io "$DEV" screenshot out/tours.png
           ls -la "$D/Library/Application Support/ride-copy"
       - uses: actions/upload-artifact@v4
