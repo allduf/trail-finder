@@ -158,7 +158,7 @@ const phone = {
   },
   // "Trail Finder isn't responding" (Android, after 5 s): it covered the app and took every tap, so 8 steps in a row failed
   // on it (2026-12-27; the app was waiting for the simulator's own drawing). Answered "Wait", as a person would, and said
-  // in the log; a second one in a run is a failure.
+  // in the log. An app that stays stuck gets the question again every few seconds: the fourth one in a run is a failure.
   async stuck() {
     if (ios) return "";
     // (counted in the whole run's log, android.sh: the phone's own forgets its first minutes)
@@ -169,7 +169,7 @@ const phone = {
     const b = tryp("adb shell cat /sdcard/tc.xml").match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/) || tryp("adb shell cat /sdcard/tc.xml").match(/aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
     if (b) { tryp(`adb shell input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); await sleep(2000); }
     console.log(`::warning::Tough conditions: the app didn't answer the phone for 5 s, ${n} so far${b ? "; Wait tapped" : ""}`);
-    return n > 1 ? `the app stopped answering for 5 s, ${n} times in this run` : "";
+    return n > 3 ? `the app stopped answering for 5 s, ${n} times in this run` : "";
   },
   // The phone's own settings.
   dark(on) { ios ? tryp(`xcrun simctl ui booted appearance ${on ? "dark" : "light"}`) : tryp(`adb shell cmd uimode night ${on ? "yes" : "no"}`); },
@@ -326,21 +326,28 @@ const WHY = `(() => { const w = window.__w3d || {}; return "tap reached 3D: " + 
 let gaveUp = 0;
 const GAVE_UP = `((window.__w3d || {}).toasts || []).filter((t) => /couldn't draw|may not draw/i.test(t)).length`;
 const shows3d = () => jsq(`!!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()) && document.documentElement.classList.contains("tf-under") && /2D/.test((document.getElementById("btn3d") || {}).textContent)`, false);   // tipped: the button offers the 2D map
+const ABOVE = `document.documentElement.classList.contains("tf-under")`;   // the native map is under the page (seen from above, when shows3d says no)
 async function open3d() {
-  if (await shows3d()) return "";
   await jsq(WATCH);
-  const t0 = Date.now();
+  // Skiing's map may still be opening, and may tip into 3D by itself: a tap just then would take it out of 3D again
+  // (2026-12-27). It gets 20 s to settle first.
+  const t0 = Date.now(), secs = () => (Date.now() - t0) / 1000;
+  while (secs() < 20 && (await isNative()) && !(await jsq(ABOVE, false))) await sleep(1000);
+  await sleep(1500);
+  if (await shows3d()) { console.log(`    (native 3D opened by itself, ${Math.round(secs())} s)`); return ""; }
   for (let i = 0; i < 2; i++) {
     const before = await jsq(GAVE_UP, 0), r = await tap3d(); if (r) return r;
-    let gone = 0, above = 0;
-    while (Date.now() - t0 < (i + 1) * 40000) {
-      if (await shows3d()) { await sleep(2000); console.log(`    (native 3D showed after ${Math.round((Date.now() - t0) / 1000) - 2} s${i ? ", at the second tap" : ""})`); return ""; }
-      if ((await jsq(GAVE_UP, 0)) > before && ++gone > 8) break;   // the app's own note, and 3D not back by itself 8 s later
-      // Skiing's map seen from above came up and the tap was missed (it was still opening): tapped again.
-      if (++above === 20 && (await jsq(`document.documentElement.classList.contains("tf-under")`, false))) { const m = await tap3d(); if (m) return m; }
+    const from = secs();
+    let noted = 0, tapped = from;
+    while (secs() < from + 40) {
+      if (await shows3d()) { await sleep(2000); console.log(`    (native 3D showed ${Math.round(secs() - from)} s after the tap${i ? ", at the second try" : ""})`); return ""; }
+      if (!noted && (await jsq(GAVE_UP, 0)) > before) noted = secs();
+      if (noted && secs() > noted + 8) break;   // the app's own note, and 3D not back by itself 8 s later
+      // Still seen from above 12 s after the tap: the tap was missed, or tipped it back down as it opened in 3D.
+      if (secs() > tapped + 12 && (await jsq(ABOVE, false))) { const m = await tap3d(); if (m) return m; tapped = secs(); }
       await sleep(1000);
     }
-    if (!gone) break;
+    if (!noted) break;
     if (!i) console.log(`::warning::Tough conditions: the app gave up on a map with no picture: ${await jsq(WHY, "")}`);
     if (++gaveUp > 1) return `the app gave up on a map with no picture, ${gaveUp} times in this run (${await jsq(WHY, "")})`;
   }
@@ -440,6 +447,9 @@ async function restart() {
   await sleep(4000); await pageUp();
   await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
   await closeAll();
+
+  // Where the page starts on the screen, read now: no native map is under it yet to take the finger.
+  if (!ios) { const m = await jsq("({ ih: innerHeight, dpr: devicePixelRatio })"); if (m) await remeasure(m.ih, m.dpr); console.log(`  (the page starts ${topPx} dots down)`); }
 
   // A failure seen now and then, looked for on purpose (conditions.yml, "repeat"): only native 3D in Skiing, over and over.
   const REPEAT = ios ? 0 : +process.env.REPEAT || 0;
