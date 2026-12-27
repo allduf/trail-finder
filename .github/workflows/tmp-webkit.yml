@@ -1,0 +1,12 @@
+name: Temp webkit
+on: pull_request
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/site-data.sh get
+      - run: npm install --no-save --no-package-lock playwright@1.48.2 && npx playwright install --with-deps webkit
+      - run: node scripts/i18n/build.mjs; for k in desk phone mtb ios android; do timeout 120 node scripts/tmp-webkit.mjs $k; done

@@ -1,0 +1,21 @@
+import { createRequire } from "node:module";
+const { pageOverProblems } = await import("./page-over-test.mjs");
+const pw = createRequire(import.meta.url)("playwright");
+import { createServer } from "node:http"; import { readFile } from "node:fs/promises";
+const root0=new URL("../", import.meta.url).pathname+"";const root=new URL("../", import.meta.url).pathname+"";
+const ty={html:"text/html",js:"text/javascript",css:"text/css",json:"application/json",svg:"image/svg+xml",woff2:"font/woff2",png:"image/png",webmanifest:"application/json"};
+const s=createServer(async(q,r)=>{const f=decodeURIComponent(new URL(q.url,"http://x").pathname).slice(1)||"index.html";try{const b=await readFile(root+f);r.writeHead(200,{"content-type":ty[f.split(".").pop()]||"application/octet-stream"}).end(b)}catch{r.writeHead(404).end()}});
+await new Promise(o=>s.listen(0,"127.0.0.1",o)); const SITE=`http://localhost:${s.address().port}/`;
+const br=await pw.webkit.launch();
+const src=await readFile(root0+"scripts/phone-test.mjs","utf8");const cut=(n)=>{const i=src.indexOf("function "+n+"(");const k=src.lastIndexOf("\n",i)+1;return src.slice(k,src.indexOf("\n}\n",i)+2)};
+const {join}=await import("node:path");
+const __L='const APP_DIRS = { ios: "ios-app/plugins/TrailMap/ios/Sources/TrailMap", android: "android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap" };\n';const F=new Function("readFile","readdir","join","root",__L+cut("appStandIn")+cut("iosKeys")+cut("androidKeys")+";return {appStandIn,iosKeys,androidKeys}")(readFile,(await import("node:fs/promises")).readdir,join,root0);
+const ap=(platform,keys)=>({app:{standIn:F.appStandIn,args:{platform,keys,admin:true,photos:"sharp"}}});
+const all={phone:{},mtb:{sport:"mtb"},android:ap("android",[...await F.androidKeys()]),ios:ap("ios",[...await F.iosKeys()]),desk:{desk:true}};
+for(const k of (process.argv[2]||"phone,mtb,android,desk").split(",")){const o=all[k];
+ const ctx=await br.newContext({viewport:o.desk?{width:1440,height:900}:{width:430,height:932},...(o.desk?{}:{hasTouch:true,isMobile:false}),geolocation:{latitude:50.1163,longitude:-122.9574},permissions:["geolocation"],serviceWorkers:"block"});
+ await ctx.route("**/*",r=>/localhost/.test(new URL(r.request().url()).hostname)||/^(data|blob):/.test(r.request().url())?r.continue():r.abort());
+ const page=await ctx.newPage(),er=[];page.on("pageerror",e=>er.push(String(e.stack).slice(0,300)));
+ const t=Date.now();const b=await pageOverProblems({page},SITE,o);await page.screenshot({path:`/tmp/${k}.png`});
+ console.log(k,Date.now()-t,"ms",b.length?b:"OK",er.filter(e=>!/fetch|Load failed|HTTP/i.test(e)));await ctx.close();}
+await br.close();s.close();
