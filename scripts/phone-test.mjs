@@ -5883,6 +5883,41 @@ async function firstVisitCheck() {
   results.push({ sport: "app", step: "First visit kept until Share", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: first visit kept on the phone until Share${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Going between the app's pages (alex's test 2026-12-27): ‹ Map and My tours tapped before their page had finished
+// loading read as two crashes, and the events queued before each change were sent again by the next page. usage.js runs
+// with a stand-in page: a page come to from the app's own page is no crash, a page the phone reloads still is, and what
+// the page left was sending is not kept for the next one.
+async function pageChangeUsageCheck() {
+  const vm = await import("node:vm");
+  const src = await readFile(join(root, "usage.js"), "utf8");
+  const run = (type, referrer, leaving) => {
+    const store = new Map([["tf:useOn", "1"], ...(leaving ? [] : [["tf:useAlive", String(Date.now() - 2000)], ["tf:useCtx", "ski · flat map"]])]), on = {}, sent = [];
+    const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    const noop = () => {};
+    const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+      navigator: { webdriver: false, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)", onLine: !!leaving, maxTouchPoints: 5 },
+      location: { protocol: "https:", hostname: "trailfinderapp.ca", origin: "https://trailfinderapp.ca", pathname: "/", href: "https://trailfinderapp.ca/", search: "" },
+      document: { currentScript: null, referrer, visibilityState: "visible", readyState: "loading", addEventListener: noop, getElementById: () => null, querySelector: () => null, body: { classList: { contains: () => false } } },
+      addEventListener: (k, f) => { (on[k] = on[k] || []).push(f); }, setInterval: noop, setTimeout: noop, clearTimeout: noop, screen: { width: 440, height: 956 },
+      crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => 0, getEntriesByType: (k) => (k === "navigation" ? [{ type }] : []) },
+      fetch: (u, o) => { sent.push(...JSON.parse(o.body).events); return new Promise(noop); }, tfAccount: { enabled: true, url: "https://x", key: "k" } };
+    w.window = w;
+    vm.runInNewContext(src, w);
+    if (leaving) { w.tfUse("view", "Trail card"); (on.pagehide || []).forEach((f) => f()); }
+    const queue = JSON.parse(store.get("tf:useQueue") || "[]");
+    return { crash: queue.some((e) => e.k === "crash"), again: queue.filter((e) => sent.some((s) => s.t === e.t && s.k === e.k && s.w === e.w)).length, sent: sent.length };
+  };
+  const problems = [], own = "https://trailfinderapp.ca/ride.html";
+  if (run("navigate", own).crash) problems.push("‹ Map from My rides reads as a crash");
+  if (run("back_forward", "").crash) problems.push("Back to the map reads as a crash");
+  if (!run("reload", own).crash) problems.push("a page the phone reloads no longer reads as a crash");
+  if (!run("navigate", "").crash) problems.push("an app opened again after a crash is no longer reported");
+  const l = run("navigate", "", true);
+  if (!l.sent) problems.push("leaving a page no longer sends its events");
+  if (l.again) problems.push(`${l.again} events already sent are kept for the next page, which sends them again`);
+  results.push({ sport: "app", step: "Changing pages: no false crash, nothing sent twice", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: changing pages is no crash and sends nothing twice${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // A crash reopened late (alex 2026-12-03, 3:11 PM: the iPhone app stopped as Skiing's 3D map opened and was reopened
 // 2 minutes later; usage.js only counted a reopen within a minute, so no crash was logged and no alert came). With an
 // app build whose TrailMap.health() gives lastCrash (AppHealth.swift / .java keep "on screen" on the phone), usage.js
@@ -9887,6 +9922,7 @@ await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test ph
 await testSwitchTimed().catch((e) => results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testReliefLight().catch((e) => results.push({ sport: "app", step: "The flat map's relief is light to download", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await pageChangeUsageCheck().catch((e) => results.push({ sport: "app", step: "Changing pages: no false crash, nothing sent twice", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await folderMapToggleCheck().catch((e) => results.push({ sport: "app", step: "A second tap on Show them on the map hides the trails", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

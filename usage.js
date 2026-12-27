@@ -259,15 +259,19 @@
   (window.tfUseQ || []).forEach((a) => window.tfUse(...a));
   window.tfUseQ = [];
 
-  let sending = false;
-  function flush(leaving) {
+  // Batch on its way that gets there even if the page goes (keepalive): 0 when none.
+  let sending = false, onWay = 0;
+  function flush() {
     if (off || sending || !queue.length || !navigator.onLine) return;
     const batch = queue.slice(0, 200);
+    const body = JSON.stringify({ device, os, screen: screenSize, events: batch });
+    const keep = body.length < 60000;   // browsers refuse a bigger one with keepalive
     sending = true;
+    onWay = keep ? batch.length : 0;
     fetch(`${acct.url}/rest/v1/rpc/tf_use`, {
-      method: "POST", keepalive: !!leaving,
+      method: "POST", keepalive: keep,
       headers: { "Content-Type": "application/json", apikey: acct.key, Authorization: `Bearer ${acct.key}` },
-      body: JSON.stringify({ device, os, screen: screenSize, events: batch }),
+      body,
     }).then(async (res) => {
       // How the last send went (tf:useLast), shown on usage.html opened in this same browser, so a phone or browser
       // whose usage never arrives can be told apart from one that sent nothing (alex 2026-11-17).
@@ -279,8 +283,11 @@
       } else lsSet("tf:useLast", JSON.stringify({ t: Date.now(), ok: true, n: batch.length }));
       queue = queue.slice(batch.length);
       lsSet(QKEY, JSON.stringify(queue));
-    }).catch((e) => { lsSet("tf:useLast", JSON.stringify({ t: Date.now(), ok: false, why: String((e && e.message) || e).slice(0, 300), n: batch.length })); }).finally(() => { sending = false; });
+    }).catch((e) => { lsSet("tf:useLast", JSON.stringify({ t: Date.now(), ok: false, why: String((e && e.message) || e).slice(0, 300), n: batch.length })); }).finally(() => { sending = false; onWay = 0; });
   }
+  // The page is going: what is on its way is not kept for the next page, which sent it again (alex's test 2026-12-27:
+  // the same 5 events two and three times). A page that comes back from the browser's memory still has its own copy.
+  const leave = () => { if (onWay) lsSet(QKEY, JSON.stringify(queue.slice(onWay))); };
   setInterval(flush, 30e3);
 
   // What a tap was on: the element's id, a data-* choice (sport, hub, layer...), or a short button label.
@@ -363,7 +370,12 @@
   // reopens: the line then says how long after. Given once by the app, so a later page reload doesn't repeat it.
   {
     const t = Number(lsGet(ALIVE) || 0);
-    const quick = t && Date.now() - t < 60e3 && document.visibilityState === "visible";
+    // Coming from another page of the app, or back to one, is not a restart, even when the page left had no time to say
+    // so (alex's test 2026-12-27: ‹ Map and My tours tapped before their page had finished loading, two false crashes).
+    // A page the phone restarts is a "reload", and an app opened again comes from no page.
+    const nav = performance.getEntriesByType("navigation")[0] || {}, from = document.referrer || "";
+    const moved = nav.type === "back_forward" || (nav.type === "navigate" && !!from && from.startsWith(location.origin + "/"));
+    const quick = !moved && t && Date.now() - t < 60e3 && document.visibilityState === "visible";
     const c = lsGet(CTX), line = c ? `app · ${c}` : "app";
     let tm = null;
     // The app's own bridge gives Capacitor.Plugins only (no registerPlugin: that comes with Capacitor's npm package, which
@@ -519,12 +531,12 @@
   let shownAt = Date.now();
   const opened = () => { shownAt = Date.now(); add("open", sport ? sport.value : null); flush(); };
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") { typing.forEach((_, b) => sendSearch(b)); alive(false); add("end", null, Date.now() - shownAt); flush(true); }
+    if (document.visibilityState === "hidden") { typing.forEach((_, b) => sendSearch(b)); alive(false); add("end", null, Date.now() - shownAt); flush(); }
     else {
       if (Date.now() - Number(lsGet("tf:useSeen") || 0) > SESSION_GAP) { session = rid().slice(0, 12); lsSet("tf:useSession", session); }
       alive(true); opened();
     }
   });
-  addEventListener("pagehide", () => { typing.forEach((_, b) => sendSearch(b)); alive(false); if (document.visibilityState !== "hidden") { add("end", null, Date.now() - shownAt); flush(true); } });
+  addEventListener("pagehide", () => { typing.forEach((_, b) => sendSearch(b)); alive(false); if (document.visibilityState !== "hidden") { add("end", null, Date.now() - shownAt); flush(); } leave(); });
   if (document.readyState === "complete") opened(); else addEventListener("load", opened);
 })();
