@@ -156,13 +156,27 @@ const phone = {
     if (who.length) console.log("    crash lines: " + who.join(" | ").slice(0, 900));
     return "APP CRASHED: " + ((fresh.match(/(?:Exception|Error|signal)[^\n]*/) || [fresh.slice(-160)])[0]).slice(0, 200);
   },
+  // "Trail Finder isn't responding" (Android, after 5 s): it covered the app and took every tap, so 8 steps in a row failed
+  // on it (2026-12-27; the app was waiting for the simulator's own drawing). Answered "Wait", as a person would, and said
+  // in the log; a second one in a run is a failure.
+  async stuck() {
+    if (ios) return "";
+    const n = +tryp(`adb logcat -d -s ActivityManager:E | grep -c "ANR in ${APP}"`) || 0;
+    if (n <= phone._stuck) return "";
+    phone._stuck = n;
+    tryp("adb shell uiautomator dump /sdcard/tc.xml", 40000);
+    const b = tryp("adb shell cat /sdcard/tc.xml").match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/) || tryp("adb shell cat /sdcard/tc.xml").match(/aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (b) { tryp(`adb shell input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); await sleep(2000); }
+    console.log(`    (the app didn't answer the phone for 5 s, ${n} so far${b ? "; Wait tapped" : ""})`);
+    return n > 1 ? `the app stopped answering for 5 s, ${n} times in this run` : "";
+  },
   // The phone's own settings.
   dark(on) { ios ? tryp(`xcrun simctl ui booted appearance ${on ? "dark" : "light"}`) : tryp(`adb shell cmd uimode night ${on ? "yes" : "no"}`); },
   text(size) { ios ? tryp(`xcrun simctl ui booted content_size ${size || "large"}`) : tryp(`adb shell settings put system font_scale ${size || "1.0"}`); },
   home() { ios ? tryp("xcrun simctl launch booted com.apple.Preferences") : tryp("adb shell input keyevent KEYCODE_HOME"); },
   memory() { ios ? tryp("xcrun simctl spawn booted notifyutil -p UISimulatedMemoryWarningNotification") : tryp(`adb shell am send-trim-memory ${APP} RUNNING_CRITICAL`); },
 };
-phone._c = tryp("adb logcat -d -b crash").trim(); phone._n = 0;
+phone._c = tryp("adb logcat -d -b crash").trim(); phone._n = 0; phone._stuck = 0;
 
 // The share of a screenshot that is (nearly) black, in the middle of the screen where the map is: a 3D map that drew
 // nothing is black there (alex's iPhone 2026-11-26). Reads the PNG itself (8-bit RGB or RGBA, as the simulators save).
@@ -217,6 +231,8 @@ async function step(name, fn, settle = 1500) {
   const problems = note ? [note] : [];
   const c = phone.crash();
   if (c) problems.push(c);
+  const slow = await phone.stuck();
+  if (slow) problems.push(slow);
   if (!(await alive())) { problems.push("the app isn't open any more"); phone.launch(); await pageUp(); }
   const wide = await jsq("document.documentElement.scrollWidth - innerWidth", 0);
   if (wide > 2) problems.push(`page is ${wide} px wider than the screen`);
@@ -288,31 +304,53 @@ async function tap(sel) {
 // shown, and the native map's own lines (usage log). "native 3D didn't open" alone, on Android in Skiing now and then
 // since 2026-11-30 (and on 12-02 and 12-04 on main), couldn't be traced.
 const WATCH = `(() => { if (window.__w3d) return; const w = window.__w3d = { taps: 0, toasts: [], uses: [], t0: Date.now() };
-  const b = document.getElementById("btn3d"); if (b) b.addEventListener("click", () => w.taps++, true);
+  // (On the document: native-map.js takes the tap first and stops it, so a counter on the button itself always said 0.)
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#btn3d")) w.taps++; }, true);
   if (window.tfToast) { const t = window.tfToast; window.tfToast = function (m, ...a) { w.toasts.push(String(m).slice(0, 90)); return t.call(this, m, ...a); }; }
   if (window.tfUse) { const u = window.tfUse; window.tfUse = function (k, x, ...a) { w.uses.push(Math.round((Date.now() - w.t0) / 100) / 10 + "s " + k + " " + String(x).slice(0, 90)); return u.call(this, k, x, ...a); }; } })()`;
 const WHY = `(() => { const w = window.__w3d || {}; return "tap reached 3D: " + (w.taps || 0) + "x · under: " + document.documentElement.classList.contains("tf-under")
   + " · button: " + ((document.getElementById("btn3d") || {}).textContent || "").trim() + (window.__tapMiss ? " · finger landed on: " + window.__tapMiss : "") + (w.toasts && w.toasts.length ? " · notes: " + w.toasts.join(" | ") : "")
   + (w.uses && w.uses.length ? " · log: " + w.uses.filter((x) => /native|3D/i.test(x)).slice(-6).join(" | ") : ""); })()`;
-// Native 3D in the sport picked: open, and it must draw (not black, no "couldn't draw" note).
+// Native 3D in the sport picked: open under the page, which shows it only once it has drawn, or fail. The simulator draws
+// without a graphics card, so it gets more time than a phone (how fast it opens is timed on real phones: real-phones.yml,
+// real-iphone.yml). When the app itself gave up on a map with no picture in 8 s, 3D is tapped once more, as a person
+// would, and the log says so: a map that never draws fails both times.
+const GAVE_UP = `((window.__w3d || {}).toasts || []).filter((t) => /couldn't draw|may not draw/i.test(t)).length`;
+const shows3d = () => jsq(`!!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()) && document.documentElement.classList.contains("tf-under") && /2D/.test((document.getElementById("btn3d") || {}).textContent)`, false);   // tipped: the button offers the 2D map
 async function open3d() {
-  if (await isNative()) return "";
+  if (await shows3d()) return "";
   await jsq(WATCH);
-  const r = await tap("#btn3d"); if (r) return r;
-  await sleep(2500);
-  if (await jsq(`(() => { const b = document.querySelector("#tfRisk [data-rk=ok]"); if (b && b.getClientRects().length) { b.click(); return true; } return false; })()`, false)) { await sleep(1500); if (!(await isNative())) await tap("#btn3d"); }
-  await sleep(12000);
-  if (await isNative()) return "";
+  const t0 = Date.now();
+  for (let i = 0; i < 2; i++) {
+    const before = await jsq(GAVE_UP, 0), r = await tap3d(); if (r) return r;
+    let gone = 0, above = 0;
+    while (Date.now() - t0 < (i + 1) * 40000) {
+      if (await shows3d()) { await sleep(2000); console.log(`    (native 3D showed after ${Math.round((Date.now() - t0) / 1000) - 2} s${i ? ", at the second tap" : ""})`); return ""; }
+      if ((await jsq(GAVE_UP, 0)) > before && ++gone > 8) break;   // the app's own note, and 3D not back by itself 8 s later
+      // Skiing's map seen from above came up and the tap was missed (it was still opening): tapped again.
+      if (++above === 20 && (await jsq(`document.documentElement.classList.contains("tf-under")`, false))) { const m = await tap3d(); if (m) return m; }
+      await sleep(1000);
+    }
+    if (!gone) break;
+    if (!i) console.log(`    (the app gave up on a map with no picture: ${await jsq(WHY, "")})`);
+  }
   return `native 3D didn't open (${await jsq(WHY, "")})`;
 }
+async function tap3d() {
+  const r = await tap("#btn3d"); if (r) return r;
+  await sleep(2500);
+  if (await jsq(`(() => { const b = document.querySelector("#tfRisk [data-rk=ok]"); if (b && b.getClientRects().length) { b.click(); return true; } return false; })()`, false)) { await sleep(1500); if (!(await isNative())) return tap("#btn3d"); }
+  return "";
+}
 const close3d = async () => { await jsq(`(() => { const T = window.Capacitor && window.Capacitor.Plugins.TrailMap; return T && T.close ? T.close().then(() => true, () => false) : false; })()`); await sleep(2500); };
-// The screen now: black where the map is? The page's own note that 3D couldn't draw?
+// The screen now, with native 3D asked for: is it still open, and is the map black? Not the page's note that 3D couldn't
+// draw: its words stay in the page after it goes, and failed a 3D map that was on screen (2026-12-26, dark mode and no
+// signal, Android). A map that couldn't draw is closed by the app, so it isn't open here.
 async function drawn(what) {
   const f = join(OUT, `check-${Date.now()}.png`);
   phone.shot(f);
   const k = blackShare(f);
-  const toast = await jsq(`(document.getElementById("tfToast") || {}).textContent || ""`, "");
-  if (/couldn't draw|may not draw/i.test(toast)) return `${what}: the 3D map didn't draw ("${toast.slice(0, 80)}")`;
+  if (!(await isNative())) return `${what}: the 3D map isn't open any more (${await jsq(WHY, "")})`;
   if (k != null && k > 0.6) return `${what}: the map is black (${Math.round(k * 100)}% of the middle of the screen)`;
   return "";
 }
@@ -392,6 +430,24 @@ async function restart() {
   await sleep(4000); await pageUp();
   await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
   await closeAll();
+
+  // A failure seen now and then, looked for on purpose (conditions.yml, "repeat"): only native 3D in Skiing, over and over.
+  const REPEAT = ios ? 0 : +process.env.REPEAT || 0;
+  if (REPEAT) {
+    cond = "Again: dark mode"; await darkSwitch(true);
+    for (let i = 1; i <= REPEAT; i++) {
+      for (const sp of SPORTS.filter((x) => x !== "ski")) { await pick(sp); await jsq("window.tfTodayOpen && window.tfTodayOpen()"); await sleep(3000); await closeAll(); }
+      await step(`${i}: Skiing: native 3D draws`, async () => { await pick("ski"); return (await open3d()) || (await drawn("dark mode")); });
+      await close3d(); await restart();
+    }
+    cond = "Again: no signal"; tryp("adb shell cmd connectivity airplane-mode enable"); await sleep(6000);
+    for (let i = 1; i <= REPEAT; i++) {
+      await pick("hike"); await closeAll();
+      await step(`${i}: Skiing: native 3D with no signal`, async () => { await pick("ski"); return (await open3d()) || (await drawn("no signal")); });
+      await close3d();
+    }
+    process.exit(steps.some((s) => !s.ok) ? 1 : 0);
+  }
 
   // Turned sideways: stays upright.
   cond = "Turned sideways";

@@ -7467,6 +7467,42 @@ async function appBuild(kind, desk = false) {
           if ((await cams()).length !== opened.length) throw new Error("a nudge of the page's map after opening moved the native map");
         } finally { await ev(() => { if (window.__tm.release) window.__tm.release(); window.__tm.answer = null; }); }
       });
+      // The tough conditions test (Android, 2026-12-26): Skiing's Winter map still waited for its pictures when MTB was
+      // picked, and 3D tapped there waited for it to give up (up to 15 s). It closes at once now, and 3D opens in MTB.
+      // With no signal, 3D tapped in Skiing itself doesn't wait for pictures that can't come.
+      await check("another sport, or no signal, while the native map waits for its pictures: 3D doesn't wait for it", async () => {
+        if (!(await isUnder())) throw new Error("the one map wasn't open to start with");
+        const waiting = async () => {   // the one map closed, and open again with no answer yet (the app's map waits for its pictures)
+          const n = await opens();
+          await ev(() => { window.__tm.answer = new Promise(() => {}); window.Capacitor.Plugins.TrailMap.close(); });
+          await until((n) => window.__tm.opens.length > n && window.__tm.screen, n, 5000).catch(() => {});
+          const o = await ev(() => window.__tm.opens[window.__tm.opens.length - 1]);
+          if ((await opens()) === n || !o.flat) throw new Error("the one map didn't open again");
+          await ev(() => { window.__tm.answer = null; });   // the next open answers as usual
+          return n + 1;
+        };
+        const opened3d = async (what, n, ms) => {
+          await until((n) => window.__tm.opens.length > n && document.documentElement.classList.contains("tf-under"), n, ms).catch(() => {});
+          const o = await ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1]; return { n: t.opens.length, flat: !!o.flat, winter: !!o.winter }; });
+          if (o.n === n) throw new Error(`${what}: 3D still waited for the map that has no pictures`);
+          if (!(await isUnder()) || o.flat) throw new Error(`${what}: native 3D didn't open`);
+          return o;
+        };
+        try {
+          let n = await waiting();
+          await sport("mtb"); await tap3d();
+          if ((await opened3d("Skiing to MTB", n, 2000)).winter) throw new Error("MTB's 3D opened with Skiing's Winter");
+          await noWeb3d("3D in MTB while Skiing's map waited");
+          await sport("ski"); await wait(1500);
+          if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }   // seen from above again
+          n = await waiting();
+          await ev(() => Object.defineProperty(navigator, "onLine", { value: false, configurable: true }));
+          await tap3d();
+          await opened3d("no signal", n, 2500);
+        } finally { await ev(() => { window.__tm.answer = null; delete navigator.onLine; }); }
+        if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }
+        if (!(await isUnder())) throw new Error("Winter again: the one map didn't come back");
+      });
       // alex's iPhone on LTE (2026-11-28): the page hid its flat map before the native map had drawn anything, and the map
       // stayed blank white under the buttons. A native map that hasn't drawn the spot (drawn: false) leaves the page's
       // own flat map on screen, tried once more, then the flat map stays; 3D tapped then never leaves a blank map either.
