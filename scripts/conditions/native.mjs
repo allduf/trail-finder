@@ -158,7 +158,8 @@ const phone = {
   },
   // "Trail Finder isn't responding" (Android, after 5 s): it covered the app and took every tap, so 8 steps in a row failed
   // on it (2026-12-27; the app was waiting for the simulator's own drawing). Answered "Wait", as a person would, and said
-  // in the log. An app that stays stuck gets the question again every few seconds: the fourth one in a run is a failure.
+  // in the log: closing 3D waits for the frame being drawn, which
+  // takes this simulator up to 5 s and a phone a few milliseconds. An app that doesn't come back after it is a failure.
   async stuck() {
     if (ios) return "";
     // (counted in the whole run's log, android.sh: the phone's own forgets its first minutes)
@@ -169,7 +170,8 @@ const phone = {
     const b = tryp("adb shell cat /sdcard/tc.xml").match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/) || tryp("adb shell cat /sdcard/tc.xml").match(/aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
     if (b) { tryp(`adb shell input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); await sleep(2000); }
     console.log(`::warning::Tough conditions: the app didn't answer the phone for 5 s, ${n} so far${b ? "; Wait tapped" : ""}`);
-    return n > 3 ? `the app stopped answering for 5 s, ${n} times in this run` : "";
+    // The app's own main thread (TrailMap.layer runs there): it answers again, or it is stuck.
+    return (await jsq(`Promise.race([window.Capacitor.Plugins.TrailMap.layer({ key: "tf-none", data: "" }).then(() => true, () => true), new Promise((r) => setTimeout(() => r(false), 30000))])`, false, 40000)) ? "" : "the app stopped answering and didn't come back in 30 s";
   },
   // The phone's own settings.
   dark(on) { ios ? tryp(`xcrun simctl ui booted appearance ${on ? "dark" : "light"}`) : tryp(`adb shell cmd uimode night ${on ? "yes" : "no"}`); },
@@ -330,11 +332,16 @@ const ABOVE = `document.documentElement.classList.contains("tf-under")`;   // th
 async function open3d() {
   await jsq(WATCH);
   // Skiing's map may still be opening, and may tip into 3D by itself: a tap just then would take it out of 3D again
-  // (2026-12-27). It gets 20 s to settle first.
+  // (2026-12-27). It has settled once nothing
+  // changed for 4 s (45 s at most: the app's own 15 s limit, then 3D opening after it).
   const t0 = Date.now(), secs = () => (Date.now() - t0) / 1000;
-  while (secs() < 20 && (await isNative()) && !(await jsq(ABOVE, false))) await sleep(1000);
-  await sleep(1500);
+  for (let was = "", same = 0; same < 4 && secs() < 45;) {
+    const now = await jsq(`(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen() ? "open " : "") + ${ABOVE} + (document.getElementById("btn3d") || {}).textContent`, "");
+    same = now === was && now && !/^open false/.test(now) ? same + 1 : 0; was = now;   // "open false": still waiting for its pictures
+    await sleep(1000);
+  }
   if (await shows3d()) { console.log(`    (native 3D opened by itself, ${Math.round(secs())} s)`); return ""; }
+  const hung = await phone.stuck(); if (hung) return hung;   // the phone's own question over the app, from the 3D map closed before
   for (let i = 0; i < 2; i++) {
     const before = await jsq(GAVE_UP, 0), r = await tap3d(); if (r) return r;
     const from = secs();
