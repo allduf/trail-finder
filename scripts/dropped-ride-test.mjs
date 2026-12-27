@@ -62,3 +62,22 @@ export async function droppedRideProblems({ page, ctx }, SITE) {
   } finally { page.off("dialog", yes); }
   return bad;
 }
+
+// lost-ride.js finds a dropped ride's points in the raw storage, in WebKit's own way of writing them (checked against an
+// iPhone simulator's database, 2026-12-27), and never offers a ride that is saved.
+export function lostRideProblems(source) {
+  const window = {};
+  new Function("window", source)(window);
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n >>> 0); return b; };
+  const num = (n) => { if (n === null) return Buffer.from([4]); if (Number.isInteger(n) && Math.abs(n) < 2 ** 31) return n === 0 || n === 1 ? Buffer.from([6 + n]) : Buffer.concat([Buffer.from([5]), u32(n)]); const b = Buffer.alloc(9); b[0] = 10; b.writeDoubleLE(n, 1); return b; };
+  const point = (p) => Buffer.concat([Buffer.from([1]), u32(5), ...p.flatMap((x, i) => [u32(i), num(x)]), u32(0xffffffff)]);
+  const ride = (start, pts) => Buffer.concat([u32(0x80000005), Buffer.from("start"), num(start), Buffer.alloc(33, 7), ...pts.map(point), Buffer.alloc(50, 5)]);
+  const walk = (start) => Array.from({ length: 40 }, (_, i) => [50 + i / 1e4, -116, i % 5 ? 1500.5 + i : null, start + 1000 + i * 1000, 5]);
+  const t1 = 1798000000000, t2 = 1798402410000, saved = [{ start: t1, points: walk(t1) }];
+  const file = new Uint8Array(Buffer.concat([Buffer.alloc(100), ride(t1, walk(t1)), Buffer.alloc(64), ride(t2, walk(t2)), ride(t2, walk(t2).slice(0, 20))]));
+  const got = window.tfLostRide.find([file], saved), bad = [];
+  if (got.length !== 1 || got[0].start !== t2) bad.push(`found ${JSON.stringify(got.map((r) => [r.start, r.points.length]))}, not just the dropped ride`);
+  else if (JSON.stringify(got[0].points) !== JSON.stringify(walk(t2))) bad.push(`the dropped ride came back with ${got[0].points.length} of 40 points, or changed ones`);
+  if (window.tfLostRide.find([file], [...saved, { start: t2, points: walk(t2) }]).length) bad.push("a saved ride is offered as not saved");
+  return bad;
+}

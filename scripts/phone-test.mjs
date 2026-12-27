@@ -33,7 +33,7 @@ import { doubleProblems, DOUBLES_ARGS } from "./doubles-check.mjs";
 import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
 import { closureCoverProblems } from "./closures-top-check.mjs";
 import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-tilt-test.mjs";
-import { droppedRideProblems } from "./dropped-ride-test.mjs";
+import { droppedRideProblems, lostRideProblems } from "./dropped-ride-test.mjs";
 import { wxSavedProbe } from "./wx-saved-test.mjs";
 import { pinShut3dProbe, pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
 
@@ -9892,6 +9892,7 @@ await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash 
 {
   const p = await phone(), step = "A double tap on Stop keeps the ride, and a ride not saved can still be saved";
   const bad = await droppedRideProblems(p, SITE).catch((e) => [String(e.message || e).slice(0, 200)]);
+  try { bad.push(...lostRideProblems(await readFile(join(root, "lost-ride.js"), "utf8"))); } catch (e) { bad.push(String(e.message || e).slice(0, 200)); }
   await p.ctx.close();
   results.push({ sport: "app", step, ok: !bad.length, note: bad.join(" · "), shot: "" });
   console.log(`${bad.length ? "✗" : "✓"} ${step}${bad.length ? "\n    " + bad.join("\n    ") : ""}`);
