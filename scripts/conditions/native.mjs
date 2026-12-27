@@ -254,12 +254,12 @@ async function pick(sp) {
   return v === sp ? "" : `sport is ${v}, not ${sp}`;
 }
 // Where the page starts on the screen (status bar, cutout): a probe over the whole page takes one adb tap. With Skiing's
-// native map under the page, a touch goes to that map until the page has told it about the probe, so it gets a moment and
-// up to three tries. (One try, too soon, gave 0: every tap after it landed a status bar too high and none reached the 3D
+// native map under the page, a touch where the page shows nothing goes to that map (a clear probe counted as nothing, and
+// the map opened a spot card), so the probe has a colour, the page gets a moment to tell the map, and there are three tries. (One try, too soon, gave 0: every tap after it landed a status bar too high and none reached the 3D
 // button, which passed unseen while an open map counted as 3D, 2026-12-27.) It doesn't change in a run: kept once read.
 async function remeasure(ih, dpr) {
   for (let i = 0; i < 3; i++) {
-    await jsq(`(() => { window.__tapY = null; document.getElementById("__probe")?.remove(); const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent";
+    await jsq(`(() => { window.__tapY = null; document.getElementById("__probe")?.remove(); const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(255,255,255,.02)";
       d.addEventListener("touchstart", (e) => { window.__tapY = e.touches[0].clientY; e.preventDefault(); e.stopPropagation(); }, { passive: false }); document.body.append(d); })()`);
     await sleep(1500 * (i + 1));
     const y = Math.round(ih * dpr * 0.45);
