@@ -5025,8 +5025,6 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       // (the card can draw again meanwhile, a club's once its closures come in: the same card, found again by its id)
       if (!el.isConnected && el.id && document.getElementById(el.id)) el = document.getElementById(el.id);
       if (window.tfPanelScrollTo) window.tfPanelScrollTo(el);
-      const sc = window.tfPanelScroller && window.tfPanelScroller(el);
-      if (sc) sc.scrollTop = Math.max(0, sc.scrollTop - 16);   // a little room above the card, clear of the sheet's handle
       const panel = document.querySelector(".panel"), box = map.getContainer().getBoundingClientRect();
       if (lat == null || !panel || map.getContainer().closest(".is3d")) return;   // 3D: the class is on the map's wrapper
       const top = panel.getBoundingClientRect().top, y = box.top + map.latLngToContainerPoint([lat, lon]).y;
