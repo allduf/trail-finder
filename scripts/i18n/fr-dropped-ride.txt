@@ -1,0 +1,12 @@
+Ride not saved. Kept on this device for 7 days. ||| Sortie non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Ski tour not saved. Kept on this device for 7 days. ||| Sortie de ski non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Hunt not saved. Kept on this device for 7 days. ||| Chasse non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Fishing not saved. Kept on this device for 7 days. ||| Pêche non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Moto ride not saved. Kept on this device for 7 days. ||| Sortie moto non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Hike not saved. Kept on this device for 7 days. ||| Randonnée non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Not saved ||| Non enregistré
+Delete now ||| Supprimer maintenant
+Recordings you didn't save stay on this device for 7 days. ||| Les enregistrements non sauvegardés restent sur cet appareil pendant 7 jours.
+Delete this recording from this device? This can't be undone. ||| Supprimer cet enregistrement de cet appareil? Cette action est irréversible.
+Save or discard the ride you're recording first. ||| Enregistrez ou supprimez d'abord la sortie en cours.
+A recording you don't save now stays on your device for 7 days, so you can still save it, and a double tap on Stop no longer drops it. ||| Une sortie non enregistrée reste maintenant 7 jours sur votre appareil, pour pouvoir encore l'enregistrer, et un double toucher sur Arrêter ne la supprime plus.

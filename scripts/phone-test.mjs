@@ -33,6 +33,7 @@ import { doubleProblems, DOUBLES_ARGS } from "./doubles-check.mjs";
 import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
 import { closureCoverProblems } from "./closures-top-check.mjs";
 import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-tilt-test.mjs";
+import { droppedRideProblems } from "./dropped-ride-test.mjs";
 import { wxSavedProbe } from "./wx-saved-test.mjs";
 import { pinShut3dProbe, pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
 
@@ -7145,7 +7146,7 @@ async function appBuild(kind, desk = false) {
           await ev((c) => window.__tm.fire("moved", { ...c, hand: false }), c); await wait(300);
           if (await shown()) out.push("the native map's own move (not by hand) stopped following");
         } finally {
-          await ev(() => { window.confirm = () => true; const s = document.getElementById("navStop"); if (s && !document.getElementById("navBtns").hidden) s.click(); const d = document.getElementById("navDrop"); if (d) d.click(); });
+          await ev(() => { window.confirm = () => true; const s = document.getElementById("navStop"); if (s && !document.getElementById("navBtns").hidden) s.click(); return new Promise((ok) => setTimeout(() => { const d = document.getElementById("navDrop"); if (d) d.click(); ok(); }, 800)); });
           await wait(500);
           await p.ctx.setGeolocation({ latitude: 50.1163, longitude: -122.9574 });
         }
@@ -9887,6 +9888,14 @@ await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test ph
 await testSwitchTimed().catch((e) => results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testReliefLight().catch((e) => results.push({ sport: "app", step: "The flat map's relief is light to download", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+// alex 2026-12-27: a double tap on Stop dropped a whole ski day (scripts/dropped-ride-test.mjs).
+{
+  const p = await phone(), step = "A double tap on Stop keeps the ride, and a ride not saved can still be saved";
+  const bad = await droppedRideProblems(p, SITE).catch((e) => [String(e.message || e).slice(0, 200)]);
+  await p.ctx.close();
+  results.push({ sport: "app", step, ok: !bad.length, note: bad.join(" · "), shot: "" });
+  console.log(`${bad.length ? "✗" : "✓"} ${step}${bad.length ? "\n    " + bad.join("\n    ") : ""}`);
+}
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await folderMapToggleCheck().catch((e) => results.push({ sport: "app", step: "A second tap on Show them on the map hides the trails", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

@@ -81,6 +81,8 @@ button.rec:focus-visible, button:focus-visible, input:focus-visible, textarea:fo
 .hint { margin: 0; font-size: .85rem; color: var(--muted); }
 .banner { background: var(--warn-bg); color: var(--warn-fg); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .banner .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.droppeds { display: flex; flex-direction: column; gap: 8px; }
+.droppeds[hidden] { display: none; }
 button.btn, a.btn, label.btn { font: inherit; font-weight: 600; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 button.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 button.btn.danger { color: var(--rec); border-color: color-mix(in srgb, var(--rec) 45%, var(--line)); background: transparent; }
@@ -277,6 +279,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     <div class="archive" id="zipBox" hidden><p id="zipMsg" role="status"></p><progress id="zipBar" max="1" value="0"></progress><div class="actions"><button class="btn" id="zipStop" type="button">Stop</button></div></div>
     <p class="hint" id="importMsg" role="status" hidden></p>
     <div class="archive" id="scanBox" hidden></div>
+    <div class="droppeds" id="droppedBox" hidden></div>
     <ol class="rides" id="rideList"></ol>
     <p class="hint" id="savedHint">Rides are saved on this device, and in your account when you're signed in. Use <strong>Download GPX</strong> on a ride to keep a copy or upload it to Strava or another app.</p>
     <p class="hint mtb-only">Without connecting Strava: open the activity, ⋯ menu, <strong>Export GPX</strong>, then <strong>Import rides</strong> here. For all of them at once, use <strong>Import whole Strava archive</strong> (see how to get it above). Garmin and Wahoo .fit files work too. Imported rides show on the main map with <strong>My rides</strong>, which marks the trails you've ridden.</p>
@@ -759,6 +762,8 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   }
   $("discardBtn").addEventListener("click", async () => {
     if (!(await sure(`Discard this ${SP === "mtb" ? "ride" : PAGE[0]}? It won't be saved.`, "Discard"))) return;
+    // Kept on this device for 7 days, listed under My rides (as Ride mode's Don't save, navigate.js dropCurrent)
+    if (rec.points.length > 1) try { await dbPut("current", { ...rec, id: "dropped-" + rec.start, end: rec.end || rec.points[rec.points.length - 1][3], dropped: Date.now() }); } catch { alert("Couldn't discard it. Your ride is still kept on this page."); return; }
     await dbDel("current", "current");
     rec = null; freeGps(); recLine.setLatLngs([]); renderLive(); showGps(SP === "mtb" ? "Ride discarded. Press Start when you're ready." : `${PAGE[0][0].toUpperCase() + PAGE[0].slice(1)} discarded. Press Start when you're ready.`);
     history.replaceState(null, "", "#rides"); show("rides"); renderRides();
@@ -782,6 +787,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   }
   async function renderRides() {
     freeUrls();
+    renderDropped().catch(() => {});
     const rides = mineOnly(await dbAll("rides")).sort((a, b) => b.start - a.start);
     const list = $("rideList");
     list.innerHTML = "";
@@ -815,6 +821,35 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       li.querySelector("button").addEventListener("click", () => { location.hash = "#ride/" + r.id; });
       (r.imported && r.imported.strava ? into : list).appendChild(li);
     });
+  }
+  // Rides not saved in the last 7 days (alex 2026-12-27: a double tap on Stop hit Don't save, and the tour was gone for
+  // good): Save it opens the save form with it, Delete now takes it off this device.
+  const DROP_KEEP_MS = 7 * 86400000;
+  async function renderDropped() {
+    const box = $("droppedBox"), all = (await dbAll("current")).filter((r) => r.dropped);
+    for (const r of all) if (Date.now() - r.dropped > DROP_KEEP_MS) await dbDel("current", r.id);
+    const list = mineOnly(all.filter((r) => Date.now() - r.dropped <= DROP_KEEP_MS)).sort((a, b) => b.start - a.start);
+    box.innerHTML = `<p class="hint">Recordings you didn't save stay on this device for 7 days.</p>`;
+    box.hidden = !list.length;
+    for (const r of list) {
+      const st = statsOf(r.points, r.start, r.end, r.breaks, r.sport), d = document.createElement("div");
+      d.className = "banner";
+      d.innerHTML = `<span><b>Not saved</b><br><span>${esc(fmtDay(r.start))}</span> · <span>${esc(fmtTime(r.start))}</span> · <span>${km(st.dist)} km</span></span><div class="row"><button class="btn primary" type="button">Save it</button><button class="btn" type="button">Delete now</button></div>`;
+      const [save, del] = d.querySelectorAll("button");
+      save.addEventListener("click", async () => {
+        if (rec || gps) { alert("Save or discard the ride you're recording first."); return; }
+        const { dropped, ...back } = r;
+        const next = { ...back, id: "current" };
+        await dbPut("current", next); await dbDel("current", r.id);
+        rec = next;
+        location.hash = "#save";
+      });
+      del.addEventListener("click", async () => {
+        if (!(await sure("Delete this recording from this device? This can't be undone.", "Delete"))) return;
+        await dbDel("current", r.id); renderDropped();
+      });
+      box.appendChild(d);
+    }
   }
   let shown = null;
   async function openRide(id) {
