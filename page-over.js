@@ -95,8 +95,10 @@
   const css = document.createElement("style");
   css.textContent = `#pageOver { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--bg, #f2efe7); overflow: hidden; }
 #pageOver iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; }
-#pageOver .po-wait { padding: env(safe-area-inset-top, 0px) 12px 0; }
-#pageOver .po-wait button { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--accent, inherit); font: inherit; font-weight: 600; cursor: pointer; }
+#pageOver:focus { outline: none; }
+#pageOver .po-wait { padding: env(safe-area-inset-top, 0px) 12px 0; animation: po-wait .15s .5s both; }
+@keyframes po-wait { from { opacity: 0; } }
+#pageOver .po-wait button { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--accent, inherit); font: inherit; font-weight: 600; outline-offset: -3px; cursor: pointer; }
 #pageOver .po-wait p { margin: 12px 8px; }`;
   document.head.append(css);
 
@@ -134,7 +136,9 @@
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") e.stopPropagation(); });
     dlg.addEventListener("close", () => { if (dlg && !closing) shut(null); });   // a browser may close it without asking
     document.body.append(dlg);
+    dlg.tabIndex = -1;
     dlg.showModal();
+    dlg.focus();   // not the ‹ Map under the frame, which would flash its ring
     history.pushState({ tfOver: 1 }, "");
   }
   const step = () => { const w = inFrame(); try { return !!(w && w.tfFrameStep && w.tfFrameStep()); } catch { return false; } };
