@@ -455,8 +455,9 @@
     open = false; clearTimeout(pending); pending = 0; moveWait = 500; forget(); focusSent = false;
     try {
       leaveUnder();
-      follow(e);
-      if (map.setBearing) { map.setBearing(-(e.bearing || 0)); map.fire("rotateend"); }
+      // (let go of before it showed: the page's own map was on screen, and may have moved since this one was asked for)
+      if (!dropped) follow(e);
+      if (!dropped && map.setBearing) { map.setBearing(-(e.bearing || 0)); map.fire("rotateend"); }
     } finally { shown = false; moving = false; clearTimeout(stillT); rest(); }   // drawn once, where the native map was (whatever a listener above did)
     if (e.details) openDetails(e);
   });
@@ -876,7 +877,15 @@
   let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map was opened in Skiing (has Winter)
   // The one map let go of while it still opens (dropOpening below): what its answer would have set is set here.
   let dropped = 0;   // that open's number
-  const dropEnds = () => { dropped = 0; want3d = want3d || tipOnOpen === true; flatOpening = false; underAsk = false; tipOnOpen = false; };
+  // tipOnOpen "auto": the 3D a sport opens on by itself. It stays for that sport's own map (autoFor: which sport asked),
+  // and goes with the map of a sport left.
+  let autoFor = "";
+  const sportNow = () => (document.body.className.match(/\bsport-\w+/) || [""])[0];
+  const autoTip = () => { autoFor = sportNow(); if (!tipOnOpen) tipOnOpen = "auto"; };
+  const dropEnds = () => {
+    dropped = 0; want3d = want3d || tipOnOpen === true; flatOpening = false; underAsk = false;
+    tipOnOpen = !want3d && tipOnOpen === "auto" && autoFor === sportNow() && oneMap() ? "auto" : false;
+  };
   TrailMap.addListener("closed", () => { if (dropped) dropEnds(); if (!want3d) return; want3d = false; setTimeout(() => { if (!open && nativeOn() && !map.getContainer().classList.contains("is3d") && drawsAll() && !webOnly()) { bySwitch = true; native3d(); } }, 0); });
   let drawTimed = false;   // the native map's drawing time was sent this visit (usage.js Speed)
   function openNative(threeD, flat = false) {
@@ -1039,9 +1048,9 @@
   window.tfNative3d = {
     claim(auto, retry) {
       // The one map: 3D tips it (also Skiing's own 3D at start, as the 3D it remembers), once it's open.
-      if (open && flatOpening) { if (!auto) tapOpening(); else tipOnOpen = tipOnOpen || "auto"; return true; }
+      if (open && flatOpening) { if (!auto) tapOpening(); else autoTip(); return true; }
       if (open && under && canFlat()) { if (!tipped) tip(true); return true; }
-      if (auto && !open && oneMap()) { tipOnOpen = tipOnOpen || "auto"; return true; }
+      if (auto && !open && oneMap()) { autoTip(); return true; }
       // The phone's own map drew nothing this visit ("notDrawn" below): the 3D a sport opens on by itself stays on the
       // flat map (a tap on 3D tries native 3D again), never the web 3D map (Android's Skiing opened it, Low power 3D test).
       if (auto && notDrawn) return true;
@@ -1177,11 +1186,13 @@
   }
   // 3D tapped while the one map opens: it tips up once it's in. With no signal nothing more comes after the first moments:
   // 3D opens with what the phone has.
-  let tapWait = 0;
+  let tapWait = 0;   // the open 3D was tapped in: a second tap doesn't start the wait again
   function tapOpening() {
-    tipOnOpen = true; clearTimeout(tapWait);
+    tipOnOpen = true;
     const seq = openSeq;
-    tapWait = setTimeout(() => { if (seq === openSeq && !navigator.onLine) dropOpening(); }, 1500);
+    if (tapWait === seq) return;
+    tapWait = seq;
+    setTimeout(() => { if (seq === openSeq && !navigator.onLine) dropOpening(); }, 1500);
   }
   let closing = false;   // closed for a sport switch, seen from above: opens again at once, not half a second later (tipped up: want3d does)
   function oneMapSync() {

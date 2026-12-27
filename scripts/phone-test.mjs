@@ -6717,7 +6717,7 @@ function appStandIn({ platform, keys, admin, photos, build, slowInfo }) {
     offline: () => ok({ areas: {} }),
     layer: (o) => { (tm.layers = tm.layers || []).push(o); return ok(); },
     // As the app: the screen goes, and says so.
-    close: () => { if (!tm.screen) return ok(); tm.closes++; setTimeout(() => { const c = window.tfLeaflet.getCenter(); tm.fire("closed", { lat: c.lat, lon: c.lng, zoom: 12, bearing: 0, details: false, layers: false, open: -1 }); }, 0); return ok(); },
+    close: () => { if (!tm.screen) return ok(); tm.closes++; setTimeout(() => { const c = tm.closeAt || window.tfLeaflet.getCenter(); tm.fire("closed", { lat: c.lat, lon: c.lng, zoom: 12, bearing: 0, details: false, layers: false, open: -1 }); }, 0); return ok(); },
     addListener: (name, fn) => { (tm.on[name] = tm.on[name] || []).push(fn); return ok({ remove() {} }); },
   };
   // The app's other plugins: every call answers with nothing. App keeps the page's Back button listener (Android's
@@ -7493,13 +7493,25 @@ async function appBuild(kind, desk = false) {
           await sport("mtb"); await tap3d();
           if ((await opened3d("Skiing to MTB", n, 2000)).winter) throw new Error("MTB's 3D opened with Skiing's Winter");
           await noWeb3d("3D in MTB while Skiing's map waited");
-          await sport("ski"); await wait(1500);
+          // A sport that opens in 3D by itself still does, when the map of the sport left was still waiting.
+          await sport("hike"); await wait(1500);
+          if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }
+          n = await waiting();
+          await ev(() => { const k = "tf:map3dBy", v = JSON.parse(localStorage.getItem(k) || "{}"); localStorage.setItem(k, JSON.stringify({ ...v, ski: true })); });
+          await sport("ski");
+          await until((n) => window.__tm.opens.length > n && document.documentElement.classList.contains("tf-under"), n, 3000).catch(() => {}); await wait(700);
+          if (!/2D/.test(await b3Text())) throw new Error("Hiking to Skiing, which opens in 3D: Skiing opened seen from above");
           if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }   // seen from above again
           n = await waiting();
           await ev(() => Object.defineProperty(navigator, "onLine", { value: false, configurable: true }));
-          await tap3d();
-          await opened3d("no signal", n, 2500);
-        } finally { await ev(() => { window.__tm.answer = null; delete navigator.onLine; }); }
+          // The map moved after it was asked for: the app's map closes at the old place, and the page's must not follow it there.
+          const to = await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); window.__tm.closeAt = { lat: c.lat, lng: c.lng }; m.setView([c.lat + 0.2, c.lng], m.getZoom(), { animate: false }); return c.lat + 0.2; });
+          // Tapped again and again, as people do when nothing happens yet: the wait doesn't start over.
+          await tap3d(); await wait(700); await tap3d(); await wait(600); await tap3d();
+          await opened3d("no signal", n, 1500);
+          const at = await ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1]; return [window.tfLeaflet.getCenter().lat, o.lat]; });
+          if (at.some((x) => Math.abs(x - to) > 0.01)) throw new Error("no signal: the map jumped back to where it was before");
+        } finally { await ev(() => { window.__tm.answer = null; window.__tm.closeAt = null; delete navigator.onLine; }); }
         if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }
         if (!(await isUnder())) throw new Error("Winter again: the one map didn't come back");
       });
