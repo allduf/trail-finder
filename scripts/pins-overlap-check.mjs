@@ -121,5 +121,12 @@ export async function pinOverlapProblems(args) {
   try { if (window.tfPinSpread) window.tfPinSpread.run(); } catch {}
   try { if (g3 && window.tf3dUnclutter) window.tf3dUnclutter(); } catch {}
   await wait(250);
-  return pinOverlapNow(args);
+  // Just after a jump to another place the 3D map's ground is still coming in, and each piece carries the pins on it up
+  // the screen until the app lays them out again, up to 250 ms later: read in between, two could cross ("Village" at
+  // Bromont, PR 1512, 2026-12-26: apart in the picture taken a moment after). While the ground loads (5 s at the most)
+  // it is read again; an overlap still there once it has loaded is reported.
+  let last = pinOverlapNow(args);
+  for (let t = 0; last.length && t < 20 && g3 && g3.areTilesLoaded && !g3.areTilesLoaded(); t++) { await wait(250); last = pinOverlapNow(args); }
+  if (last.length && g3) { await wait(300); last = pinOverlapNow(args); }   // (the layout after the last piece)
+  return last;
 }

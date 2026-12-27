@@ -73,11 +73,11 @@
     const box = boxOf(el);
     if (!box) return null;
     const cs = getComputedStyle(box), w = box.offsetWidth, h = box.offsetHeight, br = parseFloat(cs.borderTopLeftRadius) || 0;
-    const svg = box.querySelector("svg"), text = svg ? "" : box.textContent.replace(/\s+/g, "");
+    const mark = box.querySelector(".tf-shut"), svg = [...box.querySelectorAll("svg")].find((x) => !mark || !mark.contains(x)), text = svg ? "" : box.textContent.replace(/\s+/g, "");
     // A slackcountry gate's chip ("GATE", "NO GATE") is drawn as it is, so it reads as a gate and not as one more dark square
     // (alex 2026-11-30, "There is too many point").
     const chip = !svg && box.classList.contains("sc-gate") && /^[\p{L} ]{1,20}$/u.test(box.textContent.trim());   // French: "Barrière"
-    if (!svg && !chip && !/^[\p{L}\p{N}]{1,3}$/u.test(text)) return null;   // letters with accents too (a rider's initials: É, live.js)   // an emoji or longer words: the app's own picture, as before
+    if (!svg && !chip && !/^([\p{L}\p{N}]{1,3}|99\+)$/u.test(text)) return null;   // letters with accents too (a rider's initials: É, live.js)   // an emoji or longer words: the app's own picture, as before
     const o = { bg: cs.backgroundColor, w, h, round: /%/.test(cs.borderTopLeftRadius) ? parseFloat(cs.borderTopLeftRadius) >= 50 : br >= Math.min(w, h) / 2 - 0.5, br,
       bw: parseFloat(cs.borderTopWidth) || 0, bc: cs.borderTopColor, fg: cs.color, font: cs.font,
       text: chip ? (cs.textTransform === "uppercase" ? box.textContent.trim().toUpperCase() : box.textContent.trim()) : text,
@@ -96,13 +96,19 @@
       const k = b.width ? w / b.width : 1;   // screen rects back to the box's own size (a scaled map pane)
       Object.assign(o, { label: words, round: false, br: Math.min(br, h / 2), sx: (r.left - b.left) * k, tx: Math.max(r.right - b.left, at0.left - b.left) * k });
     }
+    // A count pin's red closure mark (pin-spread.js), on its corner: where it sits, its colours and its sign.
+    if (mark) {
+      const ms = getComputedStyle(mark), sign = mark.querySelector("svg"), px = (v) => parseFloat(v) || 0, mw = mark.offsetWidth;
+      o.mk = { x: w - o.bw - px(ms.right) - mw, y: o.bw + px(ms.top), w: mw, br: px(ms.borderTopLeftRadius), bw: px(ms.borderTopWidth), bg: ms.backgroundColor, bc: ms.borderTopColor, fg: ms.color, svg: sign ? sign.outerHTML : "" };
+    }
     o.key = "tfpic2:" + hash(JSON.stringify(o));   // (2: the dark ring, 2026-12-13: a new name so no phone keeps the old picture)
     return o;
   }
   window.tfNativePinLook = (el) => look(el);   // (the phone test reads a chip's look: phone-test.mjs nativeChipCheck)
   function draw(o) {
     pics.set(o.key, "");
-    const S = 2, pad = 5, c = document.createElement("canvas");
+    // (a count pin's closure mark stands out past the corner: the same room on every side, so the pin stays on its spot)
+    const S = 2, pad = o.mk ? 7 : 5, c = document.createElement("canvas");
     c.width = (o.w + pad * 2) * S; c.height = (o.h + pad * 2) * S;
     const g = c.getContext("2d");
     g.scale(S, S);
@@ -122,21 +128,29 @@
     if (o.bw > 0 && !clear(o.bc)) { shape(); g.save(); g.clip(); shape(); g.lineWidth = o.bw * 2; g.strokeStyle = o.bc; g.stroke(); g.restore(); }   // the edge, inside the box as in CSS
     // Sent again once drawn (never from inside pins() itself).
     const done = () => { try { pics.set(o.key, c.toDataURL("image/png").replace(/^data:image\/png;base64,/, "")); } catch { pics.set(o.key, null); } resend(300); };
-    if (o.svg) {
-      let src = o.svg.replace(/currentColor/g, o.fg).replace(/^<svg\b[^>]*>/, (t) => t.replace(/\s(?:width|height|color)="[^"]*"/g, ""));
+    const picture = (svg, w, h, fg, ok, no) => {
+      let src = svg.replace(/currentColor/g, fg).replace(/^<svg\b[^>]*>/, (t) => t.replace(/\s(?:width|height|color)="[^"]*"/g, ""));
       if (!/xmlns=/.test(src)) src = src.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
-      src = src.replace(/^<svg/, `<svg width="${o.sw}" height="${o.sh}" color="${o.fg}"`);
+      src = src.replace(/^<svg/, `<svg width="${w}" height="${h}" color="${fg}"`);
       const img = new Image();
-      img.onload = () => {
+      img.onload = () => ok(img);
+      img.onerror = no;
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
+    };
+    if (o.svg) {
+      picture(o.svg, o.sw, o.sh, o.fg, (img) => {
         g.drawImage(img, o.label ? pad + o.sx : pad + (o.w - o.sw) / 2, pad + (o.h - o.sh) / 2, o.sw, o.sh);
         if (o.label) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(o.label, pad + o.tx, pad + o.h / 2 + 0.5, Math.max(1, o.w - o.tx - o.bw - 1)); }   // (never past the pill's edge)
         done();
-      };
-      img.onerror = () => pics.set(o.key, null);
-      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
+      }, () => pics.set(o.key, null));
       return;
     }
     if (o.text) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(o.text, pad + o.w / 2, pad + o.h / 2 + 0.5); }
+    if (o.mk) {
+      const m = o.mk, x = pad + m.x, y = pad + m.y, box = (d, c) => { g.beginPath(); if (g.roundRect) g.roundRect(x - d, y - d, m.w + 2 * d, m.w + 2 * d, Math.max(0, m.br + d)); else g.rect(x - d, y - d, m.w + 2 * d, m.w + 2 * d); g.fillStyle = c; g.fill(); };
+      box(1, "rgba(0,0,0,.65)"); box(0, m.bc); box(-m.bw, m.bg);
+      if (m.svg) { const s = 12; picture(m.svg, s, s, m.fg, (img) => { g.drawImage(img, x + (m.w - s) / 2, y + (m.w - s) / 2, s, s); done(); }, done); return; }
+    }
     setTimeout(done, 0);
   }
 
@@ -191,7 +205,7 @@
       const io = circ ? { html: o.tfPin } : o.icon.options || {}, h = io.html, html = (io.className || "") + " " + (h && h.outerHTML != null ? h.outerHTML : String(h || ""));
       const kind = KINDS.find((x) => x.re.test(html));
       // tfSub: what the pin is, from its own sport (Adventure moto's stops: "Gas station", moto.js), in the app's language.
-      let name = String(o.title || "").trim(), sub = kind ? t(kind.s) : o.tfSub ? t(o.tfSub) : "";
+      let name = String(o.tfName || o.title || "").trim(), sub = kind ? t(kind.s) : o.tfSub ? t(o.tfSub) : "";
       if (o.tfSub && name === o.tfSub) name = sub;   // a stop with no name of its own: its kind, translated
       if (kind && kind.k === "search") name = textOf((/class="ps-pin-tx">([^<]*)</.exec(html) || [])[1]) || name.replace(/\s*\(.*\)$/, "");
       if (!name) { const tip = l.getTooltip && l.getTooltip(); name = tip ? textOf(typeof tip.getContent() === "function" ? "" : tip.getContent()) : ""; }

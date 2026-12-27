@@ -1358,10 +1358,15 @@
   // A move of the flat map while the 3D map is still flying to the last one isn't dropped: it's flown to as soon as
   // that flight's guard ends (alex 2026-11-16: picked Lord of the Loams from search in 3D and the 3D map stayed on all
   // of BC; the trail's own move came a moment after the search's first one and was lost).
-  let flying2d = false, missed2d = false;
+  // The other way round too: the person's own move of the 3D map that ends while that guard is still on isn't dropped
+  // either. The flat map takes it when the guard ends (missed3d). Before, a drag let go within 1.3 s of a flight (a
+  // riding area's name tapped, a notice closed) never reached the flat map: the pins were still drawn for the place
+  // the flight went to, and the 2D button opened the flat map there (found 2026-12-26, in the phone check's 3D steps).
+  let flying2d = false, missed2d = false, missed3d = false;
   function from2d() {
     if (!gl) return;
     if (syncing) { if (flying2d) missed2d = true; return; }
+    missed3d = false;   // (the flat map moved after it: the newer of the two)
     syncing++;
     const c = map.getCenter();
     // The flat map moving because the 3D map just moved it (its zoom rounded to a whole step) is not a new
@@ -1380,6 +1385,7 @@
     setTimeout(() => {
       syncing--; flying2d = false;
       if (missed2d) { missed2d = false; if (on) from2d(); }
+      else if (missed3d) { missed3d = false; if (on && gl && !gl.isMoving()) to2d(); }   // (still moving: its own end brings it)
     }, 1300);
     // A search result: aimed at the ground as soon as it lands, not at the next check (up to 10 s later when the map
     // was still moving then), from the place's height on the 3D map when it's in, else its own height (heightAt).
@@ -1432,7 +1438,8 @@
     if (e != null && Math.abs(e - gl.getCenterElevation()) > 30) gl.setCenterElevation(e);
   }
   function to2d() {
-    if (!gl || syncing) return;
+    if (!gl) return;
+    if (syncing) { if (flying2d) missed3d = true; return; }
     syncing++;
     const c = gl.getCenter();
     map.setView([c.lat, c.lng], Math.round(gl.getZoom() + 1), { animate: false });
@@ -4668,8 +4675,8 @@
       }
       // The groups' pins.
       shown.forEach(({ g, sig: key }, k) => {
-        const mk = groupPin(k), el = mk.getElement(), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n) : String(g.n);
-        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfLang && window.tfLang.t ? window.tfLang.t(`${g.n} places close together`) : `${g.n} places close together`; }
+        const mk = groupPin(k), el = mk.getElement(), shut = !!window.tfPinShut && g.members.some((i) => window.tfPinShut(items[i].el)), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n, shut) : String(g.n);
+        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfPinGroupName ? window.tfPinGroupName(g.n, shut) : `${g.n} places close together`; }
         // Placed at one member's own spot, moved over by pixels: unproject would read the ground back from the
         // graphics card (on phones, and on computers wherever cpuGround finds no ground), 4 times a second while moving.
         const m0 = items[g.members[0]], mm = m0 && (m0.l || (m0.ext ? m0.q : m0.el.tfMk));
