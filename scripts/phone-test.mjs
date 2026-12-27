@@ -6710,14 +6710,15 @@ function appStandIn({ platform, keys, admin, photos, build, slowInfo }) {
       if (tm.screen) return ok(undefined);
       tm.screen = true;
       // tm.answer: what the app answers instead (a build from 2026-11-28 whose map hadn't drawn the spot: drawn false).
-      if (tm.answer && o.under && keys.includes("under")) return ok(tm.answer);
+      // Closed while it waits: answered with nothing right after "closed", as both apps do.
+      if (tm.answer && o.under && keys.includes("under")) return Promise.race([ok(tm.answer), new Promise((r) => { tm.waits = r; })]);
       return ok(o.under && keys.includes("under") ? { under: true } : undefined);
     },
     update: (o) => { tm.trails = keep(o); tm.sent = (tm.sent || 0) + sentSize(o); tm.updates = (tm.updates || 0) + 1; return ok(); },
     offline: () => ok({ areas: {} }),
     layer: (o) => { (tm.layers = tm.layers || []).push(o); return ok(); },
     // As the app: the screen goes, and says so.
-    close: () => { if (!tm.screen) return ok(); tm.closes++; setTimeout(() => { const c = window.tfLeaflet.getCenter(); tm.fire("closed", { lat: c.lat, lon: c.lng, zoom: 12, bearing: 0, details: false, layers: false, open: -1 }); }, 0); return ok(); },
+    close: () => { if (!tm.screen) return ok(); tm.closes++; setTimeout(() => { const c = tm.closeAt || window.tfLeaflet.getCenter(); tm.fire("closed", { lat: c.lat, lon: c.lng, zoom: 12, bearing: 0, details: false, layers: false, open: -1 }); if (tm.waits) { const r = tm.waits; tm.waits = null; r(undefined); } }, 0); return ok(); },
     addListener: (name, fn) => { (tm.on[name] = tm.on[name] || []).push(fn); return ok({ remove() {} }); },
   };
   // The app's other plugins: every call answers with nothing. App keeps the page's Back button listener (Android's
@@ -7466,6 +7467,54 @@ async function appBuild(kind, desk = false) {
           await ev(() => window.tfLeaflet.panBy([12, 0], { animate: false })); await wait(300);   // a nudge, as a resize gives
           if ((await cams()).length !== opened.length) throw new Error("a nudge of the page's map after opening moved the native map");
         } finally { await ev(() => { if (window.__tm.release) window.__tm.release(); window.__tm.answer = null; }); }
+      });
+      // The tough conditions test (Android, 2026-12-26): Skiing's Winter map still waited for its pictures when MTB was
+      // picked, and 3D tapped there waited for it to give up (up to 15 s). It closes at once now, and 3D opens in MTB.
+      // With no signal, 3D tapped in Skiing itself doesn't wait for pictures that can't come.
+      await check("another sport, or no signal, while the native map waits for its pictures: 3D doesn't wait for it", async () => {
+        if (!(await isUnder())) throw new Error("the one map wasn't open to start with");
+        const waiting = async () => {   // the one map closed, and open again with no answer yet (the app's map waits for its pictures)
+          const n = await opens();
+          await ev(() => { window.__tm.answer = new Promise(() => {}); window.Capacitor.Plugins.TrailMap.close(); });
+          await until((n) => window.__tm.opens.length > n && window.__tm.screen, n, 5000).catch(() => {});
+          const o = await ev(() => window.__tm.opens[window.__tm.opens.length - 1]);
+          if ((await opens()) === n || !o.flat) throw new Error("the one map didn't open again");
+          await ev(() => { window.__tm.answer = null; });   // the next open answers as usual
+          return n + 1;
+        };
+        const opened3d = async (what, n, ms) => {
+          await until((n) => window.__tm.opens.length > n && document.documentElement.classList.contains("tf-under"), n, ms).catch(() => {});
+          const o = await ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1]; return { n: t.opens.length, flat: !!o.flat, winter: !!o.winter }; });
+          if (o.n === n) throw new Error(`${what}: 3D still waited for the map that has no pictures`);
+          if (!(await isUnder()) || o.flat) throw new Error(`${what}: native 3D didn't open`);
+          return o;
+        };
+        try {
+          let n = await waiting();
+          await sport("mtb"); await tap3d();
+          if ((await opened3d("Skiing to MTB", n, 2000)).winter) throw new Error("MTB's 3D opened with Skiing's Winter");
+          await noWeb3d("3D in MTB while Skiing's map waited");
+          // A sport that opens in 3D by itself still does, when the map of the sport left was still waiting.
+          await sport("hike"); await wait(1500);
+          if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }
+          n = await waiting();
+          await ev(() => { const k = "tf:map3dBy", v = JSON.parse(localStorage.getItem(k) || "{}"); localStorage.setItem(k, JSON.stringify({ ...v, ski: true })); });
+          await sport("ski");
+          await until((n) => window.__tm.opens.length > n && document.documentElement.classList.contains("tf-under"), n, 3000).catch(() => {}); await wait(700);
+          if (!/2D/.test(await b3Text())) throw new Error("Hiking to Skiing, which opens in 3D: Skiing opened seen from above");
+          if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }   // seen from above again
+          n = await waiting();
+          await ev(() => Object.defineProperty(navigator, "onLine", { value: false, configurable: true }));
+          // The map moved after it was asked for: the app's map closes at the old place, and the page's must not follow it there.
+          const to = await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); window.__tm.closeAt = { lat: c.lat, lng: c.lng }; m.setView([c.lat + 0.2, c.lng], m.getZoom(), { animate: false }); return c.lat + 0.2; });
+          // Tapped again and again, as people do when nothing happens yet: the wait doesn't start over.
+          await tap3d(); await wait(700); await tap3d(); await wait(600); await tap3d();
+          await opened3d("no signal", n, 1500);
+          const at = await ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1]; return [window.tfLeaflet.getCenter().lat, o.lat]; });
+          if (at.some((x) => Math.abs(x - to) > 0.01)) throw new Error("no signal: the map jumped back to where it was before");
+        } finally { await ev(() => { window.__tm.answer = null; window.__tm.closeAt = null; delete navigator.onLine; }); }
+        if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }
+        if (!(await isUnder())) throw new Error("Winter again: the one map didn't come back");
       });
       // alex's iPhone on LTE (2026-11-28): the page hid its flat map before the native map had drawn anything, and the map
       // stayed blank white under the buttons. A native map that hasn't drawn the spot (drawn: false) leaves the page's
