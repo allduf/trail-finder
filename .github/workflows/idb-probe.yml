@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   probe:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +40,7 @@ jobs:
           APP=com.allduf.trailfinder
           xcrun simctl install "$DEV" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
           go() { rm -f /tmp/step-$1; echo $1 > /tmp/do; xcrun simctl launch "$DEV" $APP; for i in $(seq 1 60); do [ -f /tmp/step-$1 ] && break; sleep 2; done; sleep 4; xcrun simctl terminate "$DEV" $APP; sleep 3; }
-          go ride; go drop; go look; go look
+          go ride; go drop; go look
           D=$(xcrun simctl get_app_container "$DEV" $APP data)
           mkdir -p out; for f in $(find "$D/Library/WebKit" -path '*2950A0A8*' -name 'IndexedDB.sqlite3*'); do cp "$f" out/; done
           # As if this build were just installed over the old one: its first launch
