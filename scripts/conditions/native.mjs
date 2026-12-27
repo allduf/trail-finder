@@ -253,17 +253,23 @@ async function pick(sp) {
   const v = await jsq(`document.getElementById("sport").value`);
   return v === sp ? "" : `sport is ${v}, not ${sp}`;
 }
-// Where the page starts on the screen (status bar, cutout): a probe over the whole page takes one adb tap.
+// Where the page starts on the screen (status bar, cutout): a probe over the whole page takes one adb tap. With Skiing's
+// native map under the page, a touch goes to that map until the page has told it about the probe, so it gets a moment and
+// up to three tries. (One try, too soon, gave 0: every tap after it landed a status bar too high and none reached the 3D
+// button, which passed unseen while an open map counted as 3D, 2026-12-27.) It doesn't change in a run: kept once read.
 async function remeasure(ih, dpr) {
-  topPx = 0;
-  await jsq(`(() => { window.__tapY = null; const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent";
+  for (let i = 0; i < 3; i++) {
+    await jsq(`(() => { window.__tapY = null; document.getElementById("__probe")?.remove(); const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent";
       d.addEventListener("touchstart", (e) => { window.__tapY = e.touches[0].clientY; e.preventDefault(); e.stopPropagation(); }, { passive: false }); document.body.append(d); })()`);
-  const y = Math.round(ih * dpr * 0.45);
-  tryp(`adb shell input tap 20 ${y}`);
-  await sleep(800);
-  const cy = await jsq("window.__tapY");
-  await jsq(`document.getElementById("__probe")?.remove()`);
-  if (cy != null) topPx = Math.round(y - cy * dpr);
+    await sleep(1500 * (i + 1));
+    const y = Math.round(ih * dpr * 0.45);
+    tryp(`adb shell input tap 20 ${y}`);
+    await sleep(1500);
+    const cy = await jsq("window.__tapY");
+    await jsq(`document.getElementById("__probe")?.remove()`);
+    if (cy != null) { topPx = Math.round(y - cy * dpr); await sleep(1000); return; }   // (the map under the page hears the probe is gone)
+  }
+  console.log("    (where the page starts on the screen couldn't be read)");
 }
 // A real finger on Android (native 3D opens for a real tap there), a page click on the iPhone.
 let topPx = null;
@@ -281,21 +287,21 @@ async function tap(sel) {
     if (!window.__tapDoc) { window.__tapDoc = 1; document.addEventListener("touchstart", (v) => { const t = v.touches[0], u = v.target;
       window.__tapAt = (u.tagName || "").toLowerCase() + (u.id ? "#" + u.id : "") + (typeof u.className === "string" && u.className ? "." + u.className.trim().split(" ").filter(Boolean).slice(0, 2).join(".") : "") + " at " + Math.round(t.clientX) + "," + Math.round(t.clientY); }, { capture: true, passive: true }); } })()`;
   const where = `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, dpr: devicePixelRatio }; })()`;
-  const opening = `!!((window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()) || [...document.querySelectorAll("#tfRisk [data-rk=ok]")].some((b) => b.getClientRects().length))`;
+  const opening = `!!((document.documentElement.classList.contains("tf-under") && /2D/.test((document.getElementById("btn3d") || {}).textContent)) || [...document.querySelectorAll("#tfRisk [data-rk=ok]")].some((b) => b.getClientRects().length))`;
   await jsq("window.__tapMiss = ''");
   await jsq(WATCH_TAP);
   let p = r;
   for (let i = 0; i < 2; i++) {
-    tryp(`adb shell input tap ${Math.round(p.x * p.dpr)} ${Math.round(p.y * p.dpr + topPx)}`);
+    tryp(`adb shell input tap ${Math.round(p.x * p.dpr)} ${Math.round(p.y * p.dpr + (topPx || 0))}`);
     await sleep(700);
     let hit = await jsq("window.__tapHit", null);
-    if (hit === 0) { await sleep(1000); hit = await jsq("window.__tapHit", null); }   // a busy page may take the touch late
+    if (hit === 0) { await sleep(2500); hit = await jsq("window.__tapHit", null); }   // a busy page may take the touch late
     if (hit == null) { await jsq("window.__tapMiss = 'the page did not answer after the tap'"); return ""; }
     if (hit > 0) { if (i) await jsq("window.__tapMiss += ' (the second tap reached it)'"); return ""; }
     const at = await jsq("window.__tapAt", "");
     await jsq(`window.__tapMiss = ${JSON.stringify((i ? "; again " : "") + (at || "nothing on the page (no touch reached it)"))}`);
     if (i || (await jsq(opening, true))) break;
-    topPx = null; await remeasure(r.ih, r.dpr); await jsq("window.__tapAt = ''");
+    await remeasure(r.ih, r.dpr); await jsq("window.__tapAt = ''");
     p = await js(where);
     if (!p) { await jsq("window.__tapMiss += '; then the element was gone'"); return `not found after a missed tap: ${sel}`; }
   }
