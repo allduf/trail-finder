@@ -206,7 +206,7 @@
   }
   let lineT = 0;
   const refreshSoon = () => { clearTimeout(lineT); lineT = setTimeout(() => { refreshLine(); if (dlg && dlg.open) paint(); }, 400); };
-  ["tf:ridden", "tf:points", "tf:rides-imported", "tf:settings-synced"].forEach((e) => window.addEventListener(e, refreshSoon));
+  ["tf:ridden", "tf:points", "tf:rides-imported", "tf:over-closed", "tf:settings-synced"].forEach((e) => window.addEventListener(e, refreshSoon));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshSoon(); });
   setTimeout(refreshLine, 1500);
 

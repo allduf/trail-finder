@@ -7,6 +7,7 @@
 // random device code from visitors.js (tf:device): no name, email, location, photo or other typed text is sent.
 // Read on usage.html by accounts listed in tf_admins. See supabase/usage.sql.
 (() => {
+  if (window.tfFramed) return;   // a page over the map (page-over.js): the map page logs for it (tfUseWatch below)
   const C = window.Capacitor, acct = window.tfAccount;
   if (!acct || !acct.enabled) { window.tfUse = () => {}; window.tfUseQ = []; return; }
   // Tests send nothing (as visitors.js): test browsers on the live site (Playwright: navigator.webdriver), and the
@@ -102,7 +103,8 @@
   const seen = () => lsSet("tf:useSeen", String(Date.now()));
   seen();
 
-  const page = (location.pathname.split("/").pop() || "index.html").replace(/\.html$/, "") || "index";
+  const pageOf = (path) => (path.split("/").pop() || "index.html").replace(/\.html$/, "") || "index";
+  let page = pageOf(location.pathname);
   // The iOS in the user agent is frozen (it reads 18.7 on iOS 26), so builds with the Device plugin send the real
   // version and the model code (e.g. "iOS 26.5 · iPhone17,1"): alex matches them to the TestFlight tester list.
   // The Android app sends "Android 15 · Pixel 8"; the website "Web · Safari on iPhone" (browser and system only).
@@ -312,27 +314,37 @@
     if (!text) return null;
     return `${text.slice(0, 40)}${where}`;
   }
-  document.addEventListener("click", (e) => {
+  const onTap = (e) => {
     const el = e.target.closest && e.target.closest("button, a, [role=button], [role=tab], summary, input[type=checkbox], input[type=radio], label");
     if (!el) return;
     const name = tapName(el);
     if (name) add("tap", name);
-  }, true);
+  };
+  document.addEventListener("click", onTap, true);
 
   const sport = document.getElementById("sport");
   if (sport) sport.addEventListener("change", () => add("sport", sport.value));
 
   // A route that still doubles back somewhere (noback.js): in the error list, to be fixed.
   addEventListener("tf:route-back", (e) => add("error", (e.detail && e.detail.msg) || "Route doubles back"));
-  addEventListener("error", (e) => add("error", `${e.message || "error"} @${(e.filename || "").split("/").pop()}:${e.lineno || 0}`));
+  const onError = (e) => add("error", `${e.message || "error"} @${(e.filename || "").split("/").pop()}:${e.lineno || 0}`);
+  addEventListener("error", onError);
   // A cancelled download (AbortError, "Fetch is aborted") is the app stopping work it no longer needs, not a fault.
-  addEventListener("unhandledrejection", (e) => {
+  const onReject = (e) => {
     if (e.reason && e.reason.name === "AbortError") return;
     // Where it came from (the first file and line in the stack): "promise: HTTP 404" alone couldn't be traced (2026-11-10).
     const m = String((e.reason && e.reason.stack) || "").match(/[a-z]+:\/\/[^\s()]*?\/([\w.-]*)(?:[?#][^\s()]*?)?:(\d+):\d+/);
     const at = m ? `${m[1] || "index"}:${m[2]}` : "";
     add("error", `promise: ${(e.reason && (e.reason.message || e.reason)) || "rejected"}${at ? ` @${at}` : ""}`);
-  });
+  };
+  addEventListener("unhandledrejection", onReject);
+  // A page over the map (page-over.js): its taps and errors, under its own page name.
+  window.tfUseWatch = (w) => {
+    const name = pageOf(w.location.pathname), as = (f) => (e) => { const was = page; page = name; try { f(e); } finally { page = was; } };
+    w.document.addEventListener("click", as(onTap), true);
+    w.addEventListener("error", as(onError));
+    w.addEventListener("unhandledrejection", as(onReject));
+  };
 
   // Crash restarts: "tf:useAlive" is renewed every few seconds while the app is on screen and cleared when it is hidden
   // or left normally (also going to ride.html). If the page opens on screen less than a minute after it, the app died

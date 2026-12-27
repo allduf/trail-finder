@@ -7,7 +7,8 @@
 // Dialogs fit themselves above the keyboard. A field in a box that can't scroll lifts that box instead.
 // Photo find (photo-find.js) has its own, older version of this and is left to it.
 (() => {
-  const vv = window.visualViewport;
+  // A page over the map (page-over.js) fills the map page's screen, and only that page is told of the keyboard.
+  const vv = window.tfFramed ? parent.visualViewport : window.visualViewport;
   if (!vv) return;
   const root = document.documentElement;
   const TYPING = "textarea, select, [contenteditable=''], [contenteditable=true], input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=color]):not([type=image]):not([type=hidden])";

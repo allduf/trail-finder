@@ -2052,7 +2052,7 @@ out center tags qt;`;
   }
   $("hkLog").addEventListener("click", (e) => {
     const r = e.target.closest("[data-ride]");
-    if (r) { location.href = "ride.html#ride/" + r.dataset.ride; return; }
+    if (r) { const u = "ride.html#ride/" + r.dataset.ride; if (window.tfOver) window.tfOver.open(u); else location.href = u; return; }
     if (e.target.closest('[data-hk="rec"]') && window.tfRide) window.tfRide.start();
   });
 

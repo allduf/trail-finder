@@ -271,7 +271,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     box.close();
     const ev = new CustomEvent("tf:open-folders", { detail: { handled: false } });
     window.dispatchEvent(ev);
-    if (!ev.detail.handled) location.href = "./#folders";
+    if (!ev.detail.handled) { if (window.tfToMap) window.tfToMap("#folders"); else location.href = "./#folders"; }   // tfToMap: page-over.js
   });
   api.open = openBox;
   // Something that needs an account (alex 2026-11-04: "if you want to save a map offline you need an account").
