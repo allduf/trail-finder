@@ -12,6 +12,8 @@
 //    "Lift status loading" never ended where no resort near has a live report (Niseko, Canmore).
 //  - Japan: Default layers turned off Snow depth and Camper stops, both on at first open.
 //  - Cabin and bike trips said "the brown dots", for pins (scripts/wording-check.mjs now fails on that).
+//  - Every sport (found by the Fishing thread, 2026-12-26): a card brought to the top of the phone's sheet sat under
+//    the sheet's 22 px handle, so its Share and close buttons looked cut.
 // (An uphill route's old status date, shown twice, is checked in phone-test.mjs's own Uphill routes step.)
 
 export async function phone6Check(h) {
@@ -138,6 +140,33 @@ export async function phone6Check(h) {
         const r = await page.evaluate((box) => { const b = document.querySelector(box), d = b.querySelector('details[data-k="Forest roads"]'); d.open = true; d.scrollIntoView({ block: "nearest" });
           const i = d.querySelector("li i").getBoundingClientRect(), w = b.getBoundingClientRect(), wide = [...d.querySelectorAll("li")].some((x) => x.getBoundingClientRect().right > w.right + 1); return { iw: Math.round(i.width), ih: Math.round(i.height), wide }; }, box);
         if (r.iw < 20 || r.ih > 8 || r.wide) throw new Error(`the Key's Forest roads part is off: ${JSON.stringify(r)}`);
+      });
+    } finally { await p.ctx.close().catch(() => {}); }
+  }
+
+  // A card opened from the map sits just under what stays at the sheet's top (the handle, or a page's title bar), not
+  // behind it. MTB's trail card has its own title row: scripts/mtb5/card-check.mjs.
+  const CARDS = { ski: "skSpot", hike: "hkSnow", moto: "mtSpot", fish: "fsSpot", hunt: "hnSpot" };
+  for (const [sport, id] of Object.entries(CARDS)) {
+    if (!SPORTS.includes(sport)) continue;
+    const p = await open(sport), { page } = p;
+    try {
+      await step(p, sport, "A card opened on the map isn't cut by the sheet's handle", async () => {
+        await page.waitForFunction(({ id, ski }) => document.getElementById(id) && window.tfPanelScrollTo && (!ski || window.tfSkiSpot), { id, ski: sport === "ski" }, { timeout: 15_000 });
+        await page.locator("#tabbar [data-nav=map]").click({ timeout: 8000 });
+        await wait(700);
+        if (sport === "ski") await page.evaluate(() => { const c = window.tfLeaflet.getCenter(); window.tfSkiSpot(c.lat, c.lng); });
+        else if (sport === "hike") await page.evaluate(() => document.getElementById("hkNow").click());
+        else await page.touchscreen.tap(await page.evaluate(() => { const b = window.tfLeaflet.getContainer().getBoundingClientRect(); return b.left + b.width / 2; }), 330);
+        await page.waitForFunction((id) => !document.getElementById(id).hidden, id, { timeout: 8000 });
+        await wait(1500);
+        const r = await page.evaluate((id) => {
+          const P = document.getElementById("panel"), top = P.getBoundingClientRect().top, bar = Math.max(...["sheetToggle", "navBar"].map((x) => document.getElementById(x).offsetHeight));
+          return { card: Math.round(document.getElementById(id).getBoundingClientRect().top - top), bar, end: P.scrollTop >= P.scrollHeight - P.clientHeight - 1 };
+        }, id);
+        if (!r.bar) throw new Error("the sheet has no handle or title bar");
+        if (r.card < r.bar) throw new Error(`the card's top ${r.bar - r.card} px are under the sheet's ${r.bar} px handle`);
+        if (r.card > r.bar + 16 && !r.end) throw new Error(`the card sits ${r.card - r.bar} px below the sheet's handle`);
       });
     } finally { await p.ctx.close().catch(() => {}); }
   }
