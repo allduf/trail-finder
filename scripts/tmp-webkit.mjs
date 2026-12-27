@@ -13,9 +13,9 @@ const __L='const APP_DIRS = { ios: "ios-app/plugins/TrailMap/ios/Sources/TrailMa
 const ap=(platform,keys)=>({app:{standIn:F.appStandIn,args:{platform,keys,admin:true,photos:"sharp"}}});
 const all={phone:{},mtb:{sport:"mtb"},android:ap("android",[...await F.androidKeys()]),ios:ap("ios",[...await F.iosKeys()]),desk:{desk:true}};
 for(const k of (process.argv[2]||"phone,mtb,android,desk").split(",")){const o=all[k];
- const ctx=await br.newContext({viewport:o.desk?{width:1440,height:900}:{width:430,height:932},...(o.desk?{}:{hasTouch:true,isMobile:false}),geolocation:{latitude:50.1163,longitude:-122.9574},permissions:["geolocation"],serviceWorkers:"block"});
+ const ctx=await br.newContext({viewport:o.desk?{width:1440,height:900}:{width:430,height:932},...(o.desk?{}:{hasTouch:true,isMobile:false}),geolocation:{latitude:50.1163,longitude:-122.9574},permissions:["geolocation"],serviceWorkers:process.env.SW||"block"});
  await ctx.route("**/*",r=>/localhost/.test(new URL(r.request().url()).hostname)||/^(data|blob):/.test(r.request().url())?r.continue():r.abort());
- const page=await ctx.newPage(),er=[];page.on("pageerror",e=>er.push(String(e.stack).slice(0,300)));
- const t=Date.now();const b=await pageOverProblems({page},SITE,o);await page.screenshot({path:`/tmp/${k}.png`});
+ const page=await ctx.newPage(),er=[];const t=Date.now();page.on("console",m=>process.env.LOG&&/STEP/.test(m.text())&&console.log("  ",Date.now()-t,m.text()));page.on("pageerror",e=>er.push((e.name+"|"+e.message+"|"+e.stack+"|"+page.url()).slice(0,300)));
+ const b=await pageOverProblems({page},SITE,o);await page.screenshot({path:`/tmp/${k}.png`});
  console.log(k,Date.now()-t,"ms",b.length?b:"OK",er.filter(e=>!/fetch|Load failed|HTTP/i.test(e)));await ctx.close();}
 await br.close();s.close();

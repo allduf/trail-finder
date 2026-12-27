@@ -9,4 +9,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash scripts/site-data.sh get
       - run: npm install --no-save --no-package-lock playwright@1.48.2 && npx playwright install --with-deps webkit
-      - run: node scripts/i18n/build.mjs; for k in desk phone mtb ios android; do timeout 120 node scripts/tmp-webkit.mjs $k; done
+      - run: node scripts/i18n/build.mjs; export LOG=1; for k in 1 2 3; do SW=allow timeout 120 node scripts/tmp-webkit.mjs desk; SW=block timeout 120 node scripts/tmp-webkit.mjs desk; done; SW=allow timeout 200 node scripts/tmp-webkit.mjs phone,mtb,ios,android

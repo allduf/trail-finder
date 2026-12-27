@@ -63,12 +63,13 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
   const inside = page.frameLocator("#pageOver iframe");
   let at = "";   // the step under way, said with a failure
   const openList = async (step) => {
-    at = step;
+    at = step; await page.evaluate((s) => console.log("STEP " + s), step).catch(() => {});
     if (desk) { await page.click("#deskMenuBtn"); await page.click('#deskMenu [data-hub="tours"]'); }
     else { await page.click('#tabbar [data-nav="saved"]'); await page.waitForTimeout(400); await page.click('#hub [data-hub="tours"], #hub [data-wl="rides"]'); }
     await page.waitForFunction(() => !document.getElementById("tabbar") || document.getElementById("pageOver"), null, { timeout: 10_000 }).catch(() => {});
     if (!(await now().catch(() => ({}))).mark) throw new Error("My rides took the map page's place, so ‹ Map loads the whole app again");
-    await inside.getByText(title).first().waitFor({ timeout: 10_000 });
+    await page.evaluate(() => console.log("STEP layer up"));
+    await inside.getByText(title).first().waitFor({ timeout: 10_000 }); await page.evaluate(() => console.log("STEP title shows"));
     if (app) { await page.waitForTimeout(500); if ((await native()).map) bad.push("My rides over the map lets taps through to the phone's own map"); }
   };
   const goBack = () => (android ? page.evaluate(() => window.__app.back()) : page.goBack({ waitUntil: "commit", timeout: 3000 }).catch(() => {}));
