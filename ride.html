@@ -325,7 +325,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // Opened over the map (page-over.js), as from every button and link on it: the map page is still there underneath.
   // toMap closes this page and hands the map what to show; goHash keeps this page's own steps back.
   const toMap = (hash) => { if (window.tfToMap) window.tfToMap(hash); else location.href = hash ? "index.html" + hash : "./"; };
-  const goHash = (h) => { if (window.tfGoHash) window.tfGoHash(h); else location.hash = h; };
+  const goHash = (h, gone) => { if (window.tfGoHash) window.tfGoHash(h, gone); else location.hash = h; };
   // Ride mode is recording on the map page: that ride and its GPS are not this page's to carry on, save or stop.
   const mapRides = () => { try { return !!(window.tfFramed && parent.tfRide && parent.tfRide.riding()); } catch { return false; } };
   const MAX_ACC_M = 30;        // ignore GPS fixes less accurate than this
@@ -833,7 +833,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   let shown = null;
   async function openRide(id) {
     const r = await dbGet("rides", id);
-    if (!r) { goHash("#rides"); return; }
+    if (!r) { goHash("#rides", true); return; }
     shown = r;
     freeUrls();
     $("rTitle").textContent = r.title;
@@ -901,7 +901,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     await dbDel("rides", id);
     if (acct.user && (!now.owner || now.owner === acct.user.id)) deleteRemote(id, photos).then(() => goneDrop(id)).catch((e) => console.warn("Couldn't delete the ride from your account yet:", e));
     await countRides();
-    goHash("#rides");
+    goHash("#rides", true);
   });
   $("gpxBtn").addEventListener("click", () => {
     const r = shown, iso = (t) => new Date(t).toISOString();

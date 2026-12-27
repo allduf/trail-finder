@@ -974,7 +974,10 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (changed.length) window.dispatchEvent(new CustomEvent("tf:settings-synced", { detail: changed }));
     // The map page reads most settings once at start, so on the first sync after opening it reloads to show the
     // account's settings. Later syncs never reload (the rider is using the page); lists like saved routes update live.
-    if (first && changed.some((k) => !LIVE.has(k)) && document.documentElement.dataset.accountReload === "settings") (window.tfReload || (() => location.reload()))();
+    const old = first && changed.some((k) => !LIVE.has(k));
+    if (old && document.documentElement.dataset.accountReload === "settings") (window.tfReload || (() => location.reload()))();
+    // Signed in on a page over the map (page-over.js): the map page has yet to read this account's settings.
+    else if (old && window.tfFramed && !(parent.tfAccount && parent.tfAccount.user)) parent.tfOver.stale();
     if (saveErr) { syncSay({ error: saveErr }); return false; }
     syncSay({ at: Date.now(), error: "", routes: jparse(out.planSaved, []).length });
     return true;

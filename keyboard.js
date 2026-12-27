@@ -92,8 +92,11 @@
     if (a && a.matches && a.matches(TYPING) && !a.closest("#photoFind")) return;   // moved to the next box (^ v)
     field = null; reset();
   }, 120));
-  vv.addEventListener("resize", () => { if (field) fit(); else if (root.classList.contains("kb-up")) reset(); });
-  vv.addEventListener("scroll", () => { if (field) fit(); });
+  const onSize = () => { if (field) fit(); else if (root.classList.contains("kb-up")) reset(); }, onScroll = () => { if (field) fit(); };
+  vv.addEventListener("resize", onSize);
+  vv.addEventListener("scroll", onScroll);
+  // The map page outlives a page over it: leave nothing of this one on its screen.
+  if (window.tfFramed) addEventListener("pagehide", () => { vv.removeEventListener("resize", onSize); vv.removeEventListener("scroll", onScroll); });
   // a note growing line by line keeps its last line in view
   document.addEventListener("input", (e) => { if (e.target === field && field.tagName === "TEXTAREA") fit(); });
 })();

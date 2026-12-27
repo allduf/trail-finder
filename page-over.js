@@ -11,6 +11,7 @@
 //   usage log. Opened on its own (a link, a new tab), it works as before.
 (() => {
   const isMap = (path) => /(^|\/)(index(\.html)?)?$/.test(path);
+  const PAGES = /(^|\/)(ride|support|privacy|terms|credits)(\.html)?$/;
   const plain = (e) => !e.defaultPrevented && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
   const linkOf = (e) => {
     const a = e.target.closest && e.target.closest("a[href]");
@@ -25,6 +26,7 @@
     // The map page itself, reached some other way: close the frame instead of starting a second app in it.
     if (isMap(location.pathname)) { host.tfOver.leave(location.hash); window.stop(); return; }
     window.tfFramed = true;
+    host.tfOver.here();
     // The apps' plugins answer the main page only: this page uses that page's.
     if (host.Capacitor) window.Capacitor = host.Capacitor;
     window.tfUse = (...a) => { if (host.tfUse) host.tfUse(...a); };
@@ -45,17 +47,18 @@
     // A new language, a sign-out: this page loads again now, and the map page when this one closes.
     window.tfReload = () => { host.tfOver.stale(); location.reload(); };
     window.tfToMap = (hash) => host.tfOver.leave(hash || "");
-    // Pages inside this one (#rides, #ride/<id>) are remembered here, not in the browser's history, so closing takes one
-    // step back however many were seen.
-    const seen = [];
-    // The whole address: a step back runs from the map page, and a bare "#rides" would be that page's.
-    const show = (h) => location.replace(location.href.split("#")[0] + h);
-    window.tfGoHash = (h) => {
-      const now = location.hash;
-      if (h === now) return;
-      if (seen[seen.length - 1] === h) seen.pop(); else seen.push(now || "#");
-      show(h);
+    // What was seen in the frame (#rides, #ride/<id>, Help then Privacy) is remembered by the map page as whole
+    // addresses, not in the browser's history, so closing takes one step back however many were seen.
+    const seen = host.tfOver.seen;
+    const here = () => (location.hash ? location.href : location.href.replace(/#$/, "") + "#");
+    const go = (url, gone) => {
+      const now = here();
+      if (url === now) return;
+      if (seen[seen.length - 1] === url) seen.pop(); else if (!gone) seen.push(now);
+      location.replace(url);
     };
+    // gone: what shows now was deleted, so there is no step back to it.
+    window.tfGoHash = (h, gone) => go(location.href.split("#")[0] + (h || "#"), gone);
     // One step back in this page; false when there is none left.
     window.tfFrameStep = () => {
       const d = [...document.querySelectorAll("dialog[open]")].pop();
@@ -67,7 +70,7 @@
       }
       if (window.tfPageStep && window.tfPageStep()) return true;
       if (!seen.length) return false;
-      show(seen.pop());
+      location.replace(seen.pop());
       return true;
     };
     document.addEventListener("click", (e) => {
@@ -77,34 +80,55 @@
       if (u.origin !== location.origin) { a.target = "_top"; return; }   // mail, phone, another site: as from a page of its own
       if (isMap(u.pathname)) { e.preventDefault(); window.tfToMap(u.hash); }
       else if (u.pathname === location.pathname && u.hash) { e.preventDefault(); window.tfGoHash(u.hash); }
+      else if (PAGES.test(u.pathname)) { e.preventDefault(); go(u.href + (u.hash ? "" : "#")); }
     }, true);
     return;
   }
 
   // ---------- the map page ----------
   if (!isMap(location.pathname)) return;
-  const PAGES = /(^|\/)(ride|support|privacy|terms|credits)(\.html)?$/;
-  let dlg = null, frame = null, closing = null, stale = false, back = null;
+  let dlg = null, frame = null, closing = null, stale = false, back = null, owed = 0, here = null;
+  const seen = [];   // the frame's own steps back
   // An entry left by this page before it was loaded again: nothing is open now.
   if (history.state && history.state.tfOver) history.replaceState(null, "");
 
   const css = document.createElement("style");
   css.textContent = `#pageOver { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--bg, #f2efe7); overflow: hidden; }
-#pageOver iframe { display: block; width: 100%; height: 100%; border: 0; }`;
+#pageOver iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; }
+#pageOver .po-wait { padding: env(safe-area-inset-top, 0px) 12px 0; }
+#pageOver .po-wait button { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--accent, inherit); font: inherit; font-weight: 600; cursor: pointer; }
+#pageOver .po-wait p { margin: 12px 8px; }`;
   document.head.append(css);
 
   const inFrame = () => { try { return frame.contentWindow; } catch { return null; } };
   function open(url) {
     if (typeof HTMLDialogElement === "undefined") { location.href = url; return; }
     if (dlg) { frame.contentWindow.location.replace(url); return; }
+    seen.length = 0;
     back = document.activeElement;
     dlg = document.createElement("dialog");
     dlg.id = "pageOver";
     frame = document.createElement("iframe");
     frame.allow = "geolocation; web-share; clipboard-write; screen-wake-lock";
-    frame.addEventListener("load", () => { if (!frame) return; try { frame.title = frame.contentDocument.title; } catch {} frame.focus(); });
+    // Under the frame until its page shows, so a slow or missing page always leaves a way back to the map.
+    const wait = document.createElement("div");
+    wait.className = "po-wait";
+    wait.innerHTML = `<button type="button">‹ Map</button><p role="status" hidden>Couldn't load this page. Try again with signal.</p>`;
+    wait.querySelector("button").addEventListener("click", () => shut(""));
+    frame.addEventListener("load", () => {
+      if (!frame) return;
+      let ok = false;
+      try { ok = !!frame.contentWindow.tfFramed; frame.title = frame.contentDocument.title; } catch {}
+      wait.hidden = ok;
+      frame.style.display = ok ? "" : "none";
+      wait.querySelector("p").hidden = ok;
+      (ok ? frame : wait.querySelector("button")).focus();
+    });
+    // Out of sight until its page starts: an empty frame is a white sheet in dark mode.
+    frame.style.visibility = "hidden";
+    here = () => { wait.hidden = true; frame.style.visibility = ""; };
     frame.src = url;
-    dlg.append(frame);
+    dlg.append(wait, frame);
     // Escape, and Android's Back button (native.js sends a dialog "cancel").
     dlg.addEventListener("cancel", (e) => { e.preventDefault(); if (!step()) shut(null); });
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") e.stopPropagation(); });
@@ -120,7 +144,8 @@
     if (!dlg || closing) return;
     let late = 0;
     closing = () => { clearTimeout(late); closing = null; finish(hash); };
-    late = setTimeout(() => { if (closing) closing(); }, 300);
+    // A step back that takes longer: close now, and let it pass when it comes.
+    late = setTimeout(() => { if (!closing) return; if (history.state && history.state.tfOver) owed = Date.now(); closing(); }, 300);
     history.back();   // its entry goes first, so the map page's own entry is the current one again
   }
   function finish(hash) {
@@ -142,11 +167,18 @@
     window.dispatchEvent(new CustomEvent("tf:over-closed"));   // rides may have been added, changed or deleted
   }
   function toMap(hash) {
+    // What else was open over the map (My hunts, Add a trail) goes first.
+    for (const d of [...document.querySelectorAll("dialog[open]")].reverse()) {
+      if (d === dlg) continue;
+      const ev = new Event("cancel", { cancelable: true });
+      d.dispatchEvent(ev);
+      if (!ev.defaultPrevented && d.open) d.close();
+    }
     const m = hash.match(/^#(\w+)(?:=(.+))?$/), what = m ? m[1] : "";
     let id = "";
     try { id = m && m[2] ? decodeURIComponent(m[2]) : ""; } catch {}
     if (what === "showride" && window.tfRideShow) window.tfRideShow.show(id);
-    else if (what === "myhunts" && window.tfPoints) window.tfPoints.openLog("hunts");
+    else if (what === "myhunts" && window.tfPoints && document.getElementById("sport").value === "hunt") window.tfPoints.openLog("hunts");
     else if (what === "addtrail" && window.tfRiderTrails && window.tfRiderTrails.fromLink) window.tfRiderTrails.fromLink(id);
     else if (what === "folders") window.dispatchEvent(new CustomEvent("tf:open-folders", { detail: { handled: false } }));
     else {
@@ -159,12 +191,19 @@
   // Before index.html's own steps back: the entries of a page over the map are not its business.
   window.addEventListener("popstate", (e) => {
     if (closing) { e.stopImmediatePropagation(); closing(); return; }
+    const late = owed && Date.now() - owed < 5000, over = !!(e.state && e.state.tfOver);
+    owed = 0;
+    if (late) {
+      e.stopImmediatePropagation();
+      if (dlg) { if (!over) history.pushState({ tfOver: 1 }, ""); } else if (over) { owed = Date.now(); history.back(); }
+      return;
+    }
     if (dlg) {
       e.stopImmediatePropagation();
       if (step()) history.pushState({ tfOver: 1 }, ""); else finish(null);
       return;
     }
-    if (e.state && e.state.tfOver) { e.stopImmediatePropagation(); history.back(); }   // Forward to a page closed since
+    if (over) { e.stopImmediatePropagation(); owed = Date.now(); history.back(); }   // Forward to a page closed since
   }, true);
   document.addEventListener("click", (e) => {
     const a = linkOf(e);
@@ -172,5 +211,5 @@
     const u = new URL(a.href, location.href);
     if (u.origin === location.origin && PAGES.test(u.pathname)) { e.preventDefault(); open(a.getAttribute("href")); }
   });
-  window.tfOver = { open, leave: (hash) => shut(hash || ""), stale: () => { stale = true; }, isOpen: () => !!dlg };
+  window.tfOver = { open, seen, here: () => { if (here) here(); }, leave: (hash) => shut(hash || ""), stale: () => { stale = true; }, isOpen: () => !!dlg };
 })();

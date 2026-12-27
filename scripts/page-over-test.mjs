@@ -89,6 +89,29 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     else await page.evaluate(() => window.tfOver.open("support.html"));
     await inside.locator("a.back:visible").click();
     await same("Help", { tab: "map" });
+    // Help, then Privacy: back to Help, then the map. One more step back is the map page's own, not a page closed since.
+    const len = await page.evaluate(() => history.length);
+    await page.evaluate(() => window.tfOver.open("support.html"));
+    await inside.locator('a[href^="privacy"]:visible').first().click();
+    await inside.locator("body").getByText(/privacy/i).first().waitFor({ timeout: 5000 });
+    await page.waitForFunction(() => /privacy/.test(document.querySelector("#pageOver iframe").contentWindow.location.pathname), null, { timeout: 5000 });
+    await page.waitForTimeout(300);
+    await goBack();
+    await page.waitForFunction(() => { const f = document.querySelector("#pageOver iframe"); return f && /support/.test(f.contentWindow.location.pathname) && f.contentWindow.tfFrameStep; }, null, { timeout: 5000 }).catch(() => bad.push("Back from Privacy didn't show Help"));
+    await goBack();
+    await same("Help and Privacy");
+    if (await page.evaluate((n) => !!(history.state && history.state.tfOver) || history.length > n + 1, len)) bad.push("Help and Privacy left steps behind in the browser's history");
+    // A recording deleted right where it was opened: the list, then the map.
+    await page.evaluate(() => window.tfOver.open("ride.html#ride/ride-over-gone"));
+    await page.waitForFunction(() => { const w = document.querySelector("#pageOver iframe").contentWindow; return w.location.hash === "#rides" && w.tfFramed; }, null, { timeout: 5000 });
+    await goBack();
+    await same("Back after a deleted recording");
+    // A page that can't load says so and leaves the way back.
+    await page.route("**/credits.html", (r) => r.fulfill({ status: 503, contentType: "text/html", body: "" }));
+    await page.evaluate(() => window.tfOver.open("credits.html"));
+    await page.locator("#pageOver .po-wait p").waitFor({ timeout: 5000 });
+    await page.locator("#pageOver .po-wait button").click();
+    await same("A page that didn't load");
     // A ride recording on the map: My rides leaves it, and the phone's GPS, alone.
     await page.evaluate(() => { window.__riding = window.tfRide.riding; window.tfRide.riding = () => true; });
     await openList();

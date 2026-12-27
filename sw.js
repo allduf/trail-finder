@@ -141,7 +141,8 @@ async function networkFirst(req, e) {
   } catch (err) {
     const hit = await caches.match(req, { ignoreSearch: req.mode === "navigate" }) || (req.mode === "navigate" ? null : await savedData(req.url));
     if (hit) return plain(hit);
-    if (req.mode === "navigate") { const home = await cache.match("index.html"); if (home) return plain(home); }
+    // (not in a page over the map, page-over.js: a second app would start in it)
+    if (req.mode === "navigate" && req.destination !== "iframe") { const home = await cache.match("index.html"); if (home) return plain(home); }
     throw err;
   }
 }
