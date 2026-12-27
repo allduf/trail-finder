@@ -2941,14 +2941,22 @@ body.sport-alt #rideMapBtn { display: none !important; }
   });
   window.tfSyncResultsCol = syncResultsCol;   // winter.js, on a change of sport
   let unhold = null;   // holdTop's stop, while a card holds its place
+  // How much of the panel's top stays covered while it scrolls, for a card inside it: a page's title bar, the phone sheet's
+  // handle (a card sat 12 px under it, its Share and close buttons cut, in every sport: Fishing thread, 2026-12-26), or a
+  // trail's own Back and Save row. A sticky bar only covers what is in the same box as itself.
+  function stuckTop(el) {
+    const bars = [$("navBar"), $("sheetToggle"), $("detail").querySelector(".d-top")];
+    return Math.max(0, ...bars.map((b) => (b && b.offsetHeight && !el.contains(b) && b.parentElement.contains(el) && getComputedStyle(b).position === "sticky" ? b.offsetHeight + (b.id === "sheetToggle" ? 4 : 0) : 0)));   // 4: the card's edge just clear of the handle
+  }
   function panelScrollTo(el, how = "start", smooth = false) {
     const p = panelScroller(el); if (!el || !p) return;
     if (unhold) unhold();   // a new scroll asked for: the last card stops holding its place
     const pr = p.getBoundingClientRect(), r = el.getBoundingClientRect();
-    let top = p.scrollTop + r.top - pr.top - ($("navBar") && !$("navBar").hidden ? $("navBar").offsetHeight : 0);   // clear of a page's title bar (phones)
+    const over = stuckTop(el);
+    let top = p.scrollTop + r.top - pr.top - over;
     if (how === "nearest") {
-      if (r.top >= pr.top && r.bottom <= pr.bottom) return;
-      if (r.top > pr.top && r.height < pr.height) top = p.scrollTop + r.bottom - pr.bottom;
+      if (r.top >= pr.top + over && r.bottom <= pr.bottom) return;
+      if (r.top > pr.top + over && r.height < pr.height - over) top = p.scrollTop + r.bottom - pr.bottom;
     }
     p.scrollTo({ top: Math.max(0, top), behavior: smooth ? "smooth" : "auto" });
     if (how === "start" && !smooth) holdTop(p, el);
@@ -7150,7 +7158,7 @@ out body;`;
   let showResultsUntil = 0;
   // Clear of the page's title bar (← Find  New trails), which sits over the top of the sheet: the results line was half
   // under it, starting mid-sentence (speed test 2026-11-06).
-  const showResults = () => { if (Date.now() < showResultsUntil) panelEl.scrollTo({ top: Math.max(0, $("status").offsetTop - 12 - ($("navBar") && !$("navBar").hidden ? $("navBar").offsetHeight : 0)) }); };
+  const showResults = () => { if (Date.now() < showResultsUntil) panelEl.scrollTo({ top: Math.max(0, $("status").offsetTop - 12 - stuckTop($("status"))) }); };
   $("findBtn").addEventListener("click", () => {
     if (!phoneMQ.matches) return;
     snapTo("half");                                  // results with the map above them
