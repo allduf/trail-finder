@@ -66,13 +66,12 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
   const inside = page.frameLocator("#pageOver iframe");
   let at = "";   // the step under way, said with a failure
   const openList = async (step) => {
-    at = step; await page.evaluate((s) => console.log("STEP " + s), step).catch(() => {});
+    at = step;
     if (desk) { await page.click("#deskMenuBtn"); await page.click('#deskMenu [data-hub="tours"]'); }
     else { await page.click('#tabbar [data-nav="saved"]'); await page.waitForTimeout(400); await page.click('#hub [data-hub="tours"], #hub [data-wl="rides"]'); }
     await page.waitForFunction(() => !document.getElementById("tabbar") || document.getElementById("pageOver"), null, { timeout: 20_000 }).catch(() => {});
     if (!(await now().catch(() => ({}))).mark) throw new Error("My rides took the map page's place, so ‹ Map loads the whole app again");
-    await page.evaluate(() => console.log("STEP layer up"));
-    await inside.getByText(title).first().waitFor({ timeout: 20_000 }); await page.evaluate(() => console.log("STEP title shows"));
+    await inside.getByText(title).first().waitFor({ timeout: 20_000 });
     if (app) { await page.waitForTimeout(500); if ((await native()).map) bad.push("My rides over the map lets taps through to the phone's own map"); }
   };
   const goBack = () => (android ? page.evaluate(() => window.__app.back()) : page.goBack({ waitUntil: "commit", timeout: 3000 }).catch(() => {}));
@@ -115,6 +114,20 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     await page.waitForFunction(() => { const w = document.querySelector("#pageOver iframe").contentWindow; return w.location.hash === "#rides" && w.tfFramed; }, null, { timeout: 20_000 });
     await goBack();
     await same("Back after a deleted recording");
+    // Opened again right after closing: the first one's own "closed", late on a busy computer, closed the second one too.
+    at = "opened again at once";
+    await page.evaluate(async () => {
+      window.tfOver.open("support.html");
+      const first = document.getElementById("pageOver");
+      window.tfOver.leave("");
+      while (window.tfOver.isOpen()) await new Promise((ok) => setTimeout(ok, 5));
+      window.tfOver.open("support.html");
+      first.dispatchEvent(new Event("close"));
+    });
+    await page.waitForTimeout(500);
+    if (!(await now()).open) bad.push("a page opened again right after closing closes by itself");
+    await page.evaluate(() => { if (window.tfOver.isOpen()) window.tfOver.leave(""); });
+    await same("Opened again at once");
     at = "a page that didn't load";
     // A page that can't load says so and leaves the way back.
     await page.evaluate(() => window.tfOver.open("no-such-page.html"));

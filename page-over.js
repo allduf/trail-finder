@@ -134,19 +134,19 @@
     // Escape, and Android's Back button (native.js sends a dialog "cancel").
     dlg.addEventListener("cancel", (e) => { e.preventDefault(); if (!step()) shut(null); });
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") e.stopPropagation(); });
-    dlg.addEventListener("close", () => { if (dlg && !closing) shut(null); });   // a browser may close it without asking
+    // A browser may close it without asking. (The one closed before says so late on a busy computer: not this one's.)
+    const mine = dlg;
+    dlg.addEventListener("close", () => { if (dlg === mine && !closing) shut(null); });
     document.body.append(dlg);
     dlg.tabIndex = -1;
     dlg.showModal();
     dlg.focus();   // not the ‹ Map under the frame, which would flash its ring
     history.pushState({ tfOver: 1 }, "");
-    console.log("STEP   po "+"open "+url+" owed="+owed);
   }
   const step = () => { const w = inFrame(); try { return !!(w && w.tfFrameStep && w.tfFrameStep()); } catch { return false; } };
 
   // hash: what the page asks of the map ("" for ‹ Map, "#showride=..."), null for a step back.
   function shut(hash) {
-    console.log("STEP   po "+"shut "+hash+" "+(new Error().stack||"").split("\n").slice(0,4).join(" < ")+" st="+JSON.stringify(history.state));
     if (!dlg || closing) return;
     let late = 0;
     closing = () => { clearTimeout(late); closing = null; finish(hash); };
@@ -155,7 +155,6 @@
     history.back();   // its entry goes first, so the map page's own entry is the current one again
   }
   function finish(hash) {
-    console.log("STEP   po "+"finish "+hash+" owed="+owed+" st="+JSON.stringify(history.state)+" len="+history.length);
     const w = inFrame();
     let hard = stale;
     try { hard = hard || !!(w && w.tfFrameBusy && w.tfFrameBusy()); } catch {}
@@ -197,7 +196,6 @@
 
   // Before index.html's own steps back: the entries of a page over the map are not its business.
   window.addEventListener("popstate", (e) => {
-    console.log("STEP   po "+"pop st="+JSON.stringify(e.state)+" closing="+!!closing+" owed="+owed+" dlg="+!!dlg);
     if (closing) { e.stopImmediatePropagation(); closing(); return; }
     const late = owed, over = !!(e.state && e.state.tfOver);
     owed = false;
