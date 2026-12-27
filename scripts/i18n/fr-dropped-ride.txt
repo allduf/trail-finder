@@ -10,3 +10,5 @@ Recordings you didn't save stay on this device for 7 days. ||| Les enregistremen
 Delete this recording from this device? This can't be undone. ||| Supprimer cet enregistrement de cet appareil? Cette action est irréversible.
 Save or discard the ride you're recording first. ||| Enregistrez ou supprimez d'abord la sortie en cours.
 A recording you don't save now stays on your device for 7 days, so you can still save it, and a double tap on Stop no longer drops it. ||| Une sortie non enregistrée reste maintenant 7 jours sur votre appareil, pour pouvoir encore l'enregistrer, et un double toucher sur Arrêter ne la supprime plus.
+Couldn't drop the ride: this device's storage may be full. The ride is still here. ||| Impossible d'abandonner la sortie : l'espace de stockage de cet appareil est peut-être plein. La sortie est toujours ici.
+Couldn't open it: this device's storage may be full. The recording is still here. ||| Impossible de l'ouvrir : l'espace de stockage de cet appareil est peut-être plein. L'enregistrement est toujours ici.

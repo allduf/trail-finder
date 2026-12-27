@@ -11,6 +11,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // A ride still recording when the app was closed (a crash, or iOS needing the memory): iOS opens the app again in
         // the background for it, and recording carries on (TrailGps RideRescue.swift, alex's ski day 2026-12-05).
         RideRescue.appLaunched()
+        LostRide.appLaunched()   // before the page opens and writes to its storage
         return true
     }
 

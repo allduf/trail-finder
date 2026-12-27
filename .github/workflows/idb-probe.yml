@@ -1,5 +1,5 @@
 name: Deleted ride probe
-# Temporary (branch only): can a ride deleted from the page's database still be read from the iPhone's storage?
+# Temporary (branch only): the iPhone app's own copy and My rides bring back a ride dropped before unsaved rides were kept.
 on:
   push:
     branches: [claude/project-thread-ieocy0]
@@ -8,26 +8,47 @@ permissions:
   contents: read
 jobs:
   probe:
-    runs-on: macos-15
-    timeout-minutes: 30
+    runs-on: macos-26
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
-        with: { sparse-checkout: .github }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/i18n/build.mjs
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash scripts/ci/map-engine.sh
+      - working-directory: ios-app
+        run: |
+          npm ci
+          node -e '
+            const fs = require("fs"), c = JSON.parse(fs.readFileSync("capacitor.config.json"));
+            c.server.url = "http://localhost:8080/start.html"; c.server.cleartext = true; c.server.allowNavigation.push("localhost");
+            c.ios.limitsNavigationsToAppBoundDomains = false;
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(c, null, 2));'
+          npx cap sync ios
+          P=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" $P || true
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=99999 build | tail -30
       - run: |
           set -x
           xcrun simctl list runtimes
-          DEV=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; l=[(k,x["udid"]) for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")]; print(l[-1][1]); print(l[-1][0], file=sys.stderr)')
-          python3 .github/idb-probe/server.py & 
+          DEV=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; l=[(tuple(map(int,k.rsplit("iOS-")[-1].split("-"))),x["udid"]) for k in d if "iOS-" in k for x in d[k] if x["name"].startswith("iPhone")]; l.sort(); print(l[-1][1]); print(l[-1][0], file=sys.stderr)')
+          python3 .github/idb-probe/server.py &
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
-          D=~/Library/Developer/CoreSimulator/Devices/$DEV/data
-          sleep 15
-          xcrun simctl openurl "$DEV" http://localhost:8123/page.html?do=ride
-          for i in $(seq 1 90); do [ -f /tmp/step-ride ] && break; sleep 2; done
-          python3 .github/idb-probe/scan.py "$D" "while recording"
-          xcrun simctl openurl "$DEV" http://localhost:8123/page.html?do=drop
-          for i in $(seq 1 60); do [ -f /tmp/step-drop ] && break; sleep 2; done
-          python3 .github/idb-probe/scan.py "$D" "just dropped"
-          for n in 1 2 3 4; do xcrun simctl openurl "$DEV" "http://localhost:8123/page.html?do=look&n=$n"; sleep 8; done
-          python3 .github/idb-probe/scan.py "$D" "page opened 4 more times"
-          xcrun simctl terminate "$DEV" com.apple.mobilesafari; sleep 5
-          python3 .github/idb-probe/scan.py "$D" "app closed"
+          APP=com.allduf.trailfinder
+          xcrun simctl install "$DEV" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          go() { rm -f /tmp/step-$1; echo $1 > /tmp/do; xcrun simctl launch "$DEV" $APP; for i in $(seq 1 60); do [ -f /tmp/step-$1 ] && break; sleep 2; done; sleep 4; xcrun simctl terminate "$DEV" $APP; sleep 3; }
+          go ride; go drop; go look; go look
+          D=$(xcrun simctl get_app_container "$DEV" $APP data)
+          mkdir -p out; for f in $(find "$D/Library/WebKit" -path '*2950A0A8*' -name 'IndexedDB.sqlite3*'); do cp "$f" out/; done
+          # As if this build were just installed over the old one: its first launch
+          xcrun simctl spawn "$DEV" defaults delete $APP tfRideCopyAt || true
+          rm -rf "$D/Library/Application Support/ride-copy"
+          echo tours > /tmp/do; xcrun simctl launch "$DEV" $APP; sleep 25
+          xcrun simctl io "$DEV" screenshot out/tours.png
+          ls -la "$D/Library/Application Support/ride-copy"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe, path: out/, if-no-files-found: ignore }

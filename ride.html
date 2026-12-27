@@ -763,8 +763,8 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   $("discardBtn").addEventListener("click", async () => {
     if (!(await sure(`Discard this ${SP === "mtb" ? "ride" : PAGE[0]}? It won't be saved.`, "Discard"))) return;
     // Kept on this device for 7 days, listed under My rides (as Ride mode's Don't save, navigate.js dropCurrent)
-    if (rec.points.length > 1) try { await dbPut("current", { ...rec, id: "dropped-" + rec.start, end: rec.end || rec.points[rec.points.length - 1][3], dropped: Date.now() }); } catch { alert("Couldn't discard it. Your ride is still kept on this page."); return; }
-    await dbDel("current", "current");
+    if (rec.points.length > 1) try { await swapCurrent("current", { ...rec, id: "dropped-" + rec.start, end: rec.end || rec.points[rec.points.length - 1][3], dropped: Date.now() }); } catch { alert("Couldn't discard it. Your ride is still kept on this page."); return; }
+    else await dbDel("current", "current");
     rec = null; freeGps(); recLine.setLatLngs([]); renderLive(); showGps(SP === "mtb" ? "Ride discarded. Press Start when you're ready." : `${PAGE[0][0].toUpperCase() + PAGE[0].slice(1)} discarded. Press Start when you're ready.`);
     history.replaceState(null, "", "#rides"); show("rides"); renderRides();
   });
@@ -787,7 +787,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   }
   async function renderRides() {
     freeUrls();
-    renderDropped().catch(() => {});
+    renderDropped().then(lookForLost).catch(() => { looking = false; });
     const rides = mineOnly(await dbAll("rides")).sort((a, b) => b.start - a.start);
     const list = $("rideList");
     list.innerHTML = "";
@@ -825,6 +825,29 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // Rides not saved in the last 7 days (alex 2026-12-27: a double tap on Stop hit Don't save, and the tour was gone for
   // good): Save it opens the save form with it, Delete now takes it off this device.
   const DROP_KEEP_MS = 7 * 86400000;
+  // In one step, waiting until it is on disk: put a recording under its new id and take the old one out, so it is never in
+  // neither place. ifFree: only when no ride is being recorded ("current"); gives false when one is.
+  async function swapCurrent(oldId, v, ifFree) {
+    const t = (await dbP).transaction("current", "readwrite"), st = t.objectStore("current");
+    let ok = true;
+    const go = () => { st.put(v); st.delete(oldId); };
+    if (ifFree) { const q = st.get("current"); q.onsuccess = () => { if (q.result) ok = false; else go(); }; } else go();
+    await new Promise((res, rej) => { t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); });
+    return ok;
+  }
+  // Once, on iPhone builds that made a copy of the ride storage: rides dropped in the 14 days before (lost-ride.js).
+  let looking = false;
+  async function lookForLost() {
+    const C = window.Capacitor, m = ((C && C.PluginHeaders) || []).find((h) => h.name === "TrailGps");
+    if (looking || !m || !(m.methods || []).some((x) => x.name === "rideCopy") || localStorage.getItem("tf:lostLooked")) return;
+    looking = true;
+    await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "lost-ride.js?v=" + ((window.tfVer || {})["lost-ride.js"] || ""); s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    const saved = await dbAll("rides"), cur = await dbAll("current"), out = gone();
+    const found = tfLostRide.find(await tfLostRide.read(), [...saved, ...cur]).filter((r) => Date.now() - r.start < 14 * 86400000 && !out.has("ride-" + r.start));
+    for (const r of found) await dbPut("current", { id: "dropped-" + r.start, start: r.start, end: r.points[r.points.length - 1][3], points: r.points, sport: SP, from: "ride", dropped: Date.now() });
+    localStorage.setItem("tf:lostLooked", String(found.length));
+    if (found.length) renderDropped();
+  }
   async function renderDropped() {
     const box = $("droppedBox"), all = (await dbAll("current")).filter((r) => r.dropped);
     for (const r of all) if (Date.now() - r.dropped > DROP_KEEP_MS) await dbDel("current", r.id);
@@ -837,12 +860,13 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       d.innerHTML = `<span><b>Not saved</b><br><span>${esc(fmtDay(r.start))}</span> · <span>${esc(fmtTime(r.start))}</span> · <span>${km(st.dist)} km</span></span><div class="row"><button class="btn primary" type="button">Save it</button><button class="btn" type="button">Delete now</button></div>`;
       const [save, del] = d.querySelectorAll("button");
       save.addEventListener("click", async () => {
-        if (rec || gps) { alert("Save or discard the ride you're recording first."); return; }
-        const { dropped, ...back } = r;
-        const next = { ...back, id: "current" };
-        await dbPut("current", next); await dbDel("current", r.id);
+        const { dropped, ...back } = r, next = { ...back, id: "current" };
+        try {
+          // Also one being recorded on the map in another tab
+          if (rec || gps || !(await swapCurrent(r.id, next, true))) { alert("Save or discard the ride you're recording first."); return; }
+        } catch { alert("Couldn't open it: this device's storage may be full. The recording is still here."); return; }
         rec = next;
-        location.hash = "#save";
+        if (location.hash === "#save") openSave(null); else location.hash = "#save";
       });
       del.addEventListener("click", async () => {
         if (!(await sure("Delete this recording from this device? This can't be undone.", "Delete"))) return;

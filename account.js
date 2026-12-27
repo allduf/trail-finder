@@ -600,6 +600,22 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       tx.onerror = tx.onabort = () => { db.close(); resolve(n); };
     };
   });
+  // Recordings not saved in the last 7 days (navigate.js dropCurrent) carry no account: they leave with the rider, and so
+  // does the iPhone app's copy of the ride storage (lost-ride.js).
+  const dropUnsaved = () => new Promise((resolve) => {
+    try { const C = window.Capacitor; if (C && C.nativePromise) C.nativePromise("TrailGps", "rideCopy", { drop: true }).catch(() => {}); } catch {}
+    let r;
+    try { r = indexedDB.open("trail-finder-rides"); } catch { resolve(); return; }
+    r.onupgradeneeded = () => { try { r.transaction.abort(); } catch {} };
+    r.onerror = () => resolve();
+    r.onsuccess = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains("current")) { db.close(); resolve(); return; }
+      const tx = db.transaction("current", "readwrite"), os = tx.objectStore("current");
+      os.openCursor().onsuccess = (e) => { const c = e.target.result; if (!c) return; if (c.value && c.value.dropped) c.delete(); c.continue(); };
+      tx.oncomplete = tx.onerror = tx.onabort = () => { db.close(); resolve(); };
+    };
+  });
   api.clearDevice = async () => {
     // Phone notifications follow the person: stop them for this device (they watched that rider's trails).
     const pushId = lsGet("tf:pushId");
@@ -611,6 +627,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     } catch {}
     api.personalKeys().forEach((k) => lsSet(k, null));
     const rides = await dropOwned("trail-finder-rides", "rides", { store: "photos", index: "rideId" });
+    await dropUnsaved();
     const pins = await dropOwned("trail-finder-points", "points");
     return { rides, pins };
   };

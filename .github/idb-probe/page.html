@@ -5,13 +5,15 @@ const db = new Promise((ok, no) => { const r = indexedDB.open("trail-finder-ride
   r.onupgradeneeded = () => { const d = r.result; d.createObjectStore("rides", { keyPath: "id" }); d.createObjectStore("photos", { keyPath: "id" }).createIndex("rideId", "rideId"); d.createObjectStore("current", { keyPath: "id" }); };
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const tx = async (name, mode, f) => { const t = (await db).transaction(name, mode), r = f(t.objectStore(name)); await new Promise((ok, no) => { t.oncomplete = ok; t.onabort = t.onerror = () => no(t.error); }); return r.result; };
-const pt = (i, base) => [+(50 + i * 1e-5).toFixed(6), +(-116 - i * 1e-5).toFixed(6), +(1500 + i / 10).toFixed(1), base + i * 1000 + 0.5 * 0, 5];
+const T0 = Date.now() - 3 * 3600000, OLD = T0 - 8 * 86400000;
+const pt = (i, base) => [+(50 + i * 1e-5).toFixed(6), +(-116 - i * 1e-5).toFixed(6), +(1500 + i / 10).toFixed(1), base + i * 1000 , 5];
 (async () => { try {
   if (q === "ride") {
-    const old = []; for (let i = 0; i < 1500; i++) old.push(pt(i, 1790000000000));
-    await tx("rides", "readwrite", (s) => s.put({ id: "ride-1", points: old }));
-    const cur = { id: "current", start: 1798402410000, points: [], sport: "ski" };
-    for (let i = 0; i < 3000; i++) { cur.points.push(pt(i, 1798402410000)); if (i % 6 === 5) await tx("current", "readwrite", (s) => s.put(cur)); }
+    localStorage.setItem("tf:sport", JSON.stringify("ski"));
+    const old = []; for (let i = 0; i < 1500; i++) old.push(pt(i, OLD));
+    await tx("rides", "readwrite", (s) => s.put({ id: "ride-" + OLD, start: OLD, end: OLD + 1500000, points: old, sport: "ski", title: "Morning ski tour", saved: OLD, stats: { dist: 9000, climb: 700, moving: 1400, elapsed: 1500, max: 9 } }));
+    const cur = { id: "current", start: T0, points: [], from: "ride", sport: "ski" };
+    for (let i = 0; i < 3000; i++) { cur.points.push(pt(i, T0)); if (i % 6 === 5) await tx("current", "readwrite", (s) => s.put(cur)); }
   } else if (q === "drop") await tx("current", "readwrite", (s) => s.delete("current"));
   else { await tx("current", "readonly", (s) => s.get("current")); await tx("rides", "readonly", (s) => s.getAll()); }
   say(q, "ok");
