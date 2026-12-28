@@ -2038,10 +2038,11 @@ out center tags qt;`;
       };
     });
   }
-  async function openLog() {
+  // again: a page over the map closed (page-over.js), where a hike may have been renamed or deleted.
+  async function openLog(again) {
     const el = $("hkLog");
-    el.innerHTML = `<header>${svg(IC.log)}<h3>My hikes</h3>${closeX("hkLog")}</header><p class="hk-note">Loading…</p>`;
-    toPanel(); showCard(el);
+    if (!again) el.innerHTML = `<header>${svg(IC.log)}<h3>My hikes</h3>${closeX("hkLog")}</header><p class="hk-note">Loading…</p>`;
+    if (!again) { toPanel(); showCard(el); }
     const list = await loadHikes();
     const tot = list.reduce((a, r) => ({ d: a.d + ((r.stats && r.stats.dist) || 0), c: a.c + ((r.stats && r.stats.climb) || 0) }), { d: 0, c: 0 });
     el.innerHTML = `<header>${svg(IC.log)}<h3>My hikes</h3>${closeX("hkLog")}</header>
@@ -2050,9 +2051,10 @@ out center tags qt;`;
         : `<p class="hk-note">No hikes yet. Tap Start hike on a hike, or the Hike tab, and the map follows you and records your track.</p>`}
       <div class="hk-row"><button type="button" class="hk-pill go" data-hk="rec">${svg(IC.play, 16)}Start hike</button></div>`;
   }
+  window.addEventListener("tf:over-closed", () => { if (!$("hkLog").hidden) openLog(true); });
   $("hkLog").addEventListener("click", (e) => {
     const r = e.target.closest("[data-ride]");
-    if (r) { location.href = "ride.html#ride/" + r.dataset.ride; return; }
+    if (r) { const u = "ride.html#ride/" + r.dataset.ride; if (window.tfOver) window.tfOver.open(u); else location.href = u; return; }
     if (e.target.closest('[data-hk="rec"]') && window.tfRide) window.tfRide.start();
   });
 

@@ -3,10 +3,10 @@
    on the right; the page's title sits under it in plain bold letters, the way phone apps write a page's title. Only
    layout: nothing runs, nothing is fetched. Computers keep the page as it was. */
 @media (max-width: 760px) {
-  main { padding-top: calc(env(safe-area-inset-top, 0px) + 58px) !important; }
+  main { padding-top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 58px) !important; }
   .back {
     position: fixed; top: 0; left: 0; right: 0; z-index: 20; box-sizing: border-box;
-    height: calc(44px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 12px 0 8px;
+    height: calc(44px + var(--safe-top, env(safe-area-inset-top, 0px))); padding: var(--safe-top, env(safe-area-inset-top, 0px)) 12px 0 8px;
     display: flex !important; align-items: center; gap: 2px;
     background: var(--panel); border-bottom: 1px solid var(--line); font-size: 0; font-weight: 500;
   }
@@ -19,7 +19,7 @@
   :lang(fr) .back::after { content: "Carte"; }
   .back > * { display: none !important; }
   .lang {
-    position: fixed; z-index: 21; top: env(safe-area-inset-top, 0px); right: 14px; height: 44px; float: none !important;
+    position: fixed; z-index: 21; top: var(--safe-top, env(safe-area-inset-top, 0px)); right: 14px; height: 44px; float: none !important;
     display: flex; align-items: center; padding: 0 !important; font-size: 1rem; font-weight: 500; text-decoration: none;
   }
   .lang[hidden], [hidden] > .lang, [hidden] > .back { display: none !important; }

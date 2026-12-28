@@ -26,6 +26,7 @@ addEventListener("error", (e) => {
 </script>
 <script src="clean-names.js?v=__V__"></script>
 <script src="i18n.js?v=__V__"></script>
+<script src="page-over.js?v=__V__"></script>
 <script>
 // A web viewer too old for the map (no Object.hasOwn: Chrome before 93, Safari before 15.4). Google Play's review
 // phones (2026-11-13 and 11-20) ran one: MapLibre threw errors there and the map broke. They get a short note on how to
@@ -6471,7 +6472,7 @@ out body;`;
       else if (b.dataset.wl === "finds") { const fb = window.tfShowFinds && window.tfShowFinds(); if (fb) setTimeout(() => { snapTo("peek"); focusTrail(fb, true); }, 0); }
       else if (sp === "moto") { if (window.tfMoto) window.tfMoto.openLog(); }   // My moto rides
       else if (sp && window.tfPoints) window.tfPoints.openLog(sp === "hunt" ? "hunts" : undefined);   // My hunts, the Fishing log
-      else location.href = "ride.html#rides";
+      else goPage("ride.html#rides");
     });
     box.appendChild(more);
   }
@@ -6486,6 +6487,8 @@ out body;`;
     renderFolders();
     panelScrollTo($("wantList"), "start", true);
   }
+  // My rides, Help, Privacy and Terms open over the map (page-over.js), so the map is still there after.
+  const goPage = (url) => { if (window.tfOver) window.tfOver.open(url); else location.href = url; };
   window.addEventListener("tf:open-folders", (e) => { e.detail.handled = true; showFolders(); });
 
   // ---- To-ride list: the "Want to ride" folder. ☆ To ride in a trail's details adds it in one tap, with a note
@@ -7780,12 +7783,12 @@ out body;`;
     else if (act === "account") document.querySelector(".brand [data-account-slot] button")?.click();
     else if (act === "about") $("aboutBtn").click();
     else if (act === "feedback") { if (window.tfFeedback) window.tfFeedback.open(); }   // feedback.js
-    else if (act === "support" || act === "privacy" || act === "terms") location.href = act + ".html";
+    else if (act === "support" || act === "privacy" || act === "terms") goPage(act + ".html");
     else if (act === "news") window.tfWhatsNew.open();
     else if (act === "tutorials") window.tfTutorials.open();   // tutorials.js
     else if (act === "friends") window.tfFriends.open();   // friends.js, alex only
     else if (act.startsWith("log") && window.tfPoints) window.tfPoints.openLog(act.slice(4) || undefined);   // My hunts' tabs, the Fishing log
-    else if (act === "tours") location.href = "ride.html#rides";
+    else if (act === "tours") goPage("ride.html#rides");
     else if (act === "ski-planned" && window.tfSki && window.tfSki.tours) window.tfSki.tours();   // winter.js: saved planned tours
     else if (act === "ski-plan") {   // winter.js: Plan a tour, through its own button (a selected line goes in first)
       const t = document.querySelector('#tabbar [data-nav="ski"]'), pb = $("skPlanBtn");

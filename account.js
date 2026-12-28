@@ -271,7 +271,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     box.close();
     const ev = new CustomEvent("tf:open-folders", { detail: { handled: false } });
     window.dispatchEvent(ev);
-    if (!ev.detail.handled) location.href = "./#folders";
+    if (!ev.detail.handled) { if (window.tfToMap) window.tfToMap("#folders"); else location.href = "./#folders"; }   // tfToMap: page-over.js
   });
   api.open = openBox;
   // Something that needs an account (alex 2026-11-04: "if you want to save a map offline you need an account").
@@ -600,6 +600,24 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       tx.onerror = tx.onabort = () => { db.close(); resolve(n); };
     };
   });
+  // Recordings not saved in the last 7 days (navigate.js dropCurrent) carry no account: they leave with the rider, and so
+  // does the iPhone app's copy of the ride storage (lost-ride.js).
+  // count: only says how many there are.
+  const dropUnsaved = (count) => new Promise((resolve) => {
+    if (!count) try { const C = window.Capacitor; if (C && C.nativePromise) C.nativePromise("TrailGps", "rideCopy", { drop: true }).catch(() => {}); } catch {}
+    let n = 0;
+    let r;
+    try { r = indexedDB.open("trail-finder-rides"); } catch { resolve(0); return; }
+    r.onupgradeneeded = () => { try { r.transaction.abort(); } catch {} };
+    r.onerror = () => resolve(0);
+    r.onsuccess = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains("current")) { db.close(); resolve(0); return; }
+      const tx = db.transaction("current", "readwrite"), os = tx.objectStore("current");
+      os.openCursor().onsuccess = (e) => { const c = e.target.result; if (!c) return; if (c.value && c.value.dropped) { n++; if (!count) c.delete(); } c.continue(); };
+      tx.oncomplete = tx.onerror = tx.onabort = () => { db.close(); resolve(n); };
+    };
+  });
   api.clearDevice = async () => {
     // Phone notifications follow the person: stop them for this device (they watched that rider's trails).
     const pushId = lsGet("tf:pushId");
@@ -611,10 +629,12 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     } catch {}
     api.personalKeys().forEach((k) => lsSet(k, null));
     const rides = await dropOwned("trail-finder-rides", "rides", { store: "photos", index: "rideId" });
+    await dropUnsaved();
     const pins = await dropOwned("trail-finder-points", "points");
     return { rides, pins };
   };
   async function signOut() {
+    if (await dropUnsaved(true) && !confirm("The recordings you didn't save are only on this device, and signing out deletes them. Sign out anyway?")) return;
     const note = q("acctSync"), btns = [q("acctSignOut"), q("acctSignOutTop")];
     btns.forEach((b) => { b.disabled = true; });
     note.textContent = "Saving your last changes to your account…";
@@ -974,7 +994,10 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (changed.length) window.dispatchEvent(new CustomEvent("tf:settings-synced", { detail: changed }));
     // The map page reads most settings once at start, so on the first sync after opening it reloads to show the
     // account's settings. Later syncs never reload (the rider is using the page); lists like saved routes update live.
-    if (first && changed.some((k) => !LIVE.has(k)) && document.documentElement.dataset.accountReload === "settings") (window.tfReload || (() => location.reload()))();
+    const old = first && changed.some((k) => !LIVE.has(k));
+    if (old && document.documentElement.dataset.accountReload === "settings") (window.tfReload || (() => location.reload()))();
+    // Signed in on a page over the map (page-over.js): the map page has yet to read this account's settings.
+    else if (old && window.tfFramed && !(parent.tfAccount && parent.tfAccount.user)) parent.tfOver.stale();
     if (saveErr) { syncSay({ error: saveErr }); return false; }
     syncSay({ at: Date.now(), error: "", routes: jparse(out.planSaved, []).length });
     return true;

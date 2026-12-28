@@ -188,7 +188,7 @@
           const r = await call("start", { back: location.origin + location.pathname });
           lsSet("tf:stravaPending", Date.now());
           try { lsSet("tf:stravaState", new URL(r.url).searchParams.get("state")); } catch {}   // this device started it (finish)
-          location.href = r.url;    // in the iPhone app this opens Safari
+          (window.tfFramed ? top : window).location.href = r.url;    // Strava refuses to open in a frame (page-over.js); in the iPhone app this opens Safari
           return;
         }
         if (act === "sync" || act === "older") {

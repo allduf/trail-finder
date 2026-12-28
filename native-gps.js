@@ -77,8 +77,10 @@
     return n;
   }
 
+  // My rides over the map (page-over.js) while Ride mode records on the map page: that ride keeps its GPS.
+  const hostRides = () => { try { return !!(window.tfFramed && parent.tfRide && parent.tfRide.riding()); } catch { return false; } };
   async function release() {
-    if (!native || watching) return;
+    if (!native || watching || hostRides()) return;
     try {
       const r = await C.nativePromise("TrailGps", "fixes", { after: Date.now() });
       if (r && r.running && !watching) await C.nativePromise("TrailGps", "stop", {});

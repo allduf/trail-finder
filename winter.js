@@ -7440,11 +7440,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       mineLayer.addLayer(L.polyline(line, { renderer: skiRenderer, color: "#fff", weight: 5, opacity: 0.7, interactive: false }));
       const l = L.polyline(line, { renderer: skiRenderer, color: MINE.color, weight: 2.5, opacity: 1 });
       l.bindTooltip(`${esc(r.title || "Ski tour")} · ${esc(when)}`, { sticky: true });
-      l.on("click", (e) => { L.DomEvent.stopPropagation(e); location.href = "ride.html#ride/" + encodeURIComponent(r.id); });
+      l.on("click", (e) => { L.DomEvent.stopPropagation(e); const u = "ride.html#ride/" + encodeURIComponent(r.id); if (window.tfOver) window.tfOver.open(u); else location.href = u; });
       mineLayer.addLayer(l);
     }
   }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && sport === "ski") loadMine(); });
+  window.addEventListener("tf:over-closed", () => { if (sport === "ski") loadMine(); });   // My tours closed over the map (page-over.js)
 
   // ---------- for other scripts ----------
   // navigate.js (recording a tour in Skiing): the slope under you. offline.js (Offline maps saved in Skiing): the
