@@ -1208,7 +1208,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     // With a lead on the open spot card ("No hunting here", "Shooting is often banned here") this line says nothing about
     // seasons and doesn't say the lead again: the card right under it leads with the rule, its name and its source
     // (the same words twice on one screen, phone check 2026-12-25).
-    if (!spotStop && spotOpen) parts.push([IC.pin, spotOpen.length ? `In season: <b>${esc(spotOpen.slice(0, 3).map(tr).join(", "))}${spotOpen.length > 3 ? ` +${spotOpen.length - 3}` : ""}</b>` : spotLive ? "No general season today" : "Next season's dates aren't out yet"]);
+    // A list from last year: the open card's chip says "Next season's dates aren't out yet", and this line said it
+    // again (the phone test's twice-on-screen check, 2026-12-28): the line leaves the seasons out then.
+    if (!spotStop && spotOpen && (spotOpen.length || spotLive)) parts.push([IC.pin, spotOpen.length ? `In season: <b>${esc(spotOpen.slice(0, 3).map(tr).join(", "))}${spotOpen.length > 3 ? ` +${spotOpen.length - 3}` : ""}</b>` : "No general season today"]);
     el.innerHTML = parts.map(([ic, t]) => `<span>${svg(ic, 15)}${t}</span>`).join("");
     el.hidden = !parts.length;
   }
@@ -1864,7 +1866,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       rules.push(u.p === "ab"
         ? `<li style="border-color:${C.zone}"><b>Alberta WMU ${esc(u.id)}</b>Licences, weapons and bag limits: <a href="${AB_REGS}" target="_blank" rel="noopener">Alberta Guide to Hunting Regulations</a>.</li>`
         : u.p === "bc" ? `<li style="border-color:${C.zone}"><b>BC MU ${esc(u.id)}</b>Region ${esc(u.r)} ${esc(u.rn || "")}${u.z ? `, game management zone ${esc(u.z)}` : ""}. Bag limits and closures: <a href="${regionPdf(u)}" target="_blank" rel="noopener">Region ${esc(u.r)} synopsis (PDF)</a>.</li>`
-        : `<li style="border-color:${C.zone}"><b>${esc(zoneName(u, true))}${u.p !== "qc" && zoneSub(u) ? ` · ${esc(zoneSub(u))}` : ""}</b>${u.cwd ? "Chronic wasting disease surveillance: deer and moose taken here must be registered and tested, and some parts can't leave the zone. " : ""}Licences, weapons and bag limits: <a href="${pv.regs}" target="_blank" rel="noopener">${esc(pv.regsName)}</a>${u.p === "qc" ? ` · <a href="${qcMap(u.no)}" target="_blank" rel="noopener">zone ${esc(u.no)} map (PDF)</a>` : ""}.</li>`);
+        : `<li style="border-color:${C.zone}"><b>${esc(zoneName(u))}${u.p !== "qc" && zoneSub(u) ? ` · ${esc(zoneSub(u))}` : ""}</b>${u.cwd ? "Chronic wasting disease surveillance: deer and moose taken here must be registered and tested, and some parts can't leave the zone. " : ""}Licences, weapons and bag limits: <a href="${pv.regs}" target="_blank" rel="noopener">${esc(pv.regsName)}</a>${u.p === "qc" ? ` · <a href="${qcMap(u.no)}" target="_blank" rel="noopener">zone ${esc(u.no)} map (PDF)</a>` : ""}.</li>`);
     }
     // A province with no zones on the map (PEI, the NWT, Nunavut): its rules link.
     for (const k of pvHere) if (!PV[k].zones && !z.length) rules.push(`<li style="border-color:${C.zone}"><b>${esc(PV[k].name)}</b>No hunting zone outlines on the map here: seasons, licences and areas are in the <a href="${PV[k].regs}" target="_blank" rel="noopener">${esc(PV[k].regsName)}</a>.</li>`);
