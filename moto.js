@@ -249,7 +249,7 @@ body.sport-moto .leaflet-ridesPane-pane { display: none; }
 #motoPane .mt-bike svg { color: ${ACC}; grid-row: 1 / span 2; }
 #motoPane .mt-bike b { font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #motoPane .mt-bike small { grid-column: 2; color: var(--muted); font-size: .76rem; }
-#motoPane .mt-bike em { grid-column: 3; grid-row: 1 / span 2; font-style: normal; font-size: .78rem; font-weight: 700; color: ${ACC}; }
+#motoPane .mt-bike em { grid-column: 3; grid-row: 1 / span 2; font-style: normal; font-size: .78rem; font-weight: 700; color: color-mix(in srgb, ${ACC} 75%, var(--fg)); }
 #motoPane .mt-bike.setup { border: 2px dashed ${ACC}; background: color-mix(in srgb, ${ACC} 8%, var(--panel)); }
 #motoPane .mt-now { font: inherit; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; text-align: left; width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: .82rem; box-sizing: border-box; }
 #motoPane .mt-now span { display: inline-flex; align-items: center; gap: 5px; }

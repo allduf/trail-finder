@@ -563,7 +563,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-wbst.closed { background: #ffe3e3; color: #a51111; }
 #skiPane .sk-safe-wait::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #1c7ed6; border-right-color: transparent; animation: sksafespin .8s linear infinite; flex: none; }
 @keyframes sksafespin { to { transform: rotate(360deg); } }
-.sk-planbar button.safe[aria-pressed="true"] { background: #2f9e44; border-color: #2f9e44; color: #fff; }
+.sk-planbar button.safe[aria-pressed="true"] { background: #28823a; border-color: #28823a; color: #fff; }
 .sk-plan-pt { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #e8590c; box-sizing: border-box; }
 body:not(.sport-ski) .lm-ski { display: none !important; }
 /* Skiing layers in the Layers menu: grouped rows with a colour icon and a switch, the same as Hunting's */
@@ -810,7 +810,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
 .map-tools .layers-menu .lm-ski .sk-tilegrid .sk-slot button::after { display: none; }
 .lm-ski .sk-tile:has(.sk-sw:checked) .sk-thumb, .map-tools .layers-menu .lm-ski .sk-tilegrid .sk-slot button[aria-pressed="true"] .sk-lic { border-color: #2f8a3e; box-shadow: 0 0 0 2px #2f8a3e; }
 .lm-ski .sk-tile:has(.sk-sw:checked) .sk-thumb::after, .map-tools .layers-menu .lm-ski .sk-tilegrid .sk-slot button[aria-pressed="true"] .sk-lic::after { content: "✓"; position: absolute; top: 4px; right: 4px;
-  width: 18px; height: 18px; border-radius: 50%; background: #2f8a3e; color: #fff; font: 800 11px/18px system-ui, sans-serif; text-align: center; text-shadow: none; }
+  width: 18px; height: 18px; border-radius: 50%; background: #28823a; color: #fff; font: 800 11px/18px system-ui, sans-serif; text-align: center; text-shadow: none; }
 .lm-ski .sk-tile:has(.sk-sw:focus-visible) .sk-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lm-ski .sk-palrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .76rem; color: var(--muted); padding: 2px 0 4px; }
 .lm-ski .sk-palrow[hidden] { display: none; }
@@ -1535,6 +1535,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     if (shown.has("tour")) for (const h of ski.starts || []) {
       const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin tour${selected === h ? " on" : ""}" style="background:${START.color}">⛷</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }) });
       m.bindTooltip(esc(h.name || "camptocamp route"));
+      m.on("add", () => { const el = m.getElement(); if (el) el.setAttribute("aria-label", h.name || "Start of a camptocamp ski route"); });   // its name for screen readers (the tooltip is drawn only on hover)
       m.on("click", (e) => tap(e, h));
       hutLayer.addLayer(m);
     }

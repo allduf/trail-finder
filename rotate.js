@@ -658,7 +658,8 @@
         map.turnTo(0);
       });
       map.on("rotate", this._sync, this);
-      this._map = map; this._sync();
+      this._map = map; this._container = d;   // (Leaflet sets it only after onAdd: the button had no name until the first turn)
+      this._sync();
       return d;
     },
     onRemove(map) { map.off("rotate", this._sync, this); },

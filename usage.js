@@ -309,6 +309,8 @@
   };
   function tapName(el) {
     if (el.classList && el.classList.contains("acct-btn")) { const h = el.closest("[id]"); return `Account${h ? ` (in #${h.id})` : ""}`; }
+    // A pin on the 3D map: never its name (a hut, a saved spot), only that a pin was tapped.
+    if (el.classList && el.classList.contains("maplibregl-marker")) { const h = el.parentElement && el.parentElement.closest("[id]"); return `Map marker${h ? ` (in #${h.id})` : ""}`; }
     if (el.id) return `#${el.id}`;
     for (const d of DATA) if (el.dataset && el.dataset[d] != null) return `${d}=${String(el.dataset[d]).slice(0, 40)}`;
     if (el.closest(LISTS)) {
