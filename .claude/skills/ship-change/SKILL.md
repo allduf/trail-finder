@@ -36,5 +36,6 @@ description: Use when making any user-facing change to the Trail Finder app and 
     after it goes live. Pull before pushing (the "Fix PR conflicts" workflow merges
     main into open pull requests). Pull requests that only touch `data/`, `supabase/` or `.md` skip "phone": run
     "Phone test" on the branch (`ios-app/` ones run it since 2026-11-21). Changes under `ios-app/` or `android-app/`: tell alex before opening the
-    pull request, start the iPhone and Android builds together after merging, and tell alex both build numbers.
+    pull request, start the iPhone and Android builds together after merging, and tell alex both build numbers. Those
+    and `native-map.js` changes get auto-merge only once "Low power 3D" and "Signal test" are green (not required checks).
 13. Never do anything that makes the app officially public (store submit or release, removing `noindex`).
