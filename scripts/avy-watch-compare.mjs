@@ -1,5 +1,5 @@
 // Avalanche watch (avy-watch.mjs): the app against Avalanche Canada, bulletin by bulletin. "Today" is the day where each
-// bulletin's area is, as in the app since 2026-12-25: at 10:18 PM in B.C. it is past midnight in the Chic-Chocs, and the
+// bulletin's area is, as in the app since 2026-12-25: at 9:18 PM in B.C. it is past midnight in the Chic-Chocs, and the
 // watch, still on B.C.'s day, pushed "2026-12-27 is missing in the app" to alex's phone while the app was right
 // (2026-12-27). Checked by scripts/avy-watch-test.mjs.
 const BANDS = ["alp", "tln", "btl"];
