@@ -12,7 +12,8 @@ description: Use before opening any Trail Finder pull request that changes what 
    data to finish loading.
 4. Take one before and one after shot of each changed screen. Add a French shot if the change has new text.
 5. Check each shot: nothing cut off, no overlap, readable text, no emoji in the interface, liability-safe wording.
-6. Name the files `1-before-<what>.png` and `1-after-<what>.png`. Keep them out of the repo.
+6. Name the files `1-before-<what>.png` and `1-after-<what>.png`. Keep them out of the repo
+   (in a project thread: `/mnt/project-files/<feature>/`).
 7. Put them in the pull request description and show them to alex with the pull request.
 8. If a screen can't load (blocked data source), say so plainly instead of sending an empty map.
 

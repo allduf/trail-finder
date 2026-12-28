@@ -39,8 +39,8 @@ Each is spelled out in its own section below.
 
 ## Do not go public
 - Prepare for launch, but never do anything that makes the app officially public: no App Store or Google Play
-  submit or release, no public TestFlight link, no removing `noindex` from the website. Warn alex and wait for
-  alex's go.
+  submit or release, no removing `noindex` from the website. Warn alex and wait for alex's go.
+- Tester posts that alex puts up may carry the TestFlight and Google Play tester links (alex 2026-12-15).
 
 ## Wording must be liability-safe (every sport, every new feature)
 - State facts, their source, and say "estimate" where it is one. Use "may", "can", "likely".
@@ -247,11 +247,11 @@ Each is spelled out in its own section below.
 - If no automatic test can catch it (a real phone only, a taste call), say why in the pull request text instead.
 
 ## Pull requests and merging
-- The required check on main is "phone" (`.github/workflows/phone-test.yml`: wording check, then every sport
-  at iPhone size).
-- Next to it, "computer" (same workflow, `PART=computer`) tests the website at computer size: turning Skiing's 3D map
+- Two checks are required on main: "phone" (`.github/workflows/phone-test.yml`: wording check, then every sport
+  at iPhone size) and "computer".
+- "computer" (same workflow, `PART=computer`) tests the website at computer size: turning Skiing's 3D map
   with the mouse, then speed and memory against main (`scripts/speed-check.mjs`: opening, 3D turning, Skiing 3D
-  memory; alex 2026-12-01). Keep it passing too. The website test ("computer (website)") and the speed check
+  memory; alex 2026-12-01). The website test ("computer (website)") and the speed check
   ("computer (speed)") run side by side, and "computer" passes only when both did (alex 2026-12-10: faster checks).
   "switch" runs in two parts side by side the same way. Never let a gate job pass on a part that was skipped,
   cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).

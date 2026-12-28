@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Check a finished Trail Finder change against the shipping rules, then open its pull request. Never merges.
+description: Check a finished Trail Finder change against the shipping rules, open its pull request, and let it merge once reviewed and green.
 disable-model-invocation: true
 argument-hint: "[short name of the change]"
 allowed-tools: Bash(node scripts/wording-check.mjs), Bash(node scripts/stamp.mjs --check), Bash(node scripts/i18n/build.mjs), Bash(git status:*), Bash(git diff:*), Bash(git log:*)
@@ -32,4 +32,6 @@ Follow these steps in order. Stop and tell alex at the first one that fails.
     `BROWSER=chromium`). Otherwise say it will run as the "phone" check.
 12. **Open the pull request** with what changed, why, the screenshots, and which sports it touches. Say if it changes
     `ios-app/` or `android-app/` (needs a new app build).
-13. **Stop there.** Do not merge or turn on auto-merge. Tell alex the pull request is ready and wait for alex's yes.
+13. **Review and merge.** Run `/code-review` and fix what it finds. Then turn on auto-merge, one pull request at a time
+    (CLAUDE.md "Pull requests and merging"). A video waits until alex has watched and approved it. Tell alex after the
+    change goes live.

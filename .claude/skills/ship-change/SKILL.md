@@ -31,10 +31,10 @@ description: Use when making any user-facing change to the Trail Finder app and 
    2 s, nothing slower than main, and a timed check for it. Put the times in the pull request text.
 11. Run `node scripts/wording-check.mjs` and `node scripts/stamp.mjs --check`. Take before and after screenshots
     (`phone-screenshots`).
-12. Open the pull request. The required check is "phone". It merges on its own once ready and checks pass, one
+12. Open the pull request. The required checks are "phone" and "computer". It merges on its own once ready and checks pass, one
     auto-merge at a time, after an independent code review (`/code-review`) with its findings fixed; tell alex
     after it goes live. Pull before pushing (the "Fix PR conflicts" workflow merges
     main into open pull requests). Pull requests that only touch `data/`, `supabase/` or `.md` skip "phone": run
     "Phone test" on the branch (`ios-app/` ones run it since 2026-11-21). Changes under `ios-app/` or `android-app/`: tell alex before opening the
     pull request, start the iPhone and Android builds together after merging, and tell alex both build numbers.
-13. Never do anything that makes the app officially public (store submit, public TestFlight, removing `noindex`).
+13. Never do anything that makes the app officially public (store submit or release, removing `noindex`).
