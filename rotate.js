@@ -80,8 +80,8 @@
 // ---------- a line layer with nothing to draw holds no picture ----------
 // Each line layer is a canvas about 2.5 times the screen, 16 MB on a big iPhone, and it kept that memory with nothing on
 // it: in Skiing at Revelstoke 4 of the 10 had nothing there (a tester's page closed 6 times there on 2026-12-28 UTC, in the
-// flat map). It goes to 1 px once none of its lines come near the screen for 2 s, and gets its full size back just before the first
-// one is drawn, in the same step, so nothing shows late. Its size on the page stays, for taps.
+// flat map). It goes to 1 px once none of its lines come near the screen for 2 s (_tfBlank), and gets its full size back
+// just before the first one is drawn, in the same step, so nothing shows late. Its size on the page stays, for taps.
 (() => {
   "use strict";
   if (!window.L || !L.Canvas) return;
@@ -284,9 +284,9 @@
     },
   });
   // The end of that zoom has nothing left to draw: the lines are already drawn for it. (Not on a canvas made again or
-  // shrunk since, by a layer switched off and on or by 3D.)
+  // shrunk since, by a layer switched off and on or by 3D; one with nothing in view has nothing to draw either.)
   const viewOf = (map) => { const o = map.getPixelOrigin(), s = map.getSize(), p = map._getMapPanePos(); return [map.getZoom(), o.x, o.y, s.x, s.y, p.x, p.y, map.getBearing ? map.getBearing() : 0].join(); };
-  const isDrawn = (r) => !!r._tfFor && r._container && !(r instanceof L.Canvas && r._container.width <= 1) && r._tfFor === viewOf(r._map);
+  const isDrawn = (r) => !!r._tfFor && r._container && !(r instanceof L.Canvas && r._container.width <= 1 && !r._tfBlank) && r._tfFor === viewOf(r._map);
   [L.Canvas, L.SVG].forEach((R) => {
     const { _onZoomEnd: zoomEnd, _update: update, _destroyContainer: gone } = R.prototype;
     R.include({

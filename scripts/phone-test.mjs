@@ -9022,6 +9022,12 @@ async function emptyLinesCheck() {
       map.setView(at, 8, { animate: false });
       if (!drawnAt(far)) return "a line isn't drawn when zooming out brings it into view";
       map.setView(at, z, { animate: false }); await later(2300);
+      let worked = 0;   // the end of a pinch out: its lines are worked out once, not twice
+      const project = there._project; there._project = function () { worked++; return project.apply(this, arguments); };
+      map._animateZoom(at, z - 0.5, true, map.options.zoomSnap); await later(700);
+      there._project = project;
+      if (worked > 1) return `the end of a pinch works out a line layer with nothing in view ${worked} times`;
+      map.setView(at, z, { animate: false }); await later(2300);
       if (window.tfRestFlat) {   // rested under native 3D while empty, then back on a line
         window.tfRestFlat(true); map.setView(far, z, { animate: false }); await later(50); window.tfRestFlat(false); await later(50);
         if (!drawnAt(far)) return "a line that came into view under native 3D isn't drawn back on the flat map";
