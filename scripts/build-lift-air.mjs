@@ -230,7 +230,7 @@ if (process.argv.includes("--all")) {
     // fetches only the one in view (lifts.js airResorts)
     index[r] = Object.entries(splitBySquare(out)).map(([k, part]) => { writeFileSync(new URL(`${f}_${k}.json`, dir), JSON.stringify({ lifts: part }) + "\n"); return [`${f}_${k}`, ...boxOf(part)]; });
   }
-  const note = "Lifts drawn hanging in the air on the 3D maps at every resort but Whistler Blackcomb (data/lift-air.json), alex 2026-12-24, built by scripts/build-lift-air.mjs --all: only lifts whose towers are all mapped in OpenStreetMap, the rest keep their flat line. resorts: resort id -> its file here (for Japan's lifts of no resort, "jp": [file, south, west, north, east] per square degree). Each file: { lifts: { <lift id>: { p, t, cabin, kind } } }, " + FORMAT;
+  const note = "Lifts drawn hanging in the air on the 3D maps at every resort but Whistler Blackcomb (data/lift-air.json), alex 2026-12-24, built by scripts/build-lift-air.mjs --all: only lifts whose towers are all mapped in OpenStreetMap, the rest keep their flat line. resorts: resort id -> its file here (for Japan's lifts of no resort, \"jp\": [file, south, west, north, east] per square degree). Each file: { lifts: { <lift id>: { p, t, cabin, kind } } }, " + FORMAT;
   writeFileSync(new URL("index.json", dir), JSON.stringify({ note, resorts: index }) + "\n");
   log(`${made} lifts in the air at ${Object.keys(byR).length} resorts; ${flat} kept flat (towers not all mapped, or too close to the ground); ${gone} left out`);
 } else {
