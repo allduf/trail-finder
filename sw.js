@@ -239,7 +239,8 @@ async function olderPhoto(url) {
     const h = await offMatch(m[1] + r);
     if (h) return h;
     const rec = F ? await F.tileGet(m[1] + r) : null;
-    if (rec && rec.b) return F.response(rec);
+    const hit = rec && rec.b && await F.response(rec);
+    if (hit) return hit;
   }
   return null;
 }
@@ -284,7 +285,7 @@ async function tileFirst(req, kind, e) {
   const url = req.url, off = await offMatch(url);
   if (off) return off;
   let hit, saved = 0;
-  if (F) { const rec = await F.tileGet(url); if (rec && rec.b) { hit = F.response(rec); saved = rec.at || 0; } }
+  if (F) { const rec = await F.tileGet(url); if (rec && rec.b) { hit = await F.response(rec); saved = rec.at || 0; } }
   else { hit = await (await caches.open(kind.name)).match(url); saved = hit ? Number(hit.headers.get("x-tf-saved") || 0) : 0; }
   const age = hit ? Date.now() - saved : Infinity;
   // Asked again as a normal download (with CORS), not the picture's own no-cors one: a no-cors answer can't be read,

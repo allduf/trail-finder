@@ -10,7 +10,7 @@
 // self.tfFiles = {
 //   offline: { match(url) -> Response|undefined, has(url), put(url, response), delete(url), clear() },   // like a Cache
 //   tileGet(url) -> { b: Blob, t: type, at: ms } | undefined, tilePut(kind, url, blob, type, max),
-//   response(rec) -> Response, migrate() -> Promise (page only: moves the old cache's files here, a few at a time)
+//   response(rec) -> Response|undefined, migrate() -> Promise (page only: moves the old cache's files here, a few at a time)
 // }
 (function (g) {
   if (g.tfFiles || !g.indexedDB) return;
@@ -43,7 +43,15 @@
   };
   // Always the full address: a relative one ("vendor/maplibre-gl-5.24.0.js") is what sw.js asks for in full.
   const key = (u) => new URL(typeof u === "string" ? u : u.url, g.location.href).href;
-  const response = (rec) => new Response(rec.b, { status: 200, headers: { "content-type": rec.t || "", "content-length": String(rec.b.size) } });
+  // The file's own bytes, never the saved Blob itself: Safari's engine reads a Blob answer only later, by an address of its
+  // own, and that is sometimes gone by then ("Cannot load blob:...", 2026-12-28), so the map square stayed empty.
+  // Nothing when the saved file can't be read: it's then asked for as if it wasn't here.
+  const response = async (rec) => {
+    try {
+      const a = await rec.b.arrayBuffer();
+      return new Response(a, { status: 200, headers: { "content-type": rec.t || "", "content-length": String(a.byteLength) } });
+    } catch { return undefined; }
+  };
 
   // The old cache, while saves made before still sit there (checked again every 30 s, not on every file). Read with
   // caches.match(cacheName), which never makes the cache again once it's gone (caches.open would).
@@ -62,7 +70,7 @@
   const offline = {
     async match(u) {
       const k = key(u), rec = await run("offline", "readonly", (s) => s.get(k)).catch(() => null);
-      return rec && rec.b ? response(rec) : oldMatch(k);
+      return (rec && rec.b && await response(rec)) || oldMatch(k);
     },
     // Saved here or in the old cache, without reading the file.
     async has(u) {
