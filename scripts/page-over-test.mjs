@@ -37,9 +37,6 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
   await page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "load", timeout: 60_000 });
   await page.waitForFunction(() => window.tfLeaflet && window.tfRideStats && window.tfRide, null, { timeout: 30_000 });
   await page.waitForTimeout(3000);   // the first location answer and the sport's own scripts
-  // The first visit saves the app's files for no signal: at computer size in Safari's engine every page is slow until it has.
-  await page.evaluate(() => Promise.race([navigator.serviceWorker ? navigator.serviceWorker.ready : null, new Promise((ok) => setTimeout(ok, 30_000))])).catch(() => {});
-  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
   await putRides(page);
   // A place of the person's own, not the one the app opens at, and a mark a reload would lose.
   await page.evaluate(() => { window.__mark = 1; window.tfLeaflet.setView([50.32, -122.79], 13, { animate: false }); });
