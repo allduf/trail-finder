@@ -64,6 +64,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         CAPPluginMethod(name: "turns", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepGoing", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "battery", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "rideCopy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "checkin", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "voice", returnType: CAPPluginReturnPromise)
     ]
@@ -208,6 +209,18 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     // The phone's battery level once a minute while the ride records (RideRescue.minute): { log: [[time, level, charging]] }.
     @objc func battery(_ call: CAPPluginCall) {
         DispatchQueue.main.async { call.resolve(["log": RideRescue.batteryLog()]) }
+    }
+
+    // The copy of the page's ride storage, to look for a ride dropped by mistake (LostRide.swift, lost-ride.js):
+    // rideCopy() lists its files, rideCopy({ file, from }) gives up to 1 MB of one in base64, rideCopy({ drop }) deletes it.
+    @objc func rideCopy(_ call: CAPPluginCall) {
+        let file = call.getString("file"), from = call.getInt("from") ?? 0, drop = call.getBool("drop") ?? false
+        DispatchQueue.global(qos: .userInitiated).async {
+            if drop { LostRide.drop(); call.resolve(["files": []]); return }
+            guard let file = file else { call.resolve(["files": LostRide.files()]); return }
+            guard let data = LostRide.part(file, from: from) else { call.reject("No such file"); return }
+            call.resolve(["data": data.base64EncodedString()])
+        }
     }
 
     // Adventure moto's check-in alarm (CheckInAlarm.swift): checkin({ mins, title, body, reset }) sets it while a ride
