@@ -32,7 +32,9 @@ Follow these steps in order. Stop and tell alex at the first one that fails.
     `BROWSER=chromium`). Otherwise say it will run as the "phone" check.
 12. **Open the pull request** with what changed, why, the screenshots, and which sports it touches. Say if it changes
     `ios-app/` or `android-app/` (needs a new app build).
-13. **Review and merge.** Run `/code-review` and fix what it finds. Then turn on auto-merge, one pull request at a time
+13. **Review and merge.** Run `/code-review` and fix what it finds. If the change touches `supabase/`, accounts or
+    sign-in, live location, or anything else that reads or saves people's data, also run `/security-review` and fix what
+    it finds (alex 2026-12-28). Then turn on auto-merge, one pull request at a time
     (CLAUDE.md "Pull requests and merging"). A change to `ios-app/`, `android-app/` or `native-map.js` gets auto-merge
     only once "Low power 3D" and "Signal test" are green: they are not required checks. A video waits until alex has watched and approved it. Tell alex after the
     change goes live.
