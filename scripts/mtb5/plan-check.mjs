@@ -127,6 +127,7 @@ export async function pass5PlanCheck(h) {
       if (/Shut Creek Trail/.test(late.steps) || late.picks.includes("Shut Creek Trail")) throw new Error(`the closed trail is still in the ride: “${late.steps.slice(0, 140)}”`);
       if (!/Open Flow Test/.test(late.steps) || !late.ride) throw new Error(`the trail that is not closed left the ride too: “${late.steps.slice(0, 140)}”`);
       await shut(page);
+      await wait(700);   // the buttons beside the bar have moved back before the layout is read (PR 1527, 2026-12-28)
     }, 0);
     await p.ctx.close();
   }
