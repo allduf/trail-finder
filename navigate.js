@@ -1473,12 +1473,15 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   $("navStop").addEventListener("click", async () => {
     if (rec && rec.drive) { await delCurrent(); leave(); return; }   // directions: End ends it
     $("navBtns").hidden = true; $("navAsk").hidden = false;
-    askAt = performance.now();
+    // Counted from when they are really on screen: a busy phone can take a second to show them and hand over the second tap.
+    askAt = Infinity;
+    const shown = () => { askAt = Math.min(askAt, performance.now()); };
+    requestAnimationFrame(() => requestAnimationFrame(shown)); setTimeout(shown, 1500);
   });
   // Don't save shows where Stop was, so a double tap on Stop dropped the ride (alex 2026-12-27): the new buttons take no
   // tap for their first moment.
   let askAt = 0;
-  $("navAsk").addEventListener("click", (e) => { if (performance.now() - askAt < ASK_REST_MS) { e.preventDefault(); e.stopPropagation(); } }, true);
+  $("navAsk").addEventListener("click", (e) => { if (!(e.timeStamp - askAt >= ASK_REST_MS)) { e.preventDefault(); e.stopPropagation(); } }, true);
   const askBusy = (on) => ["navSave", "navKeep", "navDrop"].forEach((id) => { $(id).disabled = on; });
   // The fixes the phone kept while the page slept, before the GPS stops (stopping deletes them): at most 1.5 s.
   const lastFixes = () => (gps ? Promise.race([gps.catchUp(), new Promise((ok) => setTimeout(ok, 1500))]).catch(() => {}) : null);

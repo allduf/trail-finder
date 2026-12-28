@@ -171,7 +171,7 @@ public class RealPhoneTest {
                 // Then the ride is dropped (Stop, Don't save) and the map goes back to Whistler: following the test phone's
                 // own GPS would measure the rest of the round wherever Test Lab's phone is.
                 js(a, "(function(){window.confirm=function(){return true};var s=document.getElementById('navStop'),d=document.getElementById('navDrop');"
-                    + "if(s)s.click();setTimeout(function(){if(d)d.click();setTimeout(function(){window.tfLeaflet.setView([50.09,-122.95],13)},2000)},900);return true})()");   // Don't save rests for 0.7 s after Stop
+                    + "if(s)s.click();setTimeout(function(){if(d)d.click();setTimeout(function(){window.tfLeaflet.setView([50.09,-122.95],13)},2000)},2300);return true})()");   // Don't save rests for 0.7 s after Stop
                 Thread.sleep(4000);
             }
             Thread.sleep(20000);   // the ground and photos come in; a map that draws nothing goes back to 2D after 8 s

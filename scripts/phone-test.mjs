@@ -7146,7 +7146,7 @@ async function appBuild(kind, desk = false) {
           await ev((c) => window.__tm.fire("moved", { ...c, hand: false }), c); await wait(300);
           if (await shown()) out.push("the native map's own move (not by hand) stopped following");
         } finally {
-          await ev(() => { window.confirm = () => true; const s = document.getElementById("navStop"); if (s && !document.getElementById("navBtns").hidden) s.click(); return new Promise((ok) => setTimeout(() => { const d = document.getElementById("navDrop"); if (d) d.click(); ok(); }, 800)); });
+          await ev(() => { window.confirm = () => true; const s = document.getElementById("navStop"); if (s && !document.getElementById("navBtns").hidden) s.click(); return new Promise((ok) => setTimeout(() => { const d = document.getElementById("navDrop"); if (d) d.click(); ok(); }, 2300)); });
           await wait(500);
           await p.ctx.setGeolocation({ latitude: 50.1163, longitude: -122.9574 });
         }

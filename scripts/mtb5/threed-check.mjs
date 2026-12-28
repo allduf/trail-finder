@@ -281,7 +281,7 @@ export async function pass5ThreeDCheck(h) {
       });
       r.flat = (await count()).flat;
       // The ride ends here and isn't kept: the next step and the screen checks read the map, not Ride mode's strip.
-      await page.evaluate(() => { window.confirm = () => true; const s = document.getElementById("navStop"); if (s && !document.getElementById("navBtns").hidden) s.click(); return new Promise((ok) => setTimeout(() => { const d = document.getElementById("navDrop"); if (d) d.click(); ok(); }, 800)); });
+      await page.evaluate(() => { window.confirm = () => true; const s = document.getElementById("navStop"); if (s && !document.getElementById("navBtns").hidden) s.click(); return new Promise((ok) => setTimeout(() => { const d = document.getElementById("navDrop"); if (d) d.click(); ok(); }, 2300)); });
       await wait(500);
       if (!r.riding || r.flat < 5) throw new Error(`the ride didn't record (${r.flat} points)`);
       if (!r.you) throw new Error("the rider's arrow isn't on the 3D map while recording");
