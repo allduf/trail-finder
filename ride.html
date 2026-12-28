@@ -402,7 +402,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // The page follows the sport the app is in (alex 2026-11-27, "follow the sport"): from Skiing it is Record tour and
   // My tours with only the ski tours; MTB keeps Record ride and My rides with the bike rides, Strava and sharing.
   const SP = (() => { let v = null; try { v = localStorage.getItem("tf:sport"); v = v && v[0] === '"' ? JSON.parse(v) : v; } catch {} return v in NOUN ? v : "mtb"; })();
-  const PAGE = { mtb: ["ride", "rides"], ski: ["tour", "tours"], hunt: ["hunt", "hunts"], fish: ["fishing trip", "fishing trips"], moto: ["adventure ride", "adventure rides"], hike: ["hike", "hikes"] }[SP];
+  const PAGE = { mtb: ["ride", "rides"], ski: ["tour", "tours"], hunt: ["hunt", "hunts"], fish: ["fishing day", "fishing days"], moto: ["adventure ride", "adventure rides"], hike: ["hike", "hikes"] }[SP];
   // A saved ride's sport: our own key, else a ski tour by the Skiing map's own rule (winter.js isSkiTour: the file's type
   // or the name says ski, or it went above 1,300 m in winter), else MTB's My rides (every other imported kind, as before).
   const SKI_SPORT = /ski|snow|board/i, SKI_NAME = /\b(ski\w*|skin\w*|splitboard\w*|snowshoe\w*|backcountry|pow(der)?)\b/i;
@@ -434,7 +434,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     document.title = `My ${many} · Trail Finder`;
   }
   // Where a save goes, in the words of the app's own list for that sport.
-  const saveTo = (sport) => ({ ski: "Save to My tours", hunt: "Save to My hunts", fish: "Save to Fishing log", moto: "Save to My adventure rides", hike: "Save to My hikes" }[sport] || "Save to My rides");
+  const saveTo = (sport) => ({ ski: "Save to My tours", hunt: "Save to My hunts", fish: "Save to My fishing days", moto: "Save to My adventure rides", hike: "Save to My hikes" }[sport] || "Save to My rides");
   function sayWords(sport, ride) {
     const n = NOUN[sport] || "ride";
     $("saveHead").textContent = ride ? `Edit ${n}` : `Save your ${n}`;
