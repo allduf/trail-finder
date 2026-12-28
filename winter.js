@@ -4841,10 +4841,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const dLat = SPOT_RING / 111320, dLon = dLat / Math.cos((lat * Math.PI) / 180);
     const pts = [{ lat, lon }];
     for (let a = 0; a < 8; a++) pts.push({ lat: lat + Math.cos((a * Math.PI) / 4) * dLat, lon: lon + Math.sin((a * Math.PI) / 4) * dLon });
-    await T.heights(pts, 0, dem);
+    await T.heights(pts, 0, demSpot);
     const p = pts[0], steep = pts.reduce((b, x) => (x.slope > b.slope ? x : b), p);
     const c = [{ lat, lon, e: p.e, d: 0 }];
-    const oh = await T.overhead(c, 0, dem).catch(() => null);
+    const oh = await T.overhead(c, 0, demSpot).catch(() => null);
     return { e: p.e, slope: p.slope, asp: p.asp, max: steep.slope, above: oh ? c[0].above : null, trap: oh ? c[0].trap : null };
   }
   // The ground in avalanche terms, and an ATES-style class for this one spot (an estimate from the terrain only).
@@ -6086,10 +6086,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
   function demTile(z, x, y) {
     const key = `${z}/${x}/${y}`;
     if (demCache.has(key)) { const p = demCache.get(key); demCache.delete(key); demCache.set(key, p); return p; }
-    // No signal: straight from the saved area's files, then what the browser still holds, 0.4 s at most. Through the page's offline helper
-    // each one waited behind the map's own pictures (alex 2026-12-28: This spot stayed on "Reading the terrain…").
-    const F = !navigator.onLine && window.tfFiles, url = DEM(z, x, y);
-    const p = (F ? F.offline.match(url, true).then((r) => r || fetch(url, { cache: "force-cache", ...(window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(400) } : {}) })) : fetch(url)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(createImageBitmap).then((bmp) => {
+    // An area's saved heights first, straight from its files; with no signal then what the browser still holds, 0.4 s at
+    // most. Through the page's offline helper each one waited behind the map's own pictures (alex 2026-12-28: This spot
+    // stayed on "Reading the terrain…").
+    const off = !navigator.onLine, F = (off || localStorage.getItem("tf-offline-areas")) && window.tfFiles, url = DEM(z, x, y);
+    const p = (F ? F.offline.match(url, true).then((r) => r || fetch(url, off ? { cache: "force-cache", ...(window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(400) } : {}) } : {})) : fetch(url)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(createImageBitmap).then((bmp) => {
       const cv = document.createElement("canvas"); cv.width = cv.height = 256;
       const cx = cv.getContext("2d", { willReadFrequently: true });
       cx.drawImage(bmp, 0, 0, 256, 256);
@@ -6122,6 +6123,20 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
         return E;
       } catch (e) { if (up >= from + 3 || z - up <= 8) throw e; }
     }
+  }
+  // This spot: a signal that hangs instead of failing (one bar, Wi-Fi with no internet) is given 1 s, then the coarser
+  // heights saved with an area, where there are some (and at once for the next half minute: a spot asks more than once).
+  let hungAt = 0;
+  async function demSpot(z, x, y) {
+    const net = dem(z, x, y), F = window.tfFiles;
+    if (!navigator.onLine || !F || !localStorage.getItem("tf-offline-areas")) return net;
+    let got = false;
+    net.then(() => { got = true; }, () => {});
+    const late = new Promise((ok) => setTimeout(ok, Date.now() - hungAt < 30000 ? 100 : 1000)).then(async () => {
+      for (let up = 1; up <= 3; up++) if (await F.offline.has(DEM(z - up, x >> up, y >> up))) { if (!got && Date.now() - hungAt >= 30000) hungAt = Date.now(); return dem(z, x, y, up); }
+      return net;
+    });
+    return Promise.race([net, late]);
   }
   const tileLat = (y, z) => { const n = Math.PI - (2 * Math.PI * y) / 2 ** z; return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
   const tileLon = (x, z) => (x / 2 ** z) * 360 - 180;

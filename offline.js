@@ -1242,21 +1242,22 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     }
     return n / (N * N);
   }
-  // The phone's own map is up (native-map.js), with its own copy of an area to draw ("3D map too"): with no signal it keeps
-  // drawing what the phone has, the saved photos and the saved ground around them, wherever it's moved. Leaving its style
-  // closes it for the page's flat map. Not over an area it has no copy of.
+  // The phone's own map shows (native-map.js; not while it's still opening), with its own copy of an area to draw ("3D map
+  // too", once native-offline.js hasn't said it's still missing): with no signal it keeps drawing what the phone has, the
+  // saved photos and the saved ground around them, wherever it's moved. Leaving its style closes it for the page's flat
+  // map. Not over an area it has no copy of.
   const phoneMap = () => {
-    try { return !!(window.tfNativeSeen && window.tfNativeSeen()) && load().some((a) => a.d3) && !load().some((a) => !a.d3 && covers(a)); } catch { return false; }
+    if (!document.documentElement.classList.contains("tf-under")) return false;
+    const copied = (a) => a.d3 && !(window.tfOfflinePhoneHas && window.tfOfflinePhoneHas(a.id) === false);
+    return load().some(copied) && !load().some((a) => !copied(a) && covers(a));
   };
   function styleOk(key) {
     if (navigator.onLine || !load().length) return true;
-    let here = load().filter(covers);
-    // The centre is in none: the areas for this style that still fill a good part of the screen. The style already on
-    // stays until less is left, so it doesn't change back and forth at one limit.
-    if (!here.length) {
-      const sat = /^sat/.test(key), those = load().filter((a) => (sat ? a.back || sportOf(a) === "ski" : sportOf(a) === "ski"));
-      if (onScreen(those) >= ((document.getElementById("basemap") || {}).value === key ? 0.1 : 0.25)) here = those.filter((a) => onScreen([a]) > 0);
-    }
+    const here = load().filter(covers), sat = /^sat/.test(key);
+    // The centre is in none saved for this style (in no area, or only in another sport's): those that still fill a good
+    // part of the screen. The style already on stays until less is left, so it doesn't change back and forth at one limit.
+    const those = load().filter((a) => sportOf(a) === "ski" || (sat && a.back));
+    if (!here.some((a) => those.includes(a)) && onScreen(those) >= ((document.getElementById("basemap") || {}).value === key ? 0.1 : 0.25)) here.push(...those.filter((a) => onScreen([a]) > 0));
     const photos = here.some((a) => a.back && sportOf(a) !== "ski"), ski = here.some((a) => sportOf(a) === "ski");
     return /^sat/.test(key) ? photos && (sportNow() !== "ski" || ski) : key === "winter" ? ski : true;
   }

@@ -6582,7 +6582,7 @@ async function nisekoEdgeCheck() {
     if (r.base !== "winter" || r.swaps) problems.push(`just past the edge of the saved square the map shows "${r.base}" after ${r.swaps} change${r.swaps === 1 ? "" : "s"} of map`);
     if (r.note) problems.push("the map says this spot isn't saved with the saved square across the screen");
     // On the phone's own map Winter stays wherever it's moved, and when the signal goes with nothing saved in view.
-    await page.evaluate(() => { window.tfNativeSeen = () => window.tfLeaflet.getBounds(); });
+    await page.evaluate(() => { document.documentElement.classList.add("tf-under"); });
     await view([43.40, 141.30], 12);
     await page.evaluate(() => dispatchEvent(new Event("offline")));
     await page.waitForTimeout(600);
@@ -6603,12 +6603,28 @@ async function nisekoEdgeCheck() {
     const after = await page.evaluate(async () => {
       const set = async (k) => { window.__off = false; dispatchEvent(new Event("online")); await window.tfSetBasemap(k, false); window.__off = true; dispatchEvent(new Event("offline")); await new Promise((ok) => setTimeout(ok, 300)); };
       const go = async (c) => { window.tfLeaflet.setView(c, 12, { animate: false }); await new Promise((ok) => setTimeout(ok, 700)); return document.getElementById("basemap").value; };
-      await set("sat"); const seen = window.tfNativeSeen; delete window.tfNativeSeen;
+      const up = (on) => document.documentElement.classList.toggle("tf-under", on);
+      await set("sat"); up(false);
       const sat = await go([43.41, 141.30]);
-      window.tfNativeSeen = seen; await set("winter"); delete window.tfNativeSeen;
+      up(true); await set("winter"); up(false);
       return [sat, await go([42.695, 140.55])];
     });
     if (after.join() !== "vector,vector") problems.push(`with the phone's own map closed and little or nothing saved in view, Satellite and Winter show "${after.join('" and "')}", not the saved map`);
+    // An area of another sport under the centre doesn't bring the swap back (second look 2026-12-28), and the phone's own map
+    // is left for the saved Map when the phone has no copy of the area yet.
+    const more = await page.evaluate(async () => {
+      const KEY = "tf-offline-areas", was = localStorage.getItem(KEY), sel = document.getElementById("basemap"), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      const set = async (c) => { window.__off = false; dispatchEvent(new Event("online")); await window.tfSetBasemap("winter", false); const gl = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (gl) gl.jumpTo({ center: [c[1], c[0]], zoom: 11, pitch: 0, bearing: 0 }); else window.tfLeaflet.setView(c, 12, { animate: false }); await wait(700); window.__off = true; dispatchEvent(new Event("offline")); await wait(1200); return sel.value; };
+      localStorage.setItem(KEY, JSON.stringify([...JSON.parse(was), { id: "t2", name: "Rides", sport: "mtb", box: [42.70, 140.50, 42.95, 140.90], sources: [], bytes: 1e6, at: Date.now() }]));
+      const two = await set([42.79, 140.70]);
+      localStorage.setItem(KEY, was);
+      document.documentElement.classList.add("tf-under"); window.tfOfflinePhoneHas = () => false;
+      const none = await set([43.40, 141.30]);
+      document.documentElement.classList.remove("tf-under"); delete window.tfOfflinePhoneHas;
+      return [two, none];
+    });
+    if (more[0] !== "winter") problems.push(`past the edge of the saved Skiing square, inside an area saved in another sport, the map shows "${more[0]}"`);
+    if (more[1] !== "vector") problems.push(`with no copy on the phone yet, its own map stays on "${more[1]}", not the saved map`);
     // This spot: from the saved heights within 2 s, and where none are saved it says so.
     hang = true;
     await page.evaluate(async () => {
@@ -6622,6 +6638,11 @@ async function nisekoEdgeCheck() {
       const ok = await page.waitForFunction((w) => { const e = document.getElementById("skSpotGround"); return e && new RegExp(w).test(e.textContent); }, want.source, { timeout: 2000 }).then(() => true, () => false);
       if (!ok) problems.push(`This spot ${what} with no signal still says "${await page.evaluate(() => (document.getElementById("skSpotGround") || {}).textContent || "")}" after 2 s`);
     }
+    // A signal that hangs while the phone says it's connected (one bar, Wi-Fi with no internet): the saved heights too.
+    await page.evaluate(() => { window.__off = false; });
+    await page.evaluate(() => window.tfSkiSpot(42.862, 140.702));
+    const weak = await page.waitForFunction(() => { const e = document.getElementById("skSpotGround"); return e && /slope/.test(e.textContent); }, null, { timeout: 2000 }).then(() => true, () => false);
+    if (!weak) problems.push("This spot in the saved square still waits after 2 s when the signal hangs");
   } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
   finally { await p.ctx.close().catch(() => {}); }
   const step = "Niseko with no signal: past the edge of the saved square the map stays, and This spot reads the saved heights";
@@ -10130,7 +10151,7 @@ await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A rid
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await offlineWinterCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nisekoNoSignalCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
-await nisekoEdgeCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await nisekoEdgeCheck().catch((e) => results.push({ sport: "ski", step: "Niseko with no signal: past the edge of the saved square", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
