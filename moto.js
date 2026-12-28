@@ -574,11 +574,16 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const unitSync = () => dlg.querySelectorAll("[data-u]").forEach((x) => x.classList.toggle("on", (x.dataset.u === "lb") === lb()));
     unitSync();
     q("#mtUnit").onclick = (e) => { const x = e.target.closest("[data-u]"); if (!x) return; store.set("motoLb", x.dataset.u === "lb"); q("#mtKg").value = kgShow(edit.kg); unitSync(); };
+    let own = !!b;   // numbers typed by the rider (or an own bike being edited) are never filled over
+    ["#mtKg", "#mtTank", "#mtL100"].forEach((s) => q(s).addEventListener("input", () => { own = true; }));
     q("#mtKg").oninput = (e) => { const kg = +e.target.value / (lb() ? KG_LB : 1); if (kg > 50) { edit.kg = kg; if (edit.type !== "street") edit.type = typeOfKg(kg); sync(); } };
     q("#mtTank").oninput = (e) => { edit.tank = +e.target.value || edit.tank; sync(); };
     q("#mtL100").oninput = (e) => { edit.l100 = +e.target.value || edit.l100; sync(); };
     q("#mtRange").oninput = (e) => { const r = +e.target.value; if (r >= 40) edit.range = r; else delete edit.range; sync(); };
-    q("#mtTypes").onclick = (e) => { const x = e.target.closest("[data-type]"); if (x) { edit.type = x.dataset.type; sync(); } };
+    q("#mtTypes").onclick = (e) => { const x = e.target.closest("[data-type]"); if (!x) return; edit.type = x.dataset.type;
+      // Only the kind picked: that kind's usual weight, tank and use, or the fuel range was the Mid ADV's on a small enduro.
+      if (!own && !edit.model) { [edit.kg, edit.tank, edit.l100] = SPEC[edit.type]; q("#mtKg").value = kgShow(edit.kg); q("#mtTank").value = edit.tank; q("#mtL100").value = edit.l100; }
+      sync(); };
     q("#mtTires").onclick = (e) => { const x = e.target.closest("[data-tire]"); if (x) { edit.tires = x.dataset.tire; sync(); } };
     q("#mtSkill").onclick = (e) => { const x = e.target.closest("[data-skill]"); if (x) { edit.skill = x.dataset.skill; sync(); } };
     q("#mtSide").onclick = (e) => { const x = e.target.closest("[data-sc]"); if (!x) return; if (x.dataset.sc === "1") edit.sc = 1; else delete edit.sc; sync(); };

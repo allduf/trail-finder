@@ -12,11 +12,12 @@
 
 export async function firstLookCheck(h) {
   const { phone, step, SITE, wait, SPORTS } = h;
-  async function open(sport, init) {
+  async function open(sport, init, cut) {
     const p = await phone(), { page } = p;
     // A phone that never had the app: phone()'s own setting would count as used before, and no welcome would come.
     await page.addInitScript(() => { try { if (!sessionStorage.getItem("firstLook")) { localStorage.clear(); sessionStorage.setItem("firstLook", "1"); } } catch {} });
     if (init) await page.addInitScript(init);
+    if (cut) await page.route(cut, () => {});   // never answers
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
     await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
@@ -26,9 +27,9 @@ export async function firstLookCheck(h) {
     await page.locator("dialog.welc [data-loc]").click({ timeout: 4000 });
     return p;
   }
-  const run = async (sport, init, name, fn) => {
+  const run = async (sport, init, name, fn, cut) => {
     if (!SPORTS.includes(sport)) return;
-    const p = await open(sport, init);
+    const p = await open(sport, init, cut);
     try { await step(p, sport, name, () => fn(p.page)); } finally { await p.ctx.close().catch(() => {}); }
   };
   const card = (page) => page.waitForSelector("#fwCard:not([hidden])", { timeout: 20_000 });
@@ -47,7 +48,7 @@ export async function firstLookCheck(h) {
 
   // The waters come after the card first asks for them, as on a slow signal.
   const late = () => { let n = 0; const t = setInterval(() => { const T = window.tfFish && window.tfFish.trip; if (!T || !T.todayTop) return; clearInterval(t); const f = T.todayTop.bind(T);
-    T.todayTop = (k) => { if (++n < 5) return null; const r = f(k); if (r && r.list && r.list[0]) r.list[0].at = "2026-12-28T20:00:00Z"; return r; }; }, 20); };
+    T.todayTop = (...a) => { if (++n < 5) return null; const r = f(...a); if (r && r.list && r.list[0]) r.list[0].at = "2026-12-28T20:00:00Z"; return r; }; }, 20); };
   await run("fish", late, "First card comes with slow files, and See them opens on the waters it names", async (page) => {
     await card(page);
     const name = await page.locator("#fwCard .fw-w b").first().innerText(), src = await page.locator("#fwCard .fw-s").innerText();
@@ -57,6 +58,12 @@ export async function firstLookCheck(h) {
     const px = await shows(page, "#fsToday .fs-top li");
     if (px < 25) throw new Error(`the first water (${name}) shows ${px} px after See them`);
   });
+
+  // The regulations never answer: which BC waters are closed today isn't known, so the card names none of them.
+  await run("fish", null, "The first card names no water whose closed-today check isn't in", async (page) => {
+    const r = await page.waitForFunction(() => { const T = window.tfFish && window.tfFish.trip, a = T && T.todayTop && T.todayTop(6); return a && a.list.length ? { all: a.list.map((x) => x.name), card: T.todayTop(6, true).list.map((x) => x.name) } : null; }, null, { timeout: 20_000 }).then((h) => h.jsonValue());
+    if (r.card.length) throw new Error(`unchecked waters go on the card: ${r.card.join(", ")}`);
+  }, /bc-?regs[^/]*\.json/);
 
   // The weather is cut off in this test: the Today line is written in, as index.html's mtbNow writes it.
   const line = () => setInterval(() => { const p = document.getElementById("peekToday"); if (p && document.getElementById("fwCard") == null) { p.innerHTML = '<span><b>Snow likely on the trails</b></span><span>About 20 cm here (estimate)<small class="now-src">Environment Canada, 3:10 p.m.</small></span>'; p.hidden = false; } }, 50);
@@ -80,6 +87,13 @@ export async function firstLookCheck(h) {
     await page.waitForSelector("#mtBikeDlg[open] [data-save]", { timeout: 6000 });
     const r = await page.evaluate(() => { const b = document.querySelector("#mtBikeDlg [data-save]").getBoundingClientRect(), d = document.getElementById("mtBikeDlg").getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { in: b.top >= d.top && b.bottom <= d.bottom + 1 && b.bottom <= innerHeight, hit: !!(e && e.closest("[data-save]")) }; });
     if (!r.in || !r.hit) throw new Error("Save isn't in view when Your bike opens");
+    // Only a kind picked: its own tank, not the Mid ADV's (the range came out almost twice too long); typed numbers stay.
+    const tank = () => page.evaluate(() => +document.getElementById("mtTank").value);
+    await page.locator("#mtTypes [data-type=enduro]").click({ timeout: 4000 });
+    if ((await tank()) !== 8.5) throw new Error(`a plated enduro's tank reads ${await tank()} litres`);
+    await page.locator("#mtTank").fill("12");
+    await page.locator("#mtTypes [data-type=big]").click({ timeout: 4000 });
+    if ((await tank()) !== 12) throw new Error("picking a kind wrote over the tank the rider typed");
   });
 
   await run("ski", null, "The first card covers no button; no tip over Offline maps; the sheet's bar can be seen", async (page) => {

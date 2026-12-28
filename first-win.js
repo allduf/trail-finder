@@ -99,7 +99,9 @@
       // The Fish page's top, where these waters are listed: the Today line's own tap goes down to Conditions, past them.
       const list = () => { const t = document.querySelector('#tabbar [data-nav="fish"]'); if (phoneMQ.matches && t) t.click(); else if (window.tfPanelScrollTo && $("fsToday")) window.tfPanelScrollTo($("fsToday")); };
       const F = await until(() => window.tfFish && window.tfFish.trip && window.tfFish.trip.todayTop ? window.tfFish.trip : null, 9000);
-      const top = F ? await until(() => F.todayTop(3), 12000) : null;   // null until the spot and the river and stocking files are in: asked once, it was too early and no card came (2026-12-28)
+      // Drawn once, so it waits for the stocking and river files, the readings and each water's closed-today check
+      // (asked once, right away, it was often too early and no card came, 2026-12-28); after 10 s, with what is in.
+      const t0 = Date.now(), top = F ? await until(() => { const t = F.todayTop(3, true); return t && (t.settled || Date.now() - t0 > 10000) ? t : null; }, 12000) : null;
       if (!top || !top.list || !top.list.length) return null;
       // Rivers: when the oldest gauge reading shown was taken (rule 9).
       const at = Math.min(...top.list.map((x) => Date.parse(x.at)).filter((x) => x > 0));
@@ -164,7 +166,7 @@
   #fwCard { position: fixed; left: 10px; right: 10px; bottom: calc(var(--sheet-vis, 0px) + 10px); box-shadow: 0 6px 24px rgba(0,0,0,.28); }
   body.fw-on .leaflet-bottom, body.fw-on .maplibregl-ctrl-bottom-left, body.fw-on .maplibregl-ctrl-bottom-right { bottom: calc(var(--sheet-vis, 0px) + var(--fwH, 0px) + 10px); }
   /* #map3d: map3d.js's own rule is stronger, and the card hid Skiing's Winter button (2026-12-28) */
-  body.fw-on #map3d .maplibregl-ctrl-bottom-right { bottom: calc(var(--sheet-vis, 0px) + var(--fwH, 0px) + 10px); }
+  body.fw-on #map3d .maplibregl-ctrl-bottom-right { bottom: min(calc(var(--sheet-vis, 0px) + var(--fwH, 0px) + 10px), max(0px, calc(100% - 330px))); }
   body.fw-on .map-tools #locate { bottom: max(calc(var(--sheet-vis, 0px) + var(--fwH, 0px) + 54px), var(--locate-clear, 0px)); }
 }
 @media (min-width: 761px) { #fwCard { position: static; border: 1px solid var(--line); margin: 8px 12px; } }`;
