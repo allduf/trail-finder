@@ -14,7 +14,7 @@ on:
   schedule:
     - cron: "23 */2 * * *"   # only restarts a broken chain
   pull_request:
-    paths: ["winter.js", "ski-terrain.js", "today.js", "scripts/avy-watch.mjs", ".github/workflows/avalanche-watch.yml"]
+    paths: ["winter.js", "ski-terrain.js", "today.js", "scripts/avy-watch.mjs", "scripts/avy-watch-compare.mjs", ".github/workflows/avalanche-watch.yml"]
   workflow_dispatch:
 
 permissions:
