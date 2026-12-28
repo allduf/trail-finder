@@ -6429,8 +6429,8 @@ async function usagePrivateCheck() {
   const store = new Map([["tf:useOn", "1"]]), clicks = [], noop = () => {};   // a phone that said Share
   const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   // A tiny element: tag, attributes, text, children, parent (enough for closest, dataset, title and the text of a tap).
-  const el = (tag, { id = "", cls = "", title = "", aria = "", text = "", kids = [] } = {}) => {
-    const e = { tagName: tag.toUpperCase(), nodeType: 1, id, title, dataset: {}, parentElement: null,
+  const el = (tag, { id = "", cls = "", title = "", aria = "", role = "", text = "", kids = [] } = {}) => {
+    const e = { tagName: tag.toUpperCase(), nodeType: 1, id, title, role, dataset: {}, parentElement: null,
       classList: { contains: (c) => cls.split(" ").includes(c) },
       getAttribute: (a) => (a === "aria-label" ? aria || null : null),
       childNodes: [...(text ? [{ nodeType: 3, nodeValue: text }] : []), ...kids] };
@@ -6440,7 +6440,7 @@ async function usagePrivateCheck() {
     e.querySelector = (q) => all(e).slice(1).find((x) => q.split(",").some((t) => x.tagName === t.trim().toUpperCase())) || null;
     const match = (x, q) => q.split(",").map((t) => t.trim()).some((t) => (t.startsWith("#") ? x.id === t.slice(1)
       : t.startsWith(".") ? x.classList.contains(t.slice(1)) : t === "[id]" ? !!x.id : /^\[id\^=(\w+)\]$/.test(t) ? x.id.startsWith(t.match(/=(\w+)/)[1])
-      : t.startsWith("[") ? false : x.tagName === t.toUpperCase()));
+      : t === "[role=button]" ? x.role === "button" : t.startsWith("[") ? false : x.tagName === t.toUpperCase()));
     e.closest = (q) => { for (let x = e; x; x = x.parentElement) if (match(x, q)) return x; return null; };
     return e;
   };
@@ -6449,9 +6449,11 @@ async function usagePrivateCheck() {
   const nameBtn = el("button", { text: "Sam Person" });
   const iam = el("label", { text: "You are", kids: [el("select", { aria: "Who you are in this group", kids: [el("option", { text: "Sam Person" })] })] });
   const plain = el("button", { text: "Close" });
-  const pin = el("div", { cls: "maplibregl-marker", title: "Sam's secret spot", aria: "Sam's secret spot" });   // a 3D pin has its own name since 2026-12-28
+  const pin = el("div", { cls: "maplibregl-marker", title: "Sam's secret spot", aria: "Sam's secret spot", role: "button" });   // a 3D pin has its own name since 2026-12-28
   el("div", { id: "panel", kids: [acctBtn, plain] });
+  const flat = el("div", { cls: "leaflet-marker-icon", title: "Sam's secret spot", aria: "Sam's secret spot", role: "button" });   // and a flat map pin
   el("div", { id: "map3d", kids: [pin] });
+  el("div", { id: "map", kids: [flat] });
   el("div", { id: "tpGroup", kids: [nameBtn] });
   el("div", { id: "skPlan", kids: [iam] });
   const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
@@ -6465,7 +6467,7 @@ async function usagePrivateCheck() {
     Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: {} } };
   w.window = w;
   vm.runInNewContext(src, w);
-  for (const b of [acctBtn, nameBtn, iam, plain, pin]) clicks.forEach((f) => f({ target: { closest: (q) => b.closest(q) } }));
+  for (const b of [acctBtn, nameBtn, iam, plain, pin, flat]) clicks.forEach((f) => f({ target: { closest: (q) => b.closest(q) } }));
   w.tfUse("pick", `Find: ${EMAIL}`);
   w.tfUse("pick", "Find: call 604 555 1234");
   w.tfUse("pick", "Find: 50.11634, -122.95392");
@@ -6473,7 +6475,7 @@ async function usagePrivateCheck() {
   const problems = [];
   for (const [what, re] of [["an email", /@example|someone/], ["a person's name", /Sam|Person|secret/], ["a phone number", /604|555|1234/], ["a map point", /50\.11|122\.95/]])
     if (re.test(sent)) problems.push(`usage holds ${what}: ${sent.slice(0, 200)}`);
-  for (const want of ["Account (in #panel)", "Close (in #panel)", "item (in #tpGroup)", "Map marker (in #map3d)"]) if (!q.some((e) => e.w === want)) problems.push(`tap "${want}" missing: ${sent.slice(0, 200)}`);
+  for (const want of ["Account (in #panel)", "Close (in #panel)", "item (in #tpGroup)", "Map marker (in #map3d)", "Map marker (in #map)"]) if (!q.some((e) => e.w === want)) problems.push(`tap "${want}" missing: ${sent.slice(0, 200)}`);
   results.push({ sport: "app", step: "Usage holds nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: usage holds nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
