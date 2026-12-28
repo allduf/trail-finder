@@ -1,5 +1,5 @@
 // The avalanche watch goes by the day where each bulletin's area is (scripts/avy-watch-compare.mjs). What alex saw,
-// 2026-12-27 at 9:18 PM Pacific: "Avalanche watch: app differs. Chic-Chocs: 2026-12-27 is missing in the app", past
+// 2026-12-27 at 10:18 PM in B.C.: "Avalanche watch: app differs. Chic-Chocs: 2026-12-27 is missing in the app", past
 // midnight in Quebec, where the app had rightly moved on to Monday. Real differences must still be found.
 // Run: node scripts/avy-watch-test.mjs (phone test).
 import { compare } from "./avy-watch-compare.mjs";
@@ -14,13 +14,13 @@ const run = (tz, a, at) => compare({ products: [product(tz)], areas: [{ id: "a1"
 const late = "2026-12-28T05:18:00Z", QC = "America/New_York", BC = "America/Vancouver";
 
 let w = run(QC, app([M], M), late);
-ok(!w.length, `9:18 PM in B.C., past midnight in Quebec, the app on Monday: no difference${w.length ? ` (${w[0]})` : ""}`);
+ok(!w.length, `10:18 PM in B.C., past midnight in Quebec, the app on Monday: no difference${w.length ? ` (${w[0]})` : ""}`);
 w = run(QC, app([S, M], S), late);
 ok(w.length === 2, `the same minute, the app still on Sunday there: found (${w.length})`);
 w = run(QC, app([S, M], S), "2026-12-28T04:30:00Z");
 ok(!w.length, `half an hour before midnight in Quebec, the app on Sunday: no difference${w.length ? ` (${w[0]})` : ""}`);
 w = run(BC, app([M], M), late);
-ok(w.some((x) => /2026-12-27 is missing in the app/.test(x)), "a B.C. bulletin with its own Sunday missing at 9:18 PM: found");
+ok(w.some((x) => /2026-12-27 is missing in the app/.test(x)), "a B.C. bulletin with its own Sunday missing at 10:18 PM: found");
 w = run(QC, app([{ ...M, alp: 3 }], { ...M, alp: 3 }), late);
 ok(w.length === 2 && w.every((x) => /alp 3/.test(x)), "a wrong level: found on the bulletin and the Today card");
 
