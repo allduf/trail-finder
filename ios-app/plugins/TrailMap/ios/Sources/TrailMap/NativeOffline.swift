@@ -314,7 +314,10 @@ final class OfflinePacks: NSObject {
             }
             for a in want {
                 // "back" only once the site lists our photos (nothing to save before that).
-                let parts = ["main"] + (a.ski ? (6...10).map { "r\($0)" } : []) + (OfflinePacks.inJapan(a) ? ["wide"] : []) + (a.photos && WinterTiles.shared.backup != nil ? ["back"] : [])
+                var parts: [String] = ["main"]
+                if a.ski { parts += (6...10).map { "r\($0)" } }
+                if OfflinePacks.inJapan(a) { parts.append("wide") }
+                if a.photos && WinterTiles.shared.backup != nil { parts.append("back") }
                 let missing = parts.filter { !(have[a.id] ?? []).contains($0) && !self.creating.contains(a.id + "/" + $0) }
                 if !missing.isEmpty { self.create(a, missing) }
             }

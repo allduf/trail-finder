@@ -78,7 +78,7 @@ jobs:
       - run: pip install -q rasterio pillow numpy   # wide.py --low imports what the build uses
       - uses: actions/download-artifact@v4
         with:
-          pattern: wide-*
+          pattern: wide-[0-9]*   # never wide-japan
           path: parts
           run-id: ${{ github.event.inputs.from_run || github.run_id }}
           github-token: ${{ github.token }}
