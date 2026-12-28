@@ -4101,16 +4101,18 @@ async function sportRun(sport, dev) {
         daily: { time: days, weather_code: n(15, 73), temperature_2m_max: n(15, -2), temperature_2m_min: n(15, -8), snowfall_sum: n(15, 3), precipitation_sum: n(15, 2), wind_speed_10m_max: n(15, 10), wind_gusts_10m_max: n(15, 20), wind_direction_10m_dominant: n(15, 200) },
         hourly: { time: hrs, freezing_level_height: n(hrs.length, 1200), temperature_2m: n(hrs.length, -4), precipitation: n(hrs.length, 0.1), snowfall: n(hrs.length, 0.12), wind_speed_10m: n(hrs.length, 8), wind_direction_10m: n(hrs.length, 200) } };
       await pg.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(wx) }));
+      // CI 2026-12-28 timed out here once without saying where: name the card and what was on it.
+      const stuck = (what) => async () => { throw new Error(`${what}: ${JSON.stringify(await pg.evaluate(() => [...document.querySelectorAll("dialog[open], .tdy[data-sp=ski]")].map((d) => d.className + ": " + d.textContent.replace(/\s+/g, " ").slice(0, 160))))}`); };
       try {
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
         await pg.waitForFunction(() => window.tfLifts && window.tfTodayOpen && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
         await pg.evaluate(() => window.tfLifts.open("Harmony 6 Express Chairlift"));
-        await pg.waitForFunction(() => /Vertical/.test((document.querySelector("dialog[open]") || {}).textContent || ""), null, { timeout: 15_000 });
-        const v = await pg.evaluate(() => (document.querySelector("dialog[open]").textContent.match(/Vertical.{0,40}/) || [""])[0]);
+        await pg.waitForFunction(() => /Vertical/.test((document.querySelector("dialog.lf-dlg[open]") || {}).textContent || ""), null, { timeout: 15_000 }).catch(stuck("the lift's card never showed its Vertical"));
+        const v = await pg.evaluate(() => (document.querySelector("dialog.lf-dlg[open]").textContent.match(/Vertical.{0,40}/) || [""])[0]);
         if (!/ft/.test(v) || /\d m\b/.test(v)) throw new Error(`a lift's Vertical with imperial on: "${v}"`);
         await pg.keyboard.press("Escape").catch(() => {});
         await pg.evaluate(() => window.tfTodayOpen());
-        await pg.waitForFunction(() => /High and low/.test((document.querySelector(".tdy[data-sp=ski]") || {}).textContent || ""), null, { timeout: 15_000 });
+        await pg.waitForFunction(() => /High and low/.test((document.querySelector(".tdy[data-sp=ski]") || {}).textContent || ""), null, { timeout: 15_000 }).catch(stuck("the Today card never showed High and low"));
         const t = await pg.evaluate(() => document.querySelector(".tdy[data-sp=ski]").textContent.replace(/\s+/g, " "));
         if (/\d cm\b|°C/.test(t) || !/°F/.test(t)) throw new Error(`the Skiing Today card with imperial on: "${(t.match(/.{0,30}(\d cm\b|°C).{0,10}/) || [t.slice(0, 80)])[0]}"`);
       } finally { await pg.close().catch(() => {}); await page.evaluate(() => { try { localStorage.removeItem("tf:units"); localStorage.removeItem("tf-admin"); localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {} }); }
