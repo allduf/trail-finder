@@ -6598,7 +6598,17 @@ async function nisekoEdgeCheck() {
       return v;
     });
     if (sat !== "sat") problems.push(`the phone's own map on Satellite is left for "${sat}" when the signal goes`);
-    await page.evaluate(() => { delete window.tfNativeSeen; });
+    // Closed since (3D off): the page's flat map has no saved Satellite photos, so the saved Map shows. And only a corner of
+    // the saved square on screen is not enough for Winter on the page's own map.
+    const after = await page.evaluate(async () => {
+      const set = async (k) => { window.__off = false; dispatchEvent(new Event("online")); await window.tfSetBasemap(k, false); window.__off = true; dispatchEvent(new Event("offline")); await new Promise((ok) => setTimeout(ok, 300)); };
+      const go = async (c) => { window.tfLeaflet.setView(c, 12, { animate: false }); await new Promise((ok) => setTimeout(ok, 700)); return document.getElementById("basemap").value; };
+      await set("sat"); const seen = window.tfNativeSeen; delete window.tfNativeSeen;
+      const sat = await go([43.41, 141.30]);
+      window.tfNativeSeen = seen; await set("winter"); delete window.tfNativeSeen;
+      return [sat, await go([42.695, 140.55])];
+    });
+    if (after.join() !== "vector,vector") problems.push(`with the phone's own map closed and little or nothing saved in view, Satellite and Winter show "${after.join('" and "')}", not the saved map`);
     // This spot: from the saved heights within 2 s, and where none are saved it says so.
     hang = true;
     await page.evaluate(async () => {
