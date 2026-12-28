@@ -104,6 +104,7 @@ for (const f of WHOLE) {
       ["fishTitle", [["Alta Lake"]], "🎣 Just stocked: Alta Lake", "🎣 Tout juste ensemencé : Alta Lake"],
       ["fishLine", ["Alta Lake", [[1500, "Rainbow trout"]], "12-07"], "Alta Lake: 1,500 rainbow trout (12-07)", "Alta Lake : truite arc-en-ciel (1 500), 7 déc."],
       ["day", ["Tue, Dec 29"], "Tue, Dec 29", "mar. 29 déc."],
+      ["name", ["your area"], "your area", "votre secteur"],
       ["name", ["Around Bromont"], "Around Bromont", "Autour de Bromont"],
     ]);
     const DAY = { avyArea: 3, tourLight: 2, tourGaps: 2, soonTitle: 0, soonRide: 1, soonArea: 1 };
@@ -125,7 +126,7 @@ for (const f of WHOLE) {
 for (const [f, res] of Object.entries({
   "trip-core.js": [/head = inLang\(head\); text = inLang\(text\)/, /if \(text\) text = inLang\(text\)/, /, say = inLang\(text\)/],
   "hunting.js": [/`SUMMARY:\$\{tr\(n\)\}`/], "live.js": [/title: inLang\("Group ride"\), text: inLang\(/, /title: inLang\("My live location"\), text: inLang\(/],
-  "ski-points.js": [/inLang\("A spot on Trail Finder"\)/, /inLang\(o\.about\)/, /\.map\(colWord\)/], "notify.js": [/showNotification\(inLang\(/], "index.html": [/inLang\(lvl\.label\)/], "planner.js": [/inLang\(`\$\{e\.km\} km`\)/] })) {
+  "ski-points.js": [/inLang\("A spot on Trail Finder"\)/, /inLang\(o\.about\)/, /\.map\(colWord\)/, /new Blob\(\["\\ufeff" \+ lines/], "notify.js": [/showNotification\(inLang\(/], "index.html": [/inLang\(lvl\.label\)/], "planner.js": [/inLang\(`\$\{e\.km\} km`\)/] })) {
   const src = readFileSync(new URL(f, root), "utf8");
   for (const re of res) { n++; if (!re.test(src)) bad.push(`${f}: a text sent out of the app is not passed through the translator (${re.source})`); }
   // Every calendar line a person reads.

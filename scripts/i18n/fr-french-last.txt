@@ -26,3 +26,4 @@ Legal light from ||| Heures légales à partir de
 No campsites or huts loaded near here yet: zoom the map in on where you're going (the brown pins), or tap a campsite or hut on the map, then ||| Aucun camping ni refuge chargé ici pour l'instant : zoomez la carte sur l'endroit où vous allez (les épingles brunes), ou touchez un camping ou un refuge sur la carte, puis
 or drop one here, or press Ctrl+V / ⌘V ||| ou déposez-en une ici, ou appuyez sur Ctrl+V / ⌘V
 Light ||| Moment du jour
+your area ||| votre secteur

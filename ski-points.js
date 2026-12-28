@@ -905,7 +905,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
       const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
       const lines = [["Season", "Date", "Species", "Animal", "Zone", "Latitude", "Longitude", "Name", "Notes"].map(colWord).join(",")]
         .concat(hv.map(({ p, h, day }) => [seasonOf(day), day, inLang(h.species), inLang(h.sex), h.zone, p.lat.toFixed(5), p.lon.toFixed(5), p.name, p.note].map(q).join(",")));
-      const blob = new Blob([lines.join("\r\n")], { type: "text/csv" }), file = new File([blob], "hunting-harvests.csv", { type: "text/csv" });
+      const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" }), file = new File([blob], "hunting-harvests.csv", { type: "text/csv" });
       // The phone apps can't download files: the share sheet saves it there, as the Fishing log does
       if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: inLang("Hunting harvests") }).catch(() => {}); return; }
       const url = URL.createObjectURL(blob);
@@ -969,7 +969,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
       const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
       const lines = [["Date", "Time", "Fish", "Length (cm)", "Kept", "Fly or lure", "Air (C)", "Wind (km/h)", "Pressure (hPa)", "Pressure trend", "Moon", "Light", "River", "Flow", "Tide", "Sea (C)", "Latitude", "Longitude", "Name", "Notes"].map(colWord).join(",")]
         .concat(rows.map(({ p, c, day }) => { const k = c.cond || {}; return [day, c.time, inLang(c.species), c.len, inLang(c.kept), c.fly, k.air, k.wind, k.hpa, inLang(k.trend), inLang(k.moon), inLang(k.light), k.river, inLang(k.flow), inLang(k.tide), k.sea, p.lat.toFixed(5), p.lon.toFixed(5), p.name, p.note].map(q).join(","); }));
-      const blob = new Blob([lines.join("\r\n")], { type: "text/csv" }), file = new File([blob], "fishing-log.csv", { type: "text/csv" });
+      const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" }), file = new File([blob], "fishing-log.csv", { type: "text/csv" });
       // The iPhone app can't download files: the share sheet saves it there
       if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: inLang("Fishing log") }).catch(() => {}); return; }
       const url = URL.createObjectURL(blob);
