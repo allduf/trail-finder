@@ -41,7 +41,7 @@
     const m = window.tfLeaflet, c = m && m.getCenter ? m.getCenter() : null;
     return c ? [c.lat, c.lng] : null;
   };
-  const km = (d) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(d) : d < 10 ? `${d.toFixed(1)} km` : `${Math.round(d)} km`);
+  const km = (d) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(d) : d < 1 ? `${Math.round(d * 1000)} m` : d < 10 ? `${d.toFixed(1)} km` : `${Math.round(d)} km`);
   // The same "no rating" words as the Today card (today.js), each reason its own: nothing reads as an all-clear.
   const NONE = {
     area: "No avalanche forecast covers this spot, so no danger rating is shown. That says nothing about the avalanche danger here.",
@@ -91,15 +91,21 @@
       if (!el) return null;
       const box = document.createElement("div"); box.innerHTML = el.innerHTML;
       [...box.children].forEach((c) => { if (/Where to ride today/.test(c.textContent)) c.remove(); });
-      return { title: "Trail conditions here today", icon: "🚵", body: box.innerHTML, src: `Open-Meteo soil and snow models, an estimate, checked ${hm(Date.now())}`, go: ["Where to ride today", () => openToday("mtb")] };
+      // The line itself names its source and time: a second one under it said another source (Environment Canada's snow,
+      // then "Open-Meteo soil and snow models", new-person walk 2026-12-28).
+      return { title: "Trail conditions here today", icon: "🚵", body: box.innerHTML, src: "", go: ["Where to ride today", () => openToday("mtb")] };
     },
     async fish() {
+      // The Fish page's top, where these waters are listed: the Today line's own tap goes down to Conditions, past them.
+      const list = () => { const t = document.querySelector('#tabbar [data-nav="fish"]'); if (phoneMQ.matches && t) t.click(); else if (window.tfPanelScrollTo && $("fsToday")) window.tfPanelScrollTo($("fsToday")); };
       const F = await until(() => window.tfFish && window.tfFish.trip && window.tfFish.trip.todayTop ? window.tfFish.trip : null, 9000);
-      const top = F ? await timeout(F.todayTop(3), 9000) : null;
+      const top = F ? await until(() => F.todayTop(3), 12000) : null;   // null until the spot and the river and stocking files are in: asked once, it was too early and no card came (2026-12-28)
       if (!top || !top.list || !top.list.length) return null;
+      // Rivers: when the oldest gauge reading shown was taken (rule 9).
+      const at = Math.min(...top.list.map((x) => Date.parse(x.at)).filter((x) => x > 0));
       return { title: "Waters near you today", icon: "🎣",
-        body: top.list.map((x) => `<span><b>${esc(x.name)}</b>${x.d != null ? ` ${esc(km(x.d))}` : ""}${x.why ? ` <small>${esc([].concat(x.why).filter(Boolean)[0] || "")}</small>` : ""}</span>`).join(""),
-        src: "Ranked by fresh stocking and river flow, from the province's stocking reports and the river gauges", go: ["See them", () => openToday("fish")] };
+        body: top.list.map((x) => `<span class="fw-w"><b>${esc(x.name)}</b>${x.d != null ? ` <span>${esc(km(x.d))}</span>` : ""}${x.why ? ` <small>${esc([].concat(x.why).filter(Boolean)[0] || "")}</small>` : ""}</span>`).join(""),
+        src: "Ranked by fresh stocking and river flow, from the province's stocking reports and the river gauges" + (isFinite(at) ? `, read ${dayHm(new Date(at).toISOString())}` : ""), go: ["See them", list] };
     },
     async hike() {
       const H = await until(() => window.tfHike && window.tfHike.todayPicks ? window.tfHike : null, 9000);
@@ -119,10 +125,11 @@
       const H = await until(() => window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.seasonsAt ? window.tfHunt.trip : null, 9000);
       const zones = H ? await timeout(H.seasonsAt(ll[0], ll[1]), 9000) : null;
       if (!zones || !zones.length) return null;
+      // Phones: tfHunt.openAt, not the trip's: it raises the sheet to the card (the button did nothing you could see).
       // The zone only: whether this very spot is in a park, town or closure is on its card, which leads with it.
       return { title: "Your hunting zone", icon: "🦌",
         body: `<span><b>${esc(zones.map((z) => z.label).join(" / "))}</b></span><small>This spot's seasons today, closures and no-shooting areas are on its card.</small>`,
-        src: zones[0].src, go: ["Rules here", () => { if (H.openAt) H.openAt(ll[0], ll[1]); }] };
+        src: zones[0].src, go: ["Rules here", () => { const open = phoneMQ.matches && window.tfHunt.openAt ? window.tfHunt.openAt : H.openAt; if (open) open(ll[0], ll[1]); }] };
     },
     async moto() {
       if (!phoneMQ.matches) return null;   // the computer's panel already shows today's line and the bike button (no repeats)
@@ -145,6 +152,8 @@
 #fwCard .fw-x { grid-column: 3; grid-row: 1; border: 0; background: none; color: var(--muted); width: 36px; height: 36px; margin: -8px -6px 0 0; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 #fwCard .fw-v { grid-column: 2 / 4; display: flex; flex-direction: column; gap: 3px; font-size: .93rem; line-height: 1.35; margin-top: 2px; }
 #fwCard .fw-v small { color: var(--muted); font-size: .82rem; }
+#fwCard .fw-v .now-src, #fwCard .fw-w small { display: block; }
+#fwCard .fw-w span { white-space: nowrap; }
 #fwCard.grey .fw-v { color: var(--muted); }
 #fwCard .fw-avy { display: flex; flex-direction: column; gap: 2px; }
 #fwCard .fw-avy i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.25); }
@@ -154,7 +163,9 @@
 @media (max-width: 760px) {
   #fwCard { position: fixed; left: 10px; right: 10px; bottom: calc(var(--sheet-vis, 0px) + 10px); box-shadow: 0 6px 24px rgba(0,0,0,.28); }
   body.fw-on .leaflet-bottom, body.fw-on .maplibregl-ctrl-bottom-left, body.fw-on .maplibregl-ctrl-bottom-right { bottom: calc(var(--sheet-vis, 0px) + var(--fwH, 0px) + 10px); }
-  body.fw-on .map-tools #locate { bottom: calc(var(--sheet-vis, 0px) + var(--fwH, 0px) + 54px); }
+  /* #map3d: map3d.js's own rule is stronger, and the card hid Skiing's Winter button (2026-12-28) */
+  body.fw-on #map3d .maplibregl-ctrl-bottom-right { bottom: calc(var(--sheet-vis, 0px) + var(--fwH, 0px) + 10px); }
+  body.fw-on .map-tools #locate { bottom: max(calc(var(--sheet-vis, 0px) + var(--fwH, 0px) + 54px), var(--locate-clear, 0px)); }
 }
 @media (min-width: 761px) { #fwCard { position: static; border: 1px solid var(--line); margin: 8px 12px; } }`;
   document.head.append(css);
@@ -188,7 +199,8 @@
   function canShow() {
     if (!card || !card.tfReady) return false;
     if (document.querySelector("dialog[open]") || document.querySelector(".app.riding, .app.planning")) return false;
-    if (phoneMQ.matches) { const p = $("panel"), top = p ? p.getBoundingClientRect().top : 0; if (top < innerHeight - 260) return false; }
+    // The Map tab only: from Saved, Offline maps lowers the sheet too, with its own box over the map.
+    if (phoneMQ.matches) { const p = $("panel"), top = p ? p.getBoundingClientRect().top : 0; if (top < innerHeight - 260 || !document.querySelector('#tabbar [data-nav="map"][aria-current="true"]')) return false; }
     return true;
   }
   function sync() {
@@ -214,7 +226,7 @@
     if (!r) return;
     if (!card) build();
     card.className = r.grey ? "grey" : "";
-    card.innerHTML = `<span class="fw-ic" aria-hidden="true">${ln(r.icon, 26)}</span><span class="fw-t">${esc(r.title)}</span><button type="button" class="fw-x" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="fw-v">${r.body}</span><span class="fw-s">${esc(r.src)}</span>${r.go ? `<button type="button" class="fw-go" id="fwGo">${esc(r.go[0])} ›</button>` : ""}`;
+    card.innerHTML = `<span class="fw-ic" aria-hidden="true">${ln(r.icon, 26)}</span><span class="fw-t">${esc(r.title)}</span><button type="button" class="fw-x" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="fw-v">${r.body}</span>${r.src ? `<span class="fw-s">${esc(r.src)}</span>` : ""}${r.go ? `<button type="button" class="fw-go" id="fwGo">${esc(r.go[0])} ›</button>` : ""}`;
     card.tfGo = r.go ? r.go[1] : null;
     card.tfFor = sp; card.tfReady = true; card.tfDay = new Date().toDateString(); card.tfUntil = r.until || null;
     sync();
@@ -241,10 +253,11 @@
     tick = setInterval(check, 60000);   // one cheap date compare a minute, only while the card is in use
     // Only what can hide it: a window opening (open), the sheet moving (#panel), recording or planning (.app). Never the
     // whole page's styles, which change on every frame of a map move.
-    mos.push(new MutationObserver(soon), new MutationObserver(soon), new MutationObserver(soon));
+    mos.push(new MutationObserver(soon), new MutationObserver(soon), new MutationObserver(soon), new MutationObserver(soon));
     mos[0].observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
     if ($("panel")) mos[1].observe($("panel"), { attributes: true, attributeFilter: ["style", "class"] });
     if (document.querySelector(".app")) mos[2].observe(document.querySelector(".app"), { attributes: true, attributeFilter: ["class"] });
+    if ($("tabbar")) mos[3].observe($("tabbar"), { subtree: true, attributes: true, attributeFilter: ["aria-current"] });
     addEventListener("resize", soon);
   };
   if (document.readyState === "complete") setTimeout(start, 800); else addEventListener("load", () => setTimeout(start, 800), { once: true });

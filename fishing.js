@@ -2653,7 +2653,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       const l = lightOf(g, readings.get(g[0]));
       if (l === "none") continue;
       const s = { ok: 2.2, low: 1.4, vlow: 0.3, high: 0.6, blown: -2 }[l];
-      cand.push({ name: g[1], lat: g[2], lon: g[3], d, s: s - d / 40, why: `River ${LIGHTS[l][0].toLowerCase()}`, c: LIGHTS[l][1], open: () => openGauge(g) });
+      cand.push({ name: g[1], lat: g[2], lon: g[3], d, s: s - d / 40, why: `River ${LIGHTS[l][0].toLowerCase()}`, c: LIGHTS[l][1], at: (readings.get(g[0]) || {}).t, open: () => openGauge(g) });
     }
     cand.sort((a, b) => b.s - a.s);
     return { top: cand.filter((x) => x.s > 0).slice(0, 6), sea };
@@ -2894,7 +2894,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     todayTop(n = 3) {
       const got = todayCands();
       if (!got || (shutWaitFrom && Date.now() - shutWaitFrom < 1500)) return null;   // closed-today checks still coming in (a moment at most)
-      return { from: spot.how, sea: got.sea.note, list: got.top.slice(0, n).map((x) => ({ name: x.name, lat: x.lat, lon: x.lon, d: x.d, why: [x.why, x.sea].filter(Boolean).join(". "), open: () => { map.setView([x.lat, x.lon], Math.max(map.getZoom(), 12)); x.open(); } })) };
+      return { from: spot.how, sea: got.sea.note, list: got.top.slice(0, n).map((x) => ({ name: x.name, lat: x.lat, lon: x.lon, d: x.d, at: x.at, why: [x.why, x.sea].filter(Boolean).join(". "), open: () => { map.setView([x.lat, x.lon], Math.max(map.getZoom(), 12)); x.open(); } })) };
     },
     // What usually hatches in a month at a place, with flies that match.
     hatch(lat, lon, month) {

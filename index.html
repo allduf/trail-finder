@@ -9354,6 +9354,7 @@ out body;`;
   }));
   const areaSw = (a) => `<li><span class="lg-area" style="background:${a.color}${Math.round(a.fillOpacity * 255 + 40).toString(16)}; border: 1.5px ${a.dashArray ? "dashed" : "solid"} ${a.color}"></span>${a.label}</li>`;
   const keyOpen = new Set();   // which of the legend's map-layer sections the rider opened (closed by default to keep the key short)
+  const keyShut = new Set();   // sections the rider folded
   // The first time the rider turns a layer on, its key pops open so they see what the colours mean (alex).
   const keyWas = {}, keySeen = new Set(store.get("keySeen", []));
   function popFirstKey() {
@@ -9367,7 +9368,7 @@ out body;`;
     return popped;
   }
   const sw = (style, label) => `<li><i style="${style}"></i>${label}</li>`;
-  const section = (title, items) => `<li class="lg-more"><details data-k="${title}"${keyOpen.has(title) ? " open" : ""}><summary>${title}</summary><ul>${items}</ul></details></li>`;
+  const section = (title, items) => `<li class="lg-more"><details data-k="${title}"${keyOpen.has(title) || (title === "Forest roads" && state.roads && !keyShut.has(title)) ? " open" : ""}><summary>${title}</summary><ul>${items}</ul></details></li>`;
   const keyRoads = () => section("Forest roads", ["good", "degraded", "heavy", "impass", "unknown", "closed"].map((st) => {
       const c = roadStyle(st).color;
       return sw(ROAD_STYLE[st].dashArray ? `background: repeating-linear-gradient(90deg, ${c} 0 6px, #fff 6px 10px)` : `background: ${c}`, ROAD_STATUS[st].label);
@@ -9379,12 +9380,14 @@ out body;`;
     + (onAreas.some((a) => a.k === "done") ? sw("background: #ffd6ec; border: 2px solid #f0509c", "Ontario: logged in the newest reported year") : "")
     + (map.hasLayer(lossLayer) && lossSkip(map.getCenter().lat, map.getCenter().lng) === false ? sw("background: #f050a0", "Forest cut or burned 2020 and later (from space)") + sw("background: #7b2cbf", "Forest cut or burned 2010 to 2019") : ""));
   // Forest roads and Logging areas are one switch and one look in every sport, so every sport's own Key explains them as
-  // MTB's does, folded, while they're on (phone test round 6: only MTB did, and Adventure moto opens with Forest roads on).
+  // MTB's does, while they're on (phone test round 6: only MTB did, and Adventure moto opens with Forest roads on).
+  // Forest roads starts unfolded while it's on: its colours are most of what Adventure moto's map shows, and new riders
+  // opened the Key again and again (2026-12-28). It stays folded once the rider folds it.
   // tfKeyShared: the list items (Skiing's Key is a list too); tfKeyList: those in their own list, for a Key box.
   window.tfKeyShared = () => (state.roads ? keyRoads() : "") + (state.areas ? keyAreas() : "");
   window.tfKeyList = () => { const li = window.tfKeyShared(); return li && `<ul class="key-lis">${li}</ul>`; };
   // (a section stays open or folded as the rider left it; "toggle" doesn't bubble)
-  document.addEventListener("toggle", (e) => { const d = e.target; if (d.matches && d.matches(".lg-more details[data-k]") && d.isConnected) { if (d.open) keyOpen.add(d.dataset.k); else keyOpen.delete(d.dataset.k); } }, true);
+  document.addEventListener("toggle", (e) => { const d = e.target; if (d.matches && d.matches(".lg-more details[data-k]") && d.isConnected) { if (d.open) { keyOpen.add(d.dataset.k); keyShut.delete(d.dataset.k); } else { keyOpen.delete(d.dataset.k); keyShut.add(d.dataset.k); } } }, true);
   function renderKey() {
     const popped = popFirstKey();
     const byDiff = state.colorBy === "diff";
