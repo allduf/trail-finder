@@ -25,6 +25,7 @@
   } };
   const IN_APP = GPS.native;
   const pocketHint = () => (IN_APP ? "" : " Tap Pocket instead of locking the phone.");
+  const ASK_REST_MS = 700;
   const RESUME_MS = 6 * 3600000;   // a ride whose last point is older than this is over: offer to save it, not to carry on
 
   // ---------- storage: the ride being recorded, shared with ride.html ----------
@@ -47,6 +48,20 @@
   const commit = (os, req) => new Promise((res, rej) => { const t = os.transaction; req.onerror = () => rej(req.error); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error); });
   const putCurrent = async (v) => { try { const os = await store("readwrite"); await commit(os, os.put(v)); } catch {} };
   const delCurrent = async () => { try { const os = await store("readwrite"); await commit(os, os.delete("current")); } catch {} };
+  // "Don't save" keeps the ride on this phone for 7 days ("dropped-<start>", listed in My rides, ride.html), so a wrong tap
+  // can be undone (alex's ski day 2026-12-27: Stop then Don't save 0.3 s apart, and the tour was gone for good).
+  const DROP_KEEP_MS = 7 * 86400000;
+  async function dropCurrent(r) {
+    if (!r || r.drive || !r.points || r.points.length < 2) { await delCurrent(); return null; }
+    const kept = { ...r, id: "dropped-" + r.start, end: r.end || r.points[r.points.length - 1][3], dropped: Date.now() };
+    if (kept.paused) { kept.breaks = [...(r.breaks || []), r.points.length]; delete kept.paused; }   // carried on later: the pause is no part of it
+    try { const os = await store("readwrite"); os.put(kept); await commit(os, os.delete("current")); return kept; }   // one step: kept and no longer "being recorded"
+    catch { return null; }                         // couldn't be kept: the ride stays as it was and is offered again
+  }
+  const NO_DROP = "Couldn't drop the ride: this device's storage may be full. The ride is still here.";
+  async function dropOld() {
+    try { const os = await store("readwrite"); for (const k of await done(os.getAll())) if (k.dropped && Date.now() - k.dropped > DROP_KEEP_MS) os.delete(k.id); } catch {}
+  }
 
   // ---------- Save: straight into My rides, no save page (alex 2026-11-09: "just save the ride and that's it") ----------
   // Same ride as ride.html's save form makes with nothing typed in: the name it gives ("Morning ride"), no photos.
@@ -89,7 +104,7 @@
     await addBattery(ride);
     const t = (await dbP).transaction(["rides", "current"], "readwrite");   // one step: the ride is in My rides and no longer "being recorded"
     t.objectStore("rides").put(ride);
-    t.objectStore("current").delete("current");
+    t.objectStore("current").delete(r.dropped ? r.id : "current");   // a ride saved after all (droppedNote): only its kept copy goes
     await new Promise((res, rej) => { t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); });
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
     window.dispatchEvent(new CustomEvent("tf:rides-imported", { detail: [ride.id] }));   // My rides on the map (rides.js) draws it
@@ -108,6 +123,16 @@
     el.classList.add("on");
     clearTimeout(savedNote.t); savedNote.t = setTimeout(() => el.classList.remove("on"), 6000);
   }
+  // Not saved: said at once, with a way back (dropCurrent).
+  function droppedNote(kept) {
+    let el = $("navSaved");
+    if (!el) { el = document.createElement("div"); el.id = "navSaved"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+    const n = NOUN[kept.sport] || "ride";
+    el.innerHTML = `<span>${esc(n[0].toUpperCase() + n.slice(1))} not saved. Kept on this device for 7 days.</span> <button type="button" id="navUndrop">Save it</button>`;
+    el.classList.add("on");
+    clearTimeout(savedNote.t); savedNote.t = setTimeout(() => el.classList.remove("on"), 12000);
+    $("navUndrop").addEventListener("click", async (e) => { e.target.disabled = true; clearTimeout(savedNote.t); if (!(await saveOrSay(kept))) el.classList.remove("on"); });
+  }
   // Battery used per hour while recording (an estimate, from the phone's own level once a minute), kept with the ride
   // and counted on the usage page for phones that share usage, so the app can say how much recording uses (ADV moto
   // upgrade, 2026-12-07).
@@ -123,7 +148,7 @@
   }
   async function saveOrSay(r) {
     try { await saveRide(r); return true; }
-    catch (e) { console.warn(e); alert("Couldn't save the ride. It's still kept on this phone: open the map again to save it."); return false; }
+    catch (e) { console.warn(e); alert(r && r.dropped ? "Couldn't save the ride. It's still kept on this device, under Not saved in your list of rides." : "Couldn't save the ride. It's still kept on this phone: open the map again to save it."); return false; }
   }
 
   // ---------- geometry: metres on a flat patch around the rider (fine over a few km) ----------
@@ -358,7 +383,8 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
   display: flex; gap: 14px; align-items: center; padding: 12px 16px; border-radius: 12px; background: var(--fg, #1d2521); color: var(--panel, #fff); font-weight: 600;
   box-shadow: 0 6px 20px rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 #navSaved.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-#navSaved a { color: inherit; text-decoration: underline; white-space: nowrap; padding: 6px 0; }
+#navSaved a, #navSaved button { color: inherit; text-decoration: underline; white-space: nowrap; padding: 6px 0; }
+#navSaved button { font: inherit; border: 0; background: none; cursor: pointer; min-height: 40px; }
 `;
   document.head.appendChild(css);
   const strip = document.createElement("div");
@@ -1364,7 +1390,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
       // Cancel never drops the earlier ride by itself: it is dropped only after a second, plain "Drop it?" (MTB bug hunt P8,
       // 2026-12-17: Cancel meant "not now" to riders and deleted the ride)
       if (confirm(`You have an earlier ride that isn't saved. Save it to ${listOf(cur.sport)} now?`)) { if (!(await saveOrSay(cur))) return; }
-      else if (confirm("Drop the earlier ride and start a new one? It won't be saved.")) await delCurrent();
+      else if (confirm("Drop the earlier ride and start a new one? It won't be saved.")) { if (!(await dropCurrent(cur)) && cur.points.length > 1) { alert(NO_DROP); return; } }
       else return;
       cur = null;
       await delCurrent();
@@ -1447,7 +1473,18 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   $("navStop").addEventListener("click", async () => {
     if (rec && rec.drive) { await delCurrent(); leave(); return; }   // directions: End ends it
     $("navBtns").hidden = true; $("navAsk").hidden = false;
+    // Counted from when they are really on screen: a busy phone can take a second to show them and hand over the second tap.
+    askAt = Infinity;
+    const shown = () => { askAt = Math.min(askAt, performance.now()); };
+    requestAnimationFrame(() => requestAnimationFrame(shown)); setTimeout(shown, 1500);
   });
+  // Don't save shows where Stop was, so a double tap on Stop dropped the ride (alex 2026-12-27): the new buttons take no
+  // tap for their first moment.
+  let askAt = 0;
+  $("navAsk").addEventListener("click", (e) => { if (!(e.timeStamp - askAt >= ASK_REST_MS)) { e.preventDefault(); e.stopPropagation(); } }, true);
+  const askBusy = (on) => ["navSave", "navKeep", "navDrop"].forEach((id) => { $(id).disabled = on; });
+  // The fixes the phone kept while the page slept, before the GPS stops (stopping deletes them): at most 1.5 s.
+  const lastFixes = () => (gps ? Promise.race([gps.catchUp(), new Promise((ok) => setTimeout(ok, 1500))]).catch(() => {}) : null);
   // Directions to a place (go-there.js): End instead of Stop, no Pause, the trip's numbers instead of the ride's.
   function driveButtons() {
     const d = !!(rec && rec.drive);
@@ -1458,17 +1495,28 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   $("navKeep").addEventListener("click", () => { $("navBtns").hidden = false; $("navAsk").hidden = true; });
   $("navDrop").addEventListener("click", async () => {
     if (rec && rec.points.length > 1 && !confirm("Drop this ride? It won't be saved.")) return;
-    await delCurrent(); leave();
+    askBusy(true);                               // no second tap while it works
+    await lastFixes();
+    if (!rec) { askBusy(false); return; }
+    stopWatching();
+    const r = rec; rec = null;                    // nothing may write the ride back as "being recorded"
+    const kept = await dropCurrent(r), stuck = !kept && r.points.length > 1;
+    askBusy(false);
+    leave();
+    if (kept) droppedNote(kept); else if (stuck) offerResume();   // couldn't be kept: the Save / Don't save box comes back
   });
   $("navSave").addEventListener("click", async () => {
+    if (!rec) return;
+    const btn = $("navSave"); askBusy(true); btn.textContent = "Saving…";
+    await lastFixes();
+    if (!rec || rec.points.length < 2) { askBusy(false); btn.textContent = "Save ride"; }
     if (!rec) return;
     if (rec.points.length < 2) { alert("Nothing recorded yet: the GPS hasn't had a good fix. Keep riding or choose Don't save."); return; }
     stopWatching();
     rec.end = Date.now();
     await putCurrent(rec);                        // kept even if saving fails
-    const btn = $("navSave"); btn.disabled = true; btn.textContent = "Saving…";
     const ok = await saveOrSay(rec);
-    btn.disabled = false; btn.textContent = "Save ride";
+    askBusy(false); btn.textContent = "Save ride";
     leave();
     if (!ok) offerResume();                       // still kept on this phone: the Save / Don't save box comes back
   });
@@ -1592,10 +1640,11 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     $("navResumeGo").hidden = over;
     resumeBox.hidden = false;
     $("navResumeSave").onclick = async () => { if (!cur.end) cur.end = lastT; if (await saveOrSay(cur)) { resumeBox.hidden = true; freeGps(); } };
-    $("navResumeDrop").onclick = async () => { if (!confirm("Drop this ride? It won't be saved.")) return; await delCurrent(); resumeBox.hidden = true; freeGps(); };
+    $("navResumeDrop").onclick = async () => { if (!confirm("Drop this ride? It won't be saved.")) return; const kept = await dropCurrent(cur); if (!kept && cur.points.length > 1) { alert(NO_DROP); return; } resumeBox.hidden = true; freeGps(); if (kept) droppedNote(kept); };
     $("navResumeGo").onclick = () => start();
   }
   offerResume();
+  dropOld();
 
   const rideBtn = $("navRideBtn");
   if (rideBtn) rideBtn.addEventListener("click", start);
