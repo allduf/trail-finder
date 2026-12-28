@@ -8982,6 +8982,60 @@ async function pinsBackOnCheck() {
   results.push({ sport: "app", step, ok: !note, note, shot: "" });
   console.log(`${note ? "✗" : "✓"} App builds: ${step}${note ? "\n    " + note : ""}`);
 }
+// A line layer keeps a picture 2.5 times the screen (16 MB on a big iPhone) only while it has something to draw. A tester's
+// page closed 6 times in Skiing's flat map at Revelstoke (2026-12-28, an older app version), where 4 of the 10 line
+// layers had nothing there and held 66 MB (rotate.js). What comes into view must still draw, whichever way it comes.
+async function emptyLinesCheck() {
+  const step = "A line layer with nothing in view holds no picture, and draws what comes into view";
+  const p = await phone(PHONE), { page } = p;
+  let note = "";
+  try {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfLeaflet && window.tfLeaflet.getSize().x > 0, null, { timeout: 30_000 });
+    note = await page.evaluate(async () => {
+      const map = window.tfLeaflet, rend = L.canvas({ padding: 0.3 }), later = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      const at = L.latLng(50.12, -122.95), z = 13, far = L.latLng(50.12, -122.35);
+      map.setView(at, z, { animate: false });
+      const line = (c) => L.polyline([[c.lat - 0.005, c.lng - 0.005], [c.lat + 0.005, c.lng + 0.005]], { renderer: rend, weight: 6, opacity: 1, interactive: false }).addTo(map);
+      const wide = () => rend._container.width;
+      // Something drawn at that spot of the map now.
+      const drawnAt = (c) => {
+        const cv = rend._container; if (cv.width <= 1) return false;
+        const k = cv.width / rend._bounds.getSize().x, q = map.latLngToLayerPoint(c).subtract(rend._bounds.min).multiplyBy(k);
+        const d = cv.getContext("2d").getImageData(Math.round(q.x) - 4, Math.round(q.y) - 4, 9, 9).data;
+        for (let i = 3; i < d.length; i += 4) if (d[i]) return true;
+        return false;
+      };
+      const there = line(far); await later(150);
+      if (wide() > 1) return `a line layer with nothing in view holds a ${wide()} px wide picture`;
+      const box = rend._container.getBoundingClientRect(), size = map.getSize();
+      if (box.width < size.x || box.height < size.y) return "a line layer with nothing in view no longer covers the map for taps";
+      const here = line(at); await later(150);
+      if (!drawnAt(at)) return "a line added in view to an empty line layer isn't drawn";
+      map.setView(far, z, { animate: false });
+      if (!drawnAt(far)) return "a line isn't drawn at once when the map moves to it";
+      here.remove(); map.setView(at, z, { animate: false }); await later(2300);
+      if (wide() > 1) return "a line layer keeps its picture once its lines are out of view";
+      map.panBy(map.latLngToContainerPoint(far).subtract(map.getSize().divideBy(2)), { animate: false });
+      if (!drawnAt(far)) return "a line isn't drawn when the map is dragged to it";
+      map.setView(at, z, { animate: false }); await later(2300);
+      map.setView(at, 8, { animate: false });
+      if (!drawnAt(far)) return "a line isn't drawn when zooming out brings it into view";
+      map.setView(at, z, { animate: false }); await later(2300);
+      if (window.tfRestFlat) {   // rested under native 3D while empty, then back on a line
+        window.tfRestFlat(true); map.setView(far, z, { animate: false }); await later(50); window.tfRestFlat(false); await later(50);
+        if (!drawnAt(far)) return "a line that came into view under native 3D isn't drawn back on the flat map";
+      }
+      there.remove(); await later(2300);
+      if (wide() > 1) return "a line layer keeps its picture after its last line is taken off";
+      map.removeLayer(rend);
+      return "";
+    });
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step, ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: ${step}${note ? "\n    " + note : ""}`);
+}
 // The same huts on the computer and the phones (alex 2026-12-10, Skiing 3D at Rogers Pass: "some cabin dont show on my
 // computer but on my phone yes", then "Make sure we see the same info on both all the time"). The house pins were drawn
 // for the flat map's box under the 3D map, which follows only the middle of a tilted view: Sorcerer, Sunrise and Vista
@@ -9965,6 +10019,7 @@ await quietBackCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobi
 await closureTopCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures: the Mount Brew closure's red is drawn over the Brew watershed, on the flat and 3D maps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinsBackOnCheck();
+await emptyLinesCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 if (SPORTS.includes("ski")) await japanDayCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
