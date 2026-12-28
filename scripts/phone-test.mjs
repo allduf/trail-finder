@@ -6571,6 +6571,14 @@ async function nisekoEdgeCheck() {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForFunction(() => window.tfLeaflet && window.tfOfflineStyleOk && window.tfSkiSpot && window.tfFiles && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
     await page.waitForFunction(() => document.getElementById("basemap").value === "winter", null, { timeout: 15_000 });
+    // The flat map, as under the phone's own. Skiing opens its 3D map by itself on a first open: once that's in it is closed
+    // (coming in half way, it took the map back to its own view: the run in WebKit, 2026-12-28).
+    await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {});
+    if (await page.evaluate(() => !!document.querySelector(".is3d"))) {
+      await page.evaluate(() => document.getElementById("btn3d").click());
+      await page.waitForFunction(() => !document.querySelector(".is3d"), null, { timeout: 15_000 });
+    }
+    await page.waitForFunction(() => document.getElementById("basemap").value === "winter", null, { timeout: 15_000 });
     const view = async (ll, z = 12) => { await page.evaluate(([c, zz]) => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [c[1], c[0]], zoom: zz - 1, pitch: 0, bearing: 0 }); else window.tfLeaflet.setView(c, zz, { animate: false }); }, [ll, z]); await page.waitForTimeout(900); };
     const now = () => page.evaluate(() => ({ base: document.getElementById("basemap").value, swaps: window.__swaps, note: !document.querySelector(".off-here-note").hidden }));
     await view([42.86, 140.70]);
@@ -6625,24 +6633,29 @@ async function nisekoEdgeCheck() {
     });
     if (more[0] !== "winter") problems.push(`past the edge of the saved Skiing square, inside an area saved in another sport, the map shows "${more[0]}"`);
     if (more[1] !== "vector") problems.push(`with no copy on the phone yet, its own map stays on "${more[1]}", not the saved map`);
-    // This spot: from the saved heights within 2 s, and where none are saved it says so.
+    // This spot: from the saved heights, and where none are saved it says so. 0.3 s and 1 to 1.5 s here (without the fix it
+    // never comes); 4 s leaves room for the check's slower machine.
     hang = true;
     await page.evaluate(async () => {
       const cv = document.createElement("canvas"); cv.width = cv.height = 256;
       const c = cv.getContext("2d"); for (let x = 0; x < 256; x++) { c.fillStyle = `rgb(131,${x},0)`; c.fillRect(x, 0, 1, 256); }
-      const b = await new Promise((ok) => cv.toBlob(ok, "image/png")), n = 4096, tx = Math.floor(((140.70 + 180) / 360) * n), s = Math.sin((42.86 * Math.PI) / 180), ty = Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n);
-      for (let x = tx - 1; x <= tx + 1; x++) for (let y = ty - 1; y <= ty + 1; y++) await window.tfFiles.offline.put(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/${x}/${y}.png`, new Response(b, { headers: { "content-type": "image/png" } }));
+      const b = await new Promise((ok) => cv.toBlob(ok, "image/png")), saved = new Set(), n = 4096, tx = Math.floor(((140.70 + 180) / 360) * n), s = Math.sin((42.86 * Math.PI) / 180), ty = Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n);
+      for (let x = tx - 1; x <= tx + 1; x++) for (let y = ty - 1; y <= ty + 1; y++) saved.add(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/${x}/${y}.png`);
+      // (a stand-in for the saved files: WebKit's private window, as this test runs in, can't keep pictures in its database)
+      const F = window.tfFiles.offline, was = { match: F.match, has: F.has };
+      F.match = async (u, full) => (saved.has(String(u)) ? new Response(b, { headers: { "content-type": "image/png" } }) : was.match(u, full));
+      F.has = async (u) => saved.has(String(u)) || was.has(u);
     });
     for (const [ll, want, what] of [[[42.86, 140.70], /slope/, "in the saved square"], [[43.40, 141.30], /Couldn't read the terrain/, "away from it"]]) {
       await page.evaluate((c) => window.tfSkiSpot(c[0], c[1]), ll);
-      const ok = await page.waitForFunction((w) => { const e = document.getElementById("skSpotGround"); return e && new RegExp(w).test(e.textContent); }, want.source, { timeout: 2000 }).then(() => true, () => false);
-      if (!ok) problems.push(`This spot ${what} with no signal still says "${await page.evaluate(() => (document.getElementById("skSpotGround") || {}).textContent || "")}" after 2 s`);
+      const ok = await page.waitForFunction((w) => { const e = document.getElementById("skSpotGround"); return e && new RegExp(w).test(e.textContent); }, want.source, { timeout: 4000 }).then(() => true, () => false);
+      if (!ok) problems.push(`This spot ${what} with no signal still says "${await page.evaluate(() => (document.getElementById("skSpotGround") || {}).textContent || "")}" after 4 s`);
     }
     // A signal that hangs while the phone says it's connected (one bar, Wi-Fi with no internet): the saved heights too.
     await page.evaluate(() => { window.__off = false; });
     await page.evaluate(() => window.tfSkiSpot(42.862, 140.702));
-    const weak = await page.waitForFunction(() => { const e = document.getElementById("skSpotGround"); return e && /slope/.test(e.textContent); }, null, { timeout: 2000 }).then(() => true, () => false);
-    if (!weak) problems.push("This spot in the saved square still waits after 2 s when the signal hangs");
+    const weak = await page.waitForFunction(() => { const e = document.getElementById("skSpotGround"); return e && /slope/.test(e.textContent); }, null, { timeout: 4000 }).then(() => true, () => false);
+    if (!weak) problems.push("This spot in the saved square still waits after 4 s when the signal hangs");
   } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
   finally { await p.ctx.close().catch(() => {}); }
   const step = "Niseko with no signal: past the edge of the saved square the map stays, and This spot reads the saved heights";

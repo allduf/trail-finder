@@ -6083,14 +6083,22 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
   // Terrain heights: AWS Terrain Tiles (Terrarium colour code), 256 px, up to zoom 14 here.
   const DEM = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
   const demCache = new Map();
+  // With no signal: what the browser still holds of it. 0.25 s, and once one takes longer none are asked for half a minute.
+  let heldSlow = 0;
+  function heldTile(url) {
+    if (Date.now() - heldSlow < 30000) return Promise.reject(new Error("not saved"));
+    const ac = new AbortController(), t = setTimeout(() => { heldSlow = Date.now(); ac.abort(); }, 250);
+    return fetch(url, { cache: "force-cache", signal: ac.signal }).finally(() => clearTimeout(t));
+  }
+  window.addEventListener("online", () => { heldSlow = hungAt = 0; });
   function demTile(z, x, y) {
     const key = `${z}/${x}/${y}`;
     if (demCache.has(key)) { const p = demCache.get(key); demCache.delete(key); demCache.set(key, p); return p; }
-    // An area's saved heights first, straight from its files; with no signal then what the browser still holds, 0.4 s at
-    // most. Through the page's offline helper each one waited behind the map's own pictures (alex 2026-12-28: This spot
+    // An area's saved heights first, straight from its files; with no signal then what the browser still holds.
+    // Through the page's offline helper each one waited behind the map's own pictures (alex 2026-12-28: This spot
     // stayed on "Reading the terrain…").
     const off = !navigator.onLine, F = (off || localStorage.getItem("tf-offline-areas")) && window.tfFiles, url = DEM(z, x, y);
-    const p = (F ? F.offline.match(url, true).then((r) => r || fetch(url, off ? { cache: "force-cache", ...(window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(400) } : {}) } : {})) : fetch(url)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(createImageBitmap).then((bmp) => {
+    const p = (F ? F.offline.match(url, true).then((r) => r || (off ? heldTile(url) : fetch(url))) : fetch(url)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(createImageBitmap).then((bmp) => {
       const cv = document.createElement("canvas"); cv.width = cv.height = 256;
       const cx = cv.getContext("2d", { willReadFrequently: true });
       cx.drawImage(bmp, 0, 0, 256, 256);
@@ -6124,16 +6132,16 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       } catch (e) { if (up >= from + 3 || z - up <= 8) throw e; }
     }
   }
-  // This spot: a signal that hangs instead of failing (one bar, Wi-Fi with no internet) is given 1 s, then the coarser
-  // heights saved with an area, where there are some (and at once for the next half minute: a spot asks more than once).
+  // This spot: no signal is given 0.1 s, one that hangs instead of failing (one bar, Wi-Fi with no internet) 1 s, then the
+  // coarser heights saved with an area, where there are some (after 0.1 s for the next half minute: a spot asks more than once).
   let hungAt = 0;
   async function demSpot(z, x, y) {
     const net = dem(z, x, y), F = window.tfFiles;
-    if (!navigator.onLine || !F || !localStorage.getItem("tf-offline-areas")) return net;
+    if (!F || !localStorage.getItem("tf-offline-areas")) return net;
     let got = false;
     net.then(() => { got = true; }, () => {});
-    const late = new Promise((ok) => setTimeout(ok, Date.now() - hungAt < 30000 ? 100 : 1000)).then(async () => {
-      for (let up = 1; up <= 3; up++) if (await F.offline.has(DEM(z - up, x >> up, y >> up))) { if (!got && Date.now() - hungAt >= 30000) hungAt = Date.now(); return dem(z, x, y, up); }
+    const late = new Promise((ok) => setTimeout(ok, !navigator.onLine || Date.now() - hungAt < 30000 ? 100 : 1000)).then(async () => {
+      for (let up = 1; up <= 3; up++) if (await F.offline.has(DEM(z - up, x >> up, y >> up))) { if (!got && navigator.onLine && Date.now() - hungAt >= 30000) hungAt = Date.now(); return dem(z, x, y, up); }
       return net;
     });
     return Promise.race([net, late]);
