@@ -25,7 +25,7 @@ import os
 final class RealIPhoneTests: XCTestCase {
     private var problems: [String] = []
     private var rounds: [String: Int] = [:]
-    private var lines = false, why = false, warnings = 0
+    private var lines = false, why = false, sharp = false, warnings = 0
     private var shotFromViews = false   // the screenshot is a copy of the app's views, not the screen: "black" isn't trusted
     private lazy var out: URL = {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tf")
@@ -47,8 +47,8 @@ final class RealIPhoneTests: XCTestCase {
         }
         report(phone)
         for s in sports where !s.isEmpty { 
-            why = s.hasSuffix("-why"); lines = s.contains("-lines")
-            autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "").replacingOccurrences(of: "-why", with: "")) }
+            why = s.hasSuffix("-why"); lines = s.contains("-lines"); sharp = s.hasSuffix("-sharp")
+            autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "").replacingOccurrences(of: "-why", with: "").replacingOccurrences(of: "-sharp", with: "")) }
         }
         report(["kind": "done", "problems": problems])
         XCTAssertTrue(problems.isEmpty, "Problems: \(problems)")
@@ -146,7 +146,7 @@ final class RealIPhoneTests: XCTestCase {
             r["moves"] = num(js("window.__tf.moves"))
             r["memMB"] = footprintMB()
             r["freeMB"] = Double(os_proc_available_memory()) / 1048576
-            horizon(map, name, at: happo ? "lat:36.6975,lon:137.829" : "lat:50.0944,lon:-122.9055")
+            horizon(map, name, at: sharp ? "lat:49.683,lon:-123.145" : happo ? "lat:36.6975,lon:137.829" : "lat:50.0944,lon:-122.9055")
         } else {
             r["turning"] = "the native map's view wasn't found"
         } } }
@@ -304,6 +304,30 @@ final class RealIPhoneTests: XCTestCase {
             guard let cam = map.value(forKey: "camera") as? NSObject else { return }
             cam.setValue(p, forKey: "pitch")
             map.setValue(cam, forKey: "camera")
+        }
+        // "fish-sharp" (2026-12-28, alex: soft satellite photos near you in tilted 3D): the same views with today's detail
+        // settings and sharper ones, one after the other in one run: a picture, the frames, the memory and the pictures held.
+        if sharp {
+            let keys = ["tileLodZoomShift", "tileLodMinRadius", "tileLodScale"]
+            guard keys.allSatisfy({ map.responds(to: NSSelectorFromString("set" + $0.prefix(1).uppercased() + $0.dropFirst() + ":")) }) else {
+                problems.append("\(sport): the map engine has no detail settings"); return
+            }
+            let was = keys.map { map.value(forKey: $0) }
+            defer { for (k, v) in zip(keys, was) { map.setValue(v, forKey: k) } }
+            for (name, shift, radius, scale) in [("today", 0.0, 3.0, 1.5), ("radius 8", 0, 8, 1.5), ("half a zoom", 0.5, 5, 1.5), ("one zoom", 1, 8, 1.5), ("one zoom, far coarser", 1, 5, 2.2), ("today again", 0, 3, 1.5)] {
+                for (k, v) in zip(keys, [shift, radius, scale]) { map.setValue(v, forKey: k) }
+                for pitch in [60.0, 75.0] {
+                    slide("zoomLevel", to: 13.6, 0.5, {}); tilt(pitch)
+                    step("sharp: \(name), \(Int(pitch)) degrees, still") { look in rest(6, look) }
+                    shot("\(sport)-sharp-\(name.replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: ",", with: ""))-\(Int(pitch))")
+                    step("sharp: \(name), \(Int(pitch)) degrees, turned and zoomed") { look in
+                        let d = num("direction"); slide("direction", to: d + 360, 5, look)
+                        for z in [14.6, 13.6] { slide("zoomLevel", to: z, 1, look); rest(1.5, look) }
+                    }
+                }
+            }
+            tilt(60)
+            return
         }
         step("tipped to the horizon") { look in tilt(80); rest(5, look) }
         shot("\(sport)-horizon")   // the sky and the far ground
