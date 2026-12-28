@@ -1227,9 +1227,23 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // photos, and Winter an area here saved in Skiing (Skiing's 3D shows Winter for Satellite too, so it needs both).
   // index.html setBasemap shows the saved map instead of a style that can't, and that style comes back with the signal.
   const covers = (a) => { const gl = gl3d(), c = gl ? gl.getCenter() : map.getCenter(), has = (b) => c.lat >= b[0] && c.lat <= b[2] && c.lng >= b[1] && c.lng <= b[3]; return a.boxes ? a.boxes.some(has) : has(a.box); };
+  // How much of the screen an area fills, 0 to 1. The centre alone isn't enough (alex 2026-12-28, Niseko in airplane mode,
+  // "really slow"): moved just past the edge of the saved square, with most of it still on screen, the map swapped to the
+  // saved Map and back at each crossing, black, then empty, then half drawn for 12 s.
+  function onScreen(a) {
+    const b = (gl3d() || map).getBounds(), s = b.getSouth(), n = b.getNorth(), w = b.getWest(), e = b.getEast();
+    const part = (x) => Math.max(0, Math.min(n, x[2]) - Math.max(s, x[0])) * Math.max(0, Math.min(e, x[3]) - Math.max(w, x[1]));
+    const all = (n - s) * (e - w);
+    return all > 0 ? Math.min(1, (a.boxes || [a.box]).reduce((t, x) => t + part(x), 0) / all) : 0;
+  }
+  // The phone's own map is up (native-map.js): with no signal it keeps drawing what the phone has, the saved photos and
+  // the ground around them, so Winter stays on it wherever it's moved. Leaving Winter closes it for the page's flat map.
+  const phoneMap = () => { try { return !!(window.tfNativeSeen && window.tfNativeSeen()); } catch { return false; } };
   function styleOk(key) {
     if (navigator.onLine || !load().length) return true;
-    const here = load().filter(covers), photos = here.some((a) => a.back && sportOf(a) !== "ski"), ski = here.some((a) => sportOf(a) === "ski");
+    let here = load().filter(covers);
+    if (!here.length) here = load().filter((a) => onScreen(a) > 0);   // the centre is in none: those still on screen
+    const photos = here.some((a) => a.back && sportOf(a) !== "ski"), ski = here.some((a) => sportOf(a) === "ski");
     return /^sat/.test(key) ? photos && (sportNow() !== "ski" || ski) : key === "winter" ? ski : true;
   }
   window.tfOfflineStyleOk = styleOk;
@@ -1246,6 +1260,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     // On Winter with a Skiing area saved here: Winter stays, drawn from its saved photos (alex 2026-12-18, airplane mode
     // at Niseko: "It did not open in winter mode", while tapping Winter in Layers then worked).
     if (sel && sel.value === "winter" && styleOk("winter")) return;
+    // (Satellite in Hiking, Fishing and Hunting the same, once an area has the phone's own copy, "3D map too")
+    if (sel && !atStart && phoneMap() && (sel.value === "winter" || (/^sat/.test(sel.value) && load().some((a) => a.d3)))) return;
     if (sel && /^sat/.test(sel.value) && hasPhotos() && (sportNow() !== "ski" || load().some((a) => sportOf(a) === "ski"))) return;
     if (sel && sel.value !== "vector") { wasBase = sel.value; wasSport = atStart ? null : sportNow(); window.tfSetBasemap("vector", false); }
   }
@@ -1266,7 +1282,10 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   function styleBack() {
     const sel = document.getElementById("basemap");
     if (navigator.onLine || !sel || !window.tfSetBasemap) return;
-    if (sel.value === "winter" && !styleOk("winter")) { wasBase = "winter"; wasSport = sportNow(); handPick = false; window.tfSetBasemap("vector", false); return; }
+    if (sel.value === "winter" && !styleOk("winter")) {
+      if (phoneMap()) return;
+      wasBase = "winter"; wasSport = sportNow(); handPick = false; window.tfSetBasemap("vector", false); return;
+    }
     if (handPick || sel.value !== "vector") return;
     const k = wasBase && wasSport === sportNow() ? wasBase : window.tfSavedBase ? window.tfSavedBase() : null;
     if (!k || !/^(sat|winter$)/.test(k) || !styleOk(k)) return;
@@ -1299,7 +1318,8 @@ body.box-on .off-here-note, .mapwrap:has(.sun-bar:not([hidden])) .off-here-note 
     const has = (b) => lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3];
     const inside = load().some((a) => (a.boxes ? a.boxes.some(has) : has(a.box)));   // a route's corridor: its strips, not its whole rectangle
     note.textContent = load().length ? "No signal: this spot isn't in your saved offline maps." : "No signal: no areas saved in Offline maps yet.";
-    note.hidden = inside;
+    // The centre just past the edge, with saved ground still on a good part of the screen: nothing to say.
+    note.hidden = inside || load().reduce((t, a) => t + onScreen(a), 0) >= 0.25;
   }
   map.on("moveend", noteHere);
   window.addEventListener("tf:map3d", (e) => { const gl = e.detail || window.trailMap3d; if (gl && !gl.tfOffNote) { gl.tfOffNote = true; gl.on("moveend", noteHere); } setTimeout(noteHere, 0); });

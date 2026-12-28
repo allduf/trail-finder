@@ -6086,7 +6086,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
   function demTile(z, x, y) {
     const key = `${z}/${x}/${y}`;
     if (demCache.has(key)) { const p = demCache.get(key); demCache.delete(key); demCache.set(key, p); return p; }
-    const p = fetch(DEM(z, x, y)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(createImageBitmap).then((bmp) => {
+    // No signal: straight from the saved area's files, and none there is known at once. Through the page's offline helper
+    // each one waited behind the map's own pictures (alex 2026-12-28: This spot stayed on "Reading the terrain…").
+    const F = !navigator.onLine && window.tfFiles, url = DEM(z, x, y);
+    const p = (F ? F.offline.match(url, true).then((r) => { if (!r) throw new Error("not saved"); return r; }) : fetch(url)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(createImageBitmap).then((bmp) => {
       const cv = document.createElement("canvas"); cv.width = cv.height = 256;
       const cx = cv.getContext("2d", { willReadFrequently: true });
       cx.drawImage(bmp, 0, 0, 256, 256);

@@ -6552,6 +6552,72 @@ async function nisekoNoSignalCheck() {
   results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Past the edge of the saved square with no signal (alex 2026-12-28, Niseko in airplane mode, "really slow"): only the
+// centre of the screen was checked, so a small move swapped Winter for the saved Map and back, closing the phone's own map
+// each time: black, then empty, then half drawn for 12 s. And This spot stayed on "Reading the terrain…".
+async function nisekoEdgeCheck() {
+  const problems = [], p = await phone(PHONE), { page } = p;
+  try {
+    await p.ctx.addInitScript(() => { try {
+      window.__off = false;
+      Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => !window.__off });
+      localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "Niseko", sport: "ski", box: [42.80, 140.60, 42.92, 140.80], sources: [], bytes: 1e6, at: Date.now(), d3: true }]));
+      localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+      localStorage.setItem("tf:view3d", "false");
+    } catch {} });
+    // Heights that never answer: a saved copy must not wait for them.
+    let hang = false;
+    await page.route(/elevation-tiles-prod\/terrarium/, (r) => (hang ? undefined : r.abort()));
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfLeaflet && window.tfOfflineStyleOk && window.tfSkiSpot && window.tfFiles && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
+    await page.waitForFunction(() => document.getElementById("basemap").value === "winter", null, { timeout: 15_000 });
+    const view = async (ll, z = 12) => { await page.evaluate(([c, zz]) => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [c[1], c[0]], zoom: zz - 1, pitch: 0, bearing: 0 }); else window.tfLeaflet.setView(c, zz, { animate: false }); }, [ll, z]); await page.waitForTimeout(900); };
+    const now = () => page.evaluate(() => ({ base: document.getElementById("basemap").value, swaps: window.__swaps, note: !document.querySelector(".off-here-note").hidden }));
+    await view([42.86, 140.70]);
+    await page.evaluate(() => { window.__swaps = 0; addEventListener("tf:basemap", () => window.__swaps++); window.__off = true; dispatchEvent(new Event("offline")); });
+    await page.waitForTimeout(600);
+    // The centre 1 km past the south edge, in, and out again: the square fills most of the screen.
+    for (const ll of [[42.79, 140.70], [42.83, 140.70], [42.79, 140.70]]) await view(ll);
+    let r = await now();
+    if (r.base !== "winter" || r.swaps) problems.push(`just past the edge of the saved square the map shows "${r.base}" after ${r.swaps} change${r.swaps === 1 ? "" : "s"} of map`);
+    if (r.note) problems.push("the map says this spot isn't saved with the saved square across the screen");
+    // On the phone's own map Winter stays wherever it's moved, and when the signal goes with nothing saved in view.
+    await page.evaluate(() => { window.tfNativeSeen = () => window.tfLeaflet.getBounds(); });
+    await view([43.40, 141.30], 12);
+    await page.evaluate(() => dispatchEvent(new Event("offline")));
+    await page.waitForTimeout(600);
+    r = await now();
+    if (r.base !== "winter" || r.swaps) problems.push(`the phone's own map is left for "${r.base}" away from the saved square`);
+    if (!r.note) problems.push("nothing says the spot isn't saved, far from the saved square");
+    // Satellite (Hiking, Fishing, Hunting) the same: the phone's own map draws the saved ground itself.
+    const sat = await page.evaluate(async () => {
+      window.__off = false; dispatchEvent(new Event("online")); await window.tfSetBasemap("sat", false);
+      window.__off = true; dispatchEvent(new Event("offline")); await new Promise((ok) => setTimeout(ok, 600));
+      const v = document.getElementById("basemap").value;
+      window.__off = false; dispatchEvent(new Event("online")); await window.tfSetBasemap("winter", false); window.__off = true;
+      return v;
+    });
+    if (sat !== "sat") problems.push(`the phone's own map on Satellite is left for "${sat}" when the signal goes`);
+    await page.evaluate(() => { delete window.tfNativeSeen; });
+    // This spot: from the saved heights within 2 s, and where none are saved it says so.
+    hang = true;
+    await page.evaluate(async () => {
+      const cv = document.createElement("canvas"); cv.width = cv.height = 256;
+      const c = cv.getContext("2d"); for (let x = 0; x < 256; x++) { c.fillStyle = `rgb(131,${x},0)`; c.fillRect(x, 0, 1, 256); }
+      const b = await new Promise((ok) => cv.toBlob(ok, "image/png")), n = 4096, tx = Math.floor(((140.70 + 180) / 360) * n), s = Math.sin((42.86 * Math.PI) / 180), ty = Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n);
+      for (let x = tx - 1; x <= tx + 1; x++) for (let y = ty - 1; y <= ty + 1; y++) await window.tfFiles.offline.put(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/${x}/${y}.png`, new Response(b, { headers: { "content-type": "image/png" } }));
+    });
+    for (const [ll, want, what] of [[[42.86, 140.70], /slope/, "in the saved square"], [[43.40, 141.30], /Couldn't read the terrain/, "away from it"]]) {
+      await page.evaluate((c) => window.tfSkiSpot(c[0], c[1]), ll);
+      const ok = await page.waitForFunction((w) => { const e = document.getElementById("skSpotGround"); return e && new RegExp(w).test(e.textContent); }, want.source, { timeout: 2000 }).then(() => true, () => false);
+      if (!ok) problems.push(`This spot ${what} with no signal still says "${await page.evaluate(() => (document.getElementById("skSpotGround") || {}).textContent || "")}" after 2 s`);
+    }
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await p.ctx.close().catch(() => {}); }
+  const step = "Niseko with no signal: past the edge of the saved square the map stays, and This spot reads the saved heights";
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // No signal in Skiing (alex 2026-12-18, airplane mode at Niseko with a Skiing area saved there: "It did not open in winter
 // mode"). Opened cold with no signal, the map first stood elsewhere and Skiing's Winter fell back to the saved Map; once
 // over the saved Skiing area it must be Winter again (and stay Map over an area saved in another sport).
@@ -10054,6 +10120,7 @@ await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A rid
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await offlineWinterCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nisekoNoSignalCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await nisekoEdgeCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
