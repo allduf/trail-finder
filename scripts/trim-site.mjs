@@ -9,7 +9,8 @@
 //    break between the same ones (line breaks can matter in JavaScript), and read as the very same program. If anything
 //    differs, or a file can't be read, that file is kept as it was (and the run fails with --strict, as in the tests).
 // Each script then starts with our copyright line (NOTICE, alex 2026-12-28: protect the app from being copied), on the
-// first line of code so line numbers stay the same. The files at the root are all ours; the libraries are in vendor/.
+// first line of code so line numbers stay the same. The libraries are in vendor/; a file at the root with a part made
+// after someone else's code credits them in a one-line /*! ... */ comment, which is kept and follows our line.
 // Leaves out vendor/ (libraries, already small), data/ and anything below the root.
 //
 // Run: node scripts/trim-site.mjs <folder> [--strict]   (folder: the site to trim in place; there is no default)
@@ -98,7 +99,10 @@ for (const name of files) {
   const path = join(ROOT, name), src = await readFile(path, "utf8");
   let out = src;
   try {
-    if (name.endsWith(".js")) out = trimJs(src).replace(/^\uFEFF?/, (bom) => bom + NOTICE);
+    if (name.endsWith(".js")) {
+      const credits = (src.match(/\/\*! .*? \*\//g) || []).filter((c) => c !== NOTICE);
+      out = trimJs(src).replace(/^\uFEFF?/, (bom) => bom + NOTICE + credits.join(""));
+    }
     else out = src.replace(SCRIPT, (m, open, attrs, body, close) => {
       const type = (attrs.match(/(?:^|\s)type\s*=\s*["']?([^"'\s>]+)/i) || [])[1];
       if (type && !/^(module|text\/javascript|application\/javascript)$/i.test(type)) return m;   // JSON and the like: as is

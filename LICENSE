@@ -14,7 +14,8 @@ Parts of this repository and of the app belong to other people and stay under th
 no rights in them, and nothing here limits the rights those licences give you:
 
 - software libraries and fonts: vendor/SOURCES.md, vendor/licenses/ and the licence files next to the fonts, and the
-  packages the iPhone and Android apps are built with;
+  packages the iPhone and Android apps are built with; the sun and moon sums in hunting.js and fishing.js, after
+  SunCalc (vendor/licenses/suncalc.txt); and engine/, which changes MapLibre Native, under MapLibre's own licence;
 - OpenStreetMap data, and data files made from it: (c) OpenStreetMap contributors, Open Database License (ODbL) 1.0,
   https://www.openstreetmap.org/copyright;
 - data, forecasts, maps and photos from governments, Avalanche Canada, clubs, resorts and others: see credits.html;
