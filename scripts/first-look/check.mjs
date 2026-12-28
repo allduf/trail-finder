@@ -12,11 +12,12 @@
 
 export async function firstLookCheck(h) {
   const { phone, step, SITE, wait, SPORTS } = h;
-  async function open(sport, init, cut) {
-    const p = await phone(), { page } = p;
-    // A phone that never had the app: phone()'s own setting would count as used before, and no welcome would come.
-    await page.addInitScript(() => { try { if (!sessionStorage.getItem("firstLook")) { localStorage.clear(); sessionStorage.setItem("firstLook", "1"); } } catch {} });
-    if (init) await page.addInitScript(init);
+  async function open({ ctx, page }, sport, init, cut) {
+    // A phone that never had the app: phone()'s own setting would count as used before, and no welcome would come. Taken
+    // away on every load until the welcome is done, as phone-test.mjs's own new-phone steps do (once per tab was not
+    // enough in CI: the whole check stopped at its first welcome, 2026-12-28).
+    await ctx.addInitScript(() => { try { if (!localStorage.getItem("tf:welcomed")) localStorage.removeItem("tf:todayAuto"); } catch {} });
+    if (init) await ctx.addInitScript(init);
     if (cut) await page.route(cut, () => {});   // never answers
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
@@ -25,12 +26,12 @@ export async function firstLookCheck(h) {
     await page.locator(`dialog.welc [data-sport=${sport}]`).click({ timeout: 4000 });
     await page.locator("dialog.welc [data-cont]").click({ timeout: 4000 });
     await page.locator("dialog.welc [data-loc]").click({ timeout: 4000 });
-    return p;
   }
+  // The welcome is part of the step: a welcome that fails says so, with a picture, and the other sports still run.
   const run = async (sport, init, name, fn, cut) => {
     if (!SPORTS.includes(sport)) return;
-    const p = await open(sport, init, cut);
-    try { await step(p, sport, name, () => fn(p.page)); } finally { await p.ctx.close().catch(() => {}); }
+    const p = await phone();
+    try { await step(p, sport, name, async () => { await open(p, sport, init, cut); return fn(p.page); }); } finally { await p.ctx.close().catch(() => {}); }
   };
   const card = (page) => page.waitForSelector("#fwCard:not([hidden])", { timeout: 20_000 });
   // How much of an element shows between the top of the screen and the tabs, in px.

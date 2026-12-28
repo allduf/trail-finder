@@ -12270,4 +12270,6 @@ const md = [PART === "computer" ? `## 🖥 Computer test (${engine}, 1440×900)`
   `Screenshots of every step: the **${PART === "computer" ? "computer" : "phone"}-test-screenshots** download at the bottom of this run's page.`].join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md + "\n");
 console.log(`\n${bad.length ? `${bad.length} problem(s)` : "All passed"} in ${results.length} steps.`);
+// Each by name: a check that stops before its first step printed nothing above, only counted (PR 1540, 2026-12-28).
+for (const r of bad) console.log(`  ✗ ${NAMES[r.sport] || r.sport}: ${r.step}: ${r.note}`);
 process.exit(bad.length ? 1 : 0);
