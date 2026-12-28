@@ -32,8 +32,9 @@ description: Use when making any user-facing change to the Trail Finder app and 
 11. Run `node scripts/wording-check.mjs` and `node scripts/stamp.mjs --check`. Take before and after screenshots
     (`phone-screenshots`).
 12. Open the pull request. The required checks are "phone" and "computer". It merges on its own once ready and checks pass, one
-    auto-merge at a time, after an independent code review (`/code-review`) with its findings fixed; tell alex
-    after it goes live. Pull before pushing (the "Fix PR conflicts" workflow merges
+    auto-merge at a time, after an independent code review (`/code-review`) with its findings fixed. A change that
+    touches `supabase/`, accounts or sign-in, live location, or anything else that reads or saves people's data also
+    gets `/security-review`, with its findings fixed (alex 2026-12-28). Tell alex after it goes live. Pull before pushing (the "Fix PR conflicts" workflow merges
     main into open pull requests). Pull requests that only touch `data/`, `supabase/` or `.md` skip "phone": run
     "Phone test" on the branch (`ios-app/` ones run it since 2026-11-21). Changes under `ios-app/` or `android-app/`: tell alex before opening the
     pull request, start the iPhone and Android builds together after merging, and tell alex both build numbers. Those
