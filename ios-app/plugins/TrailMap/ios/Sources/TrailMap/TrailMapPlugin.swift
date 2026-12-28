@@ -1183,14 +1183,14 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // at least a share (flatIn) of all the pictures asked for has come or failed. In Winter the green summer photo ("esri", "far")
     // doesn't cover: only the far-view winter photo does, or, where there is none (past our borders), the summer photo once nearly
     // every winter photo asked for has come (one see-through for "none here" counts, a failed one doesn't).
-    private var askedAt: CFTimeInterval = 0   // when the first of them was asked for
+    private var askedAt: CFTimeInterval = 0, cameAt: CFTimeInterval = 0   // when the first of them was asked for, and the last one came
     private var asked: Set<String> = [], arrived: Set<String> = [], failed: Set<String> = []   // "source/z/x/y"
     private func count(_ source: String, _ z: Int, _ x: Int, _ y: Int, _ op: MLNTileOperation) {
         if onReady == nil { return }   // shown already
         let k = "\(source)/\(z)/\(x)/\(y)"
         switch op {
         case .requestedFromCache, .requestedFromNetwork: if asked.isEmpty { askedAt = CACurrentMediaTime() }; asked.insert(k)
-        case .endParse: arrived.insert(k); failed.remove(k)
+        case .endParse: arrived.insert(k); failed.remove(k); cameAt = CACurrentMediaTime()
         case .error: failed.insert(k)
         case .cancelled: if !arrived.contains(k) { asked.remove(k); failed.remove(k) }
         default: break
@@ -1202,19 +1202,31 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         guard b.width > 0, b.height > 0 else { return false }
         for i in 0..<5 {
             for j in 0..<7 {
-                let c = map.convert(CGPoint(x: b.minX + b.width * (CGFloat(i) + 0.05) / 4.1, y: b.minY + b.height * (CGFloat(j) + 0.05) / 6.1), toCoordinateFrom: map)
-                let u = (c.longitude + 180) / 360, s = sin(c.latitude * .pi / 180), v = 0.5 - log((1 + s) / (1 - s)) / (4 * .pi)
-                let hit = (0...22).contains { z in
-                    let n = Double(1 << z), x = Int(floor((u - floor(u)) * n)), y = Int(floor(v * n))
-                    return sources.contains { arrived.contains("\($0)/\(z)/\(x)/\(y)") }
-                }
-                if !hit { return false }
+                let p = CGPoint(x: b.minX + b.width * (CGFloat(i) + 0.05) / 4.1, y: b.minY + b.height * (CGFloat(j) + 0.05) / 6.1)
+                if !came(at: p, sources) { return false }
             }
         }
         return true
     }
+    // Has a picture of one of these sources come at this point of the screen, at any zoom?
+    private func came(at p: CGPoint, _ sources: [String]) -> Bool {
+        let c = map.convert(p, toCoordinateFrom: map)
+        let u = (c.longitude + 180) / 360, s = sin(c.latitude * .pi / 180), v = 0.5 - log((1 + s) / (1 - s)) / (4 * .pi)
+        return (0...22).contains { z in
+            let n = Double(1 << z), x = Int(floor((u - floor(u)) * n)), y = Int(floor(v * n))
+            return sources.contains { arrived.contains("\($0)/\(z)/\(x)/\(y)") }
+        }
+    }
     func flatIn() -> Bool {
         guard framesDrawn > 0, styleReady, !(waitWinter && base == "winter"), !noPhoto, !asked.isEmpty else { return false }
+        // No signal: only what the phone has saved comes, and MapLibre keeps every other picture waiting for a signal, with no
+        // "failed" news. So "the whole screen" or "fully drawn" never came, and the page gave up after 15 s (the "Tough conditions"
+        // check, 2026-12-28, on Android: 40 saved pictures in, four tries, never shown). Shown once the saved ones are in: one at
+        // the middle of the screen, and no new one for 0.4 s.
+        if (NetworkKind.now()["online"] as? Bool) == false {
+            let saved: [String] = base == "winter" ? ["wide", "widejp", "winter"] : base == "sat" ? ["back"] : ["names", base]
+            return !arrived.isEmpty && CACurrentMediaTime() - cameAt >= 0.4 && came(at: CGPoint(x: map.bounds.midX, y: map.bounds.midY), saved)
+        }
         let share = CACurrentMediaTime() - askedAt < 0.6 ? 0.9 : 0.5   // of the pictures asked for
         let done = asked.filter { arrived.contains($0) || failed.contains($0) }.count
         if Double(done) < share * Double(asked.count) { return false }

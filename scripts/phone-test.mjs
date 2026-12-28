@@ -6102,6 +6102,9 @@ async function groundSoonCheck() {
   if (!(wait[0] <= 0.6) || !(wait[1] <= 0.6)) problems.push(`the map opening from above holds out for nearly all of its pictures for ${wait.join(" s (iPhone) and ")} s (Android): 0.6 s at most`);
   const enter = ((await readFile(join(root, "native-map.js"), "utf8")).match(/function enterUnder\(\)[\s\S]*?function b3Label/) || [""])[0];
   if (!/setTimeout\(sendGrid,\s*\d\d\)/.test(enter) || !/tfUnderAt\s*=/.test(enter) || /sendGrid\(\)/.test(enter)) problems.push("the page looks over the whole screen again before the phone's map shows, or never, or no longer says when it covers the page's own (native-map.js enterUnder)");
+  // "Tough conditions" on Android, 2026-12-28: with no signal MapLibre never says "failed", so 3D waited 15 s and stayed shut.
+  if (!/func flatIn\(\)[\s\S]{0,900}?NetworkKind\.now\(\)\["online"\] as\? Bool\) == false[\s\S]{0,300}?- cameAt >= 0\.4/.test(ip)) problems.push("iPhone: with no signal 3D waits for pictures that can't come (TrailMapPlugin.swift flatIn)");
+  if (!/boolean flatIn\(\)[\s\S]{0,900}?!NetworkKind\.now\(activity\)\.optBoolean\("online", true\)[\s\S]{0,200}?- cameAt >= 400/.test(as)) problems.push("Android: with no signal 3D waits for pictures that can't come (TrailMapScreen.java flatIn)");
   // The two-finger measure's height difference (alex 2026-12-25): held fingers tremble and ask again every 0.2 s, so an answer
   // that takes longer than that must still show, not only the very last question's.
   for (const [os, f, late] of [["iPhone", await at(I, "NativeFingers.swift"), /n >= wanted/], ["Android", await at(A, "NativeFingers.java"), /"n", -1\) >= wanted/]])

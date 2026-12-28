@@ -472,11 +472,11 @@ final class TrailMapScreen extends FrameLayout {
     // "far") doesn't cover: only the far-view winter photo does, or, where there is none (Japan), the summer photo once
     // nearly every winter photo asked for has come (one see-through for "none here" counts, a failed one doesn't).
     private final java.util.Set<String> asked = new java.util.HashSet<>(), came = new java.util.HashSet<>(), failed = new java.util.HashSet<>();   // "source/z/x/y"
-    private long askedAt = 0;   // when the first of them was asked for
+    private long askedAt = 0, cameAt = 0;   // when the first of them was asked for, and the last one came
     private void count(String k, TileOperation op) {
         if (onReady == null) return;   // shown already
         if (op == TileOperation.RequestedFromCache || op == TileOperation.RequestedFromNetwork) { if (asked.isEmpty()) askedAt = android.os.SystemClock.elapsedRealtime(); asked.add(k); }
-        else if (op == TileOperation.EndParse) { came.add(k); failed.remove(k); }
+        else if (op == TileOperation.EndParse) { came.add(k); failed.remove(k); cameAt = android.os.SystemClock.elapsedRealtime(); }
         else if (op == TileOperation.Error) failed.add(k);
         else if (op == TileOperation.Cancelled && !came.contains(k)) { asked.remove(k); failed.remove(k); }
     }
@@ -485,20 +485,30 @@ final class TrailMapScreen extends FrameLayout {
         float w = mapView.getWidth(), h = mapView.getHeight();
         if (w <= 0 || h <= 0) return false;
         for (int i = 0; i < 5; i++) for (int j = 0; j < 7; j++) {
-            LatLng c = map.getProjection().fromScreenLocation(new PointF(w * (i + 0.05f) / 4.1f, h * (j + 0.05f) / 6.1f));
-            double u = (c.getLongitude() + 180) / 360, s = Math.sin(Math.toRadians(c.getLatitude())), v = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
-            boolean hit = false;
-            for (int z = 0; z <= 22 && !hit; z++) {
-                double n = 1 << z;
-                String at = "/" + z + "/" + (int) Math.floor((u - Math.floor(u)) * n) + "/" + (int) Math.floor(v * n);
-                for (String k : sources) if (came.contains(k + at)) { hit = true; break; }
-            }
-            if (!hit) return false;
+            if (!cameAt(w * (i + 0.05f) / 4.1f, h * (j + 0.05f) / 6.1f, sources)) return false;
         }
         return true;
     }
+    // Has a picture of one of these sources come at this point of the screen, at any zoom?
+    private boolean cameAt(float px, float py, String... sources) {
+        LatLng c = map.getProjection().fromScreenLocation(new PointF(px, py));
+        double u = (c.getLongitude() + 180) / 360, s = Math.sin(Math.toRadians(c.getLatitude())), v = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
+        for (int z = 0; z <= 22; z++) {
+            double n = 1 << z;
+            String at = "/" + z + "/" + (int) Math.floor((u - Math.floor(u)) * n) + "/" + (int) Math.floor(v * n);
+            for (String k : sources) if (came.contains(k + at)) return true;
+        }
+        return false;
+    }
     boolean flatIn() {
         if (map == null || framesDrawn <= 0 || !styleOk() || noPhoto() || asked.isEmpty()) return false;
+        // No signal: only what the phone has saved comes, and MapLibre keeps every other picture waiting for a signal, with no
+        // "failed" news. So "the whole screen" or "fully drawn" never came, and the page gave up after 15 s (the "Tough conditions"
+        // check, 2026-12-28: 40 saved pictures in, four tries, never shown). Shown once the saved ones are in: one at the middle of
+        // the screen, and no new one for 0.4 s.
+        if (!NetworkKind.now(activity).optBoolean("online", true))
+            return !came.isEmpty() && android.os.SystemClock.elapsedRealtime() - cameAt >= 400 && cameAt(mapView.getWidth() / 2f, mapView.getHeight() / 2f,
+                "winter".equals(base) ? new String[] { "wide", "widejp", "winter" } : "sat".equals(base) ? new String[] { "back" } : new String[] { "names", base });
         int done = 0, snow = 0, snowIn = 0;
         boolean wideToCome = false, pictures = false;
         for (String k : asked) {
