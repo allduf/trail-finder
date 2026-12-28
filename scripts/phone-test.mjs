@@ -3023,6 +3023,9 @@ async function sportRun(sport, dev) {
       if (browserBox) throw new Error("Save opened the browser's own box");
       if (!box || box.h !== "Name this route" || !box.v) throw new Error("Save didn't ask for the route's name in the app's own box: " + JSON.stringify(box));
       await page.evaluate(() => document.querySelector("dialog.mt-box [data-no]").click());
+      // (the browser says a box is closed a moment later, not in the same step: read at once, it was still there on a slow
+      // machine, 2026-12-28)
+      await page.waitForFunction(() => !document.querySelector("dialog.mt-box"), null, { timeout: 2000 }).catch(() => {});
       if (await page.evaluate(() => !!document.querySelector("dialog.mt-box") || JSON.parse(localStorage.getItem("tf:motoRoutes") || "[]").length)) throw new Error("Cancel on the name box left the box open or saved the route");
       // 2-second rule: a long file (30,000 points, about 2.5 MB) opens on Plan a route in under 2 s, timed in the page.
       const big = `<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Long file</name><trkseg>${Array.from({ length: 30000 }, (_, i) => `<trkpt lat="${(50.3 + i * 0.00012).toFixed(6)}" lon="${(-122.8 + Math.sin(i / 300) * 0.05).toFixed(6)}"><ele>500</ele><time>2026-06-01T10:00:00Z</time></trkpt>`).join("")}</trkseg></trk></gpx>`;
