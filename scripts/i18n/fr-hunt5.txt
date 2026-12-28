@@ -1,0 +1,22 @@
+Settlement land ||| Terre visée par un règlement
+Nature preserve (conservation group) ||| Réserve naturelle (organisme de conservation)
+Land owned under a land claim agreement: hunting here can need the owner's permission. ||| Terre détenue en vertu d'une entente sur une revendication territoriale : la chasse peut y exiger la permission du propriétaire.
+Land held by a conservation group, such as a land trust: the group decides whether hunting is allowed on it. Ask it before you hunt here. ||| Terre détenue par un organisme de conservation, comme une fiducie foncière : l'organisme décide si la chasse y est permise. Demandez-lui avant de chasser ici.
+Yukon First Nation settlement land: licensed hunters need the First Nation's written permission to hunt on Category A land, and to hunt wood bison or elk on Category B land. The map can't tell the two categories apart: ask the First Nation's lands office. ||| Terre visée par le règlement d'une Première Nation du Yukon : les chasseurs titulaires d'un permis doivent avoir la permission écrite de la Première Nation pour chasser sur les terres de catégorie A, et pour chasser le bison des bois ou le wapiti sur celles de catégorie B. La carte ne distingue pas les deux catégories : demandez au bureau des terres de la Première Nation.
+Private land under a land claim agreement: people who aren't beneficiaries of the agreement need permission from its land organisation to hunt here. ||| Terre privée en vertu d'une entente sur une revendication territoriale : les personnes qui ne sont pas bénéficiaires de l'entente doivent avoir la permission de son organisme foncier pour chasser ici.
+Hunting isn't permitted in Nova Scotia's nature reserves (Special Places Protection Act). ||| La chasse n'est pas permise dans les réserves naturelles de la Nouvelle-Écosse (Special Places Protection Act).
+Yukon hunting regulations ||| Règlements de chasse du Yukon
+Territorial park ||| Parc territorial
+Regional park (Quebec) ||| Parc régional (Québec)
+Nature reserve ||| Réserve naturelle
+Recreation site ||| Site récréatif
+Historic park ||| Parc historique
+Natural environment park ||| Parc en milieu naturel
+Recreation park ||| Parc récréatif
+Wildlife park ||| Parc faunique
+Tap two opposite corners of the area to save ||| Touchez deux coins opposés du secteur à enregistrer
+Now tap the opposite corner ||| Touchez maintenant le coin opposé
+Hunting: a spot on Yukon or Northwest Territories settlement land, a land trust's nature preserve, a territorial or regional park and a bird sanctuary now carry their own name and rule; a season list from last year says next season's dates aren't out yet; and in the app's 3D map, the offline "Draw a square" works with two taps. ||| Chasse : un point sur une terre visée par un règlement au Yukon ou aux Territoires du Nord-Ouest, dans la réserve naturelle d'une fiducie foncière, dans un parc territorial ou régional ou dans un refuge d'oiseaux porte maintenant son propre nom et sa propre règle; une liste de saisons de l'an dernier dit que les dates de la prochaine saison ne sont pas encore sorties; et dans la carte 3D de l'appli, « Tracer un carré » hors ligne fonctionne en deux touchers.
+NWT hunting regulations ||| Règlements de chasse des Territoires du Nord-Ouest
+Ask first: Settlement land ||| Demandez d'abord : Terre visée par un règlement
+Ask first: Nature preserve (conservation group) ||| Demandez d'abord : Réserve naturelle (organisme de conservation)
