@@ -187,6 +187,7 @@ final class OfflinePacks {
                 List<String> parts = new ArrayList<>();
                 parts.add("main");
                 if (a.ski) for (int z = 6; z <= 10; z++) parts.add("r" + z);
+                if (inJapan(a)) parts.add("wide");
                 if (a.photos && WinterTiles.shared.backup() != null) parts.add("back");   // once the site lists our photos
                 List<String> missing = new ArrayList<>();
                 Set<String> h = have.containsKey(a.id) ? have.get(a.id) : new HashSet<>();
@@ -303,6 +304,12 @@ final class OfflinePacks {
         return false;
     }
 
+    // A Skiing area in Japan also keeps the far-view winter photos (part "wide", under 1 MB), as on the iPhone (NativeOffline.swift).
+    private static boolean inJapan(Area a) {
+        if (a.ski) for (double[] b : a.boxes) if (WinterTiles.inJapan(b[1])) return true;
+        return false;
+    }
+
     // What one part saves. main: the map, the heights and (Skiing) the Winter photos over the area; rN: Skiing's
     // Winter photos at zoom N one tile wider all around (the blurry photo just past the square, as on the web).
     private static JSONObject style(JSONObject c) {
@@ -326,12 +333,15 @@ final class OfflinePacks {
                 WinterTiles.Backup b = WinterTiles.shared.backup();
                 if (b == null) return null;
                 sources.put("back", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", b.minZ, "maxzoom", b.maxZ, "tiles", BaseStyles.a("https://" + WinterTiles.HOST + "/back/{z}/{x}/{y}")));
+            } else if ("wide".equals(part)) {
+                sources.put("wide", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 3, "maxzoom", 10, "tiles", BaseStyles.a("https://" + WinterTiles.HOST + "/wide/{z}/{x}/{y}")));
             } else if (ski) sources.put("winter", winter);
             else return null;
         } catch (Exception e) { return null; }
         JSONArray layers = BaseStyles.a(BaseStyles.o("id", "bg", "type", "background"));
         if (sources.has("ofm")) layers.put(BaseStyles.o("id", "water", "type", "fill", "source", "ofm", "source-layer", "water"));
         if (sources.has("dem")) layers.put(BaseStyles.o("id", "shade", "type", "hillshade", "source", "dem"));
+        if (sources.has("wide")) layers.put(BaseStyles.o("id", "wide", "type", "raster", "source", "wide"));
         if (sources.has("winter")) layers.put(BaseStyles.o("id", "winter", "type", "raster", "source", "winter"));
         if (sources.has("sharp")) layers.put(BaseStyles.o("id", "sharp", "type", "raster", "source", "sharp"));
         if (sources.has("back")) layers.put(BaseStyles.o("id", "back", "type", "raster", "source", "back"));
@@ -356,11 +366,13 @@ final class OfflinePacks {
             if ("back".equals(part)) return b == null ? null : new OfflineGeometryRegionDefinition(url, MultiPolygon.fromLngLats(polys), Math.max(0, b.minZ - 1), Math.max(0, b.maxZ - 1), ratio);
             return new OfflineGeometryRegionDefinition(url, MultiPolygon.fromLngLats(polys), 0, 14, ratio);
         }
-        int z;
-        try { z = Integer.parseInt(part.substring(1)); } catch (Exception e) { return null; }
-        if (z < 6 || z > 10) return null;
         double s = 90, w = 180, n = -90, e = -180;
         for (double[] b : a.boxes) { s = Math.min(s, b[0]); w = Math.min(w, b[1]); n = Math.max(n, b[2]); e = Math.max(e, b[3]); }
+        // About 60 km more on every side: the ground out to the horizon.
+        if ("wide".equals(part)) return new OfflineTilePyramidRegionDefinition(url, LatLngBounds.from(n + 0.5, e + 0.7, s - 0.5, w - 0.7), 2, 9, ratio);
+        int z;
+        try { z = Integer.parseInt(part.substring(1)); } catch (Exception ex) { return null; }
+        if (z < 6 || z > 10) return null;
         double zz = 1 << z;
         // One tile more on every side, a hair inside its edges so the next tile out isn't counted.
         double x0 = tx(w, zz) - 1, x1 = tx(e, zz) + 1, y0 = ty(n, zz) - 1, y1 = ty(s, zz) + 1, eps = 1e-6;

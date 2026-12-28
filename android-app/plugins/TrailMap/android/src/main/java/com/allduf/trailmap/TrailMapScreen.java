@@ -457,14 +457,14 @@ final class TrailMapScreen extends FrameLayout {
         map.setStyle(b, this::styleLoaded);
     }
 
-    private static final java.util.Set<String> PHOTO_SOURCES = new java.util.HashSet<>(Arrays.asList("esri", "wide", "winter", "sharp", "sharpjp", "sat", "osm", "topo", "sumhi", "back"));
+    private static final java.util.Set<String> PHOTO_SOURCES = new java.util.HashSet<>(Arrays.asList("esri", "wide", "widejp", "winter", "sharp", "sharpjp", "sat", "osm", "topo", "sumhi", "back"));
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Map<String, Boolean> photos = new java.util.HashMap<>();
     private boolean noPhoto() { return photos.containsValue(false) && !photos.containsValue(true); }
     // Enough ground in to show 3D (TrailMapPlugin.open): one far-out picture, which covers the view, or four of the closer
     // ones. Only pictures with no see-through parts count; the drawn Map and Topo ("names") only when they are the style.
     private static final Map<String, Integer> GROUND_PARTS = new java.util.HashMap<>();
-    static { GROUND_PARTS.put("far", 4); GROUND_PARTS.put("names", 4); for (String k : new String[] { "wide", "esri", "sat", "osm", "topo" }) GROUND_PARTS.put(k, 1); }
+    static { GROUND_PARTS.put("far", 4); GROUND_PARTS.put("names", 4); for (String k : new String[] { "wide", "widejp", "esri", "sat", "osm", "topo" }) GROUND_PARTS.put(k, 1); }
     private int ground = 0;
     boolean groundIn() { return ground >= 4 && framesDrawn > 0 && styleOk(); }   // (not Satellite standing in for Winter)
     // The one map seen from above (TrailMapPlugin.open) shows once pictures with no see-through parts cover the whole screen,
@@ -503,7 +503,7 @@ final class TrailMapScreen extends FrameLayout {
         boolean wideToCome = false, pictures = false;
         for (String k : asked) {
             if (came.contains(k) || failed.contains(k)) done++;
-            else if (k.startsWith("wide/")) wideToCome = true;
+            else if (k.startsWith("wide")) wideToCome = true;
             if (k.startsWith(base + "/")) pictures = true;
             if (k.startsWith("winter/") || k.startsWith("sharp")) { snow++; if (came.contains(k)) snowIn++; }
         }
@@ -513,7 +513,7 @@ final class TrailMapScreen extends FrameLayout {
         // The drawn Map and Topo; or their pictures, when those are asked for (nothing much shows under them).
         if (!"winter".equals(base)) return covered(pictures ? base : "names");
         // The summer photo is needed too: past the border a far-view square with no photo comes see-through.
-        return covered("far", "esri") && (covered("wide") || (!wideToCome && snowIn >= 0.95 * snow));
+        return covered("far", "esri") && (covered("wide", "widejp") || (!wideToCome && snowIn >= 0.95 * snow));
     }
     private int photoRetries = 0;
     private boolean photoRetrying = false;

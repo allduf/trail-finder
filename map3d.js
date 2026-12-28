@@ -2410,12 +2410,15 @@
   // Sentinel-2 photos over all of Canada south of 70 N (scripts/winter-photos/wide.py, zooms 3-10, about 80 m a pixel
   // at 55 N), on three Cloudflare Pages sites split by zoom-7 tile (zooms under 7 and wide.json, the list of zoom-7
   // tiles, on -0). Zooms 11-13 enlarge zoom 10; closer than that, outside the ski squares, today's snow shows as before.
-  const WIDE_BOUNDS = [-141.1, 41.6, -52, 70], WIDE_TOP = 13;
-  const wideSite = (z, x, y) => `https://trailfinder-wide-${z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3}.pages.dev/trail-finder-wide/`;
+  // Japan's too since 2026-12-28 (alex's Niseko recording: green summer photos for 3 s after a search, and one square that
+  // stayed green): zoom-7 tiles WIDE_JP (the list of data/winter-wide-japan.json), on the R2 photo site.
+  const WIDE_BOUNDS = [-141.1, 24, 146.5, 70], WIDE_TOP = 13;
+  const WIDE_JP = [[110,50],[110,51],[110,52],[111,50],[111,51],[112,49],[112,50],[112,51],[113,46],[113,47],[113,48],[113,49],[113,50],[113,51],[114,45],[114,46],[114,47],[114,48],[114,49],[114,50],[115,46],[115,47]];
+  const wideSite = (z, x, y) => (z > 0 && (x + 0.5) / 2 ** z > 280 / 360 ? "https://photos.trailfinderapp.ca/trail-finder-wide/" : `https://trailfinder-wide-${z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3}.pages.dev/trail-finder-wide/`);
   let wideList = null;
   const loadWide = () => wideList || (wideList = fetch(wideSite(0, 0, 0) + "wide.json").then((r) => r.json()).then((a) => {
     const s = new Set();
-    for (const [x, y] of a) for (let z = 3; z <= 7; z++) s.add(`${z}/${x >> (7 - z)}/${y >> (7 - z)}`);
+    for (const [x, y] of a.concat(WIDE_JP)) for (let z = 3; z <= 7; z++) s.add(`${z}/${x >> (7 - z)}/${y >> (7 - z)}`);
     return s;
   }).catch(() => { setTimeout(() => { wideList = null; }, 60000); return new Set(); }));   // asked again a minute later
   const hasWide = (s, z, x, y) => z >= 3 && z <= WIDE_TOP && s.has(z <= 7 ? `${z}/${x}/${y}` : `7/${x >> (z - 7)}/${y >> (z - 7)}`);

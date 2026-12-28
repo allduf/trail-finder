@@ -6095,8 +6095,8 @@ async function groundSoonCheck() {
   if (!/photos\.clear\(\);[^\n]*\n\s*countAgain\(\);/.test(as) || !/groundIn\(\) \{[^\n]*styleOk\(\)/.test(as)) problems.push("Android: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
   // alex's recording 2026-12-23 (build 441): the one map had its ground in after about a second, and stayed hidden 7.7 s for
   // one last picture from a slow network. It shows once its ground covers the view, and in Winter never over summer photos.
-  if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/if covered\(by: \["wide"\]\)/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
-  if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/covered\("wide"\)/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
+  if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/if covered\(by: \["wide", "widejp"\]\)/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
+  if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/covered\("wide", "widejp"\)/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
   // alex's iPhone 2026-12-25 (build 457): first picture in at 0.7 s, the map shown at 2.8 s, waiting 2 s for nearly all of them.
   const wait = [+(ip.match(/CACurrentMediaTime\(\) - askedAt < ([\d.]+) \? 0\.9 : 0\.5/) || [])[1], +(as.match(/elapsedRealtime\(\) - askedAt < (\d+) \? 0\.9 : 0\.5/) || [])[1] / 1000];
   if (!(wait[0] <= 0.6) || !(wait[1] <= 0.6)) problems.push(`the map opening from above holds out for nearly all of its pictures for ${wait.join(" s (iPhone) and ")} s (Android): 0.6 s at most`);
@@ -6115,6 +6115,15 @@ async function groundSoonCheck() {
   far("iPhone Winter", iw, iw, /\+ \["esri", "wide"/); far("Android Winter", aw, aw, /\{ "esri", "wide"/);
   far("iPhone Satellite", ib, ib, /"id": "sat"/); far("Android Satellite", ab, ab, /"id", "sat"/);
   for (const [n, t] of [["iPhone", io], ["Android", ao]]) if (!/"base", "far", "esri"/.test(t)) problems.push(`${n}: with no signal the far-out photos are still asked for (NativeOffline)`);
+  // alex's Niseko recording, 2026-12-28: after a search from Whistler, green summer photos for 3 s and one square green for good
+  // (Canada had far-view winter photos, Japan none), and grey far ground in 3D with no signal. Every map has Japan's now.
+  const web = await readFile(join(root, "map3d.js"), "utf8"), jp = JSON.stringify(JSON.parse(await readFile(join(root, "data/winter-wide-japan.json"), "utf8")));
+  if (JSON.stringify(JSON.parse((web.match(/WIDE_JP = (\[\[[\d,[\]\s]*\]\])/) || [0, "[]"])[1])) !== jp || !/WIDE_BOUNDS = \[-141\.1, ?24, ?146\.5, ?70\]/.test(web)) problems.push("website: Japan's far-view winter photos aren't on the Winter map (map3d.js WIDE_JP, data/winter-wide-japan.json)");
+  for (const [n, w, screen, off] of [["iPhone", iw, ip, io], ["Android", aw, as, await at(A, "OfflinePacks.java")]]) {
+    if (!/"esri", "wide", "widejp", "winter"/.test(w) || !/"widejp"[:,][^\n]*(?:japan|122\.8)/.test(w) || !/photos\.trailfinderapp\.ca\/trail-finder-wide\//.test(w)) problems.push(`${n}: Japan's far-view winter photos aren't on the Winter map (WinterTiles)`);
+    if ((screen.match(/"widejp"/g) || []).length < 3) problems.push(`${n}: Japan's far-view winter photos don't count as ground`);
+    if (!/inJapan\(a\)[^\n]*"wide"/.test(off) || !/part == "wide" \{|"wide"\.equals\(part\)/.test(off)) problems.push(`${n}: a Skiing area saved in Japan leaves out the far-view winter photos`);
+  }
   results.push({ sport: "app", step: "Native 3D never opens on blank ground", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: native 3D never opens on blank ground${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }

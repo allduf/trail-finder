@@ -154,10 +154,13 @@ final class WinterTiles: NSObject {
         // holes 8-10 s after a jump). Japan only here: in Canada "wide" already does this.
         // "sharpjp": Japan's sharpened photos, at a made-up address with their revision in it. MapLibre files a photo without its
         // ?r=, so photos seen before a rebuild stayed up to 30 days (alex 2026-12-22, Niseko: a summer patch in the winter photos).
+        // "widejp": last winter's far-view photos of Japan, as "wide" is Canada's (a source has one box): after a search from
+        // Whistler Niseko was green summer photos for 3 s, and one square stayed green (alex's recording, 2026-12-28).
         let sources: [String: Any] = [
             "far": ["type": "raster", "tileSize": 256, "maxzoom": 9, "bounds": japan, "tiles": [esri]],
             "esri": ["type": "raster", "tileSize": 256, "maxzoom": 12, "attribution": credit, "tiles": [esri]],
             "wide": ["type": "raster", "tileSize": 256, "minzoom": 3, "maxzoom": 10, "bounds": canada, "tiles": at("wide"), "attribution": WinterTiles.credit],
+            "widejp": ["type": "raster", "tileSize": 256, "minzoom": 3, "maxzoom": 10, "bounds": japan, "tiles": at("wide"), "attribution": WinterTiles.credit],
             "winter": ["type": "raster", "tileSize": 256, "minzoom": 6, "maxzoom": 14, "bounds": [-141, 24, 146.5, 70], "tiles": at("w")],
             // Canada and Japan's ski mountains (R2 since 2026-12-12, alex: "is all japan can have the winter image?"), the
             // same box as "winter": a tile in no list goes to the tiny "not found" (none), which MapLibre doesn't ask again.
@@ -167,7 +170,7 @@ final class WinterTiles: NSObject {
         let under: [[String: Any]] = [["id": "background", "type": "background", "paint": ["background-color": "#e8ebee"]],
                                       ["id": "far", "type": "raster", "source": "far", "minzoom": 8.5, "paint": ["raster-fade-duration": 0]]]
         let layers: [[String: Any]] = under
-            + ["esri", "wide", "winter", "sharp", "sharpjp"].map { (id: String) -> [String: Any] in id.hasPrefix("sharp") ? ["id": id, "type": "raster", "source": id, "minzoom": 9.5] : ["id": id, "type": "raster", "source": id] }
+            + ["esri", "wide", "widejp", "winter", "sharp", "sharpjp"].map { (id: String) -> [String: Any] in id.hasPrefix("sharp") ? ["id": id, "type": "raster", "source": id, "minzoom": 9.5] : ["id": id, "type": "raster", "source": id] }
         return (sources, layers)
     }
 
@@ -316,7 +319,8 @@ final class WinterTiles: NSObject {
     private func real(_ kind: String, _ z: Int, _ x: Int, _ y: Int) -> URL? {
         let bx = z >= 11 ? x >> (z - 11) : 0, by = z >= 11 ? y >> (z - 11) : 0, sq = bx * 4096 + by
         switch kind {
-        case "wide":   // wideSite in map3d.js
+        case "wide":   // wideSite in map3d.js (Japan's on the R2 photo site)
+            if Self.inJapan((Double(x) + 0.5) / Double(1 << z) * 360 - 180) { return URL(string: "https://photos.trailfinderapp.ca/trail-finder-wide/\(z)/\(x)/\(y).webp") }
             let k = z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3
             return URL(string: "https://trailfinder-wide-\(k).pages.dev/trail-finder-wide/\(z)/\(x)/\(y).webp")
         case "w":      // winterSite + tfWinterShard in map3d.js

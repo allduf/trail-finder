@@ -1146,7 +1146,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // own flat map. Now, while the open waits for its first drawing, a map fully drawn with photos failed and none come
     // loads its style again (asking for them again) after 2 s, twice at most; meanwhile the page keeps its flat map (up
     // to its 15 s, then it stays on it).
-    private static let photoSources: Set<String> = ["esri", "wide", "winter", "sharp", "sharpjp", "sat", "osm", "topo", "sumhi", "back"]
+    private static let photoSources: Set<String> = ["esri", "wide", "widejp", "winter", "sharp", "sharpjp", "sat", "osm", "topo", "sumhi", "back"]
     private var photos: [String: Bool] = [:]
     private var photoRetries = 0, photoRetrying = false
     @objc(mapView:tileDidTriggerAction:x:y:z:wrap:overscaledZ:sourceID:)
@@ -1173,7 +1173,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     // Enough ground in to show 3D (open(), above): one far-out picture, which covers the view, or four of the closer ones.
     // Only pictures with no see-through parts count; the drawn Map and Topo ("names") only when they are the style.
-    private static let groundParts = ["far": 4, "names": 4, "wide": 1, "esri": 1, "sat": 1, "osm": 1, "topo": 1]
+    private static let groundParts = ["far": 4, "names": 4, "wide": 1, "widejp": 1, "esri": 1, "sat": 1, "osm": 1, "topo": 1]
     private var ground = 0
     private func addGround(_ source: String, _ n: Int) {
         if source == "names" && (base == "winter" || base == "sat") { return }
@@ -1181,7 +1181,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     // The one map seen from above (open(), above) shows once pictures with no see-through parts cover the whole screen, and
     // at least a share (flatIn) of all the pictures asked for has come or failed. In Winter the green summer photo ("esri", "far")
-    // doesn't cover: only the far-view winter photo does, or, where there is none (Japan), the summer photo once nearly
+    // doesn't cover: only the far-view winter photo does, or, where there is none (past our borders), the summer photo once nearly
     // every winter photo asked for has come (one see-through for "none here" counts, a failed one doesn't).
     private var askedAt: CFTimeInterval = 0   // when the first of them was asked for
     private var asked: Set<String> = [], arrived: Set<String> = [], failed: Set<String> = []   // "source/z/x/y"
@@ -1223,9 +1223,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if base != "winter" { return covered(by: asked.contains { $0.hasPrefix(base + "/") } ? [base] : ["names"]) }
         // The summer photo is needed too: past the border a far-view square with no photo comes see-through.
         guard covered(by: ["far", "esri"]) else { return false }
-        if covered(by: ["wide"]) { return true }
+        if covered(by: ["wide", "widejp"]) { return true }
         let snow = asked.filter { $0.hasPrefix("winter/") || $0.hasPrefix("sharp") }
-        if asked.contains(where: { $0.hasPrefix("wide/") && !arrived.contains($0) && !failed.contains($0) }) { return false }   // one still to come
+        if asked.contains(where: { $0.hasPrefix("wide") && !arrived.contains($0) && !failed.contains($0) }) { return false }   // one still to come
         return Double(snow.intersection(arrived).count) >= 0.95 * Double(snow.count)
     }
     var groundIn: Bool { ground >= 4 && framesDrawn > 0 && styleReady && !(waitWinter && base == "winter") }   // (not Satellite standing in for Winter)

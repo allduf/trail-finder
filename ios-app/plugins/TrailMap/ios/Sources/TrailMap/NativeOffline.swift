@@ -314,7 +314,7 @@ final class OfflinePacks: NSObject {
             }
             for a in want {
                 // "back" only once the site lists our photos (nothing to save before that).
-                let parts = ["main"] + (a.ski ? (6...10).map { "r\($0)" } : []) + (a.photos && WinterTiles.shared.backup != nil ? ["back"] : [])
+                let parts = ["main"] + (a.ski ? (6...10).map { "r\($0)" } : []) + (OfflinePacks.inJapan(a) ? ["wide"] : []) + (a.photos && WinterTiles.shared.backup != nil ? ["back"] : [])
                 let missing = parts.filter { !(have[a.id] ?? []).contains($0) && !self.creating.contains(a.id + "/" + $0) }
                 if !missing.isEmpty { self.create(a, missing) }
             }
@@ -392,6 +392,10 @@ final class OfflinePacks: NSObject {
     // A Skiing area in Japan saved with its sharpened photos (boxes: south, west, north, east).
     private static func japanSharp(_ a: Area) -> Bool { a.ski && a.sharp && a.boxes.contains { $0.count > 1 && WinterTiles.inJapan($0[1]) } }
 
+    // A Skiing area in Japan also keeps the far-view winter photos (part "wide", under 1 MB): its far ground in 3D stood plain
+    // grey for 2 s with no signal, until bigger squares of the closer photos were found (alex's recording, 2026-12-28).
+    private static func inJapan(_ a: Area) -> Bool { a.ski && a.boxes.contains { $0.count > 1 && WinterTiles.inJapan($0[1]) } }
+
     // What one part saves. main: the map, the heights and (Skiing) the Winter photos over the area; rN: Skiing's
     // Winter photos at zoom N one tile wider all around (the blurry photo just past the square, as on the web).
     private static func style(_ c: [String: Any]) -> [String: Any]? {
@@ -417,10 +421,13 @@ final class OfflinePacks: NSObject {
             // Our own satellite photos over the area (WinterTiles "back"), as native 3D's Satellite shows them with no signal.
             guard let b = WinterTiles.shared.backup else { return nil }
             sources["back"] = ["type": "raster", "tileSize": 256, "minzoom": b.minZ, "maxzoom": b.maxZ, "tiles": ["https://\(WinterTiles.host)/back/{z}/{x}/{y}"]]
+        } else if part == "wide" {
+            sources["wide"] = ["type": "raster", "tileSize": 256, "minzoom": 3, "maxzoom": 10, "tiles": ["https://\(WinterTiles.host)/wide/{z}/{x}/{y}"]]
         } else if ski { sources["winter"] = winter } else { return nil }
         var layers: [[String: Any]] = [["id": "bg", "type": "background"]]
         if sources["ofm"] != nil { layers.append(["id": "water", "type": "fill", "source": "ofm", "source-layer": "water"]) }
         if sources["dem"] != nil { layers.append(["id": "shade", "type": "hillshade", "source": "dem"]) }
+        if sources["wide"] != nil { layers.append(["id": "wide", "type": "raster", "source": "wide"]) }
         if sources["winter"] != nil { layers.append(["id": "winter", "type": "raster", "source": "winter"]) }
         if sources["sharp"] != nil { layers.append(["id": "sharp", "type": "raster", "source": "sharp"]) }
         if sources["back"] != nil { layers.append(["id": "back", "type": "raster", "source": "back"]) }
@@ -442,8 +449,12 @@ final class OfflinePacks: NSObject {
             return MLNShapeOfflineRegion(styleURL: url, shape: MLNMultiPolygon(polygons: polys), fromZoomLevel: part == "back" ? Double(max(0, (back?.minZ ?? 1) - 1)) : 0,
                                          toZoomLevel: part == "back" ? Double(max(0, (back?.maxZ ?? 15) - 1)) : 14)
         }
-        guard let z = Int(part.dropFirst()), (6...10).contains(z) else { return nil }
         let s = a.boxes.map { $0[0] }.min()!, w = a.boxes.map { $0[1] }.min()!, n = a.boxes.map { $0[2] }.max()!, e = a.boxes.map { $0[3] }.max()!
+        if part == "wide" {   // about 60 km more on every side: the ground out to the horizon
+            let bounds = MLNCoordinateBounds(sw: CLLocationCoordinate2D(latitude: s - 0.5, longitude: w - 0.7), ne: CLLocationCoordinate2D(latitude: n + 0.5, longitude: e + 0.7))
+            return MLNTilePyramidOfflineRegion(styleURL: url, bounds: bounds, fromZoomLevel: 2, toZoomLevel: 9)
+        }
+        guard let z = Int(part.dropFirst()), (6...10).contains(z) else { return nil }
         let zz = Double(1 << z)
         let tx = { (lon: Double) in floor((lon + 180) / 360 * zz) }
         let ty = { (lat: Double) -> Double in let r = lat * .pi / 180; return floor((1 - log(tan(r) + 1 / cos(r)) / .pi) / 2 * zz) }
