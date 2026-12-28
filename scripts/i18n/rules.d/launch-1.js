@@ -45,18 +45,18 @@
   R.push([/^No trails (.+?) are rated (.+?)( and open to e-bikes)? in OpenStreetMap\. Only trails with a difficulty rating show up here\.$/, function (m, w, l, e) {
     return "Aucun sentier " + tt(w) + " n'a le niveau " + tt(l) + (e ? " et n'est ouvert aux vélos électriques" : "") + " dans OpenStreetMap. Seuls les sentiers avec un niveau de difficulté s'affichent ici."; }]);
   R.push([/^within (\d+) km of (.+)$/, function (m, k, w) { return "dans un rayon de " + k + " km de " + tt(w); }]);
-  // Record page (ride.html) in each sport: ride, tour, hunt, fishing trip, adventure ride, hike (all feminine in French).
-  var RIDEW = { ride: ["sortie", "sorties"], tour: ["sortie de ski", "sorties de ski"], hunt: ["chasse", "chasses"], "fishing trip": ["sortie de pêche", "sorties de pêche"],
+  // Record page (ride.html) in each sport: ride, tour, hunt, fishing day, adventure ride, hike (all feminine in French).
+  var RIDEW = { ride: ["sortie", "sorties"], tour: ["sortie de ski", "sorties de ski"], hunt: ["chasse", "chasses"], "fishing day": ["sortie de pêche", "sorties de pêche"],
     "adventure ride": ["sortie d'aventure", "sorties d'aventure"], hike: ["rando", "randos"] };
-  var RW = "(ride|tour|hunt|fishing trip|adventure ride|hike)";
+  var RW = "(ride|tour|hunt|fishing day|adventure ride|hike)";
   function rw(w) { var s = w.replace(/s$/, ""), p = w !== s && !RIDEW[w]; var x = RIDEW[s] || RIDEW[w]; return x ? x[p ? 1 : 0] : w; }
   R.push([new RegExp("^Keep this page open while you record\\. Your phone's screen stays on while recording if the browser allows it\\. If the page is closed, the " + RW + " so far is kept and you can carry on\\.$"),
     function (m, w) { return "Gardez cette page ouverte pendant l'enregistrement. L'écran de votre téléphone reste allumé pendant l'enregistrement si le navigateur le permet. Si la page se ferme, la " + rw(w) + " jusqu'ici est gardée et vous pouvez continuer."; }]);
   R.push([new RegExp("^Save your " + RW + "$"), function (m, w) { return "Enregistrer votre " + rw(w); }]);
   R.push([new RegExp("^Edit " + RW + "$"), function (m, w) { return "Modifier la " + rw(w); }]);
-  R.push([new RegExp("^(?:Ride|Tour|Hunt|Fishing trip|Adventure ride|Hike) saved\\. Press Start for the next one\\.$"), function (m) { return rw(m.split(" saved")[0].toLowerCase()).replace(/^./, function (c) { return c.toUpperCase(); }) + " enregistrée. Touchez Commencer pour la prochaine."; }]);
+  R.push([new RegExp("^(?:Ride|Tour|Hunt|Fishing day|Adventure ride|Hike) saved\\. Press Start for the next one\\.$"), function (m) { return rw(m.split(" saved")[0].toLowerCase()).replace(/^./, function (c) { return c.toUpperCase(); }) + " enregistrée. Touchez Commencer pour la prochaine."; }]);
   R.push([new RegExp("^Imported (\\d+) " + RW + "s?\\.$"), function (m, n, w) { return n + " " + RIDEW[w][n === "1" ? 0 : 1] + (n === "1" ? " importée." : " importées."); }]);
-  R.push([/^No new (rides|tours|hunts|fishing trips|adventure rides|hikes) imported\.$/, function (m, w) { return "Aucune nouvelle " + RIDEW[w.replace(/s$/, "")][0] + " importée."; }]);
+  R.push([/^No new (rides|tours|hunts|fishing days|adventure rides|hikes) imported\.$/, function (m, w) { return "Aucune nouvelle " + RIDEW[w.replace(/s$/, "")][0] + " importée."; }]);
   R.push([/^Couldn't read ([^ ,]+\.\w{2,4}(?:, [^ ,]+\.\w{2,4})*)\.$/, "Impossible de lire $1."]);   // the files an import couldn't read
   R.push([/^Height along the ride, from (\d+) to (\d+) m$/, "Altitude le long de la sortie, de $1 à $2 m"]);
   R.push([/^Weak GPS signal \(±(\d+) m\)\. Waiting for a better fix…$/, "Signal GPS faible (±$1 m). En attente d'une meilleure position…"]);
