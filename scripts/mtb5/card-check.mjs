@@ -130,6 +130,17 @@ export async function pass5CardCheck(h) {
       if (a.plain || !a.rideIt) throw new Error("a riding area's path is treated as a path with no bike tags");
       await back(page);
     }, 0);
+    // A tap on the card's "long" scrolled its Elevation title under the card's own Back and name row (2026-12-26, with
+    // the cards cut by the sheet's handle in the other sports: scripts/phone6/check.mjs).
+    await step(p, "mtbhunt", "A trail card's numbers scroll to their part, its title in view", async () => {
+      await show(page, 9000004, "Real Flow Test");
+      await cardOf(page, "Real Flow Test");
+      await page.locator('#detail .d-facts [data-to="elev"]').first().click({ timeout: 8000 });
+      await wait(600);
+      const r = await page.evaluate(() => { const e = document.getElementById("elev"), h = e.previousElementSibling || e; return { title: Math.round(h.getBoundingClientRect().top), row: Math.round(document.querySelector("#detail .d-top").getBoundingClientRect().bottom) }; });
+      if (r.title < r.row) throw new Error(`the part's title is ${r.row - r.title} px under the card's name row`);
+      await back(page);
+    }, 0);
     // A1: MTB search listed "Singing Pass Trail" and "High Note Trail" as "Trail · Whistler".
     await step(p, "mtbhunt", "Pass 5: MTB search leaves out walkers' paths with no bike tag", async () => {
       await back(page);   // a card left open by a failed step hides the search

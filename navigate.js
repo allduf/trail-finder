@@ -68,6 +68,10 @@
   // A name, notes and photos can still be added any time from My rides. The ride goes to the account the next time
   // My rides opens (ride.html uploads rides saved on this device before).
   const NOUN = { ski: "ski tour", hunt: "hunt", fish: "fishing", moto: "moto ride", hike: "hike" };
+  // Where a recording is kept, by the name its sport uses for it (index.html REC_ROW, ride.html): Skiing's note said
+  // "saved to My rides", a list Skiing doesn't have (alex 2026-12-27).
+  const LISTED = { ski: "My tours", hunt: "My hunts", fish: "My fishing days", moto: "My adventure rides", hike: "My hikes" };
+  const listOf = (sport) => LISTED[sport] || "My rides";
   function rideTitle(t, sport) {
     const h = new Date(t).getHours();
     const part = h < 5 ? "Night" : h < 12 ? "Morning" : h < 17 ? "Afternoon" : h < 21 ? "Evening" : "Night";
@@ -115,7 +119,7 @@
       document.body.appendChild(el);
     }
     const n = NOUN[ride.sport] || "ride";
-    el.innerHTML = `<span>✓ ${esc(n[0].toUpperCase() + n.slice(1))} saved to My rides</span> <a href="ride.html#ride/${encodeURIComponent(ride.id)}">Add photos</a>`;
+    el.innerHTML = `<span>✓ ${esc(n[0].toUpperCase() + n.slice(1))} saved to ${listOf(ride.sport)}</span> <a href="ride.html#ride/${encodeURIComponent(ride.id)}">See it</a>`;
     el.classList.add("on");
     clearTimeout(savedNote.t); savedNote.t = setTimeout(() => el.classList.remove("on"), 6000);
   }
@@ -1385,7 +1389,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     if (cur && cur.end) {
       // Cancel never drops the earlier ride by itself: it is dropped only after a second, plain "Drop it?" (MTB bug hunt P8,
       // 2026-12-17: Cancel meant "not now" to riders and deleted the ride)
-      if (confirm("You have an earlier ride that isn't saved. Save it to My rides now?")) { if (!(await saveOrSay(cur))) return; }
+      if (confirm(`You have an earlier ride that isn't saved. Save it to ${listOf(cur.sport)} now?`)) { if (!(await saveOrSay(cur))) return; }
       else if (confirm("Drop the earlier ride and start a new one? It won't be saved.")) { if (!(await dropCurrent(cur)) && cur.points.length > 1) { alert(NO_DROP); return; } }
       else return;
       cur = null;

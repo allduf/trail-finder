@@ -1,0 +1,14 @@
+# Recorded rides easy to find (Record page row, the note after a save), 2026-12-27
+See it ||| Voir
+Days you recorded: where you went, distance, photos ||| Sorties enregistrées : votre trace, la distance, les photos
+Ski tour saved to My tours ||| Sortie de ski enregistrée dans Mes sorties de ski
+Hunt saved to My hunts ||| Chasse enregistrée dans Mes chasses
+Fishing saved to My fishing days ||| Pêche enregistrée dans Mes sorties de pêche
+Moto ride saved to My adventure rides ||| Sortie moto enregistrée dans Mes sorties d'aventure
+Hike saved to My hikes ||| Randonnée enregistrée dans Mes randos
+You have an earlier ride that isn't saved. Save it to My tours now? ||| Vous avez une sortie précédente non enregistrée. L'enregistrer dans Mes sorties de ski maintenant?
+You have an earlier ride that isn't saved. Save it to My hunts now? ||| Vous avez une sortie précédente non enregistrée. L'enregistrer dans Mes chasses maintenant?
+You have an earlier ride that isn't saved. Save it to My fishing days now? ||| Vous avez une sortie précédente non enregistrée. L'enregistrer dans Mes sorties de pêche maintenant?
+You have an earlier ride that isn't saved. Save it to My adventure rides now? ||| Vous avez une sortie précédente non enregistrée. L'enregistrer dans Mes sorties d'aventure maintenant?
+You have an earlier ride that isn't saved. Save it to My hikes now? ||| Vous avez une sortie précédente non enregistrée. L'enregistrer dans Mes randos maintenant?
+What you recorded is now one tap from the Record page in every sport: My tours, My rides, My hikes, My hunts, My fishing days and My adventure rides. ||| Ce que vous avez enregistré est maintenant à une touche de la page Enregistrer dans chaque sport : Mes sorties de ski, Mes sorties, Mes randos, Mes chasses, Mes sorties de pêche et Mes sorties d'aventure.
