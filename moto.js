@@ -3023,7 +3023,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // Open a GPX or KML file sits with the planners (alex 2026-12-08, Roads page tidy-up: it was inside Saved routes only).
   $("mtGpxIn").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; openGpxFile(f); });
   $("mtRoutesBtn").addEventListener("click", openSaved);
-  $("mtLogBtn").addEventListener("click", openLog);
+  $("mtLogBtn").addEventListener("click", () => openLog());
+  window.addEventListener("tf:over-closed", () => { if (!$("mtLog").hidden) openLog(true); });
   function applyLayers() {
     store.set("motoLayers2", [...shown]);
     renderLayers(); renderKey();
@@ -3479,13 +3480,14 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       } catch {}
     }
   }
-  async function openLog() {
+  // again: a page over the map closed (page-over.js), where a ride may have been renamed or deleted.
+  async function openLog(again) {
     const el = $("mtLog");
-    toPanel();
+    if (!again) toPanel();
     el.hidden = false;
-    el.innerHTML = `<header>${svg(IC.log)}<h3>My adventure rides</h3><button type="button" class="mt-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header><p class="mt-note">Loading…</p>`;
+    if (!again) el.innerHTML = `<header>${svg(IC.log)}<h3>My adventure rides</h3><button type="button" class="mt-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header><p class="mt-note">Loading…</p>`;
     el.querySelector(".mt-x").onclick = () => { el.hidden = true; rideLayer.clearLayers(); };
-    showCard(el);
+    if (!again) showCard(el);
     const rides = await loadMotoRides();
     const fill = () => {
       const year = new Date().getFullYear(), yr = rides.filter((x) => new Date(x.start).getFullYear() === year);

@@ -1645,6 +1645,8 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   }
   offerResume();
   dropOld();
+  // My rides closed over the map (page-over.js): a ride saved, dropped or to carry on there.
+  window.addEventListener("tf:over-closed", () => { if (!rec) { resumeBox.hidden = true; offerResume(); } });
 
   const rideBtn = $("navRideBtn");
   if (rideBtn) rideBtn.addEventListener("click", start);

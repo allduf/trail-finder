@@ -159,7 +159,8 @@
     return all.filter(onTop).pop() || all.filter(shown).pop() || null;
   };
 
-  if (C.getPlatform && C.getPlatform() === "android") {
+  // Not in a page over the map (page-over.js): the map page hears the Back button, and passes it on.
+  if (!window.tfFramed && C.getPlatform && C.getPlatform() === "android") {
     const App = plugin("App"), Bars = plugin("SystemBars");
     // What's open on the page, roughly: whatever Escape closes changes one of these.
     const shape = () => [document.querySelectorAll("[hidden]").length, document.querySelectorAll("dialog[open], [aria-expanded=\"true\"]").length,
@@ -323,7 +324,7 @@
     history.replaceState(history.state, "", location.pathname + u.search + u.hash);
     (window.tfReload || (() => location.reload()))();
   };
-  if (LinkApp && LinkApp.addListener) {
+  if (!window.tfFramed && LinkApp && LinkApp.addListener) {
     try { LinkApp.addListener("appUrlOpen", (e) => open(e && e.url, false)); } catch {}
     try { if (LinkApp.getLaunchUrl) LinkApp.getLaunchUrl().then((r) => r && r.url && open(r.url, true)).catch(() => {}); } catch {}
   }

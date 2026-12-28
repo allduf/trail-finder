@@ -304,7 +304,7 @@ body.sport-alt #ridesBtn { display: none !important; }
     btn.title = !rides.length ? "No rides yet: record one, or import rides from Strava or a GPS file" : on ? "Hide your rides and the trails you've ridden" : "Show your rides and mark the trails you've ridden";
   }
   btn.addEventListener("click", () => {
-    if (!rides.length) { location.href = "ride.html#rides"; return; }
+    if (!rides.length) { if (window.tfOver) window.tfOver.open("ride.html#rides"); else location.href = "ride.html#rides"; return; }
     on = !on; store.set("rides", on);
     draw();
     if (on && box) {
@@ -323,11 +323,12 @@ body.sport-alt #ridesBtn { display: none !important; }
     const first = rides.length && !store.get("ridesSeen", false);
     if (first) { store.set("ridesSeen", true); on = true; store.set("rides", true); }
     draw();
-    if (first && box) map.fitBounds(L.latLngBounds([box[0], box[1]], [box[2], box[3]]), { padding: [30, 30], maxZoom: 14 });
+    if (first && box && !document.body.classList.contains("sport-alt")) map.fitBounds(L.latLngBounds([box[0], box[1]], [box[2], box[3]]), { padding: [30, 30], maxZoom: 14 });
   }
   // Rides saved or imported in ride.html (another tab, or coming back to this page) show up when this page is seen again.
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
   window.addEventListener("pageshow", (e) => { if (e.persisted) refresh(); });
+  window.addEventListener("tf:over-closed", () => refresh());   // My rides closed over the map (page-over.js)
   window.addEventListener("tf:rides-imported", () => refresh());   // new rides from Strava (strava.js)
   if (!document.body.classList.contains("sport-alt")) layer.addTo(map);
   refresh();

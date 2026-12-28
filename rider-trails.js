@@ -346,7 +346,7 @@ ${f.length ? `<button type="button" data-how="finds">🆕 From one of my rides<s
     const fb = dlg.querySelector("[data-how=finds]");
     if (fb) fb.addEventListener("click", () => pickFind());
     const rb = dlg.querySelector("[data-how=rides]");
-    if (rb) rb.addEventListener("click", () => { location.href = "ride.html#rides"; });
+    if (rb) rb.addEventListener("click", () => { if (window.tfOver) window.tfOver.open("ride.html#rides"); else location.href = "ride.html#rides"; });
     dlg.querySelector("[data-how=gpx]").addEventListener("click", () => file.click());
     file.addEventListener("change", async () => {
       const fl = file.files && file.files[0];
@@ -557,7 +557,9 @@ ${own.length ? `<ul>${own.map((t) => `<li><button type="button" data-id="${esc(t
     const m = location.hash.match(/^#addtrail(?:=(.+))?$/);
     if (!m) return;
     history.replaceState(null, "", location.pathname + location.search);
-    const id = m[1] && decodeURIComponent(m[1]);
+    fromLink(m[1] && decodeURIComponent(m[1]));
+  }
+  function fromLink(id) {   // also from My rides over the map (page-over.js)
     const f = id && finds().find((x) => x.id === id);
     setTimeout(() => (f ? fromFind(f) : start()), 600);
   }
@@ -571,7 +573,7 @@ ${own.length ? `<ul>${own.map((t) => `<li><button type="button" data-id="${esc(t
     map.fitBounds(L.latLngBounds(t.line), { padding: [40, 40], maxZoom: 16 });
     setTimeout(() => openTrail(t), 350);
   }
-  window.tfRiderTrails = { start, fromFind, draw: startDraw, all: () => everyTrail(), open: openById };
+  window.tfRiderTrails = { start, fromFind, fromLink, draw: startDraw, all: () => everyTrail(), open: openById };
   if (!isAlt()) { layer.addTo(map); arrows.addTo(map); }
   draw(); paintBox(); fromHash();
   setTimeout(load, 2000);

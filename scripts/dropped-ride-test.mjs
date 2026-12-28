@@ -47,7 +47,8 @@ export async function droppedRideProblems({ page, ctx }, SITE) {
     if (s.kept.length || s.saved.length !== 1) bad.push(`Save it in the note didn't save the ride (${JSON.stringify(s)})`);
     // The same from My rides, later
     await record();
-    await page.click("#navStop"); await wait(900); await page.click("#navDrop");
+    await page.click("#navStop"); await wait(2300);   // the 0.7 s rest counts from when the buttons show, later on a busy computer
+    await page.click("#navDrop");
     await page.waitForSelector("#navUndrop", { timeout: 5000 });
     await page.goto(SITE + "ride.html#rides", { waitUntil: "domcontentloaded", timeout: 60_000 });
     const save = page.locator("#droppedBox .banner button").first();
