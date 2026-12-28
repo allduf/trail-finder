@@ -366,6 +366,12 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
     const bad = await closeZoomWalk({ OUT, jsq, phone, pageUp, click, tap, agree, closeAll, sleep, tryp });
     process.exit(bad ? 1 : 0);
   }
+  // The Revelstoke reload test (low-power.yml, WALK=revelstoke): a diagnosis, always green (revelstoke.mjs).
+  if (process.env.WALK === "revelstoke") {
+    const { revelstokeWalk } = await import("./revelstoke.mjs");
+    await revelstokeWalk({ OUT, jsq, phone, pageUp, click, closeAll, sleep, tryp });
+    process.exit(0);
+  }
   // The Low power 3D test (low-power.yml): its own steps instead of the side-by-side walk, and it fails on a problem.
   if (process.env.WALK === "lowpower") {
     const { lowPowerWalk } = await import("./low-power.mjs");

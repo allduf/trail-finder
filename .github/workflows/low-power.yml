@@ -21,7 +21,7 @@ on:
         default: "mtb,ski,hike,fish,hunt,moto"
         type: string
       walk:
-        description: "all, or closezoom (only Skiing zoomed right in, its graphics memory, iPhone only)"
+        description: "all, closezoom (only Skiing zoomed right in, its graphics memory, iPhone only) or revelstoke (the page reloads at Revelstoke, iPhone only, a diagnosis)"
         default: "all"
         type: string
 
@@ -113,12 +113,16 @@ jobs:
           xcrun simctl privacy booted grant location-always com.allduf.trailfinder || true
           xcrun simctl location booted set 50.11,-122.95 || true
       - name: Native 3D with Low Power Mode, every sport
-        if: ${{ inputs.walk != 'closezoom' }}
+        if: ${{ inputs.walk != 'closezoom' && inputs.walk != 'revelstoke' }}
         run: PLATFORM=ios node scripts/side-by-side/run.mjs
       # Skiing 3D zoomed right in keeps its graphics memory under a limit (scripts/side-by-side/close-zoom.mjs).
       - name: Skiing 3D zoomed in close, its graphics memory
-        if: ${{ !cancelled() && steps.sim.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sim.outcome == 'success' && inputs.walk != 'revelstoke' }}
         run: WALK=closezoom PLATFORM=ios node scripts/side-by-side/run.mjs
+      # The French tester's page reloads at Revelstoke (2026-12-28), by hand only (scripts/side-by-side/revelstoke.mjs).
+      - name: The page at Revelstoke, layer by layer
+        if: ${{ !cancelled() && steps.sim.outcome == 'success' && inputs.walk == 'revelstoke' }}
+        run: WALK=revelstoke PLATFORM=ios node scripts/side-by-side/run.mjs
       - name: The app's crash reports, if it crashed
         if: always()
         run: |
@@ -134,7 +138,7 @@ jobs:
 
   android:
     needs: slot
-    if: ${{ inputs.walk != 'closezoom' }}
+    if: ${{ inputs.walk != 'closezoom' && inputs.walk != 'revelstoke' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
