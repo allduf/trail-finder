@@ -196,7 +196,8 @@ phone._c = tryp("adb logcat -d -b crash").trim(); phone._n = 0; phone._stuck = 0
 // The share of a screenshot that is (nearly) black, in the middle of the screen where the map is: a 3D map that drew
 // nothing is black there (alex's iPhone 2026-11-26). Reads the PNG itself (8-bit RGB or RGBA, as the simulators save).
 const blackShare = (file) => (middle(file) || {}).black ?? null;
-// And how much the picture varies there (sd, 0-255): one even colour is a map with nothing on it.
+// The same part in 8 x 8 squares: the share of them that is black, and the share that is one even colour (nothing drawn
+// there). By squares, so a dashed line, a name or a pin over an empty map doesn't count as a map.
 function middle(file) {
   try {
     const b = readFileSync(file);
@@ -217,9 +218,10 @@ function middle(file) {
         row[x] = (src[x] + [0, a, u, (a + u) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? u : c][f]) & 255;
       }
     }
-    let dark = 0, n = 0, sum = 0, sq = 0;
-    for (let y = Math.floor(h * 0.25); y < h * 0.6; y += 4) for (let x = Math.floor(w * 0.1); x < w * 0.9; x += 4) { const i = y * stride + x * bpp; const v = (px[i] + px[i + 1] + px[i + 2]) / 3; n++; sum += v; sq += v * v; if (v < 15) dark++; }
-    return n ? { black: dark / n, mean: sum / n, sd: Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2)) } : null;
+    let dark = 0, n = 0; const cells = Array.from({ length: 64 }, () => [0, 0, 0, 0]);
+    for (let y = Math.floor(h * 0.25); y < h * 0.6; y += 4) for (let x = Math.floor(w * 0.1); x < w * 0.9; x += 4) { const i = y * stride + x * bpp; const v = (px[i] + px[i + 1] + px[i + 2]) / 3, c = cells[Math.min(7, Math.floor(((y / h - 0.25) / 0.35) * 8)) * 8 + Math.min(7, Math.floor(((x / w - 0.1) / 0.8) * 8))];
+      n++; c[0]++; c[1] += v; c[2] += v * v; if (v < 15) { dark++; c[3]++; } }
+    return n ? { black: dark / n, blackSquares: cells.filter((c) => c[3] > c[0] * 0.9).length / 64, even: cells.filter((c) => c[2] / c[0] - (c[1] / c[0]) ** 2 < 2.25).length / 64 } : null;
   } catch { return null; }
 }
 
@@ -481,22 +483,20 @@ async function savedMap() {
   // With signal, as a person the evening before: both places saved, then the phone's own copy of each.
   realSw = true;
   await restart(); await pick("ski");
-  await jsq(`(() => { localStorage.setItem("tf-offline-3d", "1"); window.__off = null; window.Capacitor.Plugins.TrailMap.addListener("offlinePacks", (r) => { window.__off = r; }); })()`);
-  let ready = true;
+  await jsq(`(() => { localStorage.setItem("trailfinder-signed-in", "1"); localStorage.setItem("tf-offline-3d", "1"); window.__off = null; window.Capacitor.Plugins.TrailMap.addListener("offlinePacks", (r) => { window.__off = r; }); })()`);
+  let saved = 0, ready = false;
   for (const p of PLACES) await step(`${p.name}: saved in Offline maps`, async () => {
-    ready = false;
     await js(`window.tfOffline.saveBox(${JSON.stringify(p.box)}, ${JSON.stringify(p.name)})`);
     let st = null;
     for (const t0 = Date.now(); Date.now() - t0 < 300_000; await sleep(3000)) {
       st = await jsq(`window.tfOffline.status(${JSON.stringify(p.name)})`);
-      if (st && st.state === "saved") { ready = true; console.log(`    (${Math.round((Date.now() - t0) / 1000)} s)`); return ""; }
+      if (st && st.state === "saved") { saved++; console.log(`    (${Math.round((Date.now() - t0) / 1000)} s)`); return ""; }
       if (st && st.state === "missing") return `${st.missing} files missing`;
     }
     return `still saving after 5 min (${JSON.stringify(st)})`;
   });
-  if (!ready) return;
+  if (saved < PLACES.length) return;
   await step("the phone's own copy of both", async () => {
-    ready = false;
     let a = [];
     for (const t0 = Date.now(); Date.now() - t0 < 300_000; await sleep(3000)) {
       a = Object.values((await jsq("window.__off", {}) || {}).areas || {});
@@ -516,17 +516,20 @@ async function savedMap() {
     phone.launch();
     await step("the app opens", async () => { if (!(await pageUp(60000))) return "not open 60 s after the tap"; return (await jsq("navigator.onLine", true)) ? "the page still says there is signal" : ""; }, 8000);
     const go = async (lat, lng, zoom) => { await jsq(`window.tfLeaflet.setView([${lat}, ${lng}], ${zoom}, { animate: false })`); await sleep(7000); };
-    // The middle of the screen has a map on it: not black, not one even colour.
+    // Skiing's map is the phone's own, under the page. It opens again after 3D (7 to 15 s on this simulator), with the
+    // page's flat map showing meanwhile: never taken for it.
+    const under = async () => { for (let i = 0; i < 40; i++) { if (await jsq(ABOVE, false)) { await sleep(3000); return ""; } await sleep(1000); } return `the phone's own map isn't on the screen (${await jsq(WHY, "")})`; };
+    // The middle of the screen has a map on it: no black squares, not mostly empty.
     const there = async (what) => {
-      const f = join(OUT, `check-${Date.now()}.png`); phone.shot(f);
+      const f = join(OUT, `check-${steps.length}-${Date.now()}.png`); phone.shot(f);
       const m = middle(f); if (!m) return `${what}: the screenshot couldn't be read`;
-      console.log(`    (${what}: ${Math.round(m.black * 100)}% black, varies by ${m.sd.toFixed(1)})`);
-      return m.black > 0.6 ? `${what}: the map is black (${Math.round(m.black * 100)}%)` : m.sd < 5 ? `${what}: nothing on the map (one even colour)` : "";
+      console.log(`    (${what}: ${Math.round(m.blackSquares * 100)}% of the squares black, ${Math.round(m.even * 100)}% with nothing on them)`);
+      return m.blackSquares > 0.1 ? `${what}: black squares on ${Math.round(m.blackSquares * 100)}% of the map` : m.even > 0.6 ? `${what}: nothing drawn on ${Math.round(m.even * 100)}% of the map` : "";
     };
-    await pick("ski"); await closeAll();
+    await step("Skiing opens", async () => { const r = await pick("ski"); await closeAll(); return r || under(); });
     for (const p of PLACES) {
       const [s, w, n, e] = p.box, lat = (s + n) / 2, lng = (w + e) / 2;
-      await step(`${p.name}: the saved map, from above`, async () => { await go(lat, lng, 14); return there(p.name); });
+      await step(`${p.name}: the saved map, from above`, async () => { const u = await under(); if (u) return u; await go(lat, lng, 14); return there(p.name); });
       await step(`${p.name}: past the saved edge and back`, async () => {
         await go(lat, e + 0.012, 14); const r = await there("at the edge"); if (r) return r;
         await go(lat, e + 0.2, 14); await go(lat, lng, 14); return there("back inside");
@@ -535,7 +538,7 @@ async function savedMap() {
       await close3d(); await closeAll();
     }
     // The page's own flat map, from its own saved files (Skiing's is the phone's map).
-    if (!ios) await step("Whistler in Hiking: the saved flat map", async () => { await pick("hike"); await closeAll(); await go(50.11, -122.955, 14); return there("Hiking"); });
+    if (!ios) await step("Whistler in Hiking: the saved flat map", async () => { const r = await pick("hike"); if (r) return r; await closeAll(); await go(50.11, -122.955, 14); return there("Hiking"); });
   } finally { signal(true); cut = false; await sleep(6000); }
 }
 function finish() {
