@@ -6117,12 +6117,12 @@ async function groundSoonCheck() {
   for (const [n, t] of [["iPhone", io], ["Android", ao]]) if (!/"base", "far", "esri"/.test(t)) problems.push(`${n}: with no signal the far-out photos are still asked for (NativeOffline)`);
   // alex's Niseko recording, 2026-12-28: after a search from Whistler, green summer photos for 3 s and one square green for good
   // (Canada had far-view winter photos, Japan none), and grey far ground in 3D with no signal. Every map has Japan's now.
-  const web = await readFile(join(root, "map3d.js"), "utf8"), jp = JSON.stringify(JSON.parse(await readFile(join(root, "data/winter-wide-japan.json"), "utf8")));
-  if (JSON.stringify(JSON.parse((web.match(/WIDE_JP = (\[\[[\d,[\]\s]*\]\])/) || [0, "[]"])[1])) !== jp || !/WIDE_BOUNDS = \[-141\.1, ?24, ?146\.5, ?70\]/.test(web)) problems.push("website: Japan's far-view winter photos aren't on the Winter map (map3d.js WIDE_JP, data/winter-wide-japan.json)");
+  const web = await readFile(join(root, "map3d.js"), "utf8").then((t) => t.replace(/\s+/g, "")), jp = JSON.stringify(JSON.parse(await readFile(join(root, "data/winter-wide-japan.json"), "utf8")));
+  if (JSON.stringify(JSON.parse((web.match(/WIDE_JP=(\[\[[\d,[\]]*\]\])/) || [0, "[]"])[1])) !== jp || !/WIDE_BOUNDS=\[-141\.1,24,146\.5,70\]/.test(web)) problems.push("website: Japan's far-view winter photos aren't on the Winter map (map3d.js WIDE_JP, data/winter-wide-japan.json)");
   for (const [n, w, screen, off] of [["iPhone", iw, ip, io], ["Android", aw, as, await at(A, "OfflinePacks.java")]]) {
     if (!/"esri", "wide", "widejp", "winter"/.test(w) || !/"widejp"[:,][^\n]*(?:japan|122\.8)/.test(w) || !/photos\.trailfinderapp\.ca\/trail-finder-wide\//.test(w)) problems.push(`${n}: Japan's far-view winter photos aren't on the Winter map (WinterTiles)`);
     if ((screen.match(/"widejp"/g) || []).length < 3) problems.push(`${n}: Japan's far-view winter photos don't count as ground`);
-    if (!/inJapan\(a\)\)[^\n]*"wide"/.test(off) || !/part == "wide" \{|"wide"\.equals\(part\)/.test(off)) problems.push(`${n}: a Skiing area saved in Japan leaves out the far-view winter photos`);
+    if (!/inJapan\(a\)[^\n]*"wide"/.test(off) || !/part == "wide" \{|"wide"\.equals\(part\)/.test(off)) problems.push(`${n}: a Skiing area saved in Japan leaves out the far-view winter photos`);
     if (!/"wide"[^\n]*(?:!= \.complete|!s\.isComplete\(\)\))[^\n]*continue/.test(off)) problems.push(`${n}: an area saved before the far-view winter photos stops reading as saved while they come in`);
   }
   results.push({ sport: "app", step: "Native 3D never opens on blank ground", ok: !problems.length, note: problems.join(" · "), shot: "" });
