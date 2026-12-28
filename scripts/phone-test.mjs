@@ -6123,6 +6123,7 @@ async function groundSoonCheck() {
     if (!/"esri", "wide", "widejp", "winter"/.test(w) || !/"widejp"[:,][^\n]*(?:japan|122\.8)/.test(w) || !/photos\.trailfinderapp\.ca\/trail-finder-wide\//.test(w)) problems.push(`${n}: Japan's far-view winter photos aren't on the Winter map (WinterTiles)`);
     if ((screen.match(/"widejp"/g) || []).length < 3) problems.push(`${n}: Japan's far-view winter photos don't count as ground`);
     if (!/inJapan\(a\)[^\n]*"wide"/.test(off) || !/part == "wide" \{|"wide"\.equals\(part\)/.test(off)) problems.push(`${n}: a Skiing area saved in Japan leaves out the far-view winter photos`);
+    if (!/"wide"[^\n]*(?:!= \.complete|!s\.isComplete\(\)\))[^\n]*continue/.test(off)) problems.push(`${n}: an area saved before the far-view winter photos stops reading as saved while they come in`);
   }
   results.push({ sport: "app", step: "Native 3D never opens on blank ground", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: native 3D never opens on blank ground${problems.length ? "\n    " + problems.join("\n    ") : ""}`);

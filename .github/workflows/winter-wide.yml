@@ -64,7 +64,7 @@ jobs:
           echo "$(ls out/done | wc -l) of $(python3 -c "import json;print(len(json.load(open('mine.json'))))") done, $(find out -name '*.webp' | wc -l) tiles"
       - uses: actions/upload-artifact@v4
         with:
-          name: wide-${{ matrix.part }}
+          name: ${{ github.event.inputs.region == 'japan' && 'japan-part' || 'wide' }}-${{ matrix.part }}   # own names: from_run must never put Japan over Canada's sites
           path: out
           retention-days: 3
 
@@ -134,7 +134,7 @@ jobs:
       - run: pip install -q rasterio pillow numpy
       - uses: actions/download-artifact@v4
         with:
-          pattern: wide-*
+          pattern: japan-part-*
           path: parts
       - name: Join the parts, zooms 3-6
         run: |

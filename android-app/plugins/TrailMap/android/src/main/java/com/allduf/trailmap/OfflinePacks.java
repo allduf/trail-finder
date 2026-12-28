@@ -415,6 +415,8 @@ final class OfflinePacks {
             String id = o.ctx.optString("id", "");
             OfflineRegionStatus s = statuses.get(o.region.getId());
             if (whole.contains(id) && newerMain(o, id) && (s == null || !s.isComplete())) continue;
+            // The far-view photos (under 1 MB) came later than most saved areas: one still on its way never makes them "not ready".
+            if ("wide".equals(o.ctx.optString("part")) && (s == null || !s.isComplete())) continue;
             if (s == null) { unknown.add(id); continue; }
             long[] v = by.computeIfAbsent(id, k -> new long[] { 0, 0, 0, 1, 0 });
             v[0] += Math.max(s.getRequiredResourceCount(), s.getCompletedResourceCount());

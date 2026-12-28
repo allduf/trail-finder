@@ -475,6 +475,8 @@ final class OfflinePacks: NSObject {
         let whole = Set(ours.filter { OfflinePacks.older($0.ctx) && $0.pack.state == .complete }.compactMap { $0.ctx["id"] as? String })
         for (p, c) in ours {
             let id = (c["id"] as? String) ?? ""
+            // The far-view photos (under 1 MB) came later than most saved areas: one still on its way never makes them "not ready".
+            if (c["part"] as? String) == "wide", p.state != .complete { continue }
             if whole.contains(id), (c["part"] as? String) == "main", !OfflinePacks.older(c), p.state != .complete { continue }
             if p.state == .unknown { unknown.insert(id) }
             var s = by[id] ?? (0, 0, 0, true, false)
