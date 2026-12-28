@@ -1155,6 +1155,10 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if Self.photoSources.contains(sourceID) || sourceID == "names" || sourceID == "far" {
             if Thread.isMainThread { count(sourceID, z, x, y, operation) } else { DispatchQueue.main.async { [weak self] in self?.count(sourceID, z, x, y, operation) } }
         }
+        // The saved map's own squares (NativeOffline), close enough to be the area's: ground too, with no signal (flatIn).
+        if operation == .endParse, z >= 8, sourceID.hasPrefix("tf-off-ofm-") {
+            if Thread.isMainThread { count("saved", z, x, y, operation) } else { DispatchQueue.main.async { [weak self] in self?.count("saved", z, x, y, operation) } }
+        }
         if operation == .endParse, let n = Self.groundParts[sourceID] {
             if Thread.isMainThread { addGround(sourceID, n) } else { DispatchQueue.main.async { [weak self] in self?.addGround(sourceID, n) } }
         }
@@ -1209,23 +1213,23 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         return true
     }
     // Has a picture of one of these sources come at this point of the screen, at any zoom?
-    private func came(at p: CGPoint, _ sources: [String]) -> Bool {
+    private func came(at p: CGPoint, _ sources: [String], photo: Bool = false) -> Bool {   // photo: a real one, not see-through for "none here"
         let c = map.convert(p, toCoordinateFrom: map)
         let u = (c.longitude + 180) / 360, s = sin(c.latitude * .pi / 180), v = 0.5 - log((1 + s) / (1 - s)) / (4 * .pi)
         return (0...22).contains { z in
             let n = Double(1 << z), x = Int(floor((u - floor(u)) * n)), y = Int(floor(v * n))
-            return sources.contains { arrived.contains("\($0)/\(z)/\(x)/\(y)") }
+            return sources.contains { arrived.contains("\($0)/\(z)/\(x)/\(y)") && (!photo || WinterTiles.shared.has($0, z, x, y)) }
         }
     }
     func flatIn() -> Bool {
-        guard framesDrawn > 0, styleReady, !(waitWinter && base == "winter"), !noPhoto, !asked.isEmpty else { return false }
+        guard framesDrawn > 0, styleReady, !(waitWinter && base == "winter"), !noPhoto, !(asked.isEmpty && arrived.isEmpty) else { return false }
         // No signal: only what the phone has saved comes, and MapLibre keeps every other picture waiting for a signal, with no
         // "failed" news. So "the whole screen" or "fully drawn" never came, and the page gave up after 15 s (the "Tough conditions"
-        // check, 2026-12-28, on Android: 40 saved pictures in, four tries, never shown). Shown once the saved ones are in: one at
-        // the middle of the screen, and no new one for 0.4 s.
+        // check, 2026-12-28, on Android: 40 saved pictures in, four tries, never shown). Shown once the saved ones are in: a photo
+        // or the saved map at the middle of the screen, and no new one for 0.4 s.
         if (NetworkKind.now()["online"] as? Bool) == false {
-            let saved: [String] = base == "winter" ? ["wide", "widejp", "winter"] : base == "sat" ? ["back"] : ["names", base]
-            return !arrived.isEmpty && CACurrentMediaTime() - cameAt >= 0.4 && came(at: CGPoint(x: map.bounds.midX, y: map.bounds.midY), saved)
+            let saved: [String] = base == "winter" ? ["wide", "widejp", "winter", "saved"] : base == "sat" ? ["back", "saved"] : ["names", base, "saved"]
+            return !arrived.isEmpty && CACurrentMediaTime() - cameAt >= 0.4 && came(at: CGPoint(x: map.bounds.midX, y: map.bounds.midY), saved, photo: true)
         }
         let share = CACurrentMediaTime() - askedAt < 0.6 ? 0.9 : 0.5   // of the pictures asked for
         let done = asked.filter { arrived.contains($0) || failed.contains($0) }.count

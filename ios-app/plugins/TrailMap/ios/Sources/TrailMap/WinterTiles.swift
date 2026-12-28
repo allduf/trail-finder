@@ -316,6 +316,11 @@ final class WinterTiles: NSObject {
     // made-up address (that would fail to connect, and MapLibre keeps retrying failed downloads).
     private static let none = EmptyTile.url
 
+    // Is there a photo in this square, for a source of the map's? (Where there is none the phone answers a see-through one.)
+    func has(_ source: String, _ z: Int, _ x: Int, _ y: Int) -> Bool {
+        let kind = source == "winter" ? "w" : source.hasPrefix("wide") ? "wide" : source == "back" ? "back" : ""
+        return kind.isEmpty || real(kind, z, x, y) != nil
+    }
     private func real(_ kind: String, _ z: Int, _ x: Int, _ y: Int) -> URL? {
         let bx = z >= 11 ? x >> (z - 11) : 0, by = z >= 11 ? y >> (z - 11) : 0, sq = bx * 4096 + by
         switch kind {

@@ -393,6 +393,11 @@ final class WinterTiles {
         return real(p.get(0), z, x, y);
     }
 
+    // Is there a photo in this square, for a source of the map's? (Where there is none the phone answers a see-through one.)
+    boolean has(String source, int z, int x, int y) {
+        String kind = "winter".equals(source) ? "w" : source.startsWith("wide") ? "wide" : "back".equals(source) ? "back" : null;
+        return kind == null || real(kind, z, x, y) != null;
+    }
     private String real(String kind, int z, int x, int y) {
         int bx = z >= 11 ? x >> (z - 11) : 0, by = z >= 11 ? y >> (z - 11) : 0, sq = bx * 4096 + by;
         switch (kind.startsWith("sj") ? "s" : kind) {
