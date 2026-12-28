@@ -6,7 +6,7 @@ nothing private goes here (no keys, emails, or unofficial trail names).
 
 | Path | What it is |
 | --- | --- |
-| `skills/ship/` | `/ship`: checks a change, then opens its pull request (never merges) |
+| `skills/ship/` | `/ship`: checks a change, opens its pull request, and lets it merge once reviewed and green |
 | `skills/add-trail-info/` | `/add-trail-info <trail> <source>`: trail facts from outside OpenStreetMap |
 | `skills/status/` | `/status`: open pull requests, their phone check, merge order, last publish |
 | `skills/check-lag/` | `/check-lag`: 3D map lag and memory at iPhone size, main against the branch |
