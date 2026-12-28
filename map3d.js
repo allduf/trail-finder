@@ -2423,6 +2423,8 @@
     return s;
   }));
   const hasWide = (s, z, x, y) => z >= 3 && z <= WIDE_TOP && s.has(z <= 7 ? `${z}/${x}/${y}` : `7/${x >> (z - 7)}/${y >> (z - 7)}`);
+  // For the page's own offline copies (offline.js): is there a far-view photo for this square? And its address.
+  window.tfHasWide = async (z, x, y) => (z <= 10 && hasWide(await loadWide(), z, x, y) ? `${wideSite(z, x, y)}${z}/${x}/${y}.webp` : null);
   // Tile z/x/y's far-view winter photo (zooms 3-10), as bytes, or null (none there, or it couldn't come).
   const wideBytes = async (z, x, y, signal) => {
     if (z > 10 || !hasWide(await loadWide(), z, x, y)) return null;
