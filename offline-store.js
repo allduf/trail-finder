@@ -8,9 +8,9 @@
 // Saves made before move over by themselves (migrate below): until then a file is also looked for in the old cache.
 //
 // self.tfFiles = {
-//   offline: { match(url) -> Response|undefined, has(url), put(url, response), delete(url), clear() },   // like a Cache
+//   offline: { match(url, full) -> Response|undefined, has(url), put(url, response), delete(url), clear() },   // like a Cache
 //   tileGet(url) -> { b: Blob, t: type, at: ms } | undefined, tilePut(kind, url, blob, type, max),
-//   response(rec) -> Response, migrate() -> Promise (page only: moves the old cache's files here, a few at a time)
+//   response(rec) -> Response|undefined, migrate() -> Promise (page only: moves the old cache's files here, a few at a time)
 // }
 (function (g) {
   if (g.tfFiles || !g.indexedDB) return;
@@ -43,7 +43,18 @@
   };
   // Always the full address: a relative one ("vendor/maplibre-gl-5.24.0.js") is what sw.js asks for in full.
   const key = (u) => new URL(typeof u === "string" ? u : u.url, g.location.href).href;
-  const response = (rec) => new Response(rec.b, { status: 200, headers: { "content-type": rec.t || "", "content-length": String(rec.b.size) } });
+  // The file's own bytes, never the saved Blob itself: Safari's engine reads a Blob answer only later, by an address of its
+  // own, and that is sometimes gone by then ("Cannot load blob:...", 2026-12-28), so the map square stayed empty.
+  // Nothing when the saved file can't be read: it's then asked for as if it wasn't here.
+  const response = async (rec) => {
+    try {
+      const a = await rec.b.arrayBuffer();
+      return new Response(a, { status: 200, headers: { "content-type": rec.t || "", "content-length": String(a.byteLength) } });
+    } catch { return undefined; }
+  };
+  // For the page, which mostly asks whether a file is here and its size: the file isn't read. A big save looked through
+  // again would otherwise put all of it through the phone's memory (offline.js sizeOfRes, the 2026-11-09 crashes).
+  const unread = (rec) => new Response(rec.b, { status: 200, headers: { "content-type": rec.t || "", "content-length": String(rec.b.size) } });
 
   // The old cache, while saves made before still sit there (checked again every 30 s, not on every file). Read with
   // caches.match(cacheName), which never makes the cache again once it's gone (caches.open would).
@@ -60,9 +71,10 @@
   let cleared = 0;
 
   const offline = {
-    async match(u) {
+    // full: with its bytes read, for an answer to the browser (sw.js).
+    async match(u, full) {
       const k = key(u), rec = await run("offline", "readonly", (s) => s.get(k)).catch(() => null);
-      return rec && rec.b ? response(rec) : oldMatch(k);
+      return (rec && rec.b && (full ? await response(rec) : unread(rec))) || oldMatch(k);
     },
     // Saved here or in the old cache, without reading the file.
     async has(u) {

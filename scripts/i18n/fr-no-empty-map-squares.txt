@@ -1,0 +1,1 @@
+Map squares you've already seen no longer stay empty now and then in Safari ||| Les carrés de carte déjà vus ne restent plus vides de temps en temps dans Safari
