@@ -190,7 +190,9 @@ export async function canada(h) {
         const f = await arcgis(`${LIO}/${svc}/MapServer/${layer}`, ["*"], "1=1", 0.0003).catch((e) => { log(`    LIO ${layer}: ${e.message}`); return []; });
         for (const x of f) {
           const p = x.properties || {}, n = p[name] || p.OFFICIAL_NAME || p[Object.keys(p).find((q) => /NAME/.test(q))] || "";
-          const a = area("on", k, title(n), x.geometry); if (a) out.push(a);
+          // Ontario files the Moose River and Hannah Bay bird sanctuaries in its national wildlife areas layer: their
+          // cards said "National wildlife area" (Fable Hunting bug hunt pass 4, F7; hunting.js fixKind does it for older files).
+          const a = area("on", k === "nwa" && /bird sanctuary/i.test(n) ? "mbs" : k, title(n), x.geometry); if (a) out.push(a);
         }
         log(`    LIO ${svc}/${layer} (${k}): ${f.length}`);
       }

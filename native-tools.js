@@ -34,6 +34,9 @@
     { k: "pin", on: () => body.contains("sp-picking"), taps: true, follow: "none" },
     // A trip's walk being drawn (hunting-trip.js "ht-drawing"): each tap is a point of the walk, as on the flat map.
     { k: "walk", on: () => body.contains("ht-drawing"), taps: true, follow: "none" },
+    // Hunting's offline "Draw a square" (hunting.js "hn-squaring"): two taps, one on each of two opposite corners (the
+    // drag that draws it on the flat map turns the native one), and its bar with Save stays in view.
+    { k: "square", on: () => body.contains("hn-squaring"), taps: true, follow: "none" },
     { k: "measure", on: () => body.contains("hn-measuring"), taps: true, follow: "none" },
     { k: "compass", on: () => body.contains("cp-on"), taps: true, follow: () => ($('.cp-card [data-c="lock"][aria-pressed="true"]') ? "none" : "heading") },
     { k: "plan", on: () => body.contains("planning") || body.contains("mt-planning") || body.contains("hk-planning") || map.getContainer().classList.contains("sk-planning"), taps: true, follow: "none" },
