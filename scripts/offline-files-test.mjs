@@ -162,6 +162,17 @@ await Promise.all([
     dead.add("data/test-only.json"); await ctx.setOffline(true);
     const got = await page.evaluate(() => Promise.all(["", "?v=h123456789"].map((v) => fetch("data/test-only.json" + v).then((r) => r.text(), () => "nothing"))));
     if (got.join() !== '{"t":1},{"t":1}') throw new Error(`plain: ${got[0]}, with ?v=: ${got[1]}`);
+    // Asking whether a file is saved reads none of it: a big save looked through again went through the phone's memory
+    // (offline.js sizeOfRes). An answer to the browser (full) is read, for Safari's engine (offline-store.js response).
+    const reads = await page.evaluate(async () => {
+      const F = window.tfFiles.offline, u = new URL("data/test-only.json", location.href).href, real = Blob.prototype.arrayBuffer; let n = 0;
+      Blob.prototype.arrayBuffer = function () { n++; return real.call(this); };
+      const size = (await F.match(u)).headers.get("content-length"), asked = n;
+      const text = await (await F.match(u, true)).text();
+      Blob.prototype.arrayBuffer = real;
+      return [size, asked, n, text].join();
+    });
+    if (reads !== '7,0,1,{"t":1}') throw new Error("size, reads when asked, reads when answered, text: " + reads);
     await ctx.close();
   }),
 ]);

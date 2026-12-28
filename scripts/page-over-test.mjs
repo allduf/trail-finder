@@ -25,6 +25,14 @@ async function putRides(page) {
 // build with native 3D (the phone's own map under the page). Gives the list of what is wrong.
 export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, app = null } = {}) {
   const android = !!app && app.args.platform === "android";
+  let at = "opening the map";   // the step under way, said with a failure
+  // An error with no text would show as nothing at all in the report (2026-12-28, pull request 1528: just " · "):
+  // it says its type, its stack and the step it came in. Safari's engine leaves the text out of some.
+  p.nameless = [];
+  p.page.on("pageerror", (e) => {
+    if (String(e.message || e).trim()) return;
+    p.nameless.push(`an error with no text (type: ${e.name || "none"}; stack: ${String(e.stack || "").trim().replace(/\s*\n\s*/g, " | ").slice(0, 300) || "none"}; step: ${at})`);
+  });
   const { page } = p, bad = [], title = sport === "ski" ? "Over test tour" : "Over test ride";
   if (app) await page.addInitScript(app.standIn, app.args);
   await page.addInitScript((sport) => {
@@ -38,6 +46,14 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
   await page.waitForFunction(() => window.tfLeaflet && window.tfRideStats && window.tfRide, null, { timeout: 30_000 });
   await page.waitForTimeout(3000);   // the first location answer and the sport's own scripts
   await putRides(page);
+  // Saved map pictures are answered with their bytes, never the saved Blob: Safari's engine lost those now and then, about
+  // one run of this check in three, and the map square stayed empty (2026-12-28). One that can't be read: no answer.
+  const kept = await page.evaluate(async () => {
+    const F = window.tfFiles, r = await F.response({ t: "image/png", b: { size: 3, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer } });
+    const lost = await F.response({ t: "image/png", b: { size: 3, arrayBuffer: async () => { throw new Error("gone"); } } });
+    return [...new Uint8Array(await r.arrayBuffer())].join() === "1,2,3" && r.headers.get("content-type") === "image/png" && !lost;
+  }).catch(() => false);
+  if (!kept) bad.push("a saved map picture isn't answered with its own bytes");
   // A place of the person's own, not the one the app opens at, and a mark a reload would lose.
   await page.evaluate(() => { window.__mark = 1; window.tfLeaflet.setView([50.32, -122.79], 13, { animate: false }); });
   await page.waitForTimeout(500);
@@ -61,7 +77,6 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     if (tab && !desk && n.tab !== tab) bad.push(`${how}: the ${n.tab} tab shows, not ${tab}`);
   };
   const inside = page.frameLocator("#pageOver iframe");
-  let at = "";   // the step under way, said with a failure
   const openList = async (step) => {
     at = step;
     if (desk) { await page.click("#deskMenuBtn"); await page.click('#deskMenu [data-hub="tours"]'); }
@@ -162,9 +177,9 @@ export async function pageOverCheck({ phone, SITE, SPORTS, DESK, desk, results, 
     if (!SPORTS.includes(o.sport || "ski")) continue;
     const p = await phone(desk ? DESK : undefined);
     const bad = await pageOverProblems(p, SITE, o).catch((e) => [String(e.message || e).split("\n")[0].slice(0, 200)]);
-    // Safari's engine reports the map helpers (blob: workers) of a page closed while they were still loading, by address
-    // only: a download cut off by closing it, not a fault. Anything else still fails the check.
-    const errors = p.errors.filter((e) => !/^\S*ttp:\/\/localhost:\d+\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.?$/.test(e.trim()));
+    // "ttp://localhost.../<id>." is "Cannot load blob:...": a saved picture or file Safari's engine couldn't read back
+    // (offline-store.js response, 2026-12-28), a fault too.
+    const errors = [...p.errors, ...(p.nameless || [])].filter((e) => e.trim());
     const note = [...bad, ...errors].join(" · "), step = `${name}: My rides and Help open over the map, which stays as it was`;
     await p.ctx.close().catch(() => {});
     results.push({ sport: "app", step, ok: !note, note, shot: "" });
