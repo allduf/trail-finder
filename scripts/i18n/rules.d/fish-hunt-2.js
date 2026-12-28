@@ -38,7 +38,7 @@
       .replace(/ and /g, " et ").replace(/\s*;\s*/g, " ; ").replace(/([^\s]): /g, "$1 : ");
   }
   function fh2Line(m) {
-    var s = m, i = s.indexOf(": "), head = "";
+    var pre = (m.match(/^[^A-Za-z0-9]+/) || [""])[0], s = m.slice(pre.length), i = s.indexOf(": "), head = "";
     // "Lake trout: open from ..." (a water's own line): the fish's name by the page's own words ("Lake trout and Atlantic
     // salmon": each fish).
     if (i > 0 && i < 60 && !/\d/.test(s.slice(0, i)) && !/season|residents|limit|species/i.test(s.slice(0, i))) {
@@ -46,7 +46,7 @@
       if (hf == null) { var hp = h.split(/ and |, /), hq = hp.map(function (x, k) { var f = tr(x) || tr(x.charAt(0).toUpperCase() + x.slice(1)); return f == null ? null : k ? f.trim().charAt(0).toLowerCase() + f.trim().slice(1) : f.trim(); }); hf = hq.indexOf(null) < 0 ? hq.join(hp.length > 2 ? ", " : " et ") : h; }
       head = hf.trim() + " : "; s = s.slice(i + 2);
     }
-    var out = head + s.split(" · ").map(function (p) {
+    var out = pre + head + s.split(" · ").map(function (p) {
       var f = fh2On(p); if (f === p) return tt(p);
       if (/^(?:ouvert|fermé|pêche interdite) du /.test(f)) f = f.replace(/ et (?=\d|1er|premier|deuxième|troisième|quatrième|dernier|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lendemain)/g, " et du ");
       return /^[A-Z]/.test(p) ? f.charAt(0).toUpperCase() + f.slice(1) : f;
@@ -67,3 +67,78 @@
   // sport already has in French keeps it.
   R.push(fh2Rule(/^(?:(?:[^:]{1,60}: )?(?:[Oo]pen|[Cc]losed|[Nn]o [Ff]ishing)(?: all year| from | - | (?=[A-Z]|first|second|third|fourth|last))).*$/));
   R.unshift([/^Ontario lists this water's rules under Zone (\d+), so that zone's seasons and limits are shown\. Our map puts this spot in Zone (\d+), near the line between the two: an estimate\.$/, "L'Ontario place les règles de ce plan d'eau dans la zone $1 : ce sont les saisons et limites de cette zone qui sont affichées. Notre carte situe cet endroit dans la zone $2, près de la limite entre les deux : une estimation."]);
+  // Words that mean something else outside Fishing (a skate ski, a trout as a trail's name): French only on Fishing's page.
+  AMB.Skate = [["#fishPane", "Raie"]]; AMB.Trout = [["#fishPane", "Truite"]]; AMB.Pike = [["#fishPane", "Brochet"]];
+  AMB.Bass = [["#fishPane", "Achigan"]];
+  // Quebec's limits and sizes (its rules come from the English pages): the few turns of phrase the zones use (G13).
+  var FH2_QF = { "arctic char": "omble chevalier", walleye: "doré jaune", "brook trout": "omble de fontaine", char: "omble" };
+  function fh2Num(n) { return String(n).replace(".", ","); }
+  R.push([/^(\d+) in all with at most (\d+) (arctic char|walleye)$/, function (m, a, b, f) { return a + " en tout, dont au plus " + b + " " + FH2_QF[f]; }]);
+  R.push([/^(\d+)( in all)? or ([\d.]+) kg \+ 1 (brook trout|char), whichever is reached first$/, function (m, a, all, kg, f) { return a + (all ? " en tout" : "") + " ou " + fh2Num(kg) + " kg + 1 " + FH2_QF[f] + ", selon la première limite atteinte"; }]);
+  R.push([/^(\d+) with at most (\d+) large$/, "$1, dont au plus $2 grand"]);
+  function fh2Size(s) {
+    return s.replace(/\b([\d.]+) cm to ([\d.]+) cm inclusively\b/g, function (m, a, b) { return fh2Num(a) + " cm à " + fh2Num(b) + " cm inclusivement"; })
+      .replace(/\bless than ([\d.]+) cm\b/g, function (m, a) { return "moins de " + fh2Num(a) + " cm"; }).replace(/\b([\d.]+) cm and less\b/g, function (m, a) { return fh2Num(a) + " cm ou moins"; })
+      .replace(/ with at most (\d+) measuring ([\d.]+) cm or more\b/g, function (m, a, b) { return ", dont au plus " + a + " de " + fh2Num(b) + " cm ou plus"; }).replace(/\b[Nn]o length limit\b/g, "aucune limite de longueur")
+      .replace(/\bWalleye: /g, "Doré jaune : ").replace(/ Sauger: /g, " · Doré noir : ").replace(/\bLake sturgeon: /g, "Esturgeon jaune : ").replace(/ Atlantic sturgeon: /g, " · Esturgeon noir : ");
+  }
+  var fh2SizeRe = /^(?:(?:Walleye|Lake sturgeon): )?(?:[\d.]+ cm to [\d.]+ cm inclusively|less than [\d.]+ cm|[\d.]+ cm and less)(?: with at most \d+ measuring [\d.]+ cm or more)?(?: (?:Sauger|Atlantic sturgeon): (?:[Nn]o length limit|[\d.]+ cm to [\d.]+ cm inclusively))?$/;
+  R.push([fh2SizeRe, function (m) { return fh2Size(m); }]);
+  R.push([/^(.{3,160}): no fishing$/, function (m, a) { return tt(a) + " : pêche interdite"; }]);
+  R.push([/^(Quebec fishing )?Zone (\d+) (north|south|east|west)$/, function (m, q, n, d) { return (q ? "Zone de pêche " : "Zone ") + n + " " + { north: "nord", south: "sud", east: "est", west: "ouest" }[d] + (q ? " du Québec" : ""); }]);
+  // In short, a water's own line: "Lake Simcoe: Lake trout" kept the fish's English name (G17). Only where the second part
+  // is a fish, or fishes joined by "and", that the page already has in French.
+  var fh2FishRe = /trout|salmon|bass|pike|walleye|sauger|perch|whitefish|herring|cisco|muskellunge|sturgeon|char|splake|crappie|sunfish|burbot|catfish|smelt|shad|kokanee/i;
+  function fh2Fish(h) {
+    if (!fh2FishRe.test(h)) return null;
+    var f = tr(h) || { Pike: "Brochet", Bass: "Achigan", Trout: "Truite" }[h]; if (f != null) return f.trim();
+    var hp = h.split(/ and |, /), hq = hp.map(function (x, k) { var g = tr(x) || tr(x.charAt(0).toUpperCase() + x.slice(1)); return g == null ? null : k ? g.trim().charAt(0).toLowerCase() + g.trim().slice(1) : g.trim(); });
+    return hq.indexOf(null) < 0 ? hq.join(hp.length > 2 ? ", " : " et ") : null;
+  }
+  var fh2OwnRe = /^([^:]{2,60}): ([A-Z][A-Za-z ,()'-]{2,70})$/;
+  fh2OwnRe.test = function (k) { if (fh2Busy) return false; var m = RegExp.prototype.exec.call(fh2OwnRe, k); if (!m) return false; fh2Busy = true; try { return fh2Fish(m[2]) != null; } finally { fh2Busy = false; } };
+  R.push([fh2OwnRe, function (m, a, b) { fh2Busy = true; try { return a + " : " + (fh2Fish(b) || b); } finally { fh2Busy = false; } }]);
+  // BC sea gear ("angling, spear fishing while diving") and Fisheries and Oceans Canada's restriction lines ("closed: dip
+  // net (year round), trap (year round)"): the gear words stay in this list, so "trap" keeps its own French in Hunting.
+  var FH2_GEAR = { "barbless hook and line": "hameçon sans ardillon et ligne", angling: "pêche à la ligne", "spear fishing while diving": "pêche au harpon en plongée", "dip net": "épuisette", "herring jig": "turlutte à hareng",
+    "herring rake": "râteau à hareng", "cast net": "épervier", "gill net": "filet maillant", "hand digging": "creusage à la main", "hand picking": "cueillette à la main", "hand picking while diving": "cueillette à la main en plongée",
+    "ring net": "filet à anneau", trap: "casier", diving: "plongée", "hand picking while snorkeling": "cueillette à la main en apnée", "hand pump": "pompe à main", jigging: "pêche à la turlutte", "any gear or method": "tout engin ou toute méthode" };
+  var FH2_MS = { Jan: "janv.", Feb: "févr.", Mar: "mars", Apr: "avr.", May: "mai", Jun: "juin", Jul: "juill.", Aug: "août", Sep: "sept.", Oct: "oct.", Nov: "nov.", Dec: "déc." };
+  function fh2When(w) { return w === "year round" ? "toute l'année" : w.replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})\b/g, function (m, mo, d) { return (d === "1" ? "1er" : d) + " " + FH2_MS[mo]; }).replace(/ to /g, " au "); }
+  var FH2_WHEN = "(?:year round|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \\d{1,2} to (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \\d{1,2})";
+  // a list of gear, each with or without its period; null when a piece isn't gear
+  function fh2GearList(s) {
+    var ps = s.split(", "), out = [];
+    for (var i = 0; i < ps.length; i++) { var m = ps[i].match(new RegExp("^(.+?)(?: \\((" + FH2_WHEN + ")\\))?$")), g = m && FH2_GEAR[m[1]]; if (!g) return null; out.push(g + (m[2] ? " (" + fh2When(m[2]) + ")" : "")); }
+    return out.join(", ");
+  }
+  function fh2Hook(s) {
+    var m = s.match(new RegExp("^Not allowed: (.+?) \\((" + FH2_WHEN + ")\\)$")); if (!m) return null;
+    var h = m[1] === "barbed hook" ? "hameçon à ardillon" : m[1] === "a hook having more than one point" ? "un hameçon à plus d'une pointe" : (m[1].match(/^a hook having a single point greater than (\d+) mm from point to shank$/) || [])[1];
+    if (!h) return null;
+    return "Interdit : " + (/^\d+$/.test(h) ? "un hameçon simple de plus de " + h + " mm de la pointe à la hampe" : h) + " (" + fh2When(m[2]) + ")";
+  }
+  var FH2_NIGHT = "From one hour after sunset to one hour before sunrise only - ";
+  function fh2Sea(b) {
+    var pre = b.indexOf(FH2_NIGHT) === 0 ? "D'une heure après le coucher du soleil à une heure avant le lever du soleil seulement - " : "", rest = pre ? b.slice(FH2_NIGHT.length) : b;
+    var f = fh2GearList(rest) || fh2Hook(rest); return f ? pre + f : null;
+  }
+  // a gear list on its own: two or more, or one that isn't a word with another meaning elsewhere
+  var fh2ListRe = /^[a-z][a-z ]+(?: \([A-Za-z0-9 ]+\))?(?:, [a-z][a-z ]+(?: \([A-Za-z0-9 ]+\))?)*$/;
+  fh2ListRe.test = function (k) { return RegExp.prototype.test.call(fh2ListRe, k) && k !== "trap" && k !== "diving" && fh2GearList(k) != null; };
+  R.unshift([fh2ListRe, function (m) { return fh2GearList(m) || m; }]);
+  AMB.trap = [["#fishPane", "casier"]]; AMB.diving = [["#fishPane", "plongée"]];
+  var FH2_KIND = { "shore fishing only": "pêche du rivage seulement", "gear restriction": "restriction d'engin", "daily limit pieces": "limite quotidienne (pièces)", reminder: "rappel", closed: "fermé",
+    "possession limit pieces": "limite de possession (pièces)", "annual limit pieces": "limite annuelle (pièces)", "packaging and transporting": "emballage et transport", "season planning": "planification de la saison",
+    "dioxin contamination (g/w)": "contamination par les dioxines (g/sem.)", "time of day restrictions": "restrictions selon l'heure", "minimum size (cm)": "taille minimale (cm)" };
+  // The label in French; what follows in French when it is a gear list or a hook rule, in the department's own words otherwise.
+  R.unshift([/^(shore fishing only|gear restriction|daily limit pieces|reminder|closed|possession limit pieces|annual limit pieces|packaging and transporting|season planning|dioxin contamination \(g\/w\)|time of day restrictions|minimum size \(cm\)): ([\s\S]*)$/, function (m, k, b) { return FH2_KIND[k] + " : " + (fh2Sea(b) || b); }]);
+  // Quebec's In short: "Brook trout: 15 or 8 kg + 1 brook trout, whichever is reached first".
+  // (Ontario's wording first, by its own function: asked through the rules here, it would be kept as "no French" for later)
+  function fh2Rest(s) { var o = fh2Line(s); if (o !== s) return o; var f = tr(s); if (f != null) return f.trim(); var ps = s.split(", "), out = []; for (var i = 0; i < ps.length; i++) { var g = /^[\d.]+$/.test(ps[i]) ? ps[i] : tr(ps[i]); if (g == null) return null; out.push(String(g).trim()); } return out.join(", "); }
+  var fh2LimRe = /^([A-Z][^:]{2,90}): (.{2,200})$/;
+  function fh2Lim(k) { var m = RegExp.prototype.exec.call(fh2LimRe, k); if (!m) return null; var a = fh2Fish(m[1]), b = a == null ? null : fh2Rest(m[2]); return b == null ? null : a + " : " + b; }
+  fh2LimRe.test = function (k) { if (fh2Busy) return false; fh2Busy = true; try { return fh2Lim(k) != null; } finally { fh2Busy = false; } };
+  R.unshift([fh2LimRe, function (m) { fh2Busy = true; try { return fh2Lim(m) || m; } finally { fh2Busy = false; } }]);
+  R.unshift([/^In the waters within managed territories: (.+)$/, function (m, a) { return "Dans les eaux des territoires structurés : " + tt(a); }]);
+  R.push([/^Quebec fishing Zone (\d+)$/, "Zone de pêche $1 du Québec"]);

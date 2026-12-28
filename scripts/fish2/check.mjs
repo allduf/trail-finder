@@ -184,7 +184,7 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
   }, 300);
   // G13 (2026-12-25): Ontario's seasons and limits read half French, "1er janvier au 31 mars and second Saturday in May
   // au 31 décembre · 6 with a sport licence and 2 with a conservation licence"; a water's own free-text rule stays whole.
-  await step(p, "fish", "Bug hunt 2: Ontario's seasons and limits are whole in French", async () => {
+  await step(p, "fish", "Bug hunt 2: Ontario's seasons, Quebec's limits and BC's sea lines are whole in French", async () => {
     const vm = await import("node:vm"), { execFileSync } = await import("node:child_process"), { readFile } = await import("node:fs/promises"), { fileURLToPath } = await import("node:url");
     const root = fileURLToPath(new URL("../../", import.meta.url));
     execFileSync(process.execPath, [root + "scripts/i18n/build.mjs"], { stdio: "ignore" });
@@ -206,6 +206,18 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       ["1 with a sport licence and 0 with a conservation licence; must be less than 51 centimetres and possessing a fin clip with a healed scar", "1 with a sport licence and 0 with a conservation licence; must be less than 51 centimetres and possessing a fin clip with a healed scar"],
       // phone check 2026-12-26: these never ended ("Maximum call stack size exceeded") and broke French in MTB's Saved list
       ["Closed Year Round", "Closed Year Round"], ["Open Database License (ODbL).", "Open Database License (ODbL)."],
+      // G17 and the rest of G13 (2026-12-28): a lake's own fish in In short, the text after a fish's name in bold, BC sea
+      // gear and restriction lines, Quebec's limits and sizes. "trap" alone keeps Hunting's meaning.
+      ["Lake Simcoe: Lake trout", "Lake Simcoe : Touladi"], ["Lake Helen: Walleye and sauger", "Lake Helen : Doré jaune et doré noir"],
+      [": open from January 1 to March 15 and second Saturday in May to September 30", ": ouvert du 1er janvier au 15 mars et du deuxième samedi de mai au 30 septembre"],
+      ["angling, spear fishing while diving", "pêche à la ligne, pêche au harpon en plongée"], ["trap", "trap"], ["Dungeness crab", "Crabe dormeur"],
+      ["closed: dip net (year round), trap (Aug 16 to Mar 31)", "fermé : épuisette (toute l'année), casier (16 août au 31 mars)"],
+      ["gear restriction: Not allowed: barbed hook (year round)", "restriction d'engin : Interdit : hameçon à ardillon (toute l'année)"],
+      ["reminder: Moon snails may be subject to PSP, check for closures.", "rappel : Moon snails may be subject to PSP, check for closures."],
+      ["Brook trout: 15 or 8 kg + 1 brook trout, whichever is reached first", "Omble de fontaine : 15 ou 8 kg + 1 omble de fontaine, selon la première limite atteinte"],
+      ["Lake trout and splake trout: 3 in all, less than 60 cm with at most 1 measuring 60 cm or more", "Touladi et truite moulac : 3 en tout, moins de 60 cm, dont au plus 1 de 60 cm ou plus"],
+      ["Walleye: 37 cm to 53 cm inclusively Sauger: no length limit", "Doré jaune : 37 cm à 53 cm inclusivement · Doré noir : aucune limite de longueur"],
+      ["Pike: 10 in all", "Brochet : 10 en tout"], ["Zone 23 north", "Zone 23 nord"],
       // Ontario's own sentence: left whole, not half and half
       ["Only barbless hooks may be used from January 1 to Friday before the third Saturday in May", "Only barbless hooks may be used from January 1 to Friday before the third Saturday in May"]];
     const say = (en) => { try { return String(w.tfLang.t(en)).replace(/\u00a0/g, " "); } catch (e) { return `(error: ${String(e.message).slice(0, 60)})`; } };
