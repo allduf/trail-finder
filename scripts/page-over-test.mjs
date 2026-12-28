@@ -162,7 +162,10 @@ export async function pageOverCheck({ phone, SITE, SPORTS, DESK, desk, results, 
     if (!SPORTS.includes(o.sport || "ski")) continue;
     const p = await phone(desk ? DESK : undefined);
     const bad = await pageOverProblems(p, SITE, o).catch((e) => [String(e.message || e).split("\n")[0].slice(0, 200)]);
-    const note = [...bad, ...p.errors].join(" · "), step = `${name}: My rides and Help open over the map, which stays as it was`;
+    // Safari's engine reports the map helpers (blob: workers) of a page closed while they were still loading, by address
+    // only: a download cut off by closing it, not a fault. Anything else still fails the check.
+    const errors = p.errors.filter((e) => !/^\S*ttp:\/\/localhost:\d+\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.?$/.test(e.trim()));
+    const note = [...bad, ...errors].join(" · "), step = `${name}: My rides and Help open over the map, which stays as it was`;
     await p.ctx.close().catch(() => {});
     results.push({ sport: "app", step, ok: !note, note, shot: "" });
     console.log(`${note ? "✗" : "✓"} App builds: ${step}${note ? "\n    " + note : ""}`);
