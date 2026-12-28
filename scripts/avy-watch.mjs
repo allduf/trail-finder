@@ -30,10 +30,11 @@ import { readFile, appendFile, writeFile, mkdir } from "node:fs/promises";
 import { join, extname, normalize, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { compare, short } from "./avy-watch-compare.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";
 const API = "https://api.avalanche.ca/forecasts/en/";
-const TZ = "America/Vancouver";   // the test phone's time zone (the app's "today" is the phone's own day)
+const TZ = "America/Vancouver";   // the test phone's time zone (the app's "today" is each bulletin's own day: avy-watch-compare.mjs)
 const DRY = !!process.env.DRY, LOCAL = !!process.env.LOCAL;
 const DATA = process.env.DATA ? fileURLToPath(new URL(process.env.DATA.replace(/\/?$/, "/"), "file://" + process.cwd() + "/")) : null;   // a folder holding data/ files to use instead of the live site's (tests)
 const STATE = process.env.STATE || ".avy-watch/state.json";
@@ -58,7 +59,6 @@ async function getJson(url) {
 // The day a rating is for: its time in the bulletin's own time zone, which must fall on the day it names.
 const dayIn = (iso, tz) => new Date(iso).toLocaleDateString("en-CA", { timeZone: tz });
 const weekdayIn = (iso, tz) => new Date(iso).toLocaleDateString("en-US", { timeZone: tz, weekday: "long" }).toLowerCase();
-const todayHere = () => new Date().toLocaleDateString("en-CA", { timeZone: TZ });
 async function readAvCan() {
   const all = await getJson(API + "products"), geo = await getJson(API + "areas");
   const list = Array.isArray(all) ? all : all.products || all.data || [];
@@ -80,14 +80,13 @@ async function readAvCan() {
       return out;
     });
     const early = (r.dangerRatings || []).some((d) => BANDS.some((b) => /^early\s*season$/i.test(String(d.ratings?.[b]?.rating?.value ?? "").trim())));
-    products.push({ id: String(p.id || ""), areaId, title: String(r.title || ""), owner: String(p.owner?.value || ""), issued: r.dateIssued || "", validUntil: r.validUntil || "", days, early });
+    products.push({ id: String(p.id || ""), areaId, title: String(r.title || ""), owner: String(p.owner?.value || ""), issued: r.dateIssued || "", validUntil: r.validUntil || "", tz, days, early });
   }
   if (!products.length) problems.push("Avalanche Canada's forecast list came back with no bulletins");
   const areas = (geo.features || []).map((f) => ({ id: String(f.id ?? f.properties?.id ?? ""), geometry: f.geometry })).filter((a) => a.id && a.geometry);
   if (!areas.length) problems.push("Avalanche Canada's area outlines came back empty");
   return { products, areas, problems };
 }
-const short = (t) => { t = String(t || ""); return t.length > 60 ? t.slice(0, 57) + "..." : t; };
 
 // ---------- a point well inside each area ----------
 const ringsOf = (g) => (g.type === "MultiPolygon" ? g.coordinates : g.type === "Polygon" ? [g.coordinates] : []);
@@ -197,48 +196,6 @@ async function readApp(site, points) {
     await page.screenshot({ path: join(OUT, "app.png") }).catch(() => {});
     return { areas, at, errors };
   } finally { await browser.close(); }
-}
-
-// ---------- compare ----------
-function compare(av, app) {
-  const wrong = [];   // the app shows something Avalanche Canada doesn't (fails the run)
-  const today = todayHere(), now = Date.now();
-  if (!app.areas) { wrong.push("The app didn't read Avalanche Canada live (tfSki.avyAreas stayed empty for a minute): it may be showing only its saved copy."); return wrong; }
-  const appById = new Map(app.areas.map((a) => [a.id, a]));
-  const outlined = new Set(av.areas.map((a) => a.id));
-  for (const p of av.products) {
-    const a = appById.get(p.areaId), f = a && a.forecast;
-    const where = short(p.title) || p.areaId;
-    if (!a) { if (outlined.has(p.areaId)) wrong.push(`${where}: the app has no area for this bulletin (area ${p.areaId.slice(0, 10)})`); continue; }
-    if (!f) { wrong.push(`${where}: the app has the area but no bulletin`); continue; }
-    if (f.id !== p.id) wrong.push(`${where}: the app has bulletin ${String(f.id).slice(0, 8)} issued ${f.issued}, Avalanche Canada ${p.id.slice(0, 8)} issued ${p.issued}`);
-    if (Date.parse(f.validUntil) !== Date.parse(p.validUntil)) wrong.push(`${where}: valid until ${f.validUntil} in the app, ${p.validUntil} at Avalanche Canada`);
-    const want = p.days.filter((d) => d.date >= today);
-    for (const d of want) {
-      const g = f.days.find((x) => x.date === d.date);
-      if (!g) { wrong.push(`${where}: ${d.date} is missing in the app`); continue; }
-      const off = BANDS.filter((b) => g[b] !== d[b]);
-      if (off.length) wrong.push(`${where}, ${d.date}: ${off.map((b) => `${b} ${g[b]} in the app, ${d[b]} at Avalanche Canada`).join("; ")}`);
-    }
-    for (const g of f.days) if (!want.some((d) => d.date === g.date)) wrong.push(`${where}: the app has a day (${g.date}) Avalanche Canada doesn't give`);
-  }
-  const byArea = new Map(av.products.map((p) => [p.areaId, p]));
-  for (const pt of app.at) {
-    const p = byArea.get(pt.id), where = short(p ? p.title : "") || `area ${pt.id.slice(0, 10)}`, t = pt.today || { none: "nothing" };
-    if (pt.appArea !== pt.id) { wrong.push(`${where}: at ${pt.lat}, ${pt.lon} (${pt.km} km inside) the app finds ${pt.appArea ? "another area (" + pt.appArea.slice(0, 10) + ")" : "no area"}`); continue; }
-    const d = p && !(p.validUntil && Date.parse(p.validUntil) < now) ? p.days.find((x) => x.date === today) : null;
-    const has = d && BANDS.some((b) => d[b]);
-    if (t.bands && t.bands.length) {
-      if (!d) { wrong.push(`${where}: the Today card shows ratings at ${pt.lat}, ${pt.lon}, Avalanche Canada gives none for today`); continue; }
-      const off = t.bands.filter(([b, r]) => d[b] !== r);
-      if (off.length) wrong.push(`${where}: the Today card at ${pt.lat}, ${pt.lon} shows ${off.map(([b, r]) => `${b} ${r} (Avalanche Canada ${d[b]})`).join(", ")}`);
-    } else if (has && !(p.early && t.none === "early")) {
-      // Nothing shown while Avalanche Canada has today's ratings (the early season bulletin's mix of a level and
-      // "early season" is left out on purpose: the card says why).
-      wrong.push(`${where}: the Today card shows no ratings at ${pt.lat}, ${pt.lon} (${t.none === "old" ? "an expired bulletin" : t.none}) while Avalanche Canada gives ${BANDS.map((b) => d[b]).join("/")} for today`);
-    }
-  }
-  return wrong;
 }
 
 // ---------- one run ----------

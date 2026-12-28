@@ -63,6 +63,8 @@ jobs:
         run: node scripts/avy-chart-test.mjs
       - name: The saved avalanche copy is never replaced by a partial one (scripts/avy-saved-check-test.mjs)
         run: node scripts/avy-saved-check-test.mjs
+      - name: The avalanche watch goes by each area's own day (scripts/avy-watch-test.mjs)
+        run: node scripts/avy-watch-test.mjs
       - name: Japan avalanche bulletins read as the Japan Avalanche Network wrote them (scripts/jan-test.mjs)
         run: node scripts/jan-test.mjs
       - name: Weather cross-check line in the units picked (scripts/wx-units-test.mjs)

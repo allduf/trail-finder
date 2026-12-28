@@ -108,8 +108,12 @@ await Promise.all([
     page.on("dialog", (d) => d.accept());
     await ctx.setOffline(true); await wait(500);
     await page.evaluate(() => { const li = [...document.querySelectorAll(".offline-card [data-list] li")].find((l) => l.querySelector("b").textContent.trim() === "T"); li.querySelector("[data-del]").click(); });
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem("tf-offline-areas")).length === 1, null, { timeout: 5000 }); await wait(500);
-    if ((await lacks(page, ["ca/c/47_-72.0.json", "ca/a/47_-72.0.json"])).length !== 2) throw new Error("its trails stayed on the phone after Delete");
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("tf-offline-areas")).length === 1, null, { timeout: 5000 });
+    // The area leaves the list first and its files go after: on a busy test machine that took over the half second once
+    // waited here (2026-12-28), so look until they're gone, 5 s at most.
+    const gone = async () => (await lacks(page, ["ca/c/47_-72.0.json", "ca/a/47_-72.0.json"])).length === 2;
+    for (const t = Date.now(); !(await gone()) && Date.now() - t < 5000;) await wait(100);
+    if (!(await gone())) throw new Error("its trails stayed on the phone after Delete");
     await need(page, ["data/trail-info.json", "data/official/50_-123.json"]);
     await ctx.close();
   }),
