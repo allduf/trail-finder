@@ -1,0 +1,8 @@
+# Hunting report picked back up (2026-12-28): the Rules list's rows for the newly named kinds of land
+Territorial park: Tombstone ||| Parc territorial : Tombstone
+Regional park (Quebec): Parc régional du Poisson Blanc ||| Parc régional (Québec) : Parc régional du Poisson Blanc
+Recreation site: Besnard Lake ||| Site récréatif : Besnard Lake
+Ask first: Settlement land ||| Demandez d'abord : Terre visée par un règlement
+Ask first: Nature preserve (conservation group) ||| Demandez d'abord : Réserve naturelle (organisme de conservation)
+Settlement land: Test Lands ||| Terre visée par un règlement : Test Lands
+Nature preserve (conservation group): Hampton Marsh ||| Réserve naturelle (organisme de conservation) : Hampton Marsh
