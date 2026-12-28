@@ -1,16 +1,8 @@
-Codfish ||| Morue
-Eulachon ||| Eulakane
 Other finfish ||| Autres poissons à nageoires
-Greenling ||| Sourcil
-Halibut ||| Flétan
-Herring ||| Hareng
-Lingcod ||| Morue-lingue
 Northern Anchovy ||| Anchois du Pacifique
 Pacific sand lance ||| Lançon du Pacifique
 Pacific sardine ||| Sardine du Pacifique
 Yelloweye rockfish ||| Sébaste aux yeux jaunes
-Sablefish ||| Morue charbonnière
-Sculpin ||| Chabot
 Basking shark ||| Requin pèlerin
 Blue shark ||| Requin bleu
 Brown Cat shark ||| Roussette brune
@@ -21,12 +13,10 @@ Tope shark ||| Requin-hâ
 Other shark ||| Autres requins
 Sole or Flounder ||| Sole ou plie
 Spiny Dogfish ||| Aiguillat commun
-Surfperch ||| Perche de mer
 Albacore tuna ||| Thon blanc (germon)
 Pacific bluefin tuna ||| Thon rouge du Pacifique
 Other tuna ||| Autres thons
 White Sturgeon ||| Esturgeon blanc
-Wolf Eel ||| Loup ocellé
 Butter clam ||| Palourde jaune
 Horse clam ||| Fausse-mactre
 Littleneck clam ||| Palourde du Pacifique
@@ -34,8 +24,6 @@ Manila clam ||| Palourde japonaise
 Razor clam ||| Couteau
 Softshell clam ||| Mye
 Varnish clam ||| Palourde vernie
-Cockles ||| Coques
-Geoduck ||| Panope
 Blue mussel ||| Moule bleue
 California mussel ||| Moule de Californie
 Olympia oyster ||| Huître plate du Pacifique
@@ -45,7 +33,6 @@ Weathervane scallop ||| Pétoncle géant du Pacifique
 Weathervane and Purple-hinged rock scallop together ||| Pétoncle géant du Pacifique et pétoncle des roches ensemble
 Snail - Moon ||| Natice
 Snail - other ||| Autres escargots de mer
-Whelks ||| Buccins
 Box crab ||| Crabe boîte
 Dungeness crab ||| Crabe dormeur
 Dungeness, Red Rock and King crab together ||| Crabe dormeur, tourteau rouge du Pacifique et crabe royal ensemble
@@ -54,16 +41,10 @@ Puget Sound King crab ||| Crabe royal de Puget Sound
 Red Rock crab ||| Tourteau rouge du Pacifique
 Shore crab ||| Crabe de rivage
 Other crab ||| Autres crabes
-Abalone ||| Ormeau
 Barnacles - Giant ||| Balane géante
 Barnacles - Goose ||| Pouce-pied
 Other invertebrates ||| Autres invertébrés
-Limpet ||| Patelle
-Octopus ||| Pieuvre
-Sand Dollar ||| Dollar des sables
-Sea Cucumber ||| Concombre de mer
 Sea Star or Starfish ||| Étoile de mer
-Sea Urchin ||| Oursin
 Other shellfish ||| Autres mollusques et crustacés
 Ghost shrimp ||| Crevette fantôme
 Opal squid ||| Calmar opale
@@ -73,9 +54,7 @@ Other species ||| Autres espèces
 Near tidal water ||| Près des eaux à marée
 Rainbow smelt ||| Éperlan arc-en-ciel
 Copper redhorse ||| Chevalier cuivré
-Sturgeon ||| Esturgeon
 Atlantic tomcod ||| Poulamon atlantique
-Shad ||| Alose
 American eel ||| Anguille d'Amérique
 Trout (brown trout, cutthroat trout and rainbow trout) ||| Truite (truite brune, truite fardée et truite arc-en-ciel)
 1 small fish caught and retained ||| 1 petit poisson pris et gardé
@@ -90,8 +69,6 @@ Any person who wishes to fish for lake trout during this period must use the ser
 10. For the fluvial portion of the area, there is no catch limit. ||| 10. Dans la portion fluviale de la zone, il n'y a pas de limite de prise.
 There is a moratorium on recreational and commercial yellow perch fishing . in lac Saint-Pierre and in the St. Lawrence River area, between the Laviolette Bridge and Saint-Pierre-les-Becquets. ||| Un moratoire est en vigueur sur la pêche récréative et commerciale de la perchaude dans le lac Saint-Pierre et dans le secteur du fleuve Saint-Laurent situé entre le pont Laviolette et Saint-Pierre-les-Becquets.
 Landlocked salmon are considered absent from zone 21. Fishing for landlocked salmon is still permitted in 2 bodies of water in exception in zone 21, including a sector of the Saguenay River and a sector of the Aux Outardes River. ||| La ouananiche est considérée comme absente de la zone 21. Sa pêche reste permise dans 2 plans d'eau faisant exception dans la zone 21, dont un secteur de la rivière Saguenay et un secteur de la rivière aux Outardes.
-Finfish ||| Poissons à nageoires
-Shellfish ||| Mollusques et crustacés
 That waters are part of the moratorium on recreational and commercial yellow perch fishing . ||| Ces eaux font partie du moratoire sur la pêche récréative et commerciale de la perchaude.
 This water ||| Ce plan d'eau
 Coho salmon (hatchery and wild combined) ||| Saumon coho
@@ -125,7 +102,5 @@ Scallop - Weathervane ||| Pétoncle géant du Pacifique
 Finfish - all other species ||| Autres poissons à nageoires
 Shellfish - all other species ||| Autres mollusques et crustacés
 Trout (hatchery and wild combined) ||| Truite (d'élevage et sauvage ensemble)
-Groundfish ||| Poissons de fond
 Other Invertebrates ||| Autres invertébrés
-Bivalve Species ||| Bivalves
 Fishing: BC sea fish, shellfish and gear, Quebec's limits and sizes, and a lake's own fish in In short now read in French. ||| Pêche : les poissons, mollusques, crustacés et engins de la mer en C.-B., les limites et tailles du Québec, et les poissons propres à un lac dans En bref se lisent maintenant en français.

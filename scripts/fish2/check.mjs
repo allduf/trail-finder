@@ -218,6 +218,13 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       ["Lake trout and splake trout: 3 in all, less than 60 cm with at most 1 measuring 60 cm or more", "Touladi et truite moulac : 3 en tout, moins de 60 cm, dont au plus 1 de 60 cm ou plus"],
       ["Walleye: 37 cm to 53 cm inclusively Sauger: no length limit", "Doré jaune : 37 cm à 53 cm inclusivement · Doré noir : aucune limite de longueur"],
       ["Pike: 10 in all", "Brochet : 10 en tout"], ["Zone 23 north", "Zone 23 nord"],
+      // code review 2026-12-28: half and half ("0 retained et at most 2 caught et released"), a label left in English, and
+      // a town's or a trail's name read as a sea animal's outside Fishing
+      ["Atlantic salmon: 0 retained and at most 2 caught and released", "Saumon atlantique : aucun gardé et au plus 2 pris et remis à l'eau"],
+      ["Atlantic salmon: 1 small fish caught and retained", "Saumon atlantique : 1 petit poisson pris et gardé"],
+      ["closed:", "fermé :"], ["Sturgeon", "Sturgeon"], ["Octopus", "Octopus"],
+      ["Walleye and sauger: 8 in all, 37 cm to 53 cm with at most 1 measuring 53 cm or more", "Doré jaune et doré noir : 8 en tout, 37 cm à 53 cm, dont au plus 1 de 53 cm ou plus"],
+      ["This water follows the rules of Zone 28.", "Ce plan d'eau suit les règles de la zone 28."],
       // Ontario's own sentence: left whole, not half and half
       ["Only barbless hooks may be used from January 1 to Friday before the third Saturday in May", "Only barbless hooks may be used from January 1 to Friday before the third Saturday in May"]];
     const say = (en) => { try { return String(w.tfLang.t(en)).replace(/\u00a0/g, " "); } catch (e) { return `(error: ${String(e.message).slice(0, 60)})`; } };

@@ -53,7 +53,7 @@
     }).join(" · ");
     // Any English word left (a sentence in Ontario's own words, a turn of phrase not known here): the line stays whole in
     // English, never half and half.
-    return /\b(?:to|from|and|before|after|day|days|last|in|of|the|limit|limits|size|open|closed|all|year|no|fishing|with|licence|must|be|not|more|than|greater|less|none|between|only|may|is|are|used|season|residents|catch|daily|species|new|except|including|waters|refer|portions|within|prohibited|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|January|February|March|April|May|June|July|August|September|October|November|December)\b/i.test(out) ? m : out;
+    return /\b(?:to|from|and|before|after|day|days|last|in|of|the|limit|limits|size|open|closed|all|year|no|fishing|with|licence|must|be|not|more|than|greater|less|none|between|only|may|is|are|used|season|residents|catch|daily|species|new|retained|caught|released|small|fish|at|most|least|per|whichever|measuring|inclusively|length|except|including|waters|refer|portions|within|prohibited|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|January|February|March|April|May|June|July|August|September|October|November|December)\b/i.test(out) ? m : out;
   }
   // The rule fits a text only when the whole line comes out in French: a line it can't finish is left to the other rules.
   // While a line is being worked out, its pieces (a fish's name, a part left as it was) go to the other rules only: asking
@@ -77,12 +77,12 @@
   R.push([/^(\d+)( in all)? or ([\d.]+) kg \+ 1 (brook trout|char), whichever is reached first$/, function (m, a, all, kg, f) { return a + (all ? " en tout" : "") + " ou " + fh2Num(kg) + " kg + 1 " + FH2_QF[f] + ", selon la première limite atteinte"; }]);
   R.push([/^(\d+) with at most (\d+) large$/, "$1, dont au plus $2 grand"]);
   function fh2Size(s) {
-    return s.replace(/\b([\d.]+) cm to ([\d.]+) cm inclusively\b/g, function (m, a, b) { return fh2Num(a) + " cm à " + fh2Num(b) + " cm inclusivement"; })
+    return s.replace(/\b([\d.]+) cm to ([\d.]+) cm( inclusively)?(?![\w])/g, function (m, a, b, i) { return fh2Num(a) + " cm à " + fh2Num(b) + " cm" + (i ? " inclusivement" : ""); })
       .replace(/\bless than ([\d.]+) cm\b/g, function (m, a) { return "moins de " + fh2Num(a) + " cm"; }).replace(/\b([\d.]+) cm and less\b/g, function (m, a) { return fh2Num(a) + " cm ou moins"; })
       .replace(/ with at most (\d+) measuring ([\d.]+) cm or more\b/g, function (m, a, b) { return ", dont au plus " + a + " de " + fh2Num(b) + " cm ou plus"; }).replace(/\b[Nn]o length limit\b/g, "aucune limite de longueur")
       .replace(/\bWalleye: /g, "Doré jaune : ").replace(/ Sauger: /g, " · Doré noir : ").replace(/\bLake sturgeon: /g, "Esturgeon jaune : ").replace(/ Atlantic sturgeon: /g, " · Esturgeon noir : ");
   }
-  var fh2SizeRe = /^(?:(?:Walleye|Lake sturgeon): )?(?:[\d.]+ cm to [\d.]+ cm inclusively|less than [\d.]+ cm|[\d.]+ cm and less)(?: with at most \d+ measuring [\d.]+ cm or more)?(?: (?:Sauger|Atlantic sturgeon): (?:[Nn]o length limit|[\d.]+ cm to [\d.]+ cm inclusively))?$/;
+  var fh2SizeRe = /^(?:(?:Walleye|Lake sturgeon): )?(?:[\d.]+ cm to [\d.]+ cm(?: inclusively)?|less than [\d.]+ cm|[\d.]+ cm and less)(?: with at most \d+ measuring [\d.]+ cm or more)?(?: (?:Sauger|Atlantic sturgeon): (?:[Nn]o length limit|[\d.]+ cm to [\d.]+ cm inclusively))?$/;
   R.push([fh2SizeRe, function (m) { return fh2Size(m); }]);
   R.push([/^(.{3,160}): no fishing$/, function (m, a) { return tt(a) + " : pêche interdite"; }]);
   R.push([/^(Quebec fishing )?Zone (\d+) (north|south|east|west)$/, function (m, q, n, d) { return (q ? "Zone de pêche " : "Zone ") + n + " " + { north: "nord", south: "sud", east: "est", west: "ouest" }[d] + (q ? " du Québec" : ""); }]);
@@ -132,13 +132,25 @@
     "possession limit pieces": "limite de possession (pièces)", "annual limit pieces": "limite annuelle (pièces)", "packaging and transporting": "emballage et transport", "season planning": "planification de la saison",
     "dioxin contamination (g/w)": "contamination par les dioxines (g/sem.)", "time of day restrictions": "restrictions selon l'heure", "minimum size (cm)": "taille minimale (cm)" };
   // The label in French; what follows in French when it is a gear list or a hook rule, in the department's own words otherwise.
-  R.unshift([/^(shore fishing only|gear restriction|daily limit pieces|reminder|closed|possession limit pieces|annual limit pieces|packaging and transporting|season planning|dioxin contamination \(g\/w\)|time of day restrictions|minimum size \(cm\)): ([\s\S]*)$/, function (m, k, b) { return FH2_KIND[k] + " : " + (fh2Sea(b) || b); }]);
+  R.unshift([/^(shore fishing only|gear restriction|daily limit pieces|reminder|closed|possession limit pieces|annual limit pieces|packaging and transporting|season planning|dioxin contamination \(g\/w\)|time of day restrictions|minimum size \(cm\)):(?: ([\s\S]*))?$/, function (m, k, b) { return FH2_KIND[k] + " :" + (b ? " " + (fh2Sea(b) || b) : ""); }]);
   // Quebec's In short: "Brook trout: 15 or 8 kg + 1 brook trout, whichever is reached first".
   // (Ontario's wording first, by its own function: asked through the rules here, it would be kept as "no French" for later)
-  function fh2Rest(s) { var o = fh2Line(s); if (o !== s) return o; var f = tr(s); if (f != null) return f.trim(); var ps = s.split(", "), out = []; for (var i = 0; i < ps.length; i++) { var g = /^[\d.]+$/.test(ps[i]) ? ps[i] : tr(ps[i]); if (g == null) return null; out.push(String(g).trim()); } return out.join(", "); }
+  var fh2OnRe = /with a (?:sport|conservation) licence|day in (?:January|February|March|April|May|June|July|August|September|October|November|December)\b|Labour Day|residents\b|^(?:open|closed|no fishing)\b|^(?:January|February|March|April|May|June|July|August|September|October|November|December) \d/i;
+  // English left in a line that another rule put half in French ("37 cm à 53 cm with at most 1 measuring 53 cm ou plus")
+  var fh2HalfRe = /\b(?:with|at most|at least|measuring|retained|caught|released|whichever|and|or|the|of|in all|less than|more than|per day|only|from|to)\b/;
+  function fh2Rest(s) { var o = fh2Rest0(s); return o != null && !fh2HalfRe.test(o) ? o : null; }
+  function fh2Rest0(s) { if (fh2OnRe.test(s)) { var o = fh2Line(s); return o !== s ? o : null; } var f = tr(s); if (f != null) return f.trim(); var ps = s.split(", "), out = []; for (var i = 0; i < ps.length; i++) { var g = /^[\d.]+$/.test(ps[i]) ? ps[i] : tr(ps[i]); if (g == null) return null; out.push(String(g).trim()); } return out.join(", "); }
   var fh2LimRe = /^([A-Z][^:]{2,90}): (.{2,200})$/;
   function fh2Lim(k) { var m = RegExp.prototype.exec.call(fh2LimRe, k); if (!m) return null; var a = fh2Fish(m[1]), b = a == null ? null : fh2Rest(m[2]); return b == null ? null : a + " : " + b; }
   fh2LimRe.test = function (k) { if (fh2Busy) return false; fh2Busy = true; try { return fh2Lim(k) != null; } finally { fh2Busy = false; } };
   R.unshift([fh2LimRe, function (m) { fh2Busy = true; try { return fh2Lim(m) || m; } finally { fh2Busy = false; } }]);
   R.unshift([/^In the waters within managed territories: (.+)$/, function (m, a) { return "Dans les eaux des territoires structurés : " + tt(a); }]);
   R.push([/^Quebec fishing Zone (\d+)$/, "Zone de pêche $1 du Québec"]);
+  // A sea animal's name that is also a place's or a trail's (the town of Sturgeon, a trail named Octopus): French on
+  // Fishing's page only (code review 2026-12-28).
+  var FH2_SEA = {"Codfish": "Morue", "Eulachon": "Eulakane", "Greenling": "Sourcil", "Halibut": "Flétan", "Herring": "Hareng", "Lingcod": "Morue-lingue", "Sablefish": "Morue charbonnière", "Sculpin": "Chabot", "Surfperch": "Perche de mer", "Wolf Eel": "Loup ocellé", "Cockles": "Coques", "Geoduck": "Panope", "Whelks": "Buccins", "Abalone": "Ormeau", "Limpet": "Patelle", "Octopus": "Pieuvre", "Sand Dollar": "Dollar des sables", "Sea Cucumber": "Concombre de mer", "Sea Urchin": "Oursin", "Sturgeon": "Esturgeon", "Shad": "Alose", "Finfish": "Poissons à nageoires", "Shellfish": "Mollusques et crustacés", "Groundfish": "Poissons de fond", "Bivalve Species": "Bivalves"};
+  Object.keys(FH2_SEA).forEach(function (k) { AMB[k] = [["#fishPane", FH2_SEA[k]]]; });
+  R.push([/^(\d+) retained and at most (\d+) caught and released$/, function (m, a, b) { return (a === "0" ? "aucun gardé" : a + " gardé") + " et au plus " + b + " pris et remis à l'eau"; }]);
+  R.push([/^(\d+) small fish caught and retained or (\d+) caught and released according to the quota caught first$/, "$1 petit poisson pris et gardé ou $2 pris et remis à l'eau, selon le premier quota atteint"]);
+  R.unshift([/^This water follows the rules of (.+)\.$/, function (m, z) { return "Ce plan d'eau suit les règles de la " + tt(z).replace(/^Zone/, "zone") + "."; }]);
+  R.push([/^(\d+) in all with at most (\d+) lake trout \(or splake trout\)$/, "$1 en tout, dont au plus $2 touladi (ou truite moulac)"]);
