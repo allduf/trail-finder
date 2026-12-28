@@ -17,3 +17,6 @@ Wildlife park ||| Parc faunique
 Tap two opposite corners of the area to save ||| Touchez deux coins opposés du secteur à enregistrer
 Now tap the opposite corner ||| Touchez maintenant le coin opposé
 Hunting: a spot on Yukon or Northwest Territories settlement land, a land trust's nature preserve, a territorial or regional park and a bird sanctuary now carry their own name and rule; a season list from last year says next season's dates aren't out yet; and in the app's 3D map, the offline "Draw a square" works with two taps. ||| Chasse : un point sur une terre visée par un règlement au Yukon ou aux Territoires du Nord-Ouest, dans la réserve naturelle d'une fiducie foncière, dans un parc territorial ou régional ou dans un refuge d'oiseaux porte maintenant son propre nom et sa propre règle; une liste de saisons de l'an dernier dit que les dates de la prochaine saison ne sont pas encore sorties; et dans la carte 3D de l'appli, « Tracer un carré » hors ligne fonctionne en deux touchers.
+NWT hunting regulations ||| Règlements de chasse des Territoires du Nord-Ouest
+Ask first: Settlement land ||| Demandez d'abord : Terre visée par un règlement
+Ask first: Nature preserve (conservation group) ||| Demandez d'abord : Réserve naturelle (organisme de conservation)

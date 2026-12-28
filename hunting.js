@@ -144,7 +144,8 @@
     else if (x.k === "nwa" && /bird sanctuary/i.test(x.n || "")) x.k = "mbs";
     return x;
   };
-  const ruleOf = (x, k) => (x.k === "settle" && SETTLE[x.p]) || (x.k === "eco" && /^nature reserve/i.test(x.t || "") && NS_RESERVE) || (x.k === "park" && x.p === "sk" ? SK_PARK : x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || (x.k === "park" && x.p === "ab" ? AB_PARK : k.rule);
+  // (The Tetlit Gwich'in land in the Yukon comes under the Gwich'in agreement, not the Yukon's two categories: the plain rule.)
+  const ruleOf = (x, k) => (x.k === "settle" && !(x.p === "yt" && /gwich/i.test(x.n || "")) && SETTLE[x.p]) || (x.k === "eco" && /^nature reserve/i.test(x.t || "") && NS_RESERVE) || (x.k === "park" && x.p === "sk" ? SK_PARK : x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || (x.k === "park" && x.p === "ab" ? AB_PARK : k.rule);
   // A spot inside one of these leads its card with it, its rule and its source (alex 2026-11-30: "is it supposed to tell
   // you the reason why"). The highest rank wins: no hunting, then closed or limited, then ask first, then no shooting.
   const STOP_RANK = { national: 6, eco: 6, wilderness: 6, military: 6, qcpark: 6, preserve: 6, refuge: 5, qcclosed: 5, closed: 5, reserve: 4, metis: 4, settle: 4, trust: 4, town: 1 };
@@ -1844,9 +1845,11 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       else if (sx[u.p]) rows = sx[u.p].wmu[u.id];
       for (const n of openNames(rows)) open.add(n);
       const upd = updLine(u.p === "ab" || u.p === "bc" || u.p === "qc" || u.p === "on" || u.p === "mb" ? `seasons-${u.p}` : sx[u.p] ? `seasons-${u.p}` : "", "List");
-      // One row a year old is enough: the file is last year's, so "No general season today" would be read from old
-      // dates (Quebec in September 2027: a 2026 moose week is past, its winter hare row not yet; bug hunt pass 4, F14).
-      if (rows && rows.length) { known = true; if (!rows.some((r) => datesPast(r[3]))) live = true; }
+      // A list whose every row carries its year (Quebec, Ontario): one row a year old is enough, the list is last
+      // year's, and "No general season today" would be read from old dates (Quebec in September 2027: a 2026 moose
+      // week is past, its winter hare row not yet; bug hunt pass 4, F14). A list with rows that carry no year (BC,
+      // Alberta: read as this year's) is last year's only once every row is a year old, as before.
+      if (rows && rows.length) { known = true; if (!(rows.every((r) => /\b20\d\d\b/.test(r[3] || "")) ? rows.some((r) => datesPast(r[3])) : rows.every((r) => datesPast(r[3])))) live = true; }
       // The province's season file is here and lists nothing for this unit: the card says so with the regulations'
       // link, where it said nothing at all about seasons (Ontario WMU 20, BC MU 2-1; bug hunt pass 4, 2026-12-25).
       else if (!shut && u.p !== "mb" && (u.p === "ab" ? sab : u.p === "bc" ? sbc : u.p === "qc" ? sqc : u.p === "on" ? son : sx[u.p])) {
