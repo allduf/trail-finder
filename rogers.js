@@ -73,7 +73,7 @@
     if (loading || (info && Date.now() - gotAt < AGAIN)) return loading;
     const first = !info;
     // The areas file is tried twice: one dropped read kept the official classes off for the next 20 s (phone test 2026-12-22).
-    loading = Promise.all([info || get("data/rogers-pass.json").catch(() => get("data/rogers-pass.json")), get("data/rogers-status.json").catch((e) => { err = e.message; return null; })])
+    loading = Promise.all([info || (window.tfFrDesc || ((n, p) => p))("rogers-pass", get("data/rogers-pass.json").catch(() => get("data/rogers-pass.json"))), get("data/rogers-status.json").catch((e) => { err = e.message; return null; })])
       .then(([i, s]) => {
         info = i;
         if (first) applyAtes();   // first: a status file that can't be read mustn't keep the official classes off

@@ -161,7 +161,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   // and lines they reach, webcams, parking and the rules.
   let access = null;
   const triedLive = {};
-  const loadAccess = () => (access = access || fetch("data/access-lifts.json?v=4230").then((r) => r.json()).then((d) => d.lifts || {}).catch(() => { access = null; return {}; }));
+  const loadAccess = () => (access = access || (window.tfFrDesc || ((n, p) => p))("access-lifts", fetch("data/access-lifts.json?v=4230").then((r) => r.json())).then((d) => d.lifts || {}).catch(() => { access = null; return {}; }));
   // Notes on single lifts from other sources than OpenStreetMap (data/lift-notes.json, hand-edited; alex 2026-11-14:
   // Hakuba Norikura's Alps No.11 lift needs a signed waiver). Matched by the lift's OpenStreetMap way id.
   let notes = null;

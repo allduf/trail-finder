@@ -1,0 +1,28 @@
+Phone alerts, trip plans, calendar events and messages to a friend now come in French when the app is in French. ||| Les alertes sur le téléphone, les plans de voyage, les événements de calendrier et les messages à un proche sont maintenant en français quand l'appli est en français.
+kept ||| gardé
+released ||| remis à l'eau
+flat ||| plat
+whumpfing ||| affaissements (whumpfs)
+prime ||| parfait
+Degraded ||| Dégradé
+Impassable ||| Impraticable
+Rocky Mountains, Golden (north) ||| Rocheuses, Golden (nord)
+Summer only ||| L'été seulement
+Winter only ||| L'hiver seulement
+Dry toilet ||| Toilette sèche
+Dry toilet nearby ||| Toilette sèche à proximité
+Dry toilet behind the refuge ||| Toilette sèche derrière le refuge
+Dry toilet (bring toilet paper) ||| Toilette sèche (apportez du papier de toilette)
+Outhouse (bring toilet paper) ||| Toilette extérieure (apportez du papier de toilette)
+Composting outhouse ||| Toilette à compost extérieure
+Pit toilets ||| Toilettes à fosse
+3 indoor toilets ||| 3 toilettes intérieures
+Ramp and floating pier at the north-east end (Emerald Estates side), off Highway 99, Whistler. You launch into a no-wake zone; waterskiing and float planes in the middle of the lake. Wash your boat before and after (invasive species). ||| Rampe et quai flottant à l'extrémité nord-est (côté Emerald Estates), près de l'autoroute 99, à Whistler. La mise à l'eau se fait dans une zone sans vagues; ski nautique et hydravions au milieu du lac. Lavez votre bateau avant et après (espèces envahissantes).
+Food ||| Nourriture
+Amount ||| Montant
+Packed ||| Bagages prêts
+Closed park ||| Parc fermé
+Legal light from ||| Heures légales à partir de
+No campsites or huts loaded near here yet: zoom the map in on where you're going (the brown pins), or tap a campsite or hut on the map, then ||| Aucun camping ni refuge chargé ici pour l'instant : zoomez la carte sur l'endroit où vous allez (les épingles brunes), ou touchez un camping ou un refuge sur la carte, puis
+or drop one here, or press Ctrl+V / ⌘V ||| ou déposez-en une ici, ou appuyez sur Ctrl+V / ⌘V
+Light ||| Moment du jour

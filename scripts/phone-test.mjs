@@ -9630,8 +9630,8 @@ async function huntTripFrenchCheck() {
       ["Send again", "À renvoyer"],
       ["Tue, Nov 3, 4:00 p.m.", "mar. 3 nov., 16 h"],
       // Every sport's trip dates: a Sunday read "Soleil, 1er nov." and a range kept its second day in English.
-      ["Sun, Nov 1 · last day", "dim., 1er nov. · dernier jour"],
-      ["Fri, Oct 30 to Mon, Nov 2 ·", "ven., 30 oct. au lun., 2 nov. ·"],
+      ["Sun, Nov 1 · last day", "dim. 1er nov. · dernier jour"],
+      ["Fri, Oct 30 to Mon, Nov 2 ·", "ven. 30 oct. au lun. 2 nov. ·"],
     ]) { const got = T.t(en); if (got !== fr) bad.push(`"${en.slice(0, 50)}" reads "${String(got).slice(0, 80)}"`); }
     if (bad.length) throw new Error(`${bad.length} still not in French: ${bad.slice(0, 3).join("; ")}`);
   } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 300); }

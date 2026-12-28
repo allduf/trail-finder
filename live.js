@@ -614,8 +614,9 @@ dialog.live .lv-pin { flex: none; }
     else if (a === "meet-clear") setMeet(false);
     else if (a === "send" && me) {
       const word = SPORT_WORD[sportNow()];
-      if (window.tfShare) window.tfShare(ride() ? { title: "Group ride", text: `${me.name}'s group ride: see every rider on one map, and tap Join the group ride to show on it too:`, url: linkOf(me.grp) }
-        : { title: "My live location", text: `${me.name} is ${word}. See where I am${me.due ? `, back by ${clock(me.due)}` : ""}:`, url: linkOf(me.grp) });
+      const inLang = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);   // the friend reads it in the app's language
+      if (window.tfShare) window.tfShare(ride() ? { title: inLang("Group ride"), text: inLang(`${me.name}'s group ride: see every rider on one map, and tap Join the group ride to show on it too:`), url: linkOf(me.grp) }
+        : { title: inLang("My live location"), text: inLang(`${me.name} is ${word}. See where I am${me.due ? `, back by ${clock(me.due)}` : ""}:`), url: linkOf(me.grp) });
     } else if (a === "copy" && me) {
       const done = () => window.tfToast && window.tfToast("Link copied");
       if (navigator.clipboard) navigator.clipboard.writeText(linkOf(me.grp)).then(done, () => {});

@@ -24,6 +24,10 @@
   // "📍 Save a spot" under My trails; MTB pins show whenever there are some, with no map button.
   const sportNow = () => (document.body.classList.contains("sport-ski") ? "ski" : document.body.classList.contains("sport-hunt") ? "hunt" : document.body.classList.contains("sport-fish") ? "fish" : document.body.classList.contains("sport-hike") ? "hike" : document.body.classList.contains("sport-moto") ? "moto" : "mtb");
   const sportOf = (p) => p.sport || "ski";
+  // The logs' spreadsheet files in the app's language (French check 2026-12-28): a column's name ("Log column Fish" in
+  // scripts/i18n: "Fish" alone is also the tab) and the words picked from the app's own lists.
+  const inLang = (s) => (s && typeof s === "string" && window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
+  const colWord = (s) => inLang(`Log column ${s}`).replace(/^Log column /, "");
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const isSki = () => !!sportNow();   // a sport with saved points (Skiing, Hunting or Fishing)
   const isHunt = () => sportNow() === "hunt";
@@ -899,11 +903,11 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     const csv = logDlg.querySelector('[data-a="csv"]');
     if (csv) csv.addEventListener("click", () => {
       const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
-      const lines = [["Season", "Date", "Species", "Animal", "Zone", "Latitude", "Longitude", "Name", "Notes"].join(",")]
-        .concat(hv.map(({ p, h, day }) => [seasonOf(day), day, h.species, h.sex, h.zone, p.lat.toFixed(5), p.lon.toFixed(5), p.name, p.note].map(q).join(",")));
+      const lines = [["Season", "Date", "Species", "Animal", "Zone", "Latitude", "Longitude", "Name", "Notes"].map(colWord).join(",")]
+        .concat(hv.map(({ p, h, day }) => [seasonOf(day), day, inLang(h.species), inLang(h.sex), h.zone, p.lat.toFixed(5), p.lon.toFixed(5), p.name, p.note].map(q).join(",")));
       const blob = new Blob([lines.join("\r\n")], { type: "text/csv" }), file = new File([blob], "hunting-harvests.csv", { type: "text/csv" });
       // The phone apps can't download files: the share sheet saves it there, as the Fishing log does
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: "Hunting harvests" }).catch(() => {}); return; }
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: inLang("Hunting harvests") }).catch(() => {}); return; }
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a"); a.href = url; a.download = "hunting-harvests.csv"; document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -963,11 +967,11 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     const csv = logDlg.querySelector('[data-a="csv"]');
     if (csv) csv.addEventListener("click", () => {
       const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
-      const lines = [["Date", "Time", "Fish", "Length (cm)", "Kept", "Fly or lure", "Air (C)", "Wind (km/h)", "Pressure (hPa)", "Pressure trend", "Moon", "Light", "River", "Flow", "Tide", "Sea (C)", "Latitude", "Longitude", "Name", "Notes"].join(",")]
-        .concat(rows.map(({ p, c, day }) => { const k = c.cond || {}; return [day, c.time, c.species, c.len, c.kept, c.fly, k.air, k.wind, k.hpa, k.trend, k.moon, k.light, k.river, k.flow, k.tide, k.sea, p.lat.toFixed(5), p.lon.toFixed(5), p.name, p.note].map(q).join(","); }));
+      const lines = [["Date", "Time", "Fish", "Length (cm)", "Kept", "Fly or lure", "Air (C)", "Wind (km/h)", "Pressure (hPa)", "Pressure trend", "Moon", "Light", "River", "Flow", "Tide", "Sea (C)", "Latitude", "Longitude", "Name", "Notes"].map(colWord).join(",")]
+        .concat(rows.map(({ p, c, day }) => { const k = c.cond || {}; return [day, c.time, inLang(c.species), c.len, inLang(c.kept), c.fly, k.air, k.wind, k.hpa, inLang(k.trend), inLang(k.moon), inLang(k.light), k.river, inLang(k.flow), inLang(k.tide), k.sea, p.lat.toFixed(5), p.lon.toFixed(5), p.name, p.note].map(q).join(","); }));
       const blob = new Blob([lines.join("\r\n")], { type: "text/csv" }), file = new File([blob], "fishing-log.csv", { type: "text/csv" });
       // The iPhone app can't download files: the share sheet saves it there
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: "Fishing log" }).catch(() => {}); return; }
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: inLang("Fishing log") }).catch(() => {}); return; }
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a"); a.href = url; a.download = "fishing-log.csv"; document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -1022,8 +1026,8 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
   window.tfShareBtn = (lat, lon, o = {}) => `<button type="button" class="tf-share" data-share-spot="${(+lat).toFixed(5)},${(+lon).toFixed(5)}" data-sport="${esc(o.sport || "")}" data-name="${esc(o.name || "")}" data-about="${esc(o.about || "")}" aria-label="Share this spot with a friend" title="Share this spot with a friend">${SHARE_SVG}Share</button>`;
   async function shareSpot(lat, lon, o = {}) {
     const name = o.name || "", sp = o.sport || sportNow(), url = pinLink(lat, lon, sp, "", name);
-    const title = name || "A spot on Trail Finder";
-    const text = `📍 ${title}${o.about ? ` (${o.about})` : ""}\n${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    const title = name || inLang("A spot on Trail Finder");
+    const text = `📍 ${title}${o.about ? ` (${inLang(o.about)})` : ""}\n${lat.toFixed(5)}, ${lon.toFixed(5)}`;
     try {
       if (navigator.share) { await navigator.share({ title, text, url }); return; }
       await navigator.clipboard.writeText(`${text}\n${url}`);
