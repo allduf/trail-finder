@@ -8,6 +8,8 @@
 //  - before a file is replaced, the trimmed copy is read again and must give the very same pieces of code, with a line
 //    break between the same ones (line breaks can matter in JavaScript), and read as the very same program. If anything
 //    differs, or a file can't be read, that file is kept as it was (and the run fails with --strict, as in the tests).
+// Each script then starts with our copyright line (NOTICE, alex 2026-12-28: protect the app from being copied), on the
+// first line of code so line numbers stay the same. The files at the root are all ours; the libraries are in vendor/.
 // Leaves out vendor/ (libraries, already small), data/ and anything below the root.
 //
 // Run: node scripts/trim-site.mjs <folder> [--strict]   (folder: the site to trim in place; there is no default)
@@ -56,6 +58,7 @@ function needsSpace(a, b) {
   return false;
 }
 
+const NOTICE = "/*! (c) 2026 Trail Finder. All rights reserved. trailfinderapp.ca/terms.html */";
 const lines = (s) => s.split(/\r\n|[\n\r\u2028\u2029]/).length - 1;
 // "<!--", "-->" and "<script" / "</script" in an inline script change where the page thinks the script ends: the
 // trimmed copy must have the same ones in the same order (they only ever sit in strings, templates or comments).
@@ -95,7 +98,7 @@ for (const name of files) {
   const path = join(ROOT, name), src = await readFile(path, "utf8");
   let out = src;
   try {
-    if (name.endsWith(".js")) out = trimJs(src);
+    if (name.endsWith(".js")) out = trimJs(src).replace(/^\uFEFF?/, (bom) => bom + NOTICE);
     else out = src.replace(SCRIPT, (m, open, attrs, body, close) => {
       const type = (attrs.match(/(?:^|\s)type\s*=\s*["']?([^"'\s>]+)/i) || [])[1];
       if (type && !/^(module|text\/javascript|application\/javascript)$/i.test(type)) return m;   // JSON and the like: as is

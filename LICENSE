@@ -1,0 +1,26 @@
+Trail Finder
+Copyright (c) 2026 the maker of Trail Finder (GitHub: allduf). All rights reserved.
+
+This code is public so it can be read. It is not open source, and no licence to use it is given.
+
+Without written permission first, you may not copy, change, publish, distribute, sell or host the Trail Finder app,
+or any part of it that is ours, or use it to make another app or website. That covers our own code, design, layout,
+icons, logo and texts, and the way our own content is chosen and put together. The Trail Finder name and logo may not
+be used in a way that makes people think another app or website is ours or approved by us.
+
+What this notice does not cover
+
+Parts of this repository and of the app belong to other people and stay under their own licences and terms. We claim
+no rights in them, and nothing here limits the rights those licences give you:
+
+- software libraries and fonts: vendor/SOURCES.md, vendor/licenses/ and the licence files next to the fonts, and the
+  packages the iPhone and Android apps are built with;
+- OpenStreetMap data, and data files made from it: (c) OpenStreetMap contributors, Open Database License (ODbL) 1.0,
+  https://www.openstreetmap.org/copyright;
+- data, forecasts, maps and photos from governments, Avalanche Canada, clubs, resorts and others: see credits.html;
+- trails, reports, grades and photos posted by the people who use the app: they stay theirs.
+
+Nothing here takes away what the law lets you do without permission, or what GitHub's Terms of Service let its users
+do with a public repository on GitHub (view it and fork it there).
+
+To ask for permission, or to report a copy, use the contact address at https://trailfinderapp.ca/support.html
