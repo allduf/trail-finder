@@ -82,6 +82,10 @@
     wma: { label: "Wildlife management area", color: C.open, rule: "Hunting is usually allowed in BC wildlife management areas, but some have their own closures or rules: check the regulations." },
     reserve: { label: "First Nation reserve", color: C.reserve, no: true, rule: "Reserve land: no hunting without the First Nation's permission." },
     metis: { label: "Metis settlement", color: C.reserve, no: true, rule: "Metis settlement land: no hunting without the settlement's permission." },
+    // Land a First Nation owns under a land claim agreement (the Yukon's settlement land, the NWT's private lands) and a
+    // land trust's nature preserve: neither is a reserve or an ecological reserve (fixKind below; bug hunt pass 4, F7).
+    settle: { label: "Settlement land", color: C.reserve, no: true, rule: "Land owned under a land claim agreement: hunting here can need the owner's permission." },
+    trust: { label: "Nature preserve (conservation group)", color: C.reserve, no: true, rule: "Land held by a conservation group, such as a land trust: the group decides whether hunting is allowed on it. Ask it before you hunt here." },
     town: { label: "Town or city", color: C.town, rule: "Shooting is banned inside most cities, towns and villages by bylaw, often with a no-shooting buffer around them (BC also has no-shooting areas in the regional synopses). Check the local firearm discharge bylaw before you hunt here." },
     mvpr: { label: "Motor vehicle closure", color: C.closure, line: true, dash: "2 5", rule: "Closed to motor vehicles under BC's Motor Vehicle Prohibition Regulation." },
     green: { label: "Green Area (Alberta public forest)", color: C.green, line: true, dash: "6 4", rule: "Alberta's Green Area: mostly public forest land, where hunting in season is usually allowed without asking a landowner (leases and dispositions still have rules)." },
@@ -115,10 +119,35 @@
   // Saskatchewan Hunters' Guide: "Only the provincial parks and recreation sites listed below are open to hunting", with
   // later starts there. So a Saskatchewan park leads its card like Alberta's (the zone's seasons would read as the park's).
   const SK_PARK = "In Saskatchewan's provincial parks and recreation sites, there are hunting seasons only where the Saskatchewan Hunters' Guide lists the park, and September seasons start later there.";
-  const ruleOf = (x, k) => (x.k === "park" && x.p === "sk" ? SK_PARK : x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || (x.k === "park" && x.p === "ab" ? AB_PARK : k.rule);
+  // Settlement land. Yukon: "Information on hunting on First Nations Settlement Lands" (Government of Yukon) and the
+  // Yukon Hunting Regulations Summary. NWT: "Harvesting wildlife on private lands" (Government of the Northwest Territories).
+  const SETTLE = {
+    yt: "Yukon First Nation settlement land: licensed hunters need the First Nation's written permission to hunt on Category A land, and to hunt wood bison or elk on Category B land. The map can't tell the two categories apart: ask the First Nation's lands office.",
+    nt: "Private land under a land claim agreement: people who aren't beneficiaries of the agreement need permission from its land organisation to hunt here.",
+  };
+  // Nova Scotia Environment, "Nature Reserves" (Special Places Protection Act): hunting is among the uses not permitted.
+  const NS_RESERVE = "Hunting isn't permitted in Nova Scotia's nature reserves (Special Places Protection Act).";
+  const SETTLE_LINK = { yt: ["https://yukon.ca/en/hunting-regulations", "Yukon hunting regulations"], nt: ["https://www.gov.nt.ca/ecc/en/services/hunting", "NWT hunting regulations"] };
+  // The name of a place's kind, where the data says more than the kind does: a territorial park, a Quebec regional park
+  // or a Saskatchewan recreation site read "Provincial park", Nova Scotia's nature reserves "Ecological reserve" (F7).
+  const PARK_T = { "territorial park": "Territorial park", "recreation site": "Recreation site", "historic park": "Historic park", "natural environment park": "Natural environment park", "recreation park": "Recreation park", "wildlife park": "Wildlife park" };
+  const lab = (x, k) => (x.k === "park" ? (x.p === "qc" ? "Regional park (Quebec)" : PARK_T[String(x.t || "").toLowerCase()] || (x.p === "yt" || x.p === "nu" ? "Territorial park" : k.label))
+    : x.k === "eco" && /^nature reserve/i.test(x.t || "") ? "Nature reserve" : k.label);
+  // The kind a place really is, set once as its province's file comes in. The files give every Canada Lands parcel as
+  // "reserve" and a land trust's "Nature Preserve" as "eco", and Ontario's own layer filed two bird sanctuaries with
+  // its national wildlife areas: the card led with "First Nation reserve" on Gwich'in, Sahtu, Tlicho, Inuvialuit and
+  // Yukon settlement land, "No hunting here, Ecological reserve" on New Brunswick's nature preserves, and "National
+  // wildlife area" on the Moose River and Hannah Bay bird sanctuaries (Fable Hunting bug hunt pass 4, F7, 2026-12-25).
+  const fixKind = (x) => {
+    if (x.k === "reserve" && ((x.p === "yt" && !/\breserve\b/i.test(x.n || "")) || (x.p === "nt" && /\blands$/i.test(x.n || "")))) x.k = "settle";
+    else if (x.k === "eco" && /^nature preserve/i.test(x.t || "")) x.k = "trust";
+    else if (x.k === "nwa" && /bird sanctuary/i.test(x.n || "")) x.k = "mbs";
+    return x;
+  };
+  const ruleOf = (x, k) => (x.k === "settle" && SETTLE[x.p]) || (x.k === "eco" && /^nature reserve/i.test(x.t || "") && NS_RESERVE) || (x.k === "park" && x.p === "sk" ? SK_PARK : x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || (x.k === "park" && x.p === "ab" ? AB_PARK : k.rule);
   // A spot inside one of these leads its card with it, its rule and its source (alex 2026-11-30: "is it supposed to tell
   // you the reason why"). The highest rank wins: no hunting, then closed or limited, then ask first, then no shooting.
-  const STOP_RANK = { national: 6, eco: 6, wilderness: 6, military: 6, qcpark: 6, preserve: 6, refuge: 5, qcclosed: 5, closed: 5, reserve: 4, metis: 4, town: 1 };
+  const STOP_RANK = { national: 6, eco: 6, wilderness: 6, military: 6, qcpark: 6, preserve: 6, refuge: 5, qcclosed: 5, closed: 5, reserve: 4, metis: 4, settle: 4, trust: 4, town: 1 };
   // Alberta's provincial parks and recreation areas, migratory bird sanctuaries and national wildlife areas lead too
   // (alex 2026-12-15, "Yes, lead with the rule"): Little Fish Lake Provincial Park showed a green "In season today" and
   // "Plan a hunting trip here" above a rule saying hunting isn't allowed in most of them (Fable Hunting bug hunt pass 2, M9).
@@ -126,8 +155,8 @@
   const STOP_HEAD = { 6: "No hunting here", 5: "Hunting closed or limited here", 4: "Ask first", 1: "Shooting is often banned here" };
   const stopSrc = (x) => (x.p === "ab" ? "Alberta's open data (parks, reserves, Metis settlements, towns, military land)"
     : !x.p || x.p === "bc" ? (["reserve", "national"].includes(x.k) ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks, protected areas and town boundaries)")
-    : x.k === "reserve" ? "Canada Lands Survey" : ["national", "mbs", "nwa"].includes(x.k) ? "the Canadian Protected and Conserved Areas Database or the province's data" : "the province's open data");
-  const stopHtml = ({ rank, x, k, link, src, upd, extra }) => `<div class="hn-stop" role="note" data-rank="${rank}" style="--c:${k.color}"><b>${STOP_HEAD[rank]}</b><span>${esc(k.label)}</span>${x.n && x.n !== k.label ? `<span>${esc(x.n)}</span>` : ""}
+    : x.k === "reserve" || x.k === "settle" ? "Canada Lands Survey" : ["national", "mbs", "nwa", "trust"].includes(x.k) ? "the Canadian Protected and Conserved Areas Database or the province's data" : "the province's open data");
+  const stopHtml = ({ rank, x, k, link, src, upd, extra }) => `<div class="hn-stop" role="note" data-rank="${rank}" style="--c:${k.color}"><b>${STOP_HEAD[rank]}</b><span>${esc(lab(x, k))}</span>${x.n && x.n !== lab(x, k) ? `<span>${esc(x.n)}</span>` : ""}
     ${extra ? `<p>${extra}</p>` : ""}<p>${esc(ruleOf(x, k))}</p><small><span>Source:</span> <span>${esc(src || stopSrc(x))}</span>${upd ? ` · <span>${esc(upd)}</span>` : ""}</small><small>The outline may be off by a few metres; the regulations and signs on site decide.</small>${link ? `<p>${link.trim()}</p>` : ""}</div>`;
   const BC_REGION_PDF = {
     "1": "region-1-vancouver-island", "2": "region-2-lower-mainland", "3": "region-3-thompson", "4": "region-4-kootenay", "5": "region-5-cariboo",
@@ -561,6 +590,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   const glassLayer = L.layerGroup(), measureLayer = L.layerGroup();
   (window.tfToolLayers = window.tfToolLayers || {}).measure = [measureLayer];   // native 3D draws it itself (native-tools.js)
   const squareLayer = L.layerGroup();   // the square drawn for Hunting maps offline
+  window.tfToolLayers.square = [squareLayer];   // native 3D draws it itself too (native-tools.js)
   const allHunt = [zoneLayer, lehLayer, rulesLayer, labelLayer, windLayer, ringLayer, glassLayer, measureLayer, squareLayer];
   let zones = null, leh = null, areas = null;
   // The other provinces' zones and areas, added as their files come in (pvZones/pvAreas), and all of them together.
@@ -597,7 +627,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   // Loads the files of these provinces (once each); true when something new came in.
   async function loadPv(list) {
     const fresh = list.filter((k) => !pvGot[k]);
-    for (const k of fresh) pvGot[k] = Promise.all([PV[k].zones ? load(`zones-${k}`).then((j) => j.zones).catch(() => null) : [], load(`areas-${k}`).then((j) => j.areas).catch(() => null)])
+    for (const k of fresh) pvGot[k] = Promise.all([PV[k].zones ? load(`zones-${k}`).then((j) => j.zones).catch(() => null) : [], load(`areas-${k}`).then((j) => j.areas.map(fixKind)).catch(() => null)])
       .then(([z, a]) => { if (z) pvZones.push(...z); if (a) pvAreas.push(...a); if (z == null || a == null) delete pvGot[k]; if ((z && z.length) || (a && a.length)) pvVer++; return true; });
     await Promise.all(list.map((k) => pvGot[k]));
     return fresh.length > 0;
@@ -1814,7 +1844,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       else if (sx[u.p]) rows = sx[u.p].wmu[u.id];
       for (const n of openNames(rows)) open.add(n);
       const upd = updLine(u.p === "ab" || u.p === "bc" || u.p === "qc" || u.p === "on" || u.p === "mb" ? `seasons-${u.p}` : sx[u.p] ? `seasons-${u.p}` : "", "List");
-      if (rows && rows.length) { known = true; if (!rows.every((r) => datesPast(r[3]))) live = true; }
+      // One row a year old is enough: the file is last year's, so "No general season today" would be read from old
+      // dates (Quebec in September 2027: a 2026 moose week is past, its winter hare row not yet; bug hunt pass 4, F14).
+      if (rows && rows.length) { known = true; if (!rows.some((r) => datesPast(r[3]))) live = true; }
       // The province's season file is here and lists nothing for this unit: the card says so with the regulations'
       // link, where it said nothing at all about seasons (Ontario WMU 20, BC MU 2-1; bug hunt pass 4, 2026-12-25).
       else if (!shut && u.p !== "mb" && (u.p === "ab" ? sab : u.p === "bc" ? sbc : u.p === "qc" ? sqc : u.p === "on" ? son : sx[u.p])) {
@@ -1842,6 +1874,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       const link = x.u ? ` <a href="${esc(x.u)}" target="_blank" rel="noopener">More</a>`
         : x.k === "qcwres" || x.k === "qcpark" ? ` <a href="https://www.sepaq.com/" target="_blank" rel="noopener">Sépaq</a>`
         : x.k === "zec" ? ` <a href="https://reseauzec.com/" target="_blank" rel="noopener">Réseau Zec</a>`
+        : x.k === "settle" && SETTLE_LINK[x.p] ? ` <a href="${SETTLE_LINK[x.p][0]}" target="_blank" rel="noopener">${SETTLE_LINK[x.p][1]}</a>`
         : x.p && PV[x.p] ? ""
         : ["park", "protected", "conservancy", "rec", "eco"].includes(x.k) && x.p !== "ab" ? ` <a href="https://bcparks.ca/find-a-park/?q=${encodeURIComponent(x.n)}" target="_blank" rel="noopener">BC Parks</a>`
         : x.p === "ab" && ["park", "pra", "wildland", "natural", "rangeland", "wilderness", "eco"].includes(x.k) ? ` <a href="https://www.albertaparks.ca/" target="_blank" rel="noopener">Alberta Parks</a>`
@@ -1850,13 +1883,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         : x.k === "closed" || (x.k === "refuge" && x.d) ? esc(x.d || "") : x.k === "zec" && x.t ? `Rights: ${esc(/chasse et pêche/i.test(x.t) ? "hunting and fishing" : /^chasse/i.test(x.t) ? "hunting" : x.t)}.` : "";
       // Under a lead of rank 4 or more, no line saying hunting is usually allowed on the land around it: Peter Lougheed
       // Provincial Park led with "Hunting closed or limited here" and still listed the Green Area's "usually allowed".
-      if (!(shut && (k.color === C.open || x.k === "green" || x.k === "provforest"))) areaRules.push([x, `<li style="border-color:${k.color}"><b>${esc(k.label)}: ${esc(x.n || "")}</b>${extra ? `<span>${extra}</span> ` : ""}<span>${esc(ruleOf(x, k))}</span>${link}</li>`]);
+      if (!(shut && (k.color === C.open || x.k === "green" || x.k === "provforest"))) areaRules.push([x, `<li style="border-color:${k.color}"><b>${esc(lab(x, k))}: ${esc(x.n || "")}</b>${extra ? `<span>${extra}</span> ` : ""}<span>${esc(ruleOf(x, k))}</span>${link}</li>`]);
       const rank = areaRank(x);
       // extra (a Manitoba closure's or a refuge's own description) goes with the lead: its Rules row, which said it, is left out.
       if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k, link, extra, upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
       if (x.k === "green" || x.k === "provforest") continue;
-      const say = k.no ? `${x.k === "reserve" || x.k === "metis" ? "Ask first" : "No hunting"}: ${k.label}` : x.k === "town" ? `No shooting: ${x.n || "town"}` : x.k === "mvpr" ? "No motor vehicles"
-        : x.k === "zec" ? `ZEC ${x.n.replace(/^Zec\s+/i, "")}: register` : x.k === "outfit" ? "Outfitter only" : k.label;
+      const say = k.no ? `${["reserve", "metis", "settle", "trust"].includes(x.k) ? "Ask first" : "No hunting"}: ${lab(x, k)}` : x.k === "town" ? `No shooting: ${x.n || "town"}` : x.k === "mvpr" ? "No motor vehicles"
+        : x.k === "zec" ? `ZEC ${x.n.replace(/^Zec\s+/i, "")}: register` : x.k === "outfit" ? "Outfitter only" : lab(x, k);
       areaChips.push([x, `<span class="hn-chip" style="--c:${k.color}">${esc(say)}</span>`]);
     }
     // The place that leads the card says its name, rule and source once: its chip and its Rules row said it again
@@ -2295,6 +2328,29 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   // drag draws it); a bar on the map then saves it, so on a phone there's no going back to the panel.
   const SQUARE = "#1f6f4a";   // Offline maps' square colour
   let offSquare = null, sqMode = "", sqDrag = null;   // the square [s, w, n, e]; "" | "draw" | "ready" | "saving" | "done"
+  // Native 3D (iPhone, Android): the phone's own map is over the page and a drag turns it, so no drag reaches the flat
+  // map: "Draw a square" did nothing there (Fable Hunting bug hunt pass 4, F16, 2026-12-25). There the square is two
+  // taps, one on each of two opposite corners, as a pin or a measured point is a tap (native-tools.js "square").
+  let sqCorner = null;
+  const sqTaps = () => { try { return !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()); } catch { return false; } };
+  const squareSet = (b) => {
+    squareLayer.clearLayers();
+    offSquare = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map((v) => +v.toFixed(4));
+    L.rectangle(b, { pane: "hunt", color: SQUARE, weight: 2, fillOpacity: 0.08, interactive: false }).addTo(squareLayer);
+    squareBar("ready"); renderOffline();
+  };
+  function squareTap(ll) {
+    if (!sqCorner) {
+      sqCorner = ll;
+      L.circleMarker(ll, { pane: "hunt", radius: 6, color: "#fff", weight: 2, fillColor: SQUARE, fillOpacity: 1, interactive: false }).addTo(squareLayer);   // pins-ok: the square's first corner, not a place to tap
+      squareBar("draw");
+      return;
+    }
+    const b = L.latLngBounds(sqCorner, ll);
+    if (map.distance(b.getNorthWest(), b.getSouthEast()) < 50) return;   // the same spot tapped twice: still waiting for the other corner
+    sqCorner = null;
+    squareSet(b);
+  }
   const sqBar = document.createElement("div");
   sqBar.className = "sp-banner hn-meas"; sqBar.hidden = true; sqBar.setAttribute("role", "status");
   L.DomEvent.disableClickPropagation(sqBar);
@@ -2302,7 +2358,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   function squareBar(mode, info = {}) {
     sqMode = mode;
     const n = offSquare ? offUrls(offSquare, offLayers(), OFF_MAX).length : 0;
-    const [text, acts] = mode === "draw" ? ["Drag a square over the area to save", [["cancel", "Cancel"]]]
+    const [text, acts] = mode === "draw" ? [sqTaps() ? (sqCorner ? "Now tap the opposite corner" : "Tap two opposite corners of the area to save") : "Drag a square over the area to save", [["cancel", "Cancel"]]]
       : mode === "ready" ? (n > OFF_MAX ? ["Too big: draw a smaller square", [["redraw", "Redraw"], ["cancel", "Cancel"]]]
         : [`Hunting layers for this square, ${offSize(n).replace("About", "about")}`, [["save", "Save"], ["redraw", "Redraw"], ["cancel", "Cancel"]]])
       : mode === "saving" ? [offBusy ? offBusy.msg : "Saving…", [["stop", "Stop"]]]
@@ -2311,6 +2367,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     sqBar.innerHTML = `${svg(IC.square, 18)}<span>${esc(text)}</span>${acts.map(([k, t]) => `<button type="button" data-sq="${k}">${t}</button>`).join("")}`;
     sqBar.dataset.name = info.name || "";
     sqBar.hidden = false;
+    document.body.classList.add("hn-squaring");   // native 3D makes room for the bar and hands its taps over (native-tools.js)
     const mapEl = map.getContainer();
     mapEl.classList.toggle("drawing", mode === "draw");
     if (mode === "draw") map.dragging.disable(); else map.dragging.enable();
@@ -2318,15 +2375,15 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   function squareStart() {
     if (meas) measStop();
     const b3 = $("btn3d");
-    if (b3 && b3.getAttribute("aria-pressed") === "true") b3.click();   // the square is drawn on the flat map
-    offSquare = null; squareLayer.clearLayers();
+    if (!sqTaps() && b3 && b3.getAttribute("aria-pressed") === "true") b3.click();   // the square is drawn on the flat map
+    offSquare = null; sqCorner = null; squareLayer.clearLayers();
     squareBar("draw"); renderOffline();
     if (phone()) showMap();
   }
   function squareCancel() {
     if (sqMode === "saving" && offBusy) offBusy.stop = true;
-    sqMode = ""; sqDrag = null; offSquare = null;
-    squareLayer.clearLayers(); sqBar.hidden = true;
+    sqMode = ""; sqDrag = null; offSquare = null; sqCorner = null;
+    squareLayer.clearLayers(); sqBar.hidden = true; document.body.classList.remove("hn-squaring");
     map.getContainer().classList.remove("drawing"); map.dragging.enable();
     renderOffline();
   }
@@ -2356,13 +2413,10 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       e.stopPropagation();
       const b = L.latLngBounds(sqDrag.start, map.mouseEventToLatLng(e));
       sqDrag = null;
-      squareLayer.clearLayers();
       mapEl.addEventListener("click", swallow, true);   // the click that follows the drag isn't a tap on the map
       setTimeout(() => mapEl.removeEventListener("click", swallow, true), 400);
-      if (map.latLngToContainerPoint(b.getNorthWest()).distanceTo(map.latLngToContainerPoint(b.getSouthEast())) < 20) return;   // a tap: keep drawing
-      offSquare = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map((v) => +v.toFixed(4));
-      L.rectangle(b, { pane: "hunt", color: SQUARE, weight: 2, fillOpacity: 0.08, interactive: false }).addTo(squareLayer);
-      squareBar("ready"); renderOffline();
+      if (map.latLngToContainerPoint(b.getNorthWest()).distanceTo(map.latLngToContainerPoint(b.getSouthEast())) < 20) { squareLayer.clearLayers(); return; }   // a tap: keep drawing
+      squareSet(b);
     }, true);
   }
 
@@ -2720,7 +2774,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         await loadPv(pvsAt(lat, lon));
         let stop = null;
         for (const x of at(A(), lat, lon)) { const k = AREA_KINDS[x.k], rank = k ? areaRank(x) : 0; if (rank >= 4 && (!stop || rank > stop.rank)) stop = { rank, x, k }; }   // not towns: the spot card leads with theirs, and the same rule here would show it twice
-        return stop && { head: STOP_HEAD[stop.rank], label: stop.k.label, name: stop.x.n && stop.x.n !== stop.k.label ? stop.x.n : "", rule: ruleOf(stop.x, stop.k), src: stopSrc(stop.x) };
+        return stop && { head: STOP_HEAD[stop.rank], label: lab(stop.x, stop.k), name: stop.x.n && stop.x.n !== lab(stop.x, stop.k) ? stop.x.n : "", rule: ruleOf(stop.x, stop.k), src: stopSrc(stop.x) };
       },
       alarmPlace: () => alarmPlace(), alarmNote: () => `${alarmNote()} ${alarmNext()}`.trim(),
       spot: () => (spot ? { lat: spot.lat, lon: spot.lon, how: spot.how, auto: spot.auto } : null),
@@ -2732,7 +2786,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   const compassOn = () => document.body.classList.contains("cp-on");   // compass mode (compass.js) takes taps for its target
   map.on("click", (e) => {
     // sp-picking: a pin is being placed (ski-points.js takes this tap): the spot card stays as it is, as in Fishing.
-    if (!isHunt() || document.querySelector(".app.riding, .app.planning") || document.body.classList.contains("ht-drawing") || document.body.classList.contains("sp-picking") || sqMode === "draw" || compassOn()) return;
+    if (!isHunt() || document.querySelector(".app.riding, .app.planning") || document.body.classList.contains("ht-drawing") || document.body.classList.contains("sp-picking") || compassOn()) return;
+    if (sqMode === "draw") { if (e.from3d && e.latlng) squareTap(e.latlng); return; }
     if (meas) { meas.push(e.latlng); measDraw(); return; }
     tapSpot(e.latlng.lat, e.latlng.lng);
     if (window.tfRoadAt) try { window.tfRoadAt(e.latlng); } catch {}   // forest roads, logging areas and fires keep their popups

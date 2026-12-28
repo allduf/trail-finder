@@ -16,7 +16,7 @@
 // (window.__tm.layers) and plays the phone's events (window.__tm.fire).
 
 // In the page before its own scripts: the app's map plugin, as an iPhone build that draws every 3D feature natively.
-function nativeStandIn({ lang, sport }) {
+export function nativeStandIn({ lang, sport }) {
   try {
     localStorage.setItem("tf:sport", JSON.stringify(sport));
     localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now());
