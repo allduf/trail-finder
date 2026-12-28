@@ -77,6 +77,60 @@
   });
 })();
 
+// ---------- a line layer with nothing to draw holds no picture ----------
+// Each line layer is a canvas about 2.5 times the screen, 16 MB on a big iPhone, and it kept that memory with nothing on
+// it: in Skiing at Revelstoke 4 of the 10 had nothing there (a tester's page closed 6 times there on 2026-12-28 UTC, in the
+// flat map). It goes to 1 px once none of its lines come near the screen for 2 s (_tfBlank), and gets its full size back
+// just before the first one is drawn, in the same step, so nothing shows late. Its size on the page stays, for taps.
+(() => {
+  "use strict";
+  if (!window.L || !L.Canvas) return;
+  const { _update: update, _redraw: redraw, _destroyContainer: gone } = L.Canvas.prototype;
+  const hasLines = (r) => {
+    for (let o = r._drawFirst; o; o = o.next) { const b = o.layer._pxBounds; if (!b || !b.min || b.intersects(r._bounds)) return true; }
+    return false;
+  };
+  const BLANK_AFTER = 2000;   // ms with nothing to draw: a pan back and forth past the last lift made the phone set the memory aside anew each time
+  const settle = (r) => {
+    r._tfBlank = !hasLines(r);
+    if (!r._tfBlank) { clearTimeout(r._tfBlankT); r._tfBlankT = 0; return; }
+    if (r._container.width > 1 && !r._tfBlankT) r._tfBlankT = setTimeout(() => {
+      r._tfBlankT = 0;
+      if (r._container && r._bounds && !hasLines(r)) { r._tfBlank = true; r._container.width = r._container.height = 1; }
+    }, BLANK_AFTER);
+  };
+  L.Canvas.include({
+    _update() {
+      if (this._map._animatingZoom && this._bounds) return;   // as Leaflet's own
+      const c = this._container, small = !this._tfSized || c.width <= 1;   // (a new one never takes the full size for nothing)
+      this._tfSized = true;
+      L.Renderer.prototype._update.call(this);
+      settle(this);
+      if (!this._tfBlank || !small) { update.call(this); return; }
+      const size = this._bounds.getSize();
+      L.DomUtil.setPosition(c, this._bounds.min);
+      if (c.width > 1) c.width = c.height = 1;
+      clearTimeout(this._tfBlankT); this._tfBlankT = 0;
+      c.style.width = size.x + "px"; c.style.height = size.y + "px";
+      this.fire("update");   // its lines are worked out again: _redraw below gives it its size if one comes near
+    },
+    _redraw() {
+      if (!this._ctx || !this._bounds) { redraw.call(this); return; }
+      settle(this);
+      const c = this._container;
+      if (c.width <= 1) {
+        if (this._tfBlank) { this._redrawRequest = this._redrawBounds = null; return; }
+        const k = L.Browser.retina ? 2 : 1, size = this._bounds.getSize(), at = this._bounds.min;
+        c.width = k * size.x; c.height = k * size.y;
+        this._ctx.scale(k, k); this._ctx.translate(-at.x, -at.y);
+        this._redrawBounds = null;   // all of it, not only the part that changed
+      }
+      redraw.call(this);
+    },
+    _destroyContainer() { clearTimeout(this._tfBlankT); this._tfBlankT = 0; this._tfSized = false; gone.call(this); }
+  });
+})();
+
 (() => {
   "use strict";
   if (!window.L || !L.Map.prototype.setBearing) return;   // map-turn.js didn't load: the map just doesn't turn
@@ -155,7 +209,7 @@
   // Only while that is quick: with so many lines that drawing them takes longer than REDRAW_MAX (SNAP_MAX for the slide,
   // which has 250 ms), the phone keeps Leaflet's stretched picture rather than stop following the fingers.
   const REDRAW_AT = 1.2, REDRAW_REST = 4, REDRAW_STILL = 90, REDRAW_MAX = 50, SNAP_MAX = 100;
-  const lineCanvases = (map) => Object.values(map._layers).filter((r) => (r instanceof L.SVG || (r instanceof L.Canvas && r._container && r._container.width > 1)) && r._bounds && r._container && Object.keys(r._layers).length);
+  const lineCanvases = (map) => Object.values(map._layers).filter((r) => (r instanceof L.SVG || (r instanceof L.Canvas && r._container && (r._container.width > 1 || r._tfBlank))) && r._bounds && r._container && Object.keys(r._layers).length);
   // What drawing these takes: from the last time each was worked out and drawn (any zoom or move), for the lines it has
   // now, or a guess on the slow side for one never timed (LINE_MS a line; a slow phone takes about 0.03).
   const LINE_MS = 0.05;
@@ -230,9 +284,9 @@
     },
   });
   // The end of that zoom has nothing left to draw: the lines are already drawn for it. (Not on a canvas made again or
-  // shrunk since, by a layer switched off and on or by 3D.)
+  // shrunk since, by a layer switched off and on or by 3D; one with nothing in view has nothing to draw either.)
   const viewOf = (map) => { const o = map.getPixelOrigin(), s = map.getSize(), p = map._getMapPanePos(); return [map.getZoom(), o.x, o.y, s.x, s.y, p.x, p.y, map.getBearing ? map.getBearing() : 0].join(); };
-  const isDrawn = (r) => !!r._tfFor && r._container && !(r instanceof L.Canvas && r._container.width <= 1) && r._tfFor === viewOf(r._map);
+  const isDrawn = (r) => !!r._tfFor && r._container && !(r instanceof L.Canvas && r._container.width <= 1 && !r._tfBlank) && r._tfFor === viewOf(r._map);
   [L.Canvas, L.SVG].forEach((R) => {
     const { _onZoomEnd: zoomEnd, _update: update, _destroyContainer: gone } = R.prototype;
     R.include({
