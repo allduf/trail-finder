@@ -345,6 +345,9 @@ async function switches(site) {
   try {
     await ctx.addInitScript(() => { try { if (!sessionStorage.tfSpeedSport) { sessionStorage.tfSpeedSport = 1; localStorage.setItem("tf:sport", JSON.stringify("hunt")); } } catch {} });
     const cdp = await ctx.newCDPSession(page);
+    // Who asked for a page load (a script, a reload, a link), so the next failure names it.
+    await cdp.send("Page.enable");
+    cdp.on("Page.frameRequestedNavigation", (e) => went.push(`asked for ${String(e.url).replace(site, "/")} by ${e.reason} at ${Math.round((Date.now() - t0) / 1000)} s (${at})`));
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
     await firstOpen(page, site);
     await page.waitForFunction(() => document.body.classList.contains("sport-hunt"), null, { timeout: 20_000 });

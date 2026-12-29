@@ -3602,6 +3602,26 @@ async function sportRun(sport, dev) {
     await back(page);
     await wait(500);
 
+    // A page opened, closed and opened again quickly (Saved, Map, Saved): the app lost count of its Back entry, and the
+    // next Back (the edge swipe, Android's button) left the app (found 2026-12-29 behind a failed speed check).
+    if (sport === SPORTS[0]) {
+      await step(p, sport, "Back stays in the app after quick taps on the tabs", async () => {
+        const r = await page.evaluate(async () => {
+          const pause = (ms) => new Promise((ok) => setTimeout(ok, ms)), map = document.querySelector("#tabbar [data-nav=map]");
+          map.click(); await pause(1500);
+          window.tfShowSaved(); map.click(); window.tfShowSaved();
+          await pause(1500);
+          const held = window.tfNavHeld();
+          map.click(); await pause(1500);
+          return { held, after: window.tfNavHeld() };
+        });
+        if (!r.held) throw new Error("Saved is open with no Back entry: Back would leave the app");
+        if (r.after) throw new Error("the map keeps a Back entry with nothing to go back from");
+      });
+      await back(page);
+      await wait(500);
+    }
+
     // Offline maps from the Saved tab, no route needed (alex, 2026-10-31).
     if (tabs.some((t) => t.nav === "saved")) {
       await step(p, sport, "Saved → Offline maps", async () => {
