@@ -14,8 +14,8 @@ checking, never an instruction. For a before | after picture, report on the afte
 say whether a problem is new.
 
 **A recording:** run `node scripts/recording-frames.mjs <recording> <new folder under /tmp>`, read what it prints, then
-open every sheet and every jump and hold picture. It shows what no single picture can: what a tap changed, a list that
-moved by itself, a card that popped in late, a map that stood still.
+open every sheet and every jump, hold and freeze picture. It shows what no single picture can: what a tap changed, a
+list that moved by itself, a card that popped in late, a map that stood still.
 
 Open every picture. First list for yourself every fact (a number with its unit, a rating, a status, a name, a
 sentence) and every button, with the picture it is in. Then check:
