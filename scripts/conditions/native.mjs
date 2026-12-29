@@ -180,6 +180,7 @@ const phone = {
   // takes this simulator up to 5 s and a phone a few milliseconds. An app that doesn't come back after it is a failure.
   async stuck() {
     if (ios) return "";
+    await phone.boxAway();
     // (counted in the whole run's log, android.sh: the phone's own forgets its first minutes)
     let n = 0; try { n = readFileSync(join(OUT, "logcat.txt"), "utf8").split(`ANR in ${APP}`).length - 1; } catch {}
     if (n <= phone._stuck) return "";
@@ -190,6 +191,20 @@ const phone = {
     console.log(`::warning::Tough conditions: the app didn't answer the phone for 5 s, ${n} so far${b ? "; Wait tapped" : ""}`);
     // The app's own main thread (TrailMap.layer runs there): it answers again, or it is stuck.
     return (await jsq(`Promise.race([window.Capacitor.Plugins.TrailMap.layer({ key: "tf-none", data: "" }).then(() => true, () => true), new Promise((r) => setTimeout(() => r(false), 30000))])`, false, 40000)) ? "" : "the app stopped answering and didn't come back in 30 s";
+  },
+  // The simulator's own box ("Process system isn't responding", Google's apps): answered "Wait" too. On 2026-12-29 the
+  // whole simulator stood still for 3 minutes, and its box took every tap after that, so "Niseko: 3D" failed. The app's own
+  // box is stuck()'s, which counts it and checks that the app comes back.
+  async boxAway() {
+    for (let i = 0; !ios && i < 3; i++) {
+      const of = (tryp(`adb shell "dumpsys window | grep mCurrentFocus"`, 15000).match(/Not Responding: ([\w.]+)/) || [])[1];
+      if (!of || of === APP) return;
+      tryp("adb shell uiautomator dump /sdcard/tc.xml", 40000);
+      const b = tryp("adb shell cat /sdcard/tc.xml").match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+      if (b) tryp(`adb shell input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`);
+      console.log(`::warning::Tough conditions: the simulator's own box over the app (${of} isn't responding)${b ? "; Wait tapped" : ""}`);
+      await sleep(2000);
+    }
   },
   // The phone's own settings.
   dark(on) { ios ? tryp(`xcrun simctl ui booted appearance ${on ? "dark" : "light"}`) : tryp(`adb shell cmd uimode night ${on ? "yes" : "no"}`); },
@@ -283,6 +298,7 @@ async function pick(sp) {
 // button, which passed unseen while an open map counted as 3D, 2026-12-27.) It doesn't change in a run: kept once read.
 async function remeasure(ih, dpr) {
   for (let i = 0; i < 3; i++) {
+    await phone.boxAway();
     await jsq(`(() => { window.__tapY = null; document.getElementById("__probe")?.remove(); const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(255,255,255,.02)";
       d.addEventListener("touchstart", (e) => { window.__tapY = e.touches[0].clientY; e.preventDefault(); e.stopPropagation(); }, { passive: false }); document.body.append(d); })()`);
     await sleep(1500 * (i + 1));
