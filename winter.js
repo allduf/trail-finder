@@ -4880,7 +4880,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const p = pts[0], steep = pts.reduce((b, x) => (x.slope > b.slope ? x : b), p);
     const c = [{ lat, lon, e: p.e, d: 0 }];
     const oh = await T.overhead(c, 0, demSpot).catch(() => null);
-    return { e: p.e, slope: p.slope, asp: p.asp, max: steep.slope, above: oh ? c[0].above : null, trap: oh ? c[0].trap : null };
+    // The lowest ground on the height picture already read here (about 3 km across): clouds can only be below the spot down to there.
+    const n = 2 ** 13, sn = Math.sin((lat * Math.PI) / 180), E = await demSpot(13, Math.floor(((lon + 180) / 360) * n), Math.floor((0.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI)) * n)).catch(() => null);
+    const low = E ? Math.max(0, E.reduce((a, b) => Math.min(a, b), p.e)) : p.e;
+    return { e: p.e, low, slope: p.slope, asp: p.asp, max: steep.slope, above: oh ? c[0].above : null, trap: oh ? c[0].trap : null };
   }
   // The ground in avalanche terms, and an ATES-style class for this one spot (an estimate from the terrain only).
   function spotTerrain(g) {
@@ -5146,7 +5149,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     // Rapid taps around the map ask Open-Meteo once, for the spot they stop on.
     await new Promise((ok) => setTimeout(ok, 400));
     if (!live()) return;
-    const visP = window.tfClouds && window.tfClouds.days ? window.tfClouds.days(lat, lon, g.e) : null;   // asked with the weather, never holding it up
+    const visP = window.tfClouds && window.tfClouds.days ? window.tfClouds.days(lat, lon, g.e, g.low) : null;   // asked with the weather, never holding it up
     if (visP) visP.catch(() => {});
     const wxIn = () => weather(lat, lon, g.e, true).then((w) => {
       fill("skSpotSnow", spotSnowHtml(w, g));
@@ -6213,17 +6216,18 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     return Promise.race([net, late]);
   }
   // The heights This spot reads (zoom 13), fetched once the map rests, close up: a tap then only counts, no download
-  // (alex 2026-12-28, recording: "Reading the terrain…" for 4.2 s). One to six small pictures a view, kept in demCache.
+  // (alex 2026-12-28, recording: "Reading the terrain…" for 4.2 s). The six nearest the middle at most, kept in demCache.
+  // demTile, not demSpot: a slow one here must not make the next tap settle for an area's coarser saved heights.
   let aheadT = 0;
   const demAhead = () => { clearTimeout(aheadT); aheadT = setTimeout(() => {
     if (sport !== "ski" || map.getZoom() < 13 || !navigator.onLine || document.hidden || (navigator.connection && navigator.connection.saveData)) return;
-    const b = map.getBounds(), n = 2 ** 13, X = (lo) => Math.floor(((lo + 180) / 360) * n), Y = (la) => { const s = Math.sin((la * Math.PI) / 180); return Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n); };
-    const x0 = X(b.getWest()), x1 = X(b.getEast()), y0 = Y(b.getNorth()), y1 = Y(b.getSouth());
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 6) return;
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) demSpot(13, x, y).catch(() => {});
-    const gl = window.tfGlaciers, c = map.getCenter(); if (gl && gl.ensure) gl.ensure(c.lat, c.lng).catch(() => {});   // the card's glacier line
+    const b = map.getBounds(), c = map.getCenter(), n = 2 ** 13, X = (lo) => ((lo + 180) / 360) * n, Y = (la) => { const s = Math.sin((la * Math.PI) / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n; };
+    const mx = X(c.lng), my = Y(c.lat), far = ([x, y]) => (x + 0.5 - mx) ** 2 + (y + 0.5 - my) ** 2, near = [];
+    for (let x = Math.floor(mx) - 2; x <= mx + 2; x++) for (let y = Math.floor(my) - 2; y <= my + 2; y++) if (x + 1 > X(b.getWest()) && x < X(b.getEast()) && y + 1 > Y(b.getNorth()) && y < Y(b.getSouth())) near.push([x, y]);
+    near.sort((p, q) => far(p) - far(q)).slice(0, 6).forEach(([x, y]) => demTile(13, x, y).catch(() => {}));
+    const gl = window.tfGlaciers; if (gl && gl.ensure) gl.ensure(c.lat, c.lng).catch(() => {});   // the card's glacier line
   }, 300); };
-  map.on("moveend", demAhead);
+  map.on("moveend", demAhead); ["tf:sport", "online"].forEach((k) => window.addEventListener(k, demAhead)); document.addEventListener("visibilitychange", demAhead); demAhead();
   const tileLat = (y, z) => { const n = Math.PI - (2 * Math.PI * y) / 2 ** z; return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
   const tileLon = (x, z) => (x / 2 ** z) * 360 - 180;
   const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];

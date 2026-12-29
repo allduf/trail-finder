@@ -683,16 +683,17 @@
   // the four stations above, days called poor were mostly under 1.6 km 73% of the time, and days called good 8%. The
   // forecast keeps that up for about 5 days; from the 6th it did no better than chance, so nothing is said there. The
   // models' own "visibility" isn't used: only NOAA's has one, and away from the US border it missed over half of the fog.
-  // Clouds below count down to 1,000 m under the height (alex 2026-12-28, "consider the cloud elevation too"): lower than that
-  // the ground is likely in the way. No cloud height in metres is given: against the ceilings measured at six mountain
+  // Clouds below (alex 2026-12-28, "consider the cloud elevation too") count from low, the lowest ground around: the models give
+  // cloud for levels under the ground too. Without it, or down to 1,000 m under the height at most. No cloud height in metres is given: against the ceilings measured at six mountain
   // airports (November and December 2026) it was 200 to 350 m off, and missed more than half of them.
   const dayCache = new Map(), VIS_DAYS = 5, BELOW = 1000;
-  function days(lat, lon, e) {
+  function days(lat, lon, e, low = e) {
     let k = CH_LEVELS.findIndex(([, h]) => e <= h);
     k = k < 0 ? CH_LEVELS.length - 1 : Math.max(1, k);
-    const from = Math.min(k - 1, CH_LEVELS.findIndex(([, h]) => h >= e - BELOW)), under = k - 1 - from;   // the levels under the height that count
+    low = Math.max(low, e - BELOW);
+    const from = Math.min(k - 1, CH_LEVELS.findIndex(([, h]) => h >= low)), under = k - 1 - from;   // the levels under the height that count
     const lev = CH_LEVELS.slice(from).map(([q]) => `cloud_cover_${q}hPa`);   // up to the top: clouds overhead make flat light
-    const key = `${lat.toFixed(2)},${lon.toFixed(2)},${Math.round(e / 50)}`, c = dayCache.get(key);
+    const key = `${lat.toFixed(2)},${lon.toFixed(2)},${Math.round(e / 50)},${Math.round(low / 50)}`, c = dayCache.get(key);
     if (c && Date.now() - c.at < KEEP_MS) return c.p;
     const ctl = new AbortController(), late = setTimeout(() => ctl.abort(), 15000), url = `${API}?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=${lev.join(",")},precipitation&models=${SPOT_MODELS.join(",")}&forecast_days=${VIS_DAYS}&timezone=auto`;
     const ask = () => fetch(url, { signal: ctl.signal }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
@@ -702,12 +703,12 @@
         h.time.forEach((t, i) => {
           const hr = +t.slice(11, 13);
           if (hr < 8 || hr > 15 || at(lev[under], i) == null || at(lev[under + 1], i) == null) return;
-          (by[t.slice(0, 10)] = by[t.slice(0, 10)] || []).push([stateAt([...Array(from).fill(0), ...lev.map((q) => at(q, i) || 0)], e, e - BELOW), ((h.precipitation || [])[i] || 0) >= WET]);
+          (by[t.slice(0, 10)] = by[t.slice(0, 10)] || []).push([stateAt([...Array(from).fill(0), ...lev.map((q) => at(q, i) || 0)], e, low + 200), ((h.precipitation || [])[i] || 0) >= WET]);
         });
         for (const [date, v] of Object.entries(by)) {
           if (v.length < 6) continue;   // most of the day, or nothing
           const part = (fn) => v.filter(fn).length / v.length, n = part((x) => x[0] === "inside"), m = part((x) => x[0] === "inside" || x[1]), u = part((x) => x[0] === "inside" || x[0] === "under"), b = part((x) => x[0] === "above");
-          sky[date] = n >= 0.5 ? "in" : m >= 0.25 ? "part" : u >= 0.5 ? "over" : b >= 0.5 ? "below" : "clear";
+          sky[date] = n >= 0.5 ? "in" : m >= 0.25 ? "part" : u + b < 0.5 || (u + b === 0.5 && u && b) ? "clear" : u >= b ? "over" : "below";
           out[date] = { in: "poor", part: "fair", over: "fair" }[sky[date]] || "good";
         }
         return { at: Date.now(), models: SPOT_MODELS.length, days: out, sky };

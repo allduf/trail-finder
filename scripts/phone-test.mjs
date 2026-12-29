@@ -501,6 +501,10 @@ async function sportRun(sport, dev) {
       for (const k of u.searchParams.get("hourly").split(",")) for (const m of u.searchParams.get("models").split(",")) hourly[`${k}_${m}`] = k === "precipitation" ? time.map(() => 0) : /_(600|500)hPa/.test(k) ? time.map((t, i) => (i >= 96 ? 100 : 0)) : /_850hPa/.test(k) ? time.map((t, i) => (Math.floor(i / 24) === 1 ? 100 : Math.floor(i / 24) ? 0 : 90)) : m.startsWith("gfs") ? cov.map((v) => (v == null ? null : 100 - v)) : cov;
       return send({ ...f, daily: undefined, hourly });
     });
+    // The same flat ground with a valley at 1,000 m in one corner of each height picture, so clouds can be below the spot.
+    const valley = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d"); x.fillStyle = "rgb(135,158,0)"; x.fillRect(0, 0, 256, 256); x.fillStyle = "rgb(131,232,0)"; x.fillRect(0, 0, 20, 20); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+    await page.unroute(DEMT);
+    await page.route(DEMT, (r) => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: valley }));
     await step(p, sport, "This spot card: visibility, no rain in the cold, readable snow numbers", async () => {
       await page.evaluate(() => window.tfSkiSpot && window.tfSkiSpot(50.36, -122.46));
       await page.waitForFunction(() => { const c = [...document.querySelectorAll("#skSpot [data-vis]")]; return c.length && c.every((x) => x.textContent !== "…"); }, null, { timeout: 20000 });
@@ -533,6 +537,9 @@ async function sportRun(sport, dev) {
       if (st.visPics !== 4 || st.keyPics !== 4) throw new Error(`${st.visPics} of 4 visibility pictures in the table, ${st.keyPics} of 4 in the key`);
       // alex 2026-12-28: "modify it to consider the cloud elevation too", "Clarify it beside the icon explanation".
       if (st.key !== "Poor: clouds at 1,950 m | Fair: in and out of clouds, or snow or rain | Fair: clouds above 1,950 m, flat light | Good: clouds below 1,950 m") throw new Error(`the key doesn't say where the clouds are: "${st.key}"`);
+      // On a valley floor the levels under the ground are no clouds below.
+      const sky = await page.evaluate(async () => { const S = Object.values((await window.tfClouds.days(50.36, -122.46, 1950, 1940)).sky); return S; });
+      if (sky[1] !== "clear") throw new Error(`clouds under the valley floor count as below the spot: ${sky.join(", ")}`);
       if (new Set(st.visDraw).size !== 4) throw new Error("two different cloud heights show the same picture");
       // From alex's recording, 2026-12-28: "Tue" and "Sat" stand in both the last and the next 7 days, so the list says which.
       const list = await page.evaluate(() => window.tfWx.noteHtml({ check: { blend: [], models: ["x"], today: "2026-12-28", splits: [{ key: "wind", what: "wind", unit: "km/h", date: "2026-12-29", lo: 5, hi: 40 }] } }, { ahead: true }));
@@ -554,13 +561,13 @@ async function sportRun(sport, dev) {
     await page.unroute(DEMT);
     await page.route(DEMT, async (r) => { await wait(1500); await r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }).catch(() => {}); });
     await step(p, sport, "This spot card: slope and height ready when the map has rested close up", async () => {
-      await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 14, { animate: false }); });
+      await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 13, { animate: false }); });
       await wait(3000);
       const ms = await page.evaluate(() => new Promise((ok) => {
         const t0 = performance.now(), look = () => { const s = document.querySelector("#skSpotGround .sk-stats"), ms = performance.now() - t0; if (s || ms > 6000) ok(Math.round(ms)); else setTimeout(look, 20); };
         window.tfSkiSpot(50.90, -121.90); look();
       }));
-      if (ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 14 (over 1 s)`);
+      if (ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
     }, 500);
     await page.unroute(WX); await page.unroute(DEMT);
     await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
