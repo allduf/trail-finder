@@ -1584,7 +1584,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const remove = async (i) => { const at = planPts[i]; if (planning && await box({ title: `Remove point ${wpLabel(i)}?`, yes: "Remove", del: 1 }) && planning && planPts[i] === at) { planPts.splice(i, 1); planChanged(); renderRoute(); } };
     planPts.forEach((p, i) => {
       const cls = `mt-wp${i === planPts.length - 1 && i > 0 ? " end" : ""}`;
-      const m = L.marker(p, { pane: "moto", draggable: true, keyboard: false, zIndexOffset: 1000, icon: L.divIcon({ className: "", html: `<div class="${cls}">${wpLabel(i)}</div>`, iconSize: [0, 0] }) });
+      const m = L.marker(p, { pane: "moto", tfLabel: true, draggable: true, keyboard: false, zIndexOffset: 1000, icon: L.divIcon({ className: "", html: `<div class="${cls}">${wpLabel(i)}</div>`, iconSize: [0, 0] }) });
       m.on("dragend", () => { const q = m.getLatLng(); dropAt(i, q.lat, q.lng); });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); remove(i); });
       wpLayer.addLayer(m);
@@ -1597,6 +1597,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
         wp3d.push(mk);
       }
     });
+    if (window.tfLabels3d) window.tfLabels3d(gl3, wp3d);
   }
   // Names for the points (Nominatim, one ask a second, kept for the visit).
   const wpNames = new Map(), wpQ = [], wpGiven = new Set();   // wpGiven: names the rider typed or picked, not looked up

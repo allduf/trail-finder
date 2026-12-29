@@ -129,6 +129,7 @@
   if (document.getElementById("skBars")) watchKeys(); else window.addEventListener("load", watchKeys, { once: true });
   window.addEventListener("resize", changed);
   window.addEventListener("tf:ground", changed);
+  window.addEventListener("tf:uphill-read", () => { if (spot && spot.s) changed(); });   // a resort's closed areas are in (uphill.js)
   N.on("avyReady", () => {
     let first = false;
     try { first = localStorage.getItem("tf-native-avy") !== "1"; localStorage.setItem("tf-native-avy", "1"); } catch {}

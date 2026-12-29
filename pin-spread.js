@@ -109,6 +109,47 @@
   }
   window.tfPinRing = ring;
 
+  // ---------- a planned route's numbered points (Start, 1, 2 ... End) ----------
+  // alex's recording of 2026-12-29 (a ski tour in 3D): point 6 sat behind 4 and 5, and 2 behind 1. They are never put
+  // together in a count pin (each number says where the route goes): the ones that would touch are pushed apart, just as
+  // far as they need. items: [{ x, y, w, h }] (middle and size on the screen). Returns { dx, dy } for each.
+  // Used by every sport's planned points: a flat map marker with options.tfLabel (native 3D is sent the same places), and
+  // the website's 3D map through tfLabels3d.
+  function labelSpread(items, gap = 3) {
+    const at = items.map((b) => ({ x: b.x, y: b.y }));
+    for (let round = 0; round < 60; round++) {
+      let hit = false;
+      for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) {
+        const A = at[i], B = at[j], ox = (items[i].w + items[j].w) / 2 + gap - Math.abs(A.x - B.x), oy = (items[i].h + items[j].h) / 2 + gap - Math.abs(A.y - B.y);
+        if (ox <= 0.5 || oy <= 0.5) continue;
+        hit = true;
+        // (the shorter way out; on one spot, the earlier point goes left)
+        if (ox <= oy) { const s = (A.x <= B.x ? -1 : 1) * ox / 2; A.x += s; B.x -= s; } else { const s = (A.y <= B.y ? -1 : 1) * oy / 2; A.y += s; B.y -= s; }
+      }
+      if (!hit) break;
+    }
+    return at.map((p, i) => ({ dx: p.x - items[i].x, dy: p.y - items[i].y }));
+  }
+  window.tfLabelSpread = labelSpread;
+  // The website's 3D map: its own markers (maplibregl), kept apart as it turns. Asks MapLibre only where a spot is on the
+  // screen (project: no reading of the picture). Stops by itself once the markers are taken off.
+  window.tfLabels3d = (gl, mks) => {
+    if (!gl || mks.length < 2) return;
+    let wait = 0;
+    const lay = () => {
+      wait = 0;
+      const on = mks.filter((m) => m._map === gl && !(m.isDraggable && m.isDraggable() && m._state === "active"));
+      if (!mks.some((m) => m._map === gl)) { gl.off("move", soon3d); return; }
+      const items = on.map((m) => { const p = gl.project(m.getLngLat()), el = m.getElement(), k = el.firstElementChild || el; return { x: p.x, y: p.y, w: k.offsetWidth || el.offsetWidth || 24, h: k.offsetHeight || el.offsetHeight || 22 }; });
+      labelSpread(items).forEach((d, i) => { const o = on[i].getOffset(), x = Math.round(d.dx), y = Math.round(d.dy); if (o.x !== x || o.y !== y) on[i].setOffset([x, y]); });
+    };
+    const soon3d = () => { if (!wait) wait = setTimeout(lay, 100); };
+    // Picked up to be moved: back on its own spot, so it's dropped where it's seen.
+    mks.forEach((m) => { if (m.on) m.on("dragstart", () => m.setOffset([0, 0])); });
+    gl.on("move", soon3d);
+    lay();
+  };
+
   // ---------- the flat map ----------
   // A marker shown a few pixels off its spot (_tfShift) or hidden in a group (_tfHide): kept when Leaflet makes its icon
   // again (a pin picked or let go) and through zooms.
@@ -357,10 +398,48 @@
   const groupHtml = (n, shut) => { const h = countHtml(n); return shut ? h.replace(/<\/div>\s*$/, `<i class="tf-shut">${window.tfLine ? window.tfLine("⚠", 12) : "!"}</i></div>`) : h; };
   const countHtml = (n) => { const t = n > 99 ? "99+" : String(n); return window.tfPin ? window.tfPin(t, { c: "#1c1c1e", size: "big", cls: "tf-pin-group" }) : `<div class="tf-pin big tx tf-pin-group">${t}</div>`; };
   window.tfPinGroupHtml = groupHtml;
+  // The planned points' numbers, on the flat map or (V) where native 3D shows them. moved: their markers now off their spot.
+  let labelled = new Set();
+  function layLabels(V) {
+    const on = [];
+    map.eachLayer((l) => {
+      if (!(l instanceof L.Marker) || !l.options.tfLabel || !l._icon) return;
+      if (l.dragging && l.dragging._draggable && l.dragging._draggable._moving) return;   // (under the finger)
+      const at = map.latLngToContainerPoint(l.getLatLng()), el = l._icon.firstElementChild || l._icon, n = l._icon.textContent.trim().length;
+      if (!V) { on.push({ l, at, x: at.x, y: at.y, w: el.offsetWidth || 8 * n + 16, h: el.offsetHeight || 24 }); return; }
+      const p = V.to(at), k = p && V.drawn(p.k);
+      // (native 3D's own picture of it, NativeTools: 12 pt bold in a white box; room for the ground's heights)
+      if (p) on.push({ l, at, x: p.x, y: p.y, w: (7.5 * n + 14) * k * VIEW_ROOM, h: 22 * k * (VIEW_ROOM + TILT_ROOM * V.tilt) });
+    });
+    // Native 3D turned or zoomed: numbers still apart where they were last put stay there (each move of one sends native 3D
+    // the tool's lines again).
+    if (V && labelled.size) {
+      const hits = (at) => at.some((a, i) => at.some((b, j) => j > i && Math.abs(a.x - b.x) < (on[i].w + on[j].w) / 2 && Math.abs(a.y - b.y) < (on[i].h + on[j].h) / 2));
+      const was = on.map((o) => (o.l._tfShift && V.to(o.at.add(o.l._tfShift))) || o);
+      if (hits(on) && !hits(was) && was.every((w, i) => Math.hypot(w.x - on[i].x, w.y - on[i].y) < 60)) return false;
+    }
+    const now = new Set();
+    let changed = false;
+    labelSpread(on).forEach((d, i) => {
+      const { l, at, x, y } = on[i], was = l._tfShift;
+      let s = Math.abs(d.dx) > 0.5 || Math.abs(d.dy) > 0.5 ? L.point(Math.round(d.dx), Math.round(d.dy)) : null;
+      if (s && V) {
+        const to = { x: x + d.dx, y: y + d.dy }, q = was && V.to(at.add(was));
+        s = q && Math.abs(q.x - to.x) < 3 && Math.abs(q.y - to.y) < 3 ? was : V.from(to).subtract(at).round();   // (kept while within 3 px: not sent again)
+      }
+      if (s) now.add(l);
+      if (s ? was && s.x === was.x && s.y === was.y : !was) return;
+      l._tfShift = s; l.update(); changed = true;
+    });
+    for (const l of labelled) if (!now.has(l) && l._tfShift && !on.some((o) => o.l === l) && !(l.dragging && l.dragging._draggable && l.dragging._draggable._moving)) { l._tfShift = null; if (l._map) l.update(); }
+    labelled = now;
+    return changed;
+  }
   function run() {
     timer = 0;
     if (!map._loaded) return;
     const V = nativeView(), items = onScreen(V);
+    layLabels(V);
     // Under the phones' native 3D the pins are laid out on the flat map, at the whole zoom nearest the native map's (which
     // shows them up to 1.4x closer together between whole zooms, and tilted): room for that, or the native map hid one
     // of two pins put side by side (alex 2026-12-13, iPhone at Brandywine: the club's pin went as he zoomed in).

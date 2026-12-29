@@ -37,6 +37,21 @@ export async function pinSpreadProbe() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   PS.run(); await wait(120); PS.run();
   const cp = (l) => map.latLngToContainerPoint(PS.spot(l));
+  // A planned route's numbers (alex's recording 2026-12-29: point 6 behind 4 and 5, 2 behind 1): none covers another, in
+  // no count pin, each still on the ground where it was put.
+  const nums = [[0, 0], [4, 3], [9, -2], [60, 0]].map(([x, y], i) => { const m = L.marker(at(x - 40, 90 + y), { tfLabel: true, interactive: false, icon: L.divIcon({ className: "", html: `<div style="position:absolute;transform:translate(-50%,-50%);width:26px;height:22px">${i + 1}</div>`, iconSize: [0, 0] }) }); lay.addLayer(m); return m; });
+  PS.run();
+  const nb = nums.map((m) => m._icon.firstElementChild.getBoundingClientRect()), covers = [];
+  nb.forEach((a, i) => nb.forEach((b, j) => { if (j > i && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) covers.push(`${i + 1} and ${j + 1}`); }));
+  // The same on native 3D's own tilted screen, which is sent PS.spot of each.
+  const cam0 = window.tfNativeCam, had0 = window.tfNative, N0 = had0 || (window.tfNative = {}), open0 = N0.isOpen, mid = map.getCenter();
+  N0.isOpen = () => true; window.tfNativeCam = () => ({ lat: mid.lat, lon: mid.lng, zoom: map.getZoom() - 1, pitch: 60, bearing: 30 });
+  PS.run();
+  const V = PS.view(), np = nums.map((m) => V.to(map.latLngToContainerPoint(PS.spot(m)))), nativeCovers = [];
+  np.forEach((a, i) => np.forEach((b, j) => { if (j > i && Math.abs(a.x - b.x) < 20 && Math.abs(a.y - b.y) < 18) nativeCovers.push(`${i + 1} and ${j + 1}`); }));
+  N0.isOpen = open0; if (!had0) delete window.tfNative; window.tfNativeCam = cam0;
+  PS.run();
+  const numbers = { nativeCovers, covers, lone: !nums[3]._tfShift, far: Math.max(...nums.map((m) => (m._tfShift ? Math.hypot(m._tfShift.x, m._tfShift.y) : 0))) };
   const pa = cp(A), pb = cp(B), groups = [];
   const o1 = cp(opens[0]), o2 = cp(opens[1]);
   // (only the stand-ins' groups: real pins around them may group too)
@@ -44,7 +59,7 @@ export async function pinSpreadProbe() {
   map.eachLayer((l) => { if (l.options && l.options.tfGroupPin && ours(l)) groups.push(l); });
   const label = (g) => (g._icon ? g._icon.textContent.trim() : "");
   const out = {
-    side: lone.options.side, hitOk: !!(lone._point && lone._containsPoint(lone._point.add([19, 19]))),
+    numbers, side: lone.options.side, hitOk: !!(lone._point && lone._containsPoint(lone._point.add([19, 19]))),
     pair: { dx: pb.x - pa.x, dy: pb.y - pa.y, ground: A.getLatLng().equals(at(-100, -150), 1e-9), aShift: !!A._tfShift, bShift: !!B._tfShift },
     openGap: Math.max(Math.abs(o1.x - o2.x), Math.abs(o1.y - o2.y)),
     hidden: four.filter((l) => PS.hidden(l)).length + three.filter((l) => PS.hidden(l)).length, groups: groups.map(label).sort(),
@@ -114,6 +129,10 @@ export async function pinShut3dProbe() {
 export function pinSpreadProblems(r) {
   if (!r || r.err) return [r ? r.err : "no answer"];
   const p = [];
+  if (r.numbers.covers.length) p.push(`a planned route's numbers cover each other: ${r.numbers.covers.join(", ")}`);
+  if (r.numbers.nativeCovers.length) p.push(`a planned route's numbers cover each other in native 3D: ${r.numbers.nativeCovers.join(", ")}`);
+  if (!r.numbers.lone) p.push("a planned route's number with nothing near it was moved off its spot");
+  if (r.numbers.far > 60) p.push(`a planned route's number was moved ${Math.round(r.numbers.far)} px off its spot`);
   if (r.side < 28) p.push(`a pin asked at 18 px is drawn at ${r.side} px (28 px at least)`);
   if (!r.hitOk) p.push("a tap 19 px from a pin's middle misses it (its tap area must be 40 px)");
   if (!r.pair.aShift || !r.pair.bShift) p.push("two pins 3 px apart were not moved side by side");
