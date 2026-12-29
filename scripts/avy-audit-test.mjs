@@ -116,7 +116,7 @@ await scene({ name: "riders", wide: true, now: NOW, at: CHIC, file: file(old), r
 await scene({ name: "Chic-Chocs", now: NOW, at: CHIC, file: file(old) }, async (p) => {
   const c = await p.card(), s = await p.evaluate(`(() => { const d = document.createElement("div"); d.innerHTML = ${spot(CHIC)}; return d.textContent.replace(/\\s+/g, " "); })()`);
   say(/N NE E · Alpine; N · Treeline/.test(c) && !/N NE E · Alpine, Treeline/.test(c), "a problem's words give each band's own aspects");
-  say(/What Avalanche Québec says to do/.test(c) && /Avalanche Québec's/.test(s) && !/Avalanche Canada's (alpine|treeline|below|problem)/.test(c + s), "Avalanche Québec's bulletin is never called Avalanche Canada's");
+  say(/What Avalanche Québec says to do/.test(c) && /What Avalanche Québec says to do/.test(s) && /by Avalanche Québec/.test(s) && !/(What|by) Avalanche Canada|Avalanche Canada's (alpine|treeline|below|problem)/.test(c + s), "Avalanche Québec's bulletin is never called Avalanche Canada's");
   say(/Issued Dec\.? 24.*by Avalanche Québec\./.test(s), "This spot says who issued its ratings and when");
   const w = await p.evaluate((x) => window.tfSki.avyToday(x[0], x[1]), CHIC);
   say(/Dec/.test(w.when || "") && w.owner === "Avalanche Québec", `the Today card gets the issuer and issue time (${w.owner}, ${w.when})`);

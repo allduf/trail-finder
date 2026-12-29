@@ -807,9 +807,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 #skiPane .sk-tint, #skiPane .sk-stats .sk-tint { background: var(--c); color: #10141a; }
 #skiPane .sk-stats .sk-tint span { color: #10141a; }
 #skiPane .sk-spot .sk-fold summary { cursor: pointer; font-weight: 700; font-size: .85rem; padding: 4px 0; }
-#skiPane .sk-spot .sk-spotacts { margin-top: 4px; }
 html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
-#skiPane .sk-spot .sk-spotplan .sk-act { grid-column: 1 / -1; }   /* right under the spot's name and any rule there (alex 2026-12-26): it was a full screen down */
+html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1fr; }
+#skiPane .sk-spot .sk-lxact { border: 1.5px solid var(--lx); background: var(--lx-soft); color: var(--lx); }   /* the same sky blue as the tour card's (alex 2026-12-29) */
+#skiPane .sk-spot .sk-spotplan .sk-act:is([data-act=plan], [data-act=safe]:last-child) { grid-column: 1 / -1; }   /* right under the spot's name and any rule there (alex 2026-12-26): it was a full screen down */
 #skiPane .sk-watch[aria-pressed="true"] { background: #1f5fe0; border-color: #1f5fe0; color: #fff; }
 #skiPane .sk-keyrow { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: .78rem; }
 #skiPane .sk-keyrow i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
@@ -4986,11 +4987,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
   function spotTerrain(g) {
     const s = g.slope, why = [];
     const c = s >= 35 || (g.above && g.trap) ? 3 : s >= 30 || g.max >= 30 || g.above || g.trap ? 2 : 1;
+    // (The angle itself is in the box above: never twice, alex's recording 2026-12-29.)
     if (s < 5) why.push(["info", "Flat on the terrain map: avalanches rarely start on ground this gentle. That says nothing about the slopes around it."]);
-    else if (s < 25) why.push(["info", `${Math.round(s)}°: gentle. Most slab avalanches start on slopes of 30° or more. That says nothing about the slopes around it.`]);
-    else if (s < 30) why.push(["", `${Math.round(s)}°: low-angle avalanche terrain. It can slide when the snow is unstable.`]);
-    else if (s <= 45) why.push(["hi", `${Math.round(s)}°: prime avalanche angle (30° to 45°, where most slab avalanches start).`]);
-    else why.push(["hi", `${Math.round(s)}°: very steep. Sluffs run often and a fall here is serious.`]);
+    else if (s < 25) why.push(["info", "Gentle slope. Most slab avalanches start on slopes of 30° or more. That says nothing about the slopes around it."]);
+    else if (s < 30) why.push(["", "Low-angle avalanche terrain. It can slide when the snow is unstable."]);
+    else if (s <= 45) why.push(["hi", "Prime avalanche angle (30° to 45°, where most slab avalanches start)."]);
+    else why.push(["hi", "Very steep. Sluffs run often and a fall here is serious."]);
     if (g.max >= 30 && g.max - s >= 4) why.push([g.max >= 35 ? "hi" : "", `Steeper ground close by: up to ${Math.round(g.max)}° within ${IMP() ? window.tfUnits.dist(SPOT_RING) : `${SPOT_RING} m`}.`]);
     // What's above the spot and terrain traps aren't shown (alex 2026-11-11: "Don't show the terrain traps and what is
     // above you because the data is not accurate enough"). They still never let the class read lower; when they're what
@@ -5026,6 +5028,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const expired = fcExpired(f);
     if (!f || !f.days || !f.days.length || expired) return html + `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p><p>${a || site !== AVY_SITE.ca ? `<span>No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}.</span> <span>${site.season}</span>` : NO_AREA} ${link}</p>${jpAlerts(lat, lon)}${localHtml(a, lat, lon)}`;
     const d = dayOf(f), r = (d && d[band]) || 0;
+    // Each fact once (alex's recording 2026-12-29: the band's rating, the slope and the terrain class each showed twice):
+    // the rating is in the days' row below, the slope and class in the boxes above, the stripes' reason at the top.
     // The light: this band's rating, or on Challenging or Complex ground the day's highest (chartOf).
     const cd = r ? chartOf({ r, band, all: T.dangerIn(d, bands, g.e, g.e).all }, cls.c) : null, li = cd ? T.light(cd.r, cls.c) : -1;
     // A bulletin without the day shown on the map (it starts on another day): said, never another day's rating.
@@ -5034,12 +5038,6 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     // This band without a level that day: Avalanche Canada's word for it (Early season, No rating...).
     const noneIn = (b) => `<span>No danger rating ${inBand(b)} ${esc(when)}</span> (<span>${esc(noWord(d, b))}</span>).`;
     if (d && !r) html += `<p>${noneIn(band)}</p>`;
-    if (r && g.slope >= 25) {
-      // The map colour is the band's own rating from Avalanche Canada, never moved up or down by the app (alex
-      // 2026-11-09: "no mistakes are allowed"); the stripes only say the slope faces a direction in today's problems.
-      const mask = a ? a.mask[band] : 0, hit = mask & (1 << g.asp);
-      html += `<p>On the map, this slope is <span class="av-chip" style="${chipStyle(r, hit)}">${esc(DANGER[r].label)}</span>, ${esc(avyWhose(f))} ${bandN.toLowerCase()} rating: ${Math.round(g.slope)}° ${esc(ASPECT_NAME[g.asp])}-facing, ${hit ? "striped because it faces a direction in this bulletin's problems" : mask ? "not a direction in this bulletin's problems" : "no problems listed in this band"}.</p>`;
-    }
     // Band heights are an estimate: near an edge, the next band's rating may be the one that applies here, or that band
     // may have none (Early season) where this one has one.
     const edge = d && (band === "btl" ? [["lo", "tln"]] : band === "alp" ? [["hi", "tln"]] : [["lo", "btl"], ["hi", "alp"]]).find(([k]) => Math.abs(g.e - bands[k]) < 150);
@@ -5049,7 +5047,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     }
     if (li >= 0) {
       const L0 = T.LIGHTS[li];
-      html += `<div class="sk-check" style="--c:${L0.color}"><b>${L0.label}</b><span>${esc(d.label || d.date || "")}: ${esc(DANGER[cd.r].label.replace(/^\d /, ""))} ${inBand(cd.band)} × ${cls.label} terrain (estimate)</span></div>${cd.lifted ? `<p class="sk-note">${liftNote(cd)}</p>` : ""}`;
+      html += `<div class="sk-check" style="--c:${L0.color}"><b>${L0.label}</b><span><span>${esc(d.label || d.date || "")}</span>: ${cd.lifted ? `<span>${esc(DANGER[cd.r].label.replace(/^\d /, ""))} ${inBand(cd.band)}</span> × <span>this terrain</span>` : `<span>the rating below × this terrain</span>`}</span></div>${cd.lifted ? `<p class="sk-note">${liftNote(cd, true)}</p>` : ""}`;
     }
     html += `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p>
       <div class="sk-spotdays">${f.days.map((x) => { const v = x[band] || 0; return `<div><span>${esc((x.label || x.date || "").slice(0, 3))}</span><span class="av-chip" style="background:${DANGER[v].color};color:${v >= 4 ? "#fff" : "#1a1a1a"}">${esc(bandLabel(x, band))}</span></div>`; }).join("")}</div>`;
@@ -5067,6 +5065,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b>${g.slope < 20 ? "" : `<p>${on ? (first ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : `<b>On this slope</b>`) : `On other aspects (${esc(probAsp(p, band).map(aspUp).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p>`}<p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p, seenNotes) : ""}</div></div>`;
     }).join("");
     else if ((f.problems || []).length) html += `<p class="sk-note">None of this bulletin's avalanche problems are ${inBand(band)}.</p>`;
+    else if (r) html += `<p class="sk-note">This bulletin lists no avalanche problems.</p>`;
     if (f.highlights) html += `<p><strong>${esc(f.highlights)}</strong></p>`;
     html += jpAlerts(lat, lon) + adviceHtml(f) + localHtml(a, lat, lon);
     return html + `${janNote(f)}${example ? "" : `<p class="sk-note">${issuedHtml(f)}</p>`}<p><a href="${esc(f.url || site.url)}" target="_blank" rel="noopener">Full ${/^jan-/.test(f.id || "") ? "bulletin" : "forecast"} on ${site.host}</a></p>`;
@@ -5206,8 +5205,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     el.hidden = false;
     el.innerHTML = `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button>${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "ski" }) : ""}<h3>📍 This spot</h3></div>
       <p class="sk-hint">${lat.toFixed(4)}, ${lon.toFixed(4)}</p>
-      <div id="skSpotZone"></div><div id="skSpotShut">${shutHere(lat, lon)}</div><div class="sk-acts sk-spotplan"><button type="button" class="sk-act" data-act="plan">✎ Plan a tour from here</button></div><div id="skSpotWhy"></div><div id="skSpotGlac"></div><div id="skSpotGround"><p class="sk-note">Reading the terrain…</p></div><div id="skSpotAvy"></div><div id="skSpotSnow"></div><div id="skSpotNear"></div><div id="skSpotMin"></div>${inJapan(lat, lon) ? "" : `<div class="sk-sec rr-box" id="skSpotRep" hidden></div>`}
-      <div class="sk-acts sk-spotacts"><button type="button" class="sk-act" data-act="safe">Less exposed way here</button>${shown.has("slope") ? "" : `<button type="button" class="sk-act" data-act="slope">Show slope angles</button>`}</div>`;
+      <div id="skSpotZone"></div><div id="skSpotShut">${shutHere(lat, lon)}</div><div class="sk-acts sk-spotplan"><button type="button" class="sk-act" data-act="plan">✎ Plan a tour from here</button><button type="button" class="sk-act sk-lxact" data-act="safe">Less exposed way here</button>${shown.has("slope") ? "" : `<button type="button" class="sk-act" data-act="slope">Show slope angles</button>`}</div><div id="skSpotWhy"></div><div id="skSpotGlac"></div><div id="skSpotGround"><p class="sk-note">Reading the terrain…</p></div><div id="skSpotAvy"></div><div id="skSpotSnow"></div><div id="skSpotNear"></div><div id="skSpotMin"></div>${inJapan(lat, lon) ? "" : `<div class="sk-sec rr-box" id="skSpotRep" hidden></div>`}`;
     el.querySelector(".sk-x").addEventListener("click", closeSpot);
     // sled-zones.js leads the card with the closure, park or watershed rules here (closed means closed; hunt 2026-12-17 N1)
     window.dispatchEvent(new CustomEvent("tf:ski-spot", { detail: { lat, lon } }));
