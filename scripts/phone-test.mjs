@@ -8987,6 +8987,26 @@ async function switchSweepCheck() {
     console.log(`${problems.length ? "✗" : "✓"} ${NAMES[sport] || sport}: ${step}${problems.length ? "\n    " + problems.slice(0, 4).join("\n    ") : ""}`);
   }
 }
+// The number on Layers went 1, 4, 5 by itself for 11 s as Skiing opened (alex 2026-12-28): the last one shows until the
+// count holds still. 42 stands in for the last one, so every number in between is seen.
+async function layersCountCheck() {
+  if (!SPORTS.includes("ski")) return;
+  const step = "The number on Layers doesn't count up while the app opens", p = await phone(PHONE), { page } = p, problems = [];
+  try {
+    await p.ctx.addInitScript(() => {
+      localStorage.setItem("tf:sport", '"ski"'); localStorage.setItem("tf:layersN:ski", "42"); window.__n = [];
+      document.addEventListener("DOMContentLoaded", () => { const e = document.getElementById("layersN"); new MutationObserver(() => { if (window.__n.at(-1) !== e.textContent) window.__n.push(e.textContent); }).observe(e, { childList: true, characterData: true, subtree: true }); });
+    });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.__n.length > 1, null, { timeout: 40_000 });
+    await wait(3500);
+    const n = await page.evaluate(() => window.__n);
+    if (n[0] !== "42" || n.length !== 2 || !(+n[1] > 0)) problems.push(`it showed ${n.join(", ")}: the last number, then the right one, expected`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await p.ctx.close(); }
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Skiing bug hunt N10 (2026-12-22): the location dot sat over the pins, so a 4-webcam count pin at Brohm Ridge and a hut
 // pin under it couldn't be read. Pins go over the dot: on the flat map a pin on your spot is what a tap there finds, and
 // on the web 3D map every other marker stacks above the dot (the phones' native 3D draws its own dot).
@@ -10224,6 +10244,7 @@ await huntZoneHolesCheck().catch((e) => results.push({ sport: "app", step: "Hunt
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await japanPinsCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await switchSweepCheck().catch((e) => results.push({ sport: "app", step: "Every Layers switch on then off leaves the others as they were", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await layersCountCheck().catch((e) => results.push({ sport: "ski", step: "The number on Layers doesn't count up while the app opens", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinsOverDotCheck().catch((e) => results.push({ sport: "app", step: "Pins sit over the location dot, on the flat map and the 3D map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await skiOfficialCheck().catch((e) => results.push({ sport: "ski", step: "Rogers Pass official classes with the layer off, shown once; no closure named by a number; aspects in compass order", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await quietBackCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures come back after a ground colour goes off, also when the page closed in between", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
