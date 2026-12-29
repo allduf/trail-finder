@@ -488,7 +488,11 @@ async function sportRun(sport, dev) {
       const send = (j) => r.fulfill({ contentType: "application/json", headers: hd, body: JSON.stringify(j) });
       if (!/cloud_cover_/.test(u.search)) {
         f.daily.precipitation_sum.fill(20); f.daily.snowfall_sum.fill(1.6); f.daily.temperature_2m_max.fill(-6);
+        // Every day's own icon is rain (63); the day after tomorrow and the day before yesterday have 0.3 mm in all: a dash for Snow and Rain, so a plain cloud.
+        f.daily.weather_code.fill(63);
         f.hourly.precipitation.fill(0.5); f.hourly.temperature_2m.fill(-8); f.hourly.freezing_level_height.fill(800);
+        const t0 = f.daily.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: f.timezone }));
+        for (const d of [t0 + 2, t0 - 2]) { f.daily.precipitation_sum[d] = 0.3; for (let i = 0; i < 24; i++) f.hourly.precipitation[d * 24 + i] = 0.0125; }
         return send(f);
       }
       // Today in the cloud all day, tomorrow clear, then 3 of 8 hours in it, a day with no values, clear at the spot under a grey sky (flat light). One model of three is off.
@@ -511,7 +515,13 @@ async function sportRun(sport, dev) {
           paint("#fff"); up.forEach(paint); const back = lum(); paint(getComputedStyle(e).color); const ink = lum();
           return (Math.max(back, ink) + 0.05) / (Math.min(back, ink) + 0.05);
         });
-        return { rows, tints: low.length, contrast: Math.min(...low), note: (document.getElementById("skVisNote") || {}).textContent || "" };
+        const pic = (c) => { const d = document.createElement("span"); d.innerHTML = window.tfLine(c, 16); return d.innerHTML; }, names = { "❄️": pic("❄️"), "🌨️": pic("🌨️"), "🌧️": pic("🌧️"), "☁️": pic("☁️") };
+        const icons = [...document.querySelectorAll("#skSpot table.sk-days")].map((t) => [...t.rows[0].cells].slice(1).map((c) => { const h = (c.querySelector(".sk-wic") || {}).innerHTML; return ({ "❄️": "snow", "🌨️": "snow", "🌧️": "rain", "☁️": "cloud" })[Object.keys(names).find((k) => names[k] === h)] || "?"; }).join(" "));
+        const fill = [...document.querySelectorAll("#skSpot table.sk-days")].map((t) => t.rows[0].getBoundingClientRect().width / t.parentElement.clientWidth);
+        // The day letters under a snow station's bars share the class name and stay spread out under them.
+        const lt = document.createElement("div"); lt.className = "sk-days"; lt.innerHTML = "<span>M</span><span>T</span><span>now</span>"; document.getElementById("skSpot").append(lt);
+        const letters = lt.lastChild.getBoundingClientRect().left / lt.getBoundingClientRect().right > 0.5; lt.remove();
+        return { rows, icons, fill, letters, tints: low.length, contrast: Math.min(...low), note: (document.getElementById("skVisNote") || {}).textContent || "" };
       });
       const [next, last] = st.rows;
       if (!next || !last) throw new Error("the two 7-day tables didn't show");
@@ -521,7 +531,13 @@ async function sportRun(sport, dev) {
       if (!/an estimate/.test(st.note) || !/Open-Meteo, read /.test(st.note)) throw new Error(`the visibility's source or time is missing: "${st.note}"`);
       const wet = [...next.Rain, ...last.Rain].filter((x) => x !== "–");
       if (wet.length) throw new Error(`rain at -8 C with the freezing level at 800 m: ${wet.join(", ")}`);
-      if (last.Snow.some((x) => x !== "14")) throw new Error(`20 mm of water at -8 C should be 14 cm of snow a day: ${last.Snow.join(", ")}`);
+      if (!st.letters) throw new Error("the day letters under a snow station's bars bunch up at the left");
+      // alex 2026-12-28: a rain cloud on a day with no rain or snow, and the tables squeezed to the left half of the card.
+      // (the past table has 6 or 7 days here, by the hour: the stand-in starts on a UTC day)
+      const days = (n, dry, w, d) => Array.from({ length: n }, (_, i) => (i === dry ? d : w)).join(" "), np = last.Snow.length;
+      if (st.icons[0] !== days(7, 2, "snow", "cloud") || st.icons[1] !== days(np, np - 2, "snow", "cloud")) throw new Error(`weather icons don't follow the amounts under them: ${st.icons.join(" / ")}`);
+      if (st.fill.some((x) => x < 0.95)) throw new Error(`the weather tables fill only ${st.fill.map((x) => Math.round(x * 100) + "%").join(" and ")} of the card`);
+      if (last.Snow.join(" ") !== days(np, np - 2, "14", "–")) throw new Error(`20 mm of water at -8 C should be 14 cm of snow a day, 0.3 mm a dash: ${last.Snow.join(", ")}`);
       if (!st.tints || !(st.contrast >= 4.5)) throw new Error(`snow numbers hard to read: contrast ${st.contrast && st.contrast.toFixed(1)} on ${st.tints} boxes`);
     }, 500);
     await page.unroute(WX); await page.unroute(DEMT);

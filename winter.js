@@ -455,8 +455,8 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-spark { display: flex; align-items: flex-end; gap: 3px; height: 44px; }
 #skiPane .sk-spark span { flex: 1; background: #74c0fc; border-radius: 2px 2px 0 0; min-height: 1px; position: relative; }
 #skiPane .sk-spark span:last-child { background: #1f5fe0; }
-#skiPane .sk-days { display: flex; gap: 3px; font-size: .66rem; color: var(--muted); }
-#skiPane .sk-days span { flex: 1; text-align: center; }
+#skiPane div.sk-days { display: flex; gap: 3px; font-size: .66rem; color: var(--muted); }   /* the day letters under a snow station's bars; the weather tables are table.sk-days */
+#skiPane div.sk-days span { flex: 1; text-align: center; }
 .sk-snow { display: inline-block; transform: translate(-50%, -100%); white-space: nowrap; font: 700 11px/1 system-ui, sans-serif; color: #fff; background: #0b7285; border: 2px solid #fff; border-radius: 10px; padding: 3px 6px; box-shadow: 0 1px 3px #0006; }
 .sk-snow.on { outline: 3px solid #ffe14d; }
 .tf-grip { flex: none; width: 34px; height: 34px; padding: 0; border: 0; background: none; color: var(--muted); display: grid; place-items: center; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -784,7 +784,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 #skiPane .sk-stats.sk-stats3 { grid-template-columns: repeat(3, 1fr); }
 #skiPane .sk-spot .sk-snowlbl { margin: 4px 0 0; font-size: .78rem; font-weight: 700; color: var(--muted); }
 #skiPane .sk-daysx { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-#skiPane table.sk-days { border-collapse: collapse; width: 100%; font-size: .74rem; text-align: center; }
+#skiPane table.sk-days { color: var(--muted); border-collapse: collapse; width: 100%; font-size: .74rem; text-align: center; }
 #skiPane .sk-days th, #skiPane .sk-days td { padding: 2px 1px; white-space: nowrap; line-height: 1.25; }
 #skiPane .sk-days th { text-align: left; color: var(--muted); font-weight: 600; padding-right: 4px; }
 #skiPane .sk-days tr:first-child td { font-size: .72rem; }
@@ -2614,10 +2614,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
   window.tfSnowLevels = eccSnowLevels;   // the Snow at this height card and tests
   const SNOW_CODES = [71, 73, 75, 77, 85, 86], RAIN_CODES = [51, 53, 55, 61, 63, 65, 80, 81, 82];
   // The weather icon follows the split: a snow icon on a day that's rain at this height (or the other way) would say
-  // the opposite of the numbers next to it.
-  const codeFor = (code, snowCm, mm) => {
+  // the opposite of the numbers next to it. So would rain or snow on a day whose Snow and Rain both show a dash (under
+  // 0.5 cm and 1 mm): a plain cloud there (alex 2026-12-28, a rain cloud at -6°C over two dashes). Thunder stays. hour: one
+  // hour's amounts, for "Now": only snow or rain follows them, as the hour's water is the hour before.
+  const codeFor = (code, snowCm, mm, hour) => {
+    const wet = SNOW_CODES.includes(code) || RAIN_CODES.includes(code) || [56, 57, 66, 67].includes(code);
+    if (!hour && wet && snowCm < 0.5 && mm - snowCm / CM_PER_MM < 1) return 3;
     if (SNOW_CODES.includes(code) && snowCm < 0.5 && mm >= 0.2) return mm >= 10 ? 65 : mm >= 2 ? 63 : 61;
-    if (RAIN_CODES.includes(code) && snowCm >= 1 && snowCm / CM_PER_MM >= mm / 2) return snowCm >= 10 ? 75 : 73;
+    if (RAIN_CODES.includes(code) && snowCm >= (hour ? 0.01 : 0.5) && snowCm / CM_PER_MM >= mm / 2) return snowCm >= 10 ? 75 : 73;
     return code;
   };
   // The hours of a day made to add up to the day's own water. The middle of three models hour by hour adds up to less (or
@@ -2654,7 +2658,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     }
     if (w.current && w.current.weather_code != null) {
       const i = h.time.indexOf(w.current.time.slice(0, 13) + ":00");
-      if (i >= 0) w.current.weather_code = codeFor(w.current.weather_code, h.snowfall[i] || 0, h.precipitation[i] || 0);
+      if (i >= 0) w.current.weather_code = codeFor(w.current.weather_code, h.snowfall[i] || 0, h.precipitation[i] || 0, true);
     }
     return w;
   }
@@ -2723,10 +2727,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const t0 = today >= 0 ? today : 7;
     const past = dd.snowfall_sum.slice(Math.max(0, t0 - 3), t0).reduce((s, x) => s + (x || 0), 0);
     const fz = (date) => { const v = w.hourly.time.map((t, i) => (t.startsWith(date) ? w.hourly.freezing_level_height[i] : null)).filter((x) => x != null); return v.length ? Math.max(...v) : null; };
+    const rain = (i) => (dd.precipitation_sum[i] || 0) - (dd.snowfall_sum[i] || 0) / CM_PER_MM;   // as This spot's table and the icon count it
     const rows = dd.time.slice(t0, t0 + 4).map((date, j) => {
       const i = t0 + j, dayName = j === 0 ? "Today" : new Date(date + "T12:00").toLocaleDateString(undefined, { weekday: "short" }), f = fz(date);
       return `<tr><th>${dayName}</th><td>${wic(dd.weather_code[i])}</td><td>${uDeg(dd.temperature_2m_min[i])}° / ${uDeg(dd.temperature_2m_max[i])}°</td>
-        <td>${dd.snowfall_sum[i] >= 0.5 ? `<b>${uCm(dd.snowfall_sum[i])}</b>` : dd.precipitation_sum[i] >= 1 ? `${uMm(dd.precipitation_sum[i])} rain` : "–"}</td>
+        <td>${dd.snowfall_sum[i] >= 0.5 ? `<b>${uCm(dd.snowfall_sum[i])}</b>` : rain(i) >= 1 ? `${uMm(rain(i))} rain` : "–"}</td>
         <td>${uSpdN(dd.wind_speed_10m_max[i])}<span class="sk-note">/${uSpdN(dd.wind_gusts_10m_max[i])}</span> ${COMPASS[Math.round(dd.wind_direction_10m_dominant[i] / 45) % 8]}</td>
         <td>${f != null ? fzTxt(f) : "–"}</td></tr>`;
     }).join("");
