@@ -38,6 +38,8 @@ else {
   if (up.length) md.push("", `From the tap on 3D to the map tipped up: ${up.map((s) => `${NAMES[s.sport] || s.sport}${s.round > 1 ? ` (round ${s.round})` : ""} ${s.open3dMs} ms`).join(", ")}`);
   md.push("", "Late ms/s: how many milliseconds frames came late per second of turning (Apple's hitch measure; under 5 feels smooth, over 10 is noticeable).");
   for (const z of rows.filter((r) => r.kind === "drawn")) md.push("", `3D, ${z.step}: the map drew ${z.drawnPerS} pictures a second`);
+  for (const z of rows.filter((r) => r.kind === "roads")) md.push("", `3D, ${z.at}: zoom ${z.zoom}, ${z.roads} roads, ${z.paths} paths`);
+  for (const z of rows.filter((r) => r.kind === "layers")) md.push("", `${z.sport}, layers from the ground up: ${z.layers.join(" · ")}`);
   for (const z of rows.filter((r) => r.kind === "zoom")) md.push("", `3D, ${z.step}: ${t(z.frames)}, most ${z.memTopMB} MB, least left ${z.freeLeastMB} MB, ${z.warnings} low memory warnings${z.thermal ? `, phone hot (${z.thermal} of 3)` : ""} · app ${z.memMB} MB · map pictures ${z.stats?.texMB} MB · all graphics ${z.stats?.metalMB} MB · iOS counts ${JSON.stringify(z.parts || {})} · counted ${cell(JSON.stringify(z.stats?.gpu || {}))}`);
   md.push("", done ? (done.problems.length ? "Problems: " + cell(done.problems.join("; ")) : "No problems.") : "The test didn't finish on the iPhone.");
 }

@@ -25,7 +25,7 @@ import os
 final class RealIPhoneTests: XCTestCase {
     private var problems: [String] = []
     private var rounds: [String: Int] = [:]
-    private var lines = false, why = false, sharp = false, tour = false, warnings = 0
+    private var lines = false, why = false, sharp = false, tour = false, roads = false, warnings = 0
     private var shotFromViews = false   // the screenshot is a copy of the app's views, not the screen: "black" isn't trusted
     private lazy var out: URL = {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tf")
@@ -47,8 +47,8 @@ final class RealIPhoneTests: XCTestCase {
         }
         report(phone)
         for s in sports where !s.isEmpty { 
-            why = s.hasSuffix("-why"); lines = s.contains("-lines"); sharp = s.hasSuffix("-sharp"); tour = s.hasSuffix("-tour")
-            autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "").replacingOccurrences(of: "-why", with: "").replacingOccurrences(of: "-sharp", with: "").replacingOccurrences(of: "-tour", with: "")) }
+            why = s.hasSuffix("-why"); lines = s.contains("-lines"); sharp = s.hasSuffix("-sharp"); tour = s.hasSuffix("-tour"); roads = s.hasSuffix("-roads")
+            autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "").replacingOccurrences(of: "-why", with: "").replacingOccurrences(of: "-sharp", with: "").replacingOccurrences(of: "-tour", with: "").replacingOccurrences(of: "-roads", with: "")) }
         }
         report(["kind": "done", "problems": problems])
         XCTAssertTrue(problems.isEmpty, "Problems: \(problems)")
@@ -339,6 +339,43 @@ final class RealIPhoneTests: XCTestCase {
                         for z in [14.6, 13.6] { slide("zoomLevel", to: z, 1, look); rest(1.5, look) }
                     }
                 }
+            }
+            tilt(60)
+            return
+        }
+        // "ski-roads", "hike-roads" (2026-12-29): close over high ground, the small roads and paths of the ground (osm-roads,
+        // osm-paths) went missing where the photos are sharpest. The style's layers in order, then the same place closer and
+        // closer, and at each stop: how many roads the map has there, a picture, and pictures with the roads wide, with the
+        // photos off, and with everything else off.
+        if roads {
+            guard let style = map.value(forKey: "style") as? NSObject, let layers = style.value(forKey: "layers") as? [NSObject] else { return }
+            let id = { (l: NSObject) in l.value(forKey: "identifier") as? String ?? "?" }
+            report(["kind": "layers", "sport": sport, "layers": layers.map { l in
+                "\(id(l)) \(((l.value(forKey: "visible") as? NSNumber)?.boolValue ?? true) ? "" : "off ")\((l.value(forKey: "minimumZoomLevel") as? NSNumber)?.doubleValue ?? 0)-\((l.value(forKey: "maximumZoomLevel") as? NSNumber)?.doubleValue ?? 0)" }])
+            func count(_ which: String) -> Int {
+                let sel = NSSelectorFromString("visibleFeaturesInRect:inStyleLayersWithIdentifiers:")
+                guard let m = map.method(for: sel) else { return -1 }
+                typealias F = @convention(c) (AnyObject, Selector, CGRect, NSSet) -> NSArray?
+                return unsafeBitCast(m, to: F.self)(map, sel, map.bounds, NSSet(object: which))?.count ?? -1
+            }
+            let mine = layers.filter { ["osm-roads", "osm-paths"].contains(id($0)) }
+            let widths = mine.map { $0.value(forKey: "lineWidth") }
+            func only(_ keep: (NSObject) -> Bool, _ look: () -> Void) {
+                let off = layers.filter { !keep($0) && (($0.value(forKey: "visible") as? NSNumber)?.boolValue ?? false) }
+                for l in off { l.setValue(false, forKey: "visible") }
+                look()
+                for l in off { l.setValue(true, forKey: "visible") }
+            }
+            for (z, pitch) in [(13.6, 60.0), (14.6, 60), (15.6, 60), (15.6, 0)] {
+                slide("zoomLevel", to: z, 0.5, {}); tilt(pitch); rest(5, {})
+                let at = "\(sport)-roads-\(z)-\(Int(pitch))"
+                report(["kind": "roads", "at": at, "zoom": num("zoomLevel"), "roads": count("osm-roads"), "paths": count("osm-paths")])
+                shot(at)
+                for l in mine { l.setValue(NSExpression(forConstantValue: 6), forKey: "lineWidth") }
+                rest(2, {}); shot(at + "-wide")
+                for (l, w) in zip(mine, widths) { l.setValue(w, forKey: "lineWidth") }
+                only({ !String(describing: type(of: $0)).contains("Raster") }) { rest(2, {}); shot(at + "-nophotos") }
+                only({ l in mine.contains { $0 === l } || id(l) == "background" }) { rest(2, {}); shot(at + "-alone") }
             }
             tilt(60)
             return
