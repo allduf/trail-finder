@@ -35,7 +35,10 @@ Follow these steps in order. Stop and tell alex at the first one that fails.
     `ios-app/` or `android-app/` (needs a new app build).
 13. **Review and merge.** Run `/code-review` and fix what it finds. If the change touches `supabase/`, accounts or
     sign-in, live location, or anything else that reads or saves people's data, also run `/security-review` and fix what
-    it finds (alex 2026-12-28). Then turn on auto-merge, one pull request at a time
-    (CLAUDE.md "Pull requests and merging"). A change to `ios-app/`, `android-app/` or `native-map.js` gets auto-merge
-    only once "Low power 3D" and "Signal test" are green: they are not required checks. A video waits until alex has watched and approved it. Tell alex after the
-    change goes live.
+    it finds (alex 2026-12-28). Write the result and the reviewed commit in the pull request text
+    ("Code review: 2 found, both fixed (at 1a2b3c4)") and turn on auto-merge:
+    that puts it in the merge line, which merges ready pull requests one at a time (CLAUDE.md "Pull requests and
+    merging"). For `ios-app/`, `android-app/` or `native-map.js` the line also waits for "Low power 3D" and "Signal test".
+    A video gets the label `video-ok` only after alex has watched and approved it. Tell alex after the change goes live.
+14. **Clean-up.** Leave scratch files outside the repository; no deletes or undos next to a commit or push (CLAUDE.md
+    "Clean-up that never waits for alex").

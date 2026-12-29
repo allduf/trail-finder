@@ -120,7 +120,8 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
 .uh-shut { margin: 8px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, #e03131 50%, transparent); background: color-mix(in srgb, #e03131 12%, transparent); font-size: .88rem; line-height: 1.4; }
 .uh-shut p { margin: 0 0 6px; } .uh-shut p:last-child { margin: 6px 0 0; } .uh-shut .uh-sh { font-size: 1rem; } .uh-shut .uh-zones { margin: 8px 0; } .uh-shut .uh-zones button { text-align: left; border-color: color-mix(in srgb, #e03131 45%, transparent); } .uh-shut .uh-zones button small { flex: none; } .uh-shut .uh-zones button i { box-shadow: 0 0 0 1px #fff6; }
 /* In a closed area the card doesn't offer a tour there (closed means closed). */
-#skSpot:has(.uh-shut) :is(.sk-spotplan, [data-act=safe]) { display: none; }
+#skSpot:has(.uh-shut) :is([data-act=plan], [data-act=safe]) { display: none; }
+#skiPane #skSpot:has(.uh-shut) .sk-spotplan [data-act=slope] { grid-column: 1 / -1; }
 .uh-shut a, .uh-slot > .uh-none a { color: var(--accent); font-weight: 600; }
 #skiPane .uh-run { margin: 6px 0 0; }
 .sk-key .uh-karea { display: inline-block; width: 18px; height: 12px; border-radius: 3px; vertical-align: middle; }
