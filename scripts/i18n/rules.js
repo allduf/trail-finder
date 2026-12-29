@@ -12,9 +12,9 @@
     High: [["table.sk-days", "Max."]],
     Low: [["table.sk-days", "Min."]],
     Today: [["table.sk-days", "Auj."]],   // seven days across a phone
-    Poor: [["table.sk-days", "Faible"]],   // the visibility row ("visibilité faible, moyenne, bonne")
-    Fair: [["table.sk-days", "Moy."]],
-    Good: [["table.sk-days", "Bonne"]],
+    Poor: [["table.sk-days, .sk-viskey", "Faible"]],   // the visibility row ("visibilité faible, moyenne, bonne")
+    Fair: [["table.sk-days", "Moy."], [".sk-viskey", "Moyenne"]],
+    Good: [["table.sk-days, .sk-viskey", "Bonne"]],
     Closed: [[".jr-st", "Fermée"]],   // a lift in Japan ("une remontée": Arrêtée, En marche beside it)
     Bike: [["dialog.welc", "Moto"]],   // the Adventure moto welcome's tag (elsewhere "Bike" is a bicycle)
     Hunt: [[".hh, .hh-bar", "Chasse"]],   // an untitled hunt in My hunts (elsewhere "Hunt" is the tab: "Chasser")

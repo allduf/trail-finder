@@ -1,5 +1,10 @@
-Visibility: an estimate for 8 am to 4 pm, from the clouds forecast at this height. ||| Visibilité : une estimation de 8 h à 16 h, selon les nuages prévus à cette hauteur.
-Poor: likely in the clouds half of that time or more. Fair: part of it, snow or rain falling, or flat light under the clouds. ||| Faible : probablement dans les nuages la moitié de ce temps ou plus. Moy. (moyenne) : une partie de ce temps, neige ou pluie, ou lumière plate sous les nuages.
+Visibility: an estimate for 8 am to 4 pm, up to 5 days ahead, from forecast cloud elevations ||| Visibilité : une estimation de 8 h à 16 h, jusqu'à 5 jours d'avance, selon l'altitude prévue des nuages
+clouds at ||| nuages à
+clouds above ||| nuages au-dessus de
+clouds below ||| nuages au-dessous de
+, flat light ||| , lumière plate
+in and out of clouds, or snow or rain ||| tantôt dans les nuages, ou neige ou pluie
+mostly clear ||| surtout dégagé
+The models disagree on these coming days, so treat them as less certain: ||| Les modèles ne s'entendent pas sur ces jours à venir, à considérer comme moins certains :
 Snow, rain or cloud at the top for part of the day. ||| Neige, pluie ou nuages au sommet une partie de la journée.
-The next 5 days only: later cloud forecasts are too uncertain. ||| Les 5 prochains jours seulement : au-delà, les prévisions de nuages sont trop incertaines.
 Skiing: This spot shows the visibility forecast for the next 5 days at its height, no longer shows rain on days too cold for it, and its weather tables are easier to read. ||| Ski : Cet endroit montre la visibilité prévue pour les 5 prochains jours à sa hauteur, n'affiche plus de pluie les jours trop froids pour en avoir, et ses tableaux météo se lisent mieux.

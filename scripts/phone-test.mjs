@@ -495,10 +495,10 @@ async function sportRun(sport, dev) {
         for (const d of [t0 + 2, t0 - 2]) { f.daily.precipitation_sum[d] = 0.3; for (let i = 0; i < 24; i++) f.hourly.precipitation[d * 24 + i] = 0.0125; }
         return send(f);
       }
-      // Today in the cloud all day, tomorrow clear, then 3 of 8 hours in it, a day with no values, clear at the spot under a grey sky (flat light). One model of three is off.
+      // Today in the cloud all day, tomorrow clear with the clouds 500 m below, then 3 of 8 hours in it, a day with no values, clear at the spot under a grey sky (flat light). One model of three is off.
       const at = f.hourly.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: f.timezone }) + "T00:00"), time = f.hourly.time.slice(at, at + 24 * 5), hourly = { time };
       const cov = time.map((t, i) => [90, 5, +t.slice(11, 13) < 11 ? 90 : 5, null, 5][Math.floor(i / 24)]);
-      for (const k of u.searchParams.get("hourly").split(",")) for (const m of u.searchParams.get("models").split(",")) hourly[`${k}_${m}`] = k === "precipitation" ? time.map(() => 0) : /_(600|500)hPa/.test(k) ? time.map((t, i) => (i >= 96 ? 100 : 0)) : m.startsWith("gfs") ? cov.map((v) => (v == null ? null : 100 - v)) : cov;
+      for (const k of u.searchParams.get("hourly").split(",")) for (const m of u.searchParams.get("models").split(",")) hourly[`${k}_${m}`] = k === "precipitation" ? time.map(() => 0) : /_(600|500)hPa/.test(k) ? time.map((t, i) => (i >= 96 ? 100 : 0)) : /_850hPa/.test(k) ? time.map((t, i) => (Math.floor(i / 24) === 1 ? 100 : Math.floor(i / 24) ? 0 : 90)) : m.startsWith("gfs") ? cov.map((v) => (v == null ? null : 100 - v)) : cov;
       return send({ ...f, daily: undefined, hourly });
     });
     await step(p, sport, "This spot card: visibility, no rain in the cold, readable snow numbers", async () => {
@@ -521,14 +521,24 @@ async function sportRun(sport, dev) {
         // The day letters under a snow station's bars share the class name and stay spread out under them.
         const lt = document.createElement("div"); lt.className = "sk-days"; lt.innerHTML = "<span>M</span><span>T</span><span>now</span>"; document.getElementById("skSpot").append(lt);
         const letters = lt.lastChild.getBoundingClientRect().left / lt.getBoundingClientRect().right > 0.5; lt.remove();
-        return { rows, icons, fill, letters, tints: low.length, contrast: Math.min(...low), note: (document.getElementById("skVisNote") || {}).textContent || "" };
+        const visPics = document.querySelectorAll("#skSpot .sk-dvis svg").length, keyPics = document.querySelectorAll("#skSpot .sk-viskey svg").length, now = !!document.querySelector("#skSpotSnow .now-src");
+        const key = [...document.querySelectorAll("#skSpot .sk-viskey div")].map((d) => { const b = d.querySelector("b").textContent; return `${b}: ${d.textContent.trim().slice(b.length)}`; }).join(" | "), visDraw = [...document.querySelectorAll("#skSpot .sk-dvis svg")].map((x) => x.innerHTML);
+        return { key, visDraw, rows, icons, fill, letters, visPics, keyPics, now, tints: low.length, contrast: Math.min(...low), note: (document.getElementById("skVisNote") || {}).textContent || "" };
       });
       const [next, last] = st.rows;
       if (!next || !last) throw new Error("the two 7-day tables didn't show");
       const vis = (next.Visibility || []).join(" ");
       if (vis !== "Poor Good Fair – Fair – –") throw new Error(`visibility row reads "${vis}"`);
+      // alex 2026-12-28: "Can we have a visual reference?": a picture on each of the 4 days and one for each word in the key.
+      if (st.visPics !== 4 || st.keyPics !== 4) throw new Error(`${st.visPics} of 4 visibility pictures in the table, ${st.keyPics} of 4 in the key`);
+      // alex 2026-12-28: "modify it to consider the cloud elevation too", "Clarify it beside the icon explanation".
+      if (st.key !== "Poor: clouds at 1,950 m | Fair: in and out of clouds, or snow or rain | Fair: clouds above 1,950 m, flat light | Good: clouds below 1,950 m") throw new Error(`the key doesn't say where the clouds are: "${st.key}"`);
+      if (new Set(st.visDraw).size !== 4) throw new Error("two different cloud heights show the same picture");
+      // From alex's recording, 2026-12-28: "Tue" and "Sat" stand in both the last and the next 7 days, so the list says which.
+      const list = await page.evaluate(() => window.tfWx.noteHtml({ check: { blend: [], models: ["x"], today: "2026-12-28", splits: [{ key: "wind", what: "wind", unit: "km/h", date: "2026-12-29", lo: 5, hi: 40 }] } }, { ahead: true }));
+      if (!/coming days/.test(list)) throw new Error("the models disagree list doesn't say which days it means: " + list.slice(0, 200));
       if (last.Visibility) throw new Error("the Last 7 days table has a visibility row");
-      if (!/an estimate/.test(st.note) || !/Open-Meteo, read /.test(st.note)) throw new Error(`the visibility's source or time is missing: "${st.note}"`);
+      if (!/an estimate/.test(st.note) || !/Open-Meteo, read /.test(st.note) || !st.now) throw new Error(`the visibility's source or time is missing: "${st.note}"`);
       const wet = [...next.Rain, ...last.Rain].filter((x) => x !== "–");
       if (wet.length) throw new Error(`rain at -8 C with the freezing level at 800 m: ${wet.join(", ")}`);
       if (!st.letters) throw new Error("the day letters under a snow station's bars bunch up at the left");
