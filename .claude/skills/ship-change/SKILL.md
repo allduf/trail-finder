@@ -30,7 +30,7 @@ description: Use when making any user-facing change to the Trail Finder app and 
 10. Speed (`speed-rule`): time every action the change touches on main and the branch at phone size; nothing over
    2 s, nothing slower than main, and a timed check for it. Put the times in the pull request text.
 11. Run `node scripts/wording-check.mjs` and `node scripts/stamp.mjs --check`. Take before and after screenshots
-    (`phone-screenshots`).
+    (`phone-screenshots`), and have the `screen-checker` agent look at the after ones.
 12. Open the pull request. The required checks are "phone" and "computer". It merges on its own once ready and checks pass, one
     auto-merge at a time, after an independent code review (`/code-review`) with its findings fixed. A change that
     touches `supabase/`, accounts or sign-in, live location, or anything else that reads or saves people's data also
