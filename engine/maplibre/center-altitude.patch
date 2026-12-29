@@ -1,0 +1,23 @@
+diff --git a/src/mln/util/tile_cover.cpp b/src/mln/util/tile_cover.cpp
+index 8c20eef..b1d7133 100644
+--- a/src/mln/util/tile_cover.cpp
++++ b/src/mln/util/tile_cover.cpp
+@@ -202,9 +202,15 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
+     const uint8_t overscaledZoom = std::max(overscaledZ.value_or(z), maxZoom);
+     const bool flippedY = transform.getViewportMode() == ViewportMode::FlippedY;
+ 
+-    const auto centerPoint = TileCoordinate::fromScreenCoordinate(
+-                                 transform, z, {transform.getSize().width / 2.0, transform.getSize().height / 2.0})
+-                                 .p;
++    // Trail Finder patch: the point looked at on the ground, at the terrain's height there. At sea level (as before) it
++    // lay height x tan(pitch) too far ahead, 3.5 km for a 2000 m mountain at 60 degrees, and the full-detail tiles with
++    // it. The other modes measure from the camera and keep their point.
++    const double centerGround = state.tileLodMode == TileLodMode::Default ? transform.getCenterAltitude() : 0.0;
++    const auto centerPoint =
++        transform
++            .screenCoordinateToTileCoordinate(
++                {transform.getSize().width / 2.0, transform.getSize().height / 2.0}, z, centerGround)
++            .p;
+ 
+     const vec3 centerCoord = {{centerPoint.x, centerPoint.y, 0.0}};
+ 

@@ -1,7 +1,7 @@
 # Our own MapLibre Native engines
 
 The native 3D map in the iPhone and Android apps (the TrailMap plugin) draws with MapLibre Native. Since 2026-12-16 the
-apps use our own builds of the same two community terrain engines they used before, with two fixes of ours
+apps use our own builds of the same two community terrain engines they used before, with three fixes of ours
 (alex 2026-12-16: "Yes, patch the map engine"):
 
 | App | Engine source (unchanged except the patch) |
@@ -36,7 +36,28 @@ area: the same number to the byte, about 100 reads and not 40,000. That first st
 3.43 or later (checked: 3.43 and 3.45 use the index, 3.39 reads the store as before): Android's is 3.45 (inside the engine),
 the iPhone's comes with iOS, so on iOS 16 no index is made and the start stays as it was.
 
+## The third fix: `center-altitude.patch`
+
+alex, December 2026: soft photos near you in tilted 3D. When the map is tilted, MapLibre keeps full detail round the point
+at the middle of the screen, but it looked for that point at sea level. Over high ground that lies height x tan(tilt) too
+far ahead (3.5 km for 2,000 m at 60 degrees, 7.5 km at 75), so the ground looked at got coarse squares, and many
+full-detail squares were asked far away. The patch takes the point at the height the map already knows for the ground
+there. Counted with the engine's own code on an iPhone-size screen, for one layer of photos (8 squares, x1.5):
+
+| Ground | Tilt, zoom | Zoom of the photo at the middle | Squares asked |
+| --- | --- | --- | --- |
+| Sea level | any | unchanged | unchanged |
+| 700 m | 75, 14.6 | 16, as before | 94 -> 56 |
+| 2,000 m | 75, 14.6 | 13 -> 16 | 150 -> 58 |
+| 2,000 m | 80, 14.6 | 12 -> 16 | 201 -> 58 |
+
+Only the default detail mode changes; the terrain's own squares (Adaptive) stay as they were.
+
 ## Checks
+
+- `test/cover.sh` builds the engine's own tile cover and camera code (not a copy), as it is and patched, and looks at 96
+  views: the ground at the middle of the screen must have a full-detail square at any height, nothing may change at sea
+  level, nor for the terrain's own squares. `cover.sh orig` shows it failing on the engine as it was. Runs on both engines.
 
 - `test/store.py` runs the engine's code and the patched one, read from the engine's source, on a 500 MB store: with no
   saved area the size within 6% in at least 100 times fewer reads; with a 100 MB saved area, or a saved font only, the
