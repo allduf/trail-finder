@@ -472,15 +472,16 @@
     }
     return out;
   }
-  function profile(lat, lon) {
-    const key = `${lat.toFixed(2)},${lon.toFixed(2)}`, c = chCache.get(key);
+  // one: the map's own model only, for the chart in the Clouds bar, so it says the same as the map and the line over it.
+  function profile(lat, lon, one) {
+    const key = `${lat.toFixed(2)},${lon.toFixed(2)}${one ? ",1" : ""}`, c = chCache.get(key);
     if (c && Date.now() - c.at < KEEP_MS) return c.p;
     const get = (q) => fetch(`${API}?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&${q}&forecast_hours=${HOURS + 1}&timeformat=unixtime&timezone=GMT`)
       .then((r) => { if (!r.ok) throw new Error(r.status === 429 ? "too many weather requests for now, try again in a minute" : `HTTP ${r.status}`); return r.json(); });
     // The clouds as the middle of three models (weather is cross-checked); the freezing level from Open-Meteo's usual pick (not every model
     // has it), and the chart simply goes without it if that fails.
     const p = Promise.all([
-      get(`hourly=${CH_LEVELS.map(([q]) => `cloud_cover_${q}hPa`).join(",")},is_day,precipitation&models=${SPOT_MODELS.join(",")}`).then((d) => ({ ...d, hourly: middle(d.hourly) })),
+      get(`hourly=${CH_LEVELS.map(([q]) => `cloud_cover_${q}hPa`).join(",")},is_day,precipitation&models=${one ? MODEL : SPOT_MODELS.join(",")}`).then((d) => ({ ...d, hourly: middle(d.hourly) })),
       get("hourly=freezing_level_height").catch(() => null),
     ]).then(([d, f]) => {
       const fz = f && f.hourly && f.hourly.freezing_level_height;
@@ -496,9 +497,9 @@
     clear: ["#ffd43b", "Clear"], under: ["#adb5bd", "Under the clouds"], inside: ["#495057", "In the clouds"], above: ["#7950f2", "Above the clouds"],
   };
   // At height e: in the cloud (SPOT_CLOUD there), above a cloud layer below (with clear sky above), under one, or clear.
-  function stateAt(levCov, e, ground) {
+  function stateAt(levCov, e, ground, inside = SPOT_CLOUD) {
     const cAt = (h) => { for (let k = 1; k < CH_LEVELS.length; k++) if (h <= CH_LEVELS[k][1]) { const t = Math.max(0, (h - CH_LEVELS[k - 1][1]) / (CH_LEVELS[k][1] - CH_LEVELS[k - 1][1])); return levCov[k - 1] * (1 - t) + levCov[k] * t; } return levCov.at(-1); };
-    if (cAt(e) >= SPOT_CLOUD) return "inside";
+    if (cAt(e) >= inside) return "inside";
     const below = CH_LEVELS.some(([, h], k) => h < e - 150 && h >= ground - 200 && levCov[k] >= IN_CLOUD);
     const over = CH_LEVELS.some(([, h], k) => h > e + 150 && levCov[k] >= IN_CLOUD);
     return below && !over ? "above" : over ? "under" : "clear";
@@ -525,7 +526,7 @@
         if (y2 <= y1) return;
         s += `<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${(w + 0.3).toFixed(2)}" height="${(y2 - y1).toFixed(1)}" fill="#fff" fill-opacity="${(0.15 + 0.8 * c / 100).toFixed(2)}"/>`;
       });
-      states.push(stateAt(levCov, hi, lo));
+      states.push(stateAt(levCov, hi, lo, opts.one ? IN_CLOUD : SPOT_CLOUD));
     }
     // Freezing level
     if (h.freezing_level_height) {
@@ -575,21 +576,22 @@
     return "";
   }
   async function chart(el, { lat, lon, lo, hi, kind }) {
+    const one = !!el && el.id === "clChart";
     if (!el) return;
     el.classList.add("cl-chart");
     el.innerHTML = `<p class="cl-note">Loading clouds by height…</p>`;
     try {
-      const d = await profile(lat, lon);
+      const d = await profile(lat, lon, one);
       if (!el.isConnected) return;
       if (lo == null) lo = hi = d.elevation || 0;
       if (hi == null) hi = lo;
       const words = kind === "route" ? { topWord: "Top", botWord: "Bottom", oneWord: "Route", what: "The top" } : { topWord: "Top", botWord: "Bottom", oneWord: "Here", what: "Here" };
-      const c = chartSvg(d, lo, hi, words);
+      const c = chartSvg(d, lo, hi, { ...words, one });
       el.innerHTML = `${el.id !== "clChart" ? "<h4>Clouds by height</h4>" : ""}${c.svg}
         <div class="cl-key"><b>Chart</b><span><i style="background:#fff"></i>Cloud (whiter = thicker)</span><span><i style="background:#6fa8dc"></i>Clear sky</span><span><i style="background:#3d5a86"></i>Night</span><span><i style="background:none;border:0;border-top:2px dashed #1971c2;height:0"></i>Freezing level</span><span><i style="background:#e8590c;height:3px;border:0"></i>${kind === "route" ? "Route top and bottom" : "This spot's height"}</span></div>
         <div class="cl-key"><b>Strip</b>${Object.values(STATES).map(([col, name]) => `<span><i style="background:${col}"></i>${name}</span>`).join("")}</div>
         <p class="cl-sum">${summary(d, c.states, words.what)}</p>
-        <p class="cl-note">Height goes up, time goes right. The strip under the chart says where ${kind === "route" ? "the top of the route" : "this spot"} is each hour. Tap the chart to see that hour on the map${on ? "" : " (with Clouds on)"}. Middle value of 3 weather models from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>`;
+        <p class="cl-note">Height goes up, time goes right. The strip under the chart says where ${kind === "route" ? "the top of the route" : "this spot"} is each hour. Tap the chart to see that hour on the map${on ? "" : " (with Clouds on)"}. ${one ? "Model forecast from" : "Middle value of 3 weather models from"} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>`;
       const svg = el.querySelector("svg");
       // The chart starts at the hour it was drawn: later, the slider's hours count from a later "Now".
       const T0 = baseT || nowHour(), gone = () => (baseT ? (baseT - T0) / 3600 : 0);
@@ -677,7 +679,7 @@
   }
   // The visibility at one height for today and the next 4 days, 8 am to 4 pm there: { at, models, days: { date: "poor",
   // "fair" or "good" } }. Poor: that height is in the cloud half of those hours or more; fair: in the cloud, or
-  // with snow or rain falling, a quarter or more. Against
+  // with snow or rain falling, a quarter or more, or half of them under clouds (flat light, as a route's card calls it). Against
   // the four stations above, days called poor were mostly under 1.6 km 73% of the time, and days called good 8%. The
   // forecast keeps that up for about 5 days; from the 6th it did no better than chance, so nothing is said there. The
   // models' own "visibility" isn't used: only NOAA's has one, and away from the US border it missed over half of the fog.
@@ -685,23 +687,23 @@
   function days(lat, lon, e) {
     let k = CH_LEVELS.findIndex(([, h]) => e <= h);
     k = k < 0 ? CH_LEVELS.length - 1 : Math.max(1, k);
-    const [[p0, h0], [p1, h1]] = [CH_LEVELS[k - 1], CH_LEVELS[k]], f = Math.min(1, Math.max(0, (e - h0) / (h1 - h0)));
+    const lev = CH_LEVELS.slice(k - 1).map(([q]) => `cloud_cover_${q}hPa`);   // from just under the height up: clouds overhead make flat light
     const key = `${lat.toFixed(2)},${lon.toFixed(2)},${Math.round(e / 50)}`, c = dayCache.get(key);
     if (c && Date.now() - c.at < KEEP_MS) return c.p;
-    const ctl = new AbortController(), late = setTimeout(() => ctl.abort(), 15000), url = `${API}?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=cloud_cover_${p0}hPa,cloud_cover_${p1}hPa,precipitation&models=${SPOT_MODELS.join(",")}&forecast_days=${VIS_DAYS}&timezone=auto`;
+    const ctl = new AbortController(), late = setTimeout(() => ctl.abort(), 15000), url = `${API}?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=${lev.join(",")},precipitation&models=${SPOT_MODELS.join(",")}&forecast_days=${VIS_DAYS}&timezone=auto`;
     const ask = () => fetch(url, { signal: ctl.signal }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
     const p = ask().catch((e) => { if (ctl.signal.aborted) throw e; return new Promise((ok) => setTimeout(ok, 1500)).then(ask); })   // a dropped answer: once more
       .then((d) => {
-        const h = middle(d.hourly), a = h[`cloud_cover_${p0}hPa`] || [], b = h[`cloud_cover_${p1}hPa`] || [], by = {}, out = {};
+        const h = middle(d.hourly), at = (q, i) => (h[q] || [])[i], by = {}, out = {};
         h.time.forEach((t, i) => {
           const hr = +t.slice(11, 13);
-          if (hr < 8 || hr > 15 || a[i] == null || b[i] == null) return;
-          (by[t.slice(0, 10)] = by[t.slice(0, 10)] || []).push([a[i] * (1 - f) + b[i] * f >= SPOT_CLOUD, ((h.precipitation || [])[i] || 0) >= WET]);
+          if (hr < 8 || hr > 15 || at(lev[0], i) == null || at(lev[1], i) == null) return;
+          (by[t.slice(0, 10)] = by[t.slice(0, 10)] || []).push([stateAt([...Array(k - 1).fill(0), ...lev.map((q) => at(q, i) || 0)], e, e), ((h.precipitation || [])[i] || 0) >= WET]);
         });
         for (const [date, v] of Object.entries(by)) {
           if (v.length < 6) continue;   // most of the day, or nothing
-          const n = v.filter((x) => x[0]).length / v.length, m = v.filter((x) => x[0] || x[1]).length / v.length;
-          out[date] = n >= 0.5 ? "poor" : m >= 0.25 ? "fair" : "good";
+          const part = (fn) => v.filter(fn).length / v.length, n = part((x) => x[0] === "inside"), m = part((x) => x[0] === "inside" || x[1]), u = part((x) => x[0] !== "clear");
+          out[date] = n >= 0.5 ? "poor" : m >= 0.25 || u >= 0.5 ? "fair" : "good";
         }
         return { at: Date.now(), models: SPOT_MODELS.length, days: out };
       }).finally(() => clearTimeout(late));

@@ -491,10 +491,10 @@ async function sportRun(sport, dev) {
         f.hourly.precipitation.fill(0.5); f.hourly.temperature_2m.fill(-8); f.hourly.freezing_level_height.fill(800);
         return send(f);
       }
-      // Today in the cloud all day, tomorrow clear, then 3 of 8 hours in it, a day with no values, clear but snowing. One model of three is off.
+      // Today in the cloud all day, tomorrow clear, then 3 of 8 hours in it, a day with no values, clear at the spot under a grey sky (flat light). One model of three is off.
       const at = f.hourly.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: f.timezone }) + "T00:00"), time = f.hourly.time.slice(at, at + 24 * 5), hourly = { time };
       const cov = time.map((t, i) => [90, 5, +t.slice(11, 13) < 11 ? 90 : 5, null, 5][Math.floor(i / 24)]);
-      for (const k of u.searchParams.get("hourly").split(",")) for (const m of u.searchParams.get("models").split(",")) hourly[`${k}_${m}`] = k === "precipitation" ? time.map((t, i) => (i >= 96 ? 1 : 0)) : m.startsWith("gfs") ? cov.map((v) => (v == null ? null : 100 - v)) : cov;
+      for (const k of u.searchParams.get("hourly").split(",")) for (const m of u.searchParams.get("models").split(",")) hourly[`${k}_${m}`] = k === "precipitation" ? time.map(() => 0) : /_(600|500)hPa/.test(k) ? time.map((t, i) => (i >= 96 ? 100 : 0)) : m.startsWith("gfs") ? cov.map((v) => (v == null ? null : 100 - v)) : cov;
       return send({ ...f, daily: undefined, hourly });
     });
     await step(p, sport, "This spot card: visibility, no rain in the cold, readable snow numbers", async () => {

@@ -5019,7 +5019,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       cells().forEach((c) => { c.textContent = { poor: "Poor", fair: "Fair", good: "Good" }[v.days[c.dataset.vis]] || "–"; });
       const n = $("skVisNote"), at = window.tfAsOf ? window.tfAsOf(v.at).replace(/\.$/, "") : "";
       if (!n) return;
-      n.innerHTML = `<span>Visibility: an estimate for 8 am to 4 pm, from the clouds forecast at this height.</span> <span>Poor: likely in the clouds half of that time or more. Fair: part of it, or with snow or rain falling.</span> <span>The next 5 days only: later cloud forecasts are too uncertain.</span> <span>Middle value of ${v.models} weather models, through Open-Meteo${at ? `, read ${esc(at)}` : ""}.</span>`;
+      n.innerHTML = `<span>Visibility: an estimate for 8 am to 4 pm, from the clouds forecast at this height.</span> <span>Poor: likely in the clouds half of that time or more. Fair: part of it, snow or rain falling, or flat light under the clouds.</span> <span>The next 5 days only: later cloud forecasts are too uncertain.</span> <span>Middle value of ${v.models} weather models, through Open-Meteo${at ? `, read ${esc(at)}` : ""}.</span>`;
       n.hidden = false;
     }, drop);
   }
