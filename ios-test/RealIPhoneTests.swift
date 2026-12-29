@@ -388,7 +388,7 @@ final class RealIPhoneTests: XCTestCase {
         }
         // "ski-tour" (alex's recording 2026-12-28 10:06 PM, Skiing 3D at Whistler with a planned tour, Low Power Mode on: 18
         // to 30 new pictures a second): the same moves with and without a tour drawn, at the app's normal rate and at the
-        // rate the app asks for in Low Power Mode (30). Test Lab's iPhones have Low Power Mode off, so the slower chip it
+        // rate the app asked for in Low Power Mode until 2026-12-29 (30; it asks for 60 since). Test Lab's iPhones have Low Power Mode off, so the slower chip it
         // brings isn't in this. "drawn" is what the map itself drew, not the screen's own rate.
         if tour {
             let rate = "preferredFramesPerSecond", was = map.value(forKey: rate)

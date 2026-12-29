@@ -1,6 +1,6 @@
 // Low power 3D test (alex 2026-11-27: "How can we make sure that things like yesterday never happen again?"). On
 // 2026-11-26 alex's iPhone showed the page's buttons over a black native 3D map in every sport: Low Power Mode was on and
-// MapLibre drew nothing. The app now asks for 30 frames a second in Low Power Mode, and when a native map has drawn no
+// MapLibre drew nothing. The app asks for 60 frames a second in Low Power Mode (30 until 2026-12-29, and still when nothing was drawn at 60), and when a native map has drawn no
 // frame 8 s after opening, the page goes back to its own flat map with a note naming Low Power Mode / Battery Saver
 // (PR #956). Run by .github/workflows/low-power.yml through run.mjs (WALK=lowpower), on the iPhone simulator and an
 // Android simulator, in every sport, twice:
@@ -8,7 +8,7 @@
 //   2. the map draws nothing (the test build's stand-in: black over the map, no frame counted): the screen is black at
 //      first, then within 30 s the page's own flat map is back (not black), with the note, never the web 3D map.
 // Power saving: Android's real Battery Saver (adb). The iPhone simulator has no Low Power Mode: its app is started with
-// TF_TEST_LOW_POWER=1, which takes the app's own Low Power Mode path (30 frames a second, the note's wording), but iOS's
+// TF_TEST_LOW_POWER=1, which takes the app's own Low Power Mode path (its own frame rate, the note's wording), but iOS's
 // own slowdown of the phone in Low Power Mode is not there. Fails (exit 1) on any problem.
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
@@ -226,7 +226,7 @@ export async function lowPowerWalk(h) {
   const bad = results.filter((r) => !r.ok);
   const md = `## Low power 3D, ${ios ? "iPhone" : "Android"}: ${bad.length ? `${bad.length} problem(s)` : "all good"} in ${results.length} checks\n\n`
     + results.map((r) => `- ${r.ok ? "✓" : "✗"} ${r.run} › ${r.sport}${r.ok ? "" : ": " + r.problems.join(" · ")}${r.notes && r.notes.length ? ` (note: ${r.notes.join(" · ")})` : ""}${r.memOpen != null || r.memClosed != null ? ` · memory ${r.memOpen ?? "-"} MB open, ${r.memClosed ?? "-"} MB once closed` : ""}`).join("\n")
-    + `\n\n${ios ? "The iPhone simulator has no Low Power Mode: the app took its own Low Power Mode path (30 frames a second, the note's wording) through a simulator-only switch; iOS's own slowdown of the phone is not simulated." : "Android's real Battery Saver was on for both runs."} "Map draws nothing" is the test build's stand-in (black over the map, no frame counted).\n`;
+    + `\n\n${ios ? "The iPhone simulator has no Low Power Mode: the app took its own Low Power Mode path (its own frame rate, the note's wording) through a simulator-only switch; iOS's own slowdown of the phone is not simulated." : "Android's real Battery Saver was on for both runs."} "Map draws nothing" is the test build's stand-in (black over the map, no frame counted).\n`;
   try { writeFileSync(join(OUT, "low-power.json"), JSON.stringify({ platform: PLATFORM, results }, null, 1)); writeFileSync(join(OUT, "summary-lowpower.md"), md); } catch {}
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   console.log(md);

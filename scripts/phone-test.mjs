@@ -6456,6 +6456,9 @@ async function emptyTileCheck() {
   // alex 2026-12-21, Skiing 3D at Blackcomb: "It lag when you zoom close", then closed (23 low memory warnings): the lighter
   // 3D ground halves its graphics memory zoomed in (measured by scripts/side-by-side/close-zoom.mjs on the iPhone simulator).
   if (!/map\.terrainLoadMode = \.performance\b/.test(plug)) problems.push("iPhone 3D no longer uses the lighter 3D ground (TrailMapPlugin.swift terrainLoadMode)");
+  // alex 2026-12-28 10:06 PM, Skiing 3D in Low Power Mode, 18 to 30 pictures a second: our own limit of 30. alex 12-29: "Try it
+  // smoother" (60). A map that draws nothing at 60 there still gets 30 before the page is told.
+  if (!/!TrailMapScreen\.lowPower \? \.default\s*: Self\.halfRate \? \.lowPower : MLNMapViewPreferredFramesPerSecond\(rawValue: 60\)/.test(plug) || (plug.match(/s\.nothingDrawn\(\)/g) || []).length !== 2) problems.push("iPhone 3D no longer asks for 60 pictures a second in Low Power Mode, or no longer goes to 30 when nothing is drawn (TrailMapPlugin.swift lowPowerFrames)");
   // White map over a working phone map when the app opens again in Skiing (2026-12-22): Capacitor sets the page solid at the end of its first load.
   if (!/override var isOpaque: Bool \{\s*didSet \{\s*guard isOpaque, tfUnderlay != nil/.test(await read(join(root, "ios-app", "ios", "App", "App"), "SceneDelegate.swift"))) problems.push("the iPhone page can turn solid white over the phone's map (SceneDelegate.swift TFWebView.isOpaque)");
   if (!/setTerrainLoadMode\(TerrainLoadMode\.PERFORMANCE\)/.test(scr)) problems.push("Android 3D no longer uses the lighter 3D ground (TrailMapScreen.java setTerrainLoadMode)");

@@ -207,6 +207,14 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
             check(s)
+            // Halfway there, a Low Power Mode map with no frame yet is asked for fewer (nothingDrawn).
+            func fewer(_ s: TrailMapScreen?) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak s] in
+                    guard let s = s, !s.left, s.framesDrawn == 0 else { return }
+                    if s.onScreen { s.nothingDrawn() } else { fewer(s) }   // a question of the phone's over the app: asked again
+                }
+            }
+            fewer(s)
         }
     }
 
@@ -510,8 +518,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             map.prefetchesTiles = true
         }
         map.logoView.isHidden = true
-        // Low Power Mode: at most 30 frames a second, asked for plainly (2026-11-27: with it on, alex's iPhone drew no
-        // frame at all; the page's flat map comes back with a note when that still happens, "notDrawn" above).
+        // Low Power Mode: a set number of frames a second, asked for plainly (2026-11-27: with it on, alex's iPhone drew
+        // no frame at all; the page's flat map comes back with a note when that still happens, "notDrawn" above).
         lowPowerFrames()
         NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(backOnScreen), name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -1026,8 +1034,18 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         stepping = false
         if t >= 1 { endTilt() }
     }
+    // Low Power Mode: 60 frames a second, as usual, no longer 30 (alex 2026-12-29: "Try it smoother"; the 30 made Skiing
+    // 3D look jerky on alex's iPhone). A map that draws nothing at 60 there goes to 30 (halfRate), before the page is told.
+    private static var halfRate = false
     private func lowPowerFrames() {
-        map.preferredFramesPerSecond = TrailMapScreen.lowPower ? .lowPower : .default
+        map.preferredFramesPerSecond = !TrailMapScreen.lowPower ? .default
+            : Self.halfRate ? .lowPower : MLNMapViewPreferredFramesPerSecond(rawValue: 60)
+    }
+    fileprivate func nothingDrawn() {
+        guard TrailMapScreen.lowPower, !Self.halfRate else { return }
+        Self.halfRate = true
+        lowPowerFrames()
+        map.triggerRepaint()
     }
     // Back on screen (Control Center, a call, another app): the map draws again at once. alex's iPhone, 2026-12-01 4:25 PM:
     // after Control Center opened to start a screen recording, Skiing's map under the page stayed white (the screen's
@@ -1082,6 +1100,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 guard let s = s else { return }
                 guard !s.left, s.framesDrawn == drawn, s.onScreen, !s.redrawReloaded else { s.redrawing = false; return }
                 s.redrawReloaded = true
+                s.nothingDrawn()
                 s.showStyle()
                 let again = s.framesDrawn
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak s] in
@@ -1104,8 +1123,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak s] in s?.backOnScreen() }
         }
     }
-    private var onScreen: Bool { UIApplication.shared.applicationState == .active && view.window != nil }
-    @objc private func powerChanged() { DispatchQueue.main.async { [weak self] in if let s = self, s.isViewLoaded, !s.left { s.lowPowerFrames() } } }
+    fileprivate var onScreen: Bool { UIApplication.shared.applicationState == .active && view.window != nil }
+    @objc private func powerChanged() { DispatchQueue.main.async { [weak self] in Self.halfRate = false; if let s = self, s.isViewLoaded, !s.left { s.lowPowerFrames() } } }
     // MapLibre's own count of what this map holds, from its newest frame.
     private var lastStats: MLNRenderingStats?
     // The graphics memory of the map's pictures, heights and drawing surfaces, in MB: in alex's usage log with a memory
