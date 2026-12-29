@@ -9468,7 +9468,10 @@ out body;`;
     const on = [...layersMenu.querySelectorAll(`.lm-overlays button, .lm-ski button, .lm-ski input, .lm-hike input${own ? `, .lm-${own} input[type=checkbox]` : ""}`)].filter((b) => (b.checked || b.getAttribute("aria-pressed") === "true") && !b.hidden
       && b.id !== "tilt3dBtn"   // a way of moving the map, not a layer: with it the computer said 5 and the phone 4 (ADV review C8, 2026-12-08)
       && !b.closest(".sk-routes") && (ski || !b.closest(".lm-ski")) && (hike || !b.closest(".lm-hike")) && getComputedStyle(b).display !== "none").length;
-    showCount(ski ? "ski" : hike ? "hike" : own || "mtb", on);
+    let sp = ski ? "ski" : hike ? "hike" : own;
+    // winter.js puts the sport on the page a moment after this first counts: until then it isn't MTB, but the sport set.
+    if (!sp) { sp = "mtb"; try { sp = JSON.parse(localStorage.getItem("tf:sport")) || "mtb"; } catch {} if (sp !== "mtb" && !document.body.classList.contains("sport-mtb")) return; sp = "mtb"; }
+    showCount(sp, on);
   }
   // Each sport's layers come in one file at a time: the number went 1, 4, 5 over 11 s as the app opened (alex 2026-12-28).
   // So a sport shows its last number until the count has held still for 3 s, or a layer is tapped.
@@ -9476,12 +9479,13 @@ out body;`;
   const putCount = (n) => { $("layersN").textContent = n ? String(n) : ""; };
   const sureCount = () => { clearTimeout(countT); countSure = true; putCount(countOn); try { localStorage.setItem("tf:layersN:" + countFor, String(countOn)); } catch {} };
   function showCount(sp, on) {
+    if (sp !== countFor && countFor && countSure) try { localStorage.setItem("tf:layersN:" + countFor, String(countOn)); } catch {}   // left within the 3 s
     const moved = on !== countOn; countOn = on;
     if (sp !== countFor) {
       countFor = sp;
       let was = null; try { was = localStorage.getItem("tf:layersN:" + sp); } catch {}
       countSure = was === null;   // never opened here: counted as it comes
-      if (!countSure) putCount(+was || 0);
+      putCount(countSure ? on : +was || 0);
       clearTimeout(countT); countT = setTimeout(sureCount, 3000);
     } else if (countSure) { putCount(on); clearTimeout(countT); countT = setTimeout(sureCount, 3000); }
     else if (moved) { clearTimeout(countT); countT = setTimeout(sureCount, 3000); }

@@ -521,7 +521,7 @@ final class TrailMapScreen extends FrameLayout {
         }
         // When the photos first cover the screen, for the "Native times" line: the next slow opening then says what it waited for.
         boolean photo = "winter".equals(base) || "sat".equals(base);
-        if (photo && !timing.has("far") && covered("far", "esri")) timing.mark("far");
+        if (photo && !timing.has("far") && covered("far", "sat".equals(base) ? "sat" : "esri")) timing.mark("far");
         if ("winter".equals(base) && !timing.has("wide") && covered("wide", "widejp")) timing.mark("wide");
         // Of the pictures asked for: nearly all, or from 0.6 s on half; for the photo styles then only the whole screen covered
         // counts (alex's iPhone 2026-12-28 10:36 PM, Low Power Mode: first picture at 0.28 s, shown at 2.5 to 3.1 s).

@@ -1236,7 +1236,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         }
         // When the photos first cover the screen, for the "Native times" line: the next slow opening then says what it waited for.
         let photo = base == "winter" || base == "sat"
-        if photo && !timing.has("far") && covered(by: ["far", "esri"]) { timing.mark("far") }
+        if photo && !timing.has("far") && covered(by: ["far", base == "sat" ? "sat" : "esri"]) { timing.mark("far") }
         if base == "winter" && !timing.has("wide") && covered(by: ["wide", "widejp"]) { timing.mark("wide") }
         // Of the pictures asked for: nearly all, or from 0.6 s on half; for the photo styles then only the whole screen covered
         // counts (alex 2026-12-28 10:36 PM, Low Power Mode: first picture at 0.28 s, 53 of 53 from the phone, shown at 2.5 to 3.1 s).

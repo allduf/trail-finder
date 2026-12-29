@@ -116,6 +116,8 @@ body.wn-fresh .hub-card[data-hub="news"] b::after { content: ""; display: inline
   }
   function check() { lastCheck = Date.now(); load().then(dot); }
   window.addEventListener("tf:sport", () => setTimeout(dot, 0));   // each sport has its own lines
+  window.addEventListener("tf:settings-synced", dot);   // read on another device
+  window.addEventListener("storage", (e) => { if (e.key === KEY) dot(); });   // or in another tab
   const start = () => setTimeout(() => check(), WAIT_MS);
   if (document.readyState === "complete") start(); else addEventListener("load", start, { once: true });
   // The iPhone app and home-screen app come back without reloading: check again when it's opened after a while.

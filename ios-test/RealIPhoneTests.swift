@@ -363,12 +363,15 @@ final class RealIPhoneTests: XCTestCase {
                     if turn.isEmpty { shot("\(sport)-tour-\(on ? "on" : "off")") }
                     for (name, fps) in [("normal", -1), ("Low Power rate", 30), ("60", 60)] {
                         map.setValue(fps, forKey: rate)
-                        let what = "tour \(on ? "on" : "off"), \(name)\(turn)", from = drawn(), t0 = CACurrentMediaTime()
+                        let what = "tour \(on ? "on" : "off"), \(name)\(turn)", from = drawn()
+                        var secs = 0.0, to = -1.0
                         step(what) { look in
-                            let d = num("direction"); slide("direction", to: d + 360, 5, look)
+                            let d = num("direction"), t0 = CACurrentMediaTime()
+                            slide("direction", to: d + 360, 5, look)
                             for z in [13.4, 12.4] { slide("zoomLevel", to: z, 1.5, look) }
+                            secs = CACurrentMediaTime() - t0; to = drawn()   // (its half second still draws what comes in late)
                         }
-                        report(["kind": "drawn", "step": "\(sport), \(what)", "drawnPerS": ((drawn() - from) / 8 * 10).rounded() / 10, "secs": (CACurrentMediaTime() - t0).rounded()])
+                        report(["kind": "drawn", "step": "\(sport), \(what)", "drawnPerS": from < 0 || to < 0 ? -1 : ((to - from) / secs * 10).rounded() / 10, "secs": secs.rounded()])
                     }
                 }
             }
