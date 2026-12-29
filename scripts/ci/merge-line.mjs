@@ -170,11 +170,18 @@ async function main(dry) {
   // on GitHub's page too, may hold a conflict solved by hand: that one gets a look.
   const takenIn = (c) => c.parents.length === 2 && c.author?.login === "github-actions[bot]" && api(`/compare/main...${c.parents[1].sha}`).ahead_by === 0;
 
-  const on = (api("/branches/main").protection?.required_status_checks?.contexts || []).includes(CONTEXT);
-  if (!on && !dry) console.log(`"${CONTEXT}" is not a required check on main: the line is off, this only prints.`);
+  const lineStatus = (sha) => all(`/commits/${sha}/statuses`).find((s) => s.context === CONTEXT);   // newest first
+  const head = api("/branches/main"), rules = all("/rules/branches/main");
+  const required = [...(head.protection?.required_status_checks?.contexts || []),
+    ...rules.flatMap((r) => (r.parameters?.required_status_checks || []).map((c) => c.context))];
+  const on = required.includes(CONTEXT);
+  if (!on && !dry) {
+    console.log(`"${CONTEXT}" is not a required check on main: the line is off, this only prints.`);
+    // GitHub's settings only offer a check that has shown up before, so it shows on main's own commit (never on a pull request).
+    if (!lineStatus(head.commit.sha)) api(`/statuses/${head.commit.sha}`, "POST", { state: "success", context: CONTEXT, description: "The merge line is off" });
+  }
   const act = on && !dry;
 
-  const lineStatus = (sha) => all(`/commits/${sha}/statuses`).find((s) => s.context === CONTEXT);   // newest first
   const minutes = (s) => (s ? (Date.now() - Date.parse(s.created_at)) / 60000 : 0);
   const prs = [], left = [];
   for (const l of all("/pulls?state=open&base=main")) {
