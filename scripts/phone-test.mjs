@@ -6680,6 +6680,51 @@ async function nisekoEdgeCheck() {
   results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// The ground far off in 3D was plain grey with no signal (alex 2026-12-28, Niseko in airplane mode): an area saved in Skiing
+// with "3D map too" keeps the far-view winter photos around it. One saved before gets them by itself, once, and with no
+// signal each still answers from the phone; Delete knows them.
+async function offlineFarCheck() {
+  const problems = [], p = await phone(PHONE), { page } = p;
+  try {
+    const asked = [];   // Japan's, up close: the map itself, over Whistler, asks for Canada's
+    await page.route(/\/trail-finder-wide\//, (r) => {
+      if (/wide\.json/.test(r.request().url())) return r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: "[[20,43]]" });
+      if (/photos\.trailfinderapp\.ca\/trail-finder-wide\/(8|9|10)\//.test(r.request().url())) asked.push(r.request().url());
+      return r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "image/webp", body: Buffer.alloc(700, 1) });
+    });
+    await p.ctx.addInitScript(() => { try {
+      const a = (id, name, sport, box, more) => ({ id, name, sport, box, sources: [], bytes: 1e6, at: Date.now(), ring: 1, more: 1, ...more });
+      localStorage.setItem("tf-offline-areas", JSON.stringify([a("t1", "Niseko", "ski", [42.80, 140.60, 42.92, 140.80], { d3: true }), a("t2", "Flat", "ski", [43.10, 141.00, 43.20, 141.10], {}), a("t3", "Rides", "mtb", [42.80, 140.60, 42.92, 140.80], { d3: true })]));
+      localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+    } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfOffline && window.tfOffline.farTopUp && window.tfHasWide && window.tfFiles && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
+    const got = await page.evaluate(async () => {
+      // (a stand-in for the saved files: WebKit's private window can't keep pictures in its database)
+      const F = window.tfFiles.offline, kept = window.__kept = new Set(), was = F.match;
+      F.put = async (u) => { kept.add(String(u)); };
+      F.match = async (u, full) => (kept.has(String(u)) ? new Response("x") : was.call(F, u, full));
+      await window.tfOffline.farTopUp();
+      const n = kept.size; await window.tfOffline.farTopUp();
+      const areas = JSON.parse(localStorage.getItem("tf-offline-areas")), urls = await window.tfOffline.urlsOf(areas[0]);
+      const Z = (z) => [...kept].filter((u) => u.includes("photos.trailfinderapp.ca/trail-finder-wide/" + z + "/")).length;
+      const x = (lon) => Math.floor(((lon + 180) / 360) * 1024), y = (lat) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 1024);
+      const has = (lat, lon) => kept.has(`https://photos.trailfinderapp.ca/trail-finder-wide/10/${x(lon)}/${y(lat)}.webp`);
+      return { n, twice: kept.size, far: areas.map((a) => a.far || 0), bytes: areas[0].bytes, z3: Z(3), z10: Z(10), list: [...kept].some((u) => /wide\.json$/.test(u)),
+        around: has(42.86, 140.70) && has(43.30, 140.70) && has(42.86, 141.40), away: has(43.90, 142.90), del: [...kept].filter((u) => !/wide\.json$/.test(u) && !urls.includes(u)).length };
+    });
+    if (!got.z3 || !got.z10 || !got.around || !got.list) problems.push(`the area's far-view winter photos weren't kept: ${JSON.stringify(got)}`);
+    if (got.away || got.n > 160) problems.push(`more far-view photos than the area and its horizon need: ${got.n}`);
+    if (got.twice !== got.n || !asked.length || new Set(asked).size !== asked.length) problems.push(`the far-view photos were fetched again (${asked.length} asked, ${new Set(asked).size} different)`);
+    if (got.far.join() !== "1,0,0") problems.push(`marked as kept on ${got.far.join()}, not only on the Skiing area with 3D`);
+    if (!(got.bytes > 1e6)) problems.push("the area's size in the list doesn't count them");
+    if (got.del) problems.push(`Delete would leave ${got.del} of them on the phone`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }
+  finally { await p.ctx.close().catch(() => {}); }
+  const step = "Offline maps: a Skiing area keeps the far-view winter photos around it";
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // No signal in Skiing (alex 2026-12-18, airplane mode at Niseko with a Skiing area saved there: "It did not open in winter
 // mode"). Opened cold with no signal, the map first stood elsewhere and Skiing's Winter fell back to the saved Map; once
 // over the saved Skiing area it must be Winter again (and stay Map over an area saved in another sport).
@@ -10182,6 +10227,7 @@ await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A rid
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await offlineWinterCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nisekoNoSignalCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await offlineFarCheck().catch((e) => results.push({ sport: "ski", step: "Offline maps: a Skiing area keeps the far-view winter photos around it", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nisekoEdgeCheck().catch((e) => results.push({ sport: "ski", step: "Niseko with no signal: past the edge of the saved square", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
