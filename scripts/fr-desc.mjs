@@ -24,12 +24,17 @@ export const SOURCES = {
   "trail-info": { file: "data/trail-info.json", texts: (d) => all(d.trails.map((e) => e.text), vals(d.kinds).map(vals), (d.photos || []).map((p) => p.cap)) },
   "trail-info-hikes": { file: "data/trail-info.json", texts: (d) => all(d.hikes.map((e) => e.text)) },
   "slackcountry": { file: "data/slackcountry.json", texts: (d) => all(d.resorts.map((r) => [r.emergency, r.rules || [], (r.gates || []).map((g) => g.note),
-    (r.lines || []).map((l) => [l.about, l.access, l.exit, l.hazards || []])])) },
+    (r.lines || []).map((l) => [l.about, l.access, l.exit, l.clsWhy, l.side, l.hazards || []])])) },
   "ski-areas": { file: "data/ski-areas.json", texts: (d) => all(d.areas.map((a) => [a.about, a.access, a.rules])) },
-  "helicat": { file: "data/helicat.json", texts: (d) => all(d.ops.map((o) => [o.about, o.access, o.terrain, o.level, o.group, o.trips || [], o.price && o.price.t])) },
-  "moto-routes": { file: "data/moto-routes.json", texts: (d) => all(d.routes.map((r) => [r.desc, r.notes, r.hard, r.permits])) },
-  "huts": { file: "data/huts.json", texts: (d) => all([...d.huts, ...d.operators].map((h) => ["description", "charge", "booking:note", "drinking_water:note", "winter:access"].map((k) => h.tags && h.tags[k]))) },
+  "helicat": { file: "data/helicat.json", texts: (d) => all(d.ops.map((o) => [o.about, o.access, o.terrain, o.level, o.group, o.base, o.lodge, o.vert, o.season, o.trips || [], o.price && o.price.t])) },
+  "moto-routes": { file: "data/moto-routes.json", texts: (d) => all(d.routes.map((r) => [r.desc, r.notes, r.hard, r.permits, r.water, r.ferries || []])) },
+  "huts": { file: "data/huts.json", texts: (d) => all([...d.huts, ...d.operators].map((h) => ["description", "charge", "booking:note", "drinking_water:note", "winter:access", "winter:closure"].map((k) => h.tags && h.tags[k]))) },
   "webcams": { file: "data/webcams.json", texts: (d) => all(d.cams.map((c) => [c.view, c.where, c.season])) },
+  // Rogers Pass's rules and lots, and the hand-kept ski routes (last French check 2026-12-28: both were still English).
+  "rogers-pass": { file: "data/rogers-pass.json", texts: (d) => all(d.season, d.rules, d.visit, d.links.map((l) => l.label), vals(d.parking).map((x) => [x.needs, x.overnight]), d.huts.map((h) => [h.access, h.note])) },
+  "ski-hand": { file: "data/ski-hand/bc.json", texts: (d) => all([...d.routes.map((r) => r.tags), ...vals(d.patch).map((x) => x.tags || x), ...[...d.huts, ...d.starts, ...d.parking].map((x) => x.tags || x)]
+    .map((t) => ["hand:about", "hand:climb", "hand:high", "hand:aspect", "hand:start", "hand:safety", "hand:rules", "hand:line", "hand:groomed", "description"].map((k) => t && t[k]))) },
+  "access-lifts": { file: "data/access-lifts.json", texts: (d) => all(vals(d.lifts).map((l) => [(l.tickets || []).map((x) => x), (l.links || []).map((x) => x.t), (l.weather || []).map((x) => x.t), (l.hours || []).map((x) => x.t), l.what, l.ticketNote, l.ski, l.road, l.terrain, l.uphill, l.parking, l.emergency])) },
   "fishing-hidden": { file: "data/fishing-hidden.json", texts: (d) => all(d.spots.map((s) => [s.how, s.tip])) },
 };
 const frFile = (n) => `data/fr/${n}.json`;

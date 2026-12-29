@@ -1335,7 +1335,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const all = Promise.all([...coming, ...want.map(([k]) => {
       const pre = homePre.get(k);
       homePre.delete(k);
-      const p = (pre ? pre.then((t) => t || Promise.reject(new Error("no square"))) : fetch(`${k}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })).then((t) => {
+      const p = (pre ? pre.then((t) => t || Promise.reject(new Error("no square"))) : fetch(`${k}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return k.startsWith("data/ski-hand/") && window.tfFrDesc ? window.tfFrDesc("ski-hand", r.json()) : r.json(); })).then((t) => {
         const ids = new Set((ski.routes || []).map((r) => r.id));
         tidyAccess(t);
         // Facts added by hand to OpenStreetMap routes (data/ski-hand/ "patch", by route id): a name, tags, links
@@ -1395,6 +1395,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     if (p.g) { r.g = p.g; r.lines = p.g.map(lineOf); r.bounds = L.latLngBounds(r.lines.flat()); r.info = null; }
     if (p.way) r.way = true;
     r.tags = { ...(r.tags || {}), ...(p.tags || {}) };
+    // In French the notes can come after the square (tfFrDesc swaps them into the patch): read from the patch each time,
+    // or a slow connection kept them in English until the app was opened again (code review 2026-12-28).
+    if (window.tfLang && window.tfLang.lang === "fr") for (const k of Object.keys(p.tags || {})) if (k.startsWith("hand:")) Object.defineProperty(r.tags, k, { get: () => p.tags[k], set: (v) => { p.tags[k] = v; }, enumerable: true, configurable: true });
     if (p.links) r.links = [...(r.links || []), ...p.links.filter((l) => !(r.links || []).some((x) => x.u === l.u))];
   }
   // A typed search covers the whole home region, as when it was one file: its squares are loaded once, on the first

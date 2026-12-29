@@ -778,6 +778,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
   // token ({ fcm }), sent through Firebase Cloud Messaging.
   // True all year: the job runs every 3 hours from 14:07 to 02:07 UTC (loam-push.yml), 6 am to 6 pm Pacific in winter
   // and 7 am to 7 pm in summer. "about 7 am, 10 am…" was an hour late in winter and named no time zone (pass 5, B11).
+  const inLang = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
   const PUSH_TIMES = "about every 3 hours through the day (Pacific time)";
   const CAP = window.Capacitor;
   const NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform() && (CAP.PluginHeaders || []).some((h) => h.name === "PushNotifications"));
@@ -829,6 +830,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       ride: rideList().filter((t) => t.c).map((t) => ({ k: t.key, n: t.name, c: [r5(t.c[0]), r5(t.c[1])] })),
       avy: avyOn(), tours: avyOn() ? skiWatch().map((t) => ({ k: t.k, n: t.n, c: t.c, lo: t.lo, hi: t.hi, cls: t.cls })) : [],
       fish: fishOn() ? { c: fishPref().c, since: fishPref().since } : null,
+      ...(window.tfLang && window.tfLang.lang === "fr" ? { l: "fr" } : {}),   // the app's language: its alerts come in French (scripts/push-words.mjs)
       ...(window.tfFriend ? { f: 1 } : {}) };   // alex or a friend (friends.js): new-trail alerts include unofficial trails
   };
   const swReady = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error("no service worker")), 8000))]);
@@ -943,7 +945,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       if (!pushId()) lsSet("tf:pushId", crypto.randomUUID());
       lsSet("tf:pushSaved", null);
       await pushSave(sub);
-      reg.showNotification("Phone notifications are on", { body: `Trail Finder checks ${PUSH_TIMES}.`, icon: "icons/icon-192.png", tag: "tf-on" }).catch(() => {});
+      reg.showNotification(inLang("Phone notifications are on"), { body: inLang(`Trail Finder checks ${PUSH_TIMES}.`), icon: "icons/icon-192.png", tag: "tf-on" }).catch(() => {});
     }
   }
   const pushFail = (err) => (err.message === "blocked" ? "Notifications are blocked for Trail Finder. Allow them in your phone's settings, then try again."
