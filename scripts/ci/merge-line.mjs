@@ -1,0 +1,250 @@
+// The merge line (alex 2026-12-29 "Yes go": the next update starts as soon as the last one is in). Pull requests merge
+// one at a time, by themselves. Run by .github/workflows/merge-line.yml.
+//
+// How a pull request gets in: its thread does the code review, writes "Code review: <result> (at <commit>)" on a line of
+// its text, and turns on auto-merge. Auto-merge can be on for many at once: main requires the "merge line" check, and
+// this script turns it green for one at a time.
+//   1. The first in line gets main merged in if it is behind, and its checks start.
+//   2. When its checks are green on top of the newest main, "merge line" goes green and GitHub merges it, in the name of
+//      whoever turned auto-merge on (so the website publish and the app builds start as after any merge).
+//   3. That merge starts this script again, for the next one.
+// A pull request whose checks fail steps aside, the next one goes, and it is back in line once it is green.
+// Order: label "urgent" (something broken live) first, then the one whose turn it already is, then first come.
+// Never in line: a draft, auto-merge off, the label "hold", a video (videos/) without the label "video-ok" (alex has
+// watched it and said yes), no code review line, or new code since the reviewed commit (taking main in is fine).
+// It never approves, never touches a test, never fixes a conflict, and never merges by itself.
+//
+// Off switch: turn auto-merge off on every pull request first (or all of them merge at once), then take "merge line" out
+// of main's required checks. The script then only prints what it would do.
+// node scripts/ci/merge-line.mjs --test   its own checks, no network
+// node scripts/ci/merge-line.mjs --dry    what it would do now (needs gh)
+import { execFileSync } from "node:child_process";
+
+export const CONTEXT = "merge line";
+const TURN = "Its turn";
+const NATIVE = /^(ios-app\/|android-app\/|native-map\.js$)/;
+const NATIVE_CHECKS = ["Low power 3D", "Signal test"];   // not required on main, but needed for the apps (CLAUDE.md)
+const APP_CHECKS = [...NATIVE_CHECKS, "Android app", "iPhone app"];   // waited for whenever they run on the commit
+const START_MIN = 45;    // on its turn this long and a needed check has not even started: it steps aside
+const GREEN_MIN = 30;    // green this long and GitHub still has not merged it: it steps aside
+const RETRY_MIN = 60;    // a "By hand" one gets another try after this long
+const BAD = ["failure", "timed_out", "startup_failure"];
+
+// Why a pull request with auto-merge on is not in line, or null. say: worth one comment, its thread can't see it otherwise.
+export function keptOut(p) {
+  if (p.labels.includes("hold")) return { why: 'On hold (label "hold")' };
+  if (p.files.some((f) => f.startsWith("videos/")) && !p.labels.includes("video-ok"))
+    return { why: 'A video waits for alex\'s yes (label "video-ok")', say: true };
+  const m = /^[\s>*_-]*code[ -]review[*_]*:(.*)$/im.exec(p.body || ""), at = m && /\bat `?([0-9a-f]{7,40})\b/i.exec(m[1]);
+  if (!at) return { why: 'No code review line in its text yet: "Code review: <result> (at <commit>)"', say: true };
+  const i = p.commits.findIndex((c) => c.sha.startsWith(at[1].toLowerCase()));
+  if (i < 0) return { why: `The code review line names a commit that is not in this pull request (${at[1].slice(0, 7)})`, say: true };
+  if (p.commits.slice(i + 1).some((c) => !c.auto)) return { why: `New code, or main merged in by hand, since the code review (at ${at[1].slice(0, 7)}): review it, then update the line`, say: true };
+  return null;
+}
+
+// Where a pull request's checks stand on its newest commit. runs: the newest pull_request run of each workflow.
+export function checks(p) {
+  const by = Object.fromEntries(p.runs.map((r) => [r.name, r]));
+  const held = p.runs.find((r) => r.conclusion === "action_required");
+  if (held) return held.attempt > 3 || p.turnMin > START_MIN ? { state: "stuck", name: held.name } : { state: "held" };
+  const bad = p.runs.find((r) => r.status === "completed" && BAD.includes(r.conclusion));
+  if (bad) return { state: "failed", name: bad.name };
+  const need = ["Phone test", ...(p.files.some((f) => NATIVE.test(f)) ? NATIVE_CHECKS : [])];
+  const watch = new Set([...need, ...APP_CHECKS.filter((n) => by[n])]);
+  // cancelled: stopped by a newer push, by hand, or by its time limit. Once more, then it counts as failed.
+  for (const name of watch) if (by[name]?.conclusion === "cancelled") return { state: by[name].attempt > 1 || p.turnMin > START_MIN ? "failed" : "cancelled", name };
+  for (const name of need) if (!by[name]) return { state: p.turnMin > START_MIN ? "stuck" : "missing", name };
+  for (const name of watch) if (by[name]?.status !== "completed") return { state: "running", name };
+  return { state: "green" };
+}
+
+// prs: open pull requests with auto-merge on. Returns { leader, act, states }: act is what the leader needs now
+// (update, unhold, rerun, wait, merge), states what "merge line" says on each.
+export function decide(prs) {
+  const states = new Map(), line = [];
+  for (const p of prs) {
+    const out = keptOut(p), c = checks(p);
+    if (out) states.set(p.number, { state: "pending", text: out.why, say: out.say });
+    else if (p.conflict) states.set(p.number, { state: "pending", text: "Conflict with main: steps aside until it is fixed" });
+    else if (p.stuck && (/does not start/.test(p.stuck) ? ["missing", "held", "stuck"].includes(c.state) : p.stuckMin < RETRY_MIN)) states.set(p.number, { state: "pending", text: p.stuck });
+    else if (c.state === "green" && p.greenMin > GREEN_MIN) states.set(p.number, { state: "pending", text: "By hand: all green, but GitHub has not merged it. Look at its merge box", say: true });
+    else if (c.state === "stuck") states.set(p.number, { state: "pending", text: `By hand: "${c.name}" does not start on this commit, push a new one`, say: true });
+    else if (c.state === "failed") states.set(p.number, { state: "pending", text: `Steps aside until "${c.name}" is green${p.behind ? " (behind main: if main broke it, merge main in)" : ""}` });
+    else line.push({ ...p, c });
+  }
+  const rank = (p) => (p.labels.includes("urgent") ? 0 : p.turn ? 1 : 2);
+  line.sort((a, b) => rank(a) - rank(b) || a.since.localeCompare(b.since) || a.number - b.number);
+  const [leader, ...rest] = line;
+  rest.forEach((p, i) => states.set(p.number, { state: "pending", text: `Waiting in line: ${i + 1} ahead (#${leader.number} is on)` }));
+  if (!leader) return { leader: null, act: null, states };
+  const act = leader.behind ? "update" : { held: "unhold", cancelled: "rerun", running: "wait", missing: "wait", green: "merge" }[leader.c.state];
+  states.set(leader.number, act === "merge"
+    ? { state: "success", text: `${TURN}: checks green on the newest main` }
+    : { state: "pending", text: `${TURN}: ${act === "update" ? "taking in main" : "waiting for its checks"}` });
+  return { leader, act, states };
+}
+
+// ---------- self test ----------
+function selfTest() {
+  let fails = 0;
+  const run = (name, conclusion, attempt = 1) => ({ name, status: conclusion ? "completed" : "in_progress", conclusion, attempt });
+  const commit = (sha, auto = false) => ({ sha, auto });
+  const pr = (number, more = {}) => ({ number, since: `2026-12-29T0${number}:00:00Z`, labels: [], body: "Fix\n- **Code review:** nothing found (at `aaaaaaa1`)",
+    commits: [commit("aaaaaaa1")], turnMin: 0, greenMin: 0, files: ["app.js"], runs: [run("Phone test", "success")], behind: 0, conflict: false, turn: false, ...more });
+  const ok = (what, prs, leader, act, texts = {}) => {
+    const d = decide(prs), wrong = [];
+    if ((d.leader?.number ?? null) !== leader || d.act !== act) wrong.push(`got #${d.leader?.number ?? "none"} ${d.act}, want #${leader} ${act}`);
+    for (const [n, re] of Object.entries(texts)) if (!re.test(d.states.get(+n)?.text || "")) wrong.push(`#${n}: "${d.states.get(+n)?.text}"`);
+    const green = [...d.states].filter(([, s]) => s.state === "success").map(([n]) => n);
+    if (green.length > 1 || (green.length && (act !== "merge" || green[0] !== leader))) wrong.push(`green on ${green}`);
+    if (d.states.size !== prs.length) wrong.push("one has no line");
+    console.log(`${wrong.length ? "✗" : "✓"} ${what}${wrong.length ? ": " + wrong.join("; ") : ""}`);
+    if (wrong.length) fails++;
+  };
+  ok("nobody in line", [], null, null);
+  ok("green on the newest main: merges", [pr(1)], 1, "merge");
+  ok("only one is green at a time", [pr(2), pr(1), pr(3)], 1, "merge", { 2: /1 ahead/, 3: /2 ahead/ });
+  ok("behind main: takes main in, even if green", [pr(1, { behind: 2 })], 1, "update");
+  ok("checks going: waits", [pr(1, { runs: [run("Phone test")] })], 1, "wait");
+  ok("no run yet: waits", [pr(1, { runs: [] })], 1, "wait");
+  ok("GitHub holds the runs: starts them", [pr(1, { runs: [run("Phone test", "action_required")] })], 1, "unhold");
+  ok("phone test cancelled: again", [pr(1, { runs: [run("Phone test", "cancelled")] })], 1, "rerun");
+  ok("failed: the next one goes", [pr(1, { runs: [run("Phone test", "failure")] }), pr(2)], 2, "merge", { 1: /Phone test/ });
+  ok("another check failed: never merges", [pr(1, { runs: [run("Phone test", "success"), run("Android app", "failure")] })], null, null, { 1: /Android app/ });
+  ok("conflict: the next one goes", [pr(1, { conflict: true }), pr(2)], 2, "merge", { 1: /Conflict/ });
+  ok("main can't be taken in: the next one goes", [pr(1, { behind: 1, stuck: "By hand: merge main", stuckMin: 5 }), pr(2)], 2, "merge", { 1: /By hand/ });
+  ok("and it gets another try later", [pr(1, { behind: 1, stuck: "By hand: merge main", stuckMin: 70 }), pr(2)], 1, "update");
+  ok("its check started late after all", [pr(1, { stuck: 'By hand: "Phone test" does not start', stuckMin: 5 })], 1, "merge");
+  ok("its check still has not started", [pr(1, { stuck: 'By hand: "Phone test" does not start', stuckMin: 300, runs: [] }), pr(2)], 2, "merge");
+  ok("green but GitHub does not merge it: the next one goes", [pr(1, { turn: true, greenMin: 40 }), pr(2)], 2, "merge", { 1: /has not merged/ });
+  ok("failed and behind main: says so", [pr(1, { behind: 1, runs: [run("Phone test", "failure")] })], null, null, { 1: /merge main in/ });
+  ok("the one on keeps its turn", [pr(1), pr(2, { turn: true, runs: [run("Phone test")] })], 2, "wait");
+  ok("urgent goes first", [pr(1, { turn: true }), pr(2, { labels: ["urgent"] })], 2, "merge");
+  ok("hold never enters", [pr(1, { labels: ["hold", "urgent"], turn: true })], null, null, { 1: /hold/ });
+  ok("a video waits for alex", [pr(1, { files: ["videos/fishing.mp4", "tutorials.js"] })], null, null, { 1: /alex/ });
+  ok("a video alex said yes to", [pr(1, { files: ["videos/fishing.mp4"], labels: ["video-ok"] })], 1, "merge");
+  ok("no code review", [pr(1, { body: "Changed a button" })], null, null, { 1: /No code review/ });
+  ok("a review not done yet", [pr(1, { body: "Code review: still running" })], null, null, { 1: /No code review/ });
+  ok("an unticked box is no review", [pr(1, { body: "* [ ] Code review" })], null, null, { 1: /No code review/ });
+  ok("main taken in after the review", [pr(1, { commits: [commit("aaaaaaa1"), commit("b", true)] })], 1, "merge");
+  ok("new code after the review", [pr(1, { commits: [commit("aaaaaaa1"), commit("b", true), commit("c")] })], null, null, { 1: /New code/ });
+  ok("a review of some other commit", [pr(1, { commits: [commit("ddddddd1")] })], null, null, { 1: /not in this/ });
+  ok("cancelled twice: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "cancelled", 2)] }), pr(2)], 2, "merge", { 1: /Phone test/ });
+  ok("held again and again: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "action_required", 4)] }), pr(2)], 2, "merge", { 1: /By hand/ });
+  ok("held and can't be started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [run("Phone test", "action_required")] }), pr(2)], 2, "merge", { 1: /By hand/ });
+  ok("never started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [] }), pr(2)], 2, "merge", { 1: /By hand/ });
+  ok("a long run keeps its turn", [pr(1, { turn: true, turnMin: 90, runs: [run("Phone test")] }), pr(2)], 1, "wait");
+  ok("native.js waits for the app checks that run on it", [pr(1, { files: ["native.js"], runs: [run("Phone test", "success"), run("Low power 3D")] })], 1, "wait");
+  const app = ["ios-app/App.swift"];
+  ok("apps wait for Low power 3D and Signal test", [pr(1, { files: app })], 1, "wait");
+  ok("apps wait for their build", [pr(1, { files: app, runs: [run("Phone test", "success"), run("Low power 3D", "success"), run("Signal test", "success"), run("iPhone app")] })], 1, "wait");
+  ok("apps with all green", [pr(1, { files: app, runs: [run("Phone test", "success"), run("Low power 3D", "success"), run("Signal test", "success"), run("iPhone app", "success")] })], 1, "merge");
+  console.log(fails ? `${fails} check(s) failed` : "all good");
+  process.exit(fails ? 1 : 0);
+}
+
+// ---------- the workflow's run ----------
+async function main(dry) {
+  const repo = process.env.GITHUB_REPOSITORY || "allduf/trail-finder";
+  const api = (path, method = "GET", body) => {
+    const args = ["api", "-X", method, `repos/${repo}${path}`];
+    if (body) args.push("--input", "-");
+    const out = execFileSync("gh", args, { encoding: "utf8", input: body ? JSON.stringify(body) : "", maxBuffer: 1 << 26, stdio: ["pipe", "pipe", "pipe"] });
+    return out.trim() ? JSON.parse(out) : null;
+  };
+  const why = (e) => String(e.stderr || e.message).trim().split("\n")[0].slice(0, 200);
+  const all = (path) => {
+    const out = [];
+    for (let page = 1; ; page++) { const l = api(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`); out.push(...l); if (l.length < 100) return out; }
+  };
+  const sleep = (s) => new Promise((done) => setTimeout(done, s * 1000));
+  const runsOf = (sha) => {
+    const newest = new Map();
+    for (const r of api(`/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`).workflow_runs)
+      if (!newest.has(r.name) || newest.get(r.name).created_at < r.created_at) newest.set(r.name, r);
+    return [...newest.values()].map((r) => ({ id: r.id, name: r.name, status: r.status, conclusion: r.conclusion, attempt: r.run_attempt }));
+  };
+
+  // Main taken in by a workflow (this line, "Fix PR conflicts"), so nobody wrote code in it. A merge made by anyone else,
+  // on GitHub's page too, may hold a conflict solved by hand: that one gets a look.
+  const takenIn = (c) => c.parents.length === 2 && c.author?.login === "github-actions[bot]" && api(`/compare/main...${c.parents[1].sha}`).ahead_by === 0;
+
+  const on = (api("/branches/main").protection?.required_status_checks?.contexts || []).includes(CONTEXT);
+  if (!on && !dry) console.log(`"${CONTEXT}" is not a required check on main: the line is off, this only prints.`);
+  const act = on && !dry;
+
+  const lineStatus = (sha) => all(`/commits/${sha}/statuses`).find((s) => s.context === CONTEXT);   // newest first
+  const minutes = (s) => (s ? (Date.now() - Date.parse(s.created_at)) / 60000 : 0);
+  const prs = [], left = [];
+  for (const l of all("/pulls?state=open&base=main")) {
+    if (l.head.repo?.full_name !== repo) continue;
+    if (!l.auto_merge || l.draft) { left.push(l); continue; }
+    let p = api(`/pulls/${l.number}`);
+    for (let i = 0; i < 5 && p.mergeable === null; i++) { await sleep(3); p = api(`/pulls/${l.number}`); }   // GitHub is still working it out
+    if (p.state !== "open") continue;
+    if (!p.auto_merge || p.draft) { left.push(p); continue; }
+    const sha = p.head.sha, status = lineStatus(sha);
+    const since = all(`/issues/${p.number}/events`).filter((e) => /^auto_(merge|squash|rebase)_enabled$/.test(e.event)).at(-1)?.created_at || p.created_at;
+    const text = status?.description || "", turn = text.startsWith(TURN);
+    prs.push({ number: p.number, title: p.title, sha, since, status, labels: p.labels.map((x) => x.name), body: p.body,
+      files: all(`/pulls/${p.number}/files`).map((f) => f.filename), behind: api(`/compare/main...${sha}`).behind_by,
+      conflict: p.mergeable === false, runs: runsOf(sha), turn, turnMin: turn ? minutes(status) : 0, greenMin: status?.state === "success" ? minutes(status) : 0, stuckMin: minutes(status),
+      commits: all(`/pulls/${p.number}/commits`).map((c) => ({ sha: c.sha, auto: takenIn(c) })), stuck: text.startsWith("By hand:") ? text : null });
+  }
+
+  const setStatus = (p, state, text, again) => {
+    const description = text.slice(0, 140);
+    if (!again && p.status?.state === state && p.status?.description === description) return;
+    api(`/statuses/${p.sha}`, "POST", { state, description, context: CONTEXT });
+  };
+  // One comment per reason, only for what the pull request's thread can't see elsewhere.
+  const say = (p, text) => {
+    const mark = `<!-- merge-line:${text} -->`;
+    if (all(`/issues/${p.number}/comments`).some((c) => (c.body || "").includes(mark))) return;
+    api(`/issues/${p.number}/comments`, "POST", { body: `${mark}\n**Not in the merge line yet.** ${text}.\n\nHow the line works: \`scripts/ci/merge-line.mjs\`.` });
+  };
+  const start = (runs, state) => {
+    for (const r of runs.filter((x) => x.conclusion === state)) {
+      try { api(`/actions/runs/${r.id}/rerun`, "POST"); console.log(`  started "${r.name}" (run ${r.id})`); }
+      catch (e) { console.log(`::warning::could not start "${r.name}" (run ${r.id}): ${why(e)}`); }
+    }
+  };
+
+  const d = decide(prs);
+  for (const p of prs) { const s = d.states.get(p.number); console.log(`#${p.number} ${s.state === "success" ? "GO" : "--"} ${s.text} | ${p.title}`); }
+  console.log(d.leader ? `Next step: ${d.act} #${d.leader.number}` : "Nobody can go now.");
+  if (!act) return;
+
+  // Out of the line (auto-merge off, a draft) with a green left over: taken back, or it could merge later out of turn.
+  for (const l of left) if (lineStatus(l.head.sha)?.state === "success") setStatus({ sha: l.head.sha }, "pending", "Not in line: auto-merge is off");
+  // Everyone else first, so two are never green at once.
+  for (const p of prs) if (p.number !== d.leader?.number) { const s = d.states.get(p.number); setStatus(p, s.state, s.text); if (s.say) say(p, s.text); }
+  const p = d.leader;
+  if (!p) return;
+  if (d.act !== "update") setStatus(p, d.states.get(p.number).state, d.states.get(p.number).text);
+  if (d.act === "unhold") start(p.runs, "action_required");
+  if (d.act === "rerun") start(p.runs, "cancelled");
+  if (d.act !== "update") return;
+
+  if (p.status?.state === "success") setStatus(p, "pending", d.states.get(p.number).text);   // green, but not on the newest main
+  try { api(`/pulls/${p.number}/update-branch`, "PUT", { expected_head_sha: p.sha }); }
+  catch (e) {
+    console.log(`::warning::#${p.number}: main not taken in: ${why(e)}`);
+    // a new push, a rate limit or a GitHub hiccup: the next run tries again
+    if (/expected.head.sha|rate limit/i.test(why(e)) || !/HTTP 4(03|22)/.test(why(e))) return;
+    const text = "By hand: merge main into this branch and push, GitHub refused the automatic update";
+    setStatus(p, "pending", text, true); say(p, text);
+    return;
+  }
+  // GitHub holds the checks of a commit made by a workflow until someone starts them (seen on #710, 2026-11-10).
+  let sha = p.sha;
+  for (let i = 0; i < 24 && sha === p.sha; i++) { await sleep(5); sha = api(`/pulls/${p.number}`).head.sha; }
+  if (sha === p.sha) { console.log("::warning::the new commit has not shown yet: the next run goes on"); return; }
+  setStatus({ sha }, "pending", `${TURN}: waiting for its checks`);
+  await sleep(30);
+  start(runsOf(sha), "action_required");
+}
+
+if (process.argv.includes("--test")) selfTest();
+else if (process.argv.includes("--run") || process.argv.includes("--dry")) await main(process.argv.includes("--dry"));
