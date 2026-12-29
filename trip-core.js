@@ -307,9 +307,9 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   function dayBeforeIcs(t) {
     const at = new Date(addDays(t.date, -1) + "T18:00"), url = appBase();
     return ics([`UID:tf-before-${t.id}@trail-finder`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(at)}`, `DTEND:${stamp(new Date(at.getTime() + 15 * 60000))}`,
-      `SUMMARY:${icsEsc(`Open Trail Finder: update your ${title(t)} trip`)}`,
-      `DESCRIPTION:${icsEsc(`Your trip starts tomorrow. Open Trail Finder with signal: ${K.w.updates} update by themselves.\n${url}`)}`,
-      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(`Open Trail Finder to update your ${title(t)} trip`)}`, "TRIGGER:PT0M", "END:VALARM"]);
+      `SUMMARY:${icsEsc(inLang(`Open Trail Finder: update your ${title(t)} trip`))}`,
+      `DESCRIPTION:${icsEsc(inLang(`Your trip starts tomorrow. Open Trail Finder with signal: ${K.w.updates} update by themselves.\n${url}`))}`,
+      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(inLang(`Open Trail Finder to update your ${title(t)} trip`))}`, "TRIGGER:PT0M", "END:VALARM"]);
   }
 
   // ---------- your lines for this trip ----------
@@ -505,18 +505,24 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     // The trip's own emergency number (110 in Japan, risk.js tfSOS; guarded for an old cached risk.js).
     const sos = window.tfSOSAt ? window.tfSOSAt(t).tel : "911";
     return ics([`UID:tf-trip-${t.id}@trail-finder`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(at)}`, `DTEND:${stamp(new Date(at.getTime() + 30 * 60000))}`,
-      `SUMMARY:${icsEsc(`Heard from ${who}? (${title(t)} trip)`)}`, ...(t.hut ? [`GEO:${t.hut.lat.toFixed(5)};${t.hut.lon.toFixed(5)}`] : []),
-      `DESCRIPTION:${icsEsc(`Not heard from ${who} yet? If they haven't told you they're back, call ${sos} and say they're overdue on ${K.w.overdue}.\n\n${K.planText(t, pl)}`)}`,
-      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(`Not heard from ${who}? Call ${sos}`)}`, "TRIGGER:PT0M", "END:VALARM"]);
+      `SUMMARY:${icsEsc(inLang(`Heard from ${who}? (${title(t)} trip)`))}`, ...(t.hut ? [`GEO:${t.hut.lat.toFixed(5)};${t.hut.lon.toFixed(5)}`] : []),
+      `DESCRIPTION:${icsEsc(inLang(`Not heard from ${who} yet? If they haven't told you they're back, call ${sos} and say they're overdue on ${K.w.overdue}.\n\n${K.planText(t, pl)}`))}`,
+      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(inLang(`Not heard from ${who}? Call ${sos}`))}`, "TRIGGER:PT0M", "END:VALARM"]);
   }
   function bookIcs(t) {
     const d = (t.book && t.book.remind) || localDate(new Date()), at = new Date(d + "T09:00"), site = K.bookSite(t);
     return ics([`UID:tf-book-${t.id}@trail-finder`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(at)}`, `DTEND:${stamp(new Date(at.getTime() + 15 * 60000))}`,
-      `SUMMARY:${icsEsc(`Book ${title(t)} (${dayWord(t.date)}, ${nightsW(t)})`)}`,
-      `DESCRIPTION:${icsEsc(`${K.bookWhat(t)}${site ? `\n${site}` : ""}`)}`,
-      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(`Book ${title(t)}`)}`, "TRIGGER:PT0M", "END:VALARM"]);
+      `SUMMARY:${icsEsc(inLang(`Book ${title(t)} (${dayWord(t.date)}, ${nightsW(t)})`))}`,
+      `DESCRIPTION:${icsEsc(inLang(`${K.bookWhat(t)}${site ? `\n${site}` : ""}`))}`,
+      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(inLang(`Book ${title(t)}`))}`, "TRIGGER:PT0M", "END:VALARM"]);
   }
+  // What goes out of the app (a trip plan, a packing list, a calendar event) in the app's language, line by line: only
+  // text on the page is translated by itself, and with the app in French a contact got the plan in English (French
+  // check 2026-12-28). Patterns: scripts/i18n/rules.d/french-last.js.
+  const inLang = (s) => String(s).split("\n").map((l) => tr(l)).join("\n");
   async function shareFile(body, name, type, text) {
+    const saved = /^Saved/.test(text || "");
+    if (text) text = inLang(text);
     const f = new File([body], name, { type });
     if (navigator.share && navigator.canShare && navigator.canShare({ files: [f] })) {
       try { await navigator.share({ files: [f], title: name, text }); return true; } catch (e) { if (e && e.name === "AbortError") return false; }
@@ -525,10 +531,11 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     a.href = URL.createObjectURL(new Blob([body], { type })); a.download = name;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-    toast(text && /^Saved/.test(text) ? text : `Saved ${name}: send it to your friend to open.`);
+    toast(text && saved ? text : `Saved ${name}: send it to your friend to open.`);
     return true;
   }
   async function shareText(head, text) {
+    head = inLang(head); text = inLang(text);
     try {
       if (navigator.share) { await navigator.share({ title: head, text }); return true; }
       await navigator.clipboard.writeText(text);
@@ -865,10 +872,10 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
         if (cur === t) render();
       } catch (e) { toast(`Couldn't share the trip: ${e.message || e}.`); return; }
     }
-    const text = `${title(t)} ${K.w.trip}, ${dayWord(t.date)}, ${nightsW(t)}. Open it in Trail Finder to see the lines and add to the packing list, meals and costs:`;
+    const text = `${title(t)} ${K.w.trip}, ${dayWord(t.date)}, ${nightsW(t)}. Open it in Trail Finder to see the lines and add to the packing list, meals and costs:`, say = inLang(text);
     try {
-      if (navigator.share) await navigator.share({ title: `${title(t)} ${K.w.trip}`, text, url: tripLink(t) });
-      else { await navigator.clipboard.writeText(`${text}\n${tripLink(t)}`); toast("Link copied: paste it in your group's chat."); }
+      if (navigator.share) await navigator.share({ title: tr(K.w.trip) === K.w.trip ? `${title(t)} ${K.w.trip}` : title(t), text: say, url: tripLink(t) });
+      else { await navigator.clipboard.writeText(`${say}\n${tripLink(t)}`); toast("Link copied: paste it in your group's chat."); }
     } catch (e) { if (!e || e.name !== "AbortError") { try { prompt("Copy this link for your group:", tripLink(t)); } catch {} } }
   }
   // A new link (alex 2026-11-16, taking a friend off a shared trip): the trip goes to a new row with a new key, and the
@@ -1231,7 +1238,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     else if (k === "packshare") {
       const done = packDone(t), left = packList(t).map(([h, items]) => [h, items.filter((x) => !done[x[0]] && !/^(offline|plan)$/.test(x[0]))]).filter((x) => x[1].length);
       const gr = t.gear || {};
-      shareText(`Packing for ${title(t)}`, `Packing for ${title(t)}, ${dayWord(t.date)}, ${nightsW(t)}:\n` + left.map(([h, items]) => `\n${h}\n${items.map((x) => `- ${x[1]}${gr[x[0]] ? ` (${gr[x[0]]})` : ""}`).join("\n")}`).join("\n"));
+      shareText(`Packing for ${title(t)}`, `Packing for ${title(t)}, ${dayWord(t.date)}, ${nightsW(t)}:\n` + left.map(([h, items]) => `\n${h}\n${items.map((x) => `- ${tr(x[1])}${gr[x[0]] ? ` (${gr[x[0]]})` : ""}`).join("\n")}`).join("\n"));
     } else if (k === "packclear") { t.packed = {}; putTrip(t); renderPack(); }
     else if (k === "share" || k === "sharelink") shareTrip(t);
     else if (k === "syncnow") syncTrip(t.id);

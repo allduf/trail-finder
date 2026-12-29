@@ -1356,8 +1356,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         const t = a.on[k] && f(s);
         if (!t) continue;
         ev.push(["BEGIN:VEVENT", `UID:tf-hunt-${k}-${stamp(t)}@trail-finder`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(t)}`, `DTEND:${stamp(new Date(t.valueOf() + 60000))}`,
-          `SUMMARY:${n}`, `GEO:${pl.lat.toFixed(5)};${pl.lon.toFixed(5)}`, `DESCRIPTION:Hunting light at ${fmtLL(pl.lat, pl.lon)} (Trail Finder)`,
-          "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${n}`, `TRIGGER:-PT${a.before}M`, "END:VALARM", "END:VEVENT"].join("\r\n"));
+          `SUMMARY:${tr(n)}`, `GEO:${pl.lat.toFixed(5)};${pl.lon.toFixed(5)}`, `DESCRIPTION:${tr(`Hunting light at ${fmtLL(pl.lat, pl.lon)} (Trail Finder)`)}`,
+          "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${tr(n)}`, `TRIGGER:-PT${a.before}M`, "END:VALARM", "END:VEVENT"].join("\r\n"));
       }
     }
     const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Trail Finder//Hunting light//EN", "CALSCALE:GREGORIAN", ...ev, "END:VCALENDAR"].join("\r\n");

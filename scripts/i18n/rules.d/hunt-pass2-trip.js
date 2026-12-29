@@ -12,7 +12,7 @@
   // A trip's days (trip-core.js dayWord), every sport's trips: "Sun, Nov 1" read "Soleil, 1er nov." (the sky's Sun), and
   // "Fri, Oct 30 to Mon, Nov 2" read "ven., 30 oct. au Mon, 2 nov.".
   var HP2_DAY = "((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [A-Z][a-z]{2,3} \\d{1,2})";
-  function hp2day(s) { return dt(String(s).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /, function (x, d) { return HP2_WD[d] + ", "; })); }
+  function hp2day(s) { return dt(String(s).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /, function (x, d) { return HP2_WD[d] + " "; })); }   // no comma between the day and the date (OQLF)
   R.unshift([new RegExp("^" + HP2_DAY + "(?: to " + HP2_DAY + ")?((?: · [^·]+)*?)( ·)?$"), function (m, a, b, rest, e) {
     return hp2day(a) + (b ? " au " + hp2day(b) : "") + (rest ? rest.split(" · ").map(function (x) { return x ? tt(x) : x; }).join(" · ") : "") + (e || ""); }]);
   R.unshift([/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), ([A-Z][a-z]{2,3}) (\d{1,2}), (\d{1,2}:\d\d [ap]\.m\.)$/, function (m) { return hp2when(m); }]);
