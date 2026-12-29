@@ -46,9 +46,10 @@ extension NativeLayer {
 }
 
 enum NativeLayers {
-    // Layers a feature keeps over the ground pictures (NativeGround.swift puts its own under the first one there, else
-    // under the trails): Hunting's lowest layer, so its pictures, fills and rings stay over slope and forest colours.
-    static let groundCeiling = ["hn-bottom"]
+    // Layers kept over the ground pictures (NativeGround.swift puts its own under the first one there, else under the
+    // trails): the small roads and paths of Winter and Satellite, as on the web 3D map (2026-12-29: Skiing's close-up
+    // winter photo hid them), and Hunting's lowest layer, so its pictures, fills and rings stay over slope and forest colours.
+    static let groundCeiling = ["osm-roads", "hn-bottom"]
     // One line per feature (keep in alphabetical order: parallel pull requests then add different lines).
     static let all: [() -> NativeLayer] = [
         { NativeAirCable() },                       // NativeAirCable.swift: lifts in the air as a real thin cable (Metal)

@@ -369,6 +369,12 @@ final class RealIPhoneTests: XCTestCase {
             for (z, pitch) in [(13.6, 60.0), (14.6, 60), (15.6, 60), (15.6, 0)] {
                 slide("zoomLevel", to: z, 0.5, {}); tilt(pitch); rest(5, {})
                 let at = "\(sport)-roads-\(z)-\(Int(pitch))"
+                // A photo above the roads hides them (Skiing's close-up winter photo did, until 2026-12-29).
+                let now = (map.value(forKey: "style") as? NSObject)?.value(forKey: "layers") as? [NSObject] ?? []
+                if let road = now.firstIndex(where: { id($0) == "osm-roads" }),
+                   let over = now[road...].first(where: { id($0).hasPrefix("tfg-") && String(describing: type(of: $0)).contains("Raster") }) {
+                    problems.append("\(at): \(id(over)) lies over the small roads")
+                }
                 report(["kind": "roads", "at": at, "zoom": num("zoomLevel"), "roads": count("osm-roads"), "paths": count("osm-paths")])
                 shot(at)
                 for l in mine { l.setValue(NSExpression(forConstantValue: 6), forKey: "lineWidth") }

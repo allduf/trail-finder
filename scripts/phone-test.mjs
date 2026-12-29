@@ -6215,6 +6215,10 @@ async function emptyTileCheck() {
   const nullAt = arw.search(/if \(u == null && WinterTiles\.HOST\.equals\(r\.url\(\)\.host\(\)\)\) return png\(chain, null, false\);/), proceedAt = arw.indexOf("chain.proceed(");
   if (nullAt < 0 || proceedAt < nullAt) problems.push("Android TileRewriter: a Winter square with no photo is no longer answered on the phone before the request goes out");
   if (/WinterTiles\.NONE/.test(arw)) problems.push("Android TileRewriter sends a missing photo out to the network (WinterTiles.NONE)");
+  // 2026-12-29, a real iPhone at Blackcomb: Skiing's close-up winter photo was put over the small roads and paths, which
+  // the web 3D map draws over it. Ground pictures go under the roads first, in both apps, by the name the styles use.
+  if (!/groundCeiling = \["osm-roads", "hn-bottom"\]/.test(await read(iosDir, "NativeLayers.swift")) || !/"id": "osm-roads"/.test(await read(iosDir, "NativeBaseStyles.swift"))) problems.push("iPhone ground pictures no longer go under the small roads (NativeLayers.swift groundCeiling)");
+  if (!/CEILING = Arrays\.asList\("osm-roads", "hn-bottom"\)/.test(ag) || !/o\("id", "osm-roads"/.test(await read(andDir, "BaseStyles.java"))) problems.push("Android ground pictures no longer go under the small roads (NativeGround.java CEILING)");
   if (!/return TileRewriter\.png\(chain, png, keep\)/.test(ag)) problems.push("Android ground tiles with nothing on them no longer answer the see-through tile (NativeGround.java)");
   // Zooming in (alex 2026-12-14 11:59 AM PT, build 348, twice): squares still loading take the same search; tilted 3D
   // keeps far squares fewer and coarser on both phones.
