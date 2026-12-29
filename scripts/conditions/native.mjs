@@ -527,6 +527,7 @@ async function savedMap() {
     // pictures past the saved edge never come). A person sees either one, so either must draw; the log says which. Not
     // on the iPhone: its test page has no offline helper, so only the phone's own map can be judged there.
     const fromAbove = async (draw) => {
+      if (await shows3d()) { await click("#btn3d"); await sleep(4000); }   // it may open tipped into 3D: back to the flat map first
       for (let i = 0; i < 15 && !(await jsq(ABOVE, false)); i++) await sleep(1000);
       const own = await jsq(ABOVE, false);
       console.log(`    (seen from above: ${own ? "the phone's own map" : "the page's flat map"}${!own && ios ? ", not judged here" : ""})`);
