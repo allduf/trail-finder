@@ -88,7 +88,8 @@
       "data/helicat": 52, "data/helicat-areas": 256, "data/crevasse-reports": 9 },
     hike: { "data/huts": 65, "data/hike-grades": 10 },
     moto: { "ca/moto/fuel": 638, "ca/moto/camp": 797, "ca/moto/hot": 2, "ca/moto/ferry": 30, "ca/moto/shop": 17, "ca/moto/sight": 236, "data/moto-scenic": 11, "data/moto-cell": 422, "data/moto-routes": 358, "data/moto-models": 41 },
-    fr: { "data/fr/trail-info": 301 }, "fr-ski": { "data/fr/huts": 26, "data/fr/webcams": 20, "data/fr/ski-areas": 46, "data/fr/helicat": 23, "data/fr/slackcountry": 43 },
+    fr: { "data/fr/trail-info": 301 }, "fr-ski": { "data/fr/huts": 26, "data/fr/webcams": 20, "data/fr/ski-areas": 46, "data/fr/helicat": 23, "data/fr/slackcountry": 43,
+      "data/fr/ski-hand": 42, "data/fr/access-lifts": 4, "data/fr/rogers-pass": 6 },
     "fr-hike": { "data/fr/huts": 26, "data/fr/trail-info-hikes": 215 }, "fr-fish": { "data/fr/fishing-hidden": 8 }, "fr-moto": { "data/fr/moto-routes": 30 },
     jp: { "data/jp-resorts": 58, "data/jma-towns": 127 },   // Skiing in Japan
     photos: { "data/photo-backup": 1, "data/photo-backup-squares": 33 },

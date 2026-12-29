@@ -10250,7 +10250,8 @@ out tags center qt;`;
     const ids = (t.segIds && t.segIds.length ? t.segIds : [t.id]).slice(0, 40), name = trailName(t);
     const url = `${appUrl()}#trail=${t.osmType === "relation" ? "r" : "w"}:${ids.join(".")}:${encodeURIComponent(name)}`;
     const lvl = DIFF[difficulty(t.tags)];
-    window.tfShare({ title: name, text: `${name}${t.zone ? ` (${t.zone})` : ""}${lvl ? `, ${lvl.label}` : ""}${t.km ? `, ${fmtLen(t.km)}` : ""}`, url });
+    const inLang = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);   // the friend reads the grade and length in the app's language
+    window.tfShare({ title: name, text: `${name}${t.zone ? ` (${t.zone})` : ""}${lvl ? `, ${inLang(lvl.label)}` : ""}${t.km ? `, ${inLang(fmtLen(t.km))}` : ""}`, url });
   }
   // A trail link opens its card in Mountain biking, where the card lives (as the bell does, notify.js toMtb): opened
   // with Skiing or Hunting saved, the card was built but the page hid it (MTB bug hunt pass 5, 2026-12-18, A2). The

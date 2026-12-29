@@ -427,11 +427,11 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 .sk-planbar button.go { background: #1f5fe0; border-color: #1f5fe0; color: #fff; }
 @media (max-width: 999px) { .sk-planbar { top: calc(env(safe-area-inset-top, 0px) + 70px); width: calc(100% - 24px); } .sk-planbar .pb-msg { flex-basis: 100%; } }
 #skiPane .sk-row { display: flex; flex-wrap: wrap; gap: 6px; }
-#skiPane .sk-lowhint { margin: 2px 0 6px; }
 #skiPane .sk-lowlink { background: none; border: 0; padding: 4px 0; min-height: 32px; font: inherit; font-size: .9rem; color: var(--accent, #1d5fbf); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 #skiPane .sk-tourrow { display: flex; flex-direction: column; gap: 6px; }
 #skiPane .sk-tourrow .btn, #skiPane .sk-tourname .btn, #skiPane .sk-tourscard .sk-row .btn { font-size: .9rem; padding: 9px 14px; min-height: 40px; }
 #skiPane .sk-tour-ok { color: var(--accent); font-weight: 700; }
+#skiPane .sk-planx { min-width: 44px; min-height: 44px; margin: -12px -12px -12px 6px; }
 #skiPane .sk-tour-ok .linkish { font: inherit; font-weight: 600; color: var(--fg); background: none; border: 0; padding: 4px 6px; text-decoration: underline; cursor: pointer; }
 #skiPane .sk-tourrow .sk-row { align-items: center; }
 #skiPane .sk-tourrow .sk-row .btn { flex: 1 1 auto; }
@@ -447,6 +447,13 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-tour-open small { color: var(--muted); font-size: .78rem; }
 #skiPane .sk-tour-del { font: inherit; background: none; border: 0; color: var(--muted); padding: 0 12px; min-width: 44px; cursor: pointer; }
 #skiPane .sk-row .btn { font-size: .82rem; padding: 6px 10px; }
+/* The Less exposed way in sky blue, on the tour card and the planning bar (alex 2026-12-29: "To make it pop a bit").
+   Never green, yellow, orange or red: those read as avalanche danger ratings. */
+:root { --lx: #0b62a8; --lx-soft: rgba(11, 98, 168, .1); --lx-fg: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --lx: #7cc4ff; --lx-soft: rgba(124, 196, 255, .13); --lx-fg: #0c1a16; } }
+:root[data-theme="dark"] { --lx: #7cc4ff; --lx-soft: rgba(124, 196, 255, .13); --lx-fg: #0c1a16; }
+#skiPane .sk-row .sk-safebtn { flex: 1 1 100%; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; font-size: .95rem; font-weight: 700; border: 1.5px solid var(--lx); background: var(--lx-soft); color: var(--lx); }
+#skiPane .sk-row .sk-safebtn[aria-pressed="true"] { background: var(--lx); color: var(--lx-fg); }
 #skiPane .sk-warn { background: #fff0e0; color: #7a3b00; border-radius: 8px; padding: 6px 8px; font-size: .82rem; }
 #skiPane .sk-est { margin: 0 0 10px; line-height: 1.4; }
 #skiPane .sk-est-dg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-weight: 600; }
@@ -482,11 +489,6 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane details.sk-fold[open] > summary::after { transform: rotate(-135deg); margin-bottom: -3px; }
 #skiPane details.sk-fold[open] > summary { margin-bottom: 2px; }
 #skiPane .sk-lbl { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0; }
-#skiPane .ss-sum { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-#skiPane .ss-sum div { display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; }
-#skiPane .ss-sum div + div { border-left: 1px solid var(--line); }
-#skiPane .ss-sum b { font-size: 1.02rem; font-variant-numeric: tabular-nums; }
-#skiPane .ss-sum small { font-size: .68rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
 #skiPane .ss-names { margin: 0; font-size: .78rem; color: var(--muted); line-height: 1.45; }
 #skiPane .ss-names span { color: var(--fg); font-weight: 600; }
 #skiPane ol.ss-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: .85rem; line-height: 1.3; }
@@ -563,7 +565,8 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-wbst.closed { background: #ffe3e3; color: #a51111; }
 #skiPane .sk-safe-wait::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #1c7ed6; border-right-color: transparent; animation: sksafespin .8s linear infinite; flex: none; }
 @keyframes sksafespin { to { transform: rotate(360deg); } }
-.sk-planbar button.safe[aria-pressed="true"] { background: #28823a; border-color: #28823a; color: #fff; }
+.sk-planbar button.safe { border-color: var(--lx); color: var(--lx); }
+.sk-planbar button.safe[aria-pressed="true"] { background: var(--lx); color: var(--lx-fg); }
 .sk-plan-pt { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #e8590c; box-sizing: border-box; }
 body:not(.sport-ski) .lm-ski { display: none !important; }
 /* Skiing layers in the Layers menu: grouped rows with a colour icon and a switch, the same as Hunting's */
@@ -1332,7 +1335,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const all = Promise.all([...coming, ...want.map(([k]) => {
       const pre = homePre.get(k);
       homePre.delete(k);
-      const p = (pre ? pre.then((t) => t || Promise.reject(new Error("no square"))) : fetch(`${k}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })).then((t) => {
+      const p = (pre ? pre.then((t) => t || Promise.reject(new Error("no square"))) : fetch(`${k}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return k.startsWith("data/ski-hand/") && window.tfFrDesc ? window.tfFrDesc("ski-hand", r.json()) : r.json(); })).then((t) => {
         const ids = new Set((ski.routes || []).map((r) => r.id));
         tidyAccess(t);
         // Facts added by hand to OpenStreetMap routes (data/ski-hand/ "patch", by route id): a name, tags, links
@@ -1392,6 +1395,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     if (p.g) { r.g = p.g; r.lines = p.g.map(lineOf); r.bounds = L.latLngBounds(r.lines.flat()); r.info = null; }
     if (p.way) r.way = true;
     r.tags = { ...(r.tags || {}), ...(p.tags || {}) };
+    // In French the notes can come after the square (tfFrDesc swaps them into the patch): read from the patch each time,
+    // or a slow connection kept them in English until the app was opened again (code review 2026-12-28).
+    if (window.tfLang && window.tfLang.lang === "fr") for (const k of Object.keys(p.tags || {})) if (k.startsWith("hand:")) Object.defineProperty(r.tags, k, { get: () => p.tags[k], set: (v) => { p.tags[k] = v; }, enumerable: true, configurable: true });
     if (p.links) r.links = [...(r.links || []), ...p.links.filter((l) => !(r.links || []).some((x) => x.u === l.u))];
   }
   // A typed search covers the whole home region, as when it was one file: its squares are loaded once, on the first
@@ -2985,6 +2991,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
   const fmtHours = (h) => (h < 0.75 ? `${Math.max(15, Math.round((h * 60) / 15) * 15)} min` : `${Math.round(h * 2) / 2} h`);
   // alex 2026-11-03: "the same kind of info elevation table in the trail info, a bit like mtb trail": six boxes
   // (length, climb, descent, time, top, bottom) and the height profile right on the card, not only under More details.
+  // Your planned tour's card, right above, has its length, climb, descent and top: not again here (alex 2026-12-29).
+  const PLAN_HAS = ["Length", "Climb", "Descent", "Top"];
+  const rcCells = (r, cells) => (r && r.src === "plan" ? cells.filter((c) => !PLAN_HAS.includes(c[1])) : cells);
   const rcGrid = (cells) => `<div class="sk-stats sk-stats3">${cells.map(([v, n, tip]) => `<div${tip ? ` title="${tip}"` : ""}><b>${v}</b><span>${n}</span></div>`).join("")}</div>`;
   // A ski run (resort run or resort off-piste) shows how steep it is in place of the climb and the touring time, which
   // say nothing about a run ridden from a lift.
@@ -2996,8 +3005,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     if (!el) return;
     el.innerHTML = rcGrid(run ? [[uKm(info.total / 1000), "Length"], ["↓ " + fmtM(Math.max(info.up, info.down)), "Descent"], [`${Math.round(runPitch(info))}°`, "Steepest", RUN_TIP],
       [info.avgSlope != null ? `${Math.round(info.avgSlope)}°` : "—", "Average slope", RUN_TIP], [fmtM(info.max), "Top"], [fmtM(info.min), "Bottom"]]
-      : [[uKm(info.total / 1000), "Length"], ["↑ " + fmtM(info.up), "Climb"], ["↓ " + fmtM(info.down), "Descent"],
-      noTrip(selected) ? [`${Math.round(runPitch(info))}°`, "Steepest", LINE_TIP] : [fmtHours(tourHours(info)), "Est. time", "Munter estimate: 4 km or 400 m of climb an hour up, 10 km or 1000 m an hour down"], [fmtM(info.max), "Top"], [fmtM(info.min), "Bottom"]])
+      : rcCells(selected, [[uKm(info.total / 1000), "Length"], ["↑ " + fmtM(info.up), "Climb"], ["↓ " + fmtM(info.down), "Descent"],
+      noTrip(selected) ? [`${Math.round(runPitch(info))}°`, "Steepest", LINE_TIP] : [fmtHours(tourHours(info)), "Est. time", "Munter estimate: 4 km or 400 m of climb an hour up, 10 km or 1000 m an hour down"], [fmtM(info.max), "Top"], [fmtM(info.min), "Bottom"]]))
       // Est. time said what it is only in a tooltip phones never show (Skiing bug hunt 2026-12-10, C14): one way, as mapped.
       + profileSvg(info, bands || DEFAULT_BANDS, run) + `<p class="sk-note">${run || noTrip(selected) ? "" : "<span>Est. time: one way along the line as mapped, a Munter estimate.</span> "}<span>Orange on the profile is 30° and steeper.</span></p>`;
     bindProfile(el, info, run);
@@ -3334,7 +3343,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
         ${club ? clubLead(club.c, r) : ""}
         ${place && place.lns && place.lns.length > 1 ? `<p class="sk-hint sk-lines">One of ${place.lns.length} lines with this name here: this card is for the one you picked.</p>` : ""}
         ${isUphill(r) ? `<p class="sk-hint sk-up">⬆ ${esc(UP_ABOUT)}</p>` : r.walk ? `<p class="sk-hint">${esc(WALK_ABOUT)}</p>` : ""}
-        <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[uKm(len), "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : [[uKm(len), "Length"], ["…", "Climb"], ["…", "Descent"], ["…", noTrip(r) ? "Steepest" : "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
+        <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[uKm(len), "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : rcCells(r, [[uKm(len), "Length"], ["…", "Climb"], ["…", "Descent"], ["…", noTrip(r) ? "Steepest" : "Est. time"], ["…", "Top"], ["…", "Bottom"]]))}<p class="sk-note">Loading heights…</p></div>
         <div class="sk-cond" id="skCond">${condHtml()}</div>
         <div class="sk-rc-btns">
           <button type="button" id="skFly" title="Fly along the route on the 3D map"><span class="ic" aria-hidden="true">✈</span>Flyover</button>
@@ -3851,21 +3860,32 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     if (n > 1 && !info && !plan.wait) warmPlanNow();
     if (info && !plan.on && plan.tour) { const t = tourOf(); if (t && t.km == null && tourSame(t)) { keepTour(false); return; } }   // its length and climb, now known
     const noH = !info && !!planNoH && planNoH === planLineKey();   // B12c: said, with a way to try again, instead of working for good
-    const sum = n < 2 || (noH && plan.safe && plan.fail === "net") ? "" : noH ? `<p>Couldn't get the heights here. Check your connection. <button type="button" class="sk-lowlink" id="skPlanRetryH">Try again</button></p>` : !info ? `<p>Working out heights and slopes…</p>`
+    // A way kept on the phone, opened with no signal: its own steps still give its length, climb and descent.
+    const kept = noH && safePath(), st = kept ? (kept.legs || []).flatMap((l) => l.steps || []) : [], add = (k) => st.reduce((t, x) => t + (x[k] || 0), 0);
+    const legSum = st.length ? `<p><b>${uKm(add("m") / 1000)}</b> · ↑ ${fmtM(add("up"))} · ↓ ${fmtM(add("down"))}</p>`
+      : noH ? `<p><b>${uKm(planLine().reduce((t, q, i, l) => t + (i ? map.distance(l[i - 1], q) : 0), 0) / 1000)}</b></p>` : "";   // (its length needs no heights: the details card leaves it to this one)
+    const sum = n < 2 || (noH && plan.safe && plan.fail === "net") ? "" : noH ? `${legSum}<p>Couldn't get the heights here. Check your connection. <button type="button" class="sk-lowlink" id="skPlanRetryH">Try again</button></p>` : !info ? `<p>Working out heights and slopes…</p>`
       : `<p><b>${uKm(info.total / 1000)}</b> · ↑ ${fmtM(info.up)} · ↓ ${fmtM(info.down)} · top ${fmtM(info.max)}</p>
-        <p>Steepest ${Math.round(info.maxSlope)}° · ${info.km30 >= 0.05 ? `<b>${uKm(info.km30)} on 30°+ slopes</b>` : info.maxSlope >= 30 ? "only short bits on 30°+ slopes" : "no 30°+ slopes under it on the terrain map"}</p>
-        ${info.maxSlope >= 30 && !plan.safe && !plan.on ? `<p class="sk-lowhint"><button type="button" class="sk-lowlink" id="skLowLink">See a lower-angle line</button></p>` : ""}`;
-    card.innerHTML = `${plan.on ? `<p><b>Tap the map</b> to add each point of your tour: ${plan.safe ? "where you start, then where you want to go (add more points to go a certain way). The Less exposed way finds a line between them." : "up the skin track, then the way down."} ${n ? "" : "Start where you park."}</p>` : `<p><b>${safePath() ? "Your tour, less exposed way" : "Your planned tour"}</b></p>`}
+        <p>Steepest ${Math.round(info.maxSlope)}° · ${info.km30 >= 0.05 ? `<b>${uKm(info.km30)} on 30°+ slopes</b>` : info.maxSlope >= 30 ? "only short bits on 30°+ slopes" : "no 30°+ slopes under it on the terrain map"}</p>`;
+    card.innerHTML = `${plan.on ? `<p><b>Tap the map</b> to add each point of your tour: ${plan.safe ? "where you start, then where you want to go (add more points to go a certain way). The Less exposed way finds a line between them." : "up the skin track, then the way down."} ${n ? "" : "Start where you park."}</p>` : `<div>${n ? `<button type="button" class="sk-x sk-planx" id="skPlanClear" aria-label="Close this tour">✕</button>` : ""}<p><b>${safePath() ? "Your tour, less exposed way" : "Your planned tour"}</b></p></div>`}
       ${sum}
-      <div class="sk-row"><button type="button" class="btn sk-safebtn" id="skSafeBtn" aria-pressed="${plan.safe}">${plan.safe ? "Less exposed way: on" : "Find a less exposed way"}</button></div>
+      ${n ? `<div class="sk-row">${plan.on ? `<button type="button" class="btn" id="skPlanUndo">↶ Undo</button><button type="button" class="btn" id="skPlanClear">Clear</button>` : n > 1 ? `<button type="button" class="btn" id="skPlanMap">${plan.show ? "Hide from map" : "Show on map"}</button><button type="button" class="btn" id="skPlanShow">Show details</button>` : ""}</div>` : ""}
+      <div class="sk-row"><button type="button" class="btn sk-safebtn" id="skSafeBtn" aria-pressed="${plan.safe}">${(window.tfLineName && window.tfLineName("route", 19)) || ""}<span>${plan.safe ? "Less exposed way: on" : "Find a less exposed way"}</span></button></div>
+      ${plan.safe ? "" : `<p class="sk-note">Looks for a way with less steep terrain. An estimate.</p>`}
       ${tourRow(n)}
       ${safeHtml()}
-      <div class="sk-row">${plan.on && n ? `<button type="button" class="btn" id="skPlanUndo">↶ Undo</button>` : ""}${n ? `<button type="button" class="btn" id="skPlanClear">Clear</button>` : ""}${!plan.on && n > 1 ? `<button type="button" class="btn" id="skPlanMap">${plan.show ? "Hide from map" : "Show on map"}</button><button type="button" class="btn" id="skPlanShow">Show details</button>` : ""}</div>
       ${safePath() ? "" : ptsHtml()}
       ${n > 1 && window.tfRiskLine ? window.tfRiskLine() : ""}`;   // the one line under every planned route (risk.js; Skiing bug hunt 2026-12-10, B4)
     const rh = $("skPlanRetryH"); if (rh) rh.addEventListener("click", planRetryH);
     const u = $("skPlanUndo"); if (u) u.addEventListener("click", planUndo);
-    const c = $("skPlanClear"); if (c) c.addEventListener("click", () => { if (plan.pts.length > 2 && !tourSame(tourOf()) && !confirm("Clear your planned tour?")) return; snap(); plan.pts = []; plan.safe = false; store.set("skiSafe", false); setTour(null); planChanged(); });
+    // ✕ closes the tour and leaves it in Saved tours; the buttons sit at the top (alex 2026-12-29: "How do I unselect or
+    // delete the route?": Clear was a full screen down, under the whole less exposed way). Clear while planning.
+    const c = $("skPlanClear"); if (c) c.addEventListener("click", () => {
+      const saved = tourSame(tourOf()), on = plan.on;
+      if (!saved && (on ? plan.pts.length > 2 && !confirm("Clear your planned tour?") : !confirm("This tour isn't saved. Close it anyway?"))) return;
+      closeTour();
+      if (saved && !on && window.tfToast) window.tfToast("Tour closed. It's still in Saved tours.");
+    });
     tourWire(card);   // the next tour starts safest
     const sh = $("skPlanShow"); if (sh) sh.addEventListener("click", () => { plan.show = true; drawPlan(); const r = planRoute(); if (r) select(r, true); });
     const pm = $("skPlanMap"); if (pm) pm.addEventListener("click", () => {
@@ -3873,9 +3893,6 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       if (plan.show) { const r = planRoute(); if (r) map.fitBounds(r.bounds, { padding: [30, 30], maxZoom: 15 }); }
     });
     $("skSafeBtn").addEventListener("click", () => setSafe(!plan.safe));
-    // A link right beside the 30°+ fact (alex 2026-11-20: people did not notice "Find a less exposed way"; "invite them
-    // without inviting directly"). Same as the button: turns the Less exposed way on for this tour.
-    const ll = $("skLowLink"); if (ll) ll.addEventListener("click", () => setSafe(true));
     // A tap on a point or step shows it up close (alex 2026-11-05: "i wanted to have a better view of the point you
     // click on to see it better on the map"; before, the map only slid over at the zoom it had, the point stayed small
     // and far): a 1 km square around it fills what the phone sheet leaves showing, in 3D tilted 55° and turned to
@@ -3956,7 +3973,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     // on that device only, so the card says how to have it on the phone too.
     const ac = window.tfAccount, deskOnly = same && !PHONE_UI() && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
       && !!(ac && ac.enabled && ac.open) && !(ac.signedIn ? ac.signedIn() : ac.user);
-    return `<div class="sk-tourrow">${same ? `<p class="sk-tour-ok"><span>${esc("✓ Saved as " + t.n)}</span> <button type="button" class="linkish" data-tour="rename">Rename</button></p>` : ""}${deskOnly ? `<p class="sk-note">Saved on this device only. <button type="button" class="linkish" data-tour="signin">Sign in</button> to have your tours on your phone too.</p>` : ""}
+    return `<div class="sk-tourrow">${same ? `<p class="sk-tour-ok"><span>${esc("✓ Saved as " + t.n)}</span> <button type="button" class="linkish" data-tour="rename">Rename</button> <button type="button" class="linkish" data-tour="delete">Delete</button></p>` : ""}${deskOnly ? `<p class="sk-note">Saved on this device only. <button type="button" class="linkish" data-tour="signin">Sign in</button> to have your tours on your phone too.</p>` : ""}
       ${same ? "" : `<div class="sk-row"><button type="button" class="btn primary" data-tour="save">${t ? "★ Save changes" : "★ Save this tour"}</button></div>`}${same ? `<span id="skTripAdd" hidden></span>` : ""}</div>`;
   }
   function tourWire(card) {
@@ -3973,6 +3990,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       const a = b.dataset.tour;
       if (a === "save") { const t = tourOf(); saveTour(t ? t.n : tourName()); }   // one tap: named after its lines (Rename after)
       else if (a === "rename") { plan.naming = true; renderPlan(); }
+      else if (a === "delete") { const t = tourOf(); if (t && delTour(t.id)) closeTour(); }
       else if (a === "cancel") { plan.naming = false; renderPlan(); }
       else if (a === "new") newTour();
       else if (a === "list") showTours();
@@ -4007,6 +4025,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     saveTour(t ? t.n : tourName(), true);
   }
   // A new tour from nothing (the one before stays in Saved if it was saved; Undo brings it back if it wasn't).
+  // The tour off the card and the map; the next one starts with the Less exposed way off. A saved tour stays saved.
+  function closeTour() {
+    snap(); plan.pts = []; plan.safe = false; store.set("skiSafe", false); setTour(null); planChanged();
+  }
   function newTour() {
     if (!riskHas()) { riskThen(() => newTour()); return; }   // the tour agreement first (B4)
     if (plan.pts.length > 1 && !tourSame(tourOf()) && !confirm("This tour isn't saved. Start a new one anyway?")) return;
@@ -4063,6 +4085,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     store.set("skiTours", tours().filter((x) => x.id !== id));
     if (plan.tour === id || JSON.stringify(t.pts) === planKey()) { setTour(null); plan.noKeep = planKey(); }   // (kept off until it's changed)
     renderTours(); renderPlan();
+    return true;
   }
   // The list of saved tours (a card in the Skiing pane; the Saved tab and the tour card open it).
   function renderTours() {
@@ -4519,18 +4542,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       const q = plan.pts[i], mid = i && i < n - 1;
       return `<li class="ss-pt" data-safe-at="${q[0]},${q[1]}"><span class="ss-pin${mid ? "" : " end"}">${mid ? i : IC.flag}</span><span class="ss-t"><b>${esc(ptName(i, n))}</b>${i === 0 && sp.park ? `<small>${esc(sp.park)}</small>` : ""}</span><span class="ss-mv"><button type="button" class="ss-del" data-del="${i}" aria-label="Delete ${esc(ptName(i, n))}">${IC.up.replace("M4 12 12 4M6 4h6v6", "M4 4l8 8M12 4l-8 8")}</button>${n > 1 ? window.tfGrip : ""}</span></li>`;
     };
-    let html = pt(0), m = 0, up = 0, down = 0;
-    legs.forEach((l, k) => { html += l.steps.filter((s) => s.m >= 40 || l.steps.length === 1).map(row).join("") + pt(k + 1); for (const s of l.steps) { m += s.m; up += s.up || 0; down += s.down || 0; } });
+    let html = pt(0);
+    legs.forEach((l, k) => { html += l.steps.filter((s) => s.m >= 40 || l.steps.length === 1).map(row).join("") + pt(k + 1); });
     // The named tracks in order, as MTB's "Trail → Trail" line.
     const names = [];
     for (const l of legs) for (const s of l.steps) if (s.name && s.m >= 100 && names[names.length - 1] !== s.name) names.push(s.name);
     const via = names.length ? `<p class="ss-names">Via ${names.slice(0, 8).map((x) => `<span>${esc(x)}</span>`).join(", ")}${names.length > 8 ? ` and ${names.length - 8} more` : ""}</p>` : "";
-    // The totals the summary above and the route card show (heights every 25 m along the line), once they're in, so the
-    // same tour never shows two climbs (alex 2026-11-04: 1,061 m above, 1090 m here).
-    const inf = planNowInfo();
-    if (inf) { m = inf.total; up = inf.up; down = inf.down; }
-    const sum = `<div class="ss-sum"><div><b>${D(m)}</b><small>Distance</small></div><div><b>${IMP() ? fmtM(up) : `${Math.round(up)} m`}</b><small>Climb</small></div><div><b>${IMP() ? fmtM(down) : `${Math.round(down)} m`}</b><small>Descent</small></div></div>`;
-    return `<div class="sk-sec"><h4>Your route</h4>${sum}${via}<ol class="ss-list">${html}</ol><button type="button" class="ss-add" data-add-pt><span aria-hidden="true">＋</span> Add a point</button></div>`;
+    // No totals here: the line at the top of the card has them (never the same information twice on one screen).
+    return `<div class="sk-sec"><h4>Your route</h4>${via}<ol class="ss-list">${html}</ol><button type="button" class="ss-add" data-add-pt><span aria-hidden="true">＋</span> Add a point</button></div>`;
   }
 
   // The tour's points, always in sight under Undo and Clear (alex 2026-11-04: "WE SHOULD BE ABLE TO SEE THE LIST AT
