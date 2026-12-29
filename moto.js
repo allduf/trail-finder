@@ -339,6 +339,8 @@ dialog.mt-dlg .mt-bikes button { font: inherit; width: 100%; text-align: left; p
 dialog.mt-dlg .mt-bikes button.on { border: 2px solid ${ACC}; }
 dialog.mt-dlg .mt-bikes small { display: block; color: var(--muted); font-size: .76rem; }
 dialog.mt-dlg .mt-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Your bike is longer than a phone: Save stays in view (new riders took 1 to 5 minutes to reach it, 2026-12-28). */
+dialog.mt-dlg .mt-btns.mt-stick { position: sticky; bottom: 0; margin: 0 -16px -16px; padding: 10px 16px 14px; background: var(--panel); border-top: 1px solid var(--line); }
 dialog.mt-dlg .mt-btns button { font: inherit; font-weight: 700; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 dialog.mt-dlg .mt-btns button.go { background: ${ACC}; border-color: ${ACC}; color: #fff; flex: 1; }
 dialog.mt-dlg .mt-btns button.del { color: #c92a2a; }
@@ -508,8 +510,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     dlg.innerHTML = `<form method="dialog"><h2>${b ? "Edit your bike" : "Your bike"} <button type="button" class="mt-xb" data-x aria-label="Close">✕</button></h2>
       <div class="mt-3 mt-ymm"><label>Year<select id="mtYear">${Array.from({ length: new Date().getFullYear() + 2 - 1981 }, (_, i) => new Date().getFullYear() + 1 - i).map((y) => `<option value="${y}"${y === (edit.year || new Date().getFullYear()) ? " selected" : ""}>${y}</option>`).join("")}</select></label>
         <label>Make<select id="mtMake" disabled><option value="">Loading…</option></select></label>
-        <label>Model<select id="mtModel" disabled><option value="">Pick the make</option></select></label></div>
-      <p class="mt-note" id="mtSpecNote">Pick your bike to fill in its numbers.</p>
+        <label>Model<select id="mtModel" disabled><option value="">Make first</option></select></label></div>
+      <p class="mt-note" id="mtSpecNote">Pick your bike to fill in its numbers, or just its kind below. You can change the rest later.</p>
       <label>Name<input id="mtName" maxlength="40" placeholder="My Ténéré" value="${esc(edit.name)}" autocomplete="off"></label>
       <div><b style="font-size:.8rem">Kind of bike</b><div class="mt-types" id="mtTypes">${Object.entries(TYPES).map(([k, t]) => `<button type="button" data-type="${k}"><b>${esc(t.label)}</b><small>${esc(t.sub)}</small></button>`).join("")}</div></div>
       <div class="mt-3"><label><span>Weight <span class="mt-unit" id="mtUnit"><button type="button" data-u="kg">kg</button><button type="button" data-u="lb">lb</button></span></span><input id="mtKg" type="number" inputmode="decimal" min="60" max="1000" value="${kgShow(edit.kg)}"></label>
@@ -521,7 +523,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       <div><b style="font-size:.8rem">Your dirt riding</b><div class="mt-seg" id="mtSkill">${Object.entries(SKILL).map(([k, s]) => `<button type="button" data-skill="${k}">${esc(s[1])}</button>`).join("")}</div></div>
       <div class="mt-sum" id="mtSum"></div>
       <p class="mt-note">Weights and tanks in the list are about the makers' numbers: change them for your own bike (bigger tank, luggage).</p>
-      <div class="mt-btns"><button type="button" class="go" data-save>Save</button>${b && bikes.length > 1 ? `<button type="button" class="del" data-del>Delete</button>` : ""}</div></form>`;
+      <div class="mt-btns mt-stick"><button type="button" class="go" data-save>Save</button>${b && bikes.length > 1 ? `<button type="button" class="del" data-del>Delete</button>` : ""}</div></form>`;
     const q = (s) => dlg.querySelector(s);
     const sync = () => {
       dlg.querySelectorAll("[data-type]").forEach((x) => x.classList.toggle("on", x.dataset.type === edit.type));
@@ -537,7 +539,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const fillModels = () => {
       const make = q("#mtMake").value, year = +q("#mtYear").value, sel = q("#mtModel");
       edit.year = year;
-      if (!make || make === "other") { sel.disabled = true; sel.innerHTML = `<option value="">${make ? "Type it in Name" : "Pick the make"}</option>`; if (make === "other") q("#mtName").focus(); return; }
+      if (!make || make === "other") { sel.disabled = true; sel.innerHTML = `<option value="">${make ? "Type it in Name" : "Make first"}</option>`; if (make === "other") q("#mtName").focus(); return; }
       edit.make = make;
       const rows = rowsFor(make, year);
       sel.innerHTML = `<option value="">${rows.length ? `${rows.length} models…` : `None listed for ${year}`}</option>${rows.map((r) => `<option${r[0] === edit.model ? " selected" : ""}>${esc(r[0])}</option>`).join("")}<option value="other">Not listed: I'll type it</option>`;
@@ -572,11 +574,16 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const unitSync = () => dlg.querySelectorAll("[data-u]").forEach((x) => x.classList.toggle("on", (x.dataset.u === "lb") === lb()));
     unitSync();
     q("#mtUnit").onclick = (e) => { const x = e.target.closest("[data-u]"); if (!x) return; store.set("motoLb", x.dataset.u === "lb"); q("#mtKg").value = kgShow(edit.kg); unitSync(); };
+    let own = !!b;   // numbers typed by the rider (or an own bike being edited) are never filled over
+    ["#mtKg", "#mtTank", "#mtL100"].forEach((s) => q(s).addEventListener("input", () => { own = true; }));
     q("#mtKg").oninput = (e) => { const kg = +e.target.value / (lb() ? KG_LB : 1); if (kg > 50) { edit.kg = kg; if (edit.type !== "street") edit.type = typeOfKg(kg); sync(); } };
     q("#mtTank").oninput = (e) => { edit.tank = +e.target.value || edit.tank; sync(); };
     q("#mtL100").oninput = (e) => { edit.l100 = +e.target.value || edit.l100; sync(); };
     q("#mtRange").oninput = (e) => { const r = +e.target.value; if (r >= 40) edit.range = r; else delete edit.range; sync(); };
-    q("#mtTypes").onclick = (e) => { const x = e.target.closest("[data-type]"); if (x) { edit.type = x.dataset.type; sync(); } };
+    q("#mtTypes").onclick = (e) => { const x = e.target.closest("[data-type]"); if (!x) return; edit.type = x.dataset.type;
+      // Only the kind picked: that kind's usual weight, tank and use, or the fuel range was the Mid ADV's on a small enduro.
+      if (!own && !edit.model) { [edit.kg, edit.tank, edit.l100] = SPEC[edit.type]; q("#mtKg").value = kgShow(edit.kg); q("#mtTank").value = edit.tank; q("#mtL100").value = edit.l100; }
+      sync(); };
     q("#mtTires").onclick = (e) => { const x = e.target.closest("[data-tire]"); if (x) { edit.tires = x.dataset.tire; sync(); } };
     q("#mtSkill").onclick = (e) => { const x = e.target.closest("[data-skill]"); if (x) { edit.skill = x.dataset.skill; sync(); } };
     q("#mtSide").onclick = (e) => { const x = e.target.closest("[data-sc]"); if (!x) return; if (x.dataset.sc === "1") edit.sc = 1; else delete edit.sc; sync(); };

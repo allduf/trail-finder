@@ -6709,6 +6709,59 @@ async function nisekoEdgeCheck() {
   results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// The ground far off in 3D was plain grey with no signal (alex 2026-12-28, Niseko in airplane mode): an area saved in Skiing
+// with "3D map too" keeps the far-view winter photos around it. One saved before gets them by itself, once, and with no
+// signal each still answers from the phone; Delete knows them.
+async function offlineFarCheck() {
+  const problems = [], p = await phone(PHONE), { page } = p;
+  try {
+    await page.route(/\/trail-finder-wide\//, (r) => {
+      if (/wide\.json/.test(r.request().url())) return r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: "[[20,43]]" });
+      return r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "image/webp", body: Buffer.alloc(700, 1) });
+    });
+    await p.ctx.addInitScript(() => { try {
+      const a = (id, name, sport, box, more) => ({ id, name, sport, box, sources: [], bytes: 1e6, at: Date.now(), ring: 1, more: 1, ...more });
+      localStorage.setItem("tf-offline-areas", JSON.stringify([a("t1", "Niseko", "ski", [42.80, 140.60, 42.92, 140.80], { d3: true }), a("t2", "Flat", "ski", [43.10, 141.00, 43.20, 141.10], {}), a("t3", "Rides", "mtb", [42.80, 140.60, 42.92, 140.80], { d3: true })]));
+      localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+    } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfOffline && window.tfOffline.farTopUp && window.tfHasWide && window.tfFiles && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
+    const got = await page.evaluate(async () => {
+      // (a stand-in for the saved files: WebKit's private window can't keep pictures in its database)
+      const F = window.tfFiles.offline, kept = window.__kept = new Set(), was = F.match;
+      let puts = 0;
+      F.put = async (u) => { puts++; kept.add(String(u)); };
+      F.match = async (u, full) => (kept.has(String(u)) ? new Response("x") : was.call(F, u, full));
+      F.delete = async (u) => { kept.delete(String(u)); };
+      await Promise.all([window.tfOffline.farTopUp(), window.tfOffline.farTopUp()]);   // the signal back while it runs
+      const n = kept.size; await window.tfOffline.farTopUp();
+      const areas = JSON.parse(localStorage.getItem("tf-offline-areas")), urls = await window.tfOffline.urlsOf(areas[0]);
+      const Z = (z) => [...kept].filter((u) => u.includes("photos.trailfinderapp.ca/trail-finder-wide/" + z + "/")).length;
+      const x = (lon) => Math.floor(((lon + 180) / 360) * 1024), y = (lat) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 1024);
+      const has = (lat, lon) => kept.has(`https://photos.trailfinderapp.ca/trail-finder-wide/10/${x(lon)}/${y(lat)}.webp`);
+      // An area deleted while its photos come: none of them stay behind.
+      const KEY = "tf-offline-areas", twice = puts, far = areas.map((a) => a.far || 0), all = [...kept], before = localStorage.getItem(KEY);
+      kept.clear(); delete areas[0].far; localStorage.setItem(KEY, JSON.stringify(areas));
+      const put = F.put; let seen = 0;
+      F.put = async (u) => { await put(u); if (++seen === 5) localStorage.setItem(KEY, JSON.stringify(areas.slice(1))); };
+      await window.tfOffline.farTopUp();
+      const left = kept.size; F.put = put; localStorage.setItem(KEY, before); kept.clear(); all.forEach((u) => kept.add(u));
+      return { n, twice, left, seen, far, bytes: areas[0].bytes, z3: Z(3), z10: Z(10), list: [...kept].some((u) => /wide\.json$/.test(u)),
+        around: has(42.86, 140.70) && has(43.30, 140.70) && has(42.86, 141.40), away: has(43.90, 142.90), del: [...kept].filter((u) => !/wide\.json$/.test(u) && !urls.includes(u)).length };
+    });
+    if (!got.z3 || !got.z10 || !got.around || !got.list) problems.push(`the area's far-view winter photos weren't kept: ${JSON.stringify(got)}`);
+    if (got.away || got.n > 160) problems.push(`more far-view photos than the area and its horizon need: ${got.n}`);
+    if (got.twice !== got.n) problems.push(`${got.twice} photos were downloaded for ${got.n}`);
+    if (got.far.join() !== "1,0,0") problems.push(`marked as kept on ${got.far.join()}, not only on the Skiing area with 3D`);
+    if (!(got.bytes > 1e6)) problems.push("the area's size in the list doesn't count them");
+    if (got.seen < 5 || got.left) problems.push(`an area deleted while its photos came left ${got.left} of them on the phone (${got.seen} came)`);
+    if (got.del) problems.push(`Delete would leave ${got.del} of them on the phone`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }
+  finally { await p.ctx.close().catch(() => {}); }
+  const step = "Offline maps: a Skiing area keeps the far-view winter photos around it";
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // No signal in Skiing (alex 2026-12-18, airplane mode at Niseko with a Skiing area saved there: "It did not open in winter
 // mode"). Opened cold with no signal, the map first stood elsewhere and Skiing's Winter fell back to the saved Map; once
 // over the saved Skiing area it must be Winter again (and stay Map over an area saved in another sport).
@@ -10231,6 +10284,7 @@ await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A rid
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await offlineWinterCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nisekoNoSignalCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await offlineFarCheck().catch((e) => results.push({ sport: "ski", step: "Offline maps: a Skiing area keeps the far-view winter photos around it", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nisekoEdgeCheck().catch((e) => results.push({ sport: "ski", step: "Niseko with no signal: past the edge of the saved square", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -12400,6 +12454,9 @@ for (const dev of DEVICES) {
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 6", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // A new person's first look (alex 2026-12-28): scripts/first-look/check.mjs.
+    await import("./first-look/check.mjs").then((m) => m.firstLookCheck({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "cards", step: "First look", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // The Plan button on the map (alex 2026-12-25, a friend couldn't find how to draw a ski route): scripts/plan-button/check.mjs.
     await import("./plan-button/check.mjs").then((m) => m.planButtonCheck({ phone, step, SITE, wait, SPORTS, DESK, PART }))
       .catch((e) => results.push({ sport: "planbutton", step: "Plan on the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -12446,4 +12503,6 @@ const md = [PART === "computer" ? `## 🖥 Computer test (${engine}, 1440×900)`
   `Screenshots of every step: the **${PART === "computer" ? "computer" : "phone"}-test-screenshots** download at the bottom of this run's page.`].join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md + "\n");
 console.log(`\n${bad.length ? `${bad.length} problem(s)` : "All passed"} in ${results.length} steps.`);
+// Each by name: a check that stops before its first step printed nothing above, only counted (PR 1540, 2026-12-28).
+for (const r of bad) console.log(`  ✗ ${NAMES[r.sport] || r.sport}: ${r.step}: ${r.note}`);
 process.exit(bad.length ? 1 : 0);

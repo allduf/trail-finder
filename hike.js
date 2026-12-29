@@ -298,7 +298,7 @@ body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
     ${window.tfPartsHtml ? window.tfPartsHtml() : ""}${window.tfPhotosRow ? window.tfPhotosRow() : ""}
     <div class="hk-row sp-rules"><button type="button" class="hk-pill" id="hkPassBtn">${svg(IC.pass, 16)}Parks and passes</button></div>
     <details class="hk-safe"><summary>A guide, not a guarantee</summary>Trails, grades and heights come from OpenStreetMap and Open-Meteo and can be wrong or out of date. Snow amounts are a weather model's guess. Parks change their passes and closures often: check the park's own page. AdventureSmart lists what to bring and how to leave a trip plan: <a href="https://www.adventuresmart.ca/the-essentials/" target="_blank" rel="noopener">The essentials (AdventureSmart)</a></details>`;
-  if (window.tfPlaceSearch) pane.querySelector(".hk-actions").after(window.tfPlaceSearch.box({ placeholder: "Town, park or mountain", local: (q) => localHits(q),
+  if (window.tfPlaceSearch) pane.querySelector(".hk-actions").after(window.tfPlaceSearch.box({ placeholder: "Search or ask a question", label: "Go to a hike, town, park or mountain, or ask in plain words", local: (q) => localHits(q),
     onPick: (p) => { if (p.hike && hikes.has(p.hike)) openHike(p.hike, true); else window.tfPlaceSearch.go(p); } }));
   const head = document.querySelector(".panel-head");
   const after = $("motoPane") || $("fishPane") || $("huntPane") || $("skiPane"), modes = head && head.querySelector(".modes");
@@ -1167,7 +1167,7 @@ out center tags qt;`;
     $("hkCount").textContent = all.length ? `${all.length} hike${all.length > 1 ? "s" : ""} in view` : "Hikes in view";
     const left = pending();
     msg.textContent = left > 0 && fails && !all.length ? "OpenStreetMap's trail server is busy. Trying again…" : left > 0 ? (all.length ? "Finding more hiking trails…" : "Finding the hiking trails here…")
-      : !all.length ? "No named hiking trails here on OpenStreetMap." : !list.length ? "None of that grade in view." : list.length > 40 ? "40 shown, real hikes first: zoom in for the rest." : "";
+      : !all.length ? "No named hiking trails here on OpenStreetMap." : !list.length ? "None of that grade in view." : list.length > 40 ? "40 shown, hiking trails first. Zoom in to see the rest." : "";
     // Still finding them: grey rows where the hikes will be, not an empty card (interface review 2026-11-02 item 7).
     if (left > 0 && !all.length) { ul.innerHTML = `<li class="hk-wait" aria-hidden="true"><span></span><span></span></li>`.repeat(4); return; }
     ul.innerHTML = list.slice(0, 40).map((h) => `<li><button type="button" data-hike="${esc(h.id)}"><span class="hk-dot" style="--c:${GRADES[h.g].c}"></span><b>${esc(h.name)}</b><small>${subOf(h)}</small><em>${saved().some((s) => s.id === h.id) ? "★" : ""}</em></button></li>`).join("");
