@@ -124,7 +124,9 @@
     if (!fw && window.tfFirstWin && window.tfFirstWin.on && Date.now() - t0 < 12000) return false;
     if (document.querySelector("dialog[open]") || document.querySelector(".app.riding, .app.planning, .app.rt-drawing, .mapwrap.ps-on, body.box-on, #about:not([hidden])")) return false;
     if (menu && !menu.hidden) return false;
-    if (phoneMQ.matches) { const p = $("panel"), top = p ? p.getBoundingClientRect().top : 0; if (top < innerHeight - 140) return false; }
+    if (phoneMQ.matches) { const p = $("panel"), top = p ? p.getBoundingClientRect().top : 0; if (top < innerHeight - 140 || !document.querySelector('#tabbar [data-nav="map"][aria-current="true"]')) return false; }
+    // Offline maps' box lies over the map, on a computer too: the tip covered what it saves (2026-12-28).
+    if (visible(document.querySelector(".offline-card"))) return false;
     return true;
   }
   function hide() {

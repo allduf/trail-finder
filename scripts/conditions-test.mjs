@@ -602,7 +602,7 @@ const CONDS = {
             pane.prepend(d);
             try {
               const s = getComputedStyle(d.querySelector(".av-wxn"));
-              const parse = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return null; const [r, g, b, a = 1] = m.map(Number); return { r, g, b, a }; };
+              const parse = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return null; const [r, g, b, a = 1] = m.map(Number), k = /^color\(srgb /.test(c) ? 255 : 1; return { r: r * k, g: g * k, b: b * k, a }; };   // a mixed colour comes back as color(srgb 0 to 1)
               const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
               const fg = parse(s.color), bg = parse(s.backgroundColor);
               if (!fg || !bg || bg.a < 0.6) return `the count has no badge colour of its own (${s.backgroundColor})`;
@@ -822,7 +822,7 @@ const CONDS = {
 // Text on screen whose colour is too close to the colour behind it (contrast under 2.5 to 1; 4.5 is the usual goal
 // for small text, so only what can hardly be read at all fails). Maps, pictures and coloured chips' own colours aside.
 function faint() {
-  const parse = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return null; const [r, g, b, a = 1] = m.map(Number); return { r, g, b, a }; };
+  const parse = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return null; const [r, g, b, a = 1] = m.map(Number), k = /^color\(srgb /.test(c) ? 255 : 1; return { r: r * k, g: g * k, b: b * k, a }; };   // a mixed colour comes back as color(srgb 0 to 1)
   const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   const behind = (el) => { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage && s.backgroundImage !== "none") return null; const c = parse(s.backgroundColor); if (c && c.a >= 0.6) return c; } return parse(getComputedStyle(document.body).backgroundColor); };
   const out = [];

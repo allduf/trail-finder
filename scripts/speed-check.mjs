@@ -337,6 +337,11 @@ async function laptopAll(site, label, round) {
 // (the slowest one counts). Before the fix of 2026-12-07 MTB's first trails took about 2.6 s here.
 async function switches(site) {
   const ctx = await context(PHONE), page = await ctx.newPage();
+  // Where the page went and at which step, said with a failure: "Execution context was destroyed" alone (2026-12-28,
+  // pull request 1539) didn't tell a reload of the app from a step back out of it.
+  let at = "opening Hunting";
+  const went = [], t0 = Date.now();
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) went.push(`${f.url().replace(site, "/")} at ${Math.round((Date.now() - t0) / 1000)} s (${at})`); });
   try {
     await ctx.addInitScript(() => { try { if (!sessionStorage.tfSpeedSport) { sessionStorage.tfSpeedSport = 1; localStorage.setItem("tf:sport", JSON.stringify("hunt")); } } catch {} });
     const cdp = await ctx.newCDPSession(page);
@@ -355,6 +360,7 @@ async function switches(site) {
       window.tfLeaflet.on("layeradd layerremove", () => s.ev.push(performance.now()));
       new PerformanceObserver((l) => l.getEntries().forEach((e) => s.busy.push(e.startTime + e.duration))).observe({ type: "longtask" });
     });
+    at = "Hunting to MTB";
     await page.click("#sportMapBtn");
     await page.evaluate(() => { window.__sw.t0 = performance.now(); });
     await page.click("#sportMenu [data-sport=mtb]");
@@ -363,6 +369,7 @@ async function switches(site) {
     await wait(6000);
     // Every Layers switch in MTB, on and off (styles and Tilt for 3D left out; Old vs new photos has its own step, 5).
     let worst = 0, worstName = "", roads = null, areas = null;
+    at = "Layers switches";
     await page.click("#layersBtn").catch(() => {});
     await wait(600);
     const n = await page.evaluate(() => document.querySelectorAll("#layersMenu .lm-list button[aria-pressed]:not(#tilt3dBtn):not(#photoBtn)").length);
@@ -386,6 +393,7 @@ async function switches(site) {
           return { ms: Math.max(0, ...s.ev, ...s.busy) - t0 > 0 ? Math.round(Math.max(0, ...s.ev, ...s.busy) - t0) : 0, name: (el.querySelector(".lm-nm") || el).textContent.trim().slice(0, 40), open: !document.getElementById("layersMenu").hidden };
         }, i);
         if (!r) break;
+        at = `after Layers: ${r.name} ${pass ? "off" : "on"}`;
         if (process.env.SW_DEBUG) console.log(`    ${site} ${r.name} ${pass ? "off" : "on"} ${r.ms}`);
         if (r.ms > worst) { worst = r.ms; worstName = `${r.name} ${pass ? "off" : "on"}`; }
         // Forest roads and Logging areas on, each on its own (their roads file read and drawn; ~1.2-1.4 s before
@@ -397,6 +405,7 @@ async function switches(site) {
     }
     // Then Skiing from the Sport menu: the time to its first ski routes (2026-12-07: the home regions' routes were one
     // 4 MB file, data/ski.json, read whole before any route showed; now data/ski-home/ squares around the map).
+    at = "MTB to Skiing";
     await page.keyboard.press("Escape").catch(() => {});
     await wait(600);
     // The same taps as a person, made in the page: the Layers sheet left open by the loop above can cover the button.
@@ -411,6 +420,8 @@ async function switches(site) {
     await page.waitForFunction(() => window.__sw.ski > 0, null, { timeout: 20_000, polling: 100 }).catch(() => {});
     const ski = Math.round(await page.evaluate(() => window.__sw.ski)) || null;
     return { mtb, layers: worst, layer: worstName, ski, roads, areas };
+  } catch (e) {
+    throw new Error(`${String(e.message || e).split("\n")[0]} Step: ${at}. Pages: ${went.join(", ") || "none"}`);
   } finally { await ctx.close(); }
 }
 

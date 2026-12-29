@@ -120,6 +120,16 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     await goBack();
     await same("Help and Privacy");
     if (await page.evaluate((n) => !!(history.state && history.state.tfOver) || history.length > n + 1, len)) bad.push("Help and Privacy left steps behind in the browser's history");
+    // Terms read while creating an account (2026-12-28 review): ‹ Map goes back to the half-filled form, never closes it.
+    at = "Terms from Create an account";
+    if (await page.evaluate(() => !!(window.tfAccount && window.tfAccount.enabled && !window.tfAccount.user && document.querySelector(".acct-btn")))) {
+      await page.evaluate(() => { document.querySelector(".acct-btn").click(); document.getElementById("acctNew").click(); document.getElementById("acctEmail").value = "typed@example.com"; });
+      await page.click('#acctLegal a[href^="terms"]');
+      await inside.locator("a.back:visible").click();
+      await same(at);
+      const left = await page.evaluate(() => { const d = document.querySelector("dialog.acct"), was = d.open && !document.getElementById("acctLegal").hidden && document.getElementById("acctEmail").value; if (d.open) d.close(); return was; });
+      if (left !== "typed@example.com") bad.push("Terms from Create an account: ‹ Map closed the half-filled form");
+    } else bad.push("Create an account wasn't there to test");
     at = "a deleted recording";
     // A recording deleted right where it was opened: the list, then the map.
     await page.evaluate(() => window.tfOver.open("ride.html#ride/ride-over-gone"));

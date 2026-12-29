@@ -1,0 +1,1 @@
+No signal: moving past the edge of a saved area no longer swaps the map, and This spot in Skiing reads the saved terrain at once. ||| Pas de réseau : dépasser le bord d'une zone enregistrée ne change plus la carte, et Cet endroit en ski lit tout de suite le relief enregistré.

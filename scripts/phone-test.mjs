@@ -31,6 +31,7 @@ import { fetchRetry } from "./ci/fetch-retry.mjs";
 import { safeAreaCss, layoutProblems, LAYOUT_ARGS } from "./layout-check.mjs";
 import { doubleProblems, DOUBLES_ARGS } from "./doubles-check.mjs";
 import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
+import { nameProblems } from "./names-check.mjs";
 import { closureCoverProblems } from "./closures-top-check.mjs";
 import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-tilt-test.mjs";
 import { droppedRideProblems, lostRideProblems } from "./dropped-ride-test.mjs";
@@ -169,10 +170,12 @@ async function step(p, sport, name, fn, settle = 1500) {
   const pinsOver = await p.page.evaluate(pinOverlapProblems, PIN_OVERLAP_ARGS).catch((e) => /closed|navigat|destroyed/i.test(String(e)) ? [] : [`the check couldn't run: ${String(e.message || e).split("\n")[0].slice(0, 120)}`]);
   // A closure's colour covered by another area's (alex 2026-12-16, 3D at Mount Brew: a watershed's cyan over the closure).
   const covered = await p.page.evaluate(closureCoverProblems).catch((e) => /closed|navigat|destroyed/i.test(String(e)) ? [] : [`the check couldn't run: ${String(e.message || e).split("\n")[0].slice(0, 120)}`]);
+  // Buttons and pins with no name for screen readers, and small words too pale to read (check of 2026-12-28).
+  const names = await p.page.evaluate(nameProblems).catch((e) => /closed|navigat|destroyed/i.test(String(e)) ? [] : [`the check couldn't run: ${String(e.message || e).split("\n")[0].slice(0, 120)}`]);
   const shot = `${sport}-${String(results.filter((r) => r.sport === sport).length + 1).padStart(2, "0")}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80)}.png`;
   await p.page.screenshot({ path: join(OUT, shot) }).catch(() => {});
   const errs = p.errors.slice(before);
-  const problems = [note, ...errs, wide ? `page is ${wide} px wider than the ${p.desk ? "window" : "phone"} (sideways scrolling)` : "", ...layout.map((l) => "layout: " + l), ...doubles.map((d) => "twice on screen: " + d), ...pinsOver.map((d) => "pins: " + d), ...covered.map((d) => "closure covered: " + d)].filter(Boolean);
+  const problems = [note, ...errs, wide ? `page is ${wide} px wider than the ${p.desk ? "window" : "phone"} (sideways scrolling)` : "", ...layout.map((l) => "layout: " + l), ...doubles.map((d) => "twice on screen: " + d), ...pinsOver.map((d) => "pins: " + d), ...covered.map((d) => "closure covered: " + d), ...names.map((d) => "names: " + d)].filter(Boolean);
   results.push({ sport, step: name, ok: !problems.length, note: problems.join(" · "), shot });
   console.log(`${problems.length ? "✗" : "✓"} ${NAMES[sport] || sport}: ${name}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -3023,6 +3026,9 @@ async function sportRun(sport, dev) {
       if (browserBox) throw new Error("Save opened the browser's own box");
       if (!box || box.h !== "Name this route" || !box.v) throw new Error("Save didn't ask for the route's name in the app's own box: " + JSON.stringify(box));
       await page.evaluate(() => document.querySelector("dialog.mt-box [data-no]").click());
+      // (the browser says a box is closed a moment later, not in the same step: read at once, it was still there on a slow
+      // machine, 2026-12-28)
+      await page.waitForFunction(() => !document.querySelector("dialog.mt-box"), null, { timeout: 2000 }).catch(() => {});
       if (await page.evaluate(() => !!document.querySelector("dialog.mt-box") || JSON.parse(localStorage.getItem("tf:motoRoutes") || "[]").length)) throw new Error("Cancel on the name box left the box open or saved the route");
       // 2-second rule: a long file (30,000 points, about 2.5 MB) opens on Plan a route in under 2 s, timed in the page.
       const big = `<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Long file</name><trkseg>${Array.from({ length: 30000 }, (_, i) => `<trkpt lat="${(50.3 + i * 0.00012).toFixed(6)}" lon="${(-122.8 + Math.sin(i / 300) * 0.05).toFixed(6)}"><ele>500</ele><time>2026-06-01T10:00:00Z</time></trkpt>`).join("")}</trkseg></trk></gpx>`;
@@ -4101,16 +4107,18 @@ async function sportRun(sport, dev) {
         daily: { time: days, weather_code: n(15, 73), temperature_2m_max: n(15, -2), temperature_2m_min: n(15, -8), snowfall_sum: n(15, 3), precipitation_sum: n(15, 2), wind_speed_10m_max: n(15, 10), wind_gusts_10m_max: n(15, 20), wind_direction_10m_dominant: n(15, 200) },
         hourly: { time: hrs, freezing_level_height: n(hrs.length, 1200), temperature_2m: n(hrs.length, -4), precipitation: n(hrs.length, 0.1), snowfall: n(hrs.length, 0.12), wind_speed_10m: n(hrs.length, 8), wind_direction_10m: n(hrs.length, 200) } };
       await pg.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(wx) }));
+      // CI 2026-12-28 timed out here once without saying where: name the card and what was on it.
+      const stuck = (what) => async () => { throw new Error(`${what}: ${JSON.stringify(await pg.evaluate(() => [...document.querySelectorAll("dialog[open], .tdy[data-sp=ski]")].map((d) => d.className + ": " + d.textContent.replace(/\s+/g, " ").slice(0, 160))))}`); };
       try {
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
         await pg.waitForFunction(() => window.tfLifts && window.tfTodayOpen && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
         await pg.evaluate(() => window.tfLifts.open("Harmony 6 Express Chairlift"));
-        await pg.waitForFunction(() => /Vertical/.test((document.querySelector("dialog[open]") || {}).textContent || ""), null, { timeout: 15_000 });
-        const v = await pg.evaluate(() => (document.querySelector("dialog[open]").textContent.match(/Vertical.{0,40}/) || [""])[0]);
+        await pg.waitForFunction(() => /Vertical/.test((document.querySelector("dialog.lf-dlg[open]") || {}).textContent || ""), null, { timeout: 15_000 }).catch(stuck("the lift's card never showed its Vertical"));
+        const v = await pg.evaluate(() => (document.querySelector("dialog.lf-dlg[open]").textContent.match(/Vertical.{0,40}/) || [""])[0]);
         if (!/ft/.test(v) || /\d m\b/.test(v)) throw new Error(`a lift's Vertical with imperial on: "${v}"`);
         await pg.keyboard.press("Escape").catch(() => {});
         await pg.evaluate(() => window.tfTodayOpen());
-        await pg.waitForFunction(() => /High and low/.test((document.querySelector(".tdy[data-sp=ski]") || {}).textContent || ""), null, { timeout: 15_000 });
+        await pg.waitForFunction(() => /High and low/.test((document.querySelector(".tdy[data-sp=ski]") || {}).textContent || ""), null, { timeout: 15_000 }).catch(stuck("the Today card never showed High and low"));
         const t = await pg.evaluate(() => document.querySelector(".tdy[data-sp=ski]").textContent.replace(/\s+/g, " "));
         if (/\d cm\b|°C/.test(t) || !/°F/.test(t)) throw new Error(`the Skiing Today card with imperial on: "${(t.match(/.{0,30}(\d cm\b|°C).{0,10}/) || [t.slice(0, 80)])[0]}"`);
       } finally { await pg.close().catch(() => {}); await page.evaluate(() => { try { localStorage.removeItem("tf:units"); localStorage.removeItem("tf-admin"); localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {} }); }
@@ -6095,13 +6103,16 @@ async function groundSoonCheck() {
   if (!/photos\.clear\(\);[^\n]*\n\s*countAgain\(\);/.test(as) || !/groundIn\(\) \{[^\n]*styleOk\(\)/.test(as)) problems.push("Android: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
   // alex's recording 2026-12-23 (build 441): the one map had its ground in after about a second, and stayed hidden 7.7 s for
   // one last picture from a slow network. It shows once its ground covers the view, and in Winter never over summer photos.
-  if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/if covered\(by: \["wide"\]\)/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
-  if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/covered\("wide"\)/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
+  if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/if covered\(by: \["wide", "widejp"\]\)/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
+  if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/covered\("wide", "widejp"\)/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
   // alex's iPhone 2026-12-25 (build 457): first picture in at 0.7 s, the map shown at 2.8 s, waiting 2 s for nearly all of them.
   const wait = [+(ip.match(/CACurrentMediaTime\(\) - askedAt < ([\d.]+) \? 0\.9 : 0\.5/) || [])[1], +(as.match(/elapsedRealtime\(\) - askedAt < (\d+) \? 0\.9 : 0\.5/) || [])[1] / 1000];
   if (!(wait[0] <= 0.6) || !(wait[1] <= 0.6)) problems.push(`the map opening from above holds out for nearly all of its pictures for ${wait.join(" s (iPhone) and ")} s (Android): 0.6 s at most`);
   const enter = ((await readFile(join(root, "native-map.js"), "utf8")).match(/function enterUnder\(\)[\s\S]*?function b3Label/) || [""])[0];
   if (!/setTimeout\(sendGrid,\s*\d\d\)/.test(enter) || !/tfUnderAt\s*=/.test(enter) || /sendGrid\(\)/.test(enter)) problems.push("the page looks over the whole screen again before the phone's map shows, or never, or no longer says when it covers the page's own (native-map.js enterUnder)");
+  // "Tough conditions" on Android, 2026-12-28: with no signal MapLibre never says "failed", so 3D waited 15 s and stayed shut.
+  if (!/func flatIn\(\)[\s\S]{0,900}?NetworkKind\.now\(\)\["online"\] as\? Bool\) == false[\s\S]{0,300}?- cameAt >= 0\.4[^\n]*photo: true/.test(ip) || !/hasPrefix\("tf-off-ofm-"\)/.test(ip)) problems.push("iPhone: with no signal 3D waits for pictures that can't come, or shows over an empty map (TrailMapPlugin.swift flatIn)");
+  if (!/boolean flatIn\(\)[\s\S]{0,900}?!NetworkKind\.now\(activity\)\.optBoolean\("online", true\)[\s\S]{0,200}?- cameAt >= 400 && cameAt\(true,/.test(as) || !/startsWith\("tf-off-ofm-"\)/.test(as)) problems.push("Android: with no signal 3D waits for pictures that can't come, or shows over an empty map (TrailMapScreen.java flatIn)");
   // The two-finger measure's height difference (alex 2026-12-25): held fingers tremble and ask again every 0.2 s, so an answer
   // that takes longer than that must still show, not only the very last question's.
   for (const [os, f, late] of [["iPhone", await at(I, "NativeFingers.swift"), /n >= wanted/], ["Android", await at(A, "NativeFingers.java"), /"n", -1\) >= wanted/]])
@@ -6115,6 +6126,16 @@ async function groundSoonCheck() {
   far("iPhone Winter", iw, iw, /\+ \["esri", "wide"/); far("Android Winter", aw, aw, /\{ "esri", "wide"/);
   far("iPhone Satellite", ib, ib, /"id": "sat"/); far("Android Satellite", ab, ab, /"id", "sat"/);
   for (const [n, t] of [["iPhone", io], ["Android", ao]]) if (!/"base", "far", "esri"/.test(t)) problems.push(`${n}: with no signal the far-out photos are still asked for (NativeOffline)`);
+  // alex's Niseko recording, 2026-12-28: after a search from Whistler, green summer photos for 3 s and one square green for good
+  // (Canada had far-view winter photos, Japan none), and grey far ground in 3D with no signal. Every map has Japan's now.
+  const web = await readFile(join(root, "map3d.js"), "utf8").then((t) => t.replace(/\s+/g, "")), jp = JSON.stringify(JSON.parse(await readFile(join(root, "data/winter-wide-japan.json"), "utf8")));
+  if (JSON.stringify(JSON.parse((web.match(/WIDE_JP=(\[\[[\d,[\]]*\]\])/) || [0, "[]"])[1])) !== jp || !/WIDE_BOUNDS=\[-141\.1,24,146\.5,70\]/.test(web)) problems.push("website: Japan's far-view winter photos aren't on the Winter map (map3d.js WIDE_JP, data/winter-wide-japan.json)");
+  for (const [n, w, screen, off] of [["iPhone", iw, ip, io], ["Android", aw, as, await at(A, "OfflinePacks.java")]]) {
+    if (!/"esri", "wide", "widejp", "winter"/.test(w) || !/"widejp"[:,][^\n]*(?:japan|122\.8)/.test(w) || !/photos\.trailfinderapp\.ca\/trail-finder-wide\//.test(w)) problems.push(`${n}: Japan's far-view winter photos aren't on the Winter map (WinterTiles)`);
+    if ((screen.match(/"widejp"/g) || []).length < 3) problems.push(`${n}: Japan's far-view winter photos don't count as ground`);
+    if (!/inJapan\(a\)[^\n]*"wide"/.test(off) || !/part == "wide" \{|"wide"\.equals\(part\)/.test(off)) problems.push(`${n}: a Skiing area saved in Japan leaves out the far-view winter photos`);
+    if (!/"wide"[^\n]*(?:!= \.complete|!s\.isComplete\(\)\))[^\n]*continue/.test(off)) problems.push(`${n}: an area saved before the far-view winter photos stops reading as saved while they come in`);
+  }
   results.push({ sport: "app", step: "Native 3D never opens on blank ground", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: native 3D never opens on blank ground${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -6426,8 +6447,8 @@ async function usagePrivateCheck() {
   const store = new Map([["tf:useOn", "1"]]), clicks = [], noop = () => {};   // a phone that said Share
   const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   // A tiny element: tag, attributes, text, children, parent (enough for closest, dataset, title and the text of a tap).
-  const el = (tag, { id = "", cls = "", title = "", aria = "", text = "", kids = [] } = {}) => {
-    const e = { tagName: tag.toUpperCase(), nodeType: 1, id, title, dataset: {}, parentElement: null,
+  const el = (tag, { id = "", cls = "", title = "", aria = "", role = "", text = "", kids = [] } = {}) => {
+    const e = { tagName: tag.toUpperCase(), nodeType: 1, id, title, role, dataset: {}, parentElement: null,
       classList: { contains: (c) => cls.split(" ").includes(c) },
       getAttribute: (a) => (a === "aria-label" ? aria || null : null),
       childNodes: [...(text ? [{ nodeType: 3, nodeValue: text }] : []), ...kids] };
@@ -6437,7 +6458,7 @@ async function usagePrivateCheck() {
     e.querySelector = (q) => all(e).slice(1).find((x) => q.split(",").some((t) => x.tagName === t.trim().toUpperCase())) || null;
     const match = (x, q) => q.split(",").map((t) => t.trim()).some((t) => (t.startsWith("#") ? x.id === t.slice(1)
       : t.startsWith(".") ? x.classList.contains(t.slice(1)) : t === "[id]" ? !!x.id : /^\[id\^=(\w+)\]$/.test(t) ? x.id.startsWith(t.match(/=(\w+)/)[1])
-      : t.startsWith("[") ? false : x.tagName === t.toUpperCase()));
+      : t === "[role=button]" ? x.role === "button" : t.startsWith("[") ? false : x.tagName === t.toUpperCase()));
     e.closest = (q) => { for (let x = e; x; x = x.parentElement) if (match(x, q)) return x; return null; };
     return e;
   };
@@ -6446,7 +6467,11 @@ async function usagePrivateCheck() {
   const nameBtn = el("button", { text: "Sam Person" });
   const iam = el("label", { text: "You are", kids: [el("select", { aria: "Who you are in this group", kids: [el("option", { text: "Sam Person" })] })] });
   const plain = el("button", { text: "Close" });
+  const pin = el("div", { cls: "maplibregl-marker", title: "Sam's secret spot", aria: "Sam's secret spot", role: "button" });   // a 3D pin has its own name since 2026-12-28
   el("div", { id: "panel", kids: [acctBtn, plain] });
+  const flat = el("div", { cls: "leaflet-marker-icon", title: "Sam's secret spot", aria: "Sam's secret spot", role: "button" });   // and a flat map pin
+  el("div", { id: "map3d", kids: [pin] });
+  el("div", { id: "map", kids: [flat] });
   el("div", { id: "tpGroup", kids: [nameBtn] });
   el("div", { id: "skPlan", kids: [iam] });
   const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
@@ -6460,15 +6485,15 @@ async function usagePrivateCheck() {
     Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: {} } };
   w.window = w;
   vm.runInNewContext(src, w);
-  for (const b of [acctBtn, nameBtn, iam, plain]) clicks.forEach((f) => f({ target: { closest: (q) => b.closest(q) } }));
+  for (const b of [acctBtn, nameBtn, iam, plain, pin, flat]) clicks.forEach((f) => f({ target: { closest: (q) => b.closest(q) } }));
   w.tfUse("pick", `Find: ${EMAIL}`);
   w.tfUse("pick", "Find: call 604 555 1234");
   w.tfUse("pick", "Find: 50.11634, -122.95392");
   const q = JSON.parse(store.get("tf:useQueue") || "[]"), sent = q.map((e) => e.w || "").join(" | ");
   const problems = [];
-  for (const [what, re] of [["an email", /@example|someone/], ["a person's name", /Sam|Person/], ["a phone number", /604|555|1234/], ["a map point", /50\.11|122\.95/]])
+  for (const [what, re] of [["an email", /@example|someone/], ["a person's name", /Sam|Person|secret/], ["a phone number", /604|555|1234/], ["a map point", /50\.11|122\.95/]])
     if (re.test(sent)) problems.push(`usage holds ${what}: ${sent.slice(0, 200)}`);
-  for (const want of ["Account (in #panel)", "Close (in #panel)", "item (in #tpGroup)"]) if (!q.some((e) => e.w === want)) problems.push(`tap "${want}" missing: ${sent.slice(0, 200)}`);
+  for (const want of ["Account (in #panel)", "Close (in #panel)", "item (in #tpGroup)", "Map marker (in #map3d)", "Map marker (in #map)"]) if (!q.some((e) => e.w === want)) problems.push(`tap "${want}" missing: ${sent.slice(0, 200)}`);
   results.push({ sport: "app", step: "Usage holds nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: usage holds nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -6549,6 +6574,169 @@ async function nisekoNoSignalCheck() {
   } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
   finally { await p.ctx.close().catch(() => {}); }
   const step = "Niseko with no signal: webcam card, winter ground around the photos, closed village lanes, pins while zooming";
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
+// Past the edge of the saved square with no signal (alex 2026-12-28, Niseko in airplane mode, "really slow"): only the
+// centre of the screen was checked, so a small move swapped Winter for the saved Map and back, closing the phone's own map
+// each time: black, then empty, then half drawn for 12 s. And This spot stayed on "Reading the terrain…".
+async function nisekoEdgeCheck() {
+  const problems = [], p = await phone(PHONE), { page } = p;
+  try {
+    await p.ctx.addInitScript(() => { try {
+      window.__off = false;
+      Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => !window.__off });
+      localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "Niseko", sport: "ski", box: [42.80, 140.60, 42.92, 140.80], sources: [], bytes: 1e6, at: Date.now(), d3: true }]));
+      localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+      localStorage.setItem("tf:view3d", "false");
+    } catch {} });
+    // Heights that never answer: a saved copy must not wait for them.
+    let hang = false;
+    await page.route(/elevation-tiles-prod\/terrarium/, (r) => (hang ? undefined : r.abort()));
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfLeaflet && window.tfOfflineStyleOk && window.tfSkiSpot && window.tfFiles && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
+    await page.waitForFunction(() => document.getElementById("basemap").value === "winter", null, { timeout: 15_000 });
+    // The flat map, as under the phone's own. Skiing opens its 3D map by itself on a first open: once that's in it is closed
+    // (coming in half way, it took the map back to its own view: the run in WebKit, 2026-12-28).
+    await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {});
+    if (await page.evaluate(() => !!document.querySelector(".is3d"))) {
+      await page.evaluate(() => document.getElementById("btn3d").click());
+      await page.waitForFunction(() => !document.querySelector(".is3d"), null, { timeout: 15_000 });
+    }
+    await page.waitForFunction(() => document.getElementById("basemap").value === "winter", null, { timeout: 15_000 });
+    const view = async (ll, z = 12) => { await page.evaluate(([c, zz]) => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [c[1], c[0]], zoom: zz - 1, pitch: 0, bearing: 0 }); else window.tfLeaflet.setView(c, zz, { animate: false }); }, [ll, z]); await page.waitForTimeout(900); };
+    const now = () => page.evaluate(() => ({ base: document.getElementById("basemap").value, swaps: window.__swaps, note: !document.querySelector(".off-here-note").hidden }));
+    await view([42.86, 140.70]);
+    await page.evaluate(() => { window.__swaps = 0; addEventListener("tf:basemap", () => window.__swaps++); window.__off = true; dispatchEvent(new Event("offline")); });
+    await page.waitForTimeout(600);
+    // The centre 1 km past the south edge, in, and out again: the square fills most of the screen.
+    for (const ll of [[42.79, 140.70], [42.83, 140.70], [42.79, 140.70]]) await view(ll);
+    let r = await now();
+    if (r.base !== "winter" || r.swaps) problems.push(`just past the edge of the saved square the map shows "${r.base}" after ${r.swaps} change${r.swaps === 1 ? "" : "s"} of map`);
+    if (r.note) problems.push("the map says this spot isn't saved with the saved square across the screen");
+    // On the phone's own map Winter stays wherever it's moved, and when the signal goes with nothing saved in view.
+    await page.evaluate(() => { document.documentElement.classList.add("tf-under"); });
+    await view([43.40, 141.30], 12);
+    await page.evaluate(() => dispatchEvent(new Event("offline")));
+    await page.waitForTimeout(600);
+    r = await now();
+    if (r.base !== "winter" || r.swaps) problems.push(`the phone's own map is left for "${r.base}" away from the saved square`);
+    if (!r.note) problems.push("nothing says the spot isn't saved, far from the saved square");
+    // Satellite (Hiking, Fishing, Hunting) the same: the phone's own map draws the saved ground itself.
+    const sat = await page.evaluate(async () => {
+      window.__off = false; dispatchEvent(new Event("online")); await window.tfSetBasemap("sat", false);
+      window.__off = true; dispatchEvent(new Event("offline")); await new Promise((ok) => setTimeout(ok, 600));
+      const v = document.getElementById("basemap").value;
+      window.__off = false; dispatchEvent(new Event("online")); await window.tfSetBasemap("winter", false); window.__off = true;
+      return v;
+    });
+    if (sat !== "sat") problems.push(`the phone's own map on Satellite is left for "${sat}" when the signal goes`);
+    // Closed since (3D off): the page's flat map has no saved Satellite photos, so the saved Map shows. And only a corner of
+    // the saved square on screen is not enough for Winter on the page's own map.
+    const after = await page.evaluate(async () => {
+      const set = async (k) => { window.__off = false; dispatchEvent(new Event("online")); await window.tfSetBasemap(k, false); window.__off = true; dispatchEvent(new Event("offline")); await new Promise((ok) => setTimeout(ok, 300)); };
+      const go = async (c) => { window.tfLeaflet.setView(c, 12, { animate: false }); await new Promise((ok) => setTimeout(ok, 700)); return document.getElementById("basemap").value; };
+      const up = (on) => document.documentElement.classList.toggle("tf-under", on);
+      await set("sat"); up(false);
+      const sat = await go([43.41, 141.30]);
+      up(true); await set("winter"); up(false);
+      return [sat, await go([42.695, 140.55])];
+    });
+    if (after.join() !== "vector,vector") problems.push(`with the phone's own map closed and little or nothing saved in view, Satellite and Winter show "${after.join('" and "')}", not the saved map`);
+    // An area of another sport under the centre doesn't bring the swap back (second look 2026-12-28), and the phone's own map
+    // is left for the saved Map when the phone has no copy of the area yet.
+    const more = await page.evaluate(async () => {
+      const KEY = "tf-offline-areas", was = localStorage.getItem(KEY), sel = document.getElementById("basemap"), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      const set = async (c) => { window.__off = false; dispatchEvent(new Event("online")); await window.tfSetBasemap("winter", false); const gl = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (gl) gl.jumpTo({ center: [c[1], c[0]], zoom: 11, pitch: 0, bearing: 0 }); else window.tfLeaflet.setView(c, 12, { animate: false }); await wait(700); window.__off = true; dispatchEvent(new Event("offline")); await wait(1200); return sel.value; };
+      localStorage.setItem(KEY, JSON.stringify([...JSON.parse(was), { id: "t2", name: "Rides", sport: "mtb", box: [42.70, 140.50, 42.95, 140.90], sources: [], bytes: 1e6, at: Date.now() }]));
+      const two = await set([42.79, 140.70]);
+      localStorage.setItem(KEY, was);
+      document.documentElement.classList.add("tf-under"); window.tfOfflinePhoneHas = () => false;
+      const none = await set([43.40, 141.30]);
+      document.documentElement.classList.remove("tf-under"); delete window.tfOfflinePhoneHas;
+      return [two, none];
+    });
+    if (more[0] !== "winter") problems.push(`past the edge of the saved Skiing square, inside an area saved in another sport, the map shows "${more[0]}"`);
+    if (more[1] !== "vector") problems.push(`with no copy on the phone yet, its own map stays on "${more[1]}", not the saved map`);
+    // This spot: from the saved heights, and where none are saved it says so. 0.3 s and 1 to 1.5 s here (without the fix it
+    // never comes); 4 s leaves room for the check's slower machine.
+    hang = true;
+    await page.evaluate(async () => {
+      const cv = document.createElement("canvas"); cv.width = cv.height = 256;
+      const c = cv.getContext("2d"); for (let x = 0; x < 256; x++) { c.fillStyle = `rgb(131,${x},0)`; c.fillRect(x, 0, 1, 256); }
+      const b = await new Promise((ok) => cv.toBlob(ok, "image/png")), saved = new Set(), n = 4096, tx = Math.floor(((140.70 + 180) / 360) * n), s = Math.sin((42.86 * Math.PI) / 180), ty = Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n);
+      for (let x = tx - 1; x <= tx + 1; x++) for (let y = ty - 1; y <= ty + 1; y++) saved.add(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/${x}/${y}.png`);
+      // (a stand-in for the saved files: WebKit's private window, as this test runs in, can't keep pictures in its database)
+      const F = window.tfFiles.offline, was = { match: F.match, has: F.has };
+      F.match = async (u, full) => (saved.has(String(u)) ? new Response(b, { headers: { "content-type": "image/png" } }) : was.match(u, full));
+      F.has = async (u) => saved.has(String(u)) || was.has(u);
+    });
+    for (const [ll, want, what] of [[[42.86, 140.70], /slope/, "in the saved square"], [[43.40, 141.30], /Couldn't read the terrain/, "away from it"]]) {
+      await page.evaluate((c) => window.tfSkiSpot(c[0], c[1]), ll);
+      const ok = await page.waitForFunction((w) => { const e = document.getElementById("skSpotGround"); return e && new RegExp(w).test(e.textContent); }, want.source, { timeout: 4000 }).then(() => true, () => false);
+      if (!ok) problems.push(`This spot ${what} with no signal still says "${await page.evaluate(() => (document.getElementById("skSpotGround") || {}).textContent || "")}" after 4 s`);
+    }
+    // A signal that hangs while the phone says it's connected (one bar, Wi-Fi with no internet): the saved heights too.
+    await page.evaluate(() => { window.__off = false; });
+    await page.evaluate(() => window.tfSkiSpot(42.862, 140.702));
+    const weak = await page.waitForFunction(() => { const e = document.getElementById("skSpotGround"); return e && /slope/.test(e.textContent); }, null, { timeout: 4000 }).then(() => true, () => false);
+    if (!weak) problems.push("This spot in the saved square still waits after 4 s when the signal hangs");
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await p.ctx.close().catch(() => {}); }
+  const step = "Niseko with no signal: past the edge of the saved square the map stays, and This spot reads the saved heights";
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
+// The ground far off in 3D was plain grey with no signal (alex 2026-12-28, Niseko in airplane mode): an area saved in Skiing
+// with "3D map too" keeps the far-view winter photos around it. One saved before gets them by itself, once, and with no
+// signal each still answers from the phone; Delete knows them.
+async function offlineFarCheck() {
+  const problems = [], p = await phone(PHONE), { page } = p;
+  try {
+    await page.route(/\/trail-finder-wide\//, (r) => {
+      if (/wide\.json/.test(r.request().url())) return r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: "[[20,43]]" });
+      return r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "image/webp", body: Buffer.alloc(700, 1) });
+    });
+    await p.ctx.addInitScript(() => { try {
+      const a = (id, name, sport, box, more) => ({ id, name, sport, box, sources: [], bytes: 1e6, at: Date.now(), ring: 1, more: 1, ...more });
+      localStorage.setItem("tf-offline-areas", JSON.stringify([a("t1", "Niseko", "ski", [42.80, 140.60, 42.92, 140.80], { d3: true }), a("t2", "Flat", "ski", [43.10, 141.00, 43.20, 141.10], {}), a("t3", "Rides", "mtb", [42.80, 140.60, 42.92, 140.80], { d3: true })]));
+      localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+    } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfOffline && window.tfOffline.farTopUp && window.tfHasWide && window.tfFiles && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
+    const got = await page.evaluate(async () => {
+      // (a stand-in for the saved files: WebKit's private window can't keep pictures in its database)
+      const F = window.tfFiles.offline, kept = window.__kept = new Set(), was = F.match;
+      let puts = 0;
+      F.put = async (u) => { puts++; kept.add(String(u)); };
+      F.match = async (u, full) => (kept.has(String(u)) ? new Response("x") : was.call(F, u, full));
+      F.delete = async (u) => { kept.delete(String(u)); };
+      await Promise.all([window.tfOffline.farTopUp(), window.tfOffline.farTopUp()]);   // the signal back while it runs
+      const n = kept.size; await window.tfOffline.farTopUp();
+      const areas = JSON.parse(localStorage.getItem("tf-offline-areas")), urls = await window.tfOffline.urlsOf(areas[0]);
+      const Z = (z) => [...kept].filter((u) => u.includes("photos.trailfinderapp.ca/trail-finder-wide/" + z + "/")).length;
+      const x = (lon) => Math.floor(((lon + 180) / 360) * 1024), y = (lat) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 1024);
+      const has = (lat, lon) => kept.has(`https://photos.trailfinderapp.ca/trail-finder-wide/10/${x(lon)}/${y(lat)}.webp`);
+      // An area deleted while its photos come: none of them stay behind.
+      const KEY = "tf-offline-areas", twice = puts, far = areas.map((a) => a.far || 0), all = [...kept], before = localStorage.getItem(KEY);
+      kept.clear(); delete areas[0].far; localStorage.setItem(KEY, JSON.stringify(areas));
+      const put = F.put; let seen = 0;
+      F.put = async (u) => { await put(u); if (++seen === 5) localStorage.setItem(KEY, JSON.stringify(areas.slice(1))); };
+      await window.tfOffline.farTopUp();
+      const left = kept.size; F.put = put; localStorage.setItem(KEY, before); kept.clear(); all.forEach((u) => kept.add(u));
+      return { n, twice, left, seen, far, bytes: areas[0].bytes, z3: Z(3), z10: Z(10), list: [...kept].some((u) => /wide\.json$/.test(u)),
+        around: has(42.86, 140.70) && has(43.30, 140.70) && has(42.86, 141.40), away: has(43.90, 142.90), del: [...kept].filter((u) => !/wide\.json$/.test(u) && !urls.includes(u)).length };
+    });
+    if (!got.z3 || !got.z10 || !got.around || !got.list) problems.push(`the area's far-view winter photos weren't kept: ${JSON.stringify(got)}`);
+    if (got.away || got.n > 160) problems.push(`more far-view photos than the area and its horizon need: ${got.n}`);
+    if (got.twice !== got.n) problems.push(`${got.twice} photos were downloaded for ${got.n}`);
+    if (got.far.join() !== "1,0,0") problems.push(`marked as kept on ${got.far.join()}, not only on the Skiing area with 3D`);
+    if (!(got.bytes > 1e6)) problems.push("the area's size in the list doesn't count them");
+    if (got.seen < 5 || got.left) problems.push(`an area deleted while its photos came left ${got.left} of them on the phone (${got.seen} came)`);
+    if (got.del) problems.push(`Delete would leave ${got.del} of them on the phone`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }
+  finally { await p.ctx.close().catch(() => {}); }
+  const step = "Offline maps: a Skiing area keeps the far-view winter photos around it";
   results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -10054,6 +10242,8 @@ await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A rid
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await offlineWinterCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nisekoNoSignalCheck().catch((e) => results.push({ sport: "ski", step: "No signal: Skiing shows Winter over a saved Skiing area", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await offlineFarCheck().catch((e) => results.push({ sport: "ski", step: "Offline maps: a Skiing area keeps the far-view winter photos around it", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await nisekoEdgeCheck().catch((e) => results.push({ sport: "ski", step: "Niseko with no signal: past the edge of the saved square", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -12221,6 +12411,9 @@ for (const dev of DEVICES) {
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 6", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // A new person's first look (alex 2026-12-28): scripts/first-look/check.mjs.
+    await import("./first-look/check.mjs").then((m) => m.firstLookCheck({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "cards", step: "First look", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // The Plan button on the map (alex 2026-12-25, a friend couldn't find how to draw a ski route): scripts/plan-button/check.mjs.
     await import("./plan-button/check.mjs").then((m) => m.planButtonCheck({ phone, step, SITE, wait, SPORTS, DESK, PART }))
       .catch((e) => results.push({ sport: "planbutton", step: "Plan on the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -12267,4 +12460,6 @@ const md = [PART === "computer" ? `## 🖥 Computer test (${engine}, 1440×900)`
   `Screenshots of every step: the **${PART === "computer" ? "computer" : "phone"}-test-screenshots** download at the bottom of this run's page.`].join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md + "\n");
 console.log(`\n${bad.length ? `${bad.length} problem(s)` : "All passed"} in ${results.length} steps.`);
+// Each by name: a check that stops before its first step printed nothing above, only counted (PR 1540, 2026-12-28).
+for (const r of bad) console.log(`  ✗ ${NAMES[r.sport] || r.sport}: ${r.step}: ${r.note}`);
 process.exit(bad.length ? 1 : 0);
