@@ -146,7 +146,7 @@ final class RealIPhoneTests: XCTestCase {
             r["moves"] = num(js("window.__tf.moves"))
             r["memMB"] = footprintMB()
             r["freeMB"] = Double(os_proc_available_memory()) / 1048576
-            horizon(map, name, at: sharp ? "lat:49.683,lon:-123.145" : happo ? "lat:36.6975,lon:137.829" : "lat:50.0944,lon:-122.9055")
+            horizon(map, name, at: sharp && name != "ski" ? "lat:49.683,lon:-123.145" : happo ? "lat:36.6975,lon:137.829" : "lat:50.0944,lon:-122.9055")
         } else {
             r["turning"] = "the native map's view wasn't found"
         } } }
@@ -314,7 +314,8 @@ final class RealIPhoneTests: XCTestCase {
             }
             let was = keys.map { map.value(forKey: $0) }
             defer { for (k, v) in zip(keys, was) { map.setValue(v, forKey: k) } }
-            for (name, shift, radius, scale) in [("today", 0.0, 3.0, 1.5), ("radius 8", 0, 8, 1.5), ("half a zoom", 0.5, 5, 1.5), ("one zoom", 1, 8, 1.5), ("one zoom, far coarser", 1, 5, 2.2), ("today again", 0, 3, 1.5)] {
+            // First run (2026-12-29, Fishing): radius 8 alone made the near ground sharp; a shift above 0 made it softer.
+            for (name, shift, radius, scale) in [("today", 0.0, 3.0, 1.5), ("radius 8", 0, 8, 1.5), ("radius 12", 0, 12, 1.5), ("radius 8, half a zoom", -0.5, 8, 1.5), ("today again", 0, 3, 1.5)] {
                 for (k, v) in zip(keys, [shift, radius, scale]) { map.setValue(v, forKey: k) }
                 for pitch in [60.0, 75.0] {
                     slide("zoomLevel", to: 13.6, 0.5, {}); tilt(pitch)
