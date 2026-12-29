@@ -476,6 +476,21 @@ async function restart() {
     process.exit(steps.some((s) => !s.ok) ? 1 : 0);
   }
 
+  // A simulator that has just started can't draw yet: on 12-29 its own screenshot gave nothing in 30 s in the first
+  // step, then the page's map got no graphics ("Program failed to link: null", "sport is null" in MTB). The steps start
+  // once two screenshots in a row come back within 10 s (3 minutes at most, then they run anyway and say so).
+  if (ios) {
+    const t0 = Date.now(), f = join(OUT, "warm-up.png");
+    let good = 0;
+    while (good < 2 && Date.now() - t0 < 180000) {
+      tryp(`rm -f "${f}"; xcrun simctl io booted screenshot "${f}"`, 10000);
+      let size = 0; try { size = readFileSync(f).length; } catch {}
+      if (size > 10000) good++; else { good = 0; await sleep(3000); }
+    }
+    tryp(`rm -f "${f}"`);
+    console.log(good < 2 ? "  (the simulator still can't take a picture of its screen after 3 minutes)" : `  (the simulator draws, ${Math.round((Date.now() - t0) / 1000)} s)`);
+  }
+
   // Turned sideways: stays upright.
   cond = "Turned sideways";
   await step("the app stays upright", async () => {
