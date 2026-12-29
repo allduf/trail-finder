@@ -47,13 +47,13 @@ export function keptOut(p) {
 export function checks(p) {
   const by = Object.fromEntries(p.runs.map((r) => [r.name, r]));
   const held = p.runs.find((r) => r.conclusion === "action_required");
-  if (held) return held.attempt > 3 ? { state: "stuck", name: held.name } : { state: "held" };
+  if (held) return held.attempt > 3 || p.turnMin > START_MIN ? { state: "stuck", name: held.name } : { state: "held" };
   const bad = p.runs.find((r) => r.status === "completed" && BAD.includes(r.conclusion));
   if (bad) return { state: "failed", name: bad.name };
   const need = ["Phone test", ...(p.files.some((f) => NATIVE.test(f)) ? NATIVE_CHECKS : [])];
   const watch = new Set([...need, ...APP_CHECKS.filter((n) => by[n])]);
   // cancelled: stopped by a newer push, by hand, or by its time limit. Once more, then it counts as failed.
-  for (const name of watch) if (by[name]?.conclusion === "cancelled") return { state: by[name].attempt > 1 ? "failed" : "cancelled", name };
+  for (const name of watch) if (by[name]?.conclusion === "cancelled") return { state: by[name].attempt > 1 || p.turnMin > START_MIN ? "failed" : "cancelled", name };
   for (const name of need) if (!by[name]) return { state: p.turnMin > START_MIN ? "stuck" : "missing", name };
   for (const name of watch) if (by[name]?.status !== "completed") return { state: "running", name };
   return { state: "green" };
@@ -132,6 +132,7 @@ function selfTest() {
   ok("a review of some other commit", [pr(1, { commits: [commit("ddddddd1")] })], null, null, { 1: /not in this/ });
   ok("cancelled twice: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "cancelled", 2)] }), pr(2)], 2, "merge", { 1: /Phone test/ });
   ok("held again and again: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "action_required", 4)] }), pr(2)], 2, "merge", { 1: /By hand/ });
+  ok("held and can't be started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [run("Phone test", "action_required")] }), pr(2)], 2, "merge", { 1: /By hand/ });
   ok("never started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [] }), pr(2)], 2, "merge", { 1: /By hand/ });
   ok("a long run keeps its turn", [pr(1, { turn: true, turnMin: 90, runs: [run("Phone test")] }), pr(2)], 1, "wait");
   ok("native.js waits for the app checks that run on it", [pr(1, { files: ["native.js"], runs: [run("Phone test", "success"), run("Low power 3D")] })], 1, "wait");
@@ -165,8 +166,9 @@ async function main(dry) {
     return [...newest.values()].map((r) => ({ id: r.id, name: r.name, status: r.status, conclusion: r.conclusion, attempt: r.run_attempt }));
   };
 
-  // Main taken in without anyone writing code: by GitHub itself (this line, "Update branch") or by "Fix PR conflicts".
-  const takenIn = (c) => c.parents.length === 2 && ["web-flow", "github-actions[bot]"].includes(c.committer?.login);
+  // Main taken in by a workflow (this line, "Fix PR conflicts"), so nobody wrote code in it. A merge made by anyone else,
+  // on GitHub's page too, may hold a conflict solved by hand: that one gets a look.
+  const takenIn = (c) => c.parents.length === 2 && c.author?.login === "github-actions[bot]" && api(`/compare/main...${c.parents[1].sha}`).ahead_by === 0;
 
   const on = (api("/branches/main").protection?.required_status_checks?.contexts || []).includes(CONTEXT);
   if (!on && !dry) console.log(`"${CONTEXT}" is not a required check on main: the line is off, this only prints.`);
@@ -225,6 +227,7 @@ async function main(dry) {
   if (d.act === "rerun") start(p.runs, "cancelled");
   if (d.act !== "update") return;
 
+  if (p.status?.state === "success") setStatus(p, "pending", d.states.get(p.number).text);   // green, but not on the newest main
   try { api(`/pulls/${p.number}/update-branch`, "PUT", { expected_head_sha: p.sha }); }
   catch (e) {
     console.log(`::warning::#${p.number}: main not taken in: ${why(e)}`);
