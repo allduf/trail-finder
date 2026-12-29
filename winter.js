@@ -3862,7 +3862,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const noH = !info && !!planNoH && planNoH === planLineKey();   // B12c: said, with a way to try again, instead of working for good
     // A way kept on the phone, opened with no signal: its own steps still give its length, climb and descent.
     const kept = noH && safePath(), st = kept ? (kept.legs || []).flatMap((l) => l.steps || []) : [], add = (k) => st.reduce((t, x) => t + (x[k] || 0), 0);
-    const legSum = st.length ? `<p><b>${uKm(add("m") / 1000)}</b> · ↑ ${fmtM(add("up"))} · ↓ ${fmtM(add("down"))}</p>` : "";
+    const legSum = st.length ? `<p><b>${uKm(add("m") / 1000)}</b> · ↑ ${fmtM(add("up"))} · ↓ ${fmtM(add("down"))}</p>`
+      : noH ? `<p><b>${uKm(planLine().reduce((t, q, i, l) => t + (i ? map.distance(l[i - 1], q) : 0), 0) / 1000)}</b></p>` : "";   // (its length needs no heights: the details card leaves it to this one)
     const sum = n < 2 || (noH && plan.safe && plan.fail === "net") ? "" : noH ? `${legSum}<p>Couldn't get the heights here. Check your connection. <button type="button" class="sk-lowlink" id="skPlanRetryH">Try again</button></p>` : !info ? `<p>Working out heights and slopes…</p>`
       : `<p><b>${uKm(info.total / 1000)}</b> · ↑ ${fmtM(info.up)} · ↓ ${fmtM(info.down)} · top ${fmtM(info.max)}</p>
         <p>Steepest ${Math.round(info.maxSlope)}° · ${info.km30 >= 0.05 ? `<b>${uKm(info.km30)} on 30°+ slopes</b>` : info.maxSlope >= 30 ? "only short bits on 30°+ slopes" : "no 30°+ slopes under it on the terrain map"}</p>`;

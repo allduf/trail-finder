@@ -3832,6 +3832,9 @@ async function sportRun(sport, dev) {
         if (await page.evaluate(() => document.getElementById("skSafeBtn").getAttribute("aria-pressed") === "true")) { await page.evaluate(() => document.getElementById("skSafeBtn").click()); await page.waitForFunction(() => document.getElementById("skSafeBtn") && document.getElementById("skSafeBtn").getAttribute("aria-pressed") === "false", null, { timeout: 8000 }); }
         await page.waitForFunction(() => /Couldn't get the heights here/.test(document.getElementById("skPlan").textContent) && !!document.getElementById("skPlanRetryH"), null, { timeout: 15000 })
           .catch(async () => { throw new Error(`with no terrain the tour card never said so: "${await page.evaluate(() => document.getElementById("skPlan").textContent.replace(/\s+/g, " ").slice(0, 160))}"`); });
+        // Its length needs no heights, and the details card leaves it to this one (code review 2026-12-29).
+        const len = await page.evaluate(() => document.getElementById("skPlan").textContent.replace(/\s+/g, " "));
+        if (!/[\d.]+ (m|km|ft|mi)\s*Couldn't get the heights here/.test(len)) throw new Error(`with no heights the tour's length shows nowhere: "${len.slice(0, 160)}"`);
         await page.evaluate(() => document.getElementById("skSafeBtn").click());
         await page.waitForFunction(() => { const c = document.getElementById("skPlan"); return !c.querySelector(".sk-safe-wait") && !!c.querySelector(".sk-safe p, .sk-safe .sk-warn"); }, null, { timeout: 30000 });
         const t = await page.evaluate(() => document.getElementById("skPlan").textContent.replace(/\s+/g, " "));
