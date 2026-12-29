@@ -69,6 +69,14 @@
     soil: '<path d="M3 9c3-2 6-2 9 0s6 2 9 0M3 14c3-2 6-2 9 0s6 2 9 0M3 19c3-2 6-2 9 0s6 2 9 0"/>',
     hut: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-5h4v5"/>',
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.5-9 5.5 5.5 0 0 1 10.5 1.5A3.75 3.75 0 0 1 17 18z"/>',
+    // Visibility at a height (Skiing's This spot, alex 2026-12-28 "Can we have a visual reference?" and "consider the cloud
+    // elevation too"): the same peak with the clouds where they are: on it, around its top, above it, below it, or none.
+    // One colour: green to red would read as an avalanche rating.
+    visin: '<path d="M5.4 13.7 9.5 6.5l4.1 7.2" opacity=".35"/><path d="M3 9.8h16M5.5 13.4h16M2 17h13M18 17h3.5M4.5 20.5h15"/>',
+    vispart: '<path d="M1.5 20.5 5 14.4h13.3l4.2 6.1z" fill="currentColor"/><path d="M7.2 9.9 9.5 6l2.3 3.9" opacity=".35"/><path d="M3 10.4h12M18 10.4h3"/>',
+    visover: '<path d="M2.5 20.8 9.5 10.6l3.7 5.3 2-2.5 6.3 7.4z" fill="currentColor"/><path d="M2 3h9M14 3h7.5M4.5 6.4h15"/>',
+    visbelow: '<path d="M4.6 12.6 9.5 4l3.4 5.6 1.6-2.3 3.9 5.3z" fill="currentColor"/><path d="M2 16.6h13M18 16.6h3.5M4.5 20.4h15"/>',
+    visclear: '<path d="M1.5 20.5 9.5 6.5l4.2 7 2-3.2 6.8 10.2z" fill="currentColor"/>',
     fog: '<path d="M7 12a4.5 4.5 0 0 1 10-2.5A3.5 3.5 0 0 1 18 12"/><path d="M3 15h18M5 18.5h14M7 22h10"/>',
     snowcloud: '<path d="M7 14a4.5 4.5 0 0 1-.5-9 5.5 5.5 0 0 1 10.5 1.5A3.75 3.75 0 0 1 17 14z"/><path d="M8 18v.5M12 17v.5M16 18v.5M10 21v.5M14 21v.5"/>',
     town: '<path d="M2.5 21V11l5-4 5 4v10M12.5 21v-7l4.5-3.5 4.5 3.5v7M2 21h20M6 21v-4h3v4"/>',

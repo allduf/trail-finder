@@ -479,6 +479,104 @@ async function sportRun(sport, dev) {
       const one = await page.evaluate(() => /Weather model from/.test(document.getElementById("skSpot").innerText));
       if (one) throw new Error(`the weather credit still says "Weather model from" (one model) next to the models' list`);
     }, 500);
+    // alex 2026-12-28 (screenshot of This spot at 2,157 m): "CAN we add the visibility", rain of 6, 2 and 3 mm on days that
+    // never got over -6 C (the hours' middle values added up to less than the day's, and the gap showed as rain), and a grey
+    // 2 on a grey box. Here: -8 C, hours adding up to 12 mm of a 20 mm day, cloud at the spot on some days.
+    await page.unroute(WX);
+    await page.route(WX, (r) => {
+      const f = wxFix(), u = new URL(r.request().url()), hd = { "access-control-allow-origin": "*" };
+      f.timezone = "America/Los_Angeles";   // same clock as Vancouver, outside the site's own blend of models (wxcheck.js BLEND_ZONES), whose real amounts would come in
+      const send = (j) => r.fulfill({ contentType: "application/json", headers: hd, body: JSON.stringify(j) });
+      if (!/cloud_cover_/.test(u.search)) {
+        f.daily.precipitation_sum.fill(20); f.daily.snowfall_sum.fill(1.6); f.daily.temperature_2m_max.fill(-6);
+        // Every day's own icon is rain (63); the day after tomorrow and the day before yesterday have 0.3 mm in all: a dash for Snow and Rain, so a plain cloud.
+        f.daily.weather_code.fill(63);
+        f.hourly.precipitation.fill(0.5); f.hourly.temperature_2m.fill(-8); f.hourly.freezing_level_height.fill(800);
+        const t0 = f.daily.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: f.timezone }));
+        for (const d of [t0 + 2, t0 - 2]) { f.daily.precipitation_sum[d] = 0.3; for (let i = 0; i < 24; i++) f.hourly.precipitation[d * 24 + i] = 0.0125; }
+        return send(f);
+      }
+      // Today in the cloud all day, tomorrow clear with the clouds 500 m below, then 3 of 8 hours in it, a day with no values, clear at the spot under a grey sky (flat light). One model of three is off.
+      const at = f.hourly.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: f.timezone }) + "T00:00"), time = f.hourly.time.slice(at, at + 24 * 5), hourly = { time };
+      const cov = time.map((t, i) => [90, 5, +t.slice(11, 13) < 11 ? 90 : 5, null, 5][Math.floor(i / 24)]);
+      for (const k of u.searchParams.get("hourly").split(",")) for (const m of u.searchParams.get("models").split(",")) hourly[`${k}_${m}`] = k === "precipitation" ? time.map(() => 0) : /_(600|500)hPa/.test(k) ? time.map((t, i) => (i >= 96 ? 100 : 0)) : /_850hPa/.test(k) ? time.map((t, i) => (Math.floor(i / 24) === 1 ? 100 : Math.floor(i / 24) ? 0 : 90)) : m.startsWith("gfs") ? cov.map((v) => (v == null ? null : 100 - v)) : cov;
+      return send({ ...f, daily: undefined, hourly });
+    });
+    // The same flat ground with a valley at 1,000 m in one corner of each height picture, so clouds can be below the spot.
+    const valley = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d"); x.fillStyle = "rgb(135,158,0)"; x.fillRect(0, 0, 256, 256); x.fillStyle = "rgb(131,232,0)"; x.fillRect(0, 0, 20, 20); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+    await page.unroute(DEMT);
+    await page.route(DEMT, (r) => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: valley }));
+    await step(p, sport, "This spot card: visibility, no rain in the cold, readable snow numbers", async () => {
+      await page.evaluate(() => window.tfSkiSpot && window.tfSkiSpot(50.36, -122.46));
+      await page.waitForFunction(() => { const c = [...document.querySelectorAll("#skSpot [data-vis]")]; return c.length && c.every((x) => x.textContent !== "…"); }, null, { timeout: 20000 });
+      const st = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll("#skSpot table.sk-days")].map((t) => Object.fromEntries([...t.rows].slice(1).map((r) => [r.cells[0].textContent, [...r.cells].slice(1).map((c) => c.textContent)])));
+        // Contrast as seen: every background from the page down to the box painted one over the other, then the text's colour.
+        const x = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+        const lum = () => { const v = [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map((q) => { q /= 255; return q <= 0.03928 ? q / 12.92 : ((q + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+        const paint = (c) => { x.fillStyle = c; x.fillRect(0, 0, 1, 1); };
+        const low = [...document.querySelectorAll("#skSpot .sk-snowlbl + .sk-stats3 b, #skSpot .sk-snowlbl + .sk-stats3 span, #skSpot .sk-dsnow")].map((e) => {
+          const up = []; for (let n = e; n; n = n.parentElement) up.unshift(getComputedStyle(n).backgroundColor);
+          paint("#fff"); up.forEach(paint); const back = lum(); paint(getComputedStyle(e).color); const ink = lum();
+          return (Math.max(back, ink) + 0.05) / (Math.min(back, ink) + 0.05);
+        });
+        const pic = (c) => { const d = document.createElement("span"); d.innerHTML = window.tfLine(c, 16); return d.innerHTML; }, names = { "❄️": pic("❄️"), "🌨️": pic("🌨️"), "🌧️": pic("🌧️"), "☁️": pic("☁️") };
+        const icons = [...document.querySelectorAll("#skSpot table.sk-days")].map((t) => [...t.rows[0].cells].slice(1).map((c) => { const h = (c.querySelector(".sk-wic") || {}).innerHTML; return ({ "❄️": "snow", "🌨️": "snow", "🌧️": "rain", "☁️": "cloud" })[Object.keys(names).find((k) => names[k] === h)] || "?"; }).join(" "));
+        const fill = [...document.querySelectorAll("#skSpot table.sk-days")].map((t) => t.rows[0].getBoundingClientRect().width / t.parentElement.clientWidth);
+        // The day letters under a snow station's bars share the class name and stay spread out under them.
+        const lt = document.createElement("div"); lt.className = "sk-days"; lt.innerHTML = "<span>M</span><span>T</span><span>now</span>"; document.getElementById("skSpot").append(lt);
+        const letters = lt.lastChild.getBoundingClientRect().left / lt.getBoundingClientRect().right > 0.5; lt.remove();
+        const visPics = document.querySelectorAll("#skSpot .sk-dvis svg").length, keyPics = document.querySelectorAll("#skSpot .sk-viskey svg").length, now = !!document.querySelector("#skSpotSnow .now-src");
+        const key = [...document.querySelectorAll("#skSpot .sk-viskey div")].map((d) => { const b = d.querySelector("b").textContent; return `${b}: ${d.textContent.trim().slice(b.length)}`; }).join(" | "), visDraw = [...document.querySelectorAll("#skSpot .sk-dvis svg")].map((x) => x.innerHTML);
+        return { key, visDraw, rows, icons, fill, letters, visPics, keyPics, now, tints: low.length, contrast: Math.min(...low), note: (document.getElementById("skVisNote") || {}).textContent || "" };
+      });
+      const [next, last] = st.rows;
+      if (!next || !last) throw new Error("the two 7-day tables didn't show");
+      const vis = (next.Visibility || []).join(" ");
+      if (vis !== "Poor Good Fair – Fair – –") throw new Error(`visibility row reads "${vis}"`);
+      // alex 2026-12-28: "Can we have a visual reference?": a picture on each of the 4 days and one for each word in the key.
+      if (st.visPics !== 4 || st.keyPics !== 4) throw new Error(`${st.visPics} of 4 visibility pictures in the table, ${st.keyPics} of 4 in the key`);
+      // alex 2026-12-28: "modify it to consider the cloud elevation too", "Clarify it beside the icon explanation".
+      if (st.key !== "Poor: clouds at 1,950 m | Fair: in and out of clouds, or snow or rain | Fair: clouds above 1,950 m, flat light | Good: clouds below 1,950 m") throw new Error(`the key doesn't say where the clouds are: "${st.key}"`);
+      // On a valley floor the levels under the ground are no clouds below.
+      const sky = await page.evaluate(async () => { const S = Object.values((await window.tfClouds.days(50.36, -122.46, 1950, 1940)).sky); return S; });
+      if (sky[1] !== "clear") throw new Error(`clouds under the valley floor count as below the spot: ${sky.join(", ")}`);
+      if (new Set(st.visDraw).size !== 4) throw new Error("two different cloud heights show the same picture");
+      // From alex's recording, 2026-12-28: "Tue" and "Sat" stand in both the last and the next 7 days, so the list says which.
+      const list = await page.evaluate(() => window.tfWx.noteHtml({ check: { blend: [], models: ["x"], today: "2026-12-28", splits: [{ key: "wind", what: "wind", unit: "km/h", date: "2026-12-29", lo: 5, hi: 40 }] } }, { ahead: true }));
+      if (!/coming days/.test(list)) throw new Error("the models disagree list doesn't say which days it means: " + list.slice(0, 200));
+      if (last.Visibility) throw new Error("the Last 7 days table has a visibility row");
+      if (!/an estimate/.test(st.note) || !/Open-Meteo, read /.test(st.note) || !st.now) throw new Error(`the visibility's source or time is missing: "${st.note}"`);
+      const wet = [...next.Rain, ...last.Rain].filter((x) => x !== "–");
+      if (wet.length) throw new Error(`rain at -8 C with the freezing level at 800 m: ${wet.join(", ")}`);
+      if (!st.letters) throw new Error("the day letters under a snow station's bars bunch up at the left");
+      // alex 2026-12-28: a rain cloud on a day with no rain or snow, and the tables squeezed to the left half of the card.
+      // (the past table has 6 or 7 days here, by the hour: the stand-in starts on a UTC day)
+      const days = (n, dry, w, d) => Array.from({ length: n }, (_, i) => (i === dry ? d : w)).join(" "), np = last.Snow.length;
+      if (st.icons[0] !== days(7, 2, "snow", "cloud") || st.icons[1] !== days(np, np - 2, "snow", "cloud")) throw new Error(`weather icons don't follow the amounts under them: ${st.icons.join(" / ")}`);
+      if (st.fill.some((x) => x < 0.95)) throw new Error(`the weather tables fill only ${st.fill.map((x) => Math.round(x * 100) + "%").join(" and ")} of the card`);
+      if (last.Snow.join(" ") !== days(np, np - 2, "14", "–")) throw new Error(`20 mm of water at -8 C should be 14 cm of snow a day, 0.3 mm a dash: ${last.Snow.join(", ")}`);
+      if (!st.tints || !(st.contrast >= 4.5)) throw new Error(`snow numbers hard to read: contrast ${st.contrast && st.contrast.toFixed(1)} on ${st.tints} boxes`);
+    }, 500);
+    // From alex's recording, 2026-12-28: "Reading the terrain…" for 4.2 s, the height picture only asked for at the tap. Here each one at the card's zoom takes 1.5 s (all of them would keep the 3D map's own in line ahead of it).
+    await page.unroute(DEMT);
+    // The map goes back where it was after: the avalanche card's step below starts from this one's last view.
+    const viewWas = await page.evaluate(() => { const m = window.tfLeaflet, c = m.getCenter(); return [[c.lat, c.lng], m.getZoom()]; });
+    const asked = [];   // the card's own height pictures (zoom 13), as they are asked for
+    await page.route(DEMT, async (r) => { if (/\/13\/\d+\/\d+\.png/.test(r.request().url())) { asked.push(1); await wait(1500); } await r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }).catch(() => {}); });
+    await step(p, sport, "This spot card: slope and height ready when the map has rested close up", async () => {
+      await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 13, { animate: false }); });
+      await wait(3000);
+      const before = asked.length;
+      const ms = await page.evaluate(() => new Promise((ok) => {
+        const t0 = performance.now(), look = () => { const s = document.querySelector("#skSpotGround .sk-stats"), ms = performance.now() - t0; if (s || ms > 6000) ok(Math.round(ms)); else setTimeout(look, 20); };
+        window.tfSkiSpot(50.90, -121.90); look();
+      }));
+      if (asked.length > before) throw new Error(`the tap asked for ${asked.length - before} height picture(s) that 3 s of rest at zoom 13 should have read (${ms} ms)`);
+      // The computer's part has the 3D map open, drawn without a graphics card here: its drawing alone took 1 to 6 s, with nothing left to download.
+      if (!p.desk && ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
+    }, 500);
+    await page.evaluate(([at, z]) => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView(at, z, { animate: false }); }, viewWas);
     await page.unroute(WX); await page.unroute(DEMT);
     await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
     // 2. "decker" at Whistler, then Search: flew to Decker, Indiana, with Decker Glacier 8 km away in the app's own

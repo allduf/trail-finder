@@ -462,8 +462,8 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-spark { display: flex; align-items: flex-end; gap: 3px; height: 44px; }
 #skiPane .sk-spark span { flex: 1; background: #74c0fc; border-radius: 2px 2px 0 0; min-height: 1px; position: relative; }
 #skiPane .sk-spark span:last-child { background: #1f5fe0; }
-#skiPane .sk-days { display: flex; gap: 3px; font-size: .66rem; color: var(--muted); }
-#skiPane .sk-days span { flex: 1; text-align: center; }
+#skiPane div.sk-days { display: flex; gap: 3px; font-size: .66rem; color: var(--muted); }   /* the day letters under a snow station's bars; the weather tables are table.sk-days */
+#skiPane div.sk-days span { flex: 1; text-align: center; }
 .sk-snow { display: inline-block; transform: translate(-50%, -100%); white-space: nowrap; font: 700 11px/1 system-ui, sans-serif; color: #fff; background: #0b7285; border: 2px solid #fff; border-radius: 10px; padding: 3px 6px; box-shadow: 0 1px 3px #0006; }
 .sk-snow.on { outline: 3px solid #ffe14d; }
 .tf-grip { flex: none; width: 34px; height: 34px; padding: 0; border: 0; background: none; color: var(--muted); display: grid; place-items: center; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -787,13 +787,24 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 #skiPane .sk-stats.sk-stats3 { grid-template-columns: repeat(3, 1fr); }
 #skiPane .sk-spot .sk-snowlbl { margin: 4px 0 0; font-size: .78rem; font-weight: 700; color: var(--muted); }
 #skiPane .sk-daysx { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-#skiPane table.sk-days { border-collapse: collapse; width: 100%; font-size: .74rem; text-align: center; }
+#skiPane table.sk-days { color: var(--muted); border-collapse: collapse; width: 100%; font-size: .74rem; text-align: center; }
 #skiPane .sk-days th, #skiPane .sk-days td { padding: 2px 1px; white-space: nowrap; line-height: 1.25; }
 #skiPane .sk-days th { text-align: left; color: var(--muted); font-weight: 600; padding-right: 4px; }
 #skiPane .sk-days tr:first-child td { font-size: .72rem; }
 #skiPane .sk-days tr + tr td { border-top: 1px solid var(--line); }
 #skiPane .sk-days small { color: var(--muted); font-size: .66rem; }
 #skiPane .sk-days .sk-dsnow { display: inline-block; min-width: 1.8em; border-radius: 4px; padding: 0 2px; }
+#skiPane .sk-days .sk-dvis { display: inline-block; padding: 0 3px; line-height: 1.1; vertical-align: middle; }
+#skiPane .sk-days .sk-dvis svg { display: block; margin: 0 auto; }
+#skiPane .sk-viskey { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 8px 0 4px; font-size: .72rem; line-height: 1.25; color: var(--muted); }
+#skiPane .sk-viskey div { display: flex; align-items: center; gap: 6px; }
+#skiPane .sk-viskey svg { flex: none; color: var(--fg); }
+#skiPane .sk-viskey .sk-nb { white-space: nowrap; }
+#skiPane .sk-viskey b { display: block; color: var(--fg); }
+#skiPane .sk-spot .now-src { color: var(--muted); font-size: .74rem; white-space: nowrap; }
+/* Snow amounts on the snow map's colours: dark numbers in both themes (alex 2026-12-28: a grey 2 on a grey box). */
+#skiPane .sk-tint, #skiPane .sk-stats .sk-tint { background: var(--c); color: #10141a; }
+#skiPane .sk-stats .sk-tint span { color: #10141a; }
 #skiPane .sk-spot .sk-fold summary { cursor: pointer; font-weight: 700; font-size: .85rem; padding: 4px 0; }
 #skiPane .sk-spot .sk-spotacts { margin-top: 4px; }
 html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
@@ -2468,6 +2479,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       + "&hourly=freezing_level_height,temperature_2m,precipitation,snowfall,wind_speed_10m,wind_direction_10m&current=temperature_2m,weather_code", 15000, saved ? { saved: true } : undefined)
       .then((w) => {
         if (w && w.check && w.check.saved) wxCache.delete(key);
+        else if (w && !w.readAt) w.readAt = Date.now();
         // Environment Canada's snow level for the wet hours (the rest don't matter), up to 5 s; without it the split
         // falls back on the freezing level.
         const h = w.hourly, off = (w.utc_offset_seconds || 0) * 1000;
@@ -2616,17 +2628,37 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
   window.tfSnowLevels = eccSnowLevels;   // the Snow at this height card and tests
   const SNOW_CODES = [71, 73, 75, 77, 85, 86], RAIN_CODES = [51, 53, 55, 61, 63, 65, 80, 81, 82];
   // The weather icon follows the split: a snow icon on a day that's rain at this height (or the other way) would say
-  // the opposite of the numbers next to it.
-  const codeFor = (code, snowCm, mm) => {
+  // the opposite of the numbers next to it. So would rain or snow on a day whose Snow and Rain both show a dash (under
+  // 0.5 cm and 1 mm): a plain cloud there (alex 2026-12-28, a rain cloud at -6°C over two dashes). Thunder stays. hour: one
+  // hour's amounts, for "Now": only snow or rain follows them, as the hour's water is the hour before.
+  const codeFor = (code, snowCm, mm, hour) => {
+    const wet = SNOW_CODES.includes(code) || RAIN_CODES.includes(code) || [56, 57, 66, 67].includes(code);
+    if (!hour && wet && snowCm < 0.5 && mm - snowCm / CM_PER_MM < 1) return 3;
     if (SNOW_CODES.includes(code) && snowCm < 0.5 && mm >= 0.2) return mm >= 10 ? 65 : mm >= 2 ? 63 : 61;
-    if (RAIN_CODES.includes(code) && snowCm >= 1 && snowCm / CM_PER_MM >= mm / 2) return snowCm >= 10 ? 75 : 73;
+    if (RAIN_CODES.includes(code) && snowCm >= (hour ? 0.01 : 0.5) && snowCm / CM_PER_MM >= mm / 2) return snowCm >= 10 ? 75 : 73;
     return code;
   };
+  // The hours of a day made to add up to the day's own water. The middle of three models hour by hour adds up to less (or
+  // more) than the middle of their day totals, and the tables show day total less snow as rain: alex 2026-12-28 saw 6, 2
+  // and 3 mm of rain at 2,157 m on days that never got over -6°C. wxcheck.js does the same for the days its own blend covers.
+  function hoursToDays(w) {
+    const h = w.hourly, dd = w.daily;
+    if (!dd || !dd.time || !dd.precipitation_sum) return;
+    const by = new Map();
+    h.time.forEach((t, i) => { const d = t.slice(0, 10); if (!by.has(d)) by.set(d, []); by.get(d).push(i); });
+    dd.time.forEach((d, k) => {
+      const idx = by.get(d), day = dd.precipitation_sum[k];
+      if (day == null || !idx || idx.length < 23 || idx.some((i) => h.precipitation[i] == null)) return;   // whole days only (23 hours when the clocks go forward)
+      const sum = idx.reduce((t, i) => t + h.precipitation[i], 0);
+      idx.forEach((i) => { h.precipitation[i] = sum > 0.05 ? h.precipitation[i] * (day / sum) : day / idx.length; });
+    });
+  }
   // Every hour's (and day's) snowfall worked out again at the height asked for, from its precipitation (weather()).
   // sl: Environment Canada's snow level for each hour (or nothing).
   function splitAtHeight(w, ele, sl) {
     const h = w && w.hourly;
     if (!h || !h.precipitation || !h.freezing_level_height || ele == null) return w;
+    hoursToDays(w);
     h.snowfall = h.precipitation.map((p, i) => {
       const s = snowShare(ele, h.freezing_level_height[i], h.temperature_2m ? h.temperature_2m[i] : null, ele, sl ? sl[i] : null);
       return s == null ? h.snowfall[i] : (p || 0) * s * CM_PER_MM;
@@ -2640,7 +2672,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     }
     if (w.current && w.current.weather_code != null) {
       const i = h.time.indexOf(w.current.time.slice(0, 13) + ":00");
-      if (i >= 0) w.current.weather_code = codeFor(w.current.weather_code, h.snowfall[i] || 0, h.precipitation[i] || 0);
+      if (i >= 0) w.current.weather_code = codeFor(w.current.weather_code, h.snowfall[i] || 0, h.precipitation[i] || 0, true);
     }
     return w;
   }
@@ -2709,10 +2741,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const t0 = today >= 0 ? today : 7;
     const past = dd.snowfall_sum.slice(Math.max(0, t0 - 3), t0).reduce((s, x) => s + (x || 0), 0);
     const fz = (date) => { const v = w.hourly.time.map((t, i) => (t.startsWith(date) ? w.hourly.freezing_level_height[i] : null)).filter((x) => x != null); return v.length ? Math.max(...v) : null; };
+    const rain = (i) => (dd.precipitation_sum[i] || 0) - (dd.snowfall_sum[i] || 0) / CM_PER_MM;   // as This spot's table and the icon count it
     const rows = dd.time.slice(t0, t0 + 4).map((date, j) => {
       const i = t0 + j, dayName = j === 0 ? "Today" : new Date(date + "T12:00").toLocaleDateString(undefined, { weekday: "short" }), f = fz(date);
       return `<tr><th>${dayName}</th><td>${wic(dd.weather_code[i])}</td><td>${uDeg(dd.temperature_2m_min[i])}° / ${uDeg(dd.temperature_2m_max[i])}°</td>
-        <td>${dd.snowfall_sum[i] >= 0.5 ? `<b>${uCm(dd.snowfall_sum[i])}</b>` : dd.precipitation_sum[i] >= 1 ? `${uMm(dd.precipitation_sum[i])} rain` : "–"}</td>
+        <td>${dd.snowfall_sum[i] >= 0.5 ? `<b>${uCm(dd.snowfall_sum[i])}</b>` : rain(i) >= 1 ? `${uMm(rain(i))} rain` : "–"}</td>
         <td>${uSpdN(dd.wind_speed_10m_max[i])}<span class="sk-note">/${uSpdN(dd.wind_gusts_10m_max[i])}</span> ${COMPASS[Math.round(dd.wind_direction_10m_dominant[i] / 45) % 8]}</td>
         <td>${f != null ? fzTxt(f) : "–"}</td></tr>`;
     }).join("");
@@ -3141,6 +3174,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
         const span = (r) => (r.s === 0 && r.e === hs.length - 1 ? "all day" : `${hourWord(hs[r.s].t, tz)} to ${hourWord(hs[r.e].t + 3600, tz)}`);
         let big, col, line;
         if (inside >= hs.length / 2) { big = "Poor: in the cloud"; col = CHIGH; line = `The top is in the cloud ${span(run("inside"))}. Hard to see the slope and the way.`; }
+        else if (good >= hs.length / 2 && hs.filter((x) => x.wet || x.top === "inside").length >= hs.length / 4) { big = "Fair"; col = CMID; line = "Snow, rain or cloud at the top for part of the day."; }   // as This spot's visibility row says it
         else if (good >= hs.length / 2) {
           const above = n("above") > n("clear");
           big = above ? "Good: above the clouds" : "Good"; col = COK;
@@ -4865,7 +4899,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const p = pts[0], steep = pts.reduce((b, x) => (x.slope > b.slope ? x : b), p);
     const c = [{ lat, lon, e: p.e, d: 0 }];
     const oh = await T.overhead(c, 0, demSpot).catch(() => null);
-    return { e: p.e, slope: p.slope, asp: p.asp, max: steep.slope, above: oh ? c[0].above : null, trap: oh ? c[0].trap : null };
+    // The lowest ground on the height picture already read here (about 3 km across): clouds can only be below the spot down to there.
+    const n = 2 ** 13, sn = Math.sin((lat * Math.PI) / 180), E = await demSpot(13, Math.floor(((lon + 180) / 360) * n), Math.floor((0.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI)) * n)).catch(() => null);
+    const low = E ? Math.max(0, E.reduce((a, b) => Math.min(a, b), p.e)) : p.e;
+    return { e: p.e, low, slope: p.slope, asp: p.asp, max: steep.slope, above: oh ? c[0].above : null, trap: oh ? c[0].trap : null };
   }
   // The ground in avalanche terms, and an ATES-style class for this one spot (an estimate from the terrain only).
   function spotTerrain(g) {
@@ -4966,7 +5003,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const sum = (arr, a, b) => { let t = 0; for (let i = Math.max(0, a); i <= Math.min(arr.length - 1, b); i++) t += arr[i] || 0; return t; };
     const past = [aw.snow24, aw.snow72, sum(h.snowfall, i0 - 167, i0)], ahead = (b) => (i0 + b > h.time.length - 1 ? null : sum(h.snowfall, i0 + 1, i0 + b)), next = [24, 72, 168].map(ahead);   // null: a kept forecast stops before then, never a part of it
     const n = (v) => (v == null ? "–" : v >= 0.5 ? uCm(v) : "0");
-    const box = (v, label) => { const c = snowColor(v); return `<div${c ? ` style="background:rgba(${c.map(Math.round).join(",")},.55)"` : ""}><b>${n(v)}</b><span>${label}</span></div>`; };
+    const tint = (v) => { const c = snowColor(v); return c ? ` style="--c:rgb(${c.map(Math.round).join(",")})"` : ""; };   // the map's own colour, with dark numbers on it (.sk-tint)
+    const box = (v, label) => { const c = tint(v); return `<div${c ? ` class="sk-tint"${c}` : ""}><b>${n(v)}</b><span>${label}</span></div>`; };
     const LBL = ["24 h", "3 days", "7 days"];
     const wind = h.wind_speed_10m[i0], wdir = COMPASS[Math.round((h.wind_direction_10m[i0] || 0) / 45) % 8];
     let html = `<h4>Snow at ${fmtM(g.e)}</h4>${wxKeptHtml(w)}
@@ -4978,6 +5016,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     // Day by day: snow, rain, high / low and wind, the 7 days before today and today plus the 6 after.
     let t0 = dd.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: w.timezone }));
     if (t0 < 0) t0 = 7;
+    // Visibility (alex 2026-12-28), on the coming days only: filled in by spotVis when the clouds are in.
+    const vis = !wxKept(w) && window.tfClouds && window.tfClouds.days;
     const strip = (title, a, b) => {
       const idx = [];
       for (let i = Math.max(0, a); i < Math.min(dd.time.length, b); i++) idx.push(i);
@@ -4987,19 +5027,44 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       const row = (head, f) => `<tr><th>${head}</th>${idx.map((i) => `<td>${f(i)}</td>`).join("")}</tr>`;
       return `<h5>${title}</h5><div class="sk-daysx"><table class="sk-days">
         ${row("", (i) => `<b>${day(i)}</b><br>${wic(dd.weather_code[i])}`)}
-        ${row("Snow", (i) => { const v = dd.snowfall_sum[i] || 0, c = snowColor(v); return v >= 0.5 ? `<b class="sk-dsnow"${c ? ` style="background:rgba(${c.map(Math.round).join(",")},.6)"` : ""}>${uSnowN(v)}</b>` : "–"; })}
+        ${row("Snow", (i) => { const v = dd.snowfall_sum[i] || 0, c = tint(v); return v >= 0.5 ? `<b class="sk-dsnow${c ? " sk-tint" : ""}"${c}>${uSnowN(v)}</b>` : "–"; })}
         ${row("Rain", (i) => (rain(i) >= 1 ? `${uRainN(rain(i))}` : "–"))}
         ${row("High", (i) => deg(dd.temperature_2m_max[i]))}
         ${row("Low", (i) => deg(dd.temperature_2m_min[i]))}
         ${row("Wind", (i) => `${uSpdN(dd.wind_speed_10m_max[i] || 0)}<br><small>${COMPASS[Math.round((dd.wind_direction_10m_dominant[i] || 0) / 45) % 8]}</small>`)}
-      </table></div>`;
+        ${vis && a === t0 ? row("Visibility", (i) => `<span class="sk-dvis" data-vis="${esc(dd.time[i])}">…</span>`) : ""}
+      </table></div>${vis && a === t0 ? `<div id="skVisNote" hidden></div>` : ""}`;
     };
     html += `<h4>Weather at ${fmtM(g.e)}</h4>
-      <p>Now <b>${wic(w.current.weather_code ?? dd.weather_code[t0])} ${uC(w.current.temperature_2m)}</b> · wind ${uKmh(wind || 0)} from the ${wdir}</p>
+      <p>Now <b>${wic(w.current.weather_code ?? dd.weather_code[t0])} ${uC(w.current.temperature_2m)}</b> · wind ${uKmh(wind || 0)} from the ${wdir}${w.readAt && !(w.check && w.check.saved) && window.tfAsOf ? ` <small class="now-src">Open-Meteo, ${esc(window.tfAsOf(w.readAt))}</small>` : ""}</p>
       ${strip(dd.time.length >= t0 + 7 ? "Next 7 days" : `Next ${dd.time.length - t0} days`, t0, t0 + 7)}${strip("Last 7 days", t0 - 7, t0)}
-      <p class="sk-note">${IMP() ? "Snow and rain in inches, wind in mph" : "Snow in cm, rain in mm, wind in km/h"} (strongest of the day, and where it comes from). Weather through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> and the models named below, at this spot's height. Snow and rain split by Environment Canada's snow level where it has one, else by the freezing level. All estimates.</p>${wxNote(w, true)}`;
+      <p class="sk-note">${IMP() ? "Snow and rain in inches, wind in mph" : "Snow in cm, rain in mm, wind in km/h"} (strongest of the day, and where it comes from). Weather through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> and the models named below, at this spot's height. Snow and rain split by Environment Canada's snow level where it has one, else by the freezing level.</p>${window.tfWx ? window.tfWx.noteHtml(w, { cls: "sk-note", noSaved: true, ahead: true }) : ""}`;
     if (!wxKept(w)) html += `<h5>Avalanche weather</h5>${signsHtml(aw, g.e, { noSnow: true })}`;
     return html;
+  }
+  // The visibility row of the Next 7 days table: poor, fair or good for each day from the clouds at this height (clouds.js
+  // days). Nothing to show (no signal, the service busy): the row goes, never a guess.
+  function spotVis(p, live, e) {
+    const cells = () => [...document.querySelectorAll("#skSpotSnow [data-vis]")];
+    if (!p || !cells().length) return;
+    // Each picture, its word, and where the clouds are against this spot's height (alex 2026-12-28: "consider the cloud
+    // elevation too", "Clarify it beside the icon explanation").
+    const H = `<span class="sk-nb">${fmtM(e)}</span>`, VIS = {
+      in: ["Poor", `<span>clouds at</span> ${H}`], part: ["Fair", "<span>in and out of clouds, or snow or rain</span>"],
+      over: ["Fair", `<span>clouds above</span> ${H}<span>, flat light</span>`], below: ["Good", `<span>clouds below</span> ${H}`], clear: ["Good", "<span>mostly clear</span>"] };
+    const pic = (k, z) => (window.tfLineName ? window.tfLineName("vis" + k, z) : "");
+    const drop = () => { if (live()) cells().slice(0, 1).forEach((c) => c.closest("tr").remove()); };
+    p.then((v) => {
+      if (!live()) return;
+      const sky = v.sky || {}, got = cells().map((c) => sky[c.dataset.vis]);
+      if (!got.some((k) => VIS[k])) return drop();
+      cells().forEach((c) => { const k = sky[c.dataset.vis]; c.innerHTML = VIS[k] ? `${pic(k, 22)}<span>${VIS[k][0]}</span>` : "–"; });
+      const n = $("skVisNote"), at = window.tfAsOf ? window.tfAsOf(v.at) : "";
+      if (!n) return;
+      n.innerHTML = `<div class="sk-viskey">${Object.keys(VIS).filter((k) => got.includes(k)).map((k) => `<div>${pic(k, 26)}<span><b>${VIS[k][0]}</b>${VIS[k][1]}</span></div>`).join("")}</div>
+        <p class="sk-note"><span>Visibility: an estimate for 8 am to 4 pm, up to 5 days ahead, from forecast cloud elevations</span> <span>(Open-Meteo${at ? `, read ${esc(at)}` : ""}).</span></p>`;
+      n.hidden = false;
+    }, drop);
   }
   // The closest route on the map (within 3 km), hut (within 10 km) and snow station (within 30 km).
   function spotNearHtml(lat, lon) {
@@ -5103,8 +5168,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     // Rapid taps around the map ask Open-Meteo once, for the spot they stop on.
     await new Promise((ok) => setTimeout(ok, 400));
     if (!live()) return;
+    const visP = window.tfClouds && window.tfClouds.days ? window.tfClouds.days(lat, lon, g.e, g.low) : null;   // asked with the weather, never holding it up
+    if (visP) visP.catch(() => {});
     const wxIn = () => weather(lat, lon, g.e, true).then((w) => {
       fill("skSpotSnow", spotSnowHtml(w, g));
+      spotVis(visP, live, g.e);
       wxLate(w, () => { if (live()) wxIn(); });
     });
     wxIn().catch(() => fill("skSpotSnow", `<p class="sk-note">Couldn't load the weather here. Check your connection and try again.</p>`));
@@ -6166,6 +6234,19 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     });
     return Promise.race([net, late]);
   }
+  // The heights This spot reads (zoom 13), fetched once the map rests, close up: a tap then only counts, no download
+  // (alex 2026-12-28, recording: "Reading the terrain…" for 4.2 s). The six nearest the middle at most, kept in demCache.
+  // demTile, not demSpot: a slow one here must not make the next tap settle for an area's coarser saved heights.
+  let aheadT = 0;
+  const demAhead = () => { clearTimeout(aheadT); aheadT = setTimeout(() => {
+    if (sport !== "ski" || map.getZoom() < 13 || !navigator.onLine || document.hidden || (navigator.connection && navigator.connection.saveData)) return;
+    const b = map.getBounds(), c = map.getCenter(), n = 2 ** 13, X = (lo) => ((lo + 180) / 360) * n, Y = (la) => { const s = Math.sin((la * Math.PI) / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n; };
+    const mx = X(c.lng), my = Y(c.lat), far = ([x, y]) => (x + 0.5 - mx) ** 2 + (y + 0.5 - my) ** 2, near = [];
+    for (let x = Math.floor(mx) - 2; x <= mx + 2; x++) for (let y = Math.floor(my) - 2; y <= my + 2; y++) if (x + 1 > X(b.getWest()) && x < X(b.getEast()) && y + 1 > Y(b.getNorth()) && y < Y(b.getSouth())) near.push([x, y]);
+    near.sort((p, q) => far(p) - far(q)).slice(0, 6).forEach(([x, y]) => demTile(13, x, y).catch(() => {}));
+    const gl = window.tfGlaciers; if (gl && gl.ensure) gl.ensure(c.lat, c.lng).catch(() => {});   // the card's glacier line
+  }, 300); };
+  map.on("moveend", demAhead); ["tf:sport", "online"].forEach((k) => window.addEventListener(k, demAhead)); document.addEventListener("visibilitychange", demAhead); demAhead();
   const tileLat = (y, z) => { const n = Math.PI - (2 * Math.PI * y) / 2 ** z; return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
   const tileLon = (x, z) => (x / 2 ** z) * 360 - 180;
   const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
