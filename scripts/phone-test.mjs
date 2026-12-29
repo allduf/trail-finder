@@ -6259,6 +6259,8 @@ async function emptyTileCheck() {
   // the web 3D map draws over it. Ground pictures go under the roads first, in both apps, by the name the styles use.
   if (!/groundCeiling = \["osm-roads", "hn-bottom"\]/.test(await read(iosDir, "NativeLayers.swift")) || !/"id": "osm-roads"/.test(await read(iosDir, "NativeBaseStyles.swift"))) problems.push("iPhone ground pictures no longer go under the small roads (NativeLayers.swift groundCeiling)");
   if (!/CEILING = Arrays\.asList\("osm-roads", "hn-bottom"\)/.test(ag) || !/o\("id", "osm-roads"/.test(await read(andDir, "BaseStyles.java"))) problems.push("Android ground pictures no longer go under the small roads (NativeGround.java CEILING)");
+  // With no signal the saved map is an opaque ground: under the lowest of those too, or it covers the avalanche and slope colours.
+  for (const [n, d, f] of [["iPhone", iosDir, "NativeOffline.swift"], ["Android", andDir, "NativeOffline.java"]]) if (!/"tfg-", "tf-ct", "osm-roads", "hn-", "fs-", "mt-", "tf-fill", "tf-line"/.test(await read(d, f))) problems.push(`${n}: the saved map no longer goes under the ground pictures with no signal (${f})`);
   if (!/return TileRewriter\.png\(chain, png, keep\)/.test(ag)) problems.push("Android ground tiles with nothing on them no longer answer the see-through tile (NativeGround.java)");
   // Zooming in (alex 2026-12-14 11:59 AM PT, build 348, twice): squares still loading take the same search; tilted 3D
   // keeps far squares fewer and coarser on both phones.
