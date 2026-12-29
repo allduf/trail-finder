@@ -3705,6 +3705,26 @@ async function sportRun(sport, dev) {
     await back(page);
     await wait(500);
 
+    // A page opened, closed and opened again quickly (Saved, Map, Saved): the app lost count of its Back entry, and the
+    // next Back (the edge swipe, Android's button) left the app (found 2026-12-29 behind a failed speed check).
+    if (sport === SPORTS[0]) {
+      await step(p, sport, "Back stays in the app after quick taps on the tabs", async () => {
+        const r = await page.evaluate(async () => {
+          const pause = (ms) => new Promise((ok) => setTimeout(ok, ms)), map = document.querySelector("#tabbar [data-nav=map]");
+          map.click(); await pause(1500);
+          window.tfShowSaved(); map.click(); window.tfShowSaved();
+          await pause(1500);
+          const held = window.tfNavHeld();
+          map.click(); await pause(1500);
+          return { held, after: window.tfNavHeld() };
+        });
+        if (!r.held) throw new Error("Saved is open with no Back entry: Back would leave the app");
+        if (r.after) throw new Error("the map keeps a Back entry with nothing to go back from");
+      });
+      await back(page);
+      await wait(500);
+    }
+
     // Offline maps from the Saved tab, no route needed (alex, 2026-10-31).
     if (tabs.some((t) => t.nav === "saved")) {
       await step(p, sport, "Saved → Offline maps", async () => {
@@ -6341,8 +6361,10 @@ async function groundSoonCheck() {
   if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/if covered\(by: \["wide", "widejp"\]\)/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
   if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/covered\("wide", "widejp"\)/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
   // alex's iPhone 2026-12-25 (build 457): first picture in at 0.7 s, the map shown at 2.8 s, waiting 2 s for nearly all of them.
-  const wait = [+(ip.match(/CACurrentMediaTime\(\) - askedAt < ([\d.]+) \? 0\.9 : 0\.5/) || [])[1], +(as.match(/elapsedRealtime\(\) - askedAt < (\d+) \? 0\.9 : 0\.5/) || [])[1] / 1000];
-  if (!(wait[0] <= 0.6) || !(wait[1] <= 0.6)) problems.push(`the map opening from above holds out for nearly all of its pictures for ${wait.join(" s (iPhone) and ")} s (Android): 0.6 s at most`);
+  const wait = [+(ip.match(/CACurrentMediaTime\(\) - askedAt < ([\d.]+) \? 0\.9 : photo \? 0 : 0\.5/) || [])[1], +(as.match(/elapsedRealtime\(\) - askedAt < (\d+) \? 0\.9 : photo \? 0 : 0\.5/) || [])[1] / 1000];
+  if (!(wait[0] <= 0.6) || !(wait[1] <= 0.6)) problems.push(`the map opening from above holds out for nearly all of its pictures for ${wait.join(" s (iPhone) and ")} s (Android): 0.6 s at most, then the photo styles only need the screen covered (alex 2026-12-28, 53 of 53 pictures on the phone and shown at 3.1 s)`);
+  // Past the far-view winter photos, half of the pictures still have to be in: never green summer ground first in Skiing.
+  if (!/covered\(by: \["wide", "widejp"\]\) \{ return true \}\s*if Double\(done\) < 0\.5 \* Double\(asked\.count\) \{ return false \}/.test(ip) || !/covered\("wide", "widejp"\)\s*\|\| \(done >= 0\.5 \* asked\.size\(\)/.test(as)) problems.push("Skiing can open on green summer photos before the winter ones (flatIn)");
   const enter = ((await readFile(join(root, "native-map.js"), "utf8")).match(/function enterUnder\(\)[\s\S]*?function b3Label/) || [""])[0];
   if (!/setTimeout\(sendGrid,\s*\d\d\)/.test(enter) || !/tfUnderAt\s*=/.test(enter) || /sendGrid\(\)/.test(enter)) problems.push("the page looks over the whole screen again before the phone's map shows, or never, or no longer says when it covers the page's own (native-map.js enterUnder)");
   // "Tough conditions" on Android, 2026-12-28: with no signal MapLibre never says "failed", so 3D waited 15 s and stayed shut.
@@ -6428,15 +6450,24 @@ async function emptyTileCheck() {
   const nullAt = arw.search(/if \(u == null && WinterTiles\.HOST\.equals\(r\.url\(\)\.host\(\)\)\) return png\(chain, null, false\);/), proceedAt = arw.indexOf("chain.proceed(");
   if (nullAt < 0 || proceedAt < nullAt) problems.push("Android TileRewriter: a Winter square with no photo is no longer answered on the phone before the request goes out");
   if (/WinterTiles\.NONE/.test(arw)) problems.push("Android TileRewriter sends a missing photo out to the network (WinterTiles.NONE)");
+  // 2026-12-29, a real iPhone at Blackcomb: Skiing's close-up winter photo was put over the small roads and paths, which
+  // the web 3D map draws over it. Ground pictures go under the roads first, in both apps, by the name the styles use.
+  if (!/groundCeiling = \["osm-roads", "hn-bottom"\]/.test(await read(iosDir, "NativeLayers.swift")) || !/"id": "osm-roads"/.test(await read(iosDir, "NativeBaseStyles.swift"))) problems.push("iPhone ground pictures no longer go under the small roads (NativeLayers.swift groundCeiling)");
+  if (!/CEILING = Arrays\.asList\("osm-roads", "hn-bottom"\)/.test(ag) || !/o\("id", "osm-roads"/.test(await read(andDir, "BaseStyles.java"))) problems.push("Android ground pictures no longer go under the small roads (NativeGround.java CEILING)");
+  // With no signal the saved map is an opaque ground: under the lowest of those too, or it covers the avalanche and slope colours.
+  for (const [n, d, f] of [["iPhone", iosDir, "NativeOffline.swift"], ["Android", andDir, "NativeOffline.java"]]) if (!/"tfg-", "tf-ct", "osm-roads", "hn-", "fs-", "mt-", "tf-fill", "tf-line"/.test(await read(d, f))) problems.push(`${n}: the saved map no longer goes under the ground pictures with no signal (${f})`);
   if (!/return TileRewriter\.png\(chain, png, keep\)/.test(ag)) problems.push("Android ground tiles with nothing on them no longer answer the see-through tile (NativeGround.java)");
   // Zooming in (alex 2026-12-14 11:59 AM PT, build 348, twice): squares still loading take the same search; tilted 3D
   // keeps far squares fewer and coarser on both phones.
   const plug = await read(iosDir, "TrailMapPlugin.swift"), scr = await read(andDir, "TrailMapScreen.java");
-  if (!/map\.tileLodPitchThreshold = 20 \* \.pi \/ 180/.test(plug) || !/map\.tileLodMinRadius = 3\b/.test(plug) || !/map\.tileLodScale = 1\.5\b/.test(plug)) problems.push("iPhone 3D no longer keeps far squares fewer when tilted (TrailMapPlugin.swift tileLod*)");
-  if (!/setTileLodPitchThreshold\(Math\.toRadians\(20\)\)/.test(scr) || !/setTileLodMinRadius\(3\)/.test(scr) || !/setTileLodScale\(1\.5\)/.test(scr)) problems.push("Android 3D no longer keeps far squares fewer when tilted (TrailMapScreen.java setTileLod*)");
+  if (!/map\.tileLodPitchThreshold = 20 \* \.pi \/ 180/.test(plug) || !/map\.tileLodMinRadius = 8\b/.test(plug) || !/map\.tileLodScale = 1\.5\b/.test(plug)) problems.push("iPhone 3D: the detail settings when tilted changed (TrailMapPlugin.swift tileLod*): far squares must stay fewer, near ones sharp; measure with ios-test \"-sharp\" first");
+  if (!/setTileLodPitchThreshold\(Math\.toRadians\(20\)\)/.test(scr) || !/setTileLodMinRadius\(8\)/.test(scr) || !/setTileLodScale\(1\.5\)/.test(scr)) problems.push("Android 3D: the detail settings when tilted changed (TrailMapScreen.java setTileLod*): keep them the same as the iPhone");
   // alex 2026-12-21, Skiing 3D at Blackcomb: "It lag when you zoom close", then closed (23 low memory warnings): the lighter
   // 3D ground halves its graphics memory zoomed in (measured by scripts/side-by-side/close-zoom.mjs on the iPhone simulator).
   if (!/map\.terrainLoadMode = \.performance\b/.test(plug)) problems.push("iPhone 3D no longer uses the lighter 3D ground (TrailMapPlugin.swift terrainLoadMode)");
+  // alex 2026-12-28 10:06 PM, Skiing 3D in Low Power Mode, 18 to 30 pictures a second: our own limit of 30. alex 12-29: "Try it
+  // smoother" (60). A map that draws nothing at 60 there still gets 30 before the page is told.
+  if (!/!TrailMapScreen\.lowPower \? \.default\s*: Self\.halfRate \? \.lowPower : MLNMapViewPreferredFramesPerSecond\(rawValue: 60\)/.test(plug) || (plug.match(/s\.nothingDrawn\(\)/g) || []).length !== 2) problems.push("iPhone 3D no longer asks for 60 pictures a second in Low Power Mode, or no longer goes to 30 when nothing is drawn (TrailMapPlugin.swift lowPowerFrames)");
   // White map over a working phone map when the app opens again in Skiing (2026-12-22): Capacitor sets the page solid at the end of its first load.
   if (!/override var isOpaque: Bool \{\s*didSet \{\s*guard isOpaque, tfUnderlay != nil/.test(await read(join(root, "ios-app", "ios", "App", "App"), "SceneDelegate.swift"))) problems.push("the iPhone page can turn solid white over the phone's map (SceneDelegate.swift TFWebView.isOpaque)");
   if (!/setTerrainLoadMode\(TerrainLoadMode\.PERFORMANCE\)/.test(scr)) problems.push("Android 3D no longer uses the lighter 3D ground (TrailMapScreen.java setTerrainLoadMode)");
@@ -9253,6 +9284,27 @@ async function switchSweepCheck() {
     console.log(`${problems.length ? "✗" : "✓"} ${NAMES[sport] || sport}: ${step}${problems.length ? "\n    " + problems.slice(0, 4).join("\n    ") : ""}`);
   }
 }
+// The number on Layers went 1, 4, 5 by itself for 11 s as Skiing opened (alex 2026-12-28): the last one shows until the
+// count holds still. 42 stands in for the last one, so every number in between is seen.
+async function layersCountCheck() {
+  if (!SPORTS.includes("ski")) return;
+  const step = "The number on Layers doesn't count up while the app opens", p = await phone(PHONE), { page } = p, problems = [];
+  try {
+    await p.ctx.addInitScript(() => {
+      localStorage.setItem("tf:sport", '"ski"'); localStorage.setItem("tf:layersN:ski", "42"); window.__n = [];
+      new MutationObserver(() => { const e = document.getElementById("layersN"), t = e && e.textContent; if (t && window.__n.at(-1) !== t) window.__n.push(t); }).observe(document, { childList: true, characterData: true, subtree: true });
+    });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.__n.length > 1, null, { timeout: 40_000 });
+    await wait(3500);
+    const n = await page.evaluate(() => window.__n);
+    // (a layer's file more than 3 s after the others may still add to it on a slow machine: never more than once)
+    if (n[0] !== "42" || n.length > 3 || !(+n.at(-1) > 0)) problems.push(`it showed ${n.join(", ")}: the last number, then the right one, expected`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await p.ctx.close(); }
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Skiing bug hunt N10 (2026-12-22): the location dot sat over the pins, so a 4-webcam count pin at Brohm Ridge and a hut
 // pin under it couldn't be read. Pins go over the dot: on the flat map a pin on your spot is what a tap there finds, and
 // on the web 3D map every other marker stacks above the dot (the phones' native 3D draws its own dot).
@@ -10491,6 +10543,7 @@ await huntZoneHolesCheck().catch((e) => results.push({ sport: "app", step: "Hunt
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await japanPinsCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await switchSweepCheck().catch((e) => results.push({ sport: "app", step: "Every Layers switch on then off leaves the others as they were", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await layersCountCheck().catch((e) => results.push({ sport: "ski", step: "The number on Layers doesn't count up while the app opens", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinsOverDotCheck().catch((e) => results.push({ sport: "app", step: "Pins sit over the location dot, on the flat map and the 3D map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await skiOfficialCheck().catch((e) => results.push({ sport: "ski", step: "Rogers Pass official classes with the layer off, shown once; no closure named by a number; aspects in compass order", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await quietBackCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures come back after a ground colour goes off, also when the page closed in between", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -12435,6 +12488,26 @@ async function french() {
       return out;
     });
     if (cut.length) throw new Error(cut.join("; "));
+  }, 300);
+  // 2026-12-29: French that came more than 1 s after its data was looked up through data the page already used, where a
+  // script had linked a spot back to its parent: "Maximum call stack size exceeded" in Skiing, and the notes stayed English.
+  if (ready) await step(p, "fr", "French notes that come late still go in, and never loop", async () => {
+    const f = "data/fr/helicat.json", en = JSON.parse(await readFile(join(root, "data/helicat.json"), "utf8")), fr = JSON.parse(await readFile(join(root, f), "utf8")).t;
+    let late = 0;
+    await page.route(`**/${f}*`, async (r) => { late++; await new Promise((ok) => setTimeout(ok, 1800)); await r.continue().catch(() => {}); });
+    const got = await page.evaluate(async ({ en, n }) => {
+      const errs = []; addEventListener("unhandledrejection", (e) => errs.push(String(e.reason)));
+      const words = (o) => { const all = [], seen = new Set(), go = (x) => { if (!x || typeof x !== "object" || seen.has(x)) return; seen.add(x); for (const k in x) typeof x[k] === "string" ? all.push(x[k]) : go(x[k]); }; go(o); return all.join("\n"); };
+      const j = await window.tfFrDesc("helicat", Promise.resolve(en)), before = words(j);
+      j.back = { parent: j };   // what a page script does with its data
+      await new Promise((ok) => setTimeout(ok, n));
+      return { errs, before, after: words(j) };
+    }, { en, n: 2500 });
+    await page.unroute(`**/${f}*`);
+    const has = (s) => Object.values(fr).filter((x) => s.includes(x)).length;
+    if (!late) throw new Error("the French file was never asked for");
+    if (got.errs.length) throw new Error(got.errs[0]);
+    if (has(got.after) <= has(got.before)) throw new Error(`French notes: ${has(got.before)} before the file came, ${has(got.after)} after`);
   }, 300);
   // Pre-launch check 2026-12-11 (B3): the phone test opened every sport in English only, so a new text with no French
   // line went live unseen (about 1,100 on the live site that day). Each sport is opened in French here, with its own

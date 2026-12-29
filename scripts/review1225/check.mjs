@@ -197,7 +197,14 @@ export async function review1225Check(h) {
       }, 100);
 
       await step(p, "review", "What's new: the older changes open in the list", async () => {
+        // It never pops up by itself; a dot on You says there is something new (alex 2026-12-28), and goes once it's opened.
+        await page.evaluate(() => { localStorage.setItem("tf:newsSeen", JSON.stringify({ date: "2020-01-01", n: 1 })); window.dispatchEvent(new CustomEvent("tf:sport", { detail: "mtb" })); });
+        await page.waitForFunction(() => document.body.classList.contains("wn-fresh"), null, { timeout: 8000 });
+        await wait(3500);
+        if (await page.evaluate(() => !!document.querySelector("dialog.wnew[open]"))) throw new Error("What's new popped up by itself");
+        if (await page.evaluate(() => getComputedStyle(document.querySelector('#tabbar [data-nav="more"]'), "::after").width) !== "9px") throw new Error("no dot on the You tab");
         await page.evaluate(() => window.tfWhatsNew.open());
+        if (await page.evaluate(() => document.body.classList.contains("wn-fresh"))) throw new Error("the dot stays after What's new was opened");
         await page.waitForSelector("dialog.wnew[open] li", { timeout: 5000 });
         const t = await text(page, "dialog.wnew");
         if (/more in More/.test(t)) throw new Error("the full list sends people to the list they are in");

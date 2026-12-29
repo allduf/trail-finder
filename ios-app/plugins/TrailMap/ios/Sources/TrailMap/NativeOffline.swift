@@ -59,10 +59,12 @@ final class NativeOffline: NativeLayer {
         showTag(off)
         guard off else { return }
 
-        // The saved ground: under Winter's photos when they're there, else right under the trails.
+        // The saved ground: under Winter's photos when they're there, else just over the base map: under the roads, the
+        // ground pictures (avalanche, slope: "tfg-") and every feature's own layers, whichever of them is lowest.
         // From this same style: a layer from another one can't be inserted below (MapLibre stops the app).
         // Satellite: under our own photos (WinterTiles "back", kept visible with no signal), which show where they're saved.
-        let under = style.layer(withIdentifier: "back") ?? style.layer(withIdentifier: "wide") ?? style.layer(withIdentifier: "tf-line")
+        let under = style.layer(withIdentifier: "back") ?? style.layer(withIdentifier: "wide")
+            ?? style.layers.first { l in ["tfg-", "tf-ct", "osm-roads", "hn-", "fs-", "mt-", "tf-fill", "tf-line"].contains { l.identifier.hasPrefix($0) } }
         let put = { (l: MLNStyleLayer) in if let u = under { style.insertLayer(l, below: u) } else { style.addLayer(l) } }
         // Around Winter's saved photos the saved map takes their colours, snow-grey ground and dark water: in summer's green
         // and blue it stood in hard squares beside them (alex 2026-12-23, Niseko in airplane mode). As offGround in map3d.js.

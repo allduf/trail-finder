@@ -1,0 +1,1 @@
+iPhone 3D in Low Power Mode can now move more smoothly. It may use more battery. ||| Sur iPhone, la carte 3D peut maintenant bouger plus en douceur en mode économie d'énergie. Elle peut utiliser plus de batterie.

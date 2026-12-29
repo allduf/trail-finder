@@ -7531,17 +7531,21 @@ out body;`;
   const canGoBack = () => phoneMQ.matches && (goOpen() || !$("about").hidden || panelEl.classList.contains("detail-open") || navStack.length > 0);
   // The browser's back (swipe from the edge, Android's back button) steps back inside the app: one history
   // entry stands for "there's something to go back from", and is taken off again when there isn't.
-  let histHeld = false, skipPop = 0;
+  // Our own step back lands a moment later (more on a busy phone). Until then the entry isn't touched: a sheet closed,
+  // opened and closed again in that moment stepped back twice, right out of the app (speed check, 2026-12-29).
+  let histHeld = false, skipPop = 0;   // skipPop: when our step back was asked for, 0 once it landed
   // An entry left by this page before it was loaded again (back from Terms or Help in the app): not one held now.
   if (history.state && history.state.tfNav) history.replaceState(null, "");
   // The Android app's Back button (native.js) steps back here only while the page holds its entry.
   window.tfNavHeld = () => histHeld && !!(history.state && history.state.tfNav);
   function syncHistory() {
+    if (skipPop && Date.now() - skipPop < 5000) return;   // popstate below comes back here
+    skipPop = 0;
     if (canGoBack() && !histHeld) { history.pushState({ tfNav: 1 }, ""); histHeld = true; }
-    else if (!canGoBack() && histHeld && history.state && history.state.tfNav) { histHeld = false; skipPop++; history.back(); }
+    else if (!canGoBack() && histHeld && history.state && history.state.tfNav) { histHeld = false; skipPop = Date.now(); history.back(); }
   }
   window.addEventListener("popstate", () => {
-    if (skipPop) { skipPop--; return; }
+    if (skipPop) { skipPop = 0; syncHistory(); return; }
     histHeld = false;
     if (canGoBack()) navBack();
     syncHistory();
@@ -9464,8 +9468,30 @@ out body;`;
     const on = [...layersMenu.querySelectorAll(`.lm-overlays button, .lm-ski button, .lm-ski input, .lm-hike input${own ? `, .lm-${own} input[type=checkbox]` : ""}`)].filter((b) => (b.checked || b.getAttribute("aria-pressed") === "true") && !b.hidden
       && b.id !== "tilt3dBtn"   // a way of moving the map, not a layer: with it the computer said 5 and the phone 4 (ADV review C8, 2026-12-08)
       && !b.closest(".sk-routes") && (ski || !b.closest(".lm-ski")) && (hike || !b.closest(".lm-hike")) && getComputedStyle(b).display !== "none").length;
-    $("layersN").textContent = on ? String(on) : "";
+    let sp = ski ? "ski" : hike ? "hike" : own;
+    // winter.js puts the sport on the page a moment after this first counts: until then it isn't MTB, but the sport set.
+    if (!sp) { sp = "mtb"; try { sp = JSON.parse(localStorage.getItem("tf:sport")) || "mtb"; } catch {} if (sp !== "mtb" && !document.body.classList.contains("sport-mtb")) return; sp = "mtb"; }
+    showCount(sp, on);
   }
+  // Each sport's layers come in one file at a time: the number went 1, 4, 5 over 11 s as the app opened (alex 2026-12-28).
+  // So a sport shows its last number until the count has held still for 3 s, or a layer is tapped.
+  let countFor = "", countSure = true, countT = 0, countOn = 0;
+  const putCount = (n) => { $("layersN").textContent = n ? String(n) : ""; };
+  const sureCount = () => { clearTimeout(countT); countSure = true; putCount(countOn); try { localStorage.setItem("tf:layersN:" + countFor, String(countOn)); } catch {} };
+  function showCount(sp, on) {
+    if (sp !== countFor && countFor && countSure) try { localStorage.setItem("tf:layersN:" + countFor, String(countOn)); } catch {}   // left within the 3 s
+    const moved = on !== countOn; countOn = on;
+    if (sp !== countFor) {
+      countFor = sp;
+      let was = null; try { was = localStorage.getItem("tf:layersN:" + sp); } catch {}
+      countSure = was === null;   // never opened here: counted as it comes
+      putCount(countSure ? on : +was || 0);
+      clearTimeout(countT); countT = setTimeout(sureCount, 3000);
+    } else if (countSure) { putCount(on); clearTimeout(countT); countT = setTimeout(sureCount, 3000); }
+    else if (moved) { clearTimeout(countT); countT = setTimeout(sureCount, 3000); }
+  }
+  // (a tap on a layer, a quick look or a sport's own quick buttons: counted right away; a script's own click on a button as the app opens isn't one)
+  document.addEventListener("click", (e) => { if (countFor && e.target.closest && (e.isTrusted || e.target.matches("input")) && e.target.closest("#layersMenu, #skViews, #peekQuick")) countSure = true; }, true);
   // Counted once changes settle (150 ms): it reads the page's styles, and each change while the app opened made the phone
   // work the whole page's styles out again (57 times, ~1.7 s of a mid-range phone's first open, 2 s target 2026-11-30).
   let countQ = 0;

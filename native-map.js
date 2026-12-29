@@ -846,9 +846,9 @@
     TrailMap.layer({ key: "timing", data: "switch:" + n }).catch(() => {});
   }
   // Short names, so the whole line fits alex's usage log (usage.js keeps 120 characters): st style loaded, ask / net1 first
-  // picture asked (from the network), pic first picture in, tr the new trails in, fr first frame, all fully drawn, rd
+  // picture asked (from the network), pic first picture in, gr / wi the summer / far-view winter photo covers the screen, tr the new trails in, fr first frame, all fully drawn, rd
   // answered; c / n / x pictures from the phone's cache, the network, failed.
-  const SHORT = { style: "st", ask: "ask", askNet: "net1", tile: "pic", trails: "tr", frame: "fr", full: "all", ready: "rd" };
+  const SHORT = { style: "st", ask: "ask", askNet: "net1", tile: "pic", far: "gr", wide: "wi", trails: "tr", frame: "fr", full: "all", ready: "rd" };
   const nativeTimes = (t, total, reopened = false) => {
     if (!t || typeof t !== "object" || !window.tfUse) return;
     const row = (k, v) => { if (typeof v === "number" && v >= 0 && v < 60000) window.tfUse("speed", k, v); };

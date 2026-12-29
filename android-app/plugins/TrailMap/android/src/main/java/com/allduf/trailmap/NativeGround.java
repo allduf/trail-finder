@@ -14,7 +14,7 @@ import android.widget.TextView;
 import com.getcapacitor.JSObject;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -51,9 +51,10 @@ import org.maplibre.android.style.sources.TileSet;
 // page ("groundTile" { r, id, z, x, y }) and answers with what it paints ("groundStop" { r } when no longer needed).
 final class NativeGround implements NativeLayer {
     static final String HOST = "ground.trailfinder.invalid";
-    // Layers a feature keeps over the ground pictures (ours go under the first one there, else under the trails):
+    // Layers kept over the ground pictures (ours go under the first one there, else under the trails): the small roads
+    // and paths of Winter and Satellite, as on the web 3D map (2026-12-29: Skiing's close-up winter photo hid them), and
     // Hunting's lowest layer, so its pictures, fills and rings stay over slope and forest colours.
-    static final List<String> CEILING = Collections.singletonList("hn-bottom");
+    static final List<String> CEILING = Arrays.asList("osm-roads", "hn-bottom");
 
     private static final class Item {
         final String id, v, credit; final double min, max, op, z; final boolean keep; final int size;   // 256, or 512 (NativeGroundBig.java)
@@ -139,7 +140,7 @@ final class NativeGround implements NativeLayer {
             style.addSource(new RasterSource(it.sourceId(), set, it.size));
             RasterLayer layer = new RasterLayer(it.sourceId(), it.sourceId());
             layer.setProperties(PropertyFactory.rasterOpacity((float) it.op), PropertyFactory.rasterFadeDuration(0f));
-            // Under the first of ours above it, else under Hunting's, else under the trails.
+            // Under the first of ours above it, else under the roads or Hunting's, else under the trails.
             String above = null;
             for (int m = n + 1; m < items.size() && above == null; m++) {
                 String sid = items.get(m).sourceId();

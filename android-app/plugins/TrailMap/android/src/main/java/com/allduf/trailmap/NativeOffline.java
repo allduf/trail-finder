@@ -105,11 +105,14 @@ final class NativeOffline implements NativeLayer {
         showTag(off);
         if (!off) return;
 
-        // The saved ground: under Winter's photos when they're there, else just over the base map, under the roads, so
-        // the ground layers and every feature's own layers under the trails (added before this) stay on top of it.
+        // The saved ground: under Winter's photos when they're there, else just over the base map: under the roads, the
+        // ground pictures (avalanche, slope: "tfg-") and every feature's own layers, whichever of them is lowest.
         // Satellite: under our own photos (WinterTiles "back", kept visible with no signal), which show where they're saved.
-        String under = style.getLayer("back") != null ? "back" : style.getLayer("wide") != null ? "wide" : style.getLayer("osm-roads") != null ? "osm-roads"
-            : style.getLayer("tf-line") != null ? "tf-line" : null;
+        String under = style.getLayer("back") != null ? "back" : style.getLayer("wide") != null ? "wide" : null;
+        for (Layer l : style.getLayers()) {
+            if (under != null) break;
+            for (String p : new String[] { "tfg-", "tf-ct", "osm-roads", "hn-", "fs-", "mt-", "tf-fill", "tf-line" }) if (l.getId().startsWith(p)) under = l.getId();
+        }
         // Around Winter's saved photos the saved map takes their colours, snow-grey ground and dark water: in summer's green
         // and blue it stood in hard squares beside them (alex 2026-12-23, Niseko in airplane mode). As the iPhone.
         boolean snow = style.getLayer("winter") != null;

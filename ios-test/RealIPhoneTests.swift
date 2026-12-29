@@ -25,7 +25,7 @@ import os
 final class RealIPhoneTests: XCTestCase {
     private var problems: [String] = []
     private var rounds: [String: Int] = [:]
-    private var lines = false, why = false, warnings = 0
+    private var lines = false, why = false, sharp = false, tour = false, roads = false, warnings = 0
     private var shotFromViews = false   // the screenshot is a copy of the app's views, not the screen: "black" isn't trusted
     private lazy var out: URL = {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tf")
@@ -47,8 +47,8 @@ final class RealIPhoneTests: XCTestCase {
         }
         report(phone)
         for s in sports where !s.isEmpty { 
-            why = s.hasSuffix("-why"); lines = s.contains("-lines")
-            autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "").replacingOccurrences(of: "-why", with: "")) }
+            why = s.hasSuffix("-why"); lines = s.contains("-lines"); sharp = s.hasSuffix("-sharp"); tour = s.hasSuffix("-tour"); roads = s.hasSuffix("-roads")
+            autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "").replacingOccurrences(of: "-why", with: "").replacingOccurrences(of: "-sharp", with: "").replacingOccurrences(of: "-tour", with: "").replacingOccurrences(of: "-roads", with: "")) }
         }
         report(["kind": "done", "problems": problems])
         XCTAssertTrue(problems.isEmpty, "Problems: \(problems)")
@@ -146,7 +146,7 @@ final class RealIPhoneTests: XCTestCase {
             r["moves"] = num(js("window.__tf.moves"))
             r["memMB"] = footprintMB()
             r["freeMB"] = Double(os_proc_available_memory()) / 1048576
-            horizon(map, name, at: happo ? "lat:36.6975,lon:137.829" : "lat:50.0944,lon:-122.9055")
+            horizon(map, name, at: sharp && !name.hasPrefix("ski") ? "lat:49.683,lon:-123.145" : happo ? "lat:36.6975,lon:137.829" : "lat:50.0944,lon:-122.9055")
         } else {
             r["turning"] = "the native map's view wasn't found"
         } } }
@@ -260,6 +260,17 @@ final class RealIPhoneTests: XCTestCase {
     // Each step is one "TFIPHONE" line of kind "zoom": frames, the app's memory at its highest, what iOS says is left, the
     // low memory warnings, and everything Metal holds by kind (GpuCount.swift, in this test's build only).
     private static let MOST = 2000.0, MOST_MB = 1600.0
+    // A tour as Skiing draws one (winter.js drawPlan): 21 km from Whistler's top over the Musical Bumps and down Singing Pass,
+    // 40 stretches of 40 points, each drawn three times (dark edge, white, its colour), and eight numbered points.
+    private static let tourOff = "(function(){if(window.__tour){tfLeaflet.removeLayer(window.__tour);tfToolLayers.testTour=[];window.__tour=null}return 'ok'})()"
+    private static let tourOn = """
+        (function(){if(window.__tour)return 'ok';if(!window.tfToolLayers)return 'no tools';
+        var K=[[50.059,-122.957],[50.045,-122.945],[50.035,-122.93],[50.028,-122.905],[50.03,-122.89],[50.045,-122.9],[50.075,-122.925],[50.105,-122.95]],P=[],g=L.layerGroup();
+        for(var i=0;i<1600;i++){var x=i/1600*(K.length-1),k=Math.floor(x),f=x-k,w=Math.sin(i/9)*0.0006;P.push([K[k][0]+(K[k+1][0]-K[k][0])*f+w,K[k][1]+(K[k+1][1]-K[k][1])*f-w])}
+        [['#111',14,0.45],['#fff',10,1],[null,6,1]].forEach(function(s){for(var i=0;i<40;i++)g.addLayer(L.polyline(P.slice(i*40,i*40+41),{color:s[0]||['#6b7785','#4dabf7','#1b3a8c'][i%3],weight:s[1],opacity:s[2],interactive:false}))});
+        K.forEach(function(q,i){g.addLayer(L.marker(q,{interactive:false,icon:L.divIcon({className:'',html:'<div>'+(i?i<7?i:'End':'Start')+'</div>',iconSize:[0,0]})}))});
+        g.addTo(tfLeaflet);window.__tour=g;tfToolLayers.testTour=[g];return 'ok'})()
+        """
     private func horizon(_ map: UIView, _ sport: String, at spot: String) {
         let seen = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { [weak self] _ in self?.warnings += 1 }
         defer { NotificationCenter.default.removeObserver(seen) }
@@ -304,6 +315,110 @@ final class RealIPhoneTests: XCTestCase {
             guard let cam = map.value(forKey: "camera") as? NSObject else { return }
             cam.setValue(p, forKey: "pitch")
             map.setValue(cam, forKey: "camera")
+        }
+        // "fish-sharp" (2026-12-28, alex: soft satellite photos near you in tilted 3D): the same views with the older detail
+        // settings and sharper ones, one after the other in one run: a picture, the frames, the memory and the pictures held.
+        if sharp {
+            let keys = ["tileLodZoomShift", "tileLodMinRadius", "tileLodScale"]
+            guard keys.allSatisfy({ map.responds(to: NSSelectorFromString("set" + $0.prefix(1).uppercased() + $0.dropFirst() + ":")) }) else {
+                problems.append("\(sport): the map engine has no detail settings"); return
+            }
+            let was = keys.map { map.value(forKey: $0) }
+            defer { for (k, v) in zip(keys, was) { map.setValue(v, forKey: k) } }
+            // First run (2026-12-29, Fishing): radius 8 alone made the near ground sharp; a shift above 0 made it softer.
+            // Skiing the same day: 8 as fast as 3, 12 no sharper with more memory, half a zoom lost the trails near you. The apps use 8.
+            // Each setting twice, in turn: heat, and squares still loading, then show as a difference between the same two.
+            for (name, shift, radius, scale) in [("radius 3", 0.0, 3.0, 1.5), ("radius 8", 0, 8, 1.5), ("radius 3 again", 0, 3, 1.5), ("radius 8 again", 0, 8, 1.5)] {
+                for (k, v) in zip(keys, [shift, radius, scale]) { map.setValue(v, forKey: k) }
+                for pitch in [60.0, 75.0] {
+                    slide("zoomLevel", to: 13.6, 0.5, {}); tilt(pitch)
+                    step("sharp: \(name), \(Int(pitch)) degrees, still") { look in rest(6, look) }
+                    shot("\(sport)-sharp-\(name.replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: ",", with: ""))-\(Int(pitch))")
+                    step("sharp: \(name), \(Int(pitch)) degrees, turned and zoomed") { look in
+                        let d = num("direction"); slide("direction", to: d + 360, 5, look)
+                        for z in [14.6, 13.6] { slide("zoomLevel", to: z, 1, look); rest(1.5, look) }
+                    }
+                }
+            }
+            tilt(60)
+            return
+        }
+        // "ski-roads", "hike-roads" (2026-12-29): close over high ground, the small roads and paths of the ground (osm-roads,
+        // osm-paths) went missing where the photos are sharpest. The style's layers in order, then the same place closer and
+        // closer, and at each stop: how many roads the map has there, a picture, and pictures with the roads wide, with the
+        // photos off, and with everything else off.
+        if roads {
+            guard let style = map.value(forKey: "style") as? NSObject, let layers = style.value(forKey: "layers") as? [NSObject] else { return }
+            let id = { (l: NSObject) in l.value(forKey: "identifier") as? String ?? "?" }
+            report(["kind": "layers", "sport": sport, "layers": layers.map { l in
+                "\(id(l)) \(((l.value(forKey: "visible") as? NSNumber)?.boolValue ?? true) ? "" : "off ")\((l.value(forKey: "minimumZoomLevel") as? NSNumber)?.doubleValue ?? 0)-\((l.value(forKey: "maximumZoomLevel") as? NSNumber)?.doubleValue ?? 0)" }])
+            func count(_ which: String) -> Int {
+                let sel = NSSelectorFromString("visibleFeaturesInRect:inStyleLayersWithIdentifiers:")
+                guard let m = map.method(for: sel) else { return -1 }
+                typealias F = @convention(c) (AnyObject, Selector, CGRect, NSSet) -> NSArray?
+                return unsafeBitCast(m, to: F.self)(map, sel, map.bounds, NSSet(object: which))?.count ?? -1
+            }
+            let mine = layers.filter { ["osm-roads", "osm-paths"].contains(id($0)) }
+            let widths = mine.map { $0.value(forKey: "lineWidth") }
+            func only(_ keep: (NSObject) -> Bool, _ look: () -> Void) {
+                let off = layers.filter { !keep($0) && (($0.value(forKey: "visible") as? NSNumber)?.boolValue ?? false) }
+                for l in off { l.setValue(false, forKey: "visible") }
+                look()
+                for l in off { l.setValue(true, forKey: "visible") }
+            }
+            for (z, pitch) in [(13.6, 60.0), (14.6, 60), (15.6, 60), (15.6, 0)] {
+                slide("zoomLevel", to: z, 0.5, {}); tilt(pitch); rest(5, {})
+                let at = "\(sport)-roads-\(z)-\(Int(pitch))"
+                // A photo above the roads hides them (Skiing's close-up winter photo did, until 2026-12-29).
+                let now = (map.value(forKey: "style") as? NSObject)?.value(forKey: "layers") as? [NSObject] ?? []
+                if let road = now.firstIndex(where: { id($0) == "osm-roads" }),
+                   let over = now[road...].first(where: { id($0).hasPrefix("tfg-") && String(describing: type(of: $0)).contains("Raster") }) {
+                    problems.append("\(at): \(id(over)) lies over the small roads")
+                }
+                report(["kind": "roads", "at": at, "zoom": num("zoomLevel"), "roads": count("osm-roads"), "paths": count("osm-paths")])
+                shot(at)
+                for l in mine { l.setValue(NSExpression(forConstantValue: 6), forKey: "lineWidth") }
+                rest(2, {}); shot(at + "-wide")
+                for (l, w) in zip(mine, widths) { l.setValue(w, forKey: "lineWidth") }
+                only({ !String(describing: type(of: $0)).contains("Raster") }) { rest(2, {}); shot(at + "-nophotos") }
+                only({ l in mine.contains { $0 === l } || id(l) == "background" }) { rest(2, {}); shot(at + "-alone") }
+            }
+            tilt(60)
+            return
+        }
+        // "ski-tour" (alex's recording 2026-12-28 10:06 PM, Skiing 3D at Whistler with a planned tour, Low Power Mode on: 18
+        // to 30 new pictures a second): the same moves with and without a tour drawn, at the app's normal rate and at the
+        // rate the app asked for in Low Power Mode until 2026-12-29 (30; it asks for 60 since). Test Lab's iPhones have Low Power Mode off, so the slower chip it
+        // brings isn't in this. "drawn" is what the map itself drew, not the screen's own rate.
+        if tour {
+            let rate = "preferredFramesPerSecond", was = map.value(forKey: rate)
+            defer { map.setValue(was, forKey: rate); _ = js(Self.tourOff) }
+            func drawn() -> Double {
+                _ = js("window.__st=null;Capacitor.Plugins.TrailMap.layer({key:'mapStats',data:''});'ok'"); pause(0.5)
+                return ((parse(js("window.__st")) as? [String: Any])?["frames"] as? NSNumber)?.doubleValue ?? -1
+            }
+            slide("zoomLevel", to: 12.4, 0.5, {}); tilt(62); rest(5, {})
+            for turn in ["", ", again"] {
+                for on in [false, true] {
+                    let put = js(on ? Self.tourOn : Self.tourOff)
+                    if put != "ok" { problems.append("\(sport): the tour wasn't drawn (\(put ?? "no answer"))"); return }
+                    rest(2, {})
+                    if turn.isEmpty { shot("\(sport)-tour-\(on ? "on" : "off")") }
+                    for (name, fps) in [("normal", -1), ("Low Power rate", 30), ("60", 60)] {
+                        map.setValue(fps, forKey: rate)
+                        let what = "tour \(on ? "on" : "off"), \(name)\(turn)", from = drawn()
+                        var secs = 0.0, to = -1.0
+                        step(what) { look in
+                            let d = num("direction"), t0 = CACurrentMediaTime()
+                            slide("direction", to: d + 360, 5, look)
+                            for z in [13.4, 12.4] { slide("zoomLevel", to: z, 1.5, look) }
+                            secs = CACurrentMediaTime() - t0; to = drawn()   // (its half second still draws what comes in late)
+                        }
+                        report(["kind": "drawn", "step": "\(sport), \(what)", "drawnPerS": from < 0 || to < 0 ? -1 : ((to - from) / secs * 10).rounded() / 10, "secs": secs.rounded()])
+                    }
+                }
+            }
+            return
         }
         step("tipped to the horizon") { look in tilt(80); rest(5, look) }
         shot("\(sport)-horizon")   // the sky and the far ground

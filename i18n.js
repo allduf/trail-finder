@@ -62,25 +62,31 @@ window.tfErrText = window.tfErrText || function (e) {
     return frDescP[n] || (frDescP[n] = fetch(FR_DESC[n]).then(function (r) { if (!r.ok) throw 0; return r.json(); })
       .then(function (j) { return (j && j.t) || null; }).catch(function () { delete frDescP[n]; return null; }));
   };
-  var frDescSwap = function (o, t) {
-    if (!o || typeof o !== "object") return;
+  // Every text in the data that could have a French one: [the object it sits in, its key, the English].
+  var frDescTexts = function (o, out) {
     for (var k in o) {
       if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
       var v = o[k];
-      if (typeof v === "string") { if (v.length > 11 && v.indexOf(" ") > 0) { var f = t[fh(v)]; if (f) o[k] = f; } }
-      else if (v && typeof v === "object") frDescSwap(v, t);
+      if (typeof v === "string") { if (v.length > 11 && v.indexOf(" ") > 0) out.push([o, k, v]); }
+      else if (v && typeof v === "object") frDescTexts(v, out);
     }
+    return out;
+  };
+  var frDescSwap = function (texts, t) {
+    texts.forEach(function (x) { var f = t[fh(x[2])]; if (f && x[0][x[1]] === x[2]) x[0][x[1]] = f; });
   };
   window.tfFrDesc = function (name, p) {
     if (lang !== "fr" || !FR_DESC[name] || typeof fetch !== "function") return p;
     var fr = frDescLoad(name);
     return Promise.resolve(p).then(function (j) {
       if (!j || typeof j !== "object") return j;
-      var done = false;
-      // Late French still goes into the same data (the scripts keep it), so the next card reads it.
-      fr.then(function (t) { if (t && !done) { done = true; frDescSwap(j, t); } });
       return Promise.race([fr, new Promise(function (ok) { setTimeout(ok, 1000, null); })]).then(function (t) {
-        if (t && !done) { done = true; frDescSwap(j, t); }
+        // The texts are listed before the script gets its data: scripts hang map lines and links back to the parent on
+        // it, and looking through it again once the French came late never ended (Skiing, 2026-12-29).
+        var texts = frDescTexts(j, []);
+        if (t) frDescSwap(texts, t);
+        // Late French still goes into the same data (the scripts keep it), so the next card reads it.
+        else fr.then(function (late) { if (late) frDescSwap(texts, late); });
         return j;
       });
     });
