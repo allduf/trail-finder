@@ -1,8 +1,9 @@
 // The merge line (alex 2026-12-29 "Yes go": the next update starts as soon as the last one is in). Pull requests merge
 // one at a time, by themselves. Run by .github/workflows/merge-line.yml.
 //
-// How a pull request gets in: its thread turns on auto-merge, once the code review is done. That is all. Auto-merge can
-// be on for many at once: main requires the "merge line" check, and this script turns it green for one at a time.
+// How a pull request gets in: its thread does the code review, writes "Code review: <result> (at <commit>)" on a line of
+// its text, and turns on auto-merge. Auto-merge can be on for many at once: main requires the "merge line" check, and
+// this script turns it green for one at a time.
 //   1. The first in line gets main merged in if it is behind, and its checks start.
 //   2. When its checks are green on top of the newest main, "merge line" goes green and GitHub merges it, in the name of
 //      whoever turned auto-merge on (so the website publish and the app builds start as after any merge).
@@ -10,7 +11,7 @@
 // A pull request whose checks fail steps aside, the next one goes, and it is back in line once it is green.
 // Order: label "urgent" (something broken live) first, then the one whose turn it already is, then first come.
 // Never in line: a draft, auto-merge off, the label "hold", a video (videos/) without the label "video-ok" (alex has
-// watched it and said yes), or no word about the code review in its text.
+// watched it and said yes), no code review line, or new code since the reviewed commit (taking main in is fine).
 // It never approves, never touches a test, never fixes a conflict, and never merges by itself.
 //
 // Off switch: take "merge line" out of main's required checks. The script then only prints what it would do.
@@ -22,7 +23,7 @@ export const CONTEXT = "merge line";
 const TURN = "Its turn";
 const NATIVE = /^(ios-app\/|android-app\/|native-map\.js$)/;
 const NATIVE_CHECKS = ["Low power 3D", "Signal test"];   // not required on main, but needed for the apps (CLAUDE.md)
-const NO_PHONE_TEST = (f) => /^(data|supabase)\//.test(f) || f.endsWith(".md");   // phone-test.yml paths-ignore
+const START_MIN = 45;    // on its turn this long and a needed check has not even started: it steps aside
 const BAD = ["failure", "timed_out", "startup_failure"];
 
 // Why a pull request with auto-merge on is not in line, or null. say: worth one comment, its thread can't see it otherwise.
@@ -30,24 +31,28 @@ export function keptOut(p) {
   if (p.labels.includes("hold")) return { why: 'On hold (label "hold")' };
   if (p.files.some((f) => f.startsWith("videos/")) && !p.labels.includes("video-ok"))
     return { why: 'A video waits for alex\'s yes (label "video-ok")', say: true };
-  const text = (p.body || "").split("\n").filter((l) => !/^\s*- \[ \]/.test(l)).join("\n");   // an unticked box says nothing
-  if (!/code.?review/i.test(text)) return { why: "The text doesn't say the code review was done", say: true };
-  if (p.files.length && p.files.every(NO_PHONE_TEST))
-    return { why: "Only data or text files: the phone test never starts, add its What's new French line", say: true };
+  const m = /^[\s>*_-]*code[ -]review[*_]*:(.*)$/im.exec(p.body || ""), at = m && /\bat `?([0-9a-f]{7,40})\b/i.exec(m[1]);
+  if (!at) return { why: 'No code review line in its text yet: "Code review: <result> (at <commit>)"', say: true };
+  const i = p.commits.findIndex((c) => c.sha.startsWith(at[1].toLowerCase()));
+  if (i < 0) return { why: `The code review line names a commit that is not in this pull request (${at[1].slice(0, 7)})`, say: true };
+  if (p.commits.slice(i + 1).some((c) => !c.merge)) return { why: `New code since the code review (at ${at[1].slice(0, 7)}): review it, then update the line`, say: true };
   return null;
 }
 
 // Where a pull request's checks stand on its newest commit. runs: the newest pull_request run of each workflow.
 export function checks(p) {
   const by = Object.fromEntries(p.runs.map((r) => [r.name, r]));
-  if (p.runs.some((r) => r.conclusion === "action_required")) return { state: "held" };
+  const held = p.runs.find((r) => r.conclusion === "action_required");
+  if (held) return held.attempt > 3 ? { state: "stuck", name: held.name } : { state: "held" };
   const bad = p.runs.find((r) => r.status === "completed" && BAD.includes(r.conclusion));
   if (bad) return { state: "failed", name: bad.name };
   const need = ["Phone test"], native = p.files.some((f) => NATIVE.test(f));
   if (native) need.push(...NATIVE_CHECKS);
   // a change to the apps waits for all its checks (the app builds too), the others for the phone test's own jobs
   const watch = new Set(native ? [...need, ...p.runs.map((r) => r.name)] : need);
-  for (const name of watch) if (by[name]?.conclusion === "cancelled") return { state: "cancelled", name };
+  // cancelled: stopped by a newer push, by hand, or by its time limit. Once more, then it counts as failed.
+  for (const name of watch) if (by[name]?.conclusion === "cancelled") return { state: by[name].attempt > 1 ? "failed" : "cancelled", name };
+  if (p.turnMin > START_MIN) for (const name of need) if (!by[name]) return { state: "stuck", name };
   for (const name of watch) if (by[name]?.status !== "completed") return { state: "running", name };
   return { state: "green" };
 }
@@ -61,6 +66,7 @@ export function decide(prs) {
     if (out) states.set(p.number, { state: "pending", text: out.why, say: out.say });
     else if (p.conflict) states.set(p.number, { state: "pending", text: "Conflict with main: steps aside until it is fixed" });
     else if (p.stuck) states.set(p.number, { state: "pending", text: p.stuck });
+    else if (c.state === "stuck") states.set(p.number, { state: "pending", text: `By hand: "${c.name}" does not start on this commit, push a new one`, say: true });
     else if (c.state === "failed") states.set(p.number, { state: "pending", text: `Steps aside until "${c.name}" is green` });
     else line.push({ ...p, c });
   }
@@ -79,9 +85,10 @@ export function decide(prs) {
 // ---------- self test ----------
 function selfTest() {
   let fails = 0;
-  const run = (name, conclusion) => ({ name, status: conclusion ? "completed" : "in_progress", conclusion });
-  const pr = (number, more = {}) => ({ number, since: `2026-12-29T0${number}:00:00Z`, labels: [], body: "/code-review: nothing found",
-    files: ["app.js"], runs: [run("Phone test", "success")], behind: 0, conflict: false, turn: false, ...more });
+  const run = (name, conclusion, attempt = 1) => ({ name, status: conclusion ? "completed" : "in_progress", conclusion, attempt });
+  const commit = (sha, merge = false) => ({ sha, merge });
+  const pr = (number, more = {}) => ({ number, since: `2026-12-29T0${number}:00:00Z`, labels: [], body: "Fix\n- **Code review:** nothing found (at `aaaaaaa1`)",
+    commits: [commit("aaaaaaa1")], turnMin: 0, files: ["app.js"], runs: [run("Phone test", "success")], behind: 0, conflict: false, turn: false, ...more });
   const ok = (what, prs, leader, act, texts = {}) => {
     const d = decide(prs), wrong = [];
     if ((d.leader?.number ?? null) !== leader || d.act !== act) wrong.push(`got #${d.leader?.number ?? "none"} ${d.act}, want #${leader} ${act}`);
@@ -109,10 +116,16 @@ function selfTest() {
   ok("hold never enters", [pr(1, { labels: ["hold", "urgent"], turn: true })], null, null, { 1: /hold/ });
   ok("a video waits for alex", [pr(1, { files: ["videos/fishing.mp4", "tutorials.js"] })], null, null, { 1: /alex/ });
   ok("a video alex said yes to", [pr(1, { files: ["videos/fishing.mp4"], labels: ["video-ok"] })], 1, "merge");
-  ok("no code review", [pr(1, { body: "Changed a button" })], null, null, { 1: /review/ });
-  ok("an unticked box is no review", [pr(1, { body: "- [ ] Code review done" })], null, null, { 1: /review/ });
-  ok("a ticked one is", [pr(1, { body: "- [x] Code review done" })], 1, "merge");
-  ok("data only: says so", [pr(1, { files: ["data/trail-info.json"] })], null, null, { 1: /never starts/ });
+  ok("no code review", [pr(1, { body: "Changed a button" })], null, null, { 1: /No code review/ });
+  ok("a review not done yet", [pr(1, { body: "Code review: still running" })], null, null, { 1: /No code review/ });
+  ok("an unticked box is no review", [pr(1, { body: "* [ ] Code review" })], null, null, { 1: /No code review/ });
+  ok("main taken in after the review", [pr(1, { commits: [commit("aaaaaaa1"), commit("b", true)] })], 1, "merge");
+  ok("new code after the review", [pr(1, { commits: [commit("aaaaaaa1"), commit("b", true), commit("c")] })], null, null, { 1: /New code/ });
+  ok("a review of some other commit", [pr(1, { commits: [commit("ddddddd1")] })], null, null, { 1: /not in this/ });
+  ok("cancelled twice: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "cancelled", 2)] }), pr(2)], 2, "merge", { 1: /Phone test/ });
+  ok("held again and again: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "action_required", 4)] }), pr(2)], 2, "merge", { 1: /By hand/ });
+  ok("never started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [] }), pr(2)], 2, "merge", { 1: /By hand/ });
+  ok("a long run keeps its turn", [pr(1, { turn: true, turnMin: 90, runs: [run("Phone test")] }), pr(2)], 1, "wait");
   const app = ["ios-app/App.swift"];
   ok("apps wait for Low power 3D and Signal test", [pr(1, { files: app })], 1, "wait");
   ok("apps wait for their build", [pr(1, { files: app, runs: [run("Phone test", "success"), run("Low power 3D", "success"), run("Signal test", "success"), run("iPhone app")] })], 1, "wait");
@@ -140,7 +153,7 @@ async function main(dry) {
     const newest = new Map();
     for (const r of api(`/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`).workflow_runs)
       if (!newest.has(r.name) || newest.get(r.name).created_at < r.created_at) newest.set(r.name, r);
-    return [...newest.values()];
+    return [...newest.values()].map((r) => ({ id: r.id, name: r.name, status: r.status, conclusion: r.conclusion, attempt: r.run_attempt }));
   };
 
   const on = (api("/branches/main").protection?.required_status_checks?.contexts || []).includes(CONTEXT);
@@ -155,10 +168,11 @@ async function main(dry) {
     if (p.state !== "open" || !p.auto_merge) continue;
     const sha = p.head.sha, status = all(`/commits/${sha}/statuses`).find((s) => s.context === CONTEXT);   // newest first
     const since = all(`/issues/${p.number}/events`).filter((e) => /^auto_(merge|squash|rebase)_enabled$/.test(e.event)).at(-1)?.created_at || p.created_at;
-    const text = status?.description || "";
+    const text = status?.description || "", turn = text.startsWith(TURN);
     prs.push({ number: p.number, title: p.title, sha, since, status, labels: p.labels.map((x) => x.name), body: p.body,
       files: all(`/pulls/${p.number}/files`).map((f) => f.filename), behind: api(`/compare/main...${sha}`).behind_by,
-      conflict: p.mergeable === false, runs: runsOf(sha), turn: text.startsWith(TURN), stuck: text.startsWith("By hand:") ? text : null });
+      conflict: p.mergeable === false, runs: runsOf(sha), turn, turnMin: turn ? (Date.now() - Date.parse(status.created_at)) / 60000 : 0,
+      commits: all(`/pulls/${p.number}/commits`).map((c) => ({ sha: c.sha, merge: c.parents.length > 1 })), stuck: text.startsWith("By hand:") ? text : null });
   }
 
   const setStatus = (p, state, text) => {
@@ -196,7 +210,8 @@ async function main(dry) {
   try { api(`/pulls/${p.number}/update-branch`, "PUT", { expected_head_sha: p.sha }); }
   catch (e) {
     console.log(`::warning::#${p.number}: main not taken in: ${why(e)}`);
-    if (/expected.head.sha/i.test(why(e)) || !/HTTP 4(03|22)/.test(why(e))) return;   // a new push, or a GitHub hiccup: the next run tries again
+    // a new push, a rate limit or a GitHub hiccup: the next run tries again
+    if (/expected.head.sha|rate limit/i.test(why(e)) || !/HTTP 4(03|22)/.test(why(e))) return;
     const text = "By hand: merge main into this branch and push, GitHub refused the automatic update";
     setStatus(p, "pending", text); say(p, text);
     return;

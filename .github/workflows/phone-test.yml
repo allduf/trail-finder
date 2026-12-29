@@ -14,9 +14,8 @@ name: Phone test
 # no signal overnight, location off, background, low memory, dark mode, small screens (scripts/conditions-test.mjs).
 on:
   pull_request:
-    # ios-app/ runs it too since 2026-11-21: the "App builds" checks read the iPhone's native 3D keys (NativeLayers.swift),
-    # and a pull request that drops one must fail before its build reaches phones.
-    paths-ignore: ["data/**", "supabase/**", "**.md"]
+    # Every pull request, data and text only ones too since 2026-12-29: main requires this check, and a run started by
+    # hand does not count for the merge (PR 1249 waited forever), so such a one could never merge by itself.
   workflow_dispatch:
 
 permissions:

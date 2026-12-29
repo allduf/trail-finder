@@ -26,5 +26,4 @@ Trail and source: $ARGUMENTS
 6. Never name Trailforks, and never copy from it.
 7. If no source confirms something, ask alex instead of guessing.
 8. Avalanche info must be exact: never show a danger level Avalanche Canada did not give.
-9. Then follow `ship-change`. Pull requests that only touch `data/` skip the phone check: run "Phone test" on the
-   branch so they can merge on their own.
+9. Then follow `ship-change`.
