@@ -555,7 +555,7 @@
     if (justRead.has(url)) return JSON.parse(justRead.get(url).j);
     // read: the card's own way to read it (MTB's trail card: one model, its own error words), any answer with a check. It keeps it itself
     // (keepLast) once it is whole.
-    const p = (opts.read ? opts.read() : readChecked(url, ms)).then((j) => { freshen(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); if (!opts.read) keepLast(url, j); return j; });
+    const p = (opts.read ? opts.read() : readChecked(url, ms)).then((j) => { freshen(); if (j) j.readAt = Date.now(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); if (!opts.read) keepLast(url, j); return j; });
     // The phone's storage is looked in after a second without an answer (it took over a second on a busy one), so the
     // kept forecast is ready at 2.
     let keptP = null;
@@ -616,10 +616,10 @@
     return `${a.replace(/\s+\S+$/, "")} to ${b}`;
   };
   // The days the models disagree on, one line per kind.
-  function splitList(c, cls) {
+  function splitList(c, cls, ahead) {
     let h = "";
     if (c.splits.length) {
-      h += `<p class="${cls} wx-split"><span>The models disagree on these, so treat them as less certain:</span></p><ul class="${cls}">`
+      h += `<p class="${cls} wx-split"><span>${ahead ? "The models disagree on these coming days, so treat them as less certain:" : "The models disagree on these, so treat them as less certain:"}</span></p><ul class="${cls}">`
         + Object.keys(SPLIT).map((key) => {
           // One line per kind (wind, rain...), with its days and the widest low-high across them, so a phone gets a
           // few short lines.
@@ -652,12 +652,12 @@
         + (k.hours ? ` <span>Hours: every 3 hours from each model, filled in between.</span>` : "")
         + (c.hourModels && c.hourModels.length ? ` <span>${k.hours ? "Sky, gusts and other values" : "Hours and wind"}: middle of ${c.hourModels.length} models</span> <span>through Open-Meteo.</span>` : "")
         + ` <span>Still an estimate.</span></p>`;
-      return h + splitList(c, cls);
+      return h + splitList(c, cls, opts.ahead);
     }
     if (c.pending) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice for now: checking it against other models. An estimate.</span></p>`;
     if (!c.models.length) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice, not checked against other models this time. An estimate.</span></p>`;
     let h = `<p class="${cls}"><span>Middle value of ${c.models.length} weather models checked against each other:</span> <span>${c.models.map(esc).join(", ")}</span><span>. Still an estimate.</span></p>`;
-    return h + splitList(c, cls);
+    return h + splitList(c, cls, opts.ahead);   // ahead: the card has a table of the last days too, so the list says which it means (alex 2026-12-28)
   }
   // Hide a Today card's model notes that read word for word like a weather note the sport's own card already shows in the
   // same pane (Adventure moto's Dirt today, bug hunt T3 2026-12-17; Hunting's Conditions). Text match only: a note for another point stays.

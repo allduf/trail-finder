@@ -11,6 +11,10 @@
     End: [["button", "Terminer"], ["", "Arrivée"]],
     High: [["table.sk-days", "Max."]],
     Low: [["table.sk-days", "Min."]],
+    Today: [["table.sk-days", "Auj."]],   // seven days across a phone
+    Poor: [["table.sk-days, .sk-viskey", "Faible"]],   // the visibility row ("visibilité faible, moyenne, bonne")
+    Fair: [["table.sk-days", "Moy."], [".sk-viskey", "Moyenne"]],
+    Good: [["table.sk-days, .sk-viskey", "Bonne"]],
     Closed: [[".jr-st", "Fermée"]],   // a lift in Japan ("une remontée": Arrêtée, En marche beside it)
     Bike: [["dialog.welc", "Moto"]],   // the Adventure moto welcome's tag (elsewhere "Bike" is a bicycle)
     Hunt: [[".hh, .hh-bar", "Chasse"]],   // an untitled hunt in My hunts (elsewhere "Hunt" is the tab: "Chasser")
@@ -378,7 +382,7 @@
     [/^Tents?(?: for (\d+) \(about (\d+)\))?$/, function (m, p, n) { return p ? "Tentes pour " + p + " (environ " + n + ")" : "Tente"; }],
     [/^(\d+) of (\d+) bikes?$/, "$1 moto(s) sur $2"],
     [/^(.+)'s bike$/, "Moto de $1"],
-    [/^Use (.+)$/, "Utiliser $1"],
+    [/^Use (?!.*\b(?:to|the|or|and|for|in|on|when|terrain|slopes?|caution|care|travel|techniques?|selection|extra|small)\b)([^.]+)$/, "Utiliser $1"],   // a name, never a sentence: Avalanche Canada's English advice came out half French
     [/^Trip started\. Tap a route below, then \+ Add to moto trip\.$/, "Voyage commencé. Touchez un itinéraire plus bas, puis + Ajouter au voyage moto."],
     // Weather checked across models (wxcheck.js)
     [/^Middle value of (\d+) weather models checked against each other:?$/, function (m, n) { return "Valeur du milieu de " + n + " modèles météo comparés entre eux :"; }],

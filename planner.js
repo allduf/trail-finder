@@ -1190,7 +1190,7 @@
     // Each stop also gets a dot under its number, which the 3D map copies (it draws lines and dots, not HTML pins).
     const mk = (ll, icon) => {
       dots.addLayer(L.circleMarker(ll, { radius: 8, weight: 2, color: "#fff", fillColor: /pick/.test(icon.options.className) ? "#ffd43b" : "#7b2ff7", fillOpacity: 1, interactive: false }));
-      dots.addLayer(L.marker(ll, { interactive: false, keyboard: false, icon }));
+      dots.addLayer(L.marker(ll, { tfLabel: true, interactive: false, keyboard: false, icon }));
     };
     if (mode === "tap") stops.forEach((s, i) => mk(s.ll, stopIcon(i === 0 ? "S" : i)));
     else {
@@ -1916,10 +1916,11 @@ html body .mapwrap:has(.sk-planning) .map-tools #planMapBtn { display: none; }  
   const unb64 = (s) => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/")))));
   $("planShare").addEventListener("click", () => {
     if (allPts().length < 2) return;
+    const inLang = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);   // what a friend reads, in the app's language
     const e = routeEntry(routeGuess()), { id, at, ...rest } = e;
     const url = `${location.origin}${location.pathname}#route=${b64(rest)}`;
-    const t = rs && rs.timeFor && e.km != null ? `, about ${rs.fmtHours(rs.timeFor(e.km * 1000, e.up).h)}` : "";
-    if (window.tfShare) window.tfShare({ title: e.name, text: `${e.name}: ${e.km} km${e.up != null ? `, ↑ ${e.up} m` : ""}${t}`, url });
+    const t = rs && rs.timeFor && e.km != null ? `, ${inLang(`about ${rs.fmtHours(rs.timeFor(e.km * 1000, e.up).h)}`)}` : "";
+    if (window.tfShare) window.tfShare({ title: e.name, text: `${e.name}: ${inLang(`${e.km} km`)}${e.up != null ? `, ↑ ${e.up} m` : ""}${t}`, url });
   });
   // A shared route link: saved in the list (so it's there later) and opened.
   (() => {

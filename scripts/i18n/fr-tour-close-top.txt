@@ -1,0 +1,4 @@
+Close this tour ||| Fermer cette sortie
+This tour isn't saved. Close it anyway? ||| Cette sortie n'est pas enregistrée. La fermer quand même?
+Tour closed. It's still in Saved tours. ||| Sortie fermée. Elle est toujours dans Sorties enregistrées.
+Skiing: close, hide or delete your planned tour from the top of its card. A closed tour stays in Saved tours. ||| Ski : fermez, masquez ou supprimez votre sortie planifiée depuis le haut de sa carte. Une sortie fermée reste dans Sorties enregistrées.

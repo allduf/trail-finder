@@ -19,13 +19,14 @@ Follow these steps in order. Stop and tell alex at the first one that fails.
    plain line). `data/changelog.json` is not edited.
 5. **French.** Every new text, including the What's new line, is in a new `scripts/i18n/fr-<short-name>.txt`.
    Run `node scripts/i18n/build.mjs` and check that it ends without an error.
-6. **Wording.** `node scripts/wording-check.mjs` passes. Then have the `wording-reviewer` agent read the diff for what
+6. **Wording.** `node scripts/wording-check.mjs` passes. Then have the `chantal` agent (the wording checker) read the diff for what
    a word list can't catch (travel advice, avalanche levels, terrain traps, promises in other words).
-7. **Every sport.** If a shared piece changed (header, menus, alerts, cards, map), have the `sport-checker` agent check
+7. **Every sport.** If a shared piece changed (header, menus, alerts, cards, map), have the `rachide` agent (the sport checker) check
    it in every sport.
 8. **Public repo.** No secrets, keys, key IDs, emails, private business details, or unofficial trail names in the diff,
    commit messages or pull request text.
-9. **Screenshots.** For a visible change, before and after at iPhone size (`phone-screenshots`).
+9. **Screenshots.** For a visible change, before and after at iPhone size (`phone-screenshots`), looked at by the
+   `victor` agent (the screen checker).
 10. **Bug test.** A fix for a bug alex or a tester found adds a test that would have caught it, and fails without the
     fix (CLAUDE.md "Every bug alex finds gets a test"). If no automatic test can, the pull request says why.
 11. **Phone test.** Run `node scripts/phone-test.mjs` if a browser is available (in a cloud container:

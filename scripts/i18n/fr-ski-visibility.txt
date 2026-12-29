@@ -1,0 +1,10 @@
+Visibility: an estimate for 8 am to 4 pm, up to 5 days ahead, from forecast cloud elevations ||| Visibilité : une estimation de 8 h à 16 h, jusqu'à 5 jours d'avance, selon l'altitude prévue des nuages
+clouds at ||| nuages à
+clouds above ||| nuages au-dessus de
+clouds below ||| nuages au-dessous de
+, flat light ||| , lumière plate
+in and out of clouds, or snow or rain ||| tantôt dans les nuages, ou neige ou pluie
+mostly clear ||| surtout dégagé
+The models disagree on these coming days, so treat them as less certain: ||| Les modèles ne s'entendent pas sur ces jours à venir, à considérer comme moins certains :
+Snow, rain or cloud at the top for part of the day. ||| Neige, pluie ou nuages au sommet une partie de la journée.
+Skiing: This spot shows the visibility forecast for the next 5 days, with pictures of where the clouds are, no longer shows rain on days too cold for it, and opens faster. ||| Ski : Cet endroit montre la visibilité prévue pour les 5 prochains jours, avec des images de la position des nuages, n'affiche plus de pluie les jours trop froids pour en avoir, et s'ouvre plus vite.

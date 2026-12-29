@@ -12,6 +12,7 @@ name: Phone test
 # and "-apps".
 # "conditions" (alex 2026-11-27) runs the website through tough conditions: weak, dead and dropping signal, airplane mode,
 # no signal overnight, location off, background, low memory, dark mode, small screens (scripts/conditions-test.mjs).
+# "impatient" (alex 2026-12-28) taps every button twice and never waits (scripts/impatient-test.mjs).
 on:
   pull_request:
     # Every pull request, data and text only ones too since 2026-12-29: main requires this check, and a run started by
@@ -366,3 +367,55 @@ jobs:
           name: conditions-screenshots
           path: conditions-shots
           retention-days: 14
+
+  impatient:
+    # A hurried person (alex 2026-12-28: "how we can make test more accurate?"): every button tapped twice, tabs back and
+    # forth, taps before the app is ready, and a recording that must survive it all, in every sport
+    # (scripts/impatient-test.mjs). On 2026-12-27 a double tap dropped a ski day, and going back to the map restarted it.
+    name: impatient (${{ matrix.sports }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sports: ["ski,mtb,hike", "hunt,fish,moto"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the data jobs' files
+        run: bash scripts/site-data.sh get
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
+        run: node scripts/stamp.mjs --test
+      - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
+        run: node scripts/trim-site.mjs . --strict
+      - name: Keep the test browser between runs
+        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
+        # checks). The browser's system files still come from Ubuntu below.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.48.2-${{ runner.os }}-webkit
+      - name: Install the test browser
+        # The same mirror fixes as the phone job above.
+        run: |
+          sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+          [ -f /etc/apt/apt-mirrors.txt ] && echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null || true
+          printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
+          printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps webkit
+      - name: Every sport, tapped in a hurry
+        run: node scripts/impatient-test.mjs
+        env:
+          OUT: impatient-shots
+          SPORTS: ${{ matrix.sports }}
+          JOBS: 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: impatient-screenshots-${{ strategy.job-index }}
+          path: impatient-shots
+          retention-days: 14
+          if-no-files-found: ignore

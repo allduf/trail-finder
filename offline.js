@@ -88,7 +88,8 @@
       "data/helicat": 52, "data/helicat-areas": 256, "data/crevasse-reports": 9 },
     hike: { "data/huts": 65, "data/hike-grades": 10 },
     moto: { "ca/moto/fuel": 638, "ca/moto/camp": 797, "ca/moto/hot": 2, "ca/moto/ferry": 30, "ca/moto/shop": 17, "ca/moto/sight": 236, "data/moto-scenic": 11, "data/moto-cell": 422, "data/moto-routes": 358, "data/moto-models": 41 },
-    fr: { "data/fr/trail-info": 301 }, "fr-ski": { "data/fr/huts": 26, "data/fr/webcams": 20, "data/fr/ski-areas": 46, "data/fr/helicat": 23, "data/fr/slackcountry": 43 },
+    fr: { "data/fr/trail-info": 301 }, "fr-ski": { "data/fr/huts": 26, "data/fr/webcams": 20, "data/fr/ski-areas": 46, "data/fr/helicat": 23, "data/fr/slackcountry": 43,
+      "data/fr/ski-hand": 42, "data/fr/access-lifts": 4, "data/fr/rogers-pass": 6 },
     "fr-hike": { "data/fr/huts": 26, "data/fr/trail-info-hikes": 215 }, "fr-fish": { "data/fr/fishing-hidden": 8 }, "fr-moto": { "data/fr/moto-routes": 30 },
     jp: { "data/jp-resorts": 58, "data/jma-towns": 127 },   // Skiing in Japan
     photos: { "data/photo-backup": 1, "data/photo-backup-squares": 33 },
@@ -164,6 +165,18 @@
   // back: the deepest photo zoom an area saved (its entry's "back"), so its files are known again without asking the
   // network (Delete with no signal); none given for a new save, which works it out (tfBackup.plan).
   // boxes: a saved route's own (placeFiles). list: only naming a saved area's files (Delete), so nothing is loaded for it.
+  // Skiing's far-view winter photos (map3d.js tfHasWide, Canada and Japan) for the ground far off in 3D: zooms 3 to 10 of the
+  // area and 0.5 degrees north and south, 0.7 east and west of it, as the apps keep (NativeOffline). Without them the land
+  // past the saved square was plain grey with no signal (alex 2026-12-28, Niseko). About 70 to 100 photos, 7 KB each, and
+  // the list of squares that have one. Empty with an older map3d.js, or when the list didn't come.
+  async function farPhotos(b) {
+    if (!window.tfHasWide) return { data: [], tiles: [] };
+    const X = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z), Y = (lat, z) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** z), at = [];
+    for (let z = 3; z <= 10; z++) for (let x = X(b[1] - 0.7, z); x <= X(b[3] + 0.7, z); x++) for (let y = Y(b[2] + 0.5, z); y <= Y(b[0] - 0.5, z); y++) at.push(window.tfHasWide(z, x, y));
+    const tiles = (await Promise.all(at).catch(() => [])).filter(Boolean);
+    return { data: tiles.length ? [FAR_LIST] : [], tiles };
+  }
+  const FAR_LIST = "https://trailfinder-wide-0.pages.dev/trail-finder-wide/wide.json";
   async function extras(box, sport, d3, huntLayers, dz, base, back, boxes, list) {
     const parts = [];
     const B = window.tfBackup;
@@ -193,12 +206,16 @@
     short.push(...place.short);
     parts.push({ data: [...moreUrls(box, sport, !!back || parts.some((p) => p.back)), ...place.urls.map(siteUrl)], tiles: [] });
     const d = d3 && window.tf3dOffline ? await window.tf3dOffline(box, sport, dz).catch(() => null) : null;
+    if (d && sport === "ski") {
+      const f = await farPhotos(box);
+      d.tiles.push(...f.tiles); d.data.push(...f.data); d.photos += f.tiles.length; d.far = f.tiles.length;
+    }
     if (d) parts.push(d);
     return { data: [...new Set(parts.flatMap((p) => p.data))], tiles: [...new Set(parts.flatMap((p) => p.tiles))], place, short: short.map(siteUrl),
       hunt: parts.find((p) => p.layers) || null, d3: d, back: (parts.find((p) => p.back) || {}).back || 0, backHi: (parts.find((p) => p.back) || {}).hi || 0 };
   }
   // Rough sizes for the estimate: one tile of each kind.
-  const tileKB = (u, jp) => (/mapterhorn/.test(u) ? DEM_KB(/mapterhorn\.com\/15\//.test(u) ? 15 : 14, jp) : /trailfinder-sharp/.test(u) ? 5 : /elevation-tiles/.test(u) ? 60 : /trail-finder-winter/.test(u) ? 7 : /photos\.trailfinderapp\.ca/.test(u) ? 8 : 30);
+  const tileKB = (u, jp) => (/mapterhorn/.test(u) ? DEM_KB(/mapterhorn\.com\/15\//.test(u) ? 15 : 14, jp) : /trailfinder-sharp/.test(u) ? 5 : /elevation-tiles/.test(u) ? 60 : /trail-finder-wi(nter|de)/.test(u) ? 7 : /photos\.trailfinderapp\.ca/.test(u) ? 8 : 30);
   const baseNow = () => (document.getElementById("basemap") || {}).value || "";
   const D3_KEY = "tf-offline-3d";
   const want3d = () => { try { return localStorage.getItem(D3_KEY) !== "0"; } catch { return true; } };
@@ -769,7 +786,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // Files that still don't come are tried again on their own: when the signal comes back, each time Offline maps
   // opens, and once more a couple of minutes after a save that missed some.
   const files = (n) => `${n.toLocaleString()} file${n === 1 ? "" : "s"}`;
-  const KINDS = [[/mapterhorn|elevation-tiles/, "3D heights"], [/trail-finder-winter/, "winter photos"], [/trail-finder-summer/, "satellite photos"], [/openfreemap\.org\/(?!styles|fonts|sprites)/, "map tiles"],
+  const KINDS = [[/mapterhorn|elevation-tiles/, "3D heights"], [/trail-finder-wi(nter|de)/, "winter photos"], [/trail-finder-summer/, "satellite photos"], [/openfreemap\.org\/(?!styles|fonts|sprites)/, "map tiles"],
     [/\/(data|ca)\/.*\.json/, "trail data"], [/unpkg\.com|openfreemap|\/vendor\//, "map style"]];
   const whatsMissing = (urls) => [...new Set(urls.map((u) => (KINDS.find(([re]) => re.test(u)) || [0, "other files"])[1]))].join(", ");
   function showState(kind, head, text, pct, acts) {
@@ -838,7 +855,33 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       if (ok && now) { now.more = 1; now.place = x.place.urls; save(areas); }
     }
   }
-  const topUp = () => libsTopUp().then(moreTopUp).catch(() => {});
+  // Skiing 3D areas saved before 2026-12-29 lack the far-view winter photos (farPhotos): added once, quietly, with signal
+  // (under 1 MB; the home area on Wi-Fi), so a Japan area saved for a trip has them without being saved again.
+  let farRun = null;   // one at a time: the signal back while the first still runs would fetch them all twice
+  const farTopUp = () => farRun || (farRun = farAdd().finally(() => { farRun = null; }));
+  async function farAdd() {
+    for (const a of load().filter((x) => x.d3 && sportOf(x) === "ski" && !x.far && !x.missing)) {
+      if (busy || !navigator.onLine) return;
+      if (a.home && !(await onWifi())) continue;
+      const f = await farPhotos(a.box), cache = f.tiles.length ? await store().catch(() => null) : null;
+      if (!cache) continue;
+      let ok = true, bytes = 0, i = 0;
+      const put = [], urls = [...f.data, ...f.tiles];
+      await Promise.all(Array.from({ length: 4 }, async () => {
+        while (ok && i < urls.length) {
+          const u = urls[i++];
+          if (busy || !navigator.onLine || !load().some((y) => y.id === a.id)) { ok = false; return; }
+          if (await cache.match(u)) continue;
+          try { const r = await fetch(u); if (r.ok) { bytes += sizeOfRes(r); put.push(u); await cache.put(u, r); } else if (r.status !== 404) ok = false; } catch { ok = false; }
+        }
+      }));
+      const areas = load(), now = areas.find((y) => y.id === a.id);
+      // Deleted meanwhile: what this put there goes too, but for what another area keeps.
+      if (!now && put.length) { const keep = new Set(await window.tfOfflineUrls().catch(() => put)); for (const u of put) if (!keep.has(u)) await cache.delete(u); continue; }
+      if (ok && now) { now.far = 1; now.bytes = (+now.bytes || 0) + bytes; save(areas); }
+    }
+  }
+  const topUp = () => libsTopUp().then(moreTopUp).then(farTopUp).catch(() => {});
   setTimeout(topUp, 25000);
   window.addEventListener("online", () => setTimeout(topUp, 5000));
 
@@ -925,7 +968,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       // files are all in; one cut short is just tapped again.
       if (wantDz && (partial || failed.length || busy.stop)) return;
       const areas = load(), old = areas.find((x) => x.id === id);
-      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, more: 1, place: [...new Set([...((old && old.place) || []), ...ext.place.urls])], base: old && old.base ? old.base : baseNow(), ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}), ...(home ? { home: 1 } : {}), ...(ext.backHi ? { back: ext.backHi } : {}) };
+      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, ...(ext.d3 && ext.d3.far ? { far: 1 } : {}), more: 1, place: [...new Set([...((old && old.place) || []), ...ext.place.urls])], base: old && old.base ? old.base : baseNow(), ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}), ...(home ? { home: 1 } : {}), ...(ext.backHi ? { back: ext.backHi } : {}) };
       if (old) { delete old.missing; delete old.missingUrls; }
       if (failed.length || busy.stop || partial) { entry.missing = Math.max(1, failed.length + busy.left); if (failed.length) entry.missingUrls = failed.slice(0, 20); }
       if (old) Object.assign(old, entry); else areas.push(entry);
@@ -1003,6 +1046,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // draw). The box gets a margin; too big for one save, the card opens on it and says so.
   window.tfOffline = {
     dataUrls,   // for the phone test (MTB bug hunt P4)
+    farTopUp, urlsOf,   // for the phone test (offlineFarCheck)
     // { state: "saving" | "saved" | "missing", pct, missing, at } for the area saved under this name, or null.
     // A "tf:offline" event on window ({ detail: { name, state, ... } }) says each time it changes.
     status: statusOf,

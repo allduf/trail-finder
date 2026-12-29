@@ -15,6 +15,10 @@
 //  - Turned sideways: the app stays upright (alex 2026-11-27).
 //  - First open with no connection: the app's own "No connection" page, then the app opens by itself once the
 //    connection is back.
+//  - Saved map, no signal (alex 2026-12-28, "how we can make test more accurate?"; before it, alex's own finds at Niseko
+//    in airplane mode, 2026-12-18 and 12-23): Whistler and Niseko saved in Offline maps, 3D too, the app closed, the
+//    signal gone, the app opened again; both places draw, seen from above, past the saved edge and in 3D.
+//    ONLY=saved runs just this one.
 // Fails on a crash, a black 3D map, a page error, sideways scrolling or a check below. Screenshots in out/conditions-<platform>.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -40,9 +44,13 @@ const LIVE = "https://trailfinderapp.ca/";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png",
   ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".pbf": "application/x-protobuf", ".txt": "text/plain" };
+let realSw = false;  // the page's own offline helper (sw.js) instead of none: Saved map, no signal
+let cut = false;     // no signal for the page too: nothing of the site answers, only this test's own line (/__...)
 let noLoc = false;   // the iPhone page's stand-in location answers "denied" (Location off)
 const BRIDGE = `(() => {
   if (window.__tc) return; window.__tc = 1;
+  // The iPhone simulator has no airplane mode: the Mac's connection is cut, and the page is told what a phone would say.
+  if (__CUT__ && /iPhone|iPad/.test(navigator.userAgent)) Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true });
   const pid = Math.random().toString(36).slice(2), f = window.fetch.bind(window);
   const post = (p, b) => f(p, { method: "POST", body: JSON.stringify(b), keepalive: true }).catch(() => {});
   addEventListener("error", (e) => { if (e.message) post("/__log", { msg: String(e.message).slice(0, 200) + " @" + String(e.filename || "").split("/").pop().split("?")[0] + ":" + e.lineno }); });
@@ -90,7 +98,7 @@ createServer(async (req, res) => {
   // "Down": the runner's site doesn't answer at all (a phone with no connection opening the app for the first time).
   if (down) { req.socket.destroy(); return; }
   const u = new URL(req.url, "http://x");
-  if (u.pathname === "/__tc.js") { res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(BRIDGE.replace("__NOLOC__", String(noLoc))); return; }
+  if (u.pathname === "/__tc.js") { res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(BRIDGE.replace("__NOLOC__", String(noLoc)).replace("__CUT__", String(cut))); return; }
   if (u.pathname === "/__cmd") {
     const pid = u.searchParams.get("pid");
     if (pid !== current) { current = pid; for (const [, w] of inflight) w.done({ error: "page reloaded" }); inflight.clear(); }
@@ -101,6 +109,8 @@ createServer(async (req, res) => {
   }
   if (u.pathname === "/__res") { const b = await body(req); const w = inflight.get(b.id); if (w) { inflight.delete(b.id); w.done(b); } res.writeHead(204).end(); return; }
   if (u.pathname === "/__log") { const b = await body(req); if (b.msg && !NETWORK.test(b.msg)) pageErrors.push(b.msg); res.writeHead(204).end(); return; }
+  // (The iPhone's test build has no offline helper, which needs the real site's address: its page still comes from here.)
+  if (cut && !ios) { req.socket.destroy(); return; }
   let path, file;
   try { path = decodeURIComponent(u.pathname).replace(/^\/+/, "") || "index.html"; file = normalize(join(root, path)); } catch { res.writeHead(400).end(); return; }
   if (/^data\//.test(path)) {
@@ -113,7 +123,9 @@ createServer(async (req, res) => {
     if (!file.startsWith(root) || /^(\.git|\.github|scripts|supabase|ios-app|android-app|out|node_modules)(\/|$)/.test(rel)) throw new Error("not served");
     let data = await readFile(file);
     if (extname(file) === ".html") data = Buffer.from(String(data).replace(/<head([^>]*)>/i, `<head$1><script src="/__tc.js"></script>`));
-    if (path === "sw.js") data = Buffer.from("self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', (e) => e.waitUntil(self.registration.unregister()));");
+    // (this test's own line never goes through the helper)
+    if (path === "sw.js" && realSw) data = Buffer.concat([Buffer.from('self.addEventListener("fetch", (e) => { if (new URL(e.request.url).pathname.startsWith("/__")) e.stopImmediatePropagation(); });\n'), data]);
+    else if (path === "sw.js") data = Buffer.from("self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', (e) => e.waitUntil(self.registration.unregister()));");
     res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-store" }).end(data);
   } catch {
     try { const r = await fetch(LIVE + path + (u.search || "")); const b = Buffer.from(await r.arrayBuffer()); res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(b); }
@@ -154,6 +166,12 @@ const phone = {
     try { writeFileSync(join(OUT, `crash-${++phone._n}.txt`), fresh); } catch {}
     const who = [...new Set(fresh.split("\n").filter((l) => /FATAL|Process: |WATCHDOG|system_server|>>> /.test(l)).map((l) => l.replace(/^.*?(?:AndroidRuntime|DEBUG|libc|Watchdog)\s*:\s*/, "").trim()))].slice(0, 12);
     if (who.length) console.log("    crash lines: " + who.join(" | ").slice(0, 900));
+    // Not this app's: the simulator's own Android restarting, told by Google's own process (2026-12-29, busy machine), and
+    // Android's test tool (uiautomator, stuck() above) stopping (PR 1534, 2026-12-28). Each crash is read by itself: any
+    // other one still counts. Said in the log; whether the app is still open is checked after.
+    const each = fresh.split(/(?=^.*(?:FATAL EXCEPTION|\*\*\* \*\*\* \*\*\*))/m).filter((c) => /FATAL EXCEPTION|\*\*\* \*\*\* \*\*\*/.test(c));
+    const notOurs = (c) => !c.includes(APP) && (/FATAL EXCEPTION: UiAutomation/.test(c) || (/Process: com\.google\.android\.gms\b/.test(c) && /DeadSystemException/.test(c)));
+    if (each.length && each.every(notOurs)) { console.log("::warning::Tough conditions: something else on the simulator stopped, not the app"); return ""; }
     return "APP CRASHED: " + ((fresh.match(/(?:Exception|Error|signal)[^\n]*/) || [fresh.slice(-160)])[0]).slice(0, 200);
   },
   // "Trail Finder isn't responding" (Android, after 5 s): it covered the app and took every tap, so 8 steps in a row failed
@@ -183,7 +201,10 @@ phone._c = tryp("adb logcat -d -b crash").trim(); phone._n = 0; phone._stuck = 0
 
 // The share of a screenshot that is (nearly) black, in the middle of the screen where the map is: a 3D map that drew
 // nothing is black there (alex's iPhone 2026-11-26). Reads the PNG itself (8-bit RGB or RGBA, as the simulators save).
-function blackShare(file) {
+const blackShare = (file) => (middle(file) || {}).black ?? null;
+// The same part in 8 x 8 squares: the share of them that is black, and the share that is one even colour (nothing drawn
+// there). By squares, so a dashed line, a name or a pin over an empty map doesn't count as a map.
+function middle(file) {
   try {
     const b = readFileSync(file);
     let w = 0, h = 0, type = 0, depth = 0; const idat = [];
@@ -203,9 +224,10 @@ function blackShare(file) {
         row[x] = (src[x] + [0, a, u, (a + u) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? u : c][f]) & 255;
       }
     }
-    let dark = 0, n = 0;
-    for (let y = Math.floor(h * 0.25); y < h * 0.6; y += 4) for (let x = Math.floor(w * 0.1); x < w * 0.9; x += 4) { const i = y * stride + x * bpp; n++; if (px[i] + px[i + 1] + px[i + 2] < 45) dark++; }
-    return n ? dark / n : null;
+    let dark = 0, n = 0; const cells = Array.from({ length: 64 }, () => [0, 0, 0, 0]);
+    for (let y = Math.floor(h * 0.25); y < h * 0.6; y += 4) for (let x = Math.floor(w * 0.1); x < w * 0.9; x += 4) { const i = y * stride + x * bpp; const v = (px[i] + px[i + 1] + px[i + 2]) / 3, c = cells[Math.min(7, Math.floor(((y / h - 0.25) / 0.35) * 8)) * 8 + Math.min(7, Math.floor(((x / w - 0.1) / 0.8) * 8))];
+      n++; c[0]++; c[1] += v; c[2] += v * v; if (v < 15) { dark++; c[3]++; } }
+    return n ? { black: dark / n, blackSquares: cells.filter((c) => c[3] > c[0] * 0.9).length / 64, even: cells.filter((c) => c[2] / c[0] - (c[1] / c[0]) ** 2 < 2.25).length / 64 } : null;
   } catch { return null; }
 }
 
@@ -446,6 +468,102 @@ async function restart() {
 }
 
 // ---------- the conditions ----------
+// The iPhone simulator's signal: the Mac's own connection is cut, all but GitHub's addresses, or the job itself is
+// cancelled (as scripts/side-by-side/signal.mjs, 2026-12-02). Android has airplane mode.
+function signal(on) {
+  if (!ios) { tryp(`adb shell cmd connectivity airplane-mode ${on ? "disable" : "enable"}`); return true; }
+  if (on) { tryp("sudo pfctl -q -f /etc/pf.conf 2>&1 || true"); return true; }
+  let gh = [];
+  try { gh = [...new Set(Object.values(JSON.parse(tryp("curl -s --max-time 20 https://api.github.com/meta") || "{}")).filter(Array.isArray).flat().filter((x) => typeof x === "string" && /^\d+\.\d+\.\d+\.\d+\/\d+$/.test(x)))]; } catch {}
+  if (!gh.length) return false;
+  const IF = tryp("route -n get default | awk '/interface:/{print $2}'").trim() || "en0", f = join(OUT, "gh-nets.txt"), p = join(OUT, "pf.conf");
+  writeFileSync(f, gh.join("\n") + "\n");
+  writeFileSync(p, [`table <gh> persist file "${f}"`, `pass quick on ${IF} from any to <gh>`, `pass quick on ${IF} from <gh> to any`,
+    `pass quick on ${IF} proto { tcp, udp } from any to any port 53`, `pass quick on ${IF} proto { tcp, udp } from any port 53 to any`, `block return quick on ${IF} all`].join("\n") + "\n");
+  tryp(`sudo pfctl -q -f "${p}" 2>&1; sudo pfctl -q -E 2>&1 || true`);
+  return !tryp("curl -s --max-time 8 -o /dev/null -w '%{http_code}' https://tiles.openfreemap.org/planet").includes("200");
+}
+const PLACES = [{ name: "Whistler", box: [50.10, -122.97, 50.12, -122.94] }, { name: "Niseko", box: [42.85, 140.68, 42.87, 140.71] }];
+async function savedMap() {
+  cond = "Saved map, no signal";
+  // With signal, as a person the evening before: both places saved, then the phone's own copy of each.
+  realSw = true;
+  await restart(); await pick("ski");
+  await jsq(`(() => { localStorage.setItem("trailfinder-signed-in", "1"); localStorage.setItem("tf-offline-3d", "1"); window.__off = null; window.Capacitor.Plugins.TrailMap.addListener("offlinePacks", (r) => { window.__off = r; }); })()`);
+  let saved = 0, ready = false;
+  for (const p of PLACES) await step(`${p.name}: saved in Offline maps`, async () => {
+    await js(`window.tfOffline.saveBox(${JSON.stringify(p.box)}, ${JSON.stringify(p.name)})`);
+    let st = null;
+    for (const t0 = Date.now(); Date.now() - t0 < 300_000; await sleep(3000)) {
+      st = await jsq(`window.tfOffline.status(${JSON.stringify(p.name)})`);
+      if (st && st.state === "saved") { saved++; console.log(`    (${Math.round((Date.now() - t0) / 1000)} s)`); return ""; }
+      if (st && st.state === "missing") return `${st.missing} files missing`;
+    }
+    return `still saving after 5 min (${JSON.stringify(st)})`;
+  });
+  if (saved < PLACES.length) return;
+  await step("the phone's own copy of both", async () => {
+    let a = [];
+    for (const t0 = Date.now(); Date.now() - t0 < 300_000; await sleep(3000)) {
+      a = Object.values((await jsq("window.__off", {}) || {}).areas || {});
+      if (a.length >= PLACES.length && a.every((x) => x.saved)) { ready = true; console.log(`    (${Math.round((Date.now() - t0) / 1000)} s, ${a.map((x) => Math.round(x.bytes / 1e6) + " MB").join(" and ")})`); return ""; }
+    }
+    return `not finished after 5 min (${JSON.stringify(a)})`;
+  });
+  if (!ready) return;
+  if (!ios) { await restart(); await step("the page keeps its own files", async () => ((await jsq("!!(navigator.serviceWorker && navigator.serviceWorker.controller)", false)) ? "" : "the offline helper (sw.js) doesn't run the page")); }
+
+  // The next day: closed, no signal, opened.
+  phone.kill(); await sleep(2000);
+  cut = true;
+  if (!signal(false)) { signal(true); cut = false; console.log("::warning::Saved map, no signal: the Mac's connection couldn't be cut here, skipped"); phone.launch(); await pageUp(); return; }
+  await sleep(6000);
+  try {
+    phone.launch();
+    await step("the app opens", async () => { if (!(await pageUp(60000))) return "not open 60 s after the tap"; return (await jsq("navigator.onLine", true)) ? "the page still says there is signal" : ""; }, 8000);
+    const go = async (lat, lng, zoom) => { await jsq(`window.tfLeaflet.setView([${lat}, ${lng}], ${zoom}, { animate: false })`); await sleep(7000); };
+    // Seen from above, Skiing's map is the phone's own once it has drawn everything, or the page's own flat map, which
+    // stays when that takes over 15 s (native-map.js, flatFails; the first run here, 2026-12-28: with no signal the
+    // pictures past the saved edge never come). A person sees either one, so either must draw; the log says which. Not
+    // on the iPhone: its test page has no offline helper, so only the phone's own map can be judged there.
+    const fromAbove = async (draw) => {
+      if (await shows3d()) { await click("#btn3d"); await sleep(4000); }   // it may open tipped into 3D: back to the flat map first
+      for (let i = 0; i < 15 && !(await jsq(ABOVE, false)); i++) await sleep(1000);
+      const own = await jsq(ABOVE, false);
+      console.log(`    (seen from above: ${own ? "the phone's own map" : "the page's flat map"}${!own && ios ? ", not judged here" : ""})`);
+      return own || !ios ? draw() : "";
+    };
+    // The middle of the screen has a map on it: no black squares, not mostly empty.
+    const there = async (what) => {
+      const f = join(OUT, `check-${steps.length}-${Date.now()}.png`); phone.shot(f);
+      const m = middle(f); if (!m) return `${what}: the screenshot couldn't be read`;
+      console.log(`    (${what}: ${Math.round(m.blackSquares * 100)}% of the squares black, ${Math.round(m.even * 100)}% with nothing on them)`);
+      return m.blackSquares > 0.1 ? `${what}: black squares on ${Math.round(m.blackSquares * 100)}% of the map` : m.even > 0.6 ? `${what}: nothing drawn on ${Math.round(m.even * 100)}% of the map` : "";
+    };
+    await step("Skiing opens", async () => { const r = await pick("ski"); await closeAll(); await sleep(20000); return r; });
+    for (const p of PLACES) {
+      const [s, w, n, e] = p.box, lat = (s + n) / 2, lng = (w + e) / 2;
+      await step(`${p.name}: the saved map, from above`, async () => { await go(lat, lng, 14); return fromAbove(() => there(p.name)); });
+      await step(`${p.name}: past the saved edge and back`, async () => {
+        await go(lat, e + 0.012, 14); const r = await fromAbove(() => there("at the edge")); if (r) return r;
+        await go(lat, e + 0.2, 14); await go(lat, lng, 14); return fromAbove(() => there("back inside"));
+      });
+      await step(`${p.name}: 3D`, async () => (await open3d()) || (await drawn(p.name)) || (await there(p.name)));
+      await close3d(); await closeAll();
+    }
+    // The page's own flat map, from its own saved files (Skiing's is the phone's map).
+    if (!ios) await step("Whistler in Hiking: the saved flat map", async () => { const r = await pick("hike"); if (r) return r; await closeAll(); await go(50.11, -122.955, 14); return there("Hiking"); });
+  } finally { signal(true); cut = false; await sleep(6000); }
+}
+function finish() {
+  const bad = steps.filter((s) => !s.ok);
+  const md = `## ${ios ? "iPhone" : "Android"} tough conditions: ${bad.length ? `**${bad.length} problem(s)**` : "all passed"} in ${steps.length} steps\n\n| Condition | Step | Result |\n|---|---|---|\n`
+    + steps.map((s) => `| ${s.cond} | ${s.name} | ${s.ok ? "✓" : "✗ " + s.problems.join(" · ").replace(/\|/g, "\\|")} |`).join("\n") + "\n";
+  writeFileSync(join(OUT, "summary.md"), md);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+  console.log(md);
+  process.exit(bad.length ? 1 : 0);
+}
 (async () => {
   phone.launch();
   for (let i = 0; i < 4 && !(await pageUp(i ? 60000 : 120000)); i++) { console.log("  (the app's page didn't answer: opening it again)"); phone.kill(); await sleep(2000); phone.launch(); }
@@ -457,6 +575,8 @@ async function restart() {
 
   // Where the page starts on the screen, read now: no native map is under it yet to take the finger.
   if (!ios) { const m = await jsq("({ ih: innerHeight, dpr: devicePixelRatio })"); if (m) await remeasure(m.ih, m.dpr); console.log(`  (the page starts ${topPx} dots down)`); }
+
+  if (process.env.ONLY === "saved") { await savedMap(); finish(); }
 
   // A failure seen now and then, looked for on purpose (conditions.yml, "repeat"): only native 3D in Skiing, over and over.
   const REPEAT = ios ? 0 : +process.env.REPEAT || 0;
@@ -613,11 +733,6 @@ async function restart() {
   down = false;
   await step("connection back: the app opens by itself", async () => ((await pageUp(60000)) ? "" : "still not open 60 s after the connection came back"));
 
-  const bad = steps.filter((s) => !s.ok);
-  const md = `## ${ios ? "iPhone" : "Android"} tough conditions: ${bad.length ? `**${bad.length} problem(s)**` : "all passed"} in ${steps.length} steps\n\n| Condition | Step | Result |\n|---|---|---|\n`
-    + steps.map((s) => `| ${s.cond} | ${s.name} | ${s.ok ? "✓" : "✗ " + s.problems.join(" · ").replace(/\|/g, "\\|")} |`).join("\n") + "\n";
-  writeFileSync(join(OUT, "summary.md"), md);
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
-  console.log(md);
-  process.exit(bad.length ? 1 : 0);
-})().catch((e) => { console.log("✗ stopped: " + (e.stack || e)); process.exit(1); });
+  await savedMap();   // last: from here the page has its offline helper
+  finish();
+})().catch((e) => { if (cut) signal(true); console.log("✗ stopped: " + (e.stack || e)); process.exit(1); });
