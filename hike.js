@@ -57,6 +57,7 @@
   const numOf = (v) => { const t = String(v == null ? "" : v).trim(), n = parseFloat(/^\d{1,3}(,\d{3})+(\.\d+)?\b/.test(t) ? t.replace(/,/g, "") : t.replace(",", "."));
     return isFinite(n) && n > 0 ? (/^[\d.,\s]+(ft|feet|')/i.test(t) ? Math.round(n * 0.3048) : n) : null; };   // "8200 ft" is 2,499 m
   const ACC = "#2b8a3e";   // the Hiking accent (forest green)
+  const FILL = "#28823a";   // the same green under white words, a touch darker so they read (4.5 to 1)
   const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
   const MIN_ZOOM = 11;
 
@@ -160,7 +161,7 @@ body:not(.sport-hike) #hikePane, body:not(.sport-hike) .leaflet-hike-pane { disp
 #hikePane .hk-act { font: inherit; font-size: .74rem; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 6px 4px;
   border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; text-align: center; }
 #hikePane .hk-act svg { color: ${ACC}; }
-#hikePane .hk-act.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+#hikePane .hk-act.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 #hikePane .hk-act.on svg { color: #fff; }
 #hikePane .hk-now { font: inherit; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; text-align: left; width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; font-size: .82rem; box-sizing: border-box; }
 #hikePane .hk-now span { display: inline-flex; align-items: center; gap: 5px; }
@@ -175,7 +176,7 @@ body:not(.sport-hike) #hikePane, body:not(.sport-hike) .leaflet-hike-pane { disp
 #hikePane .hk-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #hikePane .hk-pill { font: inherit; font-size: .78rem; font-weight: 700; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
 #hikePane .hk-pill svg { color: ${ACC}; }
-#hikePane .hk-pill.on, #hikePane .hk-pill.go { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+#hikePane .hk-pill.on, #hikePane .hk-pill.go { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 #hikePane .hk-pill.on svg, #hikePane .hk-pill.go svg { color: #fff; }
 /* A place card's buttons in one line: the page's ".detail .go" top margin moved to the row, so Directions and Website line up. */
 #hikePane [data-acts] { margin-top: 10px; }
@@ -225,7 +226,7 @@ body:not(.sport-hike) .lm-hike, body:not(.sport-hike) .hk-mapkey, body.sport-hik
   display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--panel); color: var(--fg); box-shadow: 0 4px 16px #0003; font-size: .84rem; }
 #hkPlanBar span { flex: 1; min-width: 0; }
 #hkPlanBar button { font: inherit; font-weight: 700; font-size: .8rem; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
-#hkPlanBar button.go { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+#hkPlanBar button.go { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 .hk-mapkey .hk-keybtn { font: inherit; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border-radius: 999px; border: 0; background: #fff; color: #212529; box-shadow: 0 1px 4px #0004; cursor: pointer; font-size: 12px; }
 .hk-mapkey .hk-keybtn svg { color: ${ACC}; }
 .hk-mapkey .hk-keybox { margin-top: 6px; background: #fff; color: #212529; border-radius: 12px; padding: 8px 10px; box-shadow: 0 2px 10px #0004; width: min(240px, calc(100vw - 40px)); max-height: 45vh; overflow: auto; font: 500 11px/1.35 var(--font-body, system-ui); }
