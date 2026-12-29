@@ -459,6 +459,15 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
            let lon = (cam["lon"] as? NSNumber)?.doubleValue, let z = (cam["zoom"] as? NSNumber)?.doubleValue {
             let to = CLLocationCoordinate2D(latitude: lat, longitude: lon)
             let dir = (cam["bearing"] as? NSNumber)?.doubleValue ?? map.direction
+            if let alt = (cam["alt"] as? NSNumber)?.doubleValue, let p = (cam["pitch"] as? NSNumber)?.doubleValue {
+                // Film branch only (never merged): a camera at one height above sea level, looking at a sea-level centre,
+                // no animation, so a fly-over stays level whatever the ground below does. Photo detail: the app's own.
+                endTilt()
+                map.userTrackingMode = .none
+                map.isCenterClampedToGround = false
+                map.setCamera(MLNMapCamera(lookingAtCenter: to, altitude: alt, pitch: CGFloat(p), heading: dir), animated: false)
+                return
+            }
             // Sent again as this map opens (native-map.js sentWaiting) and there already: the tilt that has started goes on.
             let now = map.centerCoordinate
             let there = map.userTrackingMode == .none && abs(now.latitude - lat) < 1e-5 && abs(now.longitude - lon) < 1e-5 && abs(map.zoomLevel - z) < 0.01 && abs(map.direction - dir) < 0.1
