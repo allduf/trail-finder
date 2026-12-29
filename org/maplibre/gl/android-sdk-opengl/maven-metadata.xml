@@ -3,11 +3,11 @@
   <groupId>org.maplibre.gl</groupId>
   <artifactId>android-sdk-opengl</artifactId>
   <versioning>
-    <latest>2026.10.19-globe-terrain-ss.13-tf4</latest>
-    <release>2026.10.19-globe-terrain-ss.13-tf4</release>
+    <latest>2026.10.19-globe-terrain-ss.13-tf5</latest>
+    <release>2026.10.19-globe-terrain-ss.13-tf5</release>
     <versions>
-      <version>2026.10.19-globe-terrain-ss.13-tf4</version>
+      <version>2026.10.19-globe-terrain-ss.13-tf5</version>
     </versions>
-    <lastUpdated>20261223220708</lastUpdated>
+    <lastUpdated>20261229061137</lastUpdated>
   </versioning>
 </metadata>
