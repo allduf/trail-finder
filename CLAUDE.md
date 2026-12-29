@@ -276,12 +276,14 @@ A command that deletes files or throws changes away can stop and wait until alex
 - Every pull request merges on its own once it is ready and its checks pass (alex, 2026-11-20: "i want all of them
   merge when they are ready"), one at a time, through the merge line (alex 2026-12-29, `.github/workflows/merge-line.yml`,
   `scripts/ci/merge-line.mjs`). When yours is ready and its code review is done, write its result and the reviewed commit on
-  a line of its text ("Code review: 2 found, both fixed (at 1a2b3c4)") and turn on auto-merge: that puts it in line. Its "merge line" check says where it stands. The line
-  takes main in, waits for green checks and lets it merge; the next one starts by itself. Tell alex after it goes live.
+  a line of its text ("Code review: 2 found, both fixed (at 1a2b3c4)") and turn on auto-merge: that puts it in line.
+  Its "merge line" check says where it stands. The line takes main in, waits for green checks and lets it merge; the next one starts by itself. Tell alex after it goes live.
   This never covers going public (see "Do not go public").
   - Turn auto-merge on only when nothing is left to do, and off again if you go back to work on it. New code pushed after
-    the review keeps it out until it is reviewed too and the line names the new commit. Don't merge main in while you wait: the line does it on your turn.
-  - A failed check: it steps aside for the next one, and is back in line once it is green.
+    the review keeps it out until it is reviewed too and the line names the new commit. Don't merge main in while
+    you wait: the line does it on your turn. If you had to, by hand, look the merge over and update the line's commit.
+  - A failed check: it steps aside for the next one, and is back in line once it is green. If main broke it and main is
+    fixed since, merge main in.
   - Label `hold` keeps one out (waiting for alex, or for a written permission). Only what it waits for takes it off.
   - A change under `videos/` gets in only with the label `video-ok`, put on after alex watched the video and said yes.
   - Label `urgent` goes first: only for something broken live. Never set a "merge line" status by hand.
