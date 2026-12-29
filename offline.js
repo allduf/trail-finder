@@ -1227,9 +1227,38 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // photos, and Winter an area here saved in Skiing (Skiing's 3D shows Winter for Satellite too, so it needs both).
   // index.html setBasemap shows the saved map instead of a style that can't, and that style comes back with the signal.
   const covers = (a) => { const gl = gl3d(), c = gl ? gl.getCenter() : map.getCenter(), has = (b) => c.lat >= b[0] && c.lat <= b[2] && c.lng >= b[1] && c.lng <= b[3]; return a.boxes ? a.boxes.some(has) : has(a.box); };
+  // How much of the screen these areas fill together, 0 to 1 (a 16 x 16 grid of it: ground saved twice counts once). The
+  // centre alone isn't enough (alex 2026-12-28, Niseko in airplane mode, "really slow"): moved just past the edge of the
+  // saved square, with most of it still on screen, the map swapped to the saved Map and back at each crossing, black, then
+  // empty, then half drawn for 12 s.
+  function onScreen(areas) {
+    const boxes = areas.flatMap((a) => a.boxes || [a.box]);
+    if (!boxes.length) return 0;
+    const b = (gl3d() || map).getBounds(), s = b.getSouth(), h = b.getNorth() - s, w = b.getWest(), wide = b.getEast() - w, N = 16;
+    let n = 0;
+    for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) {
+      const lat = s + h * (i + 0.5) / N, lng = w + wide * (k + 0.5) / N;
+      if (boxes.some((x) => lat >= x[0] && lat <= x[2] && lng >= x[1] && lng <= x[3])) n++;
+    }
+    return n / (N * N);
+  }
+  // The phone's own map shows (native-map.js; not while it's still opening), with its own copy of an area to draw ("3D map
+  // too", once native-offline.js hasn't said it's still missing): with no signal it keeps drawing what the phone has, the
+  // saved photos and the saved ground around them, wherever it's moved. Leaving its style closes it for the page's flat
+  // map. Not over an area it has no copy of.
+  const phoneMap = () => {
+    if (!document.documentElement.classList.contains("tf-under")) return false;
+    const copied = (a) => a.d3 && !(window.tfOfflinePhoneHas && window.tfOfflinePhoneHas(a.id) === false);
+    return load().some(copied) && !load().some((a) => !copied(a) && covers(a));
+  };
   function styleOk(key) {
     if (navigator.onLine || !load().length) return true;
-    const here = load().filter(covers), photos = here.some((a) => a.back && sportOf(a) !== "ski"), ski = here.some((a) => sportOf(a) === "ski");
+    const here = load().filter(covers), sat = /^sat/.test(key);
+    // The centre is in none saved for this style (in no area, or only in another sport's): those that still fill a good
+    // part of the screen. The style already on stays until less is left, so it doesn't change back and forth at one limit.
+    const those = load().filter((a) => sportOf(a) === "ski" || (sat && a.back));
+    if (!here.some((a) => those.includes(a)) && onScreen(those) >= ((document.getElementById("basemap") || {}).value === key ? 0.1 : 0.25)) here.push(...those.filter((a) => onScreen([a]) > 0));
+    const photos = here.some((a) => a.back && sportOf(a) !== "ski"), ski = here.some((a) => sportOf(a) === "ski");
     return /^sat/.test(key) ? photos && (sportNow() !== "ski" || ski) : key === "winter" ? ski : true;
   }
   window.tfOfflineStyleOk = styleOk;
@@ -1246,6 +1275,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     // On Winter with a Skiing area saved here: Winter stays, drawn from its saved photos (alex 2026-12-18, airplane mode
     // at Niseko: "It did not open in winter mode", while tapping Winter in Layers then worked).
     if (sel && sel.value === "winter" && styleOk("winter")) return;
+    // (Satellite in Hiking, Fishing and Hunting the same)
+    if (sel && !atStart && phoneMap() && /^(sat|winter$)/.test(sel.value)) return;
     if (sel && /^sat/.test(sel.value) && hasPhotos() && (sportNow() !== "ski" || load().some((a) => sportOf(a) === "ski"))) return;
     if (sel && sel.value !== "vector") { wasBase = sel.value; wasSport = atStart ? null : sportNow(); window.tfSetBasemap("vector", false); }
   }
@@ -1266,7 +1297,12 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   function styleBack() {
     const sel = document.getElementById("basemap");
     if (navigator.onLine || !sel || !window.tfSetBasemap) return;
-    if (sel.value === "winter" && !styleOk("winter")) { wasBase = "winter"; wasSport = sportNow(); handPick = false; window.tfSetBasemap("vector", false); return; }
+    if (sel.value === "winter" && !styleOk("winter")) {
+      if (phoneMap()) return;
+      wasBase = "winter"; wasSport = sportNow(); handPick = false; window.tfSetBasemap("vector", false); return;
+    }
+    // Satellite kept for the phone's own map (goOffline), which closed since: the page's flat map has no saved photos.
+    if (/^sat/.test(sel.value) && !handPick && !phoneMap() && !hasPhotos() && load().length) { wasBase = sel.value; wasSport = sportNow(); window.tfSetBasemap("vector", false); return; }
     if (handPick || sel.value !== "vector") return;
     const k = wasBase && wasSport === sportNow() ? wasBase : window.tfSavedBase ? window.tfSavedBase() : null;
     if (!k || !/^(sat|winter$)/.test(k) || !styleOk(k)) return;
@@ -1299,7 +1335,8 @@ body.box-on .off-here-note, .mapwrap:has(.sun-bar:not([hidden])) .off-here-note 
     const has = (b) => lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3];
     const inside = load().some((a) => (a.boxes ? a.boxes.some(has) : has(a.box)));   // a route's corridor: its strips, not its whole rectangle
     note.textContent = load().length ? "No signal: this spot isn't in your saved offline maps." : "No signal: no areas saved in Offline maps yet.";
-    note.hidden = inside;
+    // The centre just past the edge, with saved ground still on a good part of the screen: nothing to say.
+    note.hidden = inside || onScreen(load()) >= 0.25;
   }
   map.on("moveend", noteHere);
   window.addEventListener("tf:map3d", (e) => { const gl = e.detail || window.trailMap3d; if (gl && !gl.tfOffNote) { gl.tfOffNote = true; gl.on("moveend", noteHere); } setTimeout(noteHere, 0); });
