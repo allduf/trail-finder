@@ -37,6 +37,10 @@ description: Use when making any user-facing change to the Trail Finder app and 
     gets `/security-review`, with its findings fixed (alex 2026-12-28). Tell alex after it goes live. Pull before pushing (the "Fix PR conflicts" workflow merges
     main into open pull requests). Pull requests that only touch `data/`, `supabase/` or `.md` skip "phone": run
     "Phone test" on the branch (`ios-app/` ones run it since 2026-11-21). Changes under `ios-app/` or `android-app/`: tell alex before opening the
-    pull request, start the iPhone and Android builds together after merging, and tell alex both build numbers. Those
-    and `native-map.js` changes get auto-merge only once "Low power 3D" and "Signal test" are green (not required checks).
+    pull request, start the iPhone and Android builds together after merging, and tell alex both build numbers.
+    Merging: once the review is done, write its result in the pull request text ("Code review: ...") and turn on
+    auto-merge. That puts it in the merge line, which takes main in, waits for green checks (for the apps also "Low power
+    3D" and "Signal test") and merges one at a time. Label `hold` keeps one out; a video needs `video-ok` after alex's yes.
+    Clean-up: scratch files stay outside the repository, and no deletes or undos next to a commit or push (CLAUDE.md
+    "Clean-up that never waits for alex").
 13. Never do anything that makes the app officially public (store submit or release, removing `noindex`).
