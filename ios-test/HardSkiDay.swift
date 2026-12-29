@@ -10,6 +10,7 @@ import Foundation
 enum HardSkiDay {
     static let places: [(name: String, lat: Double, lon: Double)] = [("Blackcomb", 50.0944, -122.9055), ("Revelstoke", 50.9580, -118.1180), ("Niseko", 42.8620, 140.6980)]
     static let layers = ["avyBtn", "camsBtn", "liftsBtn", "uphillBtn", "slackBtn", "freeBtn", "skiCamperBtn", "skiHeliCatBtn", "contourBtn"]
+    static let switches = ["tour", "snowmobile", "club", "sledzone", "glacier"]   // Skiing's own lines and areas, on from the start
     static let GROWS_MB = 300.0
 
     // What the test lends: the page's JavaScript, one timed step, a slide of zoom or direction, the tilt, a rest, the memory now.
@@ -26,13 +27,24 @@ enum HardSkiDay {
     }
 
     static func run(_ h: Hands) {
-        let ids = layers.map { "'\($0)'" }.joined(separator: ",")
-        // The layers that were off are named, to be put back: the choice is kept, and the next sport would run with them.
-        let off = h.js("(function(){var n=[];[\(ids)].forEach(function(id){var e=document.getElementById(id);if(e&&String(e.getAttribute('aria-pressed')||e.checked)!=='true'){e.click();n.push(id)}});return n.join(',')})()") ?? ""
-        let missing = h.js("[\(ids)].filter(function(id){return !document.getElementById(id)}).join(',')") ?? "the page didn't answer"
-        if !missing.isEmpty { h.problem("ski day: layers not found: \(missing)") }
-        defer { _ = h.js("'\(off)'.split(',').forEach(function(id){var e=id&&document.getElementById(id);if(e&&String(e.getAttribute('aria-pressed')||e.checked)==='true')e.click()});'ok'") }
+        // Avalanche risk goes first, both ways: it turns every other layer off when it goes on, and brings them back when
+        // it goes off (winter.js quietOthers). So how each one was is written down before the first tap, and put back so:
+        // the choice is kept, and the next sport would run with them.
+        let all = (layers.map { "#\($0)" } + switches.map { "input[data-k=\($0)]" }).map { "'\($0)'" }.joined(separator: ",")
+        let on = "function(s){var e=document.querySelector(s);return !!e&&String(e.getAttribute('aria-pressed')||e.checked)==='true'}"
+        func read() -> String { h.js("(function(on){return [\(all)].filter(on).join(',')})(\(on))") ?? "no answer" }
+        func set(_ want: String) {
+            for list in ["['#\(layers[0])']", "[\(all)].slice(1)"] {
+                _ = h.js("(function(on){var w='\(want)'.split(',');\(list).forEach(function(s){var e=document.querySelector(s);if(e&&on(s)!==(w.indexOf(s)>=0))e.click()});return 'ok'})(\(on))")
+                h.rest(1, {})
+            }
+        }
+        let every = all.replacingOccurrences(of: "'", with: ""), before = read()
+        set(every)
+        defer { if before != "no answer" { set(before) } }
         h.rest(8, {})
+        let now = Set(read().components(separatedBy: ",")), off = every.components(separatedBy: ",").filter { !now.contains($0) }
+        if !off.isEmpty { h.problem("ski day: layers not on: \(off.joined(separator: ", "))") }
         var first: [String: Double] = [:]
         for lap in 1...2 {
             for p in places {
@@ -41,7 +53,9 @@ enum HardSkiDay {
                 h.step("ski day \(lap), \(p.name): close up, turned and tipped") { look in
                     h.tilt(60); h.slide("zoomLevel", 14.6, 1, look); h.rest(3, look)
                     h.slide("direction", h.direction() + 360, 5, look)
-                    h.tilt(80); h.rest(3, look)
+                    // Tipping keeps the camera's height, which takes the zoom out: close up again after it.
+                    h.tilt(80); h.slide("zoomLevel", 14.6, 1, look); h.rest(3, look)
+                    h.slide("direction", h.direction() + 360, 5, look)
                     h.slide("zoomLevel", 13.4, 1, look); h.rest(2, look); h.tilt(60)
                 }
                 if lap == 1 { h.shot("ski-day-\(p.name)") }
