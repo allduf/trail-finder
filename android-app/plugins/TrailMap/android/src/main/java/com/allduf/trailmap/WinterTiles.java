@@ -176,10 +176,13 @@ final class WinterTiles {
         // holes 8-10 s after a jump). Japan only here: in Canada "wide" already does this.
         // "sharpjp": Japan's sharpened photos, at a made-up address with their revision in it. MapLibre files a photo without its
         // ?r=, so photos seen before a rebuild stayed up to 30 days (alex 2026-12-22, Niseko: a summer patch in the winter photos).
+        // "widejp": last winter's far-view photos of Japan, as "wide" is Canada's (a source has one box): after a search from
+        // Whistler Niseko was green summer photos for 3 s, and one square stayed green (alex's recording, 2026-12-28).
         return BaseStyles.o(
             "far", BaseStyles.o("type", "raster", "tileSize", 256, "maxzoom", 9, "bounds", BaseStyles.a(122.8, 24, 146.5, 45.8), "tiles", BaseStyles.a(esri)),
             "esri", BaseStyles.o("type", "raster", "tileSize", 256, "maxzoom", 12, "attribution", credit, "tiles", BaseStyles.a(esri)),
             "wide", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 3, "maxzoom", 10, "bounds", canada, "tiles", at("wide"), "attribution", CREDIT),
+            "widejp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 3, "maxzoom", 10, "bounds", BaseStyles.a(122.8, 24, 146.5, 45.8), "tiles", at("wide"), "attribution", CREDIT),
             "winter", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 6, "maxzoom", 14, "bounds", BaseStyles.a(-141, 24, 146.5, 70), "tiles", at("w")),
             "sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 0, "maxzoom", 15, "bounds", canada, "tiles", at("s")),
             "sharpjp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 0, "maxzoom", 15, "bounds", BaseStyles.a(122.8, 24, 146.5, 45.8), "tiles", at(JAPAN_SHARP))   // Canada and Japan's ski mountains (R2, 2026-12-12), the same box as "winter": a tile in no list gets the tiny "not found" (NONE)
@@ -188,7 +191,7 @@ final class WinterTiles {
     static JSONArray layers() {
         JSONArray out = BaseStyles.a(BaseStyles.o("id", "background", "type", "background", "paint", BaseStyles.o("background-color", "#e8ebee")),
             BaseStyles.o("id", "far", "type", "raster", "source", "far", "minzoom", 8.5, "paint", BaseStyles.o("raster-fade-duration", 0)));
-        for (String id : new String[] { "esri", "wide", "winter" }) out.put(BaseStyles.o("id", id, "type", "raster", "source", id));
+        for (String id : new String[] { "esri", "wide", "widejp", "winter" }) out.put(BaseStyles.o("id", id, "type", "raster", "source", id));
         for (String id : new String[] { "sharp", "sharpjp" }) out.put(BaseStyles.o("id", id, "type", "raster", "source", id, "minzoom", 9.5));
         return out;
     }
@@ -390,10 +393,16 @@ final class WinterTiles {
         return real(p.get(0), z, x, y);
     }
 
+    // Is there a photo in this square, for a source of the map's? (Where there is none the phone answers a see-through one.)
+    boolean has(String source, int z, int x, int y) {
+        String kind = "winter".equals(source) ? "w" : source.startsWith("wide") ? "wide" : "back".equals(source) ? "back" : null;
+        return kind == null || real(kind, z, x, y) != null;
+    }
     private String real(String kind, int z, int x, int y) {
         int bx = z >= 11 ? x >> (z - 11) : 0, by = z >= 11 ? y >> (z - 11) : 0, sq = bx * 4096 + by;
         switch (kind.startsWith("sj") ? "s" : kind) {
-            case "wide": {   // wideSite in map3d.js
+            case "wide": {   // wideSite in map3d.js (Japan's on the R2 photo site)
+                if (inJapan((x + 0.5) / (1 << z) * 360 - 180)) return "https://photos.trailfinderapp.ca/trail-finder-wide/" + z + "/" + x + "/" + y + ".webp";
                 int k = z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3;
                 return "https://trailfinder-wide-" + k + ".pages.dev/trail-finder-wide/" + z + "/" + x + "/" + y + ".webp";
             }

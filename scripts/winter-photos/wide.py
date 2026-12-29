@@ -98,10 +98,11 @@ def read(p, l, b, r, t, dst_t):
                       src_nodata=0, dst_nodata=0, resampling=Resampling.nearest if name == "SCL" else Resampling.bilinear)
             bands.append(o)
     rgb, scl, swir = np.stack(bands[:3]) / 10000, bands[3], bands[4] / 10000
-    ok = (rgb.min(0) > 0) & ~np.isin(scl, CLOUDY)
-    if not ok.any(): return None
+    seen = rgb.min(0) > 0
+    if not seen.any(): return None
+    ok = seen & ~np.isin(scl, CLOUDY)
     fog = ok & (rgb.mean(0) > 0.25) & (swir > CLOUD_SWIR)
-    return rgb, ok, fog
+    return np.round(rgb * 10000).clip(0, 65535).astype(np.uint16), ok, fog, seen   # whole numbers: half the memory
 
 def tile7(tx, ty):
     l, t = merc(tx, ty, 7); r, b = merc(tx + 1, ty + 1, 7)
@@ -118,13 +119,20 @@ def tile7(tx, ty):
     rgb, n = np.zeros((3, W, W), np.float32), np.zeros((W, W), np.int32)
     for r0 in range(0, W, 256):
         sl = slice(r0, r0 + 256)
-        good = np.stack([ok[sl] & ~fog[sl] for _, ok, fog in got]).any(0)
-        bright = np.stack([np.where(ok[sl] & ~(fog[sl] & good), p[:, sl].sum(0), np.inf) for p, ok, fog in got])
+        good = np.stack([ok[sl] & ~fog[sl] for _, ok, fog, _ in got]).any(0)
+        bright = np.stack([np.where(ok[sl] & ~(fog[sl] & good), p[:, sl].sum(0, dtype=np.float32), np.inf) for p, ok, fog, _ in got])
         cnt = np.isfinite(bright).sum(0)
+        # Nowhere clear in any pass (snowy woods that the satellite always marks as cloud; Niseko's hills 2026-12-28 were
+        # full of see-through holes, green in the app): the middle of the darker half, where thin cloud shows least.
+        hole = cnt == 0
+        if hole.any():
+            dark = np.stack([np.where(seen[sl] & hole, p[:, sl].sum(0, dtype=np.float32), np.inf) for p, _, _, seen in got])
+            bright = np.where(hole, dark, bright)
+            cnt = np.where(hole, (np.isfinite(dark).sum(0) + 1) // 2, cnt)
         pick = np.take_along_axis(np.argsort(bright, 0), ((np.maximum(cnt, 1) - 1) // 2)[None], 0)[0]
-        for i, (p, _, _) in enumerate(got):
+        for i, (p, _, _, _) in enumerate(got):
             m = pick == i
-            rgb[:, sl][:, m] = p[:, sl][:, m]
+            rgb[:, sl][:, m] = p[:, sl][:, m] / 10000
         n[sl] = cnt
     if not n.any(): return None, len(ps)
     img = np.zeros((W, W, 4), np.uint8)

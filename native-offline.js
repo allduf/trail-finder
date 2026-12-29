@@ -46,7 +46,9 @@
   window.addEventListener("tf:offline", redraw);
 
   // ---------- the iPhone's own copy ----------
-  let packs = {}, timer = 0, synced = false;
+  let packs = {}, told = false, timer = 0, synced = false;
+  // offline.js: has the phone its own copy of this area? true or false; null before the phone has said (just opened).
+  window.tfOfflinePhoneHas = (id) => (!admin() || !TrailMap.offline || (N() && N().draws && !N().draws("offline")) ? false : told ? !!(packs[id] && packs[id].saved) : null);
   // Squares in Japan whose Winter photo is only the sharpened one (data/sharp-r2.json: Japan's ski mountains, no 10 m
   // photo under them): a copy saved below full detail kept no Winter photo there, so most Japan squares were grey with no
   // signal (Japan report N6, 2026-12-16). A Japan area over 1-40 of them (about 1.8 MB each) saves the sharpened photos too
@@ -94,10 +96,10 @@
     // site lists them (data/photo-backup.json, WinterTiles "back"); older app builds ignore it.
     const areas = load().filter((a) => a.d3).map((a) => ({ id: a.id, box: a.box, ...(a.boxes ? { boxes: a.boxes } : {}), ski: (a.sport || (a.ski ? "ski" : "mtb")) === "ski", sharp: +(a.dz0 || a.dz) >= 15 || !!(kept.a[a.id] && kept.a[a.id].v), ...(/^sat/.test(a.base || "") && (a.sport || "mtb") !== "ski" ? { photos: true } : {}) }));   // dz0: the detail first saved: a later "Full detail" doesn't make the iPhone fetch its whole copy again
     synced = true;
-    TrailMap.offline({ areas }).then((r) => { packs = (r && r.areas) || {}; paint(); }).catch(() => {});
+    TrailMap.offline({ areas }).then((r) => { packs = (r && r.areas) || {}; told = true; paint(); }).catch(() => {});
   };
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(sync, ms); };
-  if (TrailMap.addListener) TrailMap.addListener("offlinePacks", (r) => { packs = (r && r.areas) || {}; paint(); });
+  if (TrailMap.addListener) TrailMap.addListener("offlinePacks", (r) => { packs = (r && r.areas) || {}; told = true; paint(); });
   // A save done (saved or missing some files) or an area deleted: the copy follows. Not while a save runs.
   let saving = null;   // the name of the area being saved (an event about another area doesn't end it)
   window.addEventListener("tf:offline", (e) => {
