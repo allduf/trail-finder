@@ -54,6 +54,7 @@ window.tfErrText = window.tfErrText || function (e) {
     "slackcountry": "data/fr/slackcountry.json?v=__V__", "ski-areas": "data/fr/ski-areas.json?v=__V__",
     "helicat": "data/fr/helicat.json?v=__V__", "moto-routes": "data/fr/moto-routes.json?v=__V__",
     "huts": "data/fr/huts.json?v=__V__", "webcams": "data/fr/webcams.json?v=__V__", "fishing-hidden": "data/fr/fishing-hidden.json?v=__V__",
+    "rogers-pass": "data/fr/rogers-pass.json?v=__V__", "ski-hand": "data/fr/ski-hand.json?v=__V__", "access-lifts": "data/fr/access-lifts.json?v=__V__",
   }, frDescP = {};
   // FNV-1a, 32 bits, base 36: the same code in scripts/fr-desc.mjs.
   var fh = function (s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); };

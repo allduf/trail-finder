@@ -255,7 +255,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 #fishPane .fs-hatch li { display: grid; grid-template-columns: 1fr; }
 #fishPane ul.fs-top button.fs-go { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
 #fishPane ul.fs-top button.fs-go small { grid-column: 1; }
-#fishPane ul.fs-list li small.fs-sea { color: #1c7ed6; font-weight: 600; }
+#fishPane ul.fs-list li small.fs-sea { color: color-mix(in srgb, #1c7ed6 75%, var(--fg)); font-weight: 600; }
 #fishPane ul.fs-top button.fs-go em { grid-column: 2; grid-row: 1 / span 3; align-self: center; font-style: normal; font-size: .76rem; color: var(--muted); white-space: nowrap; }
 #fishPane .fs-style { margin-bottom: 8px; }
 #fishPane .fs-style button.fs-chip { cursor: pointer; font: inherit; font-size: .8rem; font-weight: 700; padding: 6px 12px; }
@@ -2641,22 +2641,23 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!spot || (!stocked && !gauges)) return null;
     const R = TODAY_R, cand = [], sea = season();
     const waters = near(stocked ? stocked.waters : [], spot.lat, spot.lon, R, (x) => x.c), shut = waters.map(([w]) => bcClosedWater(w));
-    for (const [w, d] of waters.filter((x, i) => shut[i] !== true)) {
+    for (const [i, [w, d]] of waters.entries()) {
+      if (shut[i] === true) continue;
       const fd = freshDays(w), planned = w.r.find((r) => /planned/.test(r[0]) && r[0].startsWith(String(new Date().getFullYear())));
       let s = fd == null ? 0.5 : fd <= 14 ? 3 : fd <= 45 ? 2 : fd <= 365 ? 1 : 0.3;
       if (planned && !fd) s += 0.5;
       if (!flowing(w)) s *= sea.w;   // a frozen or cold lake fishes slower than its stocking says
       const why = fd == null ? (planned ? "Stocking planned this year" : "Stocked in recent years") : `Stocked ${fd <= 0 ? "today" : fd === 1 ? "yesterday" : fd < 60 ? `${fd} days ago` : `${Math.round(fd / 30)} months ago`}${stocked.sp[w.r[0][1]] ? `, ${stocked.sp[w.r[0][1]].toLowerCase()}` : ""}`;
-      cand.push({ name: w.n, lat: w.c[0], lon: w.c[1], d, s: s - d / 40, why, sea: flowing(w) ? "" : sea.lake, c: fd != null && fd <= 30 ? C.fresh : C.stocked, open: () => openWater(w) });
+      cand.push({ name: w.n, lat: w.c[0], lon: w.c[1], d, s: s - d / 40, why, sea: flowing(w) ? "" : sea.lake, unchecked: shut[i] === "wait", c: fd != null && fd <= 30 ? C.fresh : C.stocked, open: () => openWater(w) });
     }
     for (const [g, d] of near(gauges || [], spot.lat, spot.lon, R, (x) => [x[2], x[3]])) {
       const l = lightOf(g, readings.get(g[0]));
       if (l === "none") continue;
       const s = { ok: 2.2, low: 1.4, vlow: 0.3, high: 0.6, blown: -2 }[l];
-      cand.push({ name: g[1], lat: g[2], lon: g[3], d, s: s - d / 40, why: `River ${LIGHTS[l][0].toLowerCase()}`, c: LIGHTS[l][1], open: () => openGauge(g) });
+      cand.push({ name: g[1], lat: g[2], lon: g[3], d, s: s - d / 40, why: `River ${LIGHTS[l][0].toLowerCase()}`, c: LIGHTS[l][1], at: (readings.get(g[0]) || {}).t, open: () => openGauge(g) });
     }
     cand.sort((a, b) => b.s - a.s);
-    return { top: cand.filter((x) => x.s > 0).slice(0, 6), sea };
+    return { top: cand.filter((x) => x.s > 0).slice(0, 6), checked: cand.filter((x) => x.s > 0 && !x.unchecked), sea };
   }
   function renderToday() {
     const el = $("fsToday"), got = todayCands();
@@ -2891,10 +2892,12 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       return null;
     },
     // The Today card (today.js): the best few waters near the spot (null until the spot and the data are in).
-    todayTop(n = 3) {
+    // first: the first answer card (first-win.js), drawn once, so only waters whose closed-today check is in, and settled
+    // says when the files, the river readings and those checks have all answered.
+    todayTop(n = 3, first = false) {
       const got = todayCands();
-      if (!got || (shutWaitFrom && Date.now() - shutWaitFrom < 1500)) return null;   // closed-today checks still coming in (a moment at most)
-      return { from: spot.how, sea: got.sea.note, list: got.top.slice(0, n).map((x) => ({ name: x.name, lat: x.lat, lon: x.lon, d: x.d, why: [x.why, x.sea].filter(Boolean).join(". "), open: () => { map.setView([x.lat, x.lon], Math.max(map.getZoom(), 12)); x.open(); } })) };
+      if (!got || (!first && shutWaitFrom && Date.now() - shutWaitFrom < 1500)) return null;   // closed-today checks still coming in (a moment at most)
+      return { from: spot.how, sea: got.sea.note, settled: dataDone && !readBusy && !!(readBox || !readOk) && !shutPending.size, list: (first ? got.checked : got.top).slice(0, n).map((x) => ({ name: x.name, lat: x.lat, lon: x.lon, d: x.d, at: x.at, why: [x.why, x.sea].filter(Boolean).join(". "), open: () => { map.setView([x.lat, x.lon], Math.max(map.getZoom(), 12)); x.open(); } })) };
     },
     // What usually hatches in a month at a place, with flies that match.
     hatch(lat, lon, month) {

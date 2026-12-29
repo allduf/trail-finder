@@ -1916,10 +1916,11 @@ html body .mapwrap:has(.sk-planning) .map-tools #planMapBtn { display: none; }  
   const unb64 = (s) => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/")))));
   $("planShare").addEventListener("click", () => {
     if (allPts().length < 2) return;
+    const inLang = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);   // what a friend reads, in the app's language
     const e = routeEntry(routeGuess()), { id, at, ...rest } = e;
     const url = `${location.origin}${location.pathname}#route=${b64(rest)}`;
-    const t = rs && rs.timeFor && e.km != null ? `, about ${rs.fmtHours(rs.timeFor(e.km * 1000, e.up).h)}` : "";
-    if (window.tfShare) window.tfShare({ title: e.name, text: `${e.name}: ${e.km} km${e.up != null ? `, ↑ ${e.up} m` : ""}${t}`, url });
+    const t = rs && rs.timeFor && e.km != null ? `, ${inLang(`about ${rs.fmtHours(rs.timeFor(e.km * 1000, e.up).h)}`)}` : "";
+    if (window.tfShare) window.tfShare({ title: e.name, text: `${e.name}: ${inLang(`${e.km} km`)}${e.up != null ? `, ↑ ${e.up} m` : ""}${t}`, url });
   });
   // A shared route link: saved in the list (so it's there later) and opened.
   (() => {

@@ -91,7 +91,7 @@ ol.ask-list b { font-size: .96rem; } ol.ask-list small { color: var(--muted); fo
 .ask-wait { color: var(--muted); font-size: .88rem; padding: 6px 0; }
 ol.ask-plan { margin: 0; padding: 0 0 0 4px; list-style: none; counter-reset: st; display: flex; flex-direction: column; gap: 6px; }
 ol.ask-plan li { counter-increment: st; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; font-size: .95rem; padding: 8px 10px 8px 34px; border: 1px solid var(--line); border-radius: 10px; position: relative; }
-ol.ask-plan li::before { content: counter(st); position: absolute; left: 9px; top: 8px; width: 18px; height: 18px; border-radius: 50%; background: #e8590c; color: #fff; font-size: .72rem; font-weight: 800; display: grid; place-items: center; }
+ol.ask-plan li::before { content: counter(st); position: absolute; left: 9px; top: 8px; width: 18px; height: 18px; border-radius: 50%; background: #c94c08; color: #fff; font-size: .72rem; font-weight: 800; display: grid; place-items: center; }
 ul.ask-why { margin: 4px 0 0; padding: 0 0 0 18px; font-size: .84rem; display: flex; flex-direction: column; gap: 3px; }
 ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`;
   document.head.append(css);

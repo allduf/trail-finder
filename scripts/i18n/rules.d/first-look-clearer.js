@@ -1,0 +1,2 @@
+  // Fishing's first answer card: its source line with the time of the river gauge reading (24-hour clock).
+  R.push([/^Ranked by fresh stocking and river flow, from the province's stocking reports and the river gauges, read ((?:today|Sun|Mon|Tue|Wed|Thu|Fri|Sat) )?(\d{1,2}):(\d\d) ([ap])\.m\.$/, function (m, d, h, mi, ap) { return "Classés selon l'ensemencement récent et le débit des rivières, d'après les rapports d'ensemencement de la province et les stations hydrométriques, lues " + fwT(d, h, mi, ap); }]);

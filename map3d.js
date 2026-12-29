@@ -1202,7 +1202,7 @@
       const inner = document.createElement("div");
       inner.className = pinCls(ic); inner.style.width = ic.style.width; inner.style.height = ic.style.height; inner.innerHTML = ic.innerHTML;
       g.el.replaceChildren(inner);
-      g.el.title = ic.title || "";
+      g.el.title = ic.title || ""; if (g.el.title) g.el.setAttribute("aria-label", g.el.title);
       // (its box as the 3D pin layout reads it while the pin sits inside a count pin, unplaced: unclutter, tfLazy)
       const w = parseFloat(ic.style.width) || 28, h = parseFloat(ic.style.height) || 28, off = [parseFloat(ic.style.marginLeft) || 0, parseFloat(ic.style.marginTop) || 0];
       g.el.tfBox = [off[0] + w / 2, off[1] + h / 2, w, h];
@@ -4030,6 +4030,8 @@
     const add = M.addTo;
     if (add && !add.culled) {
       M.addTo = function (m) {
+        // Its own name for screen readers ("Whistler Blackcomb: 2 webcams"), not MapLibre's "Map marker" on every pin.
+        if (this._element && this._element.title && !this._element.hasAttribute("aria-label")) this._element.setAttribute("aria-label", this._element.title);
         if (this._element) this._element.tfMk = this;   // (unclutter: a count pin stands at a member's own spot)
         if (!this._tfCull && typeof this._update === "function") {
           this._tfCull = true;
@@ -4682,7 +4684,7 @@
       // The groups' pins.
       shown.forEach(({ g, sig: key }, k) => {
         const mk = groupPin(k), el = mk.getElement(), shut = !!window.tfPinShut && g.members.some((i) => window.tfPinShut(items[i].el)), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n, shut) : String(g.n);
-        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfPinGroupName ? window.tfPinGroupName(g.n, shut) : `${g.n} places close together`; }
+        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfPinGroupName ? window.tfPinGroupName(g.n, shut) : `${g.n} places close together`; el.setAttribute("aria-label", el.title); }
         // Placed at one member's own spot, moved over by pixels: unproject would read the ground back from the
         // graphics card (on phones, and on computers wherever cpuGround finds no ground), 4 times a second while moving.
         const m0 = items[g.members[0]], mm = m0 && (m0.l || (m0.ext ? m0.q : m0.el.tfMk));
