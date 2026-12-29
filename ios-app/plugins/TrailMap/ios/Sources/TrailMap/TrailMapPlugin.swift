@@ -208,13 +208,13 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             check(s)
             // Halfway there, a Low Power Mode map with no frame yet is asked for fewer (nothingDrawn).
-            func fewer(_ s: TrailMapScreen?) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak s] in
+            func fewer(_ s: TrailMapScreen?, _ after: Double) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak s] in
                     guard let s = s, !s.left, s.framesDrawn == 0 else { return }
-                    if s.onScreen { s.nothingDrawn() } else { fewer(s) }   // a question of the phone's over the app: asked again
+                    if s.onScreen { s.nothingDrawn() } else { fewer(s, 1) }   // a question of the phone's over the app: asked again
                 }
             }
-            fewer(s)
+            fewer(s, 4)
         }
     }
 
