@@ -13,8 +13,8 @@ Maps and safety ||| Cartes et sécurité
 Webcams ||| Webcaméras
 Powder Mountain's conditions page now shows in Skiing's Snowmobile view, trail by trail, with its day and season pass prices and links to buy them from the club. ||| La page des conditions de Powder Mountain s'affiche maintenant dans la vue Motoneige du ski, sentier par sentier, avec les prix des droits d'accès d'un jour et des abonnements de saison et les liens pour les acheter auprès du club.
 Snowmobile club staging areas (trail pass where the club charges) ||| Aires de départ des clubs de motoneige (droit d'accès là où le club en exige un)
-(pin placed roughly) ||| (repère placé approximativement)
-Pins are the clubs' staging areas, from BC Recreation Sites and Trails, OpenStreetMap or the club's map. Prices and reports are the clubs' own; the club's page has the latest. ||| Les repères sont les aires de départ des clubs, d'après Recreation Sites and Trails BC, OpenStreetMap ou la carte du club. Les prix et les rapports viennent des clubs; la page du club a les plus récents.
+(pin placed roughly) ||| (épingle placée approximativement)
+Pins are the clubs' staging areas, from BC Recreation Sites and Trails, OpenStreetMap or the club's map. Prices and reports are the clubs' own; the club's page has the latest. ||| Les épingles sont les aires de départ des clubs, d'après Recreation Sites and Trails BC, OpenStreetMap ou la carte du club. Les prix et les rapports viennent des clubs; la page du club a les plus récents.
 Buy a pass ||| Acheter un droit d'accès
 Buy a trail pass ||| Acheter un droit d'accès aux sentiers
 Updates on Facebook ||| Nouvelles sur Facebook

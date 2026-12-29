@@ -1,0 +1,2 @@
+// Less exposed way, forecast only for slope directions (winter.js, alex 2026-12-21). Thousands with a space.
+R.unshift([/^Today's weather \(at (.+?)\) shows no new snow or rain on snow to add\. Which slope directions count more comes only from the avalanche forecast\.$/, function (m, h) { return "La météo du jour (à " + h.replace(/(\d),(\d{3})/g, "$1 $2") + ") n'ajoute ni neige fraîche ni pluie sur la neige. Les orientations de pente qui comptent davantage viennent seulement de la prévision d'avalanche."; }]);

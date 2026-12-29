@@ -11,7 +11,7 @@ Write a few words first. ||| Écrivez quelques mots d’abord.
 Thanks, it's sent. ||| Merci, c’est envoyé.
 Too many notes from this connection today. Please try again tomorrow. ||| Trop de messages de cette connexion aujourd’hui. Réessayez demain.
 Couldn't send. Check your signal and try again. ||| Envoi impossible. Vérifiez votre signal et réessayez.
-Sent with it ||| Envoyé avec
+Sent with it: ||| Envoyé avec :
 iPhone app ||| application iPhone
 Android app ||| application Android
 the sport you're in ||| le sport choisi

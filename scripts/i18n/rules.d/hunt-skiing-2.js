@@ -16,7 +16,7 @@
   // Skiing bug hunt 2026-12-10 (G3), winter.js: a name used for several side-by-side lines, in the list and on the card.
   R.push([/^(\d+) lines$/, "$1 lignes"]);
   // The route card's Conditions: the thaw only when the top's own temperature is above 0 (B14).
-  R.push([/^Freezing level ([\d,\s]+) (m|ft)(: above the top(, so thaw likely all the way up)?)?$/, function (m, e, u, a, t) { return "Isotherme 0 °C à " + e.replace(/,/g, " ") + " " + (u === "ft" ? "pi" : "m") + (a ? " : au-dessus du sommet" + (t ? ", donc dégel probable jusqu'en haut" : "") : ""); }]);
+  R.push([/^Freezing level ([\d,\s]+) (m|ft)(: above the top(, so thaw likely all the way up)?)?$/, function (m, e, u, a, t) { return "Niveau de gel à " + e.replace(/,/g, " ") + " " + (u === "ft" ? "pi" : "m") + (a ? " : au-dessus du sommet" + (t ? ", donc dégel probable jusqu'en haut" : "") : ""); }]);
   R.push([/^Weather at (the top|the hut) \(([\d,\s]+) (m|ft)\)$/, function (m, w, e, u) { return "Météo " + (w === "the hut" ? "au refuge" : "au sommet") + " (" + e.replace(/,/g, " ") + " " + (u === "ft" ? "pi" : "m") + ")"; }]);
   R.push([/^(\d+) (route|hut)(s?) named “(.+)”, (trip planner order|nearest the middle of the map first)$/, function (m, n, w, pl, q, o) { return n + " " + (w === "hut" ? "refuge" : "itinéraire") + (pl ? "s" : "") + " nommé" + (pl ? "s" : "") + " « " + q + " », " + (o === "trip planner order" ? "dans l'ordre du planificateur" : "du plus proche au plus loin du centre de la carte"); }]);
   R.push([/^([\d.,]+) (km|mi|ft) on slopes of (30|35)° or more$/, function (m, n, u, d) { return n.replace(".", ",") + " " + (u === "ft" ? "pi" : u) + " sur des pentes de " + d + "° ou plus"; }]);

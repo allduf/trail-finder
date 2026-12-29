@@ -1,0 +1,1 @@
+Faster start: the phone map shows as soon as the ground is in, and Skiing no longer shows green summer squares while its winter photos load. ||| Démarrage plus rapide : la carte du téléphone s’affiche dès que le terrain est chargé, et Ski ne montre plus de carrés verts d’été pendant le chargement de ses photos d’hiver.

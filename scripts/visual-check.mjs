@@ -101,7 +101,12 @@ async function open(site, device) {
     const local = u.hostname === "127.0.0.1" || u.hostname === "localhost";
     if (local && phone && /(\.(html|css|js)|\/)$/.test(u.pathname)) {
       // alex's iPhone safe area (status bar, home bar), as in the phone test.
-      try { const r = await route.fetch({ timeout: 30_000 }); return route.fulfill({ response: r, body: safeAreaCss(await r.text()) }); } catch { return route.continue().catch(() => {}); }
+      // Never served unchanged: a page without the safe area sits ~30 px higher and every screen of the sport differed
+      // (Adventure moto and Fishing on a phone, 2 runs 2026-12-17 to 12-22). Three tries, then the file fails to load.
+      for (let i = 0; i < 3; i++) {
+        try { const r = await route.fetch({ timeout: 30_000 }); return await route.fulfill({ response: r, body: safeAreaCss(await r.text()) }); } catch {}
+      }
+      return route.abort().catch(() => {});
     }
     if (local || ALLOWED.has(u.hostname) || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
     return route.abort();
@@ -277,6 +282,28 @@ await Promise.all(Array.from({ length: Math.min(JOBS, jobs.length) }, async () =
     console.log(`  took ${j.side === "base" ? "main" : "change"}: ${NAMES[j.sport]}, ${j.device}`);
   }
 }));
+// A sport and device with a screen that looks different is taken again on both sides, and only a screen that differs
+// both times counts (2026-12-17 to 12-22: Skiing's computer side panel had its "Skiing today" card on one side only in
+// about 1 run in 20, a card that comes in late; a real change shows again every time). At most 4 retakes per run.
+const firstDiff = {};
+for (const device of devices) for (const sport of sports) {
+  for (const [k] of screens(sport, device)) {
+    const A = got[`base:${sport}:${device}`][k], B = got[`head:${sport}:${device}`][k];
+    if (A.err || B.err) firstDiff[`${sport}:${device}:${k}`] = !!A.err !== !!B.err;
+    else firstDiff[`${sport}:${device}:${k}`] = (await compare(A.png, B.png)).n > MIN_PIXELS;
+  }
+}
+const again = [];
+for (const device of devices) for (const sport of sports) if (screens(sport, device).some(([k]) => firstDiff[`${sport}:${device}:${k}`])) again.push([sport, device]);
+const retaken = new Set();
+for (const [sport, device] of again.slice(0, 4)) {
+  const [A2, B2] = await Promise.all([takeAll(b.url, sport, device), takeAll(h.url, sport, device)]);
+  // Keep the second pair for the screens that changed the first time; the others keep their first pair.
+  for (const [k] of screens(sport, device)) if (firstDiff[`${sport}:${device}:${k}`]) {
+    got[`base:${sport}:${device}`][k] = A2[k]; got[`head:${sport}:${device}`][k] = B2[k]; retaken.add(`${sport}:${device}:${k}`);
+  }
+  console.log(`  took again: ${NAMES[sport]}, ${device} (a screen looked different)`);
+}
 for (const device of devices) for (const sport of sports) for (const [k, label] of screens(sport, device)) {
   const A = got[`base:${sport}:${device}`][k], B = got[`head:${sport}:${device}`][k];
   const id = `${sport}-${device}-${k}`;
@@ -294,6 +321,7 @@ for (const device of devices) for (const sport of sports) for (const [k, label] 
     row.pixels = r.n;
     if (r.n > MIN_PIXELS) { row.changed = true; row.pair = id + ".jpg"; await writeFile(join(OUT, row.pair), Buffer.from(r.pair, "base64")); }
   }
+  if (retaken.has(`${sport}:${device}:${k}`) && !row.changed) row.note = "looked different once, the same when taken again";
   report.screens.push(row);
   console.log(`${row.changed ? "✗ changed" : "✓ same   "} ${row.sport}, ${row.device}: ${label}${row.pixels ? ` (${row.pixels} px)` : ""}${row.note ? ` (${row.note})` : ""}`);
 }

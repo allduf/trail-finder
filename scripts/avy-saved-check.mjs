@@ -59,3 +59,19 @@ export function avyMerge(areas, list, old, now = Date.now()) {
   });
   return { areas: out.concat(jan), kept, problems };
 }
+
+// Japan's areas (jan-...) the same way, in place: one whose page didn't answer this time (failed: true, set by
+// japan-avalanche.mjs) keeps the last file's bulletin while it is in date. One read with no bulletin, or for another
+// area, is the network's latest word and stands. Returns the names kept.
+export function janKeep(jan, old, now = Date.now()) {
+  const oldById = new Map((old?.areas || []).filter(isJan).map((a) => [a.id, a])), kept = [];
+  for (const a of jan || []) {
+    const o = oldById.get(a.id);
+    if (a.failed && !a.forecast && has(o) && inDate(o.forecast, now)) {
+      a.forecast = { ...o.forecast, liveAt: o.forecast.liveAt || Date.parse(old.builtAt || "") || undefined };
+      kept.push(a.name);
+    }
+    delete a.failed;
+  }
+  return kept;
+}

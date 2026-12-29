@@ -110,7 +110,8 @@
     { id: () => "key", text: () => "Key: what the map's colours mean.", at: () => [...document.querySelectorAll("details.legend > summary, .fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn, .sk-keybtn")].find((e) => visible(e)) },   // each sport's own Key button
     { id: () => "layers", text: () => "Layers: turn this sport's map layers on and off.", at: () => layersBtn },
   ];
-  let shownThisOpen = false, tipEl = null, tipTimer = 0;
+  // A language switch reloads the page, but it isn't a new open: no tip then (alex's recording 2026-12-18).
+  let shownThisOpen = !!(window.tfLang && window.tfLang.switched), tipEl = null, tipTimer = 0;
   const seen = () => { const t = read("tf:tips"); return t && Array.isArray(t.seen) ? t : null; };
   const visible = (el) => { if (!el || !el.isConnected) return null; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight ? r : null; };
   // The map only (flat or 3D): no first answer card (or one still coming), no window, How it works or Layers, the sheet
@@ -123,7 +124,9 @@
     if (!fw && window.tfFirstWin && window.tfFirstWin.on && Date.now() - t0 < 12000) return false;
     if (document.querySelector("dialog[open]") || document.querySelector(".app.riding, .app.planning, .app.rt-drawing, .mapwrap.ps-on, body.box-on, #about:not([hidden])")) return false;
     if (menu && !menu.hidden) return false;
-    if (phoneMQ.matches) { const p = $("panel"), top = p ? p.getBoundingClientRect().top : 0; if (top < innerHeight - 140) return false; }
+    if (phoneMQ.matches) { const p = $("panel"), top = p ? p.getBoundingClientRect().top : 0; if (top < innerHeight - 140 || !document.querySelector('#tabbar [data-nav="map"][aria-current="true"]')) return false; }
+    // Offline maps' box lies over the map, on a computer too: the tip covered what it saves (2026-12-28).
+    if (visible(document.querySelector(".offline-card"))) return false;
     return true;
   }
   function hide() {

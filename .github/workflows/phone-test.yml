@@ -12,11 +12,11 @@ name: Phone test
 # and "-apps".
 # "conditions" (alex 2026-11-27) runs the website through tough conditions: weak, dead and dropping signal, airplane mode,
 # no signal overnight, location off, background, low memory, dark mode, small screens (scripts/conditions-test.mjs).
+# "impatient" (alex 2026-12-28) taps every button twice and never waits (scripts/impatient-test.mjs).
 on:
   pull_request:
-    # ios-app/ runs it too since 2026-11-21: the "App builds" checks read the iPhone's native 3D keys (NativeLayers.swift),
-    # and a pull request that drops one must fail before its build reaches phones.
-    paths-ignore: ["data/**", "supabase/**", "**.md"]
+    # Every pull request, data and text only ones too since 2026-12-29: main requires this check, and a run started by
+    # hand does not count for the merge (PR 1249 waited forever), so such a one could never merge by itself.
   workflow_dispatch:
 
 permissions:
@@ -32,8 +32,10 @@ jobs:
     # (libicu74, libvpx9, libx264-164) that aren't there, and the browser install failed before any test ran.
     runs-on: ubuntu-24.04
     # 45 (was 25), 2026-11-19: with archive.ubuntu.com slow, the browser's system files alone took over 20 min and runs
-    # were cancelled near the end of the download. A normal run takes about 7 min.
-    timeout-minutes: 45
+    # were cancelled near the end of the download.
+    # 75 (was 45), 2026-12-19: with every sport's bug hunt checks added, a normal run takes 39 to 43 min, and runs on
+    # PRs 1432 and 1433 were cancelled at 45 min before they finished. Splitting the job is the next step if it nears 75.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Add the data jobs' files
@@ -47,18 +49,30 @@ jobs:
         run: node scripts/pins-check.mjs
       - name: Webcam owners who allow a link only never show a picture (scripts/webcam-link-only-check.mjs)
         run: node scripts/webcam-link-only-check.mjs
+      - name: Resort photos are links only, and the privacy page names what the app sends (scripts/park-photos-check.mjs)
+        run: node scripts/park-photos-check.mjs
       - name: Every club, park and resort description has its French (scripts/fr-desc.mjs)
         run: node scripts/fr-desc.mjs
       - name: Snowmobile club pins sit on a trail or forest road (scripts/sled-pins-check.mjs)
         run: node scripts/sled-pins-check.mjs
+      - name: Club grooming pages are read zone by zone, trail by trail (scripts/groom-zones-check.mjs)
+        run: node scripts/groom-zones-check.mjs
+      - name: MTB bug hunt pass 5, the checks that need no browser (scripts/mtb5/*.test.mjs)
+        # Closed trails in loam alerts, the new-trails feed, ride numbers across a Pause, zone boxes, the data jobs
+        # (alex's Friday bug hunt, 2026-12-18).
+        run: for t in scripts/mtb5/*.test.mjs; do node "$t" || exit 1; done
       - name: Trip planner light reads the chart as Avalanche Canada's does (scripts/avy-chart-test.mjs)
         run: node scripts/avy-chart-test.mjs
       - name: The saved avalanche copy is never replaced by a partial one (scripts/avy-saved-check-test.mjs)
         run: node scripts/avy-saved-check-test.mjs
+      - name: The avalanche watch goes by each area's own day (scripts/avy-watch-test.mjs)
+        run: node scripts/avy-watch-test.mjs
       - name: Japan avalanche bulletins read as the Japan Avalanche Network wrote them (scripts/jan-test.mjs)
         run: node scripts/jan-test.mjs
       - name: Weather cross-check line in the units picked (scripts/wx-units-test.mjs)
         run: node scripts/wx-units-test.mjs
+      - name: Map data downloads use a second source when Geofabrik turns the runner away (scripts/ci/geofabrik-get-test.sh)
+        run: bash scripts/ci/geofabrik-get-test.sh
       - name: Crevasse reports count only sentences that report one (scripts/crevasse-reports-test.mjs)
         run: node scripts/crevasse-reports-test.mjs
       - name: Crash alert on alex's phone reads in plain words (scripts/alert-words-test.mjs)
@@ -135,6 +149,8 @@ jobs:
         run: node scripts/pins-check.mjs
       - name: Webcam owners who allow a link only never show a picture (scripts/webcam-link-only-check.mjs)
         run: node scripts/webcam-link-only-check.mjs
+      - name: Resort photos are links only, and the privacy page names what the app sends (scripts/park-photos-check.mjs)
+        run: node scripts/park-photos-check.mjs
       - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
         run: node scripts/stamp.mjs --test
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
@@ -156,6 +172,10 @@ jobs:
           printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
           npm install --no-save --no-package-lock playwright@1.48.2
           npx playwright install --with-deps webkit
+      - name: Avalanche cards name the right day, issuer and slopes, in every area (scripts/avy-audit-test.mjs)
+        run: node scripts/avy-audit-test.mjs
+        env:
+          BROWSER: webkit
       - name: Test the website at computer size
         run: node scripts/phone-test.mjs
         env:
@@ -180,7 +200,7 @@ jobs:
     name: computer (speed)
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75   # 24 to 40 min as a rule; a slow test computer was stopped at 45 (PR 1487, 2026-12-24)
     steps:
       - uses: actions/checkout@v4
       - name: Add the data jobs' files
@@ -334,6 +354,8 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.48.2
           # Chromium too: the "Opened again with no signal" check needs it (see scripts/conditions-test.mjs).
           npx playwright install --with-deps webkit chromium
+      - name: Offline maps, what a save keeps (scripts/offline-files-test.mjs)
+        run: node scripts/offline-files-test.mjs
       - name: Tough conditions at iPhone size
         run: node scripts/conditions-test.mjs
         env:
@@ -345,3 +367,55 @@ jobs:
           name: conditions-screenshots
           path: conditions-shots
           retention-days: 14
+
+  impatient:
+    # A hurried person (alex 2026-12-28: "how we can make test more accurate?"): every button tapped twice, tabs back and
+    # forth, taps before the app is ready, and a recording that must survive it all, in every sport
+    # (scripts/impatient-test.mjs). On 2026-12-27 a double tap dropped a ski day, and going back to the map restarted it.
+    name: impatient (${{ matrix.sports }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sports: ["ski,mtb,hike", "hunt,fish,moto"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the data jobs' files
+        run: bash scripts/site-data.sh get
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
+        run: node scripts/stamp.mjs --test
+      - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
+        run: node scripts/trim-site.mjs . --strict
+      - name: Keep the test browser between runs
+        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
+        # checks). The browser's system files still come from Ubuntu below.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.48.2-${{ runner.os }}-webkit
+      - name: Install the test browser
+        # The same mirror fixes as the phone job above.
+        run: |
+          sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+          [ -f /etc/apt/apt-mirrors.txt ] && echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null || true
+          printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
+          printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps webkit
+      - name: Every sport, tapped in a hurry
+        run: node scripts/impatient-test.mjs
+        env:
+          OUT: impatient-shots
+          SPORTS: ${{ matrix.sports }}
+          JOBS: 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: impatient-screenshots-${{ strategy.job-index }}
+          path: impatient-shots
+          retention-days: 14
+          if-no-files-found: ignore

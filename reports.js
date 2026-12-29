@@ -19,11 +19,15 @@
   const DAY = 86400000;
 
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // By calendar day, as status.js (MTB bug hunt P9, 2026-12-17: a report from 11 PM yesterday read "today" on the card
+  // the next morning). Dates in the page's language (P12).
+  const loc = () => (window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA");
   const when = (iso) => {
-    const d = new Date(iso), days = Math.floor((Date.now() - d) / DAY);
-    const date = d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const d = new Date(iso), a = new Date(d), b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0);
+    const days = Math.max(0, Math.round((b - a) / DAY));
+    const date = d.toLocaleDateString(loc(), { month: "short", day: "numeric" });
     const ago = days < 1 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
-    return `${ago} · ${date}${days < 2 ? " " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : ""}`;
+    return `${ago} · ${date}${days < 2 ? " " + d.toLocaleTimeString(loc(), { hour: "numeric", minute: "2-digit" }) : ""}`;
   };
   const kind = (c) => KINDS[c] || { icon: "•", label: c };
 
@@ -81,7 +85,7 @@
     const hot = !error && data.find((r) => /^(closed|snow|trees_down)$/.test(r.condition) && Date.now() - Date.parse(r.created_at) < 3 * DAY);
     if (hot && head) {
       const n = data.filter((r) => r.condition === hot.condition && Date.now() - Date.parse(r.created_at) < 3 * DAY).length;
-      head.insertAdjacentHTML("afterend", `<p class="rep-lead" role="note"><b>Rider report: ${esc(kind(hot.condition).label)}</b>, ${esc(when(hot.created_at).split(" · ")[0])} (${n === 1 ? "one rider" : `${n} riders`}, not checked)</p>`);
+      head.insertAdjacentHTML("afterend", `<p class="rep-lead" role="note"><b>Rider report: ${esc(kind(hot.condition).label)}</b><span>, ${esc(when(hot.created_at).split(" · ")[0])} (${n === 1 ? "one rider" : `${n} riders`}, not checked)</span></p>`);
     }
 
     box.querySelectorAll(".rep-del").forEach((b) => b.addEventListener("click", async () => {
@@ -173,7 +177,7 @@
   window.addEventListener("tf:account", flush);
   setTimeout(flush, 3000);
 
-  window.tfReports = { show };
+  window.tfReports = { show, when };   // when: for the phone test (MTB bug hunt P9)
   document.addEventListener("tf:modchange", () => { if (current && document.getElementById("reports")) show(current); });
   window.addEventListener("tf:account", () => { if (current && document.getElementById("reports")) show(current); });
 })();

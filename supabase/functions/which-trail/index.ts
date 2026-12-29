@@ -43,6 +43,8 @@ const MODELS = ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3-flash-previ
 // Ways to ask for little or no thinking (it answers in seconds instead of tens of seconds): Gemini 2.5 takes a budget,
 // Gemini 3 and later a level. A model that refuses one setting is asked with the next.
 const THINK = [{ thinkingLevel: "minimal" }, { thinkingBudget: 0 }, { thinkingLevel: "low" }, null];
+// The Flash-Lite models first: for steps where they do about as well, so the small free Flash allowance is kept for comparing pictures.
+const LITE_FIRST = [Deno.env.get("GEMINI_MODEL") || "", ...MODELS.filter((m) => /lite/.test(m)), ...MODELS.filter((m) => !/lite/.test(m))];
 const slow = new Set<string>();   // models that ran out of time in this running copy: tried last from then on
 // model (or "model search": Google Search with it) -> when to try it again: that free allowance was used up (429). Google
 // Search has an allowance of its own (often none on a free key): running out of it doesn't stop plain answers.
@@ -179,10 +181,15 @@ Deno.serve(async (req) => {
 
   const t0 = Date.now();
   if (body.mode === "compare") return compare(body as Compare, images, key, t0, reply);
-  const online = await reverse(images, person);
-  const found = online && online.pages.length ? `The ${images.length > 1 ? "video's first frame" : "same picture"} was found online on these pages (their titles and addresses often name the trail and area):\n` +
-    online.pages.map((p) => `- ${p.title} (${p.url.slice(0, 160)})`).join("\n") + (online.labels.length ? `\nGoogle's best guess for it: ${online.labels.join("; ")}` : "") + "\n" : "";
-  const r = await gemini(key, [...images.map((d) => img(d)), { text: prompt + found }], { schema: SCHEMA }, t0 + 40000);
+  // The reverse search gets a head start (its page titles help the AI place the picture), but a slow one doesn't hold the
+  // look back: its pages still go to the site.
+  const searching = reverse(images, person);
+  const early = await Promise.race([searching, new Promise<null>((ok) => setTimeout(() => ok(null), 2000))]);
+  const found = early && early.pages.length ? `The ${images.length > 1 ? "video's first frame" : "same picture"} was found online on these pages (their titles and addresses often name the trail and area):\n` +
+    early.pages.map((p) => `- ${p.title} (${p.url.slice(0, 160)})`).join("\n") + (early.labels.length ? `\nGoogle's best guess for it: ${early.labels.join("; ")}` : "") + "\n" : "";
+  // Flash-Lite places a picture about as well as Flash (410 test pictures to 2026-12-23), but looked worse at comparing them.
+  const r = await gemini(key, [...images.map((d) => img(d)), { text: prompt + found }], { schema: SCHEMA, models: LITE_FIRST }, t0 + 40000);
+  const online = await searching;
   const empty = clean({});
   if ("error" in r) return online?.pages.length ? reply(200, { ok: true, ms: Date.now() - t0, ...empty, online, aiError: r.error }) : reply(r.status, { error: r.error, detail: r.detail, online });
   if (!r.text) return reply(200, { ok: !!online?.pages.length, ms: Date.now() - t0, ...empty, online });   // blocked, or nothing to say
@@ -350,7 +357,7 @@ const img = (data: string, mime = "image/jpeg") => ({ inline_data: { mime_type: 
 // PER_MODEL ms, so one slow model can't use up all the time.
 const PER_MODEL = 16000;
 type Said = { text: string; model: string; meta: Record<string, unknown> | null } | { status: number; error: string; detail?: string; search?: boolean };
-async function gemini(key: string, parts: unknown[], o: { schema?: unknown; search?: boolean; models?: string[] }, until: number): Promise<Said> {
+async function gemini(key: string, parts: unknown[], o: { schema?: unknown; search?: boolean; models?: string[]; each?: number }, until: number): Promise<Said> {
   const ask = (think: Record<string, unknown> | null) => JSON.stringify({
     contents: [{ role: "user", parts }],
     ...(o.search ? { tools: [{ google_search: {} }] } : {}),
@@ -364,7 +371,7 @@ async function gemini(key: string, parts: unknown[], o: { schema?: unknown; sear
   for (const [n, model] of models.entries()) {
     const left = until - Date.now();
     if (left < 2500) break;
-    const t1 = Date.now(), stop = t1 + (n === models.length - 1 ? left : Math.min(left, PER_MODEL));
+    const t1 = Date.now(), stop = t1 + (n === models.length - 1 ? left : Math.min(left, o.each || PER_MODEL));
     const note = (why: string) => { notes.push(`${model}: ${why}`); console.log("gemini", model, why, Date.now() - t1, "ms"); };
     let r: Response | null = null;
     try {
@@ -375,7 +382,7 @@ async function gemini(key: string, parts: unknown[], o: { schema?: unknown; sear
         if (!/thinking/i.test(await r.clone().text())) break;   // another 400: handled below
       }
     } catch (e) {
-      if (e instanceof DOMException && e.name === "TimeoutError") { slow.add(model); late = true; note(`too slow (${Math.round((Date.now() - t1) / 1000)} s)`); continue; }
+      if (e instanceof DOMException && e.name === "TimeoutError") { if (Date.now() - t1 >= (o.each || PER_MODEL) - 500) slow.add(model); late = true; note(`too slow (${Math.round((Date.now() - t1) / 1000)} s)`); continue; }
       note("network error " + String(e).slice(0, 80));
       continue;
     }
@@ -423,7 +430,7 @@ function quota(msg: string): string {
 // ---------- compare: the app's likely trails against what's online about them ----------
 type Trail = { name: string; area: string; kind: string; c: [number, number] | null };
 type Compare = { trails?: unknown; more?: unknown; scene?: string; description?: string; spot?: { lat?: unknown; lon?: unknown; km?: unknown; where?: unknown }; skip?: unknown;
-  woods?: unknown };
+  woods?: unknown; view?: unknown };
 type Photo = { img: string; page: string; title: string; trail: string; data: string; mime: string; from: string; at?: [number, number]; near?: boolean };
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const UA = { "user-agent": "TrailFinder/1.0 (https://allduf.github.io/trail-finder/)" };
@@ -587,7 +594,7 @@ type Spot = { c: [number, number]; r: number; where: string };
 async function confirmed(trails: Trail[], skip: number[], spot: Spot | null, woods = false): Promise<Photo[]> {
   const names = trails.map((t) => '"' + t.name.replace(/["\\]/g, (c) => "\\" + c) + '"').join(",");
   const notSkip = skip.length ? `&id=not.in.(${skip.join(",")})` : "";
-  const r = await db(`/rest/v1/trail_matches?select=trail_name,photo,hash:details->>hash&photo=not.is.null${notSkip}&trail_name=in.(${encodeURIComponent(names)})&order=created_at.desc&limit=30`);
+  const r = await db(`/rest/v1/trail_matches?select=trail_name,photo,hash:details->>hash&photo=not.is.null${notSkip}&trail_name=in.(${encodeURIComponent(names)})&order=created_at.desc&limit=300`);
   if (!r?.ok) return [];
   try {
     const rows = (await r.json()) as { trail_name: string; photo: string; hash: string | null }[];
@@ -610,7 +617,7 @@ async function confirmed(trails: Trail[], skip: number[], spot: Spot | null, woo
       } catch { /* no rider photos */ }
     }
     type Want = { trail: string; path: string; bucket: string; at?: [number, number] };
-    const want: Want[] = [...per.entries()].flatMap(([trail, ps]) => ps.map(({ photo }) => ({ trail, path: photo, bucket: "trail-match-photos" }))).concat(extra).slice(0, woods ? 8 : 4);
+    const want: Want[] = [...per.entries()].flatMap(([trail, ps]) => ps.map(({ photo }) => ({ trail, path: photo, bucket: "trail-match-photos" }))).concat(extra).slice(0, woods ? 14 : 4);
     // Around the spot: the newest confirmed picture of each other trail there, nearest first. Out to 10 km even when the
     // AI is sure of its spot: it placed a Cream Puff picture at Signal Hill, 5 km off on the other side of Pemberton.
     if (spot) {
@@ -703,6 +710,18 @@ const FINAL = {
   // The photos first, then the trails they prove, then the others (alphabetical without it: the scores came first).
   propertyOrdering: ["photos", "ranks", "other"],
 };
+// Two pictures only: the same spot, or two spots that look alike?
+const PAIR = {
+  type: "OBJECT",
+  properties: {
+    differs: { type: "STRING", description: "What can't be the same place: rock shapes, trees, slope or built features that differ" },
+    lines_up: { type: "STRING", description: "Individual things that line up one for one: the same rock's outline and cracks, the same tree, stump, bridge or skyline. Empty when nothing does" },
+    same: { type: "NUMBER", description: "0 to 1: the chance both pictures show the same spot on the same trail" },
+  },
+  required: ["differs", "lines_up", "same"], propertyOrdering: ["differs", "lines_up", "same"],
+};
+const PAIR_ASK = "Two mountain bike pictures. One may be several shots of a trail in one picture. Do both show the very same spot, or two spots that only look alike? " +
+  "Most pairs are only alike: the same kind of rock, slab, bridge, slope or forest is on many trails. Say first what differs, then what lines up one for one, then the chance.";
 // "None", "no clear match", "similar granite slabs"...: no proof (the same kind of country isn't).
 const proved = (v: unknown) => {
   const t = String(v || "").trim();
@@ -711,7 +730,7 @@ const proved = (v: unknown) => {
 };
 
 async function compare(body: Compare, images: string[], key: string, t0: number, reply: (s: number, b: unknown) => Response) {
-  const trails: Trail[] = (Array.isArray(body.trails) ? body.trails : []).slice(0, 8).map((t: Record<string, unknown>) => ({
+  const trails: Trail[] = (Array.isArray(body.trails) ? body.trails : []).slice(0, body.woods === true ? 14 : 8).map((t: Record<string, unknown>) => ({
     name: String(t?.name || "").slice(0, 120), area: String(t?.area || "").slice(0, 80), kind: String(t?.kind || "").slice(0, 60),
     c: Array.isArray(t?.c) && typeof t.c[0] === "number" && typeof t.c[1] === "number" ? [t.c[0], t.c[1]] as [number, number] : null,
   })).filter((t) => t.name);
@@ -785,13 +804,13 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
     ...area.map((p) => ({ url: p.url, trail: p.trail, from: "area" })), ...sources.map((w) => ({ url: w.uri, trail: "", from: "web" }))].slice(0, 18);
   const [found, near, around] = await Promise.all([
     Promise.all(fromPages.map(async (p) => { const f = await pagePhoto(p.url); return f && { ...f, trail: p.trail || whose(f.title, f.page), from: p.from }; })),
-    Promise.all(trails.slice(0, 4).map(async (t) => (t.c ? await commons(t.c, 1500, 2) : []).map((f) => ({ ...f, trail: t.name, from: "near" })))),
+    Promise.all(trails.slice(0, 4).map(async (t) => (t.c && !woods ? await commons(t.c, 1500, 2) : []).map((f) => ({ ...f, trail: t.name, from: "near" })))),
     spot && !woods ? commons(spot.c, spot.r, 8).then((l) => l.map((f) => ({ ...f, trail: "", from: "area" }))) : [],
   ]);
   const pics = found.filter((f): f is NonNullable<typeof f> => !!f && (!!f.trail || f.from === "area"));
   // Each kind gets its share of the photos the AI looks at.
   const cands = [...pics.filter((f) => f.from === "web").slice(0, 5), ...near.flat().slice(0, 4), ...pics.filter((f) => f.from === "area").slice(0, 4), ...around];
-  const photos: Photo[] = (await mine).slice(0, woods ? 10 : 6);
+  const photos: Photo[] = (await mine).slice(0, woods ? 14 : 6);
   const seenImg = new Set<string>();
   for (const c of cands) { if (seenImg.has(c.img)) continue; seenImg.add(c.img); }
   const loaded = await Promise.all([...seenImg].slice(0, 20).map(async (u) => ({ u, p: await picture(u) })));
@@ -804,19 +823,21 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
   // photo looks.
   if (!photos.length && !web.length) return reply(200, { ok: false, searched, noSearch, sources, suggest, why: "found nothing online about these trails", detail: notes.join(" | ") });
   const km1 = kmApart;
-  const label = (p: Photo) => p.from === "confirmed" && p.near && p.at && woods ? `a rider confirmed this picture is ${p.trail}, in the same area`
-    : p.from === "confirmed" && p.near && p.at ? `a rider confirmed this picture is ${p.trail}, ${spot ? km1(p.at, spot.c).toFixed(1) + " km from" : "near"} where the picture seems taken`
-    : p.from === "confirmed" ? `a rider confirmed this picture is ${p.trail}`
+  const label = (p: Photo) => p.from === "confirmed" && p.near && p.at && woods ? `a picture a rider confirmed is ${p.trail}, in the same area`
+    : p.from === "confirmed" && p.near && p.at ? `a picture a rider confirmed is ${p.trail}, ${spot ? km1(p.at, spot.c).toFixed(1) + " km from" : "near"} where the picture seems taken`
+    : p.from === "confirmed" ? `a picture a rider confirmed is ${p.trail}`
     : p.from === "near" ? `a photo taken within 1.5 km of ${p.trail} ("${p.title.slice(0, 100)}")`
     : p.from === "area" && p.at ? `a photo taken ${spot ? km1(p.at, spot.c).toFixed(1) + " km from" : "near"} where the picture seems taken ("${p.title.slice(0, 100)}")`
     : p.from === "area" ? `from a page about riding around ${spot?.where || "there"}${p.trail ? ` (about ${p.trail})` : ""} ("${p.title.slice(0, 100)}")`
     : `from a page about ${p.trail} ("${p.title.slice(0, 100)}")`;
-  const parts: unknown[] = [{ text: "The rider's picture:" }, ...images.slice(0, 2).map((d) => img(d))];
-  photos.forEach((p, i) => { parts.push({ text: `Found photo ${i + 1}: ${label(p)}` }, img(p.data, p.mime)); });
+  // Each photo between its number and its label, closed before the next one starts: a line before a photo can also be read as
+  // the caption of the photo above it.
+  const parts: unknown[] = [{ text: "THE RIDER'S PICTURE (start)" }, ...images.slice(0, 2).map((d) => img(d)), { text: "THE RIDER'S PICTURE (end)" }];
+  photos.forEach((p, i) => { parts.push({ text: `FOUND PHOTO ${i + 1} (start)` }, img(p.data, p.mime), { text: `FOUND PHOTO ${i + 1} (end). The photo just above, number ${i + 1}, is ${label(p)}.` }); });
   parts.push({ text: `Which of these mountain bike trails is the rider's picture from?\n${list}\n${said}\n` +
     (web.length ? `What Google search found about them:\n${web.map((w) => `- ${w.trail}: ${w.looks} (fit ${w.fit}: ${w.why})`).join("\n")}\n`
       : `Google search wasn't available this time: use what you know about these trails too, if anything.\n`) +
-    (woods ? `The rider's picture was taken in the woods somewhere around ${spot?.where || "there"}, with no view to go by: compare the trail itself, ` +
+    (woods && body.view !== true ? `The rider's picture was taken in the woods somewhere around ${spot?.where || "there"}, with no view to go by: compare the trail itself, ` +
       `the shapes of its rocks and roots, the trees and stumps, bridges, berms and signs.\n` : "") +
     `Compare the rider's picture with each found photo. The same place means individual things line up one for one: the same rock's shape and ` +
     `cracks, the same tree, stump or log, the same bridge or sign, the same skyline from about the same spot. The same kind of rock, slope, forest ` +
@@ -827,10 +848,12 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
     `A trail with no photo here that you know nothing about gets 0.5.` +
     (more.length ? `\nOther trails around there (not in the list): ${more.join("; ")}. If you know the picture is from one of these instead, ` +
       `put it in "other".` : "") });
-  const f = await gemini(key, parts, { schema: FINAL }, t0 + 75000);
+  // 10 s a model: the ones that answer do in 3 to 9 s with a handful of photos, and two slow ones made riders wait 35 s.
+  const f = await gemini(key, parts, { schema: FINAL, each: photos.length <= 8 ? 10000 : PER_MODEL }, t0 + 75000);
   type Pic = { img: string; page: string; title: string };
   const pub = (p: Photo | undefined): Pic | null => p && p.from !== "confirmed" ? { img: p.img, page: p.page, title: p.title.slice(0, 100) } : null;
-  let ranks: { trail: string; fit: number; why: string; proof?: string; photo: Pic | null; confirmed?: boolean }[] = [];
+  let ranks: { trail: string; fit: number; why: string; proof?: string; photo: Pic | null; confirmed?: boolean; seen?: number; again?: number }[] = [];
+  const shows = new Map<string, Photo>();   // the rider's photo each trail was matched with, for the second look
   let other: { trail: string; fit: number; why: string; proof: string }[] = [];
   // Photos from around the viewpoint that look close: their spot (or the trail their page is about) goes back to the
   // site, which adds the trails there to the list.
@@ -840,11 +863,39 @@ async function compare(body: Compare, images: string[], key: string, t0: number,
   const proofOf = (v: unknown) => (proved(v) ? String(v).trim().slice(0, 200) : "");
   if (!("error" in f) && f.text) {
     const o = json(f.text) || {};
-    ranks = (Array.isArray(o.ranks) ? o.ranks : []).filter((x) => x && typeof x.trail === "string").slice(0, 8).map((x) => {
+    ranks = (Array.isArray(o.ranks) ? o.ranks : []).filter((x) => x && typeof x.trail === "string").slice(0, 14).map((x) => {
       // The "same spot" photo counts only with its proof.
-      const proof = proofOf(x.proof), p = proof ? photos[Math.round(+x.photo || 0) - 1] : undefined;
+      // Pointing to another trail's photo isn't proof for this one: the photo's own label says whose it is.
+      const at = photos[Math.round(+x.photo || 0) - 1], other = !!at?.trail && norm(named(at.trail)) !== norm(named(x.trail));
+      const proof = other ? "" : proofOf(x.proof), p = proof ? at : undefined;
+      if (p?.from === "confirmed") shows.set(norm(named(x.trail)), p);
       return { trail: named(x.trail), fit: capped(x.fit, proof), why: String(x.why || "").slice(0, 200), proof, photo: pub(p), confirmed: p?.from === "confirmed" };
     });
+    // How close it called the rider's picture of each listed trail, on its own (0.6 at most without proof).
+    for (const x of Array.isArray(o.photos) ? o.photos : []) {
+      const p = photos[Math.round(+x?.n || 0) - 1], t = p?.from === "confirmed" ? trails.find((q) => norm(q.name) === norm(p.trail)) : undefined;
+      if (!t) continue;
+      const c = capped(x?.close, proofOf(x?.proof));
+      let k = ranks.find((q) => norm(q.trail) === norm(t.name));
+      if (!k) ranks.push(k = { trail: t.name, fit: Math.min(c, 0.6), why: String(x?.why || "").slice(0, 200), proof: "", photo: null, confirmed: false });
+      if (!shows.has(norm(t.name)) || (!k.confirmed && c > (k.seen || 0))) shows.set(norm(t.name), p);
+      k.seen = Math.max(k.seen || 0, c);
+    }
+    // A second look at what it's sure of: only the two pictures side by side. Among many photos the AI often finds one that
+    // "lines up" even when none is of the place (2026-12-23: 8 of 12
+    // pictures whose trail wasn't there). In that test it turned down 10 of 13 false matches and none of 4 right ones.
+    // Skipped when the app is about to stop waiting (80 s): the answer above is worth more.
+    const end = Math.min(Date.now() + 16000, t0 + 72000);
+    await Promise.all(ranks.filter((k) => Math.max(k.fit, k.seen || 0) > 0.6).sort((a, b) => Math.max(b.fit, b.seen || 0) - Math.max(a.fit, a.seen || 0)).slice(0, 2).map(async (k) => {
+      const p = shows.get(norm(k.trail));
+      if (!p || end - Date.now() < 3000) return;
+      const a = await gemini(key, [{ text: images.length > 1 ? "PICTURE A (two frames of one video)" : "PICTURE A" }, ...images.slice(0, 2).map((d) => img(d)), { text: "PICTURE B" }, img(p.data, p.mime), { text: PAIR_ASK }], { schema: PAIR, each: 8000, models: LITE_FIRST }, end);
+      const v = "error" in a ? null : json(a.text);
+      if (!v || typeof v.same !== "number") return;
+      k.again = Math.max(0, Math.min(1, v.same));
+      // Sure it's another place: still a hint, but no longer said to be the same place, nor put at the top.
+      if (k.again < 0.1) { k.fit = Math.min(k.fit, 0.7); k.confirmed = false; k.proof = ""; }
+    }));
     other = (Array.isArray(o.other) ? o.other : []).filter((x) => x && typeof x.trail === "string").map((x) => {
       const proof = proofOf(x.proof);
       return { trail: more.find((n) => norm(n) === norm(String(x.trail).replace(/\s*\(.*$/, ""))) || "", fit: capped(x.fit, proof), why: String(x.why || "").slice(0, 200), proof };

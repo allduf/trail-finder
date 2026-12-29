@@ -6,8 +6,8 @@ Wind Slab ||| Plaque à vent
 Wind slab ||| Plaque à vent
 Persistent Slab ||| Plaque persistante
 Persistent slab ||| Plaque persistante
-Deep Persistent Slab ||| Plaque profonde et persistante
-Deep persistent slab ||| Plaque profonde et persistante
+Deep Persistent Slab ||| Plaque persistante et profonde
+Deep persistent slab ||| Plaque persistante et profonde
 Wet Slab ||| Plaque de neige mouillée
 Wet slab ||| Plaque de neige mouillée
 Loose Wet ||| Neige mouillée sans cohésion

@@ -53,7 +53,7 @@ The iPhone app's TrailMap plugin (ios-app/plugins/TrailMap) gets MapLibre Native
 
 | File | From | sha256 |
 |---|---|---|
-| MapLibre.dynamic.xcframework.zip | Our build ("Map engine" workflow, engine/maplibre patch) of github.com/kaiuhl/maplibre-native `337f1b4ba8a3` (release `glassing-terrain-20261109-337f1b4ba8a3`, feature/terrain-3d branch, 2026-11-09), from this repository's engine-builds branch, commit `a8b5e2f7a80cfb6bf96940bd3ea6604ece619423` | `d59229ecbd8d36607715e161e7657663954239c3dc736089e2e225a5472b7305` |
+| MapLibre.dynamic.xcframework.zip | Our build ("Map engine" workflow, engine/maplibre patch) of github.com/kaiuhl/maplibre-native `337f1b4ba8a3` (release `glassing-terrain-20261109-337f1b4ba8a3`, feature/terrain-3d branch, 2026-11-09), from this repository's engine-builds branch, commit `ce5374cfbb07c22867046dfa2d7fe2a18b0ffa50` | `780d40c27f720f46a40f5346d23bd8301dd957814059f7c5e2317d90d1cc6c51` |
 
 ## Android app (android-app/), not served by the site
 
@@ -74,7 +74,7 @@ official MapLibre release**; only the alex-only native map screens use it (since
 | File | From | sha256 |
 |---|---|---|
 | okhttp-4.12.0.jar | com.squareup.okhttp3:okhttp:4.12.0 (Maven Central, Apache-2.0; MapLibre's own download library, named by TrailMap to rewrite tile addresses) | `b1050081b14bb7a3a7e55a4d3ef01b5dcfabc453b4573a4fc019767191d5f4e0` |
-| android-sdk-opengl-2026.10.19-globe-terrain-ss.13-tf2.aar | org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13-tf2: our build ("Map engine" workflow, engine/maplibre patch) of github.com/WxByte/maplibre-native `13bf4ec` (ss.13), from this repository's engine-builds branch, commit `a8b5e2f7a80cfb6bf96940bd3ea6604ece619423` | `97baab527ab7b6bf9285fc3a9893160d72b0954898efa61d4ba2e640cf977a52` |
+| android-sdk-opengl-2026.10.19-globe-terrain-ss.13-tf5.aar | org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13-tf5: our build ("Map engine" workflow, engine/maplibre patch) of github.com/WxByte/maplibre-native `13bf4ec` (ss.13), from this repository's engine-builds branch, commit `ce5374cfbb07c22867046dfa2d7fe2a18b0ffa50` | `2888d2dac67dcfcb31438c23e33284948136ec6f15b697eeecedb8d0bb66d6ec` |
 
 Sentry (crash and lag reports, sentry.js, 2026-12-10) is loaded from the site, only on a device that said Share in How the app is used, a few seconds after the map is ready. It sends to Sentry's servers in the EU (ingest.de.sentry.io); nothing is loaded from Sentry's CDN.
 
@@ -85,4 +85,6 @@ acorn 8.19.0 is a build tool, not part of the app: scripts/trim-site.mjs uses it
 `licenses/` holds the licence text of each library above and of the native apps' libraries (MapLibre Native, Capacitor,
 AndroidX/OkHttp/Firebase under Apache 2.0), copied from each package on 2026-11-29. `credits.html` (Software) links to
 them, as their licences ask.
+`licenses/suncalc.txt` (suncalc@1.9.0, BSD-2-Clause) covers the sun and moon sums in `hunting.js` and `fishing.js`, written after
+SunCalc: their `/*! ... */` line stays in the published copy (`scripts/trim-site.mjs`).
 Turning the flat map is our own code (`map-turn.js`, 2026-11-30), so no GPL library is left in the app.

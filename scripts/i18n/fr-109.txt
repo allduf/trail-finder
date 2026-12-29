@@ -94,8 +94,8 @@ Garbage bags: pack everything out ||| Sacs à ordures : rapportez tout
 Tent heater or stove ||| Chauffage ou poêle de tente
 Broken-in boots ||| Bottes bien rodées
 Insulated boots: snow in the forecast ||| Bottes isolées : neige prévue
-Rain jacket and pants ||| Veste et pantalon de pluie
-Rain jacket and pants: rain in the forecast ||| Veste et pantalon de pluie : pluie prévue
+Rain jacket and pants ||| Manteau et pantalon de pluie
+Rain jacket and pants: rain in the forecast ||| Manteau et pantalon de pluie : pluie prévue
 Warm layers and a toque ||| Couches chaudes et une tuque
 Trip saved offline (button below) ||| Voyage enregistré hors ligne (bouton plus bas)
 Trip plan left with someone at home (below) ||| Plan du voyage laissé à quelqu'un à la maison (plus bas)

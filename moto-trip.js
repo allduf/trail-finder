@@ -279,7 +279,7 @@
         over++;
         return bad.map((g) => { const L = Math.ceil(((g.km - u) * (r.b.l100 || H.TYPES[r.b.type].l100)) / 100 + 0.01); return `<div class="tp-warn bad"><b>${esc(r.n)}: ${fmtKm(g.km)} with no gas mapped</b><small>From ${esc(g.from.name)} to ${esc(g.to.name)}, more than ${esc(r.b.n)}'s ${u} km with 20% left. About ${L} L more would cover it (estimate).</small></div>`; }).join("");
       }).join("");
-      return `<h5>Day ${i + 1}: ${esc(x.name)} <small>${fmtKm(x.km)} · ${fp.stops.length} station${fp.stops.length === 1 ? "" : "s"} · longest gap ${fmtKm(fp.longest)}</small></h5>${rows || `<p class="sk-note">Longest stretch with no gas mapped: ${fmtKm(fp.longest)}.</p>`}`;
+      return `<h5>Day ${i + 1}: ${esc(x.name)} <small>${fmtKm(x.km)} · ${(fp.stations || fp.stops).length} station${(fp.stations || fp.stops).length === 1 ? "" : "s"} · longest gap ${fmtKm(fp.longest)}</small></h5>${rows || `<p class="sk-note">Longest stretch with no gas mapped: ${fmtKm(fp.longest)}.</p>`}`;
     }).join("");
     return `${days}
       ${none.length ? `<p class="sk-note">${gas.length || ev.length ? `<b>${none.map((r) => esc(r.n)).join(", ")}</b>: no bike picked, so not checked against a range.` : "Add your bikes under Riders and bikes (optional) to check these gaps against each bike's range."}</p>` : ""}

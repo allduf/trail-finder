@@ -8,7 +8,7 @@ Trailhead parking ||| Stationnement de départ de sentier
 Start of a camptocamp ski route ||| Départ d'un itinéraire de ski camptocamp
 Snow stations: snow depth ||| Stations de neige : épaisseur de neige
 Your ski tours ||| Vos sorties de ski
-Tap any line, dot or pin on the map to see what it is. ||| Touchez une ligne, un point ou une épingle sur la carte pour voir ce que c'est.
+Tap any line or pin on the map to see what it is. ||| Touchez une ligne ou une épingle sur la carte pour voir ce que c'est.
 Difficulty ||| Difficulté
 Type ||| Type
 Loam ||| Loam
@@ -60,7 +60,7 @@ Snow and weather ||| Neige et météo
 Nordic and snowmobile ||| Ski de fond et motoneige
 Resorts ||| Stations
 Places and tracks ||| Lieux et traces
-What the lines and dots mean: tap Key on the map. ||| Ce que veulent dire les lignes et les points : touchez Légende sur la carte.
+What the lines and pins mean: tap Key on the map. ||| Ce que veulent dire les lignes et les épingles : touchez Légende sur la carte.
 Quick looks ||| Coups d'œil
 Ride ||| Rouler
 Plan ||| Planifier
@@ -177,7 +177,7 @@ Where to ride today ||| Où rouler aujourd'hui
 My trails ||| Mes sentiers
 New folder ||| Nouveau dossier
 Want to ride ||| À rouler
-Empty. Open a trail and tap ☆ To ride to add it here. ||| Vide. Ouvrez un sentier et touchez ☆ À rouler pour l'ajouter ici.
+Open a trail and tap ☆ To ride to add it here. ||| Ouvrez un sentier et touchez ☆ À rouler pour l'ajouter ici.
 Empty. Open a trail and tap + Ridden to add it here. Trails you ride with Record ride, or in rides you import, show up here on their own. ||| Vide. Ouvrez un sentier et touchez + Roulé pour l'ajouter ici. Les sentiers roulés avec Enregistrer une sortie, ou dans les sorties importées, s'ajoutent tout seuls.
 Saved routes ||| Trajets enregistrés
 Your spots ||| Vos endroits

@@ -29,9 +29,15 @@
   // over BC, whose "low cloud 100%" disagreed with its own cloud at each height (0% up to 2,000 m), so the map,
   // the 3D mist and the chart told different stories (alex 2026-10-24, Whistler).
   const MODEL = "gem_seamless";
+  let readT = 0;   // when the forecast grid on hand was last read (the line under the slider says it)
   // Cloud cover at a height counts as "in the cloud" from this much: the model's cover at a height comes from the
   // humidity there, and 50% is already about 94% humidity, grey and little view.
-  const IN_CLOUD = 50;
+  // For a spot or a route it is 30% of the middle of three models (alex 2026-12-28, "add the visibility"). Checked against
+  // the visibility measured at four mountain-top weather stations (Mullan Pass, Stampede Pass, Sexton Summit, Meacham;
+  // 1,660 daytime hours, November and December 2026): 30% found 76% of the hours under 1.6 km and was right 63% of the
+  // time it said so, where 50% of Environment Canada's model alone found 55%, right 66%.
+  const IN_CLOUD = 50, SPOT_CLOUD = 30, WET = 0.3;   // WET: mm of water an hour, enough falling snow or rain to cut the view
+  const SPOT_MODELS = ["gem_seamless", "gfs_seamless", "icon_seamless"];
   // Pressure levels and their usual height (m above sea level). Standard heights are within about 100 m of the real
   // ones, close enough for "is this ridge in the cloud".
   const LEVELS = [[950, 540], [900, 990], [850, 1460], [800, 1950], [700, 3010], [600, 4200]];
@@ -52,6 +58,7 @@
 .cl-bar button { font: inherit; font-weight: 700; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip, transparent); color: var(--fg); cursor: pointer; flex: none; }
 .cl-when { font-weight: 800; min-width: 6.2em; text-align: right; white-space: nowrap; }
 .cl-here { margin: 2px 0 0; font-size: .78rem; color: var(--muted); line-height: 1.3; }
+.cl-here .cl-src { display: block; }
 .cl-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; color: var(--muted); font-size: .74rem; }
 .cl-key b { color: inherit; font-weight: 700; min-width: 2.6em; }
 .cl-key i { display: inline-block; width: 12px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; border: 1px solid #0003; }
@@ -108,6 +115,7 @@
           const h = x.hourly || {};
           pts.set(part[i].key, { at: Date.now(), t0: (h.time || [0])[0], e: x.elevation || 0, v: VARS.map((name) => h[name] || []) });
         });
+        readT = Date.now();
         onPart();
       } catch (e) {
         if (retry && !/too many/.test(e.message)) return one(part, false);
@@ -338,7 +346,8 @@
   const satLayer = new SatLayer({ pane: "clouds", maxNativeZoom: 6, minZoom: 1, maxZoom: 22, updateWhenZooming: false,
     attribution: 'Satellite clouds: <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>, NOAA GOES' });
   const useSat = () => hour === 0 && !!(satTime.west || satTime.east);
-  const satLabel = () => { const t = satTime.west || satTime.east; return t ? new Date(t).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\s?([ap])\.?m\.?/i, " $1m") : ""; };
+  // The satellite the map centre's picture comes from (as in createTile): the east's has its own time.
+  const satLabel = () => { const t = map.getCenter().lng < -100 ? satTime.west || satTime.east : satTime.east || satTime.west; return t ? new Date(t).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\s?([ap])\.?m\.?/i, " $1m") : ""; };
 
   // ---------- not on the 3D map ----------
   // The clouds are for the flat map only (alex 2026-10-26: "i dont want to see the interactif cloud in the 3d map").
@@ -416,6 +425,14 @@
   $("clClose").addEventListener("click", () => btn.click());
 
   // One short line under the slider: what you're looking at, and the forecast at the map centre.
+  // Under it, on a line of its own: that the numbers are one model's estimate, whose, and when they were read (MTB bug
+  // hunt pass 5, 2026-12-18, B13; rule 9). No new request: the time is when the grid on hand was read.
+  function srcLine(el) {
+    const t = document.createElement("span");
+    t.className = "cl-src";
+    t.textContent = `Estimate: Environment Canada model (Open-Meteo)${readT && window.tfAsOf ? `, read ${window.tfAsOf(readT)}` : ""}`;
+    el.append(t);
+  }
   function here() {
     const el = $("clHere");
     const sat = useSat();
@@ -431,6 +448,7 @@
     if (pr >= 0.1) bits.push(sn > 0.05 && sn * 7 >= pr * 0.5 ? `snow ${sn.toFixed(1)} cm/h` : `rain ${pr.toFixed(1)} mm/h`);
     if (base) bits.push(base[1] <= 600 ? "cloud down to the valleys" : `in cloud above ${fmtM(Math.round(base[1] / 100) * 100)}`);
     el.textContent = bits.join(" · ") + (note ? ". " + note : "");
+    srcLine(el);
     if (!$("clMore").hidden) chartHere();
   }
   function setNote() { here(); }
@@ -439,15 +457,31 @@
   // One spot, all the levels from the valley up to 5,500 m, plus the freezing level and day or night.
   const CH_LEVELS = [[1000, 110], [975, 320], [950, 540], [925, 760], [900, 990], [850, 1460], [800, 1950], [700, 3010], [600, 4200], [500, 5570]];
   const chCache = new Map();
-  function profile(lat, lon) {
-    const key = `${lat.toFixed(2)},${lon.toFixed(2)}`, c = chCache.get(key);
+  // An answer with one list per model -> plain names, each hour the middle value of the models that have one (null: none).
+  function middle(h) {
+    const out = { time: h.time || [] };
+    for (const k of Object.keys(h)) {
+      const id = SPOT_MODELS.find((m) => k.endsWith("_" + m)), name = id && k.slice(0, -id.length - 1);
+      if (!id) { out[k] = h[k]; continue; }
+      if (out[name]) continue;
+      const all = SPOT_MODELS.map((m) => h[`${name}_${m}`]).filter(Boolean);
+      out[name] = out.time.map((_, i) => {
+        const v = all.map((a) => a[i]).filter((x) => x != null).sort((a, b) => a - b), m = v.length >> 1;
+        return !v.length ? null : v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+      });
+    }
+    return out;
+  }
+  // one: the map's own model only, for the chart in the Clouds bar, so it says the same as the map and the line over it.
+  function profile(lat, lon, one) {
+    const key = `${lat.toFixed(2)},${lon.toFixed(2)}${one ? ",1" : ""}`, c = chCache.get(key);
     if (c && Date.now() - c.at < KEEP_MS) return c.p;
     const get = (q) => fetch(`${API}?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&${q}&forecast_hours=${HOURS + 1}&timeformat=unixtime&timezone=GMT`)
       .then((r) => { if (!r.ok) throw new Error(r.status === 429 ? "too many weather requests for now, try again in a minute" : `HTTP ${r.status}`); return r.json(); });
-    // The clouds from the same model as the map; the freezing level from Open-Meteo's usual pick (not every model
+    // The clouds as the middle of three models (weather is cross-checked); the freezing level from Open-Meteo's usual pick (not every model
     // has it), and the chart simply goes without it if that fails.
     const p = Promise.all([
-      get(`hourly=${CH_LEVELS.map(([q]) => `cloud_cover_${q}hPa`).join(",")},is_day&models=${MODEL}`),
+      get(`hourly=${CH_LEVELS.map(([q]) => `cloud_cover_${q}hPa`).join(",")},is_day,precipitation&models=${one ? MODEL : SPOT_MODELS.join(",")}`).then((d) => ({ ...d, hourly: middle(d.hourly) })),
       get("hourly=freezing_level_height").catch(() => null),
     ]).then(([d, f]) => {
       const fz = f && f.hourly && f.hourly.freezing_level_height;
@@ -462,10 +496,10 @@
   const STATES = {
     clear: ["#ffd43b", "Clear"], under: ["#adb5bd", "Under the clouds"], inside: ["#495057", "In the clouds"], above: ["#7950f2", "Above the clouds"],
   };
-  // At height e: in the cloud (60%+ there), above a cloud layer below (with clear sky above), under one, or clear.
-  function stateAt(levCov, e, ground) {
+  // At height e: in the cloud (SPOT_CLOUD there), above a cloud layer below (with clear sky above), under one, or clear.
+  function stateAt(levCov, e, ground, inside = SPOT_CLOUD) {
     const cAt = (h) => { for (let k = 1; k < CH_LEVELS.length; k++) if (h <= CH_LEVELS[k][1]) { const t = Math.max(0, (h - CH_LEVELS[k - 1][1]) / (CH_LEVELS[k][1] - CH_LEVELS[k - 1][1])); return levCov[k - 1] * (1 - t) + levCov[k] * t; } return levCov.at(-1); };
-    if (cAt(e) >= IN_CLOUD) return "inside";
+    if (cAt(e) >= inside) return "inside";
     const below = CH_LEVELS.some(([, h], k) => h < e - 150 && h >= ground - 200 && levCov[k] >= IN_CLOUD);
     const over = CH_LEVELS.some(([, h], k) => h > e + 150 && levCov[k] >= IN_CLOUD);
     return below && !over ? "above" : over ? "under" : "clear";
@@ -492,7 +526,7 @@
         if (y2 <= y1) return;
         s += `<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${(w + 0.3).toFixed(2)}" height="${(y2 - y1).toFixed(1)}" fill="#fff" fill-opacity="${(0.15 + 0.8 * c / 100).toFixed(2)}"/>`;
       });
-      states.push(stateAt(levCov, hi, lo));
+      states.push(stateAt(levCov, hi, lo, opts.one ? IN_CLOUD : SPOT_CLOUD));
     }
     // Freezing level
     if (h.freezing_level_height) {
@@ -514,7 +548,7 @@
       if (d0.getHours() === 0 || i === 0) {
         const name = i === 0 ? "Now" : d0.toLocaleDateString("en-CA", { weekday: "short" });   // a day starting under "Now" gets its line only
         s += `<line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${top}" y2="${sy + stripH}" stroke="#fff" stroke-opacity=".5" stroke-width=".8"/>`;
-        if (i === 0 || i >= 5) s += `<text x="${(X(i) + 2).toFixed(1)}" y="${sy + stripH + 11}" font-size="9" fill="currentColor">${name}</text>`;
+        if (i === 0 || i >= (window.tfLang && window.tfLang.lang === "fr" ? 12 : 5)) s += `<text x="${(X(i) + 2).toFixed(1)}" y="${sy + stripH + 11}" font-size="9" fill="currentColor">${name}</text>`;
       }
     }
     s += `<line class="cl-cur" x1="${X(hour).toFixed(1)}" x2="${X(hour).toFixed(1)}" y1="${top}" y2="${sy + stripH}" stroke="#e8590c" stroke-width="2"/>`;
@@ -542,31 +576,34 @@
     return "";
   }
   async function chart(el, { lat, lon, lo, hi, kind }) {
+    const one = !!el && el.id === "clChart";
     if (!el) return;
     el.classList.add("cl-chart");
     el.innerHTML = `<p class="cl-note">Loading clouds by height…</p>`;
     try {
-      const d = await profile(lat, lon);
+      const d = await profile(lat, lon, one);
       if (!el.isConnected) return;
       if (lo == null) lo = hi = d.elevation || 0;
       if (hi == null) hi = lo;
       const words = kind === "route" ? { topWord: "Top", botWord: "Bottom", oneWord: "Route", what: "The top" } : { topWord: "Top", botWord: "Bottom", oneWord: "Here", what: "Here" };
-      const c = chartSvg(d, lo, hi, words);
+      const c = chartSvg(d, lo, hi, { ...words, one });
       el.innerHTML = `${el.id !== "clChart" ? "<h4>Clouds by height</h4>" : ""}${c.svg}
         <div class="cl-key"><b>Chart</b><span><i style="background:#fff"></i>Cloud (whiter = thicker)</span><span><i style="background:#6fa8dc"></i>Clear sky</span><span><i style="background:#3d5a86"></i>Night</span><span><i style="background:none;border:0;border-top:2px dashed #1971c2;height:0"></i>Freezing level</span><span><i style="background:#e8590c;height:3px;border:0"></i>${kind === "route" ? "Route top and bottom" : "This spot's height"}</span></div>
         <div class="cl-key"><b>Strip</b>${Object.values(STATES).map(([col, name]) => `<span><i style="background:${col}"></i>${name}</span>`).join("")}</div>
         <p class="cl-sum">${summary(d, c.states, words.what)}</p>
-        <p class="cl-note">Height goes up, time goes right. The strip under the chart says where ${kind === "route" ? "the top of the route" : "this spot"} is each hour. Tap the chart to see that hour on the map${on ? "" : " (with Clouds on)"}. Model forecast from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>`;
+        <p class="cl-note">Height goes up, time goes right. The strip under the chart says where ${kind === "route" ? "the top of the route" : "this spot"} is each hour. Tap the chart to see that hour on the map${on ? "" : " (with Clouds on)"}. ${one ? "Model forecast from" : "Middle value of 3 weather models from"} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>`;
       const svg = el.querySelector("svg");
+      // The chart starts at the hour it was drawn: later, the slider's hours count from a later "Now".
+      const T0 = baseT || nowHour(), gone = () => (baseT ? (baseT - T0) / 3600 : 0);
       const pick = (e) => {
         const b = svg.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * c.W;
         const i = Math.round(((x - c.L0) / (c.W - c.L0 - c.R0)) * HOURS);
         if (!on) { cur(i); return; }
-        setHour(i);
+        setHour(i - gone());
       };
       const cur = (i) => { const ln = svg.querySelector(".cl-cur"), x = c.X(Math.max(0, Math.min(HOURS, i))).toFixed(1); ln.setAttribute("x1", x); ln.setAttribute("x2", x); };
       svg.addEventListener("pointerdown", pick);
-      const sync = (e) => { if (!el.isConnected) return window.removeEventListener("tf:cloudhour", sync); cur(e.detail); };
+      const sync = (e) => { if (!el.isConnected) return window.removeEventListener("tf:cloudhour", sync); cur(e.detail + gone()); };
       window.addEventListener("tf:cloudhour", sync);
     } catch (e) {
       if (el.isConnected) el.innerHTML = `<p class="cl-note">Couldn't load clouds by height (${esc(/^too many/.test(e.message) ? e.message : "no signal or the weather server is busy, try again soon")}).</p>`;
@@ -574,7 +611,7 @@
   }
   let chartKey = "";
   function chartHere() {
-    const c = map.getCenter(), key = `${c.lat.toFixed(2)},${c.lng.toFixed(2)}`;
+    const c = map.getCenter(), key = `${c.lat.toFixed(2)},${c.lng.toFixed(2)},${baseT}`;
     if (key === chartKey && $("clChart").firstChild) return;
     chartKey = key;
     chart($("clChart"), { lat: c.lat, lon: c.lng, kind: "here" });
@@ -614,7 +651,15 @@
   let moveT = 0;
   map.on("moveend", () => { if (!on) return; clearTimeout(moveT); moveT = setTimeout(() => { refresh(); here(); }, 400); });
   // Back after a while: the forecast moves on with the clock.
-  document.addEventListener("visibilitychange", () => { if (on && document.visibilityState === "visible" && nowHour() !== baseT) { baseT = nowHour(); hourCache = null; refresh(); setHour(hour); } });
+  // And while it stays open: "Now" stayed the hour it was turned on at (feature review 2026-12-25). An hour picked on the
+  // slider keeps its time.
+  const tick = () => {
+    if (!on || playing || document.visibilityState !== "visible" || nowHour() === baseT) return;
+    const gone = (nowHour() - baseT) / 3600;
+    baseT = nowHour(); hourCache = null; refresh(); setHour(hour - gone);
+  };
+  document.addEventListener("visibilitychange", tick);
+  setInterval(tick, 60000);
   // The satellite every 10 minutes while the clouds are on.
   setInterval(() => {
     if (!on || document.visibilityState !== "visible") return;
@@ -629,8 +674,49 @@
     const d = await profile(lat, lon), h = d.hourly;
     return (h.time || []).map((t, j) => {
       const levCov = CH_LEVELS.map(([q]) => (h[`cloud_cover_${q}hPa`] || [])[j] || 0);
-      return { t, top: stateAt(levCov, hi, lo), bottom: stateAt(levCov, lo, lo), day: !h.is_day || h.is_day[j] !== 0 };
+      return { t, top: stateAt(levCov, hi, lo), bottom: stateAt(levCov, lo, lo), day: !h.is_day || h.is_day[j] !== 0, wet: ((h.precipitation || [])[j] || 0) >= WET };
     });
+  }
+  // The visibility at one height for today and the next 4 days, 8 am to 4 pm there: { at, models, days: { date: "poor",
+  // "fair" or "good" }, sky: { date: where the clouds are at that height: "in", "part", "over", "below" or "clear" } }. Poor: that height is in the cloud half of those hours or more; fair: in the cloud, or
+  // with snow or rain falling, a quarter or more, or half of them under clouds (flat light, as a route's card calls it). Against
+  // the four stations above, days called poor were mostly under 1.6 km 73% of the time, and days called good 8%. The
+  // forecast keeps that up for about 5 days; from the 6th it did no better than chance, so nothing is said there. The
+  // models' own "visibility" isn't used: only NOAA's has one, and away from the US border it missed over half of the fog.
+  // Clouds below (alex 2026-12-28, "consider the cloud elevation too") count from low, the lowest ground around: the models give
+  // cloud for levels under the ground too. Without it, or down to 1,000 m under the height at most. No cloud height in metres is given: against the ceilings measured at six mountain
+  // airports (November and December 2026) it was 200 to 350 m off, and missed more than half of them.
+  const dayCache = new Map(), VIS_DAYS = 5, BELOW = 1000;
+  function days(lat, lon, e, low = e) {
+    let k = CH_LEVELS.findIndex(([, h]) => e <= h);
+    k = k < 0 ? CH_LEVELS.length - 1 : Math.max(1, k);
+    low = Math.max(low, e - BELOW);
+    const from = Math.min(k - 1, CH_LEVELS.findIndex(([, h]) => h >= low)), under = k - 1 - from;   // the levels under the height that count
+    const lev = CH_LEVELS.slice(from).map(([q]) => `cloud_cover_${q}hPa`);   // up to the top: clouds overhead make flat light
+    const key = `${lat.toFixed(2)},${lon.toFixed(2)},${Math.round(e / 50)},${Math.round(low / 50)}`, c = dayCache.get(key);
+    if (c && Date.now() - c.at < KEEP_MS) return c.p;
+    const ctl = new AbortController(), late = setTimeout(() => ctl.abort(), 15000), url = `${API}?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=${lev.join(",")},precipitation&models=${SPOT_MODELS.join(",")}&forecast_days=${VIS_DAYS}&timezone=auto`;
+    const ask = () => fetch(url, { signal: ctl.signal }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+    const p = ask().catch((e) => { if (ctl.signal.aborted) throw e; return new Promise((ok) => setTimeout(ok, 1500)).then(ask); })   // a dropped answer: once more
+      .then((d) => {
+        const h = middle(d.hourly), at = (q, i) => (h[q] || [])[i], by = {}, out = {}, sky = {};
+        h.time.forEach((t, i) => {
+          const hr = +t.slice(11, 13);
+          if (hr < 8 || hr > 15 || at(lev[under], i) == null || at(lev[under + 1], i) == null) return;
+          (by[t.slice(0, 10)] = by[t.slice(0, 10)] || []).push([stateAt([...Array(from).fill(0), ...lev.map((q) => at(q, i) || 0)], e, low + 200), ((h.precipitation || [])[i] || 0) >= WET]);
+        });
+        for (const [date, v] of Object.entries(by)) {
+          if (v.length < 6) continue;   // most of the day, or nothing
+          const part = (fn) => v.filter(fn).length / v.length, n = part((x) => x[0] === "inside"), m = part((x) => x[0] === "inside" || x[1]), u = part((x) => x[0] === "inside" || x[0] === "under"), b = part((x) => x[0] === "above");
+          sky[date] = n >= 0.5 ? "in" : m >= 0.25 ? "part" : u + b < 0.5 || (u + b === 0.5 && u && b) ? "clear" : u >= b ? "over" : "below";
+          out[date] = { in: "poor", part: "fair", over: "fair" }[sky[date]] || "good";
+        }
+        return { at: Date.now(), models: SPOT_MODELS.length, days: out, sky };
+      }).finally(() => clearTimeout(late));
+    p.catch(() => dayCache.delete(key));
+    dayCache.set(key, { at: Date.now(), p });
+    if (dayCache.size > 30) dayCache.delete(dayCache.keys().next().value);
+    return p;
   }
   // The Key (bottom left) moves up above any open bar (clouds, smoke, radar) so the bar never covers it, on phones
   // most of all, where the bar spans the map's width (alex 2026-10-30, "Overlaping" on the Skiing 3D radar bar).
@@ -663,5 +749,5 @@
   window.addEventListener("resize", liftSoon);
   if (keyCorner) keyCorner.addEventListener("transitionend", liftSoon);   // the bottom sheet moved
 
-  window.tfClouds = { chart, hours, STATES, isOn: () => on, hour: () => hour, setHour: (h) => { if (on) setHour(h); } };   // smoke.js follows this slider
+  window.tfClouds = { chart, hours, days, STATES, isOn: () => on, hour: () => hour, base: () => baseT, setHour: (h) => { if (on) setHour(h); } };   // smoke.js follows this slider
 })();

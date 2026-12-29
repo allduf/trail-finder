@@ -453,7 +453,7 @@
       return applyBlend(w, b);
     } catch { return w; }
   }
-  async function getChecked(url, ms = 15000) {
+  async function readChecked(url, ms) {
     const go = (u) => fetch(u, { signal: AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined }).then((r) => {
       if (!r.ok) { const e = new Error(isRefusal(r.status) ? "too many requests today, try later" : `HTTP ${r.status}`); e.status = r.status; throw e; }
       return r.json();
@@ -468,6 +468,138 @@
       return Array.isArray(j) ? j.map(mark) : mark(j);
     }
   }
+  // ---- The last forecast read, kept on this phone (Japan trip rehearsal 2026-12-23) ----
+  // With no signal at Niseko the maps, lifts and avalanche card all worked and there was no weather at all, though the
+  // same cards had read it an hour before. A card that says how old its forecast is (noteHtml does) asks with
+  // { saved: true }: its answer is kept here for each place (never sent anywhere), and when a new one can't be read, or
+  // takes over 2 seconds, the kept one shows with the time it was read. Kept 3 days at most, for a spot within 5 km at
+  // about the same height (3 km where the call gives no height: the card then says the kept one's height), and only while it still covers today. Route planning, avalanche weather signs and alarms
+  // never ask for it: they need today's own answer.
+  // KEEP_MAX: for each kind of call, so moving the map in one sport never pushes out another's.
+  const KEEP_MS = 3 * 86400000, KEEP_MAX = 40, KEEP_KM = 5, KEEP_KM_NOELE = 3, KEEP_ELE = 150, SLOW_MS = 2000;
+  let dbP = null;
+  const db = () => dbP || (dbP = new Promise((ok, no) => {
+    const r = indexedDB.open("tf-wx", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("last", { keyPath: "k" }).createIndex("shape", "shape");
+    r.onsuccess = () => { const d = r.result; d.onclose = () => { dbP = null; }; d.onversionchange = () => { d.close(); dbP = null; }; ok(d); };
+    r.onerror = () => no(r.error);
+  }).catch((e) => { dbP = null; throw e; }));
+  // What a call asks for, without where: { shape, places: [{ lat, lon, ele }] }.
+  const askOf = (url) => {
+    const u = new URL(url), nums = (k) => { const v = u.searchParams.get(k); u.searchParams.delete(k); return v ? v.split(",").map(Number) : []; };
+    const la = nums("latitude"), lo = nums("longitude"), el = nums("elevation");
+    u.searchParams.delete("models"); u.searchParams.sort();
+    return { shape: u.searchParams.toString(), places: la.map((lat, i) => ({ lat, lon: lo[i], ele: el[i] == null ? null : el[i] })) };
+  };
+  async function keepLast(url, ans) {
+    try {
+      const { shape, places } = askOf(url), at = Date.now();
+      // Written as text now: the card may change its answer (Skiing splits rain and snow by height).
+      const rows = [].concat(ans).map((w, i) => (w && w.check && places[i] ? { k: `${shape}|${Object.values(places[i]).join(",")}`, shape, ...places[i], at, j: JSON.stringify(w) } : null)).filter(Boolean);
+      if (!rows.length) return;
+      const os = (await db()).transaction("last", "readwrite").objectStore("last");
+      rows.forEach((x) => os.put(x));
+      const seen = [];
+      os.openCursor().onsuccess = (e) => {
+        const c = e.target.result;
+        if (c) { if (at - c.value.at > KEEP_MS) c.delete(); else if (c.value.shape === shape) seen.push([c.value.at, c.value.k]); c.continue(); return; }
+        seen.sort((a, b) => b[0] - a[0]).slice(KEEP_MAX).forEach((x) => os.delete(x[1]));
+      };
+    } catch {}
+  }
+  const kmBetween = (a, b) => { const R = Math.PI / 180; return 111.2 * Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * R)); };
+  // A kept answer as if read today: the days gone by are cut off its front, so a card that counts from the first day
+  // still starts where it did. "Now" becomes this hour of the forecast. null once it no longer covers today.
+  function agedTo(w, at, now = Date.now()) {
+    const day = (ms) => new Date(ms + (w.utc_offset_seconds || 0) * 1000).toISOString();
+    const today = day(now).slice(0, 10), gone = Math.max(0, Math.round((Date.parse(today) - Date.parse(day(at).slice(0, 10))) / 86400000));
+    const from = (b) => (b && Array.isArray(b.time) && b.time.length ? addDays(String(b.time[0]).slice(0, 10), gone) : "");
+    for (const b of [w.daily, w.hourly]) {
+      const first = from(b);
+      if (!first) continue;
+      const i = b.time.findIndex((t) => String(t).slice(0, 10) >= first);
+      if (i < 0 || !b.time.some((t) => String(t).slice(0, 10) === today)) return null;
+      if (i > 0) for (const k of Object.keys(b)) if (Array.isArray(b[k])) b[k] = b[k].slice(i);
+    }
+    const H = w.hourly, C = w.current;
+    if (C) {
+      const h = H && Array.isArray(H.time) ? H.time.findLastIndex((t) => t <= day(now).slice(0, 16)) : -1;
+      if (h < 0 || Date.parse(day(now).slice(0, 16) + "Z") - Date.parse(H.time[h] + "Z") >= 3600000) return null;   // its hours ran out: an old hour is never "now"
+      for (const k of Object.keys(C)) C[k] = k === "time" ? H.time[h] : k === "interval" ? C[k] : Array.isArray(H[k]) ? H[k][h] : null;
+    }
+    w.check = { ...w.check, today, splits: (w.check.splits || []).filter((x) => x.date >= today) };
+    return w;
+  }
+  async function lastKept(url) {
+    if (!window.indexedDB) return null;
+    const { shape, places } = askOf(url), os = (await db()).transaction("last").objectStore("last"), now = Date.now();
+    const rows = await new Promise((ok, no) => { const r = os.index("shape").getAll(shape); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const out = places.map((p) => {
+      // The nearest one, an older one only when it's clearly nearer (6 hours count as 1 km).
+      const best = rows.filter((x) => now - x.at < KEEP_MS && (x.ele == null) === (p.ele == null) && (p.ele == null || Math.abs(x.ele - p.ele) <= KEEP_ELE))
+        .map((x) => ({ x, km: kmBetween(p, x) })).filter((x) => x.km <= (p.ele == null ? KEEP_KM_NOELE : KEEP_KM))
+        .sort((a, b) => a.km + (now - a.x.at) / 21600000 - b.km - (now - b.x.at) / 21600000)[0];
+      const w = best && agedTo(JSON.parse(best.x.j), best.x.at, now);
+      if (w) w.check.saved = { at: best.x.at, km: best.km, ele: p.ele == null && Number.isFinite(w.elevation) ? w.elevation : null };
+      return w || null;
+    });
+    return out[0] ? (places.length > 1 ? out : out[0]) : null;
+  }
+  // url -> { at, j }, for a minute: a card draws itself again when a slow answer comes in, and what it had just read (its
+  // other calls too) isn't asked for again. Without it, two calls near 2 s took turns being late and the card kept reloading.
+  const justRead = new Map(), READ_MS = 60000;
+  const freshen = () => { for (const [u, x] of justRead) if (!(Math.abs(Date.now() - x.at) < READ_MS)) justRead.delete(u); };
+  async function getChecked(url, ms = 15000, opts) {
+    if (!(opts && opts.saved)) return readChecked(url, ms);
+    freshen();
+    if (justRead.has(url)) return JSON.parse(justRead.get(url).j);
+    // read: the card's own way to read it (MTB's trail card: one model, its own error words), any answer with a check. It keeps it itself
+    // (keepLast) once it is whole.
+    const p = (opts.read ? opts.read() : readChecked(url, ms)).then((j) => { freshen(); if (j) j.readAt = Date.now(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); if (!opts.read) keepLast(url, j); return j; });
+    // The phone's storage is looked in after a second without an answer (it took over a second on a busy one), so the
+    // kept forecast is ready at 2.
+    let keptP = null;
+    const look = () => keptP || (keptP = lastKept(url).catch(() => null)), early = setTimeout(look, SLOW_MS / 2);
+    const first = await Promise.race([p.then((j) => ({ j }), (err) => ({ err })), new Promise((ok) => setTimeout(ok, SLOW_MS, {}))]);
+    clearTimeout(early);
+    if (first.j) return first.j;
+    // The phone's storage can hang (WebKit): a new answer that comes in meanwhile wins, and once there is none to wait
+    // for, it gets 10 seconds more (a busy phone just opened; else only an error would show).
+    const kept = await Promise.race([look(), p.then((j) => ({ fresh: j }), () => new Promise((ok) => setTimeout(ok, 10000, null)))]);
+    if (kept && kept.fresh) return kept.fresh;
+    if (!kept) return p;
+    // late: true once the new answer came in after all (whenLate draws the card again then).
+    const came = p.then(() => true, () => false);
+    [].concat(kept).forEach((w) => { if (w) Object.defineProperty(w, "late", { value: came }); });
+    return kept;
+  }
+  // Calls again() once the new forecast came in after a kept one was shown (a weak signal). Never when it didn't, or
+  // with retry: true, as soon as the phone says it has a signal, else a minute later (a weak signal never goes offline,
+  // so no "online" comes). again() checks that its card still shows that one.
+  const whenLate = (w, again, retry) => {
+    if (!w || !w.late) return;
+    w.late.then((ok) => {
+      if (ok) return again();
+      if (!retry) return;
+      let t = 0;
+      const go = () => { clearTimeout(t); removeEventListener("online", go); again(); };
+      const tick = () => { t = setTimeout(() => (document.hidden || navigator.onLine === false ? tick() : go()), 60000); };
+      addEventListener("online", go); tick();
+    });
+  };
+  const savedOf = (w) => (w && w.check && w.check.saved) || null;
+  const savedWhen = (at) => new Date(at).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  // "Saved forecast, read Dec 23, 7:05 p.m. ...": on every card that shows a kept one.
+  function savedHtml(w, cls = "wx-check") {
+    const s = savedOf(w);
+    if (!s) return "";
+    const U = window.tfUnits, far = s.km >= 1 ? (U && U.imp && U.imp() ? `${(s.km / 1.609344).toFixed(1)} mi` : `${Math.round(s.km)} km`) : "";
+    const high = far && s.ele != null ? (U && U.imp && U.imp() ? U.ele(s.ele) : `${Math.round(s.ele).toLocaleString("en-CA")} m`) : "";
+    return `<p class="${cls} wx-saved"><b><span>Saved forecast, read</span> ${esc(savedWhen(s.at).replace(/\.$/, ""))}.</b>${far ? ` <span>For a spot about ${far} from here${high ? `, at ${esc(high)}` : ""}.</span>` : ""} <span>The latest couldn't be read: no signal, a weak one, or the weather service is busy.</span></p>`;
+  }
+  // The grey "Open-Meteo, 2:00 p.m." of a sport's one-line weather on the map (t: that time, already written out): a
+  // kept forecast gives the time it was read instead.
+  const nowSrc = (w, t) => { const s = savedOf(w), x = s ? `saved forecast read ${savedWhen(s.at)}` : t; return x ? `<small class="now-src">Open-Meteo, ${esc(x)}</small>` : ""; };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const dayName = (ymd, today) => (ymd === today ? "Today" : DAY[new Date(ymd + "T12:00:00Z").getUTCDay()]);
@@ -484,10 +616,10 @@
     return `${a.replace(/\s+\S+$/, "")} to ${b}`;
   };
   // The days the models disagree on, one line per kind.
-  function splitList(c, cls) {
+  function splitList(c, cls, ahead) {
     let h = "";
     if (c.splits.length) {
-      h += `<p class="${cls} wx-split"><span>The models disagree on these, so treat them as less certain:</span></p><ul class="${cls}">`
+      h += `<p class="${cls} wx-split"><span>${ahead ? "The models disagree on these coming days, so treat them as less certain:" : "The models disagree on these, so treat them as less certain:"}</span></p><ul class="${cls}">`
         + Object.keys(SPLIT).map((key) => {
           // One line per kind (wind, rain...), with its days and the widest low-high across them, so a phone gets a
           // few short lines.
@@ -501,7 +633,11 @@
   }
   // The line under a weather card: which models, and the days they disagree on. Liability-safe: estimates, sources
   // named, nothing promised.
+  // A kept forecast says so first (noSaved: the card says it itself, next to its numbers).
   function noteHtml(w, opts = {}) {
+    return (opts.noSaved ? "" : savedHtml(w, opts.cls)) + modelsHtml(w, opts);
+  }
+  function modelsHtml(w, opts) {
     const c = w && w.check;
     if (!c) return "";
     const cls = opts.cls || "wx-check";
@@ -516,20 +652,20 @@
         + (k.hours ? ` <span>Hours: every 3 hours from each model, filled in between.</span>` : "")
         + (c.hourModels && c.hourModels.length ? ` <span>${k.hours ? "Sky, gusts and other values" : "Hours and wind"}: middle of ${c.hourModels.length} models</span> <span>through Open-Meteo.</span>` : "")
         + ` <span>Still an estimate.</span></p>`;
-      return h + splitList(c, cls);
+      return h + splitList(c, cls, opts.ahead);
     }
     if (c.pending) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice for now: checking it against other models. An estimate.</span></p>`;
     if (!c.models.length) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice, not checked against other models this time. An estimate.</span></p>`;
     let h = `<p class="${cls}"><span>Middle value of ${c.models.length} weather models checked against each other:</span> <span>${c.models.map(esc).join(", ")}</span><span>. Still an estimate.</span></p>`;
-    return h + splitList(c, cls);
+    return h + splitList(c, cls, opts.ahead);   // ahead: the card has a table of the last days too, so the list says which it means (alex 2026-12-28)
   }
   // Hide a Today card's model notes that read word for word like a weather note the sport's own card already shows in the
-  // same pane (Adventure moto's Dirt today, bug hunt T3 2026-12-17). Text match only: a note for another point stays.
+  // same pane (Adventure moto's Dirt today, bug hunt T3 2026-12-17; Hunting's Conditions). Text match only: a note for another point stays.
   function dropRepeats(pane) {
     if (!pane) return;
     const t = (e) => e.textContent.replace(/\s+/g, " ").trim().toLowerCase();
     const seen = new Set();
-    pane.querySelectorAll(".mt-note, .mt-note li").forEach((e) => { if (!e.closest(".tdy")) seen.add(t(e)); });
+    pane.querySelectorAll(".mt-note, .mt-note li, .hn-note, .hn-note li").forEach((e) => { if (!e.closest(".tdy")) seen.add(t(e)); });
     pane.querySelectorAll(".tdy-notes > .tdy-note").forEach((e) => {
       if (e.tagName !== "UL") { e.hidden = seen.has(t(e)); return; }
       // A list of models that disagree: drop the lines already shown; any line left gets its own short heading.
@@ -537,11 +673,13 @@
       e.querySelectorAll("li").forEach((li) => { li.hidden = seen.has(t(li)); if (!li.hidden) left++; });
       e.hidden = !left;
       const h = e.previousElementSibling;
-      if (left && h && h.hidden && h.classList.contains("wx-split")) { h.hidden = false; h.textContent = "The models also disagree on these:"; }
+      if (!h || !h.classList.contains("wx-split")) return;
+      if (!left) h.hidden = true;
+      else if (h.hidden) { h.hidden = false; h.textContent = "The models also disagree on these:"; }
     });
   }
-  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels, dropRepeats };
+  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels, dropRepeats, keepLast, whenLate, savedOf, savedWhen, savedHtml, nowSrc };
   const st = document.createElement("style");
-  st.textContent = ".wx-check{font-size:12px;color:#5d6670;margin:6px 0 0;line-height:1.35}ul.wx-check{padding-left:18px;margin:2px 0 0}.wx-split{color:#8a5a00}";
+  st.textContent = ".wx-check{font-size:12px;color:#5d6670;margin:6px 0 0;line-height:1.35}ul.wx-check{padding-left:18px;margin:2px 0 0}.wx-split,.wx-saved{color:#8a5a00}";
   (document.head || document.documentElement).appendChild(st);
 })();

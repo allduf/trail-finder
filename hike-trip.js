@@ -20,6 +20,9 @@
   const map = window.tfLeaflet, H = window.tfHike && window.tfHike.trip;
   if (!map || !window.L || !H || !window.tfTripEngine || (window.tfTrips && window.tfTrips.hike)) return;
   const isHike = () => document.body.classList.contains("sport-hike");
+  // A link as typed on the map, only when it is a web address (hike.js siteUrl; a copy of hike.js from before it had one
+  // still gets plain http links).
+  const siteOf = (v) => (H.siteUrl ? H.siteUrl(v) : /^https?:\/\/[^\s"<>]+$/i.test(String(v || "").trim()) ? String(v).trim() : "");
   const COL = H.ACC;   // the Hiking accent (forest green)
   const LCOL = "#d6336c";   // the trip's lines: a colour the trail grades don't use
   const SLEEP = ["camp", "hut"], STARTS = ["th", "park"];
@@ -111,12 +114,14 @@
       bookTop(t) {
         const l = uniq([...nightCamps(t), t.hut && SLEEP.includes(t.hut.kind) ? t.hut : null]);
         const need = l.some((c) => c.tags.reservation === "required");
-        const rows = l.map((c) => { const g = c.tags || {}, site = g["reservation:website"] || g.website || "";
-          return `<p class="sk-note"><b>${esc(c.name)}</b>: ${g.reservation === "required" ? "must be booked ahead (as mapped)" : g.reservation === "no" ? "first come, first served (as mapped)" : g.reservation ? "can be booked (as mapped)" : "no booking info on the map"}${g.charge ? `, ${esc(g.charge)}` : ""}${site ? ` · <a href="${esc(site)}" target="_blank" rel="noopener">${g["reservation:website"] ? "Book" : "Website"}</a>` : ""}</p>`; }).join("");
+        // The charge in the app's words ("$18.00", not "18.00 CAD" as typed on the map), and only a web address as a link
+        // (Fable bug hunt 2026-12-25).
+        const rows = l.map((c) => { const g = c.tags || {}, bk = siteOf(g["reservation:website"]), site = bk || siteOf(g.website), fee = g.charge ? String(H.placeFacts({ k: "camp", x: { charge: g.charge } })[0] || "") : "";
+          return `<p class="sk-note"><b>${esc(c.name)}</b>: ${g.reservation === "required" ? "must be booked ahead (as mapped)" : g.reservation === "no" ? "first come, first served (as mapped)" : g.reservation ? "can be booked (as mapped)" : "no booking info on the map"}${fee ? `, <span>${esc(/^[A-Z][a-z]/.test(fee) ? fee.charAt(0).toLowerCase() + fee.slice(1) : fee)}</span>` : ""}${site ? ` · <a href="${esc(site)}" target="_blank" rel="noopener">${bk ? "Book" : "Website"}</a>` : ""}</p>`; }).join("");
         return { tag: need ? "needs booking" : "",
           html: `${rows || `<p class="sk-note">Pick where you sleep (above) to see what's known about booking there.</p>`}<p class="sk-note">Campsites and huts in busy parks often need booking months ahead: check the park's or the club's own page.</p>` };
       },
-      bookSite: (t) => { const c = uniq([...nightCamps(t), t.hut]).find((x) => x.tags["reservation:website"] || x.tags.website); return c ? c.tags["reservation:website"] || c.tags.website : ""; },
+      bookSite: (t) => uniq([...nightCamps(t), t.hut]).map((x) => siteOf(x.tags["reservation:website"]) || siteOf(x.tags.website)).find(Boolean) || "",
       bookWhat: (t) => { const l = uniq([...nightCamps(t), t.hut && SLEEP.includes(t.hut.kind) ? t.hut : null]); return `Book ${l.length ? l.map((c) => c.name).join(", ") : "where you sleep"} for ${t.people} people.`; },
       costHint: () => "Add the camp fees, park passes, gas, food and anything else the group shares.",
       baseHtml,
@@ -132,7 +137,7 @@
       gpxExtra: (t, trk, wpt) => uniq(nightCamps(t)).filter((c) => !t.hut || c.id !== t.hut.id).map((c) => wpt(c.lat, c.lon, c.name)).join("") + (t.start ? wpt(t.start.lat, t.start.lon, `Start: ${t.start.name}`) : ""),
       offBase: (t) => (t.hut && t.hut.name) || t.name || t.id,
       onTp, nearList, datesChanged: () => {},
-      listNote: () => `Or start from a place: tap a campsite, hut or trailhead (the brown and purple dots) on the map, then <b>🏕 Plan a hike trip here</b>, or pick one near the middle of the map:`,
+      listNote: () => `Or start from a place: tap a campsite, hut or trailhead (the brown and purple pins) on the map, then <b>🏕 Plan a hike trip here</b>, or pick one near the middle of the map:`,
     };
   }
 
@@ -142,7 +147,7 @@
     const style = `<div class="tp-style" role="group" aria-label="How you sleep">${STYLES.map(([k, l]) => `<button type="button" data-style="${k}" aria-pressed="${st === k}">${l}</button>`).join("")}</div>`;
     if (!t.hut && !t.start) return style;
     const p = t.hut || t.start, facts = H.placeFacts({ k: p.kind, x: p.tags || {} });
-    return `${style}<div class="tp-facts"><span>${esc(H.PLACES[p.kind] ? H.PLACES[p.kind].label : "Place")}</span>${facts.map((f) => `<span>${esc(f)}</span>`).join("")}${p.tags && (p.tags["reservation:website"] || p.tags.website) ? `<a href="${esc(p.tags["reservation:website"] || p.tags.website)}" target="_blank" rel="noopener">${p.tags["reservation:website"] ? "Book it" : "Website"}</a>` : ""}</div>
+    return `${style}<div class="tp-facts"><span>${esc(H.PLACES[p.kind] ? H.PLACES[p.kind].label : "Place")}</span>${facts.map((f) => `<span>${esc(f)}</span>`).join("")}${p.tags && (siteOf(p.tags["reservation:website"]) || siteOf(p.tags.website)) ? `<a href="${esc(siteOf(p.tags["reservation:website"]) || siteOf(p.tags.website))}" target="_blank" rel="noopener">${siteOf(p.tags["reservation:website"]) ? "Book it" : "Website"}</a>` : ""}</div>
       ${p.tags && p.tags.description ? `<p class="sk-note">${esc(String(p.tags.description).slice(0, 260))}</p>` : ""}`;
   }
   E.card.addEventListener("click", (e) => {
@@ -165,7 +170,7 @@
       return `<label class="tp-night"><b>Night ${i + 1} · ${esc(dayWord(dates[i]))}</b><select data-camp="${i}" aria-label="Where you sleep night ${i + 1}"><option value="">${c ? "Not picked" : "Pick where you sleep"}</option>${i > 0 && campOn(t, i - 1) && !(c && c.id === campOn(t, i - 1).id) ? `<option value="=prev">Same as night ${i}: ${esc(campOn(t, i - 1).name)}</option>` : ""}${opts.map((p) => `<option value="${esc(p.id)}" ${c && c.id === p.id ? "selected" : ""}>${esc(p.name)} (${esc(H.PLACES[p.kind] ? H.PLACES[p.kind].label.toLowerCase() : "camp")})</option>`).join("")}</select></label>`;
     }).join("");
     const none = !near.length && !nightCamps(t).some(Boolean);
-    return `${rows}<p class="sk-note">${none ? "No campsites or huts loaded near here yet: zoom the map in on where you're going (the brown dots), or " : "Or "}tap a campsite or hut on the map, then <b>🏕 Sleep here</b>. Campsites and huts come from OpenStreetMap and the clubs: check with whoever runs them before you go.</p>`;
+    return `${rows}<p class="sk-note">${none ? "No campsites or huts loaded near here yet: zoom the map in on where you're going (the brown pins), or " : "Or "}tap a campsite or hut on the map, then <b>🏕 Sleep here</b>. Campsites and huts come from OpenStreetMap and the clubs: check with whoever runs them before you go.</p>`;
   }
   function setCamp(t, i, p) {
     t.camps = { ...campsOf(t) };
@@ -320,7 +325,7 @@
     if (!s) return `<p class="tp-wait">Checking the park and warnings near the trip…</p>`;
     const pk = s.park;
     const park = pk === undefined ? `<p class="sk-note">Couldn't check which park the trip is in right now.</p>` : pk ? `<div class="tp-warn"><b>${esc(pk.park)}</b><small><b>${esc(pk.p.name)}:</b> ${esc(pk.p.what)}${pk.p.url ? ` <a href="${esc(pk.p.url)}" target="_blank" rel="noopener">Check</a>` : ""}</small></div>` : pk === null ? `<p class="sk-note">Not in a park on the map: no pass that we know of. Watch for private land and posted signs.</p>` : "";
-    const w = (s.warn || []).map((x) => `<div class="tp-warn ${x.bad ? "bad" : ""}"><b>${esc(x.text)}</b><small>${[x.sub, x.src].filter(Boolean).map(esc).join(" · ")}${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
+    const w = (s.warn || []).map((x) => `<div class="tp-warn ${x.bad ? "bad" : ""}"><b>${esc(x.text)}</b><small>${[x.sub, x.src, x.when].filter(Boolean).map((y) => `<span>${esc(y)}</span>`).join(" · ")}${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
     return `${park}${w || (s.warn ? `<p class="sk-note">No closures or wildfires reported near the trip in the parks' and wildfire services' lists. They post new ones often: check before you go.</p>` : "")}
       <p class="sk-note">${s.err ? "Couldn't check the warnings right now (no signal or the server is busy). " : ""}From OpenStreetMap's park outlines, the parks' own closures pages and the wildfire services, checked ${esc(when(s.at).replace(/\.$/, ""))}. The park's own page is the final word on passes, permits and closures.</p>`;
   }

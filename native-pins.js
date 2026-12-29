@@ -11,6 +11,24 @@
   const N = window.tfNative, map = window.tfLeaflet, L = window.L;
   if (!N || !N.addLayer || !N.send || !map || !L) return;
   const t = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
+  // A pin's title in French (MTB bug hunt E6, 2026-12-18): the whole title when it reads as words ("Locked gate": it has a
+  // word in small letters), else only its kind before a colon ("Trailhead: Lost Lake"). A place's own name ("Link",
+  // "Sunrise") is never translated. Kept per title: a move asks again for every pin on screen.
+  const titleFr = (() => {
+    const seen = new Map();
+    return (name) => {
+      if (!window.tfLang || window.tfLang.lang !== "fr") return name;
+      let fr = seen.get(name);
+      if (fr != null) return fr;
+      const m = /^([^:]{2,40}): (.+)$/.exec(name), k2 = m && t(m[1]);
+      // A point the app named itself with its day ("Truck, Dec 25", ski-points.js): the page reads "Camion, 25 déc." and
+      // the native card kept the English (Hunting bug hunt pass 4, 2026-12-25).
+      fr = m ? (k2 !== m[1] ? `${k2}\u00a0: ${m[2]}` : name) : / [a-z]/.test(name) || /, [A-Z][a-z]{2} \d{1,2}$/.test(name) ? t(name) : name;
+      if (seen.size > 2000) seen.clear();
+      seen.set(name, fr);
+      return fr;
+    };
+  })();
 
   // Which pin is what, from its picture's class (the first that matches), with what the card says it is, how much it
   // matters when pins would overlap (map3d.js PIN_RANK) and its colour when the picture names none.
@@ -55,11 +73,11 @@
     const box = boxOf(el);
     if (!box) return null;
     const cs = getComputedStyle(box), w = box.offsetWidth, h = box.offsetHeight, br = parseFloat(cs.borderTopLeftRadius) || 0;
-    const svg = box.querySelector("svg"), text = svg ? "" : box.textContent.replace(/\s+/g, "");
+    const mark = box.querySelector(".tf-shut"), svg = [...box.querySelectorAll("svg")].find((x) => !mark || !mark.contains(x)), text = svg ? "" : box.textContent.replace(/\s+/g, "");
     // A slackcountry gate's chip ("GATE", "NO GATE") is drawn as it is, so it reads as a gate and not as one more dark square
     // (alex 2026-11-30, "There is too many point").
     const chip = !svg && box.classList.contains("sc-gate") && /^[\p{L} ]{1,20}$/u.test(box.textContent.trim());   // French: "Barrière"
-    if (!svg && !chip && !/^[\p{L}\p{N}]{1,3}$/u.test(text)) return null;   // letters with accents too (a rider's initials: É, live.js)   // an emoji or longer words: the app's own picture, as before
+    if (!svg && !chip && !/^([\p{L}\p{N}]{1,3}|99\+)$/u.test(text)) return null;   // letters with accents too (a rider's initials: É, live.js)   // an emoji or longer words: the app's own picture, as before
     const o = { bg: cs.backgroundColor, w, h, round: /%/.test(cs.borderTopLeftRadius) ? parseFloat(cs.borderTopLeftRadius) >= 50 : br >= Math.min(w, h) / 2 - 0.5, br,
       bw: parseFloat(cs.borderTopWidth) || 0, bc: cs.borderTopColor, fg: cs.color, font: cs.font,
       text: chip ? (cs.textTransform === "uppercase" ? box.textContent.trim().toUpperCase() : box.textContent.trim()) : text,
@@ -78,13 +96,19 @@
       const k = b.width ? w / b.width : 1;   // screen rects back to the box's own size (a scaled map pane)
       Object.assign(o, { label: words, round: false, br: Math.min(br, h / 2), sx: (r.left - b.left) * k, tx: Math.max(r.right - b.left, at0.left - b.left) * k });
     }
+    // A count pin's red closure mark (pin-spread.js), on its corner: where it sits, its colours and its sign.
+    if (mark) {
+      const ms = getComputedStyle(mark), sign = mark.querySelector("svg"), px = (v) => parseFloat(v) || 0, mw = mark.offsetWidth;
+      o.mk = { x: w - o.bw - px(ms.right) - mw, y: o.bw + px(ms.top), w: mw, br: px(ms.borderTopLeftRadius), bw: px(ms.borderTopWidth), bg: ms.backgroundColor, bc: ms.borderTopColor, fg: ms.color, svg: sign ? sign.outerHTML : "" };
+    }
     o.key = "tfpic2:" + hash(JSON.stringify(o));   // (2: the dark ring, 2026-12-13: a new name so no phone keeps the old picture)
     return o;
   }
   window.tfNativePinLook = (el) => look(el);   // (the phone test reads a chip's look: phone-test.mjs nativeChipCheck)
   function draw(o) {
     pics.set(o.key, "");
-    const S = 2, pad = 5, c = document.createElement("canvas");
+    // (a count pin's closure mark stands out past the corner: the same room on every side, so the pin stays on its spot)
+    const S = 2, pad = o.mk ? 7 : 5, c = document.createElement("canvas");
     c.width = (o.w + pad * 2) * S; c.height = (o.h + pad * 2) * S;
     const g = c.getContext("2d");
     g.scale(S, S);
@@ -104,24 +128,33 @@
     if (o.bw > 0 && !clear(o.bc)) { shape(); g.save(); g.clip(); shape(); g.lineWidth = o.bw * 2; g.strokeStyle = o.bc; g.stroke(); g.restore(); }   // the edge, inside the box as in CSS
     // Sent again once drawn (never from inside pins() itself).
     const done = () => { try { pics.set(o.key, c.toDataURL("image/png").replace(/^data:image\/png;base64,/, "")); } catch { pics.set(o.key, null); } resend(300); };
-    if (o.svg) {
-      let src = o.svg.replace(/currentColor/g, o.fg).replace(/^<svg\b[^>]*>/, (t) => t.replace(/\s(?:width|height|color)="[^"]*"/g, ""));
+    const picture = (svg, w, h, fg, ok, no) => {
+      let src = svg.replace(/currentColor/g, fg).replace(/^<svg\b[^>]*>/, (t) => t.replace(/\s(?:width|height|color)="[^"]*"/g, ""));
       if (!/xmlns=/.test(src)) src = src.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
-      src = src.replace(/^<svg/, `<svg width="${o.sw}" height="${o.sh}" color="${o.fg}"`);
+      src = src.replace(/^<svg/, `<svg width="${w}" height="${h}" color="${fg}"`);
       const img = new Image();
-      img.onload = () => {
+      img.onload = () => ok(img);
+      img.onerror = no;
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
+    };
+    if (o.svg) {
+      picture(o.svg, o.sw, o.sh, o.fg, (img) => {
         g.drawImage(img, o.label ? pad + o.sx : pad + (o.w - o.sw) / 2, pad + (o.h - o.sh) / 2, o.sw, o.sh);
         if (o.label) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(o.label, pad + o.tx, pad + o.h / 2 + 0.5, Math.max(1, o.w - o.tx - o.bw - 1)); }   // (never past the pill's edge)
         done();
-      };
-      img.onerror = () => pics.set(o.key, null);
-      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
+      }, () => pics.set(o.key, null));
       return;
     }
     if (o.text) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(o.text, pad + o.w / 2, pad + o.h / 2 + 0.5); }
+    if (o.mk) {
+      const m = o.mk, x = pad + m.x, y = pad + m.y, box = (d, c) => { g.beginPath(); if (g.roundRect) g.roundRect(x - d, y - d, m.w + 2 * d, m.w + 2 * d, Math.max(0, m.br + d)); else g.rect(x - d, y - d, m.w + 2 * d, m.w + 2 * d); g.fillStyle = c; g.fill(); };
+      box(1, "rgba(0,0,0,.65)"); box(0, m.bc); box(-m.bw, m.bg);
+      if (m.svg) { const s = 12; picture(m.svg, s, s, m.fg, (img) => { g.drawImage(img, x + (m.w - s) / 2, y + (m.w - s) / 2, s, s); done(); }, done); return; }
+    }
     setTimeout(done, 0);
   }
 
+  let groupsSent = [];   // the count pins sent last: { at, gb (their pins' box) }
   let hits = [];   // the pins sent last, by number
   const paneHidden = new Map();
   const hiddenPane = (o) => {
@@ -149,8 +182,10 @@
     const out = [], near = window.tfSeen ? window.tfSeen(2) : map.getBounds().pad(2), given = new Set();
     // (a pin not sent this time, such as one now hidden in a group, is no longer found by its old spot: a tap on its
     // group's pin opened that pin's card instead)
-    for (const l of hits) l._tfSent = null;
-    hits = []; paneHidden.clear();
+    for (const l of hits) { l._tfSent = null; l._tfOff = false; }
+    hits = []; groupsSent = []; paneHidden.clear();
+    // Native 3D's tilted, turned screen (pin-spread.js), when known: names are kept off the pins there, below.
+    const view = window.tfPinSpread && window.tfPinSpread.view ? window.tfPinSpread.view() : null, boxes = [];
     map.eachLayer((l) => {
       const circ = canvasPin(l);
       if (!circ && !tappable(l)) return;
@@ -163,27 +198,31 @@
       const PS = window.tfPinSpread;
       if (PS && PS.hidden(l)) return;
       const at = PS ? PS.spot(l) : l.getLatLng();
-      if (!near.contains(at)) return;
+      if (!near.contains(at) && !near.contains(l.getLatLng())) return;   // (its own spot too: a pin moved over at the skyline)
       // A pin the flat map hides because it would sit on another (slackcountry.js declutter: names around the Spearhead)
       // stays off here too: the phone map showed them all, as dark squares (alex 2026-11-30, "There is too many point").
-      if (l._icon && l._icon.querySelector(".sc-crowd, .jr-crowd")) return;   // and Japan resort chips hidden the same way (jp-resorts.js; Japan report N1)
+      if (!view && l._icon && l._icon.querySelector(".sc-crowd, .jr-crowd")) return;   // and Japan resort chips hidden the same way (jp-resorts.js; Japan report N1)
       const io = circ ? { html: o.tfPin } : o.icon.options || {}, h = io.html, html = (io.className || "") + " " + (h && h.outerHTML != null ? h.outerHTML : String(h || ""));
       const kind = KINDS.find((x) => x.re.test(html));
       // tfSub: what the pin is, from its own sport (Adventure moto's stops: "Gas station", moto.js), in the app's language.
-      let name = String(o.title || "").trim(), sub = kind ? t(kind.s) : o.tfSub ? t(o.tfSub) : "";
+      let name = String(o.tfName || o.title || "").trim(), sub = kind ? t(kind.s) : o.tfSub ? t(o.tfSub) : "";
       if (o.tfSub && name === o.tfSub) name = sub;   // a stop with no name of its own: its kind, translated
       if (kind && kind.k === "search") name = textOf((/class="ps-pin-tx">([^<]*)</.exec(html) || [])[1]) || name.replace(/\s*\(.*\)$/, "");
       if (!name) { const tip = l.getTooltip && l.getTooltip(); name = tip ? textOf(typeof tip.getContent() === "function" ? "" : tip.getContent()) : ""; }
       // The rest keep their whole title as the name ("Trailhead: Lost Lake", "Oboe, north side: slackcountry, outside
       // ski patrol"): which side of the colon is the name differs from pin to pin.
       if (!name) name = textOf(h && h.outerHTML != null ? h.outerHTML : h).slice(0, 40) || t(kind && kind.s ? kind.s : "Pin");
+      // A title is the flat map's own English (a marker's title is not on screen, so the page's French never reached
+      // it): native 3D showed "Locked gate" and "Trailhead: Lost Lake" in French (MTB bug hunt E6, 2026-12-18). The whole
+      // title in French when the app has it, else only its kind before the colon; a place's own name stays as it is.
+      else if (o.title && name === String(o.title).trim()) name = titleFr(name);
       // A pin's own words beside it (tfPinDot label: a JMA snow station's depth) go with its name: native 3D draws only the
       // name, so the station showed "Kutchan" with no depth (Japan report N5, 2026-12-16).
       if (circ && o.label && String(o.label) !== name) name = `${name} · ${String(o.label)}`;
       const c = (kind && kind.k === "saved" && savedColour()) || (kind && kind.k !== "ski" && kind.c) || colourIn(html) || (kind && kind.c) || "#1c1c1e";
       const k = kind ? kind.k : "pin";
       const props = { i: hits.length, n: name, s: sub, k, c, nd: k === "search" ? 1 : 0, img: `tfpin:${k}:${c.toLowerCase()}`, r: -(kind ? kind.r : 10 + Math.min(9, (o.zIndexOffset || 0) / 100)) };
-      if (o.tfGroup) { props.gb = o.tfGroup.join(","); props.r = -70; }   // a group's pin: its pins' box (south, west, north, east)
+      if (o.tfGroup) { groupsSent.push({ at, gb: o.tfGroup.join(",") }); props.gb = o.tfGroup.join(","); props.r = -70; }   // a group's pin: its pins' box (south, west, north, east)
       // Its own picture (above), or a name only.
       const el = circ ? copyOf(o.tfPin) : l._icon;
       const line = el && el.querySelector(".sc-pin");
@@ -230,11 +269,53 @@
         }
       }
       out.push({ type: "Feature", geometry: { type: "Point", coordinates: [Math.round(at.lng * 1e5) / 1e5, Math.round(at.lat * 1e5) / 1e5] }, properties: props });
+      if (view) {
+        const p = view.to(map.latLngToContainerPoint(at)), nm = el && el.querySelector(NAMES), d = p ? view.drawn(p.k) : 0;
+        const pin = nm || circ || !el ? null : el.querySelector(window.tfPinSel || ".tf-pin");
+        const w = nm ? nm.offsetWidth || 24 + 6 * nm.textContent.length : (circ && o.side) || (pin && pin.offsetWidth) || 30, h = nm ? nm.offsetHeight || 20 : (circ && o.side) || (pin && pin.offsetHeight) || 30;
+        // (as slackcountry.js and jp-resorts.js rank them: the open line, gates, the longer lines, the bigger resorts)
+        const rank = !nm ? 1e4 : nm.classList.contains("on") ? 99 : nm.classList.contains("sc-gate") ? 50 : 40 + Math.min(4, o.len ? o.len / 1000 : (o.n || 0) / 25);
+        boxes.push({ f: out[out.length - 1], l, name: !!nm, jr: !!nm && nm.classList.contains("jr-pin"), rank, p, w: w * d, h: h * d });
+      }
       hits.push(l);
       l._tfSent = at;   // where native 3D shows it: its Details finds it there, even if the flat map moved it since
     });
-    return JSON.stringify({ type: "FeatureCollection", features: out });
+    return JSON.stringify({ type: "FeatureCollection", features: view ? namesFit(out, boxes, view) : out });
   }
+  // Names (slackcountry lines and gates, resorts) that would sit on a pin or on a bigger name on native 3D's tilted screen
+  // are left out until a closer zoom, as on the computer's 3D map (alex 2026-12-18, iPhone native 3D at Niseko: "Niseko
+  // Moiwa Ski Resort" on top of a pin). The flat map's own choice (declutter) was made for a view from straight above.
+  const NAMES = ".sc-pin, .sc-gate, .sc-resort, .jr-pin";
+  // Where each moved name was last sent, so it stays there while there's room (a small move sends nothing new), and the
+  // spots before, for a card opened just before the map moved.
+  const nameWas = new Map();   // name + own spot -> its spot sent last
+  let nameOld = [];            // { at, key }
+  const nameKey = (l) => { const a = l.getLatLng(); return `${l.options.title}|${a.lat.toFixed(5)}|${a.lng.toFixed(5)}`; };
+  function namesFit(out, boxes, view) {
+    if (!boxes.some((b) => b.name)) return out;
+    const kept = boxes.filter((b) => !b.name && b.p), off = new Set(), GAP = 5;
+    for (const b of boxes.filter((x) => x.name).sort((x, y) => y.rank - x.rank)) {
+      // A resort's name goes just beside what it would sit on (pin-spread.js nameAt).
+      const key = b.jr ? nameKey(b.l) : "", old = b.p && nameWas.get(key), q = old && view.to(map.latLngToContainerPoint(old));
+      const was = q && Math.hypot(q.x - b.p.x, q.y - b.p.y) < 60 ? [q.x - b.p.x, q.y - b.p.y] : null;
+      const d = b.p && b.jr && window.tfPinSpread.nameAt ? window.tfPinSpread.nameAt({ x: b.p.x, y: b.p.y, w: b.w, h: b.h }, kept.map((k) => ({ x: k.p.x, y: k.p.y, w: k.w, h: k.h })), GAP, was) : null;
+      if (d && (d[0] || d[1])) {
+        b.p = { ...b.p, x: b.p.x + d[0], y: b.p.y + d[1] };
+        const ll = d === was ? old : map.containerPointToLatLng(view.from(b.p));
+        if (d !== was) { nameWas.set(key, ll); nameOld.push({ at: ll, key }); if (nameOld.length > 60) nameOld = nameOld.slice(-40); }
+        b.f.geometry.coordinates = [Math.round(ll.lng * 1e5) / 1e5, Math.round(ll.lat * 1e5) / 1e5];
+        b.l._tfSent = ll;
+      }
+      if (b.p && (b.rank === 99 || !kept.some((k) => Math.abs(k.p.x - b.p.x) < (k.w + b.w) / 2 + GAP && Math.abs(k.p.y - b.p.y) < (k.h + b.h) / 2 + GAP))) { kept.push(b); continue; }
+      off.add(b.f); b.l._tfSent = null; b.l._tfOff = true;   // (not there: a tap is never its)
+    }
+    if (!off.size) return out;
+    // (a picture goes with the first pin of its look only: with the next one when that name is left out)
+    const left = out.filter((f) => !off.has(f));
+    for (const { properties: q } of off) if (q.pic) { const f = left.find((x) => x.properties.pk === q.pk); if (f) f.properties.pic = q.pic; }
+    return left;
+  }
+  window.tfNativeNamesFit = true;   // slackcountry.js and jp-resorts.js leave the choice to this
 
   // Details on a pin's card: its own card here, as a tap on it would open it. The pin is found again by where it is
   // (the card gives the pin's own spot), not by its number: the page redraws some pins after every move (huts,
@@ -247,12 +328,17 @@
   N.addLayer("pins", () => { const d = nextPins != null ? nextPins : pins(); nextPins = null; sentPins = d; return d; }, (n, latlng) => setTimeout(() => {
     let best = null, bd = 3e-5;
     map.eachLayer((l) => {
-      if (!tappable(l) && !canvasPin(l)) return;
+      if ((!tappable(l) && !canvasPin(l)) || l._tfOff) return;
       if (!l._tfSent && window.tfPinSpread && window.tfPinSpread.hidden(l)) return;
       const p = l._tfSent || (window.tfPinSpread ? window.tfPinSpread.spot(l) : l.getLatLng()), d = Math.abs(p.lat - latlng.lat) + Math.abs(p.lng - latlng.lng);
       const io = canvasPin(l) ? {} : l.options.icon.options || {}, h = io.html;
       if (d < bd && !/\bps-pin\b/.test(h && h.outerHTML != null ? h.outerHTML : String(h || ""))) { best = l; bd = d; }
     });
+    // A count pin's spot changes when the pins are laid out on the flat map again: the one with the same pins.
+    const gb = best ? null : groupsSent.find((q) => Math.abs(q.at.lat - latlng.lat) + Math.abs(q.at.lng - latlng.lng) < 3e-5);
+    if (gb) map.eachLayer((l) => { if (!best && l.options && l.options.tfGroup && l.options.tfGroup.join(",") === gb.gb) best = l; });
+    const nm = best ? null : nameOld.find((q) => Math.abs(q.at.lat - latlng.lat) + Math.abs(q.at.lng - latlng.lng) < 3e-5);
+    if (nm) map.eachLayer((l) => { if (!best && tappable(l) && nameKey(l) === nm.key) best = l; });
     if (best) best.fire("click", { latlng: best.getLatLng() });
   }, 350));
 

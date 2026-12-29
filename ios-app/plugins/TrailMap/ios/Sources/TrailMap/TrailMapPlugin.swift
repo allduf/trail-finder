@@ -2,6 +2,7 @@ import Capacitor
 import CoreLocation
 import Foundation
 import MapLibre
+import Metal
 import UIKit
 import WebKit
 
@@ -58,9 +59,14 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
     override public func load() {
         NetworkKind.start()   // the first answer is ready by the time the page asks
         AppHealth.start()
+        // The map's own store is opened as the app starts, not with the first map: MapLibre first adds up everything in the store,
+        // with every picture waiting behind it (alex's iPhone, 2026-12-22: 3-8 s for pictures the phone already had, 0.05 s the
+        // second time; "Map load slowly", "3D opens blank" 2026-12-23). A turn later, so the page's own start isn't held.
+        DispatchQueue.main.async { MapMemory.setUp(); WinterTiles.shared.loadFirst() }   // (Winter's lists: a phone without them yet)
     }
 
     @objc func open(_ call: CAPPluginCall) {
+        let askedAt = CACurrentMediaTime()   // where the open's times start (NativeTiming.swift)
         let center = CLLocationCoordinate2D(latitude: call.getDouble("lat") ?? 50.1, longitude: call.getDouble("lon") ?? -122.95)
         let zoom = call.getDouble("zoom") ?? 12, bearing = call.getDouble("bearing") ?? 0
         let base = call.getString("base") ?? "osm", threeD = call.getBool("threeD") ?? false, winter = call.getBool("winter") ?? false
@@ -84,6 +90,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
             let under = underData != nil && threeD && web?.responds(to: NSSelectorFromString("setTfUnderlay:")) == true
             if flat && !under { call.reject("A flat map opens only under the page"); return }
             let s = TrailMapScreen(center: center, zoom: zoom, bearing: bearing, base: base, threeD: threeD, winter: winter, esri: esri, fr: fr, under: under)
+            s.timing.start("open", at: askedAt)
             if flat { s.noTiltIn() }
             s.onEvent = { [weak self] name, data in
                 self?.notifyListeners(name, data: data)
@@ -107,7 +114,8 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 // Under the page: behind the web view's own drawing, which turns see-through where its map was (the page
                 // hides its flat map once open() answers). Touches where the page shows nothing come here (TFWebView).
                 s.view.alpha = 1
-                s.webWas = (wv.isOpaque, wv.backgroundColor, wv.scrollView.backgroundColor)
+                // Solid once this map closes, whatever it says now: Capacitor has it see-through during the page's first load.
+                s.webWas = (true, wv.backgroundColor, wv.scrollView.backgroundColor)
                 wv.isOpaque = false
                 wv.backgroundColor = .clear
                 wv.scrollView.backgroundColor = .clear
@@ -127,8 +135,10 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
             // Seen from above under the page (the one map, flat) it waits for that drawing, up to 15 s: the page hides
             // its own flat map once this answers, and on a slow connection (alex's iPhone on LTE, 2026-11-28) the 2.5 s
             // answer left a blank white map under the page's buttons while the tiles came. drawn: false (nothing drawn in
-            // 15 s): the page closes it and keeps its own flat map. 3D asked for (a tap) answers after 2.5 s as before
-            // (the sky and the ground fill in as they come), without drawn when it hasn't drawn yet.
+            // 15 s): the page closes it and keeps its own flat map. 3D asked for (a tap) answers after 2.5 s once some ground is
+            // in (the rest fills in as it comes), without drawn when it hasn't drawn yet. With none in, the page's flat map
+            // stays, still taking the touches, until the first is or 8.5 s have gone (alex 2026-12-23: "3D opens blank"),
+            // so a weak signal never keeps 3D shut. No signal at all, or over the page (not under; this map has the touches then): 2.5 s as before.
             var shown = false
             let show = { [weak s] (drawn: Bool?) in
                 if shown { return }
@@ -141,6 +151,9 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                     if drawn != false, let wv = s.web { wv.setValue(s.view, forKey: "tfUnderlay"); s.seeThrough(force: true) }
                     var r: [String: Any] = ["under": true]
                     if let d = drawn { r["drawn"] = d }
+                    if drawn == true { s.timing.mark("ready") }
+                    r["times"] = s.timing.snapshot()   // where the time went (NativeTiming.swift)
+                    s.openAnswered()
                     call.resolve(r)
                     if drawn != false { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak s] in s?.tiltIn() } }
                     return
@@ -158,8 +171,31 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 onEvent?(name, data)
                 if name == "closed" { show(false) }
             }
-            if under && flat { DispatchQueue.main.asyncAfter(deadline: .now() + 15) { show(false) } }
-            else { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { show(nil) } }
+            if under && flat {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 15) { show(false) }
+                // Shown as soon as the ground covers the screen (flatIn), not once the very last picture is in (alex 2026-12-23, build
+                // 441: 67 pictures ready in about a second, 7.7 s waiting for one more from a slow network). Nearly all of
+                // the pictures asked for in, or half of them 0.6 s after the first was asked for (2 s until alex 2026-12-25: build 457 had
+                // its first picture at 0.7 s and showed the map at 2.8 s): the rest sharpens as it comes.
+                func early(_ s: TrailMapScreen?, _ after: Double) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak s] in
+                        guard let s = s, !shown, !s.left else { return }
+                        if s.flatIn() { show(true) } else { early(s, 0.1) }
+                    }
+                }
+                early(s, 0.4)
+            }
+            else {
+                let limit = CACurrentMediaTime() + (under && (NetworkKind.now()["online"] as? Bool) != false ? 8.5 : 2.5)   // no signal: nothing more comes.  8.5: after "notDrawn" (8 s, below) has had its say
+                func answer(_ s: TrailMapScreen?, _ after: Double) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak s] in
+                        if shown { return }
+                        guard let s = s, !s.groundIn, CACurrentMediaTime() < limit else { show(nil); return }
+                        answer(s, 0.2)
+                    }
+                }
+                answer(s, 2.5)
+            }
             // Still not one frame drawn 8 s after opening (slow tiles still draw the background and what's in): the page
             // is told ("notDrawn") and goes back to its own flat map with a note, instead of buttons over a black screen.
             // Counted only while the app is on screen: in the background or under Control Center nothing draws.
@@ -171,6 +207,14 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
             check(s)
+            // Halfway there, a Low Power Mode map with no frame yet is asked for fewer (nothingDrawn).
+            func fewer(_ s: TrailMapScreen?, _ after: Double) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak s] in
+                    guard let s = s, !s.left, s.framesDrawn == 0 else { return }
+                    if s.onScreen { s.nothingDrawn() } else { fewer(s, 1) }   // a question of the phone's over the app: asked again
+                }
+            }
+            fewer(s, 4)
         }
     }
 
@@ -285,6 +329,11 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // Frames this map has drawn. None a while after opening: MapLibre isn't drawing on this phone (2026-11-27: alex's
     // iPhone showed a black map in every sport, buttons over nothing), and the page goes back to its own flat map.
     private(set) var framesDrawn = 0
+    // Where the time goes before the map is drawn, at open and after a sport switch (NativeTiming.swift).
+    let timing = NativeTiming.Clock()
+    // openTiming: the open's frame and full still to come; switchWaiting: a sport switch's (with switchStyle: its new
+    // style still loading when it started). appliedRound: the newest trails sent are on the map (setTrails).
+    private var openTiming = true, switchRound = 0, switchWaiting = false, switchStyle = false, appliedRound = 0, styleAsking = false, switchId = 0
     // Low Power Mode on. The iPhone simulator has none: the "Low power 3D" test (.github/workflows/low-power.yml) starts
     // the simulator's app with TF_TEST_LOW_POWER=1 to take this path, and TF_TEST_NO_DRAW=1 to stand in for a map that
     // draws nothing (black over the map, no frame counted), as alex's iPhone did 2026-11-27. Simulator builds only:
@@ -298,6 +347,13 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     static var testNoDraw: Bool {
         #if targetEnvironment(simulator)
         return ProcessInfo.processInfo.environment["TF_TEST_NO_DRAW"] == "1"
+        #else
+        return false
+        #endif
+    }
+    static var testQuestion: Bool {   // a question of iOS's own over the opening map (signal.mjs, "question")
+        #if targetEnvironment(simulator)
+        return ProcessInfo.processInfo.environment["TF_TEST_QUESTION"] == "1"
         #else
         return false
         #endif
@@ -334,7 +390,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     init(center: CLLocationCoordinate2D, zoom: Double, bearing: Double, base: String, threeD: Bool = false, winter: Bool = false, esri: String? = nil, fr: Bool = false, under: Bool = false) {
         start = center; startZoom = zoom; startBearing = bearing
         self.under = under
-        self.esri = esri.flatMap { $0.contains("{z}") && $0.hasPrefix("https://") ? $0 : nil }
+        self.esri = esri.flatMap { $0.contains("{z}") && $0.hasPrefix("https://") ? EsriEven.own($0) : nil }
         self.fr = fr
         self.threeD = threeD
         let ski = threeD && winter
@@ -401,11 +457,20 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             pitchTo(t ? TrailMapScreen.tilt : 0, at: at)
         } else if isViewLoaded, let cam = o["cam"] as? [String: Any], let lat = (cam["lat"] as? NSNumber)?.doubleValue,
            let lon = (cam["lon"] as? NSNumber)?.doubleValue, let z = (cam["zoom"] as? NSNumber)?.doubleValue {
-            endTilt()
-            map.userTrackingMode = .none
             let to = CLLocationCoordinate2D(latitude: lat, longitude: lon)
             let dir = (cam["bearing"] as? NSNumber)?.doubleValue ?? map.direction
-            map.setCenter(to, zoomLevel: z, direction: dir, animated: true)
+            // Sent again as this map opens (native-map.js sentWaiting) and there already: the tilt that has started goes on.
+            let now = map.centerCoordinate
+            let there = map.userTrackingMode == .none && abs(now.latitude - lat) < 1e-5 && abs(now.longitude - lon) < 1e-5 && abs(map.zoomLevel - z) < 0.01 && abs(map.direction - dir) < 0.1
+            if !there {
+                endTilt()
+                map.userTrackingMode = .none
+                // Not shown yet (open() waits for ground), or not tilted in yet: straight there. Ground is counted again if
+                // that's another place, or much further out.
+                let waiting = onReady != nil
+                if waiting && (z < map.zoomLevel - 1 || !MLNCoordinateInCoordinateBounds(to, map.visibleCoordinateBounds)) { countAgain() }
+                map.setCenter(to, zoomLevel: z, direction: dir, animated: !waiting && tilted)
+            }
         }
         if isViewLoaded, o["me"] as? Bool == true { locateTapped() }
         // Back with nothing of the page's open (Android's; here for the same page): the card first, else back to 2D.
@@ -418,6 +483,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         view.backgroundColor = threeD ? TrailMapScreen.sky : TrailMapScreen.paper
         MapMemory.setUp()   // up to 500 MB of map kept after it's seen (MapMemory.swift)
         // Winter waits for its lists of photo squares (a moment, once a session): Satellite until then.
+        #if DEBUG
+        GpuCount.start()   // the real iPhone test's own count
+        #endif
         map = MLNMapView(frame: view.bounds, styleURL: styleURL(base == "winter" && !WinterTiles.shared.ready ? "sat" : base))
         map.translatesAutoresizingMaskIntoConstraints = false
         map.delegate = self
@@ -425,27 +493,37 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         if threeD {
             map.maximumPitch = 80
             map.backgroundColor = TrailMapScreen.sky   // above the far mountains: sky, not a blank page (as the web 3D map)
-            // New ground fills in over a few frames instead of all in one (which can stall a frame while turning).
-            map.terrainLoadMode = .balanced
+            // New ground fills in over a few frames instead of all in one (which can stall a frame while turning), with
+            // fewer pieces of ground far away. alex's iPhone, 2026-12-21 (Skiing 3D at Blackcomb, "It lag when you zoom
+            // close", then closed, 23 low memory warnings in 30 s): the pictures laid over the 3D ground took 660 MB of
+            // graphics memory zoomed in with .balanced, 345 MB with .performance, the ground near you the same (iPhone
+            // simulator, scripts/side-by-side/close-zoom.mjs, which fails over its limit). Same on Android (TrailMapScreen.java).
+            map.terrainLoadMode = .performance
             map.isCenterClampedToGround = true
             // Fewer, coarser squares far from the camera once the map is tilted past 20° (MapLibre: from 60°, distance
-            // x1; 3 squares round the centre stay at full detail): alex's iPhone froze and was closed zooming in Skiing 3D (build
+            // x1; the squares round the centre stay at full detail): alex's iPhone froze and was closed zooming in Skiing 3D (build
             // 348, 2026-12-14 11:59 AM PT), MapLibre comparing each square still loading with every square it holds, on
             // every frame. Same on Android (TrailMapScreen.java); phone test checks both.
             map.tileLodPitchThreshold = 20 * .pi / 180
-            map.tileLodMinRadius = 3
+            // 3 squares until 2026-12-29: the ground nearest you, away from the centre when tilted, was soft (alex, fishing 3D).
+            // On a real iPhone (ios-test "-sharp") 8 made it sharp at the same frame rate; 12 showed no more detail, and a
+            // zoom shift above 0 made it softer, below 0 dropped trails near you.
+            map.tileLodMinRadius = 8
             map.tileLodScale = 1.5
-            // No second, coarser set of squares held for each map layer (MapLibre's prefetch, 4 zoom levels out): that
-            // search also goes through every square held, so fewer held means a shorter search (alex's iPhone closed
-            // again in Skiing 3D, build 369, 2026-12-16 9:25 PM PT). Same on Android (setPrefetchZoomDelta(0)).
-            map.prefetchesTiles = false
+            // Rough ground first (MapLibre's prefetch: each layer's pictures and the heights 4 zoom levels out, asked for before
+            // the close ones). It was off from 2026-12-16 (build 373), when the search for a stand-in went through every
+            // square held and froze Skiing 3D; our engine's own fix (update-renderables.patch, build 383) ended that search.
+            // Without it a square whose heights weren't in lay at sea level, a striped wall next to its neighbours, and one
+            // with no photo yet was blank (alex's iPhone, 2026-12-22 9:25 PM, Blackcomb). Same on Android.
+            map.prefetchesTiles = true
         }
         map.logoView.isHidden = true
-        // Low Power Mode: at most 30 frames a second, asked for plainly (2026-11-27: with it on, alex's iPhone drew no
-        // frame at all; the page's flat map comes back with a note when that still happens, "notDrawn" above).
+        // Low Power Mode: a set number of frames a second, asked for plainly (2026-11-27: with it on, alex's iPhone drew
+        // no frame at all; the page's flat map comes back with a note when that still happens, "notDrawn" above).
         lowPowerFrames()
         NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(backOnScreen), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(drawOn), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(memoryLow), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         map.setCenter(start, zoomLevel: startZoom, direction: startBearing, animated: false)
         map.showsUserLocation = true
@@ -486,11 +564,11 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         tag.clipsToBounds = true
         tag.translatesAutoresizingMaskIntoConstraints = false
         let locate = pill("◎ Me", #selector(locateTapped))
-        styled(styleBtn, styleTitle(), #selector(styleTapped))
+        styled(styleBtn, styleTitle(), #selector(styleTapped), icon: "map")
         [back, tag, locate, styleBtn].forEach { view.addSubview($0) }
         if under { [back, tag, locate, styleBtn, toolStack].forEach { $0.isHidden = true } }   // the page's own buttons do these (its search bar and Tools too: no Search or Tools pills over the page, alex 2026-11-21 "Why is not the same?")
         if threeD && !under {
-            let layers = pill("☰ Layers", #selector(layersTapped))
+            let layers = pill("Layers", #selector(layersTapped), icon: "layers")
             view.addSubview(layers)
             NSLayoutConstraint.activate([
                 layers.trailingAnchor.constraint(equalTo: styleBtn.leadingAnchor, constant: -8),
@@ -572,9 +650,10 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
 
     // ---------- buttons ----------
-    private func styled(_ b: UIButton, _ title: String, _ action: Selector) {
+    private func styled(_ b: UIButton, _ title: String, _ action: Selector, icon: String? = nil) {
         var c = UIButton.Configuration.filled()
         c.title = title
+        if let icon = icon { c.image = TrailMapScreen.lineIcon(icon); c.imagePadding = 6 }
         c.baseBackgroundColor = UIColor.white.withAlphaComponent(0.96)
         c.baseForegroundColor = TrailMapScreen.ink
         c.cornerStyle = .capsule
@@ -589,7 +668,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     // The screen's own words in Canadian French when the app is in French (MTB bug hunt 2026-12-15, N1: French phones
     // saw "← Back", "Details ›", "Unnamed trail" and the style names in English). The same words as the page's French.
-    private static let frWords: [String: String] = ["← Back": "← Retour", "◎ Me": "◎ Moi", "☰ Layers": "☰ Couches", "Details ›": "Détails ›",
+    private static let frWords: [String: String] = ["← Back": "← Retour", "◎ Me": "◎ Moi", "Layers": "Couches", "Details ›": "Détails ›",
         "Unnamed trail": "Sentier sans nom", "Map": "Carte", "Topo": "Topo", "Satellite": "Satellite", "Sharp": "Nette", "Winter": "Hiver"]
     private func tr(_ s: String) -> String { fr ? (TrailMapScreen.frWords[s] ?? s) : s }
     // A name without emoji (a grade mark in a map name; the app shows line icons, never emoji). The same rule as
@@ -603,13 +682,37 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     private static func noEmoji(_ s: String) -> String {
         String(String.UnicodeScalarView(s.unicodeScalars.filter { !isEmojiPart($0.value) })).trimmingCharacters(in: .whitespaces)
     }
-    private func pill(_ title: String, _ action: Selector) -> UIButton {
+    private func pill(_ title: String, _ action: Selector, icon: String? = nil) -> UIButton {
         let b = UIButton(type: .system)
-        styled(b, tr(title), action)
+        styled(b, tr(title), action, icon: icon)
         return b
     }
     private func styleTitle() -> String {
-        "▦ " + tr(styles.first { $0.key == base }?.name ?? "Map")
+        tr(styles.first { $0.key == base }?.name ?? "Map")
+    }
+    // The app's own line icons (line-icons.js "map", index.html's Layers button: 24 x 24, 2 px stroke, round ends), drawn
+    // here in the button's text colour (phone test round 5, B3, 2026-12-18: the style button showed a square sign before
+    // its name and Layers a three-bar sign, while the page's own buttons have these drawings). The same lines as TrailMapScreen.java LineIcon.
+    static let linePaths: [String: [[CGFloat]]] = [
+        "map": [[3, 6.5, 9, 4, 15, 6.5, 21, 4, 21, 17.5, 15, 20, 9, 17.5, 3, 20, 3, 6.5], [9, 4, 9, 17.5], [15, 6.5, 15, 20]],
+        "layers": [[12, 3, 2.5, 8, 12, 13, 21.5, 8, 12, 3], [2.5, 12, 12, 17, 21.5, 12], [2.5, 16, 12, 21, 21.5, 16]]
+    ]
+    static func lineIcon(_ name: String, size: CGFloat = 16) -> UIImage? {
+        guard let lines = linePaths[name] else { return nil }
+        let k = size / 24
+        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
+            let p = UIBezierPath()
+            for l in lines where l.count >= 4 {
+                p.move(to: CGPoint(x: l[0] * k, y: l[1] * k))
+                stride(from: 2, to: l.count - 1, by: 2).forEach { p.addLine(to: CGPoint(x: l[$0] * k, y: l[$0 + 1] * k)) }
+            }
+            p.lineWidth = 2 * k
+            p.lineCapStyle = .round
+            p.lineJoinStyle = .round
+            UIColor.black.setStroke()
+            p.stroke()
+        }
+        return img.withRenderingMode(.alwaysTemplate)   // takes the button's text colour
     }
 
     @objc private func backTapped() { leave(details: false) }
@@ -630,6 +733,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     @objc private func cardClose() { showCard(nil) }
     @objc private func locateTapped() {
         endTilt()
+        // Location turned off for the app: the map can't follow, so the page says why (native-map.js).
+        let may = CLLocationManager().authorizationStatus
+        if may == .denied || may == .restricted { onEvent?("meDenied", [:]); return }
         map.userTrackingMode = map.userTrackingMode == .none ? .follow : .none
     }
     @objc private func styleTapped() {
@@ -650,6 +756,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         showStyle()
     }
     private func showStyle() {
+        styleAsking = true   // until a style loads (Winter's lists can come first): a sport switch then waits for it
         guard base == "winter", !WinterTiles.shared.ready else { if base == "winter" { waitWinter = false }; styleReady = false; map.styleURL = styleURL(base); return }
         WinterTiles.shared.loadQuick { [weak self] ok in
             guard let self = self, !self.left, self.base == "winter" else { return }
@@ -761,6 +868,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     func hideCard() { showCard(nil) }
 
+    var pose: (zoom: Double, pitch: Double, turn: Double) { (map.zoomLevel, Double(map.camera.pitch), map.direction) }   // NativePins
     private func camera() -> [String: Any] {
         let c = map.centerCoordinate
         return ["lat": c.latitude, "lon": c.longitude, "zoom": map.zoomLevel, "bearing": map.direction, "pitch": map.camera.pitch]
@@ -796,8 +904,13 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     // A new style has no trails: they're added again on top of it.
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+        // The test's question comes when the real one did: the map drawing already, this style's pictures not asked for yet.
+        if TrailMapScreen.testQuestion, onReady != nil { NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared) }
         styleReady = true
+        // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
+        if !(waitWinter && base == "winter") { styleAsking = false; timing.mark("style") }
         photos = [:]   // the photos' news from here on are this style's
+        countAgain()
         dashLayers = []
         let lines = MLNShapeSource(identifier: "tf-lines", shape: lineShape, options: nil)
         let dots = MLNShapeSource(identifier: "tf-dots", shape: dotShape, options: nil)
@@ -807,6 +920,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             // The ground is draped over the heights (a little taller than life, like the web 3D map).
             style.terrainSourceIdentifier = "dem"
             style.terrainExaggeration = 1.15
+            SkyLayer.add(to: style)
         }
         // In 3D the trails go just under the place names (NativeBaseStyles.swift), so names stay readable over them.
         let names = style.layer(withIdentifier: TrailMapScreen.firstNameLayer)
@@ -920,8 +1034,18 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         stepping = false
         if t >= 1 { endTilt() }
     }
+    // Low Power Mode: 60 frames a second, as usual, no longer 30 (alex 2026-12-29: "Try it smoother"; the 30 made Skiing
+    // 3D look jerky on alex's iPhone). A map that draws nothing at 60 there goes to 30 (halfRate), before the page is told.
+    private static var halfRate = false
     private func lowPowerFrames() {
-        map.preferredFramesPerSecond = TrailMapScreen.lowPower ? .lowPower : .default
+        map.preferredFramesPerSecond = !TrailMapScreen.lowPower ? .default
+            : Self.halfRate ? .lowPower : MLNMapViewPreferredFramesPerSecond(rawValue: 60)
+    }
+    fileprivate func nothingDrawn() {
+        guard TrailMapScreen.lowPower, !Self.halfRate else { return }
+        Self.halfRate = true
+        lowPowerFrames()
+        map.triggerRepaint()
     }
     // Back on screen (Control Center, a call, another app): the map draws again at once. alex's iPhone, 2026-12-01 4:25 PM:
     // after Control Center opened to start a screen recording, Skiing's map under the page stayed white (the screen's
@@ -952,6 +1076,18 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             for t in [1.0, 3.0] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.seeThrough() } }
         }
     }
+    // A question of iOS's own over the app ("Allow Trail Finder to use your location?" on a new phone's first open): MapLibre
+    // stops drawing until it's answered, and a map that doesn't draw asks for no pictures. The first Skiing map of a real
+    // iPhone stood still half loaded until its 15 s limit, 17 s in all (Real iPhone runs, 2026-12-24). A map still opening
+    // draws on; once the app really leaves the screen MapLibre stops it as before (didEnterBackground). Setting isHidden,
+    // even to what it is, is what starts MapLibre's drawing again. Android's draws on by itself (it stops in onStop only).
+    @objc private func drawOn() {
+        DispatchQueue.main.async { [weak self] in   // after MapLibre's own stop, whichever hears it first
+            guard let s = self, !s.left, s.onReady != nil, UIApplication.shared.applicationState != .background else { return }
+            s.map.isHidden = s.map.isHidden
+            s.map.triggerRepaint()
+        }
+    }
     @objc private func backOnScreen() {
         DispatchQueue.main.async { [weak self] in
             guard let s = self, s.isViewLoaded, !s.left else { return }
@@ -964,6 +1100,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 guard let s = s else { return }
                 guard !s.left, s.framesDrawn == drawn, s.onScreen, !s.redrawReloaded else { s.redrawing = false; return }
                 s.redrawReloaded = true
+                s.nothingDrawn()
                 s.showStyle()
                 let again = s.framesDrawn
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak s] in
@@ -982,14 +1119,47 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     @objc private func memoryLow() {
         DispatchQueue.main.async { [weak self] in
             guard let s = self, s.isViewLoaded, !s.left else { return }
-            s.onEvent?("memoryLow", ["free": AppHealth.freeMB()])
+            s.onEvent?("memoryLow", ["free": AppHealth.freeMB(), "graphics": s.picturesMB, "metal": s.metalMB, "app": Self.footprintMB(), "zoom": s.map.zoomLevel])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak s] in s?.backOnScreen() }
         }
     }
-    private var onScreen: Bool { UIApplication.shared.applicationState == .active && view.window != nil }
-    @objc private func powerChanged() { DispatchQueue.main.async { [weak self] in if let s = self, s.isViewLoaded, !s.left { s.lowPowerFrames() } } }
-    func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
-        if !TrailMapScreen.testNoDraw { framesDrawn += 1 }
+    fileprivate var onScreen: Bool { UIApplication.shared.applicationState == .active && view.window != nil }
+    @objc private func powerChanged() { DispatchQueue.main.async { [weak self] in Self.halfRate = false; if let s = self, s.isViewLoaded, !s.left { s.lowPowerFrames() } } }
+    // MapLibre's own count of what this map holds, from its newest frame.
+    private var lastStats: MLNRenderingStats?
+    // The graphics memory of the map's pictures, heights and drawing surfaces, in MB: in alex's usage log with a memory
+    // warning, and read by the close zoom test (the simulator leaves it out of the app's own footprint).
+    private var picturesMB: Int { Int(UInt32(bitPattern: Int32(truncatingIfNeeded: lastStats?.memTextures ?? 0))) / 1_048_576 }
+    // Everything the graphics card holds for this app in MB (Metal's own count: also depth surfaces and buffers, which
+    // MapLibre's picture count leaves out), and all the memory iOS counts against the app. alex's iPhone, 2026-12-22 8:54 AM:
+    // 60 low memory warnings in 10 s in Skiing 3D with only 83-347 MB of map pictures, so most of it was somewhere else.
+    // (the system's one device, the map's too: asking the map for it makes it take its next picture to draw on)
+    private static let device = MTLCreateSystemDefaultDevice()
+    private var metalMB: Int { (Self.device?.currentAllocatedSize ?? 0) / 1_048_576 }
+    private static func footprintMB() -> Int {
+        var info = task_vm_info_data_t()
+        var n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let ok = withUnsafeMutablePointer(to: &info) { p in
+            p.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) }
+        }
+        return ok == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : 0
+    }
+    #if DEBUG
+    // For the tests (scripts/side-by-side/close-zoom.mjs, ios-test/), never in a tester's build: answers with the event "mapStats".
+    private func sendStats() {
+        guard let st = lastStats else { return }
+        send("mapStats", ["zoom": map.zoomLevel, "pitch": Double(map.camera.pitch), "texMB": picturesMB,
+                          "tex": Int(st.numActiveTextures), "texMade": Int(st.numCreatedTextures),
+                          "metalMB": metalMB, "appMB": Self.footprintMB(), "bufMB": Int(st.memBuffers) / 1_048_576, "bufs": Int(st.numBuffers),
+                          "totalBufs": Int(st.totalBuffers), "draws": Int(st.numDrawCalls), "encMs": st.encodingTime * 1000, "frames": framesDrawn,
+                          "gpu": GpuCount.now()])
+    }
+    #endif
+    func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool, renderingStats: MLNRenderingStats) {
+        lastStats = renderingStats
+        if TrailMapScreen.testNoDraw { return }
+        framesDrawn += 1
+        if openTiming || switchWaiting { timedFrame(fullyRendered) }
     }
     // The map's own photos (the base styles' picture sources): each one's last news, by "source/z/x/y" (true: its picture
     // came, false: its download failed), since the style last loaded. alex's iPhone on LTE, 2026-12-01 4:24 and 4:36 PM:
@@ -998,11 +1168,22 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // own flat map. Now, while the open waits for its first drawing, a map fully drawn with photos failed and none come
     // loads its style again (asking for them again) after 2 s, twice at most; meanwhile the page keeps its flat map (up
     // to its 15 s, then it stays on it).
-    private static let photoSources: Set<String> = ["esri", "wide", "winter", "sharp", "sat", "osm", "topo", "sumhi", "back"]
+    private static let photoSources: Set<String> = ["esri", "wide", "widejp", "winter", "sharp", "sharpjp", "sat", "osm", "topo", "sumhi", "back"]
     private var photos: [String: Bool] = [:]
     private var photoRetries = 0, photoRetrying = false
     @objc(mapView:tileDidTriggerAction:x:y:z:wrap:overscaledZ:sourceID:)
     func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int, wrap: Int, overscaledZ: Int, sourceID: String) {
+        timing.tile(operation)
+        if Self.photoSources.contains(sourceID) || sourceID == "names" || sourceID == "far" {
+            if Thread.isMainThread { count(sourceID, z, x, y, operation) } else { DispatchQueue.main.async { [weak self] in self?.count(sourceID, z, x, y, operation) } }
+        }
+        // The saved map's own squares (NativeOffline), close enough to be the area's: ground too, with no signal (flatIn).
+        if operation == .endParse, z >= 8, sourceID.hasPrefix("tf-off-ofm-") {
+            if Thread.isMainThread { count("saved", z, x, y, operation) } else { DispatchQueue.main.async { [weak self] in self?.count("saved", z, x, y, operation) } }
+        }
+        if operation == .endParse, let n = Self.groundParts[sourceID] {
+            if Thread.isMainThread { addGround(sourceID, n) } else { DispatchQueue.main.async { [weak self] in self?.addGround(sourceID, n) } }
+        }
         let came: Bool
         switch operation {
         case .error: came = false
@@ -1010,10 +1191,89 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         default: return
         }
         guard Self.photoSources.contains(sourceID) else { return }
+        // The close-up photos' big squares far away are answered see-through on the phone (WinterTiles.swift): no photo came.
+        if overscaledZ < 11 && (sourceID.hasPrefix("sharp") || sourceID == "back") { return }
         let k = "\(sourceID)/\(overscaledZ)/\(x)/\(y)/\(wrap)"
         if Thread.isMainThread { photos[k] = came; return }   // the last news wins (a cache miss, then its download failing)
         DispatchQueue.main.async { [weak self] in self?.photos[k] = came }
     }
+    // Enough ground in to show 3D (open(), above): one far-out picture, which covers the view, or four of the closer ones.
+    // Only pictures with no see-through parts count; the drawn Map and Topo ("names") only when they are the style.
+    private static let groundParts = ["far": 4, "names": 4, "wide": 1, "widejp": 1, "esri": 1, "sat": 1, "osm": 1, "topo": 1]
+    private var ground = 0
+    private func addGround(_ source: String, _ n: Int) {
+        if source == "names" && (base == "winter" || base == "sat") { return }
+        ground += n
+    }
+    // The one map seen from above (open(), above) shows once pictures with no see-through parts cover the whole screen, and
+    // at least a share (flatIn) of all the pictures asked for has come or failed. In Winter the green summer photo ("esri", "far")
+    // doesn't cover: only the far-view winter photo does, or, where there is none (past our borders), the summer photo once nearly
+    // every winter photo asked for has come (one see-through for "none here" counts, a failed one doesn't).
+    private var askedAt: CFTimeInterval = 0, cameAt: CFTimeInterval = 0   // when the first of them was asked for, and the last one came
+    private var asked: Set<String> = [], arrived: Set<String> = [], failed: Set<String> = []   // "source/z/x/y"
+    private func count(_ source: String, _ z: Int, _ x: Int, _ y: Int, _ op: MLNTileOperation) {
+        if onReady == nil { return }   // shown already
+        let k = "\(source)/\(z)/\(x)/\(y)"
+        switch op {
+        case .requestedFromCache, .requestedFromNetwork: if asked.isEmpty { askedAt = CACurrentMediaTime() }; asked.insert(k)
+        case .endParse: arrived.insert(k); failed.remove(k); cameAt = CACurrentMediaTime()
+        case .error: failed.insert(k)
+        case .cancelled: if !arrived.contains(k) { asked.remove(k); failed.remove(k) }
+        default: break
+        }
+    }
+    private func countAgain() { ground = 0; asked = []; arrived = []; failed = [] }
+    private func covered(by sources: [String]) -> Bool {
+        let b = map.bounds
+        guard b.width > 0, b.height > 0 else { return false }
+        for i in 0..<5 {
+            for j in 0..<7 {
+                let p = CGPoint(x: b.minX + b.width * (CGFloat(i) + 0.05) / 4.1, y: b.minY + b.height * (CGFloat(j) + 0.05) / 6.1)
+                if !came(at: p, sources) { return false }
+            }
+        }
+        return true
+    }
+    // Has a picture of one of these sources come at this point of the screen, at any zoom?
+    private func came(at p: CGPoint, _ sources: [String], photo: Bool = false) -> Bool {   // photo: a real one, not see-through for "none here"
+        let c = map.convert(p, toCoordinateFrom: map)
+        let u = (c.longitude + 180) / 360, s = sin(c.latitude * .pi / 180), v = 0.5 - log((1 + s) / (1 - s)) / (4 * .pi)
+        return (0...22).contains { z in
+            let n = Double(1 << z), x = Int(floor((u - floor(u)) * n)), y = Int(floor(v * n))
+            return sources.contains { arrived.contains("\($0)/\(z)/\(x)/\(y)") && (!photo || WinterTiles.shared.has($0, z, x, y)) }
+        }
+    }
+    func flatIn() -> Bool {
+        guard framesDrawn > 0, styleReady, !(waitWinter && base == "winter"), !noPhoto, !(asked.isEmpty && arrived.isEmpty) else { return false }
+        // No signal: only what the phone has saved comes, and MapLibre keeps every other picture waiting for a signal, with no
+        // "failed" news. So "the whole screen" or "fully drawn" never came, and the page gave up after 15 s (the "Tough conditions"
+        // check, 2026-12-28, on Android: 40 saved pictures in, four tries, never shown). Shown once the saved ones are in: a photo
+        // or the saved map at the middle of the screen, and no new one for 0.4 s.
+        if (NetworkKind.now()["online"] as? Bool) == false {
+            let saved: [String] = base == "winter" ? ["wide", "widejp", "winter", "saved"] : base == "sat" ? ["back", "saved"] : ["names", base, "saved"]
+            return !arrived.isEmpty && CACurrentMediaTime() - cameAt >= 0.4 && came(at: CGPoint(x: map.bounds.midX, y: map.bounds.midY), saved, photo: true)
+        }
+        // When the photos first cover the screen, for the "Native times" line: the next slow opening then says what it waited for.
+        let photo = base == "winter" || base == "sat"
+        if photo && !timing.has("far") && covered(by: ["far", base == "sat" ? "sat" : "esri"]) { timing.mark("far") }
+        if base == "winter" && !timing.has("wide") && covered(by: ["wide", "widejp"]) { timing.mark("wide") }
+        // Of the pictures asked for: nearly all, or from 0.6 s on half; for the photo styles then only the whole screen covered
+        // counts (alex 2026-12-28 10:36 PM, Low Power Mode: first picture at 0.28 s, 53 of 53 from the phone, shown at 2.5 to 3.1 s).
+        let share = CACurrentMediaTime() - askedAt < 0.6 ? 0.9 : photo ? 0 : 0.5
+        let done = asked.filter { arrived.contains($0) || failed.contains($0) }.count
+        if Double(done) < share * Double(asked.count) { return false }
+        if base == "sat" { return covered(by: ["far", "sat"]) }
+        // The drawn Map and Topo; or their pictures, when those are asked for (nothing much shows under them).
+        if base != "winter" { return covered(by: asked.contains { $0.hasPrefix(base + "/") } ? [base] : ["names"]) }
+        // The summer photo is needed too: past the border a far-view square with no photo comes see-through.
+        guard covered(by: ["far", "esri"]) else { return false }
+        if covered(by: ["wide", "widejp"]) { return true }
+        if Double(done) < 0.5 * Double(asked.count) { return false }   // no far-view winter photo here (yet): never green summer ground first
+        let snow = asked.filter { $0.hasPrefix("winter/") || $0.hasPrefix("sharp") }
+        if asked.contains(where: { $0.hasPrefix("wide") && !arrived.contains($0) && !failed.contains($0) }) { return false }   // one still to come
+        return Double(snow.intersection(arrived).count) >= 0.95 * Double(snow.count)
+    }
+    var groundIn: Bool { ground >= 4 && framesDrawn > 0 && styleReady && !(waitWinter && base == "winter") }   // (not Satellite standing in for Winter)
     // Failed ones and none come: a blank map, whatever MapLibre says.
     private var noPhoto: Bool { photos.values.contains(false) && !photos.values.contains(true) }
     func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
@@ -1036,6 +1296,49 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             if s.noPhoto { return }
             s.onReady = nil
             ready()
+        }
+    }
+
+    // A frame: the open's first frame and its first with everything in (fully rendered, on its loaded style), or a sport
+    // switch's, once its trails are on the map (and its new style, when one was loading).
+    private func timedFrame(_ fully: Bool) {
+        if openTiming {
+            timing.mark("frame")
+            if fully && styleReady && !(waitWinter && base == "winter") { timing.mark("full"); openTiming = false }
+            return
+        }
+        guard switchWaiting, timing.has("trails"), !switchStyle || timing.has("style") else { return }
+        timing.mark("frame")
+        guard fully && styleReady else { return }
+        timing.mark("full")
+        switchWaiting = false
+        timing.stop()
+        var r = timing.snapshot()
+        r["n"] = switchId
+        send("drawnTimes", r)
+    }
+    // The open has answered: its times were read (open()), nothing more to time until a sport switch.
+    func openAnswered() { if openTiming { openTiming = false; timing.stop() } }
+    // A sport switch: the page sends "timing" once it has sent the new sport's style and first trails (native-map.js
+    // switchMark). "drawnTimes" comes with the first frame with all of them in, or after 10 s with what came by then (late).
+    private func timeSwitch(_ id: Int) {
+        switchId = id
+        switchRound += 1
+        let round = switchRound
+        openTiming = false
+        timing.start("switch")
+        switchWaiting = true
+        switchStyle = !styleReady || styleAsking
+        if appliedRound == parseRound { timing.mark("trails") }   // nothing still being read: the trails sent are in
+        if isViewLoaded { map.triggerRepaint() }   // a frame, even when nothing changed
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+            guard let s = self, !s.left, s.switchWaiting, s.switchRound == round else { return }
+            s.switchWaiting = false
+            s.timing.stop()
+            var r = s.timing.snapshot()
+            r["late"] = true
+            r["n"] = s.switchId
+            s.send("drawnTimes", r)
         }
     }
 
@@ -1079,16 +1382,44 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             }
             style.insertLayer(l, below: dots)
         }
+        if focusFade { applyFocus() }
+    }
+    // A trail's card open on the page: the lines it marks (fz: 1) at 0.6 of their opacity, their fills and names too, as
+    // the flat map fades its trail panes (NativeFocus.swift). Off: as sent.
+    private var focusFade = false
+    private func faded(_ base: Any) -> NSExpression {
+        NSExpression(mglJSONObject: focusFade ? ["*", base, ["case", ["==", ["get", "fz"], 1], 0.6, 1]] : base)
+    }
+    private func applyFocus() {
+        guard let style = readyStyle else { return }
+        (style.layer(withIdentifier: "tf-fill") as? MLNFillStyleLayer)?.fillOpacity = faded(["get", "fa"])
+        (style.layer(withIdentifier: "tf-names") as? MLNSymbolStyleLayer)?.textOpacity = faded(["get", "o"])
+        for id in ["tf-line"] + dashLayers { (style.layer(withIdentifier: id) as? MLNLineStyleLayer)?.lineOpacity = faded(["get", "o"]) }
+        for id in dashLayers where id.hasPrefix("tf-dash:") {
+            (style.layer(withIdentifier: "tf-band:" + id.dropFirst(8)) as? MLNLineStyleLayer)?.lineOpacity = faded(["*", ["get", "o"], 0.55])
+        }
     }
 
     // ---------- the native 3D features (NativeLayers.swift) ----------
     func setLayer(_ key: String, _ data: String) {
         if key == "base" { setBase(data); return }
+        if key == "focus" { let on = data == "1"; if on != focusFade { focusFade = on; applyFocus() }; return }   // NativeFocus.swift
+        if key == "timing" { if data.hasPrefix("switch") { timeSwitch(Int(data.dropFirst(7)) ?? 0) }; return }   // NativeTiming.swift ("switch:n")
         // The page's drawn Map and Topo came (map-style.js loaded after the screen opened): shown at once if on.
         // ("" : it came with a new open() while this screen showed.)
         if key == "drawn" { if data.isEmpty || TrailMapScreen.setDrawn(data), base == "osm" || base == "topo" { styleReady = false; map.styleURL = styleURL(base) }; return }
         if key == "layers" { layersAsked = false; return }   // the page opens its Layers over this screen (layersTapped)
         if key == "under" { applyUnder(data); return }
+        #if DEBUG
+        if key == "mapStats" { if isViewLoaded { sendStats() }; return }
+        // iOS's own low memory warning, as the simulator's menu sends it (posted from outside with notifyutil, it never
+        // reached the app: 2026-12-22): UIKit tells the app and MapLibre.
+        if key == "testMemoryLow" {
+            let warn = NSSelectorFromString("_performMemoryWarning"), app = UIApplication.shared
+            if app.responds(to: warn) { app.perform(warn) }
+            return
+        }
+        #endif
         guard let f = features.first(where: { $0.key == key }) else { return }
         f.setData(data, style: isViewLoaded && styleReady ? map.style : nil)
     }
@@ -1154,6 +1485,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 guard round == self.parseRound else { return }
                 self.lineShape = l
                 self.dotShape = d
+                self.appliedRound = round
+                if self.switchWaiting { self.timing.mark("trails") }
                 self.dashKeys = dashes.split(separator: "|").map(String.init)
                 guard let style = self.readyStyle else { return }
                 (style.source(withIdentifier: "tf-lines") as? MLNShapeSource)?.shape = l
@@ -1163,11 +1496,14 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         }
     }
 
+    // By finger only: a ride being followed or a Flyover moves all the time, and the page lays its pins out once it stops.
+    func mapViewRegionIsChanging(_ mapView: MLNMapView) { if !left && fingerMoving { for f in features { f.moving(screen: self) } } }
     // hand: the move was made with the fingers (the page stops following the rider then, alex 2026-12-05).
     func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
         let hand = fingerMoving
         if fingerMoving { fingerMoving = false; fingerMovedAt = CACurrentMediaTime() }
         if !left && tiltLink == nil { var c = camera(); c["hand"] = hand; onEvent?("moved", c) }   // mid-tilt: once at its end (endTilt)
+        if hand && !left { for f in features { f.rested(screen: self) } }
     }
 
     // A tap on a trail or a dot shows its card; a tap anywhere else closes it. Dots win: they sit on the trails.

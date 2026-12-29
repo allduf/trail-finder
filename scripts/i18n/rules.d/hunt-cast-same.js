@@ -1,0 +1,2 @@
+  // Hunting's Hunt forecast: a day with the same reasons as an earlier day reads "Same as Today" (2026-12-19).
+  R.push([/^Same as (Today|Tomorrow|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/, function (x, d) { return "Comme " + ({ Today: "aujourd'hui", Tomorrow: "demain", Monday: "lundi", Tuesday: "mardi", Wednesday: "mercredi", Thursday: "jeudi", Friday: "vendredi", Saturday: "samedi", Sunday: "dimanche" })[d]; }]);

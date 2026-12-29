@@ -1,0 +1,12 @@
+BC Parks lists this trail as closed ||| BC Parks indique ce sentier comme fermé
+BC Parks notice naming this trail ||| Avis de BC Parks qui nomme ce sentier
+Ontario Parks lists this trail as closed ||| Parcs Ontario indique ce sentier comme fermé
+Closures and warnings couldn't be checked right now. ||| Impossible de vérifier les fermetures et les avertissements en ce moment.
+Couldn't check right now (no signal or the server is busy). Check the land manager's and the trail club's pages for closures before you go. ||| Impossible de vérifier en ce moment (pas de signal ou le serveur est occupé). Consultez les pages du gestionnaire du territoire et du club de sentiers pour les fermetures avant de partir.
+Checked about every 3 hours through the day (Pacific time). ||| Vérifié environ toutes les 3 heures pendant la journée (heure du Pacifique).
+Trail Finder checks about every 3 hours through the day (Pacific time). ||| Trail Finder vérifie environ toutes les 3 heures pendant la journée (heure du Pacifique).
+no signal or the server is busy ||| pas de signal ou le serveur est occupé
+Mountain biking: a trail a BC Parks notice or an Ontario Parks alert says is closed now leads its card with that notice, its source and date, and is left out of Go ride, Prime loam and loam alerts; a park notice no longer closes a same-named trail somewhere else; closures show their date, and Where to ride today opens at once. ||| Vélo de montagne : un sentier qu'un avis de BC Parks ou une alerte de Parcs Ontario dit fermé affiche maintenant cet avis en tête de sa fiche, avec sa source et sa date, et est laissé de côté dans À rouler, Loam parfait et les alertes de loam; un avis de parc ne ferme plus un sentier du même nom situé ailleurs; les fermetures affichent leur date, et Où rouler aujourd'hui s'ouvre tout de suite.
+closed (BC Parks) ||| fermé (BC Parks)
+closed (Ontario Parks) ||| fermé (Parcs Ontario)
+partly closed (Alberta Parks) ||| partiellement fermé (Parcs Alberta)

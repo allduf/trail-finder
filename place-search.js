@@ -28,6 +28,8 @@ ul.ps-hits:empty { display: none; }
 .ps-hits li + li { border-top: 1px solid var(--line); }
 .ps-hits button, .ps-place { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 10px; cursor: pointer; min-height: 44px; }
 .ps-hits button:hover, .ps-hits button:focus-visible, .ps-place:hover, .ps-place:focus-visible { background: var(--chip); }
+.ps-hits .ps-past { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 2px 10px; font-size: .78rem; font-weight: 700; color: var(--muted); }
+.ps-hits .ps-past button { width: auto; min-height: 40px; padding: 0 10px; color: #1f5fe0; border-radius: 10px; }
 .ps-ic { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 13px; background: var(--chip); }
 .ps-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ps-tx b { font-weight: 650; font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -43,9 +45,25 @@ ul.ps-hits:empty { display: none; }
   document.head.append(css);
 
   // ---------- GPS points ----------
+  // With letters or degrees, minutes and seconds, as signs, maps and other apps write them: "50.1 N 122.9 W",
+  // "50°19'09"N 122°48'10"W" (O is west in French). They went to the place search, which found a street or nothing
+  // (feature review 2026-12-25). Both halves need their letter.
+  function parseDms(q) {
+    const s = String(q).trim().toUpperCase().replace(/[′’]/g, "'").replace(/[″“”]|''/g, '"');
+    const num = String.raw`(\d{1,3}(?:\.\d+)?)\s*(?:°\s*(?:(\d{1,2}(?:\.\d+)?)\s*'\s*(?:(\d{1,2}(?:\.\d+)?)\s*"\s*)?)?)?`, L = "([NSEWO])", gap = String.raw`\s*[,;]?\s*`;
+    const val = (d, min, sec) => +d + (+min || 0) / 60 + (+sec || 0) / 3600;
+    // The letters after the numbers, or before them.
+    let m = new RegExp(`^${num}${L}${gap}${num}${L}$`).exec(s), p = null;
+    if (m) p = [{ L: m[4], v: val(m[1], m[2], m[3]) }, { L: m[8], v: val(m[5], m[6], m[7]) }];
+    else if ((m = new RegExp(`^${L}\\s*${num}${gap}${L}\\s*${num}$`).exec(s))) p = [{ L: m[1], v: val(m[2], m[3], m[4]) }, { L: m[5], v: val(m[6], m[7], m[8]) }];
+    if (!p) return null;
+    if (/[EWO]/.test(p[0].L)) p.reverse();
+    if (!/[NS]/.test(p[0].L) || !/[EWO]/.test(p[1].L) || p[0].v > 90 || p[1].v > 180) return null;
+    return [p[0].L === "S" ? -p[0].v : p[0].v, p[1].L === "E" ? p[1].v : -p[1].v];
+  }
   function parseGps(q) {
     const m = String(q).trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:\.\d+)?)$/);
-    if (!m) return null;
+    if (!m) return parseDms(q);
     const lat = +m[1], lon = +m[2];
     return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? [lat, lon] : null;
   }
@@ -119,11 +137,24 @@ ul.ps-hits:empty { display: none; }
     const k = (mapJp ? "jp:" : "") + q.toLowerCase();
     if (cache.has(k)) return cache.get(k);
     const p = (async () => {
-      let hits = await nominatim(q, b).catch(() => null);
-      if (!hits || !hits.some((h) => home(h))) {
-        const more = await photon(q, c).catch(() => null);
-        if (!hits && !more) throw new Error("offline");
-        hits = [...(hits || []), ...(more || [])];
+      const find = async (q) => {
+        let hits = await nominatim(q, b).catch(() => null);
+        if (!hits || !hits.some((h) => home(h))) {
+          const more = await photon(q, c).catch(() => null);
+          if (!hits && !more) throw new Error("offline");
+          hits = [...(hits || []), ...(more || [])];
+        }
+        return hits;
+      };
+      let hits = await find(q);
+      // No place in the map's own country: asked once more with the place's name alone, before words about what to see
+      // there (Skiing bug hunt 2026-12-17, N8: "Revelstoke lift status" from Whistler flew to a "Revelstoke" in Boise, Idaho).
+      // Only those words at the end, and only a home place named just that ("Mount Snow" in Vermont is never cut to a
+      // "Mount" nearby); the first hits stay in the list after it (review of the hunt).
+      const bare = q.replace(/(?:\s+(?:lifts?|status|conditions?|weather|snow|avalanche|forecast|report|webcams?|cams?|parking|trails?|runs?|map|today))+\s*$/i, "").trim();
+      if (!hits.some((h) => home(h)) && bare && bare !== q) {
+        const again = await find(bare).catch(() => null), same = (h) => home(h) && String(h.name || "").toLowerCase() === bare.toLowerCase();
+        if (again && again.some(same)) hits = [...again.filter(same), ...hits];
       }
       const kept = [];
       // Places taken off by hand (hidden-places.js: Tom's Hut) aren't found either.
@@ -350,6 +381,29 @@ ul.ps-hits:empty { display: none; }
 
   const hitHtml = (p, i) => `<li><button type="button" data-i="${i}"><span class="ps-ic" aria-hidden="true">${esc(p.ic || "📍")}</span><span class="ps-tx"><b>${esc(p.name)}</b><small>${esc(p.sub || "")}</small></span></button></li>`;
 
+  // ---------- recent searches ----------
+  // The places picked last, newest first, when a box is tapped while empty, as Mountain biking's trail box does (alex
+  // 2026-12-25, "All four"). Kept on this device only. A place shows in every sport; something only one sport can open
+  // (a hike, a ski route) shows in that sport's box.
+  const PAST = "tf:recentPlaces", PAST_MAX = 12, PAST_SHOW = 5;
+  const sportNow = () => (/\bsport-(?!alt\b)(\w+)/.exec(document.body.className) || [])[1] || "mtb";
+  const readPast = () => { try { const l = JSON.parse(localStorage.getItem(PAST) || "[]"); return Array.isArray(l) ? l.filter((p) => p && p.name && isFinite(p.lat) && isFinite(p.lon)) : []; } catch { return []; } };
+  const writePast = (l) => { try { localStorage.setItem(PAST, JSON.stringify(l)); } catch {} };
+  const recent = () => readPast().filter((p) => !p.sport || p.sport === sportNow()).slice(0, PAST_SHOW);
+  // own: what the sport's box needs to open it again ({ hike: id }, { find: name }).
+  function remember(p, own) {
+    if (!p || !p.name || !isFinite(p.lat) || !isFinite(p.lon) || p.lat == null || p.lon == null) return;
+    // How far away it was then is left out: it's from another spot now.
+    const sub = String(p.sub || "").split(" · ").filter((x) => !/\d.*\b(km|mi|m)\b|^(nearby|in view)$/.test(x)).join(" · ");
+    const r = { name: p.name, sub, ic: p.ic || "", lat: +(+p.lat).toFixed(5), lon: +(+p.lon).toFixed(5) };
+    for (const k of ["bb", "zoom", "km", "ca", "gps"]) if (p[k] != null) r[k] = p[k];
+    if (own) Object.assign(r, own, { sport: sportNow() });
+    writePast([r, ...readPast().filter((x) => !(x.name === r.name && Math.abs(x.lat - r.lat) + Math.abs(x.lon - r.lon) < 0.02))].slice(0, PAST_MAX));
+  }
+  const pastHtml = (l) => (l.length ? `<li class="ps-past"><span>Recent searches</span><button type="button" data-forget>Clear</button></li>${l.map(hitHtml).join("")}` : "");
+  // Forgets what this sport's list shows, not another sport's own.
+  const forget = () => writePast(readPast().filter((p) => p.sport && p.sport !== sportNow()));
+
   // The place in a list named exactly what's typed (accents, case and dashes aside), a Canadian one first.
   const sameName = (list, q) => { const n = norm(q); const all = (list || []).filter((x) => x && x.name && norm(x.name) === n); return all.find((x) => x.ca !== false) || all[0] || null; };
 
@@ -372,14 +426,26 @@ ul.ps-hits:empty { display: none; }
       ul.innerHTML = list.map(hitHtml).join("");
       msg.textContent = note || "";
     };
+    let past = false;   // the list shows the recent searches
+    const showPast = () => { if (input.value.trim()) return; const l = recent(); if (!l.length && !past) return; past = l.length > 0; rows = l; ul.innerHTML = pastHtml(l); msg.textContent = ""; };
+    const hidePast = () => { if (past) { past = false; show([]); } };
+    input.addEventListener("focus", showPast);
+    input.addEventListener("click", showPast);   // tapped again while it still has the cursor
+    // Another tap anywhere else puts them away (not on leaving the box: that comes before the tap on one of them).
+    document.addEventListener("pointerdown", (e) => { if (past && !el.contains(e.target)) hidePast(); }, true);
+    el.addEventListener("focusout", (e) => { if (past && e.relatedTarget && !el.contains(e.relatedTarget)) hidePast(); });
     const pick = (p) => {
-      logUse("pick", "Place");
+      logUse("pick", past ? "Recent place" : "Place");
+      past = false;
+      remember(p, p.hike ? { hike: p.hike } : null);
       input.value = ""; input.blur(); show([]);
       if (o.onPick) o.onPick(p); else go(p);
     };
-    ul.addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (b) pick(rows[+b.dataset.i]); });
+    ul.addEventListener("click", (e) => { if (e.target.closest("[data-forget]")) { forget(); showPast(); input.focus(); return; } const b = e.target.closest("button[data-i]"); if (b) pick(rows[+b.dataset.i]); });
     const typed = () => {
       const q = input.value.trim();
+      past = false;
+      if (!q) { show([]); showPast(); return; }
       const loc = q.length >= 2 && o.local ? (o.local(q) || []).slice(0, 5) : [];
       const all = [...loc, ...townHits(q, 5 - Math.min(loc.length, 3))].slice(0, 5);
       addNew(all, live(q, () => { if (input.value.trim() === q && sent !== q) typed(); }), 7);
@@ -423,5 +489,5 @@ ul.ps-hits:empty { display: none; }
   // towns(q, n, then): the Canadian towns and places named q while typing (Skiing's find box); then() runs once the
   // list has loaded, the first time.
   const townsNamed = (q, n, then) => { if (!towns) loadTowns(then); return townHits(q, n); };
-  window.tfPlaceSearch = { search, go, clearPin, sameName, box, parseGps, hitHtml, towns: townsNamed, live, addNew, slips, norm };
+  window.tfPlaceSearch = { search, go, clearPin, sameName, box, parseGps, hitHtml, towns: townsNamed, live, addNew, slips, norm, recent, remember, forget, pastHtml };
 })();

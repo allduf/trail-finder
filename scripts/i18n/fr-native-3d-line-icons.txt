@@ -1,0 +1,1 @@
+Phone apps: the 3D map's style and Layers buttons now use the app's own line icons. ||| Applis mobiles : les boutons de style de carte et Couches de la carte 3D utilisent maintenant les icônes au trait de l'appli.

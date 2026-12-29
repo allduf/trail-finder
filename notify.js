@@ -65,7 +65,9 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) stampVisit(); });
   // New = appeared after the last visit and after notifications were turned on.
   const cutoff = (p) => (visit && visit > p.since ? visit : p.since);
-  const ago = (iso) => { const d = Math.floor((Date.now() - Date.parse(iso)) / DAY); return d < 1 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
+  // By calendar day, as reports.js when(): a trail mapped yesterday morning read "today" until 24 hours had passed
+  // (MTB bug hunt pass 5, 2026-12-18, B10).
+  const ago = (iso) => { const a = new Date(iso), b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); const d = Math.max(0, Math.round((b - a) / DAY)); return d < 1 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
 
   const css = document.createElement("style");
   css.textContent = `
@@ -214,6 +216,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
   // Keys: a To ride trail's key, or "a:<riding area>" for an area of the picked regions.
   let alertState = (() => { try { return JSON.parse(localStorage.getItem("tf:loamAlerts") || "{}") || {}; } catch { return {}; } })();
   const putAlerts = () => { try { localStorage.setItem("tf:loamAlerts", JSON.stringify(alertState)); } catch {} };
+  let fromFile = false;
   let loamList = [], loamAt = 0, loamBusy = false, loamAgain = false;   // in prime loam now: To ride trails { key, name, type, ids, kind, c, v, why } and areas { key, name, area: true, trails, why }
   const rideList = () => (window.tfToRideList && loamOn() ? window.tfToRideList() : []).map((t) => ({ ...t, why: "On your To ride list" }));
   // The picked regions' zones. "All regions" means every zone's file, so only zones the page has already loaded.
@@ -225,7 +228,9 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
     const zs = regionZones();
     if (!zs.length || !window.tfZoneTrails) return [];
     const [areas, lists] = await Promise.all([ridingAreas(), Promise.all(zs.map((z) => window.tfZoneTrails(z.id, z.loaded).catch(() => [])))]);
-    return lists.flatMap((ts, i) => ts.map((t) => {
+    // No lift-only bike park trails in a region's alerts, as Where to ride today and Prime loam (pass 5, B3; rule 13):
+    // "Likely prime loam" counted trails only the lifts reach, in December.
+    return lists.flatMap((ts, i) => ts.filter((t) => !t.lift).map((t) => {
       let best = null, d = AREA_KM;
       areas.forEach((a) => { const k = kmTo(t.c, a.c); if (k < d) { d = k; best = a.name; } });
       return { ...t, area: best || (isCa(zs[i].id) ? `Other trails ${zoneName(zs[i].id).replace(/^Around/, "around")}` : `Other trails in ${zoneName(zs[i].id)}`) };
@@ -242,6 +247,9 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       if (!ride.length && !region.length) { loamList = []; loamAt = Date.now(); throw null; }
       const pts = ride.map((t) => t.c).concat(region.map((t) => t.c));
       const vals = await window.tfLoamAt(pts);
+      // No signal: a reading kept from an earlier visit (up to 3 days old) is no news.
+      const kept = window.tfLoamKept ? window.tfLoamKept(pts) : [];
+      kept.forEach((k, i) => { if (k) vals[i] = null; });
       // Loam forecast: the first coming day each spot turns prime (same readings, nothing more to download).
       const soon = window.tfLoamSoon ? await window.tfLoamSoon(pts).catch(() => pts.map(() => null)) : pts.map(() => null);
       // Snow on the ground (same readings): the soil under snow can read prime, but it isn't.
@@ -256,7 +264,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const mark = (key, prime) => { const was = alertState[key]; if (prime) { if (!was || !was.p) alertState[key] = { p: 1, r: 0 }; } else if (was) alertState[key] = { p: 0, r: 1 }; };
       ride.forEach((t, i) => {
         const v = vals[i];
-        if (v == null) { seen.add(t.key); return; }   // no soil data: leave its state alone
+        if (v == null) { seen.add(t.key); seen.add("s:" + t.key); return; }   // no soil data: leave its state alone
         seen.add(t.key);
         if (primeAt(i)) now.push({ ...t, v });
         mark(t.key, primeAt(i));
@@ -276,7 +284,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         else if (soon[ride.length + i] && !closed[ride.length + i]) a.soonTrails.push({ ...t, v: soon[ride.length + i].v, soon: soon[ride.length + i] });
       });
       areas.forEach((a) => {
-        if (!a.known) return;
+        if (!a.known) { seen.add("s:" + a.key); return; }
         // Nothing prime now but some trails will be: one "prime loam <day>" line for the area, earliest day first.
         const sk = "s:" + a.key, first = a.trails.length ? null : a.soonTrails.map((t) => t.soon).sort((x, y) => x.d.localeCompare(y.d))[0];
         seen.add(sk);
@@ -284,7 +292,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         if (first) {
           const ts = a.soonTrails.filter((t) => t.soon.d === first.d).sort((x, y) => x.name.localeCompare(y.name)), vs = ts.map((t) => t.v);
           now.push({ key: sk, name: a.name, area: true, soon: first, trails: ts,
-            why: `Prime loam ${first.day} · ${ts.length} trail${ts.length > 1 ? "s" : ""} · Loam ${Math.min(...vs) === Math.max(...vs) ? vs[0] : `${Math.min(...vs)} to ${Math.max(...vs)}`}` });
+            why: `Likely prime loam ${first.day} · ${ts.length} trail${ts.length > 1 ? "s" : ""} · Loam ${Math.min(...vs) === Math.max(...vs) ? vs[0] : `${Math.min(...vs)} to ${Math.max(...vs)}`}` });
         }
         mark(a.key, a.trails.length > 0);
         if (!a.trails.length) return;
@@ -300,6 +308,9 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const rank = (t) => alertState[t.key].r * 4 + (t.soon ? 2 : 0) + (t.area ? 1 : 0);
       loamList = now.sort((a, b) => rank(a) - rank(b) || (b.trails || []).length - (a.trails || []).length || a.name.localeCompare(b.name));
       loamAt = Date.now();
+      // A first look from the ready-made file (up to 26 h old) is checked once more: the second read waits for the live
+      // values. The list stayed on the file's values for half an hour (pass 5, B4).
+      if (!fromFile && window.tfLoamAsOf && window.tfLoamAsOf(pts).some(Boolean)) fromFile = loamAgain = true; else fromFile = false;
     } catch {}
     loamBusy = false;
     paint();
@@ -337,11 +348,15 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const areas = window.tfSki && window.tfSki.avyAreas ? await window.tfSki.avyAreas().catch(() => null) : null;
       const d = areas ? { areas } : await fetch("data/avalanche.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null));
       if (!d || !d.areas) throw null;
-      const today = new Date().toLocaleDateString("en-CA"), now = [], seen = new Set();
+      const now = [], seen = new Set();
+      const dayOf = (f) => (TT.today ? TT.today(f) : new Date().toLocaleDateString("en-CA"));   // today where the area is
       const live = (f) => f && f.days && !(f.validUntil && new Date(f.validUntil) < new Date());
       const justEnded = (f) => !!(f && f.validUntil && Date.now() - Date.parse(f.validUntil) < 48 * 3600e3);   // ran out under 2 days ago
-      const soon = (f) => f.days.filter((x) => x.date >= today).slice(0, 2);   // today and tomorrow
-      const dayWord = (x) => (x.date === today ? "today" : x.label || x.date);
+      const soon = (f) => { const d = dayOf(f); return f.days.filter((x) => x.date >= d).slice(0, 2); };   // today and tomorrow
+      const dayWord = (x, f) => (x.date === dayOf(f) ? "today" : x.label || x.date);
+      // Nothing to compare yet: the bulletin ran out and the next isn't read, or (Japan, one a day) it is yesterday's
+      // until the morning's comes. Its state is kept, so the same level doesn't ring "up" again (audit 2026-12-25).
+      const waiting = (f) => justEnded(f) && (!live(f) || (/^jan-/.test(f.id || "") && !soon(f).length));
       const mark = (key, lv) => { seen.add(key); const was = avyState[key]; if (!was || lv > was.lv) avyState[key] = { lv, r: 0 }; else was.lv = lv; };
       const zones = pickedZones(prefs());
       for (const a of d.areas) {
@@ -349,7 +364,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         if (!zones.some((z) => z.box[0] <= b[2] && z.box[2] >= b[0] && z.box[1] <= b[3] && z.box[3] >= b[1])) continue;
         // A bulletin just past its end, the next not read yet: its alert state is kept, so the same level doesn't ring
         // "up" again when the new one comes (2026-12-11 audit).
-        if (!live(f)) { if (avyState["v:" + a.id] && justEnded(f)) seen.add("v:" + a.id); continue; }
+        if (!live(f) || waiting(f)) { if (avyState["v:" + a.id] && waiting(f)) seen.add("v:" + a.id); continue; }
         let best = null;
         for (const x of soon(f)) { const r = Math.max(x.alp || 0, x.tln || 0, x.btl || 0); if (!best || r > best.r) best = { r, x }; }
         const key = "v:" + a.id;
@@ -358,11 +373,11 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         // The bands with that rating, named ("Alpine and treeline, in your regions"): Avalanche Canada rates each band
         // on its own, and the others can be lower or have none.
         const at = BANDS.filter(([k]) => best.x[k] === best.r).map(([, n]) => n), where = at.length === 3 ? "all bands" : at.join(" and ");
-        now.push({ key, name: f.title || a.name, lv: best.r, color: DANGER_C[best.r], label: `${DANGER[best.r]} ${dayWord(best.x)}`, why: where ? `${where[0].toUpperCase()}${where.slice(1)}, in your regions` : "In your regions", c: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] });
+        now.push({ key, name: f.title || a.name, lv: best.r, color: DANGER_C[best.r], label: `${DANGER[best.r]} ${dayWord(best.x, f)}`, why: where ? `${where[0].toUpperCase()}${where.slice(1)}, in your regions` : "In your regions", c: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] });
       }
       for (const t of skiWatch()) {
         const a = t.c && TT.areaAt(d.areas, t.c[0], t.c[1]), f = a && a.forecast, key = "t:" + t.k;
-        if (!live(f)) { if (avyState[key] && justEnded(f)) seen.add(key); continue; }
+        if (!live(f) || waiting(f)) { if (avyState[key] && waiting(f)) seen.add(key); continue; }
         let best = null;
         // A band of the tour with no rating that day (Early season, No rating) can't lower its light, so the rated bands'
         // light still rings (alex 2026-11-27). The tour's card shows no light then: the alert shows the rating instead,
@@ -374,8 +389,8 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         const none = gaps.map((b) => `${bandN(b)}: ${TT.noWord ? TT.noWord(best.x, b) : "No rating"}`).join(", ").replace(/^./, (c) => c.toUpperCase());
         // With a band unrated, the tour's own rating (dg0), never another band's.
         const own = best.dg0 || dg;
-        now.push(gaps.length ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[own.r], label: `${DANGER[own.r]} ${inBand(own.band)} ${dayWord(best.x)}`, why: `Tour you watch · ${none}${dg.lifted ? ` · Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)}` : ""}`, c: t.c }
-          : { key, name: t.n, k: t.k, lv: best.l, color: L.color, label: `${L.label} ${dayWord(best.x)}`, why: `Tour you watch · ${dg.lifted ? `Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)} (this tour: ${DANGER[best.dg0.r]} ${inBand(best.dg0.band)})` : `${DANGER[dg.r]} ${inBand(dg.band)}`}`, c: t.c });
+        now.push(gaps.length ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[own.r], label: `${DANGER[own.r]} ${inBand(own.band)} ${dayWord(best.x, f)}`, why: `Tour you watch · ${none}${dg.lifted ? ` · Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)}` : ""}`, c: t.c }
+          : { key, name: t.n, k: t.k, lv: best.l, color: L.color, label: `${L.label} ${dayWord(best.x, f)}`, why: `Tour you watch · ${dg.lifted ? `Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)} (this tour: ${DANGER[best.dg0.r]} ${inBand(best.dg0.band)})` : `${DANGER[dg.r]} ${inBand(dg.band)}`}`, c: t.c });
       }
       Object.keys(avyState).forEach((k) => { if (!seen.has(k)) delete avyState[k]; });
       putAvy();
@@ -761,7 +776,10 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
   // give Apple's device token instead, saved as a subscription whose endpoint is Apple's push address ({ apns }),
   // and the job sends those through Apple (APNs) with the same messages. The Android app does the same with a Firebase
   // token ({ fcm }), sent through Firebase Cloud Messaging.
-  const PUSH_TIMES = "about 7 am, 10 am, 1 pm, 4 pm and 7 pm";
+  // True all year: the job runs every 3 hours from 14:07 to 02:07 UTC (loam-push.yml), 6 am to 6 pm Pacific in winter
+  // and 7 am to 7 pm in summer. "about 7 am, 10 am…" was an hour late in winter and named no time zone (pass 5, B11).
+  const inLang = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
+  const PUSH_TIMES = "about every 3 hours through the day (Pacific time)";
   const CAP = window.Capacitor;
   const NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform() && (CAP.PluginHeaders || []).some((h) => h.name === "PushNotifications"));
   const NP = NATIVE ? (CAP.registerPlugin ? CAP.registerPlugin("PushNotifications") : (CAP.Plugins || {}).PushNotifications) : null;
@@ -812,6 +830,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       ride: rideList().filter((t) => t.c).map((t) => ({ k: t.key, n: t.name, c: [r5(t.c[0]), r5(t.c[1])] })),
       avy: avyOn(), tours: avyOn() ? skiWatch().map((t) => ({ k: t.k, n: t.n, c: t.c, lo: t.lo, hi: t.hi, cls: t.cls })) : [],
       fish: fishOn() ? { c: fishPref().c, since: fishPref().since } : null,
+      ...(window.tfLang && window.tfLang.lang === "fr" ? { l: "fr" } : {}),   // the app's language: its alerts come in French (scripts/push-words.mjs)
       ...(window.tfFriend ? { f: 1 } : {}) };   // alex or a friend (friends.js): new-trail alerts include unofficial trails
   };
   const swReady = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error("no service worker")), 8000))]);
@@ -893,9 +912,13 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
     if (perm() === "denied") return pushMsg("Notifications are blocked for Trail Finder. Allow them in your phone's settings, then turn this on.");
     const at = lastSave().at, ago = at && Math.round((Date.now() - at) / 60000);
     const sent = !at ? "" : ago < 2 ? " Sent to Trail Finder just now." : ago < 120 ? ` Sent to Trail Finder ${ago} min ago.`
-      : ` Last sent to Trail Finder ${new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`;
-    pushMsg(!on.checked ? "" : pushErr ? `On for this phone, but your latest changes didn't reach Trail Finder (${pushErr}). Tap Save to try again.`
-      : `On for this phone. ${watchingText()}${sent} Checked at ${PUSH_TIMES}.`);
+      : ` Last sent to Trail Finder ${new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/\.$/, "")}.`;   // "4:05 p.m.." (pass 5, B14)
+    // The reason in plain words, never the server's own ("HTTP 500", pass 5, B14).
+    const why = /^(notifications not allowed|the phone dropped)/.test(pushErr) ? pushErr : "no signal or the server is busy";
+    pushMsg(!on.checked ? "" : pushErr ? `On for this phone, but your latest changes didn't reach Trail Finder (${why}). Tap Save to try again.`
+      : `On for this phone. ${watchingText()}${sent}`);
+    // its own piece of text, so its French doesn't depend on the sentence before it
+    if (on.checked && !pushErr) { const t = document.createElement("span"); t.textContent = ` Checked ${PUSH_TIMES}.`; q("ntPushMsg").append(t); }
     if (!NATIVE) getKey().catch(() => {});
   }
   // Turn phone notifications on for this device: asks the phone (from a tap: iPhone requires it), then saves its push
@@ -922,7 +945,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       if (!pushId()) lsSet("tf:pushId", crypto.randomUUID());
       lsSet("tf:pushSaved", null);
       await pushSave(sub);
-      reg.showNotification("Phone notifications are on", { body: `Trail Finder checks at ${PUSH_TIMES}.`, icon: "icons/icon-192.png", tag: "tf-on" }).catch(() => {});
+      reg.showNotification(inLang("Phone notifications are on"), { body: inLang(`Trail Finder checks ${PUSH_TIMES}.`), icon: "icons/icon-192.png", tag: "tf-on" }).catch(() => {});
     }
   }
   const pushFail = (err) => (err.message === "blocked" ? "Notifications are blocked for Trail Finder. Allow them in your phone's settings, then try again."

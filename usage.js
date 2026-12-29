@@ -7,6 +7,7 @@
 // random device code from visitors.js (tf:device): no name, email, location, photo or other typed text is sent.
 // Read on usage.html by accounts listed in tf_admins. See supabase/usage.sql.
 (() => {
+  if (window.tfFramed) return;   // a page over the map (page-over.js): the map page logs for it (tfUseWatch below)
   const C = window.Capacitor, acct = window.tfAccount;
   if (!acct || !acct.enabled) { window.tfUse = () => {}; window.tfUseQ = []; return; }
   // Tests send nothing (as visitors.js): test browsers on the live site (Playwright: navigator.webdriver), and the
@@ -102,7 +103,8 @@
   const seen = () => lsSet("tf:useSeen", String(Date.now()));
   seen();
 
-  const page = (location.pathname.split("/").pop() || "index.html").replace(/\.html$/, "") || "index";
+  const pageOf = (path) => (path.split("/").pop() || "index.html").replace(/\.html$/, "") || "index";
+  let page = pageOf(location.pathname);
   // The iOS in the user agent is frozen (it reads 18.7 on iOS 26), so builds with the Device plugin send the real
   // version and the model code (e.g. "iOS 26.5 · iPhone17,1"): alex matches them to the TestFlight tester list.
   // The Android app sends "Android 15 · Pixel 8"; the website "Web · Safari on iPhone" (browser and system only).
@@ -182,7 +184,29 @@
     if (!t0) return;   // a device that used the app before this was measured
     add("view", `First answer: ${String(w).slice(0, 80)}${first && first.s === session ? "" : " (later visit)"}`, Math.round((Date.now() - t0) / 1000));
   };
+  // A load time that ran while the app was off the screen says nothing: phones hold pages back there (alex's iPhone,
+  // 2026-12-21: "Slow map: 18.5 s" in MTB, with the app put away 1 s after opening and back 13 s later). The page's own
+  // times (FROM_0) count from the start of loading, the others back from now.
+  const FROM_0 = new Set(["page", "html", "sw", "first", "dcl", "map"]);
+  const away = document.visibilityState === "hidden" ? [[0, Infinity]] : [];   // [hidden at, back at]
+  document.addEventListener("visibilitychange", () => {
+    const now = performance.now(), last = away[away.length - 1];
+    if (document.visibilityState === "hidden") { if (!last || last[1] !== Infinity) away.push([now, Infinity]); if (away.length > 20) away.splice(1, 1); }
+    else if (last && last[1] === Infinity) last[1] = now;
+  });
+  const wasAway = (w, ms) => {
+    const to = FROM_0.has(w) ? ms : performance.now(), from = to - ms;
+    return away.some(([a, b]) => a < to && b > from);
+  };
+  // The page's own flat map finishing out of sight, under the phone's own map (native-map.js), is nobody's wait: that map's
+  // own times are sent ("native"). alex's iPhone 2026-12-25: "Slow map: 48.7 s", with the phone's map shown since 4.8 s.
+  // (It stops drawing there, so it can finish only once the phone's map closes: any time that ran past tfUnderAt is out.)
+  const hiddenMap = (w, ms) => w === "map" && window.tfUnderAt > 0 && window.tfUnderAt < ms;
   const add = (k, w, ms) => {
+    if (k === "speed" && hiddenMap(w, ms)) return;
+    // ("sign-in check: ..." says how the person check ended (account.js): kept, only not reported as slow.)
+    const gone = k === "speed" && w !== "ride battery" && wasAway(w, ms);
+    if (gone && !/^sign-in check:/.test(w)) return;
     if (off) {
       if (!first || first.s !== session || first.e.length >= 300) return;
       if (k === "crash" || k === "error" || k === "speed") return;
@@ -194,7 +218,7 @@
     if (oldViewer && (k === "error" || k === "crash")) return;
     if (k === "crash") ms = PREV_VER; else if (k === "error") ms = ms === PREV_VER ? ms : VER;
     // A load time over the 2-second rule also goes to Sentry, with where in the app it happened.
-    else if (k === "speed" && ms > 2000 && w !== "ride battery") window.tfSentry ? window.tfSentry.slow(w, ms) : (window.tfSlowQ = window.tfSlowQ || []).push([w, ms]);
+    else if (k === "speed" && ms > 2000 && w !== "ride battery" && !gone) window.tfSentry ? window.tfSentry.slow(w, ms) : (window.tfSlowQ = window.tfSlowQ || []).push([w, ms]);
     // The phone's crash records can hold the system's own message: cleaned fully, like every other event.
     queue.push({ s: session, t: new Date().toISOString(), p: page, k, w: w == null ? null : scrub(w, k !== "error" || /^Crash details/.test(w)).slice(0, 120), ms });
     if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE);
@@ -235,15 +259,19 @@
   (window.tfUseQ || []).forEach((a) => window.tfUse(...a));
   window.tfUseQ = [];
 
-  let sending = false;
-  function flush(leaving) {
+  // Batch on its way that gets there even if the page goes (keepalive): 0 when none.
+  let sending = false, onWay = 0;
+  function flush() {
     if (off || sending || !queue.length || !navigator.onLine) return;
     const batch = queue.slice(0, 200);
+    const body = JSON.stringify({ device, os, screen: screenSize, events: batch });
+    const keep = body.length < 60000;   // browsers refuse a bigger one with keepalive
     sending = true;
+    onWay = keep ? batch.length : 0;
     fetch(`${acct.url}/rest/v1/rpc/tf_use`, {
-      method: "POST", keepalive: !!leaving,
+      method: "POST", keepalive: keep,
       headers: { "Content-Type": "application/json", apikey: acct.key, Authorization: `Bearer ${acct.key}` },
-      body: JSON.stringify({ device, os, screen: screenSize, events: batch }),
+      body,
     }).then(async (res) => {
       // How the last send went (tf:useLast), shown on usage.html opened in this same browser, so a phone or browser
       // whose usage never arrives can be told apart from one that sent nothing (alex 2026-11-17).
@@ -255,8 +283,12 @@
       } else lsSet("tf:useLast", JSON.stringify({ t: Date.now(), ok: true, n: batch.length }));
       queue = queue.slice(batch.length);
       lsSet(QKEY, JSON.stringify(queue));
-    }).catch((e) => { lsSet("tf:useLast", JSON.stringify({ t: Date.now(), ok: false, why: String((e && e.message) || e).slice(0, 300), n: batch.length })); }).finally(() => { sending = false; });
+    }).catch((e) => { lsSet("tf:useLast", JSON.stringify({ t: Date.now(), ok: false, why: String((e && e.message) || e).slice(0, 300), n: batch.length })); }).finally(() => { sending = false; onWay = 0; });
   }
+  // The page is going: what is on its way is not kept for the next page, which sent it again (alex's test 2026-12-27:
+  // the same 5 events two and three times). A page that comes back from the browser's memory still has its own copy.
+  // A batch with a crash or an error is kept anyway: twice is better than lost if the signal drops now.
+  const leave = () => { if (onWay && !queue.slice(0, onWay).some((e) => e.k === "crash" || e.k === "error")) lsSet(QKEY, JSON.stringify(queue.slice(onWay))); };
   setInterval(flush, 30e3);
 
   // What a tap was on: the element's id, a data-* choice (sport, hub, layer...), or a short button label.
@@ -277,6 +309,8 @@
   };
   function tapName(el) {
     if (el.classList && el.classList.contains("acct-btn")) { const h = el.closest("[id]"); return `Account${h ? ` (in #${h.id})` : ""}`; }
+    // A pin on the flat or 3D map: never its name (a hut, a tour, a saved spot), only that a pin was tapped.
+    if (el.classList && (el.classList.contains("maplibregl-marker") || el.classList.contains("leaflet-marker-icon"))) { const h = el.parentElement && el.parentElement.closest("[id]"); return `Map marker${h ? ` (in #${h.id})` : ""}`; }
     if (el.id) return `#${el.id}`;
     for (const d of DATA) if (el.dataset && el.dataset[d] != null) return `${d}=${String(el.dataset[d]).slice(0, 40)}`;
     if (el.closest(LISTS)) {
@@ -290,27 +324,37 @@
     if (!text) return null;
     return `${text.slice(0, 40)}${where}`;
   }
-  document.addEventListener("click", (e) => {
+  const onTap = (e) => {
     const el = e.target.closest && e.target.closest("button, a, [role=button], [role=tab], summary, input[type=checkbox], input[type=radio], label");
     if (!el) return;
     const name = tapName(el);
     if (name) add("tap", name);
-  }, true);
+  };
+  document.addEventListener("click", onTap, true);
 
   const sport = document.getElementById("sport");
   if (sport) sport.addEventListener("change", () => add("sport", sport.value));
 
   // A route that still doubles back somewhere (noback.js): in the error list, to be fixed.
   addEventListener("tf:route-back", (e) => add("error", (e.detail && e.detail.msg) || "Route doubles back"));
-  addEventListener("error", (e) => add("error", `${e.message || "error"} @${(e.filename || "").split("/").pop()}:${e.lineno || 0}`));
+  const onError = (e) => add("error", `${e.message || "error"} @${(e.filename || "").split("/").pop()}:${e.lineno || 0}`);
+  addEventListener("error", onError);
   // A cancelled download (AbortError, "Fetch is aborted") is the app stopping work it no longer needs, not a fault.
-  addEventListener("unhandledrejection", (e) => {
+  const onReject = (e) => {
     if (e.reason && e.reason.name === "AbortError") return;
     // Where it came from (the first file and line in the stack): "promise: HTTP 404" alone couldn't be traced (2026-11-10).
     const m = String((e.reason && e.reason.stack) || "").match(/[a-z]+:\/\/[^\s()]*?\/([\w.-]*)(?:[?#][^\s()]*?)?:(\d+):\d+/);
     const at = m ? `${m[1] || "index"}:${m[2]}` : "";
     add("error", `promise: ${(e.reason && (e.reason.message || e.reason)) || "rejected"}${at ? ` @${at}` : ""}`);
-  });
+  };
+  addEventListener("unhandledrejection", onReject);
+  // A page over the map (page-over.js): its taps and errors, under its own page name.
+  window.tfUseWatch = (w) => {
+    const name = pageOf(w.location.pathname), as = (f) => (e) => { const was = page; page = name; try { f(e); } finally { page = was; } };
+    w.document.addEventListener("click", as(onTap), true);
+    w.addEventListener("error", as(onError));
+    w.addEventListener("unhandledrejection", as(onReject));
+  };
 
   // Crash restarts: "tf:useAlive" is renewed every few seconds while the app is on screen and cleared when it is hidden
   // or left normally (also going to ride.html). If the page opens on screen less than a minute after it, the app died
@@ -329,7 +373,12 @@
   // reopens: the line then says how long after. Given once by the app, so a later page reload doesn't repeat it.
   {
     const t = Number(lsGet(ALIVE) || 0);
-    const quick = t && Date.now() - t < 60e3 && document.visibilityState === "visible";
+    // Coming from another page of the app, or back to one, is not a restart, even when the page left had no time to say
+    // so (alex's test 2026-12-27: ‹ Map and My tours tapped before their page had finished loading, two false crashes).
+    // A page the phone restarts is a "reload", and an app opened again comes from no page.
+    const nav = performance.getEntriesByType("navigation")[0] || {}, from = document.referrer || "";
+    const moved = nav.type === "back_forward" || (nav.type === "navigate" && !!from && from.startsWith(location.origin + "/"));
+    const quick = !moved && t && Date.now() - t < 60e3 && document.visibilityState === "visible";
     const c = lsGet(CTX), line = c ? `app · ${c}` : "app";
     let tm = null;
     // The app's own bridge gives Capacitor.Plugins only (no registerPlugin: that comes with Capacitor's npm package, which
@@ -377,6 +426,23 @@
       });
     }
   }
+  // How much memory the phone still gives the app, while it's on screen, in alex's own usage log only (tf-admin): a line at
+  // the first look and whenever it has moved by 200 MB, at most one every 15 s. alex 2026-12-22 ("make sure no phone run out of memories"): his
+  // iPhone had 0.4-0.8 GB left in Skiing 3D where the test iPhone has 2.5 GB, and nothing said when the rest went.
+  let roomSaid = 0, roomAt = 0, roomAsking = false;
+  const room = () => {
+    let tm = null;
+    try { const C = window.Capacitor; tm = localStorage.getItem("tf-admin") === "1" && C && C.isNativePlatform && C.isNativePlatform() ? (C.Plugins || {}).TrailMap : null; } catch {}
+    if (!tm || typeof tm.health !== "function" || off || roomAsking || document.visibilityState !== "visible") return;
+    roomAsking = true;
+    Promise.resolve().then(() => tm.health({})).then((h) => {
+      roomAsking = false;
+      const mb = h && h.freeNow;
+      if (!(mb > 0) || (roomSaid && (Math.abs(mb - roomSaid) < 200 || Date.now() - roomAt < 15e3))) return;
+      roomSaid = mb; roomAt = Date.now();
+      add("view", `Memory left ${Math.round(mb)} MB · ${where()}`);
+    }, () => { roomAsking = false; });
+  };
   // The flat map within 15 s of leaving 3D says so, and the place is saved at once when 3D goes on or off: it was
   // saved every 5 s only, so a crash just after leaving 3D read "Not in 3D · 3D map" (alex 2026-11-16).
   const where = () => {
@@ -389,6 +455,7 @@
   const alive = (v) => { try { if (v) { localStorage.setItem(ALIVE, String(Date.now())); localStorage.setItem(CTX, where()); } else localStorage.removeItem(ALIVE); } catch {} };
   addEventListener("tf:3d", () => { if (document.visibilityState === "visible") alive(true); });
   setInterval(() => { if (document.visibilityState === "visible") alive(true); }, 5000);
+  setInterval(room, 5000);
   // A new sport or tab is kept at once, not at the next 5 s: alex's crash 2026-12-06 came 2 s after picking Skiing and
   // tapping its Ski tab, and the alert read "MTB · Trails tab". Watched where it shows (the page's sport class, the tab
   // bar's current tab), whatever changed it (a pick, a resort opened from search, a link), once the page is done (next turn).
@@ -466,13 +533,17 @@
   // A visit's length counts only time on screen.
   let shownAt = Date.now();
   const opened = () => { shownAt = Date.now(); add("open", sport ? sport.value : null); flush(); };
+  // A page that goes away says pagehide first, then hidden: its end is counted once.
+  let left = false;
+  addEventListener("pageshow", () => { left = false; });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") { typing.forEach((_, b) => sendSearch(b)); alive(false); add("end", null, Date.now() - shownAt); flush(true); }
+    if (left && document.visibilityState === "hidden") return;
+    if (document.visibilityState === "hidden") { typing.forEach((_, b) => sendSearch(b)); alive(false); add("end", null, Date.now() - shownAt); flush(); }
     else {
       if (Date.now() - Number(lsGet("tf:useSeen") || 0) > SESSION_GAP) { session = rid().slice(0, 12); lsSet("tf:useSession", session); }
       alive(true); opened();
     }
   });
-  addEventListener("pagehide", () => { typing.forEach((_, b) => sendSearch(b)); alive(false); if (document.visibilityState !== "hidden") { add("end", null, Date.now() - shownAt); flush(true); } });
+  addEventListener("pagehide", () => { typing.forEach((_, b) => sendSearch(b)); alive(false); if (document.visibilityState !== "hidden") { add("end", null, Date.now() - shownAt); flush(); } leave(); left = true; });
   if (document.readyState === "complete") opened(); else addEventListener("load", opened);
 })();

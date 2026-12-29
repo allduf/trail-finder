@@ -15,6 +15,10 @@
 //  - Turned sideways: the app stays upright (alex 2026-11-27).
 //  - First open with no connection: the app's own "No connection" page, then the app opens by itself once the
 //    connection is back.
+//  - Saved map, no signal (alex 2026-12-28, "how we can make test more accurate?"; before it, alex's own finds at Niseko
+//    in airplane mode, 2026-12-18 and 12-23): Whistler and Niseko saved in Offline maps, 3D too, the app closed, the
+//    signal gone, the app opened again; both places draw, seen from above, past the saved edge and in 3D.
+//    ONLY=saved runs just this one.
 // Fails on a crash, a black 3D map, a page error, sideways scrolling or a check below. Screenshots in out/conditions-<platform>.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -40,9 +44,13 @@ const LIVE = "https://trailfinderapp.ca/";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png",
   ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".pbf": "application/x-protobuf", ".txt": "text/plain" };
+let realSw = false;  // the page's own offline helper (sw.js) instead of none: Saved map, no signal
+let cut = false;     // no signal for the page too: nothing of the site answers, only this test's own line (/__...)
 let noLoc = false;   // the iPhone page's stand-in location answers "denied" (Location off)
 const BRIDGE = `(() => {
   if (window.__tc) return; window.__tc = 1;
+  // The iPhone simulator has no airplane mode: the Mac's connection is cut, and the page is told what a phone would say.
+  if (__CUT__ && /iPhone|iPad/.test(navigator.userAgent)) Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true });
   const pid = Math.random().toString(36).slice(2), f = window.fetch.bind(window);
   const post = (p, b) => f(p, { method: "POST", body: JSON.stringify(b), keepalive: true }).catch(() => {});
   addEventListener("error", (e) => { if (e.message) post("/__log", { msg: String(e.message).slice(0, 200) + " @" + String(e.filename || "").split("/").pop().split("?")[0] + ":" + e.lineno }); });
@@ -90,7 +98,7 @@ createServer(async (req, res) => {
   // "Down": the runner's site doesn't answer at all (a phone with no connection opening the app for the first time).
   if (down) { req.socket.destroy(); return; }
   const u = new URL(req.url, "http://x");
-  if (u.pathname === "/__tc.js") { res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(BRIDGE.replace("__NOLOC__", String(noLoc))); return; }
+  if (u.pathname === "/__tc.js") { res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(BRIDGE.replace("__NOLOC__", String(noLoc)).replace("__CUT__", String(cut))); return; }
   if (u.pathname === "/__cmd") {
     const pid = u.searchParams.get("pid");
     if (pid !== current) { current = pid; for (const [, w] of inflight) w.done({ error: "page reloaded" }); inflight.clear(); }
@@ -101,6 +109,8 @@ createServer(async (req, res) => {
   }
   if (u.pathname === "/__res") { const b = await body(req); const w = inflight.get(b.id); if (w) { inflight.delete(b.id); w.done(b); } res.writeHead(204).end(); return; }
   if (u.pathname === "/__log") { const b = await body(req); if (b.msg && !NETWORK.test(b.msg)) pageErrors.push(b.msg); res.writeHead(204).end(); return; }
+  // (The iPhone's test build has no offline helper, which needs the real site's address: its page still comes from here.)
+  if (cut && !ios) { req.socket.destroy(); return; }
   let path, file;
   try { path = decodeURIComponent(u.pathname).replace(/^\/+/, "") || "index.html"; file = normalize(join(root, path)); } catch { res.writeHead(400).end(); return; }
   if (/^data\//.test(path)) {
@@ -113,7 +123,9 @@ createServer(async (req, res) => {
     if (!file.startsWith(root) || /^(\.git|\.github|scripts|supabase|ios-app|android-app|out|node_modules)(\/|$)/.test(rel)) throw new Error("not served");
     let data = await readFile(file);
     if (extname(file) === ".html") data = Buffer.from(String(data).replace(/<head([^>]*)>/i, `<head$1><script src="/__tc.js"></script>`));
-    if (path === "sw.js") data = Buffer.from("self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', (e) => e.waitUntil(self.registration.unregister()));");
+    // (this test's own line never goes through the helper)
+    if (path === "sw.js" && realSw) data = Buffer.concat([Buffer.from('self.addEventListener("fetch", (e) => { if (new URL(e.request.url).pathname.startsWith("/__")) e.stopImmediatePropagation(); });\n'), data]);
+    else if (path === "sw.js") data = Buffer.from("self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', (e) => e.waitUntil(self.registration.unregister()));");
     res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-store" }).end(data);
   } catch {
     try { const r = await fetch(LIVE + path + (u.search || "")); const b = Buffer.from(await r.arrayBuffer()); res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(b); }
@@ -154,7 +166,45 @@ const phone = {
     try { writeFileSync(join(OUT, `crash-${++phone._n}.txt`), fresh); } catch {}
     const who = [...new Set(fresh.split("\n").filter((l) => /FATAL|Process: |WATCHDOG|system_server|>>> /.test(l)).map((l) => l.replace(/^.*?(?:AndroidRuntime|DEBUG|libc|Watchdog)\s*:\s*/, "").trim()))].slice(0, 12);
     if (who.length) console.log("    crash lines: " + who.join(" | ").slice(0, 900));
+    // Not this app's: the simulator's own Android restarting, told by Google's own process (2026-12-29, busy machine), and
+    // Android's test tool (uiautomator, stuck() above) stopping (PR 1534, 2026-12-28). Each crash is read by itself: any
+    // other one still counts. Said in the log; whether the app is still open is checked after.
+    const each = fresh.split(/(?=^.*(?:FATAL EXCEPTION|\*\*\* \*\*\* \*\*\*))/m).filter((c) => /FATAL EXCEPTION|\*\*\* \*\*\* \*\*\*/.test(c));
+    const notOurs = (c) => !c.includes(APP) && (/FATAL EXCEPTION: UiAutomation/.test(c) || (/Process: com\.google\.android\.gms\b/.test(c) && /DeadSystemException/.test(c)));
+    if (each.length && each.every(notOurs)) { console.log("::warning::Tough conditions: something else on the simulator stopped, not the app"); return ""; }
     return "APP CRASHED: " + ((fresh.match(/(?:Exception|Error|signal)[^\n]*/) || [fresh.slice(-160)])[0]).slice(0, 200);
+  },
+  // "Trail Finder isn't responding" (Android, after 5 s): it covered the app and took every tap, so 8 steps in a row failed
+  // on it (2026-12-27; the app was waiting for the simulator's own drawing). Answered "Wait", as a person would, and said
+  // in the log: closing 3D waits for the frame being drawn, which
+  // takes this simulator up to 5 s and a phone a few milliseconds. An app that doesn't come back after it is a failure.
+  async stuck() {
+    if (ios) return "";
+    await phone.boxAway();
+    // (counted in the whole run's log, android.sh: the phone's own forgets its first minutes)
+    let n = 0; try { n = readFileSync(join(OUT, "logcat.txt"), "utf8").split(`ANR in ${APP}`).length - 1; } catch {}
+    if (n <= phone._stuck) return "";
+    phone._stuck = n;
+    tryp("adb shell uiautomator dump /sdcard/tc.xml", 40000);
+    const b = tryp("adb shell cat /sdcard/tc.xml").match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/) || tryp("adb shell cat /sdcard/tc.xml").match(/aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (b) { tryp(`adb shell input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); await sleep(2000); }
+    console.log(`::warning::Tough conditions: the app didn't answer the phone for 5 s, ${n} so far${b ? "; Wait tapped" : ""}`);
+    // The app's own main thread (TrailMap.layer runs there): it answers again, or it is stuck.
+    return (await jsq(`Promise.race([window.Capacitor.Plugins.TrailMap.layer({ key: "tf-none", data: "" }).then(() => true, () => true), new Promise((r) => setTimeout(() => r(false), 30000))])`, false, 40000)) ? "" : "the app stopped answering and didn't come back in 30 s";
+  },
+  // The simulator's own box ("Process system isn't responding", Google's apps): answered "Wait" too. On 2026-12-29 the
+  // whole simulator stood still for 3 minutes, and its box took every tap after that, so "Niseko: 3D" failed. The app's own
+  // box is stuck()'s, which counts it and checks that the app comes back.
+  async boxAway() {
+    for (let i = 0; !ios && i < 3; i++) {
+      const of = (tryp(`adb shell "dumpsys window | grep mCurrentFocus"`, 15000).match(/Not Responding: ([\w.]+)/) || [])[1];
+      if (!of || of === APP) return;
+      tryp("adb shell uiautomator dump /sdcard/tc.xml", 40000);
+      const b = tryp("adb shell cat /sdcard/tc.xml").match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+      if (b) tryp(`adb shell input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`);
+      console.log(`::warning::Tough conditions: the simulator's own box over the app (${of} isn't responding)${b ? "; Wait tapped" : ""}`);
+      await sleep(2000);
+    }
   },
   // The phone's own settings.
   dark(on) { ios ? tryp(`xcrun simctl ui booted appearance ${on ? "dark" : "light"}`) : tryp(`adb shell cmd uimode night ${on ? "yes" : "no"}`); },
@@ -162,11 +212,14 @@ const phone = {
   home() { ios ? tryp("xcrun simctl launch booted com.apple.Preferences") : tryp("adb shell input keyevent KEYCODE_HOME"); },
   memory() { ios ? tryp("xcrun simctl spawn booted notifyutil -p UISimulatedMemoryWarningNotification") : tryp(`adb shell am send-trim-memory ${APP} RUNNING_CRITICAL`); },
 };
-phone._c = tryp("adb logcat -d -b crash").trim(); phone._n = 0;
+phone._c = tryp("adb logcat -d -b crash").trim(); phone._n = 0; phone._stuck = 0;
 
 // The share of a screenshot that is (nearly) black, in the middle of the screen where the map is: a 3D map that drew
 // nothing is black there (alex's iPhone 2026-11-26). Reads the PNG itself (8-bit RGB or RGBA, as the simulators save).
-function blackShare(file) {
+const blackShare = (file) => (middle(file) || {}).black ?? null;
+// The same part in 8 x 8 squares: the share of them that is black, and the share that is one even colour (nothing drawn
+// there). By squares, so a dashed line, a name or a pin over an empty map doesn't count as a map.
+function middle(file) {
   try {
     const b = readFileSync(file);
     let w = 0, h = 0, type = 0, depth = 0; const idat = [];
@@ -186,9 +239,10 @@ function blackShare(file) {
         row[x] = (src[x] + [0, a, u, (a + u) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? u : c][f]) & 255;
       }
     }
-    let dark = 0, n = 0;
-    for (let y = Math.floor(h * 0.25); y < h * 0.6; y += 4) for (let x = Math.floor(w * 0.1); x < w * 0.9; x += 4) { const i = y * stride + x * bpp; n++; if (px[i] + px[i + 1] + px[i + 2] < 45) dark++; }
-    return n ? dark / n : null;
+    let dark = 0, n = 0; const cells = Array.from({ length: 64 }, () => [0, 0, 0, 0]);
+    for (let y = Math.floor(h * 0.25); y < h * 0.6; y += 4) for (let x = Math.floor(w * 0.1); x < w * 0.9; x += 4) { const i = y * stride + x * bpp; const v = (px[i] + px[i + 1] + px[i + 2]) / 3, c = cells[Math.min(7, Math.floor(((y / h - 0.25) / 0.35) * 8)) * 8 + Math.min(7, Math.floor(((x / w - 0.1) / 0.8) * 8))];
+      n++; c[0]++; c[1] += v; c[2] += v * v; if (v < 15) { dark++; c[3]++; } }
+    return n ? { black: dark / n, blackSquares: cells.filter((c) => c[3] > c[0] * 0.9).length / 64, even: cells.filter((c) => c[2] / c[0] - (c[1] / c[0]) ** 2 < 2.25).length / 64 } : null;
   } catch { return null; }
 }
 
@@ -217,6 +271,8 @@ async function step(name, fn, settle = 1500) {
   const problems = note ? [note] : [];
   const c = phone.crash();
   if (c) problems.push(c);
+  const slow = await phone.stuck();
+  if (slow) problems.push(slow);
   if (!(await alive())) { problems.push("the app isn't open any more"); phone.launch(); await pageUp(); }
   const wide = await jsq("document.documentElement.scrollWidth - innerWidth", 0);
   if (wide > 2) problems.push(`page is ${wide} px wider than the screen`);
@@ -236,17 +292,24 @@ async function pick(sp) {
   const v = await jsq(`document.getElementById("sport").value`);
   return v === sp ? "" : `sport is ${v}, not ${sp}`;
 }
-// Where the page starts on the screen (status bar, cutout): a probe over the whole page takes one adb tap.
+// Where the page starts on the screen (status bar, cutout): a probe over the whole page takes one adb tap. With Skiing's
+// native map under the page, a touch where the page shows nothing goes to that map (a clear probe counted as nothing, and
+// the map opened a spot card), so the probe has a colour, the page gets a moment to tell the map, and there are three tries. (One try, too soon, gave 0: every tap after it landed a status bar too high and none reached the 3D
+// button, which passed unseen while an open map counted as 3D, 2026-12-27.) It doesn't change in a run: kept once read.
 async function remeasure(ih, dpr) {
-  topPx = 0;
-  await jsq(`(() => { window.__tapY = null; const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent";
+  for (let i = 0; i < 3; i++) {
+    await phone.boxAway();
+    await jsq(`(() => { window.__tapY = null; document.getElementById("__probe")?.remove(); const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(255,255,255,.02)";
       d.addEventListener("touchstart", (e) => { window.__tapY = e.touches[0].clientY; e.preventDefault(); e.stopPropagation(); }, { passive: false }); document.body.append(d); })()`);
-  const y = Math.round(ih * dpr * 0.45);
-  tryp(`adb shell input tap 20 ${y}`);
-  await sleep(800);
-  const cy = await jsq("window.__tapY");
-  await jsq(`document.getElementById("__probe")?.remove()`);
-  if (cy != null) topPx = Math.round(y - cy * dpr);
+    await sleep(1500 * (i + 1));
+    const y = Math.round(ih * dpr * 0.45);
+    tryp(`adb shell input tap 20 ${y}`);
+    await sleep(1500);
+    const cy = await jsq("window.__tapY");
+    await jsq(`document.getElementById("__probe")?.remove()`);
+    if (cy != null) { topPx = Math.round(y - cy * dpr); await sleep(1000); return; }   // (the map under the page hears the probe is gone)
+  }
+  console.log("    (where the page starts on the screen couldn't be read)");
 }
 // A real finger on Android (native 3D opens for a real tap there), a page click on the iPhone.
 let topPx = null;
@@ -264,21 +327,21 @@ async function tap(sel) {
     if (!window.__tapDoc) { window.__tapDoc = 1; document.addEventListener("touchstart", (v) => { const t = v.touches[0], u = v.target;
       window.__tapAt = (u.tagName || "").toLowerCase() + (u.id ? "#" + u.id : "") + (typeof u.className === "string" && u.className ? "." + u.className.trim().split(" ").filter(Boolean).slice(0, 2).join(".") : "") + " at " + Math.round(t.clientX) + "," + Math.round(t.clientY); }, { capture: true, passive: true }); } })()`;
   const where = `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, dpr: devicePixelRatio }; })()`;
-  const opening = `!!((window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()) || [...document.querySelectorAll("#tfRisk [data-rk=ok]")].some((b) => b.getClientRects().length))`;
+  const opening = `!!((document.documentElement.classList.contains("tf-under") && /2D/.test((document.getElementById("btn3d") || {}).textContent)) || [...document.querySelectorAll("#tfRisk [data-rk=ok]")].some((b) => b.getClientRects().length))`;
   await jsq("window.__tapMiss = ''");
   await jsq(WATCH_TAP);
   let p = r;
   for (let i = 0; i < 2; i++) {
-    tryp(`adb shell input tap ${Math.round(p.x * p.dpr)} ${Math.round(p.y * p.dpr + topPx)}`);
+    tryp(`adb shell input tap ${Math.round(p.x * p.dpr)} ${Math.round(p.y * p.dpr + (topPx || 0))}`);
     await sleep(700);
     let hit = await jsq("window.__tapHit", null);
-    if (hit === 0) { await sleep(1000); hit = await jsq("window.__tapHit", null); }   // a busy page may take the touch late
+    if (hit === 0) { await sleep(2500); hit = await jsq("window.__tapHit", null); }   // a busy page may take the touch late
     if (hit == null) { await jsq("window.__tapMiss = 'the page did not answer after the tap'"); return ""; }
     if (hit > 0) { if (i) await jsq("window.__tapMiss += ' (the second tap reached it)'"); return ""; }
     const at = await jsq("window.__tapAt", "");
     await jsq(`window.__tapMiss = ${JSON.stringify((i ? "; again " : "") + (at || "nothing on the page (no touch reached it)"))}`);
     if (i || (await jsq(opening, true))) break;
-    topPx = null; await remeasure(r.ih, r.dpr); await jsq("window.__tapAt = ''");
+    await remeasure(r.ih, r.dpr); await jsq("window.__tapAt = ''");
     p = await js(where);
     if (!p) { await jsq("window.__tapMiss += '; then the element was gone'"); return `not found after a missed tap: ${sel}`; }
   }
@@ -288,31 +351,68 @@ async function tap(sel) {
 // shown, and the native map's own lines (usage log). "native 3D didn't open" alone, on Android in Skiing now and then
 // since 2026-11-30 (and on 12-02 and 12-04 on main), couldn't be traced.
 const WATCH = `(() => { if (window.__w3d) return; const w = window.__w3d = { taps: 0, toasts: [], uses: [], t0: Date.now() };
-  const b = document.getElementById("btn3d"); if (b) b.addEventListener("click", () => w.taps++, true);
+  // (On the document: native-map.js takes the tap first and stops it, so a counter on the button itself always said 0.)
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#btn3d")) w.taps++; }, true);
   if (window.tfToast) { const t = window.tfToast; window.tfToast = function (m, ...a) { w.toasts.push(String(m).slice(0, 90)); return t.call(this, m, ...a); }; }
   if (window.tfUse) { const u = window.tfUse; window.tfUse = function (k, x, ...a) { w.uses.push(Math.round((Date.now() - w.t0) / 100) / 10 + "s " + k + " " + String(x).slice(0, 90)); return u.call(this, k, x, ...a); }; } })()`;
 const WHY = `(() => { const w = window.__w3d || {}; return "tap reached 3D: " + (w.taps || 0) + "x · under: " + document.documentElement.classList.contains("tf-under")
   + " · button: " + ((document.getElementById("btn3d") || {}).textContent || "").trim() + (window.__tapMiss ? " · finger landed on: " + window.__tapMiss : "") + (w.toasts && w.toasts.length ? " · notes: " + w.toasts.join(" | ") : "")
   + (w.uses && w.uses.length ? " · log: " + w.uses.filter((x) => /native|3D/i.test(x)).slice(-6).join(" | ") : ""); })()`;
-// Native 3D in the sport picked: open, and it must draw (not black, no "couldn't draw" note).
+// Native 3D in the sport picked: open under the page, which shows it only once it has drawn, or fail. The simulator draws
+// without a graphics card, so it gets more time than a phone (how fast it opens is timed on real phones: real-phones.yml,
+// real-iphone.yml). When the app itself gave up on a map with no picture in 8 s, 3D is tapped once more, as a person
+// would, and the log says so: a map that never draws fails both times, and
+// a second map given up on in the same run fails too.
+let gaveUp = 0;
+const GAVE_UP = `((window.__w3d || {}).toasts || []).filter((t) => /couldn't draw|may not draw/i.test(t)).length`;
+const shows3d = () => jsq(`!!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()) && document.documentElement.classList.contains("tf-under") && /2D/.test((document.getElementById("btn3d") || {}).textContent)`, false);   // tipped: the button offers the 2D map
+const ABOVE = `document.documentElement.classList.contains("tf-under")`;   // the native map is under the page (seen from above, when shows3d says no)
 async function open3d() {
-  if (await isNative()) return "";
   await jsq(WATCH);
-  const r = await tap("#btn3d"); if (r) return r;
-  await sleep(2500);
-  if (await jsq(`(() => { const b = document.querySelector("#tfRisk [data-rk=ok]"); if (b && b.getClientRects().length) { b.click(); return true; } return false; })()`, false)) { await sleep(1500); if (!(await isNative())) await tap("#btn3d"); }
-  await sleep(12000);
-  if (await isNative()) return "";
+  // Skiing's map may still be opening, and may tip into 3D by itself: a tap just then would take it out of 3D again
+  // (2026-12-27). It has settled once nothing
+  // changed for 4 s (45 s at most: the app's own 15 s limit, then 3D opening after it).
+  const t0 = Date.now(), secs = () => (Date.now() - t0) / 1000;
+  for (let was = "", same = 0; same < 4 && secs() < 45;) {
+    const now = await jsq(`(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen() ? "open " : "") + ${ABOVE} + (document.getElementById("btn3d") || {}).textContent`, "");
+    same = now === was && now && !/^open false/.test(now) ? same + 1 : 0; was = now;   // "open false": still waiting for its pictures
+    await sleep(1000);
+  }
+  if (await shows3d()) { console.log(`    (native 3D opened by itself, ${Math.round(secs())} s)`); return ""; }
+  const hung = await phone.stuck(); if (hung) return hung;   // the phone's own question over the app, from the 3D map closed before
+  for (let i = 0; i < 2; i++) {
+    const before = await jsq(GAVE_UP, 0), r = await tap3d(); if (r) return r;
+    const from = secs();
+    let noted = 0, tapped = from;
+    while (secs() < from + 40) {
+      if (await shows3d()) { await sleep(2000); console.log(`    (native 3D showed ${Math.round(secs() - from)} s after the tap${i ? ", at the second try" : ""})`); return ""; }
+      if (!noted && (await jsq(GAVE_UP, 0)) > before) noted = secs();
+      if (noted && secs() > noted + 8) break;   // the app's own note, and 3D not back by itself 8 s later
+      // Still seen from above 12 s after the tap: the tap was missed, or tipped it back down as it opened in 3D.
+      if (secs() > tapped + 12 && (await jsq(ABOVE, false))) { const m = await tap3d(); if (m) return m; tapped = secs(); }
+      await sleep(1000);
+    }
+    if (!noted) break;
+    if (!i) console.log(`::warning::Tough conditions: the app gave up on a map with no picture: ${await jsq(WHY, "")}`);
+    if (++gaveUp > 1) return `the app gave up on a map with no picture, ${gaveUp} times in this run (${await jsq(WHY, "")})`;
+  }
   return `native 3D didn't open (${await jsq(WHY, "")})`;
 }
+async function tap3d() {
+  const r = await tap("#btn3d"); if (r) return r;
+  await sleep(2500);
+  if (await jsq(`(() => { const b = document.querySelector("#tfRisk [data-rk=ok]"); if (b && b.getClientRects().length) { b.click(); return true; } return false; })()`, false)) { await sleep(1500); if (!(await isNative())) return tap("#btn3d"); }
+  return "";
+}
 const close3d = async () => { await jsq(`(() => { const T = window.Capacitor && window.Capacitor.Plugins.TrailMap; return T && T.close ? T.close().then(() => true, () => false) : false; })()`); await sleep(2500); };
-// The screen now: black where the map is? The page's own note that 3D couldn't draw?
+// The screen now, with native 3D asked for: is it still open, and is the map black? Not the page's note that 3D couldn't
+// draw: its words stay in the page after it goes, and failed a 3D map that was on screen (2026-12-26, dark mode and no
+// signal, Android). A map that couldn't draw is closed by the app, so it isn't open here.
 async function drawn(what) {
   const f = join(OUT, `check-${Date.now()}.png`);
   phone.shot(f);
   const k = blackShare(f);
-  const toast = await jsq(`(document.getElementById("tfToast") || {}).textContent || ""`, "");
-  if (/couldn't draw|may not draw/i.test(toast)) return `${what}: the 3D map didn't draw ("${toast.slice(0, 80)}")`;
+  if (!(await isNative())) return `${what}: the 3D map isn't open any more (${await jsq(WHY, "")})`;
   if (k != null && k > 0.6) return `${what}: the map is black (${Math.round(k * 100)}% of the middle of the screen)`;
   return "";
 }
@@ -384,6 +484,102 @@ async function restart() {
 }
 
 // ---------- the conditions ----------
+// The iPhone simulator's signal: the Mac's own connection is cut, all but GitHub's addresses, or the job itself is
+// cancelled (as scripts/side-by-side/signal.mjs, 2026-12-02). Android has airplane mode.
+function signal(on) {
+  if (!ios) { tryp(`adb shell cmd connectivity airplane-mode ${on ? "disable" : "enable"}`); return true; }
+  if (on) { tryp("sudo pfctl -q -f /etc/pf.conf 2>&1 || true"); return true; }
+  let gh = [];
+  try { gh = [...new Set(Object.values(JSON.parse(tryp("curl -s --max-time 20 https://api.github.com/meta") || "{}")).filter(Array.isArray).flat().filter((x) => typeof x === "string" && /^\d+\.\d+\.\d+\.\d+\/\d+$/.test(x)))]; } catch {}
+  if (!gh.length) return false;
+  const IF = tryp("route -n get default | awk '/interface:/{print $2}'").trim() || "en0", f = join(OUT, "gh-nets.txt"), p = join(OUT, "pf.conf");
+  writeFileSync(f, gh.join("\n") + "\n");
+  writeFileSync(p, [`table <gh> persist file "${f}"`, `pass quick on ${IF} from any to <gh>`, `pass quick on ${IF} from <gh> to any`,
+    `pass quick on ${IF} proto { tcp, udp } from any to any port 53`, `pass quick on ${IF} proto { tcp, udp } from any port 53 to any`, `block return quick on ${IF} all`].join("\n") + "\n");
+  tryp(`sudo pfctl -q -f "${p}" 2>&1; sudo pfctl -q -E 2>&1 || true`);
+  return !tryp("curl -s --max-time 8 -o /dev/null -w '%{http_code}' https://tiles.openfreemap.org/planet").includes("200");
+}
+const PLACES = [{ name: "Whistler", box: [50.10, -122.97, 50.12, -122.94] }, { name: "Niseko", box: [42.85, 140.68, 42.87, 140.71] }];
+async function savedMap() {
+  cond = "Saved map, no signal";
+  // With signal, as a person the evening before: both places saved, then the phone's own copy of each.
+  realSw = true;
+  await restart(); await pick("ski");
+  await jsq(`(() => { localStorage.setItem("trailfinder-signed-in", "1"); localStorage.setItem("tf-offline-3d", "1"); window.__off = null; window.Capacitor.Plugins.TrailMap.addListener("offlinePacks", (r) => { window.__off = r; }); })()`);
+  let saved = 0, ready = false;
+  for (const p of PLACES) await step(`${p.name}: saved in Offline maps`, async () => {
+    await js(`window.tfOffline.saveBox(${JSON.stringify(p.box)}, ${JSON.stringify(p.name)})`);
+    let st = null;
+    for (const t0 = Date.now(); Date.now() - t0 < 300_000; await sleep(3000)) {
+      st = await jsq(`window.tfOffline.status(${JSON.stringify(p.name)})`);
+      if (st && st.state === "saved") { saved++; console.log(`    (${Math.round((Date.now() - t0) / 1000)} s)`); return ""; }
+      if (st && st.state === "missing") return `${st.missing} files missing`;
+    }
+    return `still saving after 5 min (${JSON.stringify(st)})`;
+  });
+  if (saved < PLACES.length) return;
+  await step("the phone's own copy of both", async () => {
+    let a = [];
+    for (const t0 = Date.now(); Date.now() - t0 < 300_000; await sleep(3000)) {
+      a = Object.values((await jsq("window.__off", {}) || {}).areas || {});
+      if (a.length >= PLACES.length && a.every((x) => x.saved)) { ready = true; console.log(`    (${Math.round((Date.now() - t0) / 1000)} s, ${a.map((x) => Math.round(x.bytes / 1e6) + " MB").join(" and ")})`); return ""; }
+    }
+    return `not finished after 5 min (${JSON.stringify(a)})`;
+  });
+  if (!ready) return;
+  if (!ios) { await restart(); await step("the page keeps its own files", async () => ((await jsq("!!(navigator.serviceWorker && navigator.serviceWorker.controller)", false)) ? "" : "the offline helper (sw.js) doesn't run the page")); }
+
+  // The next day: closed, no signal, opened.
+  phone.kill(); await sleep(2000);
+  cut = true;
+  if (!signal(false)) { signal(true); cut = false; console.log("::warning::Saved map, no signal: the Mac's connection couldn't be cut here, skipped"); phone.launch(); await pageUp(); return; }
+  await sleep(6000);
+  try {
+    phone.launch();
+    await step("the app opens", async () => { if (!(await pageUp(60000))) return "not open 60 s after the tap"; return (await jsq("navigator.onLine", true)) ? "the page still says there is signal" : ""; }, 8000);
+    const go = async (lat, lng, zoom) => { await jsq(`window.tfLeaflet.setView([${lat}, ${lng}], ${zoom}, { animate: false })`); await sleep(7000); };
+    // Seen from above, Skiing's map is the phone's own once it has drawn everything, or the page's own flat map, which
+    // stays when that takes over 15 s (native-map.js, flatFails; the first run here, 2026-12-28: with no signal the
+    // pictures past the saved edge never come). A person sees either one, so either must draw; the log says which. Not
+    // on the iPhone: its test page has no offline helper, so only the phone's own map can be judged there.
+    const fromAbove = async (draw) => {
+      if (await shows3d()) { await click("#btn3d"); await sleep(4000); }   // it may open tipped into 3D: back to the flat map first
+      for (let i = 0; i < 15 && !(await jsq(ABOVE, false)); i++) await sleep(1000);
+      const own = await jsq(ABOVE, false);
+      console.log(`    (seen from above: ${own ? "the phone's own map" : "the page's flat map"}${!own && ios ? ", not judged here" : ""})`);
+      return own || !ios ? draw() : "";
+    };
+    // The middle of the screen has a map on it: no black squares, not mostly empty.
+    const there = async (what) => {
+      const f = join(OUT, `check-${steps.length}-${Date.now()}.png`); phone.shot(f);
+      const m = middle(f); if (!m) return `${what}: the screenshot couldn't be read`;
+      console.log(`    (${what}: ${Math.round(m.blackSquares * 100)}% of the squares black, ${Math.round(m.even * 100)}% with nothing on them)`);
+      return m.blackSquares > 0.1 ? `${what}: black squares on ${Math.round(m.blackSquares * 100)}% of the map` : m.even > 0.6 ? `${what}: nothing drawn on ${Math.round(m.even * 100)}% of the map` : "";
+    };
+    await step("Skiing opens", async () => { const r = await pick("ski"); await closeAll(); await sleep(20000); return r; });
+    for (const p of PLACES) {
+      const [s, w, n, e] = p.box, lat = (s + n) / 2, lng = (w + e) / 2;
+      await step(`${p.name}: the saved map, from above`, async () => { await go(lat, lng, 14); return fromAbove(() => there(p.name)); });
+      await step(`${p.name}: past the saved edge and back`, async () => {
+        await go(lat, e + 0.012, 14); const r = await fromAbove(() => there("at the edge")); if (r) return r;
+        await go(lat, e + 0.2, 14); await go(lat, lng, 14); return fromAbove(() => there("back inside"));
+      });
+      await step(`${p.name}: 3D`, async () => (await open3d()) || (await drawn(p.name)) || (await there(p.name)));
+      await close3d(); await closeAll();
+    }
+    // The page's own flat map, from its own saved files (Skiing's is the phone's map).
+    if (!ios) await step("Whistler in Hiking: the saved flat map", async () => { const r = await pick("hike"); if (r) return r; await closeAll(); await go(50.11, -122.955, 14); return there("Hiking"); });
+  } finally { signal(true); cut = false; await sleep(6000); }
+}
+function finish() {
+  const bad = steps.filter((s) => !s.ok);
+  const md = `## ${ios ? "iPhone" : "Android"} tough conditions: ${bad.length ? `**${bad.length} problem(s)**` : "all passed"} in ${steps.length} steps\n\n| Condition | Step | Result |\n|---|---|---|\n`
+    + steps.map((s) => `| ${s.cond} | ${s.name} | ${s.ok ? "✓" : "✗ " + s.problems.join(" · ").replace(/\|/g, "\\|")} |`).join("\n") + "\n";
+  writeFileSync(join(OUT, "summary.md"), md);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+  console.log(md);
+  process.exit(bad.length ? 1 : 0);
+}
 (async () => {
   phone.launch();
   for (let i = 0; i < 4 && !(await pageUp(i ? 60000 : 120000)); i++) { console.log("  (the app's page didn't answer: opening it again)"); phone.kill(); await sleep(2000); phone.launch(); }
@@ -392,6 +588,44 @@ async function restart() {
   await sleep(4000); await pageUp();
   await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
   await closeAll();
+
+  // Where the page starts on the screen, read now: no native map is under it yet to take the finger.
+  if (!ios) { const m = await jsq("({ ih: innerHeight, dpr: devicePixelRatio })"); if (m) await remeasure(m.ih, m.dpr); console.log(`  (the page starts ${topPx} dots down)`); }
+
+  if (process.env.ONLY === "saved") { await savedMap(); finish(); }
+
+  // A failure seen now and then, looked for on purpose (conditions.yml, "repeat"): only native 3D in Skiing, over and over.
+  const REPEAT = ios ? 0 : +process.env.REPEAT || 0;
+  if (REPEAT) {
+    cond = "Again: dark mode"; await darkSwitch(true);
+    for (let i = 1; i <= REPEAT; i++) {
+      for (const sp of SPORTS.filter((x) => x !== "ski")) { await pick(sp); await jsq("window.tfTodayOpen && window.tfTodayOpen()"); await sleep(3000); await closeAll(); }
+      await step(`${i}: Skiing: native 3D draws`, async () => { await pick("ski"); return (await open3d()) || (await drawn("dark mode")); });
+      await close3d(); await restart();
+    }
+    cond = "Again: no signal"; tryp("adb shell cmd connectivity airplane-mode enable"); await sleep(6000);
+    for (let i = 1; i <= REPEAT; i++) {
+      await pick("hike"); await closeAll();
+      await step(`${i}: Skiing: native 3D with no signal`, async () => { await pick("ski"); return (await open3d()) || (await drawn("no signal")); });
+      await close3d();
+    }
+    process.exit(steps.some((s) => !s.ok) ? 1 : 0);
+  }
+
+  // A simulator that has just started can't draw yet: on 12-29 its own screenshot gave nothing in 30 s in the first
+  // step, then the page's map got no graphics ("Program failed to link: null", "sport is null" in MTB). The steps start
+  // once two screenshots in a row come back within 10 s (3 minutes at most, then they run anyway and say so).
+  if (ios) {
+    const t0 = Date.now(), f = join(OUT, "warm-up.png");
+    let good = 0;
+    while (good < 2 && Date.now() - t0 < 180000) {
+      tryp(`rm -f "${f}"; xcrun simctl io booted screenshot "${f}"`, 10000);
+      let size = 0; try { size = readFileSync(f).length; } catch {}
+      if (size > 10000) good++; else { good = 0; await sleep(3000); }
+    }
+    tryp(`rm -f "${f}"`);
+    console.log(good < 2 ? "  (the simulator still can't take a picture of its screen after 3 minutes)" : `  (the simulator draws, ${Math.round((Date.now() - t0) / 1000)} s)`);
+  }
 
   // Turned sideways: stays upright.
   cond = "Turned sideways";
@@ -474,7 +708,7 @@ async function restart() {
         await jsq(`(window.tfTodayOpen && window.tfTodayOpen(), window.tfTodaySport && window.tfTodaySport.fill("${sp}"))`); await sleep(25000);
         const t = await jsq(`(document.querySelector(".tdy.open[data-sp=${sp}]") || {}).innerText || ""`, "");
         if (/Checking today's weather…|Loading…/.test(t)) return "still waiting after 25 s";
-        return /No signal/.test(t) ? "" : `no word of the missing signal: "${t.slice(0, 100)}"`;
+        return /No signal|Saved forecast, read[^]*no signal/.test(t) ? "" : `no word of the missing signal: "${t.slice(0, 100)}"`;
       });
       await closeAll();
     }
@@ -508,10 +742,15 @@ async function restart() {
   await restart();
   await step("My location says so", async () => {
     // 14 s: the app says "Still finding your location..." after 12 s when the phone never answers.
-    await pick("mtb"); await click("#locate"); await sleep(14000);
-    // The phone's own question may show first: answered "Don't allow" is the same as off; its words are checked after.
-    const t = await jsq("document.body.innerText", "");
-    return /Location wasn't shared|Allow location|location is off|Couldn't get your location/i.test(t) ? "" : "no words saying location is off";
+    // Read each second, not once at the end: the words show for a few seconds only, and came and went before the 14th
+    // second (PR 1467, 2026-12-22: the same code passed, then failed).
+    await pick("mtb"); await click("#locate");
+    for (let i = 0; i < 16; i++) {
+      await sleep(1000);
+      // The phone's own question may show first: answered "Don't allow" is the same as off; its words are checked after.
+      if (/Location wasn't shared|Allow location|location is off|Couldn't get your location/i.test(await jsq("document.body.innerText", ""))) return "";
+    }
+    return "no words saying location is off";
   });
   noLoc = false;
   ios ? tryp(`xcrun simctl privacy booted grant location-always ${APP}`) : ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"].forEach((p) => { tryp(`adb shell pm clear-permission-flags ${APP} android.permission.${p} user-fixed`); tryp(`adb shell pm grant ${APP} android.permission.${p}`); });
@@ -525,11 +764,6 @@ async function restart() {
   down = false;
   await step("connection back: the app opens by itself", async () => ((await pageUp(60000)) ? "" : "still not open 60 s after the connection came back"));
 
-  const bad = steps.filter((s) => !s.ok);
-  const md = `## ${ios ? "iPhone" : "Android"} tough conditions: ${bad.length ? `**${bad.length} problem(s)**` : "all passed"} in ${steps.length} steps\n\n| Condition | Step | Result |\n|---|---|---|\n`
-    + steps.map((s) => `| ${s.cond} | ${s.name} | ${s.ok ? "✓" : "✗ " + s.problems.join(" · ").replace(/\|/g, "\\|")} |`).join("\n") + "\n";
-  writeFileSync(join(OUT, "summary.md"), md);
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
-  console.log(md);
-  process.exit(bad.length ? 1 : 0);
-})().catch((e) => { console.log("✗ stopped: " + (e.stack || e)); process.exit(1); });
+  await savedMap();   // last: from here the page has its offline helper
+  finish();
+})().catch((e) => { if (cut) signal(true); console.log("✗ stopped: " + (e.stack || e)); process.exit(1); });

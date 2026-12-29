@@ -253,11 +253,30 @@
         const up = (x, y, z0, z1, c, w, kk, mz) => towers.push({ type: "Feature", geometry: { type: "MultiLineString", coordinates: [[[x, y, z0], [x + 1e-7, y, z1]]] },
           properties: { c, w: w * LINE_SCALE, o: faded(o) ? 0.6 : 1, k: kk, d: "", mz } });
         if (o.stroke && o.opacity > 0) {
-          for (const t of o.airTowers || []) { up(t[0], t[1], t[3], t[2] + 2, "#fff", 6, order - 0.6, 11.5); up(t[0], t[1], t[3], t[2], "#2f363c", 3.5, order - 0.5, 11.5); }
+          // (alex 2026-12-19 "more a realistic line": every Whistler Blackcomb lift, towers with their cross-arm,
+          // chairs on chairlifts and cabins on gondolas, each its own size; Peak 2 Peak's cabins are the big ones)
+          const p0 = parts[0][0], p1 = parts[0][parts[0].length - 1], kx = Math.cos((p0[1] * Math.PI) / 180);
+          const ex = (p1[0] - p0[0]) * kx, ey = p1[1] - p0[1], el = Math.hypot(ex, ey) || 1;
+          const kd = o.airKind || "big", chair = kd === "chair", arm = (chair ? 3.5 : 4) / 111320;   // half the cross-arm (m)
+          const ax = (-ey / el) * arm / kx, ay = (ex / el) * arm;
+          for (const t of o.airTowers || []) {
+            up(t[0], t[1], t[3], t[2] + 2, "#fff", 6, order - 0.6, 11.5); up(t[0], t[1], t[3], t[2], "#2f363c", 3.5, order - 0.5, 11.5);
+            towers.push({ type: "Feature", geometry: { type: "MultiLineString", coordinates: [[[t[0] - ax, t[1] - ay, t[2] - 0.5], [t[0] + ax, t[1] + ay, t[2] - 0.5]]] },
+              properties: { c: "#2f363c", w: 3 * LINE_SCALE, o: faded(o) ? 0.6 : 1, k: order - 0.4, d: "", mz: 13.5 } });
+          }
           for (const c of o.airCabins || []) {
-            up(c[0], c[1], c[2] - 6, c[2], "#2f363c", 1.5, order + 0.1, 13);                 // the hanger
-            up(c[0], c[1], c[2] - 12, c[2] - 5.5, "#2f363c", 9, order + 0.2, 13);          // the cabin, its dark edge
-            up(c[0], c[1], c[2] - 11.2, c[2] - 6.3, "#e9ecef", 6.5, order + 0.3, 13);      // and light sides
+            if (chair) {
+              up(c[0], c[1], c[2] - 3.4, c[2], "#2f363c", 1.2, order + 0.1, 14.5);            // the hanger
+              up(c[0], c[1], c[2] - 4.4, c[2] - 3.2, "#2f363c", 5, order + 0.2, 14.5);        // the chair
+            } else if (kd === "cabin") {
+              up(c[0], c[1], c[2] - 2.6, c[2], "#2f363c", 1.2, order + 0.1, 14);             // the hanger
+              up(c[0], c[1], c[2] - 5.6, c[2] - 2.4, "#2f363c", 5.5, order + 0.2, 14);       // the cabin, its dark edge
+              up(c[0], c[1], c[2] - 5.2, c[2] - 2.8, "#e9ecef", 3.8, order + 0.3, 14);       // and light sides
+            } else {
+              up(c[0], c[1], c[2] - 6, c[2], "#2f363c", 1.5, order + 0.1, 13);                 // the hanger
+              up(c[0], c[1], c[2] - 12, c[2] - 5.5, "#2f363c", 9, order + 0.2, 13);          // the cabin, its dark edge
+              up(c[0], c[1], c[2] - 11.2, c[2] - 6.3, "#e9ecef", 6.5, order + 0.3, 13);      // and light sides
+            }
           }
         }
       }
@@ -884,22 +903,30 @@
     return true;
   }
   // The tap lines in another order only (the flat map's lines removed and added back after a move, slackcountry.js):
-  // the taps keep the order already sent, nothing is sent. Each tap line's number is its place in that order.
-  let hitOrder = null;   // the key of each tap line sent, by number
+  // the taps keep the order already sent, nothing is sent. Each tap line sent carries its layer's place in hits then
+  // (hitSent), so each layer goes back to that place; the lines in the air, which have no tap line (they take taps
+  // where they're drawn, nearestHit), fill the places left. (They used to be dropped here: a tap on Peak 2 Peak's
+  // cable in the air did nothing once a lift's card had closed and the lifts were drawn again, 2026-12-19.)
+  let hitOrder = null, hitSent = null;   // the key of each tap line sent, and its place in hits, by number
   function sendHits(feats) {
     const keys = feats.map((f) => f.properties.w + "|" + JSON.stringify(f.geometry.coordinates));
     const src = gl.getSource("hits");
-    if (src && src.tfSent && hitOrder && hitOrder.length === keys.length) {
+    if (src && src.tfSent && hitOrder && hitSent && hitOrder.length === keys.length) {
       const at = new Map();
       keys.forEach((k, i) => { const q = at.get(k); if (q) q.push(i); else at.set(k, [i]); });
-      const order = [];
-      for (const k of hitOrder) { const q = at.get(k); if (!q || !q.length) break; order.push(q.shift()); }
-      if (order.length === keys.length) {
-        hits = order.map((i) => hits[i]); hitParts = order.map((i) => hitParts[i]);
+      const slots = [];
+      for (let j = 0; j < hitOrder.length; j++) { const q = at.get(hitOrder[j]); if (!q || !q.length) break; slots.push([hitSent[j], q.shift()]); }
+      if (slots.length === keys.length) {
+        const nh = [], np = [], used = new Set();
+        for (const [to, fi] of slots) { const i = feats[fi].properties.i; nh[to] = hits[i]; np[to] = hitParts[i]; used.add(i); }
+        let free = 0;
+        hits.forEach((l, i) => { if (used.has(i)) return; while (nh[free] !== undefined) free++; nh[free] = l; np[free] = hitParts[i]; });
+        for (let i = 0; i < nh.length; i++) if (nh[i] === undefined) { nh[i] = null; np[i] = []; }   // (a place no layer has now)
+        hits = nh; hitParts = np;
         return;
       }
     }
-    if (sendData("hits", feats, keys.join("\n"))) hitOrder = keys;
+    if (sendData("hits", feats, keys.join("\n"))) { hitOrder = keys; hitSent = feats.map((f) => f.properties.i); }
   }
   function scheduleSync() { if (on && !pending) pending = setTimeout(syncData, 80); }
   function syncData() {
@@ -920,6 +947,7 @@
     sendHits(s.hitLines);
     nameCands = s.names; placeNames();
     drawn = true;
+    growCopied();
   }
   // Only lines and dots are copied: names and pins coming and going (the trail names redraw after every move) don't
   // need the whole region's trails sent to the 3D map again.
@@ -935,7 +963,326 @@
   // And redraws a line on the map with new points (Plan a route's lines after you change the route: alex, 2026-10-26, a
   // trail taken out stayed on the 3D map). Only lines already on the map: their points before they're added don't matter.
   const setLatLngs = L.Polyline.prototype.setLatLngs;
-  L.Polyline.prototype.setLatLngs = function (lls) { const r = setLatLngs.call(this, lls); if (this._map) scheduleSync(); return r; };
+  // (a line with no points given no points again changes nothing: Ride mode clears its "on this trail" line at every
+  // GPS point while off every trail, and each one copied every line again)
+  L.Polyline.prototype.setLatLngs = function (lls) { const none = !this._latlngs || !this._latlngs.length, r = setLatLngs.call(this, lls); if (this._map && !(none && !this._latlngs.length)) scheduleSync(); return r; };
+  // And a line that grows one point at a time (Ride mode's recorded line, navigate.js track.addLatLng): only setStyle and
+  // setLatLngs were watched, so the pink line on the 3D map fell behind the rider until something else copied the lines
+  // (MTB bug hunt pass 5, E4: 26 points on the flat map, 19 on the 3D map). Never a copy of every line for one new point
+  // (about one a second for a whole ride: at Whistler each copy was ~70 ms of work and every line built and painted
+  // again, review 2026-12-18): the points added since the lines were last copied are drawn as a small line of their own
+  // ("grow": one short line sent to the 3D map per point, laid on the ground), and join the others at the next copy
+  // (any other change, or every GROW_MAX points).
+  const GROW_MAX = 300;
+  const grow = new Map();   // line -> { n: its points at the last copy of the lines, was: at the copy before, at: its last new point }
+  const growLen = (l) => { let n = 0; const q = l._latlngs || []; if (q.length && Array.isArray(q[0])) for (const r of q) n += r.length; else n = q.length; return n; };
+  // After a copy of the lines (syncData): drawn from the copy before this one, since this copy's own lines are still
+  // being built (the crisp lines, a moment later).
+  function growCopied() {
+    if (!grow.size) return;
+    for (const [l, g] of grow) { if (!l._map) grow.delete(l); else { g.was = g.n; g.n = growLen(l); } }
+    growSend();
+  }
+  function growSend() {
+    if (!on || !gl || !gl.getSource("lines")) return;
+    const feats = [];
+    for (const [l, g] of grow) {
+      const o = l.options, q = l._latlngs || [], rings = q.length && Array.isArray(q[0]) ? q : [q];
+      if (!l._map || !o.stroke || !(o.opacity > 0)) continue;
+      const pe = map.getPane((o.renderer && o.renderer.options.pane) || o.pane || "overlayPane");
+      if (pe && getComputedStyle(pe).display === "none") continue;   // (a pane the flat map hides, as snapshot)
+      // Its points past the first `was` (counted ring after ring), each stretch from the point before it.
+      let off = 0;
+      for (const r of rings) {
+        const from = Math.max(0, g.was - off - 1);
+        if (from < r.length - 1) feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: r.slice(from).map(ll) }, properties: { c: o.color, w: o.weight * LINE_SCALE, o: o.opacity } });
+        off += r.length;
+      }
+    }
+    try {
+      if (!gl.getSource("grow")) {
+        if (!feats.length) return;
+        gl.addSource("grow", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        // (with the other lines, under the tap lines and the dots: see "hits" in the style)
+        gl.addLayer({ id: "grow", type: "line", source: "grow", layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": ["get", "c"], "line-width": ["get", "w"], "line-opacity": ["get", "o"] } }, gl.getLayer("hits") ? "hits" : undefined);
+      }
+      sendData("grow", feats);
+    } catch {}
+  }
+  const addLatLng = L.Polyline.prototype.addLatLng;
+  L.Polyline.prototype.addLatLng = function (a, b) {
+    const r = addLatLng.call(this, a, b);
+    if (!on || !this._map) return r;
+    let g = grow.get(this);
+    if (!g) { const n = growLen(this) - 1; grow.set(this, (g = { n, was: n })); }   // (its points before this one: copied already, or a copy is on its way)
+    if (growLen(this) - g.n > GROW_MAX) scheduleSync(); else if (!pending) growSend();
+    return r;
+  };
+
+  // ---------- the flat map's pins on the 3D map ----------
+  // The 3D map hides the flat map (every Leaflet pane, above) and copies its lines and round dots, not its markers: so
+  // every pin with no 3D copy of its own was gone from the website's 3D map while Layers still showed it on (MTB bug hunt
+  // pass 5, E2: Closures and warnings with 279 pins, 74 of them red "closed", bike parks, trailheads, parking, gates,
+  // wildfires, riding-area names, rider-added trails' badges: rules 4 and 13). ONE copy for all of them, in every sport:
+  // each of the app's pins people can tap on the flat map (picked as native-pins.js picks the pins it sends to the
+  // phones' native 3D, its "tappable"; of those, the app's pin look and the riding areas' names) stands on the 3D map
+  // as a MapLibre marker with the flat pin's own html, and a tap on it is a tap on the flat map's pin (its card, or
+  // its popup shown here). Never a second copy of a pin a sport already draws in 3D itself:
+  //  - a MapLibre marker that isn't one of these already stands on the same spot (webcams, huts, saved spots, hiking
+  //    places, slackcountry, heli and cat, ski areas, Rogers Pass, Japan's resorts, the searched place);
+  //  - or its pane is drawn by a 3D layer of its own (OWN_3D: Adventure moto's stops, moto.js "mt-pts").
+  // Ride mode's arrow (.nav-you, navigate.js) comes too, though it takes no taps: recording on the 3D map showed no
+  // position at all (E4). It follows each fix and turns with the heading and the map (rotationAlignment "map").
+  // Being html pins inside #map3d, they are laid out by the 3D map's own pin layout (unclutter below, pin-spread.js's
+  // tfPinLayout): side by side, or one count pin; and pins far off the screen are skipped by quickPins as any other.
+  // Speed: only the pins on the ground the 3D map shows are copied (tfSeen, as native-pins.js), from a list of the flat
+  // map's markers kept as they come and go (never a walk over the ~10,000 trail lines), at most every 300 ms. And at
+  // most MAX_COPIES pins are DRAWN: each html pin shown is placed again by MapLibre on every frame of a turn. What is
+  // drawn is counted after the pins are grouped (pin-spread.js's layout, as unclutter below: three or more that would
+  // touch show as one pin with their count), so a crowd of 30 pins costs one; the pins inside a count pin are not placed
+  // again on every frame (tfLazy, quickPins). Closures first (rule 13: the red "closed" pins are never left out, then
+  // the other closure pins), then the other kinds, the nearest to the middle of the view first. Riding-area names are
+  // words, not pins: they don't count (MAX_NAMES of their own).
+  // Not copied: arrows that take no taps (one-way, riders' usual way, rider-added trails'): hundreds of html markers
+  // would slow turning the map.
+  const OWN_3D = /^(moto)$/, MAX_COPIES = 60, MAX_NAMES = 40;
+  const flatMarkers = new Set();   // every Leaflet marker on the flat map now
+  const gen = new Map();           // flat marker -> { l (the flat marker), mk (its MapLibre marker), el, sig, key, at, move }
+  let genT = 0, genAt = 0, genPop = null, genSeeded = false, genCss = false;
+  const isRideArrow = (l) => !!(l.options.icon && l.options.icon.options && l.options.icon.options.className === "nav-you");
+  function pins3dSoon() { if (on && !genT) genT = setTimeout(pins3d, Math.max(60, 300 - (performance.now() - genAt))); }
+  function pins3dOff() {
+    clearTimeout(genT); genT = 0;
+    pop3dHide();
+    for (const [l, g] of gen) { l.off("move", g.move); g.mk.remove(); }
+    gen.clear();
+  }
+  function pins3d() {
+    genT = 0;
+    if (!on || !gl || !box || !window.maplibregl || !maplibregl.Marker) return;
+    genAt = performance.now();
+    if (!genSeeded) { genSeeded = true; map.eachLayer((l) => { if (l instanceof L.Marker) flatMarkers.add(l); }); }
+    if (!genCss) {
+      // The 40 px tap area round each pin, as on the flat map (pin-spread.js); only to the pin's own edge when another
+      // pin sits beside it (tf-near, set by unclutter), so a tap goes to the one under the finger. The popup: the flat
+      // map's popup look (its own content box is moved in), with a close button big enough for a finger.
+      genCss = true;
+      const PINS = window.tfPinSel || ".tf-pin", st = document.createElement("style");
+      st.textContent = `#map3d .tf-gen3d { cursor: pointer; }
+#map3d .tf-gen3d:not(.tf-near) :is(${PINS})::before { content: ""; position: absolute; inset: -6px; border-radius: 12px; }
+#map3d .tf-pop3d { z-index: 3; }
+#map3d .tf-pop3d .maplibregl-popup-content { padding: 0 14px 0 0; font-weight: 400; border-radius: 16px; box-shadow: var(--shadow, 0 3px 14px rgba(0,0,0,.4)); overflow: hidden; }
+#map3d .tf-pop3d .leaflet-popup-content { max-width: calc(100vw - 76px); box-sizing: border-box; }
+#map3d .tf-pop3d .maplibregl-popup-close-button { width: 40px; height: 40px; font-size: 22px; line-height: 1; color: var(--muted, #5c6862); background: none; border: 0; }`;
+      document.head.append(st);
+    }
+    // A sport's own 3D pin made or taken away later than this copy: looked at again, so a pin is never there twice.
+    if (!gl.tfGenWatch) {
+      gl.tfGenWatch = true;
+      const own = (n) => n.classList && n.classList.contains("maplibregl-marker") && !n.classList.contains("tf-gen3d") && !n.classList.contains("tf-grp3d");
+      try { new MutationObserver((list) => { if (list.some((m) => [...m.addedNodes, ...m.removedNodes].some(own))) pins3dSoon(); }).observe(gl.getCanvasContainer(), { childList: true }); } catch {}
+    }
+    const near = (window.tfSeen && window.tfSeen(1)) || map.getBounds().pad(2), panes = new Map(), taken = new Set(), keep = new Set();
+    const COPIED = (window.tfPinSel || ".tf-pin") + ", .ride-area";
+    const mid = gl.getCenter(), kx = Math.cos((mid.lat * Math.PI) / 180), cand = [], names = [];
+    const spot = (lat, lng) => (+lat).toFixed(5) + "," + (+lng).toFixed(5);
+    for (const el of box.querySelectorAll(".maplibregl-marker:not(.tf-gen3d):not(.tf-grp3d)")) { const q = el.tfMk && el.tfMk.getLngLat && el.tfMk.getLngLat(); if (q) taken.add(spot(q.lat, q.lng)); }
+    for (const l of flatMarkers) {
+      const o = l.options, ic = l._icon;
+      if (!ic || !l._map || !o.icon) continue;
+      const you = isRideArrow(l);
+      // (native-pins.js "tappable", and what its pins() leaves out: a hidden pane, a pin faded to nothing, a name the
+      // flat map hides in a crowd, the searched place's own pin, pin-spread.js's count pins: the 3D map makes its own)
+      if (!you && (o.interactive === false || o.tfYou || o.tfGroupPin || o.draggable || o.opacity === 0 || !(l.listens("click") || l.getPopup()))) continue;
+      const pane = o.pane || "markerPane";
+      if (OWN_3D.test(pane)) continue;
+      if (!panes.has(pane)) { const pe = map.getPane(pane); panes.set(pane, !pe || getComputedStyle(pe).display === "none"); }
+      if (panes.get(pane)) continue;
+      const a = l.getLatLng();
+      // (the rider's arrow is never "taken": the My location dot's own 3D pin, index.html placeYou3d, glides to the
+      // same spot, and the arrow came and went with it)
+      if (!near.contains(a) || (!you && taken.has(spot(a.lat, a.lng))) || ic.querySelector(".ps-pin, .sc-crowd, .jr-crowd")) continue;
+      // Only the app's pins (pin-spread.js's list: these are the ones the 3D pin layout keeps apart, at 28 px or more)
+      // and the riding areas' names. Other words and buttons on the flat map stay as they were.
+      if (!you && !ic.matches(COPIED) && !ic.querySelector(COPIED)) continue;
+      const d = (a.lat - mid.lat) ** 2 + ((a.lng - mid.lng) * kx) ** 2;
+      if (!you && ic.matches(".ride-area")) { names.push([0, d, l]); continue; }
+      // 0: the rider's arrow and an open pin, always; 1: a red "closed" pin, always; 2: the other closure pins; 3: the rest.
+      // (an open pin: picked, or the one whose notice is showing)
+      const open = you || !!ic.querySelector(".on") || !!(genPop && genPop.l === l), cl = open ? null : ic.querySelector(".cl-pin");
+      cand.push([open ? 0 : cl ? (cl.classList.contains("bad") ? 1 : 2) : 3, d, l]);
+    }
+    const byRank = (x, y) => x[0] - y[0] || x[1] - y[1];
+    if (names.length > MAX_NAMES) names.sort(byRank).length = MAX_NAMES;
+    let take = cand;
+    if (cand.length > MAX_COPIES) {
+      // Zoomed far out with Closures on (~280 pins across BC and Alberta), every pin copied more than doubled the 3D
+      // map's work per frame (3.5 to 9 ms measured). Which pins would show as one count pin (their layout on the 3D
+      // screen, worked out here as unclutter will): a count pin and its pins come as one. Zoomed in as people ride
+      // (Whistler at zoom 12: 17 pins) nothing is left out and none of this runs.
+      cand.sort(byRank);
+      const PL = window.tfPinLayout, W = box.clientWidth, H = box.clientHeight, grp = new Map(), got = new Set(), shown = new Set();
+      try {
+        const items = cand.map(([r, , l]) => {
+          const ic = l._icon, q = gl.project(ll(l.getLatLng())), w = parseFloat(ic.style.width) || 28, h = parseFloat(ic.style.height) || 28;
+          return { x: q.x + (parseFloat(ic.style.marginLeft) || 0) + w / 2, y: q.y + (parseFloat(ic.style.marginTop) || 0) + h / 2, w, h, on: r === 0 };
+        });
+        // (pins off the screen are never grouped: unclutter leaves them as they are)
+        const seen = items.map((it, i) => (it.x > -40 && it.y > -40 && it.x < W + 40 && it.y < H + 40 ? i : -1)).filter((i) => i >= 0);
+        seen.forEach((i) => shown.add(i));
+        if (PL) PL(seen.map((i) => items[i]), new Set(), () => "").shown.forEach(({ g }, k) => g.members.forEach((m) => grp.set(seen[m], k)));
+      } catch { grp.clear(); }
+      // MAX_COPIES drawn on the screen, and as many round it (off the screen they are placed only when a move brings
+      // them near, quickPins: ready as the map is moved).
+      let n = 0, off = 0;
+      take = [];
+      const rest = [];
+      cand.forEach((c, i) => {
+        const k = grp.get(i);
+        if (k != null && got.has(k)) { take.push(c); return; }     // (its count pin is already drawn)
+        if (c[0] > 1 && (shown.has(i) ? n : off) >= MAX_COPIES) { if (k != null) rest.push([c, k]); return; }
+        if (shown.has(i)) n++; else off++;
+        take.push(c);
+        if (k != null) got.add(k);
+      });
+      for (const [c, k] of rest) if (got.has(k)) take.push(c);   // (a pin left out whose count pin came in after it: the count stays right)
+    }
+    // A layer that draws its pins again after every move (index.html drawRoadExtras: every gate, bridge and ford) takes
+    // each flat pin off and puts an identical new one in its place: the copy of the old one, still here, becomes the
+    // new one's (same spot, same look), so the pin on the 3D map is never made again: it keeps its place beside its
+    // neighbours and its open notice (review 2026-12-18: with Roads on, every gate flashed and an open notice closed on
+    // each pan).
+    let gone = null;
+    for (const [l, g] of gen) if (!map.hasLayer(l)) (gone || (gone = new Map())).set(g.key, g);
+    for (const [, , l] of take.concat(names)) {
+      keep.add(l);
+      if (gone && !gen.has(l)) {
+        const ic = l._icon, a = l.getLatLng(), g = gone.get(spot(a.lat, a.lng) + "|" + pinSig(ic));
+        if (g) {
+          gone.delete(g.key);
+          g.l.off("move", g.move); gen.delete(g.l);
+          if (genPop && genPop.l === g.l) genPop.l = l;
+          g.l = l; gen.set(l, g); l.on("move", g.move);
+        }
+      }
+      pin3dPlace(l);
+    }
+    for (const [l, g] of gen) if (!keep.has(l)) { l.off("move", g.move); g.mk.remove(); gen.delete(l); if (genPop && genPop.l === l) { const p = genPop.p; pop3dHide(); if (map.hasLayer(p)) map.closePopup(p); } }   // (its notice goes with it, on both maps)
+    // (a notice whose flat pin was taken off for good, with no copy either: gone)
+    if (genPop && !gen.has(genPop.l)) pop3dHide();
+  }
+  // What a flat pin looks like, as text: its copy is made again only when this changes.
+  const pinCls = (ic) => ic.className.replace(/(^|\s)(leaflet-\S+|tf-grouped|tf-near)(?=\s|$)/g, " ").trim();
+  const pinSig = (ic) => pinCls(ic) + "|" + ic.style.width + "|" + ic.style.height + "|" + ic.style.marginLeft + "|" + ic.style.marginTop + "|" + ic.title + "|" + ic.innerHTML;
+  // One flat pin's copy, made or brought up to date (its look, its spot). Cheap when nothing changed.
+  function pin3dPlace(l) {
+    const ic = l._icon, a = l.getLatLng();
+    if (!ic || !gl) return;
+    let g = gen.get(l);
+    if (!g) {
+      const el = document.createElement("div"), you = isRideArrow(l);
+      el.className = "tf-gen3d";
+      // Placed as Leaflet places its icon: the top left corner at the spot, moved by the icon's own margins (its anchor).
+      // Always solid: MapLibre fades a pin it thinks a ridge hides, and asks the graphics card for it (as the other 3D pins).
+      // rotateWithView (Ride mode's arrow): turns with the map, as map-turn.js turns it on the flat map, but stays
+      // facing the screen: laid on the tilted ground it was a thin blue sliver.
+      // (g.l: the flat pin it copies now, see "gone" in pins3d)
+      g = { l, el, sig: null, key: "", at: null, move: () => pin3dPlace(g.l),
+        mk: new maplibregl.Marker({ element: el, anchor: "top-left", opacity: "1", opacityWhenCovered: "1", ...(l.options.rotateWithView ? { rotationAlignment: "map", pitchAlignment: "viewport" } : {}) }) };
+      if (you) el.style.pointerEvents = "none";
+      else el.addEventListener("click", (e) => { e.stopPropagation(); pin3dTap(g); });
+      gen.set(l, g);
+      l.on("move", g.move);   // moved in place (setLatLng: the rider's arrow at each fix)
+    }
+    const sig = pinSig(ic);
+    if (sig !== g.sig) {
+      g.sig = sig;
+      // (a new box each time: the 3D pin layout keeps each pin's box by the marker's first child)
+      const inner = document.createElement("div");
+      inner.className = pinCls(ic); inner.style.width = ic.style.width; inner.style.height = ic.style.height; inner.innerHTML = ic.innerHTML;
+      g.el.replaceChildren(inner);
+      g.el.title = ic.title || ""; if (g.el.title) g.el.setAttribute("aria-label", g.el.title);
+      // (its box as the 3D pin layout reads it while the pin sits inside a count pin, unplaced: unclutter, tfLazy)
+      const w = parseFloat(ic.style.width) || 28, h = parseFloat(ic.style.height) || 28, off = [parseFloat(ic.style.marginLeft) || 0, parseFloat(ic.style.marginTop) || 0];
+      g.el.tfBox = [off[0] + w / 2, off[1] + h / 2, w, h];
+      g.mk.setOffset(off);
+    }
+    if (!g.at || g.at.lat !== a.lat || g.at.lng !== a.lng) { g.at = a; g.mk.setLngLat([a.lng, a.lat]); }
+    g.key = a.lat.toFixed(5) + "," + a.lng.toFixed(5) + "|" + sig;
+    if (g.mk._map !== gl) g.mk.addTo(gl);
+  }
+  // A new picture on a pin already copied (the rider's arrow turning to a new heading, a pin picked): its copy at once.
+  const setIcon = L.Marker.prototype.setIcon;
+  L.Marker.prototype.setIcon = function (icon) { const r = setIcon.call(this, icon); if (on && gen.has(this)) pin3dPlace(this); return r; };
+  // A tap on a copy is a tap on the flat map's pin: its own click (a card in the panel, a fly-to), and its popup shown
+  // on the 3D map, since the flat map's popup opens out of sight under it.
+  function pin3dTap(g) {
+    // (its flat pin just taken off and put back by its layer, drawRoadExtras: the new one, now)
+    if (!map.hasLayer(g.l)) pins3d();
+    const l = g.l;
+    if (!map.hasLayer(l) || gen.get(l) !== g) return;
+    // The popup this tap opens, the pin's own (bindPopup: closures, bike parks, gates, wildfires) or one its click
+    // makes (a rider-added trail's). Meanwhile the flat map must not slide to fit a popup nobody sees there: the 3D
+    // map follows the flat map's moves.
+    // And a tap that flies the flat map somewhere (a riding area's name: areas.js map.flyTo) jumps it there instead: the
+    // 3D map follows the flat map only once it has stopped, so nothing moved for the 1 to 2 s the hidden flat map took
+    // to fly, about 3 s in all (review 2026-12-18). Now the 3D map's own flight starts with the tap (from2d, 1.2 s).
+    let opened = null;
+    const seen = (e) => { opened = e.popup; }, pan = L.Popup.prototype._adjustPan, fly = map.flyTo;
+    map.on("popupopen", seen);
+    L.Popup.prototype._adjustPan = function () {};
+    map.flyTo = function (c, z) { return map.setView(c, z == null ? map.getZoom() : z, { animate: false }); };
+    try { l.fire("click", { latlng: l.getLatLng() }); } finally { map.flyTo = fly; L.Popup.prototype._adjustPan = pan; map.off("popupopen", seen); }
+    if (opened && map.hasLayer(opened)) pop3dShow(l, opened);
+  }
+  // The flat map's popup, on the 3D map: its own content box is moved into a MapLibre popup (so its links and buttons
+  // work as they are) and put back when it closes, for the flat map's next use of it.
+  function pop3dHide() {
+    const q = genPop;
+    if (!q) return;
+    genPop = null;
+    try { q.pop.remove(); } catch {}
+    try { q.node.style.maxHeight = q.mh; q.node.style.overflowY = q.ov; if (q.home && q.node.parentNode !== q.home) q.home.appendChild(q.node); } catch {}
+  }
+  function pop3dShow(l, p) {
+    pop3dHide();
+    const node = p._contentNode, a = (p.getLatLng && p.getLatLng()) || l.getLatLng();
+    if (!node || !gl || !maplibregl.Popup) return;
+    const home = node.parentNode;
+    // Moved sideways to stay on the screen (MapLibre's own choice of side ran a phone-width popup off the edge of the
+    // map), and above the pin or under it, whichever has more room between the buttons at the top of the map and the
+    // phone's sheet (index.html tfMapPad). Never taller than that room: a long notice (a closure naming 25 trails) ran
+    // off the top of the map or under the sheet with its close button (review 2026-12-18). The words scroll inside,
+    // the close button stays put.
+    const pt = gl.project([a.lng, a.lat]), W = box.clientWidth, H = box.clientHeight, w = Math.min(344, W - 32), r = box.getBoundingClientRect();
+    const pad = window.tfMapPad ? window.tfMapPad() : null;
+    const top = pad ? Math.max(0, pad.tl[1] - r.top) : 0, bottom = H - (pad ? Math.max(0, r.bottom - (innerHeight - pad.br[1])) : 0);
+    const GAP = 28;   // from the pin's spot to the popup's box (its tip and the pin's own half), and 8 px from the edge
+    const above = pt.y - GAP - top - 8, below = bottom - 8 - (pt.y + GAP), up = above >= below;
+    const dx = Math.round(Math.max(8 + w / 2 - pt.x, Math.min(W - 8 - w / 2 - pt.x, 0)));
+    const mh = node.style.maxHeight, ov = node.style.overflowY;
+    // (26: the words' own margins above and under them; at least a few lines, whatever the room)
+    node.style.maxHeight = Math.max(96, Math.min(innerHeight * 0.6, up ? above : below) - 26) + "px"; node.style.overflowY = "auto";
+    const pop = new maplibregl.Popup({ className: "tf-pop3d", closeButton: true, closeOnClick: true, focusAfterOpen: false, anchor: up ? "bottom" : "top", offset: [dx, up ? -18 : 18], maxWidth: w + "px" }).setLngLat([a.lng, a.lat]).setDOMContent(node).addTo(gl);
+    const x = pop.getElement() && pop.getElement().querySelector(".maplibregl-popup-close-button");
+    if (x) x.setAttribute("aria-label", window.tfLang && window.tfLang.t ? window.tfLang.t("Close") : "Close");
+    genPop = { pop, l, p, node, home, mh, ov };
+    // Closed here (its X, a tap on the map): the flat map's popup closes too.
+    pop.on("close", () => { if (genPop && genPop.pop === pop) { pop3dHide(); if (map.hasLayer(p)) map.closePopup(p); } });
+  }
+  // Closed by the flat map (another popup opened): gone here too. Closed because its pin was taken off the flat map:
+  // kept until the pins are looked at again, where an identical pin put back in its place keeps it open (pins3d "gone").
+  map.on("popupclose", (e) => { if (genPop && e.popup === genPop.p) { if (map.hasLayer(genPop.l)) pop3dHide(); else pins3dSoon(); } });
+  map.on("layeradd layerremove", (e) => {
+    if (!(e.layer instanceof L.Marker)) return;
+    if (e.type === "layeradd") flatMarkers.add(e.layer); else flatMarkers.delete(e.layer);
+    pins3dSoon();
+  });
+  map.on("moveend zoomend", pins3dSoon);
+  // The 3D map built or back after a pause, the ground it shows changed with no move of the flat map, panes shown or
+  // hidden by a sport or a Skiing layer, slackcountry names hidden or shown in a crowd.
+  ["tf:map3d", "tf:seen", "tf:sport", "tf:ski-layers", "tf:sc-declutter"].forEach((ev) => window.addEventListener(ev, pins3dSoon));
 
   // ---------- keep the two cameras together ----------
   // MapLibre zoom levels are one less than Leaflet's (512 px tiles against 256 px).
@@ -1011,10 +1358,15 @@
   // A move of the flat map while the 3D map is still flying to the last one isn't dropped: it's flown to as soon as
   // that flight's guard ends (alex 2026-11-16: picked Lord of the Loams from search in 3D and the 3D map stayed on all
   // of BC; the trail's own move came a moment after the search's first one and was lost).
-  let flying2d = false, missed2d = false;
+  // The other way round too: the person's own move of the 3D map that ends while that guard is still on isn't dropped
+  // either. The flat map takes it when the guard ends (missed3d). Before, a drag let go within 1.3 s of a flight (a
+  // riding area's name tapped, a notice closed) never reached the flat map: the pins were still drawn for the place
+  // the flight went to, and the 2D button opened the flat map there (found 2026-12-26, in the phone check's 3D steps).
+  let flying2d = false, missed2d = false, missed3d = false;
   function from2d() {
     if (!gl) return;
     if (syncing) { if (flying2d) missed2d = true; return; }
+    missed3d = false;   // (the flat map moved after it: the newer of the two)
     syncing++;
     const c = map.getCenter();
     // The flat map moving because the 3D map just moved it (its zoom rounded to a whole step) is not a new
@@ -1033,6 +1385,7 @@
     setTimeout(() => {
       syncing--; flying2d = false;
       if (missed2d) { missed2d = false; if (on) from2d(); }
+      else if (missed3d) { missed3d = false; if (on && gl && !gl.isMoving()) to2d(); }   // (still moving: its own end brings it)
     }, 1300);
     // A search result: aimed at the ground as soon as it lands, not at the next check (up to 10 s later when the map
     // was still moving then), from the place's height on the 3D map when it's in, else its own height (heightAt).
@@ -1085,7 +1438,8 @@
     if (e != null && Math.abs(e - gl.getCenterElevation()) > 30) gl.setCenterElevation(e);
   }
   function to2d() {
-    if (!gl || syncing) return;
+    if (!gl) return;
+    if (syncing) { if (flying2d) missed3d = true; return; }
     syncing++;
     const c = gl.getCenter();
     map.setView([c.lat, c.lng], Math.round(gl.getZoom() + 1), { animate: false });
@@ -1103,7 +1457,9 @@
     // (worked out from the camera as for native 3D, index.html tfSeenOf, so both show the same pins for the same view)
     if (!window.tfSeenOf) return null;
     const c = gl.getCenter(), cv = gl.getCanvas();
-    return window.tfSeenOf({ lat: c.lat, lon: c.lng, zoom: gl.getZoom(), pitch: gl.getPitch(), bearing: gl.getBearing() }, cv.clientWidth, cv.clientHeight);
+    // (the map's own size, not the canvas's: reading clientWidth makes the browser work out the page's layout first)
+    const t = gl.transform;
+    return window.tfSeenOf({ lat: c.lat, lon: c.lng, zoom: gl.getZoom(), pitch: gl.getPitch(), bearing: gl.getBearing() }, (t && t.width) || cv.clientWidth, (t && t.height) || cv.clientHeight);
   };
   // A move the page made itself (the tilt as 3D opens, a search's or a card's flight, a flyover leg) doesn't move the flat
   // map, so pins drawn for what the 3D map shows (huts) are drawn again once it stops: "tf:seen" (winter.js, hike.js).
@@ -1299,10 +1655,28 @@
       await new Promise((ok) => setTimeout(ok, 600 * (n + 1) ** 2));
     }
   };
-  const tileBytes = (z, x, y, sig) => getBytes(ESRI(z, x, y), sig).catch((e) => {
-    if (sig.aborted || summerTiles === ESRI_NOW) throw e;
-    return getBytes(ESRI_NOW.replace("{z}", z).replace("{y}", y).replace("{x}", x), sig);
-  });
+  // Which of Esri's photos each came from (summerTiles changes with the view): "evened" below needs to know.
+  const photoFrom = new WeakMap();
+  const from = (buf, tiles) => { photoFrom.set(buf, tiles); return buf; };
+  const tileBytes = (z, x, y, sig) => {
+    const tiles = summerTiles;
+    return getBytes(ESRI(z, x, y), sig).then((buf) => from(buf, tiles), (e) => {
+      if (sig.aborted || tiles === ESRI_NOW) throw e;
+      return getBytes(ESRI_NOW.replace("{z}", z).replace("{y}", y).replace("{x}", x), sig).then((buf) => from(buf, ESRI_NOW));
+    });
+  };
+  // Zoomed out, Esri's photo is a much darker one: lifted to match the photo from zoom 12 (index.html, tfFarPhoto).
+  const farBytes = async (buf, sig) => {
+    if (sig && sig.aborted) return buf;
+    try {
+      const pic = window.tfFarPhoto && await createImageBitmap(new Blob([buf]));
+      const cv = pic ? window.tfFarPhoto(pic) : null;
+      if (pic) pic.close();
+      const blob = cv && await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.92));
+      if (cv) cv.width = cv.height = 0;   // its memory freed now: an iPhone may keep a canvas until it runs out
+      return blob ? await blob.arrayBuffer() : buf;
+    } catch { return buf; }
+  };
   // Esri's photos stop at a different zoom in each place (19 in town, 17-18 around Garibaldi Lake), and past that
   // Esri sends a grey "Map data not yet available" picture: zoomed in, most of the 3D ground was grey there (alex
   // 2026-10-26). Esri's tile map says which tiles exist (32 x 32 at a time, like EsriDeep on the flat map), so a
@@ -1319,14 +1693,66 @@
     }
     return haveBlocks.get(k).then((d) => d ? d[(y - by * 32) * 32 + (x - bx * 32)] === 1 : z <= 19);
   };
-  async function photoBytes(z, x, y, sig) {
+  // Up close: the patches in Esri's photo evened out (even-photo.js), as a picture. null: the photo as it came (a
+  // province's own photo, or its colours aren't known yet: then that square is drawn again once they are).
+  async function evened(buf, z, x, y, sig) {
+    const tiles = photoFrom.get(buf);
+    if (z <= 11 || !window.tfEven || !tiles) return null;
+    let late = false;
+    const grid = window.tfEven.later(z, x, y, tiles, ESRI_NOW, sig).then((g) => { if (late && g) evenLate(z, x, y); return g; });
+    const g = await Promise.race([grid, new Promise((ok) => setTimeout(ok, 30))]);
+    if (!g) late = true;
+    if (!g || sig.aborted) return null;
+    const pic = await createImageBitmap(new Blob([buf])), cv = window.tfEven.draw(pic, g, z, x, y, true);
+    pic.close();
+    return cv && cv.transferToImageBitmap();
+  }
+  // A square drawn before its colours were known is asked for again once they are. Only a tile that has its picture:
+  // one still loading is looked at again a moment later, one that failed is left to "tileTries" (an "expired" tile with
+  // no picture throws on every frame), and one off the screen waits for the end of the next move.
+  const lateSquares = new Map();
+  let lateSoon = 0, lateMap = null;
+  function evenLate(z, x, y) {
+    lateSquares.set(`${z}/${x}/${y}`, [z, x, y]);
+    if (lateSquares.size > 400) lateSquares.delete(lateSquares.keys().next().value);
+    if (gl && lateMap !== gl) { lateMap = gl; gl.on("moveend", lateLook); }
+    lateLook();
+  }
+  function lateLook() {
+    if (lateSoon || !lateSquares.size) return;
+    lateSoon = setTimeout(() => {
+      lateSoon = 0;
+      const done = new Set(), again = [];
+      let busy = false;
+      for (const id of ["sat", "live", "fill", "winter"]) try {
+        const src = gl && gl.getSource(id), m = gl && gl.style?.tileManagers?.[id], tiles = m?._inViewTiles;
+        if (!src || !src.tiles || !tiles || typeof m._reloadTile !== "function") continue;
+        const k = /^tfquad:/.test(src.tiles[0]) ? QUAD : 0, want = new Map();
+        for (const [key, [z, x, y]] of lateSquares) { const t = `${z - k}/${x >> k}/${y >> k}`; want.set(t, [...(want.get(t) || []), key]); }
+        for (const t of tiles.getAllIds()) {
+          const tile = tiles.getTileById(t), c = tile?.tileID?.canonical, keys = c && want.get(`${c.z}/${c.x}/${c.y}`);
+          if (!keys) continue;
+          if (tile.state === "loaded") { again.push([m, t]); keys.forEach((key) => done.add(key)); }
+          else if (tile.state !== "errored") busy = true;
+        }
+      } catch {}
+      for (const key of done) lateSquares.delete(key);
+      for (const [m, t] of again) try { m._reloadTile(t, "expired"); } catch {}
+      if (busy) lateLook();
+    }, 400);
+  }
+  // A photo ready to show: evened out where it can be.
+  const photoPic = async (z, x, y, sig) => { const buf = await photoBytes(z, x, y, sig); return (await evened(buf, z, x, y, sig).catch(() => null)) || buf; };
+  async function photoBytes(z, x, y, sig, asIs) {   // (asIs: a zoomed-out photo as Esri sends it)
     // Quebec's and New Brunswick's own air photos where Esri has only satellite (index.html, tfLocalPhoto).
     if (z >= 15 && window.tfLocalPhoto) { const local = await window.tfLocalPhoto(z, x, y, sig).catch((e) => { if (sig.aborted) throw e; return null; }); if (local) return local; }
+    if (z > 11 && window.tfEven) window.tfEven.grid(z, x, y, summerTiles, ESRI_NOW, sig);   // (its colours, asked with the photo)
     // Handled at once: Esri answers "not found" for a missing tile while its tile map is still asked, and that waiting
     // promise was reported as an error (alex's computer 2026-12-02 5:51 PM, Hiking 3D near Squamish: 7 "HTTP 404"). The
     // caller still gets the failure when this tile is the one returned.
     const own = tileBytes(z, x, y, sig);
     own.catch(() => null);
+    if (z <= 11 && !asIs) return own.then((buf) => farBytes(buf, sig));
     if (z <= 12 || await esriHas(z, x, y)) return own;
     let d = z - 1;
     while (d > 0 && d > z - 6 && !(await esriHas(d, x >> (z - d), y >> (z - d)))) d--;
@@ -1336,7 +1762,7 @@
     cx.imageSmoothingQuality = "high";
     cx.drawImage(big, (x % n) * size, (y % n) * size, size, size, 0, 0, 256, 256);
     big.close();
-    return (await cv.convertToBlob({ type: "image/jpeg", quality: 0.9 })).arrayBuffer();
+    return from(await (await cv.convertToBlob({ type: "image/jpeg", quality: 0.9 })).arrayBuffer(), photoFrom.get(buf));
   }
   // The photo tiles (summer, Live snow, Winter, Winter close-ups) arrive as pictures that MapLibre copies to the
   // graphics card and then forgets: each decoded picture (~0.25 MB) stays in memory until the browser cleans up,
@@ -1461,7 +1887,7 @@
     satProtocol = true;
     photoProtocol("tfsat", async (params, abort) => {
       const [z, x, y] = params.url.replace("tfsat://", "").split("/").map(Number);
-      try { return { data: await photoBytes(z, x, y, abort.signal) }; }
+      try { return { data: await photoPic(z, x, y, abort.signal) }; }
       catch (e) { if (abort.signal.aborted) throw e; const b = await backupBytes(z, x, y, abort.signal); if (b) return { data: b }; throw e; }
     });
   }
@@ -1476,9 +1902,9 @@
       // at Whistler, twice the Winter photos, in the same download line, and each was painted with snow on the page:
       // the Winter photos arrived late and the map lagged (phone tests and alex, 2026-10-27).
       if (mode === "fill" && covered(await loadWinterBlocks(), z, x, y)) return noTile();
-      const rawP = photoBytes(z, x, y, sig);
+      const rawP = photoBytes(z, x, y, sig, true);   // (not lifted: trees and water are told by how dark they are, below)
       if (mode === "live") {   // a real recent photo first (liveRecent below)
-        const recent = await liveRecent(z, x, y, await rawP, sig).catch((e) => { if (sig.aborted) throw e; return null; });
+        const recent = await liveRecent(z, x, y, z <= 11 ? await farBytes(await rawP, sig) : await rawP, sig).catch((e) => { if (sig.aborted) throw e; return null; });
         if (recent) { liveTiles++; liveSnowy++; return { data: recent }; }
       }
       const [raw, live] = await Promise.all([
@@ -1503,11 +1929,16 @@
         }
       }
       if (mode === "live") { liveTiles++; if (any) liveSnowy++; }
-      if (!any) return { data: raw };   // no snow here today: the sharp photo exactly as it is
-      const photo = pixels(await createImageBitmap(new Blob([raw]))), P = photo.data;
+      const plain = async () => ({ data: z <= 11 ? await farBytes(raw, sig) : (await evened(raw, z, x, y, sig).catch(() => null)) || raw });
+      if (!any) return plain();   // no snow here today: the sharp photo exactly as it is
       const dz = Math.min(z, 13);
       const heights = await under(dz, z, x, y, (a, b, c) => cached(`d${a}/${b}/${c}`, () => demTile(a, b, c, new AbortController().signal).then(pixels))).catch(() => null);
-      if (!heights) return { data: raw };   // no heights for the slopes: the photo as it is rather than a hole
+      if (!heights) return plain();   // no heights for the slopes: the photo as it is rather than a hole
+      const readOnce = (pic) => { const p = pixels(pic); pic.close(); return p; };   // (its memory freed now: an iPhone may run out first)
+      const asSent = readOnce(await createImageBitmap(new Blob([raw]))), Q = asSent.data;   // Q: as Esri sent it, P: what is drawn
+      const even = z > 11 ? await evened(raw, z, x, y, sig).catch(() => null) : null;
+      const photo = even ? readOnce(even) : new ImageData(Q.slice(), asSent.width, asSent.height), P = photo.data;
+      if (z <= 11 && window.tfFarPixels) window.tfFarPixels(P);
       const [dem, dl, dt, ds] = heights;
       const D = dem.data, DW = dem.width, h = (px, py) => {
         px = Math.min(DW - 1, Math.max(0, px | 0)); py = Math.min(DW - 1, Math.max(0, py | 0));
@@ -1516,7 +1947,7 @@
       const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / (1 << z))));
       const mpp = 40075016 * Math.cos(lat) / ((1 << dz) * DW);   // metres per height pixel
       for (let py = 0; py < W; py++) for (let px = 0; px < W; px++) {
-        const i = (py * W + px) * 4, r = P[i], g = P[i + 1], b = P[i + 2];
+        const i = (py * W + px) * 4, r = Q[i], g = Q[i + 1], b = Q[i + 2];
         const hx = dl + (px + 0.5) * ds / W, hy = dt + (py + 0.5) * ds / W;
         let s = snowAt[py * W + px];
         if (s <= 0.02) continue;   // bare ground keeps the photo untouched
@@ -1528,7 +1959,7 @@
         const forest = smooth(20, 6, lum - 55) * smooth(-4, 10, g - r);   // dark and green: trees
         const a = s * (water ? 0.15 : 0.95 - 0.75 * forest);   // trees keep their dark green, with a dusting
         const snow = 222 + (lum - 110) * 0.22;   // keeps the photo's light and shade in the snow
-        P[i] = r + (snow - 6 - r) * a; P[i + 1] = g + (snow - 2 - g) * a; P[i + 2] = b + (snow + 10 - b) * a;
+        P[i] += (snow - 6 - P[i]) * a; P[i + 1] += (snow - 2 - P[i + 1]) * a; P[i + 2] += (snow + 10 - P[i + 2]) * a;
       }
       return { data: await createImageBitmap(photo) };   // a picture, not JPEG bytes (see tfdem above)
     });
@@ -1962,7 +2393,7 @@
   // Kicking Horse), so nothing is asked for elsewhere; squares in the box but not in sharp.json are never fetched.
   // SHARP_REV: bumped when sharpened squares are rebuilt, so phones don't keep last month's copies (kept 30 days, sw.js).
   // (and Japan's ski mountains since 2026-12-12, on R2: alex "is all japan can have the winter image?", data/sharp-r2.json)
-  const SHARP = WINTERS[1], SHARP_REV = "?r=3", SHARP_BOUNDS = [-141, 24, 146.5, 70];
+  const SHARP = WINTERS[1], SHARP_REV = "?r=4", SHARP_BOUNDS = [-141, 24, 146.5, 70];
   // The rest of Canada (alex 2026-11-10: "After you can do all of Canada"): every other Winter photo square, listed in
   // data/sharp-canada.json and built by .github/workflows/sharp-canada.yml onto 48 sites, k = (x * 31 + y) % 48 of the
   // zoom-11 square. A square that came out empty (all cloud) just 404s: the plain Winter photo shows there.
@@ -1979,15 +2410,21 @@
   // Sentinel-2 photos over all of Canada south of 70 N (scripts/winter-photos/wide.py, zooms 3-10, about 80 m a pixel
   // at 55 N), on three Cloudflare Pages sites split by zoom-7 tile (zooms under 7 and wide.json, the list of zoom-7
   // tiles, on -0). Zooms 11-13 enlarge zoom 10; closer than that, outside the ski squares, today's snow shows as before.
-  const WIDE_BOUNDS = [-141.1, 41.6, -52, 70], WIDE_TOP = 13;
-  const wideSite = (z, x, y) => `https://trailfinder-wide-${z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3}.pages.dev/trail-finder-wide/`;
+  // Japan's too since 2026-12-28 (alex's Niseko recording: green summer photos for 3 s after a search, and one square that
+  // stayed green): zoom-7 tiles WIDE_JP (the list of data/winter-wide-japan.json), on the R2 photo site.
+  const WIDE_BOUNDS = [-141.1, 24, 146.5, 70], WIDE_TOP = 13;
+  const WIDE_JP = [[110,50],[110,51],[110,52],[111,50],[111,51],[112,49],[112,50],[112,51],[113,46],[113,47],[113,48],[113,49],[113,50],[113,51],[114,45],[114,46],[114,47],[114,48],[114,49],[114,50],[115,46],[115,47]];
+  const wideSite = (z, x, y) => (z > 0 && (x + 0.5) / 2 ** z > 280 / 360 ? "https://photos.trailfinderapp.ca/trail-finder-wide/" : `https://trailfinder-wide-${z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3}.pages.dev/trail-finder-wide/`);
   let wideList = null;
-  const loadWide = () => wideList || (wideList = fetch(wideSite(0, 0, 0) + "wide.json").then((r) => r.json()).then((a) => {
+  const loadWide = () => wideList || (wideList = fetch(wideSite(0, 0, 0) + "wide.json").then((r) => r.json())
+    .catch(() => { setTimeout(() => { wideList = null; }, 60000); return []; }).then((a) => {   // no list: asked again a minute later, Japan's own is here
     const s = new Set();
-    for (const [x, y] of a) for (let z = 3; z <= 7; z++) s.add(`${z}/${x >> (7 - z)}/${y >> (7 - z)}`);
+    for (const [x, y] of WIDE_JP.concat(Array.isArray(a) ? a : [])) for (let z = 3; z <= 7; z++) s.add(`${z}/${x >> (7 - z)}/${y >> (7 - z)}`);
     return s;
-  }).catch(() => { setTimeout(() => { wideList = null; }, 60000); return new Set(); }));   // asked again a minute later
+  }));
   const hasWide = (s, z, x, y) => z >= 3 && z <= WIDE_TOP && s.has(z <= 7 ? `${z}/${x}/${y}` : `7/${x >> (z - 7)}/${y >> (z - 7)}`);
+  // For the page's own offline copies (offline.js): is there a far-view photo for this square? And its address.
+  window.tfHasWide = async (z, x, y) => (z <= 10 && hasWide(await loadWide(), z, x, y) ? `${wideSite(z, x, y)}${z}/${x}/${y}.webp` : null);
   // Tile z/x/y's far-view winter photo (zooms 3-10), as bytes, or null (none there, or it couldn't come).
   const wideBytes = async (z, x, y, signal) => {
     if (z > 10 || !hasWide(await loadWide(), z, x, y)) return null;
@@ -1995,8 +2432,8 @@
     return r && r.ok ? r.arrayBuffer() : null;
   };
   // As a picture, zooms 3-13 (11-13 cut from the zoom-10 one and enlarged), for the flat map.
-  const widePicture = async (z, x, y, signal) => {
-    const d = Math.min(z, 10), k = z - d, b = await wideBytes(d, x >> k, y >> k, signal);
+  const widePicture = async (z, x, y, signal, bytes) => {
+    const d = Math.min(z, 10), k = z - d, b = bytes !== undefined ? bytes : await wideBytes(d, x >> k, y >> k, signal);
     if (!b) return null;
     const big = await createImageBitmap(new Blob([b]));
     if (!k) return big;
@@ -2149,19 +2586,22 @@
       // not where the far-view winter photos of all of Canada are under it: a summer square over them (zoomed far out
       // over the Yukon and northern BC, 2026-11-11 test) looked like the gap alex had asked to fill.
       if (z <= WIDE_TOP && hasWide(await loadWide(), z, x, y)) return noTile();
-      return covered(have, z, x, y) ? { data: await photoBytes(z, x, y, abort.signal) } : noTile();
+      return covered(have, z, x, y) ? { data: await photoPic(z, x, y, abort.signal) } : noTile();
     });
   }
   // Workers that fetch the Winter photos and fill their cloudy holes (winter-fill.js), off the page.
   let fillWorkers = null, fillNext = 0, fillId = 0;
   const fillWaiting = new Map();
   // sharp: zooms 11-14 inside the sharpened squares, from the zoom-15 sharpened photos (see SHARP_MID).
-  const fillTile = (z, x, y, whole, abort, site, sharp) => new Promise((ok, no) => {
+  const fillStart = () => {
     if (!fillWorkers) fillWorkers = [0, 1].map(() => {
       const w = new Worker("winter-fill.js?v=4230");
       w.onmessage = ({ data: m }) => { const job = fillWaiting.get(m.id); if (!job) return drop(m.data); fillWaiting.delete(m.id); if (m.err) job.no(new Error(m.err)); else job.ok(m); };
       return w;
     });
+  };
+  const fillTile = (z, x, y, whole, abort, site, sharp) => new Promise((ok, no) => {
+    fillStart();
     const id = ++fillId, w = fillWorkers[fillNext++ % fillWorkers.length];
     fillWaiting.set(id, { ok, no });
     abort.signal.addEventListener("abort", () => {   // scrolled away before it came
@@ -2372,8 +2812,38 @@
     drop(wide); drop(own);
     return createImageBitmap(cv);
   };
+  // A Winter square's far-view photo on its own, enlarged, for the flat map to show while the square's own photo is still
+  // coming (alex 2026-12-23: green summer squares beside the winter ones for 3 s while Skiing opened on a slow network).
+  // One small far-view photo covers up to 64 squares across. null where the finished square would have no winter photo.
+  const soonKept = new Map();   // the last few far-view photos, by address
+  window.tfWinterSoon = async (z, x, y) => {
+    if (z > WIDE_TOP) {
+      const [have, r2] = await Promise.all([loadWinterBlocks(), loadR2()]);
+      if (!anyWinter(have, z, x, y) && !(r2 && r2.has((x >> (z - 11)) + "/" + (y >> (z - 11))))) return null;
+    }
+    const d = Math.min(z, 10), k = z - d, key = `${d}/${x >> k}/${y >> k}`;
+    let got = soonKept.get(key);
+    if (!got) {
+      got = wideBytes(d, x >> k, y >> k);
+      soonKept.set(key, got);
+      if (soonKept.size > 12) soonKept.delete(soonKept.keys().next().value);
+      got.then((b) => { if (!b) soonKept.delete(key); }, () => soonKept.delete(key));   // none came: asked again next time
+    }
+    return widePicture(z, x, y, undefined, await got);
+  };
+  // Skiing: the Winter lists are asked for as soon as this script runs (and on a switch to Skiing), while the page
+  // still sets up, so the first Winter photos don't wait for them (alex's pick 2026-12-18, "Load Winter sooner").
+  const warmWinter = () => {
+    if (!document.body.classList.contains("sport-ski")) return;
+    for (const f of [loadWinterBlocks, loadR2, loadSharp]) { try { const p = f(); if (p && p.catch) p.catch(() => {}); } catch {} }
+  };
+  window.addEventListener("tf:sport", (e) => { if (e.detail === "ski") warmWinter(); });
+  setTimeout(warmWinter, 0);
   const winterOwnTile = async (z, x, y, signal, native = false) => {
     if (z < 6) return null;
+    // The sharpened lists and the photo workers start now too, not after the first lists came (Winter sooner, alex's
+    // pick 2026-12-18: the flat Winter map waited for four steps one after the other, ~1.9 s for its first photos).
+    if (!native) { loadSharp().catch(() => {}); fillStart(); }
     const [have] = await Promise.all([loadWinterBlocks(), loadR2()]);   // both small; asked together, not one after the other
     if (!anyWinter(have, z, x, y)) {
       // A sharpened-only square: zooms 11-15 as they are, closer in the zoom-15 tile cut and enlarged. Not for the
@@ -3560,6 +4030,8 @@
     const add = M.addTo;
     if (add && !add.culled) {
       M.addTo = function (m) {
+        // Its own name for screen readers ("Whistler Blackcomb: 2 webcams"), not MapLibre's "Map marker" on every pin.
+        if (this._element && this._element.title && !this._element.hasAttribute("aria-label")) this._element.setAttribute("aria-label", this._element.title);
         if (this._element) this._element.tfMk = this;   // (unclutter: a count pin stands at a member's own spot)
         if (!this._tfCull && typeof this._update === "function") {
           this._tfCull = true;
@@ -3571,6 +4043,9 @@
               return;
             }
             if (this._tfOff) { this._tfOff = false; if (el) el.classList.remove("tf-off"); }
+            // A copied flat pin inside a count pin (pins3d, unclutter): hidden, so not placed on every frame either
+            // (unclutter works out where it is by itself, and places it again the moment it shows).
+            if (el && el.tfLazy) return;
             return place(e);
           };
         }
@@ -4084,22 +4559,27 @@
     // 2026-10-30). Bigger kinds win (your own spots, then huts, gates, slackcountry lines...), then the nearer pin
     // (lower on the screen). A tapped pin (.on) is always shown; pins of other kinds are not touched.
     const PIN_RANK = [[".on", 99], [".sp-gl", 90], [".sk-hutgl", 60], [".sc-gate", 50], [".sc-pin", 45], [".sc-resort", 44], [".jr-pin", 43], [".rp-pin", 40],
-      [".sk-pin.park", 30], [".wc-gl", 20], [".hc-pin", 20]];
+      [".sk-pin.park", 30], [".wc-gl", 20], [".hc-pin", 20],
+      // Riding-area names (areas.js, copied from the flat map by pins3d): words, so they give way to pins and to each
+      // other where the tilt brings them together, the bigger areas first.
+      // (their span: the words themselves, centred on the spot from a box with no size)
+      [".ride-area.t1 span", 12], [".ride-area span", 10]];
     // A pin's kind never changes (only whether it is the tapped one), so it is looked up once per pin: looking up all
     // eleven kinds for every pin, 4 times a second while the map turns, was part of 40 to 80 ms each time in Skiing.
     const pinKind = new WeakMap();
     const PINSEL = (window.tfPinSel || ".tf-pin") + ", .sp-gl, .sk-hutgl, .wc-gl";
     const pinRank = (el) => {
-      if (el.matches(".on") || el.querySelector(".on")) return 99;
+      // (its kind looked up first, also for a tapped pin: one drawn anew already tapped, a webcam opened from its card,
+      // had no pin box and was laid out as a name, over the pins next to it; 2026-12-19 snowmobile hunt, Brandywine)
       const first = el.firstElementChild;
       let k = pinKind.get(el);
       if (!k || k.first !== first) {   // (looked up again if the pin's content was put in or swapped since)
-        k = { n: 0, first, pin: null };
-        for (const [q, n] of PIN_RANK) if (n < 99 && (el.matches(q) || el.querySelector(q))) { k.n = n; break; }
+        k = { n: 0, first, pin: null, lab: null };
+        for (const [q, n] of PIN_RANK) if (n < 99 && (el.matches(q) || el.querySelector(q))) { k.n = n; k.lab = el.matches(q) ? el : el.querySelector(q); break; }
         k.pin = el.matches(PINSEL) ? el : el.querySelector(PINSEL);   // its pin box (pins come together, names give way)
         pinKind.set(el, k);
       }
-      return k.n;
+      return el.matches(".on") || el.querySelector(".on") ? 99 : k.n;
     };
     const pinBox = (el) => { pinRank(el); const k = pinKind.get(el); return k ? k.pin : null; };
     let unclutterAt = 0, unclutterT = 0;
@@ -4130,11 +4610,20 @@
         if (el.classList.contains("tf-grp3d")) continue;
         const n = pinRank(el), pin = pinBox(el);
         if (!pin && !n) continue;
+        // A copied flat pin inside a count pin isn't placed while it's hidden (tfLazy, quickPins): its box from its spot.
+        if (el.tfLazy && el.tfMk && el.tfBox && window.tfPinLayout) {
+          const p = gl.project(el.tfMk.getLngLat()), b = el.tfBox;
+          items.push({ el, x: p.x + b[0], y: p.y + b[1], w: b[2], h: b[3], on: n === 99 });
+          continue;
+        }
         // A pin in the sky (pinInSky) is hidden already and keeps no room.
         if (el.style.visibility === "hidden") { el.classList.remove("tf-crowd"); continue; }
-        const q = (pin || el).getBoundingClientRect();
+        let q = (pin || el).getBoundingClientRect();
+        // (a name whose marker has no size of its own, a riding area's: its words' box)
+        if (!q.width && !pin && n && n < 99) { const k = pinKind.get(el); if (k && k.lab && k.lab !== el) q = k.lab.getBoundingClientRect(); }
         if (!q.width) continue;
         if (pin && window.tfPinLayout) { const t = el.tfT || [0, 0]; items.push({ el, x: (q.left + q.right) / 2 - cr.left - t[0], y: (q.top + q.bottom) / 2 - cr.top - t[1], w: q.width, h: q.height, on: n === 99 }); }
+        else if (el.tfN) labels.push({ el, n: n || 1, r: { left: q.left - el.tfN[0], right: q.right - el.tfN[0], top: q.top - el.tfN[1], bottom: q.bottom - el.tfN[1] } });   // (its own place, before it was moved below)
         else labels.push({ el, n: n || 1, r: { left: q.left, right: q.right, top: q.top, bottom: q.bottom } });   // (plain numbers: compared pin against pin below)
       }
       for (const l of pinLayers) {
@@ -4158,6 +4647,7 @@
         }
       }
       const sig = (m) => m.map((i) => { const it = items[i]; return it.l ? "l" + L.stamp(it.l) : it.ext ? "x" + it.ext + ":" + it.q.id : "e" + (it.el.tfId || (it.el.tfId = ++pinIds)); }).sort().join(";");
+      if (window.tfPinButtons) items.avoid = window.tfPinButtons(cr);   // (no pin under Key)
       const PL = window.tfPinLayout, { want, shown } = PL ? PL(items, fan3d, sig) : { want: [], shown: [] };
       const next = new WeakMap(), kept = [], extOut = {};
       let gs = "";
@@ -4173,6 +4663,9 @@
           const t = it.el.tfT || [0, 0];
           if (t[0] !== d[0] || t[1] !== d[1]) { it.el.style.translate = d[0] || d[1] ? `${d[0]}px ${d[1]}px` : ""; it.el.tfT = d; }
           it.el.classList.toggle("tf-crowd", !!(w && w.hide));
+          it.el.classList.toggle("tf-near", !!(w && w.near));   // another pin within reach: its tap area stops at its own edge (the copied flat pins' 40 px tap area, pins3d)
+          // (a copied flat pin: not placed on every frame while it's inside a count pin, placed again as it comes out)
+          if (it.el.tfBox && !!it.el.tfLazy !== !!(w && w.hide)) { it.el.tfLazy = !!(w && w.hide); if (!it.el.tfLazy && it.el.tfMk && it.el.tfMk._update) it.el.tfMk._update(); }
         } else if (w) {
           // (sent again only when a pin is hidden, shown or moved by 3 px or more: not at every step of a tilt)
           const was = pinState.get(it.l), wd = was && was.shift ? [Math.round(was.shift.dx), Math.round(was.shift.dy)] : null;
@@ -4190,8 +4683,8 @@
       }
       // The groups' pins.
       shown.forEach(({ g, sig: key }, k) => {
-        const mk = groupPin(k), el = mk.getElement(), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n) : String(g.n);
-        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfLang && window.tfLang.t ? window.tfLang.t(`${g.n} places close together`) : `${g.n} places close together`; }
+        const mk = groupPin(k), el = mk.getElement(), shut = !!window.tfPinShut && g.members.some((i) => window.tfPinShut(items[i].el)), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n, shut) : String(g.n);
+        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfPinGroupName ? window.tfPinGroupName(g.n, shut) : `${g.n} places close together`; el.setAttribute("aria-label", el.title); }
         // Placed at one member's own spot, moved over by pixels: unproject would read the ground back from the
         // graphics card (on phones, and on computers wherever cpuGround finds no ground), 4 times a second while moving.
         const m0 = items[g.members[0]], mm = m0 && (m0.l || (m0.ext ? m0.q : m0.el.tfMk));
@@ -4213,6 +4706,15 @@
       labels.sort((a, b) => b.n - a.n || b.r.bottom - a.r.bottom);
       const gap = 5;
       for (const p of labels) {
+        // A resort's name goes just beside what it would sit on, if there's room (pin-spread.js nameAt).
+        let d = null;
+        if (p.n === 43 && window.tfPinSpread && window.tfPinSpread.nameAt) {
+          const bx = (r) => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: r.right - r.left, h: r.bottom - r.top });
+          d = window.tfPinSpread.nameAt(bx(p.r), kept.map((k) => bx(k.r)), gap, gl.isMoving() ? p.el.tfN : null);
+          if (d && !d[0] && !d[1]) d = null;
+          if (d) { p.r.left += d[0]; p.r.right += d[0]; p.r.top += d[1]; p.r.bottom += d[1]; }
+        }
+        if (String(p.el.tfN || "") !== String(d || "")) { p.el.tfN = d; p.el.style.translate = d ? `${d[0]}px ${d[1]}px` : ""; }
         const hit = p.n < 99 && kept.some((k) => p.r.left < k.r.right + gap && k.r.left < p.r.right + gap && p.r.top < k.r.bottom + gap && k.r.top < p.r.bottom + gap);
         p.el.classList.toggle("tf-crowd", hit);
         if (!hit) kept.push(p);
@@ -4234,7 +4736,8 @@
     // 0 m it sat inside the mountains up close (phone test at Whistler).
     let tilted = false;
     // At sea level (height 0) it waits for "load", as before.
-    const tiltNow = () => { if (tilted || !gl) return; tilted = true; gl.off("render", demIn); tiltUp(); };
+    let tiltAt = 0;   // (when the tilt started: a slow "3D mountains shown" report says which step took the time)
+    const tiltNow = () => { if (tilted || !gl) return; tilted = true; tiltAt = performance.now(); gl.off("render", demIn); tiltUp(); };
     const demIn = () => { if (gl.queryTerrainElevation(gl.getCenter())) tiltNow(); };
     gl.on("render", demIn);
     gl.once("load", tiltNow);
@@ -4289,9 +4792,20 @@
     // "3D mountains" below waits for every sharp photo of the view.
     // Timed on its own, also when the note went at 12 s before the ground was in (30 s or more counts as 30 s).
     let shaped = false;
+    // Which step a slow open waited on (the daily report, 2026-12-19: first 3D opens of 5-6.5 s on Windows computers,
+    // in Adventure moto and Fishing, that a test machine with no graphics card can't show): the tilt's start (the
+    // height under the centre), the frames drawn and the longest wait between two, the photos (network). Sent with
+    // the slow report only (sentry.js), never stored.
+    let frames = 0, lastFrame = t3d, worstGap = 0;
+    const frame = () => { const n = performance.now(); frames++; worstGap = Math.max(worstGap, n - lastFrame); lastFrame = n; };   // (MapLibre says only when a frame is done: the longest wait between two, drawing or waiting)
+    gl.on("render", frame);
     const shapeTime = () => {
       if (shaped) return;
-      shaped = true; if (watched()) logUse("speed", "3dshape", Math.min(performance.now() - t3d, 30000));
+      shaped = true; gl.off("render", frame);
+      const ms = Math.min(performance.now() - t3d, 30000);
+      const asked = window.tf3dAsked || t3d; window.tf3dAsked = 0;   // (each open times its own wait)
+      window.tf3dSteps = { tilt: tiltAt ? Math.round(tiltAt - t3d) : -1, frames, worstGap: Math.round(worstGap), photos: photoSource(), lib: Math.max(0, Math.round(t3d - asked)) };
+      if (watched()) logUse("speed", "3dshape", ms);
       gl.off("sourcedata", shapeIn); gl.off("idle", shapeIn); gl.off("moveend", shapeIn);
     };
     const shapeIn = () => { if (tilted && gl.isSourceLoaded(quickPhotos())) shapeTime(); };
@@ -4474,8 +4988,16 @@
     };
     // No signal (alex 2026-10-27, offline maps for every sport): the photos can't come, so the ground is the saved map
     // with the hills shaded; Skiing's Winter photos saved with the area stay on top of it. Back online, the photos return.
+    // Around Winter's saved photos the saved map takes their colours, snow-grey ground and dark water: in summer's green and
+    // blue it stood in hard squares beside them (alex 2026-12-23, Niseko in airplane mode). As NativeOffline on the phones.
+    const OFF = { "off-bg": ["background-color"], "off-land": ["fill-color"], "off-water": ["fill-color"] };
+    const OFF_WINTER = { "off-bg": "#cfcdc9", "off-land": ["match", ["get", "class"], "wood", "#a5a3a0", "grass", "#dcdad6", "rock", "#c4c2be", "ice", "#f0f1f2", "sand", "#cfccc6", "wetland", "#c3c2be", "farmland", "#dcdad6", "#cfcdc9"], "off-water": "#1b2730" };
     const offGround = () => {
       const off = !navigator.onLine;
+      for (const id in OFF) {
+        if (!OFF[id][1]) OFF[id][1] = gl.getPaintProperty(id, OFF[id][0]);
+        gl.setPaintProperty(id, OFF[id][0], off && photos === "winter" ? OFF_WINTER[id] : OFF[id][1]);
+      }
       for (const id of ["off-bg", "off-land", "off-water", "shade"]) gl.setLayoutProperty(id, "visibility", off ? "visible" : "none");
       // Live online: the hill shading over the photo too (see the live layer), stronger than offline so it shows on snow.
       const liveShade = !off && photos === "live";
@@ -4643,6 +5165,7 @@
       const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
       const at = (c) => (c[2] != null ? airPoint(c) : gl.project(c));
       hits.forEach((l, i) => {
+        if (!l) return;
         if (airOnly && !hitParts[i].some((part) => part[0][2] != null)) return;
         const bb = l.getBounds && l.getBounds();
         if (!bb || !bb.isValid() || (!airOnly && (bb.getWest() > e || bb.getEast() < w || bb.getSouth() > n || bb.getNorth() < s))) return;   // (high up, a cable can show with the ground under it off screen)
@@ -4833,7 +5356,7 @@
   const inApp = () => { const C = window.Capacitor; return !!(C && C.isNativePlatform && C.isNativePlatform()); };
   function set3d(want, auto) {
     // An iPhone app build with native 3D for everything: no web 3D map on it (native-map.js tfNative3d).
-    if (!want) claimTok++;
+    if (!want) { claimTok++; window.tf3dAsked = 0; }   // (an open given up while the library loads isn't timed into the next one)
     // In the phone apps native-map.js, loaded just after this file, answers first: 3D asked for while the page is still
     // loading (a sport reopening in 3D) waits for it, so a full native iPhone build can't get the web 3D map at start.
     if (want && !on && !window.tfNative3d && inApp() && document.readyState === "loading") {
@@ -4849,9 +5372,10 @@
     want3d = want;
     if (want === on) { syncBtn(); return; }
     if (want) warmCentre();
+    if (want && !on && !window.tf3dAsked) window.tf3dAsked = performance.now();   // (this open's wait for the library and the map, below)
     if (want && !window.maplibregl) {
       btn.textContent = "⛰ Loading 3D…";
-      loadLib().then(() => { if (want3d) set3d(true, auto); }, () => { btn.textContent = "⛰ 3D unavailable"; setTimeout(syncBtn, 3000); });
+      loadLib().then(() => { if (want3d) set3d(true, auto); }, () => { window.tf3dAsked = 0; btn.textContent = "⛰ 3D unavailable"; setTimeout(syncBtn, 3000); });
       return;
     }
     on = want; mark(on);
@@ -4866,8 +5390,9 @@
     if (on) {
       if (!gl) build();
       else { wake3d(); box.hidden = false; gl.resize(); const c = map.getCenter(); syncing++; gl.jumpTo({ center: [c.lng, c.lat], zoom: map.getZoom() - 1, bearing: bearing2d(), pitch: 0 }); syncing--; tiltUp(); }
-      syncData(); keepView();
+      syncData(); keepView(); pins3dSoon();   // (the flat map's pins, copied for this 3D view)
     } else if (box) {
+      pins3dOff();   // back on the flat map: its own pins show again, their 3D copies and popup go
       if (gl) tilt = Math.max(gl.getPitch(), 30);
       box.hidden = true; lighten();
       // Phones: a little while on the flat map and the hidden 3D map gives back ALL its memory, like going to the

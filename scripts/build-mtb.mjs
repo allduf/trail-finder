@@ -1,5 +1,5 @@
 // Daily job (see .github/workflows/all-trails.yml): every MTB trail in the region, any age, with its shape,
-// so the site can draw all of them coloured by difficulty ("All trails"), like Trailforks does.
+// so the site can draw all of them coloured by difficulty ("All trails").
 //
 // Writes data/mtb-<zone>.json for each zone: ways with an mtb* tag, bike park paths (bicycle=customers)
 // and the ways of MTB route relations. Shapes are simplified to about 2 m and rounded to 5 decimals.
@@ -29,6 +29,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { keepName } from "./keep-names.mjs";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 // The name as the app shows it (clean-names.js: no emoji grade marks), so the app and the data match the same hand entries.
 const shownName = createRequire(import.meta.url)("../clean-names.js").name;
 
@@ -37,14 +38,16 @@ const html = readFileSync(new URL("index.html", root), "utf8");
 const DATA = new URL("data/", root);
 const UA = "trail-finder all-trails data (https://github.com/allduf/trail-finder)";
 const OVERPASS = process.env.OVERPASS_URLS ? process.env.OVERPASS_URLS.split(",") : JSON.parse(readFileSync(new URL("./overpass-servers.json", import.meta.url), "utf8")); // the data jobs' own list (the app's backup server had no data, 2026-12-05)
-const ZONES = [...html.matchAll(/\{ id: "(\w+)", name: "([^"]+)", box: \[([^\]]+)\] \}/g)].map((m) => ({ id: m[1], name: m[2], box: m[3].split(",").map(Number) }));
+export const ZONES = [...html.matchAll(/\{ id: "(\w+)", name: "([^"]+)", box: \[([^\]]+)\] \}/g)].map((m) => ({ id: m[1], name: m[2], box: m[3].split(",").map(Number) }));
 if (ZONES.length < 2) throw new Error("Couldn't read the zones from index.html");
 const FRESH_HOURS = process.env.FORCE ? 0 : 20, MINUTES = +process.env.MTB_MINUTES || 25;
 const started = Date.now(), outOfTime = () => Date.now() - started > MINUTES * 60e3;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(...a);
+// Run as a job, or loaded by a test (scripts/mtb5/data.test.mjs) for its rules: then nothing is fetched or written.
+const MAIN = !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 
-const RULES = 6;                      // files built with older rules are rebuilt, however fresh
+const RULES = 7;                      // files built with older rules are rebuilt, however fresh
 const LONG_ROUTE = 150;               // MTB route relations with more ways than this are long-distance routes
 const AREA_M = 3000, SPARSE = 20, NET_M = 400;
 const AREAS = (readJsonAt(new URL("data/riding-areas.json", root)) || { areas: [] }).areas;
@@ -59,7 +62,7 @@ const HAND = (() => {
   const m = readFileSync(new URL("ratings.js", root), "utf8").match(/const HAND = (\[[\s\S]*?\n  \]);/);
   try { return m ? Function(`return ${m[1]}`)() : []; } catch { return []; }
 })();
-HAND.filter((h) => !Array.isArray(h.c)).forEach((h) => console.log(`::warning::ratings.js HAND entry ${h.name || h.nh || (h.ids || []).slice(0, 3).join(",")} has no c: it matches by way id only and rebuilds no zone when edited`));
+if (MAIN) HAND.filter((h) => !Array.isArray(h.c)).forEach((h) => console.log(`::warning::ratings.js HAND entry ${h.name || h.nh || (h.ids || []).slice(0, 3).join(",")} has no c: it matches by way id only and rebuilds no zone when edited`));
 
 // Zones where the Recreation Sites and Trails BC trails (DataBC layer WHSE_FOREST_TENURE.FTEN_RECREATION_LINES_SVW, Open
 // Government Licence - British Columbia) count as MTB trails.
@@ -175,8 +178,8 @@ if (!existsSync(DATA)) mkdirSync(DATA);
 
 const builtAt = new Date().toISOString().slice(0, 19) + "Z";
 const lastBuilt = (z) => Date.parse((readJson(`mtb-${z.id}.json`) || {}).builtAt) || 0;
-const areasOf = (z) => AREAS.filter((a) => a.zone === z.id && !a.label);   // label: names the map only (data/riding-areas.json)
-const inBox = (c, [s, w, n, e]) => Array.isArray(c) && c[0] >= s && c[0] <= n && c[1] >= w && c[1] <= e;   // a hand entry with no c (by way ids only) must not stop every zone (2026-12-12)
+export const areasOf = (z) => AREAS.filter((a) => a.zone === z.id && !a.label);   // label: names the map only (data/riding-areas.json)
+export const inBox = (c, [s, w, n, e]) => Array.isArray(c) && c[0] >= s && c[0] <= n && c[1] >= w && c[1] <= e;   // a hand entry with no c (by way ids only) must not stop every zone (2026-12-12)
 const handNames = (z) => HAND.filter((h) => inBox(h.c, z.box)).map((h) => (h.name || h.nh || h.ids.join(",")) + (h.named ? "=" + h.named : ""));   // editing the list rebuilds the zone
 const zoneRules = (z) => (REC_ZONES[z.id] ? [["rec", REC_M, REC_SHARE].concat(REC_ZONES[z.id] === "all" ? [] : [REC_ZONES[z.id]])] : []).concat(OFFICIAL_ZONES[z.id] ? [["official", OFFICIAL_ZONES[z.id]]] : [])
   .concat(handNames(z).length ? [["hand"].concat(handNames(z))] : []);
@@ -186,6 +189,16 @@ const areasKey = (z) => JSON.stringify(areasOf(z).map((a) => [a.name, a.c, radiu
 const sameAreas = (z, f) => (f.areas === undefined ? !areasOf(z).some((a) => a.r) && !zoneRules(z).length : f.areas === areasKey(z));
 const sameBox = (z) => { const f = readJson(`mtb-${z.id}.json`) || {}; return String(f.box) === String(z.box) && f.rules === RULES && sameAreas(z, f); };
 const metres = (a, b) => Math.hypot((a[0] - b[0]) * 110540, (a[1] - b[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180));
+// A way of the zone has a point in its box (plus EDGE degrees, about 500 m) or within one of its riding areas (their own
+// around: query reaches past the box). way(r.r) brings in every member of an MTB route relation wherever it lies: a paved
+// path in Colorado sat in the Banff, Fernie and Kananaskis lists, and 46 ways in more than one zone's (MTB bug hunt pass 5,
+// 2026-12-18). pts: [[lat, lon], ...].
+const EDGE = 0.005;
+export const inZone = (pts, [s, w, n, e], areas = []) => pts.some((p) => inBox(p, [s - EDGE, w - EDGE, n + EDGE, e + EDGE]))
+  || areas.some((a) => pts.some((p) => metres(p, a.c) <= radius(a)));
+// A list that lost more than half its trails since the last one, with the same box, rules and riding areas, is a short
+// answer from the map server, not the map: the zone keeps its last good file (FORCE=1 writes it anyway).
+export const shrunk = (before, now) => before >= 40 && now < before / 2;
 const ownMtb = (t) => Object.keys(t).some((k) => /^mtb(:|$)/.test(k) && !(k === "mtb" && t.mtb === "no")) || t.bicycle === "customers";
 
 // ---------- Recreation Sites and Trails BC trails and parks, from DataBC (REC_ZONES only) ----------
@@ -310,7 +323,7 @@ function recMatch(geometry, index) {
 }
 // ---------- Government trails open to bikes (data/official/), every zone ----------
 // The zone's lines with bikes allowed (s 1), indexed by cell like the Recreation Sites and Trails BC ones.
-function offData([s, w, n, e]) {
+export function offData([s, w, n, e]) {
   const index = new Map(), sq = (v) => Math.floor(v * 2) / 2;
   let lines = 0;
   for (let la = sq(s); la < n; la += 0.5) for (let lo = sq(w); lo < e; lo += 0.5) {
@@ -359,6 +372,7 @@ function offMatch(geometry, name, index) {
   return t && n / pts.length >= REC_SHARE ? t : null;
 }
 function inPark([lat, lon], park) {
+  if (park.r) return metres([lat, lon], park.c) <= park.r;   // a hill with no outline on the map: centre and radius (data/lift-parks.json)
   const [s, w, n, e] = park.box;
   if (lat < s || lat > n || lon < w || lon > e) return false;
   return park.polys.some((rings) => {
@@ -377,8 +391,9 @@ function inPark([lat, lon], park) {
 // closed to bikes, graded beyond easy hiking (Terminator Ridge, The Blood) or open to motors. Bike park lines are often
 // left unnamed and untagged (Kicking Horse: 5 of 54 paths had bike tags).
 // One list with the Bike parks layer (bikeparks.js): data/lift-parks.json (Fable MTB review upgrade, 2026-12-04).
-const LIFT_PARKS = Object.fromEntries((JSON.parse(readFileSync(new URL("../data/lift-parks.json", import.meta.url), "utf8")).parks || [])
-  .flatMap((p) => (p.osm || [p.name]).map((n) => [n, "runs a lift-served bike park in summer"])));
+const KNOWN_PARKS = JSON.parse(readFileSync(new URL("../data/lift-parks.json", import.meta.url), "utf8")).parks || [];
+const LIFT_WHY = "runs a lift-served bike park in summer";
+const LIFT_PARKS = Object.fromEntries(KNOWN_PARKS.flatMap((p) => (p.osm || [p.name]).map((n) => [n, LIFT_WHY])));
 const BIKE_LIFT = /\b(yes|summer|designated|permissive)\b/;
 // A resort's own hiking trails are not bike park trails, even with bikes on the lifts: the Whistler Blackcomb summer 2026
 // trail map (cdn.whistler.com/s3/pdf/maps/whistler-blackcomb-hiking-trail-map-2026.pdf) lists these as hiking trails and
@@ -387,6 +402,46 @@ const BIKE_LIFT = /\b(yes|summer|designated|permissive)\b/;
 const LIFT_HIKING = {
   "Whistler Blackcomb": { names: /^(cloudraker (loop|skybridge)|peak express traverse|spearhead loop|harmony (lake (loop|trail)|meadows)|high note trail|half note trail|musical bumps trail|whistler summit trail|alpine (loop|walk)|fitzsimmons lookout|overlord trail|marmot trail|lakeside loop|decker loop|kids'? adventure trail|(little|big|heart) burn|raven'?s eye( viewing platform)?)$/i, numbered: true },
 };
+// Pedal trails inside a resort area are not bike park trails either (MTB bug hunt pass 5, 2026-12-18: the climbs of
+// Blackcomb, Sun Peaks and Revelstoke read "Bike park trail · lift access" and were left out of loops and Plan a route):
+//  - a climb: its name or description says so, it is mapped one-way uphill, or the directions file (data/directions.json,
+//    scripts/build-directions.mjs, read from the last run) has it as a climb (Whistler's own data lists Out of the Dust
+//    and Micro Climate Access as "Ascent"; Sun Peaks' Packhorse Climb, Revelstoke's Bottoms Up Climb);
+//  - a trail with a network tag that isn't a bike park's ("Whistler South CRA", Sun Peaks' "Valley Pedal Access Trails");
+//  - per resort (LIFT_PEDAL), a named trail of the town's own trail list (off: sources of data/official/, matched by shape
+//    and name as elsewhere) or one named here. Whistler Blackcomb covers Blackcomb, which has no bike park: the Whistler
+//    Mountain Bike Park's four zones (Fitzsimmons, Garbanzo, Creekside, Peak) are all on Whistler Mountain
+//    (blog.whistlerblackcomb.com/2023/06/whistler-mountain-pike-park-zone-maps-2023/). The Resort Municipality of
+//    Whistler's "Multi-Use Trails" layer (source wh, OGL-RMOW) lists Blackcomb's Golden Boner, Out of the Dust, Quick Exit,
+//    Micro Climate, Roam in the Loam and Magic: the map's "Upper" and "Lower Golden Boner" and "Magic Chair Part 2" and "3"
+//    are those, named here where the shapes don't line up. Blackcomb XCO is Blackcomb's race loop, on no bike park map.
+// A trail the map puts in the bike park (its network tag, or bicycle=customers) stays one whatever the town lists: the
+// municipality's list also has Top of the World and Big Timber, which run out of the park.
+const CLIMB = /\b(climb|ascent|up ?track|uphill)\b/i, CLIMB_NOTE = /\b(climb(ing)? trail|up ?track|uphill (only|trail)|climb only)\b/i;
+const LIFT_PEDAL = {
+  "Whistler Blackcomb": { off: /^wh$/, names: /^(blackcomb xco|(upper |lower )?golden boner|magic chair( part)? [23])$/i },
+};
+const DIRS = (readJsonAt(new URL("data/directions.json", root)) || {}).ways || {};
+// Why a way inside a lift park is a pedal trail, or "". off: the government trail it runs along (offMatch), if any.
+export function pedalWay(park, id, t, off, dirs = DIRS) {
+  const p = LIFT_PEDAL[park.name];
+  if (CLIMB.test(t.name || "") || CLIMB.test(t["mtb:name"] || "") || [t.description, t.note].some((v) => v && CLIMB_NOTE.test(v))) return "named or described as a climb";
+  if (/^up/.test(t.incline || "") && (t.oneway === "yes" || t["oneway:bicycle"] === "yes")) return "mapped one-way uphill";
+  if ((dirs[id] || [])[0] === "climb") return "a climb in the directions file";
+  if (t.bicycle === "customers" || /bike ?park/i.test(t.network || "")) return "";
+  if (t.network) return `in the ${t.network} network`;
+  if (p && p.names && p.names.test(shownName(t.name || "").trim())) return "not on the resort's bike park map";
+  if (p && p.off && t.name && off && p.off.test(off.src)) return `listed by ${OFF_WHO[off.src] || off.src}`;
+  return "";
+}
+// The lift park a way is a bike park trail of (its middle is inside, and it isn't a hiking or pedal trail there), or undefined.
+export function liftPark(parks, w, tags, offIndex, dirs) {
+  const mid = w.geometry[w.geometry.length >> 1];
+  let off;   // looked up once, and only for a way inside a park with a town list
+  // A park known by centre and radius is drawn tight round its own trails: its climb is the park's too (WinSport's Needatowie).
+  return parks.find((p) => inPark([mid.lat, mid.lon], p) && !liftHiking(p, tags)
+    && (p.r || !pedalWay(p, w.id, tags, (LIFT_PEDAL[p.name] || {}).off && offIndex ? (off === undefined ? (off = offMatch(w.geometry, tags.name, offIndex)) : off) : null, dirs)));
+}
 const liftHiking = (park, t) => {
   const h = LIFT_HIKING[park.name];
   return !!h && (h.names.test((t.name || "").trim()) || (h.numbered && !!t.sac_scale && /^\d+[a-z]?$/i.test(t.ref || "")));
@@ -412,7 +467,8 @@ function rings(el) {
   }
   return out;
 }
-function liftParks(els) {
+// box: the zone's, for the parks known by centre and radius only.
+export function liftParks(els, box) {
   const lifts = els.filter((e) => e.type === "way" && e.tags && e.tags.aerialway && e.geometry && !/^(zip_line|station|pylon|magic_carpet)$/.test(e.tags.aerialway));
   return els.filter((e) => e.tags && e.tags.landuse === "winter_sports" && e.tags.name).map((e) => {
     const rs = rings(e), pts = rs.flat();
@@ -421,7 +477,12 @@ function liftParks(els) {
     const bikeLifts = lifts.filter((l) => BIKE_LIFT.test(l.tags["aerialway:bicycle"] || l.tags.bicycle || "") && l.geometry.some((p) => inPark([p.lat, p.lon], park)));
     park.why = bikeLifts.length ? `${bikeLifts.map((l) => l.tags.name || "a lift").slice(0, 2).join(" and ")} carr${bikeLifts.length > 1 ? "y" : "ies"} bikes in summer` : LIFT_PARKS[e.tags.name];
     return park.why ? park : null;
-  }).filter(Boolean);
+  }).filter(Boolean)
+    // A known park with no named resort area on the map (WinSport, Calgary: its lift-parks.json entry never took effect and
+    // loops at Canada Olympic Park used its lift-served trails, MTB bug hunt pass 5, 2026-12-18): every path whose middle is
+    // within r metres of c.
+    .concat(KNOWN_PARKS.filter((k) => k.r && box && inBox(k.c, box) && !els.some((e) => e.tags && e.tags.landuse === "winter_sports" && (k.osm || [k.name]).includes(e.tags.name)))
+      .map((k) => ({ name: k.name, c: k.c, r: k.r, why: LIFT_WHY })));
 }
 
 // ---------- MTB trail networks ----------
@@ -476,7 +537,7 @@ function addNetwork(rest, ways) {
   }
   return n;
 }
-const order = [...ZONES].sort((a, b) => lastBuilt(a) - lastBuilt(b));   // oldest lists first
+const order = MAIN ? [...ZONES].sort((a, b) => lastBuilt(a) - lastBuilt(b)) : [];   // oldest lists first
 let updated = 0, failed = 0;
 for (const z of order) {
   if (sameBox(z) && Date.now() - lastBuilt(z) < FRESH_HOURS * 3600e3) { log(`${z.name}: fresh, skipped`); continue; }
@@ -486,9 +547,10 @@ for (const z of order) {
     const mode = REC_ZONES[z.id], rec = mode ? await recData(z.box, mode) : null;
     const offIndex = offData(z.box);
     const els = await fetchBox(z.box, areas);
-    const all = new Map(els.filter((e) => e.type === "way" && e.tags && e.tags.highway && e.geometry && e.geometry.length > 1).map((w) => [w.id, w]));
+    const all = new Map(els.filter((e) => e.type === "way" && e.tags && e.tags.highway && e.geometry && e.geometry.length > 1
+      && inZone(e.geometry.map((p) => [p.lat, p.lon]), z.box, areas)).map((w) => [w.id, w]));
     const rels = els.filter((e) => e.type === "relation" && e.tags && e.tags.route === "mtb");
-    const parks = liftParks(els);
+    const parks = liftParks(els, z.box);
     const longRoutes = rels.filter((r) => (r.members || []).filter((m) => m.type === "way").length > LONG_ROUTE);
     const routeWays = new Set(rels.filter((r) => !longRoutes.includes(r)).flatMap((r) => (r.members || []).filter((m) => m.type === "way").map((m) => m.ref)));
     // Riding areas with few MTB-tagged ways around them, and backcountry areas (own radius): their named paths count too.
@@ -516,7 +578,7 @@ for (const z of order) {
         const a = !NOT_BIKE_NAME.test(tags.name || "") && sparse.find((a) => (tags.name || a.all && !motor(tags))
           && (metres([mid.lat, mid.lon], a.c) <= radius(a) || (a.park && park && park.name === a.park)));
         const lp = /^(path|bridleway)$/.test(tags.highway) && !motor(tags) && /^(hiking)?$/.test(tags.sac_scale || "") && !NOT_BIKE_NAME.test(tags.name || "")
-          && parks.find((p) => inPark([mid.lat, mid.lon], p) && !liftHiking(p, tags));
+          && liftPark(parks, w, tags, offIndex);
         const om = !lp && !a && offIndex && !motor(tags) && !NOT_BIKE_NAME.test(tags.name || "") ? offMatch(w.geometry, tags.name, offIndex) : null;
         if (lp) { tags["tf:lift"] = lp.name; tags["tf:lift-why"] = lp.why; fromLift++; }
         else if (om) {
@@ -538,7 +600,7 @@ for (const z of order) {
       // A path with its own MTB tags inside a lift park is a bike park trail too (the 2026-12-04 review found Silver Star's
       // Rockstar, Panorama's Let It Ride and Fernie's Megasaurus in pedal loops): the lifts serve it whatever its tags say.
       if (!tags["tf:lift"] && !hand && bikeWay && !motor(tags) && /^(hiking)?$/.test(tags.sac_scale || "") && !NOT_BIKE_NAME.test(tags.name || "")) {
-        const lp2 = parks.find((p) => inPark([mid.lat, mid.lon], p) && !liftHiking(p, tags));
+        const lp2 = liftPark(parks, w, tags, offIndex);
         if (lp2) { tags["tf:lift"] = lp2.name; tags["tf:lift-why"] = lp2.why; fromLift++; }
       }
       if (park) tags["tf:park"] = park.name;
@@ -550,6 +612,7 @@ for (const z of order) {
       const ids = (r.members || []).filter((m) => m.type === "way" && ways[m.ref]).map((m) => m.ref);
       if (ids.length) routes[r.id] = { name: (r.tags && (r.tags.name || r.tags.ref)) || "unnamed", ways: ids };
     });
+    if (!process.env.FORCE && sameBox(z) && shrunk(Object.keys(lastWays).length, Object.keys(ways).length)) throw new Error(`only ${Object.keys(ways).length} trails where the last list had ${Object.keys(lastWays).length}`);
     writeFileSync(new URL(`mtb-${z.id}.json`, DATA), JSON.stringify({ v: 1, rules: RULES, areas: areasKey(z), builtAt, box: z.box, ways, routes }));
     updated++;
     log(`${z.name}: ${Object.keys(ways).length} trails, ${Object.keys(routes).length} MTB routes` +
@@ -562,5 +625,5 @@ for (const z of order) {
     log(`${z.name}: failed (${e.message}), keeping last good data`);
   }
 }
-log(`Done in ${Math.round((Date.now() - started) / 60e3)} min: ${updated} updated, ${failed} failed.`);
+if (MAIN) log(`Done in ${Math.round((Date.now() - started) / 60e3)} min: ${updated} updated, ${failed} failed.`);
 if (failed && !updated) process.exit(1);

@@ -1,0 +1,2 @@
+What's new no longer pops up over the map: a dot on You shows when there is something new. ||| Les nouveautés n’apparaissent plus par-dessus la carte : un point sur Vous indique qu’il y a du nouveau.
+You, with something new ||| Vous, avec du nouveau

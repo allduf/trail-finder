@@ -1,0 +1,1 @@
+Privacy: crash reports keep no city or other place ||| Confidentialité : les rapports de plantage ne gardent ni ville ni autre lieu

@@ -14,7 +14,7 @@ import UIKit
 //   winter: Skiing only (WinterTiles.swift).
 // Keep the colours and numbers here in step with map3d.js.
 extension TrailMapScreen {
-    static let keylessEsri = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+    static let keylessEsri = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false&even=1"   // not found, instead of a grey "Map data not yet available" picture, as with the key
     static let esriCredit = "Imagery © Esri, Maxar, Earthstar Geographics"
     static let osmCredit = "© OpenStreetMap contributors"
     // Heights: Mapterhorn (free, open), Terrarium-coded 512 px tiles, every spot down to zoom 12 (~12 m a pixel here).
@@ -65,14 +65,19 @@ extension TrailMapScreen {
                  "paint": ["raster-fade-duration": 0, "raster-saturation": -0.38, "raster-brightness-min": 0.05, "raster-contrast": -0.1]]
             ]
         default:   // "sat"
+            // "far": the same photos far out (zoom 9 at most) under the close ones, as Winter's (WinterTiles.swift): blurred, never pale.
+            sources["far"] = ["type": "raster", "tileSize": 256, "maxzoom": 9, "tiles": [photo]]
             sources["sat"] = ["type": "raster", "tileSize": 256, "maxzoom": 19, "attribution": esriCredit, "tiles": [photo]]
             sources["sumhi"] = ["type": "raster", "tileSize": 256, "minzoom": 11, "maxzoom": 15, "bounds": WinterTiles.summerBounds,
                                 "tiles": ["https://\(WinterTiles.host)/sum/{z}/{x}/{y}"], "attribution": "Mountains: Copernicus Sentinel-2 data 2025 (ESA)"]
-            ground = [["id": "background", "type": "background", "paint": ["background-color": "#f2efe7"]]]
+            ground = [["id": "background", "type": "background", "paint": ["background-color": "#f2efe7"]],
+                      ["id": "far", "type": "raster", "source": "far", "minzoom": 8.5,
+                       "paint": ["raster-fade-duration": 0, "raster-contrast": 0.08, "raster-saturation": 0.12, "raster-brightness-min": 0.02]]]
             // Our own photos under Esri's, shown where Esri's can't come (weak or no signal): WinterTiles "back".
             if let b = WinterTiles.shared.backup {
-                sources["back"] = ["type": "raster", "tileSize": 256, "minzoom": b.minZ, "maxzoom": b.maxZ, "tiles": ["https://\(WinterTiles.host)/back/{z}/{x}/{y}"], "attribution": b.credit]
-                ground.append(["id": "back", "type": "raster", "source": "back", "paint": ["raster-fade-duration": 0]])
+                sources["back"] = ["type": "raster", "tileSize": 256, "minzoom": 0, "maxzoom": b.maxZ, "tiles": ["https://\(WinterTiles.host)/back/{z}/{x}/{y}"], "attribution": b.credit]
+                // (minzoom 0 as Winter's "sharp": never the whole view to the horizon in small squares)
+                ground.append(["id": "back", "type": "raster", "source": "back", "minzoom": max(0, Double(b.minZ) - 1.5), "paint": ["raster-fade-duration": 0]])
             }
             ground += [
                 ["id": "sat", "type": "raster", "source": "sat", "paint": ["raster-contrast": 0.08, "raster-saturation": 0.12, "raster-brightness-min": 0.02]],

@@ -78,7 +78,26 @@ dialog.appupd .au-later { margin-top: 8px; border: 1px solid var(--line); backgr
     dlg.querySelector(".au-go").blur();
   }
 
-  const busy = () => document.hidden || document.querySelector("dialog[open]") || (document.getElementById("about") && !document.getElementById("about").hidden) || document.querySelector(".riding");
+  // A brand-new phone's first visit (alex 2026-12-26, two weeks of first-minute numbers: 4 of 15 new phones left for
+  // TestFlight or Google Play from this card before seeing any answer): the card waits until the first answer card
+  // (first-win.js) has been closed or tapped, or on screen FIRST_SEEN_MS, and at most FIRST_MAX_MS after the welcome.
+  // Later opens show it as before.
+  const FIRST_SEEN_MS = 20e3, FIRST_MAX_MS = 120e3;
+  let firstHold = !!(window.tfWelcome && window.tfWelcome.pending), welcomedAt = 0, cardSince = 0;
+  if (firstHold) {
+    document.addEventListener("tf:welcomed", () => { welcomedAt = Date.now(); }, { once: true });
+    document.addEventListener("tf:fwdone", () => { firstHold = false; }, { once: true });
+  }
+  const firstWait = () => {
+    if (!firstHold) return false;
+    if (!welcomedAt && window.tfWelcome && window.tfWelcome.pending) return true;   // the welcome is still up
+    welcomedAt = welcomedAt || Date.now();   // closed without its event (never left waiting for good)
+    const c = document.getElementById("fwCard"), now = Date.now();
+    if (c && !c.hidden) cardSince = cardSince || now; else if (!(window.tfFirstWin && window.tfFirstWin.on)) cardSince = 0;
+    if ((cardSince && now - cardSince >= FIRST_SEEN_MS) || now - welcomedAt >= FIRST_MAX_MS || !(window.tfFirstWin && window.tfFirstWin.on)) firstHold = false;
+    return firstHold;
+  };
+  const busy = () => firstWait() || document.hidden || document.querySelector("dialog[open]") || (document.getElementById("about") && !document.getElementById("about").hidden) || document.querySelector(".riding");
   let lastCheck = 0, waiting = 0, pending = false;
   const quiet = (target) => target <= quietFor && Date.now() < quietUntil;   // Later quiets only the build it was for
   function check() {

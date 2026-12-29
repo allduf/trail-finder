@@ -1,0 +1,7 @@
+/* iPhone permission prompts in Canadian French (full French check before launch, 2026-12-18). Same meaning as the
+   English in Info.plist: say what each permission is used for, nothing more. */
+"NSBluetoothAlwaysUsageDescription" = "Trail Finder utilise le Bluetooth seulement quand vous activez Groupe sans signal, pour échanger les positions avec les téléphones de votre groupe à proximité sans réseau cellulaire, ou pour relier votre propre radio Meshtastic.";
+"NSCameraUsageDescription" = "Trail Finder utilise l'appareil photo quand vous prenez une photo pour trouver de quel sentier il s'agit, ou pour ajouter une photo à une sortie ou à un point de ski.";
+"NSLocationWhenInUseUsageDescription" = "Trail Finder utilise votre position pour afficher les sentiers près de vous, vous suivre sur la carte et enregistrer vos sorties, aussi quand le téléphone est verrouillé pendant l'enregistrement.";
+"NSMicrophoneUsageDescription" = "Trail Finder utilise le microphone seulement si vous enregistrez une courte vidéo pour trouver de quel sentier il s'agit.";
+"NSPhotoLibraryUsageDescription" = "Trail Finder ouvre les photos que vous choisissez pour trouver quel sentier elles montrent, ou pour les ajouter à une sortie ou à un point de ski.";

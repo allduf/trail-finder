@@ -1,0 +1,1 @@
+Mountain biking: climbing trails now show open arrows pointing uphill on the map and in the apps' 3D map. One-way trails keep their solid arrows. ||| Vélo de montagne : les sentiers de montée affichent maintenant des flèches vides pointant vers le haut sur la carte et dans la carte 3D des applications. Les sentiers à sens unique gardent leurs flèches pleines.

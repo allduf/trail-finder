@@ -134,7 +134,7 @@ dialog.tffb .hp { position: absolute; left: -9999px; width: 1px; height: 1px; ov
   function open() {
     if (!dlg) build();
     const w = where();
-    dlg.querySelector("#fbInfo").innerHTML = `${esc(T("Sent with it"))}: ${esc(T(w.label))}${APP_V ? `, ${esc(T("version"))} ${esc(APP_V)}` : ""}, ${esc(T("the sport you're in"))}. ${esc(T("No location."))} <a href="privacy.html" target="_blank" rel="noopener">${esc(T("Privacy"))}</a>`;
+    dlg.querySelector("#fbInfo").innerHTML = `${esc(T("Sent with it:"))} ${esc(T(w.label))}${APP_V ? `, ${esc(T("version"))} ${esc(APP_V)}` : ""}, ${esc(T("the sport you're in"))}. ${esc(T("No location."))} <a href="privacy.html" target="_blank" rel="noopener">${esc(T("Privacy"))}</a>`;
     if (!dlg.open) dlg.showModal();
     setTimeout(() => { const t = dlg.querySelector("#fbText"); if (t && !t.value) t.focus(); }, 50);
   }

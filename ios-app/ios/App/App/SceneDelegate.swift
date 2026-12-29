@@ -86,6 +86,21 @@ public class TFFilesPlugin: CAPPlugin, CAPBridgedPlugin {
 final class TFWebView: WKWebView {
     @objc weak var tfUnderlay: UIView?
 
+    // Never solid while the phone's map is under the page. Capacitor sets the web view solid again when the page's first
+    // load finishes (WebViewDelegationHandler, didFinish and didFail): when that came after the map had opened (the app
+    // opened again in Skiing, a slow connection), the page's white covered the map until another sport was picked
+    // (alex's iPhone 2026-12-02; 38 of 39 simulator launches 2026-12-22). On the next turn, so the off-and-on of
+    // TrailMapPlugin's seeThrough(force:) still goes through.
+    override var isOpaque: Bool {
+        didSet {
+            guard isOpaque, tfUnderlay != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.isOpaque, self.tfUnderlay != nil else { return }
+                self.isOpaque = false
+            }
+        }
+    }
+
     // No ^ v Done bar over the keyboard, as in the iPhone's own apps (alex 2026-11-29). The page closes the keyboard
     // with a tap outside the box or the keyboard's own Done / Search key (native.js). Only the page's text view
     // (WKContentView) gets a method of its own; every other view keeps UIResponder's.

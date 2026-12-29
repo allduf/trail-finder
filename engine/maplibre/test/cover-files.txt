@@ -1,0 +1,96 @@
+# What cover.cpp needs of the engine: path in its source (cover.sh). mapbox/ headers come from geometry.hpp and variant.
+include/mln/i18n/collator.hpp
+include/mln/map/camera.hpp
+include/mln/map/mode.hpp
+include/mln/math/angles.hpp
+include/mln/math/clamp.hpp
+include/mln/math/log2.hpp
+include/mln/math/minmax.hpp
+include/mln/math/wrap.hpp
+include/mln/platform/time.hpp
+include/mln/style/conversion.hpp
+include/mln/style/expression/collator.hpp
+include/mln/style/expression/formatted.hpp
+include/mln/style/expression/image.hpp
+include/mln/style/expression/type.hpp
+include/mln/style/expression/value.hpp
+include/mln/style/layer.hpp
+include/mln/style/position.hpp
+include/mln/style/rotation.hpp
+include/mln/style/style_property.hpp
+include/mln/style/types.hpp
+include/mln/style/variable_anchor_offset_collection.hpp
+include/mln/tile/tile_id.hpp
+include/mln/util/chrono.hpp
+include/mln/util/color.hpp
+include/mln/util/constants.hpp
+include/mln/util/enum.hpp
+include/mln/util/event.hpp
+include/mln/util/feature.hpp
+include/mln/util/font_stack.hpp
+include/mln/util/geo.hpp
+include/mln/util/geometry.hpp
+include/mln/util/immutable.hpp
+include/mln/util/interpolate.hpp
+include/mln/util/logging.hpp
+include/mln/util/math.hpp
+include/mln/util/noncopyable.hpp
+include/mln/util/padding.hpp
+include/mln/util/projection.hpp
+include/mln/util/range.hpp
+include/mln/util/size.hpp
+include/mln/util/string.hpp
+include/mln/util/traits.hpp
+include/mln/util/unitbezier.hpp
+include/mln/util/util.hpp
+include/mln/util/variant.hpp
+include/mln/util/vectors.hpp
+vendor/maplibre-native-base/include/mapbox/compatibility/value.hpp
+mapbox/feature.hpp
+mapbox/geometry.hpp
+mapbox/geometry/box.hpp
+mapbox/geometry/empty.hpp
+mapbox/geometry/envelope.hpp
+mapbox/geometry/for_each_point.hpp
+mapbox/geometry/geometry.hpp
+mapbox/geometry/line_string.hpp
+mapbox/geometry/multi_line_string.hpp
+mapbox/geometry/multi_point.hpp
+mapbox/geometry/multi_polygon.hpp
+mapbox/geometry/point.hpp
+mapbox/geometry/point_arithmetic.hpp
+mapbox/geometry/polygon.hpp
+mapbox/recursive_wrapper.hpp
+vendor/maplibre-native-base/include/mapbox/std/weak.hpp
+vendor/maplibre-native-base/include/mapbox/util/type_wrapper.hpp
+mapbox/variant.hpp
+mapbox/variant_visitor.hpp
+src/mln/map/transform_state.cpp
+src/mln/map/transform_state.hpp
+src/mln/tile/geometry_tile_data.hpp
+src/mln/util/bounding_volumes.cpp
+src/mln/util/bounding_volumes.hpp
+src/mln/util/camera.cpp
+src/mln/util/camera.hpp
+src/mln/util/geo.cpp
+src/mln/util/mat3.hpp
+src/mln/util/mat4.cpp
+src/mln/util/mat4.hpp
+src/mln/util/math.hpp
+src/mln/util/quaternion.cpp
+src/mln/util/quaternion.hpp
+src/mln/util/tile_coordinate.hpp
+src/mln/util/tile_cover.cpp
+src/mln/util/tile_cover.hpp
+src/mln/util/tile_cover_impl.cpp
+src/mln/util/tile_cover_impl.hpp
+src/mln/util/tile_lod.cpp
+src/mln/util/tile_lod.hpp
+src/mln/util/tile_range.hpp
+# only in the Android engine (it also draws a globe)
+android include/mln/style/projection_definition.hpp
+android src/mln/map/mercator_projection.cpp
+android src/mln/map/mercator_projection.hpp
+android src/mln/map/projection_base.hpp
+android src/mln/map/vertical_perspective_projection.cpp
+android src/mln/map/vertical_perspective_projection.hpp

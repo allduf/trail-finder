@@ -29,6 +29,14 @@
   };
   // The tool that's on, first that matches: whether it takes map taps, and how the map follows you.
   const TOOLS = [
+    // Placing a saved point (ski-points.js "Tap the map to place it", every sport with pins): the native map shrinks
+    // under the banner and its tap places the point. Before, the tap never reached the pin code (Hunting bug hunt pass 4, 2026-12-25).
+    { k: "pin", on: () => body.contains("sp-picking"), taps: true, follow: "none" },
+    // A trip's walk being drawn (hunting-trip.js "ht-drawing"): each tap is a point of the walk, as on the flat map.
+    { k: "walk", on: () => body.contains("ht-drawing"), taps: true, follow: "none" },
+    // Hunting's offline "Draw a square" (hunting.js "hn-squaring"): two taps, one on each of two opposite corners (the
+    // drag that draws it on the flat map turns the native one), and its bar with Save stays in view.
+    { k: "square", on: () => body.contains("hn-squaring"), taps: true, follow: "none" },
     { k: "measure", on: () => body.contains("hn-measuring"), taps: true, follow: "none" },
     { k: "compass", on: () => body.contains("cp-on"), taps: true, follow: () => ($('.cp-card [data-c="lock"][aria-pressed="true"]') ? "none" : "heading") },
     { k: "plan", on: () => body.contains("planning") || body.contains("mt-planning") || body.contains("hk-planning") || map.getContainer().classList.contains("sk-planning"), taps: true, follow: "none" },
@@ -73,7 +81,13 @@
   const leaves = () => {
     const out = [], reg = window.tfToolLayers || {};
     const walk = (l) => { if (l instanceof L.LayerGroup) l.eachLayer(walk); else out.push(l); };
-    for (const groups of Object.values(reg)) for (const g of groups || []) if (g && map.hasLayer(g)) walk(g);
+    // The trails' one-way arrows (navigate.js) only where the flat map shows them: their pane is hidden in Hunting,
+    // Fishing and Adventure moto (a ride's own route arrows share it, but are always drawn).
+    const pane = map.getPane("onewayArrows"), noTrailArrows = document.body.classList.contains("sport-alt") || (!!pane && getComputedStyle(pane).display === "none");
+    for (const [k, groups] of Object.entries(reg)) {
+      if (k === "trailArrows" && noTrailArrows) continue;
+      for (const g of groups || []) if (g && map.hasLayer(g)) walk(g);
+    }
     return out;
   };
   let memo = null, memoAt = 0;
@@ -93,9 +107,13 @@
     const m = /rotate\((-?[\d.]+)deg\)/.exec(html);
     if (!m) return null;
     const plan = cls === "plan-arrow", fill = /fill="(#(?:[0-9a-f]{6}|[0-9a-f]{3}))"/i.exec(html);
+    // A climbing trail's open arrow (navigate.js): white inside, the trail's colour round it.
+    const edge = /stroke="(#[0-9a-f]{6})"/i.exec(html);
     const b = ((+m[1] + (plan ? 0 : 90)) % 360 + 360) % 360;
-    return { b: Math.round(b), c: plan ? "#ffffff" : fill ? fill[1] : "#4b0fb0", e: plan ? "#4b1aa0" : "#ffffff" };
+    return { b: Math.round(b), c: plan ? "#ffffff" : fill ? fill[1] : "#4b0fb0", e: plan ? "#4b1aa0" : edge ? edge[1] : "#ffffff" };
   };
+  // Where a marker shows: a planned point's number a few pixels over when it would cover another (pin-spread.js).
+  const spot = (l) => (l.options.tfLabel && l._tfShift && window.tfPinSpread ? window.tfPinSpread.spot(l) : l.getLatLng());
   function shapes() {
     const lines = [], dots = [], labels = [], arrows = [];
     for (const l of leaves()) {
@@ -123,7 +141,7 @@
           if (a) arrows.push({ type: "Feature", geometry: { type: "Point", coordinates: [r5(q.lng), r5(q.lat)] }, properties: { ...a, img: `tfta:${a.c}:${a.e}` } });
           continue;
         }
-        const p = l.getLatLng(), at = [r5(p.lng), r5(p.lat)], c = colourIn(html), txt = textOf(h && h.outerHTML != null ? h.outerHTML : h).slice(0, 24);
+        const p = spot(l), at = [r5(p.lng), r5(p.lat)], c = colourIn(html), txt = textOf(h && h.outerHTML != null ? h.outerHTML : h).slice(0, 24);
         if (txt) {
           const col = c || "#14211a";
           labels.push({ type: "Feature", geometry: { type: "Point", coordinates: at }, properties: { t: txt, c: col, img: `tftl:${col}:${txt}` } });
@@ -138,9 +156,10 @@
     let s = "";
     for (const l of leaves()) {
       const o = l.options || {};
-      s += L.stamp(l) + ":";
+      // (a marker by where it is and its look: the trails' arrows are made new on each redraw, the same ones mostly)
+      s += (l.getLatLngs ? L.stamp(l) : "") + ":";
       if (l.getLatLngs) { const a = l.getLatLngs().flat(2), z = a[a.length - 1]; s += a.length + (z ? z.lat.toFixed(5) + z.lng.toFixed(5) : ""); }
-      else if (l.getLatLng) { const p = l.getLatLng(); s += p.lat.toFixed(5) + p.lng.toFixed(5); }
+      else if (l.getLatLng) { const p = spot(l); s += p.lat.toFixed(5) + p.lng.toFixed(5); }
       if (o.icon && o.icon.options) { const h = o.icon.options.html; s += String(h && h.outerHTML != null ? h.outerHTML : h || "").length; }
       s += (o.color || "") + (o.opacity == null ? "" : o.opacity) + (o.weight || "") + "|";
     }
@@ -205,6 +224,9 @@
     const tool = current();
     if (!tool || !tool.taps || !isFinite(e.lat) || !isFinite(e.lon)) return;
     const latlng = L.latLng(e.lat, e.lon);
+    // A saved point being placed takes the tap whatever is under it (a trail, a zone), as on the flat map. An older
+    // ski-points.js without placeAt gets the flat map's click below.
+    if (tool.k === "pin" && window.tfPoints && window.tfPoints.placeAt) { window.tfPoints.placeAt(e.lat, e.lon); return; }
     // Planning a ski tour: a freeride or slackcountry line asks whether to add the whole line, as on the web 3D map.
     const layer = e.i >= 0 && N.hit ? N.hit(e.i) : null;
     if (tool.k === "plan" && map.getContainer().classList.contains("sk-planning") && layer && layer.options && layer.options.planOffer) {

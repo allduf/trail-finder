@@ -23,7 +23,10 @@ final class WinterTiles: NSObject {
         // so squares can move there from the Pages sites with no new app build.
         "https://trailfinderapp.ca/data/sharp-r2.json"
     ]
-    private static let sharpRev = "?r=3"   // SHARP_REV in map3d.js: bump both when the sharpened squares are rebuilt
+    static let sharpRev = "?r=4"   // SHARP_REV in map3d.js: bump both when the sharpened squares are rebuilt
+
+    static let japanSharp = "sj" + sharpRev.filter(\.isNumber)   // "sj4": Japan's, asked for again after each rebuild (style, below)
+    static func inJapan(_ lon: Double) -> Bool { lon > 100 }
 
     private let lock = NSLock()
     private var have: [Int: Int] = [:]         // zoom-11 square (x * 4096 + y) -> 0 (first site) or 1 (second)
@@ -33,6 +36,7 @@ final class WinterTiles: NSObject {
     private var sharpR2: Set<Int> = []         // sharpened squares on photos.trailfinderapp.ca (R2)
     private var loaded = false
     private var waiting: [(Bool) -> Void] = []
+    private var starting = false   // the load under way is loadFirst's
 
     private var stale = false                  // the lists came from the copy kept for no signal: fetched again next load
     var ready: Bool { lock.lock(); defer { lock.unlock() }; return loaded }
@@ -139,36 +143,58 @@ final class WinterTiles: NSObject {
     // Canada, the 10 m Winter photos, the sharpened ones.
     static func style(esri: String, credit: String) -> (sources: [String: Any], layers: [[String: Any]]) {
         let at = { (kind: String) -> [String] in ["https://\(host)/\(kind)/{z}/{x}/{y}"] }
-        let canada = [-141.1, 41.6, -52, 70]
+        let canada = [-141.1, 41.6, -52, 70], japan = [122.8, 24, 146.5, 45.8]
+        // "minzoom" 0 for the sharpened photos, though the first ones are at zoom 11: in tilted 3D MapLibre takes bigger squares
+        // far away, but never bigger than a source's minzoom, so all the ground to the horizon was asked for in zoom 11 squares.
+        // Tipped to 80° at Blackcomb a real iPhone held 9,306 pictures and drew 18 frames a second (2026-12-22, run 51164789930;
+        // alex the same day: "Did not crash but it is really slow"). The big squares are answered on the phone as see-through;
+        // the layer's own minzoom keeps it off where the flat map never had it.
+        // "far": the same Esri photos far out (zoom 9 at most: a few pictures for a whole view) under everything, so ground whose
+        // own squares aren't in yet shows blurred, never white (alex's Niseko recordings, 2026-12-23: "Map load slowly", big white
+        // holes 8-10 s after a jump). Japan only here: in Canada "wide" already does this.
+        // "sharpjp": Japan's sharpened photos, at a made-up address with their revision in it. MapLibre files a photo without its
+        // ?r=, so photos seen before a rebuild stayed up to 30 days (alex 2026-12-22, Niseko: a summer patch in the winter photos).
+        // "widejp": last winter's far-view photos of Japan, as "wide" is Canada's (a source has one box): after a search from
+        // Whistler Niseko was green summer photos for 3 s, and one square stayed green (alex's recording, 2026-12-28).
         let sources: [String: Any] = [
+            "far": ["type": "raster", "tileSize": 256, "maxzoom": 9, "bounds": japan, "tiles": [esri]],
             "esri": ["type": "raster", "tileSize": 256, "maxzoom": 12, "attribution": credit, "tiles": [esri]],
             "wide": ["type": "raster", "tileSize": 256, "minzoom": 3, "maxzoom": 10, "bounds": canada, "tiles": at("wide"), "attribution": WinterTiles.credit],
+            "widejp": ["type": "raster", "tileSize": 256, "minzoom": 3, "maxzoom": 10, "bounds": japan, "tiles": at("wide"), "attribution": WinterTiles.credit],
             "winter": ["type": "raster", "tileSize": 256, "minzoom": 6, "maxzoom": 14, "bounds": [-141, 24, 146.5, 70], "tiles": at("w")],
             // Canada and Japan's ski mountains (R2 since 2026-12-12, alex: "is all japan can have the winter image?"), the
             // same box as "winter": a tile in no list goes to the tiny "not found" (none), which MapLibre doesn't ask again.
-            "sharp": ["type": "raster", "tileSize": 256, "minzoom": 11, "maxzoom": 15, "bounds": [-141.1, 24, 146.5, 70], "tiles": at("s")]
+            "sharp": ["type": "raster", "tileSize": 256, "minzoom": 0, "maxzoom": 15, "bounds": [-141.1, 41.6, -52, 70], "tiles": at("s")],
+            "sharpjp": ["type": "raster", "tileSize": 256, "minzoom": 0, "maxzoom": 15, "bounds": japan, "tiles": at(japanSharp)]
         ]
-        let layers: [[String: Any]] = [["id": "background", "type": "background", "paint": ["background-color": "#e8ebee"]]]
-            + ["esri", "wide", "winter", "sharp"].map { ["id": $0, "type": "raster", "source": $0] as [String: Any] }
+        let under: [[String: Any]] = [["id": "background", "type": "background", "paint": ["background-color": "#e8ebee"]],
+                                      ["id": "far", "type": "raster", "source": "far", "minzoom": 8.5, "paint": ["raster-fade-duration": 0]]]
+        let layers: [[String: Any]] = under
+            + ["esri", "wide", "widejp", "winter", "sharp", "sharpjp"].map { (id: String) -> [String: Any] in id.hasPrefix("sharp") ? ["id": id, "type": "raster", "source": id, "minzoom": 9.5] : ["id": id, "type": "raster", "source": id] }
         return (sources, layers)
     }
 
     // done(true) once the lists are in (on the main thread); done(false) when they couldn't come (offline).
-    func load(_ done: @escaping (Bool) -> Void) {
+    // atStart: loadFirst's own load. It gives up on a list after 5 s and counts only with all five in; whoever joined it
+    // meanwhile (a map opening) then gets a load of its own, on the connection of that moment.
+    func load(atStart: Bool = false, _ done: @escaping (Bool) -> Void) {
+        if !atStart { install() }
         lock.lock()
         if loaded && !stale { lock.unlock(); DispatchQueue.main.async { done(true) }; return }
-        waiting.append(done)
-        let first = waiting.count == 1
+        let first = waiting.isEmpty
+        if first { starting = atStart }
+        if !first && starting {
+            waiting.append({ [weak self] (ok: Bool) in if ok { done(true) } else { self?.load(done) } })
+        } else { waiting.append(done) }
         lock.unlock()
         if !first { return }
-        install()
         var got = [[[Int]]?](repeating: nil, count: Self.lists.count)
         var kept = false
         let gotLock = NSLock(), group = DispatchGroup()
         for (i, s) in Self.lists.enumerated() {
             guard let u = URL(string: s) else { continue }
             group.enter()
-            URLSession.shared.dataTask(with: u) { data, resp, _ in
+            URLSession.shared.dataTask(with: URLRequest(url: u, timeoutInterval: atStart ? 5 : 60)) { data, resp, _ in
                 var list: [[Int]]?
                 if let data = data, (resp as? HTTPURLResponse)?.statusCode == 200 {
                     list = (try? JSONSerialization.jsonObject(with: data)) as? [[Int]]
@@ -186,12 +212,13 @@ final class WinterTiles: NSObject {
         }
         group.notify(queue: .main) {
             // The two photo lists are needed; a missing sharpened list only leaves those photos out.
-            let ok = got[0] != nil || got[1] != nil
+            let ok = atStart ? !got.contains { $0 == nil } : got[0] != nil || got[1] != nil
             self.lock.lock()
             let wasKept = self.loaded && self.stale
             let moved = ok && self.apply(got, stale: kept) && wasKept
             let calls = self.waiting
             self.waiting = []
+            self.starting = false
             self.lock.unlock()
             calls.forEach { $0(ok) }
             if moved { NotificationCenter.default.post(name: Self.changed, object: nil) }
@@ -242,6 +269,13 @@ final class WinterTiles: NSObject {
         }
         load(done)
     }
+    // As the app starts, on a phone with no kept copy (new, or never in Skiing): the lists are on their way before the page
+    // asks for the map, not after. Skiing's very first map waited 0.6 s for them (Real iPhone test 2026-12-26: 2.5 s in all).
+    // The map's own loadQuick then joins this load. Offline, or failed: asked again when the map opens.
+    func loadFirst() {
+        if [0, 1].contains(where: { i in Self.kept(i).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }) { return }
+        load(atStart: true) { _ in }
+    }
     // true once lists are in memory, from the kept copy if none were yet.
     // A first load still under way (nothing kept before it): false, so the caller waits for it (its files are being
     // written one by one). Files are read outside the lock (the tile rewriter takes it for every download).
@@ -282,10 +316,16 @@ final class WinterTiles: NSObject {
     // made-up address (that would fail to connect, and MapLibre keeps retrying failed downloads).
     private static let none = EmptyTile.url
 
+    // Is there a photo in this square, for a source of the map's? (Where there is none the phone answers a see-through one.)
+    func has(_ source: String, _ z: Int, _ x: Int, _ y: Int) -> Bool {
+        let kind = source == "winter" ? "w" : source.hasPrefix("wide") ? "wide" : source == "back" ? "back" : ""
+        return kind.isEmpty || real(kind, z, x, y) != nil
+    }
     private func real(_ kind: String, _ z: Int, _ x: Int, _ y: Int) -> URL? {
         let bx = z >= 11 ? x >> (z - 11) : 0, by = z >= 11 ? y >> (z - 11) : 0, sq = bx * 4096 + by
         switch kind {
-        case "wide":   // wideSite in map3d.js
+        case "wide":   // wideSite in map3d.js (Japan's on the R2 photo site)
+            if Self.inJapan((Double(x) + 0.5) / Double(1 << z) * 360 - 180) { return URL(string: "https://photos.trailfinderapp.ca/trail-finder-wide/\(z)/\(x)/\(y).webp") }
             let k = z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3
             return URL(string: "https://trailfinder-wide-\(k).pages.dev/trail-finder-wide/\(z)/\(x)/\(y).webp")
         case "w":      // winterSite + tfWinterShard in map3d.js
@@ -301,7 +341,7 @@ final class WinterTiles: NSObject {
             let k = z < 11 ? 0 : (bx * 31 + by) % (two ? 4 : 14)
             let site = two ? "trailfinder-w2-\(k).pages.dev/trail-finder-winter2" : "trailfinder-w1-\(k).pages.dev/trail-finder-winter"
             return URL(string: "https://\(site)/\(z)/\(x)/\(y).webp")
-        case "s":      // sharpBase in map3d.js
+        case "s", _ where kind.hasPrefix("sj"):      // sharpBase in map3d.js ("sj4"...: Japan's, an earlier revision's too: a copy still being saved)
             guard z >= 11 && z <= 15 else { return nil }
             lock.lock(); defer { lock.unlock() }
             if sharpR2.contains(sq) { return URL(string: "https://photos.trailfinderapp.ca/trail-finder-winter2/\(z)/\(x)/\(y).webp\(Self.sharpRev)") }

@@ -1,0 +1,1 @@
+iPhone: the map stays visible when the app is opened again on a slow connection; it could stay plain white (next app update). ||| iPhone : la carte reste visible quand on rouvre l'appli avec une connexion lente; elle pouvait rester toute blanche (prochaine mise à jour de l'appli).

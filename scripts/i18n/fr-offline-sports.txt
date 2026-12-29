@@ -1,0 +1,3 @@
+# Offline maps test 2026-12-18: a map style with nothing saved shows the saved map with no signal
+No signal: this map style isn't saved for offline use, so your saved map is shown. ||| Aucun signal : ce style de carte n'est pas enregistré pour l'utilisation hors ligne, donc votre carte enregistrée est affichée.
+Offline maps: with no signal, switching sports or picking Satellite or Winter where none is saved shows your saved map instead of a blank one. ||| Cartes hors ligne : sans signal, changer de sport ou choisir Satellite ou Hiver là où rien n'est enregistré affiche votre carte enregistrée plutôt qu'une carte vide.

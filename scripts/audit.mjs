@@ -14,6 +14,7 @@
 //   gaps         a trail end 20-50 m from the nearest line (Plan a route bridges it)       } extract (below)
 //   trailheads   a trailhead or parking spot with no road within 100 m                          }
 //   gates        gates of unknown status on the forest roads near trails (Shuttle can't tell if it's open)
+//   trail-info   a hand entry of data/trail-info.json whose names match no trail of its zone, so its facts never show
 //
 // Findings listed in scripts/audit-settled.json (researched, with what was found) are reported as settled, not again.
 // Writes data/audit.json (every finding, with a stable key) and out/audit.md (the summary for the GitHub issue
@@ -28,6 +29,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import vm from "node:vm";
+import { pathToFileURL } from "node:url";
 
 const root = new URL("../", import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), "utf8");
@@ -198,6 +200,30 @@ function group(items) {
     name: main.name, ids: items.map((p) => p.id), cat: main.cat, len: items.reduce((n, p) => n + p.len, 0), c: at(mid(main.geom)),
     d: main.d, src: main.src, official: unoff ? null : items.map((p) => p.official).find(Boolean) || null, unoff,
   };
+}
+
+// Trail facts that never show (MTB bug hunt pass 5, 2026-12-18: Fernie's "Yellowjacket" is "Yellow Jacket" on the map, and
+// 18 of Revelstoke Mountain Resort's 22 entries matched nothing): the entries of data/trail-info.json in the home zones
+// that match no way of data/mtb-<zone>.json or data/names-<zone>.json, by the app's own rule (infoFor() in index.html:
+// one of the entry's names is the trail's, folded, and the trail's middle is within r of c). The trail may simply not be
+// on the map yet, so this is a list to look over, not a failure.
+const foldName = (s) => String(s || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+export function infoUnmatched(info = readJson("data/trail-info.json"), zones = ZONES) {
+  if (!info) return [];
+  const ways = new Map();   // zone id -> [{ c, names }]
+  const waysOf = (z) => {
+    if (!ways.has(z.id)) {
+      const mtb = readJson(`data/mtb-${z.id}.json`), names = readJson(`data/names-${z.id}.json`);
+      ways.set(z.id, Object.values((mtb || {}).ways || {}).map((w) => ({ c: mid(pairs(w.g)), t: w.tags }))
+        .concat(((names || {}).items || []).map((i) => ({ c: i.c, t: i.tags })))
+        .map((w) => ({ c: w.c, names: [w.t.name, w.t["mtb:name"], w.t["tf:name"]].filter(Boolean).map(foldName) })));
+    }
+    return ways.get(z.id);
+  };
+  return info.trails.filter((e) => {
+    const s = info.src[e.s] || {}, c = e.c || s.c, r = e.r || s.r, zs = c ? zones.filter((z) => inBox(c, z.box)) : [], names = new Set(e.n.map(foldName));
+    return zs.length && !zs.some((z) => waysOf(z).some((w) => metres(w.c, c) <= r && w.names.some((n) => names.has(n))));
+  }).map((e) => ({ s: e.s, n: e.n, c: e.c || info.src[e.s].c, zone: zones.find((z) => inBox(e.c || info.src[e.s].c, z.box)).id, source: info.src[e.s].name }));
 }
 
 async function audit() {
@@ -382,6 +408,10 @@ async function audit() {
       label: off ? off.name : null });
   }
 
+  // ---- trail-info: hand entries that match no trail ----
+  for (const e of infoUnmatched()) add({ check: "trail-info", zone: e.zone, sev: "info", key: `trail-info:${e.s}:${e.n[0]}`, where: at(e.c),
+    title: `${e.n[0]}: trail facts that match no trail on the map`, detail: `data/trail-info.json, ${e.source}: no trail named ${e.n.map((n) => `"${n}"`).join(" or ")} within reach. If the map spells it another way, add that spelling to the entry's names; if it isn't mapped, nothing to do.` });
+
   // ---- jobs: scheduled data jobs' last runs ----
   const jobs = await jobRuns();
   jobs.filter((j) => j.failing).forEach((j) => add({ check: "jobs", zone: "", sev: "fix", key: `job:${j.file}`, title: `The ${j.name} job's last ${j.failing} runs failed`, detail: `Last run ${j.at}: ${j.url}` }));
@@ -464,6 +494,7 @@ async function publish() {
   log(found ? `Updated issue #${found.number}` : "Opened the issue");
 }
 
-if (process.argv[2] === "ingest") await ingest(process.argv.slice(3));
+if (!process.argv[1] || import.meta.url !== pathToFileURL(process.argv[1]).href) { /* loaded by a test (scripts/mtb5/data.test.mjs) for its rules */ }
+else if (process.argv[2] === "ingest") await ingest(process.argv.slice(3));
 else if (process.argv[2] === "publish") await publish();
 else await audit();

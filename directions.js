@@ -20,6 +20,27 @@
   // No other trail map site: their terms don't allow copying.
   const HAND = [
     { name: "Into The Mystic", c: [50.111, -123.045], r: 4000, dir: "climb", who: "alex, who rides it", note: "a climbing trail (Whistler)" },
+    { name: "Upstream", c: [49.79, -123.099], r: 3000, dir: "climb", who: "alex, who rides it", note: "a climbing trail (Squamish)" },   // alex 2026-12-21: rides it as a climb
+    // alex 2026-12-22 ("double check all the uphill trail"): the club's own page says one way, uphill; nothing on the map said so.
+    // alex 2026-12-22 ("add all", from the list of trails local sources describe as climbs but nothing marked as one).
+    { name: "Farside", c: [50.0818, -123.0363], r: 1500, dir: "climb", who: "WORCA", where: "worca.com, September 2026", note: "the climb of WORCA's Far Out and Flashback adaptive loop (Whistler)" },
+    { name: "Darwin's", c: [50.1156, -123.0029], r: 1500, dir: "climb", who: "WORCA", where: "worca.com, October 2023", note: "with Sirloin, a westside climbing route above Stonebridge (Whistler)" },
+    { name: "Sirloin", c: [50.1155, -122.9998], r: 1500, dir: "climb", who: "WORCA", where: "worca.com, October 2023", note: "with Darwin's, a westside climbing route above Stonebridge (Whistler)" },
+    { name: "Jack's", c: [49.776, -123.1199], r: 2500, dir: "climb", who: "Tourism Squamish", where: "exploresquamish.com", note: "used as a climb from Perth Road into Alice Lake Park, and also ridden down (Squamish)" },
+    { name: "Tamarack", c: [49.0404, -117.8034], r: 2500, dir: "climb", who: "the Kootenay Columbia Trails Society", where: "kccts.wildapricot.org", note: "the climb into the Malde Creek trails (Rossland)" },
+    { name: "Apex Trail", c: [49.9115, -119.4839], r: 1500, dir: "climb", who: "Tourism Kelowna", where: "tourismkelowna.com", note: "a climb with switchbacks on Knox Mountain (Kelowna)" },
+    { name: "Royal Assent", c: [50.1661, -119.2085], r: 2000, dir: "climb", who: "the Greater Vernon trail map", where: "trails.tourismvernon.com", note: "a climb to My Crowning Achievement and Upper Ed, with a descent over its last third (Vernon)" },
+    // alex 2026-12-22 ("Search and add arrows"): trails a club, a trail society or a tourism office calls a climb.
+    { name: "50 Shades More", c: [49.7754, -123.1122], r: 1500, dir: "climb", who: "Tourism Squamish", where: "exploresquamish.com, June 2026", note: "with 50 Shades of Green, an uphill-only climbing trail above Alice Lake (Squamish)" },
+    { name: "Piece of Cake", c: [50.0963, -123.0047], r: 1500, dir: "climb", who: "WORCA", where: "worca.com, September 2019", note: "a climbing trail on the west side (Whistler)" },
+    { name: "Lower Griffen", c: [49.3558, -123.0329], r: 1500, dir: "climb", who: "the NSMBA", where: "nsmba.ca, December 2013", note: "an ascending-only trail for bikes, built with the District of North Vancouver (Mount Fromme)" },
+    { name: "Good Sir Martin Trail", c: [49.332, -122.9832], r: 1500, dir: "climb", who: "the NSMBA", where: "nsmba.ca, July 2015", note: "a climbing-only trail for bikes from Penny Lane to the Baden Powell trail (Mount Seymour)" },
+    { name: "Too Much Info", c: [50.0879, -120.7462], r: 2000, dir: "climb", who: "Mountain Biking BC", where: "mountainbikingbc.ca, June 2017", note: "with Lone Pine, the climbing route from the base of Iron Mountain (Merritt)" },
+    { name: "Lone Pine", c: [50.0792, -120.7379], r: 2000, dir: "climb", who: "Mountain Biking BC", where: "mountainbikingbc.ca, June 2017", note: "with Too Much Info, the climbing route from the base of Iron Mountain (Merritt)" },
+    { name: "Pneuma", c: [50.8901, -114.7468], r: 4000, dir: "climb", who: "the Moose Mountain Bike Trail Society", where: "mmbts.com", note: "the climbing route to the Moose Mountain trails (Bragg Creek)" },
+    { name: "Road to Gondor", c: [50.885, -114.7754], r: 2000, dir: "climb", who: "the Moose Mountain Bike Trail Society", where: "mmbts.com", note: "a singletrack climbing trail to the upper descents (Bragg Creek)" },
+    { name: "Sisyphus", c: [51.0194, -118.2542], r: 2000, dir: "climb", who: "Tourism Revelstoke", where: "seerevelstoke.com, November 2024", note: "the climb trail on Boulder Mountain (Revelstoke)" },
+    { name: "Sunnyside Up", c: [50.9305, -118.1413], r: 1500, dir: "climb", who: "the Revelstoke Cycling Association", where: "bikerevelstoke.org", note: "a purpose-built climbing trail, one way uphill (Revelstoke)" },
     // Tagged one-way on OpenStreetMap but drawn bottom to top, so the tag reads as a climb: wrongWay drops the tag's way and
     // the slope points it (scripts/build-directions.mjs).
     { name: "Sabertooth Horse", c: [50.085, -122.966], r: 1500, dir: "down", wrongWay: true, who: "alex, who rides it", note: "a Whistler Bike Park descent in Creekside, mapped the wrong way round" },
@@ -95,10 +116,9 @@
     { name: "Stl'lhalem Sintl'", c: [49.745, -123.075], r: 4000, dir: "climb", who: "SORCA's trail report (Oct/Nov 2025) and the District of Squamish trail data", where: "sorca.ca", note: "SORCA calls it the Climb Trail; it was Legacy Climb (Squamish)" },
     { name: "50 Shades of Green", c: [49.776, -123.118], r: 3000, dir: "climb", who: "Tourism Squamish's Alice Lake and Highlands map", where: "exploresquamish.com", note: "a well built climb into the Alice Lake and Mashiter trails (Squamish)" },
     { name: "Of Mice and Men", c: [49.77, -123.111], r: 3000, dir: "climb", who: "Singletracks", where: "singletracks.com", note: "an intermediate climbing trail in the Alice Lake network (Squamish)" },
-    { name: "Upstream", c: [49.79, -123.099], r: 3000, dir: "climb", who: "Outmap", where: "outmap.pro", note: "built to be ridden uphill (Squamish)" },
     // Tourism Squamish's own trail pages and bike guides (checked 2026-11-27) say these are ridden both ways.
-    ...[["Jack's", [49.776, -123.12], "a forest trail from Garibaldi Highlands to Alice Lake, ridden both ways"],
-      ["Through the Looking Glass", [49.763, -123.135], "a connector between Brackendale and Alice Lake, built to be ridden either way"],
+    // (Jack's was in this list until alex asked for it as a climb, 2026-12-22: its note above still says it is also ridden down.)
+    ...[["Through the Looking Glass", [49.763, -123.135], "a connector between Brackendale and Alice Lake, built to be ridden either way"],
       ["Live Wire", [49.783, -123.147], "a gentle trail under the power lines, ridden both ways"],
       ["Sweet Judy", [49.768, -123.139], "a short trail beside the highway, ridden either way"],
       ["Section 57", [49.795, -123.125], "a trail ridden in more than one direction, also used to reach Cheshire Cat"],
@@ -199,6 +219,36 @@
     // Cypress Hills Provincial Park (Elkwater, Alberta): Alberta Parks' trail pages.
     { name: "Last Grizzly", c: [49.65561, -110.27753], r: 500, dir: "down", who: "Alberta Parks", where: "albertaparks.ca", note: "downhill only, bikes only (Cypress Hills Provincial Park)" },
     { name: "Sorry", c: [49.65631, -110.26781], r: 900, dir: "climb", who: "Alberta Parks", where: "albertaparks.ca", note: "a climbing trail for bikes up to Hidden Valley (Cypress Hills Provincial Park)" },
+    // Kootenays, Hinton, Shuswap and Quebec (2026-12-23): directions the park's, club's or town's own map or page gives.
+    { name: "Apex", c: [46.9828, -71.4131], r: 1000, dir: "climb", who: "Empire 47's summer trail map (2026)", where: "empire47.com", note: "a climbing trail (Empire 47)" },
+    { name: "Godendard", c: [46.9809, -71.4247], r: 1000, dir: "climb", who: "Empire 47's summer trail map (2026)", where: "empire47.com", note: "a climbing trail (Empire 47)" },
+    { name: "Montée de la Soif", c: [46.9786, -71.4203], r: 1200, dir: "climb", who: "Empire 47's summer trail map (2026)", where: "empire47.com", note: "a climbing trail (Empire 47)" },
+    { name: "Montée de Lait", c: [46.9791, -71.4102], r: 1000, dir: "climb", who: "Empire 47's summer trail map (2026)", where: "empire47.com", note: "a climbing trail (Empire 47)" },
+    { name: "La Pente Côte", c: [46.9053, -71.8074], r: 1000, dir: "climb", who: "Vallée Bras-du-Nord's Saint-Raymond map (2024)", where: "valleebrasdunord.com", note: "a climbing trail (Saint-Raymond)" },
+    { name: "Montée de Berne", c: [46.9278, -71.8042], r: 1000, dir: "climb", who: "Vallée Bras-du-Nord's Saint-Raymond map (2024)", where: "valleebrasdunord.com", note: "a climbing trail (Saint-Raymond)" },
+    { name: "La Remonte Pente", c: [46.9081, -71.8079], r: 1000, dir: "climb", who: "Vallée Bras-du-Nord's Saint-Raymond map (2024)", where: "valleebrasdunord.com", note: "a climbing trail (Saint-Raymond)" },
+    { name: "La Montée du Belvedere", c: [46.9245, -71.8044], r: 1000, dir: "climb", who: "Vallée Bras-du-Nord's Saint-Raymond map (2024)", where: "valleebrasdunord.com", note: "a climbing trail (Saint-Raymond)" },
+    { name: "Bus Jaune", c: [47.2911, -70.6131], r: 1700, dir: "climb", who: "Le Massif de Charlevoix's trail map (2024)", where: "lemassif.com", note: "a climbing trail (Le Massif)" },
+    { name: "Tortillard", c: [47.2945, -70.598], r: 1000, dir: "climb", who: "Le Massif de Charlevoix's trail map (2024)", where: "lemassif.com", note: "a climbing trail (Le Massif)" },
+    { name: "Léandre", c: [45.3819, -71.9137], r: 1000, dir: "climb", who: "the Parc du Mont-Bellevue trail map (2025)", where: "parcmontbellevue.com", note: "one way up (Mont-Bellevue, Sherbrooke)" },
+    { name: "Kamikaze", c: [45.3835, -71.9152], r: 1000, dir: "down", who: "the Parc du Mont-Bellevue trail map (2025)", where: "parcmontbellevue.com", note: "one way down (Mont-Bellevue, Sherbrooke)" },
+    { name: "L'Épingle", c: [45.3841, -71.9137], r: 1000, dir: "down", who: "the Parc du Mont-Bellevue trail map (2025)", where: "parcmontbellevue.com", note: "one way down (Mont-Bellevue, Sherbrooke)" },
+    { name: "Phénomène Bacon", c: [45.383, -71.9143], r: 1000, dir: "down", who: "the Parc du Mont-Bellevue trail map (2025)", where: "parcmontbellevue.com", note: "one way down (Mont-Bellevue, Sherbrooke)" },
+    { name: "Ligne de sauts", c: [45.3829, -71.9103], r: 1000, dir: "down", who: "the Parc du Mont-Bellevue trail map (2025)", where: "parcmontbellevue.com", note: "one way down (Mont-Bellevue, Sherbrooke)" },
+    { name: "La côte à Ti-Père", c: [46.6281, -70.4643], r: 1000, dir: "climb", who: "Parc régional du Massif du Sud", where: "massifdusud.com", note: "a climb from the park entrance (Massif du Sud)" },
+    { name: "La Transit Express", c: [46.6194, -70.4531], r: 1000, dir: "down", who: "Parc régional du Massif du Sud", where: "massifdusud.com", note: "a descent (Massif du Sud)" },
+    { name: "L'Embardée", c: [46.6282, -70.4669], r: 1000, dir: "down", who: "Parc régional du Massif du Sud", where: "massifdusud.com", note: "a descent (Massif du Sud)" },
+    { name: "Stairway to Heaven", c: [53.3371, -117.553], r: 1000, dir: "climb", who: "the Hinton Mountain Bike Association", where: "bikehinton.com", note: "the climbing trail onto Bighorn Ridge (Hinton)" },
+    { name: "Ptite-Crisse", c: [46.1998, -74.5928], r: 1000, dir: "climb", who: "Club de vélo de montagne Mont-Tremblant", where: "velomonttremblant.com", note: "a climb for advanced riders (Mont-Tremblant)" },
+    { name: "No Brakes", c: [49.9255, -116.9139], r: 1500, dir: "down", who: "the Kaslo area trail maps (2026)", where: "korts.ca", note: "primarily ridden downhill (Kaslo)" },
+    { name: "Destiny Ridge", c: [49.8962, -116.9448], r: 1200, dir: "down", who: "the Kaslo area trail maps (2026)", where: "korts.ca", note: "primarily ridden downhill (Kaslo)" },
+    { name: "High Commander", c: [49.9202, -116.9738], r: 1100, dir: "down", who: "the Kaslo area trail maps (2026)", where: "korts.ca", note: "primarily ridden downhill (Kaslo)" },
+    { name: "Roller Coaster Trail", c: [49.5219, -115.7295], r: 1100, dir: "down", who: "the Cranbrook Community Forest Society", where: "cranbrookcommunityforest.com", note: "mostly ridden downhill (Cranbrook Community Forest)" },
+    { name: "Spooner", c: [49.0653, -118.2477], r: 1000, dir: "down", who: "Christina Lake's visitor site", where: "christinalake.ca", note: "a descent from Stewart Creek Road (Christina Lake)" },
+    { name: "Westlake Trail", c: [49.0454, -118.2465], r: 1000, dir: "down", who: "Christina Lake's visitor site", where: "christinalake.ca", note: "a descent from Stewart Creek Road (Christina Lake)" },
+    { name: "Hemlock Glide", c: [50.7486, -119.1598], r: 1000, dir: "down", who: "the Rubberhead trail map (2025)", where: "csrd.bc.ca", note: "downhill only (Rubberhead, Salmon Arm)" },
+    { name: "24 - Chasse-Gallerie", c: [45.0921, -71.5816], r: 1000, dir: "down", who: "the Forêt Hereford trail map (2025)", where: "circuitsfrontieres.com", note: "one way down (Forêt Hereford)" },
+    { name: "Up & at 'Em", c: [49.9493, -119.4447], r: 1000, dir: "climb", who: "the Mountain Bikers of the Central Okanagan", where: "mtbco.ca", note: "a climb shared by walkers and riders (Wilden, Kelowna)" },
   ];
   const WHY = {
     none: "No map tag, local trail data or rider report says which way it's ridden, so it's shown as both ways.",
@@ -225,7 +275,8 @@
   }
   // Names that say it: "Ski Hill Climb", "Uptrack", "Paydirt (climb)", "Cypress East Climb Trail"; "Canadian Open DH",
   // "Soul Train Descent", "Down-Track". Not "Sunny Side Up", "Get Down", "Climb Connector ... Descend" (both words: no).
-  const UP_NAME = /\b(climb|climbing|ascent|uptrack|up ?track|up-track|uphill)\b/i, DOWN_NAME = /\b(dh|downhill|descent|down ?track|down-track)\b/i;
+  // "Going Up Trail" (Cranbrook; alex 2026-12-22, "add all").
+  const UP_NAME = /\b(climb|climbing|ascent|uptrack|up ?track|up-track|uphill|going up)\b/i, DOWN_NAME = /\b(dh|downhill|descent|down ?track|down-track)\b/i;
 
   // The direction from the trail's own tags and name (and the HAND list), without the nightly data. null: nothing says.
   function rules(t, geom) {

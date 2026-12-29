@@ -1,0 +1,1 @@
+Elevation lines in 3D use less of the phone's memory when the map is tilted: far mountains show simpler lines. ||| Les courbes de niveau en 3D utilisent moins de mémoire du téléphone quand la carte est inclinée : les montagnes au loin ont des courbes plus simples.

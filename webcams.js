@@ -176,7 +176,8 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   const stillOf = (c) => (briOf(c) ? `https://player.brownrice.com/snapshot/${briOf(c)}` : c.img || "");
   // Where "Open the live stream" goes: the camera's own player on its own page (YouTube opens in the YouTube app).
   const liveOf = (c) => (ytOf(c) ? `https://www.youtube.com/watch?v=${ytOf(c)}` : c.embed || "");
-  const frame = (c, src) => (c.linkOnly ? "" : `<iframe src="${esc(src)}" title="${esc(c.name)} live webcam" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="origin" loading="eager"></iframe>`);
+  // The words are under the player: on a weak signal it stayed a plain black box until it came.
+  const frame = (c, src) => (c.linkOnly ? "" : `<p>Starting the live picture…</p><iframe src="${esc(src)}" title="${esc(c.name)} live webcam" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="origin" loading="eager"></iframe>`);
   const imgTag = (c, src, alt = "latest picture") => (c.linkOnly ? "" : `<img alt="${esc(c.name)}, ${alt}" referrerpolicy="no-referrer" src="${esc(src)}">`);
   function feedHtml(c) {
     if (briOf(c)) return `<p class="wc-wait">Starting the live video…</p>`;
@@ -186,11 +187,23 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     // Only the owner's page shows it: the page's own button is just below, so no second link here (one link, not two).
     return c.linkOnly ? `<p>The owner shares these cameras on their own page only.</p>` : `<p>This camera's picture can only be seen on its own page.</p>`;
   }
+  // No signal: the players showed a black box with nothing said, and "Open the live stream" under it (alex 2026-12-23,
+  // Niseko in airplane mode). The card says so, without the links, and starts by itself once there is signal.
+  const noSignal = (c) => (c.linkOnly || !(c.embed || c.img || c.feed) ? "No signal: this camera is on its owner's page, which needs an internet connection." : "No signal: this camera's picture needs an internet connection. It shows here once you're connected.");
+  let goneT = 0;
+  window.addEventListener("online", () => { clearTimeout(goneT); if (dlg.open && selected && dlg.querySelector("[data-nosignal]")) open(selected); });
+  // Signal lost with the card open: a still picture stays (its age is under it), a player gets the note once the signal
+  // has been gone for 5 seconds (a switch from Wi-Fi to cell is shorter, and must not start a stream over).
+  window.addEventListener("offline", () => { clearTimeout(goneT); goneT = setTimeout(() => {
+    if (navigator.onLine || !dlg.open || !selected || dlg.querySelector("[data-nosignal]")) return;
+    if (dlg.querySelector(".wc-feed img")) { const l = dlg.querySelector(".wc-links"); if (l) l.remove(); } else open(selected);
+  }, 5000); });
   const boxFor = (c, seq) => (selected === c && seq === feedSeq && dlg.open ? dlg.querySelector(".wc-feed") : null);
   // The camera is off or its video won't start: show its last picture (kept fresh) with a plain note, or just the note.
   function off(c, seq, why, opts = {}) {
     const box = boxFor(c, seq);
     if (!box) return;
+    if (!navigator.onLine) return open(c);   // not the camera: no signal
     clearInterval(refresh);
     const still = opts.still === undefined ? stillOf(c) : opts.still, blob = still.startsWith("blob:");
     const links = opts.retry ? `<button type="button" class="wc-retry">${esc(opts.retry)}</button>` : "";   // the card's own links are just below
@@ -353,12 +366,12 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     clearInterval(refresh);
     ytWatch = null;
     const same = cams.filter((x) => groupOf(x) === groupOf(c));
-    const o = owner(c), page = pageOf(c), live = liveOf(c);
+    const no = !navigator.onLine, o = owner(c), page = no ? "" : pageOf(c), live = no ? "" : liveOf(c);
     const sub = [c.resort && !c.name.includes(c.resort) ? c.resort : "", c.view, c.where, c.ele ? `${Math.round(c.ele).toLocaleString()} m` : "", c.kind === "backcountry" ? "Backcountry" : c.kind === "road" ? "Highway camera" : ""].filter(Boolean).map(esc).join(" · ");
     dlg.innerHTML = `<button type="button" class="wc-x" aria-label="Close">✕</button>
       <h2>${esc(c.name)}</h2>
       <p class="wc-sub">${sub}</p>
-      <div class="wc-feed">${feedHtml(c)}</div>
+      <div class="wc-feed">${no ? `<p data-nosignal>${esc(noSignal(c))}</p>` : feedHtml(c)}</div>
       <p class="wc-at"></p>
       ${live || page ? `<div class="wc-links">${live ? `<a class="wc-live" href="${esc(live)}" target="_blank" rel="noopener">▶ Open the live stream ↗</a>` : ""}${page ? `<a href="${esc(page)}" target="_blank" rel="noopener">${live ? "Their webcam page ↗" : "Open their webcam page ↗"}</a>` : ""}</div>` : ""}
       ${same.length > 1 ? `<div class="wc-more" role="group" aria-label="Other webcams at ${esc(groupOf(c))}">${same.map((x) => `<button type="button" data-id="${esc(x.id)}" aria-current="${x === c}">${esc(x.name.replace(/,\s*(Whistler|Blackcomb) Mountain$/, ""))}</button>`).join("")}</div>` : ""}
@@ -366,7 +379,8 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     dlg.querySelector(".wc-x").onclick = () => dlg.close();
     dlg.querySelectorAll(".wc-more [data-id]").forEach((b) => (b.onclick = () => { const x = cams.find((k) => k.id === b.dataset.id); if (x) open(x); }));
     if (!dlg.open) dlg.showModal();
-    if (briOf(c)) playBrownrice(c, seq);
+    if (no) { /* nothing to start */ }
+    else if (briOf(c)) playBrownrice(c, seq);
     else if (ytOf(c)) watchYoutube(c, seq);
     else if (c.embed && IPC.test(c.embed)) checkIpcam(c, seq);
     else if (c.feed) showLatest(c, seq);

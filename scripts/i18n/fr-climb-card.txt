@@ -1,0 +1,1 @@
+Mountain biking: a climbing trail's card now reads the way it is ridden (metres up and down, profile from the bottom), and Go to trail leads to its bottom ||| Vélo de montagne : la fiche d'un sentier de montée se lit maintenant dans le sens où on le roule (mètres de montée et de descente, profil à partir du bas), et Aller au sentier mène à son point le plus bas

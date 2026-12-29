@@ -20,6 +20,10 @@ on:
         description: "Sports, comma separated (mtb,ski,hike,fish,hunt,moto)"
         default: "mtb,ski,hike,fish,hunt,moto"
         type: string
+      walk:
+        description: "all, or closezoom (only Skiing zoomed right in, its graphics memory, iPhone only)"
+        default: "all"
+        type: string
 
 permissions:
   contents: read
@@ -67,6 +71,11 @@ jobs:
           node-version: 22
       - name: French words (i18n-fr.js)
         run: node scripts/i18n/build.mjs
+      - name: Map engine through GitHub's API (its file site said "too many requests", 2026-12-24)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/map-engine.sh
       - name: Test build for the simulator (opens this runner's site)
         working-directory: ios-app
         # As side-by-side.yml. A simulator build: its TF_TEST_LOW_POWER / TF_TEST_NO_DRAW switches exist only there.
@@ -93,6 +102,7 @@ jobs:
             echo "::warning::The simulator build failed (try $i of 3): trying again"; sleep $((30 * i))
           done
       - name: iPhone simulator
+        id: sim
         run: |
           DEV=$(xcrun simctl list devices available -j | node -e '
             const d = Object.values(JSON.parse(require("fs").readFileSync(0, "utf8")).devices).flat().filter((x) => /^iPhone/.test(x.name));
@@ -103,7 +113,12 @@ jobs:
           xcrun simctl privacy booted grant location-always com.allduf.trailfinder || true
           xcrun simctl location booted set 50.11,-122.95 || true
       - name: Native 3D with Low Power Mode, every sport
+        if: ${{ inputs.walk != 'closezoom' }}
         run: PLATFORM=ios node scripts/side-by-side/run.mjs
+      # Skiing 3D zoomed right in keeps its graphics memory under a limit (scripts/side-by-side/close-zoom.mjs).
+      - name: Skiing 3D zoomed in close, its graphics memory
+        if: ${{ !cancelled() && steps.sim.outcome == 'success' }}
+        run: WALK=closezoom PLATFORM=ios node scripts/side-by-side/run.mjs
       - name: The app's crash reports, if it crashed
         if: always()
         run: |
@@ -119,6 +134,7 @@ jobs:
 
   android:
     needs: slot
+    if: ${{ inputs.walk != 'closezoom' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

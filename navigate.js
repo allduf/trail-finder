@@ -25,6 +25,7 @@
   } };
   const IN_APP = GPS.native;
   const pocketHint = () => (IN_APP ? "" : " Tap Pocket instead of locking the phone.");
+  const ASK_REST_MS = 700;
   const RESUME_MS = 6 * 3600000;   // a ride whose last point is older than this is over: offer to save it, not to carry on
 
   // ---------- storage: the ride being recorded, shared with ride.html ----------
@@ -47,40 +48,63 @@
   const commit = (os, req) => new Promise((res, rej) => { const t = os.transaction; req.onerror = () => rej(req.error); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error); });
   const putCurrent = async (v) => { try { const os = await store("readwrite"); await commit(os, os.put(v)); } catch {} };
   const delCurrent = async () => { try { const os = await store("readwrite"); await commit(os, os.delete("current")); } catch {} };
+  // "Don't save" keeps the ride on this phone for 7 days ("dropped-<start>", listed in My rides, ride.html), so a wrong tap
+  // can be undone (alex's ski day 2026-12-27: Stop then Don't save 0.3 s apart, and the tour was gone for good).
+  const DROP_KEEP_MS = 7 * 86400000;
+  async function dropCurrent(r) {
+    if (!r || r.drive || !r.points || r.points.length < 2) { await delCurrent(); return null; }
+    const kept = { ...r, id: "dropped-" + r.start, end: r.end || r.points[r.points.length - 1][3], dropped: Date.now() };
+    if (kept.paused) { kept.breaks = [...(r.breaks || []), r.points.length]; delete kept.paused; }   // carried on later: the pause is no part of it
+    try { const os = await store("readwrite"); os.put(kept); await commit(os, os.delete("current")); return kept; }   // one step: kept and no longer "being recorded"
+    catch { return null; }                         // couldn't be kept: the ride stays as it was and is offered again
+  }
+  const NO_DROP = "Couldn't drop the ride: this device's storage may be full. The ride is still here.";
+  async function dropOld() {
+    try { const os = await store("readwrite"); for (const k of await done(os.getAll())) if (k.dropped && Date.now() - k.dropped > DROP_KEEP_MS) os.delete(k.id); } catch {}
+  }
 
   // ---------- Save: straight into My rides, no save page (alex 2026-11-09: "just save the ride and that's it") ----------
   // Same ride as ride.html's save form makes with nothing typed in: the name it gives ("Morning ride"), no photos.
   // A name, notes and photos can still be added any time from My rides. The ride goes to the account the next time
   // My rides opens (ride.html uploads rides saved on this device before).
   const NOUN = { ski: "ski tour", hunt: "hunt", fish: "fishing", moto: "moto ride", hike: "hike" };
+  // Where a recording is kept, by the name its sport uses for it (index.html REC_ROW, ride.html): Skiing's note said
+  // "saved to My rides", a list Skiing doesn't have (alex 2026-12-27).
+  const LISTED = { ski: "My tours", hunt: "My hunts", fish: "My fishing days", moto: "My adventure rides", hike: "My hikes" };
+  const listOf = (sport) => LISTED[sport] || "My rides";
   function rideTitle(t, sport) {
     const h = new Date(t).getHours();
     const part = h < 5 ? "Night" : h < 12 ? "Morning" : h < 17 ? "Afternoon" : h < 21 ? "Evening" : "Night";
     return `${part} ${NOUN[sport] || "ride"}`;
   }
-  async function mapClimb(pts) {      // when the phone gave no GPS height: heights from Open-Meteo's terrain model
-    const n = Math.min(100, pts.length), sample = [];
-    for (let k = 0; k < n; k++) sample.push(pts[Math.round(k * (pts.length - 1) / Math.max(1, n - 1))]);
+  // breaks: no climb across a Pause (a lift or a shuttle up is not climbing; MTB bug hunt pass 5, 2026-12-18, D6)
+  async function mapClimb(pts, breaks) {      // when the phone gave no GPS height: heights from Open-Meteo's terrain model
+    const n = Math.min(100, pts.length), sample = [], cuts = new Set();
+    for (let k = 0, was = 0; k < n; k++) {
+      const i = Math.round(k * (pts.length - 1) / Math.max(1, n - 1));
+      if (k && (breaks || []).some((b) => b > was && b <= i)) cuts.add(k);
+      sample.push(pts[i]); was = i;
+    }
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
     try {
       const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${sample.map((p) => p[0].toFixed(5)).join(",")}&longitude=${sample.map((p) => p[1].toFixed(5)).join(",")}`, { signal: ctl.signal });
       if (!res.ok) throw new Error("HTTP " + res.status);
-      return STATS.upDown((await res.json()).elevation || []);
+      return STATS.upDown((await res.json()).elevation || [], cuts);
     } finally { clearTimeout(t); }
   }
   async function saveRide(r) {
     const end = r.end || (r.points.length ? r.points[r.points.length - 1][3] : Date.now());
-    const ride = { id: "ride-" + r.start, start: r.start, end, points: r.points, stats: STATS.statsOf(r.points, r.start, end, r.breaks), saved: Date.now() };
+    const ride = { id: "ride-" + r.start, start: r.start, end, points: r.points, stats: STATS.statsOf(r.points, r.start, end, r.breaks, r.sport), saved: Date.now() };
     if (r.breaks && r.breaks.length) ride.breaks = r.breaks;
     if (r.sport in NOUN || r.sport === "mtb") ride.sport = r.sport;   // MTB too: never read as a ski tour (bug hunt H3)
     ride.title = rideTitle(r.start, ride.sport);
     ride.description = "";
     ride.photoCount = 0;
-    if (ride.stats.climb == null && r.points.length > 1) { try { const ud = await mapClimb(r.points); ride.stats.climb = ud.up; ride.stats.descent = ud.down; ride.stats.climbFrom = "map"; } catch {} }
+    if (ride.stats.climb == null && r.points.length > 1) { try { const ud = await mapClimb(r.points, r.breaks); ride.stats.climb = ud.up; ride.stats.descent = ud.down; ride.stats.climbFrom = "map"; } catch {} }
     await addBattery(ride);
     const t = (await dbP).transaction(["rides", "current"], "readwrite");   // one step: the ride is in My rides and no longer "being recorded"
     t.objectStore("rides").put(ride);
-    t.objectStore("current").delete("current");
+    t.objectStore("current").delete(r.dropped ? r.id : "current");   // a ride saved after all (droppedNote): only its kept copy goes
     await new Promise((res, rej) => { t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); });
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
     window.dispatchEvent(new CustomEvent("tf:rides-imported", { detail: [ride.id] }));   // My rides on the map (rides.js) draws it
@@ -95,9 +119,19 @@
       document.body.appendChild(el);
     }
     const n = NOUN[ride.sport] || "ride";
-    el.innerHTML = `<span>✓ ${esc(n[0].toUpperCase() + n.slice(1))} saved to My rides</span> <a href="ride.html#ride/${encodeURIComponent(ride.id)}">Add photos</a>`;
+    el.innerHTML = `<span>✓ ${esc(n[0].toUpperCase() + n.slice(1))} saved to ${listOf(ride.sport)}</span> <a href="ride.html#ride/${encodeURIComponent(ride.id)}">See it</a>`;
     el.classList.add("on");
     clearTimeout(savedNote.t); savedNote.t = setTimeout(() => el.classList.remove("on"), 6000);
+  }
+  // Not saved: said at once, with a way back (dropCurrent).
+  function droppedNote(kept) {
+    let el = $("navSaved");
+    if (!el) { el = document.createElement("div"); el.id = "navSaved"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+    const n = NOUN[kept.sport] || "ride";
+    el.innerHTML = `<span>${esc(n[0].toUpperCase() + n.slice(1))} not saved. Kept on this device for 7 days.</span> <button type="button" id="navUndrop">Save it</button>`;
+    el.classList.add("on");
+    clearTimeout(savedNote.t); savedNote.t = setTimeout(() => el.classList.remove("on"), 12000);
+    $("navUndrop").addEventListener("click", async (e) => { e.target.disabled = true; clearTimeout(savedNote.t); if (!(await saveOrSay(kept))) el.classList.remove("on"); });
   }
   // Battery used per hour while recording (an estimate, from the phone's own level once a minute), kept with the ride
   // and counted on the usage page for phones that share usage, so the app can say how much recording uses (ADV moto
@@ -114,7 +148,7 @@
   }
   async function saveOrSay(r) {
     try { await saveRide(r); return true; }
-    catch (e) { console.warn(e); alert("Couldn't save the ride. It's still kept on this phone: open the map again to save it."); return false; }
+    catch (e) { console.warn(e); alert(r && r.dropped ? "Couldn't save the ride. It's still kept on this device, under Not saved in your list of rides." : "Couldn't save the ride. It's still kept on this phone: open the map again to save it."); return false; }
   }
 
   // ---------- geometry: metres on a flat patch around the rider (fine over a few km) ----------
@@ -345,11 +379,12 @@
 #navRideBtn { font-weight: 700; }
 @media (max-width: 760px) { #navRideBtn { display: none; } }
 body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
-#navSaved { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); z-index: 3000; width: max-content; max-width: calc(100vw - 32px);
+#navSaved { box-sizing: border-box; position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); z-index: 3000; width: max-content; max-width: calc(100vw - 32px);
   display: flex; gap: 14px; align-items: center; padding: 12px 16px; border-radius: 12px; background: var(--fg, #1d2521); color: var(--panel, #fff); font-weight: 600;
   box-shadow: 0 6px 20px rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 #navSaved.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-#navSaved a { color: inherit; text-decoration: underline; white-space: nowrap; padding: 6px 0; }
+#navSaved a, #navSaved button { color: inherit; text-decoration: underline; white-space: nowrap; padding: 6px 0; }
+#navSaved button { font: inherit; border: 0; background: none; cursor: pointer; min-height: 40px; }
 `;
   document.head.appendChild(css);
   const strip = document.createElement("div");
@@ -486,7 +521,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     if (last) {
       const d = metres(last, q), dt = (t - last[3]) / 1000;
       if (d < MIN_STEP_M) return;
-      if (dt > 0 && dt < 10 && d / dt > MAX_SPEED_MS) return;
+      if (dt > 0 && dt < 10 && d / dt > (STATS.maxMs ? STATS.maxMs(rec.sport) : MAX_SPEED_MS)) return;   // Moto: 120 km/h on a highway isn't a GPS jump (ADV bug hunt V17, 2026-12-25)
       if (!fresh && dt >= STATS.GAP_S && d > 30) fillGap(last, q, dt);   // the phone stopped the GPS (locked, page closed)
     }
     rec.points.push(q);
@@ -597,16 +632,16 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     }).catch(() => { $("navSub").textContent = "Heights not available here"; });
   }
   // A moto ride (moto.js): the road you're on, how it rides for your bike, and the next fuel.
-  function updateMoto(p) {
+  function updateMoto(p, acc) {
     ride.on = null; onGlow.setLatLngs([]); layer.removeLayer(jDot); $("navNext").hidden = true;
-    const M = window.tfMoto, info = M && M.rideInfo ? M.rideInfo(p, speedNow()) : null;
+    const M = window.tfMoto, info = M && M.rideInfo ? M.rideInfo(p, speedNow(), acc) : null;
     $("navName").textContent = info && info.name ? info.name : route ? `Following ${route.name}` : "Recording your ride";
     $("navSub").innerHTML = info ? info.sub : "";
     $("navBar").style.background = (info && info.color) || "#1f5fe0";
   }
   function updateTrail(p, acc) {
     if (document.body.classList.contains("sport-ski")) { updateSki(p); return; }
-    if (document.body.classList.contains("sport-moto")) { updateMoto(p); return; }
+    if (document.body.classList.contains("sport-moto")) { updateMoto(p, acc); return; }
     const found = findTrail(p, acc);
     if (!found.w) {
       ride.on = null; onGlow.setLatLngs([]); layer.removeLayer(jDot); voice.trail = "";
@@ -888,7 +923,8 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
   const FR = !!(window.tfLang && window.tfLang.lang === "fr" && window.tfLang.say);
   const NATIVE_LANG = NATIVE_VOICE && (CAP.PluginHeaders || []).some((h) => h.name === "TrailGps" && (h.methods || []).some((x) => x.name === "voice"));
   const SAY_FR = FR && (!NATIVE_VOICE || NATIVE_LANG);
-  if (SAY_FR && NATIVE_VOICE) CAP.nativePromise("TrailGps", "voice", { lang: "fr-CA" }).catch(() => {});
+  // Both ways: the phone keeps the last language it was told, so going back to English must say so too (Fable review 2026-12-18).
+  if (NATIVE_LANG) CAP.nativePromise("TrailGps", "voice", { lang: SAY_FR ? "fr-CA" : "en-CA" }).catch(() => {});
   const spoken = (text) => (SAY_FR ? window.tfLang.say(text) : text);
   // Lock screen and Dynamic Island: 90 characters at most, cut between words (French turns are longer).
   const shown = (text) => { const s = FR && window.tfLang.t ? window.tfLang.t(text) : text; return s.length <= 90 ? s : s.slice(0, 89).replace(/\s+\S*$/, "") + "…"; };
@@ -966,12 +1002,15 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     const list = [];
     if (rec && route && route.parts && voiceOn()) {
       const all = route.parts, pos = route.pos;
+      // Roads are faster: said 500 m ahead, as routeVoice does with the screen on (at 90 km/h 200 m is 8 seconds; ADV bug
+      // hunt V18, 2026-12-25).
+      const road = all[0].kind === "moto" || all[0].kind === "road";
       for (let n = 1; n < all.length; n++) {
-        const x = all[n];
+        const x = all[n], gap = x.from - all[n - 1].from, preM = road && gap > 800 ? 500 : PRE_M;   // turns close together keep the 200 m
         if (x.from < pos - 15 || voice.said.has("at" + n)) continue;
-        if (x.from - all[n - 1].from > PRE_MAX + 100 && x.from - PRE_M > pos && !voice.said.has("pre" + n)) {
-          const q = sliceSeq(x.from - PRE_M, x.from - PRE_M)[0];
-          if (q && turnText(n, PRE_M)) list.push([q[0], q[1], 35, spoken(turnText(n, PRE_M))]);
+        if (gap > PRE_MAX + 100 && x.from - preM > pos && !voice.said.has("pre" + n)) {
+          const q = sliceSeq(x.from - preM, x.from - preM)[0];
+          if (q && turnText(n, preM)) list.push([q[0], q[1], 35, spoken(turnText(n, preM))]);
         }
         if (turnText(n)) list.push([x.pts[0][0], x.pts[0][1], 30, spoken(turnText(n))]);
       }
@@ -1205,7 +1244,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
       route.drive = true; route.mode = opts.mode || "drive"; autoZ = null;
       if (canTurn && !faceWay) { faceWay = true; faceTemp = true; syncCompass(); }   // like Google Maps: the way you're going is up
       [routeLine, routeRest].forEach((l) => l.setStyle({ color: "#2f7cf6" })); routeCase.setStyle({ color: "#0b4fb3", opacity: 0.9 });   // a blue route, like Apple Maps
-      if (rec.drive) lockScreen("start", STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks));   // "To <place>" on the lock screen
+      if (rec.drive) lockScreen("start", STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks, rec.sport));   // "To <place>" on the lock screen
     }
     driveButtons();
     [...voice.said.keys()].forEach((k) => { if (/^(pre|at)\d/.test(k)) voice.said.delete(k); });
@@ -1234,7 +1273,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   }
   function tick() {
     if (!rec) return;
-    if (!lastStats || Date.now() - statsAt > 2000) { lastStats = STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks); statsAt = Date.now(); }
+    if (!lastStats || Date.now() - statsAt > 2000) { lastStats = STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks, rec.sport); statsAt = Date.now(); }
     const st = lastStats, v = speedNow(), stopped = !rec.paused && v < STATS.MOVING_MS && (!rec.lastReal || Date.now() - rec.lastReal > 10000);
     $("navTime").textContent = mins(st.moving);
     $("navTimeK").textContent = rec.paused ? "Paused" : stopped && rec.points.length ? "Stopped" : "Moving";
@@ -1348,8 +1387,11 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     const lastT = cur && (cur.points.length ? cur.points[cur.points.length - 1][3] : cur.start);
     if (cur && !cur.end && Date.now() - lastT > RESUME_MS) cur.end = lastT;   // left running long ago: that ride is over
     if (cur && cur.end) {
-      if (confirm("You have an earlier ride that isn't saved. Save it to My rides now?\n\nCancel starts a new ride and drops the old one.")) { if (!(await saveOrSay(cur))) return; }
-      else await delCurrent();
+      // Cancel never drops the earlier ride by itself: it is dropped only after a second, plain "Drop it?" (MTB bug hunt P8,
+      // 2026-12-17: Cancel meant "not now" to riders and deleted the ride)
+      if (confirm(`You have an earlier ride that isn't saved. Save it to ${listOf(cur.sport)} now?`)) { if (!(await saveOrSay(cur))) return; }
+      else if (confirm("Drop the earlier ride and start a new one? It won't be saved.")) { if (!(await dropCurrent(cur)) && cur.points.length > 1) { alert(NO_DROP); return; } }
+      else return;
       cur = null;
       await delCurrent();
     }
@@ -1376,9 +1418,12 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     if (map.getZoom() < RIDE_ZOOM) map.setZoom(RIDE_ZOOM);
     gps = GPS.watch(onFix, onGpsError, { after: rec.points.length ? rec.points[rec.points.length - 1][3] : rec.start });
     keepAwake();
-    lockScreen("start", STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks));
+    lockScreen("start", STATS.statsOf(rec.points, rec.start, Date.now(), rec.breaks, rec.sport));
     ticker = setInterval(tick, 1000); tick();
     putCurrent(rec);
+    // Said at once, so a check-in alarm is set on the phone before it is locked (ADV bug hunt J3, 2026-12-17: it waited
+    // for a 15 s timer on the page, which stops when the phone locks).
+    try { window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: true } })); } catch {}
   }
   function stopWatching() {
     lockScreen("end");
@@ -1389,6 +1434,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     stopWatching();
     clearRoute();
     rec = null; lastFix = null; ride.on = null; lastStats = null;
+    try { window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: false } })); } catch {}
     setPocket(false); $("navTip").hidden = true;
     layer.clearLayers(); map.removeLayer(layer); you = null;
     track.setLatLngs([]); onGlow.setLatLngs([]);
@@ -1427,7 +1473,18 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   $("navStop").addEventListener("click", async () => {
     if (rec && rec.drive) { await delCurrent(); leave(); return; }   // directions: End ends it
     $("navBtns").hidden = true; $("navAsk").hidden = false;
+    // Counted from when they are really on screen: a busy phone can take a second to show them and hand over the second tap.
+    askAt = Infinity;
+    const shown = () => { askAt = Math.min(askAt, performance.now()); };
+    requestAnimationFrame(() => requestAnimationFrame(shown)); setTimeout(shown, 1500);
   });
+  // Don't save shows where Stop was, so a double tap on Stop dropped the ride (alex 2026-12-27): the new buttons take no
+  // tap for their first moment.
+  let askAt = 0;
+  $("navAsk").addEventListener("click", (e) => { if (!(e.timeStamp - askAt >= ASK_REST_MS)) { e.preventDefault(); e.stopPropagation(); } }, true);
+  const askBusy = (on) => ["navSave", "navKeep", "navDrop"].forEach((id) => { $(id).disabled = on; });
+  // The fixes the phone kept while the page slept, before the GPS stops (stopping deletes them): at most 1.5 s.
+  const lastFixes = () => (gps ? Promise.race([gps.catchUp(), new Promise((ok) => setTimeout(ok, 1500))]).catch(() => {}) : null);
   // Directions to a place (go-there.js): End instead of Stop, no Pause, the trip's numbers instead of the ride's.
   function driveButtons() {
     const d = !!(rec && rec.drive);
@@ -1438,17 +1495,28 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   $("navKeep").addEventListener("click", () => { $("navBtns").hidden = false; $("navAsk").hidden = true; });
   $("navDrop").addEventListener("click", async () => {
     if (rec && rec.points.length > 1 && !confirm("Drop this ride? It won't be saved.")) return;
-    await delCurrent(); leave();
+    askBusy(true);                               // no second tap while it works
+    await lastFixes();
+    if (!rec) { askBusy(false); return; }
+    stopWatching();
+    const r = rec; rec = null;                    // nothing may write the ride back as "being recorded"
+    const kept = await dropCurrent(r), stuck = !kept && r.points.length > 1;
+    askBusy(false);
+    leave();
+    if (kept) droppedNote(kept); else if (stuck) offerResume();   // couldn't be kept: the Save / Don't save box comes back
   });
   $("navSave").addEventListener("click", async () => {
+    if (!rec) return;
+    const btn = $("navSave"); askBusy(true); btn.textContent = "Saving…";
+    await lastFixes();
+    if (!rec || rec.points.length < 2) { askBusy(false); btn.textContent = "Save ride"; }
     if (!rec) return;
     if (rec.points.length < 2) { alert("Nothing recorded yet: the GPS hasn't had a good fix. Keep riding or choose Don't save."); return; }
     stopWatching();
     rec.end = Date.now();
     await putCurrent(rec);                        // kept even if saving fails
-    const btn = $("navSave"); btn.disabled = true; btn.textContent = "Saving…";
     const ok = await saveOrSay(rec);
-    btn.disabled = false; btn.textContent = "Save ride";
+    askBusy(false); btn.textContent = "Save ride";
     leave();
     if (!ok) offerResume();                       // still kept on this phone: the Save / Don't save box comes back
   });
@@ -1463,41 +1531,63 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   map.createPane("onewayArrows").style.zIndex = 396;
   map.getPane("onewayArrows").style.pointerEvents = "none";
   const arrows = L.layerGroup().addTo(map);
-  const ARROW_ZOOM = 14, ARROW_EVERY_PX = 140, MAX_ARROWS = 400;
+  // Native 3D draws them too, flat on the ground and turning with the map, as the route's arrows (native-tools.js; alex
+  // 2026-12-21 "Both", MTB bug hunt E3: native 3D showed no one-way arrows).
+  (window.tfToolLayers = window.tfToolLayers || {}).trailArrows = [arrows];
+  const ARROW_ZOOM = 14, ARROW_EVERY_PX = 140, MAX_ARROWS = 400, NATIVE_ARROWS = 150;
   let arrowTimer = 0, arrowN = -1, arrowView = "";
   // How many trails are loaded. Only a count (wayCount, guarded for a page older than this script): a copy of every
   // trail on each check, every 3 s in every sport and on each map move, was steady garbage collection (battery).
   const wayN = () => (nav.wayCount ? nav.wayCount() : nav.ways().length);
+  // A climbing trail with no one-way tag (directions.js: a club, a resort, its name or the trail data says it's a climb)
+  // gets an arrow up it too, drawn open (white inside, the trail's colour round it): the way it is ridden up, not a
+  // one-way rule; its card says who says so (alex 2026-12-22, "Search and add arrows": "add it to the arrow"). Only
+  // where the way up is known (the nightly file works it out from the ground's height).
+  const climbs = new Map();
+  const climbOf = (w) => {
+    if (!window.tfDir || !window.tfDir.of) return 0;
+    let v = climbs.get(w.id);
+    if (v == null) { const r = window.tfDir.of(w.tags, w.geom, w.id); v = r && r.dir === "climb" && Math.abs(r.along) === 1 ? r.along : 0; climbs.set(w.id, v); }
+    return v;
+  };
+  if (window.tfDir && window.tfDir.onChange) window.tfDir.onChange(() => { climbs.clear(); arrowView = ""; queueArrows(); });
   function drawArrows() {
-    const z = map.getZoom(), view = map.getBounds(), count = wayN();
-    const k = z + "|" + view.toBBoxString() + "|" + count;
+    // Under native 3D (the apps): the ground its camera shows, turned and tilted (index.html tfSeenOf), not the hidden
+    // flat map's north-up box, and fewer arrows (they go to the phone with the tools' shapes, native-tools.js).
+    const seen = window.tfNativeSeen ? window.tfNativeSeen() : null;
+    const z = map.getZoom(), view = seen ? seen.bounds : map.getBounds(), count = wayN();
+    const k = z + "|" + view.toBBoxString() + "|" + count + "|" + document.body.className;
     if (k === arrowView) return;
     arrowView = k; arrowN = count;
     arrows.clearLayers();
     if (z < ARROW_ZOOM || document.body.classList.contains("sport-alt")) return;
     const all = nav.ways();
     const shown = nav.shown ? new Set(nav.shown()) : null;   // only on trails drawn on the map now
-    const seen = new Set(), pad = view.pad(0.1);
+    const done = new Set(), pad = view.pad(0.1), max = seen ? NATIVE_ARROWS : MAX_ARROWS, inView = (at) => (seen ? seen.contains(at) : pad.contains(at));
     let n = 0;
     for (const w of all) {
-      if (n >= MAX_ARROWS) break;
-      if (seen.has(w.id)) continue;
-      seen.add(w.id);
-      const dir = onewayOf(w.tags);
-      if (!dir || (shown && !shown.has(w.id))) continue;
+      if (n >= max) break;
+      if (done.has(w.id)) continue;
+      done.add(w.id);
+      if (shown && !shown.has(w.id)) continue;
+      const one = onewayOf(w.tags);
+      if (!one && !window.tfDir) continue;
       const b = boxOf(w);
       if (!pad.intersects([[b[0], b[1]], [b[2], b[3]]])) continue;
+      const dir = one || climbOf(w);
+      if (!dir) continue;
       const color = nav.diffColor(nav.difficulty(w.tags));
+      const look = one ? `fill="${color}" stroke="#fff"` : `fill="#ffffff" stroke="${color}" data-climb="1"`;
       let run = ARROW_EVERY_PX / 2;
       const px = w.geom.map((q) => map.latLngToLayerPoint(q));
-      for (let i = 1; i < px.length && n < MAX_ARROWS; i++) {
+      for (let i = 1; i < px.length && n < max; i++) {
         const seg = px[i].distanceTo(px[i - 1]);
-        while (run <= seg && n < MAX_ARROWS) {
+        while (run <= seg && n < max) {
           const t = run / seg, at = map.layerPointToLatLng(L.point(px[i - 1].x + t * (px[i].x - px[i - 1].x), px[i - 1].y + t * (px[i].y - px[i - 1].y)));
-          if (pad.contains(at)) {
+          if (inView(at)) {
             const deg = Math.atan2(px[i].y - px[i - 1].y, px[i].x - px[i - 1].x) * 180 / Math.PI + (dir > 0 ? 0 : 180);
             arrows.addLayer(L.marker(at, { pane: "onewayArrows", interactive: false, keyboard: false, rotateWithView: true, icon: L.divIcon({ className: "oneway-arrow", iconSize: [22, 22], iconAnchor: [11, 11],
-              html: `<svg viewBox="0 0 22 22" width="22" height="22" style="transform: rotate(${Math.round(deg)}deg)" aria-hidden="true"><path d="M4 3.5 19 11 4 18.5 8.5 11z" fill="${color}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>` }) }));
+              html: `<svg viewBox="0 0 22 22" width="22" height="22" style="transform: rotate(${Math.round(deg)}deg)" aria-hidden="true"><path d="M4 3.5 19 11 4 18.5 8.5 11z" ${look} stroke-width="2" stroke-linejoin="round"/></svg>` }) }));
             n++;
           }
           run += ARROW_EVERY_PX;
@@ -1508,6 +1598,8 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   }
   const queueArrows = () => { clearTimeout(arrowTimer); arrowTimer = setTimeout(drawArrows, 120); };
   map.on("moveend zoomend", queueArrows);
+  // A sport picked with no move: its own arrows (none in Skiing) at once, never the sport before's.
+  window.addEventListener("tf:sport", () => { arrowView = ""; queueArrows(); });
   // Trail files still loading.
   setInterval(() => { if (document.visibilityState === "visible" && wayN() !== arrowN) queueArrows(); }, 3000);
   queueArrows();
@@ -1521,7 +1613,9 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     if (!cur) { freeGps(); return; }
     if (cur.drive) { await delCurrent(); freeGps(); return; }   // directions to a place (go-there.js): not a ride to save
     // What the app's GPS kept after the page closed (the app closed mid-ride): part of this ride, also if it's saved now.
-    if (window.tfGps && tfGps.leftover && !cur.end && await tfGps.leftover(cur.points)) await putCurrent(cur);
+    // Not while the ride is on Pause: what the phone's GPS kept during the pause (the drive home, a shuttle) is no part
+    // of the ride, as the fixes dropped while paused with the page open (MTB bug hunt pass 5, 2026-12-18, D9).
+    if (window.tfGps && tfGps.leftover && !cur.end && !cur.paused && await tfGps.leftover(cur.points, cur.sport)) await putCurrent(cur);
     if (rec) return;
     const lastT = cur.points.length ? cur.points[cur.points.length - 1][3] : cur.start;
     if (!cur.points.length && !cur.end && Date.now() - lastT > RESUME_MS) { await delCurrent(); freeGps(); return; }   // nothing recorded, long ago
@@ -1538,7 +1632,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
       go();
       return;
     }
-    const st = STATS.statsOf(cur.points, cur.start, cur.end || lastT, cur.breaks);
+    const st = STATS.statsOf(cur.points, cur.start, cur.end || lastT, cur.breaks, cur.sport);
     const at = new Date(cur.start).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
     const day = new Date(cur.start).toDateString() === new Date().toDateString() ? "" : new Date(cur.start).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + " ";
     $("navResumeText").innerHTML = over ? `<b>Your ride from ${esc(day + at)} isn't saved yet</b> (${(st.dist / 1000).toFixed(2)} km).`
@@ -1546,10 +1640,13 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     $("navResumeGo").hidden = over;
     resumeBox.hidden = false;
     $("navResumeSave").onclick = async () => { if (!cur.end) cur.end = lastT; if (await saveOrSay(cur)) { resumeBox.hidden = true; freeGps(); } };
-    $("navResumeDrop").onclick = async () => { if (!confirm("Drop this ride? It won't be saved.")) return; await delCurrent(); resumeBox.hidden = true; freeGps(); };
+    $("navResumeDrop").onclick = async () => { if (!confirm("Drop this ride? It won't be saved.")) return; const kept = await dropCurrent(cur); if (!kept && cur.points.length > 1) { alert(NO_DROP); return; } resumeBox.hidden = true; freeGps(); if (kept) droppedNote(kept); };
     $("navResumeGo").onclick = () => start();
   }
   offerResume();
+  dropOld();
+  // My rides closed over the map (page-over.js): a ride saved, dropped or to carry on there.
+  window.addEventListener("tf:over-closed", () => { if (!rec) { resumeBox.hidden = true; offerResume(); } });
 
   const rideBtn = $("navRideBtn");
   if (rideBtn) rideBtn.addEventListener("click", start);

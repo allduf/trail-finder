@@ -20,7 +20,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 // The same calls as the iPhone's TrailGps (ios-app/plugins/TrailGps), so the website (native-gps.js, navigate.js,
-// go-there.js, live.js) works unchanged in the Android app: start, stop, fixes, speak, cues, live, activity, turns,
+// go-there.js, live.js) works unchanged in the Android app: start, stop, fixes, speak, voice, cues, live, activity, turns,
 // and the "fix" / "error" events. The work is in GpsEngine; RideService keeps it going with the screen off.
 @CapacitorPlugin(
     name = "TrailGps",
@@ -160,9 +160,22 @@ public class TrailGpsPlugin extends Plugin {
             JSObject r = new JSObject();
             r.put("ringing", engine.ckRinging);
             r.put("rangAt", engine.ckRangAt);
-            r.put("mins", engine.ckMins);
+            // A wish kept for the ride's start answers with its minutes and kept: the page leaves the alarm to the phone
+            // instead of reading mins 0 as no native alarm and ringing its own too (Fable review, 2026-12-18).
+            r.put("mins", engine.ckWant > 0 ? engine.ckWant : engine.ckMins);
+            r.put("kept", engine.ckWant > 0);
             call.resolve(r);
         });
+    }
+
+    // The language the turns are said in (ADV review C15, 2026-12-10): "fr-CA" when the app is in French.
+    @PluginMethod
+    public void voice(PluginCall call) {
+        String lang = call.getString("lang", "en-CA");
+        engine.setVoiceLang(lang != null && lang.startsWith("fr"));
+        JSObject r = new JSObject();
+        r.put("lang", lang != null && lang.startsWith("fr") ? "fr-CA" : "en-CA");
+        call.resolve(r);
     }
 
     @PluginMethod

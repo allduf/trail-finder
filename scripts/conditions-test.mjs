@@ -266,10 +266,13 @@ async function nightAt(hour, when) {
   await step(p, `${when}: Skiing: the box over another day's ratings isn't headed Today`, async () => {
     await p.page.evaluate(() => { const b = document.querySelector('#avCard .av-days button[data-d="1"]'); if (b) b.click(); });
     await p.page.waitForFunction(() => /·/.test((document.getElementById("skNow") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
-    const r = await p.page.evaluate(() => { const b = document.getElementById("skNow"); return b ? { t: b.textContent, before: getComputedStyle(b, "::before").content } : null; });
+    await wait(400);
+    const r = await p.page.evaluate(() => { const b = document.getElementById("skNow"); const m = document.getElementById("peekToday");
+      return b ? { t: b.textContent, before: getComputedStyle(b, "::before").content, map: m && !m.hidden && /·/.test(m.textContent) ? getComputedStyle(m, "::before").content : "" } : null; });
     await p.page.evaluate(() => { const b = document.querySelector('#avCard .av-days button[data-d="0"]'); if (b) b.click(); });
     if (!r || !/·/.test(r.t)) return `the second day didn't show in the box: "${r && r.t}"`;
-    return /Today/i.test(r.before) ? `headed Today over "${r.t.trim()}"` : "";
+    // (and the copy at the top of the map's sheet: alex's recording of 2026-12-29, Monday night, "TODAY / Avalanche · Tuesday")
+    return /Today/i.test(r.before + r.map) ? `headed Today over "${r.t.trim()}"` : "";
   });
   await step(p, `${when}: Skiing: Today asks the weather up high`, async () => {
     const hi = await p.page.evaluate(() => (window.tfSki && window.tfSki.alpineAt ? window.tfSki.alpineAt(50.1163, -122.9574) : null));
@@ -418,8 +421,8 @@ const CONDS = {
         await p.ctx.setOffline(false);
         const t0 = Date.now();
         let t = "";
-        while (Date.now() - t0 < 30_000) { t = await text(p, `${todaySel(sp)} .tdy-here, ${todaySel(sp)} .tdy-sum`); if (!/No signal/.test(t)) return ""; await wait(1000); }
-        return `still says "No signal" 30 s after the signal came back`;
+        while (Date.now() - t0 < 30_000) { t = await text(p, `${todaySel(sp)} .tdy-here, ${todaySel(sp)} .tdy-sum`); if (!/No signal|Saved forecast/.test(t)) return ""; await wait(1000); }
+        return `still says "No signal" or shows the saved forecast 30 s after the signal came back`;
       });
       await closeToday(p);
     }
@@ -602,7 +605,7 @@ const CONDS = {
             pane.prepend(d);
             try {
               const s = getComputedStyle(d.querySelector(".av-wxn"));
-              const parse = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return null; const [r, g, b, a = 1] = m.map(Number); return { r, g, b, a }; };
+              const parse = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return null; const [r, g, b, a = 1] = m.map(Number), k = /^color\(srgb /.test(c) ? 255 : 1; return { r: r * k, g: g * k, b: b * k, a }; };   // a mixed colour comes back as color(srgb 0 to 1)
               const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
               const fg = parse(s.color), bg = parse(s.backgroundColor);
               if (!fg || !bg || bg.a < 0.6) return `the count has no badge colour of its own (${s.backgroundColor})`;
@@ -662,13 +665,13 @@ const CONDS = {
       android: await readFile(join(root, ".github/workflows/android-app.yml"), "utf8").catch(() => ""),
     };
     const served = { ios: { build: 332, newest: 332 }, android: { build: 391 } };
-    const shell = async (os, have) => {
+    const shell = async (os, have, pre = "") => {
       const p = await phone({ net: async (route, u, local) => {
         if (local && u.pathname === "/shell.html") return route.fulfill({ contentType: "text/html", body:
           `<!doctype html><html><head><link rel="stylesheet" href="theme.css"></head><body><dialog id="first">First-open screen</dialog>
           <script>window.Capacitor = { isNativePlatform: () => true, getPlatform: () => ${JSON.stringify(os)}, isPluginAvailable: (n) => n === "App",
             Plugins: { App: { getInfo: () => Promise.resolve({ build: String(window.__have) }) } } }; window.__have = ${have};</script>
-          <script src="line-icons.js"></script><script src="app-update.js"></script></body></html>` });
+          <script>${pre}</script><script src="line-icons.js"></script><script src="app-update.js"></script></body></html>` });
         if (local && /\/data\/(app|android)-build\.json$/.test(u.pathname)) return route.fulfill({ contentType: "application/json", body: JSON.stringify(served[os]) });
         return local ? route.continue().catch(() => {}) : route.abort().catch(() => {});
       } });
@@ -723,6 +726,37 @@ const CONDS = {
       await back(p); await tick(p, 6000);
       const t = await card(p);
       return /Build 332/.test(t) ? "" : `the card was lost after the app was put away while it waited: "${t}"`;
+    });
+    await p.ctx.close();
+    // A brand-new phone's first visit (alex 2026-12-26: 4 of 15 new phones left for TestFlight or Google Play from this
+    // card before any answer): it waits behind the welcome and the first answer card, then shows once that card is
+    // closed, or has been on screen 20 s. Fails without the wait: the card showed as soon as the welcome closed.
+    const firstPre = "window.tfWelcome = { pending: true }; window.tfFirstWin = { on: true }; document.addEventListener(\"tf:welcomed\", () => { window.tfWelcome.pending = false; });";
+    p = await shell("ios", 322, firstPre);
+    await step(p, "iPhone first visit: waits for the first answer card's close", async () => {
+      await p.page.evaluate(() => document.getElementById("first").remove());
+      await tick(p, 5000);
+      if (await card(p)) return "the card showed while the welcome was up";
+      await p.page.evaluate(() => document.dispatchEvent(new CustomEvent("tf:welcomed")));
+      await tick(p, 6000);
+      if (await card(p)) return "the card showed right after the welcome, before the first answer";
+      await p.page.evaluate(() => { window.tfFirstWin.on = false; document.dispatchEvent(new CustomEvent("tf:fwdone")); });
+      await tick(p, 4000);
+      const t = await card(p);
+      return /Build 332/.test(t) ? "" : `no card after the first answer card closed: "${t}"`;
+    });
+    await p.ctx.close();
+    p = await shell("ios", 322, firstPre);
+    await step(p, "iPhone first visit: card after 20 s of the first answer card", async () => {
+      await p.page.evaluate(() => { document.getElementById("first").remove(); document.dispatchEvent(new CustomEvent("tf:welcomed"));
+        const c = document.createElement("section"); c.id = "fwCard"; c.textContent = "First answer"; document.body.append(c); });
+      // (the build check answers after the first tick: the card's 20 s are counted from then)
+      await tick(p, 12_000);
+      await tick(p, 12_000);
+      if (await card(p)) return "the card showed over the first answer card before 20 s";
+      await tick(p, 12_000);
+      const t = await card(p);
+      return /Build 332/.test(t) ? "" : `no card after the first answer card was up over 20 s: "${t}"`;
     });
     await p.ctx.close();
     // Test runs keep the card away (tf:appUpdateSeen = "99999:...", phone-test, layer-audit, the Real iPhone run).
@@ -791,7 +825,7 @@ const CONDS = {
 // Text on screen whose colour is too close to the colour behind it (contrast under 2.5 to 1; 4.5 is the usual goal
 // for small text, so only what can hardly be read at all fails). Maps, pictures and coloured chips' own colours aside.
 function faint() {
-  const parse = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return null; const [r, g, b, a = 1] = m.map(Number); return { r, g, b, a }; };
+  const parse = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return null; const [r, g, b, a = 1] = m.map(Number), k = /^color\(srgb /.test(c) ? 255 : 1; return { r: r * k, g: g * k, b: b * k, a }; };   // a mixed colour comes back as color(srgb 0 to 1)
   const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   const behind = (el) => { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage && s.backgroundImage !== "none") return null; const c = parse(s.backgroundColor); if (c && c.a >= 0.6) return c; } return parse(getComputedStyle(document.body).backgroundColor); };
   const out = [];

@@ -1,0 +1,4 @@
+Couldn't share just now. It tries again next time. ||| Partage impossible pour le moment. Nouvel essai la prochaine fois.
+1 ride couldn't be shared. It is tried again next time. ||| 1 sortie n'a pas pu être partagée. Nouvel essai la prochaine fois.
+Won't be shared. If a copy was already shared, it is deleted once you are back online. ||| Ne sera pas partagée. Si une copie a déjà été partagée, elle sera supprimée dès que vous serez de nouveau en ligne.
+Mountain biking rides: a ride you keep back from sharing stays kept back on all your devices, pauses no longer count as climbing or distance, and imported files keep their pauses and their sport ||| Sorties de vélo de montagne : une sortie que vous retenez du partage reste retenue sur tous vos appareils, les pauses ne comptent plus comme dénivelé ni distance, et les fichiers importés gardent leurs pauses et leur sport

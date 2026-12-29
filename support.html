@@ -20,7 +20,7 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 32px); }
+main { max-width: 720px; margin: 0 auto; padding: calc(var(--safe-top, env(safe-area-inset-top)) + 12px) 16px calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 32px); }
 .back { display: inline-block; color: var(--accent); font-weight: 600; text-decoration: none; padding: 8px 0; }
 h1 { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .02em; font-size: 1.7rem; margin: 8px 0 2px; }
 h2 { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .03em; font-size: 1.15rem; margin: 26px 0 6px; }
@@ -34,6 +34,7 @@ li { margin: 4px 0; }
 [hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="pages.css?v=__V__">
+<script src="page-over.js?v=__V__"></script>
 </head>
 <body>
 <main>
@@ -88,7 +89,7 @@ li { margin: 4px 0; }
   <li><b>Supprimer mon compte :</b> Plus → Compte → Réglages → Supprimer mon compte. Voir <a href="privacy.html#fr">Confidentialité</a>.</li>
   <li><b>Signaler une publication :</b> touchez ⚑ Signaler sous un rapport de sentier, une photo ou des cotes d’usagers, ou Masquer cet usager. Règles des publications : <a href="terms.html#fr">Conditions et sécurité</a>.</li>
 </ul>
-<p class="muted">Les sentiers, les fermetures et les cotes d’avalanche viennent de données publiques et peuvent être périmés. Vérifiez toujours les règles et les conditions locales avant de partir.</p>
+<p class="muted">Les sentiers, les fermetures et les indices de danger d’avalanche viennent de données publiques et peuvent être périmés. Vérifiez toujours les règles et les conditions locales avant de partir.</p>
 </section>
 </main>
 <script>

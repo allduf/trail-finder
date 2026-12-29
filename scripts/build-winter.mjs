@@ -32,9 +32,10 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node
 import { writeHome } from "./ski-home.mjs";
 import { buildJapanAvalanche } from "./japan-avalanche.mjs";
 import { buildNisekoAvalanche } from "./niseko-avalanche.mjs";
-import { avyMerge } from "./avy-saved-check.mjs";
+import { avyMerge, janKeep } from "./avy-saved-check.mjs";
 import { buildCrevasses } from "./crevasse-reports.mjs";
 import { createRequire } from "node:module";
+import { zonesReport } from "./groom-zones.mjs";
 // Places taken off the app by hand (hidden-places.js: Tom's Hut) are left out of the data too.
 const hiddenPlace = createRequire(import.meta.url)("../hidden-places.js");
 
@@ -907,9 +908,10 @@ function dayDate(iso, label) {
 const pairs = (v, aspects, elevations) => {
   const raw = (Array.isArray(v) ? v : []).map((x) => { const [a, b] = val(x).split("_"); return ASPECT(a) && BAND(b) ? `${ASPECT(a)}_${BAND(b)}` : ""; });
   if (raw.includes("")) return {}; // a pair we can't read: every aspect at every elevation, never fewer
-  const ae = [...new Set(raw)];
+  const ae = [...new Set(raw)].sort();
   return ae.length && (ae.length !== aspects.length * elevations.length || ae.some((x) => !aspects.includes(x.split("_")[0]) || !elevations.includes(x.split("_")[1]))) ? { ae } : {};
 };
+const COMPASS8 = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];   // their service gives the aspects in another order at each read
 function normalizeForecast(p) {
   const r = p.report || p;
   const days = (r.dangerRatings || []).map((d) => {
@@ -919,7 +921,7 @@ function normalizeForecast(p) {
   const problems = (r.problems || []).map((pr) => {
     const d = pr.data || pr;
     const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).join("-") : "";
-    const aspects = [...new Set((d.aspects || []).map(ASPECT).filter(Boolean))], elevations = ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(BAND)));
+    const aspects = [...new Set((d.aspects || []).map(ASPECT).filter(Boolean))].sort((x, y) => COMPASS8.indexOf(x) - COMPASS8.indexOf(y)), elevations = ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(BAND)));
     return {
       type: text(pr.type) || text(pr.name), aspects, elevations, ...pairs(d.aspectElevations, aspects, elevations), likelihood: text(d.likelihood), size,
       comment: text(pr.comment).slice(0, 1200),
@@ -928,7 +930,7 @@ function normalizeForecast(p) {
   const summaries = Object.fromEntries((r.summaries || []).map((s) => [val(s.type).toLowerCase(), text(s.content).slice(0, 1500)]));
   return {
     id: p.id || r.id || "", title: shortTitle(text(r.title) || text(p.area?.name), p), url: p.url || (p.slug ? `https://avalanche.ca/forecasts/${p.slug}` : "https://avalanche.ca/map"),
-    owner: text(p.owner) || "Avalanche Canada", issued: val(r.dateIssued), validUntil: val(r.validUntil), forecaster: text(r.forecaster),
+    owner: text(p.owner) || "Avalanche Canada", issued: val(r.dateIssued), validUntil: val(r.validUntil), tz: val(r.timezone), forecaster: text(r.forecaster),
     highlights: text(r.highlights).slice(0, 1500), confidence: text(r.confidence?.rating), summaries,
     advice: (r.terrainAndTravelAdvice || []).map(text).filter(Boolean).slice(0, 8),
     days, problems,
@@ -1072,46 +1074,6 @@ async function probe(url) {
     log(`    probe ${url}: HTTP ${res.status}, ${body.length} bytes, robots ${ok ? "ok" : "DISALLOWED"}, ${hits.length ? "mentions: " + hits.join(" | ") : "no grooming mentions"}; text: ${JSON.stringify(htmlText(body).slice(0, 600))}`);
   } catch (e) { log(`    probe ${url}: ${e.message}`); }
 }
-// A club page laid out by trail (r.layout "zones": Powder Mountain's sledwhistler.com since its new site, 2026-12): the
-// club's "Today" line, open trails, km groomed in 24 h, last groomed, and each zone with its trails (distance, status,
-// last groomed), as the club gives them (live from its groomers' reports on SledPulse). One line per text piece.
-function zonesReport(body) {
-  // Each trail row is an <li> (name, distance, status, last groomed): a "\u0001" line marks where one starts and "\u0002" where
-  // a list ends, so a row with an empty cell still reads right.
-  const L = body.replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<li\b[^>]*>/gi, "\n\u0001\n").replace(/<\/ul>/gi, "\n\u0002\n")
-    .replace(/<[^>]+>/g, "\n").replace(/&nbsp;/g, " ").replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
-    .split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
-  const after = (k, n = 1, from = 0) => { const i = L.indexOf(k, from); return i < 0 ? "" : L[i + n] || ""; };
-  const num = (x) => (/^-?[\d.]+$/.test(x) ? +x : null);
-  const start = L.indexOf("Zone by zone");
-  const out = { today: after("Today:"), open: num(after("Open trails")), total: num((after("Open trails", 2).match(/of (\d+)/) || [])[1] || ""),
-    groomed24km: num(after("Groomed, 24 h")), last: "", zones: [] };
-  // "Last groomed": the top box ("--" when none), else the line under the trail list's title (before any table head).
-  for (const v of [after("Last groomed"), start < 0 ? "" : after("Last groomed", 1, start)]) if (v && v !== "--" && v !== "\u0001" && v !== "Trail" && !out.last) out.last = v;
-  // Zones: a name, then "<n>", "trail(s)", "·", "<km>", "km", "·", "<a> of <b> open", then the table head and its rows.
-  for (let i = Math.max(0, start); i < L.length - 8; i++) {
-    if (!/^trails?$/.test(L[i + 2]) || !/^\d+$/.test(L[i + 1])) continue;
-    const m = /^(\d+) of (\d+) open$/.exec(L[i + 7] || "");
-    if (!m) continue;
-    const z = { n: L[i], km: num(L[i + 4]), open: +m[1], total: +m[2], trails: [] };
-    let j = i + 8;
-    while (j < L.length && L[j] !== "\u0001" && L[j] !== "\u0002") j++;
-    while (L[j] === "\u0001") {
-      const c = [];
-      for (j++; j < L.length && L[j] !== "\u0001" && L[j] !== "\u0002"; j++) c.push(L[j]);
-      const k = c.findIndex((x, q) => q > 0 && num(x) != null && c[q + 1] === "km");
-      if (c[0]) z.trails.push({ n: c[0], km: k > 0 ? num(c[k]) : null, st: (k > 0 ? c[k + 2] : c[1]) || "", last: (k > 0 ? c[k + 3] : c[2]) || "" });
-    }
-    out.zones.push(z);
-    i = j;
-  }
-  if (!out.zones.length && out.open == null) return null;
-  const lines = [out.today && `Today: ${out.today}`, out.open != null && `Open trails: ${out.open}${out.total != null ? ` of ${out.total}` : ""}`,
-    out.groomed24km != null && `Groomed in the last 24 h: ${out.groomed24km} km`, `Last groomed: ${out.last || "not given"}`,
-    ...out.zones.map((z) => `${z.n}: ${z.open} of ${z.total} trails open${z.km != null ? ` (${z.km} km)` : ""}`)].filter(Boolean);
-  return { z: out, text: lines.join("\n") };
-}
 async function buildGrooming() {
   const list = readJson("snowmobile-clubs.json")?.clubs || [];
   const old = readJson("grooming.json")?.reports || {};
@@ -1212,7 +1174,7 @@ function tripAvalanche(s) {
   const sizes = avs.map((a) => parseFloat(val(a.size))).filter((x) => x > 0), lo = Math.min(...sizes), hi = Math.max(...sizes);
   const uniq = (f) => [...new Set(avs.flatMap((a) => [].concat(a[f] ?? []).map(val)).filter(Boolean))];
   const what = !seen ? "" : `${avs.length ? `${avs.length} ${avs.length === 1 ? "avalanche" : "avalanches"}` : "avalanche seen"}${sizes.length ? ` size ${lo === hi ? hi : `${lo}-${hi}`}` : ""}${s.caught === "yes" ? ", someone caught" : ""}`;
-  return { seen, what, signs, trigger: uniq("startedBy").join(", "), aspect: uniq("aspect").map((x) => x.toUpperCase()).filter((x) => /^(N|NE|E|SE|S|SW|W|NW)$/.test(x)).join(" "),
+  return { seen, what, signs, trigger: uniq("startedBy").join(", "), aspect: ((t) => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].filter((x) => t.includes(x)))(uniq("aspect").map((x) => x.toUpperCase())).join(" "),   // compass order
     band: uniq("elevation").map((x) => TRIP_BANDS[x] || "").filter(Boolean).join(", ") };
 }
 // The day a report is about: a trip report's own day (YYYY-MM-DD) at noon, local time where it's read, so "yesterday"
@@ -1339,7 +1301,9 @@ if (runs("avy")) {
     log("Japan Avalanche Network bulletins");
     let jan;
     try { jan = await buildJapanAvalanche({ log }); }
-    catch (e) { log(`  Japan failed: ${e.message}`); jan = (old?.areas || []).filter((a) => /^jan-/.test(a.id)).map((a) => ({ ...a, forecast: null, local: undefined })); }
+    catch (e) { log(`  Japan failed: ${e.message}`); jan = (old?.areas || []).filter((a) => /^jan-/.test(a.id)).map((a) => ({ ...a, forecast: null, local: undefined, failed: true })); }
+    const janKept = janKeep(jan, old);   // a page that didn't answer: its bulletin still in date stays (audit 2026-12-25)
+    if (janKept.length) log(`  ::warning::kept Japan's last saved bulletin (still in date) for: ${janKept.join("; ")}`);
     // Niseko's own daily report (niseko.nadare.info) on the SW Hokkaido area, shown on cards inside its ring (read even
     // when JAN's site didn't answer).
     const sw = jan.find((a) => a.id === "jan-6"), nai = sw && await buildNisekoAvalanche({ log });

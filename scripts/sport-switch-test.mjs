@@ -80,6 +80,9 @@ async function phone(init) {
     if (m.type() !== "error") return;
     const t = m.text();
     if (NETWORK.test(t) || /Failed to load resource|AJAXError|tile|status of 4\d\d|status of 5\d\d|WebGL|GL_|Unrecognized feature/i.test(t)) return;
+    // WebKit words a map picture cut off mid-download as a createImageBitmap error, as phone-test.mjs already
+    // leaves out (PR 1505's switch check, 2026-12-26: "3d: Open the app in Hunting" failed on only that).
+    if (/reading the Blob argument to createImageBitmap/.test(t)) return;
     errors.push("console: " + t.split("\n")[0].slice(0, 200));
   });
   page.on("crash", () => errors.push("the page crashed (out of memory?)"));
@@ -323,8 +326,9 @@ function nativeLook() {
   const layers = {};
   for (const [k, d] of Object.entries(n.layers)) {
     // words, answers and tools of the screen itself, not the sport's; "drawn" is the page's Map and Topo style
-    // (map-style.js), the same in every sport and sent once it has loaded, so it stays on whatever sport comes next
-    if (/^(fingers|search|flyover|offline|under|tools|drawn)$/.test(k)) continue;
+    // (map-style.js), the same in every sport and sent once it has loaded, so it stays on whatever sport comes next;
+    // "timing" is a sport switch's timing mark (NativeTiming), sent only on a switch and drawing nothing
+    if (/^(fingers|search|flyover|offline|under|tools|drawn|timing|focus)$/.test(k)) continue;
     const j = parse(d);
     layers[k] = j && typeof j === "object" ? (some(j) ? "something" : "nothing") : d && String(d).length ? "something" : "nothing";
   }

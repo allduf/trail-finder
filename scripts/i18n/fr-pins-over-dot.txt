@@ -1,0 +1,1 @@
+Map pins now sit over your location dot, so a pin or a count at your spot can be read and tapped. ||| Les épingles de la carte s'affichent maintenant par-dessus le point de votre position : une épingle ou un nombre à votre emplacement reste lisible et facile à toucher.

@@ -1,0 +1,17 @@
+Ride not saved. Kept on this device for 7 days. ||| Sortie non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Ski tour not saved. Kept on this device for 7 days. ||| Sortie de ski non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Hunt not saved. Kept on this device for 7 days. ||| Chasse non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Fishing not saved. Kept on this device for 7 days. ||| Pêche non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Moto ride not saved. Kept on this device for 7 days. ||| Sortie moto non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Hike not saved. Kept on this device for 7 days. ||| Randonnée non enregistrée. Conservée sur cet appareil pendant 7 jours.
+Not saved ||| Non enregistré
+Delete now ||| Supprimer maintenant
+Recordings you didn't save stay on this device for 7 days. ||| Les enregistrements non sauvegardés restent sur cet appareil pendant 7 jours.
+Delete this recording from this device? This can't be undone. ||| Supprimer cet enregistrement de cet appareil? Cette action est irréversible.
+Save or discard the ride you're recording first. ||| Enregistrez ou supprimez d'abord la sortie en cours.
+A recording you don't save now stays on your device for 7 days, so you can still save it, and a double tap on Stop no longer drops it. ||| Une sortie non enregistrée reste maintenant 7 jours sur votre appareil, pour pouvoir encore l'enregistrer, et un double toucher sur Arrêter ne la supprime plus.
+Couldn't drop the ride: this device's storage may be full. The ride is still here. ||| Impossible d'abandonner la sortie : l'espace de stockage de cet appareil est peut-être plein. La sortie est toujours ici.
+Couldn't open it: this device's storage may be full. The recording is still here. ||| Impossible de l'ouvrir : l'espace de stockage de cet appareil est peut-être plein. L'enregistrement est toujours ici.
+Found in this phone's storage. Parts and pauses may be missing. ||| Trouvé dans la mémoire de ce téléphone. Des parties et des pauses peuvent manquer.
+Couldn't save the ride. It's still kept on this device, under Not saved in your list of rides. ||| Impossible d'enregistrer la sortie. Elle est toujours conservée sur cet appareil, sous Non enregistré dans votre liste de sorties.
+The recordings you didn't save are only on this device, and signing out deletes them. Sign out anyway? ||| Les enregistrements non sauvegardés sont seulement sur cet appareil et la déconnexion les supprime. Se déconnecter quand même?

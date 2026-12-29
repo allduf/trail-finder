@@ -12,10 +12,68 @@
     if (a) for (var j = 0; j < a.length; j++) if (!a[j][0] || (el.closest && el.closest(a[j][0]))) return a[j][1];
     var f = D[k];
     if (f !== undefined) return f;
+    // Each text goes through the rules once: the answer is kept (round 5 B1, 2026-12-18: French opened 0.8-1.6 s
+    // slower than English, 7,400 look-ups of 1,700 texts each trying all ~900 rules).
+    var c = LC.get(k);
+    if (c !== undefined) return c;
+    c = null;
     // The last rule (turns, rules.js) gives the text back as it was when it isn't a turn: then nothing was found.
-    for (var i = 0; i < R.length; i++) if (R[i][0].test(k)) { var r = k.replace(R[i][0], R[i][1]); return i === R.length - 1 && r === k ? null : r; }
-    return null;
+    var ids = byFirst(k.charAt(0));
+    for (var x = 0; x < ids.length; x++) { var i = ids[x]; if (R[i][0].test(k)) { var r = k.replace(R[i][0], R[i][1]); c = i === R.length - 1 && r === k ? null : r; break; } }
+    if (LC.size > 5000) LC.clear();
+    LC.set(k, c);
+    return c;
   }
+  var LC = new Map();
+  // The rules a text can match, from its first character: most rules start with a word ("^Loading ", "^(\\d+) km"), so
+  // a text starting with "B" never tries the ~1,000 that start with something else. Same order as R, so the first rule
+  // that fits is still the one used; a rule whose first character can't be read here is tried for every text.
+  var FIRST = null, ANY = [];
+  function firstOf(re) {
+    var s = re.source, i = 1, d = 0, cls = false, j;
+    if (s.charAt(0) !== "^") return null;
+    for (j = 1; j < s.length; j++) {   // "a|b" at the top: either side can start the text
+      var q = s.charAt(j);
+      if (q === "\\") { j++; continue; }
+      if (cls) { if (q === "]") cls = false; continue; }
+      if (q === "[") cls = true; else if (q === "(") d++; else if (q === ")") d--; else if (q === "|" && d === 0) return null;
+    }
+    while (s.charAt(i) === "(") {   // into a group, when it can't be skipped and has no "|" of its own
+      if (/^\(\?[=!<]/.test(s.slice(i, i + 3))) return null;
+      for (j = i + 1, d = 1, cls = false; j < s.length && d; j++) {
+        var c = s.charAt(j);
+        if (c === "\\") { j++; continue; }
+        if (cls) { if (c === "]") cls = false; continue; }
+        if (c === "[") cls = true; else if (c === "(") d++; else if (c === ")") d--; else if (c === "|" && d === 1) return null;
+      }
+      if (/[?*{]/.test(s.charAt(j))) return null;
+      i += s.slice(i, i + 3) === "(?:" ? 3 : 1;
+    }
+    var a = s.charAt(i), n = 1, set;
+    if (a === "\\") { var e = s.charAt(i + 1); n = 2; set = e === "d" ? "0123456789" : /[^A-Za-z0-9]/.test(e) ? e : null; }
+    else set = a && !/[\\^$.*+?()[\]{}|]/.test(a) ? a : null;
+    if (!set || /[?*{]/.test(s.charAt(i + n))) return null;
+    return re.flags.indexOf("i") >= 0 ? set.toLowerCase() + set.toUpperCase() : set;
+  }
+  function byFirst(ch) {
+    if (!FIRST) {
+      FIRST = new Map();
+      var by = [];
+      for (var i = 0; i < R.length; i++) by.push(firstOf(R[i][0]));
+      for (i = 0; i < R.length; i++) if (by[i]) for (var j = 0; j < by[i].length; j++) FIRST.set(by[i].charAt(j), []);
+      for (i = 0; i < R.length; i++) {
+        if (!by[i]) { ANY.push(i); FIRST.forEach(function (l) { l.push(i); }); }
+        else FIRST.forEach(function (l, c) { if (by[i].indexOf(c) >= 0) l.push(i); });
+      }
+    }
+    return FIRST.get(ch) || ANY;
+  }
+  // French this translator wrote: the watcher below sees each change it makes and would look the French up again.
+  var OUT = new Set();
+  function wrote(f) { if (OUT.size > 20000) OUT.clear(); OUT.add(f); return f; }
+  // Skipped only on the page (never in tfLang.t or a rule's pieces), and not when that French is also an English text
+  // of the word list ("Roads" gives "Routes", itself English for "Itinéraires": as before).
+  function mine(v) { return OUT.has(v) && D[v.replace(/\s+/g, " ").trim()] === undefined; }
   function tr(s, el) {
     if (!s || s.length > 600) return null;
     var k = s.replace(/\s+/g, " ").trim();
@@ -47,11 +105,18 @@
     // French decimals: "2,7 km", never "2.7 km" (ADV review pass 2, 2026-12-10). Also a text with no French of its own.
     // On the app's own translated text only, and on a text that is just a number and its unit ("1.1 km" in a turn list):
     // never on a name or a note someone wrote.
-    var dec = function (x) { return x.replace(/(\d)\.(\d+)(?=\s?(?:km|cm|mm|m|h|%|°[CF]?)(?![a-zA-Z]))/g, "$1,$2"); };
+    var dec = function (x) { return x.replace(/(\d)\.(\d+)(?=\s?(?:km|cm|mm|m|h|%|°[CF]?|mi|ft|in|mph)(?![a-zA-Z]))/g, "$1,$2")
+      // Feet and inches are "pi" and "po", with a space for thousands: "3 415 pi" (French pass 2026-12-26). "in" only where
+      // no English word follows it.
+      .replace(/(\d),(\d{3})(?=[\s\u00a0](?:ft|mi)(?![a-zA-Z]))/g, "$1\u00a0$2").replace(/(\d)([\s\u00a0])ft(?![a-zA-Z])/g, "$1$2pi")
+      .replace(/(\d)([\s\u00a0])in(?=$|[).,;:/]|\s(?:·|\(|de |d'|à |au |en |et |ou |sur ))/g, "$1$2po"); };
     if (f != null) f = dec(f);
-    else if (/^[~≈−-]?\d+\.\d+\s?(?:km|cm|mm|m|h|%|°[CF]?)$/.test(k)) f = dec(k);
+    else if (/^[~≈−-]?\d+\.\d+\s?(?:km|cm|mm|m|h|%|°[CF]?)$/.test(k) || /^[~≈−+↑↓-]?\s?\d[\d,.]*\s(?:ft|in|mi)$/.test(k)) f = dec(k);
     // A space before a colon at the end, whichever way the French was found (OQLF)
     if (f != null && /[^\s:]:$/.test(f)) f = f.slice(0, -1) + "\u00a0:";
+    // ... and inside it: "Confiance du prévisionniste : Modéré", "ven. : Non recommandé" (full French check 2026-12-18,
+    // Skiing screens). Only before a space, so a clock (9:30) or a link (https://) is left alone.
+    if (f != null) f = f.replace(/([^\s\u00a0\u202f:]):(?=\s)/g, "$1\u00a0:");
     if (f == null || f === k) return null;
     // Keep the spaces around it: text pieces sit next to links and bold words.
     var lead = /^\s*/.exec(s)[0], tail = /\s*$/.exec(s)[0];
@@ -60,16 +125,21 @@
   function keep(el) { return el && el.closest && el.closest('[translate="no"],.notranslate'); }
   function doText(n) {
     var p = n.parentNode;
-    if (!p || SKIP[p.nodeName] || p.isContentEditable) return;
+    if (!p || SKIP[p.nodeName] || p.isContentEditable || mine(n.nodeValue)) return;
     var f = tr(n.nodeValue, p);
-    if (f != null && f !== n.nodeValue && !keep(p)) n.nodeValue = f;
+    // A colon right after a bold or other tag ("<b>Confiance du prévisionniste</b>: Modéré"): its space too.
+    var v = f != null ? f : n.nodeValue;
+    if (/^:\s/.test(v) && n.previousSibling && n.previousSibling.nodeType === 1 && !keep(p)) f = "\u00a0" + v;
+    if (f != null && f !== n.nodeValue && !keep(p)) n.nodeValue = wrote(f);
   }
   function doAttrs(el) {
     for (var i = 0; i < ATTRS.length; i++) {
       var v = el.getAttribute(ATTRS[i]);
-      if (v) { var f = tr(v); if (f != null && f !== v && !keep(el)) el.setAttribute(ATTRS[i], f); }
+      if (v && !mine(v)) { var f = tr(v); if (f != null && f !== v && !keep(el)) el.setAttribute(ATTRS[i], wrote(f)); }
     }
-    if (el.nodeName === "INPUT" && (el.type === "button" || el.type === "submit") && el.value) { var g = tr(el.value); if (g != null) el.value = g; }
+    // A drop-down's group name (the bell's and Trails page's regions, MTB bug hunt French hand-off 2026-12-18).
+    if (el.nodeName === "OPTGROUP") { var lb = el.getAttribute("label"), h = lb && tr(lb); if (h != null && h !== lb && !keep(el)) el.setAttribute("label", wrote(h)); }
+    if (el.nodeName === "INPUT" && (el.type === "button" || el.type === "submit") && el.value) { var g = tr(el.value); if (g != null) el.value = wrote(g); }
   }
   function walk(root) {
     if (root.nodeType === 3) return doText(root);
@@ -79,7 +149,7 @@
     var w = document.createTreeWalker(root, 5 /* elements and text */), n;
     while ((n = w.nextNode())) {
       if (n.nodeType === 3) doText(n);
-      else if (n.hasAttribute && (n.hasAttribute("title") || n.hasAttribute("placeholder") || n.hasAttribute("aria-label") || n.nodeName === "INPUT")) doAttrs(n);
+      else if (n.hasAttribute && (n.hasAttribute("title") || n.hasAttribute("placeholder") || n.hasAttribute("aria-label") || n.nodeName === "INPUT" || n.nodeName === "OPTGROUP")) doAttrs(n);
     }
   }
   var mo = new MutationObserver(function (list) {
@@ -99,7 +169,7 @@
     if (f != null && f !== head) document.title = f + (i < 0 ? "" : t.slice(i));
   }
   document.addEventListener("DOMContentLoaded", function () { walk(document.body); doTitle(); });
-  window.tfLang.t = function (s) { var f = tr(String(s)); return f == null ? s : f; };
+  window.tfLang.t = function (s) { var f = tr(String(s)); return f == null ? s : wrote(f); };
   // Alerts and confirm boxes the scripts open.
   ["alert", "confirm", "prompt"].forEach(function (k) {
     var o = window[k]; if (!o) return;

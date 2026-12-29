@@ -1,0 +1,10 @@
+# Our own small OpenGL ES layer for the native 3D map (air_cable.cpp: lifts in the air as a thin cable, NativeAirCable.java).
+cmake_minimum_required(VERSION 3.22.1)
+project(tfaircable CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_library(tfaircable SHARED air_cable.cpp)
+target_compile_options(tfaircable PRIVATE -O2 -Wall -fvisibility=hidden)
+target_link_libraries(tfaircable GLESv3 log)
+# 16 KB pages (Google Play, Android 15+)
+target_link_options(tfaircable PRIVATE "-Wl,-z,max-page-size=16384")

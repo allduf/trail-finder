@@ -45,18 +45,18 @@
   R.push([/^No trails (.+?) are rated (.+?)( and open to e-bikes)? in OpenStreetMap\. Only trails with a difficulty rating show up here\.$/, function (m, w, l, e) {
     return "Aucun sentier " + tt(w) + " n'a le niveau " + tt(l) + (e ? " et n'est ouvert aux vélos électriques" : "") + " dans OpenStreetMap. Seuls les sentiers avec un niveau de difficulté s'affichent ici."; }]);
   R.push([/^within (\d+) km of (.+)$/, function (m, k, w) { return "dans un rayon de " + k + " km de " + tt(w); }]);
-  // Record page (ride.html) in each sport: ride, tour, hunt, fishing trip, adventure ride, hike (all feminine in French).
-  var RIDEW = { ride: ["sortie", "sorties"], tour: ["sortie de ski", "sorties de ski"], hunt: ["chasse", "chasses"], "fishing trip": ["sortie de pêche", "sorties de pêche"],
+  // Record page (ride.html) in each sport: ride, tour, hunt, fishing day, adventure ride, hike (all feminine in French).
+  var RIDEW = { ride: ["sortie", "sorties"], tour: ["sortie de ski", "sorties de ski"], hunt: ["chasse", "chasses"], "fishing day": ["sortie de pêche", "sorties de pêche"],
     "adventure ride": ["sortie d'aventure", "sorties d'aventure"], hike: ["rando", "randos"] };
-  var RW = "(ride|tour|hunt|fishing trip|adventure ride|hike)";
+  var RW = "(ride|tour|hunt|fishing day|adventure ride|hike)";
   function rw(w) { var s = w.replace(/s$/, ""), p = w !== s && !RIDEW[w]; var x = RIDEW[s] || RIDEW[w]; return x ? x[p ? 1 : 0] : w; }
   R.push([new RegExp("^Keep this page open while you record\\. Your phone's screen stays on while recording if the browser allows it\\. If the page is closed, the " + RW + " so far is kept and you can carry on\\.$"),
     function (m, w) { return "Gardez cette page ouverte pendant l'enregistrement. L'écran de votre téléphone reste allumé pendant l'enregistrement si le navigateur le permet. Si la page se ferme, la " + rw(w) + " jusqu'ici est gardée et vous pouvez continuer."; }]);
   R.push([new RegExp("^Save your " + RW + "$"), function (m, w) { return "Enregistrer votre " + rw(w); }]);
   R.push([new RegExp("^Edit " + RW + "$"), function (m, w) { return "Modifier la " + rw(w); }]);
-  R.push([new RegExp("^(?:Ride|Tour|Hunt|Fishing trip|Adventure ride|Hike) saved\\. Press Start for the next one\\.$"), function (m) { return rw(m.split(" saved")[0].toLowerCase()).replace(/^./, function (c) { return c.toUpperCase(); }) + " enregistrée. Touchez Commencer pour la prochaine."; }]);
+  R.push([new RegExp("^(?:Ride|Tour|Hunt|Fishing day|Adventure ride|Hike) saved\\. Press Start for the next one\\.$"), function (m) { return rw(m.split(" saved")[0].toLowerCase()).replace(/^./, function (c) { return c.toUpperCase(); }) + " enregistrée. Touchez Commencer pour la prochaine."; }]);
   R.push([new RegExp("^Imported (\\d+) " + RW + "s?\\.$"), function (m, n, w) { return n + " " + RIDEW[w][n === "1" ? 0 : 1] + (n === "1" ? " importée." : " importées."); }]);
-  R.push([/^No new (rides|tours|hunts|fishing trips|adventure rides|hikes) imported\.$/, function (m, w) { return "Aucune nouvelle " + RIDEW[w.replace(/s$/, "")][0] + " importée."; }]);
+  R.push([/^No new (rides|tours|hunts|fishing days|adventure rides|hikes) imported\.$/, function (m, w) { return "Aucune nouvelle " + RIDEW[w.replace(/s$/, "")][0] + " importée."; }]);
   R.push([/^Couldn't read ([^ ,]+\.\w{2,4}(?:, [^ ,]+\.\w{2,4})*)\.$/, "Impossible de lire $1."]);   // the files an import couldn't read
   R.push([/^Height along the ride, from (\d+) to (\d+) m$/, "Altitude le long de la sortie, de $1 à $2 m"]);
   R.push([/^Weak GPS signal \(±(\d+) m\)\. Waiting for a better fix…$/, "Signal GPS faible (±$1 m). En attente d'une meilleure position…"]);
@@ -144,7 +144,7 @@
   R.unshift([/^Delete the saved map of (.+?)\?( Keep my home area saved on Wi-Fi turns off\.)?$/, function (m, n, h) { return "Supprimer la carte enregistrée de " + n + "?" + (h ? " « Garder ma région enregistrée par Wi-Fi » se désactive." : ""); }]);
   R.push([/^Almost there: (\d+) files? to go$/, function (m, n) { return "Presque fini : encore " + n + (n === "1" ? " fichier" : " fichiers"); }]);
   R.push([/^(.+) \(([\d.,]+ [MGk]B)\) is on this (phone|device)\. Tap Show below to see it on the map\.$/, function (m, n, s, d) {
-    return n + " (" + s.replace(".", ",").replace("MB", "Mo").replace("GB", "Go").replace("kB", "ko") + ") est sur cet " + (d === "phone" ? "téléphone" : "appareil") + ". Touchez Afficher ci-dessous pour la voir sur la carte."; }]);
+    return n + " (" + s.replace(".", ",").replace("MB", "Mo").replace("GB", "Go").replace("kB", "ko") + ") est sur " + (d === "phone" ? "ce téléphone" : "cet appareil") + ". Touchez Afficher ci-dessous pour la voir sur la carte."; }]);
   R.push([/^in cloud above (.+)$/, function (m, h) { return "dans les nuages au-dessus de " + h; }]);
   R.push([/^Snow coming, (.+) \(cm\)$/, function (m, w) { return "Neige à venir, " + tt(w) + " (cm)"; }]);
   R.push([/^Rain instead, (.+) \(mm\)$/, function (m, w) { return "Pluie plutôt, " + tt(w) + " (mm)"; }]);
@@ -218,9 +218,9 @@
   // A trip plan's last line, every sport (Japan: 110; elsewhere 911)
   var OVERDUE = { "mountain bike trip": "un voyage de vélo de montagne", "fishing trip": "un voyage de pêche", "fishing trip on the water": "un voyage de pêche sur l'eau", "fishing trip on the ice": "un voyage de pêche sur la glace",
     "hiking trip": "une sortie de randonnée", "hunting trip": "un voyage de chasse", "motorcycle trip": "un voyage à moto", "backcountry ski trip": "une sortie de ski hors-piste" };
-  R.push([/^If you haven't heard from us by (.+): call (110 \(police, who run mountain rescue in Japan\)|911 \(or the RCMP\)) and say we're overdue on a (.+?)\.( They call Search and Rescue\.)? Read them this plan\.$/, function (m, w, c, k, sar) {
+  R.unshift([/^If you haven't heard from us by (.+): call (110 \(police, who run mountain rescue in Japan\)|911 \(or the RCMP\)) and say we're overdue on a (.+?)\.( They call Search and Rescue\.)? Read them this plan\.$/, function (m, w, c, k, sar) {
     if (!OVERDUE[k]) return m;
-    return "Si vous n'avez pas eu de nouvelles de nous avant " + tt(w) + " : appelez le " + (/^110/.test(c) ? "110 (la police, qui gère le sauvetage en montagne au Japon)" : "911 (ou la GRC)") + " et dites que nous sommes en retard sur " + OVERDUE[k] + "." + (sar ? " Ils appellent la recherche et sauvetage." : "") + " Lisez-leur ce plan."; }]);
+    return "Si vous n'avez pas eu de nouvelles de nous avant le " + tt(w) + " : appelez le " + (/^110/.test(c) ? "110 (la police, qui gère le sauvetage en montagne au Japon)" : "911 (ou la GRC)") + " et dites que nous ne sommes pas revenus comme prévu d'" + OVERDUE[k] + "." + (sar ? " Ils font appel à une équipe de recherche et de sauvetage." : "") + " Lisez-leur ce plan."; }]);
   R.push([/^(.+) bike lift$/, "Remontée vélo $1"]);
   R.push([/^Lifts mapped for bikes: (.+)$/, "Remontées cartographiées pour les vélos : $1"]);
   R.push([/^(\d+) MTB trails? mapped on the hill$/, function (m, n) { return n + (n === "1" ? " sentier de vélo de montagne cartographié" : " sentiers de vélo de montagne cartographiés") + " sur la montagne"; }]);

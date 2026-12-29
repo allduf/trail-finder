@@ -38,7 +38,7 @@
     hunt: { ph: "What can I hunt near Pemberton", ex: ["What can I hunt near Pemberton", "Elk near Canmore", "Deer season near Kamloops"] },
     fish: { ph: "Lakes stocked with rainbow trout near Kamloops", ex: ["Lakes stocked with rainbow trout near Kamloops", "Where to fish near Squamish", "Fishing rules near Banff"] },
     hike: { ph: "Easy 2-hour hike to a waterfall near Squamish", ex: ["Easy 2-hour hike to a waterfall near Squamish", "Hike to a lake near Whistler", "Moderate hike with a view near Canmore"] },
-    moto: { ph: "Dirt route under 300 km near Kamloops", ex: ["Dirt route under 300 km near Kamloops", "3-day dirt trip from Kamloops", "ADV routes near Revelstoke", "Gas and camping near Lillooet"] },
+    moto: { ph: "Forest road on an alpine ridge with an epic view", ex: ["Forest road on an alpine ridge with an epic view", "4 hour ride to a pass with glacier views near Pemberton", "Dirt route under 300 km near Kamloops", "3-day dirt trip from Kamloops", "Gas and camping near Lillooet"] },
   };
 
   const css = document.createElement("style");
@@ -91,7 +91,7 @@ ol.ask-list b { font-size: .96rem; } ol.ask-list small { color: var(--muted); fo
 .ask-wait { color: var(--muted); font-size: .88rem; padding: 6px 0; }
 ol.ask-plan { margin: 0; padding: 0 0 0 4px; list-style: none; counter-reset: st; display: flex; flex-direction: column; gap: 6px; }
 ol.ask-plan li { counter-increment: st; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; font-size: .95rem; padding: 8px 10px 8px 34px; border: 1px solid var(--line); border-radius: 10px; position: relative; }
-ol.ask-plan li::before { content: counter(st); position: absolute; left: 9px; top: 8px; width: 18px; height: 18px; border-radius: 50%; background: #e8590c; color: #fff; font-size: .72rem; font-weight: 800; display: grid; place-items: center; }
+ol.ask-plan li::before { content: counter(st); position: absolute; left: 9px; top: 8px; width: 18px; height: 18px; border-radius: 50%; background: #c94c08; color: #fff; font-size: .72rem; font-weight: 800; display: grid; place-items: center; }
 ul.ask-why { margin: 4px 0 0; padding: 0 0 0 18px; font-size: .84rem; display: flex; flex-direction: column; gap: 3px; }
 ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`;
   document.head.append(css);
@@ -111,7 +111,9 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   // Hiking: a hike's own name ("Lost Lake Loop") stays with the search, and "loop" alone doesn't make a question there.
   const HQ = /\b(near|nearby|around|where|what|which|how|when|best|today|tomorrow|weekend|hours?|km|under|i|me|hike|hikes|hiking|walk|waterfall|lake|view)\b/i;
   const hikeName = (q) => !!(window.tfHike && window.tfHike.named && window.tfHike.named(q));
-  const asks = (q) => sportOf() === "hike" ? q.trim().split(/\s+/).length >= 3 && !hikeName(q) && (HQ.test(q) || QMORE.test(q)) : !!SP[sportOf()] && q.trim().split(/\s+/).length >= 3 && (QWORD.test(q) || (sportOf() !== "mtb" && QMORE.test(q)) || (sportOf() === "ski" && planLike(q)) || (sportOf() === "moto" && motoRide(q)));
+  // Adventure moto: words that describe a ride ("alpine ridge road with views") always go to Ask (moto-find.js).
+  const rideDesc = (q) => (sportOf() === "moto" && window.tfMotoFind ? window.tfMotoFind.read(q) : null);
+  const asks = (q) => q.trim().split(/\s+/).length >= 3 && rideDesc(q) ? true : sportOf() === "hike" ? q.trim().split(/\s+/).length >= 3 && !hikeName(q) && (HQ.test(q) || QMORE.test(q)) : !!SP[sportOf()] && q.trim().split(/\s+/).length >= 3 && (QWORD.test(q) || (sportOf() !== "mtb" && QMORE.test(q)) || (sportOf() === "ski" && planLike(q)) || (sportOf() === "moto" && motoRide(q)));
   // (Skiing: a plan of the day typed without "I want…", like "start at the top of Showcase, ski DOA, finish in Lakeside
   // Bowl", goes to Ask too, which makes it a tour; the video thread found it running a place search, 2026-11-05.)
   document.addEventListener("submit", (e) => {
@@ -226,8 +228,12 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (had && dlg.open && q) open(q);
   });
   let token = 0;
+  // A finger in Adventure moto's search box: what an answer needs starts loading while the words are typed.
+  document.addEventListener("focusin", (e) => { if (e.target.matches && e.target.matches(".ask-in") && sportOf() === "moto") warmMoto(); });
+  function warmMoto() { const F = window.tfMotoFind; if (F && F.warm) F.warm(); motoRoutes(); }
   async function open(q, o) {
     const sp = sportOf(), my = ++token;
+    if (sp === "moto") warmMoto();
     if (o) planAsk = !!o.plan && (sp === "ski" || sp === "moto");
     dlg.querySelector(".ask-top").innerHTML = boxHtml(sp, "ask-in-dlg");
     const inp = dlg.querySelector(".ask-in");
@@ -251,9 +257,76 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     const sendUse = (n) => { if (!sent) { sent = true; logUse("search", "Ask:" + q, n); } };
     try { await answerOf(q, sp, my, head, out, sendUse); } finally { sendUse(null); }
   }
+  // A ride described in plain words (alex 2026-12-22: "I want to ride some fsr on top of a ridge in the alpine or
+  // subalpine with epic view"): moto-find.js reads it on the phone at once and finds roads like it. The AI is asked too
+  // only when words are left that it doesn't know (and only if it was already said yes to), for 1.2 s at most. null = not a described ride: the usual answers.
+  async function describedRide(q, my) {
+    if (window.tfLoadMoto && !window.tfMotoFind) await window.tfLoadMoto().catch(() => {});
+    const F = window.tfMotoFind;
+    if (!F || motoNights(q)) return null;
+    let d = F.read(q);
+    if (d && !d.place && motoNamed(q, ((await motoRoutes()) || {}).routes || []).length) return null;   // an ADV route named in the words
+    // Its places without the rest: "Squamish to Pemberton with a view", or "start in Hope, over the pass, finish in
+    // Princeton", is a ride to plan. So is a loop from a place typed in Plan a route.
+    if (d) {
+      const m = motoSteps(d.clean), ns = [m.start, ...m.vias, m.end].filter((n) => n && !F.plain(n));
+      if (d.ab || (m.start && m.end && ns.length > 1) || (planAsk && m.loop && ns.length)) return { ride: true, clean: d.clean };
+    }
+    if (d && d.left.length > 1 && (!window.tfAiConsent || window.tfAiConsent.ok())) {
+      const ai = await Promise.race([aiParse(q, "moto"), new Promise((r) => setTimeout(() => r({ ok: false }), 1200))]);
+      if (my !== token) return null;
+      if (ai.ok) { d = F.merge(d, { ...ai, q }); d.ai = true; }
+    }
+    return d;
+  }
+  // Where to look: a region or a province riders name, the middle of two places, or a place on the map.
+  async function rideWhere(F, d, p) {
+    if (d.btw) {
+      const [a, b] = await Promise.all(d.btw.map((t) => rideWhere(F, { place: t }, { ...p, place: t })));
+      if (a && b && a.c && b.c) {
+        const c = [(a.c[0] + b.c[0]) / 2, (a.c[1] + b.c[1]) / 2], half = map.distance(a.c, b.c) / 2000;
+        if (half < 400) return { c, name: `${a.name} – ${b.name}`, region: true, R: Math.max(35, half + 20), in: null };
+      }
+      return a || b;
+    }
+    if (d.prov && d.place !== d.prov) { const a = F.placeOf && (await F.placeOf(d.place, d.prov)); if (a) return a; }   // "Thompson, Manitoba" isn't the river in BC
+    return (F.regionOf && F.regionOf(d.place, d.prov && d.place === d.prov ? d.prov : "", d.dir)) || (d.place && F.placeOf && (await F.placeOf(d.place, d.prov))) || whereOf(p);
+  }
+  // true when it answered.
+  async function rideAnswer(d, my, head, out, sendUse) {
+    const F = window.tfMotoFind;
+    const p = { ...blank("moto"), q: d.q, place: d.place, near_me: !d.place };
+    head.innerHTML = `<p class="ask-said">Rides like you described</p>`;
+    out.innerHTML = `<p class="ask-wait">Finding the place…</p>`;
+    const at = await rideWhere(F, d, p);
+    if (my !== token) return true;
+    if (!at) { sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">Couldn't find “${esc(d.place)}” on the map. Try the town's name, or move the map there and ask “near here”.</p>`; return true; }
+    out.innerHTML = `<p class="ask-wait">Looking at the dirt roads around there…</p>`;
+    const r = await F.find(d, at, () => my !== token);
+    if (my !== token || !r) return true;
+    if (r.err === "signal") { sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">No signal: finding rides needs the internet the first time around a place.</p>`; return true; }
+    if (r.err) return false;   // the road list isn't there: the usual answers
+    if (!dlg.open || sportOf() !== "moto") { sendUse(r.n); return true; }   // closed, or another sport, while it looked
+    sendUse(r.n); close(); F.show();
+    return true;
+  }
   async function answerOf(q, sp, my, head, out, sendUse) {
+    if (sp === "moto") {
+      const d = await describedRide(q, my);
+      if (my !== token) return;
+      if (d && d.ride) q = d.clean;
+      else if (d && (await rideAnswer(d, my, head, out, sendUse))) return;
+      if (my !== token) return;
+    }
     const ai = await aiParse(q, sp);
     if (my !== token) return;
+    // Said another way ("somewhere up there where you see for days"): the AI's own words for it are read as a ride too.
+    if (sp === "moto" && ai.ok && window.tfMotoFind && !motoNights(q) && !motoRide(q) && ai.what !== "spot" && !motoNamed(q, ((await motoRoutes()) || {}).routes || []).length) {
+      if (my !== token) return;
+      const d = window.tfMotoFind.merge(null, { ...ai, q });
+      if (d && !d.ab && (await rideAnswer(d, my, head, out, sendUse))) return;
+      if (my !== token) return;
+    }
     const p = ai.ok ? fromAi(ai, q, sp) : localParse(q, sp);
     if (planAsk) p.plan = true;
     // A ride typed in Adventure moto gets its own heading once it is worked out ("A ride from Squamish to Pemberton"):
@@ -336,15 +409,20 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     let m;
     if (/\btomorrow\b/.test(s)) p.date = addDays(today, 1);
     else if ((m = s.match(/\bin (\d) days?\b/))) p.date = addDays(today, +m[1]);
-    else if (/\b(this )?weekend\b/.test(s)) p.date = addDays(today, (6 - wd + 7) % 7);
+    // "this weekend" asked on a Saturday or a Sunday is today (on a Sunday it used to be the next Saturday); "next
+    // weekend" asked then is the Saturday after (MTB bug hunt pass 5, 2026-12-18, C10).
+    else if (/\bweekend\b/.test(s)) { const nx = /\bnext weekend\b/.test(s); p.date = addDays(today, wd === 0 ? (nx ? 6 : 0) : wd === 6 ? (nx ? 7 : 0) : 6 - wd); }
     else { const i = DAYS.findIndex((d) => new RegExp(`\\b${d}\\b`).test(s)); if (i >= 0) p.date = addDays(today, (i - wd + 7) % 7); }
     // How long
-    if ((m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:-|\s)?\s*(?:h|hr|hrs|hour|hours)\b/))) p.hours = +m[1].replace(",", ".");
+    // "1h30", "2 h 15": hours and minutes (C10: it was not read as a time). Not "2 h 20 km".
+    if ((m = s.match(/\b(\d+)\s*h\s*([0-5]\d)(?:\s*(?:m|min|mins|minutes))?\b(?!\s*k)/))) p.hours = Math.round((+m[1] + +m[2] / 60) * 4) / 4;
+    else if ((m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:-|\s)?\s*(?:h|hr|hrs|hour|hours)\b/))) p.hours = +m[1].replace(",", ".");
     else if ((m = s.match(/(\d+)\s*(?:-|\s)?\s*(?:min|mins|minutes)\b/))) p.hours = Math.round((+m[1] / 60) * 4) / 4;
     else if (/\bhalf[- ]day\b/.test(s)) p.hours = 4;
     else if (/\b(an|one) hour\b/.test(s)) p.hours = 1;
     else if (/\bfull[- ]day\b|\ball[- ]day\b/.test(s)) p.hours = 6;
-    if ((m = s.match(/\b(within|less than \d+ ?km from|up to)\s*(\d+)\s*km\b/))) p.km_away = +m[2];
+    // "within 10 km" is how far away; "up to 20 km" is the ride's length, read below (C10).
+    if ((m = s.match(/\b(within|less than \d+ ?km from)\s*(\d+)\s*km\b/))) p.km_away = +m[2];
     else if ((m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:-|\s)?\s*(?:km|kms|kilomet\w*)\b/))) p.km = +m[1].replace(",", ".");
     // Levels
     const lv = new Set();
@@ -358,7 +436,8 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     p.not_ridden = /\b(havent|haven't|have not|never|not yet) (ridden|ride|done|been)\b|\bnew to me\b|\bunridden\b/.test(s);
     if ((m = s.match(SPECIES))) p.species = m[1];
     // What
-    if (sp === "mtb") p.what = /\bloop\b|\bride of\b|\bhour\b|\bhours\b|\d\s*h\b|\bkm\b|\bmin/.test(s) ? "loop" : /\bwhere (to|should|can|do) (i |we )?ride\b|\bwhich area|\bareas?\b|\bride today\b/.test(s) ? "areas" : "trails";
+    // A loop when a ride length or time was read, not for any "km": "trails within 10 km" asks for trails (C10).
+    if (sp === "mtb") p.what = /\bloop\b|\bride of\b|\bhour\b|\bhours\b|\d\s*h\b|\bmin/.test(s) || p.km > 0 || p.hours > 0 ? "loop" : /\bwhere (to|should|can|do) (i |we )?ride\b|\bwhich area|\bareas?\b|\bride today\b/.test(s) ? "areas" : "trails";
     else if (sp === "ski") p.what = /\bhut|\bcabin/.test(s) ? "huts" : /\bavalanche|\bavy\b|\bdanger\b/.test(s) ? "avalanche" : "tours";
     else if (sp === "hunt") p.what = "spot";
     else if (sp === "hike") p.what = "hikes";
@@ -833,7 +912,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       <button type="button" class="ask-act ask-act2" data-plan-safe>🗺 Make it with the less exposed way</button>
       <p class="ask-said">The less exposed way finds the way between the pieces (the climb too). It weighs:</p>
       <ul class="ask-why">
-        <li><b>${later ? esc(dayName(later)).replace(/^./, (c) => c.toUpperCase()) + "'s" : "Today's"} avalanche danger</b> where you are${later ? " (when the forecast covers that day)" : ""}: alpine, treeline or below treeline (Avalanche Canada)</li>
+        <li><b>${later ? esc(dayName(later)).replace(/^./, (c) => c.toUpperCase()) + "'s" : "Today's"} avalanche danger</b> where you are${later ? " (when the forecast covers that day)" : ""}: alpine, treeline or below treeline</li>
         <li><b>Slope angle</b>: it avoids 30° to 45° where it can, the angles where most slab avalanches start</li>
         <li><b>Which way slopes face</b>: more care on the aspects of today's avalanche problems</li>
         <li><b>Time</b>: an estimate of about 430 m an hour up, slower in forest; it doesn't cross mapped open water or cliffs</li>
@@ -938,7 +1017,12 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       trails.forEach((t) => { const ts = born ? t.ids.map((id) => born.get(id)).filter(Boolean) : []; t.isNew = ts.length === t.ids.length && ts.length > 0 && Math.min(...ts) >= newSince; });
       const ridden = T.ridden();
       const dn = dayName(day), loamWord = (t) => (t.snow ? "Snow likely (estimate)" : t.frozen ? "Ground likely frozen" : t.v == null ? "Loam not known" : `${loamLv(t.v)[1]} · Loam ${t.v}`);
-      const LOAM_SRC = `<p class="ask-note">Loam is an estimate from Open-Meteo soil moisture: the ground can differ.</p>`;
+      // The source and the time of the reading (rule 9; MTB bug hunt pass 5, 2026-12-18, C9: the source had no time). A
+      // reading from the ready-made file says when it was taken (tfLoamAsOf, as Where to ride today: the oldest one
+      // here); the others were read from Open-Meteo in the last hour. Nothing is fetched for this.
+      const asOfs = read && window.tfLoamAsOf ? window.tfLoamAsOf(trails.map((t) => t.c)).filter(Boolean) : [];
+      const loamAt = !read || !read.some((x) => x && x.v != null) ? "" : asOfs.length && window.tfAsOf ? `, as of ${esc(window.tfAsOf(Math.min(...asOfs)))}` : ", read in the last hour";
+      const LOAM_SRC = `<p class="ask-note">Loam is an estimate from Open-Meteo soil moisture${loamAt}: the ground can differ.</p>`;
       const farNote = (far && p.loam ? `<p class="ask-note ask-warn">The loam forecast only goes ${fdays} day${fdays === 1 ? "" : "s"} ahead: ${esc(dn)} isn't known yet.</p>` : "")
         + (slow ? `<p class="ask-note ask-warn">The loam didn't load in time, so it isn't included. Ask again in a minute to include it.</p>` : "");
       const lvOk = (t) => !p.levels.length || p.levels.includes(t.lvl) || (p.levels.includes("dbl") && t.lvl === "pro");
@@ -1058,7 +1142,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       const rows = routes.map((r) => ({ title: (r.classic ? "★ " : "") + esc(r.name), sub: (r.classic ? "Classic · " : "") + `${r.pill ? r.pill + " · " : ""}${r.km >= 0.05 ? fmtKm(r.km) + " long · " : ""}${fmtKm(r.d / 1000)} away`,
         go: go(() => S.show(r.id, r.c)) }));
       const avy = p.what === "avalanche" ? `<button type="button" class="ask-act" data-avy>⚠ Open the avalanche forecast ${at.you ? "here" : "for " + esc(at.name)}</button>
-        <p class="ask-note">${p.date !== localDay() ? `The forecast has the next days too: look for ${esc(dayName(p.date))}. ` : ""}The light on each tour follows the Avaluator chart: today's Avalanche Canada rating with the tour's estimated terrain class.</p>` : "";
+        <p class="ask-note">${p.date !== localDay() ? `The forecast has the next days too: look for ${esc(dayName(p.date))}. ` : ""}The light on each tour follows the Avaluator chart: today's official avalanche rating with the tour's estimated terrain class.</p>` : "";
       const word = { tour: "ski tours", nordic: "Nordic trails", snowshoe: "snowshoe routes", snowmobile: "snowmobile trails" }[types[0]];
       // Few left after "simple" or "easy" (the Duffey is nearly all Challenging and Complex terrain): say so, and offer them all.
       const allN = near.routes.length, fewNote = max && rows.length < 3 && allN > rows.length
@@ -1308,11 +1392,15 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     // No start in the words: the route's start already there (a moto trip plans from the end of the last day), or you.
     let ends = { vias: st.vias.slice(), end: st.end };
     if (!st.start && !st.here) {
-      if (now.pts.length) start = { ll: now.pts[0].ll, name: now.pts[0].name || "Your start" };
+      // Only a start placed (still planning, or a trip's next day): a whole route already planned is not this ride's
+      // start, which is then you (ADV bug hunt G10, 2026-12-17).
+      if (now.pts.length === 1) start = { ll: now.pts[0].ll, name: now.pts[0].name || "Your start" };
       else if (at.you) start = { ll: at.c, name: "Where you are" };
       // Only where you're going ("paved ride to Tofino"): the place named is the answer's spot, so the start is you
       // (ADV review 2026-12-08: it said "Say where you start" with the location dot on).
       else if (st.end || st.vias.length) { const y = await youOr(); if (stale()) return true; if (y.you) start = { ll: y.c, name: "Where you are" }; }
+      // location off, a route already planned: its start, as before, rather than asking where you start
+      if (!start && now.pts.length > 1) start = { ll: now.pts[0].ll, name: now.pts[0].name || "Your start" };
     } else if (st.start && !st.end && !st.vias.length && !st.loop && !p.km && !p.hours && now.pts.length === 1 && !st.here) {
       // Only a place, with a start already there: that's where you're going.
       ends = { vias: [], end: st.start };

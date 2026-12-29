@@ -1,0 +1,1 @@
+Phones: a card opened from the map no longer has its top cut off by the panel's handle, and a trail's numbers scroll to their part with its title showing. ||| Téléphones : le haut d'une fiche ouverte depuis la carte n'est plus coupé par la poignée du panneau, et les chiffres d'un sentier mènent à leur section avec son titre bien visible.

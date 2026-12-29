@@ -1,0 +1,2 @@
+Waiting for a new GPS position: it sends as soon as there is one. ||| En attente d'une nouvelle position GPS : l'envoi se fait dès qu'il y en a une.
+Adventure moto: My adventure rides now lists your recorded rides, closures count in every part of a closed area and for the day you leave, and gas is counted both ways on an out and back. ||| Moto d'aventure : Mes sorties d'aventure affiche maintenant vos sorties enregistrées, les fermetures comptent dans chaque partie d'une zone fermée et pour le jour du départ, et l'essence est comptée à l'aller et au retour.

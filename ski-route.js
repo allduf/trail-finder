@@ -53,18 +53,14 @@
   // wind and warming into the risk for that day"): what Avalanche Canada lists for extra caution, on top of the forecast,
   // which was written the evening before and can't see a storm that came in overnight.
   //  - New snow: 10 cm+ in a day or 20 cm+ in 3 days 1.25x on every slope, 25 cm+ / 40 cm+ (a storm slab) 1.6x.
-  //  - Wind loading (25 km/h+ with snow to move): the slopes facing away from the wind (lee, wx.lee) 1.5x in the alpine
-  //    and at treeline, where wind moves snow.
-  //  - Rain on snow: 1.5x below the freezing level (wet slides).
-  //  - Warming to 3°C+ at the alpine height: sunny slopes (southeast to southwest) 1.4x, east and west 1.2x.
-  // At most 3x in all. wx: { snowF, lee: [aspect index...], rainTo (m), warm (°C) } or none.
-  const SUNNY = [1, 1, 1.2, 1.4, 1.4, 1.4, 1.2, 1];
-  const wxF = (wx, a, b, e) => {
+  //  - Rain on snow: 1.5x below the freezing level.
+  // Never by aspect (alex 2026-12-21, "Forecast only"): no downwind (lee) or sunny-slope weighting guessed from the
+  // weather models. Which aspects are a problem comes only from the avalanche forecast (av.mask).
+  // At most 3x in all. wx: { snowF, rainTo (m) } or none.
+  const wxF = (wx, e) => {
     if (!wx) return 1;
     let f = wx.snowF || 1;
-    if (wx.lee && b < 2 && wx.lee.includes(a)) f *= 1.5;
     if (wx.rainTo && e < wx.rainTo) f *= 1.5;
-    if (wx.warm >= 3) f *= SUNNY[a];
     return Math.min(3, f);
   };
   // The ground on each cell in avalanche terms. av: { r: { alp, tln, btl }, mask: { alp, tln, btl }, bands: { lo, hi } }.
@@ -98,7 +94,7 @@
       asp[i] = Math.round(((Math.atan2(-dx, dyS) / RAD + 360) % 360) / 45) % 8;   // the way the slope faces (downhill)
       const e = at(r, c), b = e >= hi ? 0 : e >= lo ? 1 : 2;
       band[i] = b;
-      const rt = av.r[BAND[b]] || 0, m = av.mask[BAND[b]] || 0, A = m ? (m & (1 << asp[i]) ? 1.6 : 0.6) : 1, w = av.none ? 1 : WD[rt] * A * wxF(av.wx, asp[i], b, e);
+      const rt = av.r[BAND[b]] || 0, m = av.mask[BAND[b]] || 0, A = m ? (m & (1 << asp[i]) ? 1.6 : 0.6) : 1, w = av.none ? 1 : WD[rt] * A * wxF(av.wx, e);
       risk[i] = w * slopeTerm(s);
       if (s >= 30 && s <= 60) start[i] = w;
     } }
@@ -283,9 +279,10 @@
       const hs = s.cells.map((c, i) => { let t = 0, n = 0; for (let k = Math.max(0, i - 3); k <= Math.min(s.cells.length - 1, i + 3); k++) { const v = g.h[s.cells[k]]; if (v === v) { t += v; n++; } } return n ? t / n : NaN; });
       for (let i = 0; i < s.cells.length; i++) {
         const c = s.cells[i];
-        if (i) { const p = s.cells[i - 1], dh = hs[i] - hs[i - 1]; m += (Math.abs((c % g.W) - (p % g.W)) + Math.abs(Math.floor(c / g.W) - Math.floor(p / g.W)) > 1 ? Math.SQRT2 : 1) * g.cellM; if (dh === dh) { if (dh > 0) up += dh; else down -= dh; } }
+        let d = g.cellM;   // this cell's length on the way, across a corner too (the 30°+ metres were short of the step's)
+        if (i) { const p = s.cells[i - 1], dh = hs[i] - hs[i - 1]; m += d = (Math.abs((c % g.W) - (p % g.W)) + Math.abs(Math.floor(c / g.W) - Math.floor(p / g.W)) > 1 ? Math.SQRT2 : 1) * g.cellM; if (dh === dh) { if (dh > 0) up += dh; else down -= dh; } }
         const k = clsOf(sk, c); if (RANK[k] > RANK[worst]) worst = k;
-        if (RANK[k] >= 2) hzM += g.cellM; else if (RANK[k] > RANK[safeWorst]) safeWorst = k;
+        if (RANK[k] >= 2) hzM += d; else if (RANK[k] > RANK[safeWorst]) safeWorst = k;
         if (sk.deg[c] > maxDeg) maxDeg = sk.deg[c];
       }
       const a = cellLL(g, s.cells[0]), mid = cellLL(g, s.cells[Math.floor(s.cells.length / 2)]);

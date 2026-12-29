@@ -1,0 +1,45 @@
+name: Merge line
+
+# alex 2026-12-29: ready pull requests merge one at a time, by themselves; the next one starts as soon as the last is in.
+# A thread turns auto-merge on once its code review is done; this gives the turns through the "merge line" check, which
+# main requires. Order, rules and the off switch: scripts/ci/merge-line.mjs.
+# (GitHub's own merge queue is only for repositories owned by an organization; this one is a personal account's.)
+on:
+  push:
+    branches: [main]             # one just merged: next
+  pull_request_target:           # main's own copy of this file and the script, never the pull request's
+    types: [auto_merge_enabled, auto_merge_disabled, labeled, unlabeled, synchronize, edited]
+  workflow_run:
+    workflows: ["Phone test", "Low power 3D", "Signal test", "Android app", "iPhone app"]
+    types: [completed]
+  schedule:
+    - cron: "*/10 * * * *"       # checks started by a workflow don't start this one when they end
+  workflow_dispatch:
+
+permissions:
+  contents: write        # merge main into the pull request whose turn it is
+  pull-requests: write
+  issues: write          # one comment when a pull request can't enter and its thread can't see why
+  statuses: write        # the "merge line" check
+  actions: write         # start the checks GitHub holds on that commit
+
+concurrency:
+  group: merge-line      # one at a time; every run looks at the whole line, so a skipped one loses nothing
+  cancel-in-progress: false
+
+jobs:
+  line:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+      - name: The line's own checks
+        run: node scripts/ci/merge-line.mjs --test
+      - name: Move the line
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/merge-line.mjs --run

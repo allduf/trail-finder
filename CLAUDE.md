@@ -39,8 +39,8 @@ Each is spelled out in its own section below.
 
 ## Do not go public
 - Prepare for launch, but never do anything that makes the app officially public: no App Store or Google Play
-  submit or release, no public TestFlight link, no removing `noindex` from the website. Warn alex and wait for
-  alex's go.
+  submit or release, no removing `noindex` from the website. Warn alex and wait for alex's go.
+- Tester posts that alex puts up may carry the TestFlight and Google Play tester links (alex 2026-12-15).
 
 ## Wording must be liability-safe (every sport, every new feature)
 - State facts, their source, and say "estimate" where it is one. Use "may", "can", "likely".
@@ -175,7 +175,7 @@ Each is spelled out in its own section below.
   sport, and the "Low power 3D" workflow (`.github/workflows/low-power.yml`, `scripts/side-by-side/low-power.mjs`) opens
   native 3D in every sport on an iPhone simulator and an Android simulator with power saving on, and fails on a black
   map or a missing fallback. It runs on pull requests touching the apps or `native-map.js`, on main, and weekly: wait
-  for it to pass before merging those (it is not a required check: turn on auto-merge for them only once it is green).
+  for it to pass before merging those (not a required check on main, but the merge line waits for it).
   Its test switches (`TF_TEST_LOW_POWER`, `TF_TEST_NO_DRAW`, `tf_test_nodraw`) stay in simulator and debug builds only.
 - The "Signal test" workflow (`.github/workflows/signal.yml`, `scripts/side-by-side/signal.mjs`, alex 2026-12-01) opens the
   app cold in Skiing on every kind of connection a tester can be on (Wi-Fi, 5G, LTE, roaming, 3G, weak, very slow,
@@ -183,8 +183,8 @@ Each is spelled out in its own section below.
   fails on a black map, a blank map shown as the phone's map, a crash or the web 3D map. Same rules as "Low power 3D".
 - Real hardware (alex 2026-12-10: "Test on hardware like yours and your users'", iPhone first): the "Real iPhone"
   workflow (`.github/workflows/real-iphone.yml`, `ios-test/`) runs native 3D in every sport on a real iPhone in Firebase
-  Test Lab (free plan, 5 real-device runs a day shared with "Real phones (Android)"): by hand for now, every night and
-  after each iPhone build once Test Lab accepts the test (it still answered "Failed to sign" on 2026-12-11). The computer check's speed step turns MTB, Adventure moto and Skiing 3D at laptop size and fails on a new
+  Test Lab (free plan, 5 real-device runs a day shared with "Real phones (Android)"): every night, after each iPhone build
+  and by hand, signed with an Apple Development certificate made for each run and removed after (`ios-test/apple-sign.mjs`). The computer check's speed step turns MTB, Adventure moto and Skiing 3D at laptop size and fails on a new
   wait on the graphics card (what lags on laptops' built-in graphics). Paid Android real-device testing waits for alex's
   go once the iPhone is right.
 - Native 3D must never be slower than the build before (`/check-lag`), draws nothing while switched off, and shows
@@ -246,12 +246,26 @@ Each is spelled out in its own section below.
 - Check that the new test fails without the fix and passes with it, and say so in the pull request text.
 - If no automatic test can catch it (a real phone only, a taste call), say why in the pull request text instead.
 
+## Clean-up that never waits for alex (alex 2026-12-29)
+A command that deletes files or throws changes away can stop and wait until alex presses Allow. So leave nothing to clean:
+- Scratch work goes outside the repository, in a new folder from `mktemp -d`: screenshots, logs, trial scripts, copies of
+  main (`git worktree add --detach "$(mktemp -d)/main" origin/main`). Leave it there: a cloud session's machine is thrown away after.
+- Tests that change files in `data/` (`scripts/site-data.sh get`, `stamp.mjs`, `trim-site.mjs`) run in such a copy, not
+  on your branch, so nothing has to be put back.
+- Commit by naming the files (`git add path/one path/two`), never `git add -A` or `git add .`: leftovers then stay out by
+  themselves.
+- Never put a delete or an undo (`rm`, `git worktree remove`, `git checkout -- <file>`, `git restore`, `git reset --hard`,
+  `git clean`, `git stash drop`) in the same command as a commit, a push or a test. If one is really needed, it is its
+  own command, on files you made, named one by one.
+- If a clean-up is stopped, leave the files and go on with the work; say so only if it matters. Don't look for another
+  way to delete them, and never loosen `.claude/settings.json` for it. Anything risky still asks alex.
+
 ## Pull requests and merging
-- The required check on main is "phone" (`.github/workflows/phone-test.yml`: wording check, then every sport
-  at iPhone size).
-- Next to it, "computer" (same workflow, `PART=computer`) tests the website at computer size: turning Skiing's 3D map
+- Checks required on main: "phone" (`.github/workflows/phone-test.yml`: wording check, then every sport
+  at iPhone size), "computer" and "merge line" (whose turn it is, see below).
+- "computer" (same workflow, `PART=computer`) tests the website at computer size: turning Skiing's 3D map
   with the mouse, then speed and memory against main (`scripts/speed-check.mjs`: opening, 3D turning, Skiing 3D
-  memory; alex 2026-12-01). Keep it passing too. The website test ("computer (website)") and the speed check
+  memory; alex 2026-12-01). The website test ("computer (website)") and the speed check
   ("computer (speed)") run side by side, and "computer" passes only when both did (alex 2026-12-10: faster checks).
   "switch" runs in two parts side by side the same way. Never let a gate job pass on a part that was skipped,
   cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
@@ -260,13 +274,23 @@ Each is spelled out in its own section below.
   pictures), and comments the before | after | difference pictures of any screen that changed. Look at them: if every
   change is meant, add the label `screens-ok`; if not, fix it. On trial: not required, and green with a warning for now.
 - Every pull request merges on its own once it is ready and its checks pass (alex, 2026-11-20: "i want all of them
-  merge when they are ready"). Turn on auto-merge for one pull request at a time, and tell alex after it goes live.
+  merge when they are ready"), one at a time, through the merge line (alex 2026-12-29, `.github/workflows/merge-line.yml`,
+  `scripts/ci/merge-line.mjs`). When yours is ready and its code review is done, write its result and the reviewed commit on
+  a line of its text ("Code review: 2 found, both fixed (at 1a2b3c4)") and turn on auto-merge: that puts it in line.
+  Its "merge line" check says where it stands. The line takes main in, waits for green checks and lets it merge; the next one starts by itself. Tell alex after it goes live.
   This never covers going public (see "Do not go public").
+  - Turn auto-merge on only when nothing is left to do, and off again if you go back to work on it. New code pushed after
+    the review keeps it out until it is reviewed too and the line names the new commit. Don't merge main in while
+    you wait: the line does it on your turn. If you had to, by hand, look the merge over and update the line's commit.
+  - A failed check: it steps aside for the next one, and is back in line once it is green. If main broke it and main is
+    fixed since, merge main in.
+  - Label `hold` keeps one out (waiting for alex, or for a written permission). Only what it waits for takes it off.
+  - A change under `videos/` gets in only with the label `video-ok`, put on after alex watched the video and said yes.
+  - Label `urgent` goes first: only for something broken live. Never set a "merge line" status by hand.
 - Before a pull request merges on its own, its thread runs an independent code review (`/code-review`) and fixes
   what it finds.
-- Pull requests that only touch `data/`, `supabase/` or `.md` files skip the phone check. Then start it by hand
-  (run "Phone test" on the branch) so the merge can go through. `ios-app/` pull requests run it (its "App builds"
-  checks read the iPhone's native 3D keys).
+- Every pull request runs the phone check, also one that only touches `data/`, `supabase/` or `.md` files: main requires
+  it, and a run started by hand does not count for the merge (PR 1249).
 - Changes under `ios-app/` or `android-app/` need new iPhone and Android builds: start both after merging and tell
   alex the build numbers.
 - The "Fix PR conflicts" workflow (`.github/workflows/pr-fix.yml`) merges main into open pull requests, and moves

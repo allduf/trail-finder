@@ -26,6 +26,7 @@ addEventListener("error", (e) => {
 </script>
 <script src="clean-names.js?v=__V__"></script>
 <script src="i18n.js?v=__V__"></script>
+<script src="page-over.js?v=__V__"></script>
 <script>
 // A web viewer too old for the map (no Object.hasOwn: Chrome before 93, Safari before 15.4). Google Play's review
 // phones (2026-11-13 and 11-20) ran one: MapLibre threw errors there and the map broke. They get a short note on how to
@@ -646,6 +647,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
 /* Base styles for the element that has a tooltip */
 /* Your location: a marker that keeps its size and spot while zooming (index.html showYou). */
 .tf-you { background: none; border: 0; }
+/* The web 3D map's markers stack in the order they were added: the pins go over your location dot there too (N10),
+   and the name tips (plain popups) over the pins. */
+#map3d .maplibregl-marker:not(.tf-you) { z-index: 1; } #map3d .maplibregl-popup { z-index: 3; }   /* name tips stay over the pins */
 .tf-you i { display: block; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; background: #2b7de9; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .leaflet-tooltip {
 	position: absolute;
@@ -905,7 +909,7 @@ label.toggle.t-unoff .sw { background: repeating-linear-gradient(90deg, var(--fg
 .use-tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 0 6px; border-radius: 4px; background: var(--chip); color: var(--muted); border: 1px solid var(--line); vertical-align: 1px; }
 label.toggle.t-unoff.off .sw { background: repeating-linear-gradient(90deg, var(--muted) 0 3px, transparent 3px 6px); }
 .diff { display: inline-block; font-family: var(--font-display); font-weight: 700; font-size: .78rem; padding: 0 6px; border-radius: 4px; color: #fff; letter-spacing: .03em; white-space: nowrap; vertical-align: 1px; }
-.diff.d-green { background: #2f9e44; } .diff.d-blue { background: #1c6fe0; } .diff.d-black { background: #1b1b1b; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); } .diff.d-dbl { background: #d6202a; } .diff.d-pro { background: #e8590c; } .diff.d-unoff { background: var(--bg); color: var(--fg); border: 2px dashed var(--fg); padding: 2px 7px; }
+.diff.d-green { background: #28823a; } .diff.d-blue { background: #1c6fe0; } .diff.d-black { background: #1b1b1b; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); } .diff.d-dbl { background: #d6202a; } .diff.d-pro { background: #c94c08; } .diff.d-unoff { background: var(--bg); color: var(--fg); border: 2px dashed var(--fg); padding: 2px 7px; }
 .diff.est { opacity: .7; outline: 1.5px dashed currentColor; outline-offset: -3px; font-style: italic; }
 .diff-note { margin: 4px 0 8px; font-size: .85rem; }
 .dir-note { margin: 4px 0 8px; font-size: .9rem; }
@@ -931,6 +935,12 @@ label.toggle.t-off .sw { background: var(--fg); }
 .unoff-box { margin: 14px 0 0; padding: 10px 12px; border: 1px dashed var(--fg); border-radius: 8px; background: var(--chip); }
 .use-box { border: 1px solid var(--line); }
 .park-note { margin: 12px 0 0; font-size: 14px; }
+/* A path with no bike tags (plainPath): its card leads with a plain line, and never invites a ride. */
+.plain-note { margin: 8px 0 0; font-size: .9rem; }
+/* The Today line's source and time, small beside its reading. */
+.peek-today .now-src { color: var(--muted); font-size: .74rem; white-space: nowrap; }
+.hub-card small .now-src { display: block; font-size: .74rem; }   /* the Trails page row: its own short line, never cut */
+.d-plain #followBtn, .d-plain #rideBtn, .d-plain #addRideBtn { display: none !important; }
 .unoff-box strong { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .04em; }
 .unoff-box ul { margin: 6px 0; padding-left: 18px; }
 .unoff-box p { margin: 6px 0 0; font-size: .85rem; }
@@ -957,7 +967,7 @@ label.toggle.off .sw { background: var(--muted); }
 .diff-chip .diff { font-size: .85rem; padding: 4px 9px; }
 .diff-chip[aria-pressed="true"], .alp-chip[aria-pressed="true"] { border-color: var(--fg); }
 .alp-chip { border: 2px solid transparent; background: none; padding: 1px; border-radius: 7px; cursor: pointer; }
-.alp-chip .diff { font-size: .85rem; padding: 2px 7px; background: var(--bg); color: #0b8fc4; border: 2px dashed #0b8fc4; }
+.alp-chip .diff { font-size: .85rem; padding: 2px 7px; background: var(--bg); color: color-mix(in srgb, #0b8fc4 65%, var(--fg)); border: 2px dashed #0b8fc4; }
 .alp-chip .alpine-ico { margin-right: 4px; }
 .box-row .box-len { margin-left: auto; color: var(--muted); font-size: .85rem; }
 .box-row .box-meta { flex-basis: 100%; display: flex; gap: 8px; align-items: baseline; }
@@ -1205,6 +1215,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .etable td:not(:first-child), .etable th:not(:first-child) { text-align: right; }
 .wx-now { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 .wx-now.one { grid-template-columns: 1fr; }
+#wx > .wx-saved { margin: 0 0 10px; }
 .wx-now > div { display: flex; flex-direction: column; min-width: 0; padding: 10px 12px; border-radius: 10px; background: var(--chip); }
 .wx-now span { font-size: .75rem; color: var(--muted); }
 .wx-now strong { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -1311,6 +1322,21 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .legend .lg-ico { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 .legend .lg-ico svg { width: 14px; height: 14px; }
 .legend .lg-area { width: 18px; height: 12px; border-radius: 2px; flex: none; }
+/* Forest roads and Logging areas in Hiking's, Hunting's, Fishing's and Adventure moto's Key (tfKeyList): MTB's look */
+.key-lis, .key-lis.key-lis ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.key-lis { margin-top: 4px; }
+.key-lis li { display: flex; align-items: center; gap: 7px; }
+.key-lis .lg-more { display: block; }
+.key-lis .lg-more ul { margin: 4px 0 2px; }
+.key-lis summary { cursor: pointer; font-weight: 700; list-style: none; padding: 4px 0; }
+.key-lis summary::-webkit-details-marker { display: none; }
+.key-lis summary::after { content: " ▸"; opacity: .6; }
+.key-lis details[open] > summary::after { content: " ▾"; }
+.key-lis.key-lis.key-lis i { display: block; box-sizing: content-box; width: 24px; height: 5px; border-radius: 3px; margin: 0; flex: none; }
+.key-lis .lg-ico { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.key-lis .lg-ico.round { border-radius: 50%; }
+.key-lis .lg-ico svg { width: 14px; height: 14px; }
+.key-lis .lg-area { box-sizing: border-box; width: 18px; height: 12px; border-radius: 2px; flex: none; }
 .map-tools #locate.on.lost { background: var(--panel); color: #2b7de9; }
 .map-tools select, .map-tools button { font: inherit; font-size: .85rem; font-weight: 600; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
 .map-note { max-width: 240px; font-size: .8rem; padding: 6px 8px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-fg); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
@@ -1410,7 +1436,13 @@ body.sport-alt #rideMapBtn { display: none !important; }
 @media (max-width: 760px) {
   body .map-tools, html body.sport-hunt .map-tools { gap: 8px; padding-right: 12px; overflow: visible; }
   body .map-tools #satBtn, body .map-tools #spAdd, body .map-tools #compassBtn { display: none; }
-  body .map-tools #sportMapBtn, body .map-tools #layersBtn, html body.sport-alt .map-tools #layersBtn, body .map-tools #btn3d, body .map-tools #locate {
+  /* Plan, beside 3D: the sport's own route planner in one tap (alex 2026-12-25, a friend couldn't find how to place the
+     points of a ski route). planner.js hides it in sports with no planner, while planning and while recording. */
+  body .map-tools #planMapBtn { order: 1; }
+  body .map-tools #planMapBtn .pm-i, body .map-tools #planMapBtn .pm-s { display: block; }
+  body .map-tools #planMapBtn .pm-l { display: none; }
+  body .map-tools #planMapBtn .pm-s { font-size: .68rem; font-weight: 700; letter-spacing: .01em; line-height: 1.1; }
+  body .map-tools #sportMapBtn, body .map-tools #layersBtn, html body.sport-alt .map-tools #layersBtn, body .map-tools #btn3d, body .map-tools #planMapBtn, body .map-tools #locate {
     position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     width: 58px; min-width: 58px; height: 52px; min-height: 52px; padding: 4px 2px; border-radius: 14px; font-size: 0; line-height: 1;
   }
@@ -1516,7 +1548,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
       </div>
       <button id="locate" type="button" aria-label="My location">◎ My location</button>
       <button id="navRideBtn" type="button" title="Ride with the map: it follows you, shows the trail you're on and the next junction, and records the ride">▶ Ride</button>
-      <button id="planMapBtn" type="button" title="Plan a route: tap points on the map, or pick the trails you want and the app builds the ride">✎ Plan a route</button>
+      <button id="planMapBtn" type="button" title="Plan a route"><svg class="pm-i" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 18h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="19" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="pm-s">Plan</span><span class="pm-l">✎ Plan a route</span></button>
       <button id="fullBtn" type="button" aria-pressed="false" title="Hide the search panel so the map fills the screen">⤢ Full map</button>
       <button id="btn3d" type="button" aria-pressed="false" title="Show the mountains in 3D">⛰ 3D</button>
       <button id="satBtn" type="button" aria-pressed="false" title="Aerial and satellite photos, as sharp as they come for each area">🛰 Satellite</button>
@@ -1823,9 +1855,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
     { id: "chil", name: "Gold Bridge & South Chilcotin", box: [50.62, -123.42, 51.25, -122.30] },
     { id: "sun", name: "Sunshine Coast (Gibsons to Egmont)", box: [49.38, -124.12, 49.80, -123.45] },
     { id: "pr", name: "Powell River & Lund", box: [49.75, -124.78, 50.06, -124.25] },
-    { id: "fv", name: "Fraser Valley (Coquitlam to Hope)", box: [49.00, -122.74, 49.42, -121.38] },
-    { id: "pri", name: "Princeton", box: [49.38, -120.65, 49.56, -120.40] },
-    { id: "mer", name: "Merritt", box: [50.02, -120.95, 50.22, -120.62] },
+    { id: "fv", name: "Fraser Valley (Coquitlam to Hope)", box: [49.00, -122.75, 49.42, -121.38] },
+    { id: "pri", name: "Princeton", box: [49.38, -120.66, 49.56, -120.40] },
+    { id: "mer", name: "Merritt", box: [50.02, -120.95, 50.22, -120.56] },
     { id: "kam", name: "Kamloops & Sun Peaks", box: [50.47, -120.60, 50.95, -119.80] },   // south to 50.47 for Stake Lake (alex 2026-11-27)
     { id: "wl", name: "Williams Lake", box: [52.00, -122.35, 52.25, -121.95] },
     { id: "shu", name: "Salmon Arm & Shuswap", box: [50.62, -119.45, 50.85, -119.05] },
@@ -1984,7 +2016,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (!caLoad) caLoad = (/^https?:$/.test(location.protocol) && !/claude/.test(location.hostname)
       ? fetch("ca/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null))
       .then((f) => {
-        if (!f || f.v !== 1) return caIndex;
+        // no index (no signal): asked again 30 s later, and Moto's route check says the rest of Canada wasn't read (J2)
+        if (!f || f.v !== 1) { if (!caIndex.data && /^https?:$/.test(location.protocol) && !/claude/.test(location.hostname)) { caIndex.failed = true; setTimeout(() => { if (!caIndex.data) caLoad = null; }, 30000); } return caIndex; }
+        caIndex.failed = false;
         const prov = new Map();
         f.provinces.forEach((p) => p.chunks.forEach((c) => { if (!prov.has(c)) prov.set(c, p.name); }));
         const overlaps = (a, b) => a.getSouth() < b.getNorth() && b.getSouth() < a.getNorth() && a.getWest() < b.getEast() && b.getWest() < a.getEast();
@@ -2084,6 +2118,35 @@ body.sport-alt #rideMapBtn { display: none !important; }
   const ESRI_KEY = "AAPTaKR9-TZuN1eH02ABP_Bc5vw..xMXwwXkMDQjjAb6upb_kd_5vMlcLigPBWjvps-PK5ZIG3OO6KcxIe0Uf1nDiRYPXn8aWbYeu8vclWxP8ixOamgo8knt9spJ68YrIkl4_uYxkwhVBe2q2UmbwGV6TrGGUC6f--1S-Wl8amiPutWrCbgXFAEMKU67Z9HBb9W96-91gD8yhmr3GJCovCz1FDIwo5HRYbf35VT1pNMNH_UqJ9On9HCax9F82Nwfnb7eB-z8geDk1CqAXsRzoT6FIHJaKAT1_xZvTNIpw";
   const ESRI_SAT = "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=" + ESRI_KEY;
   const SAT_ATTR = 'Powered by Esri | Imagery &copy; Esri, Maxar, Earthstar Geographics, Eagleview, District of Squamish, Village of Pemberton, Sunshine Coast, qathet, Gouvernement du Qu&eacute;bec, GeoNB, Ontario, Parks Canada';
+  // Zoomed out (zoom 11 and below) Esri sends a different, much darker photo (15 m, TerraColor) than from zoom 12: forest was
+  // almost black, so the far hills in 3D turned black next to the near ones (alex 2026-12-22, Fishing 3D at Squamish).
+  // Its green land is lifted on the phone, as it is drawn, to the brightness of the photo from zoom 12: fitted on 110
+  // places across Canada, the average colour step between the two went from 28 to 8 (of 255). Water, snow and ice already
+  // match and stay as they are (blue at least as strong as green). Nothing is saved or sent. The iPhone and Android do
+  // the same with the same numbers (EsriFar.swift, EsriFar.java).
+  // window.tfFarPhoto(picture) -> a canvas with the lifted picture, or null when it can't be read (then: as it came).
+  const FAR_Z = 11;
+  window.tfFarPixels = (d) => {   // (red, green, blue, see-through: lifted in place)
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2], v = Math.min(1, (g - b + 14) / 34);
+      if (v <= 0) continue;
+      if (r < 130) d[i] = r + v * (30 - 0.23 * r);
+      if (g < 154) d[i + 1] = g + v * (37 - 0.24 * g);
+      if (b < 200) d[i + 2] = b + v * (36 - 0.18 * b);
+    }
+  };
+  window.tfFarPhoto = (pic) => {
+    try {
+      const w = pic.naturalWidth || pic.width, h = pic.naturalHeight || pic.height, cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      const cx = cv.getContext("2d", { willReadFrequently: true });
+      cx.drawImage(pic, 0, 0);
+      const px = cx.getImageData(0, 0, w, h);
+      window.tfFarPixels(px.data);
+      cx.putImageData(px, 0, 0);
+      return cv;
+    } catch { return null; }
+  };
   // Free provincial air photos, 15-20 cm, used where Esri has no air photo of its own (its photos stop before zoom 20 there):
   // Tremblant, the Gaspésie, Sugarloaf... were 8 times blurrier than Whistler (coverage check, alex 2026-10-27 "can we
   // fix that?"). Quebec's Imagerie continue (WMTS, whole province), GeoNB's and Ontario's imagery (drawn on request,
@@ -2195,19 +2258,72 @@ body.sport-alt #rideMapBtn { display: none !important; }
     }
     return esriAerial.get(key).then((d) => !!d && d[(cy - by * 32) * 32 + (cx - bx * 32)] === 1);
   };
+  // A province's photo server that is slow never holds the satellite map back (Ontario's took 6 s to over 25 s to answer,
+  // 2026-12-22, and every square there waited for it). A square gets 8 s in all, its turn in line and the download
+  // included, then it's Esri's photo. The server gets 3 s to start answering, unless it has answered well in the last
+  // minute: only that start counts against it, so a weak signal that downloads slowly isn't taken for a slow server.
+  // Three late or failed answers with no good one since: not asked again for a minute. Six at a time per server, as the
+  // browser does itself (more on New Brunswick's, which takes many at once: HTTP/2).
+  const SLOW = {}, BUSY = {}, localLine = new Map();   // server -> { on: asked now, next: [waiting] }
+  async function localGet(p, host, url, until, signal) {
+    if (p.rest > Date.now()) return p.why;
+    if (!localLine.has(host)) localLine.set(host, { on: 0, next: [] });
+    const line = localLine.get(host), stop = new AbortController(), end = () => stop.abort();
+    const all = setTimeout(end, until - Date.now());
+    let mine = false, late = false, first = 0, t0 = 0;
+    const bad = (why) => { if (t0 >= (p.ok || 0) && (p.late = (p.late || 0) + 1) >= 3) { p.late = 0; p.ok = 0; p.why = why; p.rest = Date.now() + 60000; } return why; };
+    if (signal) { if (signal.aborted) end(); else signal.addEventListener("abort", end, { once: true }); }
+    try {
+      if (line.on < (host === "geonb.snb.ca" ? 30 : 6)) { line.on++; mine = true; }
+      else mine = await new Promise((ok) => {   // its turn (true), or its time is up first (false)
+        const go = () => ok(true);
+        line.next.push(go);
+        stop.signal.addEventListener("abort", () => { const i = line.next.indexOf(go); if (i >= 0) { line.next.splice(i, 1); ok(false); } }, { once: true });
+      });
+      if (signal && signal.aborted) throw new DOMException("aborted", "AbortError");
+      if (p.rest > Date.now()) return p.why;
+      if (!mine || stop.signal.aborted) return SLOW;
+      t0 = Date.now();
+      if (t0 - (p.ok || 0) >= 60000) first = setTimeout(end, 3000);
+      late = true;   // (until it starts to answer)
+      const r = await fetch(url, { signal: stop.signal });
+      late = false;
+      clearTimeout(first);
+      const b = r.ok ? await r.arrayBuffer() : null, c = b && new Uint8Array(b)[0];
+      // Busy or broken, not "no photo here" (Ontario's sends its errors as a good answer holding a text: "{").
+      if (r.status === 429 || r.status >= 500 || c === 123 || c === 60) return bad(BUSY);
+      if (b) { p.ok = Date.now(); p.late = 0; }
+      return b;
+    } catch (e) {
+      if (signal && signal.aborted) { late = false; throw e; }
+      if (!stop.signal.aborted) { late = false; return navigator.onLine === false ? SLOW : bad(BUSY); }   // refused, or an error page we can't read
+      if (late && Date.now() - t0 >= 2900 && Date.now() - (p.ok || 0) >= 6000) bad(SLOW);   // (cut short by its own 8 s, or while others get theirs: says nothing about the server)
+      return SLOW;
+    } finally {
+      clearTimeout(all);
+      clearTimeout(first);
+      if (signal) signal.removeEventListener("abort", end);
+      const pass = () => { const go = line.next.shift(); if (go) go(); else line.on--; };
+      if (mine) { if (late) setTimeout(pass, 100); else pass(); }   // (late ones come together: all counted before another is asked)
+    }
+  }
   const localNone = new Set();   // tiles that came back flat (outside the province, or open water)
-  window.tfLocalPhoto = async (z, x, y, signal) => {
+  window.tfLocalPhoto = async (z, x, y, signal, ask = {}) => {   // (ask: { ms: how long at most }, and .late comes back set if time ran out)
     if (z < LOCAL_Z || z > 22) return null;
     const n = 2 ** z, lon = ((x + 0.5) / n) * 360 - 180, lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / n))) * 180) / Math.PI;
     const srcs = LOCAL_PHOTOS.filter((p) => lat >= p.box[0] && lat <= p.box[2] && lon >= p.box[1] && lon <= p.box[3]);
     if (!srcs.length || await hasEsriAerial(z, x, y)) return null;
+    let slowHost = "";
+    const until = Date.now() + (ask.ms || 8000);   // for all its sources together
     for (const p of srcs) {
       const key = `${LOCAL_PHOTOS.indexOf(p)}/${z}/${x}/${y}`;
       if (localNone.has(key)) continue;
+      const zz = Math.min(z, 21), xx = z > 21 ? x >> 1 : x, yy = z > 21 ? y >> 1 : y, url = p.url && p.url(zz, xx, yy), host = url && new URL(url).host;
+      if (host && host === slowHost) continue;   // (Ontario's two sets are one server)
       try {
-        const zz = Math.min(z, 21), xx = z > 21 ? x >> 1 : x, yy = z > 21 ? y >> 1 : y;
-        const r = p.get ? null : await fetch(p.url(zz, xx, yy), { signal });
-        const b = p.get ? await p.get(zz, xx, yy) : r.ok ? await r.arrayBuffer() : null;
+        const b = p.get ? await p.get(zz, xx, yy) : await localGet(p, host, url, until, signal);
+        if (b === SLOW) { slowHost = host; ask.late = true; continue; }
+        if (b === BUSY) continue;   // (its other set may work)
         if (b && b.byteLength > 3000) return b;
         localNone.add(key);
       } catch (e) { if (signal && signal.aborted) throw e; }
@@ -2299,8 +2415,11 @@ body.sport-alt #rideMapBtn { display: none !important; }
     // the OpenStreetMap style read as "a web map" next to AllTrails or onX); trails, zones and pins drawn on top keep
     // their full colour. Photos and the topo style are left as they are.
     if (/^osm/.test(key)) opt.className = "base-calm";
-    const layer = key === "sat" || key === "sathybrid" || key === "winter" ? new EsriDeep(url, { ...opt, backup: key !== "winter" }) : L.tileLayer(url, opt);
-    if (key === "winter") return L.layerGroup([layer, winterPhotos()]);
+    // Winter: Esri's summer photo under a square shows only once that square's winter photo has come (or isn't there),
+    // never green summer first (alex's recordings 2026-12-18: the summer map for about a second before Winter in Skiing).
+    const snow = key === "winter" ? winterPhotos() : null;
+    const layer = key === "sat" || key === "sathybrid" || key === "winter" ? new EsriDeep(url, { ...opt, backup: key !== "winter", hold: snow && winterHold(snow) }) : L.tileLayer(url, opt);
+    if (key === "winter") return L.layerGroup([layer, snow]);
     if (key === "sat") return L.layerGroup([layer, summerPhotos()]);
     if (key !== "sathybrid") return layer;
     const names = await liveBase("names");
@@ -2358,23 +2477,58 @@ body.sport-alt #rideMapBtn { display: none !important; }
   window.tfAdvNight = () => !!(advLayer && map.hasLayer(advLayer) && advNight);
   // Skiing's Winter map style: last winter's photos drawn by the 3D map's workers (map3d.js tfWinterTile), zooms 6 to
   // 16 (sharper close-ups from 15), enlarged past that. See-through where there are none, so the summer photo shows.
-  function winterPhotos() { return photoGrid((z, x, y, s) => window.tfWinterTile ? window.tfWinterTile(z, x, y, s) : Promise.resolve(null), { maxNativeZoom: 16 }); }
+  function winterPhotos() { return photoGrid((z, x, y, s) => window.tfWinterTile ? window.tfWinterTile(z, x, y, s) : Promise.resolve(null), { maxNativeZoom: 16 },
+    (z, x, y) => window.tfWinterSoon ? window.tfWinterSoon(z, x, y) : Promise.resolve(null)); }
+  // A wait for the winter photo over a square (by the photo's own square, zoom 16 at most), read from the winter layer
+  // itself: none when it's already there (its far-view photo counts), else until it comes, at most WINTER_HOLD_MS so a
+  // connection that hangs never leaves a hole for good.
+  const WINTER_HOLD_MS = 8000;
+  function winterHold(grid) {
+    const waits = new Map();
+    const free = (k) => { const l = waits.get(k); if (l) { waits.delete(k); l.forEach((f) => f()); } };
+    // A winter square that came, failed or was dropped before coming: its waits end (none left behind).
+    grid.on("tileload tileerror tileunload", (e) => free(grid._tileCoordsToKey(e.coords)));
+    return (z, x, y) => {
+      const n = Math.max(0, z - 16), k = `${x >> n}:${y >> n}:${z - n}`, t = grid._tiles && grid._tiles[k];
+      if (t && t.loaded) return null;
+      return new Promise((ok) => {
+        const l = waits.get(k) || [];
+        const go = () => { clearTimeout(tm); const i = l.indexOf(go); if (i >= 0) l.splice(i, 1); if (!l.length && waits.get(k) === l) waits.delete(k); ok(); };
+        // Where there is no far-view photo to show meanwhile (Japan), the summer photo comes sooner than an empty square.
+        let tm = setTimeout(() => { const s = grid._tiles && grid._tiles[k]; if (s && s.el._bare) go(); else tm = setTimeout(go, WINTER_HOLD_MS - 2500); }, 2500);
+        l.push(go); waits.set(k, l);
+      });
+    };
+  }
   // Summer and Satellite styles over the Sea to Sky: the late-summer mountains (map3d.js tfSummerTile, alex 2026-11-09:
   // Esri's photo there is from early July, with snow on the meadows), zooms 11 to 15, see-through below the trees.
   function summerPhotos() {
     return photoGrid((z, x, y, s) => window.tfSummerTile ? window.tfSummerTile(z, x, y, s) : Promise.resolve(null),
       { minNativeZoom: 11, maxNativeZoom: 15, minZoom: 11, bounds: [[49.6, -123.58], [50.74, -122.17]] });
   }
-  function photoGrid(get, o) {
+  // soon: a quick, coarser picture of the square, shown until its own is in (Winter).
+  function photoGrid(get, o, soon) {
+    // A square of the zoom before covers this one: a bigger one, or its four smaller ones.
+    const stillThere = (c) => {
+      const has = (x, y, z) => { const t = g._tiles[`${x}:${y}:${z}`]; return !!(t && t.loaded); };
+      for (let k = 1; k <= 5; k++) if (has(c.x >> k, c.y >> k, c.z - k)) return true;
+      return [0, 1, 2, 3].every((i) => has(c.x * 2 + (i & 1), c.y * 2 + (i >> 1), c.z + 1));
+    };
     const g = new (L.GridLayer.extend({
       createTile(c, done) {
         const cv = document.createElement("canvas"), ac = new AbortController();
         cv.width = cv.height = 256;
         cv._stop = () => ac.abort();
+        const cx = cv.getContext("2d"), draw = (bmp) => { cx.clearRect(0, 0, 256, 256); cx.drawImage(bmp, 0, 0, 256, 256); try { bmp.close(); } catch {} };
+        let ended = false, shown = false;   // its own picture came (or can't); the square is on the map
+        const show = () => { if (!shown) { shown = true; done(null, cv); } };
+        // Only when its own takes a moment (a kept picture is there at once) and no sharper square of the zoom before is
+        // still there: Leaflet takes those away once this one shows.
+        if (soon) setTimeout(() => { if (!ended && !ac.signal.aborted) soon(c.z, c.x, c.y).then((bmp) => { if (!bmp) { cv._bare = true; return; } if (ended || ac.signal.aborted || stillThere(c)) { bmp.close(); return; } draw(bmp); show(); }).catch(() => {}); }, 150);
         get(c.z, c.x, c.y, ac.signal)
-          .then((bmp) => { if (bmp) { cv.getContext("2d").drawImage(bmp, 0, 0, 256, 256); try { bmp.close(); } catch {} } })
-          .catch(() => {})
-          .then(() => done(null, cv));
+          .then((bmp) => { if (bmp) { ended = true; draw(bmp); } })
+          .catch(() => {})   // none, or it couldn't come: the coarser one stays
+          .then(show);
         return cv;
       },
     }))({ maxZoom: 22, ...FAST_TILES, ...o });
@@ -2460,16 +2614,56 @@ body.sport-alt #rideMapBtn { display: none !important; }
         .catch(() => null));
       return this._have.get(k).then((d) => d ? d[(y - by * 32) * 32 + (x - bx * 32)] === 1 : z <= 19);
     },
+    // A square that left the map: it stops asking for its province photo (its place goes to one on screen), and the
+    // canvas of a lifted zoomed-out photo is freed (an iPhone may keep it a long time).
+    onAdd(m) {
+      if (!this._left) this.on("tileunload tileabort", this._left = (e) => {
+        if (e.tile._stop) e.tile._stop.abort();
+        const cv = e.tile.querySelector("canvas.tf-far");
+        if (cv) cv.width = cv.height = 0;
+      });
+      return L.TileLayer.prototype.onAdd.call(this, m);
+    },
     createTile(c, done) {
       const box = document.createElement("div"), img = document.createElement("img");
       box.style.overflow = "hidden"; img.alt = ""; img.setAttribute("role", "presentation");
       box.append(img);
+      const gone = (box._stop = new AbortController()).signal;
+      // Winter: counted as loaded (and so shown) only once this square's winter photo has come (winterHold above). Until
+      // then the map keeps the squares it had (the zoom before): "complete" on every finished square tells Leaflet's
+      // clean-up on a zoom that it is one to keep, not a download to stop (a div has no "complete" of its own).
+      const hold = this.options.hold && this.options.hold(c.z, c.x, c.y), d0 = done;
+      done = (err, el) => { const fin = () => { box.complete = true; d0(err, el); }; if (hold) hold.then(fin); else fin(); };
       const size = this.getTileSize().x;
       const show = (z, x, y, url) => {
         const k = 2 ** (c.z - z), s = size * k;
         Object.assign(img.style, { position: "absolute", width: s + "px", height: s + "px", maxWidth: "none",
           left: -(c.x - x * k) * size + "px", top: -(c.y - y * k) * size + "px" });
+        if (!url) img.crossOrigin = "anonymous"; else img.removeAttribute("crossorigin");   // (its colours are changed: farLift, even)
         img.src = url || L.Util.template(this._url, { z, x, y });
+        far = !url && z <= FAR_Z;
+        at = url ? null : [z, x, y];
+      };
+      // Zoomed out: Esri's dark photo lifted (tfFarPhoto above), in the picture's place.
+      let far = false, at = null;
+      const farLift = () => {
+        const cv = far && !gone.aborted && window.tfFarPhoto(img);
+        if (!cv) return;
+        inPlace(cv);
+      };
+      const inPlace = (cv) => {
+        cv.style.cssText = img.style.cssText;
+        cv.className = "tf-far";
+        img.style.display = "none";
+        img.after(cv);
+      };
+      // Up close: the patches in Esri's photo evened out (even-photo.js). Where its square's colours are known already, the
+      // photo shows evened at once; else it shows as it is, never held back, and changes once they are.
+      const even = async () => {
+        if (!at || at[0] <= FAR_Z) return;
+        const [z, x, y] = at, ready = window.tfEven || document.readyState !== "loading" ? null : new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true }));   // (the first squares can be here before even-photo.js)
+        const later = Promise.resolve(ready).then(() => window.tfEven && !gone.aborted ? window.tfEven.later(z, x, y, this._url, this._url, gone) : null).then((g) => { const cv = g && !gone.aborted && window.tfEven.draw(img, g, z, x, y); if (cv) inPlace(cv); });
+        await Promise.race([later, new Promise((ok) => setTimeout(ok, 30))]);
       };
       // Esri's photo couldn't come (weak or no signal): our own summer photo there, if Satellite has it (tfBackup above).
       // A tile that can't come either (no signal, past the zooms an area saved) tries the one above it, down to zoom 11.
@@ -2483,16 +2677,33 @@ body.sport-alt #rideMapBtn { display: none !important; }
         if (!t && err && err.slow) return;   // slow, but none of ours here: Esri's keeps coming
         ended = true;
         clearTimeout(slow);
-        if (!t) { done(err, box); return; }
+        if (!t) { if (!err) { farLift(); await even(); } done(err, box); return; }
         img.onload = () => done(null, box);
         img.onerror = () => { t = t.z > b.lo ? B.tile(b, t.z - 1, t.x >> 1, t.y >> 1) : null; if (t) show(t.z, t.x, t.y, t.url); else done(err, box); };
         show(t.z, t.x, t.y, t.url);
+      };
+      // Its province photo didn't come in time: Esri's shows, and the sharp one takes its place if it still comes.
+      const sharper = async (z, x, y) => {
+        await new Promise((ok) => setTimeout(ok, 1000));
+        const b = !gone.aborted && await window.tfLocalPhoto(z, x, y, gone, { ms: 60000 }).catch(() => null);
+        if (!b || gone.aborted) return;
+        const url = URL.createObjectURL(new Blob([b], { type: "image/jpeg" })), pic = new Image();
+        pic.src = url;
+        try { await pic.decode(); } catch { URL.revokeObjectURL(url); return; }
+        for (let i = 0; i < 40 && !ended && !gone.aborted; i++) await new Promise((ok) => setTimeout(ok, 500));   // (Esri's first: "end" draws in the same place)
+        if (gone.aborted || !ended) { URL.revokeObjectURL(url); return; }
+        pic.alt = ""; pic.setAttribute("role", "presentation");
+        Object.assign(pic.style, { position: "absolute", width: size + "px", height: size + "px", maxWidth: "none", left: 0, top: 0 });
+        box.append(pic);
+        URL.revokeObjectURL(url);
       };
       const slow = this.options.backup ? setTimeout(() => { if (!img.complete || !img.naturalWidth) end(Object.assign(new Error("slow"), { slow: 1 })); }, 10000) : 0;
       (async () => {
         let z = c.z, x = c.x, y = c.y;
         // A sharper provincial air photo here (tfLocalPhoto above)?
-        const local = z >= LOCAL_Z ? await window.tfLocalPhoto(z, x, y).catch(() => null) : null;
+        const ask = {}, local = z >= LOCAL_Z ? await window.tfLocalPhoto(z, x, y, gone, ask).catch(() => null) : null;
+        if (gone.aborted) { clearTimeout(slow); return; }
+        if (ask.late) sharper(z, x, y);
         if (ended) return;
         if (local) {
           ended = true;
@@ -2538,16 +2749,21 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (!BASEMAPS[key]) key = "osm";
     const req = ++basemapReq;
     let use = key;
-    if (!(await tileWorks(key))) {
+    // No signal: a style with nothing saved for it (Satellite, Winter) shows the saved map instead (offline.js).
+    const noNet = window.tfOfflineStyleOk && !window.tfOfflineStyleOk(key);
+    if (noNet) use = "vector";
+    else if (!(await tileWorks(key))) {
       use = "vector";
       for (const k of FALLBACK) if (k !== key && await tileWorks(k)) { use = k; break; }
     }
     if (req !== basemapReq) return;
     const next = await makeBase(use);
     if (req !== basemapReq) return;
+    if (noNet && navigator.onLine) return setBasemap(key, remember);   // the signal came back meanwhile: the style asked for
     if (baseLayer) map.removeLayer(baseLayer);
     baseLayer = next.addTo(map);
-    if (!mapTimed) { mapTimed = true; const tl = next.getLayers ? next.getLayers()[0] : next; const g = tl.getMaplibreMap && tl.getMaplibreMap(); if (g) g.once("idle", () => logUse("speed", "map", performance.now())); else if (tl.once) tl.once("load", () => logUse("speed", "map", performance.now())); }
+    if (window.tfOfflineWant && (noNet || remember)) window.tfOfflineWant(noNet ? key : null);
+    if (!mapTimed) { mapTimed = true; const tl = next.getLayers ? next.getLayers()[use === "winter" ? 1 : 0] : next; /* Winter: its own photos */ const g = tl.getMaplibreMap && tl.getMaplibreMap(); if (g) g.once("idle", () => logUse("speed", "map", performance.now())); else if (tl.once) tl.once("load", () => logUse("speed", "map", performance.now())); }
     $("basemap").value = use;
     window.dispatchEvent(new CustomEvent("tf:basemap", { detail: use }));   // map3d.js: the 3D map takes the same style
     satSync(use);
@@ -2556,7 +2772,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (remember && !skiing() && !satSport()) store.set(moto() ? "basemapMoto" : "basemap4", key);
     const note = $("mapNote");
     note.hidden = use === key;
-    if (use !== key) note.textContent = key === "osm" && FROM_FILE
+    if (use !== key) note.textContent = noNet ? "No signal: this map style isn't saved for offline use, so your saved map is shown."
+      : key === "osm" && FROM_FILE
       ? "The official OpenStreetMap map only loads on a website, not in a file opened from your computer. Showing the closest copy that works."
       : "That map style didn't load here, so a similar one is shown.";
   }
@@ -2623,7 +2840,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
   window.addEventListener("tf:sport", (e) => {
     const again = e.detail === baseSport;
     baseSport = e.detail;
-    if (!navigator.onLine && $("basemap").value === "vector") return;   // no signal: the saved offline map stays (offline.js)
+    // No signal: the saved offline map stays (offline.js), unless the sport's own style is saved here too (Hunting's
+    // Satellite again after Skiing's Winter had nothing saved: Fable review 2026-12-18).
+    if (!navigator.onLine && $("basemap").value === "vector" && !(window.tfOfflineStyleOk && window.tfOfflineStyleOk(savedBase()))) return;
     if (again && (skiing() || satSport())) return;   // the same sport sent again (a link, a settings sync): the style picked there stays
     const want = savedBase();
     if ($("basemap").value !== want) setBasemap(want, false);
@@ -2722,14 +2941,22 @@ body.sport-alt #rideMapBtn { display: none !important; }
   });
   window.tfSyncResultsCol = syncResultsCol;   // winter.js, on a change of sport
   let unhold = null;   // holdTop's stop, while a card holds its place
+  // How much of the panel's top stays covered while it scrolls, for a card inside it: a page's title bar, the phone sheet's
+  // handle (a card sat 12 px under it, its Share and close buttons cut, in every sport: Fishing thread, 2026-12-26), or a
+  // trail's own Back and Save row. A sticky bar only covers what is in the same box as itself.
+  function stuckTop(el) {
+    const bars = [$("navBar"), $("sheetToggle"), $("detail").querySelector(".d-top")];
+    return Math.max(0, ...bars.map((b) => (b && b.offsetHeight && !el.contains(b) && b.parentElement.contains(el) && getComputedStyle(b).position === "sticky" ? b.offsetHeight + (b.id === "sheetToggle" ? 4 : 0) : 0)));   // 4: the card's edge just clear of the handle
+  }
   function panelScrollTo(el, how = "start", smooth = false) {
     const p = panelScroller(el); if (!el || !p) return;
     if (unhold) unhold();   // a new scroll asked for: the last card stops holding its place
     const pr = p.getBoundingClientRect(), r = el.getBoundingClientRect();
-    let top = p.scrollTop + r.top - pr.top - ($("navBar") && !$("navBar").hidden ? $("navBar").offsetHeight : 0);   // clear of a page's title bar (phones)
+    const over = stuckTop(el);
+    let top = p.scrollTop + r.top - pr.top - over;
     if (how === "nearest") {
-      if (r.top >= pr.top && r.bottom <= pr.bottom) return;
-      if (r.top > pr.top && r.height < pr.height) top = p.scrollTop + r.bottom - pr.bottom;
+      if (r.top >= pr.top + over && r.bottom <= pr.bottom) return;
+      if (r.top > pr.top + over && r.height < pr.height - over) top = p.scrollTop + r.bottom - pr.bottom;
     }
     p.scrollTo({ top: Math.max(0, top), behavior: smooth ? "smooth" : "auto" });
     if (how === "start" && !smooth) holdTop(p, el);
@@ -2780,9 +3007,14 @@ body.sport-alt #rideMapBtn { display: none !important; }
     const lg = document.querySelector("details.legend[open]");
     let left = 40;
     if (lg) { const r = lg.getBoundingClientRect(); if (r.width && r.right - box.left < box.width / 2) left = Math.round(r.right - box.left) + 24; }
+    // The phone's sheet covers the bottom of the map: a trail behind it isn't in view (alex 2026-12-21, iPhone native 3D,
+    // tapped a trail low on the map: its card came up over it and the map above showed other ground). The phones' own
+    // map under the page can be turned and tilted: it checks on its own screen and goes there itself (native-map.js).
+    if (window.tfNative && window.tfNative.frame && window.tfNative.frame(b, { left, force }) != null) return;
     const nw = map.latLngToContainerPoint(b.getNorthWest()), se = map.latLngToContainerPoint(b.getSouthEast());
     const tiny = Math.max(se.x - nw.x, se.y - nw.y) < 120 && map.getZoom() < 17;
-    const clear = nw.x >= left && nw.y >= 40 && se.x <= box.width - 40 && se.y <= box.height - 40;
+    const cover = window.tfMapPad ? window.tfMapPad().br[1] : 0;
+    const clear = nw.x >= left && nw.y >= 40 && se.x <= box.width - 40 && se.y <= box.height - 40 - cover;
     if (!(force || tiny || !clear)) return;
     // In 3D the camera flies to the trail like a searched place: looked at 55° down, from the side with no ridge in
     // the way, the trail above the phone sheet (alex 2026-11-16: picked a trail in 3D and the map stayed on all of BC).
@@ -2790,7 +3022,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
       const pad = window.tfMapPad ? window.tfMapPad() : { tl: [0, 0], br: [0, 0] }, c = b.getCenter();
       window.tf3dSearchView({ lat: c.lat, lon: c.lng, dy: (pad.br[1] - pad.tl[1]) / 2, km: Math.max(1, b.getNorthWest().distanceTo(b.getSouthEast()) / 1000) });
     }
-    map.fitBounds(b, { paddingTopLeft: [left, 40], paddingBottomRight: [40, 40], maxZoom: tiny ? 17 : 16 });
+    if (window.tfNative && window.tfNative.pageGoes) window.tfNative.pageGoes();
+    // (a tap on a trail never zooms the map out when the trail fits at the zoom it is at)
+    map.fitBounds(b, { paddingTopLeft: [left, 40], paddingBottomRight: [40, 40], maxZoom: Math.max(tiny ? 17 : 16, force ? 0 : map.getZoom()) });
   }
   // Map button (under the zoom buttons) that clears whatever trail is selected. Shown only when one is.
   const clearCtl = new (L.Control.extend({ options: { position: "topleft" }, onAdd() {
@@ -2891,8 +3125,11 @@ body.sport-alt #rideMapBtn { display: none !important; }
   }
   function fmtLen(km) { return km < 1 ? Math.round(km * 1000) + " m" : km.toFixed(1) + " km"; }
   function fmtDate(d) { return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); }
+  // Days by the calendar here, not 24-hour blocks: a trail mapped at 9 pm last night read "today" until 9 pm tonight
+  // (MTB bug hunt pass 5, 2026-12-18, A7).
   function ago(d) {
-    const days = Math.floor((Date.now() - d) / 864e5);
+    const day = (x) => { const a = new Date(x); return Date.UTC(a.getFullYear(), a.getMonth(), a.getDate()); };
+    const days = Math.round((day(Date.now()) - day(d)) / 864e5);
     if (days < 1) return "today";
     if (days < 14) return days + (days === 1 ? " day ago" : " days ago");
     if (days < 60) return Math.round(days / 7) + " weeks ago";
@@ -2975,11 +3212,25 @@ body.sport-alt #rideMapBtn { display: none !important; }
   // Chips combine: levels add up, Unofficial narrows to unofficial trails (of those levels, if any), and so does E-bikes OK.
   function picked(cat, unoff, off, tags, ll) {
     const p = state.newPick, u = p.includes("unoff"), lv = p.filter((k) => k !== "unoff" && k !== "ebike");
-    return (u ? unoffOk(cat, unoff, off) : wanted(cat, unoff, off)) && (!lv.length || levelOk(lv, tags, u)) && (!p.includes("ebike") || ebikeOk(tags, ll));
+    return (u ? unoffOk(cat, unoff, off) : wanted(cat, unoff, off)) && (!lv.length || levelOk(lv, tags, u)) && (!p.includes("ebike") || ebikeOk(tags, ll, cat === "other" && plainTags(tags)));
   }
   // E-bike rules (ebike.js): the rule for a trail's tags at its middle point, with the province from the app's zones.
   const llOf = (t) => { const m = t.center || t.loamAt || (t.geom && t.geom[Math.floor(t.geom.length / 2)]); return !m ? null : Array.isArray(m) ? m : [m.lat, m.lng]; };
-  function ebikeRule(tags, ll) {
+  // A path the map does not tag for bikes, that the app does not know as a bike trail either: no bicycle, mtb or e-bike
+  // tag, not open to motorbikes, and none of the nightly job's bike marks (riding area, Recreation Sites and Trails BC
+  // bike trail, lift park, a town's or government's bike list, MTB network, alpine rideable). With cat "other" (so not
+  // in an MTB route or network, plainPath) its card gives no e-bike answer from the province's rule and no Ride it:
+  // a hiking trail in a BC park (highway=path with ski-tour tags only) read "Class 1 likely OK" with Ride it
+  // (MTB bug hunt pass 5, 2026-12-18, A1; rule 13).
+  const BIKE_KEY = /^(mtb(:|$)|bicycle$|emtb$|bicycle:electric$|electric_bicycle$|ebike$|e_bike$|cycleway|tf:(area|rec|lift|offmtb|official|net|hand|handmtb|alpine-hi)$)/;
+  const plainTags = (tags) => /^(path|footway|bridleway|steps|pedestrian)$/.test(tags.highway || "") && !Object.keys(tags).some((k) => BIKE_KEY.test(k))
+    && !["motorcycle", "motor_vehicle", "atv", "ohv"].some((k) => MOTO_OK.test(tags[k] || ""));
+  const plainPath = (t) => !!t && !t.ghost && t.id > 0 && t.cat === "other" && !t.inNet && plainTags(t.tags);
+  // Names for the trail search: a way whose only use tags are for walkers or skiers (a hiking grade, a ski-tour or
+  // nordic piste, signed for walkers) and that carries no bike tag. Kept out of the MTB name list unless the nightly
+  // trail list knows it as a bike trail (knownBike). The same test as footOnly in scripts/build-name-index.mjs.
+  const footOnly = (tags) => plainTags(tags) && !!(tags["piste:type"] || tags.sac_scale || tags.foot === "designated" || tags.hiking || tags.snowshoe);
+  function ebikeRule(tags, ll, plain) {
     if (!window.tfEbike || !ll) return null;
     const z = ZONES.find((x) => ll[0] >= x.box[0] && ll[0] <= x.box[2] && ll[1] >= x.box[1] && ll[1] <= x.box[3]);
     // Outside the zones: the province of the Canada map chunk there (abx: Alberta outside Kananaskis and Calgary).
@@ -2989,11 +3240,12 @@ body.sport-alt #rideMapBtn { display: none !important; }
     const prov = z ? (ALBERTA_ZONES.includes(z.id) ? "ab" : "bc") : ll[1] < -120 && ll[0] > 48.3 && ll[0] < 60 ? "bc" : caProv();
     // Alberta Parks' trail table (closures.js, once loaded) says which of its trails allow e-bikes.
     const ap = window.tfClosures && window.tfClosures.apRow(tags.name || tags["mtb:name"], ll);
-    return window.tfEbike.of(tags, ll, prov, { zone: z && z.id, ap: ap && { ...ap.row, area: ap.area.name, url: ap.row.url || ap.area.url } });
+    const closed = window.tfClosures && window.tfClosures.closedSync ? window.tfClosures.closedSync({ tags, center: ll }) : null;   // MTB bug hunt P3
+    return window.tfEbike.of(tags, ll, prov, { zone: z && z.id, closed, plain: !!plain, ap: ap && { ...ap.row, area: ap.area.name, url: ap.row.url || ap.area.url } });
   }
-  const ebikeOk = (tags, ll) => !!window.tfEbike && window.tfEbike.ok(ebikeRule(tags, ll));
+  const ebikeOk = (tags, ll, plain) => !!window.tfEbike && window.tfEbike.ok(ebikeRule(tags, ll, plain));
   function ebikeNote(t) {
-    const r = ebikeRule(t.tags, llOf(t));
+    const r = ebikeRule(t.tags, llOf(t), plainPath(t));
     if (!r) return "";
     const src = r.src.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(" · ");
     return `<p class="ebike-note why ebike-${r.k}" id="ebikeNote"><b>🔋 ${esc(r.short)}.</b> ${esc(r.text)}${src ? ` <span class="muted">Source: ${src}.</span>` : ""}</p>`;
@@ -3464,6 +3716,7 @@ out body;`;
   const NIGHTLY_FRESH_MS = 36 * 3600e3;      // a nightly square younger than this is used without asking Overpass
   const useNightly = /^https?:$/.test(location.protocol) && !/claude/.test(location.hostname);
   const nightlyFiles = new Map();            // file name -> Promise(json or null), fetched once per visit
+  const nightlyFail = new Set();   // files whose last download failed (not a 404): Moto's route check says so (J2)
   function nightly(name) {
     if (!useNightly) return Promise.resolve(null);
     const ca = name.match(/^(trails|names|mtb)-ca_(.+)\.json$/);
@@ -3482,7 +3735,8 @@ out body;`;
     // again 10 s later: one blip hid every parking lot until the app was closed (MTB bug hunt 2026-12-15, M10).
     if (!nightlyFiles.has(name)) {
       const p = fetch("data/" + name, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status))))
-        .catch(() => { setTimeout(() => { if (nightlyFiles.get(name) === p) nightlyFiles.delete(name); }, 10000); return null; });
+        .then((f) => { nightlyFail.delete(name); return f; })
+        .catch(() => { nightlyFail.add(name); setTimeout(() => { if (nightlyFiles.get(name) === p) nightlyFiles.delete(name); }, 10000); return null; });
       nightlyFiles.set(name, p);
     }
     return nightlyFiles.get(name);
@@ -4424,6 +4678,19 @@ out body;`;
     const es = pts.map((p) => p.e);
     return { gain, loss, min: Math.min(...es), max: Math.max(...es), up, down, total: pts[pts.length - 1].d };
   }
+  // The trail's profile the way it is ridden: a climbing trail drawn top to bottom on the map (or a descent drawn
+  // bottom to top) reads from its other end (alex 2026-12-22, iPhone, Blackcomb Bench Climb's card: "This is an uphill
+  // trail", it said 249 m down, 3 m up and led to the top). The points stay in the map's order in t.elev.
+  function asRidden(t) {
+    const e = t.elev, r = e && window.tfDir && !t.ghost ? window.tfDir.of(t.tags, t.geom, t.id) : null;
+    // A single mapped piece whose one-way tag gives the way: that way (a one-way trail drawn against it reads from its
+    // other end too). Else the slope tells: a climb goes up, a descent goes down.
+    const tagged = !!r && r.dir !== "both" && Math.abs(r.along) === 1 && t.osmType !== "relation" && !(t.segIds && t.segIds.length > 1);
+    const flip = !!r && (tagged ? r.along === -1 : (r.dir === "climb" && e.stats.loss > e.stats.gain) || (r.dir === "down" && e.stats.gain > e.stats.loss));
+    if (!e || !flip) return e;
+    if (!e.back) { const total = e.pts[e.pts.length - 1].d, pts = e.pts.map((q) => ({ ...q, d: total - q.d })).reverse(); e.back = { pts, stats: elevStats(pts) }; }
+    return e.back;
+  }
   async function loadElevation(t) {
     const box = () => (state.selected === t.id ? $("elev") : null);
     try {
@@ -4442,17 +4709,19 @@ out body;`;
     }
     if (box()) { setGoLink(t); renderAccess(t); }
   }
-  // "Go to trail": Google Maps directions to the top of the trail (the higher of its two ends). With no
-  // starting point given, Google Maps starts from where you are, and on a phone it opens ready to navigate.
+  // "Go to trail": directions (go-there.js) from where you are to the top of the trail (the higher of its two ends).
   function setGoLink(t) {
     const a = $("goBtn"), note = $("goNote");
     if (!a) return;
     const p = t.elev && t.elev.pts, first = p && p[0], last = p && p[p.length - 1];
     const known = first && last && first.e != null && last.e != null;
-    const top = !known ? t.geom[0] : last.e > first.e ? t.geom[t.geom.length - 1] : t.geom[0];
+    // A climbing trail starts at its bottom: the route goes there (the lower of its two ends).
+    const r = window.tfDir && !t.ghost ? window.tfDir.of(t.tags, t.geom, t.id) : null, up = !!r && r.dir === "climb";
+    const top = !known ? t.geom[0] : (last.e > first.e) !== up ? t.geom[t.geom.length - 1] : t.geom[0];
     a.href = `https://www.google.com/maps/dir/?api=1&destination=${top[0].toFixed(5)},${top[1].toFixed(5)}`;
     a.removeAttribute("aria-disabled");
-    note.textContent = known ? `Route from where you are to the top of the trail (${Math.round(Math.max(first.e, last.e))} m), in Google Maps.`
+    note.textContent = known ? (up ? `Route from where you are to the bottom of the trail (${Math.round(Math.min(first.e, last.e))} m).`
+      : `Route from where you are to the top of the trail (${Math.round(Math.max(first.e, last.e))} m).`)
       : "Couldn't check which end is higher, so the route goes to where the trail starts on the map.";
   }
   // ---------- weather and Loam moisture index (Open-Meteo forecast, free, no key) ----------
@@ -4622,18 +4891,20 @@ out body;`;
     const need = tiles.filter((k) => { const t = ecTiles.get(k); return !ecAsking.has(k) && (!t || Date.now() - t.at > 60 * 60000); });
     await Promise.all(busy.concat(need.map((k) => { const p = (async () => {
       const [a, b] = k.split(",").map(Number);
-      ecTiles.set(k, { at: Date.now() - 50 * 60000, g: (ecTiles.get(k) || {}).g || null });   // one try at a time; again in 10 minutes if it fails
+      ecTiles.set(k, { at: Date.now() - 50 * 60000, g: (ecTiles.get(k) || {}).g || null, got: (ecTiles.get(k) || {}).got });   // one try at a time; again in 10 minutes if it fails (got: when its grid was read)
       try {
         const res = await fetch(`${EC_SNOW}&SUBSET=lat(${a},${a + 0.5})&SUBSET=long(${b},${b + 0.5})`, window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {});   // the analysis can take 10 s to answer
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const g = ecGrid(await res.text());
-        if (g) ecTiles.set(k, { at: Date.now(), g });
+        if (g) ecTiles.set(k, { at: Date.now(), g, got: Date.now() });
       } catch (e) { log(`Environment Canada snow analysis: ${e.message}.`); }
     })().finally(() => ecAsking.delete(k)); ecAsking.set(k, p); return p; })));
   }
   const ecSnowOn = (key) => ecSnowAt(key) != null;
   // Where a snow number comes from, for the notes ("Environment Canada snow analysis" or the model).
-  const snowSrc = (key) => ecSnowOn(key) ? "Environment Canada snow analysis, an estimate" : "Open-Meteo snow depth, an estimate";
+  // ec on a reading: its depth came from the analysis when it was read (kept on this device, its grid is not).
+  const snowEc = (key) => ecSnowOn(key) || !!(loamCells.get(key) || {}).ec;
+  const snowSrc = (key) => snowEc(key) ? "Environment Canada snow analysis, an estimate" : "Open-Meteo snow depth, an estimate";
   // The snowflake as a line drawing (alex doesn't want emoji in the app: line-icons.js).
   const snowIc = (size) => (window.tfLineName ? window.tfLineName("snow", size || 14) : "");
   const isSnowy = (cm) => cm != null && cm >= SNOW_CM;
@@ -4742,19 +5013,39 @@ out body;`;
   // Lists, trail details, alerts and To ride pins all read one shared reading per cell, so a trail
   // shows the same number everywhere. 0.02° (about 2 km) is close to the weather model's own grid:
   // 0.05° cells put some trails' reading 3 km away, in a wetter or drier model cell.
-  // Kept on this device for half an hour, so reloading the page doesn't ask Open-Meteo for every place again.
+  // Kept on this device for half an hour, so reloading the page doesn't ask Open-Meteo for every place again; then up to
+  // 3 days for when there is no signal (2026-12-24): shown "as of" its time like the ready-made file's, and due again at
+  // once. A day or two later, today's is the 1 pm reading its forecast had for today.
+  const LOAM_KEEP_MS = 3 * 86400e3, LOAM_KEEP_MAX = 600;
   const LOAM_STORE = "tf:loamCells2";   // 2: readings on each soil's own scale
-  const loamCells = new Map();                   // "lat,lon" (rounded to 0.02°) -> { at, lmi, today, days, snow } (days: lmiDays; snow: cm, snowAt)
+  const loamCells = new Map();                   // "lat,lon" (rounded to 0.02°) -> { at, got, lmi, today, days, snow } (days: lmiDays; snow: cm, snowAt)
+  // at: when the cell is due again (a failed refresh moves it, loamFail); got: when its reading was really read, the
+  // time shown to riders (a ready-made file's reading: file). Code review 2026-12-18.
   try {
     Object.entries(JSON.parse(localStorage.getItem(LOAM_STORE) || "{}") || {})
-      .forEach(([k, [at, lmi, today, days, snow, frost, el]]) => { if (Date.now() - at < WX_FRESH_MS) loamCells.set(k, { at, lmi, today, days, el: Number.isFinite(el) ? el : null, snow: snow == null ? null : snow, frost: frost == null ? null : frost }); });
+      .forEach(([k, [at, lmi, today, days, snow, frost, el, got, off, ec]]) => { 
+        const c = { at, got: got > 0 ? got : undefined, off, ec: !!ec, lmi, today, days, el: Number.isFinite(el) ? el : null, snow: snow == null ? null : snow, frost: frost == null ? null : frost };
+        // By when it was read: a failed refresh moves at (loamFail).
+        if (Date.now() - at < WX_FRESH_MS && !(Date.now() - got > WX_FRESH_MS)) { loamCells.set(k, c); return; }
+        if (!(Date.now() - got < LOAM_KEEP_MS)) return;
+        // Today where the trail is: a phone in Japan is a day ahead of BC.
+        const d0 = new Date(), now = Number.isFinite(off) ? new Date(Date.now() + off * 1000).toISOString().slice(0, 10) : `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, "0")}-${String(d0.getDate()).padStart(2, "0")}`;
+        if (now > today) {
+          const x = (days || []).find((y) => y.d === now);
+          if (!x) return;
+          Object.assign(c, { lmi: x.v, snow: x.s == null ? null : x.s, frost: x.f == null ? null : x.f, today: now, days: days.filter((y) => y.d > now) });
+        }
+        loamCells.set(k, { ...c, at: 0, file: got, kept: true });
+      });
   } catch {}
   let loamSaveT = 0;
   const saveLoamCells = () => {
     clearTimeout(loamSaveT);
     loamSaveT = setTimeout(() => {
       const o = {};
-      loamCells.forEach((c, k) => { if (c.lmi !== null && Date.now() - c.at < WX_FRESH_MS) o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost, c.el]; });
+      const when = (c) => c.file || c.got || 0;
+      [...loamCells].filter(([, c]) => c.lmi !== null && (Date.now() - c.at < WX_FRESH_MS || Date.now() - when(c) < LOAM_KEEP_MS)).sort((a, b) => when(b[1]) - when(a[1])).slice(0, LOAM_KEEP_MAX)
+        .forEach(([k, c]) => { o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost, c.el, when(c), c.off, c.ec ? 1 : 0]; });
       try { localStorage.setItem(LOAM_STORE, JSON.stringify(o)); } catch {}
     }, 2000);
   };
@@ -5022,7 +5313,7 @@ out body;`;
   }));
   async function loamCellsFromFile(need) {
     // Not over a live reading already here (only a failed one, lmi null), and each cell once.
-    const todo = need.filter((k) => !loamFromFile.has(k) && !(loamCells.get(k) && loamCells.get(k).lmi != null));
+    const todo = need.filter((k) => !loamFromFile.has(k) && !(loamCells.get(k) && loamCells.get(k).lmi != null && !loamCells.get(k).kept));
     if (!todo.length) return need;
     const f = await loamFile();
     if (!f) return need;
@@ -5034,6 +5325,7 @@ out body;`;
     todo.forEach((k) => {
       const c = f.cells[k];
       if (!Array.isArray(c) || !Array.isArray(c[2])) return;
+      if ((loamCells.get(k) || {}).kept && loamCells.get(k).file > Date.parse(f.at)) return;   // the one kept here is newer
       // A file from yesterday (up to 26 h old): today is today, so its rows up to today don't count as coming days.
       const [fileDay, hour, [m, sd, st, stMin], days, el] = c, today = fileDay < localDay ? localDay : fileDay;
       // An hourly series the app's own readers take: the lowest soil temperature of the 12 hours before (for "froze
@@ -5042,7 +5334,7 @@ out body;`;
       const col = (n) => rows.map((r) => r[n]), mm = col(1);
       const h = { time: col(0), soil_moisture_0_to_1cm: mm, soil_moisture_1_to_3cm: mm, soil_moisture_3_to_9cm: mm, snow_depth: col(2), soil_temperature_0cm: col(3) };
       const j = stMin == null ? 0 : 1;
-      loamCells.set(k, { at: Date.now() - WX_FRESH_MS + (age < LOAM_FILE_OLD ? 10 * 60000 : -1), file: Date.parse(f.at), lmi: lmiAt(h, j, k), today, days: lmiDays(h, today, k, null, NaN, j), snow: snowAt(h, j, k), frost: frostAt(h, j, null, NaN), fzNow: null, el: Number.isFinite(el) ? el : null });
+      loamCells.set(k, { at: Date.now() - WX_FRESH_MS + (age < LOAM_FILE_OLD ? 10 * 60000 : -1), file: Date.parse(f.at), ec: ecSnowOn(k), lmi: lmiAt(h, j, k), today, days: lmiDays(h, today, k, null, NaN, j), snow: snowAt(h, j, k), frost: frostAt(h, j, null, NaN), fzNow: null, el: Number.isFinite(el) ? el : null });
       loamFromFile.add(k); done.add(k);
     });
     return need.filter((k) => !done.has(k));
@@ -5052,7 +5344,7 @@ out body;`;
     return loamCellsFromFile(keys).catch(() => keys).then((rest) => (rest.length ? inFlight(loamFlight, rest, fetchLoamCellsNow) : undefined));
   }
   // A failed live read keeps the cell's earlier reading (a ready-made file's) and only moves its next try (code review
-  // 2026-12-09: a 429 or no signal emptied Prime loam a second after the file filled it).
+  // 2026-12-09: a 429 or no signal emptied Prime loam a second after the file filled it). Its read time (got, file) stays.
   const loamFail = (k, retry) => { const o = loamCells.get(k); loamCells.set(k, o && o.lmi != null ? { ...o, at: retry } : { at: retry, lmi: null }); };
   async function fetchLoamCellsNow(need) {
     await loamTuneReady;
@@ -5072,7 +5364,7 @@ out body;`;
           let j = w.hourly.time.findIndex((x) => x > w.current.time) - 1;
           if (j < 0) j = w.hourly.time.length - 1;
           const today = w.current.time.slice(0, 10);
-          loamCells.set(chunk[k], { at: Date.now(), lmi: lmiAt(w.hourly, j, chunk[k]), today, days: lmiDays(w.hourly, today, chunk[k], fzOf(chunk[k]), w.elevation, j), snow: snowAt(w.hourly, j, chunk[k]), frost: frostAt(w.hourly, j, fzOf(chunk[k]), w.elevation),
+          loamCells.set(chunk[k], { at: Date.now(), got: Date.now(), off: w.utc_offset_seconds, ec: ecSnowOn(chunk[k]), lmi: lmiAt(w.hourly, j, chunk[k]), today, days: lmiDays(w.hourly, today, chunk[k], fzOf(chunk[k]), w.elevation, j), snow: snowAt(w.hourly, j, chunk[k]), frost: frostAt(w.hourly, j, fzOf(chunk[k]), w.elevation),
             fzNow: (() => { const f = fzOf(chunk[k]), x = f && f.t.get(w.hourly.time[j]); return x ? x.m : null; })(), el: w.elevation });
         });
         saveLoamCells();
@@ -5106,7 +5398,9 @@ out body;`;
     return keys.map((k) => { const c = loamCells.get(k), v = c ? frostIn(k, c) : null; return v != null ? v : null; });
   };
   // Where the snow at each [lat, lon] comes from (status.js): "ec" Environment Canada's snow analysis, "om" Open-Meteo.
-  window.tfSnowSrcAt = (pts) => pts.map((p) => (ecSnowOn(cellOf({ center: L.latLng(p[0], p[1]) })) ? "ec" : "om"));
+  window.tfSnowSrcAt = (pts) => pts.map((p) => (snowEc(cellOf({ center: L.latLng(p[0], p[1]) })) ? "ec" : "om"));
+  // The time of a snow reading that is not the analysis just read (null: that one, or read within the hour).
+  window.tfSnowAsOf = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }); return ecSnowOn(k) ? null : loamFileAt(k); });
   window.tfFrozenAt = async (pts) => {
     const keys = pts.map((p) => cellOf({ center: L.latLng(p[0], p[1]) }));
     const need = staleCells(keys);
@@ -5140,6 +5434,8 @@ out body;`;
   // A Loam number still from the ready-made file (data/loam-now.json, up to 26 h old) says when that reading was taken,
   // once it is over an hour old (MTB bug hunt M4, rule 9): live readings replace it, but they can fail on a weak signal.
   const loamFileAt = (k) => { const c = loamCells.get(k); return c && c.file && Date.now() - c.file > 3600e3 ? c.file : null; };
+  // true where the reading is one kept on this device from an earlier visit: loam alerts wait for a new one (notify.js).
+  window.tfLoamKept = (pts) => pts.map((p) => !!(loamCells.get(cellOf({ center: L.latLng(p[0], p[1]) })) || {}).kept);
   window.tfLoamAsOf = (pts) => pts.map((p) => loamFileAt(cellOf({ center: L.latLng(p[0], p[1]) })));
   // A time in the page's language: today's as the hour, an earlier one with its day.
   window.tfAsOf = (ts) => {
@@ -5147,29 +5443,30 @@ out body;`;
     return d.toLocaleString(fr ? "fr-CA" : "en-CA", today ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   };
   function loamBadge(t) {
-    const v = loamOf(t), sn = snowOf(t);
-    if (isSnowy(sn)) return `<br><span class="loam snow" title="About ${sn} cm of snow likely on the ground here (${snowSrc(cellOf(t))})"><i style="background:${SNOW_COLOR}"></i>${snowIc(13)} Snow ${sn} cm</span>`;
-    if (isFrozen(frostOf(t))) return `<br><span class="loam" title="The soil surface is at or below 0°C here now (soil temperature estimate)"><i style="background:${FROZEN_COLOR}"></i>Frozen</span>`;
+    const v = loamOf(t), sn = snowOf(t), f = loamFileAt(cellOf(t)), asOf = f ? ` <small class="lm-asof">as of ${esc(window.tfAsOf(f))}</small>` : "";
+    if (isSnowy(sn)) return `<br><span class="loam snow" title="About ${sn} cm of snow likely on the ground here (${snowSrc(cellOf(t))})"><i style="background:${SNOW_COLOR}"></i>${snowIc(13)} Snow ${sn} cm${ecSnowOn(cellOf(t)) ? "" : asOf}</span>`;
+    if (isFrozen(frostOf(t))) return `<br><span class="loam" title="The soil surface is at or below 0°C here now (soil temperature estimate)"><i style="background:${FROZEN_COLOR}"></i>Frozen${asOf}</span>`;
     if (v == null) return "";
     const k = LMI_LEVELS.indexOf(lmiLevel(v));
-    return `<br><span class="loam" title="Loam moisture index now: ${esc(LMI_LEVELS[k][1])} (${LMI_RIDE[k][1]})"><i style="background:${LMI_RIDE[k][0]}"></i>Loam ${v}${(() => { const f = loamFileAt(cellOf(t)); return f ? ` <small class="lm-asof">as of ${esc(window.tfAsOf(f))}</small>` : ""; })()}</span>`;
+    return `<br><span class="loam" title="Loam moisture index now: ${esc(LMI_LEVELS[k][1])} (${LMI_RIDE[k][1]})"><i style="background:${LMI_RIDE[k][0]}"></i>Loam ${v}${asOf}</span>`;
   }
   const fmtMm = (v) => (!v || v < 0.05 ? "0" : v < 10 ? v.toFixed(1) : Math.round(v)) + " mm";
   async function loadWeather(t) {
     const box = () => (state.selected === t.id ? $("wx") : null);
     try {
-      if (!t.wx || Date.now() - t.wx.at > WX_FRESH_MS) {
+      if (!t.wx || Date.now() - t.wx.at > WX_FRESH_MS || (t.wx.json.check && t.wx.json.check.saved)) {   // a kept one is asked for again
         const mid = cellOf(t).split(",");          // the same point the lists read, so the numbers match
         {
           const url = `${WX_API}?latitude=${mid[0]}&longitude=${mid[1]}&timezone=auto&past_days=2&forecast_days=4` +
             "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,is_day" +
-            "&hourly=precipitation,soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm,snow_depth,soil_temperature_0cm" +
+            "&hourly=precipitation,soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm,snow_depth,soil_temperature_0cm,temperature_2m,apparent_temperature,weather_code,is_day" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max";
           // The weather itself (now, each day's sky, high and low, rain) is checked across 3 models (wxcheck.js: the
           // middle of GEM, ECMWF and GFS, alex 2026-11-14 and 2026-11-20 "as accurate as possible"); the soil and snow
           // readings stay on the same single call as the lists, so a trail shows one Loam number everywhere.
           const wxUrl = `${WX_API}?latitude=${mid[0]}&longitude=${mid[1]}&timezone=auto&forecast_days=4` +
             "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,is_day" +
+            "&hourly=temperature_2m,apparent_temperature,weather_code" +   // "now" in a forecast kept on the phone
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max";
           // A second soil model as a check on the Loam (alex picked 2026-11-21: keep one model for the Loam, show
           // another beside it): Environment Canada's GEM, top 10 cm of soil, on the same soil scale but without the
@@ -5180,16 +5477,58 @@ out body;`;
           // The freeze line and Environment Canada's snow start now too, beside the weather (they waited for it and for
           // the 3-model check before: up to about 30 s; MTB bug hunt 2026-12-15, M1).
           const extras = Promise.all([loadFreeze([cellOf(t)]).catch(() => {}), loadEcSnow([cellOf(t)]).catch(() => {})]);
-          const res = await fetch(url, window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(12000) } : {});
-          if (!res.ok) throw await meteoErr(res);
-          const json = await res.json();
-          if (!json.current || !json.hourly || !json.daily) throw new Error("unexpected answer");
+          const read = async () => {
+            const res = await fetch(url, window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(12000) } : {});
+            if (!res.ok) throw await meteoErr(res);
+            const j = await res.json();
+            if (!j.current || !j.hourly || !j.daily) throw new Error("unexpected answer");
+            return { ...j, check: { models: [], splits: [] } };
+          };
+          // With no signal, or a weak one, the last one read for this trail shows with its time (wxcheck.js).
+          const X = window.tfWx, json = X && X.keepLast ? await X.getChecked(url, 12000, { saved: true, read }) : await read();
+          const saved = X && X.savedOf ? X.savedOf(json) : null;
+          if (saved) {
+            t.wxRun = (t.wxRun || 0) + 1;
+            t.wx = { at: saved.at, json };
+            X.whenLate(json, () => { if (t.wx && t.wx.json === json && state.selected === t.id) { t.wx = null; loadWeather(t); } }, true);
+            await Promise.race([loamTuneReady, new Promise((ok) => setTimeout(ok, 300))]);
+            // The card's top row reads the same hour of the same forecast as the box; the lists too, unless theirs is newer.
+            const draw = () => {
+              const key = cellOf(t), was = loamCells.get(key), K = json.kept || {}, fz = fzOf(key) || keptFz(json);
+              const h = json.hourly, i = Math.max(0, h.time.findLastIndex((x) => x <= json.current.time)), today = json.current.time.slice(0, 10);
+              json.cell = { at: 0, file: saved.at, kept: true, off: json.utc_offset_seconds, ec: ecSnowOn(key) || !!K.ec, lmi: lmiAt(h, i, key), today, days: lmiDays(h, today, key, fz, json.elevation, i), snow: snowAt(h, i, key), frost: frostAt(h, i, fz, json.elevation), fzNow: null, el: Number.isFinite(json.elevation) ? json.elevation : null };
+              // 5 min: the same visit's reading for the lists is stamped a little apart from the card's.
+              // A forecast from a spot nearby (saved.km) stays on the card, which says so.
+              if (!(saved.km > 0.1) && (!was || was.lmi == null || (was.file || was.got || 0) < saved.at + 5 * 60000)) { loamCells.set(key, json.cell); render(); }
+              const el = box(); if (el) renderWeather(el, json, key, t);
+              paintFacts(t);
+            };
+            draw();
+            extras.then(() => { if (t.wx && t.wx.json === json) draw(); });
+            return;
+          }
+          // Kept as soon as the card shows it, then again once whole: the checked weather, and what the card read beside it:
+          // the snow from where Environment Canada's analysis has it now, at the trail's ends too, and the freeze line.
+          const keepCard = () => {
+            if (!X || !X.keepLast) return;
+            const key = cellOf(t), h = json.hourly, i = Math.max(0, h.time.findIndex((x) => x > json.current.time) - 1), ec = ecSnowAt(key), v0 = h.snow_depth && h.snow_depth[i], fz = fzOf(key);
+            const { gemLmi, snowPending, ...w } = json;   // the check's soil is for this hour only
+            if (json.check && json.check.pending) w.check = { models: [], splits: [] };
+            w.kept = { id: t.id, ec: ec != null && v0 != null, ends: ec != null && t.elev ? snowEnds(t.elev.pts) : null, fz: fz ? [...fz.t].map(([x, y]) => [x, y.m, y.lo, y.hi, y.per.map((p) => [p.name, p.h])]) : null };
+            if (w.kept.ec) w.hourly = { ...h, snow_depth: h.snow_depth.map((v) => (v == null ? v : Math.max(0, ec / 100 + v - v0))) };
+            X.keepLast(url, w);
+          };
           const merge = (chk) => {
             if (chk && chk.current && chk.daily && chk.check && chk.check.models.length) {
               ["temperature_2m", "apparent_temperature", "weather_code", "wind_speed_10m", "wind_gusts_10m", "is_day"].forEach((k) => { if (chk.current[k] != null) json.current[k] = chk.current[k]; });
               ["weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_sum", "precipitation_probability_max"].forEach((k) => {
                 const a = chk.daily[k];
                 if (Array.isArray(a)) json.daily[k] = json.daily.time.map((d, n) => { const j = chk.daily.time.indexOf(d); return j >= 0 && a[j] != null ? a[j] : json.daily[k][n]; });
+              });
+              const H = chk.hourly;
+              if (H && H.time) ["temperature_2m", "apparent_temperature", "weather_code"].forEach((k) => {
+                const at = new Map(H.time.map((x, n) => [x, H[k] && H[k][n]])), own = json.hourly[k] || [];
+                json.hourly[k] = json.hourly.time.map((x, n) => at.get(x) ?? own[n]);
               });
               json.check = chk.check;
             } else json.check = { models: [], splits: [] };
@@ -5213,7 +5552,7 @@ out body;`;
           else {
             // Merged into this answer whenever it comes, even before the card has it (then the card draws it at once).
             json.check = { models: [], splits: [], pending: true };
-            checkedP.then((c) => { if (t.wxRun !== run) return; merge(c); redraw(); });
+            checkedP.then((c) => { if (t.wxRun !== run) return; merge(c); redraw(); keepCard(); });
           }
           if (gem !== SLOW) gemIn(gem); else gemP.then((g) => { if (t.wxRun !== run || !g) return; gemIn(g); redraw(); });
           t.wx = { at: Date.now(), json };
@@ -5225,12 +5564,14 @@ out body;`;
             const key = cellOf(t), was = loamCells.get(key), lmi = lmiAt(h, i, key), today = json.current.time.slice(0, 10), snow = snowAt(h, i, key), frost = frostAt(h, i, fzOf(key), json.elevation);
             // A fresher reading: the list shows it too. Its height and freeze level stay (bug hunt L2: trail colours split by
             // height and the Today line's freeze phrase changed after a card opened).
-            loamCells.set(key, { at: Date.now(), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost,
+            loamCells.set(key, { at: Date.now(), got: Date.now(), off: json.utc_offset_seconds, ec: ecSnowOn(key), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost,
               el: Number.isFinite(json.elevation) ? json.elevation : was && Number.isFinite(was.el) ? was.el : null, fzNow: (() => { const f = fzOf(key), x = f && f.t.get(h.time[i]); return x ? x.m : was ? was.fzNow : null; })() });
+            saveLoamCells();
             if (!was || was.lmi !== lmi || was.snow !== snow || was.frost !== frost) render();
           };
           if (all === true) keep();
-          else extras.then(() => { if (!t.wx || t.wx.json !== json) return; json.snowPending = false; keep(); const el = box(); if (el) renderWeather(el, json, cellOf(t), t); paintFacts(t); });
+          keepCard();
+          if (all !== true) extras.then(() => { keepCard(); if (!t.wx || t.wx.json !== json) return; json.snowPending = false; keep(); const el = box(); if (el) renderWeather(el, json, cellOf(t), t); paintFacts(t); });
         }
       }
       const el = box(); if (el) renderWeather(el, t.wx.json, cellOf(t), t);
@@ -5241,6 +5582,11 @@ out body;`;
       if (dirOpen === t && $("fLoam") && $("fLoam").textContent === "…" && !(loamCells.get(cellOf(t)) || {}).lmi) $("fLoam").textContent = "–";
     }
   }
+  // The freeze line kept with a trail's last forecast (keepCard); null in it: none below 3,000 m (Infinity isn't kept as a number).
+  const keptFz = (w) => {
+    const a = w.kept && w.kept.fz, n = (v) => (v == null ? Infinity : v);
+    return a && a.length ? { t: new Map(a.map(([x, m, lo, hi, per]) => [x, { m: n(m), lo: n(lo), hi: n(hi), per: per.map(([name, h]) => ({ name, h: n(h) })) }])) } : null;
+  };
   let endsAsked = null;   // the trail whose top and bottom snow squares were asked for (once per trail)
   let wxHowOpen = false;   // "How this is worked out" kept open while the card redraws (heights, snow come in)
   function renderWeather(el, w, key, t) {
@@ -5254,10 +5600,10 @@ out body;`;
     // At night in the trail's own time zone (alex: a sun at 11:30 pm in Quebec), a moon for a clear sky.
     const icon = c.is_day === 0 && c.weather_code <= 2 ? (c.weather_code === 2 ? "☁️" : "🌙") : dayIcon;
     const today = c.time.slice(0, 10);
-    const fz = fzOf(key), snow = snowAt(h, i, key), aheadDays = lmiDays(h, today, key, fz, w.elevation, i), ecSn = ecSnowOn(key);
+    const fz = fzOf(key) || keptFz(w), snow = snowAt(h, i, key), aheadDays = lmiDays(h, today, key, fz, w.elevation, i), ecSn = ecSnowOn(key);
     // Snow at the trail's lowest and highest points too (snowEnds). Their squares of Environment Canada's grid are read
     // first when the trail reaches into one not read yet, then the card is drawn again.
-    const ends = ecSn && t && t.elev ? snowEnds(t.elev.pts) : null;
+    const ends = ecSn ? (t && t.elev ? snowEnds(t.elev.pts) : null) : (w.kept && t && w.kept.id === t.id && w.kept.ends) || null;
     if (ecSn && t && t.elev && !ends && endsAsked !== t.id) {
       endsAsked = t.id;
       const ps = t.elev.pts.filter((p) => Number.isFinite(p.e));
@@ -5278,7 +5624,7 @@ out body;`;
     const soon = aheadDays.find(primeDay), soonD = soon && [soon.d, soon.v];
     // Snow on the ground: Environment Canada's snow analysis at this spot where it has one (snowAt), else the weather
     // model's depth (its own ground height, which can differ from the trail's).
-    const snowFrom = ecSn ? "Environment Canada snow analysis, an estimate; the days ahead add the weather model's change" : `weather model, an estimate${Number.isFinite(w.elevation) ? `, at ${Math.round(w.elevation)} m` : ""}`;
+    const snowFrom = ecSn || (w.kept && w.kept.ec) ? "Environment Canada snow analysis, an estimate; the days ahead add the weather model's change" : `weather model, an estimate${Number.isFinite(w.elevation) ? `, at ${Math.round(w.elevation)} m` : ""}`;
     const endsTxt = ends ? `about ${ends.a} cm at its lowest point (${ends.lo.toLocaleString("en-CA")} m)${snow != null && snow !== ends.a && snow !== ends.b ? `, ${snow} cm at its middle` : ""} and ${ends.b} cm at its highest point (${ends.hi.toLocaleString("en-CA")} m)` : "";
     const most = ends ? Math.max(snow == null ? 0 : snow, ends.a, ends.b) : snow;
     // All of it snowy (or no ends to compare): under snow. Snow at one end or the middle only: on part of it.
@@ -5304,7 +5650,7 @@ out body;`;
         ${facts ? "" : `<div><span>Loam moisture index</span>${lmi == null ? `<strong>–</strong><em>Not available here</em>` : `<strong>${lmi}</strong><em>${snowAll ? "Likely under snow" : snowy ? "Snow likely on part" : frozen ? "Frozen" : w.snowPending ? "Checking for snow…" : esc(lvl[1])}</em>`}</div>`}
         <div><span>Now</span><strong>${icon} ${Math.round(c.temperature_2m)}°C</strong><em>${esc(sky)}${Math.round(c.apparent_temperature) !== Math.round(c.temperature_2m) ? ` · feels ${Math.round(c.apparent_temperature)}°` : ""}</em></div>
       </div>
-      ${t && t.wx && t.wx.at ? `<p class="muted wx-src"><span>Open-Meteo weather models, read at ${esc(window.tfAsOf(t.wx.at))}</span></p>` : ""}
+      ${w.check && w.check.saved ? window.tfWx.savedHtml(w, "wx-check muted") : t && t.wx && t.wx.at ? `<p class="muted wx-src"><span>Open-Meteo weather models, read at ${esc(window.tfAsOf(t.wx.at))}</span></p>` : ""}
       ${lmi == null ? "" : `<div class="lmi-scale" role="img" aria-label="Loam moisture index ${lmi} out of 100"><i style="left:${lmi}%"></i></div>
       <div class="lmi-ends">${["Low", "Tacky", "Damp", "Wet", "Saturated"].map((x, k) => `<span style="left:${10 + 20 * k}%">${x}</span>`).join("")}</div>
       ${lmiKey(frozen || snowy || w.snowPending ? null : lvl)}
@@ -5318,11 +5664,11 @@ out body;`;
       ${snowNote}${frostNote}${fzHtml}
       ${lmi != null && (!isPrimeLoam(lmi) || snowy || frozen) && soonD ? `<p class="lmi-soon">${lmiDot(soonD[1])}Prime loam ${esc(dayName(soonD[0], today))} (${soonD[1]})</p>` : ""}
       <table class="etable wx-days"><thead><tr><th>Day</th><th>Sky</th><th>High / low</th><th title="Rain, and the chance of rain">Rain</th><th title="Loam moisture index at 1 pm">Loam</th></tr></thead><tbody>${days}</tbody></table>
-      ${window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml(w, { cls: "wx-check muted" }) : ""}<p class="wx-check muted"><span>Loam: Open-Meteo soil moisture (one model), adjusted for local ground (SoilGrids) and tuned by rider reports. An estimate.</span></p>`;
+      ${window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml(w, { cls: "wx-check muted", noSaved: true }) : ""}<p class="wx-check muted"><span>Loam: Open-Meteo soil moisture (one model), adjusted for local ground (SoilGrids) and tuned by rider reports. An estimate.</span></p>`;
     // The method under one fold at the end (alex picked "Yes, fold them" 2026-12-09, MTB review U6): the number's key,
     // local ground and rider tuning, how the freeze line and the forecast are worked out. What stays open: the number,
     // the Environment Canada check, snow and frozen ground, the freeze line, the days and where the models disagree.
-    const how = [...el.querySelectorAll(".lmi-key, .lmi-tune, .lmi-fz > p.muted, p.wx-check:not(.wx-split)")];
+    const how = [...el.querySelectorAll(".lmi-key, .lmi-tune, .lmi-fz > p.muted, p.wx-check:not(.wx-split):not(.wx-saved)")];
     if (how.length) {
       const d = document.createElement("details");
       d.className = "wx-how"; d.open = wxHowOpen;
@@ -5336,7 +5682,7 @@ out body;`;
   const niceStep = (span, n) => { const raw = span / n, p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw); };
   const fmtKm = (m, step) => (step < 1000 ? (m / 1000).toFixed(step < 100 ? 2 : 1) : (m / 1000).toFixed(0)) + " km";
   function renderElevation(el, t) {
-    const { pts, stats: s } = t.elev;
+    const { pts, stats: s } = asRidden(t);
     const W = Math.max(260, el.clientWidth || 320), H = 150, ml = 40, mr = 8, mt = 8, mb = 22;
     const pad = Math.max(5, (s.max - s.min) * 0.1);
     const yStep = niceStep(s.max - s.min + 2 * pad, 3);
@@ -5515,15 +5861,13 @@ out body;`;
     });
   }
   const loadTrailInfo = () => (trailInfo = trailInfo || (window.tfFrDesc || ((n, p) => p))("trail-info", fetch("data/trail-info.json?v=__V__").then((r) => r.json())).catch(() => { trailInfo = null; return null; }));
-  // alex: bike parks' own photos of a trail. Only photos the park's page labels with the trail's name; they stay on
-  // the park's site (we link to them, never copy them) and are credited to the park and photographer.
-  async function officialPhotos(t) {
+  // Bike parks' own pages with photos of a trail: a link only, never the picture, until the park says yes in writing
+  // (alex 2026-12-28; scripts/park-photos-check.mjs).
+  async function parkPhotoLinks(t) {
     const j = await loadTrailInfo(); if (!j) return [];
-    return infoFor(t, j, j.photos).map((e) => {
-      const s = j.src[e.s];
-      return { src: s.name, thumb: e.th || e.img, big: e.img, full: e.img, page: e.page || s.url, title: e.cap, about: "",
-        author: e.by || "", licence: "on the park's website", date: e.date || "", tagged: true, official: true };
-    });
+    const by = new Map();
+    infoFor(t, j, j.photos).forEach((e) => { const s = j.src[e.s]; if (e.page || !by.has(e.s)) by.set(e.s, { src: s.name, url: e.page || s.url }); });   // one link per park
+    return [...by.values()];
   }
   async function officialAbout(t) {
     const j = await loadTrailInfo(); if (!j) return [];
@@ -5558,28 +5902,25 @@ out body;`;
       const osm = t.tags["description:en"] || t.tags.description;
       if (osm) texts.push({ text: osm, src: "OpenStreetMap mappers", url: `https://www.openstreetmap.org/${t.osmType || "way"}/${t.id}` });
       if (tf.rec && tf.rec.about) texts.push({ text: tf.rec.about, src: "Recreation Sites and Trails BC", url: tf.rec.id ? `https://www.sitesandtrailsbc.ca/search/search-result.aspx?site=${encodeURIComponent(tf.rec.id)}&type=Trail` : null });
-      const [official, wiki, tagged, commons, pano, parkPhotos] = await Promise.all([officialAbout(t).catch(() => []),
+      const [official, wiki, tagged, commons, pano, parkLinks] = await Promise.all([officialAbout(t).catch(() => []),
         wikipediaAbout(t).catch(() => null), taggedPhotos(t).catch(() => []), commonsNear(t).catch(() => null), panoramaxNear(t).catch(() => null),
-        officialPhotos(t).catch(() => [])]);
+        parkPhotoLinks(t).catch(() => [])]);
       texts.unshift(...official);
       if (wiki) texts.push(wiki);
       const seen = new Set(), photos = [];
-      [...parkPhotos, ...tagged, ...(commons || []), ...(pano || [])].forEach((p) => { if (!seen.has(p.full) && !wintry(p)) { seen.add(p.full); photos.push(p); } });
-      t.about = { texts, photos, failed: commons == null && pano == null };
+      [...tagged, ...(commons || []), ...(pano || [])].forEach((p) => { if (!seen.has(p.full) && !wintry(p)) { seen.add(p.full); photos.push(p); } });
+      t.about = { texts, photos, parkLinks: parkLinks.filter((l) => !texts.some((x) => x.url === l.url)), failed: commons == null && pano == null };
     }
     const el = box(); if (!el) return;
     renderAbout(el, t);
   }
-  // "3 photos from Sun Peaks Resort's website, labelled with this trail's name. 2 photos taken within ..."
+  // "2 photos taken on or within 40 m of the trail, from Wikimedia Commons."
   function photoSummary(photos) {
     const n = (k) => `${k} photo${k === 1 ? "" : "s"}`, from = (l) => [...new Set(l.map((p) => p.src))].join(" and ");
-    const park = photos.filter((p) => p.official), rest = photos.filter((p) => !p.official);
-    return [park.length && `${n(park.length)} from ${from(park)}'s website, labelled with this trail's name.`,
-      rest.length && `${n(rest.length)} ${rest.every((p) => p.tagged) ? "linked to this trail on the map" : `taken on or within ${PHOTO_NEAR} m of the trail`}, from ${from(rest)}.`]
-      .filter(Boolean).join(" ");
+    return photos.length ? `${n(photos.length)} ${photos.every((p) => p.tagged) ? "linked to this trail on the map" : `taken on or within ${PHOTO_NEAR} m of the trail`}, from ${from(photos)}.` : "";
   }
   function renderAbout(el, t) {
-    const { texts, photos, failed } = t.about;
+    const { texts, photos, parkLinks, failed } = t.about;
     const mid = t.geom[Math.floor(t.geom.length / 2)];
     const credit = (p) => [p.author && `© ${p.author}`, p.licence, p.src].filter(Boolean).join(" · ");
     const desc = texts.map((d) => {
@@ -5593,8 +5934,9 @@ out body;`;
       ${photos.length > PHOTOS_FIRST ? `<button class="linkish ab-all" type="button">Show all ${photos.length} photos</button>` : ""}
       <p class="ab-src">${photoSummary(photos)} Tap one for its author and licence.</p>` : "";
     el.classList.remove("muted");
-    el.innerHTML = `${desc}${grid}
-      ${!texts.length && !photos.length ? `<p class="muted">${failed ? "Couldn't reach the photo sources right now." : "No description or photos found in open sources yet."}</p>` : ""}
+    const park = parkLinks.map((l) => `<p class="ab-src">Trail photos on the bike park's website: <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.src)}</a></p>`).join("");
+    el.innerHTML = `${desc}${grid}${park}
+      ${!texts.length && !photos.length && !park ? `<p class="muted">${failed ? "Couldn't reach the photo sources right now." : "No description or photos found in open sources yet."}</p>` : ""}
       <p class="ab-src"><a href="https://www.mapillary.com/app/?lat=${mid[0].toFixed(5)}&lng=${mid[1].toFixed(5)}&z=17" target="_blank" rel="noopener">Street-level photos on Mapillary</a>
         · <a href="https://commons.wikimedia.org/wiki/Special:UploadWizard" target="_blank" rel="noopener">Share your photo on Wikimedia Commons</a></p>`;
     el.querySelectorAll(".ab-more").forEach((b) => b.addEventListener("click", () => {
@@ -5695,13 +6037,13 @@ out body;`;
     return `<button type="button" class="chip why-chip" id="dirChip" data-why="dirNote">${lbl}</button>`;
   }
   function ebikeChip(t) {
-    const r = ebikeRule(t.tags, llOf(t));
+    const r = ebikeRule(t.tags, llOf(t), plainPath(t));
     return r ? `<button type="button" class="chip why-chip ebike-${r.k}" id="ebikeChip" data-why="ebikeNote">🔋 ${esc(r.short)}</button>` : "";
   }
   // The numbers under the head: loam now (from the same loam cell as the lists), length, descent and climb.
   function paintFacts(t) {
     if (dirOpen !== t || !$("fLoam")) return;
-    const c = loamCells.get(cellOf(t));
+    const c = (t.wx && t.wx.json && t.wx.json.cell) || loamCells.get(cellOf(t));   // cell: a kept forecast's own
     if (c && c.lmi != null) {
       const snowy = isSnowy(snowIn(cellOf(t), c)) || !!t.wxSnowy, frozen = !snowy && isFrozen(c.frost), k = LMI_LEVELS.indexOf(lmiLevel(c.lmi));
       $("fLoam").innerHTML = snowy ? snowIc(14) : frozen ? `<i class="lmi-dot" style="background:${FROZEN_COLOR}"></i>${c.lmi}` : `${lmiDot(c.lmi)}${c.lmi}`;
@@ -5717,7 +6059,7 @@ out body;`;
       $("fLoam").innerHTML = v == null ? "–" : snowy ? snowIc(14) : frozen ? `<i class="lmi-dot" style="background:${FROZEN_COLOR}"></i>${v}` : `${lmiDot(v)}${v}`;
       if (k >= 0) $("fLoamL").textContent = snowy ? "Snow" : frozen ? "Frozen" : isPrimeLoam(v) ? "Prime loam" : LMI_RIDE[k][1];
     }
-    const s = t.elev && t.elev.stats;
+    const s = t.elev && asRidden(t).stats;
     if (s) { $("fDown").textContent = `↓${Math.round(s.loss)} m`; $("fUp").textContent = `↑${Math.round(s.gain)} m`; }
   }
   function wireFacts(t) {
@@ -5743,6 +6085,8 @@ out body;`;
   if (window.tfDir) window.tfDir.onChange(() => {
     const el = $("dirNote"); if (el && dirOpen) el.outerHTML = dirNote(dirOpen);
     const ch = $("dirChip"); if (ch && dirOpen) ch.outerHTML = dirChip(dirOpen);
+    // (the way it is ridden came in after the card: its numbers, profile and Go to trail follow it)
+    if (dirOpen && dirOpen.elev && state.selected === dirOpen.id) { paintFacts(dirOpen); if ($("elev")) renderElevation($("elev"), dirOpen); setGoLink(dirOpen); }
   });
   // Alberta Parks' trail table came in (closures.js): its e-bike rule wins, in the details and the E-bikes OK chip.
   addEventListener("tf:closures", () => {
@@ -5757,6 +6101,9 @@ out body;`;
     logUse("view", "Trail card");
     // The last card's "closed" mark (closures.js) would hide this card's Go to trail and Ride it (MTB bug hunt 2026-12-15, M6).
     $("detail").classList.remove("cl-closed");
+    // A path the map does not tag for bikes (plainPath): no Ride it, To ride or Add to my ride, and a plain line saying so.
+    const plain = plainPath(t);
+    $("detail").classList.toggle("d-plain", plain);
     if (window.tfClosures && window.tfClosures.forget) window.tfClosures.forget();
     if (t.ghost) { openGhostDetail(t); return; }
     const d = $("detail");
@@ -5781,6 +6128,7 @@ out body;`;
         <div class="chips"><span class="chip ${t.cat}">${t.catLabel || CAT_LABEL[t.cat]}</span>${diffRangeBadge(t.tags, t.pieceTags)}${dirChip(t)}${t.ghost ? "" : ebikeChip(t)}${isUnoff(t) ? unoffTag(UNOFF_FLAGGED) : ""}${officialTag(t.official)}${t.use ? `<span class="use-tag">${USE_LABEL[t.use]}</span>` : ""}</div>
       </div>
       <div class="d-notes">
+        ${plain ? `<p class="plain-note">The map does not tag this path for bikes. Check the land manager's rules and signs.</p>` : ""}
         ${t.tags["tf:was"] ? `<p class="muted was-name">Was called ${t.tags["tf:was"].split(";").map((n) => `“${esc(n)}”`).join(", ")}</p>` : ""}
         <p class="diff-note muted why" id="diffNote"${t.tags["tf:diffwhy"] && difficulty(t.tags) === t.tags["tf:diff"] ? "" : " hidden"}>${esc(t.tags["tf:diffwhy"] || "")}</p>
         ${dirNote(t)}
@@ -6077,8 +6425,8 @@ out body;`;
       });
       const ol = d.querySelector("ol");
       if (!items.length) ol.innerHTML = ridden
-        ? `<li class="muted">Empty. Open a trail and tap + Ridden to add it here. Trails you ride with Ride › Start riding, or in rides you import, show up here on their own.</li>`
-        : `<li class="muted">Empty. Open a trail and tap ${x.id === TO_RIDE ? "☆ To ride" : "📁 Save"} to add it here.</li>`;
+        ? `<li class="muted">Open a trail and tap + Ridden to add it here. Trails you ride with Ride › Start riding, or in rides you import, show up here on their own.</li>`
+        : `<li class="muted">Open a trail and tap ${x.id === TO_RIDE ? "☆ To ride" : "📁 Save"} to add it here.</li>`;
       const lay = x.id === TO_RIDE ? toRide : ridden ? riddenMap : null;
       if (lay && items.length) {
         const mb = document.createElement("button");
@@ -6120,7 +6468,7 @@ out body;`;
       else if (b.dataset.wl === "finds") { const fb = window.tfShowFinds && window.tfShowFinds(); if (fb) setTimeout(() => { snapTo("peek"); focusTrail(fb, true); }, 0); }
       else if (sp === "moto") { if (window.tfMoto) window.tfMoto.openLog(); }   // My moto rides
       else if (sp && window.tfPoints) window.tfPoints.openLog(sp === "hunt" ? "hunts" : undefined);   // My hunts, the Fishing log
-      else location.href = "ride.html#rides";
+      else goPage("ride.html#rides");
     });
     box.appendChild(more);
   }
@@ -6135,6 +6483,8 @@ out body;`;
     renderFolders();
     panelScrollTo($("wantList"), "start", true);
   }
+  // My rides, Help, Privacy and Terms open over the map (page-over.js), so the map is still there after.
+  const goPage = (url) => { if (window.tfOver) window.tfOver.open(url); else location.href = url; };
   window.addEventListener("tf:open-folders", (e) => { e.detail.handled = true; showFolders(); });
 
   // ---- To-ride list: the "Want to ride" folder. ☆ To ride in a trail's details adds it in one tap, with a note
@@ -6553,7 +6903,12 @@ out body;`;
       // tfYou: left out of the iPhone's native 3D map, which shows your location itself (native-map.js, native-pins.js).
       // A marker (its own spot on the screen, the same size at every zoom), not a drawn circle: a drawn circle grew,
       // shrank and slid off your spot while zooming in and out (alex 2026-11-22: "My localization is moving when I zoom").
-      you.dot = L.marker(ll, { icon: L.divIcon({ className: "tf-you", html: "<i></i>", iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false, zIndexOffset: 900, tfYou: true })
+      // Under the map's pins (Skiing bug hunt N10, 2026-12-22: a 4-webcam count pin at Brohm Ridge was hidden by the dot):
+      // its own pane at 449, which rotate.js keeps with the pins that don't turn, under Hiking's places (450) and every
+      // other marker (600 and up) but over all trail lines and areas (the turning panes). Pins drawn on a canvas stay
+      // under it, as before.
+      if (!map.getPane("youDot")) map.createPane("youDot").style.zIndex = 449;
+      you.dot = L.marker(ll, { icon: L.divIcon({ className: "tf-you", html: "<i></i>", iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false, pane: "youDot", tfYou: true })
         .bindTooltip("You are here", { direction: "top", offset: [0, -10] }).addTo(youLayer);
       you.shown = ll; placeYou3d();
     } else moveDot(ll, acc);
@@ -6566,21 +6921,24 @@ out body;`;
     setStatus(msg, true);
     if (window.tfToast) window.tfToast(window.tfLang && window.tfLang.t ? window.tfLang.t(msg) : msg);
   }
+  // slow: no answer yet, rather than a no.
+  const locSlow = () => locSay(document.documentElement.classList.contains("in-app")
+    ? "Still finding your location. If location is off, turn it on for Trail Finder in your phone's Settings."
+    : "Still finding your location. If location is off, allow it for this site in your browser settings.");
+  const locOff = window.tfLocOff = (slow) => slow ? locSlow() : locSay(document.documentElement.classList.contains("in-app")
+    ? "Location wasn't shared. Allow location for Trail Finder in your phone's Settings, or search a place instead."
+    : "Location wasn't shared. Allow location for this site in your browser settings, or search a place instead.");
   function startTracking(onFirst) {
     you.onFirst = onFirst;
     // A Me tap with no fix and no answer after 12 s (an app whose location question went unanswered): say so.
     clearTimeout(you.slow);
-    if (onFirst && onFirst.asked) you.slow = setTimeout(() => { if (!you.ll && you.onFirst === onFirst) locSay(document.documentElement.classList.contains("in-app")
-      ? "Still finding your location. If location is off, turn it on for Trail Finder in your phone's Settings."
-      : "Still finding your location. If location is off, allow it for this site in your browser settings."); }, 12000);
+    if (onFirst && onFirst.asked) you.slow = setTimeout(() => { if (!you.ll && you.onFirst === onFirst) locSlow(); }, 12000);
     if (you.watch == null) {
       you.watch = navigator.geolocation.watchPosition(showYou, (err) => {
         if (err.code !== 1) return;                  // no fix yet: keep trying
         const asked = !!you.onFirst && you.onFirst.asked;
         stopTracking();
-        if (asked) locSay(document.documentElement.classList.contains("in-app")
-          ? "Location wasn't shared. Allow location for Trail Finder in your phone's Settings, or search a place instead."
-          : "Location wasn't shared. Allow location for this site in your browser settings, or search a place instead.");
+        if (asked) locOff();
       }, { enableHighAccuracy: true, maximumAge: 0 });   // always a fresh fix: an old one left the dot behind you
     } else if (you.ll && onFirst) { you.onFirst = null; onFirst(you.ll); }
     syncLocate();
@@ -6796,7 +7154,7 @@ out body;`;
   let showResultsUntil = 0;
   // Clear of the page's title bar (← Find  New trails), which sits over the top of the sheet: the results line was half
   // under it, starting mid-sentence (speed test 2026-11-06).
-  const showResults = () => { if (Date.now() < showResultsUntil) panelEl.scrollTo({ top: Math.max(0, $("status").offsetTop - 12 - ($("navBar") && !$("navBar").hidden ? $("navBar").offsetHeight : 0)) }); };
+  const showResults = () => { if (Date.now() < showResultsUntil) panelEl.scrollTo({ top: Math.max(0, $("status").offsetTop - 12 - stuckTop($("status"))) }); };
   $("findBtn").addEventListener("click", () => {
     if (!phoneMQ.matches) return;
     snapTo("half");                                  // results with the map above them
@@ -6939,6 +7297,17 @@ out body;`;
     hunt: [["trips", "🏕", "Hunting trips", "Camp, each day's wind and light, seasons on your dates"]],
     fish: [["trips", "🏕", "Fishing trips", "The water, each day's fishing estimate and weather, your catches"]],
   };
+  // What you recorded in each sport: the same row under Start on the Record page and in Saved (alex 2026-12-27, Skiing:
+  // "Not clear where to click to see the ride you recorded").
+  const REC_ROW = {
+    mtb: ["tours", "🚵", "My rides", "Rides you recorded or imported"],
+    ski: ["tours", "⛷", "My tours", "Ski tours you recorded or imported"],
+    hike: ["hike-log", "🥾", "My hikes", "Hikes you recorded: distance and climb"],
+    moto: ["moto-log", "🏍", "My adventure rides", "Rides you recorded or imported, with km of dirt"],
+    hunt: ["log-hunts", "🦌", "My hunts", "Each hunt you tracked: where you walked, the weather, what you saw"],
+    fish: ["tours", "🎣", "My fishing days", "Days you recorded: where you went, distance, photos"],
+  };
+  const recRow = () => card(...(REC_ROW[sportOf()] || REC_ROW.mtb));
   const rideRows = () => (RIDE_ROWS[sportOf()] || []).map((r) => card(...r)).join("");
   // A sport's trips (trip-core.js) open on that sport's own page, where their card lives.
   function openTrips() {
@@ -6948,7 +7317,7 @@ out body;`;
     if (phoneMQ.matches && t && t.getAttribute("aria-current") !== "true") t.click();
     (window.tfLoadSport ? window.tfLoadSport(sp) : Promise.resolve()).catch(() => {}).then(() => { const T = window.tfTrips && window.tfTrips[id]; if (T && T.list) T.list(); });
   }
-  function hubHtml(page) {
+  function hubHtml(page, desk) {
     const mtb = !isAlt();
     // The same order as every sport's own tab (alex picked "one home for every sport", 2026-10-27): search, Today,
     // big buttons, then a list. The "On the map" chips are gone: they repeated Layers (alex picked "Yes, remove them"
@@ -6970,6 +7339,7 @@ out body;`;
     const w = words();
     if (page === "ride") return `<button type="button" class="hub-start" data-hub="start">${w.start}</button>
       <p class="hub-note">${w.note}</p>
+      ${desk ? "" : recRow()}
       ${mtb ? card("plan", "✎", "Plan a route", "Tap points, or pick the trails you want") : ""}
       ${mtb && window.tfLoops && window.tfLoops.near ? card("loops", "🔁", "Suggested loops", "From parking near you: Easy, Classic, Technical, Big day") : ""}
       ${mtb ? card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day") : ""}
@@ -6978,7 +7348,7 @@ out body;`;
       ${rideRows()}
       ${!window.tfLive ? "" : sportOf() === "moto" ? card("live", "👥", "Group ride", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Every rider in your group on one map")
         : card("live", "📡", "Share my live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Friends and family see where you are")}
-      ${window.tfNearby ? card("nearby", "👥", "Group with no signal", window.tfNearby.on() ? "On now: tap to see your group or stop" : "Phones and radios share over Bluetooth") : ""}`;   // My rides and Add a trail live in Saved; Offline maps in Saved
+      ${window.tfNearby ? card("nearby", "👥", "Group with no signal", window.tfNearby.on() ? "On now: tap to see your group or stop" : "Phones and radios share over Bluetooth") : ""}`;   // Add a trail lives in Saved; Offline maps in Saved
     // (and at the bottom of Layers), Live location here only (one home each, test of 2026-11-29)
     // Saved in each sport is that sport's own (alex, 2026-10-26: "every mode should have its own feature"): no bike
     // folders or routes in Skiing, Hunting or Fishing, but their log and the points saved in them (ski-points.js #spBox).
@@ -6986,14 +7356,14 @@ out body;`;
     const seasonCard = () => (window.tfSeason ? card("season", "📈", "Season goals", window.tfSeason.line() || "Goals for this season, and a recap") : "");
     if (page === "saved" && !mtb) {
       const sp = sportOf();
-      return seasonCard() + (sp === "hunt" ? card("log-hunts", "🦌", "My hunts", "Each hunt you tracked: where you walked, the weather, what you saw")
+      return seasonCard() + (sp === "hunt" ? recRow()
           + card("log-works", "📈", "What works", "The wind, pressure and moon when you find animals")
           + card("log-harvest", "🎯", "Harvests", "By season, with a CSV")
           + card("log-cam", "📷", "Trail cameras", "Every check, in order")
-        : sp === "fish" ? card("log", "🎣", "Fishing log", "Your catches and what works for you")
-        : sp === "hike" ? card("hike-saved", "✎", "Saved hikes", "Hikes you planned or starred to do") + card("hike-log", "🥾", "My hikes", "Hikes you recorded: distance and climb")
-        : sp === "moto" ? card("moto-routes", "✎", "Saved adventure routes", "Routes you planned") + card("moto-log", "🏍", "My adventure rides", "Rides you recorded or imported, with km of dirt") + card("moto-bike", "⚙", "My bikes", "Your bikes: weight, tank, tires, skill")
-        : card("ski-planned", "✎", "Planned tours", "Tours you planned and saved") + card("tours", "⛷", "My tours", "Ski tours you recorded or imported"))
+        : sp === "fish" ? recRow() + card("log", "📓", "Fishing log", "Your catches and what works for you")
+        : sp === "hike" ? card("hike-saved", "✎", "Saved hikes", "Hikes you planned or starred to do") + recRow()
+        : sp === "moto" ? card("moto-routes", "✎", "Saved adventure routes", "Routes you planned") + recRow() + card("moto-bike", "⚙", "My bikes", "Your bikes: weight, tank, tires, skill")
+        : card("ski-planned", "✎", "Planned tours", "Tours you planned and saved") + recRow())
         + offlineCard()
         + `<div class="hub-slot" data-slot="points"></div>`;
     }
@@ -7001,7 +7371,7 @@ out body;`;
     // 2026-11-02: "Your spots" and "Add a trail" sat above the list a rider had just asked for).
     // MTB's Saved in the same order as Skiing's (alex 2026-12-06, "make all saved page like skiing"): season goals, what
     // you planned, what you rode, offline maps, then your trail folders and spots.
-    if (page === "saved") return seasonCard() + card("routes", "✎", "Planned routes", (() => { let n = 0; try { n = (JSON.parse(localStorage.getItem("tf:planSaved") || "[]") || []).length; } catch {} return n ? `${n} saved route${n > 1 ? "s" : ""}` : "Routes you planned and saved"; })()) + card("tours", "🚵", "My rides", "Rides you recorded or imported")
+    if (page === "saved") return seasonCard() + card("routes", "✎", "Planned routes", (() => { let n = 0; try { n = (JSON.parse(localStorage.getItem("tf:planSaved") || "[]") || []).length; } catch {} return n ? `${n} saved route${n > 1 ? "s" : ""}` : "Routes you planned and saved"; })()) + recRow()
       + offlineCard() + `<div class="hub-slot" data-slot="saved"></div><div class="hub-slot" data-slot="points"></div>`;
     if (page === "more") {
       // What Google's AI is used for, in this sport only: fish ID is Fishing's (MTB review 2026-12-09, C4).
@@ -7141,7 +7511,11 @@ out body;`;
       if (bk && tripSeen !== bk) { tripSeen = bk; new MutationObserver(() => { if (navTop() === "trip") $("navTitle").textContent = tripTitle(); }).observe(bk, { childList: true }); }
     } else if (navTop() === "trip") navBack();
   };
+  // Directions (go-there.js) lies over everything: going back closes it first, and what was under it stays.
+  const goOpen = () => !!(window.tfGo && window.tfGo.isOpen && window.tfGo.isOpen());
+  window.tfNavSync = () => syncHistory();
   function navBack() {
+    if (goOpen()) { window.tfGo.close(); return; }
     if (!$("about").hidden) { $("about").hidden = true; return; }
     if (!$("layersMenu").hidden && $("layersBtn").getAttribute("aria-expanded") === "true") { $("layersBtn").click(); return; }
     if (panelEl.classList.contains("detail-open")) { closeDetail(); syncHistory(); return; }
@@ -7154,20 +7528,24 @@ out body;`;
     navStack.pop();
     showNav(navStack.length ? "keep" : "peek");
   }
-  const canGoBack = () => phoneMQ.matches && (!$("about").hidden || panelEl.classList.contains("detail-open") || navStack.length > 0);
+  const canGoBack = () => phoneMQ.matches && (goOpen() || !$("about").hidden || panelEl.classList.contains("detail-open") || navStack.length > 0);
   // The browser's back (swipe from the edge, Android's back button) steps back inside the app: one history
   // entry stands for "there's something to go back from", and is taken off again when there isn't.
-  let histHeld = false, skipPop = 0;
+  // Our own step back lands a moment later (more on a busy phone). Until then the entry isn't touched: a sheet closed,
+  // opened and closed again in that moment stepped back twice, right out of the app (speed check, 2026-12-29).
+  let histHeld = false, skipPop = 0;   // skipPop: when our step back was asked for, 0 once it landed
   // An entry left by this page before it was loaded again (back from Terms or Help in the app): not one held now.
   if (history.state && history.state.tfNav) history.replaceState(null, "");
   // The Android app's Back button (native.js) steps back here only while the page holds its entry.
   window.tfNavHeld = () => histHeld && !!(history.state && history.state.tfNav);
   function syncHistory() {
+    if (skipPop && Date.now() - skipPop < 5000) return;   // popstate below comes back here
+    skipPop = 0;
     if (canGoBack() && !histHeld) { history.pushState({ tfNav: 1 }, ""); histHeld = true; }
-    else if (!canGoBack() && histHeld && history.state && history.state.tfNav) { histHeld = false; skipPop++; history.back(); }
+    else if (!canGoBack() && histHeld && history.state && history.state.tfNav) { histHeld = false; skipPop = Date.now(); history.back(); }
   }
   window.addEventListener("popstate", () => {
-    if (skipPop) { skipPop--; return; }
+    if (skipPop) { skipPop = 0; syncHistory(); return; }
     histHeld = false;
     if (canGoBack()) navBack();
     syncHistory();
@@ -7177,7 +7555,7 @@ out body;`;
   $("navBack").addEventListener("click", (e) => { e.stopPropagation(); navBack(); });   // not the sheet's "grow when tapped"
   // The iPhone app's swipe back from the left edge (native.js) does what ← Back does here, and slides the sheet with the
   // finger. A sport's own card in the sheet with nothing under it goes to native.js's own rule (its close button).
-  window.tfBackSwipe = { can: () => canGoBack(), el: () => (!$("about").hidden ? $("about") : panelEl), go: () => navBack() };
+  window.tfBackSwipe = { can: () => canGoBack(), el: () => (goOpen() ? window.tfGo.el() : !$("about").hidden ? $("about") : panelEl), go: () => navBack() };
   window.tfShowSaved = () => { if (!phoneMQ.matches && isAlt()) return false; if (panelEl.classList.contains("detail-open")) closeDetail(); navTo("saved", { root: true }); return true; };
   $("tabbar").addEventListener("click", (e) => {
     const b = e.target.closest("[data-nav]"); if (!b) return;
@@ -7201,7 +7579,8 @@ out body;`;
     navTo("find", { root: true });
     // in the same tap, or iPhones don't open the keyboard; the other sports' tabs search places (and Skiing routes)
     const box = isAlt() ? document.querySelector(`#${{ ski: "skiPane #skFind", hunt: "huntPane .ps-box input", fish: "fishPane .ps-box input", moto: "motoPane .ps-box input", hike: "hikePane .ps-box input" }[sportOf()]}`) : $("trailQ");
-    if (box) box.focus();
+    // Not scrolled to: the sheet is still on its way up, and the browser slid the box under the sheet's title (2026-12-25).
+    if (box) box.focus({ preventScroll: true });
   });
   $("peekPhoto").addEventListener("click", (e) => { e.stopPropagation(); if (window.tfPhotoFind) window.tfPhotoFind.open(); });
   // Same look in every sport (alex picked option B, 2026-10-27): the map's sheet has the same search box, a row of the
@@ -7287,16 +7666,22 @@ out body;`;
       const lv = lmiLevel(v), col = LMI_RIDE[LMI_LEVELS.indexOf(lv)][0];
       // The sun as its line drawing here: #mtbNow is data-no-line, and Android's web view draws a bare ☀ in colour.
       const go = `<span>${window.tfLine ? window.tfLine("☀", 15) + " " : ""}Where to ride today ›</span>`;
-      mtbNowHtml = isSnowy(snow) ? `<span>${snowIc(15)} <b>Snow likely on the trails</b></span><span>About ${Math.round(snow)} cm here (estimate)</span>`
-        : isFrozen(frost) ? `<span><span class="dot" style="background:${FROZEN_COLOR}"></span><b>Ground likely frozen here</b> (estimate)</span>${go}`
-        : `<span><span class="dot" style="background:${col}"></span><b>Loam here: ${esc(lv[1])}</b> (${v}, estimate)</span>${go}`;
+      // Where the reading comes from and when it was read, short, inside its own fact (the line shows 3 facts at most):
+      // the line had no source and no time (MTB bug hunt pass 5, 2026-12-18, B12; rule 9). Snow: Environment Canada's
+      // snow analysis where its square is read, else the weather model, as the trail card says.
+      const ecT = isSnowy(snow) && ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null, at = ecT ? ecT.got : cell.file || cell.got;   // never cell.at: a failed refresh moves it (a 4-hour-old reading read "25 minutes ago", code review 2026-12-18)
+      const src = `<small class="now-src">${ecT ? "Environment Canada" : "Open-Meteo"}${at ? `, ${esc(window.tfAsOf(at))}` : ""}</small>`;
+      mtbNowHtml = isSnowy(snow) ? `<span>${snowIc(15)} <b>Snow likely on the trails</b></span><span>About ${Math.round(snow)} cm here (estimate)${src}</span>`
+        : isFrozen(frost) ? `<span><span class="dot" style="background:${FROZEN_COLOR}"></span><b>Ground likely frozen here</b> (estimate)${src}</span>${go}`
+        : `<span><span class="dot" style="background:${col}"></span><b>Loam here: ${esc(lv[1])}</b> (${v}, estimate)${src}</span>${go}`;
       // The freeze line (middle of 3 models) when the ground freezes somewhere below 3,000 m around here.
       const fz = cell.fzNow != null && cell.fzNow !== Infinity && !isSnowy(snow) ? (cell.fzNow === 0 ? "Ground likely frozen down to the valley" : `Ground likely frozen above ${esc(fzWord(cell.fzNow))}`) : "";
       if (fz) mtbNowHtml = mtbNowHtml.replace(go, () => `<span>${fz}</span>${go}`);
       // The same, short, for the Trails page row (each part its own text, so the French reads each).
-      mtbNowSub = isSnowy(snow) ? `<span>Snow likely on the trails</span> · <span>About ${Math.round(snow)} cm here (estimate)</span>`
+      const srcSub = ` <span class="now-src">${ecT ? "Environment Canada" : "Open-Meteo"}${at ? `, ${esc(window.tfAsOf(at))}` : ""}</span>`;   // the same source and time (B12)
+      mtbNowSub = (isSnowy(snow) ? `<span>Snow likely on the trails</span> · <span>About ${Math.round(snow)} cm here (estimate)</span>`
         : isFrozen(frost) ? `<span>Ground likely frozen here</span> (estimate)`
-        : `<span>Loam here: ${esc(lv[1])} (${v}, estimate)</span>${fz ? ` · <span>${fz}</span>` : ""}`;
+        : `<span>Loam here: ${esc(lv[1])} (${v}, estimate)</span>${fz ? ` · <span>${fz}</span>` : ""}`) + srcSub;
     }
     syncPeekToday();
   }
@@ -7344,6 +7729,25 @@ out body;`;
     quick(b.dataset.q);
   });
   hubEl.addEventListener("click", (e) => hubClick(e, hubEl));
+  // Plan on the map (beside 3D on phones, in the map's tools on computers): the sport's own planner, in one tap, in each
+  // sport that has one (alex 2026-12-26). A sport's files still loading: it opens as soon as they are in.
+  const PLAN_WORD = { mtb: "Plan a route", ski: "Plan a tour", hike: "Plan a hike", moto: "Plan a route" };
+  const planBtn = $("planMapBtn");
+  const planWord = () => { const w = PLAN_WORD[sportOf()]; if (!planBtn || !w || planBtn.dataset.w === w) return; planBtn.dataset.w = w; planBtn.title = w; planBtn.setAttribute("aria-label", w); planBtn.querySelector(".pm-l").textContent = "✎ " + w; };
+  planWord(); window.addEventListener("tf:sport", planWord);
+  const planOpen = {   // each opens its planner and says so; false: that sport's files aren't in yet
+    mtb: () => !!window.tfPlan && (window.tfPlan.open(), true),
+    ski: () => !!(window.tfSki && window.tfSki.planNow) && (window.tfSki.planNow(), true),
+    hike: () => !!window.tfHike && (window.tfHike.hub("plan"), true),
+    moto: () => !!window.tfMoto && (window.tfMoto.hub("plan"), true),
+  };
+  if (planBtn) planBtn.addEventListener("click", () => {
+    const sp = sportOf(), open = planOpen[sp];
+    if (!open || open() || !window.tfLoadSport) return;
+    const say = (t) => window.tfToast && window.tfToast(t);
+    say("Opening the planner…");
+    window.tfLoadSport(sp).then(() => sportOf() !== sp || open(), () => false).then((ok) => { if (!ok) say("Couldn't open the planner. Check your connection."); });   // another sport picked meanwhile: nothing
+  });
   // Share or Don't share picked in usage.js's own question while More (or the computer's Menu) is open: show it there too.
   document.addEventListener("tf:usage", () => { if (!window.tfUsage) return; document.querySelectorAll("[data-usage-nc]").forEach((n) => n.remove()); document.querySelectorAll("[data-usage]").forEach((b) => b.setAttribute("aria-pressed", String(window.tfUsage.on() === (b.dataset.usage === "true")))); });
   // The buttons of a hub page: the phone's sheet (#hub) or the computer's ☰ Menu (#deskMenu)
@@ -7379,12 +7783,12 @@ out body;`;
     else if (act === "account") document.querySelector(".brand [data-account-slot] button")?.click();
     else if (act === "about") $("aboutBtn").click();
     else if (act === "feedback") { if (window.tfFeedback) window.tfFeedback.open(); }   // feedback.js
-    else if (act === "support" || act === "privacy" || act === "terms") location.href = act + ".html";
+    else if (act === "support" || act === "privacy" || act === "terms") goPage(act + ".html");
     else if (act === "news") window.tfWhatsNew.open();
     else if (act === "tutorials") window.tfTutorials.open();   // tutorials.js
     else if (act === "friends") window.tfFriends.open();   // friends.js, alex only
     else if (act.startsWith("log") && window.tfPoints) window.tfPoints.openLog(act.slice(4) || undefined);   // My hunts' tabs, the Fishing log
-    else if (act === "tours") location.href = "ride.html#rides";
+    else if (act === "tours") goPage("ride.html#rides");
     else if (act === "ski-planned" && window.tfSki && window.tfSki.tours) window.tfSki.tours();   // winter.js: saved planned tours
     else if (act === "ski-plan") {   // winter.js: Plan a tour, through its own button (a selected line goes in first)
       const t = document.querySelector('#tabbar [data-nav="ski"]'), pb = $("skPlanBtn");
@@ -7403,7 +7807,7 @@ out body;`;
     const box = document.createElement("div");
     // MTB: My trails (folders) and spots open the Saved page in the side panel (U7); other sports keep them in their page.
     const mine = isAlt() ? "" : card("folders", "★", "My trails and spots", "Trail folders and the spots you saved");
-    box.innerHTML = `<div class="hub-sec">${esc(words().tab)}</div>${hubHtml("ride")}<div class="hub-sec">Saved</div>${hubHtml("saved")}${mine}${hubHtml("more")}`;
+    box.innerHTML = `<div class="hub-sec">${esc(words().tab)}</div>${hubHtml("ride", true)}<div class="hub-sec">Saved</div>${hubHtml("saved")}${mine}${hubHtml("more")}`;
     box.querySelectorAll(".hub-slot").forEach((x) => x.remove());   // the phone's borrowed lists stay in the side panel here
     const seen = new Set();   // Offline maps and Live location are on two phone pages: once here
     box.querySelectorAll(".hub-card[data-hub]").forEach((c) => { if (seen.has(c.dataset.hub)) c.remove(); else seen.add(c.dataset.hub); });
@@ -7925,8 +8329,11 @@ out body;`;
   // Outside the home zones: the Canada map chunks' roads (ca/r/<chunk>.json, OpenStreetMap roads near MTB trails,
   // scripts/build-canada-roads.mjs), for the chunks ca/r/index.json lists.
   let caRoadIdx = null;
-  const caRoads = (chunk) => (caRoadIdx || (caRoadIdx = fetch("ca/r/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caRoadIdx = null; }, 30000); return new Set(); })))
-    .then((have) => (have.has(chunk) ? fetch(`ca/r/${chunk}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null));
+  // A download that failed (no signal, a server hiccup) answers ROAD_FAIL, not "no roads here", so Moto's route check
+  // says it couldn't read them instead of "no closures mapped" (ADV bug hunt J2, 2026-12-17).
+  const ROAD_FAIL = { failed: true };
+  const caRoads = (chunk) => (caRoadIdx || (caRoadIdx = fetch("ca/r/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caRoadIdx = null; }, 30000); const s = new Set(); s.failed = true; return s; })))
+    .then((have) => (have.failed ? ROAD_FAIL : have.has(chunk) ? fetch(`ca/r/${chunk}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : ROAD_FAIL)).catch(() => ROAD_FAIL) : null));
   // One zone's roads, loaded once (also for "Getting there", which may need a zone the map hasn't shown yet).
   const roadLoads = new Map();
   function roadZone(z) {
@@ -7935,6 +8342,9 @@ out body;`;
       // Sorted after the trails in view (they matter more when the app opens), a slice at a time.
       // One zone at a time, nearest the middle of the screen first (sortTurn), so the roads on screen show first.
       roadLoads.set(z.id, Promise.all([z.chunk ? caRoads(z.chunk) : nightly(`roads-${z.id}.json`), sortReady().then(() => Promise.allSettled([...allLoads.values()]))]).then(async ([f]) => {
+        // didn't come (no signal): asked again on the next use, and said (zd.failed) to Moto's route check (J2)
+        const failed = f === ROAD_FAIL || (!z.chunk && nightlyFail.has(`roads-${z.id}.json`));
+        if (failed) setTimeout(() => { roadLoads.delete(z.id); }, 10000);
         await sortTurn(z, true);
         let turn = true;
         const done = () => { if (turn) { turn = false; sortDone(); } };
@@ -7953,7 +8363,7 @@ out body;`;
           // The roads show first; gates, bridges and logging areas follow a breath later (alex 2026-12-07: everything as
           // fast as possible). A closure kept in the big shared file (motor-closures.json, ~1 MB) is added once that file
           // is in (mvLoad), without holding the roads back (it was fetched before any road was drawn, Logging areas on or off).
-          const zd = { at: f && f.builtAt, list, feats: [], areas: [] };
+          const zd = { at: f && f.builtAt, list, feats: [], areas: [], ...(failed ? { failed: true } : {}) };
           roadData.set(z.id, zd);
           drawRoads();
           done();   // the next zone's trails or roads can start
@@ -8500,7 +8910,8 @@ out body;`;
     // Points: only the ones in view, from zoom 13, so a whole zone of markers never piles up.
     extraLayer.clearLayers();
     if (!on) return;
-    const view = map.getBounds().pad(0.2), seen = new Set();
+    // (all the ground a tilted 3D map shows, not only the flat map's box under its middle: tfSeen, as the huts)
+    const view = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2), seen = new Set();
     const pin = (x, kind, html) => {
       const ll = L.latLng(x.lat, x.lon);
       if (!view.contains(ll)) return;
@@ -8618,12 +9029,15 @@ out body;`;
     drawRoadExtras();
   });
   map.on("moveend", () => { loadRoads(); drawRoads(); });
+  window.addEventListener("tf:seen", drawRoadExtras);   // the 3D map moved by itself (a tilt, a flight): gates on the far ground (map3d.js)
   // The Snowmobile view tapped on or off (winter.js), or its trails turned on or off: the plain roads follow.
   window.addEventListener("tf:sled-view", (e) => { store.set("sledRoads", !!e.detail); loadRoads(); drawRoads(); });
   // Snowmobile trails turned off anywhere (Layers too): the roads go with them until the view is tapped again.
   window.addEventListener("tf:ski-layers", () => { if (store.get("sledRoads", false) && document.body.classList.contains("sport-ski") && window.tfSki && window.tfSki.sledOn && !window.tfSki.sledOn()) store.set("sledRoads", false); loadRoads(); drawRoads(); });
   window.addEventListener("tf:sport", () => setTimeout(() => { loadRoads(); drawRoads(); }, 0));
   // In Skiing's own Key (its main Key is hidden there)
+  (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => (window.tfKeyShared ? window.tfKeyShared() : ""));
+  window.addEventListener("tf:key", () => { if (window.tfSkiKeyRender && document.body.classList.contains("sport-ski")) window.tfSkiKeyRender(); });
   (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => (sledRoads() && !state.roads
     ? `<li><span class="sk-kic"><i style="background:var(--road-plain)"></i></span>Forest and dirt roads (BC government and OpenStreetMap). Snow on them isn't shown</li>` : ""));
   syncRoadsBtn();
@@ -8783,7 +9197,9 @@ out body;`;
       .filter((o) => o.d <= max).sort((a, c) => a.d - c.d)[0];
     // A trailhead only when it's close enough to be this trail's (Lost Lake's Tommy Moore got "Whistler Mountain, 2.3 km"),
     // and public parking only, as loops use (no "SPA Parking"; MTB review 2026-12-09, B5).
-    const th = near((x) => x.k === "th" || (x.k === "rec" && /trail/i.test(x.t.type || "")), TH_NEAR_M) || near((x) => x.k === "rec", TH_NEAR_M);
+    // Not a trailhead mapped as private or closed to the public (access=private, no...), as for parking (pass 5, 2026-12-18).
+    const pub = (x) => !NO_PARK.test((x.t && x.t.access) || "");
+    const th = near((x) => pub(x) && (x.k === "th" || (x.k === "rec" && /trail/i.test((x.t && x.t.type) || ""))), TH_NEAR_M) || near((x) => x.k === "rec" && pub(x), TH_NEAR_M);
     const park = near((x) => x.k === "p" && !NO_PARK.test((x.t && x.t.access) || "") && !NOT_PUBLIC_LOT(x.t || {}));
     // Water, toilets and repair stations: the nearest of each within 2 km of the trail.
     const needs = NEED_KINDS.map((k) => { const o = near((x) => x.k === k); return o && o.d <= 2000 ? { k, o } : null; }).filter(Boolean);
@@ -8807,7 +9223,10 @@ out body;`;
     // Only for a trail with a real descent (150 m or more): an 834 m green trail with 28 m of climb had it (B5).
     const sh = $("shuttle"), st = t.elev && t.elev.stats, drop = st ? Math.max(st.loss || 0, st.gain || 0) : null;
     if (sh && drop != null && drop < SHUTTLE_MIN_M) { sh.innerHTML = ""; return; }
-    if (sh) sh.innerHTML = `<h3>Shuttle access</h3><p class="muted">Forest roads near the ends of the trail.</p><ul class="plain acc-ends">${ends.map(endRow).join("")}</ul>`;
+    // No forest road near either end of a trail whose top isn't known: said once, not on both rows (never the same
+    // information twice on one screen; the phone test's twice-on-screen check found it on a made-up trail, 2026-12-21).
+    const rows = !known && !ends.some(([, ll]) => nearestRoad(ll, roads, END_ROAD_M)) ? [["Start and end", ends[0][1]]] : ends;
+    if (sh) sh.innerHTML = `<h3>Shuttle access</h3><p class="muted">Forest roads near the ends of the trail.</p><ul class="plain acc-ends">${rows.map(endRow).join("")}</ul>`;
   }
   // Pins on the map, from zoom 13, only the ones in view. Pins are kept while in view, so an open popup that pans the map stays open.
   const accessLayer = L.layerGroup().addTo(map), accessPins = new Map();   // id -> marker
@@ -8822,27 +9241,31 @@ out body;`;
     if (b && b.hidden !== h) { b.hidden = h; drawAccess(); renderKey(); }
   }
   window.addEventListener("tf:sport", () => setTimeout(syncAccessShown, 0));
+  // Drawn for all the ground in view: the flat map's box and, under a tilted 3D map, the far ground it shows (tfSeen:
+  // the pins stopped part-way up the screen, as the huts did, alex 2026-12-10). seenBox: the box round it, for the files.
+  const seenBox = (pad) => { const b = map.getBounds().pad(pad), s = (window.tf3dSeen && window.tf3dSeen()) || (window.tfNativeSeen && window.tfNativeSeen()); return s && s.bounds ? b.extend(s.bounds) : b; };
   function drawAccess() {
     if (!accessOn() || map.getZoom() < FEAT_MIN_ZOOM) { accessLayer.clearLayers(); accessPins.clear(); return; }
-    const view = map.getBounds().pad(0.2);
-    accessPins.forEach((m, id) => { if (!view.contains(m.getLatLng())) { accessLayer.removeLayer(m); if (m.dot) accessLayer.removeLayer(m.dot); accessPins.delete(id); } });
-    accessZonesIn(view).then((zs) => zs.forEach((z) => accessZone(z).then((pts) => {
+    const view = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2);
+    accessPins.forEach((m, id) => { if (!view.contains(m.getLatLng())) { accessLayer.removeLayer(m); accessPins.delete(id); } });
+    accessZonesIn(seenBox(0.2)).then((zs) => zs.forEach((z) => accessZone(z).then((pts) => {
       if (!accessOn() || map.getZoom() < FEAT_MIN_ZOOM) return;
-      const now = map.getBounds().pad(0.2);
+      const now = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2);
       pts.forEach((x) => {
         const ll = L.latLng(x.lat, x.lon), k = ACCESS[x.k];
         if (!now.contains(ll) || accessPins.has(x.id)) return;
-        // A tap opens its card in the panel (openAccessPoint), as Skiing's huts do. A small dot of the same colour sits
-        // under the pin: the 3D map copies tappable dots (map3d.js), not pins, so the point is there and tappable in 3D too.
+        // A tap opens its card in the panel (openAccessPoint), as Skiing's huts do. On the website's 3D map the pin
+        // itself is copied (map3d.js pins3d): the round dot that used to sit under it for 3D showed there as a second
+        // point on the same spot (review 2026-12-18).
         const open = (e) => { if (e) L.DomEvent.stopPropagation(e); openAccessPoint(x); };
         const m = L.marker(ll, { icon: pinIcon(k), keyboard: false, title: `${k.label}: ${accessName(x)}` }).on("click", open);
-        m.dot = L.circleMarker(ll, { radius: 6, color: "#fff", weight: 2, fillColor: k.bg, fillOpacity: 1 }).on("click", open);   // pins-ok: the far-zoom form of the access point's own pin just above
         accessPins.set(x.id, m);
-        accessLayer.addLayer(m.dot); accessLayer.addLayer(m);
+        accessLayer.addLayer(m);
       });
     })));
   }
   map.on("moveend", drawAccess);
+  window.addEventListener("tf:seen", drawAccess);   // the 3D map moved by itself (a tilt, a flight): pins on the far ground (map3d.js)
   // The card of a tapped access point: what it is, its facts, the forest road it's on, then "At this spot"
   // (point-info.js): the weather there for 3 days (3 models checked), sunrise and sunset, BC fire bans and wildfires,
   // and for a BC rec site its full record. Phones: the sheet comes up to half with the card at the top.
@@ -8877,11 +9300,12 @@ out body;`;
       if (staleCells([key]).length) await fetchLoamCells([key]).catch(() => {});
       const c = loamCells.get(key), box = live() && el.querySelector("[data-loam]");
       if (!box || !c) return;
-      if (isSnowy(c.snow)) { box.innerHTML = `<p><b>Snow likely on the ground here</b> <span class="mp-muted">(${snowSrc(key)})</span></p>`; return; }
-      if (isFrozen(c.frost)) { box.innerHTML = `<p><b style="color:${FROZEN_COLOR}">Ground likely frozen here</b> <span class="mp-muted">(Open-Meteo soil temperature at or below 0°C, an estimate: trails differ)</span></p>`; return; }
+      const f = loamFileAt(key), asOf = f ? ` <span class="mp-muted">as of ${esc(window.tfAsOf(f))}</span>` : "";
+      if (isSnowy(snowIn(key, c))) { box.innerHTML = `<p><b>Snow likely on the ground here</b> <span class="mp-muted">(${snowSrc(key)})</span>${ecSnowOn(key) ? "" : asOf}</p>`; return; }
+      if (isFrozen(frostIn(key, c))) { box.innerHTML = `<p><b style="color:${FROZEN_COLOR}">Ground likely frozen here</b> <span class="mp-muted">(Open-Meteo soil temperature at or below 0°C, an estimate: trails differ)</span>${asOf}</p>`; return; }
       if (c.lmi == null) return;
       const lv = lmiLevel(c.lmi), ride = LMI_RIDE[LMI_LEVELS.indexOf(lv)];
-      box.innerHTML = `<p><b style="color:${ride[0]}">Loam index ${c.lmi}: ${esc(lv[1])}</b>. ${esc(lv[2])}${c.frost === 1 ? ` <span>${esc(FROST_THAW)}</span>` : ""} <span class="mp-muted">Soil moisture around here today from Open-Meteo, tuned by rider reports. An estimate: trails differ.</span></p>`;
+      box.innerHTML = `<p><b style="color:${ride[0]}">Loam index ${c.lmi}: ${esc(lv[1])}</b>. ${esc(lv[2])}${c.frost === 1 ? ` <span>${esc(FROST_THAW)}</span>` : ""} <span class="mp-muted">Soil moisture around here today from Open-Meteo, tuned by rider reports. An estimate: trails differ.</span>${asOf}</p>`;
     })();
     // A rec site's full record replaces the short lines from the nightly file; if the province's record can't be read
     // (no signal, or a rec trail), the short lines come back.
@@ -8917,7 +9341,7 @@ out body;`;
     L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el);
     el.querySelectorAll(".lg-mode button").forEach((b) => b.addEventListener("click", () => {
       state.colorBy = b.dataset.c; store.set("colorBy", state.colorBy);
-      renderKey(); render(); loamForView();
+      renderKey(); render(); recolourPicked(); loamForView();
     }));
     return el;
   };
@@ -8926,10 +9350,11 @@ out body;`;
   document.querySelectorAll("#lmColours button").forEach((b) => b.addEventListener("click", () => {
     if (state.colorBy === b.dataset.c) return;
     state.colorBy = b.dataset.c; store.set("colorBy", state.colorBy);
-    renderKey(); render(); loamForView();
+    renderKey(); render(); recolourPicked(); loamForView();
   }));
   const areaSw = (a) => `<li><span class="lg-area" style="background:${a.color}${Math.round(a.fillOpacity * 255 + 40).toString(16)}; border: 1.5px ${a.dashArray ? "dashed" : "solid"} ${a.color}"></span>${a.label}</li>`;
   const keyOpen = new Set();   // which of the legend's map-layer sections the rider opened (closed by default to keep the key short)
+  const keyShut = new Set();   // sections the rider folded
   // The first time the rider turns a layer on, its key pops open so they see what the colours mean (alex).
   const keyWas = {}, keySeen = new Set(store.get("keySeen", []));
   function popFirstKey() {
@@ -8942,14 +9367,33 @@ out body;`;
     if (popped) store.set("keySeen", [...keySeen]);
     return popped;
   }
+  const sw = (style, label) => `<li><i style="${style}"></i>${label}</li>`;
+  const section = (title, items) => `<li class="lg-more"><details data-k="${title}"${keyOpen.has(title) || (title === "Forest roads" && state.roads && !keyShut.has(title)) ? " open" : ""}><summary>${title}</summary><ul>${items}</ul></details></li>`;
+  const keyRoads = () => section("Forest roads", ["good", "degraded", "heavy", "impass", "unknown", "closed"].map((st) => {
+      const c = roadStyle(st).color;
+      return sw(ROAD_STYLE[st].dashArray ? `background: repeating-linear-gradient(90deg, ${c} 0 6px, #fff 6px 10px)` : `background: ${c}`, ROAD_STATUS[st].label);
+    }).join("") + EAST_ROADS.filter((r) => map.hasLayer(r.layer)).map((r) => sw("background: repeating-linear-gradient(90deg, #8a8f98 0 6px, #fff 6px 10px)", r.key)).join(""))
+    + section("Road features (zoom in)", Object.values(FEAT).map((k) => `<li>${pinHtml(k, "lg-ico")}${k.label}</li>`).join(""));
+  const keyAreas = () => section("Logging areas", Object.values(AREA_STYLE).map(areaSw).join("")
+    + (map.hasLayer(qcLogging) ? sw("background: #d4e3b5; border: 2px solid #d4a017", "Quebec: authorized cut (CR = clear cut)") + sw("background: #ffd6ec; border: 2px solid #f0509c", `Quebec: logged ${QC_LOG_YEARS[0]} to ${QC_LOG_YEARS.at(-1)}`) : "")
+    + (onAreas.some((a) => a.k === "plan") ? sw("background: #f2c94c; border: 2px solid #b8860b", "Ontario: logging planned this year (April to March)") : "")
+    + (onAreas.some((a) => a.k === "done") ? sw("background: #ffd6ec; border: 2px solid #f0509c", "Ontario: logged in the newest reported year") : "")
+    + (map.hasLayer(lossLayer) && lossSkip(map.getCenter().lat, map.getCenter().lng) === false ? sw("background: #f050a0", "Forest cut or burned 2020 and later (from space)") + sw("background: #7b2cbf", "Forest cut or burned 2010 to 2019") : ""));
+  // Forest roads and Logging areas are one switch and one look in every sport, so every sport's own Key explains them as
+  // MTB's does, while they're on (phone test round 6: only MTB did, and Adventure moto opens with Forest roads on).
+  // Forest roads starts unfolded while it's on: its colours are most of what Adventure moto's map shows, and new riders
+  // opened the Key again and again (2026-12-28). It stays folded once the rider folds it.
+  // tfKeyShared: the list items (Skiing's Key is a list too); tfKeyList: those in their own list, for a Key box.
+  window.tfKeyShared = () => (state.roads ? keyRoads() : "") + (state.areas ? keyAreas() : "");
+  window.tfKeyList = () => { const li = window.tfKeyShared(); return li && `<ul class="key-lis">${li}</ul>`; };
+  // (a section stays open or folded as the rider left it; "toggle" doesn't bubble)
+  document.addEventListener("toggle", (e) => { const d = e.target; if (d.matches && d.matches(".lg-more details[data-k]") && d.isConnected) { if (d.open) { keyOpen.add(d.dataset.k); keyShut.delete(d.dataset.k); } else { keyOpen.delete(d.dataset.k); keyShut.add(d.dataset.k); } } }, true);
   function renderKey() {
     const popped = popFirstKey();
     const byDiff = state.colorBy === "diff";
     document.querySelectorAll(".legend .lg-mode button, #lmColours button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.c === state.colorBy)));
-    const sw = (style, label) => `<li><i style="${style}"></i>${label}</li>`;
     const dots = "background: repeating-linear-gradient(90deg, var(--fg) 0 3px, transparent 3px 7px)";
     const unoffSw = FRIEND ? sw(dots, "Unofficial") : "";   // the public map never shows unofficial trails (pubHidden)
-    const section = (title, items) => `<li class="lg-more"><details data-k="${title}"${keyOpen.has(title) ? " open" : ""}><summary>${title}</summary><ul>${items}</ul></details></li>`;
     let html = state.colorBy === "loam"
       ? LMI_LEVELS.map((l, k) => sw(`background: ${LMI_RIDE[k][0]}`, `${k * 20}–${Math.min(100, l[0] - 1)} ${esc(l[1])}`)).join("") + sw(`background: ${SNOW_COLOR}`, `${snowIc(13)} Snow (${SNOW_CM} cm or more, estimate)`) + sw(`background: ${FROZEN_COLOR}`, "Frozen ground (soil at or below 0°C, estimate)")
         + sw(`background: ${THAW_COLOR}`, "Thawing or snowmelt likely (estimate)") + sw(`background: ${UNRATED}`, "Not read yet") + unoffSw
@@ -8959,17 +9403,9 @@ out body;`;
       : sw("background: var(--mtb)", "MTB tagged") + (!FRIEND ? "" : sw("background: repeating-linear-gradient(90deg, var(--looks) 0 8px, transparent 8px 12px)", "Likely MTB")
         + sw("background: repeating-linear-gradient(90deg, var(--ghost) 0 3px, transparent 3px 8px)", "Possible unmapped") + unoffSw);
     if (window.tfAlpine && window.tfAlpine.on()) html += window.tfAlpine.keyItem(sw);
-    if (state.roads) html += section("Forest roads", ["good", "degraded", "heavy", "impass", "unknown", "closed"].map((st) => {
-        const c = roadStyle(st).color;
-        return sw(ROAD_STYLE[st].dashArray ? `background: repeating-linear-gradient(90deg, ${c} 0 6px, #fff 6px 10px)` : `background: ${c}`, ROAD_STATUS[st].label);
-      }).join("") + EAST_ROADS.filter((r) => map.hasLayer(r.layer)).map((r) => sw("background: repeating-linear-gradient(90deg, #8a8f98 0 6px, #fff 6px 10px)", r.key)).join(""))
-      + section("Road features (zoom in)", Object.values(FEAT).map((k) => `<li>${pinHtml(k, "lg-ico")}${k.label}</li>`).join(""));
+    if (state.roads) html += keyRoads();
     else html += section("Forest roads", sw("background: var(--road-plain)", "Forest road (turn on Forest roads in Layers for status)"));
-    if (state.areas) html += section("Logging areas", Object.values(AREA_STYLE).map(areaSw).join("")
-      + (map.hasLayer(qcLogging) ? sw("background: #d4e3b5; border: 2px solid #d4a017", "Quebec: authorized cut (CR = clear cut)") + sw("background: #ffd6ec; border: 2px solid #f0509c", `Quebec: logged ${QC_LOG_YEARS[0]} to ${QC_LOG_YEARS.at(-1)}`) : "")
-      + (onAreas.some((a) => a.k === "plan") ? sw("background: #f2c94c; border: 2px solid #b8860b", "Ontario: logging planned this year (April to March)") : "")
-      + (onAreas.some((a) => a.k === "done") ? sw("background: #ffd6ec; border: 2px solid #f0509c", "Ontario: logged in the newest reported year") : "")
-      + (map.hasLayer(lossLayer) && lossSkip(map.getCenter().lat, map.getCenter().lng) === false ? sw("background: #f050a0", "Forest cut or burned 2020 and later (from space)") + sw("background: #7b2cbf", "Forest cut or burned 2010 to 2019") : ""));
+    if (state.areas) html += keyAreas();
     if (firesOn()) {
       // The satellite fire areas and Alberta's fire orders only get a key line when some are on the map.
       const has = (k) => fires && (k === "m3" ? fires.perims.some((p) => p.src === "m3") : fires.restr.some((a) => a.kind === k));
@@ -8986,7 +9422,7 @@ out body;`;
       const sec = $("keyList").querySelector(`details[data-k="${popped}"]`);
       if (sec) sec.scrollIntoView({ block: "nearest" });
     }
-    $("keyList").querySelectorAll(".lg-more details").forEach((d) => d.addEventListener("toggle", () => { if (d.open) keyOpen.add(d.dataset.k); else keyOpen.delete(d.dataset.k); }));
+    window.dispatchEvent(new Event("tf:key"));   // the other sports' Keys: their Forest roads and Logging areas parts
     $("keyNote").textContent = state.colorBy === "loam"
       ? `Today's Loam moisture index estimate on each trail. 40–59 is prime loam. Where a trail's heights are known, its colour changes along it at the snow line and freeze line (Environment Canada snow analysis and 3 weather models, estimates).${map.getZoom() < LOAM_MAP_ZOOM ? " Zoom in to colour more trails." : ""}`
       : byDiff
@@ -9032,8 +9468,30 @@ out body;`;
     const on = [...layersMenu.querySelectorAll(`.lm-overlays button, .lm-ski button, .lm-ski input, .lm-hike input${own ? `, .lm-${own} input[type=checkbox]` : ""}`)].filter((b) => (b.checked || b.getAttribute("aria-pressed") === "true") && !b.hidden
       && b.id !== "tilt3dBtn"   // a way of moving the map, not a layer: with it the computer said 5 and the phone 4 (ADV review C8, 2026-12-08)
       && !b.closest(".sk-routes") && (ski || !b.closest(".lm-ski")) && (hike || !b.closest(".lm-hike")) && getComputedStyle(b).display !== "none").length;
-    $("layersN").textContent = on ? String(on) : "";
+    let sp = ski ? "ski" : hike ? "hike" : own;
+    // winter.js puts the sport on the page a moment after this first counts: until then it isn't MTB, but the sport set.
+    if (!sp) { sp = "mtb"; try { sp = JSON.parse(localStorage.getItem("tf:sport")) || "mtb"; } catch {} if (sp !== "mtb" && !document.body.classList.contains("sport-mtb")) return; sp = "mtb"; }
+    showCount(sp, on);
   }
+  // Each sport's layers come in one file at a time: the number went 1, 4, 5 over 11 s as the app opened (alex 2026-12-28).
+  // So a sport shows its last number until the count has held still for 3 s, or a layer is tapped.
+  let countFor = "", countSure = true, countT = 0, countOn = 0;
+  const putCount = (n) => { $("layersN").textContent = n ? String(n) : ""; };
+  const sureCount = () => { clearTimeout(countT); countSure = true; putCount(countOn); try { localStorage.setItem("tf:layersN:" + countFor, String(countOn)); } catch {} };
+  function showCount(sp, on) {
+    if (sp !== countFor && countFor && countSure) try { localStorage.setItem("tf:layersN:" + countFor, String(countOn)); } catch {}   // left within the 3 s
+    const moved = on !== countOn; countOn = on;
+    if (sp !== countFor) {
+      countFor = sp;
+      let was = null; try { was = localStorage.getItem("tf:layersN:" + sp); } catch {}
+      countSure = was === null;   // never opened here: counted as it comes
+      putCount(countSure ? on : +was || 0);
+      clearTimeout(countT); countT = setTimeout(sureCount, 3000);
+    } else if (countSure) { putCount(on); clearTimeout(countT); countT = setTimeout(sureCount, 3000); }
+    else if (moved) { clearTimeout(countT); countT = setTimeout(sureCount, 3000); }
+  }
+  // (a tap on a layer, a quick look or a sport's own quick buttons: counted right away; a script's own click on a button as the app opens isn't one)
+  document.addEventListener("click", (e) => { if (countFor && e.target.closest && (e.isTrusted || e.target.matches("input")) && e.target.closest("#layersMenu, #skViews, #peekQuick")) countSure = true; }, true);
   // Counted once changes settle (150 ms): it reads the page's styles, and each change while the app opened made the phone
   // work the whole page's styles out again (57 times, ~1.7 s of a mid-range phone's first open, 2 s target 2026-11-30).
   let countQ = 0;
@@ -9235,6 +9693,19 @@ out tags center qt;`;
   const toItems = (elements) => elements.filter((e) => e.tags && e.center && (e.tags.name || e.tags["mtb:name"]))
     .map((e) => ({ t: e.type === "relation" ? "r" : "w", id: e.id, c: [+e.center.lat.toFixed(5), +e.center.lon.toFixed(5)], tags: e.tags }));
 
+  // A way the nightly all-trails lists hold as a bike trail (MTB tagged, in an MTB route or riding area, on a bike list,
+  // in an MTB network): looked up by id, one index per zone list.
+  const bikeIdx = new WeakMap();
+  function knownBike(id) {
+    for (const list of allData.values()) {
+      if (!list) continue;
+      let m = bikeIdx.get(list);
+      if (!m) bikeIdx.set(list, m = new Map(list.map((w) => [w.id, w.c.cat])));
+      const cat = m.get(id);
+      if (cat) return cat !== "other";
+    }
+    return false;
+  }
   // Named MTB trails from the daily all-trails list that the zone's name list doesn't have (newer, or missed), as name items.
   function withMtbNames(zid, items) {
     const list = allData.get(zid);
@@ -9307,6 +9778,9 @@ out tags center qt;`;
     const list = [];
     for (const i of items.values()) {
       if (i.t === "w" && pubSecret(i.tags, i.c, i.id)) continue;   // the public map never names a hidden trail
+      // A walkers' or skiers' path with no bike tag is not an MTB search hit, unless the nightly list knows it as a bike
+      // trail: "Trail · Whistler" rows opened hiking trails in a BC park as bike trails (pass 5, 2026-12-18, A1).
+      if (i.t === "w" && footOnly(i.tags) && !knownBike(i.id)) continue;
       const pieces = i.t === "w" && roadPieces(i.id);
       if (pieces) pieces.forEach((p) => list.push({ ...i, k: p.k, c: p.mid }));
       else list.push(i);
@@ -9776,16 +10250,31 @@ out tags center qt;`;
     const ids = (t.segIds && t.segIds.length ? t.segIds : [t.id]).slice(0, 40), name = trailName(t);
     const url = `${appUrl()}#trail=${t.osmType === "relation" ? "r" : "w"}:${ids.join(".")}:${encodeURIComponent(name)}`;
     const lvl = DIFF[difficulty(t.tags)];
-    window.tfShare({ title: name, text: `${name}${t.zone ? ` (${t.zone})` : ""}${lvl ? `, ${lvl.label}` : ""}${t.km ? `, ${fmtLen(t.km)}` : ""}`, url });
+    const inLang = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);   // the friend reads the grade and length in the app's language
+    window.tfShare({ title: name, text: `${name}${t.zone ? ` (${t.zone})` : ""}${lvl ? `, ${inLang(lvl.label)}` : ""}${t.km ? `, ${inLang(fmtLen(t.km))}` : ""}`, url });
   }
-  (() => {
+  // A trail link opens its card in Mountain biking, where the card lives (as the bell does, notify.js toMtb): opened
+  // with Skiing or Hunting saved, the card was built but the page hid it (MTB bug hunt pass 5, 2026-12-18, A2). The
+  // Sport menu may not be wired yet when the page opens (winter.js), so the switch is tried again for a few seconds.
+  // Also read when the address changes in a page already open: a link pasted or tapped then did nothing (A6). Only
+  // #trail= is read here; #sport= has its own reader at the top of the page.
+  function openTrailLink(first) {
     const m = location.hash.match(/^#trail=([wr]):([\d.]+):?(.*)$/);
     if (!m) return;
-    history.replaceState(null, "", location.pathname + location.search);
+    history.replaceState(first ? null : history.state, "", location.pathname + location.search);
     let name = "Shared trail"; try { name = decodeURIComponent(m[3]).slice(0, 120) || name; } catch {}
     const ids = m[2].split(".").map(Number).filter((x) => x > 0).slice(0, 40);
-    if (ids.length) setTimeout(() => showFound({ type: m[1], items: ids.map((id) => ({ id })), name }, true), 400);
-  })();
+    if (!ids.length) return;
+    const go = (n) => {
+      const sel = $("sport");
+      if (sportOf() !== "mtb" && sel) { sel.value = "mtb"; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+      if (sportOf() !== "mtb" && sel && n < 20) { setTimeout(() => go(n + 1), 150); return; }
+      showFound({ type: m[1], items: ids.map((id) => ({ id })), name }, true);
+    };
+    setTimeout(() => go(0), first ? 400 : 0);
+  }
+  openTrailLink(true);
+  addEventListener("hashchange", () => openTrailLink(false));
   // Which trail is this? (photo-find.js): the zones, the nightly name and all-trails lists, and opening a trail.
   window.tfFind = {
     zones: ZONES, regions: REGIONS, zoneById, regionHere, caIndexLoad, caZonesIn, nightly, zoneOf,
@@ -9848,38 +10337,72 @@ out tags center qt;`;
 
   // Build the full trail record (category, first-mapped date), draw it and open its panel.
   // view: "fit" zooms to the whole trail; a LatLng only makes sure that spot stays visible.
+  // What the nightly data adds to a way (MTB bug hunt pass 5, 2026-12-18, A3): its tf: tags from the zone's all-trails
+  // list (lift park, riding area, "was called", official...), and from the name lists the names the map lost
+  // (tf:was) or the name kept after it was removed there (tf:kept, scripts/keep-names.mjs). files: name files read
+  // for this card when the name lists are not loaded (a cold link).
+  function nightFacts(id, files = []) {
+    const tf = allTfOf(id);
+    let name = null;
+    const lists = [...names.zones.values()].concat(files.map((f) => (f && f.items) || []));
+    for (const list of lists) {
+      const i = list.find((i) => i.t === "w" && i.id === id);
+      if (!i) continue;
+      ["tf:was", "tf:kept"].forEach((k) => { if (i.tags[k] && !tf[k]) tf[k] = i.tags[k]; });
+      if (i.tags["tf:kept"]) name = i.tags.name || null;
+      break;
+    }
+    if (!name && tf["tf:kept"]) for (const list of allData.values()) { const w = list && list.find((w) => w.id === id); if (w) { name = w.tags.name || null; break; } }
+    return { tf, name };
+  }
   async function presentTrail({ main, segs, segIds, pieceTags, type, kind, routes = [], routeTypes = [], token, view, loamAt }) {
       const tags = main.tags || {};
       const types = routeTypes.concat(tags.route ? [tags.route] : []);
       const { line: geom, all: chainAll } = chainSegments(segs);
+      const bounds = segs.reduce((b, s) => b.extend(L.latLngBounds(s)), L.latLngBounds(segs[0]));
+      // The trail's zone lists (and, for a way with no name on the map, its zone's name file) that are not loaded yet:
+      // asked for once the card shows, never waited for, and the card fills in when they come. A card from search, a
+      // link or the bell showed a lift park trail as "Class 1 likely OK", lost "Was called" and showed "Unnamed path"
+      // for a kept name (A3).
+      const zs = type === "way" ? ZONES.filter((z) => z.bounds.intersects(bounds)).concat(caIndex.zones.size ? caZonesIn([bounds]) : []) : [];
+      const late = zs.filter((z) => !allData.get(z.id));
+      const nameZs = !tags.name && !tags["mtb:name"] ? zs.filter((z) => zoneById(z.id) && !names.zones.has(z.id)) : [];
+      let files = [];
       if (window.tfRatings) await window.tfRatings.load(L.latLngBounds(geom));   // rated trails from open data around it (ratings.js)
       rateTags(tags, geom, main.id);
-      const ctags = { ...allTfOf(main.id), ...tags };   // a named path the all-trails job added in a riding area
       if (window.tfOfficial) await window.tfOfficial.load(L.latLngBounds(geom));   // official trails around it (official.js)
-      const otags = withOfficial(ctags, geom);
-      // The public map (not alex or a friend): an unofficial, closed or no-bikes trail opens no card at all, whatever
-      // the way in (a tap in 2D or 3D, a share link, a search, an alert). The base map still draws its plain path
-      // (alex 2026-11-16: "they should see it on the map like that but not able to click on it").
-      if (globalThis.tfPub && unofficial(otags).length) {
-        if (token !== foundToken) return;
-        foundLayer.clearLayers(); setStatus("");
-        if (view && view.lat != null) pickNote(view, "No trail info here"); else setStatus("No trail info for this one.", true);
-        return;
-      }
-      const c = classify(otags, routes.map((r) => r.name).concat(tags.route === "mtb" ? [tags.name] : []), types);
-      const bounds = segs.reduce((b, s) => b.extend(L.latLngBounds(s)), L.latLngBounds(segs[0]));
-      const t = {
-        id: main.id, osmType: type, tags, pieceTags, routes, searched: true, geom, loamAt, chainAll, segments: segs, segIds, bounds,
-        km: segs.reduce((s, l) => s + lengthKm(l), 0), zone: zoneOf(bounds.getCenter()),
-        version: main.version, lastEdit: new Date(main.timestamp), lastUser: main.user || "", lastChangeset: main.changeset,
-        cat: c ? c.cat : "other", catLabel: c ? null : isRoad(tags) ? "Forest road" : kind, unoff: c ? c.unoff : FRIEND ? unofficial(ctags) : [], official: c ? c.official : officialWhy(ctags), ...useOf(tags, routes.length ? types.concat("mtb") : types),
-        ...tfInfo(ctags),
-        why: c ? c.why : isRoad(tags) ? ["A forest or logging road, not a trail, so it's left out of the MTB trails. Turn on “Forest roads” to see roads on the map."] : [`No bike tags and not trail-like enough for the MTB colours (highway=${tags.highway || "none"}, ${tags.route ? "route=" + tags.route : "no route"}).`],
+      // The record, from the map's tags and what the nightly data knows now. null: nothing to show (the public map).
+      const make = () => {
+        const nf = type === "way" ? nightFacts(main.id, files) : { tf: {}, name: null };
+        const ctags = { ...nf.tf, ...tags };   // a named path the all-trails job added in a riding area
+        if (nf.name && !ctags.name && !ctags["mtb:name"]) ctags.name = nf.name;
+        const otags = withOfficial(ctags, geom);
+        // The public map (not alex or a friend): an unofficial, closed or no-bikes trail opens no card at all, whatever
+        // the way in (a tap in 2D or 3D, a share link, a search, an alert). The base map still draws its plain path
+        // (alex 2026-11-16: "they should see it on the map like that but not able to click on it").
+        if (globalThis.tfPub && unofficial(otags).length) {
+          if (token !== foundToken) return null;
+          foundLayer.clearLayers(); setStatus("");
+          if (view && view.lat != null) pickNote(view, "No trail info here"); else setStatus("No trail info for this one.", true);
+          return null;
+        }
+        const c = classify(otags, routes.map((r) => r.name).concat(tags.route === "mtb" ? [tags.name] : []), types);
+        // A link carries no kind: the label comes from the tags ("Trail", "MTB trail"), never "Other new path" (A3).
+        const label = kind || kindOf(ctags, type === "relation");
+        const t = {
+          id: main.id, osmType: type, tags: ctags, pieceTags, routes, searched: true, geom, loamAt, chainAll, segments: segs, segIds, bounds,
+          km: segs.reduce((s, l) => s + lengthKm(l), 0), zone: zoneOf(bounds.getCenter()),
+          version: main.version, lastEdit: new Date(main.timestamp), lastUser: main.user || "", lastChangeset: main.changeset,
+          cat: c ? c.cat : "other", catLabel: c ? null : isRoad(tags) ? "Forest road" : label, unoff: c ? c.unoff : FRIEND ? unofficial(ctags) : [], official: c ? c.official : officialWhy(ctags), ...useOf(tags, routes.length ? types.concat("mtb") : types),
+          ...tfInfo(ctags),
+          why: c ? c.why : isRoad(tags) ? ["A forest or logging road, not a trail, so it's left out of the MTB trails. Turn on “Forest roads” to see roads on the map."] : [`No bike tags and not trail-like enough for the MTB colours (highway=${tags.highway || "none"}, ${tags.route ? "route=" + tags.route : "no route"}).`],
+        };
+        if (c && c.cat === "other") t.catLabel = label;
+        t.net = !!(c && c.net);
+        if (netCheck(t).inNet) t.catLabel = null;
+        if (ctags["tf:alpine-hi"] && t.cat !== "mtb") t.catLabel = "Alpine, looks rideable";
+        return t;
       };
-      if (c && c.cat === "other") t.catLabel = kind;
-      t.net = !!(c && c.net);
-      if (netCheck(t).inNet) t.catLabel = null;
-      if (ctags["tf:alpine-hi"] && t.cat !== "mtb") t.catLabel = "Alpine, looks rideable";
       // First-mapped date: version 1 of the oldest segment (or of the route).
       const v1 = segIds.length ? await fetchV1(segIds).catch(() => new Map()) : new Map();
       if (type === "relation") {
@@ -9890,14 +10413,35 @@ out tags center qt;`;
         } catch {}
       }
       const first = [...v1.values()].sort((a, b) => a.timestamp.localeCompare(b.timestamp))[0];
-      if (first) { t.created = new Date(first.timestamp); t.creator = first.user; t.firstChangeset = first.changeset; }
-      else if (main.version === 1) { t.created = t.lastEdit; t.creator = t.lastUser; t.firstChangeset = t.lastChangeset; }
+      const born = (t) => {
+        if (first) { t.created = new Date(first.timestamp); t.creator = first.user; t.firstChangeset = first.changeset; }
+        else if (main.version === 1) { t.created = t.lastEdit; t.creator = t.lastUser; t.firstChangeset = t.lastChangeset; }
+        return t;
+      };
       if (token !== foundToken) return;
-      drawFound(t);
-      state.selected = t.id;
-      render();
-      openDetail(t);
+      const show = (t) => { drawFound(t); state.selected = t.id; render(); openDetail(t); };
+      const t = make();
+      if (!t) return;
+      show(born(t));
       setTimeout(() => focusTrail(bounds, view === "fit"), 60);
+      // The nightly facts came after the card: the same card again with them, only when they change what it says.
+      const says = (x) => JSON.stringify([x.cat, x.catLabel, trailName(x), x.official, x.use, x.unoff, Object.keys(x.tags).filter((k) => k.startsWith("tf:")).sort().map((k) => k + "=" + x.tags[k])]);
+      if (late.length || nameZs.length) Promise.all([Promise.all(late.map((z) => loadZoneTrails(z).catch(() => null))),
+        Promise.all(nameZs.map((z) => nightly(`names-${z.id}.json`).catch(() => null)))]).then(([, f]) => {
+        files = f;
+        if (token !== foundToken || dirOpen !== t || $("detail").hidden) return;
+        const t2 = make();
+        if (!t2) { closeDetail(); return; }
+        if (says(t2) !== says(t)) show(born(t2));
+      });
+  }
+  // The Key's colour mode changed: the open trail's line, the Find trails lines and the card's bar take the new colours
+  // too (they stayed in the old ones until picked again; MTB bug hunt pass 5, 2026-12-18, A5; rule 7).
+  function recolourPicked() {
+    if (foundNow && foundLayer.getLayers().length) drawFound(foundNow);
+    paintBox();
+    const bar = document.querySelector("#detail .d-head .bar");
+    if (bar && dirOpen && !dirOpen.ghost && !$("detail").hidden) bar.style.background = state.colorBy === "diff" ? diffColor(difficulty(dirOpen.tags)) : "";
   }
   let foundNow = null;   // the trail drawFound shows, drawn again when its Loam colours split (loamForView)
   function drawFound(t) {
@@ -9988,7 +10532,7 @@ out tags center qt;`;
     const bbox = [ll.lng - dLon, ll.lat - dLat, ll.lng + dLon, ll.lat + dLat].map((n) => n.toFixed(6)).join(",");
     let els;
     try { els = (await getJson(`${OSM_API}/map.json?bbox=${bbox}`)).elements; }
-    catch (e) { if (token === foundToken && !showRoadAt(ll)) pickNote(ll, `Couldn't check this spot (${e.message})`); return; }
+    catch (e) { if (token === foundToken && !showRoadAt(ll)) pickNote(ll, "Couldn't check this spot. Try again in a moment."); return; }
     if (token !== foundToken) return;
     const nodes = new Map(els.filter((e) => e.type === "node").map((e) => [e.id, e]));
     const p = map.latLngToLayerPoint(ll);
@@ -10127,10 +10671,26 @@ out tags center qt;`;
     if (e.target.closest("[data-show-all]")) clearNamePick();
     else if (e.target.closest("[data-pick]") && namePick) showFound(namePick.g, true);
   });
+  // The lines of the Find trails list on the map: each way with its line and its Loam runs, so a change of the Key's
+  // colour mode repaints them (recolourPicked).
+  let boxLines = [];
+  const boxLook = (w, dotted) => {
+    const byDiff = state.colorBy === "diff", sp = w.c.cat !== "path" && state.colorBy === "loam" ? loamSplit(w, w.geom, w.id) : null;
+    const color = w.c.cat === "path" ? UNRATED : byDiff ? diffColor(difficulty(w.tags)) : sp ? sp.base : state.colorBy === "loam" ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
+    return { sp, color, dashArray: dotted ? UNOFF_DASH : byDiff && isEst(w.tags) ? EST_DASH : null };
+  };
+  function paintBox() {
+    boxLines.forEach((x) => {
+      const { sp, color, dashArray } = boxLook(x.w, x.dotted);
+      x.line.setStyle({ color, dashArray });
+      x.runs.forEach((l) => boxLayer.removeLayer(l));
+      x.runs = addLoamRuns(boxLayer, sp, { renderer: boxRenderer, weight: 4.5, opacity: 1, dashArray, lineCap: "round" });
+    });
+  }
   function clearBox() {
     boxToken++;
     boxLayer.clearLayers();
-    boxGroups = [];
+    boxGroups = []; boxLines = [];
     $("boxRes").hidden = true;
     $("boxRes").innerHTML = "";
     document.querySelectorAll(".diff-chip:not(.lvl-chip), #alpChip").forEach((c) => c.setAttribute("aria-pressed", "false"));
@@ -10219,7 +10779,7 @@ out tags center qt;`;
     const loose = [];
     lists.forEach((list) => (list || []).forEach((w) => {
       if (seen.has(w.id) || (unoffPick && !unoffOk(w.c.cat, w.c.unoff.length, w.c.official)) || (levels.length && !levelOk(levels, w.tags, unoffPick)) || !inArea(w)
-        || (ebikePick && !ebikeOk(w.tags, llOf(w)))) return;
+        || (ebikePick && !ebikeOk(w.tags, llOf(w), /^(other|path)$/.test(w.c.cat) && plainTags(w.tags)))) return;
       seen.add(w.id);
       found.extend(w.geom);
       const cut = (w.tags.name || w.tags["mtb:name"]) && roadCut(w.id), lines = cut ? cutLine(w.geom, cut[0]) : null;
@@ -10227,14 +10787,12 @@ out tags center qt;`;
       else addBoxWay(w);
     }));
     function addBoxWay(w) {
-      const byDiff = state.colorBy === "diff", d = difficulty(w.tags), unoff = w.c.unoff.length > 0;
-      const sp = w.c.cat !== "path" && state.colorBy === "loam" ? loamSplit(w, w.geom, w.id) : null;
-      const color = w.c.cat === "path" ? UNRATED : byDiff ? diffColor(d) : sp ? sp.base : state.colorBy === "loam" ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
+      const dotted = w.c.unoff.length > 0 || unoffPick, { sp, color, dashArray } = boxLook(w, dotted);
       const name = (w.tags.name || w.tags["mtb:name"] || "").trim();
       boxLayer.addLayer(L.polyline(w.geom, { renderer: boxRenderer, color: "#fff", weight: 8, opacity: 0.9, interactive: false }));
-      const line = L.polyline(w.geom, { renderer: boxRenderer, color, weight: 4.5, opacity: 1, dashArray: unoff || unoffPick ? UNOFF_DASH : byDiff && isEst(w.tags) ? EST_DASH : null, lineCap: "round", label: name });
+      const line = L.polyline(w.geom, { renderer: boxRenderer, color, weight: 4.5, opacity: 1, dashArray, lineCap: "round", label: name });
       boxLayer.addLayer(line);
-      addLoamRuns(boxLayer, sp, { renderer: boxRenderer, weight: 4.5, opacity: 1, dashArray: line.options.dashArray, lineCap: "round" });
+      boxLines.push({ w, line, dotted, runs: addLoamRuns(boxLayer, sp, { renderer: boxRenderer, weight: 4.5, opacity: 1, dashArray, lineCap: "round" }) });
       if (!name && !diff && !circle) { loose.push({ w, line }); return; }   // listed below as "Unnamed trail", joined where the pieces meet
       if (!name) { unnamed++; line.on("click", (e) => { L.DomEvent.stopPropagation(e); pickTrailAt(e.latlng); }); return; }
       const key = name.toLowerCase() + partOf(w.id, w.k, w.geom);   // pieces a forest road keeps apart are two trails
@@ -10626,14 +11184,25 @@ out tags center qt;`;
     roadFeats: () => [...roadData.values()].filter(Boolean).flatMap((z) => z.feats || []),   // gates, barriers, bridges (Shuttle)
     // For Moto's route check (moto.js): the forest roads, gates and motor vehicle closures along a route (small boxes
     // along it, at most 10 zones), and the wildfire closures (both fire files, read whether or not Wildfires is on).
+    // .failed: a part didn't download (no signal) or wasn't read (more than 10 areas): the check says so, never "none" (J2)
     roadsAlong: (boxes) => caIndexLoad().then(() => {
       const zs = ZONES.filter((z) => boxes.some((b) => z.bounds.intersects(b)));
       caZonesIn(boxes).forEach((z) => { if (!zs.includes(z)) zs.push(z); });
-      return Promise.all(zs.slice(0, 10).map(roadZone));
-    }).then((l) => l.filter(Boolean)),
-    firesNow: () => Promise.all([nightly("fires.json"), nightly("fires-ca.json")]).then((fs) => fs.filter((f) => f && f.v === 1).flatMap((f) =>
+      return Promise.all(zs.slice(0, 10).map(roadZone)).then((l) => {
+        const out = l.filter(Boolean);
+        if (caIndex.failed || zs.length > 10 || l.some((z) => !z || z.failed)) out.failed = true;
+        return out;
+      });
+    }),
+    // again: the two files asked anew (Moto's 10-minute check), 8 s at most; the last ones read stay until the new ones are in.
+    firesNow: (again) => Promise.all(["fires.json", "fires-ca.json"].map((n) => {
+      const had = again && useNightly && nightlyFiles.get(n);
+      if (!had) return nightly(n);
+      return fetch("data/" + n, { cache: "no-cache", signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        .then((f) => { if (!f) return had; nightlyFiles.set(n, Promise.resolve(f)); nightlyFail.delete(n); return f; });
+    })).then((fs) => { const out = fs.filter((f) => f && f.v === 1).flatMap((f) =>
       [...withRings(f.restr).map((a) => ({ ...a, what: a.kind === "ohv" || a.kind === "ban" || a.kind === "frestr" ? a.kind : "restr" })), ...withRings(f.evac).map((a) => ({ ...a, what: a.kind === "alert" ? "alert" : "order" })),
-        ...withRings(f.perims).map((a) => ({ ...a, what: a.src === "m3" ? "m3" : "perim" }))].map((a) => ({ ...a, label: FIRE_STYLE[a.what].label })))),
+        ...withRings(f.perims).map((a) => ({ ...a, what: a.src === "m3" ? "m3" : "perim" }))].map((a) => ({ ...a, label: FIRE_STYLE[a.what].label }))); if (nightlyFail.has("fires.json") || nightlyFail.has("fires-ca.json")) out.failed = true; return out; }),   // what loaded is used; .failed says the rest wasn't read
     load: () => { const v = map.getBounds(); ZONES.filter((z) => z.bounds.intersects(v)).forEach((z) => { loadZoneTrails(z); roadZone(z); }); caIndexLoad().then(() => caZonesIn([v]).forEach((z) => { loadZoneTrails(z); roadZone(z); })); } };
   // Where to ride today (status.js): the zones, nightly files, ridden trails and where you are.
   // zonesNear: the home zones within km of c, plus (outside the home regions) the Canada map chunks there.
@@ -10652,6 +11221,7 @@ out tags center qt;`;
 })();
 </script>
 
+<script src="even-photo.js?v=__V__"></script>
 <script src="pin-spread.js?v=__V__"></script>
 <script src="area-order.js?v=__V__"></script>
 <script src="map3d.js?v=__V__"></script>
@@ -10669,6 +11239,7 @@ out tags center qt;`;
 <script src="native-tools.js?v=__V__"></script>
 <script src="native-fingers.js?v=__V__"></script>
 <script src="native-air-lifts.js?v=__V__"></script>
+<script src="native-air-cable.js?v=__V__"></script>
 <script src="contours.js?v=__V__"></script>
 <script src="shade.js?v=__V__"></script>
 <script src="finger-measure.js?v=__V__"></script>

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7A1C0DE1F000000000000003 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE1F000000000000002 /* InfoPlist.strings */; };
 		7A1C0DE100000000000A0000 /* RideActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE100000000000A0003 /* RideActivity.swift */; };
 		7A1C0DE100000000000A0001 /* RideActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7A1C0DE100000000000A0002 /* RideActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -22,6 +23,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		7A1C0DE1F000000000000001 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		7A1C0DE100000000000A0002 /* RideActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RideActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A1C0DE100000000000A0003 /* RideActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideActivity.swift; sourceTree = "<group>"; };
 		7A1C0DE100000000000A0004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -111,6 +113,7 @@
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
+				7A1C0DE1F000000000000002 /* InfoPlist.strings */,
 				7A1C0DE12A00000000000002 /* PrivacyInfo.xcprivacy */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
@@ -195,6 +198,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				fr,
 				Base,
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
@@ -230,6 +234,7 @@
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				7A1C0DE12A00000000000001 /* PrivacyInfo.xcprivacy in Resources */,
+				7A1C0DE1F000000000000003 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -281,6 +286,14 @@
 				504EC3111FED79650016851F /* Base */,
 			);
 			name = LaunchScreen.storyboard;
+			sourceTree = "<group>";
+		};
+		7A1C0DE1F000000000000002 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				7A1C0DE1F000000000000001 /* fr */,
+			);
+			name = InfoPlist.strings;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */

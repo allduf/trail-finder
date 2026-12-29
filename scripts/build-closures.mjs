@@ -163,30 +163,48 @@ const PC = {
   "La Mauricie National Park": ["qc/mauricie", "securite-safety/bulletins", 46.73, -72.97], "Fundy National Park": ["nb/fundy", "securite-safety/bulletins", 45.60, -65.03],
   "Kouchibouguac National Park": ["nb/kouchibouguac", "bulletin", 46.81, -64.97], "Cape Breton Highlands National Park": ["ns/cbreton", "bulletins", 46.73, -60.65],
   "Kejimkujik National Park": ["ns/kejimkujik", "securite-safety/bulletins", 44.38, -65.22], "Gros Morne National Park": ["nl/grosmorne", "bulletins", 49.59, -57.80],
+  // 2026-12-25, with the parks saved for every trail in Canada (Hiking report N17).
+  "Prince Edward Island National Park": ["pe/pei-ipe", "bulletins", 46.42, -63.08], "Forillon National Park": ["qc/forillon", "securite-safety/bulletins-important", 48.90, -64.35],
+  "Mingan Archipelago National Park Reserve": ["qc/mingan", "securite-safety/bulletins", 50.22, -63.60], "Wood Buffalo National Park": ["nt/woodbuffalo", "securite_safety/bulletins", 59.55, -112.25],
+  "Nahanni National Park Reserve": ["nt/nahanni", "securite-safety/bulletins", 61.55, -125.60], "Gwaii Haanas National Park Reserve": ["bc/gwaiihaanas", "bulletins", 52.35, -131.45],
 };
 const PC_KEEP = /closure|closed|warning|bear|wildlife|cougar|wolf|bicycl|bike|cycling|trail|hazard|washout|flood|fire/i;
 const PC_SKIP = /campground|camping|paddl|angling|fishing|watercraft|scuba|cannabis|smok|vaping|alcohol|generator|quiet hours|firearm|base jump|paraglid|hang glid|horse|equine|equestrian|e-bikes|electric bicycles|no stopping|drone|swimming|motor vehicles is restricted/i;
 async function parksCanada() {
   const out = [];
+  // When parks.canada.ca stops answering GitHub's runners every page fails after about a minute of retries, and the
+  // ~30 parks ran the job past its 20 minute limit (cancelled twice on 2026-12-20). Three failures in a row = the
+  // site is down for us: stop, and keep what was read (or the last good bulletins).
+  let missed = 0;
+  const read = new Set();
   for (const [park, [path, list, lat, lon]] of Object.entries(PC)) {
+    if (missed >= 3) { log(`  Parks Canada: 3 parks in a row failed, skipping the rest this run`); break; }
     try {
       const page = await get(`https://parks.canada.ca/pn-np/${path}/${list}`);
-      const seen = new Set();
+      const seen = new Set(), links = (page.match(/href="[^"]*bulletin[^"]*\/[0-9a-f-]{36}"/gi) || []).length;
+      let read1 = 0;
       // Each link is followed by the day the bulletin was posted ("December 07, 2023"). Parks Canada keeps old ones
       // on the list (Cape Breton Highlands still lists 2022's "closed until further notice"), so the day is kept and
       // the app can tell an old bulletin from today's (Fable bug hunt 2026-12-10).
-      for (const m of page.matchAll(/<a[^>]+href="([^"]*\/bulletins?\/[0-9A-Fa-f-]{36})"[^>]*>([\s\S]*?)<\/a>(?:\s*<span[^>]*>\s*([A-Z][a-z]+ \d{1,2}, \d{4})\s*<\/span>)?/g)) {
-        const title = text(m[2]).replace(/\s+/g, " ");
+      for (const m of page.matchAll(/<a[^>]+href="([^"]*\/bulletins?(?:-important)?\/[0-9a-f-]{36})"[^>]*>([\s\S]*?)<\/a>(?:\s*<span[^>]*>\s*([A-Z][a-z]+ \d{1,2}, \d{4})\s*<\/span>)?/gi)) {
+        const title = text(m[2]).replace(/\s+/g, " "); read1++;
         if (!title || seen.has(title) || !PC_KEEP.test(title) || PC_SKIP.test(title)) continue;
         seen.add(title);
         const day = m[3] ? new Date(`${m[3]} 12:00 UTC`) : null;
         out.push({ park, c: [lat, lon], title: clip(title, 200), url: new URL(m[1], "https://parks.canada.ca").href, ...(day && !isNaN(day) ? { date: day.toISOString().slice(0, 10) } : {}) });
       }
       log(`  Parks Canada ${park}: ${out.filter((b) => b.park === park).length} bulletins kept`);
-    } catch (e) { log(`  Parks Canada ${park}: ${e.message}`); }
+      if (links && !read1) log(`  ::warning::Parks Canada ${park}: ${links} bulletin links and none read`);
+      missed = 0; read.add(park);
+    } catch (e) { missed++; log(`  Parks Canada ${park}: ${e.message}`); }
     await sleep(1500);
   }
   if (!out.length) throw new Error("no bulletins read");
+  // Parks not read this run keep last run's bulletins, so one bad hour doesn't empty them. Then pcAt (the app's
+  // "read" time for undated bulletins) stays at the older read, never claiming a fresh read of old bulletins.
+  let carried = false;
+  for (const b of old.pc || []) if (PC[b.park] && !read.has(b.park)) { out.push(b); carried = true; }
+  if (carried && old.pcAt) out.keepAt = old.pcAt;
   return out;
 }
 
@@ -223,12 +241,13 @@ async function ontarioParks() {
 }
 
 const builtAt = new Date().toISOString().slice(0, 19) + "Z";
-const file = { v: 1, builtAt, ab: old.ab || [], abAt: old.abAt || null, bc: old.bc || [], bcAt: old.bcAt || null, pc: old.pc || [], pcAt: old.pcAt || null, on: old.on || [], onAt: old.onAt || null };
+const file = { v: 1, builtAt, ab: old.ab || [], abAt: old.abAt || null, bc: old.bc || [], bcAt: old.bcAt || null, pc: old.pc || [], pcAt: old.pcAt || null, on: old.on || [], onAt: old.onAt || null,
+  pcParks: Object.keys(PC) };   // the parks whose bulletins are read: hike.js says so for a national park that isn't one
 let failed = 0;
 for (const [key, fn] of [["ab", albertaParks], ["bc", bcParks], ["pc", parksCanada], ["on", ontarioParks]]) {
   if (ONLY && ONLY !== key) continue;
   log(`${key}:`);
-  try { file[key] = await fn(); file[key + "At"] = builtAt; }
+  try { file[key] = await fn(); file[key + "At"] = file[key].keepAt || builtAt; }
   catch (e) { failed++; log(`  failed (${e.message}), keeping the last good data`); }
 }
 writeFileSync(OUT, JSON.stringify(file));

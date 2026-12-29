@@ -1,0 +1,1 @@
+Skiing opens faster: the snowmobile closures load once the map is drawn. ||| Le ski s’ouvre plus vite : les fermetures pour motoneiges se chargent une fois la carte affichée.

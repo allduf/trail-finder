@@ -58,6 +58,11 @@ jobs:
         working-directory: ios-app
     steps:
       - uses: actions/checkout@v4
+      - name: Map engine through GitHub's API (its file site said "too many requests", 2026-12-24)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/map-engine.sh
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90   # v1.7.0, pinned to one exact version: runs beside the Apple keys
         with:
           xcode-version: '27'
@@ -83,7 +88,7 @@ jobs:
         # goes back to MapLibre's own text when the changed one fails, and (on a Mac with a Metal device) the changed
         # lines compile and cap the sizes. See ios-app/checks/near-names/main.swift.
         run: |
-          bin=$(find ~/Library/Developer/Xcode/DerivedData -path '*/MapLibre.xcframework/ios-arm64/MapLibre.framework/MapLibre' -type f 2>/dev/null | head -1)
+          bin=$(find plugins/TrailMap/MapLibre.xcframework ~/Library/Developer/Xcode/DerivedData -path '*MapLibre.xcframework/ios-arm64/MapLibre.framework/MapLibre' -type f 2>/dev/null | head -1)   # brought by map-engine.sh, or by Xcode
           if [ -z "$bin" ]; then
             url=$(grep -o 'https://[^"]*MapLibre[^"]*\.zip' plugins/TrailMap/Package.swift | head -1)
             curl -fsSL "$url" -o "$RUNNER_TEMP/maplibre.zip"
@@ -129,6 +134,12 @@ jobs:
             done
           fi
       - uses: actions/checkout@v4
+        if: steps.keys.outputs.ok == 'true'
+      - name: Map engine through GitHub's API (its file site said "too many requests", 2026-12-24)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/map-engine.sh
         if: steps.keys.outputs.ok == 'true'
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90   # v1.7.0, pinned to one exact version: runs beside the Apple keys
         if: steps.keys.outputs.ok == 'true'

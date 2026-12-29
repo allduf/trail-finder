@@ -1,0 +1,5 @@
+Pressure ||| Pression
+at camp ||| au camp
+Tap the map to set how far, or type what your rangefinder says. ||| Touchez la carte pour régler la distance, ou tapez ce que dit votre télémètre.
+Hunting harvests ||| Récoltes de chasse
+Use my location ||| Utiliser ma position

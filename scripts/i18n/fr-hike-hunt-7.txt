@@ -1,0 +1,10 @@
+# Hiking bug hunt (2026-12-25): notices' dates, the park that couldn't be checked, Plan a hike's time rule, hike trip hints.
+The park this hike is in couldn't be checked, so these are notices from parks nearby: some may be about another park. ||| Le parc où se trouve cette randonnée n'a pas pu être vérifié; voici donc les avis des parcs à proximité : certains peuvent concerner un autre parc.
+Time: 4 km/h plus 1 h for every 500 m up; add breaks. ||| Durée : 4 km/h plus 1 h par 500 m de montée; ajoutez les pauses.
+Or start from a place: tap a campsite, hut or trailhead (the brown and purple pins) on the map, then ||| Ou partez d'un lieu : touchez un camping, un refuge ou un départ de sentier (les épingles brunes et violettes) sur la carte, puis
+No campsites or huts loaded near here yet: zoom the map in on where you're going (the brown pins), or ||| Aucun camping ni refuge chargé ici pour l'instant : zoomez la carte sur l'endroit où vous allez (les épingles brunes), ou
+Hiking: more BC Parks notices reach a hike's card (closed trails, parks and access roads), each with the day it was posted; hike trips list their park's notices; planned hikes with snow at the top show Avalanche Canada's ratings. ||| Randonnée : plus d'avis de BC Parks apparaissent sur la fiche d'une randonnée (sentiers, parcs et routes d'accès fermés), chacun avec sa date de publication; les sorties de randonnée affichent les avis de leur parc; les randonnées planifiées avec de la neige au sommet affichent les indices de danger d'Avalanche Canada.
+(climb counted from the low end) ||| (montée comptée à partir du bas)
+(climb counted from the start) ||| (montée comptée depuis le départ)
+There is no avalanche rating for today here, so none is shown. ||| Il n'y a pas d'indice de danger d'avalanche pour aujourd'hui ici, donc aucun n'est affiché.
+The avalanche forecast here is now for the next day, so no rating is shown for today. ||| La prévision d'avalanche ici porte maintenant sur le lendemain, donc aucun indice n'est affiché pour aujourd'hui.

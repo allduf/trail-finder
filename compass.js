@@ -29,7 +29,9 @@
   // In French west is "ouest": SO, O, NO (Fable Hunting bug hunt pass 2, 2026-12-14, M13).
   const FR_DIR = { SW: "SO", W: "O", NW: "NO" };
   const dirOf = (d) => { const w = DIRS[Math.round(deg360(d) / 45) % 8]; return window.tfLang && window.tfLang.lang === "fr" ? FR_DIR[w] || w : w; };
-  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`));
+  const frNow = () => !!window.tfLang && window.tfLang.lang === "fr";
+  // (French writes "1,0 km": these labels are drawn on the map and sent to native 3D as they are. Hunting bug hunt pass 4, 2026-12-25)
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace(".", frNow() ? "," : ".")} km`));
   const YD = 0.9144;
 
   // ---------- true north: the World Magnetic Model ----------
@@ -192,6 +194,7 @@ body:not(.sport-hunt) .map-tools #compassBtn { display: none; }
 .cp-go button { font: inherit; font-size: .74rem; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--muted); padding: 2px 8px; cursor: pointer; }
 .cp-btns { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .cp-btns button, .cp-range button { font: inherit; font-size: .8rem; font-weight: 700; padding: 7px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
+.cp-btns button svg { vertical-align: -2px; }
 .cp-btns button[aria-pressed="true"] { background: ${ORANGE}; border-color: ${ORANGE}; color: #fff; }
 .cp-btns button[data-c="range"][aria-pressed="true"], .cp-range .go { background: ${RED}; border-color: ${RED}; color: #fff; }
 .cp-range { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; }
@@ -225,7 +228,7 @@ body.cp-ranging { user-select: none; -webkit-user-select: none; }
     <div class="cp-go" id="cpGo" hidden><span id="cpGoTxt"></span><button type="button" data-c="nogo" aria-label="Clear the target">✕</button></div>
     <div class="cp-btns">
       <button type="button" data-c="lock" aria-pressed="false" title="Hold this heading: the map stops turning">🔒 Lock</button>
-      <button type="button" data-c="range" aria-pressed="false" title="Rangefinder: a target on the sight line, at the distance you set">◎ Range</button>
+      <button type="button" data-c="range" aria-pressed="false" title="Rangefinder: a target on the sight line, at the distance you set">${window.tfLine ? window.tfLine("◎", 15) : "◎"} Range</button>
       <button type="button" data-c="centre" hidden title="Put the map back on you">➤ Recenter</button>
       <button type="button" data-c="exit">✕ Exit</button>
     </div>
@@ -235,7 +238,7 @@ body.cp-ranging { user-select: none; -webkit-user-select: none; }
       <button type="button" data-r="unit" title="Metres or yards, as your rangefinder shows" id="cpUnit"></button>
       <button type="button" data-r="+" aria-label="Farther">+</button>
       <button type="button" class="go" data-r="pin">📍 Drop pin</button>
-      <small>Drag up or down on the map to move the target, or type what your rangefinder says.</small>
+      <small id="cpRangeHint">Drag up or down on the map to move the target, or type what your rangefinder says.</small>
     </div>`;
   L.DomEvent.disableClickPropagation(card); L.DomEvent.disableScrollPropagation(card);
   map.getContainer().append(card);
@@ -333,6 +336,9 @@ body.cp-ranging { user-select: none; -webkit-user-select: none; }
     card.querySelector('[data-c="range"]').setAttribute("aria-pressed", String(S.range != null));
     card.querySelector('[data-c="centre"]').hidden = !S.free;
     $("cpRange").hidden = S.range == null;
+    // In native 3D the phone's own map takes the touches, so a drag never reaches the page: a tap sets how far there.
+    const hintEl = $("cpRangeHint"), hint = nativeOpen() ? "Tap the map to set how far, or type what your rangefinder says." : "Drag up or down on the map to move the target, or type what your rangefinder says.";
+    if (hintEl && hintEl.dataset.h !== hint) { hintEl.dataset.h = hint; hintEl.textContent = hint; }
     if (S.range != null) {
       const v = Math.round(S.range / (unit === "yd" ? YD : 1));
       if (document.activeElement !== $("cpDist")) $("cpDist").value = v;
@@ -493,7 +499,12 @@ body.cp-ranging { user-select: none; -webkit-user-select: none; }
   if (b3) b3.addEventListener("click", () => setTimeout(() => S.on && draw(true), 400));
 
   // Go to: a tap on the map.
-  map.on("click", (e) => { if (S.on && !is3d() && S.range == null) setTarget(e.latlng.lat, e.latlng.lng); });
+  map.on("click", (e) => {
+    if (S.on && !is3d() && S.range == null) setTarget(e.latlng.lat, e.latlng.lng);
+    // Rangefinder in native 3D (iPhone and Android): the drag below can't happen there, so the tap's distance from you is the range.
+    else if (S.on && S.range != null && nativeOpen() && e.latlng) { const p = here(); setRange(map.distance([p.lat, p.lon], e.latlng)); }
+  });
+  const nativeOpen = () => { try { return !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()); } catch { return false; } };
   function setTarget(lat, lon) { S.target = { lat, lon, name: "Target" }; draw(); }
 
   // Rangefinder: drag up or down anywhere on the map to push the target out or bring it in.
@@ -524,7 +535,7 @@ body.cp-ranging { user-select: none; -webkit-user-select: none; }
     if (S.range == null) return;
     const h = heading(), t = ahead(here(), h, S.range), P = window.tfPoints, dec = decl();
     const shown = north === "mag" ? deg360(h - dec) : h;
-    const m = Math.round(S.range), from = here(), name = `Ranged ${m} m, ${Math.round(shown) % 360}° ${dirOf(shown)}`;
+    const m = Math.round(S.range), from = here(), name = `Ranged ${unit === "yd" ? `${Math.round(S.range / YD)} yd` : `${m} m`}, ${Math.round(shown) % 360}° ${dirOf(shown)}`;
     S.target = { lat: t.lat, lon: t.lon, name: "Pin" };
     S.range = null;
     draw();

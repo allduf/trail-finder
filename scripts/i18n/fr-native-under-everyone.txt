@@ -1,0 +1,1 @@
+In the apps' 3D map, a tap on the ground now picks a Hunting or Fishing spot and opens Skiing's spot card, as on the flat map. ||| Dans la carte 3D des applis, un toucher sur le terrain choisit maintenant un endroit en chasse ou en pêche et ouvre la fiche d'un endroit en ski, comme sur la carte plate.

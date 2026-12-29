@@ -118,6 +118,9 @@
     return this;
   };
 
+  // The turning pane's offset once the map takes a new origin here (rotate.js: where a zoom's slide takes it).
+  Map._turnMiddle = function () { return middleC(this); };
+
   const zoomEnd = Map._onZoomTransitionEnd;
   Map._onZoomTransitionEnd = function () {
     zoomEnd.call(this);

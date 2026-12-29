@@ -46,7 +46,7 @@ export const SOURCES: Record<string, Source> = {
   // Added 2026-10-30 (eastern Canada up to Whistler level): each resort's own conditions page.
   stoneham: { name: "Stoneham", kind: "stoneham", page: "https://ski-stoneham.com/", url: "https://ski-stoneham.com/refresh/refresh.php?lang=fr" },
   massif: { name: "Le Massif de Charlevoix", kind: "massif", page: "https://www.lemassif.com/fr/montagne/hiver/remontees-pistes-et-damage", url: "https://www.lemassif.com/fr/montagne/hiver/remontees-pistes-et-damage" },
-  sutton: { name: "Mont Sutton", kind: "sutton", page: "https://montsutton.com/la-montagne/conditions-de-ski-2/domaine-skiable-ouvert/", url: "https://montsutton.com/la-montagne/conditions-de-ski-2/domaine-skiable-ouvert/" },
+  sutton: { name: "Mont Sutton", kind: "sutton", page: "https://montsutton.com/conditions/", url: "https://montsutton.com/conditions/" },
   orford: { name: "Mont Orford", kind: "orford", page: "https://montorford.com/fr-ca/hiver/conditions-ski/", url: "https://montorford.com/fr-ca/hiver/conditions-ski/" },
   vsc: { name: "Val Saint-Côme", kind: "vsc", page: "https://www.valsaintcome.com/conditions-et-horaire", url: "https://www.valsaintcome.com/conditions-et-horaire" },
   relais: { name: "Le Relais", kind: "relais", page: "https://www.skirelais.com/hiver/pistes-conditions-de-neige/", url: "https://www.skirelais.com/hiver/pistes-conditions-de-neige/" },
@@ -168,13 +168,20 @@ function mtnpowder(json: string): Result {
 }
 // Bromont: <span class="nom">#3 Télésiège quadruple - La Directe </span> ... <span class="jour ...">Fermé</span>, the
 // same rows as its trails, so only names that are lifts ("Balade en télécabine" is a sightseeing ride, not a lift).
+// Since Dec 2026 each lift's block holds a day and an evening line with an icon inside (<span class="jour "><i
+// class="ico-jour"></i>Fermé</span>) and a real-time line (<div class="statut strm_3"><span ...>En temps réel</span>
+// <i></i> Fermé </div>): the old reader wanted the day line with no tag inside, and found no lifts (Skiing bug hunt N6).
+// The real-time line counts first, the day line when there is none.
 function bromont(html: string): Result {
   const lifts: Lift[] = [], seen = new Set<string>();
-  for (const m of html.matchAll(/<span class="nom">([^<]+)<\/span>[\s\S]{0,600}?<span class="jour[^"]*">([^<]*)<\/span>/g)) {
+  for (const m of html.matchAll(/<span class="nom">([^<]+)<\/span>([\s\S]{0,2500}?)(?=<span class="nom">|<!-- liste -->|$)/g)) {
     const n = text(m[1]).replace(/^#\d+\s*/, "");
     if (!/télésiège|télécabine|tapis|téléski|remontée|t-bar|chairlift/i.test(n) || /^balade/i.test(n) || seen.has(n)) continue;
+    const live = /<div class="statut[^"]*">((?:(?!<\/div>)[\s\S])*)<\/div>/.exec(m[2]), day = /<span class="jour[^"]*">((?:(?!<\/span>)[\s\S])*)<\/span>/.exec(m[2]);
+    const st = (live ? text(live[1].replace(/<span class="statut_titre_mobile">[^<]*<\/span>/, "")) : "") || (day ? text(day[1]) : "");
+    if (!st) continue;
     seen.add(n);
-    lifts.push({ n, s: stateOf(text(m[2])) });
+    lifts.push({ n, s: stateOf(st) });
   }
   return { lifts };
 }
@@ -251,8 +258,21 @@ function rows(part: string, re: RegExp, nameAt = 1, stateAt = 2): Lift[] {
 }
 const between = (html: string, a: string, b: string) => { const i = html.indexOf(a); return i < 0 ? "" : html.slice(i, html.indexOf(b, i + a.length) >>> 0); };
 // Mont Sutton: <div id="lifts"> table, rows <td>II</td> <td> quadruple détachable </td> <td class="ferme">Fermé</td>.
+// Since Dec 2026 (page moved to /conditions/): a "Télésièges" section, one row per lift, data-name="II", then its type
+// and its state (Ouvert / Fermé). The old table reader found no lifts (Skiing bug hunt N6).
 function sutton(html: string): Result {
-  return { lifts: rows(between(html, 'id="lifts"', "</table>"), /<tr>\s*<td>([^<]+)<\/td>\s*<td>[^<]*<\/td>\s*<td class="([^"]*)">([^<]*)<\/td>/g, 1, 3).map((l) => ({ ...l, n: "Télésiège " + l.n })) };
+  // Each row alone (up to the next one); its state cell is the last plain cell, its dot's class when that says nothing.
+  const part = between(html, 'flexible_statuts -telesieges', "</section>"), lifts: Lift[] = [], seen = new Set<string>();
+  for (const m of part.matchAll(/data-name="([^"]+)"((?:(?!data-name=)[\s\S])*)/g)) {
+    const n = "Télésiège " + text(m[1]);
+    if (seen.has(n)) continue;
+    const cells = [...m[2].matchAll(/<div class="flexible_statuts_list_cell">([^<]*)<\/div>/g)], dot = /flexible_statuts_dot -([a-z-]+)/.exec(m[2]);
+    let s = cells.length ? stateOf(text(cells[cells.length - 1][1])) : "unknown";
+    if (s === "unknown" && dot) s = iconState(dot[1]);
+    seen.add(n);
+    lifts.push({ n, s });
+  }
+  return { lifts };
 }
 // Le Massif: <article class="node--type-lift"> letter + name in .cell.title, state in the .status icon's title.
 function massif(html: string): Result {
@@ -288,7 +308,8 @@ function relais(html: string): Result {
 // <td class="title">Name</td> <td class="status">Closed</td>; the runs tables look the same.
 function msl(html: string): Result {
   const part = html.split("<table").filter((t, i, all) => i && /Lifts\s*(<[^>]*>\s*)*$/.test(all[i - 1].slice(-300).replace(/<\/?(div|span|h\d)[^>]*>/g, " ").trimEnd() + " ")).join("");
-  return { lifts: rows(part, /<td class\s*=\s*"title">([^<]+)<\/td>\s*<td[^>]*class\s*=\s*"status">([^<]*)<\/td>/g) };
+  // (Dec 2026: the name cell gained role="rowheader" before its class, and the reader found no lifts: Skiing bug hunt N6)
+  return { lifts: rows(part, /<td[^>]*\bclass\s*=\s*"title">([^<]+)<\/td>\s*<td[^>]*class\s*=\s*"status">([^<]*)<\/td>/g) };
 }
 // Owl's Head: one "section-piste" per lift, <span class="label-title p-small">1. Sommet</span> then
 // <span class="section-close">Fermé</span> (section-open when it runs); the snow park and alpine touring sections aren't lifts.

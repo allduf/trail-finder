@@ -41,7 +41,8 @@ body.sport-alt .leaflet-rideAreas-pane, body.sport-alt .leaflet-rideAreasPins-pa
   }).catch(() => {});
 
   function draw() {
-    const z = map.getZoom(), view = map.getBounds().pad(0.2), placed = [];
+    // (all the ground a tilted 3D map shows, not only the flat map's box under its middle: index.html tfSeen)
+    const z = map.getZoom(), view = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2), placed = [];
     for (const a of areas) {
       let show = z < HIDE_FROM && z >= SHOW_FROM[a.tier] && view.contains(a.c);
       if (show) {
@@ -56,4 +57,5 @@ body.sport-alt .leaflet-rideAreas-pane, body.sport-alt .leaflet-rideAreasPins-pa
     }
   }
   map.on("zoomend moveend", draw);
+  window.addEventListener("tf:seen", draw);   // the 3D map moved by itself (a tilt, a flight): names on the far ground (map3d.js)
 })();

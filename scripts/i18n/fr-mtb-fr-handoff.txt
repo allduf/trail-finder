@@ -1,0 +1,34 @@
+Terrain: Mapzen Terrain Tiles ||| Terrain : Mapzen Terrain Tiles
+Damp ||| Humide
+0, easy climb ||| 0, montée facile
+1, moderate climb ||| 1, montée modérée
+2, steep climb ||| 2, montée raide
+3, very steep climb ||| 3, montée très raide
+4, extremely steep ||| 4, extrêmement raide
+5, push or carry ||| 5, pousser ou porter
+Tagged as a climbing trail on OpenStreetMap (mtb:type). ||| Étiqueté comme sentier de montée sur OpenStreetMap (mtb:type).
+Tagged as a downhill trail on OpenStreetMap (mtb:type). ||| Étiqueté comme sentier de descente sur OpenStreetMap (mtb:type).
+Tagged one-way for bikes on OpenStreetMap. ||| Étiqueté à sens unique pour les vélos sur OpenStreetMap.
+Tagged two-way on OpenStreetMap. ||| Étiqueté à double sens sur OpenStreetMap.
+OpenStreetMap rates it too steep or rough to ride up (mtb:scale:uphill 5), so it's likely ridden down. ||| OpenStreetMap le juge trop raide ou accidenté pour le monter à vélo (mtb:scale:uphill 5), donc il est probablement roulé en descente.
+↗ Climbing trail: ridden up ||| ↗ Sentier de montée : roulé en montée
+↘ Descent: ridden down ||| ↘ Descente : roulé en descente
+↘ Downhill ||| ↘ Descente
+→ One-way ||| → Sens unique
+One-way ||| Sens unique
+Horses ||| Chevaux
+Incline ||| Pente
+Lit ||| Éclairé
+Reference ||| Référence
+Smoothness ||| Régularité de la surface
+Walkers ||| Piétons
+Width ||| Largeur
+main segment: ||| tronçon principal :
+Public safety ||| Sécurité publique
+↘ Descent: ridden down. ||| ↘ Descente : roulé en descente.
+↗ Climbing trail: ridden up. ||| ↗ Sentier de montée : roulé en montée.
+→ One-way for bikes. ||| → Sens unique pour les vélos.
+⇅ Both ways. ||| ⇅ Dans les deux sens.
+Fraser Valley, Kamloops, Okanagan & Cariboo ||| Vallée du Fraser, Kamloops, Okanagan et Cariboo
+Kootenays, Revelstoke & Golden ||| Kootenays, Revelstoke et Golden
+French: a trail's riding direction and why, its climbing difficulty and map tags, Getting there, the loam line, region groups, and the names on pins and the rider heatmap in the phone apps' 3D map now read in Québec French. ||| Français : le sens de roulement d'un sentier et sa raison, sa difficulté en montée et ses étiquettes de carte, S'y rendre, la ligne du loam, les groupes de régions, ainsi que les noms sur les épingles et la carte de chaleur des cyclistes dans la carte 3D des applis mobiles s'affichent maintenant en français québécois.

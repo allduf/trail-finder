@@ -1,0 +1,6 @@
+Discard this fishing day? It won't be saved. ||| Jeter cette sortie de pêche? Elle ne sera pas enregistrée.
+My fishing days ||| Mes sorties de pêche
+No new fishing days imported. ||| Aucune nouvelle sortie de pêche importée.
+Imported 2 fishing days. ||| 2 sorties de pêche importées.
+✓ Ski tour saved to My tours ||| ✓ Sortie de ski enregistrée dans Mes sorties de ski
+✓ Fishing saved to My fishing days ||| ✓ Pêche enregistrée dans Mes sorties de pêche

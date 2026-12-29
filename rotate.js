@@ -64,6 +64,73 @@
   };
 })();
 
+// A drawing canvas taken off the map with a redraw still waiting (the last pin of a layer switched off) kept that request
+// for good, so once back on the map it never asked for another: pins switched on again stayed invisible until the map
+// moved. And a redraw that still came through had nothing to draw on ("this._ctx.save", phone test 2026-12-21).
+(() => {
+  "use strict";
+  if (!window.L || !L.Canvas) return;
+  const { _destroyContainer: gone, _redraw: redraw } = L.Canvas.prototype;
+  L.Canvas.include({
+    _destroyContainer() { gone.call(this); this._redrawRequest = null; },
+    _redraw() { if (this._ctx) redraw.call(this); else this._redrawRequest = null; }
+  });
+})();
+
+// ---------- a line layer with nothing to draw holds no picture ----------
+// Each line layer is a canvas about 2.5 times the screen, 16 MB on a big iPhone, and it kept that memory with nothing on
+// it: in Skiing at Revelstoke 4 of the 10 had nothing there (a tester's page closed 6 times there on 2026-12-28 UTC, in the
+// flat map). It goes to 1 px once none of its lines come near the screen for 2 s (_tfBlank), and gets its full size back
+// just before the first one is drawn, in the same step, so nothing shows late. Its size on the page stays, for taps.
+(() => {
+  "use strict";
+  if (!window.L || !L.Canvas) return;
+  const { _update: update, _redraw: redraw, _destroyContainer: gone } = L.Canvas.prototype;
+  const hasLines = (r) => {
+    for (let o = r._drawFirst; o; o = o.next) { const b = o.layer._pxBounds; if (!b || !b.min || b.intersects(r._bounds)) return true; }
+    return false;
+  };
+  const BLANK_AFTER = 2000;   // ms with nothing to draw: a pan back and forth past the last lift made the phone set the memory aside anew each time
+  const settle = (r) => {
+    r._tfBlank = !hasLines(r);
+    if (!r._tfBlank) { clearTimeout(r._tfBlankT); r._tfBlankT = 0; return; }
+    if (r._container.width > 1 && !r._tfBlankT) r._tfBlankT = setTimeout(() => {
+      r._tfBlankT = 0;
+      if (r._container && r._bounds && !hasLines(r)) { r._tfBlank = true; r._container.width = r._container.height = 1; }
+    }, BLANK_AFTER);
+  };
+  L.Canvas.include({
+    _update() {
+      if (this._map._animatingZoom && this._bounds) return;   // as Leaflet's own
+      const c = this._container, small = !this._tfSized || c.width <= 1;   // (a new one never takes the full size for nothing)
+      this._tfSized = true;
+      L.Renderer.prototype._update.call(this);
+      settle(this);
+      if (!this._tfBlank || !small) { update.call(this); return; }
+      const size = this._bounds.getSize();
+      L.DomUtil.setPosition(c, this._bounds.min);
+      if (c.width > 1) c.width = c.height = 1;
+      clearTimeout(this._tfBlankT); this._tfBlankT = 0;
+      c.style.width = size.x + "px"; c.style.height = size.y + "px";
+      this.fire("update");   // its lines are worked out again: _redraw below gives it its size if one comes near
+    },
+    _redraw() {
+      if (!this._ctx || !this._bounds) { redraw.call(this); return; }
+      settle(this);
+      const c = this._container;
+      if (c.width <= 1) {
+        if (this._tfBlank) { this._redrawRequest = this._redrawBounds = null; return; }
+        const k = L.Browser.retina ? 2 : 1, size = this._bounds.getSize(), at = this._bounds.min;
+        c.width = k * size.x; c.height = k * size.y;
+        this._ctx.scale(k, k); this._ctx.translate(-at.x, -at.y);
+        this._redrawBounds = null;   // all of it, not only the part that changed
+      }
+      redraw.call(this);
+    },
+    _destroyContainer() { clearTimeout(this._tfBlankT); this._tfBlankT = 0; this._tfSized = false; gone.call(this); }
+  });
+})();
+
 (() => {
   "use strict";
   if (!window.L || !L.Map.prototype.setBearing) return;   // map-turn.js didn't load: the map just doesn't turn
@@ -113,7 +180,7 @@
         const update = ev.rotate;
         ev.rotate = this._turnLater || (this._turnLater = L.Util.throttle(function () {
           const map = this._map;
-          if (!map || map._animatingZoom || map.getZoom() !== this._zoom) return;
+          if (!map || map._animatingZoom || map.getZoom() !== this._zoom || (map.touchGestures && map.touchGestures._zooming)) return;
           if (this._bounds && covers(map, this._bounds)) return;
           this._wide = true;
           try { update.call(this); } finally { this._wide = false; }
@@ -130,6 +197,116 @@
       this._bounds = L.bounds(c.subtract([half, half]), c.add([half, half]));
       this._topLeft = map.layerPointToLatLng(this._bounds.min);
     },
+  });
+
+  // ---------- trail lines during a zoom: drawn again at the zoom of the moment ----------
+  // Leaflet draws the lines once and stretches that picture until the zoom ends: pinching in turned the trails into fat
+  // blurry bands, and zooming out left lines and map covering different parts of the screen, so the trails seemed to
+  // float over the map (alex's recording 2026-12-22, MTB at Whistler: "The trails are floating in 2d and slow to load").
+  // Now they are drawn again during the pinch each time it has zoomed by REDRAW_AT, or once the fingers hold still, and
+  // for the snap at the end they are drawn for where it lands and slide there with the map. Both leave the phone time
+  // to follow the fingers: after a redraw, REDRAW_REST times as long as it took goes by before the next one.
+  // Only while that is quick: with so many lines that drawing them takes longer than REDRAW_MAX (SNAP_MAX for the slide,
+  // which has 250 ms), the phone keeps Leaflet's stretched picture rather than stop following the fingers.
+  const REDRAW_AT = 1.2, REDRAW_REST = 4, REDRAW_STILL = 90, REDRAW_MAX = 50, SNAP_MAX = 100;
+  const lineCanvases = (map) => Object.values(map._layers).filter((r) => (r instanceof L.SVG || (r instanceof L.Canvas && r._container && (r._container.width > 1 || r._tfBlank))) && r._bounds && r._container && Object.keys(r._layers).length);
+  // What drawing these takes: from the last time each was worked out and drawn (any zoom or move), for the lines it has
+  // now, or a guess on the slow side for one never timed (LINE_MS a line; a slow phone takes about 0.03).
+  const LINE_MS = 0.05;
+  const costOf = (list) => list.reduce((ms, r) => {
+    const n = Object.keys(r._layers).length;
+    return ms + (r._tfWork != null && r._tfDraw != null && r._tfLines ? (r._tfWork + r._tfDraw) * Math.max(1, n / r._tfLines) : n * LINE_MS);
+  }, 0);
+  // The quickest of them first, as many as fit in this time (a layer with thousands of lines never holds back the others).
+  const fitIn = (list, most) => {
+    let ms = 0;
+    const take = list.map((r) => [costOf([r]), r]).sort((x, y) => x[0] - y[0]).filter(([c]) => (ms + c <= most ? ((ms += c), true) : false)).map(([, r]) => r);
+    return { take, ms };
+  };
+  // The lines worked out and drawn for where the map is now (nothing while 3D rests them: map3d.js pauses these three).
+  function drawLines(r) { r._onZoomEnd(); r._update(); r._updateTransform(r._center, r._zoom); }
+  function followZoom(map) {
+    let last = 0, timer = 0;
+    const off = (r) => { const k = map.getZoomScale(map.getZoom(), r._zoom); return Math.max(k, 1 / k); };
+    const draw = (from, most) => {
+      if (map._animatingZoom) return;
+      const { take: old, ms } = fitIn(lineCanvases(map).filter((r) => off(r) > from), most);
+      if (!old.length) return;
+      const rest = last + ms * REDRAW_REST - performance.now();
+      if (rest > 0) { if (from !== REDRAW_AT) timer = setTimeout(still, rest); return; }
+      old.forEach(drawLines);
+      last = performance.now();
+    };
+    // (Behind any finger move already waiting on a busy phone, which starts the wait again.)
+    const still = () => { timer = setTimeout(() => draw(1.001, SNAP_MAX), 0); };
+    map.on("zoom", (e) => {
+      if (map._animatingZoom || !(e.pinch || e.flyTo)) return;   // the slide at the end of a zoom: _animateZoom below
+      clearTimeout(timer);
+      timer = setTimeout(still, REDRAW_STILL);
+      draw(REDRAW_AT, REDRAW_MAX);
+    });
+    map.on("zoomend", () => clearTimeout(timer));
+  }
+  L.Map.addInitHook(function () { followZoom(this); });
+
+  // A drawing already made for the end of a zoom, set back to where it showed (at, scale), then let go to its place
+  // with the zoom's own slide.
+  function slideHome(el, at, scale, home) {
+    el.style.transition = "none";
+    L.DomUtil.setTransform(el, at, scale);
+    void el.offsetWidth;   // starts from there
+    el.style.transition = "";
+    L.DomUtil.setTransform(el, home, 1);
+  }
+  const animateZoom = L.Map.prototype._animateZoom;
+  L.Map.include({
+    _animateZoom(center, zoom, startAnim) {
+      const s = startAnim ? this.getZoomScale(zoom) : 0;
+      // The end of a pinch (up to half a zoom), not a whole zoom or more by button: those lines would start twice as fat.
+      let list = s > 0.65 && s < 1.5 ? fitIn(lineCanvases(this), SNAP_MAX).take : [];
+      // Where the end's screen middle shows now, and only the drawings that, shown 1/s as big round it, cover the screen
+      // (all of this before the map takes its new place: a turned map's pane slides there with the zoom).
+      const was = list.length && this.latLngToLayerPoint(center), size = this.getSize();
+      if (list.length) {
+        const corners = [[0, 0], [size.x, 0], [0, size.y], [size.x, size.y]].map((c) => this.containerPointToLayerPoint(c));
+        list = list.filter((r) => { const h = r._bounds.getSize()._divideBy(2 * s), b = L.bounds(was.subtract(h), was.add(h)); return corners.every((c) => b.contains(c)); });
+      }
+      animateZoom.apply(this, arguments);
+      if (!list.length || !this._animatingZoom) return;
+      const mid = this.containerPointToLayerPoint(size.divideBy(2));
+      list.forEach((r) => {
+        this._animatingZoom = false;   // Leaflet's _update waits for the end of the zoom otherwise
+        try { drawLines(r); } finally { this._animatingZoom = true; }
+        r._tfFor = viewOf(this);
+        const home = r._bounds.min;
+        slideHome(r._container, home.subtract(mid)._divideBy(s)._add(was), 1 / s, home);
+      });
+    },
+  });
+  // The end of that zoom has nothing left to draw: the lines are already drawn for it. (Not on a canvas made again or
+  // shrunk since, by a layer switched off and on or by 3D; one with nothing in view has nothing to draw either.)
+  const viewOf = (map) => { const o = map.getPixelOrigin(), s = map.getSize(), p = map._getMapPanePos(); return [map.getZoom(), o.x, o.y, s.x, s.y, p.x, p.y, map.getBearing ? map.getBearing() : 0].join(); };
+  const isDrawn = (r) => !!r._tfFor && r._container && !(r instanceof L.Canvas && r._container.width <= 1 && !r._tfBlank) && r._tfFor === viewOf(r._map);
+  [L.Canvas, L.SVG].forEach((R) => {
+    const { _onZoomEnd: zoomEnd, _update: update, _destroyContainer: gone } = R.prototype;
+    R.include({
+      _onZoomEnd() {
+        if (isDrawn(this)) return;
+        const t = performance.now();
+        zoomEnd.call(this);
+        this._tfWork = performance.now() - t; this._tfLines = Object.keys(this._layers).length;
+      },
+      _update() {
+        if (this._map._animatingZoom && this._bounds) return;   // as Leaflet's own
+        const drawn = isDrawn(this);
+        this._tfFor = null;
+        if (drawn) return;
+        const t = performance.now();
+        update.call(this);
+        this._tfDraw = performance.now() - t;
+      },
+      _destroyContainer() { gone.call(this); this._tfFor = null; },
+    });
   });
 
   // ---------- two fingers: pinch to zoom, twist to turn ----------
@@ -396,12 +573,34 @@
       gl.transform.apply(tr);
       gl._fireMoveEvents();
     };
+    // On a map turned (or turned back north) and dragged, a zoom moves the turning pane (map-turn.js _turnC), and the canvas went with it: the
+    // map jumped hundreds of pixels away from its trails for as long as a pinch lasted (found 2026-12-22 from alex's
+    // "The trails are floating in 2d"). So it is placed again at each step of a pinch, and the slide at the end of a zoom
+    // takes off what the pane slides.
+    const pinchZoom = P._pinchZoom;
+    P._pinchZoom = function () {
+      if (this._map._rotate && !this._map._animatingZoom) place(this);
+      return pinchZoom.apply(this, arguments);
+    };
+    const paneSlide = (map) => (map._rotate && map._turnMiddle ? map._turnMiddle().subtract(map._turnC) : L.point(0, 0));
     // The canvas faces the screen, so a zoom's slide and scale are worked out on the screen: the spot zoomed on (e.center)
     // ends up in the middle of the screen.
     P._animateZoom = function (e) {
       const map = this._map, s = map.getZoomScale(e.zoom), mid = map.getSize()._divideBy(2), half = this.getSize()._divideBy(2);
-      const tl = mid.subtract(half), at = tl.subtract(map.latLngToContainerPoint(e.center))._multiplyBy(s)._add(half);
-      L.DomUtil.setTransform(this._glMap._actualCanvas, at, s);
+      const tl = mid.subtract(half), spot = map.latLngToContainerPoint(e.center), canvas = this._glMap._actualCanvas, slid = paneSlide(map);
+      // Zooming out, the picture of now shrinks to less than the screen: black bars round the map with the trails still
+      // drawn over them (alex's recording 2026-12-22). MapLibre draws the end of the zoom right away instead, shown
+      // enlarged, and that picture shrinks to the screen's size. (Up to two zooms: more would start as a blur.)
+      if (s < 1 && s > 0.2 && !document.documentElement.classList.contains("tf-under")) {
+        try {
+          this._glMap.jumpTo({ center: e.center, zoom: e.zoom - 1, bearing: -glDeg(map) });
+          this._glMap.redraw();
+          slideHome(canvas, spot.subtract(tl)._subtract(half.divideBy(s)), 1 / s, L.point(0, 0).subtract(slid));
+          return;
+        } catch {}   // its style isn't in yet: as before
+      }
+      const at = tl.subtract(spot)._multiplyBy(s)._add(half)._subtract(slid);
+      L.DomUtil.setTransform(canvas, at, s);
     };
     P._transitionEnd = function () {
       L.Util.requestAnimFrame(function () {
@@ -459,7 +658,8 @@
         map.turnTo(0);
       });
       map.on("rotate", this._sync, this);
-      this._map = map; this._sync();
+      this._map = map; this._container = d;   // (Leaflet sets it only after onAdd: the button had no name until the first turn)
+      this._sync();
       return d;
     },
     onRemove(map) { map.off("rotate", this._sync, this); },
@@ -520,7 +720,8 @@
 
   const css = document.createElement("style");
   css.textContent = `
-.rotate-ctl a { display: grid; place-items: center; }
+/* (as strong as the map buttons' own rule, which made the link a plain block: the needle sat at the top of its button) */
+.leaflet-container .leaflet-bar.rotate-ctl a { display: grid; place-items: center; }
 .leaflet-bar.rotate-ctl.on a, .leaflet-bar.rotate-ctl.on a:hover, .leaflet-bar.rotate-ctl.on a:focus { background: #2b7de9; color: #fff; }
 .leaflet-container.map-turning { cursor: grabbing; }
 @media (max-width: 760px) { .app:not(.riding) .rotate-ctl.north { display: none; } }

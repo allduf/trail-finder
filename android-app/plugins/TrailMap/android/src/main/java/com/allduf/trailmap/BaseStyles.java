@@ -16,7 +16,7 @@ import org.json.JSONObject;
 //   winter: Skiing only (WinterTiles.java).
 // Keep the colours and numbers here in step with NativeBaseStyles.swift and map3d.js.
 final class BaseStyles {
-    static final String KEYLESS_ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+    static final String KEYLESS_ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false&even=1";   // not found, instead of a grey "Map data not yet available" picture, as with the key
     static final String ESRI_CREDIT = "Imagery © Esri, Maxar, Earthstar Geographics";
     static final String OSM_CREDIT = "© OpenStreetMap contributors";
     // Heights: Mapterhorn (free, open), Terrarium-coded 512 px tiles, every spot down to zoom 12; deeper ones exist only
@@ -160,16 +160,20 @@ final class BaseStyles {
                     );
                     break;
                 default:   // "sat"
+                    // "far": the same photos far out (zoom 9 at most) under the close ones, as Winter's (WinterTiles.java): blurred, never pale.
+                    sources.put("far", o("type", "raster", "tileSize", 256, "maxzoom", 9, "tiles", a(photo)));
                     sources.put("sat", o("type", "raster", "tileSize", 256, "maxzoom", 19, "attribution", ESRI_CREDIT, "tiles", a(photo)));
                     sources.put("sumhi", o("type", "raster", "tileSize", 256, "minzoom", 11, "maxzoom", 15, "bounds", WinterTiles.summerBounds(),
                         "tiles", a("https://" + WinterTiles.HOST + "/sum/{z}/{x}/{y}"), "attribution", "Mountains: Copernicus Sentinel-2 data 2025 (ESA)"));
-                    ground = a(o("id", "background", "type", "background", "paint", o("background-color", "#f2efe7")));
+                    ground = a(o("id", "background", "type", "background", "paint", o("background-color", "#f2efe7")),
+                        o("id", "far", "type", "raster", "source", "far", "minzoom", 8.5,
+                          "paint", o("raster-fade-duration", 0, "raster-contrast", 0.08, "raster-saturation", 0.12, "raster-brightness-min", 0.02)));
                     // Our own photos under Esri's, shown where Esri's can't come (weak or no signal): WinterTiles "back".
                     WinterTiles.Backup back = WinterTiles.shared.backup();
                     if (back != null) {
-                        sources.put("back", o("type", "raster", "tileSize", 256, "minzoom", back.minZ, "maxzoom", back.maxZ,
+                        sources.put("back", o("type", "raster", "tileSize", 256, "minzoom", 0, "maxzoom", back.maxZ,   // (0 as Winter's "sharp")
                             "tiles", a("https://" + WinterTiles.HOST + "/back/{z}/{x}/{y}"), "attribution", back.credit));
-                        ground.put(o("id", "back", "type", "raster", "source", "back", "paint", o("raster-fade-duration", 0)));
+                        ground.put(o("id", "back", "type", "raster", "source", "back", "minzoom", Math.max(0, back.minZ - 1.5), "paint", o("raster-fade-duration", 0)));
                     }
                     ground.put(o("id", "sat", "type", "raster", "source", "sat", "paint", o("raster-contrast", 0.08, "raster-saturation", 0.12, "raster-brightness-min", 0.02)));
                     ground.put(o("id", "sumhi", "type", "raster", "source", "sumhi", "paint", o("raster-fade-duration", 0)));

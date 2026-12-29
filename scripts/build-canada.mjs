@@ -19,6 +19,7 @@ import { readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, cr
 import { createInterface } from "node:readline";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 
 const root = new URL("../", import.meta.url);
 const html = readFileSync(new URL("index.html", root), "utf8");
@@ -53,7 +54,8 @@ function isTrail(t) {
 const isNamed = (t) => (t.name || t["mtb:name"]) && (/^(path|track|bridleway)$/.test(t.highway || "") || isTrail(t));
 const TRAIL_ROUTES = /^(mtb|bicycle|hiking|foot|horse|motorcycle|atv)$/, NAMED_ROUTES = /^(mtb|bicycle|hiking|foot)$/;
 // "All trails" (like build-mtb.mjs): any mtb* tag, bike park paths, and ways of MTB routes that aren't long-distance rides.
-const isMtb = (t) => Object.keys(t).some((k) => k.startsWith("mtb")) || t.bicycle === "customers";
+// Not mtb=no, which says bikes can't ride it (as ownMtb in build-mtb.mjs; MTB bug hunt pass 5, 2026-12-18).
+export const isMtb = (t) => Object.keys(t).some((k) => k.startsWith("mtb") && !(k === "mtb" && t.mtb === "no")) || t.bicycle === "customers";
 const longRide = (r) => /^(ncn|rcn|icn)$/.test(r.tags.network || "") || r.ways.length > 400;
 // Riding areas outside the home zones (data/riding-areas.json, zone "ca_<chunk>"), as in build-mtb.mjs: around an area with
 // few MTB-tagged trails (under SPARSE within AREA_M), or a backcountry area with its own radius r, the named paths count as
@@ -70,6 +72,16 @@ const MOTO_OK = /^(yes|designated|permissive|destination)$/;
 const motor = (t) => !/^(designated|customers)$/.test(t.bicycle || "") && (parseFloat(t.width) >= 2 || ["motorcycle", "motor_vehicle", "atv", "ohv", "orv"].some((k) => MOTO_OK.test(t[k] || "")));
 const NOT_BIKE_NAME = /\b(pedestrian|boardwalk|interpretive|nature walk|stairs?|steps|suspension bridge|crag|snowshoe|skin track|hiking trail|beach access|road|rd|rail trail|passerelle)\b/i;
 // The area a named path (not tagged for bikes) is near, if its path could be a bike trail.
+// How many MTB trails are within AREA_M of an area, over every chunk that reaches it. It counted only the first chunk it
+// met, so an area on a chunk edge could be called sparse and get its hiking paths added as bike trails (MTB bug hunt
+// pass 5, 2026-12-18). chunks: Map chunk id -> { mtb: { ways } }.
+export function areaTagged(a, chunks) {
+  const dLat = AREA_M / 110540, dLon = AREA_M / (111320 * Math.cos((a.c[0] * Math.PI) / 180)), ids = new Set();
+  for (const cid of new Set([-1, 1].flatMap((i) => [-1, 1].map((j) => chunkId(a.c[0] + i * dLat, a.c[1] + j * dLon)))))
+    for (const [id, w] of Object.entries(chunks.has(cid) ? chunks.get(cid).mtb.ways : {}))
+      if (metres([w.g[Math.floor(w.g.length / 4) * 2], w.g[Math.floor(w.g.length / 4) * 2 + 1]], a.c) <= AREA_M) ids.add(id);
+  return ids.size;
+}
 const areaOf = (tags, mid) => /^(path|bridleway)$/.test(tags.highway || "") && bikeOk(tags) && !motor(tags) && !NOT_BIKE_NAME.test(tags.name || "")
   && /^(hiking)?$/.test(tags.sac_scale || "") ? AREAS.find((a) => metres(mid, a.c) <= (a.r || AREA_M)) : null;
 
@@ -227,11 +239,7 @@ async function finish() {
     }
     // Named paths around sparse riding areas (above).
     const tagged = new Map();
-    for (const { c, a } of maybe) if (!tagged.has(a)) {
-      let n = 0;
-      for (const w of Object.values(c.mtb.ways)) if (metres([w.g[Math.floor(w.g.length / 4) * 2], w.g[Math.floor(w.g.length / 4) * 2 + 1]], a.c) <= AREA_M) n++;
-      tagged.set(a, n);
-    }
+    for (const { a } of maybe) if (!tagged.has(a)) tagged.set(a, areaTagged(a, chunks));
     let fromAreas = 0;
     for (const { c, a, id, tags, g } of maybe) if ((a.r || tagged.get(a) < SPARSE) && !c.mtb.ways[id]) { c.mtb.ways[id] = { tags: { ...tags, "tf:area": a.name }, g }; fromAreas++; }
     log(`${PROVINCES[p.prov]}: ${mine.size} chunks so far, ${fromAreas} named paths around riding areas.`);
@@ -264,6 +272,7 @@ async function finish() {
 }
 
 const [cmd, ...args] = process.argv.slice(2);
-if (cmd === "ingest") await ingest(...args);
+if (!process.argv[1] || import.meta.url !== pathToFileURL(process.argv[1]).href) { /* loaded by a test (scripts/mtb5/data.test.mjs) for its rules */ }
+else if (cmd === "ingest") await ingest(...args);
 else if (cmd === "finish") await finish();
 else { console.error("Usage: build-canada.mjs ingest <prov> <ways.geojsonseq> <relations.opl> | finish"); process.exit(1); }

@@ -116,6 +116,34 @@ final class OfflinePacks {
         return seen;
     }
 
+    // The addresses (WinterTiles: "s", "sj4"...) of Japan's sharpened photos in copies saved before they were rebuilt.
+    List<String> olderSharp() {
+        List<String> seen = new ArrayList<>();
+        if (ours != null) for (Ours o : ours) if (older(o.ctx)) {
+            String r = o.ctx.optString("rev", ""), kind = r.isEmpty() ? "s" : r;
+            if (!seen.contains(kind)) seen.add(kind);
+        }
+        return seen;
+    }
+    private static boolean older(JSONObject c) {
+        if (!"main".equals(c.optString("part", "")) || !c.optBoolean("ski", false) || !c.optBoolean("sharp", false)
+            || WinterTiles.JAPAN_SHARP.equals(c.optString("rev", ""))) return false;
+        for (double[] b : boxes(c.optJSONArray("boxes"))) if (WinterTiles.inJapan(b[1])) return true;
+        return false;
+    }
+    private static boolean newerMain(Ours n, String id) { return id.equals(n.ctx.optString("id", "")) && "main".equals(n.ctx.optString("part", "")) && !older(n.ctx); }
+    // An older copy goes only once the one made again is all there: a signal lost halfway never leaves an area with nothing.
+    private void dropOlder() {
+        if (ours == null) return;
+        for (Ours o : new ArrayList<>(ours)) {
+            if (!older(o.ctx)) continue;
+            for (Ours n : ours) {
+                OfflineRegionStatus s = statuses.get(n.region.getId());
+                if (newerMain(n, o.ctx.optString("id", "")) && s != null && s.isComplete()) { remove(o); break; }
+            }
+        }
+    }
+
     void sync(Context c, JSONArray list, Consumer<JSObject> done) {
         List<Area> want = new ArrayList<>();
         if (list != null) for (int i = 0; i < list.length(); i++) {
@@ -140,12 +168,16 @@ final class OfflinePacks {
                     && o.ctx.optBoolean("ski", false) == a.ski && o.ctx.optBoolean("sharp", false) == a.sharp;
                 String part = o.ctx.optString("part", "");
                 if (!same || ("back".equals(part) && !a.photos)) { remove(o); continue; }
-                have.computeIfAbsent(id, k -> new HashSet<>()).add(part);
+                // Japan's sharpened photos rebuilt since this copy: made again on Wi-Fi, this one staying until then (dropOlder).
+                boolean remade = false;
+                for (Ours n : all) if (newerMain(n, id)) remade = true;
+                boolean leave = older(o.ctx) && (remade || NetworkKind.now(ctx).optBoolean("wifi", false));
+                if (!leave) have.computeIfAbsent(id, k -> new HashSet<>()).add(part);
                 watch(o.region);
                 o.region.getStatus(new OfflineRegion.OfflineRegionStatusCallback() {
                     @Override public void onStatus(OfflineRegionStatus s) {
                         statuses.put(o.region.getId(), s);
-                        if (!s.isComplete() && s.getDownloadState() != OfflineRegion.STATE_ACTIVE) resume(o);
+                        if (!leave && !s.isComplete() && s.getDownloadState() != OfflineRegion.STATE_ACTIVE) resume(o);
                         changed();
                     }
                     @Override public void onError(String error) {}
@@ -155,6 +187,7 @@ final class OfflinePacks {
                 List<String> parts = new ArrayList<>();
                 parts.add("main");
                 if (a.ski) for (int z = 6; z <= 10; z++) parts.add("r" + z);
+                if (inJapan(a)) parts.add("wide");
                 if (a.photos && WinterTiles.shared.backup() != null) parts.add("back");   // once the site lists our photos
                 List<String> missing = new ArrayList<>();
                 Set<String> h = have.containsKey(a.id) ? have.get(a.id) : new HashSet<>();
@@ -213,7 +246,8 @@ final class OfflinePacks {
                     try {
                         JSONArray bs = new JSONArray();
                         for (double[] b : a.boxes) bs.put(new JSONArray(new double[] { b[0], b[1], b[2], b[3] }));
-                        c.put("tf", "offline").put("id", a.id).put("part", part).put("boxes", bs).put("ski", a.ski).put("sharp", a.sharp).put("tmpl", tmpl);
+                        c.put("tf", "offline").put("id", a.id).put("part", part).put("boxes", bs).put("ski", a.ski).put("sharp", a.sharp).put("tmpl", tmpl)
+                            .put("rev", japanSharp(a) ? WinterTiles.JAPAN_SHARP : "");
                     } catch (Exception e) { creating.remove(key); continue; }
                     JSONObject style = style(c);
                     String url = STYLE_BASE + a.id + "-" + part + ".json";
@@ -264,6 +298,18 @@ final class OfflinePacks {
         }).start();
     }
 
+    // A Skiing area in Japan saved with its sharpened photos (boxes: south, west, north, east).
+    private static boolean japanSharp(Area a) {
+        if (a.ski && a.sharp) for (double[] b : a.boxes) if (WinterTiles.inJapan(b[1])) return true;
+        return false;
+    }
+
+    // A Skiing area in Japan also keeps the far-view winter photos (part "wide", under 1 MB), as on the iPhone (NativeOffline.swift).
+    private static boolean inJapan(Area a) {
+        if (a.ski) for (double[] b : a.boxes) if (WinterTiles.inJapan(b[1])) return true;
+        return false;
+    }
+
     // What one part saves. main: the map, the heights and (Skiing) the Winter photos over the area; rN: Skiing's
     // Winter photos at zoom N one tile wider all around (the blurry photo just past the square, as on the web).
     private static JSONObject style(JSONObject c) {
@@ -281,18 +327,21 @@ final class OfflinePacks {
                 if (ski) sources.put("winter", winter);
                 // Saved at full detail on the page (dz 15): the sharpened Winter photos too, as native 3D shows them online.
                 if (ski && c.optBoolean("sharp", false))
-                    sources.put("sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 11, "maxzoom", 15, "tiles", BaseStyles.a("https://" + WinterTiles.HOST + "/s/{z}/{x}/{y}")));
+                    sources.put("sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 11, "maxzoom", 15, "tiles", BaseStyles.a("https://" + WinterTiles.HOST + "/" + (c.optString("rev", "").isEmpty() ? "s" : c.optString("rev", "")) + "/{z}/{x}/{y}")));
             } else if ("back".equals(part)) {
                 // Our own satellite photos over the area (WinterTiles "back"), as native 3D's Satellite shows them with no signal.
                 WinterTiles.Backup b = WinterTiles.shared.backup();
                 if (b == null) return null;
                 sources.put("back", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", b.minZ, "maxzoom", b.maxZ, "tiles", BaseStyles.a("https://" + WinterTiles.HOST + "/back/{z}/{x}/{y}")));
+            } else if ("wide".equals(part)) {
+                sources.put("wide", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 3, "maxzoom", 10, "tiles", BaseStyles.a("https://" + WinterTiles.HOST + "/wide/{z}/{x}/{y}")));
             } else if (ski) sources.put("winter", winter);
             else return null;
         } catch (Exception e) { return null; }
         JSONArray layers = BaseStyles.a(BaseStyles.o("id", "bg", "type", "background"));
         if (sources.has("ofm")) layers.put(BaseStyles.o("id", "water", "type", "fill", "source", "ofm", "source-layer", "water"));
         if (sources.has("dem")) layers.put(BaseStyles.o("id", "shade", "type", "hillshade", "source", "dem"));
+        if (sources.has("wide")) layers.put(BaseStyles.o("id", "wide", "type", "raster", "source", "wide"));
         if (sources.has("winter")) layers.put(BaseStyles.o("id", "winter", "type", "raster", "source", "winter"));
         if (sources.has("sharp")) layers.put(BaseStyles.o("id", "sharp", "type", "raster", "source", "sharp"));
         if (sources.has("back")) layers.put(BaseStyles.o("id", "back", "type", "raster", "source", "back"));
@@ -317,11 +366,13 @@ final class OfflinePacks {
             if ("back".equals(part)) return b == null ? null : new OfflineGeometryRegionDefinition(url, MultiPolygon.fromLngLats(polys), Math.max(0, b.minZ - 1), Math.max(0, b.maxZ - 1), ratio);
             return new OfflineGeometryRegionDefinition(url, MultiPolygon.fromLngLats(polys), 0, 14, ratio);
         }
-        int z;
-        try { z = Integer.parseInt(part.substring(1)); } catch (Exception e) { return null; }
-        if (z < 6 || z > 10) return null;
         double s = 90, w = 180, n = -90, e = -180;
         for (double[] b : a.boxes) { s = Math.min(s, b[0]); w = Math.min(w, b[1]); n = Math.max(n, b[2]); e = Math.max(e, b[3]); }
+        // About 60 km more on every side: the ground out to the horizon.
+        if ("wide".equals(part)) return new OfflineTilePyramidRegionDefinition(url, LatLngBounds.from(n + 0.5, e + 0.7, s - 0.5, w - 0.7), 2, 9, ratio);
+        int z;
+        try { z = Integer.parseInt(part.substring(1)); } catch (Exception ex) { return null; }
+        if (z < 6 || z > 10) return null;
         double zz = 1 << z;
         // One tile more on every side, a hair inside its edges so the next tile out isn't counted.
         double x0 = tx(w, zz) - 1, x1 = tx(e, zz) + 1, y0 = ty(n, zz) - 1, y1 = ty(s, zz) + 1, eps = 1e-6;
@@ -354,9 +405,18 @@ final class OfflinePacks {
     JSObject status() {
         Map<String, long[]> by = new LinkedHashMap<>();   // id -> { expected, done, bytes, all complete (1/0), active (1/0) }
         Set<String> unknown = new HashSet<>();            // a region MapLibre hasn't reported on yet
+        // An area whose older copy is all there works with no signal while it's made again: it isn't "not ready" meanwhile.
+        Set<String> whole = new HashSet<>();
+        if (ours != null) for (Ours o : ours) {
+            OfflineRegionStatus s = statuses.get(o.region.getId());
+            if (older(o.ctx) && s != null && s.isComplete()) whole.add(o.ctx.optString("id", ""));
+        }
         if (ours != null) for (Ours o : ours) {
             String id = o.ctx.optString("id", "");
             OfflineRegionStatus s = statuses.get(o.region.getId());
+            if (whole.contains(id) && newerMain(o, id) && (s == null || !s.isComplete())) continue;
+            // The far-view photos (under 1 MB) came later than most saved areas: one still on its way never makes them "not ready".
+            if ("wide".equals(o.ctx.optString("part")) && (s == null || !s.isComplete())) continue;
             if (s == null) { unknown.add(id); continue; }
             long[] v = by.computeIfAbsent(id, k -> new long[] { 0, 0, 0, 1, 0 });
             v[0] += Math.max(s.getRequiredResourceCount(), s.getCompletedResourceCount());
@@ -387,6 +447,7 @@ final class OfflinePacks {
         notifyQueued = true;
         main.postDelayed(() -> {
             notifyQueued = false;
+            dropOlder();
             Consumer<JSObject> f = onChange;
             if (f != null) f.accept(status());
         }, 1000);

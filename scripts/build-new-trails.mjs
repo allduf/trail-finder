@@ -56,10 +56,11 @@ const nameOf = (tags) => (tags.name || tags["mtb:name"] || "").trim();
 
 // In the Canada job out/ca/ is built fresh each night: the feed so far is the one on the canada-data branch.
 const old = CA ? lastNight("new-trails.json") : readJson(FEED);
-// Canada-wide, most new paths are hiking ones: keep only what the 🔔 would list (MTB tagged or looks like MTB, not
-// hiking-only), with the site's own classify() as scripts/push-loam.mjs does, so the feed stays small for phones.
+// Most new paths are hiking ones: keep only what the 🔔 would list (MTB tagged or looks like MTB, not hiking-only), with
+// the site's own classify() as scripts/push-loam.mjs does, so the feed stays small for phones. In the home zones too
+// (MTB bug hunt pass 5, 2026-12-18, B9): their feed kept everything, so its 500 newest were mostly paths the bell throws
+// away and its 90 days were really about 5 weeks.
 const keep = (() => {
-  if (!CA) return () => true;
   const a = html.indexOf("// ---------- classification ----------"), b = html.indexOf("// Difficulty colours: from");
   if (a < 0 || b < a) throw new Error("Couldn't find classify() in index.html");
   const { classify } = new Function("state", "esc", html.slice(a, b) + "\nreturn { classify };")({}, (s) => s);
@@ -131,7 +132,8 @@ for (const z of ZONES) {
 }
 
 const keepAfter = new Date(now - KEEP_DAYS * 864e5).toISOString();
-feed.items = feed.items.filter((i) => i.at >= keepAfter).sort((a, b) => (b.at > a.at ? 1 : b.at < a.at ? -1 : 0)).slice(0, MAX_ITEMS);
+// The bell's own filter before the cap, on what an earlier night's feed already held too.
+feed.items = feed.items.filter((i) => i.at >= keepAfter && keep(i.tags, i.routes || [])).sort((a, b) => (b.at > a.at ? 1 : b.at < a.at ? -1 : 0)).slice(0, MAX_ITEMS);
 feed.builtAt = builtAt;
 writeFileSync(FEED, JSON.stringify(feed));
 console.log(`${seeding ? "Started" : "Updated"} ${CA ? "ca" : "data"}/new-trails.json: ${added} new trails, ${feed.items.length} in the feed.`);

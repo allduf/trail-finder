@@ -15,6 +15,8 @@
 //     Moto/Fishing pictures use too), so it reads on snow and on dark forest (alex 2026-12-13, native 3D Satellite);
 //  3c. under native 3D two pins side by side get more room (the native map shows them up to 1.4x closer and hid one:
 //     alex's recording 2026-12-13, the club's pin went as he zoomed in at Brandywine);
+//  3d. a count pin with a red closure pin in it wears the closure's red sign, and one without has none (2026-12-26, alex "Yes, add the red mark": Shannon Falls Park's
+//     closure was a plain "3" at Squamish in every sport). Native 3D's picture of it: phone-test.mjs nativeChipCheck;
 //  4. the real Brandywine club pin (Skiing, Snowmobile view): a tap brings the sheet up with the club's card in view.
 
 // In the page: stand-in pins around the map's centre; returns what the pins look like after pin-spread.js ran.
@@ -35,6 +37,21 @@ export async function pinSpreadProbe() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   PS.run(); await wait(120); PS.run();
   const cp = (l) => map.latLngToContainerPoint(PS.spot(l));
+  // A planned route's numbers (alex's recording 2026-12-29: point 6 behind 4 and 5, 2 behind 1): none covers another, in
+  // no count pin, each still on the ground where it was put.
+  const nums = [[0, 0], [4, 3], [9, -2], [60, 0]].map(([x, y], i) => { const m = L.marker(at(x - 40, 90 + y), { tfLabel: true, interactive: false, icon: L.divIcon({ className: "", html: `<div style="position:absolute;transform:translate(-50%,-50%);width:26px;height:22px">${i + 1}</div>`, iconSize: [0, 0] }) }); lay.addLayer(m); return m; });
+  PS.run();
+  const nb = nums.map((m) => m._icon.firstElementChild.getBoundingClientRect()), covers = [];
+  nb.forEach((a, i) => nb.forEach((b, j) => { if (j > i && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) covers.push(`${i + 1} and ${j + 1}`); }));
+  // The same on native 3D's own tilted screen, which is sent PS.spot of each.
+  const cam0 = window.tfNativeCam, had0 = window.tfNative, N0 = had0 || (window.tfNative = {}), open0 = N0.isOpen, mid = map.getCenter();
+  N0.isOpen = () => true; window.tfNativeCam = () => ({ lat: mid.lat, lon: mid.lng, zoom: map.getZoom() - 1, pitch: 60, bearing: 30 });
+  PS.run();
+  const V = PS.view(), np = nums.map((m) => V.to(map.latLngToContainerPoint(PS.spot(m)))), nativeCovers = [];
+  np.forEach((a, i) => np.forEach((b, j) => { if (j > i && Math.abs(a.x - b.x) < 20 && Math.abs(a.y - b.y) < 18) nativeCovers.push(`${i + 1} and ${j + 1}`); }));
+  N0.isOpen = open0; if (!had0) delete window.tfNative; window.tfNativeCam = cam0;
+  PS.run();
+  const numbers = { nativeCovers, covers, lone: !nums[3]._tfShift, far: Math.max(...nums.map((m) => (m._tfShift ? Math.hypot(m._tfShift.x, m._tfShift.y) : 0))) };
   const pa = cp(A), pb = cp(B), groups = [];
   const o1 = cp(opens[0]), o2 = cp(opens[1]);
   // (only the stand-ins' groups: real pins around them may group too)
@@ -42,7 +59,7 @@ export async function pinSpreadProbe() {
   map.eachLayer((l) => { if (l.options && l.options.tfGroupPin && ours(l)) groups.push(l); });
   const label = (g) => (g._icon ? g._icon.textContent.trim() : "");
   const out = {
-    side: lone.options.side, hitOk: !!(lone._point && lone._containsPoint(lone._point.add([19, 19]))),
+    numbers, side: lone.options.side, hitOk: !!(lone._point && lone._containsPoint(lone._point.add([19, 19]))),
     pair: { dx: pb.x - pa.x, dy: pb.y - pa.y, ground: A.getLatLng().equals(at(-100, -150), 1e-9), aShift: !!A._tfShift, bShift: !!B._tfShift },
     openGap: Math.max(Math.abs(o1.x - o2.x), Math.abs(o1.y - o2.y)),
     hidden: four.filter((l) => PS.hidden(l)).length + three.filter((l) => PS.hidden(l)).length, groups: groups.map(label).sort(),
@@ -79,14 +96,43 @@ export async function pinSpreadProbe() {
   out.htmlRing = pinEl ? getComputedStyle(pinEl).boxShadow : "";
   const cv = window.tfPinCanvas("sled", "#c2255c", 28, 1), cg = cv && cv.getContext("2d");
   if (cg) { const d = cg.getImageData(4, Math.round(cv.height / 2), 1, 1).data; out.canvasRing = { a: d[3], dark: Math.max(d[0], d[1], d[2]) }; }
+  // A red closure pin (closures.js) in a group: the mark, and native 3D's picture of it.
+  map.setZoom(z0, { animate: false });
+  const shutAt = at(-90, -20), closed = L.marker(shutAt, { title: "Closed park", icon: L.divIcon({ className: "", html: window.tfPin(window.tfLine("⚠", 16), { c: "#e5484d", size: "sm", cls: "cl-pin bad" }), iconSize: [28, 28], iconAnchor: [14, 14] }) });
+  closed.on("click", () => {}); lay.addLayer(closed); dot(shutAt, "C1"); dot(shutAt, "C2");
+  PS.run(); await wait(120);
+  const groupOf = (q) => { let g = null; map.eachLayer((l) => { const b = l.options && l.options.tfGroupPin && l.options.tfGroup; if (b && q.lat >= b[0] - 1e-4 && q.lat <= b[2] + 1e-4 && q.lng >= b[1] - 1e-4 && q.lng <= b[3] + 1e-4) g = l; }); return g; };
+  const gs = groupOf(shutAt), g0 = groupOf(three[0].getLatLng()), mark = gs && gs._icon.querySelector(".tf-shut");
+  out.shut = { hidden: PS.hidden(closed), text: gs ? label(gs) : "", mark: mark ? { bg: getComputedStyle(mark).backgroundColor, sign: !!mark.querySelector("svg"), w: mark.offsetWidth } : null, title: gs ? gs.options.title : "", name: gs ? gs.options.tfName : "",
+    plain: g0 ? !!g0._icon.querySelector(".tf-shut") : null };
   lay.remove(); PS.run();
   return out;
+}
+
+// On the website's 3D map: a red closure pin and two others on one spot are a count pin with the red mark (alex 2026-12-26).
+// Returns a problem, or "".
+export async function pinShut3dProbe() {
+  const L = window.L, map = window.tfLeaflet, lay = L.layerGroup().addTo(map), mid = map.latLngToContainerPoint(map.getCenter());
+  // (60 px beside the middle: the map opens on the phone's own location, and a flat pin on the very spot of a marker the
+  // 3D map already has, the location dot, is not copied there)
+  const at = map.containerPointToLatLng([mid.x + 60, mid.y]);
+  const pin = (icon, o, title) => { const m = L.marker(at, { title, icon: L.divIcon({ className: "", html: window.tfPin(window.tfLine(icon, 16), { size: "sm", ...o }), iconSize: [28, 28], iconAnchor: [14, 14] }) }); m.on("click", () => {}); lay.addLayer(m); };
+  pin("⚠", { c: "#e5484d", cls: "cl-pin bad" }, "Closed park"); pin("⚠", { c: "#f5a524" }, "P1"); pin("⚠", { c: "#f5a524" }, "P2");
+  const seen = () => !!document.querySelector("#map3d .maplibregl-marker .tf-pin-group > .tf-shut");
+  for (let i = 0; i < 100 && !seen(); i++) await new Promise((r) => setTimeout(r, 100));
+  const ok = seen(), groups = [...document.querySelectorAll("#map3d .tf-pin-group")].map((e) => e.textContent.trim()).join(", ");
+  lay.remove();
+  return ok ? "" : `on the website's 3D map a closed park inside a count pin has no red mark (count pins there: ${groups || "none"})`;
 }
 
 // The problems in a probe's answer.
 export function pinSpreadProblems(r) {
   if (!r || r.err) return [r ? r.err : "no answer"];
   const p = [];
+  if (r.numbers.covers.length) p.push(`a planned route's numbers cover each other: ${r.numbers.covers.join(", ")}`);
+  if (r.numbers.nativeCovers.length) p.push(`a planned route's numbers cover each other in native 3D: ${r.numbers.nativeCovers.join(", ")}`);
+  if (!r.numbers.lone) p.push("a planned route's number with nothing near it was moved off its spot");
+  if (r.numbers.far > 60) p.push(`a planned route's number was moved ${Math.round(r.numbers.far)} px off its spot`);
   if (r.side < 28) p.push(`a pin asked at 18 px is drawn at ${r.side} px (28 px at least)`);
   if (!r.hitOk) p.push("a tap 19 px from a pin's middle misses it (its tap area must be 40 px)");
   if (!r.pair.aShift || !r.pair.bShift) p.push("two pins 3 px apart were not moved side by side");
@@ -103,5 +149,13 @@ export function pinSpreadProblems(r) {
   if (!/rgba\(0, 0, 0, 0\.[4-9]\d*\) 0px 0px 0px 1\.5px/.test(r.htmlRing || "")) p.push(`an html pin has no dark ring round its white edge (box-shadow: ${r.htmlRing || "none"})`);
   if (!r.canvasRing || r.canvasRing.a < 120 || r.canvasRing.dark > 60) p.push(`a canvas pin has no dark ring round its white edge (${JSON.stringify(r.canvasRing || null)})`);
   if (!(r.nativeDx >= 28 * 1.4)) p.push(`under native 3D two pins side by side are ${Math.round(r.nativeDx)} px apart (the native map shows them up to 1.4x closer: ${Math.round(28 * 1.4)} px at least)`);
+  const s = r.shut || {};
+  if (!s.hidden || !s.mark) p.push(`a closed park inside a count pin has no red mark on it (${JSON.stringify(s)})`);
+  else {
+    if (s.mark.bg !== "rgb(229, 72, 77)" || !s.mark.sign || s.mark.w < 16) p.push(`the closure mark isn't the closure pin's red sign: ${JSON.stringify(s.mark)}`);
+    if (!/closure notice|avis de fermeture/.test(s.title)) p.push(`the count pin's name doesn't say there is a closure: "${s.title}"`);
+    if (/closure|fermeture/.test(s.name || "closure")) p.push(`the name native 3D writes under the count pin isn't the short one: "${s.name}"`);
+  }
+  if (s.plain !== false) p.push(s.plain == null ? "the three pins with no closure weren't one count pin again" : "a count pin with no closure in it has the closure mark");
   return p;
 }

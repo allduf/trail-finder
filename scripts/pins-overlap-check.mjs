@@ -59,6 +59,10 @@ export async function pinOverlapProblems(args) {
       });
     } else {
       const cont = g3.getContainer(), cr = cont.getBoundingClientRect();
+      // A canvas pin whose spot is outside the 3D map isn't drawn: on a computer the map starts right of the side panel,
+      // and pins 200+ km off on the turned map's horizon, left of it, counted as on top of each other (2026-12-19
+      // snowmobile hunt, with the club pins on from the first open).
+      const inMap = (x, y) => x >= cr.left && x <= cr.right && y >= cr.top && y <= cr.bottom;
       for (const mk of cont.querySelectorAll(".maplibregl-marker:not(.tf-crowd):not(.tf-off)")) {
         const el = mk.matches(SEL) ? mk : mk.querySelector(SEL);
         if (!el || !shown(el)) continue;
@@ -68,6 +72,7 @@ export async function pinOverlapProblems(args) {
       for (const f of (d && d.features) || []) {
         const s = +(String(f.properties.im).split(":")[3]) || 0, o = f.properties.o || [0, 0], p = g3.project(f.geometry.coordinates);
         const x = cr.left + p.x + o[0], y = cr.top + p.y + o[1];
+        if (!inMap(x, y)) continue;
         boxes.push({ n: "a map pin", r: { left: x - s / 2, right: x + s / 2, top: y - s / 2, bottom: y + s / 2 }, fade: false });
       }
       // A sport's own 3D pin layer (map3d.js tf3dExtPins: Fishing's "fs-pts"), unseen here until 2026-12-17 (Alice Lake).
@@ -77,6 +82,7 @@ export async function pinOverlapProblems(args) {
           const s = +f.properties.s || 0, o = f.properties.o || [0, 0];
           if (s < 20) continue;   // (the small dots of a zoomed-out view, as on the flat map: not pins)
           const p = g3.project(f.geometry.coordinates), cx = cr.left + p.x + o[0], cy = cr.top + p.y + o[1];
+          if (!inMap(cx, cy)) continue;
           boxes.push({ n: f.properties.n || "a map pin", r: { left: cx - s / 2, right: cx + s / 2, top: cy - s / 2, bottom: cy + s / 2 }, fade: false });
         }
       }
@@ -101,6 +107,12 @@ export async function pinOverlapProblems(args) {
   if (!first.length) return first;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const g3 = document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl(), map = window.tfLeaflet;
+  // The 3D map still opening ("Loading the mountains…" up): the ground rises under the pins and carries them up the screen,
+  // so on a slow runner two could cross just as they were read (moto's Crown land step, PRs 1507 and 1508, 2026-12-25:
+  // two fords and a bridge, the note still up in both pictures). Read once the note is gone (the app takes it away
+  // after 20 s at the latest).
+  const opening = () => !!(g3 && document.querySelector(".g3-wait"));
+  for (let t = 0; t < 200 && opening(); t++) await wait(100);
   for (let t = 0; t < 40; t++) {
     const moving = (g3 && g3.isMoving && g3.isMoving()) || (map && (map._animatingZoom || (map._panAnim && map._panAnim._inProgress)));
     if (!moving) break;
@@ -109,5 +121,12 @@ export async function pinOverlapProblems(args) {
   try { if (window.tfPinSpread) window.tfPinSpread.run(); } catch {}
   try { if (g3 && window.tf3dUnclutter) window.tf3dUnclutter(); } catch {}
   await wait(250);
-  return pinOverlapNow(args);
+  // Just after a jump to another place the 3D map's ground is still coming in, and each piece carries the pins on it up
+  // the screen until the app lays them out again, up to 250 ms later: read in between, two could cross ("Village" at
+  // Bromont, PR 1512, 2026-12-26: apart in the picture taken a moment after). While the ground loads (5 s at the most)
+  // it is read again; an overlap still there once it has loaded is reported.
+  let last = pinOverlapNow(args);
+  for (let t = 0; last.length && t < 20 && g3 && g3.areTilesLoaded && !g3.areTilesLoaded(); t++) { await wait(250); last = pinOverlapNow(args); }
+  if (last.length && g3) { await wait(300); last = pinOverlapNow(args); }   // (the layout after the last piece)
+  return last;
 }

@@ -164,12 +164,9 @@ What can I see from here? ||| Que puis-je voir d'ici?
 Clear ground is in sight from here, or a few steps to the edge (up to 100 m), as far as 5 km. Dark ground is hidden behind a ridge or a rise. Trees aren't counted, so look for openings and cut blocks. ||| Le terrain clair est visible d'ici, ou à quelques pas du bord (jusqu'à 100 m), jusqu'à 5 km. Le terrain foncé est caché derrière une crête ou une butte. Les arbres ne sont pas comptés : cherchez les ouvertures et les coupes.
 At your spot ||| À votre position
 Map centre ||| Centre de la carte
-Your scent drifts SW (the orange cone). Approach from the SW, into the wind. ||| Votre odeur dérive vers le SO (le cône orange). Approchez par le SO, face au vent.
 Wind ||| Vent
 now ||| maintenant
 slide for later ||| glissez pour plus tard
-Thermals sinking: your scent drifts downhill, so stay below the animals. ||| Thermiques descendants : votre odeur descend la pente, restez sous les animaux.
-Thermals rising: your scent drifts uphill, so stay above the animals. ||| Thermiques montants : votre odeur monte la pente, restez au-dessus des animaux.
 Gusts ||| Rafales
 Cloud ||| Nuages
 mm now ||| mm maintenant

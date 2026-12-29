@@ -182,10 +182,14 @@
   window.addEventListener("tf:map3d", sync3d);
 
   // ---------- the phone's native 3D (native-ground.js asks for the same pictures) ----------
+  // The key's title and the credit go to the phones' own map as words, which the page's French never reaches: said in
+  // the app's language here, as Hunting's, Hiking's and Sun and shade's keys are (they showed in English in French: MTB
+  // bug hunt pass 5, E7). Read each time they're sent, so the language is the one picked.
+  const tr = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);
   (window.tfGround = window.tfGround || {}).mtbheat = {
     paint: (z, x, y) => (heat ? paint(z, x, y) : null), on: () => want() && !!heat && heat.squares.length > 0,
-    ver: () => (heat && heat.builtAt) || "0", min: 7, max: 16, opacity: 0.85, z: 345, credit: "Rider heatmap: Trail Finder riders' shared rides", keep: true,
-    key: () => ({ t: "Rider heatmap", c: RAMP, l: ["3", "5", "10", "25+"] }),
+    ver: () => (heat && heat.builtAt) || "0", min: 7, max: 16, opacity: 0.85, z: 345, get credit() { return tr("Rider heatmap: Trail Finder riders' shared rides"); }, keep: true,
+    key: () => ({ t: tr("Rider heatmap"), c: RAMP, l: ["3", "5", "10", "25+"] }),
   };
 
   // ---------- the switch ----------

@@ -61,7 +61,7 @@
   }
   var hand = null, loading = null;
   function load() {
-    if (!loading) loading = fetch("data/place-sites.json" + (window.tfVer ? "?v=" + window.tfVer : ""))
+    if (!loading) loading = fetch("data/place-sites.json")
       .then(function (r) { if (!r.ok) throw new Error("place-sites " + r.status); return r.json(); })
       .then(function (j) { hand = (j && j.places) || {}; return hand; })
       // A failed load (no signal at that moment) is not kept: the next card asks again.

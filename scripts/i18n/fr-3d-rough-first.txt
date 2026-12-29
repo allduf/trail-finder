@@ -1,0 +1,1 @@
+Every sport in 3D: a rough version of the ground shows first, so there should be fewer striped walls and blank squares while the detail loads (next app update). ||| Tous les sports en 3D : une version approximative du terrain s'affiche d'abord; il devrait y avoir moins de murs rayés et de zones vides pendant le chargement des détails (prochaine mise à jour de l'appli).

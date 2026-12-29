@@ -33,8 +33,11 @@ window.tfErrText = window.tfErrText || function (e) {
   if (lang !== "fr" && lang !== "en") lang = /^fr/i.test((navigator.languages && navigator.languages[0]) || navigator.language || "") ? "fr" : "en";
   window.tfLang = {
     lang: lang,
-    // Switching reloads the page: every script's text comes back in the new language at once.
-    set: function (l) { try { localStorage.setItem(KEY, l); } catch (e) {} if (l !== lang) window.tfReload(); },
+    // Switching reloads the page: every script's text comes back in the new language at once. The reload isn't a new
+    // open (alex's recording 2026-12-18: the "Opened in Skiing" row came back after each switch): switched says so to
+    // the open-time extras (winter.js sport row, tips.js), for this one reload.
+    set: function (l) { try { localStorage.setItem(KEY, l); if (l !== lang) sessionStorage.setItem("tf:langSwitch", "1"); } catch (e) {} if (l !== lang) window.tfReload(); },
+    switched: (function () { try { var s = sessionStorage.getItem("tf:langSwitch") === "1"; sessionStorage.removeItem("tf:langSwitch"); return s; } catch (e) { return false; } })(),
     t: function (s) { return s; },   // i18n-fr.js replaces it: a script's own text in the user's language
   };
   // French descriptions (alex 2026-12-15, "translate them all"): the notes the app wrote from club, park and resort
@@ -51,6 +54,7 @@ window.tfErrText = window.tfErrText || function (e) {
     "slackcountry": "data/fr/slackcountry.json?v=__V__", "ski-areas": "data/fr/ski-areas.json?v=__V__",
     "helicat": "data/fr/helicat.json?v=__V__", "moto-routes": "data/fr/moto-routes.json?v=__V__",
     "huts": "data/fr/huts.json?v=__V__", "webcams": "data/fr/webcams.json?v=__V__", "fishing-hidden": "data/fr/fishing-hidden.json?v=__V__",
+    "rogers-pass": "data/fr/rogers-pass.json?v=__V__", "ski-hand": "data/fr/ski-hand.json?v=__V__", "access-lifts": "data/fr/access-lifts.json?v=__V__",
   }, frDescP = {};
   // FNV-1a, 32 bits, base 36: the same code in scripts/fr-desc.mjs.
   var fh = function (s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); };
@@ -58,25 +62,31 @@ window.tfErrText = window.tfErrText || function (e) {
     return frDescP[n] || (frDescP[n] = fetch(FR_DESC[n]).then(function (r) { if (!r.ok) throw 0; return r.json(); })
       .then(function (j) { return (j && j.t) || null; }).catch(function () { delete frDescP[n]; return null; }));
   };
-  var frDescSwap = function (o, t) {
-    if (!o || typeof o !== "object") return;
+  // Every text in the data that could have a French one: [the object it sits in, its key, the English].
+  var frDescTexts = function (o, out) {
     for (var k in o) {
       if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
       var v = o[k];
-      if (typeof v === "string") { if (v.length > 11 && v.indexOf(" ") > 0) { var f = t[fh(v)]; if (f) o[k] = f; } }
-      else if (v && typeof v === "object") frDescSwap(v, t);
+      if (typeof v === "string") { if (v.length > 11 && v.indexOf(" ") > 0) out.push([o, k, v]); }
+      else if (v && typeof v === "object") frDescTexts(v, out);
     }
+    return out;
+  };
+  var frDescSwap = function (texts, t) {
+    texts.forEach(function (x) { var f = t[fh(x[2])]; if (f && x[0][x[1]] === x[2]) x[0][x[1]] = f; });
   };
   window.tfFrDesc = function (name, p) {
     if (lang !== "fr" || !FR_DESC[name] || typeof fetch !== "function") return p;
     var fr = frDescLoad(name);
     return Promise.resolve(p).then(function (j) {
       if (!j || typeof j !== "object") return j;
-      var done = false;
-      // Late French still goes into the same data (the scripts keep it), so the next card reads it.
-      fr.then(function (t) { if (t && !done) { done = true; frDescSwap(j, t); } });
       return Promise.race([fr, new Promise(function (ok) { setTimeout(ok, 1000, null); })]).then(function (t) {
-        if (t && !done) { done = true; frDescSwap(j, t); }
+        // The texts are listed before the script gets its data: scripts hang map lines and links back to the parent on
+        // it, and looking through it again once the French came late never ended (Skiing, 2026-12-29).
+        var texts = frDescTexts(j, []);
+        if (t) frDescSwap(texts, t);
+        // Late French still goes into the same data (the scripts keep it), so the next card reads it.
+        else fr.then(function (late) { if (late) frDescSwap(texts, late); });
         return j;
       });
     });

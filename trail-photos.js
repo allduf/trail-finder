@@ -21,7 +21,7 @@
 .tp-cap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; }
 .tp-cap input { flex: 1 1 180px; min-width: 0; font: inherit; font-size: 16px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg, #fff); color: var(--fg); }
 .tp-cap button { font: inherit; font-weight: 600; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
-.tp-cap .tp-go { background: #2f8a3e; border-color: #2f8a3e; color: #fff; }
+.tp-cap .tp-go { background: #28823a; border-color: #28823a; color: #fff; }
 dialog.tp-view { border: 0; padding: 0; background: #000; max-width: min(96vw, 1200px); max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border-radius: 12px; overflow: hidden; }
 dialog.tp-view::backdrop { background: rgba(0,0,0,.8); }
 dialog.tp-view img { display: block; max-width: min(96vw, 1200px); max-height: calc(100dvh - 76px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); object-fit: contain; margin: 0 auto; }
@@ -89,9 +89,13 @@ dialog.tp-view footer button { font: inherit; font-weight: 600; padding: 6px 12p
       del.onclick = async () => {
         if (!confirm("Delete this photo?")) return;
         del.disabled = true;
-        await acct.client.storage.from(BUCKET).remove([p.path]);
-        await acct.client.from("trail_photos").delete().eq("id", p.id);
-        del.disabled = false; viewer.close(); show(t);
+        // The row first, then the file: a failed row delete (no signal) left every rider a broken photo (MTB bug hunt P16)
+        let error = null;
+        try { ({ error } = await acct.client.from("trail_photos").delete().eq("id", p.id)); } catch (e) { error = e; }
+        del.disabled = false;
+        if (error) { viewer.querySelector("span").textContent = "Couldn't delete it. Try again when you have signal."; return; }
+        try { await acct.client.storage.from(BUCKET).remove([p.path]); } catch {}
+        viewer.close(); show(t);
       };
       try { viewer.showModal(); } catch { viewer.setAttribute("open", ""); }
     }));

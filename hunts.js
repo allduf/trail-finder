@@ -179,7 +179,7 @@
     const bw = best("wind"), tops = [bw && (bw === "Calm" ? "calm wind" : `wind ${bw.replace(/^From/, "from")}`), best("trend").toLowerCase(), best("time").toLowerCase(), best("moon").toLowerCase()].filter(Boolean);
     return `<p class="sp-best"><b>You found animals on ${all} of ${hunts.length} hunts.</b>${tops.length ? ` Best so far: ${esc(tops.join(", "))}.` : ""}</p>
       ${bars("Wind", groups.wind)}${bars("Pressure", groups.trend)}${bars("Time you set out", groups.time)}${bars("Moon", groups.moon)}${bars("Temperature", groups.temp)}
-      <p class="sp-meta">A hunt counts when you saved a sighting, tracks, a rub, scrape, bed or harvest point while you were out. ${withC < hunts.length ? `Weather is in for ${withC} of ${hunts.length}. ` : ""}More hunts make the patterns surer.</p>`;
+      <p class="sp-meta">A hunt counts when you saved a sighting, tracks, a rub, scrape, bed, game trail, shed antlers or harvest point while you were out. ${withC < hunts.length ? `Weather is in for ${withC} of ${hunts.length}. ` : ""}More hunts make the patterns surer.</p>`;
   }
 
   // ---------- one hunt on the map ----------

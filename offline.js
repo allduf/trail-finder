@@ -56,11 +56,14 @@
   // "i think user will mostly save on wifi": 300 MB recommended (about a 35 km square at full detail), and Bigger up
   // to twice that (BIG_MAX).
   const BUDGET = 300e6, BIG_MAX = 2 * BUDGET;
-  const DEM_KB = (z) => (z >= 15 ? 80 : 100);
+  // In Japan a height tile is about 125 KB at every zoom and a map tile 50 (Niseko, 2026-12-23: finer height data).
+  const inJp = (b) => b[0] > 24 && b[2] < 46.5 && b[1] > 122 && b[3] < 146.5;
+  const DEM_KB = (z, jp) => (jp ? 125 : z >= 15 ? 80 : 100), MAP_KB = (jp) => (jp ? 50 : TILE_KB);
   function sizeAt(box, dz, sport, d3) {
-    let kb = countTiles(tileRanges(box, 0, MAX_Z)) * TILE_KB;
+    const jp = inJp(box);
+    let kb = countTiles(tileRanges(box, 0, MAX_Z)) * MAP_KB(jp);
     if (d3) {
-      for (const r of tileRanges(box, 6, dz)) kb += countTiles([r]) * DEM_KB(r.z);
+      for (const r of tileRanges(box, 6, dz)) kb += countTiles([r]) * DEM_KB(r.z, jp);
       if (sport === "ski") kb += countTiles(tileRanges(box, 11, 14)) * 7 + (dz >= 15 ? countTiles(tileRanges(box, 15, 15)) * 5 : 0);
     }
     return kb * 1e3;
@@ -69,8 +72,74 @@
   const METRES = { 15: "1.5", 14: "3", 13: "6", 12: "12" };
   const lessDetail = (dz, sport) => `heights every ${METRES[dz]} m up close instead of 1.5 m${sport === "ski" ? ", Winter photos less sharp" : ""}`;
   const zonesIn = (box) => (window.tfZones || []).filter((z) => z.box[0] < box[2] && z.box[2] > box[0] && z.box[1] < box[3] && z.box[3] > box[1]);
-  const dataUrls = (box) => [...zonesIn(box).flatMap((z) => DATA.map((d) => `data/${d}-${z.id}.json`)), "data/fires.json", "data/motor-closures.json", ...(window.tfMotoOffline ? window.tfMotoOffline() : [])]
+  // closures.json: the land managers' closures (closures.js), so a closed trail keeps its closed lead with no signal
+  // (MTB bug hunt P4, 2026-12-17; rule 13)
+  const dataUrls = (box) => [...zonesIn(box).flatMap((z) => DATA.map((d) => `data/${d}-${z.id}.json`)), "data/fires.json", "data/motor-closures.json", "data/closures.json", ...(window.tfMotoOffline ? window.tfMotoOffline() : [])]
     .map((u) => new URL(u, location.href).href);
+  // The small files a saved area's map and cards also read, with their size in KB (offline test 2026-12-25). Before, they
+  // were only on the phone while the app itself still had them from an earlier visit, and an app update lets those go: then,
+  // with no signal, Satellite was blank inside an area saved on it, and Skiing had no lifts, no webcam pins and no hut facts.
+  // Saved under their plain address: sw.js finds them whatever ?v= a script asks with.
+  const MORE = {
+    all: { "data/riding-areas": 24, "data/road-splits": 51, "data/trail-info": 882, "data/directions": 95, "data/ratings/osm": 271, "data/lift-parks": 2,
+      "data/place-sites": 2, "data/places": 1080, "ca/bike-parks": 81, "ca/index": 40 },
+    mtb: { "data/loam-tune": 2, "data/loam-soil": 256, "data/loam-ground": 166 },
+    ski: { "data/ski-lifts": 327, "data/access-lifts": 5, "data/lift-notes": 1, "data/ski-opening": 1, "data/lift-air": 168, "data/webcams": 104, "data/huts": 65, "data/ski-areas": 104,
+      "data/helicat": 52, "data/helicat-areas": 256, "data/crevasse-reports": 9 },
+    hike: { "data/huts": 65, "data/hike-grades": 10 },
+    moto: { "ca/moto/fuel": 638, "ca/moto/camp": 797, "ca/moto/hot": 2, "ca/moto/ferry": 30, "ca/moto/shop": 17, "ca/moto/sight": 236, "data/moto-scenic": 11, "data/moto-cell": 422, "data/moto-routes": 358, "data/moto-models": 41 },
+    fr: { "data/fr/trail-info": 301 }, "fr-ski": { "data/fr/huts": 26, "data/fr/webcams": 20, "data/fr/ski-areas": 46, "data/fr/helicat": 23, "data/fr/slackcountry": 43,
+      "data/fr/ski-hand": 42, "data/fr/access-lifts": 4, "data/fr/rogers-pass": 6 },
+    "fr-hike": { "data/fr/huts": 26, "data/fr/trail-info-hikes": 215 }, "fr-fish": { "data/fr/fishing-hidden": 8 }, "fr-moto": { "data/fr/moto-routes": 30 },
+    jp: { "data/jp-resorts": 58, "data/jma-towns": 127 },   // Skiing in Japan
+    photos: { "data/photo-backup": 1, "data/photo-backup-squares": 33 },
+  };
+  const siteUrl = (f) => new URL(f, location.href).href;
+  // A list of squares, asked for once a visit; one that didn't come (null) is asked for again, one the site doesn't have is {}.
+  const lists = {};
+  const siteList = (f) => lists[f] || (lists[f] = Promise.race([fetch(f).then((r) => (r.ok ? r.json() : r.status === 404 ? {} : null)).catch(() => null), wait(8000)])
+    .then((j) => { if (!j) { delete lists[f]; return null; } return j; }));
+  function moreUrls(box, sport, photos) {
+    const fr = !!(window.tfLang && window.tfLang.lang === "fr"), out = [];
+    for (const k of ["all", sport, ...(photos ? ["photos"] : []), ...(sport === "ski" && inJp(box) ? ["jp"] : []), ...(fr ? ["fr", "fr-" + sport] : [])])
+      for (const [f, kb] of Object.entries(MORE[k] || {})) { const u = siteUrl(f + ".json"); if (!sizeOf.has(u)) sizeOf.set(u, kb * 1e3); out.push(u); }
+    return out;
+  }
+  // The trail files by place: official trails and town ratings (half-degree squares) and, outside the home zones, the
+  // Canada-wide trails, roads and trailheads (ca/, 1 by 1.2 degree squares: index.html caIndex). Before 2026-12-25 an area
+  // saved in Quebec, Ontario or anywhere else outside the home zones kept only the map, no trails at all.
+  // boxes: the small boxes along a saved route, so a long ride keeps the squares it crosses, not everything around it.
+  // names: the provinces those Canada-wide squares are in. short: the lists that didn't come, so their squares are missing.
+  const PLACE_LISTS = ["data/official/index.json", "data/ratings/index.json", "ca/index.json", "ca/r/index.json", "ca/a/index.json"];
+  async function placeFiles(box, boxes) {
+    const got = await Promise.all(PLACE_LISTS.map(siteList)), per = (boxes || [box]).map((b) => placeIn(b, got));
+    return { urls: [...new Set(per.flatMap((p) => p.urls))], names: [...new Set(per.flatMap((p) => p.names))], short: PLACE_LISTS.filter((f, i) => !got[i]) };
+  }
+  function placeIn(box, [off, rat, ca, caR, caA]) {
+    const urls = [], names = new Set(), grid = (a, b, st) => { const out = []; for (let i = Math.floor(a / st + 1e-9); i * st < b; i++) out.push(i); return out; };
+    for (const [d, ix] of [["official", off], ["ratings", rat]]) {
+      if (!ix || !ix.squares) continue;
+      urls.push(`data/${d}/index.json`);
+      for (const i of grid(box[0], box[2], 0.5)) for (const j of grid(box[1], box[3], 0.5)) { const k = `${i * 0.5}_${j * 0.5}`; if (ix.squares[k]) urls.push(`data/${d}/${k}.json`); }
+    }
+    const zones = zonesIn(box), covered = (lat, lon) => zones.some((z) => lat >= z.box[0] && lat <= z.box[2] && lon >= z.box[1] && lon <= z.box[3]);
+    if (ca && ca.chunks) {
+      const dLa = ca.chunkLat || 1, dLo = ca.chunkLon || 1.2;
+      for (const i of grid(box[0], box[2], dLa)) for (const j of grid(box[1], box[3], dLo)) {
+        const s = Math.max(box[0], i * dLa), n = Math.min(box[2], (i + 1) * dLa), w = Math.max(box[1], j * dLo), e = Math.min(box[3], (j + 1) * dLo);
+        let out = false;
+        for (let a = 0; a <= 8 && !out; a++) for (let b = 0; b <= 8 && !out; b++) out = !covered(s + ((n - s) * a) / 8, w + ((e - w) * b) / 8);
+        const id = `${i * dLa}_${(j * dLo).toFixed(1)}`;
+        if (!out || !ca.chunks[id]) continue;
+        const pv = (ca.provinces || []).find((p) => (p.chunks || []).includes(id));
+        if (pv) names.add(pv.name);
+        urls.push(`ca/c/${id}.json`);
+        if (caR && (caR.chunks || []).includes(id)) urls.push("ca/r/index.json", `ca/r/${id}.json`);
+        if (caA && (caA.chunks || []).includes(id)) urls.push("ca/a/index.json", `ca/a/${id}.json`);
+      }
+    }
+    return { urls, names: [...names] };
+  }
   // What each sport adds to a saved area (alex 2026-10-27: offline maps for every sport, 3D too): Skiing's routes,
   // forecast and slope terrain (winter.js), Hunting's zones, seasons and the picture layers that are on (hunting.js),
   // Fishing's waters, rules and stocking (fishing.js), Moto's gas and camping lists (dataUrls above), and with "3D map"
@@ -95,7 +164,20 @@
   const PHOTO_MAX = 12000;   // ~100 MB at most: past that, the photos stop a zoom earlier
   // back: the deepest photo zoom an area saved (its entry's "back"), so its files are known again without asking the
   // network (Delete with no signal); none given for a new save, which works it out (tfBackup.plan).
-  async function extras(box, sport, d3, huntLayers, dz, base, back) {
+  // boxes: a saved route's own (placeFiles). list: only naming a saved area's files (Delete), so nothing is loaded for it.
+  // Skiing's far-view winter photos (map3d.js tfHasWide, Canada and Japan) for the ground far off in 3D: zooms 3 to 10 of the
+  // area and 0.5 degrees north and south, 0.7 east and west of it, as the apps keep (NativeOffline). Without them the land
+  // past the saved square was plain grey with no signal (alex 2026-12-28, Niseko). About 70 to 100 photos, 7 KB each, and
+  // the list of squares that have one. Empty with an older map3d.js, or when the list didn't come.
+  async function farPhotos(b) {
+    if (!window.tfHasWide) return { data: [], tiles: [] };
+    const X = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z), Y = (lat, z) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** z), at = [];
+    for (let z = 3; z <= 10; z++) for (let x = X(b[1] - 0.7, z); x <= X(b[3] + 0.7, z); x++) for (let y = Y(b[2] + 0.5, z); y <= Y(b[0] - 0.5, z); y++) at.push(window.tfHasWide(z, x, y));
+    const tiles = (await Promise.all(at).catch(() => [])).filter(Boolean);
+    return { data: tiles.length ? [FAR_LIST] : [], tiles };
+  }
+  const FAR_LIST = "https://trailfinder-wide-0.pages.dev/trail-finder-wide/wide.json";
+  async function extras(box, sport, d3, huntLayers, dz, base, back, boxes, list) {
     const parts = [];
     const B = window.tfBackup;
     if (back && B && B.urls) {
@@ -108,17 +190,32 @@
     // Hunting's and Fishing's files load with their sport (winter.js): an area saved there, deleted from MTB, needs them.
     if ((sport === "hunt" || sport === "fish" || sport === "hike") && window.tfLoadSport) await window.tfLoadSport(sport).catch(() => {});
     if (sport === "hike" && window.tfHikeOffline) parts.push(await window.tfHikeOffline(box).catch(() => ({ data: [], tiles: [] })));
+    // (its list of squares first: an area finished from another sport, or right after the app opens, went without its routes)
+    const short = [];   // lists that didn't come: the area isn't finished without what they name
+    if (sport === "ski" && !list && window.tfSkiOfflineReady && !(await window.tfSkiOfflineReady().catch(() => false))) short.push("data/ski-canada/index.json");
     if (sport === "ski" && window.tfSkiOffline) parts.push(window.tfSkiOffline(box));
     if (sport === "ski" && window.tfCamperOffline) parts.push(await window.tfCamperOffline(box).catch(() => ({ data: [], tiles: [] })));
     if (sport === "hunt" && window.tfHuntOffline) parts.push(window.tfHuntOffline(box, huntLayers));
     if (sport === "fish" && window.tfFishOffline) parts.push(window.tfFishOffline(box));
+    // A ride's parks, reserves and closures (its Riding access card, so a closed place still leads with it): Hunting's outlines.
+    if (sport === "moto" && !list && window.tfLoadSport) {
+      await window.tfLoadSport("hunt").catch(() => {});
+      if (window.tfHuntOffline) parts.push({ data: window.tfHuntOffline(box, []).data.filter((u) => /\/areas(-\w+)?\.json$/.test(u)), tiles: [] });
+    }
+    const place = list ? { urls: [], names: [], short: [] } : await placeFiles(box, boxes);
+    short.push(...place.short);
+    parts.push({ data: [...moreUrls(box, sport, !!back || parts.some((p) => p.back)), ...place.urls.map(siteUrl)], tiles: [] });
     const d = d3 && window.tf3dOffline ? await window.tf3dOffline(box, sport, dz).catch(() => null) : null;
+    if (d && sport === "ski") {
+      const f = await farPhotos(box);
+      d.tiles.push(...f.tiles); d.data.push(...f.data); d.photos += f.tiles.length; d.far = f.tiles.length;
+    }
     if (d) parts.push(d);
-    return { data: [...new Set(parts.flatMap((p) => p.data))], tiles: [...new Set(parts.flatMap((p) => p.tiles))],
+    return { data: [...new Set(parts.flatMap((p) => p.data))], tiles: [...new Set(parts.flatMap((p) => p.tiles))], place, short: short.map(siteUrl),
       hunt: parts.find((p) => p.layers) || null, d3: d, back: (parts.find((p) => p.back) || {}).back || 0, backHi: (parts.find((p) => p.back) || {}).hi || 0 };
   }
   // Rough sizes for the estimate: one tile of each kind.
-  const tileKB = (u) => (/mapterhorn\.com\/15\//.test(u) ? 80 : /mapterhorn/.test(u) ? 100 : /trailfinder-sharp/.test(u) ? 5 : /elevation-tiles/.test(u) ? 60 : /trail-finder-winter/.test(u) ? 7 : /photos\.trailfinderapp\.ca/.test(u) ? 8 : 30);
+  const tileKB = (u, jp) => (/mapterhorn/.test(u) ? DEM_KB(/mapterhorn\.com\/15\//.test(u) ? 15 : 14, jp) : /trailfinder-sharp/.test(u) ? 5 : /elevation-tiles/.test(u) ? 60 : /trail-finder-wi(nter|de)/.test(u) ? 7 : /photos\.trailfinderapp\.ca/.test(u) ? 8 : 30);
   const baseNow = () => (document.getElementById("basemap") || {}).value || "";
   const D3_KEY = "tf-offline-3d";
   const want3d = () => { try { return localStorage.getItem(D3_KEY) !== "0"; } catch { return true; } };
@@ -196,12 +293,23 @@
     const [s, w, n, e] = a.box;
     return [[w, s], [e, s], [e, n], [w, n], [w, s]];
   }
+  // One name line per spot (offline test 2026-12-18: the same square saved in two sports wrote both names on top of
+  // each other): areas whose name would sit at the same place share one line, "✓ Saved: Home, Whistler".
+  function labels(areas) {
+    const at = new Map();
+    for (const a of areas) {
+      const lat = a.box[2], lon = (a.box[1] + a.box[3]) / 2, k = `${lat.toFixed(3)},${lon.toFixed(3)}`, l = at.get(k);
+      if (l) { if (!l.names.includes(a.name)) l.names.push(a.name); l.missing = l.missing || !!a.missing; }
+      else at.set(k, { lat, lon, names: [a.name], missing: !!a.missing });
+    }
+    return [...at.values()].map((l) => ({ ...l, text: `${l.missing ? "⚠" : "✓"} Saved: ${l.names.join(", ")}` }));
+  }
   function outlineGeo() {
     const areas = outlinesOn() ? load() : [];
-    return { type: "FeatureCollection", features: areas.flatMap((a) => [
-      { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: areaRing(a) } },
-      { type: "Feature", properties: { n: `${a.missing ? "⚠ " : "✓ "}Saved: ${a.name}` }, geometry: { type: "Point", coordinates: [(a.box[1] + a.box[3]) / 2, a.box[2]] } },
-    ]) };
+    return { type: "FeatureCollection", features: [
+      ...areas.map((a) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: areaRing(a) } })),
+      ...labels(areas).map((l) => ({ type: "Feature", properties: { n: l.text }, geometry: { type: "Point", coordinates: [l.lon, l.lat] } })),
+    ] };
   }
   function drawOutlines3d() {
     const gl = window.trailMap3d;
@@ -222,12 +330,13 @@
     outlines.clearLayers();
     if (outlinesOn()) {
       outlines.addTo(map);
-      for (const a of load()) {
+      const areas = load();
+      for (const a of areas) {
         const r = L.rectangle([[a.box[0], a.box[1]], [a.box[2], a.box[3]]], { color: "#fff", weight: 6, opacity: 0.85, fill: false, interactive: false }).addTo(outlines);
         L.rectangle(r.getBounds(), { color: OUT_COLOR, weight: 3, dashArray: "8 6", fill: false, interactive: false }).addTo(outlines);
-        L.marker([a.box[2], (a.box[1] + a.box[3]) / 2], { interactive: false, keyboard: false,
-          icon: L.divIcon({ className: "off-area-name", html: `<span>${a.missing ? "⚠" : "✓"} Saved: ${esc(a.name)}</span>`, iconSize: [0, 0] }) }).addTo(outlines);
       }
+      for (const l of labels(areas)) L.marker([l.lat, l.lon], { interactive: false, keyboard: false,
+        icon: L.divIcon({ className: "off-area-name", html: `<span>${esc(l.text)}</span>`, iconSize: [0, 0] }) }).addTo(outlines);
     } else outlines.remove();
     drawOutlines3d();
   }
@@ -272,17 +381,34 @@
   function suggestName() {
     const box = areaBox(), c = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
     const z = (window.tfZones || []).find((z) => c[0] >= z.box[0] && c[0] <= z.box[2] && c[1] >= z.box[1] && c[1] <= z.box[3]);
-    return z ? z.name : `Area near ${c[0].toFixed(3)}, ${c[1].toFixed(3)}`;
+    if (z) return z.name;
+    // In Japan (no trail zones there): the closest ski resort within 10 km, not only numbers (rehearsal 2026-12-23).
+    const km = (r) => 111.2 * Math.hypot(r[2] - c[0], (r[3] - c[1]) * Math.cos(c[0] * Math.PI / 180));
+    const near = inJp(box) && jpNames ? jpNames.map((r) => [r[0], km(r)]).sort((a, b) => a[1] - b[1])[0] : null;
+    return near && near[1] <= 10 ? tr(`Area near ${near[0]}`) : `Area near ${c[0].toFixed(3)}, ${c[1].toFixed(3)}`;
+  }
+  let jpNames = null, jpNamesP = null;
+  function loadJpNames() {
+    if (jpNamesP || !inJp(areaBox())) return;
+    jpNamesP = fetch("data/jp-resorts.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((d) => {
+      jpNames = d.resorts || [];
+      const nm = $("[data-name]");
+      if (!nm.dataset.typed && !busy) nm.value = suggestName();
+    }).catch(() => { jpNamesP = null; });
   }
 
-  const sizeOf = new Map(); // data file URL -> bytes, from a HEAD request
+  // data file URL -> bytes, from a HEAD request. The live site sends them compressed, with no size: those counted as 0, so
+  // a Niseko area said about 26 MB and saved 50 (Japan trip rehearsal 2026-12-23). Such a file counts as the average one
+  // (Whistler 44 files, 15.2 MB; Niseko 34, 11.8; Tremblant 31, 13.8).
+  const DATA_B = 380e3, sizeOf = new Map();
   const headSize = (u) => {
-    if (!sizeOf.has(u)) sizeOf.set(u, fetch(u, { method: "HEAD" }).then((r) => (r.ok ? +r.headers.get("content-length") || 0 : 0)).catch(() => 0));
+    if (!sizeOf.has(u)) sizeOf.set(u, fetch(u, { method: "HEAD" }).then((r) => (r.ok ? +r.headers.get("content-length") || DATA_B : 0)).catch(() => 0));
     return sizeOf.get(u);
   };
   let estToken = 0;
   async function estimate() {
     if (card.hidden || busy) return;
+    loadJpNames();
     const box = areaBox(), tiles = countTiles(tileRanges(box, 0, MAX_Z)), my = ++estToken;
     const save = $("[data-save]"), est = $("[data-est]");
     if (tiles > MAX_TILES) {
@@ -294,16 +420,17 @@
     const zones = zonesIn(box);
     est.textContent = `${tiles.toLocaleString()} map tiles${zones.length ? " plus trails and roads for " + zones.map((z) => z.name).join(", ") : ""}…`;
     const sport = sportNow(), d3on = $("[data-3d]").checked, dz = detailFor(box, sport, d3on), x = await extras(box, sport, d3on, undefined, dz, baseNow());
-    const data = (await Promise.all([...dataUrls(box), ...x.data].map(headSize))).reduce((a, b) => a + b, 0);
+    const data = (await Promise.all([...new Set([...dataUrls(box), ...x.data])].map(headSize))).reduce((a, b) => a + b, 0);
     if (my !== estToken) return;
-    const more = x.tiles.reduce((n, u) => n + tileKB(u), 0) * 1e3, d = x.d3;
+    const areas = zones.map((z) => z.name).concat(x.place.names);
+    const jp = inJp(box), more = x.tiles.reduce((n, u) => n + tileKB(u, jp), 0) * 1e3, d = x.d3;
     const kind = { ski: " Skiing: ski routes, the avalanche forecast, snow stations and the terrain for slope angles.",
       hunt: ` Hunting: zones, seasons and draws${x.hunt && x.hunt.label.length ? ` and ${x.hunt.label.join(", ")}` : " (turn on a hunting layer to save it too)"}.`,
       fish: " Fishing: the waters, fish, rules, stocking, launches and hidden spots, and the terrain for Route to a spot.",
       moto: " Moto: gas, camping, hot springs and ferries." }[sport] || "";
-    est.textContent = `About ${mb(tiles * TILE_KB * 1e3 + data + more)}: ${tiles.toLocaleString()} map tiles` +
-      (zones.length ? ` plus ${sport === "mtb" ? "trails and forest roads" : "trails, roads and tracks"} for ${zones.map((z) => z.name).join(", ")}.` : ". This area is outside the trail data region, so only the map is saved.") + kind +
-      (d ? ` 3D: ${d.heights.toLocaleString()} terrain tiles${d.photos ? ` and ${d.photos.toLocaleString()} winter photos` : ""} (about ${mb(d.tiles.reduce((n, u) => n + tileKB(u), 0) * 1e3)}), ${dz >= 15 ? "full detail" : `bigger than recommended, so less detail: ${lessDetail(dz, sport)}`}.` : "") +
+    est.textContent = `About ${mb(tiles * MAP_KB(jp) * 1e3 + data + more)}: ${tiles.toLocaleString()} map tiles` +
+      (areas.length ? ` plus ${sport === "mtb" ? "trails and forest roads" : "trails, roads and tracks"} for ${areas.join(", ")}.` : sport === "ski" ? "." : kind ? ". This area is outside the trail data region, so trails and roads aren't saved." : ". This area is outside the trail data region, so only the map is saved.") + kind +
+      (d ? ` 3D: ${d.heights.toLocaleString()} terrain tiles${d.photos ? ` and ${d.photos.toLocaleString()} winter photos` : ""} (about ${mb(d.tiles.reduce((n, u) => n + tileKB(u, jp), 0) * 1e3)}), ${dz >= 15 ? "full detail" : `bigger than recommended, so less detail: ${lessDetail(dz, sport)}`}.` : "") +
       (x.back ? ` Satellite: ${x.back.toLocaleString()} of our own summer photos for no signal (${x.back * 8e3 < 1e6 ? "under 1 MB" : "about " + mb(x.back * 8e3)}).` : "") +
       (navigator.onLine ? "" : " You're offline: connect to save it.");
   }
@@ -328,6 +455,14 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       if (s && s.quota) use.textContent = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? `The app is using ${mb(s.usage)} of about ${mb(s.quota)} the phone lets it use (the phone's estimate).` : `This site is using ${mb(s.usage)} of the ${mb(s.quota)} your browser allows it.`;
     }
   }
+  // Under the area's own lines: why Delete waits (a save is using the same saved files).
+  function delNote(b) {
+    const col = b.closest("li") && b.closest("li").firstElementChild;
+    for (const o of $("[data-list]").querySelectorAll(".off-delnote")) if (!col || !col.contains(o)) o.remove();   // one note, never on two rows
+    let note = col && col.querySelector(".off-delnote");
+    if (col && !note) { note = document.createElement("span"); note.className = "warn off-delnote"; note.setAttribute("role", "status"); note.style.display = "block"; col.append(note); }
+    if (note) note.textContent = tr("Stop the save above first (or wait until it says Saved), then delete this one.");
+  }
   $("[data-list]").addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -336,7 +471,11 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     if (b.dataset.show) map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]);
     else if (b.dataset.up) { if (busy || !upTo(a)) return; map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes, false, upTo(a)); }
     else if (b.dataset.finish) { map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes); }
-    else if (!busy && confirm(a.home ? `Delete the saved map of ${a.name}? Keep my home area saved on Wi-Fi turns off.` : `Delete the saved map of ${a.name}?`)) { if (a.home) homeSet(false); b.disabled = true; await remove(a, areas); renderList(); estimate(); tell(a.name); }   // tell: native-offline.js drops its copy too
+    // While a save runs, Delete waited silently (alex 2026-12-18, Japan test: "I try to click delete on the one already
+    // downloaded and it does nothing"): the cache is shared with the save in progress (the home area's Wi-Fi save too,
+    // which shows above with its own Stop), so it says why instead.
+    else if (busy) delNote(b);
+    else if (confirm(a.home ? `Delete the saved map of ${a.name}? Keep my home area saved on Wi-Fi turns off.` : `Delete the saved map of ${a.name}?`)) { if (a.home) homeSet(false); b.disabled = true; await remove(a, areas); renderList(); estimate(); tell(a.name); }   // tell: native-offline.js drops its copy too
   });
 
   // ---------- saving ----------
@@ -388,7 +527,12 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // download for that) put thousands of map tiles through the phone's memory during a save (2026-11-09, the usage
   // page's crashes on Hunting's Saved tab, where Offline maps is). Only a file without the header is read back.
   const sizeOfRes = (r) => +r.headers.get("content-length") || 0;
-  async function fetchAll(cache, urls, onDone, optional) {
+  // A file no server has (404) is never missing: a zone may not have every kind of file.
+  // Signal lost during a save: up to 10 s for it to come back, then the rest counts as missing at once (the save picks up
+  // where it left off with signal: autoFinish). Before 2026-12-25 every file left was asked for three times all the same,
+  // and the bar climbed to 95% with nothing coming, for minutes.
+  async function noSignal() { for (let i = 0; i < 20 && !navigator.onLine && !busy.stop && !busy.cut; i++) await wait(500); if (!navigator.onLine) busy.cut = true; return !navigator.onLine; }
+  async function fetchAll(cache, urls, onDone) {
     let i = 0, bytes = 0;
     const failed = [];
     async function worker() {
@@ -397,8 +541,9 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
         let res = await cache.match(u), gone = false, size = res ? sizeOfRes(res) : 0;
         if (!res) {
           for (let tries = 0; tries < 3 && !res; tries++) {
+            if (!navigator.onLine && await noSignal()) break;
             try {
-              const r = await fetch(u);
+              const r = await (/\.webp\?r=\d+$/.test(u) ? fetch(u, { cache: "no-cache" }) : fetch(u));   // (a rebuilt photo itself, never sw.js's earlier one: orOlder)
               if (r.ok) { size = sizeOfRes(r); await cache.put(u, r); res = r; continue; }
               if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) { gone = true; break; }   // not there: asking again won't help
             }
@@ -411,8 +556,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
         // "Not finished" for good over a file no server has.
         let got = 0;
         if (res) { got = size || await cache.match(u).then((m) => (m ? m.blob() : null)).then((b) => (b ? b.size : 0), () => 0); bytes += got; }
-        else if (!optional && !gone) failed.push(u);
-        if (onDone) onDone(got);
+        else if (!gone) failed.push(u);
+        if (onDone) onDone(got, !res && !gone);
       }
     }
     await Promise.all(Array.from({ length: 6 }, worker));
@@ -423,7 +568,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   const RETRY_WAIT = [3000, 10000, 30000];
   async function retryFailed(cache, failed, onWait) {
     let bytes = 0;
-    for (let r = 0; r < RETRY_WAIT.length && failed.length && !busy.stop; r++) {
+    for (let r = 0; r < RETRY_WAIT.length && failed.length && !busy.stop && navigator.onLine; r++) {
       onWait(failed.length, RETRY_WAIT[r], r);
       await wait(RETRY_WAIT[r]);
       if (busy.stop) break;
@@ -641,8 +786,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // Files that still don't come are tried again on their own: when the signal comes back, each time Offline maps
   // opens, and once more a couple of minutes after a save that missed some.
   const files = (n) => `${n.toLocaleString()} file${n === 1 ? "" : "s"}`;
-  const KINDS = [[/mapterhorn|elevation-tiles/, "3D heights"], [/trail-finder-winter/, "winter photos"], [/openfreemap\.org\/(?!styles|fonts|sprites)/, "map tiles"],
-    [/\/data\//, "trail data"], [/unpkg\.com|openfreemap|\/vendor\//, "map style"]];
+  const KINDS = [[/mapterhorn|elevation-tiles/, "3D heights"], [/trail-finder-wi(nter|de)/, "winter photos"], [/trail-finder-summer/, "satellite photos"], [/openfreemap\.org\/(?!styles|fonts|sprites)/, "map tiles"],
+    [/\/(data|ca)\/.*\.json/, "trail data"], [/unpkg\.com|openfreemap|\/vendor\//, "map style"]];
   const whatsMissing = (urls) => [...new Set(urls.map((u) => (KINDS.find(([re]) => re.test(u)) || [0, "other files"])[1]))].join(", ");
   function showState(kind, head, text, pct, acts) {
     const st = $("[data-state]");
@@ -690,8 +835,55 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     if (!load().length || !navigator.onLine || !window.caches) return;
     try { const cache = await store(); for (const u of LIBS) if (!(await cache.match(u))) { const r = await fetch(u); if (r.ok) await cache.put(u, r); } } catch {}
   };
-  setTimeout(libsTopUp, 25000);
-  window.addEventListener("online", () => setTimeout(libsTopUp, 5000));
+  // Areas saved before 2026-12-25 lack the small files above (MORE, placeFiles) and could keep a lost data file unnoticed:
+  // added once, quietly, with signal (the home area on Wi-Fi, as its own save).
+  async function moreTopUp() {
+    for (const a of load().filter((x) => !x.more && !x.missing)) {
+      if (busy || !navigator.onLine) return;
+      if (a.home && !(await onWifi())) continue;
+      const x = await extras(a.box, sportOf(a), false, a.huntLayers, 12, a.base, +a.back || 0, a.boxes).catch(() => null);
+      if (!x || x.short.length || busy) return;
+      const cache = await store().catch(() => null);
+      if (!cache) return;
+      let ok = true;
+      for (const u of new Set([...dataUrls(a.box), ...x.data])) {
+        if (busy) return;
+        if (await cache.match(u)) continue;
+        try { const r = await fetch(u); if (r.ok) await cache.put(u, r); else if (r.status !== 404) ok = false; } catch { ok = false; }
+      }
+      const areas = load(), now = areas.find((y) => y.id === a.id);
+      if (ok && now) { now.more = 1; now.place = x.place.urls; save(areas); }
+    }
+  }
+  // Skiing 3D areas saved before 2026-12-29 lack the far-view winter photos (farPhotos): added once, quietly, with signal
+  // (under 1 MB; the home area on Wi-Fi), so a Japan area saved for a trip has them without being saved again.
+  let farRun = null;   // one at a time: the signal back while the first still runs would fetch them all twice
+  const farTopUp = () => farRun || (farRun = farAdd().finally(() => { farRun = null; }));
+  async function farAdd() {
+    for (const a of load().filter((x) => x.d3 && sportOf(x) === "ski" && !x.far && !x.missing)) {
+      if (busy || !navigator.onLine) return;
+      if (a.home && !(await onWifi())) continue;
+      const f = await farPhotos(a.box), cache = f.tiles.length ? await store().catch(() => null) : null;
+      if (!cache) continue;
+      let ok = true, bytes = 0, i = 0;
+      const put = [], urls = [...f.data, ...f.tiles];
+      await Promise.all(Array.from({ length: 4 }, async () => {
+        while (ok && i < urls.length) {
+          const u = urls[i++];
+          if (busy || !navigator.onLine || !load().some((y) => y.id === a.id)) { ok = false; return; }
+          if (await cache.match(u)) continue;
+          try { const r = await fetch(u); if (r.ok) { bytes += sizeOfRes(r); put.push(u); await cache.put(u, r); } else if (r.status !== 404) ok = false; } catch { ok = false; }
+        }
+      }));
+      const areas = load(), now = areas.find((y) => y.id === a.id);
+      // Deleted meanwhile: what this put there goes too, but for what another area keeps.
+      if (!now && put.length) { const keep = new Set(await window.tfOfflineUrls().catch(() => put)); for (const u of put) if (!keep.has(u)) await cache.delete(u); continue; }
+      if (ok && now) { now.far = 1; now.bytes = (+now.bytes || 0) + bytes; save(areas); }
+    }
+  }
+  const topUp = () => libsTopUp().then(moreTopUp).then(farTopUp).catch(() => {});
+  setTimeout(topUp, 25000);
+  window.addEventListener("online", () => setTimeout(topUp, 5000));
 
   // Leaving the app while a save runs (alex 2026-11-21): the phone may pause it, and closing the app stops it. A
   // notification on the phone itself (no server) says so a few seconds after the app goes to the background, and is
@@ -763,7 +955,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     let sources = null, bytes = 0, failed = [];
     const old0 = id && load().find((x) => x.id === id), sport = old0 ? sportOf(old0) : sportNow(), d3 = old0 ? !!old0.d3 : home ? want3d() : $("[data-3d]").checked;
     const dz = wantDz || (old0 ? +old0.dz || 12 : detailFor(box, sport, d3));
-    const ext = await extras(box, sport, d3, old0 ? old0.huntLayers : undefined, dz, old0 && old0.base ? old0.base : baseNow(), old0 && old0.back ? old0.back : undefined), huntLayers = ext.hunt ? ext.hunt.layers : undefined;
+    const ext = await extras(box, sport, d3, old0 ? old0.huntLayers : undefined, dz, old0 && old0.base ? old0.base : baseNow(), old0 && old0.back ? old0.back : undefined, boxes), huntLayers = ext.hunt ? ext.hunt.layers : undefined;
     // partial: while the save runs (alex 2026-11-21, "can the app continue to download an offline map if you quit the
     // app?"): the area is in the list from the start as not finished, so a save cut short by leaving or closing the
     // app is picked up by itself the next time it opens (autoFinish), instead of vanishing from the list.
@@ -776,7 +968,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       // files are all in; one cut short is just tapped again.
       if (wantDz && (partial || failed.length || busy.stop)) return;
       const areas = load(), old = areas.find((x) => x.id === id);
-      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, base: old && old.base ? old.base : baseNow(), ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}), ...(home ? { home: 1 } : {}), ...(ext.backHi ? { back: ext.backHi } : {}) };
+      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, ...(ext.d3 && ext.d3.far ? { far: 1 } : {}), more: 1, place: [...new Set([...((old && old.place) || []), ...ext.place.urls])], base: old && old.base ? old.base : baseNow(), ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}), ...(home ? { home: 1 } : {}), ...(ext.backHi ? { back: ext.backHi } : {}) };
       if (old) { delete old.missing; delete old.missingUrls; }
       if (failed.length || busy.stop || partial) { entry.missing = Math.max(1, failed.length + busy.left); if (failed.length) entry.missingUrls = failed.slice(0, 20); }
       if (old) Object.assign(old, entry); else areas.push(entry);
@@ -789,24 +981,25 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       const parts = await styleParts(cache);
       sources = parts.sources;
       const tiles = sources.flatMap((s) => [...tileUrls(s, box, boxes)]);
-      const data = [...dataUrls(box), ...ext.data];
+      const data = [...new Set([...dataUrls(box), ...ext.data])];
       const total = tiles.length + data.length + parts.extra.length + LIBS.length + ext.tiles.length;
-      let done = 0, shown = 0;
+      let done = 0, lost = 0, shown = 0;   // lost: files that didn't come (they never count as saved in the bar)
       busy.left = total;
       record(true);
       await ofmSaved(parts.tj);
       keepGoing(true, name, 0);
-      const tick = (size) => {
+      const tick = (size, miss) => {
         runBytes += size || 0;
-        done++; busy.left = total - done; busy.pct = Math.floor((100 * done) / total);
+        done++; if (miss) lost++;
+        busy.left = total - done; busy.pct = Math.floor((100 * (done - lost)) / total);
         if (done % 250 === 0) record(true);
         if (busy.pct === shown && done < total) return;
         shown = busy.pct;
         keepGoing(true, name, busy.pct);
-        showState("", `Saving ${name}… ${busy.pct}%`, `${done.toLocaleString()} of ${total.toLocaleString()} files. Keep the app open until it says Saved.`, busy.pct, stop);
+        showState("", `Saving ${name}… ${busy.pct}%`, `${(done - lost).toLocaleString()} of ${total.toLocaleString()} files. Keep the app open until it says Saved.`, busy.pct, stop);
       };
-      for (const [urls, optional] of [[[...LIBS, ...parts.extra]], [data, true], [tiles], [ext.tiles]]) {   // a zone may not have every kind of file
-        const got = await fetchAll(cache, urls, tick, optional);
+      for (const [urls] of [[[...LIBS, ...parts.extra]], [data], [tiles], [ext.tiles]]) {
+        const got = await fetchAll(cache, urls, tick);
         bytes += got.bytes; failed.push(...got.failed);
       }
       if (failed.length && !busy.stop) {
@@ -814,6 +1007,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
           `${n === 1 ? "It hasn't" : "They haven't"} come yet. Trying again in ${ms / 1000} s (${r + 1} of ${RETRY_WAIT.length})…`, 99, stop));
         bytes += got.bytes; failed = got.failed;
       }
+      failed.push(...ext.short);
       if (busy.stop) { record(); throw new Error("Stopped"); }
       busy.left = 0;
       record();
@@ -851,6 +1045,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // Save a given box straight away (alex, from Outmap: "save offline" on a saved route or a riding area, no square to
   // draw). The box gets a margin; too big for one save, the card opens on it and says so.
   window.tfOffline = {
+    dataUrls,   // for the phone test (MTB bug hunt P4)
+    farTopUp, urlsOf,   // for the phone test (offlineFarCheck)
     // { state: "saving" | "saved" | "missing", pct, missing, at } for the area saved under this name, or null.
     // A "tf:offline" event on window ({ detail: { name, state, ... } }) says each time it changes.
     status: statusOf,
@@ -919,14 +1115,17 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     const keep = new Set([...(await Promise.all(rest.map(urlsOf))).flat(), ...hunts]);
     const cache = await store();
     const drop = (await urlsOf(a)).filter((u) => !keep.has(u));
+    // Sharpened photos saved before a rebuild sit under an earlier ?r= (SHARP_REV in map3d.js).
+    for (const u of drop.slice()) { const m = /^(.+\.webp\?r=)(\d+)$/.exec(u); for (let r = m ? +m[2] - 1 : 0; r > 0; r--) drop.push(m[1] + r); }
     await ofmSaved();
     for (let i = 0; i < drop.length; i += 50) await Promise.all(drop.slice(i, i + 50).map((u) => cache.delete(u)));
   }
 
-  // Every file an area saved, except the sports' data files (small and shared by every area).
+  // Every file an area saved, except the sports' data files (small and shared by every area). Its trail squares are the
+  // ones on its own entry (place): nothing to ask the network for, so Delete doesn't wait on a weak signal.
   async function urlsOf(x) {
-    const k = await extras(x.box, sportOf(x), x.d3, x.huntLayers, +x.dz || 12, x.base, +x.back || 0);
-    return [...x.sources.flatMap((s) => [...tileUrls(s, x.box, x.boxes)]), ...dataUrls(x.box), ...k.tiles];
+    const k = await extras(x.box, sportOf(x), x.d3, x.huntLayers, +x.dz || 12, x.base, +x.back || 0, x.boxes, true);
+    return [...x.sources.flatMap((s) => [...tileUrls(s, x.box, x.boxes)]), ...dataUrls(x.box), ...(x.place || []).map(siteUrl), ...k.tiles];
   }
   // hunting.js keeps these when it deletes one of its own saves.
   window.tfOfflineUrls = async () => (await Promise.all(load().map(urlsOf))).flat();
@@ -1015,7 +1214,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     // kept, as for any saved area).
     if (stale && !moved) {
       const cache = await store().catch(() => null);
-      if (cache) for (const u of dataUrls(old.box)) { if (busy) return; try { const r = await fetch(u, { cache: "no-store" }); if (r.ok) await cache.put(u, r); } catch {} }
+      const x = await extras(old.box, sportOf(old), false, old.huntLayers, 12, old.base, +old.back || 0).catch(() => null);
+      if (cache) for (const u of new Set([...dataUrls(old.box), ...(x ? x.data : [])])) { if (busy) return; try { const r = await fetch(u, { cache: "no-store" }); if (r.ok) await cache.put(u, r); } catch {} }
       if (busy) return;
     }
     const sport = old && !moved ? sportOf(old) : sportNow(), d3 = old && !moved ? !!old.d3 : want3d();
@@ -1065,24 +1265,100 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // the sport's own style comes back then, not what the select said.
   const hasPhotos = () => load().some((a) => a.back && sportOf(a) !== "ski");
   window.tfOfflinePhotos = hasPhotos;   // map3d.js: Summer 3D keeps them with no signal
+  // Whether a map style can draw here with no signal (offline test 2026-12-18: with only an MTB area saved, leaving
+  // Skiing for Hiking, Fishing or Hunting with no signal opened their Satellite, and the map went blank). Map, Topo, ADV
+  // topo and the Sharp outdoor map are drawn from the saved map; Satellite needs an area here saved with our summer
+  // photos, and Winter an area here saved in Skiing (Skiing's 3D shows Winter for Satellite too, so it needs both).
+  // index.html setBasemap shows the saved map instead of a style that can't, and that style comes back with the signal.
+  const covers = (a) => { const gl = gl3d(), c = gl ? gl.getCenter() : map.getCenter(), has = (b) => c.lat >= b[0] && c.lat <= b[2] && c.lng >= b[1] && c.lng <= b[3]; return a.boxes ? a.boxes.some(has) : has(a.box); };
+  // How much of the screen these areas fill together, 0 to 1 (a 16 x 16 grid of it: ground saved twice counts once). The
+  // centre alone isn't enough (alex 2026-12-28, Niseko in airplane mode, "really slow"): moved just past the edge of the
+  // saved square, with most of it still on screen, the map swapped to the saved Map and back at each crossing, black, then
+  // empty, then half drawn for 12 s.
+  function onScreen(areas) {
+    const boxes = areas.flatMap((a) => a.boxes || [a.box]);
+    if (!boxes.length) return 0;
+    const b = (gl3d() || map).getBounds(), s = b.getSouth(), h = b.getNorth() - s, w = b.getWest(), wide = b.getEast() - w, N = 16;
+    let n = 0;
+    for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) {
+      const lat = s + h * (i + 0.5) / N, lng = w + wide * (k + 0.5) / N;
+      if (boxes.some((x) => lat >= x[0] && lat <= x[2] && lng >= x[1] && lng <= x[3])) n++;
+    }
+    return n / (N * N);
+  }
+  // The phone's own map shows (native-map.js; not while it's still opening), with its own copy of an area to draw ("3D map
+  // too", once native-offline.js hasn't said it's still missing): with no signal it keeps drawing what the phone has, the
+  // saved photos and the saved ground around them, wherever it's moved. Leaving its style closes it for the page's flat
+  // map. Not over an area it has no copy of.
+  const phoneMap = () => {
+    if (!document.documentElement.classList.contains("tf-under")) return false;
+    const copied = (a) => a.d3 && !(window.tfOfflinePhoneHas && window.tfOfflinePhoneHas(a.id) === false);
+    return load().some(copied) && !load().some((a) => !copied(a) && covers(a));
+  };
+  function styleOk(key) {
+    if (navigator.onLine || !load().length) return true;
+    const here = load().filter(covers), sat = /^sat/.test(key);
+    // The centre is in none saved for this style (in no area, or only in another sport's): those that still fill a good
+    // part of the screen. The style already on stays until less is left, so it doesn't change back and forth at one limit.
+    const those = load().filter((a) => sportOf(a) === "ski" || (sat && a.back));
+    if (!here.some((a) => those.includes(a)) && onScreen(those) >= ((document.getElementById("basemap") || {}).value === key ? 0.1 : 0.25)) here.push(...those.filter((a) => onScreen([a]) > 0));
+    const photos = here.some((a) => a.back && sportOf(a) !== "ski"), ski = here.some((a) => sportOf(a) === "ski");
+    return /^sat/.test(key) ? photos && (sportNow() !== "ski" || ski) : key === "winter" ? ski : true;
+  }
+  window.tfOfflineStyleOk = styleOk;
+  // setBasemap, once its pick applies: the style asked for (shown as the saved map for now) comes back with the signal;
+  // null: a style picked with no signal that draws stays then.
+  let handPick = false;   // a style picked by hand with no signal: no move brings another back (until a sport change)
+  window.tfOfflineWant = (key) => { if (navigator.onLine) return; if (key) { wasBase = key; wasSport = sportNow(); handPick = false; } else { wasBase = null; handPick = true; } };
   function goOffline(atStart) {
     if (!load().length || !window.tfSetBasemap) return;
     const sel = document.getElementById("basemap");
     if (sel && sel.value === "topo") contourForce(true);
     // On Satellite with an area saved on it: Satellite stays, drawn from the saved summer photos (tfBackup).
-    if (sel && /^sat/.test(sel.value) && hasPhotos()) return;
+    // (anywhere: the area's photos show once the map is moved there, and nothing checks again on a move)
+    // On Winter with a Skiing area saved here: Winter stays, drawn from its saved photos (alex 2026-12-18, airplane mode
+    // at Niseko: "It did not open in winter mode", while tapping Winter in Layers then worked).
+    if (sel && sel.value === "winter" && styleOk("winter")) return;
+    // (Satellite in Hiking, Fishing and Hunting the same)
+    if (sel && !atStart && phoneMap() && /^(sat|winter$)/.test(sel.value)) return;
+    if (sel && /^sat/.test(sel.value) && hasPhotos() && (sportNow() !== "ski" || load().some((a) => sportOf(a) === "ski"))) return;
     if (sel && sel.value !== "vector") { wasBase = sel.value; wasSport = atStart ? null : sportNow(); window.tfSetBasemap("vector", false); }
   }
   // Signal back (test 2026-11-27): the style that was on again, or after a change of sport that sport's own (Winter in
   // Skiing), not the saved map until the app is opened again. A style picked meanwhile stays.
   function goOnline() {
     contourForce(false);
+    handPick = false;
     const sel = document.getElementById("basemap");
     if (wasBase && sel && sel.value === "vector" && window.tfSetBasemap) window.tfSetBasemap(wasSport !== sportNow() && window.tfSavedBase ? window.tfSavedBase() : wasBase, false);
     wasBase = null;
   }
-  if (!navigator.onLine) goOffline(true);
-  window.addEventListener("offline", () => { goOffline(); estimate(); noteHere(); });
+  // A style that couldn't draw where the map first was (setBasemap at a cold start with no signal, before the view
+  // reached the saved area) comes back once the map is over an area saved for it, such as Winter over a saved Skiing area.
+  // Without a style kept from before, the sport's own (Winter in Skiing). Only the styles that need an area saved for
+  // them (Winter, Satellite); Map and Topo draw from the saved map anyway. And Winter goes back to the saved map when the
+  // map leaves every area saved in Skiing (its photos aren't kept there). A style picked by hand stays.
+  function styleBack() {
+    const sel = document.getElementById("basemap");
+    if (navigator.onLine || !sel || !window.tfSetBasemap) return;
+    if (sel.value === "winter" && !styleOk("winter")) {
+      if (phoneMap()) return;
+      wasBase = "winter"; wasSport = sportNow(); handPick = false; window.tfSetBasemap("vector", false); return;
+    }
+    // Satellite kept for the phone's own map (goOffline), which closed since: the page's flat map has no saved photos.
+    if (/^sat/.test(sel.value) && !handPick && !phoneMap() && !hasPhotos() && load().length) { wasBase = sel.value; wasSport = sportNow(); window.tfSetBasemap("vector", false); return; }
+    if (handPick || sel.value !== "vector") return;
+    const k = wasBase && wasSport === sportNow() ? wasBase : window.tfSavedBase ? window.tfSavedBase() : null;
+    if (!k || !/^(sat|winter$)/.test(k) || !styleOk(k)) return;
+    wasBase = null; window.tfSetBasemap(k, false);
+  }
+  // The 3D map's own moves too: it catches up with a move of the flat one later (cold start at Niseko, 2026-12-19 review).
+  const styleWatch3d = () => { const gl = window.trailMap3d; if (gl && gl.on && !gl._tfOffStyle) { gl._tfOffStyle = true; gl.on("moveend", styleBack); } };
+  map.on("moveend", () => { styleWatch3d(); styleBack(); });
+  window.addEventListener("tf:sport", () => { handPick = false; });   // a pick lasts until another sport is picked
+  window.addEventListener("tf:map3d", () => { styleWatch3d(); setTimeout(styleBack, 0); });   // a 3D map made (or made again) while there's no signal
+  if (!navigator.onLine) { goOffline(true); setTimeout(() => { styleWatch3d(); styleBack(); }, 1500); }
+  window.addEventListener("offline", () => { goOffline(); styleWatch3d(); estimate(); noteHere(); });
   window.addEventListener("online", () => { goOnline(); estimate(); noteHere(); });
 
   // Outside every saved area with no signal (test 2026-11-27: a blank map in Squamish with nothing saying why): one line
@@ -1093,7 +1369,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   note.hidden = true;
   document.querySelector(".mapwrap").append(note);
   const css2 = document.createElement("style");
-  css2.textContent = `.off-here-note { position: absolute; z-index: 1000; left: 50%; top: 66px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
+  css2.textContent = `.off-here-note { position: absolute; z-index: 1000; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
   padding: 5px 10px; border-radius: 8px; background: rgba(20,30,25,.85); color: #fff; font: 600 12px/1.3 var(--font-body, system-ui); text-align: center; pointer-events: none; }
 body.box-on .off-here-note, .mapwrap:has(.sun-bar:not([hidden])) .off-here-note { display: none; }`;
   document.head.append(css2);
@@ -1103,7 +1379,8 @@ body.box-on .off-here-note, .mapwrap:has(.sun-bar:not([hidden])) .off-here-note 
     const has = (b) => lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3];
     const inside = load().some((a) => (a.boxes ? a.boxes.some(has) : has(a.box)));   // a route's corridor: its strips, not its whole rectangle
     note.textContent = load().length ? "No signal: this spot isn't in your saved offline maps." : "No signal: no areas saved in Offline maps yet.";
-    note.hidden = inside;
+    // The centre just past the edge, with saved ground still on a good part of the screen: nothing to say.
+    note.hidden = inside || onScreen(load()) >= 0.25;
   }
   map.on("moveend", noteHere);
   window.addEventListener("tf:map3d", (e) => { const gl = e.detail || window.trailMap3d; if (gl && !gl.tfOffNote) { gl.tfOffNote = true; gl.on("moveend", noteHere); } setTimeout(noteHere, 0); });

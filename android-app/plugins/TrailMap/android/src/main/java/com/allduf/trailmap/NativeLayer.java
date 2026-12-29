@@ -30,5 +30,8 @@ interface NativeLayer {
     default boolean wantsTaps() { return false; }
     default boolean mapTapped(LatLng at, int trail, TrailMapScreen screen) { return false; }
     default void tapBegan(TrailMapScreen screen) {}
+    // moving: on every frame the map moves (keep it to a comparison); rested: once it stopped.
+    default void moving(TrailMapScreen screen) {}
+    default void rested(TrailMapScreen screen) {}
     default boolean emptyTap(LatLng at, TrailMapScreen screen) { return false; }
 }

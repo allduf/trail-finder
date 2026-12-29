@@ -19,6 +19,8 @@ import androidx.core.content.ContextCompat;
 // a notification). Runs while this phone shares with its group or a radio is linked; tapping it opens the app.
 public class MeshService extends Service {
     private static final String CHANNEL = "nearby";
+    // In French on a French phone (full French check 2026-12-18): the channel's name and line in Android's settings.
+    private static final boolean FR = "fr".equals(java.util.Locale.getDefault().getLanguage());
     private static final int ID = 4721;
     private static boolean on = false;
 
@@ -46,9 +48,11 @@ public class MeshService extends Service {
     private static Notification build(Context ctx) {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null && nm.getNotificationChannel(CHANNEL) == null) {
-                NotificationChannel ch = new NotificationChannel(CHANNEL, "Ride together", NotificationManager.IMPORTANCE_LOW);
-                ch.setDescription("Shows while Trail Finder shares your location with your group over Bluetooth.");
+            // Made again when its name changed (a phone switched to French keeps the English name otherwise).
+            NotificationChannel had = nm == null ? null : nm.getNotificationChannel(CHANNEL);
+            if (nm != null && (had == null || !(FR ? "Groupe sans signal" : "Ride together").contentEquals(had.getName()))) {
+                NotificationChannel ch = new NotificationChannel(CHANNEL, FR ? "Groupe sans signal" : "Ride together", NotificationManager.IMPORTANCE_LOW);
+                ch.setDescription(FR ? "S'affiche pendant que Trail Finder partage votre position avec votre groupe par Bluetooth." : "Shows while Trail Finder shares your location with your group over Bluetooth.");
                 ch.setShowBadge(false);
                 nm.createNotificationChannel(ch);
             }

@@ -55,17 +55,23 @@ final class NativeOffline: NativeLayer {
         for l in style.layers where l.identifier.hasPrefix("tf-off-") { style.removeLayer(l) }
         for s in style.sources where s.identifier.hasPrefix("tf-off-") { style.removeSource(s) }
         // Hidden, the photos aren't asked for at all (no retries with no signal). Winter's own photos stay.
-        for id in ["base", "esri", "sat", "sumhi", "topo", "osm"] { style.layer(withIdentifier: id)?.isVisible = !off }
+        for id in ["base", "far", "esri", "sat", "sumhi", "topo", "osm"] { style.layer(withIdentifier: id)?.isVisible = !off }
         showTag(off)
         guard off else { return }
 
-        // The saved ground: under Winter's photos when they're there, else right under the trails.
+        // The saved ground: under Winter's photos when they're there, else just over the base map: under the roads, the
+        // ground pictures (avalanche, slope: "tfg-") and every feature's own layers, whichever of them is lowest.
         // From this same style: a layer from another one can't be inserted below (MapLibre stops the app).
         // Satellite: under our own photos (WinterTiles "back", kept visible with no signal), which show where they're saved.
-        let under = style.layer(withIdentifier: "back") ?? style.layer(withIdentifier: "wide") ?? style.layer(withIdentifier: "tf-line")
+        let under = style.layer(withIdentifier: "back") ?? style.layer(withIdentifier: "wide")
+            ?? style.layers.first { l in ["tfg-", "tf-ct", "osm-roads", "hn-", "fs-", "mt-", "tf-fill", "tf-line"].contains { l.identifier.hasPrefix($0) } }
         let put = { (l: MLNStyleLayer) in if let u = under { style.insertLayer(l, below: u) } else { style.addLayer(l) } }
+        // Around Winter's saved photos the saved map takes their colours, snow-grey ground and dark water: in summer's green
+        // and blue it stood in hard squares beside them (alex 2026-12-23, Niseko in airplane mode). As offGround in map3d.js.
+        let snow = style.layer(withIdentifier: "winter") != nil
         let bg = MLNBackgroundStyleLayer(identifier: "tf-off-bg")
-        bg.backgroundColor = NSExpression(forConstantValue: UIColor(red: 0xdf / 255.0, green: 0xe5 / 255.0, blue: 0xd2 / 255.0, alpha: 1))
+        bg.backgroundColor = NSExpression(forConstantValue: snow ? UIColor(red: 0xcf / 255.0, green: 0xcd / 255.0, blue: 0xc9 / 255.0, alpha: 1)
+            : UIColor(red: 0xdf / 255.0, green: 0xe5 / 255.0, blue: 0xd2 / 255.0, alpha: 1))
         put(bg)
         // One map source per OpenFreeMap edition the copies were saved from (its tile addresses change each week).
         for (i, t) in OfflinePacks.shared.savedTemplates().enumerated() {
@@ -74,12 +80,13 @@ final class NativeOffline: NativeLayer {
             style.addSource(src)
             let land = MLNFillStyleLayer(identifier: "tf-off-land-\(i)", source: src)
             land.sourceLayerIdentifier = "landcover"
-            land.fillColor = NSExpression(mglJSONObject: ["match", ["get", "class"], "wood", "#a7c496", "grass", "#d4e3b5", "rock", "#d3cfc6",
+            land.fillColor = NSExpression(mglJSONObject: snow ? ["match", ["get", "class"], "wood", "#a5a3a0", "grass", "#dcdad6", "rock", "#c4c2be", "ice", "#f0f1f2", "sand", "#cfccc6", "wetland", "#c3c2be", "farmland", "#dcdad6", "#cfcdc9"]
+                : ["match", ["get", "class"], "wood", "#a7c496", "grass", "#d4e3b5", "rock", "#d3cfc6",
                                                           "ice", "#f3f7fa", "sand", "#ece2c3", "wetland", "#c2dacb", "farmland", "#e3e6c3", "#d6e0c4"])
             put(land)
             let water = MLNFillStyleLayer(identifier: "tf-off-water-\(i)", source: src)
             water.sourceLayerIdentifier = "water"
-            water.fillColor = NSExpression(forConstantValue: UIColor(red: 0x98 / 255.0, green: 0xc0 / 255.0, blue: 0xe4 / 255.0, alpha: 1))
+            water.fillColor = NSExpression(forConstantValue: snow ? UIColor(red: 0x1b / 255.0, green: 0x27 / 255.0, blue: 0x30 / 255.0, alpha: 1) : UIColor(red: 0x98 / 255.0, green: 0xc0 / 255.0, blue: 0xe4 / 255.0, alpha: 1))
             put(water)
         }
         // The hills shaded, from the same saved heights as the 3D ground (same addresses: nothing more to save).
@@ -94,6 +101,18 @@ final class NativeOffline: NativeLayer {
         shade.hillshadeHighlightColor = NSExpression(forConstantValue: [UIColor.white])
         shade.hillshadeAccentColor = NSExpression(forConstantValue: UIColor(red: 0x5a / 255.0, green: 0x6a / 255.0, blue: 0x80 / 255.0, alpha: 1))
         put(shade)
+        // Japan's sharpened photos saved before they were rebuilt sit under their old address: shown under the rebuilt
+        // ones until the phone's copy is made again (OfflinePacks, dropOlder).
+        if style.layer(withIdentifier: "sharpjp") != nil {
+            for (i, kind) in OfflinePacks.shared.olderSharp().enumerated() {
+                let src = MLNRasterTileSource(identifier: "tf-off-sharp-\(i)", tileURLTemplates: ["https://\(WinterTiles.host)/\(kind)/{z}/{x}/{y}"],
+                                              options: [.minimumZoomLevel: 0, .maximumZoomLevel: 15, .tileSize: 256])
+                style.addSource(src)
+                let l = MLNRasterStyleLayer(identifier: "tf-off-sharp-\(i)", source: src)
+                l.minimumZoomLevel = 9.5
+                if let top = style.layer(withIdentifier: "sharpjp") { style.insertLayer(l, below: top) }
+            }
+        }
 
         // The saved areas' edges, on top (as on the web map).
         guard !areas.isEmpty else { return }
@@ -232,6 +251,30 @@ final class OfflinePacks: NSObject {
         return seen
     }
 
+    // The addresses (WinterTiles: "s", "sj4"...) of Japan's sharpened photos in copies saved before they were rebuilt.
+    func olderSharp() -> [String] {
+        var seen: [String] = []
+        for (_, c) in ours where OfflinePacks.older(c) {
+            let r = (c["rev"] as? String) ?? "", kind = r.isEmpty ? "s" : r
+            if !seen.contains(kind) { seen.append(kind) }
+        }
+        return seen
+    }
+    private static func older(_ c: [String: Any]) -> Bool {
+        (c["part"] as? String) == "main" && (c["ski"] as? Bool) == true && (c["sharp"] as? Bool) == true
+            && boxes(c["boxes"]).contains { WinterTiles.inJapan($0[1]) } && (c["rev"] as? String) != WinterTiles.japanSharp
+    }
+    // An older copy goes only once the one made again is all there: a signal lost halfway never leaves an area with nothing.
+    private func dropOlder() {
+        let all = ours
+        for (p, c) in all where OfflinePacks.older(c) {
+            let id = c["id"] as? String
+            guard all.contains(where: { ($0.ctx["id"] as? String) == id && ($0.ctx["part"] as? String) == "main" && !OfflinePacks.older($0.ctx) && $0.pack.state == .complete }) else { continue }
+            firstLook.remove(ObjectIdentifier(p))
+            MapMemory.store.removePack(p, withCompletionHandler: nil)
+        }
+    }
+
     func sync(_ list: [[String: Any]], done: @escaping ([String: Any]) -> Void) {
         startObserving()
         if list.contains(where: { ($0["photos"] as? Bool) ?? false }) { WinterTiles.shared.install() }   // its kept photo list + rewriter
@@ -248,11 +291,14 @@ final class OfflinePacks: NSObject {
             let byId = Dictionary(want.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             self.wanted = Set(byId.keys)
             var have: [String: Set<String>] = [:]
+            let remade = Set(self.ours.filter { ($0.ctx["part"] as? String) == "main" && !OfflinePacks.older($0.ctx) }.compactMap { $0.ctx["id"] as? String })
             for (p, c) in self.ours {
                 let id = (c["id"] as? String) ?? "", a = byId[id]
                 let same = a != nil && OfflinePacks.sameBoxes(OfflinePacks.boxes(c["boxes"]), a!.boxes) && ((c["ski"] as? Bool) ?? false) == a!.ski && ((c["sharp"] as? Bool) ?? false) == a!.sharp
                 let part = (c["part"] as? String) ?? ""
                 if !same || (part == "back" && !a!.photos) { self.firstLook.remove(ObjectIdentifier(p)); MapMemory.store.removePack(p, withCompletionHandler: nil); continue }
+                // Japan's sharpened photos rebuilt since this copy: made again on Wi-Fi, this one staying until then (dropOlder).
+                if OfflinePacks.older(c) && ((NetworkKind.now()["wifi"] as? Bool) == true || remade.contains(id)) { p.requestProgress(); continue }
                 have[id, default: []].insert(part)
                 p.requestProgress()
                 // Unfinished copies carry on. One MapLibre hasn't reported on yet (every copy, just after the app starts)
@@ -270,7 +316,10 @@ final class OfflinePacks: NSObject {
             }
             for a in want {
                 // "back" only once the site lists our photos (nothing to save before that).
-                let parts = ["main"] + (a.ski ? (6...10).map { "r\($0)" } : []) + (a.photos && WinterTiles.shared.backup != nil ? ["back"] : [])
+                var parts: [String] = ["main"]
+                if a.ski { parts += (6...10).map { "r\($0)" } }
+                if OfflinePacks.inJapan(a) { parts.append("wide") }
+                if a.photos && WinterTiles.shared.backup != nil { parts.append("back") }
                 let missing = parts.filter { !(have[a.id] ?? []).contains($0) && !self.creating.contains(a.id + "/" + $0) }
                 if !missing.isEmpty { self.create(a, missing) }
             }
@@ -305,7 +354,8 @@ final class OfflinePacks: NSObject {
             let go = {
                 for part in parts {
                     let key = a.id + "/" + part
-                    let c: [String: Any] = ["tf": "offline", "id": a.id, "part": part, "boxes": a.boxes, "ski": a.ski, "sharp": a.sharp, "tmpl": tmpl]
+                    let c: [String: Any] = ["tf": "offline", "id": a.id, "part": part, "boxes": a.boxes, "ski": a.ski, "sharp": a.sharp, "tmpl": tmpl,
+                                            "rev": OfflinePacks.japanSharp(a) ? WinterTiles.japanSharp : ""]
                     guard let style = OfflinePacks.style(c), let region = OfflinePacks.region(a, part, styleBase: OfflinePacks.styleBase),
                           let ctxData = try? JSONSerialization.data(withJSONObject: c) else { self.creating.remove(key); continue }
                     self.putStyle(style, region.styleURL) { ok in
@@ -344,6 +394,13 @@ final class OfflinePacks: NSObject {
         }.resume()
     }
 
+    // A Skiing area in Japan saved with its sharpened photos (boxes: south, west, north, east).
+    private static func japanSharp(_ a: Area) -> Bool { a.ski && a.sharp && a.boxes.contains { $0.count > 1 && WinterTiles.inJapan($0[1]) } }
+
+    // A Skiing area in Japan also keeps the far-view winter photos (part "wide", under 1 MB): its far ground in 3D stood plain
+    // grey for 2 s with no signal, until bigger squares of the closer photos were found (alex's recording, 2026-12-28).
+    private static func inJapan(_ a: Area) -> Bool { a.ski && a.boxes.contains { $0.count > 1 && WinterTiles.inJapan($0[1]) } }
+
     // What one part saves. main: the map, the heights and (Skiing) the Winter photos over the area; rN: Skiing's
     // Winter photos at zoom N one tile wider all around (the blurry photo just past the square, as on the web).
     private static func style(_ c: [String: Any]) -> [String: Any]? {
@@ -362,16 +419,20 @@ final class OfflinePacks: NSObject {
             if ski && ((c["sharp"] as? Bool) ?? false) {
                 // Saved at full detail on the page (dz 15): the sharpened Winter photos too (zooms 11-15, ~5 KB each), as native 3D shows them online (WinterTiles
                 // "sharp"): close up the saved ground looks as it does with signal (alex 2026-11-21: "same quality off line").
-                sources["sharp"] = ["type": "raster", "tileSize": 256, "minzoom": 11, "maxzoom": 15, "tiles": ["https://\(WinterTiles.host)/s/{z}/{x}/{y}"]]
+                let rev = (c["rev"] as? String) ?? ""   // Japan: WinterTiles.japanSharp
+                sources["sharp"] = ["type": "raster", "tileSize": 256, "minzoom": 11, "maxzoom": 15, "tiles": ["https://\(WinterTiles.host)/\(rev.isEmpty ? "s" : rev)/{z}/{x}/{y}"]]
             }
         } else if part == "back" {
             // Our own satellite photos over the area (WinterTiles "back"), as native 3D's Satellite shows them with no signal.
             guard let b = WinterTiles.shared.backup else { return nil }
             sources["back"] = ["type": "raster", "tileSize": 256, "minzoom": b.minZ, "maxzoom": b.maxZ, "tiles": ["https://\(WinterTiles.host)/back/{z}/{x}/{y}"]]
+        } else if part == "wide" {
+            sources["wide"] = ["type": "raster", "tileSize": 256, "minzoom": 3, "maxzoom": 10, "tiles": ["https://\(WinterTiles.host)/wide/{z}/{x}/{y}"]]
         } else if ski { sources["winter"] = winter } else { return nil }
         var layers: [[String: Any]] = [["id": "bg", "type": "background"]]
         if sources["ofm"] != nil { layers.append(["id": "water", "type": "fill", "source": "ofm", "source-layer": "water"]) }
         if sources["dem"] != nil { layers.append(["id": "shade", "type": "hillshade", "source": "dem"]) }
+        if sources["wide"] != nil { layers.append(["id": "wide", "type": "raster", "source": "wide"]) }
         if sources["winter"] != nil { layers.append(["id": "winter", "type": "raster", "source": "winter"]) }
         if sources["sharp"] != nil { layers.append(["id": "sharp", "type": "raster", "source": "sharp"]) }
         if sources["back"] != nil { layers.append(["id": "back", "type": "raster", "source": "back"]) }
@@ -393,8 +454,12 @@ final class OfflinePacks: NSObject {
             return MLNShapeOfflineRegion(styleURL: url, shape: MLNMultiPolygon(polygons: polys), fromZoomLevel: part == "back" ? Double(max(0, (back?.minZ ?? 1) - 1)) : 0,
                                          toZoomLevel: part == "back" ? Double(max(0, (back?.maxZ ?? 15) - 1)) : 14)
         }
-        guard let z = Int(part.dropFirst()), (6...10).contains(z) else { return nil }
         let s = a.boxes.map { $0[0] }.min()!, w = a.boxes.map { $0[1] }.min()!, n = a.boxes.map { $0[2] }.max()!, e = a.boxes.map { $0[3] }.max()!
+        if part == "wide" {   // about 60 km more on every side: the ground out to the horizon
+            let bounds = MLNCoordinateBounds(sw: CLLocationCoordinate2D(latitude: s - 0.5, longitude: w - 0.7), ne: CLLocationCoordinate2D(latitude: n + 0.5, longitude: e + 0.7))
+            return MLNTilePyramidOfflineRegion(styleURL: url, bounds: bounds, fromZoomLevel: 2, toZoomLevel: 9)
+        }
+        guard let z = Int(part.dropFirst()), (6...10).contains(z) else { return nil }
         let zz = Double(1 << z)
         let tx = { (lon: Double) in floor((lon + 180) / 360 * zz) }
         let ty = { (lat: Double) -> Double in let r = lat * .pi / 180; return floor((1 - log(tan(r) + 1 / cos(r)) / .pi) / 2 * zz) }
@@ -411,8 +476,13 @@ final class OfflinePacks: NSObject {
     func status() -> [String: Any] {
         var by: [String: (exp: UInt64, done: UInt64, bytes: UInt64, all: Bool, active: Bool)] = [:]
         var unknown: Set<String> = []   // a pack MapLibre hasn't reported on yet (just after the app starts)
+        // An area whose older copy is all there works with no signal while it's made again: it isn't "not ready" meanwhile.
+        let whole = Set(ours.filter { OfflinePacks.older($0.ctx) && $0.pack.state == .complete }.compactMap { $0.ctx["id"] as? String })
         for (p, c) in ours {
             let id = (c["id"] as? String) ?? ""
+            // The far-view photos (under 1 MB) came later than most saved areas: one still on its way never makes them "not ready".
+            if (c["part"] as? String) == "wide", p.state != .complete { continue }
+            if whole.contains(id), (c["part"] as? String) == "main", !OfflinePacks.older(c), p.state != .complete { continue }
             if p.state == .unknown { unknown.insert(id) }
             var s = by[id] ?? (0, 0, 0, true, false)
             let g = p.progress
@@ -447,6 +517,7 @@ final class OfflinePacks: NSObject {
             self.notifyQueued = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 self.notifyQueued = false
+                self.dropOlder()
                 self.onChange?(self.status())
             }
         }

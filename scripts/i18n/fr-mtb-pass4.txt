@@ -1,0 +1,15 @@
+Alberta Parks lists this trail as closed now, so to e-bikes too. ||| Alberta Parks indique ce sentier comme fermé en ce moment, donc aux vélos électriques aussi.
+Parks Canada lists this trail as closed now, so to e-bikes too. ||| Parcs Canada indique ce sentier comme fermé en ce moment, donc aux vélos électriques aussi.
+Closed for the winter by the Resort Municipality of Whistler, so to e-bikes too. ||| Fermé pour l'hiver par la municipalité de villégiature de Whistler, donc aux vélos électriques aussi.
+Closed now, so to e-bikes too. ||| Fermé en ce moment, donc aux vélos électriques aussi.
+Drop the earlier ride and start a new one? It won't be saved. ||| Abandonner la sortie précédente et en commencer une nouvelle? Elle ne sera pas enregistrée.
+You have an earlier ride that isn't saved. Save it to My rides now? ||| Vous avez une sortie précédente non enregistrée. L'enregistrer dans Mes sorties maintenant?
+Busy ||| Achalandé
+Quiet ||| Tranquille
+Not on OpenStreetMap and not checked by Trail Finder: it may be private, closed or not quite where it's drawn. ||| Absent d'OpenStreetMap et non vérifié par Trail Finder : il peut être privé, fermé ou pas tout à fait là où il est tracé.
+several riders reported it. ||| plusieurs cyclistes l'ont signalé.
+not on the map ||| pas sur la carte
+model run of ||| passe du modèle de
+Parks Canada allows bikes only on the trails it designates. This rider-added trail is not checked against that list. ||| Parcs Canada permet le vélo seulement sur les sentiers qu'il désigne. Ce sentier ajouté par un cycliste n'a pas été vérifié dans cette liste.
+Couldn't delete it. Try again when you have signal. ||| Impossible de la supprimer. Réessayez quand vous aurez du signal.
+Mountain biking: rides stay bike rides and can be shared, closed trails keep their closed note offline and on the e-bike line, and more of the rider cards in French ||| Vélo de montagne : les sorties restent des sorties de vélo et peuvent être partagées, les sentiers fermés gardent leur note de fermeture hors ligne et sur la ligne des vélos électriques, et une plus grande partie des fiches des cyclistes en français

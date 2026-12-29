@@ -1,0 +1,1 @@
+In the apps' 3D map, one-way trails now show their arrows, and other trails fade while a trail's card is open, as on the flat map. ||| Sur la carte 3D des applications, les sentiers à sens unique montrent maintenant leurs flèches, et les autres sentiers s'estompent quand la fiche d'un sentier est ouverte, comme sur la carte plate.

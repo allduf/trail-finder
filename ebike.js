@@ -80,6 +80,19 @@
     // "Closed now" lead (MTB bug hunt 2026-12-15, L8).
     const shut = window.tfClosures && window.tfClosures.mapped ? window.tfClosures.mapped(tags).find((x) => x.bad) : null;
     if (shut) return r("no", "Closed now", "Closed now on the map, so to e-bikes too.");
+    // Closed now by the land manager (closures.js closedSync, opts.closed): Alberta Parks' Closed status, a Parks Canada
+    // closure bulletin naming the trail, Whistler's alpine winter closure. The line said "Pedal-assist likely OK" under the
+    // card's Closed lead (MTB bug hunt P3, 2026-12-17; rule 13).
+    const CLOSED = { "closed (Alberta Parks)": "Alberta Parks lists this trail as closed now, so to e-bikes too.",
+      "closed (Parks Canada)": "Parks Canada lists this trail as closed now, so to e-bikes too.",
+      "closed for the winter (RMOW)": "Closed for the winter by the Resort Municipality of Whistler, so to e-bikes too.",
+      // The three reasons closures.js gives since pass 5 (2026-12-18) said only "Closed now, so to e-bikes too.", with no
+      // source. A partly closed trail is never called closed, and never "likely OK": the report does not say which part.
+      "closed (BC Parks)": "A BC Parks notice says this trail is closed now, so to e-bikes too.",
+      "closed (Ontario Parks)": "An Ontario Parks alert says this trail is closed now, so to e-bikes too.",
+      "partly closed (Alberta Parks)": "Alberta Parks lists this trail as partly closed now. Its report does not say which part, so there is no e-bike answer for it." };
+    if (opts.closed) return r("no", /^partly/.test(opts.closed) ? "Partly closed" : "Closed now", CLOSED[opts.closed] || "Closed now, so to e-bikes too.",
+      /Alberta/.test(opts.closed) && opts.ap ? { name: `Alberta Parks trail report, ${opts.ap.area}`, url: opts.ap.url } : /Parks Canada/.test(opts.closed) ? "pc" : /RMOW/.test(opts.closed) ? "alpine" : undefined);
     const tag = ["emtb", "bicycle:electric", "electric_bicycle", "ebike", "e_bike"].find((k) => tags[k]);
     if (tag && tags[tag] === "no") return r("no", "No e-bikes", `Mapped as closed to e-bikes (${tag}=no).`);
     if (tag && OPEN.test(tags[tag])) return r("class1", "E-bikes likely OK", `Mapped as open to e-bikes (${tag}=${tags[tag]}). ${CLASS1}`);
@@ -108,6 +121,11 @@
     if (area === "Kootenay National Park") return r("no", "No e-bikes", "Kootenay National Park: e-bikes only on paved roads and highways.", "kootenay");
     if (area === "South Chilcotin Mountains Park") return r("no", "No e-bikes", "South Chilcotin Mountains Park: bikes stay on the designated trails, and no e-bikes in the park.", "scmp");
     if (area) return r("no", "No e-bikes (unless signed)", `${area} (Metro Vancouver): e-bikes only on roads and parking lots, or where a posted sign allows them.`, "mv");
+    // A path the map does not tag for bikes and the app does not know as a bike trail (opts.plain, index.html): the
+    // province's rule says where e-bikes may ride "where bikes may", which nothing says of this path. A hiking trail in
+    // a BC park read "Class 1 likely OK" (MTB bug hunt pass 5, 2026-12-18, A1; rule 13). The rules above (closed, a
+    // park's own rule) still show; without one there is no e-bike answer.
+    if (opts.plain) return null;
     if (tags.bicycle === "customers" || tags["tf:lift"] || /\bbike park\b/i.test(tags.network || ""))
       return r("check", "Ask the bike park", "A bike park trail: each resort sets its own e-bike rules (and whether its lifts carry them).");
     if (prov === "bc")

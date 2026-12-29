@@ -201,7 +201,9 @@ final class NativeFishing implements NativeLayer {
             RasterLayer l = new RasterLayer(id, id);
             l.setProperties(PropertyFactory.rasterOpacity((float) c.optDouble("o", 0.26)));
             l.setMinZoom(min);
-            under(style, l, Arrays.asList("fs-fill"));
+            // Under Adventure moto's roads too ("mt-": NativeMoto.java), which also sit just under the trails: Crown land
+            // switched on with native 3D open was rebuilt over them (ADV bug hunt K5, 2026-12-18).
+            under(style, l, Arrays.asList("mt-", "fs-fill"));
         }
 
         // Zone, park and boating-zone fills.

@@ -1,0 +1,1 @@
+Back stays in the app when you open, close and open a page again quickly. ||| Le retour en arrière reste dans l’appli quand vous ouvrez, fermez et rouvrez une page rapidement.

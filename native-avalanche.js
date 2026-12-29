@@ -44,7 +44,8 @@
     }));
     // What the colours and the stripes mean, and the treeline estimate (marked av-native in winter.js), in the
     // page's language.
-    const notes = [...c.querySelectorAll("#avMore > p.av-native")].map(txt).filter(Boolean);
+    const notes = [...c.querySelectorAll("#avMore > p.av-native")]
+     .map(txt).filter(Boolean);
     // The page's colour key (ul.av-legend: each rating's colour, plain and striped, and its words), so native 3D shows
     // what the colours and stripes mean even where the page's keys are hidden under it (2026-12-11 audit, N2).
     const key = [...c.querySelectorAll("#avMore ul.av-legend > li")].map((li) => { const i = li.querySelectorAll("i"); return { c: i[0] ? i[0].style.backgroundColor : "", s: darkOf(i[1]), t: txt(li) }; }).filter((x) => x.t && x.c);
@@ -55,7 +56,9 @@
       // The card's own words, in the page's language (scripts/i18n/fr-native-avalanche.txt).
       words: { avy: T("Avalanche"), more: T("Full forecast"), tap: T("Tap for what the colours mean"), hide: T("Hide"), show: T("Show") },
       warn: [...c.querySelectorAll(".av-warn")].map(txt).filter(Boolean),
-      bands, line: txt(c.querySelector(".av-line")), notes, key,
+      // The card's own line, then who issued the ratings and when: shown on the closed card too, not only once it is
+      // tapped open (every condition says its source and age; audit 2026-12-25).
+      bands, line: [txt(c.querySelector(".av-line")), txt(c.querySelector("p.av-issued"))].filter(Boolean).join(" "), notes, key,
       // The bottom of the page's own colour keys over the map (#skBars, winter.js), in points from the screen's top:
       // the native card (or its hidden chip) sits right under them (alex 2026-11-25). 0: none showing.
       below: keysBottom(),
@@ -126,6 +129,7 @@
   if (document.getElementById("skBars")) watchKeys(); else window.addEventListener("load", watchKeys, { once: true });
   window.addEventListener("resize", changed);
   window.addEventListener("tf:ground", changed);
+  window.addEventListener("tf:uphill-read", () => { if (spot && spot.s) changed(); });   // a resort's closed areas are in (uphill.js)
   N.on("avyReady", () => {
     let first = false;
     try { first = localStorage.getItem("tf-native-avy") !== "1"; localStorage.setItem("tf-native-avy", "1"); } catch {}

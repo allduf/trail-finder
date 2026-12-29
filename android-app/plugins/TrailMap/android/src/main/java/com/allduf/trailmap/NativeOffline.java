@@ -25,9 +25,11 @@ import org.maplibre.android.style.layers.Layer;
 import org.maplibre.android.style.layers.LineLayer;
 import org.maplibre.android.style.layers.Property;
 import org.maplibre.android.style.layers.PropertyFactory;
+import org.maplibre.android.style.layers.RasterLayer;
 import org.maplibre.android.style.layers.SymbolLayer;
 import org.maplibre.android.style.sources.GeoJsonSource;
 import org.maplibre.android.style.sources.RasterDemSource;
+import org.maplibre.android.style.sources.RasterSource;
 import org.maplibre.android.style.sources.Source;
 import org.maplibre.android.style.sources.TileSet;
 import org.maplibre.android.style.sources.VectorSource;
@@ -96,20 +98,26 @@ final class NativeOffline implements NativeLayer {
         for (Source s : style.getSources()) if (s.getId().startsWith("tf-off-")) style.removeSource(s);
         // Hidden, the photos aren't asked for at all (no retries with no signal). Winter's own photos stay. The 3D
         // styles' photo layers (BaseStyles.threeD): sat and sumhi (Satellite), topo, osm (Map), esri (under Winter).
-        for (String id : new String[] { "base", "esri", "sat", "sumhi", "topo", "osm" }) {
+        for (String id : new String[] { "base", "far", "esri", "sat", "sumhi", "topo", "osm" }) {
             Layer l = style.getLayer(id);
             if (l != null) l.setProperties(PropertyFactory.visibility(off ? Property.NONE : Property.VISIBLE));
         }
         showTag(off);
         if (!off) return;
 
-        // The saved ground: under Winter's photos when they're there, else just over the base map, under the roads, so
-        // the ground layers and every feature's own layers under the trails (added before this) stay on top of it.
+        // The saved ground: under Winter's photos when they're there, else just over the base map: under the roads, the
+        // ground pictures (avalanche, slope: "tfg-") and every feature's own layers, whichever of them is lowest.
         // Satellite: under our own photos (WinterTiles "back", kept visible with no signal), which show where they're saved.
-        String under = style.getLayer("back") != null ? "back" : style.getLayer("wide") != null ? "wide" : style.getLayer("osm-roads") != null ? "osm-roads"
-            : style.getLayer("tf-line") != null ? "tf-line" : null;
+        String under = style.getLayer("back") != null ? "back" : style.getLayer("wide") != null ? "wide" : null;
+        for (Layer l : style.getLayers()) {
+            if (under != null) break;
+            for (String p : new String[] { "tfg-", "tf-ct", "osm-roads", "hn-", "fs-", "mt-", "tf-fill", "tf-line" }) if (l.getId().startsWith(p)) under = l.getId();
+        }
+        // Around Winter's saved photos the saved map takes their colours, snow-grey ground and dark water: in summer's green
+        // and blue it stood in hard squares beside them (alex 2026-12-23, Niseko in airplane mode). As the iPhone.
+        boolean snow = style.getLayer("winter") != null;
         BackgroundLayer bg = new BackgroundLayer("tf-off-bg");
-        bg.setProperties(PropertyFactory.backgroundColor(Color.rgb(0xdf, 0xe5, 0xd2)));
+        bg.setProperties(PropertyFactory.backgroundColor(snow ? Color.rgb(0xcf, 0xcd, 0xc9) : Color.rgb(0xdf, 0xe5, 0xd2)));
         put(style, bg, under);
         // One map source per OpenFreeMap edition the copies were saved from (its tile addresses change each week).
         List<String> tmpls = OfflinePacks.shared.savedTemplates();
@@ -119,12 +127,13 @@ final class NativeOffline implements NativeLayer {
             style.addSource(new VectorSource("tf-off-ofm-" + i, set));
             FillLayer land = new FillLayer("tf-off-land-" + i, "tf-off-ofm-" + i);
             land.setSourceLayer("landcover");
-            land.setProperties(PropertyFactory.fillColor(raw("[\"match\", [\"get\", \"class\"], \"wood\", \"#a7c496\", \"grass\", \"#d4e3b5\", \"rock\", \"#d3cfc6\","
+            land.setProperties(PropertyFactory.fillColor(raw(snow ? "[\"match\", [\"get\", \"class\"], \"wood\", \"#a5a3a0\", \"grass\", \"#dcdad6\", \"rock\", \"#c4c2be\", \"ice\", \"#f0f1f2\", \"sand\", \"#cfccc6\", \"wetland\", \"#c3c2be\", \"farmland\", \"#dcdad6\", \"#cfcdc9\"]"
+                : "[\"match\", [\"get\", \"class\"], \"wood\", \"#a7c496\", \"grass\", \"#d4e3b5\", \"rock\", \"#d3cfc6\","
                 + " \"ice\", \"#f3f7fa\", \"sand\", \"#ece2c3\", \"wetland\", \"#c2dacb\", \"farmland\", \"#e3e6c3\", \"#d6e0c4\"]")));
             put(style, land, under);
             FillLayer water = new FillLayer("tf-off-water-" + i, "tf-off-ofm-" + i);
             water.setSourceLayer("water");
-            water.setProperties(PropertyFactory.fillColor(Color.rgb(0x98, 0xc0, 0xe4)));
+            water.setProperties(PropertyFactory.fillColor(snow ? Color.rgb(0x1b, 0x27, 0x30) : Color.rgb(0x98, 0xc0, 0xe4)));
             put(style, water, under);
         }
         // The hills shaded, from the same saved heights as the 3D ground (same addresses: nothing more to save).
@@ -136,6 +145,19 @@ final class NativeOffline implements NativeLayer {
         shade.setProperties(PropertyFactory.hillshadeExaggeration(0.35f), PropertyFactory.hillshadeShadowColor(new String[] { "#3a4a66" }),
             PropertyFactory.hillshadeHighlightColor(new String[] { "#ffffff" }), PropertyFactory.hillshadeAccentColor(Color.rgb(0x5a, 0x6a, 0x80)));
         put(style, shade, under);
+        // Japan's sharpened photos saved before they were rebuilt sit under their old address: shown under the rebuilt
+        // ones until the phone's copy is made again (OfflinePacks, dropOlder).
+        if (style.getLayer("sharpjp") != null) {
+            List<String> kinds = OfflinePacks.shared.olderSharp();
+            for (int i = 0; i < kinds.size(); i++) {
+                TileSet set = new TileSet("2.2.0", "https://" + WinterTiles.HOST + "/" + kinds.get(i) + "/{z}/{x}/{y}");
+                set.setMinZoom(0); set.setMaxZoom(15);
+                style.addSource(new RasterSource("tf-off-sharp-" + i, set, 256));
+                RasterLayer l = new RasterLayer("tf-off-sharp-" + i, "tf-off-sharp-" + i);
+                l.setMinZoom(9.5f);
+                style.addLayerBelow(l, "sharpjp");
+            }
+        }
 
         // The saved areas' edges, on top (as on the web map).
         if (areas.isEmpty()) return;

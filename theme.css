@@ -196,7 +196,10 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
   .map-tools::-webkit-scrollbar { display: none; }
   .map-tools select, .map-tools button { flex: none; white-space: nowrap; min-height: 36px; padding: 6px 12px; border-radius: 999px; }
   .map-tools select { width: 128px; }
-  .map-tools .map-note { flex: none; max-width: 220px; }
+  /* its own line under the buttons, whole on the screen: beside them it was cut off at the edge (offline test 2026-12-25) */
+  .map-tools:has(> .map-note:not([hidden])) { flex-wrap: wrap; overflow: visible; }
+  .mapwrap:has(.off-here-note:not([hidden])) .map-tools .map-note { display: none; }   /* off every saved area, that line says it all */
+  .map-tools .map-note { flex: 0 0 auto; order: 9; max-width: min(320px, 100%); box-sizing: border-box; }
   .leaflet-top.leaflet-left { top: 52px; }
   .modes button { padding: 8px; font-size: .88rem; }
   .list ol { padding: 6px 6px 14px; }
@@ -237,6 +240,7 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
   .sheet-toggle::before { content: ""; display: block; width: 42px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: rgba(255, 255, 255, .5); }
   .panel.detail-open .sheet-toggle { margin: 0; }
   .panel.detail-open .sheet-toggle::before, .panel.sheet-scrolled .sheet-toggle::before { background: var(--line); }
+  .panel.sheet-bare .sheet-toggle::before { background: var(--muted); }   /* the map's bare sheet is light: the white bar could not be seen */
   .panel.sheet-scrolled .sheet-toggle { background: var(--panel); }
   /* compact header: title and sport on one row; the links live in the tab bar */
   .brand-links > .linkish, .brand [data-account-slot] { display: none !important; }
@@ -301,7 +305,7 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
 .layers-menu .lm-colours b { font-size: .95rem; }
 .layers-menu .lm-colours span { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 html body .layers-menu .lm-colours button { width: auto; flex: none; min-height: 36px; padding: 0 12px; font: inherit; font-size: .85rem; font-weight: 600; border-radius: 999px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; }
-html body .layers-menu .lm-colours button[aria-pressed="true"] { background: #2f8a3e; border-color: #2f8a3e; color: #fff; }
+html body .layers-menu .lm-colours button[aria-pressed="true"] { background: #28823a; border-color: #28823a; color: #fff; }
 body.sport-alt .layers-menu .lm-colours { display: none; }
 .layers-menu .lm-head { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 6px 2px 0; }
 .layers-menu .lm-head:first-child { margin-top: 0; }
@@ -577,6 +581,13 @@ html body :is(#huntPane, #fishPane) .tf-phone { display: none; }
 .legend:not([open]) { padding: 7px 12px; border-radius: 999px; }
 .legend > summary { font-weight: 800; }
 .legend:not([open]) > summary::after { content: ""; }
+/* Key: the same button and box in every sport, in the app's light or dark colours (alex 2026-12-23, iPhone: white in
+   Fishing, dark in Skiing). Hunting, Fishing, Hiking and Adventure moto draw their own, MTB and Skiing use .legend. */
+html body .leaflet-control :is(.fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn) { background: var(--glass); -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4); color: var(--fg); border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); box-shadow: var(--shadow); padding: 7px 12px; font-size: .8rem; line-height: 1.5; }
+html body .leaflet-control :is(.fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn) svg { color: var(--accent); }
+html body .leaflet-control :is(.fs-keybox, .hk-keybox, .hn-keybox, .mt-keybox) { background: var(--panel); color: var(--fg); }
+html body .leaflet-control :is(.fs-keybox, .hk-keybox, .hn-keybox, .mt-keybox) :is(p, .hn-key) { color: var(--muted); }
+html body .leaflet-control :is(.fs-keybox, .hk-keybox, .hn-keybox, .mt-keybox) i { outline: 1px solid color-mix(in srgb, var(--fg) 35%, transparent); }   /* a near-black line (Hiking's Hard) on the dark box */
 .mapwrap.is3d details.legend { margin-bottom: 46px; }
 .sk-now:not([hidden]) { font: inherit; display: flex; flex-wrap: wrap; gap: 3px 12px; width: 100%; text-align: left; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); font-size: .82rem; cursor: pointer; }   /* clear of the 3D map's credits line, like the other sports' Key */
 @media (max-width: 760px) {
@@ -713,3 +724,5 @@ html body :is(#skNow, .peek-today) .sk-nb-row { display: grid; grid-template-col
 html body :is(#skNow, .peek-today) .sk-nb { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 4px; border-radius: 10px; background: var(--c); color: var(--t); text-align: center; line-height: 1.15; }
 html body :is(#skNow, .peek-today) .sk-nb b { font-size: .9rem; }
 html body :is(#skNow, .peek-today) .sk-nb small { font-size: .72rem; opacity: .9; }
+/* Where a Today line's values come from and when (alex 2026-12-18, rule 9): small and grey, last on the line. */
+html body .now-src { color: var(--muted); font-size: .74rem; white-space: nowrap; }

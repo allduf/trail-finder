@@ -1,0 +1,1 @@
+French: on a phone set to French, the iPhone's permission questions, the lock-screen ride card and Android's notifications now read in Québec French too. ||| Français : sur un téléphone réglé en français, les questions d'autorisation de l'iPhone, la carte de sortie sur l'écran verrouillé et les notifications d'Android s'affichent maintenant aussi en français québécois.

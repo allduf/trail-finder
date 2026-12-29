@@ -1,0 +1,1 @@
+iPhone and Android apps: the 3D map is made to open faster at the start on phones with saved offline maps, and elevation lines are lighter to draw. ||| Applis iPhone et Android : la carte 3D est conçue pour s'ouvrir plus vite au démarrage sur les téléphones avec des cartes hors ligne enregistrées, et les courbes de niveau sont plus légères à dessiner.

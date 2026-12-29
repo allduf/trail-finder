@@ -95,7 +95,7 @@
       bookSite: (t) => { const g = (t.hut && t.hut.tags) || {}; return g["reservation:website"] || g.website || ""; },
       bookWhat: (t) => `Book the cabin for ${t.people} people.`,
       costHint: (t) => { const g = (t.hut && t.hut.tags) || {}; return `Add the cabin fee, gas, food and anything else the group shares.${g.charge ? ` The cabin's fee: ${esc(g.charge)}.` : ""}`; },
-      baseHtml: (t) => (t.hut ? factsHtml(t) : `<div class="sk-sec tp-nohut" id="tpCabin"><h4>The cabin</h4><p class="sk-note">No cabin yet: everything else works without one. Tap a cabin (the brown dots) on the map and then <b>🏕 Use this cabin for ${esc(hutName(t))}</b>, or pick one near the middle of the map:</p><ul class="tp-list" id="tpNear"><li><p class="tp-wait">Finding cabins…</p></li></ul></div>`),
+      baseHtml: (t) => (t.hut ? factsHtml(t) : `<div class="sk-sec tp-nohut" id="tpCabin"><h4>The cabin</h4><p class="sk-note">No cabin yet: everything else works without one. Tap a cabin (the brown pins) on the map and then <b>🏕 Use this cabin for ${esc(hutName(t))}</b>, or pick one near the middle of the map:</p><ul class="tp-list" id="tpNear"><li><p class="tp-wait">Finding cabins…</p></li></ul></div>`),
       midHtml: (t) => (t.hut ? `<div class="sk-sec tp-way" id="tpWay"><h4>The way in</h4>${wayHtml(t)}</div>
       <div class="sk-sec" id="tpDays"><h4>Each day</h4>${E.daysHtml()}</div>` : ""),
       afterLinesHtml: (t) => (t.hut ? `<div class="sk-sec" id="tpTours"><h4>Day tours from the cabin</h4>${toursHtml(t)}</div>` : ""),
@@ -110,7 +110,7 @@
       offBase: (t) => (t.hut && t.hut.name) || hutName(t),   // the cabin's name: renaming the trip keeps its offline save
       offUrls: (box) => (window.tfSkiOffline ? window.tfSkiOffline(box).data : []),
       onTp, nearList: nearCabins,
-      listNote: () => `Or start from a cabin: tap one (the brown dots) on the map, then <b>Plan a cabin trip here</b>, or pick one near you:`,
+      listNote: () => `Or start from a cabin: tap one (the brown pins) on the map, then <b>Plan a cabin trip here</b>, or pick one near you:`,
     };
   }
 

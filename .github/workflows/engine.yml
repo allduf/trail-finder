@@ -1,5 +1,5 @@
 # Map engine: builds our own copies of the two MapLibre Native engines the apps' native 3D map uses, with Trail
-# Finder's fix (engine/maplibre/update-renderables.patch), and keeps them on the engine-builds branch, where the apps
+# Finder's fixes (engine/maplibre/update-renderables.patch, store-size.patch), and keeps them on the engine-builds branch, where the apps
 # read them from one fixed commit and check their sha256 (alex 2026-12-16: "Yes, patch the map engine", after the
 # Skiing 3D freezes on his iPhone: 0x8BADF00D in TilePyramid::update). See engine/maplibre/README.md.
 #   - iPhone: kaiuhl's terrain build (the one the app used before), same Bazel command as its own release workflow.
@@ -37,13 +37,14 @@ env:
   ANDROID_SHA: 13bf4ec42606751eaa615c4fb8a0557fd2496a39
   ANDROID_VERSION: 2026.10.19-globe-terrain-ss.13
   # Raise for every new build of the same engines with another patch: tf1, tf2...
-  TF_REV: tf2
-  PATCH_FILE: engine/maplibre/update-renderables.patch
+  TF_REV: tf5
+  PATCH_FILES: update-renderables.patch store-size.patch center-altitude.patch   # in engine/maplibre
 
 jobs:
   check:
-    # The patch picks the same tiles in the same order as the original, and the freeze case is fast (test/run.sh), on
-    # both engines' own copy of the file (they are the same file today).
+    # The tile patch picks the same tiles in the same order as the original, the freeze case is fast, and the store
+    # size patch reads the store's size without reading the whole store (test/run.sh), on both engines' own copy of
+    # the files (they are the same files today). The full-detail squares sit round the ground looked at (test/cover.sh).
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -52,6 +53,10 @@ jobs:
         run: ENGINE_SRC="https://raw.githubusercontent.com/kaiuhl/maplibre-native/$IOS_SHA" bash engine/maplibre/test/run.sh
       - name: Patch check (Android engine source)
         run: ENGINE_SRC="https://raw.githubusercontent.com/WxByte/maplibre-native/$ANDROID_SHA" bash engine/maplibre/test/run.sh
+      - name: Sharp area check (both engines)
+        run: |
+          ENGINE_SRC="https://raw.githubusercontent.com/kaiuhl/maplibre-native/$IOS_SHA" bash engine/maplibre/test/cover.sh
+          ENGINE_SRC="https://raw.githubusercontent.com/WxByte/maplibre-native/$ANDROID_SHA" bash engine/maplibre/test/cover.sh
 
   slot:
     # At most 2 heavy test runs at once (scripts/ci/heavy-slot.sh, alex 2026-11-27): the builds below wait here.
@@ -89,10 +94,11 @@ jobs:
       - name: Apply the patch
         working-directory: src
         run: |
-          git apply --check "$GITHUB_WORKSPACE/tf/$PATCH_FILE"
-          git apply "$GITHUB_WORKSPACE/tf/$PATCH_FILE"
+          for p in $PATCH_FILES; do git apply --check "$GITHUB_WORKSPACE/tf/engine/maplibre/$p"; git apply "$GITHUB_WORKSPACE/tf/engine/maplibre/$p"; done
           git diff --stat
           grep -q forEachHeldChild src/mln/algorithm/update_renderables.hpp
+          grep -q "Trail Finder patch" platform/default/src/mln/storage/offline_database.cpp
+          grep -q "Trail Finder patch" src/mln/util/tile_cover.cpp
       - name: Build the framework
         working-directory: src/platform/ios
         run: |
@@ -148,16 +154,19 @@ jobs:
       - name: Apply the patch
         working-directory: src
         run: |
-          git apply --check "$GITHUB_WORKSPACE/tf/$PATCH_FILE"
-          git apply "$GITHUB_WORKSPACE/tf/$PATCH_FILE"
+          for p in $PATCH_FILES; do git apply --check "$GITHUB_WORKSPACE/tf/engine/maplibre/$p"; git apply "$GITHUB_WORKSPACE/tf/engine/maplibre/$p"; done
           git diff --stat
           grep -q forEachHeldChild src/mln/algorithm/update_renderables.hpp
+          grep -q "Trail Finder patch" platform/default/src/mln/storage/offline_database.cpp
+          grep -q "Trail Finder patch" src/mln/util/tile_cover.cpp
           echo "$ANDROID_VERSION-$TF_REV" > platform/android/VERSION
           # The settings file asks plugins.gradle.org for the foojay plugin, which only downloads Java when none is
           # installed (setup-java below installs 17). That lookup failed in 3 of 4 runs on 2026-12-16 while the portal
           # answered curl fine, so the build goes without it.
-          sed -i '/org\.gradle\.toolchains\.foojay-resolver-convention/d' platform/android/settings.gradle.kts
-          if grep -q foojay platform/android/settings.gradle.kts; then echo "::error::foojay still in settings.gradle.kts"; exit 1; fi
+          # The render test's own settings ask for it too, and that lookup failed the same way (2026-12-23).
+          f=$(git ls-files '*settings.gradle.kts'); [ -n "$f" ]
+          sed -i '/org\.gradle\.toolchains\.foojay-resolver-convention/d' $f
+          if grep -n foojay $f; then echo "::error::foojay still in a settings.gradle.kts"; exit 1; fi
       - uses: actions/setup-node@v4
         with:
           node-version-file: src/.nvmrc

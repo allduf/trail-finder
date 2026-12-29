@@ -1,0 +1,3 @@
+Conditions need this route's heights. ||| Les conditions ont besoin des altitudes de cet itinéraire.
+The avalanche check needs this route's heights. ||| La vérification avalanche a besoin des altitudes de cet itinéraire.
+Ski route card: when the heights can't load, it says so once. ||| Fiche d'itinéraire de ski : quand les altitudes ne peuvent pas être chargées, c'est indiqué une seule fois.

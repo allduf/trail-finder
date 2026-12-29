@@ -45,7 +45,13 @@ const BAD = [
   [/\bclean air\b/i, "promises clean air"],
   [/\b(good to go|all clear|no risk|risk-free|nothing to worry)\b/i, "an all-clear"],
   [/\bstill rideable\b/i, "riding advice on conditions"],
-  [/\b(one at a time|don't stop|regroup (here|at|point)|spread out|(move|cross|go|ski|travel) (quickly|fast)|avoid stopping|don't linger)\b/i, "travel advice on a route (no-route-advice rule)"],
+  // Trip cards said "tap a cabin (the brown dots)" after every map point became a pin (deep phone test, 2026-12-25).
+  [/\b(brown|purple|orange|blue|green|red|teal|yellow)( and \w+)? dots?\b/i, "calls a map pin a dot"],
+  // "Don't go alone" / "never go alone" on ski area and slackcountry cards (Skiing bug hunt 2026-12-17, N9).
+  [/\b(one at a time|don't stop|regroup (here|at|point)|spread out|(move|cross|go|ski|travel) (quickly|fast)|avoid stopping|don't linger|(never|don't|do not) go alone)\b/i, "travel advice on a route (no-route-advice rule)"],
+  // Hunting's wind card told hunters how to move ("Approach from the NE, into the wind", "stay above the animals"): it
+  // states the wind and where the scent drifts, nothing else (2026-12-25).
+  [/\b(approach from the (N|NE|E|SE|S|SW|W|NW)\b|approach from the \$\{|into the wind\b|stay (above|below) the animals|approchez par le)/i, "advice on how to approach in Hunting (facts only: the wind and the scent's drift)"],
   [/\b(always|definitely|certainly) (open|safe|dry|passable|rideable|allowed|legal)\b/i, "promises access or conditions"],
   [/\b(terrain traps?|run-?out zones?|bad run-?outs?|above you|slopes? above (the|this|your) (route|spot|line|trail))\b/i, "terrain traps, runouts or what is above you (CLAUDE.md: never shown; Avalanche Canada's own wording may be quoted: mark it // wording-ok)"],
   // alex's rule names "what is above you": hand-written cards said "Avalanche paths cross the Singing Pass trail on the way
@@ -55,7 +61,14 @@ const BAD = [
   // "chutes that funnel any slide", "a slide in a narrow couloir piles up deep". Terrain facts only (angle, aspect,
   // length, shape, where it starts and ends): never what a slide would do or where it would go. Read in the data files
   // (data/*.json, data/ski-hand) too. Avalanche Canada's own words may be quoted: mark the line // wording-ok.
-  [/\b(slide paths?|slides? (can|could|may|might|will|would) (reach|run|hit|bury|carry|sweep)|funnels? (any |a |the )?(slides?|avalanches?|debris|snow)|(slides?|avalanches?|debris) (piles?|piling) up)\b/i, "slide paths, or what a slide would do (terrain facts only: angle, aspect, length, shape)"],
+  // Wording sweep 2026-12-18: Rogers Pass cards said "Skier avalanches here could reach the highway": an avalanche counts
+  // like a slide.
+  [/\b(slide paths?|(slides?|avalanches?) (here |there )?(can|could|may|might|will|would) (reach|run|hit|bury|carry|sweep)|funnels? (any |a |the )?(slides?|avalanches?|debris|snow)|(slides?|avalanches?|debris) (piles?|piling) up)\b/i, "slide paths, or what a slide would do (terrain facts only: angle, aspect, length, shape)"],
+  // alex 2026-12-18 (wording sweep, "weather facts only"): Skiing's weather signs said "New snow: new slabs can form",
+  // "Slopes facing NE (and below ridges) can get wind slabs", "Wet avalanches and falling cornices get more likely" and a
+  // slope card "Wind slabs may have formed": avalanche problems guessed from weather models. Only the avalanche forecast
+  // names problems and aspects. Avalanche Canada's own words may be quoted: mark the line // wording-ok.
+  [/\b((new |wind )?slabs? (can|may|might|could|will) (form|be touchy)|can get (wind )?slabs|(wind )?slabs may have formed|(wet (slides?|avalanches?)|cornices?|avalanches?)\b[^.]{0,40}\b(get|become|are) more likely|slabs? (are |is )?(likely|possible|expected|forming)|slabs? ((may|might|could|can) )?have formed|(can|may|might|could) (get|hold) (wind |storm )?slabs|wind[- ]loaded|cornices? (can|may|could) (fall|break)|\((wind|storm) slabs?\)|one from steeper ground|-facing slopes[^.;]{0,40} count \d|sunny slopes count)\b/i, "an avalanche problem guessed from the weather, or what may slide onto a spot (only the avalanche forecast names problems and aspects)", "always"],
   [/\btrailforks\b/i, "never mention Trailforks in the app"],
 ];
 const NEG = /(\bnot\b|n't\b|\bno\b|\bnever\b|\bnor\b|\bwithout\b|\bpromise|\bguess)[^.]{0,40}$/i;   // "not a guarantee", "doesn't mean the slope is safe"
@@ -84,10 +97,10 @@ for (const f of files) {
     let line = raw.replace(/\s\/\/\s.*$/, "").replace(/\/\*.*?\*\//g, "").replace(/<!--.*?-->/g, "");
     if (data.includes(f)) for (const n of NAMES) line = line.replace(n, "the name");
     line = line.replace(URL_RE, (u) => (/trailforks/i.test(u) ? u : "the address"));
-    for (const [re, why] of BAD) {
+    for (const [re, why, always] of BAD) {
       const m = re.exec(line);
       if (!m) continue;
-      if (NEG.test(line.slice(Math.max(0, m.index - 60), m.index))) continue;
+      if (!always && NEG.test(line.slice(Math.max(0, m.index - 60), m.index))) continue;   // "always": "a guess" doesn't make it fine
       // only text people see: inside quotes, a template or between tags (skips code like plan.safe)
       const before = line.slice(0, m.index);
       if (!/["'`>][^"'`<]*$/.test(before) && !(/\.plist$/.test(f) && /<string>[^<]*$/.test(before))) continue;
@@ -172,6 +185,33 @@ if (existsSync(new URL("data/fr/", root))) for (const f of readdirSync(new URL("
       frRisk++;
     }
   });
+// Wording sweep 2026-12-18: French outside scripts/i18n/fr-*.txt wasn't read for promises. The French of patterned texts
+// (scripts/i18n/rules.js and rules.d, the second string of each R.push), the French spans of the app's pages, and the
+// phone apps' own French (Swift, Java, fr.lproj/*.strings: permission prompts, the lock-screen ride card, notifications,
+// 2026-12-18) now get the same French check. Avalanche Canada's words in French (« indice de danger ») count there too.
+const frStrings = tracked.filter((f) => /^ios-app\/.*\.lproj\/[^/]+\.strings$/.test(f) && existsSync(new URL(f, root)));
+const frRules = tracked.filter((f) => /^scripts\/i18n\/rules(\.d\/[^/]+)?\.js$/.test(f) && existsSync(new URL(f, root)));
+// A rule's English is its pattern (/^...$/), so the check reads the rest of the line: the French, whether a plain string,
+// a function's return or a line of a longer rule. Pages and native code hold keys like email: and parking: in code, so
+// they get only the French promise words and the French avalanche words (« cotes d'avalanche », « risque marqué »).
+const RULE_EN = /\/\^(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n])*\/[a-z]*/g;
+const FR_AVY = FRANCE_FR.filter(([re]) => /avalanche|arbres|marqu/.test(re.source));
+for (const f of [...frRules, ...frStrings, ...pages, ...native]) {
+  const rules = frRules.includes(f), strings = frStrings.includes(f);
+  readFileSync(new URL(f, root), "utf8").split("\n").forEach((raw, i) => {
+    const t = raw.trim();
+    if (/wording-ok/.test(raw) || t.startsWith("//") || t.startsWith("*")) return;
+    // (object keys in a rule's lookup table, { "change the email": ..., parking: ... }, are English too)
+    const fr = rules ? raw.replace(RULE_EN, " ").replace(/"[^"\n]*"\s*:(?!\s)|"[^"\n]*"\s*:(?=\s*")|\b[A-Za-z_]\w*:(?=\s)/g, " ") : raw;
+    for (const [re, use] of rules || strings ? FRANCE_FR : FR_AVY) if (re.test(fr)) { console.log(`${f}:${i + 1}: France French "${fr.match(re)[0]}": Québec says "${use}"`); frBad++; }
+    for (const [re, why] of FR_BAD) {
+      const m = re.exec(fr);
+      if (!m || FR_NEG.test(fr.slice(Math.max(0, m.index - 60), m.index))) continue;
+      console.log(`${f}:${i + 1}: French promises more than the English (${why}): “${fr.slice(Math.max(0, m.index - 50), m.index + m[0].length + 50).trim()}”`);
+      frRisk++;
+    }
+  });
+}
 bad += frRisk;
 
 let hidden = 0;

@@ -1,0 +1,1 @@
+3D opens sooner when you pick another sport while Skiing's map is still loading, and when you tap 3D with no signal ||| La 3D s'ouvre plus vite quand vous changez de sport pendant que la carte de Ski charge encore, et quand vous touchez 3D sans réseau

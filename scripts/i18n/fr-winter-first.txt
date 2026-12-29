@@ -1,0 +1,1 @@
+Skiing's Winter map no longer shows the summer photo for a moment before the winter photos. ||| La carte Hiver du ski n'affiche plus un instant la photo d'été avant les photos d'hiver.

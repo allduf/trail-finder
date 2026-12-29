@@ -7,7 +7,7 @@
 // The painting runs in the page (its own process), never on the native map's drawing thread.
 //   - "ground" (window.tfNative.addLayer): which layers are on, with their zooms, versions and credits, and the colour
 //     keys shown on the map. Sent at opening, and again when a layer goes on or off or is drawn again ("tf:ground").
-//   - "groundTile" { r, id, z, x, y } from the native map: the picture comes back as "T|r|<base64 PNG>" ("" = nothing
+//   - "groundTile" { r, id, z, x, y, s } from the native map: the picture comes back as "T|r|<base64 PNG>" ("" = nothing
 //     there, "!" = it couldn't be painted now); "groundStop" { r } when the map no longer needs it.
 // Avalanche (step 8) comes through here too, winter.js's own paint(), only to app builds that show its card beside it
 // (native-avalanche.js): the PNGs are lossless, so the colours are Avalanche Canada's band ratings exactly.
@@ -18,6 +18,7 @@
   if (!C || !C.isNativePlatform || !C.isNativePlatform() || !N || !N.addLayer || !N.on || !N.post) return;
   const reg = () => window.tfGround || {};
   const isOn = (g) => { try { return !!g.on(); } catch { return false; } };
+  const tr = (s) => (s && window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
 
   // The colour keys: the same bars the page shows on its map (Skiing's, translated there) when the page's own are hidden
   // behind the native map, plus a layer's own.
@@ -30,15 +31,63 @@
       if (!c.length || c.some((x) => !/^(#|rgb)/.test(x))) continue;   // only plain colours (never the avalanche bar)
       out.push({ t: [...b.querySelectorAll(".bt")].map((e) => e.textContent.trim()).join(" · "), c, l: [...b.querySelectorAll(".bl span")].map((s) => s.textContent.trim()) });
     }
-    for (const g of Object.values(reg())) if (g.key && isOn(g)) { try { const k = g.key(); if (k) out.push(k); } catch {} }
+    // A layer's key title in the app's language: native 3D showed "Rider heatmap" in French (MTB bug hunt E7, 2026-12-18).
+    for (const g of Object.values(reg())) if (g.key && isOn(g)) { try { const k = g.key(); if (k) out.push(k.t ? { ...k, t: tr(k.t) } : k); } catch {} }
     return out;
+  }
+  // A new version makes the native map drop that layer's pictures and paint them all again. The snow forecast and new
+  // snow get a new version every few seconds while their points come in after a move (Open-Meteo, a few hundred a
+  // minute), so in a tilted view the repaint never caught up and the layer slid away to the horizon and was gone (alex's
+  // recording 2026-12-18, Niseko, 2-day snow forecast). Those layers now take a new version at most every VER_HOLD ms;
+  // new pictures meanwhile are painted from the newest numbers all the same. Every other layer (avalanche, its bands,
+  // sun and shade's moment) goes at once, as does a layer just turned on.
+  const VER_HOLD = 20000, held = new Map();   // id -> [version sent, when]
+  let holdT = 0;
+  const HOLD_IDS = /^ski(fresh|snowfc\d?)$/;   // only the snow layers, whose numbers stream in (never shade, bands, avalanche)
+  function verOf(id, g, v) {
+    if (!HOLD_IDS.test(id) || g.keep) return v;
+    const h = held.get(id), now = Date.now();
+    if (!h || h[0] === v) { if (!h) held.set(id, [v, now]); return v; }
+    if (now - h[1] >= VER_HOLD) { held.set(id, [v, now]); return v; }
+    if (!holdT) holdT = setTimeout(() => { holdT = 0; window.dispatchEvent(new Event("tf:ground")); }, h[1] + VER_HOLD - now + 50);
+    return h[0];
+  }
+  // A photo layer over the map's own photos (Winter's close-ups, from zoom 15) goes to the native map with "min" 0.
+  // In tilted 3D MapLibre takes bigger squares far away, but never bigger than a layer's first zoom, so all the ground
+  // to the horizon was asked for in zoom 15 squares: tipped to 80° close up at Blackcomb a real iPhone held 9,306
+  // pictures at 18 frames a second, then the app closed; with big squares far away it held 562 at 60 (2026-12-22, Real iPhone
+  // runs 51164789930 and 51176938457; alex the same day: "Did not crash but it is really slow"). The big squares are
+  // answered empty at once (groundTile below): the photos under them show there. The layer is sent only from 2 zooms
+  // before it shows, so a map further out asks for none of them. Painted layers (avalanche, slopes, elevation lines) have
+  // nothing under them, so they keep their own first zoom and still reach the horizon.
+  const near = new Set();
+  let zoom = null;   // the native map's own zoom, from its last move; at opening the page's (one more than MapLibre's)
+  const zoomNow = () => { if (zoom != null) return zoom; try { return window.tfLeaflet.getZoom() - 1; } catch { return 99; } };
+  function isNear(id, g) {
+    if (!g.photo) return true;
+    const z = zoomNow(), yes = z > g.min - 2 || (near.has(id) && z > g.min - 3);
+    if (yes) near.add(id); else near.delete(id);
+    return yes;
+  }
+  // A layer with "big" goes to builds that can (TrailMap.features has "groundBig") in squares of 512 px, each the same four
+  // pictures side by side, one zoom further out (pictures that draw as images only, never painted pixels): the same look from a quarter of the requests and draws.
+  const isBig = (g) => !!g.big && !g.photo && !!N.has && N.has("groundBig");
+  async function paintBig(g, z, x, y, signal) {
+    const four = await Promise.all([0, 1, 2, 3].map((i) => g.paint(z + 1, 2 * x + (i & 1), 2 * y + (i >> 1), signal)));
+    const one = four.find(Boolean);
+    if (!one) return null;
+    const w = one.width, cv = new OffscreenCanvas(2 * w, 2 * w), cx = cv.getContext("2d");
+    four.forEach((im, i) => { if (!im) return; cx.drawImage(im, (i & 1) * w, (i >> 1) * w); if (im.close) im.close(); });
+    return cv;
   }
   function state() {
     const layers = [];
     for (const [id, g] of Object.entries(reg())) {
-      if (!isOn(g)) continue;
+      if (!isOn(g)) { held.delete(id); near.delete(id); continue; }
+      if (!isNear(id, g)) continue;
       let v = "0"; try { v = String(g.ver ? g.ver() : 0); } catch {}
-      layers.push({ id, v: v.replace(/[^\w.-]/g, ""), min: g.min || 0, max: g.max || 14, op: g.opacity || 1, z: g.z || 0, credit: g.credit || "", keep: !!g.keep });
+      const big = isBig(g), less = big ? 1 : 0;
+      layers.push({ id, v: verOf(id, g, v.replace(/[^\w.-]/g, "")), min: g.photo ? 0 : (g.min || 0) - less, max: (g.max || 14) - less, ...(big && { size: 512 }), op: g.opacity || 1, z: g.z || 0, credit: tr(g.credit || ""), keep: !!g.keep });
     }
     return JSON.stringify({ layers, keys: keys() });
   }
@@ -140,7 +189,7 @@
   const jobs = new Map();
   async function paintOne(e, g, ac) {
     let data = "";
-    try { if (g && isOn(g)) data = await png(await g.paint(+e.z, +e.x, +e.y, ac.signal), !!g.photo); } catch { data = "!"; }   // failed (no signal...): asked again later
+    try { if (g && isOn(g)) data = await png(await (e.s === 512 ? paintBig(g, +e.z, +e.x, +e.y, ac.signal) : g.paint(+e.z, +e.x, +e.y, ac.signal)), !!g.photo); } catch { data = "!"; }   // failed (no signal...): asked again later
     jobs.delete(e.r);
     if (!ac.signal.aborted) N.post("ground", `T|${e.r}|${data}`);
   }
@@ -154,13 +203,22 @@
   }
   N.on("groundTile", (e) => {
     if (jobs.has(e.r)) return;   // asked twice: once is enough
-    const g = reg()[e.id], q = g && g.photo ? lines.photo : lines.paint;
+    const g = reg()[e.id];
+    if (g && g.photo && +e.z < (g.min || 0)) { N.post("ground", `T|${e.r}|`); return; }   // a big square far away (isNear above)
+    const q = g && g.photo ? lines.photo : lines.paint;
     jobs.set(e.r, new AbortController());
     q.line.push([e, g]);
     if (q.line.length > 100) q.line = q.line.filter(([o]) => jobs.has(o.r));   // the stopped ones out
     pump(q);
   });
   N.on("groundStop", (e) => { const j = jobs.get(e.r); if (j) { jobs.delete(e.r); j.abort(); } });
+  // Zoomed near enough for a close-up layer, or away from it: sent as the move ends.
+  N.on("moved", (e) => {
+    if (!isFinite(e.zoom)) return;
+    zoom = +e.zoom;
+    if (N.isOpen() && ids(state()) !== ids(sent)) { clearTimeout(timer); sendNow(); }
+  });
+  N.on("closed", () => { zoom = null; near.clear(); });
   // The first time a native 3D map with ground layers opens on this phone, its layers stop sending to the web 3D map.
   N.on("groundReady", () => { try { localStorage.setItem("tf-native-ground", "1"); } catch {} });
 })();

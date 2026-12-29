@@ -10,10 +10,13 @@ const OFFLINE = "tf-offline-1";   // before 2026-11-21: Offline maps' files; now
 // file in the browser's caches slowed the iPhone app's start (2026-11-21, scripts/start-speed.mjs).
 try { importScripts("offline-store.js?v=__V__"); } catch {}
 const F = self.tfFiles || null;
+// The site's data files are saved with an area under their plain address: a script may ask with a ?v= that changes later.
+const plainData = (url) => { const u = new URL(url); return u.origin === self.location.origin && u.search && /\/(data|ca|jp)\/.*\.json$/.test(u.pathname) ? u.origin + u.pathname : ""; };
+const savedData = async (url) => (F ? (await F.offline.match(url, true)) || (plainData(url) ? F.offline.match(plainData(url), true) : null) : null);
 // A saved Offline maps file: IndexedDB (and the old cache until it's moved), else nothing.
-const offMatch = async (url) => (F ? F.offline.match(url) : (await caches.open(OFFLINE)).match(url, { ignoreVary: true }));
+const offMatch = async (url) => (F ? F.offline.match(url, true) : (await caches.open(OFFLINE)).match(url, { ignoreVary: true }));
 const SHELL = [
-  "./", "index.html", "ride.html", "theme.css?v=__V__", "units.js?v=__V__", "account.js?v=__V__", "friends.js?v=__V__", "moderation.js?v=__V__", "reports.js?v=__V__", "grades.js?v=__V__", "trail-photos.js?v=__V__", "status.js?v=__V__", "today.js?v=__V__", "first-win.js?v=__V__", "tips.js?v=__V__", "ask.js?v=__V__", "visitors.js?v=__V__", "usage.js?v=__V__", "map3d.js?v=__V__", "pin-spread.js?v=__V__", "area-order.js?v=__V__", "ski-terrain.js?v=__V__", "winter.js?v=__V__", "place-search.js?v=__V__", "clouds.js?v=__V__", "wxcheck.js?v=__V__", "point-info.js?v=__V__", "place-site.js?v=__V__", "smoke.js?v=__V__", "radar.js?v=__V__", "live.js?v=__V__", "nearby.js?v=__V__", "ski-points.js?v=__V__", "hunts.js?v=__V__", "webcams.js?v=__V__", "lifts.js?v=__V__", "uphill.js?v=__V__", "sled-zones.js?v=__V__", "glaciers.js?v=__V__", "ski-areas.js?v=__V__", "helicat.js?v=__V__", "trip-core.js?v=__V__", "cabin-trip.js?v=__V__", "camper.js?v=__V__", "japanese.js?v=__V__", "japan-snow.js?v=__V__", "jp-resorts.js?v=__V__", "jp-radar.js?v=__V__", "rogers.js?v=__V__", "slackcountry.js?v=__V__", "freeride.js?v=__V__", "crownland.js?v=__V__", "hunting.js?v=__V__", "fish-bait.js?v=__V__", "fish-route.js?v=__V__", "ski-route.js?v=__V__", "fishing.js?v=__V__", "moto.js?v=__V__", "moto-roads.js?v=__V__", "road-reports.js?v=__V__", "hike.js?v=__V__", "hike-trip.js?v=__V__", "bike-trip.js?v=__V__", "moto-trip.js?v=__V__", "moto-day.js?v=__V__", "hunting-trip.js?v=__V__", "fishing-trip.js?v=__V__", "compass.js?v=__V__", "offline.js?v=__V__", "native-gps.js?v=__V__", "native.js?v=__V__", "native-map.js?v=__V__", "native-ground.js?v=__V__", "native-contours.js?v=__V__", "native-fishing.js?v=__V__", "native-flyover.js?v=__V__", "native-moto.js?v=__V__", "native-offline.js?v=__V__", "native-pins.js?v=__V__", "native-search.js?v=__V__", "native-tools.js?v=__V__", "native-fingers.js?v=__V__", "native-air-lifts.js?v=__V__", "keyboard.js?v=__V__", "navigate.js?v=__V__", "go-there.js?v=__V__", "ride-stats.js?v=__V__", "ride-finds.js?v=__V__", "rides.js?v=__V__", "ride-show.js?v=__V__", "planner.js?v=__V__", "map-turn.js?v=__V__", "rotate.js?v=__V__", "skyline.js?v=__V__", "photo-find.js?v=__V__", "ebike.js?v=__V__", "closures.js?v=__V__", "layers-default.js?v=__V__", "loops.js?v=__V__", "strava.js?v=__V__", "share.js?v=__V__", "community.js?v=__V__", "ride-files.js?v=__V__", "rider-trails.js?v=__V__", "alpine.js?v=__V__", "areas.js?v=__V__", "bikeparks.js?v=__V__", "contours.js?v=__V__", "shade.js?v=__V__", "finger-measure.js?v=__V__", "directions.js?v=__V__", "notify.js?v=__V__", "official.js?v=__V__", "photo-slider.js?v=__V__", "ratings.js?v=__V__", "whats-new.js?v=__V__", "season.js?v=__V__", "tutorials.js?v=__V__", "app-update.js?v=__V__", "rate.js?v=__V__", "hidden-places.js?v=__V__", "clean-names.js?v=__V__", "noback.js?v=__V__", "risk.js?v=__V__", "welcome.js?v=__V__", "feedback.js?v=__V__", "i18n.js?v=__V__", "line-icons.js?v=__V__", "offline-store.js?v=__V__", "i18n-fr.js?v=__V__", "adv-map.js?v=__V__", "map-style.js?v=__V__", "manifest.webmanifest",
+  "./", "index.html", "ride.html", "theme.css?v=__V__", "units.js?v=__V__", "page-over.js?v=__V__", "account.js?v=__V__", "friends.js?v=__V__", "moderation.js?v=__V__", "reports.js?v=__V__", "grades.js?v=__V__", "trail-photos.js?v=__V__", "status.js?v=__V__", "today.js?v=__V__", "first-win.js?v=__V__", "tips.js?v=__V__", "ask.js?v=__V__", "visitors.js?v=__V__", "usage.js?v=__V__", "map3d.js?v=__V__", "even-photo.js?v=__V__", "pin-spread.js?v=__V__", "area-order.js?v=__V__", "ski-terrain.js?v=__V__", "winter.js?v=__V__", "place-search.js?v=__V__", "clouds.js?v=__V__", "wxcheck.js?v=__V__", "point-info.js?v=__V__", "place-site.js?v=__V__", "smoke.js?v=__V__", "radar.js?v=__V__", "live.js?v=__V__", "nearby.js?v=__V__", "ski-points.js?v=__V__", "hunts.js?v=__V__", "webcams.js?v=__V__", "lifts.js?v=__V__", "uphill.js?v=__V__", "sled-zones.js?v=__V__", "glaciers.js?v=__V__", "ski-areas.js?v=__V__", "helicat.js?v=__V__", "trip-core.js?v=__V__", "cabin-trip.js?v=__V__", "camper.js?v=__V__", "japanese.js?v=__V__", "japan-snow.js?v=__V__", "jp-resorts.js?v=__V__", "jp-radar.js?v=__V__", "rogers.js?v=__V__", "slackcountry.js?v=__V__", "freeride.js?v=__V__", "crownland.js?v=__V__", "hunting.js?v=__V__", "fish-bait.js?v=__V__", "fish-route.js?v=__V__", "ski-route.js?v=__V__", "fishing.js?v=__V__", "moto.js?v=__V__", "moto-roads.js?v=__V__", "road-reports.js?v=__V__", "hike.js?v=__V__", "hike-trip.js?v=__V__", "bike-trip.js?v=__V__", "moto-trip.js?v=__V__", "moto-day.js?v=__V__", "moto-find.js?v=__V__", "hunting-trip.js?v=__V__", "fishing-trip.js?v=__V__", "compass.js?v=__V__", "offline.js?v=__V__", "native-gps.js?v=__V__", "native.js?v=__V__", "native-map.js?v=__V__", "native-ground.js?v=__V__", "native-contours.js?v=__V__", "native-fishing.js?v=__V__", "native-flyover.js?v=__V__", "native-moto.js?v=__V__", "native-offline.js?v=__V__", "native-pins.js?v=__V__", "native-search.js?v=__V__", "native-tools.js?v=__V__", "native-fingers.js?v=__V__", "native-air-lifts.js?v=__V__", "native-air-cable.js?v=__V__", "keyboard.js?v=__V__", "navigate.js?v=__V__", "go-there.js?v=__V__", "ride-stats.js?v=__V__", "ride-finds.js?v=__V__", "rides.js?v=__V__", "ride-show.js?v=__V__", "planner.js?v=__V__", "map-turn.js?v=__V__", "rotate.js?v=__V__", "skyline.js?v=__V__", "photo-find.js?v=__V__", "ebike.js?v=__V__", "closures.js?v=__V__", "layers-default.js?v=__V__", "loops.js?v=__V__", "strava.js?v=__V__", "share.js?v=__V__", "community.js?v=__V__", "ride-files.js?v=__V__", "rider-trails.js?v=__V__", "alpine.js?v=__V__", "areas.js?v=__V__", "bikeparks.js?v=__V__", "contours.js?v=__V__", "shade.js?v=__V__", "finger-measure.js?v=__V__", "directions.js?v=__V__", "notify.js?v=__V__", "official.js?v=__V__", "photo-slider.js?v=__V__", "ratings.js?v=__V__", "whats-new.js?v=__V__", "season.js?v=__V__", "tutorials.js?v=__V__", "app-update.js?v=__V__", "rate.js?v=__V__", "hidden-places.js?v=__V__", "clean-names.js?v=__V__", "noback.js?v=__V__", "risk.js?v=__V__", "welcome.js?v=__V__", "feedback.js?v=__V__", "i18n.js?v=__V__", "line-icons.js?v=__V__", "offline-store.js?v=__V__", "i18n-fr.js?v=__V__", "adv-map.js?v=__V__", "map-style.js?v=__V__", "manifest.webmanifest",
   "privacy.html", "support.html", "join.html", "terms.html", "credits.html", "pages.css?v=__V__",
   "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png", "icons/favicon.svg",
   "vendor/leaflet-1.9.4.js",
@@ -136,9 +139,10 @@ async function networkFirst(req, e) {
     }
     return await plain(await net);
   } catch (err) {
-    const hit = await caches.match(req, { ignoreSearch: req.mode === "navigate" }) || (req.mode === "navigate" || !F ? null : await F.offline.match(req.url));
+    const hit = await caches.match(req, { ignoreSearch: req.mode === "navigate" }) || (req.mode === "navigate" ? null : await savedData(req.url));
     if (hit) return plain(hit);
-    if (req.mode === "navigate") { const home = await cache.match("index.html"); if (home) return plain(home); }
+    // (not in a page over the map, page-over.js: a second app would start in it)
+    if (req.mode === "navigate" && req.destination !== "iframe") { const home = await cache.match("index.html"); if (home) return plain(home); }
     throw err;
   }
 }
@@ -152,8 +156,13 @@ async function cacheFirst(req) {
   if (usable(hit)) return hit;
   // Not in the app's own caches: the network, and every cache (Offline maps' 3D files) only with no network.
   let res;
-  try { res = await fetch(req); } catch (err) { const any = await caches.match(req) || (F ? await F.offline.match(req.url) : null); if (usable(any)) return any; throw err; }
-  if (res.ok || res.type === "opaque") (await caches.open(VERSION)).put(req, res.clone());
+  try { res = await fetch(req); } catch (err) { const any = await caches.match(req) || await savedData(req.url); if (usable(any)) return any; throw err; }
+  if (res.ok || res.type === "opaque") {
+    (await caches.open(VERSION)).put(req, res.clone());
+    // A new copy of a data file saved with an area: the saved one is kept as fresh (as networkFirst does).
+    const saved = F && res.ok && plainData(req.url);
+    if (saved) { const copy = res.clone(); F.offline.has(saved).then((has) => (has ? F.offline.put(saved, copy) : null)).catch(() => null); }
+  }
   return res;
 }
 
@@ -212,7 +221,28 @@ async function ofmElsewhere(url) {
 const HUNT_HOSTS = ["openmaps.gov.bc.ca", "geospatial.alberta.ca", "s3.amazonaws.com", "tiles.mapterhorn.com"];
 async function savedFirst(req) {
   const hit = await offMatch(req.url);
-  return hit || fetch(req);
+  if (hit) return hit;
+  return orOlder(req.url, fetch(req), req);
+}
+// A sharpened photo rebuilt since an area was saved has a new ?r= (SHARP_REV in map3d.js): with no signal, the copy saved
+// or seen under an earlier one shows, newest first, instead of none.
+// (not while an area is being saved, offline.js fetchAll: the earlier photo would be kept under the new address for good)
+async function orOlder(url, asked, req) {
+  if (!/\.webp\?r=\d+$/.test(url) || (req && req.cache === "no-cache")) return asked;
+  // A weak signal can hang instead of failing: the earlier copy after 2 s, if there is one.
+  try { return await Promise.race([asked, new Promise((_, no) => setTimeout(() => no(new Error("slow")), 2000))]); }
+  catch { return (await olderPhoto(url)) || asked; }
+}
+async function olderPhoto(url) {
+  const m = /^(.+\.webp\?r=)(\d+)$/.exec(url);
+  for (let r = m ? +m[2] - 1 : 0; r > 0; r--) {
+    const h = await offMatch(m[1] + r);
+    if (h) return h;
+    const rec = F ? await F.tileGet(m[1] + r) : null;
+    const hit = rec && rec.b && await F.response(rec);
+    if (hit) return hit;
+  }
+  return null;
 }
 // Their lists of squares (blocks.json, sharp.json) change when the photos are rebuilt: the network first, and the copy
 // saved with an area only with no signal. Before 2026-11-21 nothing answered them offline, so with no signal the saved
@@ -255,7 +285,7 @@ async function tileFirst(req, kind, e) {
   const url = req.url, off = await offMatch(url);
   if (off) return off;
   let hit, saved = 0;
-  if (F) { const rec = await F.tileGet(url); if (rec && rec.b) { hit = F.response(rec); saved = rec.at || 0; } }
+  if (F) { const rec = await F.tileGet(url); if (rec && rec.b) { hit = await F.response(rec); saved = rec.at || 0; } }
   else { hit = await (await caches.open(kind.name)).match(url); saved = hit ? Number(hit.headers.get("x-tf-saved") || 0) : 0; }
   const age = hit ? Date.now() - saved : Infinity;
   // Asked again as a normal download (with CORS), not the picture's own no-cors one: a no-cors answer can't be read,
@@ -268,7 +298,8 @@ async function tileFirst(req, kind, e) {
     if (kind.fresh && age > kind.fresh * DAY_MS) { const p = get().catch(() => {}); try { e.waitUntil(p); } catch {} }
     return hit;
   }
-  try { return await get(); } catch (err) { if (hit) return hit; throw err; }
+  if (!hit) return orOlder(url, get(), req);
+  try { return await get(); } catch { return hit; }
 }
 
 self.addEventListener("fetch", (e) => {

@@ -1,0 +1,1 @@
+In French, notes about resorts and routes now appear in French on a slow connection too. ||| En français, les notes sur les stations et les itinéraires s'affichent maintenant en français même avec une connexion lente.

@@ -13,6 +13,13 @@ get every feature. The end goal is every web feature working the same on phones,
 2. iPhone app (Capacitor shell + native 3D, TestFlight).
 3. Android app (Capacitor shell, Google Play closed test).
 
+## Feedback from one platform (alex 2026-11-25)
+When alex or a tester reports something on one platform (iPhone native 3D, or the website on a computer):
+- Test each other platform for the same problem (website at computer and phone size, iPhone native 2D and 3D, Android).
+  Reproduce it or check the code; don't guess.
+- Found there too: fix it in the same pull request or round. Not found: leave that platform alone and say it was checked.
+- If a platform doesn't have the element, say so and why. Tell alex in one line which platforms got the change.
+
 ## Before opening the pull request
 - Decide where the change runs: web only, iPhone native, Android native, or several.
 - Every iPhone fix also goes to Android in the same round (alex 2026-11-21).
@@ -37,7 +44,7 @@ get every feature. The end goal is every web feature working the same on phones,
 - Web-only: goes live with the next publish; no app build needed.
 - Native code (`ios-app/`, `android-app/`, plugins, push, deep links, native 3D): tell alex before opening the pull
   request. After merge, start the "iPhone app" and "Android app" builds in the same round and tell alex both build
-  numbers and what to do (update in TestFlight; upload the Android build in Play Console until there is an upload key).
+  numbers. Both reach testers by themselves: TestFlight on iPhone, the closed test on Google Play (alex 2026-12-10).
 
 ## Never
 - Never leave a feature on one device only without telling alex and writing down the plan for the others.

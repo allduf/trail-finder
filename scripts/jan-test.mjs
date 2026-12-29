@@ -4,6 +4,7 @@
 // saved pages (scripts/fixtures/jan/, bulletin 11134 of 2026-12-10 and Niseko Avalanche Info No. 115) and checks every
 // field against what the page says. Run: node scripts/jan-test.mjs (the "phone" check runs it).
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { parseList, parseBulletin, JAN_AREAS } from "./japan-avalanche.mjs";
 import { parsePost } from "./niseko-avalanche.mjs";
 const F = (n) => readFileSync(new URL(`fixtures/jan/${n}`, import.meta.url), "utf8");
@@ -184,7 +185,26 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   ok(/r\.src === "hw" \? HW_HUT/.test(R("winter.js")), "Hokkaido Wilds huts not called staffed or bookable");
   ok(/let nearKey = null;/.test(R("slackcountry.js")) && /nearKey = nr\.map/.test(R("slackcountry.js")), "slackcountry button follows the map (no Cypress in Japan)");
   ok(/c\.how !== "map"[^\n]*\n[^\n]*\n\s*if \(kmTo\(c\.from, \[m\.lat, m\.lng\]\) > 25\) fill\(sp, true\)/.test(R("today.js")), "Skiing today reads again after a long move");
-  ok(/l\.s === "TODAY_CLOSED" && u && jpDay\(u\) !== jpDay\(Date\.now\(\)\) \? `Closed \(status set/.test(R("jp-resorts.js")), "yesterday's Closed today says the day it was set");
+  // The feed says TODAY_CLOSED for every lift outside its hours, with the time of the resort's last change days before:
+  // never a day beside it (2026-12-22, 2 a.m. in Japan: Hanazono's gondola "Closed (status set Dec 12)").
+  ok(/TODAY_CLOSED: "Closed"[,}\s]/.test(R("jp-resorts.js")) && !/status set|Closed today"/.test(R("jp-resorts.js").replace(/\/\/.*$/gm, "")), "a lift closed for the night never reads as closed since an earlier day");
+  // 2026-12-23, 9:40 a.m. in Japan: Kiroro's nine lifts read "Closed", and "Running" 30 s later. The feed gives the first
+  // reader of an address its old copy. Here a stand-in feed that does the same: the card's reading must be the new one.
+  // The same morning a Happo lift on hold (OPERATION_TEMPORARILY_SUSPENDED) read "Status not given".
+  {
+    const src = R("jp-resorts.js"), from = src.indexOf("  const YK ="), to = src.indexOf("  // Japan time, like the lift hours");
+    const kept = new Map(), clock = { now: Date.parse("2026-12-22T17:00:00Z") };
+    const feed = (url) => { const was = kept.get(url), now = clock.now < Date.parse("2026-12-23T00:00:00Z") ? "TODAY_CLOSED" : "OPERATING"; kept.set(url, now);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ results: [{ id: 1, name: "Gondola", status: was || now }] }) }); };
+    class D extends Date { static now() { return clock.now; } }
+    const { liftsOf, WORD } = new Function("fetch", "localStorage", "Date", src.slice(from, to) + "\n return { liftsOf, WORD };")(feed, { getItem: () => null, setItem() {} }, D);
+    await liftsOf(392);                                       // someone looks at 2 a.m. in Japan
+    clock.now = Date.parse("2026-12-23T00:40:00Z");           // 9:40 a.m., the lifts are running
+    const v = await liftsOf(392);
+    ok(v.lifts[0].s === "OPERATING", `the lift card reads the feed's new copy, not the night's: ${v.lifts[0].s}`);
+    ok(!!WORD.OPERATION_TEMPORARILY_SUSPENDED, "a lift on hold has its word");
+  }
+  ok(/tf-in-jp #sbCard \{ display: none/.test(R("jp-radar.js")), "Canada's snowmobile clubs are not listed in Japan");
 }
 
 // Native 3D and search in Japan (Japan report pass 2, 2026-12-16, read in code; these lines fail if the fix is undone).
@@ -195,7 +215,7 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   // N3: native 3D's avalanche card sends only #avMore > p.av-native: the issue date was left out.
   const W = R("winter.js");
   ok(!/const janNote = [^\n]*av-native/.test(W), "JAN note not sent twice (native's slope card has it as a row)");
-  ok(/\$\{janNote\(f\)\}<p class="sk-note av-native" data-issued>\$\{f\.issued/.test(W), "issue date goes to native 3D");
+  ok(/<p class="sk-note av-native av-issued" data-issued>\$\{[^}]*f\.issued/.test(W) && /p\.av-issued/.test(R("native-avalanche.js")), "issue date goes to native 3D");
   // N4: pins over all the ground a tilted 3D map shows (tfSeen), not just the flat map's box.
   for (const f of ["camper.js", "japan-snow.js", "jp-resorts.js"]) ok(/window\.tfSeen \? window\.tfSeen\(0\.2\)/.test(R(f)), `${f} pins use tfSeen`);
   // N7: search ranks the map's own country first (Japan while the map is in Japan).
@@ -269,6 +289,130 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   // Environment Canada's radar and smoke go quiet in Japan (their switches are hidden there, so nobody could turn them off).
   for (const f of ["radar.js", "smoke.js"]) ok(/const away = \(\) =>/.test(R(f)) && /addEventListener\("tf:jp"/.test(R(f)) && /if \(!on \|\| away\(\)\) return;/.test(R(f)), `${f} quiet in Japan`);
   ok(/ski: \[[^\]]*"jp-radar"/.test(R("winter.js")) && R("sw.js").includes('"jp-radar.js?v=__V__"'), "loads with Skiing, saved for offline");
+}
+
+// Offline maps: Delete on a saved area while another area is saving (alex 2026-12-18, saving Niseko: "I try to click
+// delete on the one already downloaded and it does nothing"). It did nothing silently; now it says why, on that area.
+{
+  const O = readFileSync(new URL("../offline.js", import.meta.url), "utf8");
+  ok(/else if \(busy\) delNote\(b\);/.test(O) && /function delNote\(b\)[\s\S]{0,500}off-delnote[\s\S]{0,400}Stop the save above first/.test(O), "Delete during a save says why");
+  ok(!/else if \(!busy && confirm\(/.test(O), "Delete no longer ignored silently during a save");
+  // Every save, the home area's Wi-Fi one too, shows above with its own Stop: the note is true for each (review 2026-12-19:
+  // stopping a save from Delete cut short saves started by hand).
+  ok(!/busy\.home\) \{ busy\.stop = true; for/.test(O.slice(O.indexOf("[data-list]\").addEventListener"), O.indexOf("[data-list]\").addEventListener") + 3000)), "Delete never stops a save by itself");
+  ok(/if \(!synced && !saving && list\.children\.length\) later\(0\)/.test(readFileSync(new URL("../native-offline.js", import.meta.url), "utf8")), "No early phone-copy sync while a save runs");
+  ok(/if \(!saving \|\| d\.name === saving\) \{ saving = null;/.test(readFileSync(new URL("../native-offline.js", import.meta.url), "utf8")), "Only the end of that same save lets the phone copy sync");
+  // Opened with no signal at a saved Skiing area, the map stayed on Map instead of Winter (alex 2026-12-18, Niseko:
+  // "It did not open in winter mode").
+  const go = (O.match(/function goOffline\(atStart\) \{[\s\S]*?\n  \}/) || [""])[0];
+  ok(/sel\.value === "winter" && styleOk\("winter"\)\) return;/.test(go) && go.indexOf('styleOk("winter")') < go.indexOf('tfSetBasemap("vector"'), "No signal at a saved Skiing area keeps Winter");
+  // "Works with no signal" showed while the phone's own copy (what the map draws with no signal) was still saving
+  // (alex 2026-12-18, airplane mode minutes after "Saved": black squares, blurry Winter photos).
+  const NO = readFileSync(new URL("../native-offline.js", import.meta.url), "utf8");
+  ok(/wait = !!\(p && !p\.saved\)[\s\S]{0,120}ok\.hidden = wait/.test(NO) && /Not ready for no signal yet/.test(NO), "Works with no signal waits for the phone's copy");
+  ok(/if \(!synced && !saving && list\.children\.length\) later\(0\)/.test(NO), "Offline maps asks the phone's copies as soon as the list opens");
+}
+
+// Native 3D snow forecast slid away and was gone (alex's recording 2026-12-18, Niseko, 2-day forecast): its version
+// changed every few seconds while points came in, and each change made the native map drop and repaint every picture.
+// native-ground.js now sends a new version of those layers at most every 20 s; avalanche goes at once.
+{
+  let t = 1e6; const timers = [], sends = [];
+  let getter = null;
+  const ver = { skisnowfc2: "a.1", avy: "a.1", sunshade: "1001", skielev: "a.1" };
+  const ctx = {
+    Date: { now: () => t }, setTimeout: (f, ms) => { timers.push([t + ms, f]); return timers.length; }, clearTimeout: () => {},
+    document: { querySelectorAll: () => [] }, window: null, Event: class { constructor(n) { this.type = n; } },
+    JSON, Object, String, Map, Set, Math, Uint32Array, Uint8Array, DataView, Promise,
+  };
+  const listeners = {};
+  ctx.window = ctx; ctx.addEventListener = (n, f) => { (listeners[n] = listeners[n] || []).push(f); }; ctx.dispatchEvent = (e) => (listeners[e.type] || []).forEach((f) => f(e));
+  ctx.Capacitor = { isNativePlatform: () => true };
+  ctx.tfNative = { addLayer: (k, f) => { if (k === "ground") getter = f; }, on: () => {}, post: () => {}, isOpen: () => true, send: (k) => { if (k === "ground") sends.push(JSON.parse(getter()).layers.map((l) => l.id + "=" + l.v).join(",")); } };
+  ctx.tfGround = Object.fromEntries(Object.keys(ver).map((id) => [id, { on: () => true, ver: () => ver[id], keep: false }]));
+  vm.runInNewContext(readFileSync(new URL("../native-ground.js", import.meta.url), "utf8"), ctx);
+  getter();   // the map opens
+  const run = (until) => { for (;;) { timers.sort((a, b) => a[0] - b[0]); if (!timers.length || timers[0][0] > until) break; const [at, f] = timers.shift(); t = Math.max(t, at); f(); } t = until; };
+  for (let i = 2; i <= 9; i++) { ver.skisnowfc2 = "a." + i; ctx.dispatchEvent(new ctx.Event("tf:ground")); run(t + 4000); }   // a new version every 4 s for 32 s
+  const snowVers = [...new Set(sends.map((x) => x.split(",")[0]))];
+  ok(snowVers.length <= 3, `snow forecast version sent at most every 20 s (${snowVers.length} in 32 s: ${snowVers.join(" ")})`);
+  run(t + 25000);
+  ok(sends.length && sends[sends.length - 1].includes("skisnowfc2=a.9"), "the newest snow forecast version still goes after the wait");
+  ver.avy = "a.2"; ctx.dispatchEvent(new ctx.Event("tf:ground")); run(t + 100);
+  ok(sends[sends.length - 1].includes("avy=a.2"), "a new avalanche picture is never held");
+  // Review 2026-12-19: only the snow layers wait; sun and shade's slider and the elevation bands go within the usual pace.
+  for (let i = 2; i <= 4; i++) { ver.sunshade = String(1000 + i); ctx.dispatchEvent(Object.assign(new ctx.Event("tf:ground"), { detail: { fast: true } })); run(t + 1100); }
+  ok(sends[sends.length - 1].includes("sunshade=1004"), "sun and shade's moment is never held");
+  ver.skielev = "a.2"; ctx.dispatchEvent(new ctx.Event("tf:ground")); run(t + 4100);
+  ok(sends[sends.length - 1].includes("skielev=a.2"), "elevation bands are never held");
+}
+
+// Skiing 3D filled the iPhone's memory once tipped to the horizon close up (alex's recording 2026-12-22, "Did not crash but it is
+// really slow"): the native map asked for Winter's close-ups to the horizon in zoom 15 squares, 9,306 pictures at once.
+// That photo layer is sent with "min" 0 and only near its zoom; the big squares are answered empty, unpainted. Painted
+// layers (avalanche, elevation lines) keep their own first zoom, so they still reach the horizon.
+{
+  const on = {}, posts = [], sends = [], painted = [];
+  let getter = null, page = 9;
+  const ctx = { Date, setTimeout, clearTimeout, document: { querySelectorAll: () => [] }, window: null, Event: class { constructor(n) { this.type = n; } }, AbortController,
+    ImageData: class {}, localStorage: { setItem() {} }, JSON, Object, String, Map, Set, Math, Uint32Array, Uint8Array, DataView, Promise, isFinite };
+  ctx.window = ctx; ctx.addEventListener = () => {}; ctx.dispatchEvent = () => {};
+  ctx.Capacitor = { isNativePlatform: () => true };
+  ctx.tfLeaflet = { getZoom: () => page };
+  const list = () => JSON.parse(getter()).layers, has = (l, id) => l.some((x) => x.id === id);
+  ctx.tfNative = { addLayer: (k, f) => { getter = f; }, on: (n, f) => (on[n] = on[n] || []).push(f), post: (k, d) => posts.push(d), isOpen: () => true, send: () => sends.push(list()) };
+  const layer = (min) => ({ on: () => true, ver: () => "1", min, max: 16, paint: (z) => { painted.push(z); return null; } });
+  ctx.tfGround = { winterhd: { ...layer(15), photo: true }, contours: layer(11), avy: layer(8) };
+  vm.runInNewContext(readFileSync(new URL("../native-ground.js", import.meta.url), "utf8"), ctx);
+  const move = (zoom) => on.moved && on.moved.forEach((f) => f({ zoom }));
+  const l0 = list();
+  ok(!has(l0, "winterhd") && has(l0, "avy"), "a close-up layer isn't sent to a map far out");
+  move(13.5);
+  const l1 = sends.at(-1) || [];
+  ok(has(l1, "winterhd"), "a close-up layer goes once the map is near its zoom");
+  ok(l1.some((x) => x.id === "winterhd" && x.min === 0), "a close-up layer takes big squares far away (min 0)");
+  ok([l0, l1].every((l) => l.some((x) => x.id === "avy" && x.min === 8) && l.some((x) => x.id === "contours" && x.min === 11)), "avalanche and elevation lines keep their own first zoom, whatever the map's");
+  const n = sends.length;
+  move(12.5); move(13.5);
+  ok(sends.length === n, "a small zoom back and forth sends nothing again");
+  for (const z of [6, 14, 15]) (on.groundTile || []).forEach((f) => f({ r: z, id: "winterhd", z, x: 1, y: 1 }));
+  ok(posts.includes("T|6|") && posts.includes("T|14|") && painted.join() === "15", `big far squares are answered empty, never painted (painted ${painted.join()})`);
+  move(9);
+  ok(!has(sends.at(-1), "winterhd"), "the close-ups leave the map once it is far out");
+}
+
+// Elevation lines on: some 300 pictures on a tipped map, and a hot iPhone 16 Pro at 45 frames a second, 55 with them hidden
+// (Real iPhone run 51287223886, 2026-12-23). Builds that can ("groundBig") get the same pictures four to a square.
+{
+  const run = async (can) => {
+    const on = {}, posts = [], drawn = []; let getter = null;
+    class OffscreenCanvas {
+      constructor(w, h) { this.width = w; this.height = h; }
+      getContext() { return { drawImage: (im, x, y) => { if (im.at) drawn.push(`${im.at}@${x},${y}`); } }; }
+      convertToBlob() { return Promise.resolve({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(this.width)) }); }
+    }
+    const ctx = { Date, setTimeout, clearTimeout, document: { querySelectorAll: () => [] }, window: null, Event: class {}, AbortController, ImageData: class {}, OffscreenCanvas, btoa,
+      localStorage: { setItem() {} }, JSON, Object, String, Map, Set, Math, Uint32Array, Uint8Array, DataView, Promise, isFinite };
+    ctx.window = ctx; ctx.addEventListener = () => {}; ctx.dispatchEvent = () => {};
+    ctx.Capacitor = { isNativePlatform: () => true };
+    ctx.tfNative = { addLayer: (k, f) => { getter = f; }, on: (n, f) => (on[n] = on[n] || []).push(f), post: (k, d) => posts.push(d), isOpen: () => true, send: () => {}, has: (k) => can && k === "groundBig" };
+    let fail = false;
+    const layer = (o) => ({ on: () => true, ver: () => "1", min: 11, max: 16, ...o, paint: (z, x, y) => { if (fail) throw new Error("no heights"); return Promise.resolve({ at: `${z}/${x}/${y}`, width: 256, height: 256, close() {} }); } });
+    ctx.tfGround = { contours: layer({ big: true }), avy: layer({ min: 8 }) };
+    vm.runInNewContext(readFileSync(new URL("../native-ground.js", import.meta.url), "utf8"), ctx);
+    const ls = JSON.parse(getter()).layers, ask = async (e) => { on.groundTile.forEach((f) => f(e)); await new Promise((r) => setTimeout(r, 20)); };
+    await ask({ r: 1, id: "contours", z: 12, x: 5, y: 7, s: can ? 512 : 256 });
+    fail = true; await ask({ r: 2, id: "contours", z: 12, x: 6, y: 7, s: can ? 512 : 256 });
+    return { c: ls.find((l) => l.id === "contours"), a: ls.find((l) => l.id === "avy"), drawn, posts };
+  };
+  const big = await run(true), old = await run(false);
+  ok(big.c.size === 512 && big.c.min === 10 && big.c.max === 15, `elevation lines go in squares of 512, one zoom out (${JSON.stringify(big.c)})`);
+  ok(big.drawn.join(" ") === "13/10/14@0,0 13/11/14@256,0 13/10/15@0,256 13/11/15@256,256", `the same four pictures, each in its place (${big.drawn.join(" ")})`);
+  ok(big.a.size === undefined && big.a.min === 8 && big.a.max === 16, "avalanche pictures stay as they are");
+  ok(old.c.size === undefined && old.c.min === 11 && old.c.max === 16 && old.drawn.join() === "12/5/7@0,0", "older app builds get the lines as before");
+  ok(big.posts.includes("T|2|!") && old.posts.includes("T|2|!"), "one that couldn't be painted is asked again");
+  const R = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8"), sw = R("ios-app/plugins/TrailMap/ios/Sources/TrailMap/NativeGround.swift"), ja = R("android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/NativeGround.java");
+  ok(/\.tileSize: it\.size/.test(sw) && /"s": big \? 512 : 256/.test(sw) && /set, it\.size\)/.test(ja) && /o\.put\("s", side\)/.test(ja), "iPhone and Android ask for a 512 square as one");
 }
 
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");

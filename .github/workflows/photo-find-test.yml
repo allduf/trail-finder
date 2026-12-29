@@ -18,6 +18,18 @@ on:
         description: "How many confirmed pictures to test"
         required: false
         default: "10"
+      size:
+        description: "compare mode: trails in each check (one or more sizes, like 5,8)"
+        required: false
+        default: "8"
+      mode:
+        description: "accuracy (the whole search) or compare (only the online check, on riders' pictures)"
+        required: false
+        default: "accuracy"
+      fn:
+        description: "Function to ask, to measure a test copy (empty: the live one)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -29,13 +41,14 @@ concurrency:
 
 jobs:
   test:
+    if: github.event.inputs.mode != 'compare'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Install the test browser
         run: |
           npm install --no-save --no-package-lock playwright@1.48.2
@@ -43,8 +56,29 @@ jobs:
       - name: Test photo find
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FN: ${{ github.event.inputs.fn }}
           CASES: ${{ github.event.inputs.cases || '10' }}
           GITHUB_TOKEN: ${{ github.token }}
           OWNER: allduf
-          LABEL: "${{ github.event.pull_request.number && format('PR {0}', github.event.pull_request.number) || '' }}"
+          LABEL: "${{ github.event.pull_request.number && format('PR {0}', github.event.pull_request.number) || (github.ref_name != 'main' && 'branch' || '') }}"
         run: node scripts/photo-find-test.mjs
+  # Only the online check, in two halves side by side (each runner has its own address and share of the daily checks).
+  compare:
+    if: github.event.inputs.mode == 'compare'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        part: ["1/2", "2/2"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the online check
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FN: ${{ github.event.inputs.fn }}
+          PART: ${{ matrix.part }}
+          SIZE: ${{ github.event.inputs.size }}
+        run: node scripts/photo-compare-test.mjs

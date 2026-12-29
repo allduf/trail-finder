@@ -59,6 +59,7 @@ import org.maplibre.android.maps.Style;
 import org.maplibre.android.maps.TerrainLoadMode;
 import org.maplibre.android.style.layers.CircleLayer;
 import org.maplibre.android.style.layers.FillLayer;
+import org.maplibre.android.style.expressions.Expression;
 import org.maplibre.android.style.layers.Layer;
 import org.maplibre.android.style.layers.LineLayer;
 import org.maplibre.android.style.layers.Property;
@@ -115,7 +116,7 @@ final class TrailMapScreen extends FrameLayout {
     private int picked = -1;
     private LatLng pickedAt = new LatLng(0, 0);
     private String pickedFeature;
-    private boolean left = false, tilted = false, located = false;
+    private boolean left = false, tilted = false, located = false, wantMe = false;
     // Fresh Winter photo lists unlike the kept ones drawn at start: Winter's style again (WinterTiles.onChanged).
     private final Runnable listsChanged = () -> { if (!left && map != null && "winter".equals(base)) setStyle("winter"); };
     // ---------- under the page (alex 2026-11-22: "i want to keep the same interface for both i never want the map to
@@ -150,7 +151,7 @@ final class TrailMapScreen extends FrameLayout {
         this.threeD = threeD;
         this.winter = threeD && winter;
         this.fr = fr;
-        this.esri = esri != null && esri.startsWith("https://") && esri.contains("{z}") ? esri : null;
+        this.esri = esri != null && esri.startsWith("https://") && esri.contains("{z}") ? EsriEven.own(esri) : null;
         this.start = new LatLng(lat, lon);
         this.startZoom = zoom;
         this.startBearing = bearing;
@@ -217,8 +218,8 @@ final class TrailMapScreen extends FrameLayout {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.END);
-        if (threeD) row.addView(pill("☰ Layers", (v) -> leave(false, true, null)), gap());
-        styleBtn = pill(styleTitle(), (v) -> nextStyle());
+        if (threeD) row.addView(withIcon(pill("Layers", (v) -> layersTapped()), "layers"), gap());
+        styleBtn = withIcon(pill(styleTitle(), (v) -> nextStyle()), "map");
         row.addView(styleBtn, gap());
         row.addView(pill("◎ Me", (v) -> locate()));
         LinearLayout.LayoutParams rowAt = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -320,6 +321,7 @@ final class TrailMapScreen extends FrameLayout {
     }
     // A dialog of the page's is open (or there's no room for a map): the screen steps aside until it's answered.
     void stepAside(boolean on) {
+        if (on) layersAsked = false;
         if (under) return;   // the page's dialog is over this map already
         if (aside == on) return;
         aside = on;
@@ -345,7 +347,11 @@ final class TrailMapScreen extends FrameLayout {
     private void ready(MapLibreMap m) {
         if (left || destroyed) return;
         map = m;
-        mapView.addOnDidFinishRenderingFrameListener((fully, frameEncodingTime, frameRenderingTime) -> { if (!testNoDraw) framesDrawn++; });
+        mapView.addOnDidFinishRenderingFrameListener((fully, frameEncodingTime, frameRenderingTime) -> {
+            if (testNoDraw) return;
+            framesDrawn++;
+            if (openTiming || switchWaiting) timedFrame(fully);
+        });
         // The photos' last news, by tile (as TrailMapPlugin.swift, alex's iPhone on LTE 2026-12-01: a white Winter map that
         // said it had drawn): while the open waits for its first drawing, a map fully drawn with photos failed and none
         // come loads its style again after 2 s, twice at most, and the page keeps its own flat map meanwhile.
@@ -359,7 +365,18 @@ final class TrailMapScreen extends FrameLayout {
         };
         activity.getApplicationContext().registerComponentCallbacks(memory);
         mapView.addOnTileActionListener((op, x, y, z, wrap, oz, sourceId) -> {
+            timing.tile(op);
+            if (PHOTO_SOURCES.contains(sourceId) || "names".equals(sourceId) || "far".equals(sourceId)) {
+                String t = sourceId + "/" + z + "/" + x + "/" + y;
+                MAIN.post(() -> count(t, op));
+            }
+            // The saved map's own squares (NativeOffline), close enough to be the area's: ground too, with no signal (flatIn).
+            else if (sourceId.startsWith("tf-off-ofm-") && z >= 8 && op == TileOperation.EndParse) { String t = "saved/" + z + "/" + x + "/" + y; MAIN.post(() -> count(t, op)); }
+            Integer part = op == TileOperation.EndParse ? GROUND_PARTS.get(sourceId) : null;
+            if (part != null) MAIN.post(() -> { if (!"names".equals(sourceId) || !("winter".equals(base) || "sat".equals(base))) ground += part; });
             if (!PHOTO_SOURCES.contains(sourceId)) return;
+            // The close-up photos' big squares far away are answered see-through on the phone (WinterTiles.java): no photo came.
+            if (oz < 11 && (sourceId.startsWith("sharp") || "back".equals(sourceId))) return;
             final boolean came;
             if (op == TileOperation.Error) came = false;
             else if (op == TileOperation.LoadFromNetwork || op == TileOperation.LoadFromCache || op == TileOperation.EndParse) came = true;
@@ -394,17 +411,18 @@ final class TrailMapScreen extends FrameLayout {
         placeMapMarks();
         if (threeD) {
             map.setMaxPitchPreference(80);
-            // New ground fills in over a few frames instead of all in one (which can stall a frame while turning).
-            map.setTerrainLoadMode(TerrainLoadMode.BALANCED);
+            // New ground fills in over a few frames instead of all in one, with fewer pieces of ground far away: about half
+            // the graphics memory zoomed in close (alex's iPhone, 2026-12-21, as TrailMapPlugin.swift: same MapLibre code here).
+            map.setTerrainLoadMode(TerrainLoadMode.PERFORMANCE);
             map.setCenterClampedToGround(true);
             // Fewer, coarser squares far from the camera once tilted past 20°, as TrailMapPlugin.swift (the 3D freeze
             // zooming in, alex's iPhone build 348, 2026-12-14: same MapLibre code here).
             map.setTileLodPitchThreshold(Math.toRadians(20));
-            map.setTileLodMinRadius(3);
+            map.setTileLodMinRadius(8);   // 3 left the ground nearest you soft (alex, 2026-12): measured as TrailMapPlugin.swift
             map.setTileLodScale(1.5);
-            // No second, coarser set of squares held per map layer (prefetch): a shorter search, as TrailMapPlugin.swift
-            // (alex's iPhone closed again in Skiing 3D, build 369, 2026-12-16).
-            map.setPrefetchZoomDelta(0);
+            // Rough ground first (heights and photos 4 zoom levels out), so no square lies at sea level or blank while its own
+            // come, as TrailMapPlugin.swift (alex's iPhone, 2026-12-22: striped walls and blank ground at Blackcomb).
+            map.setPrefetchZoomDelta(4);
         } else {
             map.getUiSettings().setTiltGesturesEnabled(false);
         }
@@ -413,13 +431,17 @@ final class TrailMapScreen extends FrameLayout {
             boolean hand = fingerMoving;
             if (fingerMoving) { fingerMoving = false; fingerMovedAt = android.os.SystemClock.uptimeMillis(); }
             if (!left) { JSObject c = camera(); c.put("hand", hand); events.send("moved", c); }
+            if (hand && !left) for (NativeLayer f : features) f.rested(this);
         });
+        // By finger only: a ride being followed or a Flyover moves all the time, and the page lays its pins out once it stops.
+        map.addOnCameraMoveListener(() -> { if (!left && fingerMoving) for (NativeLayer f : features) f.moving(this); });
         // "fingers": a finger starts moving the map. The page stops following the rider right away (Ride mode, alex
         // 2026-12-05: "When I record I still want to be able to look on the map"), so its next fix doesn't pull the map
         // back from under the fingers.
         map.addOnCameraMoveStartedListener((reason) -> {
             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                 if (!fingerMoving && !left) events.send("fingers", new JSObject());
+                wantMe = false;   // moved by hand: a My location still waiting no longer pulls the map back
                 fingerMoving = true; fingerMovedAt = android.os.SystemClock.uptimeMillis();
             }
         });
@@ -431,21 +453,96 @@ final class TrailMapScreen extends FrameLayout {
 
     private void setStyle(String key) {
         if (map == null) return;
+        styleAsking = true;
         Style.Builder b = "vector".equals(key) ? new Style.Builder().fromUri("https://tiles.openfreemap.org/styles/liberty")
             : new Style.Builder().fromJson(threeD ? BaseStyles.threeD(key, esri, fr) : BaseStyles.flat(key, esri));
         map.setStyle(b, this::styleLoaded);
     }
 
-    private static final java.util.Set<String> PHOTO_SOURCES = new java.util.HashSet<>(Arrays.asList("esri", "wide", "winter", "sharp", "sat", "osm", "topo", "sumhi", "back"));
+    private static final java.util.Set<String> PHOTO_SOURCES = new java.util.HashSet<>(Arrays.asList("esri", "wide", "widejp", "winter", "sharp", "sharpjp", "sat", "osm", "topo", "sumhi", "back"));
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Map<String, Boolean> photos = new java.util.HashMap<>();
     private boolean noPhoto() { return photos.containsValue(false) && !photos.containsValue(true); }
+    // Enough ground in to show 3D (TrailMapPlugin.open): one far-out picture, which covers the view, or four of the closer
+    // ones. Only pictures with no see-through parts count; the drawn Map and Topo ("names") only when they are the style.
+    private static final Map<String, Integer> GROUND_PARTS = new java.util.HashMap<>();
+    static { GROUND_PARTS.put("far", 4); GROUND_PARTS.put("names", 4); for (String k : new String[] { "wide", "widejp", "esri", "sat", "osm", "topo" }) GROUND_PARTS.put(k, 1); }
+    private int ground = 0;
+    boolean groundIn() { return ground >= 4 && framesDrawn > 0 && styleOk(); }   // (not Satellite standing in for Winter)
+    // The one map seen from above (TrailMapPlugin.open) shows once pictures with no see-through parts cover the whole screen,
+    // and at least a share (flatIn) of all the pictures asked for has come or failed. In Winter the green summer photo ("esri",
+    // "far") doesn't cover: only the far-view winter photo does, or, where there is none (Japan), the summer photo once
+    // nearly every winter photo asked for has come (one see-through for "none here" counts, a failed one doesn't).
+    private final java.util.Set<String> asked = new java.util.HashSet<>(), came = new java.util.HashSet<>(), failed = new java.util.HashSet<>();   // "source/z/x/y"
+    private long askedAt = 0, cameAt = 0;   // when the first of them was asked for, and the last one came
+    private void count(String k, TileOperation op) {
+        if (onReady == null) return;   // shown already
+        if (op == TileOperation.RequestedFromCache || op == TileOperation.RequestedFromNetwork) { if (asked.isEmpty()) askedAt = android.os.SystemClock.elapsedRealtime(); asked.add(k); }
+        else if (op == TileOperation.EndParse) { came.add(k); failed.remove(k); cameAt = android.os.SystemClock.elapsedRealtime(); }
+        else if (op == TileOperation.Error) failed.add(k);
+        else if (op == TileOperation.Cancelled && !came.contains(k)) { asked.remove(k); failed.remove(k); }
+    }
+    private void countAgain() { ground = 0; asked.clear(); came.clear(); failed.clear(); }
+    private boolean covered(String... sources) {
+        float w = mapView.getWidth(), h = mapView.getHeight();
+        if (w <= 0 || h <= 0) return false;
+        for (int i = 0; i < 5; i++) for (int j = 0; j < 7; j++) {
+            if (!cameAt(false, w * (i + 0.05f) / 4.1f, h * (j + 0.05f) / 6.1f, sources)) return false;
+        }
+        return true;
+    }
+    // Has a picture of one of these sources come at this point of the screen, at any zoom?
+    private boolean cameAt(boolean photo, float px, float py, String... sources) {   // photo: a real one, not see-through for "none here"
+        LatLng c = map.getProjection().fromScreenLocation(new PointF(px, py));
+        double u = (c.getLongitude() + 180) / 360, s = Math.sin(Math.toRadians(c.getLatitude())), v = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
+        for (int z = 0; z <= 22; z++) {
+            double n = 1 << z;
+            int x = (int) Math.floor((u - Math.floor(u)) * n), y = (int) Math.floor(v * n);
+            for (String k : sources) if (came.contains(k + "/" + z + "/" + x + "/" + y) && (!photo || WinterTiles.shared.has(k, z, x, y))) return true;
+        }
+        return false;
+    }
+    boolean flatIn() {
+        if (map == null || framesDrawn <= 0 || !styleOk() || noPhoto() || (asked.isEmpty() && came.isEmpty())) return false;
+        // No signal: only what the phone has saved comes, and MapLibre keeps every other picture waiting for a signal, with no
+        // "failed" news. So "the whole screen" or "fully drawn" never came, and the page gave up after 15 s (the "Tough conditions"
+        // check, 2026-12-28: 40 saved pictures in, four tries, never shown). Shown once the saved ones are in: a photo or
+        // the saved map at the middle of the screen, and no new one for 0.4 s.
+        if (!NetworkKind.now(activity).optBoolean("online", true))
+            return !came.isEmpty() && android.os.SystemClock.elapsedRealtime() - cameAt >= 400 && cameAt(true, mapView.getWidth() / 2f, mapView.getHeight() / 2f,
+                "winter".equals(base) ? new String[] { "wide", "widejp", "winter", "saved" } : "sat".equals(base) ? new String[] { "back", "saved" } : new String[] { "names", base, "saved" });
+        int done = 0, snow = 0, snowIn = 0;
+        boolean wideToCome = false, pictures = false;
+        for (String k : asked) {
+            if (came.contains(k) || failed.contains(k)) done++;
+            else if (k.startsWith("wide")) wideToCome = true;
+            if (k.startsWith(base + "/")) pictures = true;
+            if (k.startsWith("winter/") || k.startsWith("sharp")) { snow++; if (came.contains(k)) snowIn++; }
+        }
+        // When the photos first cover the screen, for the "Native times" line: the next slow opening then says what it waited for.
+        boolean photo = "winter".equals(base) || "sat".equals(base);
+        if (photo && !timing.has("far") && covered("far", "sat".equals(base) ? "sat" : "esri")) timing.mark("far");
+        if ("winter".equals(base) && !timing.has("wide") && covered("wide", "widejp")) timing.mark("wide");
+        // Of the pictures asked for: nearly all, or from 0.6 s on half; for the photo styles then only the whole screen covered
+        // counts (alex's iPhone 2026-12-28 10:36 PM, Low Power Mode: first picture at 0.28 s, shown at 2.5 to 3.1 s).
+        double share = android.os.SystemClock.elapsedRealtime() - askedAt < 600 ? 0.9 : photo ? 0 : 0.5;
+        if (done < share * asked.size()) return false;
+        if ("sat".equals(base)) return covered("far", "sat");
+        // The drawn Map and Topo; or their pictures, when those are asked for (nothing much shows under them).
+        if (!"winter".equals(base)) return covered(pictures ? base : "names");
+        // The summer photo is needed too: past the border a far-view square with no photo comes see-through.
+        return covered("far", "esri") && (covered("wide", "widejp")
+            || (done >= 0.5 * asked.size() && !wideToCome && snowIn >= 0.95 * snow));   // no far-view winter photo here (yet): never green summer ground first
+    }
     private int photoRetries = 0;
     private boolean photoRetrying = false;
 
     private void showStyle() {
+        styleAsking = true;   // until a style loads (Winter's lists can come first): a sport switch then waits for it
         if (!"winter".equals(base) || WinterTiles.shared.ready()) { setStyle(base); return; }
+        winterWait = true;
         WinterTiles.shared.loadQuick(activity, (ok) -> {
+            winterWait = false;
             if (left || !"winter".equals(base)) return;
             if (ok) { setStyle("winter"); return; }
             // The lists couldn't come (no connection, no copy kept): back to Satellite.
@@ -458,12 +555,16 @@ final class TrailMapScreen extends FrameLayout {
     // A new style has no trails: they're added again on top of it.
     private void styleLoaded(Style style) {
         if (left) return;
+        // (Satellite standing in while Skiing's Winter lists come is not the style asked for: not timed as it)
+        if (!winterWait) { styleAsking = false; timing.mark("style"); }
         photos.clear();   // the photos' news from here on are this style's
+        countAgain();
         dashLayers.clear();
         style.addSource(new GeoJsonSource("tf-lines", lines));
         style.addSource(new GeoJsonSource("tf-dots", dots));
         // The ground is draped over the heights (a little taller than life, like the web 3D map).
         if (threeD && style.getSource("dem") != null) style.setTerrain(new Terrain("dem", 1.15f));
+        if (threeD) NativeAirCable.addSky(style);
         // Filled areas (native-map.js: polygons with fc, fa), see-through as on the flat map, under every trail line.
         put(style, new FillLayer("tf-fill", "tf-lines").withFilter(all(has("fa"), gt(get("fa"), literal(0)))).withProperties(
             PropertyFactory.fillColor(toColor(get("fc"))),
@@ -497,6 +598,7 @@ final class TrailMapScreen extends FrameLayout {
         addDashLayers(style);
         for (NativeLayer f : features) { try { f.added(style, this); } catch (Exception ignored) {} }
         showMe(style);
+        followWanted();
     }
     // 3D opens flat where the flat map was, then tilts in (as the web 3D map does), once it shows (TrailMapPlugin.open).
     void tiltIn() {
@@ -519,6 +621,57 @@ final class TrailMapScreen extends FrameLayout {
     Runnable onReady;
     // Frames this map has drawn (as the iPhone's): none a while after opening, the page goes back to its own flat map.
     int framesDrawn = 0;
+    // Where the time goes before the map is drawn, at open and after a sport switch (NativeTiming.java).
+    final NativeTiming.Clock timing = new NativeTiming.Clock();
+    // openTiming: the open's frame and full still to come; switchWaiting: a sport switch's (with switchStyle: its new
+    // style still loading when it started). appliedRound: the newest trails sent are on the map (setTrails).
+    // styleAsking: a style asked for and not loaded yet (Winter's lists can come first).
+    private int switchRound = 0, appliedRound = 0;
+    private boolean openTiming = true, switchWaiting = false, switchStyle = false, styleAsking = false;
+    private boolean winterWait = false;   // Skiing's Winter lists still coming (Satellite stands in)
+    private int switchId = 0;
+    private boolean styleOk() { Style st = map == null ? null : map.getStyle(); return st != null && st.isFullyLoaded() && !styleAsking && !winterWait; }
+    // The open has answered: its times were read (open()), nothing more to time until a sport switch.
+    void openAnswered() { if (openTiming) { openTiming = false; timing.stop(); } }
+    // A frame: the open's first frame and its first with everything in (fully rendered, on its loaded style), or a sport
+    // switch's, once its trails are on the map (and its new style, when one was loading).
+    private void timedFrame(boolean fully) {
+        if (openTiming) {
+            timing.mark("frame");
+            if (fully && styleOk()) { timing.mark("full"); openTiming = false; }
+            return;
+        }
+        if (!switchWaiting || !timing.has("trails") || (switchStyle && !timing.has("style"))) return;
+        timing.mark("frame");
+        if (!fully || !styleOk()) return;
+        timing.mark("full");
+        switchWaiting = false;
+        timing.stop();
+        JSObject r = timing.snapshot();
+        r.put("n", switchId);
+        send("drawnTimes", r);
+    }
+    // A sport switch: the page sends "timing" once it has sent the new sport's style and first trails (native-map.js
+    // switchMark). "drawnTimes" comes with the first frame with all of them in, or after 10 s with what came by then (late).
+    private void timeSwitch(int id) {
+        switchId = id;
+        final int round = ++switchRound;
+        openTiming = false;
+        timing.start("switch");
+        switchWaiting = true;
+        switchStyle = !styleOk();
+        if (appliedRound == trailRound) timing.mark("trails");   // nothing still being worked out: the trails sent are in
+        if (map != null) map.triggerRepaint();   // a frame, even when nothing changed
+        MAIN.postDelayed(() -> {
+            if (left || destroyed || !switchWaiting || switchRound != round) return;
+            switchWaiting = false;
+            timing.stop();
+            JSObject r = timing.snapshot();
+            r.put("late", true);
+            r.put("n", switchId);
+            send("drawnTimes", r);
+        }, 10000);
+    }
     // Stands in for a map that draws nothing (black over the map, no frame counted), as alex's iPhone did 2026-11-27 in
     // Low Power Mode: the "Low power 3D" test (.github/workflows/low-power.yml) turns it on from the computer with
     // "adb shell settings put global tf_test_nodraw 1" (no app can write that setting). Debuggable (test) builds only.
@@ -572,6 +725,29 @@ final class TrailMapScreen extends FrameLayout {
             }
             style.addLayerBelow(l, "tf-dots");
         }
+        if (focusFade) applyFocus(style);
+    }
+    // A trail's card open on the page: the lines it marks (fz: 1) at 0.6 of their opacity, their fills and names too, as
+    // the flat map fades its trail panes (NativeFocus.java). Off: as sent.
+    private boolean focusFade = false;
+    private Expression faded(Expression base) {
+        return focusFade ? product(base, Expression.switchCase(eq(get("fz"), literal(1)), literal(0.6f), literal(1f))) : base;
+    }
+    private void applyFocus(Style style) {
+        if (style == null || !style.isFullyLoaded()) return;
+        Layer f = style.getLayer("tf-fill");
+        if (f != null) f.setProperties(PropertyFactory.fillOpacity(faded(get("fa"))));
+        Layer n = style.getLayer("tf-names");
+        if (n != null) n.setProperties(PropertyFactory.textOpacity(faded(get("o"))));
+        List<String> ids = new ArrayList<>();
+        ids.add("tf-line");
+        ids.addAll(dashLayers);
+        for (String id : ids) { Layer l = style.getLayer(id); if (l != null) l.setProperties(PropertyFactory.lineOpacity(faded(get("o")))); }
+        for (String id : dashLayers) {
+            if (!id.startsWith("tf-dash:")) continue;
+            Layer b = style.getLayer("tf-band:" + id.substring(8));
+            if (b != null) b.setProperties(PropertyFactory.lineOpacity(faded(product(get("o"), literal(0.55f)))));
+        }
     }
 
     // ---------- the trails ----------
@@ -581,13 +757,14 @@ final class TrailMapScreen extends FrameLayout {
     private final NativeTrailDiff.Store store = new NativeTrailDiff.Store();
     private int trailRound = 0;
     void setTrails(NativeTrailDiff.Sent t) {
-        if (!t.diff) { store.forget(); trailRound++; setData(t.lines, t.dots, t.dashes); return; }
+        if (!t.diff) { store.forget(); appliedRound = ++trailRound; setData(t.lines, t.dots, t.dashes); return; }
         int round = ++trailRound;
-        store.apply(t, (lines, dots) -> activity.runOnUiThread(() -> { if (round == trailRound && !left) setData(lines, dots, t.dashes); }));
+        store.apply(t, (lines, dots) -> activity.runOnUiThread(() -> { if (round == trailRound && !left) { appliedRound = round; setData(lines, dots, t.dashes); } }));
     }
     private void setData(String lines, String dots, String dashes) {
         this.lines = lines == null || lines.isEmpty() ? EMPTY : lines;
         this.dots = dots == null || dots.isEmpty() ? EMPTY : dots;
+        if (switchWaiting) timing.mark("trails");
         dashKeys = new ArrayList<>();
         if (dashes != null) for (String d : dashes.split("\\|")) if (!d.isEmpty()) dashKeys.add(d);
         Style style = map == null ? null : map.getStyle();
@@ -601,9 +778,12 @@ final class TrailMapScreen extends FrameLayout {
     // ---------- the native 3D features (NativeLayers.java) ----------
     void setLayer(String key, String data) {
         if ("base".equals(key)) { setBase(data); return; }
+        if ("focus".equals(key)) { boolean on = "1".equals(data); if (on != focusFade) { focusFade = on; applyFocus(map == null ? null : map.getStyle()); } return; }   // NativeFocus.java
+        if ("timing".equals(key)) { if (data.startsWith("switch")) { int n = 0; try { n = Integer.parseInt(data.substring(Math.min(7, data.length()))); } catch (NumberFormatException ignored) {} timeSwitch(n); } return; }   // NativeTiming.java ("switch:n")
         // The page's drawn Map and Topo came (map-style.js loaded after the screen opened): shown at once if on.
         // ("" : it came with a new open() while this screen showed.)
         if ("drawn".equals(key)) { if ((data.isEmpty() || BaseStyles.setDrawn(data)) && ("osm".equals(base) || "topo".equals(base))) setStyle(base); return; }
+        if ("layers".equals(key)) { layersAsked = false; return; }   // the page opens its Layers over this screen (layersTapped)
         if ("under".equals(key)) { applyUnder(data); return; }
         for (NativeLayer f : features) {
             if (!f.key().equals(key)) continue;
@@ -613,7 +793,8 @@ final class TrailMapScreen extends FrameLayout {
     }
     static List<String> featureKeys() {
         List<String> out = new ArrayList<>();
-        for (NativeLayer f : NativeLayers.make()) out.add(f.key());
+        // (the air cable only when its own library loaded: otherwise the page keeps sending the lifts' raised blocks)
+        for (NativeLayer f : NativeLayers.make()) if (!(f instanceof NativeAirCable) || NativeAirCable.ready()) out.add(f.key());
         return out;
     }
     // The lowest trail layer: a feature drawn under the trails adds its layers below this one. The filled areas
@@ -782,8 +963,8 @@ final class TrailMapScreen extends FrameLayout {
 
     // ---------- buttons ----------
     private String styleTitle() {
-        for (String[] s : styles()) if (s[0].equals(base)) return "▦ " + tr(s[1]);
-        return "▦ " + tr("Map");
+        for (String[] s : styles()) if (s[0].equals(base)) return tr(s[1]);
+        return tr("Map");
     }
     private List<String[]> styles() {
         List<String[]> out = new ArrayList<>();
@@ -836,9 +1017,20 @@ final class TrailMapScreen extends FrameLayout {
         if (map == null) return;
         Style style = map.getStyle();
         if (!located && style != null && style.isFullyLoaded()) showMe(style);
+        wantMe = !located;
         if (!located) return;
         LocationComponent lc = map.getLocationComponent();
         lc.setCameraMode(lc.getCameraMode() == CameraMode.NONE ? CameraMode.TRACKING : CameraMode.NONE);
+    }
+    // My location tapped before the location was allowed, or before the map was ready: follows you once it can, unless the
+    // map was moved since (wantMe).
+    private void followWanted() {
+        if (!wantMe || map == null) return;
+        Style style = map.getStyle();
+        if (!located && style != null && style.isFullyLoaded()) showMe(style);
+        if (!located) return;
+        wantMe = false;
+        map.getLocationComponent().setCameraMode(CameraMode.TRACKING);
     }
     // A tool follows you: "heading" turns the map with you, "follow" keeps you in the middle, anything else stops.
     void followUser(String how) {
@@ -852,7 +1044,24 @@ final class TrailMapScreen extends FrameLayout {
         } catch (Exception ignored) {}
     }
     void stopFollowingMe() {
+        wantMe = false;
         if (located && map != null) { try { map.getLocationComponent().setCameraMode(CameraMode.NONE); } catch (Exception ignored) {} }
+    }
+
+    // Layers (as on the iPhone, TrailMapPlugin.swift layersTapped): the page opens its own Layers over this screen, which
+    // steps aside until Layers closes (NativeTools.java "cover") and comes back as it was. Before this (MTB bug hunt E5,
+    // 2026-12-18) Android's Layers left native 3D for the flat map and nothing reopened it. A page from before this (no
+    // answer within 1.5 s): the old way, back to the page with its Layers.
+    private boolean layersAsked = false;
+    private void layersTapped() {
+        if (left) return;
+        layersAsked = true;
+        send("layers", new JSObject());
+        MAIN.postDelayed(() -> {
+            if (!layersAsked || left || destroyed) return;
+            layersAsked = false;
+            leave(false, true, null);
+        }, 1500);
     }
 
     // ---------- leaving ----------
@@ -888,6 +1097,14 @@ final class TrailMapScreen extends FrameLayout {
     }
     boolean isLeft() { return left; }
 
+    // This map is at the place the page asks for already, and not following you.
+    private boolean isAt(org.json.JSONObject cam) throws org.json.JSONException {
+        CameraPosition now = map.getCameraPosition();
+        if (now.target == null || (located && map.getLocationComponent().getCameraMode() != CameraMode.NONE)) return false;
+        return Math.abs(now.target.getLatitude() - cam.getDouble("lat")) < 1e-5 && Math.abs(now.target.getLongitude() - cam.getDouble("lon")) < 1e-5
+            && Math.abs(now.zoom - cam.getDouble("zoom")) < 0.01 && Math.abs(now.bearing - cam.optDouble("bearing", now.bearing)) < 0.1;
+    }
+
     // The page's grid: { s: cell size (dp), c: columns, r: rows, m: "0101…" row by row (1: map), t, b: its rows of
     // buttons from the top and bottom (dp), cam: { lat, lon, zoom, bearing } where the page moved its map (a search, a card),
     // me: true (the page's My location: follow you), back: true (Back with nothing of the page's open) }.
@@ -920,15 +1137,22 @@ final class TrailMapScreen extends FrameLayout {
                 }
                 cam = null;
             }
-            if (cam != null && map != null && !left) {
+            // Sent again as this map opens (native-map.js sentWaiting) and there already: the tilt that has started goes on.
+            if (cam != null && map != null && !left && !isAt(cam)) {
                 stopFollowingMe();
                 CameraPosition now = map.getCameraPosition();
                 CameraPosition.Builder c = new CameraPosition.Builder(now)
                     .target(new LatLng(cam.getDouble("lat"), cam.getDouble("lon"))).zoom(cam.getDouble("zoom"));
                 if (cam.has("bearing")) c.bearing(cam.getDouble("bearing"));
-                map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600);
+                // Not shown yet (open() waits for ground), or not tilted in yet: straight there. Ground is counted again if
+                // that's another place, or much further out.
+                if (onReady != null && (cam.getDouble("zoom") < now.zoom - 1
+                    || !map.getProjection().getVisibleRegion().latLngBounds.contains(new LatLng(cam.getDouble("lat"), cam.getDouble("lon"))))) countAgain();
+                if (onReady != null || !tilted) map.moveCamera(CameraUpdateFactory.newCameraPosition(c.build()));
+                else map.animateCamera(CameraUpdateFactory.newCameraPosition(c.build()), 600);
             }
             if (o.optBoolean("me") && map != null && !left) locate();   // the page's My location: follow you   // the page's My location: follow you
+            if (o.optBoolean("meAllowed") && !left) followWanted();   // allowed just now, from that same tap: follow too
             if (o.optBoolean("back") && !left) { if (cardShown()) hideCard(); else leave(false, false, null); }   // Back
         } catch (Exception ignored) {}
     }
@@ -976,6 +1200,8 @@ final class TrailMapScreen extends FrameLayout {
     // still none 5 s later, the page shows its own flat map with a note ("notDrawn"). One check at a time. Also on
     // resume: Android 14 and later no longer tell an app on screen that memory is short.
     private boolean redrawing = false, redrawReloaded = false;
+    // One more frame, for a layer that draws itself (NativeAirCable: new lifts).
+    void repaint() { if (map != null && !destroyed) map.triggerRepaint(); }
     void redraw() {
         if (left || destroyed || map == null || redrawing) return;
         redrawing = true;
@@ -1021,7 +1247,7 @@ final class TrailMapScreen extends FrameLayout {
     // saw "← Back", "Details ›", "Unnamed trail" and the style names in English). The same words as the page's French.
     private static final java.util.Map<String, String> FR_WORDS = new java.util.HashMap<>();
     static {
-        String[][] w = { { "← Back", "← Retour" }, { "◎ Me", "◎ Moi" }, { "☰ Layers", "☰ Couches" }, { "Details ›", "Détails ›" },
+        String[][] w = { { "← Back", "← Retour" }, { "◎ Me", "◎ Moi" }, { "Layers", "Couches" }, { "Details ›", "Détails ›" },
             { "Unnamed trail", "Sentier sans nom" }, { "Map", "Carte" }, { "Topo", "Topo" }, { "Satellite", "Satellite" }, { "Sharp", "Nette" }, { "Winter", "Hiver" } };
         for (String[] x : w) FR_WORDS.put(x[0], x[1]);
     }
@@ -1044,6 +1270,50 @@ final class TrailMapScreen extends FrameLayout {
         b.setElevation(dp(3));
         b.setClickable(true);
         b.setOnClickListener(tap);
+        return b;
+    }
+    // The app's own line icons (line-icons.js "map", index.html's Layers button: 24 x 24, 2 px stroke, round ends), drawn
+    // in the button's text colour (phone test round 5, B3, 2026-12-18: the style button showed a square sign before
+    // its name and Layers a three-bar sign, while the page's own buttons have these drawings). The same lines as TrailMapPlugin.swift linePaths.
+    static final java.util.Map<String, float[][]> LINE_PATHS = new java.util.HashMap<>();
+    static {
+        LINE_PATHS.put("map", new float[][] { { 3, 6.5f, 9, 4, 15, 6.5f, 21, 4, 21, 17.5f, 15, 20, 9, 17.5f, 3, 20, 3, 6.5f }, { 9, 4, 9, 17.5f }, { 15, 6.5f, 15, 20 } });
+        LINE_PATHS.put("layers", new float[][] { { 12, 3, 2.5f, 8, 12, 13, 21.5f, 8, 12, 3 }, { 2.5f, 12, 12, 17, 21.5f, 12 }, { 2.5f, 16, 12, 21, 21.5f, 16 } });
+    }
+    static final class LineIcon extends android.graphics.drawable.Drawable {
+        private final float[][] lines;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        LineIcon(float[][] lines, int colour) {
+            this.lines = lines;
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            paint.setColor(colour);
+        }
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            float k = b.width() / 24f;
+            paint.setStrokeWidth(2 * k);
+            android.graphics.Path p = new android.graphics.Path();
+            for (float[] l : lines) {
+                if (l.length < 4) continue;
+                p.moveTo(b.left + l[0] * k, b.top + l[1] * k);
+                for (int i = 2; i + 1 < l.length; i += 2) p.lineTo(b.left + l[i] * k, b.top + l[i + 1] * k);
+            }
+            c.drawPath(p, paint);
+        }
+        @Override public void setAlpha(int a) { paint.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { paint.setColorFilter(f); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+    private TextView withIcon(TextView b, String name) {
+        float[][] lines = LINE_PATHS.get(name);
+        if (lines == null) return b;
+        LineIcon d = new LineIcon(lines, INK);
+        d.setBounds(0, 0, dp(16), dp(16));
+        b.setCompoundDrawablesRelative(d, null, null, null);
+        b.setCompoundDrawablePadding(dp(6));
+        b.setGravity(Gravity.CENTER_VERTICAL);
         return b;
     }
     private LinearLayout.LayoutParams gap() {

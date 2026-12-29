@@ -46,7 +46,9 @@ final class WinterTiles {
         // so squares can move there from the Pages sites with no new app build.
         "https://trailfinderapp.ca/data/sharp-r2.json"
     };
-    private static final String SHARP_REV = "?r=3";    // SHARP_REV in map3d.js (and WinterTiles.swift sharpRev)
+    static final String SHARP_REV = "?r=4";    // SHARP_REV in map3d.js (and WinterTiles.swift sharpRev)
+    static final String JAPAN_SHARP = "sj" + SHARP_REV.replaceAll("\\D", "");   // "sj4": Japan's, asked for again after each rebuild (sources, below)
+    static boolean inJapan(double lon) { return lon > 100; }
     private static final String SUMMER_REV = "?r=1";   // SUMMER_REV in map3d.js
 
     static final WinterTiles shared = new WinterTiles();
@@ -60,6 +62,7 @@ final class WinterTiles {
     private Set<Integer> summer;                                     // late-summer squares (null until known)
     private boolean loaded = false, stale = false, installed = false, summerAsked = false;
     private final List<Consumer<Boolean>> waiting = new ArrayList<>();
+    private boolean starting = false;   // the load under way is loadFirst's
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final OkHttpClient http = new OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build();
@@ -163,22 +166,40 @@ final class WinterTiles {
     // far out only, last winter's far-view photos of Canada, the 10 m Winter photos, the sharpened ones.
     static JSONObject sources(String esri, String credit) {
         JSONArray canada = BaseStyles.a(-141.1, 41.6, -52, 70);
+        // "minzoom" 0 for the sharpened photos, though the first ones are at zoom 11: in tilted 3D MapLibre takes bigger squares
+        // far away, but never bigger than a source's minzoom, so all the ground to the horizon was asked for in zoom 11 squares.
+        // Tipped to 80° at Blackcomb a real iPhone held 9,306 pictures and drew 18 frames a second (2026-12-22, run 51164789930;
+        // alex the same day: "Did not crash but it is really slow"). The big squares are answered on the phone as see-through;
+        // the layer's own minzoom keeps it off where the flat map never had it.
+        // "far": the same Esri photos far out (zoom 9 at most: a few pictures for a whole view) under everything, so ground whose
+        // own squares aren't in yet shows blurred, never white (alex's Niseko recordings, 2026-12-23: "Map load slowly", big white
+        // holes 8-10 s after a jump). Japan only here: in Canada "wide" already does this.
+        // "sharpjp": Japan's sharpened photos, at a made-up address with their revision in it. MapLibre files a photo without its
+        // ?r=, so photos seen before a rebuild stayed up to 30 days (alex 2026-12-22, Niseko: a summer patch in the winter photos).
+        // "widejp": last winter's far-view photos of Japan, as "wide" is Canada's (a source has one box): after a search from
+        // Whistler Niseko was green summer photos for 3 s, and one square stayed green (alex's recording, 2026-12-28).
         return BaseStyles.o(
+            "far", BaseStyles.o("type", "raster", "tileSize", 256, "maxzoom", 9, "bounds", BaseStyles.a(122.8, 24, 146.5, 45.8), "tiles", BaseStyles.a(esri)),
             "esri", BaseStyles.o("type", "raster", "tileSize", 256, "maxzoom", 12, "attribution", credit, "tiles", BaseStyles.a(esri)),
             "wide", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 3, "maxzoom", 10, "bounds", canada, "tiles", at("wide"), "attribution", CREDIT),
+            "widejp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 3, "maxzoom", 10, "bounds", BaseStyles.a(122.8, 24, 146.5, 45.8), "tiles", at("wide"), "attribution", CREDIT),
             "winter", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 6, "maxzoom", 14, "bounds", BaseStyles.a(-141, 24, 146.5, 70), "tiles", at("w")),
-            "sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 11, "maxzoom", 15, "bounds", BaseStyles.a(-141.1, 24, 146.5, 70), "tiles", at("s"))   // Canada and Japan's ski mountains (R2, 2026-12-12), the same box as "winter": a tile in no list gets the tiny "not found" (NONE)
+            "sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 0, "maxzoom", 15, "bounds", canada, "tiles", at("s")),
+            "sharpjp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 0, "maxzoom", 15, "bounds", BaseStyles.a(122.8, 24, 146.5, 45.8), "tiles", at(JAPAN_SHARP))   // Canada and Japan's ski mountains (R2, 2026-12-12), the same box as "winter": a tile in no list gets the tiny "not found" (NONE)
         );
     }
     static JSONArray layers() {
-        JSONArray out = BaseStyles.a(BaseStyles.o("id", "background", "type", "background", "paint", BaseStyles.o("background-color", "#e8ebee")));
-        for (String id : new String[] { "esri", "wide", "winter", "sharp" }) out.put(BaseStyles.o("id", id, "type", "raster", "source", id));
+        JSONArray out = BaseStyles.a(BaseStyles.o("id", "background", "type", "background", "paint", BaseStyles.o("background-color", "#e8ebee")),
+            BaseStyles.o("id", "far", "type", "raster", "source", "far", "minzoom", 8.5, "paint", BaseStyles.o("raster-fade-duration", 0)));
+        for (String id : new String[] { "esri", "wide", "widejp", "winter" }) out.put(BaseStyles.o("id", id, "type", "raster", "source", id));
+        for (String id : new String[] { "sharp", "sharpjp" }) out.put(BaseStyles.o("id", id, "type", "raster", "source", id, "minzoom", 9.5));
         return out;
     }
     private static JSONArray at(String kind) { return BaseStyles.a("https://" + HOST + "/" + kind + "/{z}/{x}/{y}"); }
 
-    private String get(String url) {
-        try (Response r = http.newCall(new Request.Builder().url(url).build()).execute()) {
+    private String get(String url) { return get(url, http); }
+    private String get(String url, OkHttpClient by) {
+        try (Response r = by.newCall(new Request.Builder().url(url).build()).execute()) {
             if (r.code() != 200 || r.body() == null) return null;
             return r.body().string();
         } catch (Exception e) { return null; }
@@ -213,11 +234,19 @@ final class WinterTiles {
     // done(true) once the lists are in (on the main thread); done(false) when they couldn't come (offline, no copy).
     void load(Context ctx, Consumer<Boolean> done) {
         install(ctx);
+        load(ctx, false, done);
+    }
+    // atStart: loadFirst's own load. It gives up after 6 s and counts only with all five lists in; whoever joined it
+    // meanwhile (a map opening) then gets a load of its own, on the connection of that moment. As WinterTiles.swift load.
+    private void load(Context ctx, boolean atStart, Consumer<Boolean> done) {
         synchronized (lock) {
             if (loaded && !stale) { main.post(() -> done.accept(true)); return; }
-            waiting.add(done);
-            if (waiting.size() > 1) return;
+            boolean first = waiting.isEmpty();
+            if (first) starting = atStart;
+            waiting.add(!first && starting ? (ok) -> { if (ok) done.accept(true); else load(ctx, done); } : done);
+            if (!first) return;
         }
+        OkHttpClient by = atStart ? http.newBuilder().callTimeout(6, TimeUnit.SECONDS).build() : http;
         pool.execute(() -> {
             List<List<int[]>> got = new ArrayList<>();
             boolean[] kept = { false };
@@ -226,7 +255,7 @@ final class WinterTiles {
             for (int i = 0; i < LISTS.length; i++) {
                 final int n = i;
                 new Thread(() -> {
-                    String t = get(LISTS[n]);
+                    String t = get(LISTS[n], by);
                     List<int[]> list = t == null ? null : pairs(t);
                     File f = kept(n);
                     if (list != null && f != null) {   // whole or not at all (useKept may read it at the same time)
@@ -246,7 +275,7 @@ final class WinterTiles {
             try { all.await(60, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
             List<Consumer<Boolean>> calls;
             boolean ok;
-            synchronized (got) { ok = got.get(0) != null || got.get(1) != null; }
+            synchronized (got) { ok = atStart ? !got.contains(null) : got.get(0) != null || got.get(1) != null; }
             synchronized (lock) {
                 if (ok) {
                     boolean old, wasKept = loaded && stale;
@@ -257,6 +286,7 @@ final class WinterTiles {
                 }
                 calls = new ArrayList<>(waiting);
                 waiting.clear();
+                starting = false;
             }
             final boolean res = ok;
             main.post(() -> { for (Consumer<Boolean> f : calls) f.accept(res); });
@@ -316,6 +346,16 @@ final class WinterTiles {
         }
         load(ctx, done);
     }
+    // As the app starts, on a phone with no kept copy (new, or never in Skiing): the lists are on their way before the page
+    // asks for the map, not after. The map's own loadQuick then joins this load. Offline, or failed: asked again when the
+    // map opens. As WinterTiles.swift loadFirst.
+    void loadFirst(Context ctx) {
+        synchronized (lock) {
+            if (dir == null) { dir = new File(ctx.getFilesDir(), "trail-map"); dir.mkdirs(); }
+        }
+        for (int i = 0; i < 2; i++) { File f = kept(i); if (f != null && f.exists()) return; }
+        load(ctx, true, (ok) -> {});
+    }
     // true once lists are in memory, from the kept copy if none were yet.
     // A first load still under way (nothing kept before it): false, so the caller waits for it (its files are being
     // written). Files are read outside the lock (the tile rewriter takes it for every download).
@@ -353,10 +393,16 @@ final class WinterTiles {
         return real(p.get(0), z, x, y);
     }
 
+    // Is there a photo in this square, for a source of the map's? (Where there is none the phone answers a see-through one.)
+    boolean has(String source, int z, int x, int y) {
+        String kind = "winter".equals(source) ? "w" : source.startsWith("wide") ? "wide" : "back".equals(source) ? "back" : null;
+        return kind == null || real(kind, z, x, y) != null;
+    }
     private String real(String kind, int z, int x, int y) {
         int bx = z >= 11 ? x >> (z - 11) : 0, by = z >= 11 ? y >> (z - 11) : 0, sq = bx * 4096 + by;
-        switch (kind) {
-            case "wide": {   // wideSite in map3d.js
+        switch (kind.startsWith("sj") ? "s" : kind) {
+            case "wide": {   // wideSite in map3d.js (Japan's on the R2 photo site)
+                if (inJapan((x + 0.5) / (1 << z) * 360 - 180)) return "https://photos.trailfinderapp.ca/trail-finder-wide/" + z + "/" + x + "/" + y + ".webp";
                 int k = z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3;
                 return "https://trailfinder-wide-" + k + ".pages.dev/trail-finder-wide/" + z + "/" + x + "/" + y + ".webp";
             }

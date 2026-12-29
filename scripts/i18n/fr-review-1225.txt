@@ -1,0 +1,51 @@
+# Feature review 2026-12-25: shared features (radar, clouds, smoke, photos, At this spot, Directions, What's new).
+Couldn't reach all of the photo archive: older photos may be missing here. ||| Impossible de joindre toute l'archive de photos : des photos plus anciennes peuvent manquer ici.
+Some hours couldn't be read, try again soon. ||| Certaines heures n'ont pas pu être lues, réessayez bientôt.
+Chart ||| Graphique
+Strip ||| Bande
+clear ||| dégagé
+under the clouds ||| sous les nuages
+in the clouds ||| dans les nuages
+above the clouds ||| au-dessus des nuages
+has fees, closures and updates. ||| indique les frais, les fermetures et les mises à jour.
+and more ||| et plus
+maintained to standard ||| entretenu selon la norme de la province
+user maintained ||| entretenu par les usagers
+Road (4 wheel drive, 2 wheel drive, or motor home) ||| Par la route
+Boat-in (Motor or Canoe/Kayak) ||| Par bateau (à moteur, canot ou kayak)
+Trail (Multi-use, Snowmobile, XC Ski, ATV, horse, mtn bike, hiking) ||| Sentier (motoneige, ski de fond, VTT, cheval, vélo de montagne, randonnée)
+Fly-in ||| Par avion
+Motorhome ||| Autocaravane
+2 Wheel Drive ||| 2 roues motrices
+4 Wheel Drive ||| 4 roues motrices
+Motorized ||| Motorisé
+Multi-Use ||| Usages multiples
+Non-Motorized ||| Non motorisé
+Trail Bike Riding - Motorized ||| Moto de sentier
+Horseback Riding ||| Équitation
+Kayaking ||| Kayak
+Angling ||| Pêche à la ligne
+Picnicking ||| Pique-nique
+Four Wheel Driving ||| Conduite hors route
+Viewing ||| Observation du paysage
+Nature Study ||| Étude de la nature
+Beach Activities ||| Activités de plage
+Canoeing ||| Canot
+Snowmobiling ||| Motoneige
+Swimming & Bathing ||| Baignade
+Wildlife Viewing ||| Observation de la faune
+Mountain Biking ||| Vélo de montagne
+Gathering & Collecting ||| Cueillette
+Snowshoeing ||| Raquette
+Icefishing ||| Pêche sur glace
+Water Skiing ||| Ski nautique
+Other (see Note attached to File) ||| Autre
+Ski Touring ||| Ski de randonnée
+Climbing ||| Escalade
+Rafting ||| Rafting
+Mountaineering ||| Alpinisme
+Orienteering ||| Course d'orientation
+Windsurfing ||| Planche à voile
+Radar and clouds keep the time you picked when they refresh, and the radar's forecast line now matches the map right away. ||| Le radar et les nuages gardent l'heure choisie quand ils se mettent à jour, et la ligne de prévision du radar suit la carte tout de suite.
+Search takes GPS points written with N and W or in degrees and minutes. ||| La recherche accepte les points GPS écrits avec N et O (ou W), ou en degrés et minutes.
+Adventure moto: in Directions, cancelling a new stop keeps your route, and Swap works while your location is still being found. ||| Moto d'aventure : dans Itinéraire, annuler un nouvel arrêt garde votre itinéraire, et Inverser fonctionne pendant la recherche de votre position.

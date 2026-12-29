@@ -11,8 +11,8 @@
     var hr = function (x) { return x.replace(/(\d+) ([ap]m)/gi, function (q, n, a) { return (+n % 12 + (a.toLowerCase() === "pm" ? 12 : 0)) + " h"; }); };
     var span = function (w) { return w === "all day" ? "toute la journée" : w === "part of the day" ? "une partie de la journée" : "de " + hr(w).replace(" to ", " à "); };
     var c8 = function (x) { return x.replace(/W/g, "O"); };
-    var who = function (w) { return /Japan/.test(w) ? (/^[Tt]he /.test(w) ? "le Japan Avalanche Network" : "Japan Avalanche Network") : w; };
-    var whose = function (w) { return /Japan/.test(w) ? "du Japan Avalanche Network" : w === "today's" ? "du jour" : w === "the forecast's" ? "de la prévision" : "d'Avalanche Canada"; };
+    var who = function (w) { return w === "Parks Canada" ? "Parcs Canada" : /Japan/.test(w) ? (/^[Tt]he /.test(w) ? "le Japan Avalanche Network" : "Japan Avalanche Network") : w; };
+    var whose = function (w) { return /Japan/.test(w) ? "du Japan Avalanche Network" : w === "today's" ? "du jour" : w === "the forecast's" ? "de la prévision" : avOf(w); };
     var WD = { Mon: "lun.", Tue: "mar.", Wed: "mer.", Thu: "jeu.", Fri: "ven.", Sat: "sam.", Sun: "dim." };
     var day = function (d) { return WD[d] || tt(d); };
     var de = function (x) { return x === "Start" ? "du départ" : x === "End" ? "de l'arrivée" : x.replace(/^Point/, "du point"); };
@@ -33,7 +33,7 @@
   R.push([/^(\S+ (?:cm|in)) (new|that day|in 3 days|in the 3 days before|more in the next day)$/, function (m, n, w) { return n + " " + { "new": "de neige fraîche", "that day": "ce jour-là", "in 3 days": "en 3 jours", "in the 3 days before": "dans les 3 jours avant", "more in the next day": "de plus dans la prochaine journée" }[w]; }]);
   R.push([/^last 24 h at the top, (\S+ (?:cm|in)) in 3 days$/, "dernières 24 h au sommet, $1 en 3 jours"]);
   R.push([/^Station (.+), (\d{1,3}(?:[, ]\d{3})*(?:\.\d+)? (?:m|ft)): (.+) \((.+) in 24 h\)$/, function (m, n, e, d, p) { return "Station " + n + ", " + S3.nb(e) + " : " + d + " (" + p + " en 24 h)"; }]);
-  R.push([/^(.+), 8 am to 4 pm\. Model forecasts \(Open-Meteo\) and (Avalanche Canada|the Japan Avalanche Network); the snow surface is a guess from the last 3 days' weather\. Tap a box for the details\.$/, function (m, d, w) {
+  R.push([/^(.+), 8 am to 4 pm\. Model forecasts \(Open-Meteo\) and (Avalanche Canada|Avalanche Québec|Parks Canada|Kananaskis|the Japan Avalanche Network); the snow surface is a guess from the last 3 days' weather\. Tap a box for the details\.$/, function (m, d, w) {
     return S3.day(d) + ", de 8 h à 16 h. Prévisions des modèles (Open-Meteo) et " + S3.who(w) + "; l'état de la surface de la neige est une supposition d'après la météo des 3 derniers jours. Touchez une case pour les détails."; }]);
   R.unshift([/^Rain on snow: about (\S+ (?:mm|in)) of rain at (.+)\. Wet slides get more likely, and a crust can form after\.?$/, function (m, r, h) { return "Pluie sur la neige : environ " + r + " de pluie à " + S3.nb(h) + ". Les coulées humides deviennent plus probables, et une croûte peut se former ensuite."; }]);
   R.push([/^(\d[\d,]*) ha: mapped as an area \(a bowl or zone\), not a line to follow$/, function (m, n) { return S3.nb(n) + " ha : cartographié comme une zone (une cuvette ou un secteur), pas une ligne à suivre"; }]);

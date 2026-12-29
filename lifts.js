@@ -81,20 +81,59 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     return d;
   }).catch(() => { data = null; return null; }));
   // Lifts drawn hanging in the air on the 3D maps, cable between its towers above the valley instead of on the ground
-  // (alex 2026-12-13: "Do it only for the peak to peak for now. I want to test it"): data/lift-air.json, by lift id.
-  // Today's look comes back in one step: take the lift out of that file (or, on one device, localStorage
-  // "tf:liftAir" = "0"). The flat map draws the same line as before; map3d.js lifts it (air3d: metres above sea per
+  // (alex 2026-12-13: "Do it only for the peak to peak for now. I want to test it"; 2026-12-19: every Whistler
+  // Blackcomb chair and gondola, scripts/build-lift-air.mjs): data/lift-air.json, by lift id. Peak 2 Peak only comes back
+  // in one step: copy data/lift-air-p2p-only.json over it (the phone test accepts that file too); none: take a lift
+  // out; on one device, localStorage "tf:liftAir" = "0". The flat map draws the same line as before; map3d.js lifts it (air3d: metres above sea per
   // point, airTowers), native-air-lifts.js sends it to native 3D.
   let air = null;
   const airOn = () => { try { return localStorage.getItem("tf:liftAir") !== "0"; } catch { return true; } };
-  const loadAir = () => (air = air || fetch("data/lift-air.json?v=1").then((r) => (r.ok ? r.json() : null)).then((d) => {
-    const out = {};
+  const airOfFile = (d, out = {}) => {
     for (const [id, a] of Object.entries((d && d.lifts) || {})) {
       if (!Array.isArray(a.p) || a.p.length < 2) continue;
-      out[id] = { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2]]), c: cabins(a.p, +a.cabin || 0) };
+      out[id] = { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: cabins(a.p, +a.cabin || 0), kd: a.kind === "chair" ? "chair" : id === "32774598" ? "big" : "cabin",
+        // the phones' real 3D cable (native-air-cable.js): its height over the ground they draw, and the chairs' spacing
+        hp: a.p.map((q) => (q[4] == null ? q[2] : q[4] + q[3])), ev: +a.cabin || 0 };
     }
     return out;
-  }).catch(() => { air = null; return {}; }));
+  };
+  const loadAir = () => (air = air || fetch("data/lift-air.json?v=2").then((r) => (r.ok ? r.json() : null)).then((d) => airOfFile(d)).catch(() => { air = null; return {}; }));
+  // Every other resort (alex 2026-12-24: "Do all", "Make sure it doesnt lag"): one small file per resort in
+  // data/lift-air/ (scripts/build-lift-air.mjs --all; only lifts with all their towers mapped, the rest stay flat),
+  // fetched only once that resort's lifts are on screen from AIR_Z in (the resorts in view, never a whole region), and
+  // drawn in the air only from AIR_Z in. data/lift-air/index.json: resort id -> its file, or for lifts of no resort
+  // (Japan's "jp") a list of [file, south, west, north, east], one per square, of which only those in view are fetched.
+  const AIR_Z = 11;
+  // On for everyone since a real iPhone 16 Pro timed it at Hakuba Happo One (2026-12-24, Real iPhone run 51593719402,
+  // with the thinner cable of PR 1494): 60 frames a second turning with and without, 57 against 59 in a full spin, about
+  // 30 MB more, 3D opening no slower (alex: "Make sure it doesnt lag"). Off on a device with localStorage
+  // "tf:liftAirAll" = "0" (the Real iPhone test sets it on and off); to take it off for everyone, return false here.
+  const airAll = () => { try { return localStorage.getItem("tf:liftAirAll") !== "0"; } catch { return true; } };
+  let airIdx = null;
+  const airGot = new Set(), airFail = new Map();   // files fetched (or on their way); files that failed -> when
+  const airIndex = () => (airIdx = airIdx || fetch(`data/lift-air/index.json`).then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.resorts) || {}).catch(() => { airIdx = null; return {}; }));
+  const airFar = new Set();   // lift ids from those files: in the air only from AIR_Z in
+  function airResorts(rs, view) {
+    airIndex().then((idx) => {
+      const files = new Set();
+      for (const r of rs) {
+        const f = idx[r];
+        if (typeof f === "string") files.add(f);
+        else if (Array.isArray(f)) for (const [name, s, w, n, e] of f) if (view.intersects([[s, w], [n, e]])) files.add(name);
+      }
+      // (a file that failed, with no signal or a Wi-Fi sign-in page, waits a minute: never fetched again on each redraw)
+      const want = [...files].filter((f) => !airGot.has(f) && !(Date.now() - (airFail.get(f) || 0) < 60e3));
+      if (!want.length) return;
+      let added = 0;
+      Promise.all(want.map((f) => {
+        airGot.add(f);
+        return fetch(`data/lift-air/${f}.json`).then((x) => (x.ok ? x.json() : null)).then((d) => {
+          const got = airOfFile(d);
+          for (const id of Object.keys(got)) if (!airLifts[id]) { airLifts[id] = got[id]; airFar.add(id); added++; }
+        }).catch(() => { airGot.delete(f); airFail.set(f, Date.now()); });
+      })).then(() => { if (added && shown() && map.getZoom() >= AIR_Z) draw(); });   // (only when lifts came: never a loop)
+    });
+  }
   // Cabins hanging on the cable every `every` m (none for 0), clear of the stations: [lng, lat, metres above sea of
   // the cable there, metres above the ground].
   function cabins(p, every) {
@@ -111,13 +150,18 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     return out;
   }
   let airLifts = {};
-  const airOf = (l) => (airOn() && airLifts[l.id]) || null;
+  // Those lifts are in the air only from AIR_Z in, and only the nearest to the middle of the view up to AIR_PTS cable
+  // points in all (Whistler Blackcomb's 26 lifts have about 4,100, where lifts on or off made no difference on a real
+  // iPhone, 2026-12-23): the website's 3D map and the phones never carry more than there. airNear: drawLifts sets it.
+  const AIR_PTS = 4200;
+  let airNear = new Set();
+  const airOf = (l) => (airOn() && (!airFar.has(String(l.id)) || airNear.has(String(l.id))) && airLifts[l.id]) || null;
   // Gondolas that are a way up to the backcountry, not ski resorts (data/access-lifts.json; alex 2026-11-03: the Sea
   // to Sky Gondola for Sky Pilot): their box says what they are, if skis may go up today, hours, tickets, the routes
   // and lines they reach, webcams, parking and the rules.
   let access = null;
   const triedLive = {};
-  const loadAccess = () => (access = access || fetch("data/access-lifts.json?v=4230").then((r) => r.json()).then((d) => d.lifts || {}).catch(() => { access = null; return {}; }));
+  const loadAccess = () => (access = access || (window.tfFrDesc || ((n, p) => p))("access-lifts", fetch("data/access-lifts.json?v=4230").then((r) => r.json())).then((d) => d.lifts || {}).catch(() => { access = null; return {}; }));
   // Notes on single lifts from other sources than OpenStreetMap (data/lift-notes.json, hand-edited; alex 2026-11-14:
   // Hakuba Norikura's Alps No.11 lift needs a signed waiver). Matched by the lift's OpenStreetMap way id.
   let notes = null;
@@ -157,6 +201,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const b = map.getBounds().pad(0.5);
     return Object.entries(resorts).filter(([, r]) => r.live && b.contains([r.lat, r.lon])).map(([id]) => id);
   };
+  const nearJp = () => { const J = window.tfJpResorts, b = map.getBounds(); return !!(J && J.liveFor) && Object.entries(resorts).some(([id, r]) => id.startsWith("jp:") && b.contains([r.lat, r.lon]) && J.liveFor(id)); };
   async function poll(force, only) {
     if (!only) {
       clearTimeout(timer);
@@ -204,15 +249,42 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   // (review of PR 1267: a 12-hour limit turned Stoneham's 8 am report grey at 8:30 pm). The function's time when the
   // page has none.
   const fresh = (v, id) => { const t = v && Date.parse(v.t); return !!t && dayIn(t, id) === dayIn(Date.now(), id); };
-  const lastRep = (w, t) => `<span>The resort last reported:</span> <span>${esc(w)}</span> <span>(${esc(fmtD(t))})</span>`;
+  const lastRep = (w, t, id) => `<span>The resort last reported:</span> <span>${esc(w)}</span> <span>(${esc(id ? fmtClock(t, id) : fmtD(t))})</span>`;   // id: today's report, by its time
   const fmtD = (t) => new Date(t).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric" });
   const fmtClock = (t, id) => new Date(t).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit", timeZone: zoneOf(id) });
   // "08:30", "8:30 AM", "3:30 p.m." to minutes after midnight, or NaN.
-  const hm = (s) => { const m = /^(\d\d?):(\d\d)\s*(?:([ap])\.?\s*m\.?)?$/i.exec(String(s || "").trim()); if (!m) return NaN; const h = +m[1] % (m[3] ? 12 : 24) + (m[3] && /p/i.test(m[3]) ? 12 : 0); return h * 60 + +m[2]; };
+  // "5pm" and "5 p.m." too: the Sea to Sky Gondola's page gives hours without minutes (review of the 2026-12-17 hunt).
+  const hm = (s) => { const m = /^(\d\d?)(?::(\d\d))?\s*(?:([ap])\.?\s*m\.?)?$/i.exec(String(s || "").trim()); if (!m || (m[2] == null && !m[3])) return NaN; const h = +m[1] % (m[3] ? 12 : 24) + (m[3] && /p/i.test(m[3]) ? 12 : 0); return h * 60 + +(m[2] || 0); };
+  const nowMin = (id) => hm(new Date().toLocaleTimeString("en-GB", { timeZone: zoneOf(id), hour: "2-digit", minute: "2-digit", hour12: false }));
+  // Evening (resort time) with a report over 6 hours old: what it said is this morning's, not now (Skiing bug hunt
+  // 2026-12-17, N2: Revelstoke's 3 lifts green "Open" at 9:53 pm from a 14-hour-old report).
+  // Resorts with night skiing keep this morning's report until 10:30 pm, after their night lifts stop (review of PR 1267:
+  // Stoneham's 8 am report grey at 8:30 pm while its night lifts ran).
+  const NIGHT = { bigwhite: 1, bluemtn: 1, bromont: 1, msa: 1, stoneham: 1, relais: 1, msl: 1, horseshoe: 1, vsc: 1, owlshead: 1, garceau: 1 };
+  // Before 7 am (resort time) no lift runs yet, so a report saying "running" is yesterday's or read in the night (live
+  // check 2026-12-18: Big White's lifts green "Open" at 2 am).
+  // The report's own time of day at the resort, in minutes. A report read before 5 am is from the night: what it says
+  // running may still be yesterday's (live check 2026-12-18: Big White's lifts green "Open" at 2 am).
+  const repMin = (t, id) => hm(new Date(t).toLocaleTimeString("en-GB", { timeZone: zoneOf(id), hour: "2-digit", minute: "2-digit", hour12: false }));
+  const nightRep = (v, id) => { const t = v && Date.parse(v.t); return !!t && repMin(t, id) < 5 * 60; };
+  const staleAt = (v, id) => { const t = v && Date.parse(v.t); return !!t && (nightRep(v, id) || (nowMin(id) >= (NIGHT[id] ? 22.5 : 17) * 60 && Date.now() - t > 6 * 36e5)); };
+  // Read before a lift's opening time and looked at before it too: the lift hasn't started yet, whatever the report says.
+  // A report read after the opening time (a lift started early) is taken as it is.
+  const beforeOpen = (x, id) => { const o = hm(x.o), t = Date.parse(x.t); return !isNaN(o) && !!t && nowMin(id) < o && repMin(t, id) < o; };
   function late(x, src, id) {
-    if (x.s !== "scheduled" || !SCHED[src] || isNaN(hm(x.o)) || isNaN(hm(x.c))) return x;
-    const now = hm(new Date().toLocaleTimeString("en-GB", { timeZone: zoneOf(id), hour: "2-digit", minute: "2-digit", hour12: false }));
-    return now >= hm(x.c) ? { ...x, s: "closed", day: 1 } : now >= hm(x.o) ? { ...x, s: "hold", late: 1 } : x;
+    const o = hm(x.o), c = hm(x.c), now = nowMin(id);
+    if (!isNaN(o) && !isNaN(c) && c > o) {
+      // Hours given, from any resort: past closing time, closed for today (Skiing bug hunt 2026-12-17, N2/N3: Big White's
+      // Alpine T-bar and the Sea to Sky Gondola stayed green "Open" at night; only Vail's and MtnPowder's were checked).
+      if (/^(open|hold|scheduled)$/.test(x.s) && now >= c) return { ...x, s: "closed", day: 1 };
+      // Before its opening time, a lift isn't running yet, whatever the report says (live check 2026-12-18, 2 am).
+      if (/^(open|hold)$/.test(x.s) && beforeOpen(x, id)) return { ...x, s: "scheduled", before: 1 };
+      if (x.s === "scheduled" && SCHED[src] && now >= o) return { ...x, s: "hold", late: 1 };
+      return x;
+    }
+    // No hours: a lift running in this morning's report, read in the evening, is shown grey with what it said and when.
+    if ((x.s === "open" || x.s === "hold") && staleAt(x, id)) return { ...x, s: "none", old: x.s, w: null, stale: 1, night: nightRep(x, id) ? 1 : 0 };
+    return x;
   }
   const norm = (s) => String(s || "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   // The resort's status for one lift: by the name the build matched (st), else by the same name.
@@ -224,7 +296,11 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     if (v.err) return { s: "none", err: 1 };
     // A report that isn't today's (resort time) is never shown as today's status: grey, with what it said and when.
     const old = (y) => (fresh(v, l.r) ? y : { ...y, s: "none", old: y.s, w: null });
-    const st = norm(l.st || l.n), x = v.lifts.find((y) => norm(y.n) === st);
+    // Vail's feed adds the zone to a few names ("Scampland Carpet - Whistler - CLC -Whistler Kids Only"): the part
+    // before " - " matches too, when the full name doesn't and only one lift has it (two zones' "Kids Carpet" stay unread)
+    // (Skiing bug hunt N17).
+    const st = norm(l.st || l.n), lead = st ? v.lifts.filter((y) => norm(String(y.n).split(" - ")[0]) === st) : [];
+    const x = st ? v.lifts.find((y) => norm(y.n) === st) || (lead.length === 1 ? lead[0] : null) : null;
     if (x) return fresh(v, l.r) ? late({ ...x, t: v.t }, v.src, l.r) : old({ ...x, t: v.t });
     // A resort that only says how many lifts run (Ski Garceau: "0/2 Remontées mécaniques"): none running = this one is
     // closed, all running = open; some = we can't tell which (never guessed).
@@ -280,7 +356,10 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     if (!shown()) return "";
     const li = (c, t) => `<li><span class="sk-kic"><i class="lf-kline" style="background:${c}"></i></span>${t}</li>`;
     return li(C.open, "Lift open") + li(C.hold, "Lift on standby / on hold") + li(C.closed, "Lift closed") + li(C.none, "Lift, no live status")
-      + `<li class="lg-note" style="list-style:none">Lift status ${esc(liveErr ? liveErr.toLowerCase() : gotAt ? "updated " + ago(gotAt) : "loading")}, from each resort's own lift report</li>`;
+      // No resort near has a live report the app reads (Niseko, Canmore): "loading" stayed for good (phone test round 6).
+      // A Japanese resort in view has its status on its own card (jp-resorts.js).
+      + (!near().length ? `<li class="lg-note" style="list-style:none">${nearJp() ? "Today's lift status is on the resort's own card: tap the resort's name on the map." : "No live lift report for the resorts near here"}</li>`
+        : `<li class="lg-note" style="list-style:none">Lift status ${esc(liveErr ? liveErr.toLowerCase() : gotAt ? "updated " + ago(gotAt) : "loading")}, from each resort's own lift report</li>`);
   });
   const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
 
@@ -297,10 +376,11 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   window.tfLiftAir = () => airDrawn;
   function draw() {
     layer.clearLayers();
-    const airWas = airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c)) : "";
+    // (k too: lines drawn again have new taps, which the blocks on the phones must carry)
+    const airWas = airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c + x.k)) : "";
     airDrawn = [];
     try { drawLifts(); } finally {
-      if ((airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c)) : "") !== airWas) window.dispatchEvent(new Event("tf:liftair"));
+      if ((airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c + x.k)) : "") !== airWas) window.dispatchEvent(new Event("tf:liftair"));
     }
   }
   function drawLifts() {
@@ -310,30 +390,66 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     // Only the lifts around the view (about 1,000 lifts across Canada since 2026-11-10), none when zoomed out to a province.
     drawnBox = map.getBounds().pad(1);
     if (map.getZoom() < 8) return;
+    const near = map.getZoom() >= AIR_Z ? new Set() : null;   // resorts on screen close up: their air lifts are fetched
+    const view = map.getBounds();
+    airNear = near ? nearestAir(drawnBox) : new Set();
     for (const l of lifts) {
-      if (!drawnBox.contains(l.g[0])) continue;
+      // (the whole line, not its first point: a lift whose bottom is off screen still shows, and takes taps: the web 3D
+      // map lost Peak 2 Peak's cable after a card closed, close up over Fitzsimmons Creek, 2026-12-19)
+      if (!drawnBox.intersects(l.bb || (l.bb = L.latLngBounds(l.g)))) continue;
       if (small && /^(magic_carpet|rope_tow)$/.test(l.k)) continue;
+      if (near && l.r && view.intersects(l.bb)) near.add(l.r);
       const c = colorOf(l), sel = selected === l, st = statusOf(l);
       const sched = st.s === "scheduled", a = airOf(l), g = a ? a.g : l.g;
       layer.addLayer(L.polyline(g, { renderer, color: "#fff", weight: sel ? 10 : 7, opacity: 0.95, interactive: false, air3d: a && a.z }));
-      const ln = L.polyline(g, { renderer, color: sel ? "#ffe14d" : c, weight: sel ? 6 : 4, opacity: 1, dashArray: sched ? "8 6" : null, air3d: a && a.z, airTowers: a && a.t, airCabins: a && a.c });
+      const ln = L.polyline(g, { renderer, color: sel ? "#ffe14d" : c, weight: sel ? 6 : 4, opacity: 1, dashArray: sched ? "8 6" : null, air3d: a && a.z, airTowers: a && a.t, airCabins: a && a.c, airKind: a && a.kd });
       ln.bindTooltip(`${esc(l.n || KIND[l.k] || "Lift")}: ${esc(WORD[st.s])}${st.w > 0 && st.s === "open" ? `, ${st.w} min wait` : ""}`, { sticky: true });
       ln.on("click", (e) => { if (document.querySelector(".sk-planbar:not([hidden])")) return; L.DomEvent.stopPropagation(e); open(l); });   // planning a tour: a point there
       layer.addLayer(ln);
       if (a) airDrawn.push({ id: l.id, c: sel ? "#ffe14d" : c, a, k: L.stamp(ln), n: l.n || KIND[l.k] || "Lift" });   // k: its tap on native 3D (native-map.js hits)
       if (!small) for (const p of [g[0], g[g.length - 1]]) layer.addLayer(L.circleMarker(p, { renderer, radius: 3.5, color: "#fff", weight: 1.5, fillColor: c, fillOpacity: 1, interactive: false }));
     }
+    if (near && near.size && airOn() && airAll()) airResorts(near, view);
   }
   let drawnBox = null;
-  map.on("moveend", () => { if (shown() && drawnBox && !drawnBox.contains(map.getBounds())) draw(); });
+  // The lifts of data/lift-air/ to put in the air around box: nearest to the middle of the view first, up to AIR_PTS
+  // cable points with Whistler Blackcomb's own (data/lift-air.json) in the box counted first.
+  function nearestAir(box) {
+    const out = new Set();
+    if (!airFar.size) return out;
+    const mid = map.getCenter(), far = (g) => { let d = Infinity; for (const q of g) d = Math.min(d, Math.abs(q[0] - mid.lat) + Math.abs(q[1] - mid.lng)); return d; };
+    const cand = [];
+    let pts = 0;
+    for (const [id, a] of Object.entries(airLifts)) {
+      if (!box.intersects(a.bb || (a.bb = L.latLngBounds(a.g)))) continue;
+      if (airFar.has(id)) cand.push([far(a.g), id, a.g.length]); else pts += a.g.length;
+    }
+    cand.sort((x, y) => x[0] - y[0]);
+    for (const [, id, n] of cand) { if (pts + n > AIR_PTS) break; pts += n; out.add(id); }
+    return out;
+  }
+  map.on("moveend", () => {
+    if (!shown()) return;
+    if (drawnBox && !drawnBox.contains(map.getBounds())) return draw();
+    // a small move close up: the resorts that came into view get their lifts in the air (a redraw once they're in)
+    if (map.getZoom() >= AIR_Z && airOn() && airAll() && airIdx) {
+      const view = map.getBounds(), rs = new Set();
+      for (const l of lifts) if (l.r && l.bb && view.intersects(l.bb)) rs.add(l.r);
+      if (rs.size) airResorts(rs, view);
+      // (and the nearest ones put in the air again once the view has moved to another resort in the box: Fable review)
+      const now = nearestAir(drawnBox);
+      if (now.size !== airNear.size || [...now].some((id) => !airNear.has(id))) draw();
+    }
+  });
   let zBand = map.getZoom() >= 12;
   let zFar = map.getZoom() < 8;
-  map.on("zoomend", () => { const b = map.getZoom() >= 12, f = map.getZoom() < 8; if (b !== zBand || f !== zFar) { zBand = b; zFar = f; if (shown()) draw(); } });
+  let zAir = map.getZoom() >= AIR_Z;
+  map.on("zoomend", () => { const b = map.getZoom() >= 12, f = map.getZoom() < 8, a = map.getZoom() >= AIR_Z; if (b !== zBand || f !== zFar || a !== zAir) { zBand = b; zFar = f; zAir = a; if (shown()) draw(); } });
   const shown = () => on && isSki() && lifts.length > 0;
   async function sync() {
     placeBtn(); setBtn();
     // (the lifts never wait for it: once it's in, the lifts drawn in the air are drawn again)
-    if (on && isSki()) { if (!air) loadAir().then((a) => { airLifts = a || {}; if (Object.keys(airLifts).length && shown()) draw(); }); await load(); }
+    if (on && isSki()) { if (!air) loadAir().then((a) => { Object.assign(airLifts, a || {}); if (Object.keys(airLifts).length && shown()) draw(); }); await load(); }
     const want = shown();
     if (want && !map.hasLayer(layer)) layer.addTo(map);
     if (!want && map.hasLayer(layer)) map.removeLayer(layer);
@@ -356,10 +472,13 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     return Math.max(1, Math.round(l.len / v / 60));
   }
   function kindText(l) {
-    const seats = +l.seats > 0 ? (l.k === "gondola" || l.k === "cable_car" ? `${l.seats}-person cabins` : `${l.seats} seats`) : "";
+    const seats = +l.seats > 0 ? (l.k === "gondola" || l.k === "cable_car" ? `${l.seats}-person cabins` : `${l.seats} ${+l.seats === 1 ? "seat" : "seats"}`) : "";
     const fast = l.k === "chair_lift" && (l.fast || /express/i.test(l.n)) ? "high-speed" : "";
     return [KIND[l.k] || "Lift", [seats, fast, l.bubble ? "bubble" : "", l.heated ? "heated" : ""].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   }
+  // A Japanese resort's card can have a live list (jp-resorts.js) while this layer has none: the lift's box said Niseko
+  // publishes no lift status, one tap from the card that showed it (phone test round 6).
+  const jpCard = (l) => !!(window.tfJpResorts && window.tfJpResorts.liveFor && window.tfJpResorts.liveFor(l.r));
   function open(l) {
     selected = l;
     if ((resorts[l.r] || {}).access) { openAccess(l); return; }
@@ -367,18 +486,18 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const c = C[st.s] || C.none, waiting = st.s === "none" && st.wait && !liveErr;
     const wait = st.w != null && st.s === "open" ? (st.w > 0 ? `<span><strong>${st.w} min</strong>wait</span>` : `<span><strong>No wait</strong>walk on</span>`) : "";
     const hours = st.o || st.c ? `${st.o ? fmtT(st.o) : "?"} – ${st.c ? fmtT(st.c) : "?"}` : "";
-    const why = st.err ? "Couldn't read the resort's lift report just now." : st.old ? "No lift report from today yet." : st.late ? "Past its opening time and not running yet: the resort lists it as scheduled." : st.day ? "Closed for today: past its closing time." : st.some ? `${esc(r.name || "The resort")} says ${st.some[0]} of its ${st.some[1]} lifts run today but not which ones.` : st.byCount ? `${esc(r.name || "The resort")} says ${st.byCount[0]} of its ${st.byCount[1]} lifts run today.` : st.s !== "none" ? "" : !r.live || (v && v.missing) ? `${esc(r.name || "This resort")} doesn't publish a lift status the app can read yet.` : liveErr ? esc(liveErr) + "." : waiting ? "Getting the live status…" : st.empty ? `${esc(r.name || "The resort")} hasn't posted its lift status yet (it starts when the season opens).` : "This lift isn't in the resort's lift report.";
-    const today1 = fresh(v, l.r), head = st.old ? lastRep(WORD[st.old] || WORD.unknown, Date.parse(st.t)) : esc(WORD[st.s]);
-    const seasonNote = (season(l.r) ? `<p class="lf-sub" style="margin:8px 0 0">Closed for the season: the resort's last lift report was ${esc(new Date(v.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}.</p>` : "")
+    const why = st.err ? "Couldn't read the resort's lift report just now." : st.stale ? (st.night ? "Read during the night: it may still be yesterday's report." : "That was this morning's report; lifts may have closed since.") : st.before ? `The resort's report was read before its opening time, ${esc(st.o)}.` : st.old ? "No lift report from today yet." : st.late ? "Past its opening time and not running yet: the resort lists it as scheduled." : st.day ? "Closed for today: past its closing time." : st.some ? `${esc(r.name || "The resort")} says ${st.some[0]} of its ${st.some[1]} lifts run today but not which ones.` : st.byCount ? `${esc(r.name || "The resort")} says ${st.byCount[0]} of its ${st.byCount[1]} lifts run today.` : st.s !== "none" ? "" : !r.live && jpCard(l) ? "Today's lift status is on the resort's own card: tap the resort's name on the map." : !r.live || (v && v.missing) ? `${esc(r.name || "This resort")} doesn't publish a lift status the app can read yet.` : liveErr ? esc(liveErr) + "." : waiting ? "Getting the live status…" : st.empty ? `The app found no lifts in ${esc(r.name || "the resort")}'s lift report.` : "This lift isn't in the resort's lift report.";
+    const today1 = fresh(v, l.r), head = st.stale ? lastRep(WORD[st.old] || WORD.unknown, Date.parse(st.t), l.r) : st.old ? lastRep(WORD[st.old] || WORD.unknown, Date.parse(st.t)) : esc(WORD[st.s]);
+    const seasonNote = (season(l.r) ? `<p class="lf-sub" style="margin:8px 0 0">Every lift was closed in the resort's last lift report, ${esc(fmtD(Date.parse(v.t)))}, with no report since.</p>` : "")
       // Every lift closed in the resort's report (any age), no report yet, or no live status: never over a report of
       // lifts running (a resort can open early).
       + (st.err ? "" : !r.live || st.empty || (v && v.lifts && v.lifts.length && v.lifts.every((x) => x.s === "closed")) ? openingHtml(l.r) : "");
     const runs = (l.runs || []).map(([n, d]) => { const x = DIFF[d]; return `<li>${x ? `<i style="--d:${x[1]}" aria-label="${esc(d)}">${x[0]}</i>` : ""}${esc(n)}</li>`; }).join("");
     const rows = [
       ["Lift", kindText(l)],
-      hours && [season(l.r) ? "Usual hours" : st.old ? `Hours on ${fmtD(Date.parse(st.t))}` : "Hours today", hours],
+      hours && [season(l.r) ? "Usual hours" : st.old && !st.stale ? `Hours on ${fmtD(Date.parse(st.t))}` : "Hours today", hours],
       l.len && ["Length", fmtLen(l.len)],
-      l.hi != null && ["Vertical", `${fmtEle(Math.max(0, l.hi - l.lo))} (${fmtEle(l.lo)} → ${fmtEle(l.hi)})`],
+      l.hi != null && l.hi - l.lo >= 1 && ["Vertical", `${fmtEle(Math.max(0, l.hi - l.lo))} (${fmtEle(l.lo)} → ${fmtEle(l.hi)})`],   // no "0 m (229 m → 229 m)" from missing heights (N16)
       l.len && ["Ride", `about ${rideMin(l)} min`],
       +l.cap > 0 && ["Carries", `${(+l.cap).toLocaleString()} people an hour`],
     ].filter(Boolean);
@@ -386,7 +505,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       <h2>${esc(l.n || KIND[l.k] || "Lift")}</h2>
       <p class="lf-sub">${esc(r.name || "")}</p>
       <div class="lf-state" style="--c:${c}"><i></i><div><b>${head}</b>${why ? `<div class="lf-sub" style="margin:2px 0 0">${why}</div>` : ""}</div>${wait}</div>
-      ${noteHtml(l)}${seasonNote}${sumText(v) && !v.err ? `<p class="lf-sub" style="margin:8px 0 0"><b>${today1 ? "Today at" : `On ${esc(fmtD(Date.parse(v.t)))} at`} ${esc(r.name || "the resort")}:</b> <span>${esc(sumText(v))}</span></p>` : ""}
+      ${noteHtml(l)}${seasonNote}${sumText(v) && !v.err ? `<p class="lf-sub" style="margin:8px 0 0"><b>${today1 ? (staleAt(v, l.r) || (v.lifts || []).some((y) => beforeOpen({ ...y, t: v.t }, l.r)) ? `In the report of ${esc(fmtClock(Date.parse(v.t), l.r))} at` : "Today at") : `On ${esc(fmtD(Date.parse(v.t)))} at`} ${esc(r.name || "the resort")}:</b> <span>${esc(sumText(v))}</span></p>` : ""}
       <dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>
       ${window.tfUphill && window.tfUphill.closedSlot ? window.tfUphill.closedSlot(l.g[0][0], l.g[0][1]) : ""}
       ${runs ? `<h3>Runs from the top</h3><ul class="lf-runs">${runs}</ul>` : ""}
@@ -402,7 +521,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Vancouver" });
   const hoursToday = (a) => { const d = today(); return (a.hours || []).find((h) => h.from <= d && d <= h.to) || null; };
   const nextOpen = (a) => { const d = today(); return (a.hours || []).find((h) => h.from > d && !h.closed) || null; };
-  const fmtDay = (s) => new Date(s + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const fmtDay = (s) => fmtD(Date.parse(s + "T12:00:00"));   // the app's language, not the phone's (hunt 2026-12-17, N27)
   const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗</a>`;
   async function openAccess(l) {
     const all = await loadAccess(), a = all[l.r] || {};
@@ -410,9 +529,12 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const r = resorts[l.r] || {}, st = statusOf(l), v = live[l.r], sch = hoursToday(a), nx = nextOpen(a);
     const fromLive = st.s === "open" || st.s === "closed";
     const s = fromLive ? st.s : sch ? (sch.closed ? "closed" : "open") : "none";
-    const c = C[s] || C.none;
     const hrs = fromLive && st.o ? `${fmtT(st.o)} to ${st.c ? fmtT(st.c) : "?"}${st.down ? `, last ride down ${fmtT(st.down)}` : ""}` : sch ? sch.t : "";
-    const head = s === "open" ? "Open today" : s === "closed" ? "Closed today" : "Hours not known";
+    // Past the timetable's closing time (no live page today): closed for today (Skiing bug hunt 2026-12-17, N3).
+    const shut = !fromLive && s === "open" && sch && (() => { const m = /to\s+(\d\d?)(?::(\d\d))?\s*([ap])\.?m/i.exec(sch.t || ""); return m && nowMin(l.r) >= hm(`${m[1]}:${m[2] || "00"} ${m[3]}m`); })();
+    const dayOver = st.day || shut;
+    const c = C[dayOver ? "closed" : s] || C.none;
+    const head = dayOver ? "Closed for today: past closing time" : s === "open" ? "Open today" : s === "closed" ? "Closed today" : "Hours not known";
     // Skiing bug hunt 2026-12-10: the gondola's page from Dec 9 showed as "Open today" on Dec 10. Only today's page (the
     // fresh() check in statusOf) counts as live; an older one is named with its date, over the timetable.
     const oldOn = st.old && st.t ? fmtD(Date.parse(st.t)) : "";
@@ -421,6 +543,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       : [sch ? `From the gondola's timetable (checked ${fmtDay(a.checked)}).` : "", oldOn ? `The gondola's page was last updated ${oldOn}.` : "Couldn't read the gondola's page just now."].filter(Boolean);
     const closedNote = s === "closed" && nx ? `<p class="lf-sub" style="margin:8px 0 0">Opens again ${esc(fmtDay(nx.from))}: ${esc(nx.t)}.</p>` : "";
     const ski = st.ski && oldOn ? `<div class="lf-ski"><b>Skis up today?</b><span>The gondola's page said on ${esc(oldOn)}:</span> ${esc(st.ski)} ${linkA("https://www.seatoskygondola.com/daily-conditions/", "Daily Conditions")}</div>`
+      : st.ski && dayOver ? `<div class="lf-ski"><b>Skis up today?</b><span>The gondola's page said this morning:</span> ${esc(st.ski)} ${linkA("https://www.seatoskygondola.com/daily-conditions/", "Daily Conditions")}</div>`
       : st.ski
       ? `<div class="lf-ski ${st.skiOk ? "ok" : "no"}"><b>${st.skiOk ? "✓ Skis and boards can go up today" : "✕ No skis or boards up today"}</b>${esc(st.ski)}</div>`
       : `<div class="lf-ski"><b>Skis up today?</b>The gondola posts it every morning on ${linkA("https://www.seatoskygondola.com/daily-conditions/", "Daily Conditions")}. No skis or boards go up when the South Coast avalanche forecast is High or Extreme.</div>`;
@@ -442,7 +565,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       <span class="lf-tag">🚡 Backcountry access gondola · not a ski resort</span>
       <div class="lf-state" style="--c:${c}"><i></i><div><b>${esc(head)}</b><div class="lf-sub" style="margin:2px 0 0">${esc(hrs)}${hrs ? "<br>" : ""}${Array.isArray(why) ? why.map((x) => `<span>${esc(x)}</span>`).join(" ") : esc(why)}</div></div></div>
       ${noteHtml(l)}${closedNote}${ski}
-      ${todayRows.length ? `<h3>${oldOn ? `On the way up, from the gondola's page on ${esc(oldOn)}` : "Today on the way up"}</h3><dl class="lf-today" style="margin-top:0">${todayRows.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join("")}</dl>` : ""}
+      ${todayRows.length ? `<h3>${oldOn ? `On the way up, from the gondola's page on ${esc(oldOn)}` : dayOver ? "On the way up, from this morning's page" : "Today on the way up"}</h3><dl class="lf-today" style="margin-top:0">${todayRows.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join("")}</dl>` : ""}
       ${sec("Routes from the top", routes ? `<div class="lf-btns">${routes}</div>` : "")}
       ${sec("Lines in the bowls", lines ? `<div class="lf-btns">${lines}</div>` : "")}
       ${sec("Webcams and weather", (cams ? `<div class="lf-btns">${cams}</div>` : "") + ((a.weather || []).length ? `<ul class="lf-list">${a.weather.map((w) => `<li>${linkA(w.u, w.t)}</li>`).join("")}</ul>` : ""))}

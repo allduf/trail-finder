@@ -1,0 +1,8 @@
+# Hiking bug hunt (2026-12-25): notices' dates and the pieces of a hike's list line.
+BC Parks, posted Dec 10, 2026 ||| BC Parks, publié le 10 déc. 2026
+list read Dec 25, 2026 ||| liste lue le 25 déc. 2026
+updated December 21, 2026 ||| mis à jour le 21 décembre 2026
+Lists last read Dec 25, 2026. ||| Listes lues la dernière fois le 25 déc. 2026.
+Time: 4 km/h plus 1 h for every 500 m up; add breaks. ||| Durée : 4 km/h plus 1 h par 500 m de montée; ajoutez les pauses.
+down 1,084 m ||| descente 1 084 m
+Highest point 1,675 m. ||| Point le plus haut : 1 675 m.

@@ -645,6 +645,16 @@
    "date": "2026-12-12",
    "who": "Claude (weekly audit)",
    "note": "Labelled Tamihi (data/riding-areas.json): the Fraser Valley Mountain Biking Association's trail page calls the network Tamihi (Chilliwack River), https://www.fvmba.com/trails/tamihi-chilliwack-river/."
+  },
+  "network:van:Franks Plank": {
+   "date": "2026-12-26",
+   "who": "Claude (weekly audit)",
+   "note": "Hiking guides list it as the descent of the Fred's Trail loop and describe it as a former mountain bike trail whose jumps, skinnies and boardwalks are in disrepair; no club or official page lists it as a current bike trail. Left as a plain path. Checked 2026-12-26."
+  },
+  "network:kam:Pineview Valley Trail": {
+   "date": "2026-12-26",
+   "who": "Claude (weekly audit)",
+   "note": "A 370 m compacted path in the City of Kamloops' Pineview Valley neighbourhood park, below the Pineview bike network (Mountain Biking BC, Tourism Kamloops name its trails, not this one); hiking guides list the park trail as a walk. Left as a plain path. Checked 2026-12-26."
   }
  }
 }

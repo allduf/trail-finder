@@ -1,0 +1,81 @@
+# Full French check before launch (2026-12-18): texts still English on French screens (crawl of every sport at phone and
+# computer size, with the translator noting each text it had no French for), and the Skiing bug hunt's French slips.
+Close popup ||| Fermer
+Explore ||| Explorer
+Catch ||| Prise
+New catch ||| Nouvelle prise
+Valley ||| Vallée
+Gondola ||| Télécabine
+Chairlift ||| Télésiège
+T-bar ||| Téléski à archets
+J-bar ||| Téléski à perche en J
+Platter (Poma) ||| Téléski à perche (Poma)
+Lift ||| Remontée
+Vertical ||| Dénivelé
+Watch ||| Suivre
+Watching ||| Suivie
+not a ski resort ||| pas une station de ski
+Daily Conditions ||| conditions du jour
+Hide the view ||| Masquer la vue
+Zones, seasons, draws ||| Zones, saisons, tirages
+Hunting layers for this square ||| Couches de chasse pour ce carré
+Depth chart ||| Carte bathymétrique
+Crevasse reports ||| Signalements de crevasses
+Partly ridden ||| Roulé en partie
+Trail Finder riders ||| Cyclistes de Trail Finder
+Trail Finder riders in the last 2 years ||| Cyclistes de Trail Finder des 2 dernières années
+Share my past rides too ||| Partager aussi mes sorties passées
+Report list updated ||| Liste des signalements mise à jour
+Hunting: zones, seasons and draws ||| Chasse : zones, saisons et tirages
+Avalanche terrain ratings (ATES, official) ||| Classes de terrain avalancheux (ATES, officielles)
+ATES class ||| Classe ATES
+Parks Canada's ATES ratings ||| Classes ATES de Parcs Canada
+No stocked waters ||| Aucun plan d'eau ensemencé
+Gear: first aid, bear spray, lights, bike tools and spares ||| Matériel : trousse de premiers soins, chasse-ours, lumières, outils et pièces de vélo
+Other rides we may do: ||| Autres sorties possibles :
+Cars park at: ||| Stationnement des autos :
+At the end: ||| À la fin :
+Walks we plan: ||| Marches prévues :
+Hikes we plan: ||| Randos prévues :
+Likely prime ||| Probablement parfait
+No avalanche forecast here right now ||| Aucune prévision d'avalanche ici en ce moment
+Club lists ||| Listes des clubs
+Elevation bands (estimate): avalanche forecast areas ||| Bandes d'altitude (estimation) : régions de prévision d'avalanche
+Ridden by ||| Roulé par
+Back in through: ||| Retour par :
+Continue on ||| Continuer sur
+Trip photo ||| Photo de la sortie
+No outhouse ||| Pas de toilettes sèches
+Drive there ||| Y aller en auto
+Trail report ||| Rapport de sentier
+A wildfire ||| Un feu de forêt
+Avalanches show for 7 days, crevasses for 30. ||| Les avalanches restent affichées 7 jours, les crevasses 30.
+The pin is placed roughly. ||| L'épingle est placée approximativement.
+The pin is placed roughly (the town or lodge area). ||| L'épingle est placée approximativement (secteur de la ville ou du lodge).
+Next time tap Pocket instead of locking the phone. ||| La prochaine fois, touchez Poche au lieu de verrouiller le téléphone.
+Ask who holds the land before you hunt, camp or ride off the road here. ||| Demandez à qui appartient le terrain avant de chasser, camper ou rouler hors route ici.
+NL Hunting and Trapping Guide ||| Guide de chasse et de piégeage de T.-N.-L.
+Saved tab ||| Onglet Enregistrés
+Black-tailed deer ||| Cerf à queue noire
+Stone sheep ||| Mouflon de Stone
+Nothing new was mapped there in the last 6 months. ||| Rien de nouveau n'a été cartographié là depuis 6 mois.
+Open-Meteo snow depth ||| hauteur de neige d'Open-Meteo
+Environment Canada snow analysis and Open-Meteo snow depth ||| analyse de neige d'Environnement Canada et hauteur de neige d'Open-Meteo
+OpenStreetMap GPS traces ||| Traces GPS d'OpenStreetMap
+OpenStreetMap public GPS traces ||| Traces GPS publiques d'OpenStreetMap
+Most unofficial trails have no difficulty rating, so unrated ones are included with the levels you picked. ||| La plupart des sentiers non officiels n'ont pas de cote de difficulté : ceux sans cote sont donc inclus avec les niveaux choisis.
+No shuttle from your start ||| Aucune navette depuis votre départ
+Couldn't keep your earlier plan: this device's storage is full. ||| Impossible de garder votre plan précédent : le stockage de cet appareil est plein.
+Sent to Trail Finder ||| Envoyé à Trail Finder
+Page stuck ||| Page figée
+Slow map ||| Carte lente
+Hold the phone flat, top pointing where you look. ||| Tenez le téléphone à plat, le haut pointé vers où vous regardez.
+Steepness and aspect come from terrain tiles about 30 m apart, so short steeper rolls, cliffs and cornices don't show. ||| L'inclinaison et l'orientation viennent de tuiles de terrain espacées d'environ 30 m : les courtes bosses plus raides, les falaises et les corniches n'y paraissent pas.
+local time. An estimate: conditions can be different on the ground ||| heure locale. C'est une estimation : les conditions peuvent être différentes sur le terrain
+Whistler Blackcomb: backcountry access, tickets and routes ↗ ||| Whistler Blackcomb : accès à l'arrière-pays, billets et itinéraires ↗
+Whistler Blackcomb trail map 2025-26 (gates) ↗ ||| Carte des pistes de Whistler Blackcomb 2025-2026 (barrières) ↗
+fishing spot, OpenStreetMap ||| coin de pêche, OpenStreetMap
+All Salmon ||| Tous les saumons
+The usual timing for the BC interior and the Rockies; it moves with elevation and the weather. ||| Le moment habituel pour l'intérieur de la C.-B. et les Rocheuses; il varie selon l'altitude et la météo.
+Loading 3D ||| Chargement de la 3D
+French: about 100 more texts now read in Québec French in every sport (lift cards, a map point's weather, webcams, slackcountry lines, hunting and fishing cards), the data credits page is fully in French, and a colon always has its space before it. ||| Français : environ 100 textes de plus s'affichent maintenant en français québécois dans chaque sport (fiches des remontées, météo d'un point de la carte, webcams, lignes de slackcountry, fiches de chasse et de pêche), la page des sources des données est entièrement en français, et le deux-points a toujours son espace avant.

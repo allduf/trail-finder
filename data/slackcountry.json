@@ -876,7 +876,7 @@
    "box": [50.935,-118.13,50.97,-118.06],
    "forecast": "Avalanche Canada, South Columbia",
    "emergency": "Emergency outside the boundary: 911 (Revelstoke Search and Rescue). Resort dispatch and patrol: 250-814-5055.",
-   "rules": ["Past the rope it's the backcountry: no ski patrol, no avalanche control, and a rescue can take a long time. Many spots have no phone signal.", "Everyone needs a transceiver, a probe, a shovel and skins, and Avalanche Skills Training 1 (AST 1) or the same.", "Coming back through the resort: be back inside the boundary by 3:45 pm. After that the groomers, some on winch cables, are on the runs.", "Tell someone your route and when you'll be back, and never go alone.", "Stay off the cat skiing tenure south of the resort."],
+   "rules": ["Past the rope it's the backcountry: no ski patrol, no avalanche control, and a rescue can take a long time. Many spots have no phone signal.", "Everyone needs a transceiver, a probe, a shovel and skins, and Avalanche Skills Training 1 (AST 1) or the same.", "Coming back through the resort: be back inside the boundary by 3:45 pm. After that the groomers, some on winch cables, are on the runs.", "Tell someone your route and when you'll be back.", "Stay off the cat skiing tenure south of the resort."],
    "links": [
     {
      "t": "Revelstoke Mountain Resort: boundary and backcountry safety",
@@ -1885,7 +1885,7 @@
    "box": [50.89,-119.96,50.93,-119.9],
    "forecast": "Avalanche Canada, North Columbia / Thompson",
    "emergency": "Ski Patrol emergency: 250-578-5521 (they do NOT help outside the boundary; call 911). Grooming (winch cat locations): 250-319-5028.",
-   "rules": ["There are two gated exits for prepared backcountry guests: at the end of First Saddle and at Second Saddle.", "Outside the boundary there's no patrol and no avalanche control. Phone signal is poor or none.", "No uphill travel (skinning, hiking, snowshoeing) inside the ski area boundary.", "Coming back through the resort: be inside by 3:45 pm, because winch cats run on the slopes.", "AST 1 or the same is highly recommended. Don't go alone, and tell someone where you're going and when you'll be back."],
+   "rules": ["There are two gated exits for prepared backcountry guests: at the end of First Saddle and at Second Saddle.", "Outside the boundary there's no patrol and no avalanche control. Phone signal is poor or none.", "No uphill travel (skinning, hiking, snowshoeing) inside the ski area boundary.", "Coming back through the resort: be inside by 3:45 pm, because winch cats run on the slopes.", "AST 1 or the same is highly recommended. Tell someone where you're going and when you'll be back."],
    "links": [
     {
      "t": "Sun Peaks: backcountry safety and gates",

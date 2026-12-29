@@ -9,7 +9,9 @@ import UIKit.UIGestureRecognizerSubclass
 // to measure something else; the map stays still meanwhile. Lift a finger and the result stays a moment, then fades.
 // The web map does the same (finger-measure.js), so it works the same in every 3D and on every device.
 // Page -> here (key "fingers"): { "line": the page's words for "straight line" }. Nothing is drawn until two fingers
-// are held, nothing is sent back, and nothing changes the map's own data.
+// are held, and nothing changes the map's own data.
+// The height difference under it (alex 2026-12-25): while measuring, "fingersAt" { n, a, b } gives the page the two spots
+// (at most 5 times a second), and it answers under the same key with { n, rise }: the words to show, or "" for none.
 final class NativeFingers: NSObject, NativeLayer, UIGestureRecognizerDelegate {
     let key = "fingers"
     private weak var map: MLNMapView?
@@ -19,11 +21,18 @@ final class NativeFingers: NSObject, NativeLayer, UIGestureRecognizerDelegate {
     private let stroke = CAShapeLayer()
     private let label = UILabel()
     private var line = "straight line"
+    private weak var screen: TrailMapScreen?
+    private var far = "", rise = ""             // the label's two lines
+    private var fingers = (a: CGPoint.zero, b: CGPoint.zero)
+    private var asked = 0, wanted = 1           // the last question sent; answers from this one on are shown
+    private var askedAt: TimeInterval = 0, waitingAt: TimeInterval = 0   // last asked; waiting for an answer since
+    private var askLater: DispatchWorkItem?
     private var held: (zoom: Bool, rotate: Bool, pitch: Bool, scroll: Bool)?
     private var fade: DispatchWorkItem?
 
     func added(to style: MLNStyle, screen: TrailMapScreen) {
         let m = screen.mapLibreView
+        self.screen = screen
         if map === m && press != nil { return }   // a new base map: the same map view, already set up
         map = m
         overlay.frame = m.bounds
@@ -41,6 +50,7 @@ final class NativeFingers: NSObject, NativeLayer, UIGestureRecognizerDelegate {
         label.textColor = UIColor(red: 0.08, green: 0.13, blue: 0.10, alpha: 1)
         label.backgroundColor = UIColor.white.withAlphaComponent(0.96)
         label.textAlignment = .center
+        label.numberOfLines = 2
         label.layer.cornerRadius = 14
         label.clipsToBounds = true
         overlay.addSubview(label)
@@ -61,6 +71,12 @@ final class NativeFingers: NSObject, NativeLayer, UIGestureRecognizerDelegate {
     func setData(_ json: String, style: MLNStyle?) {
         guard let d = json.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
         if let w = o["line"] as? String, !w.isEmpty { line = w }
+        if let r = o["rise"] as? String, let n = o["n"] as? Int, n >= wanted, !overlay.isHidden, !label.isHidden {
+            wanted = n + 1   // held fingers tremble, so a newer question is often out: still a good answer, never an older one after it
+            rise = r
+            waitingAt = ProcessInfo.processInfo.systemUptime
+            layLabel()
+        }
     }
 
     // Held next to the map's own gestures: it only starts when the fingers stay still, and then the map holds still.
@@ -80,6 +96,7 @@ final class NativeFingers: NSObject, NativeLayer, UIGestureRecognizerDelegate {
             overlay.alpha = 1
             overlay.isHidden = false
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            rise = ""; askedAt = 0; wanted = asked + 1
             draw(g, in: m)
         case .changed:
             draw(g, in: m)
@@ -117,12 +134,38 @@ final class NativeFingers: NSObject, NativeLayer, UIGestureRecognizerDelegate {
             let q = m.convert(c, toPointTo: m)
             return hypot(q.x - p.x, q.y - p.y) <= 12
         }
-        guard onGround(a, ca), onGround(b, cb) else { label.isHidden = true; return }
+        guard onGround(a, ca), onGround(b, cb) else { label.isHidden = true; askLater?.cancel(); wanted = asked + 1; return }
         let metres = CLLocation(latitude: ca.latitude, longitude: ca.longitude).distance(from: CLLocation(latitude: cb.latitude, longitude: cb.longitude))
-        label.text = "  \(NativeFingers.format(metres)) \(line)  "
+        far = "\(NativeFingers.format(metres)) \(line)"
+        fingers = (a, b)
+        // The last height stays while the fingers slide, but not beside a new distance when no answer has come for 0.6 s.
+        if asked >= wanted && ProcessInfo.processInfo.systemUptime - waitingAt > 0.6 { rise = "" }
         label.isHidden = false
-        label.sizeToFit()
-        let w = label.bounds.width, h = max(28, label.bounds.height + 8)
+        layLabel()
+        ask(ca, cb)
+    }
+
+    // Asks the page for the height difference: right away, or 0.2 s after the last time.
+    private func ask(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) {
+        askLater?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.askedAt = ProcessInfo.processInfo.systemUptime
+            if self.asked < self.wanted { self.waitingAt = self.askedAt }
+            self.asked += 1
+            self.screen?.send("fingersAt", ["n": self.asked, "a": [a.latitude, a.longitude], "b": [b.latitude, b.longitude]])
+        }
+        askLater = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, 0.2 - (ProcessInfo.processInfo.systemUptime - askedAt)), execute: w)
+    }
+
+    private func layLabel() {
+        guard let m = map else { return }
+        let (a, b) = fingers
+        label.text = rise.isEmpty ? far : "\(far)\n\(rise)"
+        // (sizeToFit keeps the width it has once there are two lines: longer words would wrap)
+        label.bounds.size = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+        let w = label.bounds.width + 24, h = max(28, label.bounds.height + 8)
         let mid = CGPoint(x: (a.x + b.x) / 2, y: min(a.y, b.y) - 70)   // above the fingers, so they don't hide it
         let x = min(max(8, mid.x - w / 2), m.bounds.width - w - 8), y = min(max(8, mid.y), m.bounds.height - h - 8)
         label.frame = CGRect(x: x, y: y, width: w, height: h)

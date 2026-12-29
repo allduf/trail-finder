@@ -1,0 +1,1 @@
+Switching between English and French no longer brings back the sport row or a tip. ||| Passer de l'anglais au français, ou l'inverse, ne fait plus réapparaître la rangée des sports ni un conseil.

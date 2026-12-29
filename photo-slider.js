@@ -76,11 +76,13 @@
     // All six zooms asked at once (one after the other took six round trips before a photo showed, alex 2026-12-07:
     // "If it can be quicker than 2sec make it quicker").
     if (!deepCache.has(k)) deepCache.set(k, (async () => {
+      let lost = false;   // an ask that didn't come back: its answer isn't kept, or this photo stayed blurry
       const zs = [22, 21, 20, 19, 18, 17];
       const has = await Promise.all(zs.map((z) => {
         const t = tileAt(ll, z);
-        return fetch(`${TILEMAP}/${num}/${z}/${t.y}/${t.x}`).then((r) => r.json()).then((j) => j.data?.[0] === 1).catch(() => false);
+        return fetch(`${TILEMAP}/${num}/${z}/${t.y}/${t.x}`).then((r) => r.json()).then((j) => j.data?.[0] === 1).catch(() => { lost = true; return false; });
       }));
+      if (lost) deepCache.delete(k);
       const i = has.indexOf(true);
       return i < 0 ? 17 : zs[i];
     })());
@@ -131,7 +133,7 @@
   const walked = new Map();
   function changesAt(ll, z, step) {
     const k = Object.values(tileAt(ll, z)).join("/");
-    if (!walked.has(k)) walked.set(k, walk(ll, z, step).then((r) => { if (!r.length) walked.delete(k); return r; }));
+    if (!walked.has(k)) walked.set(k, walk(ll, z, step).then((r) => { if (!r.length || r.lost) walked.delete(k); return r; }));
     return walked.get(k);
   }
   // Each photo found also starts the look-up of its date right away. Returns [{ r: release, d: Promise of date }].
@@ -140,8 +142,11 @@
     let i = 0;
     while (i < list.length && out.length < 30) {
       const r = list[i];
+      const ask = async () => (await fetch(`${TILEMAP}/${r.num}/${t.z}/${t.y}/${t.x}`)).json();
       let j;
-      try { j = await (await fetch(`${TILEMAP}/${r.num}/${t.z}/${t.y}/${t.x}`)).json(); } catch { j = null; }
+      // Asked again once: one dropped answer cut the list short, and it was kept as the whole list (feature review
+      // 2026-12-25). Still nothing: the list says it isn't complete, and is asked again next time.
+      try { j = await ask().catch(ask); } catch { out.lost = true; break; }
       if (!j || !j.data || j.data[0] !== 1) break;   // no photo this far back
       const pick = releases[j.select?.[0] ?? r.num] || r;
       if (!out.some((o) => o.r === pick)) { out.push({ r: pick, d: photoDate(pick, ll, z) }); step(out.length, out); }
@@ -220,8 +225,8 @@
     fill(list, []);
     let n = keep(prevNew, shown[0]), o = keep(prevOld, shown[shown.length - 1]);
     $("psNew").value = n.num; $("psOld").value = o.num;
-    const note = () => { $("psNote").textContent = shown.length < 2 ? "Only one photo has been taken here so far. Try another spot." : `${shown.length} photos of this spot. Drag the ⇆ handle across the map.`; };
-    $("psNote").textContent = shown.length < 2 ? "Only one photo has been taken here so far. Try another spot." : "Drag the ⇆ handle across the map. Finding when each photo was taken…";
+    const note = () => { $("psNote").textContent = found.lost ? "Couldn't reach all of the photo archive: older photos may be missing here." : shown.length < 2 ? "Only one photo has been taken here so far. Try another spot." : `${shown.length} photos of this spot. Drag the ⇆ handle across the map.`; };
+    if (found.lost) { lookedAt = null; note(); } else $("psNote").textContent = shown.length < 2 ? "Only one photo has been taken here so far. Try another spot." : "Drag the ⇆ handle across the map. Finding when each photo was taken…";
     show();
     const dates = await Promise.all(found.map((f) => f.d));
     if (id !== look) return;

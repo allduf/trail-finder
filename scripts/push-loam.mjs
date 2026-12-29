@@ -19,9 +19,11 @@
 //    the last 3 weeks (data/fishing/stocked.json, nightly), each stocking once.
 // Phones in the iPhone app saved Apple's device token instead of a web push address (sub.apns): those go through
 // Apple's push service (APNs) with the APNS_KEY_ID / APNS_KEY_P8 / APPLE_TEAM_ID secrets, the same messages.
+// A phone with the app in French (watch.l "fr", notify.js) gets its alerts in French: every word is in push-words.mjs.
 import webpush from "web-push";
 import { readFileSync } from "node:fs";
 import { apnsKey, apnsSend, fcmKey, fcmSend, pushClose } from "./push-send.mjs";
+import { appFrench, pushWords } from "./push-words.mjs";
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://fohdmserpbkurcvcrbbb.supabase.co";
 const KEY = process.env.SUPABASE_SECRET_KEY;
@@ -78,6 +80,29 @@ function areaOf(c, zone) {
   areas.forEach((a) => { const k = km(c, a.c); if (k < d) { d = k; best = a.name; } });
   return best || (isCa(zone) ? `Other trails ${zoneName(zone).replace(/^Around/, "around")}` : `Other trails in ${zoneName(zone)}`);
 }
+// ---------- trails a loam alert never counts ----------
+// As the site does (index.html tfLiftOnly; closures.js mapped and whAlpine, which Where to ride today uses): no trail only
+// the lifts reach, none mapped as closed to everyone, under construction, or inside its closed season today, and not
+// Whistler's alpine network in its winter months (RMOW). The phone's "Likely prime loam" counted all of them (MTB bug
+// hunt pass 5, 2026-12-18, B3; rule 13).
+const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+function inMonths(cond, now) {
+  const m = String(cond).match(/\(?\s*([A-Za-z]{3})[a-z]*\s*(\d{1,2})?\s*-\s*([A-Za-z]{3})[a-z]*\s*(\d{1,2})?\s*\)?/);
+  if (!m || MON[m[1].toLowerCase()] == null || MON[m[3].toLowerCase()] == null) return null;
+  const v = (mo, d) => mo * 32 + d, t = v(now.getMonth(), now.getDate());
+  const a = v(MON[m[1].toLowerCase()], +(m[2] || 1)), b = v(MON[m[3].toLowerCase()], +(m[4] || 31));
+  return a <= b ? t >= a && t <= b : t >= a || t <= b;
+}
+const liftOnly = (tags) => !!(tags["tf:lift"] || tags.bicycle === "customers" || /\bbike park\b/i.test(tags.network || ""));
+const WH_ALPINE = /^(lord of the squirrels|happy hour|into the mystic|with a twist|on the rocks|pot of gold|less|don'?t look back|rush hour|last call)\b/i;
+function closedNow(tags, name, c, now = new Date()) {
+  for (const k of ["access:conditional", "bicycle:conditional", "foot:conditional", "mtb:conditional"]) if (tags[k] && /^\s*no\b/.test(tags[k]) && inMonths(tags[k], now) === true) return true;
+  if (tags.access === "no" && !/^(yes|designated|permissive)$/.test(tags.bicycle || "")) return true;
+  if (/^(yes|construction)$/.test(tags.construction || "") || tags.highway === "construction") return true;
+  const m = now.getMonth();
+  return (m >= 10 || m <= 4) && c[0] > 49.96 && c[0] < 50.25 && c[1] > -123.25 && c[1] < -122.8 && WH_ALPINE.test(name);
+}
+// ---------- end: trails a loam alert never counts ----------
 const zoneTrails = new Map();
 function trailsOf(zone) {
   if (zoneTrails.has(zone)) return zoneTrails.get(zone);
@@ -87,11 +112,12 @@ function trailsOf(zone) {
     if (!name || w.g.length < 4) return;
     let len = 0;
     for (let i = 2; i < w.g.length; i += 2) len += Math.abs(w.g[i] - w.g[i - 2]) + Math.abs(w.g[i + 1] - w.g[i - 1]);
-    const g = by.get(name);
-    if (!g) by.set(name, { name, len, w });
-    else if (len > g.len) { g.len = len; g.w = w; }
+    const g = by.get(name), lift = liftOnly(w.tags);
+    if (!g) by.set(name, { name, len, w, lift });
+    else { g.lift = g.lift || lift; if (len > g.len) { g.len = len; g.w = w; } }
   });
-  const out = [...by.values()].map((g) => { const m = Math.floor(g.w.g.length / 4) * 2, c = [g.w.g[m], g.w.g[m + 1]]; return { name: g.name, c, area: areaOf(c, zone) }; });
+  const out = [...by.values()].map((g) => { const m = Math.floor(g.w.g.length / 4) * 2, c = [g.w.g[m], g.w.g[m + 1]]; return { name: g.name, c, lift: g.lift, tags: g.w.tags }; })
+    .filter((t) => !t.lift && !closedNow(t.tags, t.name, t.c)).map((t) => ({ name: t.name, c: t.c, area: areaOf(t.c, zone) }));
   zoneTrails.set(zone, out);
   return out;
 }
@@ -209,16 +235,16 @@ const kmApart = (a, b) => Math.hypot((a[1] - b[1]) * 111.32 * Math.cos(a[0] * Ma
 
 // ---------- avalanche danger: today and tomorrow in each forecast area ----------
 const avyData = readJson("data/avalanche.json");
-const DANGER = ["No rating", "Low", "Moderate", "Considerable", "High", "Extreme"];
-const BAND = { alp: "alpine", tln: "treeline", btl: "below treeline" };
-// After a rating, as the bell says it (notify.js): "Considerable in the alpine", "in the alpine and treeline", "below treeline".
-const inBands = (ks) => (ks.length === 3 ? "in all bands" : ks.length === 1 && ks[0] === "btl" ? "below treeline" : `in the ${ks.map((k) => BAND[k]).join(" and ")}`);
+const BANDS = ["alp", "tln", "btl"];
 const avyToday = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
 const avyLive = (f) => f && f.days && !(f.validUntil && new Date(f.validUntil) < new Date());
-const avySoon = (f) => f.days.filter((x) => x.date >= avyToday).slice(0, 2);
-const avyDay = (x) => (x.date === avyToday ? "today" : x.label || x.date);
+const dayAt = (f) => (f.tz || /^jan-/.test(f.id || "") ? TT.today(f) : avyToday);   // today where the area is (audit 2026-12-25)
+const avySoon = (f) => { const d = dayAt(f); return f.days.filter((x) => x.date >= d).slice(0, 2); };
+const avyDay = (x, f) => (x.date === dayAt(f) ? "today" : x.label || x.date);
 const avyAll = (avyData && avyData.areas) || [];
 const avyJustEnded = (f) => !!(f && f.validUntil && Date.now() - Date.parse(f.validUntil) < 48 * 3600e3);   // ran out under 2 days ago
+// Japan only: a paused area's bulletin (Haines Pass, valid for months, its days long past) must not hold an old level.
+const avyWait = (f) => /^jan-/.test(f.id || "") && !avySoon(f).length;
 const avyAreas = avyAll.filter((a) => avyLive(a.forecast)).map((a) => {
   let s = 90, w = 180, n = -90, e = -180;
   (a.rings || []).forEach((r) => { for (let i = 0; i < r.length; i += 2) { s = Math.min(s, r[i]); n = Math.max(n, r[i]); w = Math.min(w, r[i + 1]); e = Math.max(e, r[i + 1]); } });
@@ -229,11 +255,10 @@ const avyAreas = avyAll.filter((a) => avyLive(a.forecast)).map((a) => {
 console.log(`Avalanche forecasts: ${avyAreas.length} live area(s), ${avyAreas.filter((x) => x.best && x.best.r >= 3).length} at Considerable or more today or tomorrow.`);
 
 // ---------- one notification per phone ----------
-const range = (vs) => { const lo = Math.min(...vs), hi = Math.max(...vs); return lo === hi ? `Loam ${lo}` : `Loam ${lo} to ${hi}`; };
-const list = (xs, n) => xs.slice(0, n).join(", ") + (xs.length > n ? ` and ${xs.length - n} more` : "");
+const fr = subs.some((s) => s.watch && s.watch.l === "fr") ? await appFrench() : null;
 let sent = 0, gone = 0;
 for (const s of subs) {
-  const w = s.watch || {}, was = s.sent || {}, now = {}, msgs = [];
+  const w = s.watch || {}, was = s.sent || {}, now = {}, msgs = [], W = pushWords(w.l, fr);
   // Prime loam: areas of the picked regions and To ride trails.
   if (w.loam) {
     const prime = new Map();   // area key -> { name, vs }
@@ -275,16 +300,16 @@ for (const s of subs) {
       if (!was[key]) freshRide.push({ ...t, v });
     });
     freshAreas.sort((x, y) => y.vs.length - x.vs.length || x.name.localeCompare(y.name));
-    const lines = freshRide.map((t) => `${t.n} (To ride, Loam ${t.v})`).concat(freshAreas.map((p) => `${p.name}: ${p.vs.length} trail${p.vs.length > 1 ? "s" : ""}, ${range(p.vs)}`));
+    const lines = freshRide.map((t) => W.loamRide(t.n, t.v)).concat(freshAreas.map((p) => W.loamArea(W.name(p.name), p.vs)));
     if (lines.length) {
-      const names = freshRide.map((t) => t.n).concat(freshAreas.map((p) => p.name));
-      msgs.push({ title: `Likely prime loam: ${list(names, 2)}`, body: lines.slice(0, 5).join("\n") + (lines.length > 5 ? `\nand ${lines.length - 5} more` : ""), keys: freshRide.map((t) => "r:" + t.k).concat([...prime.keys()].filter((k) => !was[k])) });
+      const names = freshRide.map((t) => t.n).concat(freshAreas.map((p) => W.name(p.name)));
+      msgs.push({ title: W.loamTitle(names), body: W.body(lines), keys: freshRide.map((t) => "r:" + t.k).concat([...prime.keys()].filter((k) => !was[k])) });
     }
     if (freshSoon.length) {
       freshSoon.sort((x, y) => x.d.localeCompare(y.d) || (y.ride ? 1 : 0) - (x.ride ? 1 : 0) || y.vs.length - x.vs.length);
-      const lines = freshSoon.map((p) => p.ride ? `${p.name} (To ride): ${p.day}, Loam ${p.vs[0]}` : `${p.name}: ${p.day}, ${p.vs.length} trail${p.vs.length > 1 ? "s" : ""}, ${range(p.vs)}`);
-      msgs.push({ title: `Prime loam ${freshSoon[0].day}: ${list(freshSoon.filter((p) => p.d === freshSoon[0].d).map((p) => p.name), 2)}`,
-        body: lines.slice(0, 5).join("\n") + (lines.length > 5 ? `\nand ${lines.length - 5} more` : ""), keys: freshSoon.map((p) => p.key) });
+      const lines = freshSoon.map((p) => p.ride ? W.soonRide(p.name, W.day(p.day), p.vs[0]) : W.soonArea(W.name(p.name), W.day(p.day), p.vs));
+      msgs.push({ title: W.soonTitle(W.day(freshSoon[0].day), freshSoon.filter((p) => p.d === freshSoon[0].d).map((p) => (p.ride ? p.name : W.name(p.name)))),
+        body: W.body(lines), keys: freshSoon.map((p) => p.key) });
     }
   }
   // New trails in the picked regions.
@@ -296,12 +321,12 @@ for (const s of subs) {
     if (fresh.length) {
       // Named trails first, then the unnamed ones counted per region.
       const unnamed = (xs) => {
-        const named = xs.filter((it) => it.name).map((it) => `${it.name} (${zoneName(it.z)})`), per = new Map();
+        const named = xs.filter((it) => it.name).map((it) => W.newNamed(it.name, W.name(zoneName(it.z)))), per = new Map();
         xs.filter((it) => !it.name).forEach((it) => per.set(it.z, (per.get(it.z) || 0) + 1));
-        return [list(named, 4), ...[...per].map(([z, n]) => `${n} unnamed in ${zoneName(z)}`)].filter(Boolean).join("; ");
+        return [W.list(named, 4), ...[...per].map(([z, n]) => W.newUnnamed(n, W.name(zoneName(z))))].filter(Boolean).join("; ");
       };
-      msgs.push({ title: fresh.length === 1 ? `New trail: ${fresh[0].name || "Unnamed trail"}` : `${fresh.length} new trails`,
-        body: fresh.length === 1 ? `Just mapped on OpenStreetMap in ${zoneName(fresh[0].z)}.` : unnamed(fresh),
+      msgs.push({ title: fresh.length === 1 ? W.newOne(fresh[0].name) : W.newMany(fresh.length),
+        body: fresh.length === 1 ? W.newWhere(W.name(zoneName(fresh[0].z))) : unnamed(fresh),
         keys: fresh.map((it) => "n:" + it.ids[0]) });
     }
     // Forget new trails that left the feed window, so the row doesn't grow forever.
@@ -316,8 +341,8 @@ for (const s of subs) {
       const key = "v:" + a.id;
       now[key] = best.r;
       // The bands with that rating, named, as the bell does (notify.js): each band is rated on its own.
-      const at = Object.keys(BAND).filter((k) => best.x[k] === best.r), where = at.length ? ` ${inBands(at)}` : "";
-      if (best.r > (was[key] || 0)) { const nm = a.forecast.title || a.name; names.push(nm); lines.push(`${nm}: ${DANGER[best.r]}${where} ${avyDay(best.x)}`); keys.push(key); }
+      const at = BANDS.filter((k) => best.x[k] === best.r);
+      if (best.r > (was[key] || 0)) { const nm = a.forecast.title || a.name; names.push(nm); lines.push(W.avyArea(nm, best.r, at, W.day(avyDay(best.x, a.forecast)))); keys.push(key); }
     }
     for (const t of (w.tours || []).filter((t) => t && t.k && Array.isArray(t.c))) {
       const a = TT.areaAt(avyAreas.map((x) => x.a), t.c[0], t.c[1]);
@@ -326,20 +351,23 @@ for (const s of subs) {
       // A band of the tour with no rating that day (Early season, No rating) can't lower its light: the rated bands'
       // light still rings, shown as their rating with the band that has none named, as the bell (notify.js).
       for (const x of avySoon(a.forecast)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), dg = TT.chartDanger ? TT.chartDanger(dg0, t.cls) : dg0, l = TT.light(dg.r, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg, dg0 }; }
+      // No day from today on yet (Japan, one bulletin a day): its state is kept until the morning's one comes.
+      if (avyWait(a.forecast) && was["t:" + t.k]) now["t:" + t.k] = was["t:" + t.k];
       if (!best || best.l < 1) continue;
       const key = "t:" + t.k, dg = best.dg, gaps = dg.gaps || [];
       now[key] = best.l;
       if (best.l > (was[key] || 0)) {
         names.unshift(t.n);
-        lines.unshift(gaps.length ? `${t.n}: ${DANGER[(best.dg0 || dg).r]} ${inBands([(best.dg0 || dg).band])} ${avyDay(best.x)} (${gaps.map((b) => `${BAND[b]}: ${TT.noWord(best.x, b)}`).join(", ")}${dg.lifted ? `; light from the day's highest: ${DANGER[dg.r]} ${inBands([dg.band])}` : ""})`
-          : `${t.n}: ${TT.LIGHTS[best.l].label} ${avyDay(best.x)} (${dg.lifted ? `day's highest: ${DANGER[dg.r]} ${inBands([dg.band])}; this tour: ${DANGER[best.dg0.r]} ${inBands([best.dg0.band])}` : `${DANGER[dg.r]} ${inBands([dg.band])}`})`);
+        const day = W.day(avyDay(best.x, a.forecast)), own = best.dg0 || dg, top = dg.lifted ? dg : null;
+        lines.unshift(gaps.length ? W.tourGaps(t.n, own, day, gaps.map((b) => [b, TT.noWord(best.x, b)]), top)
+          : W.tourLight(t.n, TT.LIGHTS[best.l].label, day, top ? own : dg, top));
         keys.push(key);
       }
     }
     // An area whose bulletin just ran out (BC's at 23:00Z, this job at 23:07Z), the next not read yet: its state is kept,
     // so the same level doesn't ring "up" again when the new one comes (2026-12-11 audit).
-    avyAll.forEach((a) => { const k = "v:" + a.id; if (was[k] && now[k] == null && !avyLive(a.forecast) && avyJustEnded(a.forecast)) now[k] = was[k]; });
-    if (lines.length) msgs.unshift({ title: `⚠ Avalanche danger up: ${list(names, 2)}`, body: lines.slice(0, 5).join("\n") + (lines.length > 5 ? `\nand ${lines.length - 5} more` : "") + "\nRead the full forecast before you go.", keys });
+    avyAll.forEach((a) => { const k = "v:" + a.id; if (was[k] && now[k] == null && avyJustEnded(a.forecast) && (!avyLive(a.forecast) || avyWait(a.forecast))) now[k] = was[k]; });
+    if (lines.length) msgs.unshift({ title: W.avyTitle(names), body: W.body(lines, W.avyEnd), keys });
   } else if (w.avy) Object.keys(was).forEach((k) => { if (/^[vt]:/.test(k)) now[k] = was[k]; });   // no forecasts read: leave them as they were
   // Fresh stocking (Fishing): lakes and rivers near the spot it watches, stocked in the last 3 weeks, once each.
   if (w.fish && Array.isArray(w.fish.c) && stocked) {
@@ -352,10 +380,10 @@ for (const s of subs) {
       now[key] = 1;
       if (was[key]) continue;
       names.push(x.n);
-      lines.push(`${x.n}: ${[...new Set(fresh.filter((r) => r[0] === fresh[0][0]).map((r) => `${r[2] ? r[2].toLocaleString("en-CA") + " " : ""}${(stocked.sp[r[1]] || "fish").toLowerCase()}`))].join(", ")} (${fresh[0][0].slice(5)})`);
+      lines.push(W.fishLine(x.n, [...new Map(fresh.filter((r) => r[0] === fresh[0][0]).map((r) => [`${r[2]}|${r[1]}`, [r[2], stocked.sp[r[1]]]])).values()], fresh[0][0].slice(5)));
       keys.push(key);
     }
-    if (lines.length) msgs.push({ title: `🎣 Just stocked: ${list(names, 2)}`, body: lines.slice(0, 5).join("\n") + (lines.length > 5 ? `\nand ${lines.length - 5} more` : ""), keys });
+    if (lines.length) msgs.push({ title: W.fishTitle(names), body: W.body(lines), keys });
   } else if (w.fish) Object.keys(was).forEach((k) => { if (k.startsWith("k:")) now[k] = was[k]; });
   let expired = false;
   for (const m of msgs) {

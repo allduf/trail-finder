@@ -35,7 +35,7 @@ html, body { height: 100%; }
 [hidden] { display: none !important; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.45; display: flex; flex-direction: column; }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--panel); border-bottom: 1px solid var(--line); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; padding-top: max(10px, var(--safe-top, env(safe-area-inset-top))); background: var(--panel); border-bottom: 1px solid var(--line); }
 h1 { font-family: var(--font-display); font-size: 1.5rem; letter-spacing: .02em; text-transform: uppercase; margin: 0; line-height: 1; }
 h1 span { color: var(--rec); }
 a.back { color: var(--accent); font-weight: 600; text-decoration: none; padding: 4px 0; }
@@ -48,7 +48,7 @@ a.back .short { display: none; }
 .tabs .live { width: 9px; height: 9px; border-radius: 50%; background: var(--rec); animation: blink 1.2s infinite; }
 @keyframes blink { 50% { opacity: .25; } }
 main { flex: 1; min-height: 0; width: 100%; max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; }
-.view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); overflow-y: auto; }
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; padding-bottom: max(16px, var(--safe-bottom, env(safe-area-inset-bottom))); overflow-y: auto; }
 .map { min-height: 220px; border-radius: 12px; border: 1px solid var(--line); background: var(--map-ground); }
 #recMap { flex: 1; }
 #rideMap { height: 42vh; flex: none; position: relative; }
@@ -81,6 +81,8 @@ button.rec:focus-visible, button:focus-visible, input:focus-visible, textarea:fo
 .hint { margin: 0; font-size: .85rem; color: var(--muted); }
 .banner { background: var(--warn-bg); color: var(--warn-fg); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .banner .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.droppeds { display: flex; flex-direction: column; gap: 8px; }
+.droppeds[hidden] { display: none; }
 button.btn, a.btn, label.btn { font: inherit; font-weight: 600; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 button.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 button.btn.danger { color: var(--rec); border-color: color-mix(in srgb, var(--rec) 45%, var(--line)); background: transparent; }
@@ -158,7 +160,7 @@ label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; 
   /* Phones: a phone app's own top bar (alex 2026-11-29, "that page looks like a website"): ‹ Map on the left, the
      open page's name in the middle in plain text, the account as just its round letter; a slim segmented switch with
      words only; no second heading repeating the title; the empty list as a centred message. */
-  .top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); padding: 6px 12px; padding-top: max(6px, env(safe-area-inset-top)); min-height: 44px; }
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); padding: 6px 12px; padding-top: max(6px, var(--safe-top, env(safe-area-inset-top))); min-height: 44px; }
   .top .back { display: inline-flex; align-items: center; gap: 2px; font-size: 1.05rem; font-weight: 500; justify-self: start; }
   .top .back .long { display: none; }
   .top .back .short { display: inline-flex; align-items: center; }
@@ -195,6 +197,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Trail Finder">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script src="page-over.js?v=__V__"></script>
 <script src="clean-names.js?v=__V__"></script>
 <script src="i18n.js?v=__V__"></script>
 <script src="units.js?v=__V__"></script>
@@ -277,6 +280,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     <div class="archive" id="zipBox" hidden><p id="zipMsg" role="status"></p><progress id="zipBar" max="1" value="0"></progress><div class="actions"><button class="btn" id="zipStop" type="button">Stop</button></div></div>
     <p class="hint" id="importMsg" role="status" hidden></p>
     <div class="archive" id="scanBox" hidden></div>
+    <div class="droppeds" id="droppedBox" hidden></div>
     <ol class="rides" id="rideList"></ol>
     <p class="hint" id="savedHint">Rides are saved on this device, and in your account when you're signed in. Use <strong>Download GPX</strong> on a ride to keep a copy or upload it to Strava or another app.</p>
     <p class="hint mtb-only">Without connecting Strava: open the activity, ⋯ menu, <strong>Export GPX</strong>, then <strong>Import rides</strong> here. For all of them at once, use <strong>Import whole Strava archive</strong> (see how to get it above). Garmin and Wahoo .fit files work too. Imported rides show on the main map with <strong>My rides</strong>, which marks the trails you've ridden.</p>
@@ -321,6 +325,12 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
+  // Opened over the map (page-over.js), as from every button and link on it: the map page is still there underneath.
+  // toMap closes this page and hands the map what to show; goHash keeps this page's own steps back.
+  const toMap = (hash) => { if (window.tfToMap) window.tfToMap(hash); else location.href = hash ? "index.html" + hash : "./"; };
+  const goHash = (h, gone) => { if (window.tfGoHash) window.tfGoHash(h, gone); else location.hash = h; };
+  // Ride mode is recording on the map page: that ride and its GPS are not this page's to carry on, save or stop.
+  const mapRides = () => { try { return !!(window.tfFramed && parent.tfRide && parent.tfRide.riding()); } catch { return false; } };
   const MAX_ACC_M = 30;        // ignore GPS fixes less accurate than this
   const MIN_STEP_M = 5;        // keep a point only after moving this far (stops GPS jitter adding distance)
   const MAX_SPEED_MS = 33;     // 120 km/h: a jump faster than this is a GPS glitch
@@ -395,7 +405,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // The page follows the sport the app is in (alex 2026-11-27, "follow the sport"): from Skiing it is Record tour and
   // My tours with only the ski tours; MTB keeps Record ride and My rides with the bike rides, Strava and sharing.
   const SP = (() => { let v = null; try { v = localStorage.getItem("tf:sport"); v = v && v[0] === '"' ? JSON.parse(v) : v; } catch {} return v in NOUN ? v : "mtb"; })();
-  const PAGE = { mtb: ["ride", "rides"], ski: ["tour", "tours"], hunt: ["hunt", "hunts"], fish: ["fishing trip", "fishing trips"], moto: ["adventure ride", "adventure rides"], hike: ["hike", "hikes"] }[SP];
+  const PAGE = { mtb: ["ride", "rides"], ski: ["tour", "tours"], hunt: ["hunt", "hunts"], fish: ["fishing day", "fishing days"], moto: ["adventure ride", "adventure rides"], hike: ["hike", "hikes"] }[SP];
   // A saved ride's sport: our own key, else a ski tour by the Skiing map's own rule (winter.js isSkiTour: the file's type
   // or the name says ski, or it went above 1,300 m in winter), else MTB's My rides (every other imported kind, as before).
   const SKI_SPORT = /ski|snow|board/i, SKI_NAME = /\b(ski\w*|skin\w*|splitboard\w*|snowshoe\w*|backcountry|pow(der)?)\b/i;
@@ -427,7 +437,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     document.title = `My ${many} · Trail Finder`;
   }
   // Where a save goes, in the words of the app's own list for that sport.
-  const saveTo = (sport) => ({ ski: "Save to My tours", hunt: "Save to My hunts", fish: "Save to Fishing log", moto: "Save to My adventure rides", hike: "Save to My hikes" }[sport] || "Save to My rides");
+  const saveTo = (sport) => ({ ski: "Save to My tours", hunt: "Save to My hunts", fish: "Save to My fishing days", moto: "Save to My adventure rides", hike: "Save to My hikes" }[sport] || "Save to My rides");
   function sayWords(sport, ride) {
     const n = NOUN[sport] || "ride";
     $("saveHead").textContent = ride ? `Edit ${n}` : `Save your ${n}`;
@@ -440,7 +450,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // Rides saved before descent was counted: work it out from the points.
   function withDescent(r) {
     if (r.stats.descent !== undefined || !r.points) return r.stats;
-    return { ...r.stats, descent: statsOf(r.points, r.start, r.end, r.breaks).descent };
+    return { ...r.stats, descent: statsOf(r.points, r.start, r.end, r.breaks, r.sport).descent };
   }
   // Height along the ride: a filled line chart, distance across, with the low and high points.
   function profileSvg(pts, breaks) {
@@ -488,10 +498,17 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   let rec = null;          // { id: "current", start, points, resumedAt? }
   // The iPhone app's swipe back from the left edge (native.js) goes back a page, never while a ride is recording.
   window.tfBackSwipe = { only: true, can: () => !rec && history.length > 1, el: () => document.body, go: () => history.back() };
-  let gps = null, wakeLock = null, ticker = null, lastFix = null, lastSave = 0;
+  window.tfFrameBusy = () => !!gps;   // a ride recording here: leaving starts the map page again, which carries it on
+  // One step back inside the page, before it closes: a photo, then an edit.
+  window.tfPageStep = () => {
+    if (!$("lightbox").hidden) { closeLight(); return true; }
+    if (editing && !$("viewSave").hidden) { openRide(editing.id); return true; }
+    return false;
+  };
+  let gps = null, wakeLock = null, ticker = null, lastFix = null, lastSave = 0, watchFrom = 0;   // watchFrom: fixes from this time only (a ride carried on after Pause)
   // No ride left on this page (saved or discarded): if the app's GPS still records one by itself (it carries on after
   // the app was closed mid-ride, alex's ski day 2026-12-05), stop it (native-gps.js).
-  const freeGps = () => { if (!gps && window.tfGps && tfGps.release) tfGps.release(); };
+  const freeGps = () => { if (!gps && !mapRides() && window.tfGps && tfGps.release) tfGps.release(); };
 
   function showGps(text, warn) { const el = $("gpsMsg"); el.textContent = text; el.classList.toggle("warn", !!warn); }
   function onFix(pos) {
@@ -510,7 +527,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     if (last) {
       const d = metres(last, p), dt = (t - last[3]) / 1000;
       if (d < MIN_STEP_M) return;
-      if (dt > 0 && dt < 10 && d / dt > MAX_SPEED_MS) return;
+      if (dt > 0 && dt < 10 && d / dt > (window.tfRideStats.maxMs ? window.tfRideStats.maxMs(rec.sport) : MAX_SPEED_MS)) return;
     }
     rec.points.push(p);
     recLine.addLatLng([p[0], p[1]]);
@@ -526,7 +543,8 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // native-gps.js: in the iPhone app this GPS keeps recording with the phone locked
   function startWatch() {
     if (gps) return;
-    const after = rec.points.length ? rec.points[rec.points.length - 1][3] : rec.start;
+    const after = watchFrom || (rec.points.length ? rec.points[rec.points.length - 1][3] : rec.start);
+    watchFrom = 0;
     if (window.tfGps) { gps = tfGps.watch(onFix, onGpsError, { after }); return; }
     const id = navigator.geolocation.watchPosition(onFix, onGpsError, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
     gps = { stop: () => navigator.geolocation.clearWatch(id), catchUp: async () => {} };
@@ -552,7 +570,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   function renderLive() {
     const pts = rec ? rec.points : [];
     const end = !rec ? 0 : gps ? Date.now() : rec.end || (pts.length ? pts[pts.length - 1][3] : rec.start);
-    const st = statsOf(pts, rec ? rec.start : 0, end);
+    const st = statsOf(pts, rec ? rec.start : 0, end, rec ? rec.breaks : null, rec ? rec.sport : null);   // a ride paused in Ride mode and carried on here
     let cur = 0;
     if (lastFix && Date.now() - lastFix.t < 10000) {
       if (lastFix.c.speed != null && lastFix.c.speed >= 0) cur = lastFix.c.speed;
@@ -574,6 +592,8 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     if (!navigator.geolocation) { showGps("This browser can't share your location, so it can't record a ride.", true); return; }
     rec = existing || { id: "current", start: Date.now(), points: [], sport: SP };   // MTB too: never read as a ski tour (H3)
     $("resumeBox").hidden = true;
+    // Left on Pause in Ride mode and carried on here: the pause ends now, with a new piece (no jump, no climb across it).
+    if (rec.paused) { if (rec.points.length) rec.breaks = [...(rec.breaks || []), rec.points.length]; delete rec.paused; watchFrom = Date.now(); }
     recLine.setLatLngs(rec.points.map((p) => [p[0], p[1]]));
     if (rec.points.length) recMap.fitBounds(recLine.getBounds(), { padding: [20, 20], maxZoom: 16 });
     followYou = true;
@@ -612,14 +632,16 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     editing = ride;
     freeUrls();
     formPhotos = [];
-    const st = ride ? withDescent(ride) : statsOf(rec.points, rec.start, rec.end || Date.now(), rec.breaks);
+    const st = ride ? withDescent(ride) : statsOf(rec.points, rec.start, rec.end || Date.now(), rec.breaks, rec.sport);
     const pts = ride ? ride.points : rec.points, brks = ride ? ride.breaks : rec.breaks;
     $("saveHead").textContent = ride ? "Edit ride" : "Save your ride";
     $("saveStats").innerHTML = statsHtml(st, "", pts);
     $("saveProfile").innerHTML = profileSvg(pts, brks);
     $("saveGaps").innerHTML = gapsNote(pts, brks);
     $("fTitle").value = ride ? ride.title : (rec.title || `${defaultTitle(rec.start, rec.sport)}`);
-    $("fSport").value = (ride ? ride.sport : rec.sport) in NOUN ? (ride ? ride.sport : rec.sport) : "";
+    // The kind shown is the one My rides files it under (ride-files.js kindOf), so an untagged older ski tour shows as one
+    const kd = window.tfRideFiles && window.tfRideFiles.kindOf ? window.tfRideFiles.kindOf(ride || rec) : (ride ? ride.sport : rec.sport);
+    $("fSport").value = kd in NOUN ? kd : "";
     sayWords($("fSport").value, ride);
     $("fDesc").value = (ride ? ride.description : rec.description) || "";   // an imported ride may have none: not "undefined"
     $("resumeBtn").hidden = !!ride; $("discardBtn").hidden = !!ride; $("cancelEdit").hidden = !ride;
@@ -660,9 +682,14 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       return await new Promise((res) => c.toBlob((b) => res(b || blob), "image/jpeg", quality));
     } catch { return null; } finally { URL.revokeObjectURL(u); }
   }
-  async function mapClimb(pts) {      // when the phone gave no GPS height: heights from Open-Meteo's terrain model
-    const n = Math.min(100, pts.length), sample = [];
-    for (let k = 0; k < n; k++) sample.push(pts[Math.round(k * (pts.length - 1) / Math.max(1, n - 1))]);
+  // breaks: no climb across a Pause (a lift or a shuttle up is not climbing; MTB bug hunt pass 5, 2026-12-18, D6)
+  async function mapClimb(pts, breaks) {      // when the phone gave no GPS height: heights from Open-Meteo's terrain model
+    const n = Math.min(100, pts.length), sample = [], cuts = new Set();
+    for (let k = 0, was = 0; k < n; k++) {
+      const i = Math.round(k * (pts.length - 1) / Math.max(1, n - 1));
+      if (k && (breaks || []).some((b) => b > was && b <= i)) cuts.add(k);
+      sample.push(pts[i]); was = i;
+    }
     const url = `${ELEV_API}?latitude=${sample.map((p) => p[0].toFixed(5)).join(",")}&longitude=${sample.map((p) => p[1].toFixed(5)).join(",")}`;
     // 5 s at most, as Ride mode (navigate.js): with a weak signal Save stayed on "Saving…" (MTB bug hunt 2026-12-15, L12).
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
@@ -670,7 +697,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       const res = await fetch(url, { signal: ctl.signal });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const json = await res.json();
-      return upDown(json.elevation || []);
+      return upDown(json.elevation || [], cuts);
     } finally { clearTimeout(t); }
   }
   $("fSport").addEventListener("change", () => sayWords($("fSport").value, editing));
@@ -681,9 +708,9 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       if (editing) ride = { ...editing, edited: Date.now() };
       else {
         const end = rec.end || Date.now();
-        ride = { id: "ride-" + rec.start, start: rec.start, end, points: rec.points, stats: statsOf(rec.points, rec.start, end, rec.breaks), saved: Date.now() };
+        ride = { id: "ride-" + rec.start, start: rec.start, end, points: rec.points, stats: statsOf(rec.points, rec.start, end, rec.breaks, rec.sport), saved: Date.now() };
         if (rec.breaks && rec.breaks.length) ride.breaks = rec.breaks;
-        if (ride.stats.climb == null && rec.points.length > 1) { try { const ud = await mapClimb(rec.points); ride.stats.climb = ud.up; ride.stats.descent = ud.down; ride.stats.climbFrom = "map"; } catch {} }
+        if (ride.stats.climb == null && rec.points.length > 1) { try { const ud = await mapClimb(rec.points, rec.breaks); ride.stats.climb = ud.up; ride.stats.descent = ud.down; ride.stats.climbFrom = "map"; } catch {} }
         // Battery used per hour while recording (same as Ride mode, navigate.js addBattery)
         try {
           const b = window.tfRideStats.batteryUse && window.tfGps && window.tfGps.battery ? window.tfRideStats.batteryUse(await window.tfGps.battery(), ride.start, end) : null;
@@ -691,7 +718,9 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
         } catch {}
       }
       const was = ride.sport || "";
-      if ($("fSport").value) ride.sport = $("fSport").value; else if (ride.sport in NOUN) delete ride.sport;   // "ski", "hunt", "fish"
+      // "Ride" keeps the ride an MTB ride: a new ride saved here got no sport, and a May ride above 1,300 m was then filed
+      // as a ski tour (MTB bug hunt P1, 2026-12-17). A bike type from another app (MountainBikeRide...) is kept.
+      if ($("fSport").value) ride.sport = $("fSport").value; else if (!ride.sport || ride.sport in NOUN || (window.tfRideFiles && window.tfRideFiles.kindOf(ride) !== "mtb")) ride.sport = "mtb";
       // A title the app gave ("Morning ride") follows a change of kind
       if (was !== (ride.sport || "") && $("fTitle").value.trim() === defaultTitle(ride.start, was)) $("fTitle").value = "";
       ride.title = $("fTitle").value.trim() || defaultTitle(ride.start, ride.sport);
@@ -721,15 +750,15 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       if (!editing) { await dbDel("current", "current"); rec = null; freeGps(); recLine.setLatLngs([]); renderLive(); showGps(SP === "mtb" ? "Ride saved. Press Start for the next one." : `${PAGE[0][0].toUpperCase() + PAGE[0].slice(1)} saved. Press Start for the next one.`); window.tfHappy && window.tfHappy("ride saved"); }
       try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
       await countRides();
-      if (!editing && ride.sport === "hunt") { location.href = "index.html#myhunts"; return; }   // straight to My hunts on the map
-      if (location.hash === "#ride/" + ride.id) openRide(ride.id); else location.hash = "#ride/" + ride.id;
+      if (!editing && ride.sport === "hunt") { toMap("#myhunts"); return; }   // straight to My hunts on the map
+      if (location.hash === "#ride/" + ride.id) openRide(ride.id); else goHash("#ride/" + ride.id, true);   // no step back to the form just saved
     } catch (e) {
       alert("Couldn't save the ride: " + (window.tfErrText ? window.tfErrText(e) : "something went wrong") + ". Your ride is still kept on this page.");
     } finally { btn.disabled = false; $("saveLabel").textContent = editing ? "Save changes" : saveTo($("fSport").value); }
   });
   $("resumeBtn").addEventListener("click", async () => {
     delete rec.end;
-    if (rec.from === "ride") { await saveCurrent(true); location.href = "./"; return; }   // recorded in Ride mode: carry on there
+    if (rec.from === "ride") { await saveCurrent(true); toMap(""); return; }   // recorded in Ride mode: carry on there
     show("record"); beginRecording(rec);
   });
   $("cancelEdit").addEventListener("click", () => openRide(editing.id));
@@ -747,7 +776,9 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   }
   $("discardBtn").addEventListener("click", async () => {
     if (!(await sure(`Discard this ${SP === "mtb" ? "ride" : PAGE[0]}? It won't be saved.`, "Discard"))) return;
-    await dbDel("current", "current");
+    // Kept on this device for 7 days, listed under My rides (as Ride mode's Don't save, navigate.js dropCurrent)
+    if (rec.points.length > 1) try { await swapCurrent("current", { ...rec, id: "dropped-" + rec.start, end: rec.end || rec.points[rec.points.length - 1][3], dropped: Date.now() }); } catch { alert("Couldn't discard it. Your ride is still kept on this page."); return; }
+    else await dbDel("current", "current");
     rec = null; freeGps(); recLine.setLatLngs([]); renderLive(); showGps(SP === "mtb" ? "Ride discarded. Press Start when you're ready." : `${PAGE[0][0].toUpperCase() + PAGE[0].slice(1)} discarded. Press Start when you're ready.`);
     history.replaceState(null, "", "#rides"); show("rides"); renderRides();
   });
@@ -770,6 +801,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   }
   async function renderRides() {
     freeUrls();
+    renderDropped().then(lookForLost).catch(() => { looking = false; });
     const rides = mineOnly(await dbAll("rides")).sort((a, b) => b.start - a.start);
     const list = $("rideList");
     list.innerHTML = "";
@@ -800,14 +832,68 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       const li = document.createElement("li");
       li.innerHTML = `<button class="ride" type="button"><span class="th">${r.cover ? '<img alt="">' : trackSvg(r.points)}</span><span><span class="rt">${esc(r.title)}</span><br><span class="rm">${KIND[r.sport] ? `<span>${KIND[r.sport]}</span> · ` : ""}${fmtDay(r.start)} · ${km(r.stats.dist)} km · ${hms(r.stats.moving, false)}${r.stats.climb != null ? ` · ${Math.round(r.stats.climb)} m up` : ""}${r.photoCount ? ` · ${r.photoCount} photo${r.photoCount > 1 ? "s" : ""}` : ""}</span></span></button>`;
       if (r.cover) li.querySelector("img").src = objUrl(r.cover);
-      li.querySelector("button").addEventListener("click", () => { location.hash = "#ride/" + r.id; });
+      li.querySelector("button").addEventListener("click", () => { goHash("#ride/" + r.id); });
       (r.imported && r.imported.strava ? into : list).appendChild(li);
     });
+  }
+  // Rides not saved in the last 7 days (alex 2026-12-27: a double tap on Stop hit Don't save, and the tour was gone for
+  // good): Save it opens the save form with it, Delete now takes it off this device.
+  const DROP_KEEP_MS = 7 * 86400000;
+  // In one step, waiting until it is on disk: put a recording under its new id and take the old one out, so it is never in
+  // neither place. ifFree: only when no ride is being recorded ("current"); gives false when one is.
+  async function swapCurrent(oldId, v, ifFree) {
+    const t = (await dbP).transaction("current", "readwrite"), st = t.objectStore("current");
+    let ok = true;
+    const go = () => { st.put(v); st.delete(oldId); };
+    if (ifFree) { const q = st.get("current"); q.onsuccess = () => { if (q.result) ok = false; else go(); }; } else go();
+    await new Promise((res, rej) => { t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); });
+    return ok;
+  }
+  // iPhone builds that made a copy of the ride storage (LostRide.swift): rides dropped in the 14 days before, found by
+  // lost-ride.js. Only on alex's own devices or at ride.html#lost: a raw search can also turn up rides deleted on purpose.
+  let looking = false;
+  async function lookForLost() {
+    const C = window.Capacitor, m = ((C && C.PluginHeaders) || []).find((h) => h.name === "TrailGps"), asked = location.hash === "#lost";
+    if (looking || !m || !(m.methods || []).some((x) => x.name === "rideCopy")) return;
+    if (!asked && (!localStorage.getItem("tf-admin") || localStorage.getItem("tf:lostLooked"))) return;
+    looking = true;
+    await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "lost-ride.js?v=" + ((window.tfVer || {})["lost-ride.js"] || ""); s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    const saved = await dbAll("rides"), cur = await dbAll("current");
+    const found = tfLostRide.find(await tfLostRide.read(), [...saved, ...cur]).filter((r) => Date.now() - r.start < 14 * 86400000);
+    for (const r of found) await dbPut("current", { id: "dropped-" + r.start, start: r.start, end: r.points[r.points.length - 1][3], points: r.points, sport: SP, from: "ride", dropped: Date.now(), found: true });
+    if (found.length) { localStorage.setItem("tf:lostLooked", "1"); renderDropped(); }   // nothing found: looked again next time
+  }
+  async function renderDropped() {
+    const box = $("droppedBox"), all = (await dbAll("current")).filter((r) => r.dropped);
+    for (const r of all) if (Date.now() - r.dropped > DROP_KEEP_MS) await dbDel("current", r.id);
+    const kept = all.filter((r) => Date.now() - r.dropped <= DROP_KEEP_MS), list = [...mineOnly(kept.filter((r) => !r.found)), ...kept.filter((r) => r.found)].sort((a, b) => b.start - a.start);
+    box.innerHTML = `<p class="hint">Recordings you didn't save stay on this device for 7 days.</p>`;
+    box.hidden = !list.length;
+    for (const r of list) {
+      const st = statsOf(r.points, r.start, r.end, r.breaks, r.sport), d = document.createElement("div");
+      d.className = "banner";
+      d.innerHTML = `<span><b>Not saved</b><br><span>${esc(fmtDay(r.start))}</span> · <span>${esc(fmtTime(r.start))}</span> · <span>${km(st.dist)} km</span>${r.found ? "<br><span>Found in this phone's storage. Parts and pauses may be missing.</span>" : ""}</span><div class="row"><button class="btn primary" type="button">Save it</button><button class="btn" type="button">Delete now</button></div>`;
+      const [save, del] = d.querySelectorAll("button");
+      save.addEventListener("click", async () => {
+        const { dropped, found, ...back } = r, next = { ...back, id: "current" };
+        try {
+          // Also one being recorded on the map under this page, or in another tab
+          if (rec || gps || mapRides() || !(await swapCurrent(r.id, next, true))) { alert("Save or discard the ride you're recording first."); return; }
+        } catch { alert("Couldn't open it: this device's storage may be full. The recording is still here."); return; }
+        rec = next;
+        if (location.hash === "#save") openSave(null); else goHash("#save");
+      });
+      del.addEventListener("click", async () => {
+        if (!(await sure("Delete this recording from this device? This can't be undone.", "Delete"))) return;
+        await dbDel("current", r.id); renderDropped();
+      });
+      box.appendChild(d);
+    }
   }
   let shown = null;
   async function openRide(id) {
     const r = await dbGet("rides", id);
-    if (!r) { location.hash = "#rides"; return; }
+    if (!r) { goHash("#rides", true); return; }
     shown = r;
     freeUrls();
     $("rTitle").textContent = r.title;
@@ -839,7 +925,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       const open = document.createElement("button");
       open.type = "button"; open.className = "map-open"; open.setAttribute("aria-label", "Open this ride on the map");
       open.innerHTML = `<span>${window.tfLine ? window.tfLine("🗺", 16) : ""}Open on the map</span>`;
-      open.addEventListener("click", () => { if (shown) location.href = "index.html#showride=" + encodeURIComponent(shown.id); });
+      open.addEventListener("click", () => { if (shown) toMap("#showride=" + encodeURIComponent(shown.id)); });
       $("rideMap").append(open);
     }
     rideMap.invalidateSize();
@@ -861,7 +947,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     else { $("rFinds").innerHTML = ""; if (rideMap._findsLayer) rideMap._findsLayer.clearLayers(); }
     if (window.tfShare) window.tfShare.mountRide($("rShare"), r);   // "Help improve Trail Finder" (share.js)
   }
-  $("backToRides").addEventListener("click", () => { location.hash = "#rides"; });
+  $("backToRides").addEventListener("click", () => { goHash("#rides"); });
   $("editBtn").addEventListener("click", () => openSave(shown));
   $("deleteBtn").addEventListener("click", async () => {
     if (!(await sure(`Delete “${shown.title}”? This can't be undone.`, "Delete"))) return;
@@ -875,17 +961,18 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     await dbDel("rides", id);
     if (acct.user && (!now.owner || now.owner === acct.user.id)) deleteRemote(id, photos).then(() => goneDrop(id)).catch((e) => console.warn("Couldn't delete the ride from your account yet:", e));
     await countRides();
-    location.hash = "#rides";
+    goHash("#rides", true);
   });
   $("gpxBtn").addEventListener("click", () => {
     const r = shown, iso = (t) => new Date(t).toISOString();
     const xmlEsc = (s) => esc(s).replace(/&#39;/g, "&apos;");
     const brk = new Set(r.breaks || []);   // Pause: a new track segment
+    // The file's type is the ride's own sport, not "mountain_biking" for every ski tour, hunt or hike (MTB bug hunt P6).
     const pts = r.points.map((p, i) => `${brk.has(i) ? "</trkseg><trkseg>\n" : ""}<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ""}<time>${iso(p[3])}</time></trkpt>`).join("\n");
     const gpx = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Trail Finder" xmlns="http://www.topografix.com/GPX/1/1">
 <metadata><name>${xmlEsc(r.title)}</name><time>${iso(r.start)}</time></metadata>
-<trk><name>${xmlEsc(r.title)}</name>${r.description ? `<desc>${xmlEsc(r.description)}</desc>` : ""}<type>mountain_biking</type><trkseg>
+<trk><name>${xmlEsc(r.title)}</name>${r.description ? `<desc>${xmlEsc(r.description)}</desc>` : ""}<type>${({ ski: "backcountry_skiing", hunt: "hunting", fish: "fishing", moto: "motorcycling", hike: "hiking" })[window.tfRideFiles.kindOf(r)] || "mountain_biking"}</type><trkseg>
 ${pts}
 </trkseg></trk>
 </gpx>`;
@@ -900,38 +987,57 @@ ${pts}
   // Each file becomes a saved ride like a recorded one (marked imported). Points are thinned to Record ride's 5 m
   // steps. The same ride already in My rides is skipped, by the same rule as Strava sync (strava.js): the same Strava
   // activity, a start within a minute, or more than half of one overlapping the other in time.
-  function sameRide(have, start, end, stravaId) {
+  function sameRide(have, start, end, stravaId, line) {
+    // A file with no times (a line drawn in another app): its start is only the file's date, so two different files
+    // picked together counted as one ride ("1 was already in My rides"). Those are compared by their line: the same
+    // first, middle and last point (MTB bug hunt pass 5, 2026-12-18, D7).
+    if (line) return have.some((r) => r.points && r.points.length > 1 && Math.abs(r.points.length - line.length) <= line.length * 0.05 + 2 &&
+      [0, 0.5, 1].every((f) => metres(r.points[Math.round(f * (r.points.length - 1))], line[Math.round(f * (line.length - 1))]) < 25));
     return have.some((r) => (stravaId && r.imported && r.imported.strava != null && String(r.imported.strava) === String(stravaId)) ||
-      Math.abs(r.start - start) < 60000 ||
+      (!(r.imported && r.imported.noTime) && Math.abs(r.start - start) < 60000) ||
       (r.end > r.start && end > start && Math.min(r.end, end) - Math.max(r.start, start) > 0.5 * Math.min(r.end - r.start, end - start)));
   }
   // One file's track -> a ride saved in My rides, or null when it's already there.
   async function addImported(got, fileName, have, extra) {
     let t = got.points.find((p) => p[3] != null);
+    const noTime = !t;
     t = t ? t[3] : (extra && extra.lastModified) || Date.now();
-    const pts = [];
-    for (const p of got.points) {
+    // A new <trkseg> is a Pause (ride-files.js): its first point is always kept, and the break follows the thinning, so
+    // an exported ride comes back with its pauses (MTB bug hunt pass 5, 2026-12-18, D5).
+    const pts = [], brk = new Set(got.breaks || []), breaks = [];
+    got.points.forEach((p, i) => {
       if (p[3] == null) p[3] = t; else t = p[3];
-      if (!pts.length || metres(pts[pts.length - 1], p) >= MIN_STEP_M) pts.push(p);
-    }
+      const cut = brk.has(i) && pts.length;
+      if (cut) breaks.push(pts.length);
+      if (!pts.length || cut || metres(pts[pts.length - 1], p) >= MIN_STEP_M) pts.push(p);
+    });
     const last = got.points[got.points.length - 1];
     if (pts[pts.length - 1] !== last) pts.push(last);
     const start = pts[0][3], end = pts[pts.length - 1][3];
     const sid = extra && extra.strava;
-    if (sameRide(have, start, end, sid)) return null;
+    if (sameRide(have, start, end, sid, noTime && !sid ? pts : null)) return null;
     const base = fileName.replace(/^.*\//, "").replace(/(\.(gpx|fit|tcx))?(\.gz)?$/i, "");
     const name = (extra && extra.name) || (got.name && !/^\d+$/.test(got.name) ? got.name : base);
+    // An id no other ride has: two files with no times and the same date had the same "ride-<date>" (D7).
+    let id = "ride-" + start;
+    for (let n = 1; have.some((r) => r.id === id); n++) id = `ride-${start}-${n}`;
     const ride = {
-      id: "ride-" + start, start, end, points: pts, stats: statsOf(pts, start, end), saved: Date.now(),
+      id, start, end, points: pts, stats: statsOf(pts, start, end, breaks), saved: Date.now(),
       title: (name && !/^\d+$/.test(name) ? name : defaultTitle(start)).slice(0, 120), description: "",
       cover: null, photoCount: 0, imported: { file: fileName.replace(/^.*\//, ""), at: Date.now() },
       sport: String((extra && extra.type) || got.sport || "").slice(0, 40),
     };
+    if (breaks.length) ride.breaks = breaks;
+    if (noTime) ride.imported.noTime = true;
     if (sid) { ride.imported.strava = /^\d+$/.test(sid) ? Number(sid) : sid; ride.imported.archive = true; }
     // Imported while the page follows another sport (My tours): it's one of that sport's, the file's own type kept.
     if (SP !== "mtb" && !sid) { if (ride.sport) ride.imported.type = ride.sport; ride.sport = SP; ride.title = name && !/^\d+$/.test(name) ? ride.title : defaultTitle(start, SP); }
+    // A file with no type picked on MTB's My rides is a bike ride: left untagged, one from November to May above 1,300 m
+    // was filed as a ski tour and vanished into Skiing's My tours (MTB bug hunt pass 5, 2026-12-18, D4). A name that
+    // says ski still files it there (kindOf without its heights: only the type and the name).
+    else if (SP === "mtb" && !sid && !ride.sport && window.tfRideFiles.kindOf && window.tfRideFiles.kindOf({ ...ride, points: [] }) === "mtb") ride.sport = "mtb";
     if (extra && extra.localOnly) ride.localOnly = true;     // kept off the account (Strava archive, unless asked)
-    if (ride.stats.climb == null) { try { const ud = await mapClimb(pts); ride.stats.climb = ud.up; ride.stats.descent = ud.down; ride.stats.climbFrom = "map"; } catch {} }
+    if (ride.stats.climb == null) { try { const ud = await mapClimb(pts, breaks); ride.stats.climb = ud.up; ride.stats.descent = ud.down; ride.stats.climbFrom = "map"; } catch {} }
     await dbPut("rides", ride);
     have.push(ride);
     if (!ride.localOnly) uploadSoon(ride.id);
@@ -963,8 +1069,8 @@ ${pts}
     msg.classList.toggle("warn", !!bad.length);
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
     await countRides();
-    if (added.length === 1 && files.length === 1) location.hash = "#ride/" + added[0].id;
-    else if (location.hash === "#rides") renderRides(); else location.hash = "#rides";
+    if (added.length === 1 && files.length === 1) goHash("#ride/" + added[0].id);
+    else if (location.hash === "#rides") renderRides(); else goHash("#rides");
     if (added.length > 1) showScan(added.map((r) => r.id));
     if (added.length && window.tfShare) window.tfShare.kick();
   }
@@ -1027,7 +1133,7 @@ ${pts}
     $("zipStop").hidden = true; btn.classList.remove("busy"); zipBusy = false;
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
     await countRides();
-    if (location.hash === "#rides") renderRides(); else location.hash = "#rides";
+    if (location.hash === "#rides") renderRides(); else goHash("#rides");
     if (added.length) showScan(added.map((r) => r.id));
     if (added.length && window.tfShare) window.tfShare.kick();
   }
@@ -1126,8 +1232,8 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
     else if (rec || gps) show("record");
     else { show("rides"); renderRides(); }
   }
-  $("tabRecord").addEventListener("click", () => { if (location.hash === "#record") route(); else location.hash = "#record"; });
-  $("tabRides").addEventListener("click", () => { if (location.hash === "#rides") route(); else location.hash = "#rides"; });
+  $("tabRecord").addEventListener("click", () => { if (location.hash === "#record") route(); else goHash("#record"); });
+  $("tabRides").addEventListener("click", () => { if (location.hash === "#rides") route(); else goHash("#rides"); });
   window.addEventListener("hashchange", route);
 
   // ---------- account (optional sign-in, see account.js) ----------
@@ -1259,7 +1365,10 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
           goneDrop(id);
         }
         const remote = new Map(rows.filter((r) => !del.has(r.id)).map((r) => [r.id, Date.parse(r.updated_at)]));
-        let up = 0;
+        let up = 0, bad = 0, failed = 0;
+        // One ride that can't go up or come down (a photo refused, a ride too big) no longer ends the whole sync, which
+        // kept every later ride off the account for good; 3 in a row is no signal: stop (MTB bug hunt pass 5, S-e).
+        const each = async (fn) => { try { await fn(); bad = 0; return true; } catch (e) { failed++; console.warn("Ride sync: one ride failed:", e); if (++bad >= 3) throw e; return false; } };
         for (const r of local) {
           if (r.owner && r.owner !== uid) continue;
           if (r.localOnly && !r.owner) continue;                         // kept on this device (Strava archive)
@@ -1267,12 +1376,12 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
           remote.delete(r.id);
           if (at == null) {
             if (r.owner) { await dropLocal(r); changed = true; }       // deleted on another device
-            else { await uploadRide(r); up++; }                         // saved here before signing in
-          } else if (at > rideAt(r)) { await downloadRide(r.id); changed = true; }
-          else if (at < rideAt(r) || !r.owner) await uploadRide(r);
+            else if (await each(() => uploadRide(r))) up++;             // saved here before signing in
+          } else if (at > rideAt(r)) { if (await each(() => downloadRide(r.id))) changed = true; }
+          else if (at < rideAt(r) || !r.owner) await each(() => uploadRide(r));
         }
-        for (const id of remote.keys()) { await downloadRide(id); changed = true; }
-        acct.setSyncNote(up ? `Moved ${up} ride${up > 1 ? "s" : ""} from this device into your account.` : "Your rides are up to date.");
+        for (const id of remote.keys()) if (await each(() => downloadRide(id))) changed = true;
+        acct.setSyncNote(failed ? "Couldn't reach your account just now. Rides are still saved on this device." : up ? `Moved ${up} ride${up > 1 ? "s" : ""} from this device into your account.` : "Your rides are up to date.");
       } catch (e) {
         acct.setSyncNote("Couldn't reach your account just now. Rides are still saved on this device.");
         console.warn("Ride sync failed:", e);
@@ -1294,17 +1403,18 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
   // ---------- start up: offer to carry on a ride the page was recording when it closed ----------
   (async () => {
     try {
-      const cur = await dbGet("current", "current");
+      const cur = mapRides() ? null : await dbGet("current", "current");
       if (!cur) freeGps();
       if (cur) {
         rec = cur;
         // What the app's GPS kept after the page closed (the app closed mid-ride, native-gps.js): part of this ride.
-        if (!rec.end && location.hash !== "#save" && window.tfGps && tfGps.leftover && await tfGps.leftover(rec.points)) saveCurrent(true);
+        // Not a ride left on Pause in Ride mode: the pause's own fixes are no part of it (MTB bug hunt pass 5, D9).
+        if (!rec.end && !rec.paused && location.hash !== "#save" && window.tfGps && tfGps.leftover && await tfGps.leftover(rec.points, rec.sport)) saveCurrent(true);
         // Ride mode (navigate.js) only sends a ride here to save it: never show it as still recording
         if (location.hash === "#save" && !rec.end) { rec.end = rec.points.length ? rec.points[rec.points.length - 1][3] : Date.now(); saveCurrent(true); }
         recLine.setLatLngs(rec.points.map((p) => [p[0], p[1]]));
         if (rec.points.length) recMap.fitBounds(recLine.getBounds(), { padding: [20, 20], maxZoom: 16 });
-        const st = statsOf(rec.points, rec.start, rec.end || (rec.points.length ? rec.points[rec.points.length - 1][3] : rec.start));
+        const st = statsOf(rec.points, rec.start, rec.end || (rec.points.length ? rec.points[rec.points.length - 1][3] : rec.start), rec.breaks, rec.sport);
         $("resumeText").textContent = rec.end
           ? `You stopped a ride (${fmtTime(rec.start)}, ${km(st.dist)} km) but didn't save it yet.`
           : `You were recording a ride (started ${fmtTime(rec.start)}, ${km(st.dist)} km so far) when the page closed.`;
