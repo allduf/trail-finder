@@ -279,9 +279,10 @@
       const hs = s.cells.map((c, i) => { let t = 0, n = 0; for (let k = Math.max(0, i - 3); k <= Math.min(s.cells.length - 1, i + 3); k++) { const v = g.h[s.cells[k]]; if (v === v) { t += v; n++; } } return n ? t / n : NaN; });
       for (let i = 0; i < s.cells.length; i++) {
         const c = s.cells[i];
-        if (i) { const p = s.cells[i - 1], dh = hs[i] - hs[i - 1]; m += (Math.abs((c % g.W) - (p % g.W)) + Math.abs(Math.floor(c / g.W) - Math.floor(p / g.W)) > 1 ? Math.SQRT2 : 1) * g.cellM; if (dh === dh) { if (dh > 0) up += dh; else down -= dh; } }
+        let d = g.cellM;   // this cell's length on the way, across a corner too (the 30°+ metres were short of the step's)
+        if (i) { const p = s.cells[i - 1], dh = hs[i] - hs[i - 1]; m += d = (Math.abs((c % g.W) - (p % g.W)) + Math.abs(Math.floor(c / g.W) - Math.floor(p / g.W)) > 1 ? Math.SQRT2 : 1) * g.cellM; if (dh === dh) { if (dh > 0) up += dh; else down -= dh; } }
         const k = clsOf(sk, c); if (RANK[k] > RANK[worst]) worst = k;
-        if (RANK[k] >= 2) hzM += g.cellM; else if (RANK[k] > RANK[safeWorst]) safeWorst = k;
+        if (RANK[k] >= 2) hzM += d; else if (RANK[k] > RANK[safeWorst]) safeWorst = k;
         if (sk.deg[c] > maxDeg) maxDeg = sk.deg[c];
       }
       const a = cellLL(g, s.cells[0]), mid = cellLL(g, s.cells[Math.floor(s.cells.length / 2)]);

@@ -266,10 +266,13 @@ async function nightAt(hour, when) {
   await step(p, `${when}: Skiing: the box over another day's ratings isn't headed Today`, async () => {
     await p.page.evaluate(() => { const b = document.querySelector('#avCard .av-days button[data-d="1"]'); if (b) b.click(); });
     await p.page.waitForFunction(() => /·/.test((document.getElementById("skNow") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
-    const r = await p.page.evaluate(() => { const b = document.getElementById("skNow"); return b ? { t: b.textContent, before: getComputedStyle(b, "::before").content } : null; });
+    await wait(400);
+    const r = await p.page.evaluate(() => { const b = document.getElementById("skNow"); const m = document.getElementById("peekToday");
+      return b ? { t: b.textContent, before: getComputedStyle(b, "::before").content, map: m && !m.hidden && /·/.test(m.textContent) ? getComputedStyle(m, "::before").content : "" } : null; });
     await p.page.evaluate(() => { const b = document.querySelector('#avCard .av-days button[data-d="0"]'); if (b) b.click(); });
     if (!r || !/·/.test(r.t)) return `the second day didn't show in the box: "${r && r.t}"`;
-    return /Today/i.test(r.before) ? `headed Today over "${r.t.trim()}"` : "";
+    // (and the copy at the top of the map's sheet: alex's recording of 2026-12-29, Monday night, "TODAY / Avalanche · Tuesday")
+    return /Today/i.test(r.before + r.map) ? `headed Today over "${r.t.trim()}"` : "";
   });
   await step(p, `${when}: Skiing: Today asks the weather up high`, async () => {
     const hi = await p.page.evaluate(() => (window.tfSki && window.tfSki.alpineAt ? window.tfSki.alpineAt(50.1163, -122.9574) : null));

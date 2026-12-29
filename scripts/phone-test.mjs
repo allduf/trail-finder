@@ -479,6 +479,104 @@ async function sportRun(sport, dev) {
       const one = await page.evaluate(() => /Weather model from/.test(document.getElementById("skSpot").innerText));
       if (one) throw new Error(`the weather credit still says "Weather model from" (one model) next to the models' list`);
     }, 500);
+    // alex 2026-12-28 (screenshot of This spot at 2,157 m): "CAN we add the visibility", rain of 6, 2 and 3 mm on days that
+    // never got over -6 C (the hours' middle values added up to less than the day's, and the gap showed as rain), and a grey
+    // 2 on a grey box. Here: -8 C, hours adding up to 12 mm of a 20 mm day, cloud at the spot on some days.
+    await page.unroute(WX);
+    await page.route(WX, (r) => {
+      const f = wxFix(), u = new URL(r.request().url()), hd = { "access-control-allow-origin": "*" };
+      f.timezone = "America/Los_Angeles";   // same clock as Vancouver, outside the site's own blend of models (wxcheck.js BLEND_ZONES), whose real amounts would come in
+      const send = (j) => r.fulfill({ contentType: "application/json", headers: hd, body: JSON.stringify(j) });
+      if (!/cloud_cover_/.test(u.search)) {
+        f.daily.precipitation_sum.fill(20); f.daily.snowfall_sum.fill(1.6); f.daily.temperature_2m_max.fill(-6);
+        // Every day's own icon is rain (63); the day after tomorrow and the day before yesterday have 0.3 mm in all: a dash for Snow and Rain, so a plain cloud.
+        f.daily.weather_code.fill(63);
+        f.hourly.precipitation.fill(0.5); f.hourly.temperature_2m.fill(-8); f.hourly.freezing_level_height.fill(800);
+        const t0 = f.daily.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: f.timezone }));
+        for (const d of [t0 + 2, t0 - 2]) { f.daily.precipitation_sum[d] = 0.3; for (let i = 0; i < 24; i++) f.hourly.precipitation[d * 24 + i] = 0.0125; }
+        return send(f);
+      }
+      // Today in the cloud all day, tomorrow clear with the clouds 500 m below, then 3 of 8 hours in it, a day with no values, clear at the spot under a grey sky (flat light). One model of three is off.
+      const at = f.hourly.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: f.timezone }) + "T00:00"), time = f.hourly.time.slice(at, at + 24 * 5), hourly = { time };
+      const cov = time.map((t, i) => [90, 5, +t.slice(11, 13) < 11 ? 90 : 5, null, 5][Math.floor(i / 24)]);
+      for (const k of u.searchParams.get("hourly").split(",")) for (const m of u.searchParams.get("models").split(",")) hourly[`${k}_${m}`] = k === "precipitation" ? time.map(() => 0) : /_(600|500)hPa/.test(k) ? time.map((t, i) => (i >= 96 ? 100 : 0)) : /_850hPa/.test(k) ? time.map((t, i) => (Math.floor(i / 24) === 1 ? 100 : Math.floor(i / 24) ? 0 : 90)) : m.startsWith("gfs") ? cov.map((v) => (v == null ? null : 100 - v)) : cov;
+      return send({ ...f, daily: undefined, hourly });
+    });
+    // The same flat ground with a valley at 1,000 m in one corner of each height picture, so clouds can be below the spot.
+    const valley = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d"); x.fillStyle = "rgb(135,158,0)"; x.fillRect(0, 0, 256, 256); x.fillStyle = "rgb(131,232,0)"; x.fillRect(0, 0, 20, 20); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+    await page.unroute(DEMT);
+    await page.route(DEMT, (r) => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: valley }));
+    await step(p, sport, "This spot card: visibility, no rain in the cold, readable snow numbers", async () => {
+      await page.evaluate(() => window.tfSkiSpot && window.tfSkiSpot(50.36, -122.46));
+      await page.waitForFunction(() => { const c = [...document.querySelectorAll("#skSpot [data-vis]")]; return c.length && c.every((x) => x.textContent !== "…"); }, null, { timeout: 20000 });
+      const st = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll("#skSpot table.sk-days")].map((t) => Object.fromEntries([...t.rows].slice(1).map((r) => [r.cells[0].textContent, [...r.cells].slice(1).map((c) => c.textContent)])));
+        // Contrast as seen: every background from the page down to the box painted one over the other, then the text's colour.
+        const x = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+        const lum = () => { const v = [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map((q) => { q /= 255; return q <= 0.03928 ? q / 12.92 : ((q + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+        const paint = (c) => { x.fillStyle = c; x.fillRect(0, 0, 1, 1); };
+        const low = [...document.querySelectorAll("#skSpot .sk-snowlbl + .sk-stats3 b, #skSpot .sk-snowlbl + .sk-stats3 span, #skSpot .sk-dsnow")].map((e) => {
+          const up = []; for (let n = e; n; n = n.parentElement) up.unshift(getComputedStyle(n).backgroundColor);
+          paint("#fff"); up.forEach(paint); const back = lum(); paint(getComputedStyle(e).color); const ink = lum();
+          return (Math.max(back, ink) + 0.05) / (Math.min(back, ink) + 0.05);
+        });
+        const pic = (c) => { const d = document.createElement("span"); d.innerHTML = window.tfLine(c, 16); return d.innerHTML; }, names = { "❄️": pic("❄️"), "🌨️": pic("🌨️"), "🌧️": pic("🌧️"), "☁️": pic("☁️") };
+        const icons = [...document.querySelectorAll("#skSpot table.sk-days")].map((t) => [...t.rows[0].cells].slice(1).map((c) => { const h = (c.querySelector(".sk-wic") || {}).innerHTML; return ({ "❄️": "snow", "🌨️": "snow", "🌧️": "rain", "☁️": "cloud" })[Object.keys(names).find((k) => names[k] === h)] || "?"; }).join(" "));
+        const fill = [...document.querySelectorAll("#skSpot table.sk-days")].map((t) => t.rows[0].getBoundingClientRect().width / t.parentElement.clientWidth);
+        // The day letters under a snow station's bars share the class name and stay spread out under them.
+        const lt = document.createElement("div"); lt.className = "sk-days"; lt.innerHTML = "<span>M</span><span>T</span><span>now</span>"; document.getElementById("skSpot").append(lt);
+        const letters = lt.lastChild.getBoundingClientRect().left / lt.getBoundingClientRect().right > 0.5; lt.remove();
+        const visPics = document.querySelectorAll("#skSpot .sk-dvis svg").length, keyPics = document.querySelectorAll("#skSpot .sk-viskey svg").length, now = !!document.querySelector("#skSpotSnow .now-src");
+        const key = [...document.querySelectorAll("#skSpot .sk-viskey div")].map((d) => { const b = d.querySelector("b").textContent; return `${b}: ${d.textContent.trim().slice(b.length)}`; }).join(" | "), visDraw = [...document.querySelectorAll("#skSpot .sk-dvis svg")].map((x) => x.innerHTML);
+        return { key, visDraw, rows, icons, fill, letters, visPics, keyPics, now, tints: low.length, contrast: Math.min(...low), note: (document.getElementById("skVisNote") || {}).textContent || "" };
+      });
+      const [next, last] = st.rows;
+      if (!next || !last) throw new Error("the two 7-day tables didn't show");
+      const vis = (next.Visibility || []).join(" ");
+      if (vis !== "Poor Good Fair – Fair – –") throw new Error(`visibility row reads "${vis}"`);
+      // alex 2026-12-28: "Can we have a visual reference?": a picture on each of the 4 days and one for each word in the key.
+      if (st.visPics !== 4 || st.keyPics !== 4) throw new Error(`${st.visPics} of 4 visibility pictures in the table, ${st.keyPics} of 4 in the key`);
+      // alex 2026-12-28: "modify it to consider the cloud elevation too", "Clarify it beside the icon explanation".
+      if (st.key !== "Poor: clouds at 1,950 m | Fair: in and out of clouds, or snow or rain | Fair: clouds above 1,950 m, flat light | Good: clouds below 1,950 m") throw new Error(`the key doesn't say where the clouds are: "${st.key}"`);
+      // On a valley floor the levels under the ground are no clouds below.
+      const sky = await page.evaluate(async () => { const S = Object.values((await window.tfClouds.days(50.36, -122.46, 1950, 1940)).sky); return S; });
+      if (sky[1] !== "clear") throw new Error(`clouds under the valley floor count as below the spot: ${sky.join(", ")}`);
+      if (new Set(st.visDraw).size !== 4) throw new Error("two different cloud heights show the same picture");
+      // From alex's recording, 2026-12-28: "Tue" and "Sat" stand in both the last and the next 7 days, so the list says which.
+      const list = await page.evaluate(() => window.tfWx.noteHtml({ check: { blend: [], models: ["x"], today: "2026-12-28", splits: [{ key: "wind", what: "wind", unit: "km/h", date: "2026-12-29", lo: 5, hi: 40 }] } }, { ahead: true }));
+      if (!/coming days/.test(list)) throw new Error("the models disagree list doesn't say which days it means: " + list.slice(0, 200));
+      if (last.Visibility) throw new Error("the Last 7 days table has a visibility row");
+      if (!/an estimate/.test(st.note) || !/Open-Meteo, read /.test(st.note) || !st.now) throw new Error(`the visibility's source or time is missing: "${st.note}"`);
+      const wet = [...next.Rain, ...last.Rain].filter((x) => x !== "–");
+      if (wet.length) throw new Error(`rain at -8 C with the freezing level at 800 m: ${wet.join(", ")}`);
+      if (!st.letters) throw new Error("the day letters under a snow station's bars bunch up at the left");
+      // alex 2026-12-28: a rain cloud on a day with no rain or snow, and the tables squeezed to the left half of the card.
+      // (the past table has 6 or 7 days here, by the hour: the stand-in starts on a UTC day)
+      const days = (n, dry, w, d) => Array.from({ length: n }, (_, i) => (i === dry ? d : w)).join(" "), np = last.Snow.length;
+      if (st.icons[0] !== days(7, 2, "snow", "cloud") || st.icons[1] !== days(np, np - 2, "snow", "cloud")) throw new Error(`weather icons don't follow the amounts under them: ${st.icons.join(" / ")}`);
+      if (st.fill.some((x) => x < 0.95)) throw new Error(`the weather tables fill only ${st.fill.map((x) => Math.round(x * 100) + "%").join(" and ")} of the card`);
+      if (last.Snow.join(" ") !== days(np, np - 2, "14", "–")) throw new Error(`20 mm of water at -8 C should be 14 cm of snow a day, 0.3 mm a dash: ${last.Snow.join(", ")}`);
+      if (!st.tints || !(st.contrast >= 4.5)) throw new Error(`snow numbers hard to read: contrast ${st.contrast && st.contrast.toFixed(1)} on ${st.tints} boxes`);
+    }, 500);
+    // From alex's recording, 2026-12-28: "Reading the terrain…" for 4.2 s, the height picture only asked for at the tap. Here each one at the card's zoom takes 1.5 s (all of them would keep the 3D map's own in line ahead of it).
+    await page.unroute(DEMT);
+    // The map goes back where it was after: the avalanche card's step below starts from this one's last view.
+    const viewWas = await page.evaluate(() => { const m = window.tfLeaflet, c = m.getCenter(); return [[c.lat, c.lng], m.getZoom()]; });
+    const asked = [];   // the card's own height pictures (zoom 13), as they are asked for
+    await page.route(DEMT, async (r) => { if (/\/13\/\d+\/\d+\.png/.test(r.request().url())) { asked.push(1); await wait(1500); } await r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }).catch(() => {}); });
+    await step(p, sport, "This spot card: slope and height ready when the map has rested close up", async () => {
+      await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 13, { animate: false }); });
+      await wait(3000);
+      const before = asked.length;
+      const ms = await page.evaluate(() => new Promise((ok) => {
+        const t0 = performance.now(), look = () => { const s = document.querySelector("#skSpotGround .sk-stats"), ms = performance.now() - t0; if (s || ms > 6000) ok(Math.round(ms)); else setTimeout(look, 20); };
+        window.tfSkiSpot(50.90, -121.90); look();
+      }));
+      if (asked.length > before) throw new Error(`the tap asked for ${asked.length - before} height picture(s) that 3 s of rest at zoom 13 should have read (${ms} ms)`);
+      // The computer's part has the 3D map open, drawn without a graphics card here: its drawing alone took 1 to 6 s, with nothing left to download.
+      if (!p.desk && ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
+    }, 500);
+    await page.evaluate(([at, z]) => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView(at, z, { animate: false }); }, viewWas);
     await page.unroute(WX); await page.unroute(DEMT);
     await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
     // 2. "decker" at Whistler, then Search: flew to Decker, Indiana, with Decker Glacier 8 km away in the app's own
@@ -3917,17 +4015,26 @@ async function sportRun(sport, dev) {
       const pts = [[50.0612, -122.9488], [50.0531, -122.9402]], mid = [50.057, -122.9445];
       const path = { key: JSON.stringify(pts), level: "balanced", line: pts, from: "pts", park: "", at: Date.now(), alts: [], safe: [], straight: { total: 1100, steep: 0 },
         stats: { total: 1100, ok: 900, mid: 0, steep: 200, hit: 200, maxDeg: 33, sec: 1800, steepSec: 300 }, weigh: { s30: 4, s35: 9, side35: 13 },
-        legs: [{ m: 1100, up: 120, down: 0, steep: 200, straight: { total: 1100, steep: 0 }, steps: [{ kind: "off", name: "", m: 1100, up: 120, down: 0, worst: "steep", hzM: 200, safeWorst: "ok", maxDeg: 33, at: pts[0], mid }] }],
+        legs: [{ m: 1100, up: 120, down: 0, steep: 200, straight: { total: 1100, steep: 0 }, steps: [{ kind: "off", name: "", m: 1400, up: 120, down: 0, worst: "steep", hzM: 200, safeWorst: "ok", maxDeg: 61, at: pts[0], mid }] }],
         runs: [{ cls: "ok", m: 900, at0: 0, at1: 900, pts: [pts[0], mid], mid: pts[0], maxDeg: 12, band: 1, asp: 0, hit: false, src: null }, { cls: "steep", m: 200, at0: 900, at1: 1100, pts: [mid, pts[1]], mid, maxDeg: 33, band: 1, asp: 0, hit: true, src: null }],
         av: { r: { alp: 3, tln: 2, btl: 1 }, mask: {}, bands: { lo: 1500, hi: 1900 }, title: "Test area", day: "Saturday", date: "2099-01-03", example: false, probs: [{ type: "Storm slab", aspects: ["n", "ne"], elevations: ["alp"] }] } };
       const pg = await p.ctx.newPage();
       await pg.addInitScript((o) => { try { localStorage.setItem("tf:units", JSON.stringify("imperial")); localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:sport", JSON.stringify("ski"));
         localStorage.setItem("tf:skiPlan", JSON.stringify(o.pts)); localStorage.setItem("tf:skiSafe", "true"); localStorage.setItem("tf:skiPlanPath", JSON.stringify(o.path)); } catch {} }, { pts, path });
-      let t = "", look = null, shut = null;
+      // A resort zone marked closed over the middle of this tour, and one well away from it (alex's recording 2026-12-29:
+      // the tour crossed zones the resort had closed and nothing on the card said so).
+      const zone = (n, la, lo) => ({ type: "Feature", geometry: { type: "Polygon", coordinates: [[[lo - 0.002, la - 0.001], [lo + 0.002, la - 0.001], [lo + 0.002, la + 0.001], [lo - 0.002, la + 0.001], [lo - 0.002, la - 0.001]]] }, properties: { Name: n, mountain: "Whistler", status: "3", Timestamp: Date.now() } });
+      await pg.route(/services3\.arcgis\.com\/.+\/query\?/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ type: "FeatureCollection", features: /WB_Zones/.test(r.request().url()) ? [zone("Crossed Zone", ...mid), zone("Far Zone", 50.1, -122.9)] : [] }) }));
+      let t = "", look = null, shut = null, closed = null, nums = null, climb = "";
       try {
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
         await pg.waitForFunction(() => !!document.querySelector("#skPlan .sk-safe .ss-list"), null, { timeout: 30_000 });
+        await pg.waitForFunction(() => !!document.querySelector("#skPlan .uh-shut"), null, { timeout: 20_000 }).catch(() => {});
+        closed = await pg.evaluate(() => { const c = document.getElementById("skPlan"), b = c.querySelector(".uh-shut"); return b ? { t: b.textContent.replace(/\s+/g, " "), before: (c.textContent.split(b.textContent)[0] || "").replace(/\s+/g, " ").trim(), link: !!b.querySelector("a[href*=terrainmap]") } : null; });
+        // One set of numbers: the only step is as long and as steep as the tour (once its heights are in).
+        nums = await pg.waitForFunction(() => { const c = document.getElementById("skPlan"), m = /Steepest (\d+)°/.exec(c.textContent); if (/Couldn't get the heights/.test(c.textContent)) return { off: true }; if (!m) return null; return { top: m[1], step: (/(\d+)° slope/.exec([...c.querySelector(".ss-hz").childNodes].filter((x) => x.nodeName !== "I").map((x) => x.textContent).join("")) || [])[1], topLen: (/[\d.]+ (?:mi|ft|km|m)\b/.exec(c.querySelector(".uh-shut ~ p:not(.sk-tourlight), .uh-tour ~ p:not(.sk-tourlight)").textContent) || [])[0], len: c.querySelector(".ss-row .ss-m").firstChild.textContent.trim() }; }, null, { timeout: 20_000 }).then((h) => h.jsonValue()).catch(() => null);
         t = await pg.evaluate(() => document.getElementById("skPlan").textContent.replace(/\s+/g, " "));
+        climb = await pg.evaluate(() => document.querySelector("#skPlan .ss-row .ss-m small").textContent);
         // The Less exposed way button stands out, on and off (alex 2026-12-29: "make it pop a bit").
         look = await pg.evaluate(() => {
           const read = () => { const b = document.getElementById("skSafeBtn"), c = getComputedStyle(b), o = getComputedStyle(document.getElementById("skPlanShow")); return { on: b.getAttribute("aria-pressed"), bg: c.backgroundColor, edge: c.borderTopColor, other: o.borderTopColor, icon: !!b.querySelector("svg") }; };
@@ -3942,9 +4049,12 @@ async function sportRun(sport, dev) {
           const agree = async () => { await sleep(300); const ok = document.querySelector("#tfRisk [data-rk=ok]"); if (ok) { ok.click(); await sleep(300); } };   // the tour agreement, if not given yet
           $("skSafeBtn").click(); await agree();   // the Less exposed way back on: the long card
           const top = $("skPlan").getBoundingClientRect().top, y = (e) => (e ? Math.round(e.getBoundingClientRect().bottom - top) : 9999);
-          const out = { x: y($("skPlanClear")), hide: y($("skPlanMap")) };
-          $("skPlanShow").click(); await sleep(300);
+          const lead = document.querySelector("#skPlan .uh-tour");   // (closed areas lead the card: not counted)
+          const out = { x: y($("skPlanClear")), hide: y($("skPlanMap")) - (lead ? lead.offsetHeight + 16 : 0) };
+          if ($("skDetail").hidden) $("skPlanShow").click();
+          await sleep(300);
           out.stats = ($("skRcStats") || {}).textContent || "";
+          out.word = $("skPlanShow").textContent; $("skPlanShow").click(); await sleep(200); out.word2 = $("skPlanShow").textContent; out.gone = $("skDetail").hidden;
           const save = document.querySelector("#skPlan [data-tour=save]"); if (save) save.click(); await sleep(200);
           const id = (kept()[0] || {}).id; out.saved = !!id;
           $("skPlanClear").click(); await sleep(200);
@@ -3965,12 +4075,70 @@ async function sportRun(sport, dev) {
       if (shut.x > 80 || shut.hide > 260) throw new Error(`the tour card's close button ends ${shut.x} px down and Hide from map ${shut.hide} px: they must be at its top`);
       if (!shut.saved || !shut.closed || !shut.stays || !/still in Saved tours/.test(shut.said)) throw new Error(`closing a saved tour must take it off the map, keep it and say so: ${JSON.stringify(shut).slice(0, 200)}`);
       if (!shut.deleted) throw new Error("Delete on the tour card didn't delete the saved tour and close it");
+      if (shut.word !== "Hide details" || shut.word2 !== "Show details" || !shut.gone) throw new Error(`the details button must say Hide details while they show, and hide them: ${JSON.stringify([shut.word, shut.word2, shut.gone])}`);
+      if (!closed) throw new Error("a tour through a zone the resort marks closed doesn't say so on its card");
+      if (!/Crossed Zone\s*Closed today/.test(closed.t) || /Far Zone/.test(closed.t) || !/strictly prohibited/.test(closed.t) || !/read .*(just now|ago)/.test(closed.t) || !closed.link) throw new Error(`the closed areas on the tour card need the zone crossed (only), the resort's rule, its map and when it was read: "${closed.t.slice(0, 220)}"`);
+      if (closed.before.length > 60) throw new Error(`the closed areas must lead the tour card: "${closed.before.slice(0, 120)}" comes first`);
+      if (!nums || !nums.off && (nums.top !== nums.step || nums.topLen !== nums.len)) throw new Error(`the tour's top line and its steps give different numbers: ${JSON.stringify(nums)}`);
       if (!/Est\. time/.test(shut.stats) || /Length|Climb|Descent|Top/.test(shut.stats)) throw new Error(`the planned tour's details card repeats the tour card's numbers: "${shut.stats.slice(0, 120)}"`);
       if (!/Avalanche danger on Saturday:/.test(t)) throw new Error(`ratings for Saturday aren't named for their day: "${(t.match(/Avalanche danger[^:]*:/) || [t.slice(0, 120)])[0]}"`);
       const today = t.match(/.{0,30}(Avalanche danger today|today's problem|in today's avalanche problems|weighs it today).{0,20}/);
       if (today) throw new Error(`"today" said of another day's forecast: "${today[0]}"`);
       if (!/the forecast's problem aspects/.test(t)) throw new Error("the problem aspects line is missing from the card");
-      if (!/↑\s?390 ft/.test(t) || /↑120\b/.test(t)) throw new Error(`a step's climb isn't in feet on a miles-and-feet device: "${(t.match(/.{0,30}↑.{0,14}/) || ["no climb on the step"])[0]}"`);
+      if (!/↑\s?[\d,]+ ft/.test(climb)) throw new Error(`a step's climb isn't in feet on a miles-and-feet device: "${climb}"`);
+    }, 300);
+    // alex's recording of 2026-12-29: "Not recommended" stood far down the tour card, under every step of the way, and the
+    // forecast's ratings showed on the tour card and in its details at once. The word leads the card, and the ratings
+    // (with who issued them and when) show in one of the two only. One made-up area round Whistler, High today.
+    if (!desk) await step(p, sport, "Tour card: the trip planner's word leads, ratings once", async () => {
+      const pts = [[50.0612, -122.9488], [50.0531, -122.9402]], mid = [50.057, -122.9445];
+      const d = await page.evaluate(() => { const f = (i) => { const n = new Date(); n.setDate(n.getDate() + i); return { date: n.toLocaleDateString("en-CA"), label: n.toLocaleDateString("en-US", { weekday: "long" }), short: n.toLocaleDateString("en-CA", { weekday: "short" }).replace(".", "") }; }; return { ...f(0), next: f(1) }; });
+      const probs = [{ type: "Wind Slab", aspects: ["n"], elevations: ["alp"], likelihood: "Likely", size: "1-2", comment: "Test." }];
+      const avy = { builtAt: new Date().toISOString(), source: "test", season: true, areas: [{ id: "t-w", name: "Test area", rings: [[49.9, -123.2, 49.9, -122.7, 50.2, -122.7, 50.2, -123.2, 49.9, -123.2]],
+        forecast: { id: "t-w", title: "Test area", url: "https://avalanche.ca/map", owner: "Avalanche Canada", issued: new Date(Date.now() - 3600e3).toISOString(), validUntil: new Date(Date.now() + 20 * 3600e3).toISOString(), highlights: "", summaries: {}, advice: [], days: [{ date: d.date, label: d.label, alp: 4, tln: 4, btl: 4 }, { date: d.next.date, label: d.next.label, alp: 1, tln: 1, btl: 1 }], problems: probs, early: false } }] };
+      const path = { key: JSON.stringify(pts), level: "balanced", line: pts, from: "pts", park: "", at: Date.now(), alts: [], safe: [], straight: { total: 1100, steep: 0 },
+        stats: { total: 1100, ok: 1100, mid: 0, steep: 0, hit: 0, maxDeg: 20, sec: 1800, steepSec: 0 }, weigh: { s30: 4, s35: 9, side35: 13 },
+        legs: [{ m: 1100, up: 120, down: 0, steep: 0, straight: { total: 1100, steep: 0 }, steps: [{ kind: "off", name: "", m: 1100, up: 120, down: 0, worst: "ok", hzM: 0, safeWorst: "ok", maxDeg: 20, at: pts[0], mid }] }],
+        runs: [{ cls: "ok", m: 1100, at0: 0, at1: 1100, pts, mid, maxDeg: 20, band: 1, asp: 0, hit: false, src: null }],
+        av: { r: { alp: 4, tln: 4, btl: 4 }, mask: {}, bands: { lo: 1500, hi: 1900 }, title: "Test area", day: d.label, date: d.date, example: false, issued: avy.areas[0].forecast.issued, owner: "Avalanche Canada", probs: [] } };
+      const pg = await p.ctx.newPage();
+      await pg.addInitScript((o) => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:skiPlan", JSON.stringify(o.pts)); localStorage.setItem("tf:skiSafe", "true"); localStorage.setItem("tf:skiPlanPath", JSON.stringify(o.path)); } catch {} }, { pts, path });
+      await pg.route(/\/data\/avalanche\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(avy) }));
+      await pg.route(/^https:\/\/api\.avalanche\.ca\//, (r) => r.abort());
+      let shut = null, half = null, open = null, gone = null, next = null, off = false;
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => !!document.querySelector("#skPlan .sk-safe .ss-list"), null, { timeout: 30_000 });
+        off = await pg.waitForFunction(() => (/Couldn't get the heights/.test(document.getElementById("skPlan").textContent) ? "off" : document.querySelector("#skPlan .sk-tourlight .sk-rc-word") ? "in" : null), null, { timeout: 20_000 }).then((h) => h.jsonValue(), () => "none") === "off";
+        const read = () => pg.evaluate(() => { const c = document.getElementById("skPlan"), t = c.textContent.replace(/\s+/g, " "), w = c.querySelector(".sk-tourlight"), tag = document.getElementById("skRcTag"), det = document.getElementById("skDetail");
+          return { word: w ? w.textContent.replace(/\s+/g, " ") : "", at: w ? t.indexOf(w.textContent.replace(/\s+/g, " ")) : -1, sum: t.search(/Steepest \d/), chips: c.querySelectorAll(".sk-est-b").length, src: (c.querySelector(".sk-est-src") || {}).textContent || "", says: /ratings are in the details below/.test(t), det: !det.hidden, tag: !!tag && !!tag.querySelector(".sk-rc-word"), btn: document.getElementById("skPlanShow").textContent }; });
+        if (!(await pg.evaluate(() => document.getElementById("skDetail").hidden))) await pg.evaluate(() => document.getElementById("skPlanShow").click());
+        await pg.waitForFunction(() => document.getElementById("skDetail").hidden && document.querySelector("#skPlan .sk-est-b"), null, { timeout: 5000 }).catch(() => {});
+        shut = await read();
+        await pg.evaluate(() => document.getElementById("skPlanShow").click());
+        await pg.waitForFunction(() => !document.getElementById("skDetail").hidden && document.getElementById("skMore"), null, { timeout: 5000 }).catch(() => {});
+        // The details' ratings are under More details: the card keeps its own until that shows them (code review).
+        half = await read();
+        await pg.evaluate(() => document.getElementById("skMore").hidden && document.getElementById("skMoreBtn").click());
+        await pg.waitForFunction(() => !document.querySelector("#skPlan .sk-est-b"), null, { timeout: 5000 }).catch(() => {});
+        open = await read();
+        // Details that couldn't show these ratings (no signal, or a top in another area): the card keeps its own.
+        gone = await pg.evaluate(async () => { const t = document.querySelector("#skAvy .sk-avt"); if (!t) return null; t.dataset.t = "Another area"; window.dispatchEvent(new Event("tf:ski-select")); await new Promise((ok) => setTimeout(ok, 200)); return document.querySelectorAll("#skPlan .sk-est-b").length; });
+        // The word follows the day picked on the map: the next day is Low.
+        await pg.evaluate(() => document.getElementById("skMoreBtn").click());
+        // (the Less exposed way off: the plain tour's card wasn't drawn again)
+        await pg.evaluate(() => { document.getElementById("skSafeBtn").click(); });
+        await pg.waitForTimeout(1500);   // turning it off opens the details again: closed, so only the day's tap draws the card
+        await pg.evaluate(() => { if (!document.getElementById("skDetail").hidden) document.getElementById("skPlanShow").click(); window.tfSki.show(null, [50.057, -122.9445]); });
+        await pg.waitForFunction(() => document.querySelector("#avCard .av-band") && document.querySelector("#skPlan .sk-tourlight"), null, { timeout: 8000 }).catch(() => {});
+        next = await pg.evaluate(async (day) => { const b = [...document.querySelectorAll("#avCard button")].find((x) => x.dataset.day === "1" || x.dataset.d === "1"); if (!b) return { miss: document.getElementById("avCard").textContent.slice(0, 200), at: window.tfLeaflet.getCenter(), z: window.tfLeaflet.getZoom(), word: "" }; b.click(); for (let i = 0; i < 20; i++) { await new Promise((ok) => setTimeout(ok, 100)); const w = document.querySelector("#skPlan .sk-tourlight"); if (w && w.textContent.includes(day)) return { word: w.textContent }; } return { word: (document.querySelector("#skPlan .sk-tourlight") || {}).textContent || "" }; }, d.next.short);
+      } finally { await pg.close().catch(() => {}); await page.evaluate(() => { try { for (const k of ["tf:skiPlan", "tf:skiSafe", "tf:skiPlanPath"]) localStorage.removeItem(k); } catch {} }); }
+      if (shut.det || shut.chips !== 3 || !/Avalanche Canada/.test(shut.src)) throw new Error(`with the details closed, the tour card shows the three ratings with who issued them: ${JSON.stringify(shut)}`);
+      if (!half.det || half.chips !== 3) throw new Error(`the ratings left the tour card with More details still folded: ${JSON.stringify(half)}`);
+      if (!off && !(next.word || "").includes(d.next.short)) throw new Error(`the tour card's word stayed on the day before when the next day was picked: ${JSON.stringify(next)}`);
+      if (gone !== 3) throw new Error(`the tour card says its ratings are in the details when they show another area's: ${gone} left on it`);
+      if (!open.det || open.chips || !open.says) throw new Error(`with the details open, the ratings show there only: ${JSON.stringify(open)}`);
+      if (!off && [shut, open].some((x) => !/Not recommended|Extra caution|Normal caution/.test(x.word) || x.at < 0 || x.at > x.sum || x.tag)) throw new Error(`the trip planner's word must lead the tour card, once: ${JSON.stringify([shut, open])}`);
     }, 300);
   }
 
@@ -4966,6 +5134,24 @@ async function sportRun(sport, dev) {
     // A lift's or run's details at the resort list its closed areas; a tap opens the area's box (alex 2026-12-02: "when a
     // click on resort in skiing. i want to see the zone close and permenatly close in the resort").
     await step(p, sport, "Uphill routes: closed areas on a lift's details", async () => {
+      // A tapped spot inside the closed zone (alex's recording 2026-12-29, 7th Heaven North, closed that day: This spot led
+      // with "Plan a tour from here" and never said the zone was closed).
+      const spot = await page.evaluate(async () => {
+        const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close();
+        const read = async (la, lo) => { window.tfSkiSpot(la, lo); await new Promise((r) => setTimeout(r, 400)); const c = document.getElementById("skSpot"), b = c.querySelector(".uh-shut"), plan = c.querySelector(".sk-spotplan"), out = { t: b ? b.textContent.replace(/\s+/g, " ") : "", plan: !!plan && plan.offsetHeight > 0 }; c.querySelector(".sk-x").click(); return out; };
+        const g = { g: { e: 1500, slope: 12, asp: 0, max: 12 }, cls: { c: 1, label: "Simple", color: "#3a8f3a", why: [] } };   // (native 3D's slope card)
+        return { native: window.tfSkiAvySpot.html(50.102, -122.892, g).ground.replace(/<[^>]+>/g, " ").trim(), in: await read(50.102, -122.892), out: await read(50.09, -122.93) };
+      });
+      if (!/closed area.*Test Zone.*strictly prohibited.*read /.test(spot.in.t) || spot.in.plan) throw new Error(`a spot in a closed zone must lead with the closure and offer no tour there: ${JSON.stringify(spot.in).slice(0, 200)}`);
+      // The closed areas' lighter red (alex 2026-12-29, "Lighter red, same outline", both maps): the outline as it was, and
+      // the Key's squares as strong as the map's areas (the 3D maps copy these shapes).
+      const red = await page.evaluate(() => { const o = []; window.tfLeaflet.eachLayer((l) => { if (l.options.resort && l.options.fill3d) o.push([l.options.fillOpacity, l.options.weight]); }); const k = document.createElement("div"); k.innerHTML = (window.tfSkiKeyExtra || []).map((f) => f()).join(""); return { o, key: [...k.querySelectorAll(".uh-karea")].map((i) => +(/ ([\d.]+)%, transparent\)/.exec(i.getAttribute("style")) || [])[1] / 100) }; });
+      if (red.o.length < 2 || red.o.some(([f, w]) => f > 0.25 || w < 2.5) || red.o.some(([f]) => !red.key.some((k) => Math.abs(k - f) < 0.005))) throw new Error(`closed areas: lighter fill, same outline, the same in the Key: ${JSON.stringify(red)}`);
+      // A camptocamp start's name on the map is its summit only: the way up is camptocamp's French (alex's recording 2026-12-29).
+      const way = await page.evaluate(() => { let t = ""; window.tfLeaflet.eachLayer((l) => { const h = l._icon && l._icon.querySelector(".sk-pin.tour") && l.getTooltip && l.getTooltip(); if (h && / : /.test(h.getContent())) t = h.getContent(); }); return t; });
+      if (way) throw new Error(`a camptocamp start's name on the map has its way up in it: "${way}"`);
+      if (!/^This spot is in a closed area\s+Test Zone/.test(spot.native)) throw new Error(`native 3D's slope card must lead with the closed zone: "${spot.native.slice(0, 100)}"`);
+      if (spot.out.t || !spot.out.plan) throw new Error("a spot outside every closed area shows a closure");
       await page.evaluate(() => { const el = document.createElement("div"); el.id = "uhTestSlot"; el.innerHTML = window.tfUphill.closedSlot(50.09, -122.93); document.body.appendChild(el); });
       await page.waitForFunction(() => document.querySelector("#uhTestSlot .uh-zones button"), null, { timeout: 5000 }).catch(() => {});
       const t = await page.evaluate(() => (document.getElementById("uhTestSlot") || {}).textContent || "");

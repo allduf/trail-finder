@@ -1190,7 +1190,7 @@
     // Each stop also gets a dot under its number, which the 3D map copies (it draws lines and dots, not HTML pins).
     const mk = (ll, icon) => {
       dots.addLayer(L.circleMarker(ll, { radius: 8, weight: 2, color: "#fff", fillColor: /pick/.test(icon.options.className) ? "#ffd43b" : "#7b2ff7", fillOpacity: 1, interactive: false }));
-      dots.addLayer(L.marker(ll, { interactive: false, keyboard: false, icon }));
+      dots.addLayer(L.marker(ll, { tfLabel: true, interactive: false, keyboard: false, icon }));
     };
     if (mode === "tap") stops.forEach((s, i) => mk(s.ll, stopIcon(i === 0 ? "S" : i)));
     else {

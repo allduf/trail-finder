@@ -112,6 +112,8 @@
     const b = ((+m[1] + (plan ? 0 : 90)) % 360 + 360) % 360;
     return { b: Math.round(b), c: plan ? "#ffffff" : fill ? fill[1] : "#4b0fb0", e: plan ? "#4b1aa0" : edge ? edge[1] : "#ffffff" };
   };
+  // Where a marker shows: a planned point's number a few pixels over when it would cover another (pin-spread.js).
+  const spot = (l) => (l.options.tfLabel && l._tfShift && window.tfPinSpread ? window.tfPinSpread.spot(l) : l.getLatLng());
   function shapes() {
     const lines = [], dots = [], labels = [], arrows = [];
     for (const l of leaves()) {
@@ -139,7 +141,7 @@
           if (a) arrows.push({ type: "Feature", geometry: { type: "Point", coordinates: [r5(q.lng), r5(q.lat)] }, properties: { ...a, img: `tfta:${a.c}:${a.e}` } });
           continue;
         }
-        const p = l.getLatLng(), at = [r5(p.lng), r5(p.lat)], c = colourIn(html), txt = textOf(h && h.outerHTML != null ? h.outerHTML : h).slice(0, 24);
+        const p = spot(l), at = [r5(p.lng), r5(p.lat)], c = colourIn(html), txt = textOf(h && h.outerHTML != null ? h.outerHTML : h).slice(0, 24);
         if (txt) {
           const col = c || "#14211a";
           labels.push({ type: "Feature", geometry: { type: "Point", coordinates: at }, properties: { t: txt, c: col, img: `tftl:${col}:${txt}` } });
@@ -157,7 +159,7 @@
       // (a marker by where it is and its look: the trails' arrows are made new on each redraw, the same ones mostly)
       s += (l.getLatLngs ? L.stamp(l) : "") + ":";
       if (l.getLatLngs) { const a = l.getLatLngs().flat(2), z = a[a.length - 1]; s += a.length + (z ? z.lat.toFixed(5) + z.lng.toFixed(5) : ""); }
-      else if (l.getLatLng) { const p = l.getLatLng(); s += p.lat.toFixed(5) + p.lng.toFixed(5); }
+      else if (l.getLatLng) { const p = spot(l); s += p.lat.toFixed(5) + p.lng.toFixed(5); }
       if (o.icon && o.icon.options) { const h = o.icon.options.html; s += String(h && h.outerHTML != null ? h.outerHTML : h || "").length; }
       s += (o.color || "") + (o.opacity == null ? "" : o.opacity) + (o.weight || "") + "|";
     }
