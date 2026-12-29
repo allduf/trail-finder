@@ -485,6 +485,7 @@ async function sportRun(sport, dev) {
     await page.unroute(WX);
     await page.route(WX, (r) => {
       const f = wxFix(), u = new URL(r.request().url()), hd = { "access-control-allow-origin": "*" };
+      f.timezone = "America/Los_Angeles";   // same clock as Vancouver, outside the site's own blend of models (wxcheck.js BLEND_ZONES), whose real amounts would come in
       const send = (j) => r.fulfill({ contentType: "application/json", headers: hd, body: JSON.stringify(j) });
       if (!/cloud_cover_/.test(u.search)) {
         f.daily.precipitation_sum.fill(20); f.daily.snowfall_sum.fill(1.6); f.daily.temperature_2m_max.fill(-6);
@@ -557,17 +558,21 @@ async function sportRun(sport, dev) {
       if (last.Snow.join(" ") !== days(np, np - 2, "14", "–")) throw new Error(`20 mm of water at -8 C should be 14 cm of snow a day, 0.3 mm a dash: ${last.Snow.join(", ")}`);
       if (!st.tints || !(st.contrast >= 4.5)) throw new Error(`snow numbers hard to read: contrast ${st.contrast && st.contrast.toFixed(1)} on ${st.tints} boxes`);
     }, 500);
-    // From alex's recording, 2026-12-28: "Reading the terrain…" for 4.2 s, the height picture only asked for at the tap. Here each one takes 1.5 s.
+    // From alex's recording, 2026-12-28: "Reading the terrain…" for 4.2 s, the height picture only asked for at the tap. Here each one at the card's zoom takes 1.5 s (all of them would keep the 3D map's own in line ahead of it).
     await page.unroute(DEMT);
-    await page.route(DEMT, async (r) => { await wait(1500); await r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }).catch(() => {}); });
+    const asked = [];   // the card's own height pictures (zoom 13), as they are asked for
+    await page.route(DEMT, async (r) => { if (/\/13\/\d+\/\d+\.png/.test(r.request().url())) { asked.push(1); await wait(1500); } await r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }).catch(() => {}); });
     await step(p, sport, "This spot card: slope and height ready when the map has rested close up", async () => {
       await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 13, { animate: false }); });
       await wait(3000);
+      const before = asked.length;
       const ms = await page.evaluate(() => new Promise((ok) => {
         const t0 = performance.now(), look = () => { const s = document.querySelector("#skSpotGround .sk-stats"), ms = performance.now() - t0; if (s || ms > 6000) ok(Math.round(ms)); else setTimeout(look, 20); };
         window.tfSkiSpot(50.90, -121.90); look();
       }));
-      if (ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
+      if (asked.length > before) throw new Error(`the tap asked for ${asked.length - before} height picture(s) that 3 s of rest at zoom 13 should have read (${ms} ms)`);
+      // The computer's part has the 3D map open, drawn without a graphics card here: its drawing alone took 1 to 6 s, with nothing left to download.
+      if (!p.desk && ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
     }, 500);
     await page.unroute(WX); await page.unroute(DEMT);
     await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
