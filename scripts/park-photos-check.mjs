@@ -21,5 +21,8 @@ const hosts = [["YouTube", /youtube/], ["Skaping", /skaping/], ["Brownrice", /br
 const cams = JSON.stringify(JSON.parse(read("data/webcams.json")).cams.map((c) => c.embed || ""));
 for (const [name, re] of hosts) if (re.test(cams) && privacy.split(name).length < 3) bad.push(`privacy.html doesn't name the webcam player ${name} (English and French)`);
 if (!/<b>Cookies:<\/b>/.test(privacy) || !/<b>Témoins \(cookies\) :<\/b>/.test(privacy)) bad.push("privacy.html has no Cookies paragraph (English and French)");
+// The page said "You can use all of it without an account" while saving maps offline asked for one (2026-12-28).
+if (/tfAccount\.require\(/.test(read("offline.js")) && !(/saving maps offline and posting reports need a free one/.test(privacy) && /enregistrer des cartes hors ligne et publier des rapports en demandent un/.test(privacy)))
+  bad.push("privacy.html doesn't say that saving maps offline needs a free account (English and French)");
 if (bad.length) { console.error(`Park photos and privacy page: ${bad.length} problem(s):\n  ${bad.slice(0, 20).join("\n  ")}`); process.exit(1); }
 console.log(`Park photos: ${info.photos.length} links, no pictures. Privacy page names the visit count, webcam players and cookies.`);
