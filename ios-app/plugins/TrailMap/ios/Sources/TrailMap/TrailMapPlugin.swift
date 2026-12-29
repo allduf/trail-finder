@@ -1234,7 +1234,13 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             let saved: [String] = base == "winter" ? ["wide", "widejp", "winter", "saved"] : base == "sat" ? ["back", "saved"] : ["names", base, "saved"]
             return !arrived.isEmpty && CACurrentMediaTime() - cameAt >= 0.4 && came(at: CGPoint(x: map.bounds.midX, y: map.bounds.midY), saved, photo: true)
         }
-        let share = CACurrentMediaTime() - askedAt < 0.6 ? 0.9 : 0.5   // of the pictures asked for
+        // When the photos first cover the screen, for the "Native times" line: the next slow opening then says what it waited for.
+        let photo = base == "winter" || base == "sat"
+        if photo && !timing.has("far") && covered(by: ["far", "esri"]) { timing.mark("far") }
+        if base == "winter" && !timing.has("wide") && covered(by: ["wide", "widejp"]) { timing.mark("wide") }
+        // Of the pictures asked for: nearly all, or from 0.6 s on half; for the photo styles then only the whole screen covered
+        // counts (alex 2026-12-28 10:36 PM, Low Power Mode: first picture at 0.28 s, 53 of 53 from the phone, shown at 2.5 to 3.1 s).
+        let share = CACurrentMediaTime() - askedAt < 0.6 ? 0.9 : photo ? 0 : 0.5
         let done = asked.filter { arrived.contains($0) || failed.contains($0) }.count
         if Double(done) < share * Double(asked.count) { return false }
         if base == "sat" { return covered(by: ["far", "sat"]) }
@@ -1243,6 +1249,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         // The summer photo is needed too: past the border a far-view square with no photo comes see-through.
         guard covered(by: ["far", "esri"]) else { return false }
         if covered(by: ["wide", "widejp"]) { return true }
+        if Double(done) < 0.5 * Double(asked.count) { return false }   // no far-view winter photo here (yet): never green summer ground first
         let snow = asked.filter { $0.hasPrefix("winter/") || $0.hasPrefix("sharp") }
         if asked.contains(where: { $0.hasPrefix("wide") && !arrived.contains($0) && !failed.contains($0) }) { return false }   // one still to come
         return Double(snow.intersection(arrived).count) >= 0.95 * Double(snow.count)

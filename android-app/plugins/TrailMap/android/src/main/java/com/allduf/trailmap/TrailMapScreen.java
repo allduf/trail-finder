@@ -519,13 +519,20 @@ final class TrailMapScreen extends FrameLayout {
             if (k.startsWith(base + "/")) pictures = true;
             if (k.startsWith("winter/") || k.startsWith("sharp")) { snow++; if (came.contains(k)) snowIn++; }
         }
-        double share = android.os.SystemClock.elapsedRealtime() - askedAt < 600 ? 0.9 : 0.5;   // of the pictures asked for
+        // When the photos first cover the screen, for the "Native times" line: the next slow opening then says what it waited for.
+        boolean photo = "winter".equals(base) || "sat".equals(base);
+        if (photo && !timing.has("far") && covered("far", "esri")) timing.mark("far");
+        if ("winter".equals(base) && !timing.has("wide") && covered("wide", "widejp")) timing.mark("wide");
+        // Of the pictures asked for: nearly all, or from 0.6 s on half; for the photo styles then only the whole screen covered
+        // counts (alex's iPhone 2026-12-28 10:36 PM, Low Power Mode: first picture at 0.28 s, shown at 2.5 to 3.1 s).
+        double share = android.os.SystemClock.elapsedRealtime() - askedAt < 600 ? 0.9 : photo ? 0 : 0.5;
         if (done < share * asked.size()) return false;
         if ("sat".equals(base)) return covered("far", "sat");
         // The drawn Map and Topo; or their pictures, when those are asked for (nothing much shows under them).
         if (!"winter".equals(base)) return covered(pictures ? base : "names");
         // The summer photo is needed too: past the border a far-view square with no photo comes see-through.
-        return covered("far", "esri") && (covered("wide", "widejp") || (!wideToCome && snowIn >= 0.95 * snow));
+        return covered("far", "esri") && (covered("wide", "widejp")
+            || (done >= 0.5 * asked.size() && !wideToCome && snowIn >= 0.95 * snow));   // no far-view winter photo here (yet): never green summer ground first
     }
     private int photoRetries = 0;
     private boolean photoRetrying = false;

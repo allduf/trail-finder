@@ -1,1 +1,1 @@
-The map in the iPhone and Android apps shows sooner after the app opens: it no longer waits for nearly every picture. ||| Dans les applis iPhone et Android, la carte s'affiche plus tôt à l'ouverture : elle n'attend plus presque toutes les images.
+The map can show sooner when the app opens (iPhone and Android app update). ||| La carte peut s’afficher plus vite à l’ouverture de l’appli (mise à jour des applis iPhone et Android).
