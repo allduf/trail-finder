@@ -29,6 +29,7 @@ const APP_CHECKS = [...NATIVE_CHECKS, "Android app", "iPhone app"];   // waited 
 const START_MIN = 45;    // on its turn this long and a needed check has not even started: it steps aside
 const GREEN_MIN = 30;    // green this long and GitHub still has not merged it: it steps aside
 const RETRY_MIN = 60;    // a "By hand" one gets another try after this long
+const SKIP_CI = /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: *true/im;
 const BAD = ["failure", "timed_out", "startup_failure"];
 
 // Why a pull request with auto-merge on is not in line, or null. say: worth one comment, its thread can't see it otherwise.
@@ -36,6 +37,8 @@ export function keptOut(p) {
   if (p.labels.includes("hold")) return { why: 'On hold (label "hold")' };
   if (p.files.some((f) => f.startsWith("videos/")) && !p.labels.includes("video-ok"))
     return { why: 'A video waits for alex\'s yes (label "video-ok")', say: true };
+  // A squash merge copies every commit message; one "[skip ci]" and the publish and app builds never start (PR 1543, 2026-12-29).
+  if (SKIP_CI.test(p.message || "")) return { why: 'A commit says "skip ci", which would stop the publish: turn auto-merge on again with its own commit_message', say: true };
   const m = /^[\s>*_-]*code[ -]review[*_]*:(.*)$/im.exec(p.body || ""), at = m && /\bat `?([0-9a-f]{7,40})\b/i.exec(m[1]);
   if (!at) return { why: 'No code review line in its text yet: "Code review: <result> (at <commit>)"', say: true };
   const i = p.commits.findIndex((c) => c.sha.startsWith(at[1].toLowerCase()));
@@ -123,6 +126,7 @@ function selfTest() {
   ok("the one on keeps its turn", [pr(1), pr(2, { turn: true, runs: [run("Phone test")] })], 2, "wait");
   ok("urgent goes first", [pr(1, { turn: true }), pr(2, { labels: ["urgent"] })], 2, "merge");
   ok("hold never enters", [pr(1, { labels: ["hold", "urgent"], turn: true })], null, null, { 1: /hold/ });
+  ok("skip ci would stop the publish", [pr(1, { message: "Fix\n\n* wip [skip ci]" })], null, null, { 1: /skip ci/ });
   ok("a video waits for alex", [pr(1, { files: ["videos/fishing.mp4", "tutorials.js"] })], null, null, { 1: /alex/ });
   ok("a video alex said yes to", [pr(1, { files: ["videos/fishing.mp4"], labels: ["video-ok"] })], 1, "merge");
   ok("no code review", [pr(1, { body: "Changed a button" })], null, null, { 1: /No code review/ });
@@ -195,10 +199,13 @@ async function main(dry) {
     const sha = p.head.sha, status = lineStatus(sha);
     const since = all(`/issues/${p.number}/events`).filter((e) => /^auto_(merge|squash|rebase)_enabled$/.test(e.event)).at(-1)?.created_at || p.created_at;
     const text = status?.description || "", turn = text.startsWith(TURN);
-    prs.push({ number: p.number, title: p.title, sha, since, status, labels: p.labels.map((x) => x.name), body: p.body,
+    const commits = all(`/pulls/${p.number}/commits`);
+    // what the merge commit will say: auto-merge's own text when it was given one, else every commit's
+    const message = [p.auto_merge.commit_title || p.title, p.auto_merge.commit_message ?? commits.map((c) => c.commit.message).join("\n")].join("\n");
+    prs.push({ number: p.number, title: p.title, message, sha, since, status, labels: p.labels.map((x) => x.name), body: p.body,
       files: all(`/pulls/${p.number}/files`).map((f) => f.filename), behind: api(`/compare/main...${sha}`).behind_by,
       conflict: p.mergeable === false, runs: runsOf(sha), turn, turnMin: turn ? minutes(status) : 0, greenMin: status?.state === "success" ? minutes(status) : 0, stuckMin: minutes(status),
-      commits: all(`/pulls/${p.number}/commits`).map((c) => ({ sha: c.sha, auto: takenIn(c) })), stuck: text.startsWith("By hand:") ? text : null });
+      commits: commits.map((c) => ({ sha: c.sha, auto: takenIn(c) })), stuck: text.startsWith("By hand:") ? text : null });
   }
 
   const setStatus = (p, state, text, again) => {

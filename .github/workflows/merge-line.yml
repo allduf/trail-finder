@@ -50,7 +50,7 @@ jobs:
   # end, and the schedule above is far too rare. A newer look stops the older timer, so there is only ever one.
   timer:
     needs: line
-    if: ${{ !cancelled() && needs.line.outputs.again == 'true' }}
+    if: ${{ !cancelled() && (needs.line.outputs.again == 'true' || needs.line.result == 'failure') }}   # a GitHub hiccup too
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -60,4 +60,10 @@ jobs:
       - name: Look again in 8 minutes
         env:
           GH_TOKEN: ${{ github.token }}
-        run: sleep 480 && gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/merge-line.yml/dispatches" -f ref=main
+        run: |
+          sleep 480
+          for i in 1 2 3 4 5; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/merge-line.yml/dispatches" -f ref=main && exit 0
+            sleep 30
+          done
+          exit 1
