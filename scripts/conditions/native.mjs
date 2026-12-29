@@ -166,6 +166,10 @@ const phone = {
     try { writeFileSync(join(OUT, `crash-${++phone._n}.txt`), fresh); } catch {}
     const who = [...new Set(fresh.split("\n").filter((l) => /FATAL|Process: |WATCHDOG|system_server|>>> /.test(l)).map((l) => l.replace(/^.*?(?:AndroidRuntime|DEBUG|libc|Watchdog)\s*:\s*/, "").trim()))].slice(0, 12);
     if (who.length) console.log("    crash lines: " + who.join(" | ").slice(0, 900));
+    // The simulator's own Android restarting (busy machine), told by Google's own process alone: not this app's crash
+    // (2026-12-29, while Whistler was being saved). Said in the log; whether the app is still open is checked after.
+    const procs = [...fresh.matchAll(/Process: ([\w.:]+)|>>> ([\w.:]+)/g)].map((m) => m[1] || m[2]);
+    if (procs.length && procs.every((p) => /^com\.google\.android\.gms\b/.test(p)) && /DeadSystemException/.test(fresh)) { console.log("::warning::Tough conditions: the simulator's own system restarted"); return ""; }
     return "APP CRASHED: " + ((fresh.match(/(?:Exception|Error|signal)[^\n]*/) || [fresh.slice(-160)])[0]).slice(0, 200);
   },
   // "Trail Finder isn't responding" (Android, after 5 s): it covered the app and took every tap, so 8 steps in a row failed
