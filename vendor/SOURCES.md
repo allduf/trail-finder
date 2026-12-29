@@ -85,4 +85,6 @@ acorn 8.19.0 is a build tool, not part of the app: scripts/trim-site.mjs uses it
 `licenses/` holds the licence text of each library above and of the native apps' libraries (MapLibre Native, Capacitor,
 AndroidX/OkHttp/Firebase under Apache 2.0), copied from each package on 2026-11-29. `credits.html` (Software) links to
 them, as their licences ask.
+`licenses/suncalc.txt` (suncalc@1.9.0, BSD-2-Clause) covers the sun and moon sums in `hunting.js` and `fishing.js`, written after
+SunCalc: their `/*! ... */` line stays in the published copy (`scripts/trim-site.mjs`).
 Turning the flat map is our own code (`map-turn.js`, 2026-11-30), so no GPL library is left in the app.
