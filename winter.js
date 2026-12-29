@@ -791,6 +791,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 #skiPane .sk-days tr + tr td { border-top: 1px solid var(--line); }
 #skiPane .sk-days small { color: var(--muted); font-size: .66rem; }
 #skiPane .sk-days .sk-dsnow { display: inline-block; min-width: 1.8em; border-radius: 4px; padding: 0 2px; }
+#skiPane .sk-days .sk-dvis { padding: 0 3px; }
+/* Snow amounts on the snow map's colours: dark numbers in both themes (alex 2026-12-28: a grey 2 on a grey box). */
+#skiPane .sk-tint, #skiPane .sk-stats .sk-tint { background: var(--c); color: #10141a; }
+#skiPane .sk-stats .sk-tint span { color: #10141a; }
 #skiPane .sk-spot .sk-fold summary { cursor: pointer; font-weight: 700; font-size: .85rem; padding: 4px 0; }
 #skiPane .sk-spot .sk-spotacts { margin-top: 4px; }
 html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
@@ -2616,11 +2620,27 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     if (RAIN_CODES.includes(code) && snowCm >= 1 && snowCm / CM_PER_MM >= mm / 2) return snowCm >= 10 ? 75 : 73;
     return code;
   };
+  // The hours of a day made to add up to the day's own water. The middle of three models hour by hour adds up to less (or
+  // more) than the middle of their day totals, and the tables show day total less snow as rain: alex 2026-12-28 saw 6, 2
+  // and 3 mm of rain at 2,157 m on days that never got over -6°C. wxcheck.js does the same for the days its own blend covers.
+  function hoursToDays(w) {
+    const h = w.hourly, dd = w.daily;
+    if (!dd || !dd.time || !dd.precipitation_sum) return;
+    const by = new Map();
+    h.time.forEach((t, i) => { const d = t.slice(0, 10); if (!by.has(d)) by.set(d, []); by.get(d).push(i); });
+    dd.time.forEach((d, k) => {
+      const idx = by.get(d), day = dd.precipitation_sum[k];
+      if (day == null || !idx || idx.length < 23 || idx.some((i) => h.precipitation[i] == null)) return;   // whole days only (23 hours when the clocks go forward)
+      const sum = idx.reduce((t, i) => t + h.precipitation[i], 0);
+      idx.forEach((i) => { h.precipitation[i] = sum > 0.05 ? h.precipitation[i] * (day / sum) : day / idx.length; });
+    });
+  }
   // Every hour's (and day's) snowfall worked out again at the height asked for, from its precipitation (weather()).
   // sl: Environment Canada's snow level for each hour (or nothing).
   function splitAtHeight(w, ele, sl) {
     const h = w && w.hourly;
     if (!h || !h.precipitation || !h.freezing_level_height || ele == null) return w;
+    hoursToDays(w);
     h.snowfall = h.precipitation.map((p, i) => {
       const s = snowShare(ele, h.freezing_level_height[i], h.temperature_2m ? h.temperature_2m[i] : null, ele, sl ? sl[i] : null);
       return s == null ? h.snowfall[i] : (p || 0) * s * CM_PER_MM;
@@ -3132,6 +3152,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
         const span = (r) => (r.s === 0 && r.e === hs.length - 1 ? "all day" : `${hourWord(hs[r.s].t, tz)} to ${hourWord(hs[r.e].t + 3600, tz)}`);
         let big, col, line;
         if (inside >= hs.length / 2) { big = "Poor: in the cloud"; col = CHIGH; line = `The top is in the cloud ${span(run("inside"))}. Hard to see the slope and the way.`; }
+        else if (good >= hs.length / 2 && hs.filter((x) => x.wet || x.top === "inside").length >= hs.length / 4) { big = "Fair"; col = CMID; line = "Snow, rain or cloud at the top for part of the day."; }   // as This spot's visibility row says it
         else if (good >= hs.length / 2) {
           const above = n("above") > n("clear");
           big = above ? "Good: above the clouds" : "Good"; col = COK;
@@ -4947,7 +4968,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const sum = (arr, a, b) => { let t = 0; for (let i = Math.max(0, a); i <= Math.min(arr.length - 1, b); i++) t += arr[i] || 0; return t; };
     const past = [aw.snow24, aw.snow72, sum(h.snowfall, i0 - 167, i0)], ahead = (b) => (i0 + b > h.time.length - 1 ? null : sum(h.snowfall, i0 + 1, i0 + b)), next = [24, 72, 168].map(ahead);   // null: a kept forecast stops before then, never a part of it
     const n = (v) => (v == null ? "–" : v >= 0.5 ? uCm(v) : "0");
-    const box = (v, label) => { const c = snowColor(v); return `<div${c ? ` style="background:rgba(${c.map(Math.round).join(",")},.55)"` : ""}><b>${n(v)}</b><span>${label}</span></div>`; };
+    const tint = (v) => { const c = snowColor(v); return c ? ` style="--c:rgb(${c.map(Math.round).join(",")})"` : ""; };   // the map's own colour, with dark numbers on it (.sk-tint)
+    const box = (v, label) => { const c = tint(v); return `<div${c ? ` class="sk-tint"${c}` : ""}><b>${n(v)}</b><span>${label}</span></div>`; };
     const LBL = ["24 h", "3 days", "7 days"];
     const wind = h.wind_speed_10m[i0], wdir = COMPASS[Math.round((h.wind_direction_10m[i0] || 0) / 45) % 8];
     let html = `<h4>Snow at ${fmtM(g.e)}</h4>${wxKeptHtml(w)}
@@ -4959,6 +4981,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     // Day by day: snow, rain, high / low and wind, the 7 days before today and today plus the 6 after.
     let t0 = dd.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: w.timezone }));
     if (t0 < 0) t0 = 7;
+    // Visibility (alex 2026-12-28), on the coming days only: filled in by spotVis when the clouds are in.
+    const vis = !wxKept(w) && window.tfClouds && window.tfClouds.days;
     const strip = (title, a, b) => {
       const idx = [];
       for (let i = Math.max(0, a); i < Math.min(dd.time.length, b); i++) idx.push(i);
@@ -4968,19 +4992,36 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       const row = (head, f) => `<tr><th>${head}</th>${idx.map((i) => `<td>${f(i)}</td>`).join("")}</tr>`;
       return `<h5>${title}</h5><div class="sk-daysx"><table class="sk-days">
         ${row("", (i) => `<b>${day(i)}</b><br>${wic(dd.weather_code[i])}`)}
-        ${row("Snow", (i) => { const v = dd.snowfall_sum[i] || 0, c = snowColor(v); return v >= 0.5 ? `<b class="sk-dsnow"${c ? ` style="background:rgba(${c.map(Math.round).join(",")},.6)"` : ""}>${uSnowN(v)}</b>` : "–"; })}
+        ${row("Snow", (i) => { const v = dd.snowfall_sum[i] || 0, c = tint(v); return v >= 0.5 ? `<b class="sk-dsnow${c ? " sk-tint" : ""}"${c}>${uSnowN(v)}</b>` : "–"; })}
         ${row("Rain", (i) => (rain(i) >= 1 ? `${uRainN(rain(i))}` : "–"))}
         ${row("High", (i) => deg(dd.temperature_2m_max[i]))}
         ${row("Low", (i) => deg(dd.temperature_2m_min[i]))}
         ${row("Wind", (i) => `${uSpdN(dd.wind_speed_10m_max[i] || 0)}<br><small>${COMPASS[Math.round((dd.wind_direction_10m_dominant[i] || 0) / 45) % 8]}</small>`)}
+        ${vis && a === t0 ? row("Visibility", (i) => `<span class="sk-dvis" data-vis="${esc(dd.time[i])}">…</span>`) : ""}
       </table></div>`;
     };
     html += `<h4>Weather at ${fmtM(g.e)}</h4>
       <p>Now <b>${wic(w.current.weather_code ?? dd.weather_code[t0])} ${uC(w.current.temperature_2m)}</b> · wind ${uKmh(wind || 0)} from the ${wdir}</p>
       ${strip(dd.time.length >= t0 + 7 ? "Next 7 days" : `Next ${dd.time.length - t0} days`, t0, t0 + 7)}${strip("Last 7 days", t0 - 7, t0)}
-      <p class="sk-note">${IMP() ? "Snow and rain in inches, wind in mph" : "Snow in cm, rain in mm, wind in km/h"} (strongest of the day, and where it comes from). Weather through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> and the models named below, at this spot's height. Snow and rain split by Environment Canada's snow level where it has one, else by the freezing level. All estimates.</p>${wxNote(w, true)}`;
+      <p class="sk-note">${IMP() ? "Snow and rain in inches, wind in mph" : "Snow in cm, rain in mm, wind in km/h"} (strongest of the day, and where it comes from). Weather through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> and the models named below, at this spot's height. Snow and rain split by Environment Canada's snow level where it has one, else by the freezing level. All estimates.</p>${vis ? `<p class="sk-note" id="skVisNote" hidden></p>` : ""}${wxNote(w, true)}`;
     if (!wxKept(w)) html += `<h5>Avalanche weather</h5>${signsHtml(aw, g.e, { noSnow: true })}`;
     return html;
+  }
+  // The visibility row of the Next 7 days table: poor, fair or good for each day from the clouds at this height (clouds.js
+  // days). Nothing to show (no signal, the service busy): the row goes, never a guess.
+  function spotVis(p, live) {
+    const cells = () => [...document.querySelectorAll("#skSpotSnow [data-vis]")];
+    if (!p || !cells().length) return;
+    const drop = () => { if (live()) cells().slice(0, 1).forEach((c) => c.closest("tr").remove()); };
+    p.then((v) => {
+      if (!live()) return;
+      if (!cells().some((c) => v.days[c.dataset.vis])) return drop();
+      cells().forEach((c) => { c.textContent = { poor: "Poor", fair: "Fair", good: "Good" }[v.days[c.dataset.vis]] || "–"; });
+      const n = $("skVisNote"), at = window.tfAsOf ? window.tfAsOf(v.at).replace(/\.$/, "") : "";
+      if (!n) return;
+      n.innerHTML = `<span>Visibility: an estimate for 8 am to 4 pm, from the clouds forecast at this height.</span> <span>Poor: likely in the clouds half of that time or more. Fair: part of it, or with snow or rain falling.</span> <span>The next 5 days only: later cloud forecasts are too uncertain.</span> <span>Middle value of ${v.models} weather models, through Open-Meteo${at ? `, read ${esc(at)}` : ""}.</span>`;
+      n.hidden = false;
+    }, drop);
   }
   // The closest route on the map (within 3 km), hut (within 10 km) and snow station (within 30 km).
   function spotNearHtml(lat, lon) {
@@ -5084,8 +5125,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     // Rapid taps around the map ask Open-Meteo once, for the spot they stop on.
     await new Promise((ok) => setTimeout(ok, 400));
     if (!live()) return;
+    const visP = window.tfClouds && window.tfClouds.days ? window.tfClouds.days(lat, lon, g.e) : null;   // asked with the weather, never holding it up
+    if (visP) visP.catch(() => {});
     const wxIn = () => weather(lat, lon, g.e, true).then((w) => {
       fill("skSpotSnow", spotSnowHtml(w, g));
+      spotVis(visP, live);
       wxLate(w, () => { if (live()) wxIn(); });
     });
     wxIn().catch(() => fill("skSpotSnow", `<p class="sk-note">Couldn't load the weather here. Check your connection and try again.</p>`));

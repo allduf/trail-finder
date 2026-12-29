@@ -479,6 +479,51 @@ async function sportRun(sport, dev) {
       const one = await page.evaluate(() => /Weather model from/.test(document.getElementById("skSpot").innerText));
       if (one) throw new Error(`the weather credit still says "Weather model from" (one model) next to the models' list`);
     }, 500);
+    // alex 2026-12-28 (screenshot of This spot at 2,157 m): "CAN we add the visibility", rain of 6, 2 and 3 mm on days that
+    // never got over -6 C (the hours' middle values added up to less than the day's, and the gap showed as rain), and a grey
+    // 2 on a grey box. Here: -8 C, hours adding up to 12 mm of a 20 mm day, cloud at the spot on some days.
+    await page.unroute(WX);
+    await page.route(WX, (r) => {
+      const f = wxFix(), u = new URL(r.request().url()), hd = { "access-control-allow-origin": "*" };
+      const send = (j) => r.fulfill({ contentType: "application/json", headers: hd, body: JSON.stringify(j) });
+      if (!/cloud_cover_/.test(u.search)) {
+        f.daily.precipitation_sum.fill(20); f.daily.snowfall_sum.fill(1.6); f.daily.temperature_2m_max.fill(-6);
+        f.hourly.precipitation.fill(0.5); f.hourly.temperature_2m.fill(-8); f.hourly.freezing_level_height.fill(800);
+        return send(f);
+      }
+      // Today in the cloud all day, tomorrow clear, then 3 of 8 hours in it, a day with no values, clear but snowing. One model of three is off.
+      const at = f.hourly.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: f.timezone }) + "T00:00"), time = f.hourly.time.slice(at, at + 24 * 5), hourly = { time };
+      const cov = time.map((t, i) => [90, 5, +t.slice(11, 13) < 11 ? 90 : 5, null, 5][Math.floor(i / 24)]);
+      for (const k of u.searchParams.get("hourly").split(",")) for (const m of u.searchParams.get("models").split(",")) hourly[`${k}_${m}`] = k === "precipitation" ? time.map((t, i) => (i >= 96 ? 1 : 0)) : m.startsWith("gfs") ? cov.map((v) => (v == null ? null : 100 - v)) : cov;
+      return send({ ...f, daily: undefined, hourly });
+    });
+    await step(p, sport, "This spot card: visibility, no rain in the cold, readable snow numbers", async () => {
+      await page.evaluate(() => window.tfSkiSpot && window.tfSkiSpot(50.36, -122.46));
+      await page.waitForFunction(() => { const c = [...document.querySelectorAll("#skSpot [data-vis]")]; return c.length && c.every((x) => x.textContent !== "…"); }, null, { timeout: 20000 });
+      const st = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll("#skSpot table.sk-days")].map((t) => Object.fromEntries([...t.rows].slice(1).map((r) => [r.cells[0].textContent, [...r.cells].slice(1).map((c) => c.textContent)])));
+        // Contrast as seen: every background from the page down to the box painted one over the other, then the text's colour.
+        const x = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+        const lum = () => { const v = [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map((q) => { q /= 255; return q <= 0.03928 ? q / 12.92 : ((q + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+        const paint = (c) => { x.fillStyle = c; x.fillRect(0, 0, 1, 1); };
+        const low = [...document.querySelectorAll("#skSpot .sk-snowlbl + .sk-stats3 b, #skSpot .sk-snowlbl + .sk-stats3 span, #skSpot .sk-dsnow")].map((e) => {
+          const up = []; for (let n = e; n; n = n.parentElement) up.unshift(getComputedStyle(n).backgroundColor);
+          paint("#fff"); up.forEach(paint); const back = lum(); paint(getComputedStyle(e).color); const ink = lum();
+          return (Math.max(back, ink) + 0.05) / (Math.min(back, ink) + 0.05);
+        });
+        return { rows, tints: low.length, contrast: Math.min(...low), note: (document.getElementById("skVisNote") || {}).textContent || "" };
+      });
+      const [next, last] = st.rows;
+      if (!next || !last) throw new Error("the two 7-day tables didn't show");
+      const vis = (next.Visibility || []).join(" ");
+      if (vis !== "Poor Good Fair – Fair – –") throw new Error(`visibility row reads "${vis}"`);
+      if (last.Visibility) throw new Error("the Last 7 days table has a visibility row");
+      if (!/an estimate/.test(st.note) || !/Open-Meteo, read /.test(st.note)) throw new Error(`the visibility's source or time is missing: "${st.note}"`);
+      const wet = [...next.Rain, ...last.Rain].filter((x) => x !== "–");
+      if (wet.length) throw new Error(`rain at -8 C with the freezing level at 800 m: ${wet.join(", ")}`);
+      if (last.Snow.some((x) => x !== "14")) throw new Error(`20 mm of water at -8 C should be 14 cm of snow a day: ${last.Snow.join(", ")}`);
+      if (!st.tints || !(st.contrast >= 4.5)) throw new Error(`snow numbers hard to read: contrast ${st.contrast && st.contrast.toFixed(1)} on ${st.tints} boxes`);
+    }, 500);
     await page.unroute(WX); await page.unroute(DEMT);
     await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
     // 2. "decker" at Whistler, then Search: flew to Decker, Indiana, with Decker Glacier 8 km away in the app's own
