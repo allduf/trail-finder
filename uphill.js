@@ -307,7 +307,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       // what is permanently close should we fill it with red?"): closed today = bright red, dashed edge; permanently
       // closed = dark red, solid edge, a stronger fill.
       const pg = L.polygon(polys(x.g), { renderer: areaR, color: sel ? "#ffe14d" : c, weight: sel ? 3 : 2.5, opacity: 0.95, dashArray: perm ? null : "6 4",
-        fillColor: c, fillOpacity: perm ? FILL.perm : FILL.closed, fill3d: true, closure: true });
+        fillColor: c, fillOpacity: perm ? FILL.perm : FILL.closed, fill3d: true, closure: true, resort: true });
       pg.bindTooltip(esc(label(x)), { sticky: true });
       pg.on("click", tap);
       layer.addLayer(pg);
@@ -373,6 +373,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   const lengthKm = (x) => lineParts(x.g).reduce((t, p) => t + p.slice(1).reduce((s, q, i) => s + km(p[i], q), 0), 0);
   const fmtLen = (k) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : (k >= 1 ? `${k.toFixed(1)} km` : `${Math.round(k * 100) * 10} m`));
   const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(t)}</span> ↗</a>`;
+  const linkP = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`;   // on a card: plain, as its other links
   // A resort with its uphill status on its own page: its routes, grouped as the resort groups them.
   function openList(x, s, v) {
     const groups = new Map();
@@ -492,7 +493,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   function shutHtml(kind) {
     const line = shutAt[kind], tour = kind === "tour";
     return tourSrcs(line).map((s) => {
-      const v = live[s.id], link = linkA(s.map, "Terrain status map");
+      const v = live[s.id], link = linkP(s.map, "Terrain status map");
       if (!v) return !tour ? "" : `<p class="uh-none"><span>Checking the closed areas on ${esc(s.name)}'s map…</span></p>`;
       const rows = closedOn(line, s), bad = v.err || (v.failed || []).some((k) => k !== "route");
       const miss = bad ? `<p class="uh-none"><span>${esc(s.name)}'s map didn't answer for all its closed areas just now.</span>${rows.length ? "" : ` ${link}`}</p>` : "";
@@ -500,7 +501,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       return `<div class="uh-shut" role="note"><p class="uh-sh"><b>${tour ? "This tour crosses closed areas" : "This spot is in a closed area"}</b></p><p>${tour ? `${esc(s.name)} marks them closed on its map.` : `${esc(s.name)} marks it closed on its map.`}</p>
         <div class="uh-zones">${rows.map(zoneBtn).join("")}</div>
         ${s.closedRule ? `<p>${esc(s.closedRule)}</p>` : ""}
-        <p class="uh-none"><span>From the resort's terrain status map</span> <span>(read ${esc(ago(v.okAt || v.at))})</span>. ${link}${s.safety ? ` ${linkA(s.safety, "Safety page")}` : ""}</p>${miss}</div>`;
+        <p class="uh-none"><span>From the resort's terrain status map</span> <span>(read ${esc(ago(v.okAt || v.at))})</span>. ${link}${s.safety ? ` · ${linkP(s.safety, "Safety page")}` : ""}</p>${miss}</div>`;
     }).join("");
   }
   function fillShut() {
@@ -518,7 +519,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     const line = [[lat, lon], [lat, lon]];
     return tourSrcs(line).map((s) => {
       readNow(s);
-      const v = live[s.id], rows = v ? closedOn(line, s) : [], link = `<p>${linkA(s.map, "Terrain status map")}</p>`;
+      const v = live[s.id], rows = v ? closedOn(line, s) : [], link = `<p>${linkP(s.map, "Terrain status map")}</p>`;
       const miss = v && (v.err || (v.failed || []).some((k) => k !== "route")) ? `<p class="sk-note">${esc(s.name)}'s map didn't answer for all its closed areas just now.</p>` : "";
       if (!rows.length) return miss && miss + link;
       return `<p class="sk-warn"><span>This spot is in a closed area</span></p>${rows.map((x) => `<p><span>${esc(x.n || KIND[x.kind])}</span>: <span>${esc(x.s === "perm" ? "Permanently closed" : "Closed today")}</span></p>`).join("")}${s.closedRule ? `<p>${esc(s.closedRule)}</p>` : ""}
