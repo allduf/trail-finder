@@ -560,6 +560,8 @@ async function sportRun(sport, dev) {
     }, 500);
     // From alex's recording, 2026-12-28: "Reading the terrain…" for 4.2 s, the height picture only asked for at the tap. Here each one at the card's zoom takes 1.5 s (all of them would keep the 3D map's own in line ahead of it).
     await page.unroute(DEMT);
+    // The map goes back where it was after: the avalanche card's step below starts from this one's last view.
+    const viewWas = await page.evaluate(() => { const m = window.tfLeaflet, c = m.getCenter(); return [[c.lat, c.lng], m.getZoom()]; });
     const asked = [];   // the card's own height pictures (zoom 13), as they are asked for
     await page.route(DEMT, async (r) => { if (/\/13\/\d+\/\d+\.png/.test(r.request().url())) { asked.push(1); await wait(1500); } await r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }).catch(() => {}); });
     await step(p, sport, "This spot card: slope and height ready when the map has rested close up", async () => {
@@ -574,6 +576,7 @@ async function sportRun(sport, dev) {
       // The computer's part has the 3D map open, drawn without a graphics card here: its drawing alone took 1 to 6 s, with nothing left to download.
       if (!p.desk && ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
     }, 500);
+    await page.evaluate(([at, z]) => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView(at, z, { animate: false }); }, viewWas);
     await page.unroute(WX); await page.unroute(DEMT);
     await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
     // 2. "decker" at Whistler, then Search: flew to Decker, Indiana, with Decker Glacier 8 km away in the app's own
