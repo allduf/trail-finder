@@ -475,6 +475,11 @@ async function sportRun(sport, dev) {
       await wait(500);
       const emo = await page.evaluate(() => [...new Set(document.getElementById("skSpot").innerText.match(/\p{Extended_Pictographic}/gu) || [])].join(" "));
       if (emo) throw new Error(`colour emoji on the card: ${emo}`);
+      // Its buttons at the top, and its slope's angle once (alex's recording 2026-12-29: Less exposed way here and Show
+      // slope angles stood under the weather, several screens down).
+      const top = await page.evaluate(() => { const c = document.getElementById("skSpot"), g = document.getElementById("skSpotGround"), acts = [...c.querySelectorAll("[data-act=plan], [data-act=safe], [data-act=slope]")];
+        return { n: acts.length, low: acts.filter((b) => !(b.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING)).map((b) => b.textContent), deg: (g.textContent.match(new RegExp(`(?<!\\d)${(g.querySelector(".sk-spotslope b") || {}).textContent}(?! to)`, "g")) || []).length }; });
+      if (top.n < 2 || top.low.length || top.deg !== 1) throw new Error(`This spot's buttons must lead its card and its slope show once: ${JSON.stringify(top)}`);
       // 5. Its weather credit said "Weather model" (one) above "the middle value of 4 weather models".
       const one = await page.evaluate(() => /Weather model from/.test(document.getElementById("skSpot").innerText));
       if (one) throw new Error(`the weather credit still says "Weather model from" (one model) next to the models' list`);
@@ -4680,6 +4685,10 @@ async function sportRun(sport, dev) {
       if (n(r.gentle, /Gentle ground here/g) !== 1) throw new Error(`the gentle-ground line shows ${n(r.gentle, /Gentle ground here/g)} times over two problems (expected once)`);
       if (r.gentle.indexOf("Gentle ground here") > r.gentle.indexOf("Wind Slab")) throw new Error("the gentle-ground line is not above the problem rows");
       if (n(r.steep, /Gentle ground here/g)) throw new Error("a 32° slope says gentle ground");
+      // Each fact once (alex's recording 2026-12-29: the band's rating, the slope and the terrain class each stood twice on
+      // This spot): the rating in its day's row only, the slope's angle and the class in the boxes above only.
+      const words = r.steep.replace(/<[^>]+>/g, " ");
+      if (n(words, /Considerable/g) !== 1 || /32°|Simple terrain/.test(words)) throw new Error(`This spot repeats its rating, slope or terrain class: "${words.replace(/\s+/g, " ").slice(0, 260)}"`);
       // Phone test round 5 (2026-12-18, live site in French): the two rows printed "On this slope: north-facing in the
       // alpine" and "Size 2: can bury, injure or kill a person." each, twice on one screen. The slope is named on the
       // first row (the next says "On this slope"), and a size note two problems share shows once.
@@ -5118,7 +5127,7 @@ async function sportRun(sport, dev) {
       // with "Plan a tour from here" and never said the zone was closed).
       const spot = await page.evaluate(async () => {
         const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close();
-        const read = async (la, lo) => { window.tfSkiSpot(la, lo); await new Promise((r) => setTimeout(r, 400)); const c = document.getElementById("skSpot"), b = c.querySelector(".uh-shut"), plan = c.querySelector(".sk-spotplan"), out = { t: b ? b.textContent.replace(/\s+/g, " ") : "", plan: !!plan && plan.offsetHeight > 0 }; c.querySelector(".sk-x").click(); return out; };
+        const read = async (la, lo) => { window.tfSkiSpot(la, lo); await new Promise((r) => setTimeout(r, 400)); const c = document.getElementById("skSpot"), b = c.querySelector(".uh-shut"), plan = [...c.querySelectorAll("[data-act=plan], [data-act=safe]")].some((x) => x.offsetHeight > 0), out = { t: b ? b.textContent.replace(/\s+/g, " ") : "", plan }; c.querySelector(".sk-x").click(); return out; };
         const g = { g: { e: 1500, slope: 12, asp: 0, max: 12 }, cls: { c: 1, label: "Simple", color: "#3a8f3a", why: [] } };   // (native 3D's slope card)
         return { native: window.tfSkiAvySpot.html(50.102, -122.892, g).ground.replace(/<[^>]+>/g, " ").trim(), in: await read(50.102, -122.892), out: await read(50.09, -122.93) };
       });
