@@ -12477,6 +12477,26 @@ async function french() {
     });
     if (cut.length) throw new Error(cut.join("; "));
   }, 300);
+  // 2026-12-29: French that came more than 1 s after its data was looked up through data the page already used, where a
+  // script had linked a spot back to its parent: "Maximum call stack size exceeded" in Skiing, and the notes stayed English.
+  if (ready) await step(p, "fr", "French notes that come late still go in, and never loop", async () => {
+    const f = "data/fr/helicat.json", en = JSON.parse(await readFile(join(root, "data/helicat.json"), "utf8")), fr = JSON.parse(await readFile(join(root, f), "utf8")).t;
+    let late = 0;
+    await page.route(`**/${f}*`, async (r) => { late++; await new Promise((ok) => setTimeout(ok, 1800)); await r.continue().catch(() => {}); });
+    const got = await page.evaluate(async ({ en, n }) => {
+      const errs = []; addEventListener("unhandledrejection", (e) => errs.push(String(e.reason)));
+      const words = (o) => { const all = [], seen = new Set(), go = (x) => { if (!x || typeof x !== "object" || seen.has(x)) return; seen.add(x); for (const k in x) typeof x[k] === "string" ? all.push(x[k]) : go(x[k]); }; go(o); return all.join("\n"); };
+      const j = await window.tfFrDesc("helicat", Promise.resolve(en)), before = words(j);
+      j.back = { parent: j };   // what a page script does with its data
+      await new Promise((ok) => setTimeout(ok, n));
+      return { errs, before, after: words(j) };
+    }, { en, n: 2500 });
+    await page.unroute(`**/${f}*`);
+    const has = (s) => Object.values(fr).filter((x) => s.includes(x)).length;
+    if (!late) throw new Error("the French file was never asked for");
+    if (got.errs.length) throw new Error(got.errs[0]);
+    if (has(got.after) <= has(got.before)) throw new Error(`French notes: ${has(got.before)} before the file came, ${has(got.after)} after`);
+  }, 300);
   // Pre-launch check 2026-12-11 (B3): the phone test opened every sport in English only, so a new text with no French
   // line went live unseen (about 1,100 on the live site that day). Each sport is opened in French here, with its own
   // page and Layers, and a sentence the app wrote that is still English fails the step. Names (trails, places, parks,
