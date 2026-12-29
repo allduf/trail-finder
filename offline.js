@@ -856,23 +856,27 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   }
   // Skiing 3D areas saved before 2026-12-29 lack the far-view winter photos (farPhotos): added once, quietly, with signal
   // (under 1 MB; the home area on Wi-Fi), so a Japan area saved for a trip has them without being saved again.
-  async function farTopUp() {
+  let farRun = null;   // one at a time: the signal back while the first still runs would fetch them all twice
+  const farTopUp = () => farRun || (farRun = farAdd().finally(() => { farRun = null; }));
+  async function farAdd() {
     for (const a of load().filter((x) => x.d3 && sportOf(x) === "ski" && !x.far && !x.missing)) {
       if (busy || !navigator.onLine) return;
       if (a.home && !(await onWifi())) continue;
       const f = await farPhotos(a.box), cache = f.tiles.length ? await store().catch(() => null) : null;
       if (!cache) continue;
       let ok = true, bytes = 0, i = 0;
-      const urls = [...f.data, ...f.tiles];
+      const put = [], urls = [...f.data, ...f.tiles];
       await Promise.all(Array.from({ length: 4 }, async () => {
         while (ok && i < urls.length) {
           const u = urls[i++];
-          if (busy || !navigator.onLine) { ok = false; return; }
+          if (busy || !navigator.onLine || !load().some((y) => y.id === a.id)) { ok = false; return; }
           if (await cache.match(u)) continue;
-          try { const r = await fetch(u); if (r.ok) { bytes += sizeOfRes(r); await cache.put(u, r); } else if (r.status !== 404) ok = false; } catch { ok = false; }
+          try { const r = await fetch(u); if (r.ok) { bytes += sizeOfRes(r); put.push(u); await cache.put(u, r); } else if (r.status !== 404) ok = false; } catch { ok = false; }
         }
       }));
       const areas = load(), now = areas.find((y) => y.id === a.id);
+      // Deleted meanwhile: what this put there goes too, but for what another area keeps.
+      if (!now && put.length) { const keep = new Set(await window.tfOfflineUrls().catch(() => put)); for (const u of put) if (!keep.has(u)) await cache.delete(u); continue; }
       if (ok && now) { now.far = 1; now.bytes = (+now.bytes || 0) + bytes; save(areas); }
     }
   }
