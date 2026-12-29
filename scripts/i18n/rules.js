@@ -382,7 +382,7 @@
     [/^Tents?(?: for (\d+) \(about (\d+)\))?$/, function (m, p, n) { return p ? "Tentes pour " + p + " (environ " + n + ")" : "Tente"; }],
     [/^(\d+) of (\d+) bikes?$/, "$1 moto(s) sur $2"],
     [/^(.+)'s bike$/, "Moto de $1"],
-    [/^Use (.+)$/, "Utiliser $1"],
+    [/^Use (?!.*\b(?:to|the|or|and|for|in|on|when|terrain|slopes?|caution|care|travel|techniques?|selection|extra|small)\b)([^.]+)$/, "Utiliser $1"],   // a name, never a sentence: Avalanche Canada's English advice came out half French
     [/^Trip started\. Tap a route below, then \+ Add to moto trip\.$/, "Voyage commencé. Touchez un itinéraire plus bas, puis + Ajouter au voyage moto."],
     // Weather checked across models (wxcheck.js)
     [/^Middle value of (\d+) weather models checked against each other:?$/, function (m, n) { return "Valeur du milieu de " + n + " modèles météo comparés entre eux :"; }],
