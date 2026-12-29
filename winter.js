@@ -6212,6 +6212,18 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     });
     return Promise.race([net, late]);
   }
+  // The heights This spot reads (zoom 13), fetched once the map rests, close up: a tap then only counts, no download
+  // (alex 2026-12-28, recording: "Reading the terrain…" for 4.2 s). One to six small pictures a view, kept in demCache.
+  let aheadT = 0;
+  const demAhead = () => { clearTimeout(aheadT); aheadT = setTimeout(() => {
+    if (sport !== "ski" || map.getZoom() < 13 || !navigator.onLine || document.hidden || (navigator.connection && navigator.connection.saveData)) return;
+    const b = map.getBounds(), n = 2 ** 13, X = (lo) => Math.floor(((lo + 180) / 360) * n), Y = (la) => { const s = Math.sin((la * Math.PI) / 180); return Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n); };
+    const x0 = X(b.getWest()), x1 = X(b.getEast()), y0 = Y(b.getNorth()), y1 = Y(b.getSouth());
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 6) return;
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) demSpot(13, x, y).catch(() => {});
+    const gl = window.tfGlaciers, c = map.getCenter(); if (gl && gl.ensure) gl.ensure(c.lat, c.lng).catch(() => {});   // the card's glacier line
+  }, 300); };
+  map.on("moveend", demAhead);
   const tileLat = (y, z) => { const n = Math.PI - (2 * Math.PI * y) / 2 ** z; return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
   const tileLon = (x, z) => (x / 2 ** z) * 360 - 180;
   const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];

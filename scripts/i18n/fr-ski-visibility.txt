@@ -7,4 +7,4 @@ in and out of clouds, or snow or rain ||| tantôt dans les nuages, ou neige ou p
 mostly clear ||| surtout dégagé
 The models disagree on these coming days, so treat them as less certain: ||| Les modèles ne s'entendent pas sur ces jours à venir, à considérer comme moins certains :
 Snow, rain or cloud at the top for part of the day. ||| Neige, pluie ou nuages au sommet une partie de la journée.
-Skiing: This spot shows the visibility forecast for the next 5 days at its height, no longer shows rain on days too cold for it, and its weather tables are easier to read. ||| Ski : Cet endroit montre la visibilité prévue pour les 5 prochains jours à sa hauteur, n'affiche plus de pluie les jours trop froids pour en avoir, et ses tableaux météo se lisent mieux.
+Skiing: This spot shows the visibility forecast for the next 5 days, with pictures of where the clouds are, no longer shows rain on days too cold for it, and opens faster. ||| Ski : Cet endroit montre la visibilité prévue pour les 5 prochains jours, avec des images de la position des nuages, n'affiche plus de pluie les jours trop froids pour en avoir, et s'ouvre plus vite.

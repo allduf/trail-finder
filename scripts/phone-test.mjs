@@ -550,6 +550,18 @@ async function sportRun(sport, dev) {
       if (last.Snow.join(" ") !== days(np, np - 2, "14", "–")) throw new Error(`20 mm of water at -8 C should be 14 cm of snow a day, 0.3 mm a dash: ${last.Snow.join(", ")}`);
       if (!st.tints || !(st.contrast >= 4.5)) throw new Error(`snow numbers hard to read: contrast ${st.contrast && st.contrast.toFixed(1)} on ${st.tints} boxes`);
     }, 500);
+    // From alex's recording, 2026-12-28: "Reading the terrain…" for 4.2 s, the height picture only asked for at the tap. Here each one takes 1.5 s.
+    await page.unroute(DEMT);
+    await page.route(DEMT, async (r) => { await wait(1500); await r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }).catch(() => {}); });
+    await step(p, sport, "This spot card: slope and height ready when the map has rested close up", async () => {
+      await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 14, { animate: false }); });
+      await wait(3000);
+      const ms = await page.evaluate(() => new Promise((ok) => {
+        const t0 = performance.now(), look = () => { const s = document.querySelector("#skSpotGround .sk-stats"), ms = performance.now() - t0; if (s || ms > 6000) ok(Math.round(ms)); else setTimeout(look, 20); };
+        window.tfSkiSpot(50.90, -121.90); look();
+      }));
+      if (ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 14 (over 1 s)`);
+    }, 500);
     await page.unroute(WX); await page.unroute(DEMT);
     await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
     // 2. "decker" at Whistler, then Search: flew to Decker, Indiana, with Decker Glacier 8 km away in the app's own
