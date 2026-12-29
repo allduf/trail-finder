@@ -6197,8 +6197,8 @@ async function emptyTileCheck() {
   // Zooming in (alex 2026-12-14 11:59 AM PT, build 348, twice): squares still loading take the same search; tilted 3D
   // keeps far squares fewer and coarser on both phones.
   const plug = await read(iosDir, "TrailMapPlugin.swift"), scr = await read(andDir, "TrailMapScreen.java");
-  if (!/map\.tileLodPitchThreshold = 20 \* \.pi \/ 180/.test(plug) || !/map\.tileLodMinRadius = 8\b/.test(plug) || !/map\.tileLodScale = 1\.5\b/.test(plug)) problems.push("iPhone 3D no longer keeps far squares fewer when tilted (TrailMapPlugin.swift tileLod*)");
-  if (!/setTileLodPitchThreshold\(Math\.toRadians\(20\)\)/.test(scr) || !/setTileLodMinRadius\(8\)/.test(scr) || !/setTileLodScale\(1\.5\)/.test(scr)) problems.push("Android 3D no longer keeps far squares fewer when tilted (TrailMapScreen.java setTileLod*)");
+  if (!/map\.tileLodPitchThreshold = 20 \* \.pi \/ 180/.test(plug) || !/map\.tileLodMinRadius = 8\b/.test(plug) || !/map\.tileLodScale = 1\.5\b/.test(plug)) problems.push("iPhone 3D: the detail settings when tilted changed (TrailMapPlugin.swift tileLod*): far squares must stay fewer, near ones sharp; measure with ios-test \"-sharp\" first");
+  if (!/setTileLodPitchThreshold\(Math\.toRadians\(20\)\)/.test(scr) || !/setTileLodMinRadius\(8\)/.test(scr) || !/setTileLodScale\(1\.5\)/.test(scr)) problems.push("Android 3D: the detail settings when tilted changed (TrailMapScreen.java setTileLod*): keep them the same as the iPhone");
   // alex 2026-12-21, Skiing 3D at Blackcomb: "It lag when you zoom close", then closed (23 low memory warnings): the lighter
   // 3D ground halves its graphics memory zoomed in (measured by scripts/side-by-side/close-zoom.mjs on the iPhone simulator).
   if (!/map\.terrainLoadMode = \.performance\b/.test(plug)) problems.push("iPhone 3D no longer uses the lighter 3D ground (TrailMapPlugin.swift terrainLoadMode)");

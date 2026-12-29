@@ -493,7 +493,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             map.terrainLoadMode = .performance
             map.isCenterClampedToGround = true
             // Fewer, coarser squares far from the camera once the map is tilted past 20° (MapLibre: from 60°, distance
-            // x1; 8 squares round the centre stay at full detail): alex's iPhone froze and was closed zooming in Skiing 3D (build
+            // x1; the squares round the centre stay at full detail): alex's iPhone froze and was closed zooming in Skiing 3D (build
             // 348, 2026-12-14 11:59 AM PT), MapLibre comparing each square still loading with every square it holds, on
             // every frame. Same on Android (TrailMapScreen.java); phone test checks both.
             map.tileLodPitchThreshold = 20 * .pi / 180

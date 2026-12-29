@@ -146,7 +146,7 @@ final class RealIPhoneTests: XCTestCase {
             r["moves"] = num(js("window.__tf.moves"))
             r["memMB"] = footprintMB()
             r["freeMB"] = Double(os_proc_available_memory()) / 1048576
-            horizon(map, name, at: sharp && name != "ski" ? "lat:49.683,lon:-123.145" : happo ? "lat:36.6975,lon:137.829" : "lat:50.0944,lon:-122.9055")
+            horizon(map, name, at: sharp && !name.hasPrefix("ski") ? "lat:49.683,lon:-123.145" : happo ? "lat:36.6975,lon:137.829" : "lat:50.0944,lon:-122.9055")
         } else {
             r["turning"] = "the native map's view wasn't found"
         } } }
