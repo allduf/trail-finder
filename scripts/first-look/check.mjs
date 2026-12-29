@@ -14,8 +14,7 @@ export async function firstLookCheck(h) {
   const { phone, step, SITE, wait, SPORTS } = h;
   async function open({ ctx, page }, sport, init, cut) {
     // A phone that never had the app: phone()'s own setting would count as used before, and no welcome would come. Taken
-    // away on every load until the welcome is done, as phone-test.mjs's own new-phone steps do (once per tab was not
-    // enough in CI: the whole check stopped at its first welcome, 2026-12-28).
+    // away on every load until the welcome is done, as phone-test.mjs's own new-phone steps do.
     await ctx.addInitScript(() => { try { if (!localStorage.getItem("tf:welcomed")) localStorage.removeItem("tf:todayAuto"); } catch {} });
     if (init) await ctx.addInitScript(init);
     if (cut) await page.route(cut, () => {});   // never answers
@@ -23,9 +22,9 @@ export async function firstLookCheck(h) {
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
     await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
     await page.waitForSelector("dialog.welc[open]", { timeout: 8000 });
-    await page.locator(`dialog.welc [data-sport=${sport}]`).click({ timeout: 4000 });
-    await page.locator("dialog.welc [data-cont]").click({ timeout: 4000 });
-    await page.locator("dialog.welc [data-loc]").click({ timeout: 4000 });
+    // 15 s, not 4: Continue switches sport behind the welcome, and CI's slow WebKit was busy with Hunting's zones for over
+    // 4 s before it took the next tap (2026-12-29). Speed isn't tested here: speed-check.mjs times the sport switches.
+    for (const b of [`[data-sport=${sport}]`, "[data-cont]", "[data-loc]"]) await page.locator("dialog.welc " + b).click({ timeout: 15_000 });
   }
   // The welcome is part of the step: a welcome that fails says so, with a picture, and the other sports still run.
   const run = async (sport, init, name, fn, cut) => {
