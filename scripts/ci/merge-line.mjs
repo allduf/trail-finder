@@ -19,6 +19,7 @@
 // node scripts/ci/merge-line.mjs --test   its own checks, no network
 // node scripts/ci/merge-line.mjs --dry    what it would do now (needs gh)
 import { execFileSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 
 export const CONTEXT = "merge line";
 const TURN = "Its turn";
@@ -222,6 +223,8 @@ async function main(dry) {
   for (const p of prs) { const s = d.states.get(p.number); console.log(`#${p.number} ${s.state === "success" ? "GO" : "--"} ${s.text} | ${p.title}`); }
   console.log(d.leader ? `Next step: ${d.act} #${d.leader.number}` : "Nobody can go now.");
   if (!act) return;
+  // Somebody's turn is on: the workflow's timer job looks again in a few minutes.
+  if (d.leader && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "again=true\n");
 
   // Out of the line (auto-merge off, a draft) with a green left over: taken back, or it could merge later out of turn.
   for (const l of left) if (lineStatus(l.head.sha)?.state === "success") setStatus({ sha: l.head.sha }, "pending", "Not in line: auto-merge is off");
