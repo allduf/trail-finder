@@ -1,0 +1,2 @@
+The avalanche danger ratings are in the details below. ||| Les degrés de danger d'avalanche sont dans les détails plus bas.
+Skiing: a planned tour starts with the trip planner's word for the day, and shows the avalanche danger ratings once, with who issued them and when. ||| Ski : une sortie planifiée commence par le mot du planificateur pour la journée, et affiche les degrés de danger d'avalanche une seule fois, avec qui les a émis et quand.

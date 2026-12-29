@@ -301,6 +301,7 @@
 #skiPane .sk-wbst.glacier, #skDetail .sk-wbst.glacier, .sk-glac { background: #e7f5ff; color: #1864ab; }
 .sk-glac { margin: 6px 0; padding: 6px 10px; border-radius: 8px; font-weight: 600; }
 .sk-glac small, #skiPane .sk-wbst.glacier small { display: block; font-weight: 400; color: #1c3d5a; margin-top: 2px; }
+.sk-glac a, #skiPane .sk-wbst.glacier a, #skDetail .sk-wbst.glacier a { color: #1864ab; }   /* (the browser's visited purple on light blue: alex's recording 2026-12-29) */
 .sk-glac > b, #skiPane .sk-wbst.glacier > b { display: block; }
 .gl-crl { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; align-items: center; }
 button.gl-cr { min-height: 40px; padding: 4px 10px; border-radius: 10px; border: 1px solid #a5d8ff; background: #fff; color: #1864ab; font: inherit; font-size: .84rem; font-weight: 600; text-align: left; cursor: pointer; }

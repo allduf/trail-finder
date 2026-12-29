@@ -74,6 +74,9 @@
   const LWORD = { open: "Open", hold: "Opening in stages", closed: "Closed", scheduled: "Opens later", unknown: "Status not given" };
 
   const C = { open: "#2f9e44", caution: "#f08c00", closed: "#e03131", perm: "#5c0b0b" };
+  // How strong the areas are filled, on every map and in the Key (alex 2026-12-29: "Lighter red, same outline", both maps:
+  // runs and snow show through better; the outline and the permanent areas' crosshatch keep them marked).
+  const FILL = { closed: 0.15, perm: 0.24 };
   // The resort's words: a route's middle status is "Use caution" on its legend, a zone's is "Experts only".
   const WORD = { open: "Open", caution: "Use caution", closed: "Closed", perm: "Permanently closed" };
   const wordOf = (x) => (x.kind === "zone" && x.s === "closed" ? "Closed today" : x.kind !== "route" && x.s === "caution" ? "Experts only" : WORD[x.s] || "Status not given");
@@ -114,6 +117,11 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
 .uh-slot .uh-zones button i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
 .uh-slot .uh-zones button small { color: var(--muted); font-size: .76rem; }
 .uh-slot .uh-none { margin: 4px 0 0; font-size: .8rem; color: var(--muted); }
+.uh-shut { margin: 8px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, #e03131 50%, transparent); background: color-mix(in srgb, #e03131 12%, transparent); font-size: .88rem; line-height: 1.4; }
+.uh-shut p { margin: 0 0 6px; } .uh-shut p:last-child { margin: 6px 0 0; } .uh-shut .uh-sh { font-size: 1rem; } .uh-shut .uh-zones { margin: 8px 0; } .uh-shut .uh-zones button { text-align: left; border-color: color-mix(in srgb, #e03131 45%, transparent); } .uh-shut .uh-zones button small { flex: none; } .uh-shut .uh-zones button i { box-shadow: 0 0 0 1px #fff6; }
+/* In a closed area the card doesn't offer a tour there (closed means closed). */
+#skSpot:has(.uh-shut) :is(.sk-spotplan, [data-act=safe]) { display: none; }
+.uh-shut a, .uh-slot > .uh-none a { color: var(--accent); font-weight: 600; }
 #skiPane .uh-run { margin: 6px 0 0; }
 .sk-key .uh-karea { display: inline-block; width: 18px; height: 12px; border-radius: 3px; vertical-align: middle; }
 `;
@@ -240,7 +248,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     const old = k.has("route") && Object.values(live).some((v) => v.items.some(oldSet));
     return (k.has("route") ? line(C.open, "Uphill route open") + line(C.caution, "Uphill route, use caution") + line(C.closed, "Uphill route closed") + (old ? line(GREY, "Uphill route, status not updated by the resort for over 2 weeks") : "") : "")
       + (k.has("list") ? `<li><span class="sk-kic"><i class="uh-kdot"></i></span>Resort's uphill status: green some open, orange opening in stages, red all closed, grey not given</li>` : "")
-      + (k.has("closed") ? area(C.closed, 30, "Zone closed today") : "") + (k.has("perm") ? area(C.perm, 42, "Permanently closed area", 1) : "")
+      + (k.has("closed") ? area(C.closed, FILL.closed * 100, "Zone closed today") : "") + (k.has("perm") ? area(C.perm, FILL.perm * 100, "Permanently closed area", 1) : "")
       + `<li class="lg-note" style="list-style:none">Uphill routes and closed areas: the status each resort gives on its own map or conditions page</li>`;
   });
   const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
@@ -299,7 +307,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       // what is permanently close should we fill it with red?"): closed today = bright red, dashed edge; permanently
       // closed = dark red, solid edge, a stronger fill.
       const pg = L.polygon(polys(x.g), { renderer: areaR, color: sel ? "#ffe14d" : c, weight: sel ? 3 : 2.5, opacity: 0.95, dashArray: perm ? null : "6 4",
-        fillColor: c, fillOpacity: perm ? 0.42 : 0.3, fill3d: true, closure: true });
+        fillColor: c, fillOpacity: perm ? FILL.perm : FILL.closed, fill3d: true, closure: true, resort: true });
       pg.bindTooltip(esc(label(x)), { sticky: true });
       pg.on("click", tap);
       layer.addLayer(pg);
@@ -365,6 +373,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   const lengthKm = (x) => lineParts(x.g).reduce((t, p) => t + p.slice(1).reduce((s, q, i) => s + km(p[i], q), 0), 0);
   const fmtLen = (k) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : (k >= 1 ? `${k.toFixed(1)} km` : `${Math.round(k * 100) * 10} m`));
   const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(t)}</span> ↗</a>`;
+  const linkP = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`;   // on a card: plain, as its other links
   // A resort with its uphill status on its own page: its routes, grouped as the resort groups them.
   function openList(x, s, v) {
     const groups = new Map();
@@ -427,6 +436,8 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   const closedOf = (s) => (live[s.id] ? live[s.id].items : []).filter((x) => x.kind !== "route" && (x.s === "closed" || x.s === "perm"))
     .sort((a, b) => (a.s === b.s ? a.n.localeCompare(b.n) : a.s === "closed" ? -1 : 1));
   function fillSlots() {
+    fillShut();
+    window.dispatchEvent(new Event("tf:uphill-read"));   // native 3D's slope card (native-avalanche.js)
     document.querySelectorAll(".uh-slot[data-src]").forEach((el) => {
       const s = SOURCES.find((y) => y.id === el.dataset.src), v = s && live[s.id];
       if (!v) return;
@@ -436,24 +447,86 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       const foot = v.err ? `<p class="uh-none"><span>The resort's terrain status map didn't answer just now.</span>${rows.length && v.okAt ? ` <span>This is what it showed ${esc(ago(v.okAt))}.</span>` : ""}</p>`
         : `<p class="uh-none"><span>From the resort's terrain status map</span> <span>(read ${esc(ago(v.okAt || v.at))})</span>.</p>`;
       const part = v.err ? [] : (v.failed || []).filter((k) => k !== "route"), miss = part.length > 1 ? "The resort's map didn't answer for its closed zones and permanently closed areas just now." : part[0] === "perm" ? "The resort's map didn't answer for its permanently closed areas just now." : part.length ? "The resort's map didn't answer for its closed zones just now." : "";
-      el.innerHTML = head + (rows.length ? `<div class="uh-zones">${rows.map((x) => `<button type="button" data-uh-key="${esc(keyOf(x))}" style="--c:${x.s === "perm" ? C.perm : C.closed}"><i></i><span>${esc(x.n || KIND[x.kind])}</span><small>${esc(x.s === "perm" ? "Permanently closed" : "Closed today")}</small></button>`).join("")}</div>` : v.err || miss ? "" : `<p class="uh-none">None marked closed on the resort's map.</p>`) + (miss ? `<p class="uh-none">${miss}</p>` : "") + foot;
+      el.innerHTML = head + (rows.length ? `<div class="uh-zones">${rows.map(zoneBtn).join("")}</div>` : v.err || miss ? "" : `<p class="uh-none">None marked closed on the resort's map.</p>`) + (miss ? `<p class="uh-none">${miss}</p>` : "") + foot;
     });
   }
   // Each resort's own read for the cards, apart from the map's poll (which only reads resorts in view), again
   // once the last read is over EVERY old.
   const slotReads = {};
+  function readNow(s) {
+    const v = live[s.id];
+    if ((v && Date.now() - v.at <= EVERY) || slotReads[s.id]) return;
+    slotReads[s.id] = readSource(s)
+      .then((items) => gotOk(s, items), () => gotErr(s))
+      .finally(() => { delete slotReads[s.id]; draw(); fillSlots(); });
+  }
   function closedSlot(lat, lon) {
     const s = srcAt(lat, lon);
     if (!s) return "";
-    const v = live[s.id];
-    if ((!v || Date.now() - v.at > EVERY) && !slotReads[s.id]) {
-      slotReads[s.id] = readSource(s)
-        .then((items) => gotOk(s, items), () => gotErr(s))
-        .finally(() => { delete slotReads[s.id]; draw(); fillSlots(); });
-    }
+    readNow(s);
     setTimeout(fillSlots, 0);
     return `<div class="uh-slot" data-src="${esc(s.id)}"></div>`;
   }
+  // ---------- a planned tour through a closed area (alex 2026-12-29: "Good you will fix everything?", the screen check of
+  // alex's tour recording: the tour crossed zones the resort had closed and its card didn't say so; rule: closed leads) ----------
+  // tourSlot(line): the block at the top of the tour's card, filled here from the resort's map (read now if it hasn't
+  // been). It names the closed areas the line goes through; with none it stays empty (never an all-clear).
+  // spotSlot(lat, lon): the same at the top of This spot's card (alex's recording 2026-12-29, 7th Heaven North, closed
+  // that day: the card led with "Plan a tour from here" and never said it).
+  const shutAt = { tour: null, spot: null };   // the line (or the spot) each card shows
+  const inArea = (la, lo, ps) => ps.some((rs) => { let c = false; for (const r of rs) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][0] > la) !== (r[j][0] > la) && lo < ((r[j][1] - r[i][1]) * (la - r[i][0])) / (r[j][0] - r[i][0]) + r[i][1]) c = !c; return c; });
+  const boxOf = (ps) => { const b = [90, -90, 180, -180]; for (const rs of ps) for (const [la, lo] of rs[0] || []) { if (la < b[0]) b[0] = la; if (la > b[1]) b[1] = la; if (lo < b[2]) b[2] = lo; if (lo > b[3]) b[3] = lo; } return b; };
+  function tourPts(line, s) {   // a spot every 15 m, inside the resort's box
+    const out = [], ok = (p) => p[0] > s.box[0] && p[0] < s.box[2] && p[1] > s.box[1] && p[1] < s.box[3];
+    line.forEach((b, i) => {
+      const a = line[i - 1] || b, n = Math.min(4000, Math.max(1, Math.ceil(km(a, b) / 0.015)));
+      for (let k = 1; k <= n; k++) { const p = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]; if (ok(p)) out.push(p); }
+    });
+    return out;
+  }
+  function closedOn(line, s) {
+    const pts = tourPts(line, s), seen = new Set();
+    return closedOf(s).filter((x) => { const k = keyOf(x); if (seen.has(k)) return false; const ps = polys(x.g), b = boxOf(ps); if (!pts.some((p) => p[0] >= b[0] && p[0] <= b[1] && p[1] >= b[2] && p[1] <= b[3] && inArea(p[0], p[1], ps))) return false; seen.add(k); return true; });
+  }
+  const tourSrcs = (line) => SOURCES.filter((s) => !s.list && tourPts(line, s).length);
+  const zoneBtn = (x) => `<button type="button" data-uh-key="${esc(keyOf(x))}" style="--c:${x.s === "perm" ? C.perm : C.closed}"><i></i><span>${esc(x.n || KIND[x.kind])}</span><small>${esc(x.s === "perm" ? "Permanently closed" : "Closed today")}</small></button>`;
+  function shutHtml(kind) {
+    const line = shutAt[kind], tour = kind === "tour";
+    return tourSrcs(line).map((s) => {
+      const v = live[s.id], link = linkP(s.map, "Terrain status map");
+      if (!v) return !tour ? "" : `<p class="uh-none"><span>Checking the closed areas on ${esc(s.name)}'s map…</span></p>`;
+      const rows = closedOn(line, s), bad = v.err || (v.failed || []).some((k) => k !== "route");
+      const miss = bad ? `<p class="uh-none"><span>${esc(s.name)}'s map didn't answer for all its closed areas just now.</span>${rows.length ? "" : ` ${link}`}</p>` : "";
+      if (!rows.length) return miss;
+      return `<div class="uh-shut" role="note"><p class="uh-sh"><b>${tour ? "This tour crosses closed areas" : "This spot is in a closed area"}</b></p><p>${tour ? `${esc(s.name)} marks them closed on its map.` : `${esc(s.name)} marks it closed on its map.`}</p>
+        <div class="uh-zones">${rows.map(zoneBtn).join("")}</div>
+        ${s.closedRule ? `<p>${esc(s.closedRule)}</p>` : ""}
+        <p class="uh-none"><span>From the resort's terrain status map</span> <span>(read ${esc(ago(v.okAt || v.at))})</span>. ${link}${s.safety ? ` · ${linkP(s.safety, "Safety page")}` : ""}</p>${miss}</div>`;
+    }).join("");
+  }
+  function fillShut() {
+    for (const k in shutAt) { const el = shutAt[k] && document.querySelector(`.uh-${k}`); if (el) el.innerHTML = shutHtml(k); }
+  }
+  function shutSlot(kind, line) {
+    const ss = line && line.length > 1 ? tourSrcs(line) : [];
+    shutAt[kind] = ss.length ? line : null;
+    if (!ss.length) return "";
+    ss.forEach(readNow);
+    return `<div class="uh-${kind} uh-slot">${shutHtml(kind)}</div>`;
+  }
+  // The same for a slope tapped in native 3D (winter.js tfSkiAvySpot, whose card is read row by row): plain rows, "" with none.
+  function spotLines(lat, lon) {
+    const line = [[lat, lon], [lat, lon]];
+    return tourSrcs(line).map((s) => {
+      readNow(s);
+      const v = live[s.id], rows = v ? closedOn(line, s) : [], link = `<p>${linkP(s.map, "Terrain status map")}</p>`;
+      const miss = v && (v.err || (v.failed || []).some((k) => k !== "route")) ? `<p class="sk-note">${esc(s.name)}'s map didn't answer for all its closed areas just now.</p>` : "";
+      if (!rows.length) return miss && miss + link;
+      return `<p class="sk-warn"><span>This spot is in a closed area</span></p>${rows.map((x) => `<p><span>${esc(x.n || KIND[x.kind])}</span>: <span>${esc(x.s === "perm" ? "Permanently closed" : "Closed today")}</span></p>`).join("")}${s.closedRule ? `<p>${esc(s.closedRule)}</p>` : ""}
+        <p class="sk-note"><span>From the resort's terrain status map</span> <span>(read ${esc(ago(v.okAt || v.at))})</span>.</p>${miss}${link}`;
+    }).join("");
+  }
+  const tourSlot = (line) => shutSlot("tour", line), spotSlot = (lat, lon) => shutSlot("spot", [[lat, lon], [lat, lon]]);
   // A tap on a name: the lift's box closes, the map goes to the area, and the area's own box opens.
   document.addEventListener("click", (e) => {
     const b = e.target && e.target.closest && e.target.closest("[data-uh-key]");
@@ -479,6 +552,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   let lastSki = isSki();
   new MutationObserver(() => { if (isSki() !== lastSki) { lastSki = isSki(); sync(); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   new MutationObserver(() => { if (!btn.isConnected) placeBtn(); }).observe($("layersMenu") || document.body, { childList: true, subtree: true });
-  window.tfUphill = { closedSlot, sources: () => SOURCES.map((s) => ({ id: s.id, name: s.name })), poll: () => poll(true), items: (id) => (live[id] ? live[id].items : []), open: (n) => { for (const v of Object.values(live)) { const x = v.items.find((y) => y.n === n); if (x) { openBox(x); return true; } } return false; } };
+  window.tfUphill = { closedSlot, tourSlot, spotSlot, spotLines, sources: () => SOURCES.map((s) => ({ id: s.id, name: s.name })), poll: () => poll(true), items: (id) => (live[id] ? live[id].items : []), open: (n) => { for (const v of Object.values(live)) { const x = v.items.find((y) => y.n === n); if (x) { openBox(x); return true; } } return false; } };
   sync();
+  window.dispatchEvent(new Event("tf:uphill"));   // a tour card drawn before this file came asks again (winter.js)
 })();
