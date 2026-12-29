@@ -25,7 +25,7 @@ import os
 final class RealIPhoneTests: XCTestCase {
     private var problems: [String] = []
     private var rounds: [String: Int] = [:]
-    private var lines = false, why = false, sharp = false, warnings = 0
+    private var lines = false, why = false, sharp = false, tour = false, warnings = 0
     private var shotFromViews = false   // the screenshot is a copy of the app's views, not the screen: "black" isn't trusted
     private lazy var out: URL = {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tf")
@@ -47,8 +47,8 @@ final class RealIPhoneTests: XCTestCase {
         }
         report(phone)
         for s in sports where !s.isEmpty { 
-            why = s.hasSuffix("-why"); lines = s.contains("-lines"); sharp = s.hasSuffix("-sharp")
-            autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "").replacingOccurrences(of: "-why", with: "").replacingOccurrences(of: "-sharp", with: "")) }
+            why = s.hasSuffix("-why"); lines = s.contains("-lines"); sharp = s.hasSuffix("-sharp"); tour = s.hasSuffix("-tour")
+            autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "").replacingOccurrences(of: "-why", with: "").replacingOccurrences(of: "-sharp", with: "").replacingOccurrences(of: "-tour", with: "")) }
         }
         report(["kind": "done", "problems": problems])
         XCTAssertTrue(problems.isEmpty, "Problems: \(problems)")
@@ -260,6 +260,17 @@ final class RealIPhoneTests: XCTestCase {
     // Each step is one "TFIPHONE" line of kind "zoom": frames, the app's memory at its highest, what iOS says is left, the
     // low memory warnings, and everything Metal holds by kind (GpuCount.swift, in this test's build only).
     private static let MOST = 2000.0, MOST_MB = 1600.0
+    // A tour as Skiing draws one (winter.js drawPlan): 21 km from Whistler's top over the Musical Bumps and down Singing Pass,
+    // 40 stretches of 40 points, each drawn three times (dark edge, white, its colour), and eight numbered points.
+    private static let tourOff = "(function(){if(window.__tour){tfLeaflet.removeLayer(window.__tour);tfToolLayers.testTour=[];window.__tour=null}return 'ok'})()"
+    private static let tourOn = """
+        (function(){if(window.__tour)return 'ok';if(!window.tfToolLayers)return 'no tools';
+        var K=[[50.059,-122.957],[50.045,-122.945],[50.035,-122.93],[50.028,-122.905],[50.03,-122.89],[50.045,-122.9],[50.075,-122.925],[50.105,-122.95]],P=[],g=L.layerGroup();
+        for(var i=0;i<1600;i++){var x=i/1600*(K.length-1),k=Math.floor(x),f=x-k,w=Math.sin(i/9)*0.0006;P.push([K[k][0]+(K[k+1][0]-K[k][0])*f+w,K[k][1]+(K[k+1][1]-K[k][1])*f-w])}
+        [['#111',14,0.45],['#fff',10,1],[null,6,1]].forEach(function(s){for(var i=0;i<40;i++)g.addLayer(L.polyline(P.slice(i*40,i*40+41),{color:s[0]||['#6b7785','#4dabf7','#1b3a8c'][i%3],weight:s[1],opacity:s[2],interactive:false}))});
+        K.forEach(function(q,i){g.addLayer(L.marker(q,{interactive:false,icon:L.divIcon({className:'',html:'<div>'+(i?i<7?i:'End':'Start')+'</div>',iconSize:[0,0]})}))});
+        g.addTo(tfLeaflet);window.__tour=g;tfToolLayers.testTour=[g];return 'ok'})()
+        """
     private func horizon(_ map: UIView, _ sport: String, at spot: String) {
         let seen = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { [weak self] _ in self?.warnings += 1 }
         defer { NotificationCenter.default.removeObserver(seen) }
@@ -330,6 +341,37 @@ final class RealIPhoneTests: XCTestCase {
                 }
             }
             tilt(60)
+            return
+        }
+        // "ski-tour" (alex's recording 2026-12-28 10:06 PM, Skiing 3D at Whistler with a planned tour, Low Power Mode on: 18
+        // to 30 new pictures a second): the same moves with and without a tour drawn, at the app's normal rate and at the
+        // rate the app asks for in Low Power Mode (30). Test Lab's iPhones have Low Power Mode off, so the slower chip it
+        // brings isn't in this. "drawn" is what the map itself drew, not the screen's own rate.
+        if tour {
+            let rate = "preferredFramesPerSecond", was = map.value(forKey: rate)
+            defer { map.setValue(was, forKey: rate); _ = js(Self.tourOff) }
+            func drawn() -> Double {
+                _ = js("window.__st=null;Capacitor.Plugins.TrailMap.layer({key:'mapStats',data:''});'ok'"); pause(0.5)
+                return ((parse(js("window.__st")) as? [String: Any])?["frames"] as? NSNumber)?.doubleValue ?? -1
+            }
+            slide("zoomLevel", to: 12.4, 0.5, {}); tilt(62); rest(5, {})
+            for turn in ["", ", again"] {
+                for on in [false, true] {
+                    let put = js(on ? Self.tourOn : Self.tourOff)
+                    if put != "ok" { problems.append("\(sport): the tour wasn't drawn (\(put ?? "no answer"))"); return }
+                    rest(2, {})
+                    if turn.isEmpty { shot("\(sport)-tour-\(on ? "on" : "off")") }
+                    for (name, fps) in [("normal", -1), ("Low Power rate", 30), ("60", 60)] {
+                        map.setValue(fps, forKey: rate)
+                        let what = "tour \(on ? "on" : "off"), \(name)\(turn)", from = drawn(), t0 = CACurrentMediaTime()
+                        step(what) { look in
+                            let d = num("direction"); slide("direction", to: d + 360, 5, look)
+                            for z in [13.4, 12.4] { slide("zoomLevel", to: z, 1.5, look) }
+                        }
+                        report(["kind": "drawn", "step": "\(sport), \(what)", "drawnPerS": ((drawn() - from) / 8 * 10).rounded() / 10, "secs": (CACurrentMediaTime() - t0).rounded()])
+                    }
+                }
+            }
             return
         }
         step("tipped to the horizon") { look in tilt(80); rest(5, look) }
