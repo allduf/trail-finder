@@ -909,7 +909,7 @@ label.toggle.t-unoff .sw { background: repeating-linear-gradient(90deg, var(--fg
 .use-tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 0 6px; border-radius: 4px; background: var(--chip); color: var(--muted); border: 1px solid var(--line); vertical-align: 1px; }
 label.toggle.t-unoff.off .sw { background: repeating-linear-gradient(90deg, var(--muted) 0 3px, transparent 3px 6px); }
 .diff { display: inline-block; font-family: var(--font-display); font-weight: 700; font-size: .78rem; padding: 0 6px; border-radius: 4px; color: #fff; letter-spacing: .03em; white-space: nowrap; vertical-align: 1px; }
-.diff.d-green { background: #2f9e44; } .diff.d-blue { background: #1c6fe0; } .diff.d-black { background: #1b1b1b; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); } .diff.d-dbl { background: #d6202a; } .diff.d-pro { background: #e8590c; } .diff.d-unoff { background: var(--bg); color: var(--fg); border: 2px dashed var(--fg); padding: 2px 7px; }
+.diff.d-green { background: #28823a; } .diff.d-blue { background: #1c6fe0; } .diff.d-black { background: #1b1b1b; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); } .diff.d-dbl { background: #d6202a; } .diff.d-pro { background: #c94c08; } .diff.d-unoff { background: var(--bg); color: var(--fg); border: 2px dashed var(--fg); padding: 2px 7px; }
 .diff.est { opacity: .7; outline: 1.5px dashed currentColor; outline-offset: -3px; font-style: italic; }
 .diff-note { margin: 4px 0 8px; font-size: .85rem; }
 .dir-note { margin: 4px 0 8px; font-size: .9rem; }
@@ -967,7 +967,7 @@ label.toggle.off .sw { background: var(--muted); }
 .diff-chip .diff { font-size: .85rem; padding: 4px 9px; }
 .diff-chip[aria-pressed="true"], .alp-chip[aria-pressed="true"] { border-color: var(--fg); }
 .alp-chip { border: 2px solid transparent; background: none; padding: 1px; border-radius: 7px; cursor: pointer; }
-.alp-chip .diff { font-size: .85rem; padding: 2px 7px; background: var(--bg); color: #0b8fc4; border: 2px dashed #0b8fc4; }
+.alp-chip .diff { font-size: .85rem; padding: 2px 7px; background: var(--bg); color: color-mix(in srgb, #0b8fc4 65%, var(--fg)); border: 2px dashed #0b8fc4; }
 .alp-chip .alpine-ico { margin-right: 4px; }
 .box-row .box-len { margin-left: auto; color: var(--muted); font-size: .85rem; }
 .box-row .box-meta { flex-basis: 100%; display: flex; gap: 8px; align-items: baseline; }
@@ -5861,15 +5861,13 @@ out body;`;
     });
   }
   const loadTrailInfo = () => (trailInfo = trailInfo || (window.tfFrDesc || ((n, p) => p))("trail-info", fetch("data/trail-info.json?v=__V__").then((r) => r.json())).catch(() => { trailInfo = null; return null; }));
-  // alex: bike parks' own photos of a trail. Only photos the park's page labels with the trail's name; they stay on
-  // the park's site (we link to them, never copy them) and are credited to the park and photographer.
-  async function officialPhotos(t) {
+  // Bike parks' own pages with photos of a trail: a link only, never the picture, until the park says yes in writing
+  // (alex 2026-12-28; scripts/park-photos-check.mjs).
+  async function parkPhotoLinks(t) {
     const j = await loadTrailInfo(); if (!j) return [];
-    return infoFor(t, j, j.photos).map((e) => {
-      const s = j.src[e.s];
-      return { src: s.name, thumb: e.th || e.img, big: e.img, full: e.img, page: e.page || s.url, title: e.cap, about: "",
-        author: e.by || "", licence: "on the park's website", date: e.date || "", tagged: true, official: true };
-    });
+    const by = new Map();
+    infoFor(t, j, j.photos).forEach((e) => { const s = j.src[e.s]; if (e.page || !by.has(e.s)) by.set(e.s, { src: s.name, url: e.page || s.url }); });   // one link per park
+    return [...by.values()];
   }
   async function officialAbout(t) {
     const j = await loadTrailInfo(); if (!j) return [];
@@ -5904,28 +5902,25 @@ out body;`;
       const osm = t.tags["description:en"] || t.tags.description;
       if (osm) texts.push({ text: osm, src: "OpenStreetMap mappers", url: `https://www.openstreetmap.org/${t.osmType || "way"}/${t.id}` });
       if (tf.rec && tf.rec.about) texts.push({ text: tf.rec.about, src: "Recreation Sites and Trails BC", url: tf.rec.id ? `https://www.sitesandtrailsbc.ca/search/search-result.aspx?site=${encodeURIComponent(tf.rec.id)}&type=Trail` : null });
-      const [official, wiki, tagged, commons, pano, parkPhotos] = await Promise.all([officialAbout(t).catch(() => []),
+      const [official, wiki, tagged, commons, pano, parkLinks] = await Promise.all([officialAbout(t).catch(() => []),
         wikipediaAbout(t).catch(() => null), taggedPhotos(t).catch(() => []), commonsNear(t).catch(() => null), panoramaxNear(t).catch(() => null),
-        officialPhotos(t).catch(() => [])]);
+        parkPhotoLinks(t).catch(() => [])]);
       texts.unshift(...official);
       if (wiki) texts.push(wiki);
       const seen = new Set(), photos = [];
-      [...parkPhotos, ...tagged, ...(commons || []), ...(pano || [])].forEach((p) => { if (!seen.has(p.full) && !wintry(p)) { seen.add(p.full); photos.push(p); } });
-      t.about = { texts, photos, failed: commons == null && pano == null };
+      [...tagged, ...(commons || []), ...(pano || [])].forEach((p) => { if (!seen.has(p.full) && !wintry(p)) { seen.add(p.full); photos.push(p); } });
+      t.about = { texts, photos, parkLinks: parkLinks.filter((l) => !texts.some((x) => x.url === l.url)), failed: commons == null && pano == null };
     }
     const el = box(); if (!el) return;
     renderAbout(el, t);
   }
-  // "3 photos from Sun Peaks Resort's website, labelled with this trail's name. 2 photos taken within ..."
+  // "2 photos taken on or within 40 m of the trail, from Wikimedia Commons."
   function photoSummary(photos) {
     const n = (k) => `${k} photo${k === 1 ? "" : "s"}`, from = (l) => [...new Set(l.map((p) => p.src))].join(" and ");
-    const park = photos.filter((p) => p.official), rest = photos.filter((p) => !p.official);
-    return [park.length && `${n(park.length)} from ${from(park)}'s website, labelled with this trail's name.`,
-      rest.length && `${n(rest.length)} ${rest.every((p) => p.tagged) ? "linked to this trail on the map" : `taken on or within ${PHOTO_NEAR} m of the trail`}, from ${from(rest)}.`]
-      .filter(Boolean).join(" ");
+    return photos.length ? `${n(photos.length)} ${photos.every((p) => p.tagged) ? "linked to this trail on the map" : `taken on or within ${PHOTO_NEAR} m of the trail`}, from ${from(photos)}.` : "";
   }
   function renderAbout(el, t) {
-    const { texts, photos, failed } = t.about;
+    const { texts, photos, parkLinks, failed } = t.about;
     const mid = t.geom[Math.floor(t.geom.length / 2)];
     const credit = (p) => [p.author && `© ${p.author}`, p.licence, p.src].filter(Boolean).join(" · ");
     const desc = texts.map((d) => {
@@ -5939,8 +5934,9 @@ out body;`;
       ${photos.length > PHOTOS_FIRST ? `<button class="linkish ab-all" type="button">Show all ${photos.length} photos</button>` : ""}
       <p class="ab-src">${photoSummary(photos)} Tap one for its author and licence.</p>` : "";
     el.classList.remove("muted");
-    el.innerHTML = `${desc}${grid}
-      ${!texts.length && !photos.length ? `<p class="muted">${failed ? "Couldn't reach the photo sources right now." : "No description or photos found in open sources yet."}</p>` : ""}
+    const park = parkLinks.map((l) => `<p class="ab-src">Trail photos on the bike park's website: <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.src)}</a></p>`).join("");
+    el.innerHTML = `${desc}${grid}${park}
+      ${!texts.length && !photos.length && !park ? `<p class="muted">${failed ? "Couldn't reach the photo sources right now." : "No description or photos found in open sources yet."}</p>` : ""}
       <p class="ab-src"><a href="https://www.mapillary.com/app/?lat=${mid[0].toFixed(5)}&lng=${mid[1].toFixed(5)}&z=17" target="_blank" rel="noopener">Street-level photos on Mapillary</a>
         · <a href="https://commons.wikimedia.org/wiki/Special:UploadWizard" target="_blank" rel="noopener">Share your photo on Wikimedia Commons</a></p>`;
     el.querySelectorAll(".ab-more").forEach((b) => b.addEventListener("click", () => {
@@ -9354,6 +9350,7 @@ out body;`;
   }));
   const areaSw = (a) => `<li><span class="lg-area" style="background:${a.color}${Math.round(a.fillOpacity * 255 + 40).toString(16)}; border: 1.5px ${a.dashArray ? "dashed" : "solid"} ${a.color}"></span>${a.label}</li>`;
   const keyOpen = new Set();   // which of the legend's map-layer sections the rider opened (closed by default to keep the key short)
+  const keyShut = new Set();   // sections the rider folded
   // The first time the rider turns a layer on, its key pops open so they see what the colours mean (alex).
   const keyWas = {}, keySeen = new Set(store.get("keySeen", []));
   function popFirstKey() {
@@ -9367,7 +9364,7 @@ out body;`;
     return popped;
   }
   const sw = (style, label) => `<li><i style="${style}"></i>${label}</li>`;
-  const section = (title, items) => `<li class="lg-more"><details data-k="${title}"${keyOpen.has(title) ? " open" : ""}><summary>${title}</summary><ul>${items}</ul></details></li>`;
+  const section = (title, items) => `<li class="lg-more"><details data-k="${title}"${keyOpen.has(title) || (title === "Forest roads" && state.roads && !keyShut.has(title)) ? " open" : ""}><summary>${title}</summary><ul>${items}</ul></details></li>`;
   const keyRoads = () => section("Forest roads", ["good", "degraded", "heavy", "impass", "unknown", "closed"].map((st) => {
       const c = roadStyle(st).color;
       return sw(ROAD_STYLE[st].dashArray ? `background: repeating-linear-gradient(90deg, ${c} 0 6px, #fff 6px 10px)` : `background: ${c}`, ROAD_STATUS[st].label);
@@ -9379,12 +9376,14 @@ out body;`;
     + (onAreas.some((a) => a.k === "done") ? sw("background: #ffd6ec; border: 2px solid #f0509c", "Ontario: logged in the newest reported year") : "")
     + (map.hasLayer(lossLayer) && lossSkip(map.getCenter().lat, map.getCenter().lng) === false ? sw("background: #f050a0", "Forest cut or burned 2020 and later (from space)") + sw("background: #7b2cbf", "Forest cut or burned 2010 to 2019") : ""));
   // Forest roads and Logging areas are one switch and one look in every sport, so every sport's own Key explains them as
-  // MTB's does, folded, while they're on (phone test round 6: only MTB did, and Adventure moto opens with Forest roads on).
+  // MTB's does, while they're on (phone test round 6: only MTB did, and Adventure moto opens with Forest roads on).
+  // Forest roads starts unfolded while it's on: its colours are most of what Adventure moto's map shows, and new riders
+  // opened the Key again and again (2026-12-28). It stays folded once the rider folds it.
   // tfKeyShared: the list items (Skiing's Key is a list too); tfKeyList: those in their own list, for a Key box.
   window.tfKeyShared = () => (state.roads ? keyRoads() : "") + (state.areas ? keyAreas() : "");
   window.tfKeyList = () => { const li = window.tfKeyShared(); return li && `<ul class="key-lis">${li}</ul>`; };
   // (a section stays open or folded as the rider left it; "toggle" doesn't bubble)
-  document.addEventListener("toggle", (e) => { const d = e.target; if (d.matches && d.matches(".lg-more details[data-k]") && d.isConnected) { if (d.open) keyOpen.add(d.dataset.k); else keyOpen.delete(d.dataset.k); } }, true);
+  document.addEventListener("toggle", (e) => { const d = e.target; if (d.matches && d.matches(".lg-more details[data-k]") && d.isConnected) { if (d.open) { keyOpen.add(d.dataset.k); keyShut.delete(d.dataset.k); } else { keyOpen.delete(d.dataset.k); keyShut.add(d.dataset.k); } } }, true);
   function renderKey() {
     const popped = popFirstKey();
     const byDiff = state.colorBy === "diff";

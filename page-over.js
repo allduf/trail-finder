@@ -87,7 +87,7 @@
 
   // ---------- the map page ----------
   if (!isMap(location.pathname)) return;
-  let dlg = null, frame = null, closing = null, stale = false, back = null, owed = 0, here = null;
+  let dlg = null, frame = null, closing = null, stale = false, back = null, owed = 0, here = null, form = null;
   const seen = [];   // the frame's own steps back
   // An entry left by this page before it was loaded again: nothing is open now.
   if (history.state && history.state.tfOver) history.replaceState(null, "");
@@ -163,7 +163,9 @@
     if (hard) { if (hash) history.replaceState(null, "", location.pathname + location.search + hash); location.reload(); return; }
     // Signed in there: the map page takes the sign-in too.
     try { const A = window.tfAccount; if (w && w.tfAccount && w.tfAccount.user && A && !A.user && A.load) A.load(); } catch {}
-    if (hash != null) toMap(hash);
+    // Read from Create an account (its Privacy and Terms links): ‹ Map goes back to the half-filled form.
+    if (hash != null && !(hash === "" && form && form.open)) toMap(hash);
+    form = null;
     const d = dlg;
     dlg = frame = null;
     if (d.open) d.close();
@@ -215,7 +217,7 @@
     const a = linkOf(e);
     if (!a) return;
     const u = new URL(a.href, location.href);
-    if (u.origin === location.origin && PAGES.test(u.pathname)) { e.preventDefault(); open(a.getAttribute("href")); }
+    if (u.origin === location.origin && PAGES.test(u.pathname)) { e.preventDefault(); form = a.closest(".acct-legal") ? a.closest("dialog") : null; open(a.getAttribute("href")); }
   });
   window.tfOver = { open, seen, here: () => { if (here) here(); }, leave: (hash) => shut(hash || ""), stale: () => { stale = true; }, isOpen: () => !!dlg };
 })();

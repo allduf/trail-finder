@@ -31,6 +31,7 @@ import { fetchRetry } from "./ci/fetch-retry.mjs";
 import { safeAreaCss, layoutProblems, LAYOUT_ARGS } from "./layout-check.mjs";
 import { doubleProblems, DOUBLES_ARGS } from "./doubles-check.mjs";
 import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
+import { nameProblems } from "./names-check.mjs";
 import { closureCoverProblems } from "./closures-top-check.mjs";
 import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-tilt-test.mjs";
 import { droppedRideProblems, lostRideProblems } from "./dropped-ride-test.mjs";
@@ -169,10 +170,12 @@ async function step(p, sport, name, fn, settle = 1500) {
   const pinsOver = await p.page.evaluate(pinOverlapProblems, PIN_OVERLAP_ARGS).catch((e) => /closed|navigat|destroyed/i.test(String(e)) ? [] : [`the check couldn't run: ${String(e.message || e).split("\n")[0].slice(0, 120)}`]);
   // A closure's colour covered by another area's (alex 2026-12-16, 3D at Mount Brew: a watershed's cyan over the closure).
   const covered = await p.page.evaluate(closureCoverProblems).catch((e) => /closed|navigat|destroyed/i.test(String(e)) ? [] : [`the check couldn't run: ${String(e.message || e).split("\n")[0].slice(0, 120)}`]);
+  // Buttons and pins with no name for screen readers, and small words too pale to read (check of 2026-12-28).
+  const names = await p.page.evaluate(nameProblems).catch((e) => /closed|navigat|destroyed/i.test(String(e)) ? [] : [`the check couldn't run: ${String(e.message || e).split("\n")[0].slice(0, 120)}`]);
   const shot = `${sport}-${String(results.filter((r) => r.sport === sport).length + 1).padStart(2, "0")}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80)}.png`;
   await p.page.screenshot({ path: join(OUT, shot) }).catch(() => {});
   const errs = p.errors.slice(before);
-  const problems = [note, ...errs, wide ? `page is ${wide} px wider than the ${p.desk ? "window" : "phone"} (sideways scrolling)` : "", ...layout.map((l) => "layout: " + l), ...doubles.map((d) => "twice on screen: " + d), ...pinsOver.map((d) => "pins: " + d), ...covered.map((d) => "closure covered: " + d)].filter(Boolean);
+  const problems = [note, ...errs, wide ? `page is ${wide} px wider than the ${p.desk ? "window" : "phone"} (sideways scrolling)` : "", ...layout.map((l) => "layout: " + l), ...doubles.map((d) => "twice on screen: " + d), ...pinsOver.map((d) => "pins: " + d), ...covered.map((d) => "closure covered: " + d), ...names.map((d) => "names: " + d)].filter(Boolean);
   results.push({ sport, step: name, ok: !problems.length, note: problems.join(" · "), shot });
   console.log(`${problems.length ? "✗" : "✓"} ${NAMES[sport] || sport}: ${name}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -6444,8 +6447,8 @@ async function usagePrivateCheck() {
   const store = new Map([["tf:useOn", "1"]]), clicks = [], noop = () => {};   // a phone that said Share
   const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   // A tiny element: tag, attributes, text, children, parent (enough for closest, dataset, title and the text of a tap).
-  const el = (tag, { id = "", cls = "", title = "", aria = "", text = "", kids = [] } = {}) => {
-    const e = { tagName: tag.toUpperCase(), nodeType: 1, id, title, dataset: {}, parentElement: null,
+  const el = (tag, { id = "", cls = "", title = "", aria = "", role = "", text = "", kids = [] } = {}) => {
+    const e = { tagName: tag.toUpperCase(), nodeType: 1, id, title, role, dataset: {}, parentElement: null,
       classList: { contains: (c) => cls.split(" ").includes(c) },
       getAttribute: (a) => (a === "aria-label" ? aria || null : null),
       childNodes: [...(text ? [{ nodeType: 3, nodeValue: text }] : []), ...kids] };
@@ -6455,7 +6458,7 @@ async function usagePrivateCheck() {
     e.querySelector = (q) => all(e).slice(1).find((x) => q.split(",").some((t) => x.tagName === t.trim().toUpperCase())) || null;
     const match = (x, q) => q.split(",").map((t) => t.trim()).some((t) => (t.startsWith("#") ? x.id === t.slice(1)
       : t.startsWith(".") ? x.classList.contains(t.slice(1)) : t === "[id]" ? !!x.id : /^\[id\^=(\w+)\]$/.test(t) ? x.id.startsWith(t.match(/=(\w+)/)[1])
-      : t.startsWith("[") ? false : x.tagName === t.toUpperCase()));
+      : t === "[role=button]" ? x.role === "button" : t.startsWith("[") ? false : x.tagName === t.toUpperCase()));
     e.closest = (q) => { for (let x = e; x; x = x.parentElement) if (match(x, q)) return x; return null; };
     return e;
   };
@@ -6464,7 +6467,11 @@ async function usagePrivateCheck() {
   const nameBtn = el("button", { text: "Sam Person" });
   const iam = el("label", { text: "You are", kids: [el("select", { aria: "Who you are in this group", kids: [el("option", { text: "Sam Person" })] })] });
   const plain = el("button", { text: "Close" });
+  const pin = el("div", { cls: "maplibregl-marker", title: "Sam's secret spot", aria: "Sam's secret spot", role: "button" });   // a 3D pin has its own name since 2026-12-28
   el("div", { id: "panel", kids: [acctBtn, plain] });
+  const flat = el("div", { cls: "leaflet-marker-icon", title: "Sam's secret spot", aria: "Sam's secret spot", role: "button" });   // and a flat map pin
+  el("div", { id: "map3d", kids: [pin] });
+  el("div", { id: "map", kids: [flat] });
   el("div", { id: "tpGroup", kids: [nameBtn] });
   el("div", { id: "skPlan", kids: [iam] });
   const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
@@ -6478,15 +6485,15 @@ async function usagePrivateCheck() {
     Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: {} } };
   w.window = w;
   vm.runInNewContext(src, w);
-  for (const b of [acctBtn, nameBtn, iam, plain]) clicks.forEach((f) => f({ target: { closest: (q) => b.closest(q) } }));
+  for (const b of [acctBtn, nameBtn, iam, plain, pin, flat]) clicks.forEach((f) => f({ target: { closest: (q) => b.closest(q) } }));
   w.tfUse("pick", `Find: ${EMAIL}`);
   w.tfUse("pick", "Find: call 604 555 1234");
   w.tfUse("pick", "Find: 50.11634, -122.95392");
   const q = JSON.parse(store.get("tf:useQueue") || "[]"), sent = q.map((e) => e.w || "").join(" | ");
   const problems = [];
-  for (const [what, re] of [["an email", /@example|someone/], ["a person's name", /Sam|Person/], ["a phone number", /604|555|1234/], ["a map point", /50\.11|122\.95/]])
+  for (const [what, re] of [["an email", /@example|someone/], ["a person's name", /Sam|Person|secret/], ["a phone number", /604|555|1234/], ["a map point", /50\.11|122\.95/]])
     if (re.test(sent)) problems.push(`usage holds ${what}: ${sent.slice(0, 200)}`);
-  for (const want of ["Account (in #panel)", "Close (in #panel)", "item (in #tpGroup)"]) if (!q.some((e) => e.w === want)) problems.push(`tap "${want}" missing: ${sent.slice(0, 200)}`);
+  for (const want of ["Account (in #panel)", "Close (in #panel)", "item (in #tpGroup)", "Map marker (in #map3d)", "Map marker (in #map)"]) if (!q.some((e) => e.w === want)) problems.push(`tap "${want}" missing: ${sent.slice(0, 200)}`);
   results.push({ sport: "app", step: "Usage holds nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: usage holds nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -12404,6 +12411,9 @@ for (const dev of DEVICES) {
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 6", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // A new person's first look (alex 2026-12-28): scripts/first-look/check.mjs.
+    await import("./first-look/check.mjs").then((m) => m.firstLookCheck({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "cards", step: "First look", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // The Plan button on the map (alex 2026-12-25, a friend couldn't find how to draw a ski route): scripts/plan-button/check.mjs.
     await import("./plan-button/check.mjs").then((m) => m.planButtonCheck({ phone, step, SITE, wait, SPORTS, DESK, PART }))
       .catch((e) => results.push({ sport: "planbutton", step: "Plan on the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -12450,4 +12460,6 @@ const md = [PART === "computer" ? `## 🖥 Computer test (${engine}, 1440×900)`
   `Screenshots of every step: the **${PART === "computer" ? "computer" : "phone"}-test-screenshots** download at the bottom of this run's page.`].join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md + "\n");
 console.log(`\n${bad.length ? `${bad.length} problem(s)` : "All passed"} in ${results.length} steps.`);
+// Each by name: a check that stops before its first step printed nothing above, only counted (PR 1540, 2026-12-28).
+for (const r of bad) console.log(`  ✗ ${NAMES[r.sport] || r.sport}: ${r.step}: ${r.note}`);
 process.exit(bad.length ? 1 : 0);

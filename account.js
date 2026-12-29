@@ -69,7 +69,8 @@ dialog.acct .acct-menu { display: flex; flex-direction: column; gap: 8px; margin
 dialog.acct .acct-menu button { text-align: left; padding: 12px 14px; font-size: 1rem; }
 dialog.acct .acct-menu small { display: block; font-weight: 400; color: var(--muted); font-size: .82rem; margin-top: 2px; }
 dialog.acct button.danger { background: #c0392b; color: #fff; border-color: transparent; }
-dialog.acct .acct-alt a { color: var(--accent); font-weight: 600; padding: 2px 0; }
+dialog.acct .acct-alt a, dialog.acct .acct-legal a { color: var(--accent); font-weight: 600; padding: 2px 0; }
+dialog.acct .acct-legal { font-size: .88rem; } dialog.acct .acct-legal a + a { margin-left: 14px; }
 dialog.acct .acct-alt button.acct-del { color: #c0392b; }
 dialog.acct .acct-code { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 dialog.acct #acctPassTip { margin: 4px 0 0; font-size: .8rem; color: var(--muted); }
@@ -108,6 +109,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   <p id="acctPassTip" hidden>At least 8 characters. Pick a new one, not your email password.</p>
   <div id="acctCaptcha" class="acct-cap"></div>
   <p class="acct-msg" id="acctMsg" role="status"></p>
+  <p class="acct-legal" id="acctLegal" hidden><a href="privacy.html">Privacy</a> <a href="terms.html">Terms</a></p>
   <div class="acct-row"><button type="button" data-close>Not now</button><button type="submit" class="go" id="acctSend">Sign in</button></div>
   <div class="acct-alt"><button type="button" id="acctNew">New here? Create an account</button><button type="button" id="acctHave" hidden>Already have an account? Sign in</button><button type="button" id="acctLink">Forgot password? Email me a code</button></div>
   <div id="acctCodeBox" class="acct-code" hidden>
@@ -254,7 +256,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     q("acctPass").placeholder = nu ? "Pick a password" : "";
     q("acctPass").minLength = nu ? 8 : 6;   // passwords made before 2026-11-22 can be 6 or 7 long
     if (box.open) capReady();
-    q("acctPassTip").hidden = !nu;
+    q("acctPassTip").hidden = q("acctLegal").hidden = !nu;
     q("acctNew").hidden = nu; q("acctHave").hidden = !nu; q("acctLink").hidden = nu;
     q("acctCodeBox").hidden = true;
     say(capAsk ? CAP_TAP : "");
