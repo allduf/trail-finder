@@ -418,7 +418,7 @@ final class TrailMapScreen extends FrameLayout {
             // Fewer, coarser squares far from the camera once tilted past 20°, as TrailMapPlugin.swift (the 3D freeze
             // zooming in, alex's iPhone build 348, 2026-12-14: same MapLibre code here).
             map.setTileLodPitchThreshold(Math.toRadians(20));
-            map.setTileLodMinRadius(3);
+            map.setTileLodMinRadius(8);   // 3 left the ground nearest you soft (alex, 2026-12): measured as TrailMapPlugin.swift
             map.setTileLodScale(1.5);
             // Rough ground first (heights and photos 4 zoom levels out), so no square lies at sea level or blank while its own
             // come, as TrailMapPlugin.swift (alex's iPhone, 2026-12-22: striped walls and blank ground at Blackcomb).

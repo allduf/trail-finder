@@ -305,7 +305,7 @@ final class RealIPhoneTests: XCTestCase {
             cam.setValue(p, forKey: "pitch")
             map.setValue(cam, forKey: "camera")
         }
-        // "fish-sharp" (2026-12-28, alex: soft satellite photos near you in tilted 3D): the same views with today's detail
+        // "fish-sharp" (2026-12-28, alex: soft satellite photos near you in tilted 3D): the same views with the older detail
         // settings and sharper ones, one after the other in one run: a picture, the frames, the memory and the pictures held.
         if sharp {
             let keys = ["tileLodZoomShift", "tileLodMinRadius", "tileLodScale"]
@@ -315,7 +315,9 @@ final class RealIPhoneTests: XCTestCase {
             let was = keys.map { map.value(forKey: $0) }
             defer { for (k, v) in zip(keys, was) { map.setValue(v, forKey: k) } }
             // First run (2026-12-29, Fishing): radius 8 alone made the near ground sharp; a shift above 0 made it softer.
-            for (name, shift, radius, scale) in [("today", 0.0, 3.0, 1.5), ("radius 8", 0, 8, 1.5), ("radius 12", 0, 12, 1.5), ("radius 8, half a zoom", -0.5, 8, 1.5), ("today again", 0, 3, 1.5)] {
+            // Skiing the same day: 8 as fast as 3, 12 no sharper with more memory, half a zoom lost the trails near you. The apps use 8.
+            // Each setting twice, in turn: heat, and squares still loading, then show as a difference between the same two.
+            for (name, shift, radius, scale) in [("radius 3", 0.0, 3.0, 1.5), ("radius 8", 0, 8, 1.5), ("radius 3 again", 0, 3, 1.5), ("radius 8 again", 0, 8, 1.5)] {
                 for (k, v) in zip(keys, [shift, radius, scale]) { map.setValue(v, forKey: k) }
                 for pitch in [60.0, 75.0] {
                     slide("zoomLevel", to: 13.6, 0.5, {}); tilt(pitch)

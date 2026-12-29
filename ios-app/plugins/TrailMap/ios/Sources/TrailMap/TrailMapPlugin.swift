@@ -493,11 +493,14 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             map.terrainLoadMode = .performance
             map.isCenterClampedToGround = true
             // Fewer, coarser squares far from the camera once the map is tilted past 20° (MapLibre: from 60°, distance
-            // x1; 3 squares round the centre stay at full detail): alex's iPhone froze and was closed zooming in Skiing 3D (build
+            // x1; 8 squares round the centre stay at full detail): alex's iPhone froze and was closed zooming in Skiing 3D (build
             // 348, 2026-12-14 11:59 AM PT), MapLibre comparing each square still loading with every square it holds, on
             // every frame. Same on Android (TrailMapScreen.java); phone test checks both.
             map.tileLodPitchThreshold = 20 * .pi / 180
-            map.tileLodMinRadius = 3
+            // 3 squares until 2026-12-29: the ground nearest you, away from the centre when tilted, was soft (alex, fishing 3D).
+            // On a real iPhone (ios-test "-sharp") 8 made it sharp at the same frame rate; 12 showed no more detail, and a
+            // zoom shift above 0 made it softer, below 0 dropped trails near you.
+            map.tileLodMinRadius = 8
             map.tileLodScale = 1.5
             // Rough ground first (MapLibre's prefetch: each layer's pictures and the heights 4 zoom levels out, asked for before
             // the close ones). It was off from 2026-12-16 (build 373), when the search for a stand-in went through every
