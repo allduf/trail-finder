@@ -1,0 +1,2 @@
+Looks for a way with less steep terrain. An estimate. ||| Cherche un chemin en terrain moins abrupt. Une estimation.
+Skiing: the Less exposed way button on your planned tour is now sky blue, with a line on what it does. ||| Ski : le bouton Chemin moins exposé de votre sortie planifiée est maintenant bleu ciel, avec une ligne sur ce qu'il fait.

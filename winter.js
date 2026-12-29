@@ -427,7 +427,6 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 .sk-planbar button.go { background: #1f5fe0; border-color: #1f5fe0; color: #fff; }
 @media (max-width: 999px) { .sk-planbar { top: calc(env(safe-area-inset-top, 0px) + 70px); width: calc(100% - 24px); } .sk-planbar .pb-msg { flex-basis: 100%; } }
 #skiPane .sk-row { display: flex; flex-wrap: wrap; gap: 6px; }
-#skiPane .sk-lowhint { margin: 2px 0 6px; }
 #skiPane .sk-lowlink { background: none; border: 0; padding: 4px 0; min-height: 32px; font: inherit; font-size: .9rem; color: var(--accent, #1d5fbf); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 #skiPane .sk-tourrow { display: flex; flex-direction: column; gap: 6px; }
 #skiPane .sk-tourrow .btn, #skiPane .sk-tourname .btn, #skiPane .sk-tourscard .sk-row .btn { font-size: .9rem; padding: 9px 14px; min-height: 40px; }
@@ -447,6 +446,13 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-tour-open small { color: var(--muted); font-size: .78rem; }
 #skiPane .sk-tour-del { font: inherit; background: none; border: 0; color: var(--muted); padding: 0 12px; min-width: 44px; cursor: pointer; }
 #skiPane .sk-row .btn { font-size: .82rem; padding: 6px 10px; }
+/* The Less exposed way in sky blue, on the tour card and the planning bar (alex 2026-12-29: "To make it pop a bit").
+   Never green, yellow, orange or red: those read as avalanche danger ratings. */
+:root { --lx: #0b62a8; --lx-soft: rgba(11, 98, 168, .1); --lx-fg: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --lx: #7cc4ff; --lx-soft: rgba(124, 196, 255, .13); --lx-fg: #0c1a16; } }
+:root[data-theme="dark"] { --lx: #7cc4ff; --lx-soft: rgba(124, 196, 255, .13); --lx-fg: #0c1a16; }
+#skiPane .sk-row .sk-safebtn { flex: 1 1 100%; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; font-size: .95rem; font-weight: 700; border: 1.5px solid var(--lx); background: var(--lx-soft); color: var(--lx); }
+#skiPane .sk-row .sk-safebtn[aria-pressed="true"] { background: var(--lx); color: var(--lx-fg); }
 #skiPane .sk-warn { background: #fff0e0; color: #7a3b00; border-radius: 8px; padding: 6px 8px; font-size: .82rem; }
 #skiPane .sk-est { margin: 0 0 10px; line-height: 1.4; }
 #skiPane .sk-est-dg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-weight: 600; }
@@ -482,11 +488,6 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane details.sk-fold[open] > summary::after { transform: rotate(-135deg); margin-bottom: -3px; }
 #skiPane details.sk-fold[open] > summary { margin-bottom: 2px; }
 #skiPane .sk-lbl { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0; }
-#skiPane .ss-sum { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-#skiPane .ss-sum div { display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; }
-#skiPane .ss-sum div + div { border-left: 1px solid var(--line); }
-#skiPane .ss-sum b { font-size: 1.02rem; font-variant-numeric: tabular-nums; }
-#skiPane .ss-sum small { font-size: .68rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
 #skiPane .ss-names { margin: 0; font-size: .78rem; color: var(--muted); line-height: 1.45; }
 #skiPane .ss-names span { color: var(--fg); font-weight: 600; }
 #skiPane ol.ss-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: .85rem; line-height: 1.3; }
@@ -563,7 +564,8 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-wbst.closed { background: #ffe3e3; color: #a51111; }
 #skiPane .sk-safe-wait::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #1c7ed6; border-right-color: transparent; animation: sksafespin .8s linear infinite; flex: none; }
 @keyframes sksafespin { to { transform: rotate(360deg); } }
-.sk-planbar button.safe[aria-pressed="true"] { background: #28823a; border-color: #28823a; color: #fff; }
+.sk-planbar button.safe { border-color: var(--lx); color: var(--lx); }
+.sk-planbar button.safe[aria-pressed="true"] { background: var(--lx); color: var(--lx-fg); }
 .sk-plan-pt { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #e8590c; box-sizing: border-box; }
 body:not(.sport-ski) .lm-ski { display: none !important; }
 /* Skiing layers in the Layers menu: grouped rows with a colour icon and a switch, the same as Hunting's */
@@ -3853,11 +3855,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const noH = !info && !!planNoH && planNoH === planLineKey();   // B12c: said, with a way to try again, instead of working for good
     const sum = n < 2 || (noH && plan.safe && plan.fail === "net") ? "" : noH ? `<p>Couldn't get the heights here. Check your connection. <button type="button" class="sk-lowlink" id="skPlanRetryH">Try again</button></p>` : !info ? `<p>Working out heights and slopes…</p>`
       : `<p><b>${uKm(info.total / 1000)}</b> · ↑ ${fmtM(info.up)} · ↓ ${fmtM(info.down)} · top ${fmtM(info.max)}</p>
-        <p>Steepest ${Math.round(info.maxSlope)}° · ${info.km30 >= 0.05 ? `<b>${uKm(info.km30)} on 30°+ slopes</b>` : info.maxSlope >= 30 ? "only short bits on 30°+ slopes" : "no 30°+ slopes under it on the terrain map"}</p>
-        ${info.maxSlope >= 30 && !plan.safe && !plan.on ? `<p class="sk-lowhint"><button type="button" class="sk-lowlink" id="skLowLink">See a lower-angle line</button></p>` : ""}`;
+        <p>Steepest ${Math.round(info.maxSlope)}° · ${info.km30 >= 0.05 ? `<b>${uKm(info.km30)} on 30°+ slopes</b>` : info.maxSlope >= 30 ? "only short bits on 30°+ slopes" : "no 30°+ slopes under it on the terrain map"}</p>`;
     card.innerHTML = `${plan.on ? `<p><b>Tap the map</b> to add each point of your tour: ${plan.safe ? "where you start, then where you want to go (add more points to go a certain way). The Less exposed way finds a line between them." : "up the skin track, then the way down."} ${n ? "" : "Start where you park."}</p>` : `<p><b>${safePath() ? "Your tour, less exposed way" : "Your planned tour"}</b></p>`}
       ${sum}
-      <div class="sk-row"><button type="button" class="btn sk-safebtn" id="skSafeBtn" aria-pressed="${plan.safe}">${plan.safe ? "Less exposed way: on" : "Find a less exposed way"}</button></div>
+      <div class="sk-row"><button type="button" class="btn sk-safebtn" id="skSafeBtn" aria-pressed="${plan.safe}">${(window.tfLineName && window.tfLineName("route", 19)) || ""}<span>${plan.safe ? "Less exposed way: on" : "Find a less exposed way"}</span></button></div>
+      ${plan.safe ? "" : `<p class="sk-note">Looks for a way with less steep terrain. An estimate.</p>`}
       ${tourRow(n)}
       ${safeHtml()}
       <div class="sk-row">${plan.on && n ? `<button type="button" class="btn" id="skPlanUndo">↶ Undo</button>` : ""}${n ? `<button type="button" class="btn" id="skPlanClear">Clear</button>` : ""}${!plan.on && n > 1 ? `<button type="button" class="btn" id="skPlanMap">${plan.show ? "Hide from map" : "Show on map"}</button><button type="button" class="btn" id="skPlanShow">Show details</button>` : ""}</div>
@@ -3873,9 +3875,6 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       if (plan.show) { const r = planRoute(); if (r) map.fitBounds(r.bounds, { padding: [30, 30], maxZoom: 15 }); }
     });
     $("skSafeBtn").addEventListener("click", () => setSafe(!plan.safe));
-    // A link right beside the 30°+ fact (alex 2026-11-20: people did not notice "Find a less exposed way"; "invite them
-    // without inviting directly"). Same as the button: turns the Less exposed way on for this tour.
-    const ll = $("skLowLink"); if (ll) ll.addEventListener("click", () => setSafe(true));
     // A tap on a point or step shows it up close (alex 2026-11-05: "i wanted to have a better view of the point you
     // click on to see it better on the map"; before, the map only slid over at the zoom it had, the point stayed small
     // and far): a 1 km square around it fills what the phone sheet leaves showing, in 3D tilted 55° and turned to
@@ -4519,18 +4518,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
       const q = plan.pts[i], mid = i && i < n - 1;
       return `<li class="ss-pt" data-safe-at="${q[0]},${q[1]}"><span class="ss-pin${mid ? "" : " end"}">${mid ? i : IC.flag}</span><span class="ss-t"><b>${esc(ptName(i, n))}</b>${i === 0 && sp.park ? `<small>${esc(sp.park)}</small>` : ""}</span><span class="ss-mv"><button type="button" class="ss-del" data-del="${i}" aria-label="Delete ${esc(ptName(i, n))}">${IC.up.replace("M4 12 12 4M6 4h6v6", "M4 4l8 8M12 4l-8 8")}</button>${n > 1 ? window.tfGrip : ""}</span></li>`;
     };
-    let html = pt(0), m = 0, up = 0, down = 0;
-    legs.forEach((l, k) => { html += l.steps.filter((s) => s.m >= 40 || l.steps.length === 1).map(row).join("") + pt(k + 1); for (const s of l.steps) { m += s.m; up += s.up || 0; down += s.down || 0; } });
+    let html = pt(0);
+    legs.forEach((l, k) => { html += l.steps.filter((s) => s.m >= 40 || l.steps.length === 1).map(row).join("") + pt(k + 1); });
     // The named tracks in order, as MTB's "Trail → Trail" line.
     const names = [];
     for (const l of legs) for (const s of l.steps) if (s.name && s.m >= 100 && names[names.length - 1] !== s.name) names.push(s.name);
     const via = names.length ? `<p class="ss-names">Via ${names.slice(0, 8).map((x) => `<span>${esc(x)}</span>`).join(", ")}${names.length > 8 ? ` and ${names.length - 8} more` : ""}</p>` : "";
-    // The totals the summary above and the route card show (heights every 25 m along the line), once they're in, so the
-    // same tour never shows two climbs (alex 2026-11-04: 1,061 m above, 1090 m here).
-    const inf = planNowInfo();
-    if (inf) { m = inf.total; up = inf.up; down = inf.down; }
-    const sum = `<div class="ss-sum"><div><b>${D(m)}</b><small>Distance</small></div><div><b>${IMP() ? fmtM(up) : `${Math.round(up)} m`}</b><small>Climb</small></div><div><b>${IMP() ? fmtM(down) : `${Math.round(down)} m`}</b><small>Descent</small></div></div>`;
-    return `<div class="sk-sec"><h4>Your route</h4>${sum}${via}<ol class="ss-list">${html}</ol><button type="button" class="ss-add" data-add-pt><span aria-hidden="true">＋</span> Add a point</button></div>`;
+    // No totals here: the line at the top of the card has them (never the same information twice on one screen).
+    return `<div class="sk-sec"><h4>Your route</h4>${via}<ol class="ss-list">${html}</ol><button type="button" class="ss-add" data-add-pt><span aria-hidden="true">＋</span> Add a point</button></div>`;
   }
 
   // The tour's points, always in sight under Undo and Clear (alex 2026-11-04: "WE SHOULD BE ABLE TO SEE THE LIST AT
