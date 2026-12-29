@@ -563,7 +563,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-wbst.closed { background: #ffe3e3; color: #a51111; }
 #skiPane .sk-safe-wait::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #1c7ed6; border-right-color: transparent; animation: sksafespin .8s linear infinite; flex: none; }
 @keyframes sksafespin { to { transform: rotate(360deg); } }
-.sk-planbar button.safe[aria-pressed="true"] { background: #2f9e44; border-color: #2f9e44; color: #fff; }
+.sk-planbar button.safe[aria-pressed="true"] { background: #28823a; border-color: #28823a; color: #fff; }
 .sk-plan-pt { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #e8590c; box-sizing: border-box; }
 body:not(.sport-ski) .lm-ski { display: none !important; }
 /* Skiing layers in the Layers menu: grouped rows with a colour icon and a switch, the same as Hunting's */
@@ -810,7 +810,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
 .map-tools .layers-menu .lm-ski .sk-tilegrid .sk-slot button::after { display: none; }
 .lm-ski .sk-tile:has(.sk-sw:checked) .sk-thumb, .map-tools .layers-menu .lm-ski .sk-tilegrid .sk-slot button[aria-pressed="true"] .sk-lic { border-color: #2f8a3e; box-shadow: 0 0 0 2px #2f8a3e; }
 .lm-ski .sk-tile:has(.sk-sw:checked) .sk-thumb::after, .map-tools .layers-menu .lm-ski .sk-tilegrid .sk-slot button[aria-pressed="true"] .sk-lic::after { content: "✓"; position: absolute; top: 4px; right: 4px;
-  width: 18px; height: 18px; border-radius: 50%; background: #2f8a3e; color: #fff; font: 800 11px/18px system-ui, sans-serif; text-align: center; text-shadow: none; }
+  width: 18px; height: 18px; border-radius: 50%; background: #28823a; color: #fff; font: 800 11px/18px system-ui, sans-serif; text-align: center; text-shadow: none; }
 .lm-ski .sk-tile:has(.sk-sw:focus-visible) .sk-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lm-ski .sk-palrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .76rem; color: var(--muted); padding: 2px 0 4px; }
 .lm-ski .sk-palrow[hidden] { display: none; }
@@ -1535,6 +1535,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     if (shown.has("tour")) for (const h of ski.starts || []) {
       const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin tour${selected === h ? " on" : ""}" style="background:${START.color}">⛷</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }) });
       m.bindTooltip(esc(h.name || "camptocamp route"));
+      m.on("add", () => { const el = m.getElement(); if (el) el.setAttribute("aria-label", h.name || "Start of a camptocamp ski route"); });   // its name for screen readers (the tooltip is drawn only on hover)
       m.on("click", (e) => tap(e, h));
       hutLayer.addLayer(m);
     }
@@ -4841,10 +4842,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
     const dLat = SPOT_RING / 111320, dLon = dLat / Math.cos((lat * Math.PI) / 180);
     const pts = [{ lat, lon }];
     for (let a = 0; a < 8; a++) pts.push({ lat: lat + Math.cos((a * Math.PI) / 4) * dLat, lon: lon + Math.sin((a * Math.PI) / 4) * dLon });
-    await T.heights(pts, 0, dem);
+    await T.heights(pts, 0, demSpot);
     const p = pts[0], steep = pts.reduce((b, x) => (x.slope > b.slope ? x : b), p);
     const c = [{ lat, lon, e: p.e, d: 0 }];
-    const oh = await T.overhead(c, 0, dem).catch(() => null);
+    const oh = await T.overhead(c, 0, demSpot).catch(() => null);
     return { e: p.e, slope: p.slope, asp: p.asp, max: steep.slope, above: oh ? c[0].above : null, trap: oh ? c[0].trap : null };
   }
   // The ground in avalanche terms, and an ATES-style class for this one spot (an estimate from the terrain only).
@@ -6083,10 +6084,22 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
   // Terrain heights: AWS Terrain Tiles (Terrarium colour code), 256 px, up to zoom 14 here.
   const DEM = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
   const demCache = new Map();
+  // With no signal: what the browser still holds of it. 0.25 s, and once one takes longer none are asked for half a minute.
+  let heldSlow = 0;
+  function heldTile(url) {
+    if (Date.now() - heldSlow < 30000) return Promise.reject(new Error("not saved"));
+    const ac = new AbortController(), t = setTimeout(() => { heldSlow = Date.now(); ac.abort(); }, 250);
+    return fetch(url, { cache: "force-cache", signal: ac.signal }).finally(() => clearTimeout(t));
+  }
+  window.addEventListener("online", () => { heldSlow = hungAt = 0; });
   function demTile(z, x, y) {
     const key = `${z}/${x}/${y}`;
     if (demCache.has(key)) { const p = demCache.get(key); demCache.delete(key); demCache.set(key, p); return p; }
-    const p = fetch(DEM(z, x, y)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(createImageBitmap).then((bmp) => {
+    // An area's saved heights first, straight from its files; with no signal then what the browser still holds.
+    // Through the page's offline helper each one waited behind the map's own pictures (alex 2026-12-28: This spot
+    // stayed on "Reading the terrain…").
+    const off = !navigator.onLine, F = (off || localStorage.getItem("tf-offline-areas")) && window.tfFiles, url = DEM(z, x, y);
+    const p = (F ? F.offline.match(url, true).then((r) => r || (off ? heldTile(url) : fetch(url))) : fetch(url)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(createImageBitmap).then((bmp) => {
       const cv = document.createElement("canvas"); cv.width = cv.height = 256;
       const cx = cv.getContext("2d", { willReadFrequently: true });
       cx.drawImage(bmp, 0, 0, 256, 256);
@@ -6119,6 +6132,20 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { order: 0; margin: 0; }
         return E;
       } catch (e) { if (up >= from + 3 || z - up <= 8) throw e; }
     }
+  }
+  // This spot: no signal is given 0.1 s, one that hangs instead of failing (one bar, Wi-Fi with no internet) 1 s, then the
+  // coarser heights saved with an area, where there are some (after 0.1 s for the next half minute: a spot asks more than once).
+  let hungAt = 0;
+  async function demSpot(z, x, y) {
+    const net = dem(z, x, y), F = window.tfFiles;
+    if (!F || !localStorage.getItem("tf-offline-areas")) return net;
+    let got = false;
+    net.then(() => { got = true; }, () => {});
+    const late = new Promise((ok) => setTimeout(ok, !navigator.onLine || Date.now() - hungAt < 30000 ? 100 : 1000)).then(async () => {
+      for (let up = 1; up <= 3; up++) if (await F.offline.has(DEM(z - up, x >> up, y >> up))) { if (!got && navigator.onLine && Date.now() - hungAt >= 30000) hungAt = Date.now(); return dem(z, x, y, up); }
+      return net;
+    });
+    return Promise.race([net, late]);
   }
   const tileLat = (y, z) => { const n = Math.PI - (2 * Math.PI * y) / 2 ** z; return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
   const tileLon = (x, z) => (x / 2 ** z) * 360 - 180;

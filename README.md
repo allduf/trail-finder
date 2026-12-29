@@ -116,3 +116,7 @@ All four sources allow commercial use with credit (see `credits.html` and `data/
 The same job keeps each model's 12 UTC to 12 UTC amounts and scores them against Environment Canada's precipitation
 analysis (HRDPA 2.5 km, from gauges and radar) once it is out: `data/wx/blend/score.json` (`summary` = mean error per
 model and region, smallest first).
+
+## Copyright
+© 2026 Trail Finder. All rights reserved. The code is public to read, not open source: see [LICENSE](LICENSE) for what
+is ours and what belongs to others (OpenStreetMap, governments, Avalanche Canada, clubs, libraries, riders' posts).

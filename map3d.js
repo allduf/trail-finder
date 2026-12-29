@@ -1202,7 +1202,7 @@
       const inner = document.createElement("div");
       inner.className = pinCls(ic); inner.style.width = ic.style.width; inner.style.height = ic.style.height; inner.innerHTML = ic.innerHTML;
       g.el.replaceChildren(inner);
-      g.el.title = ic.title || "";
+      g.el.title = ic.title || ""; if (g.el.title) g.el.setAttribute("aria-label", g.el.title);
       // (its box as the 3D pin layout reads it while the pin sits inside a count pin, unplaced: unclutter, tfLazy)
       const w = parseFloat(ic.style.width) || 28, h = parseFloat(ic.style.height) || 28, off = [parseFloat(ic.style.marginLeft) || 0, parseFloat(ic.style.marginTop) || 0];
       g.el.tfBox = [off[0] + w / 2, off[1] + h / 2, w, h];
@@ -2410,15 +2410,21 @@
   // Sentinel-2 photos over all of Canada south of 70 N (scripts/winter-photos/wide.py, zooms 3-10, about 80 m a pixel
   // at 55 N), on three Cloudflare Pages sites split by zoom-7 tile (zooms under 7 and wide.json, the list of zoom-7
   // tiles, on -0). Zooms 11-13 enlarge zoom 10; closer than that, outside the ski squares, today's snow shows as before.
-  const WIDE_BOUNDS = [-141.1, 41.6, -52, 70], WIDE_TOP = 13;
-  const wideSite = (z, x, y) => `https://trailfinder-wide-${z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3}.pages.dev/trail-finder-wide/`;
+  // Japan's too since 2026-12-28 (alex's Niseko recording: green summer photos for 3 s after a search, and one square that
+  // stayed green): zoom-7 tiles WIDE_JP (the list of data/winter-wide-japan.json), on the R2 photo site.
+  const WIDE_BOUNDS = [-141.1, 24, 146.5, 70], WIDE_TOP = 13;
+  const WIDE_JP = [[110,50],[110,51],[110,52],[111,50],[111,51],[112,49],[112,50],[112,51],[113,46],[113,47],[113,48],[113,49],[113,50],[113,51],[114,45],[114,46],[114,47],[114,48],[114,49],[114,50],[115,46],[115,47]];
+  const wideSite = (z, x, y) => (z > 0 && (x + 0.5) / 2 ** z > 280 / 360 ? "https://photos.trailfinderapp.ca/trail-finder-wide/" : `https://trailfinder-wide-${z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3}.pages.dev/trail-finder-wide/`);
   let wideList = null;
-  const loadWide = () => wideList || (wideList = fetch(wideSite(0, 0, 0) + "wide.json").then((r) => r.json()).then((a) => {
+  const loadWide = () => wideList || (wideList = fetch(wideSite(0, 0, 0) + "wide.json").then((r) => r.json())
+    .catch(() => { setTimeout(() => { wideList = null; }, 60000); return []; }).then((a) => {   // no list: asked again a minute later, Japan's own is here
     const s = new Set();
-    for (const [x, y] of a) for (let z = 3; z <= 7; z++) s.add(`${z}/${x >> (7 - z)}/${y >> (7 - z)}`);
+    for (const [x, y] of WIDE_JP.concat(Array.isArray(a) ? a : [])) for (let z = 3; z <= 7; z++) s.add(`${z}/${x >> (7 - z)}/${y >> (7 - z)}`);
     return s;
-  }).catch(() => { setTimeout(() => { wideList = null; }, 60000); return new Set(); }));   // asked again a minute later
+  }));
   const hasWide = (s, z, x, y) => z >= 3 && z <= WIDE_TOP && s.has(z <= 7 ? `${z}/${x}/${y}` : `7/${x >> (z - 7)}/${y >> (z - 7)}`);
+  // For the page's own offline copies (offline.js): is there a far-view photo for this square? And its address.
+  window.tfHasWide = async (z, x, y) => (z <= 10 && hasWide(await loadWide(), z, x, y) ? `${wideSite(z, x, y)}${z}/${x}/${y}.webp` : null);
   // Tile z/x/y's far-view winter photo (zooms 3-10), as bytes, or null (none there, or it couldn't come).
   const wideBytes = async (z, x, y, signal) => {
     if (z > 10 || !hasWide(await loadWide(), z, x, y)) return null;
@@ -4024,6 +4030,8 @@
     const add = M.addTo;
     if (add && !add.culled) {
       M.addTo = function (m) {
+        // Its own name for screen readers ("Whistler Blackcomb: 2 webcams"), not MapLibre's "Map marker" on every pin.
+        if (this._element && this._element.title && !this._element.hasAttribute("aria-label")) this._element.setAttribute("aria-label", this._element.title);
         if (this._element) this._element.tfMk = this;   // (unclutter: a count pin stands at a member's own spot)
         if (!this._tfCull && typeof this._update === "function") {
           this._tfCull = true;
@@ -4676,7 +4684,7 @@
       // The groups' pins.
       shown.forEach(({ g, sig: key }, k) => {
         const mk = groupPin(k), el = mk.getElement(), shut = !!window.tfPinShut && g.members.some((i) => window.tfPinShut(items[i].el)), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n, shut) : String(g.n);
-        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfPinGroupName ? window.tfPinGroupName(g.n, shut) : `${g.n} places close together`; }
+        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfPinGroupName ? window.tfPinGroupName(g.n, shut) : `${g.n} places close together`; el.setAttribute("aria-label", el.title); }
         // Placed at one member's own spot, moved over by pixels: unproject would read the ground back from the
         // graphics card (on phones, and on computers wherever cpuGround finds no ground), 4 times a second while moving.
         const m0 = items[g.members[0]], mm = m0 && (m0.l || (m0.ext ? m0.q : m0.el.tfMk));

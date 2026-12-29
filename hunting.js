@@ -1070,7 +1070,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   }
   const fmtLL = (lat, lon) => `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
 
-  // ---------- sun and moon (after SunCalc by Vladimir Agafonkin, BSD) ----------
+  /*! Sun and moon: after SunCalc, (c) 2014 Vladimir Agafonkin, BSD-2-Clause: vendor/licenses/suncalc.txt */
   const rad = Math.PI / 180, dayMs = 864e5, J1970 = 2440588, J2000 = 2451545, OBL = rad * 23.4397;
   const toDays = (date) => date.valueOf() / dayMs - 0.5 + J1970 - J2000;
   const raOf = (l, b) => Math.atan2(Math.sin(l) * Math.cos(OBL) - Math.tan(b) * Math.sin(OBL), Math.cos(l));

@@ -255,7 +255,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 #fishPane .fs-hatch li { display: grid; grid-template-columns: 1fr; }
 #fishPane ul.fs-top button.fs-go { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
 #fishPane ul.fs-top button.fs-go small { grid-column: 1; }
-#fishPane ul.fs-list li small.fs-sea { color: #1c7ed6; font-weight: 600; }
+#fishPane ul.fs-list li small.fs-sea { color: color-mix(in srgb, #1c7ed6 75%, var(--fg)); font-weight: 600; }
 #fishPane ul.fs-top button.fs-go em { grid-column: 2; grid-row: 1 / span 3; align-self: center; font-style: normal; font-size: .76rem; color: var(--muted); white-space: nowrap; }
 #fishPane .fs-style { margin-bottom: 8px; }
 #fishPane .fs-style button.fs-chip { cursor: pointer; font: inherit; font-size: .8rem; font-weight: 700; padding: 6px 12px; }
@@ -2438,7 +2438,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const d = b - a;
     return { d, word: d <= -2.5 ? "falling fast" : d <= -0.8 ? "falling" : d >= 2.5 ? "rising fast" : d >= 0.8 ? "rising" : "steady" };
   }
-  // ---------- sun and moon (after SunCalc by Vladimir Agafonkin, BSD; same as Hunting) ----------
+  /*! Sun and moon: after SunCalc, (c) 2014 Vladimir Agafonkin, BSD-2-Clause: vendor/licenses/suncalc.txt */   // same as Hunting
   const rad = Math.PI / 180, dayMs = 864e5, J1970 = 2440588, J2000 = 2451545, OBL = rad * 23.4397;
   const toDays = (date) => date.valueOf() / dayMs - 0.5 + J1970 - J2000;
   const raOf = (l, b) => Math.atan2(Math.sin(l) * Math.cos(OBL) - Math.tan(b) * Math.sin(OBL), Math.cos(l));
