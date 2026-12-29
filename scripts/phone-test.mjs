@@ -4104,16 +4104,18 @@ async function sportRun(sport, dev) {
         daily: { time: days, weather_code: n(15, 73), temperature_2m_max: n(15, -2), temperature_2m_min: n(15, -8), snowfall_sum: n(15, 3), precipitation_sum: n(15, 2), wind_speed_10m_max: n(15, 10), wind_gusts_10m_max: n(15, 20), wind_direction_10m_dominant: n(15, 200) },
         hourly: { time: hrs, freezing_level_height: n(hrs.length, 1200), temperature_2m: n(hrs.length, -4), precipitation: n(hrs.length, 0.1), snowfall: n(hrs.length, 0.12), wind_speed_10m: n(hrs.length, 8), wind_direction_10m: n(hrs.length, 200) } };
       await pg.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(wx) }));
+      // CI 2026-12-28 timed out here once without saying where: name the card and what was on it.
+      const stuck = (what) => async () => { throw new Error(`${what}: ${JSON.stringify(await pg.evaluate(() => [...document.querySelectorAll("dialog[open], .tdy[data-sp=ski]")].map((d) => d.className + ": " + d.textContent.replace(/\s+/g, " ").slice(0, 160))))}`); };
       try {
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
         await pg.waitForFunction(() => window.tfLifts && window.tfTodayOpen && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
         await pg.evaluate(() => window.tfLifts.open("Harmony 6 Express Chairlift"));
-        await pg.waitForFunction(() => /Vertical/.test((document.querySelector("dialog[open]") || {}).textContent || ""), null, { timeout: 15_000 });
-        const v = await pg.evaluate(() => (document.querySelector("dialog[open]").textContent.match(/Vertical.{0,40}/) || [""])[0]);
+        await pg.waitForFunction(() => /Vertical/.test((document.querySelector("dialog.lf-dlg[open]") || {}).textContent || ""), null, { timeout: 15_000 }).catch(stuck("the lift's card never showed its Vertical"));
+        const v = await pg.evaluate(() => (document.querySelector("dialog.lf-dlg[open]").textContent.match(/Vertical.{0,40}/) || [""])[0]);
         if (!/ft/.test(v) || /\d m\b/.test(v)) throw new Error(`a lift's Vertical with imperial on: "${v}"`);
         await pg.keyboard.press("Escape").catch(() => {});
         await pg.evaluate(() => window.tfTodayOpen());
-        await pg.waitForFunction(() => /High and low/.test((document.querySelector(".tdy[data-sp=ski]") || {}).textContent || ""), null, { timeout: 15_000 });
+        await pg.waitForFunction(() => /High and low/.test((document.querySelector(".tdy[data-sp=ski]") || {}).textContent || ""), null, { timeout: 15_000 }).catch(stuck("the Today card never showed High and low"));
         const t = await pg.evaluate(() => document.querySelector(".tdy[data-sp=ski]").textContent.replace(/\s+/g, " "));
         if (/\d cm\b|°C/.test(t) || !/°F/.test(t)) throw new Error(`the Skiing Today card with imperial on: "${(t.match(/.{0,30}(\d cm\b|°C).{0,10}/) || [t.slice(0, 80)])[0]}"`);
       } finally { await pg.close().catch(() => {}); await page.evaluate(() => { try { localStorage.removeItem("tf:units"); localStorage.removeItem("tf-admin"); localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {} }); }
@@ -6098,13 +6100,16 @@ async function groundSoonCheck() {
   if (!/photos\.clear\(\);[^\n]*\n\s*countAgain\(\);/.test(as) || !/groundIn\(\) \{[^\n]*styleOk\(\)/.test(as)) problems.push("Android: Satellite standing in for Winter counts as Winter's ground (3D opens blank in Skiing)");
   // alex's recording 2026-12-23 (build 441): the one map had its ground in after about a second, and stayed hidden 7.7 s for
   // one last picture from a slow network. It shows once its ground covers the view, and in Winter never over summer photos.
-  if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/if covered\(by: \["wide"\]\)/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
-  if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/covered\("wide"\)/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
+  if (!/if under && flat \{[\s\S]*?\+ 15\) \{ show\(false\)[\s\S]*?s\.flatIn\([^\n]*\) \{ show\(true\) \}/.test(ip) || !/if covered\(by: \["wide", "widejp"\]\)/.test(ip)) problems.push("iPhone: the map opening from above waits for its very last picture again (TrailMapPlugin.swift flatIn)");
+  if (!/if \(under && flat\) \{[\s\S]*?show\.accept\(false\), 15000[\s\S]*?s\.flatIn\([^\n]*\) show\.accept\(true\)/.test(ap) || !/covered\("wide", "widejp"\)/.test(as)) problems.push("Android: the map opening from above waits for its very last picture again (TrailMapPlugin.java flatIn)");
   // alex's iPhone 2026-12-25 (build 457): first picture in at 0.7 s, the map shown at 2.8 s, waiting 2 s for nearly all of them.
   const wait = [+(ip.match(/CACurrentMediaTime\(\) - askedAt < ([\d.]+) \? 0\.9 : 0\.5/) || [])[1], +(as.match(/elapsedRealtime\(\) - askedAt < (\d+) \? 0\.9 : 0\.5/) || [])[1] / 1000];
   if (!(wait[0] <= 0.6) || !(wait[1] <= 0.6)) problems.push(`the map opening from above holds out for nearly all of its pictures for ${wait.join(" s (iPhone) and ")} s (Android): 0.6 s at most`);
   const enter = ((await readFile(join(root, "native-map.js"), "utf8")).match(/function enterUnder\(\)[\s\S]*?function b3Label/) || [""])[0];
   if (!/setTimeout\(sendGrid,\s*\d\d\)/.test(enter) || !/tfUnderAt\s*=/.test(enter) || /sendGrid\(\)/.test(enter)) problems.push("the page looks over the whole screen again before the phone's map shows, or never, or no longer says when it covers the page's own (native-map.js enterUnder)");
+  // "Tough conditions" on Android, 2026-12-28: with no signal MapLibre never says "failed", so 3D waited 15 s and stayed shut.
+  if (!/func flatIn\(\)[\s\S]{0,900}?NetworkKind\.now\(\)\["online"\] as\? Bool\) == false[\s\S]{0,300}?- cameAt >= 0\.4[^\n]*photo: true/.test(ip) || !/hasPrefix\("tf-off-ofm-"\)/.test(ip)) problems.push("iPhone: with no signal 3D waits for pictures that can't come, or shows over an empty map (TrailMapPlugin.swift flatIn)");
+  if (!/boolean flatIn\(\)[\s\S]{0,900}?!NetworkKind\.now\(activity\)\.optBoolean\("online", true\)[\s\S]{0,200}?- cameAt >= 400 && cameAt\(true,/.test(as) || !/startsWith\("tf-off-ofm-"\)/.test(as)) problems.push("Android: with no signal 3D waits for pictures that can't come, or shows over an empty map (TrailMapScreen.java flatIn)");
   // The two-finger measure's height difference (alex 2026-12-25): held fingers tremble and ask again every 0.2 s, so an answer
   // that takes longer than that must still show, not only the very last question's.
   for (const [os, f, late] of [["iPhone", await at(I, "NativeFingers.swift"), /n >= wanted/], ["Android", await at(A, "NativeFingers.java"), /"n", -1\) >= wanted/]])
@@ -6118,6 +6123,16 @@ async function groundSoonCheck() {
   far("iPhone Winter", iw, iw, /\+ \["esri", "wide"/); far("Android Winter", aw, aw, /\{ "esri", "wide"/);
   far("iPhone Satellite", ib, ib, /"id": "sat"/); far("Android Satellite", ab, ab, /"id", "sat"/);
   for (const [n, t] of [["iPhone", io], ["Android", ao]]) if (!/"base", "far", "esri"/.test(t)) problems.push(`${n}: with no signal the far-out photos are still asked for (NativeOffline)`);
+  // alex's Niseko recording, 2026-12-28: after a search from Whistler, green summer photos for 3 s and one square green for good
+  // (Canada had far-view winter photos, Japan none), and grey far ground in 3D with no signal. Every map has Japan's now.
+  const web = await readFile(join(root, "map3d.js"), "utf8").then((t) => t.replace(/\s+/g, "")), jp = JSON.stringify(JSON.parse(await readFile(join(root, "data/winter-wide-japan.json"), "utf8")));
+  if (JSON.stringify(JSON.parse((web.match(/WIDE_JP=(\[\[[\d,[\]]*\]\])/) || [0, "[]"])[1])) !== jp || !/WIDE_BOUNDS=\[-141\.1,24,146\.5,70\]/.test(web)) problems.push("website: Japan's far-view winter photos aren't on the Winter map (map3d.js WIDE_JP, data/winter-wide-japan.json)");
+  for (const [n, w, screen, off] of [["iPhone", iw, ip, io], ["Android", aw, as, await at(A, "OfflinePacks.java")]]) {
+    if (!/"esri", "wide", "widejp", "winter"/.test(w) || !/"widejp"[:,][^\n]*(?:japan|122\.8)/.test(w) || !/photos\.trailfinderapp\.ca\/trail-finder-wide\//.test(w)) problems.push(`${n}: Japan's far-view winter photos aren't on the Winter map (WinterTiles)`);
+    if ((screen.match(/"widejp"/g) || []).length < 3) problems.push(`${n}: Japan's far-view winter photos don't count as ground`);
+    if (!/inJapan\(a\)[^\n]*"wide"/.test(off) || !/part == "wide" \{|"wide"\.equals\(part\)/.test(off)) problems.push(`${n}: a Skiing area saved in Japan leaves out the far-view winter photos`);
+    if (!/"wide"[^\n]*(?:!= \.complete|!s\.isComplete\(\)\))[^\n]*continue/.test(off)) problems.push(`${n}: an area saved before the far-view winter photos stops reading as saved while they come in`);
+  }
   results.push({ sport: "app", step: "Native 3D never opens on blank ground", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: native 3D never opens on blank ground${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }

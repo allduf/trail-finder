@@ -9,12 +9,26 @@ name: Build Winter photos, all of Canada (far view)
 # trailfinder-wide-k, k = (x * 31 + y) % 3 of the zoom-7 tile (zooms under 7 and wide.json on -0).
 # Free: the photos are open data on AWS, the build runs on GitHub's free minutes, Pages is free.
 # Runs by hand (Run workflow); the photos are last winter's, so they don't change until it's run again next spring.
+# Japan (region: japan; alex's Niseko recording 2026-12-28: green summer photos for 3 s after a search, and a green square
+# that stayed) is built the same way from data/winter-wide-japan.json, but only kept with the run, as "wide-japan", to look
+# at first. put_japan = that run's number then uploads it to the R2 photo site (photos.trailfinderapp.ca/trail-finder-wide),
+# so Canada's three sites aren't touched.
 # Needs the repository secret CLOUDFLARE_API_TOKEN (Cloudflare Pages: Edit), as pages.yml.
 on:
   workflow_dispatch:
     inputs:
       from_run:
         description: "Only publish: the tiles a past run built (its run number in the address, kept 3 days)"
+        required: false
+        default: ""
+      region:
+        description: "canada (built and published) or japan (built only, to look at: see put_japan)"
+        required: false
+        type: choice
+        options: [canada, japan]
+        default: canada
+      put_japan:
+        description: "Upload a finished Japan run's photos to the R2 photo site: its run number (in its address). Builds nothing"
         required: false
         default: ""
 
@@ -28,7 +42,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.event.inputs.from_run == ''
+    if: github.event.inputs.from_run == '' && github.event.inputs.put_japan == ''
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
@@ -43,20 +57,20 @@ jobs:
         run: |
           python3 -c "
           import json; k = ${{ matrix.part }}
-          t = json.load(open('data/winter-wide-tiles.json'))[k::24]
+          t = json.load(open('data/winter-wide-${{ github.event.inputs.region == 'japan' && 'japan' || 'tiles' }}.json'))[k::24]
           json.dump(t, open('mine.json', 'w')); print(len(t), 'tiles')"
           # A tile that fails (network) is tried again on the second pass; done/ remembers the finished ones.
           for pass in 1 2; do python3 scripts/winter-photos/wide.py out mine.json || true; done
           echo "$(ls out/done | wc -l) of $(python3 -c "import json;print(len(json.load(open('mine.json'))))") done, $(find out -name '*.webp' | wc -l) tiles"
       - uses: actions/upload-artifact@v4
         with:
-          name: wide-${{ matrix.part }}
+          name: ${{ github.event.inputs.region == 'japan' && 'japan-part' || 'wide' }}-${{ matrix.part }}   # own names: from_run must never put Japan over Canada's sites
           path: out
           retention-days: 3
 
   publish:
     needs: build
-    if: always()
+    if: always() && github.event.inputs.region != 'japan' && github.event.inputs.put_japan == ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -64,7 +78,7 @@ jobs:
       - run: pip install -q rasterio pillow numpy   # wide.py --low imports what the build uses
       - uses: actions/download-artifact@v4
         with:
-          pattern: wide-*
+          pattern: wide-[0-9]*   # never wide-japan
           path: parts
           run-id: ${{ github.event.inputs.from_run || github.run_id }}
           github-token: ${{ github.token }}
@@ -108,4 +122,60 @@ jobs:
           for k in 0 1 2; do
             npx --yes wrangler@4.160.1 pages project create trailfinder-wide-$k --production-branch main || true
             for try in 1 2 3; do npx --yes wrangler@4.160.1 pages deploy site$k --project-name trailfinder-wide-$k --branch main --commit-dirty=true && break; [ $try = 3 ] && exit 1; sleep 30; done
+          done
+
+  japan:
+    needs: build
+    if: github.event.inputs.region == 'japan' && github.event.inputs.from_run == '' && github.event.inputs.put_japan == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q rasterio pillow numpy
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: japan-part-*
+          path: parts
+      - name: Join the parts, zooms 3-6
+        run: |
+          mkdir -p out
+          for d in parts/*; do cp -r $d/. out/; done
+          python3 -c "
+          import json, os
+          todo = json.load(open('data/winter-wide-japan.json'))
+          miss = [t for t in todo if not (os.path.exists('out/done/%d_%d' % tuple(t)) and os.path.getsize('out/done/%d_%d' % tuple(t)))]
+          assert not miss, 'no photo came out for %s' % miss"
+          python3 scripts/winter-photos/wide.py --low out
+          rm -r out/done; find out -name '*.webp' | wc -l; du -sh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wide-japan
+          path: out
+          retention-days: 60
+          compression-level: 0
+
+  put-japan:
+    if: github.event.inputs.put_japan != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      R2_ENDPOINT: https://9ad76bdf11abb4440ad064451cf06d9a.r2.cloudflarestorage.com   # as sharp-r2.yml
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wide-japan
+          path: out
+          run-id: ${{ github.event.inputs.put_japan }}
+          github-token: ${{ github.token }}
+      - name: Upload to R2 (trailfinder-photos)
+        run: |
+          for try in 1 2 3; do
+            aws s3 sync out s3://trailfinder-photos/trail-finder-wide --endpoint-url "$R2_ENDPOINT" --only-show-errors \
+              --content-type image/webp --cache-control "public, max-age=2592000" && break
+            [ $try = 3 ] && exit 1; sleep 30
           done
