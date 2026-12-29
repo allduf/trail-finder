@@ -1,4 +1,4 @@
-// Turns a phone screen recording into pictures a person (or the screen-checker agent) can go through closely
+// Turns a phone screen recording into pictures a person (or Victor, the screen checker,) can go through closely
 // (alex 2026-12-29: "analyze everything you see. Color, if each feature is at the right place, lag, jump, everything").
 // Writes to OUT_DIR (made new, never over an older one):
 //   sheet-NN.jpg   the whole recording, 4 pictures a second, 10 to a sheet, left to right then down

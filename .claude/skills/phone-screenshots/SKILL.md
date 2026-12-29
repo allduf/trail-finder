@@ -13,7 +13,7 @@ description: Use before opening any Trail Finder pull request that changes what 
 4. Take one before and one after shot of each changed screen. Add a French shot if the change has new text. A card or
    sheet longer than the screen gets a shot as it opens, then one per screenful to its end, with its details open.
 5. Check each shot: nothing cut off, no overlap, readable text, no emoji in the interface, liability-safe wording.
-   Then have the `screen-checker` agent look at the after shots, once per change: give it the paths in order and the
+   Then have the `victor` agent (the screen checker) look at the after shots, once per change: give it the paths in order and the
    name of the screen, not what you expect it to find. Fix what it finds, or say in the pull request why not (moving or
    taking out a section, or changing a look: ask alex first). Skip it when no screen changed. When alex sends a
    screenshot or a recording, give it to the same agent (a recording goes through `scripts/recording-frames.mjs`).
