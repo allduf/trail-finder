@@ -3900,16 +3900,37 @@ async function sportRun(sport, dev) {
       const pg = await p.ctx.newPage();
       await pg.addInitScript((o) => { try { localStorage.setItem("tf:units", JSON.stringify("imperial")); localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:sport", JSON.stringify("ski"));
         localStorage.setItem("tf:skiPlan", JSON.stringify(o.pts)); localStorage.setItem("tf:skiSafe", "true"); localStorage.setItem("tf:skiPlanPath", JSON.stringify(o.path)); } catch {} }, { pts, path });
-      let t = "", look = null;
+      let t = "", look = null, shut = null;
       try {
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
         await pg.waitForFunction(() => !!document.querySelector("#skPlan .sk-safe .ss-list"), null, { timeout: 30_000 });
         t = await pg.evaluate(() => document.getElementById("skPlan").textContent.replace(/\s+/g, " "));
         // The Less exposed way button stands out, on and off (alex 2026-12-29: "make it pop a bit").
         look = await pg.evaluate(() => {
-          const read = () => { const b = document.getElementById("skSafeBtn"), c = getComputedStyle(b), o = getComputedStyle(document.getElementById("skPlanClear")); return { on: b.getAttribute("aria-pressed"), bg: c.backgroundColor, edge: c.borderTopColor, other: o.borderTopColor, icon: !!b.querySelector("svg") }; };
+          const read = () => { const b = document.getElementById("skSafeBtn"), c = getComputedStyle(b), o = getComputedStyle(document.getElementById("skPlanShow")); return { on: b.getAttribute("aria-pressed"), bg: c.backgroundColor, edge: c.borderTopColor, other: o.borderTopColor, icon: !!b.querySelector("svg") }; };
           const on = read(); document.getElementById("skSafeBtn").click(); const off = read();
           return { on, off, card: document.getElementById("skPlan").textContent };
+        });
+        // Close, Hide from map and Delete at the top of the card (alex 2026-12-29: "How do I unselect or delete the
+        // route?": Clear was more than a full screen down).
+        shut = await pg.evaluate(async () => {
+          const $ = (id) => document.getElementById(id), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), kept = () => JSON.parse(localStorage.getItem("tf:skiTours") || "[]"), said = [], toast = window.tfToast;
+          window.confirm = () => true; window.tfToast = (t) => { said.push(String(t)); };
+          const agree = async () => { await sleep(300); const ok = document.querySelector("#tfRisk [data-rk=ok]"); if (ok) { ok.click(); await sleep(300); } };   // the tour agreement, if not given yet
+          $("skSafeBtn").click(); await agree();   // the Less exposed way back on: the long card
+          const top = $("skPlan").getBoundingClientRect().top, y = (e) => (e ? Math.round(e.getBoundingClientRect().bottom - top) : 9999);
+          const out = { x: y($("skPlanClear")), hide: y($("skPlanMap")) };
+          $("skPlanShow").click(); await sleep(300);
+          out.stats = ($("skRcStats") || {}).textContent || "";
+          const save = document.querySelector("#skPlan [data-tour=save]"); if (save) save.click(); await sleep(200);
+          const id = (kept()[0] || {}).id; out.saved = !!id;
+          $("skPlanClear").click(); await sleep(200);
+          out.closed = $("skPlan").hidden && $("skDetail").hidden; out.stays = kept().length === 1; out.said = said.join(" / ");
+          window.tfSki.trip.editTour(id); await agree(); document.querySelector(".sk-planbar [data-p=done]").click(); await sleep(300);
+          const del = document.querySelector("#skPlan [data-tour=delete]"); if (del) del.click(); await sleep(200);
+          out.deleted = !!del && !kept().length && $("skPlan").hidden;
+          window.tfToast = toast;
+          return out;
         });
       } finally { await pg.close().catch(() => {}); await page.evaluate(() => { try { for (const k of ["tf:units", "tf-admin", "tf:skiPlan", "tf:skiSafe", "tf:skiPlanPath"]) localStorage.removeItem(k); localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {} }); }
       if (look.on.on !== "true" || look.off.on !== "false") throw new Error("a tap on Less exposed way: on didn't turn it off");
@@ -3918,6 +3939,10 @@ async function sportRun(sport, dev) {
       // alex's screenshot of 2026-12-29: the distance, climb and descent stood at the top of the card and again in a box
       // under Your route.
       if (/Distance.{0,24}Climb.{0,24}Descent/.test(t)) throw new Error("the tour's distance, climb and descent show twice on its card");
+      if (shut.x > 80 || shut.hide > 260) throw new Error(`the tour card's close button ends ${shut.x} px down and Hide from map ${shut.hide} px: they must be at its top`);
+      if (!shut.saved || !shut.closed || !shut.stays || !/still in Saved tours/.test(shut.said)) throw new Error(`closing a saved tour must take it off the map, keep it and say so: ${JSON.stringify(shut).slice(0, 200)}`);
+      if (!shut.deleted) throw new Error("Delete on the tour card didn't delete the saved tour and close it");
+      if (!/Est\. time/.test(shut.stats) || /Length|Climb|Descent|Top/.test(shut.stats)) throw new Error(`the planned tour's details card repeats the tour card's numbers: "${shut.stats.slice(0, 120)}"`);
       if (!/Avalanche danger on Saturday:/.test(t)) throw new Error(`ratings for Saturday aren't named for their day: "${(t.match(/Avalanche danger[^:]*:/) || [t.slice(0, 120)])[0]}"`);
       const today = t.match(/.{0,30}(Avalanche danger today|today's problem|in today's avalanche problems|weighs it today).{0,20}/);
       if (today) throw new Error(`"today" said of another day's forecast: "${today[0]}"`);
