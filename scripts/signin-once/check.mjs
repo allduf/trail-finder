@@ -78,6 +78,20 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
       const next = await has();
       if (next.near !== "25" || !next.friendMap) throw new Error(`opened again, the account isn't all here (setting ${next.near}, ${next.friendMap ? "friend's" : "public"} map)`);
       if (row.data.nearKm !== "25") throw new Error(`this device's older setting was saved over the account's (${row.data.nearKm})`);
+      // Friend's access that ended by itself: the friend's map goes once the app is off screen, not before.
+      if (c.opened) {
+        await page.waitForFunction(() => window.tfFriends && window.tfRide && window.tfOver, null, { timeout: 30_000 });
+        const n = loads.length;
+        const ended = (hidden) => page.evaluate((h) => {
+          localStorage.removeItem("tf-friend");
+          Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }, hidden).catch(() => {});   // the page can go before it answers
+        await ended(false); await wait(300);
+        if (loads.length !== n) throw new Error("access that ended loaded the app again while in use");
+        await ended(true);
+        await page.waitForFunction(() => document.documentElement.classList.contains("tf-pub"), null, { timeout: 30_000 }).catch(() => { throw new Error("access ended, and the friend's map stayed after the app was off screen"); });
+      }
     }, 300);
     // iPhones say nothing when a page that hasn't finished loading loads again, so the next one took it for a crash: a false
     // crash on the usage page, and the website's 3D map opened flat. The app's own reload takes the "on screen" marks off.
