@@ -2351,7 +2351,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
   };
   const SAT_NAMES = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
   // The vector map needs MapLibre GL (same copy as the 3D view) and its Leaflet bridge, loaded on first use.
-  const GL = "vendor/maplibre-gl-5.24.0";
+  const GL = "vendor/maplibre-gl-5.24.1";
   let glLoading = null;
   function loadScript(src) { return new Promise((ok, fail) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = fail; document.head.append(s); }); }
   // One copy of the MapLibre library for the flat map's vector styles and the 3D map (map3d.js asks here too). Opening
@@ -2378,7 +2378,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
     return (M.tfDirt = true);
   };
   // The flat map drawn live (Map, Topo, ADV topo: MapLibre in Leaflet) and the 3D map never stop to wait for the
-  // graphics card. Each time MapLibre 5.24.0 makes a buffer to draw into (one per piece of hill shading that comes into
+  // graphics card. Each time MapLibre 5.24.1 makes a buffer to draw into (one per piece of hill shading that comes into
   // view, one per paint buffer of the 3D ground) it asks the card "is the buffer complete?", and the browser stops the
   // page until the card has caught up with all it was sent: 40 to 150 ms each time on alex's computer (Intel graphics),
   // about ten times in every turn of the 3D map in MTB and Adventure moto (alex's recordings 2026-12-10: "slow rotation

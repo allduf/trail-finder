@@ -25,8 +25,8 @@ const TILES = [
 ];
 
 const page = `<!doctype html><html><head><meta charset="utf-8">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
-<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
 <style>html,body,#m{margin:0;width:192px;height:192px;overflow:hidden}.maplibregl-control-container{display:none}</style></head><body><div id="m"></div></body></html>`;
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
