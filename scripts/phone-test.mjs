@@ -11248,7 +11248,7 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
       visualViewport.dispatchEvent(new Event("resize")); await new Promise((ok) => setTimeout(ok, 700));
       api.load = async () => {};
       for (const [name, message] of [["refused", "Token has expired or is invalid"], ["no signal", "Failed to fetch"]]) {
-        api.client = { auth: { verifyOtp: async () => ({ error: { message } }) } };
+        api.client = { auth: { verifyOtp: async ({ type }) => ({ error: { message: type === "email" ? message : "Token has expired or is invalid" } }) } };   // the signal back for the second try: still not "wrong code"
         $("acctCode").value = "12345678"; $("acctCode").dispatchEvent(new Event("input"));
         await new Promise((ok) => setTimeout(ok, 300));
         if (name === "refused") $("acctCodeGo").click();

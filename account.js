@@ -515,14 +515,15 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (!api.client) { sayCode("Sign-in isn't available right now. Try again later.", true); return; }
     // "email" covers the sign-in and the new-account emails; older projects send new accounts a "signup" code.
     let error = null;
+    const refused = () => !!error && /expired|invalid/i.test(error.message);
     for (const email of emails) {
       ({ error } = await api.client.auth.verifyOtp({ email, token, type: "email" }));
-      if (error) ({ error } = await api.client.auth.verifyOtp({ email, token, type: "signup" }));
-      if (!error || !/expired|invalid/i.test(error.message)) break;   // no signal, too many tries: say that, not "wrong code"
+      if (refused()) ({ error } = await api.client.auth.verifyOtp({ email, token, type: "signup" }));
+      if (!refused()) break;   // no signal, too many tries: say that, not "wrong code"
     }
-    if (error) sayCode(/expired|invalid/i.test(error.message) ? "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again." : error.message, true);
+    if (error) sayCode(refused() ? "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again." : error.message, true);
     else box.close();
-    return !!error && /expired|invalid/i.test(error.message);
+    return refused();
   }
   q("acctCodeGo").addEventListener("click", useCode);
   // All 8 numbers in (typed, pasted or filled in by the phone): signs in by itself (alex 2026-12-30:
