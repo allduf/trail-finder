@@ -8031,6 +8031,10 @@ async function appBuild(kind, desk = false) {
           await hold(); await mark(); await tap3d(); await until(() => window.__tm.screen, null, 5000).catch(() => {});
           await sport("ski"); await wait(900); await ev(() => window.__tm.release());
           await goes("MTB's 3D to Skiing while it opens", "winter");
+          // No signal and nothing saved: the page goes to its own saved map ("vector"), which native 3D doesn't have.
+          await ev(() => { const s = document.getElementById("basemap"); window.__sel = s.value; document.body.classList.remove("sport-ski"); if (![...s.options].some((o) => o.value === "vector")) s.add(new Option("", "vector")); s.value = "vector"; window.dispatchEvent(new CustomEvent("tf:sport", { detail: "hunt" })); window.dispatchEvent(new CustomEvent("tf:basemap", { detail: "vector" })); });
+          await goes("no signal, out of Skiing", "sat");
+          await ev(() => { document.body.classList.add("sport-ski"); document.getElementById("basemap").value = window.__sel; }); await sport("hike"); await wait(800); await sport("ski"); await goes("Skiing again", "winter");
           const n = await opens();
           await ev(() => window.tfNative.moveWait(2000)); await sport("hike");   // as native-flyover.js while a tour flies
           await until((n) => window.__tm.opens.length > n, n, 4000).catch(() => {});

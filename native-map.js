@@ -798,7 +798,7 @@
   // The map style: Layers' pick, or a new sport's own (Skiing's Winter), goes to the native map.
   const baseFor = (sel) => {
     const winter = document.body.classList.contains("sport-ski");
-    return sel === "advtopo" ? (advOn() ? "osm" : "vector") : winter && /^(sat|sathybrid|winter)$/.test(sel) ? "winter" : sel;
+    return sel === "advtopo" ? (advOn() ? "osm" : "vector") : winter && /^(sat|sathybrid|winter)$/.test(sel) ? "winter" : sel === "winter" ? "sat" : sel;   // Winter is Skiing's only
   };
   // The new sport's style can come a moment after the sport (ADV topo loads its map first): sent again when it does,
   // or native 3D kept the sport before's style (sport switch test 2026-11-22: MTB's Map stayed in Adventure moto).
@@ -806,7 +806,8 @@
   // nativeBase: the style the native map was last sent (tfNative.base(): map3d.js draws Winter close-ups only on Winter).
   let nativeBase = "";
   const setBase = (b) => { if ((b === "osm" || b === "topo") && open) { whenDrawn(); sendDrawn(); } if (b === nativeBase) return; nativeBase = b; window.dispatchEvent(new CustomEvent("tf:ground", { detail: { fast: true } })); };
-  const sendBase = () => { if (under && open && !(canFlat() && !tipped && !oneMap())) { const b = baseNow(); setBase(b); TrailMap.layer({ key: "base", data: b }).catch(() => {}); } };
+  // ("vector", the page's saved map with no signal: 3D has no such style and kept the one before, Skiing's Winter too)
+  const sendBase = () => { if (under && open && !(canFlat() && !tipped && !oneMap())) { const b = baseNow(); setBase(b); TrailMap.layer({ key: "base", data: b === "vector" ? "sat" : b }).catch(() => {}); } };
   window.addEventListener("tf:basemap", (e) => {
     if (sportBase) { sportBase = false; setTimeout(sendBase, 0); return; }
     // ADV topo comes once adv-map.js has loaded, after Layers may have closed over native 3D with the style before.
@@ -824,7 +825,10 @@
     // change), the native map says when it has drawn them all, as "drawnTimes" (below).
     if (nativeKeys && nativeKeys.has("timing")) { clearTimeout(switchWait); switchWait = setTimeout(switchMark, 1500); }
     setTimeout(() => {
-      sendBase();
+      // Out of Skiing, the new sport's own style is a moment away: sent once, when it comes (tf:basemap), not Satellite first.
+      // It may never come (no signal): Skiing's Winter goes all the same.
+      if (!document.body.classList.contains("sport-ski") && (document.getElementById("basemap") || {}).value === "winter") setTimeout(() => { if (sportBase) sendBase(); }, 1000);
+      else sendBase();
     }, 0);
   });
   // map3d.js sets its own button for the flat map (a new sport's own 3D choice, now or once the welcome closes): over the
