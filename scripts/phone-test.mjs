@@ -574,6 +574,10 @@ async function sportRun(sport, dev) {
     const asked = [];   // the card's own height pictures (zoom 13), as they are asked for
     await page.route(DEMT, async (r) => { if (/\/13\/\d+\/\d+\.png/.test(r.request().url())) { asked.push(1); await wait(1500); } await r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }).catch(() => {}); });
     await step(p, sport, "This spot card: slope and height ready when the map has rested close up", async () => {
+      // Timed on the flat map: Skiing's 3D, still open here, is drawn without a graphics card on the test machine, and its
+      // drawing alone held the tap up (1,273 ms on PR 1566, 2026-12-30, with 60 ms of the app's own work in it).
+      const in3d = await page.evaluate(() => { const on = window.tfLeaflet.getContainer().classList.contains("is3d"); if (on) document.getElementById("btn3d").click(); return on; });
+      if (in3d) await page.waitForFunction(() => !window.tfLeaflet.getContainer().classList.contains("is3d"), null, { timeout: 5000 });
       await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 13, { animate: false }); });
       await wait(3000);
       const before = asked.length;
@@ -584,6 +588,7 @@ async function sportRun(sport, dev) {
       if (asked.length > before) throw new Error(`the tap asked for ${asked.length - before} height picture(s) that 3 s of rest at zoom 13 should have read (${ms} ms)`);
       // The computer's part has the 3D map open, drawn without a graphics card here: its drawing alone took 1 to 6 s, with nothing left to download.
       if (!p.desk && ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
+      if (in3d) { await page.evaluate(() => document.getElementById("btn3d").click()); await page.waitForFunction(() => window.tfLeaflet.getContainer().classList.contains("is3d"), null, { timeout: 20_000 }); }   // as the steps after this one had it
     }, 500);
     await page.evaluate(([at, z]) => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView(at, z, { animate: false }); }, viewWas);
     await page.unroute(WX); await page.unroute(DEMT);
