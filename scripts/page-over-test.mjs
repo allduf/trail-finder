@@ -86,7 +86,21 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     await inside.getByText(title).first().waitFor({ timeout: 20_000 });
     if (app) { await page.waitForTimeout(500); if ((await native()).map) bad.push("My rides over the map lets taps through to the phone's own map"); }
   };
-  const goBack = () => (android ? page.evaluate(() => window.__app.back()) : page.goBack({ waitUntil: "commit", timeout: 3000 }).catch(() => {}));
+  // Once on a busy computer a Back from Privacy to Help didn't arrive and nothing said why (2026-12-30, not seen again in 17
+  // runs, idle or busy): a failure now says what each Back answered and which address it left the browser on.
+  const backs = [];
+  const goBack = async () => {
+    if (android) return page.evaluate(() => window.__app.back());
+    const said = await page.goBack({ waitUntil: "commit", timeout: 3000 }).then(() => "done", (e) => String(e.message || e).split("\n")[0].slice(0, 80));
+    backs.push(`${at}: ${said}, ${page.url().replace(/^https?:\/\/[^/]+/, "")}`);
+  };
+
+  // Opened with a real tap on a link, as people do: a browser's own Back may pass over a step added with no tap.
+  const tapOpen = async (url) => {
+    await page.evaluate((u) => { const a = document.createElement("a"); a.id = "overTestLink"; a.href = u; a.textContent = "Open"; a.style.cssText = "position:fixed;top:40%;left:40%;z-index:99999;padding:20px;background:#fff"; document.body.append(a); }, url);
+    await page.click("#overTestLink");
+    await page.evaluate(() => document.getElementById("overTestLink").remove());
+  };
 
   try {
     // ‹ Map: the map, as it was.
@@ -110,7 +124,7 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     at = "Help and Privacy";
     // Help, then Privacy: back to Help, then the map. One more step back is the map page's own, not a page closed since.
     const len = await page.evaluate(() => history.length);
-    await page.evaluate(() => window.tfOver.open("support.html"));
+    await tapOpen("support.html");
     await inside.locator('a[href^="privacy"]:visible').first().click();
     await inside.locator("body").getByText(/privacy/i).first().waitFor({ timeout: 20_000 });
     await page.waitForFunction(() => /privacy/.test(document.querySelector("#pageOver iframe").contentWindow.location.pathname), null, { timeout: 20_000 });
@@ -132,7 +146,7 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     } else bad.push("Create an account wasn't there to test");
     at = "a deleted recording";
     // A recording deleted right where it was opened: the list, then the map.
-    await page.evaluate(() => window.tfOver.open("ride.html#ride/ride-over-gone"));
+    await tapOpen("ride.html#ride/ride-over-gone");
     await page.waitForFunction(() => { const w = document.querySelector("#pageOver iframe").contentWindow; return w.location.hash === "#rides" && w.tfFramed; }, null, { timeout: 20_000 });
     await goBack();
     await same("Back after a deleted recording");
@@ -175,6 +189,7 @@ export async function pageOverProblems(p, SITE, { sport = "ski", desk = false, a
     const shown = await page.evaluate(() => { const f = document.querySelector("#pageOver iframe"); if (!f) return "no page over the map"; try { return `${f.contentWindow.location.href.replace(location.origin, "")}: ${f.contentDocument.body.innerText.replace(/\s+/g, " ").slice(0, 160)}`; } catch (x) { return String(x).slice(0, 80); } }).catch(() => "");
     bad.push(`${at}: ${String(e.message || e).split("\n")[0].slice(0, 200)} (${shown})`);
   }
+  if (bad.length && backs.length) bad.push(`each Back: ${backs.join("; ")}`);
   return bad;
 }
 
