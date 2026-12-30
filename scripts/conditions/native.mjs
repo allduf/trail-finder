@@ -263,8 +263,12 @@ async function alive() {
 // ---------- steps ----------
 const steps = [];
 let cond = "";
-async function step(name, fn, settle = 1500) {
-  const e0 = pageErrors.length;
+// The simulated Android phone's own system. On 2026-12-30 (PR 1566) it stopped answering ("ANR in system") and started
+// again during "Dark mode: MTB", which closed every app, and the step blamed ours. A new number here means that: the step
+// is done once more, and only a phone that stayed up can say the app closed. The app closing by itself still fails.
+const systemPid = () => (ios ? "" : tryp("adb shell pidof system_server", 15000).trim());
+async function step(name, fn, settle = 1500, again = false) {
+  const e0 = pageErrors.length, sys = systemPid();
   let note = "";
   try { const r = await fn(); if (typeof r === "string") note = r; } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
   await sleep(settle);
@@ -273,7 +277,19 @@ async function step(name, fn, settle = 1500) {
   if (c) problems.push(c);
   const slow = await phone.stuck();
   if (slow) problems.push(slow);
-  if (!(await alive())) { problems.push("the app isn't open any more"); phone.launch(); await pageUp(); }
+  if (!(await alive())) {
+    // (the new system may still be starting: its number is asked for up to a minute)
+    let now = systemPid();
+    for (let i = 0; sys && !now && i < 20; i++) { await sleep(3000); now = systemPid(); }
+    const restarted = !c && !!sys && now !== sys;
+    if (restarted) for (let i = 0; i < 40 && tryp("adb shell getprop sys.boot_completed", 15000).trim() !== "1"; i++) await sleep(3000);
+    phone.launch(); await pageUp();
+    if (restarted && !again) {
+      console.log(`::warning::Tough conditions: the simulated phone's own system started again during "${cond}: ${name}"; the step is done once more`);
+      return step(name, fn, settle, true);
+    }
+    problems.push("the app isn't open any more");
+  }
   const wide = await jsq("document.documentElement.scrollWidth - innerWidth", 0);
   if (wide > 2) problems.push(`page is ${wide} px wider than the screen`);
   problems.push(...pageErrors.slice(e0));
