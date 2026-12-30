@@ -203,7 +203,8 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     q("acctIn").hidden = !!api.user; q("acctOut").hidden = !api.user;
     if (api.user) showSettings(false);
     else {
-      q("acctMsg").textContent = ""; q("acctMsg").className = "acct-msg"; q("acctCodeBox").hidden = true; q("acctCode").value = ""; setMode("in");
+      q("acctMsg").textContent = ""; q("acctMsg").className = "acct-msg"; q("acctCode").value = ""; setMode("in");
+      if (codeWait()) q("acctEmail").value = codeWait();
       if (!q("acctEmail").value) q("acctEmail").value = lsGet(LAST_EMAIL) || (savedUser() || {}).email || "";
       if (hasToken()) resume();
     }
@@ -258,7 +259,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (box.open) capReady();
     q("acctPassTip").hidden = q("acctLegal").hidden = !nu;
     q("acctNew").hidden = nu; q("acctHave").hidden = !nu; q("acctLink").hidden = nu;
-    q("acctCodeBox").hidden = true;
+    q("acctCodeBox").hidden = !codeWait();
     say(capAsk ? CAP_TAP : "");
   }
   function showSettings(on) {
@@ -332,6 +333,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   function setUser(user) {
     const was = api.user ? api.user.id : null, now = user ? user.id : null;
     api.user = user;
+    if (user) lsSet("tf:codeWait", null);
     paintButtons();
     if (was === now) return;
     if (!was && now && box.open) openBox();
@@ -461,10 +463,12 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // so the rider got signed in there, not in the app); a code typed into the app works everywhere. The email has
   // no link (alex 2026-12-29: its tracked link looked like junk mail). Needs {{ .Token }} in the Supabase "Magic link" and
   // "Confirm sign up" emails (supabase/email-setup.md).
-  let codeEmail = "";
-  function codeFor(email) { codeEmail = email; q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
+  // The email waiting for its code stays on the device for an hour (as long as a code lasts), so the code box is still
+  // there when the box is closed or the page reloads while the rider looks in their mail.
+  function codeWait() { try { const w = JSON.parse(lsGet("tf:codeWait")); return w && Date.now() - w.at < 3600e3 && w.email || ""; } catch { return ""; } }
+  function codeFor(email) { lsSet("tf:codeWait", JSON.stringify({ email, at: Date.now() })); q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
   async function useCode() {
-    const token = q("acctCode").value.replace(/\D/g, ""), email = q("acctEmail").value.trim() || codeEmail;
+    const token = q("acctCode").value.replace(/\D/g, ""), email = q("acctEmail").value.trim() || codeWait();
     if (token.length < 6) { say("Type the code from the email (6 numbers or more).", true); q("acctCode").focus(); return; }
     await api.load();
     if (!api.client) { say("Sign-in isn't available right now. Try again later.", true); return; }
@@ -571,7 +575,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   const DEVICE_PERSONAL = ["strava", "stravaFolder", "stravaPending", "stravaState", "stravaReady", "stravaAsked", "liveGroups", "liveName", "caHome",
     "repQueue", "gradeQueue", "hiddenRiders", "loamAlerts", "fishAlerts", "avyAlerts", "findsScan", "findsCache", "myFindsNo", "plan", "planPicks",
     "loopWant", "loopSkip", "shareSent", "shareYes", "shareNo", "rideShapes", "riderTrailDraft", "whereRecent", "tripMe", "skiPlan", "motoPlan",
-    "hikeGrades", "usageWho", "pushId", "pushSaved", "pushErr", "settingsAt", "settingsKeyAt"];
+    "hikeGrades", "codeWait", "usageWho", "pushId", "pushSaved", "pushErr", "settingsAt", "settingsKeyAt"];
   api.personalKeys = () => [...SETTINGS.filter((k) => !PREFS.has(k)), ...DEVICE_PERSONAL].map((k) => "tf:" + k).concat(["tf-friend", "tf-admin"]);
   // Removes the records of an account from one of the app's IndexedDB stores (owner = account id). Never creates the
   // database: a device that never had it stays without it.
