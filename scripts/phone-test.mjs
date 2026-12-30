@@ -11247,12 +11247,17 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
       visualViewport.dispatchEvent(new Event("resize")); await new Promise((ok) => setTimeout(ok, 700));
       m.textContent = "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again."; m.className = "acct-msg err";
       window.tfKbFit();
+      const code = document.getElementById("acctCode"), go = document.getElementById("acctCodeGo");
       const out = { message: m.getBoundingClientRect().top, code: document.getElementById("acctCode").getBoundingClientRect().bottom };
-      [m.textContent, m.className] = was;
+      go.click(); out.said = m.textContent;   // a tap just after the refusal keeps the reason
+      code.value = "12345678"; window.tfKbFit(); out.button = go.getBoundingClientRect().bottom;   // still filled in (no signal): the button, to try again
+      code.value = ""; [m.textContent, m.className] = was;
       return out;
     });
     await page.evaluate(() => { delete visualViewport.height; document.documentElement.style.removeProperty("--safe-top"); visualViewport.dispatchEvent(new Event("resize")); });
     if (short.message < 20 || short.code > 330) throw new Error(`on a short phone, why the code was refused is out of view: ${JSON.stringify(short)}`);
+    if (!/too old/.test(short.said)) throw new Error(`a tap after a refused code hides why it was refused: "${short.said}"`);
+    if (short.button > 330) throw new Error(`on a short phone, the button to try the code again is behind the keyboard: ${JSON.stringify(short)}`);
     if (r.button > r.keys || r.code < 59) throw new Error(`the code box and its button don't both fit above the keyboard: ${JSON.stringify(r)}`);
   }, 300);
   // The email has no link to fall back on, so the code box must still be there after a reload or a closed box.

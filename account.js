@@ -493,6 +493,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     // The address the code went to, whatever the Email field says since; then the one in the field, for a code asked
     // for on another device.
     const emails = [...new Set([codeWait(), typed].filter(Boolean))];
+    if (!token && q("acctMsg").classList.contains("err")) { q("acctCode").focus(); return; }   // just refused: keep saying why
     if (token.length < 6) { say("Type the whole code from the email.", true); q("acctCode").focus(); return; }
     if (!emails.length) { q("acctEmail").reportValidity(); return; }
     if (codeBusy) return;

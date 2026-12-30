@@ -63,8 +63,9 @@
       const r = field.getBoundingClientRect();
       // data-kb-with: the id of the button that goes with the field, kept above the keyboard with it.
       const mate = document.getElementById(field.dataset.kbWith || ""), end = Math.max(r.bottom, mate ? mate.getBoundingClientRect().bottom : 0);
-      // data-kb-say: the id of its message; an error in it stays in view too, unless the field itself would go behind the keyboard.
-      const told = document.getElementById(field.dataset.kbSay || ""), lead = told && told.classList.contains("err") ? told.getBoundingClientRect().top : r.top;
+      // data-kb-say: the id of its message; once a refused text is
+      // cleared, why it was refused stays in view first (with the text still there, the button does, to try again).
+      const told = document.getElementById(field.dataset.kbSay || ""), lead = told && !field.value && told.classList.contains("err") ? told.getBoundingClientRect().top : r.top;
       let by = 0;
       if (!aligned && field.matches("input[type=search], [role=combobox]")) by = r.top - top;   // matches show under it
       else if (end > bot) by = Math.min(end - bot, lead - top);   // its bottom into view, never its top out
