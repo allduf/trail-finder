@@ -291,8 +291,9 @@ async function main(dry) {
   // machine start again, so their "slot" job does not wait for that itself.
   const HEAVY = JSON.parse(readFileSync(new URL("./heavy-slot.sh", import.meta.url), "utf8").match(/^HEAVY='(.*)'$/m)[1]);
   const heavy = d.asks.length ? api("/actions/runs?status=in_progress&per_page=100").workflow_runs.filter((r) => HEAVY.includes(r.name)).length : 0;
-  for (const r of heavy < 2 ? d.asks.sort((a, b) => b.doneMin - a.doneMin).slice(0, 1) : []) {
-    try { api(`/actions/runs/${r.id}/rerun-failed-jobs`, "POST"); }
+  for (const r of heavy < 2 ? d.asks.sort((a, b) => b.doneMin - a.doneMin) : []) {
+    // A run GitHub refuses to start again must not hold up the others: on to the next one.
+    try { api(`/actions/runs/${r.id}/rerun-failed-jobs`, "POST"); break; }
     catch (e) { console.log(`::warning::could not ask again for "${r.name}" (run ${r.id}): ${why(e)}`); }
   }
   const p = d.leader;
