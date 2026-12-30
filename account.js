@@ -333,7 +333,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   function setUser(user) {
     const was = api.user ? api.user.id : null, now = user ? user.id : null;
     api.user = user;
-    if (user) lsSet("tf:codeWait", null);
+    if (user) { codeSentTo = ""; lsSet("tf:codeWait", null); }
     paintButtons();
     if (was === now) return;
     if (!was && now && box.open) openBox();
@@ -465,10 +465,12 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // "Confirm sign up" emails (supabase/email-setup.md).
   // The email waiting for its code stays on the device for an hour (as long as a code lasts), so the code box is still
   // there when the box is closed or the page reloads while the rider looks in their mail.
-  function codeWait() { try { const w = JSON.parse(lsGet("tf:codeWait")); return w && Date.now() - w.at < 3600e3 && w.email || ""; } catch { return ""; } }
-  function codeFor(email) { lsSet("tf:codeWait", JSON.stringify({ email, at: Date.now() })); q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
+  // codeSentTo keeps it for this page too, for a browser that blocks storage.
+  let codeSentTo = "";
+  function codeWait() { try { const w = JSON.parse(lsGet("tf:codeWait")); return w && Date.now() - w.at < 3600e3 && w.email || codeSentTo; } catch { return codeSentTo; } }
+  function codeFor(email) { codeSentTo = email; lsSet("tf:codeWait", JSON.stringify({ email, at: Date.now() })); q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
   async function useCode() {
-    const token = q("acctCode").value.replace(/\D/g, ""), email = q("acctEmail").value.trim() || codeWait();
+    const token = q("acctCode").value.replace(/\D/g, ""), email = codeWait() || q("acctEmail").value.trim();   // the address the code went to, whatever the Email field says since
     if (token.length < 6) { say("Type the code from the email (6 numbers or more).", true); q("acctCode").focus(); return; }
     await api.load();
     if (!api.client) { say("Sign-in isn't available right now. Try again later.", true); return; }

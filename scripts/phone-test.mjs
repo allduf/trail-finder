@@ -11110,9 +11110,9 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
   await page.route("https://challenges.cloudflare.com/**", (r) => r.fulfill({ contentType: "text/javascript", body: `window.turnstile = { n: 0,
     render(el, o) { this.o = o; setTimeout(() => o.callback("stand-in-" + ++this.n), 50); return "w"; },
     reset() { setTimeout(() => this.o.callback("stand-in-" + ++this.n), 50); } };` }));
-  await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp)/, (r) => {
+  await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp|verify)/, (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
-    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token) });
+    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email });
     if (good) return r.fulfill({ contentType: "application/json", body: JSON.stringify(/signup/.test(r.request().url()) ? { id: "0", aud: "authenticated", email: b.email, identities: [{ id: "0" }] } : {}) });
     r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: 400, error_code: "captcha_failed", msg: "captcha protection: request disallowed (stand-in)" }) });
   });
@@ -11167,6 +11167,12 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     await page.fill("#acctEmail", "other@example.com");
     await page.evaluate(() => { document.querySelector("dialog.acct").close(); window.tfAccount.open(); });
     if ((await page.inputValue("#acctEmail")) !== "other@example.com") throw new Error("reopening the box put the old address back over the one just typed");
+    // The code is checked with the address it was sent to, whatever the Email field says since.
+    const n = sent.length;
+    await page.fill("#acctCode", "12345678");
+    await page.click("#acctCodeGo");
+    for (let i = 0; i < 40 && sent.length === n; i++) await wait(250);
+    if (!sent[n] || sent[n].what !== "verify" || sent[n].email !== "probe@example.com") throw new Error(`the code wasn't checked with the address it was sent to: ${JSON.stringify(sent[n] || null)}`);
   }, 300);
   await p.ctx.close();
 }
