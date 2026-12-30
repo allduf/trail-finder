@@ -6,12 +6,12 @@ name: Screens
 # map pictures, no weather (scripts/visual-check.mjs). Screens that look different get a before | after | difference
 # picture in one comment on the pull request (pictures kept on the "visual-diffs" branch while the pull request is open).
 # A change that is meant to happen: add the label "screens-ok". Once it merges, main is the next "before".
-# Trial (2026-12-10): not a required check, and it stays green with a warning (STRICT below) until it has proven steady;
-# then STRICT turns on and an unlabelled change fails it.
+# Required since 2026-12-30 (alex's pick, after three weeks of trial: false alarms down to 1.6% of runs): a screen that
+# looks different fails the check until the pull request has the label "screens-ok" (STRICT below). It runs on every pull
+# request, so the required check is always there: a change no screen can show (data, docs, native, tests) passes in seconds.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
-    paths-ignore: ["data/**", "supabase/**", "**.md", "ios-app/**", "android-app/**", "videos/**"]
   workflow_dispatch:
     inputs:
       sports:
@@ -26,16 +26,14 @@ permissions:
 
 jobs:
   screens:
-    # A label other than screens-ok changes nothing here.
-    if: github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'screens-ok'
-    # On the job, not the workflow: a skipped run (another label) must not cancel a run that is taking the screens.
+    # Every label change runs it again (never skipped: a skipped run of a required check would count as passed).
     concurrency:
       group: screens-${{ github.ref }}
       cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      STRICT: "false"
+      STRICT: "true"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,20 +46,29 @@ jobs:
       - name: Which files changed
         if: github.event_name == 'pull_request'
         run: git diff --name-only "origin/${{ github.base_ref }}...HEAD" | tee changed-files.txt
+      - name: Can any screen change?
+        id: plan
+        run: |
+          if [ -f changed-files.txt ]; then CHANGED=changed-files.txt node scripts/visual-check.mjs --plan | tee -a "$GITHUB_OUTPUT"; else echo "screens=yes" | tee -a "$GITHUB_OUTPUT"; fi
       - name: Add the data jobs' files
+        if: steps.plan.outputs.screens != 'no'
         run: bash scripts/site-data.sh get
       - uses: actions/setup-node@v4
+        if: steps.plan.outputs.screens != 'no'
         with:
           node-version: 20
       - name: Version tags and French on both sides, as the website gets them
+        if: steps.plan.outputs.screens != 'no'
         run: |
           node scripts/stamp.mjs --test
           (cd visual-base && node scripts/stamp.mjs --test)
       - uses: actions/cache@v4
+        if: steps.plan.outputs.screens != 'no'
         with:
           path: ~/.cache/ms-playwright
           key: playwright-1.48.2-${{ runner.os }}-webkit
       - name: Install the test browser
+        if: steps.plan.outputs.screens != 'no'
         # The same mirror fixes as phone-test.yml.
         run: |
           sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
@@ -71,6 +78,7 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.48.2
           npx playwright install --with-deps webkit
       - name: Take the screens on main and on this change
+        if: steps.plan.outputs.screens != 'no'
         run: node scripts/visual-check.mjs
         env:
           BASE: visual-base
@@ -79,10 +87,11 @@ jobs:
           SPORTS: ${{ github.event.inputs.sports }}
           NODE_OPTIONS: --max-old-space-size=4096
       - name: Saving pictures works on an empty branch (scripts/ci/visual-comment.mjs --test)
+        if: steps.plan.outputs.screens != 'no'
         # 2026-12-10, PR #1237: the step below failed once the visual-diffs branch held no pictures (an empty tree).
         run: node scripts/ci/visual-comment.mjs --test
       - name: Pictures and comment on the pull request
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: steps.plan.outputs.screens != 'no' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         run: node scripts/ci/visual-comment.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -92,7 +101,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           OUT: visual-shots
       - name: Summary (run by hand)
-        if: github.event_name != 'pull_request'
+        if: steps.plan.outputs.screens != 'no' && github.event_name != 'pull_request'
         run: node scripts/ci/visual-comment.mjs
         env:
           OUT: visual-shots
