@@ -255,9 +255,10 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const withEl = areas.filter((a) => a.el), snowed = withEl.flatMap((a) => a.trails.filter((t) => t.snow));
     // Whose snow depth it is and when it was read (rule 9): said once above the areas, not on every card (rule 3). With
     // both sources, an area read from the model says "(Open-Meteo)" and the line above explains it.
-    const isEc = (t) => t.snowSrc === "ec", both = snowed.some(isEc) && !snowed.every(isEc), by = $("tdSnowBy"), readT = Math.min(...snowed.map((t) => t.snowAt || Infinity));
+    const ec = snowed.filter((t) => t.snowSrc === "ec"), om = snowed.filter((t) => t.snowSrc !== "ec"), both = ec.length > 0 && om.length > 0, by = $("tdSnowBy");
+    const said = (name, ts) => { const at = Math.min(...ts.map((t) => t.snowAt || Infinity)); return `${name}, an estimate${at < Infinity ? `, read ${readAt(at)}` : ""}`; };   // each source its own (oldest) time
     by.hidden = !snowed.length;
-    if (snowed.length) by.textContent = `Snow: ${both ? "Environment Canada snow analysis, or Open-Meteo snow depth where noted" : isEc(snowed[0]) ? "Environment Canada snow analysis" : "Open-Meteo snow depth"}, an estimate${readT < Infinity ? `, read ${readAt(readT)}` : ""}`;
+    by.textContent = snowed.length ? `Snow: ${[ec.length && said("Environment Canada snow analysis", ec), om.length && said(`Open-Meteo snow depth${both ? " where noted" : ""}`, om)].filter(Boolean).join(" · ")}` : "";
     withEl.forEach((a) => fillLoam(a, noneRead, both));
     return trails.some((t) => t.asOf);
     };

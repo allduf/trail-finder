@@ -122,12 +122,12 @@ export async function rideWhereCheck({ phone, step, SITE, SPORTS }) {
 
   // Two sources at once: the line above names both, and the areas read from the model say so.
   await step(p, S, N + "two snow sources are said once, and noted on the areas", async () => {
-    await page.evaluate(() => { let i = 0; window.tfSnowSrcAt = (pts) => pts.map(() => (i++ % 2 ? "ec" : "om")); });
+    await page.evaluate(() => { let i = 0; window.tfSnowSrcAt = (pts) => { i = 0; return pts.map(() => (i++ % 2 ? "ec" : "om")); }; window.tfSnowReadAt = (pts) => pts.map((_, k) => (k % 2 ? window.__at : window.__at - 864e5)); });
     await page.locator("#tdWhere button", { hasText: "Near me" }).click();
     await settled("From where you are,");
-    const r = await page.evaluate(() => ({ by: document.getElementById("tdSnowBy").textContent, t: [...document.querySelectorAll("#tdAreas .td-snow")].map((e) => e.textContent) }));
+    const r = await page.evaluate(() => ({ by: document.getElementById("tdSnowBy").textContent, want: `Snow: Environment Canada snow analysis, an estimate, read ${window.tfAsOf(window.__at)} · Open-Meteo snow depth where noted, an estimate, read ${window.tfAsOf(window.__at - 864e5)}`, t: [...document.querySelectorAll("#tdAreas .td-snow")].map((e) => e.textContent) }));
     const om = r.t.filter((t) => /\(Open-Meteo\)$/.test(t)).length;
-    if (!/^Snow: Environment Canada snow analysis, or Open-Meteo snow depth where noted, an estimate, read \S/.test(r.by) || !om || om === r.t.length) throw new Error(`sources: "${r.by}", ${om} of ${r.t.length} areas noted`);
+    if (r.by !== r.want || !om || om === r.t.length) throw new Error(`sources: "${r.by}", ${om} of ${r.t.length} areas noted`);
   }, 0);
   await p.ctx.close();
 }

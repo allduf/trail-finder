@@ -6,7 +6,7 @@ Snow: Environment Canada snow analysis, an estimate, read 9 h 12 ||| Neige : ana
 All trails, up to about 34 cm ||| Tous les sentiers, jusqu'à environ 34 cm
 Up to about 34 cm ||| Jusqu'à environ 34 cm
 5 of 9 trails likely under snow, up to about 34 cm (Open-Meteo) ||| 5 sentiers sur 9 probablement sous la neige, jusqu'à environ 34 cm (Open-Meteo)
-Snow: Environment Canada snow analysis, or Open-Meteo snow depth where noted, an estimate, read 17 déc., 9 h 12 ||| Neige : analyse de neige d'Environnement Canada, ou épaisseur de neige Open-Meteo où c'est indiqué, une estimation, lue le 17 déc., 9 h 12
+Snow: Environment Canada snow analysis, an estimate, read 9 h 12 · Open-Meteo snow depth where noted, an estimate, read 17 déc., 9 h 12 ||| Neige : analyse de neige d'Environnement Canada, une estimation, lue à 9 h 12 · épaisseur de neige Open-Meteo où c'est indiqué, une estimation, lue le 17 déc., 9 h 12
 All trails now (soil temperature estimate) ||| Tous les sentiers maintenant (estimation de la température du sol)
 Golden ||| Golden
 Nelson ||| Nelson
