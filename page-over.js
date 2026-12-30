@@ -87,7 +87,7 @@
 
   // ---------- the map page ----------
   if (!isMap(location.pathname)) return;
-  let dlg = null, frame = null, closing = null, stale = false, back = null, owed = 0, here = null, form = null;
+  let dlg = null, frame = null, closing = null, stale = false, back = null, owed = 0, waiting = false, here = null, form = null;
   const seen = [];   // the frame's own steps back
   // An entry left by this page before it was loaded again: nothing is open now.
   if (history.state && history.state.tfOver) history.replaceState(null, "");
@@ -141,17 +141,22 @@
     dlg.tabIndex = -1;
     dlg.showModal();
     dlg.focus();   // not the ‹ Map under the frame, which would flash its ring
-    history.pushState({ tfOver: 1 }, "");
+    // A step back asked for just before (the sheet closing, the last page over the map) and not landed yet: this page's entry
+    // goes on once it has, or that step closed the page, and the next one left the app (2026-12-30).
+    if (late() || (window.tfNavPending && window.tfNavPending())) waiting = true; else put();
   }
+  const late = () => !!owed && Date.now() - owed < 20_000;
+  const put = () => { waiting = false; history.pushState({ tfOver: 1 }, ""); };
   const step = () => { const w = inFrame(); try { return !!(w && w.tfFrameStep && w.tfFrameStep()); } catch { return false; } };
 
   // hash: what the page asks of the map ("" for ‹ Map, "#showride=..."), null for a step back.
   function shut(hash) {
     if (!dlg || closing) return;
-    let late = 0;
-    closing = () => { clearTimeout(late); closing = null; finish(hash); };
+    if (waiting) { waiting = false; finish(hash); return; }   // no entry of its own yet
+    let timer = 0;
+    closing = () => { clearTimeout(timer); closing = null; finish(hash); };
     // A step back that takes longer: close now, and let it pass when it comes.
-    late = setTimeout(() => { if (!closing) return; if (history.state && history.state.tfOver) owed = Date.now(); closing(); }, 300);
+    timer = setTimeout(() => { if (!closing) return; if (history.state && history.state.tfOver) owed = Date.now(); closing(); }, 300);
     history.back();   // its entry goes first, so the map page's own entry is the current one again
   }
   function finish(hash) {
@@ -199,11 +204,12 @@
   // Before index.html's own steps back: the entries of a page over the map are not its business.
   window.addEventListener("popstate", (e) => {
     if (closing) { e.stopImmediatePropagation(); closing(); return; }
-    const late = owed && Date.now() - owed < 20_000, over = !!(e.state && e.state.tfOver);
+    const ours = late(), over = !!(e.state && e.state.tfOver);
     owed = 0;
-    if (late) {
+    if (waiting) { if (ours) e.stopImmediatePropagation(); put(); return; }   // not ours: index.html's own step, which it notes
+    if (ours) {
       e.stopImmediatePropagation();
-      if (dlg) { if (!over) history.pushState({ tfOver: 1 }, ""); } else if (over) { owed = Date.now(); history.back(); }
+      if (dlg) { if (!over) put(); } else if (over) { owed = Date.now(); history.back(); } else if (window.tfNavSync) window.tfNavSync();
       return;
     }
     if (dlg) {
@@ -219,5 +225,5 @@
     const u = new URL(a.href, location.href);
     if (u.origin === location.origin && PAGES.test(u.pathname)) { e.preventDefault(); form = a.closest(".acct-legal") ? a.closest("dialog") : null; open(a.getAttribute("href")); }
   });
-  window.tfOver = { open, seen, here: () => { if (here) here(); }, leave: (hash) => shut(hash || ""), stale: () => { stale = true; }, isOpen: () => !!dlg };
+  window.tfOver = { open, seen, here: () => { if (here) here(); }, leave: (hash) => shut(hash || ""), stale: () => { stale = true; }, isOpen: () => !!dlg, busy: () => !!dlg || late() };
 })();

@@ -12873,6 +12873,9 @@ for (const dev of DEVICES) {
   // Back from My rides or Help, the map is as it was left (alex 2026-12-27: "it's like it restarted"): scripts/page-over-test.mjs.
   await import("./page-over-test.mjs").then((m) => m.pageOverCheck({ phone, SITE, SPORTS, DESK, desk: dev === "desk", results, appStandIn, iosKeys, androidKeys }))
     .catch((e) => results.push({ sport: "app", step: "My rides opens over the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+  // Skiing picked from MTB once left the app (2026-12-30): scripts/back-out-check.mjs.
+  if (dev === "phone") await import("./back-out-check.mjs").then((m) => m.backOutCheck({ phone, step, SITE, wait }))
+    .catch((e) => results.push({ sport: "app", step: "A slow step back never leaves the app", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   await signIn(dev);
   // Signing in loads the app again once, not twice (alex 2026-12-29): scripts/signin-once/check.mjs.
   await import("./signin-once/check.mjs").then((m) => m.signInOnceCheck({ phone, step, SITE, wait, opts: dev === "desk" ? DESK : PHONE, desk: dev === "desk" }))

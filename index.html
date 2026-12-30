@@ -7563,23 +7563,32 @@ out body;`;
   // entry stands for "there's something to go back from", and is taken off again when there isn't.
   // Our own step back lands a moment later (more on a busy phone). Until then the entry isn't touched: a sheet closed,
   // opened and closed again in that moment stepped back twice, right out of the app (speed check, 2026-12-29).
-  let histHeld = false, skipPop = 0;   // skipPop: when our step back was asked for, 0 once it landed
+  // One not landed after 5 s may still come: a new entry then, and its step back, left the app (speed check, 2026-12-30). The
+  // entry there is used again instead, and not taken off until a step has landed (unsure).
+  let histHeld = false, skipPop = 0, unsure = false;   // skipPop: when our step back was asked for, 0 once it landed
+  const navEntry = () => !!(history.state && history.state.tfNav);
+  window.tfNavPending = () => !!skipPop || unsure;   // page-over.js puts its own entry on only once that step landed
   // An entry left by this page before it was loaded again (back from Terms or Help in the app): not one held now.
   if (history.state && history.state.tfNav) history.replaceState(null, "");
   // The Android app's Back button (native.js) steps back here only while the page holds its entry.
   window.tfNavHeld = () => histHeld && !!(history.state && history.state.tfNav);
   function syncHistory() {
-    if (skipPop && Date.now() - skipPop < 5000) return;   // popstate below comes back here
-    skipPop = 0;
+    if (window.tfOver && window.tfOver.busy && window.tfOver.busy()) return;   // a page over the map: its entry is on top, and it comes back here
+    if (skipPop) {
+      if (Date.now() - skipPop < 5000) return;   // popstate below comes back here
+      skipPop = 0; unsure = navEntry();
+    }
+    histHeld = navEntry();
     if (canGoBack() && !histHeld) { history.pushState({ tfNav: 1 }, ""); histHeld = true; }
-    else if (!canGoBack() && histHeld && history.state && history.state.tfNav) { histHeld = false; skipPop = Date.now(); history.back(); }
+    else if (!canGoBack() && histHeld && !unsure) { histHeld = false; skipPop = Date.now(); history.back(); }
   }
   window.addEventListener("popstate", () => {
-    if (skipPop) { skipPop = 0; syncHistory(); return; }
+    if (skipPop || unsure) { skipPop = 0; unsure = false; histHeld = navEntry(); syncHistory(); return; }
     histHeld = false;
     if (canGoBack()) navBack();
     syncHistory();
   });
+  window.addEventListener("tf:over-closed", () => syncHistory());
   new MutationObserver(() => syncHistory()).observe(panelEl, { attributes: true, attributeFilter: ["class"] });
   new MutationObserver(() => syncHistory()).observe($("about"), { attributes: true, attributeFilter: ["hidden"] });
   $("navBack").addEventListener("click", (e) => { e.stopPropagation(); navBack(); });   // not the sheet's "grow when tapped"

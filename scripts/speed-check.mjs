@@ -345,6 +345,16 @@ async function switches(site) {
   try {
     await ctx.addInitScript(() => { try { if (!sessionStorage.tfSpeedSport) { sessionStorage.tfSpeedSport = 1; localStorage.setItem("tf:sport", JSON.stringify("hunt")); } } catch {} });
     const cdp = await ctx.newCDPSession(page);
+    // The app's own history steps with who asked for them, said as they happen: a page that left takes its own list along
+    // (2026-12-30, pull request 1562: the page left between MTB and Skiing, and nothing said why).
+    const steps = [];
+    page.on("console", (m) => { if (m.text().startsWith("tfnav ")) { steps.push(`${m.text().slice(6)} at ${((Date.now() - t0) / 1000).toFixed(1)} s`); if (steps.length > 12) steps.shift(); } });
+    went.steps = steps;
+    await ctx.addInitScript(() => {
+      const from = () => new Error().stack.split("\n").slice(3, 6).map((s) => s.trim().replace(/^at /, "").replace(/https?:\/\/[^/]+\//, "").replace(/\?[^:]*/, "")).join(" < ");
+      for (const k of ["pushState", "back", "go", "forward"]) { const f = history[k]; history[k] = function (...a) { console.debug(`tfnav ${k}${k === "pushState" ? " " + JSON.stringify(a[0]) : ""} from ${from()}`); return f.apply(this, a); }; }
+      addEventListener("popstate", (e) => console.debug(`tfnav popstate ${JSON.stringify(e.state)}`), true);
+    });
     // Who asked for a page load (a script, a reload, a link), so the next failure names it.
     await cdp.send("Page.enable");
     cdp.on("Page.frameRequestedNavigation", (e) => went.push(`asked for ${String(e.url).replace(site, "/")} by ${e.reason} at ${Math.round((Date.now() - t0) / 1000)} s (${at})`));
@@ -424,7 +434,7 @@ async function switches(site) {
     const ski = Math.round(await page.evaluate(() => window.__sw.ski)) || null;
     return { mtb, layers: worst, layer: worstName, ski, roads, areas };
   } catch (e) {
-    throw new Error(`${String(e.message || e).split("\n")[0]} Step: ${at}. Pages: ${went.join(", ") || "none"}`);
+    throw new Error(`${String(e.message || e).split("\n")[0]} Step: ${at}. Pages: ${went.join(", ") || "none"}. History: ${(went.steps || []).join("; ") || "none"}`);
   } finally { await ctx.close(); }
 }
 
