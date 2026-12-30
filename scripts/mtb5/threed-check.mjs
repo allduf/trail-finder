@@ -671,21 +671,27 @@ export async function pass5ThreeDCheck(h) {
       // alex's recording 2026-12-29 (iPhone, MTB 3D): two compasses, the phone's own map's at the top right and the page's
       // under the Sport button, which turned only the flat map hidden there. The page's shows on its own flat map only.
       await step(p, "mtbhunt", "One compass over the phone's own 3D map, in every sport", async () => {
-        const shown = () => page.evaluate(() => { const c = document.querySelector(".rotate-ctl"); return !!c && c.getBoundingClientRect().width > 0; });
+        const shown = () => { const c = document.querySelector(".rotate-ctl"); return !!c && c.getBoundingClientRect().width > 0; };
         await load(page);
         await page.waitForFunction(() => window.tfNative && window.tfLeaflet.compass, null, { timeout: 25_000 });
         await page.locator("#btn3d").first().click({ timeout: 8000 });
         const bad = [];
         for (const s of ["mtb", "ski", "hunt", "fish", "moto", "hike"]) {
           await page.evaluate((s) => { const el = document.getElementById("sport"); el.value = s; el.dispatchEvent(new Event("change")); }, s);
-          await page.waitForFunction(() => document.documentElement.classList.contains("tf-under"), null, { timeout: 15_000 }).catch(() => { throw new Error(`the phone's own map isn't under the page in ${s}`); });
-          await page.evaluate(() => { const m = window.tfLeaflet; m.setBearing(-62); m.fire("rotateend"); });
-          if (await shown()) bad.push(s);
+          // Some switches close the phone's map and open it again: the flat map between the two shows its own compass, rightly.
+          // So the phone's map must be there in the same look as the compass, 1 s after the switch began (2026-12-30: "hike").
+          await wait(1000);
+          const got = await page.waitForFunction(() => {
+            if (!document.documentElement.classList.contains("tf-under")) return null;
+            const m = window.tfLeaflet; m.setBearing(-62); m.fire("rotateend");
+            const c = document.querySelector(".rotate-ctl"); return c && c.getBoundingClientRect().width > 0 ? "two" : "one";
+          }, null, { timeout: 15_000 }).then((h) => h.jsonValue(), () => { throw new Error(`the phone's own map isn't under the page in ${s}`); });
+          if (got === "two") bad.push(s);
         }
         if (bad.length) throw new Error(`the page's compass shows over the phone's own map, which has its own (${bad.join(", ")})`);
         await page.evaluate(() => window.__tm.fire("closed", { lat: 50.1, lon: -122.9, zoom: 13, bearing: 62 }));
         await page.waitForFunction(() => !document.documentElement.classList.contains("tf-under"), null, { timeout: 5000 });
-        if (!(await shown())) throw new Error("no compass on the turned flat map once the phone's own map is closed");
+        if (!(await page.evaluate(shown))) throw new Error("no compass on the turned flat map once the phone's own map is closed");
       }, 0);
       await p.ctx.close();
     }

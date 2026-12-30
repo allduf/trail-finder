@@ -101,11 +101,13 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
       await page.waitForLoadState("load", { timeout: 45_000 });
       await page.evaluate(() => {
         for (const k of ["tf:useAlive", "tf:3dOpen"]) localStorage.setItem(k, String(Date.now()));
+        window.__before = 1;
         window.tfReload();
         sessionStorage.setItem("standIn", ["tf:useAlive", "tf:3dOpen"].filter((k) => localStorage.getItem(k)).join(", ") || "none");
       }).catch(() => {});   // the page can go before it answers
       await page.waitForLoadState("domcontentloaded", { timeout: 45_000 });
-      const left = await page.waitForFunction(() => sessionStorage.getItem("standIn"), null, { timeout: 30_000 }).then((h) => h.jsonValue());
+      // (on the page loaded after: the one going away has the answer too, and the layout check then ran with no page there, 2026-12-30)
+      const left = await page.waitForFunction(() => !window.__before && document.body && document.readyState !== "loading" && sessionStorage.getItem("standIn"), null, { timeout: 30_000 }).then((h) => h.jsonValue());
       if (left !== "none") throw new Error(`still marked as on screen when it loads itself again: ${left}`);
     }, 300);
     await p.ctx.close();
