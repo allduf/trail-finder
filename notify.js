@@ -530,7 +530,10 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
     const b = document.body.classList;
     return b.contains("sport-ski") ? "ski" : b.contains("sport-hunt") ? "hunt" : b.contains("sport-fish") ? "fish" : b.contains("sport-moto") ? "moto" : b.contains("sport-hike") ? "hike" : "mtb";
   }
+  let picked = false;   // a box ticked since the picker opened: kept as it is when the account answers
+  q("ntPick").addEventListener("change", () => { picked = true; });
   function paintPick() {
+    picked = false;
     const p = prefs(), on = new Set(p ? p.zones : ["all"]);
     q("ntZones").innerHTML = [["all", "All regions"], ...ZONES.map((z) => [z.id, z.name])]
       .map(([id, name]) => `<label><input type="checkbox" value="${id}"${on.has(id) ? " checked" : ""}>${esc(name)}</label>`).join("");
@@ -756,7 +759,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
     checkAvy(); checkFish();
     pushSync();   // an iPhone app brought back from the background: send a change it didn't get to send before it was put away
   });
-  window.addEventListener("tf:settings-synced", (e) => { if (e.detail.some((k) => /^(avyAlert|fishAlert|skiWatch|folders|want|notify|notifyNew|loam(New|Ride|Alert|Area))$/.test(k))) { paint(); if (box.open && !q("ntPick").hidden) paintPick(); setTimeout(rewatch, 300); } });   // from another device: this phone's notifications follow
+  window.addEventListener("tf:settings-synced", (e) => { if (e.detail.some((k) => /^(avyAlert|fishAlert|skiWatch|folders|want|notify|notifyNew|loam(New|Ride|Alert|Area))$/.test(k))) { paint(); if (box.open && !q("ntPick").hidden && !picked && e.detail.some((k) => /^(avyAlert|fishAlert|notify|notifyNew|loam)/.test(k))) paintPick(); setTimeout(rewatch, 300); } });   // from another device: this phone's notifications follow
   window.addEventListener("storage", (e) => { if (/^tf:(notify|notifyNew|avyAlert|fishAlert|skiWatch|loam(New|Ride|Alert|Area))$/.test(e.key || "")) paint(); });
   // A trail added to (or taken off) the To ride list, or settings pulled from the account: check its loam soon.
   let watchKey = "";

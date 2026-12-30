@@ -9,12 +9,11 @@
   const now = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
   const save = (v) => { try { if (v) localStorage.setItem(KEY, "1"); else localStorage.removeItem(KEY); } catch {} };
   // Only kept here: the map changes when the page next opens. Right after a sign-in account.js loads the app again for it,
-  // once; Sign out loads the app again itself; Delete account does it here, once it has finished. It used to reload whenever
+  // once; Sign out loads the app again itself; so does Delete account. It used to reload whenever
   // the answer came, in the middle of using the map (alex 2026-12-29).
   const flip = (v) => {
     if (v === now()) return;
     save(v);
-    if (window.tfAccount && window.tfAccount.left) (window.tfReload || (() => location.reload()))();
   };
   // alex (tf_is_admin) gets More → Friends on this device: "tf-admin" = "1", asked after each sign-in.
   const ADMIN = "tf-admin";
@@ -34,7 +33,7 @@
     if (!a.client) return;
     // Both asked at once: account.js waits for them after a sign-in.
     await Promise.all([
-      a.client.rpc("tf_is_admin").then(({ data, error }) => { if (!error) { saveAdmin(data === true); placeButton(); } }).catch(() => {}),
+      a.client.rpc("tf_is_admin").then(({ data, error }) => { if (!error && a.user && !a.signingOut) { saveAdmin(data === true); placeButton(); } }).catch(() => {}),
       friend(a).then((ok) => ok || new Promise((r) => setTimeout(r, 1000)).then(() => friend(a))),   // an error: asked once more
     ]);
   }
@@ -146,6 +145,6 @@ dialog.frd .frd-close { width: 100%; }`;
   // Signed in: ask here too. The sign-in library can finish loading before this file runs, and then its tf:account
   // came before the listener above: a friend stayed on the public map (2026-11-03).
   // No sign-in left at all as the page opens: the public map right away, before the map is in use.
-  if (a && a.ready && !a.savedSession && now()) a.left = true;
+  if (a && a.ready && !a.savedSession) { saveAdmin(false); placeButton(); if (now()) { save(false); (window.tfReload || (() => location.reload()))(); } }
   if (a && a.ready) a.ready.then((u) => { if (u) asking = asking || check(u); else if (now() && !a.savedSession) flip(false); });   // savedSession: signed in, but no signal to confirm it yet
 })();

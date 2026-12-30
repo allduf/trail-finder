@@ -83,12 +83,14 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
     // crash on the usage page, and the website's 3D map opened flat. The app's own reload takes the "on screen" marks off.
     if (!desk && c.mark) await step(p, "signin", "The app loading itself again isn't counted as a crash", async () => {
       await page.waitForLoadState("load", { timeout: 45_000 });
-      const left = await page.evaluate(() => {
+      await page.evaluate(() => {
         for (const k of ["tf:useAlive", "tf:3dOpen"]) localStorage.setItem(k, String(Date.now()));
         window.tfReload();
-        return ["tf:useAlive", "tf:3dOpen"].filter((k) => localStorage.getItem(k));
-      });
-      if (left.length) throw new Error(`still marked as on screen when it loads itself again: ${left.join(", ")}`);
+        sessionStorage.setItem("standIn", ["tf:useAlive", "tf:3dOpen"].filter((k) => localStorage.getItem(k)).join(", ") || "none");
+      }).catch(() => {});   // the page can go before it answers
+      await page.waitForLoadState("domcontentloaded", { timeout: 45_000 });
+      const left = await page.waitForFunction(() => sessionStorage.getItem("standIn"), null, { timeout: 30_000 }).then((h) => h.jsonValue());
+      if (left !== "none") throw new Error(`still marked as on screen when it loads itself again: ${left}`);
     }, 300);
     await p.ctx.close();
   }));

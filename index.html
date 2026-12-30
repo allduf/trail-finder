@@ -6390,6 +6390,7 @@ out body;`;
       pick.querySelectorAll("input[type=checkbox]").forEach((c) => c.addEventListener("change", () => {
         if (c.dataset.id === RIDDEN) { if (c.checked !== isRidden()) db.click(); return; }
         const f = getFolders(), x = f.find((x) => x.id === c.dataset.id);
+        if (!x) { paint(); return; }   // deleted on another device meanwhile
         x.trails = x.trails.filter((w) => w.key !== key);
         if (c.checked) x.trails.unshift(entry());
         putFolders(f); paint();

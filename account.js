@@ -342,7 +342,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     // Signed in here and now, not a sign-in this page opened with (which can also come late, on a weak signal).
     const here = now && !opened && !api.over;   // over: signed in on a page over the map (page-over.js)
     opened = api.over = false;
-    if (now) { api.left = false; api.sync(); if (here) justSignedIn(); lsSet(HAD, "1"); lsSet(DEVICE, "1"); if (user.email) lsSet(LAST_EMAIL, user.email); }
+    if (now) { api.sync(); if (here) justSignedIn(); lsSet(HAD, "1"); lsSet(DEVICE, "1"); if (user.email) lsSet(LAST_EMAIL, user.email); }
     window.dispatchEvent(new CustomEvent("tf:account", { detail: user }));
   }
 
@@ -729,10 +729,9 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       await api.client.auth.signOut({ scope: "local" }).catch(() => {});
       api.signingOut = false;
       lsSet(DEVICE, null); lsSet(LAST_EMAIL, null); q("acctEmail").value = ""; q("acctPass").value = "";
-      api.left = true;   // friends.js: the public map now
       setUser(null);
       msg.textContent = "Your account is deleted.";
-      setTimeout(() => box.close(), 1800);
+      setTimeout(() => { box.close(); (window.tfReload || (() => location.reload()))(); }, 1800);   // nothing of the account left in the open page either
     } catch (e) {
       yes.disabled = false; msg.className = "acct-msg err";
       msg.textContent = "Couldn't delete the account: " + (window.tfErrText ? window.tfErrText(e) : "something went wrong") + ". Try again, or write to us from the Support page.";
