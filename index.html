@@ -6477,7 +6477,7 @@ out body;`;
     if ((f || ev.detail.includes("planSaved")) && !$("wantList").hidden) renderFolders();
     if (f) { const rp = () => { if (repaintSaves) repaintSaves(); };
       // Typing or ticking there: once done, and never over a folder name not added yet (+ Add repaints it itself).
-      const busy = () => { const d = document.activeElement, n = $("savePick") && $("savePick").querySelector(".newf input"); return !!((d && d.closest("#savePick, #rideNote")) || (n && n.value.trim())); };
+      const busy = () => { const d = document.activeElement, n = $("savePick") && $("savePick").querySelector(".newf input"); return !!((d && d.closest("#savePick, #rideNote")) || (n && !$("savePick").hidden && n.value.trim())); };
       const later = () => { if (busy()) setTimeout(later, 500); else rp(); };
       later();
       toRide.refresh(); riddenMap.refresh(); }   // folders from another device, in place (account.js)
