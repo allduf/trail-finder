@@ -105,17 +105,22 @@ function EndCard({ e, frame, fps, k }: { e: NonNullable<End>; frame: number; fps
   const txt = (size: number, weight: number, color: string) => ({ fontFamily: FONT, fontSize: size * k, fontWeight: weight, color, textAlign: "center" as const, lineHeight: 1.3 });
   return (
     <AbsoluteFill style={{ background: `rgba(14,24,19,${bg})` }}>
-      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", gap: 24 * k, padding: `0 ${110 * k}px`, opacity: out }}>
+      {/* Centred on the frame; if a long sources list would reach the lime box, the bottom part keeps its own
+          height and the whole card moves up just enough (the box used to cross out the first sources line). */}
+      <AbsoluteFill style={{ display: "flex", flexDirection: "column" }}>
+       <div style={{ flex: 1 }} />
+       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 24 * k, padding: `0 ${110 * k}px`, opacity: out }}>
         <Img src={staticFile(e.icon)} style={{ width: 260 * k, height: 260 * k, borderRadius: 58 * k, ...pop(6) }} />
         <div style={{ ...txt(104, 700, "#fff"), ...pop(12) }}>Trail Finder</div>
         {e.title ? <div style={{ ...txt(58, 700, LIME), ...pop(18) }}>{e.title}</div> : null}
         {e.sub ? <div style={{ ...txt(36, 500, "#e1e8e4"), ...pop(22) }}>{e.sub}</div> : null}
         <div style={{ ...txt(44, 700, "#fff"), marginTop: 40 * k, ...pop(28) }}>trailfinderapp.ca</div>
         {e.small ? <div style={{ ...txt(36, 700, "#fff"), border: `${3 * k}px solid ${LIME}`, borderRadius: 28 * k, padding: `${28 * k}px ${44 * k}px`, marginTop: 40 * k, ...pop(34) }}>{e.small}</div> : null}
-      </AbsoluteFill>
-      <div style={{ position: "absolute", bottom: 340 * k, left: 0, right: 0, opacity: Math.min(bg, out) }}>
+       </div>
+       <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end", paddingTop: 36 * k, paddingBottom: 340 * k, opacity: Math.min(bg, out) }}>
         {e.sources.map((s) => <div key={s} style={txt(27, 400, "#a0aaa5")}>{s}</div>)}
-      </div>
+       </div>
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 }

@@ -23,6 +23,6 @@ description: Use before opening any Trail Finder pull request that changes what 
 8. If a screen can't load (blocked data source), say so plainly instead of sending an empty map.
 
 The "Screens" check does steps 1-4 by itself on every pull request (main vs the change, every sport it reaches, iPhone
-and computer size) and comments the pictures that changed. Read that comment before merging: add the label `screens-ok`
+and computer size) and comments the pictures that changed. It is a required check (2026-12-30): a changed screen fails it. Read that comment before merging: add the label `screens-ok`
 when every change is meant, fix the change when one isn't. Its pictures have no map background (map pictures are cut
 off to keep them steady), so still take your own shots of a map or 3D change.

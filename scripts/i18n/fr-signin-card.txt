@@ -1,0 +1,4 @@
+Error messages are easier to read in dark mode, and the top of a box no longer sits under the clock while you type. ||| Les messages d'erreur sont plus faciles à lire en mode sombre, et le haut d'une fenêtre ne se retrouve plus sous l'horloge pendant que vous écrivez.
+Type the whole code from the email. ||| Entrez le code complet reçu par courriel.
+Too many emails just now. If you already have a code, type it below. If not, wait a minute and try again. ||| Trop de courriels pour l'instant. Si vous avez déjà un code, entrez-le ci-dessous. Sinon, attendez une minute et réessayez.
+Too many tries just now. If you already have a code, type it below. If not, wait a minute and try again. ||| Trop d'essais pour l'instant. Si vous avez déjà un code, entrez-le ci-dessous. Sinon, attendez une minute et réessayez.

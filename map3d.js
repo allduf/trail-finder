@@ -6,7 +6,7 @@
   "use strict";
   const map = window.tfLeaflet, btn = document.getElementById("btn3d");
   if (!map || !btn || !window.L) return;
-  const LIB = "vendor/maplibre-gl-5.24.0";
+  const LIB = "vendor/maplibre-gl-5.24.1";
   // Town, peak and lake names in letters the user can read (alex 2026-10-30, in Japan: "Can we have the map in
   // English"): a name written in another script (Japanese, Korean, Russian...) shows its English name, or the
   // Latin-letter one from OpenMapTiles; French users get the French name first. Names already in Latin letters stay as
@@ -40,7 +40,7 @@
   // always reach the disk before the app is stopped (alex 2026-10-26: left on 3D, came back on the flat map), so
   // that reopens in 3D as normal. Not a synced setting.
   const OPEN = "tf:3dOpen", CRASH_MS = 60000;
-  const mark = (v) => { try { v ? localStorage.setItem(OPEN, String(Date.now())) : localStorage.removeItem(OPEN); } catch {} };
+  const mark = (v) => { try { v && !window.tfReloading ? localStorage.setItem(OPEN, String(Date.now())) : localStorage.removeItem(OPEN); } catch {} };
   let crashed = false;
   try { const t = +localStorage.getItem(OPEN); crashed = t > 0 && Date.now() - t < CRASH_MS && document.visibilityState === "visible"; } catch {}
   // For alex's usage page (usage.js): 3D restarts after a crash and how long the mountains take to first draw.
@@ -2373,8 +2373,10 @@
     return `https://trailfinder-w${two ? 2 : 1}-${k}.pages.dev/${m[1]}/` + u.slice(m[0].length);
   };
   const WINTER_BOUNDS = [-141, 24, 146.5, 70];
-  let winterBlocks = null;
-  const loadWinterBlocks = () => winterBlocks || (winterBlocks = Promise.all(WINTERS.map((w, i) => fetch(tfWinterShard(new URL(w + "blocks.json", location.href).href, 0, 0, 0)).then((r) => r.json())
+  let winterBlocks = null, listAsk = {};   // listAsk: how the lists of photos are asked for (freshLists)
+  const loadWinterBlocks = () => {
+    if (winterBlocks) return winterBlocks;
+    const mine = winterBlocks = Promise.all(WINTERS.map((w, i) => fetch(tfWinterShard(new URL(w + "blocks.json", location.href).href, 0, 0, 0), listAsk).then((r) => r.json())
     .catch(() => [])))   // a missing site only hides its squares
     .then((lists) => {
       // Each square and the site it's on, and every zoom 6-10 tile with any of them inside (how many on each site),
@@ -2386,7 +2388,9 @@
       } });
       have.some = some;
       return have;
-    }).catch(() => { winterBlocks = null; return null; }));
+    }).catch(() => { if (winterBlocks === mine) winterBlocks = null; return null; });
+    return mine;
+  };
   // AI-sharpened Winter photos (alex 2026-11-03, "Sea to Sky first"): last winter's same photos sharpened 4x (10 m to
   // 2.5 m) by ESA's free SEN2SR model (scripts/winter-photos/sharpen.py), zoom 15 only, on the second site with their
   // own list of zoom-11 squares (sharp.json). SHARP_BOUNDS: since 2026-11-10 all of Canada (see sharpCaSite); it was the box of (Sea to Sky; Revelstoke, Rogers Pass and
@@ -2416,32 +2420,42 @@
   const WIDE_JP = [[110,50],[110,51],[110,52],[111,50],[111,51],[112,49],[112,50],[112,51],[113,46],[113,47],[113,48],[113,49],[113,50],[113,51],[114,45],[114,46],[114,47],[114,48],[114,49],[114,50],[115,46],[115,47]];
   const wideSite = (z, x, y) => (z > 0 && (x + 0.5) / 2 ** z > 280 / 360 ? "https://photos.trailfinderapp.ca/trail-finder-wide/" : `https://trailfinder-wide-${z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3}.pages.dev/trail-finder-wide/`);
   let wideList = null;
-  const loadWide = () => wideList || (wideList = fetch(wideSite(0, 0, 0) + "wide.json").then((r) => r.json())
-    .catch(() => { setTimeout(() => { wideList = null; }, 60000); return []; }).then((a) => {   // no list: asked again a minute later, Japan's own is here
+  const loadWide = () => {
+    if (wideList) return wideList;
+    const mine = wideList = fetch(wideSite(0, 0, 0) + "wide.json", listAsk).then((r) => r.json())
+    .catch(() => { setTimeout(() => { if (wideList === mine) wideList = null; }, 60000); return []; }).then((a) => {   // no list: asked again a minute later, Japan's own is here
     const s = new Set();
     for (const [x, y] of WIDE_JP.concat(Array.isArray(a) ? a : [])) for (let z = 3; z <= 7; z++) s.add(`${z}/${x >> (7 - z)}/${y >> (7 - z)}`);
     return s;
-  }));
+  });
+    return mine;
+  };
   const hasWide = (s, z, x, y) => z >= 3 && z <= WIDE_TOP && s.has(z <= 7 ? `${z}/${x}/${y}` : `7/${x >> (z - 7)}/${y >> (z - 7)}`);
   // For the page's own offline copies (offline.js): is there a far-view photo for this square? And its address.
   window.tfHasWide = async (z, x, y) => (z <= 10 && hasWide(await loadWide(), z, x, y) ? `${wideSite(z, x, y)}${z}/${x}/${y}.webp` : null);
   // Tile z/x/y's far-view winter photo (zooms 3-10), as bytes, or null (none there, or it couldn't come).
-  const wideBytes = async (z, x, y, signal) => {
-    if (z > 10 || !hasWide(await loadWide(), z, x, y)) return null;
+  // known: it was there at the last visit, so it doesn't wait for the list.
+  const wideBytes = async (z, x, y, signal, known) => {
+    if (z > 10 || (!known && !hasWide(await loadWide(), z, x, y))) return null;
     const r = await fetch(`${wideSite(z, x, y)}${z}/${x}/${y}.webp`, { signal }).catch((e) => { if (signal && signal.aborted) throw e; return null; });
     return r && r.ok ? r.arrayBuffer() : null;
   };
   // As a picture, zooms 3-13 (11-13 cut from the zoom-10 one and enlarged), for the flat map.
-  const widePicture = async (z, x, y, signal, bytes) => {
-    const d = Math.min(z, 10), k = z - d, b = bytes !== undefined ? bytes : await wideBytes(d, x >> k, y >> k, signal);
+  const widePicture = async (z, x, y, signal) => {
+    const d = Math.min(z, 10), k = z - d, b = await wideBytes(d, x >> k, y >> k, signal);
     if (!b) return null;
     const big = await createImageBitmap(new Blob([b]));
     if (!k) return big;
-    const n = 1 << k, size = big.width / n, cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
+    const cut = widePart(big, z, x, y);
+    big.close();
+    return cut;
+  };
+  // Square z/x/y's part of its far-view photo (already decoded), enlarged.
+  const widePart = (big, z, x, y) => {
+    const n = 1 << (z - Math.min(z, 10)), size = big.width / n, cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
     cx.imageSmoothingQuality = "high";
     cx.drawImage(big, (x % n) * size, (y % n) * size, size, size, 0, 0, 256, 256);
-    big.close();
-    return createImageBitmap(cv);
+    return cv.transferToImageBitmap();
   };
   let wideProtocol = false;
   function addWideProtocol() {
@@ -2490,7 +2504,7 @@
     });
   }
   let sharpBlocks = null, r2Blocks = null;
-  const sharpList = (u) => fetch(u).then((r) => r.ok ? r.json() : []).then((a) => a.map(([x, y]) => x + "/" + y)).catch(() => []);
+  const sharpList = (u) => fetch(u, listAsk).then((r) => r.ok ? r.json() : []).then((a) => a.map(([x, y]) => x + "/" + y)).catch(() => []);
   // The R2 list alone (the site's own small file): enough for the squares with no 10 m Winter photo, so their empty
   // neighbours never wait on the Pages sites' lists.
   const loadR2 = () => r2Blocks || (r2Blocks = sharpList(new URL("data/sharp-r2.json", location.href).href).then((a) => new Set(a)));
@@ -2622,6 +2636,23 @@
   // answers both from the saved copy. Esri's photos (Summer, Live) can't be saved: offline the ground is the saved map.
   const tileX = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
   const tileY = (lat, z) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** z);
+  // The lists in use can be the last visit's (sw.js listKept). An area being saved wants today's: read again, at most every
+  // 10 minutes, and used once they're in; the ones in use stay meanwhile, and for good if a new one can't come.
+  let listsAt = 0, listsNew = null;
+  const freshLists = () => {
+    if (!navigator.onLine || Date.now() - listsAt < 600000) return listsNew;
+    listsAt = Date.now();
+    const old = [winterBlocks, r2Blocks, sharpBlocks, wideList], more = (n, o) => (n && (!o || n.size >= o.size * 0.9));
+    winterBlocks = r2Blocks = sharpBlocks = wideList = null; listAsk = { cache: "no-cache" };
+    const got = [loadWinterBlocks(), loadR2(), loadSharp(), loadWide()];
+    [winterBlocks, r2Blocks, sharpBlocks, wideList] = old; listAsk = {};
+    return (listsNew = Promise.all([Promise.all(got), Promise.all(old)]).then(([n, o]) => {
+      if (more(n[0], o[0])) winterBlocks = got[0];
+      if (more(n[1], o[1])) r2Blocks = got[1];
+      if (more(n[2], o[2])) sharpBlocks = got[2];
+      if (more(n[3], o[3])) wideList = got[3];
+    }).catch(() => {}));
+  };
   // dz: the deepest heights to keep (offline.js picks it from the square's size: 15 is full detail, Mapterhorn's
   // finest here, 1.5 m a pixel; 12 as before 2026-11-21). At 15 in Skiing, the sharpened Winter photos (zoom 15, ~5 KB
   // each) come too: close up they're the photos the 3D map shows online, and the lidar light on the snow is drawn from
@@ -2633,6 +2664,7 @@
     each(6, dz, (z, x, y) => tiles.push(MAPTERHORN(z, x, y)));
     let photos = 0;
     if (sport === "ski") {
+      await Promise.race([freshLists(), new Promise((ok) => setTimeout(ok, 1500))]);
       const have = await loadWinterBlocks();
       if (have) {
         data.push(...WINTERS.map((w) => tfWinterShard(new URL(w + "blocks.json", location.href).href, 0, 0, 0)));
@@ -2815,27 +2847,55 @@
   // A Winter square's far-view photo on its own, enlarged, for the flat map to show while the square's own photo is still
   // coming (alex 2026-12-23: green summer squares beside the winter ones for 3 s while Skiing opened on a slow network).
   // One small far-view photo covers up to 64 squares across. null where the finished square would have no winter photo.
-  const soonKept = new Map();   // the last few far-view photos, by address
+  // Each is decoded once, and one seen at the last visits is asked for without the lists: while the app starts, every extra
+  // step waits for the page's other work (1.1 s from the squares to their photos on a slow phone, 2026-12-30).
+  const soonKept = new Map();   // the last few far-view photos, decoded, by address
+  let seenWide = [];   // "10/x/y": a far-view photo that was there; "11/x/y": a square with close photos
+  try { const a = JSON.parse(localStorage.getItem("tf:wideSeen") || "[]"); if (Array.isArray(a)) seenWide = a; } catch {}
+  // The far-view photos under the map now, for the next opening (index.html asks for them first of all: tfWideEarly).
+  // The last used come first, also ones already in: the map may be back over an earlier place.
+  const usedWide = new Map();
+  let usedT = 0;
+  const lastSeen = (k, url) => {
+    usedWide.delete(k); usedWide.set(k, url);
+    clearTimeout(usedT);
+    usedT = setTimeout(() => {
+      const a = [...usedWide].slice(-6);
+      usedWide.clear(); a.forEach(([q, u]) => usedWide.set(q, u));
+      try { localStorage.setItem("tf:wideLast", JSON.stringify(a.reverse())); } catch {}
+    }, 500);
+  };
+  const sawWide = (k) => { if (seenWide.includes(k)) return; seenWide = [k, ...seenWide].slice(0, 40); try { localStorage.setItem("tf:wideSeen", JSON.stringify(seenWide)); } catch {} };
   window.tfWinterSoon = async (z, x, y) => {
-    if (z > WIDE_TOP) {
+    const sq = `11/${x >> Math.max(0, z - 11)}/${y >> Math.max(0, z - 11)}`;
+    if (z > WIDE_TOP && !seenWide.includes(sq)) {
       const [have, r2] = await Promise.all([loadWinterBlocks(), loadR2()]);
       if (!anyWinter(have, z, x, y) && !(r2 && r2.has((x >> (z - 11)) + "/" + (y >> (z - 11))))) return null;
+      sawWide(sq);
     }
     const d = Math.min(z, 10), k = z - d, key = `${d}/${x >> k}/${y >> k}`;
     let got = soonKept.get(key);
     if (!got) {
-      got = wideBytes(d, x >> k, y >> k);
+      const ask = () => wideBytes(d, x >> k, y >> k, undefined, seenWide.includes(key)).then((b) => (b ? createImageBitmap(new Blob([b])) : null));
+      const early = window.tfWideEarly && window.tfWideEarly[key];
+      if (early) delete window.tfWideEarly[key];
+      got = early ? early.then((b) => b || ask()) : ask();
       soonKept.set(key, got);
       if (soonKept.size > 12) soonKept.delete(soonKept.keys().next().value);
-      got.then((b) => { if (!b) soonKept.delete(key); }, () => soonKept.delete(key));   // none came: asked again next time
+      got.then((b) => {
+        if (!b) { soonKept.delete(key); return; }   // none came: asked again next time
+        sawWide(key);
+      }, () => soonKept.delete(key));
     }
-    return widePicture(z, x, y, undefined, await got);
+    const big = await got;
+    if (big) lastSeen(key, `${wideSite(d, x >> k, y >> k)}${key}.webp`);
+    return big && widePart(big, z, x, y);
   };
   // Skiing: the Winter lists are asked for as soon as this script runs (and on a switch to Skiing), while the page
   // still sets up, so the first Winter photos don't wait for them (alex's pick 2026-12-18, "Load Winter sooner").
   const warmWinter = () => {
     if (!document.body.classList.contains("sport-ski")) return;
-    for (const f of [loadWinterBlocks, loadR2, loadSharp]) { try { const p = f(); if (p && p.catch) p.catch(() => {}); } catch {} }
+    for (const f of [loadWinterBlocks, loadR2, loadSharp, loadWide]) { try { const p = f(); if (p && p.catch) p.catch(() => {}); } catch {} }
   };
   window.addEventListener("tf:sport", (e) => { if (e.detail === "ski") warmWinter(); });
   setTimeout(warmWinter, 0);
@@ -2911,7 +2971,7 @@
   // its depth buffer) and drapes that over the mountains. It keeps every buffer it ever made: one tilted view
   // toward the horizon that needed 14 leaves 14 (~470 MB) for the rest of the visit, the main thing that can run
   // an iPhone out of memory. Once the map is still, the spare ones are let go (they're made again if needed).
-  // MapLibre internals (pinned 5.24.0): any surprise just skips it.
+  // MapLibre internals (pinned 5.24.1): any surprise just skips it.
   const PHONE_BUFFERS = 12;   // enough for a view tilted to 70-75° (measured)
   // Each buffer is 1024 px on phones instead of 2048: ~8 MB instead of ~32, so 12 are ~100 MB instead of ~380, and
   // the map draws about twice as many frames while moving (phone test at Blackcomb). 2048 and then 1536 px for every
@@ -3271,7 +3331,7 @@
   window.tf3dHandMove = () => !PHONE && !!gl && byHand && gl.isMoving();
   window.tf3dCrisp = (want) => { if (!gl || !gl.getLayer("crisp-lines")) return; gl.setLayoutProperty("crisp-lines", "visibility", want ? "visible" : "none"); crispDraped(!want, true); };
 
-  // Mountain heights leak in MapLibre 5.24.0: when a neighbouring height tile arrives, the edges of the tiles
+  // Mountain heights leak in MapLibre 5.24.1: when a neighbouring height tile arrives, the edges of the tiles
   // already drawn are filled in and each gets a NEW 1 MB picture on the graphics card, the old one never freed.
   // A 10-minute Blackcomb session piled up ~110 of them and the graphics memory kept climbing (120 -> 435 MB)
   // until the iPhone app restarted (phone test, 2026-10-27). So the new heights go into the tile's own picture.
@@ -3307,7 +3367,7 @@
   // every frame, so the map dropped to 6-11 frames a second with stops up to 0.3 s (alex's computer recording). Now at
   // most PAINTS_PER_FRAME pieces are painted again in one frame, nearest first; the others keep showing the picture
   // they had (a photo a few frames late) and get their turn in the next frames. Ground never painted before (new in
-  // view) is always painted at once. MapLibre internals (pinned 5.24.0): any surprise leaves MapLibre as it is.
+  // view) is always painted at once. MapLibre internals (pinned 5.24.1): any surprise leaves MapLibre as it is.
   const PAINTS_PER_FRAME = PHONE ? 4 : 3;
   // While the map is being turned or moved, a computer paints one piece again per frame (alex 2026-11-14: "rotation still
   // lag", desktop recording): ground new in view is still painted at once, a photo arriving for ground already shown
@@ -3443,11 +3503,11 @@
   // (2) Each piece starting to load told the map whether its whole source was loaded, which checks all that source's
   // pieces, dozens of times a frame while turning; a piece just starting to load means "not loaded", so that check is
   // skipped unless something listens for "sourcedataloading" (nothing in the app does).
-  // MapLibre internals (pinned 5.24.0): any surprise leaves MapLibre as it is.
+  // MapLibre internals (pinned 5.24.1): any surprise leaves MapLibre as it is.
   // Computers only (alex 2026-11-25: computer recordings get computer fixes; phones draw 3D natively).
   let paintCoords = null;   // each source's drawable pieces, sorted once for the frame being painted (quickPieces, 6)
   let pieceBoxes = null;   // each candidate piece's box, kept while MapLibre picks the pieces of every source (quickPieces)
-  // MapLibre's own formula for how detailed a piece should be (5.24.0, covering tiles: Te(a, b)), operation for
+  // MapLibre's own formula for how detailed a piece should be (5.24.1, covering tiles: Te(a, b)), operation for
   // operation, with its two sums kept while the camera stays where it is (quickPieces, 5). One function per (a, b).
   const pieceZooms = {};
   const pieceZoom = (a, b) => pieceZooms[a + "/" + b] || (pieceZooms[a + "/" + b] = (() => {
@@ -3469,7 +3529,7 @@
     };
   })());
   window.tf3dPieceZoom = pieceZoom;   // for tests (compared with MapLibre's own)
-  const sameMath = () => !PHONE && !!(window.maplibregl && typeof maplibregl.getVersion === "function" && maplibregl.getVersion() === "5.24.0");
+  const sameMath = () => !PHONE && !!(window.maplibregl && typeof maplibregl.getVersion === "function" && maplibregl.getVersion() === "5.24.1");
   function quickPieces() {
     if (PHONE || !gl) return;
     const T = gl.terrain, st = gl.style;
@@ -3576,7 +3636,7 @@
     }
     // (5) How detailed a candidate piece should be, for how far it is from the camera: MapLibre's formula adds up two
     // curves in 20 steps for every candidate of every source, and both sums are the same for a whole frame (they depend
-    // on the camera only). Here is the same formula, operation for operation (MapLibre 5.24.0, covering tiles), with
+    // on the camera only). Here is the same formula, operation for operation (MapLibre 5.24.1, covering tiles), with
     // those sums worked out once per camera position (pieceZoom). Only on that exact version.
     // (The sources with their own detail setting get theirs where it is set: "lod" below.)
     const same = sameMath();
@@ -3622,7 +3682,7 @@
   // the ground in the middle) and for every lookup of a point (a click, the trail-name tip): ~0.1 s each in the test
   // browser, and the turn jumped as it began. Now the ray from the camera through the point is followed down until it
   // meets the heights MapLibre already holds (the same heights the mountains are drawn with): nothing is drawn or
-  // read back. In the sky, or with no heights there yet, MapLibre's own answer is used. MapLibre internals (pinned 5.24.0).
+  // read back. In the sky, or with no heights there yet, MapLibre's own answer is used. MapLibre internals (pinned 5.24.1).
   // Computers only (alex 2026-11-25: computer recordings get computer fixes; phones draw 3D natively).
   const GROUND_STEP_M = 40;   // metres across the ground between two looks along the ray (a ridge is wider), then halved 14 times
   function cpuGround() {
@@ -3941,7 +4001,7 @@
       };
     } catch {}
   }
-  // Picture layers drawn again leak in MapLibre 5.24.0 too: when a raster source's address changes (setTiles: Snow
+  // Picture layers drawn again leak in MapLibre 5.24.1 too: when a raster source's address changes (setTiles: Snow
   // and rain forecast each time new forecast points come in, the radar's frames, the avalanche day) every tile in view
   // loads again and gets a new picture on the graphics card, and its old one is dropped without being freed. With
   // Snow and rain forecast on, the graphics memory climbed every move (76 -> 240 MB in 18 moves and still rising,
@@ -3996,7 +4056,7 @@
   // drawing. Skiing at Blackcomb has ~140 pins (slackcountry names and gates, resorts, webcams, parking...): ~37,000
   // read-backs in four finger drags, and the map lagged then ran out of memory (alex, 2026-10-25). All our pins stay
   // fully shown behind ridges anyway (opacityWhenCovered 1), so those skip the check. MapLibre internals (pinned
-  // 5.24.0): any surprise keeps its own check.
+  // 5.24.1): any surprise keeps its own check.
   //
   // Pins past the end of the 3D ground float in the sky: MapLibre stops drawing the ground a bit short of the true
   // horizon (85%), and a far pin is lifted by its own height, so webcams, huts and lifts 50+ km away hung above the
@@ -5288,7 +5348,7 @@
     // 5 now (headless test, 2026-11-11; see also spreadPaints). Nothing needs that ground while the map moves (the trail-name tip under the mouse waits
     // for a still map, and no finger-move map event is listened to), so it's skipped then. Panning, turning and
     // tilting don't use these map events: they keep their own (MapLibre's handlers, untouched).
-    // MapLibre internals (pinned 5.24.0): any surprise leaves MapLibre as it is.
+    // MapLibre internals (pinned 5.24.1): any surprise leaves MapLibre as it is.
     try {
       const byId = gl.handlers && gl.handlers._handlersById, mapEv = byId && byId.mapEvent, hover = byId && byId.blockableMapEvent;
       if (hover && typeof hover.mousemove === "function") {

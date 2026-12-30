@@ -1,0 +1,395 @@
+{
+ "name": "fishing-fb",
+ "about": "Fishing overview for tester posts in fishing Facebook groups (alex 2026-12-17: Squamish River + Alice Lake, filmed as Sept 20, 2025 with that day's recorded weather and river flow), then lake depth lines in Ontario.",
+ "sport": "fish",
+ "you": [
+  49.7581,
+  -123.1585
+ ],
+ "base": "sat",
+ "clock": "2025-09-20T13:30:00-07:00",
+ "heard": {
+  "Brackendale": "Brackendale",
+  "Squamish": "Squamish",
+  "license": "licence",
+  "8,000": "eight thousand",
+  "TrailFinder": "Trail Finder",
+  "Howe Sound": "Howe Sound"
+ },
+ "lines": [
+  {
+   "id": "h1",
+   "say": "From Howe Sound up the Squamish River: rivers, lakes and the sea across Canada, in one fishing app.",
+   "cap": "Fishing in Trail Finder",
+   "sub": "Rivers, lakes and the sea",
+   "vo_at": 0.2,
+   "do": [
+    {
+     "fly": [
+      [
+       49.625,
+       -123.218
+      ],
+      [
+       49.66,
+       -123.192
+      ],
+      [
+       49.69,
+       -123.168
+      ],
+      [
+       49.715,
+       -123.16
+      ],
+      [
+       49.74,
+       -123.163
+      ],
+      [
+       49.762,
+       -123.156
+      ]
+     ],
+     "alt": 1400,
+     "pitch": 70,
+     "sec": 6.5
+    }
+   ]
+  },
+  {
+   "id": "t1",
+   "say": "Open Fishing, and today's card gives a bite estimate, river flow, wind and pressure.",
+   "cap": "Today",
+   "sub": "Conditions as recorded on Sept 20, 2025",
+   "fade": 0.4,
+   "do": [
+    {
+     "view": [
+      49.7581,
+      -123.1585,
+      13
+     ]
+    },
+    {
+     "tap": "#tabbar [data-nav=fish]",
+     "settle": 4000
+    },
+    {
+     "sheet": "full"
+    },
+    {
+     "ring": "#fsNow"
+    },
+    {
+     "mark": "hold"
+    },
+    {
+     "hold": 1
+    }
+   ]
+  },
+  {
+   "id": "w1",
+   "say": "Where to fish today lists the waters near you, rivers with good flows first.",
+   "cap": "Where to fish today",
+   "sub": "Waters near you",
+   "do": [
+    {
+     "scrollTo": "#fsToday",
+     "off": 60
+    },
+    {
+     "ring": "#fsToday"
+    },
+    {
+     "mark": "hold"
+    },
+    {
+     "hold": 1
+    }
+   ]
+  },
+  {
+   "id": "s1",
+   "say": "Tap any water for the fish found there, its rules and the river flow.",
+   "cap": "Tap any water",
+   "sub": "Fish, rules, river flow",
+   "do": [
+    {
+     "tap": "#tabbar [data-nav=map]",
+     "settle": 2500
+    },
+    {
+     "view": [
+      49.7568,
+      -123.1575,
+      15
+     ],
+     "settle": 5000
+    },
+    {
+     "tapMap": [
+      49.7568,
+      -123.1575
+     ],
+     "settle": 5000
+    },
+    {
+     "sheet": "full"
+    },
+    {
+     "js": "document.getElementById('panel').scrollTop = Math.max(0, document.getElementById('fsSpot').offsetTop - 70)",
+     "settle": 1200
+    },
+    {
+     "ring": "#fsWater"
+    },
+    {
+     "ring": "#fsFlow"
+    },
+    {
+     "mark": "hold"
+    },
+    {
+     "hold": 1
+    }
+   ]
+  },
+  {
+   "id": "r1",
+   "say": "Seasons, limits and licence, each with its official source.",
+   "cap": "Rules on every water",
+   "sub": "With the official source",
+   "do": [
+    {
+     "scrollTo": "#fsSeason",
+     "off": 200
+    },
+    {
+     "tap": "#fsSeason summary",
+     "settle": 1500
+    },
+    {
+     "ring": "#fsSeason"
+    },
+    {
+     "mark": "hold"
+    },
+    {
+     "hold": 1
+    }
+   ]
+  },
+  {
+   "id": "u1",
+   "say": "Pick how you fish, and it suggests what to use here this month.",
+   "cap": "What to use",
+   "sub": "Fly, lures, bait, trolling or ice",
+   "do": [
+    {
+     "scrollTo": "#fsBait",
+     "off": 200
+    },
+    {
+     "tap": "#fsBait button",
+     "text": "^Fly$",
+     "settle": 1500
+    },
+    {
+     "ring": "#fsBait ul.fs-bait"
+    },
+    {
+     "mark": "hold"
+    },
+    {
+     "hold": 1
+    }
+   ]
+  },
+  {
+   "id": "a1",
+   "say": "On a lake, you see when it was stocked and how deep it is.",
+   "cap": "Alice Lake",
+   "sub": "Stocking and depth",
+   "do": [
+    {
+     "view": [
+      49.7785,
+      -123.1215,
+      15
+     ],
+     "settle": 5000
+    },
+    {
+     "tap": "#tabbar [data-nav=map]",
+     "settle": 2500
+    },
+    {
+     "tapMap": [
+      49.77998,
+      -123.12043
+     ],
+     "settle": 5000
+    },
+    {
+     "sheet": "full"
+    },
+    {
+     "js": "document.getElementById('panel').scrollTop = Math.max(0, document.getElementById('fsSpot').offsetTop - 70)",
+     "settle": 1200
+    },
+    {
+     "ring": "#fsDepth"
+    },
+    {
+     "scrollTo": "#fsStock",
+     "off": 260
+    },
+    {
+     "ring": "#fsStock"
+    },
+    {
+     "mark": "hold"
+    },
+    {
+     "hold": 1
+    }
+   ]
+  },
+  {
+   "id": "c1",
+   "say": "Save your catches in a private log, with that moment's weather.",
+   "cap": "Save a catch",
+   "sub": "Private, with the weather",
+   "do": [
+    {
+     "scrollTo": "#fishPane .fs-act[data-act=catch]",
+     "off": 200
+    },
+    {
+     "tap": ".fs-act[data-act=catch]",
+     "settle": 2500
+    },
+    {
+     "tapMap": [
+      49.779,
+      -123.1228
+     ],
+     "settle": 3000
+    },
+    {
+     "type": "#spfFish",
+     "value": "Rainbow trout"
+    },
+    {
+     "ring": "#spfCatch"
+    },
+    {
+     "mark": "hold"
+    },
+    {
+     "hold": 1
+    }
+   ]
+  },
+  {
+   "id": "c2",
+   "say": "Your catch stays on your map, only for you.",
+   "cap": "Your catch, on your map",
+   "sub": "Private, only on your account",
+   "do": [
+    {
+     "tap": "dialog[open] button",
+     "text": "^Save catch$",
+     "settle": 2500
+    },
+    {
+     "close": true
+    },
+    {
+     "sheet": "peek"
+    },
+    {
+     "view": [
+      49.7785,
+      -123.1222,
+      16
+     ],
+     "settle": 6000
+    },
+    {
+     "ring": [
+      49.779,
+      -123.1228
+     ],
+     "r": 34
+    },
+    {
+     "mark": "hold"
+    },
+    {
+     "hold": 1
+    }
+   ]
+  },
+  {
+   "id": "d1",
+   "say": "And depth lines on over eight thousand lakes in Ontario, Quebec and Manitoba.",
+   "cap": "Lake depth lines",
+   "sub": "Lake Rosseau, Ontario",
+   "fade": 0.4,
+   "do": [
+    {
+     "js": "(function(){const b=document.querySelector('#fsLayerList input[data-k=depth]'); if(b && !b.checked){b.checked=true; b.dispatchEvent(new Event('change',{bubbles:true}));}})()",
+     "settle": 800
+    },
+    {
+     "sheet": "peek"
+    },
+    {
+     "view": [
+      45.17,
+      -79.62,
+      12
+     ],
+     "settle": 9000
+    },
+    {
+     "glide": [
+      45.15,
+      -79.6,
+      12.6
+     ],
+     "sec": 2
+    },
+    {
+     "ring": [
+      45.152,
+      -79.603
+     ],
+     "r": 70
+    },
+    {
+     "mark": "hold"
+    },
+    {
+     "hold": 1
+    }
+   ]
+  }
+ ],
+ "end": {
+  "say": "Trail Finder is looking for testers. The links are in the post.",
+  "title": "Fishing",
+  "sub": "Testers wanted: links in the post",
+  "small": "Always check the official regulations.",
+  "sources": [
+   "Conditions as recorded on Sept 20, 2025",
+   "Weather: middle of three models (Open-Meteo)",
+   "River flow: Water Survey of Canada",
+   "Rules: provincial fishing regulations"
+  ]
+ },
+ "hooks": "fishing-fb.hooks.mjs"
+}

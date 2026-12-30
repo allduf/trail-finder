@@ -512,7 +512,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane ol.ss-list .ss-mv .tf-grip { width: 32px; height: 30px; margin-right: -4px; }
 #skiPane .ss-add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin: 8px 0 0; font: inherit; font-weight: 700; font-size: .92rem; border-radius: 12px; border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); background: none; color: var(--accent); cursor: pointer; }
 #skiPane .ss-add span { font-size: 1.1rem; line-height: 1; }
-#skiPane ol.ss-list .ss-mv button.ss-del:hover { color: #e03131; border-color: #e03131; }
+#skiPane ol.ss-list .ss-mv button.ss-del:hover { color: var(--err, #c0392b); border-color: currentColor; }
 #skiPane ol.ss-list .ss-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #skiPane ol.ss-list .ss-t b { font-weight: 600; }
 #skiPane ol.ss-list .ss-t small { color: color-mix(in srgb, var(--fg) 82%, transparent); font-size: .82rem; }
@@ -2511,14 +2511,27 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const wxKeptHtml = (w) => (wxKept(w) ? window.tfWx.savedHtml(w, "sk-note") : "");   // over the numbers it is for
   // saved: the last forecast kept on this phone when a new one can't be read (wxcheck.js), for cards that show wxNote.
   // Never for route planning, trip plans or the avalanche weather signs.
-  function weather(lat, lon, ele, saved) {
+  // soon: called once with the forecast as it is when Environment Canada's snow level takes over 0.3 s, split by the freezing
+  // level until then, as it is when that level never comes (alex's recording 2026-12-29: the Avalanche card said "Loading the
+  // avalanche weather…" the whole time; the forecast was in after 0.3 s and waited up to 5 s, twice, for the snow level).
+  function weather(lat, lon, ele, saved, soon) {
+    const p = weatherRead(lat, lon, ele, saved);
+    if (soon && p.first) {
+      let done = false;
+      p.then(() => { done = true; }, () => { done = true; });
+      p.first.then((w) => new Promise((ok) => setTimeout(ok, 300)).then(() => { if (!done && w) soon(splitAtHeight(structuredClone(w), ele)); })).catch(() => {});
+    }
+    return p;
+  }
+  function weatherRead(lat, lon, ele, saved) {
     const key = `${lat.toFixed(2)},${lon.toFixed(2)},${Math.round(ele / 50) * 50}${saved ? ",s" : ""}`, c = wxCache.get(key);
     if (c && Date.now() - c.at < 30 * 60000) return c.p;
     // Checked across three weather models (wxcheck.js): the middle value of Environment Canada, ECMWF and NOAA.
-    const p = (window.tfWx ? window.tfWx.getChecked : (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status === 429 ? "too many requests today, try later" : `HTTP ${r.status}`); return r.json(); }))(`${WX}?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}${ele != null ? `&elevation=${Math.round(ele)}` : ""}&timezone=auto&past_days=7&forecast_days=8`
+    const read = (window.tfWx ? window.tfWx.getChecked : (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status === 429 ? "too many requests today, try later" : `HTTP ${r.status}`); return r.json(); }))(`${WX}?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}${ele != null ? `&elevation=${Math.round(ele)}` : ""}&timezone=auto&past_days=7&forecast_days=8`
       + "&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant"
-      + "&hourly=freezing_level_height,temperature_2m,precipitation,snowfall,wind_speed_10m,wind_direction_10m&current=temperature_2m,weather_code", 15000, saved ? { saved: true } : undefined)
-      .then((w) => {
+      + "&hourly=freezing_level_height,temperature_2m,precipitation,snowfall,wind_speed_10m,wind_direction_10m&current=temperature_2m,weather_code", 15000, saved ? { saved: true } : undefined);
+    const first = read.then((w) => (wxKept(w) ? null : w), () => null);
+    const p = read.then((w) => {
         if (w && w.check && w.check.saved) wxCache.delete(key);
         else if (w && !w.readAt) w.readAt = Date.now();
         // Environment Canada's snow level for the wet hours (the rest don't matter), up to 5 s; without it the split
@@ -2530,6 +2543,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         const sl = eccSnowLevels(lat, lon, wet.map((x) => x[1])).then((v) => { const a = h.time.map(() => null); wet.forEach(([i], k) => { a[i] = v[k]; }); return a; });
         return Promise.race([sl, new Promise((ok) => setTimeout(() => ok(null), 5000))]).catch(() => null).then((a) => splitAtHeight(w, ele, a));
       });
+    p.first = first;
     p.catch(() => wxCache.delete(key));
     wxCache.set(key, { at: Date.now(), p });
     return p;
@@ -5252,7 +5266,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if (!live()) return;
     const visP = window.tfClouds && window.tfClouds.days ? window.tfClouds.days(lat, lon, g.e, g.low) : null;   // asked with the weather, never holding it up
     if (visP) visP.catch(() => {});
-    const wxIn = () => weather(lat, lon, g.e, true).then((w) => {
+    const wxIn = () => weather(lat, lon, g.e, true, (w) => fill("skSpotSnow", spotSnowHtml(w, g))).then((w) => {
       fill("skSpotSnow", spotSnowHtml(w, g));
       spotVis(visP, live, g.e);
       wxLate(w, () => { if (live()) wxIn(); });
@@ -6131,8 +6145,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const put = (html) => { if (cardWx.key !== key) return; cardWx.html = html; const el = $("avWx"); if (el) el.innerHTML = opened(html); };
     // Folded under its title (alex 2026-11-11: keep the panel simple at first); the orange number says how many warning
     // signs are inside. The danger ratings above stay in view.
-    weather(lat, lon, ele).then((w) => { const a = avyWeather(w, ele), n = a && a.signs ? a.signs.length : 0;
-      put(`<details class="av-wxd"><summary>Avalanche weather at ${fmtM(ele)}${n ? `<span class="av-wxn">${n}</span>` : ""}</summary>${signsHtml(a, ele)}${wxNote(w)}</details>`); }, () => put(""));
+    const show = (w) => { const a = avyWeather(w, ele), n = a && a.signs ? a.signs.length : 0;
+      put(`<details class="av-wxd"><summary>Avalanche weather at ${fmtM(ele)}${n ? `<span class="av-wxn">${n}</span>` : ""}</summary>${signsHtml(a, ele)}${wxNote(w)}</details>`); };
+    weather(lat, lon, ele, false, show).then(show, () => put(""));
     return cardWx.html;
   }
   $("avCard").addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("av-wxd")) wxOpen = e.target.open; }, true);

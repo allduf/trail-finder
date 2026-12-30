@@ -340,6 +340,10 @@
   else {
     addEventListener("load", hide, { once: true });
     window.addEventListener("tf:mapdrawn", () => requestAnimationFrame(hide), { once: true });
+    // Winter's squares are drawn by the page (no "load" of their own): the launch screen stayed 1.2 s over a map that was
+    // there (alex's recording 2026-12-29, 22:38). Two frames on, so they're on the screen.
+    const pic = () => requestAnimationFrame(() => requestAnimationFrame(hide));
+    if (window.tfFlatPic) pic(); else window.addEventListener("tf:flatpic", pic, { once: true });   // (drawn before this script ran)
     const tile = (e) => { const t = e.target; if (t && t.classList && t.classList.contains("leaflet-tile")) { document.removeEventListener("load", tile, true); requestAnimationFrame(hide); } };
     document.addEventListener("load", tile, true);
     const ready = () => setTimeout(hide, 1200);
