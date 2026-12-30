@@ -341,8 +341,8 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (!was && now && box.open) openBox();
     // Signed in here and now, not a sign-in this page opened with (which can also come late, on a weak signal).
     const here = now && !opened && !api.over;   // over: signed in on a page over the map (page-over.js)
-    opened = false;
-    if (now) { api.sync(); if (here) justSignedIn(); lsSet(HAD, "1"); lsSet(DEVICE, "1"); if (user.email) lsSet(LAST_EMAIL, user.email); }
+    opened = api.over = false;
+    if (now) { api.left = false; api.sync(); if (here) justSignedIn(); lsSet(HAD, "1"); lsSet(DEVICE, "1"); if (user.email) lsSet(LAST_EMAIL, user.email); }
     window.dispatchEvent(new CustomEvent("tf:account", { detail: user }));
   }
 
