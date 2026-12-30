@@ -323,9 +323,9 @@ async function laptop(site, sport, label, round) {
 }
 
 // Each sport on its own: one that can't be measured is listed and the others still run.
-async function laptopAll(site, label, round) {
+async function laptopAll(site, label, round, sports = LAPTOP_SPORTS) {
   const out = {};
-  for (const [sport, name] of LAPTOP_SPORTS) {
+  for (const [sport, name] of sports) {
     try { out[sport] = await laptop(site, sport, label, round); }
     catch (e) { errors.push(`${label.replace(/-/g, " ")}, laptop ${name}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
   }
@@ -531,27 +531,42 @@ const got = copies.map(() => ({ open: [], frOpen: [], enOpen: [], frExtra: [], f
 const errors = [], slowest = [];
 // The steps this run does: ONLY's, or this machine's part of them (scripts/ci/parts.mjs), or all.
 const runs = (what) => (!process.env.ONLY || process.env.ONLY.split(",").includes(what)) && (what === "laptop" ? LAPTOP_SPORTS.length > 0 : inPart("speed", what));
-if (partText) console.log(`Speed check${partText}: ${["opening", "french", "turning", "memory", "switches", "photos", "laptop", "native"].filter((w) => runs(w)).map((w) => (w === "laptop" ? `laptop (${LAPTOP_SPORTS.map(([, n]) => n).join(", ")})` : w)).join(", ")}`);
+const STEPS = ["opening", "french", "turning", "memory", "switches", "photos", "laptop", "native"].filter(runs);
+if (partText) console.log(`Speed check${partText}: ${STEPS.map((w) => (w === "laptop" ? `laptop (${LAPTOP_SPORTS.map(([, n]) => n).join(", ")})` : w)).join(", ")}`);
+// One step in one copy (0 is main when there is a BASE), its numbers kept in got.
+async function measure(i, what, round, sports) {
+  const [label, dir] = copies[i], site = sites[i], g = got[i], name = label.replace(/\s+/g, "-");
+  try {
+    const r = await { opening: () => opening(site), french: () => frenchOpen(site), turning: () => turning(site, name, round), memory: () => memory(site),
+      switches: () => switches(site), photos: () => photos(site), laptop: () => laptopAll(site, name, round, sports), native: () => native(site, dir) }[what]();
+    if (what === "opening") g.open.push(r);
+    else if (what === "french") { g.enOpen.push(r.en); g.frOpen.push(r.fr); g.frExtra.push(r.extra); g.frLimit.push(r.limit); }
+    else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); g.work.push(r.work); }
+    else if (what === "memory") { g.heap.push(r.heap); g.gpu.push(r.gpu); g.textures.push(r.textures); g.layers.push(r.layers); }
+    else if (what === "photos") g.photos.push(r);
+    else if (what === "native") { g.nkb.push(r.kb); g.nscript.push(r.script); }
+    else if (what === "laptop") { for (const [sp, x] of Object.entries(r)) for (const k of ["p95", "worst", "stops", "stalls", "compiles"]) (g[`${sp}:${k}`] = g[`${sp}:${k}`] || []).push(x[k]); }
+    else { g.mtb.push(r.mtb); g.toggle.push(r.layers); g.ski.push(r.ski); if (r.layer) slowest[i] = r.layer; if (r.roads != null) g.roads.push(r.roads); if (r.areas != null) g.areas.push(r.areas); }
+    console.log(`  round ${round + 1}, ${label}, ${what}: ${JSON.stringify(r)}`);
+  } catch (e) { errors.push(`${label}, ${what}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); console.log(`  round ${round + 1}, ${label}, ${what}: failed: ${e.message}`); }
+}
 for (let round = 0; round < ROUNDS; round++) {
   // main and this change take turns, starting with the other one each round, so a slower moment hits both alike.
   const order = copies.map((_, i) => i);
   if (round % 2) order.reverse();
-  for (const i of order) {
-    const [label, dir] = copies[i], site = sites[i], g = got[i];
-    for (const [what, fn] of [["opening", () => opening(site)], ["french", () => frenchOpen(site)], ["turning", () => turning(site, label.replace(/\s+/g, "-"), round)], ["memory", () => memory(site)], ["switches", () => switches(site)], ["photos", () => photos(site)], ["laptop", () => laptopAll(site, label.replace(/\s+/g, "-"), round)], ["native", () => native(site, dir)]].filter(([w]) => runs(w))) {
-      try {
-        const r = await fn();
-        if (what === "opening") g.open.push(r);
-        else if (what === "french") { g.enOpen.push(r.en); g.frOpen.push(r.fr); g.frExtra.push(r.extra); g.frLimit.push(r.limit); }
-        else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); g.work.push(r.work); }
-        else if (what === "memory") { g.heap.push(r.heap); g.gpu.push(r.gpu); g.textures.push(r.textures); g.layers.push(r.layers); }
-        else if (what === "photos") g.photos.push(r);
-        else if (what === "native") { g.nkb.push(r.kb); g.nscript.push(r.script); }
-        else if (what === "laptop") { for (const [sp, x] of Object.entries(r)) for (const k of ["p95", "worst", "stops", "stalls", "compiles"]) (g[`${sp}:${k}`] = g[`${sp}:${k}`] || []).push(x[k]); }
-        else { g.mtb.push(r.mtb); g.toggle.push(r.layers); g.ski.push(r.ski); if (r.layer) slowest[i] = r.layer; if (r.roads != null) g.roads.push(r.roads); if (r.areas != null) g.areas.push(r.areas); }
-        console.log(`  round ${round + 1}, ${label}, ${what}: ${JSON.stringify(r)}`);
-      } catch (e) { errors.push(`${label}, ${what}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); console.log(`  round ${round + 1}, ${label}, ${what}: failed: ${e.message}`); }
-    }
+  for (const i of order) for (const what of STEPS) await measure(i, what, round);
+}
+// A step that main itself couldn't do says the test computer was slow, not the change (PR 1565, 2026-12-30: turning ran out
+// of its 60 s in both). Both copies do it once more, on the same machine. A step only this change can't do isn't tried again.
+const FIRST = { opening: "open", french: "frExtra", turning: "worst", memory: "heap", switches: "mtb", photos: "photos", native: "nkb" };
+if (BASE) for (const what of STEPS) {
+  const sports = what === "laptop" ? LAPTOP_SPORTS.filter(([sp]) => !got[0][`${sp}:stalls`]) : null;
+  if (sports ? !sports.length : got[0][FIRST[what]].length) continue;
+  console.log(`  main couldn't be measured (${what}${sports ? ": " + sports.map(([, n]) => n).join(", ") : ""}): both once more`);
+  for (let k = errors.length - 1; k >= 0; k--) if (sports ? sports.some(([, n]) => errors[k].includes(`, laptop ${n}:`)) : errors[k].includes(`, ${what}: `)) errors.splice(k, 1);
+  for (const i of copies.keys()) {
+    const todo = sports ? sports.filter(([sp]) => !got[i][`${sp}:stalls`]) : null;
+    if (sports ? todo.length : !got[i][FIRST[what]].length) await measure(i, what, ROUNDS, todo || undefined);
   }
 }
 await browser.close();

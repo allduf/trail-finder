@@ -80,7 +80,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const yml = read(".github/workflows/phone-test.yml"), phone = read("scripts/phone-test.mjs"), speed = read("scripts/speed-check.mjs"), cond = read("scripts/conditions-test.mjs");
   const sport = (p) => /^(mtb|ski|hunt|fish|moto|hike)$/.test(p), piece = (p) => sport(p) || phone.includes(`mine("${p}")`);
   const scripts = { phone: piece, computer: piece, conditions: (p) => cond.includes(`\n  async ${p}() {`),
-    speed: (p) => (p.startsWith("laptop ") ? speed.includes(`["${p.slice(7)}", "`) : speed.includes(`["${p}", () => `)) };
+    speed: (p) => (p.startsWith("laptop ") ? speed.includes(`["${p.slice(7)}", "`) : speed.includes(`${p}: () => `)) };
   const bad = partsProblems(yml, scripts);
   // The check itself: a part taken out of the workflow, a gate that forgets a job, and a wrong name are all seen.
   const seen = [yml.replace("part: [1, 2, 3, 4]", "part: [1, 2, 3]"), yml.replace("needs: [phone-part]", "needs: []"), yml.replace('test "${{ needs.computer-speed.result }}" = success', "true"), yml.replace("matrix.part }}/3", "matrix.part }}/2"), yml.replace("conditions, impatient]", "conditions]")]
