@@ -362,6 +362,10 @@ jobs:
         run: node scripts/offline-files-test.mjs
       - name: A friend's shared trip stays text, in every sport (scripts/shared-trip-test.mjs)
         run: node scripts/shared-trip-test.mjs
+      - name: Only your own sign-in links count (scripts/sign-in-link-test.mjs)
+        run: node scripts/sign-in-link-test.mjs
+      - name: What people send stays plain text (scripts/hidden-code-test.mjs)
+        run: node scripts/hidden-code-test.mjs
       - name: Tough conditions at iPhone size
         run: node scripts/conditions-test.mjs
         env:
