@@ -11,8 +11,8 @@ Each file is copied byte for byte from the official npm release named here (chec
 | images/marker-icon.png | leaflet@1.9.4 | dist/images/marker-icon.png | `574c3a5cca85f4114085b6841596d62f00d7c892c7b03f28cbfa301deb1dc437` |
 | images/marker-icon-2x.png | leaflet@1.9.4 | dist/images/marker-icon-2x.png | `00179c4c1ee830d3a108412ae0d294f55776cfeb085c60129a39aa6fc4ae2528` |
 | images/marker-shadow.png | leaflet@1.9.4 | dist/images/marker-shadow.png | `264f5c640339f042dd729062cfc04c17f8ea0f29882b538e3848ed8f10edb4da` |
-| maplibre-gl-5.24.0.js | maplibre-gl@5.24.0 | dist/maplibre-gl.js | `45a9b07a9189ce56054c620a947ccf41e291e58c95e9b61533b740aaa65ee5cb` |
-| maplibre-gl-5.24.0.css | maplibre-gl@5.24.0 | dist/maplibre-gl.css | `ab1e70d59ec40465bae7e7030da2f3ccf28133fd502e62bd598eefbadfd7a732` |
+| maplibre-gl-5.24.1.js | maplibre-gl@5.24.1 | dist/maplibre-gl.js | `a9c9e2aa36d4d5b63b131f27c1272f1a28883eeecc0eddd1e0dbfae4033bc7c9` |
+| maplibre-gl-5.24.1.css | maplibre-gl@5.24.1 | dist/maplibre-gl.css | `ab1e70d59ec40465bae7e7030da2f3ccf28133fd502e62bd598eefbadfd7a732` |
 | maplibre-gl-leaflet-0.1.3.js | @maplibre/maplibre-gl-leaflet@0.1.3 | leaflet-maplibre-gl.js | `1c33367962e7755c1a16d1f85658fdc96b5baa36f81adfca9493174cd1b526ce` |
 | supabase-js-2.99.3.js | @supabase/supabase-js@2.99.3 | dist/umd/supabase.js | `588fb53d9380e3cb8688065c48144fa839205c328b416cc68c11331ba01955ee` |
 | exifr-lite-7.1.3.js | exifr@7.1.3 | dist/lite.umd.js | `530dbaef11cd9d4d65f108abc159b113580eb3dbd7bc69cd1364e25dd40413f9` |
