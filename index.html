@@ -2403,7 +2403,9 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
     if (!glLoading) {
       if (!window.maplibregl) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = GL + ".css"; document.head.append(l); }
       const lib = window.tfLoadMaplibre();
-      glLoading = Promise.all([lib, L.maplibreGL || loadScript("vendor/maplibre-gl-leaflet-0.1.3.js")])
+      glLoading = Promise.all([lib, L.maplibreGL || loadScript("vendor/maplibre-gl-leaflet-0.1.3.js").then(() => {
+        if (!window.maplibregl) L.maplibreGL = undefined;   // the library didn't come: a bridge that ran without it can't draw, so the next try loads it again
+      })])
         .catch((e) => { glLoading = null; throw e; });
     }
     return glLoading;

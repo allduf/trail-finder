@@ -112,7 +112,9 @@
   };
   window.tfNative = {
     addLayer(key, get, onDetails) {
+      const late = !feats.has(String(key));
       if (typeof get === "function") feats.set(String(key), get);
+      if (late) setTimeout(() => window.tfNative.send(key), 0);   // the app's opening map can go out before a later file is here
       if (typeof onDetails === "function") details.set(String(key), onDetails);
     },
     send(key) {
@@ -1060,8 +1062,13 @@
   // "I don't want that to happen again"), not even when the native screen can't open: the flat map stays, with a note.
   // The phone test fails if any way into 3D builds the web 3D map here (scripts/phone-test.mjs, "App builds").
   const native3d = () => openNative(true).then((ok) => { if (ok === false && window.tfToast) window.tfToast("3D didn't open. Try again in a moment."); return ok; });
+  // Opening the app in Skiing: seen from above, with 3D one tap away, whichever comes first, the phone's map or Skiing's
+  // own 3D (that one isn't taken up until another sport is picked, or a first visit's welcome closes).
+  let atStart = document.body.classList.contains("sport-ski");
+  document.addEventListener("tf:welcomed", () => { atStart = false; }, { once: true });
   window.tfNative3d = {
     claim(auto, retry) {
+      if (auto && atStart && oneMap()) return true;
       // The one map: 3D tips it (also Skiing's own 3D at start, as the 3D it remembers), once it's open.
       if (open && flatOpening) { if (!auto) tapOpening(); else autoTip(); return true; }
       if (open && under && canFlat()) { if (!tipped) tip(true); return true; }
@@ -1306,7 +1313,7 @@
   let sportWas = document.body.className.match(/\bsport-\w+/g) || [];
   new MutationObserver(() => {
     const now = document.body.className.match(/\bsport-\w+/g) || [];
-    if (now.join() !== sportWas.join()) { sportWas = now; syncNow(); }
+    if (now.join() !== sportWas.join()) { sportWas = now; if (!document.body.classList.contains("sport-ski")) atStart = false; syncNow(); }
   }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   // Back in the app: at once. Going away: after the usual pause, so a quick look at Control Center leaves it as it was.
   document.addEventListener("visibilitychange", () => (document.hidden ? syncSoon() : syncNow()));
@@ -1319,14 +1326,17 @@
   // quicker than 2sec make it quicker"); the moment lets the page's sport and style settle first.
   // At once when Skiing's Winter is already set (alex's recording 2026-12-30: a blurry photo for half a second before the
   // phone's sharp map): nothing is left to settle, and the page's later scripts send their layers as they load.
+  // A map left from before a reload (the end of this file) has to be gone first: its "closed" would end the new one.
+  let cleared = false;
+  const skiNow = () => document.body.classList.contains("sport-ski");
   const syncStart = () => {
     clearTimeout(syncT);
-    if (!open && oneMap() && document.body.classList.contains("sport-ski")) { oneMapSync(); return; }
+    if (cleared && !open && skiNow() && oneMap()) { oneMapSync(); return; }
     syncT = setTimeout(oneMapSync, 150);
   };
   keysWait.push(syncStart);
   if (nativeKeys) syncStart();
-  window.addEventListener("tf:basemap", () => { if (!startAt.asked && ready()) syncStart(); }, { once: true });   // Skiing's Winter, set a moment after this script
+  window.addEventListener("tf:basemap", () => { if (!startAt.asked && skiNow() && ready()) syncStart(); }, { once: true });   // Skiing's Winter, set a moment after this script
 
   // "Full map" (alex 2026-12-29: Skiing opens with a full map in 2 seconds, proven with times from alex's own phone): from the
   // start of the page to a photo at every one of 35 points of the screen, on the map people see (the phone's own once it
@@ -1373,5 +1383,6 @@
   // under or over the new page, which doesn't know about it: it's closed now (the "closed" above moves the flat map to
   // where it was). Otherwise the next 3D went to that old map without opening it under the page, the page stayed over
   // it, and the 3D button and the tilt seemed to do nothing (alex 2026-11-22, after switching to French).
-  if (TrailMap.close) TrailMap.close().catch(() => {});
+  const gone = () => setTimeout(() => { cleared = true; if (!startAt.asked && skiNow() && ready()) syncStart(); }, 0);   // after its "closed", whichever comes first
+  if (TrailMap.close) TrailMap.close().then(gone, gone); else gone();
 })();

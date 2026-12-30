@@ -251,6 +251,16 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       if (at.late) throw new Error("it was asked for only after winter.js had run");
       await wait(1000);
       if (drawing.length) throw new Error("MTB's map drawing library was loaded for an opening in Skiing");
+      // Asked for that early, it goes before the page's later files are here: what they send comes after it, none left out
+      // ("tfTest" stands for such a file).
+      const got = await s.page.evaluate(() => new Promise((ok) => {
+        const T = window.Capacitor.Plugins.TrailMap, layer = T.layer; let got = null;
+        T.layer = (o) => { if (o.key === "tfTest") got = o.data; return layer(o); };
+        window.tfNative.addLayer("tfTest", () => "words");
+        setTimeout(() => ok({ got, open: window.tfNative.isOpen() }), 300);
+      }));
+      if (got.open && got.got !== "words") throw new Error("a file that came after the phone's map was asked for never got its layer to it");
+      if (!got.open) throw new Error("the phone's map wasn't open: a later file's layer wasn't checked");
     }, 0);
   } finally { await s.ctx.close(); }
   // MTB: the four files that draw its map came one after the other, each waiting for the page's other work.
@@ -268,6 +278,20 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       if (!held) throw new Error("the drawing library wasn't asked for: nothing was held back in this check");
       if (n < 3) throw new Error(`while the drawing library was coming, only ${n} of the 3 other files were asked for (${[...seen].join(", ")})`);
       await m.page.waitForFunction(() => document.querySelector(".leaflet-gl-layer canvas, .maplibregl-canvas"), null, { timeout: 20_000 }).catch(() => { throw new Error("the map was never drawn"); });
+    }, 0);
+    // The library not coming the first time (a weak signal): the next try draws the map all the same.
+    await step(m, "mtb", "Opening: the map comes on the next try when its drawing library didn't load", async () => {
+      let fail = true;
+      await m.page.route(/vendor\/maplibre-gl-[\d.]+\.js/, (r) => (fail ? r.abort() : r.fallback()));
+      await m.page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      const first = await m.page.evaluate(() => window.tfLoadVectorLib().then(() => true, () => false));
+      if (first) throw new Error("the library loaded: nothing was tried again in this check");
+      await wait(500);
+      // (Adventure moto's roads look only at this: a bridge left without its library threw there)
+      if (await m.page.evaluate(() => !!window.L.maplibreGL && !window.maplibregl)) throw new Error("the drawing library didn't come, but the page still says it can draw with it");
+      fail = false;
+      const why = await m.page.evaluate(() => window.tfLoadVectorLib().then(() => { window.L.maplibreGL({ style: { version: 8, sources: {}, layers: [] } }).addTo(window.tfLeaflet); return ""; }).catch((e) => String(e && e.message || e)));
+      if (why) throw new Error(`the map can't be drawn on the second try: ${why}`);
     }, 0);
   } finally { await m.ctx.close(); }
 }
