@@ -30,6 +30,9 @@ export async function listsProblems(root) {
   if (!put.length) bad.push("the new list isn't kept for the next opening");
   [t] = await ask(fresh, { cache: "no-cache" });
   if (t !== "new") bad.push("saving an area used the kept list, not today's");
+  [t] = await ask(async () => new Response("busy", { status: 503 }), { cache: "no-cache" });
+  if (t !== "kept") bad.push(`today's list can't come and the kept one isn't used ("${t}")`);
+  if (!/sharp\|wide[^\n]*no-cache/.test(await readFile(join(root, "offline.js"), "utf8"))) bad.push("offline.js: an area is saved with the kept lists of photos, not today's");
   rec = { b: 1, at: Date.now() - 8 * 864e5 };
   [t] = await ask(fresh);
   if (t !== "new") bad.push("a list over a week old was used though the network answered");
@@ -38,6 +41,14 @@ export async function listsProblems(root) {
   rec = undefined;
   [t] = await ask(fresh);
   if (t !== "new") bad.push(`with nothing kept yet the list came as "${t}"`);
+  // A file saved with an area, the phone's storage slow: the saved copy still comes before a server's error.
+  const j = src.indexOf("async function savedFirst"), sf = src.slice(j, src.indexOf("\n}\n", j) + 2);
+  const first = new Function("offMatch", "orOlder", "fetch", sf + "; return savedFirst;");
+  const late = (v) => async () => { await wait(400); return v; }, say = async (r) => (await r).text();
+  t = await say(first(late(new Response("saved")), (u, p) => p, async () => new Response("busy", { status: 503 }))({ url: U }));
+  if (t !== "saved") bad.push(`a saved photo gave way to a server's error ("${t}")`);
+  t = await say(first(late(undefined), (u, p) => p, async () => new Response("new"))({ url: U }));
+  if (t !== "new") bad.push(`a photo not saved came as "${t}"`);
   return bad;
 }
 
@@ -105,6 +116,8 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
     await a.ctx.addInitScript(terms);
     await a.ctx.addInitScript(`(() => {
       const col = ${COLOUR}, w = (window.__w = { own: 0, ownAt: 0, rows: [] });
+      // The app says what it can draw a moment after the page starts, as on a phone.
+      const P = window.Capacitor.Plugins.TrailMap, F = P.features; P.features = () => new Promise((ok) => setTimeout(() => ok(F()), 700));
       window.__tm.answer = new Promise((r) => { window.__tm.release = () => r({ under: true, drawn: true }); });
       const fix = (k, f) => Object.defineProperty(window, k, { configurable: true, get: () => f, set() {} });
       fix("tfWinterSoon", () => col("#0000ff"));
@@ -138,6 +151,18 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       const again = await a.page.evaluate(() => window.__w.rows);
       if (!again.some((x) => x[1] === "Page loaded again" && x[2] > 0)) throw new Error(`a page that loaded again by itself isn't in the log: ${JSON.stringify(again)}`);
       if (!again.some((x) => /^Full map: /.test(x[1]))) throw new Error(`no full map time after loading again: ${JSON.stringify(again)}`);
+    }, 0);
+    // Another sport picked by hand just after opening isn't an opening.
+    await step(a, "ski", "iPhone app: a sport picked by hand isn't timed as an opening", async () => {
+      await a.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("mtb")); } catch {} });
+      await a.page.reload({ waitUntil: "domcontentloaded" });
+      await a.page.waitForFunction(() => window.tfLeaflet && window.tfUse, null, { timeout: 30_000 });
+      await wait(1500);
+      await a.page.evaluate(() => { document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); document.getElementById("sportMapBtn").click(); document.querySelector("#sportMenu [data-sport=ski]").click(); });
+      await wait(4000);
+      const r = await a.page.evaluate(() => ({ ski: document.body.classList.contains("sport-ski"), rows: window.__w.rows.filter((x) => /full map/i.test(x[1])) }));
+      if (!r.ski) throw new Error("Skiing didn't open");
+      if (r.rows.length) throw new Error(`timed as an opening: ${JSON.stringify(r.rows)}`);
     }, 0);
     // Squares with no picture don't count as a full map: that day the first photo came long before the last hole was gone.
     const h = await phone();

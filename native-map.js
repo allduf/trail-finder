@@ -1225,12 +1225,14 @@
     openNative(true, true);
   }
   // The flat map's own close photos wait while the phone's map opens over it (index.html photoGrid "hold"): until that one
-  // has shown and had 2 s to sharpen, or 4 s in all. null: the phone's map isn't coming, nothing to wait for.
+  // has shown and had 2 s to sharpen, or 2.5 s in all. The app hasn't said what it can draw yet: it may still come.
+  // null: the phone's map isn't coming, or there's no signal (photos saved on the phone cost no network): no wait.
   window.tfNative.flatWait = () => {
-    if (under || !oneMap() || !(flatOpening || (!open && performance.now() < 6000))) return null;
-    const end = Date.now() + 4000;
+    const soon = () => (ready() ? oneMap() : isAdmin() && oneMapStyle());
+    if (under || !navigator.onLine || !soon() || !(flatOpening || (!open && performance.now() < 6000))) return null;
+    const end = Date.now() + 2500;
     return new Promise((ok) => {
-      const look = () => { if (under) setTimeout(ok, 2000); else if (Date.now() > end || !oneMap()) ok(); else setTimeout(look, 100); };
+      const look = () => { if (under) setTimeout(ok, 2000); else if (Date.now() > end || !soon()) ok(); else setTimeout(look, 100); };
       look();
     });
   };
@@ -1329,7 +1331,12 @@
     sessionStorage.setItem("tf:loadAt", String(now));
     if (last && now - last < 120000 && isAdmin()) setTimeout(() => { if (window.tfUse) window.tfUse("view", "Page loaded again", now - last); }, 3000);
   } catch {}
+  // Only an opening: another sport or map style picked by hand meanwhile isn't one.
+  let touched = false, picked = false;
+  window.addEventListener("pointerdown", () => { touched = true; }, { capture: true, passive: true, once: true });
+  ["tf:sport", "tf:basemap"].forEach((n) => window.addEventListener(n, () => { if (touched) picked = true; }));
   const fullLook = () => {
+    if (picked) return;
     if (document.hidden || !oneMapStyle() || mapEl.classList.contains("is3d")) { if (performance.now() < 20000) setTimeout(fullLook, 300); return; }
     if (under) { requestAnimationFrame(() => requestAnimationFrame(() => fullMap("the phone's map"))); return; }   // two frames on: shown, not only answered
     if (photoAt()) { fullMap("the page's map"); return; }

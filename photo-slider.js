@@ -162,7 +162,7 @@
     const q = new URLSearchParams({ f: "json", where: "1=1", outFields: "SRC_DATE2,SRC_DATE,NICE_DESC,SRC_RES", returnGeometry: "false",
       geometryType: "esriGeometryPoint", spatialRel: "esriSpatialRelIntersects", inSR: "4326", geometry: `${ll.lng},${ll.lat}` });
     try {
-      const j = await (await fetch(`${r.meta}/${layer}/query?${q}`, AbortSignal.timeout ? { signal: AbortSignal.timeout(8000) } : {})).json();
+      const j = await (await fetch(`${r.meta}/${layer}/query?${q}`)).json();
       const a = j.features?.[0]?.attributes;
       if (!a) return null;
       const d = a.SRC_DATE2 ? new Date(a.SRC_DATE2) : null;
@@ -234,16 +234,23 @@
     if (found.lost) lookedAt = null;
     note();
     show();
-    const dates = await Promise.all(found.map((f) => f.d));
-    if (id !== look) return;
-    const nowNew = +$("psNew").value, nowOld = +$("psOld").value;   // the rider may have picked others meanwhile
-    fill(list, dates);
-    const byNum = (num) => shown.find((s) => s.num === num);
-    n = (nowNew === n.num && keep(prevNew, null)) || byNum(nowNew) || shown[0];
-    o = (nowOld === o.num && keep(prevOld, null)) || byNum(nowOld) || shown[shown.length - 1];
-    $("psNew").value = n.num; $("psOld").value = o.num;
-    note();
-    show();
+    // The dates in after 8 s, and the late ones once every one is in.
+    const dates = [], all = Promise.all(found.map((f, k) => f.d.then((d) => { dates[k] = d; })));
+    const dated = () => {
+      if (id !== look) return;
+      const nowNew = +$("psNew").value, nowOld = +$("psOld").value;   // the rider may have picked others meanwhile
+      fill(list, dates);
+      const byNum = (num) => shown.find((s) => s.num === num);
+      n = (nowNew === n.num && keep(prevNew, null)) || byNum(nowNew) || shown[0];
+      o = (nowOld === o.num && keep(prevOld, null)) || byNum(nowOld) || shown[shown.length - 1];
+      $("psNew").value = n.num; $("psOld").value = o.num;
+      note();
+      show();
+    };
+    let late = true;
+    await Promise.race([all.then(() => { late = false; }), new Promise((ok) => setTimeout(ok, 8000))]);
+    dated();
+    if (late) all.then(dated);
   }
   let showing = 0;
   async function show() {

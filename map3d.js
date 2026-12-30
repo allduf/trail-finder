@@ -2373,8 +2373,8 @@
     return `https://trailfinder-w${two ? 2 : 1}-${k}.pages.dev/${m[1]}/` + u.slice(m[0].length);
   };
   const WINTER_BOUNDS = [-141, 24, 146.5, 70];
-  let winterBlocks = null;
-  const loadWinterBlocks = () => winterBlocks || (winterBlocks = Promise.all(WINTERS.map((w, i) => fetch(tfWinterShard(new URL(w + "blocks.json", location.href).href, 0, 0, 0)).then((r) => r.json())
+  let winterBlocks = null, listAsk = {};   // listAsk: how the lists of photos are asked for (freshLists)
+  const loadWinterBlocks = () => winterBlocks || (winterBlocks = Promise.all(WINTERS.map((w, i) => fetch(tfWinterShard(new URL(w + "blocks.json", location.href).href, 0, 0, 0), listAsk).then((r) => r.json())
     .catch(() => [])))   // a missing site only hides its squares
     .then((lists) => {
       // Each square and the site it's on, and every zoom 6-10 tile with any of them inside (how many on each site),
@@ -2416,7 +2416,7 @@
   const WIDE_JP = [[110,50],[110,51],[110,52],[111,50],[111,51],[112,49],[112,50],[112,51],[113,46],[113,47],[113,48],[113,49],[113,50],[113,51],[114,45],[114,46],[114,47],[114,48],[114,49],[114,50],[115,46],[115,47]];
   const wideSite = (z, x, y) => (z > 0 && (x + 0.5) / 2 ** z > 280 / 360 ? "https://photos.trailfinderapp.ca/trail-finder-wide/" : `https://trailfinder-wide-${z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3}.pages.dev/trail-finder-wide/`);
   let wideList = null;
-  const loadWide = () => wideList || (wideList = fetch(wideSite(0, 0, 0) + "wide.json").then((r) => r.json())
+  const loadWide = () => wideList || (wideList = fetch(wideSite(0, 0, 0) + "wide.json", listAsk).then((r) => r.json())
     .catch(() => { setTimeout(() => { wideList = null; }, 60000); return []; }).then((a) => {   // no list: asked again a minute later, Japan's own is here
     const s = new Set();
     for (const [x, y] of WIDE_JP.concat(Array.isArray(a) ? a : [])) for (let z = 3; z <= 7; z++) s.add(`${z}/${x >> (7 - z)}/${y >> (7 - z)}`);
@@ -2490,7 +2490,7 @@
     });
   }
   let sharpBlocks = null, r2Blocks = null;
-  const sharpList = (u) => fetch(u).then((r) => r.ok ? r.json() : []).then((a) => a.map(([x, y]) => x + "/" + y)).catch(() => []);
+  const sharpList = (u) => fetch(u, listAsk).then((r) => r.ok ? r.json() : []).then((a) => a.map(([x, y]) => x + "/" + y)).catch(() => []);
   // The R2 list alone (the site's own small file): enough for the squares with no 10 m Winter photo, so their empty
   // neighbours never wait on the Pages sites' lists.
   const loadR2 = () => r2Blocks || (r2Blocks = sharpList(new URL("data/sharp-r2.json", location.href).href).then((a) => new Set(a)));
@@ -2622,6 +2622,23 @@
   // answers both from the saved copy. Esri's photos (Summer, Live) can't be saved: offline the ground is the saved map.
   const tileX = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
   const tileY = (lat, z) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** z);
+  // The lists in use can be the last visit's (sw.js listKept). An area being saved wants today's: read again, at most every
+  // 10 minutes, and used once they're in; the ones in use stay meanwhile, and for good if a new one can't come.
+  let listsAt = 0, listsNew = null;
+  const freshLists = () => {
+    if (!navigator.onLine || Date.now() - listsAt < 600000) return listsNew;
+    listsAt = Date.now();
+    const old = [winterBlocks, r2Blocks, sharpBlocks, wideList], more = (n, o) => (n && (!o || n.size >= o.size * 0.9));
+    winterBlocks = r2Blocks = sharpBlocks = wideList = null; listAsk = { cache: "no-cache" };
+    const got = [loadWinterBlocks(), loadR2(), loadSharp(), loadWide()];
+    [winterBlocks, r2Blocks, sharpBlocks, wideList] = old; listAsk = {};
+    return (listsNew = Promise.all([Promise.all(got), Promise.all(old)]).then(([n, o]) => {
+      if (more(n[0], o[0])) winterBlocks = got[0];
+      if (more(n[1], o[1])) r2Blocks = got[1];
+      if (more(n[2], o[2])) sharpBlocks = got[2];
+      if (more(n[3], o[3])) wideList = got[3];
+    }).catch(() => {}));
+  };
   // dz: the deepest heights to keep (offline.js picks it from the square's size: 15 is full detail, Mapterhorn's
   // finest here, 1.5 m a pixel; 12 as before 2026-11-21). At 15 in Skiing, the sharpened Winter photos (zoom 15, ~5 KB
   // each) come too: close up they're the photos the 3D map shows online, and the lidar light on the snow is drawn from
@@ -2633,6 +2650,7 @@
     each(6, dz, (z, x, y) => tiles.push(MAPTERHORN(z, x, y)));
     let photos = 0;
     if (sport === "ski") {
+      await Promise.race([freshLists(), new Promise((ok) => setTimeout(ok, 1500))]);
       const have = await loadWinterBlocks();
       if (have) {
         data.push(...WINTERS.map((w) => tfWinterShard(new URL(w + "blocks.json", location.href).href, 0, 0, 0)));

@@ -543,7 +543,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
           for (let tries = 0; tries < 3 && !res; tries++) {
             if (!navigator.onLine && await noSignal()) break;
             try {
-              const r = await (/\.webp\?r=\d+$/.test(u) ? fetch(u, { cache: "no-cache" }) : fetch(u));   // (a rebuilt photo itself, never sw.js's earlier one: orOlder)
+              const r = await (/\.webp\?r=\d+$|\/(blocks|sharp|wide|sharp-r2|sharp-canada)\.json$/.test(u) ? fetch(u, { cache: "no-cache" }) : fetch(u));   // (a rebuilt photo itself, never sw.js's earlier one: orOlder; the lists of photos: today's)
               if (r.ok) { size = sizeOfRes(r); await cache.put(u, r); res = r; continue; }
               if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) { gone = true; break; }   // not there: asking again won't help
             }

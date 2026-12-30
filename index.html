@@ -2540,7 +2540,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
           .then(() => (ac.signal.aborted ? null : get(c.z, c.x, c.y, ac.signal)))
           .then((bmp) => { if (bmp) { ended = true; draw(bmp); } })
           .catch(() => {})   // none, or it couldn't come: the coarser one stays
-          .then(show);
+          .then(() => { if (!ac.signal.aborted) show(); });   // (a square taken away: the new one in its place isn't in yet)
         return cv;
       },
     }))({ maxZoom: 22, ...FAST_TILES, ...o });

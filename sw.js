@@ -221,11 +221,11 @@ async function ofmElsewhere(url) {
 const HUNT_HOSTS = ["openmaps.gov.bc.ca", "geospatial.alberta.ca", "s3.amazonaws.com", "tiles.mapterhorn.com"];
 async function savedFirst(req) {
   // The phone's own files can be busy with the map's pictures: past 0.15 s the network is asked too, and the first to answer
-  // is used (alex's recording 2026-12-29: "Reading the terrain…" for 2 to 3 s for a 30 KB file).
+  // is used, a server's error never before the saved one (alex's recording 2026-12-29: "Reading the terrain…" for 2 to 3 s for a 30 KB file).
   const look = offMatch(req.url), hit = await Promise.race([look, new Promise((ok) => setTimeout(ok, 150))]);
   if (hit) return hit;
   const net = orOlder(req.url, fetch(req), req);
-  return Promise.any([look.then((h) => h || Promise.reject(new Error("not saved"))), net]).catch(() => net);
+  return Promise.any([look.then((h) => h || Promise.reject(new Error("not saved"))), net.then((r) => (r.ok ? r : Promise.reject(new Error("not there"))))]).catch(() => net);
 }
 // A sharpened photo rebuilt since an area was saved has a new ?r= (SHARP_REV in map3d.js): with no signal, the copy saved
 // or seen under an earlier one shows, newest first, instead of none.
@@ -253,16 +253,19 @@ async function olderPhoto(url) {
 // Which squares have photos hardly ever changes, and no Winter photo is asked for before the lists are in: the copy from the
 // last visit is used at once and the new one kept for the next (alex's recording 2026-12-29: Skiing's map stayed dark for 3 s
 // with holes after, waiting for these lists on every opening; 6 s more when their site was slow). A copy over a week old
-// waits for the network 1.5 s. Never for an area being saved (offline.js asks with no-cache): that needs today's lists.
+// waits for the network 1.5 s. An area being saved asks with no-cache
+// (offline.js, map3d.js freshLists): today's list, and the kept one only when that can't come.
 const LISTS_WEEK = 7 * 864e5;
 async function listKept(req, e, ask) {   // ask: how it's asked for with no kept copy
-  if (!F || req.cache === "no-cache" || req.cache === "reload" || req.cache === "no-store") return ask(req, e);
+  if (!F) return ask(req, e);
+  const today = req.cache === "no-cache" || req.cache === "reload" || req.cache === "no-store";
   const rec = await F.tileGet(req.url), hit = rec && rec.b ? await F.response(rec) : null;
-  const net = (hit ? fetch(req) : ask(req, e)).then((res) => {
+  const net = (hit && !today ? fetch(req) : ask(req, e)).then((res) => {
     if (res.ok) { const c = res.clone(); e.waitUntil(c.blob().then((b) => F.tilePut("tf-lists", req.url, b, "application/json", 50)).catch(() => null)); }
     return res;
   });
   if (!hit) return net;
+  if (today) return net.then((r) => (r.ok ? r : hit), () => hit);
   e.waitUntil(net.catch(() => null));
   if (Date.now() - (rec.at || 0) < LISTS_WEEK) return hit;
   return Promise.race([net.then((r) => (r.ok ? r : hit)), new Promise((ok) => setTimeout(() => ok(hit), 1500))]).catch(() => hit);
