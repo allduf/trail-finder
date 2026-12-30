@@ -885,16 +885,18 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   const RELOADS = document.documentElement.dataset.accountReload === "settings", NEXT = "tf:settingsNext";
   const HOLD = new Set([...PREFS].filter((k) => k !== "newsSeen"));
   function justSignedIn() {
-    if (!RELOADS || document.querySelector(".acct-cover")) return;
+    // Signed in on a page over the map, or in another tab: that page stays as it is (the friend's map: next opening).
+    if (!RELOADS || document.querySelector(".acct-cover") || document.querySelector("#pageOver") || document.visibilityState !== "visible") return;
     const el = document.createElement("div");
     el.className = "acct-cover"; el.setAttribute("role", "status"); el.textContent = "Loading your account…";
     document.body.appendChild(el);
     const was = lsGet("tf-friend");
-    setTimeout(() => {   // friends.js has heard tf:account and asked
-      const both = Promise.all([syncing, window.tfFriends && window.tfFriends.asked && window.tfFriends.asked()]);
-      Promise.race([both, new Promise((ok) => setTimeout(ok, 4000))]).then(() => {
-        if (!api.signingOut && lsGet("tf-friend") !== was) (window.tfReload || (() => location.reload()))(); else el.remove();
-      });
+    // friends.js asks once it hears tf:account, or once it has loaded (a sign-in link can be quicker than that file).
+    const asked = async () => {
+      for (let i = 0; i < 40; i++) { await new Promise((ok) => setTimeout(ok, i ? 100 : 0)); const p = window.tfFriends && window.tfFriends.asked && window.tfFriends.asked(); if (p) return p; }
+    };
+    Promise.race([Promise.all([syncing, asked()]), new Promise((ok) => setTimeout(ok, 4000))]).then(() => {
+      if (!api.signingOut && lsGet("tf-friend") !== was) (window.tfReload || (() => location.reload()))(); else el.remove();
     });
   }
   window.addEventListener("tf:setting", () => {

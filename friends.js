@@ -32,6 +32,7 @@
   async function check(user) {
     const a = window.tfAccount;
     if (!a) return;
+    if (!user && a.savedSession) return;   // no signal to confirm it: still signed in
     if (!user) { saveAdmin(false); placeButton(); flip(false); return; }
     if (!a.client) return;
     // Both asked at once: account.js waits for them after a sign-in.
@@ -147,5 +148,5 @@ dialog.frd .frd-close { width: 100%; }`;
   const a = window.tfAccount;
   // Signed in: ask here too. The sign-in library can finish loading before this file runs, and then its tf:account
   // came before the listener above: a friend stayed on the public map (2026-11-03).
-  if (a && a.ready) a.ready.then((u) => { if (u) asking = asking || check(u); else if (now()) flip(false); });
+  if (a && a.ready) a.ready.then((u) => { if (u) asking = asking || check(u); else if (now() && !a.savedSession) flip(false); });   // savedSession: signed in, but no signal to confirm it yet
 })();

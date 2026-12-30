@@ -21,7 +21,7 @@ if (document.documentElement.dataset.accountReload === "settings") (function () 
     var n = JSON.parse(localStorage.getItem("tf:settingsNext") || "null"), at = JSON.parse(localStorage.getItem("tf:settingsKeyAt") || "{}") || {};
     if (!n) return;
     Object.keys(n).forEach(function (k) {
-      if (localStorage.getItem("tf:" + k) !== n[k].was) return;
+      if (localStorage.getItem("tf:" + k) !== n[k].was || (at[k] || 0) > (n[k].at || 0)) return;
       if (n[k].v == null) localStorage.removeItem("tf:" + k); else localStorage.setItem("tf:" + k, n[k].v);
       if (n[k].at) at[k] = n[k].at;
     });
