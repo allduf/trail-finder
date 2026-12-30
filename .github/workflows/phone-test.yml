@@ -32,7 +32,11 @@ jobs:
     # and every merge waited for it. scripts/ci/parts.mjs says what runs where, and checks here that nothing is left out.
     # "phone" below, the required check, passes only when every part did.
     name: phone (${{ matrix.part }} of 4)
+    # All parts at once only for the change whose turn it is (the merge line, github-actions[bot], took main in) or one
+    # marked "urgent". The others run the same tests on 7 machines instead of 15, about 45 min: GitHub gives us 20 at once,
+    # and on 2026-12-30 the turn's own tests waited over 35 min for a machine behind a change that wasn't in line. Same in each job below.
     strategy:
+      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 4 || 2 }}
       fail-fast: false
       matrix:
         part: [1, 2, 3, 4]
@@ -152,6 +156,7 @@ jobs:
     # In 2 parts side by side since 2026-12-30, as the phone test above (scripts/ci/parts.mjs).
     name: computer (website, ${{ matrix.part }} of 2)
     strategy:
+      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 2 || 1 }}
       fail-fast: false
       matrix:
         part: [1, 2]
@@ -234,6 +239,7 @@ jobs:
     name: computer (speed, ${{ matrix.part }} of 3)
     if: github.ref != 'refs/heads/main'
     strategy:
+      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 3 || 1 }}
       fail-fast: false
       matrix:
         part: [1, 2, 3]
@@ -313,6 +319,7 @@ jobs:
     # and 3D 9 min, map styles 8, iPhone app 8, Android app 8), now about 17. Each part is the same test on its own MODES.
     name: switch (${{ matrix.modes }})
     strategy:
+      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 2 || 1 }}
       fail-fast: false
       matrix:
         modes: ["2d,3d,styles", "ios,android"]
@@ -365,6 +372,7 @@ jobs:
     # turned sideways (scripts/conditions-test.mjs). In 2 parts side by side since 2026-12-30 (scripts/ci/parts.mjs).
     name: conditions (${{ matrix.part }} of 2)
     strategy:
+      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 2 || 1 }}
       fail-fast: false
       matrix:
         part: [1, 2]
@@ -429,6 +437,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
+      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 2 || 1 }}
       fail-fast: false
       matrix:
         sports: ["ski,mtb,hike", "hunt,fish,moto"]
