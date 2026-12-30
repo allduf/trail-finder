@@ -1384,7 +1384,7 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
           else if (at < rideAt(r) || !r.owner) await each(() => uploadRide(r));
         }
         for (const id of remote.keys()) if (await each(() => downloadRide(id))) changed = true;
-        acct.setSyncNote(full ? "Your account is full. Some rides stay on this device only." : failed ? "Couldn't reach your account just now. Rides are still saved on this device." : up ? `Moved ${up} ride${up > 1 ? "s" : ""} from this device into your account.` : "Your rides are up to date.");
+        acct.setSyncNote(full ? "Some rides couldn't go into your account. They are still saved on this device." : failed ? "Couldn't reach your account just now. Rides are still saved on this device." : up ? `Moved ${up} ride${up > 1 ? "s" : ""} from this device into your account.` : "Your rides are up to date.");
       } catch (e) {
         acct.setSyncNote("Couldn't reach your account just now. Rides are still saved on this device.");
         console.warn("Ride sync failed:", e);
