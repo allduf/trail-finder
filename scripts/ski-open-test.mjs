@@ -72,19 +72,22 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       const bad = await listsProblems(root);
       if (bad.length) throw new Error(bad.join(" · "));
     }, 0);
+    // The order, not the time (PR 1562, 2026-12-30: a slow test computer showed it after 3.7 s and failed a 3.5 s limit): the
+    // snow level is never answered and winter.js's own "enough waiting" for it is held too, so weather that waits for the
+    // snow level never shows here, however fast or slow the computer is.
+    await p.ctx.addInitScript(() => {
+      const real = window.setTimeout; window.tfHeldWaits = 0;
+      window.setTimeout = function (fn, ms, ...a) {
+        if (ms >= 1000 && typeof fn === "function" && /^\(\)\s*=>\s*ok\(null\)$/.test(String(fn)) && /winter\.js/.test(new Error().stack)) { window.tfHeldWaits++; return 0; }
+        return real.call(window, fn, ms, ...a);
+      };
+    });
     await step(p, "ski", "Opening: avalanche weather shows before Environment Canada's snow level", async () => {
       await page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
-      // From the first "Loading" to the weather itself.
-      const ms = await page.evaluate(() => new Promise((ok) => {
-        let t0 = 0; const end = Date.now() + 45000;
-        const look = () => { const t = (document.getElementById("avWx") || {}).textContent || "";
-          if (!t0 && t) t0 = performance.now();
-          if (/Avalanche weather at/.test(t)) ok(Math.round(performance.now() - t0)); else if (Date.now() > end) ok(-1); else setTimeout(look, 50); };
-        look();
-      }));
-      if (ms < 0) throw new Error("the avalanche weather never showed");
-      if (ms > 3500) throw new Error(`the avalanche weather showed after ${ms} ms: it waited for the snow level`);
-      if (!snow.length) throw new Error("the snow level wasn't asked for: nothing was held back in this check");
+      const shown = await page.waitForFunction(() => /Avalanche weather at/.test((document.getElementById("avWx") || {}).textContent || ""), null, { timeout: 45_000, polling: 50 }).then(() => true, () => false);
+      const held = await page.evaluate(() => window.tfHeldWaits);
+      if (!snow.length || !held) throw new Error(`nothing was held back in this check (snow level asked ${snow.length} times, waits for it ${held}): match it to winter.js again`);
+      if (!shown) throw new Error("the avalanche weather never showed while Environment Canada's snow level was held back: it waits for it");
     }, 0);
   } finally { await p.ctx.close(); }
 
