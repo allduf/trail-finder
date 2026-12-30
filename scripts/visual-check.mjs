@@ -29,7 +29,7 @@ import { safeAreaCss } from "./layout-check.mjs";
 const HEAD = fileURLToPath(new URL("../", import.meta.url));
 const SAME = process.env.SAME === "1";
 const BASE = SAME ? HEAD : resolve(process.env.BASE || "") + "/";
-if (!SAME && !process.env.BASE) { console.error("BASE (a checkout of main) is needed"); process.exit(2); }
+if (!SAME && !process.env.BASE && !process.argv.includes("--plan")) { console.error("BASE (a checkout of main) is needed"); process.exit(2); }
 const OUT = process.env.OUT || "visual-shots";
 const BROWSER = process.env.BROWSER || "webkit";
 const JOBS = Math.max(1, +process.env.JOBS || 4);
@@ -76,6 +76,8 @@ function serve(dir, other) {
 }
 
 // ---------- the browser ----------
+// --plan: only says whether any screen can change (for the workflow to skip the browser install), before loading playwright.
+if (process.argv.includes("--plan")) { console.log(onlySports().length ? "screens=yes" : "screens=no"); process.exit(0); }
 const pw = await import("playwright");
 const browser = await pw[BROWSER].launch(BROWSER === "chromium" && process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const PHONE = {

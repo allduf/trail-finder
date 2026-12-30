@@ -24,6 +24,14 @@ addEventListener("error", (e) => {
   setTimeout(() => { const s = document.createElement("script"); s.src = el.src; s.async = false; s.dataset.retried = "1"; el.after(s); }, 1500);
 }, true);
 </script>
+<script>
+// Skiing: the far-view Winter photos under the map at the last visit, asked for before anything else, so they're ready when
+// the map makes its squares (map3d.js tfWinterSoon; alex 2026-12-29: a full map in 2 seconds). About 20 KB each, kept on the phone.
+try {
+  if (localStorage.getItem("tf:sport") === '"ski"') for (const [k, u] of JSON.parse(localStorage.getItem("tf:wideLast") || "[]"))
+    (window.tfWideEarly = window.tfWideEarly || {})[k] = fetch(u).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? createImageBitmap(b) : null)).catch(() => null);
+} catch (e) {}
+</script>
 <script src="clean-names.js?v=__V__"></script>
 <script src="i18n.js?v=__V__"></script>
 <script src="page-over.js?v=__V__"></script>
@@ -1088,7 +1096,7 @@ html[lang="fr-CA"] .d-saves .want-btn { flex: 1 1 auto; min-width: 0; padding-le
 .why-chip::after, .d-head .diff.has-why::after { content: " ⓘ"; opacity: .6; font-style: normal; }
 .d-head .diff.has-why { cursor: pointer; }
 .why-chip.open, .d-head .diff.has-why.open { outline: 2px solid var(--accent); outline-offset: 1px; }
-.why-chip.ebike-no { color: #b42318; } .why-chip.ebike-class1, .why-chip.ebike-yes { color: #2f7d32; }
+.why-chip.ebike-no { color: var(--err, #c0392b); } .why-chip.ebike-class1, .why-chip.ebike-yes { color: #2f7d32; }
 .d-notes .why:not(.show) { display: none; }
 .d-notes .why { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: var(--chip, #f1f1ea); font-size: .85rem; }
 .d-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 0; }
@@ -1171,6 +1179,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .plain { margin: 0; padding-left: 18px; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; }
 .go { margin: 14px 0 0; }
+dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns, .sa-acts, .hc-acts, .sc-acts, .jr-btns) > .go { margin-top: 0; }   /* side by side with another button: the same height */
 .detail a.go-btn { display: block; text-align: center; font-weight: 600; padding: 10px 12px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); text-decoration: none; }
 .detail a.go-btn[aria-disabled="true"] { opacity: .6; pointer-events: none; }
 .detail .follow-btn { display: block; width: 100%; margin-top: 10px; font-weight: 700; }
@@ -1245,7 +1254,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .lmi-soon { margin: 8px 0 0; font-weight: 600; }
 .diff.d-ebike { background: #e9f7e6; color: #1d5a22; border: 1px solid #7cc47f; padding: 2px 7px; }
 .ebike-note { margin: 8px 0 0; font-size: .9rem; }
-.ebike-note.ebike-no b { color: #b42318; }
+.ebike-note.ebike-no b { color: var(--err, #c0392b); }
 .ebike-note.ebike-class1 b, .ebike-note.ebike-yes b { color: #2f7d32; }
 .wx-days td.lmi-snow { white-space: nowrap; color: #3f6ea8; font-weight: 600; }
 .wx-days td.lmi-frozen { white-space: nowrap; color: #6a58a8; font-weight: 600; }
@@ -2478,7 +2487,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
   // Skiing's Winter map style: last winter's photos drawn by the 3D map's workers (map3d.js tfWinterTile), zooms 6 to
   // 16 (sharper close-ups from 15), enlarged past that. See-through where there are none, so the summer photo shows.
   function winterPhotos() { return photoGrid((z, x, y, s) => window.tfWinterTile ? window.tfWinterTile(z, x, y, s) : Promise.resolve(null), { maxNativeZoom: 16 },
-    (z, x, y) => window.tfWinterSoon ? window.tfWinterSoon(z, x, y) : Promise.resolve(null)); }
+    (z, x, y) => window.tfWinterSoon ? window.tfWinterSoon(z, x, y) : Promise.resolve(null),
+    () => (window.tfNative && window.tfNative.flatWait ? window.tfNative.flatWait() : null)); }
   // A wait for the winter photo over a square (by the photo's own square, zoom 16 at most), read from the winter layer
   // itself: none when it's already there (its far-view photo counts), else until it comes, at most WINTER_HOLD_MS so a
   // connection that hangs never leaves a hole for good.
@@ -2507,7 +2517,10 @@ body.sport-alt #rideMapBtn { display: none !important; }
       { minNativeZoom: 11, maxNativeZoom: 15, minZoom: 11, bounds: [[49.6, -123.58], [50.74, -122.17]] });
   }
   // soon: a quick, coarser picture of the square, shown until its own is in (Winter).
-  function photoGrid(get, o, soon) {
+  // hold: a wait (or null) while the phone's own map opens over this one: only the coarser pictures, one small file for many
+  // squares, so the map is whole at once and the phone's map gets the network and the processor. Both maps fetched the same
+  // close photos (alex's recording 2026-12-29: whole squares missing for 7 s, the phone's map in after 7.3 s, not 1).
+  function photoGrid(get, o, soon, hold) {
     // A square of the zoom before covers this one: a bigger one, or its four smaller ones.
     const stillThere = (c) => {
       const has = (x, y, z) => { const t = g._tiles[`${x}:${y}:${z}`]; return !!(t && t.loaded); };
@@ -2519,16 +2532,24 @@ body.sport-alt #rideMapBtn { display: none !important; }
         const cv = document.createElement("canvas"), ac = new AbortController();
         cv.width = cv.height = 256;
         cv._stop = () => ac.abort();
-        const cx = cv.getContext("2d"), draw = (bmp) => { cx.clearRect(0, 0, 256, 256); cx.drawImage(bmp, 0, 0, 256, 256); try { bmp.close(); } catch {} };
+        const cx = cv.getContext("2d"), draw = (bmp) => { cv._pic = true; if (hold && !photoGrid.seen) { photoGrid.seen = true;   /* Winter only: Satellite's late-summer photos are partly see-through */ window.tfFlatPic = true; window.dispatchEvent(new Event("tf:flatpic")); } cx.clearRect(0, 0, 256, 256); cx.drawImage(bmp, 0, 0, 256, 256); try { bmp.close(); } catch {} };
         let ended = false, shown = false;   // its own picture came (or can't); the square is on the map
         const show = () => { if (!shown) { shown = true; done(null, cv); } };
         // Only when its own takes a moment (a kept picture is there at once) and no sharper square of the zoom before is
         // still there: Leaflet takes those away once this one shows.
-        if (soon) setTimeout(() => { if (!ended && !ac.signal.aborted) soon(c.z, c.x, c.y).then((bmp) => { if (!bmp) { cv._bare = true; return; } if (ended || ac.signal.aborted || stillThere(c)) { bmp.close(); return; } draw(bmp); show(); }).catch(() => {}); }, 150);
-        get(c.z, c.x, c.y, ac.signal)
+        let wait = null;
+        const quick = () => (ended || ac.signal.aborted ? Promise.resolve() : soon(c.z, c.x, c.y).then((bmp) => { if (!bmp || ended || ac.signal.aborted || (!wait && stillThere(c))) { if (bmp) bmp.close(); else cv._bare = true; return; } draw(bmp); show(); }).catch(() => {}));
+        // The wait is asked for once this style is the map's (a moment after the squares are made). No coarser picture for
+        // this square: its own at once, as without the wait.
+        Promise.resolve().then(() => {
+          try { wait = soon && hold ? hold() : null; } catch {}
+          if (soon && !wait) setTimeout(quick, 150);
+          return wait ? Promise.race([wait, quick().then(() => (shown ? wait : null))]) : null;
+        })
+          .then(() => (ac.signal.aborted ? null : get(c.z, c.x, c.y, ac.signal)))
           .then((bmp) => { if (bmp) { ended = true; draw(bmp); } })
           .catch(() => {})   // none, or it couldn't come: the coarser one stays
-          .then(show);
+          .then(() => { if (!ac.signal.aborted) show(); });   // (a square taken away: the new one in its place isn't in yet)
         return cv;
       },
     }))({ maxZoom: 22, ...FAST_TILES, ...o });
@@ -6390,6 +6411,7 @@ out body;`;
       pick.querySelectorAll("input[type=checkbox]").forEach((c) => c.addEventListener("change", () => {
         if (c.dataset.id === RIDDEN) { if (c.checked !== isRidden()) db.click(); return; }
         const f = getFolders(), x = f.find((x) => x.id === c.dataset.id);
+        if (!x) { paint(); return; }   // deleted on another device meanwhile
         x.trails = x.trails.filter((w) => w.key !== key);
         if (c.checked) x.trails.unshift(entry());
         putFolders(f); paint();
@@ -6472,7 +6494,15 @@ out body;`;
     });
     box.appendChild(more);
   }
-  window.addEventListener("tf:settings-synced", (ev) => { if (ev.detail.includes("planSaved") && !$("wantList").hidden) renderFolders(); });
+  window.addEventListener("tf:settings-synced", (ev) => { const f = ev.detail.some((k) => k === "folders" || k === "want");
+    if ((f || ev.detail.includes("planSaved")) && !$("wantList").hidden) renderFolders();
+    if (f) { const rp = () => { if (repaintSaves) repaintSaves(); };
+      // Typing or ticking there: once done, and never over a folder name not added yet (+ Add repaints it itself).
+      const busy = () => { const d = document.activeElement, n = $("savePick") && $("savePick").querySelector(".newf input"); return !!((d && d.closest("#savePick, #rideNote")) || (n && !$("savePick").hidden && n.value.trim())); };
+      const later = () => { if (busy()) setTimeout(later, 500); else rp(); };
+      later();
+      toRide.refresh(); riddenMap.refresh(); }   // folders from another device, in place (account.js)
+  });
   window.addEventListener("tf:finds", () => { if (!$("wantList").hidden) renderFolders(); });
   const openFolders = new Set();
   function showFolders() {

@@ -58,6 +58,12 @@ iPhone app footage (native 3D, filmed in the iPhone simulator by the film workfl
 `"native": {"from", "to", "hold"}`, with `"rings": [{"at": mark, "rect": [x, y, w, h]}]` in points after the crop,
 or `"native_frames": folder` for a fly-over shown one frame per 1/60 s. `crop_top` cuts the phone's top bar off.
 
+Sites that refuse the cloud container (Open-Meteo answers 429 there): run `wx-fetch.mjs` on another machine (a GitHub
+job) with the addresses the filming listed in `$WX_DIR/missing.txt`, then film with `WX_DIR` set: `film.mjs` answers
+those addresses from the fetched files. When the shot list's clock is a past day, `wx-fetch.mjs` gives that day's real
+recorded forecast in the shape the app asks for; a video filmed as a past day says on screen which day it shows (the
+fishing video's hooks also replay that day's river flows and stocking).
+
 Web 3D fly-overs: `fly` [[lat, lon], ...] (+ `alt` metres above sea level, default 3000; `pitch`, default 72; `sec`;
 `fps`, default 30) flies the app's 3D map along the smoothed line at an even speed, the camera at that one height the
 whole way (never following the ground) and level. Each frame waits until the map has drawn everything, at the full

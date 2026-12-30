@@ -53,7 +53,7 @@
 #bkTrip .bk-car input, #bkTrip .bk-car select { font: inherit; font-size: 16px; padding: 7px 6px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); min-width: 0; width: 100%; box-sizing: border-box; }
 #bkTrip .bk-car > button { font: inherit; border: 0; background: none; color: var(--muted); height: 36px; cursor: pointer; }
 #bkTrip .bk-tally { font-weight: 700; }
-#bkTrip .bk-tally.short { color: #c92a2a; }
+#bkTrip .bk-tally.short { color: var(--err, #c0392b); }
 .plan-bar .plan-trip:empty { display: none; }
 .plan-bar .plan-trip { --tp: ${COL}; padding: 0 2px 4px; }
 #bkTripBtn[aria-pressed="true"] { background: ${COL}; border-color: ${COL}; color: #fff; }

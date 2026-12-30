@@ -247,7 +247,7 @@
 .offline-card li .ok { display: block; color: #1f8a4c; font-size: .8rem; font-weight: 600; }
 .off-frame .box-bar .btn.primary { flex: 1.8; }
 .off-frame .box-bar [data-sq-big] { padding-left: 6px; padding-right: 6px; }
-.off-frame .box-tip.too-big { color: #b42318; font-weight: 600; }
+.off-frame .box-tip.too-big { color: var(--err, #c0392b); font-weight: 600; }
 .off-frame .box-tip.less { color: #b54708; font-weight: 600; }
 .offline-card ul { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
 .offline-card li { display: flex; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
@@ -255,7 +255,7 @@
 .offline-card li b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .offline-card h3 { margin: 12px 0 0; font-size: .9rem; }
 .offline-card li .warn { display: block; color: #b45309; font-size: .8rem; font-weight: 600; }
-.offline-card li button.del { color: #b42318; }
+.offline-card li button.del { color: var(--err, #c0392b); }
 .offline-card li button { font: inherit; font-size: .8rem; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 .offline-card label.d3 { display: flex; gap: 8px; align-items: center; margin: 0 0 4px; cursor: pointer; }
 .offline-card label.d3 input { width: auto; margin: 0; accent-color: var(--accent); }
@@ -543,7 +543,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
           for (let tries = 0; tries < 3 && !res; tries++) {
             if (!navigator.onLine && await noSignal()) break;
             try {
-              const r = await (/\.webp\?r=\d+$/.test(u) ? fetch(u, { cache: "no-cache" }) : fetch(u));   // (a rebuilt photo itself, never sw.js's earlier one: orOlder)
+              const r = await (/\.webp\?r=\d+$|\/(blocks|sharp|wide|sharp-r2|sharp-canada)\.json$/.test(u) ? fetch(u, { cache: "no-cache" }) : fetch(u));   // (a rebuilt photo itself, never sw.js's earlier one: orOlder; the lists of photos: today's)
               if (r.ok) { size = sizeOfRes(r); await cache.put(u, r); res = r; continue; }
               if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) { gone = true; break; }   // not there: asking again won't help
             }
