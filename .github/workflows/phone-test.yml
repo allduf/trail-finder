@@ -32,7 +32,8 @@ jobs:
     # behind those of one that wasn't in line. So while another change is in the merge line, this one runs the same tests on
     # 7 machines instead of 15 (few=yes, "max-parallel" in each job below): about 45 min instead of 20. Skipped, so every
     # part at once, when the merge line itself started this run (it took main in: its turn). An "urgent" change, an empty
-    # line and no answer from GitHub also get every part at once.
+    # line and no answer from GitHub also get every part at once. (A conflict "Fix PR conflicts" solved starts as the same
+    # bot, so it gets every part too: rare, and asking here on each turn would make the turn wait for a machine twice.)
     name: room for the change whose turn it is
     if: github.actor != 'github-actions[bot]' || github.event_name == 'workflow_dispatch'   # by hand: "Fix PR conflicts"
     runs-on: ubuntu-24.04

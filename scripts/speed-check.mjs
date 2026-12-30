@@ -557,7 +557,7 @@ for (let round = 0; round < ROUNDS; round++) {
   for (const i of order) for (const what of STEPS) await measure(i, what, round);
 }
 // A step that main itself couldn't do says the test computer was slow, not the change (PR 1565, 2026-12-30: turning ran out
-// of its 60 s in both). Both copies do it once more, one right after the other, and only those numbers count. A step only
+// of its 60 s in both). Both copies do it once more, one right after the other, and those numbers count. A step only
 // this change can't do isn't tried again: it fails below.
 const KEYS = { opening: ["open"], french: ["frExtra", "frLimit", "enOpen", "frOpen"], turning: ["worst", "p95", "reads", "work"], memory: ["heap", "gpu", "textures", "layers"],
   switches: ["mtb", "toggle", "ski", "roads", "areas"], photos: ["photos"], native: ["nkb", "nscript"] };
@@ -569,8 +569,12 @@ if (BASE) for (const what of STEPS) {
   const name = what + (sports ? ` (${sports.map(([, n]) => n).join(", ")})` : "");
   console.log(`  main couldn't be measured, ${name}: both once more`);
   for (let k = errors.length - 1; k >= 0; k--) if (sports ? sports.some(([, n]) => errors[k].includes(`, laptop ${n}:`)) : errors[k].includes(`, ${what}: `)) errors.splice(k, 1);
-  for (const g of got) for (const k of sports ? sports.flatMap(([sp]) => ["p95", "worst", "stops", "stalls", "compiles"].map((x) => `${sp}:${x}`)) : KEYS[what]) g[k] = [];
+  const sets = sports ? sports.map(([sp]) => ["stalls", "p95", "worst", "stops", "compiles"].map((x) => `${sp}:${x}`)) : [KEYS[what]];
+  const mine = got[got.length - 1], first = Object.fromEntries(sets.flat().map((k) => [k, mine[k] || []]));
+  for (const g of got) for (const k of sets.flat()) g[k] = [];
   for (const i of copies.keys()) await measure(i, what, ROUNDS, sports || undefined);
+  // This change did it the first time and ran out of time now: it was measured, so its first numbers count.
+  for (const set of sets) if (mid(mine[set[0]]) == null) for (const k of set) mine[k] = first[k];
   if (sports ? sports.some(([sp]) => lost(`${sp}:stalls`)) : lost(KEYS[what][0])) noMain.push(name);
 }
 await browser.close();
