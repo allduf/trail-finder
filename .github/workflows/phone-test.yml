@@ -360,6 +360,8 @@ jobs:
           npx playwright install --with-deps webkit chromium
       - name: Offline maps, what a save keeps (scripts/offline-files-test.mjs)
         run: node scripts/offline-files-test.mjs
+      - name: A friend's shared trip stays text, in every sport (scripts/shared-trip-test.mjs)
+        run: node scripts/shared-trip-test.mjs
       - name: Tough conditions at iPhone size
         run: node scripts/conditions-test.mjs
         env:
