@@ -259,7 +259,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     q("acctPassTip").hidden = q("acctLegal").hidden = !nu;
     q("acctNew").hidden = nu; q("acctHave").hidden = !nu; q("acctLink").hidden = nu;
     const sent = !nu && codeWait();   // a new account may be someone else's: "Already have an account? Sign in" shows it
-    q("acctCodeBox").hidden = !sent;
+    q("acctCodeBox").hidden = !(sent || (!nu && codeAsked));
     say(capAsk ? CAP_TAP : sent ? `We emailed a code to ${sent}. Type it below. Can't find it? Check your junk folder too.` : "");
   }
   function showSettings(on) {
@@ -333,7 +333,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   function setUser(user) {
     const was = api.user ? api.user.id : null, now = user ? user.id : null;
     api.user = user;
-    if (user) { codeSentTo = null; lsSet("tf:codeWait", null); }
+    if (user) { codeSentTo = null; codeAsked = false; lsSet("tf:codeWait", null); }
     paintButtons();
     if (was === now) return;
     if (!was && now && box.open) openBox();
@@ -468,7 +468,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // The email waiting for its code stays on the device for an hour (as long as a code lasts), so the code box is still
   // there when the box is closed or the page reloads while the rider looks in their mail.
   // codeSentTo keeps it for this page too, for a browser that blocks storage.
-  let codeSentTo = null;
+  let codeSentTo = null, codeAsked = false;   // codeAsked: "Too many emails" said to type a code, so its box stays
   function codeWait() {
     let w = null;
     try { w = JSON.parse(lsGet("tf:codeWait")); } catch {}
@@ -477,7 +477,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   }
   function codeFor(email) { codeSentTo = { email, at: Date.now() }; lsSet("tf:codeWait", JSON.stringify(codeSentTo)); q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
   // The code may have come already, asked for on another device or before a reload: always a place to type it.
-  function tooMany(what) { q("acctCodeBox").hidden = false; say(`${what} If you already have a code, type it below. If not, wait a minute and try again.`, true); }
+  function tooMany(what) { codeAsked = true; q("acctCodeBox").hidden = false; say(`${what} If you already have a code, type it below. If not, wait a minute and try again.`, true); }
   async function useCode() {
     const token = q("acctCode").value.replace(/\D/g, ""), typed = q("acctEmail").value.trim();
     // The address the code went to, whatever the Email field says since; then the one in the field, for a code asked
@@ -493,7 +493,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     for (const email of emails) {
       ({ error } = await api.client.auth.verifyOtp({ email, token, type: "email" }));
       if (error) ({ error } = await api.client.auth.verifyOtp({ email, token, type: "signup" }));
-      if (!error) break;
+      if (!error || !/expired|invalid/i.test(error.message)) break;   // no signal, too many tries: say that, not "wrong code"
     }
     q("acctCodeGo").disabled = false;
     if (error) say(/expired|invalid/i.test(error.message) ? "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again." : error.message, true);

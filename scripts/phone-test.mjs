@@ -11113,6 +11113,7 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
   await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp|verify)/, (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
     sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email });
+    if (!good && /verify/.test(r.request().url())) return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" }) });
     if (busy) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ code: 429, error_code: "over_email_send_rate_limit", msg: "For security purposes, you can only request this after 45 seconds." }) });
     if (good) return r.fulfill({ contentType: "application/json", body: JSON.stringify(/signup/.test(r.request().url()) ? { id: "0", aud: "authenticated", email: b.email, identities: [{ id: "0" }] } : {}) });
     r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: 400, error_code: "captcha_failed", msg: "captcha protection: request disallowed (stand-in)" }) });
@@ -11154,6 +11155,18 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
   }, 300);
   await codeSent("Create an account", "Almost done", () => page.click("#acctSend"));
   await codeSent("Email me a code", "Once you're in", async () => { await page.click("#acctHave"); await page.click("#acctLink"); });
+  await step(p, "signin", `${file}: the code box is there for an hour, and not on Create an account`, async () => {
+    // The waiting code is for whoever asked for it, for an hour: not on Create an account, and not the next day.
+    const box = await page.evaluate(() => {
+      const shown = () => !document.getElementById("acctCodeBox").hidden, again = () => { document.querySelector("dialog.acct").close(); window.tfAccount.open(); return shown(); };
+      document.getElementById("acctNew").click(); const nu = shown();
+      document.getElementById("acctHave").click(); const back = shown();
+      const now = Date.now; Date.now = () => now() + 2 * 3600e3;
+      const old = again(); Date.now = now;
+      return { nu, back, old, still: again() };
+    });
+    if (box.nu || !box.back || box.old || !box.still) throw new Error(`the code box shows at the wrong time: ${JSON.stringify(box)}`);
+  }, 300);
   // A code asked for on another device: nothing waits here, and "too many" must still give a place to type it.
   await step(p, "signin", `${file}: too many emails with no code waiting here: still a place to type one`, async () => {
     busy = true;
@@ -11166,6 +11179,14 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
       if (!(await page.isVisible("#acctCode"))) throw new Error(`${link}: nowhere to type a code asked for on another device`);
     }
     await page.click("#acctHave");
+    const kept = await page.evaluate(() => {
+      const was = localStorage.getItem("tf:codeWait"), now = Date.now;
+      Date.now = () => now() + 2 * 3600e3;   // as if no code was asked for here
+      document.querySelector("dialog.acct").close(); window.tfAccount.open();
+      Date.now = now; if (was) localStorage.setItem("tf:codeWait", was);
+      return !document.getElementById("acctCodeBox").hidden;
+    });
+    if (!kept) throw new Error("closing the box to look for the code takes the place to type it away");
     busy = false;
   }, 300);
   // alex 2026-12-29: a second tap said "Too many emails just now" in dark red on dark green, with nowhere to type the
@@ -11191,16 +11212,6 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     if (low.length) throw new Error(`the red message is hard to read (contrast under 4.5): ${low.join(", ")}`);
     const [no, go] = await page.evaluate(() => ["[data-close]", "#acctSend"].map((s) => document.querySelector("#acctIn .acct-row " + s).offsetHeight));
     if (Math.abs(no - go) > 1) throw new Error(`Not now and Sign in are not the same height (${no} and ${go} px)`);
-    // The waiting code is for whoever asked for it, for an hour: not on Create an account, and not the next day.
-    const box = await page.evaluate(() => {
-      const shown = () => !document.getElementById("acctCodeBox").hidden, again = () => { document.querySelector("dialog.acct").close(); window.tfAccount.open(); return shown(); };
-      document.getElementById("acctNew").click(); const nu = shown();
-      document.getElementById("acctHave").click(); const back = shown();
-      const now = Date.now; Date.now = () => now() + 2 * 3600e3;
-      const old = again(); Date.now = now;
-      return { nu, back, old, still: again() };
-    });
-    if (box.nu || !box.back || box.old || !box.still) throw new Error(`the code box shows at the wrong time: ${JSON.stringify(box)}`);
   }, 300);
   // alex 2026-12-29: with the keyboard open, the "Sign in" title sat under the iPhone's clock. The keyboard and the
   // clock's room are stand-ins here (a test browser has neither). The usage page is alex's own, without keyboard.js.
