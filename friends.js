@@ -10,14 +10,11 @@
   const save = (v) => { try { if (v) localStorage.setItem(KEY, "1"); else localStorage.removeItem(KEY); } catch {} };
   // Only kept here: the map changes when the page next opens. Right after a sign-in account.js loads the app again for it,
   // once; Sign out loads the app again itself; Delete account does it here, once it has finished. It used to reload whenever
-  // the answer came, in the middle of using the map (alex 2026-12-29). No longer a friend (or the sign-in has ended): the
-  // public map as soon as the person comes back to the app, not days later.
+  // the answer came, in the middle of using the map (alex 2026-12-29).
   const flip = (v) => {
     if (v === now()) return;
     save(v);
-    const go = () => { if (!now()) (window.tfReload || (() => location.reload()))(); }, a = window.tfAccount;
-    if (a && a.left) go();
-    else if (!v && !(a && a.signingOut)) document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") go(); });
+    if (window.tfAccount && window.tfAccount.left) (window.tfReload || (() => location.reload()))();
   };
   // alex (tf_is_admin) gets More → Friends on this device: "tf-admin" = "1", asked after each sign-in.
   const ADMIN = "tf-admin";

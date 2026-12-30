@@ -6474,7 +6474,7 @@ out body;`;
   }
   window.addEventListener("tf:settings-synced", (ev) => { const f = ev.detail.some((k) => k === "folders" || k === "want");
     if ((f || ev.detail.includes("planSaved")) && !$("wantList").hidden) renderFolders();
-    if (f) { if (repaintSaves) repaintSaves(); toRide.refresh(); riddenMap.refresh(); }   // folders from another device, in place (account.js)
+    if (f) { if (repaintSaves && !(document.activeElement && document.activeElement.closest("#savePick"))) repaintSaves(); toRide.refresh(); riddenMap.refresh(); }   // folders from another device, in place (account.js)
   });
   window.addEventListener("tf:finds", () => { if (!$("wantList").hidden) renderFolders(); });
   const openFolders = new Set();

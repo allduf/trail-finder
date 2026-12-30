@@ -340,7 +340,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (was === now) return;
     if (!was && now && box.open) openBox();
     // Signed in here and now, not a sign-in this page opened with (which can also come late, on a weak signal).
-    const here = now && !opened;
+    const here = now && !opened && !api.over;   // over: signed in on a page over the map (page-over.js)
     opened = false;
     if (now) { api.sync(); if (here) justSignedIn(); lsSet(HAD, "1"); lsSet(DEVICE, "1"); if (user.email) lsSet(LAST_EMAIL, user.email); }
     window.dispatchEvent(new CustomEvent("tf:account", { detail: user }));
@@ -896,7 +896,9 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       for (let i = 0; i < 40; i++) { await new Promise((ok) => setTimeout(ok, i ? 100 : 0)); const p = window.tfFriends && window.tfFriends.asked && window.tfFriends.asked(); if (p) return p; }
     };
     Promise.race([Promise.all([syncing, asked()]), new Promise((ok) => setTimeout(ok, 4000))]).then(() => {
-      if (!api.signingOut && lsGet("tf-friend") !== was) (window.tfReload || (() => location.reload()))(); else el.remove();
+      if (api.signingOut || lsGet("tf-friend") === was) { el.remove(); return; }
+      (window.tfReload || (() => location.reload()))();
+      setTimeout(() => el.remove(), 10000);   // a load that never came (cancelled): never left covered
     });
   }
   window.addEventListener("tf:setting", () => {
