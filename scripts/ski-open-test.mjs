@@ -1,0 +1,166 @@
+// Skiing's opening on a slow evening (alex's recording 2026-12-29 21:52, "Really disappointed of the app performance now"):
+// the map stayed dark and then had whole squares missing, the avalanche weather said "Loading" the whole time, and Old vs
+// new photos said "Finding when each photo was taken…" with empty lists. Each check below is one of those waits, held back
+// on purpose for as long as the check runs. Run by phone-test.mjs.
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const COLOUR = `(c) => { const v = new OffscreenCanvas(8, 8), x = v.getContext("2d"); x.fillStyle = c; x.fillRect(0, 0, 8, 8); return createImageBitmap(v); }`;
+
+// sw.js: which squares have Winter photos is answered from the last visit at once, whatever the network does.
+export async function listsProblems(root) {
+  const src = await readFile(join(root, "sw.js"), "utf8"), bad = [];
+  const i = src.indexOf("const LISTS_WEEK"), body = src.slice(i, src.indexOf("async function savedIfNoNet"));
+  if (i < 0) return ["sw.js: the lists of Winter photos aren't kept for the next opening"];
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), U = "https://a/trail-finder-wide/wide.json", put = [];
+  let rec = { b: 1, at: Date.now() };
+  const F = { tileGet: async () => rec, response: async () => new Response("kept"), tilePut: async (k, u) => { put.push(u); } };
+  const make = (fetch) => new Function("F", "fetch", body + "; return listKept;")(F, fetch);
+  const ask = async (fetch, req = {}) => {
+    const e = { waitUntil: (p) => { Promise.resolve(p).catch(() => {}); } }, t0 = Date.now();
+    const r = await Promise.race([make(fetch)({ url: U, cache: "default", ...req }, e, async () => fetch()), wait(3000)]).catch((x) => new Response("error " + x));
+    return [r ? await r.text() : "nothing in 3 s", Date.now() - t0];
+  };
+  const never = () => new Promise(() => {}), fresh = async () => new Response("new");
+  let [t, ms] = await ask(never);
+  if (t !== "kept" || ms > 300) bad.push(`on a network that hangs the list kept from the last visit came as "${t}" after ${ms} ms`);
+  [t] = await ask(async () => { throw new Error("no signal"); });
+  if (t !== "kept") bad.push(`with no signal the kept list came as "${t}"`);
+  await ask(fresh); await wait(50);
+  if (!put.length) bad.push("the new list isn't kept for the next opening");
+  [t] = await ask(fresh, { cache: "no-cache" });
+  if (t !== "new") bad.push("saving an area used the kept list, not today's");
+  rec = { b: 1, at: Date.now() - 8 * 864e5 };
+  [t] = await ask(fresh);
+  if (t !== "new") bad.push("a list over a week old was used though the network answered");
+  [t, ms] = await ask(never);
+  if (t !== "kept" || ms > 2000) bad.push(`a list over a week old on a network that hangs: "${t}" after ${ms} ms`);
+  rec = undefined;
+  [t] = await ask(fresh);
+  if (t !== "new") bad.push(`with nothing kept yet the list came as "${t}"`);
+  return bad;
+}
+
+export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appStandIn, iosKeys, wxThreeModels }) {
+  if (!SPORTS.includes("ski")) return;
+  const terms = () => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: 1 })); } catch {} };
+  const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body }).catch(() => {});
+
+  // 1. The avalanche weather and the photo compare, on the website's page.
+  const p = await phone(), { page } = p;
+  try {
+    await p.ctx.addInitScript(terms);
+    await page.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => json(r, wxThreeModels(r.request().url())));
+    const snow = [];   // Environment Canada's snow level: asked, never answered while the check runs
+    await page.route(/geo\.weather\.gc\.ca/, (r) => { snow.push(r); });
+    await step(p, "ski", "Opening: the Winter photo lists come from the last visit", async () => {
+      const bad = await listsProblems(root);
+      if (bad.length) throw new Error(bad.join(" · "));
+    }, 0);
+    await step(p, "ski", "Opening: avalanche weather shows before Environment Canada's snow level", async () => {
+      await page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      // From the first "Loading" to the weather itself.
+      const ms = await page.evaluate(() => new Promise((ok) => {
+        let t0 = 0; const end = Date.now() + 45000;
+        const look = () => { const t = (document.getElementById("avWx") || {}).textContent || "";
+          if (!t0 && t) t0 = performance.now();
+          if (/Avalanche weather at/.test(t)) ok(Math.round(performance.now() - t0)); else if (Date.now() > end) ok(-1); else setTimeout(look, 50); };
+        look();
+      }));
+      if (ms < 0) throw new Error("the avalanche weather never showed");
+      if (ms > 3500) throw new Error(`the avalanche weather showed after ${ms} ms: it waited for the snow level`);
+      if (!snow.length) throw new Error("the snow level wasn't asked for: nothing was held back in this check");
+    }, 0);
+  } finally { await p.ctx.close(); }
+
+  // 2. Old vs new photos (MTB's page: the website opens Skiing in 3D, which this has no place in).
+  const o = await phone();
+  try {
+    const { page } = o, metas = [];
+    await o.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: 1 })); } catch {} });
+    await step(o, "ski", "Old vs new photos: says so once the photos are found", async () => {
+      await page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfPhotoSlider, null, { timeout: 30_000 });
+      await page.route(/waybackconfig\.json/, (r) => json(r, JSON.stringify(Object.fromEntries([[1, "2020-01-08"], [2, "2023-02-08"], [3, "2026-03-08"]].map(([k, d]) => [k, { itemTitle: `World Imagery (Wayback ${d})`, itemURL: `https://wayback.maptiles.arcgis.com/t/${k}/{level}/{row}/{col}`, metadataLayerUrl: `https://metadata.maptiles.arcgis.com/m${k}` }])))));
+      let slow = true;
+      await page.route(/wayback\.maptiles\.arcgis\.com\/arcgis\/rest\/services\/World_Imagery\/MapServer\/tilemap/, async (r) => { if (slow) { slow = false; await wait(1500); } await json(r, JSON.stringify({ data: [1] })); });
+      await page.route(/metadata\.maptiles\.arcgis\.com/, (r) => { metas.push(r); });   // each photo's own date: never comes
+      await page.evaluate(() => window.tfPhotoSlider.setOn(true));
+      await wait(500);
+      const early = await page.evaluate(() => { const s = document.getElementById("psOld"); return { n: s.options.length, off: s.disabled }; });
+      if (!early.n || !early.off) throw new Error(`before any photo is found, the list opens ${early.n ? "with nothing real in it" : "empty"}`);
+      await page.waitForFunction(() => document.getElementById("psOld").options.length === 3, null, { timeout: 8000 }).catch(async () => { throw new Error(`the 3 photos never got in the lists: ${await page.evaluate(() => document.getElementById("psOld").innerHTML + " " + document.getElementById("psNote").textContent)}`); });
+      await wait(200);
+      const now = await page.evaluate(() => ({ note: document.getElementById("psNote").textContent, off: document.getElementById("psOld").disabled }));
+      if (/Finding/.test(now.note) || now.off) throw new Error(`with all 3 photos found it still says "${now.note}"${now.off ? ", and the lists can't be opened" : ""}`);
+      if (!metas.length) throw new Error("no photo's own date was asked for: nothing was held back in this check");
+      await page.evaluate(() => window.tfPhotoSlider.setOn(false));
+    }, 0);
+  } finally { await o.ctx.close(); }
+
+  // 3. The iPhone app, its own map late: the page's map is whole meanwhile, and "full map" is timed on what people see.
+  const a = await phone();
+  try {
+    await a.ctx.addInitScript(appStandIn, { platform: "ios", keys: [...(await iosKeys())], admin: true, photos: "sharp" });
+    await a.ctx.addInitScript(terms);
+    await a.ctx.addInitScript(`(() => {
+      const col = ${COLOUR}, w = (window.__w = { own: 0, ownAt: 0, rows: [] });
+      window.__tm.answer = new Promise((r) => { window.__tm.release = () => r({ under: true, drawn: true }); });
+      const fix = (k, f) => Object.defineProperty(window, k, { configurable: true, get: () => f, set() {} });
+      fix("tfWinterSoon", () => col("#0000ff"));
+      fix("tfWinterTile", () => { w.own++; if (!w.ownAt) w.ownAt = performance.now(); return new Promise(() => {}); });
+      let use; Object.defineProperty(window, "tfUse", { configurable: true, get: () => use && ((k, n, v) => { if (/^(full map|Full map|Page loaded)/.test(n)) w.rows.push([k, n, v]); return use(k, n, v); }), set(f) { use = f; } });
+    })()`);
+    await step(a, "ski", "iPhone app: no missing squares while the phone's map opens", async () => {
+      await a.page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      const s = await a.page.evaluate(() => new Promise((ok) => {
+        const end = Date.now() + 20000;
+        const look = () => {
+          const cv = [...document.querySelectorAll(".leaflet-tile-pane canvas.leaflet-tile")].filter((c) => { const r = c.getBoundingClientRect(); return r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight; });
+          const on = cv.filter((c) => c.classList.contains("leaflet-tile-loaded") && [...c.getContext("2d").getImageData(128, 128, 1, 1).data].join() === "0,0,255,255").length;
+          if (cv.length && on === cv.length) ok({ n: cv.length, on, own: window.__w.own, asked: window.__tm.opens.length }); else if (Date.now() > end) ok({ n: cv.length, on, own: window.__w.own }); else setTimeout(look, 50);
+        };
+        look();
+      }));
+      if (!s.n || s.on < s.n) throw new Error(`${s.n - s.on} of ${s.n} squares had no photo while the phone's map was opening`);
+      if (s.own) throw new Error(`the page fetched ${s.own} close photos while the phone's own map was fetching the same ones`);
+      await wait(6000);
+      if (!(await a.page.evaluate(() => window.__w.own))) throw new Error("the phone's map didn't come, and the page never fetched its own close photos");
+    }, 0);
+    await step(a, "ski", "iPhone app: the time to a full map is sent, on the map people see", async () => {
+      const r = await a.page.evaluate(() => window.__w.rows), full = r.filter((x) => x[1] === "full map");
+      if (full.length !== 1 || !(full[0][2] > 0)) throw new Error(`"full map" was sent ${full.length} times (${JSON.stringify(r)})`);
+      if (!r.some((x) => /^Full map: the page's map · ski$/.test(x[1]))) throw new Error(`it doesn't say which map it was: ${JSON.stringify(r)}`);
+      // The page loads again by itself: said, with how long after. The phone's map answers at once this time.
+      await a.ctx.addInitScript(() => { window.__tm.answer = null; });
+      await a.page.reload({ waitUntil: "domcontentloaded" });
+      await a.page.waitForFunction(() => window.__w.rows.some((x) => /^Full map/.test(x[1])) && window.__w.rows.some((x) => x[1] === "Page loaded again"), null, { timeout: 20_000 }).catch(() => {});
+      const again = await a.page.evaluate(() => window.__w.rows);
+      if (!again.some((x) => x[1] === "Page loaded again" && x[2] > 0)) throw new Error(`a page that loaded again by itself isn't in the log: ${JSON.stringify(again)}`);
+      if (!again.some((x) => /^Full map: /.test(x[1]))) throw new Error(`no full map time after loading again: ${JSON.stringify(again)}`);
+    }, 0);
+    // Squares with no picture don't count as a full map: that day the first photo came long before the last hole was gone.
+    const h = await phone();
+    try {
+      await h.ctx.addInitScript(appStandIn, { platform: "ios", keys: [...(await iosKeys())], admin: true, photos: "sharp" });
+      await h.ctx.addInitScript(terms);
+      await h.ctx.addInitScript(`(() => {
+        const col = ${COLOUR}, w = (window.__w = { rows: [], fill: 0 });
+        window.__tm.answer = new Promise(() => {});
+        const fix = (k, f) => Object.defineProperty(window, k, { configurable: true, get: () => f, set() {} });
+        const holes = (z, x, y) => (w.fill || (x + y) % 2 ? col("#0000ff") : new Promise((ok) => { const t = setInterval(() => { if (w.fill) { clearInterval(t); ok(col("#0000ff")); } }, 50); }));
+        fix("tfWinterSoon", holes); fix("tfWinterTile", holes);
+        let use; Object.defineProperty(window, "tfUse", { configurable: true, get: () => use && ((k, n, v) => { if (n === "full map") w.rows.push(v); return use(k, n, v); }), set(f) { use = f; } });
+      })()`);
+      await h.page.route(/arcgis(online)?\.com/, (r) => r.abort());   // no summer photo under the holes either
+      await step(h, "ski", "iPhone app: a map with holes isn't timed as full", async () => {
+        await h.page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await h.page.waitForFunction(() => window.tfLeaflet && window.tfUse, null, { timeout: 30_000 });
+        await wait(5000);
+        const early = await h.page.evaluate(() => { const n = window.__w.rows.length; window.__w.fill = 1; return n; });
+        if (early) throw new Error("a map with every second square missing was timed as full");
+        await h.page.waitForFunction(() => window.__w.rows.length, null, { timeout: 8000 }).catch(() => { throw new Error("no full map time once the last square came"); });
+      }, 0);
+    } finally { await h.ctx.close(); }
+  } finally { await a.ctx.close(); }
+}

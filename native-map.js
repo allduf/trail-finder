@@ -1224,6 +1224,16 @@
     bySwitch = true;
     openNative(true, true);
   }
+  // The flat map's own close photos wait while the phone's map opens over it (index.html photoGrid "hold"): until that one
+  // has shown and had 2 s to sharpen, or 4 s in all. null: the phone's map isn't coming, nothing to wait for.
+  window.tfNative.flatWait = () => {
+    if (under || !oneMap() || !(flatOpening || (!open && performance.now() < 6000))) return null;
+    const end = Date.now() + 4000;
+    return new Promise((ok) => {
+      const look = () => { if (under) setTimeout(ok, 2000); else if (Date.now() > end || !oneMap()) ok(); else setTimeout(look, 100); };
+      look();
+    });
+  };
   const syncSoon = () => { clearTimeout(syncT); syncT = setTimeout(oneMapSync, 500); };
   // A sport or map style picked: right away (alex 2026-12-07: "When I changed from hunting to mtb it took to long for the
   // trails to appear"); the sport and its style come one after the other, a moment apart, and are taken together.
@@ -1290,6 +1300,42 @@
   const syncStart = () => { clearTimeout(syncT); syncT = setTimeout(oneMapSync, 150); };
   keysWait.push(syncStart);
   if (nativeKeys) syncStart();
+
+  // "Full map" (alex 2026-12-29: Skiing opens with a full map in 2 seconds, proven with times from alex's own phone): from the
+  // start of the page to a photo at every one of 35 points of the screen, on the map people see (the phone's own once it
+  // shows, else the page's). "First photo" read fine that day with whole squares missing. Sent as a load time (usage.js), with
+  // which map it was, and how long after the last load, for alex's phone: a page that loads again by itself shows there.
+  const photoAt = () => {
+    const box = mapEl.getBoundingClientRect(), got = [];
+    map.eachLayer((l) => {
+      if (!l._tiles) return;
+      for (const t of Object.values(l._tiles)) if (t.loaded && (t.el._pic || (t.el.matches("img") ? t.el : t.el.querySelector("img") || {}).naturalWidth > 1)) got.push(t.el.getBoundingClientRect());
+    });
+    if (!got.length) return false;
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 7; j++) {
+      const x = box.left + box.width * (i + 0.05) / 4.1, y = box.top + box.height * (j + 0.05) / 6.1;
+      if (!got.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) return false;
+    }
+    return true;
+  };
+  const fullMap = (how) => {
+    const ms = Math.round(performance.now()), use = window.tfUse;
+    if (!use) return;
+    if (how) use("speed", "full map", ms);
+    if (isAdmin()) use("view", `Full map: ${how || "not after 20 s"} · ${sportNow().replace("sport-", "")}`, ms);
+  };
+  try {
+    const last = +sessionStorage.getItem("tf:loadAt") || 0, now = Date.now();
+    sessionStorage.setItem("tf:loadAt", String(now));
+    if (last && now - last < 120000 && isAdmin()) setTimeout(() => { if (window.tfUse) window.tfUse("view", "Page loaded again", now - last); }, 3000);
+  } catch {}
+  const fullLook = () => {
+    if (document.hidden || !oneMapStyle() || mapEl.classList.contains("is3d")) { if (performance.now() < 20000) setTimeout(fullLook, 300); return; }
+    if (under) { requestAnimationFrame(() => requestAnimationFrame(() => fullMap("the phone's map"))); return; }   // two frames on: shown, not only answered
+    if (photoAt()) { fullMap("the page's map"); return; }
+    if (performance.now() < 20000) setTimeout(fullLook, 150); else fullMap("");
+  };
+  setTimeout(fullLook, 300);
 
   // A native map this page opened before it reloaded (the language switch, a sign-in, an update) stays on the phone,
   // under or over the new page, which doesn't know about it: it's closed now (the "closed" above moves the flat map to

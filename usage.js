@@ -187,7 +187,7 @@
   // A load time that ran while the app was off the screen says nothing: phones hold pages back there (alex's iPhone,
   // 2026-12-21: "Slow map: 18.5 s" in MTB, with the app put away 1 s after opening and back 13 s later). The page's own
   // times (FROM_0) count from the start of loading, the others back from now.
-  const FROM_0 = new Set(["page", "html", "sw", "first", "dcl", "map"]);
+  const FROM_0 = new Set(["page", "html", "sw", "first", "dcl", "map", "full map"]);
   const away = document.visibilityState === "hidden" ? [[0, Infinity]] : [];   // [hidden at, back at]
   document.addEventListener("visibilitychange", () => {
     const now = performance.now(), last = away[away.length - 1];

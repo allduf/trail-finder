@@ -2835,7 +2835,7 @@
   // still sets up, so the first Winter photos don't wait for them (alex's pick 2026-12-18, "Load Winter sooner").
   const warmWinter = () => {
     if (!document.body.classList.contains("sport-ski")) return;
-    for (const f of [loadWinterBlocks, loadR2, loadSharp]) { try { const p = f(); if (p && p.catch) p.catch(() => {}); } catch {} }
+    for (const f of [loadWinterBlocks, loadR2, loadSharp, loadWide]) { try { const p = f(); if (p && p.catch) p.catch(() => {}); } catch {} }
   };
   window.addEventListener("tf:sport", (e) => { if (e.detail === "ski") warmWinter(); });
   setTimeout(warmWinter, 0);

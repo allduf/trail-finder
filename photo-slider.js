@@ -162,7 +162,7 @@
     const q = new URLSearchParams({ f: "json", where: "1=1", outFields: "SRC_DATE2,SRC_DATE,NICE_DESC,SRC_RES", returnGeometry: "false",
       geometryType: "esriGeometryPoint", spatialRel: "esriSpatialRelIntersects", inSR: "4326", geometry: `${ll.lng},${ll.lat}` });
     try {
-      const j = await (await fetch(`${r.meta}/${layer}/query?${q}`)).json();
+      const j = await (await fetch(`${r.meta}/${layer}/query?${q}`, AbortSignal.timeout ? { signal: AbortSignal.timeout(8000) } : {})).json();
       const a = j.features?.[0]?.attributes;
       if (!a) return null;
       const d = a.SRC_DATE2 ? new Date(a.SRC_DATE2) : null;
@@ -186,6 +186,7 @@
     shown = shown.filter((s, k) => k === 0 || s.date.slice(0, 7) !== shown[k - 1].date.slice(0, 7));
     const opts = shown.map((s) => `<option value="${s.num}">${s.label}</option>`).join("");
     $("psOld").innerHTML = opts; $("psNew").innerHTML = opts;
+    $("psOld").disabled = $("psNew").disabled = false;
   }
   // Photos show with their archive dates first; each photo's own date replaces it as it comes (Esri's photo
   // metadata can take seconds for each one).
@@ -203,6 +204,8 @@
     lookedAt = key;
     const id = ++look;
     $("psNote").textContent = "Finding the photos taken here…";
+    // Nothing to pick from yet: the lists say so (the phone's own list opened empty, "No Options", in the same recording).
+    if (!shown.length) for (const s of ["psOld", "psNew"]) { $(s).innerHTML = "<option>Loading…</option>"; $(s).disabled = true; }
     let list;
     const keepPick = !!layerOld;   // photos already on the map: the rider's picks are kept where they can be
     const step = (n, out) => {
@@ -213,7 +216,7 @@
     };
     try { await loadReleases(); list = await changesAt(ll, z, step); } catch { list = null; }
     if (id !== look) return;
-    if (!list || !list.length) { $("psNote").textContent = "Couldn't reach the photo archive. Check your connection and try again."; lookedAt = null; return; }
+    if (!list || !list.length) { if (!shown.length) $("psOld").innerHTML = $("psNew").innerHTML = ""; $("psNote").textContent = "Couldn't reach the photo archive. Check your connection and try again."; lookedAt = null; return; }
     const found = list;
     list = found.map((f) => f.r);
     // The first two shown early weren't the rider's picks: newest against oldest now, as without them.
@@ -226,7 +229,10 @@
     let n = keep(prevNew, shown[0]), o = keep(prevOld, shown[shown.length - 1]);
     $("psNew").value = n.num; $("psOld").value = o.num;
     const note = () => { $("psNote").textContent = found.lost ? "Couldn't reach all of the photo archive: older photos may be missing here." : shown.length < 2 ? "Only one photo has been taken here so far. Try another spot." : `${shown.length} photos of this spot. Drag the ⇆ handle across the map.`; };
-    if (found.lost) { lookedAt = null; note(); } else $("psNote").textContent = shown.length < 2 ? "Only one photo has been taken here so far. Try another spot." : "Drag the ⇆ handle across the map. Finding when each photo was taken…";
+    // Said as done once the photos are found: their own dates replace the archive ones quietly as they come (alex's recording
+    // 2026-12-29: "Finding when each photo was taken…" stayed for over 20 s, with every photo already there to look at).
+    if (found.lost) lookedAt = null;
+    note();
     show();
     const dates = await Promise.all(found.map((f) => f.d));
     if (id !== look) return;
