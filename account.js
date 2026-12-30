@@ -115,7 +115,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   <div class="acct-alt"><button type="button" id="acctNew">New here? Create an account</button><button type="button" id="acctHave" hidden>Already have an account? Sign in</button><button type="button" id="acctLink">Forgot password? Email me a code</button></div>
   <div id="acctCodeBox" class="acct-code" hidden>
     <label for="acctCode">Code from the email</label>
-    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="12345678" data-kb-with="acctCodeGo">
+    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="12345678" data-kb-with="acctCodeGo" data-kb-say="acctMsg">
     <div class="acct-row"><button type="button" class="go" id="acctCodeGo">Sign in with the code</button></div>
   </div>
 </form>
@@ -410,7 +410,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     return t;
   }
   const withCap = (t, o = {}) => (t ? { ...o, captchaToken: t } : o);
-  function say(text, err) { const m = q("acctMsg"); m.textContent = text; m.className = "acct-msg" + (err ? " err" : ""); }
+  function say(text, err) { const m = q("acctMsg"); m.textContent = text; m.className = "acct-msg" + (err ? " err" : ""); if (window.tfKbFit) window.tfKbFit(); }
   async function creds() {
     const email = q("acctEmail").value.trim(), password = q("acctPass").value;
     await api.load();

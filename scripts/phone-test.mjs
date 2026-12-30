@@ -11239,7 +11239,20 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     await page.waitForFunction(() => document.documentElement.classList.contains("kb-up"), null, { timeout: 5000 });
     await wait(700);
     const r = await page.evaluate(() => { const at = (id) => document.getElementById(id).getBoundingClientRect(); return { code: at("acctCode").top, button: at("acctCodeGo").bottom, keys: visualViewport.height }; });
+    // On a short phone (about 300 px left above the keyboard), a refused code must not disappear with its reason out of view.
+    const short = await page.evaluate(async () => {
+      const m = document.getElementById("acctMsg"), was = [m.textContent, m.className];
+      document.documentElement.style.setProperty("--safe-top", "20px");
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => 330 });
+      visualViewport.dispatchEvent(new Event("resize")); await new Promise((ok) => setTimeout(ok, 700));
+      m.textContent = "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again."; m.className = "acct-msg err";
+      window.tfKbFit();
+      const out = { message: m.getBoundingClientRect().top, code: document.getElementById("acctCode").getBoundingClientRect().bottom };
+      [m.textContent, m.className] = was;
+      return out;
+    });
     await page.evaluate(() => { delete visualViewport.height; document.documentElement.style.removeProperty("--safe-top"); visualViewport.dispatchEvent(new Event("resize")); });
+    if (short.message < 20 || short.code > 330) throw new Error(`on a short phone, why the code was refused is out of view: ${JSON.stringify(short)}`);
     if (r.button > r.keys || r.code < 59) throw new Error(`the code box and its button don't both fit above the keyboard: ${JSON.stringify(r)}`);
   }, 300);
   // The email has no link to fall back on, so the code box must still be there after a reload or a closed box.
