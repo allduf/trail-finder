@@ -19,7 +19,7 @@
 // node scripts/ci/merge-line.mjs --test   its own checks, no network
 // node scripts/ci/merge-line.mjs --dry    what it would do now (needs gh)
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 
 export const CONTEXT = "merge line";
 const TURN = "Its turn";
@@ -63,6 +63,9 @@ export function checks(p) {
     return { state: "nomac", name: failed[0].name, tries, over: left.length < failed.length, ask: left.filter((r) => r.doneMin >= MAC_WAIT) };
   }
   if (bad) return { state: "failed", name: bad.name };
+  // Asked again and still no Mac: it comes back in line only once it has one, or it would hold the turn for nothing.
+  const waits = !p.turn && p.runs.find((r) => r.noMacYet);
+  if (waits) return { state: "nomac", name: waits.name, ask: [] };
   const need = ["Phone test", ...(p.screens ? ["Screens"] : []), ...(p.files.some((f) => NATIVE.test(f)) ? NATIVE_CHECKS : [])];
   const watch = new Set([...need, ...APP_CHECKS.filter((n) => by[n])]);
   // cancelled: stopped by a newer push, by hand, or by its time limit. Once more, then it counts as failed.
@@ -173,6 +176,8 @@ function selfTest() {
   asked("no Mac half an hour ago: asks again", [mac(2, 31)], "2", true);
   asked("no Mac just now: not yet", [mac(2, 5)], "", true);
   asked("no Mac too many times: stops asking", [mac(12, 31)], "", false);
+  asked("asked again, no Mac yet: out of the line, no second ask", [{ ...run("Low power 3D", null, 3), noMacYet: true }], "", true);
+  ok("waiting for a Mac on its own turn: keeps it", [pr(1, { turn: true, runs: [run("Phone test", "success"), { ...run("Low power 3D", null, 2), noMacYet: true }] })], 1, "wait");
   asked("no Mac beside a real failure: never", [mac(2, 31), run("Signal test", "failure")], "", false);
   ok("native.js waits for the app checks that run on it", [pr(1, { files: ["native.js"], runs: [run("Phone test", "success"), run("Low power 3D")] })], 1, "wait");
   const app = ["ios-app/App.swift"];
@@ -203,11 +208,14 @@ async function main(dry) {
     for (const r of api(`/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`).workflow_runs)
       if (r.name !== "Merge line" && (!newest.has(r.name) || newest.get(r.name).created_at < r.created_at)) newest.set(r.name, r);   // its own runs are no check
     return [...newest.values()].map((r) => ({ id: r.id, name: r.name, status: r.status, conclusion: r.conclusion, attempt: r.run_attempt,
-      doneMin: minutes({ created_at: r.updated_at }), noMac: r.conclusion === "failure" && APP_CHECKS.concat(MAC_CHECKS).includes(r.name) && noMac(r.id) }));
+      doneMin: minutes({ created_at: r.updated_at }), ...(APP_CHECKS.concat(MAC_CHECKS).includes(r.name) && {
+        noMac: r.conclusion === "failure" && noMac(r.id),
+        noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && /^macos/.test(j.labels[0] || "")) }) }));
   };
+  const jobsOf = (id) => api(`/actions/runs/${id}/jobs?per_page=100`).jobs;
   // Every job that did not pass was cancelled before a machine took it, and GitHub's own note on it says so.
   const noMac = (id) => {
-    const bad = api(`/actions/runs/${id}/jobs?per_page=100`).jobs.filter((j) => !["success", "skipped"].includes(j.conclusion));
+    const bad = jobsOf(id).filter((j) => !["success", "skipped"].includes(j.conclusion));
     return bad.length > 0 && bad.every((j) => j.conclusion === "cancelled" && !j.runner_name
       && api(`/check-runs/${j.id}/annotations`).some((a) => /not acquired by Runner/i.test(a.message || "")));
   };
@@ -269,7 +277,7 @@ async function main(dry) {
 
   const d = decide(prs);
   for (const p of prs) { const s = d.states.get(p.number); console.log(`#${p.number} ${s.state === "success" ? "GO" : "--"} ${s.text} | ${p.title}`); }
-  for (const r of d.asks) console.log(`Asks for a Mac again: "${r.name}" (run ${r.id}, try ${r.attempt + 1} of ${MAC_TRIES})`);
+  for (const r of d.asks) console.log(`Due to ask for a Mac again: "${r.name}" (run ${r.id}, try ${r.attempt + 1} of ${MAC_TRIES})`);
   console.log(d.leader ? `Next step: ${d.act} #${d.leader.number}` : "Nobody can go now.");
   if (!act) return;
   // Somebody's turn is on, or a Mac is waited for: the workflow's timer job looks again in a few minutes.
@@ -279,7 +287,11 @@ async function main(dry) {
   for (const l of left) if (lineStatus(l.head.sha)?.state === "success") setStatus({ sha: l.head.sha }, "pending", "Not in line: auto-merge is off");
   // Everyone else first, so two are never green at once.
   for (const p of prs) if (p.number !== d.leader?.number) { const s = d.states.get(p.number); setStatus(p, s.state, s.text); if (s.say) say(p, s.text); }
-  for (const r of d.asks) {   // only the jobs that got no machine
+  // One ask at a time, and only while fewer than 2 heavy runs go on (scripts/ci/heavy-slot.sh): only the jobs that got no
+  // machine start again, so their "slot" job does not wait for that itself.
+  const HEAVY = JSON.parse(readFileSync(new URL("./heavy-slot.sh", import.meta.url), "utf8").match(/^HEAVY='(.*)'$/m)[1]);
+  const heavy = d.asks.length ? api("/actions/runs?status=in_progress&per_page=100").workflow_runs.filter((r) => HEAVY.includes(r.name)).length : 0;
+  for (const r of heavy < 2 ? d.asks.sort((a, b) => b.doneMin - a.doneMin).slice(0, 1) : []) {
     try { api(`/actions/runs/${r.id}/rerun-failed-jobs`, "POST"); }
     catch (e) { console.log(`::warning::could not ask again for "${r.name}" (run ${r.id}): ${why(e)}`); }
   }
