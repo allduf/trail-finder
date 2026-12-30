@@ -33,10 +33,13 @@ export async function measuredSnowCheck({ phone, step, SITE, SPORTS }) {
     const r = await page.evaluate(async (keys) => {
       const pts = keys.map((k) => k.split(",").map(Number));
       await window.tfSnowAt(pts); await window.tfLoam.snowReady(keys);
-      return { cm: await window.tfSnowAt(pts), src: window.tfSnowSrcAt(pts), at: window.tfSnowReadAt(pts), road: window.tfLoam.snowLL(50.32, -122.8, 215), noHeight: window.tfLoam.snowLL(50.32, -122.8) };
+      return { cm: await window.tfSnowAt(pts), src: window.tfSnowSrcAt(pts), at: window.tfSnowReadAt(pts), asOf: window.tfSnowAsOf(pts), ends: window.tfLoam.ends([{ lat: 50.32, lon: -122.8, e: 215 }, { lat: 50.56, lon: -122.9, e: 900 }]), road: window.tfLoam.snowLL(50.32, -122.8, 215), noHeight: window.tfLoam.snowLL(50.32, -122.8) };
     }, [VILLAGE, HILL, FAR, LOW]);
     if (r.cm[0] !== 8 || r.cm[1] !== 8) throw new Error(`Pemberton reads ${r.cm[0]} and ${r.cm[1]} cm where its station measured 8`);
     if (r.src[0] !== "st" || Math.abs(r.at[0] - at) > 1000) throw new Error(`its source is "${r.src[0]}", read ${new Date(r.at[0]).toISOString()}`);
+    // Loops takes its "read at" from this one: not the time now.
+    if (Math.abs(r.asOf[0] - at) > 1000 || r.asOf[2] !== null) throw new Error(`Loops would say it was read ${r.asOf[0]}`);
+    if (r.ends.a !== 8 || r.ends.b !== 1 || r.ends.st !== 1) throw new Error(`a trail's ends read ${JSON.stringify(r.ends)}`);
     if (r.cm[2] !== 1 || r.src[2] !== "ec") throw new Error(`a spot 28 km away reads ${r.cm[2]} cm (${r.src[2]})`);
     if (r.cm[3] !== 1) throw new Error(`a spot 600 m below a station reads its ${r.cm[3]} cm`);
     if (r.road !== 8 || r.noHeight !== 1) throw new Error(`a road reads ${r.road} cm, a point with no height ${r.noHeight}`);

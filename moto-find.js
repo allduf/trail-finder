@@ -647,7 +647,8 @@
     if (!Lm || !Lm.snowReady || !Lm.snowLL) return;
     const at = xs.map((x) => (x.seg || lineOf(x.r))[(x.seg || lineOf(x.r)).length >> 1]);
     await Lm.snowReady(at.map((p) => `${p[0]},${p[1]}`));
-    xs.forEach((x, i) => { const lo = x.r.el && x.r.el[0], v = Lm.snowLL(at[i][0], at[i][1], lo); if (v != null) x.snow = Math.round(v); x.meas = Lm.measuredLL ? Lm.measuredLL(at[i][0], at[i][1], lo) : null; });
+    xs.forEach((x, i) => { const e = x.r.el && (x.r.el[0] + x.r.el[1]) / 2, v = Lm.snowLL(at[i][0], at[i][1], e);   // read at its middle: about its middle height
+      if (v != null) x.snow = Math.round(v); x.meas = Lm.measuredLL ? Lm.measuredLL(at[i][0], at[i][1], e) : null; });
   }
   // A closure on the stretch itself leads the card, with its source in the words (rule 13), and takes Plan this ride away.
   // Until it is checked there is no plan button; a check that didn't load everything says so.

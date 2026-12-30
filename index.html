@@ -4947,7 +4947,7 @@ out body;`;
     const lo = ps.reduce((a, p) => (p.e < a.e ? p : a)), hi = ps.reduce((a, p) => (p.e > a.e ? p : a));
     if (hi.e - lo.e < 100) return null;
     const a = ecSnowLL(lo.lat, lo.lon, lo.e), b = ecSnowLL(hi.lat, hi.lon, hi.e);
-    return a == null || b == null ? null : { a, b, lo: Math.round(lo.e), hi: Math.round(hi.e), ...(measuredLL(lo.lat, lo.lon, lo.e) || measuredLL(hi.lat, hi.lon, hi.e) ? { st: 1 } : {}) };
+    return a == null || b == null ? null : { a, b, lo: Math.round(lo.e), hi: Math.round(hi.e), st: (measuredLL(lo.lat, lo.lon, lo.e) ? 1 : 0) + (measuredLL(hi.lat, hi.lon, hi.e) ? 1 : 0) };
   }
   const ecAsking = new Map();   // tile -> its request still on its way, so a second caller waits for the same answer
   async function loadEcSnow(keys) {
@@ -5119,7 +5119,7 @@ out body;`;
   const cellOf = (t) => { const m = t.loamAt || t.center || L.latLng(t.geom[Math.floor(t.geom.length / 2)]); return `${(Math.round(m.lat * 50) / 50).toFixed(2)},${(Math.round(m.lng * 50) / 50).toFixed(2)}`; };
   // The Loam moisture index for other parts of the app (bike-trip.js: the loam estimate each day of a bike trip), read
   // the same way as a trail's: the same cell, soil type and rider tuning.
-  window.tfLoam = { cell: (lat, lng) => cellOf({ loamAt: { lat, lng } }), at: (h, i, key) => lmiAt(h, i, key), snow: (h, i, key, now) => snowAt(h, i, key, now), ends: (pts) => snowEnds(pts), snowLL: (lat, lon, el) => ecSnowLL(lat, lon, el), measuredLL: (lat, lon, el) => measuredLL(lat, lon, el), snowReady: (keys) => loadEcSnow(keys).catch(() => {}), isSnowy: (cm) => isSnowy(cm),
+  window.tfLoam = { cell: (lat, lng) => cellOf({ loamAt: { lat, lng } }), at: (h, i, key) => lmiAt(h, i, key), snow: (h, i, key, now, el) => snowAt(h, i, key, now, el), ends: (pts) => snowEnds(pts), snowLL: (lat, lon, el) => ecSnowLL(lat, lon, el), measuredLL: (lat, lon, el) => measuredLL(lat, lon, el), snowReady: (keys) => loadEcSnow(keys).catch(() => {}), isSnowy: (cm) => isSnowy(cm),
     frost: (h, i) => frostAt(h, i), isFrozen: (f) => isFrozen(f),
     level: (v) => { const l = lmiLevel(v); return l ? { word: l[1], ride: LMI_RIDE[LMI_LEVELS.indexOf(l)] } : null; }, isPrime: (v) => isPrimeLoam(v), ready: () => loamTuneReady };
   function loamOf(t) {
@@ -5291,7 +5291,7 @@ out body;`;
     let fzAt = 0, fzN = 0, ecN = 0;
     fzCells.forEach((c) => { if (c.t.size) { fzN++; fzAt += c.at; } });
     ecTiles.forEach((x) => { if (x.g) ecN++; });
-    const sig = [htReady.size, fzN, fzAt, ecN].join("/");
+    const sig = [htReady.size, fzN, fzAt, ecN, measured ? measured.at : 0].join("/");
     if (sig === splitSig || state.colorBy !== "loam") return false;
     splitSig = sig;
     return true;
@@ -5467,8 +5467,9 @@ out body;`;
   // Where the snow at each [lat, lon] comes from (status.js): "ec" Environment Canada's snow analysis, "st"
   // the snow one of its stations nearby measured, "om" Open-Meteo.
   window.tfSnowSrcAt = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }); return snowMeasured(k) ? "st" : snowEc(k) ? "ec" : "om"; });
-  // The time of a snow reading that is not the analysis just read (null: that one, or read within the hour).
-  window.tfSnowAsOf = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }); return ecSnowOn(k) ? null : loamFileAt(k); });
+  // The time of a snow reading that is not the analysis just read (null: that one, or read within the hour): a station's
+  // measured snow has the hour it was measured.
+  window.tfSnowAsOf = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }); return ecSnowOn(k) ? (measuredAt(k) || { at: null }).at : loamFileAt(k); });
   // When the snow at each [lat, lon] was read, whoever's it is (status.js, rule 9): Environment Canada's square, else the reading's own time.
   window.tfSnowReadAt = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }), c = loamCells.get(k) || {}, e = ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null; return (e && ((measuredAt(k) || {}).at || e.got)) || c.file || c.got || null; });
   window.tfFrozenAt = async (pts) => {
@@ -5512,9 +5513,10 @@ out body;`;
     const d = new Date(ts), fr = !!(window.tfLang && window.tfLang.lang === "fr"), today = d.toDateString() === new Date().toDateString();
     return d.toLocaleString(fr ? "fr-CA" : "en-CA", today ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   };
+  const measuredAsOf = (key, tag, cls) => { const m = measuredAt(key); return m ? ` <${tag} class="${cls}">as of ${esc(window.tfAsOf(m.at))}</${tag}>` : ""; };
   function loamBadge(t) {
     const v = loamOf(t), sn = snowOf(t), f = loamFileAt(cellOf(t)), asOf = f ? ` <small class="lm-asof">as of ${esc(window.tfAsOf(f))}</small>` : "";
-    if (isSnowy(sn)) return `<br><span class="loam snow" title="About ${sn} cm of snow likely on the ground here (${snowSrc(cellOf(t))})"><i style="background:${SNOW_COLOR}"></i>${snowIc(13)} Snow ${sn} cm${ecSnowOn(cellOf(t)) ? "" : asOf}</span>`;
+    if (isSnowy(sn)) return `<br><span class="loam snow" title="About ${sn} cm of snow likely on the ground here (${snowSrc(cellOf(t))})"><i style="background:${SNOW_COLOR}"></i>${snowIc(13)} Snow ${sn} cm${ecSnowOn(cellOf(t)) ? measuredAsOf(cellOf(t), "small", "lm-asof") : asOf}</span>`;
     if (isFrozen(frostOf(t))) return `<br><span class="loam" title="The soil surface is at or below 0°C here now (soil temperature estimate)"><i style="background:${FROZEN_COLOR}"></i>Frozen${asOf}</span>`;
     if (v == null) return "";
     const k = LMI_LEVELS.indexOf(lmiLevel(v));
@@ -5695,8 +5697,9 @@ out body;`;
     // Snow on the ground: Environment Canada's snow analysis at this spot where it has one (snowAt), else the weather
     // model's depth (its own ground height, which can differ from the trail's).
     // A station's measured snow where the analysis missed it (measuredLL), with its time.
-    const meas = ecSn ? measuredAt(key, w.elevation) || (ends && ends.st ? measured : null) : null;
-    const snowFrom = meas ? `Environment Canada snow station nearby, measured ${window.tfAsOf ? window.tfAsOf(meas.at) : new Date(meas.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, an estimate here; the days ahead add the weather model's change` : !ecSn && w.kept && w.kept.ec === 2 ? "Environment Canada snow station nearby, an estimate; the days ahead add the weather model's change" : ecSn || (w.kept && w.kept.ec) ? "Environment Canada snow analysis, an estimate; the days ahead add the weather model's change" : `weather model, an estimate${Number.isFinite(w.elevation) ? `, at ${Math.round(w.elevation)} m` : ""}`;
+    // Some of the card's figures only: both sources are named.
+    const mid = ecSn ? measuredAt(key, w.elevation) : null, meas = mid || (ecSn && ends && ends.st ? measured : null);
+    const snowFrom = meas ? `Environment Canada snow ${mid && (!ends || ends.st === 2) ? "station nearby" : "analysis and a station nearby"}, measured ${window.tfAsOf ? window.tfAsOf(meas.at) : new Date(meas.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, an estimate here; the days ahead add the weather model's change` : !ecSn && w.kept && w.kept.ec === 2 ? "Environment Canada snow station nearby, an estimate; the days ahead add the weather model's change" : ecSn || (w.kept && w.kept.ec) ? "Environment Canada snow analysis, an estimate; the days ahead add the weather model's change" : `weather model, an estimate${Number.isFinite(w.elevation) ? `, at ${Math.round(w.elevation)} m` : ""}`;
     const endsTxt = ends ? `about ${ends.a} cm at its lowest point (${ends.lo.toLocaleString("en-CA")} m)${snow != null && snow !== ends.a && snow !== ends.b ? `, ${snow} cm at its middle` : ""} and ${ends.b} cm at its highest point (${ends.hi.toLocaleString("en-CA")} m)` : "";
     const most = ends ? Math.max(snow == null ? 0 : snow, ends.a, ends.b) : snow;
     // All of it snowy (or no ends to compare): under snow. Snow at one end or the middle only: on part of it.
@@ -9382,7 +9385,7 @@ out body;`;
       const c = loamCells.get(key), box = live() && el.querySelector("[data-loam]");
       if (!box || !c) return;
       const f = loamFileAt(key), asOf = f ? ` <span class="mp-muted">as of ${esc(window.tfAsOf(f))}</span>` : "";
-      if (isSnowy(snowIn(key, c))) { box.innerHTML = `<p><b>Snow likely on the ground here</b> <span class="mp-muted">(${snowSrc(key)})</span>${ecSnowOn(key) ? "" : asOf}</p>`; return; }
+      if (isSnowy(snowIn(key, c))) { box.innerHTML = `<p><b>Snow likely on the ground here</b> <span class="mp-muted">(${snowSrc(key)})</span>${ecSnowOn(key) ? measuredAsOf(key, "span", "mp-muted") : asOf}</p>`; return; }
       if (isFrozen(frostIn(key, c))) { box.innerHTML = `<p><b style="color:${FROZEN_COLOR}">Ground likely frozen here</b> <span class="mp-muted">(Open-Meteo soil temperature at or below 0°C, an estimate: trails differ)</span>${asOf}</p>`; return; }
       if (c.lmi == null) return;
       const lv = lmiLevel(c.lmi), ride = LMI_RIDE[LMI_LEVELS.indexOf(lv)];
