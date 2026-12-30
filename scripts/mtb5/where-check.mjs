@@ -2,6 +2,7 @@
 // ride in Pemberton or Squamish, how do I let the app know?", with a screenshot where each area said "Likely under snow"
 // twice, the snow had no time, and its dark blue was hard to read on the dark card).
 // Called by scripts/phone-test.mjs with its own helpers. Trails, snow and the place search are stand-ins.
+import { readFileSync } from "node:fs";
 import { BUILT } from "./card-check.mjs";
 
 export async function rideWhereCheck({ phone, step, SITE, SPORTS }) {
@@ -61,9 +62,9 @@ export async function rideWhereCheck({ phone, step, SITE, SPORTS }) {
       if (!ok) throw new Error(`${name}: the first area is ${area}`);
       const on = await page.$$eval('#tdWhere [aria-pressed="true"]', (l) => l.map((b) => b.textContent));
       if (on.join() !== name) throw new Error(`${name} picked, but ${on.join(" and ") || "nothing"} is marked`);
-      // Squamish listed the North Shore's trails, 36 km away, before a picked town looked 20 km around it.
+      // Squamish listed the North Shore's trails, 36 km away, before a picked town looked 25 km around it.
       const far = await page.$$eval("#tdAreas .td-area header small", (l) => Math.max(...l.map((x) => parseInt(x.textContent, 10))));
-      if (name !== "Near me" && far > 20) throw new Error(`${name}: an area ${far} km away is listed`);
+      if (name !== "Near me" && far > 25) throw new Error(`${name}: an area ${far} km away is listed`);
       if (ms > 2000) throw new Error(`${name} took ${ms} ms (2 s at most)`);
     }
   }, 0);
@@ -98,8 +99,24 @@ export async function rideWhereCheck({ phone, step, SITE, SPORTS }) {
     await settled("From where you are,");
     if (!(await page.evaluate(() => document.activeElement.matches("#tdWhere [data-other]")))) throw new Error("the late location took the keyboard's place off Other place");
     l = await btns();
-    if (!l.includes("Kamloops") || !l.includes("Vernon")) throw new Error(`the location came late, in Kamloops: ${l.join(", ")}`);
+    if (!l.includes("Kamloops") || !l.includes("Sun Peaks")) throw new Error(`the location came late, in Kamloops: ${l.join(", ")}`);
     await page.evaluate(() => { window.tfToday.you = () => ({ lat: 50.1163, lng: -122.9574 }); });
+  }, 0);
+
+  // alex 2026-12-30: "Is the proposed location different for every user?" Halifax was offered Fredericton and Québec's
+  // resorts, Edmonton was offered Calgary and Golden: the list held only 23 towns, and any distance counted as near.
+  await step(p, S, N + "the towns offered are near you, all across Canada", async () => {
+    const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), bad = [];
+    const towns = [...read("status.js").matchAll(/\["([^"]+)", ([\d.]+), (-[\d.]+)\]/g)].map((m) => [m[1], +m[2], +m[3]]);
+    const km = (a, b) => Math.hypot((a[1] - b[1]) * 111.32 * Math.cos((a[0] * Math.PI) / 180), (a[0] - b[0]) * 110.57);
+    for (const a of JSON.parse(read("data/riding-areas.json")).areas) if (!towns.some((t) => km([t[1], t[2]], a.c) <= 25)) bad.push(`${a.name} has no town within 25 km in status.js TOWNS`);
+    for (const [where, lat, lng, want] of [["Halifax", 44.65, -63.57, "Halifax,Bridgewater,Ski Wentworth"], ["Edmonton", 53.55, -113.47, "Edmonton"], ["Kelowna", 49.888, -119.496, "Kelowna,Big White,Penticton,Vernon"], ["St. John's", 47.56, -52.71, ""]]) {
+      await page.evaluate((y) => { document.querySelector("dialog.today").close(); window.tfToday.you = () => y; window.tfTodayOpen(); }, { lat, lng });
+      const got = (await page.$$eval("#tdWhere [data-p]", (l) => l.map((b) => b.textContent))).filter((x) => x !== "Near me" && x !== "Kamloops").join();   // Kamloops: typed in above
+      if (got !== want) bad.push(`in ${where} the towns are "${got}", not "${want}"`);
+    }
+    await page.evaluate(() => { window.tfToday.you = () => ({ lat: 50.1163, lng: -122.9574 }); });
+    if (bad.length) throw new Error(bad.slice(0, 5).join("; "));
   }, 0);
 
   // Two sources at once: each area names its own, and there is no single line above that would be wrong for some.

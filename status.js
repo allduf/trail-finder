@@ -14,7 +14,7 @@
   "use strict";
   const T = window.tfToday, map = window.tfLeaflet;
   if (!T || !map || !window.L || !window.tfZoneTrails) return;
-  const CLOSE_KM = 5, NEAR_KM = 40, PLACE_KM = 20, AUTO_KM = 12, AREA_KM = 10, FIRE_KM = 25, NEW_DAYS = 183, REPORT_DAYS = 7, GO_MAX = 5;
+  const CLOSE_KM = 5, NEAR_KM = 40, PLACE_KM = 25, AUTO_KM = 12, AREA_KM = 10, FIRE_KM = 25, NEW_DAYS = 183, REPORT_DAYS = 7, GO_MAX = 5;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const kmTo = (a, b) => Math.hypot((a[1] - b[1]) * 111.32 * Math.cos(a[0] * Math.PI / 180), (a[0] - b[0]) * 110.57);
   const isPrime = (v) => v != null && v >= 40 && v < 60;
@@ -109,11 +109,39 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   // Where you want to ride (alex 2026-12-30, in Whistler: "If I want to go ride in Pemberton or Squamish, how do I let the
   // app know?"): Near me, the riding towns nearest you, or any other place typed in. It stays until another is picked or
   // the app is closed, and the map doesn't move.
-  const TOWNS = [["Whistler", 50.1163, -122.9574], ["Squamish", 49.7016, -123.1558], ["Pemberton", 50.3203, -122.8053], ["North Shore", 49.345, -123.04],
-    ["Sechelt", 49.4742, -123.7545], ["Cumberland", 49.618, -125.03], ["Kamloops", 50.6745, -120.3273], ["Kelowna", 49.888, -119.496], ["Penticton", 49.4991, -119.5937],
-    ["Vernon", 50.267, -119.272], ["Revelstoke", 50.9981, -118.1957], ["Rossland", 49.0786, -117.7993], ["Nelson", 49.4928, -117.2948], ["Fernie", 49.504, -115.0628],
-    ["Golden", 51.2961, -116.9631], ["Canmore", 51.0884, -115.3479], ["Calgary", 51.0447, -114.0719], ["Bromont", 45.2944, -72.6487], ["Mont-Sainte-Anne", 47.105, -70.9],
-    ["Mont-Tremblant", 46.1982, -74.5767], ["Gatineau Park", 45.5015, -75.851], ["Milton", 43.5105, -79.9765], ["Fredericton", 45.9849, -66.578]].map(([name, lat, lng]) => ({ name, c: [lat, lng] }));
+  // Every riding area in data/riding-areas.json is within 25 km of one of these, coast to coast (where-check.mjs). A town
+  // more than 150 km away is no suggestion: someone in St. John's gets Near me and Other place only.
+  const TOWN_KM = 150, TOWNS = [
+    ["Whistler", 50.116, -122.957], ["Squamish", 49.702, -123.156], ["Pemberton", 50.32, -122.805], ["North Shore", 49.345, -123.04], ["Sechelt", 49.474, -123.754],
+    ["Cumberland", 49.618, -125.03], ["Kamloops", 50.675, -120.327], ["Kelowna", 49.888, -119.496], ["Penticton", 49.499, -119.594], ["Vernon", 50.267, -119.272],
+    ["Revelstoke", 50.998, -118.196], ["Rossland", 49.079, -117.799], ["Nelson", 49.493, -117.295], ["Fernie", 49.504, -115.063], ["Golden", 51.296, -116.963],
+    ["Canmore", 51.088, -115.348], ["Calgary", 51.045, -114.072], ["Bromont", 45.294, -72.649], ["Mont-Sainte-Anne", 47.105, -70.9], ["Mont-Tremblant", 46.198, -74.577],
+    ["Gatineau Park", 45.502, -75.851], ["Fredericton", 45.985, -66.578], ["Lillooet", 50.686, -121.942], ["Powell River", 49.833, -124.524], ["Maple Ridge", 49.219, -122.602],
+    ["Abbotsford", 49.058, -122.253], ["Chilliwack", 49.166, -121.953], ["Hope", 49.383, -121.441], ["Princeton", 49.458, -120.511], ["Merritt", 50.112, -120.794],
+    ["Sun Peaks", 50.876, -119.911], ["Williams Lake", 52.142, -122.145], ["Salmon Arm", 50.7, -119.269], ["Osoyoos", 49.032, -119.468], ["Grand Forks", 49.033, -118.436],
+    ["Castlegar", 49.323, -117.658], ["Invermere", 50.517, -116.035], ["Kimberley", 49.671, -115.978], ["Cranbrook", 49.5, -115.769], ["Valemount", 52.833, -119.252],
+    ["Kaslo", 49.917, -116.919], ["Clearwater", 51.641, -120.028], ["Prince George", 53.917, -122.753], ["Quesnel", 52.978, -122.493], ["Mackenzie", 55.336, -123.094],
+    ["Tumbler Ridge", 55.13, -120.994], ["Smithers", 54.78, -127.174], ["Victoria", 48.436, -123.352], ["Nanaimo", 49.166, -123.94], ["Duncan", 48.783, -123.703],
+    ["Campbell River", 50.016, -125.245], ["Bowser", 49.445, -124.689], ["Sooke", 48.375, -123.728], ["Logan Lake", 50.492, -120.815], ["Edmonton", 53.55, -113.469],
+    ["Jasper", 52.879, -118.08], ["Hinton", 53.4, -117.586], ["Edson", 53.583, -116.436], ["Fox Creek", 54.4, -116.802], ["Medicine Hat", 50.039, -110.677],
+    ["Crowsnest Pass", 49.6, -114.435], ["Lake Louise", 51.425, -116.179], ["Whitehorse", 60.716, -135.054], ["Dauphin", 51.149, -100.05], ["Toronto", 43.706, -79.399],
+    ["Milton", 43.517, -79.883], ["Guelph", 43.546, -80.256], ["Kitchener", 43.425, -80.511], ["Woodstock", 43.133, -80.75], ["London", 42.983, -81.233], ["St. Marys", 43.25, -81.133],
+    ["Turkey Point", 42.711, -80.341], ["Collingwood", 44.483, -80.216], ["Barrie", 44.4, -79.666], ["Huntsville", 45.333, -79.216], ["Cobourg", 43.96, -78.165],
+    ["Ottawa", 45.411, -75.698], ["Thunder Bay", 48.382, -89.25], ["Caledon", 43.865, -79.993], ["Montréal", 45.509, -73.588], ["Sherbrooke", 45.4, -71.899],
+    ["Coaticook", 45.133, -71.799], ["Magog", 45.267, -72.149], ["Sutton", 45.1, -72.616], ["Sainte-Adèle", 45.95, -74.133], ["Saint-Jérôme", 45.78, -74.004],
+    ["Rigaud", 45.479, -74.302], ["Rawdon", 46.05, -73.716], ["Québec", 46.812, -71.215], ["Saint-Raymond", 46.89, -71.834], ["Baie-Saint-Paul", 47.441, -70.499],
+    ["La Malbaie", 47.654, -70.153], ["Trois-Rivières", 46.345, -72.548], ["Shawinigan", 46.567, -72.749], ["La Tuque", 47.433, -72.782], ["Saguenay", 48.417, -71.066],
+    ["Saint-Félicien", 48.65, -72.449], ["Matane", 48.829, -67.522], ["Gaspé", 48.833, -64.482], ["Carleton-sur-Mer", 48.107, -66.128], ["Rouyn-Noranda", 48.237, -79.023],
+    ["Drummondville", 45.883, -72.482], ["Victoriaville", 46.05, -71.966], ["Thetford Mines", 46.094, -71.305], ["Sept-Îles", 50.2, -66.382],
+    ["Sainte-Anne-des-Monts", 49.124, -66.492], ["Ripon", 45.783, -75.099], ["Ferme-Neuve", 46.7, -75.449], ["Saint-Donat", 46.319, -74.222], ["Saint John", 45.271, -66.056],
+    ["Campbellton", 48.008, -66.673], ["Halifax", 44.643, -63.577], ["Cochrane", 51.183, -114.469], ["Salmo", 49.194, -117.278], ["Parksville", 49.319, -124.316],
+    ["Saint-Côme", 46.278, -73.783], ["Mactaquac", 45.87, -66.899], ["Sainte-Geneviève-de-Batiscan", 46.567, -72.407], ["South Chilcotin", 50.95, -122.92],
+    ["Bragg Creek", 50.948, -114.6], ["Kananaskis", 50.98, -115.09], ["Big White", 49.738, -118.946], ["New Denver", 49.992, -117.374], ["Nordegg", 52.497, -116.081],
+    ["Elkwater", 49.651, -110.291], ["McBride", 53.323, -120.145], ["Carcross", 60.149, -134.701], ["Riding Mountain", 50.702, -99.881], ["Buffalo Pound", 50.58, -105.396],
+    ["Bridgewater", 44.537, -64.695], ["Ski Wentworth", 45.63, -63.559], ["Kouchibouguac", 46.8, -64.945], ["Vallée Bras-du-Nord", 47.089, -71.888], ["Massif du Sud", 46.608, -70.46],
+    ["Murdochville", 48.983, -65.444], ["Bonaventure", 48.312, -65.722], ["Lac-Sainte-Marie", 45.943, -75.871], ["Montebello", 45.655, -74.948], ["Minto", 46.077, -66.106],
+    ["Mount Washington", 49.749, -125.308]
+  ].map(([name, lat, lng]) => ({ name, c: [lat, lng] }));
   let place = null, typed = null, towns = [], placeBox = null;   // place: picked (null: near me); typed: the last one typed in
   const same = (a, b) => !!a && !!b && a.name === b.name && kmTo(a.c, b.c) < 15;   // the town list and the place search put a town's middle a km or two apart
   function renderWhere() {
@@ -141,7 +169,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     start(NEAR_KM);
   }
 
-  const townsNear = (c) => { towns = TOWNS.map((t) => [kmTo(t.c, c), t]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((x) => x[1]); };
+  const townsNear = (c) => { towns = TOWNS.map((t) => [kmTo(t.c, c), t]).filter((x) => x[0] <= TOWN_KM).sort((a, b) => a[0] - b[0]).slice(0, 4).map((x) => x[1]); };
   function open(opts) {
     const km = opts && opts.auto ? AUTO_KM : NEAR_KM;
     if (!dlg.open) { try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); } }
@@ -152,7 +180,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   }
   function start(km) {
     renderWhere();
-    // A picked town looks 20 km around it (Squamish listed the North Shore's trails at 36 km), and 40 where that has none.
+    // A picked town looks 25 km around it (Squamish listed the North Shore's trails at 36 km), and 40 where that has none.
     if (place) return draw({ c: place.c, name: place.name }, PLACE_KM);
     const ll = T.you(), m = T.center(), first = ll ? { c: [ll.lat, ll.lng], you: true } : { c: [m.lat, m.lng], you: false, wait: !!navigator.geolocation };
     const done = draw(first, km);
