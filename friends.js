@@ -35,11 +35,11 @@
     if (!a) return;
     if (!user && a.savedSession) return;   // no signal to confirm it: still signed in
     if (!user) { saveAdmin(false); placeButton(); flip(false); return; }
-    if (!a.client) return;
+    if (!a.client || !a.client.rpc) return;
     // Both asked at once: account.js waits for them after a sign-in.
     await Promise.all([
       a.client.rpc("tf_is_admin").then(({ data, error }) => { if (!error && a.user && !a.signingOut) { saveAdmin(data === true); placeButton(); } }).catch(() => {}),
-      friend(a).then((ok) => ok || new Promise((r) => setTimeout(r, 1000)).then(() => friend(a))),   // an error: asked once more
+      friend(a).then((ok) => ok || new Promise((r) => setTimeout(r, 400)).then(() => friend(a))),   // an error: asked once more
     ]);
   }
 

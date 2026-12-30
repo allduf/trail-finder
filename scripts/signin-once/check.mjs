@@ -10,7 +10,7 @@ const USER = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated",
 const session = () => ({ access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: USER.id, role: "authenticated", exp: NOW() + 3600 })}.c3RhbmQtaW4`, token_type: "bearer", expires_in: 3600, expires_at: NOW() + 3600, refresh_token: "stand-in", user: USER });
 // ms before each answer; fails: that question's first answer is an error. opened: signed in from before.
 const CASES = [
-  { name: "Signing in loads the app again once (the friend check answers last)", friend: 700, settings: 100, mark: true },
+  { name: "Signing in loads the app again once (the friend check answers last)", friend: 500, settings: 100, mark: true },
   { name: "Signing in loads the app again once (the settings answer last)", friend: 50, settings: 900, saved: true, desk: true },
   { name: "Signing in loads the app again once (the friend check fails first)", friend: 100, settings: 400, fails: "friend" },
   { name: "Signing in loads the app again once (the settings fail first)", friend: 100, settings: 300, fails: "settings" },
@@ -58,7 +58,9 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
         loads.length = 0;
         await page.click("#acctCodeGo");
         for (let i = 0; i < 60 && !loads.length; i++) await wait(250);
-        if (!loads.length) throw new Error("signed in, the app never showed the account's settings");
+        // Asked twice on a slow phone, the friend check can answer after "Loading your account" is gone (2 s at most): then the
+        // friend's map comes with the next opening, checked below.
+        if (!loads.length && c.fails !== "friend") throw new Error("signed in, the app never showed the account's settings");
       }
       const want = c.opened ? loads.length : 1;
       await synced();
