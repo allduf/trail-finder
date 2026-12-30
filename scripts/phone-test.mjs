@@ -11142,17 +11142,17 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
   await flow("Create an account", async () => { await page.click("#acctNew"); await page.fill("#acctPass", "probe-password-1"); await page.click("#acctSend"); });
   // alex 2026-12-29: the emailed code landed in Hotmail's junk folder, and the app never said to look there. The email
   // has only a code now, so the app must not speak of a link in it either.
-  const codeSent = (name, act) => step(p, "signin", `${file}: ${name} says to check the junk folder`, async () => {
+  const codeSent = (name, said, act) => step(p, "signin", `${file}: ${name} says to check the junk folder`, async () => {
     good = true;
     await act();
-    await page.waitForFunction(() => /code to probe@/.test(document.getElementById("acctMsg").textContent), null, { timeout: 15_000 }).catch(() => {});
+    await page.waitForFunction((t) => document.getElementById("acctMsg").textContent.includes(t), said, { timeout: 15_000 }).catch(() => {});
     if (!(await page.isVisible("#acctCodeBox"))) throw new Error("no box to type the emailed code in");
     const msg = await page.textContent("#acctMsg");
     if (!/code to probe@example\.com/.test(msg) || !/junk folder/i.test(msg)) throw new Error(`the message doesn't say to check the junk folder: "${msg}"`);
     if (/\blink\b/i.test(msg)) throw new Error(`the message speaks of a link, but the email has only a code: "${msg}"`);
   }, 300);
-  await codeSent("Create an account", () => page.click("#acctSend"));
-  await codeSent("Email me a code", async () => { await page.click("#acctHave"); await page.click("#acctLink"); });
+  await codeSent("Create an account", "Almost done", () => page.click("#acctSend"));
+  await codeSent("Email me a code", "Once you're in", async () => { await page.click("#acctHave"); await page.click("#acctLink"); });
   // The email has no link to fall back on, so the code box must still be there after a reload or a closed box.
   await step(p, "signin", `${file}: the code box is still there after a reload`, async () => {
     await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -11162,6 +11162,11 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     await page.waitForSelector("#acctCode", { state: "visible", timeout: 5000 }).catch(() => { throw new Error("nowhere to type the emailed code after a reload"); });
     const em = await page.inputValue("#acctEmail");
     if (em !== "probe@example.com") throw new Error(`the email the code went to isn't filled in ("${em}")`);
+    const msg = await page.textContent("#acctMsg");
+    if (!/code to probe@example\.com/.test(msg) || !/junk folder/i.test(msg)) throw new Error(`nothing says where the code went: "${msg}"`);
+    await page.fill("#acctEmail", "other@example.com");
+    await page.evaluate(() => { document.querySelector("dialog.acct").close(); window.tfAccount.open(); });
+    if ((await page.inputValue("#acctEmail")) !== "other@example.com") throw new Error("reopening the box put the old address back over the one just typed");
   }, 300);
   await p.ctx.close();
 }

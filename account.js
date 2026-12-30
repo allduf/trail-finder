@@ -204,8 +204,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (api.user) showSettings(false);
     else {
       q("acctMsg").textContent = ""; q("acctMsg").className = "acct-msg"; q("acctCode").value = ""; setMode("in");
-      if (codeWait()) q("acctEmail").value = codeWait();
-      if (!q("acctEmail").value) q("acctEmail").value = lsGet(LAST_EMAIL) || (savedUser() || {}).email || "";
+      if (!q("acctEmail").value) q("acctEmail").value = codeWait() || lsGet(LAST_EMAIL) || (savedUser() || {}).email || "";
       if (hasToken()) resume();
     }
     if (!box.open) box.showModal();
@@ -259,8 +258,9 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (box.open) capReady();
     q("acctPassTip").hidden = q("acctLegal").hidden = !nu;
     q("acctNew").hidden = nu; q("acctHave").hidden = !nu; q("acctLink").hidden = nu;
-    q("acctCodeBox").hidden = !codeWait();
-    say(capAsk ? CAP_TAP : "");
+    const sent = codeWait();
+    q("acctCodeBox").hidden = !sent;
+    say(capAsk ? CAP_TAP : sent ? `We emailed a code to ${sent}. Type it below. Can't find it? Check your junk folder too.` : "");
   }
   function showSettings(on) {
     q("acctMenu").hidden = on; q("acctSettings").hidden = !on; q("acctDelBox").hidden = true;
