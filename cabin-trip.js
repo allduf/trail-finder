@@ -494,7 +494,7 @@
     const drive = ios ? `https://maps.apple.com/?daddr=${a[0]},${a[1]}&dirflg=d` : `https://www.google.com/maps/dir/?api=1&destination=${a[0]},${a[1]}&travelmode=driving`;
     return `<p><b>${esc(w.from)}</b>${w.names && w.names.length ? ` <span class="sk-note">· via ${esc(w.names.join(", "))}</span>` : ""}</p>
       <div class="tp-stats"><span><b>${w.km.toFixed(1)}</b> km</span><span>↗ ${fmtM(w.up)}</span><span>↘ ${fmtM(w.down)}</span><span title="Munter estimate: 4 km or 400 m of climb an hour up, 10 km or 1000 m an hour down">⏱ ${fmtH(w.hIn)} in · ${fmtH(w.hOut)} out</span></div>
-      <div class="tp-stats"><span>${fmtM(w.park)} at the car → ${fmtM(w.hut)} at the cabin</span><span>steepest ${w.steep}°</span></div>
+      <div class="tp-stats"><span>${fmtM(w.park)} at the car → ${fmtM(w.hut)} at the cabin</span><span>steepest ${esc(w.steep)}°</span></div>
       <p><span class="sk-ates" style="--c:${C.color}">${C.label}</span> <span class="sk-note">avalanche terrain, estimated: ${esc(whyShown(w.why))}</span></p>
       ${w.offM >= 50 ? `<p class="sk-note">${fmtM(w.offM)} of it isn't on a mapped trail or road: it follows the terrain.</p>` : ""}
       ${w.unplowed >= 200 ? `<p class="sk-note"><b>${(w.unplowed / 1000).toFixed(1)} km of it is on gravel or logging roads</b>: usually not plowed in winter, so you likely ski it (counted in the km, climb and time).</p>` : ""}
@@ -503,7 +503,7 @@
       ${winterHtml(t)}
       ${w.src === "auto" && !w.known ? `<p class="sk-note">Starts at the closest paved road (usually plowed): the map can't tell if it's plowed today or if parking there is allowed.</p>` : ""}
       ${window.tfRiskLine ? window.tfRiskLine() : ""}
-      <div class="tp-btns"><button type="button" class="go" data-tp="show">Show the way in + conditions</button><a href="${drive}" target="_blank" rel="noopener">🚗 Drive</a><button type="button" data-tp="draw">✎ Draw my own</button></div>`;
+      <div class="tp-btns"><button type="button" class="go" data-tp="show">Show the way in + conditions</button><a href="${esc(drive)}" target="_blank" rel="noopener">🚗 Drive</a><button type="button" data-tp="draw">✎ Draw my own</button></div>`;
   }
   const renderWay = () => { const el = E.part("tpWay"); if (el) el.innerHTML = `<h4>The way in</h4>${wayHtml(cur())}`; E.renderLines(); };
   const renderTours = () => { const el = E.part("tpTours"); if (el) el.innerHTML = `<h4>Day tours from the cabin</h4>${toursHtml(cur())}`; };
