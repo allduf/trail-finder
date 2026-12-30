@@ -28,3 +28,13 @@ Supabase's own sender only allows a few emails an hour. Brevo is free and works 
    - Username: the Brevo Login, Password: the SMTP key
 5. Authentication → Rate Limits: set "Rate limit for sending emails" to 100 per hour.
 6. Test: sign out, tap "Forgot password? Email me a code" with your own email.
+
+## 3. Moving the sign-in emails to Resend (alex 2026-12-29, not switched yet)
+
+Brevo's free plan adds a hidden tracking picture that can't be turned off, and Hotmail put the emails in Junk. Resend's
+tracking is off by default (free: 100 emails a day). The privacy page must name Resend, live, before the switch.
+
+1. resend.com → Domains → Add Domain: trailfinderapp.ca, North Virginia. Add the records it shows in Cloudflare (alex says yes first).
+2. Once verified: API Keys → Create, permission "Sending access", this domain only. Paste the key straight into Supabase, nowhere else.
+3. Supabase: Authentication → Emails → SMTP Settings: host smtp.resend.com, port 465, username resend, password: the key.
+   The sender stays hello@trailfinderapp.ca. To go back, put the Brevo settings of step 2 above back in.
