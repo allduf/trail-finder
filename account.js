@@ -440,7 +440,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     else if (taken) { setMode("in"); say("You already have an account with this email. Type your password and tap Sign in.", false); q("acctPass").focus(); }
     else if (error) say(/sending|email.*(send|deliver)|smtp/i.test(error.message) ? "We couldn't send the email to finish your account just now. Try again in a few minutes. If it keeps happening, write to trailfinder.help@outlook.com." : /rate|seconds/i.test(error.message) ? "Too many tries just now. Wait a minute and try again." : error.message, true);
     else if (data.session) { box.close(); toast("Your account is ready. You're signed in."); }
-    else { codeFor(c.email); say(`Almost done: we emailed a code to ${c.email}. Type it below (or tap the link in the email).`); }
+    else { codeFor(c.email); say(`Almost done: we emailed a code to ${c.email}. Type it below. Can't find it? Check your junk folder too.`); }
   }
   function toast(text) {
     const t = document.createElement("div");
@@ -455,11 +455,12 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     q("acctLink").disabled = false;
     if (error && /captcha/i.test(error.message)) say(CAP_MSG, true);
     else if (error) say(/rate|seconds/i.test(error.message) ? "Too many emails just now. Wait a minute and try again." : /sending|smtp/i.test(error.message) ? "We couldn't send the email just now. Try again in a few minutes. If it keeps happening, write to trailfinder.help@outlook.com." : error.message, true);
-    else { codeFor(c.email); say(`We emailed a code to ${c.email}. Type it below. Once you're in, you can set a new password under Account → Settings.`); }
+    else { codeFor(c.email); say(`We emailed a code to ${c.email}. Type it below. Can't find it? Check your junk folder too. Once you're in, you can set a new password under Account → Settings.`); }
   });
   // Sign in with the code from the email (alex 2026-11-03). The iPhone app can't catch email links (they open Safari,
-  // so the rider got signed in there, not in the app); a code typed into the app works everywhere. The email still has
-  // the link too. Needs {{ .Token }} in the Supabase "Magic Link" and "Confirm signup" emails (supabase/email-setup.md).
+  // so the rider got signed in there, not in the app); a code typed into the app works everywhere. The email has
+  // no link (alex 2026-12-29: its tracked link looked like junk mail). Needs {{ .Token }} in the Supabase "Magic link" and
+  // "Confirm sign up" emails (supabase/email-setup.md).
   let codeEmail = "";
   function codeFor(email) { codeEmail = email; q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
   async function useCode() {

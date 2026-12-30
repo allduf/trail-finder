@@ -11106,12 +11106,14 @@ async function signIn(dev) {
 for (const file of ["index.html", "ride.html", "usage.html"]) {
   const p = await phone(dev === "desk" ? DESK : PHONE), { page } = p;
   const sent = [];
+  let good = false;   // true: Supabase says yes and "sends" the code
   await page.route("https://challenges.cloudflare.com/**", (r) => r.fulfill({ contentType: "text/javascript", body: `window.turnstile = { n: 0,
     render(el, o) { this.o = o; setTimeout(() => o.callback("stand-in-" + ++this.n), 50); return "w"; },
     reset() { setTimeout(() => this.o.callback("stand-in-" + ++this.n), 50); } };` }));
   await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp)/, (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
     sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token) });
+    if (good) return r.fulfill({ contentType: "application/json", body: JSON.stringify(/signup/.test(r.request().url()) ? { id: "0", aud: "authenticated", email: b.email, identities: [{ id: "0" }] } : {}) });
     r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: 400, error_code: "captcha_failed", msg: "captcha protection: request disallowed (stand-in)" }) });
   });
   const flow = (name, act) => step(p, "signin", `${file}: ${name} sends the person check`, async () => {
@@ -11138,6 +11140,18 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
   await flow("Sign in", () => page.click("#acctSend"));
   await flow("Email me a code", () => page.click("#acctLink"));
   await flow("Create an account", async () => { await page.click("#acctNew"); await page.fill("#acctPass", "probe-password-1"); await page.click("#acctSend"); });
+  // alex 2026-12-29: the emailed code landed in Hotmail's junk folder, and the app never said to look there. The email
+  // has only a code now, so the app must not speak of a link in it either.
+  const codeSent = (name, act) => step(p, "signin", `${file}: ${name} says to check the junk folder`, async () => {
+    good = true;
+    await act();
+    await page.waitForSelector("#acctCodeBox", { state: "visible", timeout: 15_000 });
+    const msg = await page.textContent("#acctMsg");
+    if (!/code to probe@example\.com/.test(msg) || !/junk folder/i.test(msg)) throw new Error(`the message doesn't say to check the junk folder: "${msg}"`);
+    if (/\blink\b/i.test(msg)) throw new Error(`the message speaks of a link, but the email has only a code: "${msg}"`);
+  }, 300);
+  await codeSent("Create an account", () => page.click("#acctSend"));
+  await codeSent("Email me a code", async () => { await page.click("#acctHave"); await page.click("#acctLink"); });
   await p.ctx.close();
 }
 }
