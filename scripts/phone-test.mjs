@@ -8013,6 +8013,33 @@ async function appBuild(kind, desk = false) {
         if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }
         if (!(await isUnder())) throw new Error("Winter again: the one map didn't come back");
       });
+      // Since 2026-12-30 the native map stays open into and out of Skiing (above), so nothing closes it afterwards to put a
+      // wrong style right: a sport picked while it opens must reach it, and a Flyover must not fly on in the next sport.
+      await check("a sport picked while the native map opens, or during a Flyover: the new sport's own map", async () => {
+        const at = () => ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1], l = (t.layers || []).slice(window.__l0 || 0).filter((x) => x.key === "base").pop(); return l ? l.data : o.base; });
+        const hold = () => ev(() => { const t = window.__tm; t.answer = new Promise((r) => { t.release = () => { t.answer = null; r({ under: true, drawn: true }); }; }); });
+        const mark = () => ev(() => { window.__l0 = (window.__tm.layers || []).length; });
+        const goes = async (what, want) => { for (let i = 0; i < 60 && ((await at()) !== want || !(await isUnder())); i++) await wait(50); const b = await at(); if (b !== want || !(await isUnder())) throw new Error(`${what}: the native map is on ${b}, not ${want}`); };
+        try {
+          await sport("ski"); await wait(800); await hold(); await mark();
+          await ev(() => window.Capacitor.Plugins.TrailMap.close());
+          await until(() => window.__tm.screen, null, 5000).catch(() => {});
+          await sport("hike"); await wait(900); await sport("ski"); await wait(900);   // both still opening
+          await ev(() => window.__tm.release());
+          await goes("Hiking to Skiing while it opens", "winter");
+          await sport("mtb"); await wait(800); if (/2D/.test(await b3Text())) await tap3d(); await wait(1500);
+          await hold(); await mark(); await tap3d(); await until(() => window.__tm.screen, null, 5000).catch(() => {});
+          await sport("ski"); await wait(900); await ev(() => window.__tm.release());
+          await goes("MTB's 3D to Skiing while it opens", "winter");
+          const n = await opens();
+          await ev(() => window.tfNative.moveWait(2000)); await sport("hike");   // as native-flyover.js while a tour flies
+          await until((n) => window.__tm.opens.length > n, n, 4000).catch(() => {});
+          if ((await opens()) === n) throw new Error("Skiing's Flyover flew on in Hiking");
+          await goes("Hiking after a Flyover", "sat");
+        } finally { await ev(() => { if (window.__tm.release) window.__tm.release(); window.__tm.answer = null; delete window.__l0; if (window.tfNative.moveWait) window.tfNative.moveWait(500); }); }
+        await sport("ski"); await wait(1200);
+        if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }
+      });
       // alex's iPhone on LTE (2026-11-28): the page hid its flat map before the native map had drawn anything, and the map
       // stayed blank white under the buttons. A native map that hasn't drawn the spot (drawn: false) leaves the page's
       // own flat map on screen, tried once more, then the flat map stays; 3D tapped then never leaves a blank map either.
