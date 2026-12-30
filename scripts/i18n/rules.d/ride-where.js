@@ -9,5 +9,6 @@
   R.push([/^Up to about (\d+) cm(?: \((Environment Canada snow analysis|Open-Meteo snow depth), an estimate(?:, read (.+))?\))?$/, function (m, c, s, w) { return "Jusqu'à environ " + c + " cm" + (s ? " (" + neigeRW(s, w) + ")" : ""); }]);
   R.push([/^(The trail:|All trails|\d+ of \d+ trails)( likely under snow)?, up to about (\d+) cm(?: \((Environment Canada snow analysis|Open-Meteo snow depth), an estimate(?:, read (.+))?\))?$/, function (m, n, u, c, s, w) {
     return (n === "The trail:" ? "Le sentier :" : quiRW(n)) + (u ? " probablement sous la neige" : "") + ", jusqu'à environ " + c + " cm" + (s ? " (" + neigeRW(s, w) + ")" : ""); }]);
-  R.push([/^(The trail|All trails|\d+ of \d+ trails) (now|as of (.+)) \(soil temperature estimate\)$/, function (m, n, a, w) {
-    return (n === "The trail" ? "Le sentier" : quiRW(n)) + " " + (w ? "en date " + (/[a-zéû]{3}/i.test(w) ? "du " : "de ") + w : "maintenant") + " (estimation de la température du sol)"; }]);
+  R.unshift([/^(?:Now|As of (.+)) \(soil temperature estimate\)$/, function (m, w) { return (w ? "En date " + (/[a-zéû]{3}/i.test(w) ? "du " : "de ") + w : "Maintenant") + " (estimation de la température du sol)"; }]);
+  R.push([/^(All trails|\d+ of \d+ trails) (now|as of (.+)) \(soil temperature estimate\)$/, function (m, n, a, w) {
+    return quiRW(n) + " " + (w ? "en date " + (/[a-zéû]{3}/i.test(w) ? "du " : "de ") + w : "maintenant") + " (estimation de la température du sol)"; }]);

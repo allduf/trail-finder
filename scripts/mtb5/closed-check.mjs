@@ -250,9 +250,9 @@ export async function pass5ClosedCheck(h) {
       const t0 = Date.now();
       W.tfTodayOpen();
       const $ = (s) => document.querySelector("dialog.today " + s), txt = (s) => ($(s) && !$(s).hidden ? $(s).textContent.replace(/\s+/g, " ") : "");
-      for (let i = 0; i < 80 && !/frozen/.test(txt(".td-frozen")); i++) await sleep(100);
+      for (let i = 0; i < 80 && !/soil temperature/.test(txt(".td-frozen")); i++) await sleep(100);
       out.ms = Date.now() - t0;
-      out.from1 = txt("#tdFrom"); out.frozen1 = txt(".td-frozen");
+      out.from1 = txt("#tdFrom"); out.frozen1 = txt(".td-frozen"); out.frozenHead = txt(".td-loam");
       const area = $(".td-area");
       for (let i = 0; i < 40 && !/closure/.test(txt(".td-close")); i++) await sleep(100);
       out.close = txt(".td-close");
@@ -264,11 +264,11 @@ export async function pass5ClosedCheck(h) {
       for (let i = 0; i < 60 && !/prime/.test(txt(".td-loam")); i++) await sleep(100);
       out.loam2 = txt(".td-loam"); out.frozen2 = txt(".td-frozen"); out.reads = n;
       // B14 and B4, snow: one trail under 12 cm, from the file both times.
-      n = 0; W.tfLoamAt = async (pts) => { n++; return pts.map(() => 50); }; W.tfSnowAt = async (pts) => pts.map(() => 12); W.tfFrostAt = async (pts) => pts.map(() => 0); W.tfLoamAsOf = W.tfSnowAsOf = (pts) => pts.map(() => fileAt);
+      n = 0; W.tfLoamAt = async (pts) => { n++; return pts.map(() => 50); }; W.tfSnowAt = async (pts) => pts.map(() => 12); W.tfFrostAt = async (pts) => pts.map(() => 0); W.tfLoamAsOf = W.tfSnowReadAt = (pts) => pts.map(() => fileAt);
       W.tfTodayOpen();
-      for (let i = 0; i < 80 && !/snow/.test(txt(".td-snow")); i++) await sleep(100);
+      for (let i = 0; i < 80 && !/cm/.test(txt(".td-snow")); i++) await sleep(100);
       await sleep(300);
-      out.snow = txt(".td-snow"); out.reads2 = n;
+      out.snow = txt(".td-snow"); out.snowHead = txt(".td-loam"); out.snowBy = txt("#tdSnowBy"); out.reads2 = n;
       const d = document.querySelector("dialog.today"); if (d && d.open) d.close();
       return out;
     });
@@ -287,9 +287,9 @@ export async function pass5ClosedCheck(h) {
     if (r.ms > 2000) bad.push(`the first area took ${r.ms} ms to show (B8)`);
     if (!/^From where you are/.test(r.from2) || !r.same) bad.push(`a fix 60 m away: the line reads "${r.from2.slice(0, 40)}", the areas were ${r.same ? "kept" : "drawn again"} (B8)`);
     // B4 and B14
-    if (!/^The trail: ground likely frozen as of /.test(r.frozen1) || /now/.test(r.frozen1)) bad.push(`frozen ground from a 5-hour-old file reads "${r.frozen1}" (B4, B14)`);
+    if (!/^As of .+ \(soil temperature estimate\)$/.test(r.frozen1) || !/Ground likely frozen/.test(r.frozenHead)) bad.push(`frozen ground from a 5-hour-old file reads "${r.frozen1}" (B4, B14)`);
     if (r.reads !== 2 || !/prime/.test(r.loam2) || r.frozen2) bad.push(`the live reading never replaced the file's: ${r.reads} read(s), "${r.loam2}", "${r.frozen2}" (B4)`);
-    if (!/^\s*The trail: likely under snow \(up to about 12 cm, Open-Meteo snow depth, an estimate, as of /.test(r.snow)) bad.push(`snow on an area of one trail, from the file, reads "${r.snow}" (B14, B4)`);
+    if (!/^\s*Up to about 12 cm$/.test(r.snow) || !/Likely under snow/.test(r.snowHead) || !/^Snow: Open-Meteo snow depth, an estimate, read \S/.test(r.snowBy)) bad.push(`snow on an area of one trail, from the file, reads "${r.snowHead}", "${r.snow}", "${r.snowBy}" (B14, B4)`);
     if (r.reads2 > 2) bad.push(`the card read the loam ${r.reads2} times (B4)`);
     if (bad.length) throw new Error(bad.join("; "));
   }, 0);

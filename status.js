@@ -115,9 +115,12 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     ["Golden", 51.2961, -116.9631], ["Canmore", 51.0884, -115.3479], ["Calgary", 51.0447, -114.0719], ["Bromont", 45.2944, -72.6487], ["Mont-Sainte-Anne", 47.105, -70.9],
     ["Mont-Tremblant", 46.1982, -74.5767], ["Gatineau Park", 45.5015, -75.851], ["Milton", 43.5105, -79.9765], ["Fredericton", 45.9849, -66.578]].map(([name, lat, lng]) => ({ name, c: [lat, lng] }));
   let place = null, typed = null, towns = [], placeBox = null;   // place: picked (null: near me); typed: the last one typed in
-  const same = (a, b) => !!a && !!b && a.name === b.name && kmTo(a.c, b.c) < 1;
+  const same = (a, b) => !!a && !!b && a.name === b.name && kmTo(a.c, b.c) < 15;   // the town list and the place search put a town's middle a km or two apart
   function renderWhere() {
-    const list = [...(typed && !towns.some((t) => same(t, typed)) ? [typed] : []), ...towns], on = (p) => (p ? same(p, place) : !place);
+    // The picked place and the last typed one always have a button, also when they aren't among the nearest towns.
+    const list = [...towns];
+    for (const p of [typed, place]) if (p && !list.some((t) => same(t, p))) list.unshift(p);
+    const on = (p) => (p ? same(p, place) : !place);
     $("tdWhere").innerHTML = `<button type="button" data-p="-1" aria-pressed="${on(null)}">Near me</button>${list.map((p, i) => `<button type="button" data-p="${i}" aria-pressed="${on(p)}">${esc(p.name)}</button>`).join("")}${window.tfPlaceSearch && window.tfPlaceSearch.box ? `<button type="button" data-other aria-expanded="${!$("tdOther").hidden}">Other place</button>` : ""}`;
     $("tdWhere").querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => go(list[+b.dataset.p] || null)));
     const o = $("tdWhere").querySelector("[data-other]");
@@ -137,11 +140,12 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     if (b) b.focus({ preventScroll: true });
   }
 
+  const townsNear = (c) => { towns = TOWNS.map((t) => [kmTo(t.c, c), t]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((x) => x[1]); };
   function open(opts) {
     const km = opts && opts.auto ? AUTO_KM : NEAR_KM;
     if (!dlg.open) { try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); } }
-    const at = T.you() || T.center(), c = [at.lat, at.lng];
-    towns = TOWNS.map((t) => [kmTo(t.c, c), t]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((x) => x[1]);
+    const at = T.you() || T.center();
+    townsNear([at.lat, at.lng]);
     $("tdOther").hidden = true;
     return start(km);
   }
@@ -154,7 +158,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     if (first.wait) navigator.geolocation.getCurrentPosition((p) => {
       if (!dlg.open || shown !== first) return;
       const c = [p.coords.latitude, p.coords.longitude];
-      if (kmTo(c, first.c) < 1) { first.you = true; fromLine(first, km); } else draw({ c, you: true }, km);
+      if (kmTo(c, first.c) < 1) { first.you = true; fromLine(first, km); } else { townsNear(c); renderWhere(); draw({ c, you: true }, km); }
     }, () => { if (dlg.open && shown === first) { first.wait = false; fromLine(first, km); } }, { timeout: 8000, maximumAge: 600000 });
     return done;
   }
@@ -334,7 +338,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
       if (icyN) icy.textContent = `${who(icyN).replace(/:$/, "")}: ground likely froze overnight, so it may be icy in spots (soil temperature estimate)`;
     }
     fr.hidden = !frozen.length;
-    if (frozen.length) fr.textContent = `${who(frozen.length).replace(/:$/, "")}${saidFrozen ? "" : ": ground likely frozen"} ${frAt ? `as of ${frAt}` : "now"} (soil temperature estimate)`;
+    if (frozen.length) fr.textContent = `${saidFrozen && n === 1 ? (frAt ? "As" : "Now") : `${who(frozen.length).replace(/:$/, "")}${saidFrozen ? "" : ": ground likely frozen"} ${frAt ? "as" : "now"}`}${frAt ? ` of ${frAt}` : ""} (soil temperature estimate)`;
   }
 
   // Rider reports from the last week, per area: how many, the latest, trees down.

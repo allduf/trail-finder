@@ -81,6 +81,25 @@ export async function rideWhereCheck({ phone, step, SITE, SPORTS }) {
     if (Math.abs(c0[0] - 50.67) < 0.3) throw new Error("picking a place moved the map");
   }, 0);
 
+  // Code review 2026-12-30: a picked town had no button once it wasn't among the nearest, a typed town got a second button
+  // of the same name, and a location that came late left the buttons on the map's towns.
+  await step(p, S, N + "the buttons follow where you are, and always show the picked place once", async () => {
+    const btns = () => page.$$eval("#tdWhere button", (l) => l.map((b) => (b.getAttribute("aria-pressed") === "true" ? "*" : "") + b.textContent));
+    const reopen = (you) => page.evaluate((y) => { document.querySelector("dialog.today").close(); window.tfToday.you = () => y; window.tfTodayOpen(); }, you);
+    await page.locator("#tdWhere button", { hasText: "Squamish" }).click();
+    await reopen({ lat: 50.67, lng: -120.33 });
+    await settled("From Squamish,");
+    let l = await btns();
+    if (l.filter((x) => x === "*Squamish").length !== 1 || l.filter((x) => /Kamloops/.test(x)).length !== 1) throw new Error(`in Kamloops with Squamish picked: ${l.join(", ")}`);
+    await page.locator("#tdWhere button", { hasText: "Near me" }).click();
+    await page.evaluate(() => { navigator.geolocation.getCurrentPosition = (ok) => setTimeout(() => ok({ coords: { latitude: 50.67, longitude: -120.33 } }), 300); window.tfLeaflet.setView([50.1163, -122.9574], 12, { animate: false }); });
+    await reopen(null);
+    await settled("From where you are,");
+    l = await btns();
+    if (!l.includes("Kamloops") || !l.includes("Vernon")) throw new Error(`the location came late, in Kamloops: ${l.join(", ")}`);
+    await page.evaluate(() => { window.tfToday.you = () => ({ lat: 50.1163, lng: -122.9574 }); });
+  }, 0);
+
   // Two sources at once: each area names its own, and there is no single line above that would be wrong for some.
   await step(p, S, N + "two snow sources are named on each area", async () => {
     await page.evaluate(() => { let i = 0; window.tfSnowSrcAt = (pts) => pts.map(() => (i++ % 2 ? "ec" : "om")); });
