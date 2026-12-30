@@ -330,7 +330,7 @@
     const by = {}, who = {};
     l.forEach((x) => { const k = x.sp || "Not set"; by[k] = (by[k] || 0) + 1; if (x.by) who[x.by] = (who[x.by] || 0) + 1; });
     const big = l.filter((x) => x.len).sort((a, b) => b.len - a.len)[0], kept = l.filter((x) => x.kept === "kept").length;
-    return `<div class="tp-tally"><b>${l.length} fish</b>: ${esc(Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(", "))}${big ? `<br>Biggest: ${esc(big.sp || "fish")}, ${big.len} cm${big.by ? ` (${esc(big.by)})` : ""}` : ""}<br>${kept} kept, ${l.length - kept} released${Object.keys(who).length > 1 ? `<br>${esc(Object.entries(who).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(" · "))}` : ""}</div>`;
+    return `<div class="tp-tally"><b>${l.length} fish</b>: ${esc(Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(", "))}${big ? `<br>Biggest: ${esc(big.sp || "fish")}, ${esc(big.len)} cm${big.by ? ` (${esc(big.by)})` : ""}` : ""}<br>${kept} kept, ${l.length - kept} released${Object.keys(who).length > 1 ? `<br>${esc(Object.entries(who).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(" · "))}` : ""}</div>`;
   }
   let catchDraft = {};
   function catchHtml(t) {
