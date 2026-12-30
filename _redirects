@@ -1,0 +1,4 @@
+# Cloudflare Pages (pages.yml publishes this file with the site). A page saved on a phone before 2026-12-30 still asks for
+# the map library under its old name the first time it opens after the update: it gets the fixed one (GHSA-jrc7-96c5-q579).
+/vendor/maplibre-gl-5.24.0.js /vendor/maplibre-gl-5.24.1.js 200
+/vendor/maplibre-gl-5.24.0.css /vendor/maplibre-gl-5.24.1.css 200

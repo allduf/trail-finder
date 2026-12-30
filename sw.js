@@ -147,13 +147,32 @@ async function networkFirst(req, e) {
   }
 }
 
-async function cacheFirst(req) {
+// A new map library has a new address (vendor/: the version is in the name), and Offline maps adds it to a saved area only
+// later, with signal (offline.js libsTopUp). Until then a phone with no signal, or over 2 s on a weak one, uses the copy
+// it has of the version before: without it, a saved area had no map at all (code review 2026-12-30).
+const LIB_NOW = "vendor/maplibre-gl-5.24.1.", LIB_BEFORE = LIB_NOW.replace("5.24.1", "5.24.0");
+async function libBefore(url) {
+  if (!url.includes(LIB_NOW)) return null;
+  const old = url.replace(LIB_NOW, LIB_BEFORE);
+  return (await ownHit(old)) || (await offMatch(old)) || null;
+}
+async function cacheFirst(req, e) {
   // A copy saved from a <script> or <link> tag is opaque, which a script's own download (CORS) can't use: the browser
   // makes that a failed download. Offline maps' 3D files (MapLibre from unpkg) stayed "Not finished" for good because
   // of it (phone-size test, 2026-10-30): those get the network, as a normal download.
   const usable = (h) => h && !(h.type === "opaque" && req.mode === "cors");
   const hit = await ownHit(req);
   if (usable(hit)) return hit;
+  // (only for the page's own <script> and <link>: Offline maps' downloads must never save the old file under the new name)
+  const before = req.destination ? await libBefore(req.url) : null;
+  if (before) {
+    const saved = await offMatch(req.url);
+    if (saved) return saved;
+    const get = fetch(req).then(async (r) => { if (!r.ok) throw new Error("" + r.status); const o = { status: 200, headers: r.headers }, b = await r.arrayBuffer();   // whole: a drop halfway fails here
+      await caches.open(VERSION).then((k) => k.put(req, new Response(b, o))).catch(() => null); return new Response(b, o); });
+    e.waitUntil(get.catch(() => null));   // carries on for next time
+    try { return await Promise.race([get, new Promise((_, no) => setTimeout(() => no(new Error("slow")), 2000))]); } catch { return before; }
+  }
   // Not in the app's own caches: the network, and every cache (Offline maps' 3D files) only with no network.
   let res;
   try { res = await fetch(req); } catch (err) { const any = await caches.match(req) || await savedData(req.url); if (usable(any)) return any; throw err; }
@@ -338,11 +357,11 @@ self.addEventListener("fetch", (e) => {
   const tile = TILES.find((t) => t.test(url));
   if (url.origin === self.location.origin && /\/data\/sharp-(r2|canada)\.json$/.test(url.pathname) && !url.search) { e.respondWith(listKept(req, e, networkFirst)); return; }
   if (tile) e.respondWith(tileFirst(req, tile, e).catch(() => fetch(req)));
-  else if (url.origin === self.location.origin && (url.searchParams.has("v") || url.pathname.includes("/vendor/"))) e.respondWith(cacheFirst(req));
+  else if (url.origin === self.location.origin && (url.searchParams.has("v") || url.pathname.includes("/vendor/"))) e.respondWith(cacheFirst(req, e));
   else if ((url.origin === self.location.origin || /^(allduf\.github\.io|trailfinder-winter2?\.netlify\.app|trailfinder-w[12]-\d+\.pages\.dev|trailfinder-summer(-15)?\.pages\.dev|trailfinder-sharpmid\.pages\.dev|trailfinder-sharp-\d+\.pages\.dev|trailfinder-sharpca-\d+\.pages\.dev|trailfinder-wide-\d+\.pages\.dev|photos\.trailfinderapp\.ca)$/.test(url.hostname)) && /\/trail-finder-(winter2?|summer|wide)\//.test(url.pathname) && !url.pathname.endsWith(".json")) e.respondWith(savedFirst(req));
   else if (url.origin !== self.location.origin && /^(allduf\.github\.io|trailfinder-winter2?\.netlify\.app|trailfinder-w[12]-\d+\.pages\.dev|trailfinder-summer(-15)?\.pages\.dev|trailfinder-sharpmid\.pages\.dev|trailfinder-sharp-\d+\.pages\.dev|trailfinder-sharpca-\d+\.pages\.dev|trailfinder-wide-\d+\.pages\.dev|photos\.trailfinderapp\.ca)$/.test(url.hostname) && /\/trail-finder-(winter2?|summer|wide)\/[^/]+\.json$/.test(url.pathname)) e.respondWith(listKept(req, e, savedIfNoNet));
   else if (url.origin === self.location.origin) e.respondWith(networkFirst(req, e));
-  else if (STATIC_HOSTS.includes(url.hostname)) e.respondWith(cacheFirst(req));
+  else if (STATIC_HOSTS.includes(url.hostname)) e.respondWith(cacheFirst(req, e));
   else if (url.hostname === "tiles.openfreemap.org") e.respondWith(openFreeMap(req, e));
   else if (HUNT_HOSTS.includes(url.hostname)) e.respondWith(savedFirst(req));
 });

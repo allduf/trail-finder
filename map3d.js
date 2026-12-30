@@ -6,7 +6,7 @@
   "use strict";
   const map = window.tfLeaflet, btn = document.getElementById("btn3d");
   if (!map || !btn || !window.L) return;
-  const LIB = "vendor/maplibre-gl-5.24.0";
+  const LIB = "vendor/maplibre-gl-5.24.1";
   // Town, peak and lake names in letters the user can read (alex 2026-10-30, in Japan: "Can we have the map in
   // English"): a name written in another script (Japanese, Korean, Russian...) shows its English name, or the
   // Latin-letter one from OpenMapTiles; French users get the French name first. Names already in Latin letters stay as
@@ -2971,7 +2971,7 @@
   // its depth buffer) and drapes that over the mountains. It keeps every buffer it ever made: one tilted view
   // toward the horizon that needed 14 leaves 14 (~470 MB) for the rest of the visit, the main thing that can run
   // an iPhone out of memory. Once the map is still, the spare ones are let go (they're made again if needed).
-  // MapLibre internals (pinned 5.24.0): any surprise just skips it.
+  // MapLibre internals (pinned 5.24.1): any surprise just skips it.
   const PHONE_BUFFERS = 12;   // enough for a view tilted to 70-75° (measured)
   // Each buffer is 1024 px on phones instead of 2048: ~8 MB instead of ~32, so 12 are ~100 MB instead of ~380, and
   // the map draws about twice as many frames while moving (phone test at Blackcomb). 2048 and then 1536 px for every
@@ -3331,7 +3331,7 @@
   window.tf3dHandMove = () => !PHONE && !!gl && byHand && gl.isMoving();
   window.tf3dCrisp = (want) => { if (!gl || !gl.getLayer("crisp-lines")) return; gl.setLayoutProperty("crisp-lines", "visibility", want ? "visible" : "none"); crispDraped(!want, true); };
 
-  // Mountain heights leak in MapLibre 5.24.0: when a neighbouring height tile arrives, the edges of the tiles
+  // Mountain heights leak in MapLibre 5.24.1: when a neighbouring height tile arrives, the edges of the tiles
   // already drawn are filled in and each gets a NEW 1 MB picture on the graphics card, the old one never freed.
   // A 10-minute Blackcomb session piled up ~110 of them and the graphics memory kept climbing (120 -> 435 MB)
   // until the iPhone app restarted (phone test, 2026-10-27). So the new heights go into the tile's own picture.
@@ -3367,7 +3367,7 @@
   // every frame, so the map dropped to 6-11 frames a second with stops up to 0.3 s (alex's computer recording). Now at
   // most PAINTS_PER_FRAME pieces are painted again in one frame, nearest first; the others keep showing the picture
   // they had (a photo a few frames late) and get their turn in the next frames. Ground never painted before (new in
-  // view) is always painted at once. MapLibre internals (pinned 5.24.0): any surprise leaves MapLibre as it is.
+  // view) is always painted at once. MapLibre internals (pinned 5.24.1): any surprise leaves MapLibre as it is.
   const PAINTS_PER_FRAME = PHONE ? 4 : 3;
   // While the map is being turned or moved, a computer paints one piece again per frame (alex 2026-11-14: "rotation still
   // lag", desktop recording): ground new in view is still painted at once, a photo arriving for ground already shown
@@ -3503,11 +3503,11 @@
   // (2) Each piece starting to load told the map whether its whole source was loaded, which checks all that source's
   // pieces, dozens of times a frame while turning; a piece just starting to load means "not loaded", so that check is
   // skipped unless something listens for "sourcedataloading" (nothing in the app does).
-  // MapLibre internals (pinned 5.24.0): any surprise leaves MapLibre as it is.
+  // MapLibre internals (pinned 5.24.1): any surprise leaves MapLibre as it is.
   // Computers only (alex 2026-11-25: computer recordings get computer fixes; phones draw 3D natively).
   let paintCoords = null;   // each source's drawable pieces, sorted once for the frame being painted (quickPieces, 6)
   let pieceBoxes = null;   // each candidate piece's box, kept while MapLibre picks the pieces of every source (quickPieces)
-  // MapLibre's own formula for how detailed a piece should be (5.24.0, covering tiles: Te(a, b)), operation for
+  // MapLibre's own formula for how detailed a piece should be (5.24.1, covering tiles: Te(a, b)), operation for
   // operation, with its two sums kept while the camera stays where it is (quickPieces, 5). One function per (a, b).
   const pieceZooms = {};
   const pieceZoom = (a, b) => pieceZooms[a + "/" + b] || (pieceZooms[a + "/" + b] = (() => {
@@ -3529,7 +3529,7 @@
     };
   })());
   window.tf3dPieceZoom = pieceZoom;   // for tests (compared with MapLibre's own)
-  const sameMath = () => !PHONE && !!(window.maplibregl && typeof maplibregl.getVersion === "function" && maplibregl.getVersion() === "5.24.0");
+  const sameMath = () => !PHONE && !!(window.maplibregl && typeof maplibregl.getVersion === "function" && maplibregl.getVersion() === "5.24.1");
   function quickPieces() {
     if (PHONE || !gl) return;
     const T = gl.terrain, st = gl.style;
@@ -3636,7 +3636,7 @@
     }
     // (5) How detailed a candidate piece should be, for how far it is from the camera: MapLibre's formula adds up two
     // curves in 20 steps for every candidate of every source, and both sums are the same for a whole frame (they depend
-    // on the camera only). Here is the same formula, operation for operation (MapLibre 5.24.0, covering tiles), with
+    // on the camera only). Here is the same formula, operation for operation (MapLibre 5.24.1, covering tiles), with
     // those sums worked out once per camera position (pieceZoom). Only on that exact version.
     // (The sources with their own detail setting get theirs where it is set: "lod" below.)
     const same = sameMath();
@@ -3682,7 +3682,7 @@
   // the ground in the middle) and for every lookup of a point (a click, the trail-name tip): ~0.1 s each in the test
   // browser, and the turn jumped as it began. Now the ray from the camera through the point is followed down until it
   // meets the heights MapLibre already holds (the same heights the mountains are drawn with): nothing is drawn or
-  // read back. In the sky, or with no heights there yet, MapLibre's own answer is used. MapLibre internals (pinned 5.24.0).
+  // read back. In the sky, or with no heights there yet, MapLibre's own answer is used. MapLibre internals (pinned 5.24.1).
   // Computers only (alex 2026-11-25: computer recordings get computer fixes; phones draw 3D natively).
   const GROUND_STEP_M = 40;   // metres across the ground between two looks along the ray (a ridge is wider), then halved 14 times
   function cpuGround() {
@@ -4001,7 +4001,7 @@
       };
     } catch {}
   }
-  // Picture layers drawn again leak in MapLibre 5.24.0 too: when a raster source's address changes (setTiles: Snow
+  // Picture layers drawn again leak in MapLibre 5.24.1 too: when a raster source's address changes (setTiles: Snow
   // and rain forecast each time new forecast points come in, the radar's frames, the avalanche day) every tile in view
   // loads again and gets a new picture on the graphics card, and its old one is dropped without being freed. With
   // Snow and rain forecast on, the graphics memory climbed every move (76 -> 240 MB in 18 moves and still rising,
@@ -4056,7 +4056,7 @@
   // drawing. Skiing at Blackcomb has ~140 pins (slackcountry names and gates, resorts, webcams, parking...): ~37,000
   // read-backs in four finger drags, and the map lagged then ran out of memory (alex, 2026-10-25). All our pins stay
   // fully shown behind ridges anyway (opacityWhenCovered 1), so those skip the check. MapLibre internals (pinned
-  // 5.24.0): any surprise keeps its own check.
+  // 5.24.1): any surprise keeps its own check.
   //
   // Pins past the end of the 3D ground float in the sky: MapLibre stops drawing the ground a bit short of the true
   // horizon (85%), and a far pin is lifted by its own height, so webcams, huts and lifts 50+ km away hung above the
@@ -5348,7 +5348,7 @@
     // 5 now (headless test, 2026-11-11; see also spreadPaints). Nothing needs that ground while the map moves (the trail-name tip under the mouse waits
     // for a still map, and no finger-move map event is listened to), so it's skipped then. Panning, turning and
     // tilting don't use these map events: they keep their own (MapLibre's handlers, untouched).
-    // MapLibre internals (pinned 5.24.0): any surprise leaves MapLibre as it is.
+    // MapLibre internals (pinned 5.24.1): any surprise leaves MapLibre as it is.
     try {
       const byId = gl.handlers && gl.handlers._handlersById, mapEv = byId && byId.mapEvent, hover = byId && byId.blockableMapEvent;
       if (hover && typeof hover.mousemove === "function") {

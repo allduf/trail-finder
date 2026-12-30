@@ -20,8 +20,8 @@
   const TILE_KB = 25;          // rough average vector tile in the mountains, for the estimate
   const DATA = ["trails", "names", "mtb", "heights", "roads", "unmapped"];
   const LIBS = [
-    "vendor/maplibre-gl-5.24.0.js",
-    "vendor/maplibre-gl-5.24.0.css",
+    "vendor/maplibre-gl-5.24.1.js",
+    "vendor/maplibre-gl-5.24.1.css",
     "vendor/maplibre-gl-leaflet-0.1.3.js",
   ];
   const GLYPH_RANGES = ["0-255", "256-511", "512-767", "768-1023", "8192-8447"]; // Latin, accents, punctuation

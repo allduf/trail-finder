@@ -7,6 +7,7 @@
 //  - A trail file the server didn't give, and the area still said "Works with no signal".
 //  - Signal lost during a save: the bar climbed to 95% with nothing coming, for minutes.
 //  - A saved data file asked for with a newer ?v= wasn't found with no signal (sw.js).
+//  - An area saved before a new map library had no map with no signal right after the update (sw.js).
 //  - "This map style isn't saved" was cut off at the phone's edge.
 // Run: node scripts/offline-files-test.mjs   (needs the playwright package, Chromium)
 import { createServer } from "node:http";
@@ -29,11 +30,13 @@ const FIX = {
   "data/photo-backup-squares.json": [[324, 693], [324, 694]],
 };
 const broken = new Set();   // files the server fails on (500)
+const cut = new Set();      // files whose signal drops halfway
 const dead = new Set();     // files with no answer at all, as with no signal (setOffline doesn't reach sw.js on every Playwright version)
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html", file = normalize(join(root, path));
   const json = (o) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(o));
   if (dead.has(path)) return req.socket.destroy();
+  if (cut.has(path)) { res.writeHead(200, { "content-type": "text/javascript", "content-length": 9000 }); res.write("/* the first half"); return setTimeout(() => req.socket.destroy(), 200); }
   if (broken.has(path)) return res.writeHead(500).end();
   if (FIX[path]) return json(FIX[path]);
   try {
@@ -177,6 +180,27 @@ await Promise.all([
       return [size, asked, n, text].join();
     });
     if (reads !== '7,0,1,{"t":1}') throw new Error("size, reads when asked, reads when answered, text: " + reads);
+    await ctx.close();
+  }),
+  // Code review 2026-12-30: a new map library has a new address, and an area saved before it had no map with no signal
+  // until 25 s of the new version had run with signal.
+  check("An area saved with the map library before this one still has its map with no signal (sw.js)", async () => {
+    const { ctx, page } = await open("mtb", true);
+    await page.evaluate(() => navigator.serviceWorker.ready); await wait(500);
+    await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => navigator.serviceWorker.controller && window.tfFiles, null, { timeout: 20000 });
+    const now = (await readFile(join(root, "offline.js"), "utf8")).match(/vendor\/maplibre-gl-[\d.]+\.js/)[0], before = (await readFile(join(root, "sw.js"), "utf8")).match(/LIB_BEFORE = .*"([\d.]+)"\)/)?.[1];
+    const ask = () => page.evaluate((u) => new Promise((ok) => { delete window.maplibregl; window.oldLib = 0; const s = document.createElement("script"); s.src = u; s.onerror = () => ok("nothing"); s.onload = () => ok(window.oldLib ? "the saved one" : window.maplibregl ? window.maplibregl.getVersion() : "?"); document.head.append(s); }), now);
+    await page.evaluate(async ([u, old]) => {
+      for (const k of await caches.keys()) await (await caches.open(k)).delete(u);
+      await window.tfFiles.offline.put(new URL(old, location.href).href, new Response("window.oldLib = 1;", { headers: { "content-type": "text/javascript" } }));
+    }, [now, now.replace(/[\d.]+(?=\.js)/, before || "5.24.0")]);
+    dead.add(now);
+    const off = await ask(), kept = await page.evaluate((u) => fetch(u).then((r) => r.text(), () => "nothing"), now);
+    dead.delete(now); cut.add(now); const half = await ask(); cut.delete(now); const on = await ask();
+    if (half !== "the saved one") throw new Error("with the signal dropping halfway it got: " + half);
+    if (kept !== "nothing") throw new Error("Offline maps would save the old library under the new name");
+    if (off !== "the saved one") throw new Error("with no signal it got: " + off);
+    if (!now.includes(on)) throw new Error("with signal it got: " + on);
     await ctx.close();
   }),
 ]);
