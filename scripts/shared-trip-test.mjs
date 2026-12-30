@@ -78,13 +78,22 @@ async function sportCheck([kit, extra]) {
     const cases = [{ d: doc, name: "" }];
     for (const s of all) for (const [w, v] of [["HTML", `"'><i class=tf-evil></i>`], ["link", "javascript:void(window.tfEvil=1)"]])
       if (w === "HTML" || !s.key) cases.push({ d: poison(doc, s, v), name: `${w} in ${s.path.join(".")}${s.key ? " (its name)" : ""}` });
+    // The same link as a list, and in a copy already on the phone whose link was replaced (it never syncs again).
+    const isLink = (s) => !s.key && /^https:/.test(String(s.path.reduce((o, k) => o[k], doc)));
+    for (const s of all.filter(isLink)) {
+      cases.push({ d: poison(doc, s, ["javascript:void(window.tfEvil=1)"]), name: `link in a list in ${s.path.join(".")}` });
+      cases.push({ d: poison(doc, s, "javascript:void(window.tfEvil=1)"), saved: true, name: `saved link in ${s.path.join(".")}` });
+    }
     const out = await page.evaluate(async ([kit, cases]) => {
       const T = window.tfTrips[kit], hits = [], wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
       let doc = null, opened = "";
       window.tfAccount = { enabled: true, user: null, load: async () => {}, client: { rpc: async (fn, a) => ({ data: fn === "trip_get" ? { rev: 1, by: "Sam", data: JSON.parse(JSON.stringify(doc)) } : { ok: true, rev: (a.p_rev || 1) + 1 } }) } };
       for (const [i, c] of cases.entries()) {
         doc = c.d;
-        try { await T.join(`00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, "testkey-000000"); } catch (e) { if (!i) throw e; }
+        const id = `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, key = "testkey-000000";
+        try {
+          if (c.saved) T.start({ id: "s" + i, at: Date.now(), ...doc, share: { id, key, rev: 1, base: doc, by: "Sam", dead: 1, err: "replaced" } }); else await T.join(id, key);
+        } catch (e) { if (!i) throw e; }
         await wait(25);
         if (!i) { const t = T.cur(); opened = t && t.name === "Trip" && document.body.textContent.includes("Guitar") ? "" : `the shared trip didn't open (${t ? t.name : "no trip"}: ${[...document.querySelectorAll(".toast,#toast,[role=status]")].map((x) => x.textContent).join(" | ").slice(0, 300)})`; if (opened) return { opened, hits }; }
         if (document.querySelector(".tf-evil") || [...document.querySelectorAll("a[href]")].some((a) => a.protocol === "javascript:" && /tfEvil/.test(a.href))) hits.push(c.name);

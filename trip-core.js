@@ -222,6 +222,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   // ---------- trips ----------
   const newTrip = () => ({ id: Date.now().toString(36), hut: null, name: "", date: addDays(localDate(new Date()), 1), nights: 2, people: 4, at: Date.now(), lines: [], ...(K.newTrip ? K.newTrip() : {}), ...packTpl() });
   function start(t) {
+    if (t.share) cleanDoc(t);   // a copy saved before this check, or one that can't sync any more
     cur = t; view = null;
     try { sessionStorage.setItem("tf:tripOpen", t.id); } catch {}   // back on the same trip if the page reloads (signing in)
     if (!t.own) Object.assign(t, packTpl());   // a trip from before your own items: starts with your usual ones
@@ -834,7 +835,12 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   const otherLink = (v) => { const u = String(v).replace(/[\x00-\x20]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(u) && !/^https?:/i.test(u); };   // a link that opens no web page
   function cleanDoc(d) {
     if (!d || typeof d !== "object") return d;
-    const walk = (o) => { for (const k of Object.keys(o)) { const v = o[k]; if (v && typeof v === "object") walk(v); else if (v && /(site|url|link|href)$/i.test(k) && otherLink(v)) o[k] = ""; } };
+    const walk = (o, link) => {   // link: inside a field that holds a web address, also when it's a list
+      for (const k of Object.keys(o)) {
+        const v = o[k], l = link || /(site|url|link|href)$/i.test(k);
+        if (v && typeof v === "object") walk(v, l); else if (v && l && otherLink(v)) o[k] = "";
+      }
+    };
     walk(d);
     if (d.nights !== undefined) d.nights = whole(d.nights, 0, 10);
     if (d.people !== undefined) d.people = whole(d.people, 1, 40);
