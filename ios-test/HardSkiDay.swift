@@ -5,13 +5,15 @@ import Foundation
 // RealIPhoneTests never stay that long in one sport. Sport "ski-day" there: every Skiing layer on, elevation lines too,
 // then Blackcomb, Revelstoke and Niseko, close up, turned round and tipped to the horizon, three times over. Each step is timed
 // and its memory read by RealIPhoneTests' own step() (more than MOST pictures or MOST_MB fails there); here, one thing
-// more: a later time round must not hold much more than the first, or a long day fills the phone up.
+// more: the third time round must not hold much more than the second, or a long day fills the phone up.
 // Frames are written down, with how hot the phone is, and never fail alone: a hot phone is slower by itself.
 enum HardSkiDay {
     static let places: [(name: String, lat: Double, lon: Double)] = [("Blackcomb", 50.0944, -122.9055), ("Revelstoke", 50.9580, -118.1180), ("Niseko", 42.8620, 140.6980)]
     static let layers = ["avyBtn", "camsBtn", "liftsBtn", "uphillBtn", "slackBtn", "freeBtn", "skiCamperBtn", "skiHeliCatBtn", "contourBtn"]
     static let switches = ["tour", "snowmobile", "club", "sledzone", "glacier"]   // Skiing's own lines and areas, on from the start
-    static let GROWS_MB = 300.0
+    // The first time round fills the app's own stores (2026-12-30, two runs on an iPhone 16 Pro: 90 to 195 MB more the second
+    // time), then it levels off: 18 to 39 MB more the third time.
+    static let GROWS_MB = 150.0
 
     // What the test lends: the page's JavaScript, one timed step, a slide of zoom or direction, the tilt, a rest, the memory now.
     struct Hands {
@@ -45,7 +47,7 @@ enum HardSkiDay {
         h.rest(8, {})
         let now = Set(read().components(separatedBy: ",")), off = every.components(separatedBy: ",").filter { !now.contains($0) }
         if !off.isEmpty { h.problem("ski day: layers not on: \(off.joined(separator: ", "))") }
-        var first: [String: Double] = [:]
+        var second: [String: Double] = [:]
         for lap in 1...3 {
             for p in places {
                 _ = h.js("Capacitor.Plugins.TrailMap.layer({key:'under',data:JSON.stringify({cam:{lat:\(p.lat),lon:\(p.lon),zoom:12.7}})});'ok'")
@@ -60,8 +62,8 @@ enum HardSkiDay {
                 }
                 if lap == 1 { h.shot("ski-day-\(p.name)") }
                 let mb = h.memory()
-                if let was = first[p.name], mb > was + GROWS_MB { h.problem("ski day, \(p.name): \(Int(mb)) MB on time \(lap), \(Int(was)) on the first") }
-                if lap == 1 { first[p.name] = mb }
+                if lap == 3, let was = second[p.name], mb > was + GROWS_MB { h.problem("ski day, \(p.name): \(Int(mb)) MB the third time, \(Int(was)) the second") }
+                if lap == 2 { second[p.name] = mb }
             }
         }
     }
