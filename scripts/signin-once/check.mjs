@@ -32,7 +32,7 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
       if (/\/auth\/v1\/(verify|token)/.test(path)) return say(session());
       if (/\/auth\/v1\/user/.test(path)) return say(USER);
       if (/\/rpc\/tf_is_admin$/.test(path)) return say(false);
-      if (/\/rpc\/tf_is_friend$/.test(path)) { await wait(c.friend); return failed("friend") ? say({ message: "stand-in" }, 500) : say(true); }
+      if (/\/rpc\/tf_is_friend$/.test(path)) { await wait(c.friend); return failed("friend") ? say({ message: "stand-in" }, 500) : say(!c.gone); }
       if (/\/rest\/v1\/settings$/.test(path)) {
         if (q.method() !== "GET") { const b = JSON.parse(q.postData() || "{}"); row = { data: b.data, updated_at: b.updated_at }; return say(null, 201); }
         await wait(c.settings);
@@ -49,7 +49,7 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
         await page.waitForFunction(() => window.tfAccount && window.tfAccount.open && window.tfFriends, null, { timeout: 30_000 });
         await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 3000 }).catch(() => {});
         if (c.saved) await page.evaluate(() => window.tfAccount.sync());   // as the planner's Saved does, nobody signed in
-        await page.evaluate(() => window.tfAccount.open());
+        await page.evaluate(() => { window.signingIn = true; window.tfAccount.open(); });   // this page's own mark, gone once the next one is here
         await page.waitForSelector("#acctEmail", { state: "visible", timeout: 8000 });
         await page.fill("#acctEmail", USER.email);
         // The email itself isn't sent here: the box for its code is shown as after "Email me a code".
@@ -60,6 +60,8 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
         for (let i = 0; i < 60 && !loads.length; i++) await wait(250);
         // Asked twice on a slow phone, the friend check can answer after "Loading your account" is gone (2 s at most): then the
         // friend's map comes with the next opening, checked below.
+        // Loading again is asked for, but on a slow computer the old page and its cover can stay a while (PR 1573, 2026-12-30).
+        if (loads.length) await page.waitForFunction(() => !window.signingIn, null, { timeout: 45_000 });
         if (!loads.length && c.fails !== "friend") throw new Error("signed in, the app never showed the account's settings");
       }
       const want = c.opened ? loads.length : 1;
@@ -91,7 +93,8 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
         }, hidden).catch(() => {});   // the page can go before it answers
         await ended(false); await wait(300);
         if (loads.length !== n) throw new Error("access that ended loaded the app again while in use");
-        await ended(true);
+        // The server says so too from here: a late "a friend" answer just before the reload brought the map back (PR 1565, 2026-12-30).
+        c.gone = true; await ended(true);
         await page.waitForFunction(() => document.documentElement.classList.contains("tf-pub"), null, { timeout: 30_000 }).catch(() => { throw new Error("access ended, and the friend's map stayed after the app was off screen"); });
       }
     }, 300);
