@@ -29,7 +29,7 @@ const spot = (id, name) => ({ id, name, kind: "camp", ...C, info: "info", site: 
 const base = {
   hut: { ...spot("h1", "Camp"), beds: 8, url: "https://example.com/" }, name: "Trip", date: D1, nights: 2, people: 3,
   lines: [{ id: "l1", rid: "r1", tour: "t1", name: "Line", label: "Blue", ls: [[[50.1, -122.9], [50.11, -122.91], [50.12, -122.9]]], km: 2.5, c: [50.1, -122.9], day: 0, ab: "Sam" }],
-  own: [{ k: "o1", label: "Guitar", ab: "Sam" }], hide: ["x1"], pk: { ord: ["o1"], sec: { o1: "Your own items" } }, gear: { o1: "Sam", stove: "Kim" },
+  own: [{ k: "o1", label: "Guitar", ab: "Sam" }], hide: ["x1"], pk: { order: ["o1"], sec: { o1: "Your own items" } }, gear: { o1: "Sam", stove: "Kim" },
   meals: { [`${D1}:supper`]: { what: "Chili", who: "Sam" } }, book: { done: 1, by: "Sam", ref: "A1", cost: 40, note: "n", at: D1 },
   costs: [{ id: "c1", what: "Gas", amt: 30, by: "Sam", ab: "Kim", for: ["Sam", "Kim"] }], notes: [{ id: "n1", at: 1767000000000, by: "Sam", text: "Bring rope" }], nOrd: ["n1"],
   group: [{ k: "g1", n: "Sam" }, { k: "g2", n: "Kim" }],
@@ -84,6 +84,8 @@ async function sportCheck([kit, extra]) {
       cases.push({ d: poison(doc, s, ["javascript:void(window.tfEvil=1)"]), name: `link in a list in ${s.path.join(".")}` });
       cases.push({ d: poison(doc, s, "javascript:void(window.tfEvil=1)"), saved: true, name: `saved link in ${s.path.join(".")}` });
     }
+    // A list that only pretends to be one: { length: HTML }.
+    for (const k of Object.keys(doc)) if (Array.isArray(doc[k])) cases.push({ d: { ...clone(doc), [k]: { length: `"'><i class=tf-evil></i>` } }, name: `HTML as the length of ${k}` });
     const out = await page.evaluate(async ([kit, cases]) => {
       const T = window.tfTrips[kit], hits = [], wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
       let doc = null, opened = "";
@@ -96,7 +98,9 @@ async function sportCheck([kit, extra]) {
         } catch (e) { if (!i) throw e; }
         await wait(25);
         if (!i) { const t = T.cur(); opened = t && t.name === "Trip" && document.body.textContent.includes("Guitar") ? "" : `the shared trip didn't open (${t ? t.name : "no trip"}: ${[...document.querySelectorAll(".toast,#toast,[role=status]")].map((x) => x.textContent).join(" | ").slice(0, 300)})`; if (opened) return { opened, hits }; }
-        if (document.querySelector(".tf-evil") || [...document.querySelectorAll("a[href]")].some((a) => a.protocol === "javascript:" && /tfEvil/.test(a.href))) hits.push(c.name);
+        const look = (where) => { if (document.querySelector(".tf-evil") || [...document.querySelectorAll("a[href]")].some((a) => a.protocol === "javascript:" && /tfEvil/.test(a.href))) hits.push(c.name + where); };
+        look("");
+        try { T.list(true); look(", in the list of trips"); } catch {}
         try { T.close(); } catch {}
         for (const el of document.querySelectorAll(".tf-evil")) el.remove();
         for (const a of document.querySelectorAll('a[href*="tfEvil"]')) a.remove();

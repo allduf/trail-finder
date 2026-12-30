@@ -831,11 +831,14 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   // A shared trip comes from someone else's phone (security check 2026-12-30): nights and people are whole numbers, as
   // in the app's own buttons, and a link opens a web page or nothing. The rest is text, escaped wherever it's shown
   // (scripts/shared-trip-test.mjs goes through every field).
+  const LISTS = ["lines", "own", "hide", "costs", "notes", "nOrd", "group", "game", "tags", "log", "catches", "cars"];
   const whole = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+v) || lo));
   const otherLink = (v) => { const u = String(v).replace(/[\x00-\x20]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(u) && !/^https?:/i.test(u); };   // a link that opens no web page
   function cleanDoc(d) {
     if (!d || typeof d !== "object") return d;
+    for (const k of LISTS) if (d[k] !== undefined && !Array.isArray(d[k])) delete d[k];
     const walk = (o, link) => {   // link: inside a field that holds a web address, also when it's a list
+      if (!Array.isArray(o)) delete o.length;   // only a list has a length
       for (const k of Object.keys(o)) {
         const v = o[k], l = link || /(site|url|link|href)$/i.test(k);
         if (v && typeof v === "object") walk(v, l); else if (v && l && otherLink(v)) o[k] = "";
@@ -1311,7 +1314,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     card.innerHTML = `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${K.w.icon} ${esc(K.w.Trips)}</h3></div>
       <button type="button" class="sk-tripgo" data-newtrip="1">＋ Start a new trip</button>
       ${window.tfTutorials && K.tutorial ? window.tfTutorials.button(K.tutorial) : ""}
-      ${mine.length ? `<ul class="tp-list">${mine.map((t) => `<li><button type="button" data-trip="${esc(t.id)}"><span>${esc(title(t))}${t.share ? " " + (window.tfLineName ? window.tfLineName("people", 14) : "") : ""}</span><small>${late(t) ? `<b class="tp-late-tag">Overdue</b> ` : ""}${esc(dayWord(t.date))} · ${nightsW(t)}${(t.lines || []).length ? ` · ${t.lines.length} line${t.lines.length > 1 ? "s" : ""}` : ""}${K.listInfo ? esc(K.listInfo(t)) : ""}</small></button></li>`).join("")}</ul>` : ""}
+      ${mine.length ? `<ul class="tp-list">${mine.map((t) => `<li><button type="button" data-trip="${esc(t.id)}"><span>${esc(title(t))}${t.share ? " " + (window.tfLineName ? window.tfLineName("people", 14) : "") : ""}</span><small>${late(t) ? `<b class="tp-late-tag">Overdue</b> ` : ""}${esc(dayWord(t.date))} · ${esc(nightsW(t))}${(t.lines || []).length ? ` · ${esc(t.lines.length)} line${t.lines.length > 1 ? "s" : ""}` : ""}${K.listInfo ? esc(K.listInfo(t)) : ""}</small></button></li>`).join("")}</ul>` : ""}
       <p class="sk-note">${K.listNote()}</p>
       <ul class="tp-list" id="tpNear"><li><p class="tp-wait">${esc(K.w.finding)}</p></li></ul>`;
     if (!quiet) scrollTo();
