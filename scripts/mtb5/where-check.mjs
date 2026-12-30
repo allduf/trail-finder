@@ -107,7 +107,7 @@ export async function rideWhereCheck({ phone, step, SITE, SPORTS }) {
   // resorts, Edmonton was offered Calgary and Golden: the list held only 23 towns, and any distance counted as near.
   await step(p, S, N + "the towns offered are near you, all across Canada", async () => {
     const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), bad = [];
-    const towns = [...read("status.js").matchAll(/\["([^"]+)", ([\d.]+), (-[\d.]+)\]/g)].map((m) => [m[1], +m[2], +m[3]]);
+    const towns = [...read("status.js").matchAll(/\["([^"]+)",\s*([\d.]+),\s*(-[\d.]+)\]/g)].map((m) => [m[1], +m[2], +m[3]]);
     const km = (a, b) => Math.hypot((a[1] - b[1]) * 111.32 * Math.cos((a[0] * Math.PI) / 180), (a[0] - b[0]) * 110.57);
     for (const a of JSON.parse(read("data/riding-areas.json")).areas) if (!towns.some((t) => km([t[1], t[2]], a.c) <= 25)) bad.push(`${a.name} has no town within 25 km in status.js TOWNS`);
     for (const [where, lat, lng, want] of [["Halifax", 44.65, -63.57, "Halifax,Bridgewater,Ski Wentworth"], ["Edmonton", 53.55, -113.47, "Edmonton"], ["Kelowna", 49.888, -119.496, "Kelowna,Big White,Penticton,Vernon"], ["St. John's", 47.56, -52.71, ""]]) {
@@ -115,17 +115,19 @@ export async function rideWhereCheck({ phone, step, SITE, SPORTS }) {
       const got = (await page.$$eval("#tdWhere [data-p]", (l) => l.map((b) => b.textContent))).filter((x) => x !== "Near me" && x !== "Kamloops").join();   // Kamloops: typed in above
       if (got !== want) bad.push(`in ${where} the towns are "${got}", not "${want}"`);
     }
-    await page.evaluate(() => { window.tfToday.you = () => ({ lat: 50.1163, lng: -122.9574 }); });
+    await page.evaluate(() => { document.querySelector("dialog.today").close(); window.tfToday.you = () => ({ lat: 50.1163, lng: -122.9574 }); window.tfTodayOpen(); });
+    await settled("From where you are,");
     if (bad.length) throw new Error(bad.slice(0, 5).join("; "));
   }, 0);
 
-  // Two sources at once: each area names its own, and there is no single line above that would be wrong for some.
-  await step(p, S, N + "two snow sources are named on each area", async () => {
+  // Two sources at once: the line above names both, and the areas read from the model say so.
+  await step(p, S, N + "two snow sources are said once, and noted on the areas", async () => {
     await page.evaluate(() => { let i = 0; window.tfSnowSrcAt = (pts) => pts.map(() => (i++ % 2 ? "ec" : "om")); });
     await page.locator("#tdWhere button", { hasText: "Near me" }).click();
     await settled("From where you are,");
-    const r = await page.evaluate(() => ({ by: document.getElementById("tdSnowBy").hidden, t: [...document.querySelectorAll("#tdAreas .td-snow")].map((e) => e.textContent) }));
-    if (!r.by || r.t.some((t) => !/(Environment Canada snow analysis|Open-Meteo snow depth), an estimate, read /.test(t))) throw new Error(`sources: ${r.t[0]}`);
+    const r = await page.evaluate(() => ({ by: document.getElementById("tdSnowBy").textContent, t: [...document.querySelectorAll("#tdAreas .td-snow")].map((e) => e.textContent) }));
+    const om = r.t.filter((t) => /\(Open-Meteo\)$/.test(t)).length;
+    if (!/^Snow: Environment Canada snow analysis, or Open-Meteo snow depth where noted, an estimate, read \S/.test(r.by) || !om || om === r.t.length) throw new Error(`sources: "${r.by}", ${om} of ${r.t.length} areas noted`);
   }, 0);
   await p.ctx.close();
 }
