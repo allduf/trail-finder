@@ -121,23 +121,24 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const list = [...towns];
     for (const p of [typed, place]) if (p && !list.some((t) => same(t, p))) list.unshift(p);
     const on = (p) => (p ? same(p, place) : !place);
+    // The buttons are drawn again: the keyboard's place stays on the same one (else the picked one).
+    const f = $("tdWhere").contains(document.activeElement) ? document.activeElement.textContent : null;
     $("tdWhere").innerHTML = `<button type="button" data-p="-1" aria-pressed="${on(null)}">Near me</button>${list.map((p, i) => `<button type="button" data-p="${i}" aria-pressed="${on(p)}">${esc(p.name)}</button>`).join("")}${window.tfPlaceSearch && window.tfPlaceSearch.box ? `<button type="button" data-other aria-expanded="${!$("tdOther").hidden}">Other place</button>` : ""}`;
     $("tdWhere").querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => go(list[+b.dataset.p] || null)));
     const o = $("tdWhere").querySelector("[data-other]");
     if (o) o.addEventListener("click", () => {
       const el = $("tdOther");
-      if (!placeBox) el.append(placeBox = window.tfPlaceSearch.box({ placeholder: "Type a town or area", label: "Type where you want to ride", onPick: (p) => { typed = { name: p.name, c: [p.lat, p.lon] }; go(typed); } }));
+      if (!placeBox) el.append(placeBox = window.tfPlaceSearch.box({ placeholder: "Type a town or area", label: "Type where you want to ride", onPick: (p) => { typed = { name: p.name, c: [p.lat, p.lon] }; go(typed); $("tdWhere").querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); } }));
       el.hidden = !el.hidden;
       o.setAttribute("aria-expanded", String(!el.hidden));
       if (!el.hidden) placeBox.tfInput.focus();
     });
+    if (f != null) ([...$("tdWhere").children].find((b) => b.textContent === f) || $("tdWhere").querySelector('[aria-pressed="true"]')).focus({ preventScroll: true });
   }
   function go(p) {
     place = p;
     $("tdOther").hidden = true;
     start(NEAR_KM);
-    const b = $("tdWhere").querySelector('[aria-pressed="true"]');   // the buttons are drawn again: the keyboard's place stays on the picked one
-    if (b) b.focus({ preventScroll: true });
   }
 
   const townsNear = (c) => { towns = TOWNS.map((t) => [kmTo(t.c, c), t]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((x) => x[1]); };

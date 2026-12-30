@@ -94,7 +94,9 @@ export async function rideWhereCheck({ phone, step, SITE, SPORTS }) {
     await page.locator("#tdWhere button", { hasText: "Near me" }).click();
     await page.evaluate(() => { navigator.geolocation.getCurrentPosition = (ok) => setTimeout(() => ok({ coords: { latitude: 50.67, longitude: -120.33 } }), 300); window.tfLeaflet.setView([50.1163, -122.9574], 12, { animate: false }); });
     await reopen(null);
+    await page.focus("#tdWhere [data-other]");
     await settled("From where you are,");
+    if (!(await page.evaluate(() => document.activeElement.matches("#tdWhere [data-other]")))) throw new Error("the late location took the keyboard's place off Other place");
     l = await btns();
     if (!l.includes("Kamloops") || !l.includes("Vernon")) throw new Error(`the location came late, in Kamloops: ${l.join(", ")}`);
     await page.evaluate(() => { window.tfToday.you = () => ({ lat: 50.1163, lng: -122.9574 }); });
