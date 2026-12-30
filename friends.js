@@ -58,7 +58,7 @@ dialog.frd li { display: flex; align-items: center; gap: 10px; padding: 8px 0; b
 dialog.frd li .frd-who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 dialog.frd li small { display: block; color: var(--muted); }
 dialog.frd .frd-msg { min-height: 1.2em; margin: 0 0 8px; color: var(--muted); font-size: .9rem; }
-dialog.frd .frd-msg.err { color: #c92a2a; }
+dialog.frd .frd-msg.err { color: var(--err, #c0392b); }
 dialog.frd .frd-close { width: 100%; }`;
   document.head.append(css);
   let dlg = null;

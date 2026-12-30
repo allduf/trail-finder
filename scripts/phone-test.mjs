@@ -11177,6 +11177,16 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     if (low.length) throw new Error(`the red message is hard to read (contrast under 4.5): ${low.join(", ")}`);
     const [no, go] = await page.evaluate(() => ["[data-close]", "#acctSend"].map((s) => document.querySelector("#acctIn .acct-row " + s).offsetHeight));
     if (Math.abs(no - go) > 1) throw new Error(`Not now and Sign in are not the same height (${no} and ${go} px)`);
+    // The waiting code is for whoever asked for it, for an hour: not on Create an account, and not the next day.
+    const box = await page.evaluate(() => {
+      const shown = () => !document.getElementById("acctCodeBox").hidden, again = () => { document.querySelector("dialog.acct").close(); window.tfAccount.open(); return shown(); };
+      document.getElementById("acctNew").click(); const nu = shown();
+      document.getElementById("acctHave").click(); const back = shown();
+      const now = Date.now; Date.now = () => now() + 2 * 3600e3;
+      const old = again(); Date.now = now;
+      return { nu, back, old, still: again() };
+    });
+    if (box.nu || !box.back || box.old || !box.still) throw new Error(`the code box shows at the wrong time: ${JSON.stringify(box)}`);
   }, 300);
   // alex 2026-12-29: with the keyboard open, the "Sign in" title sat under the iPhone's clock. The keyboard and the
   // clock's room are stand-ins here (a test browser has neither). The usage page is alex's own, without keyboard.js.
@@ -11209,10 +11219,14 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     if ((await page.inputValue("#acctEmail")) !== "other@example.com") throw new Error("reopening the box put the old address back over the one just typed");
     // The code is checked with the address it was sent to, whatever the Email field says since.
     const n = sent.length;
+    good = false;   // a refused code
     await page.fill("#acctCode", "12345678");
     await page.click("#acctCodeGo");
     for (let i = 0; i < 40 && sent.length === n; i++) await wait(250);
     if (!sent[n] || sent[n].what !== "verify" || sent[n].email !== "probe@example.com") throw new Error(`the code wasn't checked with the address it was sent to: ${JSON.stringify(sent[n] || null)}`);
+    // Refused there, it is tried with the address in the field: a code asked for on another device.
+    for (let i = 0; i < 40 && !sent.slice(n).some((s) => s.email === "other@example.com"); i++) await wait(250);
+    if (!sent.slice(n).some((s) => s.what === "verify" && s.email === "other@example.com")) throw new Error("a code asked for on another device isn't tried with the address typed in the Email field");
   }, 300);
   await p.ctx.close();
 }

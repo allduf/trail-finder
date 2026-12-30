@@ -258,7 +258,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (box.open) capReady();
     q("acctPassTip").hidden = q("acctLegal").hidden = !nu;
     q("acctNew").hidden = nu; q("acctHave").hidden = !nu; q("acctLink").hidden = nu;
-    const sent = codeWait();
+    const sent = !nu && codeWait();   // a new account may be someone else's: "Already have an account? Sign in" shows it
     q("acctCodeBox").hidden = !sent;
     say(capAsk ? CAP_TAP : sent ? `We emailed a code to ${sent}. Type it below. Can't find it? Check your junk folder too.` : "");
   }
@@ -285,7 +285,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     return new Promise((resolve) => {
       openBox();
       need = why || "You need a free account for this.";
-      setMode(lsGet(HAD) ? "in" : "new");
+      setMode(lsGet(HAD) || codeWait() ? "in" : "new");
       let done = false;
       const finish = (ok) => {
         if (done) return; done = true;
@@ -333,7 +333,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   function setUser(user) {
     const was = api.user ? api.user.id : null, now = user ? user.id : null;
     api.user = user;
-    if (user) { codeSentTo = ""; lsSet("tf:codeWait", null); }
+    if (user) { codeSentTo = null; lsSet("tf:codeWait", null); }
     paintButtons();
     if (was === now) return;
     if (!was && now && box.open) openBox();
@@ -466,18 +466,31 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // The email waiting for its code stays on the device for an hour (as long as a code lasts), so the code box is still
   // there when the box is closed or the page reloads while the rider looks in their mail.
   // codeSentTo keeps it for this page too, for a browser that blocks storage.
-  let codeSentTo = "";
-  function codeWait() { try { const w = JSON.parse(lsGet("tf:codeWait")); return w && Date.now() - w.at < 3600e3 && w.email || codeSentTo; } catch { return codeSentTo; } }
-  function codeFor(email) { codeSentTo = email; lsSet("tf:codeWait", JSON.stringify({ email, at: Date.now() })); q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
+  let codeSentTo = null;
+  function codeWait() {
+    let w = null;
+    try { w = JSON.parse(lsGet("tf:codeWait")); } catch {}
+    w = w || codeSentTo;
+    return w && Date.now() - w.at < 3600e3 && w.email || "";
+  }
+  function codeFor(email) { codeSentTo = { email, at: Date.now() }; lsSet("tf:codeWait", JSON.stringify(codeSentTo)); q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
   async function useCode() {
-    const token = q("acctCode").value.replace(/\D/g, ""), email = codeWait() || q("acctEmail").value.trim();   // the address the code went to, whatever the Email field says since
+    const token = q("acctCode").value.replace(/\D/g, ""), typed = q("acctEmail").value.trim();
+    // The address the code went to, whatever the Email field says since; then the one in the field, for a code asked
+    // for on another device.
+    const emails = [...new Set([codeWait(), typed].filter(Boolean))];
     if (token.length < 6) { say("Type the code from the email (6 numbers or more).", true); q("acctCode").focus(); return; }
+    if (!emails.length) { q("acctEmail").reportValidity(); return; }
     await api.load();
     if (!api.client) { say("Sign-in isn't available right now. Try again later.", true); return; }
     q("acctCodeGo").disabled = true; say("Checking the code…");
     // "email" covers the sign-in and the new-account emails; older projects send new accounts a "signup" code.
-    let { error } = await api.client.auth.verifyOtp({ email, token, type: "email" });
-    if (error) ({ error } = await api.client.auth.verifyOtp({ email, token, type: "signup" }));
+    let error = null;
+    for (const email of emails) {
+      ({ error } = await api.client.auth.verifyOtp({ email, token, type: "email" }));
+      if (error) ({ error } = await api.client.auth.verifyOtp({ email, token, type: "signup" }));
+      if (!error) break;
+    }
     q("acctCodeGo").disabled = false;
     if (error) say(/expired|invalid/i.test(error.message) ? "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again." : error.message, true);
     else box.close();
