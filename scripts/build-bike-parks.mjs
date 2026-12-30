@@ -66,6 +66,19 @@ function bbox(geom) {
 }
 const centre = (b) => [round((b[0] + b[2]) / 2), round((b[1] + b[3]) / 2)];
 const metres = (a, b) => { const k = Math.cos((a[0] * Math.PI) / 180) * 111320; return Math.hypot((a[1] - b[1]) * k, (a[0] - b[0]) * 110540); };
+// Where a lift-served park's pin goes: on the bike trail in the middle of its bike trails, not in the middle of the whole ski
+// resort (alex's recording 2026-12-29: Whistler Blackcomb's pin sat between its two mountains, 1.7 km from the nearest bike
+// park trail; Sun Peaks, Silver Star, Panorama and others were off the same way). Its pay-to-ride trails first, then its
+// gravity trails, then any MTB trail; with bike lifts mapped, only trails within 1.5 km of one (Silver Star's long
+// cross-country loop is no bike park). Too few trails mapped: its bike lift. Neither: null (the middle of the hill).
+const FEW = 5, LIFT_NEAR = 1500;
+function trailMiddle(paid, trails, bikeLs) {
+  const byLift = (q) => bikeLs.some((l) => metres(l.c, q) < LIFT_NEAR), sets = [paid, trails.filter((q) => q[2]), trails];
+  const pts = (bikeLs.length ? [...sets.map((s) => s.filter(byLift)), bikeLs.map((l) => l.c)] : sets).find((s, i) => s.length >= (i < 3 ? FEW : 1));
+  if (!pts) return null;
+  const mid = (i) => pts.map((q) => q[i]).sort((a, c) => a - c)[pts.length >> 1], c = [mid(0), mid(1)];
+  return pts.reduce((a, q) => (metres(q, c) < metres(a, c) ? q : a)).slice(0, 2);
+}
 const inBox = (p, b, pad = 0) => { const dLat = pad / 110540, dLon = pad / (Math.cos((p[0] * Math.PI) / 180) * 111320);
   return p[0] >= b[0] - dLat && p[0] <= b[2] + dLat && p[1] >= b[1] - dLon && p[1] <= b[3] + dLon; };
 
@@ -130,7 +143,8 @@ function finish() {
       const trails = mtb.filter((q) => inBox(q, r.b, 200)), dh = trails.filter((q) => q[2]).length;
       const lift = bikeLs.length ? "yes" : ls.length && (paid.length >= 5 || (trails.length >= 10 && dh >= 3)) ? "likely" : null;
       if (!lift && !r.centre) continue;
-      out.push({ id: r.id, k: r.centre && !lift ? "centre" : "park", p: prov, c: centre(r.b), b: r.b, t: r.t, ...(lift ? { lift } : {}), ...(paid.length ? { pay: paid.length } : {}), ...(trails.length ? { mtb: trails.length } : {}),
+      const at = lift && trailMiddle(paid, trails, bikeLs);
+      out.push({ id: r.id, ...(at ? { at } : {}), k: r.centre && !lift ? "centre" : "park", p: prov, c: centre(r.b), b: r.b, t: r.t, ...(lift ? { lift } : {}), ...(paid.length ? { pay: paid.length } : {}), ...(trails.length ? { mtb: trails.length } : {}),
         ...(bikeLs.length ? { lifts: bikeLs.map((l) => l.n).filter(Boolean).slice(0, 8) } : {}) });
     }
     for (const x of places) {
@@ -194,6 +208,7 @@ function finish() {
     if (metres([x.b[0], x.b[1]], [x.b[2], x.b[3]]) >= 1500 || hill.test(name) && !RE.park.test(name)) return;
     x.k = "skills";
   });
+  merged.forEach((x) => { if (x.at) { x.c = x.at; delete x.at; } });   // (after the merging above, which goes by the hills' own middles)
   merged.forEach((x) => { if (x.b[0] === x.b[2] && x.b[1] === x.b[3]) delete x.b; });
   merged.sort((a, b) => a.id.localeCompare(b.id));
   mkdirSync(OUT, { recursive: true });

@@ -222,6 +222,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   // ---------- trips ----------
   const newTrip = () => ({ id: Date.now().toString(36), hut: null, name: "", date: addDays(localDate(new Date()), 1), nights: 2, people: 4, at: Date.now(), lines: [], ...(K.newTrip ? K.newTrip() : {}), ...packTpl() });
   function start(t) {
+    if (t.share) cleanDoc(t);   // a copy saved before this check, or one that can't sync any more
     cur = t; view = null;
     try { sessionStorage.setItem("tf:tripOpen", t.id); } catch {}   // back on the same trip if the page reloads (signing in)
     if (!t.own) Object.assign(t, packTpl());   // a trip from before your own items: starts with your usual ones
@@ -437,7 +438,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   function packHtml(t) {
     const G = packList(t), done = packDone(t), auto = { offline: !!t.offAt, plan: !!(t.plan && t.plan.sent && !t.plan.moved) }, all = G.flatMap((x) => x[1]), n = all.filter((x) => done[x[0]]).length;
     // Every row: tick it, ✕ to take it off, hold ☰ and drag it up or down, or into another section (alex 2026-11-11).
-    const body = G.map(([h, items]) => `<h5 data-h="${esc(h)}">${esc(h)}</h5>${items.map(([k, label, home]) => `<div class="tp-pkrow" data-k="${esc(k)}" data-home="${esc(home)}" data-sec="${esc(h)}"><label class="tp-check"><input type="checkbox" data-pk="${k}" ${done[k] ? "checked" : ""} ${auto[k] ? "disabled" : ""}> <span>${esc(label)}${home === "Your own items" ? byHtml(t, (t.own || []).find((y) => y.k === k)) : ""}</span></label>${isGroupGear(k) ? gearSel(t, k) : ""}<button type="button" class="tp-pkx" data-pkrm="${esc(k)}" aria-label="Take ${esc(label)} off the list">✕</button>${window.tfGrip || ""}</div>`).join("")}`).join("");
+    const body = G.map(([h, items]) => `<h5 data-h="${esc(h)}">${esc(h)}</h5>${items.map(([k, label, home]) => `<div class="tp-pkrow" data-k="${esc(k)}" data-home="${esc(home)}" data-sec="${esc(h)}"><label class="tp-check"><input type="checkbox" data-pk="${esc(k)}" ${done[k] ? "checked" : ""} ${auto[k] ? "disabled" : ""}> <span>${esc(label)}${home === "Your own items" ? byHtml(t, (t.own || []).find((y) => y.k === k)) : ""}</span></label>${isGroupGear(k) ? gearSel(t, k) : ""}<button type="button" class="tp-pkx" data-pkrm="${esc(k)}" aria-label="Take ${esc(label)} off the list">✕</button>${window.tfGrip || ""}</div>`).join("")}`).join("");
     const pct = all.length ? Math.round((n / all.length) * 100) : 0;
     return `<details class="tp-pack" ${t.packOpen ? "open" : ""}><summary>🎒 Packing list <small>${n} of ${all.length} packed</small></summary>
       <div class="tp-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Packed"><i style="width:${pct}%"></i></div>
@@ -827,6 +828,27 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   const appBase = () => (location.protocol === "https:" ? location.origin + location.pathname : "https://trailfinderapp.ca/");
   // Skiing's links stay as they were (#trip=id.key); another sport's carry it at the end (#trip=id.key.hike).
   const tripLink = (t) => `${appBase()}#trip=${t.share.id}.${t.share.key}${K.id === "ski" ? "" : "." + K.id}`;
+  // A shared trip comes from someone else's phone (security check 2026-12-30): nights and people are whole numbers, as
+  // in the app's own buttons, and a link opens a web page or nothing. The rest is text, escaped wherever it's shown
+  // (scripts/shared-trip-test.mjs goes through every field).
+  const LISTS = ["lines", "own", "hide", "costs", "notes", "nOrd", "group", "game", "tags", "log", "catches", "cars"];
+  const whole = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+v) || lo));
+  const otherLink = (v) => { const u = String(v).replace(/[\x00-\x20]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(u) && !/^https?:/i.test(u); };   // a link that opens no web page
+  function cleanDoc(d) {
+    if (!d || typeof d !== "object") return d;
+    for (const k of LISTS) if (d[k] !== undefined && !Array.isArray(d[k])) delete d[k];
+    const walk = (o, link) => {   // link: inside a field that holds a web address, also when it's a list
+      if (!Array.isArray(o)) delete o.length;   // only a list has a length
+      for (const k of Object.keys(o)) {
+        const v = o[k], l = link || /(site|url|link|href)$/i.test(k);
+        if (v && typeof v === "object") walk(v, l); else if (v && l && otherLink(v)) o[k] = "";
+      }
+    };
+    walk(d);
+    if (d.nights !== undefined) d.nights = whole(d.nights, 0, 10);
+    if (d.people !== undefined) d.people = whole(d.people, 1, 40);
+    return d;
+  }
   function applyDoc(t, d) { for (const k of SHARED()) { if (d[k] === undefined) delete t[k]; else t[k] = d[k]; } }
   let syncing = null, pushTimer = 0;
   async function syncTrip(id, quiet) {
@@ -840,6 +862,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
         for (let n = 0; n < 4; n++) {
           const r = await rpc("trip_get", { p_id: sh.id, p_key: sh.key });
           if (!r) { sh.err = "the trip was deleted"; break; }
+          cleanDoc(r.data);
           if (r.data && r.data.moved) { sh.dead = 1; sh.err = "this link doesn't work any more: someone in the group made a new one. Ask them to send it"; break; }
           const mine = docOf(t), merged = merge3(sh.base || {}, mine, r.data || {});
           if (!same(merged, mine)) { applyDoc(t, merged); changed = true; }
@@ -912,6 +935,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
       const r = await rpc("trip_get", { p_id: id, p_key: key });
       if (r && r.data && r.data.moved) { toast("This trip link doesn't work any more: someone in the group made a new one. Ask them to send it."); return; }
       if (!r || !r.data || !r.data.date) { toast("This shared trip doesn't exist any more."); return; }
+      cleanDoc(r.data);
       // Only the trip's shared parts come from the link (security check 2026-11-21): a made-up trip can't set this
       // phone's own fields (its id, ticks, alarms) or anything else.
       const doc = Object.fromEntries(SHARED().filter((k) => r.data[k] !== undefined).map((k) => [k, r.data[k]]));
@@ -1077,8 +1101,8 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
       <label class="tp-mine">Trip name<input type="text" data-set="name" maxlength="40" value="${esc(t.name || "")}" placeholder="${esc(K.namePh(t))}" autocomplete="off"></label>
       <div class="tp-form">
         <label>${esc(K.w.goIn)}<input type="date" data-tp="date" value="${esc(t.date)}"></label>
-        <label>Nights<span class="tp-step"><button type="button" data-tp="n-" aria-label="One night less">−</button><b>${t.nights}</b><button type="button" data-tp="n+" aria-label="One night more">+</button></span></label>
-        <label>People<span class="tp-step"><button type="button" data-tp="p-" aria-label="One person less">−</button><b>${t.people}</b><button type="button" data-tp="p+" aria-label="One person more">+</button></span></label>
+        <label>Nights<span class="tp-step"><button type="button" data-tp="n-" aria-label="One night less">−</button><b>${esc(t.nights)}</b><button type="button" data-tp="n+" aria-label="One night more">+</button></span></label>
+        <label>People<span class="tp-step"><button type="button" data-tp="p-" aria-label="One person less">−</button><b>${esc(t.people)}</b><button type="button" data-tp="p+" aria-label="One person more">+</button></span></label>
       </div>
       <p class="sk-note">${esc(dayWord(t.date))}${t.nights ? ` to ${esc(dayWord(addDays(t.date, t.nights)))}` : ""}${countdown(t)}</p>
       ${K.baseHtml(t)}
@@ -1290,7 +1314,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     card.innerHTML = `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${K.w.icon} ${esc(K.w.Trips)}</h3></div>
       <button type="button" class="sk-tripgo" data-newtrip="1">＋ Start a new trip</button>
       ${window.tfTutorials && K.tutorial ? window.tfTutorials.button(K.tutorial) : ""}
-      ${mine.length ? `<ul class="tp-list">${mine.map((t) => `<li><button type="button" data-trip="${esc(t.id)}"><span>${esc(title(t))}${t.share ? " " + (window.tfLineName ? window.tfLineName("people", 14) : "") : ""}</span><small>${late(t) ? `<b class="tp-late-tag">Overdue</b> ` : ""}${esc(dayWord(t.date))} · ${nightsW(t)}${(t.lines || []).length ? ` · ${t.lines.length} line${t.lines.length > 1 ? "s" : ""}` : ""}${K.listInfo ? esc(K.listInfo(t)) : ""}</small></button></li>`).join("")}</ul>` : ""}
+      ${mine.length ? `<ul class="tp-list">${mine.map((t) => `<li><button type="button" data-trip="${esc(t.id)}"><span>${esc(title(t))}${t.share ? " " + (window.tfLineName ? window.tfLineName("people", 14) : "") : ""}</span><small>${late(t) ? `<b class="tp-late-tag">Overdue</b> ` : ""}${esc(dayWord(t.date))} · ${esc(nightsW(t))}${(t.lines || []).length ? ` · ${esc(t.lines.length)} line${t.lines.length > 1 ? "s" : ""}` : ""}${K.listInfo ? esc(K.listInfo(t)) : ""}</small></button></li>`).join("")}</ul>` : ""}
       <p class="sk-note">${K.listNote()}</p>
       <ul class="tp-list" id="tpNear"><li><p class="tp-wait">${esc(K.w.finding)}</p></li></ul>`;
     if (!quiet) scrollTo();
