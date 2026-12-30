@@ -168,7 +168,8 @@ async function cacheFirst(req, e) {
   if (before) {
     const saved = await offMatch(req.url);
     if (saved) return saved;
-    const get = fetch(req).then(async (r) => { if (!r.ok) throw new Error("" + r.status); const c = r.clone(); await caches.open(VERSION).then((k) => k.put(req, c)).catch(() => null); return r; });
+    const get = fetch(req).then(async (r) => { if (!r.ok) throw new Error("" + r.status); const o = { status: 200, headers: r.headers }, b = await r.arrayBuffer();   // whole: a drop halfway fails here
+      await caches.open(VERSION).then((k) => k.put(req, new Response(b, o))).catch(() => null); return new Response(b, o); });
     e.waitUntil(get.catch(() => null));   // carries on for next time
     try { return await Promise.race([get, new Promise((_, no) => setTimeout(() => no(new Error("slow")), 2000))]); } catch { return before; }
   }

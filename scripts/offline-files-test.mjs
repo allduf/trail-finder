@@ -30,11 +30,13 @@ const FIX = {
   "data/photo-backup-squares.json": [[324, 693], [324, 694]],
 };
 const broken = new Set();   // files the server fails on (500)
+const cut = new Set();      // files whose signal drops halfway
 const dead = new Set();     // files with no answer at all, as with no signal (setOffline doesn't reach sw.js on every Playwright version)
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html", file = normalize(join(root, path));
   const json = (o) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(o));
   if (dead.has(path)) return req.socket.destroy();
+  if (cut.has(path)) { res.writeHead(200, { "content-type": "text/javascript", "content-length": 9000 }); res.write("/* the first half"); return setTimeout(() => req.socket.destroy(), 200); }
   if (broken.has(path)) return res.writeHead(500).end();
   if (FIX[path]) return json(FIX[path]);
   try {
@@ -194,7 +196,8 @@ await Promise.all([
     }, [now, now.replace(/[\d.]+(?=\.js)/, before || "5.24.0")]);
     dead.add(now);
     const off = await ask(), kept = await page.evaluate((u) => fetch(u).then((r) => r.text(), () => "nothing"), now);
-    dead.delete(now); const on = await ask();
+    dead.delete(now); cut.add(now); const half = await ask(); cut.delete(now); const on = await ask();
+    if (half !== "the saved one") throw new Error("with the signal dropping halfway it got: " + half);
     if (kept !== "nothing") throw new Error("Offline maps would save the old library under the new name");
     if (off !== "the saved one") throw new Error("with no signal it got: " + off);
     if (!now.includes(on)) throw new Error("with signal it got: " + on);
