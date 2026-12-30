@@ -331,6 +331,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // sign-in after the page opened counts too.
   Object.defineProperty(api, "savedSession", { get: hasToken, enumerable: true });
   const fromLink = /[#&?](access_token|code|error_description)=/.test(location.href);
+  api.fromLink = fromLink;
   api.ready = savedSession || fromLink ? api.load() : Promise.resolve(null);
 
   function setUser(user) {
@@ -880,7 +881,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   //   i18n.js puts it in place at the next opening, before the page reads it. Written now, the open page would save its
   //   older copy over it.
   // - Just signed in as a friend (the map itself is another one): one load, under a "Loading your account" cover that waits
-  //   for that answer, 4 s at most. Later than that, it shows at the next opening.
+  //   for that answer, under 2 s. Later than that, it shows at the next opening.
   const RELOADS = document.documentElement.dataset.accountReload === "settings", NEXT = "tf:settingsNext";
   const HOLD = new Set([...PREFS].filter((k) => k !== "newsSeen"));
   function justSignedIn() {
@@ -892,9 +893,9 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     const was = lsGet("tf-friend");
     // friends.js asks once it hears tf:account, or once it has loaded (a sign-in link can be quicker than that file).
     const asked = async () => {
-      for (let i = 0; i < 40; i++) { await new Promise((ok) => setTimeout(ok, i ? 100 : 0)); const p = window.tfFriends && window.tfFriends.asked && window.tfFriends.asked(); if (p) return p; }
+      for (let i = 0; i < 19; i++) { await new Promise((ok) => setTimeout(ok, i ? 100 : 0)); const p = window.tfFriends && window.tfFriends.asked && window.tfFriends.asked(); if (p) return p; }
     };
-    Promise.race([Promise.all([syncing, asked()]), new Promise((ok) => setTimeout(ok, 4000))]).then(() => {
+    Promise.race([asked(), new Promise((ok) => setTimeout(ok, 1900))]).then(() => {
       if (api.signingOut || lsGet("tf-friend") === was) { el.remove(); return; }
       (window.tfReload || (() => location.reload()))();
       setTimeout(() => el.remove(), 10000);   // a load that never came (cancelled): never left covered

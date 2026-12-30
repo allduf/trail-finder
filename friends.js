@@ -145,6 +145,6 @@ dialog.frd .frd-close { width: 100%; }`;
   // Signed in: ask here too. The sign-in library can finish loading before this file runs, and then its tf:account
   // came before the listener above: a friend stayed on the public map (2026-11-03).
   // No sign-in left at all as the page opens: the public map right away, before the map is in use.
-  if (a && a.ready && !a.savedSession) { saveAdmin(false); placeButton(); if (now()) { save(false); (window.tfReload || (() => location.reload()))(); } }
+  if (a && a.ready && !a.savedSession && !a.fromLink) { saveAdmin(false); placeButton(); if (now()) { save(false); (window.tfReload || (() => location.reload()))(); } }
   if (a && a.ready) a.ready.then((u) => { if (u) asking = asking || check(u); else if (now() && !a.savedSession) flip(false); });   // savedSession: signed in, but no signal to confirm it yet
 })();
