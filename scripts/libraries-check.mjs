@@ -22,7 +22,7 @@ for (const f of readdirSync(new URL("vendor/", root))) if (/\.(m?js|css)$/.test(
 
 // map3d.js turns its faster drawing off when the version it was compared with isn't the one loaded: slow, with no error.
 const ml = (/^\| maplibre-gl-([\d.]+)\.js /m.exec(read("vendor/SOURCES.md", "utf8")) || [])[1];
-for (const f of ["index.html", "map3d.js", "offline.js", "offline-store.js", "credits.html", "scripts/make-fish-tiles.mjs"])
+for (const f of ["index.html", "map3d.js", "offline.js", "offline-store.js", "credits.html", "sw.js", "scripts/make-fish-tiles.mjs"])
   for (const m of read(f, "utf8").matchAll(/(?:maplibre-gl[-@]|MapLibre GL JS |getVersion\(\) === ")(\d+\.\d+\.\d+)/g))
     if (m[1] !== ml) bad.push(`${f} names MapLibre ${m[1]}, vendor/ has ${ml}`);
 
