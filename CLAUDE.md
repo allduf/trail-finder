@@ -270,9 +270,11 @@ A command that deletes files or throws changes away can stop and wait until alex
   "switch" runs in two parts side by side the same way. Never let a gate job pass on a part that was skipped,
   cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
 - "Screens" (`.github/workflows/visual-check.yml`, `scripts/visual-check.mjs`, alex 2026-12-10) takes the same screens on
-  main and on the pull request in every sport it can reach, at iPhone and computer size (fixed data and clock, no map
-  pictures), and comments the before | after | difference pictures of any screen that changed. Look at them: if every
-  change is meant, add the label `screens-ok`; if not, fix it. On trial: not required, and green with a warning for now.
+  main and on the pull request in every sport, at iPhone and computer size (fixed data and clock, no map pictures), and
+  comments the before | after | difference pictures of any screen that changed. Required since 2026-12-30 (alex's pick):
+  a screen that changed fails it until the pull request has the label `screens-ok`. Look at every picture: if each change
+  is meant, add the label (the check runs again and passes); if one isn't, fix the code. Never "fix" a Screens failure by
+  undoing a change the pull request means to make: the hourly auto-fix task never takes a Screens failure, it is the owning thread's call.
 - Every pull request merges on its own once it is ready and its checks pass (alex, 2026-11-20: "i want all of them
   merge when they are ready"), one at a time, through the merge line (alex 2026-12-29, `.github/workflows/merge-line.yml`,
   `scripts/ci/merge-line.mjs`). When yours is ready and its code review is done, write its result and the reviewed commit on
