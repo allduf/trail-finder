@@ -11259,9 +11259,6 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     // The code is checked with the address it was sent to, whatever the Email field says since.
     const n = sent.length;
     good = false;   // a refused code
-    await page.fill("#acctCode", "1234");
-    await page.evaluate(() => { document.querySelector("dialog.acct").close(); window.tfAccount.open(); });
-    if ((await page.inputValue("#acctCode")) !== "1234") throw new Error("closing the box by mistake takes the code away");
     await page.fill("#acctCode", "12345678");   // all 8 numbers: checked by itself, no tap (alex 2026-12-30)
     for (let i = 0; i < 40 && sent.length === n; i++) await wait(250);
     if (!sent[n] || sent[n].what !== "verify" || sent[n].email !== "probe@example.com") throw new Error(`the code wasn't checked with the address it was sent to: ${JSON.stringify(sent[n] || null)}`);

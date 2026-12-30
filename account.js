@@ -204,7 +204,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     q("acctIn").hidden = !!api.user; q("acctOut").hidden = !api.user;
     if (api.user) showSettings(false);
     else {
-      q("acctMsg").textContent = ""; q("acctMsg").className = "acct-msg"; setMode("in");   // a code typed or pasted stays when the box was closed by mistake
+      q("acctMsg").textContent = ""; q("acctMsg").className = "acct-msg"; q("acctCode").value = ""; setMode("in");
       if (!q("acctEmail").value) q("acctEmail").value = codeWait() || lsGet(LAST_EMAIL) || (savedUser() || {}).email || "";
       if (hasToken()) resume();
     }
@@ -338,7 +338,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   function setUser(user) {
     const was = api.user ? api.user.id : null, now = user ? user.id : null;
     api.user = user;
-    if (user) { codeSentTo = null; codeAsked = false; codeTried = q("acctCode").value = ""; lsSet("tf:codeWait", null); }
+    if (user) { codeSentTo = null; codeAsked = false; lsSet("tf:codeWait", null); }
     paintButtons();
     if (was === now) return;
     if (!was && now && box.open) openBox();
@@ -476,7 +476,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // The email waiting for its code stays on the device for an hour (as long as a code lasts), so the code box is still
   // there when the box is closed or the page reloads while the rider looks in their mail.
   // codeSentTo keeps it for this page too, for a browser that blocks storage.
-  let codeTried = "", codeBusy = false;
+  let codeBusy = false;
   let codeSentTo = null, codeAsked = false;   // codeAsked: "Too many emails" said to type a code, so its box stays
   function codeWait() {
     let w = null;
@@ -496,12 +496,13 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (token.length < 6) { say("Type the whole code from the email.", true); q("acctCode").focus(); return; }
     if (!emails.length) { q("acctEmail").reportValidity(); return; }
     if (codeBusy) return;
-    codeBusy = q("acctCodeGo").disabled = true; codeTried = token; say("Checking the code…");
+    codeBusy = q("acctCodeGo").disabled = true; say("Checking the code…");
     let refused = false;
     try { refused = await checkCode(token, emails); } finally { codeBusy = q("acctCodeGo").disabled = false; }
-    if (!refused) return;
-    // A refused code goes, so the next one pastes into an empty box; one corrected meanwhile is checked in its turn.
-    if (codeIn() === token) q("acctCode").value = ""; else autoCode();
+    if (api.user || !box.open) return;
+    // A code corrected meanwhile is checked in its turn. A refused one goes, so the next one pastes into an empty box
+    // (it stays when no code was asked for here: the Email field may be what is wrong).
+    if (codeIn() !== token) autoCode(); else if (refused && codeWait()) q("acctCode").value = "";
   }
   async function checkCode(token, emails) {
     await api.load();
@@ -518,9 +519,9 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     return !!error && /expired|invalid/i.test(error.message);
   }
   q("acctCodeGo").addEventListener("click", useCode);
-  // All 8 numbers in (typed, pasted or filled in by the phone): signs in by itself, once for each code (alex 2026-12-30:
+  // All 8 numbers in (typed, pasted or filled in by the phone): signs in by itself (alex 2026-12-30:
   // the button was behind the keyboard, and the box had to be opened again).
-  function autoCode() { if (codeIn().length === 8 && codeIn() !== codeTried) useCode(); }
+  function autoCode() { if (codeIn().length === 8) useCode(); }
   q("acctCode").addEventListener("input", autoCode);
   q("acctCode").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useCode(); } });
   const setMsg = (text) => { q("acctSetMsg").textContent = text; };
