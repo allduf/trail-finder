@@ -34,6 +34,7 @@ import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
 import { nameProblems } from "./names-check.mjs";
 import { closureCoverProblems } from "./closures-top-check.mjs";
 import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-tilt-test.mjs";
+import { inPart, partText } from "./ci/parts.mjs";
 import { droppedRideProblems, lostRideProblems } from "./dropped-ride-test.mjs";
 import { wxSavedProbe } from "./wx-saved-test.mjs";
 import { pinShut3dProbe, pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
@@ -94,6 +95,9 @@ const browser = await pw[BROWSER].launch(BROWSER === "chromium" && process.env.C
 await mkdir(OUT, { recursive: true });
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const results = [];   // { sport, step, ok, note, shot }
+// phone-test.yml runs this test in parts side by side (scripts/ci/parts.mjs, TEST_PART): does this one run this piece?
+// Without TEST_PART it runs them all.
+const mine = (piece) => inPart(PART === "computer" ? "computer" : "phone", piece);
 
 async function phone(opts = PHONE) {
   const ctx = await browser.newContext(opts);
@@ -10481,6 +10485,7 @@ async function nearbyCheck() {
 }
 
 async function appBuilds() {
+if (mine("app checks")) {
 await nearbyCheck().catch((e) => results.push({ sport: "app", step: "Group with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sportLinkCheck().catch((e) => results.push({ sport: "app", step: "Sport link", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -10564,7 +10569,8 @@ await keptMtbCheck(true).catch((e) => results.push({ sport: "mtb", step: "MTB: E
 await keptSportsCheck().catch((e) => results.push({ sport: "hike", step: "Fishing, Hunting, Hiking and Adventure moto: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck("fish").catch((e) => results.push({ sport: "app", step: "iPhone app: Fishing's pins never cover each other or sit under Key on native 3D's tilted map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
-for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
+}
+if (mine("app builds")) for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
 
 // ---------- Computer: turning the 3D map (alex's recording 2026-11-24) ----------
@@ -12804,13 +12810,17 @@ async function advHunt4Check() {
 
 // The run: the phone, then the computer, each in the same order (every sport, the website's own checks, My rides, the
 // sign-in check); the phone adds the phone apps' checks, the computer turning the 3D map with the mouse.
+// A new check goes inside one of the mine("...") groups: outside them it runs in every part, which only costs time.
 for (const dev of DEVICES) {
-  for (const sport of SPORTS) await sportRun(sport, dev);
+  for (const sport of SPORTS) if (mine(sport)) await sportRun(sport, dev);
   if (dev === "phone") {
     await appBuilds();
     // A failure outside their steps (the browser closing...) is a result, not the end of the run.
+    if (mine("card rules and loops")) {
     await closedCards().catch((e) => results.push({ sport: "cards", step: "Card rules", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await loopCheck().catch((e) => results.push({ sport: "loops", step: "Loops", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
+    if (mine("mtb hunts")) {
     await rideHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: rides", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await mtbHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -12820,6 +12830,8 @@ for (const dev of DEVICES) {
       await import(`./mtb5/${file}-check.mjs`).then((m) => m[fn]({ phone, step, SITE, FAKE_ACCOUNT, wait, SPORTS, results, appStandIn, iosKeys }))
         .catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 5: " + file, ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     }
+    }
+    if (mine("other hunts")) {
     await huntFishHunt3Check().catch((e) => results.push({ sport: "huntfish", step: "Hunting and Fishing bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Fishing bug hunt, pass 2 (2026-12-25): its steps live in scripts/fish2/check.mjs.
     await import("./fish2/check.mjs").then((m) => m.fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
@@ -12866,9 +12878,11 @@ for (const dev of DEVICES) {
     // The patches in the satellite photos evened out (2026-12-23): scripts/photo-far/even.mjs.
     await import("./photo-far/even.mjs").then((m) => m.photoEvenCheck({ phone, step, SITE, SPORTS, root }))
       .catch((e) => results.push({ sport: "app", step: "Satellite photo colours", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
   }
-  else await appBuild("web", true);
-  if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has
+  else if (mine("app builds")) await appBuild("web", true);
+  if (dev === "desk" && mine("3D turn")) await deskTurn();   // in Skiing, whatever SPORTS has
+  if (!mine("pages and sign-in")) continue;
   await ridePage(dev);
   // Back from My rides or Help, the map is as it was left (alex 2026-12-27: "it's like it restarted"): scripts/page-over-test.mjs.
   await import("./page-over-test.mjs").then((m) => m.pageOverCheck({ phone, SITE, SPORTS, DESK, desk: dev === "desk", results, appStandIn, iosKeys, androidKeys }))
@@ -12886,15 +12900,16 @@ await browser.close();
 server.close();
 
 // ---------- report ----------
+if (!results.length) results.push({ sport: "app", step: "This part of the test", ok: false, note: "it ran nothing", shot: "" });
 const bad = results.filter((r) => !r.ok);
 const engine = BROWSER === "webkit" ? "Safari engine" : BROWSER;
 const passed = PART === "computer" ? `${SPORTS.length} sports, the website opening Skiing on Winter, the 3D turn with the mouse, My rides and the sign-in check`
   : `${SPORTS.length} sports with the screen layout check, App builds, the card rules, MTB loop lengths, ${PART === "all" ? "the same at computer size with a 3D turn, " : ""}My rides and the sign-in check`;
-const md = [PART === "computer" ? `## 🖥 Computer test (${engine}, 1440×900)` : `## 📱 Phone test (${engine}, iPhone ${PHONE.viewport.width}×${PHONE.viewport.height}${PART === "all" ? ", then a computer at 1440×900" : ""})`, "",
-  bad.length ? `**${bad.length} problem${bad.length > 1 ? "s" : ""}** in ${results.length} steps.` : `**All ${results.length} steps passed**: ${passed}.`, "",
+const md = [PART === "computer" ? `## 🖥 Computer test (${engine}, 1440×900${partText})` : `## 📱 Phone test (${engine}, iPhone ${PHONE.viewport.width}×${PHONE.viewport.height}${PART === "all" ? ", then a computer at 1440×900" : ""}${partText})`, "",
+  bad.length ? `**${bad.length} problem${bad.length > 1 ? "s" : ""}** in ${results.length} steps.` : `**All ${results.length} steps passed**${partText ? "" : `: ${passed}`}.`, "",
   "| Sport | Step | Result |", "|---|---|---|",
   ...results.map((r) => `| ${NAMES[r.sport] || "My rides"} | ${r.step} | ${r.ok ? "✓" : "✗ " + r.note.replace(/\|/g, "\\|")} |`), "",
-  `Screenshots of every step: the **${PART === "computer" ? "computer" : "phone"}-test-screenshots** download at the bottom of this run's page.`].join("\n");
+  `Screenshots of every step: the **${PART === "computer" ? "computer" : "phone"}-test-screenshots${partText ? "-" + process.env.TEST_PART[0] : ""}** download at the bottom of this run's page.`].join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md + "\n");
 console.log(`\n${bad.length ? `${bad.length} problem(s)` : "All passed"} in ${results.length} steps.`);
 // Each by name: a check that stops before its first step printed nothing above, only counted (PR 1540, 2026-12-28).

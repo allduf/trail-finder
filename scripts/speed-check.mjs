@@ -30,6 +30,7 @@ import { readFile, readdir, mkdir, appendFile } from "node:fs/promises";
 import { join, extname, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchRetry } from "./ci/fetch-retry.mjs";
+import { inPart, partText } from "./ci/parts.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the old address answers "not found" for data since 2026-11-08
 const HERE = fileURLToPath(new URL("../", import.meta.url));
@@ -240,7 +241,7 @@ async function memory(site) {
 // drawing makes every frame slow at this size; a stop stands out from the others).
 const LAPTOP = { viewport: { width: 1732, height: 1069 }, deviceScaleFactor: 1, locale: "en-CA", timezoneId: "America/Vancouver", serviceWorkers: "block",
   geolocation: { latitude: 50.1163, longitude: -122.9574 }, permissions: ["geolocation"] };
-const LAPTOP_SPORTS = [["mtb", "MTB"], ["moto", "Adventure moto"], ["ski", "Skiing"]];
+const LAPTOP_SPORTS = [["mtb", "MTB"], ["moto", "Adventure moto"], ["ski", "Skiing"]].filter(([sp]) => inPart("speed", "laptop " + sp));
 function gpuWaits() {
   const s = (window.__waits = { moving: false, stalls: 0, compiles: 0, kinds: {} });
   // Calls that return an answer from the graphics card, so the page stops until the card has done everything before.
@@ -538,13 +539,16 @@ const servers = await Promise.all(copies.map(([, d]) => serve(d)));
 const sites = servers.map((s) => `http://127.0.0.1:${s.address().port}/`);
 const got = copies.map(() => ({ open: [], frOpen: [], enOpen: [], frExtra: [], frLimit: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [], ski: [], roads: [], areas: [], nkb: [], nscript: [] }));
 const errors = [], slowest = [];
+// The steps this run does: ONLY's, or this machine's part of them (scripts/ci/parts.mjs), or all.
+const runs = (what) => (!process.env.ONLY || process.env.ONLY.split(",").includes(what)) && (what === "laptop" ? LAPTOP_SPORTS.length > 0 : inPart("speed", what));
+if (partText) console.log(`Speed check${partText}: ${["opening", "french", "turning", "memory", "switches", "photos", "laptop", "native"].filter((w) => runs(w)).map((w) => (w === "laptop" ? `laptop (${LAPTOP_SPORTS.map(([, n]) => n).join(", ")})` : w)).join(", ")}`);
 for (let round = 0; round < ROUNDS; round++) {
   // main and this change take turns, starting with the other one each round, so a slower moment hits both alike.
   const order = copies.map((_, i) => i);
   if (round % 2) order.reverse();
   for (const i of order) {
     const [label, dir] = copies[i], site = sites[i], g = got[i];
-    for (const [what, fn] of [["opening", () => opening(site)], ["french", () => frenchOpen(site)], ["turning", () => turning(site, label.replace(/\s+/g, "-"), round)], ["memory", () => memory(site)], ["switches", () => switches(site)], ["photos", () => photos(site)], ["laptop", () => laptopAll(site, label.replace(/\s+/g, "-"), round)], ["native", () => native(site, dir)]].filter(([w]) => !process.env.ONLY || process.env.ONLY.split(",").includes(w))) {
+    for (const [what, fn] of [["opening", () => opening(site)], ["french", () => frenchOpen(site)], ["turning", () => turning(site, label.replace(/\s+/g, "-"), round)], ["memory", () => memory(site)], ["switches", () => switches(site)], ["photos", () => photos(site)], ["laptop", () => laptopAll(site, label.replace(/\s+/g, "-"), round)], ["native", () => native(site, dir)]].filter(([w]) => runs(w))) {
       try {
         const r = await fn();
         if (what === "opening") g.open.push(r);
@@ -610,13 +614,13 @@ for (const [sp, name] of LAPTOP_SPORTS) {
   if (worse(k("worst"), FRAME_PCT, FRAME_MS)) problems.push(`turning ${name}'s 3D map at laptop size, the worst frame is ${head[k("worst")]} ms, main ${base[k("worst")]} ms`);
   if (worse(k("stops"), 50, 2)) problems.push(`turning ${name}'s 3D map at laptop size stops ${head[k("stops")]} times (frames far slower than the others), main ${base[k("stops")]}`);
 }
-if (base && (!process.env.ONLY || process.env.ONLY.split(",").includes("laptop")) && LAPTOP_SPORTS.some(([sp]) => head[`${sp}:stalls`] == null))
+if (base && runs("laptop") && LAPTOP_SPORTS.some(([sp]) => head[`${sp}:stalls`] == null))
   problems.push(`the laptop turn couldn't be measured in ${LAPTOP_SPORTS.filter(([sp]) => head[`${sp}:stalls`] == null).map(([, n]) => n).join(", ")}`);
-const missing = ["open", "frExtra", "worst", "heap", "mtb", "nkb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", frExtra: "french", worst: "turning", heap: "memory", mtb: "switches", nkb: "native" }[k])));
+const missing = ["open", "frExtra", "worst", "heap", "mtb", "nkb"].filter((k) => head[k] == null && runs({ open: "opening", frExtra: "french", worst: "turning", heap: "memory", mtb: "switches", nkb: "native" }[k]));
 if (missing.length) problems.push(`this change couldn't be measured (${missing.join(", ")}): ${errors.filter((e) => e.startsWith("this change")).slice(0, 2).join("; ")}`);
 
-const row = (name, k, unit) => `| ${name} | ${M.map((m) => (m[k] == null ? "?" : `${m[k]}${unit}`)).join(" | ")} |`;
-const md = ["## Speed and memory (Chromium, main against this change)", "",
+const row = (name, k, unit) => partText && M.every((m) => m[k] == null) ? null : `| ${name} | ${M.map((m) => (m[k] == null ? "?" : `${m[k]}${unit}`)).join(" | ")} |`;
+const md = [`## Speed and memory (Chromium, main against this change${partText})`, "",
   problems.length ? `**${problems.length} problem${problems.length > 1 ? "s" : ""}:** ${problems.join("; ")}.` : BASE ? "**Not slower or heavier than main.**" : "Measured this copy only (no BASE).", "",
   `| Middle of ${ROUNDS} rounds | ${copies.map(([l]) => l).join(" | ")} |`, `|---|${copies.map(() => "---").join("|")}|`,
   row("Opening to the Sport button (iPhone size)", "open", " ms"), row("Opening in English, processor 4x slower", "enOpen", " ms"), row("Opening in French, processor 4x slower", "frOpen", " ms"),
@@ -629,8 +633,9 @@ const md = ["## Speed and memory (Chromium, main against this change)", "",
   ...LAPTOP_SPORTS.flatMap(([sp, n]) => [row(`${n} 3D turned at laptop size: 95% of frames under`, `${sp}:p95`, " ms"), row(`${n}: worst frame`, `${sp}:worst`, " ms"), row(`${n}: stops (frames far slower than the others)`, `${sp}:stops`, ""),
     row(`${n}: waits on the graphics card while turning`, `${sp}:stalls`, ""), row(`${n}: graphics programs set up while turning`, `${sp}:compiles`, "")]),
   row("JS heap in Skiing 3D (iPhone size)", "heap", " MB"), row("Pictures on the graphics card", "gpu", " MB"), row("Map layers", "layers", ""), "",
+  partText ? "The other rows are in the other parts." : "",
   "Times are from a test computer drawing 3D in software (much slower than a phone): only main against this change counts.",
-  errors.length ? `\nSteps that failed: ${errors.slice(0, 6).join("; ")}` : ""].join("\n");
+  errors.length ? `\nSteps that failed: ${errors.slice(0, 6).join("; ")}` : ""].filter((l) => l != null).join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md + "\n");
 console.log("\n" + md);
 process.exit(problems.length ? 1 : 0);
