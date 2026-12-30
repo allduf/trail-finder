@@ -26,7 +26,8 @@ permissions:
 
 jobs:
   screens:
-    # Every label change runs it again (never skipped: a skipped run of a required check would count as passed).
+    # Every label change runs it again (never skipped: a skipped run of a required check would count as passed, and could
+    # stand in for a failed one on the same commit).
     concurrency:
       group: screens-${{ github.ref }}
       cancel-in-progress: true
@@ -100,11 +101,12 @@ jobs:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           OUT: visual-shots
-      - name: Summary (run by hand)
-        if: steps.plan.outputs.screens != 'no' && github.event_name != 'pull_request'
+      - name: Result for a pull request from a fork, or a run by hand (no comment, same pass or fail)
+        if: steps.plan.outputs.screens != 'no' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
         run: node scripts/ci/visual-comment.mjs
         env:
           OUT: visual-shots
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
