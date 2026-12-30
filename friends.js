@@ -15,7 +15,8 @@
     if (v === now()) return;
     save(v);
     const go = () => { if (window.tfAccount && window.tfAccount.signingOut) setTimeout(go, 300); else (window.tfReload || (() => location.reload()))(); };
-    go();
+    // Signed in: the account's settings come first, so one reload shows both (account.js, api.synced).
+    if (window.tfAccount && window.tfAccount.user && window.tfAccount.synced) window.tfAccount.synced.then(go); else go();
   };
   // alex (tf_is_admin) gets More → Friends on this device: "tf-admin" = "1", asked after each sign-in.
   const ADMIN = "tf-admin";
@@ -30,12 +31,11 @@
     if (!a) return;
     if (!user) { saveAdmin(false); placeButton(); flip(false); return; }
     if (!a.client) return;
-    try { const { data, error } = await a.client.rpc("tf_is_admin"); if (!error) { saveAdmin(data === true); placeButton(); } } catch {}
-    try {
-      const { data, error } = await a.client.rpc("tf_is_friend");
-      if (error) return;   // no signal, or friends.sql not run yet: keep what this device knew
-      flip(data === true);
-    } catch {}
+    // Both asked at once: the reload after a sign-in waits for them.
+    await Promise.all([
+      a.client.rpc("tf_is_admin").then(({ data, error }) => { if (!error) { saveAdmin(data === true); placeButton(); } }).catch(() => {}),
+      a.client.rpc("tf_is_friend").then(({ data, error }) => { if (!error) flip(data === true); }).catch(() => {}),   // an error: no signal, or friends.sql not run yet: keep what this device knew
+    ]);
   }
 
   // ---------- More → Friends (alex only): add or remove who sees unofficial trails, right in the app ----------
@@ -124,7 +124,8 @@ dialog.frd .frd-close { width: 100%; }`;
     const a = window.tfAccount;
     if (a && !a.client && a.load) { await a.load(); paint(); }
   }
-  window.tfFriends = { admin: isAdmin, open };
+  let asking = null;
+  window.tfFriends = { admin: isAdmin, open, asked: () => asking };   // asked: the running or last check (account.js waits for it)
   // On a computer (no More tab): a 🤝 Friends button next to Account, only on alex's devices.
   function placeButton() {
     const slot = document.querySelector(".brand [data-account-slot]");
@@ -137,7 +138,7 @@ dialog.frd .frd-close { width: 100%; }`;
     slot.after(b);
   }
   placeButton();
-  window.addEventListener("tf:account", (e) => check(e.detail));
+  window.addEventListener("tf:account", (e) => { asking = check(e.detail); });
   // Signed in from before: tf:account fires once the sign-in library loads. Never signed in here: no event, so a device
   // that was a friend's and has no sign-in any more goes back to the public map.
   const a = window.tfAccount;

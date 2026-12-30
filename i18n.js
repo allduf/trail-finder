@@ -6,9 +6,12 @@
 // the first is loading cancels it, and the iPhone and Android apps then showed their "No connection" page for a
 // second (alex's sign-in recording, 2026-11-21: sign-in reloads for the account's settings and the friend check).
 // A reload that never finished (cancelled) lets the next one through after 10 s.
+// The "on screen" marks (usage.js, map3d.js) come off here: Safari and the iPhone app send no pagehide when a page that
+// hasn't finished loading loads again, so the next page took it for a crash (alex's sign-in, 2026-12-29).
 window.tfReload = window.tfReload || function () {
   if (window.tfReloading) return;
   window.tfReloading = true; setTimeout(function () { window.tfReloading = false; }, 10000);
+  try { localStorage.removeItem("tf:useAlive"); localStorage.removeItem("tf:3dOpen"); } catch (e) {}
   location.reload();
 };
 // Why something failed, in plain words for the interface (CLAUDE.md: no raw error codes): never a browser's "Failed to

@@ -1,0 +1,1 @@
+Signing in loads the app again once, not twice. ||| La connexion recharge l’application une seule fois, et non deux.

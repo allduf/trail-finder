@@ -867,6 +867,16 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // First run with per-key stamps: this device's settings count as changed when it last changed anything.
   if (!keyAts()) { const at = +(lsGet(STAMP) || 0), o = {}; Object.keys(localSettings()).forEach((k) => { o[k] = at; }); lsSet(KEYAT, JSON.stringify(o)); }
   let snap = localSettings(), pushTimer = null, lastSync = 0, firstSync = true;
+  // Signing in loads the app again once (alex 2026-12-29: "resarted 2 time before fully loaded"). Two things ask for it, the
+  // account's settings here and the friend check (friends.js), and the first one's reload cut the other off, which then
+  // reloaded the next page. So each waits for the other's answer: friends.js for api.synced (the first sync, done or
+  // failed), this one for tfFriends.asked, at most 8 s (a weak signal).
+  let syncedOnce = null;
+  api.synced = new Promise((ok) => { syncedOnce = ok; });
+  const reloadOnce = () => {
+    const asked = window.tfFriends && window.tfFriends.asked ? window.tfFriends.asked() : null;
+    Promise.race([asked, new Promise((ok) => setTimeout(ok, asked ? 8000 : 0))]).then(() => { if (!api.signingOut) (window.tfReload || (() => location.reload()))(); });   // Sign out loads the app again itself
+  };
   window.addEventListener("tf:setting", () => {
     const now = Date.now(), cur = localSettings(), at = keyAts() || {};
     SETTINGS.forEach((k) => { if (cur[k] !== snap[k]) at[k] = now; });
@@ -965,7 +975,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   api.sync = () => { if (syncing) { again = true; return syncing; } return runSync(); };
   const runSync = () => (syncing = Promise.race([doSync(), new Promise((_, no) => setTimeout(() => no(new Error("your account didn't answer")), 20000))])
     .catch((e) => { console.warn("Couldn't sync settings:", e); syncSay({ error: (e && e.message) || String(e) }); return false; })
-    .finally(() => { syncing = null; if (again) { again = false; setTimeout(api.sync, 500); } }));
+    .finally(() => { syncing = null; syncedOnce(); if (again) { again = false; setTimeout(api.sync, 500); } }));
   async function doSync() {
     if (!api.user || !api.client || api.signingOut) return false;
     lastSync = Date.now();
@@ -997,7 +1007,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     // The map page reads most settings once at start, so on the first sync after opening it reloads to show the
     // account's settings. Later syncs never reload (the rider is using the page); lists like saved routes update live.
     const old = first && changed.some((k) => !LIVE.has(k));
-    if (old && document.documentElement.dataset.accountReload === "settings") (window.tfReload || (() => location.reload()))();
+    if (old && document.documentElement.dataset.accountReload === "settings") reloadOnce();
     // Signed in on a page over the map (page-over.js): the map page has yet to read this account's settings.
     else if (old && window.tfFramed && !(parent.tfAccount && parent.tfAccount.user)) parent.tfOver.stale();
     if (saveErr) { syncSay({ error: saveErr }); return false; }
