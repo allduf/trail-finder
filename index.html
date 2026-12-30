@@ -7572,8 +7572,8 @@ out body;`;
   window.tfNavPending = () => stillDue();   // page-over.js puts its own entry on only once that step landed
   // An entry left by this page before it was loaded again (back from Terms or Help in the app): not one held now.
   if (history.state && history.state.tfNav) history.replaceState(null, "");
-  // The Android app's Back button (native.js) steps back here only while the page holds its entry.
-  window.tfNavHeld = () => histHeld && !!(history.state && history.state.tfNav);
+  // The Android app's Back button (native.js) steps back here only while the page holds its entry, with no step due.
+  window.tfNavHeld = () => histHeld && !stillDue() && navEntry();
   function syncHistory() {
     if (window.tfOver && window.tfOver.busy && window.tfOver.busy()) return;   // a page over the map: its entry is on top, and it comes back here
     if (skipPop) {
