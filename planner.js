@@ -1572,7 +1572,7 @@ body.planning:has(.app:not(.fullmap)) .plan-bar { left: 396px; }
 .plan-saved .sv-ctl button { font: inherit; font-size: .85rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line, #d6dad3); background: var(--bg, #f4f5f0); color: inherit; cursor: pointer; }
 .plan-saved .sv-empty, .plan-saved .sv-sync { color: var(--muted, #5b6660); font-size: .9rem; }
 .plan-saved .sv-sync { display: block; border-bottom: 0; font-size: .82rem; }
-.plan-saved .sv-err { color: #c0392b; }
+.plan-saved .sv-err { color: var(--err, #c0392b); }
 .plan-saved .sv-sync button { font: inherit; font-weight: 600; background: none; border: 0; padding: 0; color: var(--accent, #2f6b3a); cursor: pointer; text-decoration: underline; }
 .plan-stop, .plan-arrow { background: none; border: 0; }
 .plan-stop span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #7b2ff7; color: #fff; font: 700 12px/1 system-ui, sans-serif; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); box-sizing: border-box; }

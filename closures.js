@@ -61,7 +61,7 @@
 .cl-box h4 { margin: 0 0 4px; font-size: .92rem; }
 .cl-box ul { margin: 4px 0 0; padding-left: 18px; } .cl-box li { margin: 2px 0; }
 .cl-box details { margin-top: 4px; } .cl-box summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
-.cl-st { font-weight: 700; } .cl-st.bad { color: #c22; } .cl-st.warn { color: #b26a00; } .cl-st.ok { color: #2f7d32; }
+.cl-st { font-weight: 700; } .cl-st.bad { color: var(--err, #c0392b); } .cl-st.warn { color: #b26a00; } .cl-st.ok { color: #2f7d32; }
 .cl-pin-old { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 2px solid #fff; box-sizing: border-box; font-size: 14px;
   box-shadow: 0 1px 4px #0008; cursor: pointer; background: #f5a524; color: #1d2420; }
 .map-tools #closeBtn.on { background: #e5484d; border-color: #e5484d; color: #fff; }

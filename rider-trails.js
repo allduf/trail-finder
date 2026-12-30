@@ -103,14 +103,14 @@ dialog.rt-dlg .rt-ok input { width: 20px; height: 20px; margin: 1px 0 0; flex: 0
 dialog.rt-dlg .rt-row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 10px; }
 dialog.rt-dlg .rt-row button, dialog.rt-dlg .rt-pick button { font: inherit; font-weight: 600; padding: 9px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 dialog.rt-dlg button.go { background: ${EDGE}; color: #14211a; border-color: transparent; font-weight: 800; }
-dialog.rt-dlg button.danger { color: #c0392b; }
+dialog.rt-dlg button.danger { color: var(--err, #c0392b); }
 dialog.rt-dlg button:disabled { opacity: .55; cursor: default; }
 dialog.rt-dlg .rt-pick { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; }
 dialog.rt-dlg .rt-pick button { text-align: left; padding: 12px 14px; font-size: 1rem; display: block; width: 100%; }
 dialog.rt-dlg .rt-pick small { display: block; font-weight: 400; color: var(--muted); font-size: .82rem; margin-top: 2px; }
 dialog.rt-dlg .rt-finds { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 dialog.rt-dlg .rt-msg { min-height: 1.1em; font-size: .86rem; color: var(--fg); margin: 6px 0 0; }
-dialog.rt-dlg .rt-msg.err { color: #c0392b; }
+dialog.rt-dlg .rt-msg.err { color: var(--err, #c0392b); }
 dialog.rt-dlg .rt-reasons { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; }
 dialog.rt-dlg .rt-reasons label { display: flex; gap: 8px; align-items: center; font-size: .95rem; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
 dialog.rt-dlg .rt-reasons input { width: 18px; height: 18px; margin: 0; }

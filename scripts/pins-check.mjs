@@ -52,4 +52,20 @@ for (const f of files) {
   }
 }
 if (bad) { console.log(`\n${bad} tappable point(s) still look like plain dots. Every point people tap is the app's pin, in every sport and region (alex 2026-12-12).`); process.exit(1); }
+// Red text that reads on the dark look too (alex 2026-12-29, the sign-in box: "dark red on dark green and hard to read"):
+// it takes var(--err), which has a light and a dark value, never a fixed dark red. On a background of its own
+// (background in the same rule) a fixed red is fine; a real exception says why with `// red-ok`.
+let red = 0;
+for (const f of [...files, ...(await readdir(root)).filter((n) => n.endsWith(".css"))]) {
+  (await readFile(join(root, f), "utf8")).split("\n").forEach((line, i) => {
+    if (/red-ok/.test(line)) return;
+    for (const m of line.matchAll(/(?<![-\w])color: ?#(c0392b|b3261e|b42318|c62828|b71c1c|d32f2f|b00020|c92a2a|e03131|c22|dc2626|b91c1c)\b/gi)) {
+      const rule = line.slice(Math.max(line.lastIndexOf("{", m.index), line.lastIndexOf('style="', m.index), 0), m.index) + line.slice(m.index).split(/[}"]/)[0];
+      if (/background/.test(rule)) continue;
+      red++;
+      console.log(`${f}:${i + 1}: a fixed dark red text, hard to read on the dark look: use var(--err, #c0392b)`);
+    }
+  });
+}
+if (red) process.exit(1);
 console.log(`Pins check: ${seen} round markers in ${files.length} site files, every one people can tap is the app's pin.`);
