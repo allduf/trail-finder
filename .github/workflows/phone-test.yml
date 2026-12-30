@@ -39,6 +39,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       pull-requests: read
+      statuses: read
     outputs:
       few: ${{ steps.line.outputs.few }}
     steps:
@@ -47,7 +48,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ME: ${{ github.event.pull_request.number || 0 }}
         run: |
-          few=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq "if any(.[]; .number == $ME and any(.labels[]; .name == \"urgent\")) then \"no\" elif any(.[]; .number != $ME and .auto_merge != null) then \"yes\" else \"no\" end") || few=no
+          # The others with auto-merge on, unless this one is urgent; then whose "merge line" check says it is its turn.
+          few=no
+          for sha in $(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq "if any(.[]; .number == $ME and any(.labels[]; .name == \"urgent\")) then empty else .[] | select(.number != $ME and .auto_merge != null) | .head.sha end"); do
+            turn=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/status" --jq 'any(.statuses[]; .context == "merge line" and (.description | startswith("Its turn")))') || turn=false
+            if [ "$turn" = true ]; then few=yes; break; fi
+          done
           echo "Few machines: $few"
           echo "few=$few" >> "$GITHUB_OUTPUT"
   phone-part:
