@@ -51,6 +51,8 @@ jobs:
         run: node scripts/webcam-link-only-check.mjs
       - name: Resort photos are links only, and the privacy page names what the app sends (scripts/park-photos-check.mjs)
         run: node scripts/park-photos-check.mjs
+      - name: Libraries in vendor/ are the files we checked, one MapLibre version everywhere (scripts/libraries-check.mjs)
+        run: node scripts/libraries-check.mjs
       - name: Every club, park and resort description has its French (scripts/fr-desc.mjs)
         run: node scripts/fr-desc.mjs
       - name: Snowmobile club pins sit on a trail or forest road (scripts/sled-pins-check.mjs)
@@ -151,6 +153,8 @@ jobs:
         run: node scripts/webcam-link-only-check.mjs
       - name: Resort photos are links only, and the privacy page names what the app sends (scripts/park-photos-check.mjs)
         run: node scripts/park-photos-check.mjs
+      - name: Libraries in vendor/ are the files we checked, one MapLibre version everywhere (scripts/libraries-check.mjs)
+        run: node scripts/libraries-check.mjs
       - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
         run: node scripts/stamp.mjs --test
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
