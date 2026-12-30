@@ -60,7 +60,7 @@ ol.go-stops { list-style: none; margin: 0; padding: 0; position: relative; }
 .go-sum b { font-size: 1.45rem; color: #188038; }
 .go-sum .go-km { font-size: 1.1rem; color: var(--muted, #5b6660); margin-left: 6px; }
 .go-sub { font-size: .9rem; color: var(--muted, #5b6660); }
-.go-err { color: #b3261e; font-size: .92rem; margin: 6px 0; }
+.go-err { color: var(--err, #c0392b); font-size: .92rem; margin: 6px 0; }
 .go-acts { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
 .go-start { flex: 1; font: inherit; font-size: 1.1rem; font-weight: 800; padding: 13px; border-radius: 999px; border: 0; background: ${BLUE}; color: #fff; cursor: pointer; }
 .go-start:disabled { opacity: .45; cursor: default; }

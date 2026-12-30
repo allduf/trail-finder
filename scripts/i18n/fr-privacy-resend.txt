@@ -1,0 +1,1 @@
+The privacy page now names Resend as a company that may send the sign-in emails. ||| La page de confidentialité nomme maintenant Resend parmi les entreprises qui peuvent envoyer les courriels de connexion.

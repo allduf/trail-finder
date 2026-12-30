@@ -207,7 +207,7 @@ dialog.sp-dlg .sp-row { display: flex; gap: 8px; justify-content: flex-end; flex
 dialog.sp-dlg .sp-row .sp-left { margin-right: auto; }
 dialog.sp-dlg button { font: inherit; font-weight: 600; padding: 9px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 dialog.sp-dlg button.go { background: ${COLOR}; color: #fff; border-color: transparent; }
-dialog.sp-dlg button.danger { color: #c0392b; }
+dialog.sp-dlg button.danger { color: var(--err, #c0392b); }
 dialog.sp-dlg button:disabled { opacity: .6; cursor: default; }
 dialog.sp-dlg .sp-photo { position: relative; margin-bottom: 10px; }
 dialog.sp-dlg .sp-photo img { display: block; width: 100%; max-height: 50vh; object-fit: contain; border-radius: 10px; background: var(--chip); }
@@ -1220,15 +1220,17 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
           if (remote.has(id)) { remote.delete(id); try { await deleteRemote(id); } catch (e) { console.warn("Couldn't delete the point from your account yet:", e); continue; } }
           goneDrop(u, id);
         }
+        // A pin the account has no room for (supabase/account-limits.sql) stays on this device; the others still go.
+        const send = (p) => uploadPoint(p).catch((e) => { if (!/row-level security|account is full|too big to save|busy, try/i.test(e.message)) throw e; console.warn("Pin kept on this device only:", e); });
         for (const p of local) {
           if (p.owner && p.owner !== uid) continue;
           const at = remote.get(p.id);
           remote.delete(p.id);
           if (at == null) {
             if (p.owner) { await dbDel(p.id); changed = true; }   // deleted on another device
-            else await uploadPoint(p);                             // saved here before signing in
+            else await send(p);                             // saved here before signing in
           } else if (at > pointAt(p)) { await downloadPoint(p.id); changed = true; }
-          else if (at < pointAt(p) || !p.owner) await uploadPoint(p);
+          else if (at < pointAt(p) || !p.owner) await send(p);
         }
         for (const id of remote.keys()) { await downloadPoint(id); changed = true; }
       } catch (e) { console.warn("Ski point sync failed; points are still saved on this device:", e); }

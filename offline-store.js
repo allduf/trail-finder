@@ -41,7 +41,7 @@
       t.onabort = () => no(t.error || new Error("aborted"));
     });
   };
-  // Always the full address: a relative one ("vendor/maplibre-gl-5.24.0.js") is what sw.js asks for in full.
+  // Always the full address: a relative one ("vendor/maplibre-gl-5.24.1.js") is what sw.js asks for in full.
   const key = (u) => new URL(typeof u === "string" ? u : u.url, g.location.href).href;
   // The file's own bytes, never the saved Blob itself: Safari's engine reads a Blob answer only later, by an address of its
   // own, and that is sometimes gone by then ("Cannot load blob:...", 2026-12-28), so the map square stayed empty.

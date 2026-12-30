@@ -668,6 +668,60 @@ export async function pass5ThreeDCheck(h) {
           await wait(600);
         }
       }, 0);
+      // alex's recording 2026-12-29 (iPhone, MTB 3D): two compasses, the phone's own map's at the top right and the page's
+      // under the Sport button, which turned only the flat map hidden there. The page's shows on its own flat map only.
+      await step(p, "mtbhunt", "One compass over the phone's own 3D map, in every sport", async () => {
+        const shown = () => { const c = document.querySelector(".rotate-ctl"); return !!c && c.getBoundingClientRect().width > 0; };
+        await load(page);
+        await page.waitForFunction(() => window.tfNative && window.tfLeaflet.compass, null, { timeout: 25_000 });
+        await page.locator("#btn3d").first().click({ timeout: 8000 });
+        const bad = [];
+        for (const s of ["mtb", "ski", "hunt", "fish", "moto", "hike"]) {
+          await page.evaluate((s) => { const el = document.getElementById("sport"); el.value = s; el.dispatchEvent(new Event("change")); }, s);
+          // Some switches close the phone's map and open it again: the flat map between the two shows its own compass, rightly.
+          // So the phone's map must be there in the same look as the compass, 1 s after the switch began (2026-12-30: "hike").
+          await wait(1000);
+          const got = await page.waitForFunction(() => {
+            if (!document.documentElement.classList.contains("tf-under")) return null;
+            const m = window.tfLeaflet; m.setBearing(-62); m.fire("rotateend");
+            const c = document.querySelector(".rotate-ctl"); return c && c.getBoundingClientRect().width > 0 ? "two" : "one";
+          }, null, { timeout: 15_000 }).then((h) => h.jsonValue(), () => { throw new Error(`the phone's own map isn't under the page in ${s}`); });
+          if (got === "two") bad.push(s);
+        }
+        if (bad.length) throw new Error(`the page's compass shows over the phone's own map, which has its own (${bad.join(", ")})`);
+        await page.evaluate(() => window.__tm.fire("closed", { lat: 50.1, lon: -122.9, zoom: 13, bearing: 62 }));
+        await page.waitForFunction(() => !document.documentElement.classList.contains("tf-under"), null, { timeout: 5000 });
+        if (!(await page.evaluate(shown))) throw new Error("no compass on the turned flat map once the phone's own map is closed");
+      }, 0);
+      await p.ctx.close();
+    }
+    // The website's 3D map at computer size showed two the same way: MapLibre's in its zoom box and the page's.
+    {
+      const p = await phone({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block", locale: "en-CA" }), { page } = p;
+      await page.addInitScript(() => { try { localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:sport", JSON.stringify("mtb")); } catch {} });
+      // A park the resort's own list places (data/lift-parks.json), as the nightly file had it: the middle of the resort.
+      await page.route("**/ca/bike-parks.json", (r) => json(r, { v: 1, builtAt, places: [
+        { id: "w1", k: "park", p: "bc", c: [50.44153, -116.21298], b: [50.42608, -116.24775, 50.45697, -116.17822], t: { name: "Panorama Mountain Resort" }, lift: "yes" },
+        // (its point over 3 km from the list's: still the same resort, not a second pin)
+        { id: "w2", k: "park", p: "bc", c: [50.95, -118.11], b: [50.94816, -118.16595, 50.98949, -118.0891], t: { name: "Revelstoke Mountain Resort" }, lift: "yes" }] }));
+      await step(p, "mtbhunt", "One compass on the website's 3D map, and a bike park's pin at its trails", async () => {
+        await load(page);
+        const at = await page.evaluate(() => window.tfBikeParks.list().then((l) => l.find((x) => x.t.name === "Panorama Mountain Resort").c));
+        if (Math.abs(at[0] - 50.4585) > 0.002 || Math.abs(at[1] + 116.2387) > 0.002) throw new Error(`Panorama's bike park pin is at ${at.join(", ")}, not at its bike trails`);
+        const rev = await page.evaluate(() => window.tfBikeParks.list().then((l) => l.filter((x) => /Revelstoke/.test(x.t.name)).length));
+        if (rev !== 1) throw new Error(`Revelstoke has ${rev} bike park pins`);
+        await page.locator("#btn3d").first().click({ timeout: 8000 });
+        await page.waitForSelector("#map.is3d .maplibregl-ctrl-zoom-in", { timeout: 30_000 });
+        const one = async (when, want) => {
+          const n = await page.evaluate(() => [...document.querySelectorAll(".rotate-ctl, .maplibregl-ctrl-compass")].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== "hidden").map((e) => (e.matches(".rotate-ctl") ? "the page's" : "the 3D map's")));
+          if (n.join() !== want) throw new Error(`compasses on the website's 3D map${when}: ${n.join(" and ") || "none"} (expected ${want})`);
+        };
+        await one("", "the 3D map's");
+        await page.setViewportSize({ width: 700, height: 900 });
+        await one(" in a narrow window", "the 3D map's");
+        await page.evaluate(() => document.querySelector(".app").classList.add("riding"));
+        await one(" while recording", "the page's");
+      }, 0);
       await p.ctx.close();
     }
   }

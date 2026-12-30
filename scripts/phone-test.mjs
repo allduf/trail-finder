@@ -34,6 +34,7 @@ import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
 import { nameProblems } from "./names-check.mjs";
 import { closureCoverProblems } from "./closures-top-check.mjs";
 import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-tilt-test.mjs";
+import { inPart, partText } from "./ci/parts.mjs";
 import { droppedRideProblems, lostRideProblems } from "./dropped-ride-test.mjs";
 import { wxSavedProbe } from "./wx-saved-test.mjs";
 import { pinShut3dProbe, pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
@@ -94,6 +95,9 @@ const browser = await pw[BROWSER].launch(BROWSER === "chromium" && process.env.C
 await mkdir(OUT, { recursive: true });
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const results = [];   // { sport, step, ok, note, shot }
+// phone-test.yml runs this test in parts side by side (scripts/ci/parts.mjs, TEST_PART): does this one run this piece?
+// Without TEST_PART it runs them all.
+const mine = (piece) => inPart(PART === "computer" ? "computer" : "phone", piece);
 
 async function phone(opts = PHONE) {
   const ctx = await browser.newContext(opts);
@@ -10476,6 +10480,7 @@ async function nearbyCheck() {
 }
 
 async function appBuilds() {
+if (mine("app checks")) {
 await nearbyCheck().catch((e) => results.push({ sport: "app", step: "Group with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sportLinkCheck().catch((e) => results.push({ sport: "app", step: "Sport link", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -10559,7 +10564,8 @@ await keptMtbCheck(true).catch((e) => results.push({ sport: "mtb", step: "MTB: E
 await keptSportsCheck().catch((e) => results.push({ sport: "hike", step: "Fishing, Hunting, Hiking and Adventure moto: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck("fish").catch((e) => results.push({ sport: "app", step: "iPhone app: Fishing's pins never cover each other or sit under Key on native 3D's tilted map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
-for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
+}
+if (mine("app builds")) for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
 
 // ---------- Computer: turning the 3D map (alex's recording 2026-11-24) ----------
@@ -11106,12 +11112,16 @@ async function signIn(dev) {
 for (const file of ["index.html", "ride.html", "usage.html"]) {
   const p = await phone(dev === "desk" ? DESK : PHONE), { page } = p;
   const sent = [];
+  let good = false, busy = false;   // good: Supabase says yes and "sends" the code; busy: too many emails
   await page.route("https://challenges.cloudflare.com/**", (r) => r.fulfill({ contentType: "text/javascript", body: `window.turnstile = { n: 0,
     render(el, o) { this.o = o; setTimeout(() => o.callback("stand-in-" + ++this.n), 50); return "w"; },
     reset() { setTimeout(() => this.o.callback("stand-in-" + ++this.n), 50); } };` }));
-  await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp)/, (r) => {
+  await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp|verify)/, (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
-    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token) });
+    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email });
+    if (!good && /verify/.test(r.request().url())) return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" }) });
+    if (busy) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ code: 429, error_code: "over_email_send_rate_limit", msg: "For security purposes, you can only request this after 45 seconds." }) });
+    if (good) return r.fulfill({ contentType: "application/json", body: JSON.stringify(/signup/.test(r.request().url()) ? { id: "0", aud: "authenticated", email: b.email, identities: [{ id: "0" }] } : {}) });
     r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: 400, error_code: "captcha_failed", msg: "captcha protection: request disallowed (stand-in)" }) });
   });
   const flow = (name, act) => step(p, "signin", `${file}: ${name} sends the person check`, async () => {
@@ -11138,6 +11148,117 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
   await flow("Sign in", () => page.click("#acctSend"));
   await flow("Email me a code", () => page.click("#acctLink"));
   await flow("Create an account", async () => { await page.click("#acctNew"); await page.fill("#acctPass", "probe-password-1"); await page.click("#acctSend"); });
+  // alex 2026-12-29: the emailed code landed in Hotmail's junk folder, and the app never said to look there. The email
+  // has only a code now, so the app must not speak of a link in it either.
+  const codeSent = (name, said, act) => step(p, "signin", `${file}: ${name} says to check the junk folder`, async () => {
+    good = true;
+    await act();
+    await page.waitForFunction((t) => document.getElementById("acctMsg").textContent.includes(t), said, { timeout: 15_000 }).catch(() => {});
+    if (!(await page.isVisible("#acctCodeBox"))) throw new Error("no box to type the emailed code in");
+    const msg = await page.textContent("#acctMsg");
+    if (!/code to probe@example\.com/.test(msg) || !/junk folder/i.test(msg)) throw new Error(`the message doesn't say to check the junk folder: "${msg}"`);
+    if (/\blink\b/i.test(msg)) throw new Error(`the message speaks of a link, but the email has only a code: "${msg}"`);
+  }, 300);
+  await codeSent("Create an account", "Almost done", () => page.click("#acctSend"));
+  await codeSent("Email me a code", "Once you're in", async () => { await page.click("#acctHave"); await page.click("#acctLink"); });
+  await step(p, "signin", `${file}: the code box is there for an hour, and not on Create an account`, async () => {
+    // The waiting code is for whoever asked for it, for an hour: not on Create an account, and not the next day.
+    const box = await page.evaluate(() => {
+      const shown = () => !document.getElementById("acctCodeBox").hidden, again = () => { document.querySelector("dialog.acct").close(); window.tfAccount.open(); return shown(); };
+      document.getElementById("acctNew").click(); const nu = shown();
+      document.getElementById("acctHave").click(); const back = shown();
+      const now = Date.now; Date.now = () => now() + 2 * 3600e3;
+      const old = again(); Date.now = now;
+      return { nu, back, old, still: again() };
+    });
+    if (box.nu || !box.back || box.old || !box.still) throw new Error(`the code box shows at the wrong time: ${JSON.stringify(box)}`);
+  }, 300);
+  // A code asked for on another device: nothing waits here, and "too many" must still give a place to type it.
+  await step(p, "signin", `${file}: too many emails with no code waiting here: still a place to type one`, async () => {
+    busy = true;
+    for (const [btn, link] of [["#acctHave", "#acctLink"], ["#acctNew", "#acctSend"]]) {
+      if (await page.isVisible(btn)) await page.click(btn);
+      await page.evaluate(() => { document.getElementById("acctCodeBox").hidden = true; document.getElementById("acctMsg").textContent = ""; });
+      await page.fill("#acctPass", "probe-password-1");
+      await page.click(link);
+      await page.waitForFunction(() => /^Too many .* type it below/.test(document.getElementById("acctMsg").textContent), null, { timeout: 15_000 }).catch(() => { throw new Error(`${link}: nothing says there were too many emails`); });
+      if (!(await page.isVisible("#acctCode"))) throw new Error(`${link}: nowhere to type a code asked for on another device`);
+    }
+    await page.click("#acctHave");
+    const kept = await page.evaluate(() => {
+      const was = localStorage.getItem("tf:codeWait"), now = Date.now;
+      Date.now = () => now() + 2 * 3600e3;   // as if no code was asked for here
+      document.querySelector("dialog.acct").close(); window.tfAccount.open();
+      Date.now = now; if (was) localStorage.setItem("tf:codeWait", was);
+      return !document.getElementById("acctCodeBox").hidden;
+    });
+    if (!kept) throw new Error("closing the box to look for the code takes the place to type it away");
+    busy = false;
+  }, 300);
+  // alex 2026-12-29: a second tap said "Too many emails just now" in dark red on dark green, with nowhere to type the
+  // code that had already come.
+  await step(p, "signin", `${file}: too many emails: the code box stays, and the message reads on the dark look`, async () => {
+    busy = true;
+    await page.click("#acctLink");
+    await page.waitForFunction(() => /Too many emails/.test(document.getElementById("acctMsg").textContent), null, { timeout: 15_000 }).catch(() => { throw new Error("nothing says there were too many emails"); });
+    busy = false;
+    if (!(await page.isVisible("#acctCode"))) throw new Error("nowhere to type the code already emailed");
+    const low = await page.evaluate(() => {
+      const root = document.documentElement, was = root.dataset.theme, bad = [];
+      const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map((v) => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+      for (const look of ["dark", "light"]) {
+        root.dataset.theme = look;
+        const a = lum(getComputedStyle(document.getElementById("acctMsg")).color), b = lum(getComputedStyle(document.querySelector("dialog.acct")).backgroundColor);
+        const ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        if (ratio < 4.5) bad.push(`${look}: ${ratio.toFixed(1)}`);
+      }
+      if (was) root.dataset.theme = was; else delete root.dataset.theme;
+      return bad;
+    });
+    if (low.length) throw new Error(`the red message is hard to read (contrast under 4.5): ${low.join(", ")}`);
+    const [no, go] = await page.evaluate(() => ["[data-close]", "#acctSend"].map((s) => document.querySelector("#acctIn .acct-row " + s).offsetHeight));
+    if (Math.abs(no - go) > 1) throw new Error(`Not now and Sign in are not the same height (${no} and ${go} px)`);
+  }, 300);
+  // alex 2026-12-29: with the keyboard open, the "Sign in" title sat under the iPhone's clock. The keyboard and the
+  // clock's room are stand-ins here (a test browser has neither). The usage page is alex's own, without keyboard.js.
+  if (dev !== "desk" && file !== "usage.html") await step(p, "signin", `${file}: with the keyboard open, the title stays under the clock's room`, async () => {
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--safe-top", "59px");
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => innerHeight - 336 });
+      document.activeElement.blur(); document.getElementById("acctEmail").focus();
+    });
+    await page.waitForFunction(() => document.documentElement.classList.contains("kb-up"), null, { timeout: 5000 });
+    await wait(700);
+    const r = await page.evaluate(() => { const d = document.querySelector("dialog.acct"), b = d.getBoundingClientRect(), f = document.getElementById("acctEmail").getBoundingClientRect(); return { top: b.top, bottom: b.bottom, field: f.bottom, keys: visualViewport.height }; });
+    await page.evaluate(() => { delete visualViewport.height; document.documentElement.style.removeProperty("--safe-top"); visualViewport.dispatchEvent(new Event("resize")); });
+    if (r.top < 59) throw new Error(`the sign-in box starts at ${Math.round(r.top)} px, under the clock (59 px)`);
+    if (r.bottom > r.keys + 1 || r.field > r.keys) throw new Error(`the box goes behind the keyboard: ${JSON.stringify(r)}`);
+  }, 300);
+  // The email has no link to fall back on, so the code box must still be there after a reload or a closed box.
+  await step(p, "signin", `${file}: the code box is still there after a reload`, async () => {
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfAccount && window.tfAccount.open, null, { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 1500 }).catch(() => {});
+    await page.evaluate(() => window.tfAccount.open());
+    await page.waitForSelector("#acctCode", { state: "visible", timeout: 5000 }).catch(() => { throw new Error("nowhere to type the emailed code after a reload"); });
+    const em = await page.inputValue("#acctEmail");
+    if (em !== "probe@example.com") throw new Error(`the email the code went to isn't filled in ("${em}")`);
+    const msg = await page.textContent("#acctMsg");
+    if (!/code to probe@example\.com/.test(msg) || !/junk folder/i.test(msg)) throw new Error(`nothing says where the code went: "${msg}"`);
+    await page.fill("#acctEmail", "other@example.com");
+    await page.evaluate(() => { document.querySelector("dialog.acct").close(); window.tfAccount.open(); });
+    if ((await page.inputValue("#acctEmail")) !== "other@example.com") throw new Error("reopening the box put the old address back over the one just typed");
+    // The code is checked with the address it was sent to, whatever the Email field says since.
+    const n = sent.length;
+    good = false;   // a refused code
+    await page.fill("#acctCode", "12345678");
+    await page.click("#acctCodeGo");
+    for (let i = 0; i < 40 && sent.length === n; i++) await wait(250);
+    if (!sent[n] || sent[n].what !== "verify" || sent[n].email !== "probe@example.com") throw new Error(`the code wasn't checked with the address it was sent to: ${JSON.stringify(sent[n] || null)}`);
+    // Refused there, it is tried with the address in the field: a code asked for on another device.
+    for (let i = 0; i < 40 && !sent.slice(n).some((s) => s.email === "other@example.com"); i++) await wait(250);
+    if (!sent.slice(n).some((s) => s.what === "verify" && s.email === "other@example.com")) throw new Error("a code asked for on another device isn't tried with the address typed in the Email field");
+  }, 300);
   await p.ctx.close();
 }
 }
@@ -12684,13 +12805,17 @@ async function advHunt4Check() {
 
 // The run: the phone, then the computer, each in the same order (every sport, the website's own checks, My rides, the
 // sign-in check); the phone adds the phone apps' checks, the computer turning the 3D map with the mouse.
+// A new check goes inside one of the mine("...") groups: outside them it runs in every part, which only costs time.
 for (const dev of DEVICES) {
-  for (const sport of SPORTS) await sportRun(sport, dev);
+  for (const sport of SPORTS) if (mine(sport)) await sportRun(sport, dev);
   if (dev === "phone") {
     await appBuilds();
     // A failure outside their steps (the browser closing...) is a result, not the end of the run.
+    if (mine("card rules and loops")) {
     await closedCards().catch((e) => results.push({ sport: "cards", step: "Card rules", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await loopCheck().catch((e) => results.push({ sport: "loops", step: "Loops", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
+    if (mine("mtb hunts")) {
     await rideHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: rides", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await mtbHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -12700,6 +12825,8 @@ for (const dev of DEVICES) {
       await import(`./mtb5/${file}-check.mjs`).then((m) => m[fn]({ phone, step, SITE, FAKE_ACCOUNT, wait, SPORTS, results, appStandIn, iosKeys }))
         .catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 5: " + file, ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     }
+    }
+    if (mine("other hunts")) {
     await huntFishHunt3Check().catch((e) => results.push({ sport: "huntfish", step: "Hunting and Fishing bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Fishing bug hunt, pass 2 (2026-12-25): its steps live in scripts/fish2/check.mjs.
     await import("./fish2/check.mjs").then((m) => m.fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
@@ -12737,35 +12864,44 @@ for (const dev of DEVICES) {
     // Directions in every sport, hours at a spot, height difference, recent searches (alex 2026-12-25).
     await import("./upgrades1225/check.mjs").then((m) => m.upgrades1225Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "upgrades", step: "Directions, hours, height, recent searches", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Skiing's opening on a slow evening (alex's recording 2026-12-29): scripts/ski-open-test.mjs.
+    await import("./ski-open-test.mjs").then((m) => m.skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appStandIn, iosKeys, wxThreeModels }))
+      .catch((e) => results.push({ sport: "ski", step: "Skiing opens on a slow evening", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Zoomed-out satellite brightness and slow province photos (2026-12-22): scripts/photo-far/check.mjs.
     await import("./photo-far/check.mjs").then((m) => m.photoFarCheck({ phone, step, SITE, SPORTS, root }))
       .catch((e) => results.push({ sport: "app", step: "Zoomed-out satellite", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // The patches in the satellite photos evened out (2026-12-23): scripts/photo-far/even.mjs.
     await import("./photo-far/even.mjs").then((m) => m.photoEvenCheck({ phone, step, SITE, SPORTS, root }))
       .catch((e) => results.push({ sport: "app", step: "Satellite photo colours", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
   }
-  else await appBuild("web", true);
-  if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has
+  else if (mine("app builds")) await appBuild("web", true);
+  if (dev === "desk" && mine("3D turn")) await deskTurn();   // in Skiing, whatever SPORTS has
+  if (!mine("pages and sign-in")) continue;
   await ridePage(dev);
   // Back from My rides or Help, the map is as it was left (alex 2026-12-27: "it's like it restarted"): scripts/page-over-test.mjs.
   await import("./page-over-test.mjs").then((m) => m.pageOverCheck({ phone, SITE, SPORTS, DESK, desk: dev === "desk", results, appStandIn, iosKeys, androidKeys }))
     .catch((e) => results.push({ sport: "app", step: "My rides opens over the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   await signIn(dev);
+  // Signing in loads the app again once, not twice (alex 2026-12-29): scripts/signin-once/check.mjs.
+  await import("./signin-once/check.mjs").then((m) => m.signInOnceCheck({ phone, step, SITE, wait, opts: dev === "desk" ? DESK : PHONE, desk: dev === "desk" }))
+    .catch((e) => results.push({ sport: "signin", step: "Signing in loads the app again once", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   if (dev === "phone") await french().catch((e) => results.push({ sport: "fr", step: "French", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
 }
 await browser.close();
 server.close();
 
 // ---------- report ----------
+if (!results.length) results.push({ sport: "app", step: "This part of the test", ok: false, note: "it ran nothing", shot: "" });
 const bad = results.filter((r) => !r.ok);
 const engine = BROWSER === "webkit" ? "Safari engine" : BROWSER;
 const passed = PART === "computer" ? `${SPORTS.length} sports, the website opening Skiing on Winter, the 3D turn with the mouse, My rides and the sign-in check`
   : `${SPORTS.length} sports with the screen layout check, App builds, the card rules, MTB loop lengths, ${PART === "all" ? "the same at computer size with a 3D turn, " : ""}My rides and the sign-in check`;
-const md = [PART === "computer" ? `## 🖥 Computer test (${engine}, 1440×900)` : `## 📱 Phone test (${engine}, iPhone ${PHONE.viewport.width}×${PHONE.viewport.height}${PART === "all" ? ", then a computer at 1440×900" : ""})`, "",
-  bad.length ? `**${bad.length} problem${bad.length > 1 ? "s" : ""}** in ${results.length} steps.` : `**All ${results.length} steps passed**: ${passed}.`, "",
+const md = [PART === "computer" ? `## 🖥 Computer test (${engine}, 1440×900${partText})` : `## 📱 Phone test (${engine}, iPhone ${PHONE.viewport.width}×${PHONE.viewport.height}${PART === "all" ? ", then a computer at 1440×900" : ""}${partText})`, "",
+  bad.length ? `**${bad.length} problem${bad.length > 1 ? "s" : ""}** in ${results.length} steps.` : `**All ${results.length} steps passed**${partText ? "" : `: ${passed}`}.`, "",
   "| Sport | Step | Result |", "|---|---|---|",
   ...results.map((r) => `| ${NAMES[r.sport] || "My rides"} | ${r.step} | ${r.ok ? "✓" : "✗ " + r.note.replace(/\|/g, "\\|")} |`), "",
-  `Screenshots of every step: the **${PART === "computer" ? "computer" : "phone"}-test-screenshots** download at the bottom of this run's page.`].join("\n");
+  `Screenshots of every step: the **${PART === "computer" ? "computer" : "phone"}-test-screenshots${partText ? "-" + process.env.TEST_PART[0] : ""}** download at the bottom of this run's page.`].join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md + "\n");
 console.log(`\n${bad.length ? `${bad.length} problem(s)` : "All passed"} in ${results.length} steps.`);
 // Each by name: a check that stops before its first step printed nothing above, only counted (PR 1540, 2026-12-28).

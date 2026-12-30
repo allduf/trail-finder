@@ -154,7 +154,8 @@ Deno.serve(async (req) => {
   if (body.mode === "fishcheck") return reply(200, { fish: true });   // Fishing asks once whether this copy knows fish ID
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) return reply(503, { error: "GEMINI_API_KEY is not set" });
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "?";
+  // The address Cloudflare saw. The first x-forwarded-for entry can be written by the sender, so it's only the way back.
+  const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for")?.split(",")[0] || "").trim() || "?";
   if (body.mode === "ask") return ask(req, ip, body, key, reply);
   const now = Date.now(), recent = (seen.get(ip) || []).filter((t) => now - t < 3600e3);
   if (recent.length >= PER_HOUR) return reply(429, { error: "too many pictures this hour" });

@@ -292,7 +292,7 @@ body.sport-moto .leaflet-ridesPane-pane { display: none; }
 #motoPane .mt-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); }
 #motoPane .mt-bar i { display: block; height: 100%; }
 #motoPane .mt-stop { margin: 4px 0 8px; }
-#motoPane .mt-stop > b { display: block; color: #c92a2a; font-size: .92rem; }
+#motoPane .mt-stop > b { display: block; color: var(--err, #c0392b); font-size: .92rem; }
 #motoPane .mt-stop > span { display: block; font-weight: 700; margin-top: 4px; }
 #motoPane .mt-stop > small { display: block; }
 #motoPane .mt-warn { border-left: 4px solid #e03131; background: color-mix(in srgb, #e03131 8%, var(--panel)); padding: 6px 9px; border-radius: 0 8px 8px 0; font-size: .82rem; }
@@ -343,7 +343,7 @@ dialog.mt-dlg .mt-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 dialog.mt-dlg .mt-btns.mt-stick { position: sticky; bottom: 0; margin: 0 -16px -16px; padding: 10px 16px 14px; background: var(--panel); border-top: 1px solid var(--line); }
 dialog.mt-dlg .mt-btns button { font: inherit; font-weight: 700; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 dialog.mt-dlg .mt-btns button.go { background: ${ACC}; border-color: ${ACC}; color: #fff; flex: 1; }
-dialog.mt-dlg .mt-btns button.del { color: #c92a2a; }
+dialog.mt-dlg .mt-btns button.del { color: var(--err, #c0392b); }
 dialog.mt-dlg .mt-btns button.mt-delgo { background: #c92a2a; border-color: #c92a2a; }
 dialog.mt-box h2 { font-size: 1rem; line-height: 1.3; }
 dialog.mt-dlg .mt-note { color: var(--muted); font-size: .76rem; margin: 0; }
@@ -389,7 +389,7 @@ dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color:
 #motoPane .mt-tsec ul { padding-left: 18px; }
 #motoPane ul.mt-stops { margin: 0; padding-left: 4px; list-style: none; font-size: .82rem; display: grid; gap: 2px; }
 #motoPane ul.mt-stops i { font-style: normal; color: var(--muted); display: inline-block; min-width: 54px; }
-#motoPane ul.mt-stops li.far b { color: #e03131; }
+#motoPane ul.mt-stops li.far b { color: var(--err, #c0392b); }
 #motoPane .mt-link { border: 0; background: none; padding: 0; color: ${ACC}; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .mt-mud { font: 800 10px/1.1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; white-space: nowrap; transform: translate(-50%, -50%); pointer-events: none; }
 .mt-planbar { position: absolute; z-index: 1000; left: 50%; top: 12px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; white-space: nowrap;
@@ -1250,7 +1250,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // The top of a dot's card: what it is, and how far it is from you (and, for gas, whether a tank gets you there).
   function pinHead(k, p) {
     const d = you ? kmBetween([you.lat, you.lon], [p[0], p[1]]) : null, b = cur();
-    const far = d == null ? "" : `${fmtKm(d)} from you as the crow flies${k === "fuel" && b ? (d > usable(b) ? `: <b style="color:#e03131">past ${yourEst()} ${usable(b)} km range</b>` : `, within ${yourEst()} ${usable(b)} km range`) : ""}`;
+    const far = d == null ? "" : `${fmtKm(d)} from you as the crow flies${k === "fuel" && b ? (d > usable(b) ? `: <b style="color:var(--err, #c0392b)">past ${yourEst()} ${usable(b)} km range</b>` : `, within ${yourEst()} ${usable(b)} km range`) : ""}`;
     return `<p><b style="color:${PT[k].c}">${PT[k].t} ${esc(kindLine(k, p))}</b>${far ? `<br><span class="mt-note">${far}</span>` : ""}</p>`;
   }
   // The rest from OpenStreetMap (the id is in the nightly file: "n", "w" or "r" and the number in base 36) and the
@@ -1385,8 +1385,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       if (gl2) gl2.innerHTML = `<b>Grade ${d.g}: ${esc(GRADES[d.g][0])}</b> · ${esc(GRADES[d.g][1])}`;
       const t = d.tags || {};
       const wid = parseFloat(t.width), narrow = cur().sc && ((wid > 0 && wid < SIDECAR_W) || /^(path|footway|cycleway|bridleway|steps)$/.test(t.highway || ""));
-      const bits = [...d.why, d.slope ? `steepest about ${Math.round(d.slope)}%` : "", narrow ? `<b style="color:#e03131">likely too narrow for a sidecar (${wid > 0 ? `mapped ${wid} m wide` : "mapped as a path or trail"})</b>` : "", t.ford === "yes" ? "a ford (water crossing)" : "", t.seasonal && t.seasonal !== "no" ? "seasonal road" : "",
-        /^(no|private)$/.test(t.motorcycle || t.motor_vehicle || t.access || "") ? `<b style="color:#e03131">closed to motorcycles (${esc(t.motorcycle || t.motor_vehicle || t.access)})</b>` : ""].filter(Boolean);
+      const bits = [...d.why, d.slope ? `steepest about ${Math.round(d.slope)}%` : "", narrow ? `<b style="color:var(--err, #c0392b)">likely too narrow for a sidecar (${wid > 0 ? `mapped ${wid} m wide` : "mapped as a path or trail"})</b>` : "", t.ford === "yes" ? "a ford (water crossing)" : "", t.seasonal && t.seasonal !== "no" ? "seasonal road" : "",
+        /^(no|private)$/.test(t.motorcycle || t.motor_vehicle || t.access || "") ? `<b style="color:var(--err, #c0392b)">closed to motorcycles (${esc(t.motorcycle || t.motor_vehicle || t.access)})</b>` : ""].filter(Boolean);
       // the bold red facts last, so the plain words before them read as one line in French too (K7, 2026-12-17)
       bits.sort((x, y) => x.startsWith("<b") - y.startsWith("<b"));
       // closed to motorcycles: no green "within your bike's grade" leads the card (ADV bug hunt K3, 2026-12-17; rule 13)
@@ -1470,7 +1470,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (!f.length && !c.length) { el.hidden = true; return; }
     el.hidden = false;
     el.innerHTML = `<header>${svg(IC.fuel)}<h3>Near you</h3></header>
-      ${f.length ? `<p>${f[0][0] > usable(cur()) ? `<b style="color:#e03131">The nearest gas is ${fmtKm(f[0][0])} away as the crow flies: past ${yourEst()} range.</b>` : `Nearest gas ${fmtKm(f[0][0])} away as the crow flies. A tank takes you about ${usable(cur())} km with 20% left (estimate).`}</p>` : `<p class="mt-note">Gas stations are loading…</p>`}
+      ${f.length ? `<p>${f[0][0] > usable(cur()) ? `<b style="color:var(--err, #c0392b)">The nearest gas is ${fmtKm(f[0][0])} away as the crow flies: past ${yourEst()} range.</b>` : `Nearest gas ${fmtKm(f[0][0])} away as the crow flies. A tank takes you about ${usable(cur())} km with 20% left (estimate).`}</p>` : `<p class="mt-note">Gas stations are loading…</p>`}
       <ul class="mt-list">${[...f.map((x) => ["fuel", x]), ...c.map((x) => [x[1].rec ? "rec" : "camp", x])].map(([k, [d, p]]) =>
         `<li style="--c:${PT[k].c}"><button type="button" class="mt-go" data-ll="${p[0]},${p[1]}"><b>${PT[k].t} ${esc(p[2] || PT[k].name)}</b><small>${esc(kindLine(k, p))}</small><em>${fmtKm(d)}</em></button></li>`).join("")}</ul>`;
     el.querySelectorAll("[data-ll]").forEach((x) => (x.onclick = () => { const [la, lo] = x.dataset.ll.split(",").map(Number); if (phone() && window.tfSnapTo) window.tfSnapTo("peek"); map.setView([la, lo], Math.max(map.getZoom(), 12)); }));

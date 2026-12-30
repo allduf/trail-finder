@@ -53,7 +53,7 @@
 #bkTrip .bk-car input, #bkTrip .bk-car select { font: inherit; font-size: 16px; padding: 7px 6px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); min-width: 0; width: 100%; box-sizing: border-box; }
 #bkTrip .bk-car > button { font: inherit; border: 0; background: none; color: var(--muted); height: 36px; cursor: pointer; }
 #bkTrip .bk-tally { font-weight: 700; }
-#bkTrip .bk-tally.short { color: #c92a2a; }
+#bkTrip .bk-tally.short { color: var(--err, #c0392b); }
 .plan-bar .plan-trip:empty { display: none; }
 .plan-bar .plan-trip { --tp: ${COL}; padding: 0 2px 4px; }
 #bkTripBtn[aria-pressed="true"] { background: ${COL}; border-color: ${COL}; color: #fff; }
@@ -68,6 +68,7 @@ body.sport-alt #bkTripBtn { display: none; }
   document.head.append(css);
 
   let E = null, $, esc, toast, when, dayWord;   // the engine (trip-core.js) and its helpers
+  const siteOf = (v) => (window.tfPlaceSite && window.tfPlaceSite.url ? window.tfPlaceSite.url(v) : "");   // a web address or nothing: anyone can edit the map's tags
   const cur = () => E.cur();
   const title = (t) => t.name || (t.hut && t.hut.name) || "My bike trip";
   const campsOf = (t) => t.camps || {};
@@ -178,12 +179,12 @@ body.sport-alt #bkTripBtn { display: none; }
       bookTop(t) {
         const l = uniq(nightCamps(t));
         const need = l.some((c) => c.tags.reservation === "required");
-        const rows = l.map((c) => { const g = c.tags || {}, site = g["reservation:website"] || g.website || "";
-          return `<p class="sk-note"><b>${esc(c.name)}</b>: ${g.reservation === "required" ? "must be booked ahead (as mapped)" : g.reservation === "no" ? "first come, first served (as mapped)" : g.reservation ? "can be booked (as mapped)" : "no booking info on the map"}${g.charge ? `, ${esc(g.charge)}` : ""}${site ? ` · <a href="${esc(site)}" target="_blank" rel="noopener">${g["reservation:website"] ? "Book" : "Website"}</a>` : ""}</p>`; }).join("");
+        const rows = l.map((c) => { const g = c.tags || {}, book = siteOf(g["reservation:website"]), site = book || siteOf(g.website);
+          return `<p class="sk-note"><b>${esc(c.name)}</b>: ${g.reservation === "required" ? "must be booked ahead (as mapped)" : g.reservation === "no" ? "first come, first served (as mapped)" : g.reservation ? "can be booked (as mapped)" : "no booking info on the map"}${g.charge ? `, ${esc(g.charge)}` : ""}${site ? ` · <a href="${esc(site)}" target="_blank" rel="noopener">${book ? "Book" : "Website"}</a>` : ""}</p>`; }).join("");
         return { tag: need ? "needs booking" : "",
           html: `${rows || `<p class="sk-note">Pick where you sleep (above) to see what's known about booking there.</p>`}<p class="sk-note">Campsites in busy parks often need booking months ahead: check the park's or the campsite's own page.</p>` };
       },
-      bookSite: (t) => { const c = uniq(nightCamps(t)).find((x) => x.tags["reservation:website"] || x.tags.website); return c ? c.tags["reservation:website"] || c.tags.website : ""; },
+      bookSite: (t) => uniq(nightCamps(t)).map((x) => siteOf(x.tags["reservation:website"]) || siteOf(x.tags.website)).find(Boolean) || "",
       bookWhat: (t) => { const l = uniq(nightCamps(t)); return `Book ${l.length ? l.map((c) => c.name).join(", ") : "where you sleep"} for ${t.people} people.`; },
       costHint: () => "Add the camp fees, gas for the shuttle, food, parts and anything else the group shares.",
       baseHtml,
