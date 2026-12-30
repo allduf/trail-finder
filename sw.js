@@ -254,14 +254,14 @@ async function olderPhoto(url) {
 // last visit is used at once and the new one kept for the next (alex's recording 2026-12-29: Skiing's map stayed dark for 3 s
 // with holes after, waiting for these lists on every opening; 6 s more when their site was slow). A copy over a week old
 // waits for the network 1.5 s. An area being saved asks with no-cache
-// (offline.js, map3d.js freshLists): today's list, and the kept one only when that can't come.
+// (offline.js, map3d.js freshLists): today's list, and the kept one only when that can't come. Only a real list is kept.
 const LISTS_WEEK = 7 * 864e5;
 async function listKept(req, e, ask) {   // ask: how it's asked for with no kept copy
   if (!F) return ask(req, e);
   const today = req.cache === "no-cache" || req.cache === "reload" || req.cache === "no-store";
   const rec = await F.tileGet(req.url), hit = rec && rec.b ? await F.response(rec) : null;
   const net = (hit && !today ? fetch(req) : ask(req, e)).then((res) => {
-    if (res.ok) { const c = res.clone(); e.waitUntil(c.blob().then((b) => F.tilePut("tf-lists", req.url, b, "application/json", 50)).catch(() => null)); }
+    if (res.ok) { const c = res.clone(); e.waitUntil(c.text().then((t) => (Array.isArray(JSON.parse(t)) ? F.tilePut("tf-lists", req.url, new Blob([t]), "application/json", 50) : null)).catch(() => null)); }
     return res;
   });
   if (!hit) return net;

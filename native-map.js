@@ -1227,9 +1227,11 @@
   // The flat map's own close photos wait while the phone's map opens over it (index.html photoGrid "hold"): until that one
   // has shown and had 2 s to sharpen, or 2.5 s in all. The app hasn't said what it can draw yet: it may still come.
   // null: the phone's map isn't coming, or there's no signal (photos saved on the phone cost no network): no wait.
+  let flatFrom = 0;   // when this opening was first waited for: squares made over 3 s later (a map moved meanwhile) don't wait
   window.tfNative.flatWait = () => {
+    if (!flatOpening) flatFrom = 0; else if (!flatFrom) flatFrom = performance.now();
     const soon = () => (ready() ? oneMap() : isAdmin() && oneMapStyle());
-    if (under || !navigator.onLine || !soon() || !(flatOpening || (!open && performance.now() < 6000))) return null;
+    if (under || !navigator.onLine || !soon() || !(flatOpening ? performance.now() - flatFrom < 3000 : (!open && performance.now() < 6000))) return null;
     const end = Date.now() + 2500;
     return new Promise((ok) => {
       const look = () => { if (under) setTimeout(ok, 2000); else if (Date.now() > end || !soon()) ok(); else setTimeout(look, 100); };

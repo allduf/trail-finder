@@ -2374,7 +2374,9 @@
   };
   const WINTER_BOUNDS = [-141, 24, 146.5, 70];
   let winterBlocks = null, listAsk = {};   // listAsk: how the lists of photos are asked for (freshLists)
-  const loadWinterBlocks = () => winterBlocks || (winterBlocks = Promise.all(WINTERS.map((w, i) => fetch(tfWinterShard(new URL(w + "blocks.json", location.href).href, 0, 0, 0), listAsk).then((r) => r.json())
+  const loadWinterBlocks = () => {
+    if (winterBlocks) return winterBlocks;
+    const mine = winterBlocks = Promise.all(WINTERS.map((w, i) => fetch(tfWinterShard(new URL(w + "blocks.json", location.href).href, 0, 0, 0), listAsk).then((r) => r.json())
     .catch(() => [])))   // a missing site only hides its squares
     .then((lists) => {
       // Each square and the site it's on, and every zoom 6-10 tile with any of them inside (how many on each site),
@@ -2386,7 +2388,9 @@
       } });
       have.some = some;
       return have;
-    }).catch(() => { winterBlocks = null; return null; }));
+    }).catch(() => { if (winterBlocks === mine) winterBlocks = null; return null; });
+    return mine;
+  };
   // AI-sharpened Winter photos (alex 2026-11-03, "Sea to Sky first"): last winter's same photos sharpened 4x (10 m to
   // 2.5 m) by ESA's free SEN2SR model (scripts/winter-photos/sharpen.py), zoom 15 only, on the second site with their
   // own list of zoom-11 squares (sharp.json). SHARP_BOUNDS: since 2026-11-10 all of Canada (see sharpCaSite); it was the box of (Sea to Sky; Revelstoke, Rogers Pass and
@@ -2416,12 +2420,16 @@
   const WIDE_JP = [[110,50],[110,51],[110,52],[111,50],[111,51],[112,49],[112,50],[112,51],[113,46],[113,47],[113,48],[113,49],[113,50],[113,51],[114,45],[114,46],[114,47],[114,48],[114,49],[114,50],[115,46],[115,47]];
   const wideSite = (z, x, y) => (z > 0 && (x + 0.5) / 2 ** z > 280 / 360 ? "https://photos.trailfinderapp.ca/trail-finder-wide/" : `https://trailfinder-wide-${z < 7 ? 0 : ((x >> (z - 7)) * 31 + (y >> (z - 7))) % 3}.pages.dev/trail-finder-wide/`);
   let wideList = null;
-  const loadWide = () => wideList || (wideList = fetch(wideSite(0, 0, 0) + "wide.json", listAsk).then((r) => r.json())
-    .catch(() => { setTimeout(() => { wideList = null; }, 60000); return []; }).then((a) => {   // no list: asked again a minute later, Japan's own is here
+  const loadWide = () => {
+    if (wideList) return wideList;
+    const mine = wideList = fetch(wideSite(0, 0, 0) + "wide.json", listAsk).then((r) => r.json())
+    .catch(() => { setTimeout(() => { if (wideList === mine) wideList = null; }, 60000); return []; }).then((a) => {   // no list: asked again a minute later, Japan's own is here
     const s = new Set();
     for (const [x, y] of WIDE_JP.concat(Array.isArray(a) ? a : [])) for (let z = 3; z <= 7; z++) s.add(`${z}/${x >> (7 - z)}/${y >> (7 - z)}`);
     return s;
-  }));
+  });
+    return mine;
+  };
   const hasWide = (s, z, x, y) => z >= 3 && z <= WIDE_TOP && s.has(z <= 7 ? `${z}/${x}/${y}` : `7/${x >> (z - 7)}/${y >> (z - 7)}`);
   // For the page's own offline copies (offline.js): is there a far-view photo for this square? And its address.
   window.tfHasWide = async (z, x, y) => (z <= 10 && hasWide(await loadWide(), z, x, y) ? `${wideSite(z, x, y)}${z}/${x}/${y}.webp` : null);

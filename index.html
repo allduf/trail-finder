@@ -2533,7 +2533,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
         // The wait is asked for once this style is the map's (a moment after the squares are made). No coarser picture for
         // this square: its own at once, as without the wait.
         Promise.resolve().then(() => {
-          wait = soon && hold ? hold() : null;
+          try { wait = soon && hold ? hold() : null; } catch {}
           if (soon && !wait) setTimeout(quick, 150);
           return wait ? Promise.race([wait, quick().then(() => (shown ? wait : null))]) : null;
         })
