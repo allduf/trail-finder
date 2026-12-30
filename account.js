@@ -305,29 +305,17 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // The sign-in library is about 170 KB, so it loads only when it's needed: a saved sign-in on this device, or
   // the rider opening the sign-in box or a trail's reports (api.load). Signed-out visits skip it.
   let libLoad = null;
-  // A sign-in link counts only for the account already signed in on this device (the link in a "change my email" email).
-  // Any other one is taken out of the address: someone could send a link holding THEIR sign-in, and one tap then saved
-  // this phone's settings and rides to their account (security check 2026-12-30, scripts/sign-in-link-test.mjs).
-  const LINK = /[#&?](access_token|refresh_token)=/;
-  function ownLink() {
-    if (!LINK.test(location.href)) return false;
-    try {
-      const who = (t) => JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub;
-      const got = new URLSearchParams(location.hash.slice(1)).get("access_token"), had = JSON.parse(lsGet(TOKEN) || "null");
-      if (got && had && had.access_token && who(got) === who(had.access_token)) return true;
-    } catch { /* not a sign-in at all */ }
-    const u = new URL(location.href);
-    ["access_token", "refresh_token"].forEach((k) => u.searchParams.delete(k));
-    if (LINK.test(u.hash)) u.hash = "";
-    history.replaceState(history.state, "", u.pathname + u.search + u.hash);
-    return false;
-  }
+  // A sign-in in the address is never used: someone could send a link holding THEIR sign-in, and one tap then saved this
+  // phone's settings and rides to their account (security check 2026-12-30, scripts/sign-in-link-test.mjs). It's taken
+  // out of the address; codes are typed in, and after a "change my email" link this device asks for its own fresh sign-in.
+  const fromLink = /(access|refresh)_token/.test(location.href);
+  if (fromLink) history.replaceState(history.state, "", location.pathname);
   api.load = () => libLoad || (libLoad = new Promise((resolve) => {
     const s = document.createElement("script");
     s.src = LIB;
     s.onload = async () => {
       try {
-        api.client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: ownLink() } });
+        api.client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
         const { data } = await api.client.auth.getSession();
         if (!data.session && !hasToken()) opened = false;   // the saved sign-in has ended
         setUser(data.session ? data.session.user : null);
@@ -337,6 +325,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
           // The box said "signed in, can't be reached" and the account has since ended that sign-in: the form again.
           if (!session && !hasToken() && q("acctIn").classList.contains("acct-wait")) setMode("in");
         });
+        if (fromLink && data.session) api.client.auth.refreshSession().catch(() => {});   // the new email, in its own time
       } catch (e) { console.warn("Sign-in unavailable:", e); }
       resolve(api.user);
     };
@@ -348,9 +337,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // Signed in on this device, even with no signal (reports.js keeps reports for later). Read fresh each time, so a
   // sign-in after the page opened counts too.
   Object.defineProperty(api, "savedSession", { get: hasToken, enumerable: true });
-  const fromLink = ownLink();
-  api.fromLink = fromLink;
-  api.ready = savedSession || fromLink ? api.load() : Promise.resolve(null);
+  api.ready = savedSession ? api.load() : Promise.resolve(null);
 
   function setUser(user) {
     const was = api.user ? api.user.id : null, now = user ? user.id : null;

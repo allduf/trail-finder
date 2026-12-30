@@ -154,6 +154,10 @@ check("a rider isn't an admin or a friend", as(B, "select tf_is_admin(), tf_is_f
   check("one connection adds at most 30,000 usage rows a day", !e.err && n > 0 && n <= 30000, e.err || `${n} rows`);
   for (let i = 0; i < 6; i++) flood(`10.0.1.${i}`, 160);
   const all = Number(own("select count(*) from tf_use_events"));
+  const crash = psql(`select set_config('request.headers', '{"cf-connecting-ip":"10.0.0.5"}', false); select tf_use('attack-device-1', 'x', 'x', '[{"s":"s","k":"crash","w":"real crash"},{"s":"s","k":"tap","w":"after"}]')`);
+  check("a crash still counts past the day's room", !crash.err && own("select count(*) from tf_use_events where kind = 'crash'") === "1" && own("select count(*) from tf_use_events where what = 'after'") === "0", crash.err || "it was dropped");
+  const v6 = (ip) => psql(`select set_config('request.headers', '{"cf-connecting-ip":"${ip}"}', false); select tf_client_ip()`).out.split("\n").pop();
+  check("one IPv6 connection counts as one, another as another", v6("2001:db8:1:2::1") === v6("2001:db8:1:2:aaaa::9") && v6("2001:db8:1:2::1") !== v6("2001:db8:1:3::1"), v6("2001:db8:1:2::1"));
   check("everyone together adds at most 150,000 usage rows a day", all <= 150000, `${all} rows`);
 }
 // 7. One account filling the database or the photo storage.
@@ -162,7 +166,8 @@ check("a rider isn't an admin or a friend", as(B, "select tf_is_admin(), tf_is_f
   check("one ride can't be over 5 MB", /too big/.test(big.err), "6 MB went in");
   const real = as(C, `insert into rides (id, data) values ('long', jsonb_build_object('x', repeat('x', 1000000)))`);
   check("a very long ride (1 MB) still saves", !real.err, real.err);
-  const many = as(C, `insert into rides (id, data) select 'n' || i, '{}' from generate_series(1, 10050) i`);
+  const many = as(C, `insert into rides (id, data) select 'n' || i, '{}' from generate_series(1, 10050) i`), again = as(C, `insert into settings (data) values ('{"a":1}'); insert into settings (data) values ('{"a":2}') on conflict (user_id) do update set data = excluded.data`);
+  check("settings save again and again", !again.err, again.err);
   check("one account keeps at most 10,000 rides", /full/.test(many.err), "10,050 went in");
   const set = as(C, `insert into settings (data) values (jsonb_build_object('x', repeat('x', 6000000)))`);
   check("settings can't be over 5 MB", /too big/.test(set.err), "6 MB went in");
@@ -170,12 +175,23 @@ check("a rider isn't an admin or a friend", as(B, "select tf_is_admin(), tf_is_f
   check("one saved spot can't be over 100 KB", /too big/.test(point.err), "200 KB went in");
   const rep = as(C, `do $$ begin for i in 1..150 loop insert into trail_reports (osm_type, osm_id, lat, lon, condition) values ('way', i, 50, -123, 'tacky'); end loop; end $$`);
   check("one rider posts at most 100 reports a day", /tomorrow/.test(rep.err), "150 went in");
-  const gr = as(C, `do $$ begin for i in 1..5100 loop insert into trail_grades (osm_type, osm_id, grade) values ('way', i, 'blue'); end loop; end $$`);
-  check("one rider keeps at most 5,000 grades", /full/.test(gr.err), "5,100 went in");
+  const gr = as(C, `do $$ begin for i in 1..20100 loop insert into trail_grades (osm_type, osm_id, grade) values ('way', i, 'blue'); end loop; end $$`);
+  check("one rider keeps at most 20,000 pieces of trail graded", /full/.test(gr.err), "20,100 went in");
   const files = as(C, `do $$ begin for i in 1..40 loop insert into storage.objects (bucket_id, name, metadata) values ('ride-photos', '${C}/' || i || '.jpg', '{"size":10000000}'); end loop; end $$`);
   check("one rider stores at most 150 MB of photos", /row-level security/.test(files.err), "400 MB went in");
   const few = as(C, `insert into storage.objects (bucket_id, name, metadata) values ('ride-photos', '${C}/1.jpg', '{"size":500000}'), ('point-photos', '${C}/2.jpg', '{"size":500000}')`);
   check("a rider's own photos still upload", !few.err, few.err);
+}
+// The database nearly full: nothing new goes in, but what's already there can still be changed.
+{
+  const room = own("select pg_get_functiondef('tf_db_room'::regproc)");
+  psql("create or replace function public.tf_db_room() returns boolean language sql stable security definer as $$ select false $$");
+  const up = as(A, `insert into settings (data) values ('{"b":1}') on conflict (user_id) do update set data = excluded.data;
+    insert into rides (id, data) values ('r1', '{"name":"renamed"}') on conflict (user_id, id) do update set data = excluded.data;
+    insert into trail_grades (osm_type, osm_id, grade) values ('way', 1, 'black') on conflict (user_id, osm_type, osm_id) do update set grade = excluded.grade`);
+  check("a nearly full database still saves changes to what's there", !up.err, up.err);
+  check("and takes no new rides", /busy/.test(as(A, "insert into rides (id, data) values ('new', '{}')").err), "it went in");
+  psql(room);
 }
 // 8. Alerts: a saved phone can't be pointed at any other server.
 {

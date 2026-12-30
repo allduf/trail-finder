@@ -168,7 +168,7 @@
       const late = Date.now() - made > 30 * 60000 ? `(from ${new Date(made).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}) ` : "";
       try {
         const { error: e } = await acct.client.from("trail_reports").insert({ ...row, note: late || row.note ? (late + (row.note || "")).trim().slice(0, 280) : null });
-        if (e && offlineErr(e)) left.push({ made, ...row });
+        if (e && (offlineErr(e) || /busy/.test(e.message))) left.push({ made, ...row });   // busy: account-limits.sql, try again later
       } catch { left.push({ made, ...row }); }
     }
     putQueue(left);

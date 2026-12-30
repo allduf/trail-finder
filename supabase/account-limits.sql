@@ -4,6 +4,18 @@
 -- Run once in the Supabase SQL editor, after all the other files. Running it again changes nothing.
 -- Test: scripts/db-attack-test.mjs (a private copy of the database, attacked as a stranger and as two made-up riders).
 
+-- One IPv6 connection has a huge number of addresses: all of them (its /64) count as one.
+create or replace function public.tf_client_ip() returns text
+language plpgsql stable security definer set search_path = public as $$
+declare h json := nullif(current_setting('request.headers', true), '')::json; ip text;
+begin
+  ip := coalesce(nullif(trim(h->>'cf-connecting-ip'), ''), nullif(trim(split_part(coalesce(h->>'x-forwarded-for', ''), ',', 1)), ''), 'none');
+  if position(':' in ip) > 0 then begin ip := network(set_masklen(ip::inet, 64))::text; exception when others then null; end; end if;
+  return ip;
+exception when others then return 'none';
+end $$;
+revoke all on function public.tf_client_ip() from public, anon, authenticated;
+
 -- 1. The feedback and join forms: count by the address Cloudflare saw, not one the sender can write, and stop when the
 -- database is nearly full.
 create or replace function public.tf_form_ok(k text, per_who int, per_day int) returns boolean
@@ -54,7 +66,12 @@ language plpgsql security definer set search_path = public as $$
 begin
   if not tf_db_room() or not tf_limit('use', 15000) then return; end if;   -- quietly: usage counts are optional
   if jsonb_typeof(tf_use.events) = 'array' and jsonb_array_length(tf_use.events) > 0
-     and not tf_use_room(least(jsonb_array_length(tf_use.events), 200)) then return; end if;
+     and not tf_use_room(least(jsonb_array_length(tf_use.events), 200)) then
+    -- Past the day's room only crashes and errors still count (alex's crash alerts), 300 a day from one connection.
+    if not tf_limit('use-crash', 300) then return; end if;
+    tf_use.events := (select coalesce(jsonb_agg(e), '[]'::jsonb) from (select e from jsonb_array_elements(tf_use.events) e where e->>'k' in ('crash', 'error') limit 5) x);
+    if jsonb_array_length(tf_use.events) = 0 then return; end if;
+  end if;
   insert into tf_use_devices (device, os, screen) values (tf_use.device, left(tf_use.os, 40), left(tf_use.screen, 20))
   on conflict (device) do update set os = excluded.os, screen = excluded.screen, last_seen = now();
   insert into tf_use_events (device, session, at, page, kind, what, ms)
@@ -69,10 +86,13 @@ end $$;
 -- 3. What one signed-in rider can store. Rows written by the nightly restore or by alex in the SQL editor aren't checked.
 create or replace function public.tf_own_room() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid(); size bigint; n bigint; used bigint; top_row bigint; top_n bigint; top_all bigint;
+declare me uuid := auth.uid(); size bigint; n bigint; used bigint; top_row bigint; top_n bigint; top_all bigint; had boolean;
 begin
   if me is null then return new; end if;
   size := octet_length(new.data::text);
+  -- Saving again (the app always upserts, which runs this as an insert first) never needs new room.
+  if tg_table_name = 'settings' then select true into had from settings where user_id = me;
+  else execute format('select true from public.%I where user_id = $1 and id = $2', tg_table_name) into had using me, new.id; end if;
   if tg_table_name = 'rides' then top_row := 5000000; top_n := 10000; top_all := 60000000;
   elsif tg_table_name = 'settings' then top_row := 5000000; top_n := 1; top_all := 5000000;
   else top_row := 100000; top_n := 10000; top_all := 10000000; end if;
@@ -80,9 +100,9 @@ begin
   if tg_table_name <> 'settings' then
     execute format('select count(*), coalesce(sum(pg_column_size(data)), 0) from public.%I where user_id = $1 and id <> $2', tg_table_name)
       into n, used using me, new.id;
-    if n >= top_n or used + pg_column_size(new.data) > top_all then raise exception 'your account is full'; end if;
+    if (n >= top_n and had is null) or used + pg_column_size(new.data) > top_all then raise exception 'your account is full'; end if;
   end if;
-  if tg_op = 'INSERT' and not tf_db_room() then raise exception 'busy, try later'; end if;
+  if had is null and not tf_db_room() then raise exception 'busy, try later'; end if;
   return new;
 end $$;
 revoke all on function public.tf_own_room() from public, anon, authenticated;
@@ -114,11 +134,12 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
--- Grades: 5,000 trails for one rider.
+-- Grades: 20,000 pieces of trail for one rider (a long trail is up to 60). Changing one already given always works.
 create or replace function public.tf_grade_room() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if auth.uid() is not null and (select count(*) from trail_grades where user_id = auth.uid()) >= 5000 then raise exception 'your account is full'; end if;
+  if auth.uid() is not null and not exists (select 1 from trail_grades where user_id = auth.uid() and osm_type = new.osm_type and osm_id = new.osm_id)
+     and (select count(*) from trail_grades where user_id = auth.uid()) >= 20000 then raise exception 'your account is full'; end if;
   return new;
 end $$;
 revoke all on function public.tf_grade_room() from public, anon, authenticated;
