@@ -54,7 +54,7 @@ export function checks(p) {
   if (held) return held.attempt > 3 || p.turnMin > START_MIN ? { state: "stuck", name: held.name } : { state: "held" };
   const bad = p.runs.find((r) => r.status === "completed" && BAD.includes(r.conclusion));
   if (bad) return { state: "failed", name: bad.name };
-  const need = ["Phone test", ...(p.files.some((f) => NATIVE.test(f)) ? NATIVE_CHECKS : [])];
+  const need = ["Phone test", ...(p.screens ? ["Screens"] : []), ...(p.files.some((f) => NATIVE.test(f)) ? NATIVE_CHECKS : [])];
   const watch = new Set([...need, ...APP_CHECKS.filter((n) => by[n])]);
   // cancelled: stopped by a newer push, by hand, or by its time limit. Once more, then it counts as failed.
   for (const name of watch) if (by[name]?.conclusion === "cancelled") return { state: by[name].attempt > 1 || p.turnMin > START_MIN ? "failed" : "cancelled", name };
@@ -140,6 +140,9 @@ function selfTest() {
   ok("held and can't be started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [run("Phone test", "action_required")] }), pr(2)], 2, "merge", { 1: /By hand/ });
   ok("never started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [] }), pr(2)], 2, "merge", { 1: /By hand/ });
   ok("a long run keeps its turn", [pr(1, { turn: true, turnMin: 90, runs: [run("Phone test")] }), pr(2)], 1, "wait");
+  ok("screens required: waits for it", [pr(1, { screens: true, runs: [run("Phone test", "success"), run("Screens")] })], 1, "wait");
+  ok("a screen changed without screens-ok: the next one goes", [pr(1, { screens: true, runs: [run("Phone test", "success"), run("Screens", "failure")] }), pr(2)], 2, "merge", { 1: /Screens/ });
+  ok("screens required and green", [pr(1, { screens: true, runs: [run("Phone test", "success"), run("Screens", "success")] })], 1, "merge");
   ok("native.js waits for the app checks that run on it", [pr(1, { files: ["native.js"], runs: [run("Phone test", "success"), run("Low power 3D")] })], 1, "wait");
   const app = ["ios-app/App.swift"];
   ok("apps wait for Low power 3D and Signal test", [pr(1, { files: app })], 1, "wait");
@@ -202,7 +205,7 @@ async function main(dry) {
     const commits = all(`/pulls/${p.number}/commits`);
     // what the merge commit will say: auto-merge's own text when it was given one, else every commit's
     const message = [p.auto_merge.commit_title || p.title, p.auto_merge.commit_message ?? commits.map((c) => c.commit.message).join("\n")].join("\n");
-    prs.push({ number: p.number, title: p.title, message, sha, since, status, labels: p.labels.map((x) => x.name), body: p.body,
+    prs.push({ number: p.number, title: p.title, message, screens: required.includes("screens"), sha, since, status, labels: p.labels.map((x) => x.name), body: p.body,
       files: all(`/pulls/${p.number}/files`).map((f) => f.filename), behind: api(`/compare/main...${sha}`).behind_by,
       conflict: p.mergeable === false, runs: runsOf(sha), turn, turnMin: turn ? minutes(status) : 0, greenMin: status?.state === "success" ? minutes(status) : 0, stuckMin: minutes(status),
       commits: commits.map((c) => ({ sha: c.sha, auto: takenIn(c) })), stuck: text.startsWith("By hand:") ? text : null });
