@@ -12866,6 +12866,9 @@ for (const dev of DEVICES) {
   await import("./page-over-test.mjs").then((m) => m.pageOverCheck({ phone, SITE, SPORTS, DESK, desk: dev === "desk", results, appStandIn, iosKeys, androidKeys }))
     .catch((e) => results.push({ sport: "app", step: "My rides opens over the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   await signIn(dev);
+  // Signing in loads the app again once, not twice (alex 2026-12-29): scripts/signin-once/check.mjs.
+  await import("./signin-once/check.mjs").then((m) => m.signInOnceCheck({ phone, step, SITE, wait, opts: dev === "desk" ? DESK : PHONE, desk: dev === "desk" }))
+    .catch((e) => results.push({ sport: "signin", step: "Signing in loads the app again once", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   if (dev === "phone") await french().catch((e) => results.push({ sport: "fr", step: "French", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
 }
 await browser.close();

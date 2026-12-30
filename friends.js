@@ -2,21 +2,24 @@
 // The app reads localStorage "tf-friend" when it opens (index.html, the tf-pub class in <head> and FRIEND in the main
 // script): "1" = alex or a friend alex added on usage.html (supabase/friends.sql), so the Unofficial chips, Likely MTB
 // paths and possible unmapped lines show, as before. Anyone else gets the public map: hidden or risky trails left out.
-// After each sign-in or sign-out this asks Supabase (tf_is_friend) and reloads the page once when the answer changed.
+// After each sign-in this asks Supabase (tf_is_friend) and keeps the answer for the next time the page opens.
 // The key has no "tf:" prefix, so account.js never syncs it between devices: each device asks for itself.
 (function () {
   const KEY = "tf-friend";
   const now = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
   const save = (v) => { try { if (v) localStorage.setItem(KEY, "1"); else localStorage.removeItem(KEY); } catch {} };
-  // While Sign out runs (account.js api.signingOut) the reload waits for it: Sign out reloads the page itself once it's
-  // done, so there's no second reload on top of it (two at once were followed by the iPhone app's page restarting 3-7 s
-  // later, twice: usage log 2026-11-22); Delete account doesn't, so the page reloads here once it has finished.
-  const flip = (v) => {
-    if (v === now()) return;
-    save(v);
-    const go = () => { if (window.tfAccount && window.tfAccount.signingOut) setTimeout(go, 300); else (window.tfReload || (() => location.reload()))(); };
-    go();
-  };
+  // Only kept here: the map changes when the page next opens. Right after a sign-in account.js loads the app again for it,
+  // once; Sign out loads the app again itself; so does Delete account. It used to reload whenever
+  // the answer came, in the middle of using the map (alex 2026-12-29).
+  // Access that ended by itself (signed out in another tab, taken off the list): the map opened as a friend's is loaded
+  // again once nobody is looking at it, never while a ride is recorded or My rides is open over it.
+  const opened = now();
+  const flip = (v) => { if (v !== now()) save(v); };
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden || !opened || now() || window.tfReloading || !window.tfRide || window.tfRide.riding()) return;
+    if ((window.tfOver && window.tfOver.isOpen()) || (window.tfAccount && window.tfAccount.signingOut)) return;   // Sign out finishes first, and loads the app itself
+    (window.tfReload || (() => location.reload()))();
+  });
   // alex (tf_is_admin) gets More → Friends on this device: "tf-admin" = "1", asked after each sign-in.
   const ADMIN = "tf-admin";
   const isAdmin = () => { try { return localStorage.getItem(ADMIN) === "1"; } catch { return false; } };
@@ -25,17 +28,19 @@
     try { if (v) localStorage.setItem(ADMIN, "1"); else localStorage.removeItem(ADMIN); } catch {}
     if (was !== isAdmin()) window.dispatchEvent(new Event("tf:admin"));   // native-map.js shows its test button to alex only
   };
+  // An error (no signal, or friends.sql not run yet): keep what this device knew.
+  const friend = (a) => a.client.rpc("tf_is_friend").then(({ data, error }) => { if (!error && a.user && !a.signingOut) flip(data === true); return !error; }).catch(() => false);
   async function check(user) {
     const a = window.tfAccount;
     if (!a) return;
+    if (!user && a.savedSession) return;   // no signal to confirm it: still signed in
     if (!user) { saveAdmin(false); placeButton(); flip(false); return; }
-    if (!a.client) return;
-    try { const { data, error } = await a.client.rpc("tf_is_admin"); if (!error) { saveAdmin(data === true); placeButton(); } } catch {}
-    try {
-      const { data, error } = await a.client.rpc("tf_is_friend");
-      if (error) return;   // no signal, or friends.sql not run yet: keep what this device knew
-      flip(data === true);
-    } catch {}
+    if (!a.client || !a.client.rpc) return;
+    // Both asked at once: account.js waits for them after a sign-in.
+    await Promise.all([
+      a.client.rpc("tf_is_admin").then(({ data, error }) => { if (!error && a.user && !a.signingOut) { saveAdmin(data === true); placeButton(); } }).catch(() => {}),
+      friend(a).then((ok) => ok || new Promise((r) => setTimeout(r, 400)).then(() => friend(a))),   // an error: asked once more
+    ]);
   }
 
   // ---------- More → Friends (alex only): add or remove who sees unofficial trails, right in the app ----------
@@ -124,7 +129,8 @@ dialog.frd .frd-close { width: 100%; }`;
     const a = window.tfAccount;
     if (a && !a.client && a.load) { await a.load(); paint(); }
   }
-  window.tfFriends = { admin: isAdmin, open };
+  let asking = null;
+  window.tfFriends = { admin: isAdmin, open, asked: () => asking };   // asked: the running or last check (account.js waits for it)
   // On a computer (no More tab): a 🤝 Friends button next to Account, only on alex's devices.
   function placeButton() {
     const slot = document.querySelector(".brand [data-account-slot]");
@@ -137,11 +143,13 @@ dialog.frd .frd-close { width: 100%; }`;
     slot.after(b);
   }
   placeButton();
-  window.addEventListener("tf:account", (e) => check(e.detail));
+  window.addEventListener("tf:account", (e) => { asking = check(e.detail); });
   // Signed in from before: tf:account fires once the sign-in library loads. Never signed in here: no event, so a device
   // that was a friend's and has no sign-in any more goes back to the public map.
   const a = window.tfAccount;
   // Signed in: ask here too. The sign-in library can finish loading before this file runs, and then its tf:account
   // came before the listener above: a friend stayed on the public map (2026-11-03).
-  if (a && a.ready) a.ready.then((u) => { if (u) check(u); else if (now()) flip(false); });
+  // No sign-in left at all as the page opens: the public map right away, before the map is in use.
+  if (a && a.ready && !a.savedSession && !a.fromLink) { if (now()) { saveAdmin(false); save(false); (window.tfReload || (() => location.reload()))(); } }
+  if (a && a.ready) a.ready.then((u) => { if (u) asking = asking || check(u); else if (now() && !a.savedSession) flip(false); });   // savedSession: signed in, but no signal to confirm it yet
 })();
