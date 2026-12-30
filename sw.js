@@ -163,7 +163,8 @@ async function cacheFirst(req, e) {
   const usable = (h) => h && !(h.type === "opaque" && req.mode === "cors");
   const hit = await ownHit(req);
   if (usable(hit)) return hit;
-  const before = await libBefore(req.url);
+  // (only for the page's own <script> and <link>: Offline maps' downloads must never save the old file under the new name)
+  const before = req.destination ? await libBefore(req.url) : null;
   if (before) {
     const saved = await offMatch(req.url);
     if (saved) return saved;

@@ -187,15 +187,17 @@ await Promise.all([
     await page.evaluate(() => navigator.serviceWorker.ready); await wait(500);
     await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => navigator.serviceWorker.controller && window.tfFiles, null, { timeout: 20000 });
     const now = (await readFile(join(root, "offline.js"), "utf8")).match(/vendor\/maplibre-gl-[\d.]+\.js/)[0], before = (await readFile(join(root, "sw.js"), "utf8")).match(/LIB_BEFORE = .*"([\d.]+)"\)/)?.[1];
-    const ask = () => page.evaluate((u) => fetch(u).then((r) => r.text(), () => "nothing").then((t) => t.slice(0, 40)), now);
+    const ask = () => page.evaluate((u) => new Promise((ok) => { delete window.maplibregl; window.oldLib = 0; const s = document.createElement("script"); s.src = u; s.onerror = () => ok("nothing"); s.onload = () => ok(window.oldLib ? "the saved one" : window.maplibregl ? window.maplibregl.getVersion() : "?"); document.head.append(s); }), now);
     await page.evaluate(async ([u, old]) => {
       for (const k of await caches.keys()) await (await caches.open(k)).delete(u);
-      await window.tfFiles.offline.put(new URL(old, location.href).href, new Response("the saved one", { headers: { "content-type": "text/javascript" } }));
+      await window.tfFiles.offline.put(new URL(old, location.href).href, new Response("window.oldLib = 1;", { headers: { "content-type": "text/javascript" } }));
     }, [now, now.replace(/[\d.]+(?=\.js)/, before || "5.24.0")]);
     dead.add(now);
-    const off = await ask(); dead.delete(now); const on = await ask();
+    const off = await ask(), kept = await page.evaluate((u) => fetch(u).then((r) => r.text(), () => "nothing"), now);
+    dead.delete(now); const on = await ask();
+    if (kept !== "nothing") throw new Error("Offline maps would save the old library under the new name");
     if (off !== "the saved one") throw new Error("with no signal it got: " + off);
-    if (!on.startsWith("/**")) throw new Error("with signal it got: " + on);
+    if (!now.includes(on)) throw new Error("with signal it got: " + on);
     await ctx.close();
   }),
 ]);
