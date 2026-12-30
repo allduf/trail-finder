@@ -115,7 +115,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   <div class="acct-alt"><button type="button" id="acctNew">New here? Create an account</button><button type="button" id="acctHave" hidden>Already have an account? Sign in</button><button type="button" id="acctLink">Forgot password? Email me a code</button></div>
   <div id="acctCodeBox" class="acct-code" hidden>
     <label for="acctCode">Code from the email</label>
-    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" placeholder="12345678" data-kb-with="acctCodeGo">
+    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="12345678" data-kb-with="acctCodeGo">
     <div class="acct-row"><button type="button" class="go" id="acctCodeGo">Sign in with the code</button></div>
   </div>
 </form>
@@ -487,8 +487,9 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   function codeFor(email) { codeSentTo = { email, at: Date.now() }; lsSet("tf:codeWait", JSON.stringify(codeSentTo)); q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
   // The code may have come already, asked for on another device or before a reload: always a place to type it.
   function tooMany(what) { codeAsked = true; q("acctCodeBox").hidden = false; say(`${what} If you already have a code, type it below. If not, wait a minute and try again.`, true); }
+  const codeIn = () => q("acctCode").value.replace(/\D/g, "");
   async function useCode() {
-    const token = q("acctCode").value.replace(/\D/g, ""), typed = q("acctEmail").value.trim();
+    const token = codeIn(), typed = q("acctEmail").value.trim();
     // The address the code went to, whatever the Email field says since; then the one in the field, for a code asked
     // for on another device.
     const emails = [...new Set([codeWait(), typed].filter(Boolean))];
@@ -496,7 +497,11 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (!emails.length) { q("acctEmail").reportValidity(); return; }
     if (codeBusy) return;
     codeBusy = q("acctCodeGo").disabled = true; codeTried = token; say("Checking the code…");
-    try { await checkCode(token, emails); } finally { codeBusy = q("acctCodeGo").disabled = false; }
+    let refused = false;
+    try { refused = await checkCode(token, emails); } finally { codeBusy = q("acctCodeGo").disabled = false; }
+    if (!refused) return;
+    // A refused code goes, so the next one pastes into an empty box; one corrected meanwhile is checked in its turn.
+    if (codeIn() === token) q("acctCode").value = ""; else autoCode();
   }
   async function checkCode(token, emails) {
     await api.load();
@@ -510,14 +515,13 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     }
     if (error) say(/expired|invalid/i.test(error.message) ? "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again." : error.message, true);
     else box.close();
+    return !!error && /expired|invalid/i.test(error.message);
   }
   q("acctCodeGo").addEventListener("click", useCode);
   // All 8 numbers in (typed, pasted or filled in by the phone): signs in by itself, once for each code (alex 2026-12-30:
   // the button was behind the keyboard, and the box had to be opened again).
-  q("acctCode").addEventListener("input", () => {
-    const code = q("acctCode").value.replace(/\D/g, "");
-    if (code.length === 8 && code !== codeTried) useCode();
-  });
+  function autoCode() { if (codeIn().length === 8 && codeIn() !== codeTried) useCode(); }
+  q("acctCode").addEventListener("input", autoCode);
   q("acctCode").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useCode(); } });
   const setMsg = (text) => { q("acctSetMsg").textContent = text; };
   // A clear answer right under the button that was tapped (alex 2026-11-08: "once you change your password you should

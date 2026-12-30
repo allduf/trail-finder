@@ -11112,7 +11112,7 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     reset() { setTimeout(() => this.o.callback("stand-in-" + ++this.n), 50); } };` }));
   await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp|verify)/, (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
-    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email });
+    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email, code: b.token });
     if (!good && /verify/.test(r.request().url())) return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" }) });
     if (busy) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ code: 429, error_code: "over_email_send_rate_limit", msg: "For security purposes, you can only request this after 45 seconds." }) });
     if (good) return r.fulfill({ contentType: "application/json", body: JSON.stringify(/signup/.test(r.request().url()) ? { id: "0", aud: "authenticated", email: b.email, identities: [{ id: "0" }] } : {}) });
@@ -11268,6 +11268,12 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     // Refused there, it is tried with the address in the field: a code asked for on another device.
     for (let i = 0; i < 40 && !sent.slice(n).some((s) => s.email === "other@example.com"); i++) await wait(250);
     if (!sent.slice(n).some((s) => s.what === "verify" && s.email === "other@example.com")) throw new Error("a code asked for on another device isn't tried with the address typed in the Email field");
+    // A refused code leaves an empty box for the next one; one corrected while the first is checked gets its turn.
+    await page.waitForFunction(() => document.getElementById("acctCode").value === "", null, { timeout: 10_000 }).catch(() => { throw new Error("a refused code stays in the box, in the way of the next one"); });
+    const m = sent.length;
+    await page.fill("#acctCode", "11112222"); await page.fill("#acctCode", "1111 3333");
+    for (let i = 0; i < 40 && !sent.slice(m).some((s) => s.code === "11113333"); i++) await wait(250);
+    if (!sent.slice(m).some((s) => s.code === "11113333")) throw new Error("a code corrected while the first one was being checked is never tried");
   }, 300);
   await p.ctx.close();
 }
