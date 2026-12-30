@@ -2434,22 +2434,28 @@
   // For the page's own offline copies (offline.js): is there a far-view photo for this square? And its address.
   window.tfHasWide = async (z, x, y) => (z <= 10 && hasWide(await loadWide(), z, x, y) ? `${wideSite(z, x, y)}${z}/${x}/${y}.webp` : null);
   // Tile z/x/y's far-view winter photo (zooms 3-10), as bytes, or null (none there, or it couldn't come).
-  const wideBytes = async (z, x, y, signal) => {
-    if (z > 10 || !hasWide(await loadWide(), z, x, y)) return null;
+  // known: it was there at the last visit, so it doesn't wait for the list.
+  const wideBytes = async (z, x, y, signal, known) => {
+    if (z > 10 || (!known && !hasWide(await loadWide(), z, x, y))) return null;
     const r = await fetch(`${wideSite(z, x, y)}${z}/${x}/${y}.webp`, { signal }).catch((e) => { if (signal && signal.aborted) throw e; return null; });
     return r && r.ok ? r.arrayBuffer() : null;
   };
   // As a picture, zooms 3-13 (11-13 cut from the zoom-10 one and enlarged), for the flat map.
-  const widePicture = async (z, x, y, signal, bytes) => {
-    const d = Math.min(z, 10), k = z - d, b = bytes !== undefined ? bytes : await wideBytes(d, x >> k, y >> k, signal);
+  const widePicture = async (z, x, y, signal) => {
+    const d = Math.min(z, 10), k = z - d, b = await wideBytes(d, x >> k, y >> k, signal);
     if (!b) return null;
     const big = await createImageBitmap(new Blob([b]));
     if (!k) return big;
-    const n = 1 << k, size = big.width / n, cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
+    const cut = widePart(big, z, x, y);
+    big.close();
+    return cut;
+  };
+  // Square z/x/y's part of its far-view photo (already decoded), enlarged.
+  const widePart = (big, z, x, y) => {
+    const n = 1 << (z - Math.min(z, 10)), size = big.width / n, cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
     cx.imageSmoothingQuality = "high";
     cx.drawImage(big, (x % n) * size, (y % n) * size, size, size, 0, 0, 256, 256);
-    big.close();
-    return createImageBitmap(cv);
+    return cv.transferToImageBitmap();
   };
   let wideProtocol = false;
   function addWideProtocol() {
@@ -2841,21 +2847,39 @@
   // A Winter square's far-view photo on its own, enlarged, for the flat map to show while the square's own photo is still
   // coming (alex 2026-12-23: green summer squares beside the winter ones for 3 s while Skiing opened on a slow network).
   // One small far-view photo covers up to 64 squares across. null where the finished square would have no winter photo.
-  const soonKept = new Map();   // the last few far-view photos, by address
+  // Each is decoded once, and one seen at the last visits is asked for without the lists: while the app starts, every extra
+  // step waits for the page's other work (1.1 s from the squares to their photos on a slow phone, 2026-12-30).
+  const soonKept = new Map();   // the last few far-view photos, decoded, by address
+  let seenWide = [];   // "10/x/y": a far-view photo that was there; "11/x/y": a square with close photos
+  try { const a = JSON.parse(localStorage.getItem("tf:wideSeen") || "[]"); if (Array.isArray(a)) seenWide = a; } catch {}
+  // The far-view photos under the map now, for the next opening (index.html asks for them first of all: tfWideEarly).
+  let lastWide = [];
+  const lastSeen = (k, url) => { if (lastWide.some((a) => a[0] === k)) return; lastWide = [[k, url], ...lastWide].slice(0, 6); try { localStorage.setItem("tf:wideLast", JSON.stringify(lastWide)); } catch {} };
+  const sawWide = (k) => { if (seenWide.includes(k)) return; seenWide = [k, ...seenWide].slice(0, 40); try { localStorage.setItem("tf:wideSeen", JSON.stringify(seenWide)); } catch {} };
   window.tfWinterSoon = async (z, x, y) => {
-    if (z > WIDE_TOP) {
+    const sq = `11/${x >> Math.max(0, z - 11)}/${y >> Math.max(0, z - 11)}`;
+    if (z > WIDE_TOP && !seenWide.includes(sq)) {
       const [have, r2] = await Promise.all([loadWinterBlocks(), loadR2()]);
       if (!anyWinter(have, z, x, y) && !(r2 && r2.has((x >> (z - 11)) + "/" + (y >> (z - 11))))) return null;
+      sawWide(sq);
     }
     const d = Math.min(z, 10), k = z - d, key = `${d}/${x >> k}/${y >> k}`;
     let got = soonKept.get(key);
     if (!got) {
-      got = wideBytes(d, x >> k, y >> k);
+      const ask = () => wideBytes(d, x >> k, y >> k, undefined, seenWide.includes(key)).then((b) => (b ? createImageBitmap(new Blob([b])) : null));
+      const early = window.tfWideEarly && window.tfWideEarly[key];
+      if (early) delete window.tfWideEarly[key];
+      got = early ? early.then((b) => b || ask()) : ask();
       soonKept.set(key, got);
       if (soonKept.size > 12) soonKept.delete(soonKept.keys().next().value);
-      got.then((b) => { if (!b) soonKept.delete(key); }, () => soonKept.delete(key));   // none came: asked again next time
+      got.then((b) => {
+        if (!b) { soonKept.delete(key); return; }   // none came: asked again next time
+        sawWide(key);
+        lastSeen(key, `${wideSite(d, x >> k, y >> k)}${key}.webp`);
+      }, () => soonKept.delete(key));
     }
-    return widePicture(z, x, y, undefined, await got);
+    const big = await got;
+    return big && widePart(big, z, x, y);
   };
   // Skiing: the Winter lists are asked for as soon as this script runs (and on a switch to Skiing), while the page
   // still sets up, so the first Winter photos don't wait for them (alex's pick 2026-12-18, "Load Winter sooner").

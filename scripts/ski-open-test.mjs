@@ -5,6 +5,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+// A small blue picture.
+const DOT = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNwSJiAFTEMLQkAnntMAaWP46cAAAAASUVORK5CYII=", "base64");
 const COLOUR = `(c) => { const v = new OffscreenCanvas(8, 8), x = v.getContext("2d"); x.fillStyle = c; x.fillRect(0, 0, 8, 8); return createImageBitmap(v); }`;
 
 // sw.js: which squares have Winter photos is answered from the last visit at once, whatever the network does.
@@ -86,6 +88,34 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
     }, 0);
   } finally { await p.ctx.close(); }
 
+  // The second opening, the photo lists hanging: the far-view photos under the last map are asked for before the page's own
+  // scripts, so the map is whole without the lists (about 1.5 s sooner on a slow phone).
+  const l = await phone();
+  try {
+    const { page } = l, asked = [];
+    let hang = false;
+    await l.ctx.addInitScript(terms);
+    await page.route(/trail-finder-(winter2?|wide)\/|\/data\/sharp-(r2|canada)\.json/, (r) => {
+      const u = r.request().url();
+      if (/\.json/.test(u)) return hang ? undefined : json(r, /wide\.json/.test(u) ? "[[20,43]]" : "[]");
+      if (!/trail-finder-wide\/10\//.test(u)) return r.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" });
+      asked.push([hang, u]);
+      return r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: DOT });
+    });
+    await step(l, "ski", "Opening: the photos of the last map come before the lists", async () => {
+      const go = () => page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      const soon = (ms) => page.evaluate((ms) => Promise.race([new Promise((ok) => { const t = setInterval(() => { if (!window.tfWinterSoon) return; clearInterval(t); ok(window.tfWinterSoon(12, 649, 1385)); }, 50); }), new Promise((ok) => setTimeout(ok, ms))]).then((b) => !!b), ms);
+      await go();
+      if (!(await soon(10000))) throw new Error("no far-view photo at the first opening: nothing to remember");
+      await wait(300);
+      hang = true;
+      await go();
+      if (!(await soon(6000))) throw new Error("at the second opening the photo under the map waited for the lists");
+      if (!asked.some(([h]) => h)) throw new Error("the second opening asked for no far-view photo");
+      if (!(await page.evaluate(() => { const own = performance.getEntriesByType("resource"), w = own.find((e) => /trail-finder-wide\/10\//.test(e.name)), m = own.find((e) => /map3d\.js/.test(e.name)); return w && m && w.startTime <= m.responseEnd; }))) throw new Error("the photo under the map was asked for only once the 3D map's script was in");
+    }, 0);
+  } finally { await l.ctx.close(); }
+
   // 2. Old vs new photos (MTB's page: the website opens Skiing in 3D, which this has no place in).
   const o = await phone();
   try {
@@ -139,6 +169,8 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       }));
       if (!s.n || s.on < s.n) throw new Error(`${s.n - s.on} of ${s.n} squares had no photo while the phone's map was opening`);
       if (s.own) throw new Error(`the page fetched ${s.own} close photos while the phone's own map was fetching the same ones`);
+      const lid = await a.page.evaluate(() => { const n = performance.getEntriesByType("navigation")[0]; return { gone: window.__splash == null ? null : Math.round(window.__splash), ready: Math.round(n.domContentLoadedEventEnd) }; });
+      if (lid.gone == null || (lid.ready && lid.gone > lid.ready + 600)) throw new Error(`the launch screen stayed over a map that was drawn (page ready at ${lid.ready} ms, launch screen gone at ${lid.gone} ms)`);
       await wait(6000);
       if (!(await a.page.evaluate(() => window.__w.own))) throw new Error("the phone's map didn't come, and the page never fetched its own close photos");
     }, 0);
