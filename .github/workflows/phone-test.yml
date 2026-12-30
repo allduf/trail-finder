@@ -27,16 +27,38 @@ concurrency:
   cancel-in-progress: true   # a newer push has everything an older one has
 
 jobs:
+  room:
+    # GitHub gives us 20 machines at once, and on 2026-12-30 the tests of the change whose turn it was waited over 35 min
+    # behind those of one that wasn't in line. So while another change is in the merge line, this one runs the same tests on
+    # 7 machines instead of 15 (few=yes, "max-parallel" in each job below): about 45 min instead of 20. Skipped, so every
+    # part at once, when the merge line itself started this run (it took main in: its turn). An "urgent" change, an empty
+    # line and no answer from GitHub also get every part at once.
+    name: room for the change whose turn it is
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      few: ${{ steps.line.outputs.few }}
+    steps:
+      - id: line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ME: ${{ github.event.pull_request.number || 0 }}
+        run: |
+          few=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq "if any(.[]; .number == $ME and any(.labels[]; .name == \"urgent\")) then \"no\" elif any(.[]; .number != $ME and .auto_merge != null) then \"yes\" else \"no\" end") || few=no
+          echo "Few machines: $few"
+          echo "few=$few" >> "$GITHUB_OUTPUT"
   phone-part:
     # In 4 parts side by side (alex 2026-12-30: "is there a way to accelerate that process?"): in one piece it took an hour
     # and every merge waited for it. scripts/ci/parts.mjs says what runs where, and checks here that nothing is left out.
     # "phone" below, the required check, passes only when every part did.
     name: phone (${{ matrix.part }} of 4)
-    # All parts at once only for the change whose turn it is (the merge line, github-actions[bot], took main in) or one
-    # marked "urgent". The others run the same tests on 7 machines instead of 15, about 45 min: GitHub gives us 20 at once,
-    # and on 2026-12-30 the turn's own tests waited over 35 min for a machine behind a change that wasn't in line. Same in each job below.
+    needs: [room]
+    if: ${{ !cancelled() }}
     strategy:
-      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 4 || 2 }}
+      max-parallel: ${{ needs.room.outputs.few != 'yes' && 4 || 2 }}
       fail-fast: false
       matrix:
         part: [1, 2, 3, 4]
@@ -155,8 +177,10 @@ jobs:
   computer-site:
     # In 2 parts side by side since 2026-12-30, as the phone test above (scripts/ci/parts.mjs).
     name: computer (website, ${{ matrix.part }} of 2)
+    needs: [room]
+    if: ${{ !cancelled() }}
     strategy:
-      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 2 || 1 }}
+      max-parallel: ${{ needs.room.outputs.few != 'yes' && 2 || 1 }}
       fail-fast: false
       matrix:
         part: [1, 2]
@@ -237,9 +261,10 @@ jobs:
     # 2026-12-10, beside the computer-size test (it ran after it in the same job): the same check and rounds as before.
     # In 3 parts since 2026-12-30 (scripts/ci/parts.mjs), each timing main and this change on its own machine.
     name: computer (speed, ${{ matrix.part }} of 3)
-    if: github.ref != 'refs/heads/main'
+    needs: [room]
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
     strategy:
-      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 3 || 1 }}
+      max-parallel: ${{ needs.room.outputs.few != 'yes' && 3 || 1 }}
       fail-fast: false
       matrix:
         part: [1, 2, 3]
@@ -318,8 +343,10 @@ jobs:
     # In two parts side by side (alex 2026-12-10: faster, steadier checks): one after the other they took 33 min (flat
     # and 3D 9 min, map styles 8, iPhone app 8, Android app 8), now about 17. Each part is the same test on its own MODES.
     name: switch (${{ matrix.modes }})
+    needs: [room]
+    if: ${{ !cancelled() }}
     strategy:
-      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 2 || 1 }}
+      max-parallel: ${{ needs.room.outputs.few != 'yes' && 2 || 1 }}
       fail-fast: false
       matrix:
         modes: ["2d,3d,styles", "ios,android"]
@@ -371,8 +398,10 @@ jobs:
     # today's), location off, background and back, the 3D map's memory dropped, dark mode, small screens and a phone
     # turned sideways (scripts/conditions-test.mjs). In 2 parts side by side since 2026-12-30 (scripts/ci/parts.mjs).
     name: conditions (${{ matrix.part }} of 2)
+    needs: [room]
+    if: ${{ !cancelled() }}
     strategy:
-      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 2 || 1 }}
+      max-parallel: ${{ needs.room.outputs.few != 'yes' && 2 || 1 }}
       fail-fast: false
       matrix:
         part: [1, 2]
@@ -436,8 +465,10 @@ jobs:
     name: impatient (${{ matrix.sports }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    needs: [room]
+    if: ${{ !cancelled() }}
     strategy:
-      max-parallel: ${{ (github.actor == 'github-actions[bot]' || contains(github.event.pull_request.labels.*.name, 'urgent')) && 2 || 1 }}
+      max-parallel: ${{ needs.room.outputs.few != 'yes' && 2 || 1 }}
       fail-fast: false
       matrix:
         sports: ["ski,mtb,hike", "hunt,fish,moto"]
@@ -487,7 +518,7 @@ jobs:
     # need to be optimized in one or split in many machines"): warns when one takes over 20 min, fails over 30
     # (scripts/ci/test-times.mjs). A new job in this file goes in "needs" too: scripts/ci/parts.mjs checks it.
     name: test times
-    needs: [phone-part, phone, computer-site, computer-speed, computer, switch, conditions, impatient]
+    needs: [room, phone-part, phone, computer-site, computer-speed, computer, switch, conditions, impatient]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

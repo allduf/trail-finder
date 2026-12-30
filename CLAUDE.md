@@ -270,8 +270,8 @@ A command that deletes files or throws changes away can stop and wait until alex
 - The long tests run in parts, each on its own machine (alex 2026-12-30: about 20 min instead of an hour): "phone (1 of 4)"
   and so on, and "phone" passes only when every part did. `scripts/ci/parts.mjs` says what runs where. A new check goes
   inside one of the `mine("...")` groups at the end of `phone-test.mjs`; a new group needs no entry (it runs in part 1).
-  "switch" runs in two parts side by side the same way. All parts run at once only for the
-  change whose turn it is in the merge line (or labelled `urgent`); the others use 7 machines, about 45 min. Never let a gate job pass on a part that was skipped,
+  "switch" runs in two parts side by side the same way. While another change is in the
+  merge line, one that isn't on its turn (or `urgent`) runs them on 7 machines instead of 15, about 45 min (job "room"). Never let a gate job pass on a part that was skipped,
   cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
 - Every new test is quick or split (alex 2026-12-30: "Every new test that we're gonna build in the future will need to be
   optimized in one or split in many machines"). Under 20 min on its machine, set-up not counted; the "test times" check
