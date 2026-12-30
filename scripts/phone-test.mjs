@@ -7887,18 +7887,19 @@ async function appBuild(kind, desk = false) {
           if (wantUnder === true && !u) throw new Error(`${what}: the one map didn't open`);
           if (u && b === "winter" && what !== "back in Skiing") throw new Error(`${what}: the native map is still on Skiing's Winter`);
         };
-        // alex 2026-11-30 (Hunting's Satellite to Skiing, 3D stayed on Satellite): the app has Skiing's Winter only in a
-        // native map opened in Skiing, so a one map opened in another sport opens again, with Winter, seen from above or tipped.
-        const lastOpen = () => ev(() => { const o = window.__tm.opens[window.__tm.opens.length - 1]; return o ? { winter: !!o.winter, flat: !!o.flat, base: o.base } : null; });
-        // flat: as it was (null: Skiing may tip into 3D by itself). n: the opens before the switch (a native map opened in another sport, then Skiing: a new open with Winter).
-        const skiOpen = async (what, flat, n) => {
-          await until((n) => { const o = window.__tm.opens[window.__tm.opens.length - 1]; return window.__tm.opens.length > n && o && o.winter; }, n, 6000).catch(() => {});
-          const o = (await opens()) > n ? await lastOpen() : null;
-          if (!o || !o.winter) throw new Error(`${what}: the native map stayed without Skiing's Winter${o ? ` (on ${o.base})` : ""}`);
-          if (flat != null && o.flat !== flat) throw new Error(`${what}: the native map opened ${o.flat ? "seen from above" : "tipped up"}, not as it was`);
+        // Into Skiing the native map goes to Winter (alex 2026-11-30, Hunting's Satellite to Skiing: 3D stayed on Satellite),
+        // and into or out of it the map that's there stays: closing it left the screen dark, then white for 2 s (alex's
+        // recording 2026-12-29 22:39, Skiing to MTB). n: the opens before the switch; three: tipped into 3D before it.
+        const stays = async (what, n, base, three) => {
+          for (let i = 0; i < 40 && (await nativeBase()) !== base; i++) await wait(50);
+          const b = await nativeBase();
+          if (b !== base) throw new Error(`${what}: the native map stayed on ${b}, not ${base}`);
+          await wait(1000);
+          if ((await opens()) !== n || !(await isUnder())) throw new Error(`${what}: the native map closed${(await opens()) !== n ? " and opened again" : ""}: an empty screen meanwhile`);
+          if (three && !/2D/.test(await b3Text())) throw new Error(`${what}: 3D went flat`);
         };
         await sport("hike"); await check1("Hiking", true);
-        let n0 = await opens(); await sport("ski"); await skiOpen("Hiking's photos to Skiing", null, n0); await check1("back in Skiing", true);
+        let n0 = await opens(); await sport("ski"); await stays("Hiking's photos to Skiing", n0, "winter"); await check1("back in Skiing", true);
         if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }   // Skiing's own 3D (map3dBy) tipped it: seen from above again
         await sport("hike"); await check1("Hiking", true);
         await sport("mtb"); await check1("MTB", false);
@@ -7913,16 +7914,22 @@ async function appBuild(kind, desk = false) {
           window.__tm.answer = { under: true, drawn: true, times: { kind: "open", style: 90, tile: 300, frame: 100, full: 500, cache: 5, net: 1, err: 0 } }; }).then(go);
         try {
           await timed(() => 0);
-          n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
+          n0 = await opens(); await sport("ski"); await stays("Hiking's 3D to Skiing", n0, "winter", true);
+          await sport("mtb"); await stays("Skiing's 3D to MTB", n0, "sat", true);
+          // MTB seen from above is the page's own map: Skiing's native map opens new, and that switch is timed.
+          await tap3d(); await wait(1500);
+          if (await isUnder()) throw new Error("MTB seen from above: the native map stayed");
+          await timed(() => 0); n0 = await opens(); await sport("ski");
+          await until((n) => window.__tm.opens.length > n && document.documentElement.classList.contains("tf-under"), n0, 6000).catch(() => {}); await wait(1500);
           const sw = await ev(() => window.__sw), rows = sw.filter((x) => x[0] === "switch_native");
-          if (rows.length !== 1 || !(rows[0][1] > 0 && rows[0][1] < 8000)) throw new Error(`Hiking's 3D to Skiing: ${rows.length} "Sport switch, phone map drawn" times (${JSON.stringify(rows)}), not one`);
+          if (rows.length !== 1 || !(rows[0][1] > 0 && rows[0][1] < 8000)) throw new Error(`MTB to Skiing: ${rows.length} "Sport switch, phone map drawn" times (${JSON.stringify(rows)}), not one`);
           if (!sw.some((x) => /opened again st 90 pic 300 fr 100 all 500 c5 n1 x0/.test(x[0]))) throw new Error(`the switch's own breakdown didn't go to alex's log: ${JSON.stringify(sw)}`);
           await timed(() => 0); n0 = await opens();
           await ev(() => window.Capacitor.Plugins.TrailMap.close());
           await until((n) => window.__tm.opens.length > n, n0, 5000).catch(() => {}); await wait(600);
           if (await ev(() => window.__sw.length)) throw new Error("a map that opened again with no sport picked was timed as a switch");
           // A first try that hadn't drawn: the second try's time still counts from the tap.
-          await sport("hike"); await wait(2500);
+          await sport("mtb"); await wait(500); if (/2D/.test(await b3Text())) await tap3d(); await wait(2500);
           await timed(() => ev(() => { const t = window.__tm, good = t.answer, op = window.Capacitor.Plugins.TrailMap.open; let n = 0; window.Capacitor.Plugins.TrailMap.open = (o) => { t.answer = n++ ? good : { under: true, drawn: false }; return op(o); }; window.__op1 = op; }));
           n0 = await opens(); await sport("ski"); await until((n) => window.__tm.opens.length > n + 1, n0, 8000).catch(() => {}); await wait(800);
           await ev(() => { window.Capacitor.Plugins.TrailMap.open = window.__op1; });
@@ -7974,7 +7981,7 @@ async function appBuild(kind, desk = false) {
         };
         const opened3d = async (what, n, ms) => {
           await until((n) => window.__tm.opens.length > n && document.documentElement.classList.contains("tf-under"), n, ms).catch(() => {});
-          const o = await ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1]; return { n: t.opens.length, flat: !!o.flat, winter: !!o.winter }; });
+          const o = await ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1]; return { n: t.opens.length, flat: !!o.flat, base: o.base }; });
           if (o.n === n) throw new Error(`${what}: 3D still waited for the map that has no pictures`);
           if (!(await isUnder()) || o.flat) throw new Error(`${what}: native 3D didn't open`);
           return o;
@@ -7982,7 +7989,7 @@ async function appBuild(kind, desk = false) {
         try {
           let n = await waiting();
           await sport("mtb"); await tap3d();
-          if ((await opened3d("Skiing to MTB", n, 2000)).winter) throw new Error("MTB's 3D opened with Skiing's Winter");
+          if ((await opened3d("Skiing to MTB", n, 2000)).base === "winter") throw new Error("MTB's 3D opened with Skiing's Winter");
           await noWeb3d("3D in MTB while Skiing's map waited");
           // A sport that opens in 3D by itself still does, when the map of the sport left was still waiting.
           await sport("hike"); await wait(1500);

@@ -874,9 +874,9 @@
     if (isAdmin()) window.tfUse("view", `Native times open ${line}`, total);
   };
   TrailMap.addListener("drawnTimes", (e) => nativeTimes(e, 0));
-  let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map was opened in Skiing (has Winter)
+  let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map has Winter (it was opened with it)
   // The one map let go of while it still opens (dropOpening below): what its answer would have set is set here.
-  let dropped = 0, ended = 0;   // that open's number; the last one that ended (its answer comes after "closed", with nothing)
+  let dropped = 0, ended = 0, openSport = "";   // that open's number; the last one that ended (its answer comes after "closed", with nothing)
   // tipOnOpen "auto": the 3D a sport opens on by itself. It stays for that sport's own map (autoFor: which sport asked),
   // and goes with the map of a sport left.
   let autoFor = "";
@@ -893,7 +893,7 @@
     const close = document.getElementById("lmClose");
     if (close && !flat) close.click();
     const c = map.getCenter(), sel = (document.getElementById("basemap") || {}).value || "osm";
-    open = true; open3d = threeD; openWinter = threeD && document.body.classList.contains("sport-ski"); nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 };
+    open = true; open3d = threeD; nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 };
     shown = false; aside = around = false; clearTimeout(asideT); moving = false; clearTimeout(stillT);
     // winter: Skiing's own Winter map in native 3D (alex 2026-11-20), never in other sports. Older app builds ignore it.
     const winter = threeD && document.body.classList.contains("sport-ski");
@@ -915,7 +915,7 @@
     // first builds that knew "under" lacked them, so a build that sends trail changes ("trailDiff", 12-11) stands for them.
     const und = threeD && !!nativeKeys && nativeKeys.has("under") && (isAdmin() || nativeKeys.has("trailDiff")) ? JSON.stringify(underGrid()) : undefined;
     tipped = !flat; flatOpening = flat; underAsk = !!und; sentWaiting = false;
-    const askedAt = Date.now(), seq = ++openSeq;
+    const askedAt = Date.now(), seq = ++openSeq; openSport = sportNow();
     // The first map of a visit is timed as an open, never as a switch. The menu over the map holds back only the one map.
     const tapped = bySwitch && seq > 1 && askedAt - pickedAt < 30000 ? pickedAt : 0, picked = tapped && flat ? Math.max(tapped, menuGone) : tapped;
     const again = () => { if (!pickedAt) pickedAt = tapped; };   // not drawn, tried again: still the same switch
@@ -923,8 +923,10 @@
     // How the native map opened, in alex's own usage log only (isAdmin: the admin phone; 2026-11-27 a fully black native
     // 3D map on that iPhone that no simulator shows): an answer before 2.5 s means it had drawn the spot.
     const note = (r) => { if (isAdmin() && window.tfUse) window.tfUse("view", `Native map ${threeD ? "3D" : "2D"}${flat ? " from above" : ""} · ${base} · ${r && r.under ? "under the page" : r === false ? "not opened" : "over the page"} · ${navigator.onLine ? "online" : "offline"}`, Date.now() - askedAt); };
+    // Under the page every map has Winter to go to, so a sport switch into or out of Skiing changes the map that's there.
+    openWinter = winter || !!und;
     if (base === "osm" || base === "topo") whenDrawn();   // map-style.js not loaded yet: sent once it is
-    return TrailMap.open({ lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, bearing: map.getBearing ? -map.getBearing() : 0, base, threeD, winter, layers: featureData(threeD), esri, lang, ...(drawn ? { drawn } : {}), ...(und ? { under: und } : {}), ...(flat ? { flat: true } : {}), ...snap })
+    return TrailMap.open({ lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, bearing: map.getBearing ? -map.getBearing() : 0, base, threeD, winter: openWinter, layers: featureData(threeD), esri, lang, ...(drawn ? { drawn } : {}), ...(und ? { under: und } : {}), ...(flat ? { flat: true } : {}), ...snap })
       .then((r) => {
         // The visit's first opens, for the Real iPhone test's report: a new phone's first Skiing map took 17 s (2026-12-24).
         const log = window.tfNativeOpens = window.tfNativeOpens || [];
@@ -1204,13 +1206,14 @@
     syncT = 0;
     if (open) {
       if (flatOpening && !under) {   // still opening, for a sport or style left since
-        if (openWinter !== document.body.classList.contains("sport-ski") || !oneMap()) { closing = true; dropOpening(); }
+        if (openSport !== sportNow() || !oneMap()) { closing = true; dropOpening(); }
         return;
       }
-      // Into or out of Skiing with the native map open under the page: the app only has Skiing's Winter map when it was
-      // opened in Skiing (alex 2026-11-30, from Hunting's Satellite to Skiing: 3D stayed on Satellite). It closes and
-      // opens again in the new sport, tipped up as it was (want3d: native 3D once closed) or seen from above (below).
-      if (under && open3d && !flatOpening && openWinter !== document.body.classList.contains("sport-ski")) {
+      // Into Skiing on a map opened without Winter (the app only has it when the map was opened with it; alex 2026-11-30,
+      // from Hunting's Satellite to Skiing: 3D stayed on Satellite): it closes and opens again. A map under the page has it
+      // since 2026-12-30: that closing left the screen dark, then white for 2 s (alex's recording 12-29 22:39, Skiing to
+      // MTB), so the map that's there takes the new sport's style and trails (sendBase), as between the other sports.
+      if (under && open3d && !flatOpening && !openWinter && document.body.classList.contains("sport-ski")) {
         want3d = tipped && !mapEl.classList.contains("is3d");
         closing = !want3d; clearTimeout(switchWait); switchWait = 0; switchTaps.clear();   // the next map times this switch, not the one leaving
         TrailMap.close().catch(() => { want3d = false; });
