@@ -577,18 +577,21 @@ async function sportRun(sport, dev) {
       // Timed on the flat map: Skiing's 3D, still open here, is drawn without a graphics card on the test machine, and its
       // drawing alone held the tap up (1,273 ms on PR 1566, 2026-12-30, with 60 ms of the app's own work in it).
       const in3d = await page.evaluate(() => { const on = window.tfLeaflet.getContainer().classList.contains("is3d"); if (on) document.getElementById("btn3d").click(); return on; });
-      if (in3d) await page.waitForFunction(() => !window.tfLeaflet.getContainer().classList.contains("is3d"), null, { timeout: 5000 });
-      await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 13, { animate: false }); });
-      await wait(3000);
-      const before = asked.length;
-      const ms = await page.evaluate(() => new Promise((ok) => {
-        const t0 = performance.now(), look = () => { const s = document.querySelector("#skSpotGround .sk-stats"), ms = performance.now() - t0; if (s || ms > 6000) ok(Math.round(ms)); else setTimeout(look, 20); };
-        window.tfSkiSpot(50.90, -121.90); look();
-      }));
-      if (asked.length > before) throw new Error(`the tap asked for ${asked.length - before} height picture(s) that 3 s of rest at zoom 13 should have read (${ms} ms)`);
-      // The computer's part has the 3D map open, drawn without a graphics card here: its drawing alone took 1 to 6 s, with nothing left to download.
-      if (!p.desk && ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
-      if (in3d) { await page.evaluate(() => document.getElementById("btn3d").click()); await page.waitForFunction(() => window.tfLeaflet.getContainer().classList.contains("is3d"), null, { timeout: 20_000 }); }   // as the steps after this one had it
+      try {
+        if (in3d) await page.waitForFunction(() => !window.tfLeaflet.getContainer().classList.contains("is3d"), null, { timeout: 5000 });
+        await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 13, { animate: false }); });
+        await wait(3000);
+        const before = asked.length;
+        const ms = await page.evaluate(() => new Promise((ok) => {
+          const t0 = performance.now(), look = () => { const s = document.querySelector("#skSpotGround .sk-stats"), ms = performance.now() - t0; if (s || ms > 6000) ok(Math.round(ms)); else setTimeout(look, 20); };
+          window.tfSkiSpot(50.90, -121.90); look();
+        }));
+        if (asked.length > before) throw new Error(`the tap asked for ${asked.length - before} height picture(s) that 3 s of rest at zoom 13 should have read (${ms} ms)`);
+        // The computer's part has the 3D map open, drawn without a graphics card here: its drawing alone took 1 to 6 s, with nothing left to download.
+        if (!p.desk && ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
+      } finally {   // as the steps after this one had it, also when this one fails
+        if (in3d) { await page.evaluate(() => { if (!window.tfLeaflet.getContainer().classList.contains("is3d")) document.getElementById("btn3d").click(); }); await page.waitForFunction(() => window.tfLeaflet.getContainer().classList.contains("is3d"), null, { timeout: 20_000 }); }
+      }
     }, 500);
     await page.evaluate(([at, z]) => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView(at, z, { animate: false }); }, viewWas);
     await page.unroute(WX); await page.unroute(DEMT);

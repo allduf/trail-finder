@@ -287,7 +287,7 @@ async function step(name, fn, settle = 1500, again = false) {
     if (restarted) for (let i = 0; i < 40 && tryp("adb shell getprop sys.boot_completed", 15000).trim() !== "1"; i++) await sleep(3000);
     phone.launch(); await pageUp();
     if (restarted && !again) {
-      console.log(`::warning::Tough conditions: the simulated phone's own system started again during "${cond}: ${name}"; the step is done once more`);
+      console.log(`::warning::Tough conditions: the simulated phone's own system started again during "${cond}: ${name}"; the step is done once more (it said: ${problems.join(" · ") || "nothing"})`);
       return step(name, fn, settle, true);
     }
     problems.push("the app isn't open any more");
