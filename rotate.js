@@ -726,8 +726,9 @@
 .leaflet-container.map-turning { cursor: grabbing; }
 @media (max-width: 760px) { .app:not(.riding) .rotate-ctl.north { display: none; } }
 /* One compass on a map, in every sport (alex's recording 2026-12-29: two on MTB's 3D map). Over the phone app's own 3D map
-   that map's own shows (this one turns only the flat map, hidden there); on the website's 3D map this one, as on the flat map. */
-html.tf-under .rotate-ctl, #map .maplibregl-ctrl-compass { display: none; }
+   that map's own shows (this one turns only the flat map, hidden there). On the website's 3D map the one in its zoom box, which
+   follows every turn and levels a tilt too; while recording, this one, which switches north up / facing my way. */
+html.tf-under .rotate-ctl, .app:not(.riding) #map.is3d:has(.maplibregl-ctrl-compass) .rotate-ctl, .app.riding #map .maplibregl-ctrl-compass { display: none; }
 `;
   document.head.appendChild(css);
 })();
