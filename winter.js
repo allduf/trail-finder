@@ -512,7 +512,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane ol.ss-list .ss-mv .tf-grip { width: 32px; height: 30px; margin-right: -4px; }
 #skiPane .ss-add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin: 8px 0 0; font: inherit; font-weight: 700; font-size: .92rem; border-radius: 12px; border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); background: none; color: var(--accent); cursor: pointer; }
 #skiPane .ss-add span { font-size: 1.1rem; line-height: 1; }
-#skiPane ol.ss-list .ss-mv button.ss-del:hover { color: #e03131; border-color: #e03131; }
+#skiPane ol.ss-list .ss-mv button.ss-del:hover { color: var(--err, #c0392b); border-color: currentColor; }
 #skiPane ol.ss-list .ss-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #skiPane ol.ss-list .ss-t b { font-weight: 600; }
 #skiPane ol.ss-list .ss-t small { color: color-mix(in srgb, var(--fg) 82%, transparent); font-size: .82rem; }

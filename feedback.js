@@ -39,7 +39,7 @@ dialog.tffb button.fb-send { background: var(--accent, #1f6f4a); color: #fff; bo
 dialog.tffb button:disabled { opacity: .6; }
 dialog.tffb .fb-info { color: var(--muted, #5c6862); font-size: .82rem; line-height: 1.35; margin: 8px 0 0; }
 dialog.tffb .fb-msg { min-height: 1.2em; margin: 8px 0 0; font-size: .9rem; color: var(--muted, #5c6862); }
-dialog.tffb .fb-msg.err { color: #c92a2a; }
+dialog.tffb .fb-msg.err { color: var(--err, #c0392b); }
 dialog.tffb .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }`;
   document.head.append(css);
 

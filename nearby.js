@@ -293,20 +293,20 @@ dialog.nb h3 { margin: 16px 0 4px; font-size: .74rem; font-weight: 800; letter-s
 dialog.nb .nb-x { position: absolute; top: 10px; right: 10px; font: inherit; font-size: 1.1rem; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
 dialog.nb p { margin: 6px 0; line-height: 1.35; }
 dialog.nb .nb-note { color: var(--muted); font-size: .84rem; }
-dialog.nb .nb-err { color: #c92a2a; font-weight: 700; }
+dialog.nb .nb-err { color: var(--err, #c0392b); font-weight: 700; }
 dialog.nb label { display: block; font-weight: 700; font-size: .85rem; margin: 10px 0 4px; }
 dialog.nb input { font: inherit; font-size: 16px; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
 dialog.nb .nb-go { display: block; width: 100%; margin-top: 12px; font: inherit; font-weight: 800; padding: 12px; border-radius: 12px; border: 0; background: var(--cta); color: var(--cta-fg); cursor: pointer; }
 dialog.nb .nb-btn { display: block; width: 100%; margin-top: 8px; font: inherit; font-weight: 700; padding: 11px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip, transparent); color: var(--fg); cursor: pointer; text-align: center; }
 dialog.nb .nb-btn.sm { display: inline-block; width: auto; padding: 6px 12px; margin: 0; font-size: .85rem; }
-dialog.nb .nb-stop { color: #c92a2a; }
+dialog.nb .nb-stop { color: var(--err, #c0392b); }
 dialog.nb .nb-on { display: flex; align-items: center; gap: 8px; font-weight: 800; color: #2b8a3e; }
 dialog.nb .nb-on::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #2b8a3e; }
 dialog.nb ul { list-style: none; margin: 0; padding: 0; }
 dialog.nb li { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--line); }
 dialog.nb li > span { flex: 1; min-width: 0; }
 dialog.nb li small { display: block; color: var(--muted); font-size: .8rem; }
-dialog.nb li small.nb-lost, dialog.nb .nb-lost { color: #c92a2a; font-weight: 700; }
+dialog.nb li small.nb-lost, dialog.nb .nb-lost { color: var(--err, #c0392b); font-weight: 700; }
 dialog.nb .nb-tag { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #1c7ed6; color: #fff; font: 800 13px/34px system-ui, sans-serif; text-align: center; }
 dialog.nb .nb-tag.lost { background: #c92a2a; }
 dialog.nb .nb-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }

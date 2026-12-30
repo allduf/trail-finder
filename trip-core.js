@@ -105,7 +105,7 @@ ${P} .tp-plan-form .wide { grid-column: 1 / -1; }
 ${P} .tp-plan-form label { display: flex; flex-direction: column; gap: 2px; font-size: .7rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); min-width: 0; }
 ${P} .tp-plan-form input { font: inherit; font-size: 16px; padding: 7px 6px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); min-width: 0; width: 100%; box-sizing: border-box; }
 ${P} .tp-plan .tp-btns > * { flex: 1 1 40%; justify-content: center; text-align: center; }
-${P} .tp-late { color: #c92a2a; font-weight: 700; }
+${P} .tp-late { color: var(--err, #c0392b); font-weight: 700; }
 ${P} .tp-late-tag { color: #fff !important; background: #c92a2a; border-radius: 6px; padding: 1px 6px; font-weight: 800; }
 ${P} .tp-lines .tp-sw { display: inline-block; width: 16px; height: 4px; border-radius: 2px; background: var(--tpl, #e8590c); vertical-align: middle; margin-right: 6px; box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px var(--line); }
 ${P} .tp-lines .tp-sw.way { background: var(--tp); }
@@ -137,7 +137,7 @@ ${P} .tp-plan-form select { width: 100%; }
 ${P} .tp-pkrow { display: flex; align-items: center; gap: 6px; }
 ${P} .tp-pkrow .tp-check { flex: 1; min-width: 0; }
 ${P} .tp-pkrow .tp-pkx { flex: none; width: 30px; height: 30px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; border-radius: 8px; }
-${P} .tp-pkrow .tp-pkx:hover { color: #c92a2a; }
+${P} .tp-pkrow .tp-pkx:hover { color: var(--err, #c0392b); }
 ${P} .tp-pkrow .tf-grip { width: 30px; margin-right: -6px; }
 ${P} .tp-pkrow .tp-who { flex: none; width: 104px; font-size: 13px; padding: 5px 4px; color: var(--muted); }
 ${P} .tp-pkrow .tp-who.set { color: var(--fg); font-weight: 700; border-color: var(--tp); background: color-mix(in srgb, var(--tp) 8%, var(--bg)); }
@@ -657,7 +657,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
 
   function groupHtml(t) {
     const sh = t.share, l = t.group || [], my = me().name || "";
-    const st = sh ? `<p class="sk-note">${sh.dead ? `<b style="color:#c92a2a">Not shared any more</b>: ${esc(sh.err)}. Your copy stays on this phone.` : sh.err ? `<b style="color:#c92a2a">Not synced yet</b> (${esc(sh.err)}): your changes go to the group when you have signal.` : `✓ Shared: everyone with the link sees and edits the same trip${sh.at ? `, last synced ${esc(new Date(sh.at).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }))}` : ""}${sh.by ? ` (last change by ${esc(sh.by)})` : ""}.`}</p>` : "";
+    const st = sh ? `<p class="sk-note">${sh.dead ? `<b style="color:var(--err, #c0392b)">Not shared any more</b>: ${esc(sh.err)}. Your copy stays on this phone.` : sh.err ? `<b style="color:var(--err, #c0392b)">Not synced yet</b> (${esc(sh.err)}): your changes go to the group when you have signal.` : `✓ Shared: everyone with the link sees and edits the same trip${sh.at ? `, last synced ${esc(new Date(sh.at).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }))}` : ""}${sh.by ? ` (last change by ${esc(sh.by)})` : ""}.`}</p>` : "";
     return `<details class="tp-pack tp-grp" ${t.grpOpen ? "open" : ""}><summary>👥 Your group <small>${sh ? "shared" : l.length ? `${l.length} ${l.length > 1 ? "people" : "person"}` : ""}</small></summary>
       <p class="sk-note">Their names are used for who brings what, who cooks, who booked and who paid.</p>
       <ul class="tp-names">${l.map((x) => `<li>${esc(x.n)}<button type="button" data-grm="${esc(x.k)}" aria-label="Take ${esc(x.n)} off the group">✕</button></li>`).join("")}</ul>
@@ -1110,9 +1110,9 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   const offOut = (t, b) => !!b && offPts(t).some(([la, lo]) => la < b[0] || lo < b[1] || la > b[2] || lo > b[3]);
   function offHtml(t) {
     const st = offSt(t), W = K.w;
-    if (st && st.state !== "saving" && offOut(t, st.box)) return `<b style="color:#c92a2a">Some of your trip is outside the saved area</b> (${esc(W.offOut)}). Tap Change the saved area to take it in.`;
+    if (st && st.state !== "saving" && offOut(t, st.box)) return `<b style="color:var(--err, #c0392b)">Some of your trip is outside the saved area</b> (${esc(W.offOut)}). Tap Change the saved area to take it in.`;
     if (st && st.state === "saving") return `<b>Saving offline… ${Math.round(st.pct || 0)}%</b> Keep the app open until it's done.`;
-    if (st && st.state === "missing") return `<b style="color:#c92a2a">Not finished: ${st.missing} file${st.missing === 1 ? "" : "s"} still missing.</b> They download again by themselves when you have signal; don't count on this trip offline until it says Saved.`;
+    if (st && st.state === "missing") return `<b style="color:var(--err, #c0392b)">Not finished: ${st.missing} file${st.missing === 1 ? "" : "s"} still missing.</b> They download again by themselves when you have signal; don't count on this trip offline until it says Saved.`;
     if (st && st.state === "saved") return `<b>Saved offline ${day(st.at || t.offAt)}</b>: ${esc(W.offSaved)} in the square you picked work with no signal${t.offFresh ? `; ${esc(W.offFresh)} updated ${esc(when(t.offFresh))}` : ""}; the forecast above is kept as it was when last checked. The trip stays on this phone.`;
     if (t.offAt && window.tfOffline && window.tfOffline.status) return `Not saved offline any more (it was deleted from Offline maps). Save it again for no signal.`;
     return `Saves ${esc(W.offWhat)}, and keeps this forecast, for no signal. The trip stays on this phone.`;
