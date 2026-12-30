@@ -8,6 +8,9 @@
   const KEY = "tf-friend";
   const now = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
   const save = (v) => { try { if (v) localStorage.setItem(KEY, "1"); else localStorage.removeItem(KEY); } catch {} };
+  // The note account.js leaves when it reloaded before the friend check was answered: for this page only.
+  let late = false;
+  try { late = sessionStorage.getItem("tf:friendLate") === "1"; sessionStorage.removeItem("tf:friendLate"); } catch {}
   // While Sign out runs (account.js api.signingOut) the reload waits for it: Sign out reloads the page itself once it's
   // done, so there's no second reload on top of it (two at once were followed by the iPhone app's page restarting 3-7 s
   // later, twice: usage log 2026-11-22); Delete account doesn't, so the page reloads here once it has finished.
@@ -15,15 +18,15 @@
     if (v === now()) return;
     save(v);
     const go = () => { if (window.tfAccount && window.tfAccount.signingOut) setTimeout(go, 300); else (window.tfReload || (() => location.reload()))(); };
-    // Signed in: the account's settings come first, so one reload shows both (account.js, api.synced). On a weak signal a
-    // new friend's map waits for the settings' own reload or the next opening: no restart long after the sign-in, or a
-    // second one. (No longer a friend: always now.)
+    // Signed in: the account's settings come first, so one reload shows both (account.js, api.synced). No longer a friend:
+    // not kept waiting by a weak signal.
     const A = window.tfAccount;
-    if (!A || !A.user || !A.synced) { go(); return; }
-    let late = false;
-    try { late = v && sessionStorage.getItem("tf:friendLate") === "1"; sessionStorage.removeItem("tf:friendLate"); } catch {}
-    if (late) return;
-    Promise.race([A.synced, new Promise((ok) => setTimeout(ok, A.together, "late"))]).then((r) => { if (r !== "late" || !v) go(); });
+    if (!A || !A.user || !A.synced) go();
+    else if (!v) Promise.race([A.synced, new Promise((ok) => setTimeout(ok, A.together))]).then(go);
+    // This page already is the reload after a sign-in, made before the friend check was answered: the friend's map comes
+    // when the app is next opened or comes back to the screen, not with a second restart now.
+    else if (late) document.addEventListener("visibilitychange", function back() { if (document.visibilityState === "visible") { document.removeEventListener("visibilitychange", back); go(); } });
+    else A.synced.then(go);
   };
   // alex (tf_is_admin) gets More → Friends on this device: "tf-admin" = "1", asked after each sign-in.
   const ADMIN = "tf-admin";
@@ -38,11 +41,13 @@
     if (!a) return;
     if (!user) { saveAdmin(false); placeButton(); flip(false); return; }
     if (!a.client) return;
-    // Both asked at once: the reload after a sign-in waits for them.
+    // Both asked at once: the reload after a sign-in waits for the friend answer (true: it came).
+    let answered = false;
     await Promise.all([
       a.client.rpc("tf_is_admin").then(({ data, error }) => { if (!error) { saveAdmin(data === true); placeButton(); } }).catch(() => {}),
-      a.client.rpc("tf_is_friend").then(({ data, error }) => { if (!error) flip(data === true); }).catch(() => {}),   // an error: no signal, or friends.sql not run yet: keep what this device knew
+      a.client.rpc("tf_is_friend").then(({ data, error }) => { if (!error) { answered = true; flip(data === true); } }).catch(() => {}),   // an error: no signal, or friends.sql not run yet: keep what this device knew
     ]);
+    return answered;
   }
 
   // ---------- More → Friends (alex only): add or remove who sees unofficial trails, right in the app ----------

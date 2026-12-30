@@ -13,11 +13,13 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
   // syncs with nobody signed in). Then a weak signal, where the friend check takes longer than the app waits for it. Last,
   // a sign-in kept from before, with the friends file slower than the sign-in library (code review).
   const CASES = [["the friend check answers last", { friend: 700, settings: 100 }], ["the settings answer last", { friend: 50, settings: 900, saved: true }],
-    ["a weak signal", { friend: 5000, settings: 100, late: true }], ["signed in from before", { friend: 700, settings: 400, before: true }]];
+    ["a weak signal", { friend: 5000, settings: 100, late: true }], ["the friend check fails first", { friend: 100, settings: 400, friendFails: true, late: true }], ["the settings fail first", { friend: 100, settings: 300, settingsFail: true }],
+    ["signed in from before", { friend: 700, settings: 400, before: true }]];
   await Promise.all((desk ? CASES.slice(0, 2) : CASES).map(async ([name, slow]) => {
     const p = await phone(opts), { page } = p;
     let row = { data: { nearKm: "25", _at: { nearKm: Date.now() - 864e5 } }, updated_at: new Date(Date.now() - 864e5).toISOString() };
     const loads = [];
+    let asks = 0, reads = 0;
     page.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) loads.push(Date.now()); });
     await page.route("https://challenges.cloudflare.com/**", (r) => r.abort());
     await page.route(/supabase\.co\//, async (r) => {
@@ -26,10 +28,11 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
       if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: { ...cors, "access-control-allow-headers": q.headers()["access-control-request-headers"] || "*" } }).catch(() => {});
       if (/\/auth\/v1\/(verify|token)/.test(path)) return say(session());
       if (/\/auth\/v1\/user/.test(path)) return say(USER);
-      if (/\/rpc\/tf_is_(friend|admin)$/.test(path)) { await wait(slow.friend); return say(/friend/.test(path)); }
+      if (/\/rpc\/tf_is_(friend|admin)$/.test(path)) { await wait(slow.friend); if (slow.friendFails && /friend/.test(path) && !asks++) return say({ message: "stand-in" }, 500); return say(/friend/.test(path)); }
       if (/\/rest\/v1\/settings$/.test(path)) {
         if (q.method() !== "GET") { const b = JSON.parse(q.postData() || "{}"); row = { data: b.data, updated_at: b.updated_at }; return say(null, 201); }
         await wait(slow.settings);
+        if (slow.settingsFail && !reads++) return say({ message: "stand-in" }, 500);
         return say([row]);
       }
       return say([]);
@@ -55,6 +58,8 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
       await page.fill("#acctCode", "12345678");
       loads.length = 0;
       await page.click("#acctCodeGo");
+      // The settings' first answer failed: nothing restarts till a later sync works (the app comes back to the screen).
+      if (slow.settingsFail) { await wait(2000); if (loads.length) throw new Error("the app loaded again before the account's settings came"); await page.evaluate(() => window.tfAccount.sync()); }
       for (let i = 0; i < 60 && !loads.length; i++) await wait(250);
       return once();
     }, 300);
@@ -66,7 +71,11 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
       if (loads.length > 1) throw new Error(`the app loaded again ${loads.length} times after the code (the second ${((loads[1] - loads[0]) / 1000).toFixed(1)} s after the first)`);
       const kept = await page.evaluate(() => ({ near: localStorage.getItem("tf:nearKm"), friend: localStorage.getItem("tf-friend"), pub: document.documentElement.classList.contains("tf-pub") }));
       if (kept.near !== "25") throw new Error(`the account's settings aren't on this device (${kept.near})`);
-      if (kept.friend !== "1" || (kept.pub && !slow.late)) throw new Error("signed in as a friend, the app still shows the public map");   // late: at the next opening
+      if (kept.friend !== "1" || (kept.pub && !slow.late)) throw new Error("signed in as a friend, the app still shows the public map");
+      if (!slow.late) return;
+      // Back in the app after a while: now the friend's map.
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await page.waitForFunction(() => !document.documentElement.classList.contains("tf-pub"), null, { timeout: 30_000 }).catch(() => { throw new Error("back in the app, a friend still sees the public map"); });
     }
     // iPhones say nothing when a page that hasn't finished loading loads again, so the next one took it for a crash: a false
     // crash on the usage page, and the website's 3D map opened flat. The app's own reload takes the "on screen" marks off.

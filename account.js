@@ -869,18 +869,18 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   let snap = localSettings(), pushTimer = null, lastSync = 0, firstSync = true;
   // Signing in loads the app again once (alex 2026-12-29: "resarted 2 time before fully loaded"). Two things ask for it, the
   // account's settings here and the friend check (friends.js), and the first one's reload cut the other off, which then
-  // reloaded the next page. So each waits for the other's answer, at most api.together (a weak signal): friends.js for
-  // api.synced (the first sync while signed in, done or failed), this one for tfFriends.asked. A friend check slower than
-  // that is left a note, so its late answer doesn't load the next page again.
+  // reloaded the next page. So each waits for the other's answer: friends.js for api.synced (the first sync that worked), this one
+  // for tfFriends.asked, at most api.together (a weak signal). With no friend answer by then, the next page gets a note, so
+  // the answer that comes there doesn't restart it again.
   let syncedOnce = null;
   api.synced = new Promise((ok) => { syncedOnce = ok; });
   api.together = 4000;
   const reloadOnce = () => {
     const asked = window.tfFriends && window.tfFriends.asked ? window.tfFriends.asked() : null;
     const late = new Promise((ok) => setTimeout(ok, api.together, "late"));
-    Promise.race([asked, late]).then((r) => {
+    Promise.race([asked, late]).then((r) => {   // true: the friend check was answered
       if (api.signingOut) return;   // Sign out loads the app again itself
-      try { if (r === "late") sessionStorage.setItem("tf:friendLate", "1"); } catch {}
+      try { if (r !== true) sessionStorage.setItem("tf:friendLate", "1"); } catch {}
       (window.tfReload || (() => location.reload()))();
     });
   };
@@ -980,9 +980,9 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   const syncSay = (o) => { Object.assign(api.syncState, o); window.dispatchEvent(new CustomEvent("tf:sync-state", { detail: api.syncState })); };
   let again = false;   // a change made while a sync was running goes up in one more sync right after
   api.sync = () => { if (syncing) { again = true; return syncing; } return runSync(); };
-  const runSync = () => { const who = api.user; return (syncing = Promise.race([doSync(), new Promise((_, no) => setTimeout(() => no(new Error("your account didn't answer")), 20000))])
+  const runSync = () => (syncing = Promise.race([doSync(), new Promise((_, no) => setTimeout(() => no(new Error("your account didn't answer")), 20000))])
     .catch((e) => { console.warn("Couldn't sync settings:", e); syncSay({ error: (e && e.message) || String(e) }); return false; })
-    .finally(() => { syncing = null; if (who) syncedOnce(); if (again) { again = false; setTimeout(api.sync, 500); } })); };
+    .finally(() => { syncing = null; if (again) { again = false; setTimeout(api.sync, 500); } }));
   async function doSync() {
     if (!api.user || !api.client || api.signingOut) return false;
     lastSync = Date.now();
@@ -1017,6 +1017,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (old && document.documentElement.dataset.accountReload === "settings") reloadOnce();
     // Signed in on a page over the map (page-over.js): the map page has yet to read this account's settings.
     else if (old && window.tfFramed && !(parent.tfAccount && parent.tfAccount.user)) parent.tfOver.stale();
+    syncedOnce();
     if (saveErr) { syncSay({ error: saveErr }); return false; }
     syncSay({ at: Date.now(), error: "", routes: jparse(out.planSaved, []).length });
     return true;
