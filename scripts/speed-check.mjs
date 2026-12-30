@@ -557,17 +557,21 @@ for (let round = 0; round < ROUNDS; round++) {
   for (const i of order) for (const what of STEPS) await measure(i, what, round);
 }
 // A step that main itself couldn't do says the test computer was slow, not the change (PR 1565, 2026-12-30: turning ran out
-// of its 60 s in both). Both copies do it once more, on the same machine. A step only this change can't do isn't tried again.
-const FIRST = { opening: "open", french: "frExtra", turning: "worst", memory: "heap", switches: "mtb", photos: "photos", native: "nkb" };
+// of its 60 s in both). Both copies do it once more, one right after the other, and only those numbers count. A step only
+// this change can't do isn't tried again: it fails below.
+const KEYS = { opening: ["open"], french: ["frExtra", "frLimit", "enOpen", "frOpen"], turning: ["worst", "p95", "reads", "work"], memory: ["heap", "gpu", "textures", "layers"],
+  switches: ["mtb", "toggle", "ski", "roads", "areas"], photos: ["photos"], native: ["nkb", "nscript"] };
+const noMain = [];   // still not measured on main: nothing to compare with, and the summary says so
 if (BASE) for (const what of STEPS) {
-  const sports = what === "laptop" ? LAPTOP_SPORTS.filter(([sp]) => !got[0][`${sp}:stalls`]) : null;
-  if (sports ? !sports.length : got[0][FIRST[what]].length) continue;
-  console.log(`  main couldn't be measured (${what}${sports ? ": " + sports.map(([, n]) => n).join(", ") : ""}): both once more`);
+  const lost = (k) => mid(got[0][k] || []) == null;
+  const sports = what === "laptop" ? LAPTOP_SPORTS.filter(([sp]) => lost(`${sp}:stalls`)) : null;
+  if (sports ? !sports.length : !lost(KEYS[what][0])) continue;
+  const name = what + (sports ? ` (${sports.map(([, n]) => n).join(", ")})` : "");
+  console.log(`  main couldn't be measured, ${name}: both once more`);
   for (let k = errors.length - 1; k >= 0; k--) if (sports ? sports.some(([, n]) => errors[k].includes(`, laptop ${n}:`)) : errors[k].includes(`, ${what}: `)) errors.splice(k, 1);
-  for (const i of copies.keys()) {
-    const todo = sports ? sports.filter(([sp]) => !got[i][`${sp}:stalls`]) : null;
-    if (sports ? todo.length : !got[i][FIRST[what]].length) await measure(i, what, ROUNDS, todo || undefined);
-  }
+  for (const g of got) for (const k of sports ? sports.flatMap(([sp]) => ["p95", "worst", "stops", "stalls", "compiles"].map((x) => `${sp}:${x}`)) : KEYS[what]) g[k] = [];
+  for (const i of copies.keys()) await measure(i, what, ROUNDS, sports || undefined);
+  if (sports ? sports.some(([sp]) => lost(`${sp}:stalls`)) : lost(KEYS[what][0])) noMain.push(name);
 }
 await browser.close();
 servers.forEach((s) => s.close());
@@ -626,7 +630,7 @@ if (missing.length) problems.push(`this change couldn't be measured (${missing.j
 
 const row = (name, k, unit) => partText && M.every((m) => m[k] == null) ? null : `| ${name} | ${M.map((m) => (m[k] == null ? "?" : `${m[k]}${unit}`)).join(" | ")} |`;
 const md = [`## Speed and memory (Chromium, main against this change${partText})`, "",
-  problems.length ? `**${problems.length} problem${problems.length > 1 ? "s" : ""}:** ${problems.join("; ")}.` : BASE ? "**Not slower or heavier than main.**" : "Measured this copy only (no BASE).", "",
+  problems.length ? `**${problems.length} problem${problems.length > 1 ? "s" : ""}:** ${problems.join("; ")}.` : noMain.length ? `**Not compared, main couldn't be measured twice: ${noMain.join("; ")}.** The rest is not slower or heavier than main.` : BASE ? "**Not slower or heavier than main.**" : "Measured this copy only (no BASE).", "",
   `| Middle of ${ROUNDS} rounds | ${copies.map(([l]) => l).join(" | ")} |`, `|---|${copies.map(() => "---").join("|")}|`,
   row("Opening to the Sport button (iPhone size)", "open", " ms"), row("Opening in English, processor 4x slower", "enOpen", " ms"), row("Opening in French, processor 4x slower", "frOpen", " ms"),
   row("French opening's extra script work over English (processor 4x slower)", "frExtra", " ms"), row("Worst frame turning and moving Skiing 3D (computer)", "worst", " ms"),
@@ -641,6 +645,7 @@ const md = [`## Speed and memory (Chromium, main against this change${partText})
   partText ? "The other rows are in the other parts." : "",
   "Times are from a test computer drawing 3D in software (much slower than a phone): only main against this change counts.",
   errors.length ? `\nSteps that failed: ${errors.slice(0, 6).join("; ")}` : ""].filter((l) => l != null).join("\n");
+if (noMain.length) console.log(`::warning::Speed check: main couldn't be measured twice (${noMain.join("; ")}), so that was not compared.`);
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md + "\n");
 console.log("\n" + md);
 process.exit(problems.length ? 1 : 0);
