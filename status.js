@@ -253,12 +253,14 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     // (alex 2026-12-12: never the same information twice on one screen).
     const noneRead = goNoLoam;   // renderGo said the loam couldn't be read
     const withEl = areas.filter((a) => a.el), snowed = withEl.flatMap((a) => a.trails.filter((t) => t.snow));
-    // Whose snow depth it is and when it was read (rule 9): said once above the areas when it is the same for all of them,
-    // not on every card (rule 3), else on each.
-    const oneSrc = snowed.length > 0 && snowed.every((t) => (t.snowSrc === "om") === (snowed[0].snowSrc === "om")), by = $("tdSnowBy");
-    by.hidden = !oneSrc;
-    if (oneSrc) by.textContent = `Snow: ${snowBy(snowed)}`;
-    withEl.forEach((a) => fillLoam(a, noneRead, oneSrc));
+    // Whose snow depth it is and when it was read (rule 9): said once above the areas, not on every card (rule 3). With
+    // both sources, an area read from the model says "(Open-Meteo)" and the line above explains it.
+    const ec = snowed.filter((t) => t.snowSrc === "ec"), st = snowed.filter((t) => t.snowSrc === "st"),   // st: measured by an Environment Canada station nearby
+      om = snowed.filter((t) => t.snowSrc !== "ec" && t.snowSrc !== "st"), both = om.length > 0 && om.length < snowed.length, by = $("tdSnowBy");
+    const said = (name, ts) => { const at = Math.min(...ts.map((t) => t.snowAt || Infinity)); return `${name}, an estimate${at < Infinity ? `, read ${readAt(at)}` : ""}`; };   // each source its own (oldest) time
+    by.hidden = !snowed.length;
+    by.textContent = snowed.length ? `Snow: ${[ec.length && said("Environment Canada snow analysis", ec), st.length && said("Environment Canada snow station nearby", st), om.length && said(`Open-Meteo snow depth${both ? " where noted" : ""}`, om)].filter(Boolean).join(" · ")}` : "";
+    withEl.forEach((a) => fillLoam(a, noneRead, both));
     return trails.some((t) => t.asOf);
     };
     if (await read()) await read();
@@ -322,15 +324,8 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     });
   }
 
-  // "Environment Canada snow analysis, an estimate, read 10:57 a.m.": the oldest reading among those trails.
-  function snowBy(ts) {
-    const at = Math.min(...ts.map((t) => t.snowAt || Infinity));
-    const is = (s) => ts.some((t) => t.snowSrc === s);   // "st": measured by an Environment Canada station nearby
-    return `${is("om") ? "Open-Meteo snow depth" : !is("st") ? "Environment Canada snow analysis" : is("ec") ? "Environment Canada snow analysis and stations" : "Environment Canada snow station nearby"}, an estimate${at < Infinity ? `, read ${readAt(at)}` : ""}`;
-  }
-
   // An area's loam, snow and frozen ground, once the readings are in.
-  function fillLoam(a, noneRead, srcSaid) {
+  function fillLoam(a, noneRead, both) {
     const snowed = a.trails.filter((t) => t.snow), frozen = a.trails.filter((t) => t.frozen);
     // The headline reads only trails not under snow or frozen: an area all under snow said "Prime · Loam 56" above
     // "126 of 132 trails likely under snow" (Fable MTB review, 2026-12-04).
@@ -359,7 +354,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const frAt = fileAt(frozen), saidSnow = blocked === "Likely under snow", saidFrozen = blocked === "Ground likely frozen";
     if (snowed.length) {
       const deep = `p to about ${Math.max(...snowed.map((t) => t.snow))} cm`;
-      sn.innerHTML = `${window.tfLineName ? window.tfLineName("snow", 14) : ""} <span>${saidSnow ? (n === 1 ? `U${deep}` : `${who(snowed.length)}, u${deep}`) : `${who(snowed.length)} likely under snow, u${deep}`}${srcSaid ? "" : ` (${esc(snowBy(snowed))})`}</span>`;
+      sn.innerHTML = `${window.tfLineName ? window.tfLineName("snow", 14) : ""} <span>${saidSnow ? (n === 1 ? `U${deep}` : `${who(snowed.length)}, u${deep}`) : `${who(snowed.length)} likely under snow, u${deep}`}${both && snowed.some((t) => t.snowSrc !== "ec" && t.snowSrc !== "st") ? " (Open-Meteo)" : ""}</span>`;
     }
     // Froze overnight, above 0°C now: roots, rocks and wet spots may be icy (alex 2026-11-20, Whistler: "no snow on the
     // ground but it might be icy").
