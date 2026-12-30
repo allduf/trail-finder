@@ -84,6 +84,13 @@ for (const b of PRIVATE_BUCKETS) {
   if ((r.ok && body.trim() === "[]") || r.status === 400 || r.status === 403 || r.status === 404) ok(`bucket ${b}`, "nothing listed");
   else fail(`bucket ${b}`, `listed ${r.status} ${body.slice(0, 80)}`);
 }
+// An email must be proven before it counts (security check 2026-12-30): with this off, anyone could sign up with a
+// friend's email and see what only alex's friends see.
+{
+  const r = await fetch(`${URL_}/auth/v1/settings`, { headers: H, signal: AbortSignal.timeout(15000) }), s = await r.json().catch(() => ({}));
+  if (s.mailer_autoconfirm === false) ok("sign-up", "an email has to be confirmed"); else fail("sign-up", `emails aren't confirmed (${r.status})`);
+  if (s.external && !s.external.anonymous_users) ok("sign-up", "no accounts without an email"); else fail("sign-up", "accounts without an email are on");
+}
 // A shared trip opens only with its own key.
 {
   const { status, body } = await rpc("trip_get", { p_id: "00000000-0000-4000-8000-000000000000", p_key: "00000000-0000-4000-8000-000000000000" });
