@@ -170,7 +170,7 @@ async function main(dry) {
   const runsOf = (sha) => {
     const newest = new Map();
     for (const r of api(`/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`).workflow_runs)
-      if (!newest.has(r.name) || newest.get(r.name).created_at < r.created_at) newest.set(r.name, r);
+      if (r.name !== "Merge line" && (!newest.has(r.name) || newest.get(r.name).created_at < r.created_at)) newest.set(r.name, r);   // its own runs are no check
     return [...newest.values()].map((r) => ({ id: r.id, name: r.name, status: r.status, conclusion: r.conclusion, attempt: r.run_attempt }));
   };
 

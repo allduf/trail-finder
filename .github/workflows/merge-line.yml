@@ -7,7 +7,7 @@ name: Merge line
 on:
   push:
     branches: [main]             # one just merged: next
-  pull_request_target:           # main's own copy of this file and the script, never the pull request's
+  pull_request:                  # not pull_request_target: GitHub blocks it in public repositories, no run ever started (seen 2026-12-30)
     types: [auto_merge_enabled, auto_merge_disabled, labeled, unlabeled, synchronize, edited]
   workflow_run:
     workflows: ["Phone test", "Screens", "Low power 3D", "Signal test", "Android app", "iPhone app"]
@@ -25,6 +25,8 @@ permissions:
 
 jobs:
   line:
+    # From a fork or Dependabot, GitHub gives a read-only token: nothing to do there.
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
