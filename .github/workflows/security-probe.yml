@@ -6,7 +6,7 @@ on:
   schedule:
     - cron: "23 14 * * 1"   # Mondays 14:23 UTC, early morning in BC
   pull_request:
-    paths: ["supabase/**", "account.js", "scripts/security-probe.mjs", ".github/workflows/security-probe.yml"]
+    paths: ["supabase/**", "account.js", "scripts/security-probe.mjs", "scripts/db-attack-test.mjs", ".github/workflows/security-probe.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,3 +23,15 @@ jobs:
           node-version: 20
       - name: Ask the database as a stranger
         run: node scripts/security-probe.mjs
+
+  # A private copy of the database, built from supabase/*.sql on this machine and attacked with made-up riders.
+  attack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Attack a private copy of the database
+        run: node scripts/db-attack-test.mjs

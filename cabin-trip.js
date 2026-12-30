@@ -40,6 +40,7 @@
   document.head.append(css);
 
   let E = null, $, esc, toast, fmtM, fmtH, deg, when, dayWord, addDays, localDate;   // the engine (trip-core.js) and its helpers
+  const siteOf = (v) => (window.tfPlaceSite && window.tfPlaceSite.url ? window.tfPlaceSite.url(v) : "");   // a web address or nothing: anyone can edit the map's tags
   const cur = () => E.cur();
   const hutName = (t) => (t.hut ? t.name || t.hut.name || S.KIND[t.hut.kind] || "Cabin" : t.name || "My trip");
   const hutOf = (h) => ({ id: h.id, name: h.name || "", kind: h.kind || "", lat: h.lat, lon: h.lon, tags: h.tags || {} });
@@ -87,12 +88,12 @@
       snapOf, daysHtml, packItems, planText,
       keyOf: (t) => JSON.stringify(t.way || null),
       bookTop(t) {
-        const g = (t.hut && t.hut.tags) || {}, site = g["reservation:website"] || (/^(required|only|yes)$/.test(g.reservation || "") ? g.website : "");
+        const g = (t.hut && t.hut.tags) || {}, site = siteOf(g["reservation:website"]) || (/^(required|only|yes)$/.test(g.reservation || "") ? siteOf(g.website) : "");
         return { tag: /^(required|only)$/.test(g.reservation || "") ? "needs booking" : "",
           html: `${g.reservation ? `<p class="sk-note">${g.reservation === "no" ? "This cabin takes no bookings: first come, first served." : /^(required|only)$/.test(g.reservation) ? "This cabin must be booked ahead." : "This cabin can be booked."}${g.charge ? ` Fee: ${esc(g.charge)}.` : ""}</p>` : ""}
       ${site ? `<div class="tp-btns"><a href="${esc(site)}" target="_blank" rel="noopener">🔗 Book on their site</a></div>` : ""}` };
       },
-      bookSite: (t) => { const g = (t.hut && t.hut.tags) || {}; return g["reservation:website"] || g.website || ""; },
+      bookSite: (t) => { const g = (t.hut && t.hut.tags) || {}; return siteOf(g["reservation:website"]) || siteOf(g.website); },
       bookWhat: (t) => `Book the cabin for ${t.people} people.`,
       costHint: (t) => { const g = (t.hut && t.hut.tags) || {}; return `Add the cabin fee, gas, food and anything else the group shares.${g.charge ? ` The cabin's fee: ${esc(g.charge)}.` : ""}`; },
       baseHtml: (t) => (t.hut ? factsHtml(t) : `<div class="sk-sec tp-nohut" id="tpCabin"><h4>The cabin</h4><p class="sk-note">No cabin yet: everything else works without one. Tap a cabin (the brown pins) on the map and then <b>🏕 Use this cabin for ${esc(hutName(t))}</b>, or pick one near the middle of the map:</p><ul class="tp-list" id="tpNear"><li><p class="tp-wait">Finding cabins…</p></li></ul></div>`),
@@ -459,9 +460,9 @@
     if (/^(required|only)$/.test(g.reservation)) out.push(`<span class="warn">📅 Booking needed</span>`);
     else if (g.reservation === "yes" || g.reservation === "recommended") out.push(`<span>📅 Booking possible</span>`);
     else if (g.reservation === "no") out.push(`<span>First come, first served</span>`);
-    const book = g["reservation:website"] || g["reservation:url"];
+    const book = siteOf(g["reservation:website"]) || siteOf(g["reservation:url"]), page = siteOf(g.website);
     if (book) out.push(`<a href="${esc(book)}" target="_blank" rel="noopener">📅 Book it</a>`);
-    if (g.website && g.website !== book) out.push(`<a href="${esc(g.website)}" target="_blank" rel="noopener">ℹ Hut page</a>`);
+    if (page && page !== book) out.push(`<a href="${esc(page)}" target="_blank" rel="noopener">ℹ Hut page</a>`);
     if (g.heating) out.push(`<span>🔥 ${esc(g.heating === "none" ? "No heat" : g.heating)}</span>`);
     if (g.drinking_water) out.push(`<span>💧 ${g.drinking_water === "no" ? "No water: melt snow" : esc(g.drinking_water === "yes" ? "Water" : g.drinking_water)}</span>`);
     if (g.toilets) out.push(`<span>${g.toilets === "no" ? "No outhouse" : "🚻 Outhouse"}</span>`);
@@ -472,7 +473,7 @@
   // The hut's closure notice (data/huts.json "winter:closure", with "winter:closure:website" for the notices) at the
   // top of the way in, and its winter access (how the club and guides say to get in) under it.
   function closedHtml(t) {
-    const g = t.hut.tags || {}, c = g["winter:closure"], u = g["winter:closure:website"];
+    const g = t.hut.tags || {}, c = g["winter:closure"], u = siteOf(g["winter:closure:website"]);
     return c ? `<p class="tp-closed">⚠️ <b>Closures:</b> ${esc(c)}${u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">Check the notices</a>` : ""}</p>` : "";
   }
   function winterHtml(t) {
