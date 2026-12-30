@@ -30,8 +30,8 @@ if (TEST) {
 const { GITHUB_TOKEN: TOKEN, GITHUB_REPOSITORY: REPO, PR, SHA = "", OUT = "visual-shots", RUN_URL = "" } = process.env;
 const STRICT = process.env.STRICT === "true";
 const OK_LABEL = "screens-ok";
-const labels = (process.env.LABELS || "").split(",").map((s) => s.trim());
-const approved = labels.includes(OK_LABEL);
+let labels = (process.env.LABELS || "").split(",").map((s) => s.trim());
+let approved = labels.includes(OK_LABEL);
 const BRANCH = "visual-diffs", MARK = "<!-- visual-check -->", SHOW = 12;   // pictures shown open; the rest folded
 
 const api = async (path, opt = {}) => {
@@ -129,6 +129,12 @@ if (TEST) {
   if (files !== "pr-7/abcdef1/mtb-phone-map.jpg") { console.error(`✗ pictures on an empty branch: got "${files}"`); process.exit(1); }
   console.log("✓ pictures saved on a branch with an empty tree");
   process.exit(0);
+}
+// The pull request's labels now, not the ones in this run's event: a re-run of an older run (auto re-run after a hiccup)
+// must see a screens-ok added since (code review 2026-12-30).
+if (PR && TOKEN && !TEST) {
+  try { labels = (await api(`repos/${REPO}/issues/${PR}/labels?per_page=100`)).map((l) => l.name); approved = labels.includes(OK_LABEL); }
+  catch (e) { console.log(`labels from the event (the API said: ${String(e.message).slice(0, 120)})`); }
 }
 if (PR && TOKEN) {
   const old = await oldComment();
