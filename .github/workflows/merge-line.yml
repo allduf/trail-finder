@@ -13,7 +13,7 @@ on:
     workflows: ["Phone test", "Low power 3D", "Signal test", "Android app", "iPhone app"]
     types: [completed]
   schedule:
-    - cron: "*/10 * * * *"       # checks started by a workflow don't start this one when they end
+    - cron: "*/10 * * * *"       # a safety net only: GitHub ran it once in its first 8 hours (seen 2026-12-29)
   workflow_dispatch:
 
 permissions:
@@ -21,16 +21,17 @@ permissions:
   pull-requests: write
   issues: write          # one comment when a pull request can't enter and its thread can't see why
   statuses: write        # the "merge line" check
-  actions: write         # start the checks GitHub holds on that commit
-
-concurrency:
-  group: merge-line      # one at a time; every run looks at the whole line, so a skipped one loses nothing
-  cancel-in-progress: false
+  actions: write         # start the checks GitHub holds on that commit, and this again (the timer below)
 
 jobs:
   line:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: merge-line      # one at a time; every run looks at the whole line, so a skipped one loses nothing
+      cancel-in-progress: false
+    outputs:
+      again: ${{ steps.move.outputs.again }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +41,29 @@ jobs:
       - name: The line's own checks
         run: node scripts/ci/merge-line.mjs --test
       - name: Move the line
+        id: move
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/merge-line.mjs --run
+
+  # While it is somebody's turn, look again in 8 minutes: checks started by a workflow may not start this one when they
+  # end, and the schedule above is far too rare. A newer look stops the older timer, so there is only ever one.
+  timer:
+    needs: line
+    if: ${{ !cancelled() && (needs.line.outputs.again == 'true' || needs.line.result == 'failure') }}   # a GitHub hiccup too
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: merge-line-timer
+      cancel-in-progress: true
+    steps:
+      - name: Look again in 8 minutes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 480
+          for i in 1 2 3 4 5; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/merge-line.yml/dispatches" -f ref=main && exit 0
+            sleep 30
+          done
+          exit 1

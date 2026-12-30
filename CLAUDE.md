@@ -286,6 +286,8 @@ A command that deletes files or throws changes away can stop and wait until alex
     fixed since, merge main in.
   - Label `hold` keeps one out (waiting for alex, or for a written permission). Only what it waits for takes it off.
   - A change under `videos/` gets in only with the label `video-ok`, put on after alex watched the video and said yes.
+  - No commit message says "skip ci" in brackets: the squash merge copies it, and then neither the website publish nor the
+    app builds start (PR 1543).
   - Label `urgent` goes first: only for something broken live. Never set a "merge line" status by hand.
 - Before a pull request merges on its own, its thread runs an independent code review (`/code-review`) and fixes
   what it finds.
