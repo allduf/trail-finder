@@ -26,9 +26,14 @@ const TURN = "Its turn";
 const NATIVE = /^(ios-app\/|android-app\/|native-map\.js$)/;
 const NATIVE_CHECKS = ["Low power 3D", "Signal test"];   // not required on main, but needed for the apps (CLAUDE.md)
 const APP_CHECKS = [...NATIVE_CHECKS, "Android app", "iPhone app"];   // waited for whenever they run on the commit
+const MAC_CHECKS = ["Tough conditions (phone apps)"];                 // needs a Mac too
 const START_MIN = 45;    // on its turn this long and a needed check has not even started: it steps aside
 const GREEN_MIN = 30;    // green this long and GitHub still has not merged it: it steps aside
 const RETRY_MIN = 60;    // a "By hand" one gets another try after this long
+// GitHub gave an iPhone test no Mac: it cancels the job after 15 minutes, before anything ran (often since 2026-12-21,
+// PRs 1565 and 1566). "Auto re-run" asks once more, then the line keeps asking, so no thread has to.
+const MAC_WAIT = 30;     // minutes between two asks
+const MAC_TRIES = 12;    // tries of one run in all, then it is by hand
 const SKIP_CI = /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: *true/im;
 const BAD = ["failure", "timed_out", "startup_failure"];
 
@@ -52,7 +57,11 @@ export function checks(p) {
   const by = Object.fromEntries(p.runs.map((r) => [r.name, r]));
   const held = p.runs.find((r) => r.conclusion === "action_required");
   if (held) return held.attempt > 3 || p.turnMin > START_MIN ? { state: "stuck", name: held.name } : { state: "held" };
-  const bad = p.runs.find((r) => r.status === "completed" && BAD.includes(r.conclusion));
+  const failed = p.runs.filter((r) => r.status === "completed" && BAD.includes(r.conclusion)), bad = failed.find((r) => !r.noMac);
+  if (!bad && failed.length) {
+    const tries = Math.max(...failed.map((r) => r.attempt)), left = failed.filter((r) => r.attempt < MAC_TRIES);
+    return { state: "nomac", name: failed[0].name, tries, over: left.length < failed.length, ask: left.filter((r) => r.doneMin >= MAC_WAIT) };
+  }
   if (bad) return { state: "failed", name: bad.name };
   const need = ["Phone test", ...(p.screens ? ["Screens"] : []), ...(p.files.some((f) => NATIVE.test(f)) ? NATIVE_CHECKS : [])];
   const watch = new Set([...need, ...APP_CHECKS.filter((n) => by[n])]);
@@ -64,9 +73,11 @@ export function checks(p) {
 }
 
 // prs: open pull requests with auto-merge on. Returns { leader, act, states }: act is what the leader needs now
-// (update, unhold, rerun, wait, merge), states what "merge line" says on each.
+// (update, unhold, rerun, wait, merge), states what "merge line" says on each, asks the runs to ask a Mac for again,
+// again: somebody still waits, so look again in a few minutes.
 export function decide(prs) {
-  const states = new Map(), line = [];
+  const states = new Map(), line = [], asks = [];
+  let macs = false;
   for (const p of prs) {
     const out = keptOut(p), c = checks(p);
     if (out) states.set(p.number, { state: "pending", text: out.why, say: out.say });
@@ -74,6 +85,14 @@ export function decide(prs) {
     else if (p.stuck && (/does not start/.test(p.stuck) ? ["missing", "held", "stuck"].includes(c.state) : p.stuckMin < RETRY_MIN)) states.set(p.number, { state: "pending", text: p.stuck });
     else if (c.state === "green" && p.greenMin > GREEN_MIN) states.set(p.number, { state: "pending", text: "By hand: all green, but GitHub has not merged it. Look at its merge box", say: true });
     else if (c.state === "stuck") states.set(p.number, { state: "pending", text: `By hand: "${c.name}" does not start on this commit, push a new one`, say: true });
+    else if (c.state === "nomac") {
+      if (c.over) states.set(p.number, { state: "pending", text: `Steps aside: GitHub had no Mac free for "${c.name}" ${c.tries} times. Start it again by hand`, say: true });
+      else {
+        macs = true;
+        asks.push(...c.ask);
+        states.set(p.number, { state: "pending", text: `Steps aside: GitHub had no Mac free for "${c.name}", asked again every ${MAC_WAIT} minutes` });
+      }
+    }
     else if (c.state === "failed") states.set(p.number, { state: "pending", text: `Steps aside until "${c.name}" is green${p.behind ? " (behind main: if main broke it, merge main in)" : ""}` });
     else line.push({ ...p, c });
   }
@@ -81,12 +100,12 @@ export function decide(prs) {
   line.sort((a, b) => rank(a) - rank(b) || a.since.localeCompare(b.since) || a.number - b.number);
   const [leader, ...rest] = line;
   rest.forEach((p, i) => states.set(p.number, { state: "pending", text: `Waiting in line: ${i + 1} ahead (#${leader.number} is on)` }));
-  if (!leader) return { leader: null, act: null, states };
+  if (!leader) return { leader: null, act: null, states, asks, again: macs };
   const act = leader.behind ? "update" : { held: "unhold", cancelled: "rerun", running: "wait", missing: "wait", green: "merge" }[leader.c.state];
   states.set(leader.number, act === "merge"
     ? { state: "success", text: `${TURN}: checks green on the newest main` }
     : { state: "pending", text: `${TURN}: ${act === "update" ? "taking in main" : "waiting for its checks"}` });
-  return { leader, act, states };
+  return { leader, act, states, asks, again: true };
 }
 
 // ---------- self test ----------
@@ -143,6 +162,18 @@ function selfTest() {
   ok("screens required: waits for it", [pr(1, { screens: true, runs: [run("Phone test", "success"), run("Screens")] })], 1, "wait");
   ok("a screen changed without screens-ok: the next one goes", [pr(1, { screens: true, runs: [run("Phone test", "success"), run("Screens", "failure")] }), pr(2)], 2, "merge", { 1: /Screens/ });
   ok("screens required and green", [pr(1, { screens: true, runs: [run("Phone test", "success"), run("Screens", "success")] })], 1, "merge");
+  const mac = (attempt, doneMin) => ({ ...run("Low power 3D", "failure", attempt), id: attempt, noMac: true, doneMin });
+  const asked = (what, runs, want, again) => {
+    const d = decide([pr(1, { runs: [run("Phone test", "success"), ...runs] })]), got = d.asks.map((r) => r.id).join();
+    const good = got === want && d.again === again && !d.leader;
+    console.log(`${good ? "✓" : "✗"} ${what}${good ? "" : `: asks "${got}", again ${d.again}`}`);
+    if (!good) fails++;
+  };
+  ok("no Mac: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "success"), mac(2, 5)] }), pr(2)], 2, "merge", { 1: /no Mac/ });
+  asked("no Mac half an hour ago: asks again", [mac(2, 31)], "2", true);
+  asked("no Mac just now: not yet", [mac(2, 5)], "", true);
+  asked("no Mac too many times: stops asking", [mac(12, 31)], "", false);
+  asked("no Mac beside a real failure: never", [mac(2, 31), run("Signal test", "failure")], "", false);
   ok("native.js waits for the app checks that run on it", [pr(1, { files: ["native.js"], runs: [run("Phone test", "success"), run("Low power 3D")] })], 1, "wait");
   const app = ["ios-app/App.swift"];
   ok("apps wait for Low power 3D and Signal test", [pr(1, { files: app })], 1, "wait");
@@ -171,7 +202,14 @@ async function main(dry) {
     const newest = new Map();
     for (const r of api(`/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`).workflow_runs)
       if (r.name !== "Merge line" && (!newest.has(r.name) || newest.get(r.name).created_at < r.created_at)) newest.set(r.name, r);   // its own runs are no check
-    return [...newest.values()].map((r) => ({ id: r.id, name: r.name, status: r.status, conclusion: r.conclusion, attempt: r.run_attempt }));
+    return [...newest.values()].map((r) => ({ id: r.id, name: r.name, status: r.status, conclusion: r.conclusion, attempt: r.run_attempt,
+      doneMin: minutes({ created_at: r.updated_at }), noMac: r.conclusion === "failure" && APP_CHECKS.concat(MAC_CHECKS).includes(r.name) && noMac(r.id) }));
+  };
+  // Every job that did not pass was cancelled before a machine took it, and GitHub's own note on it says so.
+  const noMac = (id) => {
+    const bad = api(`/actions/runs/${id}/jobs?per_page=100`).jobs.filter((j) => !["success", "skipped"].includes(j.conclusion));
+    return bad.length > 0 && bad.every((j) => j.conclusion === "cancelled" && !j.runner_name
+      && api(`/check-runs/${j.id}/annotations`).some((a) => /not acquired by Runner/i.test(a.message || "")));
   };
 
   // Main taken in by a workflow (this line, "Fix PR conflicts"), so nobody wrote code in it. A merge made by anyone else,
@@ -231,15 +269,20 @@ async function main(dry) {
 
   const d = decide(prs);
   for (const p of prs) { const s = d.states.get(p.number); console.log(`#${p.number} ${s.state === "success" ? "GO" : "--"} ${s.text} | ${p.title}`); }
+  for (const r of d.asks) console.log(`Asks for a Mac again: "${r.name}" (run ${r.id}, try ${r.attempt + 1} of ${MAC_TRIES})`);
   console.log(d.leader ? `Next step: ${d.act} #${d.leader.number}` : "Nobody can go now.");
   if (!act) return;
-  // Somebody's turn is on: the workflow's timer job looks again in a few minutes.
-  if (d.leader && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "again=true\n");
+  // Somebody's turn is on, or a Mac is waited for: the workflow's timer job looks again in a few minutes.
+  if (d.again && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "again=true\n");
 
   // Out of the line (auto-merge off, a draft) with a green left over: taken back, or it could merge later out of turn.
   for (const l of left) if (lineStatus(l.head.sha)?.state === "success") setStatus({ sha: l.head.sha }, "pending", "Not in line: auto-merge is off");
   // Everyone else first, so two are never green at once.
   for (const p of prs) if (p.number !== d.leader?.number) { const s = d.states.get(p.number); setStatus(p, s.state, s.text); if (s.say) say(p, s.text); }
+  for (const r of d.asks) {   // only the jobs that got no machine
+    try { api(`/actions/runs/${r.id}/rerun-failed-jobs`, "POST"); }
+    catch (e) { console.log(`::warning::could not ask again for "${r.name}" (run ${r.id}): ${why(e)}`); }
+  }
   const p = d.leader;
   if (!p) return;
   if (d.act !== "update") setStatus(p, d.states.get(p.number).state, d.states.get(p.number).text);

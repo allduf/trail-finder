@@ -286,6 +286,8 @@ A command that deletes files or throws changes away can stop and wait until alex
     you wait: the line does it on your turn. If you had to, by hand, look the merge over and update the line's commit.
   - A failed check: it steps aside for the next one, and is back in line once it is green. If main broke it and main is
     fixed since, merge main in.
+  - GitHub had no Mac free for an iPhone test (cancelled after 15 minutes, nothing ran): the line asks again every half
+    hour, up to 12 tries in all, so no thread restarts it. A test that ran and failed is never run again by the line.
   - Label `hold` keeps one out (waiting for alex, or for a written permission). Only what it waits for takes it off.
   - A change under `videos/` gets in only with the label `video-ok`, put on after alex watched the video and said yes.
   - No commit message says "skip ci" in brackets: the squash merge copies it, and then neither the website publish nor the

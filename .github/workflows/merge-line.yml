@@ -21,7 +21,8 @@ permissions:
   pull-requests: write
   issues: write          # one comment when a pull request can't enter and its thread can't see why
   statuses: write        # the "merge line" check
-  actions: write         # start the checks GitHub holds on that commit, and this again (the timer below)
+  checks: read           # GitHub's own note on a job it had no Mac for
+  actions: write         # start the checks GitHub holds on that commit, ask for a Mac again, and this again (the timer below)
 
 jobs:
   line:
@@ -48,7 +49,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/merge-line.mjs --run
 
-  # While it is somebody's turn, look again in 8 minutes: checks started by a workflow may not start this one when they
+  # While it is somebody's turn, or a Mac is waited for, look again in 8 minutes: checks started by a workflow may not start this one when they
   # end, and the schedule above is far too rare. A newer look stops the older timer, so there is only ever one.
   timer:
     needs: line
