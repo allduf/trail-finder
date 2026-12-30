@@ -1,0 +1,1 @@
+Error messages are easier to read in dark mode, and the top of a box no longer sits under the clock while you type. ||| Les messages d'erreur sont plus faciles à lire en mode sombre, et le haut d'une fenêtre ne se retrouve plus sous l'horloge pendant que vous écrivez.

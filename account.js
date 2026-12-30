@@ -59,7 +59,7 @@ dialog.acct button { font: inherit; font-weight: 600; padding: 9px 14px; border-
 dialog.acct button.go { background: var(--accent); color: var(--accent-fg, #fff); border-color: transparent; }
 dialog.acct button:disabled { opacity: .6; cursor: default; }
 dialog.acct .acct-msg { min-height: 1.2em; font-size: .88rem; margin: 0 0 10px; color: var(--fg); }
-dialog.acct .acct-msg.err { color: #c0392b; }
+dialog.acct .acct-msg.err { color: var(--err, #c0392b); }
 dialog.acct .acct-ok { margin: -6px 0 12px; padding: 8px 10px; border-radius: 9px; font-size: .9rem; font-weight: 600; background: #e3f3e6; color: #1e6b34; }
 dialog.acct .acct-ok:not(.err)::before { content: "\\2713  "; }
 dialog.acct .acct-ok.err { background: #fbe5e2; color: #c0392b; }
@@ -71,7 +71,7 @@ dialog.acct .acct-menu small { display: block; font-weight: 400; color: var(--mu
 dialog.acct button.danger { background: #c0392b; color: #fff; border-color: transparent; }
 dialog.acct .acct-alt a, dialog.acct .acct-legal a { color: var(--accent); font-weight: 600; padding: 2px 0; }
 dialog.acct .acct-legal { font-size: .88rem; } dialog.acct .acct-legal a + a { margin-left: 14px; }
-dialog.acct .acct-alt button.acct-del { color: #c0392b; }
+dialog.acct .acct-alt button.acct-del { color: var(--err, #c0392b); }
 dialog.acct .acct-code { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 dialog.acct #acctPassTip { margin: 4px 0 0; font-size: .8rem; color: var(--muted); }
 dialog.acct .acct-pw { display: block; position: relative; }

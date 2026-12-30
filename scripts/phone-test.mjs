@@ -11106,13 +11106,14 @@ async function signIn(dev) {
 for (const file of ["index.html", "ride.html", "usage.html"]) {
   const p = await phone(dev === "desk" ? DESK : PHONE), { page } = p;
   const sent = [];
-  let good = false;   // true: Supabase says yes and "sends" the code
+  let good = false, busy = false;   // good: Supabase says yes and "sends" the code; busy: too many emails
   await page.route("https://challenges.cloudflare.com/**", (r) => r.fulfill({ contentType: "text/javascript", body: `window.turnstile = { n: 0,
     render(el, o) { this.o = o; setTimeout(() => o.callback("stand-in-" + ++this.n), 50); return "w"; },
     reset() { setTimeout(() => this.o.callback("stand-in-" + ++this.n), 50); } };` }));
   await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp|verify)/, (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
     sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email });
+    if (busy) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ code: 429, error_code: "over_email_send_rate_limit", msg: "For security purposes, you can only request this after 45 seconds." }) });
     if (good) return r.fulfill({ contentType: "application/json", body: JSON.stringify(/signup/.test(r.request().url()) ? { id: "0", aud: "authenticated", email: b.email, identities: [{ id: "0" }] } : {}) });
     r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: 400, error_code: "captcha_failed", msg: "captcha protection: request disallowed (stand-in)" }) });
   });
@@ -11153,6 +11154,45 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
   }, 300);
   await codeSent("Create an account", "Almost done", () => page.click("#acctSend"));
   await codeSent("Email me a code", "Once you're in", async () => { await page.click("#acctHave"); await page.click("#acctLink"); });
+  // alex 2026-12-29: a second tap said "Too many emails just now" in dark red on dark green, with nowhere to type the
+  // code that had already come.
+  await step(p, "signin", `${file}: too many emails: the code box stays, and the message reads on the dark look`, async () => {
+    busy = true;
+    await page.click("#acctLink");
+    await page.waitForFunction(() => /Too many emails/.test(document.getElementById("acctMsg").textContent), null, { timeout: 15_000 }).catch(() => { throw new Error("nothing says there were too many emails"); });
+    busy = false;
+    if (!(await page.isVisible("#acctCode"))) throw new Error("nowhere to type the code already emailed");
+    const low = await page.evaluate(() => {
+      const root = document.documentElement, was = root.dataset.theme, bad = [];
+      const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map((v) => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+      for (const look of ["dark", "light"]) {
+        root.dataset.theme = look;
+        const a = lum(getComputedStyle(document.getElementById("acctMsg")).color), b = lum(getComputedStyle(document.querySelector("dialog.acct")).backgroundColor);
+        const ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        if (ratio < 4.5) bad.push(`${look}: ${ratio.toFixed(1)}`);
+      }
+      if (was) root.dataset.theme = was; else delete root.dataset.theme;
+      return bad;
+    });
+    if (low.length) throw new Error(`the red message is hard to read (contrast under 4.5): ${low.join(", ")}`);
+    const [no, go] = await page.evaluate(() => ["[data-close]", "#acctSend"].map((s) => document.querySelector("#acctIn .acct-row " + s).offsetHeight));
+    if (Math.abs(no - go) > 1) throw new Error(`Not now and Sign in are not the same height (${no} and ${go} px)`);
+  }, 300);
+  // alex 2026-12-29: with the keyboard open, the "Sign in" title sat under the iPhone's clock. The keyboard and the
+  // clock's room are stand-ins here (a test browser has neither). The usage page is alex's own, without keyboard.js.
+  if (dev !== "desk" && file !== "usage.html") await step(p, "signin", `${file}: with the keyboard open, the title stays under the clock's room`, async () => {
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--safe-top", "59px");
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => innerHeight - 336 });
+      document.activeElement.blur(); document.getElementById("acctEmail").focus();
+    });
+    await page.waitForFunction(() => document.documentElement.classList.contains("kb-up"), null, { timeout: 5000 });
+    await wait(700);
+    const r = await page.evaluate(() => { const d = document.querySelector("dialog.acct"), b = d.getBoundingClientRect(), f = document.getElementById("acctEmail").getBoundingClientRect(); return { top: b.top, bottom: b.bottom, field: f.bottom, keys: visualViewport.height }; });
+    await page.evaluate(() => { delete visualViewport.height; document.documentElement.style.removeProperty("--safe-top"); visualViewport.dispatchEvent(new Event("resize")); });
+    if (r.top < 59) throw new Error(`the sign-in box starts at ${Math.round(r.top)} px, under the clock (59 px)`);
+    if (r.bottom > r.keys + 1 || r.field > r.keys) throw new Error(`the box goes behind the keyboard: ${JSON.stringify(r)}`);
+  }, 300);
   // The email has no link to fall back on, so the code box must still be there after a reload or a closed box.
   await step(p, "signin", `${file}: the code box is still there after a reload`, async () => {
     await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });

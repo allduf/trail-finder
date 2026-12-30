@@ -568,7 +568,7 @@
 #motoPane .mf-kv { display: flex; justify-content: space-between; gap: 10px; font-size: .82rem; }
 #motoPane .mf-kv > span { color: var(--muted); }
 #motoPane .mf-kv > b { text-align: right; font-weight: 650; }
-#motoPane .mf-shut { display: flex; gap: 6px; margin: 0; font-size: .84rem; font-weight: 700; color: #b42318; }
+#motoPane .mf-shut { display: flex; gap: 6px; margin: 0; font-size: .84rem; font-weight: 700; color: var(--err, #c0392b); }
 #motoPane .mf-you { margin: 0; font-size: .9rem; }
 #motoPane .mf-you q { font-weight: 650; }`;
   document.head.append(css);

@@ -1088,7 +1088,7 @@ html[lang="fr-CA"] .d-saves .want-btn { flex: 1 1 auto; min-width: 0; padding-le
 .why-chip::after, .d-head .diff.has-why::after { content: " ⓘ"; opacity: .6; font-style: normal; }
 .d-head .diff.has-why { cursor: pointer; }
 .why-chip.open, .d-head .diff.has-why.open { outline: 2px solid var(--accent); outline-offset: 1px; }
-.why-chip.ebike-no { color: #b42318; } .why-chip.ebike-class1, .why-chip.ebike-yes { color: #2f7d32; }
+.why-chip.ebike-no { color: var(--err, #c0392b); } .why-chip.ebike-class1, .why-chip.ebike-yes { color: #2f7d32; }
 .d-notes .why:not(.show) { display: none; }
 .d-notes .why { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: var(--chip, #f1f1ea); font-size: .85rem; }
 .d-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 0; }
@@ -1171,6 +1171,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .plain { margin: 0; padding-left: 18px; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; }
 .go { margin: 14px 0 0; }
+dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns, .sa-acts, .hc-acts, .sc-acts, .jr-btns) > .go { margin-top: 0; }   /* side by side with another button: the same height */
 .detail a.go-btn { display: block; text-align: center; font-weight: 600; padding: 10px 12px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); text-decoration: none; }
 .detail a.go-btn[aria-disabled="true"] { opacity: .6; pointer-events: none; }
 .detail .follow-btn { display: block; width: 100%; margin-top: 10px; font-weight: 700; }
@@ -1245,7 +1246,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .lmi-soon { margin: 8px 0 0; font-weight: 600; }
 .diff.d-ebike { background: #e9f7e6; color: #1d5a22; border: 1px solid #7cc47f; padding: 2px 7px; }
 .ebike-note { margin: 8px 0 0; font-size: .9rem; }
-.ebike-note.ebike-no b { color: #b42318; }
+.ebike-note.ebike-no b { color: var(--err, #c0392b); }
 .ebike-note.ebike-class1 b, .ebike-note.ebike-yes b { color: #2f7d32; }
 .wx-days td.lmi-snow { white-space: nowrap; color: #3f6ea8; font-weight: 600; }
 .wx-days td.lmi-frozen { white-space: nowrap; color: #6a58a8; font-weight: 600; }
