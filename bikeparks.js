@@ -38,9 +38,12 @@
   const metres = (a, b) => Math.hypot((b[0] - a[0]) * 110540, (b[1] - a[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180));
   function addKnown(list) {
     KNOWN.forEach((h, i) => {
-      const x = list.filter((x) => (x.lift || x.k === "park" || x.k === "centre") && metres(x.c, h.c) < 3000).sort((a, b) => metres(a.c, h.c) - metres(b.c, h.c))[0];
+      // (or within 1 km of its area on the map: a big resort's own point can be further from the park than that)
+      const near = (x) => metres(x.c, h.c) < 3000 || (x.b && metres([Math.min(x.b[2], Math.max(x.b[0], h.c[0])), Math.min(x.b[3], Math.max(x.b[1], h.c[1]))], h.c) < 1000);
+      const x = list.filter((x) => (x.lift || x.k === "park" || x.k === "centre") && near(x)).sort((a, b) => metres(a.c, h.c) - metres(b.c, h.c))[0];
       if (!x) { list.push({ id: `h${i}`, k: "park", c: h.c, t: { name: h.name, website: h.web }, lift: "yes", known: h.src }); return; }
       x.lift = "yes"; x.known = h.src;
+      x.c = h.c;   // the middle of its bike trails, not of the whole ski resort (Panorama's and Revelstoke's pins sat 2.6 km off)
       x.t = { ...x.t, name: x.t.name || h.name, ...(x.t.website || x.t["contact:website"] ? {} : { website: h.web }) };
     });
     return list;
