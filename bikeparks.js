@@ -41,6 +41,7 @@
       const x = list.filter((x) => (x.lift || x.k === "park" || x.k === "centre") && metres(x.c, h.c) < 3000).sort((a, b) => metres(a.c, h.c) - metres(b.c, h.c))[0];
       if (!x) { list.push({ id: `h${i}`, k: "park", c: h.c, t: { name: h.name, website: h.web }, lift: "yes", known: h.src }); return; }
       x.lift = "yes"; x.known = h.src;
+      x.c = h.c;   // the middle of its bike trails, not of the whole ski resort (Panorama's and Revelstoke's pins sat 2.6 km off)
       x.t = { ...x.t, name: x.t.name || h.name, ...(x.t.website || x.t["contact:website"] ? {} : { website: h.web }) };
     });
     return list;

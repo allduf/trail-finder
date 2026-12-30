@@ -725,6 +725,9 @@
 .leaflet-bar.rotate-ctl.on a, .leaflet-bar.rotate-ctl.on a:hover, .leaflet-bar.rotate-ctl.on a:focus { background: #2b7de9; color: #fff; }
 .leaflet-container.map-turning { cursor: grabbing; }
 @media (max-width: 760px) { .app:not(.riding) .rotate-ctl.north { display: none; } }
+/* One compass on a map, in every sport (alex's recording 2026-12-29: two on MTB's 3D map). Over the phone app's own 3D map
+   that map's own shows (this one turns only the flat map, hidden there); on the website's 3D map this one, as on the flat map. */
+html.tf-under .rotate-ctl, #map .maplibregl-ctrl-compass { display: none; }
 `;
   document.head.appendChild(css);
 })();

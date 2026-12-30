@@ -668,6 +668,45 @@ export async function pass5ThreeDCheck(h) {
           await wait(600);
         }
       }, 0);
+      // alex's recording 2026-12-29 (iPhone, MTB 3D): two compasses, the phone's own map's at the top right and the page's
+      // under the Sport button, which turned only the flat map hidden there. The page's shows on its own flat map only.
+      await step(p, "mtbhunt", "One compass over the phone's own 3D map, in every sport", async () => {
+        const shown = () => page.evaluate(() => { const c = document.querySelector(".rotate-ctl"); return !!c && c.getBoundingClientRect().width > 0; });
+        await load(page);
+        await page.waitForFunction(() => window.tfNative && window.tfLeaflet.compass, null, { timeout: 25_000 });
+        await page.locator("#btn3d").first().click({ timeout: 8000 });
+        const bad = [];
+        for (const s of ["mtb", "ski", "hunt", "fish", "moto", "hike"]) {
+          await page.evaluate((s) => { const el = document.getElementById("sport"); el.value = s; el.dispatchEvent(new Event("change")); }, s);
+          await page.waitForFunction(() => document.documentElement.classList.contains("tf-under"), null, { timeout: 15_000 }).catch(() => { throw new Error(`the phone's own map isn't under the page in ${s}`); });
+          await page.evaluate(() => { const m = window.tfLeaflet; m.setBearing(-62); m.fire("rotateend"); });
+          if (await shown()) bad.push(s);
+        }
+        if (bad.length) throw new Error(`the page's compass shows over the phone's own map, which has its own (${bad.join(", ")})`);
+        await page.evaluate(() => window.__tm.fire("closed", { lat: 50.1, lon: -122.9, zoom: 13, bearing: 62 }));
+        await page.waitForFunction(() => !document.documentElement.classList.contains("tf-under"), null, { timeout: 5000 });
+        if (!(await shown())) throw new Error("no compass on the turned flat map once the phone's own map is closed");
+      }, 0);
+      await p.ctx.close();
+    }
+    // The website's 3D map at computer size showed two the same way: MapLibre's in its zoom box and the page's.
+    {
+      const p = await phone({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block", locale: "en-CA" }), { page } = p;
+      await page.addInitScript(() => { try { localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:sport", JSON.stringify("mtb")); } catch {} });
+      // A park the resort's own list places (data/lift-parks.json), as the nightly file had it: the middle of the resort.
+      await page.route("**/ca/bike-parks.json", (r) => json(r, { v: 1, builtAt, places: [{ id: "w1", k: "park", p: "bc", c: [50.44153, -116.21298], t: { name: "Panorama Mountain Resort" }, lift: "yes" }] }));
+      await step(p, "mtbhunt", "One compass on the website's 3D map, and a bike park's pin at its trails", async () => {
+        await load(page);
+        const at = await page.evaluate(() => window.tfBikeParks.list().then((l) => l.find((x) => x.t.name === "Panorama Mountain Resort").c));
+        if (Math.abs(at[0] - 50.4585) > 0.002 || Math.abs(at[1] + 116.2387) > 0.002) throw new Error(`Panorama's bike park pin is at ${at.join(", ")}, not at its bike trails`);
+        await page.locator("#btn3d").first().click({ timeout: 8000 });
+        await page.waitForSelector("#map.is3d .maplibregl-ctrl-zoom-in", { timeout: 30_000 });
+        const n = await page.evaluate(() => [...document.querySelectorAll(".rotate-ctl, .maplibregl-ctrl-compass")].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== "hidden").map((e) => e.className));
+        if (n.length !== 1) throw new Error(`${n.length} compasses on the website's 3D map (${n.join("; ")})`);
+        await page.evaluate(() => window.trailMap3d.jumpTo({ bearing: 60 }));
+        await page.locator(".rotate-ctl a").click({ timeout: 5000 });
+        await page.waitForFunction(() => Math.abs(window.trailMap3d.getBearing()) < 1, null, { timeout: 5000 }).catch(() => { throw new Error("the compass doesn't turn the 3D map back to north"); });
+      }, 0);
       await p.ctx.close();
     }
   }
