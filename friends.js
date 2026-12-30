@@ -9,12 +9,15 @@
   const now = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
   const save = (v) => { try { if (v) localStorage.setItem(KEY, "1"); else localStorage.removeItem(KEY); } catch {} };
   // Only kept here: the map changes when the page next opens. Right after a sign-in account.js loads the app again for it,
-  // once, with the account's settings; Sign out loads the app again itself; Delete account does it here, once it has finished.
-  // It used to reload whenever the answer came, in the middle of using the map (alex 2026-12-29).
+  // once; Sign out loads the app again itself; Delete account does it here, once it has finished. It used to reload whenever
+  // the answer came, in the middle of using the map (alex 2026-12-29). No longer a friend (or the sign-in has ended): the
+  // public map as soon as the person comes back to the app, not days later.
   const flip = (v) => {
     if (v === now()) return;
     save(v);
-    if (window.tfAccount && window.tfAccount.left) (window.tfReload || (() => location.reload()))();
+    const go = () => { if (!now()) (window.tfReload || (() => location.reload()))(); }, a = window.tfAccount;
+    if (a && a.left) go();
+    else if (!v && !(a && a.signingOut)) document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") go(); });
   };
   // alex (tf_is_admin) gets More → Friends on this device: "tf-admin" = "1", asked after each sign-in.
   const ADMIN = "tf-admin";
@@ -24,6 +27,8 @@
     try { if (v) localStorage.setItem(ADMIN, "1"); else localStorage.removeItem(ADMIN); } catch {}
     if (was !== isAdmin()) window.dispatchEvent(new Event("tf:admin"));   // native-map.js shows its test button to alex only
   };
+  // An error (no signal, or friends.sql not run yet): keep what this device knew.
+  const friend = (a) => a.client.rpc("tf_is_friend").then(({ data, error }) => { if (!error) flip(data === true); return !error; }).catch(() => false);
   async function check(user) {
     const a = window.tfAccount;
     if (!a) return;
@@ -32,7 +37,7 @@
     // Both asked at once: account.js waits for them after a sign-in.
     await Promise.all([
       a.client.rpc("tf_is_admin").then(({ data, error }) => { if (!error) { saveAdmin(data === true); placeButton(); } }).catch(() => {}),
-      a.client.rpc("tf_is_friend").then(({ data, error }) => { if (!error) flip(data === true); }).catch(() => {}),   // an error: no signal, or friends.sql not run yet: keep what this device knew
+      friend(a).then((ok) => ok || new Promise((r) => setTimeout(r, 1000)).then(() => friend(a))),   // an error: asked once more
     ]);
   }
 

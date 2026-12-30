@@ -20,7 +20,8 @@ const CASES = [
 export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
   await Promise.all(CASES.filter((c) => c.desk || !desk).map(async (c) => {
     const p = await phone(opts), { page } = p, asked = { friend: 0, settings: 0 }, loads = [];
-    let row = { data: { nearKm: "25", _at: { nearKm: Date.now() - 864e5 } }, updated_at: new Date(Date.now() - 864e5).toISOString() };
+    const FOLDERS = JSON.stringify([{ id: "want", name: "Want to ride", trails: [] }, { id: "f1", name: "Stand-in folder", trails: [] }]);
+    let row = { data: { nearKm: "25", folders: FOLDERS, _at: { nearKm: Date.now() - 864e5, folders: Date.now() - 864e5 } }, updated_at: new Date(Date.now() - 864e5).toISOString() };
     page.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) loads.push(Date.now()); });
     await page.route("https://challenges.cloudflare.com/**", (r) => r.abort());
     await page.route(/supabase\.co\//, async (r) => {
@@ -39,7 +40,7 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
       }
       return say([]);
     });
-    const has = () => page.evaluate(() => ({ near: localStorage.getItem("tf:nearKm"), friendMap: !document.documentElement.classList.contains("tf-pub") }));
+    const has = () => page.evaluate(() => ({ folders: /Stand-in folder/.test(localStorage.getItem("tf:folders") || ""), near: localStorage.getItem("tf:nearKm"), friendMap: !document.documentElement.classList.contains("tf-pub") }));
     const synced = () => page.waitForFunction(() => window.tfAccount && window.tfAccount.user && window.tfAccount.syncState && window.tfAccount.syncState.at && localStorage.getItem("tf-friend") === "1", null, { timeout: 45_000 });
     await step(p, "signin", c.name, async () => {
       if (c.opened) await p.ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch {} }, [TOKEN, JSON.stringify(session())]);
@@ -64,8 +65,11 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
       await wait(1500);   // time for a restart that shouldn't come
       if (loads.length > want) throw new Error(c.opened ? "the app loaded itself again while in use" : `the app loaded again ${loads.length} times after signing in (the second ${((loads[1] - loads[0]) / 1000).toFixed(1)} s after the first)`);
       const at = await has();
-      if (!c.opened && !c.fails && (at.near !== "25" || !at.friendMap)) throw new Error(`signed in, but the account isn't all here (setting ${at.near}, ${at.friendMap ? "friend's" : "public"} map)`);
-      // The open page keeps its older copy, or it would save that over the account's.
+      if (!c.opened && !c.fails && !at.friendMap) throw new Error("signed in as a friend, the app still shows the public map");
+      // Lists come in place at once: held back, the next trail saved here would replace the account's folders.
+      if (c.fails === "settings" && !at.folders) await page.evaluate(() => window.tfAccount.sync());
+      if (!(await has()).folders) throw new Error("the account's folders aren't on this device");
+      // The open page keeps its older look, or it would save that over the account's.
       if (c.opened && at.near === "25") throw new Error("the account's setting was put under the open page");
       if (await page.locator(".acct-cover").count()) throw new Error('"Loading your account" stayed up');
       // The next opening shows it all, and the account still has its own.

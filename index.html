@@ -6472,7 +6472,10 @@ out body;`;
     });
     box.appendChild(more);
   }
-  window.addEventListener("tf:settings-synced", (ev) => { if (ev.detail.includes("planSaved") && !$("wantList").hidden) renderFolders(); });
+  window.addEventListener("tf:settings-synced", (ev) => { const f = ev.detail.some((k) => k === "folders" || k === "want");
+    if ((f || ev.detail.includes("planSaved")) && !$("wantList").hidden) renderFolders();
+    if (f) { toRide.draw(); riddenMap.draw(); }   // folders from another device, in place (account.js)
+  });
   window.addEventListener("tf:finds", () => { if (!$("wantList").hidden) renderFolders(); });
   const openFolders = new Set();
   function showFolders() {

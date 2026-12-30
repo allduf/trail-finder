@@ -745,8 +745,6 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // merge both devices' lists (deleted ones are remembered in tf:planGone). Syncs run on sign-in, after a change,
   // when the app comes back to the screen, and when a page asks (tfAccount.sync(), e.g. opening 📂 Saved).
   const KEYAT = "tf:settingsKeyAt";
-  const LIVE = new Set(["planSaved", "planGone", "notifyRead", "loamAlert", "myFinds", "shareOn", "shareKey", "sharePast", "shareFrom", "sharePlaces", "shareKeep", "newsSeen",
-    "listGone", "skiTrips", "skiTours", "tripPack", "skiWatch", "avyAlert", "fishAlert", "huntAlarms", "motoRoutes", "motoBikes", "motoBike", "hikeSaved", "hikePlans", "hikeTrips", "hikePack", "fishingTrips", "fishingPack", "huntTrips", "huntPack", "motoTrips", "motoPack", "bikeTrips", "bikePack", "seasonGoals", "riddenFirst"]);   // read fresh by the page, so no reload
   const jparse = (v, d) => { try { const x = JSON.parse(v); return x == null ? d : x; } catch { return d; } };
   // A saved list both devices add to: items by id, the newer edit wins, minus those deleted (tf:listGone) after their
   // last edit. sorted: newest first (else this device's order, then the account's new ones). max: the page's own cap.
@@ -874,28 +872,29 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   const keyAts = () => jparse(lsGet(KEYAT), null);
   // First run with per-key stamps: this device's settings count as changed when it last changed anything.
   if (!keyAts()) { const at = +(lsGet(STAMP) || 0), o = {}; Object.keys(localSettings()).forEach((k) => { o[k] = at; }); lsSet(KEYAT, JSON.stringify(o)); }
-  let snap = localSettings(), pushTimer = null, lastSync = 0, firstSync = true;
+  let snap = localSettings(), pushTimer = null, lastSync = 0;
   // The app never loads itself again while the map is in use (alex 2026-12-29, two recordings: signing in restarted the app
-  // twice, and 20 s after opening it restarted twice in the middle of 3D). The map page reads most settings once, as it
-  // opens, and the account's settings and the friend check (friends.js) each used to reload it whenever they answered.
-  // - Just signed in: a "Loading your account" cover, both answers, then one load at most. 8 s with no answer: the cover goes.
-  // - Any other time: the account's newer settings wait on the device (NEXT) and i18n.js puts them in place at the next
-  //   opening, before the page reads them. Not written now: the open page would save its older copy over them.
+  // twice, and 20 s after opening it restarted twice in the middle of 3D). The account's settings and the friend check
+  // (friends.js) each used to reload the page whenever they answered.
+  // - Lists and alerts (folders, trips, routes...) are read from the device each time: in place at once.
+  // - How the map looks (HOLD) is read once, as the page opens: a newer choice from another device waits (NEXT), and
+  //   i18n.js puts it in place at the next opening, before the page reads it. Written now, the open page would save its
+  //   older copy over it.
+  // - Just signed in as a friend (the map itself is another one): one load, under a "Loading your account" cover that waits
+  //   for that answer, 4 s at most. Later than that, it shows at the next opening.
   const RELOADS = document.documentElement.dataset.accountReload === "settings", NEXT = "tf:settingsNext";
-  let cover = null;
+  const HOLD = new Set([...PREFS].filter((k) => k !== "newsSeen"));
   function justSignedIn() {
-    if (!RELOADS || cover) return;
+    if (!RELOADS || document.querySelector(".acct-cover")) return;
     const el = document.createElement("div");
     el.className = "acct-cover"; el.setAttribute("role", "status"); el.textContent = "Loading your account…";
     document.body.appendChild(el);
-    const wasFriend = lsGet("tf-friend"), mine = cover = { el, until: Date.now() + 8000 };
-    const left = (p) => Promise.race([p, new Promise((ok) => setTimeout(ok, mine.until - Date.now(), "late"))]);
-    const friend = new Promise((ok) => setTimeout(ok)).then(() => window.tfFriends && window.tfFriends.asked && window.tfFriends.asked());   // friends.js hears tf:account first
-    mine.friend = left(friend);
-    left(Promise.all([syncing, mine.friend])).then(() => {
-      cover = null;
-      if (api.signingOut) { el.remove(); return; }
-      if (mine.old || lsGet("tf-friend") !== wasFriend) (window.tfReload || (() => location.reload()))(); else el.remove();
+    const was = lsGet("tf-friend");
+    setTimeout(() => {   // friends.js has heard tf:account and asked
+      const both = Promise.all([syncing, window.tfFriends && window.tfFriends.asked && window.tfFriends.asked()]);
+      Promise.race([both, new Promise((ok) => setTimeout(ok, 4000))]).then(() => {
+        if (!api.signingOut && lsGet("tf-friend") !== was) (window.tfReload || (() => location.reload()))(); else el.remove();
+      });
     });
   }
   window.addEventListener("tf:setting", () => {
@@ -1003,7 +1002,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     const { data: row, error } = await api.client.from("settings").select("data, updated_at").eq("user_id", api.user.id).order("updated_at", { ascending: false }).limit(1).maybeSingle();
     if (error) { console.warn("Couldn't load settings:", error.message); syncSay({ error: error.message }); return false; }
     if (!api.user || api.signingOut) return false;   // signed out meanwhile
-    const next = jparse(lsGet(NEXT), null) || {}, hold = RELOADS && !cover;   // hold: the map is in use
+    const next = jparse(lsGet(NEXT), null) || {}, hold = RELOADS || window.tfFramed;   // the map page is open (a page over it: page-over.js)
     const local = localSettings(), lat = keyAts() || {}, rdata = (row && row.data) || {}, rat = rdata._at || null;
     const rAll = row ? Date.parse(row.updated_at) || 0 : 0;   // rows saved before per-key stamps: all keys at the row's time
     const out = {}, outAt = {}, keepAt = {}, changed = [];
@@ -1012,9 +1011,9 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       const lv = local[k] == null ? null : local[k], rv = rdata[k] == null ? null : String(rdata[k]);
       const la = lat[k] || 0, ra = rat ? rat[k] || 0 : rv != null ? rAll : 0;
       const v = MERGE[k] ? MERGE[k](lv, rv, out) : ra > la ? rv : lv;
-      const wait = v !== lv && hold && !LIVE.has(k) && (firstSync || next[k]);
+      const wait = v !== lv && hold && HOLD.has(k);
       if (wait) next[k] = { v, was: lv, at: Math.max(la, ra) }; else delete next[k];
-      if (v !== lv && !wait) { lsSet("tf:" + k, v); changed.push(k); if (cover && !LIVE.has(k)) cover.old = true; }
+      if (v !== lv && !wait) { lsSet("tf:" + k, v); changed.push(k); }
       if (v !== rv || (rat && (rat[k] || 0) !== Math.max(la, ra))) push = true;
       if (v != null) out[k] = v;
       if (Math.max(la, ra)) outAt[k] = Math.max(la, ra);
@@ -1029,11 +1028,11 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       const { error: e2 } = await api.client.from("settings").upsert({ user_id: api.user.id, data: { ...out, _at: outAt }, updated_at: new Date().toISOString() });
       if (e2) { console.warn("Couldn't save settings:", e2.message); saveErr = e2.message; }
     }
-    const first = firstSync; firstSync = false;
-    if (changed.length) window.dispatchEvent(new CustomEvent("tf:settings-synced", { detail: changed }));
-    const old = first && changed.some((k) => !LIVE.has(k));
-    // Signed in on a page over the map (page-over.js): the map page has yet to read this account's settings.
-    if (old && window.tfFramed && !(parent.tfAccount && parent.tfAccount.user)) parent.tfOver.stale();
+    if (changed.length) {
+      window.dispatchEvent(new CustomEvent("tf:settings-synced", { detail: changed }));
+      // On a page over the map (page-over.js): the map page shows them too.
+      if (window.tfFramed) try { parent.dispatchEvent(new parent.CustomEvent("tf:settings-synced", { detail: changed.slice() })); } catch {}
+    }
     if (saveErr) { syncSay({ error: saveErr }); return false; }
     syncSay({ at: Date.now(), error: "", routes: jparse(out.planSaved, []).length });
     return true;
