@@ -86,6 +86,16 @@ jobs:
         run: node scripts/i18n/build.mjs
       - name: The data jobs' files (loam-tune.json, loam-ground.json and the rest)
         run: bash scripts/site-data.sh get
+      - name: Map engine from the repo (raw.githubusercontent answered 429 to this job twice, 2026-12-30)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          P=ios-app/plugins/TrailMap/Package.swift
+          U=$(grep -o 'https://raw.githubusercontent.com/[^"]*xcframework.zip' $P); C=$(grep -o 'checksum: "[0-9a-f]*"' $P | grep -o '[0-9a-f]\{64\}')
+          for i in 1 2 3 4 5; do curl -fsSL -H "Authorization: token $GH_TOKEN" -o ios-app/plugins/TrailMap/MapLibre.dynamic.xcframework.zip "$U" && break; sleep $((i * 30)); done
+          echo "$C  ios-app/plugins/TrailMap/MapLibre.dynamic.xcframework.zip" | shasum -a 256 -c
+          perl -0pi -e 's/url: "https:\/\/raw[^"]*",\s*checksum: "[0-9a-f]*"/path: "MapLibre.dynamic.xcframework.zip"/' $P
+          grep -n -A3 binaryTarget $P
       - name: Test build for the simulator (opens this runner's site)
         working-directory: ios-app
         run: |
