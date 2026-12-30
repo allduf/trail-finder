@@ -162,7 +162,7 @@
     // carries on with it, as before.
     if (hard) { if (hash) history.replaceState(null, "", location.pathname + location.search + hash); location.reload(); return; }
     // Signed in there: the map page takes the sign-in too.
-    try { const A = window.tfAccount; if (w && w.tfAccount && w.tfAccount.user && A && !A.user && A.load) A.load(); } catch {}
+    try { const A = window.tfAccount; if (w && w.tfAccount && w.tfAccount.user && A && !A.user && A.load) { A.over = true; A.load(); } } catch {}
     // Read from Create an account (its Privacy and Terms links): ‹ Map goes back to the half-filled form.
     if (hash != null && !(hash === "" && form && form.open)) toMap(hash);
     form = null;

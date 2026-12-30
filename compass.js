@@ -189,7 +189,7 @@ body:not(.sport-hunt) .map-tools #compassBtn { display: none; }
 .cp-head span { font-size: 1.15rem; font-weight: 800; color: ${ORANGE}; min-width: 1.6em; text-align: left; }
 .cp-head small { font-size: .7rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .cp-msg { margin: 0; font-size: .8rem; color: var(--muted); }
-.cp-msg.warn { color: #c92a2a; font-weight: 600; }
+.cp-msg.warn { color: var(--err, #c0392b); font-weight: 600; }
 .cp-go { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; color: ${BLUE}; }
 .cp-go button { font: inherit; font-size: .74rem; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--muted); padding: 2px 8px; cursor: pointer; }
 .cp-btns { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }

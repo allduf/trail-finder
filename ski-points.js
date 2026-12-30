@@ -207,7 +207,7 @@ dialog.sp-dlg .sp-row { display: flex; gap: 8px; justify-content: flex-end; flex
 dialog.sp-dlg .sp-row .sp-left { margin-right: auto; }
 dialog.sp-dlg button { font: inherit; font-weight: 600; padding: 9px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 dialog.sp-dlg button.go { background: ${COLOR}; color: #fff; border-color: transparent; }
-dialog.sp-dlg button.danger { color: #c0392b; }
+dialog.sp-dlg button.danger { color: var(--err, #c0392b); }
 dialog.sp-dlg button:disabled { opacity: .6; cursor: default; }
 dialog.sp-dlg .sp-photo { position: relative; margin-bottom: 10px; }
 dialog.sp-dlg .sp-photo img { display: block; width: 100%; max-height: 50vh; object-fit: contain; border-radius: 10px; background: var(--chip); }

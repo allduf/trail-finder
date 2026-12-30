@@ -40,7 +40,7 @@
   // always reach the disk before the app is stopped (alex 2026-10-26: left on 3D, came back on the flat map), so
   // that reopens in 3D as normal. Not a synced setting.
   const OPEN = "tf:3dOpen", CRASH_MS = 60000;
-  const mark = (v) => { try { v ? localStorage.setItem(OPEN, String(Date.now())) : localStorage.removeItem(OPEN); } catch {} };
+  const mark = (v) => { try { v && !window.tfReloading ? localStorage.setItem(OPEN, String(Date.now())) : localStorage.removeItem(OPEN); } catch {} };
   let crashed = false;
   try { const t = +localStorage.getItem(OPEN); crashed = t > 0 && Date.now() - t < CRASH_MS && document.visibilityState === "visible"; } catch {}
   // For alex's usage page (usage.js): 3D restarts after a crash and how long the mountains take to first draw.

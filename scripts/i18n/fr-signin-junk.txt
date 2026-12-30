@@ -1,0 +1,1 @@
+Creating an account or asking for a sign-in code now reminds you to check your junk folder if the email doesn't show up. ||| La création d'un compte ou la demande d'un code de connexion vous rappelle maintenant de vérifier vos courriels indésirables si le courriel n'apparaît pas.

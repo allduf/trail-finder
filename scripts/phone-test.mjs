@@ -11106,12 +11106,16 @@ async function signIn(dev) {
 for (const file of ["index.html", "ride.html", "usage.html"]) {
   const p = await phone(dev === "desk" ? DESK : PHONE), { page } = p;
   const sent = [];
+  let good = false, busy = false;   // good: Supabase says yes and "sends" the code; busy: too many emails
   await page.route("https://challenges.cloudflare.com/**", (r) => r.fulfill({ contentType: "text/javascript", body: `window.turnstile = { n: 0,
     render(el, o) { this.o = o; setTimeout(() => o.callback("stand-in-" + ++this.n), 50); return "w"; },
     reset() { setTimeout(() => this.o.callback("stand-in-" + ++this.n), 50); } };` }));
-  await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp)/, (r) => {
+  await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp|verify)/, (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
-    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token) });
+    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email });
+    if (!good && /verify/.test(r.request().url())) return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" }) });
+    if (busy) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ code: 429, error_code: "over_email_send_rate_limit", msg: "For security purposes, you can only request this after 45 seconds." }) });
+    if (good) return r.fulfill({ contentType: "application/json", body: JSON.stringify(/signup/.test(r.request().url()) ? { id: "0", aud: "authenticated", email: b.email, identities: [{ id: "0" }] } : {}) });
     r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: 400, error_code: "captcha_failed", msg: "captcha protection: request disallowed (stand-in)" }) });
   });
   const flow = (name, act) => step(p, "signin", `${file}: ${name} sends the person check`, async () => {
@@ -11138,6 +11142,117 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
   await flow("Sign in", () => page.click("#acctSend"));
   await flow("Email me a code", () => page.click("#acctLink"));
   await flow("Create an account", async () => { await page.click("#acctNew"); await page.fill("#acctPass", "probe-password-1"); await page.click("#acctSend"); });
+  // alex 2026-12-29: the emailed code landed in Hotmail's junk folder, and the app never said to look there. The email
+  // has only a code now, so the app must not speak of a link in it either.
+  const codeSent = (name, said, act) => step(p, "signin", `${file}: ${name} says to check the junk folder`, async () => {
+    good = true;
+    await act();
+    await page.waitForFunction((t) => document.getElementById("acctMsg").textContent.includes(t), said, { timeout: 15_000 }).catch(() => {});
+    if (!(await page.isVisible("#acctCodeBox"))) throw new Error("no box to type the emailed code in");
+    const msg = await page.textContent("#acctMsg");
+    if (!/code to probe@example\.com/.test(msg) || !/junk folder/i.test(msg)) throw new Error(`the message doesn't say to check the junk folder: "${msg}"`);
+    if (/\blink\b/i.test(msg)) throw new Error(`the message speaks of a link, but the email has only a code: "${msg}"`);
+  }, 300);
+  await codeSent("Create an account", "Almost done", () => page.click("#acctSend"));
+  await codeSent("Email me a code", "Once you're in", async () => { await page.click("#acctHave"); await page.click("#acctLink"); });
+  await step(p, "signin", `${file}: the code box is there for an hour, and not on Create an account`, async () => {
+    // The waiting code is for whoever asked for it, for an hour: not on Create an account, and not the next day.
+    const box = await page.evaluate(() => {
+      const shown = () => !document.getElementById("acctCodeBox").hidden, again = () => { document.querySelector("dialog.acct").close(); window.tfAccount.open(); return shown(); };
+      document.getElementById("acctNew").click(); const nu = shown();
+      document.getElementById("acctHave").click(); const back = shown();
+      const now = Date.now; Date.now = () => now() + 2 * 3600e3;
+      const old = again(); Date.now = now;
+      return { nu, back, old, still: again() };
+    });
+    if (box.nu || !box.back || box.old || !box.still) throw new Error(`the code box shows at the wrong time: ${JSON.stringify(box)}`);
+  }, 300);
+  // A code asked for on another device: nothing waits here, and "too many" must still give a place to type it.
+  await step(p, "signin", `${file}: too many emails with no code waiting here: still a place to type one`, async () => {
+    busy = true;
+    for (const [btn, link] of [["#acctHave", "#acctLink"], ["#acctNew", "#acctSend"]]) {
+      if (await page.isVisible(btn)) await page.click(btn);
+      await page.evaluate(() => { document.getElementById("acctCodeBox").hidden = true; document.getElementById("acctMsg").textContent = ""; });
+      await page.fill("#acctPass", "probe-password-1");
+      await page.click(link);
+      await page.waitForFunction(() => /^Too many .* type it below/.test(document.getElementById("acctMsg").textContent), null, { timeout: 15_000 }).catch(() => { throw new Error(`${link}: nothing says there were too many emails`); });
+      if (!(await page.isVisible("#acctCode"))) throw new Error(`${link}: nowhere to type a code asked for on another device`);
+    }
+    await page.click("#acctHave");
+    const kept = await page.evaluate(() => {
+      const was = localStorage.getItem("tf:codeWait"), now = Date.now;
+      Date.now = () => now() + 2 * 3600e3;   // as if no code was asked for here
+      document.querySelector("dialog.acct").close(); window.tfAccount.open();
+      Date.now = now; if (was) localStorage.setItem("tf:codeWait", was);
+      return !document.getElementById("acctCodeBox").hidden;
+    });
+    if (!kept) throw new Error("closing the box to look for the code takes the place to type it away");
+    busy = false;
+  }, 300);
+  // alex 2026-12-29: a second tap said "Too many emails just now" in dark red on dark green, with nowhere to type the
+  // code that had already come.
+  await step(p, "signin", `${file}: too many emails: the code box stays, and the message reads on the dark look`, async () => {
+    busy = true;
+    await page.click("#acctLink");
+    await page.waitForFunction(() => /Too many emails/.test(document.getElementById("acctMsg").textContent), null, { timeout: 15_000 }).catch(() => { throw new Error("nothing says there were too many emails"); });
+    busy = false;
+    if (!(await page.isVisible("#acctCode"))) throw new Error("nowhere to type the code already emailed");
+    const low = await page.evaluate(() => {
+      const root = document.documentElement, was = root.dataset.theme, bad = [];
+      const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map((v) => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+      for (const look of ["dark", "light"]) {
+        root.dataset.theme = look;
+        const a = lum(getComputedStyle(document.getElementById("acctMsg")).color), b = lum(getComputedStyle(document.querySelector("dialog.acct")).backgroundColor);
+        const ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        if (ratio < 4.5) bad.push(`${look}: ${ratio.toFixed(1)}`);
+      }
+      if (was) root.dataset.theme = was; else delete root.dataset.theme;
+      return bad;
+    });
+    if (low.length) throw new Error(`the red message is hard to read (contrast under 4.5): ${low.join(", ")}`);
+    const [no, go] = await page.evaluate(() => ["[data-close]", "#acctSend"].map((s) => document.querySelector("#acctIn .acct-row " + s).offsetHeight));
+    if (Math.abs(no - go) > 1) throw new Error(`Not now and Sign in are not the same height (${no} and ${go} px)`);
+  }, 300);
+  // alex 2026-12-29: with the keyboard open, the "Sign in" title sat under the iPhone's clock. The keyboard and the
+  // clock's room are stand-ins here (a test browser has neither). The usage page is alex's own, without keyboard.js.
+  if (dev !== "desk" && file !== "usage.html") await step(p, "signin", `${file}: with the keyboard open, the title stays under the clock's room`, async () => {
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--safe-top", "59px");
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => innerHeight - 336 });
+      document.activeElement.blur(); document.getElementById("acctEmail").focus();
+    });
+    await page.waitForFunction(() => document.documentElement.classList.contains("kb-up"), null, { timeout: 5000 });
+    await wait(700);
+    const r = await page.evaluate(() => { const d = document.querySelector("dialog.acct"), b = d.getBoundingClientRect(), f = document.getElementById("acctEmail").getBoundingClientRect(); return { top: b.top, bottom: b.bottom, field: f.bottom, keys: visualViewport.height }; });
+    await page.evaluate(() => { delete visualViewport.height; document.documentElement.style.removeProperty("--safe-top"); visualViewport.dispatchEvent(new Event("resize")); });
+    if (r.top < 59) throw new Error(`the sign-in box starts at ${Math.round(r.top)} px, under the clock (59 px)`);
+    if (r.bottom > r.keys + 1 || r.field > r.keys) throw new Error(`the box goes behind the keyboard: ${JSON.stringify(r)}`);
+  }, 300);
+  // The email has no link to fall back on, so the code box must still be there after a reload or a closed box.
+  await step(p, "signin", `${file}: the code box is still there after a reload`, async () => {
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfAccount && window.tfAccount.open, null, { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 1500 }).catch(() => {});
+    await page.evaluate(() => window.tfAccount.open());
+    await page.waitForSelector("#acctCode", { state: "visible", timeout: 5000 }).catch(() => { throw new Error("nowhere to type the emailed code after a reload"); });
+    const em = await page.inputValue("#acctEmail");
+    if (em !== "probe@example.com") throw new Error(`the email the code went to isn't filled in ("${em}")`);
+    const msg = await page.textContent("#acctMsg");
+    if (!/code to probe@example\.com/.test(msg) || !/junk folder/i.test(msg)) throw new Error(`nothing says where the code went: "${msg}"`);
+    await page.fill("#acctEmail", "other@example.com");
+    await page.evaluate(() => { document.querySelector("dialog.acct").close(); window.tfAccount.open(); });
+    if ((await page.inputValue("#acctEmail")) !== "other@example.com") throw new Error("reopening the box put the old address back over the one just typed");
+    // The code is checked with the address it was sent to, whatever the Email field says since.
+    const n = sent.length;
+    good = false;   // a refused code
+    await page.fill("#acctCode", "12345678");
+    await page.click("#acctCodeGo");
+    for (let i = 0; i < 40 && sent.length === n; i++) await wait(250);
+    if (!sent[n] || sent[n].what !== "verify" || sent[n].email !== "probe@example.com") throw new Error(`the code wasn't checked with the address it was sent to: ${JSON.stringify(sent[n] || null)}`);
+    // Refused there, it is tried with the address in the field: a code asked for on another device.
+    for (let i = 0; i < 40 && !sent.slice(n).some((s) => s.email === "other@example.com"); i++) await wait(250);
+    if (!sent.slice(n).some((s) => s.what === "verify" && s.email === "other@example.com")) throw new Error("a code asked for on another device isn't tried with the address typed in the Email field");
+  }, 300);
   await p.ctx.close();
 }
 }
@@ -12751,6 +12866,9 @@ for (const dev of DEVICES) {
   await import("./page-over-test.mjs").then((m) => m.pageOverCheck({ phone, SITE, SPORTS, DESK, desk: dev === "desk", results, appStandIn, iosKeys, androidKeys }))
     .catch((e) => results.push({ sport: "app", step: "My rides opens over the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   await signIn(dev);
+  // Signing in loads the app again once, not twice (alex 2026-12-29): scripts/signin-once/check.mjs.
+  await import("./signin-once/check.mjs").then((m) => m.signInOnceCheck({ phone, step, SITE, wait, opts: dev === "desk" ? DESK : PHONE, desk: dev === "desk" }))
+    .catch((e) => results.push({ sport: "signin", step: "Signing in loads the app again once", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   if (dev === "phone") await french().catch((e) => results.push({ sport: "fr", step: "French", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
 }
 await browser.close();
