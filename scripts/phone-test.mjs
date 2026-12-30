@@ -11154,6 +11154,20 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
   }, 300);
   await codeSent("Create an account", "Almost done", () => page.click("#acctSend"));
   await codeSent("Email me a code", "Once you're in", async () => { await page.click("#acctHave"); await page.click("#acctLink"); });
+  // A code asked for on another device: nothing waits here, and "too many" must still give a place to type it.
+  await step(p, "signin", `${file}: too many emails with no code waiting here: still a place to type one`, async () => {
+    busy = true;
+    for (const [btn, link] of [["#acctHave", "#acctLink"], ["#acctNew", "#acctSend"]]) {
+      if (await page.isVisible(btn)) await page.click(btn);
+      await page.evaluate(() => { document.getElementById("acctCodeBox").hidden = true; document.getElementById("acctMsg").textContent = ""; });
+      await page.fill("#acctPass", "probe-password-1");
+      await page.click(link);
+      await page.waitForFunction(() => /^Too many .* type it below/.test(document.getElementById("acctMsg").textContent), null, { timeout: 15_000 }).catch(() => { throw new Error(`${link}: nothing says there were too many emails`); });
+      if (!(await page.isVisible("#acctCode"))) throw new Error(`${link}: nowhere to type a code asked for on another device`);
+    }
+    await page.click("#acctHave");
+    busy = false;
+  }, 300);
   // alex 2026-12-29: a second tap said "Too many emails just now" in dark red on dark green, with nowhere to type the
   // code that had already come.
   await step(p, "signin", `${file}: too many emails: the code box stays, and the message reads on the dark look`, async () => {

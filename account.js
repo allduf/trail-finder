@@ -114,7 +114,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   <div class="acct-alt"><button type="button" id="acctNew">New here? Create an account</button><button type="button" id="acctHave" hidden>Already have an account? Sign in</button><button type="button" id="acctLink">Forgot password? Email me a code</button></div>
   <div id="acctCodeBox" class="acct-code" hidden>
     <label for="acctCode">Code from the email</label>
-    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" placeholder="123456">
+    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" placeholder="12345678">
     <div class="acct-row"><button type="button" class="go" id="acctCodeGo">Sign in with the code</button></div>
   </div>
 </form>
@@ -440,7 +440,8 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     const taken = (error && /already|registered|exists/i.test(error.message)) || (!error && data.user && data.user.identities && !data.user.identities.length);
     if (error && /captcha/i.test(error.message)) say(CAP_MSG, true);
     else if (taken) { setMode("in"); say("You already have an account with this email. Type your password and tap Sign in.", false); q("acctPass").focus(); }
-    else if (error) say(/sending|email.*(send|deliver)|smtp/i.test(error.message) ? "We couldn't send the email to finish your account just now. Try again in a few minutes. If it keeps happening, write to trailfinder.help@outlook.com." : /rate|seconds/i.test(error.message) ? "Too many tries just now. Wait a minute and try again." : error.message, true);
+    else if (error && /rate|seconds/i.test(error.message)) tooMany("Too many tries just now.");
+    else if (error) say(/sending|email.*(send|deliver)|smtp/i.test(error.message) ? "We couldn't send the email to finish your account just now. Try again in a few minutes. If it keeps happening, write to trailfinder.help@outlook.com." : error.message, true);
     else if (data.session) { box.close(); toast("Your account is ready. You're signed in."); }
     else { codeFor(c.email); say(`Almost done: we emailed a code to ${c.email}. Type it below. Can't find it? Check your junk folder too.`); }
   }
@@ -456,7 +457,8 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     const { error } = await api.client.auth.signInWithOtp({ email: c.email, options: withCap(cap, { emailRedirectTo: redirect() }) });
     q("acctLink").disabled = false;
     if (error && /captcha/i.test(error.message)) say(CAP_MSG, true);
-    else if (error) say(/rate|seconds/i.test(error.message) ? "Too many emails just now. Wait a minute and try again." : /sending|smtp/i.test(error.message) ? "We couldn't send the email just now. Try again in a few minutes. If it keeps happening, write to trailfinder.help@outlook.com." : error.message, true);
+    else if (error && /rate|seconds/i.test(error.message)) tooMany("Too many emails just now.");
+    else if (error) say(/sending|smtp/i.test(error.message) ? "We couldn't send the email just now. Try again in a few minutes. If it keeps happening, write to trailfinder.help@outlook.com." : error.message, true);
     else { codeFor(c.email); say(`We emailed a code to ${c.email}. Type it below. Can't find it? Check your junk folder too. Once you're in, you can set a new password under Account → Settings.`); }
   });
   // Sign in with the code from the email (alex 2026-11-03). The iPhone app can't catch email links (they open Safari,
@@ -474,12 +476,14 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     return w && Date.now() - w.at < 3600e3 && w.email || "";
   }
   function codeFor(email) { codeSentTo = { email, at: Date.now() }; lsSet("tf:codeWait", JSON.stringify(codeSentTo)); q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
+  // The code may have come already, asked for on another device or before a reload: always a place to type it.
+  function tooMany(what) { q("acctCodeBox").hidden = false; say(`${what} If you already have a code, type it below. If not, wait a minute and try again.`, true); }
   async function useCode() {
     const token = q("acctCode").value.replace(/\D/g, ""), typed = q("acctEmail").value.trim();
     // The address the code went to, whatever the Email field says since; then the one in the field, for a code asked
     // for on another device.
     const emails = [...new Set([codeWait(), typed].filter(Boolean))];
-    if (token.length < 6) { say("Type the code from the email (6 numbers or more).", true); q("acctCode").focus(); return; }
+    if (token.length < 6) { say("Type the whole code from the email.", true); q("acctCode").focus(); return; }
     if (!emails.length) { q("acctEmail").reportValidity(); return; }
     await api.load();
     if (!api.client) { say("Sign-in isn't available right now. Try again later.", true); return; }
