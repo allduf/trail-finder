@@ -33,6 +33,7 @@ import { createServer } from "node:http";
 import { readFile, mkdir, appendFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inPart, partText } from "./ci/parts.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
 const BROWSER = process.env.BROWSER || "webkit";
@@ -860,7 +861,7 @@ function cutOff() {
 }
 
 for (const key of Object.keys(CONDS)) {
-  if (ONLY.length && !ONLY.includes(key)) continue;
+  if (ONLY.length ? !ONLY.includes(key) : !inPart("conditions", key)) continue;   // TEST_PART: scripts/ci/parts.mjs
   cond = key;
   console.log(`\n== ${TITLES[key]}`);
   const t = Date.now();
@@ -871,12 +872,13 @@ await browser.close();
 server.close();
 
 // ---------- report ----------
+if (!results.length) results.push({ cond: "weak", step: "This part of the test", ok: false, note: "it ran nothing", shot: "" });
 const bad = results.filter((r) => !r.ok);
-const md = [`## 🌧 Tough conditions (${BROWSER === "webkit" ? "Safari engine" : BROWSER}, iPhone ${PHONE.viewport.width}×${PHONE.viewport.height})`, "",
+const md = [`## 🌧 Tough conditions (${BROWSER === "webkit" ? "Safari engine" : BROWSER}, iPhone ${PHONE.viewport.width}×${PHONE.viewport.height}${partText})`, "",
   bad.length ? `**${bad.length} problem${bad.length > 1 ? "s" : ""}** in ${results.length} steps.` : `**All ${results.length} steps passed.**`, "",
   "| Condition | Step | Result |", "|---|---|---|",
   ...results.map((r) => `| ${TITLES[r.cond]} | ${r.step} | ${r.ok ? "✓" : "✗ " + r.note.replace(/\|/g, "\\|")} |`), "",
-  "Screenshots of every step: the **conditions-screenshots** download at the bottom of this run's page."].join("\n");
+  `Screenshots of every step: the **conditions-screenshots${partText ? "-" + process.env.TEST_PART[0] : ""}** download at the bottom of this run's page.`].join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md + "\n");
 console.log(`\n${bad.length ? `${bad.length} problem(s)` : "All passed"} in ${results.length} steps.`);
 process.exit(bad.length ? 1 : 0);

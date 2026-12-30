@@ -265,8 +265,11 @@ A command that deletes files or throws changes away can stop and wait until alex
   at iPhone size), "computer" and "merge line" (whose turn it is, see below).
 - "computer" (same workflow, `PART=computer`) tests the website at computer size: turning Skiing's 3D map
   with the mouse, then speed and memory against main (`scripts/speed-check.mjs`: opening, 3D turning, Skiing 3D
-  memory; alex 2026-12-01). The website test ("computer (website)") and the speed check
-  ("computer (speed)") run side by side, and "computer" passes only when both did (alex 2026-12-10: faster checks).
+  memory; alex 2026-12-01). The website test ("computer (website, ...)") and the speed check
+  ("computer (speed, ...)") run side by side, and "computer" passes only when both did (alex 2026-12-10: faster checks).
+- The long tests run in parts, each on its own machine (alex 2026-12-30: about 20 min instead of an hour): "phone (1 of 4)"
+  and so on, and "phone" passes only when every part did. `scripts/ci/parts.mjs` says what runs where. A new check goes
+  inside one of the `mine("...")` groups at the end of `phone-test.mjs`; a new group needs no entry (it runs in part 1).
   "switch" runs in two parts side by side the same way. Never let a gate job pass on a part that was skipped,
   cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
 - "Screens" (`.github/workflows/visual-check.yml`, `scripts/visual-check.mjs`, alex 2026-12-10) takes the same screens on
