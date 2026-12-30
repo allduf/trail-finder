@@ -6,11 +6,29 @@
 // the first is loading cancels it, and the iPhone and Android apps then showed their "No connection" page for a
 // second (alex's sign-in recording, 2026-11-21: sign-in reloads for the account's settings and the friend check).
 // A reload that never finished (cancelled) lets the next one through after 10 s.
+// The "on screen" marks (usage.js, map3d.js) come off here: Safari and the iPhone app send no pagehide when a page that
+// hasn't finished loading loads again, so the next page took it for a crash (alex's sign-in, 2026-12-29).
 window.tfReload = window.tfReload || function () {
   if (window.tfReloading) return;
   window.tfReloading = true; setTimeout(function () { window.tfReloading = false; }, 10000);
+  try { localStorage.removeItem("tf:useAlive"); localStorage.removeItem("tf:3dOpen"); } catch (e) {}
   location.reload();
 };
+// The account's newer settings that came while the map was in use (account.js, NEXT): put in place now, before the map page
+// reads them. One changed on this device since stays: the next sync sorts it out.
+if (document.documentElement.dataset.accountReload === "settings") (function () {
+  try {
+    var n = JSON.parse(localStorage.getItem("tf:settingsNext") || "null"), at = JSON.parse(localStorage.getItem("tf:settingsKeyAt") || "{}") || {};
+    if (!n) return;
+    Object.keys(n).forEach(function (k) {
+      if (localStorage.getItem("tf:" + k) !== n[k].was || (at[k] || 0) > (n[k].at || 0)) return;
+      if (n[k].v == null) localStorage.removeItem("tf:" + k); else localStorage.setItem("tf:" + k, n[k].v);
+      if (n[k].at) at[k] = n[k].at;
+    });
+    localStorage.setItem("tf:settingsKeyAt", JSON.stringify(at));
+    localStorage.removeItem("tf:settingsNext");
+  } catch (e) {}
+})();
 // Why something failed, in plain words for the interface (CLAUDE.md: no raw error codes): never a browser's "Failed to
 // fetch", an "HTTP 503" or a script's own error. A sentence the app wrote itself is kept. Used as "Couldn't load X (...)".
 window.tfErrText = window.tfErrText || function (e) {

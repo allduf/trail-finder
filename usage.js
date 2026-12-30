@@ -452,7 +452,7 @@
     const m = window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen() ? "native 3D" : document.querySelector(".is3d") ? "3D map" : Date.now() - (window.tf3dLeftAt || 0) < 15e3 ? "flat map just after 3D" : "flat map";
     return [sp, m, tab ? `${(tab.textContent || "").trim().slice(0, 12)} tab` : "", afterOut && Date.now() - afterOut < 30e3 ? "after Sign out" : ""].filter(Boolean).join(" · ");
   };
-  const alive = (v) => { try { if (v) { localStorage.setItem(ALIVE, String(Date.now())); localStorage.setItem(CTX, where()); } else localStorage.removeItem(ALIVE); } catch {} };
+  const alive = (v) => { try { if (v && !window.tfReloading) { localStorage.setItem(ALIVE, String(Date.now())); localStorage.setItem(CTX, where()); } else localStorage.removeItem(ALIVE); } catch {} };
   addEventListener("tf:3d", () => { if (document.visibilityState === "visible") alive(true); });
   setInterval(() => { if (document.visibilityState === "visible") alive(true); }, 5000);
   setInterval(room, 5000);
