@@ -290,7 +290,9 @@ async function main(dry) {
   // One ask at a time, and only while fewer than 2 heavy runs go on (scripts/ci/heavy-slot.sh): only the jobs that got no
   // machine start again, so their "slot" job does not wait for that itself.
   const HEAVY = JSON.parse(readFileSync(new URL("./heavy-slot.sh", import.meta.url), "utf8").match(/^HEAVY='(.*)'$/m)[1]);
-  const heavy = d.asks.length ? api("/actions/runs?status=in_progress&per_page=100").workflow_runs.filter((r) => HEAVY.includes(r.name)).length : 0;
+  // Queued ones count too: a run asked again sits in the queue until a Mac is free. (Not the ones GitHub left there for days.)
+  const going = (state) => api(`/actions/runs?status=${state}&per_page=100`).workflow_runs.filter((r) => HEAVY.includes(r.name) && Date.now() - new Date(r.run_started_at) < 864e5).length;
+  const heavy = d.asks.length ? going("in_progress") + going("queued") : 0;
   for (const r of heavy < 2 ? d.asks.sort((a, b) => b.doneMin - a.doneMin) : []) {
     // A run GitHub refuses to start again must not hold up the others: on to the next one.
     try { api(`/actions/runs/${r.id}/rerun-failed-jobs`, "POST"); break; }
