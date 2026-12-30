@@ -1,2 +1,2 @@
 Sign-in links count only for your own account, and booking links on huts and camps open only real web pages. ||| Les liens de connexion ne comptent que pour votre propre compte, et les liens de réservation des refuges et des campings n'ouvrent que de vraies pages Web.
-Your account has no room for more photos. The newest ones stay on this device only. ||| Votre compte n'a plus de place pour d'autres photos. Les plus récentes restent sur cet appareil seulement.
+Your account is full. Some rides stay on this device only. ||| Votre compte est plein. Certaines sorties restent sur cet appareil seulement.

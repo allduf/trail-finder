@@ -1259,23 +1259,21 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
     try { localStorage.setItem("tf:stravaGone", JSON.stringify([k, ...l].slice(0, 2000))); } catch {}
     window.dispatchEvent(new Event("tf:setting"));   // to the account (account.js)
   };
-  // The account said no (supabase/account-limits.sql), not the connection.
-  const refused = (e) => /row-level security|account is full|too big to save|busy, try/i.test(String((e && e.message) || e));
-  let photosFull = false;
+  // The account said no (supabase/account-limits.sql), not the connection or a sign-in that ended: that ride stays whole
+  // on this device, and the others still go.
+  const refused = async (e) => /row-level security|account is full|too big to save|busy, try/i.test(String((e && e.message) || e)) && !!(await acct.client.auth.getSession()).data.session;
   async function uploadRide(ride) {
     if (gone().has(ride.id)) return;   // deleted here meanwhile
     const c = acct.client, uid = acct.user.id;
     const photos = (await photosOf(ride.id)).sort((a, b) => a.order - b.order);
     const { data: old, error: e1 } = await c.from("rides").select("data").eq("user_id", uid).eq("id", ride.id).maybeSingle();
     if (e1) throw e1;
-    const left = new Set();   // photos the account has no room for: they stay on this device
     const had = new Set(((old && old.data.photos) || []).map((p) => p.id));
     for (const p of photos) {
       if (had.has(p.id)) continue;
       for (const [blob, thumb] of [[p.blob, false], [p.thumb, true]]) {
         if (!blob) continue;
         const { error } = await c.storage.from(BUCKET).upload(photoPath(uid, ride.id, p.id, thumb), blob, { upsert: true, contentType: blob.type || "image/jpeg" });
-        if (error && refused(error)) { photosFull = true; left.add(p.id); await dbPut("photos", { ...p, onlyHere: true }); break; }
         if (error) throw error;
       }
     }
@@ -1283,7 +1281,7 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
     const dropped = [...had].filter((id) => !keep.has(id));
     if (dropped.length) await c.storage.from(BUCKET).remove(dropped.flatMap((id) => [photoPath(uid, ride.id, id, false), photoPath(uid, ride.id, id, true)]));
     const { cover, owner, ...data } = ride;
-    data.photos = photos.filter((p) => !left.has(p.id)).map((p) => ({ id: p.id, order: p.order, thumb: !!p.thumb, added: p.added }));
+    data.photos = photos.map((p) => ({ id: p.id, order: p.order, thumb: !!p.thumb, added: p.added }));
     if (gone().has(ride.id)) return;
     const { error } = await c.from("rides").upsert({ user_id: uid, id: ride.id, data, updated_at: new Date(rideAt(ride)).toISOString() });
     if (error) throw error;
@@ -1312,7 +1310,7 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
       have.delete(m.id);
       if (!cover) cover = p.thumb || p.blob;
     }
-    for (const p of have.values()) if (!p.onlyHere) await dbDel("photos", p.id);   // onlyHere: the account had no room for it
+    for (const p of have.values()) await dbDel("photos", p.id);
     await dbPut("rides", { ...ride, cover, photoCount: photos.length, owner: uid });
   }
   async function deleteRemote(id, photos) {
@@ -1370,10 +1368,10 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
           goneDrop(id);
         }
         const remote = new Map(rows.filter((r) => !del.has(r.id)).map((r) => [r.id, Date.parse(r.updated_at)]));
-        let up = 0, bad = 0, failed = 0;
+        let up = 0, bad = 0, failed = 0, full = 0;
         // One ride that can't go up or come down (a photo refused, a ride too big) no longer ends the whole sync, which
         // kept every later ride off the account for good; 3 in a row is no signal: stop (MTB bug hunt pass 5, S-e).
-        const each = async (fn) => { try { await fn(); bad = 0; return true; } catch (e) { failed++; console.warn("Ride sync: one ride failed:", e); if (!refused(e) && ++bad >= 3) throw e; return false; } };
+        const each = async (fn) => { try { await fn(); bad = 0; return true; } catch (e) { console.warn("Ride sync: one ride failed:", e); if (await refused(e)) { full++; return false; } failed++; if (++bad >= 3) throw e; return false; } };
         for (const r of local) {
           if (r.owner && r.owner !== uid) continue;
           if (r.localOnly && !r.owner) continue;                         // kept on this device (Strava archive)
@@ -1386,7 +1384,7 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
           else if (at < rideAt(r) || !r.owner) await each(() => uploadRide(r));
         }
         for (const id of remote.keys()) if (await each(() => downloadRide(id))) changed = true;
-        acct.setSyncNote(photosFull ? "Your account has no room for more photos. The newest ones stay on this device only." : failed ? "Couldn't reach your account just now. Rides are still saved on this device." : up ? `Moved ${up} ride${up > 1 ? "s" : ""} from this device into your account.` : "Your rides are up to date.");
+        acct.setSyncNote(full ? "Your account is full. Some rides stay on this device only." : failed ? "Couldn't reach your account just now. Rides are still saved on this device." : up ? `Moved ${up} ride${up > 1 ? "s" : ""} from this device into your account.` : "Your rides are up to date.");
       } catch (e) {
         acct.setSyncNote("Couldn't reach your account just now. Rides are still saved on this device.");
         console.warn("Ride sync failed:", e);

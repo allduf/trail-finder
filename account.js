@@ -344,7 +344,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     api.user = user;
     if (user) { codeSentTo = null; codeAsked = false; lsSet("tf:codeWait", null); }
     paintButtons();
-    if (was === now) return;
+    if (was === now) { if (user && user.email) lsSet(LAST_EMAIL, user.email); return; }   // a changed email
     if (!was && now && box.open) openBox();
     // Signed in here and now, not a sign-in this page opened with (which can also come late, on a weak signal).
     const here = now && !opened && !api.over;   // over: signed in on a page over the map (page-over.js)

@@ -68,9 +68,9 @@ begin
   if jsonb_typeof(tf_use.events) = 'array' and jsonb_array_length(tf_use.events) > 0
      and not tf_use_room(least(jsonb_array_length(tf_use.events), 200)) then
     -- Past the day's room only crashes and errors still count (alex's crash alerts), 300 a day from one connection.
-    if not tf_limit('use-crash', 300) then return; end if;
-    tf_use.events := (select coalesce(jsonb_agg(e), '[]'::jsonb) from (select e from jsonb_array_elements(tf_use.events) e where e->>'k' in ('crash', 'error') limit 5) x);
-    if jsonb_array_length(tf_use.events) = 0 then return; end if;
+    tf_use.events := (select coalesce(jsonb_agg(e), '[]'::jsonb) from (select e from jsonb_array_elements(tf_use.events) e
+      where e->>'k' in ('crash', 'error') order by e->>'k' = 'crash' desc limit 5) x);
+    if jsonb_array_length(tf_use.events) = 0 or not tf_limit('use-crash', 300) then return; end if;
   end if;
   insert into tf_use_devices (device, os, screen) values (tf_use.device, left(tf_use.os, 40), left(tf_use.screen, 20))
   on conflict (device) do update set os = excluded.os, screen = excluded.screen, last_seen = now();

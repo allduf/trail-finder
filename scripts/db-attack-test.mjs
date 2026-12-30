@@ -154,7 +154,7 @@ check("a rider isn't an admin or a friend", as(B, "select tf_is_admin(), tf_is_f
   check("one connection adds at most 30,000 usage rows a day", !e.err && n > 0 && n <= 30000, e.err || `${n} rows`);
   for (let i = 0; i < 6; i++) flood(`10.0.1.${i}`, 160);
   const all = Number(own("select count(*) from tf_use_events"));
-  const crash = psql(`select set_config('request.headers', '{"cf-connecting-ip":"10.0.0.5"}', false); select tf_use('attack-device-1', 'x', 'x', '[{"s":"s","k":"crash","w":"real crash"},{"s":"s","k":"tap","w":"after"}]')`);
+  const crash = psql(`select set_config('request.headers', '{"cf-connecting-ip":"10.0.0.5"}', false); select tf_use('attack-device-1', 'x', 'x', '[{"s":"s","k":"tap","w":"after"}]') from generate_series(1, 400); select tf_use('attack-device-1', 'x', 'x', '[${'{"s":"s","k":"error","w":"e"},'.repeat(6)}{"s":"s","k":"crash","w":"real crash"},{"s":"s","k":"tap","w":"after"}]')`);
   check("a crash still counts past the day's room", !crash.err && own("select count(*) from tf_use_events where kind = 'crash'") === "1" && own("select count(*) from tf_use_events where what = 'after'") === "0", crash.err || "it was dropped");
   const v6 = (ip) => psql(`select set_config('request.headers', '{"cf-connecting-ip":"${ip}"}', false); select tf_client_ip()`).out.split("\n").pop();
   check("one IPv6 connection counts as one, another as another", v6("2001:db8:1:2::1") === v6("2001:db8:1:2:aaaa::9") && v6("2001:db8:1:2::1") !== v6("2001:db8:1:3::1"), v6("2001:db8:1:2::1"));
