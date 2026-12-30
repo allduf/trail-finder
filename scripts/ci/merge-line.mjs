@@ -52,6 +52,12 @@ export function keptOut(p) {
   return null;
 }
 
+// A job cancelled before a machine took it, and GitHub's own note says so. When a run is asked again, GitHub can copy that
+// result into the new try without its note (PR 1566's Signal test, 2026-12-30: the whole run then says "cancelled"): the
+// copy ended before it started. One cancelled by hand while it waited has neither.
+export const gotNoMac = (job, notes) => job.conclusion === "cancelled" && !job.runner_name
+  && (Date.parse(job.completed_at) < Date.parse(job.started_at) || notes().some((a) => /not acquired by Runner/i.test(a.message || "")));
+
 // Where a pull request's checks stand on its newest commit. runs: the newest pull_request run of each workflow.
 export function checks(p) {
   const by = Object.fromEntries(p.runs.map((r) => [r.name, r]));
@@ -179,6 +185,13 @@ function selfTest() {
   asked("asked again, no Mac yet: out of the line, no second ask", [{ ...run("Low power 3D", null, 3), noMacYet: true }], "", true);
   ok("waiting for a Mac on its own turn: keeps it", [pr(1, { turn: true, runs: [run("Phone test", "success"), { ...run("Low power 3D", null, 2), noMacYet: true }] })], 1, "wait");
   asked("no Mac beside a real failure: never", [mac(2, 31), run("Signal test", "failure")], "", false);
+  const job = (what, j, note, want) => { const got = gotNoMac({ conclusion: "cancelled", runner_name: null, ...j }, () => (note ? [{ message: note }] : [])); console.log(`${got === want ? "✓" : "✗"} ${what}`); if (got !== want) fails++; };
+  const at = { started_at: "2026-12-30T21:05:12Z", completed_at: "2026-12-30T21:35:00Z" }, note = "The job was not acquired by Runner of type hosted even after multiple attempts";
+  job("no Mac, with GitHub's note", at, note, true);
+  job("no Mac, copied into the next try without the note", { ...at, completed_at: "2026-12-30T20:13:32Z" }, "", true);
+  job("cancelled by hand while it waited: not a missing Mac", at, "", false);
+  job("cancelled on a machine: not a missing Mac", { ...at, runner_name: "GitHub Actions 1", completed_at: "2026-12-30T20:13:32Z" }, note, false);
+  job("failed: not a missing Mac", { ...at, conclusion: "failure" }, note, false);
   ok("native.js waits for the app checks that run on it", [pr(1, { files: ["native.js"], runs: [run("Phone test", "success"), run("Low power 3D")] })], 1, "wait");
   const app = ["ios-app/App.swift"];
   ok("apps wait for Low power 3D and Signal test", [pr(1, { files: app })], 1, "wait");
@@ -207,17 +220,17 @@ async function main(dry) {
     const newest = new Map();
     for (const r of api(`/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`).workflow_runs)
       if (r.name !== "Merge line" && (!newest.has(r.name) || newest.get(r.name).created_at < r.created_at)) newest.set(r.name, r);   // its own runs are no check
-    return [...newest.values()].map((r) => ({ id: r.id, name: r.name, status: r.status, conclusion: r.conclusion, attempt: r.run_attempt,
-      doneMin: minutes({ created_at: r.updated_at }), ...(APP_CHECKS.concat(MAC_CHECKS).includes(r.name) && {
-        noMac: r.conclusion === "failure" && noMac(r.id),
-        noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && j.labels.some((l) => /^(macos|xcode)/.test(l))) }) }));
+    return [...newest.values()].map((r) => { const app = APP_CHECKS.concat(MAC_CHECKS).includes(r.name), none = app && ["failure", "cancelled"].includes(r.conclusion) && noMac(r.id);
+      return { id: r.id, name: r.name, status: r.status, conclusion: none ? "failure" : r.conclusion, attempt: r.run_attempt,
+      doneMin: minutes({ created_at: r.updated_at }), ...(app && {
+        noMac: none,
+        noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && j.labels.some((l) => /^(macos|xcode)/.test(l))) }) }; });
   };
   const jobsOf = (id) => api(`/actions/runs/${id}/jobs?per_page=100`).jobs;
   // Every job that did not pass was cancelled before a machine took it, and GitHub's own note on it says so.
   const noMac = (id) => {
     const bad = jobsOf(id).filter((j) => !["success", "skipped"].includes(j.conclusion));
-    return bad.length > 0 && bad.every((j) => j.conclusion === "cancelled" && !j.runner_name
-      && api(`/check-runs/${j.id}/annotations`).some((a) => /not acquired by Runner/i.test(a.message || "")));
+    return bad.length > 0 && bad.every((j) => gotNoMac(j, () => api(`/check-runs/${j.id}/annotations`)));
   };
 
   // Main taken in by a workflow (this line, "Fix PR conflicts"), so nobody wrote code in it. A merge made by anyone else,
