@@ -62,7 +62,7 @@ dialog.live .lv-row { display: flex; gap: 8px; }
 dialog.live .lv-row > * { flex: 1; min-width: 0; }
 dialog.live .lv-go { display: block; width: 100%; margin-top: 14px; font: inherit; font-weight: 800; padding: 12px; border-radius: 12px; border: 0; background: var(--cta); color: var(--cta-fg); cursor: pointer; }
 dialog.live .lv-btn { font: inherit; font-weight: 700; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip, transparent); color: var(--fg); cursor: pointer; }
-dialog.live .lv-stop { width: 100%; margin-top: 10px; color: #c92a2a; }
+dialog.live .lv-stop { width: 100%; margin-top: 10px; color: var(--err, #c0392b); }
 dialog.live .lv-on { display: flex; align-items: center; gap: 8px; font-weight: 800; color: #2b8a3e; }
 dialog.live .lv-on::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #2b8a3e; animation: lvPulse 1.6s infinite; }
 dialog.live .lv-link { font-size: .8rem; word-break: break-all; color: var(--muted); user-select: all; -webkit-user-select: all; }
@@ -70,8 +70,8 @@ dialog.live h3 { margin: 14px 0 4px; font-size: .74rem; font-weight: 800; letter
 dialog.live ul { list-style: none; margin: 0; padding: 0; }
 dialog.live li button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; padding: 8px 4px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
 dialog.live li small { display: block; color: var(--muted); font-size: .8rem; }
-dialog.live li .late { color: #c92a2a; font-weight: 700; }
-dialog.live .lv-err { color: #c92a2a; font-weight: 700; }
+dialog.live li .late { color: var(--err, #c0392b); font-weight: 700; }
+dialog.live .lv-err { color: var(--err, #c0392b); font-weight: 700; }
 dialog.live label.lv-check { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: .9rem; margin: 14px 0 0; }
 dialog.live label.lv-check input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: #2f8a3e; }
 .lv-pin { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.45); color: #fff; font: 800 14px/24px system-ui, sans-serif; text-align: center; box-sizing: border-box; }
@@ -100,7 +100,7 @@ dialog.live .lv-pin { flex: none; }
 .lv-bar .lv-chip.lv-every { padding: 4px 10px; font-weight: 800; }
 .lv-bar .lv-chip b { display: block; font-size: .82rem; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lv-bar .lv-chip small { display: block; color: var(--muted); font-size: .72rem; white-space: nowrap; }
-.lv-bar .lv-chip small .late { color: #c92a2a; font-weight: 700; }
+.lv-bar .lv-chip small .late { color: var(--err, #c0392b); font-weight: 700; }
 .lv-bar .lv-chip.lost { border-color: #c92a2a; box-shadow: inset 0 0 0 1px #c92a2a; }
 .lv-bar .lv-pin { width: 26px; height: 26px; border-width: 2px; font-size: 12px; line-height: 22px; animation: none; }
 .lv-bar .lv-pin.two { font-size: 10px; }

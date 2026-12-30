@@ -12,11 +12,17 @@
   if (!vv) return;
   const root = document.documentElement;
   const TYPING = "textarea, select, [contenteditable=''], [contenteditable=true], input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=color]):not([type=image]):not([type=hidden])";
+  // The room for the clock at the top of the phone (page-over.js gives --safe-top to a page over the map). alex 2026-12-29:
+  // "With the keyboard open, the Sign in title sits under the clock".
+  const SAFE = "var(--safe-top, env(safe-area-inset-top, 0px))";
   const css = document.createElement("style");
-  css.textContent = `html.kb-up dialog[open] { margin-top: calc(var(--kb-top, 0px) + 8px) !important; margin-bottom: auto !important;
-  top: 0 !important; bottom: 0 !important; transform: none !important; max-height: calc(var(--kb-h, 100vh) - 16px) !important; overflow-y: auto !important; }
+  css.textContent = `html.kb-up dialog[open] { margin-top: calc(var(--kb-top, 0px) + ${SAFE} + 8px) !important; margin-bottom: auto !important;
+  top: 0 !important; bottom: 0 !important; transform: none !important; max-height: calc(var(--kb-h, 100vh) - ${SAFE} - 16px) !important; overflow-y: auto !important; }
+.kb-safe { position: fixed; top: 0; left: 0; width: 0; height: ${SAFE}; visibility: hidden; pointer-events: none; }
 .kb-room::after { content: ""; display: block; height: var(--kb-room, 0px); flex: none; }`;
   document.head.append(css);
+  const clock = document.createElement("div");
+  clock.className = "kb-safe";
 
   let field = null, aligned = false, timers = [];
   let padded = null, padPx = 0, lifted = null, liftWas = "", liftPx = 0;
@@ -43,7 +49,8 @@
     root.classList.add("kb-up");
     root.style.setProperty("--kb-top", vv.offsetTop + "px");
     root.style.setProperty("--kb-h", vv.height + "px");
-    const visTop = vv.offsetTop + 8, visBot = vv.offsetTop + vv.height - 10;
+    if (!clock.isConnected) document.body.append(clock);
+    const visTop = vv.offsetTop + clock.offsetHeight + 8, visBot = vv.offsetTop + vv.height - 10;
     const sc = scrollerOf(field);
     if (sc) {
       const s = sc.getBoundingClientRect();

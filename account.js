@@ -59,7 +59,7 @@ dialog.acct button { font: inherit; font-weight: 600; padding: 9px 14px; border-
 dialog.acct button.go { background: var(--accent); color: var(--accent-fg, #fff); border-color: transparent; }
 dialog.acct button:disabled { opacity: .6; cursor: default; }
 dialog.acct .acct-msg { min-height: 1.2em; font-size: .88rem; margin: 0 0 10px; color: var(--fg); }
-dialog.acct .acct-msg.err { color: #c0392b; }
+dialog.acct .acct-msg.err { color: var(--err, #c0392b); }
 dialog.acct .acct-ok { margin: -6px 0 12px; padding: 8px 10px; border-radius: 9px; font-size: .9rem; font-weight: 600; background: #e3f3e6; color: #1e6b34; }
 dialog.acct .acct-ok:not(.err)::before { content: "\\2713  "; }
 dialog.acct .acct-ok.err { background: #fbe5e2; color: #c0392b; }
@@ -71,7 +71,7 @@ dialog.acct .acct-menu small { display: block; font-weight: 400; color: var(--mu
 dialog.acct button.danger { background: #c0392b; color: #fff; border-color: transparent; }
 dialog.acct .acct-alt a, dialog.acct .acct-legal a { color: var(--accent); font-weight: 600; padding: 2px 0; }
 dialog.acct .acct-legal { font-size: .88rem; } dialog.acct .acct-legal a + a { margin-left: 14px; }
-dialog.acct .acct-alt button.acct-del { color: #c0392b; }
+dialog.acct .acct-alt button.acct-del { color: var(--err, #c0392b); }
 dialog.acct .acct-code { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 dialog.acct #acctPassTip { margin: 4px 0 0; font-size: .8rem; color: var(--muted); }
 dialog.acct .acct-pw { display: block; position: relative; }
@@ -115,7 +115,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   <div class="acct-alt"><button type="button" id="acctNew">New here? Create an account</button><button type="button" id="acctHave" hidden>Already have an account? Sign in</button><button type="button" id="acctLink">Forgot password? Email me a code</button></div>
   <div id="acctCodeBox" class="acct-code" hidden>
     <label for="acctCode">Code from the email</label>
-    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" placeholder="123456">
+    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" placeholder="12345678">
     <div class="acct-row"><button type="button" class="go" id="acctCodeGo">Sign in with the code</button></div>
   </div>
 </form>
@@ -204,8 +204,8 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     q("acctIn").hidden = !!api.user; q("acctOut").hidden = !api.user;
     if (api.user) showSettings(false);
     else {
-      q("acctMsg").textContent = ""; q("acctMsg").className = "acct-msg"; q("acctCodeBox").hidden = true; q("acctCode").value = ""; setMode("in");
-      if (!q("acctEmail").value) q("acctEmail").value = lsGet(LAST_EMAIL) || (savedUser() || {}).email || "";
+      q("acctMsg").textContent = ""; q("acctMsg").className = "acct-msg"; q("acctCode").value = ""; setMode("in");
+      if (!q("acctEmail").value) q("acctEmail").value = codeWait() || lsGet(LAST_EMAIL) || (savedUser() || {}).email || "";
       if (hasToken()) resume();
     }
     if (!box.open) box.showModal();
@@ -259,8 +259,9 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     if (box.open) capReady();
     q("acctPassTip").hidden = q("acctLegal").hidden = !nu;
     q("acctNew").hidden = nu; q("acctHave").hidden = !nu; q("acctLink").hidden = nu;
-    q("acctCodeBox").hidden = true;
-    say(capAsk ? CAP_TAP : "");
+    const sent = !nu && codeWait();   // a new account may be someone else's: "Already have an account? Sign in" shows it
+    q("acctCodeBox").hidden = !(sent || (!nu && codeAsked));
+    say(capAsk ? CAP_TAP : sent ? `We emailed a code to ${sent}. Type it below. Can't find it? Check your junk folder too.` : "");
   }
   function showSettings(on) {
     q("acctMenu").hidden = on; q("acctSettings").hidden = !on; q("acctDelBox").hidden = true;
@@ -285,7 +286,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     return new Promise((resolve) => {
       openBox();
       need = why || "You need a free account for this.";
-      setMode(lsGet(HAD) ? "in" : "new");
+      setMode(lsGet(HAD) || codeWait() ? "in" : "new");
       let done = false;
       const finish = (ok) => {
         if (done) return; done = true;
@@ -337,6 +338,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   function setUser(user) {
     const was = api.user ? api.user.id : null, now = user ? user.id : null;
     api.user = user;
+    if (user) { codeSentTo = null; codeAsked = false; lsSet("tf:codeWait", null); }
     paintButtons();
     if (was === now) return;
     if (!was && now && box.open) openBox();
@@ -446,9 +448,10 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     const taken = (error && /already|registered|exists/i.test(error.message)) || (!error && data.user && data.user.identities && !data.user.identities.length);
     if (error && /captcha/i.test(error.message)) say(CAP_MSG, true);
     else if (taken) { setMode("in"); say("You already have an account with this email. Type your password and tap Sign in.", false); q("acctPass").focus(); }
-    else if (error) say(/sending|email.*(send|deliver)|smtp/i.test(error.message) ? "We couldn't send the email to finish your account just now. Try again in a few minutes. If it keeps happening, write to trailfinder.help@outlook.com." : /rate|seconds/i.test(error.message) ? "Too many tries just now. Wait a minute and try again." : error.message, true);
+    else if (error && /rate|seconds/i.test(error.message)) tooMany("Too many tries just now.");
+    else if (error) say(/sending|email.*(send|deliver)|smtp/i.test(error.message) ? "We couldn't send the email to finish your account just now. Try again in a few minutes. If it keeps happening, write to trailfinder.help@outlook.com." : error.message, true);
     else if (data.session) { box.close(); toast("Your account is ready. You're signed in."); }
-    else { codeFor(c.email); say(`Almost done: we emailed a code to ${c.email}. Type it below (or tap the link in the email).`); }
+    else { codeFor(c.email); say(`Almost done: we emailed a code to ${c.email}. Type it below. Can't find it? Check your junk folder too.`); }
   }
   function toast(text) {
     const t = document.createElement("div");
@@ -462,23 +465,44 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     const { error } = await api.client.auth.signInWithOtp({ email: c.email, options: withCap(cap, { emailRedirectTo: redirect() }) });
     q("acctLink").disabled = false;
     if (error && /captcha/i.test(error.message)) say(CAP_MSG, true);
-    else if (error) say(/rate|seconds/i.test(error.message) ? "Too many emails just now. Wait a minute and try again." : /sending|smtp/i.test(error.message) ? "We couldn't send the email just now. Try again in a few minutes. If it keeps happening, write to trailfinder.help@outlook.com." : error.message, true);
-    else { codeFor(c.email); say(`We emailed a code to ${c.email}. Type it below. Once you're in, you can set a new password under Account → Settings.`); }
+    else if (error && /rate|seconds/i.test(error.message)) tooMany("Too many emails just now.");
+    else if (error) say(/sending|smtp/i.test(error.message) ? "We couldn't send the email just now. Try again in a few minutes. If it keeps happening, write to trailfinder.help@outlook.com." : error.message, true);
+    else { codeFor(c.email); say(`We emailed a code to ${c.email}. Type it below. Can't find it? Check your junk folder too. Once you're in, you can set a new password under Account → Settings.`); }
   });
   // Sign in with the code from the email (alex 2026-11-03). The iPhone app can't catch email links (they open Safari,
-  // so the rider got signed in there, not in the app); a code typed into the app works everywhere. The email still has
-  // the link too. Needs {{ .Token }} in the Supabase "Magic Link" and "Confirm signup" emails (supabase/email-setup.md).
-  let codeEmail = "";
-  function codeFor(email) { codeEmail = email; q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
+  // so the rider got signed in there, not in the app); a code typed into the app works everywhere. The email has
+  // no link (alex 2026-12-29: its tracked link looked like junk mail). Needs {{ .Token }} in the Supabase "Magic link" and
+  // "Confirm sign up" emails (supabase/email-setup.md).
+  // The email waiting for its code stays on the device for an hour (as long as a code lasts), so the code box is still
+  // there when the box is closed or the page reloads while the rider looks in their mail.
+  // codeSentTo keeps it for this page too, for a browser that blocks storage.
+  let codeSentTo = null, codeAsked = false;   // codeAsked: "Too many emails" said to type a code, so its box stays
+  function codeWait() {
+    let w = null;
+    try { w = JSON.parse(lsGet("tf:codeWait")); } catch {}
+    w = w || codeSentTo;
+    return w && Date.now() - w.at < 3600e3 && w.email || "";
+  }
+  function codeFor(email) { codeSentTo = { email, at: Date.now() }; lsSet("tf:codeWait", JSON.stringify(codeSentTo)); q("acctCodeBox").hidden = false; q("acctCode").value = ""; setTimeout(() => q("acctCode").focus(), 50); }
+  // The code may have come already, asked for on another device or before a reload: always a place to type it.
+  function tooMany(what) { codeAsked = true; q("acctCodeBox").hidden = false; say(`${what} If you already have a code, type it below. If not, wait a minute and try again.`, true); }
   async function useCode() {
-    const token = q("acctCode").value.replace(/\D/g, ""), email = q("acctEmail").value.trim() || codeEmail;
-    if (token.length < 6) { say("Type the code from the email (6 numbers or more).", true); q("acctCode").focus(); return; }
+    const token = q("acctCode").value.replace(/\D/g, ""), typed = q("acctEmail").value.trim();
+    // The address the code went to, whatever the Email field says since; then the one in the field, for a code asked
+    // for on another device.
+    const emails = [...new Set([codeWait(), typed].filter(Boolean))];
+    if (token.length < 6) { say("Type the whole code from the email.", true); q("acctCode").focus(); return; }
+    if (!emails.length) { q("acctEmail").reportValidity(); return; }
     await api.load();
     if (!api.client) { say("Sign-in isn't available right now. Try again later.", true); return; }
     q("acctCodeGo").disabled = true; say("Checking the code…");
     // "email" covers the sign-in and the new-account emails; older projects send new accounts a "signup" code.
-    let { error } = await api.client.auth.verifyOtp({ email, token, type: "email" });
-    if (error) ({ error } = await api.client.auth.verifyOtp({ email, token, type: "signup" }));
+    let error = null;
+    for (const email of emails) {
+      ({ error } = await api.client.auth.verifyOtp({ email, token, type: "email" }));
+      if (error) ({ error } = await api.client.auth.verifyOtp({ email, token, type: "signup" }));
+      if (!error || !/expired|invalid/i.test(error.message)) break;   // no signal, too many tries: say that, not "wrong code"
+    }
     q("acctCodeGo").disabled = false;
     if (error) say(/expired|invalid/i.test(error.message) ? "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again." : error.message, true);
     else box.close();
@@ -578,7 +602,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   const DEVICE_PERSONAL = ["strava", "stravaFolder", "stravaPending", "stravaState", "stravaReady", "stravaAsked", "liveGroups", "liveName", "caHome",
     "repQueue", "gradeQueue", "hiddenRiders", "loamAlerts", "fishAlerts", "avyAlerts", "findsScan", "findsCache", "myFindsNo", "plan", "planPicks",
     "loopWant", "loopSkip", "shareSent", "shareYes", "shareNo", "rideShapes", "riderTrailDraft", "whereRecent", "tripMe", "skiPlan", "motoPlan",
-    "hikeGrades", "usageWho", "pushId", "pushSaved", "pushErr", "settingsAt", "settingsKeyAt"];
+    "hikeGrades", "codeWait", "usageWho", "pushId", "pushSaved", "pushErr", "settingsAt", "settingsKeyAt"];
   api.personalKeys = () => [...SETTINGS.filter((k) => !PREFS.has(k)), ...DEVICE_PERSONAL].map((k) => "tf:" + k).concat(["tf-friend", "tf-admin", "tf:settingsNext"]);
   // Removes the records of an account from one of the app's IndexedDB stores (owner = account id). Never creates the
   // database: a device that never had it stays without it.
