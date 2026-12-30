@@ -1,0 +1,1 @@
+Skiing opens faster on a weak signal: the Winter map fills in at once, then sharpens, and the avalanche weather shows sooner. ||| Le ski s'ouvre plus vite quand le signal est faible : la carte Hiver se remplit d'un coup, puis devient plus nette, et la météo avalanche s'affiche plus tôt.

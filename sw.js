@@ -220,9 +220,12 @@ async function ofmElsewhere(url) {
 // photos are never put in the site's own cache (they used to be, as any same-site file: thousands of them).
 const HUNT_HOSTS = ["openmaps.gov.bc.ca", "geospatial.alberta.ca", "s3.amazonaws.com", "tiles.mapterhorn.com"];
 async function savedFirst(req) {
-  const hit = await offMatch(req.url);
+  // The phone's own files can be busy with the map's pictures: past 0.15 s the network is asked too, and the first to answer
+  // is used, a server's error never before the saved one (alex's recording 2026-12-29: "Reading the terrain…" for 2 to 3 s for a 30 KB file).
+  const look = offMatch(req.url), hit = await Promise.race([look, new Promise((ok) => setTimeout(ok, 150))]);
   if (hit) return hit;
-  return orOlder(req.url, fetch(req), req);
+  const net = orOlder(req.url, fetch(req), req);
+  return Promise.any([look.then((h) => h || Promise.reject(new Error("not saved"))), net.then((r) => (r.ok ? r : Promise.reject(new Error("not there"))))]).catch(() => net);
 }
 // A sharpened photo rebuilt since an area was saved has a new ?r= (SHARP_REV in map3d.js): with no signal, the copy saved
 // or seen under an earlier one shows, newest first, instead of none.
@@ -247,6 +250,26 @@ async function olderPhoto(url) {
 // Their lists of squares (blocks.json, sharp.json) change when the photos are rebuilt: the network first, and the copy
 // saved with an area only with no signal. Before 2026-11-21 nothing answered them offline, so with no signal the saved
 // Winter photos weren't shown (the lists came back empty).
+// Which squares have photos hardly ever changes, and no Winter photo is asked for before the lists are in: the copy from the
+// last visit is used at once and the new one kept for the next (alex's recording 2026-12-29: Skiing's map stayed dark for 3 s
+// with holes after, waiting for these lists on every opening; 6 s more when their site was slow). A copy over a week old
+// waits for the network 1.5 s. An area being saved asks with no-cache
+// (offline.js, map3d.js freshLists): today's list, and the kept one only when that can't come. Only a real list is kept.
+const LISTS_WEEK = 7 * 864e5;
+async function listKept(req, e, ask) {   // ask: how it's asked for with no kept copy
+  if (!F) return ask(req, e);
+  const today = req.cache === "no-cache" || req.cache === "reload" || req.cache === "no-store";
+  const rec = await F.tileGet(req.url), hit = rec && rec.b ? await F.response(rec) : null;
+  const net = (hit && !today ? fetch(req) : ask(req, e)).then((res) => {
+    if (res.ok) { const c = res.clone(); e.waitUntil(c.text().then((t) => (Array.isArray(JSON.parse(t)) ? F.tilePut("tf-lists", req.url, new Blob([t]), "application/json", 50) : null)).catch(() => null)); }
+    return res;
+  });
+  if (!hit) return net;
+  if (today) return net.then((r) => (r.ok ? r : hit), () => hit);
+  e.waitUntil(net.catch(() => null));
+  if (Date.now() - (rec.at || 0) < LISTS_WEEK) return hit;
+  return Promise.race([net.then((r) => (r.ok ? r : hit)), new Promise((ok) => setTimeout(() => ok(hit), 1500))]).catch(() => hit);
+}
 async function savedIfNoNet(req) {
   // A weak signal can hang instead of failing: the saved copy after 4 s.
   try { return await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 4000))]); }
@@ -282,10 +305,10 @@ async function keepTile(kind, url, res) {
   await Promise.all(keys.slice(0, Math.max(0, keys.length - kind.max)).map((k) => c.delete(k)));
 }
 async function tileFirst(req, kind, e) {
-  const url = req.url, off = await offMatch(url);
+  const url = req.url, seen = F ? F.tileGet(url) : null, off = await offMatch(url);   // both looked for at once
   if (off) return off;
   let hit, saved = 0;
-  if (F) { const rec = await F.tileGet(url); if (rec && rec.b) { hit = await F.response(rec); saved = rec.at || 0; } }
+  if (F) { const rec = await seen; if (rec && rec.b) { hit = await F.response(rec); saved = rec.at || 0; } }
   else { hit = await (await caches.open(kind.name)).match(url); saved = hit ? Number(hit.headers.get("x-tf-saved") || 0) : 0; }
   const age = hit ? Date.now() - saved : Infinity;
   // Asked again as a normal download (with CORS), not the picture's own no-cors one: a no-cors answer can't be read,
@@ -313,10 +336,11 @@ self.addEventListener("fetch", (e) => {
   // address, so the saved copy is served first. alex, 2026-10-24 ("it lag", blank map, empty Area list): right after
   // a deploy the page sat waiting on the network for scripts it already had.
   const tile = TILES.find((t) => t.test(url));
+  if (url.origin === self.location.origin && /\/data\/sharp-(r2|canada)\.json$/.test(url.pathname) && !url.search) { e.respondWith(listKept(req, e, networkFirst)); return; }
   if (tile) e.respondWith(tileFirst(req, tile, e).catch(() => fetch(req)));
   else if (url.origin === self.location.origin && (url.searchParams.has("v") || url.pathname.includes("/vendor/"))) e.respondWith(cacheFirst(req));
   else if ((url.origin === self.location.origin || /^(allduf\.github\.io|trailfinder-winter2?\.netlify\.app|trailfinder-w[12]-\d+\.pages\.dev|trailfinder-summer(-15)?\.pages\.dev|trailfinder-sharpmid\.pages\.dev|trailfinder-sharp-\d+\.pages\.dev|trailfinder-sharpca-\d+\.pages\.dev|trailfinder-wide-\d+\.pages\.dev|photos\.trailfinderapp\.ca)$/.test(url.hostname)) && /\/trail-finder-(winter2?|summer|wide)\//.test(url.pathname) && !url.pathname.endsWith(".json")) e.respondWith(savedFirst(req));
-  else if (url.origin !== self.location.origin && /^(allduf\.github\.io|trailfinder-winter2?\.netlify\.app|trailfinder-w[12]-\d+\.pages\.dev|trailfinder-summer(-15)?\.pages\.dev|trailfinder-sharpmid\.pages\.dev|trailfinder-sharp-\d+\.pages\.dev|trailfinder-sharpca-\d+\.pages\.dev|trailfinder-wide-\d+\.pages\.dev|photos\.trailfinderapp\.ca)$/.test(url.hostname) && /\/trail-finder-(winter2?|summer|wide)\/[^/]+\.json$/.test(url.pathname)) e.respondWith(savedIfNoNet(req));
+  else if (url.origin !== self.location.origin && /^(allduf\.github\.io|trailfinder-winter2?\.netlify\.app|trailfinder-w[12]-\d+\.pages\.dev|trailfinder-summer(-15)?\.pages\.dev|trailfinder-sharpmid\.pages\.dev|trailfinder-sharp-\d+\.pages\.dev|trailfinder-sharpca-\d+\.pages\.dev|trailfinder-wide-\d+\.pages\.dev|photos\.trailfinderapp\.ca)$/.test(url.hostname) && /\/trail-finder-(winter2?|summer|wide)\/[^/]+\.json$/.test(url.pathname)) e.respondWith(listKept(req, e, savedIfNoNet));
   else if (url.origin === self.location.origin) e.respondWith(networkFirst(req, e));
   else if (STATIC_HOSTS.includes(url.hostname)) e.respondWith(cacheFirst(req));
   else if (url.hostname === "tiles.openfreemap.org") e.respondWith(openFreeMap(req, e));

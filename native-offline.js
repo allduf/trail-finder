@@ -57,7 +57,7 @@
   // signal (the list comes from the saved site) would leave nothing. So only areas saved (or saved again) after this
   // started are decided, once (tf:offSharp), and with no list nothing is sent at all.
   let r2 = null;
-  const r2Load = () => r2 || (r2 = fetch("data/sharp-r2.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  const r2Load = () => r2 || (r2 = fetch("data/sharp-r2.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((a) => new Set(a.map(([x, y]) => x + "/" + y))).catch(() => { r2 = null; return null; }));
   const tx = (lon) => Math.floor(((lon + 180) / 360) * 2048);
   const ty = (lat) => { const r = (lat * Math.PI) / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2048); };
