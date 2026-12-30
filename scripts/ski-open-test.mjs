@@ -167,14 +167,16 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
         const look = () => {
           const cv = [...document.querySelectorAll(".leaflet-tile-pane canvas.leaflet-tile")].filter((c) => { const r = c.getBoundingClientRect(); return r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight; });
           const on = cv.filter((c) => c.classList.contains("leaflet-tile-loaded") && [...c.getContext("2d").getImageData(128, 128, 1, 1).data].join() === "0,0,255,255").length;
-          if (cv.length && on === cv.length) ok({ n: cv.length, on, own: window.__w.own, asked: window.__tm.opens.length }); else if (Date.now() > end) ok({ n: cv.length, on, own: window.__w.own }); else setTimeout(look, 50);
+          if (cv.length && on === cv.length) ok({ n: cv.length, on, own: window.__w.own, asked: window.__tm.opens.length, at: Math.round(performance.now()) }); else if (Date.now() > end) ok({ n: cv.length, on, own: window.__w.own }); else setTimeout(look, 50);
         };
         look();
       }));
       if (!s.n || s.on < s.n) throw new Error(`${s.n - s.on} of ${s.n} squares had no photo while the phone's map was opening`);
       if (s.own) throw new Error(`the page fetched ${s.own} close photos while the phone's own map was fetching the same ones`);
+      // (it goes two frames after the squares are drawn: given 2 s to go, then judged by when it went, not by this look)
+      await a.page.waitForFunction(() => window.__splash != null, null, { timeout: 2000, polling: 50 }).catch(() => {});
       const lid = await a.page.evaluate(() => { const n = performance.getEntriesByType("navigation")[0]; return { gone: window.__splash == null ? null : Math.round(window.__splash), ready: Math.round(n.domContentLoadedEventEnd) }; });
-      if (lid.gone == null || (lid.ready && lid.gone > lid.ready + 600)) throw new Error(`the launch screen stayed over a map that was drawn (page ready at ${lid.ready} ms, launch screen gone at ${lid.gone} ms)`);
+      if (lid.gone == null || (lid.ready && lid.gone > Math.max(lid.ready, s.at) + 600)) throw new Error(`the launch screen stayed over a map that was drawn (page ready at ${lid.ready} ms, map drawn at ${s.at} ms, launch screen gone at ${lid.gone} ms)`);
       await wait(6000);
       if (!(await a.page.evaluate(() => window.__w.own))) throw new Error("the phone's map didn't come, and the page never fetched its own close photos");
     }, 0);
