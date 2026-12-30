@@ -107,7 +107,11 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       const soon = (ms) => page.evaluate((ms) => Promise.race([new Promise((ok) => { const t = setInterval(() => { if (!window.tfWinterSoon) return; clearInterval(t); ok(window.tfWinterSoon(12, 649, 1385)); }, 50); }), new Promise((ok) => setTimeout(ok, ms))]).then((b) => !!b), ms);
       await go();
       if (!(await soon(10000))) throw new Error("no far-view photo at the first opening: nothing to remember");
-      await wait(300);
+      // Another place, then back to one already in: the last one used is the one to remember.
+      await page.evaluate(async () => { await window.tfWinterSoon(12, 657, 1385); await window.tfWinterSoon(12, 649, 1385); });
+      await wait(900);
+      const first = await page.evaluate(() => (JSON.parse(localStorage.getItem("tf:wideLast") || "[]")[0] || [])[0]);
+      if (first !== "10/162/346") throw new Error(`the next opening would start with ${first}, not the last photo used (10/162/346)`);
       hang = true;
       await go();
       if (!(await soon(6000))) throw new Error("at the second opening the photo under the map waited for the lists");

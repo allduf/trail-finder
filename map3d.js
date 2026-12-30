@@ -2853,8 +2853,18 @@
   let seenWide = [];   // "10/x/y": a far-view photo that was there; "11/x/y": a square with close photos
   try { const a = JSON.parse(localStorage.getItem("tf:wideSeen") || "[]"); if (Array.isArray(a)) seenWide = a; } catch {}
   // The far-view photos under the map now, for the next opening (index.html asks for them first of all: tfWideEarly).
-  let lastWide = [];
-  const lastSeen = (k, url) => { if (lastWide.some((a) => a[0] === k)) return; lastWide = [[k, url], ...lastWide].slice(0, 6); try { localStorage.setItem("tf:wideLast", JSON.stringify(lastWide)); } catch {} };
+  // The last used come first, also ones already in: the map may be back over an earlier place.
+  const usedWide = new Map();
+  let usedT = 0;
+  const lastSeen = (k, url) => {
+    usedWide.delete(k); usedWide.set(k, url);
+    clearTimeout(usedT);
+    usedT = setTimeout(() => {
+      const a = [...usedWide].slice(-6);
+      usedWide.clear(); a.forEach(([q, u]) => usedWide.set(q, u));
+      try { localStorage.setItem("tf:wideLast", JSON.stringify(a.reverse())); } catch {}
+    }, 500);
+  };
   const sawWide = (k) => { if (seenWide.includes(k)) return; seenWide = [k, ...seenWide].slice(0, 40); try { localStorage.setItem("tf:wideSeen", JSON.stringify(seenWide)); } catch {} };
   window.tfWinterSoon = async (z, x, y) => {
     const sq = `11/${x >> Math.max(0, z - 11)}/${y >> Math.max(0, z - 11)}`;
@@ -2875,10 +2885,10 @@
       got.then((b) => {
         if (!b) { soonKept.delete(key); return; }   // none came: asked again next time
         sawWide(key);
-        lastSeen(key, `${wideSite(d, x >> k, y >> k)}${key}.webp`);
       }, () => soonKept.delete(key));
     }
     const big = await got;
+    if (big) lastSeen(key, `${wideSite(d, x >> k, y >> k)}${key}.webp`);
     return big && widePart(big, z, x, y);
   };
   // Skiing: the Winter lists are asked for as soon as this script runs (and on a switch to Skiing), while the page
