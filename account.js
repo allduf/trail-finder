@@ -92,6 +92,7 @@ dialog.acct .acct-cap { margin: 0 0 4px; }
 dialog.acct .acct-cap:empty { display: none; }
 dialog.acct label { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
 dialog.acct .acct-out-row { justify-content: space-between; align-items: center; }
+.acct-cover { position: fixed; inset: 0; z-index: 5000; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); color: var(--fg); font-size: 1.05rem; font-weight: 600; text-align: center; }
 .acct-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 3000; width: min(420px, calc(100vw - 32px)); box-sizing: border-box; background: var(--panel, #fff); color: var(--fg, #111); border: 1px solid var(--line, #ccc); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.25); font-size: .92rem; }`;
   document.head.appendChild(css);
 
@@ -310,8 +311,10 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       try {
         api.client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
         const { data } = await api.client.auth.getSession();
+        if (!data.session && !hasToken()) opened = false;   // the saved sign-in has ended
         setUser(data.session ? data.session.user : null);
         api.client.auth.onAuthStateChange((_ev, session) => {
+          if (!session && !hasToken()) opened = false;
           setUser(session ? session.user : null);
           // The box said "signed in, can't be reached" and the account has since ended that sign-in: the form again.
           if (!session && !hasToken() && q("acctIn").classList.contains("acct-wait")) setMode("in");
@@ -323,6 +326,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     document.head.appendChild(s);
   }));
   const savedSession = hasToken();
+  let opened = savedSession;
   // Signed in on this device, even with no signal (reports.js keeps reports for later). Read fresh each time, so a
   // sign-in after the page opened counts too.
   Object.defineProperty(api, "savedSession", { get: hasToken, enumerable: true });
@@ -335,7 +339,10 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     paintButtons();
     if (was === now) return;
     if (!was && now && box.open) openBox();
-    if (now) { api.sync(); lsSet(HAD, "1"); lsSet(DEVICE, "1"); if (user.email) lsSet(LAST_EMAIL, user.email); }
+    // Signed in here and now, not a sign-in this page opened with (which can also come late, on a weak signal).
+    const here = now && !opened;
+    opened = false;
+    if (now) { api.sync(); if (here) justSignedIn(); lsSet(HAD, "1"); lsSet(DEVICE, "1"); if (user.email) lsSet(LAST_EMAIL, user.email); }
     window.dispatchEvent(new CustomEvent("tf:account", { detail: user }));
   }
 
@@ -571,7 +578,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     "repQueue", "gradeQueue", "hiddenRiders", "loamAlerts", "fishAlerts", "avyAlerts", "findsScan", "findsCache", "myFindsNo", "plan", "planPicks",
     "loopWant", "loopSkip", "shareSent", "shareYes", "shareNo", "rideShapes", "riderTrailDraft", "whereRecent", "tripMe", "skiPlan", "motoPlan",
     "hikeGrades", "usageWho", "pushId", "pushSaved", "pushErr", "settingsAt", "settingsKeyAt"];
-  api.personalKeys = () => [...SETTINGS.filter((k) => !PREFS.has(k)), ...DEVICE_PERSONAL].map((k) => "tf:" + k).concat(["tf-friend", "tf-admin"]);
+  api.personalKeys = () => [...SETTINGS.filter((k) => !PREFS.has(k)), ...DEVICE_PERSONAL].map((k) => "tf:" + k).concat(["tf-friend", "tf-admin", "tf:settingsNext"]);
   // Removes the records of an account from one of the app's IndexedDB stores (owner = account id). Never creates the
   // database: a device that never had it stays without it.
   const dropOwned = (dbName, store, also) => new Promise((resolve) => {
@@ -722,6 +729,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       await api.client.auth.signOut({ scope: "local" }).catch(() => {});
       api.signingOut = false;
       lsSet(DEVICE, null); lsSet(LAST_EMAIL, null); q("acctEmail").value = ""; q("acctPass").value = "";
+      api.left = true;   // friends.js: the public map now
       setUser(null);
       msg.textContent = "Your account is deleted.";
       setTimeout(() => box.close(), 1800);
@@ -867,23 +875,29 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // First run with per-key stamps: this device's settings count as changed when it last changed anything.
   if (!keyAts()) { const at = +(lsGet(STAMP) || 0), o = {}; Object.keys(localSettings()).forEach((k) => { o[k] = at; }); lsSet(KEYAT, JSON.stringify(o)); }
   let snap = localSettings(), pushTimer = null, lastSync = 0, firstSync = true;
-  // Signing in loads the app again once (alex 2026-12-29: "resarted 2 time before fully loaded"). Two things ask for it, the
-  // account's settings here and the friend check (friends.js), and the first one's reload cut the other off, which then
-  // reloaded the next page. So each waits for the other's answer: friends.js for api.synced (the first sync that worked), this one
-  // for tfFriends.asked, at most api.together (a weak signal). With no friend answer by then, the next page gets a note, so
-  // the answer that comes there doesn't restart it again.
-  let syncedOnce = null;
-  api.synced = new Promise((ok) => { syncedOnce = ok; });
-  api.together = 4000;
-  const reloadOnce = () => {
-    const asked = window.tfFriends && window.tfFriends.asked ? window.tfFriends.asked() : null;
-    const late = new Promise((ok) => setTimeout(ok, api.together, "late"));
-    Promise.race([asked, late]).then((r) => {   // true: the friend check was answered
-      if (api.signingOut) return;   // Sign out loads the app again itself
-      try { if (r !== true) sessionStorage.setItem("tf:friendLate", "1"); } catch {}
-      (window.tfReload || (() => location.reload()))();
+  // The app never loads itself again while the map is in use (alex 2026-12-29, two recordings: signing in restarted the app
+  // twice, and 20 s after opening it restarted twice in the middle of 3D). The map page reads most settings once, as it
+  // opens, and the account's settings and the friend check (friends.js) each used to reload it whenever they answered.
+  // - Just signed in: a "Loading your account" cover, both answers, then one load at most. 8 s with no answer: the cover goes.
+  // - Any other time: the account's newer settings wait on the device (NEXT) and i18n.js puts them in place at the next
+  //   opening, before the page reads them. Not written now: the open page would save its older copy over them.
+  const RELOADS = document.documentElement.dataset.accountReload === "settings", NEXT = "tf:settingsNext";
+  let cover = null;
+  function justSignedIn() {
+    if (!RELOADS || cover) return;
+    const el = document.createElement("div");
+    el.className = "acct-cover"; el.setAttribute("role", "status"); el.textContent = "Loading your account…";
+    document.body.appendChild(el);
+    const wasFriend = lsGet("tf-friend"), mine = cover = { el, until: Date.now() + 8000 };
+    const left = (p) => Promise.race([p, new Promise((ok) => setTimeout(ok, mine.until - Date.now(), "late"))]);
+    const friend = new Promise((ok) => setTimeout(ok)).then(() => window.tfFriends && window.tfFriends.asked && window.tfFriends.asked());   // friends.js hears tf:account first
+    mine.friend = left(friend);
+    left(Promise.all([syncing, mine.friend])).then(() => {
+      cover = null;
+      if (api.signingOut) { el.remove(); return; }
+      if (mine.old || lsGet("tf-friend") !== wasFriend) (window.tfReload || (() => location.reload()))(); else el.remove();
     });
-  };
+  }
   window.addEventListener("tf:setting", () => {
     const now = Date.now(), cur = localSettings(), at = keyAts() || {};
     SETTINGS.forEach((k) => { if (cur[k] !== snap[k]) at[k] = now; });
@@ -988,21 +1002,27 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     lastSync = Date.now();
     const { data: row, error } = await api.client.from("settings").select("data, updated_at").eq("user_id", api.user.id).order("updated_at", { ascending: false }).limit(1).maybeSingle();
     if (error) { console.warn("Couldn't load settings:", error.message); syncSay({ error: error.message }); return false; }
+    if (!api.user || api.signingOut) return false;   // signed out meanwhile
+    const next = jparse(lsGet(NEXT), null) || {}, hold = RELOADS && !cover;   // hold: the map is in use
     const local = localSettings(), lat = keyAts() || {}, rdata = (row && row.data) || {}, rat = rdata._at || null;
     const rAll = row ? Date.parse(row.updated_at) || 0 : 0;   // rows saved before per-key stamps: all keys at the row's time
-    const out = {}, outAt = {}, changed = [];
+    const out = {}, outAt = {}, keepAt = {}, changed = [];
     let push = !row;
     SETTINGS.forEach((k) => {
       const lv = local[k] == null ? null : local[k], rv = rdata[k] == null ? null : String(rdata[k]);
       const la = lat[k] || 0, ra = rat ? rat[k] || 0 : rv != null ? rAll : 0;
       const v = MERGE[k] ? MERGE[k](lv, rv, out) : ra > la ? rv : lv;
-      if (v !== lv) { lsSet("tf:" + k, v); changed.push(k); }
+      const wait = v !== lv && hold && !LIVE.has(k) && (firstSync || next[k]);
+      if (wait) next[k] = { v, was: lv, at: Math.max(la, ra) }; else delete next[k];
+      if (v !== lv && !wait) { lsSet("tf:" + k, v); changed.push(k); if (cover && !LIVE.has(k)) cover.old = true; }
       if (v !== rv || (rat && (rat[k] || 0) !== Math.max(la, ra))) push = true;
       if (v != null) out[k] = v;
       if (Math.max(la, ra)) outAt[k] = Math.max(la, ra);
+      if (wait ? la : outAt[k]) keepAt[k] = wait ? la : outAt[k];   // this device still has its own copy till the next opening
     });
     if (!rat && row) push = true;
-    lsSet(KEYAT, JSON.stringify(outAt));
+    lsSet(KEYAT, JSON.stringify(keepAt));
+    lsSet(NEXT, Object.keys(next).length ? JSON.stringify(next) : null);
     snap = localSettings();
     let saveErr = "";
     if (push) {
@@ -1011,13 +1031,9 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     }
     const first = firstSync; firstSync = false;
     if (changed.length) window.dispatchEvent(new CustomEvent("tf:settings-synced", { detail: changed }));
-    // The map page reads most settings once at start, so on the first sync after opening it reloads to show the
-    // account's settings. Later syncs never reload (the rider is using the page); lists like saved routes update live.
     const old = first && changed.some((k) => !LIVE.has(k));
-    if (old && document.documentElement.dataset.accountReload === "settings") reloadOnce();
     // Signed in on a page over the map (page-over.js): the map page has yet to read this account's settings.
-    else if (old && window.tfFramed && !(parent.tfAccount && parent.tfAccount.user)) parent.tfOver.stale();
-    syncedOnce();
+    if (old && window.tfFramed && !(parent.tfAccount && parent.tfAccount.user)) parent.tfOver.stale();
     if (saveErr) { syncSay({ error: saveErr }); return false; }
     syncSay({ at: Date.now(), error: "", routes: jparse(out.planSaved, []).length });
     return true;

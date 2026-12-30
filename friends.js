@@ -2,31 +2,19 @@
 // The app reads localStorage "tf-friend" when it opens (index.html, the tf-pub class in <head> and FRIEND in the main
 // script): "1" = alex or a friend alex added on usage.html (supabase/friends.sql), so the Unofficial chips, Likely MTB
 // paths and possible unmapped lines show, as before. Anyone else gets the public map: hidden or risky trails left out.
-// After each sign-in or sign-out this asks Supabase (tf_is_friend) and reloads the page once when the answer changed.
+// After each sign-in this asks Supabase (tf_is_friend) and keeps the answer for the next time the page opens.
 // The key has no "tf:" prefix, so account.js never syncs it between devices: each device asks for itself.
 (function () {
   const KEY = "tf-friend";
   const now = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
   const save = (v) => { try { if (v) localStorage.setItem(KEY, "1"); else localStorage.removeItem(KEY); } catch {} };
-  // The note account.js leaves when it reloaded before the friend check was answered: for this page only.
-  let late = false;
-  try { late = sessionStorage.getItem("tf:friendLate") === "1"; sessionStorage.removeItem("tf:friendLate"); } catch {}
-  // While Sign out runs (account.js api.signingOut) the reload waits for it: Sign out reloads the page itself once it's
-  // done, so there's no second reload on top of it (two at once were followed by the iPhone app's page restarting 3-7 s
-  // later, twice: usage log 2026-11-22); Delete account doesn't, so the page reloads here once it has finished.
+  // Only kept here: the map changes when the page next opens. Right after a sign-in account.js loads the app again for it,
+  // once, with the account's settings; Sign out loads the app again itself; Delete account does it here, once it has finished.
+  // It used to reload whenever the answer came, in the middle of using the map (alex 2026-12-29).
   const flip = (v) => {
     if (v === now()) return;
     save(v);
-    const go = () => { if (window.tfAccount && window.tfAccount.signingOut) setTimeout(go, 300); else (window.tfReload || (() => location.reload()))(); };
-    // Signed in: the account's settings come first, so one reload shows both (account.js, api.synced). No longer a friend:
-    // not kept waiting by a weak signal.
-    const A = window.tfAccount;
-    if (!A || !A.user || !A.synced) go();
-    else if (!v) Promise.race([A.synced, new Promise((ok) => setTimeout(ok, A.together))]).then(go);
-    // This page already is the reload after a sign-in, made before the friend check was answered: the friend's map comes
-    // when the app is next opened or comes back to the screen, not with a second restart now.
-    else if (late) document.addEventListener("visibilitychange", function back() { if (document.visibilityState === "visible") { document.removeEventListener("visibilitychange", back); go(); } });
-    else A.synced.then(go);
+    if (window.tfAccount && window.tfAccount.left) (window.tfReload || (() => location.reload()))();
   };
   // alex (tf_is_admin) gets More → Friends on this device: "tf-admin" = "1", asked after each sign-in.
   const ADMIN = "tf-admin";
@@ -41,13 +29,11 @@
     if (!a) return;
     if (!user) { saveAdmin(false); placeButton(); flip(false); return; }
     if (!a.client) return;
-    // Both asked at once: the reload after a sign-in waits for the friend answer (true: it came).
-    let answered = false;
+    // Both asked at once: account.js waits for them after a sign-in.
     await Promise.all([
       a.client.rpc("tf_is_admin").then(({ data, error }) => { if (!error) { saveAdmin(data === true); placeButton(); } }).catch(() => {}),
-      a.client.rpc("tf_is_friend").then(({ data, error }) => { if (!error) { answered = true; flip(data === true); } }).catch(() => {}),   // an error: no signal, or friends.sql not run yet: keep what this device knew
+      a.client.rpc("tf_is_friend").then(({ data, error }) => { if (!error) flip(data === true); }).catch(() => {}),   // an error: no signal, or friends.sql not run yet: keep what this device knew
     ]);
-    return answered;
   }
 
   // ---------- More → Friends (alex only): add or remove who sees unofficial trails, right in the app ----------

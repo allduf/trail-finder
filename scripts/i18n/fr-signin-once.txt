@@ -1,1 +1,2 @@
-Signing in loads the app again once, not twice. ||| La connexion recharge l’application une seule fois, et non deux.
+Loading your account… ||| Chargement de votre compte…
+The app no longer restarts while you use the map after signing in. Changes from your other devices show the next time it opens. ||| L’application ne redémarre plus pendant que vous utilisez la carte après une connexion. Les changements faits sur vos autres appareils apparaissent à la prochaine ouverture.
