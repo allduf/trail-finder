@@ -1258,6 +1258,9 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
 .ebike-note.ebike-class1 b, .ebike-note.ebike-yes b { color: #2f7d32; }
 .wx-days td.lmi-snow { white-space: nowrap; color: #3f6ea8; font-weight: 600; }
 .wx-days td.lmi-frozen { white-space: nowrap; color: #6a58a8; font-weight: 600; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wx-days td.lmi-snow { color: #9cc4f2; } :root:not([data-theme="light"]) .wx-days td.lmi-frozen { color: #c9bdf0; } }
+:root[data-theme="dark"] .wx-days td.lmi-snow { color: #9cc4f2; }
+:root[data-theme="dark"] .wx-days td.lmi-frozen { color: #c9bdf0; }
 .lmi-fz { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #ddd); }
 .lmi-fz p { margin: 0 0 4px; } .lmi-fz ul { margin: 4px 0; padding-left: 18px; } .lmi-fz .muted { margin: 4px 0 0; font-size: .85em; }
 .lmi-frost { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: #efecf8; color: #352a5c; }
@@ -5422,6 +5425,8 @@ out body;`;
   window.tfSnowSrcAt = (pts) => pts.map((p) => (snowEc(cellOf({ center: L.latLng(p[0], p[1]) })) ? "ec" : "om"));
   // The time of a snow reading that is not the analysis just read (null: that one, or read within the hour).
   window.tfSnowAsOf = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }); return ecSnowOn(k) ? null : loamFileAt(k); });
+  // When the snow at each [lat, lon] was read, whoever's it is (status.js, rule 9): Environment Canada's square, else the reading's own time.
+  window.tfSnowReadAt = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }), c = loamCells.get(k) || {}, e = ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null; return (e && e.got) || c.file || c.got || null; });
   window.tfFrozenAt = async (pts) => {
     const keys = pts.map((p) => cellOf({ center: L.latLng(p[0], p[1]) }));
     const need = staleCells(keys);

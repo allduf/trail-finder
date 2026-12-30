@@ -1,0 +1,12 @@
+# Where to ride today: the place picked and the snow lines (2026-12-30)
+From Squamish, within 20 km. Loam is an estimate from Open-Meteo soil moisture, not a trail report. ||| À partir de Squamish, dans un rayon de 20 km. Le loam est une estimation tirée de l'humidité du sol d'Open-Meteo, pas un rapport de sentier.
+From where you are, within 40 km. Loam is an estimate from Open-Meteo soil moisture, not a trail report. ||| Depuis votre position, dans un rayon de 40 km. Le loam est une estimation tirée de l'humidité du sol d'Open-Meteo, pas un rapport de sentier.
+No trails within 40 km. Pick another place above. ||| Aucun sentier dans un rayon de 40 km. Choisissez un autre endroit ci-dessus.
+Snow: Environment Canada snow analysis, an estimate, read 9 h 12 ||| Neige : analyse de neige d'Environnement Canada, une estimation, lue à 9 h 12
+All trails, up to about 34 cm ||| Tous les sentiers, jusqu'à environ 34 cm
+Up to about 34 cm ||| Jusqu'à environ 34 cm
+5 of 9 trails likely under snow, up to about 34 cm (Open-Meteo snow depth, an estimate, read 17 déc., 9 h 12) ||| 5 sentiers sur 9 probablement sous la neige, jusqu'à environ 34 cm (épaisseur de neige Open-Meteo, une estimation, lue le 17 déc., 9 h 12)
+All trails now (soil temperature estimate) ||| Tous les sentiers maintenant (estimation de la température du sol)
+Golden ||| Golden
+Nelson ||| Nelson
+North Shore ||| North Shore
