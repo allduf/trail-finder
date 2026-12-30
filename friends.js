@@ -15,8 +15,15 @@
     if (v === now()) return;
     save(v);
     const go = () => { if (window.tfAccount && window.tfAccount.signingOut) setTimeout(go, 300); else (window.tfReload || (() => location.reload()))(); };
-    // Signed in: the account's settings come first, so one reload shows both (account.js, api.synced).
-    if (window.tfAccount && window.tfAccount.user && window.tfAccount.synced) window.tfAccount.synced.then(go); else go();
+    // Signed in: the account's settings come first, so one reload shows both (account.js, api.synced). On a weak signal a
+    // new friend's map waits for the settings' own reload or the next opening: no restart long after the sign-in, or a
+    // second one. (No longer a friend: always now.)
+    const A = window.tfAccount;
+    if (!A || !A.user || !A.synced) { go(); return; }
+    let late = false;
+    try { late = v && sessionStorage.getItem("tf:friendLate") === "1"; sessionStorage.removeItem("tf:friendLate"); } catch {}
+    if (late) return;
+    Promise.race([A.synced, new Promise((ok) => setTimeout(ok, A.together, "late"))]).then((r) => { if (r !== "late" || !v) go(); });
   };
   // alex (tf_is_admin) gets More → Friends on this device: "tf-admin" = "1", asked after each sign-in.
   const ADMIN = "tf-admin";
@@ -144,5 +151,5 @@ dialog.frd .frd-close { width: 100%; }`;
   const a = window.tfAccount;
   // Signed in: ask here too. The sign-in library can finish loading before this file runs, and then its tf:account
   // came before the listener above: a friend stayed on the public map (2026-11-03).
-  if (a && a.ready) a.ready.then((u) => { if (u) check(u); else if (now()) flip(false); });
+  if (a && a.ready) a.ready.then((u) => { if (u) asking = asking || check(u); else if (now()) flip(false); });
 })();
