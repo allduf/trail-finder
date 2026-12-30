@@ -96,10 +96,10 @@
   R.push([/^Loam (\d+) to (\d+)$/, "Loam $1 à $2"]);
   R.push([/^about (\d+ cm) here \((weather model|.+?), an estimate, at ([\d,\s]+ m)\)\.?$/, function (m, n, s, h) { return "environ " + n + " ici (" + (s === "weather model" ? "modèle météo" : tt(s)) + ", une estimation, à " + h.replace(",", " ") + ")."; }]);
   // The loam card (index.html endsTxt, snowFrom): one height or the trail's lowest and highest points, and where it comes from.
-  R.push([/^Patches of snow likely: about (?:(\d+) cm here|(\d+) cm at its lowest point \(([\d,\s]+) m\)(?:, (\d+) cm at its middle)? and (\d+) cm at its highest point \(([\d,\s]+) m\)) \((Environment Canada snow analysis, an estimate; the days ahead add the weather model's change|weather model, an estimate(?:, at ([\d,\s]+) m)?)\)\.$/, function (m, n, a, lo, mid, b, hi, s, h) {
+  R.push([/^Patches of snow likely: about (?:(\d+) cm here|(\d+) cm at its lowest point \(([\d,\s]+) m\)(?:, (\d+) cm at its middle)? and (\d+) cm at its highest point \(([\d,\s]+) m\)) \((Environment Canada snow analysis, an estimate; the days ahead add the weather model's change|Environment Canada snow station nearby, (?:measured [^;]+?, an estimate here|an estimate); the days ahead add the weather model's change|weather model, an estimate(?:, at ([\d,\s]+) m)?)\)\.$/, function (m, n, a, lo, mid, b, hi, s, h) {
     var num = function (x) { return x.replace(/,/g, "\u00a0"); };
     return "Plaques de neige probables : environ " + (n ? n + " cm ici" : a + " cm à son point le plus bas (" + num(lo) + " m)" + (mid ? ", " + mid + " cm au milieu" : "") + " et " + b + " cm à son point le plus haut (" + num(hi) + " m)") +
-      " (" + (/^Env/.test(s) ? tw(s) : "modèle météo, une estimation" + (h ? ", à " + num(h) + " m" : "")) + ")."; }]);
+      " (" + (/snow station/.test(s) ? stationFr(s) : /^Env/.test(s) ? tw(s) : "modèle météo, une estimation" + (h ? ", à " + num(h) + " m" : "")) + ")."; }]);
   R.push([/^(\d+–\d+) (Wet and muddy|Low moisture, dusty|Dry|Damp|Wet)$/, function (m, n, w) { return n + " " + { "Wet and muddy": "Mouillé et boueux", "Low moisture, dusty": "Peu humide, poussiéreux", Dry: "Sec", Damp: "Humide", Wet: "Mouillé" }[w]; }]);
   // Offline maps: while a save runs.
   R.push([/^([\d,.\s]+) map tiles…$/, "$1 tuiles de carte…"]);

@@ -11,4 +11,4 @@
   R.push([/^· loam as of (.+)$/, function (m, w) { return "· loam en date " + (/[a-zéû]{3}/i.test(w) ? "du " : "de ") + w; }]);
   R.push([/^as of (\D.*)$/, function (m, w) { return "en date du " + w; }]);
   R.push([/^Left out: (\d+) trails? likely under snow now \(estimate, (.+), read at (.+)\)\.$/, function (m, n, s, w) {
-    return (n === "1" ? "Laissé de côté : 1 sentier" : "Laissés de côté : " + n + " sentiers") + " probablement sous la neige en ce moment (estimation, " + (SNOW_MTB3[s] || s) + ", lue " + quandMtb3(w) + ")."; }]);
+    return (n === "1" ? "Laissé de côté : 1 sentier" : "Laissés de côté : " + n + " sentiers") + " probablement sous la neige en ce moment (estimation, " + (SNOW_MTB3[s] || stationNeige[s] || s) + ", lue " + quandMtb3(w) + ")."; }]);

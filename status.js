@@ -255,7 +255,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const withEl = areas.filter((a) => a.el), snowed = withEl.flatMap((a) => a.trails.filter((t) => t.snow));
     // Whose snow depth it is and when it was read (rule 9): said once above the areas when it is the same for all of them,
     // not on every card (rule 3), else on each.
-    const oneSrc = snowed.length > 0 && snowed.every((t) => t.snowSrc === snowed[0].snowSrc), by = $("tdSnowBy");
+    const oneSrc = snowed.length > 0 && snowed.every((t) => (t.snowSrc === "om") === (snowed[0].snowSrc === "om")), by = $("tdSnowBy");
     by.hidden = !oneSrc;
     if (oneSrc) by.textContent = `Snow: ${snowBy(snowed)}`;
     withEl.forEach((a) => fillLoam(a, noneRead, oneSrc));
@@ -325,7 +325,8 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   // "Environment Canada snow analysis, an estimate, read 10:57 a.m.": the oldest reading among those trails.
   function snowBy(ts) {
     const at = Math.min(...ts.map((t) => t.snowAt || Infinity));
-    return `${ts.every((t) => t.snowSrc === "ec") ? "Environment Canada snow analysis" : "Open-Meteo snow depth"}, an estimate${at < Infinity ? `, read ${readAt(at)}` : ""}`;
+    const is = (s) => ts.some((t) => t.snowSrc === s);   // "st": measured by an Environment Canada station nearby
+    return `${is("om") ? "Open-Meteo snow depth" : !is("st") ? "Environment Canada snow analysis" : is("ec") ? "Environment Canada snow analysis and stations" : "Environment Canada snow station nearby"}, an estimate${at < Infinity ? `, read ${readAt(at)}` : ""}`;
   }
 
   // An area's loam, snow and frozen ground, once the readings are in.
