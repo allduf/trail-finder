@@ -181,8 +181,11 @@
   // Android: the app's build number (versionCode, the "Android app" run), known a moment after the page opens.
   let appBuild = android ? null : 0;
   const ready = () => !!nativeKeys && appBuild !== null;
+  // When the app opens, in ms from the start of the page: this script, the app's answer on what it can draw, the map asked
+  // for. In alex's own usage log, to see on the phone what the sharp map waits for (2026-12-30).
+  const startAt = { script: Math.round(performance.now()), keys: 0, asked: 0 };
   const flush = () => { if (!ready()) return; const w = keysWait; keysWait = []; w.forEach((f) => { try { f(); } catch {} }); };
-  const keysIn = (k) => { nativeKeys = k; flush(); };
+  const keysIn = (k) => { nativeKeys = k; startAt.keys = startAt.keys || Math.round(performance.now()); flush(); };
   const buildIn = (b) => { appBuild = b > 0 ? b : 0; flush(); };
   try { Promise.resolve(TrailMap.features()).then((r) => keysIn(new Set((r && r.keys) || [])), () => keysIn(new Set())); } catch { keysIn(new Set()); }
   if (android) {
@@ -876,6 +879,7 @@
     }
     row("native_style", t.style); row("native_tile", t.tile); row("native_frame", t.frame); row("native_full", t.full);
     if (isAdmin()) window.tfUse("view", `Native times open ${line}`, total);
+    if (isAdmin()) window.tfUse("view", `Opening steps · script ${startAt.script} · app answered ${startAt.keys} · map asked ${startAt.asked}`, startAt.asked);
   };
   TrailMap.addListener("drawnTimes", (e) => nativeTimes(e, 0));
   let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map has Winter (it was opened with it)
@@ -922,6 +926,7 @@
     const und = threeD && !!nativeKeys && nativeKeys.has("under") && (isAdmin() || nativeKeys.has("trailDiff")) ? JSON.stringify(underGrid()) : undefined;
     tipped = !flat; flatOpening = flat; underAsk = !!und; sentWaiting = false;
     const askedAt = Date.now(), seq = ++openSeq;
+    startAt.asked = startAt.asked || Math.round(performance.now());
     // The first map of a visit is timed as an open, never as a switch. The menu over the map holds back only the one map.
     const tapped = bySwitch && seq > 1 && askedAt - pickedAt < 30000 ? pickedAt : 0, picked = tapped && flat ? Math.max(tapped, menuGone) : tapped;
     const again = () => { if (!pickedAt) pickedAt = tapped; };   // not drawn, tried again: still the same switch
@@ -1312,9 +1317,16 @@
   new MutationObserver(() => { const now = mapEl.classList.contains("is3d"); if (now !== was3d) { was3d = now; syncSoon(); } }).observe(mapEl, { attributes: true, attributeFilter: ["class"] });
   // Opening the app: the phone's map 150 ms after it says what it can draw, not 500 ms (alex 2026-12-07: "If it can be
   // quicker than 2sec make it quicker"); the moment lets the page's sport and style settle first.
-  const syncStart = () => { clearTimeout(syncT); syncT = setTimeout(oneMapSync, 150); };
+  // At once when Skiing's Winter is already set (alex's recording 2026-12-30: a blurry photo for half a second before the
+  // phone's sharp map): nothing is left to settle, and the page's later scripts send their layers as they load.
+  const syncStart = () => {
+    clearTimeout(syncT);
+    if (!open && oneMap() && document.body.classList.contains("sport-ski")) { oneMapSync(); return; }
+    syncT = setTimeout(oneMapSync, 150);
+  };
   keysWait.push(syncStart);
   if (nativeKeys) syncStart();
+  window.addEventListener("tf:basemap", () => { if (!startAt.asked && ready()) syncStart(); }, { once: true });   // Skiing's Winter, set a moment after this script
 
   // "Full map" (alex 2026-12-29: Skiing opens with a full map in 2 seconds, proven with times from alex's own phone): from the
   // start of the page to a photo at every one of 35 points of the screen, on the map people see (the phone's own once it

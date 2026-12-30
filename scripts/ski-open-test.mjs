@@ -231,4 +231,43 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       }, 0);
     } finally { await h.ctx.close(); }
   } finally { await a.ctx.close(); }
+
+  // 4. alex's recording 2026-12-30, 12:06 PM: opening Skiing showed a blurry photo for about half a second before the sharp
+  // map, and opening MTB showed its trails on white for a second. Both by the order of events, not by the clock.
+  // Skiing: the app began on MTB's map (its 1 MB drawing library loaded for nothing) and the phone's sharp map was asked for
+  // only once winter.js had changed that to Winter.
+  const s = await phone();
+  try {
+    const drawing = [];
+    s.page.on("request", (r) => { if (/vendor\/maplibre-gl-[\d.]+\.js/.test(r.url())) drawing.push(r.url()); });
+    await s.ctx.addInitScript(appStandIn, { platform: "ios", keys: [...(await iosKeys())], admin: true, photos: "sharp" });
+    await s.ctx.addInitScript(terms);
+    await s.ctx.addInitScript(() => { const T = window.Capacitor.Plugins.TrailMap, open = T.open; T.open = (o) => { window.__at = window.__at || { base: o.base, winter: !!o.winter, late: !!window.tfSki }; return open(o); }; });
+    await step(s, "ski", "iPhone app: the phone's Winter map is asked for at once, with nothing of MTB's map loaded", async () => {
+      await s.page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      const at = await s.page.waitForFunction(() => window.__at, null, { timeout: 20_000 }).then((h) => h.jsonValue(), () => null);
+      if (!at) throw new Error("the phone's map was never asked for");
+      if (at.base !== "winter" || !at.winter) throw new Error(`it opened on ${at.base}, not Winter`);
+      if (at.late) throw new Error("it was asked for only after winter.js had run");
+      await wait(1000);
+      if (drawing.length) throw new Error("MTB's map drawing library was loaded for an opening in Skiing");
+    }, 0);
+  } finally { await s.ctx.close(); }
+  // MTB: the four files that draw its map came one after the other, each waiting for the page's other work.
+  const m = await phone();
+  try {
+    await m.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: 1 })); } catch {} });
+    const seen = new Set(); let free, held = 0;
+    const hold = new Promise((ok) => { free = ok; });
+    m.page.on("request", (r) => { const f = (r.url().match(/(maplibre-gl-leaflet|maplibre-contour|map-style)[\w.-]*\.js/) || [])[1]; if (f) seen.add(f); });
+    await m.page.route(/vendor\/maplibre-gl-[\d.]+\.js/, async (r) => { held++; await hold; await r.continue().catch(() => {}); });
+    await step(m, "mtb", "Opening: the files that draw MTB's map load together", async () => {
+      await m.page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "commit", timeout: 60_000 });
+      for (let i = 0; i < 150 && !(held && seen.size === 3); i++) await wait(100);
+      const n = seen.size; free();
+      if (!held) throw new Error("the drawing library wasn't asked for: nothing was held back in this check");
+      if (n < 3) throw new Error(`while the drawing library was coming, only ${n} of the 3 other files were asked for (${[...seen].join(", ")})`);
+      await m.page.waitForFunction(() => document.querySelector(".leaflet-gl-layer canvas, .maplibregl-canvas"), null, { timeout: 20_000 }).catch(() => { throw new Error("the map was never drawn"); });
+    }, 0);
+  } finally { await m.ctx.close(); }
 }
