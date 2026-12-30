@@ -272,6 +272,12 @@ A command that deletes files or throws changes away can stop and wait until alex
   inside one of the `mine("...")` groups at the end of `phone-test.mjs`; a new group needs no entry (it runs in part 1).
   "switch" runs in two parts side by side the same way. Never let a gate job pass on a part that was skipped,
   cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
+- Every new test is quick or split (alex 2026-12-30: "Every new test that we're gonna build in the future will need to be
+  optimized in one or split in many machines"). Under 20 min on its machine, set-up not counted; the "test times" check
+  warns over 20 and fails over 30. In this order: make it quick (wait for the thing itself, not a fixed time; share one
+  opened page between steps; data played by the test, not the network), check that no other test does the same already,
+  then split it with a matrix and a gate job (`scripts/ci/parts.mjs`). GitHub gives us 20 machines at once and 5 Macs, so
+  no more parts than needed. Never faster by dropping or loosening a check. Put a new test's minutes in the pull request text.
 - "Screens" (`.github/workflows/visual-check.yml`, `scripts/visual-check.mjs`, alex 2026-12-10) takes the same screens on
   main and on the pull request in every sport, at iPhone and computer size (fixed data and clock, no map pictures), and
   comments the before | after | difference pictures of any screen that changed. Required since 2026-12-30 (alex's pick):

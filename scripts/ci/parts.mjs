@@ -69,6 +69,9 @@ export function partsProblems(yml, scripts) {
       if (named.indexOf(p) !== named.lastIndexOf(p)) bad.push(`"${p}" is twice in the parts of "${test}"`);
     }
   }
+  // "test times" waits for every other job, so no test can grow long unseen.
+  const waits = ((jobs.times || "").match(/needs: \[([^\]]*)\]/) || [])[1]?.split(", ") || [];
+  for (const job of Object.keys(jobs)) if (job !== "times" && !waits.includes(job)) bad.push(`"test times" in phone-test.yml doesn't wait for "${job}"`);
   return [...new Set(bad)];
 }
 
@@ -80,7 +83,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     speed: (p) => (p.startsWith("laptop ") ? speed.includes(`["${p.slice(7)}", "`) : speed.includes(`["${p}", () => `)) };
   const bad = partsProblems(yml, scripts);
   // The check itself: a part taken out of the workflow, a gate that forgets a job, and a wrong name are all seen.
-  const seen = [yml.replace("part: [1, 2, 3, 4]", "part: [1, 2, 3]"), yml.replace("needs: [phone-part]", "needs: []"), yml.replace('test "${{ needs.computer-speed.result }}" = success', "true"), yml.replace("matrix.part }}/3", "matrix.part }}/2")]
+  const seen = [yml.replace("part: [1, 2, 3, 4]", "part: [1, 2, 3]"), yml.replace("needs: [phone-part]", "needs: []"), yml.replace('test "${{ needs.computer-speed.result }}" = success', "true"), yml.replace("matrix.part }}/3", "matrix.part }}/2"), yml.replace("conditions, impatient]", "conditions]")]
     .every((y) => y !== yml && partsProblems(y, scripts).length) && partsProblems(yml, { ...scripts, phone: () => false }).length;
   if (!seen) bad.push("this check no longer sees a missing part");
   console.log(bad.length ? `✗ Test parts:\n    ${bad.join("\n    ")}` : `✓ Test parts: ${Object.entries(PARTS).map(([k, v]) => `${k} ${v.length}`).join(", ")}; every part starts and every piece runs in one of them.`);

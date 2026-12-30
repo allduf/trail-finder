@@ -472,3 +472,22 @@ jobs:
           path: impatient-shots
           retention-days: 14
           if-no-files-found: ignore
+
+  times:
+    # No test may grow into the next bottleneck (alex 2026-12-30: "Every new test that we're gonna build in the future will
+    # need to be optimized in one or split in many machines"): warns when one takes over 20 min, fails over 30
+    # (scripts/ci/test-times.mjs). A new job in this file goes in "needs" too: scripts/ci/parts.mjs checks it.
+    name: test times
+    needs: [phone-part, phone, computer-site, computer-speed, computer, switch, conditions, impatient]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: No test over its time
+        run: node scripts/ci/test-times.mjs --test && node scripts/ci/test-times.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
