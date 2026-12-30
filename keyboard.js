@@ -63,14 +63,10 @@
       const r = field.getBoundingClientRect();
       // data-kb-with: the id of the button that goes with the field, kept above the keyboard with it.
       const mate = document.getElementById(field.dataset.kbWith || ""), end = Math.max(r.bottom, mate ? mate.getBoundingClientRect().bottom : 0);
-      // data-kb-say: the id of its message; once a refused text is
-      // cleared, why it was refused stays in view first (with the text still there, the button does, to try again).
-      const told = document.getElementById(field.dataset.kbSay || ""), lead = told && !field.value && told.classList.contains("err") ? told.getBoundingClientRect().top : r.top;
       let by = 0;
       if (!aligned && field.matches("input[type=search], [role=combobox]")) by = r.top - top;   // matches show under it
-      else if (end > bot) by = Math.min(end - bot, lead - top);   // its bottom into view, never its top out
-      else if (lead < top) by = lead - top;
-      if (lead < r.top) by = Math.max(by, r.bottom - bot);
+      else if (end > bot) by = Math.min(end - bot, r.top - top);   // its bottom into view, never its top out
+      else if (r.top < top) by = r.top - top;
       if (Math.abs(by) > 1) sc.scrollTop += by;
       aligned = true;
     }
@@ -90,7 +86,7 @@
       }
     }
   }
-  window.tfKbFit = fit;   // for a page whose text above the field just changed
+  window.tfKbFit = fit;   // for a page whose text by the field just changed
   function soon() {
     timers.forEach(clearTimeout);
     timers = [0, 80, 320, 650].map((ms) => setTimeout(fit, ms));   // the keyboard slides up over about 300 ms

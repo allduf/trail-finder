@@ -72,6 +72,8 @@ dialog.acct button.danger { background: #c0392b; color: #fff; border-color: tran
 dialog.acct .acct-alt a, dialog.acct .acct-legal a { color: var(--accent); font-weight: 600; padding: 2px 0; }
 dialog.acct .acct-legal { font-size: .88rem; } dialog.acct .acct-legal a + a { margin-left: 14px; }
 dialog.acct .acct-alt button.acct-del { color: var(--err, #c0392b); }
+dialog.acct .acct-code .acct-msg { margin: 8px 0; }
+dialog.acct .acct-code .acct-msg:empty { display: none; }
 dialog.acct .acct-code { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 dialog.acct #acctPassTip { margin: 4px 0 0; font-size: .8rem; color: var(--muted); }
 dialog.acct .acct-pw { display: block; position: relative; }
@@ -115,7 +117,8 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   <div class="acct-alt"><button type="button" id="acctNew">New here? Create an account</button><button type="button" id="acctHave" hidden>Already have an account? Sign in</button><button type="button" id="acctLink">Forgot password? Email me a code</button></div>
   <div id="acctCodeBox" class="acct-code" hidden>
     <label for="acctCode">Code from the email</label>
-    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="12345678" data-kb-with="acctCodeGo" data-kb-say="acctMsg">
+    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="12345678" data-kb-with="acctCodeGo">
+    <p class="acct-msg" id="acctCodeMsg" role="status"></p>
     <div class="acct-row"><button type="button" class="go" id="acctCodeGo">Sign in with the code</button></div>
   </div>
 </form>
@@ -410,7 +413,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     return t;
   }
   const withCap = (t, o = {}) => (t ? { ...o, captchaToken: t } : o);
-  function say(text, err) { const m = q("acctMsg"); m.textContent = text; m.className = "acct-msg" + (err ? " err" : ""); if (window.tfKbFit) window.tfKbFit(); }
+  function say(text, err) { const m = q("acctMsg"); m.textContent = text; m.className = "acct-msg" + (err ? " err" : ""); q("acctCodeMsg").textContent = ""; q("acctCodeMsg").className = "acct-msg"; }
   async function creds() {
     const email = q("acctEmail").value.trim(), password = q("acctPass").value;
     await api.load();
@@ -488,16 +491,18 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // The code may have come already, asked for on another device or before a reload: always a place to type it.
   function tooMany(what) { codeAsked = true; q("acctCodeBox").hidden = false; say(`${what} If you already have a code, type it below. If not, wait a minute and try again.`, true); }
   const codeIn = () => q("acctCode").value.replace(/\D/g, "");
+  // What happens to the code is said right by its box: the message higher up can be out of view with the keyboard open.
+  function sayCode(text, err) { const m = q("acctCodeMsg"); m.textContent = text; m.className = "acct-msg" + (err ? " err" : ""); if (window.tfKbFit) window.tfKbFit(); }
   async function useCode() {
     const token = codeIn(), typed = q("acctEmail").value.trim();
     // The address the code went to, whatever the Email field says since; then the one in the field, for a code asked
     // for on another device.
     const emails = [...new Set([codeWait(), typed].filter(Boolean))];
-    if (!token && q("acctMsg").classList.contains("err")) { q("acctCode").focus(); return; }   // just refused: keep saying why
-    if (token.length < 6) { say("Type the whole code from the email.", true); q("acctCode").focus(); return; }
+    if (!token && q("acctCodeMsg").classList.contains("err")) { q("acctCode").focus(); return; }   // just refused: keep saying why
+    if (token.length < 6) { sayCode("Type the whole code from the email.", true); q("acctCode").focus(); return; }
     if (!emails.length) { q("acctEmail").reportValidity(); return; }
     if (codeBusy) return;
-    codeBusy = q("acctCodeGo").disabled = true; say("Checking the code…");
+    codeBusy = q("acctCodeGo").disabled = true; sayCode("Checking the code…");
     let refused = false;
     try { refused = await checkCode(token, emails); } finally { codeBusy = q("acctCodeGo").disabled = false; }
     if (api.user || !box.open) return;
@@ -507,7 +512,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   }
   async function checkCode(token, emails) {
     await api.load();
-    if (!api.client) { say("Sign-in isn't available right now. Try again later.", true); return; }
+    if (!api.client) { sayCode("Sign-in isn't available right now. Try again later.", true); return; }
     // "email" covers the sign-in and the new-account emails; older projects send new accounts a "signup" code.
     let error = null;
     for (const email of emails) {
@@ -515,7 +520,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       if (error) ({ error } = await api.client.auth.verifyOtp({ email, token, type: "signup" }));
       if (!error || !/expired|invalid/i.test(error.message)) break;   // no signal, too many tries: say that, not "wrong code"
     }
-    if (error) say(/expired|invalid/i.test(error.message) ? "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again." : error.message, true);
+    if (error) sayCode(/expired|invalid/i.test(error.message) ? "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again." : error.message, true);
     else box.close();
     return !!error && /expired|invalid/i.test(error.message);
   }

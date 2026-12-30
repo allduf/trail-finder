@@ -11239,25 +11239,28 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     await page.waitForFunction(() => document.documentElement.classList.contains("kb-up"), null, { timeout: 5000 });
     await wait(700);
     const r = await page.evaluate(() => { const at = (id) => document.getElementById(id).getBoundingClientRect(); return { code: at("acctCode").top, button: at("acctCodeGo").bottom, keys: visualViewport.height }; });
-    // On a short phone (about 300 px left above the keyboard), a refused code must not disappear with its reason out of view.
+    // On a short phone (about 300 px left above the keyboard): a code that is refused, or that couldn't be checked, says so
+    // in view, with the button. A tap just after keeps the reason.
     const short = await page.evaluate(async () => {
-      const m = document.getElementById("acctMsg"), was = [m.textContent, m.className];
+      const $ = (id) => document.getElementById(id), api = window.tfAccount, was = [api.load, api.client], out = {};
       document.documentElement.style.setProperty("--safe-top", "20px");
       Object.defineProperty(visualViewport, "height", { configurable: true, get: () => 330 });
       visualViewport.dispatchEvent(new Event("resize")); await new Promise((ok) => setTimeout(ok, 700));
-      m.textContent = "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again."; m.className = "acct-msg err";
-      window.tfKbFit();
-      const code = document.getElementById("acctCode"), go = document.getElementById("acctCodeGo");
-      const out = { message: m.getBoundingClientRect().top, code: document.getElementById("acctCode").getBoundingClientRect().bottom };
-      go.click(); out.said = m.textContent;   // a tap just after the refusal keeps the reason
-      code.value = "12345678"; window.tfKbFit(); out.button = go.getBoundingClientRect().bottom;   // still filled in (no signal): the button, to try again
-      code.value = ""; [m.textContent, m.className] = was;
+      api.load = async () => {};
+      for (const [name, message] of [["refused", "Token has expired or is invalid"], ["no signal", "Failed to fetch"]]) {
+        api.client = { auth: { verifyOtp: async () => ({ error: { message } }) } };
+        $("acctCode").value = "12345678"; $("acctCode").dispatchEvent(new Event("input"));
+        await new Promise((ok) => setTimeout(ok, 300));
+        if (name === "refused") $("acctCodeGo").click();
+        const m = $("acctCodeMsg"), r = m.getBoundingClientRect();
+        out[name] = { said: m.textContent, left: $("acctCode").value, top: Math.round(r.top), end: Math.round($("acctCodeGo").getBoundingClientRect().bottom) };
+      }
+      [api.load, api.client] = was; $("acctCode").value = $("acctCodeMsg").textContent = "";
       return out;
     });
     await page.evaluate(() => { delete visualViewport.height; document.documentElement.style.removeProperty("--safe-top"); visualViewport.dispatchEvent(new Event("resize")); });
-    if (short.message < 20 || short.code > 330) throw new Error(`on a short phone, why the code was refused is out of view: ${JSON.stringify(short)}`);
-    if (!/too old/.test(short.said)) throw new Error(`a tap after a refused code hides why it was refused: "${short.said}"`);
-    if (short.button > 330) throw new Error(`on a short phone, the button to try the code again is behind the keyboard: ${JSON.stringify(short)}`);
+    for (const [name, s] of Object.entries(short)) if (!/too old|Failed/.test(s.said) || s.top < 20 || s.end > 330) throw new Error(`on a short phone, a code that fails (${name}) doesn't say why in view: ${JSON.stringify(s)}`);
+    if (short.refused.left || !short["no signal"].left) throw new Error(`a refused code goes, one that couldn't be checked stays: ${JSON.stringify(short)}`);
     if (r.button > r.keys || r.code < 59) throw new Error(`the code box and its button don't both fit above the keyboard: ${JSON.stringify(r)}`);
   }, 300);
   // The email has no link to fall back on, so the code box must still be there after a reload or a closed box.
