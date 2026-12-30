@@ -210,7 +210,7 @@ async function main(dry) {
     return [...newest.values()].map((r) => ({ id: r.id, name: r.name, status: r.status, conclusion: r.conclusion, attempt: r.run_attempt,
       doneMin: minutes({ created_at: r.updated_at }), ...(APP_CHECKS.concat(MAC_CHECKS).includes(r.name) && {
         noMac: r.conclusion === "failure" && noMac(r.id),
-        noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && /^macos/.test(j.labels[0] || "")) }) }));
+        noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && j.labels.some((l) => /^(macos|xcode)/.test(l))) }) }));
   };
   const jobsOf = (id) => api(`/actions/runs/${id}/jobs?per_page=100`).jobs;
   // Every job that did not pass was cancelled before a machine took it, and GitHub's own note on it says so.
