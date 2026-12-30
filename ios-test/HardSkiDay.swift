@@ -2,14 +2,14 @@ import Foundation
 
 // A hard ski day on a real iPhone (alex 2026-12-28: "how we can make test more accurate?"). alex's iPhone lagged and closed
 // the app after half an hour of Skiing 3D, close up, layer after layer on (2026-12-19, 12-22): the short runs of
-// RealIPhoneTests never stay that long in one sport. Sport "ski-day" there: every Skiing layer on, elevation lines too,
+// RealIPhoneTests never stay that long in one sport. Sport "ski-day" there: the layers Skiing starts with, and avalanche risk, freeride, heli and elevation lines on top,
 // then Blackcomb, Revelstoke and Niseko, close up, turned round and tipped to the horizon, three times over. Each step is timed
 // and its memory read by RealIPhoneTests' own step() (more than MOST pictures or MOST_MB fails there); here, one thing
 // more: the third time round must not hold much more than the second, or a long day fills the phone up.
 // Frames are written down, with how hot the phone is, and never fail alone: a hot phone is slower by itself.
 enum HardSkiDay {
     static let places: [(name: String, lat: Double, lon: Double)] = [("Blackcomb", 50.0944, -122.9055), ("Revelstoke", 50.9580, -118.1180), ("Niseko", 42.8620, 140.6980)]
-    static let layers = ["avyBtn", "camsBtn", "liftsBtn", "uphillBtn", "slackBtn", "freeBtn", "skiCamperBtn", "skiHeliCatBtn", "contourBtn"]
+    static let layers = ["avyBtn", "camsBtn", "liftsBtn", "uphillBtn", "slackBtn", "freeBtn", "skiCamperBtn", "skiHeliCatBtn", "jpSnowBtn", "contourBtn"]
     static let switches = ["tour", "snowmobile", "club", "sledzone", "glacier"]   // Skiing's own lines and areas, on from the start
     // The first time round fills the app's own stores (2026-12-30, two runs on an iPhone 16 Pro: 90 to 195 MB more the second
     // time), then it levels off: 18 to 39 MB more the third time.

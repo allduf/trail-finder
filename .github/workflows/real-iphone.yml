@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       sports:
-        description: "Sports, comma separated (a sport listed again runs again, for memory rounds; ski-lines: with the elevation lines on too, tipped to the horizon; fish-sharp, ski-sharp: the photo detail settings against each other; ski-tour: with and without a planned tour, at the normal and the Low Power rate; ski-roads: small roads close up, with layers on and off; ski-day: every Skiing layer on at Blackcomb, Revelstoke and Niseko, three times over)"
+        description: "Sports, comma separated (a sport listed again runs again, for memory rounds; ski-lines: with the elevation lines on too, tipped to the horizon; fish-sharp, ski-sharp: the photo detail settings against each other; ski-tour: with and without a planned tour, at the normal and the Low Power rate; ski-roads: small roads close up, with layers on and off; ski-day: Skiing's starting layers with avalanche risk, freeride, heli and elevation lines on, at Blackcomb, Revelstoke and Niseko, three times over)"
         type: string
         default: "ski,mtb,hike,fish,hunt,moto,ski-day"
       device:
