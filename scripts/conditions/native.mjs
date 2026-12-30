@@ -281,7 +281,9 @@ async function step(name, fn, settle = 1500, again = false) {
     // (the new system may still be starting: its number is asked for up to a minute)
     let now = systemPid();
     for (let i = 0; sys && !now && i < 20; i++) { await sleep(3000); now = systemPid(); }
-    const restarted = !c && !!sys && now !== sys;
+    // ("The system died" in the app's own log is how Android ends every app when that happens, DeadSystemException, not a
+    // crash of ours; it counts only with a new system number.)
+    const restarted = (!c || /The system died/.test(c)) && !!sys && now !== sys;
     if (restarted) for (let i = 0; i < 40 && tryp("adb shell getprop sys.boot_completed", 15000).trim() !== "1"; i++) await sleep(3000);
     phone.launch(); await pageUp();
     if (restarted && !again) {
