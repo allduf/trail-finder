@@ -6390,6 +6390,7 @@ out body;`;
       pick.querySelectorAll("input[type=checkbox]").forEach((c) => c.addEventListener("change", () => {
         if (c.dataset.id === RIDDEN) { if (c.checked !== isRidden()) db.click(); return; }
         const f = getFolders(), x = f.find((x) => x.id === c.dataset.id);
+        if (!x) { paint(); return; }   // deleted on another device meanwhile
         x.trails = x.trails.filter((w) => w.key !== key);
         if (c.checked) x.trails.unshift(entry());
         putFolders(f); paint();
@@ -6472,7 +6473,15 @@ out body;`;
     });
     box.appendChild(more);
   }
-  window.addEventListener("tf:settings-synced", (ev) => { if (ev.detail.includes("planSaved") && !$("wantList").hidden) renderFolders(); });
+  window.addEventListener("tf:settings-synced", (ev) => { const f = ev.detail.some((k) => k === "folders" || k === "want");
+    if ((f || ev.detail.includes("planSaved")) && !$("wantList").hidden) renderFolders();
+    if (f) { const rp = () => { if (repaintSaves) repaintSaves(); };
+      // Typing or ticking there: once done, and never over a folder name not added yet (+ Add repaints it itself).
+      const busy = () => { const d = document.activeElement, n = $("savePick") && $("savePick").querySelector(".newf input"); return !!((d && d.closest("#savePick, #rideNote")) || (n && !$("savePick").hidden && n.value.trim())); };
+      const later = () => { if (busy()) setTimeout(later, 500); else rp(); };
+      later();
+      toRide.refresh(); riddenMap.refresh(); }   // folders from another device, in place (account.js)
+  });
   window.addEventListener("tf:finds", () => { if (!$("wantList").hidden) renderFolders(); });
   const openFolders = new Set();
   function showFolders() {
