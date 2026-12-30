@@ -54,9 +54,8 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
         await page.fill("#acctEmail", USER.email);
         // The email itself isn't sent here: the box for its code is shown as after "Email me a code".
         await page.evaluate(() => { document.getElementById("acctCodeBox").hidden = false; });
-        await page.fill("#acctCode", "12345678");
         loads.length = 0;
-        await page.click("#acctCodeGo");
+        await page.fill("#acctCode", "12345678");   // all 8 numbers: it signs in by itself
         for (let i = 0; i < 60 && !loads.length; i++) await wait(250);
         // Asked twice on a slow phone, the friend check can answer after "Loading your account" is gone (2 s at most): then the
         // friend's map comes with the next opening, checked below.

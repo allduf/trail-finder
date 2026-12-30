@@ -115,7 +115,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   <div class="acct-alt"><button type="button" id="acctNew">New here? Create an account</button><button type="button" id="acctHave" hidden>Already have an account? Sign in</button><button type="button" id="acctLink">Forgot password? Email me a code</button></div>
   <div id="acctCodeBox" class="acct-code" hidden>
     <label for="acctCode">Code from the email</label>
-    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" placeholder="12345678">
+    <input type="text" id="acctCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" placeholder="12345678" data-kb-with="acctCodeGo">
     <div class="acct-row"><button type="button" class="go" id="acctCodeGo">Sign in with the code</button></div>
   </div>
 </form>
@@ -204,7 +204,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     q("acctIn").hidden = !!api.user; q("acctOut").hidden = !api.user;
     if (api.user) showSettings(false);
     else {
-      q("acctMsg").textContent = ""; q("acctMsg").className = "acct-msg"; q("acctCode").value = ""; setMode("in");
+      q("acctMsg").textContent = ""; q("acctMsg").className = "acct-msg"; setMode("in");   // a code typed or pasted stays when the box was closed by mistake
       if (!q("acctEmail").value) q("acctEmail").value = codeWait() || lsGet(LAST_EMAIL) || (savedUser() || {}).email || "";
       if (hasToken()) resume();
     }
@@ -338,7 +338,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   function setUser(user) {
     const was = api.user ? api.user.id : null, now = user ? user.id : null;
     api.user = user;
-    if (user) { codeSentTo = null; codeAsked = false; lsSet("tf:codeWait", null); }
+    if (user) { codeSentTo = null; codeAsked = false; codeTried = q("acctCode").value = ""; lsSet("tf:codeWait", null); }
     paintButtons();
     if (was === now) return;
     if (!was && now && box.open) openBox();
@@ -476,6 +476,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // The email waiting for its code stays on the device for an hour (as long as a code lasts), so the code box is still
   // there when the box is closed or the page reloads while the rider looks in their mail.
   // codeSentTo keeps it for this page too, for a browser that blocks storage.
+  let codeTried = "", codeBusy = false;
   let codeSentTo = null, codeAsked = false;   // codeAsked: "Too many emails" said to type a code, so its box stays
   function codeWait() {
     let w = null;
@@ -493,9 +494,13 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     const emails = [...new Set([codeWait(), typed].filter(Boolean))];
     if (token.length < 6) { say("Type the whole code from the email.", true); q("acctCode").focus(); return; }
     if (!emails.length) { q("acctEmail").reportValidity(); return; }
+    if (codeBusy) return;
+    codeBusy = q("acctCodeGo").disabled = true; codeTried = token; say("Checking the code…");
+    try { await checkCode(token, emails); } finally { codeBusy = q("acctCodeGo").disabled = false; }
+  }
+  async function checkCode(token, emails) {
     await api.load();
     if (!api.client) { say("Sign-in isn't available right now. Try again later.", true); return; }
-    q("acctCodeGo").disabled = true; say("Checking the code…");
     // "email" covers the sign-in and the new-account emails; older projects send new accounts a "signup" code.
     let error = null;
     for (const email of emails) {
@@ -503,11 +508,16 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       if (error) ({ error } = await api.client.auth.verifyOtp({ email, token, type: "signup" }));
       if (!error || !/expired|invalid/i.test(error.message)) break;   // no signal, too many tries: say that, not "wrong code"
     }
-    q("acctCodeGo").disabled = false;
     if (error) say(/expired|invalid/i.test(error.message) ? "That code didn't work or is too old. Check the newest email, or tap \u201cEmail me a code\u201d again." : error.message, true);
     else box.close();
   }
   q("acctCodeGo").addEventListener("click", useCode);
+  // All 8 numbers in (typed, pasted or filled in by the phone): signs in by itself, once for each code (alex 2026-12-30:
+  // the button was behind the keyboard, and the box had to be opened again).
+  q("acctCode").addEventListener("input", () => {
+    const code = q("acctCode").value.replace(/\D/g, "");
+    if (code.length === 8 && code !== codeTried) useCode();
+  });
   q("acctCode").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useCode(); } });
   const setMsg = (text) => { q("acctSetMsg").textContent = text; };
   // A clear answer right under the button that was tapped (alex 2026-11-08: "once you change your password you should

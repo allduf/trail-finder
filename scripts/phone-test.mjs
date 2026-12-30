@@ -11228,6 +11228,20 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     if (r.top < 59) throw new Error(`the sign-in box starts at ${Math.round(r.top)} px, under the clock (59 px)`);
     if (r.bottom > r.keys + 1 || r.field > r.keys) throw new Error(`the box goes behind the keyboard: ${JSON.stringify(r)}`);
   }, 300);
+  // alex 2026-12-30: with the code pasted, "Sign in with the code" was behind the keyboard. The code box and its button
+  // stay above it together.
+  if (dev !== "desk" && file !== "usage.html") await step(p, "signin", `${file}: with the keyboard open, the code's button is in view`, async () => {
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--safe-top", "59px");
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => innerHeight - 336 });
+      document.activeElement.blur(); document.querySelector("dialog.acct").scrollTop = 0; document.getElementById("acctCode").focus();
+    });
+    await page.waitForFunction(() => document.documentElement.classList.contains("kb-up"), null, { timeout: 5000 });
+    await wait(700);
+    const r = await page.evaluate(() => { const at = (id) => document.getElementById(id).getBoundingClientRect(); return { code: at("acctCode").top, button: at("acctCodeGo").bottom, keys: visualViewport.height }; });
+    await page.evaluate(() => { delete visualViewport.height; document.documentElement.style.removeProperty("--safe-top"); visualViewport.dispatchEvent(new Event("resize")); });
+    if (r.button > r.keys || r.code < 59) throw new Error(`the code box and its button don't both fit above the keyboard: ${JSON.stringify(r)}`);
+  }, 300);
   // The email has no link to fall back on, so the code box must still be there after a reload or a closed box.
   await step(p, "signin", `${file}: the code box is still there after a reload`, async () => {
     await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -11245,8 +11259,10 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     // The code is checked with the address it was sent to, whatever the Email field says since.
     const n = sent.length;
     good = false;   // a refused code
-    await page.fill("#acctCode", "12345678");
-    await page.click("#acctCodeGo");
+    await page.fill("#acctCode", "1234");
+    await page.evaluate(() => { document.querySelector("dialog.acct").close(); window.tfAccount.open(); });
+    if ((await page.inputValue("#acctCode")) !== "1234") throw new Error("closing the box by mistake takes the code away");
+    await page.fill("#acctCode", "12345678");   // all 8 numbers: checked by itself, no tap (alex 2026-12-30)
     for (let i = 0; i < 40 && sent.length === n; i++) await wait(250);
     if (!sent[n] || sent[n].what !== "verify" || sent[n].email !== "probe@example.com") throw new Error(`the code wasn't checked with the address it was sent to: ${JSON.stringify(sent[n] || null)}`);
     // Refused there, it is tried with the address in the field: a code asked for on another device.

@@ -61,9 +61,11 @@
       if (under > padPx) { padPx = under; sc.style.setProperty("--kb-room", under + "px"); }
       const top = Math.max(visTop, s.top + stickyTop(sc) + 6), bot = Math.min(visBot, s.bottom - 6);
       const r = field.getBoundingClientRect();
+      // data-kb-with: the id of the button that goes with the field, kept above the keyboard with it.
+      const mate = document.getElementById(field.dataset.kbWith || ""), end = Math.max(r.bottom, mate ? mate.getBoundingClientRect().bottom : 0);
       let by = 0;
       if (!aligned && field.matches("input[type=search], [role=combobox]")) by = r.top - top;   // matches show under it
-      else if (r.bottom > bot) by = Math.min(r.bottom - bot, r.top - top);   // its bottom into view, never its top out
+      else if (end > bot) by = Math.min(end - bot, r.top - top);   // its bottom into view, never its top out
       else if (r.top < top) by = r.top - top;
       if (Math.abs(by) > 1) sc.scrollTop += by;
       aligned = true;
