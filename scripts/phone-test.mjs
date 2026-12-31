@@ -137,7 +137,7 @@ async function phone(opts = PHONE) {
   // (2026-12-31), and the message didn't say how. 14 runs of it with this on left the page once each: the test's own opening.
   await ctx.addInitScript(() => {
     if (window !== top) return;
-    addEventListener("pagehide", () => console.debug(`[left] after ${Math.round(performance.now())} ms, ${window.tfReloading ? "the app's own reload" : "not by tfReload"}, ${history.length} in the history`));
+    addEventListener("pagehide", () => console.log(`[left] after ${Math.round(performance.now())} ms, ${window.tfReloading ? "the app's own reload" : "not by tfReload"}, ${history.length} in the history`));
   });
   const page = await ctx.newPage();
   const errors = [], moves = [], t0 = Date.now(), moved = (t) => moves.push(`${((Date.now() - t0) / 1000).toFixed(1)} s: ${t}`);
