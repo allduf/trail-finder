@@ -25,7 +25,12 @@
     "松山スキー場": { name: "Matsuyama Ski Area" },
     "谷川岳天神平スキー場": { name: "Tanigawadake Tenjindaira" },   // "Mt. T" in OpenStreetMap
     "白馬白馬岩岳": { ja: "白馬岩岳" },
-    "Furano ski resort": { name: "Furano Ski Resort" },
+    "Furano ski resort": { name: "Furano Ski Resort", page: "https://www.princehotels.co.jp/ski/furano/winter/" },
+    // No website in OpenStreetMap, on resorts alex visits: their cards said to check a website with no link (2026-12-31).
+    "栂池高原": { page: "https://www.tsugaike.gr.jp/" },
+    "白馬五竜": { page: "https://www.hakubagoryu.jp/?season=winter" },
+    "小樽天狗山スキー場": { page: "https://tenguyama.ckk.chuo-bus.co.jp/" },
+    "大雪山層雲峡黒岳スキー場": { page: "https://www.rinyu.co.jp/kurodake/" },
     "Santa present park": { name: "Santa Present Park" },
     "St. Mary": { name: "Miyagi Zao St. Mary" },
     "Prince Hotels and Resorts Karuizawa": { name: "Karuizawa Prince Hotel Ski Resort" },
@@ -190,19 +195,25 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   // alex's Japan trip (2026-12-10): many Japanese resorts post their lift status through one system (yukiyama, the
   // resorts' own status pages read from it; open to other sites). Unofficial and undocumented: shown as the resort's
   // status with its time, saved on the device for no signal, never as "open". Ask its owner before the public launch.
-  // [rule on the resort's English or Japanese name, yukiyama ski area id] (checked by lift names, 2026-12-10).
+  // [rule on the resort's English or Japanese name, yukiyama ski area id] (checked by lift names, 2026-12-10; Norikura, Sanosaka and Kashimayari 2026-12-31).
   const LIVE = [[/hirafu/i, 390], [/hanazono/i, 379], [/niseko village/i, 394], [/^annupuri|niseko annupuri/i, 393], [/kiroro/i, 392],
     [/happo/i, 229], [/iwatake/i, 228], [/tsugaike/i, 227], [/hakuba ?47/i, 252], [/goryu/i, 230], [/cortina/i, 251],
+    [/hakuba norikura|白馬乗鞍/i, 226], [/sanosaka|さのさか/i, 231], [/kashimayari|鹿島槍/i, 232],
     [/suginohara|杉ノ原/i, 150], [/akakura kanko|赤倉観光/i, 128], [/^kagura$/i, 133], [/naeba|苗場/i, 132]];
   // Kagura's one feed lists all three of its areas (Mitsumata, Kagura, Tashiro): every Kagura card shows it, said so.
   const liveId = (r) => { if (r.part === "Kagura") return 133; const hit = LIVE.find(([re]) => re.test(r.name || "") || re.test(r.ja || "")); return hit ? hit[1] : 0; };
   const YK = "https://web-api.yukiyama.biz/web-api/latest-facility/backward?facilityType=lift&skiareaId=";
-  const WORD = { OPERATING: "Running", STANDBY: "Standby", SUSPENDED: "Not running", TODAY_CLOSED: "Closed", OPERATION_TEMPORARILY_SUSPENDED: "Stopped for now" };
+  const WORD = { OPERATING: "Running", STANDBY: "Standby", SUSPENDED: "Not running", TODAY_CLOSED: "Closed", OPERATION_TEMPORARILY_SUSPENDED: "Stopped for now", OPERATION_SLOWED: "Running slowly" };
   // A status stays until the resort changes it, so a day-old change can still be today's. In season lifts change every
   // day: a newest change older than a week means the feed isn't kept now (before the season, or stopped): no list.
   const STALE_H = 7 * 24;
   const sig = () => { if (AbortSignal.timeout) return AbortSignal.timeout(8000); const c = new AbortController(); setTimeout(() => c.abort(), 8000); return c.signal; };
   const liftSaved = (id) => { try { const v = JSON.parse(localStorage.getItem("tf:jpLift:" + id) || "null"); return v && Array.isArray(v.lifts) && v.at > 0 && Date.now() - v.at < 48 * 3600e3 ? v : null; } catch { return null; } };
+  // As the resorts type them (Japan check, 2026-12-31): hours in wide Japanese digits ("９:00") or left blank (":00", shown
+  // as "Closed :00-:00"), and the lift's own name again as its note ("Niseko Gondola", twice).
+  const hour = (t) => { const x = String(t || "").normalize("NFKC").trim(); return /^\d{1,2}:\d\d/.test(x) ? x : ""; };
+  const bare = (t) => String(t || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const note = (c, n) => { const x = String(c || "").trim(); return bare(x) && bare(x) !== bare(n) ? x : ""; };
   async function liftsOf(id) {
     // t = the minute: at a plain address the system hands the first reader its old copy, however old, and only then reads
     // the new one (x-cache-status STALE, which a page can't see). On 2026-12-23 at 9:40 a.m. Kiroro's gondola read
@@ -213,7 +224,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     if (!en.length) return { at: Date.now(), lifts: [] };
     // Some resorts give no English names: the Japanese ones. Still nameless = a failed reading (the saved copy stays).
     const ja = en.some((l) => !String(l.name || "").trim()) ? await get("ja") : [];
-    const lifts = en.map((l) => ({ n: String(l.name || "").trim() || String((ja.find((x) => x.id === l.id) || {}).name || "").trim(), s: String(l.status || ""), from: l.start_time || "", to: l.end_time || "", c: String(l.comment || "").trim(), u: l.updateDate || "" }));
+    const lifts = en.map((l) => { const n = String(l.name || "").trim() || String((ja.find((x) => x.id === l.id) || {}).name || "").trim(); return { n, s: String(l.status || ""), from: hour(l.start_time), to: hour(l.end_time), c: note(l.comment, n), u: l.updateDate || "" }; });
     if (lifts.some((l) => !l.n)) throw new Error("names");
     const v = { at: Date.now(), lifts };
     try { localStorage.setItem("tf:jpLift:" + id, JSON.stringify(v)); } catch {}
@@ -229,7 +240,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   // "Running" outside the hours the resort gives for it.
   const mins = (t) => { const m = /^(\d{1,2}):(\d\d)/.exec(t || ""); return m ? +m[1] * 60 + +m[2] : null; };
   const outside = (l, now = Date.now()) => { const a = mins(l.from), b = mins(l.to), d = new Date(now + 9 * 3600e3), n = d.getUTCHours() * 60 + d.getUTCMinutes(); return a != null && b != null && a < b && (n < a || n > b); };
-  const word = (l, now) => (l.s === "OPERATING" && outside(l, now) ? "Outside its hours" : WORD[l.s] || "Status not given");
+  const word = (l, now) => ((l.s === "OPERATING" || l.s === "OPERATION_SLOWED") && outside(l, now) ? "Outside its hours" : WORD[l.s] || "Status not given");
   // saved: a copy kept on the device (shown with its time while reading, or when the reading failed).
   function liftsHtml(v, failed, saved, kagura) {
     if (!v) return `<p class="jr-sub">${failed ? "Lift status couldn't be read (no connection, or the resort's system didn't answer)." : "Reading the lift status…"}</p>`;
@@ -238,7 +249,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     const newest = v.lifts.map((l) => Date.parse(String(l.u || "").replace(/(\.\d{3})\d+/, "$1")) || 0).reduce((a, b) => Math.max(a, b), 0);
     if (newest && Date.now() - newest > STALE_H * 3600e3) return `<p class="jr-sub"><span>The resort's status system has no recent status</span> (<span>last change</span> ${esc(when(newest))} <span>Japan time</span>).</p>`;
     const times = [saved ? "" : `<span>read</span> ${esc(when(v.at))}`, newest ? `<span>last change by the resort</span> ${esc(when(newest))}` : ""].filter(Boolean).join(", ");
-    return `${kagura ? `<p class="jr-sub">All three Kagura areas (Mitsumata, Kagura, Tashiro).</p>` : ""}<ul class="jr-lifts">${v.lifts.map((l) => `<li><b>${esc(l.n)}</b> <span class="jr-st">${esc(word(l))}</span>${l.from && l.to ? ` <span class="jr-h">${esc(l.from)}-${esc(l.to)}</span>` : ""}${l.c ? `<br><span class="jr-c">${esc(l.c)}</span>` : ""}</li>`).join("")}</ul>
+    return `${kagura ? `<p class="jr-sub">All three Kagura areas (Mitsumata, Kagura, Tashiro).</p>` : ""}<ul class="jr-lifts">${v.lifts.map((l) => `<li><b>${esc(l.n)}</b> <span class="jr-st">${esc(word(l))}</span>${l.from && l.to && !(l.c.includes(l.from) && l.c.includes(l.to)) ? ` <span class="jr-h">${esc(l.from)}-${esc(l.to)}</span>` : ""}${l.c ? `<br><span class="jr-c">${esc(l.c)}</span>` : ""}</li>`).join("")}</ul>
       <p class="jr-foot">${saved ? `<span>Saved copy from</span> ${esc(when(v.at))} <span>Japan time</span>${failed ? "" : " (<span>reading the latest…</span>)"}. ` : ""}<span>As the resort's status system gives it</span>${times ? ` (${times} <span>Japan time</span>)` : ""}. <span>It shows a lift as closed outside its hours.</span> <span>It can be late or wrong: check at the resort.</span></p>`;
   }
 

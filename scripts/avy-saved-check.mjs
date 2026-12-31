@@ -70,6 +70,9 @@ export function janKeep(jan, old, now = Date.now()) {
     if (a.failed && !a.forecast && has(o) && inDate(o.forecast, now)) {
       a.forecast = { ...o.forecast, liveAt: o.forecast.liveAt || Date.parse(old.builtAt || "") || undefined };
       kept.push(a.name);
+    } else if (a.failed && !a.forecast && o) {   // when its last ratings ended, for the alerts' last level (notify.js, push-loam.mjs)
+      const end = o.ended || o.forecast?.validUntil;
+      if (end) a.ended = end;
     }
     delete a.failed;
   }

@@ -181,13 +181,13 @@ async function groundReady() {
 // Flies there, then turns and tilts a few times like a thumb on the screen, waiting for the ground each time.
 async function lookAround([, lon, lat], r) {
   let ground = 0;
-  await page.evaluate(([lon, lat]) => window.trailMap3d.jumpTo({ center: [lon, lat], zoom: 12.5, pitch: 55, bearing: 0 }), [lon, lat]);
+  await page.evaluate(([lon, lat]) => { window.trailMap3d.jumpTo({ center: [lon, lat], zoom: 12.5, pitch: 55, bearing: 0 }); }, [lon, lat]);
   ground = await groundReady();
   await wait(Math.max(0, 6000 - ground));
   for (let i = 0; i < 4; i++) {
-    await page.evaluate(([lon, lat, i, r]) => window.trailMap3d.easeTo({
+    await page.evaluate(([lon, lat, i, r]) => { window.trailMap3d.easeTo({
       center: [lon + 0.03 * Math.cos(i + r), lat + 0.02 * Math.sin(i + r)], zoom: 12 + (i % 3) * 0.8, pitch: 40 + (i % 2) * 25, bearing: (i * 95 + r * 37) % 360, duration: 2500,
-    }), [lon, lat, i, r]);
+    }); }, [lon, lat, i, r]);
     await wait(4500);
   }
   return ground;

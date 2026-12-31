@@ -37,6 +37,9 @@ dialog.wc-dlg .wc-off span { flex: 1 1 180px; }
 dialog.wc-dlg .wc-off a, dialog.wc-dlg .wc-off-links a { color: #fff; font-weight: 600; }
 dialog.wc-dlg .wc-off-links { display: block; margin-top: 8px; }
 dialog.wc-dlg .wc-retry { font: inherit; font-weight: 600; font-size: .82rem; padding: 6px 10px; border-radius: 999px; border: 0; background: #fff; color: #111; cursor: pointer; }
+dialog.wc-dlg .wc-feed.wc-grow { aspect-ratio: auto; }
+dialog.wc-dlg .wc-feed p.wc-none { position: static; box-sizing: border-box; min-height: calc((min(720px, 100vw - 24px) - 30px) * 9 / 16); align-content: center; gap: 8px; font-size: .9rem; line-height: 1.35; }
+dialog.wc-dlg .wc-none .wc-retry { min-height: 40px; text-wrap: balance; padding: 8px 14px; margin-top: 4px; }
 dialog.wc-dlg .wc-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
 dialog.wc-dlg .wc-links a { display: inline-flex; align-items: center; justify-content: center; flex: 1 1 auto; min-height: 36px; padding: 6px 10px; white-space: nowrap; border-radius: 999px; border: 1px solid var(--line); color: var(--fg); text-decoration: none; font-size: .82rem; font-weight: 600; }
 dialog.wc-dlg .wc-links a.wc-live { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
@@ -318,20 +321,35 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // list of pictures (open to other sites) ends with the newest one. Until an answer comes, the cam's own "img" (an older
   // picture) is shown, marked as older.
   const when = (d) => d.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const day = (d) => d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const camFiles = {};
+  // The answer's entry for one cam: its newest picture and, for a club that gives it, when that was taken.
+  const entryOf = (d, kind, id) => {
+    const v = d && d.cams && d.cams[kind] ? d.cams[kind][id] : null, src = typeof v === "string" ? v : v && v.src;
+    const at = v && typeof v === "object" && v.at ? new Date(v.at) : null, time = at && !isNaN(at) ? at : null;
+    return src ? { src, at: time, old: !!time && Date.now() - time > 36 * 3600000 } : null;   // old: nothing new in the last day and a half
+  };
+  // The closest camera of the same owner whose picture is recent. alex 2026-12-30: Brandywine Bowl's card was a black
+  // box while the club's Metal Dome camera was sending pictures, so a card with no picture leads to one that has some.
+  function workingNear(c, d) {
+    const kind = c.feed.split(":")[0], k = Math.cos(c.lat * Math.PI / 180), far = (x) => Math.hypot(x.lat - c.lat, (x.lon - c.lon) * k);
+    return cams.filter((x) => x !== c && x.owner === c.owner && x.feed && x.feed.startsWith(kind + ":"))
+      .map((x) => ({ cam: x, got: entryOf(d, kind, x.feed.split(":")[1]) })).filter((x) => x.got && x.got.at && !x.got.old)
+      .sort((a, b) => far(a.cam) - far(b.cam))[0] || null;
+  }
   async function latestOf(c) {
     const [kind, id] = c.feed.split(":");
     if (kind === "bigwhite" || kind === "pmsc") {
       const acct = window.tfAccount;
-      if (!acct || !acct.url) return null;
+      if (!acct || !acct.url) return { unread: true };
       // One answer serves every cam of that kind for 4 minutes (the function's own cache), then it is asked again.
       if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) };
       const d = await camFiles[kind].p;
-      const v = d && d.cams && d.cams[kind] ? d.cams[kind][id] : null, src = typeof v === "string" ? v : v && v.src;
-      if (!src) { camFiles[kind] = null; return null; }   // asked again next time (their site may be back)
-      const at = v && typeof v === "object" && v.at ? new Date(v.at) : null;
-      if (at && Date.now() - at > 36 * 3600000) return null;   // nothing new in the last day and a half
-      return { src, at: at && !isNaN(at) ? at : null, refresh: kind === "bigwhite" };
+      if (!d || !d.cams || !d.cams[kind]) { camFiles[kind] = null; return { unread: true }; }   // no answer: asked again next time
+      const e = entryOf(d, kind, id);
+      if (!e) { if (!Object.keys(d.cams[kind]).length) camFiles[kind] = null; return { none: true, empty: !Object.keys(d.cams[kind]).length, near: workingNear(c, d) }; }
+      if (e.old) return { none: true, last: e.at, near: workingNear(c, d) };
+      return { src: e.src, at: e.at, refresh: kind === "bigwhite" };
     }
     if (kind === "viu") {
       const list = await fetch(`https://www.viu-hydromet-wx.ca/webcam_images/get-images-variable.php?stnName=${encodeURIComponent(id)}`).then((r) => r.json());
@@ -349,7 +367,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     if (!box) return;   // another cam opened meanwhile
     const at = dlg.querySelector(".wc-at");
     if (at) delete at.dataset.st;
-    if (got) {
+    if (got && got.src) {
       box.innerHTML = imgTag(c, got.refresh ? bust(got.src) : got.src);
       if (at) at.textContent = got.at ? `Picture from ${when(got.at)}` : "";
     } else if (c.img) {
@@ -357,7 +375,13 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
       if (at) at.textContent = "This may be an older picture: the newest is on their webcam page.";
     } else {
       // Their webcam page is the button under the picture: not repeated here (alex 2026-12-13 saw it twice).
-      box.innerHTML = `<p>This camera hasn't sent a new picture in the last day.${c.season ? ` ${esc(c.season)}` : ""}</p>`;
+      // The season line only in the months it explains: in December it read as the reason a winter camera was off.
+      const g = got || { unread: true }, m = new Date().getMonth(), summer = m >= 4 && m <= 9, near = g.near;
+      const why = g.unread ? "The newest picture can't be checked right now. Try again later." : g.empty ? "No new picture found right now." : "This camera hasn't sent a new picture in the last day.";
+      box.classList.add("wc-grow");   // three lines and a button need more than 16:9 on a small phone
+      box.innerHTML = `<p class="wc-none"><span>${why}</span>${g.last ? `<span>Last picture: ${esc(day(g.last))}</span>` : ""}${c.season && summer && !g.unread ? `<span>${esc(c.season)}</span>` : ""}${near ? `<button type="button" class="wc-retry">See ${esc(near.cam.name)}: picture from ${esc(day(near.got.at))}</button>` : ""}</p>`;
+      const b = box.querySelector(".wc-retry");
+      if (b) b.onclick = () => open(near.cam);
     }
   }
   function open(c) {

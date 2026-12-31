@@ -206,6 +206,19 @@ for (const mode of MODES.filter((m) => m === "2d" || m === "3d")) {
     await p.page.screenshot({ path: join(OUT, shot) }).catch(() => {});
     record(mode, `Open the app in ${NAMES[s]}`, [...(want[s].sport !== s ? [`opened in ${want[s].sport}`] : []), ...(threeD && !want[s].is3d ? ["3D didn't open"] : []), ...p.errors.slice(before)], shot);
   }
+  // A map style picked while the 3D map is still loading, then once more just as it has loaded: the first pick, still waiting,
+  // ran with nothing in it and put satellite over the Map (PR 1566's check, 2026-12-31: MTB opened in 3D on satellite).
+  if (threeD) {
+    await open(p, "mtb", true);
+    const on = await p.page.evaluate(async () => {
+      const gl = window.tf3dGl && window.tf3dGl(), base = () => window.dispatchEvent(new CustomEvent("tf:basemap", { detail: "osm" }));
+      if (!gl || !gl.style) return "no 3D map";
+      gl.style._loaded = false; base(); gl.style._loaded = true; base(); gl.fire("styledata");
+      await new Promise((r) => setTimeout(r, 300));
+      return gl.getLayoutProperty("sat", "visibility") === "none" ? "" : "satellite";
+    });
+    record(mode, "MTB: Map stays when it's picked while the 3D map loads", on ? [`it shows ${on}`] : [], "");
+  }
   // Then every switch, one after the other, in the same visit.
   const path = walk();
   await open(p, path[0], threeD);

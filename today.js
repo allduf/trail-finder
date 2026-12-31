@@ -212,7 +212,7 @@
   };
   // In Japan the ratings are the Japan Avalanche Network's (winter.js avyToday jp), never Avalanche Canada's (2026-12-11).
   const NONE_JP = {
-    forecast: "The Japan Avalanche Network has no rating for today here, so none is shown.",
+    forecast: "The Japan Avalanche Network has no danger rating here right now, so none is shown.",
     later: "The Japan Avalanche Network's bulletin here is now for the next day, so no rating is shown for today.",
     old: "The last avalanche bulletin here has run out, so no rating is shown. Check nadare.jp.",
     early: "The Japan Avalanche Network gives no danger rating here today.",

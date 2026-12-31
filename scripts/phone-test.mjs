@@ -37,6 +37,8 @@ import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-til
 import { inPart, partText } from "./ci/parts.mjs";
 import { droppedRideProblems, lostRideProblems } from "./dropped-ride-test.mjs";
 import { wxSavedProbe } from "./wx-saved-test.mjs";
+import { gradeTapProblems } from "./grade-tap-test.mjs";
+import { pinPictureProblems } from "./pin-picture-test.mjs";
 import { pinShut3dProbe, pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
@@ -123,18 +125,28 @@ async function phone(opts = PHONE) {
   });
   // Older builds opened the Today card by itself once a day: kept off here (today.js now never pops up).
   await ctx.addInitScript(() => { try { localStorage.setItem("tf:todayAuto", "false"); } catch {} });
+  // WebKit prints an error object by its class name alone ("Error", "pt"): its own words and place are printed instead, so a
+  // download cut off by a page change is told from a real error (PR 1555, 2026-12-30: "console: Error", nothing more).
+  await ctx.addInitScript(() => {
+    const print = console.error;
+    console.error = (...a) => print.apply(console, a.map((e) => {
+      if (!(e instanceof Error)) return e;
+      const at = /([\w.-]+\.(?:js|html))(?:\?[^:]*)?:(\d+)/.exec(e.stack || "");
+      return `${e.name}: ${e.message}` + (at ? ` @@${at[1]}:${at[2]}` : "");
+    }));
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => { const m = String(e.message || e); if (!NETWORK.test(m)) errors.push(m.split("\n")[0].slice(0, 200) + where(e)); });
   page.on("console", (m) => {
     if (m.type() !== "error") return;
-    const t = m.text();
+    const [t, at] = m.text().split(" @@");   // the place is only said, never read by the rules below
     // Uncaught errors also show here in some browsers; downloads that were cut off and the map library's tile errors don't count.
     if (NETWORK.test(t) || /Failed to load resource|AJAXError|tile|status of 4\d\d|status of 5\d\d|WebGL|GL_|Unrecognized feature/i.test(t)) return;
     // WebKit words the map library's same tile errors another way: a map picture cut off mid-download is a
     // createImageBitmap error, and its AJAXError prints as the error's short class name ("pt"), from the library's file.
     if (/reading the Blob argument to createImageBitmap/.test(t) || (/^[\w$]{1,3}$/.test(t.trim()) && /vendor\/maplibre-gl/.test((m.location() || {}).url || ""))) return;
-    errors.push("console: " + t.split("\n")[0].slice(0, 200));
+    errors.push("console: " + t.split("\n")[0].slice(0, 200) + (at ? ` @${at.split("\n")[0]}` : ""));
   });
   page.on("crash", () => errors.push("the page crashed (out of memory?)"));
   return { ctx, page, errors, blocked, desk };
@@ -574,16 +586,24 @@ async function sportRun(sport, dev) {
     const asked = [];   // the card's own height pictures (zoom 13), as they are asked for
     await page.route(DEMT, async (r) => { if (/\/13\/\d+\/\d+\.png/.test(r.request().url())) { asked.push(1); await wait(1500); } await r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }).catch(() => {}); });
     await step(p, sport, "This spot card: slope and height ready when the map has rested close up", async () => {
-      await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 13, { animate: false }); });
-      await wait(3000);
-      const before = asked.length;
-      const ms = await page.evaluate(() => new Promise((ok) => {
-        const t0 = performance.now(), look = () => { const s = document.querySelector("#skSpotGround .sk-stats"), ms = performance.now() - t0; if (s || ms > 6000) ok(Math.round(ms)); else setTimeout(look, 20); };
-        window.tfSkiSpot(50.90, -121.90); look();
-      }));
-      if (asked.length > before) throw new Error(`the tap asked for ${asked.length - before} height picture(s) that 3 s of rest at zoom 13 should have read (${ms} ms)`);
-      // The computer's part has the 3D map open, drawn without a graphics card here: its drawing alone took 1 to 6 s, with nothing left to download.
-      if (!p.desk && ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
+      // Timed on the flat map: Skiing's 3D, still open here, is drawn without a graphics card on the test machine, and its
+      // drawing alone held the tap up (1,273 ms on PR 1566, 2026-12-30, with 60 ms of the app's own work in it).
+      const in3d = await page.evaluate(() => { const on = window.tfLeaflet.getContainer().classList.contains("is3d"); if (on) document.getElementById("btn3d").click(); return on; });
+      try {
+        if (in3d) await page.waitForFunction(() => !window.tfLeaflet.getContainer().classList.contains("is3d"), null, { timeout: 5000 });
+        await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 13, { animate: false }); });
+        await wait(3000);
+        const before = asked.length;
+        const ms = await page.evaluate(() => new Promise((ok) => {
+          const t0 = performance.now(), look = () => { const s = document.querySelector("#skSpotGround .sk-stats"), ms = performance.now() - t0; if (s || ms > 6000) ok(Math.round(ms)); else setTimeout(look, 20); };
+          window.tfSkiSpot(50.90, -121.90); look();
+        }));
+        if (asked.length > before) throw new Error(`the tap asked for ${asked.length - before} height picture(s) that 3 s of rest at zoom 13 should have read (${ms} ms)`);
+        // The computer's part has the 3D map open, drawn without a graphics card here: its drawing alone took 1 to 6 s, with nothing left to download.
+        if (!p.desk && ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
+      } finally {   // as the steps after this one had it, also when this one fails
+        if (in3d) { await page.evaluate(() => { if (!window.tfLeaflet.getContainer().classList.contains("is3d")) document.getElementById("btn3d").click(); }); await page.waitForFunction(() => window.tfLeaflet.getContainer().classList.contains("is3d"), null, { timeout: 20_000 }); }
+      }
     }, 500);
     await page.evaluate(([at, z]) => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView(at, z, { animate: false }); }, viewWas);
     await page.unroute(WX); await page.unroute(DEMT);
@@ -2462,7 +2482,7 @@ async function sportRun(sport, dev) {
       let r, j, e, t;
       try {
         await huntOpen(pg);
-        await pg.evaluate(() => window.tfLeaflet.setView([49.03, -125.7], 12, { animate: false }));
+        await pg.evaluate(() => { window.tfLeaflet.setView([49.03, -125.7], 12, { animate: false }); });
         await wait(1200);
         const box = await pg.evaluate(() => { const b = window.tfLeaflet.getContainer().getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + Math.min(b.height / 2, 330) }; });
         if (p.desk) await pg.mouse.click(box.x, box.y); else await pg.touchscreen.tap(box.x, box.y);
@@ -2474,7 +2494,7 @@ async function sportRun(sport, dev) {
             fold: ((sp.querySelector(".hn-seasons summary") || {}).textContent || "").trim(), chip: chip ? chip.style.getPropertyValue("--c").trim() : "none", often: /often allowed|usually allowed/.test(sp.textContent),
             top: Math.round(sp.getBoundingClientRect().top), h: innerHeight }; });
         // The Hunting today card, read for the middle of the map (the same place)
-        await pg.evaluate(() => window.tfLeaflet.setView([49.03, -125.7], 12, { animate: false }));
+        await pg.evaluate(() => { window.tfLeaflet.setView([49.03, -125.7], 12, { animate: false }); });
         await pg.evaluate(() => { if (window.tfToday) window.tfToday.you = () => null; return window.tfTodaySport && window.tfTodaySport.open("hunt"); });
         await pg.waitForFunction(() => { const n = document.querySelector(".tdy[data-sp=hunt] .tdy-near"); return n && !/Loading/.test(n.textContent); }, null, { timeout: 30_000 }).catch(() => {});
         t = await pg.evaluate(() => { const c = document.querySelector(".tdy[data-sp=hunt]"); return { from: ((c && c.querySelector(".tdy-from")) || {}).textContent || "", near: ((c && c.querySelector(".tdy-near")) || {}).textContent || "" }; });
@@ -2592,7 +2612,7 @@ async function sportRun(sport, dev) {
         await pg.evaluate(() => { const c = document.querySelector("#hnAlarms [data-al=legalStart]"); if (!c.checked) c.click(); });
         await wait(300);
         await pg.evaluate(() => document.querySelector("#hnSpot .hn-x").click());
-        await pg.evaluate(() => window.tfLeaflet.setView([53.92, -122.75], 11, { animate: false }));
+        await pg.evaluate(() => { window.tfLeaflet.setView([53.92, -122.75], 11, { animate: false }); });
         await wait(1500);
         m = await pg.evaluate(() => ({ at: window.tfHunt.trip.alarmPlace ? window.tfHunt.trip.alarmPlace() : null, spot: window.tfHunt.trip.spot(), note: window.tfHunt.trip.alarmNote ? window.tfHunt.trip.alarmNote() : "" }));
         await pg.evaluate(() => window.tfHunt.spot(69.2, -138.5)); await wait(500);
@@ -4306,7 +4326,11 @@ async function sportRun(sport, dev) {
     // Skiing bug hunt 2026-12-17 (N2, N3): at 9:53 pm Big White's Alpine T-bar showed green "Open" beside its 3:30 pm
     // closing time (only Vail's and MtnPowder's lifts were closed after their hours), and the Sea to Sky Gondola said
     // "Open today" and "Skis and boards can go up today" after its 5 pm closing.
+    // Run just after midnight at Whistler, nothing has closed yet today: these two waited for a "Closed for today" that
+    // can't come before 12:02 am (seen 2026-12-30 at 12:01 am).
+    const midnight = () => /^(00|24):0[01]/.test(new Date().toLocaleTimeString("en-GB", { timeZone: "America/Vancouver" }));
     await step(p, sport, "Lift card: past its closing time at any resort", async () => {
+      if (midnight()) return;
       const o = await liftBox("wb", { src: "other", t: ago(0), lifts: [{ n: "Harmony 6 Express", s: "open", o: "00:00", c: "00:01" }] }, "Harmony 6 Express Chairlift", "Closed for today: past its closing time", "min wait|walk on");
       if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift past its closing time is drawn green (${o.c})`);
     }, 500);
@@ -4319,6 +4343,7 @@ async function sportRun(sport, dev) {
       if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift read before its opening time is drawn green (${o.c})`);
     }, 500);
     await step(p, sport, "Lift card: the gondola after its closing time", async () => {
+      if (midnight()) return;
       // Hours as the gondola's page gives them, with no minutes ("9am", "5pm"): the review found "5pm" wasn't read, so the
       // card still said "Open today" after closing. Closing is this hour at the gondola (12:00am-12:01am just after midnight).
       const hr = +new Date().toLocaleTimeString("en-GB", { timeZone: "America/Vancouver", hour: "2-digit", hour12: false }) % 24;
@@ -4396,6 +4421,32 @@ async function sportRun(sport, dev) {
       const b = await read();
       if (b.links !== 1) throw new Error(`with no picture, "Open their webcam page" shows ${b.links} times`);
     }, 500);
+    // alex's recording 2026-12-30: Brandywine Bowl's card promised "New pictures in daylight" over an empty black box and
+    // gave the summer shutdown as the reason in December, while the club's Metal Dome camera, sending pictures, wasn't in
+    // the app at all. A card with no picture says when the last one was and one tap opens the closest camera that works.
+    await page.unroute(/\/functions\/v1\/super-service\?cams=pmsc/);
+    await page.evaluate(() => { window.__now = Date.now; const t = Date.now() + 5 * 60000; Date.now = () => t; });   // past the 4 minutes one answer is kept
+    await page.route(/\/functions\/v1\/super-service\?cams=pmsc/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ cams: { pmsc: { BB1: { src: "https://pmsccams.com/Images/BB1/BB1_20261220080000.jpg", at: new Date(Date.now() - 10 * 864e5).toISOString() }, MD1: { src: "https://pmsccams.com/Images/MD1/MD1_20261230163001.jpg", at: pmscAt } } } }) }));
+    await step(p, sport, "Webcams: a camera with no new picture leads to the club's camera that has one", async () => {
+      await page.evaluate(() => window.tfWebcams.open("pmsc-brandywine-bowl"));
+      await page.waitForFunction(() => /Last picture: /.test((document.querySelector("dialog.wc-dlg[open] .wc-feed") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
+      const t = await page.evaluate(() => (document.querySelector("dialog.wc-dlg[open]") || {}).textContent || "");
+      if (!/Last picture: /.test(t)) throw new Error("no time for the last picture: " + t.slice(0, 300));
+      if (/new pictures in daylight/i.test(t)) throw new Error("the card promises new pictures over an empty box");
+      if (![4, 5, 6, 7, 8, 9].includes(new Date().getMonth()) && /turns it off in summer/.test(t)) throw new Error("the summer line shows in winter");
+      const go = page.locator("dialog.wc-dlg[open] .wc-feed button", { hasText: "See Metal Dome: picture from" });
+      if (await go.count() !== 1) throw new Error("no button to the Metal Dome camera: " + t.slice(0, 300));
+      const h = (await go.boundingBox()).height;
+      if (h < 40) throw new Error(`the button is ${h}px high`);
+      const cut = await page.evaluate(() => { const f = document.querySelector("dialog.wc-dlg[open] .wc-feed").getBoundingClientRect(); return [...document.querySelectorAll("dialog.wc-dlg[open] .wc-none > *")].filter((e) => { const b = e.getBoundingClientRect(); return b.top < f.top || b.bottom > f.bottom; }).length; });
+      if (cut) throw new Error(`${cut} line(s) of the note are cut off by the black box`);
+      const t0 = Date.now();
+      await go.click();
+      await page.waitForFunction(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d && d.querySelector("h2").textContent === "Metal Dome" && /MD1_20261230163001\.jpg/.test((d.querySelector(".wc-feed img") || {}).src || "") && /^Picture from /.test(d.querySelector(".wc-at").textContent); }, null, { timeout: 2000 });
+      if (Date.now() - t0 > 2000) throw new Error("Metal Dome took over 2 s to open");
+    }, 500);
+    await page.evaluate(() => { if (window.__now) { Date.now = window.__now; delete window.__now; } });
     await camGone();
     // 2026-12-15: Nova Scotia Webcams allows a link to the Ski Wentworth cameras, never their pictures ("Please do not
     // embed any images directly"). Its card must hold no picture, frame or video, and link to their page once.
@@ -5365,7 +5416,7 @@ async function groundWhole(p) {
   await step(p, "ski", "3D ground has no holes (Kicking Horse)", async () => {
     const ok = await page.evaluate(() => !!(window.trailMap3d && document.querySelector("#btn3d.on")));
     if (!ok) throw new Error("the 3D map isn't on");
-    await page.evaluate(() => window.trailMap3d.jumpTo({ center: [-117.06, 51.295], zoom: 13.5, pitch: 60, bearing: 260 }));
+    await page.evaluate(() => { window.trailMap3d.jumpTo({ center: [-117.06, 51.295], zoom: 13.5, pitch: 60, bearing: 260 }); });
     await wait(25_000);
     // Only the band below the horizon (30% to 65% of the height) is photographed and sent back to the page: a whole
     // 1440 x 900 screenshot as text, twice per run, helped the computer test run out of memory (2 GB) on 2026-11-26.
@@ -5464,6 +5515,8 @@ async function airLiftsCheck() {
   } catch (e) { problems.push("data/lift-air.json: " + e.message); }
   // Every Whistler Blackcomb lift, and the native cable one smooth line (alex 2026-12-19: separate red blocks on his iPhone)
   try { problems.push(...(await import("./lift-air-check.mjs")).liftAirProblems()); } catch (e) { problems.push("lift-air-check: " + e.message); }
+  // Fishing closure text trim can't be made slow by a long line (security audit 2026-12-31).
+  try { problems.push(...(await import("./fishing-redos-check.mjs")).fishingRedosProblems()); } catch (e) { problems.push("fishing-redos-check: " + e.message); }
   results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: lifts in the air on web 3D, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -7891,18 +7944,19 @@ async function appBuild(kind, desk = false) {
           if (wantUnder === true && !u) throw new Error(`${what}: the one map didn't open`);
           if (u && b === "winter" && what !== "back in Skiing") throw new Error(`${what}: the native map is still on Skiing's Winter`);
         };
-        // alex 2026-11-30 (Hunting's Satellite to Skiing, 3D stayed on Satellite): the app has Skiing's Winter only in a
-        // native map opened in Skiing, so a one map opened in another sport opens again, with Winter, seen from above or tipped.
-        const lastOpen = () => ev(() => { const o = window.__tm.opens[window.__tm.opens.length - 1]; return o ? { winter: !!o.winter, flat: !!o.flat, base: o.base } : null; });
-        // flat: as it was (null: Skiing may tip into 3D by itself). n: the opens before the switch (a native map opened in another sport, then Skiing: a new open with Winter).
-        const skiOpen = async (what, flat, n) => {
-          await until((n) => { const o = window.__tm.opens[window.__tm.opens.length - 1]; return window.__tm.opens.length > n && o && o.winter; }, n, 6000).catch(() => {});
-          const o = (await opens()) > n ? await lastOpen() : null;
-          if (!o || !o.winter) throw new Error(`${what}: the native map stayed without Skiing's Winter${o ? ` (on ${o.base})` : ""}`);
-          if (flat != null && o.flat !== flat) throw new Error(`${what}: the native map opened ${o.flat ? "seen from above" : "tipped up"}, not as it was`);
+        // Into Skiing the native map goes to Winter (alex 2026-11-30, Hunting's Satellite to Skiing: 3D stayed on Satellite),
+        // and into or out of it the map that's there stays: closing it left the screen dark, then white for 2 s (alex's
+        // recording 2026-12-29 22:39, Skiing to MTB). n: the opens before the switch; three: tipped into 3D before it.
+        const stays = async (what, n, base, three) => {
+          for (let i = 0; i < 40 && (await nativeBase()) !== base; i++) await wait(50);
+          const b = await nativeBase();
+          if (b !== base) throw new Error(`${what}: the native map stayed on ${b}, not ${base}`);
+          await wait(1000);
+          if ((await opens()) !== n || !(await isUnder())) throw new Error(`${what}: the native map closed${(await opens()) !== n ? " and opened again" : ""}: an empty screen meanwhile`);
+          if (three && !/2D/.test(await b3Text())) throw new Error(`${what}: 3D went flat`);
         };
         await sport("hike"); await check1("Hiking", true);
-        let n0 = await opens(); await sport("ski"); await skiOpen("Hiking's photos to Skiing", null, n0); await check1("back in Skiing", true);
+        let n0 = await opens(); await sport("ski"); await stays("Hiking's photos to Skiing", n0, "winter"); await check1("back in Skiing", true);
         if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }   // Skiing's own 3D (map3dBy) tipped it: seen from above again
         await sport("hike"); await check1("Hiking", true);
         await sport("mtb"); await check1("MTB", false);
@@ -7917,16 +7971,22 @@ async function appBuild(kind, desk = false) {
           window.__tm.answer = { under: true, drawn: true, times: { kind: "open", style: 90, tile: 300, frame: 100, full: 500, cache: 5, net: 1, err: 0 } }; }).then(go);
         try {
           await timed(() => 0);
-          n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
+          n0 = await opens(); await sport("ski"); await stays("Hiking's 3D to Skiing", n0, "winter", true);
+          await sport("mtb"); await stays("Skiing's 3D to MTB", n0, "sat", true);
+          // MTB seen from above is the page's own map: Skiing's native map opens new, and that switch is timed.
+          await tap3d(); await wait(1500);
+          if (await isUnder()) throw new Error("MTB seen from above: the native map stayed");
+          await timed(() => 0); n0 = await opens(); await sport("ski");
+          await until((n) => window.__tm.opens.length > n && document.documentElement.classList.contains("tf-under"), n0, 6000).catch(() => {}); await wait(1500);
           const sw = await ev(() => window.__sw), rows = sw.filter((x) => x[0] === "switch_native");
-          if (rows.length !== 1 || !(rows[0][1] > 0 && rows[0][1] < 8000)) throw new Error(`Hiking's 3D to Skiing: ${rows.length} "Sport switch, phone map drawn" times (${JSON.stringify(rows)}), not one`);
+          if (rows.length !== 1 || !(rows[0][1] > 0 && rows[0][1] < 8000)) throw new Error(`MTB to Skiing: ${rows.length} "Sport switch, phone map drawn" times (${JSON.stringify(rows)}), not one`);
           if (!sw.some((x) => /opened again st 90 pic 300 fr 100 all 500 c5 n1 x0/.test(x[0]))) throw new Error(`the switch's own breakdown didn't go to alex's log: ${JSON.stringify(sw)}`);
           await timed(() => 0); n0 = await opens();
           await ev(() => window.Capacitor.Plugins.TrailMap.close());
           await until((n) => window.__tm.opens.length > n, n0, 5000).catch(() => {}); await wait(600);
           if (await ev(() => window.__sw.length)) throw new Error("a map that opened again with no sport picked was timed as a switch");
           // A first try that hadn't drawn: the second try's time still counts from the tap.
-          await sport("hike"); await wait(2500);
+          await sport("mtb"); await wait(500); if (/2D/.test(await b3Text())) await tap3d(); await wait(2500);
           await timed(() => ev(() => { const t = window.__tm, good = t.answer, op = window.Capacitor.Plugins.TrailMap.open; let n = 0; window.Capacitor.Plugins.TrailMap.open = (o) => { t.answer = n++ ? good : { under: true, drawn: false }; return op(o); }; window.__op1 = op; }));
           n0 = await opens(); await sport("ski"); await until((n) => window.__tm.opens.length > n + 1, n0, 8000).catch(() => {}); await wait(800);
           await ev(() => { window.Capacitor.Plugins.TrailMap.open = window.__op1; });
@@ -7978,7 +8038,7 @@ async function appBuild(kind, desk = false) {
         };
         const opened3d = async (what, n, ms) => {
           await until((n) => window.__tm.opens.length > n && document.documentElement.classList.contains("tf-under"), n, ms).catch(() => {});
-          const o = await ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1]; return { n: t.opens.length, flat: !!o.flat, winter: !!o.winter }; });
+          const o = await ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1]; return { n: t.opens.length, flat: !!o.flat, base: o.base }; });
           if (o.n === n) throw new Error(`${what}: 3D still waited for the map that has no pictures`);
           if (!(await isUnder()) || o.flat) throw new Error(`${what}: native 3D didn't open`);
           return o;
@@ -7986,7 +8046,7 @@ async function appBuild(kind, desk = false) {
         try {
           let n = await waiting();
           await sport("mtb"); await tap3d();
-          if ((await opened3d("Skiing to MTB", n, 2000)).winter) throw new Error("MTB's 3D opened with Skiing's Winter");
+          if ((await opened3d("Skiing to MTB", n, 2000)).base === "winter") throw new Error("MTB's 3D opened with Skiing's Winter");
           await noWeb3d("3D in MTB while Skiing's map waited");
           // A sport that opens in 3D by itself still does, when the map of the sport left was still waiting.
           await sport("hike"); await wait(1500);
@@ -8009,6 +8069,37 @@ async function appBuild(kind, desk = false) {
         } finally { await ev(() => { window.__tm.answer = null; window.__tm.closeAt = null; delete navigator.onLine; }); }
         if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }
         if (!(await isUnder())) throw new Error("Winter again: the one map didn't come back");
+      });
+      // Since 2026-12-30 the native map stays open into and out of Skiing (above), so nothing closes it afterwards to put a
+      // wrong style right: a sport picked while it opens must reach it, and a Flyover must not fly on in the next sport.
+      await check("a sport picked while the native map opens, or during a Flyover: the new sport's own map", async () => {
+        const at = () => ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1], l = (t.layers || []).slice(window.__l0 || 0).filter((x) => x.key === "base").pop(); return l ? l.data : o.base; });
+        const hold = () => ev(() => { const t = window.__tm; t.answer = new Promise((r) => { t.release = () => { t.answer = null; r({ under: true, drawn: true }); }; }); });
+        const mark = () => ev(() => { window.__l0 = (window.__tm.layers || []).length; });
+        const goes = async (what, want) => { for (let i = 0; i < 60 && ((await at()) !== want || !(await isUnder())); i++) await wait(50); const b = await at(); if (b !== want || !(await isUnder())) throw new Error(`${what}: the native map is on ${b}, not ${want}`); };
+        try {
+          await sport("ski"); await wait(800); await hold(); await mark();
+          await ev(() => window.Capacitor.Plugins.TrailMap.close());
+          await until(() => window.__tm.screen, null, 5000).catch(() => {});
+          await sport("hike"); await wait(900); await sport("ski"); await wait(900);   // both still opening
+          await ev(() => window.__tm.release());
+          await goes("Hiking to Skiing while it opens", "winter");
+          await sport("mtb"); await wait(800); if (/2D/.test(await b3Text())) await tap3d(); await wait(1500);
+          await hold(); await mark(); await tap3d(); await until(() => window.__tm.screen, null, 5000).catch(() => {});
+          await sport("ski"); await wait(900); await ev(() => window.__tm.release());
+          await goes("MTB's 3D to Skiing while it opens", "winter");
+          // No signal and nothing saved: the page goes to its own saved map ("vector"), which native 3D doesn't have.
+          await ev(() => { const s = document.getElementById("basemap"); window.__sel = s.value; document.body.classList.remove("sport-ski"); if (![...s.options].some((o) => o.value === "vector")) s.add(new Option("", "vector")); s.value = "vector"; window.dispatchEvent(new CustomEvent("tf:sport", { detail: "hunt" })); window.dispatchEvent(new CustomEvent("tf:basemap", { detail: "vector" })); });
+          await goes("no signal, out of Skiing", "sat");
+          await ev(() => { document.body.classList.add("sport-ski"); document.getElementById("basemap").value = window.__sel; }); await sport("hike"); await wait(800); await sport("ski"); await goes("Skiing again", "winter");
+          const n = await opens();
+          await ev(() => window.tfNative.moveWait(2000)); await sport("hike");   // as native-flyover.js while a tour flies
+          await until((n) => window.__tm.opens.length > n, n, 4000).catch(() => {});
+          if ((await opens()) === n) throw new Error("Skiing's Flyover flew on in Hiking");
+          await goes("Hiking after a Flyover", "sat");
+        } finally { await ev(() => { if (window.__tm.release) window.__tm.release(); window.__tm.answer = null; delete window.__l0; if (window.tfNative.moveWait) window.tfNative.moveWait(500); }); }
+        await sport("ski"); await wait(1200);
+        if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }
       });
       // alex's iPhone on LTE (2026-11-28): the page hid its flat map before the native map had drawn anything, and the map
       // stayed blank white under the buttons. A native map that hasn't drawn the spot (drawn: false) leaves the page's
@@ -10479,6 +10570,26 @@ async function nearbyCheck() {
   console.log(`${problems.length ? "✗" : "✓"} App builds: Group with no signal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 
+async function gradeTapCheck() {
+  const p = await phone();
+  try {
+    await p.page.goto(SITE + "privacy.html", { waitUntil: "domcontentloaded", timeout: 30_000 });   // any small page: grades.js is tried alone on it
+    const bad = await gradeTapProblems(p.page, root);
+    results.push({ sport: "mtb", step: "MTB: a trail grade shows at the tap", ok: !bad.length, note: bad.join(" · "), shot: "" });
+    console.log(`${bad.length ? "✗" : "✓"} MTB: a trail grade shows at the tap${bad.length ? "\n    " + bad.join("\n    ") : ""}`);
+  } finally { await p.ctx.close().catch(() => {}); }
+}
+
+async function pinPictureCheck() {
+  const p = await phone();
+  try {
+    await p.page.goto(SITE + "privacy.html", { waitUntil: "domcontentloaded", timeout: 30_000 });   // any small page: the pins are tried alone on it
+    const bad = await pinPictureProblems(p.page, root);
+    results.push({ sport: "app", step: "iPhone app: pins come to native 3D with their real icons, never as plain squares first", ok: !bad.length, note: bad.join(" · "), shot: "" });
+    console.log(`${bad.length ? "✗" : "✓"} iPhone app: pins come to native 3D with their real icons${bad.length ? "\n    " + bad.join("\n    ") : ""}`);
+  } finally { await p.ctx.close().catch(() => {}); }
+}
+
 async function appBuilds() {
 if (mine("app checks")) {
 await nearbyCheck().catch((e) => results.push({ sport: "app", step: "Group with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -10555,6 +10666,8 @@ await quietBackCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobi
 await closureTopCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures: the Mount Brew closure's red is drawn over the Brew watershed, on the flat and 3D maps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinsBackOnCheck();
+await gradeTapCheck().catch((e) => results.push({ sport: "mtb", step: "MTB: a trail grade shows at the tap", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await pinPictureCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins come to native 3D with their real icons, never as plain squares first", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await emptyLinesCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -10598,7 +10711,7 @@ async function deskTurn() {
     await wait(6000);
     if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl())))) { await tap(page, "#btn3d"); await wait(8000); }
     if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain)))) throw new Error("the 3D map didn't open");
-    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.93, 50.08], zoom: 12.6, pitch: 62, bearing: 150 }));
+    await page.evaluate(() => { window.tf3dGl().jumpTo({ center: [-122.93, 50.08], zoom: 12.6, pitch: 62, bearing: 150 }); });
     await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
     await wait(3000);
   };
@@ -10611,7 +10724,7 @@ async function deskTurn() {
   // Peak 2 Peak hangs in the air (alex 2026-12-13, lifts.js air3d): a tap on its cable over the valley opens the lift,
   // and a tap on the valley floor right under it doesn't (its tap line used to stay on the ground, where nothing shows).
   await step(p, "desk", "Peak 2 Peak cable in the air takes its taps", async () => {
-    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.9235, 50.0815], zoom: 13.5, pitch: 72, bearing: 320 }));
+    await page.evaluate(() => { window.tf3dGl().jumpTo({ center: [-122.9235, 50.0815], zoom: 13.5, pitch: 72, bearing: 320 }); });
     await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
     await wait(3000);
     const at = await page.evaluate(async () => {
@@ -10895,7 +11008,7 @@ async function deskTurn() {
   // alex 2026-12-01, the website on his computer in 3D: "we dont see my location point on the map" (the phones showed
   // theirs). The 3D map copied only the dot's faint accuracy ring, not the blue dot itself (index.html placeYou3d).
   await step(p, "desk", "Your location dot shows on the 3D map", async () => {
-    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.9574, 50.1163], zoom: 13, pitch: 50, bearing: 0 }));
+    await page.evaluate(() => { window.tf3dGl().jumpTo({ center: [-122.9574, 50.1163], zoom: 13, pitch: 50, bearing: 0 }); });
     await wait(1500);
     const seen = await page.evaluate(() => {
       const g = window.tf3dGl(), box = g.getCanvas().getBoundingClientRect();
@@ -11469,7 +11582,7 @@ async function fishShutCheck() {
   }, 300);
   // Paragliding and hang gliding take-offs named "... Launch" aren't boat launches (review B7, 2026-12-11).
   await step(p, "cards", "Fishing: a paragliding launch isn't drawn as a boat launch", async () => {
-    await page.evaluate(([a, b]) => window.tfLeaflet.setView([a, b], 13), ALTA);
+    await page.evaluate(([a, b]) => { window.tfLeaflet.setView([a, b], 13); }, ALTA);
     const got = await page.waitForFunction(() => { const l = window.tfFish.trip.launchesNear(50.14, -122.97, 10); return l.some((x) => x.name === "Test Boat Launch") && l.map((x) => x.name); }, null, { timeout: 20_000 })
       .then((h) => h.jsonValue()).catch(() => { throw new Error("the test boat launch never loaded near Whistler (Boat launches layer off at zoom 13?)"); });
     const bad = got.filter((n) => /glid/i.test(n));
@@ -12019,7 +12132,8 @@ async function huntFishHunt3Check() {
     await dp.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await dp.waitForFunction(() => document.body.classList.contains("sport-fish") && window.tfLeaflet && window.tfFish, null, { timeout: 30_000 });
     await dp.keyboard.press("Escape").catch(() => {});
-    await dp.evaluate(() => window.tfLeaflet.setView([49.7787, -123.1214], 15, { animate: false }));
+    // In braces: the map itself can't be sent back from WebKit (this failed two pull requests on 2026-12-31).
+    await dp.evaluate(() => { window.tfLeaflet.setView([49.7787, -123.1214], 15, { animate: false }); });
     if (!(await dp.evaluate(() => !!document.querySelector(".is3d")))) await dp.locator("#btn3d").first().click({ timeout: 8000 });
     await dp.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded() && !window.tf3dGl().isMoving(), null, { timeout: 60_000 });
     const read = () => dp.evaluate(() => {
@@ -12821,7 +12935,7 @@ for (const dev of DEVICES) {
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await pass4Check().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 4", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // MTB bug hunt pass 5 (2026-12-18): its steps live in scripts/mtb5/, one file per area.
-    for (const [file, fn] of [["closed", "pass5ClosedCheck"], ["card", "pass5CardCheck"], ["rides", "pass5RideCheck"], ["plan", "pass5PlanCheck"], ["threed", "pass5ThreeDCheck"]]) {
+    for (const [file, fn] of [["closed", "pass5ClosedCheck"], ["card", "pass5CardCheck"], ["rides", "pass5RideCheck"], ["plan", "pass5PlanCheck"], ["threed", "pass5ThreeDCheck"], ["where", "rideWhereCheck"]]) {
       await import(`./mtb5/${file}-check.mjs`).then((m) => m[fn]({ phone, step, SITE, FAKE_ACCOUNT, wait, SPORTS, results, appStandIn, iosKeys }))
         .catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 5: " + file, ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     }
@@ -12882,6 +12996,9 @@ for (const dev of DEVICES) {
   // Back from My rides or Help, the map is as it was left (alex 2026-12-27: "it's like it restarted"): scripts/page-over-test.mjs.
   await import("./page-over-test.mjs").then((m) => m.pageOverCheck({ phone, SITE, SPORTS, DESK, desk: dev === "desk", results, appStandIn, iosKeys, androidKeys }))
     .catch((e) => results.push({ sport: "app", step: "My rides opens over the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+  // Skiing picked from MTB once left the app (2026-12-30): scripts/back-out-check.mjs.
+  if (dev === "phone") await import("./back-out-check.mjs").then((m) => m.backOutCheck({ phone, step, SITE, wait }))
+    .catch((e) => results.push({ sport: "app", step: "A slow step back never leaves the app", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   await signIn(dev);
   // Signing in loads the app again once, not twice (alex 2026-12-29): scripts/signin-once/check.mjs.
   await import("./signin-once/check.mjs").then((m) => m.signInOnceCheck({ phone, step, SITE, wait, opts: dev === "desk" ? DESK : PHONE, desk: dev === "desk" }))

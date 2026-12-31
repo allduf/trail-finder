@@ -12,7 +12,7 @@ Each is spelled out in its own section below.
 2. Wording is liability-safe, and routes describe terrain only: no travel advice.
 3. Never the same information twice on one screen.
 4. Every change reaches every device (website, iPhone with native 3D, Android) in the same round.
-5. Nothing takes more than 2 seconds, and everything is as fast as it can be.
+5. Under 2 seconds if possible, 2 seconds max, for everything (alex 2026-12-31).
 6. Avalanche ratings exactly as Avalanche Canada gives them.
 7. The same look and layout in every sport: line icons, no emoji, no debug text; a regrouping needs alex's OK. When a
    look changes (pins, icons, colours, cards), it changes everywhere at once: every sport, every region (Canada, Japan
@@ -191,8 +191,8 @@ Each is spelled out in its own section below.
   avalanche only exactly as Avalanche Canada gives it.
 - Never leave a feature on one device only without telling alex and writing down the plan to bring it to the others.
 
-## As fast as possible: 2 seconds is the ceiling (alex 2026-11-30, 2026-12-07)
-- Everything in the app, already built and new, is as fast as it can be, and never takes more than 2 seconds: opening,
+## Under 2 seconds if possible, 2 seconds max (alex 2026-11-30, 2026-12-07, 2026-12-31)
+- Everything in the app, already built and new, takes under 2 seconds if possible and 2 seconds at most: opening,
   sport switches, Layers and Key switches, quick looks, cards, search, planning, saving, recording, offline maps and
   3D, on the website, iPhone (native 3D) and Android. If it can be quicker than 2 s, make it quicker.
 - The usable map shows first; what needs the network fills in after without blocking taps.
@@ -270,10 +270,12 @@ A command that deletes files or throws changes away can stop and wait until alex
 - The long tests run in parts, each on its own machine (alex 2026-12-30: about 20 min instead of an hour): "phone (1 of 4)"
   and so on, and "phone" passes only when every part did. `scripts/ci/parts.mjs` says what runs where. A new check goes
   inside one of the `mine("...")` groups at the end of `phone-test.mjs`; a new group needs no entry (it runs in part 1).
-  "switch" runs in two parts side by side the same way. Never let a gate job pass on a part that was skipped,
+  "switch" runs in two parts side by side the same way. While another change has its
+  turn in the merge line, all the ones that don't (unless `urgent`) share one queue of 6 machines (job "room"): theirs can take
+  hours, and are run again on their turn. So don't wait for them to get in line, and don't push small extras once in line. Never let a gate job pass on a part that was skipped,
   cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
 - Every new test is quick or split (alex 2026-12-30: "Every new test that we're gonna build in the future will need to be
-  optimized in one or split in many machines"). Under 20 min on its machine, set-up not counted; the "test times" check
+  optimized in one or split in many machines"). Under 20 min on its machine, set-up not counted; the "phone" check
   warns over 20 and fails over 30. In this order: make it quick (wait for the thing itself, not a fixed time; share one
   opened page between steps; data played by the test, not the network), check that no other test does the same already,
   then split it with a matrix and a gate job (`scripts/ci/parts.mjs`). GitHub gives us 20 machines at once and 5 Macs, so
@@ -293,7 +295,7 @@ A command that deletes files or throws changes away can stop and wait until alex
   - Turn auto-merge on only when nothing is left to do, and off again if you go back to work on it. New code pushed after
     the review keeps it out until it is reviewed too and the line names the new commit. Don't merge main in while
     you wait: the line does it on your turn. If you had to, by hand, look the merge over and update the line's commit.
-  - A failed check: it steps aside for the next one, and is back in line once it is green. If main broke it and main is
+  - A failed check (or one failed part of "Phone test"): it steps aside for the next one, and is back in line once it is green. If main broke it and main is
     fixed since, merge main in.
   - GitHub had no Mac free for an iPhone test (cancelled after 15 minutes, nothing ran): the line asks again every half
     hour, up to 12 tries in all, so no thread restarts it. A test that ran and failed is never run again by the line.
