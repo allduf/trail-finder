@@ -408,6 +408,9 @@ jobs:
         run: node scripts/sign-in-link-test.mjs
       - name: What people send stays plain text (scripts/hidden-code-test.mjs)
         run: node scripts/hidden-code-test.mjs
+      - name: Ask shows the 9-8-8 helpline, and Delete my account wipes every photo (scripts/ask-care-test.mjs)
+        if: matrix.part == 2
+        run: node scripts/i18n/build.mjs && node scripts/ask-care-test.mjs
       - name: Tough conditions at iPhone size
         run: node scripts/conditions-test.mjs
         env:
