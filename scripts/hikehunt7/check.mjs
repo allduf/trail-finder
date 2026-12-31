@@ -213,6 +213,11 @@ export async function hikeHunt7Check(h) {
       await page.waitForFunction(() => /main trail/.test(document.getElementById("hkHike").textContent), null, { timeout: 8000 }).catch(() => {});
       const t2 = await card();
       if (!/of it is the main trail, from the start to the far end; the rest is side branches\./.test(t2)) throw new Error(`a hike with long side branches doesn't say what its two lengths are (whole hike ${km.toFixed(1)} km)`);
+      // From 10 km up lengths read in whole kilometres: a main trail that reads the same as the whole hike isn't said.
+      await page.evaluate((i) => { const h = window.tfHike.trip.hike(i); h.km = 12.4; h.info.ht = { ...h.info.ht, main: 11.6 }; window.tfHike.open(h.id); }, id);
+      await page.waitForFunction(() => !/main trail/.test(document.getElementById("hkHike").textContent), null, { timeout: 8000 }).catch(() => {});
+      const t3 = await card();
+      if ((t3.match(/(^|[^\d.,])12 km/g) || []).length !== 1) throw new Error(`a 12.4 km hike with an 11.6 km main trail gives "12 km" ${(t3.match(/(^|[^\d.,])12 km/g) || []).length} times`);
     }, 800);
   } finally { await o.ctx.close().catch(() => {}); }
 

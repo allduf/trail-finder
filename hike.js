@@ -583,7 +583,9 @@ out center tags qt;`;
     draw(); renderList();
     // Also while the facts are still on their way for a card opened first: those hikes were built without them, and
     // nothing graded them once the facts came (the card then had the manager's box but the map's own grade, 2026-12-30).
-    if (!tInfo || tInfo.then) setTimeout(() => { if (isHike()) Promise.resolve(loadTInfo()).then((j) => { tInfo = j; officialAll(); }); }, 1200);
+    // One wait at a time, however often the hikes are built meanwhile: the grading then runs once.
+    if ((!tInfo || tInfo.then) && !tInfoWait) { tInfoWait = true; setTimeout(() => { if (!isHike()) { tInfoWait = false; return; }
+      Promise.resolve(loadTInfo()).then((j) => { tInfo = j; officialAll(); }).catch(() => {}).then(() => { tInfoWait = false; }); }, 1200); }
     if (cur && hikes.has(cur.id)) { cur = hikes.get(cur.id); select(cur.id, true); }
     if (wantOpen && hikes.has(wantOpen)) { const id = wantOpen; wantOpen = null; openHike(id); }
   }
@@ -600,7 +602,7 @@ out center tags qt;`;
     if (best) { h.g = best[3]; h.gFrom = { by: guide.src[best[4]] || best[4], url: best[5] || "" }; }
   }
   // Trail facts by hand (data/trail-info.json), loaded once: for grades here and for the hike card.
-  let tInfo = null;
+  let tInfo = null, tInfoWait = false;
   const loadTInfo = () => (tInfo = tInfo || (window.tfFrDesc || ((n, p) => p))("trail-info-hikes", fetch("data/trail-info.json?v=__V__").then((r) => r.json())).catch(() => { tInfo = null; return null; }));
   const fold = (x) => String(x || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   // The park's or resort's own grade wins over the map's (alex 2026-12-01, call A of the Hiking review: Garibaldi Lake
@@ -1833,7 +1835,7 @@ out center tags qt;`;
       // The main trail's own length is said only when it really differs from the length at the top of the card, and
       // then as a part of it (Wedgemount Lake Trail gave 5.6 km at the top and "5.5 km" along the main trail, alex's
       // recording 2026-12-30).
-      const mainNote = ht.main && h.km - ht.main >= Math.max(0.3, 0.05 * h.km) ? `<p class="hk-note">${fmtKm(ht.main)} of it is the main trail, from the start to the far end; the rest is side branches.</p>` : "";
+      const mainNote = ht.main && h.km - ht.main >= Math.max(0.3, 0.05 * h.km) && fmtKm(ht.main) !== fmtKm(h.km) ? `<p class="hk-note">${fmtKm(ht.main)} of it is the main trail, from the start to the far end; the rest is side branches.</p>` : "";
       // Without that note the card keeps to the one length at its top: the time, there and back and the profile use it.
       const km = mainNote ? ht.main : h.km, time = ht.up != null ? km / 4 + ht.up / 500 : null, back = time != null && sh !== "loop" ? (2 * km) / 4 + (ht.up + (ht.down || 0)) / 500 : null;
       // The climb itself is in the facts row at the top of the card ("up 920 m"), once: this line had it again (alex
@@ -1894,7 +1896,7 @@ out center tags qt;`;
     const box = operatorFacts(h)[0] || null;
     const boxOwn = !!box && box.n.some((n) => fold(n) === fold(h.name));
     const boxHasGrade = !!(boxOwn && box.level && h.gFrom && h.gFrom.own && h.gFrom.word === box.level && h.gFrom.by === (box.src.name || ""));
-    const boxKm = box && box.km && !new RegExp(`(^|[^\\d.,])${String(box.km).replace(/[.]/g, "[.,]")}([.,]0)?\\s*km`).test(box.text || "") ? `${box.km} km` : "";
+    const boxKm = box && box.km && !new RegExp(`(^|[^\\d.,])${String(box.km).replace(/[\\^$*+?()[\]{}|]/g, "\\$&").replace(/[.]/g, "[.,]")}([.,]0)?\\s*km`).test(box.text || "") ? `${box.km} km` : "";
     const boxBits = box ? [box.level, boxKm].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(" · ") : "";
     const boxHead = !box ? "" : !boxBits ? "About this trail"
       : boxOwn ? `<span>${box.level && boxKm ? "From the trail's manager:" : box.level ? "Grade from the trail's manager:" : "Length from the trail's manager:"}</span> ${boxBits}`
