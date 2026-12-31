@@ -6928,7 +6928,7 @@ async function nisekoEdgeCheck() {
     }
     await page.waitForFunction(() => document.getElementById("basemap").value === "winter", null, { timeout: 15_000 });
     const view = async (ll, z = 12) => { await page.evaluate(([c, zz]) => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [c[1], c[0]], zoom: zz - 1, pitch: 0, bearing: 0 }); else window.tfLeaflet.setView(c, zz, { animate: false }); }, [ll, z]); await page.waitForTimeout(900); };
-    const now = () => page.evaluate(() => ({ base: document.getElementById("basemap").value, swaps: window.__swaps, note: !document.querySelector(".off-here-note").hidden }));
+    const now = () => page.evaluate(() => ({ base: document.getElementById("basemap").value, swaps: window.__swaps, note: /isn't in your saved/.test(window.tfOfflineSay()) }));   // (the words the phone's own map prints too)
     await view([42.86, 140.70]);
     await page.evaluate(() => { window.__swaps = 0; addEventListener("tf:basemap", () => window.__swaps++); window.__off = true; dispatchEvent(new Event("offline")); });
     await page.waitForTimeout(600);
@@ -7068,7 +7068,9 @@ async function offlineFarCheck() {
 // over the saved Skiing area it must be Winter again (and stay Map over an area saved in another sport).
 async function offlineWinterCheck() {
   const problems = [];
-  for (const [sport, want] of [["ski", "winter"], ["mtb", "vector"]]) {
+  // app: a phone app that draws its own map, with its own copy of an area saved in Hunting (alex 2026-12-30, airplane mode at
+  // Whistler: Skiing opened again on the green street map): Winter, and the saved map after 8 s if the phone's map never came.
+  for (const [sport, want, app] of [["ski", "winter"], ["mtb", "vector"], ["hunt", "winter", true]]) {
     const p = await phone(PHONE), { page } = p;
     try {
       await p.ctx.addInitScript((sp) => { try {
@@ -7076,6 +7078,8 @@ async function offlineWinterCheck() {
         localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "Niseko", sport: sp, box: [42.80, 140.60, 42.92, 140.80], sources: [], bytes: 1e6, at: Date.now(), d3: true }]));
         localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
       } catch {} }, sport);
+      // (over the page's own tfNative, which says no in a browser)
+      if (app) await p.ctx.addInitScript(() => { let n; Object.defineProperty(window, "tfNative", { configurable: true, get: () => n, set: (v) => { n = Object.assign(v || {}, { full: () => true }); } }); window.tfNative = {}; window.tfOfflinePhoneHas = () => null; });
       await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.waitForFunction(() => window.tfLeaflet && document.body.classList.contains("sport-ski") && window.tfOfflineStyleOk, null, { timeout: 20_000 });
       await page.waitForTimeout(2000);
@@ -7084,6 +7088,9 @@ async function offlineWinterCheck() {
       await page.waitForTimeout(500);
       const got = await page.evaluate(() => document.getElementById("basemap").value);
       if (got !== want) problems.push(`Skiing with no signal over an area saved in ${sport === "ski" ? "Skiing" : "Mountain biking"} shows "${got}", not "${want}"`);
+      if (app && got === want) {
+        await page.waitForFunction(() => document.getElementById("basemap").value === "vector", null, { timeout: 12_000 }).catch(() => problems.push("the phone's own map never came, and Winter with nothing saved for it stays on the page's flat map"));
+      }
       if (sport !== "ski" || got !== want) continue;
       // Away from every saved Skiing area Winter has nothing kept: the saved map; back over it, Winter again. A Map picked
       // by hand there stays Map on the next move.

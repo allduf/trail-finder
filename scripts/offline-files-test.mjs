@@ -157,8 +157,58 @@ await Promise.all([
       window.tfLeaflet.setView([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], 14, { animate: false }); }, HOME);
     await ctx.setOffline(true); await wait(1500);
     await page.evaluate(() => { window.tfSetBasemap("sathybrid", true); }); await wait(1500);
-    const r = await page.evaluate(() => { const b = document.getElementById("mapNote").getBoundingClientRect(); return { l: b.left, r: b.right, w: innerWidth, h: b.height }; });
+    const r = await page.evaluate(() => { const b = document.querySelector(".off-here-note").getBoundingClientRect(); return { l: b.left, r: b.right, w: innerWidth, h: b.height,
+      says: [...document.querySelectorAll(".mapwrap *")].filter((e) => !e.children.length && /^No signal/.test(e.textContent) && e.getClientRects().length).map((e) => e.textContent) }; });
     if (!r.h || r.l < 0 || r.r > r.w) throw new Error(`the note runs from ${Math.round(r.l)} to ${Math.round(r.r)} px on a ${r.w} px screen`);
+    // alex 2026-12-30, airplane mode at Whistler: two "No signal" lines at once in 3D, for 20 s.
+    if (r.says.length !== 1) throw new Error(`"No signal" on the map ${r.says.length} times: ${r.says.join(" | ")}`);
+    // Over the phone's own map, which prints the words itself: the page's line is off, and the words are handed over.
+    const under = await page.evaluate(async () => { document.documentElement.classList.add("tf-under"); await new Promise((ok) => setTimeout(ok, 200)); return [document.querySelector(".off-here-note").hidden, window.tfOfflineSay()]; });
+    if (!under[0] || under[1] !== "No signal: the saved map") throw new Error(`over the phone's own map: ${JSON.stringify(under)}`);
+    await ctx.close();
+  }),
+  check("Skiing over an area saved in another sport says its winter photos aren't saved", async () => {
+    const { ctx, page } = await open("ski");
+    await page.evaluate((b) => { localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "T", box: b, sources: [], bytes: 1, at: Date.now(), sport: "hunt", d3: false, ring: 1, more: 1, base: "sat" }]));
+      window.tfLeaflet.setView([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], 14, { animate: false }); }, HOME);
+    await ctx.setOffline(true); await wait(1500);
+    const t = await page.evaluate(() => { const n = document.querySelector(".off-here-note"); return n.hidden ? "" : n.textContent; });
+    if (t !== "No signal: no winter photos saved here") throw new Error(`the map says "${t}"`);
+    await ctx.close();
+  }),
+  check("Pick a square: nothing over its bar, and one size from the square to the card (alex 2026-12-30)", async () => {
+    const { ctx, page } = await open("hunt");
+    await page.evaluate((b) => { window.tfLeaflet.setView([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], 12, { animate: false }); document.getElementById("offlineBtn").click(); }, HOME);
+    await wait(500);
+    await page.evaluate(() => document.querySelector(".offline-card [data-draw]").click());
+    const tip = () => page.evaluate(() => document.querySelector("[data-sq-tip]").textContent);
+    await page.waitForFunction(() => /\d+ MB/.test(document.querySelector("[data-sq-tip]").textContent), null, { timeout: 15000 });
+    const over = await page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); const go = document.querySelector("[data-sq-go]").getBoundingClientRect(), t = document.querySelector("[data-sq-tip]").getBoundingClientRect();
+      return [[go.right - 4, go.top + go.height / 2], [go.right - 4, go.top + 4], [t.right - 4, t.top + t.height / 2]].map(([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest(".box-bar") ? "" : (e && (e.id || e.className)) || "?"; }).filter(Boolean); });
+    if (over.length) throw new Error(`covered by ${over.join(", ")}`);
+    const a = (await tip()).match(/(\d+) MB/)[1];
+    // The card's own number for the same square (Save would start saving it).
+    const b = await page.evaluate(async () => { const box = window.tfOffline.sqBox(); document.querySelector("[data-sq-x]").click(); return Math.round((await window.tfOffline.sizeUp(box, "hunt", true, document.getElementById("basemap").value)).bytes / 1e6); });
+    if (+a !== b) throw new Error(`${a} MB while picking, ${b} MB on the card`);
+    await ctx.close();
+    return `${a} MB on both`;
+  }),
+  check("Show closes the card and puts the sheet down (alex 2026-12-30, Niseko)", async () => {
+    const { ctx, page } = await open("mtb");
+    await page.evaluate((b) => { localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "T", box: b, sources: [], bytes: 1, at: Date.now(), sport: "mtb", d3: false, ring: 1, more: 1, base: "osm" }]));
+      document.getElementById("offlineBtn").click(); }, HOME);
+    await page.waitForSelector("[data-show=t1]", { state: "attached" });
+    await page.evaluate(() => document.querySelector("[data-show=t1]").click()); await wait(800);
+    const r = await page.evaluate(() => [document.querySelector(".offline-card").hidden, document.querySelector(".panel").classList.contains("sheet-peek")]);
+    if (!r[0] || !r[1]) throw new Error(`card closed ${r[0]}, sheet down ${r[1]}`);
+    await ctx.close();
+  }),
+  check("Japan, no signal: the town warnings on a stop's card are one line (alex 2026-12-30, Niseko)", async () => {
+    const { ctx, page } = await open("ski");
+    await page.waitForFunction(() => window.tfJpAlerts && window.tfJpAlerts.town, null, { timeout: 20000 });
+    await page.route(/jma\.go\.jp/, (r) => r.abort());
+    const t = await page.evaluate(async () => { const el = document.createElement("div"); document.body.append(el); window.tfJpAlerts.town(42.87, 140.67, el); for (let i = 0; i < 60 && (!el.textContent || /loading/.test(el.textContent)); i++) await new Promise((ok) => setTimeout(ok, 100)); return el.textContent; });
+    if ((t.match(/read/g) || []).length !== 1 || /Which town/.test(t)) throw new Error(`the card says "${t}"`);
     await ctx.close();
   }),
   check("A saved data file answers with no signal, whatever its ?v= (sw.js)", async () => {
