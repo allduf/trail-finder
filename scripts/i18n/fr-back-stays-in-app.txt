@@ -1,0 +1,1 @@
+On a slow or busy phone, the app no longer closes its map page by itself when menus open and close quickly. ||| Sur un téléphone lent ou occupé, l'appli ne ferme plus sa page de carte toute seule quand des menus s'ouvrent et se ferment rapidement.

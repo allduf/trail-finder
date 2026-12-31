@@ -14,7 +14,7 @@
   "use strict";
   const T = window.tfToday, map = window.tfLeaflet;
   if (!T || !map || !window.L || !window.tfZoneTrails) return;
-  const CLOSE_KM = 5, NEAR_KM = 40, AUTO_KM = 12, AREA_KM = 10, FIRE_KM = 25, NEW_DAYS = 183, REPORT_DAYS = 7, GO_MAX = 5;
+  const CLOSE_KM = 5, NEAR_KM = 40, PLACE_KM = 25, AUTO_KM = 12, AREA_KM = 10, FIRE_KM = 25, NEW_DAYS = 183, REPORT_DAYS = 7, GO_MAX = 5;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const kmTo = (a, b) => Math.hypot((a[1] - b[1]) * 111.32 * Math.cos(a[0] * Math.PI / 180), (a[0] - b[0]) * 110.57);
   const isPrime = (v) => v != null && v >= 40 && v < 60;
@@ -46,21 +46,29 @@ dialog.today .td-dot { display: inline-block; width: 9px; height: 9px; border-ra
 dialog.today .td-area { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 dialog.today .td-area header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 dialog.today .td-area p { margin: 4px 0 0; font-size: .88rem; }
-dialog.today .td-warn { color: #b45309; }
-dialog.today .td-snow { color: #3f6ea8; }
-dialog.today .td-frozen, dialog.today .td-icy { color: #6a58a8; }
+dialog.today { --td-warn: #b45309; --td-snow: #3a679d; --td-ice: #6a58a8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) dialog.today { --td-warn: #f0ad63; --td-snow: #9cc4f2; --td-ice: #c9bdf0; } }
+:root[data-theme="dark"] dialog.today { --td-warn: #f0ad63; --td-snow: #9cc4f2; --td-ice: #c9bdf0; }
+dialog.today .td-warn { color: var(--td-warn); }
+dialog.today .td-snow { color: var(--td-snow); }
+dialog.today .td-frozen, dialog.today .td-icy { color: var(--td-ice); }
 dialog.today .td-snow svg { vertical-align: -2px; }
 dialog.today .td-act { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 dialog.today .td-act button { font: inherit; font-size: .82rem; font-weight: 600; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; }
+dialog.today .td-where { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+dialog.today .td-where button { font: inherit; font-size: .85rem; font-weight: 600; padding: 6px 12px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; }
+dialog.today .td-where button[aria-pressed="true"] { background: var(--accent, #1c6fe0); border-color: var(--accent, #1c6fe0); color: var(--accent-fg, #fff); }
+dialog.today #tdOther { margin: 0 0 8px; }
+dialog.today #tdSnowBy { margin: 0 0 8px; }
 dialog.today .td-wait { color: var(--muted); font-size: .9rem; }
 button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   document.head.append(css);
 
   const dlg = document.createElement("dialog");
   dlg.className = "today";
-  dlg.innerHTML = `<h2>Where to ride today <button type="button" data-x aria-label="Close">✕</button></h2><p class="td-from" id="tdFrom"></p><div data-tut-ids="ridden-today"></div>
+  dlg.innerHTML = `<h2>Where to ride today <button type="button" data-x aria-label="Close">✕</button></h2><div class="td-where" id="tdWhere" role="group" aria-label="Where you want to ride"></div><div id="tdOther" hidden></div><p class="td-from" id="tdFrom"></p><div data-tut-ids="ridden-today"></div>
     <h3>Go ride: new to you, likely in prime loam</h3><ol class="td-go" id="tdGo"><li class="td-wait">Checking the loam…</li></ol>
-    <h3>Riding areas near you</h3><ul id="tdAreas"><li class="td-wait">Loading…</li></ul>`;
+    <h3 id="tdNearH">Riding areas near you</h3><p class="td-from" id="tdSnowBy" hidden></p><ul id="tdAreas"><li class="td-wait">Loading…</li></ul>`;
   document.body.append(dlg);
   const $ = (id) => document.getElementById(id);
   dlg.querySelector("[data-x]").addEventListener("click", () => dlg.close());
@@ -95,37 +103,115 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   // Where from: the dot on the map if it's there, else the middle of the map at once, and the phone's own fix when it
   // comes. The card showed only "Finding where you are…" for up to 8 s on a slow fix (MTB bug hunt pass 5, 2026-12-18,
   // B8; rule 5). A fix within 1 km of what is drawn changes the line only: no redraw, nothing jumps.
-  const fromLine = (from, km) => { $("tdFrom").textContent = `${from.you ? "From where you are" : from.wait ? "From the middle of the map while your location is found" : "From the middle of the map (location not shared)"}, within ${km} km. Loam is an estimate from Open-Meteo soil moisture, not a trail report.`; };
+  const fromLine = (from, km) => { $("tdFrom").textContent = `${from.name ? `From ${from.name}` : from.you ? "From where you are" : from.wait ? "From the middle of the map while your location is found" : "From the middle of the map (location not shared)"}, within ${km} km. Loam is an estimate from Open-Meteo soil moisture, not a trail report.`; };
   let shown = null;
+
+  // Where you want to ride (alex 2026-12-30, in Whistler: "If I want to go ride in Pemberton or Squamish, how do I let the
+  // app know?"): Near me, the riding towns nearest you, or any other place typed in. It stays until another is picked or
+  // the app is closed, and the map doesn't move.
+  // Every riding area in data/riding-areas.json is within 25 km of one of these, coast to coast (where-check.mjs). A town
+  // more than 150 km away is no suggestion: someone in St. John's gets Near me and Other place only.
+  const TOWN_KM = 150, TOWNS = [
+    ["Whistler", 50.116, -122.957], ["Squamish", 49.702, -123.156], ["Pemberton", 50.32, -122.805], ["North Shore", 49.345, -123.04], ["Sechelt", 49.474, -123.754],
+    ["Cumberland", 49.618, -125.03], ["Kamloops", 50.675, -120.327], ["Kelowna", 49.888, -119.496], ["Penticton", 49.499, -119.594], ["Vernon", 50.267, -119.272],
+    ["Revelstoke", 50.998, -118.196], ["Rossland", 49.079, -117.799], ["Nelson", 49.493, -117.295], ["Fernie", 49.504, -115.063], ["Golden", 51.296, -116.963],
+    ["Canmore", 51.088, -115.348], ["Calgary", 51.045, -114.072], ["Bromont", 45.294, -72.649], ["Mont-Sainte-Anne", 47.105, -70.9], ["Mont-Tremblant", 46.198, -74.577],
+    ["Gatineau Park", 45.502, -75.851], ["Fredericton", 45.985, -66.578], ["Lillooet", 50.686, -121.942], ["Powell River", 49.833, -124.524], ["Maple Ridge", 49.219, -122.602],
+    ["Abbotsford", 49.058, -122.253], ["Chilliwack", 49.166, -121.953], ["Hope", 49.383, -121.441], ["Princeton", 49.458, -120.511], ["Merritt", 50.112, -120.794],
+    ["Sun Peaks", 50.876, -119.911], ["Williams Lake", 52.142, -122.145], ["Salmon Arm", 50.7, -119.269], ["Osoyoos", 49.032, -119.468], ["Grand Forks", 49.033, -118.436],
+    ["Castlegar", 49.323, -117.658], ["Invermere", 50.517, -116.035], ["Kimberley", 49.671, -115.978], ["Cranbrook", 49.5, -115.769], ["Valemount", 52.833, -119.252],
+    ["Kaslo", 49.917, -116.919], ["Clearwater", 51.641, -120.028], ["Prince George", 53.917, -122.753], ["Quesnel", 52.978, -122.493], ["Mackenzie", 55.336, -123.094],
+    ["Tumbler Ridge", 55.13, -120.994], ["Smithers", 54.78, -127.174], ["Victoria", 48.436, -123.352], ["Nanaimo", 49.166, -123.94], ["Duncan", 48.783, -123.703],
+    ["Campbell River", 50.016, -125.245], ["Bowser", 49.445, -124.689], ["Sooke", 48.375, -123.728], ["Logan Lake", 50.492, -120.815], ["Edmonton", 53.55, -113.469],
+    ["Jasper", 52.879, -118.08], ["Hinton", 53.4, -117.586], ["Edson", 53.583, -116.436], ["Fox Creek", 54.4, -116.802], ["Medicine Hat", 50.039, -110.677],
+    ["Crowsnest Pass", 49.6, -114.435], ["Lake Louise", 51.425, -116.179], ["Whitehorse", 60.716, -135.054], ["Dauphin", 51.149, -100.05], ["Toronto", 43.706, -79.399],
+    ["Milton", 43.517, -79.883], ["Guelph", 43.546, -80.256], ["Kitchener", 43.425, -80.511], ["Woodstock", 43.133, -80.75], ["London", 42.983, -81.233], ["St. Marys", 43.25, -81.133],
+    ["Turkey Point", 42.711, -80.341], ["Collingwood", 44.483, -80.216], ["Barrie", 44.4, -79.666], ["Huntsville", 45.333, -79.216], ["Cobourg", 43.96, -78.165],
+    ["Ottawa", 45.411, -75.698], ["Thunder Bay", 48.382, -89.25], ["Caledon", 43.865, -79.993], ["Montréal", 45.509, -73.588], ["Sherbrooke", 45.4, -71.899],
+    ["Coaticook", 45.133, -71.799], ["Magog", 45.267, -72.149], ["Sutton", 45.1, -72.616], ["Sainte-Adèle", 45.95, -74.133], ["Saint-Jérôme", 45.78, -74.004],
+    ["Rigaud", 45.479, -74.302], ["Rawdon", 46.05, -73.716], ["Québec", 46.812, -71.215], ["Saint-Raymond", 46.89, -71.834], ["Baie-Saint-Paul", 47.441, -70.499],
+    ["La Malbaie", 47.654, -70.153], ["Trois-Rivières", 46.345, -72.548], ["Shawinigan", 46.567, -72.749], ["La Tuque", 47.433, -72.782], ["Saguenay", 48.417, -71.066],
+    ["Saint-Félicien", 48.65, -72.449], ["Matane", 48.829, -67.522], ["Gaspé", 48.833, -64.482], ["Carleton-sur-Mer", 48.107, -66.128], ["Rouyn-Noranda", 48.237, -79.023],
+    ["Drummondville", 45.883, -72.482], ["Victoriaville", 46.05, -71.966], ["Thetford Mines", 46.094, -71.305], ["Sept-Îles", 50.2, -66.382],
+    ["Sainte-Anne-des-Monts", 49.124, -66.492], ["Ripon", 45.783, -75.099], ["Ferme-Neuve", 46.7, -75.449], ["Saint-Donat", 46.319, -74.222], ["Saint John", 45.271, -66.056],
+    ["Campbellton", 48.008, -66.673], ["Halifax", 44.643, -63.577], ["Cochrane", 51.183, -114.469], ["Salmo", 49.194, -117.278], ["Parksville", 49.319, -124.316],
+    ["Saint-Côme", 46.278, -73.783], ["Mactaquac", 45.87, -66.899], ["Sainte-Geneviève-de-Batiscan", 46.567, -72.407], ["South Chilcotin", 50.95, -122.92],
+    ["Bragg Creek", 50.948, -114.6], ["Kananaskis", 50.98, -115.09], ["Big White", 49.738, -118.946], ["New Denver", 49.992, -117.374], ["Nordegg", 52.497, -116.081],
+    ["Elkwater", 49.651, -110.291], ["McBride", 53.323, -120.145], ["Carcross", 60.149, -134.701], ["Riding Mountain", 50.702, -99.881], ["Buffalo Pound", 50.58, -105.396],
+    ["Bridgewater", 44.537, -64.695], ["Ski Wentworth", 45.63, -63.559], ["Kouchibouguac", 46.8, -64.945], ["Vallée Bras-du-Nord", 47.089, -71.888], ["Massif du Sud", 46.608, -70.46],
+    ["Murdochville", 48.983, -65.444], ["Bonaventure", 48.312, -65.722], ["Lac-Sainte-Marie", 45.943, -75.871], ["Montebello", 45.655, -74.948], ["Minto", 46.077, -66.106],
+    ["Mount Washington", 49.749, -125.308]
+  ].map(([name, lat, lng]) => ({ name, c: [lat, lng] }));
+  let place = null, typed = null, towns = [], placeBox = null;   // place: picked (null: near me); typed: the last one typed in
+  const same = (a, b) => !!a && !!b && a.name === b.name && kmTo(a.c, b.c) < 15;   // the town list and the place search put a town's middle a km or two apart
+  function renderWhere() {
+    // The picked place and the last typed one always have a button, also when they aren't among the nearest towns.
+    const list = [...towns];
+    for (const p of [typed, place]) if (p && !list.some((t) => same(t, p))) list.unshift(p);
+    const on = (p) => (p ? same(p, place) : !place);
+    // The buttons are drawn again: the keyboard's place stays on the same one (else the picked one).
+    const f = $("tdWhere").contains(document.activeElement) ? document.activeElement.textContent : null;
+    $("tdWhere").innerHTML = `<button type="button" data-p="-1" aria-pressed="${on(null)}">Near me</button>${list.map((p, i) => `<button type="button" data-p="${i}" aria-pressed="${on(p)}">${esc(p.name)}</button>`).join("")}${window.tfPlaceSearch && window.tfPlaceSearch.box ? `<button type="button" data-other aria-expanded="${!$("tdOther").hidden}">Other place</button>` : ""}`;
+    $("tdWhere").querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => go(list[+b.dataset.p] || null)));
+    const o = $("tdWhere").querySelector("[data-other]");
+    if (o) o.addEventListener("click", () => {
+      const el = $("tdOther");
+      if (!placeBox) el.append(placeBox = window.tfPlaceSearch.box({ placeholder: "Type a town or area", label: "Type where you want to ride", onPick: (p) => { typed = { name: p.name, c: [p.lat, p.lon] }; go(typed); $("tdWhere").querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); } }));
+      el.hidden = !el.hidden;
+      o.setAttribute("aria-expanded", String(!el.hidden));
+      if (!el.hidden) placeBox.tfInput.focus();
+    });
+    if (f != null) ([...$("tdWhere").children].find((b) => b.textContent === f) || $("tdWhere").querySelector('[aria-pressed="true"]')).focus({ preventScroll: true });
+  }
+  function go(p) {
+    place = p;
+    $("tdOther").hidden = true;
+    start(NEAR_KM);
+  }
+
+  const townsNear = (c) => { towns = TOWNS.map((t) => [kmTo(t.c, c), t]).filter((x) => x[0] <= TOWN_KM).sort((a, b) => a[0] - b[0]).slice(0, 4).map((x) => x[1]); };
   function open(opts) {
-    const km = lastKm = opts && opts.auto ? AUTO_KM : NEAR_KM;
+    const km = opts && opts.auto ? AUTO_KM : NEAR_KM;
     if (!dlg.open) { try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); } }
+    const at = T.you() || T.center();
+    townsNear([at.lat, at.lng]);
+    $("tdOther").hidden = true;
+    return start(km);
+  }
+  function start(km) {
+    renderWhere();
+    // A picked town looks 25 km around it (Squamish listed the North Shore's trails at 36 km), and 40 where that has none.
+    if (place) return draw({ c: place.c, name: place.name }, PLACE_KM);
     const ll = T.you(), m = T.center(), first = ll ? { c: [ll.lat, ll.lng], you: true } : { c: [m.lat, m.lng], you: false, wait: !!navigator.geolocation };
     const done = draw(first, km);
     if (first.wait) navigator.geolocation.getCurrentPosition((p) => {
       if (!dlg.open || shown !== first) return;
       const c = [p.coords.latitude, p.coords.longitude];
-      if (kmTo(c, first.c) < 1) { first.you = true; fromLine(first, km); } else draw({ c, you: true }, km);
+      if (kmTo(c, first.c) < 1) { first.you = true; fromLine(first, km); } else { townsNear(c); renderWhere(); draw({ c, you: true }, km); }
     }, () => { if (dlg.open && shown === first) { first.wait = false; fromLine(first, km); } }, { timeout: 8000, maximumAge: 600000 });
     return done;
   }
   async function draw(from, km) {
     const my = ++token;
-    shown = from;
+    shown = from; lastKm = km;
     fromLine(from, km);
+    $("tdNearH").textContent = from.name ? "Riding areas nearby" : "Riding areas near you";
+    $("tdSnowBy").hidden = true;
     $("tdGo").innerHTML = `<li class="td-wait">Checking the loam…</li>`;
     $("tdAreas").innerHTML = `<li class="td-wait">Loading…</li>`;
     // Home zones, and anywhere else in Canada the map chunks around you (Bromont, Mont-Sainte-Anne...).
     const zs = T.zonesNear ? await T.zonesNear(from.c, km) : T.zones.filter((z) => zoneKm(z, from.c) <= km);
     if (my !== token) return;
     if (!zs.length) {
-      $("tdGo").innerHTML = `<li class="td-wait">No trails within ${km} km. Move the map to a riding town and try again.</li>`;
+      if (km < NEAR_KM && from.name) return draw(from, NEAR_KM);
+      $("tdGo").innerHTML = `<li class="td-wait">No trails within ${km} km. Pick another place above.</li>`;
       $("tdAreas").innerHTML = "";
       return;
     }
     const [lists, areasAll, born] = await Promise.all([Promise.all(zs.map((z) => window.tfZoneTrails(z.id).catch(() => []))), ridingAreas(), T.firstMappedIn(zs).catch(() => null)]);
     if (my !== token) return;
     const trails = lists.flat().filter((t) => t.c && kmTo(t.c, from.c) <= km).map((t) => ({ ...t, km: kmTo(t.c, from.c) }));
+    if (!trails.length && km < NEAR_KM && from.name) return draw(from, NEAR_KM);
     const areas = areasAll.filter((a) => zs.some((z) => z.id === a.zone) && kmTo(a.c, from.c) <= km)   // "within 40 km" means it (Fable MTB review)
       .map((a) => ({ ...a, km: kmTo(a.c, from.c), trails: [] })).sort((a, b) => a.km - b.km);
     trails.forEach((t) => {
@@ -160,13 +246,20 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     trails.forEach((t, i) => { t.snow = snow[i] >= (window.tfSnowCm || 5) ? snow[i] : 0; t.frozen = !t.snow && frozen[i] === 2; t.icy = !t.snow && frozen[i] === 1; t.v = vals[i]; t.closed = closed[i] || null; t.prime = isPrime(t.v) && !t.snow && !t.frozen && !t.closed; t.soon = t.prime || t.closed ? null : soon[i]; });
     const newSince = Date.now() - NEW_DAYS * 864e5;
     trails.forEach((t) => { const ts = born ? t.ids.map((id) => born.get(id)).filter(Boolean) : []; t.born = ts.length === t.ids.length && ts.length ? Math.min(...ts) : null; t.isNew = !!t.born && t.born >= newSince; });
-    const src = window.tfSnowSrcAt ? window.tfSnowSrcAt(pts) : pts.map(() => "om"), asOf = window.tfLoamAsOf ? window.tfLoamAsOf(pts) : [], snAs = window.tfSnowAsOf ? window.tfSnowAsOf(pts) : [];
-    trails.forEach((t, i) => { t.snowSrc = src[i]; t.asOf = asOf[i] || null; t.snowAsOf = snAs[i] || null; });
+    const src = window.tfSnowSrcAt ? window.tfSnowSrcAt(pts) : pts.map(() => "om"), asOf = window.tfLoamAsOf ? window.tfLoamAsOf(pts) : [], snAt = window.tfSnowReadAt ? window.tfSnowReadAt(pts) : [];
+    trails.forEach((t, i) => { t.snowSrc = src[i]; t.asOf = asOf[i] || null; t.snowAt = snAt[i] || null; });
     renderGo(trails);
     // No loam read anywhere: "Couldn't read the loam" above says it once, not "Loam not available" on every area too
     // (alex 2026-12-12: never the same information twice on one screen).
     const noneRead = goNoLoam;   // renderGo said the loam couldn't be read
-    areas.filter((a) => a.el).forEach((a) => fillLoam(a, noneRead));
+    const withEl = areas.filter((a) => a.el), snowed = withEl.flatMap((a) => a.trails.filter((t) => t.snow));
+    // Whose snow depth it is and when it was read (rule 9): said once above the areas, not on every card (rule 3). With
+    // both sources, an area read from the model says "(Open-Meteo)" and the line above explains it.
+    const ec = snowed.filter((t) => t.snowSrc === "ec"), om = snowed.filter((t) => t.snowSrc !== "ec"), both = ec.length > 0 && om.length > 0, by = $("tdSnowBy");
+    const said = (name, ts) => { const at = Math.min(...ts.map((t) => t.snowAt || Infinity)); return `${name}, an estimate${at < Infinity ? `, read ${readAt(at)}` : ""}`; };   // each source its own (oldest) time
+    by.hidden = !snowed.length;
+    by.textContent = snowed.length ? `Snow: ${[ec.length && said("Environment Canada snow analysis", ec), om.length && said(`Open-Meteo snow depth${both ? " where noted" : ""}`, om)].filter(Boolean).join(" · ")}` : "";
+    withEl.forEach((a) => fillLoam(a, noneRead, both));
     return trails.some((t) => t.asOf);
     };
     if (await read()) await read();
@@ -191,7 +284,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
       return;
     }
     el.innerHTML = pick.map((t, i) => `<li><button type="button" data-i="${i}"><b>${esc(t.name)}${t.isNew ? `<span class="td-new">New</span>` : ""}</b>
-      <small>${dot(t.prime ? t.v : t.soon.v)}${t.prime ? `Likely prime now · Loam ${t.v}` : `Likely prime ${esc(t.soon.day)} · Loam ${t.soon.v}`}${t.area ? ` · ${esc(t.area.name)}` : ""} · ${t.km < 1 ? "under 1" : Math.round(t.km)} km away${t.isNew ? ` · added ${ago(t.born)}` : ""}${t.prime && t.asOf ? `<span class="td-asof"> · loam as of ${esc(readAt(t.asOf))}</span>` : ""}</small></button></li>`).join("");
+      <small>${dot(t.prime ? t.v : t.soon.v)}${t.prime ? `Likely prime now · Loam ${t.v}` : `Likely prime ${esc(t.soon.day)} · Loam ${t.soon.v}`}${t.area ? ` · ${esc(t.area.name)}` : ""} · ${t.km < 1 ? "under 1" : Math.round(t.km)}\u00a0km${shown && shown.name ? "" : " away"}${t.isNew ? ` · added ${ago(t.born)}` : ""}${t.prime && t.asOf ? `<span class="td-asof"> · loam as of ${esc(readAt(t.asOf))}</span>` : ""}</small></button></li>`).join("");
     el.querySelectorAll("button[data-i]").forEach((b) => b.addEventListener("click", () => {
       const t = pick[+b.dataset.i];
       dlg.close();
@@ -231,7 +324,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   }
 
   // An area's loam, snow and frozen ground, once the readings are in.
-  function fillLoam(a, noneRead) {
+  function fillLoam(a, noneRead, both) {
     const snowed = a.trails.filter((t) => t.snow), frozen = a.trails.filter((t) => t.frozen);
     // The headline reads only trails not under snow or frozen: an area all under snow said "Prime · Loam 56" above
     // "126 of 132 trails likely under snow" (Fable MTB review, 2026-12-04).
@@ -245,7 +338,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const n = a.trails.length, who = (k) => (n === 1 ? "The trail:" : `${k === n ? "All" : `${k} of ${n}`} trails`);
     // Snow or frozen ground still from the ready-made file says when it was read, and not "now" (pass 5, B4): the
     // oldest reading among those trails. Environment Canada's snow analysis is read fresh, not from the file.
-    const fileAt = (ts, k = "asOf") => { const t = Math.min(...ts.map((x) => x[k] || Infinity)); return t < Infinity ? readAt(t) : ""; };
+    const fileAt = (ts) => { const t = Math.min(...ts.map((x) => x.asOf || Infinity)); return t < Infinity ? readAt(t) : ""; };
     const lo = a.el.querySelector(".td-loam");
     // Readings still from the ready-made file say how old they are (MTB bug hunt M4): the oldest one in the area.
     const asOf = !blocked && mid != null ? Math.min(...read.map((t) => t.asOf || Infinity)) : Infinity;
@@ -255,8 +348,13 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const sn = a.el.querySelector(".td-snow"), fr = a.el.querySelector(".td-frozen"), icy = a.el.querySelector(".td-icy"), icyN = a.trails.filter((t) => t.icy).length;
     sn.hidden = !snowed.length;
     // The snowflake as a line drawing (line-icons.js), and where the number comes from.
-    const snAt = fileAt(snowed, "snowAsOf"), frAt = fileAt(frozen);
-    if (snowed.length) sn.innerHTML = `${window.tfLineName ? window.tfLineName("snow", 14) : ""} ${who(snowed.length)} likely under snow (up to about ${Math.max(...snowed.map((t) => t.snow))} cm, ${snowed.every((t) => t.snowSrc === "ec") ? "Environment Canada snow analysis" : "Open-Meteo snow depth"}, an estimate${snAt ? `, as of ${esc(snAt)}` : ""})`;
+    // The headline already says "Likely under snow" (or "Ground likely frozen"): the line under it adds only how many
+    // trails and how deep (alex's screenshot 2026-12-30: each area said it twice).
+    const frAt = fileAt(frozen), saidSnow = blocked === "Likely under snow", saidFrozen = blocked === "Ground likely frozen";
+    if (snowed.length) {
+      const deep = `p to about ${Math.max(...snowed.map((t) => t.snow))} cm`;
+      sn.innerHTML = `${window.tfLineName ? window.tfLineName("snow", 14) : ""} <span>${saidSnow ? (n === 1 ? `U${deep}` : `${who(snowed.length)}, u${deep}`) : `${who(snowed.length)} likely under snow, u${deep}`}${both && !snowed.every((t) => t.snowSrc === "ec") ? " (Open-Meteo)" : ""}</span>`;
+    }
     // Froze overnight, above 0°C now: roots, rocks and wet spots may be icy (alex 2026-11-20, Whistler: "no snow on the
     // ground but it might be icy").
     if (icy) {
@@ -264,7 +362,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
       if (icyN) icy.textContent = `${who(icyN).replace(/:$/, "")}: ground likely froze overnight, so it may be icy in spots (soil temperature estimate)`;
     }
     fr.hidden = !frozen.length;
-    if (frozen.length) fr.textContent = `${who(frozen.length).replace(/:$/, "")}: ground likely frozen ${frAt ? `as of ${frAt}` : "now"} (soil temperature estimate)`;
+    if (frozen.length) fr.textContent = `${saidFrozen && n === 1 ? (frAt ? "As" : "Now") : `${who(frozen.length).replace(/:$/, "")}${saidFrozen ? "" : ": ground likely frozen"} ${frAt ? "as" : "now"}`}${frAt ? ` of ${frAt}` : ""} (soil temperature estimate)`;
   }
 
   // Rider reports from the last week, per area: how many, the latest, trees down.

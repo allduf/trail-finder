@@ -1,5 +1,5 @@
 // How long each test of this run took (alex 2026-12-30: "Every new test that we're gonna build in the future will need to
-// be optimized in one or split in many machines"). The last job of phone-test.yml runs it once all the others ended:
+// be optimized in one or split in many machines"). The "phone" check of phone-test.yml runs it once all the tests ended:
 //  - over WARN_MIN: a warning, so it gets split or made faster before it holds up the merges;
 //  - over MAX_MIN: this check fails. Make the test faster, or split it (scripts/ci/parts.mjs), never drop a check.
 // A job's test steps count together, without the set-up (a slow browser download is not the test's fault) and without the
