@@ -22,6 +22,10 @@ export function fnLand(dir, now = new Date().toISOString(), log = () => {}) {
     for (const a of j.areas || []) {
       if (!KINDS.has(a.k) || !a.g || !a.b) continue;
       const pv = a.p || own || "bc";
+      // The area files give every Canada Lands parcel as "reserve". The Yukon's settlement land and the Northwest
+      // Territories' land claim lands are not reserves (hunting.js fixKind, Hunting bug hunt F7): they stay out of this
+      // layer, whose Key says "Reserve or Metis settlement".
+      if (a.k === "reserve" && ((pv === "yt" && !/\breserve\b/i.test(a.n || "")) || (pv === "nt" && /\blands$/i.test(a.n || "")))) continue;
       (by[pv] = by[pv] || []).push({ k: a.k, n: a.n || "", b: a.b, g: a.g });
     }
   }

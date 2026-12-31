@@ -7,10 +7,17 @@
 //  - Hunting keeps its own row (Boundaries), so the shared one is hidden there; and it is not offered over Japan.
 //  - A sport where it is off fetches nothing for it (no script, no outlines): no sport opens slower.
 //  - Adventure moto draws reserves once, in the one violet, not a second time in its own purple.
+import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fnLand } from "../fn-land.mjs";
+
 const VIOLET = "#7048e8", UPD = "2026-12-30T00:00:00.000Z";
 const sq = (lat, lon) => ({ b: [lat - 0.05, lon - 0.05, lat + 0.05, lon + 0.05], g: [[Math.round((lat - 0.05) * 1e4), Math.round((lon - 0.05) * 1e4), 1000, 0, 0, 1000, -1000, 0]] });
 const AT = [50.32, -122.72];
-const RESERVE = { k: "reserve", n: "Test Reserve 1", ...sq(...AT) };
+// Two parcels, the small one first (about 20 m): zoomed out it thins away, and must not take the big one with it.
+const BIG = sq(...AT), TINY = [Math.round((AT[0] + 0.2) * 1e4), Math.round((AT[1] + 0.2) * 1e4), 2, 0, 0, 2, -2, 0];
+const RESERVE = { k: "reserve", n: "Test Reserve 1", b: BIG.b, g: [TINY, BIG.g[0]] };
 
 export async function fnLandCheck(h) {
   const { phone, step, SITE, wait, SPORTS } = h;
@@ -84,6 +91,13 @@ export async function fnLandCheck(h) {
         await wait(1500);
         const purple = await drawn("#9c36b5");
         if (purple) throw new Error(`Adventure moto still draws the reserve itself in its own purple (${purple}) under the violet one`);
+        // Code review: with the shared switch off, Restricted riding areas must still mark the reserve, as before.
+        await tap();
+        await page.waitForFunction(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.color === "#9c36b5" && l.getLatLngs) n++; }); return n > 0; }, null, { timeout: 10_000 })
+          .catch(() => { throw new Error("with First Nation land off, Restricted riding areas no longer marks the reserve at all"); });
+        await tap();
+        await page.waitForFunction(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.color === "#9c36b5" && l.getLatLngs) n++; }); return n === 0; }, null, { timeout: 10_000 })
+          .catch(() => { throw new Error("with First Nation land back on, the reserve is drawn twice"); });
       }, 200);
     }
     if (sports.includes("hunt")) {
@@ -99,9 +113,55 @@ export async function fnLandCheck(h) {
         await go("ski");
         await page.evaluate(() => { window.tfLeaflet.setView([42.86, 140.7], 11, { animate: false }); });
         await page.waitForFunction(() => document.getElementById("fnLandBtn").hidden, null, { timeout: 10_000 }).catch(() => { throw new Error("the switch still shows over Niseko"); });
+        if (KEY.test(await key())) throw new Error("the Key keeps its First Nation land line over Japan");
         await page.evaluate(([a, b]) => { window.tfLeaflet.setView([a, b], 11, { animate: false }); }, AT);
         await page.waitForFunction(() => !document.getElementById("fnLandBtn").hidden, null, { timeout: 10_000 }).catch(() => { throw new Error("the switch didn't come back over Canada"); });
       }, 200);
     }
   } finally { await p.ctx.close().catch(() => {}); }
+
+  // Code review: with Data Saver on, Fishing showed the switch on over an empty map, and the first tap switched it off.
+  if (sports.includes("fish")) {
+    const q = await phone(), pg = q.page;
+    try {
+      let got = 0;
+      await pg.route("**/data/hunting/fn-*.json*", (r) => { got++; return json(r, { updated: UPD, areas: /fn-bc\.json/.test(r.request().url()) ? [RESERVE] : [] }); });
+      await pg.addInitScript(([lat, lng]) => { try { localStorage.setItem("tf:view", JSON.stringify({ lat, lng, zoom: 11 })); localStorage.setItem("tf:sport", JSON.stringify("fish")); Object.defineProperty(navigator, "connection", { value: { saveData: true, addEventListener() {}, removeEventListener() {} }, configurable: true }); } catch {} }, AT);
+      await step(q, S, "First Nation land: with Data Saver nothing is fetched until a tap, the row says so, and that tap shows it", async () => {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(300);
+        await pg.waitForFunction(() => document.getElementById("sport").value === "fish" && window.tfLeaflet && window.tfFnLand && window.tfFnLand.on, null, { timeout: 20_000 });
+        await pg.evaluate(([a, b]) => { window.tfLeaflet.setView([a, b], 11, { animate: false }); }, AT);
+        await wait(6500);   // past the moment the outlines are fetched by themselves without Data Saver
+        if (got) throw new Error("the outlines were fetched with Data Saver on, before any tap");
+        const row = await pg.evaluate(() => { const b = document.getElementById("fnLandBtn"); return { on: b.getAttribute("aria-pressed") === "true", text: b.innerText.replace(/\s+/g, " ").trim() }; });
+        if (!row.on || !/Data Saver is on: tap to show it/.test(row.text)) throw new Error(`the row reads "${row.text}", ${row.on ? "on" : "off"}: it doesn't say why nothing shows`);
+        await pg.evaluate(() => document.getElementById("fnLandBtn").click());
+        await pg.waitForFunction((col) => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.color === col && l.getLatLngs) n++; }); return n > 0; }, VIOLET, { timeout: 20_000 })
+          .catch(() => { throw new Error("the tap didn't show the reserve"); });
+        if (!(await pg.evaluate(() => document.getElementById("fnLandBtn").getAttribute("aria-pressed") === "true"))) throw new Error("the tap switched the row off");
+        if (/Data Saver/.test(await pg.evaluate(() => document.getElementById("fnLandBtn").innerText))) throw new Error("the Data Saver note stays once the land is shown");
+      }, 200);
+    } finally { await q.ctx.close().catch(() => {}); }
+  }
+
+  // Code review: the files gave the Yukon's settlement land and the Northwest Territories' land claim lands as
+  // "reserve", so the layer would have called them reserves (Hunting bug hunt F7 again). No page needed.
+  {
+    let note = "";
+    try {
+      const dir = mkdtempSync(join(tmpdir(), "fnland-")) + "/";
+      const a = (k, n) => ({ k, n, ...sq(60.9, -135.4) });
+      writeFileSync(dir + "areas.json", JSON.stringify({ areas: [a("reserve", "Test 1"), { ...a("metis", "Test Settlement"), p: "ab" }, a("park", "Test Park")] }));
+      writeFileSync(dir + "areas-yt.json", JSON.stringify({ areas: [a("reserve", "Test First Nation"), a("reserve", "Test Indian Reserve No. 2")] }));
+      writeFileSync(dir + "areas-nt.json", JSON.stringify({ areas: [a("reserve", "Test Lands"), a("reserve", "Test River Reserve No. 1")] }));
+      const n = fnLand(dir, UPD);
+      const names = (pv) => (existsSync(`${dir}fn-${pv}.json`) ? JSON.parse(readFileSync(`${dir}fn-${pv}.json`, "utf8")).areas.map((x) => x.n).join(", ") : "");
+      if (n.bc !== 1 || n.ab !== 1) note = `BC and Alberta give ${JSON.stringify(n)}, not one reserve and one Metis settlement`;
+      else if (names("yt") !== "Test Indian Reserve No. 2") note = `the Yukon file holds "${names("yt")}": settlement land must stay out`;
+      else if (names("nt") !== "Test River Reserve No. 1") note = `the Northwest Territories file holds "${names("nt")}": land claim lands must stay out`;
+    } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+    h.results.push({ sport: S, step: "First Nation land: settlement land and land claim lands stay out of the outline files", ok: !note, note, shot: "" });
+  }
 }

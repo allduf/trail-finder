@@ -13124,7 +13124,7 @@ for (const dev of DEVICES) {
     await import("./hunt5/check.mjs").then((m) => m.hunt5Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
       .catch((e) => results.push({ sport: "hunt", step: "Hunting report: open findings", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // First Nation land in every sport (alex 2026-12-30): one switch, the same everywhere: scripts/fnland/check.mjs.
-    await import("./fnland/check.mjs").then((m) => m.fnLandCheck({ phone, step, SITE, wait, SPORTS }))
+    await import("./fnland/check.mjs").then((m) => m.fnLandCheck({ phone, step, SITE, wait, SPORTS, results }))
       .catch((e) => results.push({ sport: "fnland", step: "First Nation land in every sport", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))

@@ -1145,20 +1145,24 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   };
   const t0mv = (a) => a.t != null || a.d != null;   // older outline files carry no type or dates: read as before
   let rulesKey = "";
+  const fnReady = () => !!(window.tfFnLand && window.tfFnLand.ready && window.tfFnLand.ready());
+  window.addEventListener("tf:fnland", () => { if (isMoto() && shown.has("rules")) drawRules(); });
   async function drawRules() {
     if (!isMoto() || !shown.has("rules") || map.getZoom() < 7 || !window.tfHunt || !window.tfHunt.areasIn) { rulesLayer.clearLayers(); rulesKey = ""; return; }
     const b = map.getBounds().pad(0.2), z = map.getZoom();
     const list = await window.tfHunt.areasIn(b.getSouth(), b.getWest(), b.getNorth(), b.getEast()).catch(() => []);
     if (!isMoto() || !shown.has("rules")) return;
-    const key = `${z}|${list.length}|${b.toBBoxString()}`;
+    const key = `${z}|${list.length}|${b.toBBoxString()}|${fnReady()}`;
     if (key === rulesKey) return;
     rulesKey = key;
     rulesLayer.clearLayers();
-    const d = z >= 13 ? 0.0003 : z >= 11 ? 0.001 : z >= 9 ? 0.003 : 0.008, fnRow = !!document.getElementById("fnLandBtn");
+    const d = z >= 13 ? 0.0003 : z >= 11 ? 0.001 : z >= 9 ? 0.003 : 0.008, fnRow = fnReady();
     for (const a of list) {
       const r = ruleFor(a);
       // First Nation reserves and Metis settlements are the shared "First Nation land" row's to draw (index.html,
-      // fn-land.js), in its one violet: here they would show twice, in a second purple. The spot card still gives their rule.
+      // fn-land.js), in its one violet: here they would show twice, in a second purple. Only while that row really
+      // shows them (fnReady): with it off, or its outlines not read (Data Saver, no signal), they are drawn here as before.
+      // The spot card still gives their rule.
       if (fnRow && (a.k === "reserve" || a.k === "metis")) continue;
       if (!r || r.g === "open" || r.mvWarn) continue;   // a motor vehicle hunting or ATV closure, or one not in effect today: on the spot card, not drawn as closed
       const rings = a.g.map((g) => { const out = []; let lp = null; for (let i = 0; i < g.length; i += 2) { const p = [g[i], g[i + 1]]; if (!lp || Math.abs(p[0] - lp[0]) + Math.abs(p[1] - lp[1]) > d || i === g.length - 2) { out.push(p); lp = p; } } return out; }).filter((x) => x.length > 2);
