@@ -751,8 +751,11 @@ const CONDS = {
     await step(p, "iPhone first visit: card after 20 s of the first answer card", async () => {
       await p.page.evaluate(() => { document.getElementById("first").remove(); document.dispatchEvent(new CustomEvent("tf:welcomed"));
         const c = document.createElement("section"); c.id = "fwCard"; c.textContent = "First answer"; document.body.append(c); });
-      // (the build check answers after the first tick: the card's 20 s are counted from then)
-      await tick(p, 12_000);
+      // The card's 20 s are counted from the build check's answer, so that one is waited for first (2026-12-31: it came
+      // during the first 12 s once, and the card was rightly up at the 24 s this test took for "before 20 s").
+      const answer = p.page.waitForResponse(/app-build\.json/, { timeout: 15000 });
+      await tick(p, 5000);
+      await answer; await wait(300);
       await tick(p, 12_000);
       if (await card(p)) return "the card showed over the first answer card before 20 s";
       await tick(p, 12_000);
