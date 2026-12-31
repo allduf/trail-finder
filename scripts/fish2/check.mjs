@@ -242,7 +242,10 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
     };
     const cold = (o) => { if (Array.isArray(o)) { o.forEach(cold); return o; } if (o && typeof o === "object") for (const k of Object.keys(o)) { if (/^temperature_2m/.test(k)) o[k] = Array.isArray(o[k]) ? o[k].map(() => -25) : -25; else cold(o[k]); } return o; };   // deep cold: the app's three-model check keeps part of the hours from its own fill
     const wxCold = (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(cold(JSON.parse(wxThreeModels(r.request().url())))) });
-    await page.route(BC, stand); await page.route(WX, wxCold);
+    // The site's own blend of models (data/wx/blend, real numbers for the day) would take the stand-in's cold away:
+    // none here, and a square of it no earlier step has loaded.
+    const BLEND = /\/data\/wx\/blend\//, noBlend = (r) => r.fulfill({ status: 404, body: "" });
+    await page.route(BC, stand); await page.route(WX, wxCold); await page.route(BLEND, noBlend);
     try {
       const at = async (lat, lon, name, want) => {
         await page.evaluate(([a, b, n]) => { window.tfLeaflet.setView([a, b], 13, { animate: false }); window.tfFish.spot(a, b, n); }, [lat, lon, name]);
@@ -250,19 +253,19 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
           .catch(async () => { throw new Error(`${name}: the Today line never said "${want}": "${await page.evaluate(() => (document.getElementById("fsNow") || { textContent: "" }).textContent.replace(/\s+/g, " ").slice(0, 140))}"`); });
         return page.evaluate(() => ({ now: document.getElementById("fsNow").textContent.replace(/\s+/g, " "), days: ((document.querySelector('[data-sec="days"]') || {}).textContent || "").replace(/\s+/g, " ") }));
       };
-      const a = await at(50.3640, -122.5049, "Wedgemount Lake", "Lake likely frozen");
+      const a = await at(54.3040, -125.3049, "Wedgemount Lake", "Lake likely frozen");
       if (/Bite estimate|River (normal|low|high)/i.test(a.now)) throw new Error(`a lake estimated as frozen still shows bite stars or a river's flow: "${a.now.slice(0, 140)}"`);
       if (!/an estimate/.test(a.now)) throw new Error(`"Lake likely frozen" isn't marked as an estimate: "${a.now.slice(0, 100)}"`);
       if (/★|\d\/5/.test(a.days) || !/Lake likely frozen/.test(a.days)) throw new Error(`Next 3 days still gives stars for a lake estimated as frozen: "${a.days.slice(0, 120)}"`);
       lake = false;
       // code review 2026-12-30: the lake's outlet creek 300 m away (same weather square) kept "Lake likely frozen";
       // a big lake that rarely freezes over lost its bite estimate
-      const b = await at(50.3615, -122.5049, "Wedge Creek", "Bite estimate");
+      const b = await at(54.3015, -125.3049, "Wedge Creek", "Bite estimate");
       if (/likely frozen/i.test(b.now + b.days)) throw new Error(`a creek is called a frozen lake: "${b.now.slice(0, 120)}"`);
       lake = true; ha = 35000;
       const c = await at(49.9, -119.5, "Okanagan Lake", "Bite estimate");
       if (/likely frozen/i.test(c.now + c.days)) throw new Error(`a 35,000 ha lake is called frozen: "${c.now.slice(0, 120)}"`);
-    } finally { await page.unroute(BC, stand); await page.unroute(WX, wxCold); }
+    } finally { await page.unroute(BC, stand); await page.unroute(WX, wxCold); await page.unroute(BLEND, noBlend); }
   }, 300);
   await step(p, "fish", "Bug hunt 2: the Key's long rows wrap beside their swatch; areas are squares", async () => {
     const btn = page.locator(".fs-keybtn").first();
