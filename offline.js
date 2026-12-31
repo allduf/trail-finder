@@ -253,6 +253,9 @@
 .offline-card ul { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
 .offline-card li { display: flex; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .offline-card li div { flex: 1; min-width: 0; }
+/* three buttons go under the name: beside it, a phone showed "W…" for Whistler in French */
+.offline-card li:has(button + button + button) { flex-wrap: wrap; }
+.offline-card li:has(button + button + button) div { flex-basis: 100%; }
 .offline-card li b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .offline-card h3 { margin: 12px 0 0; font-size: .9rem; }
 .offline-card li .warn { display: block; color: #b45309; font-size: .8rem; font-weight: 600; }
@@ -387,7 +390,7 @@
     // In Japan (no trail zones there): the closest ski resort within 10 km, not only numbers (rehearsal 2026-12-23).
     const km = (r) => 111.2 * Math.hypot(r[2] - c[0], (r[3] - c[1]) * Math.cos(c[0] * Math.PI / 180));
     const near = inJp(box) && jpNames ? jpNames.map((r) => [r[0], km(r)]).sort((a, b) => a[1] - b[1])[0] : null;
-    return near && near[1] <= 10 ? tr(`Area near ${near[0]}`) : `Area near ${c[0].toFixed(3)}, ${c[1].toFixed(3)}`;
+    return near && near[1] <= 10 ? tr(`Area near ${near[0]}`) : tr(`Area near ${c[0].toFixed(3)}, ${c[1].toFixed(3)}`);
   }
   let jpNames = null, jpNamesP = null;
   function loadJpNames() {
@@ -693,6 +696,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   let sizeQueued = false;
   // The size of the whole save (sizeUp) takes a moment (its lists): worked out once the square has been still for a third
   // of a second. While it moves, the heights and photos of the square now plus what the last whole one had besides.
+  // No size within 2 s (weak signal, or none): the square's own heights and photos alone, never a wait without end.
+  let sqLate = false, sqLateT = 0;
   let sqRest = null, sqT = 0;   // sqRest: { k: what it was worked out for, more: bytes besides sizeAt }
   function sqWhole(box, sport, d3, dz) {
     const base = baseNow(), k = [box, sport, d3, base].join();
@@ -717,7 +722,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
         sqShrunk = atMax || (sqShrunk && Math.max(sqPos.r - sqPos.l, sqPos.b - sqPos.t) < sqSide() - 1);
       }
       const box = sqBox(), tiles = countTiles(tileRanges(box, 0, MAX_Z)), big = tiles > MAX_TILES;
-      const sport = sportNow(), d3 = $("[data-3d]").checked, dz = detailFor(box, sport, d3), size = sqRest ? mb(sizeAt(box, dz, sport, d3) + sqRest.more) : "";
+      const sport = sportNow(), d3 = $("[data-3d]").checked, dz = detailFor(box, sport, d3), size = sqRest || sqLate || !navigator.onLine ? mb(sizeAt(box, dz, sport, d3) + (sqRest ? sqRest.more : 0)) : "";
+      if (!size && !big && !sqLateT) sqLateT = setTimeout(() => { sqLate = true; sqSize(); }, 2000);
       if (!big && navigator.onLine) sqWhole(box, sport, d3, dz);
       const about = size.replace(/^u/, "U").replace(/^(\d)/, "About $1");
       sqTip.classList.toggle("too-big", big);
@@ -1331,7 +1337,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // own map, with its own copy here: Winter's colours with the saved roads, water and heights, and the winter photos the
   // phone still has. Given 8 s to open after a start or a change of sport; the page's flat map alone has nothing for it.
   let phoneBy = Date.now() + 8000, phoneT = setTimeout(() => styleBack(), 8200);
-  window.addEventListener("tf:sport", () => { phoneBy = Date.now() + 8000; clearTimeout(phoneT); phoneT = setTimeout(() => styleBack(), 8200); });
+  window.addEventListener("tf:sport", () => { phoneBy = Date.now() + 8000; clearTimeout(phoneT); phoneT = setTimeout(() => styleBack(), 8200); setTimeout(() => styleBack(), 0); });   // (at once too: index.html asked before this)
   const phoneWinter = () => sportNow() === "ski" && !!(window.tfNative && window.tfNative.full && window.tfNative.full()) && load().some((a) => copied(a) && covers(a))
     && (Date.now() < phoneBy || document.documentElement.classList.contains("tf-under"));
   // saved: only what's saved counts (noteHere).
@@ -1412,13 +1418,16 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   const css2 = document.createElement("style");
   css2.textContent = `.off-here-note { position: absolute; z-index: 1000; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
   padding: 5px 10px; border-radius: 8px; background: rgba(20,30,25,.85); color: #fff; font: 600 12px/1.3 var(--font-body, system-ui); text-align: center; pointer-events: none; }
-body.box-on .off-here-note, .mapwrap:has(.sun-bar:not([hidden])) .off-here-note { display: none; }`;
+body.box-on .off-here-note, .mapwrap:has(.sun-bar:not([hidden])) .off-here-note, body.hk-planning .off-here-note, body:has(.sk-planbar:not([hidden])) .off-here-note { display: none; }
+@media (max-width: 760px) { .mapwrap:has(.lv-bar:not([hidden])) .off-here-note { top: calc(env(safe-area-inset-top, 0px) + 132px); } }`;
   document.head.append(css2);
   // One line says it, whatever the map (alex 2026-12-30, airplane mode: "No signal" twice at once in 3D, the longer one for
   // 20 s, and nothing on the flat map after opening the app again). The phone's own map prints these words itself
   // (native-offline.js): this one stays off over it.
   let said = "";
-  window.tfOfflineSay = () => said || "No signal: the saved map";
+  // The phone's own label is one line with no limit to its width: shorter words there (French at 390 px).
+  const SHORT = { "No signal: this spot isn't in your saved offline maps.": "No signal: this spot isn't saved", "No signal: no areas saved in Offline maps yet.": "No signal: nothing saved yet" };
+  window.tfOfflineSay = (short) => (short && SHORT[said]) || said || "No signal: the saved map";
   function noteHere() {
     if (navigator.onLine) { note.hidden = true; return; }
     const sk = sportNow() === "ski";

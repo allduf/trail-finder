@@ -310,7 +310,7 @@ window.tfDragSort = (root, o) => {
     if (!inPoly(lat, lon, ring)) return "";
     const t = Date.parse(L.issued), age = Date.now() - t, old = !(t > 0) || age > 30 * 3600e3;
     if (!(t > 0) || age > 96 * 3600e3) return "";
-    return `<h5>${esc(L.title)}${L.no ? ` No. ${esc(L.no)}` : ""}</h5><p class="sk-note"><span>${esc(L.owner)}</span>${t > 0 ? ` (<span>${esc(whenFmt(t, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>)` : ""}. <span>In their own words, with no danger rating.</span>${old ? ` <span>A newer report may be out.</span>` : ""}</p>${String(L.text).split(/\n\n+/).map((x) => `<p class="sk-pre">${esc(x)}</p>`).join("")}<p><a href="${esc(L.url)}" target="_blank" rel="noopener">Full report on niseko.nadare.info</a></p>`;
+    return `<h5>${esc(L.title)}${L.no ? ` No. ${esc(L.no)}` : ""}</h5><p class="sk-note"><span>${esc(L.owner)}</span>${t > 0 ? ` (<span>${esc(issuedAt(t, true))}</span>)` : ""}. <span>In their own words, with no danger rating.</span>${old ? ` <span>A newer report may be out.</span>` : ""}</p>${String(L.text).split(/\n\n+/).map((x) => `<p class="sk-pre">${esc(x)}</p>`).join("")}<p><a href="${esc(L.url)}" target="_blank" rel="noopener">Full report on niseko.nadare.info</a></p>`;
   };
 
   const css = document.createElement("style");
@@ -4713,7 +4713,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // longer shown in colour (alex 2026-11-21: an expired bulletin colours nothing), the card says so (2026-12-11 audit).
   const avOld = (av) => !!(av && !av.none && !av.example && av.until && Date.parse(av.until) < Date.now());
   // "today", or the day the forecast used is for (a day picked on the card, or Ask "tomorrow").
-  const oldLine = (av, fail) => `<b>${fail ? "No route drawn. " : ""}The avalanche forecast used here expired:</b> <span>${esc(whenFmt(av.until, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span> <span>${fail ? "Plan the tour again for the latest, or check" : "Tap ↻ Find again for the latest, or check"}</span> ${siteLink(avySite(plan.pts[0] ? plan.pts[0][0] : null, plan.pts[0] ? plan.pts[0][1] : null))}.`;
+  const oldLine = (av, fail) => `<b>${fail ? "No route drawn. " : ""}The avalanche forecast used here expired:</b> <span>${esc(plan.pts[0] && inJapan(plan.pts[0][0], plan.pts[0][1]) ? issuedAt(av.until, true) : whenFmt(av.until, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span> <span>${fail ? "Plan the tour again for the latest, or check" : "Tap ↻ Find again for the latest, or check"}</span> ${siteLink(avySite(plan.pts[0] ? plan.pts[0][0] : null, plan.pts[0] ? plan.pts[0][1] : null))}.`;
   function safeHtml() {
     if (!plan.safe) return "";
     if (plan.wait) return `<div class="sk-safe"><div class="sk-safe-wait">${esc(plan.wait)}</div></div>`;
@@ -5975,11 +5975,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const avyStale = (f) => !example && !!avy && avyAge(f) > 0 && Date.now() - avyAge(f) > 12 * 3600e3;
   const whenFmt = (t, o) => new Date(t).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", o);
   const weekday = (date) => (/^\d{4}-\d\d-\d\d$/.test(date || "") ? whenFmt(date + "T12:00", { weekday: "long" }) : "that day");   // in the page's language
-  const staleWarn = (f, site) => avyStale(f) ? `<div class="av-warn">Saved copy from ${esc(whenFmt(avyAge(f), { weekday: "short", hour: "numeric", minute: "2-digit" }))}: a newer forecast may be out. Check ${esc((site || AVY_SITE.ca).host)} before you go.</div>` : "";
+  const staleWarn = (f, site) => avyStale(f) ? `<div class="av-warn">Saved copy from ${esc(janF(f) ? issuedAt(avyAge(f), true) : whenFmt(avyAge(f), { weekday: "short", hour: "numeric", minute: "2-digit" }))}: a newer forecast may be out. Check ${esc((site || AVY_SITE.ca).host)} before you go.</div>` : "";
   // An expired bulletin (past Avalanche Canada's "valid until": no signal for a while, or not updated): still readable
   // on the cards, said plainly with that time, and no slope colours from it (alex 2026-11-21).
   const fcExpired = (f) => !example && !!f && !!f.validUntil && new Date(f.validUntil) < new Date();
-  const expiredWarn = (f, site) => `<div class="av-warn av-expired">This forecast expired ${esc(whenFmt(f.validUntil, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}: the slopes are no longer coloured. Check ${site.host} for the latest.</div>`;
+  const expiredWarn = (f, site) => `<div class="av-warn av-expired">This forecast expired ${esc(janF(f) ? issuedAt(f.validUntil, true) : whenFmt(f.validUntil, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}: the slopes are no longer coloured. Check ${site.host} for the latest.</div>`;
   // Only today and later: Avalanche Canada's bulletins list a few days from the day they were issued, so the first
   // day can be yesterday (alex 2026-11-09: "no mistakes are allowed"). Each day's "date" is its local date; a day
   // without a date (none so far) is kept. Run again when the app comes back after midnight.

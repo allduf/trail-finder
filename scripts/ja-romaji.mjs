@@ -14,13 +14,24 @@ const WORDS = [["道の駅", "Michi-no-Eki"], ["オートキャンプ場", "Auto
   ["サービスエリア", "Service Area"], ["パーキングエリア", "Parking Area"], ["駐車場", "Parking"], ["RVパーク", "RV Park"], ["オートパーク", "Auto Park"], ["森林公園", "Forest Park"], ["運動公園", "Sports Park"], ["公園", "Park"],
   ["フェリーターミナル", "Ferry Terminal"], ["フェリー", "Ferry"], ["ターミナル", "Terminal"], ["コインランドリー", "Coin Laundry"], ["ランドリー", "Laundry"], ["サービスステーション", "Service Station"], ["ガソリンスタンド", "Gas Station"], ["給油所", "Gas Station"], ["ステーション", "Station"],
   ["海水浴場", "Beach"], ["スキー場", "Ski Area"], ["ホテル", "Hotel"], ["ロッジ", "Lodge"], ["ハウス", "House"], ["ビレッジ", "Village"], ["ヴィレッジ", "Village"], ["センター", "Center"], ["リゾート", "Resort"], ["ファミリー", "Family"],
-  ["グリーン", "Green"], ["レイク", "Lake"], ["ランド", "Land"], ["パーク", "Park"], ["ビーチ", "Beach"], ["アウトドア", "Outdoor"], ["フィールド", "Field"], ["セルフ", "Self"], ["スパ", "Spa"], ["サウナ", "Sauna"],
+  ["グリーン", "Green"], ["グランド", "Grand"], ["フィンランド", "Finland"], ["ハイランド", "Highland"], ["ランドマーク", "Landmark"], ["リバー", "River"], ["アルプス", "Alps"], ["レイク", "Lake"], ["ランド", "Land"], ["パーク", "Park"], ["ビーチ", "Beach"], ["アウトドア", "Outdoor"], ["フィールド", "Field"], ["セルフ", "Self"], ["スパ", "Spa"], ["サウナ", "Sauna"],
   ["エネオス", "ENEOS"], ["出光", "Idemitsu"], ["昭和シェル", "Showa Shell"], ["コスモ石油", "Cosmo Oil"], ["石油", "Oil"], ["エッソ", "Esso"], ["モービル", "Mobil"], ["ホクレン", "Hokuren"], ["支店", "Branch"], ["営業所", "Branch"], ["直売所", "Farm Shop"], ["農園", "Farm"], ["牧場", "Ranch"], ["広場", "Plaza"], ["漁港", "Fishing Port"],
   ["アイランド", "Island"], ["マリーン", "Marine"], ["ガーデン", "Garden"], ["プラザ", "Plaza"], ["ビュー", "View"], ["ドーム", "Dome"], ["トイレ", "Toilets"], ["コミュニティ", "Community"], ["フラワー", "Flower"], ["ドライブイン", "Drive-in"], ["ハイウェイ", "Highway"], ["オアシス", "Oasis"], ["キャンピングカー", "Camper"], ["オートサイト", "Auto Site"], ["ダム", "Dam"], ["リバーサイド", "Riverside"], ["シーサイド", "Seaside"], ["ヒル", "Hill"], ["スポーツ", "Sports"], ["プール", "Pool"], ["(上り)", "(inbound)"], ["(下り)", "(outbound)"], ["店", "Store"],
   // Places the dictionary reads another way.
   ["白馬", "Hakuba"], ["高原", "Kōgen"], ["ニセコ", "Niseko"], ["ルスツ", "Rusutsu"], ["妙高", "Myōkō"], ["小谷", "Otari"], ["小布施", "Obuse"], ["旭岳", "Asahidake"], ["十勝岳", "Tokachidake"], ["白金", "Shirogane"], ["白骨", "Shirahone"],
   ["安曇野", "Azumino"], ["千曲市", "Chikuma-shi"], ["望羊中山", "Bōyō Nakayama"], ["幽泉閣", "Yūsenkaku"], ["綺羅", "Kira"], ["駅前", "Ekimae"]];
 const GLOSS = new Map(WORDS), WORD_RE = new RegExp(WORDS.map(([w]) => w.replace(/[()]/g, "\\$&")).sort((a, b) => b.length - a.length).join("|"), "g");
+// The words of WORDS in a name. A word in katakana counts only where the whole run of katakana it sits in is made of them
+// (グリーン + パーク), or at the start or end of the run with 3 letters or more (アクア + ランド). Longer words that hold
+// another one by chance (フィンランド) are in WORDS themselves.
+export function glossed(s) {
+  const hits = [...s.matchAll(WORD_RE)].map((m) => ({ w: m[0], at: m.index, end: m.index + m[0].length }));
+  const kata = /^[\u30a1-\u30fa\u30fc]+$/;
+  const whole = [...s.matchAll(/[\u30a1-\u30fa\u30fc]+/g)].map((m) => ({ at: m.index, end: m.index + m[0].length }))
+    .filter((r) => { let to = r.at; for (const h of hits) if (h.at === to && to < r.end) to = h.end; return to >= r.end; });
+  return hits.filter((h) => !kata.test(h.w) || whole.some((r) => h.at >= r.at && h.end <= r.end)
+    || (h.w === "ニセコ" || h.w === "ルスツ") || (h.w.length > 2 && (h.at === 0 || !kata.test(s[h.at - 1]) || !kata.test(s[h.end] || " "))));
+}
 
 const ROWS = { "": "アイウエオ", k: "カキクケコ", s: "サシスセソ", t: "タチツテト", n: "ナニヌネノ", h: "ハヒフヘホ", m: "マミムメモ", r: "ラリルレロ", g: "ガギグゲゴ", z: "ザジズゼゾ", d: "ダヂヅデド", b: "バビブベボ", p: "パピプペポ" };
 const KANA = { シ: "shi", チ: "chi", ツ: "tsu", フ: "fu", ジ: "ji", ヂ: "ji", ヅ: "zu", ヤ: "ya", ユ: "yu", ヨ: "yo", ワ: "wa", ヲ: "o", ヴ: "vu", ヱ: "e", ヰ: "i", ン: "n" };
@@ -77,7 +88,7 @@ export async function reader() {
     s = s.replace(/[「」『』【】〈〉《》\[\]"“”]/g, " ").replace(/[・･／|]/g, " ").replace(/\s*;\s*/g, " / ").replace(/(?<=[\u3040-\u30ff])[~～〜](?=[\u3040-\u30ff])/g, "ー").replace(/[~～〜]/g, " ").replace(/乃|(?<=[\u4e00-\u9fff])[之ノ](?=湯)/g, "の");
     const parts = [];
     let at = 0;
-    for (const m of [...s.matchAll(WORD_RE), { index: s.length, 0: "" }]) {
+    for (const m of [...glossed(s).map((h) => ({ index: h.at, 0: h.w })), { index: s.length, 0: "" }]) {
       const before = s.slice(at, m.index);
       if (before.trim()) { const r = JA.test(before) ? read(before) : before.trim(); if (r == null) return ""; parts.push(r); }
       if (m[0]) parts.push(GLOSS.get(m[0]));

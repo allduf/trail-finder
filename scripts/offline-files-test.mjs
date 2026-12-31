@@ -163,6 +163,11 @@ await Promise.all([
     // alex 2026-12-30, airplane mode at Whistler: two "No signal" lines at once in 3D, for 20 s.
     if (r.says.length !== 1) throw new Error(`"No signal" on the map ${r.says.length} times: ${r.says.join(" | ")}`);
     // Over the phone's own map, which prints the words itself: the page's line is off, and the words are handed over.
+    // A tour or hike being planned has its own bar there: the line gives way (2026-12-31 review).
+    const plan = await page.evaluate(() => { document.body.classList.add("hk-planning"); const d = getComputedStyle(document.querySelector(".off-here-note")).display; document.body.classList.remove("hk-planning"); return d; });
+    if (plan !== "none") throw new Error("the no-signal line stays over the hike plan's bar");
+    const words = await page.evaluate(() => window.tfOfflineSay(true));
+    if (words.length > 40) throw new Error(`the phone's own one-line label gets "${words}"`);
     const under = await page.evaluate(async () => { document.documentElement.classList.add("tf-under"); await new Promise((ok) => setTimeout(ok, 200)); return [document.querySelector(".off-here-note").hidden, window.tfOfflineSay()]; });
     if (!under[0] || under[1] !== "No signal: the saved map") throw new Error(`over the phone's own map: ${JSON.stringify(under)}`);
     await ctx.close();

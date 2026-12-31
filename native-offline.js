@@ -23,7 +23,7 @@
   // ---------- what native 3D draws ----------
   const drawData = () => JSON.stringify({
     online: navigator.onLine,
-    noSignal: t(window.tfOfflineSay ? window.tfOfflineSay() : "No signal: the saved map"),   // offline.js
+    noSignal: t(window.tfOfflineSay ? window.tfOfflineSay(true) : "No signal: the saved map"),   // offline.js
     areas: areasOut(load()),
   });
   // One name line per spot, as on the page (offline.js labels; offline test 2026-12-18: the same square saved in two

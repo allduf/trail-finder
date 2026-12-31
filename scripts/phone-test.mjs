@@ -7075,7 +7075,7 @@ async function offlineWinterCheck() {
     try {
       await p.ctx.addInitScript((sp) => { try {
         Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => false });
-        localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "Niseko", sport: sp, box: [42.80, 140.60, 42.92, 140.80], sources: [], bytes: 1e6, at: Date.now(), d3: true }]));
+        localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "Niseko", sport: sp, box: sp === "hunt" ? [50.05, -123.05, 50.18, -122.85] : [42.80, 140.60, 42.92, 140.80], sources: [], bytes: 1e6, at: Date.now(), d3: true }]));
         localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
       } catch {} }, sport);
       // (over the page's own tfNative, which says no in a browser)
@@ -7083,13 +7083,20 @@ async function offlineWinterCheck() {
       await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.waitForFunction(() => window.tfLeaflet && document.body.classList.contains("sport-ski") && window.tfOfflineStyleOk, null, { timeout: 20_000 });
       await page.waitForTimeout(2000);
-      await page.evaluate(() => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [140.70, 42.86], zoom: 11 }); else window.tfLeaflet.setView([42.86, 140.70], 12, { animate: false }); });
+      if (!app) await page.evaluate(() => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [140.70, 42.86], zoom: 11 }); else window.tfLeaflet.setView([42.86, 140.70], 12, { animate: false }); });
       await page.waitForFunction((w) => document.getElementById("basemap").value === w, want, { timeout: 15_000 }).catch(() => {});
       await page.waitForTimeout(500);
       const got = await page.evaluate(() => document.getElementById("basemap").value);
       if (got !== want) problems.push(`Skiing with no signal over an area saved in ${sport === "ski" ? "Skiing" : "Mountain biking"} shows "${got}", not "${want}"`);
       if (app && got === want) {
         await page.waitForFunction(() => document.getElementById("basemap").value === "vector", null, { timeout: 12_000 }).catch(() => problems.push("the phone's own map never came, and Winter with nothing saved for it stays on the page's flat map"));
+        // Another sport and back: Winter again.
+        const back = await page.evaluate(async () => {
+          const sel = document.getElementById("sport"), to = async (v, ms) => { sel.value = v; sel.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((ok) => setTimeout(ok, ms)); };
+          await to("mtb", 1500); await to("ski", 2500);
+          return document.getElementById("basemap").value;
+        });
+        if (back !== "winter") problems.push(`back in Skiing from Mountain biking with no signal over an area saved in Hunting: "${back}", not Winter`);
       }
       if (sport !== "ski" || got !== want) continue;
       // Away from every saved Skiing area Winter has nothing kept: the saved map; back over it, Winter again. A Map picked
