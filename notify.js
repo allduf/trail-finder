@@ -354,9 +354,9 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const justEnded = (f) => !!(f && f.validUntil && Date.now() - Date.parse(f.validUntil) < 48 * 3600e3);   // ran out under 2 days ago
       const soon = (f) => { const d = dayOf(f); return f.days.filter((x) => x.date >= d).slice(0, 2); };   // today and tomorrow
       const dayWord = (x, f) => (x.date === dayOf(f) ? "today" : x.label || x.date);
-      // Nothing to compare yet: the bulletin ran out and the next isn't read, or (Japan, one a day) it is yesterday's
-      // until the morning's comes. Its state is kept, so the same level doesn't ring "up" again (audit 2026-12-25).
-      const waiting = (f) => justEnded(f) && (!live(f) || (/^jan-/.test(f.id || "") && !soon(f).length));
+      // Nothing to compare yet: the bulletin ran out and the next isn't read. Its state is kept, so the same level doesn't
+      // ring "up" again (audit 2026-12-25). Japan's ratings are gone once they end: the area says when (ended).
+      const waiting = (a) => { const f = a.forecast || { validUntil: a.ended }; return justEnded(f) && !live(f); };
       const mark = (key, lv) => { seen.add(key); const was = avyState[key]; if (!was || lv > was.lv) avyState[key] = { lv, r: 0 }; else was.lv = lv; };
       const zones = pickedZones(prefs());
       for (const a of d.areas) {
@@ -364,7 +364,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         if (!zones.some((z) => z.box[0] <= b[2] && z.box[2] >= b[0] && z.box[1] <= b[3] && z.box[3] >= b[1])) continue;
         // A bulletin just past its end, the next not read yet: its alert state is kept, so the same level doesn't ring
         // "up" again when the new one comes (2026-12-11 audit).
-        if (!live(f) || waiting(f)) { if (avyState["v:" + a.id] && waiting(f)) seen.add("v:" + a.id); continue; }
+        if (!live(f)) { if (avyState["v:" + a.id] && waiting(a)) seen.add("v:" + a.id); continue; }
         let best = null;
         for (const x of soon(f)) { const r = Math.max(x.alp || 0, x.tln || 0, x.btl || 0); if (!best || r > best.r) best = { r, x }; }
         const key = "v:" + a.id;
@@ -377,7 +377,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       }
       for (const t of skiWatch()) {
         const a = t.c && TT.areaAt(d.areas, t.c[0], t.c[1]), f = a && a.forecast, key = "t:" + t.k;
-        if (!live(f) || waiting(f)) { if (avyState[key] && waiting(f)) seen.add(key); continue; }
+        if (!live(f)) { if (avyState[key] && a && waiting(a)) seen.add(key); continue; }
         let best = null;
         // A band of the tour with no rating that day (Early season, No rating) can't lower its light, so the rated bands'
         // light still rings (alex 2026-11-27). The tour's card shows no light then: the alert shows the rating instead,
