@@ -5915,7 +5915,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // every 30 minutes while its forecast is on screen in Skiing, so an updated bulletin shows without leaving the app.
   // What the clock alone changes (a bulletin expiring, a copy getting old) is drawn again when it does: an expired
   // bulletin's colours go, and its card says so, even with no signal.
-  const avyClock = () => (avy?.areas || []).map((a) => (a.forecast ? (fcExpired(a.forecast) ? "x" : "") + (avyStale(a.forecast) ? "s" : "") : "")).join(",");
+  const avyClock = () => (avy?.areas || []).map((a) => (a.forecast ? (fcExpired(a.forecast) ? "x" : "") + (avyStale(a.forecast) ? "s" : "") : "-")).join(",");   // "-": gone (Japan's, ended), so the slopes are drawn again
   let avyTry = 0, avyBg = null, clockWas = "";
   // Japan's bulletins come only in the data file: with Skiing left open there, the file is read again too (audit
   // 2026-12-25: the card stayed on "This forecast expired" hours after the morning's bulletin was in the file).
@@ -6070,7 +6070,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const midDay = () => { const f = midForecast(); return f ? fcDay(f) : localDay(); };   // today there
   let dayJan = false, dayGuess = false;   // dayGuess: the day shown is by the phone's own date (no forecast there, or a saved copy that doesn't name its zone)
   function syncDay() {
-    if (avy && trimmedFor !== trimKey(avy)) trimDays(avy);   // Japan's ratings off every card at their end, not at the next minute's check
+    if (avy && trimmedFor !== trimKey(avy)) { trimDays(avy); exampleCache = null; }   // Japan's ratings off every card at their end, not at the next minute's check
     const data = example ? exampleData() : avy;
     if (!data) return dayDate;
     const f = midForecast(), today = f ? fcDay(f) : localDay(), jan = !!f && isJan(f);

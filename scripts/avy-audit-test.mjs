@@ -142,11 +142,16 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
   const c = await p.card(), s = await p.evaluate(spot(HAK)), key = await p.evaluate(() => (document.getElementById("skBars") || {}).textContent || "");
   say(/Considerable/.test(c) && /only one part of the Japan Avalanche Network's bulletin/.test(c), `9:55 p.m. in Japan: the rating shows, and what it is (${c.slice(0, 60)})`);
   say(/avalanche_informations|nadare\.jp/.test(s) && !/lists no avalanche problems|Stripes/.test(s + c + key), "no word on the bulletin's problems, no stripes in the key: its link has them");
+  const v1 = await p.evaluate(() => window.tfGround && window.tfGround.avy ? window.tfGround.avy.ver() : null);
   await p.clock.setFixedTime(new Date("2026-12-25T13:00:01Z"));
   // Moving the map draws the cards again, before any minute's check: the rating is off then too (second look 2026-12-31).
   await p.move([36.71, 137.8]);
   await p.waitForTimeout(800);
   const d = await p.card(), t = await p.evaluate((x) => window.tfSki.avyToday(x[0], x[1]), HAK);
+  await p.evaluate(() => window.__min.forEach((f) => { try { f(); } catch {} }));
+  await p.waitForTimeout(500);
+  const v2 = await p.evaluate(() => window.tfGround && window.tfGround.avy ? window.tfGround.avy.ver() : null);
+  say(v1 != null && v2 !== v1, `the slopes' colours are drawn again without it (${v1} to ${v2})`);
   say(!/Considerable/.test(d) && /No danger rating here right now/.test(d) && t.none === "forecast", `10:01 p.m.: no rating, the day is over (${d.slice(0, 60)}; ${t.none})`);
   await p.move([36.7, 138.03]);
   const n = await p.card();
