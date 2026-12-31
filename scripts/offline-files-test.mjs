@@ -229,10 +229,13 @@ await Promise.all([
     const over = await page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); const go = document.querySelector("[data-sq-go]").getBoundingClientRect(), t = document.querySelector("[data-sq-tip]").getBoundingClientRect();
       return [[go.right - 4, go.top + go.height / 2], [go.right - 4, go.top + 4], [t.right - 4, t.top + t.height / 2]].map(([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest(".box-bar") ? "" : (e && (e.id || e.className)) || "?"; }).filter(Boolean); });
     if (over.length) throw new Error(`covered by ${over.join(", ")}`);
-    const a = (await tip()).match(/(\d+) MB/)[1];
-    // The card's own number for the same square (Save would start saving it).
-    const b = await page.evaluate(async () => { const box = window.tfOffline.sqBox(); document.querySelector("[data-sq-x]").click(); return Math.round((await window.tfOffline.sizeUp(box, "hunt", true, document.getElementById("basemap").value)).bytes / 1e6); });
-    if (+a !== b) throw new Error(`${a} MB while picking, ${b} MB on the card`);
+    // The card's own number for the same square (Save would start saving it). A slow machine shows the rough size after 2 s
+    // (heights and photos alone), then the whole one: the square must settle on the card's number.
+    const b = await page.evaluate(async () => Math.round((await window.tfOffline.sizeUp(window.tfOffline.sqBox(), "hunt", true, document.getElementById("basemap").value)).bytes / 1e6));
+    const mb = async () => +((await tip()).match(/(\d+) MB/) || [])[1];
+    for (const t = Date.now(); (await mb()) !== b && Date.now() - t < 10000;) await wait(100);
+    const a = await mb();
+    if (a !== b) throw new Error(`${a} MB while picking, ${b} MB on the card`);
     await ctx.close();
     return `${a} MB on both`;
   }),
