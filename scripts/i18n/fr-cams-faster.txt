@@ -1,1 +1,3 @@
-Skiing webcams: the Brandywine and Big White cameras open faster, and a camera whose picture has been stuck for days says so. ||| Webcams en ski : les caméras de Brandywine et de Big White ouvrent plus vite, et une caméra dont l'image est figée depuis des jours le dit.
+Skiing webcams open faster: the latest picture shows first while the live video starts, and a camera whose picture has been stuck for days says so. ||| Les webcams en ski ouvrent plus vite : la dernière image s'affiche d'abord pendant que la vidéo en direct démarre, et une caméra dont l'image est figée depuis des jours le dit.
+The live video hasn't started yet. ||| La vidéo en direct n'a pas encore démarré.
+The live video hasn't started yet. This is the camera's last picture. ||| La vidéo en direct n'a pas encore démarré. Voici la dernière image de la caméra.

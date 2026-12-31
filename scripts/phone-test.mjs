@@ -4499,6 +4499,49 @@ async function sportRun(sport, dev) {
     }, 500);
     await page.evaluate(() => { if (window.__now) { Date.now = window.__now; delete window.__now; } });
     await camGone();
+    // alex 2026-12-30 "all the camera ar really slow" (LTE): the owners' players took 1 to 15 s to show anything, and
+    // Roundhouse Lodge stayed a black player for 10 s. One camera of each kind here, its player answering only after 8 s:
+    // the camera's latest picture must be up well under 2 s, saying where it comes from and that the live one is starting.
+    const slowHosts = /skaping\.com|youtube\.com|ipcamlive\.com\/player\/player\.php|cmd=embed|roundshot\.com\/ptarmigan|CameraPlayer\.aspx|video\.nest\.com|brownrice\.com\/embed|\.m3u8/;
+    const stillHosts = /skaping\.s3\.|i\.ytimg\.com|snapshot\.php|cmd=poster|backend\.roundshot\.com|GetCameraThumbnail|dropcam\.com|brownrice\.com\/snapshot/;
+    const camSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#7a96b8"/></svg>`;
+    await page.route(slowHosts, async (r) => { await wait(8000); await r.fulfill({ contentType: "text/html", body: "<p>player</p>" }).catch(() => {}); });
+    await page.route(stillHosts, async (r) => { await wait(300); await r.fulfill({ contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" }, body: camSvg }).catch(() => {}); });
+    await page.route(/getcamerastreamstate\.php/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"details":{"streamavailable":"1"}}' }));
+    await page.route(/player\.brownrice\.com\/\?sn=/, (r) => r.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: 'camera_a["playlistUrl"] = "https://live9.brownrice.com:444/a/main_playlist.m3u8"; camera_a["offline"] = "";' }));
+    await step(p, sport, "Webcams: every kind of player shows the camera's picture first while it starts", async () => {
+      const times = [], bad = [];
+      const open = async (id, note) => {
+        const t0 = Date.now();
+        await page.evaluate((i) => window.tfWebcams.open(i), id);
+        const up = await page.waitForSelector("dialog.wc-dlg[open] .wc-cover img", { timeout: 2000 }).then(() => true, () => false), ms = Date.now() - t0;
+        times.push(`${id} ${ms}`);
+        const t = await page.evaluate(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return { at: d.querySelector(".wc-at").textContent, say: d.querySelector(".wc-feed").innerText.trim() }; });
+        if (!up) bad.push(`${id}: no picture 2 s after the tap while its player is slow`);
+        else if (!/^Picture (from|loaded from) /.test(t.at)) bad.push(`${id}: its picture doesn't say where or when it is from ("${t.at}")`);
+        else if (!note.test(t.say)) bad.push(`${id}: nothing says the live one is starting ("${t.say}")`);
+      };
+      for (const id of ["grouse-peak-cam", "khmr-eagle-s-eye", "manning-alpine-bear-chair", "grouse-chalet-cam", "louise-360-super-cam", "mtwash-eagle-cam", "apex-easy-rider"]) { await open(id, /^Starting the live picture…$/); await camGone(); }
+      // The player isn't held back by the picture, and is not hidden for ever.
+      await open("grouse-peak-cam", /^Starting the live picture…$/);
+      await page.waitForFunction(() => { const f = document.querySelector("dialog.wc-dlg[open] .wc-feed iframe"); return f && /skaping\.com/.test(f.src); }, null, { timeout: 2000 }).catch(() => bad.push("the live player never starts behind the picture"));
+      await page.click("dialog.wc-dlg[open] .wc-cover");
+      if (await page.locator("dialog.wc-dlg[open] .wc-cover").count()) bad.push("a tap on the picture doesn't show the live player");
+      await camGone();
+      // Whistler Blackcomb's cameras: the iPhone plays the stream itself.
+      await page.evaluate(() => { const v = HTMLMediaElement.prototype; window.__cpt = v.canPlayType; window.__play = v.play; v.canPlayType = () => "maybe"; v.play = () => new Promise(() => {}); });
+      try {
+        await open("wb-roundhouse", /^Starting the live video…$/);
+        await page.waitForFunction(() => /The live video hasn't started yet\. This is the camera's last picture\./.test(document.querySelector("dialog.wc-dlg[open] .wc-feed").innerText), null, { timeout: 7000 }).catch(() => bad.push("a video that doesn't start says nothing after 5 s"));
+        await page.evaluate(() => document.querySelector("dialog.wc-dlg[open] video").dispatchEvent(new Event("playing")));
+        const left = await page.evaluate(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d.querySelectorAll(".wc-cover").length + d.querySelector(".wc-at").textContent; });
+        if (left !== "0") bad.push(`the last picture stays over the playing video (${left})`);
+      } finally { await page.evaluate(() => { HTMLMediaElement.prototype.canPlayType = window.__cpt; HTMLMediaElement.prototype.play = window.__play; }); }
+      console.log(`    First picture, ms after the tap: ${times.join(", ")}`);
+      if (bad.length) throw new Error(bad.join(" · "));
+    }, 500);
+    await camGone();
+    for (const re of [slowHosts, stillHosts, /getcamerastreamstate\.php/, /player\.brownrice\.com\/\?sn=/]) await page.unroute(re);
     // 2026-12-15: Nova Scotia Webcams allows a link to the Ski Wentworth cameras, never their pictures ("Please do not
     // embed any images directly"). Its card must hold no picture, frame or video, and link to their page once.
     await step(p, sport, "Webcams: a link-only owner's card shows no picture, only their page", async () => {

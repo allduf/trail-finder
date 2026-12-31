@@ -1,5 +1,5 @@
 {
- "note": "Live webcams shown in Skiing (webcams.js). Hand-edited. Feeds are never copied: 'embed' is the owner's own embeddable player (iframe), 'img' is the owner's live picture shown from their server (with a YouTube or Brownrice 'embed', 'img' is the still picture shown when the video can't play), 'feed' finds the newest picture when a cam's picture gets a new name each time (pmsc:<cam>, viu:<station> or bigwhite:<cam>, see webcams.js; 'img' is then the fallback), and 'page' is the owner's webcam page. Spots are the camera's real location, from OpenStreetMap lift stations, lodges and peaks; 'approximate spot' in where means the page doesn't say exactly where the camera is. kind: resort, backcountry (huts, lodges, remote park cameras) or road (provincial highway cameras: DriveBC, 511 Yukon, NB, NS, Ontario, Québec 511 and NL; the eastern ones near ski hills come from scripts/build-east-road-cams.mjs). An owner with linkOnly true allows a link to its page only, never its pictures: its cams have no img, embed or feed (scripts/webcam-link-only-check.mjs).",
+ "note": "Live webcams shown in Skiing (webcams.js). Hand-edited. Feeds are never copied: 'embed' is the owner's own embeddable player (iframe), 'img' is the owner's live picture shown from their server (with a YouTube or Brownrice 'embed', 'img' is the still picture shown when the video can't play), 'feed' finds the newest picture when a cam's picture gets a new name each time (pmsc:<cam>, viu:<station> or bigwhite:<cam>, see webcams.js; 'img' is then the fallback), 'still' is the player's own latest picture, shown until its live video plays (skaping:<folder>, or skaping:<folder>:15 for a picture every 15 minutes; or an address; none: YouTube gives an advert for that video, not its picture), and 'page' is the owner's webcam page. Spots are the camera's real location, from OpenStreetMap lift stations, lodges and peaks; 'approximate spot' in where means the page doesn't say exactly where the camera is. kind: resort, backcountry (huts, lodges, remote park cameras) or road (provincial highway cameras: DriveBC, 511 Yukon, NB, NS, Ontario, Québec 511 and NL; the eastern ones near ski hills come from scripts/build-east-road-cams.mjs). An owner with linkOnly true allows a link to its page only, never its pictures: its cams have no img, embed or feed (scripts/webcam-link-only-check.mjs).",
  "owners": {
   "wb": {
    "name": "Whistler Blackcomb",
@@ -435,7 +435,8 @@
    "lon": -123.07608,
    "ele": 1206,
    "where": "Grouse Mountain",
-   "embed": "https://www.skaping.com/grouse-mountain/peak-cam"
+   "embed": "https://www.skaping.com/grouse-mountain/peak-cam",
+   "still": "skaping:grouse-mountain/peak-cam"
   },
   {
    "id": "grouse-chalet-cam",
@@ -497,7 +498,8 @@
    "lon": -123.19319,
    "ele": 1422,
    "where": "Mount Strachan",
-   "embed": "https://www.skaping.com/cypress-mountain/mount-strachan"
+   "embed": "https://www.skaping.com/cypress-mountain/mount-strachan",
+   "still": "skaping:bc-canada"
   },
   {
    "id": "cypress-plaza",
@@ -547,7 +549,8 @@
    "lon": -125.29621,
    "ele": 1574,
    "where": "Top of Eagle Express",
-   "embed": "https://www.cameraftp.com/camera/CameraPlayer.aspx?parentID=407777734&shareID=18063526&p=true"
+   "embed": "https://www.cameraftp.com/camera/CameraPlayer.aspx?parentID=407777734&shareID=18063526&p=true",
+   "still": "https://api.cameraftp.com/api/Camera/GetCameraThumbnail.ashx?shareID=18063526&cameraID=407777734&width=640"
   },
   {
    "id": "manning-alpine-bear-chair",
@@ -873,7 +876,8 @@
    "lon": -119.8966,
    "ele": 1626,
    "where": "Base of Quickdraw (approximate spot)",
-   "embed": "https://video.nest.com/embedded/live/AZ6xSRRsTb?autoplay=0&mute=1"
+   "embed": "https://video.nest.com/embedded/live/AZ6xSRRsTb?autoplay=0&mute=1",
+   "still": "https://nexusapi-us1.dropcam.com/get_image?uuid=1452564dc58f425891bbdc9d5902f5d9&width=640&public=AZ6xSRRsTb"
   },
   {
    "id": "apex-ridge-run",
@@ -1475,7 +1479,8 @@
    "lon": -116.11632,
    "ele": 2007,
    "where": "Base of Ptarmigan",
-   "embed": "https://skilouise.roundshot.com/ptarmigan/"
+   "embed": "https://skilouise.roundshot.com/ptarmigan/",
+   "still": "https://backend.roundshot.com/cams/585/thumbnail"
   },
   {
    "id": "sunshine-standish-express-unload",
@@ -1536,7 +1541,8 @@
    "lon": -115.61187,
    "ele": 2080,
    "where": "Top of North American",
-   "embed": "https://www.skaping.com/banff/mount-norquay"
+   "embed": "https://www.skaping.com/banff/mount-norquay",
+   "still": "skaping:banff/mount-norquay"
   },
   {
    "id": "castle-castle-mountain",
@@ -3020,7 +3026,8 @@
    "lon": -74.57289,
    "ele": 583,
    "where": "Top of Flying Mile Express",
-   "embed": "https://www.skaping.com/tremblant/pic-flying-mile"
+   "embed": "https://www.skaping.com/tremblant/pic-flying-mile",
+   "still": "skaping:tremblant/pic-flying-mile"
   },
   {
    "id": "tremblant-versant-sud",
@@ -3033,7 +3040,8 @@
    "lon": -74.58452,
    "ele": 263,
    "where": "South side base (approximate spot)",
-   "embed": "https://www.skaping.com/tremblant/versant-sud"
+   "embed": "https://www.skaping.com/tremblant/versant-sud",
+   "still": "skaping:mont-tremblant/panoramique"
   },
   {
    "id": "bluemtn-village",
@@ -3046,7 +3054,8 @@
    "lon": -80.31319,
    "ele": 233,
    "where": "Village base (approximate spot)",
-   "embed": "https://www.skaping.com/blue-mountain/village"
+   "embed": "https://www.skaping.com/blue-mountain/village",
+   "still": "skaping:blue-mountain/village"
   },
   {
    "id": "bluemtn-mountain-top",
@@ -3059,7 +3068,8 @@
    "lon": -80.31727,
    "ele": 451,
    "where": "Top of Southern Comfort Express",
-   "embed": "https://www.skaping.com/blue-mountain/mountain-top"
+   "embed": "https://www.skaping.com/blue-mountain/mountain-top",
+   "still": "skaping:blue-mountain/mountain-top"
   },
   {
    "id": "bromont-panoramique-sommet",
@@ -3072,7 +3082,8 @@
    "lon": -72.63734,
    "ele": 535,
    "where": "Top of 3 (La Directe)",
-   "embed": "https://www.skaping.com/bromont/panoramique-sommet"
+   "embed": "https://www.skaping.com/bromont/panoramique-sommet",
+   "still": "skaping:bromont-sommet"
   },
   {
    "id": "bromont-village",
@@ -3085,7 +3096,8 @@
    "lon": -72.63684,
    "ele": 196,
    "where": "Base of 4 (L'Express du Village)",
-   "embed": "https://www.skaping.com/bromont/village"
+   "embed": "https://www.skaping.com/bromont/village",
+   "still": "skaping:bromont/haut-montagne"
   },
   {
    "id": "bromont-rm-2-mont-soleil",
@@ -3098,7 +3110,8 @@
    "lon": -72.62823,
    "ele": 306,
    "where": "Top of 2 (Mt Soleil)",
-   "embed": "https://www.skaping.com/bromont/rm-2"
+   "embed": "https://www.skaping.com/bromont/rm-2",
+   "still": "skaping:bromont/rm-2"
   },
   {
    "id": "bromont-rm-4-express-du-village",
@@ -3111,7 +3124,8 @@
    "lon": -72.63766,
    "ele": 531,
    "where": "Top of 4 (L'Express du Village)",
-   "embed": "https://www.skaping.com/bromont/rm-4"
+   "embed": "https://www.skaping.com/bromont/rm-4",
+   "still": "skaping:bromont/rm4"
   },
   {
    "id": "bromont-express-du-lac",
@@ -3124,7 +3138,8 @@
    "lon": -72.63704,
    "ele": 535,
    "where": "Top of 5 (L'Express du Lac)",
-   "embed": "https://www.skaping.com/bromont/rm-5"
+   "embed": "https://www.skaping.com/bromont/rm-5",
+   "still": "skaping:Bromont/RM5"
   },
   {
    "id": "bromont-rm-6-express-des-epinettes",
@@ -3137,7 +3152,8 @@
    "lon": -72.63301,
    "ele": 490,
    "where": "Top of 6 (Express des Épinettes)",
-   "embed": "https://www.skaping.com/bromont/rm-6"
+   "embed": "https://www.skaping.com/bromont/rm-6",
+   "still": "skaping:bromont/rm-6"
   },
   {
    "id": "sommets-sommet-express",
@@ -3150,7 +3166,8 @@
    "lon": -74.14533,
    "ele": 395,
    "where": "Top of Sommet Express",
-   "embed": "https://www.skaping.com/les-sommets-saint-sauveur/remontee"
+   "embed": "https://www.skaping.com/les-sommets-saint-sauveur/remontee",
+   "still": "skaping:les-sommets-saint-sauveur/remontee"
   },
   {
    "id": "sommets-piste-70",
@@ -3163,7 +3180,8 @@
    "lon": -74.15556,
    "ele": 203,
    "where": "Piste 70 (approximate spot)",
-   "embed": "https://www.skaping.com/les-sommets-saint-sauveur/piste-principale"
+   "embed": "https://www.skaping.com/les-sommets-saint-sauveur/piste-principale",
+   "still": "skaping:les-sommets-saint-sauveur/piste-principale"
   },
   {
    "id": "sommets-pavillon-principal",
@@ -3176,7 +3194,8 @@
    "lon": -74.1499,
    "ele": 204,
    "where": "Main lodge (approximate spot)",
-   "embed": "https://www.skaping.com/les-sommets-saint-sauveur/pavillon-principal"
+   "embed": "https://www.skaping.com/les-sommets-saint-sauveur/pavillon-principal",
+   "still": "skaping:les-sommets-saint-sauveur/pavillon-principal"
   },
   {
    "id": "sommets-parc-f-u-n",
@@ -3189,7 +3208,8 @@
    "lon": -74.17539,
    "ele": 206,
    "where": "Terrain park (approximate spot)",
-   "embed": "https://www.skaping.com/les-sommets-saint-sauveur/parc-fun"
+   "embed": "https://www.skaping.com/les-sommets-saint-sauveur/parc-fun",
+   "still": "skaping:les-sommets-saint-sauveur/parc-fun"
   },
   {
    "id": "sommets-versant-avila",
@@ -3202,7 +3222,8 @@
    "lon": -74.1345,
    "ele": 200,
    "where": "Base of Avila Express",
-   "embed": "https://www.skaping.com/les-sommets-saint-sauveur/versant-avila"
+   "embed": "https://www.skaping.com/les-sommets-saint-sauveur/versant-avila",
+   "still": "skaping:les-sommets-saint-sauveur/versant-avila"
   },
   {
    "id": "edelweiss-base",
@@ -3215,7 +3236,8 @@
    "lon": -75.8508,
    "ele": 156,
    "where": "Base of Edelbahn Express",
-   "embed": "https://www.skaping.com/les-sommets-edelweiss/base"
+   "embed": "https://www.skaping.com/les-sommets-edelweiss/base",
+   "still": "skaping:sommet-edelweiss/photo"
   },
   {
    "id": "montblanc-base",
@@ -3228,7 +3250,8 @@
    "lon": -74.48339,
    "ele": 369,
    "where": "Base of Quad Blanc",
-   "embed": "https://www.skaping.com/ski-mont-blanc/base"
+   "embed": "https://www.skaping.com/ski-mont-blanc/base",
+   "still": "skaping:ski-mont-blanc/base"
   },
   {
    "id": "montblanc-sommet",
@@ -3241,7 +3264,8 @@
    "lon": -74.48377,
    "ele": 538,
    "where": "Top of Quad Blanc",
-   "embed": "https://www.skaping.com/ski-mont-blanc/sommet"
+   "embed": "https://www.skaping.com/ski-mont-blanc/sommet",
+   "still": "skaping:ski-mont-blanc/sommet/panoramique"
   },
   {
    "id": "massif-camp-boule",
@@ -3254,7 +3278,8 @@
    "lon": -70.61508,
    "ele": 797,
    "where": "Top of Camp-Boule Express",
-   "embed": "https://www.skaping.com/massif-de-charlevoix/camp-boule"
+   "embed": "https://www.skaping.com/massif-de-charlevoix/camp-boule",
+   "still": "skaping:massif-de-charlevoix"
   },
   {
    "id": "rigaud-base",
@@ -3266,7 +3291,8 @@
    "lat": 45.46345,
    "lon": -74.33516,
    "where": "Ski Mont Rigaud base (approximate spot)",
-   "embed": "https://www.skaping.com/mont-rigaud/base-montagne"
+   "embed": "https://www.skaping.com/mont-rigaud/base-montagne",
+   "still": "skaping:mont-rigaud/base-montagne"
   },
   {
    "id": "rigaud-sommet",
@@ -3278,7 +3304,8 @@
    "lat": 45.4605,
    "lon": -74.3335,
    "where": "Summit (approximate spot)",
-   "embed": "https://www.skaping.com/mont-rigaud/sommet-montagne"
+   "embed": "https://www.skaping.com/mont-rigaud/sommet-montagne",
+   "still": "skaping:mont-rigaud/sommet-montagne"
   },
   {
    "id": "grandfonds-base",
@@ -3290,7 +3317,8 @@
    "lat": 47.76932,
    "lon": -70.09241,
    "where": "Mont Grand-Fonds base (approximate spot)",
-   "embed": "https://www.skaping.com/mont-grand-fonds/base"
+   "embed": "https://www.skaping.com/mont-grand-fonds/base",
+   "still": "skaping:mont-grand/fonds/base"
   },
   {
    "id": "grandfonds-sommet",
@@ -3302,7 +3330,8 @@
    "lat": 47.77175,
    "lon": -70.08554,
    "where": "Summit of Mont Grand-Fonds",
-   "embed": "https://www.skaping.com/mont-grand-fonds/sommet"
+   "embed": "https://www.skaping.com/mont-grand-fonds/sommet",
+   "still": "skaping:monts-grand-fond/sommet/panoramique:15"
   },
   {
    "id": "edouard-base",
@@ -3314,7 +3343,8 @@
    "lat": 48.1555,
    "lon": -70.2905,
    "where": "Mont-Édouard base (approximate spot)",
-   "embed": "https://www.skaping.com/mont-edouard/base"
+   "embed": "https://www.skaping.com/mont-edouard/base",
+   "still": "skaping:mont-edouard/snap"
   },
   {
    "id": "adstock-sommet",
@@ -3326,7 +3356,8 @@
    "lat": 46.02946,
    "lon": -71.20534,
    "where": "Summit of Mont Adstock",
-   "embed": "https://www.skaping.com/mont-adstock/sommet"
+   "embed": "https://www.skaping.com/mont-adstock/sommet",
+   "still": "skaping:mont-adstock/sommet"
   },
   {
    "id": "stbruno-chalet-principal",
@@ -3338,7 +3369,8 @@
    "lat": 45.5554,
    "lon": -73.33153,
    "where": "Main lodge (approximate spot)",
-   "embed": "https://www.skaping.com/ski-saint-bruno/chalet-base"
+   "embed": "https://www.skaping.com/ski-saint-bruno/chalet-base",
+   "still": "skaping:ski-saint-bruno/chalet-base"
   },
   {
    "id": "stbruno-sommet",
@@ -3350,7 +3382,8 @@
    "lat": 45.5525,
    "lon": -73.3345,
    "where": "Top of the hill (approximate spot)",
-   "embed": "https://www.skaping.com/ski-saint-bruno/sommet"
+   "embed": "https://www.skaping.com/ski-saint-bruno/sommet",
+   "still": "skaping:ski-saint-bruno/sommet"
   },
   {
    "id": "pinrouge-pin-rouge",
@@ -3362,7 +3395,8 @@
    "lat": 48.31652,
    "lon": -65.71941,
    "where": "Station touristique Pin-Rouge (approximate spot)",
-   "embed": "https://www.skaping.com/tourisme-gaspesie/pin-rouge"
+   "embed": "https://www.skaping.com/tourisme-gaspesie/pin-rouge",
+   "still": "skaping:tourisme-gaspesie/pin-rouge"
   },
   {
    "id": "valirene-val-direne",
@@ -3374,7 +3408,8 @@
    "lat": 48.4765,
    "lon": -67.58072,
    "where": "Parc régional de Val-d'Irène (approximate spot)",
-   "embed": "https://www.skaping.com/tourisme-gaspesie/val-irene"
+   "embed": "https://www.skaping.com/tourisme-gaspesie/val-irene",
+   "still": "skaping:tourisme-gaspesie/val-d-irene"
   },
   {
    "id": "stjoseph-mont-saint-joseph",
@@ -3386,7 +3421,8 @@
    "lat": 48.13434,
    "lon": -66.116,
    "where": "Summit of Mont Saint-Joseph",
-   "embed": "https://www.skaping.com/tourisme-gaspesie/mont-saint-joseph"
+   "embed": "https://www.skaping.com/tourisme-gaspesie/mont-saint-joseph",
+   "still": "skaping:mont-saint-joseph/gaspesie/panoramique"
   },
   {
    "id": "chicchac-monts-miller-and-porphyre",
@@ -3398,7 +3434,8 @@
    "lat": 48.97441,
    "lon": -65.5038,
    "where": "Mont Porphyre, Murdochville (approximate spot)",
-   "embed": "https://www.skaping.com/tourisme-gaspesie/chicchac"
+   "embed": "https://www.skaping.com/tourisme-gaspesie/chicchac",
+   "still": "skaping:tourisme-gaspesie/Murdochville-Chic-Chac"
   },
   {
    "id": "sepaq-mont-albert",
@@ -3410,7 +3447,8 @@
    "lat": 48.94442,
    "lon": -66.12214,
    "where": "Gîte du Mont-Albert (approximate spot)",
-   "embed": "https://www.skaping.com/tourisme-gaspesie/avalanche-quebec"
+   "embed": "https://www.skaping.com/tourisme-gaspesie/avalanche-quebec",
+   "still": "skaping:tourisme-gaspesie/parc-national-gaspesie"
   },
   {
    "id": "capesmokey-cape-smokey",
@@ -3422,7 +3460,8 @@
    "lat": 46.62392,
    "lon": -60.42812,
    "where": "Ski Cape Smokey (approximate spot)",
-   "embed": "https://www.skaping.com/cape-smokey"
+   "embed": "https://www.skaping.com/cape-smokey",
+   "still": "skaping:cape-smokey"
   },
   {
    "id": "owlshead-chalet",
@@ -3624,7 +3663,7 @@
    "lon": 140.6993,
    "where": "HANAZONO base (approximate spot)",
    "embed": "https://www.youtube.com/embed/1ksmiy6EsDo?autoplay=1&mute=1",
-   "img": "https://i.ytimg.com/vi/1ksmiy6EsDo/hqdefault_live.jpg"
+   "still": "none"
   }
  ]
 }
