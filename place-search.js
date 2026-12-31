@@ -350,6 +350,7 @@ ul.ps-hits:empty { display: none; }
   function live(raw, then) {
     const q = norm(raw);
     if (q.length < 3 || parseGps(raw)) return [];
+    if (window.tfCare && window.tfCare(raw)) { clearTimeout(liveTimer); return []; }   // words about suicide or self-harm go nowhere (ask.js)
     const got = liveCache.get(q);
     if (Array.isArray(got)) return got;
     if (got) return [];   // being asked
@@ -459,6 +460,7 @@ ul.ps-hits:empty { display: none; }
       e.preventDefault();
       const q = input.value.trim();
       if (!q) return;
+      if (window.tfCare && window.tfCare(q) && window.tfAsk) { show([]); input.blur(); window.tfAsk.open(q); return; }   // the 9-8-8 card (ask.js), in any place box
       sent = q;
       // Enter or Go with the place already in the list by that very name: go there now, no second search.
       const shown = sameName(rows, q);

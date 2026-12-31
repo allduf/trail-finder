@@ -8,3 +8,4 @@ Search for it anyway ||| Chercher quand même
 Deleting a photo or your account now also wipes the photo's file. Ask shows Canada's 9-8-8 helpline when someone types about suicide or self-harm. ||| Supprimer une photo ou votre compte efface maintenant aussi le fichier de la photo. Demander affiche la ligne d’aide canadienne 9-8-8 quand quelqu’un écrit au sujet du suicide ou de l’automutilation.
 your photos couldn't be read ||| vos photos n’ont pas pu être lues
 your photos couldn't be deleted ||| vos photos n’ont pas pu être supprimées
+The photo is off the trail, but its file couldn't be deleted. Press Delete again. ||| La photo n’est plus sur le sentier, mais son fichier n’a pas pu être supprimé. Appuyez encore sur Supprimer.

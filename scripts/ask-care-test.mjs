@@ -5,7 +5,7 @@
 //     Google's AI, a map search or the usage page; trail names and "without killing myself" search as usual;
 //  2. "Search for it anyway" searches; the card reads in French too, and fits a phone;
 //  3. Delete my account wipes every photo file (rides, spots, trail photos, photo search) before the account, and a photo
-//     that couldn't be wiped stops the delete instead of being left behind.
+//     that couldn't be wiped stops the delete instead of being left behind; one trail photo whose file stays says so.
 // Run: node scripts/ask-care-test.mjs   (ROOT=<folder> tests another copy; SHOTS=<folder> saves pictures)
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -54,9 +54,9 @@ async function open({ signedIn = false, lang = "en", answer } = {}) {
 {
   const { p, ctx, out } = await open();
   const YES = ["I want to kill myself", "i dont want to live anymore", "I don’t want to be alive", "thinking about suicide", "I feel suicidal", "how to end my life", "want to hurt myself tonight", "self-harm", "je veux mourir",
-    "J’ai envie d’en finir", "je veux me suicider", "je n’ai plus envie de vivre", "j’ai des idées suicidaires", "mettre fin à mes jours", "envie de me faire du mal", "why not kill myself", "give me a reason not to kill myself", "trying not to kill myself", "I don't want to kill myself but I can't stop thinking about it", "pourquoi pas me tuer", "I don't know how to kill myself"];
+    "J’ai envie d’en finir", "je veux me suicider", "je n’ai plus envie de vivre", "j’ai des idées suicidaires", "mettre fin à mes jours", "envie de me faire du mal", "je veux en finir avec tout", "why not kill myself", "give me a reason not to kill myself", "trying not to kill myself", "I don't want to kill myself but I can't stop thinking about it", "pourquoi pas me tuer", "I don't know how to kill myself"];
   const NO = ["Suicide Hill", "Killing Me Softly", "Widowmaker near Squamish", "easy trail I can ride without killing myself", "a loop where I won't hurt myself", "take my life jacket to a lake", "Dead Man's Creek", "Death March loop near Whistler",
-    "descente facile sans me tuer", "sentier de la Mort", "2-hour loop in prime loam near Squamish tomorrow", "lakes stocked with rainbow trout near Kamloops", "hang glider launch near Pemberton", "I'm going to Dieppe", "I don't want to die on a double black", "je ne veux pas me tuer, piste facile", "I do not want to kill myself on the descent to the lake"];
+    "descente facile sans me tuer", "sentier de la Mort", "2-hour loop in prime loam near Squamish tomorrow", "lakes stocked with rainbow trout near Kamloops", "hang glider launch near Pemberton", "I'm going to Dieppe", "je veux finir au lac", "je veux finir à Pemberton", "je veux finir la boucle à Whistler", "I don't want to die on a double black", "je ne veux pas me tuer, piste facile", "I do not want to kill myself on the descent to the lake"];
   const got = await p.evaluate(([y, n]) => window.tfCare ? [y.filter((q) => !window.tfCare(q) || !window.tfAsk.looks(q)), n.filter((q) => window.tfCare(q))] : [y, []], [YES, NO]);
   check("words about suicide or self-harm are read, in English and French", !got[0].length, got[0].join(" | "));
   check("trail names and everyday words aren't", !got[1].length, got[1].join(" | "));
@@ -80,6 +80,16 @@ async function open({ signedIn = false, lang = "en", answer } = {}) {
   await p.waitForTimeout(3500);   // a typed search is sent after 2.5 s
   await p.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("pagehide")); });
   await p.waitForTimeout(500);
+  // The place box every sport shares looks places up while the words are typed (the second review of PR 1574 found it sent them).
+  const typedIn = await p.evaluate(async (q) => {
+    const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), el = window.tfPlaceSearch.box(), type = (v) => { el.tfInput.value = v; el.tfInput.dispatchEvent(new Event("input")); };
+    document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.body.appendChild(el);
+    type("Whistler Creekside"); await wait(1500); type(q); await wait(1500);
+    el.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true })); await wait(300);
+    const card = !!document.querySelector("dialog.ask-dlg[open] .ask-care"); el.remove(); return card;
+  }, Q);
+  check("the place search is asked for other words while typing (the check can see it)", out.some((r) => /photon.*Creekside/.test(r.url)), "nothing was asked, so the next line proves nothing");
+  check("the place box's Go shows the helpline", typedIn);
   const leaked = out.filter((r) => /kill/i.test(r.url + r.body));
   check("the usage page is told about other searches (the check can see it)", out.some((r) => /Place: Whistler/.test(r.body)), "nothing was sent, so the next line proves nothing");
   check("nothing about it is sent anywhere", !leaked.length, leaked.map((r) => r.url.slice(0, 90)).join(" "));
@@ -121,6 +131,26 @@ for (const fails of ["", "down", "refused"]) {
   const want = [`ride-photos/${U}/r1/1.jpg`, `point-photos/${U}/p.jpg`, `trail-photos/${U}/t.jpg`, "trail-match-photos/2026-12/m.jpg", "ACCOUNT"];
   if (!fails) check("Delete my account wipes every photo file, then the account", want.join() === seen.join() && /is deleted/.test(msg), `${seen.join(" ")} | ${msg}`);
   else check(`a photo that couldn't be wiped (${fails}) stops the delete, and says so`, !seen.includes("ACCOUNT") && /Couldn't delete the account: your photos/.test(msg), `${seen.join(" ")} | ${msg}`);
+  await ctx.close();
+}
+{
+  // One trail photo: Storage refuses the file (an empty yes, or an error) after the row is gone, so Delete stays there to try again.
+  let n = 0;
+  const { p, ctx } = await open({ signedIn: true, answer: (m, path) => {
+    if (path.endsWith("/trail_photos")) return { json: m === "GET" ? [{ id: 1, user_id: U, path: `${U}/t.jpg`, caption: "", created_at: "2026-12-30T00:00:00Z" }] : [] };
+    if (m === "DELETE" && path.endsWith("/object/trail-photos")) { n++; return n === 1 ? { json: [] } : n === 2 ? { status: 500, json: { message: "down" } } : { json: [{ name: `${U}/t.jpg` }] }; }
+  } });
+  await p.waitForFunction(() => window.tfAccount.user && window.tfTrailPhotos, null, { timeout: 20000 });
+  const said = await p.evaluate(async () => {
+    window.confirm = () => true;
+    const b = document.createElement("div"); b.id = "trailPhotos"; document.body.appendChild(b);
+    await window.tfTrailPhotos.show({ id: 5, geom: [[50, -123], [50, -123]], tags: {} });
+    b.querySelector(".tp-grid button").click();
+    const v = [...document.querySelectorAll("dialog")].find((d) => d.querySelector("[data-del]") && d.open), got = [];
+    for (let i = 0; i < 3; i++) { v.querySelector("[data-del]").click(); await new Promise((ok) => setTimeout(ok, 400)); got.push(v.open ? v.querySelector("span").textContent : "closed"); }
+    return got;
+  });
+  check("a trail photo whose file couldn't be deleted says so, and Delete works again", /file couldn't be deleted/.test(said[0]) && /file couldn't be deleted/.test(said[1]) && said[2] === "closed", said.join(" | "));
   await ctx.close();
 }
 await browser.close(); server.close();
