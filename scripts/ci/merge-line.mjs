@@ -26,7 +26,8 @@ const TURN = "Its turn";
 const NATIVE = /^(ios-app\/|android-app\/|native-map\.js$)/;
 const NATIVE_CHECKS = ["Low power 3D", "Signal test"];   // not required on main, but needed for the apps (CLAUDE.md)
 const APP_CHECKS = [...NATIVE_CHECKS, "Android app", "iPhone app"];   // waited for whenever they run on the commit
-const MAC_CHECKS = ["Tough conditions (phone apps)"];                 // needs a Mac too
+const MAC_CHECKS = ["Tough conditions (phone apps)", "Side by side", "Slope card"];   // need a Mac too
+const wantsMac = (name) => APP_CHECKS.includes(name) || MAC_CHECKS.includes(name);
 const START_MIN = 45;    // on its turn this long and a needed check has not even started: it steps aside
 const GREEN_MIN = 30;    // green this long and GitHub still has not merged it: it steps aside
 const RETRY_MIN = 60;    // a "By hand" one gets another try after this long
@@ -213,6 +214,9 @@ function selfTest() {
   job("failed: not a missing Mac", { ...at, conclusion: "failure" }, note, false);
   const list = (what, got, want) => { console.log(`${got === want ? "✓" : "✗"} ${what}`); if (got !== want) fails++; };
   const none = { ...at, conclusion: "cancelled", runner_name: null }, says = () => [{ message: note }];
+  // PR 1566 on 2026-12-31: Side by side got no Mac twice, was taken for a real failure, and nobody asked again.
+  for (const n of ["Side by side", "Slope card", "Tough conditions (phone apps)"]) list(`"${n}" is asked a Mac for again`, wantsMac(n), true);
+  list("Phone test needs no Mac", wantsMac("Phone test"), false);
   list("no Mac beside a grey line: a missing Mac", onlyNoMac([{ conclusion: "success" }, { conclusion: "neutral" }, none], says), true);
   list("no Mac beside a failed job: not", onlyNoMac([{ conclusion: "failure" }, none], says), false);
   list("only a grey line: nothing to ask for", onlyNoMac([{ conclusion: "neutral" }], says), false);
@@ -249,7 +253,7 @@ async function main(dry) {
     const newest = new Map();
     for (const r of api(`/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`).workflow_runs)
       if (r.name !== "Merge line" && (!newest.has(r.name) || newest.get(r.name).created_at < r.created_at)) newest.set(r.name, r);   // its own runs are no check
-    return [...newest.values()].map((r) => { const app = APP_CHECKS.concat(MAC_CHECKS).includes(r.name), none = app && ["failure", "cancelled"].includes(r.conclusion) && noMac(r.id);
+    return [...newest.values()].map((r) => { const app = wantsMac(r.name), none = app && ["failure", "cancelled"].includes(r.conclusion) && noMac(r.id);
       return { id: r.id, name: r.name, status: r.status, conclusion: none ? "failure" : r.conclusion, attempt: r.run_attempt,
       doneMin: minutes({ created_at: r.updated_at }),
       lost: r.name === "Phone test" && r.status !== "completed" && lost(jobsOf(r.id)),
