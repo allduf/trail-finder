@@ -5,8 +5,8 @@
     "À partir de $1, dans un rayon de $2 km. Le loam est une estimation tirée de l'humidité du sol d'Open-Meteo, pas un rapport de sentier."]);
   R.push([/^No trails within (\d+) km\. Pick another place above\.$/, "Aucun sentier dans un rayon de $1 km. Choisissez un autre endroit ci-dessus."]);
   R.push([/^under 1 km$/, "moins de 1 km"]);
-  R.push([/^(Snow: )?(Environment Canada snow analysis|Open-Meteo snow depth where noted|Open-Meteo snow depth), an estimate(?:, read ([^·]+))?$/, function (m, n, s, w) {
-    return (n ? "Neige : " : "") + NEIGE_RW[s] + ", une estimation" + (w ? ", lue " + (/[a-zéû]{3}/i.test(w) ? "le " : "à ") + w : ""); }]);
+  R.push([/^(Snow: )?(Environment Canada snow analysis|Environment Canada snow station nearby|Open-Meteo snow depth where noted|Open-Meteo snow depth), an estimate(?:, read ([^·]+))?$/, function (m, n, s, w) {
+    return (n ? "Neige : " : "") + (NEIGE_RW[s] || stationNeige[s]) + ", une estimation" + (w ? ", lue " + (/[a-zéû]{3}/i.test(w) ? "le " : "à ") + w : ""); }]);
   R.push([/^Up to about (\d+) cm( \(Open-Meteo\))?$/, function (m, c, o) { return "Jusqu'à environ " + c + " cm" + (o || ""); }]);
   R.push([/^(The trail:|All trails|\d+ of \d+ trails)( likely under snow)?, up to about (\d+) cm( \(Open-Meteo\))?$/, function (m, n, u, c, o) {
     return (n === "The trail:" ? "Le sentier :" : quiRW(n)) + (u ? " probablement sous la neige" : "") + ", jusqu'à environ " + c + " cm" + (o || ""); }]);
