@@ -141,23 +141,35 @@
     if (signIn) signIn.addEventListener("click", () => { if (acct.open) acct.open(); else { const b = document.querySelector(".acct-btn"); if (b) b.click(); } });
     box.querySelectorAll(".rg-pick button").forEach((b) => b.addEventListener("click", () => give(box, t, b.dataset.g === mine ? null : b.dataset.g)));
   }
+  // The grade shows at the tap, before the server has it (alex 2026-12-31: the buttons went grey until it answered);
+  // "Thanks!" comes once it's in. The server gets the taps one at a time, in order, and one it refuses goes back to the
+  // last grade it has.
+  const sent = new Map();   // trail key -> { had: the grade the server has, n: the last tap, all: taps not answered yet }
+  let line = Promise.resolve();
   async function give(box, t, grade) {
-    const rows = rowsOf(t), was = mine;
-    box.querySelectorAll(".rg-pick button").forEach((x) => { x.disabled = true; });
+    const rows = rowsOf(t), k = keyOf(rows[0].osm_type, t.id), was = mine, open = () => current === t && document.body.contains(box);
+    mine = grade; countHere(rows, was, grade);
     const queue = () => {
       const q = lsGet(QKEY) || {};
-      q[keyOf(rows[0].osm_type, t.id)] = { rows, grade };
+      q[k] = { rows, grade };
       lsSet(QKEY, q);
-      mine = grade; countHere(rows, was, grade);
-      paint(box, t, "No signal: saved on this phone, it goes up when you're back online.");
+      if (open()) paint(box, t, "No signal: saved on this phone, it goes up when you're back online.");
     };
-    if (!navigator.onLine) { queue(); return; }
-    const e = await save(rows, grade).catch((x) => x.message || String(x));
-    if (current !== t) return;
+    const s = sent.get(k) || { had: was, n: 0, all: 0 }, n = ++s.n;
+    if (!navigator.onLine && !s.all) { queue(); return; }
+    sent.set(k, s); s.all++;
+    paint(box, t);
+    const e = await (line = line.then(() => save(rows, grade).catch((x) => x.message || String(x) || "error")));
+    if (!--s.all) sent.delete(k);
+    if (!e) s.had = grade;
+    if (n !== s.n) return;   // tapped again since: that one says how it went
     if (e && offlineErr(e)) { queue(); return; }
-    if (e) { paint(box, t, "Couldn't save your grade: " + (window.tfErrText ? window.tfErrText(e) : e) + "."); return; }
-    mine = grade; countHere(rows, was, grade);
-    paint(box, t, grade ? "Thanks! Your grade is in." : "Your grade is taken back.");
+    if (e) {
+      countHere(rows, grade, s.had);
+      if (open()) { mine = s.had; paint(box, t, "Couldn't save your grade: " + (window.tfErrText ? window.tfErrText(e) : e) + "."); }
+      return;
+    }
+    if (open()) paint(box, t, grade ? "Thanks! Your grade is in." : "Your grade is taken back.");
   }
   async function show(t) {
     current = t; mine = null;
@@ -175,6 +187,7 @@
     const { data } = await acct.client.from("trail_grades").select("grade").eq("user_id", acct.user.id)
       .eq("osm_type", t.osmType || "way").eq("osm_id", t.id).maybeSingle();
     if (current !== t || !document.body.contains(box)) return;
+    if (sent.has(keyOf(t.osmType || "way", t.id))) return;   // tapped meanwhile: that grade is the newer one
     mine = data ? data.grade : null;
     paint(box, t);
   }
