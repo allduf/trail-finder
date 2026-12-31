@@ -11231,7 +11231,7 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     reset() { setTimeout(() => this.o.callback("stand-in-" + ++this.n), 50); } };` }));
   await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp|verify)/, (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
-    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email });
+    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email, code: b.token });
     if (!good && /verify/.test(r.request().url())) return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" }) });
     if (busy) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ code: 429, error_code: "over_email_send_rate_limit", msg: "For security purposes, you can only request this after 45 seconds." }) });
     if (good) return r.fulfill({ contentType: "application/json", body: JSON.stringify(/signup/.test(r.request().url()) ? { id: "0", aud: "authenticated", email: b.email, identities: [{ id: "0" }] } : {}) });
@@ -11347,6 +11347,41 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     if (r.top < 59) throw new Error(`the sign-in box starts at ${Math.round(r.top)} px, under the clock (59 px)`);
     if (r.bottom > r.keys + 1 || r.field > r.keys) throw new Error(`the box goes behind the keyboard: ${JSON.stringify(r)}`);
   }, 300);
+  // alex 2026-12-30: with the code pasted, "Sign in with the code" was behind the keyboard. The code box and its button
+  // stay above it together.
+  if (dev !== "desk" && file !== "usage.html") await step(p, "signin", `${file}: with the keyboard open, the code's button is in view`, async () => {
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--safe-top", "59px");
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => innerHeight - 336 });
+      document.activeElement.blur(); document.querySelector("dialog.acct").scrollTop = 0; document.getElementById("acctCode").focus();
+    });
+    await page.waitForFunction(() => document.documentElement.classList.contains("kb-up"), null, { timeout: 5000 });
+    await wait(700);
+    const r = await page.evaluate(() => { const at = (id) => document.getElementById(id).getBoundingClientRect(); return { code: at("acctCode").top, button: at("acctCodeGo").bottom, keys: visualViewport.height }; });
+    // On a short phone (about 300 px left above the keyboard): a code that is refused, or that couldn't be checked, says so
+    // in view, with the button. A tap just after keeps the reason.
+    const short = await page.evaluate(async () => {
+      const $ = (id) => document.getElementById(id), api = window.tfAccount, was = [api.load, api.client], out = {};
+      document.documentElement.style.setProperty("--safe-top", "20px");
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => 330 });
+      visualViewport.dispatchEvent(new Event("resize")); await new Promise((ok) => setTimeout(ok, 700));
+      api.load = async () => {};
+      for (const [name, message] of [["refused", "Token has expired or is invalid"], ["no signal", "Failed to fetch"]]) {
+        api.client = { auth: { verifyOtp: async ({ type }) => ({ error: { message: type === "email" ? message : "Token has expired or is invalid" } }) } };   // the signal back for the second try: still not "wrong code"
+        $("acctCode").value = "12345678"; $("acctCode").dispatchEvent(new Event("input"));
+        await new Promise((ok) => setTimeout(ok, 300));
+        if (name === "refused") $("acctCodeGo").click();
+        const m = $("acctCodeMsg"), r = m.getBoundingClientRect();
+        out[name] = { said: m.textContent, left: $("acctCode").value, top: Math.round(r.top), end: Math.round($("acctCodeGo").getBoundingClientRect().bottom) };
+      }
+      [api.load, api.client] = was; $("acctCode").value = $("acctCodeMsg").textContent = "";
+      return out;
+    });
+    await page.evaluate(() => { delete visualViewport.height; document.documentElement.style.removeProperty("--safe-top"); visualViewport.dispatchEvent(new Event("resize")); });
+    for (const [name, s] of Object.entries(short)) if (!/too old|Failed/.test(s.said) || s.top < 20 || s.end > 330) throw new Error(`on a short phone, a code that fails (${name}) doesn't say why in view: ${JSON.stringify(s)}`);
+    if (short.refused.left || !short["no signal"].left) throw new Error(`a refused code goes, one that couldn't be checked stays: ${JSON.stringify(short)}`);
+    if (r.button > r.keys || r.code < 59) throw new Error(`the code box and its button don't both fit above the keyboard: ${JSON.stringify(r)}`);
+  }, 300);
   // The email has no link to fall back on, so the code box must still be there after a reload or a closed box.
   await step(p, "signin", `${file}: the code box is still there after a reload`, async () => {
     await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -11364,13 +11399,18 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     // The code is checked with the address it was sent to, whatever the Email field says since.
     const n = sent.length;
     good = false;   // a refused code
-    await page.fill("#acctCode", "12345678");
-    await page.click("#acctCodeGo");
+    await page.fill("#acctCode", "12345678");   // all 8 numbers: checked by itself, no tap (alex 2026-12-30)
     for (let i = 0; i < 40 && sent.length === n; i++) await wait(250);
     if (!sent[n] || sent[n].what !== "verify" || sent[n].email !== "probe@example.com") throw new Error(`the code wasn't checked with the address it was sent to: ${JSON.stringify(sent[n] || null)}`);
     // Refused there, it is tried with the address in the field: a code asked for on another device.
     for (let i = 0; i < 40 && !sent.slice(n).some((s) => s.email === "other@example.com"); i++) await wait(250);
     if (!sent.slice(n).some((s) => s.what === "verify" && s.email === "other@example.com")) throw new Error("a code asked for on another device isn't tried with the address typed in the Email field");
+    // A refused code leaves an empty box for the next one; one corrected while the first is checked gets its turn.
+    await page.waitForFunction(() => document.getElementById("acctCode").value === "", null, { timeout: 10_000 }).catch(() => { throw new Error("a refused code stays in the box, in the way of the next one"); });
+    const m = sent.length;
+    await page.fill("#acctCode", "11112222"); await page.fill("#acctCode", "1111 3333");
+    for (let i = 0; i < 40 && !sent.slice(m).some((s) => s.code === "11113333"); i++) await wait(250);
+    if (!sent.slice(m).some((s) => s.code === "11113333")) throw new Error("a code corrected while the first one was being checked is never tried");
   }, 300);
   await p.ctx.close();
 }
