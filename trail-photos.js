@@ -94,7 +94,11 @@ dialog.tp-view footer button { font: inherit; font-weight: 600; padding: 6px 12p
         try { ({ error } = await acct.client.from("trail_photos").delete().eq("id", p.id)); } catch (e) { error = e; }
         del.disabled = false;
         if (error) { viewer.querySelector("span").textContent = "Couldn't delete it. Try again when you have signal."; return; }
-        try { await acct.client.storage.from(BUCKET).remove([p.path]); } catch {}
+        // Storage says yes and names only the files it wiped: a refusal or a lost signal keeps Delete there to try again.
+        // On that second try an empty answer is taken as done: the first one may have got through (riders
+        // may delete their own files once supabase/photo-wipe.sql has been run).
+        const w = await acct.client.storage.from(BUCKET).remove([p.path]).catch((e) => ({ error: e }));
+        if (w.error || (!(w.data || []).length && !p.again)) { p.again = !w.error; viewer.querySelector("span").textContent = "The photo is off the trail, but its file couldn't be deleted. Press Delete again."; return; }
         viewer.close(); show(t);
       };
       try { viewer.showModal(); } catch { viewer.setAttribute("open", ""); }

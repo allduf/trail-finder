@@ -350,6 +350,7 @@ ul.ps-hits:empty { display: none; }
   function live(raw, then) {
     const q = norm(raw);
     if (q.length < 3 || parseGps(raw)) return [];
+    if (window.tfCare && window.tfCare(raw)) { clearTimeout(liveTimer); return []; }   // words about suicide or self-harm go nowhere (ask.js)
     const got = liveCache.get(q);
     if (Array.isArray(got)) return got;
     if (got) return [];   // being asked
@@ -452,13 +453,14 @@ ul.ps-hits:empty { display: none; }
       // What's typed counts as a search too (the usage page), not only Go: most people tap a place from this list.
       // Sent once the typing stops (usage.js), with how many places showed by then.
       if (q.length >= 2) logUse("search", "Place:" + q, all.length);
-      show(all, q.length >= 2 ? (all.length ? "Not in the list? Press Go to search every place." : q.length >= 3 && !parseGps(q) && !Array.isArray(liveCache.get(norm(q))) ? "Looking…" : "Keep typing, or press Go to search every place.") : "");
+      show(all, q.length >= 2 ? (all.length ? "Not in the list? Press Go to search every place." : q.length >= 3 && !parseGps(q) && !(window.tfCare && window.tfCare(q)) && !Array.isArray(liveCache.get(norm(q))) ? "Looking…" : "Keep typing, or press Go to search every place.") : "");
     };
     input.addEventListener("input", () => { sent = ""; typed(); if (!towns) loadTowns(() => { if ((document.activeElement === input || input.value.trim()) && sent !== input.value.trim()) typed(); }); });
     el.addEventListener("submit", async (e) => {
       e.preventDefault();
       const q = input.value.trim();
       if (!q) return;
+      if (window.tfCare && window.tfCare(q) && window.tfAsk) { show([]); input.blur(); window.tfAsk.open(q); return; }   // the 9-8-8 card (ask.js), in any place box
       sent = q;
       // Enter or Go with the place already in the list by that very name: go there now, no second search.
       const shown = sameName(rows, q);

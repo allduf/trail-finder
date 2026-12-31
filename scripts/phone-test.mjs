@@ -5515,6 +5515,8 @@ async function airLiftsCheck() {
   } catch (e) { problems.push("data/lift-air.json: " + e.message); }
   // Every Whistler Blackcomb lift, and the native cable one smooth line (alex 2026-12-19: separate red blocks on his iPhone)
   try { problems.push(...(await import("./lift-air-check.mjs")).liftAirProblems()); } catch (e) { problems.push("lift-air-check: " + e.message); }
+  // Fishing closure text trim can't be made slow by a long line (security audit 2026-12-31).
+  try { problems.push(...(await import("./fishing-redos-check.mjs")).fishingRedosProblems()); } catch (e) { problems.push("fishing-redos-check: " + e.message); }
   results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: lifts in the air on web 3D, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
