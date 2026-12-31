@@ -60,6 +60,7 @@ ok(avyMerge(partial.concat([{ id: "jan-1", name: "Tateyama (Japan)", forecast: n
   let k = run({ failed: true, forecast: null });
   ok(k.a.forecast?.id === "jan-9" && k.a.forecast.liveAt === Date.parse(good.builtAt) && k.kept.length === 1 && !("failed" in k.a), "Japan, page not read: the last in-date bulletin is kept, with when it was read");
   ok(run({ failed: true, forecast: null }, late).a.forecast === null, "  never an expired one");
+  ok(run({ failed: true, forecast: null }, late).a.ended === "2026-12-14T23:00:00Z", "  but when it ended, so the same danger the next morning doesn't ring again");
   ok(run({ forecast: null }).a.forecast === null, "  a page read with no bulletin stands");
   ok(run({ forecast: fc("jan-10") }).a.forecast.id === "jan-10", "  a new bulletin stands");
 }
