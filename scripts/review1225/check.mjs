@@ -155,7 +155,7 @@ export async function review1225Check(h) {
         await page.evaluate(() => { const s = document.getElementById("clHour"); s.value = 0; s.dispatchEvent(new Event("input")); });
         await until(page, "#clHere", "Satellite", "the clouds' line");
         const west = (await text(page, "#clHere")).slice(0, 18);
-        await page.evaluate(() => window.tfLeaflet.setView([46.8, -71.2], 11, { animate: false })); await wait(900);
+        await page.evaluate(() => { window.tfLeaflet.setView([46.8, -71.2], 11, { animate: false }); }); await wait(900);
         if ((await text(page, "#clHere")).slice(0, 18) === west) throw new Error("in Quebec the clouds' line gives the western satellite's time");
         await page.evaluate(() => { const s = document.getElementById("clHour"); s.value = 30; s.dispatchEvent(new Event("input")); });
         const c0 = await text(page, "#clWhen");

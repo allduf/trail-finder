@@ -52,6 +52,25 @@ export function keptOut(p) {
   return null;
 }
 
+// A job cancelled before a machine took it, and GitHub's own note says so. When a run is asked again, GitHub can copy that
+// result into the new try without its note (PR 1566's Signal test, 2026-12-30: the whole run then says "cancelled"): the
+// copy ended before it started. One cancelled by hand while it waited has neither.
+export const gotNoMac = (job, notes) => job.conclusion === "cancelled" && !job.runner_name
+  && (Date.parse(job.completed_at) < Date.parse(job.started_at) || notes().some((a) => /not acquired by Runner/i.test(a.message || "")));
+
+// Every job that did not pass got no Mac. GitHub lists the grey "Auto re-run: ..." lines (neutral) among a run's jobs
+// (PR 1566's Side by side, 2026-12-31: taken for a real failure, so a Mac was never asked for again).
+export const onlyNoMac = (jobs, notesOf) => {
+  const bad = jobs.filter((j) => !["success", "skipped", "neutral"].includes(j.conclusion));
+  return bad.length > 0 && bad.every((j) => gotNoMac(j, () => notesOf(j)));
+};
+
+// A run that still goes can't pass any more once one of its jobs has failed.
+export const lost = (jobs) => jobs.some((j) => ["failure", "timed_out"].includes(j.conclusion));
+
+// "pending": held by a concurrency group. A job that only waits for a free machine says "queued".
+export const inQueue = (jobs) => jobs.some((j) => j.status === "pending");
+
 // Where a pull request's checks stand on its newest commit. runs: the newest pull_request run of each workflow.
 export function checks(p) {
   const by = Object.fromEntries(p.runs.map((r) => [r.name, r]));
@@ -62,14 +81,18 @@ export function checks(p) {
     const tries = Math.max(...failed.map((r) => r.attempt)), left = failed.filter((r) => r.attempt < MAC_TRIES);
     return { state: "nomac", name: failed[0].name, tries, over: left.length < failed.length, ask: left.filter((r) => r.doneMin >= MAC_WAIT) };
   }
-  if (bad) return { state: "failed", name: bad.name };
+  // A part of it failed: the next one goes now, not when all its other parts have run too (PR 1567 on 2026-12-31 kept its
+  // turn with 10 parts still waiting for a machine).
+  const doomed = bad || p.runs.find((r) => r.lost);
+  if (doomed) return { state: "failed", name: doomed.name };
   // Asked again and still no Mac: it comes back in line only once it has one, or it would hold the turn for nothing.
   const waits = !p.turn && p.runs.find((r) => r.noMacYet);
   if (waits) return { state: "nomac", name: waits.name, ask: [] };
   const need = ["Phone test", ...(p.screens ? ["Screens"] : []), ...(p.files.some((f) => NATIVE.test(f)) ? NATIVE_CHECKS : [])];
   const watch = new Set([...need, ...APP_CHECKS.filter((n) => by[n])]);
-  // cancelled: stopped by a newer push, by hand, or by its time limit. Once more, then it counts as failed.
-  for (const name of watch) if (by[name]?.conclusion === "cancelled") return { state: by[name].attempt > 1 || p.turnMin > START_MIN ? "failed" : "cancelled", name };
+  // cancelled: stopped by a newer push, by hand, or by its time limit. Once more, then it counts as failed
+  // (neverRan: parts of it never got a machine, as when this line takes it out of the queue: no failure on any try).
+  for (const name of watch) if (by[name]?.conclusion === "cancelled") return { state: (by[name].attempt > 1 && !by[name].neverRan) || p.turnMin > START_MIN ? "failed" : "cancelled", name };
   for (const name of need) if (!by[name]) return { state: p.turnMin > START_MIN ? "stuck" : "missing", name };
   for (const name of watch) if (by[name]?.status !== "completed") return { state: "running", name };
   return { state: "green" };
@@ -137,6 +160,7 @@ function selfTest() {
   ok("GitHub holds the runs: starts them", [pr(1, { runs: [run("Phone test", "action_required")] })], 1, "unhold");
   ok("phone test cancelled: again", [pr(1, { runs: [run("Phone test", "cancelled")] })], 1, "rerun");
   ok("failed: the next one goes", [pr(1, { runs: [run("Phone test", "failure")] }), pr(2)], 2, "merge", { 1: /Phone test/ });
+  ok("one part failed, the others still run: the next one goes", [pr(1, { turn: true, runs: [{ ...run("Phone test"), lost: true }] }), pr(2)], 2, "merge", { 1: /Phone test/ });
   ok("another check failed: never merges", [pr(1, { runs: [run("Phone test", "success"), run("Android app", "failure")] })], null, null, { 1: /Android app/ });
   ok("conflict: the next one goes", [pr(1, { conflict: true }), pr(2)], 2, "merge", { 1: /Conflict/ });
   ok("main can't be taken in: the next one goes", [pr(1, { behind: 1, stuck: "By hand: merge main", stuckMin: 5 }), pr(2)], 2, "merge", { 1: /By hand/ });
@@ -158,6 +182,7 @@ function selfTest() {
   ok("new code after the review", [pr(1, { commits: [commit("aaaaaaa1"), commit("b", true), commit("c")] })], null, null, { 1: /New code/ });
   ok("a review of some other commit", [pr(1, { commits: [commit("ddddddd1")] })], null, null, { 1: /not in this/ });
   ok("cancelled twice: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "cancelled", 2)] }), pr(2)], 2, "merge", { 1: /Phone test/ });
+  ok("cancelled twice, but it never got its machines: again", [pr(1, { turn: true, runs: [{ ...run("Phone test", "cancelled", 2), neverRan: true }] }), pr(2)], 1, "rerun");
   ok("held again and again: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "action_required", 4)] }), pr(2)], 2, "merge", { 1: /By hand/ });
   ok("held and can't be started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [run("Phone test", "action_required")] }), pr(2)], 2, "merge", { 1: /By hand/ });
   ok("never started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [] }), pr(2)], 2, "merge", { 1: /By hand/ });
@@ -179,6 +204,23 @@ function selfTest() {
   asked("asked again, no Mac yet: out of the line, no second ask", [{ ...run("Low power 3D", null, 3), noMacYet: true }], "", true);
   ok("waiting for a Mac on its own turn: keeps it", [pr(1, { turn: true, runs: [run("Phone test", "success"), { ...run("Low power 3D", null, 2), noMacYet: true }] })], 1, "wait");
   asked("no Mac beside a real failure: never", [mac(2, 31), run("Signal test", "failure")], "", false);
+  const job = (what, j, note, want) => { const got = gotNoMac({ conclusion: "cancelled", runner_name: null, ...j }, () => (note ? [{ message: note }] : [])); console.log(`${got === want ? "✓" : "✗"} ${what}`); if (got !== want) fails++; };
+  const at = { started_at: "2026-12-30T21:05:12Z", completed_at: "2026-12-30T21:35:00Z" }, note = "The job was not acquired by Runner of type hosted even after multiple attempts";
+  job("no Mac, with GitHub's note", at, note, true);
+  job("no Mac, copied into the next try without the note", { ...at, completed_at: "2026-12-30T20:13:32Z" }, "", true);
+  job("cancelled by hand while it waited: not a missing Mac", at, "", false);
+  job("cancelled on a machine: not a missing Mac", { ...at, runner_name: "GitHub Actions 1", completed_at: "2026-12-30T20:13:32Z" }, note, false);
+  job("failed: not a missing Mac", { ...at, conclusion: "failure" }, note, false);
+  const list = (what, got, want) => { console.log(`${got === want ? "✓" : "✗"} ${what}`); if (got !== want) fails++; };
+  const none = { ...at, conclusion: "cancelled", runner_name: null }, says = () => [{ message: note }];
+  list("no Mac beside a grey line: a missing Mac", onlyNoMac([{ conclusion: "success" }, { conclusion: "neutral" }, none], says), true);
+  list("no Mac beside a failed job: not", onlyNoMac([{ conclusion: "failure" }, none], says), false);
+  list("only a grey line: nothing to ask for", onlyNoMac([{ conclusion: "neutral" }], says), false);
+  list("a failed part in a run that still goes", lost([{ conclusion: null }, { conclusion: "failure" }]), true);
+  list("a cancelled or passed part is no failure", lost([{ conclusion: null }, { conclusion: "cancelled" }, { conclusion: "success" }]), false);
+  const queue = (what, list, want) => { const good = inQueue(list.map((status) => ({ status }))) === want; console.log(`${good ? "✓" : "✗"} ${what}`); if (!good) fails++; };
+  queue("a test held in the shared queue: started again on its turn", ["completed", "in_progress", "pending"], true);
+  queue("tests that only wait for a machine: kept", ["completed", "in_progress", "queued"], false);
   ok("native.js waits for the app checks that run on it", [pr(1, { files: ["native.js"], runs: [run("Phone test", "success"), run("Low power 3D")] })], 1, "wait");
   const app = ["ios-app/App.swift"];
   ok("apps wait for Low power 3D and Signal test", [pr(1, { files: app })], 1, "wait");
@@ -207,18 +249,16 @@ async function main(dry) {
     const newest = new Map();
     for (const r of api(`/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`).workflow_runs)
       if (r.name !== "Merge line" && (!newest.has(r.name) || newest.get(r.name).created_at < r.created_at)) newest.set(r.name, r);   // its own runs are no check
-    return [...newest.values()].map((r) => ({ id: r.id, name: r.name, status: r.status, conclusion: r.conclusion, attempt: r.run_attempt,
-      doneMin: minutes({ created_at: r.updated_at }), ...(APP_CHECKS.concat(MAC_CHECKS).includes(r.name) && {
-        noMac: r.conclusion === "failure" && noMac(r.id),
-        noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && j.labels.some((l) => /^(macos|xcode)/.test(l))) }) }));
+    return [...newest.values()].map((r) => { const app = APP_CHECKS.concat(MAC_CHECKS).includes(r.name), none = app && ["failure", "cancelled"].includes(r.conclusion) && noMac(r.id);
+      return { id: r.id, name: r.name, status: r.status, conclusion: none ? "failure" : r.conclusion, attempt: r.run_attempt,
+      doneMin: minutes({ created_at: r.updated_at }),
+      lost: r.name === "Phone test" && r.status !== "completed" && lost(jobsOf(r.id)),
+      neverRan: r.name === "Phone test" && r.conclusion === "cancelled" && jobsOf(r.id).some((j) => j.conclusion === "cancelled" && !j.runner_name), ...(app && {
+        noMac: none,
+        noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && j.labels.some((l) => /^(macos|xcode)/.test(l))) }) }; });
   };
   const jobsOf = (id) => api(`/actions/runs/${id}/jobs?per_page=100`).jobs;
-  // Every job that did not pass was cancelled before a machine took it, and GitHub's own note on it says so.
-  const noMac = (id) => {
-    const bad = jobsOf(id).filter((j) => !["success", "skipped"].includes(j.conclusion));
-    return bad.length > 0 && bad.every((j) => j.conclusion === "cancelled" && !j.runner_name
-      && api(`/check-runs/${j.id}/annotations`).some((a) => /not acquired by Runner/i.test(a.message || "")));
-  };
+  const noMac = (id) => onlyNoMac(jobsOf(id), (j) => api(`/check-runs/${j.id}/annotations`));
 
   // Main taken in by a workflow (this line, "Fix PR conflicts"), so nobody wrote code in it. A merge made by anyone else,
   // on GitHub's page too, may hold a conflict solved by hand: that one gets a look.
@@ -303,6 +343,20 @@ async function main(dry) {
   if (d.act !== "update") setStatus(p, d.states.get(p.number).state, d.states.get(p.number).text);
   if (d.act === "unhold") start(p.runs, "action_required");
   if (d.act === "rerun") start(p.runs, "cancelled");
+  // Its turn came and it already has the newest main, so no new run starts: if its phone test waits in the queue
+  // of the changes that don't have their turn (job "room" in phone-test.yml), it starts again with every machine it needs.
+  // Runs started on its turn never wait there. Not started again in time: the next look does it ("cancelled").
+  // "force": a plain cancel still waits for a machine for the jobs that run whatever happens ("phone", "computer"), and
+  // the next run waits for that (over 15 min on 2026-12-31, with all 20 machines busy).
+  const stop = (r) => api(`/actions/runs/${r.id}/force-cancel`, "POST");
+  const slow = d.act === "wait" && p.runs.find((r) => r.name === "Phone test" && r.status !== "completed");
+  if (slow) try {
+    if (!inQueue(jobsOf(slow.id))) return;
+    stop(slow);
+    for (let i = 0; i < 24 && slow.status !== "completed"; i++) { await sleep(5); slow.status = api(`/actions/runs/${slow.id}`).status; }
+    api(`/actions/runs/${slow.id}/rerun`, "POST");
+    console.log(`  "Phone test" (run ${slow.id}) leaves the queue and starts again`);
+  } catch (e) { console.log(`::warning::could not take "Phone test" (run ${slow.id}) out of the queue: ${why(e)}`); }
   if (d.act !== "update") return;
 
   if (p.status?.state === "success") setStatus(p, "pending", d.states.get(p.number).text);   // green, but not on the newest main
@@ -320,6 +374,9 @@ async function main(dry) {
   for (let i = 0; i < 24 && sha === p.sha; i++) { await sleep(5); sha = api(`/pulls/${p.number}`).head.sha; }
   if (sha === p.sha) { console.log("::warning::the new commit has not shown yet: the next run goes on"); return; }
   setStatus({ sha }, "pending", `${TURN}: waiting for its checks`);
+  // The test of the commit before is of no use now, and the new one waits until it has ended.
+  for (const r of p.runs) if (r.name === "Phone test" && r.status !== "completed")
+    try { stop(r); } catch (e) { console.log(`::warning::could not stop the old "Phone test" (run ${r.id}): ${why(e)}`); }
   await sleep(30);
   start(runsOf(sha), "action_required");
 }
