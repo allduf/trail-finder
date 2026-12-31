@@ -58,6 +58,7 @@
     } catch { return; }
     if (n !== ins) return loadCounts();   // a grade got in meanwhile: these may be the counts before it
     Object.values(queued()).forEach((v) => count(next, v.rows, v.from || null, v.grade));   // the ones still waiting count here too
+    loads++;
     const before = JSON.stringify([...counts]), after = JSON.stringify([...next]);
     counts = next;
     lsSet(CACHE, Object.fromEntries(next));
@@ -71,7 +72,7 @@
   let mem = null;   // the same list, only while this phone's storage takes nothing (full, or off)
   const queued = () => (mem ? JSON.parse(JSON.stringify(mem)) : lsGet(QKEY) || {});
   const putQueued = (q) => { lsSet(QKEY, Object.keys(q).length ? q : null); mem = JSON.stringify(lsGet(QKEY) || {}) === JSON.stringify(q) ? null : q; };
-  const had = new Map(), landed = new Map(), busy = new Map(); let ins = 0;   // ins: how many got in, all trails; by trail key: the grade the server has, how many got in, being sent
+  const had = new Map(), landed = new Map(), busy = new Map(); let ins = 0, loads = 0;   // ins: how many got in, all trails; loads: times the counts were read; by trail key: the grade the server has, how many got in, being sent
   const SAVE_MS = 10000;
   async function save(rows, grade) {
     const acct = window.tfAccount, ctl = new AbortController(), until = (b) => (b.abortSignal ? b.abortSignal(ctl.signal) : b);
@@ -106,14 +107,14 @@
   }
   async function sendAll(k, later) {
     for (let v; (v = queued()[k]);) {
-      const e = await save(v.rows, v.grade), q = queued(), now = q[k];
+      const seen = loads, e = await save(v.rows, v.grade), q = queued(), now = q[k];
       if (!now) return null;
       const last = now.at === v.at;   // no newer tap meanwhile
       if (!e) {
         had.set(k, v.grade); landed.set(k, (landed.get(k) || 0) + 1); ins++;
         if (last) delete q[k]; else { now.from = v.grade; now.blind = false; }
         putQueued(q);
-        if (v.blind) loadCounts();
+        if (v.blind || seen !== loads) loadCounts();   // read meanwhile: maybe with this one already in, so counted twice
         if (last) tell(k, v.grade ? "Thanks! Your grade is in." : "Your grade is taken back.");
         continue;
       }
@@ -226,7 +227,13 @@
   }
 
   window.tfGrades = { of, rating, show, label: (d) => LABEL[d] };
-  window.addEventListener("tf:account", () => { flush(); if (current && document.getElementById("riderGrade")) show(current); });
+  let who = null;
+  window.addEventListener("tf:account", () => {
+    const u = window.tfAccount && window.tfAccount.user, id = u ? u.id : null;
+    if (id !== who) { who = id; had.clear(); }   // another rider: not the last one's grades
+    flush();
+    if (current && document.getElementById("riderGrade")) show(current);
+  });
   window.addEventListener("online", () => { flush(); loadCounts(); });
   window.addEventListener("tf:grades", () => { const box = document.getElementById("riderGrade"); if (current && box && !box.querySelector(".rg-msg:not(:empty)")) paint(box, current); });
   if (counts.size) setTimeout(changed, 0);   // this device's copy from the last visit, until the fresh counts load

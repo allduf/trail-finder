@@ -72,11 +72,28 @@ export async function gradeTapProblems(page, root) {
     if (window.tfGrades.of(10).n !== 2) bad.push(`counts read again: ${window.tfGrades.of(10).n} riders, not 2`);
     w.calls[7].answer("refused"); await tick();
     if ((window.tfGrades.of(10) || { n: 0 }).n !== 1) bad.push("a refusal took off another rider's grade");
+    // The counts are read once the server has the grade but before its answer: still one rider for it. (Trail 7, waiting
+    // since before, went up at "online"; trail 12, tapped before the rider's own grade is known, reads the counts again.)
+    w.calls.slice(8).forEach((x) => x.answer()); await tick();
+    const c10 = w.calls.length; tap("blue"); await tick();
+    window.fetch = async () => ({ ok: true, json: async () => [{ osm_type: "way", osm_id: 10, grade: "blue", riders: 2 }] });
+    window.tfGrades.show({ id: 12, osmType: "way", tags: {} }); tap("pro"); await tick();
+    w.calls[c10 + 1].answer(); await tick();
+    w.calls[c10].answer(); await tick();
+    if (window.tfGrades.of(10).n !== 2) bad.push(`counts read before the answer: ${window.tfGrades.of(10).n} riders, not 2`);
+    w.had = null; window.tfGrades.show(t10); await tick();
     // Signed in, but that couldn't load this time: kept, not thrown away.
     const acct = window.tfAccount, cl = acct.client; acct.savedSession = true; acct.client = null;
     tap("black"); await tick();
     if ((queue().w10 || {}).grade !== "black") bad.push("signed in but not loaded: the grade is thrown away");
     acct.client = cl;
+    // Another rider signs in: never shown the last one's grade.
+    localStorage.removeItem("tf:gradeQueue");
+    w.had = "blue"; window.tfGrades.show(t10); await tick();
+    w.wait = new Promise(() => {}); acct.user = { id: "you" };
+    window.dispatchEvent(new Event("tf:account")); await tick();
+    if (on() !== "none") bad.push("another rider sees the last one's grade as their own");
+    w.wait = null; w.had = null;
     // The phone's storage takes nothing: the grade still goes up.
     const t11 = { id: 11, osmType: "way", tags: {} }, put = Storage.prototype.setItem;
     window.tfGrades.show(t11); await tick();
