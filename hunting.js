@@ -302,6 +302,9 @@
     zones: { g: "Boundaries", label: "Hunting zones", sub: "Management units and zones across Canada", on: true, sw: [C.zone, "line"] },
     leh: { g: "Boundaries", label: "Limited entry zones", sub: "BC draw-only hunts", on: false, sw: [C.leh, "dash"] },
     rules: { g: "Boundaries", label: "Parks, towns and closures", sub: "Where hunting is banned or has its own rules (ZECs and outfitters in Quebec)", on: true, sw: [C.no, "hatch"] },
+    // Its own switch (alex 2026-12-30, from the iPhone: "Can we show the First Nation land too"): the violet outlines were
+    // on the map all along, under "Parks, towns and closures", where nothing named them.
+    fn: { g: "Boundaries", label: "First Nation land", sub: "Reserves, Metis settlements and settlement land: ask before you hunt", on: true, sw: [C.reserve, "edge"] },
     land: { g: "Land", label: "Private and public land", sub: "Crown land and private land from each province's map (BC private parcels, Alberta Green Area)", where: "no open map for this province", on: false, sw: [C.open, "fill"], minZoom: 9 },
     lots: { g: "Land", label: "Property lines", sub: "Lot lines from each province's land registry (lot numbers, never owner names)", where: "no open map for this province", on: false, sw: ["#e64980", "lot"], minZoom: 13 },
     reach: { g: "Land", label: "Far from roads", sub: "Clear where you're over 1.5 km from any road: likely fewer hunters that far", where: "BC and Alberta", on: false, sw: [REACH[1][1], "fill"], minZoom: 9 },
@@ -317,13 +320,15 @@
   const GROUPS = ["Boundaries", "Land", "Habitat", "Terrain", "Tools"];
   // Map views (alex: "make it more simple"): one tap sets the layers for a job; All layers still has every switch.
   const VIEWS = {
-    rules: { label: "Rules", sub: "zones and land", layers: ["zones", "rules", "land", "lots"] },
+    rules: { label: "Rules", sub: "zones and land", layers: ["zones", "rules", "fn", "land", "lots"] },
     scout: { label: "Scouting", sub: "feed, far from roads", layers: ["zones", "burns", "cut", "reach"] },
     hunt: { label: "On the hunt", sub: "wind and range", layers: ["zones", "wind", "rings"] },
   };
   const RINGS = [50, 100, 200, 300, 400];   // metres around the spot
   // "huntLayers2": the first version turned on more layers at first; everyone starts again from the lighter set.
   let shown = new Set(store.get("huntLayers2", Object.keys(LAYERS).filter((k) => LAYERS[k].on)));
+  // A phone that chose its layers before First Nation land had its own switch keeps seeing it wherever it saw it before.
+  if (!store.get("huntFnRow", false)) { store.set("huntFnRow", true); if (shown.has("rules") && !shown.has("fn")) { shown.add("fn"); store.set("huntLayers2", [...shown]); } }
   // The layers that colour the whole ground: one at a time (window.tfOneGround, winter.js). Land and property lines
   // stay with them: where you may hunt goes with any of these.
   const GROUND = ["forest", "reach", "slope", "aspect"];
@@ -640,7 +645,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   };
   async function viewPv() {
     if (!isHunt()) return;
-    if (await loadPv(pvsView())) { if (shown.has("zones")) drawZones(); if (shown.has("rules") || shown.has("land")) drawRules(); }
+    if (await loadPv(pvsView())) { if (shown.has("zones")) drawZones(); if (shown.has("rules") || shown.has("land") || shown.has("fn")) drawRules(); }
   }
   map.on("moveend", () => { if (isHunt()) viewPv(); });
 
@@ -734,19 +739,23 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   };
   const hatchTile = makeHatch(10, 2), hatch3d = makeHatch(16, 3.5);   // bolder on the 3D photos
   const HATCH = document.createElement("canvas").getContext("2d").createPattern(hatchTile, "repeat");
+  // Which switch shows an area: public land kinds with Private and public land, First Nation land with its own row, the
+  // rest with Parks, towns and closures. fillOn: the same for the fills the phone's 3D map draws itself.
+  const FN_KINDS = new Set(["reserve", "metis", "settle"]);
+  const areaOn = (a, has) => has(a.k === "green" || a.k === "provforest" ? "land" : FN_KINDS.has(a.k) ? "fn" : "rules");
+  const fillOn = (a, has) => has(FN_KINDS.has(a.k) ? "fn" : "rules");
   const hatched = (k) => k.color === C.no;   // reserves are "no" too (ask first) but keep their own violet
   const fillOp = (id, k) => (hatched(k) ? 0.6 : id === "town" ? 0.2 : k.color === C.vary ? 0.16 : k.color === C.reserve ? 0.12 : 0.07);
   async function drawRules() {
     const items = cullSet(rulesLayer);
-    if (!shown.has("rules") && !shown.has("land")) return;
+    if (!shown.has("rules") && !shown.has("land") && !shown.has("fn")) return;
     try { areas = areas || (await load("areas")).areas; } catch {}
     for (const a of A()) {
       const k = AREA_KINDS[a.k];
       if (!k) continue;
-      const want = a.k === "green" || a.k === "provforest" ? shown.has("land") : shown.has("rules");
-      if (!want) continue;
+      if (!areaOn(a, (x) => shown.has(x))) continue;
       items.push({ f: a, make: (ll) => [L.polygon(ll, { renderer, interactive: false, color: k.color, weight: k.line || k.color === C.vary || k.color === C.reserve ? 2 : hatched(k) || a.k === "town" ? 1.5 : 1, dashArray: k.dash || null, lineCap: k.dash ? "round" : "butt",
-        opacity: 0.85, fill: !k.line, fillColor: hatched(k) ? HATCH : k.color, fillOpacity: fillOp(a.k, k), closure: !!k.no, nativeFill: shown.has("rules") ? "hunt" : "" })] });   // nativeFill: with Parks and reserves on, the phone's Hunting layer fills it (hn-fill, hn-hatch), so native-map.js sends its outline only
+        opacity: 0.85, fill: !k.line, fillColor: hatched(k) ? HATCH : k.color, fillOpacity: fillOp(a.k, k), closure: !!k.no, nativeFill: fillOn(a, (x) => shown.has(x)) ? "hunt" : "" })] });   // nativeFill: with Parks and reserves on, the phone's Hunting layer fills it (hn-fill, hn-hatch), so native-map.js sends its outline only
     }
     cull(); sync3d();
   }
@@ -932,7 +941,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     zones: () => [`<li class="wide">${sw(C.zone, "line")}Hunting zone edge (MU, WMU, zone, GHA...)</li>`],
     leh: () => [`<li>${sw(C.leh, "dash")}Limited entry zone</li>`],
     rules: () => [`<li>${sw(C.no, "hatch")}No hunting</li>`, `<li>${sw(C.vary, "soft")}Park: rules vary</li>`, `<li>${sw(C.open, "edge")}Hunting often allowed in season (ZEC: register)</li>`,
-      `<li>${sw(C.reserve, "edge")}Reserve: ask first</li>`, `<li>${sw(C.town, "soft")}Town: no shooting</li>`, `<li>${sw(C.closure, "dot")}Vehicle closure</li>`],
+      `<li>${sw(C.town, "soft")}Town: no shooting</li>`, `<li>${sw(C.closure, "dot")}Vehicle closure</li>`],
+    fn: () => [`<li class="wide">${sw(C.reserve, "edge")}Reserve, Metis settlement or settlement land: ask first</li>`],
     land: () => [`<li>${sw(C.open)}Crown land: public</li>`, `<li>${sw(C.private)}Private land: ask</li>`, `<li>${sw(GRAZE_COLOR)}Grazing lease: ask</li>`, `<li class="wide">${sw(C.green, "dash")}Alberta Green Area: public forest</li>`,
       `<li class="wide hn-tip">BC: private parcels shaded, land with no titled parcel is Crown land (ParcelMap BC). Newfoundland: granted land shaded. Manitoba: provincial forests only. PEI and the territories: not mapped.</li>`],
     lots: () => [`<li class="wide">${lotSw}Property line (lot edge)</li>`,
@@ -997,7 +1007,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const has = (...k) => k.some((x) => changed.includes(x));
     if (has("zones")) drawZones();
     if (has("leh")) drawLeh();
-    if (has("rules", "land")) drawRules();
+    if (has("rules", "land", "fn")) drawRules();
     if (has("wind")) drawWind();
     if (has("rings")) drawRings();
   }
@@ -2465,7 +2475,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       if (out.length > 1) out.push(out[0]);
       return out;
     };
-    const fills = !want("rules") ? [] : A().filter((a) => AREA_KINDS[a.k] && !AREA_KINDS[a.k].line && boxHits(a.b, s, w, n, e) && (a.b[2] - a.b[0] > px || a.b[3] - a.b[1] > px)).map((a) => {
+    const fills = !want("rules") && !want("fn") ? [] : A().filter((a) => AREA_KINDS[a.k] && !AREA_KINDS[a.k].line && fillOn(a, want) && boxHits(a.b, s, w, n, e) && (a.b[2] - a.b[0] > px || a.b[3] - a.b[1] > px)).map((a) => {
       const k = AREA_KINDS[a.k];
       return { type: "Feature", properties: { c: k.color, o: Math.min(0.35, fillOp(a.k, k) * 2.5), h: hatched(k) ? 1 : 0 },
         geometry: { type: "Polygon", coordinates: a.g.map(thin).filter((r, i) => i === 0 || r.length >= 4) } };
@@ -2604,9 +2614,10 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       raster("hn-slope", want("slope"), { type: "raster", tiles: ["tfhunt://slope/{z}/{x}/{y}"], tileSize: 256, minzoom: 8, maxzoom: 14 }, 1);
       raster("hn-aspect", want("aspect"), { type: "raster", tiles: ["tfhunt://aspect/{z}/{x}/{y}"], tileSize: 256, minzoom: 8, maxzoom: 14 }, 1);
       // Rules areas as fills (their outlines come over with the other lines).
-      if (want("rules") && A().length && fillsSet !== `${pvVer}.${!!areas}`) {
-        fillsSet = `${pvVer}.${!!areas}`;
-        const feats = A().filter((a) => AREA_KINDS[a.k] && !AREA_KINDS[a.k].line).map((a) => {
+      const fillsKey = `${pvVer}.${!!areas}.${want("rules")}.${want("fn")}`;
+      if ((want("rules") || want("fn")) && A().length && fillsSet !== fillsKey) {
+        fillsSet = fillsKey;
+        const feats = A().filter((a) => AREA_KINDS[a.k] && !AREA_KINDS[a.k].line && fillOn(a, want)).map((a) => {
           const k = AREA_KINDS[a.k];
           return { type: "Feature", properties: { c: k.color, o: Math.min(0.35, fillOp(a.k, k) * 2.5), h: hatched(k) },   // fills stronger over the photos than over the 2D map
             geometry: { type: "Polygon", coordinates: a.g.map((r) => { const out = []; for (let i = 0; i < r.length; i += 2) out.push([r[i + 1], r[i]]); return out; }) } };
@@ -2619,7 +2630,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         gl.addLayer({ id: "hn-hatch", type: "fill", source: "hn-fill", filter: ["get", "h"], paint: { "fill-pattern": "hn-hatch", "fill-opacity": 1 } }, under);
         }
       }
-      vis("hn-fill", want("rules")); vis("hn-hatch", want("rules"));
+      vis("hn-fill", want("rules") || want("fn")); vis("hn-hatch", want("rules"));
       // Zone labels.
       if (want("zones") && Z().length && labelsSet !== `${pvVer}.${!!zones}`) {
         labelsSet = `${pvVer}.${!!zones}`;
