@@ -123,7 +123,7 @@ async function skiing3d(page) {
   await wait(5000);
   if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl())))) { await page.locator("#btn3d").first().click({ timeout: 8000 }); await wait(6000); }
   await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded(), null, { timeout: 60_000 });
-  await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.93, 50.08], zoom: 12.6, pitch: 62, bearing: 150 }));
+  await page.evaluate(() => { window.tf3dGl().jumpTo({ center: [-122.93, 50.08], zoom: 12.6, pitch: 62, bearing: 150 }); });
   await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 90_000 }).catch(() => {});
   await wait(3000);
 }

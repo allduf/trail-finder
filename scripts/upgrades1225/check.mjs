@@ -171,7 +171,7 @@ export async function upgrades1225Check({ phone, step, SITE, wait, SPORTS }) {
       const on = await hold(true);
       if (!/^[\d.]+ km straight line about (the same height|240 m height difference)$/.test(on.t) || !on.in) throw new Error(`two fingers held: ${JSON.stringify(on)}`);
       net.dem = false;
-      await page.evaluate(() => window.tfLeaflet.setView([51.4, -120.2], 11, { animate: false })); await wait(3000);
+      await page.evaluate(() => { window.tfLeaflet.setView([51.4, -120.2], 11, { animate: false }); }); await wait(3000);
       const off = await hold(false);
       if (!/^[\d.]+ km straight line$/.test(off.t)) throw new Error(`with no heights the line reads "${off.t}"`);
     }, 200);
