@@ -58,6 +58,9 @@ export function keptOut(p) {
 export const gotNoMac = (job, notes) => job.conclusion === "cancelled" && !job.runner_name
   && (Date.parse(job.completed_at) < Date.parse(job.started_at) || notes().some((a) => /not acquired by Runner/i.test(a.message || "")));
 
+// "pending": held by a concurrency group. A job that only waits for a free machine says "queued".
+export const inQueue = (jobs) => jobs.some((j) => j.status === "pending");
+
 // Where a pull request's checks stand on its newest commit. runs: the newest pull_request run of each workflow.
 export function checks(p) {
   const by = Object.fromEntries(p.runs.map((r) => [r.name, r]));
@@ -192,6 +195,9 @@ function selfTest() {
   job("cancelled by hand while it waited: not a missing Mac", at, "", false);
   job("cancelled on a machine: not a missing Mac", { ...at, runner_name: "GitHub Actions 1", completed_at: "2026-12-30T20:13:32Z" }, note, false);
   job("failed: not a missing Mac", { ...at, conclusion: "failure" }, note, false);
+  const queue = (what, list, want) => { const good = inQueue(list.map((status) => ({ status }))) === want; console.log(`${good ? "✓" : "✗"} ${what}`); if (!good) fails++; };
+  queue("a test held in the shared queue: started again on its turn", ["completed", "in_progress", "pending"], true);
+  queue("tests that only wait for a machine: kept", ["completed", "in_progress", "queued"], false);
   ok("native.js waits for the app checks that run on it", [pr(1, { files: ["native.js"], runs: [run("Phone test", "success"), run("Low power 3D")] })], 1, "wait");
   const app = ["ios-app/App.swift"];
   ok("apps wait for Low power 3D and Signal test", [pr(1, { files: app })], 1, "wait");
@@ -316,6 +322,15 @@ async function main(dry) {
   if (d.act !== "update") setStatus(p, d.states.get(p.number).state, d.states.get(p.number).text);
   if (d.act === "unhold") start(p.runs, "action_required");
   if (d.act === "rerun") start(p.runs, "cancelled");
+  // Its turn has just come and it already has the newest main, so no new run starts: if its phone test waits in the queue
+  // of the changes that don't have their turn (job "room" in phone-test.yml), it starts again with every machine it needs.
+  const slow = d.act === "wait" && !p.turn && p.runs.find((r) => r.name === "Phone test" && r.status !== "completed" && inQueue(jobsOf(r.id)));
+  if (slow) try {
+    api(`/actions/runs/${slow.id}/cancel`, "POST");
+    for (let i = 0; i < 24 && slow.status !== "completed"; i++) { await sleep(5); slow.status = api(`/actions/runs/${slow.id}`).status; }
+    api(`/actions/runs/${slow.id}/rerun`, "POST");
+    console.log(`  "Phone test" (run ${slow.id}) leaves the queue and starts again`);
+  } catch (e) { console.log(`::warning::could not take "Phone test" (run ${slow.id}) out of the queue: ${why(e)}`); }
   if (d.act !== "update") return;
 
   if (p.status?.state === "success") setStatus(p, "pending", d.states.get(p.number).text);   // green, but not on the newest main
