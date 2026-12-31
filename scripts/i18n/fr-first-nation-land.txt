@@ -2,3 +2,4 @@ First Nation land ||| Terres des Premières Nations
 Reserves, Metis settlements and settlement land: ask before you hunt ||| Réserves, établissements métis et terres visées par un règlement : demandez avant de chasser
 Reserve, Metis settlement or settlement land: ask first ||| Réserve, établissement métis ou terre visée par un règlement : demandez d'abord
 Hunting: First Nation land has its own switch in Layers and its own line in the Key, in the same purple as before. ||| Chasse : les terres des Premières Nations ont leur propre interrupteur dans Couches et leur propre ligne dans la Légende, du même violet qu'avant.
+Conservation group's preserve: ask first ||| Réserve d'un organisme de conservation : demandez d'abord

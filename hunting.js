@@ -941,7 +941,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     zones: () => [`<li class="wide">${sw(C.zone, "line")}Hunting zone edge (MU, WMU, zone, GHA...)</li>`],
     leh: () => [`<li>${sw(C.leh, "dash")}Limited entry zone</li>`],
     rules: () => [`<li>${sw(C.no, "hatch")}No hunting</li>`, `<li>${sw(C.vary, "soft")}Park: rules vary</li>`, `<li>${sw(C.open, "edge")}Hunting often allowed in season (ZEC: register)</li>`,
-      `<li>${sw(C.town, "soft")}Town: no shooting</li>`, `<li>${sw(C.closure, "dot")}Vehicle closure</li>`],
+      `<li>${sw(C.town, "soft")}Town: no shooting</li>`, `<li>${sw(C.closure, "dot")}Vehicle closure</li>`,
+      `<li class="wide">${sw(C.reserve, "edge")}Conservation group's preserve: ask first</li>`],   // a land trust's preserve is drawn in the same violet, and is no First Nation's land
     fn: () => [`<li class="wide">${sw(C.reserve, "edge")}Reserve, Metis settlement or settlement land: ask first</li>`],
     land: () => [`<li>${sw(C.open)}Crown land: public</li>`, `<li>${sw(C.private)}Private land: ask</li>`, `<li>${sw(GRAZE_COLOR)}Grazing lease: ask</li>`, `<li class="wide">${sw(C.green, "dash")}Alberta Green Area: public forest</li>`,
       `<li class="wide hn-tip">BC: private parcels shaded, land with no titled parcel is Crown land (ParcelMap BC). Newfoundland: granted land shaded. Manitoba: provincial forests only. PEI and the territories: not mapped.</li>`],
@@ -2576,7 +2577,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       key: () => { const t = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);
         return mode === "slope" ? { t: t("Slope angle"), c: SLOPES.map((q) => q[2]), l: SLOPES.map((q) => t(q[1])) } : { t: t("Slope direction"), c: ASPECT_COLORS, l: DIRS }; } };
   }
-  let gl3 = null, proto3 = false, fillsSet = false, labelsSet = false, spot3 = null, glass3 = "";
+  let gl3 = null, proto3 = false, fillsSet = false, fillFor = "", labelsSet = false, spot3 = null, glass3 = "";
   let applyWait = false;
   function sync3d() {
     nativeSend();
@@ -2614,12 +2615,12 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       raster("hn-slope", want("slope"), { type: "raster", tiles: ["tfhunt://slope/{z}/{x}/{y}"], tileSize: 256, minzoom: 8, maxzoom: 14 }, 1);
       raster("hn-aspect", want("aspect"), { type: "raster", tiles: ["tfhunt://aspect/{z}/{x}/{y}"], tileSize: 256, minzoom: 8, maxzoom: 14 }, 1);
       // Rules areas as fills (their outlines come over with the other lines).
-      const fillsKey = `${pvVer}.${!!areas}.${want("rules")}.${want("fn")}`;
-      if ((want("rules") || want("fn")) && A().length && fillsSet !== fillsKey) {
-        fillsSet = fillsKey;
-        const feats = A().filter((a) => AREA_KINDS[a.k] && !AREA_KINDS[a.k].line && fillOn(a, want)).map((a) => {
+      // (built once for each set of data: f marks First Nation land, and the two switches only change the layer's filter)
+      if ((want("rules") || want("fn")) && A().length && fillsSet !== `${pvVer}.${!!areas}`) {
+        fillsSet = `${pvVer}.${!!areas}`;
+        const feats = A().filter((a) => AREA_KINDS[a.k] && !AREA_KINDS[a.k].line).map((a) => {
           const k = AREA_KINDS[a.k];
-          return { type: "Feature", properties: { c: k.color, o: Math.min(0.35, fillOp(a.k, k) * 2.5), h: hatched(k) },   // fills stronger over the photos than over the 2D map
+          return { type: "Feature", properties: { c: k.color, o: Math.min(0.35, fillOp(a.k, k) * 2.5), h: hatched(k), f: FN_KINDS.has(a.k) },   // fills stronger over the photos than over the 2D map
             geometry: { type: "Polygon", coordinates: a.g.map((r) => { const out = []; for (let i = 0; i < r.length; i += 2) out.push([r[i + 1], r[i]]); return out; }) } };
         });
         if (gl.getSource("hn-fill")) gl.getSource("hn-fill").setData({ type: "FeatureCollection", features: feats });
@@ -2631,6 +2632,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         }
       }
       vis("hn-fill", want("rules") || want("fn")); vis("hn-hatch", want("rules"));
+      const fillWho = `${want("rules")}.${want("fn")}`;
+      if (gl.getLayer("hn-fill") && fillFor !== fillWho) { fillFor = fillWho; gl.setFilter("hn-fill", want("rules") && want("fn") ? ["!", ["get", "h"]] : ["all", ["!", ["get", "h"]], want("fn") ? ["get", "f"] : ["!", ["get", "f"]]]); }
       // Zone labels.
       if (want("zones") && Z().length && labelsSet !== `${pvVer}.${!!zones}`) {
         labelsSet = `${pvVer}.${!!zones}`;
@@ -2688,7 +2691,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   // This file loads the first time Hunting is picked (winter.js), often after the 3D map was built: take that one too.
   const on3d = (e) => {
     gl3 = e.detail;
-    fillsSet = labelsSet = false;
+    fillsSet = labelsSet = false; fillFor = "";
     // "tf:map3d" also comes again for the same 3D map when it's back after a pause (map3d.js afterRestore): one tap handler.
     if (gl3.tfHuntTap) { sync3d(); return; }
     gl3.tfHuntTap = true;

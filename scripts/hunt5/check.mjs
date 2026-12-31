@@ -145,6 +145,7 @@ export async function hunt5Check(h) {
           if (!row.on || !/^First Nation land/.test(row.label)) throw new Error(`the First Nation land switch reads "${row.label}", ${row.on ? "on" : "off"} from the start`);
           const key = await page.evaluate(() => { const b = document.querySelector(".hn-mapkey .hn-keybtn"), box = document.querySelector(".hn-mapkey .hn-keybox"); if (b && box && box.hidden) b.click(); const t = box ? box.innerText.replace(/\s+/g, " ") : ""; if (b && box && !box.hidden) b.click(); return t; });
           if (!/First Nation land Reserve, Metis settlement or settlement land: ask first/.test(key)) throw new Error(`the Key has no line for First Nation land ("${key.slice(0, 120)}")`);
+          if (!/Conservation group's preserve: ask first/.test(key)) throw new Error("the Key has no line for the violet preserves of conservation groups, which stay with Parks, towns and closures");
           if (/Reserve: ask first/.test(key)) throw new Error("the Key still lists reserves under Parks, towns and closures too");
           await flip("rules");
           if (!(await violet())) throw new Error("with Parks, towns and closures off, First Nation land left the map too");
