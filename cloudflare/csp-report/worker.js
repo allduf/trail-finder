@@ -27,12 +27,14 @@ function cleanUrl(u) {
 // One cleaned record from a report body, holding only what helps spot a problem, nothing about the person.
 function clean(r) {
   if (!r || typeof r !== "object") return null;
+  // Read both the legacy report-uri names (hyphenated) and the Reporting API names (camelCase), so reports sent
+  // either way carry their directive and we never silently drop a report-to / reports+json body.
   return {
-    d: r["effective-directive"] || r["violated-directive"] || "",
-    blocked: cleanUrl(r["blocked-uri"] || ""),
-    page: cleanUrl(r["document-uri"] || ""),
-    from: cleanUrl(r["source-file"] || ""),
-    line: typeof r["line-number"] === "number" ? r["line-number"] : undefined,
+    d: r["effective-directive"] || r.effectiveDirective || r["violated-directive"] || r.violatedDirective || "",
+    blocked: cleanUrl(r["blocked-uri"] || r.blockedURL || ""),
+    page: cleanUrl(r["document-uri"] || r.documentURL || ""),
+    from: cleanUrl(r["source-file"] || r.sourceFile || ""),
+    line: typeof r["line-number"] === "number" ? r["line-number"] : (typeof r.lineNumber === "number" ? r.lineNumber : undefined),
     disp: r.disposition || "report",
   };
 }
@@ -44,7 +46,13 @@ export default {
     const len = Number(request.headers.get("content-length") || "0");
     if (len > MAX_BODY) return new Response("", { status: 204, headers: cors() });
     let data;
-    try { data = await request.json(); } catch { return new Response("", { status: 204, headers: cors() }); }
+    try {
+      // Cap by the real bytes read, not only the Content-Length header (a chunked POST sends none), since this
+      // endpoint is public and unauthenticated.
+      const text = await request.text();
+      if (text.length > MAX_BODY) return new Response("", { status: 204, headers: cors() });
+      data = JSON.parse(text);
+    } catch { return new Response("", { status: 204, headers: cors() }); }
 
     const out = [];
     if (data && data["csp-report"]) out.push(clean(data["csp-report"]));          // application/csp-report

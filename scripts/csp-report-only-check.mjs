@@ -14,8 +14,10 @@ export function cspReportOnlyProblems() {
   const line = headers.split("\n").find((l) => /content-security-policy-report-only\s*:/i.test(l));
   if (!line) return ["csp-report-only-check: _headers has no Content-Security-Policy-Report-Only line"];
   const pol = line.replace(/^[^:]*:/, "").trim();
-  const need = ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "script-src", "connect-src 'self'", "report-uri " + WORKER_URL];
+  const need = ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "connect-src 'self'", "report-uri " + WORKER_URL];
   for (const n of need) if (!pol.includes(n)) problems.push(`csp-report-only-check: the rule is missing "${n}"`);
+  // A real script-src backstop, not just script-src-attr/-elem: match the directive at a boundary.
+  if (!/(^|;)\s*script-src\s/.test(pol)) problems.push("csp-report-only-check: the rule has no script-src backstop");
   // It must stay report-only: never let the enforced header gain a blocking script-src (that is a separate, later change).
   const enforced = headers.split("\n").find((l) => /^\s*content-security-policy\s*:/i.test(l)) || "";
   if (/(^|;|\s)script-src\s/i.test(enforced))
