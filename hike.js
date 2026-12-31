@@ -581,7 +581,11 @@ out center tags qt;`;
     }
     hikes = next; loose = lo;
     draw(); renderList();
-    if (!tInfo) setTimeout(() => { if (isHike()) Promise.resolve(loadTInfo()).then((j) => { tInfo = j; officialAll(); }); }, 1200);
+    // Also while the facts are still on their way for a card opened first: those hikes were built without them, and
+    // nothing graded them once the facts came (the card then had the manager's box but the map's own grade, 2026-12-30).
+    // One wait at a time, however often the hikes are built meanwhile: the grading then runs once.
+    if ((!tInfo || tInfo.then) && !tInfoWait) { tInfoWait = true; setTimeout(() => { if (!isHike()) { tInfoWait = false; return; }
+      Promise.resolve(loadTInfo()).then((j) => { tInfo = j; officialAll(); }).catch(() => {}).then(() => { tInfoWait = false; }); }, 1200); }
     if (cur && hikes.has(cur.id)) { cur = hikes.get(cur.id); select(cur.id, true); }
     if (wantOpen && hikes.has(wantOpen)) { const id = wantOpen; wantOpen = null; openHike(id); }
   }
@@ -598,7 +602,7 @@ out center tags qt;`;
     if (best) { h.g = best[3]; h.gFrom = { by: guide.src[best[4]] || best[4], url: best[5] || "" }; }
   }
   // Trail facts by hand (data/trail-info.json), loaded once: for grades here and for the hike card.
-  let tInfo = null;
+  let tInfo = null, tInfoWait = false;
   const loadTInfo = () => (tInfo = tInfo || (window.tfFrDesc || ((n, p) => p))("trail-info-hikes", fetch("data/trail-info.json?v=__V__").then((r) => r.json())).catch(() => { tInfo = null; return null; }));
   const fold = (x) => String(x || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   // The park's or resort's own grade wins over the map's (alex 2026-12-01, call A of the Hiking review: Garibaldi Lake
@@ -640,7 +644,7 @@ out center tags qt;`;
   const hid = (h) => h.bike && !shown.has("bikes");
   function officialAll() {
     let any = false;
-    for (const h of hikes.values()) { const g = h.g, b = h.bike; officialGrade(h); bikeOf(h); if (h.bike !== b) any = true; if (h.g !== g) { any = true; const pl = lines.get(h.id); if (pl) pl.setStyle(styleOf(h, cur && cur.id === h.id, !!cur && cur.id !== h.id)); } }
+    for (const h of hikes.values()) { const g = h.g, b = h.bike, w = h.gFrom && h.gFrom.word; officialGrade(h); bikeOf(h); if (h.bike !== b || (h.gFrom && h.gFrom.word) !== w) any = true; if (h.g !== g) { any = true; const pl = lines.get(h.id); if (pl) pl.setStyle(styleOf(h, cur && cur.id === h.id, !!cur && cur.id !== h.id)); } }
     if (any) { draw(); renderList(); if (cur) renderHike(); }
   }
   getJ("data/hike-grades.json?v=__V__").then((d) => {
@@ -1828,14 +1832,19 @@ out center tags qt;`;
     else if (ht) {
       // A one-way hike (or the main trail of one with branches) also gets there and back: most hikers walk back the same
       // way (Hiking review 2026-12-01, upgrade 2). Same rule: 4 km/h plus 1 h for every 500 m up.
-      const km = ht.main || h.km, time = ht.up != null ? km / 4 + ht.up / 500 : null, back = time != null && sh !== "loop" ? (2 * km) / 4 + (ht.up + (ht.down || 0)) / 500 : null;
+      // The main trail's own length is said only when it really differs from the length at the top of the card, and
+      // then as a part of it (Wedgemount Lake Trail gave 5.6 km at the top and "5.5 km" along the main trail, alex's
+      // recording 2026-12-30).
+      const mainNote = ht.main && h.km - ht.main >= Math.max(0.3, 0.05 * h.km) && fmtKm(ht.main) !== fmtKm(h.km) ? `<p class="hk-note">${fmtKm(ht.main)} of it is the main trail, from the start to the far end; the rest is side branches.</p>` : "";
+      // Without that note the card keeps to the one length at its top: the time, there and back and the profile use it.
+      const km = mainNote ? ht.main : h.km, time = ht.up != null ? km / 4 + ht.up / 500 : null, back = time != null && sh !== "loop" ? (2 * km) / 4 + (ht.up + (ht.down || 0)) / 500 : null;
       // The climb itself is in the facts row at the top of the card ("up 920 m"), once: this line had it again (alex
       // 2026-12-12: never the same information twice on one screen; Fable bug hunt 2026-12-25). It keeps where the climb
       // is counted from.
       // There and back's own climb is said only when it differs from the climb in the facts row: a one-way hike with no
       // way down repeated it ("up 920 m" at the top, "up 920 m in all" here; seen live on Garibaldi Lake, 2026-12-25).
       heightHtml = `<p>${svg(IC.peak, 14)} From <b>${fmtM(ht.lo)}</b> to <b>${fmtM(ht.hi)}</b>${ht.up != null && (sh === "line" || ht.main) ? ` <span class="hk-note">(${sh === "line" ? "climb counted from the low end" : "climb counted from the start"})</span>` : ""}</p>
-        ${ht.main ? `<p class="hk-note">Along the main trail, ${fmtKm(ht.main)} from the start to the far end; side branches not counted.</p>` : ""}
+        ${mainNote}
         ${time != null ? `<p><b>About ${fmtH(time)}</b> ${sh === "loop" ? "for the loop" : "one way"} <span class="hk-note">(4 km/h plus 1 h for every 500 m up; add breaks)</span></p>` : `<p class="hk-note">Several branches: pick your way on the map for a time.</p>`}
         ${back != null ? `<p><b>About ${fmtH(back)}</b> there and back <span class="hk-note">(${fmtKm(2 * km)}${fmtM(ht.up + (ht.down || 0)) === fmtM(ht.up) ? "" : `, up ${fmtM(ht.up + (ht.down || 0))} in all`})</span></p>` : ""}
         ${ht.prof && ht.prof.length > 3 ? profileSvg(ht.prof, km) : ""}`;
@@ -1879,12 +1888,27 @@ out center tags qt;`;
     const st = startPlace(h, start0), start = st ? st.ll : start0;
     const along = alongHike(h);
     const web = siteUrl(first("website"));
+    // The manager's facts box (data/trail-info.json). Its grade and length are said once on the card (alex's recording
+    // 2026-12-30, Wedgemount Lake Trail: "Grade from the trail's manager: Difficult" with BC Parks' link, then a box
+    // headed "Difficult · 6 km" with the same link, whose text gave the 6 km again): when the box is the entry the
+    // hike's grade came from, the box alone names the grade and its source, and its heading leaves out a length that
+    // its own text already gives. An entry for another trail the hike shares ways with says which trail it is about.
+    const box = operatorFacts(h)[0] || null;
+    const boxOwn = !!box && box.n.some((n) => fold(n) === fold(h.name));
+    const boxHasGrade = !!(boxOwn && box.level && h.gFrom && h.gFrom.own && h.gFrom.word === box.level && h.gFrom.by === (box.src.name || ""));
+    const boxKm = box && box.km && !new RegExp(`(^|[^\\d.,])${String(box.km).replace(/[\\^$*+?()[\]{}|]/g, "\\$&").replace(/[.]/g, "[.,]")}([.,]0)?\\s*km`).test(box.text || "") ? `${box.km} km` : "";
+    const boxBits = box ? [box.level, boxKm].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(" · ") : "";
+    const boxHead = !box ? "" : !boxBits ? "About this trail"
+      : boxOwn ? `<span>${box.level && boxKm ? "From the trail's manager:" : box.level ? "Grade from the trail's manager:" : "Length from the trail's manager:"}</span> ${boxBits}`
+      : `<span>${esc(box.n[0])}</span> · ${boxBits}`;
+    const gradeBit = `${boxHasGrade ? "" : h.gFrom && h.gFrom.own ? `<span>Grade from the trail's manager:</span> "${esc(h.gFrom.word)}" · ${h.gFrom.url ? `<a href="${esc(h.gFrom.url)}" target="_blank" rel="noopener">${esc(h.gFrom.by)}</a>` : esc(h.gFrom.by)}` : esc(g.sub)}${h.gFrom && h.gFrom.own ? "" : h.gFrom ? ` · <span>Grade for the whole hike from</span> ${h.gFrom.url ? `<a href="${esc(h.gFrom.url)}" target="_blank" rel="noopener">${esc(h.gFrom.by)}</a>` : esc(h.gFrom.by)}` : h.g ? " (the hardest part)" : ""}`;
+    const gradeNote = [gradeBit, surf ? esc(surf) : "", tags.some((t) => /^(bad|horrible|no)$/.test(t.trail_visibility || "")) ? "path hard to see in places" : ""].filter(Boolean).join(" · ");
     el.innerHTML = `<header>${svg(IC.boot)}<h3>${esc(h.name)}</h3><button type="button" class="hk-x" data-save="${esc(h.id)}" aria-label="${isSaved ? "Remove from Saved" : "Save this hike"}" title="${isSaved ? "Saved: tap to remove" : "Save this hike"}" style="${isSaved ? `color:#f59f00` : ""}">${svg(IC.star, 16)}</button>${closeX("hkHike")}</header>
       <div class="hk-row"><span class="hk-badge" style="--c:${g.c}">${esc(gLabel(g))}</span><span class="hk-fact">${fmtKm(h.km)}</span><span class="hk-fact">${esc(shapeWord)}</span>${ht && ht.up != null ? `<span class="hk-fact">up ${fmtM(ht.up)}</span>` : ""}${h.shared ? `<span class="hk-fact">Shared with bikes</span>` : ""}</div>${leadHtml}
-      <p class="hk-note">${h.gFrom && h.gFrom.own ? `<span>Grade from the trail's manager:</span> "${esc(h.gFrom.word)}" · ${h.gFrom.url ? `<a href="${esc(h.gFrom.url)}" target="_blank" rel="noopener">${esc(h.gFrom.by)}</a>` : esc(h.gFrom.by)}` : esc(g.sub)}${h.gFrom && h.gFrom.own ? "" : h.gFrom ? ` · <span>Grade for the whole hike from</span> ${h.gFrom.url ? `<a href="${esc(h.gFrom.url)}" target="_blank" rel="noopener">${esc(h.gFrom.by)}</a>` : esc(h.gFrom.by)}` : h.g ? " (the hardest part)" : ""}${surf ? ` · ${esc(surf)}` : ""}${tags.some((t) => /^(bad|horrible|no)$/.test(t.trail_visibility || "")) ? " · path hard to see in places" : ""}</p>
+      ${gradeNote ? `<p class="hk-note">${gradeNote}</p>` : ""}
       ${Array.isArray(h.photos) ? hikePhHtml(h.photos) : ""}
       ${first("description") ? `<p>${esc(String(first("description")).slice(0, 300))}</p>` : ""}
-      ${operatorFacts(h).slice(0, 1).map((e) => `<div class="hk-warn">${svg(IC.boot, 14)} <b>${esc([e.level, e.km && `${e.km} km`].filter(Boolean).join(" · ") || "About this trail")}</b><small>${esc(e.text)} <a href="${esc(e.src.url)}" target="_blank" rel="noopener">${esc(e.src.name)}</a></small></div>`).join("")}
+      ${box ? `<div class="hk-warn">${svg(IC.boot, 14)} <b>${boxHead}</b><small>${esc(box.text)} <a href="${esc(box.src.url)}" target="_blank" rel="noopener">${esc(box.src.name)}</a></small></div>` : ""}
       ${heightHtml}${topHtml}${avyHtml}
       ${st ? `<p>${svg(IC.pin, 14)} Start at <b>${esc(st.n || PLACES[st.k].label)}</b>${st.n ? ` <span class="hk-note">(${esc(PLACES[st.k].label.toLowerCase())})</span>` : ""}</p>` : ""}
       ${linkHtml(h, st, start0)}

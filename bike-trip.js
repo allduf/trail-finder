@@ -319,7 +319,7 @@ body.sport-alt #bkTripBtn { display: none; }
       const dd = w && w.daily;
       if (s && s.hourly && Lm) {
         const i = s.hourly.time.indexOf(`${date}T13:00`), key = Lm.cell(l.ll[0], l.ll[1]);
-        if (i >= 0) { row.lmi = Lm.at(s.hourly, i, key); const sn = Lm.snow(s.hourly, i, key, Math.min(s.hourly.time.length - 1, new Date().getHours())); if (Lm.isSnowy(sn)) row.snowCm = sn; if (Lm.frost) row.frost = Lm.frost(s.hourly, i); }
+        if (i >= 0) { row.lmi = Lm.at(s.hourly, i, key); const sn = Lm.snow(s.hourly, i, key, Math.min(s.hourly.time.length - 1, new Date().getHours()), s.elevation); if (Lm.isSnowy(sn)) row.snowCm = sn; if (Lm.frost) row.frost = Lm.frost(s.hourly, i); }
       }
       if (!dd) return row;
       if (!end || dd.time.at(-1) < end) end = dd.time.at(-1);

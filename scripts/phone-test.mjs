@@ -135,10 +135,19 @@ async function phone(opts = PHONE) {
       return `${e.name}: ${e.message}` + (at ? ` @@${at[1]}:${at[2]}` : "");
     }));
   });
+  // Who loads the page again: "Fishing 3D map: Alice Lake" lost its page in the middle of the step on three pull requests
+  // (2026-12-31), and the message didn't say how. 14 runs of it with this on left the page once each: the test's own opening.
+  await ctx.addInitScript(() => {
+    if (window !== top) return;
+    addEventListener("pagehide", () => console.log(`[left] after ${Math.round(performance.now())} ms, ${window.tfReloading ? "the app's own reload" : "not by tfReload"}, ${history.length} in the history`));
+  });
   const page = await ctx.newPage();
-  const errors = [];
+  const errors = [], moves = [], t0 = Date.now(), moved = (t) => moves.push(`${((Date.now() - t0) / 1000).toFixed(1)} s: ${t}`);
+  page.on("request", (q) => { try { if (q.isNavigationRequest() && q.frame() === page.mainFrame()) moved("asked for " + q.url().replace(SITE, "/")); } catch {} });   // frame() throws for a window just opened
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) moved("now at " + f.url().replace(SITE, "/")); });
   page.on("pageerror", (e) => { const m = String(e.message || e); if (!NETWORK.test(m)) errors.push(m.split("\n")[0].slice(0, 200) + where(e)); });
   page.on("console", (m) => {
+    if (m.text().startsWith("[left]")) moved(m.text());
     if (m.type() !== "error") return;
     const [t, at] = m.text().split(" @@");   // the place is only said, never read by the rules below
     // Uncaught errors also show here in some browsers; downloads that were cut off and the map library's tile errors don't count.
@@ -149,7 +158,7 @@ async function phone(opts = PHONE) {
     errors.push("console: " + t.split("\n")[0].slice(0, 200) + (at ? ` @${at.split("\n")[0]}` : ""));
   });
   page.on("crash", () => errors.push("the page crashed (out of memory?)"));
-  return { ctx, page, errors, blocked, desk };
+  return { ctx, page, errors, blocked, desk, moves };
 }
 function where(e) {
   const m = String(e.stack || "").match(/([\w.-]+\.(?:js|html))(?:\?[^:]*)?:(\d+)/);
@@ -164,6 +173,7 @@ async function step(p, sport, name, fn, settle = 1500) {
   let note = "";
   try { await fn(); } catch (e) { note = String(e.message || e).split("\n")[0].replace(/\s+/g, " ").slice(0, 160); }
   await wait(settle);
+  if (/context was destroyed/.test(note) && p.moves) note += ` The page's moves: ${p.moves.slice(-6).join("; ") || "none"}`;
   // The layout is read at rest: buttons that are still sliding (the sheet, the 3D buttons and My location each move for
   // .28 s, and My location moves once more after the 3D buttons stop) can cross for a moment on the way. Waits for no
   // moving element twice in a row, at most 2 s (PR 1299: "Go asks where you start" read My location over the Winter
@@ -4390,6 +4400,8 @@ async function sportRun(sport, dev) {
     // C12: the webcam pins had no line in the map key, and a still picture said nothing about its age.
     const camPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
     await page.route(/sunpeaksresort\.com\/.*\.jpg/, (r) => r.fulfill({ contentType: "image/png", body: camPng }));
+    let agesOld = {};
+    await page.route(/\/data\/webcam-ages\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ t: new Date(Date.now() - 36e5).toISOString(), old: agesOld }) }));
     // The card closed before the next step opens its own: on a busy runner the Escape came in late and closed that one.
     const camGone = async () => { await page.keyboard.press("Escape").catch(() => {}); await page.waitForFunction(() => !document.querySelector("dialog.wc-dlg[open]"), null, { timeout: 5000 }).catch(() => {}); };
     await step(p, sport, "Webcams: a key line and the picture's load time", async () => {
@@ -4399,6 +4411,15 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => /Picture loaded from sunpeaksresort\.com at .+; the camera doesn't give the picture's own time\./.test((document.querySelector("dialog[open] .wc-at") || {}).textContent || ""), null, { timeout: 10000 });
     }, 500);
     await camGone();
+    // 2026-12-30: five Sun Peaks cameras had shown the same picture for a week and their cards said only when it loaded.
+    agesOld = { "sunpeaks-top-of-the-world": new Date(Date.now() - 400 * 864e5).toISOString() };   // over a year: the line must give the year
+    await step(p, sport, "Webcams: a picture stuck for days says so", async () => {
+      await page.evaluate(() => { const real = window.__now = Date.now; Date.now = () => real.call(Date) + 61 * 60000; window.tfWebcams.open("sunpeaks-top-of-the-world"); });   // past the hour the list is kept
+      try { await page.waitForFunction(() => /This picture hadn't changed since .+ 20\d\d.+ when checked .+\./.test((document.querySelector("dialog.wc-dlg[open] .wc-at") || {}).textContent || ""), null, { timeout: 10000 }); }
+      finally { await page.evaluate(() => { Date.now = window.__now; delete window.__now; }); }
+    }, 500);
+    await camGone();
+    await page.unroute(/\/data\/webcam-ages\.json/);
     await page.unroute(/sunpeaksresort\.com\/.*\.jpg/);
     // alex 2026-12-13: the Brandywine webcams said "hasn't sent a new picture" while the club's site showed one (their
     // camera now names pictures by its own clock, BB1_20261213110544.jpg, so guessing the name found nothing), and
@@ -4446,8 +4467,111 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d && d.querySelector("h2").textContent === "Metal Dome" && /MD1_20261230163001\.jpg/.test((d.querySelector(".wc-feed img") || {}).src || "") && /^Picture from /.test(d.querySelector(".wc-at").textContent); }, null, { timeout: 2000 });
       if (Date.now() - t0 > 2000) throw new Error("Metal Dome took over 2 s to open");
     }, 500);
+    // The first Brandywine camera took about 4 s to open after a quiet spell (measured 2026-12-30: the function that reads
+    // the club's page was asleep), over alex's 2 seconds. It is asked once the map shows one of these cameras, and a slow
+    // answer leaves the last picture this phone knows, with its own time, until the newest comes.
+    await camGone();
+    await page.unroute(/\/functions\/v1\/super-service\?cams=pmsc/);
+    let asked = 0, bb1 = { BB1: { src: "https://pmsccams.com/Images/BB1/BB1_20261230165001.jpg", at: new Date().toISOString() } };
+    await page.route(/\/functions\/v1\/super-service\?cams=pmsc/, async (r) => { asked++; await wait(4000); await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ cams: { pmsc: { ...bb1, MD1: { src: "https://pmsccams.com/Images/MD1/MD1_20261230170001.jpg", at: new Date().toISOString() } } } }) }).catch(() => {}); });
+    await step(p, sport, "Webcams: a slow answer still shows a picture in 2 seconds, and is asked for before the tap", async () => {
+      const later = () => page.evaluate(() => { const real = window.__now || Date.now, t = Date.now() + 5 * 60000 - real.call(Date); window.__now = real; Date.now = () => real.call(Date) + t; });
+      const src = (re, ms) => page.waitForFunction((x) => new RegExp(x).test((document.querySelector("dialog.wc-dlg[open] .wc-feed img") || {}).src || ""), re, { timeout: ms });
+      await later();
+      const t0 = Date.now();
+      await page.evaluate(() => window.tfWebcams.open("pmsc-metal-dome"));
+      await src("MD1_20261230163001", 2000).catch(() => { throw new Error("no picture 2 s after the tap while the club's page is slow"); });
+      if (!(await page.evaluate(() => /^Picture from /.test(document.querySelector("dialog.wc-dlg[open] .wc-at").textContent)))) throw new Error("the kept picture has no time");
+      console.log(`    Metal Dome with a 4 s answer: a picture after ${Date.now() - t0} ms`);
+      await page.route(/MD1_20261230170001\.jpg/, async (r) => { await wait(1500); await r.fulfill({ contentType: "image/png", body: camPng }).catch(() => {}); });
+      await page.evaluate(() => { window.__gap = 0; window.__gapT = setInterval(() => { const im = document.querySelector("dialog.wc-dlg[open] .wc-feed img"); if (!im || !im.naturalWidth) window.__gap++; }, 50); });
+      await src("MD1_20261230170001", 8000).catch(() => { throw new Error("the newest picture never replaced the kept one"); });
+      await wait(2000);   // (the old way, the new address came first and its picture 1.5 s later: black in between)
+      if (await page.evaluate(() => { clearInterval(window.__gapT); return window.__gap; })) throw new Error("the card goes black between the kept picture and the newest one");
+      // An answer without Brandywine Bowl (its page was slow) must not turn a recent picture into "hasn't sent a new picture".
+      await camGone();
+      await later();
+      bb1 = {};
+      const n0 = asked;
+      await page.evaluate(() => window.tfWebcams.open("pmsc-brandywine-bowl"));
+      await src("BB1_20261230165001", 2000).catch(() => { throw new Error("no kept Brandywine Bowl picture in 2 s"); });
+      await wait(4500);
+      if (asked === n0) throw new Error("the newest picture isn't asked for");
+      await src("BB1_20261230165001", 500).catch(() => { throw new Error("a recent picture was replaced by a note when one answer missed the camera"); });
+      // Big White gives no picture time: the kept one says it may be older, then the newest takes its place.
+      await camGone();
+      let bw = 1;
+      await page.route(/bigwhite\.com\/sites\/default\/files\/.*\.jpg/, (r) => r.fulfill({ contentType: "image/png", body: camPng }));
+      await page.route(/\/functions\/v1\/super-service\?cams=bigwhite/, async (r) => { const n = bw++; if (n > 1) await wait(3000); await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({ cams: { bigwhite: { gemlake: `https://www.bigwhite.com/sites/default/files/gemlake_${n}.jpg` } } }) }).catch(() => {}); });
+      const gem = JSON.parse(await readFile("data/webcams.json", "utf8")).cams.find((c) => c.feed === "bigwhite:gemlake").id;
+      await page.evaluate((id) => window.tfWebcams.open(id), gem);
+      await src("gemlake_1\\.jpg", 5000);
+      await camGone();
+      await later();
+      await page.evaluate((id) => window.tfWebcams.open(id), gem);
+      await src("gemlake_1\\.jpg", 2000).catch(() => { throw new Error("no Big White picture 2 s after the tap while the answer is slow"); });
+      if (!(await page.evaluate(() => /^This may be an older picture/.test(document.querySelector("dialog.wc-dlg[open] .wc-at").textContent)))) throw new Error("the kept Big White picture doesn't say it may be older");
+      await src("gemlake_2\\.jpg", 5000).catch(() => { throw new Error("the newest Big White picture never came"); });
+      await camGone();
+      await later();
+      const n = asked, v = await page.evaluate(() => { const m = window.tfLeaflet, c = m.getCenter(); m.setView([50.09, -123.18], 12, { animate: false }); return [c.lat, c.lng, m.getZoom()]; });
+      for (let i = 0; i < 40 && asked === n; i++) await wait(200);
+      await page.evaluate((x) => { window.tfLeaflet.setView([x[0], x[1]], x[2], { animate: false }); }, v);
+      if (asked === n) throw new Error("the cameras' pictures aren't asked for while the map shows Brandywine");
+    }, 500);
     await page.evaluate(() => { if (window.__now) { Date.now = window.__now; delete window.__now; } });
     await camGone();
+    // alex 2026-12-30 "all the camera ar really slow" (LTE): the owners' players took 1 to 15 s to show anything, and
+    // Roundhouse Lodge stayed a black player for 10 s. One camera of each kind here, its player answering only after 8 s:
+    // the camera's latest picture must be up well under 2 s, saying where it comes from and that the live one is starting.
+    const slowHosts = /skaping\.com|youtube\.com|ipcamlive\.com\/player\/player\.php|cmd=embed|roundshot\.com\/ptarmigan|CameraPlayer\.aspx|video\.nest\.com|brownrice\.com\/embed|\.m3u8/;
+    const stillHosts = /skaping\.s3\.|i\.ytimg\.com|snapshot\.php|cmd=poster|backend\.roundshot\.com|GetCameraThumbnail|dropcam\.com|brownrice\.com\/snapshot/;
+    const camSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#7a96b8"/></svg>`;
+    await page.route(slowHosts, async (r) => { await wait(8000); await r.fulfill({ contentType: "text/html", body: "<p>player</p>" }).catch(() => {}); });
+    await page.route(stillHosts, async (r) => { await wait(300); await r.fulfill({ contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" }, body: camSvg }).catch(() => {}); });
+    await page.route(/getcamerastreamstate\.php/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"details":{"streamavailable":"1"}}' }));
+    await page.route(/player\.brownrice\.com\/\?sn=/, (r) => r.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: 'camera_a["playlistUrl"] = "https://live9.brownrice.com:444/a/main_playlist.m3u8"; camera_a["offline"] = "";' }));
+    await step(p, sport, "Webcams: every kind of player shows the camera's picture first while it starts", async () => {
+      const times = [], bad = [];
+      const open = async (id, note) => {
+        const t0 = Date.now();
+        await page.evaluate((i) => window.tfWebcams.open(i), id);
+        const up = await page.waitForSelector("dialog.wc-dlg[open] .wc-cover img", { timeout: 2000 }).then(() => true, () => false), ms = Date.now() - t0;
+        times.push(`${id} ${ms}`);
+        const t = await page.evaluate(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return { at: d.querySelector(".wc-at").textContent, say: d.querySelector(".wc-feed").innerText.trim() }; });
+        if (!up) bad.push(`${id}: no picture 2 s after the tap while its player is slow`);
+        else if (!/^Picture (from|loaded from) /.test(t.at)) bad.push(`${id}: its picture doesn't say where or when it is from ("${t.at}")`);
+        else if (!note.test(t.say)) bad.push(`${id}: nothing says the live one is starting ("${t.say}")`);
+      };
+      for (const id of ["grouse-peak-cam", "khmr-eagle-s-eye", "manning-alpine-bear-chair", "grouse-chalet-cam", "louise-360-super-cam", "mtwash-eagle-cam", "apex-easy-rider"]) { await open(id, /^Starting the live picture…$/); await camGone(); }
+      // The player isn't held back by the picture, and is not hidden for ever.
+      await open("grouse-peak-cam", /^Starting the live picture…$/);
+      await page.waitForFunction(() => { const f = document.querySelector("dialog.wc-dlg[open] .wc-feed iframe"); return f && /skaping\.com/.test(f.src); }, null, { timeout: 2000 }).catch(() => bad.push("the live player never starts behind the picture"));
+      await page.click("dialog.wc-dlg[open] .wc-cover");
+      if (await page.locator("dialog.wc-dlg[open] .wc-cover").count()) bad.push("a tap on the picture doesn't show the live player");
+      await camGone();
+      // Whistler Blackcomb's cameras: the iPhone plays the stream itself.
+      await page.evaluate(() => { const v = HTMLMediaElement.prototype; window.__cpt = v.canPlayType; window.__play = v.play; v.canPlayType = () => "maybe"; v.play = () => new Promise(() => {}); });
+      try {
+        await open("wb-roundhouse", /^Starting the live video…$/);
+        await page.waitForFunction(() => /The live video hasn't started yet\. This is the camera's last picture\./.test(document.querySelector("dialog.wc-dlg[open] .wc-feed").innerText), null, { timeout: 7000 }).catch(() => bad.push("a video that doesn't start says nothing after 5 s"));
+        await page.evaluate(() => document.querySelector("dialog.wc-dlg[open] video").dispatchEvent(new Event("playing")));
+        const left = await page.evaluate(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d.querySelectorAll(".wc-cover").length + d.querySelector(".wc-at").textContent; });
+        if (left !== "0") bad.push(`the last picture stays over the playing video (${left})`);
+        await camGone();
+        // Low Power Mode refuses to start a video by itself: the player's own button is in reach, and a dead stream still says so.
+        await page.evaluate(() => { HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException("tap to play", "NotAllowedError")); });
+        await page.evaluate(() => window.tfWebcams.open("wb-peak"));
+        await page.waitForFunction(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d.querySelector("video") && !d.querySelector(".wc-cover"); }, null, { timeout: 4000 }).catch(() => bad.push("in Low Power Mode the picture covers the play button"));
+      } finally { await page.evaluate(() => { HTMLMediaElement.prototype.canPlayType = window.__cpt; HTMLMediaElement.prototype.play = window.__play; }); }
+      await camGone();
+      console.log(`    First picture, ms after the tap: ${times.join(", ")}`);
+      if (bad.length) throw new Error(bad.join(" · "));
+    }, 500);
+    await camGone();
+    for (const re of [slowHosts, stillHosts, /getcamerastreamstate\.php/, /player\.brownrice\.com\/\?sn=/]) await page.unroute(re);
     // 2026-12-15: Nova Scotia Webcams allows a link to the Ski Wentworth cameras, never their pictures ("Please do not
     // embed any images directly"). Its card must hold no picture, frame or video, and link to their page once.
     await step(p, sport, "Webcams: a link-only owner's card shows no picture, only their page", async () => {
@@ -11231,7 +11355,7 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     reset() { setTimeout(() => this.o.callback("stand-in-" + ++this.n), 50); } };` }));
   await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp|verify)/, (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
-    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email });
+    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email, code: b.token });
     if (!good && /verify/.test(r.request().url())) return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" }) });
     if (busy) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ code: 429, error_code: "over_email_send_rate_limit", msg: "For security purposes, you can only request this after 45 seconds." }) });
     if (good) return r.fulfill({ contentType: "application/json", body: JSON.stringify(/signup/.test(r.request().url()) ? { id: "0", aud: "authenticated", email: b.email, identities: [{ id: "0" }] } : {}) });
@@ -11347,6 +11471,41 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     if (r.top < 59) throw new Error(`the sign-in box starts at ${Math.round(r.top)} px, under the clock (59 px)`);
     if (r.bottom > r.keys + 1 || r.field > r.keys) throw new Error(`the box goes behind the keyboard: ${JSON.stringify(r)}`);
   }, 300);
+  // alex 2026-12-30: with the code pasted, "Sign in with the code" was behind the keyboard. The code box and its button
+  // stay above it together.
+  if (dev !== "desk" && file !== "usage.html") await step(p, "signin", `${file}: with the keyboard open, the code's button is in view`, async () => {
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--safe-top", "59px");
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => innerHeight - 336 });
+      document.activeElement.blur(); document.querySelector("dialog.acct").scrollTop = 0; document.getElementById("acctCode").focus();
+    });
+    await page.waitForFunction(() => document.documentElement.classList.contains("kb-up"), null, { timeout: 5000 });
+    await wait(700);
+    const r = await page.evaluate(() => { const at = (id) => document.getElementById(id).getBoundingClientRect(); return { code: at("acctCode").top, button: at("acctCodeGo").bottom, keys: visualViewport.height }; });
+    // On a short phone (about 300 px left above the keyboard): a code that is refused, or that couldn't be checked, says so
+    // in view, with the button. A tap just after keeps the reason.
+    const short = await page.evaluate(async () => {
+      const $ = (id) => document.getElementById(id), api = window.tfAccount, was = [api.load, api.client], out = {};
+      document.documentElement.style.setProperty("--safe-top", "20px");
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => 330 });
+      visualViewport.dispatchEvent(new Event("resize")); await new Promise((ok) => setTimeout(ok, 700));
+      api.load = async () => {};
+      for (const [name, message] of [["refused", "Token has expired or is invalid"], ["no signal", "Failed to fetch"]]) {
+        api.client = { auth: { verifyOtp: async ({ type }) => ({ error: { message: type === "email" ? message : "Token has expired or is invalid" } }) } };   // the signal back for the second try: still not "wrong code"
+        $("acctCode").value = "12345678"; $("acctCode").dispatchEvent(new Event("input"));
+        await new Promise((ok) => setTimeout(ok, 300));
+        if (name === "refused") $("acctCodeGo").click();
+        const m = $("acctCodeMsg"), r = m.getBoundingClientRect();
+        out[name] = { said: m.textContent, left: $("acctCode").value, top: Math.round(r.top), end: Math.round($("acctCodeGo").getBoundingClientRect().bottom) };
+      }
+      [api.load, api.client] = was; $("acctCode").value = $("acctCodeMsg").textContent = "";
+      return out;
+    });
+    await page.evaluate(() => { delete visualViewport.height; document.documentElement.style.removeProperty("--safe-top"); visualViewport.dispatchEvent(new Event("resize")); });
+    for (const [name, s] of Object.entries(short)) if (!/too old|Failed/.test(s.said) || s.top < 20 || s.end > 330) throw new Error(`on a short phone, a code that fails (${name}) doesn't say why in view: ${JSON.stringify(s)}`);
+    if (short.refused.left || !short["no signal"].left) throw new Error(`a refused code goes, one that couldn't be checked stays: ${JSON.stringify(short)}`);
+    if (r.button > r.keys || r.code < 59) throw new Error(`the code box and its button don't both fit above the keyboard: ${JSON.stringify(r)}`);
+  }, 300);
   // The email has no link to fall back on, so the code box must still be there after a reload or a closed box.
   await step(p, "signin", `${file}: the code box is still there after a reload`, async () => {
     await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -11364,13 +11523,18 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     // The code is checked with the address it was sent to, whatever the Email field says since.
     const n = sent.length;
     good = false;   // a refused code
-    await page.fill("#acctCode", "12345678");
-    await page.click("#acctCodeGo");
+    await page.fill("#acctCode", "12345678");   // all 8 numbers: checked by itself, no tap (alex 2026-12-30)
     for (let i = 0; i < 40 && sent.length === n; i++) await wait(250);
     if (!sent[n] || sent[n].what !== "verify" || sent[n].email !== "probe@example.com") throw new Error(`the code wasn't checked with the address it was sent to: ${JSON.stringify(sent[n] || null)}`);
     // Refused there, it is tried with the address in the field: a code asked for on another device.
     for (let i = 0; i < 40 && !sent.slice(n).some((s) => s.email === "other@example.com"); i++) await wait(250);
     if (!sent.slice(n).some((s) => s.what === "verify" && s.email === "other@example.com")) throw new Error("a code asked for on another device isn't tried with the address typed in the Email field");
+    // A refused code leaves an empty box for the next one; one corrected while the first is checked gets its turn.
+    await page.waitForFunction(() => document.getElementById("acctCode").value === "", null, { timeout: 10_000 }).catch(() => { throw new Error("a refused code stays in the box, in the way of the next one"); });
+    const m = sent.length;
+    await page.fill("#acctCode", "11112222"); await page.fill("#acctCode", "1111 3333");
+    for (let i = 0; i < 40 && !sent.slice(m).some((s) => s.code === "11113333"); i++) await wait(250);
+    if (!sent.slice(m).some((s) => s.code === "11113333")) throw new Error("a code corrected while the first one was being checked is never tried");
   }, 300);
   await p.ctx.close();
 }
@@ -12935,7 +13099,7 @@ for (const dev of DEVICES) {
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await pass4Check().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 4", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // MTB bug hunt pass 5 (2026-12-18): its steps live in scripts/mtb5/, one file per area.
-    for (const [file, fn] of [["closed", "pass5ClosedCheck"], ["card", "pass5CardCheck"], ["rides", "pass5RideCheck"], ["plan", "pass5PlanCheck"], ["threed", "pass5ThreeDCheck"], ["where", "rideWhereCheck"]]) {
+    for (const [file, fn] of [["closed", "pass5ClosedCheck"], ["card", "pass5CardCheck"], ["rides", "pass5RideCheck"], ["plan", "pass5PlanCheck"], ["threed", "pass5ThreeDCheck"], ["where", "rideWhereCheck"], ["measured", "measuredSnowCheck"]]) {
       await import(`./mtb5/${file}-check.mjs`).then((m) => m[fn]({ phone, step, SITE, FAKE_ACCOUNT, wait, SPORTS, results, appStandIn, iosKeys }))
         .catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 5: " + file, ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     }

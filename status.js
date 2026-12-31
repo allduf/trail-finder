@@ -255,10 +255,11 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const withEl = areas.filter((a) => a.el), snowed = withEl.flatMap((a) => a.trails.filter((t) => t.snow));
     // Whose snow depth it is and when it was read (rule 9): said once above the areas, not on every card (rule 3). With
     // both sources, an area read from the model says "(Open-Meteo)" and the line above explains it.
-    const ec = snowed.filter((t) => t.snowSrc === "ec"), om = snowed.filter((t) => t.snowSrc !== "ec"), both = ec.length > 0 && om.length > 0, by = $("tdSnowBy");
+    const ec = snowed.filter((t) => t.snowSrc === "ec"), st = snowed.filter((t) => t.snowSrc === "st"),   // st: measured by an Environment Canada station nearby
+      om = snowed.filter((t) => t.snowSrc !== "ec" && t.snowSrc !== "st"), both = om.length > 0 && om.length < snowed.length, by = $("tdSnowBy");
     const said = (name, ts) => { const at = Math.min(...ts.map((t) => t.snowAt || Infinity)); return `${name}, an estimate${at < Infinity ? `, read ${readAt(at)}` : ""}`; };   // each source its own (oldest) time
     by.hidden = !snowed.length;
-    by.textContent = snowed.length ? `Snow: ${[ec.length && said("Environment Canada snow analysis", ec), om.length && said(`Open-Meteo snow depth${both ? " where noted" : ""}`, om)].filter(Boolean).join(" · ")}` : "";
+    by.textContent = snowed.length ? `Snow: ${[ec.length && said("Environment Canada snow analysis", ec), st.length && said("Environment Canada snow station nearby", st), om.length && said(`Open-Meteo snow depth${both ? " where noted" : ""}`, om)].filter(Boolean).join(" · ")}` : "";
     withEl.forEach((a) => fillLoam(a, noneRead, both));
     return trails.some((t) => t.asOf);
     };
@@ -353,7 +354,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const frAt = fileAt(frozen), saidSnow = blocked === "Likely under snow", saidFrozen = blocked === "Ground likely frozen";
     if (snowed.length) {
       const deep = `p to about ${Math.max(...snowed.map((t) => t.snow))} cm`;
-      sn.innerHTML = `${window.tfLineName ? window.tfLineName("snow", 14) : ""} <span>${saidSnow ? (n === 1 ? `U${deep}` : `${who(snowed.length)}, u${deep}`) : `${who(snowed.length)} likely under snow, u${deep}`}${both && !snowed.every((t) => t.snowSrc === "ec") ? " (Open-Meteo)" : ""}</span>`;
+      sn.innerHTML = `${window.tfLineName ? window.tfLineName("snow", 14) : ""} <span>${saidSnow ? (n === 1 ? `U${deep}` : `${who(snowed.length)}, u${deep}`) : `${who(snowed.length)} likely under snow, u${deep}`}${both && snowed.some((t) => t.snowSrc !== "ec" && t.snowSrc !== "st") ? " (Open-Meteo)" : ""}</span>`;
     }
     // Froze overnight, above 0°C now: roots, rocks and wet spots may be icy (alex 2026-11-20, Whistler: "no snow on the
     // ground but it might be icy").
