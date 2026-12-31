@@ -303,8 +303,9 @@ async function main(dry) {
     api(`/statuses/${p.sha}`, "POST", { state, description, context: CONTEXT });
   };
   // One comment per reason, only for what the pull request's thread can't see elsewhere.
-  const say = (p, text) => {
-    const mark = `<!-- merge-line:${text} -->`;
+  // sha: once per commit. #1574 merged main in, was refused again two hours later, and its thread was not told (2026-12-31).
+  const say = (p, text, sha = "") => {
+    const mark = `<!-- merge-line:${text}${sha && ` ${sha}`} -->`;
     if (all(`/issues/${p.number}/comments`).some((c) => (c.body || "").includes(mark))) return;
     api(`/issues/${p.number}/comments`, "POST", { body: `${mark}\n**Not in the merge line yet.** ${text}.\n\nHow the line works: \`scripts/ci/merge-line.mjs\`.` });
   };
@@ -363,10 +364,11 @@ async function main(dry) {
   try { api(`/pulls/${p.number}/update-branch`, "PUT", { expected_head_sha: p.sha }); }
   catch (e) {
     console.log(`::warning::#${p.number}: main not taken in: ${why(e)}`);
+    // Refused for good when the pull request changes a file of .github/workflows: a workflow's own token may not (#1574, #1575).
     // a new push, a rate limit or a GitHub hiccup: the next run tries again
     if (/expected.head.sha|rate limit/i.test(why(e)) || !/HTTP 4(03|22)/.test(why(e))) return;
     const text = "By hand: merge main into this branch and push, GitHub refused the automatic update";
-    setStatus(p, "pending", text, true); say(p, text);
+    setStatus(p, "pending", text, true); say(p, text, p.sha);
     return;
   }
   // GitHub holds the checks of a commit made by a workflow until someone starts them (seen on #710, 2026-11-10).
