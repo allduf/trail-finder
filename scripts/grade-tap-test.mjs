@@ -10,7 +10,7 @@ export async function gradeTapProblems(page, root) {
     document.body.innerHTML = '<div id="riderGrade"></div>';
     const w = window.__g = { calls: [], had: null };
     const ask = (grade) => new Promise((ok) => w.calls.push({ grade, answer: (message) => { if (!message) w.had = grade; ok({ error: message ? { message } : null }); } }));
-    const del = { eq: () => del, in: () => ask(null) }, sel = { eq: () => sel, maybeSingle: async () => ({ data: w.had ? { grade: w.had } : null }) };
+    const del = { eq: () => del, in: () => ask(null) }, sel = { eq: () => sel, maybeSingle: async () => { const g = w.wait ? await w.wait : w.had; return { data: g ? { grade: g } : null }; } };
     const client = { from: () => ({ upsert: (rows) => ask(rows[0].grade), delete: () => del, select: () => sel }) };
     window.tfAccount = { enabled: true, user: { id: "me" }, client, load: async () => client, url: "", key: "" };
   });
@@ -37,10 +37,28 @@ export async function gradeTapProblems(page, root) {
     tap("blue"); is("taken back", "none", /^$/);
     await tick(); w.calls[2].answer(); await tick();
     is("taken back, in", "none", /taken back/);
+    // Another trail's card up meanwhile; back on the first one before the server answered.
+    const other = { id: 8, osmType: "way", tags: {} }, queue = () => JSON.parse(localStorage.getItem("tf:gradeQueue") || "{}");
     tap("green"); await tick();
-    window.tfGrades.show({ id: 8, osmType: "way", tags: {} }); await tick();
-    w.calls[3].answer("Failed to fetch"); await tick();
-    if (!(JSON.parse(localStorage.getItem("tf:gradeQueue") || "{}").w7 || {}).grade) bad.push("signal lost with another trail's card up: the grade is gone");
+    if ((queue().w7 || {}).grade !== "green") bad.push("a grade not in yet is only in memory: closing the app loses it");
+    window.tfGrades.show(other); await tick();
+    tap("pro"); await tick();
+    if (w.calls.length !== 5) bad.push("a grade waiting for its answer holds back the next trail's");
+    window.tfGrades.show(trail); is("back on a trail still waiting", "green", /^$/);
+    await tick(); w.calls[3].answer("Failed to fetch"); await tick();
+    is("signal lost", "green", /No signal: saved/);
+    if ((queue().w7 || {}).grade !== "green") bad.push("signal lost: the grade is gone");
+    // Refused with its card closed: said in the app's note.
+    window.tfToast = (m) => { w.toast = m; };
+    w.calls[4].answer("refused"); await tick();
+    if (!/Couldn't save/.test(w.toast || "")) bad.push("refused with its card closed: nothing said");
+    if (window.tfGrades.of(8)) bad.push("refused with its card closed: still counted");
+    // Tapped before the rider's grade from before has come: that late answer never takes the new one's place.
+    w.had = "blue"; let go; w.wait = new Promise((r) => { go = r; });
+    window.tfGrades.show({ id: 9, osmType: "way", tags: {} }); await tick();
+    tap("black"); await tick(); w.calls[5].answer(); await tick();
+    go("blue"); await tick();
+    is("the grade from before comes late", "black", /Your grade is in/);
     return bad;
   });
 }

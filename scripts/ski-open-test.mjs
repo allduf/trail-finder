@@ -160,9 +160,11 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       window.__tm.answer = new Promise((r) => { window.__tm.release = () => r({ under: true, drawn: true }); });
       const fix = (k, f) => Object.defineProperty(window, k, { configurable: true, get: () => f, set() {} });
       fix("tfWinterSoon", () => col("#0000ff"));
-      fix("tfWinterTile", () => { w.own++; if (!w.ownAt) w.ownAt = performance.now(); return new Promise(() => {}); });
+      fix("tfWinterTile", () => { w.own++; if (!w.ownAt) w.ownAt = performance.now(); return new Promise((ok) => { const t = setInterval(() => { if (w.go) { clearInterval(t); ok(col("#00ff00")); } }, 50); }); });
       let use; Object.defineProperty(window, "tfUse", { configurable: true, get: () => use && ((k, n, v) => { if (/^(full map|Full map|Page loaded)/.test(n)) w.rows.push([k, n, v]); return use(k, n, v); }), set(f) { use = f; } });
     })()`);
+    // The summer photo under Winter comes at once: it must not make the map read as full while the winter one is blurry.
+    await a.page.route(/arcgisonline\.com.*\/tile\//, (r) => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: DOT }));
     await step(a, "ski", "iPhone app: no missing squares while the phone's map opens", async () => {
       await a.page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
       const s = await a.page.evaluate(() => new Promise((ok) => {
@@ -176,10 +178,6 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       }));
       if (!s.n || s.on < s.n) throw new Error(`${s.n - s.on} of ${s.n} squares had no photo while the phone's map was opening`);
       if (s.own) throw new Error(`the page fetched ${s.own} close photos while the phone's own map was fetching the same ones`);
-      // alex's recording 2026-12-30, 4:59 PM: "full map" was sent at 0.9 s, with only the blurry pictures on the map.
-      await wait(400);
-      const soft = await a.page.evaluate(() => ({ own: window.__w.own, sent: window.__w.rows.some((x) => /full map/i.test(x[1])) }));
-      if (soft.sent && !soft.own) throw new Error("a map with only its blurry pictures was timed as full");
       // (it goes two frames after the squares are drawn: given 2 s to go, then judged by when it went, not by this look)
       await a.page.waitForFunction(() => window.__splash != null, null, { timeout: 2000, polling: 50 }).catch(() => {});
       const lid = await a.page.evaluate(() => { const n = performance.getEntriesByType("navigation")[0]; return { gone: window.__splash == null ? null : Math.round(window.__splash), ready: Math.round(n.domContentLoadedEventEnd) }; });
@@ -188,6 +186,10 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       if (!(await a.page.evaluate(() => window.__w.own))) throw new Error("the phone's map didn't come, and the page never fetched its own close photos");
     }, 0);
     await step(a, "ski", "iPhone app: the time to a full map is sent, on the map people see", async () => {
+      // alex's recording 2026-12-30, 4:59 PM: "full map" was sent at 0.9 s, with only the blurry pictures on the map.
+      const blurry = await a.page.evaluate(() => { const n = window.__w.rows.length; window.__w.go = 1; return n; });
+      if (blurry) throw new Error("a map with only its blurry winter pictures, over whole summer ones, was timed as full");
+      await a.page.waitForFunction(() => window.__w.rows.length > 1, null, { timeout: 5000 }).catch(() => {});
       const r = await a.page.evaluate(() => window.__w.rows), full = r.filter((x) => x[1] === "full map");
       if (full.length !== 1 || !(full[0][2] > 0)) throw new Error(`"full map" was sent ${full.length} times (${JSON.stringify(r)})`);
       if (!r.some((x) => /^Full map: the page's map · ski$/.test(x[1]))) throw new Error(`it doesn't say which map it was: ${JSON.stringify(r)}`);

@@ -2539,7 +2539,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
       createTile(c, done) {
         const cv = document.createElement("canvas"), ac = new AbortController();
         cv.width = cv.height = 256;
-        cv._stop = () => ac.abort();
+        cv._stop = () => ac.abort(); cv._end = false;
         const cx = cv.getContext("2d"), draw = (bmp) => { cv._pic = true; if (hold && !photoGrid.seen) { photoGrid.seen = true;   /* Winter only: Satellite's late-summer photos are partly see-through */ window.tfFlatPic = true; window.dispatchEvent(new Event("tf:flatpic")); } cx.clearRect(0, 0, 256, 256); cx.drawImage(bmp, 0, 0, 256, 256); try { bmp.close(); } catch {} };
         let ended = false, shown = false;   // its own picture came (or can't); the square is on the map
         const show = () => { if (!shown) { shown = true; done(null, cv); } };
@@ -2557,7 +2557,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
           .then(() => (ac.signal.aborted ? null : get(c.z, c.x, c.y, ac.signal)))
           .then((bmp) => { if (bmp) { ended = true; draw(bmp); } })
           .catch(() => {})   // none, or it couldn't come: the coarser one stays
-          .then(() => { if (!ac.signal.aborted) { cv._own = !!cv._pic; show(); } });   // (_own: as sharp as it gets, native-map.js "Full map"; a square taken away: the new one in its place isn't in yet)
+          .then(() => { if (!ac.signal.aborted) { cv._end = true; show(); } });   // (_end: as sharp as it gets, native-map.js "Full map"; a square taken away: the new one in its place isn't in yet)
         return cv;
       },
     }))({ maxZoom: 22, ...FAST_TILES, ...o });

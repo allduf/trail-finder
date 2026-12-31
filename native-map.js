@@ -1349,15 +1349,16 @@
   // 0.9 s, with the map still blurry. Sent as a load time (usage.js), with which map it was, and how long after the last load,
   // for alex's phone: a page that loads again by itself shows there.
   const photoAt = () => {
-    const box = mapEl.getBoundingClientRect(), got = [];
+    const box = mapEl.getBoundingClientRect(), got = [], soft = [];   // soft: a winter square whose own photo hasn't come (index.html photoGrid)
     map.eachLayer((l) => {
       if (!l._tiles) return;
-      for (const t of Object.values(l._tiles)) if (t.loaded && (t.el._own || (t.el.matches("img") ? t.el : t.el.querySelector("img") || {}).naturalWidth > 1)) got.push(t.el.getBoundingClientRect());
+      for (const t of Object.values(l._tiles)) if (t.current && t.el._end === false) soft.push(t.el.getBoundingClientRect()); else if (t.loaded && ((t.el._end && t.el._pic) || (t.el.matches("img") ? t.el : t.el.querySelector("img") || {}).naturalWidth > 1)) got.push(t.el.getBoundingClientRect());
     });
     if (!got.length) return false;
     for (let i = 0; i < 5; i++) for (let j = 0; j < 7; j++) {
       const x = box.left + box.width * (i + 0.05) / 4.1, y = box.top + box.height * (j + 0.05) / 6.1;
-      if (!got.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) return false;
+      const on = (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      if (soft.some(on) || !got.some(on)) return false;
     }
     return true;
   };
