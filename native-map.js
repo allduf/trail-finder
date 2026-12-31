@@ -185,7 +185,11 @@
   const ready = () => !!nativeKeys && appBuild !== null;
   // When the app opens, in ms from the start of the page: this script, the app's answer on what it can draw, the map asked
   // for. In alex's own usage log, to see on the phone what the sharp map waits for (2026-12-30).
-  const startAt = { script: Math.round(performance.now()), keys: 0, asked: 0 };
+  // stuck: the longest time the page did nothing else until then, and all of them together (alex's recording on LTE,
+  // 2026-12-30 6:51 PM: 5.5 s to a sharp map, the page standing still for half a second at a time).
+  const startAt = { script: Math.round(performance.now()), keys: 0, asked: 0, stuck: 0, late: 0 };
+  let beat = performance.now();
+  const beats = setInterval(() => { const n = performance.now(), l = Math.round(n - beat - 50); beat = n; if (l > 50) { startAt.late += l; startAt.stuck = Math.max(startAt.stuck, l); } if (n > 10000) clearInterval(beats); }, 50);
   const flush = () => { if (!ready()) return; const w = keysWait; keysWait = []; w.forEach((f) => { try { f(); } catch {} }); };
   const keysIn = (k) => { nativeKeys = k; startAt.keys = startAt.keys || Math.round(performance.now()); flush(); };
   const buildIn = (b) => { appBuild = b > 0 ? b : 0; flush(); };
@@ -881,7 +885,7 @@
     }
     row("native_style", t.style); row("native_tile", t.tile); row("native_frame", t.frame); row("native_full", t.full);
     if (isAdmin()) window.tfUse("view", `Native times open ${line}`, total);
-    if (isAdmin()) window.tfUse("view", `Opening steps · script ${startAt.script} · app answered ${startAt.keys} · map asked ${startAt.asked}`, startAt.asked);
+    if (isAdmin()) window.tfUse("view", `Opening steps · script ${startAt.script} · app answered ${startAt.keys} · map asked ${startAt.asked} · stuck ${startAt.late}, longest ${startAt.stuck}`, startAt.asked);
   };
   TrailMap.addListener("drawnTimes", (e) => nativeTimes(e, 0));
   let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map has Winter (it was opened with it)
