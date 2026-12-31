@@ -320,8 +320,8 @@ async function main(dry) {
   for (const r of d.asks) console.log(`Due to ask for a Mac again: "${r.name}" (run ${r.id}, try ${r.attempt + 1} of ${MAC_TRIES})`);
   console.log(d.leader ? `Next step: ${d.act} #${d.leader.number}` : "Nobody can go now.");
   if (!act) return;
-  // Somebody's turn is on, or a Mac is waited for: the workflow's timer job looks again in a few minutes.
-  if (d.again && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "again=true\n");
+  // Somebody's turn is on, or a Mac is waited for: scripts/ci/merge-line-watch.mjs looks again.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `again=${d.again}\nleader=${d.leader?.number || 0}\n`);
 
   // Out of the line (auto-merge off, a draft) with a green left over: taken back, or it could merge later out of turn.
   for (const l of left) if (lineStatus(l.head.sha)?.state === "success") setStatus({ sha: l.head.sha }, "pending", "Not in line: auto-merge is off");

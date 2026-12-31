@@ -29,12 +29,10 @@ jobs:
     # From a fork or Dependabot, GitHub gives a read-only token: nothing to do there.
     if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     concurrency:
       group: merge-line      # one at a time; every run looks at the whole line, so a skipped one loses nothing
       cancel-in-progress: false
-    outputs:
-      again: ${{ steps.move.outputs.again }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,31 +40,25 @@ jobs:
           sparse-checkout: scripts/ci
           persist-credentials: false
       - name: The line's own checks
-        run: node scripts/ci/merge-line.mjs --test
-      - name: Move the line
+        run: node scripts/ci/merge-line.mjs --test && node scripts/ci/merge-line-watch.mjs --test
+      # While it is somebody's turn, or a Mac is waited for, this one job keeps looking (scripts/ci/merge-line-watch.mjs):
+      # checks started by a workflow may not start this one when they end, the schedule above is far too rare, and each new
+      # job waits for a machine (PR 1570, all green, waited over 15 min on 2026-12-31).
+      - name: Move the line until nobody waits
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/merge-line-watch.mjs --watch
+      # On a pull request's own event: one look, then the long job above on main, so no pull request shows a check that
+      # runs for hours.
+      - name: Move the line once
         id: move
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/merge-line.mjs --run
-
-  # While it is somebody's turn, or a Mac is waited for, look again in 8 minutes: checks started by a workflow may not start this one when they
-  # end, and the schedule above is far too rare. A newer look stops the older timer, so there is only ever one.
-  timer:
-    needs: line
-    if: ${{ !cancelled() && (needs.line.outputs.again == 'true' || needs.line.result == 'failure') }}   # a GitHub hiccup too
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
-      group: merge-line-timer
-      cancel-in-progress: true
-    steps:
-      - name: Look again in 8 minutes
+      - name: Keep looking from main
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (steps.move.outputs.again == 'true' || steps.move.outcome == 'failure') }}   # a GitHub hiccup too
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          sleep 480
-          for i in 1 2 3 4 5; do
-            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/merge-line.yml/dispatches" -f ref=main && exit 0
-            sleep 30
-          done
-          exit 1
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/merge-line.yml/dispatches" -f ref=main
