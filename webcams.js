@@ -321,7 +321,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // list of pictures (open to other sites) ends with the newest one. Until an answer comes, the cam's own "img" (an older
   // picture) is shown, marked as older.
   const when = (d) => d.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  const day = (d) => d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const day = (d) => d.toLocaleString([], { month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}), hour: "numeric", minute: "2-digit" });
   const camFiles = {};
   // The answer's entry for one cam: its newest picture and, for a club that gives it, when that was taken.
   const entryOf = (d, kind, id) => {
@@ -346,22 +346,38 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     if (!acct || !acct.url) return Promise.resolve(null);
     if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (!d || !d.cams || !d.cams[kind] || !Object.keys(d.cams[kind]).length) camFiles[kind] = null;   // no answer: asked again next time
-      else try { localStorage.setItem(KEPT + kind, JSON.stringify({ cams: { [kind]: d.cams[kind] } })); } catch {}
+      else keepNames(kind, d.cams[kind]);
       return d;
     }).catch(() => { camFiles[kind] = null; return null; }) };
     return camFiles[kind].p;
   }
   const keptNames = (kind) => { try { return JSON.parse(localStorage.getItem(KEPT + kind)); } catch { return null; } };
+  // A camera missing from one answer (its page was slow) keeps its last name. "read": when each name was last given.
+  function keepNames(kind, got) {
+    const was = keptNames(kind) || {}, t = Date.now(), read = { ...was.read };
+    for (const id in got) read[id] = t;
+    try { localStorage.setItem(KEPT + kind, JSON.stringify({ cams: { [kind]: { ...(was.cams && was.cams[kind]), ...got } }, read })); } catch {}
+  }
+  // The last picture this phone knows for a cam, from the last day and a half. Big White gives no time for its pictures,
+  // so its card says the picture may be older.
+  async function keptPicture(c) {
+    const [kind, id] = c.feed.split(":"), kept = keptNames(kind), was = kept && (await latestOf(c, kept).catch(() => null));
+    if (!was || !was.src) return null;
+    if (was.at) return was;
+    return Date.now() - ((kept.read && kept.read[id]) || 0) < 36 * 3600000 ? { src: was.src, older: true } : null;
+  }
   let warmT = 0;
   function warm() {
     clearTimeout(warmT);
     warmT = setTimeout(() => {   // the map has settled: opening and moving it come first
-      if (!shown() || !navigator.onLine || document.hidden || map.getZoom() < 9) return;
-      const m = map.getCenter(), k = Math.cos(m.lat * Math.PI / 180);
-      new Set(cams.filter((c) => /^(pmsc|bigwhite):/.test(c.feed || "") && Math.hypot(c.lat - m.lat, (c.lon - m.lng) * k) * 111 < 30).map((c) => c.feed.split(":")[0])).forEach(askNames);
+      if (!shown() || !navigator.onLine || document.hidden || map.getZoom() < 7) return;   // further out, a tap is rare
+      const b = map.getBounds();
+      new Set(cams.filter((c) => /^(pmsc|bigwhite):/.test(c.feed || "") && b.contains([c.lat, c.lon])).map((c) => c.feed.split(":")[0])).forEach(askNames);
     }, 2500);
   }
   map.on("moveend", warm);
+  window.addEventListener("online", warm);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) warm(); });
   async function latestOf(c, last) {
     const [kind, id] = c.feed.split(":");
     if (kind === "bigwhite" || kind === "pmsc") {
@@ -383,14 +399,17 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   }
   async function showLatest(c, seq) {
     // Slow answer: after 0.7 s the last picture this phone knows shows, with its own time, until the newest name comes.
-    const kind = c.feed.split(":")[0];
     let came = false;
     const early = setTimeout(async () => {
-      const kept = keptNames(kind), was = kept && (await latestOf(c, kept).catch(() => null));
-      if (was && was.src && was.at && !came) showPicture(c, seq, was);
+      const was = await keptPicture(c);
+      if (!was || came) return;
+      const im = new Image();   // shown once it has loaded: its owner may have taken it down since
+      im.onload = () => { if (!came) showPicture(c, seq, was); };
+      im.referrerPolicy = "no-referrer"; im.src = was.src;
     }, 700);
     let got = null;
     try { got = await latestOf(c); } catch {}
+    if (!got || got.unread || (got.none && !got.last)) got = (await keptPicture(c)) || got;   // nothing about this cam: its last known picture stays
     came = true; clearTimeout(early);
     showPicture(c, seq, got);
   }
@@ -404,7 +423,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     if (got && got.src) {
       box.classList.remove("wc-grow");
       box.innerHTML = imgTag(c, got.refresh ? bust(got.src) : got.src);
-      if (at) at.textContent = got.at ? `Picture from ${when(got.at)}` : "";
+      if (at) at.textContent = got.at ? `Picture from ${when(got.at)}` : got.older ? "This may be an older picture: the newest is on their webcam page." : "";
     } else if (c.img) {
       box.innerHTML = imgTag(c, bust(c.img), "older picture");
       if (at) at.textContent = "This may be an older picture: the newest is on their webcam page.";
@@ -459,7 +478,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   function loadAges() {
     if (Date.now() - agesT < 3600000) return;
     agesT = Date.now();
-    fetch("data/webcam-ages.json?v=1").then((r) => (r.ok ? r.json() : null)).then((d) => {
+    fetch("data/webcam-ages.json").then((r) => (r.ok ? r.json() : null)).then((d) => {
       ages = d;
       const im = dlg.querySelector(".wc-feed img"), at = dlg.querySelector(".wc-at");
       if (d && im && im.complete && im.naturalWidth && at && at.dataset.st) im.dispatchEvent(new Event("load"));   // the picture came first

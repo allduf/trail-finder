@@ -4392,10 +4392,10 @@ async function sportRun(sport, dev) {
     }, 500);
     await camGone();
     // 2026-12-30: five Sun Peaks cameras had shown the same picture for a week and their cards said only when it loaded.
-    agesOld = { "sunpeaks-top-of-the-world": new Date(Date.now() - 9 * 864e5).toISOString() };
+    agesOld = { "sunpeaks-top-of-the-world": new Date(Date.now() - 400 * 864e5).toISOString() };   // over a year: the line must give the year
     await step(p, sport, "Webcams: a picture stuck for days says so", async () => {
       await page.evaluate(() => { const real = window.__now = Date.now; Date.now = () => real.call(Date) + 61 * 60000; window.tfWebcams.open("sunpeaks-top-of-the-world"); });   // past the hour the list is kept
-      try { await page.waitForFunction(() => /This picture hadn't changed since .+ when checked .+\./.test((document.querySelector("dialog.wc-dlg[open] .wc-at") || {}).textContent || ""), null, { timeout: 10000 }); }
+      try { await page.waitForFunction(() => /This picture hadn't changed since .+ 20\d\d.+ when checked .+\./.test((document.querySelector("dialog.wc-dlg[open] .wc-at") || {}).textContent || ""), null, { timeout: 10000 }); }
       finally { await page.evaluate(() => { Date.now = window.__now; delete window.__now; }); }
     }, 500);
     await camGone();
@@ -4452,9 +4452,9 @@ async function sportRun(sport, dev) {
     // answer leaves the last picture this phone knows, with its own time, until the newest comes.
     await camGone();
     await page.unroute(/\/functions\/v1\/super-service\?cams=pmsc/);
-    let asked = 0;
+    let asked = 0, bb1 = { BB1: { src: "https://pmsccams.com/Images/BB1/BB1_20261230165001.jpg", at: new Date().toISOString() } };
     await page.route(/\/functions\/v1\/super-service\?cams=pmsc/, async (r) => { asked++; await wait(4000); await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
-      body: JSON.stringify({ cams: { pmsc: { MD1: { src: "https://pmsccams.com/Images/MD1/MD1_20261230170001.jpg", at: new Date().toISOString() } } } }) }).catch(() => {}); });
+      body: JSON.stringify({ cams: { pmsc: { ...bb1, MD1: { src: "https://pmsccams.com/Images/MD1/MD1_20261230170001.jpg", at: new Date().toISOString() } } } }) }).catch(() => {}); });
     await step(p, sport, "Webcams: a slow answer still shows a picture in 2 seconds, and is asked for before the tap", async () => {
       const later = () => page.evaluate(() => { const real = window.__now || Date.now, t = Date.now() + 5 * 60000 - real.call(Date); window.__now = real; Date.now = () => real.call(Date) + t; });
       const src = (re, ms) => page.waitForFunction((x) => new RegExp(x).test((document.querySelector("dialog.wc-dlg[open] .wc-feed img") || {}).src || ""), re, { timeout: ms });
@@ -4465,6 +4465,31 @@ async function sportRun(sport, dev) {
       if (!(await page.evaluate(() => /^Picture from /.test(document.querySelector("dialog.wc-dlg[open] .wc-at").textContent)))) throw new Error("the kept picture has no time");
       console.log(`    Metal Dome with a 4 s answer: a picture after ${Date.now() - t0} ms`);
       await src("MD1_20261230170001", 6000).catch(() => { throw new Error("the newest picture never replaced the kept one"); });
+      // An answer without Brandywine Bowl (its page was slow) must not turn a recent picture into "hasn't sent a new picture".
+      await camGone();
+      await later();
+      bb1 = {};
+      const n0 = asked;
+      await page.evaluate(() => window.tfWebcams.open("pmsc-brandywine-bowl"));
+      await src("BB1_20261230165001", 2000).catch(() => { throw new Error("no kept Brandywine Bowl picture in 2 s"); });
+      await wait(4500);
+      if (asked === n0) throw new Error("the newest picture isn't asked for");
+      await src("BB1_20261230165001", 500).catch(() => { throw new Error("a recent picture was replaced by a note when one answer missed the camera"); });
+      // Big White gives no picture time: the kept one says it may be older, then the newest takes its place.
+      await camGone();
+      let bw = 1;
+      await page.route(/bigwhite\.com\/sites\/default\/files\/.*\.jpg/, (r) => r.fulfill({ contentType: "image/png", body: camPng }));
+      await page.route(/\/functions\/v1\/super-service\?cams=bigwhite/, async (r) => { const n = bw++; if (n > 1) await wait(3000); await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({ cams: { bigwhite: { gemlake: `https://www.bigwhite.com/sites/default/files/gemlake_${n}.jpg` } } }) }).catch(() => {}); });
+      const gem = JSON.parse(await readFile("data/webcams.json", "utf8")).cams.find((c) => c.feed === "bigwhite:gemlake").id;
+      await page.evaluate((id) => window.tfWebcams.open(id), gem);
+      await src("gemlake_1\\.jpg", 5000);
+      await camGone();
+      await later();
+      await page.evaluate((id) => window.tfWebcams.open(id), gem);
+      await src("gemlake_1\\.jpg", 2000).catch(() => { throw new Error("no Big White picture 2 s after the tap while the answer is slow"); });
+      if (!(await page.evaluate(() => /^This may be an older picture/.test(document.querySelector("dialog.wc-dlg[open] .wc-at").textContent)))) throw new Error("the kept Big White picture doesn't say it may be older");
+      await src("gemlake_2\\.jpg", 5000).catch(() => { throw new Error("the newest Big White picture never came"); });
       await camGone();
       await later();
       const n = asked, v = await page.evaluate(() => { const m = window.tfLeaflet, c = m.getCenter(); m.setView([50.09, -123.18], 12, { animate: false }); return [c.lat, c.lng, m.getZoom()]; });
