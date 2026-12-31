@@ -18,7 +18,7 @@ const server = createServer(async (q, r) => {
   const path = decodeURIComponent(q.url.split("?")[0]);
   try {
     const f = join(ROOT, path === "/" ? "index.html" : path); let b = await readFile(f);
-    if (path === "/usage.js") b = b.toString().replace(/^  if \(navigator\.webdriver .*$/m, "");   // tests send nothing: here it must, to the stand-in
+    if (path === "/usage.js") b = b.toString().replace(/^\s*if ?\(navigator\.webdriver\b.*$/m, "");   // tests send nothing: here it must, to the stand-in
     r.setHeader("content-type", TYPES[extname(f)] || "application/octet-stream"); r.end(b);
   } catch { r.statusCode = 404; r.end(); }
 }).listen(0);
