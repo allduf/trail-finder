@@ -148,7 +148,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     const want = shown();
     if (want && !map.hasLayer(layer)) layer.addTo(map);
     if (!want && map.hasLayer(layer)) map.removeLayer(layer);
-    draw();
+    draw(); warm();
     if (window.tfSkiKeyRender) window.tfSkiKeyRender();   // the key's webcam line
   }
 
@@ -337,17 +337,38 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
       .map((x) => ({ cam: x, got: entryOf(d, kind, x.feed.split(":")[1]) })).filter((x) => x.got && x.got.at && !x.got.old)
       .sort((a, b) => far(a.cam) - far(b.cam))[0] || null;
   }
-  async function latestOf(c) {
+  // The names answer. One answer serves every cam of that kind for 4 minutes (the function's own cache), then it is
+  // asked again. The function takes up to 4 s on its first call after a quiet spell (measured 2026-12-30), over alex's
+  // 2 seconds, so it is asked as soon as the map shows one of these cams, and the last answer is kept on the phone.
+  const KEPT = "tf:camNames:";
+  function askNames(kind) {
+    const acct = window.tfAccount;
+    if (!acct || !acct.url) return Promise.resolve(null);
+    if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d || !d.cams || !d.cams[kind] || !Object.keys(d.cams[kind]).length) camFiles[kind] = null;   // no answer: asked again next time
+      else try { localStorage.setItem(KEPT + kind, JSON.stringify({ cams: { [kind]: d.cams[kind] } })); } catch {}
+      return d;
+    }).catch(() => { camFiles[kind] = null; return null; }) };
+    return camFiles[kind].p;
+  }
+  const keptNames = (kind) => { try { return JSON.parse(localStorage.getItem(KEPT + kind)); } catch { return null; } };
+  let warmT = 0;
+  function warm() {
+    clearTimeout(warmT);
+    warmT = setTimeout(() => {   // the map has settled: opening and moving it come first
+      if (!shown() || !navigator.onLine || document.hidden || map.getZoom() < 9) return;
+      const m = map.getCenter(), k = Math.cos(m.lat * Math.PI / 180);
+      new Set(cams.filter((c) => /^(pmsc|bigwhite):/.test(c.feed || "") && Math.hypot(c.lat - m.lat, (c.lon - m.lng) * k) * 111 < 30).map((c) => c.feed.split(":")[0])).forEach(askNames);
+    }, 2500);
+  }
+  map.on("moveend", warm);
+  async function latestOf(c, last) {
     const [kind, id] = c.feed.split(":");
     if (kind === "bigwhite" || kind === "pmsc") {
-      const acct = window.tfAccount;
-      if (!acct || !acct.url) return { unread: true };
-      // One answer serves every cam of that kind for 4 minutes (the function's own cache), then it is asked again.
-      if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) };
-      const d = await camFiles[kind].p;
-      if (!d || !d.cams || !d.cams[kind]) { camFiles[kind] = null; return { unread: true }; }   // no answer: asked again next time
+      const d = await (last || askNames(kind));
+      if (!d || !d.cams || !d.cams[kind]) return { unread: true };
       const e = entryOf(d, kind, id);
-      if (!e) { if (!Object.keys(d.cams[kind]).length) camFiles[kind] = null; return { none: true, empty: !Object.keys(d.cams[kind]).length, near: workingNear(c, d) }; }
+      if (!e) return { none: true, empty: !Object.keys(d.cams[kind]).length, near: workingNear(c, d) };
       if (e.old) return { none: true, last: e.at, near: workingNear(c, d) };
       return { src: e.src, at: e.at, refresh: kind === "bigwhite" };
     }
@@ -361,13 +382,27 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     return null;
   }
   async function showLatest(c, seq) {
+    // Slow answer: after 0.7 s the last picture this phone knows shows, with its own time, until the newest name comes.
+    const kind = c.feed.split(":")[0];
+    let came = false;
+    const early = setTimeout(async () => {
+      const kept = keptNames(kind), was = kept && (await latestOf(c, kept).catch(() => null));
+      if (was && was.src && was.at && !came) showPicture(c, seq, was);
+    }, 700);
     let got = null;
     try { got = await latestOf(c); } catch {}
+    came = true; clearTimeout(early);
+    showPicture(c, seq, got);
+  }
+  function showPicture(c, seq, got) {
     const box = boxFor(c, seq);
     if (!box) return;   // another cam opened meanwhile
+    const shownNow = box.querySelector("img");
+    if (shownNow && got && ((got.src && !got.refresh && shownNow.src === got.src) || got.unread)) return;   // the same picture, or no answer: it stays
     const at = dlg.querySelector(".wc-at");
     if (at) delete at.dataset.st;
     if (got && got.src) {
+      box.classList.remove("wc-grow");
       box.innerHTML = imgTag(c, got.refresh ? bust(got.src) : got.src);
       if (at) at.textContent = got.at ? `Picture from ${when(got.at)}` : "";
     } else if (c.img) {
@@ -403,6 +438,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     dlg.querySelector(".wc-x").onclick = () => dlg.close();
     dlg.querySelectorAll(".wc-more [data-id]").forEach((b) => (b.onclick = () => { const x = cams.find((k) => k.id === b.dataset.id); if (x) open(x); }));
     if (!dlg.open) dlg.showModal();
+    if (!no && c.img && !c.feed) loadAges();
     if (no) { /* nothing to start */ }
     else if (briOf(c)) playBrownrice(c, seq);
     else if (ytOf(c)) watchYoutube(c, seq);
@@ -418,12 +454,24 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // Skiing bug hunt 2026-12-10: a still picture said nothing about its age. Each one that loads says where it came from
   // and when the app loaded it (never the picture's own time, which these cameras don't give), unless the line already
   // gives the picture's own time or says it may be older. A refreshed picture that fails gives the note, not a broken image.
+  // A picture stuck for days says so (data/webcam-ages.json, scripts/build-webcam-ages.mjs, every 6 hours).
+  let ages = null, agesT = 0;
+  function loadAges() {
+    if (Date.now() - agesT < 3600000) return;
+    agesT = Date.now();
+    fetch("data/webcam-ages.json?v=1").then((r) => (r.ok ? r.json() : null)).then((d) => {
+      ages = d;
+      const im = dlg.querySelector(".wc-feed img"), at = dlg.querySelector(".wc-at");
+      if (d && im && im.complete && im.naturalWidth && at && at.dataset.st) im.dispatchEvent(new Event("load"));   // the picture came first
+    }).catch(() => { agesT = 0; });
+  }
   dlg.addEventListener("load", (e) => {
     const im = e.target, at = dlg.querySelector(".wc-at");
     if (!im || im.tagName !== "IMG" || !at || (at.textContent && !at.dataset.st)) return;
     let host = ""; try { host = new URL(im.currentSrc || im.src).hostname.replace(/^www\./, ""); } catch {}
     if (!host) return;
     at.dataset.st = "1";
+    if (selected && ages && ages.old && ages.old[selected.id] && Date.now() - new Date(ages.t) < 2 * 864e5) { at.textContent = `This picture hadn't changed since ${day(new Date(ages.old[selected.id]))} when checked ${day(new Date(ages.t))}.`; return; }
     at.textContent = `Picture loaded from ${host} at ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}; the camera doesn't give the picture's own time.`;
   }, true);
   dlg.addEventListener("error", (e) => {

@@ -4380,6 +4380,8 @@ async function sportRun(sport, dev) {
     // C12: the webcam pins had no line in the map key, and a still picture said nothing about its age.
     const camPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
     await page.route(/sunpeaksresort\.com\/.*\.jpg/, (r) => r.fulfill({ contentType: "image/png", body: camPng }));
+    let agesOld = {};
+    await page.route(/\/data\/webcam-ages\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ t: new Date(Date.now() - 36e5).toISOString(), old: agesOld }) }));
     // The card closed before the next step opens its own: on a busy runner the Escape came in late and closed that one.
     const camGone = async () => { await page.keyboard.press("Escape").catch(() => {}); await page.waitForFunction(() => !document.querySelector("dialog.wc-dlg[open]"), null, { timeout: 5000 }).catch(() => {}); };
     await step(p, sport, "Webcams: a key line and the picture's load time", async () => {
@@ -4389,6 +4391,15 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => /Picture loaded from sunpeaksresort\.com at .+; the camera doesn't give the picture's own time\./.test((document.querySelector("dialog[open] .wc-at") || {}).textContent || ""), null, { timeout: 10000 });
     }, 500);
     await camGone();
+    // 2026-12-30: five Sun Peaks cameras had shown the same picture for a week and their cards said only when it loaded.
+    agesOld = { "sunpeaks-top-of-the-world": new Date(Date.now() - 9 * 864e5).toISOString() };
+    await step(p, sport, "Webcams: a picture stuck for days says so", async () => {
+      await page.evaluate(() => { const real = window.__now = Date.now; Date.now = () => real.call(Date) + 61 * 60000; window.tfWebcams.open("sunpeaks-top-of-the-world"); });   // past the hour the list is kept
+      try { await page.waitForFunction(() => /This picture hadn't changed since .+ when checked .+\./.test((document.querySelector("dialog.wc-dlg[open] .wc-at") || {}).textContent || ""), null, { timeout: 10000 }); }
+      finally { await page.evaluate(() => { Date.now = window.__now; delete window.__now; }); }
+    }, 500);
+    await camGone();
+    await page.unroute(/\/data\/webcam-ages\.json/);
     await page.unroute(/sunpeaksresort\.com\/.*\.jpg/);
     // alex 2026-12-13: the Brandywine webcams said "hasn't sent a new picture" while the club's site showed one (their
     // camera now names pictures by its own clock, BB1_20261213110544.jpg, so guessing the name found nothing), and
@@ -4435,6 +4446,31 @@ async function sportRun(sport, dev) {
       await go.click();
       await page.waitForFunction(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d && d.querySelector("h2").textContent === "Metal Dome" && /MD1_20261230163001\.jpg/.test((d.querySelector(".wc-feed img") || {}).src || "") && /^Picture from /.test(d.querySelector(".wc-at").textContent); }, null, { timeout: 2000 });
       if (Date.now() - t0 > 2000) throw new Error("Metal Dome took over 2 s to open");
+    }, 500);
+    // The first Brandywine camera took about 4 s to open after a quiet spell (measured 2026-12-30: the function that reads
+    // the club's page was asleep), over alex's 2 seconds. It is asked once the map shows one of these cameras, and a slow
+    // answer leaves the last picture this phone knows, with its own time, until the newest comes.
+    await camGone();
+    await page.unroute(/\/functions\/v1\/super-service\?cams=pmsc/);
+    let asked = 0;
+    await page.route(/\/functions\/v1\/super-service\?cams=pmsc/, async (r) => { asked++; await wait(4000); await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ cams: { pmsc: { MD1: { src: "https://pmsccams.com/Images/MD1/MD1_20261230170001.jpg", at: new Date().toISOString() } } } }) }).catch(() => {}); });
+    await step(p, sport, "Webcams: a slow answer still shows a picture in 2 seconds, and is asked for before the tap", async () => {
+      const later = () => page.evaluate(() => { const real = window.__now || Date.now, t = Date.now() + 5 * 60000 - real.call(Date); window.__now = real; Date.now = () => real.call(Date) + t; });
+      const src = (re, ms) => page.waitForFunction((x) => new RegExp(x).test((document.querySelector("dialog.wc-dlg[open] .wc-feed img") || {}).src || ""), re, { timeout: ms });
+      await later();
+      const t0 = Date.now();
+      await page.evaluate(() => window.tfWebcams.open("pmsc-metal-dome"));
+      await src("MD1_20261230163001", 2000).catch(() => { throw new Error("no picture 2 s after the tap while the club's page is slow"); });
+      if (!(await page.evaluate(() => /^Picture from /.test(document.querySelector("dialog.wc-dlg[open] .wc-at").textContent)))) throw new Error("the kept picture has no time");
+      console.log(`    Metal Dome with a 4 s answer: a picture after ${Date.now() - t0} ms`);
+      await src("MD1_20261230170001", 6000).catch(() => { throw new Error("the newest picture never replaced the kept one"); });
+      await camGone();
+      await later();
+      const n = asked, v = await page.evaluate(() => { const m = window.tfLeaflet, c = m.getCenter(); m.setView([50.09, -123.18], 12, { animate: false }); return [c.lat, c.lng, m.getZoom()]; });
+      for (let i = 0; i < 40 && asked === n; i++) await wait(200);
+      await page.evaluate((x) => { window.tfLeaflet.setView([x[0], x[1]], x[2], { animate: false }); }, v);
+      if (asked === n) throw new Error("the cameras' pictures aren't asked for while the map shows Brandywine");
     }, 500);
     await page.evaluate(() => { if (window.__now) { Date.now = window.__now; delete window.__now; } });
     await camGone();
