@@ -5385,11 +5385,14 @@ out body;`;
   // its cells count as stale at once, so live readings replace them right after (MTB review 2026-12-09, A2).
   const LOAM_FILE_MAX = 26 * 3600e3, LOAM_FILE_OLD = 7 * 3600e3, loamFromFile = new Set();
   let loamFileP = null;
-  const loamFile = () => loamFileP || (loamFileP = Promise.race([fetch("data/loam-now.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-    new Promise((ok) => setTimeout(() => ok(null), 2500))]).then((j) => {
-    if (!j || j.v !== 1 || !j.cells) { loamFileP = null; return null; }   // not there or slow: ask again next time
-    return j;
-  }));
+  // Each asker waits up to 2.5 s from when it asks: asked early (tfLoamWarm), a slow signal doesn't use the wait up.
+  const loamFile = () => {
+    if (!loamFileP) loamFileP = fetch("data/loam-now.json", { cache: "no-cache", ...(window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(15000) } : {}) }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((j) => {
+      if (!j || j.v !== 1 || !j.cells) { loamFileP = null; return null; }   // not there: ask again next time
+      return j;
+    });
+    return Promise.race([loamFileP, new Promise((ok) => setTimeout(() => ok(null), 2500))]);
+  };
   async function loamCellsFromFile(need) {
     // Not over a live reading already here (only a failed one, lmi null), and each cell once.
     const todo = need.filter((k) => !loamFromFile.has(k) && !(loamCells.get(k) && loamCells.get(k).lmi != null && !loamCells.get(k).kept));
@@ -5459,6 +5462,15 @@ out body;`;
     const need = staleCells(keys);
     if (need.length) await fetchLoamCells(need);
     return keys.map((k) => { const c = loamCells.get(k); return c ? c.lmi : null; });
+  };
+  // Where to ride today just opened (status.js): the ready-made readings and the snow around the spot are asked for at
+  // once, side by side with the trail lists, not after them (2026-12-31: snow showed about 3 s after the tap).
+  window.tfLoamWarm = (c, km) => {
+    if (!navigator.onLine) return;
+    const a = km / 111.2, b = a / Math.cos((c[0] * Math.PI) / 180), keys = [];
+    for (let x = Math.floor((c[0] - a) * 2); x <= Math.floor((c[0] + a) * 2); x++)
+      for (let y = Math.floor((c[1] - b) * 2); y <= Math.floor((c[1] + b) * 2); y++) keys.push(`${x / 2 + 0.25},${y / 2 + 0.25}`);
+    loamFile().catch(() => {}); loadEcSnow(keys).catch(() => {});
   };
   // Snow on the ground (notify.js, status.js): cm of snow now at each [lat, lon] (null: not known), from the same readings.
   window.tfSnowAt = async (pts) => {
