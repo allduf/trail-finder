@@ -5,7 +5,7 @@
 // field against what the page says. Run: node scripts/jan-test.mjs (the "phone" check runs it).
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { parseList, parseBulletin, JAN_AREAS } from "./japan-avalanche.mjs";
+import { parseList, buildJapanAvalanche, JAN_AREAS } from "./japan-avalanche.mjs";
 import { parsePost } from "./niseko-avalanche.mjs";
 const F = (n) => readFileSync(new URL(`fixtures/jan/${n}`, import.meta.url), "utf8");
 let bad = 0;
@@ -17,27 +17,18 @@ ok(top && top.id === "11134", `newest bulletin id ${top && top.id}`);
 ok(top && top.issued === "2026-12-09T22:00:00.000Z", `issued ${top && top.issued} (07:00 Japan time)`);
 ok(top && top.alp === 2 && top.tln === 1 && top.btl === 1, `ratings ${top && [top.alp, top.tln, top.btl]} (page: Moderate, Low, Low)`);
 
-const b = parseBulletin(F("b-11134.html"));
-ok(/^The Yoichi area received ~15cms of new snow/.test(b.advice), `advice is the bulletin's own: "${b.advice.slice(0, 60)}"`);
-ok(!JA.test(b.advice), "advice has no Japanese (the donation notice)");
-ok(b.problems.length === 2, `2 problems, got ${b.problems.length}`);
-const [w, s] = b.problems;
-ok(w && w.type === "Wind slab" && w.aspects.join() === "e,se,s,sw" && w.elevations.join() === "alp,tln" && w.likelihood === "possible" && w.size === "1-1.5", `wind slab ${JSON.stringify(w && { ...w, comment: 0 })}`);
-ok(w && /^Pockets of stubborn, older windslab/.test(w.comment), "wind slab note");
-ok(s && s.type === "Storm slab" && s.aspects.length === 8 && s.elevations.join() === "alp,tln,btl" && s.size === "1", `storm slab ${JSON.stringify(s && { ...s, comment: 0 })}`);
-ok(s && /specific to the Kiroro area/.test(s.comment), "storm slab note");
-ok(/^No new avalanches have been reported/.test(b.summaries["avalanche-summary"] || ""), "avalanche summary");
-ok(/^15cms of overnight snow/.test(b.summaries["snowpack-summary"] || ""), "snowpack summary");
-ok(/^A ridge of high pressure/.test(b.summaries["weather-summary"] || ""), "weather summary");
-ok(/^Alpine: Low\. No recent alpine observations\. Treeline: Fair\. .* Below treeline: Fair\. /.test(b.confidence), `confidence "${b.confidence.slice(0, 80)}"`);
-for (const t of [b.advice, b.confidence, ...Object.values(b.summaries), ...b.problems.flatMap((p) => [p.type, p.comment])]) ok(!JA.test(t), `no Japanese in "${t.slice(0, 40)}"`);
-
-// Fable review (2026-12-10): a band with no confidence badge never takes the next band's; the likelihood still reads
-// when the picture's attributes come in another order.
-const noAlp = parseBulletin(F("b-11134.html").replace(/(Alpine\s*<\/span>[\s\S]*?)daisy-badge-soft">\s*Low\s*<\/span>/, "$1>"));
-ok(!/^Alpine/.test(noAlp.confidence) && /^Treeline: Fair\./.test(noAlp.confidence), `confidence without Alpine's badge: "${noAlp.confidence.slice(0, 60)}"`);
-const swapped = parseBulletin(F("b-11134.html").replace(/<img alt="([^"]+)" src="([^"]*info3_graph[^"]*)"/g, '<img src="$2" alt="$1"'));
-ok(swapped.problems.every((p) => p.likelihood === "possible"), "likelihood with src before alt");
+// Only the ratings and a link, until 10 p.m. in Japan the day they came out (JAN's rules for apps; alex 2026-12-31: "Ratings
+// and link only"). Until then the app showed the bulletin's text and problems, and yesterday's rating for days.
+{
+  const { mkdtempSync, writeFileSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "jan-"));
+  writeFileSync(join(dir, "list-6.html"), F("list-6.html"));
+  const at = async (now) => (await buildJapanAvalanche({ dir, now: Date.parse(now), log: () => {} })).find((a) => a.id === "jan-6");
+  const day = await at("2026-12-10T21:59:00+09:00"), f = day.forecast, over = await at("2026-12-10T22:00:00+09:00");
+  ok(f && f.validUntil === "2026-12-10T13:00:00.000Z" && f.days.length === 1 && f.days[0].date === "2026-12-10" && [f.days[0].alp, f.days[0].tln, f.days[0].btl].join() === "2,1,1", `the day's rating, until 10 p.m. in Japan: ${f && f.validUntil}`);
+  ok(f && !f.problems.length && !f.advice.length && !f.confidence && !Object.keys(f.summaries).length && /avalanche_informations\/11134/.test(f.url), "none of the bulletin's own text or problems, and its link");
+  ok(!over.forecast && over.ended === "2026-12-10T13:00:00.000Z", "from 10 p.m. the rating isn't kept, only when it ended");
+}
 
 // Kiroro (and the Yoichi peaks) and Niseko inside SW Hokkaido; Sapporo outside every area.
 const inRing = (lat, lon, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [yi, xi] = pts[i], [yj, xj] = pts[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c; } return c; };
@@ -52,10 +43,18 @@ for (const [n, la, lo] of [["Kiroro", 43.08, 140.985], ["Mt Yoichi", 43.08, 141.
     ok(row && norm(row.area) === norm(a[1]), `area ${aid} name "${a[1]}" matches JAN's list "${row && row.area}"`);
   }
 }
-// Central Hokkaido is Mt. Tokachi only (alex's trip, 2026-12-16): Asahidake, Kurodake and Furano resort got its rating before.
+// JAN's own area maps (2026-12-31): Central Hokkaido runs from Furano and Tokachidake to Asahidake and Kurodake. The app had
+// said "no bulletin" at Furano resort and Asahidake, two of alex's stops. Hakuba's villages lie just outside its area.
 const ch = JAN_AREAS.find((a) => a[0] === 7)[2];
-for (const [n, la, lo] of [["Tokachidake", 43.418, 142.686], ["Sandan-yama", 43.39, 142.63], ["Kamihoro", 43.43, 142.68]]) ok(inRing(la, lo, ch), `${n} inside Central Hokkaido (Mt. Tokachi)`);
-for (const [n, la, lo] of [["Asahidake", 43.66, 142.85], ["Kurodake", 43.70, 142.92], ["Furano resort", 43.333, 142.33]]) ok(!JAN_AREAS.some((a) => inRing(la, lo, a[2])), `${n} outside every area (the bulletin is for Mt. Tokachi)`);
+for (const [n, la, lo] of [["Tokachidake", 43.418, 142.686], ["Sandan-yama", 43.39, 142.63], ["Kamihoro", 43.43, 142.68], ["Asahidake", 43.66, 142.85], ["Kurodake", 43.70, 142.92], ["Furano resort", 43.333, 142.33]]) ok(inRing(la, lo, ch), `${n} inside Central Hokkaido`);
+for (const [n, la, lo, a] of [["Happo ridge", 36.694, 137.785, 2], ["Tenguhara", 36.7815, 137.8014, 2], ["Murodo", 36.577, 137.595, 1], ["Mt Myoko", 36.8913, 138.1134, 3], ["Tanigawa-dake", 36.837, 138.930, 4]]) ok(inRing(la, lo, JAN_AREAS.find((x) => x[0] === a)[2]), `${n} inside its area`);
+for (const [n, la, lo] of [["Hakuba station", 36.698, 137.862]]) ok(!JAN_AREAS.some((a) => inRing(la, lo, a[2])), `${n} outside every area`);
+// The treeline heights JAN gives for each area (they were our guesses: Hakuba's alpine started at 2,100 m).
+{
+  const w = {}; try { new Function("window", readFileSync(new URL("../ski-terrain.js", import.meta.url), "utf8"))(w); } catch {}
+  const T = w.tfTerrain, want = { 1: [2000, 2200], 2: [1900, 2200], 3: [1900, 2200], 4: [1500, 1800], 6: [900, 1200], 7: [1300, 1500] };
+  for (const [id, name] of JAN_AREAS) { const b = T && T.bandsFor(name); ok(b && b.lo === want[id][0] && b.hi === want[id][1], `${name} treeline ${b && `${b.lo}-${b.hi}`} (JAN: ${want[id].join("-")})`); }
+}
 for (const [n, la, lo] of [["Sapporo", 43.06, 141.35], ["Sapporo Kokusai", 43.075, 141.095], ["Asarigawa", 43.15, 141.07], ["Otaru Tenguyama", 43.185, 140.98]]) ok(!JAN_AREAS.some((a) => inRing(la, lo, a[2])), `${n} outside every area (the bulletin doesn't name it)`);
 
 const n = parsePost(JSON.parse(F("niseko-115.json"))[0], Date.parse("2026-03-31T12:00:00Z"));
@@ -203,6 +202,29 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
     const v = await liftsOf(392);
     ok(v.lifts[0].s === "OPERATING", `the lift card reads the feed's new copy, not the night's: ${v.lifts[0].s}`);
     ok(!!WORD.OPERATION_TEMPORARILY_SUSPENDED, "a lift on hold has its word");
+  }
+  // Japan check of 2026-12-31, on the live feeds: Hanazono's slowed lifts said "Status not given", Goryu's night lift
+  // "Closed :00-:00", Niseko Village's gondola its own name again as a note, Kashimayari's hours twice.
+  {
+    const src = R("jp-resorts.js"), from = src.indexOf("  const YK ="), to = src.indexOf("  // ---------- the resort's card");
+    const rows = [{ id: 1, name: "Hanazono Lift 1", status: "OPERATION_SLOWED", start_time: "９:00", end_time: "16:00", comment: "" }, { id: 2, name: "Night Pair", status: "TODAY_CLOSED", start_time: ":00", end_time: ":00", comment: "" },
+      { id: 3, name: "Niseko Gondola", status: "TODAY_CLOSED", start_time: "8:30", end_time: "16:00", comment: " niseko gondola " }, { id: 4, name: "2nd Pair Lift", status: "SUSPENDED", start_time: "8:30", end_time: "16:00", comment: "[Weekdays] 8:30~16:00" }]
+      .map((x) => ({ ...x, updateDate: new Date().toISOString() }));
+    const { liftsOf, liftsHtml } = new Function("fetch", "localStorage", "esc", "window", src.slice(from, to) + "\n return { liftsOf, liftsHtml };")(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ results: rows }) }), { getItem: () => null, setItem() {} }, (x) => String(x), {});
+    const h = liftsHtml(await liftsOf(379)), li = h.split("<li>").slice(1);
+    ok(!/Status not given/.test(h) && /9:00-16:00/.test(li[0]), `a slowed lift has its word, wide digits read: ${li[0]}`);
+    ok(!/Status not given|Running/.test(liftsHtml({ at: Date.now(), lifts: [{ n: "L", s: "OPERATION_SLOWED", from: "0:00", to: "0:01", c: "", u: rows[0].updateDate }] })) || new Date(Date.now() + 9 * 36e5).getUTCHours() === 0, "a slowed lift isn't running outside its hours either");
+    ok(!/:00-:00/.test(h), `no hours when the resort left them blank: ${li[1]}`);
+    ok(!/jr-c/.test(li[2]), `a lift's name isn't repeated as its note: ${li[2]}`);
+    ok((li[3].match(/16:00/g) || []).length === 1, `hours once: ${li[3]}`);
+    // Each card says to check the resort's website: the ones on alex's way have it, and every live feed finds its resort.
+    const LR = JSON.parse(R("data/jp-resorts.json")), rs = Array.isArray(LR) ? LR : LR.resorts;
+    const fix = src.slice(src.indexOf("  const FIX = {"), src.indexOf("  // One OpenStreetMap area, several"));
+    for (const ja of ["富良野スキー場", "栂池高原", "白馬五竜", "小樽天狗山スキー場", "大雪山層雲峡黒岳スキー場"]) { ok(rs.some((r) => r[1] === ja), `${ja} is on the map`); if (ja !== "富良野スキー場") ok(new RegExp(`"${ja}": \\{ page: "https:`).test(fix), `${ja} has its website`); }
+    ok(/"Furano ski resort": \{ name: "Furano Ski Resort", page: "https:/.test(fix), "Furano has its website");
+    const LIVE = new Function(/const LIVE = [\s\S]*?\]\];/.exec(src)[0] + " return LIVE;")(), idOf = (n) => { const r = rs.find((x) => x[0] === n), hit = r && LIVE.find(([re]) => re.test(r[0]) || re.test(r[1])); return hit ? hit[1] : 0; };
+    ok([["Hakuba Norikura Onsen Ski Resort", 226], ["Hakuba Sanosaka Snow Resort", 231], ["Kashimayari Snow Resort", 232], ["Blue Resort Norikura", 0]].every(([n, id]) => idOf(n) === id), "Norikura (Hakuba's, not the one near Matsumoto), Sanosaka and Kashimayari read their own lift status");
+    ok(/shown\.has\("club"\) && !document\.body\.classList\.contains\("tf-in-jp"\)/.test(R("winter.js")), "the Key names no Canadian snowmobile clubs in Japan");
   }
   ok(/tf-in-jp #sbCard \{ display: none/.test(R("jp-radar.js")), "Canada's snowmobile clubs are not listed in Japan");
 }

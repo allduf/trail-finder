@@ -22,7 +22,7 @@ is("Blue River-Kakwa-McBride-McGregor-Pine Pass-Premier-Quesnel-Renshaw-Robson-S
 is("East Kakwa-Tumbler", 1700, 2200);
 is("Chic-Chocs", 900, 1100);
 is("Corner Brook-Gros Morne-Northern Peninsula", 450, 650);
-is("Hakuba (Japan)", 1700, 2100);
+is("Hakuba (Japan)", 1900, 2200);
 // "Boundary" alone must be no rule: the north-west coast's sub-area is not the Kootenay Boundary.
 ok(typeof T.bandRule === "function" && T.bandRule("Boundary") === null, "\"Boundary\" alone hits a rule (it is a north-west coast sub-area)");
 const named = (n) => typeof T.bandRule === "function" && !!T.bandRule(n);

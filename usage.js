@@ -241,6 +241,8 @@
       const box = boxOf(what);
       let q = String(what).slice(box.length + 1).replace(/\s+/g, " ").trim();
       if (q.length < 2) return;
+      // Words about suicide or self-harm are never written down (ask.js shows the 9-8-8 card), in any search box.
+      if (window.tfCare && window.tfCare(q)) { const was = typing.get(box); if (was) clearTimeout(was.timer); typing.delete(box); return; }
       if (/-?\d{1,3}[.,]\d+/.test(q)) q = "GPS point";
       // Ask gets one call per question once it's answered (ask.js), so it goes at once. In a box still being typed in,
       // a new search that isn't the same words typed on (or backed up) sends the one before it, so it isn't lost.

@@ -12,7 +12,7 @@ Each is spelled out in its own section below.
 2. Wording is liability-safe, and routes describe terrain only: no travel advice.
 3. Never the same information twice on one screen.
 4. Every change reaches every device (website, iPhone with native 3D, Android) in the same round.
-5. Nothing takes more than 2 seconds, and everything is as fast as it can be.
+5. Under 2 seconds if possible, 2 seconds max, for everything (alex 2026-12-31).
 6. Avalanche ratings exactly as Avalanche Canada gives them.
 7. The same look and layout in every sport: line icons, no emoji, no debug text; a regrouping needs alex's OK. When a
    look changes (pins, icons, colours, cards), it changes everywhere at once: every sport, every region (Canada, Japan
@@ -191,8 +191,8 @@ Each is spelled out in its own section below.
   avalanche only exactly as Avalanche Canada gives it.
 - Never leave a feature on one device only without telling alex and writing down the plan to bring it to the others.
 
-## As fast as possible: 2 seconds is the ceiling (alex 2026-11-30, 2026-12-07)
-- Everything in the app, already built and new, is as fast as it can be, and never takes more than 2 seconds: opening,
+## Under 2 seconds if possible, 2 seconds max (alex 2026-11-30, 2026-12-07, 2026-12-31)
+- Everything in the app, already built and new, takes under 2 seconds if possible and 2 seconds at most: opening,
   sport switches, Layers and Key switches, quick looks, cards, search, planning, saving, recording, offline maps and
   3D, on the website, iPhone (native 3D) and Android. If it can be quicker than 2 s, make it quicker.
 - The usable map shows first; what needs the network fills in after without blocking taps.
