@@ -213,6 +213,7 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
     const { liftsOf, liftsHtml } = new Function("fetch", "localStorage", "esc", "window", src.slice(from, to) + "\n return { liftsOf, liftsHtml };")(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ results: rows }) }), { getItem: () => null, setItem() {} }, (x) => String(x), {});
     const h = liftsHtml(await liftsOf(379)), li = h.split("<li>").slice(1);
     ok(!/Status not given/.test(h) && /9:00-16:00/.test(li[0]), `a slowed lift has its word, wide digits read: ${li[0]}`);
+    ok(!/Status not given|Running/.test(liftsHtml({ at: Date.now(), lifts: [{ n: "L", s: "OPERATION_SLOWED", from: "0:00", to: "0:01", c: "", u: rows[0].updateDate }] })) || new Date(Date.now() + 9 * 36e5).getUTCHours() === 0, "a slowed lift isn't running outside its hours either");
     ok(!/:00-:00/.test(h), `no hours when the resort left them blank: ${li[1]}`);
     ok(!/jr-c/.test(li[2]), `a lift's name isn't repeated as its note: ${li[2]}`);
     ok((li[3].match(/16:00/g) || []).length === 1, `hours once: ${li[3]}`);

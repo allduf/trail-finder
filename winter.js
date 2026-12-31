@@ -5952,7 +5952,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // 2026-12-10, C1: the new bulletin is usually out by then, and the card said "expired" for up to half an hour). Only in
     // the 2 hours after it expired: past that, every 30 minutes.
     const mid = map.getCenter(), at = areaAt(mid.lat, mid.lng), fx = at && at.forecast, every = fx && fcExpired(fx) && Date.now() - new Date(fx.validUntil) < 2 * 3600000 ? 5 : 30;
-    if (sport === "ski" && !example && !avyLoading && at && /^jan-/.test(at.id || "") && Date.now() - janAt > (fx ? 30 : 10) * 60000) janRead();
+    // Also from the villages just outside an area (Hakuba's), whose slopes are on the same screen.
+    const janNear = at ? janF({ id: at.id }) : inJapan(mid.lat, mid.lng) && (nearestArea(mid.lat, mid.lng, true) || { km: 99 }).km < 25;
+    if (sport === "ski" && !example && !avyLoading && janNear && Date.now() - janAt > (fx ? 30 : 10) * 60000) janRead();
     // Its own read, apart from avyLoading: a way being found doesn't wait for it (the forecast is already in).
     if (sport === "ski" && !example && !avyLoading && !avyBg && (avyOn || !$("avCard").hidden) && Date.now() - Math.max(avyAt, avyTry) > every * 60000) {
       avyTry = Date.now();
@@ -5984,6 +5986,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     (d.areas || []).forEach((a) => {
       if (janOver(a.forecast)) { a.ended = a.forecast.validUntil || a.ended; a.forecast = null; }   // ended: notify.js
       const f = a.forecast;
+      if (janF(f)) Object.assign(f, { problems: [], advice: [], summaries: {}, confidence: "", highlights: "" });   // ratings only, also from a file saved before that rule
       if (!f || !f.days) return;
       // Each date on its named day, once (a saved copy made before acDay() has the UTC dates).
       if (!f.allDays) { f.allDays = f.days; f.allDays.forEach((x) => { if (x.date) x.date = acDay(x.date, x.label); }); }
@@ -6067,6 +6070,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const midDay = () => { const f = midForecast(); return f ? fcDay(f) : localDay(); };   // today there
   let dayJan = false, dayGuess = false;   // dayGuess: the day shown is by the phone's own date (no forecast there, or a saved copy that doesn't name its zone)
   function syncDay() {
+    if (avy && trimmedFor !== trimKey(avy)) trimDays(avy);   // Japan's ratings off every card at their end, not at the next minute's check
     const data = example ? exampleData() : avy;
     if (!data) return dayDate;
     const f = midForecast(), today = f ? fcDay(f) : localDay(), jan = !!f && isJan(f);

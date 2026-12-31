@@ -243,7 +243,8 @@ const avySoon = (f) => { const d = dayAt(f); return f.days.filter((x) => x.date 
 const avyDay = (x, f) => (x.date === dayAt(f) ? "today" : x.label || x.date);
 const avyAll = (avyData && avyData.areas) || [];
 // Ran out under 2 days ago. Japan's ratings leave the file once they end: the area says when (japan-avalanche.mjs, ended).
-const avyJustEnded = (a) => { const t = a && ((a.forecast && a.forecast.validUntil) || a.ended); return !!t && Date.now() - Date.parse(t) < 48 * 3600e3; };
+// The next one can be 57 hours later there (Central Hokkaido: Saturday 10 p.m. to Tuesday morning).
+const avyJustEnded = (a) => { const f = a && a.forecast, t = a && (f ? f.validUntil : a.ended); return !!t && Date.now() - Date.parse(t) < (f ? 48 : 84) * 3600e3; };
 const avyAreas = avyAll.filter((a) => avyLive(a.forecast)).map((a) => {
   let s = 90, w = 180, n = -90, e = -180;
   (a.rings || []).forEach((r) => { for (let i = 0; i < r.length; i += 2) { s = Math.min(s, r[i]); n = Math.max(n, r[i]); w = Math.min(w, r[i + 1]); e = Math.max(e, r[i + 1]); } });

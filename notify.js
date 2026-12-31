@@ -355,8 +355,9 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const soon = (f) => { const d = dayOf(f); return f.days.filter((x) => x.date >= d).slice(0, 2); };   // today and tomorrow
       const dayWord = (x, f) => (x.date === dayOf(f) ? "today" : x.label || x.date);
       // Nothing to compare yet: the bulletin ran out and the next isn't read. Its state is kept, so the same level doesn't
-      // ring "up" again (audit 2026-12-25). Japan's ratings are gone once they end: the area says when (ended).
-      const waiting = (a) => { const f = a.forecast || { validUntil: a.ended }; return justEnded(f) && !live(f); };
+      // ring "up" again (audit 2026-12-25). Japan's ratings are gone once they end: the area
+      // says when (ended), and the next can be 57 hours later (Central Hokkaido: Saturday 10 p.m. to Tuesday morning).
+      const waiting = (a) => (a.forecast ? justEnded(a.forecast) && !live(a.forecast) : !!a.ended && Date.now() - Date.parse(a.ended) < 84 * 3600e3);
       const mark = (key, lv) => { seen.add(key); const was = avyState[key]; if (!was || lv > was.lv) avyState[key] = { lv, r: 0 }; else was.lv = lv; };
       const zones = pickedZones(prefs());
       for (const a of d.areas) {
