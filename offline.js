@@ -355,6 +355,8 @@
 
   let busy = null; // { stop: bool } while saving
   let homeNext = false;   // the next saveArea is the home area (homeCheck)
+  let nextUp = null, gaveWay = false;   // nextUp: the save someone asked for, { name, box }, while the home area's own save stops for it
+  const taken = () => nextUp || (busy && !busy.home);   // a save someone asked for is on: the home area's own never counts
   function open(on) {
     card.hidden = !on;
     btn.classList.toggle("on", on);
@@ -424,7 +426,7 @@
   }
   let estToken = 0;
   async function estimate() {
-    if (card.hidden || busy) return;
+    if (card.hidden || taken()) return;
     loadJpNames();
     const box = areaBox(), tiles = countTiles(tileRanges(box, 0, MAX_Z)), my = ++estToken;
     const save = $("[data-save]"), est = $("[data-est]");
@@ -450,7 +452,7 @@
       (x.back ? ` Satellite: ${x.back.toLocaleString()} of our own summer photos for no signal (${x.back * PHOTO_KB * 1e3 < 1e6 ? "under 1 MB" : "about " + mb(x.back * PHOTO_KB * 1e3)}).` : "") +
       (navigator.onLine ? "" : " You're offline: connect to save it.");
   }
-  map.on("moveend", () => { if (!card.hidden && !busy) { estimate(); if (!$("[data-name]").dataset.typed) $("[data-name]").value = suggestName(); } });
+  map.on("moveend", () => { if (!card.hidden && !taken()) { estimate(); if (!$("[data-name]").dataset.typed) $("[data-name]").value = suggestName(); } });
   $("[data-name]").addEventListener("input", (e) => { e.target.dataset.typed = "1"; });
 
   // Areas saved in 3D with less detail than now fits them (before 2026-11-21 every save stopped at 12 m heights and
@@ -588,7 +590,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     let bytes = 0;
     for (let r = 0; r < RETRY_WAIT.length && failed.length && !busy.stop && navigator.onLine; r++) {
       onWait(failed.length, RETRY_WAIT[r], r);
-      await wait(RETRY_WAIT[r]);
+      for (let ms = 0; ms < RETRY_WAIT[r] && !busy.stop; ms += 250) await wait(250);   // Stop, or a save someone asked for, isn't kept waiting
       if (busy.stop) break;
       const got = await fetchAll(cache, failed);
       bytes += got.bytes; failed = got.failed;
@@ -843,6 +845,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // Where each save stands, for other scripts (cabin-trip.js: "Save the trip offline"): "saving", "saved" or "missing".
   let savingName = null;
   const statusOf = (name) => {
+    if (nextUp && nextUp.name === name) return { state: "saving", pct: 0, box: nextUp.box };
     if (busy && savingName === name) return { state: "saving", pct: busy.pct || 0, box: busy.box };
     const a = load().find((x) => x.name === name);
     return a ? { state: a.missing ? "missing" : "saved", missing: a.missing || 0, at: a.at, box: a.box } : null;
@@ -852,7 +855,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // file no server will ever send doesn't make the app ask for it all day.
   const autoTries = new Map();
   async function autoFinish() {
-    if (busy || !navigator.onLine) return;
+    if (busy || nextUp || !navigator.onLine) return;
     const a = load().find((x) => (x.missing || needsRing(x)) && !x.home && (autoTries.get(x.id) || 0) < 3);   // the home area: on Wi-Fi only (homeCheck)
     if (!a) return;
     autoTries.set(a.id, (autoTries.get(a.id) || 0) + 1);
@@ -966,12 +969,23 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // Save (or finish saving) an area. Anything downloaded goes in the list, even when the save is stopped or some
   // files never come, so it can always be finished or deleted from there. auto: a try no one tapped (autoFinish).
   async function saveArea(box, name, id, boxes, auto, wantDz) {
-    if (busy) return;
+    if (nextUp || (busy && (!busy.home || auto))) return;
     // A new save needs an account (alex 2026-11-04). Finishing an area already saved never asks, and saved areas
     // always work with no signal, signed in or not.
     if (!auto && !id && !(await needAccount())) return;
     // A home area saving by itself (homeCheck) gives way to any other save: it stops (it's finished later, on Wi-Fi).
-    if (busy && busy.home && !homeNext) { busy.stop = true; for (let i = 0; busy && i < 150; i++) await new Promise((r) => setTimeout(r, 200)); }
+    // Until 2026-12-31 the line above turned the new save away first, with no word: Niseko, tapped while the home area
+    // was saving, was never saved.
+    if (nextUp) return;
+    if (busy && busy.home) {
+      nextUp = { name, box }; gaveWay = busy.gave = busy.stop = true;
+      $("[data-save]").disabled = true;
+      showState("", `Saving ${name}…`, "Getting the map style…", 0);
+      tell(name);
+      for (let i = 0; busy && i < 300; i++) await wait(100);   // the files on their way: a few seconds, 30 at most
+      nextUp = null;
+      if (busy) { showState("bad", "⚠ Not saved", "The save stopped. Try again with signal.", null); $("[data-save]").disabled = false; tell(name); return; }
+    }
     if (busy) return;
     // home: the home area, saved by itself on Wi-Fi (homeCheck below): no screen kept on, no notification, no toast.
     const home = homeNext || !!(id && (load().find((x) => x.id === id) || {}).home);
@@ -979,7 +993,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     if (!home) replaceNext = null;
     homeNext = false;
     savingName = name;
-    $("[data-save]").disabled = true;
+    if (!home) $("[data-save]").disabled = true;
     const stop = `<button class="btn" type="button" data-stop>Stop</button>`;
     showState("", `Saving ${name}…`, "Getting the map style…", 0, stop);
     tell(name);
@@ -1031,6 +1045,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
         if (done % 250 === 0) record(true);
         if (busy.pct === shown && done < total) return;
         shown = busy.pct;
+        if (busy.gave) return;   // the card already shows the save it stopped for
         keepGoing(true, name, busy.pct);
         showState("", `Saving ${name}… ${busy.pct}%`, `${(done - lost).toLocaleString()} of ${total.toLocaleString()} files. Keep the app open until it says Saved.`, busy.pct, stop);
       };
@@ -1054,7 +1069,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       if (auto && !home && card.hidden && window.tfToast) window.tfToast(`✓ ${name} finished saving: it works with no signal now.`);
     } catch (e) {
       const retry = sources && id ? `<button class="btn primary" type="button" data-retry="${esc(id)}">Try again now</button>` : "";
-      if (e.message === "Stopped") showState("bad", "Not saved yet: stopped", `Tap Try again to pick up where it left off, or Delete ${name} below.`, null, retry);
+      if (busy.gave) { /* the save it stopped for has the card */ }
+      else if (e.message === "Stopped") showState("bad", "Not saved yet: stopped", `Tap Try again to pick up where it left off, or Delete ${name} below.`, null, retry);
       else if (failed.length) showState("bad", `⚠ Not saved yet: ${files(failed.length)} missing`, `Missing: ${whatsMissing(failed)}. The rest is saved. It tries again by itself when you have signal.`, null, retry);
       else {
         const full = e && (e.name === "QuotaExceededError" || /quota|storage|space/i.test(e.message || ""));
@@ -1074,6 +1090,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     if (drawn && !home) setDrawn(null);   // the square is in the list now (Try again uses its own box)
     tell(name);
     renderList(); estimate();
+    if (!home && gaveWay) { gaveWay = false; homeTried = 0; homeLater(10000); }   // the home area it stopped is finished now
     if (!ok && navigator.onLine && id && (autoTries.get(id) || 0) < 3) autoLater(120000);
     return ok;
   }
@@ -1231,7 +1248,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   let homeTimer = 0, homeTried = 0;
   const homeLater = (ms) => { clearTimeout(homeTimer); homeTimer = setTimeout(homeCheck, ms); };
   async function homeCheck() {
-    if (busy || !homeOn() || document.hidden || !navigator.onLine || !signedIn() || canTell === false) return;
+    if (busy || nextUp || !homeOn() || document.hidden || !navigator.onLine || !signedIn() || canTell === false) return;
     if (Date.now() - homeTried < 30 * 60e3) return;   // at most one try every half hour
     const at = homeAt();
     if (!at) return;
@@ -1245,7 +1262,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       const s = await navigator.storage.estimate().catch(() => null);
       if (s && s.quota && s.quota - s.usage < 1e9) return;   // under 1 GB free for the app: not by itself
     }
-    if (busy) return;
+    if (busy || nextUp) return;
     homeTried = Date.now();
     // Every two weeks: the trail, road and closure files again (a save skips files it already has; the map tiles are
     // kept, as for any saved area).

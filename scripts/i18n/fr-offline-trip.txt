@@ -9,3 +9,4 @@ Name read automatically, may be wrong. ||| Nom lu automatiquement, peut contenir
 Skiing in Japan: campsites, onsen and other stops with a Japanese name also show it in our letters, with or without signal. ||| Ski au Japon : les campings, les onsens et les autres arrêts au nom japonais l'affichent aussi en lettres latines, avec ou sans réseau.
 No signal: this spot isn't saved ||| Pas de réseau : endroit non enregistré
 No signal: nothing saved yet ||| Pas de réseau : rien d'enregistré pour l'instant
+Offline maps: an area you save while your home area is saving by itself now goes first, and the home area is finished after. ||| Cartes hors ligne : une zone que vous enregistrez pendant que votre secteur s'enregistre tout seul passe maintenant en premier, et l'enregistrement de votre secteur se termine ensuite.
