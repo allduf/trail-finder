@@ -37,7 +37,8 @@ dialog.wc-dlg .wc-off span { flex: 1 1 180px; }
 dialog.wc-dlg .wc-off a, dialog.wc-dlg .wc-off-links a { color: #fff; font-weight: 600; }
 dialog.wc-dlg .wc-off-links { display: block; margin-top: 8px; }
 dialog.wc-dlg .wc-retry { font: inherit; font-weight: 600; font-size: .82rem; padding: 6px 10px; border-radius: 999px; border: 0; background: #fff; color: #111; cursor: pointer; }
-dialog.wc-dlg .wc-feed p.wc-none { align-content: center; gap: 8px; font-size: .9rem; line-height: 1.35; }
+dialog.wc-dlg .wc-feed.wc-grow { aspect-ratio: auto; }
+dialog.wc-dlg .wc-feed p.wc-none { position: static; box-sizing: border-box; min-height: calc((min(720px, 100vw - 24px) - 30px) * 9 / 16); align-content: center; gap: 8px; font-size: .9rem; line-height: 1.35; }
 dialog.wc-dlg .wc-none .wc-retry { min-height: 40px; text-wrap: balance; padding: 8px 14px; margin-top: 4px; }
 dialog.wc-dlg .wc-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
 dialog.wc-dlg .wc-links a { display: inline-flex; align-items: center; justify-content: center; flex: 1 1 auto; min-height: 36px; padding: 6px 10px; white-space: nowrap; border-radius: 999px; border: 1px solid var(--line); color: var(--fg); text-decoration: none; font-size: .82rem; font-weight: 600; }
@@ -320,6 +321,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // list of pictures (open to other sites) ends with the newest one. Until an answer comes, the cam's own "img" (an older
   // picture) is shown, marked as older.
   const when = (d) => d.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const day = (d) => d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const camFiles = {};
   // The answer's entry for one cam: its newest picture and, for a club that gives it, when that was taken.
   const entryOf = (d, kind, id) => {
@@ -375,8 +377,9 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
       // Their webcam page is the button under the picture: not repeated here (alex 2026-12-13 saw it twice).
       // The season line only in the months it explains: in December it read as the reason a winter camera was off.
       const g = got || { unread: true }, m = new Date().getMonth(), summer = m >= 4 && m <= 9, near = g.near;
-      const why = g.unread ? "The newest picture can't be checked right now. Try again later." : g.empty ? "No new picture on their webcam page right now." : "This camera hasn't sent a new picture in the last day.";
-      box.innerHTML = `<p class="wc-none"><span>${why}</span>${g.last ? `<span>Last picture: ${esc(when(g.last))}</span>` : ""}${c.season && summer && !g.unread ? `<span>${esc(c.season)}</span>` : ""}${near ? `<button type="button" class="wc-retry">See ${esc(near.cam.name)}: picture from ${esc(near.got.at.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</button>` : ""}</p>`;
+      const why = g.unread ? "The newest picture can't be checked right now. Try again later." : g.empty ? "No new picture found right now." : "This camera hasn't sent a new picture in the last day.";
+      box.classList.add("wc-grow");   // three lines and a button need more than 16:9 on a small phone
+      box.innerHTML = `<p class="wc-none"><span>${why}</span>${g.last ? `<span>Last picture: ${esc(day(g.last))}</span>` : ""}${c.season && summer && !g.unread ? `<span>${esc(c.season)}</span>` : ""}${near ? `<button type="button" class="wc-retry">See ${esc(near.cam.name)}: picture from ${esc(day(near.got.at))}</button>` : ""}</p>`;
       const b = box.querySelector(".wc-retry");
       if (b) b.onclick = () => open(near.cam);
     }

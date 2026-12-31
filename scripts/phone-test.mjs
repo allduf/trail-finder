@@ -4414,6 +4414,8 @@ async function sportRun(sport, dev) {
       if (await go.count() !== 1) throw new Error("no button to the Metal Dome camera: " + t.slice(0, 300));
       const h = (await go.boundingBox()).height;
       if (h < 40) throw new Error(`the button is ${h}px high`);
+      const cut = await page.evaluate(() => { const f = document.querySelector("dialog.wc-dlg[open] .wc-feed").getBoundingClientRect(); return [...document.querySelectorAll("dialog.wc-dlg[open] .wc-none > *")].filter((e) => { const b = e.getBoundingClientRect(); return b.top < f.top || b.bottom > f.bottom; }).length; });
+      if (cut) throw new Error(`${cut} line(s) of the note are cut off by the black box`);
       const t0 = Date.now();
       await go.click();
       await page.waitForFunction(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d && d.querySelector("h2").textContent === "Metal Dome" && /MD1_20261230163001\.jpg/.test((d.querySelector(".wc-feed img") || {}).src || "") && /^Picture from /.test(d.querySelector(".wc-at").textContent); }, null, { timeout: 2000 });
