@@ -1339,14 +1339,16 @@
   window.addEventListener("tf:basemap", () => { if (!startAt.asked && skiNow() && ready()) syncStart(); }, { once: true });   // Skiing's Winter, set a moment after this script
 
   // "Full map" (alex 2026-12-29: Skiing opens with a full map in 2 seconds, proven with times from alex's own phone): from the
-  // start of the page to a photo at every one of 35 points of the screen, on the map people see (the phone's own once it
-  // shows, else the page's). "First photo" read fine that day with whole squares missing. Sent as a load time (usage.js), with
-  // which map it was, and how long after the last load, for alex's phone: a page that loads again by itself shows there.
+  // start of the page to a sharp photo at every one of 35 points of the screen, on the map people see (the phone's own once
+  // it shows, else the page's). "First photo" read fine that day with whole squares missing. The coarse pictures shown
+  // meanwhile don't count since 2026-12-31: alex's recording of 12-30 4:59 PM was sharp 2.4 s after the tap, and this had said
+  // 0.9 s, with the map still blurry. Sent as a load time (usage.js), with which map it was, and how long after the last load,
+  // for alex's phone: a page that loads again by itself shows there.
   const photoAt = () => {
     const box = mapEl.getBoundingClientRect(), got = [];
     map.eachLayer((l) => {
       if (!l._tiles) return;
-      for (const t of Object.values(l._tiles)) if (t.loaded && (t.el._pic || (t.el.matches("img") ? t.el : t.el.querySelector("img") || {}).naturalWidth > 1)) got.push(t.el.getBoundingClientRect());
+      for (const t of Object.values(l._tiles)) if (t.loaded && (t.el._own || (t.el.matches("img") ? t.el : t.el.querySelector("img") || {}).naturalWidth > 1)) got.push(t.el.getBoundingClientRect());
     });
     if (!got.length) return false;
     for (let i = 0; i < 5; i++) for (let j = 0; j < 7; j++) {

@@ -176,6 +176,10 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       }));
       if (!s.n || s.on < s.n) throw new Error(`${s.n - s.on} of ${s.n} squares had no photo while the phone's map was opening`);
       if (s.own) throw new Error(`the page fetched ${s.own} close photos while the phone's own map was fetching the same ones`);
+      // alex's recording 2026-12-30, 4:59 PM: "full map" was sent at 0.9 s, with only the blurry pictures on the map.
+      await wait(400);
+      const soft = await a.page.evaluate(() => ({ own: window.__w.own, sent: window.__w.rows.some((x) => /full map/i.test(x[1])) }));
+      if (soft.sent && !soft.own) throw new Error("a map with only its blurry pictures was timed as full");
       // (it goes two frames after the squares are drawn: given 2 s to go, then judged by when it went, not by this look)
       await a.page.waitForFunction(() => window.__splash != null, null, { timeout: 2000, polling: 50 }).catch(() => {});
       const lid = await a.page.evaluate(() => { const n = performance.getEntriesByType("navigation")[0]; return { gone: window.__splash == null ? null : Math.round(window.__splash), ready: Math.round(n.domContentLoadedEventEnd) }; });

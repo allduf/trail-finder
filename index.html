@@ -2557,7 +2557,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
           .then(() => (ac.signal.aborted ? null : get(c.z, c.x, c.y, ac.signal)))
           .then((bmp) => { if (bmp) { ended = true; draw(bmp); } })
           .catch(() => {})   // none, or it couldn't come: the coarser one stays
-          .then(() => { if (!ac.signal.aborted) show(); });   // (a square taken away: the new one in its place isn't in yet)
+          .then(() => { if (!ac.signal.aborted) { cv._own = !!cv._pic; show(); } });   // (_own: as sharp as it gets, native-map.js "Full map"; a square taken away: the new one in its place isn't in yet)
         return cv;
       },
     }))({ maxZoom: 22, ...FAST_TILES, ...o });
