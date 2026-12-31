@@ -244,13 +244,15 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   }
   // The camera's latest picture from Brownrice (open to other sites), tried up to 4 times. A camera its owner has
   // scheduled off gives Brownrice's "scheduled to be offline" picture, a PNG; real pictures are JPEGs.
+  const blobAt = new Map();   // when each kept picture was fetched: its line keeps that time when the picture shows again
+  const blobUrl = (b) => { const u = URL.createObjectURL(b); blobAt.set(u, new Date()); return u; };
   async function briStill(name) {
     for (let i = 0; i < 4; i++) {
       try {
         const r = await fetch(`https://player.brownrice.com/snapshot/${encodeURIComponent(name)}?t=${Date.now()}`, { cache: "no-store" });
         const type = (r.headers.get("content-type") || "").toLowerCase();
         if (r.ok && type.startsWith("image/png")) return { off: true };
-        if (r.ok && type.startsWith("image/")) return { url: URL.createObjectURL(await r.blob()) };
+        if (r.ok && type.startsWith("image/")) return { url: blobUrl(await r.blob()) };
       } catch {}
     }
     return {};
@@ -293,7 +295,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     if (!src) return {};
     if (/cameraftp\.com|dropcam\.com/.test(src)) return { url: src };   // their answers can't be read here, only shown
     const r = await fetch(src, { cache: "no-store" });
-    return r.ok && /^image\//.test(r.headers.get("content-type") || "") ? { url: URL.createObjectURL(await r.blob()), at: lastMod(r) } : {};
+    return r.ok && /^image\//.test(r.headers.get("content-type") || "") ? { url: blobUrl(await r.blob()), at: lastMod(r) } : {};
   }
   // Puts a camera's picture over its player. now: the cover is there from the start, black until the picture comes (our
   // own player, which would be black too); else only once there is a picture, so a player with none is never hidden.
@@ -325,7 +327,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
         if (box && !gone && (now ? cover.isConnected : box.querySelector("iframe"))) {
           has = true;
           if (x.at && at()) { delete at().dataset.st; at().textContent = `Picture from ${when(x.at)}`; }
-          else if (at()) { at().textContent = loadedLine(new URL(x.url.startsWith("blob:") ? c.still || c.embed : x.url).hostname.replace(/^www\./, "")); }
+          else if (at()) { at().textContent = loadedLine(new URL(x.url.startsWith("blob:") ? c.still || c.embed : x.url).hostname.replace(/^www\./, ""), x.url); }
           cover.prepend(im); cover.classList.add("wc-has"); say();
           if (!now) { const w = box.querySelector(":scope > p"); if (w) w.remove(); box.append(cover); }
         }
@@ -347,8 +349,11 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     const begin = () => { if (!t0 && f.isConnected) { t0 = Date.now(); f.src = src; } };
     const { uncover, cover } = coverWith(c, seq, still || quickStill(c), false, begin);
     setTimeout(begin, 2000);
-    // (a picture that comes after the player has loaded stays out: the live one may be showing)
-    f.addEventListener("load", () => { if (t0) setTimeout(uncover, !cover.isConnected ? 0 : Math.min(12000, Math.max(2500, 3 * (Date.now() - t0)))); });
+    f.addEventListener("load", () => {
+      if (!t0) return;
+      setTimeout(uncover, Math.min(12000, Math.max(2500, 3 * (Date.now() - t0))));
+      setTimeout(() => { if (!cover.isConnected) uncover(); }, 3000);   // a picture later than this stays out: the live one likely shows
+    });
     setTimeout(uncover, 20000);
     cover.onclick = uncover;
     ytPlays = ytOf(c) ? uncover : null;
@@ -449,7 +454,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   function askNames(kind) {
     const acct = window.tfAccount;
     if (!acct || !acct.url) return Promise.resolve(null);
-    if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store", signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(16000) : undefined }).then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (!d || !d.cams || !d.cams[kind] || !Object.keys(d.cams[kind]).length) camFiles[kind] = null;   // no answer: asked again next time
       else keepNames(kind, d.cams[kind]);
       return d;
@@ -586,7 +591,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // and when the app loaded it (never the picture's own time, which these cameras don't give), unless the line already
   // gives the picture's own time or says it may be older. A refreshed picture that fails gives the note, not a broken image.
   // A picture stuck for days says so (data/webcam-ages.json, scripts/build-webcam-ages.mjs, every 6 hours).
-  const loadedLine = (host) => `Picture loaded from ${host} at ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}; the camera doesn't give the picture's own time.`;
+  const loadedLine = (host, src) => `Picture loaded from ${host} at ${(blobAt.get(src) || new Date()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}; the camera doesn't give the picture's own time.`;
   let ages = null, agesT = 0, agesP = null;
   function loadAges() {
     if (agesP && Date.now() - agesT < 3600000) return agesP;
@@ -606,7 +611,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     if (!host) return;
     at.dataset.st = "1";
     if (selected && ages && ages.old && ages.old[selected.id] && Date.now() - new Date(ages.t) < 2 * 864e5) { at.textContent = `This picture hadn't changed since ${day(new Date(ages.old[selected.id]))} when checked ${day(new Date(ages.t))}.`; return; }
-    at.textContent = loadedLine(host);
+    at.textContent = loadedLine(host, im.src);
   }, true);
   dlg.addEventListener("error", (e) => {
     const im = e.target;

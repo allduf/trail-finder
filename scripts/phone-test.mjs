@@ -4467,6 +4467,7 @@ async function sportRun(sport, dev) {
       await page.route(/MD1_20261230170001\.jpg/, async (r) => { await wait(1500); await r.fulfill({ contentType: "image/png", body: camPng }).catch(() => {}); });
       await page.evaluate(() => { window.__gap = 0; window.__gapT = setInterval(() => { const im = document.querySelector("dialog.wc-dlg[open] .wc-feed img"); if (!im || !im.naturalWidth) window.__gap++; }, 50); });
       await src("MD1_20261230170001", 8000).catch(() => { throw new Error("the newest picture never replaced the kept one"); });
+      await wait(2000);   // (the old way, the new address came first and its picture 1.5 s later: black in between)
       if (await page.evaluate(() => { clearInterval(window.__gapT); return window.__gap; })) throw new Error("the card goes black between the kept picture and the newest one");
       // An answer without Brandywine Bowl (its page was slow) must not turn a recent picture into "hasn't sent a new picture".
       await camGone();
@@ -4545,6 +4546,7 @@ async function sportRun(sport, dev) {
         await page.evaluate(() => window.tfWebcams.open("wb-peak"));
         await page.waitForFunction(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d.querySelector("video") && !d.querySelector(".wc-cover"); }, null, { timeout: 4000 }).catch(() => bad.push("in Low Power Mode the picture covers the play button"));
       } finally { await page.evaluate(() => { HTMLMediaElement.prototype.canPlayType = window.__cpt; HTMLMediaElement.prototype.play = window.__play; }); }
+      await camGone();
       console.log(`    First picture, ms after the tap: ${times.join(", ")}`);
       if (bad.length) throw new Error(bad.join(" · "));
     }, 500);
