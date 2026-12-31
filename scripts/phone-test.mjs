@@ -9110,7 +9110,7 @@ async function japanPinsCheck() {
   const p = await phone(PHONE), { page } = p, problems = [];
   try {
     const kinds = ["m", "sa", "rv", "cs", "o", "f", "l", "d", "fe"];
-    const points = kinds.map((c, i) => ({ c, n: `Stop ${i + 1}`, lat: JP_VIEW.lat - 0.012 + (i % 3) * 0.012, lon: JP_VIEW.lon - 0.02 + Math.floor(i / 3) * 0.02 }));
+    const points = kinds.map((c, i) => ({ c, n: c === "cs" ? "冷水かっこうの里キャンプ場" : `Stop ${i + 1}`, ...(c === "cs" ? { r: "Reisui Kakkō no Sato Campground" } : {}), lat: JP_VIEW.lat - 0.012 + (i % 3) * 0.012, lon: JP_VIEW.lon - 0.02 + Math.floor(i / 3) * 0.02 }));
     const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
     await p.ctx.route(/\/jp\/c\/index\.json/, (r) => json(r, { tiles: { t1: { box: [42.5, 141.5, 44, 143.5] } } }));
     await p.ctx.route(/\/jp\/c\/t1\.json/, (r) => json(r, { points, closed: [] }));
@@ -9159,6 +9159,15 @@ async function japanPinsCheck() {
       return hit._containsPoint(corner) ? "" : "a tap on the pin's corner misses it";
     });
     if (tapped) problems.push(`flat map: ${tapped}`);
+    // alex 2026-12-30 (airplane mode): a campsite's card had only its Japanese name. Its reading, saved with it, shows too.
+    const read = await page.evaluate(async () => {
+      window.tfLeaflet.eachLayer((l) => { if (l instanceof window.L.CircleMarker && l.options.title === "冷水かっこうの里キャンプ場") l.fire("click", { latlng: l.getLatLng() }); });
+      await new Promise((ok) => setTimeout(ok, 300));
+      const d = document.querySelector("dialog.cv-dlg[open]"), t = d ? d.innerText : "";
+      if (d) d.close();
+      return t;
+    });
+    if (!/冷水かっこうの里キャンプ場/.test(read) || !/Reisui Kakkō no Sato Campground/.test(read) || !/may be wrong/.test(read)) problems.push(`a campsite with a Japanese name doesn't show its reading: "${read.slice(0, 100)}"`);
     const camper = flat.filter((m) => m.pane === "camper").length, snow = flat.filter((m) => m.pane === "jpsnow").length;
     if (camper < 9) problems.push(`flat map: ${camper} of 9 camper stops`);
     if (snow < 1) problems.push("flat map: no snow station");

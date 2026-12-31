@@ -67,6 +67,10 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
 {
   const { enGloss } = await import("./build-japan.mjs");
   const want = { "第1ペアリフト": "Pair lift No. 1", "第２リフト": "Lift No. 2", "第一リフト": "Lift No. 1", "避難小屋": "Emergency hut", "白鳥ヒュッテ": "", "神居尻山　避難小屋": "", "Kamui Gondola": "" };
+  // A campsite's Japanese-only name in letters (alex 2026-12-30, Niseko in airplane mode): the letters of its reading.
+  const { hepburn } = await import("./ja-romaji.mjs");
+  for (const [kana, en] of Object.entries({ カッコウ: "kakkō", タマガワ: "tamagawa", キョウゴク: "kyōgoku", シュンコウダイ: "shunkōdai", マッチャ: "matcha", ニセコ: "niseko", ビュー: "byū", ファーム: "fāmu", ジョウザンケイ: "jōzankei", コンブ: "konbu", あったま: "attama", ウェスト: "wesuto" }))
+    ok(hepburn(kana) === en, `reading ${kana} -> "${hepburn(kana)}" (want "${en}")`);
   for (const [ja, en] of Object.entries(want)) ok(enGloss(ja) === en, `name ${ja} -> "${enGloss(ja)}" (want "${en}")`);
 }
 
