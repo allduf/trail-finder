@@ -883,7 +883,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     const shownAll = rows.filter((r) => realError(r) && keep(r.device));
     const isFirstAns = (r) => r.kind === "view" && /^First answer: /.test(r.what || "");
     // The app's own notes in alex's log (native map times, memory left) aren't trail cards either (2026-12-22).
-    const isNote = (r) => r.kind === "view" && /^(Memory left|Native map|Native times) ?/.test(r.what || "");
+    const isNote = (r) => r.kind === "view" && /^(Memory left|Native map|Native times|Opening steps|Full map|Page loaded again)/.test(r.what || "");
     const shown = shownAll.filter((r) => !isFirstAns(r) && !isNote(r));
     const devices = new Map(), sessions = new Map();
     for (const r of shown) {

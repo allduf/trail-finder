@@ -19,9 +19,9 @@ on:
   workflow_dispatch:
     inputs:
       sports:
-        description: "Sports, comma separated (a sport listed again runs again, for memory rounds; ski-lines: with the elevation lines on too, tipped to the horizon; fish-sharp, ski-sharp: the photo detail settings against each other; ski-tour: with and without a planned tour, at the normal and the Low Power rate; ski-roads: small roads close up, with layers on and off)"
+        description: "Sports, comma separated (a sport listed again runs again, for memory rounds; ski-lines: with the elevation lines on too, tipped to the horizon; fish-sharp, ski-sharp: the photo detail settings against each other; ski-tour: with and without a planned tour, at the normal and the Low Power rate; ski-roads: small roads close up, with layers on and off; ski-day: Skiing's starting layers with avalanche risk, freeride, heli and elevation lines on, at Blackcomb, Revelstoke and Niseko, three times over)"
         type: string
-        default: "ski,mtb,hike,fish,hunt,moto"
+        default: "ski,mtb,hike,fish,hunt,moto,ski-day"
       device:
         description: "iPhone as model:version (empty: the closest Test Lab has to an iPhone 15 Pro Max, newest iOS)"
         type: string
@@ -95,7 +95,7 @@ jobs:
           npm uninstall --no-save @capacitor/push-notifications   # no phone notifications in this test build (as Android's)
           npx cap sync ios
           gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
-          ruby ../ios-test/add-test-target.rb ios/App/App.xcodeproj ../ios-test/RealIPhoneTests.swift
+          ruby ../ios-test/add-test-target.rb ios/App/App.xcodeproj ../ios-test/RealIPhoneTests.swift ../ios-test/HardSkiDay.swift
           set -o pipefail
           # The packages first, up to 4 tries, 1 to 3 min apart: GitHub's file site said "too many requests" (429) for the map
           # engine twice on 2026-12-24 (runs 51593719402 and 51639183173).
@@ -115,7 +115,7 @@ jobs:
       - name: Pack for Test Lab
         id: pack
         env:
-          SPORTS: ${{ inputs.sports || 'ski,mtb,hike,fish,hunt,moto' }}
+          SPORTS: ${{ inputs.sports || 'ski,mtb,hike,fish,hunt,moto,ski-day' }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}

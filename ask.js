@@ -73,6 +73,12 @@ dialog.ask-dlg h3 { margin: 14px 0 6px; font-size: .76rem; font-weight: 800; let
 .ask-chips li { font-size: .76rem; padding: 2px 9px; border-radius: 999px; background: var(--chip, #eef1f4); border: 1px solid var(--line); }
 .ask-note { margin: 6px 0 0; color: var(--muted); font-size: .8rem; }
 .ask-warn { color: #b45309; }
+.ask-care { margin: 12px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid #1f5fe0; border-radius: 12px; font-size: .95rem; line-height: 1.45; }
+.ask-care p { margin: 8px 0 0; }
+.ask-care p a { color: var(--accent, #1f6f4a); }
+.ask-care-go { display: flex; gap: 8px; margin: 12px 0 4px; }
+.ask-care-go a { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; background: #1f5fe0; color: #fff; font-weight: 700; text-decoration: none; }
+.ask-care-any { font: inherit; font-size: .9rem; margin: 10px 0 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--muted); cursor: pointer; }
 .ask-off .ask-ai-on { display: block; width: 100%; margin: 8px 0 2px; min-height: 44px; font: inherit; font-size: .9rem; font-weight: 700; border-radius: 10px; border: 1px solid #1f5fe0; background: none; color: #1f5fe0; cursor: pointer; }
 .ask-ex { display: flex; flex-direction: column; gap: 5px; margin: 6px 0 0; }
 .ask-ex button { all: unset; box-sizing: border-box; cursor: pointer; font-size: .86rem; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--line); color: #1f5fe0; }
@@ -113,7 +119,29 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   const hikeName = (q) => !!(window.tfHike && window.tfHike.named && window.tfHike.named(q));
   // Adventure moto: words that describe a ride ("alpine ridge road with views") always go to Ask (moto-find.js).
   const rideDesc = (q) => (sportOf() === "moto" && window.tfMotoFind ? window.tfMotoFind.read(q) : null);
-  const asks = (q) => q.trim().split(/\s+/).length >= 3 && rideDesc(q) ? true : sportOf() === "hike" ? q.trim().split(/\s+/).length >= 3 && !hikeName(q) && (HQ.test(q) || QMORE.test(q)) : !!SP[sportOf()] && q.trim().split(/\s+/).length >= 3 && (QWORD.test(q) || (sportOf() !== "mtb" && QMORE.test(q)) || (sportOf() === "ski" && planLike(q)) || (sportOf() === "moto" && motoRide(q)));
+  // Words that say someone may be thinking about suicide or hurting themselves (alex's reel of 2026-12-30: "no answer
+  // when a user talks about self-harm"). They get the 9-8-8 card, not a trail search: nothing goes to Google's AI and
+  // nothing is written on the usage page (usage.js asks tfCare too). A trail's name ("Suicide Hill", "Killing Me Softly") and
+  // "without killing myself" don't count, and "Search for it anyway" is always there. Test: scripts/ask-care-test.mjs.
+  const CARE = [
+    /\b(kill|killing|hang|hanging|shoot|shooting) myself\b(?! an? )/, /\b(end|ending|take|taking) (my|my own) life\b(?! (jacket|vest|in my))/, /\bend it all\b/,
+    /\b(want|wanna|wish|going|ready) (to )?(die|be dead|disappear forever)\b/, /\bwish i (was|were) (dead|never born)\b/, /\bbetter off (dead|without me)\b/,
+    /\b(don t|dont|do not) (want|wanna) (to )?(live|be alive|wake up|exist)\b/, /\bno (reason|point) (to live|living|in living)\b/,
+    /\b(want|going|gonna|need|urge|thinking of|thinking about|feel like) (to )?(hurt|harm|cut|hurting|harming|cutting) myself\b/,
+    /\bself harm(ing)?\b/, /\bcommit(ting)? suicide\b/, /\bsuicidal thoughts?\b/, /\b(i m|im|i am|feel|feeling) (so |very |really )?suicidal\b/, /\bthinking (of|about) suicide\b/,
+    /\bme (suicider|tuer|pendre)\b/, /\bm (enlever|oter) la vie\b/, /\bmettre fin a (mes jours|ma vie)\b/, /\bfinir (avec )?(ma vie|mes jours)\b/, /\ben finir avec (la|ma) vie\b/, /\b(envie|veux|voudrais) (d |de )?(en finir|mourir|disparaitre pour toujours)\b/,
+    /\bveux plus vivre\b/, /\b(plus|aucune) (envie|raison) de vivre\b/, /\b(envie|besoin|veux|vais) (de )?me (faire du mal|blesser|couper)\b/, /\b(idees|pensees) suicidaires\b/, /\b(suis|sens) suicidaire\b/, /\bpense(r|s)? au suicide\b/,
+  ];
+  // Turned around ("without killing myself") only counts as a search when the rest is about riding: a card shown for
+  // nothing costs one tap, a missed one may cost a lot more.
+  const NOT_CARE = /\b(without|avoid|won t|wont|not to|don t|dont|do not|(don t|dont|do not|not) want to|not going to|i m not|im not|sans|pas|eviter de)$/;
+  const RIDE = /\b(trails?|rid(e|ing)|loops?|routes?|roads?|descents?|climbs?|hik(e|es|ing)|ski(ing)?|bik(e|ing)|runs?|lakes?|black|blue|green|easy|beginner|sentiers?|pistes?|descentes?|boucles?|randonnees?|velo|chemins?|lacs?|faciles?)\b/;
+  const care = (q) => {
+    const t = norm(q), out = RIDE.test(t);
+    return CARE.some((r) => { const m = r.exec(t); return !!m && !(out && NOT_CARE.test(t.slice(0, m.index).trim())); });
+  };
+  window.tfCare = care;
+  const asks = (q) => care(q) ? true : q.trim().split(/\s+/).length >= 3 && rideDesc(q) ? true : sportOf() === "hike" ? q.trim().split(/\s+/).length >= 3 && !hikeName(q) && (HQ.test(q) || QMORE.test(q)) : !!SP[sportOf()] && q.trim().split(/\s+/).length >= 3 && (QWORD.test(q) || (sportOf() !== "mtb" && QMORE.test(q)) || (sportOf() === "ski" && planLike(q)) || (sportOf() === "moto" && motoRide(q)));
   // (Skiing: a plan of the day typed without "I want…", like "start at the top of Showcase, ski DOA, finish in Lakeside
   // Bowl", goes to Ask too, which makes it a tour; the video thread found it running a place search, 2026-11-05.)
   document.addEventListener("submit", (e) => {
@@ -231,10 +259,21 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   // A finger in Adventure moto's search box: what an answer needs starts loading while the words are typed.
   document.addEventListener("focusin", (e) => { if (e.target.matches && e.target.matches(".ask-in") && sportOf() === "moto") warmMoto(); });
   function warmMoto() { const F = window.tfMotoFind; if (F && F.warm) F.warm(); motoRoutes(); }
+  // The 9-8-8 card (care() above). The facts are 988.ca's own: call or text, day and night, in English or French, free.
+  // tel: and sms: open the phone's own apps; nothing is sent by us.
+  function careCard(q, o, head, out) {
+    head.innerHTML = `<div class="ask-care" role="alert"><b>Are you thinking about suicide, or worried about someone?</b>
+      <p>You can talk to a person now. The Suicide Crisis Helpline (9-8-8) answers calls and texts across Canada, day and night, in English and French, for free.</p>
+      <div class="ask-care-go"><a href="tel:988">Call 9-8-8</a><a href="sms:988">Text 9-8-8</a></div>
+      <p>If someone's life is in danger, call <a href="tel:911">9-1-1</a>.</p>
+      <p class="ask-note">Source: <a href="https://988.ca" target="_blank" rel="noopener">988.ca</a>. Outside Canada: <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a>.</p></div>`;
+    out.innerHTML = `<button type="button" class="ask-care-any">Search for it anyway</button>`;
+    out.querySelector("button").addEventListener("click", (e) => { e.stopPropagation(); open(q, { ...(o || {}), any: true }); });   // (never counted as a pick)
+  }
   async function open(q, o) {
     const sp = sportOf(), my = ++token;
     if (sp === "moto") warmMoto();
-    if (o) planAsk = !!o.plan && (sp === "ski" || sp === "moto");
+    if (o && !o.any) planAsk = !!o.plan && (sp === "ski" || sp === "moto");
     dlg.querySelector(".ask-top").innerHTML = boxHtml(sp, "ask-in-dlg");
     const inp = dlg.querySelector(".ask-in");
     inp.value = q || "";
@@ -249,6 +288,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       setTimeout(() => inp.focus(), 50);
       return;
     }
+    if (care(q) && !(o && o.any)) return careCard(q, o, head, out);
     head.innerHTML = `<p class="ask-wait">Reading your question…</p>`;
     out.innerHTML = "";
     // Every question goes on the usage page, also one replaced by a newer question or stopped partway (until
