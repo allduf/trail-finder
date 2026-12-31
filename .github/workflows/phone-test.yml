@@ -171,15 +171,28 @@ jobs:
 
   phone:
     # The required check: every part of the phone test passed. A part that failed, was cancelled or didn't start fails it.
-    needs: [phone-part]
+    # It waits for every other test too, to look at their times: no test may grow into the next bottleneck (alex 2026-12-30:
+    # "Every new test that we're gonna build in the future will need to be optimized in one or split in many machines"). One
+    # over 20 min gets a warning, over 30 fails (scripts/ci/test-times.mjs). A new job in this file goes in "needs" here:
+    # scripts/ci/parts.mjs checks it. It was a job of its own after this one: with all tests green, PR 1555 waited 26 min more
+    # for a machine to run it.
+    needs: [room, phone-part, computer-site, computer-speed, switch, conditions, impatient]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Every part passed
         run: |
           echo "phone, all parts: ${{ needs.phone-part.result }}"
           test "${{ needs.phone-part.result }}" = success
+      - uses: actions/checkout@v4
+      - name: No test over its time
+        run: node scripts/ci/test-times.mjs --test && node scripts/ci/test-times.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   computer-site:
     # In 2 parts side by side since 2026-12-30, as the phone test above (scripts/ci/parts.mjs).
@@ -519,22 +532,3 @@ jobs:
           path: impatient-shots
           retention-days: 14
           if-no-files-found: ignore
-
-  times:
-    # No test may grow into the next bottleneck (alex 2026-12-30: "Every new test that we're gonna build in the future will
-    # need to be optimized in one or split in many machines"): warns when one takes over 20 min, fails over 30
-    # (scripts/ci/test-times.mjs). A new job in this file goes in "needs" too: scripts/ci/parts.mjs checks it.
-    name: test times
-    needs: [room, phone-part, phone, computer-site, computer-speed, computer, switch, conditions, impatient]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: No test over its time
-        run: node scripts/ci/test-times.mjs --test && node scripts/ci/test-times.mjs
-        env:
-          GH_TOKEN: ${{ github.token }}

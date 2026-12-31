@@ -18,7 +18,8 @@ const CASES = [
 ];
 
 export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
-  await Promise.all(CASES.filter((c) => c.desk || !desk).map(async (c) => {
+  // A copy of each case: the phone and the computer run in one go (PART=all) must not share what happened in it (c.gone).
+  await Promise.all(CASES.filter((c) => c.desk || !desk).map((c) => ({ ...c })).map(async (c) => {
     const p = await phone(opts), { page } = p, asked = { friend: 0, settings: 0 }, loads = [];
     const FOLDERS = JSON.stringify([{ id: "want", name: "Want to ride", trails: [] }, { id: "f1", name: "Stand-in folder", trails: [] }]);
     let row = { data: { nearKm: "25", folders: FOLDERS, _at: { nearKm: Date.now() - 864e5, folders: Date.now() - 864e5 } }, updated_at: new Date(Date.now() - 864e5).toISOString() };

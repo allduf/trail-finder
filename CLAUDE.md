@@ -274,7 +274,7 @@ A command that deletes files or throws changes away can stop and wait until alex
   merge line, one that isn't on its turn (or `urgent`) runs them on 7 machines instead of 15, about 45 min (job "room"). Never let a gate job pass on a part that was skipped,
   cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
 - Every new test is quick or split (alex 2026-12-30: "Every new test that we're gonna build in the future will need to be
-  optimized in one or split in many machines"). Under 20 min on its machine, set-up not counted; the "test times" check
+  optimized in one or split in many machines"). Under 20 min on its machine, set-up not counted; the "phone" check
   warns over 20 and fails over 30. In this order: make it quick (wait for the thing itself, not a fixed time; share one
   opened page between steps; data played by the test, not the network), check that no other test does the same already,
   then split it with a matrix and a gate job (`scripts/ci/parts.mjs`). GitHub gives us 20 machines at once and 5 Macs, so
