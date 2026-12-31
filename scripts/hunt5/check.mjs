@@ -188,7 +188,8 @@ export async function hunt5Check(h) {
       await page.evaluate(() => { const t = document.querySelector("#tabbar [data-nav=hunt]"); if (t) t.click(); });
       await step(p, S, "Hunting report: Hunting today gives the day's wind, and only Conditions says where your scent drifts now", async () => {
         await spotAt(page, 50.20097, -122.94133, 11);
-        await page.waitForFunction(() => /\S/.test((document.querySelector(".tdy-sum") || {}).textContent || ""), null, { timeout: 25_000 });
+        await page.waitForFunction(() => { const t = (document.querySelector(".tdy-sum") || {}).textContent || ""; return /\S/.test(t) && !/Checking today|Tap for today/.test(t); }, null, { timeout: 25_000 })   // (on a slower machine the line still read "Checking today's weather…")
+          .catch(() => { throw new Error("Hunting today never showed the stand-in weather"); });
         const t = await page.evaluate(() => [...document.querySelectorAll(".tdy-sum")].filter((x) => x.getClientRects().length).map((x) => x.innerText.replace(/\s+/g, " ")).join(" | "));
         if (/scent drifts/.test(t)) throw new Error(`Hunting today's line says where the scent drifts ("${t.slice(0, 120)}"), as Conditions does just below for the spot`);
         if (/\bWind:/.test(t) || (t && !/Wind today/.test(t))) throw new Error(`Hunting today's wind isn't named as the day's ("${t.slice(0, 120)}")`);

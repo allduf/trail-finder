@@ -1049,11 +1049,14 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   function ringNames() {
     if (!shown.has("rings") || !spot) return [];
     const mPerPx = (40075016.686 * Math.cos((spot.lat * Math.PI) / 180)) / (256 * 2 ** map.getZoom()), out = [];
-    // The first label only 48 px or more from the spot: closer in, "50 m" sat under the spot's own pin and couldn't be
-    // read, and zoomed out it covered the pin (alex's iPhone, native 3D, 2026-12-30). 48, not the pin's own 20: the label
+    // The first label only 44 px or more from the spot: closer in, "50 m" sat under the spot's own pin and couldn't be
+    // read, and zoomed out it covered the pin (alex's iPhone, native 3D, 2026-12-30). 44, not the pin's own 20: the label
     // is about 34 px wide, and a tilted 3D map draws the same ground up to half as far from the pin.
-    let lastPx = 28;
+    let lastPx = 24;
     for (const m of RINGS) { if (m / mPerPx - lastPx < 20) continue; lastPx = m / mPerPx; out.push({ m, at: ringAt(m) }); }
+    // Zoomed out so far that no ring is 44 px out: the widest ring still says how far it is, once it clears the pin.
+    const far = RINGS[RINGS.length - 1];
+    if (!out.length && far / mPerPx >= 30) out.push({ m: far, at: ringAt(far) });
     return out;
   }
   // Range rings around the spot, for judging shot distances (tap the map where you'll stand).
