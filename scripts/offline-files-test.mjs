@@ -86,6 +86,17 @@ const status = (page, name) => page.evaluate((n) => window.tfOffline.status(n), 
 async function done(page, name, ms = 40000) { for (const t = Date.now(); Date.now() - t < ms; await wait(250)) { const s = await status(page, name); if (s && s.state !== "saving") return s; } throw new Error(`still saving after ${ms / 1000} s`); }
 const lacks = (page, files) => page.evaluate(async (fs) => { const out = []; for (const f of fs) if (!(await window.tfFiles.offline.has(new URL(f, location.href).href))) out.push(f); return out; }, files);
 const need = async (page, files) => { const l = await lacks(page, files); if (l.length) throw new Error("not saved: " + l.join(", ")); };
+const areas = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("tf-offline-areas") || "[]").map((a) => ({ name: a.name, home: a.home, missing: a.missing })));
+async function areasUntil(page, ok, ms, says) { for (const t = Date.now(); !ok(await areas(page)); await wait(200)) if (Date.now() - t > ms) throw new Error(`${says}: ${JSON.stringify(await areas(page))}`); }
+// A page on Wi-Fi whose home area (around HOME) is saving by itself, slowly (this page only: ctx.slow).
+async function homeSaving() {
+  const { ctx, page } = await open("mtb", false, true);
+  ctx.slow = 400;
+  await page.evaluate((b) => { localStorage.setItem("tf-offline-3d", "0"); localStorage.removeItem("tf-home-off");
+    window.tfLeaflet.setView([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], 14, { animate: false }); document.getElementById("offlineBtn").click(); document.querySelector("[data-home-here]").click(); }, HOME);
+  await areasUntil(page, (l) => l.some((a) => a.home), 20000, "the home area never started");
+  return { ctx, page };
+}
 const TRAILS = ["data/trail-info.json", "data/road-splits.json", "data/ratings/osm.json", "data/official/index.json"];
 
 await Promise.all([
@@ -154,23 +165,26 @@ await Promise.all([
   }),
   // 2026-12-31, Tough conditions: Niseko asked for while the home area was saving by itself on Wi-Fi was dropped with no word.
   check("A save asked for while the home area saves by itself: it goes first, the home area is finished after", async () => {
-    const { ctx, page } = await open("mtb", false, true);
-    ctx.slow = 400;   // this page only: the checks beside it have their own
-    await page.evaluate((b) => { localStorage.setItem("tf-offline-3d", "0"); localStorage.removeItem("tf-home-off");
-      window.tfLeaflet.setView([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], 14, { animate: false }); document.getElementById("offlineBtn").click(); document.querySelector("[data-home-here]").click(); }, HOME);
-    const areas = () => page.evaluate(() => JSON.parse(localStorage.getItem("tf-offline-areas") || "[]").map((a) => ({ name: a.name, home: a.home, missing: a.missing })));
-    for (const t = Date.now(); !(await areas()).some((a) => a.home); await wait(100)) if (Date.now() - t > 20000) throw new Error("the home area never started");
+    const { ctx, page } = await homeSaving();
     const off = await page.evaluate(async () => { window.tfLeaflet.panBy([5, 0], { animate: false }); await new Promise((ok) => setTimeout(ok, 1500)); return document.querySelector(".offline-card [data-save]").disabled; });
     if (off) throw new Error("the Save button is off while the home area saves by itself");
+    ctx.slow = 60000; await wait(1200);   // stalled Wi-Fi: the home area's files on the way would take a minute
+    ctx.slow = 0;
     await save(page, [47.02, -71.02, 47.04, -70.98], "Asked");
-    await wait(300);
     const s0 = await status(page, "Asked");
     if (!s0 || s0.state !== "saving") throw new Error(`the save asked for was dropped: ${JSON.stringify(s0)}`);
-    ctx.slow = 0;
-    const s = await done(page, "Asked");
+    const s = await done(page, "Asked", 25000);
     if (s.state !== "saved") throw new Error("the save asked for ended as " + s.state);
-    if (!(await areas()).some((a) => a.home && a.missing)) throw new Error("the home area didn't give way: " + JSON.stringify(await areas()));
-    for (const t = Date.now(); !(await areas()).some((a) => a.home && !a.missing); await wait(250)) if (Date.now() - t > 40000) throw new Error("the home area was never finished: " + JSON.stringify(await areas()));
+    if (!(await areas(page)).some((a) => a.home && a.missing)) throw new Error("the home area didn't give way: " + JSON.stringify(await areas(page)));
+    await areasUntil(page, (l) => l.some((a) => a.home && !a.missing), 40000, "the home area was never finished");
+    await ctx.close();
+  }),
+  check("The place around home saved by hand while the home area saves: no half home area stays in the list", async () => {
+    const { ctx, page } = await homeSaving();
+    ctx.slow = 0;
+    await save(page, [50.02, -123.06, 50.18, -122.86], "Mine");
+    if ((await done(page, "Mine")).state !== "saved") throw new Error("the area asked for isn't saved");
+    await areasUntil(page, (l) => l.length === 1 && l[0].name === "Mine", 40000, "the half home area stayed");
     await ctx.close();
   }),
   check("Hiking: a map style that isn't saved says so, whole on the screen", async () => {

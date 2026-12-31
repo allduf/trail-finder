@@ -400,7 +400,7 @@
     jpNamesP = fetch("data/jp-resorts.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((d) => {
       jpNames = d.resorts || [];
       const nm = $("[data-name]");
-      if (!nm.dataset.typed && !busy) nm.value = suggestName();
+      if (!nm.dataset.typed && !taken()) nm.value = suggestName();
     }).catch(() => { jpNamesP = null; });
   }
 
@@ -465,7 +465,7 @@
     drawOutlines();
     $("[data-saved-h]").hidden = !areas.length;
     $("[data-list]").innerHTML = areas.map((a) => { const up = upTo(a); return `<li><div><b>${sportIcon(sportOf(a))}${esc(a.name)}</b><span class="muted">${a.d3 ? "3D · " : ""}${mb(a.bytes)} · ${new Date(a.at).toLocaleDateString()}</span>${busy && a.name === savingName ? `<span class="muted">Saving now…</span>` : a.missing ? `<span class="warn">⚠ Not finished: ${files(a.missing)} missing${a.missingUrls ? ` (${whatsMissing(a.missingUrls)})` : ""}</span>` : `<span class="ok">✓ Works with no signal</span>`}${a.d3 && (+a.dz || 12) < 15 && !(busy && a.name === savingName) ? `<span class="muted" style="display:block">${esc(lessDetail(+a.dz || 12, sportOf(a)).replace(/^h/, "H"))}</span>` : ""}</div>
-${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-finish="${a.id}">Try again</button>` : up && !busy ? `<button type="button" data-up="${a.id}">${up >= 15 ? "Full detail" : "More detail"}</button>` : ""}<button type="button" data-show="${a.id}">Show</button><button type="button" class="del" data-del="${a.id}">Delete</button></li>`; }).join("");
+${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-finish="${a.id}">Try again</button>` : up && !taken() ? `<button type="button" data-up="${a.id}">${up >= 15 ? "Full detail" : "More detail"}</button>` : ""}<button type="button" data-show="${a.id}">Show</button><button type="button" class="del" data-del="${a.id}">Delete</button></li>`; }).join("");
     const use = $("[data-use]");
     use.textContent = "";
     if (navigator.storage && navigator.storage.estimate) {
@@ -489,7 +489,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     // Show means the map: the card goes, and on a phone the sheet goes down (alex 2026-12-30, Niseko in airplane mode: the
     // card stayed over the area just shown). Not while a save runs: its progress is on the card.
     if (b.dataset.show) { if (!busy) open(false); if (window.tfSnapTo) window.tfSnapTo("peek"); map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); }
-    else if (b.dataset.up) { if (busy || !upTo(a)) return; map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes, false, upTo(a)); }
+    else if (b.dataset.up) { if (taken() || !upTo(a)) return; map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes, false, upTo(a)); }
     else if (b.dataset.finish) { map.fitBounds([[a.box[0], a.box[1]], [a.box[2], a.box[3]]]); saveArea(a.box, a.name, a.id, a.boxes); }
     // While a save runs, Delete waited silently (alex 2026-12-18, Japan test: "I try to click delete on the one already
     // downloaded and it does nothing"): the cache is shared with the save in progress (the home area's Wi-Fi save too,
@@ -560,15 +560,16 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
         const u = urls[i++];
         let res = await cache.match(u), gone = false, size = res ? sizeOfRes(res) : 0;
         if (!res) {
-          for (let tries = 0; tries < 3 && !res; tries++) {
+          for (let tries = 0; tries < 3 && !res && !busy.stop; tries++) {
             if (!navigator.onLine && await noSignal()) break;
             try {
-              const r = await (/\.webp\?r=\d+$|\/(blocks|sharp|wide|sharp-r2|sharp-canada)\.json$/.test(u) ? fetch(u, { cache: "no-cache" }) : fetch(u));   // (a rebuilt photo itself, never sw.js's earlier one: orOlder; the lists of photos: today's)
+              const cut = busy.ac ? { signal: busy.ac.signal } : {};   // the home area's own save: its files on the way stop when it gives way
+              const r = await (/\.webp\?r=\d+$|\/(blocks|sharp|wide|sharp-r2|sharp-canada)\.json$/.test(u) ? fetch(u, { ...cut, cache: "no-cache" }) : fetch(u, cut));   // (a rebuilt photo itself, never sw.js's earlier one: orOlder; the lists of photos: today's)
               if (r.ok) { size = sizeOfRes(r); await cache.put(u, r); res = r; continue; }
               if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) { gone = true; break; }   // not there: asking again won't help
             }
             catch {}
-            await wait(800 * (tries + 1));   // dropped connection or a busy server (429, 5xx): give it a moment
+            if (!busy.stop) await wait(800 * (tries + 1));   // dropped connection or a busy server (429, 5xx): give it a moment
           }
         }
         // A file that doesn't exist (404: no winter photo, no fine heights or no map tile there) has nothing to save, so
@@ -741,11 +742,12 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       sqGo.disabled = big || !navigator.onLine;
     });
   }
+  let sqHid = false;   // the card went away for the square
   function sqMode(on) {
     if (frame.hidden === !on) return;
     frame.hidden = !on;
     document.body.classList.toggle("box-on", on);
-    if (!busy) card.hidden = on;   // out of the way while picking, back when done
+    if (on ? !taken() : sqHid) card.hidden = sqHid = on;   // out of the way while picking, back when done
     const gl = window.trailMap3d;
     if (on) { bigger = false; sqBig.setAttribute("aria-pressed", "false"); sqBig.textContent = "Bigger"; }
     if (on) { map.on("move", sqSize); if (gl) gl.on("move", sqSize); requestAnimationFrame(() => requestAnimationFrame(startSq)); }
@@ -839,7 +841,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   $("[data-st-acts]").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.dataset.stop != null) { if (busy) busy.stop = true; b.disabled = true; b.textContent = "Stopping…"; }
+    if (b.dataset.stop != null) { if (nextUp) nextUp.stop = true; else if (busy) busy.stop = true; b.disabled = true; b.textContent = "Stopping…"; }
     else if (b.dataset.retry) { const a = load().find((x) => x.id === b.dataset.retry); if (a) saveArea(a.box, a.name, a.id, a.boxes); }
   });
   // Where each save stands, for other scripts (cabin-trip.js: "Save the trip offline"): "saving", "saved" or "missing".
@@ -855,6 +857,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // file no server will ever send doesn't make the app ask for it all day.
   const autoTries = new Map();
   async function autoFinish() {
+    if (busy && busy.home) { autoLater(60000); return; }   // after the home area's own save
     if (busy || nextUp || !navigator.onLine) return;
     const a = load().find((x) => (x.missing || needsRing(x)) && !x.home && (autoTries.get(x.id) || 0) < 3);   // the home area: on Wi-Fi only (homeCheck)
     if (!a) return;
@@ -954,15 +957,15 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       LN.checkPermissions().then((p) => {
         if (!p || p.display !== "granted" || !busy) return;
         return LN.schedule({ notifications: [{ id: LEFT_ID, title: tr("Offline map not finished"),
-          body: `${savingName || ""}: ${tr("the save may pause while Trail Finder isn't open. Open the app to finish it.")}`,
+          body: `${nextUp ? nextUp.name : savingName || ""}: ${tr("the save may pause while Trail Finder isn't open. Open the app to finish it.")}`,
           schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true } }] });
       }).catch(() => {});
     } catch {}
   }
   document.addEventListener("visibilitychange", () => {
-    if (!busy || busy.home) return;
+    if (!taken()) return;
     leftNotice(document.hidden);
-    if (!document.hidden && busy.wake) busy.wake();   // the phone drops the screen lock when the app is left
+    if (!document.hidden && busy && busy.wake) busy.wake();   // the phone drops the screen lock when the app is left
   });
 
   const needAccount = () => (window.tfAccount && window.tfAccount.require ? window.tfAccount.require("Saving maps for no signal needs a free account. Sign in or create one, and the save starts right after.") : Promise.resolve(true));
@@ -977,20 +980,25 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     // Until 2026-12-31 the line above turned the new save away first, with no word: Niseko, tapped while the home area
     // was saving, was never saved.
     if (nextUp) return;
+    // What was asked for, as it stood at the tap: the sport or the map can change while the home area stops.
+    const asked = { sport: sportNow(), base: baseNow(), d3: $("[data-3d]").checked, replace: replaceNext === name };
+    if (!homeNext && (!auto || asked.replace)) replaceNext = null;
     if (busy && busy.home) {
-      nextUp = { name, box }; gaveWay = busy.gave = busy.stop = true;
+      const up = nextUp = { name, box, stop: false };
+      gaveWay = busy.gave = busy.stop = true;
+      if (busy.ac) busy.ac.abort();
       $("[data-save]").disabled = true;
-      showState("", `Saving ${name}…`, "Getting the map style…", 0);
+      showState("", `Saving ${name}…`, "Getting the map style…", 0, `<button class="btn" type="button" data-stop>Stop</button>`);
       tell(name);
-      for (let i = 0; busy && i < 300; i++) await wait(100);   // the files on their way: a few seconds, 30 at most
+      while (busy && !up.stop) await wait(50);   // under a second: its files on the way are cut short
       nextUp = null;
-      if (busy) { showState("bad", "⚠ Not saved", "The save stopped. Try again with signal.", null); $("[data-save]").disabled = false; tell(name); return; }
+      if (up.stop) { $("[data-state]").hidden = true; gaveWay = false; homeTried = 0; homeLater(60000); tell(name); renderList(); estimate(); return; }
     }
+    await removing;   // files an area being deleted shares with this one
     if (busy) return;
     // home: the home area, saved by itself on Wi-Fi (homeCheck below): no screen kept on, no notification, no toast.
     const home = homeNext || !!(id && (load().find((x) => x.id === id) || {}).home);
-    busy = { stop: false, pct: 0, box, replace: !home && replaceNext === name, home };
-    if (!home) replaceNext = null;
+    busy = { stop: false, pct: 0, box, replace: !home && asked.replace, home, ac: home && window.AbortController ? new AbortController() : null };
     homeNext = false;
     savingName = name;
     if (!home) $("[data-save]").disabled = true;
@@ -1003,9 +1011,9 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     const wake = async () => { try { if (navigator.wakeLock && (!lock || lock.released)) lock = await navigator.wakeLock.request("screen"); } catch {} };
     if (!home) { await wake(); if (busy) busy.wake = wake; }
     let sources = null, bytes = 0, failed = [];
-    const old0 = id && load().find((x) => x.id === id), sport = old0 ? sportOf(old0) : sportNow(), d3 = old0 ? !!old0.d3 : home ? want3d() : $("[data-3d]").checked;
+    const old0 = id && load().find((x) => x.id === id), sport = old0 ? sportOf(old0) : asked.sport, d3 = old0 ? !!old0.d3 : home ? want3d() : asked.d3;
     const dz = wantDz || (old0 ? +old0.dz || 12 : detailFor(box, sport, d3));
-    const ext = await extras(box, sport, d3, old0 ? old0.huntLayers : undefined, dz, old0 && old0.base ? old0.base : baseNow(), old0 && old0.back ? old0.back : undefined, boxes), huntLayers = ext.hunt ? ext.hunt.layers : undefined;
+    const ext = await extras(box, sport, d3, old0 ? old0.huntLayers : undefined, dz, old0 && old0.base ? old0.base : asked.base, old0 && old0.back ? old0.back : undefined, boxes), huntLayers = ext.hunt ? ext.hunt.layers : undefined;
     // partial: while the save runs (alex 2026-11-21, "can the app continue to download an offline map if you quit the
     // app?"): the area is in the list from the start as not finished, so a save cut short by leaving or closing the
     // app is picked up by itself the next time it opens (autoFinish), instead of vanishing from the list.
@@ -1018,7 +1026,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       // files are all in; one cut short is just tapped again.
       if (wantDz && (partial || failed.length || busy.stop)) return;
       const areas = load(), old = areas.find((x) => x.id === id);
-      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, ...(ext.d3 && ext.d3.far ? { far: 1 } : {}), more: 1, place: [...new Set([...((old && old.place) || []), ...ext.place.urls])], base: old && old.base ? old.base : baseNow(), ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}), ...(home ? { home: 1 } : {}), ...(ext.backHi ? { back: ext.backHi } : {}) };
+      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, ...(ext.d3 && ext.d3.far ? { far: 1 } : {}), more: 1, place: [...new Set([...((old && old.place) || []), ...ext.place.urls])], base: old && old.base ? old.base : asked.base, ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}), ...(home ? { home: 1 } : {}), ...(ext.backHi ? { back: ext.backHi } : {}) };
       if (old) { delete old.missing; delete old.missingUrls; }
       if (failed.length || busy.stop || partial) { entry.missing = Math.max(1, failed.length + busy.left); if (failed.length) entry.missingUrls = failed.slice(0, 20); }
       if (old) Object.assign(old, entry); else areas.push(entry);
@@ -1090,8 +1098,9 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     if (drawn && !home) setDrawn(null);   // the square is in the list now (Try again uses its own box)
     tell(name);
     renderList(); estimate();
-    if (!home && gaveWay) { gaveWay = false; homeTried = 0; homeLater(10000); }   // the home area it stopped is finished now
-    if (!ok && navigator.onLine && id && (autoTries.get(id) || 0) < 3) autoLater(120000);
+    const again = !ok && id && (!navigator.onLine || (autoTries.get(id) || 0) < 3);
+    if (again && navigator.onLine) autoLater(120000);
+    if (!home && gaveWay && !again) { gaveWay = false; homeTried = 0; homeLater(10000); }   // the home area it stopped is finished now, after this one's own tries
     return ok;
   }
 
@@ -1160,7 +1169,9 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   };
 
   // Delete an area's tiles, except ones another saved area also covers. With no areas left, empty the cache.
-  async function remove(a, areas) {
+  let removing = null;   // a delete under way: a save waits for it
+  const remove = (a, areas) => { const p = removeNow(a, areas), q = p.catch(() => {}).then(() => { if (removing === q) removing = null; }); removing = q; return p; };
+  async function removeNow(a, areas) {
     const rest = areas.filter((x) => x !== a);
     save(rest);
     if (window.tfLoadSport) await window.tfLoadSport("hunt").catch(() => {});
@@ -1247,16 +1258,26 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   const signedIn = () => { const A = window.tfAccount; return !A || !A.require || !!(A.signedIn ? A.signedIn() : A.user || A.savedSession); };
   let homeTimer = 0, homeTried = 0;
   const homeLater = (ms) => { clearTimeout(homeTimer); homeTimer = setTimeout(homeCheck, ms); };
+  async function dropHome(id) {
+    const now = load(), o = now.find((a) => a.id === id);
+    if (!o || busy || nextUp) return;
+    await remove(o, now).catch(() => {});
+    tell(o.name); if (!card.hidden) renderList();
+  }
   async function homeCheck() {
     if (busy || nextUp || !homeOn() || document.hidden || !navigator.onLine || !signedIn() || canTell === false) return;
     if (Date.now() - homeTried < 30 * 60e3) return;   // at most one try every half hour
     const at = homeAt();
     if (!at) return;
-    const areas = load(), old = areas.find((a) => a.home);
+    // Home moved and its new save gave way: two home areas, so the one around home now is finished, never a third started.
+    const areas = load(), homes = areas.filter((a) => a.home), old = homes.find((a) => inBox(at, a.box)) || homes[0];
     // Already saved by hand around it: nothing more to save.
-    if (areas.some((a) => !a.home && !a.missing && !a.boxes && inBox([at[0] - 0.05, at[1] - 0.07], a.box) && inBox([at[0] + 0.05, at[1] + 0.07], a.box))) return;
+    if (areas.some((a) => !a.home && !a.missing && !a.boxes && inBox([at[0] - 0.05, at[1] - 0.07], a.box) && inBox([at[0] + 0.05, at[1] + 0.07], a.box))) {
+      for (const o of homes.filter((a) => a.missing)) await dropHome(o.id);   // one it cut short is not needed any more
+      return;
+    }
     const moved = old && !inBox(at, old.box) && at.n >= opensIn(old.box) * 1.5 + 2, stale = old && Date.now() - old.at > 14 * DAY;
-    if (old && !moved && !stale && !old.missing) return;
+    if (old && !moved && !stale && !old.missing) { if (inBox(at, old.box)) for (const o of homes) if (o !== old) await dropHome(o.id); return; }
     if (!(await onWifi())) return;
     if (navigator.storage && navigator.storage.estimate) {
       const s = await navigator.storage.estimate().catch(() => null);
@@ -1281,7 +1302,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     const ok = await saveArea(box, name, old && !moved ? old.id : undefined, undefined, true);
     homeNext = false;
     // Moved: the old home area goes once the new one is in (the list read again: it may have changed meanwhile).
-    if (ok && moved) { const now = load(), o = now.find((a) => a.id === old.id); if (o && !busy) { await remove(o, now).catch(() => {}); tell(o.name); } }
+    if (ok) for (const o of load().filter((a) => a.home && !inBox(at, a.box))) if (moved || homes.length > 1) await dropHome(o.id);
     if (ok && !lsGet(HOME_SEEN) && window.tfToast) { lsSet(HOME_SEEN, "1"); window.tfToast(tr("Your home area is saved for weak or no signal (Offline maps).")); }
   }
   function homeText() {
