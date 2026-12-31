@@ -166,6 +166,47 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
   }, 300);
   // Phone test round 6 (2026-12-25, G14): in the Key, "Wildlife reserve or Quebec park: access fee" wrapped with "fee"
   // under its dot, and parks and reserves (tinted areas on the map) had round dots.
+  // alex 2026-12-30 (iPhone recording, Fishing 3D, Wedgemount Lake): the card's Depth row said "Depth lines", its button
+  // "Show depth lines on the map" turned the layer on (Layers 7 to 8) and nothing showed on the lake: BC has no survey of
+  // it. When the card opened again the Depth row was gone, and "Fish here" had no value beside it. BC's map server is
+  // stood in for: one lake with nothing listed, one the province has drawn.
+  await step(p, "fish", "Bug hunt 2: depth lines are offered only where a lake has some; the Depth row stays; Fish here says None on record", async () => {
+    let drawn = false;
+    const BC = /openmaps\.gov\.bc\.ca\/geo\/pub\/wfs/;
+    const stand = (r) => {
+      const u = decodeURIComponent(r.request().url()), fc = (props) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ type: "FeatureCollection", features: props.map((x) => ({ type: "Feature", properties: x })) }) });
+      if (/FWA_LAKES_POLY/.test(u)) return fc([{ GNIS_NAME_1: drawn ? "Drawn Lake" : "Wedgemount Lake", AREA_HA: 39.57, WATERBODY_KEY_GROUP_CODE_50K: "T1" }]);
+      if (/BATH_LAKE_BATHYMETRIC_SP/.test(u)) return fc(drawn ? [{ LAKE_BATHYMETRIC_ID: 1, LAKE_MAX_DEPTH_M: 20, LAKE_MEAN_DEPTH_M: 8 }] : []);
+      if (/FISS_FISH_OBSRVTN|BATH_SURVEY_MAP_SHEETS|FISS_LAKE_SURVEYS/.test(u)) return fc([]);
+      return r.fallback();
+    };
+    await page.route(BC, stand);
+    try {
+      const open = async (lat, lon, name) => {
+        await page.evaluate(([a, b, n]) => { window.tfLeaflet.setView([a, b], 13, { animate: false }); window.tfFish.spot(a, b, n); }, [lat, lon, name]);
+        await page.waitForFunction(() => document.querySelector("#fsSpot [data-sec=depth]") && document.querySelector("#fsSpot [data-sec=fish]"), null, { timeout: 25_000 })
+          .catch(async () => { throw new Error(`${name}: the card has no Depth row or no Fish here row: "${await page.evaluate(() => [...document.querySelectorAll("#fsSpot summary")].map((x) => x.textContent.trim()).join(" | ").slice(0, 200))}"`); });
+        return page.evaluate(() => { const d = document.querySelector("#fsSpot [data-sec=depth]"), f = document.querySelector("#fsSpot [data-sec=fish]"); return { sum: d.querySelector("summary span").textContent.trim(), btn: !!d.querySelector(".fs-depthon"), body: d.querySelector(".fs-secb").textContent.replace(/\s+/g, " ").trim(), fish: f.querySelector("summary span").textContent.trim() }; });
+      };
+      const a = await open(50.1599, -122.8151, "Wedgemount Lake");
+      if (a.btn || /depth lines$/i.test(a.sum)) throw new Error(`a lake with no survey still offers depth lines: "${a.sum}"${a.btn ? ", with the button" : ""}`);
+      if (!/No survey listed/.test(a.sum) || !/No depth survey is listed for this lake/.test(a.body)) throw new Error(`the Depth row doesn't say that no survey is listed: "${a.sum}" / "${a.body.slice(0, 120)}"`);
+      if (a.fish !== "None on record") throw new Error(`"Fish here" has "${a.fish || "(nothing)"}" beside it for a lake with no fish listed`);
+      drawn = true;
+      const b = await open(52.1, -121.9, "Drawn Lake");
+      if (!b.btn) throw new Error(`a lake BC has drawn doesn't offer its depth lines: "${b.sum}" / "${b.body.slice(0, 120)}"`);
+      await page.evaluate(() => { const d = document.querySelector("#fsSpot [data-sec=depth]"); d.open = true; d.querySelector(".fs-depthon").click(); });
+      await wait(400);
+      const on = await page.evaluate(() => ({ btn: !!document.querySelector("#fsSpot .fs-depthon"), note: (document.querySelector("#fsSpot .fs-depthis") || {}).textContent || "", sw: (document.querySelector('.fs-sw[data-k="depth"]') || {}).checked }));
+      if (on.btn || !/Depth lines are on the map/.test(on.note)) throw new Error(`after the tap the card doesn't say the lines are on: button ${on.btn}, "${on.note}"`);
+      if (on.sw === false) throw new Error("the tap didn't turn the Lake depth lines layer on");
+      const c = await open(52.1, -121.9, "Drawn Lake");
+      if (c.btn || !/Depth lines are on the map/.test(c.body)) throw new Error(`with the layer on, the Depth row is gone or offers the layer again: "${c.sum}" / "${c.body.slice(0, 120)}"`);
+    } finally {
+      await page.unroute(BC, stand);
+      await page.evaluate(() => { const s = document.querySelector('.fs-sw[data-k="depth"]'); if (s && s.checked) s.click(); }).catch(() => {});
+    }
+  }, 300);
   await step(p, "fish", "Bug hunt 2: the Key's long rows wrap beside their swatch; areas are squares", async () => {
     const btn = page.locator(".fs-keybtn").first();
     if (await page.evaluate(() => { const b = document.querySelector(".fs-keybox"); return !b || b.hidden; })) await btn.click();

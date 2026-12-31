@@ -153,6 +153,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane { display: flex; flex-direction: column; gap: 12px; font-size: .9rem; }
 #fishPane a { color: var(--accent); }
 #fishPane .fs-note { color: var(--muted); font-size: .76rem; margin: 0; }
+#fishPane .fs-depthon { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--line, #d8d4c8); border-radius: 999px; background: var(--card, #fff); color: inherit; font: inherit; font-size: .82rem; cursor: pointer; }
 #fishPane #fsNow .now-src { display: none; }   /* Conditions under it gives the source and time on the Fish page */
 #fishPane details.fs-sec { border-top: 1px solid var(--line); padding: 0; }
 #fishPane details.fs-sec > summary { list-style: none; display: grid; grid-template-columns: 16px auto minmax(0, 1fr) 10px; align-items: center; gap: 8px; padding: 10px 0; margin: 0; font-size: .86rem; cursor: pointer; }
@@ -1262,7 +1263,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   // Game fish lead the one-line summary, so a lake reads "Walleye, Yellow Perch +60" not "American Eel…".
   const GAME = ["walleye", "brook trout", "rainbow trout", "lake trout", "brown trout", "smallmouth bass", "largemouth bass", "northern pike", "muskellunge", "yellow perch", "atlantic salmon", "chinook salmon", "coho salmon", "steelhead", "bull trout", "cutthroat trout", "lake whitefish", "black crappie"];
   const gameRank = (n) => { const i = GAME.findIndex((g) => n.toLowerCase().includes(g)); return i < 0 ? 99 : i; };
-  const secFish = (h) => { const n = [...String(h).matchAll(/class="fs-chip"[^>]*>([^<]*)</g)].map((m) => m[1]).sort((a, b) => gameRank(a) - gameRank(b)); return fold("fish", IC.fish, "Fish here", n.length ? `${n.slice(0, 2).join(", ")}${n.length > 2 ? ` +${n.length - 2}` : ""}` : "", h); };
+  const secFish = (h) => { const n = [...String(h).matchAll(/class="fs-chip"[^>]*>([^<]*)</g)].map((m) => m[1]).sort((a, b) => gameRank(a) - gameRank(b)); return fold("fish", IC.fish, "Fish here", n.length ? `${n.slice(0, 2).join(", ")}${n.length > 2 ? ` +${n.length - 2}` : ""}` : "None on record", n.length ? h : `${h}<p class="fs-note">No fish are listed for this water in the records the app reads. That doesn't mean there are none.</p>`); };
   const secFlow = (h) => { const m = String(h).match(/fs-light" style="--c:([^"]+)"><\/span><b>([^<]+)<\/b>/); return fold("flow", IC.gauge, "Nearest river", m ? `<i class="fs-light" style="--c:${m[1]}"></i>${m[2]}` : "", h); };
   const secTide = (h) => { const m = String(h).match(/Next: <b>([^<]+)<\/b>/); return fold("tide", IC.wave, "Tides", m ? m[1].replace(/^./, (c) => c.toUpperCase()) : "", h); };
   const secAcc = (h) => { const n = (String(h).match(/<li/g) || []).length; return h && n ? fold("acc", IC.boat, "Fishing spots", `${n} nearby`, unhead(h)) : h; };
@@ -1384,25 +1385,58 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     return { name: titleCase(best.GAZETTED_NAME || ""), max: best.MAXIMUM_DEPTH, mean: best.MEAN_DEPTH > 0 ? best.MEAN_DEPTH : null, year: String(best.SURVEY_DATE || "").slice(0, 4) };
   }
   const surveyLine = (sv) => `<p>Deepest point surveyed: <b>${esc(Math.round(sv.max))} m</b>${sv.mean ? `, average ${esc(Math.round(sv.mean))} m` : ""}${sv.year ? ` (BC lake survey, ${esc(sv.year)})` : ""}.</p>`;
+  // Are there depth lines to draw on the map at this lake? alex 2026-12-30 (iPhone recording, Wedgemount Lake): the card
+  // offered "Show depth lines on the map" for a lake no province has surveyed, the tap drew nothing, and the Depth row
+  // was gone when the card opened again. The button shows only where lines exist: BC's few drawn lakes (asked live),
+  // Manitoba's own tiles (the tile at the spot holds lines), and the squares of data/fishing/depth for the rest.
+  async function depthLinesAt(lat, lon, pv, r = 1.5) {
+    if (pv === "bc") return wfs("WHSE_FISH.BATH_LAKE_BATHYMETRIC_SP", "LAKE_BATHYMETRIC_ID", `DWITHIN(SHAPE, SRID=4326;POINT(${lon} ${lat}), 60, meters)`).then((x) => x.length > 0).catch(() => false);
+    if (pv === "mb") {
+      const z = 14, n = 2 ** z, x = Math.floor(((lon + 180) / 360) * n), la = (lat * Math.PI) / 180, y = Math.floor(((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2) * n);
+      return fetch(`${MB_DEPTH}/tile/${z}/${y}/${x}.pbf`, { signal: timeout(8000) }).then((q) => (q.ok ? q.arrayBuffer() : null)).then((b) => !!b && b.byteLength > 40).catch(() => false);
+    }
+    const idx = await loadDepthIdx().catch(() => null);
+    if (!idx) return false;
+    const dla = r / 111, dlo = r / (111 * Math.cos((lat * Math.PI) / 180)), ks = new Set();
+    for (let a = Math.floor((lat - dla) * 4); a <= Math.floor((lat + dla) * 4); a++) for (let b = Math.floor((lon - dlo) * 4); b <= Math.floor((lon + dlo) * 4); b++) ks.add(`${a}_${b}`);
+    const near = ([x, y]) => Math.abs(y - lat) < dla && Math.abs(x - lon) < dlo;
+    for (const k of ks) {
+      if (!idx.t.has(k)) continue;
+      const f = await getSquare(k);
+      if (f.some((g) => (g.geometry.type === "Point" ? near(g.geometry.coordinates) : g.geometry.coordinates.some(near)))) return true;
+    }
+    return false;
+  }
+  const DEPTH_ON = `<p class="fs-note fs-depthis">Depth lines are on the map: zoom in on the lake to see them.</p>`;
+  // what each province's or territory's depth facts in the app are read from, for "no survey is listed"
+  const DEPTH_SRC = { bc: "BC's lake surveys, scanned depth maps and drawn depth lines", ab: "the Alberta Geological Survey's lake bathymetry", sk: "Saskatchewan's bathymetric maps", mb: "Manitoba's lake depth lines", on: "Ontario's lake depth lines and historic depth charts",
+    qc: "Quebec's lake bathymetry geobase", nb: "New Brunswick's lake soundings", ns: "Nova Scotia's lake inventory maps" };
   async function depthHtml(lat, lon, w, pv) {
     const idx = await loadDepthIdx().catch(() => null);
     const lake = idx && idx.lakes.map((x) => [x, km(lat, lon, x[0], x[1])]).filter(([x, d]) => d < x[2] + 0.2).sort((a, b) => a[1] - b[1])[0];
-    const lines = shown.has("depth") ? "" : `<p><button type="button" class="fs-depthon" data-ll="${lat},${lon}">${svg(IC.layers, 14)}Show depth lines on the map</button></p>`;
-    const isBC = !lake && pv === "bc" && (!w || /lake/i.test(w.kind || "lake"));
-    let [bc, sv] = isBC ? await Promise.all([bcDepthMaps(lat, lon), bcSurveyDepth(lat, lon)]) : [null, null];
+    const isLake = !w || /lake/i.test(w.kind || "lake");
+    const hasP = isLake || lake ? depthLinesAt(lat, lon, pv, lake ? Math.min(8, Math.max(1.5, lake[0][2] + 0.2)) : 1.5) : false;
+    const isBC = !lake && pv === "bc" && isLake;
+    let [bc, sv, has] = await Promise.all([isBC ? bcDepthMaps(lat, lon) : null, isBC ? bcSurveyDepth(lat, lon) : null, hasP]);
+    const lines = !has ? "" : shown.has("depth") ? DEPTH_ON : `<p><button type="button" class="fs-depthon" data-ll="${lat},${lon}">${svg(IC.layers, 14)}Show depth lines on the map</button></p>`;
     if (bc && sv && bc.name && sv.name && bc.name.toLowerCase() !== sv.name.toLowerCase()) sv = null;   // two lakes close by: only one lake's facts under its name
     const bsum = [sv ? `up to ${Math.round(sv.max)} m` : "", bc ? "depth map (PDF)" : ""].filter(Boolean).join(" · ");
     if (bc || sv) return fold("depth", IC.depth, "Depth", bsum.charAt(0).toUpperCase() + bsum.slice(1),
-      `<p><b>${esc((bc && bc.name) || (sv && sv.name) || "This lake")}</b>${bc ? ": depth map scanned by BC Fisheries" : ""}</p>${sv ? surveyLine(sv) : ""}${bc ? `<p>${bc.links.map(([u, t]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} (PDF)</a>`).join(" · ")}</p>` : ""}${lines}<p class="fs-note">From BC's lake surveys and bathymetric maps (Ministry of Environment, Fisheries). Old surveys: water levels and shorelines may have changed. Not for navigation. Depth lines on the map are only for the few BC lakes the province has drawn.</p>`);
-    if (!lake) return lines && w && /lake/i.test(w.kind || "lake") && !w.listOnly ? fold("depth", IC.depth, "Depth", "Depth lines", `${lines}<p class="fs-note">Lines show where a province surveyed the lake (BC, Alberta, Ontario, Quebec, Manitoba; New Brunswick soundings).</p>`) : "";
-    const [[, , , name, deep, links, prov]] = lake;
+      `<p><b>${esc((bc && bc.name) || (sv && sv.name) || "This lake")}</b>${bc ? ": depth map scanned by BC Fisheries" : ""}</p>${sv ? surveyLine(sv) : ""}${bc ? `<p>${bc.links.map(([u, t]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} (PDF)</a>`).join(" · ")}</p>` : ""}${lines}<p class="fs-note">From BC's lake surveys and bathymetric maps (Ministry of Environment, Fisheries). Old surveys: water levels and shorelines may have changed. Not for navigation.${has ? "" : " The province has drawn depth lines for only a few lakes, and this lake isn't one of them."}</p>`);
+    if (!lake) {
+      if (!w || !/lake/i.test(w.kind || "lake") || w.listOnly) return "";
+      return has ? fold("depth", IC.depth, "Depth", "Depth lines", `${lines}<p class="fs-note">Lines show where the province surveyed the lake. Old surveys: water levels and shorelines may have changed. Not for navigation.</p>`)
+        : fold("depth", IC.depth, "Depth", "No survey listed", `<p class="fs-note">No depth survey is listed for this lake in ${esc(DEPTH_SRC[pv] || "the open data the app reads for this province or territory")}.</p>`);
+    }
+    const [[, , , nm0, deep, links, prov]] = lake;
+    const name = nm0 === "NL" ? "" : nm0;   // Ontario's chart index writes NL for a lake with no name
     const a = links.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${/\.pdf$/i.test(u) ? "Depth map (PDF)" : `Depth chart${links.length > 1 ? ` ${i + 1}` : ""} (scan)`}</a>`).join(" · ");
     const sum = [deep != null ? `up to ${deep} m` : "", links.length ? "depth map" : ""].filter(Boolean).join(" · ");
     return fold("depth", IC.depth, "Depth", esc(sum), `<p><b>${esc(name || "This lake")}</b>${deep != null ? `: deepest point surveyed ${esc(deep)} m` : ""}</p>${a ? `<p>${a}</p>` : ""}${lines}<p class="fs-note">From ${esc(PROV_DEPTH[prov] || "the province")}. Old surveys: water levels and shorelines may have changed. Not for navigation.</p>`);
   }
   $("fsSpot").addEventListener("click", (e) => {
     const b = e.target.closest(".fs-depthon"); if (!b) return;
-    shown.add("depth"); applyLayers(); b.remove();
+    shown.add("depth"); applyLayers(); b.parentNode.outerHTML = DEPTH_ON;
     if (map.getZoom() < 14) map.setView(b.dataset.ll.split(",").map(Number), 14);
   });
 
