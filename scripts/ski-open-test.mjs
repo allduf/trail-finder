@@ -72,21 +72,22 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       const bad = await listsProblems(root);
       if (bad.length) throw new Error(bad.join(" · "));
     }, 0);
+    // The order, not the time (PR 1562, 2026-12-30: a slow test computer showed it after 3.7 s and failed a 3.5 s limit): the
+    // snow level is never answered and winter.js's own "enough waiting" for it is held too, so weather that waits for the
+    // snow level never shows here, however fast or slow the computer is.
+    await p.ctx.addInitScript(() => {
+      const real = window.setTimeout; window.tfHeldWaits = 0;
+      window.setTimeout = function (fn, ms, ...a) {
+        if (ms >= 1000 && typeof fn === "function" && /^\(\)\s*=>\s*ok\(null\)$/.test(String(fn)) && /winter\.js/.test(new Error().stack)) { window.tfHeldWaits++; return 0; }
+        return real.call(window, fn, ms, ...a);
+      };
+    });
     await step(p, "ski", "Opening: avalanche weather shows before Environment Canada's snow level", async () => {
       await page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
-      // From the first "Loading" to the weather itself.
-      const ms = await page.evaluate(() => new Promise((ok) => {
-        let t0 = 0; const end = Date.now() + 45000;
-        const look = () => { const t = (document.getElementById("avWx") || {}).textContent || "";
-          if (!t0 && t) t0 = performance.now();
-          if (/Avalanche weather at/.test(t)) ok(Math.round(performance.now() - t0)); else if (Date.now() > end) ok(-1); else setTimeout(look, 50); };
-        look();
-      }));
-      if (ms < 0) throw new Error("the avalanche weather never showed");
-      // Waiting for the snow level takes 5 s or more (winter.js gives it that long, and it never comes here). 3.5 s was
-      // under what a busy test computer needs without waiting: 3.9 s on 2026-12-30.
-      if (ms > 4800) throw new Error(`the avalanche weather showed after ${ms} ms: it waited for the snow level`);
-      if (!snow.length) throw new Error("the snow level wasn't asked for: nothing was held back in this check");
+      const shown = await page.waitForFunction(() => /Avalanche weather at/.test((document.getElementById("avWx") || {}).textContent || ""), null, { timeout: 45_000, polling: 50 }).then(() => true, () => false);
+      const held = await page.evaluate(() => window.tfHeldWaits);
+      if (!snow.length || !held) throw new Error(`nothing was held back in this check (snow level asked ${snow.length} times, waits for it ${held}): match it to winter.js again`);
+      if (!shown) throw new Error("the avalanche weather never showed while Environment Canada's snow level was held back: it waits for it");
     }, 0);
   } finally { await p.ctx.close(); }
 
@@ -159,9 +160,11 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       window.__tm.answer = new Promise((r) => { window.__tm.release = () => r({ under: true, drawn: true }); });
       const fix = (k, f) => Object.defineProperty(window, k, { configurable: true, get: () => f, set() {} });
       fix("tfWinterSoon", () => col("#0000ff"));
-      fix("tfWinterTile", () => { w.own++; if (!w.ownAt) w.ownAt = performance.now(); return new Promise(() => {}); });
+      fix("tfWinterTile", () => { w.own++; if (!w.ownAt) w.ownAt = performance.now(); return new Promise((ok) => { const t = setInterval(() => { if (w.go) { clearInterval(t); ok(col("#00ff00")); } }, 50); }); });
       let use; Object.defineProperty(window, "tfUse", { configurable: true, get: () => use && ((k, n, v) => { if (/^(full map|Full map|Page loaded)/.test(n)) w.rows.push([k, n, v]); return use(k, n, v); }), set(f) { use = f; } });
     })()`);
+    // The summer photo under Winter comes at once: it must not make the map read as full while the winter one is blurry.
+    await a.page.route(/arcgisonline\.com.*\/tile\//, (r) => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: DOT }));
     await step(a, "ski", "iPhone app: no missing squares while the phone's map opens", async () => {
       await a.page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
       const s = await a.page.evaluate(() => new Promise((ok) => {
@@ -183,6 +186,10 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       if (!(await a.page.evaluate(() => window.__w.own))) throw new Error("the phone's map didn't come, and the page never fetched its own close photos");
     }, 0);
     await step(a, "ski", "iPhone app: the time to a full map is sent, on the map people see", async () => {
+      // alex's recording 2026-12-30, 4:59 PM: "full map" was sent at 0.9 s, with only the blurry pictures on the map.
+      const blurry = await a.page.evaluate(() => { const n = window.__w.rows.length; window.__w.go = 1; return n; });
+      if (blurry) throw new Error("a map with only its blurry winter pictures, over whole summer ones, was timed as full");
+      await a.page.waitForFunction(() => window.__w.rows.length > 1, null, { timeout: 5000 }).catch(() => {});
       const r = await a.page.evaluate(() => window.__w.rows), full = r.filter((x) => x[1] === "full map");
       if (full.length !== 1 || !(full[0][2] > 0)) throw new Error(`"full map" was sent ${full.length} times (${JSON.stringify(r)})`);
       if (!r.some((x) => /^Full map: the page's map · ski$/.test(x[1]))) throw new Error(`it doesn't say which map it was: ${JSON.stringify(r)}`);
@@ -230,4 +237,70 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
       }, 0);
     } finally { await h.ctx.close(); }
   } finally { await a.ctx.close(); }
+
+  // 4. alex's recording 2026-12-30, 12:06 PM: opening Skiing showed a blurry photo for about half a second before the sharp
+  // map, and opening MTB showed its trails on white for a second. Both by the order of events, not by the clock.
+  // Skiing: the app began on MTB's map (its 1 MB drawing library loaded for nothing) and the phone's sharp map was asked for
+  // only once winter.js had changed that to Winter.
+  const s = await phone();
+  try {
+    const drawing = [];
+    s.page.on("request", (r) => { if (/vendor\/maplibre-gl-[\d.]+\.js/.test(r.url())) drawing.push(r.url()); });
+    await s.ctx.addInitScript(appStandIn, { platform: "ios", keys: [...(await iosKeys())], admin: true, photos: "sharp" });
+    await s.ctx.addInitScript(terms);
+    await s.ctx.addInitScript(() => { const T = window.Capacitor.Plugins.TrailMap, open = T.open; T.open = (o) => { window.__at = window.__at || { base: o.base, winter: !!o.winter, late: !!window.tfSki }; return open(o); }; });
+    // A busy phone: a timer waits behind every page script still to run (this step failed one run in GitHub's check 2026-12-31,
+    // on a slow machine: the map waited in one). Here "right after" is always that late, so it fails every time instead.
+    await s.ctx.addInitScript(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, !window.__at && !(ms > 0) ? 3000 : ms, ...a); });
+    await step(s, "ski", "iPhone app: the phone's Winter map is asked for at once, with nothing of MTB's map loaded", async () => {
+      await s.page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      const at = await s.page.waitForFunction(() => window.__at, null, { timeout: 20_000 }).then((h) => h.jsonValue(), () => null);
+      if (!at) throw new Error("the phone's map was never asked for");
+      if (at.base !== "winter" || !at.winter) throw new Error(`it opened on ${at.base}, not Winter`);
+      if (at.late) throw new Error("it was asked for only after winter.js had run");
+      await wait(1000);
+      if (drawing.length) throw new Error("MTB's map drawing library was loaded for an opening in Skiing");
+      // Asked for that early, it goes before the page's later files are here: what they send comes after it, none left out
+      // ("tfTest" stands for such a file).
+      const got = await s.page.evaluate(() => new Promise((ok) => {
+        const T = window.Capacitor.Plugins.TrailMap, layer = T.layer; let got = null;
+        T.layer = (o) => { if (o.key === "tfTest") got = o.data; return layer(o); };
+        window.tfNative.addLayer("tfTest", () => "words");
+        setTimeout(() => ok({ got, open: window.tfNative.isOpen() }), 300);
+      }));
+      if (got.open && got.got !== "words") throw new Error("a file that came after the phone's map was asked for never got its layer to it");
+      if (!got.open) throw new Error("the phone's map wasn't open: a later file's layer wasn't checked");
+    }, 0);
+  } finally { await s.ctx.close(); }
+  // MTB: the four files that draw its map came one after the other, each waiting for the page's other work.
+  const m = await phone();
+  try {
+    await m.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: 1 })); } catch {} });
+    const seen = new Set(); let free, held = 0;
+    const hold = new Promise((ok) => { free = ok; });
+    m.page.on("request", (r) => { const f = (r.url().match(/(maplibre-gl-leaflet|maplibre-contour|map-style)[\w.-]*\.js/) || [])[1]; if (f) seen.add(f); });
+    await m.page.route(/vendor\/maplibre-gl-[\d.]+\.js/, async (r) => { held++; await hold; await r.continue().catch(() => {}); });
+    await step(m, "mtb", "Opening: the files that draw MTB's map load together", async () => {
+      await m.page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "commit", timeout: 60_000 });
+      for (let i = 0; i < 150 && !(held && seen.size === 3); i++) await wait(100);
+      const n = seen.size; free();
+      if (!held) throw new Error("the drawing library wasn't asked for: nothing was held back in this check");
+      if (n < 3) throw new Error(`while the drawing library was coming, only ${n} of the 3 other files were asked for (${[...seen].join(", ")})`);
+      await m.page.waitForFunction(() => document.querySelector(".leaflet-gl-layer canvas, .maplibregl-canvas"), null, { timeout: 20_000 }).catch(() => { throw new Error("the map was never drawn"); });
+    }, 0);
+    // The library not coming the first time (a weak signal): the next try draws the map all the same.
+    await step(m, "mtb", "Opening: the map comes on the next try when its drawing library didn't load", async () => {
+      let fail = true;
+      await m.page.route(/vendor\/maplibre-gl-[\d.]+\.js/, (r) => (fail ? r.abort() : r.fallback()));
+      await m.page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      const first = await m.page.evaluate(() => window.tfLoadVectorLib().then(() => true, () => false));
+      if (first) throw new Error("the library loaded: nothing was tried again in this check");
+      await wait(500);
+      // (Adventure moto's roads look only at this: a bridge left without its library threw there)
+      if (await m.page.evaluate(() => !!window.L.maplibreGL && !window.maplibregl)) throw new Error("the drawing library didn't come, but the page still says it can draw with it");
+      fail = false;
+      const why = await m.page.evaluate(() => window.tfLoadVectorLib().then(() => { window.L.maplibreGL({ style: { version: 8, sources: {}, layers: [] } }).addTo(window.tfLeaflet); return ""; }).catch((e) => String(e && e.message || e)));
+      if (why) throw new Error(`the map can't be drawn on the second try: ${why}`);
+    }, 0);
+  } finally { await m.ctx.close(); }
 }
