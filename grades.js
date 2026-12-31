@@ -84,7 +84,7 @@
     flushing = true;
     for (const [k, v] of Object.entries(q)) {
       const e = await save(v.rows, v.grade).catch((x) => x.message || String(x));
-      if (!e || !offlineErr(e)) delete q[k];
+      if (!e || !(offlineErr(e) || /busy/.test(e))) delete q[k];
     }
     lsSet(QKEY, Object.keys(q).length ? q : null);
     flushing = false;

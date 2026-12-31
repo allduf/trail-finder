@@ -7,10 +7,10 @@ name: Merge line
 on:
   push:
     branches: [main]             # one just merged: next
-  pull_request_target:           # main's own copy of this file and the script, never the pull request's
+  pull_request:                  # not pull_request_target: GitHub blocks it in public repositories, no run ever started (seen 2026-12-30)
     types: [auto_merge_enabled, auto_merge_disabled, labeled, unlabeled, synchronize, edited]
   workflow_run:
-    workflows: ["Phone test", "Low power 3D", "Signal test", "Android app", "iPhone app"]
+    workflows: ["Phone test", "Screens", "Low power 3D", "Signal test", "Android app", "iPhone app"]
     types: [completed]
   schedule:
     - cron: "*/10 * * * *"       # a safety net only: GitHub ran it once in its first 8 hours (seen 2026-12-29)
@@ -21,10 +21,13 @@ permissions:
   pull-requests: write
   issues: write          # one comment when a pull request can't enter and its thread can't see why
   statuses: write        # the "merge line" check
-  actions: write         # start the checks GitHub holds on that commit, and this again (the timer below)
+  checks: read           # GitHub's own note on a job it had no Mac for
+  actions: write         # start the checks GitHub holds on that commit, ask for a Mac again, and this again (the timer below)
 
 jobs:
   line:
+    # From a fork or Dependabot, GitHub gives a read-only token: nothing to do there.
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -46,7 +49,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/merge-line.mjs --run
 
-  # While it is somebody's turn, look again in 8 minutes: checks started by a workflow may not start this one when they
+  # While it is somebody's turn, or a Mac is waited for, look again in 8 minutes: checks started by a workflow may not start this one when they
   # end, and the schedule above is far too rare. A newer look stops the older timer, so there is only ever one.
   timer:
     needs: line
