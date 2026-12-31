@@ -15,9 +15,10 @@ export function fishingRedosProblems() {
   } catch (e) {
     return ["fishing-redos-check: can't read fishing.js: " + e.message];
   }
-  const line = src.split("\n").find((l) => l.includes("const clean = (t) =>"));
+  // Spaces optional: the tests run on the trimmed copy (scripts/trim-site.mjs strips spaces between tokens).
+  const line = src.split("\n").find((l) => /const clean\s*=\s*\(t\)\s*=>/.test(l));
   if (!line) return ["fishing-redos-check: couldn't find clean() in fishing.js"];
-  if (!/String\(t \|\| ""\)\.slice\(0,\s*\d+\)/.test(line)) {   // the input cap specifically, not the result's t.slice(0, 137)
+  if (!/String\(t\s*\|\|\s*""\)\.slice\(0,\s*\d+\)/.test(line)) {   // the input cap specifically, not the result's t.slice(0, 137); spaces optional (trimmed copy)
     problems.push("fishing-redos-check: clean() no longer caps the text length before its trim regex (ReDoS guard missing)");
   }
   // Rebuild clean() on its own and hit it with a pathological line in a child, with a 1.5 s ceiling.
