@@ -131,6 +131,36 @@ export async function hunt5Check(h) {
           if (!/19 tags\s*no odds listed/.test(t)) throw new Error("a hunt whose odds the synopsis gives as N/A doesn't say \"no odds listed\"");
           if (/null|undefined|NaN/.test(t)) throw new Error(`the Limited entry list shows "${(/\S*(?:null|undefined|NaN)\S*( \S+)?/.exec(t) || [""])[0]}"`);
         }, 300);
+        // alex's iPhone, 2026-12-30: "Can we show the First Nation land too. I'm pretty sure not everyone can hunt there?" It
+        // was on the map in violet all along, under "Parks, towns and closures", and nothing in Layers named it.
+        await step(p, S, "Hunting report: First Nation land has its own switch in Layers, on from the start, and its own line in the Key", async () => {
+          const violet = () => page.evaluate(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.color === "#7048e8" && l.getLatLngs) n++; }); return n; });
+          const sw = (k) => page.evaluate((key) => { const i = document.querySelector(`#hnLayerList input[data-k="${key}"]`); return i ? { on: i.checked, label: i.closest("label").innerText.replace(/\s+/g, " ").trim() } : null; }, k);
+          const flip = async (k) => { await page.evaluate((key) => document.querySelector(`#hnLayerList input[data-k="${key}"]`).click(), k); await wait(500); };
+          await page.evaluate(() => { const sp = document.getElementById("hnSpot"); if (sp) sp.innerHTML = ""; window.tfLeaflet.setView([60.9, -135.4], 11, { animate: false }); });
+          await page.waitForFunction(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.color === "#7048e8" && l.getLatLngs) n++; }); return n > 0; }, null, { timeout: 20_000 })
+            .catch(() => { throw new Error("First Nation land isn't drawn on the map from the start"); });
+          const row = await sw("fn");
+          if (!row) throw new Error("Layers has no First Nation land switch");
+          if (!row.on || !/^First Nation land/.test(row.label)) throw new Error(`the First Nation land switch reads "${row.label}", ${row.on ? "on" : "off"} from the start`);
+          const key = await page.evaluate(() => { const b = document.querySelector(".hn-mapkey .hn-keybtn"), box = document.querySelector(".hn-mapkey .hn-keybox"); if (b && box && box.hidden) b.click(); const t = box ? box.innerText.replace(/\s+/g, " ") : ""; if (b && box && !box.hidden) b.click(); return t; });
+          if (!/First Nation land Reserve, Metis settlement or settlement land: ask first/.test(key)) throw new Error(`the Key has no line for First Nation land ("${key.slice(0, 120)}")`);
+          if (!/Conservation group's preserve: ask first/.test(key)) throw new Error("the Key has no line for the violet preserves of conservation groups, which stay with Parks, towns and closures");
+          if (/Reserve: ask first/.test(key)) throw new Error("the Key still lists reserves under Parks, towns and closures too");
+          await flip("rules");
+          if (!(await violet())) throw new Error("with Parks, towns and closures off, First Nation land left the map too");
+          await flip("rules"); await flip("fn");
+          const left = await violet();
+          await flip("fn");
+          if (left) throw new Error("with First Nation land off, it is still drawn");
+          if (!(await violet())) throw new Error("First Nation land didn't come back when switched on again");
+          // A phone that picked its layers before the switch existed keeps seeing the land.
+          await page.evaluate(() => { localStorage.setItem("tf:huntLayers2", JSON.stringify(["zones", "rules"])); localStorage.removeItem("tf:huntFnRow"); });
+          await ready(page);
+          const kept = await sw("fn");
+          if (!kept || !kept.on) throw new Error("a phone with its layers picked before this switch existed lost First Nation land from the map");
+          await page.evaluate(() => { localStorage.removeItem("tf:huntLayers2"); });
+        }, 300);
         await step(p, S, "Hunting report: a range ring's distance never sits on the spot's pin", async () => {
           const bad = [];
           for (const z of [15, 16, 17]) {

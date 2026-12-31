@@ -4400,6 +4400,8 @@ async function sportRun(sport, dev) {
     // C12: the webcam pins had no line in the map key, and a still picture said nothing about its age.
     const camPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
     await page.route(/sunpeaksresort\.com\/.*\.jpg/, (r) => r.fulfill({ contentType: "image/png", body: camPng }));
+    let agesOld = {};
+    await page.route(/\/data\/webcam-ages\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ t: new Date(Date.now() - 36e5).toISOString(), old: agesOld }) }));
     // The card closed before the next step opens its own: on a busy runner the Escape came in late and closed that one.
     const camGone = async () => { await page.keyboard.press("Escape").catch(() => {}); await page.waitForFunction(() => !document.querySelector("dialog.wc-dlg[open]"), null, { timeout: 5000 }).catch(() => {}); };
     await step(p, sport, "Webcams: a key line and the picture's load time", async () => {
@@ -4409,6 +4411,15 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => /Picture loaded from sunpeaksresort\.com at .+; the camera doesn't give the picture's own time\./.test((document.querySelector("dialog[open] .wc-at") || {}).textContent || ""), null, { timeout: 10000 });
     }, 500);
     await camGone();
+    // 2026-12-30: five Sun Peaks cameras had shown the same picture for a week and their cards said only when it loaded.
+    agesOld = { "sunpeaks-top-of-the-world": new Date(Date.now() - 400 * 864e5).toISOString() };   // over a year: the line must give the year
+    await step(p, sport, "Webcams: a picture stuck for days says so", async () => {
+      await page.evaluate(() => { const real = window.__now = Date.now; Date.now = () => real.call(Date) + 61 * 60000; window.tfWebcams.open("sunpeaks-top-of-the-world"); });   // past the hour the list is kept
+      try { await page.waitForFunction(() => /This picture hadn't changed since .+ 20\d\d.+ when checked .+\./.test((document.querySelector("dialog.wc-dlg[open] .wc-at") || {}).textContent || ""), null, { timeout: 10000 }); }
+      finally { await page.evaluate(() => { Date.now = window.__now; delete window.__now; }); }
+    }, 500);
+    await camGone();
+    await page.unroute(/\/data\/webcam-ages\.json/);
     await page.unroute(/sunpeaksresort\.com\/.*\.jpg/);
     // alex 2026-12-13: the Brandywine webcams said "hasn't sent a new picture" while the club's site showed one (their
     // camera now names pictures by its own clock, BB1_20261213110544.jpg, so guessing the name found nothing), and
@@ -4456,8 +4467,111 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d && d.querySelector("h2").textContent === "Metal Dome" && /MD1_20261230163001\.jpg/.test((d.querySelector(".wc-feed img") || {}).src || "") && /^Picture from /.test(d.querySelector(".wc-at").textContent); }, null, { timeout: 2000 });
       if (Date.now() - t0 > 2000) throw new Error("Metal Dome took over 2 s to open");
     }, 500);
+    // The first Brandywine camera took about 4 s to open after a quiet spell (measured 2026-12-30: the function that reads
+    // the club's page was asleep), over alex's 2 seconds. It is asked once the map shows one of these cameras, and a slow
+    // answer leaves the last picture this phone knows, with its own time, until the newest comes.
+    await camGone();
+    await page.unroute(/\/functions\/v1\/super-service\?cams=pmsc/);
+    let asked = 0, bb1 = { BB1: { src: "https://pmsccams.com/Images/BB1/BB1_20261230165001.jpg", at: new Date().toISOString() } };
+    await page.route(/\/functions\/v1\/super-service\?cams=pmsc/, async (r) => { asked++; await wait(4000); await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ cams: { pmsc: { ...bb1, MD1: { src: "https://pmsccams.com/Images/MD1/MD1_20261230170001.jpg", at: new Date().toISOString() } } } }) }).catch(() => {}); });
+    await step(p, sport, "Webcams: a slow answer still shows a picture in 2 seconds, and is asked for before the tap", async () => {
+      const later = () => page.evaluate(() => { const real = window.__now || Date.now, t = Date.now() + 5 * 60000 - real.call(Date); window.__now = real; Date.now = () => real.call(Date) + t; });
+      const src = (re, ms) => page.waitForFunction((x) => new RegExp(x).test((document.querySelector("dialog.wc-dlg[open] .wc-feed img") || {}).src || ""), re, { timeout: ms });
+      await later();
+      const t0 = Date.now();
+      await page.evaluate(() => window.tfWebcams.open("pmsc-metal-dome"));
+      await src("MD1_20261230163001", 2000).catch(() => { throw new Error("no picture 2 s after the tap while the club's page is slow"); });
+      if (!(await page.evaluate(() => /^Picture from /.test(document.querySelector("dialog.wc-dlg[open] .wc-at").textContent)))) throw new Error("the kept picture has no time");
+      console.log(`    Metal Dome with a 4 s answer: a picture after ${Date.now() - t0} ms`);
+      await page.route(/MD1_20261230170001\.jpg/, async (r) => { await wait(1500); await r.fulfill({ contentType: "image/png", body: camPng }).catch(() => {}); });
+      await page.evaluate(() => { window.__gap = 0; window.__gapT = setInterval(() => { const im = document.querySelector("dialog.wc-dlg[open] .wc-feed img"); if (!im || !im.naturalWidth) window.__gap++; }, 50); });
+      await src("MD1_20261230170001", 8000).catch(() => { throw new Error("the newest picture never replaced the kept one"); });
+      await wait(2000);   // (the old way, the new address came first and its picture 1.5 s later: black in between)
+      if (await page.evaluate(() => { clearInterval(window.__gapT); return window.__gap; })) throw new Error("the card goes black between the kept picture and the newest one");
+      // An answer without Brandywine Bowl (its page was slow) must not turn a recent picture into "hasn't sent a new picture".
+      await camGone();
+      await later();
+      bb1 = {};
+      const n0 = asked;
+      await page.evaluate(() => window.tfWebcams.open("pmsc-brandywine-bowl"));
+      await src("BB1_20261230165001", 2000).catch(() => { throw new Error("no kept Brandywine Bowl picture in 2 s"); });
+      await wait(4500);
+      if (asked === n0) throw new Error("the newest picture isn't asked for");
+      await src("BB1_20261230165001", 500).catch(() => { throw new Error("a recent picture was replaced by a note when one answer missed the camera"); });
+      // Big White gives no picture time: the kept one says it may be older, then the newest takes its place.
+      await camGone();
+      let bw = 1;
+      await page.route(/bigwhite\.com\/sites\/default\/files\/.*\.jpg/, (r) => r.fulfill({ contentType: "image/png", body: camPng }));
+      await page.route(/\/functions\/v1\/super-service\?cams=bigwhite/, async (r) => { const n = bw++; if (n > 1) await wait(3000); await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({ cams: { bigwhite: { gemlake: `https://www.bigwhite.com/sites/default/files/gemlake_${n}.jpg` } } }) }).catch(() => {}); });
+      const gem = JSON.parse(await readFile("data/webcams.json", "utf8")).cams.find((c) => c.feed === "bigwhite:gemlake").id;
+      await page.evaluate((id) => window.tfWebcams.open(id), gem);
+      await src("gemlake_1\\.jpg", 5000);
+      await camGone();
+      await later();
+      await page.evaluate((id) => window.tfWebcams.open(id), gem);
+      await src("gemlake_1\\.jpg", 2000).catch(() => { throw new Error("no Big White picture 2 s after the tap while the answer is slow"); });
+      if (!(await page.evaluate(() => /^This may be an older picture/.test(document.querySelector("dialog.wc-dlg[open] .wc-at").textContent)))) throw new Error("the kept Big White picture doesn't say it may be older");
+      await src("gemlake_2\\.jpg", 5000).catch(() => { throw new Error("the newest Big White picture never came"); });
+      await camGone();
+      await later();
+      const n = asked, v = await page.evaluate(() => { const m = window.tfLeaflet, c = m.getCenter(); m.setView([50.09, -123.18], 12, { animate: false }); return [c.lat, c.lng, m.getZoom()]; });
+      for (let i = 0; i < 40 && asked === n; i++) await wait(200);
+      await page.evaluate((x) => { window.tfLeaflet.setView([x[0], x[1]], x[2], { animate: false }); }, v);
+      if (asked === n) throw new Error("the cameras' pictures aren't asked for while the map shows Brandywine");
+    }, 500);
     await page.evaluate(() => { if (window.__now) { Date.now = window.__now; delete window.__now; } });
     await camGone();
+    // alex 2026-12-30 "all the camera ar really slow" (LTE): the owners' players took 1 to 15 s to show anything, and
+    // Roundhouse Lodge stayed a black player for 10 s. One camera of each kind here, its player answering only after 8 s:
+    // the camera's latest picture must be up well under 2 s, saying where it comes from and that the live one is starting.
+    const slowHosts = /skaping\.com|youtube\.com|ipcamlive\.com\/player\/player\.php|cmd=embed|roundshot\.com\/ptarmigan|CameraPlayer\.aspx|video\.nest\.com|brownrice\.com\/embed|\.m3u8/;
+    const stillHosts = /skaping\.s3\.|i\.ytimg\.com|snapshot\.php|cmd=poster|backend\.roundshot\.com|GetCameraThumbnail|dropcam\.com|brownrice\.com\/snapshot/;
+    const camSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#7a96b8"/></svg>`;
+    await page.route(slowHosts, async (r) => { await wait(8000); await r.fulfill({ contentType: "text/html", body: "<p>player</p>" }).catch(() => {}); });
+    await page.route(stillHosts, async (r) => { await wait(300); await r.fulfill({ contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" }, body: camSvg }).catch(() => {}); });
+    await page.route(/getcamerastreamstate\.php/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"details":{"streamavailable":"1"}}' }));
+    await page.route(/player\.brownrice\.com\/\?sn=/, (r) => r.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: 'camera_a["playlistUrl"] = "https://live9.brownrice.com:444/a/main_playlist.m3u8"; camera_a["offline"] = "";' }));
+    await step(p, sport, "Webcams: every kind of player shows the camera's picture first while it starts", async () => {
+      const times = [], bad = [];
+      const open = async (id, note) => {
+        const t0 = Date.now();
+        await page.evaluate((i) => window.tfWebcams.open(i), id);
+        const up = await page.waitForSelector("dialog.wc-dlg[open] .wc-cover img", { timeout: 2000 }).then(() => true, () => false), ms = Date.now() - t0;
+        times.push(`${id} ${ms}`);
+        const t = await page.evaluate(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return { at: d.querySelector(".wc-at").textContent, say: d.querySelector(".wc-feed").innerText.trim() }; });
+        if (!up) bad.push(`${id}: no picture 2 s after the tap while its player is slow`);
+        else if (!/^Picture (from|loaded from) /.test(t.at)) bad.push(`${id}: its picture doesn't say where or when it is from ("${t.at}")`);
+        else if (!note.test(t.say)) bad.push(`${id}: nothing says the live one is starting ("${t.say}")`);
+      };
+      for (const id of ["grouse-peak-cam", "khmr-eagle-s-eye", "manning-alpine-bear-chair", "grouse-chalet-cam", "louise-360-super-cam", "mtwash-eagle-cam", "apex-easy-rider"]) { await open(id, /^Starting the live picture…$/); await camGone(); }
+      // The player isn't held back by the picture, and is not hidden for ever.
+      await open("grouse-peak-cam", /^Starting the live picture…$/);
+      await page.waitForFunction(() => { const f = document.querySelector("dialog.wc-dlg[open] .wc-feed iframe"); return f && /skaping\.com/.test(f.src); }, null, { timeout: 2000 }).catch(() => bad.push("the live player never starts behind the picture"));
+      await page.click("dialog.wc-dlg[open] .wc-cover");
+      if (await page.locator("dialog.wc-dlg[open] .wc-cover").count()) bad.push("a tap on the picture doesn't show the live player");
+      await camGone();
+      // Whistler Blackcomb's cameras: the iPhone plays the stream itself.
+      await page.evaluate(() => { const v = HTMLMediaElement.prototype; window.__cpt = v.canPlayType; window.__play = v.play; v.canPlayType = () => "maybe"; v.play = () => new Promise(() => {}); });
+      try {
+        await open("wb-roundhouse", /^Starting the live video…$/);
+        await page.waitForFunction(() => /The live video hasn't started yet\. This is the camera's last picture\./.test(document.querySelector("dialog.wc-dlg[open] .wc-feed").innerText), null, { timeout: 7000 }).catch(() => bad.push("a video that doesn't start says nothing after 5 s"));
+        await page.evaluate(() => document.querySelector("dialog.wc-dlg[open] video").dispatchEvent(new Event("playing")));
+        const left = await page.evaluate(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d.querySelectorAll(".wc-cover").length + d.querySelector(".wc-at").textContent; });
+        if (left !== "0") bad.push(`the last picture stays over the playing video (${left})`);
+        await camGone();
+        // Low Power Mode refuses to start a video by itself: the player's own button is in reach, and a dead stream still says so.
+        await page.evaluate(() => { HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException("tap to play", "NotAllowedError")); });
+        await page.evaluate(() => window.tfWebcams.open("wb-peak"));
+        await page.waitForFunction(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d.querySelector("video") && !d.querySelector(".wc-cover"); }, null, { timeout: 4000 }).catch(() => bad.push("in Low Power Mode the picture covers the play button"));
+      } finally { await page.evaluate(() => { HTMLMediaElement.prototype.canPlayType = window.__cpt; HTMLMediaElement.prototype.play = window.__play; }); }
+      await camGone();
+      console.log(`    First picture, ms after the tap: ${times.join(", ")}`);
+      if (bad.length) throw new Error(bad.join(" · "));
+    }, 500);
+    await camGone();
+    for (const re of [slowHosts, stillHosts, /getcamerastreamstate\.php/, /player\.brownrice\.com\/\?sn=/]) await page.unroute(re);
     // 2026-12-15: Nova Scotia Webcams allows a link to the Ski Wentworth cameras, never their pictures ("Please do not
     // embed any images directly"). Its card must hold no picture, frame or video, and link to their page once.
     await step(p, sport, "Webcams: a link-only owner's card shows no picture, only their page", async () => {

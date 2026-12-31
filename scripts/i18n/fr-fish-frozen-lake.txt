@@ -1,0 +1,4 @@
+Lake likely frozen ||| Lac probablement gelé
+Lake likely frozen (an estimate) ||| Lac probablement gelé (une estimation)
+An estimate from the air temperature at the spot (the last day and the next 3). Bite stars are for open water, so none are shown for this lake. ||| Une estimation d'après la température de l'air à l'endroit (la dernière journée et les 3 prochaines). Les étoiles d'activité valent pour l'eau libre : aucune n'est affichée pour ce lac.
+Fishing: on a lake the app estimates as frozen, the card says "Lake likely frozen" in place of bite stars and the nearest river's flow. ||| Pêche : sur un lac que l'application estime gelé, la fiche indique « Lac probablement gelé » à la place de l'activité estimée et du débit de la rivière la plus proche.
