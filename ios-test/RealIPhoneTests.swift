@@ -25,7 +25,7 @@ import os
 final class RealIPhoneTests: XCTestCase {
     private var problems: [String] = []
     private var rounds: [String: Int] = [:]
-    private var lines = false, why = false, sharp = false, tour = false, roads = false, warnings = 0
+    private var lines = false, why = false, sharp = false, tour = false, roads = false, day = false, warnings = 0
     private var shotFromViews = false   // the screenshot is a copy of the app's views, not the screen: "black" isn't trusted
     private lazy var out: URL = {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tf")
@@ -47,8 +47,8 @@ final class RealIPhoneTests: XCTestCase {
         }
         report(phone)
         for s in sports where !s.isEmpty { 
-            why = s.hasSuffix("-why"); lines = s.contains("-lines"); sharp = s.hasSuffix("-sharp"); tour = s.hasSuffix("-tour"); roads = s.hasSuffix("-roads")
-            autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "").replacingOccurrences(of: "-why", with: "").replacingOccurrences(of: "-sharp", with: "").replacingOccurrences(of: "-tour", with: "").replacingOccurrences(of: "-roads", with: "")) }
+            why = s.hasSuffix("-why"); lines = s.contains("-lines"); sharp = s.hasSuffix("-sharp"); tour = s.hasSuffix("-tour"); roads = s.hasSuffix("-roads"); day = s.hasSuffix("-day")
+            autoreleasepool { run(s.replacingOccurrences(of: "-lines", with: "").replacingOccurrences(of: "-why", with: "").replacingOccurrences(of: "-sharp", with: "").replacingOccurrences(of: "-tour", with: "").replacingOccurrences(of: "-roads", with: "").replacingOccurrences(of: "-day", with: "")) }
         }
         report(["kind": "done", "problems": problems])
         XCTAssertTrue(problems.isEmpty, "Problems: \(problems)")
@@ -418,6 +418,11 @@ final class RealIPhoneTests: XCTestCase {
                     }
                 }
             }
+            return
+        }
+        if day {   // "ski-day" (HardSkiDay.swift): every Skiing layer on, close up at three places, twice over
+            HardSkiDay.run(.init(js: { self.js($0) }, step: { step($0, $1) }, slide: { slide($0, to: $1, $2, $3) }, direction: { num("direction") }, tilt: { tilt($0) },
+                                 rest: { rest($0, $1) }, memory: { self.footprintMB() }, shot: { self.shot("\(sport)-\($0)") }, problem: { self.problems.append("\(sport), \($0)") }))
             return
         }
         step("tipped to the horizon") { look in tilt(80); rest(5, look) }
