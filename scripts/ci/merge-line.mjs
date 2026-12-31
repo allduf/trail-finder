@@ -328,10 +328,13 @@ async function main(dry) {
   // Its turn came and it already has the newest main, so no new run starts: if its phone test waits in the queue
   // of the changes that don't have their turn (job "room" in phone-test.yml), it starts again with every machine it needs.
   // Runs started on its turn never wait there. Not started again in time: the next look does it ("cancelled").
+  // "force": a plain cancel still waits for a machine for the jobs that run whatever happens ("phone", "computer"), and
+  // the next run waits for that (over 15 min on 2026-12-31, with all 20 machines busy).
+  const stop = (r) => api(`/actions/runs/${r.id}/force-cancel`, "POST");
   const slow = d.act === "wait" && p.runs.find((r) => r.name === "Phone test" && r.status !== "completed");
   if (slow) try {
     if (!inQueue(jobsOf(slow.id))) return;
-    api(`/actions/runs/${slow.id}/cancel`, "POST");
+    stop(slow);
     for (let i = 0; i < 24 && slow.status !== "completed"; i++) { await sleep(5); slow.status = api(`/actions/runs/${slow.id}`).status; }
     api(`/actions/runs/${slow.id}/rerun`, "POST");
     console.log(`  "Phone test" (run ${slow.id}) leaves the queue and starts again`);
@@ -353,6 +356,9 @@ async function main(dry) {
   for (let i = 0; i < 24 && sha === p.sha; i++) { await sleep(5); sha = api(`/pulls/${p.number}`).head.sha; }
   if (sha === p.sha) { console.log("::warning::the new commit has not shown yet: the next run goes on"); return; }
   setStatus({ sha }, "pending", `${TURN}: waiting for its checks`);
+  // The test of the commit before is of no use now, and the new one waits until it has ended.
+  for (const r of p.runs) if (r.name === "Phone test" && r.status !== "completed")
+    try { stop(r); } catch (e) { console.log(`::warning::could not stop the old "Phone test" (run ${r.id}): ${why(e)}`); }
   await sleep(30);
   start(runsOf(sha), "action_required");
 }
