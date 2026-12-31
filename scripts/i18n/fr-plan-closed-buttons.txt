@@ -1,0 +1,1 @@
+Closing Plan a route after the keyboard was up or the phone was turned no longer hides Key and My location under the tabs. ||| Fermer Planifier un trajet après avoir utilisé le clavier ou tourné le téléphone ne cache plus Légende et Ma position sous les onglets.
