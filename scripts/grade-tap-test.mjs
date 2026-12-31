@@ -59,6 +59,33 @@ export async function gradeTapProblems(page, root) {
     tap("black"); await tick(); w.calls[5].answer(); await tick();
     go("blue"); await tick();
     is("the grade from before comes late", "black", /Your grade is in/);
+    // Its card closed (hidden, still in the page), then refused.
+    w.toast = ""; tap("green"); await tick(); box.style.display = "none"; w.calls[6].answer("refused"); await tick();
+    if (!/Couldn't save/.test(w.toast)) bad.push("refused with its card hidden: nothing said");
+    box.style.display = "";
+    // Counts read again while a grade waits: it still counts, and a refusal takes only that one off.
+    const t10 = { id: 10, osmType: "way", tags: {} };
+    window.fetch = async () => ({ ok: true, json: async () => [{ osm_type: "way", osm_id: 10, grade: "blue", riders: 1 }] });
+    w.wait = null; w.had = null;
+    window.tfGrades.show(t10); await tick(); tap("blue"); await tick();
+    window.dispatchEvent(new Event("online")); await tick();
+    if (window.tfGrades.of(10).n !== 2) bad.push(`counts read again: ${window.tfGrades.of(10).n} riders, not 2`);
+    w.calls[7].answer("refused"); await tick();
+    if ((window.tfGrades.of(10) || { n: 0 }).n !== 1) bad.push("a refusal took off another rider's grade");
+    // Signed in, but that couldn't load this time: kept, not thrown away.
+    const acct = window.tfAccount, cl = acct.client; acct.savedSession = true; acct.client = null;
+    tap("black"); await tick();
+    if ((queue().w10 || {}).grade !== "black") bad.push("signed in but not loaded: the grade is thrown away");
+    acct.client = cl;
+    // The phone's storage takes nothing: the grade still goes up.
+    const t11 = { id: 11, osmType: "way", tags: {} }, put = Storage.prototype.setItem;
+    window.tfGrades.show(t11); await tick();
+    Storage.prototype.setItem = () => { throw new Error("QuotaExceededError"); };
+    const c = w.calls.length; tap("blue"); await tick();
+    if (!w.calls.slice(c).some((x) => x.grade === "blue")) bad.push("with the phone's storage full the grade never goes up");
+    w.calls.slice(c).forEach((x) => x.answer()); await tick();
+    is("storage full", "blue", /Your grade is in/);
+    Storage.prototype.setItem = put;
     return bad;
   });
 }

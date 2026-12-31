@@ -45,7 +45,7 @@
   async function loadCounts() {
     const acct = window.tfAccount;
     if (!acct || !acct.enabled || !navigator.onLine) return;
-    const next = new Map();
+    const next = new Map(), n = ins;
     try {
       for (let from = 0; from < 50000; from += 1000) {
         const r = await fetch(`${acct.url}/rest/v1/trail_grade_counts?select=osm_type,osm_id,grade,riders`, {
@@ -56,6 +56,8 @@
         if (rows.length < 1000) break;
       }
     } catch { return; }
+    if (n !== ins) return loadCounts();   // a grade got in meanwhile: these may be the counts before it
+    Object.values(queued()).forEach((v) => count(next, v.rows, v.from || null, v.grade));   // the ones still waiting count here too
     const before = JSON.stringify([...counts]), after = JSON.stringify([...next]);
     counts = next;
     lsSet(CACHE, Object.fromEntries(next));
@@ -66,16 +68,17 @@
   // Every grade waits on this device (tf:gradeQueue: trail key -> { rows, grade, at, from, blind }) until the server has it, so a
   // grade shows at the tap (alex 2026-12-31: the buttons went grey until the server answered) and none is lost when the
   // signal goes or the app is closed. from: the grade the counts had before; blind: tapped before the rider's own was known.
-  const queued = () => lsGet(QKEY) || {};
-  const putQueued = (q) => lsSet(QKEY, Object.keys(q).length ? q : null);
-  const had = new Map(), landed = new Map(), busy = new Map();   // by trail key: the grade the server has, how many got in, being sent
+  let mem = null;   // the same list, only while this phone's storage takes nothing (full, or off)
+  const queued = () => (mem ? JSON.parse(JSON.stringify(mem)) : lsGet(QKEY) || {});
+  const putQueued = (q) => { lsSet(QKEY, Object.keys(q).length ? q : null); mem = JSON.stringify(lsGet(QKEY) || {}) === JSON.stringify(q) ? null : q; };
+  const had = new Map(), landed = new Map(), busy = new Map(); let ins = 0;   // ins: how many got in, all trails; by trail key: the grade the server has, how many got in, being sent
   const SAVE_MS = 10000;
   async function save(rows, grade) {
     const acct = window.tfAccount, ctl = new AbortController(), until = (b) => (b.abortSignal ? b.abortSignal(ctl.signal) : b);
     let t = 0;
     const go = async () => {
       await acct.load();
-      if (!acct.client || !acct.user) return "Sign in first";
+      if (!acct.client || !acct.user) return acct.savedSession ? "network" : "Sign in first";   // signed in, but that couldn't load this time: kept
       if (ctl.signal.aborted) return "network";
       const ids = rows.map((r) => r.osm_id), type = rows[0].osm_type;
       const { error } = await until(grade
@@ -91,7 +94,7 @@
   // The trail whose card is open says how it went, if it's this one.
   const tell = (k, msg, grade) => {
     const box = document.getElementById("riderGrade");
-    if (!box || !current || keyOf(current.osmType || "way", current.id) !== k) return false;
+    if (!box || !box.getClientRects().length || !current || keyOf(current.osmType || "way", current.id) !== k) return false;
     if (grade !== undefined) mine = grade;
     paint(box, current, msg);
     return true;
@@ -107,11 +110,11 @@
       if (!now) return null;
       const last = now.at === v.at;   // no newer tap meanwhile
       if (!e) {
-        had.set(k, v.grade); landed.set(k, (landed.get(k) || 0) + 1);
+        had.set(k, v.grade); landed.set(k, (landed.get(k) || 0) + 1); ins++;
         if (last) delete q[k]; else { now.from = v.grade; now.blind = false; }
         putQueued(q);
         if (v.blind) loadCounts();
-        if (last && !later) tell(k, v.grade ? "Thanks! Your grade is in." : "Your grade is taken back.");
+        if (last) tell(k, v.grade ? "Thanks! Your grade is in." : "Your grade is taken back.");
         continue;
       }
       if (!last) continue;   // the newer tap is tried, and says how it went
@@ -140,7 +143,7 @@
     loadCounts();
   }
   // Count the change on this device right away, so the trail shows it before the next load.
-  function countHere(rows, was, now) {
+  function count(counts, rows, was, now) {
     rows.forEach((r) => {
       const k = keyOf(r.osm_type, r.osm_id), c = { ...(counts.get(k) || {}) };
       if (was && c[was]) c[was]--;
@@ -148,6 +151,9 @@
       LEVELS.forEach((l) => { if (!c[l]) delete c[l]; });
       if (Object.keys(c).length) counts.set(k, c); else counts.delete(k);
     });
+  }
+  function countHere(rows, was, now) {
+    count(counts, rows, was, now);
     lsSet(CACHE, Object.fromEntries(counts));
     changed();
   }
@@ -203,7 +209,7 @@
     current = t; mine = null;
     const box = document.getElementById("riderGrade"), k = keyOf(t.osmType || "way", t.id), w = queued()[k];
     if (!box) return;
-    if (w) mine = w.grade;   // given here, not in yet: newer than the server's
+    mine = w ? w.grade : had.get(k) || null;   // w: given here, not in yet, newer than the server's
     paint(box, t);
     const acct = window.tfAccount;
     if (!acct || !acct.enabled || !acct.user || !navigator.onLine) return;
