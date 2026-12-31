@@ -123,18 +123,28 @@ async function phone(opts = PHONE) {
   });
   // Older builds opened the Today card by itself once a day: kept off here (today.js now never pops up).
   await ctx.addInitScript(() => { try { localStorage.setItem("tf:todayAuto", "false"); } catch {} });
+  // WebKit prints an error object by its class name alone ("Error", "pt"): its own words and place are printed instead, so a
+  // download cut off by a page change is told from a real error (PR 1555, 2026-12-30: "console: Error", nothing more).
+  await ctx.addInitScript(() => {
+    const print = console.error;
+    console.error = (...a) => print.apply(console, a.map((e) => {
+      if (!(e instanceof Error)) return e;
+      const at = /([\w.-]+\.(?:js|html))(?:\?[^:]*)?:(\d+)/.exec(e.stack || "");
+      return `${e.name}: ${e.message}` + (at ? ` @@${at[1]}:${at[2]}` : "");
+    }));
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => { const m = String(e.message || e); if (!NETWORK.test(m)) errors.push(m.split("\n")[0].slice(0, 200) + where(e)); });
   page.on("console", (m) => {
     if (m.type() !== "error") return;
-    const t = m.text();
+    const [t, at] = m.text().split(" @@");   // the place is only said, never read by the rules below
     // Uncaught errors also show here in some browsers; downloads that were cut off and the map library's tile errors don't count.
     if (NETWORK.test(t) || /Failed to load resource|AJAXError|tile|status of 4\d\d|status of 5\d\d|WebGL|GL_|Unrecognized feature/i.test(t)) return;
     // WebKit words the map library's same tile errors another way: a map picture cut off mid-download is a
     // createImageBitmap error, and its AJAXError prints as the error's short class name ("pt"), from the library's file.
     if (/reading the Blob argument to createImageBitmap/.test(t) || (/^[\w$]{1,3}$/.test(t.trim()) && /vendor\/maplibre-gl/.test((m.location() || {}).url || ""))) return;
-    errors.push("console: " + t.split("\n")[0].slice(0, 200));
+    errors.push("console: " + t.split("\n")[0].slice(0, 200) + (at ? ` @${at.split("\n")[0]}` : ""));
   });
   page.on("crash", () => errors.push("the page crashed (out of memory?)"));
   return { ctx, page, errors, blocked, desk };
@@ -4314,7 +4324,11 @@ async function sportRun(sport, dev) {
     // Skiing bug hunt 2026-12-17 (N2, N3): at 9:53 pm Big White's Alpine T-bar showed green "Open" beside its 3:30 pm
     // closing time (only Vail's and MtnPowder's lifts were closed after their hours), and the Sea to Sky Gondola said
     // "Open today" and "Skis and boards can go up today" after its 5 pm closing.
+    // Run just after midnight at Whistler, nothing has closed yet today: these two waited for a "Closed for today" that
+    // can't come before 12:02 am (seen 2026-12-30 at 12:01 am).
+    const midnight = () => /^(00|24):0[01]/.test(new Date().toLocaleTimeString("en-GB", { timeZone: "America/Vancouver" }));
     await step(p, sport, "Lift card: past its closing time at any resort", async () => {
+      if (midnight()) return;
       const o = await liftBox("wb", { src: "other", t: ago(0), lifts: [{ n: "Harmony 6 Express", s: "open", o: "00:00", c: "00:01" }] }, "Harmony 6 Express Chairlift", "Closed for today: past its closing time", "min wait|walk on");
       if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift past its closing time is drawn green (${o.c})`);
     }, 500);
@@ -4327,6 +4341,7 @@ async function sportRun(sport, dev) {
       if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift read before its opening time is drawn green (${o.c})`);
     }, 500);
     await step(p, sport, "Lift card: the gondola after its closing time", async () => {
+      if (midnight()) return;
       // Hours as the gondola's page gives them, with no minutes ("9am", "5pm"): the review found "5pm" wasn't read, so the
       // card still said "Open today" after closing. Closing is this hour at the gondola (12:00am-12:01am just after midnight).
       const hr = +new Date().toLocaleTimeString("en-GB", { timeZone: "America/Vancouver", hour: "2-digit", hour12: false }) % 24;
@@ -12928,6 +12943,9 @@ for (const dev of DEVICES) {
   // Back from My rides or Help, the map is as it was left (alex 2026-12-27: "it's like it restarted"): scripts/page-over-test.mjs.
   await import("./page-over-test.mjs").then((m) => m.pageOverCheck({ phone, SITE, SPORTS, DESK, desk: dev === "desk", results, appStandIn, iosKeys, androidKeys }))
     .catch((e) => results.push({ sport: "app", step: "My rides opens over the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+  // Skiing picked from MTB once left the app (2026-12-30): scripts/back-out-check.mjs.
+  if (dev === "phone") await import("./back-out-check.mjs").then((m) => m.backOutCheck({ phone, step, SITE, wait }))
+    .catch((e) => results.push({ sport: "app", step: "A slow step back never leaves the app", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   await signIn(dev);
   // Signing in loads the app again once, not twice (alex 2026-12-29): scripts/signin-once/check.mjs.
   await import("./signin-once/check.mjs").then((m) => m.signInOnceCheck({ phone, step, SITE, wait, opts: dev === "desk" ? DESK : PHONE, desk: dev === "desk" }))
