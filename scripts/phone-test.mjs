@@ -38,6 +38,7 @@ import { inPart, partText } from "./ci/parts.mjs";
 import { droppedRideProblems, lostRideProblems } from "./dropped-ride-test.mjs";
 import { wxSavedProbe } from "./wx-saved-test.mjs";
 import { gradeTapProblems } from "./grade-tap-test.mjs";
+import { pinPictureProblems } from "./pin-picture-test.mjs";
 import { pinShut3dProbe, pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
@@ -10551,6 +10552,16 @@ async function gradeTapCheck() {
   } finally { await p.ctx.close().catch(() => {}); }
 }
 
+async function pinPictureCheck() {
+  const p = await phone();
+  try {
+    await p.page.goto(SITE + "privacy.html", { waitUntil: "domcontentloaded", timeout: 30_000 });   // any small page: the pins are tried alone on it
+    const bad = await pinPictureProblems(p.page, root);
+    results.push({ sport: "app", step: "iPhone app: pins come to native 3D with their real icons, never as plain squares first", ok: !bad.length, note: bad.join(" · "), shot: "" });
+    console.log(`${bad.length ? "✗" : "✓"} iPhone app: pins come to native 3D with their real icons${bad.length ? "\n    " + bad.join("\n    ") : ""}`);
+  } finally { await p.ctx.close().catch(() => {}); }
+}
+
 async function appBuilds() {
 if (mine("app checks")) {
 await nearbyCheck().catch((e) => results.push({ sport: "app", step: "Group with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -10628,6 +10639,7 @@ await closureTopCheck().catch((e) => results.push({ sport: "ski", step: "Snowmob
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinsBackOnCheck();
 await gradeTapCheck().catch((e) => results.push({ sport: "mtb", step: "MTB: a trail grade shows at the tap", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await pinPictureCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins come to native 3D with their real icons, never as plain squares first", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await emptyLinesCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
