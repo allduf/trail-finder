@@ -62,7 +62,9 @@ let slow = 0;   // ms each outside file takes
 async function open(sport, sw, wifi) {
   const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, hasTouch: true, isMobile: true, locale: "en-CA", serviceWorkers: sw ? "allow" : "block" });
   await ctx.addInitScript((sport) => { try { for (const [k, v] of [["tf:todayAuto", "false"], ["trailfinder-signed-in", "1"], ["tf-home-off", "1"]]) localStorage.setItem(k, v); if (!localStorage.getItem("tf:sport")) localStorage.setItem("tf:sport", JSON.stringify(sport)); } catch {} }, sport);
-  if (wifi) await ctx.addInitScript(() => Object.defineProperty(navigator, "connection", { configurable: true, value: { type: "wifi" } }));   // the app asks once, 3 s after it opens
+  // On Wi-Fi (the app asks once, 3 s after it opens), with room on the phone: the home area saves by itself only with 1 GB
+  // free, and the test browser on GitHub gives a private window less than that.
+  if (wifi) await ctx.addInitScript(() => { Object.defineProperty(navigator, "connection", { configurable: true, value: { type: "wifi" } }); StorageManager.prototype.estimate = async () => ({ quota: 64e9, usage: 0 }); });
   const outside = async (route) => {
     const u = route.request().url(), h = { "access-control-allow-origin": "*" };
     if (slow || ctx.slow) await wait(slow || ctx.slow);
