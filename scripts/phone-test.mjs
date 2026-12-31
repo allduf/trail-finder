@@ -4464,7 +4464,10 @@ async function sportRun(sport, dev) {
       await src("MD1_20261230163001", 2000).catch(() => { throw new Error("no picture 2 s after the tap while the club's page is slow"); });
       if (!(await page.evaluate(() => /^Picture from /.test(document.querySelector("dialog.wc-dlg[open] .wc-at").textContent)))) throw new Error("the kept picture has no time");
       console.log(`    Metal Dome with a 4 s answer: a picture after ${Date.now() - t0} ms`);
-      await src("MD1_20261230170001", 6000).catch(() => { throw new Error("the newest picture never replaced the kept one"); });
+      await page.route(/MD1_20261230170001\.jpg/, async (r) => { await wait(1500); await r.fulfill({ contentType: "image/png", body: camPng }).catch(() => {}); });
+      await page.evaluate(() => { window.__gap = 0; window.__gapT = setInterval(() => { const im = document.querySelector("dialog.wc-dlg[open] .wc-feed img"); if (!im || !im.naturalWidth) window.__gap++; }, 50); });
+      await src("MD1_20261230170001", 8000).catch(() => { throw new Error("the newest picture never replaced the kept one"); });
+      if (await page.evaluate(() => { clearInterval(window.__gapT); return window.__gap; })) throw new Error("the card goes black between the kept picture and the newest one");
       // An answer without Brandywine Bowl (its page was slow) must not turn a recent picture into "hasn't sent a new picture".
       await camGone();
       await later();
@@ -4536,6 +4539,11 @@ async function sportRun(sport, dev) {
         await page.evaluate(() => document.querySelector("dialog.wc-dlg[open] video").dispatchEvent(new Event("playing")));
         const left = await page.evaluate(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d.querySelectorAll(".wc-cover").length + d.querySelector(".wc-at").textContent; });
         if (left !== "0") bad.push(`the last picture stays over the playing video (${left})`);
+        await camGone();
+        // Low Power Mode refuses to start a video by itself: the player's own button is in reach, and a dead stream still says so.
+        await page.evaluate(() => { HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException("tap to play", "NotAllowedError")); });
+        await page.evaluate(() => window.tfWebcams.open("wb-peak"));
+        await page.waitForFunction(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d.querySelector("video") && !d.querySelector(".wc-cover"); }, null, { timeout: 4000 }).catch(() => bad.push("in Low Power Mode the picture covers the play button"));
       } finally { await page.evaluate(() => { HTMLMediaElement.prototype.canPlayType = window.__cpt; HTMLMediaElement.prototype.play = window.__play; }); }
       console.log(`    First picture, ms after the tap: ${times.join(", ")}`);
       if (bad.length) throw new Error(bad.join(" · "));

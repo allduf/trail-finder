@@ -220,7 +220,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     if (im) im.onerror = () => off(c, seq, why, { ...opts, still: "" });   // the kept-fresh last picture failed: the note alone (Skiing bug hunt 2026-12-10)
     if (b) b.onclick = () => { if (opts.onRetry) opts.onRetry(); };
     const at = dlg.querySelector(".wc-at");
-    if (!still && at) { at.textContent = ""; delete at.dataset.st; }   // no picture left to date
+    if (at) { at.textContent = ""; delete at.dataset.st; }   // the picture shown now, if any, writes its own line
     if (still && !blob) refresh = setInterval(() => { const im = box.querySelector("img"); if (im && box.isConnected) im.src = bust(still); }, 30000);
   }
   // Brownrice: the stream address their own player would use, from their player script. alex 2026-11-14 ("web cam not
@@ -259,6 +259,8 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     const box = boxFor(c, seq);
     if (!box) return;
     clearInterval(refresh);
+    const at = dlg.querySelector(".wc-at");
+    if (at) { at.textContent = ""; delete at.dataset.st; }   // "Try their player": the last picture's line goes with it
     box.innerHTML = frame(c, c.embed);
     coverPlayer(c, seq, still || Promise.resolve({}));
   }
@@ -271,11 +273,12 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   function skapingStill(path, step) {
     const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
     const now = Math.floor(Date.now() / (step * 60000)) * step * 60000;
-    // Each one arrives 1 to 5 minutes after its time, so one asked for sooner isn't there yet.
+    // "mini" is 360 px high, wide enough for the card and a quarter the size. Each one arrives 1 to 7 minutes after its
+    // time, so one asked for sooner may not be there yet.
     const urls = [0, 1, 2].map((i) => {
       const at = new Date(now - i * step * 60000), p = Object.fromEntries(fmt.formatToParts(at).map((x) => [x.type, x.value]));
-      return { at, url: `https://skaping.s3.gra.io.cloud.ovh.net/${path}/${p.year}/${p.month}/${p.day}/large/${p.hour}-${p.minute}.jpg` };
-    }).filter((x) => Date.now() - x.at > 6 * 60000);
+      return { at, url: `https://skaping.s3.gra.io.cloud.ovh.net/${path}/${p.year}/${p.month}/${p.day}/mini/${p.hour}-${p.minute}.jpg` };
+    }).filter((x) => Date.now() - x.at > 7 * 60000);
     return { ...urls[0], next: urls.slice(1) };
   }
   const ytPic = (id) => `https://i.ytimg.com/vi/${id}/maxresdefault_live.jpg?t=${Math.floor(Date.now() / 60000)}`;
@@ -338,13 +341,14 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   function coverPlayer(c, seq, still) {
     const f = boxFor(c, seq)?.querySelector("iframe");
     if (!f) return;
-    // The picture goes first: the player's own files would share the line with it. 1 second at most.
+    // The picture goes first: the player's own files would share the line with it. 2 seconds at most.
     const src = f.dataset.src;
     let t0 = 0;
     const begin = () => { if (!t0 && f.isConnected) { t0 = Date.now(); f.src = src; } };
     const { uncover, cover } = coverWith(c, seq, still || quickStill(c), false, begin);
-    setTimeout(begin, 1000);
-    f.addEventListener("load", () => { if (t0) setTimeout(uncover, Math.min(12000, Math.max(2500, 3 * (Date.now() - t0)))); });
+    setTimeout(begin, 2000);
+    // (a picture that comes after the player has loaded stays out: the live one may be showing)
+    f.addEventListener("load", () => { if (t0) setTimeout(uncover, !cover.isConnected ? 0 : Math.min(12000, Math.max(2500, 3 * (Date.now() - t0)))); });
     setTimeout(uncover, 20000);
     cover.onclick = uncover;
     ytPlays = ytOf(c) ? uncover : null;
@@ -377,7 +381,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
       if (++tries > 4) { done = true; v.removeAttribute("src"); v.load(); return fail(); }
       v.src = src + (tries > 1 ? "?r=" + tries : "");
       // The phone wants a tap to play (Low Power Mode): the player's own button must be in reach.
-      v.play().catch((e) => { if (e && e.name === "NotAllowedError" && !done) { done = true; clearTimeout(timer); uncover(); } });
+      v.play().catch((e) => { if (e && e.name === "NotAllowedError" && !done) { clearTimeout(timer); uncover(); } });
       timer = setTimeout(again, 12000);
     };
     v.addEventListener("playing", () => { done = true; clearTimeout(timer); uncover(); });
@@ -445,7 +449,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   function askNames(kind) {
     const acct = window.tfAccount;
     if (!acct || !acct.url) return Promise.resolve(null);
-    if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store", signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (!d || !d.cams || !d.cams[kind] || !Object.keys(d.cams[kind]).length) camFiles[kind] = null;   // no answer: asked again next time
       else keepNames(kind, d.cams[kind]);
       return d;
@@ -514,11 +518,18 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     came = true; clearTimeout(early);
     showPicture(c, seq, got);
   }
-  function showPicture(c, seq, got) {
+  function showPicture(c, seq, got, loaded) {
     const box = boxFor(c, seq);
     if (!box) return;   // another cam opened meanwhile
     const shownNow = box.querySelector("img");
     if (shownNow && got && ((got.src && !got.refresh && shownNow.src === got.src) || got.unread)) return;   // the same picture, or no answer: it stays
+    if (shownNow && got && got.src && !loaded) {   // the kept picture stays until the newest one is here
+      const src = got.refresh ? bust(got.src) : got.src, im = new Image();
+      im.referrerPolicy = "no-referrer";
+      im.onload = () => showPicture(c, seq, { ...got, src, refresh: false }, true);
+      im.src = src;
+      return;
+    }
     const at = dlg.querySelector(".wc-at");
     if (at) delete at.dataset.st;
     if (got && got.src) {
