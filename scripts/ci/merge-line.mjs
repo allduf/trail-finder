@@ -26,7 +26,8 @@ const TURN = "Its turn";
 const NATIVE = /^(ios-app\/|android-app\/|native-map\.js$)/;
 const NATIVE_CHECKS = ["Low power 3D", "Signal test"];   // not required on main, but needed for the apps (CLAUDE.md)
 const APP_CHECKS = [...NATIVE_CHECKS, "Android app", "iPhone app"];   // waited for whenever they run on the commit
-const MAC_CHECKS = ["Tough conditions (phone apps)"];                 // needs a Mac too
+const MAC_CHECKS = ["Tough conditions (phone apps)", "Side by side", "Slope card"];   // need a Mac too
+const wantsMac = (name) => APP_CHECKS.includes(name) || MAC_CHECKS.includes(name);
 const START_MIN = 45;    // on its turn this long and a needed check has not even started: it steps aside
 const GREEN_MIN = 30;    // green this long and GitHub still has not merged it: it steps aside
 const RETRY_MIN = 60;    // a "By hand" one gets another try after this long
@@ -213,6 +214,9 @@ function selfTest() {
   job("failed: not a missing Mac", { ...at, conclusion: "failure" }, note, false);
   const list = (what, got, want) => { console.log(`${got === want ? "✓" : "✗"} ${what}`); if (got !== want) fails++; };
   const none = { ...at, conclusion: "cancelled", runner_name: null }, says = () => [{ message: note }];
+  // PR 1566 on 2026-12-31: Side by side got no Mac twice, was taken for a real failure, and nobody asked again.
+  for (const n of ["Side by side", "Slope card", "Tough conditions (phone apps)"]) list(`"${n}" is asked a Mac for again`, wantsMac(n), true);
+  list("Phone test needs no Mac", wantsMac("Phone test"), false);
   list("no Mac beside a grey line: a missing Mac", onlyNoMac([{ conclusion: "success" }, { conclusion: "neutral" }, none], says), true);
   list("no Mac beside a failed job: not", onlyNoMac([{ conclusion: "failure" }, none], says), false);
   list("only a grey line: nothing to ask for", onlyNoMac([{ conclusion: "neutral" }], says), false);
@@ -249,7 +253,7 @@ async function main(dry) {
     const newest = new Map();
     for (const r of api(`/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`).workflow_runs)
       if (r.name !== "Merge line" && (!newest.has(r.name) || newest.get(r.name).created_at < r.created_at)) newest.set(r.name, r);   // its own runs are no check
-    return [...newest.values()].map((r) => { const app = APP_CHECKS.concat(MAC_CHECKS).includes(r.name), none = app && ["failure", "cancelled"].includes(r.conclusion) && noMac(r.id);
+    return [...newest.values()].map((r) => { const app = wantsMac(r.name), none = app && ["failure", "cancelled"].includes(r.conclusion) && noMac(r.id);
       return { id: r.id, name: r.name, status: r.status, conclusion: none ? "failure" : r.conclusion, attempt: r.run_attempt,
       doneMin: minutes({ created_at: r.updated_at }),
       lost: r.name === "Phone test" && r.status !== "completed" && lost(jobsOf(r.id)),
@@ -303,8 +307,9 @@ async function main(dry) {
     api(`/statuses/${p.sha}`, "POST", { state, description, context: CONTEXT });
   };
   // One comment per reason, only for what the pull request's thread can't see elsewhere.
-  const say = (p, text) => {
-    const mark = `<!-- merge-line:${text} -->`;
+  // sha: once per commit. #1574 merged main in, was refused again two hours later, and its thread was not told (2026-12-31).
+  const say = (p, text, sha = "") => {
+    const mark = `<!-- merge-line:${text}${sha && ` ${sha}`} -->`;
     if (all(`/issues/${p.number}/comments`).some((c) => (c.body || "").includes(mark))) return;
     api(`/issues/${p.number}/comments`, "POST", { body: `${mark}\n**Not in the merge line yet.** ${text}.\n\nHow the line works: \`scripts/ci/merge-line.mjs\`.` });
   };
@@ -320,8 +325,8 @@ async function main(dry) {
   for (const r of d.asks) console.log(`Due to ask for a Mac again: "${r.name}" (run ${r.id}, try ${r.attempt + 1} of ${MAC_TRIES})`);
   console.log(d.leader ? `Next step: ${d.act} #${d.leader.number}` : "Nobody can go now.");
   if (!act) return;
-  // Somebody's turn is on, or a Mac is waited for: the workflow's timer job looks again in a few minutes.
-  if (d.again && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "again=true\n");
+  // Somebody's turn is on, or a Mac is waited for: scripts/ci/merge-line-watch.mjs looks again.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `again=${d.again}\nleader=${d.leader?.number || 0}\n`);
 
   // Out of the line (auto-merge off, a draft) with a green left over: taken back, or it could merge later out of turn.
   for (const l of left) if (lineStatus(l.head.sha)?.state === "success") setStatus({ sha: l.head.sha }, "pending", "Not in line: auto-merge is off");
@@ -363,10 +368,11 @@ async function main(dry) {
   try { api(`/pulls/${p.number}/update-branch`, "PUT", { expected_head_sha: p.sha }); }
   catch (e) {
     console.log(`::warning::#${p.number}: main not taken in: ${why(e)}`);
+    // Refused for good when the pull request changes a file of .github/workflows: a workflow's own token may not (#1574, #1575).
     // a new push, a rate limit or a GitHub hiccup: the next run tries again
     if (/expected.head.sha|rate limit/i.test(why(e)) || !/HTTP 4(03|22)/.test(why(e))) return;
     const text = "By hand: merge main into this branch and push, GitHub refused the automatic update";
-    setStatus(p, "pending", text, true); say(p, text);
+    setStatus(p, "pending", text, true); say(p, text, p.sha);
     return;
   }
   // GitHub holds the checks of a commit made by a workflow until someone starts them (seen on #710, 2026-11-10).

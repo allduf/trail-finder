@@ -45,7 +45,7 @@ if (base.err) { console.error(base.err); process.exit(1); }
 const ORDER = `visitors setup trail-reports trail-grades trail-photos trail-matches usage moderation privacy ride-share ski-points strava
   shared-trips push live-share rider-trails road-reports testers friends photo-ai-limits photo-ai-person-limits agreements privacy-2
   visitors-kind usage-more usage-limits usage-scrub friends-names trail-reports-closed ask-limits live-share-2 road-reports-2
-  road-reports-hazard road-reports-ski abuse-limits live-limits alert-phones delete-account account-limits`.split(/\s+/);
+  road-reports-hazard road-reports-ski abuse-limits live-limits alert-phones delete-account account-limits photo-wipe`.split(/\s+/);
 const left = process.argv.includes("--without") ? process.argv[process.argv.indexOf("--without") + 1] : "";
 const files = readdirSync(new URL("../supabase/", import.meta.url)).filter((f) => f.endsWith(".sql")).map((f) => f.slice(0, -4));
 let bad = 0;
@@ -199,6 +199,27 @@ check("a rider isn't an admin or a friend", as(B, "select tf_is_admin(), tf_is_f
   const first = save("https://fcm.googleapis.com/fcm/send/abc"), again = save("https://fcm.googleapis.com/fcm/send/def");
   check("a phone saves its alerts, and again with a new address", !first.err && !again.err, first.err || again.err);
   check("a saved phone can't be pointed at another server", /bad subscription/.test(save("https://example.com/hook").err), "it was accepted");
+}
+// 8b. A deleted photo's file goes too (check of 2026-12-31: Storage deletes only what the person may both see and delete;
+// trail photos and photo search pictures had no see rule, so the file could stay). Run --without photo-wipe to see it fail.
+{
+  const D = "dddddddd-0000-4000-8000-00000000000d";
+  psql(`insert into auth.users (id, email) values ('${D}', 'd@example.com');
+    insert into storage.objects (bucket_id, name, owner, metadata) values ('trail-photos', '${D}/1.jpg', '${D}', '{"size":1}'), ('trail-match-photos', '2026-12/d.jpg', '${D}', '{"size":1}'), ('trail-match-photos', '2026-12/a.jpg', '${A}', '{"size":1}')`);
+  const wipe = (n) => `delete from storage.objects where name = '${n}'`, left = (n) => own(`select count(*) from storage.objects where name = '${n}'`);
+  as(B, wipe(`${D}/1.jpg`)); as(B, wipe("2026-12/d.jpg")); as(null, wipe("2026-12/d.jpg"));
+  check("nobody deletes another rider's photo files", left(`${D}/1.jpg`) === "1" && left("2026-12/d.jpg") === "1");
+  check("nobody lists another rider's photo search pictures", as(B, "select count(*) from storage.objects where bucket_id = 'trail-match-photos'").out === "0" && as(D, "select string_agg(name, ',') from storage.objects where bucket_id = 'trail-match-photos'").out === "2026-12/d.jpg");
+  as(D, wipe(`${D}/1.jpg`)); as(D, wipe("2026-12/d.jpg"));
+  check("a rider's own trail photo and photo search files can be deleted", left(`${D}/1.jpg`) === "0" && left("2026-12/d.jpg") === "0" && left("2026-12/a.jpg") === "1", "the file stayed");
+  psql(`delete from storage.objects where name like '2026-12/%'; delete from auth.users where id = '${D}'`);
+}
+// 8c. Every table that keeps who wrote a row lets go of it when the account is deleted (a new table too).
+{
+  const kept = own(`select string_agg(c.table_name, ', ') from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
+    where c.table_schema = 'public' and c.column_name = 'user_id' and t.table_type = 'BASE TABLE' and not exists (select 1 from pg_constraint k where k.contype = 'f'
+      and k.conrelid = format('public.%I', c.table_name)::regclass and k.confrelid = 'auth.users'::regclass and k.confdeltype in ('c', 'n'))`);
+  check("deleting an account reaches every table that keeps a rider's things", !kept, kept);
 }
 // 9. Deleting an account takes that rider's things only.
 {

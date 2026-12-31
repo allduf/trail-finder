@@ -2365,7 +2365,8 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
   // The vector map needs MapLibre GL (same copy as the 3D view) and its Leaflet bridge, loaded on first use.
   const GL = "vendor/maplibre-gl-5.24.1";
   let glLoading = null;
-  function loadScript(src) { return new Promise((ok, fail) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = fail; document.head.append(s); }); }
+  // (async = false: scripts asked for together download together and run in the order they were asked for)
+  function loadScript(src) { return new Promise((ok, fail) => { const s = document.createElement("script"); s.async = false; s.src = src; s.onload = ok; s.onerror = fail; document.head.append(s); }); }
   // One copy of the MapLibre library for the flat map's vector styles and the 3D map (map3d.js asks here too). Opening
   // the app straight into 3D in Adventure moto loaded it twice at once: the second copy replaced the first, so the
   // dirt roads and elevation lines of ADV topo, set up on the first copy, never drew in 3D (alex's recording 2026-11-17).
@@ -2404,8 +2405,10 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
   function loadVectorLib() {
     if (!glLoading) {
       if (!window.maplibregl) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = GL + ".css"; document.head.append(l); }
-      glLoading = window.tfLoadMaplibre()
-        .then(() => L.maplibreGL || loadScript("vendor/maplibre-gl-leaflet-0.1.3.js"))
+      const lib = window.tfLoadMaplibre();
+      glLoading = Promise.all([lib, L.maplibreGL || loadScript("vendor/maplibre-gl-leaflet-0.1.3.js").then(() => {
+        if (!window.maplibregl) L.maplibreGL = undefined;   // the library didn't come: a bridge that ran without it can't draw, so the next try loads it again
+      })])
         .catch((e) => { glLoading = null; throw e; });
     }
     return glLoading;
@@ -2415,6 +2418,8 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
   // phone default), and keep 3 screens of them around the view instead of 2: alex 2026-10-25 "I want the app go as
   // quick as this" (Outmap, which fills the map as you pan). Without this, half of a fast pan showed grey holes.
   const FAST_TILES = { updateWhenIdle: false, updateInterval: 100, keepBuffer: 3 };
+  // map3d.js and native-map.js have run (the line after them, below), or failed to load.
+  let photosIn = new Promise((ok) => { for (const [on, n] of [[window, "tf:photosin"], [document, "DOMContentLoaded"]]) on.addEventListener(n, () => { photosIn = null; ok(); }, { once: true }); });
   async function makeBase(key) {
     const [url, base] = BASEMAPS[key];
     const opt = { ...base, ...FAST_TILES };
@@ -2429,6 +2434,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
     if (/^osm/.test(key)) opt.className = "base-calm";
     // Winter: Esri's summer photo under a square shows only once that square's winter photo has come (or isn't there),
     // never green summer first (alex's recordings 2026-12-18: the summer map for about a second before Winter in Skiing).
+    if (key === "winter" && photosIn) await photosIn;   // the app opening in Skiing: map3d.js draws its squares
     const snow = key === "winter" ? winterPhotos() : null;
     const layer = key === "sat" || key === "sathybrid" || key === "winter" ? new EsriDeep(url, { ...opt, backup: key !== "winter", hold: snow && winterHold(snow) }) : L.tileLayer(url, opt);
     if (key === "winter") return L.layerGroup([layer, snow]);
@@ -2469,9 +2475,11 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
   let msLoading = null;
   const LIVE_ATTR = '<a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">&copy; OpenMapTiles</a> ' + OSM_ATTR;
   function loadMapStyle() {
-    if (!msLoading) msLoading = loadVectorLib()
-      .then(() => window.mlcontour || loadScript("vendor/maplibre-contour-0.1.1.js").catch(() => null))
-      .then(() => window.tfMapStyle || loadScript("map-style.js?v=__V__"))
+    // All four files at once, not one after the other: while the app starts, every step waited for the page's other work, so
+    // MTB showed its trails on white for a second before the map (alex's recording 2026-12-30).
+    if (!msLoading) msLoading = Promise.all([loadVectorLib(),
+      window.mlcontour || loadScript("vendor/maplibre-contour-0.1.1.js").catch(() => null),
+      window.tfMapStyle || loadScript("map-style.js?v=__V__")])
       .catch((e) => { msLoading = null; throw e; });
     return msLoading;
   }
@@ -2534,7 +2542,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
       createTile(c, done) {
         const cv = document.createElement("canvas"), ac = new AbortController();
         cv.width = cv.height = 256;
-        cv._stop = () => ac.abort();
+        cv._stop = () => ac.abort(); cv._end = false;
         const cx = cv.getContext("2d"), draw = (bmp) => { cv._pic = true; if (hold && !photoGrid.seen) { photoGrid.seen = true;   /* Winter only: Satellite's late-summer photos are partly see-through */ window.tfFlatPic = true; window.dispatchEvent(new Event("tf:flatpic")); } cx.clearRect(0, 0, 256, 256); cx.drawImage(bmp, 0, 0, 256, 256); try { bmp.close(); } catch {} };
         let ended = false, shown = false;   // its own picture came (or can't); the square is on the map
         const show = () => { if (!shown) { shown = true; done(null, cv); } };
@@ -2552,7 +2560,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
           .then(() => (ac.signal.aborted ? null : get(c.z, c.x, c.y, ac.signal)))
           .then((bmp) => { if (bmp) { ended = true; draw(bmp); } })
           .catch(() => {})   // none, or it couldn't come: the coarser one stays
-          .then(() => { if (!ac.signal.aborted) show(); });   // (a square taken away: the new one in its place isn't in yet)
+          .then(() => { if (!ac.signal.aborted) { cv._end = true; show(); } });   // (_end: as sharp as it gets, native-map.js "Full map"; a square taken away: the new one in its place isn't in yet)
         return cv;
       },
     }))({ maxZoom: 22, ...FAST_TILES, ...o });
@@ -2857,9 +2865,12 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
     const k = store.get("basemap4", firstBase());
     return PICKS.includes(k) && !ownOnly(k) ? k : firstBase();
   };
+  // Skiing: Winter from the first moment (it began as Map, whose 1 MB drawing library loaded for nothing, and changed to
+  // Winter once winter.js ran: alex's recording 2026-12-30, a blurry photo before the sharp map).
   { const saved = store.get("basemap4", firstBase()), sp = store.get("sport", window.tfFirstSport || "mtb");
+    if (sp === "ski") document.body.classList.add("sport-ski", "sport-alt");   // winter.js sets the rest of the sport when it loads
     const sat = (sp === "hunt" || sp === "fish") && !document.body.classList.contains("sport-ski");
-    setBasemap(sat ? satPick() : PICKS.includes(saved) && saved !== "winter" && saved !== "advtopo" ? saved : firstBase(), !sat && !PICKS.includes(saved)); }
+    setBasemap(sp === "ski" ? "winter" : sat ? satPick() : PICKS.includes(saved) && saved !== "winter" && saved !== "advtopo" ? saved : firstBase(), sp !== "ski" && !sat && !PICKS.includes(saved)); }
   let baseSport = null;
   window.addEventListener("tf:sport", (e) => {
     const again = e.detail === baseSport;
@@ -7128,6 +7139,7 @@ out body;`;
     sheet.h = h;
     if (snap && snap !== sheet.snap) { sheet.snap = snap; if (window.tfPeekTodaySync) window.tfPeekTodaySync(); }
     const s = snapHeights();
+    sheet.nav = navH();
     appEl.style.setProperty("--sheet-h", h + "px");
     appEl.style.setProperty("--sheet-vis", Math.min(h, s.half) + navH() + "px");
     panelEl.classList.toggle("sheet-peek", sheet.snap === "peek" && !panelEl.classList.contains("dragging"));
@@ -7959,6 +7971,9 @@ out body;`;
   const resnap = () => { if (phoneMQ.matches) snapTo(sheet.snap); else { appEl.style.removeProperty("--sheet-h"); appEl.style.removeProperty("--sheet-vis"); } };
   window.addEventListener("resize", resnap);
   phoneMQ.addEventListener("change", resnap);
+  // The sheet measured while Plan a route hides the tab bar (the keyboard or a turned phone resizes the page) left Key and
+  // My location under the tabs once the planner closed: measured again when the bar is back (phone check 2026-12-31).
+  if (window.ResizeObserver) new ResizeObserver(() => { if (navH() && navH() !== sheet.nav) resnap(); }).observe($("tabbar"));
   // phones show the map credit on one line; tapping it shows all of it (links inside still work)
   map.attributionControl.getContainer().addEventListener("click", (e) => { if (!e.target.closest("a")) e.currentTarget.classList.toggle("open"); });
   if (document.fonts) document.fonts.ready.then(resnap);
@@ -11323,6 +11338,7 @@ out tags center qt;`;
 <script src="area-order.js?v=__V__"></script>
 <script src="map3d.js?v=__V__"></script>
 <script src="native-map.js?v=__V__"></script>
+<script>window.dispatchEvent(new Event("tf:photosin"));</script>
 <script src="native-ground.js?v=__V__"></script>
 <script src="native-avalanche.js?v=__V__"></script>
 <script src="native-contours.js?v=__V__"></script>

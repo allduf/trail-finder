@@ -22,19 +22,37 @@ permissions:
   issues: write          # one comment when a pull request can't enter and its thread can't see why
   statuses: write        # the "merge line" check
   checks: read           # GitHub's own note on a job it had no Mac for
-  actions: write         # start the checks GitHub holds on that commit, ask for a Mac again, and this again (the timer below)
+  actions: write         # start the checks GitHub holds on that commit, ask for a Mac again, and start this again
 
 jobs:
-  line:
+  # Something changed on a pull request: only wake the job below, on main. That one can run for hours, and no pull request
+  # should show a check that does, or one that waits behind it.
+  wake:
     # From a fork or Dependabot, GitHub gives a read-only token: nothing to do there.
-    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    steps:
+      - name: Wake the line
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in 1 2 3 4 5; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/merge-line.yml/dispatches" -f ref=main && exit 0
+            sleep 30
+          done
+          exit 1
+
+  # While it is somebody's turn, or a Mac is waited for, this one job keeps looking (scripts/ci/merge-line-watch.mjs):
+  # checks started by a workflow may not start this one when they end, the schedule above is far too rare, and each new
+  # job waits for a machine (PR 1570, all green, waited over 15 min on 2026-12-31).
+  line:
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
     concurrency:
       group: merge-line      # one at a time; every run looks at the whole line, so a skipped one loses nothing
       cancel-in-progress: false
-    outputs:
-      again: ${{ steps.move.outputs.again }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,29 +60,17 @@ jobs:
           sparse-checkout: scripts/ci
           persist-credentials: false
       - name: The line's own checks
-        run: node scripts/ci/merge-line.mjs --test
-      - name: Move the line
-        id: move
+        run: node scripts/ci/merge-line.mjs --test && node scripts/ci/merge-line-watch.mjs --test
+      - name: Move the line until nobody waits
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/merge-line.mjs --run
-
-  # While it is somebody's turn, or a Mac is waited for, look again in 8 minutes: checks started by a workflow may not start this one when they
-  # end, and the schedule above is far too rare. A newer look stops the older timer, so there is only ever one.
-  timer:
-    needs: line
-    if: ${{ !cancelled() && (needs.line.outputs.again == 'true' || needs.line.result == 'failure') }}   # a GitHub hiccup too
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
-      group: merge-line-timer
-      cancel-in-progress: true
-    steps:
-      - name: Look again in 8 minutes
+        run: node scripts/ci/merge-line-watch.mjs --watch
+      - name: Start again after a failure
+        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sleep 480
+          sleep 300
           for i in 1 2 3 4 5; do
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/merge-line.yml/dispatches" -f ref=main && exit 0
             sleep 30
