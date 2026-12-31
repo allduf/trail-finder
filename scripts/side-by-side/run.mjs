@@ -366,6 +366,10 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
     const bad = await closeZoomWalk({ OUT, jsq, phone, pageUp, click, tap, agree, closeAll, sleep, tryp });
     process.exit(bad ? 1 : 0);
   }
+  if (process.env.WALK === "zoomout") {
+    const { zoomOutWalk } = await import("./zoom-out.mjs");
+    process.exit((await zoomOutWalk({ OUT, jsq, phone, pageUp, click, tap, agree, closeAll, sleep })) ? 1 : 0);
+  }
   // The Low power 3D test (low-power.yml): its own steps instead of the side-by-side walk, and it fails on a problem.
   if (process.env.WALK === "lowpower") {
     const { lowPowerWalk } = await import("./low-power.mjs");
@@ -521,5 +525,5 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
 })().catch((e) => {
   console.log("✗ stopped: " + (e.stack || e));
   save({ stopped: String(e.message || e) });
-  process.exit(/^(lowpower|signal|closezoom)$/.test(process.env.WALK || "") ? 1 : 0);   // the Low power 3D test never passes on a walk that didn't run
+  process.exit(/^(lowpower|signal|closezoom|zoomout)$/.test(process.env.WALK || "") ? 1 : 0);   // the Low power 3D test never passes on a walk that didn't run
 });
