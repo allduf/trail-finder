@@ -94,6 +94,8 @@ jobs:
         run: node scripts/pins-check.mjs
       - name: Webcam owners who allow a link only never show a picture (scripts/webcam-link-only-check.mjs)
         run: node scripts/webcam-link-only-check.mjs
+      - name: A webcam club's working camera is never missing, and no card promises new pictures (scripts/webcam-feeds-check.mjs)
+        run: node scripts/webcam-feeds-check.mjs
       - name: Resort photos are links only, and the privacy page names what the app sends (scripts/park-photos-check.mjs)
         run: node scripts/park-photos-check.mjs
       - name: Libraries in vendor/ are the files we checked, one MapLibre version everywhere (scripts/libraries-check.mjs)
@@ -232,6 +234,8 @@ jobs:
         run: node scripts/pins-check.mjs
       - name: Webcam owners who allow a link only never show a picture (scripts/webcam-link-only-check.mjs)
         run: node scripts/webcam-link-only-check.mjs
+      - name: A webcam club's working camera is never missing, and no card promises new pictures (scripts/webcam-feeds-check.mjs)
+        run: node scripts/webcam-feeds-check.mjs
       - name: Resort photos are links only, and the privacy page names what the app sends (scripts/park-photos-check.mjs)
         run: node scripts/park-photos-check.mjs
       - name: Libraries in vendor/ are the files we checked, one MapLibre version everywhere (scripts/libraries-check.mjs)
