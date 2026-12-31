@@ -83,7 +83,9 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
         look();
       }));
       if (ms < 0) throw new Error("the avalanche weather never showed");
-      if (ms > 3500) throw new Error(`the avalanche weather showed after ${ms} ms: it waited for the snow level`);
+      // Waiting for the snow level takes 5 s or more (winter.js gives it that long, and it never comes here). 3.5 s was
+      // under what a busy test computer needs without waiting: 3.9 s on 2026-12-30.
+      if (ms > 4800) throw new Error(`the avalanche weather showed after ${ms} ms: it waited for the snow level`);
       if (!snow.length) throw new Error("the snow level wasn't asked for: nothing was held back in this check");
     }, 0);
   } finally { await p.ctx.close(); }

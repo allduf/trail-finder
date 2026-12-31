@@ -4316,7 +4316,11 @@ async function sportRun(sport, dev) {
     // Skiing bug hunt 2026-12-17 (N2, N3): at 9:53 pm Big White's Alpine T-bar showed green "Open" beside its 3:30 pm
     // closing time (only Vail's and MtnPowder's lifts were closed after their hours), and the Sea to Sky Gondola said
     // "Open today" and "Skis and boards can go up today" after its 5 pm closing.
+    // Run just after midnight at Whistler, nothing has closed yet today: these two waited for a "Closed for today" that
+    // can't come before 12:02 am (seen 2026-12-30 at 12:01 am).
+    const midnight = () => /^(00|24):0[01]/.test(new Date().toLocaleTimeString("en-GB", { timeZone: "America/Vancouver" }));
     await step(p, sport, "Lift card: past its closing time at any resort", async () => {
+      if (midnight()) return;
       const o = await liftBox("wb", { src: "other", t: ago(0), lifts: [{ n: "Harmony 6 Express", s: "open", o: "00:00", c: "00:01" }] }, "Harmony 6 Express Chairlift", "Closed for today: past its closing time", "min wait|walk on");
       if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift past its closing time is drawn green (${o.c})`);
     }, 500);
@@ -4329,6 +4333,7 @@ async function sportRun(sport, dev) {
       if (o.c === "#2f9e44" || o.c === "#37b24d") throw new Error(`a lift read before its opening time is drawn green (${o.c})`);
     }, 500);
     await step(p, sport, "Lift card: the gondola after its closing time", async () => {
+      if (midnight()) return;
       // Hours as the gondola's page gives them, with no minutes ("9am", "5pm"): the review found "5pm" wasn't read, so the
       // card still said "Open today" after closing. Closing is this hour at the gondola (12:00am-12:01am just after midnight).
       const hr = +new Date().toLocaleTimeString("en-GB", { timeZone: "America/Vancouver", hour: "2-digit", hour12: false }) % 24;
@@ -12893,6 +12898,9 @@ for (const dev of DEVICES) {
   // Back from My rides or Help, the map is as it was left (alex 2026-12-27: "it's like it restarted"): scripts/page-over-test.mjs.
   await import("./page-over-test.mjs").then((m) => m.pageOverCheck({ phone, SITE, SPORTS, DESK, desk: dev === "desk", results, appStandIn, iosKeys, androidKeys }))
     .catch((e) => results.push({ sport: "app", step: "My rides opens over the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+  // Skiing picked from MTB once left the app (2026-12-30): scripts/back-out-check.mjs.
+  if (dev === "phone") await import("./back-out-check.mjs").then((m) => m.backOutCheck({ phone, step, SITE, wait }))
+    .catch((e) => results.push({ sport: "app", step: "A slow step back never leaves the app", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   await signIn(dev);
   // Signing in loads the app again once, not twice (alex 2026-12-29): scripts/signin-once/check.mjs.
   await import("./signin-once/check.mjs").then((m) => m.signInOnceCheck({ phone, step, SITE, wait, opts: dev === "desk" ? DESK : PHONE, desk: dev === "desk" }))
