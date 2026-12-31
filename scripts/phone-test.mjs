@@ -123,18 +123,28 @@ async function phone(opts = PHONE) {
   });
   // Older builds opened the Today card by itself once a day: kept off here (today.js now never pops up).
   await ctx.addInitScript(() => { try { localStorage.setItem("tf:todayAuto", "false"); } catch {} });
+  // WebKit prints an error object by its class name alone ("Error", "pt"): its own words and place are printed instead, so a
+  // download cut off by a page change is told from a real error (PR 1555, 2026-12-30: "console: Error", nothing more).
+  await ctx.addInitScript(() => {
+    const print = console.error;
+    console.error = (...a) => print.apply(console, a.map((e) => {
+      if (!(e instanceof Error)) return e;
+      const at = /([\w.-]+\.(?:js|html))(?:\?[^:]*)?:(\d+)/.exec(e.stack || "");
+      return `${e.name}: ${e.message}` + (at ? ` @@${at[1]}:${at[2]}` : "");
+    }));
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => { const m = String(e.message || e); if (!NETWORK.test(m)) errors.push(m.split("\n")[0].slice(0, 200) + where(e)); });
   page.on("console", (m) => {
     if (m.type() !== "error") return;
-    const t = m.text();
+    const [t, at] = m.text().split(" @@");   // the place is only said, never read by the rules below
     // Uncaught errors also show here in some browsers; downloads that were cut off and the map library's tile errors don't count.
     if (NETWORK.test(t) || /Failed to load resource|AJAXError|tile|status of 4\d\d|status of 5\d\d|WebGL|GL_|Unrecognized feature/i.test(t)) return;
     // WebKit words the map library's same tile errors another way: a map picture cut off mid-download is a
     // createImageBitmap error, and its AJAXError prints as the error's short class name ("pt"), from the library's file.
     if (/reading the Blob argument to createImageBitmap/.test(t) || (/^[\w$]{1,3}$/.test(t.trim()) && /vendor\/maplibre-gl/.test((m.location() || {}).url || ""))) return;
-    errors.push("console: " + t.split("\n")[0].slice(0, 200));
+    errors.push("console: " + t.split("\n")[0].slice(0, 200) + (at ? ` @${at.split("\n")[0]}` : ""));
   });
   page.on("crash", () => errors.push("the page crashed (out of memory?)"));
   return { ctx, page, errors, blocked, desk };
