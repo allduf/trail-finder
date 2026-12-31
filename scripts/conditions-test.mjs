@@ -667,15 +667,17 @@ const CONDS = {
     };
     const served = { ios: { build: 332, newest: 332 }, android: { build: 391 } };
     const shell = async (os, have, pre = "") => {
+      let answered; const answer = new Promise((ok) => { answered = ok; });
       const p = await phone({ net: async (route, u, local) => {
         if (local && u.pathname === "/shell.html") return route.fulfill({ contentType: "text/html", body:
           `<!doctype html><html><head><link rel="stylesheet" href="theme.css"></head><body><dialog id="first">First-open screen</dialog>
           <script>window.Capacitor = { isNativePlatform: () => true, getPlatform: () => ${JSON.stringify(os)}, isPluginAvailable: (n) => n === "App",
             Plugins: { App: { getInfo: () => Promise.resolve({ build: String(window.__have) }) } } }; window.__have = ${have};</script>
           <script>${pre}</script><script src="line-icons.js"></script><script src="app-update.js"></script></body></html>` });
-        if (local && /\/data\/(app|android)-build\.json$/.test(u.pathname)) return route.fulfill({ contentType: "application/json", body: JSON.stringify(served[os]) });
+        if (local && /\/data\/(app|android)-build\.json$/.test(u.pathname)) return route.fulfill({ contentType: "application/json", body: JSON.stringify(served[os]) }).then(answered);
         return local ? route.continue().catch(() => {}) : route.abort().catch(() => {});
       } });
+      p.answer = answer;   // the first build number given to the page
       await p.page.clock.install();
       await p.page.goto(SITE + "shell.html", { waitUntil: "load" });
       return p;
@@ -753,9 +755,8 @@ const CONDS = {
         const c = document.createElement("section"); c.id = "fwCard"; c.textContent = "First answer"; document.body.append(c); });
       // The card's 20 s are counted from the build check's answer, so that one is waited for first (2026-12-31: it came
       // during the first 12 s once, and the card was rightly up at the 24 s this test took for "before 20 s").
-      const answer = p.page.waitForResponse(/app-build\.json/, { timeout: 15000 });
       await tick(p, 5000);
-      await answer; await wait(300);
+      await Promise.race([p.answer, wait(15000)]); await wait(300);
       await tick(p, 12_000);
       if (await card(p)) return "the card showed over the first answer card before 20 s";
       await tick(p, 12_000);
