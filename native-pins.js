@@ -373,6 +373,7 @@
     clearTimeout(later);
     later = setTimeout(go, ms);
   };
+  window.tfNativePinsBusy = () => !!later || [...pics.values()].includes("");   // a send or a picture still on its way (for the tests)
   // Pins added or taken off (a sport picked, a Layers or Key switch): sent at once, then at most every 700 ms while more
   // keep coming, and once more when they stop; a send already waiting (a move's) takes them along. Waiting for them to
   // stop held them back by up to a second (alex 2026-12-07: "Test when you change the keys too", "It too too long too").
