@@ -2481,7 +2481,7 @@ async function sportRun(sport, dev) {
       let r, j, e, t;
       try {
         await huntOpen(pg);
-        await pg.evaluate(() => window.tfLeaflet.setView([49.03, -125.7], 12, { animate: false }));
+        await pg.evaluate(() => { window.tfLeaflet.setView([49.03, -125.7], 12, { animate: false }); });
         await wait(1200);
         const box = await pg.evaluate(() => { const b = window.tfLeaflet.getContainer().getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + Math.min(b.height / 2, 330) }; });
         if (p.desk) await pg.mouse.click(box.x, box.y); else await pg.touchscreen.tap(box.x, box.y);
@@ -2493,7 +2493,7 @@ async function sportRun(sport, dev) {
             fold: ((sp.querySelector(".hn-seasons summary") || {}).textContent || "").trim(), chip: chip ? chip.style.getPropertyValue("--c").trim() : "none", often: /often allowed|usually allowed/.test(sp.textContent),
             top: Math.round(sp.getBoundingClientRect().top), h: innerHeight }; });
         // The Hunting today card, read for the middle of the map (the same place)
-        await pg.evaluate(() => window.tfLeaflet.setView([49.03, -125.7], 12, { animate: false }));
+        await pg.evaluate(() => { window.tfLeaflet.setView([49.03, -125.7], 12, { animate: false }); });
         await pg.evaluate(() => { if (window.tfToday) window.tfToday.you = () => null; return window.tfTodaySport && window.tfTodaySport.open("hunt"); });
         await pg.waitForFunction(() => { const n = document.querySelector(".tdy[data-sp=hunt] .tdy-near"); return n && !/Loading/.test(n.textContent); }, null, { timeout: 30_000 }).catch(() => {});
         t = await pg.evaluate(() => { const c = document.querySelector(".tdy[data-sp=hunt]"); return { from: ((c && c.querySelector(".tdy-from")) || {}).textContent || "", near: ((c && c.querySelector(".tdy-near")) || {}).textContent || "" }; });
@@ -2611,7 +2611,7 @@ async function sportRun(sport, dev) {
         await pg.evaluate(() => { const c = document.querySelector("#hnAlarms [data-al=legalStart]"); if (!c.checked) c.click(); });
         await wait(300);
         await pg.evaluate(() => document.querySelector("#hnSpot .hn-x").click());
-        await pg.evaluate(() => window.tfLeaflet.setView([53.92, -122.75], 11, { animate: false }));
+        await pg.evaluate(() => { window.tfLeaflet.setView([53.92, -122.75], 11, { animate: false }); });
         await wait(1500);
         m = await pg.evaluate(() => ({ at: window.tfHunt.trip.alarmPlace ? window.tfHunt.trip.alarmPlace() : null, spot: window.tfHunt.trip.spot(), note: window.tfHunt.trip.alarmNote ? window.tfHunt.trip.alarmNote() : "" }));
         await pg.evaluate(() => window.tfHunt.spot(69.2, -138.5)); await wait(500);
@@ -5389,7 +5389,7 @@ async function groundWhole(p) {
   await step(p, "ski", "3D ground has no holes (Kicking Horse)", async () => {
     const ok = await page.evaluate(() => !!(window.trailMap3d && document.querySelector("#btn3d.on")));
     if (!ok) throw new Error("the 3D map isn't on");
-    await page.evaluate(() => window.trailMap3d.jumpTo({ center: [-117.06, 51.295], zoom: 13.5, pitch: 60, bearing: 260 }));
+    await page.evaluate(() => { window.trailMap3d.jumpTo({ center: [-117.06, 51.295], zoom: 13.5, pitch: 60, bearing: 260 }); });
     await wait(25_000);
     // Only the band below the horizon (30% to 65% of the height) is photographed and sent back to the page: a whole
     // 1440 x 900 screenshot as text, twice per run, helped the computer test run out of memory (2 GB) on 2026-11-26.
@@ -10671,7 +10671,7 @@ async function deskTurn() {
     await wait(6000);
     if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl())))) { await tap(page, "#btn3d"); await wait(8000); }
     if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain)))) throw new Error("the 3D map didn't open");
-    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.93, 50.08], zoom: 12.6, pitch: 62, bearing: 150 }));
+    await page.evaluate(() => { window.tf3dGl().jumpTo({ center: [-122.93, 50.08], zoom: 12.6, pitch: 62, bearing: 150 }); });
     await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
     await wait(3000);
   };
@@ -10684,7 +10684,7 @@ async function deskTurn() {
   // Peak 2 Peak hangs in the air (alex 2026-12-13, lifts.js air3d): a tap on its cable over the valley opens the lift,
   // and a tap on the valley floor right under it doesn't (its tap line used to stay on the ground, where nothing shows).
   await step(p, "desk", "Peak 2 Peak cable in the air takes its taps", async () => {
-    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.9235, 50.0815], zoom: 13.5, pitch: 72, bearing: 320 }));
+    await page.evaluate(() => { window.tf3dGl().jumpTo({ center: [-122.9235, 50.0815], zoom: 13.5, pitch: 72, bearing: 320 }); });
     await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
     await wait(3000);
     const at = await page.evaluate(async () => {
@@ -10968,7 +10968,7 @@ async function deskTurn() {
   // alex 2026-12-01, the website on his computer in 3D: "we dont see my location point on the map" (the phones showed
   // theirs). The 3D map copied only the dot's faint accuracy ring, not the blue dot itself (index.html placeYou3d).
   await step(p, "desk", "Your location dot shows on the 3D map", async () => {
-    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.9574, 50.1163], zoom: 13, pitch: 50, bearing: 0 }));
+    await page.evaluate(() => { window.tf3dGl().jumpTo({ center: [-122.9574, 50.1163], zoom: 13, pitch: 50, bearing: 0 }); });
     await wait(1500);
     const seen = await page.evaluate(() => {
       const g = window.tf3dGl(), box = g.getCanvas().getBoundingClientRect();
@@ -11542,7 +11542,7 @@ async function fishShutCheck() {
   }, 300);
   // Paragliding and hang gliding take-offs named "... Launch" aren't boat launches (review B7, 2026-12-11).
   await step(p, "cards", "Fishing: a paragliding launch isn't drawn as a boat launch", async () => {
-    await page.evaluate(([a, b]) => window.tfLeaflet.setView([a, b], 13), ALTA);
+    await page.evaluate(([a, b]) => { window.tfLeaflet.setView([a, b], 13); }, ALTA);
     const got = await page.waitForFunction(() => { const l = window.tfFish.trip.launchesNear(50.14, -122.97, 10); return l.some((x) => x.name === "Test Boat Launch") && l.map((x) => x.name); }, null, { timeout: 20_000 })
       .then((h) => h.jsonValue()).catch(() => { throw new Error("the test boat launch never loaded near Whistler (Boat launches layer off at zoom 13?)"); });
     const bad = got.filter((n) => /glid/i.test(n));
@@ -12092,7 +12092,8 @@ async function huntFishHunt3Check() {
     await dp.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await dp.waitForFunction(() => document.body.classList.contains("sport-fish") && window.tfLeaflet && window.tfFish, null, { timeout: 30_000 });
     await dp.keyboard.press("Escape").catch(() => {});
-    await dp.evaluate(() => window.tfLeaflet.setView([49.7787, -123.1214], 15, { animate: false }));
+    // In braces: the map itself can't be sent back from WebKit (this failed two pull requests on 2026-12-31).
+    await dp.evaluate(() => { window.tfLeaflet.setView([49.7787, -123.1214], 15, { animate: false }); });
     if (!(await dp.evaluate(() => !!document.querySelector(".is3d")))) await dp.locator("#btn3d").first().click({ timeout: 8000 });
     await dp.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded() && !window.tf3dGl().isMoving(), null, { timeout: 60_000 });
     const read = () => dp.evaluate(() => {
@@ -12894,7 +12895,7 @@ for (const dev of DEVICES) {
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await pass4Check().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 4", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // MTB bug hunt pass 5 (2026-12-18): its steps live in scripts/mtb5/, one file per area.
-    for (const [file, fn] of [["closed", "pass5ClosedCheck"], ["card", "pass5CardCheck"], ["rides", "pass5RideCheck"], ["plan", "pass5PlanCheck"], ["threed", "pass5ThreeDCheck"]]) {
+    for (const [file, fn] of [["closed", "pass5ClosedCheck"], ["card", "pass5CardCheck"], ["rides", "pass5RideCheck"], ["plan", "pass5PlanCheck"], ["threed", "pass5ThreeDCheck"], ["where", "rideWhereCheck"]]) {
       await import(`./mtb5/${file}-check.mjs`).then((m) => m[fn]({ phone, step, SITE, FAKE_ACCOUNT, wait, SPORTS, results, appStandIn, iosKeys }))
         .catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 5: " + file, ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     }
