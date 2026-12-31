@@ -182,6 +182,40 @@ export async function hikeHunt7Check(h) {
     }, 800);
   } finally { await f.ctx.close().catch(() => {}); }
 
+  // alex's iPhone recording, 2026-12-30 11:04 PM (Wedgemount Lake Trail): the card said the grade and its source twice
+  // ("Grade from the trail's manager: Difficult" with BC Parks' link, then a box headed "Difficult · 6 km" with the same
+  // link), and gave three lengths (5.6 km at the top, BC Parks' 6 km in the box's heading and again in its text, and
+  // "5.5 km" along the main trail). Rule 3: never the same information twice on one screen.
+  const INFO = { about: "", src: { "t-ridge": { name: "Test Ridge Park Office", url: "https://example.org/test-ridge", c: g[20], r: 30000 } }, trails: [], hikePhotos: [], photos: [], kinds: {}, placePhotos: [],
+    hikes: [{ s: "t-ridge", n: ["Test Ridge Trail"], level: "Difficult", km: "6", text: "The office's estimates: 6 km and 1,200 m of climbing from the lot to the ridge. The road to the lot isn't plowed in winter." }] };
+  const o = await open((page) => page.route("**/data/trail-info.json*", (r) => json(r, INFO)));
+  try {
+    await step(o, "hikehunt7", "Hiking: a hike's card says the manager's grade, its source and its length once", async () => {
+      const { page } = o, card = () => page.evaluate(() => document.getElementById("hkHike").textContent.replace(/\s+/g, " "));
+      const id = await page.evaluate(() => window.tfHike.hikesNear([50.106, -123.01], 400)[0].id);
+      await page.evaluate((i) => window.tfHike.open(i), id);
+      await page.waitForFunction(() => /isn't plowed in winter/.test((document.getElementById("hkHike") || {}).textContent || ""), null, { timeout: 15_000 });
+      await page.waitForFunction((i) => { const h = window.tfHike.trip.hike(i); return h.info && h.info.ht !== "loading" && h.info.top !== "loading" && h.gFrom && h.gFrom.own; }, id, { timeout: 30_000 });   // graded by the manager's entry
+      // A main trail almost as long as the whole hike: its length isn't a second length on the card.
+      const km = await page.evaluate((i) => { const h = window.tfHike.trip.hike(i);
+        h.info.ht = { lo: 500, hi: 1400, up: 900, down: 0, kind: "network", main: h.km - 0.1, start: h.ways[0].g[0], hiAt: h.ways[0].g[40], loAt: h.ways[0].g[0] }; h.info.top = null;
+        window.tfHike.open(h.id); return h.km; }, id);
+      await page.waitForFunction(() => /1,400 m/.test(document.getElementById("hkHike").textContent), null, { timeout: 8000 });
+      const t = await card(), count = (re) => (t.match(re) || []).length;
+      if (count(/Difficult/g) !== 1) throw new Error(`the manager's grade "Difficult" shows ${count(/Difficult/g)} times on the hike's card`);
+      if (count(/Test Ridge Park Office/g) !== 1) throw new Error(`the grade's source shows ${count(/Test Ridge Park Office/g)} times on the hike's card`);
+      if (!/Grade from the trail's manager: Difficult/.test(t)) throw new Error("the manager's box doesn't say whose grade it is");
+      if (count(/(^|[^\d.,])6 km/g) !== 1) throw new Error(`the manager's "6 km" shows ${count(/(^|[^\d.,])6 km/g)} times on the hike's card`);
+      if (!/isn't plowed in winter/.test(t)) throw new Error("the manager's own facts are gone from the card");
+      if (/main trail/.test(t)) throw new Error("a main trail as long as the hike is given as a second length");
+      // A main trail much shorter than the whole hike: said as a part of the length at the top.
+      await page.evaluate((i) => { const h = window.tfHike.trip.hike(i); h.info.ht = { ...h.info.ht, main: h.km / 2 }; window.tfHike.open(h.id); }, id);
+      await page.waitForFunction(() => /main trail/.test(document.getElementById("hkHike").textContent), null, { timeout: 8000 }).catch(() => {});
+      const t2 = await card();
+      if (!/of it is the main trail, from the start to the far end; the rest is side branches\./.test(t2)) throw new Error(`a hike with long side branches doesn't say what its two lengths are (whole hike ${km.toFixed(1)} km)`);
+    }, 800);
+  } finally { await o.ctx.close().catch(() => {}); }
+
   // Park closures across Canada (2026-12-25): outside the home zones, from the nightly Canada files.
   await (await import("../parkclosures/check.mjs")).parkClosuresCheck({ phone, step, SITE, wait });
 }
