@@ -2191,17 +2191,25 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   };
   async function waterBC(lat, lon) {
     const pt = `SRID=4326;POINT(${lon} ${lat})`;
+    // Asked together, not one after the other: at 0.3 to 1.1 s each, "Looking up this spot…" stayed over 1.4 s (alex's
+    // recording 2026-12-30 11:04 PM). Only a lake's own fish wait for its number.
+    const none = () => [], near = (m) => `DWITHIN(GEOMETRY, ${pt}, ${m}, meters)`;
+    const fishAt = (where) => wfs("WHSE_FISH.FISS_FISH_OBSRVTN_PNT_SP", "SPECIES_NAME,GAZETTED_NAME", where, 500);
+    const streamAsk = wfs("WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP", "GNIS_NAME,STREAM_ORDER", `${near(120)} AND GNIS_NAME IS NOT NULL`).catch(none);
+    const fishAsk = fishAt(near(400));
+    fishAsk.catch(none);   // read below only where there is no lake: a failure nobody reads is no page error
+    const bathAsk = wfs("WHSE_FISH.BATH_LAKE_BATHYMETRIC_SP", "LAKE_MAX_DEPTH_M,LAKE_MEAN_DEPTH_M", `DWITHIN(SHAPE, ${pt}, 200, meters)`, 1).catch(none);
     const [lake] = await wfs("WHSE_BASEMAPPING.FWA_LAKES_POLY", "GNIS_NAME_1,AREA_HA,WATERBODY_KEY_GROUP_CODE_50K", `INTERSECTS(GEOMETRY, ${pt})`).catch(() => []);
     let name = lake && lake.GNIS_NAME_1, kind = lake ? "Lake" : "", id = lake && lake.WATERBODY_KEY_GROUP_CODE_50K;
     if (!lake) {
-      const [st] = await wfs("WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP", "GNIS_NAME,STREAM_ORDER", `DWITHIN(GEOMETRY, ${pt}, 120, meters) AND GNIS_NAME IS NOT NULL`).catch(() => []);
+      const [st] = await streamAsk;
       if (st) { name = st.GNIS_NAME; kind = "River or creek"; }
     }
     let fishOk = true;   // a lookup that failed is not "no fish on record"
-    const fish = await wfs("WHSE_FISH.FISS_FISH_OBSRVTN_PNT_SP", "SPECIES_NAME,GAZETTED_NAME", id ? `WATERBODY_IDENTIFIER='${id}'` : `DWITHIN(GEOMETRY, ${pt}, 400, meters)`, 500).catch(() => { fishOk = false; return []; });
+    const fish = await (id ? fishAt(`WATERBODY_IDENTIFIER='${id}'`) : fishAsk).catch(() => { fishOk = false; return []; });
     const sp = [...new Set(fish.map((f) => f.SPECIES_NAME).filter((s) => s && !/^(No Fish|Unidentified|Unknown)/i.test(s)))].sort();
     if (!name && !sp.length) return null;
-    const [bath] = lake ? await wfs("WHSE_FISH.BATH_LAKE_BATHYMETRIC_SP", "LAKE_MAX_DEPTH_M,LAKE_MEAN_DEPTH_M", `DWITHIN(SHAPE, ${pt}, 200, meters)`, 1).catch(() => []) : [];
+    const [bath] = lake ? await bathAsk : [];
     const facts = [kind, lake && lake.AREA_HA ? `${lake.AREA_HA >= 100 ? Math.round(lake.AREA_HA) : lake.AREA_HA.toFixed(1)} ha` : "", bath && bath.LAKE_MAX_DEPTH_M ? `up to ${Math.round(bath.LAKE_MAX_DEPTH_M)} m deep${bath.LAKE_MEAN_DEPTH_M ? ` (average ${Math.round(bath.LAKE_MEAN_DEPTH_M)} m)` : ""}` : ""].filter(Boolean);
     return { name: name ? titleCase(name) : "", kind, sp, noFish: fishOk && !sp.length, html: `${facts.length ? `<p class="fs-note">${esc(facts.join(" · "))}</p>` : ""}${speciesHtml(sp, "From BC's fish inventory (surveys and records), not a guarantee they're there now.")}` };
   }

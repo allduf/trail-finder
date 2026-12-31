@@ -227,6 +227,28 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       await page.unroute(BC, stand);
     }
   }, 300);
+  // alex's recording 2026-12-30 11:04 PM: "Looking up this spot…" stayed over 1.4 s, BC's map server asked for the lake, the
+  // stream, the fish and the depth one after the other. Here the lake's answer is held: the others are asked meanwhile.
+  await step(p, "fish", "Bug hunt 2: a BC spot's lookup asks its questions together", async () => {
+    const BC = /openmaps\.gov\.bc\.ca\/geo\/pub\/wfs/, asked = new Set();
+    let answer; const held = new Promise((ok) => { answer = ok; });
+    const stand = async (r) => {
+      const u = decodeURIComponent(r.request().url()), k = (u.match(/FWA_LAKES_POLY|FWA_STREAM_NETWORKS_SP|FISS_FISH_OBSRVTN_PNT_SP|BATH_LAKE_BATHYMETRIC_SP/) || [])[0];
+      if (k) asked.add(k);
+      if (k === "FWA_LAKES_POLY") await held;
+      const props = k === "FWA_STREAM_NETWORKS_SP" ? [{ GNIS_NAME: "Together Creek", STREAM_ORDER: 4 }] : k === "FISS_FISH_OBSRVTN_PNT_SP" ? [{ SPECIES_NAME: "Bull Trout", GAZETTED_NAME: "TOGETHER CREEK" }] : [];
+      return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ type: "FeatureCollection", features: props.map((x) => ({ type: "Feature", properties: x, geometry: null })) }) }).catch(() => {});
+    };
+    await page.route(BC, stand);
+    try {
+      await page.evaluate(() => { window.tfLeaflet.setView([51.3, -121.2], 13, { animate: false }); window.tfFish.spot(51.3, -121.2); });
+      for (let i = 0; i < 40 && asked.size < 4; i++) await wait(100);
+      const early = [...asked];
+      answer();
+      if (early.length < 4) throw new Error(`while the lake's answer is on its way only ${early.length} of 4 questions were asked: ${early.join(", ")}`);
+      await page.waitForFunction(() => /Bull Trout/.test((document.querySelector("#fsSpot [data-sec=fish]") || { textContent: "" }).textContent), null, { timeout: 15_000 }).catch(() => { throw new Error("the creek's fish are not on the card"); });
+    } finally { answer(); await page.unroute(BC, stand); }
+  }, 300);
   await step(p, "fish", "Bug hunt 2: the Key's long rows wrap beside their swatch; areas are squares", async () => {
     const btn = page.locator(".fs-keybtn").first();
     if (await page.evaluate(() => { const b = document.querySelector(".fs-keybox"); return !b || b.hidden; })) await btn.click();
