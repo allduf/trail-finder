@@ -33,6 +33,7 @@ import { createServer } from "node:http";
 import { readFile, mkdir, appendFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inPart, partText } from "./ci/parts.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
 const BROWSER = process.env.BROWSER || "webkit";
@@ -666,15 +667,17 @@ const CONDS = {
     };
     const served = { ios: { build: 332, newest: 332 }, android: { build: 391 } };
     const shell = async (os, have, pre = "") => {
+      let answered; const answer = new Promise((ok) => { answered = ok; });
       const p = await phone({ net: async (route, u, local) => {
         if (local && u.pathname === "/shell.html") return route.fulfill({ contentType: "text/html", body:
           `<!doctype html><html><head><link rel="stylesheet" href="theme.css"></head><body><dialog id="first">First-open screen</dialog>
           <script>window.Capacitor = { isNativePlatform: () => true, getPlatform: () => ${JSON.stringify(os)}, isPluginAvailable: (n) => n === "App",
             Plugins: { App: { getInfo: () => Promise.resolve({ build: String(window.__have) }) } } }; window.__have = ${have};</script>
           <script>${pre}</script><script src="line-icons.js"></script><script src="app-update.js"></script></body></html>` });
-        if (local && /\/data\/(app|android)-build\.json$/.test(u.pathname)) return route.fulfill({ contentType: "application/json", body: JSON.stringify(served[os]) });
+        if (local && /\/data\/(app|android)-build\.json$/.test(u.pathname)) return route.fulfill({ contentType: "application/json", body: JSON.stringify(served[os]) }).then(answered);
         return local ? route.continue().catch(() => {}) : route.abort().catch(() => {});
       } });
+      p.answer = answer;   // the first build number given to the page
       await p.page.clock.install();
       await p.page.goto(SITE + "shell.html", { waitUntil: "load" });
       return p;
@@ -750,8 +753,10 @@ const CONDS = {
     await step(p, "iPhone first visit: card after 20 s of the first answer card", async () => {
       await p.page.evaluate(() => { document.getElementById("first").remove(); document.dispatchEvent(new CustomEvent("tf:welcomed"));
         const c = document.createElement("section"); c.id = "fwCard"; c.textContent = "First answer"; document.body.append(c); });
-      // (the build check answers after the first tick: the card's 20 s are counted from then)
-      await tick(p, 12_000);
+      // The card's 20 s are counted from the build check's answer, so that one is waited for first (2026-12-31: it came
+      // during the first 12 s once, and the card was rightly up at the 24 s this test took for "before 20 s").
+      await tick(p, 5000);
+      await Promise.race([p.answer, wait(15000)]); await wait(300);
       await tick(p, 12_000);
       if (await card(p)) return "the card showed over the first answer card before 20 s";
       await tick(p, 12_000);
@@ -860,7 +865,7 @@ function cutOff() {
 }
 
 for (const key of Object.keys(CONDS)) {
-  if (ONLY.length && !ONLY.includes(key)) continue;
+  if (ONLY.length ? !ONLY.includes(key) : !inPart("conditions", key)) continue;   // TEST_PART: scripts/ci/parts.mjs
   cond = key;
   console.log(`\n== ${TITLES[key]}`);
   const t = Date.now();
@@ -871,12 +876,13 @@ await browser.close();
 server.close();
 
 // ---------- report ----------
+if (!results.length) results.push({ cond: "weak", step: "This part of the test", ok: false, note: "it ran nothing", shot: "" });
 const bad = results.filter((r) => !r.ok);
-const md = [`## 🌧 Tough conditions (${BROWSER === "webkit" ? "Safari engine" : BROWSER}, iPhone ${PHONE.viewport.width}×${PHONE.viewport.height})`, "",
+const md = [`## 🌧 Tough conditions (${BROWSER === "webkit" ? "Safari engine" : BROWSER}, iPhone ${PHONE.viewport.width}×${PHONE.viewport.height}${partText})`, "",
   bad.length ? `**${bad.length} problem${bad.length > 1 ? "s" : ""}** in ${results.length} steps.` : `**All ${results.length} steps passed.**`, "",
   "| Condition | Step | Result |", "|---|---|---|",
   ...results.map((r) => `| ${TITLES[r.cond]} | ${r.step} | ${r.ok ? "✓" : "✗ " + r.note.replace(/\|/g, "\\|")} |`), "",
-  "Screenshots of every step: the **conditions-screenshots** download at the bottom of this run's page."].join("\n");
+  `Screenshots of every step: the **conditions-screenshots${partText ? "-" + process.env.TEST_PART[0] : ""}** download at the bottom of this run's page.`].join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md + "\n");
 console.log(`\n${bad.length ? `${bad.length} problem(s)` : "All passed"} in ${results.length} steps.`);
 process.exit(bad.length ? 1 : 0);

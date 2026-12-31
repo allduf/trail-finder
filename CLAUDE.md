@@ -265,10 +265,21 @@ A command that deletes files or throws changes away can stop and wait until alex
   at iPhone size), "computer" and "merge line" (whose turn it is, see below).
 - "computer" (same workflow, `PART=computer`) tests the website at computer size: turning Skiing's 3D map
   with the mouse, then speed and memory against main (`scripts/speed-check.mjs`: opening, 3D turning, Skiing 3D
-  memory; alex 2026-12-01). The website test ("computer (website)") and the speed check
-  ("computer (speed)") run side by side, and "computer" passes only when both did (alex 2026-12-10: faster checks).
-  "switch" runs in two parts side by side the same way. Never let a gate job pass on a part that was skipped,
+  memory; alex 2026-12-01). The website test ("computer (website, ...)") and the speed check
+  ("computer (speed, ...)") run side by side, and "computer" passes only when both did (alex 2026-12-10: faster checks).
+- The long tests run in parts, each on its own machine (alex 2026-12-30: about 20 min instead of an hour): "phone (1 of 4)"
+  and so on, and "phone" passes only when every part did. `scripts/ci/parts.mjs` says what runs where. A new check goes
+  inside one of the `mine("...")` groups at the end of `phone-test.mjs`; a new group needs no entry (it runs in part 1).
+  "switch" runs in two parts side by side the same way. While another change has its
+  turn in the merge line, all the ones that don't (unless `urgent`) share one queue of 6 machines (job "room"): theirs can take
+  hours, and are run again on their turn. So don't wait for them to get in line, and don't push small extras once in line. Never let a gate job pass on a part that was skipped,
   cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
+- Every new test is quick or split (alex 2026-12-30: "Every new test that we're gonna build in the future will need to be
+  optimized in one or split in many machines"). Under 20 min on its machine, set-up not counted; the "phone" check
+  warns over 20 and fails over 30. In this order: make it quick (wait for the thing itself, not a fixed time; share one
+  opened page between steps; data played by the test, not the network), check that no other test does the same already,
+  then split it with a matrix and a gate job (`scripts/ci/parts.mjs`). GitHub gives us 20 machines at once and 5 Macs, so
+  no more parts than needed. Never faster by dropping or loosening a check. Put a new test's minutes in the pull request text.
 - "Screens" (`.github/workflows/visual-check.yml`, `scripts/visual-check.mjs`, alex 2026-12-10) takes the same screens on
   main and on the pull request in every sport, at iPhone and computer size (fixed data and clock, no map pictures), and
   comments the before | after | difference pictures of any screen that changed. Required since 2026-12-30 (alex's pick):
@@ -284,8 +295,10 @@ A command that deletes files or throws changes away can stop and wait until alex
   - Turn auto-merge on only when nothing is left to do, and off again if you go back to work on it. New code pushed after
     the review keeps it out until it is reviewed too and the line names the new commit. Don't merge main in while
     you wait: the line does it on your turn. If you had to, by hand, look the merge over and update the line's commit.
-  - A failed check: it steps aside for the next one, and is back in line once it is green. If main broke it and main is
+  - A failed check (or one failed part of "Phone test"): it steps aside for the next one, and is back in line once it is green. If main broke it and main is
     fixed since, merge main in.
+  - GitHub had no Mac free for an iPhone test (cancelled after 15 minutes, nothing ran): the line asks again every half
+    hour, up to 12 tries in all, so no thread restarts it. A test that ran and failed is never run again by the line.
   - Label `hold` keeps one out (waiting for alex, or for a written permission). Only what it waits for takes it off.
   - A change under `videos/` gets in only with the label `video-ok`, put on after alex watched the video and said yes.
   - No commit message says "skip ci" in brackets: the squash merge copies it, and then neither the website publish nor the

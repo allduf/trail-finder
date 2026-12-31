@@ -10,6 +10,7 @@
   const map = window.tfLeaflet;
   if (!map || !window.L) return;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const siteOf = (v) => (window.tfPlaceSite && window.tfPlaceSite.url ? window.tfPlaceSite.url(v) : "");   // a web address or nothing: anyone can edit the map's tags
   const isSki = () => document.body.classList.contains("sport-ski");
   const inJapan = (b) => b.getNorth() > 24 && b.getSouth() < 46.5 && b.getEast() > 122 && b.getWest() < 146.5;
   const MIN_Z = 8;
@@ -195,7 +196,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
       ${rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` : ""}
       <div class="cv-acts">
         <a class="go" href="https://www.google.com/maps/dir/?api=1&destination=${ll}" target="_blank" rel="noopener">Directions</a>
-        ${t.website ? `<a href="${esc(t.website)}" target="_blank" rel="noopener">Website ↗</a>` : ""}
+        ${siteOf(t.website) ? `<a href="${esc(siteOf(t.website))}" target="_blank" rel="noopener">Website ↗</a>` : ""}
         ${window.tfJapanese ? `<a href="#" data-jp="1">🗣 Japanese help</a>` : ""}
         ${t["name:ja"] || /[\u3040-\u30ff\u4e00-\u9fff]/.test(p.n || "") ? `<a href="${window.tfJapanese ? window.tfJapanese.url(t["name:ja"] || p.n) : "#"}" target="_blank" rel="noopener">Translate the name ↗</a>` : ""}
       </div>

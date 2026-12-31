@@ -81,6 +81,7 @@ window.tfDragSort = (root, o) => {
     },
   };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const siteOf = (v) => (window.tfPlaceSite && window.tfPlaceSite.url ? window.tfPlaceSite.url(v) : "");   // a web address or nothing: anyone can edit the map's tags
   // Units (units.js, alex 2026-12-07): the same metric text as before unless imperial is picked (alex's devices only for now).
   const IMP = () => !!(window.tfUnits && window.tfUnits.imp());
   // Imperial: feet under 0.2 mi (units.js), else at least one decimal under 10 mi, so nothing reads "0.0 mi" or "0 mi".
@@ -2893,7 +2894,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const BOOK = { required: "Must be booked ahead", yes: "Booking recommended", recommended: "Booking recommended", members_only: "Club members only", no: "No booking: first come, first served" };
   function bookHtml(h) {
     const t = h.tags || {}, how = BOOK[t.reservation];
-    const link = t["reservation:website"] || (t.reservation && t.reservation !== "no" ? t.website : "");
+    const link = siteOf(t["reservation:website"]) || (t.reservation && t.reservation !== "no" ? siteOf(t.website) : "");
     if (!how && !t.charge && !t.capacity && !link) return "";
     const facts = [t.charge || (t.fee === "no" ? "Free" : ""), t.capacity ? `Sleeps ${t.capacity}` : ""].filter(Boolean);
     const from = h.facts && h.facts.src ? `<a href="${esc(h.facts.src)}" target="_blank" rel="noopener">${esc(h.facts.src.replace(/^https?:\/\/(www\.)?/, "").split("/")[0])}</a>` : "";
@@ -3030,7 +3031,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   }
   // The club or park page (its photos are theirs to show), and a web image search, when no open photo is found.
   function hutPhotoLinks(r) {
-    const t = r.tags || {}, page = t.website || t.url || (r.facts && r.facts.src) || "";
+    const t = r.tags || {}, page = siteOf(t.website) || siteOf(t.url) || siteOf(r.facts && r.facts.src);
     const site = page ? page.replace(/^https?:\/\/(www\.)?/, "").split("/")[0] : "";
     const q = encodeURIComponent(`"${r.name}" ${HUT_WORD.test(norm(r.name)) ? "" : "hut "}${r.lat > 0 && r.lon < -50 ? "Canada" : ""}`.trim());
     return [page ? `<a href="${esc(page)}" target="_blank" rel="noopener">Photos on ${esc(site)} ↗</a>` : "",
