@@ -189,6 +189,8 @@
       // put the app away with Find, Saved or More open; with a live map (3D, radar) a later look saw the map's own
       // changes as "something closed" and Back did nothing (deep Android test 2026-11-21).
       if (window.tfNavHeld && window.tfNavHeld()) { history.back(); return; }
+      // Its entry isn't on yet (an earlier step back is still landing on a busy phone): the same step, without it.
+      if (window.tfBackSwipe && window.tfBackSwipe.can()) { window.tfBackSwipe.go(); return; }
       // Later closers (a timer, a frame) are looked for once more, without the noisy [hidden] count.
       setTimeout(() => {
         if (steady() !== steady0) return;
