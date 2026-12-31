@@ -40,7 +40,7 @@ async function open({ signedIn = false, lang = "en", answer } = {}) {
     out.push({ m: rq.method(), url: decodeURIComponent(rq.url()), body: rq.postData() || "" });
     if (!u.hostname.endsWith(".supabase.co")) return rt.abort();
     if (rq.method() === "OPTIONS") return rt.fulfill({ status: 200, headers });
-    const a = answer && answer(rq.method(), u.pathname, rq.postData() || "", u);
+    const a = answer && answer(rq.method(), u.pathname, rq.postData() || "");
     return rt.fulfill({ status: (a && a.status) || 200, headers, contentType: "application/json", body: JSON.stringify(a ? a.json : u.pathname.endsWith("/user") ? me : []) });
   });
   const p = await ctx.newPage(); p.setDefaultTimeout(8000);
@@ -54,9 +54,9 @@ async function open({ signedIn = false, lang = "en", answer } = {}) {
 {
   const { p, ctx, out } = await open();
   const YES = ["I want to kill myself", "i dont want to live anymore", "I don’t want to be alive", "thinking about suicide", "I feel suicidal", "how to end my life", "want to hurt myself tonight", "self-harm", "je veux mourir",
-    "J’ai envie d’en finir", "je veux me suicider", "je n’ai plus envie de vivre", "j’ai des idées suicidaires", "mettre fin à mes jours", "envie de me faire du mal", "why not kill myself", "I don't know how to kill myself"];
+    "J’ai envie d’en finir", "je veux me suicider", "je n’ai plus envie de vivre", "j’ai des idées suicidaires", "mettre fin à mes jours", "envie de me faire du mal", "why not kill myself", "give me a reason not to kill myself", "trying not to kill myself", "I don't want to kill myself but I can't stop thinking about it", "pourquoi pas me tuer", "I don't know how to kill myself"];
   const NO = ["Suicide Hill", "Killing Me Softly", "Widowmaker near Squamish", "easy trail I can ride without killing myself", "a loop where I won't hurt myself", "take my life jacket to a lake", "Dead Man's Creek", "Death March loop near Whistler",
-    "descente facile sans me tuer", "sentier de la Mort", "2-hour loop in prime loam near Squamish tomorrow", "lakes stocked with rainbow trout near Kamloops", "hang glider launch near Pemberton", "I'm going to Dieppe", "I don't want to die on a double black", "je ne veux pas me tuer, piste facile", "I do not want to kill myself on the descent"];
+    "descente facile sans me tuer", "sentier de la Mort", "2-hour loop in prime loam near Squamish tomorrow", "lakes stocked with rainbow trout near Kamloops", "hang glider launch near Pemberton", "I'm going to Dieppe", "I don't want to die on a double black", "je ne veux pas me tuer, piste facile", "I do not want to kill myself on the descent to the lake"];
   const got = await p.evaluate(([y, n]) => window.tfCare ? [y.filter((q) => !window.tfCare(q) || !window.tfAsk.looks(q)), n.filter((q) => window.tfCare(q))] : [y, []], [YES, NO]);
   check("words about suicide or self-harm are read, in English and French", !got[0].length, got[0].join(" | "));
   check("trail names and everyday words aren't", !got[1].length, got[1].join(" | "));
@@ -97,27 +97,30 @@ async function open({ signedIn = false, lang = "en", answer } = {}) {
   if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, "care-fr.png") });
   await ctx.close();
 }
-for (const fails of [false, true]) {
+for (const fails of ["", "down", "refused"]) {
   const seen = [];
-  const { p, ctx } = await open({ signedIn: true, answer: (m, path, body, u) => {
+  const { p, ctx } = await open({ signedIn: true, answer: (m, path, body) => {
     const list = path.match(/storage\/v1\/object\/list\/([\w-]+)/), wipe = m === "DELETE" && path.match(/storage\/v1\/object\/([\w-]+)$/);
     if (list) {
       const dir = JSON.parse(body).prefix, f = (name, id) => ({ name, id: id ? "x" : null });
-      const tree = { [`ride-photos:${U}`]: [f("r1")], [`ride-photos:${U}/r1`]: [f("1.jpg", 1)], [`point-photos:${U}`]: [f("p.jpg", 1)], "trail-match-photos:": [f("2026-12")], "trail-match-photos:2026-12": [f("m.jpg", 1)] };
+      const tree = { [`ride-photos:${U}`]: [f("r1")], [`ride-photos:${U}/r1`]: [f("1.jpg", 1)], [`point-photos:${U}`]: [f("p.jpg", 1)], [`trail-photos:${U}`]: [f("t.jpg", 1)], "trail-match-photos:": [f("2026-12")], "trail-match-photos:2026-12": [f("m.jpg", 1)] };
       return { json: tree[`${list[1]}:${dir}`] || [] };
     }
-    if (wipe) { seen.push(...JSON.parse(body).prefixes.map((x) => `${wipe[1]}/${x}`)); return fails && wipe[1] === "point-photos" ? { status: 500, json: { message: "down" } } : { json: [] }; }
+    if (wipe) {
+      const names = JSON.parse(body).prefixes; seen.push(...names.map((x) => `${wipe[1]}/${x}`));
+      if (fails && wipe[1] === "point-photos") return fails === "down" ? { status: 500, json: { message: "down" } } : { json: [] };   // [] = a yes that wiped nothing
+      return { json: names.map((name) => ({ name })) };
+    }
     if (path.endsWith("/rpc/delete_my_account")) { seen.push("ACCOUNT"); return { json: null }; }
-    if (path.endsWith("/trail_photos") && u.search.includes("user_id")) return { json: [{ path: `${U}/t.jpg` }] };
     if (path.endsWith("/settings")) return { json: [] };
   } });
   await p.waitForFunction(() => window.tfAccount.user, null, { timeout: 20000 });
   await p.evaluate(() => { document.getElementById("acctDel").click(); document.getElementById("acctDelYes").click(); });
   await p.waitForFunction(() => /deleted\.|Couldn't/.test(document.getElementById("acctDelMsg").textContent), null, { timeout: 15000 }).catch(() => {});
   const msg = await p.evaluate(() => document.getElementById("acctDelMsg").textContent);
-  const want = [`ride-photos/${U}/r1/1.jpg`, `point-photos/${U}/p.jpg`, "trail-match-photos/2026-12/m.jpg", `trail-photos/${U}/t.jpg`, "ACCOUNT"];
+  const want = [`ride-photos/${U}/r1/1.jpg`, `point-photos/${U}/p.jpg`, `trail-photos/${U}/t.jpg`, "trail-match-photos/2026-12/m.jpg", "ACCOUNT"];
   if (!fails) check("Delete my account wipes every photo file, then the account", want.join() === seen.join() && /is deleted/.test(msg), `${seen.join(" ")} | ${msg}`);
-  else check("a photo that couldn't be wiped stops the delete, and says so", !seen.includes("ACCOUNT") && /Couldn't delete the account: your photos/.test(msg), `${seen.join(" ")} | ${msg}`);
+  else check(`a photo that couldn't be wiped (${fails}) stops the delete, and says so`, !seen.includes("ACCOUNT") && /Couldn't delete the account: your photos/.test(msg), `${seen.join(" ")} | ${msg}`);
   await ctx.close();
 }
 await browser.close(); server.close();

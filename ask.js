@@ -132,11 +132,13 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     /\bme (suicider|tuer|pendre)\b/, /\bm (enlever|oter) la vie\b/, /\bmettre fin a (mes jours|ma vie)\b/, /\ben finir avec (la|ma) vie\b/, /\b(envie|veux|voudrais) (d |d en |de )?(en finir|finir|mourir|disparaitre pour toujours)\b/,
     /\bveux plus vivre\b/, /\b(plus|aucune) (envie|raison) de vivre\b/, /\b(envie|besoin|veux|vais) (de )?me (faire du mal|blesser|couper)\b/, /\b(idees|pensees) suicidaires\b/, /\b(suis|sens) suicidaire\b/, /\bpense(r|s)? au suicide\b/,
   ];
-  // Only what plainly turns the words around: a card shown for nothing costs one tap, a missed one may cost a lot more.
-  const NOT_CARE = /\b(without|avoid|avoiding|won t|wont|not to|don t|dont|do not|don t want to|dont want to|do not want to|not want to|not going to|i m not|im not|am not|sans|pas|eviter de)$/;
+  // Turned around ("without killing myself") only counts as a search when the rest is about riding: a card shown for
+  // nothing costs one tap, a missed one may cost a lot more.
+  const NOT_CARE = /\b(without|avoid|won t|wont|not to|don t|dont|do not|(don t|dont|do not|not) want to|not going to|i m not|im not|sans|pas|eviter de)$/;
+  const RIDE = /\b(trails?|rid(e|ing)|loops?|routes?|roads?|descents?|climbs?|hik(e|es|ing)|ski(ing)?|bik(e|ing)|runs?|lakes?|black|blue|green|easy|beginner|sentiers?|pistes?|descentes?|boucles?|randonnees?|velo|chemins?|lacs?|faciles?)\b/;
   const care = (q) => {
-    const t = norm(q);
-    return CARE.some((r) => { const m = r.exec(t); return !!m && !NOT_CARE.test(t.slice(0, m.index).trim()); });
+    const t = norm(q), out = RIDE.test(t);
+    return CARE.some((r) => { const m = r.exec(t); return !!m && !(out && NOT_CARE.test(t.slice(0, m.index).trim())); });
   };
   window.tfCare = care;
   const asks = (q) => care(q) ? true : q.trim().split(/\s+/).length >= 3 && rideDesc(q) ? true : sportOf() === "hike" ? q.trim().split(/\s+/).length >= 3 && !hikeName(q) && (HQ.test(q) || QMORE.test(q)) : !!SP[sportOf()] && q.trim().split(/\s+/).length >= 3 && (QWORD.test(q) || (sportOf() !== "mtb" && QMORE.test(q)) || (sportOf() === "ski" && planLike(q)) || (sportOf() === "moto" && motoRide(q)));
