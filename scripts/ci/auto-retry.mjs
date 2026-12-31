@@ -112,11 +112,11 @@ if (process.argv.includes("--test")) {
 }
 
 // ---------- the workflow's run ----------
-// Re-runs started with the workflow's own token may not start this workflow again when they finish, so after a re-run
-// this job watches it (every minute, up to WATCH_MIN) and decides again on its result. DRY_RUN=1: decide and print only.
+// A re-run that fails too starts this workflow again (GitHub does that for re-runs started with the workflow's own token
+// as well: seen 3 times on 2026-12-30), so nothing here waits for it: watching each one held a machine for up to 2.5 hours,
+// 2 of our 20 on 2026-12-31. DRY_RUN=1: decide and print only.
 if (process.argv.includes("--run")) {
   const { REPO, RUN_ID, WORKFLOW, HEAD_SHA } = process.env;
-  const WATCH_MIN = Number(process.env.WATCH_MIN) || 150;
   const { appendFile } = await import("node:fs/promises");
   const { execFileSync } = await import("node:child_process");
   const sleep = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
@@ -139,14 +139,14 @@ if (process.argv.includes("--run")) {
   };
   let run = await api(`/actions/runs/${RUN_ID}`);
   if (run.status !== "completed" || run.conclusion !== "failure" || run.run_attempt !== Number(process.env.ATTEMPT)) {
-    console.log("This try is already being handled (a newer try started, or another copy of this job watches it): left alone."); process.exit(0);
+    console.log("This try is already being handled (a newer try started, or another copy of this job took it): left alone."); process.exit(0);
   }
   // The copy of this job that started the re-run already wrote its line for this try.
   if (HEAD_SHA) {
     const done = await api(`/commits/${HEAD_SHA}/check-runs?check_name=${encodeURIComponent(checkName)}&per_page=100`).catch(() => null);
     if ((done?.check_runs || []).some((c) => (c.output?.summary || "").includes(`(try ${run.run_attempt} of`))) { console.log("This try already has its line: left alone."); process.exit(0); }
   }
-  for (;;) {
+  {
     const attempt = run.run_attempt;
     const jobs = (await api(`/actions/runs/${RUN_ID}/attempts/${attempt}/jobs?per_page=100`)).jobs || [];
     const failed = jobs.filter((j) => j.conclusion === "failure" || j.conclusion === "timed_out");
@@ -169,15 +169,11 @@ if (process.argv.includes("--run")) {
         : `Not re-run: ${d.why}. Start it again by hand.`,
       `Run: https://github.com/${REPO}/actions/runs/${RUN_ID}`,
     ].join("\n\n"));
-    if (!d.rerun || process.env.DRY_RUN) break;
+    if (!d.rerun || process.env.DRY_RUN) process.exit(0);
     await sleep(d.wait);
     run = await api(`/actions/runs/${RUN_ID}`);
-    if (run.status !== "completed" || run.run_attempt !== attempt) { console.log("The run changed meanwhile (started again by hand): left alone."); break; }
+    if (run.status !== "completed" || run.run_attempt !== attempt) { console.log("The run changed meanwhile (started again by hand): left alone."); process.exit(0); }
     await api(`/actions/runs/${RUN_ID}/${heavy ? "rerun" : "rerun-failed-jobs"}`, { method: "POST", body: "{}" });
     console.log(`Started try ${attempt + 1}.`);
-    const until = Date.now() + WATCH_MIN * 60000;
-    do { await sleep(60); run = await api(`/actions/runs/${RUN_ID}`).catch(() => run); } while ((run.status !== "completed" || run.run_attempt === attempt) && Date.now() < until);
-    if (run.status !== "completed") { await note(`Re-run still going after ${WATCH_MIN} min`, `**${WORKFLOW}** try ${run.run_attempt} is still running; its result shows in the checks.`); break; }
-    if (run.conclusion !== "failure") { await note(`Passed on try ${run.run_attempt}`, `**${WORKFLOW}** ${run.conclusion === "success" ? "passed" : "ended (" + run.conclusion + ")"} on try ${run.run_attempt}: the first failure was ${d.why}.`); break; }
   }
 }

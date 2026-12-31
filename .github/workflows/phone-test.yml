@@ -27,11 +27,47 @@ concurrency:
   cancel-in-progress: true   # a newer push has everything an older one has
 
 jobs:
+  room:
+    # GitHub gives us 20 machines at once, and on 2026-12-30 the tests of the change whose turn it was waited over 35 min
+    # behind those of one that wasn't in line; a few hours later, nine changes had 100 of them waiting. So while another
+    # change has its turn, this one runs the same tests in one queue shared by all that aren't on their turn, 6 machines in
+    # all (few=yes, "concurrency" in each job below; a job that waits there holds no machine). Skipped, so every part at
+    # once, when the merge line itself started this run (it took main in: its turn). An "urgent" change, an empty
+    # line and no answer from GitHub also get every part at once. (A conflict "Fix PR conflicts" solved starts as the same
+    # bot, so it gets every part too: rare, and asking here on each turn would make the turn wait for a machine twice.)
+    name: room for the change whose turn it is
+    if: github.actor != 'github-actions[bot]' || github.event_name == 'workflow_dispatch'   # by hand: "Fix PR conflicts"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+      statuses: read
+    outputs:
+      few: ${{ steps.line.outputs.few }}
+    steps:
+      - id: line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ME: ${{ github.event.pull_request.number || 0 }}
+        run: |
+          # The others with auto-merge on, unless this one is urgent; then whose "merge line" check says it is its turn.
+          few=no
+          for sha in $(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq "if any(.[]; .number == $ME and any(.labels[]; .name == \"urgent\")) then empty else .[] | select(.number != $ME and .auto_merge != null) | .head.sha end"); do
+            turn=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/status" --jq 'any(.statuses[]; .context == "merge line" and (.description | startswith("Its turn")))') || turn=false
+            if [ "$turn" = true ]; then few=yes; break; fi
+          done
+          echo "Few machines: $few"
+          echo "few=$few" >> "$GITHUB_OUTPUT"
   phone-part:
     # In 4 parts side by side (alex 2026-12-30: "is there a way to accelerate that process?"): in one piece it took an hour
     # and every merge waited for it. scripts/ci/parts.mjs says what runs where, and checks here that nothing is left out.
     # "phone" below, the required check, passes only when every part did.
     name: phone (${{ matrix.part }} of 4)
+    needs: [room]
+    if: ${{ !cancelled() }}
+    concurrency:
+      group: ${{ needs.room.outputs.few == 'yes' && (matrix.part < 3 && 'tests-waiting-phone-a' || 'tests-waiting-phone-b') || format('tests-{0}-phone-{1}', github.run_id, matrix.part) }}
+      queue: max
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +94,8 @@ jobs:
         run: node scripts/pins-check.mjs
       - name: Webcam owners who allow a link only never show a picture (scripts/webcam-link-only-check.mjs)
         run: node scripts/webcam-link-only-check.mjs
+      - name: A webcam club's working camera is never missing, and no card promises new pictures (scripts/webcam-feeds-check.mjs)
+        run: node scripts/webcam-feeds-check.mjs
       - name: Resort photos are links only, and the privacy page names what the app sends (scripts/park-photos-check.mjs)
         run: node scripts/park-photos-check.mjs
       - name: Libraries in vendor/ are the files we checked, one MapLibre version everywhere (scripts/libraries-check.mjs)
@@ -138,19 +176,37 @@ jobs:
 
   phone:
     # The required check: every part of the phone test passed. A part that failed, was cancelled or didn't start fails it.
-    needs: [phone-part]
+    # It waits for every other test too, to look at their times: no test may grow into the next bottleneck (alex 2026-12-30:
+    # "Every new test that we're gonna build in the future will need to be optimized in one or split in many machines"). One
+    # over 20 min gets a warning, over 30 fails (scripts/ci/test-times.mjs). A new job in this file goes in "needs" here:
+    # scripts/ci/parts.mjs checks it. It was a job of its own after this one: with all tests green, PR 1555 waited 26 min more
+    # for a machine to run it.
+    needs: [room, phone-part, computer-site, computer-speed, switch, conditions, impatient]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Every part passed
         run: |
           echo "phone, all parts: ${{ needs.phone-part.result }}"
           test "${{ needs.phone-part.result }}" = success
+      - uses: actions/checkout@v4
+      - name: No test over its time
+        run: node scripts/ci/test-times.mjs --test && node scripts/ci/test-times.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   computer-site:
     # In 2 parts side by side since 2026-12-30, as the phone test above (scripts/ci/parts.mjs).
     name: computer (website, ${{ matrix.part }} of 2)
+    needs: [room]
+    if: ${{ !cancelled() }}
+    concurrency:
+      group: ${{ needs.room.outputs.few == 'yes' && 'tests-waiting-website' || format('tests-{0}-website-{1}', github.run_id, matrix.part) }}
+      queue: max
     strategy:
       fail-fast: false
       matrix:
@@ -178,6 +234,8 @@ jobs:
         run: node scripts/pins-check.mjs
       - name: Webcam owners who allow a link only never show a picture (scripts/webcam-link-only-check.mjs)
         run: node scripts/webcam-link-only-check.mjs
+      - name: A webcam club's working camera is never missing, and no card promises new pictures (scripts/webcam-feeds-check.mjs)
+        run: node scripts/webcam-feeds-check.mjs
       - name: Resort photos are links only, and the privacy page names what the app sends (scripts/park-photos-check.mjs)
         run: node scripts/park-photos-check.mjs
       - name: Libraries in vendor/ are the files we checked, one MapLibre version everywhere (scripts/libraries-check.mjs)
@@ -232,7 +290,11 @@ jobs:
     # 2026-12-10, beside the computer-size test (it ran after it in the same job): the same check and rounds as before.
     # In 3 parts since 2026-12-30 (scripts/ci/parts.mjs), each timing main and this change on its own machine.
     name: computer (speed, ${{ matrix.part }} of 3)
-    if: github.ref != 'refs/heads/main'
+    needs: [room]
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
+    concurrency:
+      group: ${{ needs.room.outputs.few == 'yes' && 'tests-waiting-speed' || format('tests-{0}-speed-{1}', github.run_id, matrix.part) }}
+      queue: max
     strategy:
       fail-fast: false
       matrix:
@@ -312,6 +374,11 @@ jobs:
     # In two parts side by side (alex 2026-12-10: faster, steadier checks): one after the other they took 33 min (flat
     # and 3D 9 min, map styles 8, iPhone app 8, Android app 8), now about 17. Each part is the same test on its own MODES.
     name: switch (${{ matrix.modes }})
+    needs: [room]
+    if: ${{ !cancelled() }}
+    concurrency:
+      group: ${{ needs.room.outputs.few == 'yes' && 'tests-waiting-switch' || format('tests-{0}-switch-{1}', github.run_id, matrix.modes) }}
+      queue: max
     strategy:
       fail-fast: false
       matrix:
@@ -364,6 +431,11 @@ jobs:
     # today's), location off, background and back, the 3D map's memory dropped, dark mode, small screens and a phone
     # turned sideways (scripts/conditions-test.mjs). In 2 parts side by side since 2026-12-30 (scripts/ci/parts.mjs).
     name: conditions (${{ matrix.part }} of 2)
+    needs: [room]
+    if: ${{ !cancelled() }}
+    concurrency:
+      group: ${{ needs.room.outputs.few == 'yes' && 'tests-waiting-conditions' || format('tests-{0}-conditions-{1}', github.run_id, matrix.part) }}
+      queue: max
     strategy:
       fail-fast: false
       matrix:
@@ -428,6 +500,11 @@ jobs:
     name: impatient (${{ matrix.sports }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    needs: [room]
+    if: ${{ !cancelled() }}
+    concurrency:   # one waiting place with "conditions": both are short
+      group: ${{ needs.room.outputs.few == 'yes' && 'tests-waiting-conditions' || format('tests-{0}-impatient-{1}', github.run_id, matrix.sports) }}
+      queue: max
     strategy:
       fail-fast: false
       matrix:
@@ -472,22 +549,3 @@ jobs:
           path: impatient-shots
           retention-days: 14
           if-no-files-found: ignore
-
-  times:
-    # No test may grow into the next bottleneck (alex 2026-12-30: "Every new test that we're gonna build in the future will
-    # need to be optimized in one or split in many machines"): warns when one takes over 20 min, fails over 30
-    # (scripts/ci/test-times.mjs). A new job in this file goes in "needs" too: scripts/ci/parts.mjs checks it.
-    name: test times
-    needs: [phone-part, phone, computer-site, computer-speed, computer, switch, conditions, impatient]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: No test over its time
-        run: node scripts/ci/test-times.mjs --test && node scripts/ci/test-times.mjs
-        env:
-          GH_TOKEN: ${{ github.token }}
