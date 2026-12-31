@@ -10,7 +10,7 @@ name: Auto re-run
 # The tests themselves are never loosened: a real app error, a wording or an avalanche check fails every try, and a
 # pull request merges only once its checks really pass. Each decision shows as a grey "Auto re-run: <check>" line in
 # the pull request's checks (neutral: it never blocks a merge and sends no email).
-# After a re-run, the same job watches it and decides again on its result.
+# A re-run that fails too starts this again. Nothing waits for it here: that held a machine for hours.
 # Only runs from this repository's own branches. App release builds (TestFlight, Google Play) are never re-run.
 on:
   workflow_run:
@@ -31,8 +31,7 @@ jobs:
   retry:
     if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
-    # Watches each re-run to its end (the longest check, Side by side, can take 2.5 hours).
-    timeout-minutes: 200
+    timeout-minutes: 30   # reads the log, waits 10 min at most, starts the re-run
     steps:
       # This workflow always runs main's own copy of the script, never a pull request's.
       - uses: actions/checkout@v4
