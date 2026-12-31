@@ -133,10 +133,19 @@ async function phone(opts = PHONE) {
       return `${e.name}: ${e.message}` + (at ? ` @@${at[1]}:${at[2]}` : "");
     }));
   });
+  // Who loads the page again: "Fishing 3D map: Alice Lake" lost its page in the middle of the step on three pull requests
+  // (2026-12-31), and the message didn't say how. 14 runs of it with this on left the page once each: the test's own opening.
+  await ctx.addInitScript(() => {
+    if (window !== top) return;
+    addEventListener("pagehide", () => console.debug(`[left] after ${Math.round(performance.now())} ms, ${window.tfReloading ? "the app's own reload" : "not by tfReload"}, ${history.length} in the history`));
+  });
   const page = await ctx.newPage();
-  const errors = [];
+  const errors = [], moves = [], t0 = Date.now(), moved = (t) => moves.push(`${((Date.now() - t0) / 1000).toFixed(1)} s: ${t}`);
+  page.on("request", (q) => { try { if (q.isNavigationRequest() && q.frame() === page.mainFrame()) moved("asked for " + q.url().replace(SITE, "/")); } catch {} });   // frame() throws for a window just opened
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) moved("now at " + f.url().replace(SITE, "/")); });
   page.on("pageerror", (e) => { const m = String(e.message || e); if (!NETWORK.test(m)) errors.push(m.split("\n")[0].slice(0, 200) + where(e)); });
   page.on("console", (m) => {
+    if (m.text().startsWith("[left]")) moved(m.text());
     if (m.type() !== "error") return;
     const [t, at] = m.text().split(" @@");   // the place is only said, never read by the rules below
     // Uncaught errors also show here in some browsers; downloads that were cut off and the map library's tile errors don't count.
@@ -147,7 +156,7 @@ async function phone(opts = PHONE) {
     errors.push("console: " + t.split("\n")[0].slice(0, 200) + (at ? ` @${at.split("\n")[0]}` : ""));
   });
   page.on("crash", () => errors.push("the page crashed (out of memory?)"));
-  return { ctx, page, errors, blocked, desk };
+  return { ctx, page, errors, blocked, desk, moves };
 }
 function where(e) {
   const m = String(e.stack || "").match(/([\w.-]+\.(?:js|html))(?:\?[^:]*)?:(\d+)/);
@@ -162,6 +171,7 @@ async function step(p, sport, name, fn, settle = 1500) {
   let note = "";
   try { await fn(); } catch (e) { note = String(e.message || e).split("\n")[0].replace(/\s+/g, " ").slice(0, 160); }
   await wait(settle);
+  if (/context was destroyed/.test(note) && p.moves) note += ` The page's moves: ${p.moves.slice(-6).join("; ") || "none"}`;
   // The layout is read at rest: buttons that are still sliding (the sheet, the 3D buttons and My location each move for
   // .28 s, and My location moves once more after the 3D buttons stop) can cross for a moment on the way. Waits for no
   // moving element twice in a row, at most 2 s (PR 1299: "Go asks where you start" read My location over the Winter
