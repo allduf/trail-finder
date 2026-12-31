@@ -356,7 +356,7 @@
   let busy = null; // { stop: bool } while saving
   let homeNext = false;   // the next saveArea is the home area (homeCheck)
   let nextUp = null, gaveWay = false;   // nextUp: the save someone asked for, { name, box }, while the home area's own save stops for it
-  const taken = () => nextUp || (busy && !busy.home);   // a save someone asked for is on: the home area's own never counts
+  const taken = () => nextUp || (busy && !busy.self);   // a save someone asked for is on: the home area's own never counts
   function open(on) {
     card.hidden = !on;
     btn.classList.toggle("on", on);
@@ -972,36 +972,38 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // Save (or finish saving) an area. Anything downloaded goes in the list, even when the save is stopped or some
   // files never come, so it can always be finished or deleted from there. auto: a try no one tapped (autoFinish).
   async function saveArea(box, name, id, boxes, auto, wantDz) {
-    if (nextUp || (busy && (!busy.home || auto))) return;
+    const self = homeNext; homeNext = false;   // self: started by homeCheck, not by a tap (Full detail on the home area's own row is one)
+    if (nextUp || (busy && (!busy.self || auto))) return;
     // A new save needs an account (alex 2026-11-04). Finishing an area already saved never asks, and saved areas
     // always work with no signal, signed in or not.
     if (!auto && !id && !(await needAccount())) return;
     // A home area saving by itself (homeCheck) gives way to any other save: it stops (it's finished later, on Wi-Fi).
-    // Until 2026-12-31 the line above turned the new save away first, with no word: Niseko, tapped while the home area
+    // Until 2026-12-31 the first line turned the new save away first, with no word: Niseko, tapped while the home area
     // was saving, was never saved.
-    if (nextUp) return;
     // What was asked for, as it stood at the tap: the sport or the map can change while the home area stops.
     const asked = { sport: sportNow(), base: baseNow(), d3: $("[data-3d]").checked, replace: replaceNext === name };
-    if (!homeNext && (!auto || asked.replace)) replaceNext = null;
-    if (busy && busy.home) {
-      const up = nextUp = { name, box, stop: false };
-      gaveWay = busy.gave = busy.stop = true;
-      if (busy.ac) busy.ac.abort();
-      $("[data-save]").disabled = true;
-      showState("", `Saving ${name}…`, "Getting the map style…", 0, `<button class="btn" type="button" data-stop>Stop</button>`);
-      tell(name);
-      while (busy && !up.stop) await wait(50);   // under a second: its files on the way are cut short
-      nextUp = null;
-      if (up.stop) { $("[data-state]").hidden = true; gaveWay = false; homeTried = 0; homeLater(60000); tell(name); renderList(); estimate(); return; }
+    if (!self && (!auto || asked.replace)) replaceNext = null;
+    for (;;) {
+      if (nextUp || (busy && (!busy.self || auto))) return;
+      if (busy) {
+        const up = nextUp = { name, box, stop: false };
+        gaveWay = busy.gave = busy.stop = true;
+        if (busy.ac) busy.ac.abort();
+        $("[data-save]").disabled = true;
+        showState("", `Saving ${name}…`, "Getting the map style…", 0, `<button class="btn" type="button" data-stop>Stop</button>`);
+        tell(name);
+        while (busy && !up.stop) await wait(50);   // under a second: its files on the way are cut short
+        nextUp = null;
+        if (up.stop) { $("[data-state]").hidden = true; gaveWay = false; homeTried = 0; homeLater(60000); tell(name); renderList(); estimate(); return; }
+      }
+      if (!removing) break;
+      await removing;   // files an area being deleted shares with this one; then look again
     }
-    await removing;   // files an area being deleted shares with this one
-    if (busy) return;
     // home: the home area, saved by itself on Wi-Fi (homeCheck below): no screen kept on, no notification, no toast.
-    const home = homeNext || !!(id && (load().find((x) => x.id === id) || {}).home);
-    busy = { stop: false, pct: 0, box, replace: !home && asked.replace, home, ac: home && window.AbortController ? new AbortController() : null };
-    homeNext = false;
+    const home = self || !!(id && (load().find((x) => x.id === id) || {}).home);
+    busy = { stop: false, pct: 0, box, replace: !home && asked.replace, home, self, ac: self && window.AbortController ? new AbortController() : null };
     savingName = name;
-    if (!home) $("[data-save]").disabled = true;
+    if (!self) $("[data-save]").disabled = true;
     const stop = `<button class="btn" type="button" data-stop>Stop</button>`;
     showState("", `Saving ${name}…`, "Getting the map style…", 0, stop);
     tell(name);
@@ -1302,7 +1304,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     const ok = await saveArea(box, name, old && !moved ? old.id : undefined, undefined, true);
     homeNext = false;
     // Moved: the old home area goes once the new one is in (the list read again: it may have changed meanwhile).
-    if (ok) for (const o of load().filter((a) => a.home && !inBox(at, a.box))) if (moved || homes.length > 1) await dropHome(o.id);
+    if (ok && load().some((a) => a.home && !a.missing && inBox(at, a.box))) for (const o of load().filter((a) => a.home && !inBox(at, a.box))) if (moved || homes.length > 1) await dropHome(o.id);
     if (ok && !lsGet(HOME_SEEN) && window.tfToast) { lsSet(HOME_SEEN, "1"); window.tfToast(tr("Your home area is saved for weak or no signal (Offline maps).")); }
   }
   function homeText() {
