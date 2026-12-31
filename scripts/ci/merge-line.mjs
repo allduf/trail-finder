@@ -77,8 +77,9 @@ export function checks(p) {
   if (waits) return { state: "nomac", name: waits.name, ask: [] };
   const need = ["Phone test", ...(p.screens ? ["Screens"] : []), ...(p.files.some((f) => NATIVE.test(f)) ? NATIVE_CHECKS : [])];
   const watch = new Set([...need, ...APP_CHECKS.filter((n) => by[n])]);
-  // cancelled: stopped by a newer push, by hand, or by its time limit. Once more, then it counts as failed.
-  for (const name of watch) if (by[name]?.conclusion === "cancelled") return { state: by[name].attempt > 1 || p.turnMin > START_MIN ? "failed" : "cancelled", name };
+  // cancelled: stopped by a newer push, by hand, or by its time limit. Once more, then it counts as failed
+  // (neverRan: parts of it never got a machine, as when this line takes it out of the queue: no failure on any try).
+  for (const name of watch) if (by[name]?.conclusion === "cancelled") return { state: (by[name].attempt > 1 && !by[name].neverRan) || p.turnMin > START_MIN ? "failed" : "cancelled", name };
   for (const name of need) if (!by[name]) return { state: p.turnMin > START_MIN ? "stuck" : "missing", name };
   for (const name of watch) if (by[name]?.status !== "completed") return { state: "running", name };
   return { state: "green" };
@@ -167,6 +168,7 @@ function selfTest() {
   ok("new code after the review", [pr(1, { commits: [commit("aaaaaaa1"), commit("b", true), commit("c")] })], null, null, { 1: /New code/ });
   ok("a review of some other commit", [pr(1, { commits: [commit("ddddddd1")] })], null, null, { 1: /not in this/ });
   ok("cancelled twice: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "cancelled", 2)] }), pr(2)], 2, "merge", { 1: /Phone test/ });
+  ok("cancelled twice, but it never got its machines: again", [pr(1, { turn: true, runs: [{ ...run("Phone test", "cancelled", 2), neverRan: true }] }), pr(2)], 1, "rerun");
   ok("held again and again: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "action_required", 4)] }), pr(2)], 2, "merge", { 1: /By hand/ });
   ok("held and can't be started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [run("Phone test", "action_required")] }), pr(2)], 2, "merge", { 1: /By hand/ });
   ok("never started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [] }), pr(2)], 2, "merge", { 1: /By hand/ });
@@ -228,7 +230,8 @@ async function main(dry) {
       if (r.name !== "Merge line" && (!newest.has(r.name) || newest.get(r.name).created_at < r.created_at)) newest.set(r.name, r);   // its own runs are no check
     return [...newest.values()].map((r) => { const app = APP_CHECKS.concat(MAC_CHECKS).includes(r.name), none = app && ["failure", "cancelled"].includes(r.conclusion) && noMac(r.id);
       return { id: r.id, name: r.name, status: r.status, conclusion: none ? "failure" : r.conclusion, attempt: r.run_attempt,
-      doneMin: minutes({ created_at: r.updated_at }), ...(app && {
+      doneMin: minutes({ created_at: r.updated_at }),
+      neverRan: r.name === "Phone test" && r.conclusion === "cancelled" && jobsOf(r.id).some((j) => j.conclusion === "cancelled" && !j.runner_name), ...(app && {
         noMac: none,
         noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && j.labels.some((l) => /^(macos|xcode)/.test(l))) }) }; });
   };
@@ -322,10 +325,12 @@ async function main(dry) {
   if (d.act !== "update") setStatus(p, d.states.get(p.number).state, d.states.get(p.number).text);
   if (d.act === "unhold") start(p.runs, "action_required");
   if (d.act === "rerun") start(p.runs, "cancelled");
-  // Its turn has just come and it already has the newest main, so no new run starts: if its phone test waits in the queue
+  // Its turn came and it already has the newest main, so no new run starts: if its phone test waits in the queue
   // of the changes that don't have their turn (job "room" in phone-test.yml), it starts again with every machine it needs.
-  const slow = d.act === "wait" && !p.turn && p.runs.find((r) => r.name === "Phone test" && r.status !== "completed" && inQueue(jobsOf(r.id)));
+  // Runs started on its turn never wait there. Not started again in time: the next look does it ("cancelled").
+  const slow = d.act === "wait" && p.runs.find((r) => r.name === "Phone test" && r.status !== "completed");
   if (slow) try {
+    if (!inQueue(jobsOf(slow.id))) return;
     api(`/actions/runs/${slow.id}/cancel`, "POST");
     for (let i = 0; i < 24 && slow.status !== "completed"; i++) { await sleep(5); slow.status = api(`/actions/runs/${slow.id}`).status; }
     api(`/actions/runs/${slow.id}/rerun`, "POST");
