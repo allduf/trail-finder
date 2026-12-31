@@ -185,17 +185,59 @@ export function abSeasons(bigGameText, birdText) {
 // The first digit of the code is the species.
 const LEH_SPECIES = { 0: "Bison", 1: "Caribou", 2: "Elk", 4: "Moose", 5: "Mountain goat", 6: "Mountain sheep", 7: "Deer", 8: "Black bear", 9: "Wild turkey" };
 const MON = "(?:Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)[a-z]*\\.?";
-const LEH_ROW = new RegExp(String.raw`(?<!\S)(\d{4})\s{2,}([A-Z][A-Za-z.'’ /&()-]*?)\s{2,}(\d-\d{1,2}[A-Z]?\**(?:\s*[&,]\s*\d-\d{1,2}\**)*)\s+(?:(?!(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec))(\S{1,4})\s+)?(?:(${MON} ?\d{1,2} ?- ?${MON} ?\d{1,2})\s+)?(\S.*?)\s{2,}(\d+)\s+([\d.,]+:1|N/A|New|NEW)`, "g");
+// The synopsis prints two tables side by side, and pdftotext -layout gives both on one line. Each line is cut into
+// cells at runs of two or more spaces, and a hunt is the cells from its code to the next code: area, units, then the
+// zone, dates, animal, tags and odds that are there. Before, one pattern over the whole line read "animal ... tags
+// odds" lazily: a hunt printed with no tag count (7002 Pemberton, antlerless deer, 17.4:1) swallowed the hunt beside it
+// and showed "Antlerless 17.4:1 7058 Francois Lake 6-04 A* Feb 1-Feb 15 Antlerless, 3 tags, 14.3:1", the other hunt's
+// tags and odds; that hunt (7058) was lost in its own unit; a season in two parts ("Sept 1-Sept 9 &" with "Nov 16-Nov 20"
+// on the next line) put "&" in the animal; and 16 hunts were not read at all (alex's iPhone, MU 2-11, 2026-12-30).
+const LEH_DATE = new RegExp(String.raw`^(${MON} ?\d{1,2} ?- ?${MON} ?\d{1,2})( ?&)?$`);
+const LEH_MU = /^\d-\d{1,2}[A-Z]?[*+]*(?:\s*[&,]\s*\d-\d{1,2}[A-Z]?[*+]*)*$/;
+// A hunt's row can also wrap: 4234 Smithers prints "Sept 10-Oct 19 &  Bull  88", its odds "8.3:1" alone on the next line
+// and "Oct 23-Nov 15" on the one after. A hunt still missing its odds or the second part of its season stays open for
+// the next three lines and takes a lone cell printed in its own column.
+// `q` says what the synopsis printed in place of odds: "new" (a new hunt) or "na"; nothing when the column is blank.
+const LEH_ODDS = /^[\d.,]+:1$/, LEH_NOODDS = /^(?:N\/A|new)$/i;
 export function bcLeh(text) {
-  const out = {};
-  for (const line of text.split("\n")) {
-    for (const m of line.matchAll(LEH_ROW)) {
-      const [, code, area, mus, zone, dates, animal, auth, odds] = m;
-      const sp = LEH_SPECIES[code[0]];
-      if (!sp) continue;
-      const row = { c: code, s: sp, a: area.trim(), z: zone && !/\d/.test(zone) ? zone.replace(/[^A-Z]/g, "") : "", d: dates ? dates.replace(/\s*-\s*/, " - ") : "", k: animal.replace(/\*+$/, "").trim(), n: +auth, o: /:1/.test(odds) ? odds : "" };
-      for (const mu of mus.match(/\d-\d{1,2}/g).map((x) => x.replace(/-0(\d)/, "-$1"))) (out[mu] = out[mu] || []).push(row);
+  const out = {}, tidy = (d) => d.replace(/\s*-\s*/, " - ");
+  let open = [];   // hunts that may go on below: { row, dateCol (season's second part wanted), oddsFrom (odds wanted, right of this column), left (lines) }
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/[\uE000-\uF8FF]/g, " ");   // the synopsis' footnote symbols (a private-use font character after a unit)
+    const cells = [...line.matchAll(/\S+(?: \S+)*/g)].map((m) => ({ t: m[0], col: m.index }));
+    const starts = cells.map((c, i) => (/^\d{4}$/.test(c.t) && cells[i + 2] && LEH_MU.test(cells[i + 2].t) && /^[A-Z]/.test(cells[i + 1].t) ? i : -1)).filter((i) => i >= 0);
+    const used = new Set(), opened = [];
+    starts.forEach((i, n) => {
+      const end = n + 1 < starts.length ? starts[n + 1] : cells.length, code = cells[i].t, sp = LEH_SPECIES[code[0]];
+      const rest = cells.slice(i + 3, end), take = () => { const c = rest.shift(); used.add(c); return c; };
+      for (const c of cells.slice(i, i + 3)) used.add(c);
+      if (!sp) return;
+      let zone = "", dates = "", amp = false, col = -1, last = cells[i + 2];
+      if (rest[0] && !LEH_DATE.test(rest[0].t) && rest[0].t.length <= 4 && rest[1] && LEH_DATE.test(rest[1].t)) zone = take().t;
+      if (rest[0] && LEH_DATE.test(rest[0].t)) { const d = LEH_DATE.exec(rest[0].t); dates = tidy(d[1]); amp = !!d[2]; last = take(); col = last.col; }
+      if (!rest[0] || /^\d+$/.test(rest[0].t) || LEH_ODDS.test(rest[0].t) || LEH_NOODDS.test(rest[0].t) || LEH_DATE.test(rest[0].t)) return;   // no class of animal: not a hunt's row
+      last = take(); const animal = last.t;
+      let auth = null, odds = "", q = "";
+      if (rest[0] && /^\d+$/.test(rest[0].t)) { last = take(); auth = +last.t; }
+      if (rest[0] && LEH_ODDS.test(rest[0].t)) odds = take().t;
+      else if (rest[0] && LEH_NOODDS.test(rest[0].t)) q = /new/i.test(take().t) ? "new" : "na";
+      const row = { c: code, s: sp, a: cells[i + 1].t, z: zone && !/\d/.test(zone) ? zone.replace(/[^A-Z]/g, "") : "", d: dates, k: animal.replace(/\*+$/, "").trim(), n: auth, o: odds };
+      if (q) row.q = q;
+      if (amp || (!odds && !q)) opened.push({ row, dateCol: amp ? col : -1, oddsFrom: !odds && !q ? last.col + last.t.length : -1, to: n + 1 < starts.length ? cells[starts[n + 1]].col : Infinity, left: 3 });
+      for (const mu of cells[i + 2].t.match(/\d-\d{1,2}/g).map((x) => x.replace(/-0(\d)/, "-$1"))) (out[mu] = out[mu] || []).push(row);
+    });
+    // What this line prints outside its own hunts goes to the nearest hunt left open above it.
+    for (const c of cells) {
+      if (used.has(c)) continue;
+      const d = LEH_DATE.exec(c.t);
+      if (d) { const o = open.findLast((x) => x.dateCol >= 0 && Math.abs(x.dateCol - c.col) <= 8); if (o) { o.row.d += ` & ${tidy(d[1])}`; o.dateCol = -1; } }
+      else if (LEH_ODDS.test(c.t) || LEH_NOODDS.test(c.t)) {
+        const o = open.findLast((x) => x.oddsFrom >= 0 && c.col >= x.oddsFrom && c.col - x.oddsFrom <= 30 && c.col < x.to);
+        if (o) { if (LEH_ODDS.test(c.t)) o.row.o = c.t; else o.row.q = /new/i.test(c.t) ? "new" : "na"; o.oddsFrom = -1; }
+      }
     }
+    if (cells.length) for (const o of open) o.left--;
+    open = open.filter((o) => o.left > 0 && (o.dateCol >= 0 || o.oddsFrom >= 0)).concat(opened);
   }
   return out;
 }

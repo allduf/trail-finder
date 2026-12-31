@@ -738,6 +738,19 @@
    "feed": "bigwhite:happyvalley"
   },
   {
+   "id": "bigwhite-tube-park",
+   "owner": "bigwhite",
+   "resort": "Big White",
+   "kind": "resort",
+   "name": "Tube Park",
+   "lat": 49.71794,
+   "lon": -118.92056,
+   "ele": 1673,
+   "where": "Happy Valley (approximate spot)",
+   "img": "https://www.bigwhite.com/sites/default/files/tubepark_625.jpg",
+   "feed": "bigwhite:tubepark"
+  },
+  {
    "id": "bigwhite-village-centre",
    "owner": "bigwhite",
    "resort": "Big White",
@@ -958,7 +971,7 @@
    "lon": -117.07763,
    "ele": 2271,
    "where": "Top of Golden Eagle Express",
-   "embed": "https://www.youtube.com/embed/WTZX8sq5y6Y?autoplay=1&mute=1",
+   "embed": "https://www.youtube.com/embed/hCu7tkUG1Mc?autoplay=1&mute=1",
    "img": "https://secure.skircr.com/cams/khcam3/eagleeyecam.jpg"
   },
   {
@@ -971,7 +984,7 @@
    "lon": -117.09121,
    "ele": 2429,
    "where": "Top of Stairway to Heaven",
-   "embed": "https://www.youtube.com/embed/mCfxn0_ijJw?autoplay=1&mute=1",
+   "embed": "https://www.youtube.com/embed/7XNHsiqUNr4?autoplay=1&mute=1",
    "img": "https://secure.skircr.com/cams/khcam5/stairway.jpg"
   },
   {
@@ -984,7 +997,7 @@
    "lon": -117.06963,
    "ele": 2376,
    "where": "Terminator Peak",
-   "embed": "https://www.youtube.com/embed/wfYpIsfzapw?autoplay=1&mute=1",
+   "embed": "https://www.youtube.com/embed/rK3dpzZGCpU?autoplay=1&mute=1",
    "img": "https://secure.skircr.com/cams/khcam6/terminator.jpg"
   },
   {
@@ -996,7 +1009,7 @@
    "lat": 51.27,
    "lon": -117.071,
    "where": "Crystal Bowl (approximate spot)",
-   "embed": "https://www.youtube.com/embed/Y1QokmaYAsA?autoplay=1&mute=1",
+   "embed": "https://www.youtube.com/embed/rRZv3VvZDRM?autoplay=1&mute=1",
    "img": "https://secure.skircr.com/cams/KHCAM7/CrystalBowl.jpg"
   },
   {
@@ -1022,7 +1035,7 @@
    "lon": -117.04867,
    "ele": 1262,
    "where": "Base of Golden Eagle Express",
-   "embed": "https://www.youtube.com/embed/zg_7iykoEas?autoplay=1&mute=1",
+   "embed": "https://www.youtube.com/embed/YcoNf8ZF9aY?autoplay=1&mute=1",
    "img": "https://secure.skircr.com/cams/khcam2/basecam.jpg"
   },
   {
@@ -1564,12 +1577,25 @@
    "where": "Kees and Claire Hut, Spearhead Traverse"
   },
   {
+   "id": "pmsc-metal-dome",
+   "owner": "pmsc",
+   "resort": "Brandywine",
+   "kind": "backcountry",
+   "name": "Metal Dome",
+   "view": "The club's camera at the Metal Dome rescue cache, looking up the open slopes",
+   "lat": 50.09469,
+   "lon": -123.17485,
+   "ele": 1635,
+   "where": "Metal Dome trail (MD1 Main), at the club's rescue cache (approximate spot), Powder Mountain Snowmobile Club",
+   "feed": "pmsc:MD1"
+  },
+  {
    "id": "pmsc-brandywine-bowl",
    "owner": "pmsc",
    "resort": "Brandywine",
    "kind": "backcountry",
    "name": "Brandywine Bowl",
-   "view": "Looks over the Brandywine Bowl at the top of the main trail. New pictures in daylight",
+   "view": "Looks over the Brandywine Bowl at the top of the main trail",
    "lat": 50.09495,
    "lon": -123.19009,
    "ele": 1400,
@@ -1583,7 +1609,7 @@
    "resort": "Brandywine",
    "kind": "backcountry",
    "name": "4 Corners",
-   "view": "The 4 Corners clearing, where the Brandywine Bowl and Chocolate Bowl trails split from the main sled trail. New pictures in daylight",
+   "view": "The 4 Corners clearing, where the Brandywine Bowl and Chocolate Bowl trails split from the main sled trail",
    "lat": 50.06868,
    "lon": -123.16091,
    "ele": 777,
@@ -1597,7 +1623,7 @@
    "resort": "Brandywine",
    "kind": "backcountry",
    "name": "CB Lookout",
-   "view": "The club's lookout camera on the Chocolate Bowl (CB) trails, about 1,310 m. New pictures in daylight",
+   "view": "The club's lookout camera on the Chocolate Bowl (CB) trails, about 1,310 m",
    "lat": 50.09471,
    "lon": -123.21928,
    "ele": 1312,
@@ -1611,7 +1637,7 @@
    "resort": "Brandywine",
    "kind": "backcountry",
    "name": "Brandywine sled parking lot",
-   "view": "The club's parking lot and trailhead. New pictures in daylight",
+   "view": "The club's parking lot and trailhead",
    "lat": 50.0622,
    "lon": -123.1105,
    "ele": 525,
@@ -1776,7 +1802,7 @@
    "resort": "Rogers Pass",
    "kind": "backcountry",
    "name": "Mount Abbott",
-   "view": "Remote camera on Mount Abbott, a new picture every 30 minutes. Runs in winter only; the date on the picture shows when it was taken",
+   "view": "Remote camera on Mount Abbott. Not sending new pictures when checked on December 30, 2026; the date on the picture shows when it was taken",
    "lat": 51.25398,
    "lon": -117.5061,
    "ele": 1895,
@@ -1789,7 +1815,7 @@
    "resort": "Rogers Pass",
    "kind": "backcountry",
    "name": "Mount Abbott, zoom",
-   "view": "Remote camera on Mount Abbott, zoomed in. Runs in winter only; the date on the picture shows when it was taken",
+   "view": "Remote camera on Mount Abbott, zoomed in. Not sending new pictures when checked on December 30, 2026; the date on the picture shows when it was taken",
    "lat": 51.25398,
    "lon": -117.5061,
    "ele": 1895,
@@ -1802,7 +1828,7 @@
    "resort": "Rogers Pass",
    "kind": "backcountry",
    "name": "Mount Fidelity snow board",
-   "view": "New snow at 1,910 m, board cleared mid-morning most days. Runs in winter only; the date on the picture shows when it was taken",
+   "view": "Snow board at 1,910 m. Not sending new pictures when checked on December 30, 2026; the date on the picture shows when it was taken",
    "lat": 51.241,
    "lon": -117.708,
    "ele": 1910,

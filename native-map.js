@@ -112,7 +112,9 @@
   };
   window.tfNative = {
     addLayer(key, get, onDetails) {
+      const late = !feats.has(String(key));
       if (typeof get === "function") feats.set(String(key), get);
+      if (late) setTimeout(() => window.tfNative.send(key), 0);   // the app's opening map can go out before a later file is here
       if (typeof onDetails === "function") details.set(String(key), onDetails);
     },
     send(key) {
@@ -156,7 +158,7 @@
     full: () => fullNative(),
     // moveWait(ms): how long the page waits after the native map moves before sending the trails again (500 ms); a
     // Flyover moves it every second, so it waits longer meanwhile. Nothing: back to 500.
-    moveWait(ms) { moveWait = ms > 0 ? ms : 500; },
+    moveWait(ms) { moveWait = ms > 0 ? ms : 500; flySport = moveWait > 500 ? sportNow() : null; },
     skip(fn, key = "tools") { if (typeof fn === "function") skips.push({ fn, key: String(key) }); },
     hit: (i) => hits.get(i) || null,
     // pageGoes(): the page is about to move its map to show something (a picked trail above its card): that move goes
@@ -177,12 +179,19 @@
     },
   };
   const detailFns = [];
-  let nativeKeys = null, moveWait = 500, keysWait = [];
+  let nativeKeys = null, moveWait = 500, keysWait = [], flySport = null;   // flySport: the sport a Flyover started in, while it flies
   // Android: the app's build number (versionCode, the "Android app" run), known a moment after the page opens.
   let appBuild = android ? null : 0;
   const ready = () => !!nativeKeys && appBuild !== null;
+  // When the app opens, in ms from the start of the page: this script, the app's answer on what it can draw, the map asked
+  // for. In alex's own usage log, to see on the phone what the sharp map waits for (2026-12-30).
+  // stuck: the longest time the page did nothing else until then, and all of them together (alex's recording on LTE,
+  // 2026-12-30 6:51 PM: 5.5 s to a sharp map, the page standing still for half a second at a time).
+  const startAt = { script: Math.round(performance.now()), keys: 0, asked: 0, stuck: 0, late: 0 };
+  let beat = performance.now();
+  const beats = setInterval(() => { const n = performance.now(), l = Math.round(n - beat - 50); beat = n; if (l > 50) { startAt.late += l; startAt.stuck = Math.max(startAt.stuck, l); } if (n > 10000) clearInterval(beats); }, 50);
   const flush = () => { if (!ready()) return; const w = keysWait; keysWait = []; w.forEach((f) => { try { f(); } catch {} }); };
-  const keysIn = (k) => { nativeKeys = k; flush(); };
+  const keysIn = (k) => { nativeKeys = k; startAt.keys = startAt.keys || Math.round(performance.now()); flush(); };
   const buildIn = (b) => { appBuild = b > 0 ? b : 0; flush(); };
   try { Promise.resolve(TrailMap.features()).then((r) => keysIn(new Set((r && r.keys) || [])), () => keysIn(new Set())); } catch { keysIn(new Set()); }
   if (android) {
@@ -452,7 +461,7 @@
     fingersSaid = false;
   });
   TrailMap.addListener("closed", (e) => {
-    open = false; clearTimeout(pending); pending = 0; moveWait = 500; forget(); focusSent = false;
+    open = false; clearTimeout(pending); pending = 0; moveWait = 500; flySport = null; forget(); focusSent = false;
     try {
       leaveUnder();
       // (let go of before it showed: the page's own map was on screen, and may have moved since this one was asked for)
@@ -798,7 +807,7 @@
   // The map style: Layers' pick, or a new sport's own (Skiing's Winter), goes to the native map.
   const baseFor = (sel) => {
     const winter = document.body.classList.contains("sport-ski");
-    return sel === "advtopo" ? (advOn() ? "osm" : "vector") : winter && /^(sat|sathybrid|winter)$/.test(sel) ? "winter" : sel;
+    return sel === "advtopo" ? (advOn() ? "osm" : "vector") : winter && /^(sat|sathybrid|winter)$/.test(sel) ? "winter" : sel === "winter" ? "sat" : sel;   // Winter is Skiing's only
   };
   // The new sport's style can come a moment after the sport (ADV topo loads its map first): sent again when it does,
   // or native 3D kept the sport before's style (sport switch test 2026-11-22: MTB's Map stayed in Adventure moto).
@@ -806,7 +815,8 @@
   // nativeBase: the style the native map was last sent (tfNative.base(): map3d.js draws Winter close-ups only on Winter).
   let nativeBase = "";
   const setBase = (b) => { if ((b === "osm" || b === "topo") && open) { whenDrawn(); sendDrawn(); } if (b === nativeBase) return; nativeBase = b; window.dispatchEvent(new CustomEvent("tf:ground", { detail: { fast: true } })); };
-  const sendBase = () => { if (under && open && !(canFlat() && !tipped && !oneMap())) { const b = baseFor((document.getElementById("basemap") || {}).value || "osm"); setBase(b); TrailMap.layer({ key: "base", data: b }).catch(() => {}); } };
+  // ("vector", the page's saved map with no signal: 3D has no such style and kept the one before, Skiing's Winter too)
+  const sendBase = () => { if (under && open && !(canFlat() && !tipped && !oneMap())) { const b = baseNow(); setBase(b); TrailMap.layer({ key: "base", data: b === "vector" ? "sat" : b }).catch(() => {}); } };
   window.addEventListener("tf:basemap", (e) => {
     if (sportBase) { sportBase = false; setTimeout(sendBase, 0); return; }
     // ADV topo comes once adv-map.js has loaded, after Layers may have closed over native 3D with the style before.
@@ -824,7 +834,10 @@
     // change), the native map says when it has drawn them all, as "drawnTimes" (below).
     if (nativeKeys && nativeKeys.has("timing")) { clearTimeout(switchWait); switchWait = setTimeout(switchMark, 1500); }
     setTimeout(() => {
-      sendBase();
+      // Out of Skiing, the new sport's own style is a moment away: sent once, when it comes (tf:basemap), not Satellite first.
+      // It may never come (no signal): Skiing's Winter goes all the same.
+      if (!document.body.classList.contains("sport-ski") && (document.getElementById("basemap") || {}).value === "winter") setTimeout(() => { if (sportBase) sendBase(); }, 1000);
+      else sendBase();
     }, 0);
   });
   // map3d.js sets its own button for the flat map (a new sport's own 3D choice, now or once the welcome closes): over the
@@ -872,15 +885,18 @@
     }
     row("native_style", t.style); row("native_tile", t.tile); row("native_frame", t.frame); row("native_full", t.full);
     if (isAdmin()) window.tfUse("view", `Native times open ${line}`, total);
+    if (isAdmin()) window.tfUse("view", `Opening steps · script ${startAt.script} · app answered ${startAt.keys} · map asked ${startAt.asked} · stuck ${startAt.late}, longest ${startAt.stuck}`, startAt.asked);
   };
   TrailMap.addListener("drawnTimes", (e) => nativeTimes(e, 0));
-  let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map was opened in Skiing (has Winter)
+  let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map has Winter (it was opened with it)
   // The one map let go of while it still opens (dropOpening below): what its answer would have set is set here.
   let dropped = 0, ended = 0;   // that open's number; the last one that ended (its answer comes after "closed", with nothing)
   // tipOnOpen "auto": the 3D a sport opens on by itself. It stays for that sport's own map (autoFor: which sport asked),
   // and goes with the map of a sport left.
   let autoFor = "";
-  const sportNow = () => (document.body.className.match(/\bsport-\w+/) || [""])[0];
+  // (not "sport-alt", the class every sport but MTB shares: Hiking and Skiing could read as the same sport)
+  const sportNow = () => (document.body.className.match(/\bsport-(?!alt\b)\w+/) || [""])[0];
+  const baseNow = () => baseFor((document.getElementById("basemap") || {}).value || "osm");
   const autoTip = () => { autoFor = sportNow(); if (!tipOnOpen) tipOnOpen = "auto"; };
   const dropEnds = () => {
     ended = dropped; dropped = 0; want3d = want3d || tipOnOpen === true; flatOpening = false; underAsk = false;
@@ -893,7 +909,7 @@
     const close = document.getElementById("lmClose");
     if (close && !flat) close.click();
     const c = map.getCenter(), sel = (document.getElementById("basemap") || {}).value || "osm";
-    open = true; open3d = threeD; openWinter = threeD && document.body.classList.contains("sport-ski"); nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 };
+    open = true; open3d = threeD; nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 };
     shown = false; aside = around = false; clearTimeout(asideT); moving = false; clearTimeout(stillT);
     // winter: Skiing's own Winter map in native 3D (alex 2026-11-20), never in other sports. Older app builds ignore it.
     const winter = threeD && document.body.classList.contains("sport-ski");
@@ -916,6 +932,7 @@
     const und = threeD && !!nativeKeys && nativeKeys.has("under") && (isAdmin() || nativeKeys.has("trailDiff")) ? JSON.stringify(underGrid()) : undefined;
     tipped = !flat; flatOpening = flat; underAsk = !!und; sentWaiting = false;
     const askedAt = Date.now(), seq = ++openSeq;
+    startAt.asked = startAt.asked || Math.round(performance.now());
     // The first map of a visit is timed as an open, never as a switch. The menu over the map holds back only the one map.
     const tapped = bySwitch && seq > 1 && askedAt - pickedAt < 30000 ? pickedAt : 0, picked = tapped && flat ? Math.max(tapped, menuGone) : tapped;
     const again = () => { if (!pickedAt) pickedAt = tapped; };   // not drawn, tried again: still the same switch
@@ -923,8 +940,10 @@
     // How the native map opened, in alex's own usage log only (isAdmin: the admin phone; 2026-11-27 a fully black native
     // 3D map on that iPhone that no simulator shows): an answer before 2.5 s means it had drawn the spot.
     const note = (r) => { if (isAdmin() && window.tfUse) window.tfUse("view", `Native map ${threeD ? "3D" : "2D"}${flat ? " from above" : ""} · ${base} · ${r && r.under ? "under the page" : r === false ? "not opened" : "over the page"} · ${navigator.onLine ? "online" : "offline"}`, Date.now() - askedAt); };
+    // Under the page every map has Winter to go to, so a sport switch into or out of Skiing changes the map that's there.
+    openWinter = winter || !!und;
     if (base === "osm" || base === "topo") whenDrawn();   // map-style.js not loaded yet: sent once it is
-    return TrailMap.open({ lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, bearing: map.getBearing ? -map.getBearing() : 0, base, threeD, winter, layers: featureData(threeD), esri, lang, ...(drawn ? { drawn } : {}), ...(und ? { under: und } : {}), ...(flat ? { flat: true } : {}), ...snap })
+    return TrailMap.open({ lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, bearing: map.getBearing ? -map.getBearing() : 0, base, threeD, winter: openWinter, layers: featureData(threeD), esri, lang, ...(drawn ? { drawn } : {}), ...(und ? { under: und } : {}), ...(flat ? { flat: true } : {}), ...snap })
       .then((r) => {
         // The visit's first opens, for the Real iPhone test's report: a new phone's first Skiing map took 17 s (2026-12-24).
         const log = window.tfNativeOpens = window.tfNativeOpens || [];
@@ -953,6 +972,7 @@
         }
         if (und && open && r && r.under) {
           enterUnder();
+          if (base !== baseNow()) sendBase();   // a sport or style picked while 3D opened: it opened with the one before
           focusSent = false; sendFocus();   // a new native map starts with nothing faded
           // How long the phone's own map took to draw the spot, once a visit (usage page's Speed card, alex 2026-11-29:
           // weak signal plan, to see whether a bigger saved map helps). Builds from 2026-11-28 say drawn: true.
@@ -1046,8 +1066,13 @@
   // "I don't want that to happen again"), not even when the native screen can't open: the flat map stays, with a note.
   // The phone test fails if any way into 3D builds the web 3D map here (scripts/phone-test.mjs, "App builds").
   const native3d = () => openNative(true).then((ok) => { if (ok === false && window.tfToast) window.tfToast("3D didn't open. Try again in a moment."); return ok; });
+  // Opening the app in Skiing: seen from above, with 3D one tap away, whichever comes first, the phone's map or Skiing's
+  // own 3D (that one isn't taken up until another sport is picked, or a first visit's welcome closes).
+  let atStart = document.body.classList.contains("sport-ski");
+  document.addEventListener("tf:welcomed", () => { atStart = false; }, { once: true });
   window.tfNative3d = {
     claim(auto, retry) {
+      if (auto && atStart && oneMap()) return true;
       // The one map: 3D tips it (also Skiing's own 3D at start, as the 3D it remembers), once it's open.
       if (open && flatOpening) { if (!auto) tapOpening(); else autoTip(); return true; }
       if (open && under && canFlat()) { if (!tipped) tip(true); return true; }
@@ -1204,13 +1229,15 @@
     syncT = 0;
     if (open) {
       if (flatOpening && !under) {   // still opening, for a sport or style left since
-        if (openWinter !== document.body.classList.contains("sport-ski") || !oneMap()) { closing = true; dropOpening(); }
+        if (nativeBase !== baseNow() || !oneMap()) { closing = true; dropOpening(); }
         return;
       }
-      // Into or out of Skiing with the native map open under the page: the app only has Skiing's Winter map when it was
-      // opened in Skiing (alex 2026-11-30, from Hunting's Satellite to Skiing: 3D stayed on Satellite). It closes and
-      // opens again in the new sport, tipped up as it was (want3d: native 3D once closed) or seen from above (below).
-      if (under && open3d && !flatOpening && openWinter !== document.body.classList.contains("sport-ski")) {
+      // Into Skiing on a map opened without Winter (the app only has it when the map was opened with it; alex 2026-11-30,
+      // from Hunting's Satellite to Skiing: 3D stayed on Satellite): it closes and opens again. A map under the page has it
+      // since 2026-12-30: that closing left the screen dark, then white for 2 s (alex's recording 12-29 22:39, Skiing to
+      // MTB), so the map that's there takes the new sport's style and trails (sendBase), as between the other sports.
+      // A Flyover still flying a tour of the sport left ends with its map, as before: the app stops it only on a touch.
+      if (under && open3d && !flatOpening && ((!openWinter && document.body.classList.contains("sport-ski")) || (flySport != null && flySport !== sportNow()))) {
         want3d = tipped && !mapEl.classList.contains("is3d");
         closing = !want3d; clearTimeout(switchWait); switchWait = 0; switchTaps.clear();   // the next map times this switch, not the one leaving
         TrailMap.close().catch(() => { want3d = false; });
@@ -1290,7 +1317,7 @@
   let sportWas = document.body.className.match(/\bsport-\w+/g) || [];
   new MutationObserver(() => {
     const now = document.body.className.match(/\bsport-\w+/g) || [];
-    if (now.join() !== sportWas.join()) { sportWas = now; syncNow(); }
+    if (now.join() !== sportWas.join()) { sportWas = now; if (!document.body.classList.contains("sport-ski")) atStart = false; syncNow(); }
   }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   // Back in the app: at once. Going away: after the usual pause, so a quick look at Control Center leaves it as it was.
   document.addEventListener("visibilitychange", () => (document.hidden ? syncSoon() : syncNow()));
@@ -1301,24 +1328,37 @@
   new MutationObserver(() => { const now = mapEl.classList.contains("is3d"); if (now !== was3d) { was3d = now; syncSoon(); } }).observe(mapEl, { attributes: true, attributeFilter: ["class"] });
   // Opening the app: the phone's map 150 ms after it says what it can draw, not 500 ms (alex 2026-12-07: "If it can be
   // quicker than 2sec make it quicker"); the moment lets the page's sport and style settle first.
-  const syncStart = () => { clearTimeout(syncT); syncT = setTimeout(oneMapSync, 150); };
+  // At once when Skiing's Winter is already set (alex's recording 2026-12-30: a blurry photo for half a second before the
+  // phone's sharp map): nothing is left to settle, and the page's later scripts send their layers as they load.
+  // A map left from before a reload (the end of this file) has to be gone first: its "closed" would end the new one.
+  let cleared = false;
+  const skiNow = () => document.body.classList.contains("sport-ski");
+  const syncStart = () => {
+    clearTimeout(syncT);
+    if (cleared && !open && skiNow() && oneMap()) { oneMapSync(); return; }
+    syncT = setTimeout(oneMapSync, 150);
+  };
   keysWait.push(syncStart);
   if (nativeKeys) syncStart();
+  window.addEventListener("tf:basemap", () => { if (!startAt.asked && skiNow() && ready()) syncStart(); }, { once: true });   // Skiing's Winter, set a moment after this script
 
   // "Full map" (alex 2026-12-29: Skiing opens with a full map in 2 seconds, proven with times from alex's own phone): from the
-  // start of the page to a photo at every one of 35 points of the screen, on the map people see (the phone's own once it
-  // shows, else the page's). "First photo" read fine that day with whole squares missing. Sent as a load time (usage.js), with
-  // which map it was, and how long after the last load, for alex's phone: a page that loads again by itself shows there.
+  // start of the page to a sharp photo at every one of 35 points of the screen, on the map people see (the phone's own once
+  // it shows, else the page's). "First photo" read fine that day with whole squares missing. The coarse pictures shown
+  // meanwhile don't count since 2026-12-31: alex's recording of 12-30 4:59 PM was sharp 2.4 s after the tap, and this had said
+  // 0.9 s, with the map still blurry. Sent as a load time (usage.js), with which map it was, and how long after the last load,
+  // for alex's phone: a page that loads again by itself shows there.
   const photoAt = () => {
-    const box = mapEl.getBoundingClientRect(), got = [];
+    const box = mapEl.getBoundingClientRect(), got = [], soft = [];   // soft: a winter square whose own photo hasn't come (index.html photoGrid)
     map.eachLayer((l) => {
       if (!l._tiles) return;
-      for (const t of Object.values(l._tiles)) if (t.loaded && (t.el._pic || (t.el.matches("img") ? t.el : t.el.querySelector("img") || {}).naturalWidth > 1)) got.push(t.el.getBoundingClientRect());
+      for (const t of Object.values(l._tiles)) if (t.current && t.el._end === false) soft.push(t.el.getBoundingClientRect()); else if (t.loaded && ((t.el._end && t.el._pic) || (t.el.matches("img") ? t.el : t.el.querySelector("img") || {}).naturalWidth > 1)) got.push(t.el.getBoundingClientRect());
     });
     if (!got.length) return false;
     for (let i = 0; i < 5; i++) for (let j = 0; j < 7; j++) {
       const x = box.left + box.width * (i + 0.05) / 4.1, y = box.top + box.height * (j + 0.05) / 6.1;
-      if (!got.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) return false;
+      const on = (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      if (soft.some(on) || !got.some(on)) return false;
     }
     return true;
   };
@@ -1350,5 +1390,8 @@
   // under or over the new page, which doesn't know about it: it's closed now (the "closed" above moves the flat map to
   // where it was). Otherwise the next 3D went to that old map without opening it under the page, the page stayed over
   // it, and the 3D button and the tilt seemed to do nothing (alex 2026-11-22, after switching to French).
-  if (TrailMap.close) TrailMap.close().catch(() => {});
+  // At once, not in a timer: on a busy phone a timer waits behind every script still to run. (The apps send "closed" before
+  // they answer close(), in order.)
+  const gone = () => { cleared = true; if (!startAt.asked && skiNow() && ready()) syncStart(); };
+  if (TrailMap.close) TrailMap.close().then(gone, gone); else gone();
 })();

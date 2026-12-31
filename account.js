@@ -741,26 +741,30 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     q("acctDelMsg").textContent = ""; q("acctDelMsg").className = "acct-msg"; q("acctDelYes").disabled = false;
   });
   q("acctDelNo").addEventListener("click", () => showSettings(true));
-  async function listFiles(bucket, dir, depth = 0) {
+  // must: a folder that can't be read is an error (the delete below), not an empty one (Download my data).
+  async function listFiles(bucket, dir, must = false, depth = 0) {
     const { data, error } = await api.client.storage.from(bucket).list(dir, { limit: 1000 });
-    if (error || !data) return [];
+    if (error || !data) { if (must) throw new Error("your photos couldn't be read"); return []; }
     const out = [];
     for (const f of data) {
-      if (f.id) out.push(`${dir}/${f.name}`);
-      else if (depth < 2) out.push(...await listFiles(bucket, `${dir}/${f.name}`, depth + 1));   // a folder (rides: <user>/<ride>/)
+      const path = dir ? `${dir}/${f.name}` : f.name;
+      if (f.id) out.push(path);
+      else if (depth < 2) out.push(...await listFiles(bucket, path, must, depth + 1));   // a folder (rides: <user>/<ride>/)
     }
     return out;
   }
+  // The database can only forget a photo, Storage is what wipes it: a photo that couldn't be wiped stops the delete, so
+  // "Try again" still finds it (before 2026-12-31 it went on, and the file could stay behind with nothing leading to it).
+  // Storage says yes and names only the files it really wiped, so the answer is counted. Photo search pictures the rider
+  // confirmed sit in month folders with everyone else's: only their own are listed (supabase/photo-wipe.sql).
   async function removeMyFiles(uid) {
-    const c = api.client;
-    for (const bucket of ["ride-photos", "point-photos"]) {
-      const files = await listFiles(bucket, uid).catch(() => []);
-      for (let i = 0; i < files.length; i += 100) await c.storage.from(bucket).remove(files.slice(i, i + 100)).catch(() => {});
+    for (const [bucket, dir] of [["ride-photos", uid], ["point-photos", uid], ["trail-photos", uid], ["trail-match-photos", ""]]) {
+      const files = await listFiles(bucket, dir, true);
+      for (let i = 0; i < files.length; i += 100) {
+        const some = files.slice(i, i + 100), { data, error } = await api.client.storage.from(bucket).remove(some);
+        if (error || (data || []).length < some.length) throw new Error("your photos couldn't be deleted");
+      }
     }
-    // Trail photos are a public bucket with no list rule: their paths are in the table.
-    const { data } = await c.from("trail_photos").select("path").eq("user_id", uid).then((r) => r, () => ({ data: null }));
-    const paths = (data || []).map((r) => r.path).filter(Boolean);
-    if (paths.length) await c.storage.from("trail-photos").remove(paths).catch(() => {});
   }
   q("acctDelYes").addEventListener("click", async () => {
     const msg = q("acctDelMsg"), yes = q("acctDelYes");

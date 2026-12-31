@@ -166,7 +166,9 @@ export async function signalWalk(h) {
           await jsq(RECORD);
           const t0 = Date.now();
           let blankUnder = 0, black = 0, last = {};
-          for (let i = 0; Date.now() - t0 < 30000; i++) {
+          // A simulator that gave no picture at the last look (74 s for one, PR 1566, 2026-12-30) says nothing about the app:
+          // looked at again, for 2 minutes at most. The map must still be there then.
+          for (let i = 0; Date.now() - t0 < 30000 || (last.kind === "?" && Date.now() - t0 < 120000); i++) {
             await sleep(2500);
             await closeAll("signal");   // What's new, a tip: closed as a person would
             const s = await jsq(STATE, {}), l = look(`${PLATFORM}-${tag}-${String(i).padStart(2, "0")}`);
@@ -195,7 +197,7 @@ export async function signalWalk(h) {
           if (last.sport && last.sport !== "ski") problems.push(`opened in ${NAMES[last.sport] || last.sport}, not Skiing`);
           // A connection that works must show a map after 30 s. With no data (or one that never answers) the app may
           // only have what it saved: noted, not failed, unless it's shown as the phone's map (above).
-          if (last.kind !== "map") (n.noNet || n.id === "veryslow" ? notes : problems).push(`after 30 s: ${last.kind === "blank" ? "a blank map" : last.kind}${last.under ? " (phone's map)" : " (the page's flat map)"}`);
+          if (last.kind !== "map") (n.noNet || n.id === "veryslow" ? notes : problems).push(`after 30 s: ${last.kind === "blank" ? "a blank map" : last.kind === "?" ? "the simulator gave no picture" : last.kind}${last.under ? " (phone's map)" : " (the page's flat map)"}`);
           const shown = (last.toasts || []).join(" | ");
           if (shown) notes.push(`notes shown: ${shown}`);
         } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }

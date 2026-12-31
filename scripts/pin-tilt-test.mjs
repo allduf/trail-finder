@@ -41,6 +41,9 @@ export async function pinTiltProbe({ cam, at }) {
   const tm = window.__tm, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   tm.fire("moved", { lat: at.lat, lon: at.lon, zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing, hand: true });
   await wait(1500);
+  // The first camera's pins wait for their pictures (native-pins.js), and a busy computer still drew them after 1.5 s: read
+  // once they're in, at most 3 s more (phone check of PR 1566, 2026-12-31). A pin that never comes still fails.
+  for (let i = 0; i < 30 && window.tfNativePinsBusy && window.tfNativePinsBusy(); i++) await wait(100);
   let data = null;
   for (const o of [...tm.opens, ...(tm.layers || [])]) { const d = o.key === "pins" ? o.data : o.pins || (o.layers && o.layers.pins); if (d) data = d; }
   if (!data) return { err: "no pins were sent to native 3D" };
