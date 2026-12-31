@@ -305,15 +305,20 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   api.setSyncNote = (text) => { q("acctSync").textContent = text || ""; };
 
   // ---------- Supabase ----------
-  // The sign-in library is about 170 KB, so it loads only when it's needed: a saved sign-in on this device, a sign-in
-  // link just opened, or the rider opening the sign-in box or a trail's reports (api.load). Signed-out visits skip it.
+  // The sign-in library is about 170 KB, so it loads only when it's needed: a saved sign-in on this device, or
+  // the rider opening the sign-in box or a trail's reports (api.load). Signed-out visits skip it.
   let libLoad = null;
+  // A sign-in in the address is never used: someone could send a link holding THEIR sign-in, and one tap then saved this
+  // phone's settings and rides to their account (security check 2026-12-30, scripts/sign-in-link-test.mjs). It's taken
+  // out of the address; codes are typed in, and after a "change my email" link this device asks for its own fresh sign-in.
+  const fromLink = /(access|refresh)_token/.test(location.href);
+  if (fromLink) history.replaceState(history.state, "", location.pathname);
   api.load = () => libLoad || (libLoad = new Promise((resolve) => {
     const s = document.createElement("script");
     s.src = LIB;
     s.onload = async () => {
       try {
-        api.client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+        api.client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
         const { data } = await api.client.auth.getSession();
         if (!data.session && !hasToken()) opened = false;   // the saved sign-in has ended
         setUser(data.session ? data.session.user : null);
@@ -323,6 +328,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
           // The box said "signed in, can't be reached" and the account has since ended that sign-in: the form again.
           if (!session && !hasToken() && q("acctIn").classList.contains("acct-wait")) setMode("in");
         });
+        if (fromLink && data.session) api.client.auth.refreshSession().catch(() => {});   // the new email, in its own time
       } catch (e) { console.warn("Sign-in unavailable:", e); }
       resolve(api.user);
     };
@@ -334,16 +340,14 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // Signed in on this device, even with no signal (reports.js keeps reports for later). Read fresh each time, so a
   // sign-in after the page opened counts too.
   Object.defineProperty(api, "savedSession", { get: hasToken, enumerable: true });
-  const fromLink = /[#&?](access_token|code|error_description)=/.test(location.href);
-  api.fromLink = fromLink;
-  api.ready = savedSession || fromLink ? api.load() : Promise.resolve(null);
+  api.ready = savedSession ? api.load() : Promise.resolve(null);
 
   function setUser(user) {
     const was = api.user ? api.user.id : null, now = user ? user.id : null;
     api.user = user;
     if (user) { codeSentTo = null; codeAsked = false; lsSet("tf:codeWait", null); }
     paintButtons();
-    if (was === now) return;
+    if (was === now) { if (user && user.email) lsSet(LAST_EMAIL, user.email); return; }   // a changed email
     if (!was && now && box.open) openBox();
     // Signed in here and now, not a sign-in this page opened with (which can also come late, on a weak signal).
     const here = now && !opened && !api.over;   // over: signed in on a page over the map (page-over.js)

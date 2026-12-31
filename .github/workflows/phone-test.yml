@@ -27,15 +27,22 @@ concurrency:
   cancel-in-progress: true   # a newer push has everything an older one has
 
 jobs:
-  phone:
+  phone-part:
+    # In 4 parts side by side (alex 2026-12-30: "is there a way to accelerate that process?"): in one piece it took an hour
+    # and every merge waited for it. scripts/ci/parts.mjs says what runs where, and checks here that nothing is left out.
+    # "phone" below, the required check, passes only when every part did.
+    name: phone (${{ matrix.part }} of 4)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     # Pinned (2026-11-11): ubuntu-latest moved to 26.04, where playwright 1.48.2's --with-deps asks for 24.04 packages
     # (libicu74, libvpx9, libx264-164) that aren't there, and the browser install failed before any test ran.
     runs-on: ubuntu-24.04
     # 45 (was 25), 2026-11-19: with archive.ubuntu.com slow, the browser's system files alone took over 20 min and runs
     # were cancelled near the end of the download.
-    # 75 (was 45), 2026-12-19: with every sport's bug hunt checks added, a normal run takes 39 to 43 min, and runs on
-    # PRs 1432 and 1433 were cancelled at 45 min before they finished. Splitting the job is the next step if it nears 75.
-    timeout-minutes: 75
+    # 50 (was 75 for the whole test), 2026-12-30: a part takes about 20 min.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - name: Add the data jobs' files
@@ -43,6 +50,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Every part of the long tests starts, and every piece runs in one (scripts/ci/parts.mjs)
+        run: node scripts/ci/parts.mjs
       - name: Wording check (nothing that promises safety or conditions)
         run: node scripts/wording-check.mjs
       - name: Every point people tap is the app's pin, in every sport and region (scripts/pins-check.mjs)
@@ -118,16 +127,34 @@ jobs:
         env:
           OUT: phone-test-shots
           PART: phone
+          TEST_PART: ${{ matrix.part }}/4
           NODE_OPTIONS: --max-old-space-size=4096   # see the computer job
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: phone-test-screenshots
+          name: phone-test-screenshots-${{ matrix.part }}
           path: phone-test-shots
           retention-days: 14
 
+  phone:
+    # The required check: every part of the phone test passed. A part that failed, was cancelled or didn't start fails it.
+    needs: [phone-part]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        run: |
+          echo "phone, all parts: ${{ needs.phone-part.result }}"
+          test "${{ needs.phone-part.result }}" = success
+
   computer-site:
-    name: computer (website)
+    # In 2 parts side by side since 2026-12-30, as the phone test above (scripts/ci/parts.mjs).
+    name: computer (website, ${{ matrix.part }} of 2)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     # The website at computer size (alex 2026-11-25: its own line next to "phone", so a problem shows where it is), with
     # the same steps as "phone" (alex 2026-11-25: "can we test the same test on the computer test?"): wording check,
     # version and French build, then every sport at 1440 x 900 with a mouse (side panel and ☰ Menu instead of the bottom
@@ -177,6 +204,7 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.48.2
           npx playwright install --with-deps webkit
       - name: Avalanche cards name the right day, issuer and slopes, in every area (scripts/avy-audit-test.mjs)
+        if: matrix.part == 1
         run: node scripts/avy-audit-test.mjs
         env:
           BROWSER: webkit
@@ -185,13 +213,14 @@ jobs:
         env:
           OUT: computer-test-shots
           PART: computer
+          TEST_PART: ${{ matrix.part }}/2
           # 2026-11-26: the test program itself ran out of memory at Node's default 2 GB during Skiing 3D at 1440 x 900
           # (PR #953). The runner has 16 GB; 4 GB gives the 3D steps room.
           NODE_OPTIONS: --max-old-space-size=4096
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: computer-test-screenshots
+          name: computer-test-screenshots-${{ matrix.part }}
           path: computer-test-shots
           retention-days: 14
 
@@ -201,10 +230,15 @@ jobs:
     # and this change one after the other (scripts/speed-check.mjs). Fails when this change is clearly slower or heavier.
     # Chromium: the browser that lets a test read memory and time the page's work. About 16 min. Its own machine since
     # 2026-12-10, beside the computer-size test (it ran after it in the same job): the same check and rounds as before.
-    name: computer (speed)
+    # In 3 parts since 2026-12-30 (scripts/ci/parts.mjs), each timing main and this change on its own machine.
+    name: computer (speed, ${{ matrix.part }} of 3)
     if: github.ref != 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-24.04
-    timeout-minutes: 75   # 24 to 40 min as a rule; a slow test computer was stopped at 45 (PR 1487, 2026-12-24)
+    timeout-minutes: 50   # in one piece 24 to 40 min; a slow test computer was stopped at 45 (PR 1487, 2026-12-24)
     steps:
       - uses: actions/checkout@v4
       - name: Add the data jobs' files
@@ -248,12 +282,13 @@ jobs:
           node scripts/speed-check.mjs
         env:
           BASE: speed-base
+          TEST_PART: ${{ matrix.part }}/3
           ROUNDS: "1"
           OUT: speed-check-shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: speed-check-screenshots
+          name: speed-check-screenshots-${{ matrix.part }}
           path: speed-check-shots
           retention-days: 14
 
@@ -327,7 +362,12 @@ jobs:
     # the website at iPhone size in weak signal, a signal that doesn't answer, downloads cut, signal in and out,
     # airplane mode mid-use, opened again with no signal, Skiing overnight with no signal (no old avalanche rating as
     # today's), location off, background and back, the 3D map's memory dropped, dark mode, small screens and a phone
-    # turned sideways (scripts/conditions-test.mjs).
+    # turned sideways (scripts/conditions-test.mjs). In 2 parts side by side since 2026-12-30 (scripts/ci/parts.mjs).
+    name: conditions (${{ matrix.part }} of 2)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -359,16 +399,25 @@ jobs:
           # Chromium too: the "Opened again with no signal" check needs it (see scripts/conditions-test.mjs).
           npx playwright install --with-deps webkit chromium
       - name: Offline maps, what a save keeps (scripts/offline-files-test.mjs)
+        if: matrix.part == 1
         run: node scripts/offline-files-test.mjs
+      - name: A friend's shared trip stays text, in every sport (scripts/shared-trip-test.mjs)
+        if: matrix.part == 1
+        run: node scripts/shared-trip-test.mjs
+      - name: Only your own sign-in links count (scripts/sign-in-link-test.mjs)
+        run: node scripts/sign-in-link-test.mjs
+      - name: What people send stays plain text (scripts/hidden-code-test.mjs)
+        run: node scripts/hidden-code-test.mjs
       - name: Tough conditions at iPhone size
         run: node scripts/conditions-test.mjs
         env:
           OUT: conditions-shots
+          TEST_PART: ${{ matrix.part }}/2
           NODE_OPTIONS: --max-old-space-size=4096
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: conditions-screenshots
+          name: conditions-screenshots-${{ matrix.part }}
           path: conditions-shots
           retention-days: 14
 
@@ -423,3 +472,22 @@ jobs:
           path: impatient-shots
           retention-days: 14
           if-no-files-found: ignore
+
+  times:
+    # No test may grow into the next bottleneck (alex 2026-12-30: "Every new test that we're gonna build in the future will
+    # need to be optimized in one or split in many machines"): warns when one takes over 20 min, fails over 30
+    # (scripts/ci/test-times.mjs). A new job in this file goes in "needs" too: scripts/ci/parts.mjs checks it.
+    name: test times
+    needs: [phone-part, phone, computer-site, computer-speed, computer, switch, conditions, impatient]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: No test over its time
+        run: node scripts/ci/test-times.mjs --test && node scripts/ci/test-times.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
