@@ -249,6 +249,9 @@ export async function skiOpenCheck({ phone, step, SITE, wait, SPORTS, root, appS
     await s.ctx.addInitScript(appStandIn, { platform: "ios", keys: [...(await iosKeys())], admin: true, photos: "sharp" });
     await s.ctx.addInitScript(terms);
     await s.ctx.addInitScript(() => { const T = window.Capacitor.Plugins.TrailMap, open = T.open; T.open = (o) => { window.__at = window.__at || { base: o.base, winter: !!o.winter, late: !!window.tfSki }; return open(o); }; });
+    // A busy phone: a timer waits behind every page script still to run (this step failed one run in GitHub's check 2026-12-31,
+    // on a slow machine: the map waited in one). Here "right after" is always that late, so it fails every time instead.
+    await s.ctx.addInitScript(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, !window.__at && !(ms > 0) ? 3000 : ms, ...a); });
     await step(s, "ski", "iPhone app: the phone's Winter map is asked for at once, with nothing of MTB's map loaded", async () => {
       await s.page.goto(SITE + "index.html?nowelcome=1", { waitUntil: "domcontentloaded", timeout: 60_000 });
       const at = await s.page.waitForFunction(() => window.__at, null, { timeout: 20_000 }).then((h) => h.jsonValue(), () => null);

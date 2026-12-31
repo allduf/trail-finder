@@ -1390,6 +1390,8 @@
   // under or over the new page, which doesn't know about it: it's closed now (the "closed" above moves the flat map to
   // where it was). Otherwise the next 3D went to that old map without opening it under the page, the page stayed over
   // it, and the 3D button and the tilt seemed to do nothing (alex 2026-11-22, after switching to French).
-  const gone = () => setTimeout(() => { cleared = true; if (!startAt.asked && skiNow() && ready()) syncStart(); }, 0);   // after its "closed", whichever comes first
+  // At once, not in a timer: on a busy phone a timer waits behind every script still to run. (The apps send "closed" before
+  // they answer close(), in order.)
+  const gone = () => { cleared = true; if (!startAt.asked && skiNow() && ready()) syncStart(); };
   if (TrailMap.close) TrailMap.close().then(gone, gone); else gone();
 })();
