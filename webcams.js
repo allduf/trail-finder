@@ -351,8 +351,10 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     setTimeout(begin, 2000);
     f.addEventListener("load", () => {
       if (!t0) return;
-      setTimeout(uncover, Math.min(12000, Math.max(2500, 3 * (Date.now() - t0))));
-      setTimeout(() => { if (!cover.isConnected) uncover(); }, 3000);   // a picture later than this stays out: the live one likely shows
+      if (cover.isConnected) return setTimeout(uncover, Math.min(12000, Math.max(2500, 3 * (Date.now() - t0))));
+      // A picture that comes after the player: only within 1.5 s, and gone 3 s after the player loaded (the live one likely shows).
+      setTimeout(() => { if (!cover.isConnected) uncover(); }, 1500);
+      setTimeout(uncover, 3000);
     });
     setTimeout(uncover, 20000);
     cover.onclick = uncover;
