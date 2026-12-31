@@ -15,6 +15,7 @@ const UA = "trail-finder winter data (https://github.com/allduf/trail-finder)";
 // the map from their peaks and roads, within about 0.5 km), and the treeline heights in ski-terrain.js are the page's own.
 // Until 2026-12-31 they were hand-drawn boxes: Furano and Asahidake read "no bulletin" though both are in Central Hokkaido,
 // and Hakuba's valley floor had a rating JAN doesn't give it.
+// JAN's own maps share a little ground (Hakuba with Myoko about 7 km², with Tateyama about 1 km²): the first in this list is used.
 // The name is JAN's own list text: buildJapanAvalanche keeps a bulletin only when the two match (jan-test checks it).
 export const JAN_AREAS = [
   [2, "Hakuba (Japan)", [[36.8995, 137.7924], [36.868, 137.9851], [36.8335, 137.9851], [36.7587, 137.8486], [36.5027, 137.7909], [36.5039, 137.6369], [36.651, 137.6902], [36.8511, 137.6909]]],
