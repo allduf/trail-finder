@@ -453,7 +453,7 @@ ul.ps-hits:empty { display: none; }
       // What's typed counts as a search too (the usage page), not only Go: most people tap a place from this list.
       // Sent once the typing stops (usage.js), with how many places showed by then.
       if (q.length >= 2) logUse("search", "Place:" + q, all.length);
-      show(all, q.length >= 2 ? (all.length ? "Not in the list? Press Go to search every place." : q.length >= 3 && !parseGps(q) && !Array.isArray(liveCache.get(norm(q))) ? "Looking…" : "Keep typing, or press Go to search every place.") : "");
+      show(all, q.length >= 2 ? (all.length ? "Not in the list? Press Go to search every place." : q.length >= 3 && !parseGps(q) && !(window.tfCare && window.tfCare(q)) && !Array.isArray(liveCache.get(norm(q))) ? "Looking…" : "Keep typing, or press Go to search every place.") : "");
     };
     input.addEventListener("input", () => { sent = ""; typed(); if (!towns) loadTowns(() => { if ((document.activeElement === input || input.value.trim()) && sent !== input.value.trim()) typed(); }); });
     el.addEventListener("submit", async (e) => {

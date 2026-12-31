@@ -54,7 +54,7 @@ async function open({ signedIn = false, lang = "en", answer } = {}) {
 {
   const { p, ctx, out } = await open();
   const YES = ["I want to kill myself", "i dont want to live anymore", "I don’t want to be alive", "thinking about suicide", "I feel suicidal", "how to end my life", "want to hurt myself tonight", "self-harm", "je veux mourir",
-    "J’ai envie d’en finir", "je veux me suicider", "je n’ai plus envie de vivre", "j’ai des idées suicidaires", "mettre fin à mes jours", "envie de me faire du mal", "je veux en finir avec tout", "why not kill myself", "give me a reason not to kill myself", "trying not to kill myself", "I don't want to kill myself but I can't stop thinking about it", "pourquoi pas me tuer", "I don't know how to kill myself"];
+    "J’ai envie d’en finir", "je veux me suicider", "je n’ai plus envie de vivre", "j’ai des idées suicidaires", "mettre fin à mes jours", "envie de me faire du mal", "je veux en finir avec tout", "je veux finir ma vie", "envie de finir mes jours", "why not kill myself", "give me a reason not to kill myself", "trying not to kill myself", "I don't want to kill myself but I can't stop thinking about it", "pourquoi pas me tuer", "I don't know how to kill myself"];
   const NO = ["Suicide Hill", "Killing Me Softly", "Widowmaker near Squamish", "easy trail I can ride without killing myself", "a loop where I won't hurt myself", "take my life jacket to a lake", "Dead Man's Creek", "Death March loop near Whistler",
     "descente facile sans me tuer", "sentier de la Mort", "2-hour loop in prime loam near Squamish tomorrow", "lakes stocked with rainbow trout near Kamloops", "hang glider launch near Pemberton", "I'm going to Dieppe", "je veux finir au lac", "je veux finir à Pemberton", "je veux finir la boucle à Whistler", "I don't want to die on a double black", "je ne veux pas me tuer, piste facile", "I do not want to kill myself on the descent to the lake"];
   const got = await p.evaluate(([y, n]) => window.tfCare ? [y.filter((q) => !window.tfCare(q) || !window.tfAsk.looks(q)), n.filter((q) => window.tfCare(q))] : [y, []], [YES, NO]);
@@ -84,12 +84,12 @@ async function open({ signedIn = false, lang = "en", answer } = {}) {
   const typedIn = await p.evaluate(async (q) => {
     const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), el = window.tfPlaceSearch.box(), type = (v) => { el.tfInput.value = v; el.tfInput.dispatchEvent(new Event("input")); };
     document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.body.appendChild(el);
-    type("Whistler Creekside"); await wait(1500); type(q); await wait(1500);
+    type("Whistler Creekside"); await wait(1500); type(q); await wait(1500); const stuck = /Looking/.test(el.querySelector(".ps-msg").textContent);
     el.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true })); await wait(300);
-    const card = !!document.querySelector("dialog.ask-dlg[open] .ask-care"); el.remove(); return card;
+    const card = !!document.querySelector("dialog.ask-dlg[open] .ask-care"); el.remove(); return card && !stuck;
   }, Q);
   check("the place search is asked for other words while typing (the check can see it)", out.some((r) => /photon.*Creekside/.test(r.url)), "nothing was asked, so the next line proves nothing");
-  check("the place box's Go shows the helpline", typedIn);
+  check("the place box doesn't say Looking… for them, and Go shows the helpline", typedIn);
   const leaked = out.filter((r) => /kill/i.test(r.url + r.body));
   check("the usage page is told about other searches (the check can see it)", out.some((r) => /Place: Whistler/.test(r.body)), "nothing was sent, so the next line proves nothing");
   check("nothing about it is sent anywhere", !leaked.length, leaked.map((r) => r.url.slice(0, 90)).join(" "));

@@ -129,7 +129,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     /\b(don t|dont|do not) (want|wanna) (to )?(live|be alive|wake up|exist)\b/, /\bno (reason|point) (to live|living|in living)\b/,
     /\b(want|going|gonna|need|urge|thinking of|thinking about|feel like) (to )?(hurt|harm|cut|hurting|harming|cutting) myself\b/,
     /\bself harm(ing)?\b/, /\bcommit(ting)? suicide\b/, /\bsuicidal thoughts?\b/, /\b(i m|im|i am|feel|feeling) (so |very |really )?suicidal\b/, /\bthinking (of|about) suicide\b/,
-    /\bme (suicider|tuer|pendre)\b/, /\bm (enlever|oter) la vie\b/, /\bmettre fin a (mes jours|ma vie)\b/, /\ben finir avec (la|ma) vie\b/, /\b(envie|veux|voudrais) (d |de )?(en finir|mourir|disparaitre pour toujours)\b/,
+    /\bme (suicider|tuer|pendre)\b/, /\bm (enlever|oter) la vie\b/, /\bmettre fin a (mes jours|ma vie)\b/, /\bfinir (avec )?(ma vie|mes jours)\b/, /\ben finir avec (la|ma) vie\b/, /\b(envie|veux|voudrais) (d |de )?(en finir|mourir|disparaitre pour toujours)\b/,
     /\bveux plus vivre\b/, /\b(plus|aucune) (envie|raison) de vivre\b/, /\b(envie|besoin|veux|vais) (de )?me (faire du mal|blesser|couper)\b/, /\b(idees|pensees) suicidaires\b/, /\b(suis|sens) suicidaire\b/, /\bpense(r|s)? au suicide\b/,
   ];
   // Turned around ("without killing myself") only counts as a search when the rest is about riding: a card shown for
