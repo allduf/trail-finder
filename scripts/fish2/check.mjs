@@ -227,6 +227,38 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       await page.unroute(BC, stand);
     }
   }, 300);
+  // alex 2026-12-30 (same recording, Wedgemount Lake at -6 C): "Bite estimate 4/5" and "River normal" stood over a card
+  // that said lakes there are likely frozen. A lake the app estimates as frozen says so in place of the stars and the
+  // river's flow; a river in the same cold keeps its bite estimate. BC's map server and the weather are stood in for.
+  await step(p, "fish", "Bug hunt 2: a lake estimated as frozen says so in place of bite stars and river flow; a river keeps them", async () => {
+    let lake = true;
+    const BC = /openmaps\.gov\.bc\.ca\/geo\/pub\/wfs/, WX = /open-meteo\.com/;
+    const stand = (r) => {
+      const u = decodeURIComponent(r.request().url()), fc = (props) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ type: "FeatureCollection", features: props.map((x) => ({ type: "Feature", properties: x })) }) });
+      if (/FWA_LAKES_POLY/.test(u)) return fc(lake ? [{ GNIS_NAME_1: "Wedgemount Lake", AREA_HA: 39.57, WATERBODY_KEY_GROUP_CODE_50K: "T1" }] : []);
+      if (/FWA_STREAM_NETWORKS/.test(u)) return fc(lake ? [] : [{ GNIS_NAME: "Wedge Creek", STREAM_ORDER: 3 }]);
+      if (/FISS_FISH_OBSRVTN|BATH_/.test(u) || /FISS_LAKE_SURVEYS/.test(u)) return fc([]);
+      return r.fallback();
+    };
+    const cold = (o) => { if (Array.isArray(o)) return o; if (o && typeof o === "object") for (const k of Object.keys(o)) { if (/^temperature_2m/.test(k)) o[k] = Array.isArray(o[k]) ? o[k].map(() => -6) : -6; else cold(o[k]); } return o; };
+    const wxCold = (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(cold(JSON.parse(wxThreeModels(r.request().url())))) });
+    await page.route(BC, stand); await page.route(WX, wxCold);
+    try {
+      const at = async (lat, lon, name, want) => {
+        await page.evaluate(([a, b, n]) => { window.tfLeaflet.setView([a, b], 13, { animate: false }); window.tfFish.spot(a, b, n); }, [lat, lon, name]);
+        await page.waitForFunction((w) => new RegExp(w).test((document.getElementById("fsNow") || { textContent: "" }).textContent), want, { timeout: 25_000 })
+          .catch(async () => { throw new Error(`${name}: the Today line never said "${want}": "${await page.evaluate(() => (document.getElementById("fsNow") || { textContent: "" }).textContent.replace(/\s+/g, " ").slice(0, 140))}"`); });
+        return page.evaluate(() => ({ now: document.getElementById("fsNow").textContent.replace(/\s+/g, " "), days: ((document.querySelector('[data-sec="days"]') || {}).textContent || "").replace(/\s+/g, " ") }));
+      };
+      const a = await at(50.1602, -122.8149, "Wedgemount Lake", "Lake likely frozen");
+      if (/Bite estimate|River (normal|low|high)/i.test(a.now)) throw new Error(`a lake estimated as frozen still shows bite stars or a river's flow: "${a.now.slice(0, 140)}"`);
+      if (!/an estimate/.test(a.now)) throw new Error(`"Lake likely frozen" isn't marked as an estimate: "${a.now.slice(0, 100)}"`);
+      if (/★|\d\/5/.test(a.days) || !/Lake likely frozen/.test(a.days)) throw new Error(`Next 3 days still gives stars for a lake estimated as frozen: "${a.days.slice(0, 120)}"`);
+      lake = false;
+      const b = await at(50.1302, -122.8749, "Wedge Creek", "Bite estimate");
+      if (/likely frozen/i.test(b.now + b.days)) throw new Error(`a creek is called a frozen lake: "${b.now.slice(0, 120)}"`);
+    } finally { await page.unroute(BC, stand); await page.unroute(WX, wxCold); }
+  }, 300);
   await step(p, "fish", "Bug hunt 2: the Key's long rows wrap beside their swatch; areas are squares", async () => {
     const btn = page.locator(".fs-keybtn").first();
     if (await page.evaluate(() => { const b = document.querySelector(".fs-keybox"); return !b || b.hidden; })) await btn.click();
