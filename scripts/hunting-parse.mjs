@@ -194,36 +194,50 @@ const MON = "(?:Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)[a-z]*\\.?
 // on the next line) put "&" in the animal; and 16 hunts were not read at all (alex's iPhone, MU 2-11, 2026-12-30).
 const LEH_DATE = new RegExp(String.raw`^(${MON} ?\d{1,2} ?- ?${MON} ?\d{1,2})( ?&)?$`);
 const LEH_MU = /^\d-\d{1,2}[A-Z]?[*+]*(?:\s*[&,]\s*\d-\d{1,2}[A-Z]?[*+]*)*$/;
+// A hunt's row can also wrap: 4234 Smithers prints "Sept 10-Oct 19 &  Bull  88", its odds "8.3:1" alone on the next line
+// and "Oct 23-Nov 15" on the one after. A hunt still missing its odds or the second part of its season stays open for
+// the next three lines and takes a lone cell printed in its own column.
+// `q` says what the synopsis printed in place of odds: "new" (a new hunt) or "na"; nothing when the column is blank.
+const LEH_ODDS = /^[\d.,]+:1$/, LEH_NOODDS = /^(?:N\/A|new)$/i;
 export function bcLeh(text) {
   const out = {}, tidy = (d) => d.replace(/\s*-\s*/, " - ");
-  let open = [];   // hunts whose season goes on with the next line: { row, col }
+  let open = [];   // hunts that may go on below: { row, dateCol (season's second part wanted), oddsFrom (odds wanted, right of this column), left (lines) }
   for (const raw of text.split("\n")) {
     const line = raw.replace(/[\uE000-\uF8FF]/g, " ");   // the synopsis' footnote symbols (a private-use font character after a unit)
     const cells = [...line.matchAll(/\S+(?: \S+)*/g)].map((m) => ({ t: m[0], col: m.index }));
     const starts = cells.map((c, i) => (/^\d{4}$/.test(c.t) && cells[i + 2] && LEH_MU.test(cells[i + 2].t) && /^[A-Z]/.test(cells[i + 1].t) ? i : -1)).filter((i) => i >= 0);
-    // A line's dates with no hunt of their own: the second part of the season printed just above them.
-    const used = new Set(starts.flatMap((i, n) => { const end = n + 1 < starts.length ? starts[n + 1] : cells.length; return cells.slice(i, end); }));
-    for (const c of cells) {
-      if (used.has(c) && !(starts.length && cells.indexOf(c) > starts[starts.length - 1] + 2)) continue;
-      const d = LEH_DATE.exec(c.t), at = d && open.findIndex((o) => Math.abs(o.col - c.col) <= 8);
-      if (d && at >= 0) { open[at].row.d += ` & ${tidy(d[1])}`; open.splice(at, 1); used.add(c); }
-    }
-    open = [];
+    const used = new Set(), opened = [];
     starts.forEach((i, n) => {
       const end = n + 1 < starts.length ? starts[n + 1] : cells.length, code = cells[i].t, sp = LEH_SPECIES[code[0]];
+      const rest = cells.slice(i + 3, end), take = () => { const c = rest.shift(); used.add(c); return c; };
+      for (const c of cells.slice(i, i + 3)) used.add(c);
       if (!sp) return;
-      let rest = cells.slice(i + 3, end).filter((c) => !(used.has(c) && LEH_DATE.test(c.t) && c !== cells.slice(i + 3, end).find((x) => LEH_DATE.test(x.t))));
-      let zone = "", dates = "", amp = false, col = 0;
-      if (rest[0] && !LEH_DATE.test(rest[0].t) && rest[0].t.length <= 4 && rest[1] && LEH_DATE.test(rest[1].t)) zone = rest.shift().t;
-      if (rest[0] && LEH_DATE.test(rest[0].t)) { const d = LEH_DATE.exec(rest[0].t); dates = tidy(d[1]); amp = !!d[2]; col = rest[0].col; rest.shift(); }
-      const animal = rest[0] && !/^\d+$/.test(rest[0].t) && !/:1$|^N\/A$|^new$/i.test(rest[0].t) ? rest.shift().t : "";
-      const auth = rest[0] && /^\d+$/.test(rest[0].t) ? +rest.shift().t : null;
-      const odds = rest[0] && /^[\d.,]+:1$/.test(rest[0].t) ? rest[0].t : "";
-      if (!animal || (auth == null && !odds && !(rest[0] && /^N\/A$|^new$/i.test(rest[0].t)))) return;   // not a hunt's row (a heading, a note)
+      let zone = "", dates = "", amp = false, col = -1, last = cells[i + 2];
+      if (rest[0] && !LEH_DATE.test(rest[0].t) && rest[0].t.length <= 4 && rest[1] && LEH_DATE.test(rest[1].t)) zone = take().t;
+      if (rest[0] && LEH_DATE.test(rest[0].t)) { const d = LEH_DATE.exec(rest[0].t); dates = tidy(d[1]); amp = !!d[2]; last = take(); col = last.col; }
+      if (!rest[0] || /^\d+$/.test(rest[0].t) || LEH_ODDS.test(rest[0].t) || LEH_NOODDS.test(rest[0].t) || LEH_DATE.test(rest[0].t)) return;   // no class of animal: not a hunt's row
+      last = take(); const animal = last.t;
+      let auth = null, odds = "", q = "";
+      if (rest[0] && /^\d+$/.test(rest[0].t)) { last = take(); auth = +last.t; }
+      if (rest[0] && LEH_ODDS.test(rest[0].t)) odds = take().t;
+      else if (rest[0] && LEH_NOODDS.test(rest[0].t)) q = /new/i.test(take().t) ? "new" : "na";
       const row = { c: code, s: sp, a: cells[i + 1].t, z: zone && !/\d/.test(zone) ? zone.replace(/[^A-Z]/g, "") : "", d: dates, k: animal.replace(/\*+$/, "").trim(), n: auth, o: odds };
-      if (amp) open.push({ row, col });
+      if (q) row.q = q;
+      if (amp || (!odds && !q)) opened.push({ row, dateCol: amp ? col : -1, oddsFrom: !odds && !q ? last.col + last.t.length : -1, to: n + 1 < starts.length ? cells[starts[n + 1]].col : Infinity, left: 3 });
       for (const mu of cells[i + 2].t.match(/\d-\d{1,2}/g).map((x) => x.replace(/-0(\d)/, "-$1"))) (out[mu] = out[mu] || []).push(row);
     });
+    // What this line prints outside its own hunts goes to the nearest hunt left open above it.
+    for (const c of cells) {
+      if (used.has(c)) continue;
+      const d = LEH_DATE.exec(c.t);
+      if (d) { const o = open.findLast((x) => x.dateCol >= 0 && Math.abs(x.dateCol - c.col) <= 8); if (o) { o.row.d += ` & ${tidy(d[1])}`; o.dateCol = -1; } }
+      else if (LEH_ODDS.test(c.t) || LEH_NOODDS.test(c.t)) {
+        const o = open.findLast((x) => x.oddsFrom >= 0 && c.col >= x.oddsFrom && c.col - x.oddsFrom <= 30 && c.col < x.to);
+        if (o) { if (LEH_ODDS.test(c.t)) o.row.o = c.t; else o.row.q = /new/i.test(c.t) ? "new" : "na"; o.oddsFrom = -1; }
+      }
+    }
+    if (cells.length) for (const o of open) o.left--;
+    open = open.filter((o) => o.left > 0 && (o.dateCol >= 0 || o.oddsFrom >= 0)).concat(opened);
   }
   return out;
 }

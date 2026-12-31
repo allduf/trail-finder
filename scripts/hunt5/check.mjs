@@ -40,9 +40,20 @@ const LEH_LINES = [
   " 4154     Cariboo            5-02         D     Oct 1-Oct 14       Bull          28          19.3:1           4222      Smithers              6-04***               Sept 1-Sept 9 &      Bull                5           2.4:1",
   " 4155     Cariboo            5-02         D     Oct 15-Oct 31      Bull          10          19.7:1                                                                 Nov 16-Nov 20",
   " 4160     Cariboo            5-04 \uF0EA       A     Oct 1-Oct 14       Bull          1           12.0:1           4227      Smithers              6-08**                Sept 1-Sept 9 &      Bull               7            2.0:1",
+  // Rows that wrap: 4234's odds sit alone on the next line and its second dates on the one after; 2150 has no odds
+  // printed and 2149 has "N/A" (code review of this fix, 2026-12-30).
+  "                                                                                                              4234      Smithers              6-01                  Sept 10-Oct 19 &     Bull               88",
+  " 4174     Cariboo            5-10               Oct 1-Oct 14       Bull          8            7.8:1                                                                                                                      8.3:1",
+  "                                                                                                                                                                    Oct 23-Nov 15",
+  " 4175     Cariboo            5-10               Oct 15-Oct 31      Bull          4            0.0:1",
+  "                                                                                                              4235      Smithers              6-02        A         Sept 10-Oct 19 &     Bull               50",
+  " 4176     Cariboo            5-10               Nov 1-Nov 15       Bull          4            0.0:1                                                                 Oct 23-Nov 15                                        3.3:1",
+  "    2149    Creston               4-06**         B     Sept 10-Sept 30    Antlerless      19           N/A",
+  "    2150    Fort Steele           4-22***        E     Sept 10-Sept 30    Antlerless      18",
 ].join("\n");
 const DRAWS = { updated: UPD, bcSrc: "BC Limited Entry Hunting Regulations Synopsis (last year's first-choice odds)", ab: {}, abSrc: "", bc: {
-  "2-11": [{ c: "7002", s: "Deer", a: "Pemberton", z: "", d: "Oct 1 - Oct 31", k: "Antlerless", n: null, o: "17.4:1" }, { c: "5001", s: "Mountain goat", a: "Mt. Meager", z: "A", d: "Sept 1 - Oct 31", k: "Adult", n: 10, o: "14.6:1" }],
+  "2-11": [{ c: "7002", s: "Deer", a: "Pemberton", z: "", d: "Oct 1 - Oct 31", k: "Antlerless", n: null, o: "17.4:1" }, { c: "5001", s: "Mountain goat", a: "Mt. Meager", z: "A", d: "Sept 1 - Oct 31", k: "Adult", n: 10, o: "14.6:1" },
+    { c: "7998", s: "Deer", a: "Test Creek", z: "", d: "Nov 1 - Nov 15", k: "Antlerless", n: 18, o: "" }, { c: "7999", s: "Deer", a: "Test Lake", z: "", d: "Nov 1 - Nov 15", k: "Antlerless", n: 19, o: "", q: "na" }],
 } };
 
 export async function hunt5Check(h) {
@@ -105,11 +116,19 @@ export async function hunt5Check(h) {
           if (!c || c.k !== "Bull" || c.d !== "Sept 1 - Sept 9 & Nov 16 - Nov 20" || c.n !== 5) bad.push(`4222 reads ${JSON.stringify(c)}`);
           if (!d || d.z !== "A" || d.d !== "Oct 1 - Oct 14" || d.k !== "Bull") bad.push(`4160 reads ${JSON.stringify(d)}`);
           if (!e || e.d !== "Oct 15 - Oct 31" || e.n !== 10) bad.push(`4155 reads ${JSON.stringify(e)}`);
+          const f = row("6-1", "4234"), g = row("6-2", "4235"), h = row("4-22", "2150"), k = row("4-6", "2149");
+          if (!f || f.o !== "8.3:1" || f.d !== "Sept 10 - Oct 19 & Oct 23 - Nov 15" || f.n !== 88) bad.push(`4234 (odds and second dates on the lines below) reads ${JSON.stringify(f)}`);
+          if (!g || g.o !== "3.3:1" || g.d !== "Sept 10 - Oct 19 & Oct 23 - Nov 15") bad.push(`4235 reads ${JSON.stringify(g)}`);
+          if (!h || h.o || h.q || h.n !== 18) bad.push(`2150 (no odds printed) reads ${JSON.stringify(h)}`);
+          if (!k || k.o || k.q !== "na") bad.push(`2149 (odds "N/A") reads ${JSON.stringify(k)}`);
           if (bad.length) throw new Error(bad.join(" · ").slice(0, 400));
           // On the card: a hunt the synopsis gives no tag count for shows its odds and no made-up count.
           await spotAt(page, 50.20097, -122.94133, 11);   // MU 2-11, where alex tapped
           const t = await page.evaluate(() => [...document.querySelectorAll("#hnSpot details")].map((x) => x.innerText).find((x) => /Limited entry hunts/.test(x)) || "");
           if (!/7002/.test(t) || !/17\.4/.test(t)) throw new Error(`the card's Limited entry list doesn't show hunt 7002 with its odds ("${t.replace(/\s+/g, " ").slice(0, 120)}")`);
+          // No odds in the synopsis: the card said "new" for every such hunt, which the synopsis doesn't say.
+          if (/\bnew\b/.test(t)) throw new Error("the Limited entry list calls a hunt \"new\" where the synopsis prints no odds or N/A");
+          if (!/19 tags\s*no odds listed/.test(t)) throw new Error("a hunt whose odds the synopsis gives as N/A doesn't say \"no odds listed\"");
           if (/null|undefined|NaN/.test(t)) throw new Error(`the Limited entry list shows "${(/\S*(?:null|undefined|NaN)\S*( \S+)?/.exec(t) || [""])[0]}"`);
         }, 300);
         await step(p, S, "Hunting report: a range ring's distance never sits on the spot's pin", async () => {
@@ -122,10 +141,12 @@ export async function hunt5Check(h) {
               if (sw && !sw.checked) sw.click();
               await new Promise((ok) => setTimeout(ok, 700));
               const c = map.latLngToContainerPoint([50.20097, -122.94133]), box = map.getContainer().getBoundingClientRect();
-              return [...document.querySelectorAll(".hn-label")].filter((l) => /^\d+ m$/.test(l.textContent.trim())).map((l) => { const q = l.getBoundingClientRect(); return { t: l.textContent.trim(), d: Math.round(Math.hypot(q.left + q.width / 2 - box.left - c.x, q.top + q.height / 2 - box.top - c.y)) }; });
+              return [...document.querySelectorAll(".hn-label")].filter((l) => /^\d+ m$/.test(l.textContent.trim())).map((l) => { const q = l.getBoundingClientRect(); const px = box.left + c.x, py = box.top + c.y;
+                return { t: l.textContent.trim(), d: Math.round(Math.hypot(q.left + q.width / 2 - px, q.top + q.height / 2 - py)), hit: q.left < px + 16 && q.right > px - 16 && q.top < py + 16 && q.bottom > py - 16 }; });
             }, z);
             if (z === 17 && !r.length) bad.push("no ring has its distance at zoom 17 (is Range rings on?)");
-            for (const l of r) if (l.d < 26) bad.push(`zoom ${z}: "${l.t}" is ${l.d} px from the spot's pin`);
+            // 44 px, centre to centre: the label's own half width and the pin's are both inside it, with room for a tilted 3D map.
+            for (const l of r) if (l.d < 44 || l.hit) bad.push(`zoom ${z}: "${l.t}" is ${l.d} px from the spot's pin${l.hit ? " and touches it" : ""}`);
           }
           if (bad.length) throw new Error(bad.join(" · ").slice(0, 300));
         }, 300);
