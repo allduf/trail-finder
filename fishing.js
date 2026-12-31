@@ -1223,8 +1223,16 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   // ---------- the spot ----------
   let spot = null;   // { lat, lon, how }
   const spotMarker = L.marker([0, 0], { pane: "fish", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: '<div class="fs-spot"></div>', iconSize: [0, 0] }) });
+  // The spot's water is a lake (set once its lookup answers). alex 2026-12-30 (iPhone recording, Wedgemount Lake at
+  // -6 C): "Bite estimate 4/5" and "River normal" stood over a card that said lakes there are likely frozen. On a lake
+  // the app already estimates as frozen (season()), the Today line and Next 3 days say that in place of bite stars
+  // and the nearest river's flow. An estimate from the air temperature: nothing about the ice itself.
+  // code review 2026-12-30: only for the lake that was looked up (its own coordinates, so a spot that moved on doesn't
+  // inherit it), never a river the lookup files as a lake, only a lake of a known size under 5,000 ha (big lakes
+  // rarely freeze over), and only when the air averages under -2 C (colder than the list's own guess).
+  let spotLake = null;   // { lat, lon } of the lake
   function setSpot(lat, lon, how) {
-    spot = { lat, lon, how };
+    const wasIce = lakeFrozen(); spot = { lat, lon, how }; if (wasIce && wx) renderNow();
     if (how === "centre") spotLayer.removeLayer(spotMarker); else { spotMarker.setLatLng([lat, lon]); spotLayer.addLayer(spotMarker); }
     loadWeather(); renderToday(); renderHatch(); sync3d(); loadReadings();
   }
@@ -1274,6 +1282,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 
   // What's at a spot: everything the app knows within reach, each part filled in as it comes.
   let spotSeq = 0;
+  const lakeFrozen = () => { if (!spotLake || !wx || !spot || km(spot.lat, spot.lon, spotLake.lat, spotLake.lon) > 0.15) return false; const s = season(); return s.k === "ice" && s.air != null && s.air < -2; };
   async function showSpot(lat, lon, title) {
     const el = $("fsSpot"), seq = ++spotSeq;
     el.hidden = false;
@@ -1328,6 +1337,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (w && w.sp) w.sp.forEach((x) => baitSp.add(x));
       baitWater = w && w.kind ? (/lake/i.test(w.kind) ? "lake" : "river") : (!w || w.listOnly) && nearestTide(lat, lon, 4) ? "ocean" : "";
       if (w && w.name) baitName = w.name;
+      const small = baitWater === "lake" && w.ha > 0 && w.ha <= 5000 && !/\b(river|creek|brook|stream|channel|canal|rivière|ruisseau)\b/i.test(w.name || "");
+      const was = lakeFrozen(); spotLake = small ? { lat, lon } : null;
+      if (wx && was !== lakeFrozen()) { renderCond(); renderNow(); }
       bait();
       if (w && w.name && !title) $("fsSpotName").textContent = w.name;
       if (w && w.name) boat.name = w.name;
@@ -2211,7 +2223,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!name && !sp.length) return null;
     const [bath] = lake ? await bathAsk : [];
     const facts = [kind, lake && lake.AREA_HA ? `${lake.AREA_HA >= 100 ? Math.round(lake.AREA_HA) : lake.AREA_HA.toFixed(1)} ha` : "", bath && bath.LAKE_MAX_DEPTH_M ? `up to ${Math.round(bath.LAKE_MAX_DEPTH_M)} m deep${bath.LAKE_MEAN_DEPTH_M ? ` (average ${Math.round(bath.LAKE_MEAN_DEPTH_M)} m)` : ""}` : ""].filter(Boolean);
-    return { name: name ? titleCase(name) : "", kind, sp, noFish: fishOk && !sp.length, html: `${facts.length ? `<p class="fs-note">${esc(facts.join(" · "))}</p>` : ""}${speciesHtml(sp, "From BC's fish inventory (surveys and records), not a guarantee they're there now.")}` };
+    return { name: name ? titleCase(name) : "", kind, sp, ha: lake ? lake.AREA_HA : null, noFish: fishOk && !sp.length, html: `${facts.length ? `<p class="fs-note">${esc(facts.join(" · "))}</p>` : ""}${speciesHtml(sp, "From BC's fish inventory (surveys and records), not a guarantee they're there now.")}` };
   }
   async function waterAB(lat, lon) {
     const q = (layer, extra) => getJ(`${AB_REG}/${layer}/query?${new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", inSR: "4326", spatialRel: "esriSpatialRelIntersects", outFields: "WB_ID,Official_Name,Common_Name,FMZ", returnGeometry: "false", f: "json", ...extra })}`, 9000).then((j) => (j.features || []).map((f) => f.attributes));
@@ -2246,7 +2258,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const nm = String(a.OFFICIAL_WATERBODY_NAME || "").toLowerCase();
     const inStock = !!nm && !!stocked && near(stocked.waters, lat, lon, 3, (x) => x.c).slice(0, 2).some(([x]) => x.p === "on" && Array.isArray(x.f) && x.n.toLowerCase() === nm);
     const facts = inStock ? [] : [a.SURFACE_AREA ? `${Math.round(a.SURFACE_AREA)} ha` : "", a.MAXIMUM_DEPTH ? `up to ${a.MAXIMUM_DEPTH} m deep${a.MEAN_DEPTH ? ` (average ${a.MEAN_DEPTH} m)` : ""}` : "", a.THERMAL_REGIME && a.THERMAL_REGIME !== "Unknown" ? `${a.THERMAL_REGIME.toLowerCase()} water` : ""].filter(Boolean);
-    return { name: a.OFFICIAL_WATERBODY_NAME || "", kind: "Lake", sp, html: `${facts.length ? `<p class="fs-note">${esc(facts.join(" · "))}</p>` : ""}${speciesHtml(sp, "From Ontario's aquatic resource inventory.")}` };
+    return { name: a.OFFICIAL_WATERBODY_NAME || "", kind: "Lake", sp, ha: a.SURFACE_AREA || null, html: `${facts.length ? `<p class="fs-note">${esc(facts.join(" · "))}</p>` : ""}${speciesHtml(sp, "From Ontario's aquatic resource inventory.")}` };
   }
   async function waterQC(lat, lon) {
     const p = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", inSR: "4326", spatialRel: "esriSpatialRelIntersects", outFields: "ID_ENDRO,NM_ENDRO_FR,VA_TYPE_DESCR_FR", returnGeometry: "false", f: "json" });
@@ -2642,7 +2654,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         <div><b>${Math.round(c.pressure_msl)}</b><span>hPa ${pt ? esc(pt.word) : ""}</span></div><div><b>${sea && sea.sea_surface_temperature != null ? `${Math.round(sea.sea_surface_temperature)}°` : `${Math.round(c.cloud_cover)}%`}</b><span>${sea && sea.sea_surface_temperature != null ? "Sea" : "Cloud"}</span></div></div>
         ${sea && sea.wave_height != null ? `<p class="fs-note">Waves ${sea.wave_height.toFixed(1)} m${sea.wave_period ? ` every ${Math.round(sea.wave_period)} s` : ""} offshore (Open-Meteo marine forecast).</p>` : ""}
         ${wx && wx.check && window.tfWx ? `${c.time && !wx.check.saved ? `<p class="fs-note">As of ${esc(clockOf(c.time))}</p>` : ""}${window.tfWx.noteHtml(wx, { cls: "fs-note" })}` : `<p class="fs-note">Weather from Open-Meteo${c.time ? ` · as of ${esc(clockOf(c.time))}` : ""}</p>`}` : `<p class="fs-note">Getting the weather…</p>`}
-      ${fold("days", IC.star, "Next 3 days", days.length ? days.map((d) => `<span class="fs-mini">${d.s}★</span>`).join("") : "", days.length ? `<ul class="fs-days">${days.map((d, i) => `<li><b>${i === 0 ? "Today" : esc(new Date(d.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }))}</b>${stars(d.s)}<span></span><small>${esc(d.why.join(", "))}</small></li>`).join("")}</ul><p class="fs-note">A 1 to 5 estimate from the weather forecast, the moon and river flow: what many anglers go by, not a promise of fish.</p>` : "")}
+      ${lakeFrozen() ? fold("days", IC.star, "Next 3 days", "Lake likely frozen", `<p class="fs-note">An estimate from the air temperature at the spot (the last day and the next 3). Bite stars are for open water, so none are shown for this lake.</p>`) : fold("days", IC.star, "Next 3 days", days.length ? days.map((d) => `<span class="fs-mini">${d.s}★</span>`).join("") : "", days.length ? `<ul class="fs-days">${days.map((d, i) => `<li><b>${i === 0 ? "Today" : esc(new Date(d.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }))}</b>${stars(d.s)}<span></span><small>${esc(d.why.join(", "))}</small></li>`).join("")}</ul><p class="fs-note">A 1 to 5 estimate from the weather forecast, the moon and river flow: what many anglers go by, not a promise of fish.</p>` : "")}
       ${fold("sun", IC.sun, "Sun and moon", `${sunLine(s, "–")} · ${(window.tfLineName && window.tfLineName("moon", 14)) || p[2]} ${Math.round(ph.fraction * 100)}%`, `<dl class="fs-sun"><dt>Sunrise · sunset</dt><dd>${sunLine(s, " · ")}</dd><dt>Moon</dt><dd>${p[2]} ${p[1]}, ${Math.round(ph.fraction * 100)}%</dd>
         <dt>Feeding times</dt><dd>${major || "none"}${minor ? ` <small>· minor ${minor}</small>` : ""}</dd></dl>
       <p class="fs-note">The first and last hour of light are often best. Feeding times are solunar, a traditional guide.</p>`)}`;
@@ -2654,9 +2666,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   function renderNow() {
     const b = $("fsNow");
     if (!spot || !wx) { b.hidden = true; return; }
-    const d = castDays()[0], pt = pressureTrend(), f = nearFlowLight();
+    const ice = lakeFrozen(), d = ice ? null : castDays()[0], pt = pressureTrend(), f = ice ? null : nearFlowLight();
     b.hidden = false;
-    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span title="The middle of several weather models: an estimate">Rain or snow today: ${rainToday()} mm (estimate)</span>` : ""}${window.tfWx && window.tfWx.nowSrc ? window.tfWx.nowSrc(wx, wx.current && wx.current.time ? clockOf(wx.current.time) : "") : ""}`;
+    b.innerHTML = `${ice ? `<span><b>Lake likely frozen (an estimate)</b></span>` : ""}${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span title="The middle of several weather models: an estimate">Rain or snow today: ${rainToday()} mm (estimate)</span>` : ""}${window.tfWx && window.tfWx.nowSrc ? window.tfWx.nowSrc(wx, wx.current && wx.current.time ? clockOf(wx.current.time) : "") : ""}`;
   }
   // Today's rain or snow at the spot, mm (the Today card's line that the old Fishing today box had).
   function rainToday() {
@@ -2678,7 +2690,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const air = t.length ? t.reduce((a, x) => a + x, 0) / t.length : null;
     const winter = m === 12 || m <= 3, shoulder = m === 11 || m === 4;
     if ((winter && (air == null ? spot.lat > 49.4 : air < 2)) || (shoulder && air != null && air < -3))
-      return { k: "ice", lake: "Ice likely (an estimate)", w: 0.45,
+      return { k: "ice", air, lake: "Ice likely (an estimate)", w: 0.45,
         note: "Lakes here are likely frozen or freezing (a guess from the air temperature). Rivers and the coast usually stay open water. The app can't see how thick the ice is." };
     if (winter || shoulder || m === 10 && air != null && air < 6)
       return { k: "cold", lake: "Likely cold water (an estimate)", w: 0.8,
