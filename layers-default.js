@@ -12,9 +12,9 @@
     ski: { base: "winter", on: ["k=tour", "camsBtn", "k=snowmobile", "k=club", "k=sledzone", "k=glacier", "liftsBtn", "uphillBtn", "slackBtn",
       "jpSnowBtn", "skiCamperBtn"] },   // in Japan only (hidden elsewhere): Default layers turned both off there (phone test round 6)
     hike: { base: "sat", on: ["satNamesBtn", "layer=trails", "layer=start", "layer=sleep", "layer=see"] },
-    fish: { base: "sat", on: ["satNamesBtn", "k=stocked", "k=access", "k=launch", "k=areas"] },
+    fish: { base: "sat", on: ["satNamesBtn", "k=stocked", "k=access", "k=launch", "k=areas", "fnLandBtn"] },
     hunt: { base: "sat", on: ["satNamesBtn", "k=zones", "k=rules", "k=fn", "k=wind"] },
-    moto: { base: "advtopo", on: ["layer=reports", "layer=ferry", "roadsBtn", "closeBtn"] },
+    moto: { base: "advtopo", on: ["layer=reports", "layer=ferry", "roadsBtn", "closeBtn", "fnLandBtn"] },
   };
   // Not layers: settings and tools that only live in the same menu (Plan a route and Bike trip on a computer), and
   // MTB's Trail colours (a colour choice, kept as the Key has it).

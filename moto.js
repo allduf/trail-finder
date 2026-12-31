@@ -1154,9 +1154,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (key === rulesKey) return;
     rulesKey = key;
     rulesLayer.clearLayers();
-    const d = z >= 13 ? 0.0003 : z >= 11 ? 0.001 : z >= 9 ? 0.003 : 0.008;
+    const d = z >= 13 ? 0.0003 : z >= 11 ? 0.001 : z >= 9 ? 0.003 : 0.008, fnRow = !!document.getElementById("fnLandBtn");
     for (const a of list) {
       const r = ruleFor(a);
+      // First Nation reserves and Metis settlements are the shared "First Nation land" row's to draw (index.html,
+      // fn-land.js), in its one violet: here they would show twice, in a second purple. The spot card still gives their rule.
+      if (fnRow && (a.k === "reserve" || a.k === "metis")) continue;
       if (!r || r.g === "open" || r.mvWarn) continue;   // a motor vehicle hunting or ATV closure, or one not in effect today: on the spot card, not drawn as closed
       const rings = a.g.map((g) => { const out = []; let lp = null; for (let i = 0; i < g.length; i += 2) { const p = [g[i], g[i + 1]]; if (!lp || Math.abs(p[0] - lp[0]) + Math.abs(p[1] - lp[1]) > d || i === g.length - 2) { out.push(p); lp = p; } } return out; }).filter((x) => x.length > 2);
       if (!rings.length) continue;
