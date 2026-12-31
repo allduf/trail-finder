@@ -1,11 +1,11 @@
 ---
 name: speed-rule
-description: Use for every Trail Finder change (any feature, sport or device) to keep everything as fast as possible, never over 2 seconds.
+description: Use for every Trail Finder change (any feature, sport or device) to keep everything under 2 seconds if possible, 2 seconds max.
 ---
 
 # Trail Finder speed rule
 
-alex (2026-11-30, again 2026-12-07): everything in the app must be as fast as possible. 2 seconds is the ceiling, not
+alex (2026-11-30, 2026-12-07, 2026-12-31): everything in the app takes under 2 seconds if possible, 2 seconds max. That is the ceiling, not
 the target. It covers everything already built and everything new: opening, sport switches, Layers and Key switches,
 quick looks, cards, search, planning, saving, recording, offline maps and 3D, on the website, the iPhone (native 3D)
 and Android.

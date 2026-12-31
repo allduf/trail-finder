@@ -28,10 +28,6 @@
   "niseko": {
    "name": "Niseko Avalanche Information (daily, posted at the gates) and the Japan Avalanche Network's SW Hokkaido bulletin",
    "url": "https://niseko.nadare.info/"
-  },
-  "jpnone": {
-   "name": "No public avalanche bulletin",
-   "url": ""
   }
  },
  "atesSources": {
@@ -3422,8 +3418,13 @@
    "about": "Hokkaido's highest peak (2,291 m), in Daisetsuzan National Park. The ropeway gives laps of open backcountry; strong skiers skin 2 to 3 hours from the top station toward the summit. Volcanic vents, warm creeks under the snow and cold, fast-changing weather.",
    "access": "Asahidake Ropeway from Asahidake Onsen, about 1 hour by road from Asahikawa.",
    "rules": "No ski patrol away from the ropeway area. A climbing registration (Hokkaido police) is asked for.",
-   "forecast": "jpnone",
+   "forecast": "jan",
+   "sub": "Central Hokkaido",
    "links": [
+    {
+     "t": "JAN Central Hokkaido bulletin",
+     "u": "https://data.nadare.jp/avalanche_informations?locale=en&area_id=7"
+    }
    ],
    "prov": "JP",
    "huts": []
@@ -3439,7 +3440,7 @@
    "access": "Tokachidake Onsen road above Kamifurano (usually open in winter as far as the onsen).",
    "rules": "No lifts, no patrol. File a climbing registration (Hokkaido police).",
    "forecast": "jan",
-   "sub": "Central Hokkaido (Mt. Tokachi)",
+   "sub": "Central Hokkaido",
    "links": [
     {
      "t": "JAN Central Hokkaido bulletin",
@@ -3459,11 +3460,16 @@
    "about": "Furano ski resort's gate system opens tree runs beside the resort to skiers with avalanche gear and training.",
    "access": "Furano ski resort (Kitanomine or Furano zone).",
    "rules": "Gates only, and only with beacon, probe and shovel. The rules are set each season: check at the resort.",
-   "forecast": "jpnone",
+   "forecast": "jan",
+   "sub": "Central Hokkaido",
    "links": [
     {
      "t": "Ski resorts with backcountry access (Hokkaido)",
      "u": "https://steep.jp/en/mountain/38373/"
+    },
+    {
+     "t": "JAN Central Hokkaido bulletin",
+     "u": "https://data.nadare.jp/avalanche_informations?locale=en&area_id=7"
     }
    ],
    "prov": "JP",

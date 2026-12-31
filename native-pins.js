@@ -107,6 +107,7 @@
   window.tfNativePinLook = (el) => look(el);   // (the phone test reads a chip's look: phone-test.mjs nativeChipCheck)
   function draw(o) {
     pics.set(o.key, "");
+    setTimeout(() => { if (pics.get(o.key) === "") { pics.set(o.key, null); resend(60); } }, 1500);   // never came: the app's own square, not no pin
     // (a count pin's closure mark stands out past the corner: the same room on every side, so the pin stays on its spot)
     const S = 2, pad = o.mk ? 7 : 5, c = document.createElement("canvas");
     c.width = (o.w + pad * 2) * S; c.height = (o.h + pad * 2) * S;
@@ -127,7 +128,8 @@
     shape(); g.fillStyle = o.bg; g.fill();
     if (o.bw > 0 && !clear(o.bc)) { shape(); g.save(); g.clip(); shape(); g.lineWidth = o.bw * 2; g.strokeStyle = o.bc; g.stroke(); g.restore(); }   // the edge, inside the box as in CSS
     // Sent again once drawn (never from inside pins() itself).
-    const done = () => { try { pics.set(o.key, c.toDataURL("image/png").replace(/^data:image\/png;base64,/, "")); } catch { pics.set(o.key, null); } resend(300); };
+    // (60 ms: its pins wait for it, below, and pictures asked for together come together)
+    const done = () => { try { pics.set(o.key, c.toDataURL("image/png").replace(/^data:image\/png;base64,/, "")); } catch { pics.set(o.key, null); } resend(60); };
     const picture = (svg, w, h, fg, ok, no) => {
       let src = svg.replace(/currentColor/g, fg).replace(/^<svg\b[^>]*>/, (t) => t.replace(/\s(?:width|height|color)="[^"]*"/g, ""));
       if (!/xmlns=/.test(src)) src = src.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
@@ -142,7 +144,7 @@
         g.drawImage(img, o.label ? pad + o.sx : pad + (o.w - o.sw) / 2, pad + (o.h - o.sh) / 2, o.sw, o.sh);
         if (o.label) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(o.label, pad + o.tx, pad + o.h / 2 + 0.5, Math.max(1, o.w - o.tx - o.bw - 1)); }   // (never past the pill's edge)
         done();
-      }, () => pics.set(o.key, null));
+      }, () => { pics.set(o.key, null); resend(60); });
       return;
     }
     if (o.text) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(o.text, pad + o.w / 2, pad + o.h / 2 + 0.5); }
@@ -183,6 +185,7 @@
     // (a pin not sent this time, such as one now hidden in a group, is no longer found by its old spot: a tap on its
     // group's pin opened that pin's card instead)
     for (const l of hits) { l._tfSent = null; l._tfOff = false; }
+    const was = new Set(hits), used = new Set();   // on the phone's map now; the pictures this send needs
     hits = []; groupsSent = []; paneHidden.clear();
     // Native 3D's tilted, turned screen (pin-spread.js), when known: names are kept off the pins there, below.
     const view = window.tfPinSpread && window.tfPinSpread.view ? window.tfPinSpread.view() : null, boxes = [];
@@ -245,13 +248,22 @@
         const seen = looks.get(el), html = document.body.className + el.className + el.innerHTML;   // body: a focused route shrinks chips
         if (seen && seen.html === html) lk = seen.lk;
         else { try { lk = look(el); } catch {} looks.set(el, { html, lk }); }
-        if (pics.size > 80) pics.clear();
         // A pin the flat map fades (Adventure moto's older rider road reports) is faded in its picture too.
         const fade = o.opacity > 0 && o.opacity < 1 ? Math.max(0.1, Math.round(o.opacity * 10) / 10) : 1;
         if (lk && fade < 1) lk = { ...lk, alpha: fade, key: lk.key + ":" + fade };
         if (lk) {
+          used.add(lk.key);
           if (!pics.has(lk.key)) { try { draw(lk); } catch { pics.set(lk.key, null); } }
           const pic = pics.get(lk.key);
+          // Its picture is still being drawn: a new pin comes with it a moment later, not first as the app's plain square
+          // that then fades into its real icon (alex's recording 2026-12-30 11:04 PM, Fishing to Hiking). One already on
+          // the phone's map keeps the picture it had.
+          if (pic === "") {
+            if (!was.has(l)) return;
+            const old = l._tfPk && pics.get(l._tfPk);
+            if (l._tfPk) { props.pk = l._tfPk; used.add(l._tfPk); }
+            if (old && !given.has(l._tfPk)) { props.pic = old; given.add(l._tfPk); }
+          } else if (pic) l._tfPk = lk.key;
           if (pic) { props.pk = lk.key; if (!given.has(lk.key)) { props.pic = pic; given.add(lk.key); } }
           // Its picture holds its words (a Japan resort chip "Hakuba Happo-one"): no name under it too (tl, app builds
           // from this round; older ones still draw n). Japan report N2.
@@ -280,6 +292,9 @@
       hits.push(l);
       l._tfSent = at;   // where native 3D shows it: its Details finds it there, even if the flat map moved it since
     });
+    // Pictures no pin here needs any more are let go, never one in use: with over 80 looks in view (Japan's resort names),
+    // letting them all go at once drew every one again at each send.
+    if (pics.size > 80) for (const k of pics.keys()) if (!used.has(k)) pics.delete(k);
     return JSON.stringify({ type: "FeatureCollection", features: view ? namesFit(out, boxes, view) : out });
   }
   // Names (slackcountry lines and gates, resorts) that would sit on a pin or on a bigger name on native 3D's tilted screen
@@ -358,6 +373,7 @@
     clearTimeout(later);
     later = setTimeout(go, ms);
   };
+  window.tfNativePinsBusy = () => !!later || [...pics.values()].includes("");   // a send or a picture still on its way (for the tests)
   // Pins added or taken off (a sport picked, a Layers or Key switch): sent at once, then at most every 700 ms while more
   // keep coming, and once more when they stop; a send already waiting (a move's) takes them along. Waiting for them to
   // stop held them back by up to a second (alex 2026-12-07: "Test when you change the keys too", "It too too long too").

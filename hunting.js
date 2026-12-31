@@ -1049,8 +1049,14 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   function ringNames() {
     if (!shown.has("rings") || !spot) return [];
     const mPerPx = (40075016.686 * Math.cos((spot.lat * Math.PI) / 180)) / (256 * 2 ** map.getZoom()), out = [];
-    let lastPx = -99;
+    // The first label only 44 px or more from the spot: closer in, "50 m" sat under the spot's own pin and couldn't be
+    // read, and zoomed out it covered the pin (alex's iPhone, native 3D, 2026-12-30). 44, not the pin's own 20: the label
+    // is about 34 px wide, and a tilted 3D map draws the same ground up to half as far from the pin.
+    let lastPx = 24;
     for (const m of RINGS) { if (m / mPerPx - lastPx < 20) continue; lastPx = m / mPerPx; out.push({ m, at: ringAt(m) }); }
+    // Zoomed out so far that no ring is 44 px out: the widest ring still says how far it is, once it clears the pin.
+    const far = RINGS[RINGS.length - 1];
+    if (!out.length && far / mPerPx >= 30) out.push({ m: far, at: ringAt(far) });
     return out;
   }
   // Range rings around the spot, for judging shot distances (tap the map where you'll stand).
@@ -1767,7 +1773,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       const sorted = [...rows].sort((a, b) => here(b) - here(a) || a.s.localeCompare(b.s) || a.c.localeCompare(b.c));
       const best = rows.filter((r) => r.o).sort((a, b) => parseFloat(a.o) - parseFloat(b.o))[0];
       return `<details><summary>Limited entry hunts in MU ${esc(u.id)}: ${rows.length}${best ? ` · best odds ${esc(oddsTxt(best.o))}` : ""}</summary>
-        <table class="hn-tbl"><tbody>${sorted.map((r) => `<tr${here(r) ? ' class="here" title="This spot is in the hunt\'s zone"' : ""}><td><b>${esc(r.c)}</b></td><td>${esc(r.s)}, ${esc(r.k)}${r.z ? ` · zone ${esc(r.z)}` : ""}<br><span class="hn-note">${esc(r.d || "")}${r.a ? ` · ${esc(r.a)}` : ""}</span></td><td class="num">${r.n === 1 ? "1 tag" : `${r.n} tags`}<br>${r.o ? esc(oddsTxt(r.o)) : "new"}</td></tr>`).join("")}</tbody></table>
+        <table class="hn-tbl"><tbody>${sorted.map((r) => `<tr${here(r) ? ' class="here" title="This spot is in the hunt\'s zone"' : ""}><td><b>${esc(r.c)}</b></td><td>${esc(r.s)}, ${esc(r.k)}${r.z ? ` · zone ${esc(r.z)}` : ""}<br><span class="hn-note">${esc([r.d, r.a].filter(Boolean).join(" · "))}</span></td><td class="num">${r.n == null ? "" : `${r.n === 1 ? "1 tag" : `${r.n} tags`}<br>`}${r.o ? esc(oddsTxt(r.o)) : r.q === "new" ? "new" : r.q === "na" ? "no odds listed" : ""}</td></tr>`).join("")}</tbody></table>
         <p class="hn-note" style="margin-top:6px">Odds are last year's first-choice odds from the <a href="${LEH_PDF}" target="_blank" rel="noopener">LEH synopsis</a> (shaded rows: this spot is in the hunt's zone). Apply through <a href="${LEH_PAGE}" target="_blank" rel="noopener">BC Limited Entry Hunting</a>.</p></details>`;
     }
     const rows = (draws.ab || []).filter((r) => r.w.includes(String(u.id)));

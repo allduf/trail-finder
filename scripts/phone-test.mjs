@@ -37,6 +37,8 @@ import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-til
 import { inPart, partText } from "./ci/parts.mjs";
 import { droppedRideProblems, lostRideProblems } from "./dropped-ride-test.mjs";
 import { wxSavedProbe } from "./wx-saved-test.mjs";
+import { gradeTapProblems } from "./grade-tap-test.mjs";
+import { pinPictureProblems } from "./pin-picture-test.mjs";
 import { pinShut3dProbe, pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
@@ -594,16 +596,24 @@ async function sportRun(sport, dev) {
     const asked = [];   // the card's own height pictures (zoom 13), as they are asked for
     await page.route(DEMT, async (r) => { if (/\/13\/\d+\/\d+\.png/.test(r.request().url())) { asked.push(1); await wait(1500); } await r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }).catch(() => {}); });
     await step(p, sport, "This spot card: slope and height ready when the map has rested close up", async () => {
-      await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 13, { animate: false }); });
-      await wait(3000);
-      const before = asked.length;
-      const ms = await page.evaluate(() => new Promise((ok) => {
-        const t0 = performance.now(), look = () => { const s = document.querySelector("#skSpotGround .sk-stats"), ms = performance.now() - t0; if (s || ms > 6000) ok(Math.round(ms)); else setTimeout(look, 20); };
-        window.tfSkiSpot(50.90, -121.90); look();
-      }));
-      if (asked.length > before) throw new Error(`the tap asked for ${asked.length - before} height picture(s) that 3 s of rest at zoom 13 should have read (${ms} ms)`);
-      // The computer's part has the 3D map open, drawn without a graphics card here: its drawing alone took 1 to 6 s, with nothing left to download.
-      if (!p.desk && ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
+      // Timed on the flat map: Skiing's 3D, still open here, is drawn without a graphics card on the test machine, and its
+      // drawing alone held the tap up (1,273 ms on PR 1566, 2026-12-30, with 60 ms of the app's own work in it).
+      const in3d = await page.evaluate(() => { const on = window.tfLeaflet.getContainer().classList.contains("is3d"); if (on) document.getElementById("btn3d").click(); return on; });
+      try {
+        if (in3d) await page.waitForFunction(() => !window.tfLeaflet.getContainer().classList.contains("is3d"), null, { timeout: 5000 });
+        await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView([50.90, -121.90], 13, { animate: false }); });
+        await wait(3000);
+        const before = asked.length;
+        const ms = await page.evaluate(() => new Promise((ok) => {
+          const t0 = performance.now(), look = () => { const s = document.querySelector("#skSpotGround .sk-stats"), ms = performance.now() - t0; if (s || ms > 6000) ok(Math.round(ms)); else setTimeout(look, 20); };
+          window.tfSkiSpot(50.90, -121.90); look();
+        }));
+        if (asked.length > before) throw new Error(`the tap asked for ${asked.length - before} height picture(s) that 3 s of rest at zoom 13 should have read (${ms} ms)`);
+        // The computer's part has the 3D map open, drawn without a graphics card here: its drawing alone took 1 to 6 s, with nothing left to download.
+        if (!p.desk && ms > 1000) throw new Error(`the slope and height took ${ms} ms after 3 s of rest at zoom 13 (over 1 s)`);
+      } finally {   // as the steps after this one had it, also when this one fails
+        if (in3d) { await page.evaluate(() => { if (!window.tfLeaflet.getContainer().classList.contains("is3d")) document.getElementById("btn3d").click(); }); await page.waitForFunction(() => window.tfLeaflet.getContainer().classList.contains("is3d"), null, { timeout: 20_000 }); }
+      }
     }, 500);
     await page.evaluate(([at, z]) => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); window.tfLeaflet.setView(at, z, { animate: false }); }, viewWas);
     await page.unroute(WX); await page.unroute(DEMT);
@@ -7944,18 +7954,19 @@ async function appBuild(kind, desk = false) {
           if (wantUnder === true && !u) throw new Error(`${what}: the one map didn't open`);
           if (u && b === "winter" && what !== "back in Skiing") throw new Error(`${what}: the native map is still on Skiing's Winter`);
         };
-        // alex 2026-11-30 (Hunting's Satellite to Skiing, 3D stayed on Satellite): the app has Skiing's Winter only in a
-        // native map opened in Skiing, so a one map opened in another sport opens again, with Winter, seen from above or tipped.
-        const lastOpen = () => ev(() => { const o = window.__tm.opens[window.__tm.opens.length - 1]; return o ? { winter: !!o.winter, flat: !!o.flat, base: o.base } : null; });
-        // flat: as it was (null: Skiing may tip into 3D by itself). n: the opens before the switch (a native map opened in another sport, then Skiing: a new open with Winter).
-        const skiOpen = async (what, flat, n) => {
-          await until((n) => { const o = window.__tm.opens[window.__tm.opens.length - 1]; return window.__tm.opens.length > n && o && o.winter; }, n, 6000).catch(() => {});
-          const o = (await opens()) > n ? await lastOpen() : null;
-          if (!o || !o.winter) throw new Error(`${what}: the native map stayed without Skiing's Winter${o ? ` (on ${o.base})` : ""}`);
-          if (flat != null && o.flat !== flat) throw new Error(`${what}: the native map opened ${o.flat ? "seen from above" : "tipped up"}, not as it was`);
+        // Into Skiing the native map goes to Winter (alex 2026-11-30, Hunting's Satellite to Skiing: 3D stayed on Satellite),
+        // and into or out of it the map that's there stays: closing it left the screen dark, then white for 2 s (alex's
+        // recording 2026-12-29 22:39, Skiing to MTB). n: the opens before the switch; three: tipped into 3D before it.
+        const stays = async (what, n, base, three) => {
+          for (let i = 0; i < 40 && (await nativeBase()) !== base; i++) await wait(50);
+          const b = await nativeBase();
+          if (b !== base) throw new Error(`${what}: the native map stayed on ${b}, not ${base}`);
+          await wait(1000);
+          if ((await opens()) !== n || !(await isUnder())) throw new Error(`${what}: the native map closed${(await opens()) !== n ? " and opened again" : ""}: an empty screen meanwhile`);
+          if (three && !/2D/.test(await b3Text())) throw new Error(`${what}: 3D went flat`);
         };
         await sport("hike"); await check1("Hiking", true);
-        let n0 = await opens(); await sport("ski"); await skiOpen("Hiking's photos to Skiing", null, n0); await check1("back in Skiing", true);
+        let n0 = await opens(); await sport("ski"); await stays("Hiking's photos to Skiing", n0, "winter"); await check1("back in Skiing", true);
         if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }   // Skiing's own 3D (map3dBy) tipped it: seen from above again
         await sport("hike"); await check1("Hiking", true);
         await sport("mtb"); await check1("MTB", false);
@@ -7970,16 +7981,22 @@ async function appBuild(kind, desk = false) {
           window.__tm.answer = { under: true, drawn: true, times: { kind: "open", style: 90, tile: 300, frame: 100, full: 500, cache: 5, net: 1, err: 0 } }; }).then(go);
         try {
           await timed(() => 0);
-          n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
+          n0 = await opens(); await sport("ski"); await stays("Hiking's 3D to Skiing", n0, "winter", true);
+          await sport("mtb"); await stays("Skiing's 3D to MTB", n0, "sat", true);
+          // MTB seen from above is the page's own map: Skiing's native map opens new, and that switch is timed.
+          await tap3d(); await wait(1500);
+          if (await isUnder()) throw new Error("MTB seen from above: the native map stayed");
+          await timed(() => 0); n0 = await opens(); await sport("ski");
+          await until((n) => window.__tm.opens.length > n && document.documentElement.classList.contains("tf-under"), n0, 6000).catch(() => {}); await wait(1500);
           const sw = await ev(() => window.__sw), rows = sw.filter((x) => x[0] === "switch_native");
-          if (rows.length !== 1 || !(rows[0][1] > 0 && rows[0][1] < 8000)) throw new Error(`Hiking's 3D to Skiing: ${rows.length} "Sport switch, phone map drawn" times (${JSON.stringify(rows)}), not one`);
+          if (rows.length !== 1 || !(rows[0][1] > 0 && rows[0][1] < 8000)) throw new Error(`MTB to Skiing: ${rows.length} "Sport switch, phone map drawn" times (${JSON.stringify(rows)}), not one`);
           if (!sw.some((x) => /opened again st 90 pic 300 fr 100 all 500 c5 n1 x0/.test(x[0]))) throw new Error(`the switch's own breakdown didn't go to alex's log: ${JSON.stringify(sw)}`);
           await timed(() => 0); n0 = await opens();
           await ev(() => window.Capacitor.Plugins.TrailMap.close());
           await until((n) => window.__tm.opens.length > n, n0, 5000).catch(() => {}); await wait(600);
           if (await ev(() => window.__sw.length)) throw new Error("a map that opened again with no sport picked was timed as a switch");
           // A first try that hadn't drawn: the second try's time still counts from the tap.
-          await sport("hike"); await wait(2500);
+          await sport("mtb"); await wait(500); if (/2D/.test(await b3Text())) await tap3d(); await wait(2500);
           await timed(() => ev(() => { const t = window.__tm, good = t.answer, op = window.Capacitor.Plugins.TrailMap.open; let n = 0; window.Capacitor.Plugins.TrailMap.open = (o) => { t.answer = n++ ? good : { under: true, drawn: false }; return op(o); }; window.__op1 = op; }));
           n0 = await opens(); await sport("ski"); await until((n) => window.__tm.opens.length > n + 1, n0, 8000).catch(() => {}); await wait(800);
           await ev(() => { window.Capacitor.Plugins.TrailMap.open = window.__op1; });
@@ -8031,7 +8048,7 @@ async function appBuild(kind, desk = false) {
         };
         const opened3d = async (what, n, ms) => {
           await until((n) => window.__tm.opens.length > n && document.documentElement.classList.contains("tf-under"), n, ms).catch(() => {});
-          const o = await ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1]; return { n: t.opens.length, flat: !!o.flat, winter: !!o.winter }; });
+          const o = await ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1]; return { n: t.opens.length, flat: !!o.flat, base: o.base }; });
           if (o.n === n) throw new Error(`${what}: 3D still waited for the map that has no pictures`);
           if (!(await isUnder()) || o.flat) throw new Error(`${what}: native 3D didn't open`);
           return o;
@@ -8039,7 +8056,7 @@ async function appBuild(kind, desk = false) {
         try {
           let n = await waiting();
           await sport("mtb"); await tap3d();
-          if ((await opened3d("Skiing to MTB", n, 2000)).winter) throw new Error("MTB's 3D opened with Skiing's Winter");
+          if ((await opened3d("Skiing to MTB", n, 2000)).base === "winter") throw new Error("MTB's 3D opened with Skiing's Winter");
           await noWeb3d("3D in MTB while Skiing's map waited");
           // A sport that opens in 3D by itself still does, when the map of the sport left was still waiting.
           await sport("hike"); await wait(1500);
@@ -8062,6 +8079,37 @@ async function appBuild(kind, desk = false) {
         } finally { await ev(() => { window.__tm.answer = null; window.__tm.closeAt = null; delete navigator.onLine; }); }
         if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }
         if (!(await isUnder())) throw new Error("Winter again: the one map didn't come back");
+      });
+      // Since 2026-12-30 the native map stays open into and out of Skiing (above), so nothing closes it afterwards to put a
+      // wrong style right: a sport picked while it opens must reach it, and a Flyover must not fly on in the next sport.
+      await check("a sport picked while the native map opens, or during a Flyover: the new sport's own map", async () => {
+        const at = () => ev(() => { const t = window.__tm, o = t.opens[t.opens.length - 1], l = (t.layers || []).slice(window.__l0 || 0).filter((x) => x.key === "base").pop(); return l ? l.data : o.base; });
+        const hold = () => ev(() => { const t = window.__tm; t.answer = new Promise((r) => { t.release = () => { t.answer = null; r({ under: true, drawn: true }); }; }); });
+        const mark = () => ev(() => { window.__l0 = (window.__tm.layers || []).length; });
+        const goes = async (what, want) => { for (let i = 0; i < 60 && ((await at()) !== want || !(await isUnder())); i++) await wait(50); const b = await at(); if (b !== want || !(await isUnder())) throw new Error(`${what}: the native map is on ${b}, not ${want}`); };
+        try {
+          await sport("ski"); await wait(800); await hold(); await mark();
+          await ev(() => window.Capacitor.Plugins.TrailMap.close());
+          await until(() => window.__tm.screen, null, 5000).catch(() => {});
+          await sport("hike"); await wait(900); await sport("ski"); await wait(900);   // both still opening
+          await ev(() => window.__tm.release());
+          await goes("Hiking to Skiing while it opens", "winter");
+          await sport("mtb"); await wait(800); if (/2D/.test(await b3Text())) await tap3d(); await wait(1500);
+          await hold(); await mark(); await tap3d(); await until(() => window.__tm.screen, null, 5000).catch(() => {});
+          await sport("ski"); await wait(900); await ev(() => window.__tm.release());
+          await goes("MTB's 3D to Skiing while it opens", "winter");
+          // No signal and nothing saved: the page goes to its own saved map ("vector"), which native 3D doesn't have.
+          await ev(() => { const s = document.getElementById("basemap"); window.__sel = s.value; document.body.classList.remove("sport-ski"); if (![...s.options].some((o) => o.value === "vector")) s.add(new Option("", "vector")); s.value = "vector"; window.dispatchEvent(new CustomEvent("tf:sport", { detail: "hunt" })); window.dispatchEvent(new CustomEvent("tf:basemap", { detail: "vector" })); });
+          await goes("no signal, out of Skiing", "sat");
+          await ev(() => { document.body.classList.add("sport-ski"); document.getElementById("basemap").value = window.__sel; }); await sport("hike"); await wait(800); await sport("ski"); await goes("Skiing again", "winter");
+          const n = await opens();
+          await ev(() => window.tfNative.moveWait(2000)); await sport("hike");   // as native-flyover.js while a tour flies
+          await until((n) => window.__tm.opens.length > n, n, 4000).catch(() => {});
+          if ((await opens()) === n) throw new Error("Skiing's Flyover flew on in Hiking");
+          await goes("Hiking after a Flyover", "sat");
+        } finally { await ev(() => { if (window.__tm.release) window.__tm.release(); window.__tm.answer = null; delete window.__l0; if (window.tfNative.moveWait) window.tfNative.moveWait(500); }); }
+        await sport("ski"); await wait(1200);
+        if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }
       });
       // alex's iPhone on LTE (2026-11-28): the page hid its flat map before the native map had drawn anything, and the map
       // stayed blank white under the buttons. A native map that hasn't drawn the spot (drawn: false) leaves the page's
@@ -10532,6 +10580,26 @@ async function nearbyCheck() {
   console.log(`${problems.length ? "✗" : "✓"} App builds: Group with no signal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 
+async function gradeTapCheck() {
+  const p = await phone();
+  try {
+    await p.page.goto(SITE + "privacy.html", { waitUntil: "domcontentloaded", timeout: 30_000 });   // any small page: grades.js is tried alone on it
+    const bad = await gradeTapProblems(p.page, root);
+    results.push({ sport: "mtb", step: "MTB: a trail grade shows at the tap", ok: !bad.length, note: bad.join(" · "), shot: "" });
+    console.log(`${bad.length ? "✗" : "✓"} MTB: a trail grade shows at the tap${bad.length ? "\n    " + bad.join("\n    ") : ""}`);
+  } finally { await p.ctx.close().catch(() => {}); }
+}
+
+async function pinPictureCheck() {
+  const p = await phone();
+  try {
+    await p.page.goto(SITE + "privacy.html", { waitUntil: "domcontentloaded", timeout: 30_000 });   // any small page: the pins are tried alone on it
+    const bad = await pinPictureProblems(p.page, root);
+    results.push({ sport: "app", step: "iPhone app: pins come to native 3D with their real icons, never as plain squares first", ok: !bad.length, note: bad.join(" · "), shot: "" });
+    console.log(`${bad.length ? "✗" : "✓"} iPhone app: pins come to native 3D with their real icons${bad.length ? "\n    " + bad.join("\n    ") : ""}`);
+  } finally { await p.ctx.close().catch(() => {}); }
+}
+
 async function appBuilds() {
 if (mine("app checks")) {
 await nearbyCheck().catch((e) => results.push({ sport: "app", step: "Group with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -10608,6 +10676,8 @@ await quietBackCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobi
 await closureTopCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures: the Mount Brew closure's red is drawn over the Brew watershed, on the flat and 3D maps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinsBackOnCheck();
+await gradeTapCheck().catch((e) => results.push({ sport: "mtb", step: "MTB: a trail grade shows at the tap", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await pinPictureCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins come to native 3D with their real icons, never as plain squares first", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await emptyLinesCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -11171,7 +11241,7 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     reset() { setTimeout(() => this.o.callback("stand-in-" + ++this.n), 50); } };` }));
   await page.route(/supabase\.co\/auth\/v1\/(token|signup|otp|verify)/, (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
-    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email });
+    sent.push({ what: new URL(r.request().url()).pathname.split("/").pop(), token: !!(b.gotrue_meta_security && b.gotrue_meta_security.captcha_token), email: b.email, code: b.token });
     if (!good && /verify/.test(r.request().url())) return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" }) });
     if (busy) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ code: 429, error_code: "over_email_send_rate_limit", msg: "For security purposes, you can only request this after 45 seconds." }) });
     if (good) return r.fulfill({ contentType: "application/json", body: JSON.stringify(/signup/.test(r.request().url()) ? { id: "0", aud: "authenticated", email: b.email, identities: [{ id: "0" }] } : {}) });
@@ -11287,6 +11357,41 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     if (r.top < 59) throw new Error(`the sign-in box starts at ${Math.round(r.top)} px, under the clock (59 px)`);
     if (r.bottom > r.keys + 1 || r.field > r.keys) throw new Error(`the box goes behind the keyboard: ${JSON.stringify(r)}`);
   }, 300);
+  // alex 2026-12-30: with the code pasted, "Sign in with the code" was behind the keyboard. The code box and its button
+  // stay above it together.
+  if (dev !== "desk" && file !== "usage.html") await step(p, "signin", `${file}: with the keyboard open, the code's button is in view`, async () => {
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--safe-top", "59px");
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => innerHeight - 336 });
+      document.activeElement.blur(); document.querySelector("dialog.acct").scrollTop = 0; document.getElementById("acctCode").focus();
+    });
+    await page.waitForFunction(() => document.documentElement.classList.contains("kb-up"), null, { timeout: 5000 });
+    await wait(700);
+    const r = await page.evaluate(() => { const at = (id) => document.getElementById(id).getBoundingClientRect(); return { code: at("acctCode").top, button: at("acctCodeGo").bottom, keys: visualViewport.height }; });
+    // On a short phone (about 300 px left above the keyboard): a code that is refused, or that couldn't be checked, says so
+    // in view, with the button. A tap just after keeps the reason.
+    const short = await page.evaluate(async () => {
+      const $ = (id) => document.getElementById(id), api = window.tfAccount, was = [api.load, api.client], out = {};
+      document.documentElement.style.setProperty("--safe-top", "20px");
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => 330 });
+      visualViewport.dispatchEvent(new Event("resize")); await new Promise((ok) => setTimeout(ok, 700));
+      api.load = async () => {};
+      for (const [name, message] of [["refused", "Token has expired or is invalid"], ["no signal", "Failed to fetch"]]) {
+        api.client = { auth: { verifyOtp: async ({ type }) => ({ error: { message: type === "email" ? message : "Token has expired or is invalid" } }) } };   // the signal back for the second try: still not "wrong code"
+        $("acctCode").value = "12345678"; $("acctCode").dispatchEvent(new Event("input"));
+        await new Promise((ok) => setTimeout(ok, 300));
+        if (name === "refused") $("acctCodeGo").click();
+        const m = $("acctCodeMsg"), r = m.getBoundingClientRect();
+        out[name] = { said: m.textContent, left: $("acctCode").value, top: Math.round(r.top), end: Math.round($("acctCodeGo").getBoundingClientRect().bottom) };
+      }
+      [api.load, api.client] = was; $("acctCode").value = $("acctCodeMsg").textContent = "";
+      return out;
+    });
+    await page.evaluate(() => { delete visualViewport.height; document.documentElement.style.removeProperty("--safe-top"); visualViewport.dispatchEvent(new Event("resize")); });
+    for (const [name, s] of Object.entries(short)) if (!/too old|Failed/.test(s.said) || s.top < 20 || s.end > 330) throw new Error(`on a short phone, a code that fails (${name}) doesn't say why in view: ${JSON.stringify(s)}`);
+    if (short.refused.left || !short["no signal"].left) throw new Error(`a refused code goes, one that couldn't be checked stays: ${JSON.stringify(short)}`);
+    if (r.button > r.keys || r.code < 59) throw new Error(`the code box and its button don't both fit above the keyboard: ${JSON.stringify(r)}`);
+  }, 300);
   // The email has no link to fall back on, so the code box must still be there after a reload or a closed box.
   await step(p, "signin", `${file}: the code box is still there after a reload`, async () => {
     await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -11304,13 +11409,18 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
     // The code is checked with the address it was sent to, whatever the Email field says since.
     const n = sent.length;
     good = false;   // a refused code
-    await page.fill("#acctCode", "12345678");
-    await page.click("#acctCodeGo");
+    await page.fill("#acctCode", "12345678");   // all 8 numbers: checked by itself, no tap (alex 2026-12-30)
     for (let i = 0; i < 40 && sent.length === n; i++) await wait(250);
     if (!sent[n] || sent[n].what !== "verify" || sent[n].email !== "probe@example.com") throw new Error(`the code wasn't checked with the address it was sent to: ${JSON.stringify(sent[n] || null)}`);
     // Refused there, it is tried with the address in the field: a code asked for on another device.
     for (let i = 0; i < 40 && !sent.slice(n).some((s) => s.email === "other@example.com"); i++) await wait(250);
     if (!sent.slice(n).some((s) => s.what === "verify" && s.email === "other@example.com")) throw new Error("a code asked for on another device isn't tried with the address typed in the Email field");
+    // A refused code leaves an empty box for the next one; one corrected while the first is checked gets its turn.
+    await page.waitForFunction(() => document.getElementById("acctCode").value === "", null, { timeout: 10_000 }).catch(() => { throw new Error("a refused code stays in the box, in the way of the next one"); });
+    const m = sent.length;
+    await page.fill("#acctCode", "11112222"); await page.fill("#acctCode", "1111 3333");
+    for (let i = 0; i < 40 && !sent.slice(m).some((s) => s.code === "11113333"); i++) await wait(250);
+    if (!sent.slice(m).some((s) => s.code === "11113333")) throw new Error("a code corrected while the first one was being checked is never tried");
   }, 300);
   await p.ctx.close();
 }
@@ -12895,7 +13005,7 @@ for (const dev of DEVICES) {
     await import("./hunt4/check-tools.mjs").then((m) => m.hunt4ToolsCheck({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hunt", step: "Hunting bug hunt pass 4: pins and tools", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Hunting report picked back up (2026-12-28: land kind names, last year's dates, the square in native 3D): scripts/hunt5/check.mjs.
-    await import("./hunt5/check.mjs").then((m) => m.hunt5Check({ phone, step, SITE, wait, SPORTS }))
+    await import("./hunt5/check.mjs").then((m) => m.hunt5Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
       .catch((e) => results.push({ sport: "hunt", step: "Hunting report: open findings", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
