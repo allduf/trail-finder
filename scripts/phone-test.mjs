@@ -5562,7 +5562,7 @@ async function sharpListsCheck() {
   const ios = await files(APP_DIRS.ios, ".swift"), and = await files(APP_DIRS.android, ".java");
   if (!/"sharpjp": \[[^\n]*at\(japanSharp\)/.test(ios) || !/japanSharp = "sj" \+ sharpRev/.test(ios) || !/case "s", _ where kind\.hasPrefix\("sj"\):/.test(ios)) problems.push("iPhone: Japan's rebuilt sharpened photos (a new SHARP_REV) don't replace the ones the phone kept");
   if (!/"sharpjp", BaseStyles[^\n]*at\(JAPAN_SHARP\)/.test(and) || !/JAPAN_SHARP = "sj" \+ SHARP_REV/.test(and) || !/switch \(kind\.startsWith\("sj"\) \? "s" : kind\)/.test(and)) problems.push("Android: Japan's rebuilt sharpened photos (a new SHARP_REV) don't replace the ones the phone kept");
-  if (!/fetch\(u,\s*\{\s*cache:\s*"no-cache"\s*\}\)/.test(await readFile(join(root, "offline.js"), "utf8"))) problems.push("offline.js: saving an area on a slow signal can keep a photo from before the rebuild for good");
+  if (!/fetch\(u,\s*\{\s*(\.\.\.cut,\s*)?cache:\s*"no-cache"\s*\}\)/.test(await readFile(join(root, "offline.js"), "utf8"))) problems.push("offline.js: saving an area on a slow signal can keep a photo from before the rebuild for good");
   // An area in Japan saved before a rebuild keeps its photos with no signal, and its copy goes only once the new one is
   // complete (review of the same change, 2026-12-23: the first version removed it first, so a lost signal left nothing).
   for (const [n, t, a, b] of [["iPhone", ios, /\.older\(\$0\.ctx\) && \$0\.pack\.state == \.complete/, /OfflinePacks\.shared\.olderSharp\(\)/], ["Android", and, /newerMain\(n, [^\n]*s\.isComplete\(\)\) \{ remove\(o\)/, /OfflinePacks\.shared\.olderSharp\(\)/]]) {
