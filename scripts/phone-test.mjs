@@ -9181,7 +9181,7 @@ async function japanPinsCheck() {
     if (plain.length) problems.push(`flat map: ${plain.length} plain dots (${[...new Set(plain.map((m) => m.pane))].join(", ")})`);
     // The website's 3D map: the same pins in "pindots", with their pictures, and none of them as a plain dot.
     await page.waitForFunction(() => window.tf3dGl().getSource("pindots"), null, { timeout: 20_000 });
-    await page.waitForFunction((n) => { const s = window.tf3dGl().getSource("pindots"), d = s && s.serialize && s.serialize().data; return d && d.features && d.features.length >= n; }, camper + snow, { timeout: 20_000 }).catch(() => {});
+    await page.waitForFunction(([n, v]) => { const s = window.tf3dGl().getSource("pindots"), d = s && s.serialize && s.serialize().data; return d && d.features && d.features.filter((f) => Math.abs(f.geometry.coordinates[1] - v.lat) < 0.2 && Math.abs(f.geometry.coordinates[0] - v.lon) < 0.2).length >= n; }, [camper + snow, JP_VIEW], { timeout: 20_000 }).catch(() => {});
     // (the lifts' small end dots are not points: only a dot where a tappable point is counts)
     const g = await page.evaluate(([v, pts]) => {
       const gl = window.tf3dGl(), data = (id) => { const s = gl.getSource(id), d = s && s.serialize && s.serialize().data; return (d && d.features) || []; };
