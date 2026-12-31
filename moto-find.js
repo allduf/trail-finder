@@ -592,7 +592,7 @@
   }
   const whereTxt = (at) => (at.you ? "<span>near you</span>" : at.mid ? "<span>near the middle of the map</span>" : `<span>near</span> <span translate="no">${esc(at.name)}</span>`);
   function render() {
-    const el = card(), xs = shownNow(), all = live().length, unsure = xs.filter((x) => x.chk === "part" && !x.shut), snow = st.snowAt && xs.some((x) => x.snow != null);
+    const el = card(), xs = shownNow(), all = live().length, unsure = xs.filter((x) => x.chk === "part" && !x.shut), snow = st.snowAt && xs.some((x) => x.snow != null), meas = xs.map((x) => x.meas && x.meas.at).filter(Boolean);
     el.hidden = false;
     el.innerHTML = `<header>${svg(IC.loop)}<h3>Rides like you described</h3><button type="button" class="mt-x" aria-label="Close">${svg(IC.x, 16)}</button></header>
       <p class="mf-you"><q>${esc(st.ask.q)}</q> ${st.at.name && st.ask.q.toLowerCase().includes(String(st.ask.place || st.at.name).toLowerCase()) ? "" : whereTxt(st.at)}</p>
@@ -603,7 +603,7 @@
       ${xs.map(cardHtml).join("")}
       ${unsure.length ? `<p class="mt-note mf-part"><span>Closures not fully checked (weak signal?). Plan this ride checks them again.</span>${unsure.length < xs.length ? ` ${esc(unsure.map((x) => x.r.n || "").filter(Boolean).join(", "))}` : ""}</p>` : ""}
       ${all > PER ? `<div class="mt-row"><button type="button" class="mt-pill" data-f="more">${(st.page + 1) * PER < all ? "Show other rides" : "Back to the best matches"}</button></div>` : ""}
-      ${xs.length ? `<p class="mt-note"><span>Estimates, measured along each road from terrain heights (AWS Terrain Tiles), satellite land cover (ESA WorldCover 2021) and OpenStreetMap. Roads updated</span> ${esc(new Date(st.built).toLocaleDateString(document.documentElement.lang || undefined, { month: "short", day: "numeric", year: "numeric" }))}<span>.</span> <span>Times: the route planner's estimate (Valhalla).</span>${snow ? ` <span>Snow: Environment Canada's snow analysis (CaLDAS, 2.5 km grid), read</span> ${esc(new Date(st.snowAt).toLocaleTimeString(document.documentElement.lang || undefined, { hour: "numeric", minute: "2-digit" }))}<span>.</span>` : ""} <span>A road on the map may be gated, private, washed out or overgrown.</span></p>` : ""}
+      ${xs.length ? `<p class="mt-note"><span>Estimates, measured along each road from terrain heights (AWS Terrain Tiles), satellite land cover (ESA WorldCover 2021) and OpenStreetMap. Roads updated</span> ${esc(new Date(st.built).toLocaleDateString(document.documentElement.lang || undefined, { month: "short", day: "numeric", year: "numeric" }))}<span>.</span> <span>Times: the route planner's estimate (Valhalla).</span>${snow ? ` <span>${meas.length ? "Snow: Environment Canada's snow analysis and stations, read" : "Snow: Environment Canada's snow analysis (CaLDAS, 2.5 km grid), read"}</span> ${esc(new Date(Math.min(st.snowAt, ...meas)).toLocaleTimeString(document.documentElement.lang || undefined, { hour: "numeric", minute: "2-digit" }))}<span>.</span>` : ""} <span>A road on the map may be gated, private, washed out or overgrown.</span></p>` : ""}
       ${window.tfRiskLine ? window.tfRiskLine() : ""}`;
   }
   function draw() {
@@ -647,7 +647,8 @@
     if (!Lm || !Lm.snowReady || !Lm.snowLL) return;
     const at = xs.map((x) => (x.seg || lineOf(x.r))[(x.seg || lineOf(x.r)).length >> 1]);
     await Lm.snowReady(at.map((p) => `${p[0]},${p[1]}`));
-    xs.forEach((x, i) => { const v = Lm.snowLL(at[i][0], at[i][1]); if (v != null) x.snow = Math.round(v); });
+    xs.forEach((x, i) => { const e = x.r.el && (x.r.el[0] + x.r.el[1]) / 2, v = Lm.snowLL(at[i][0], at[i][1], e);   // read at its middle: about its middle height
+      if (v != null) x.snow = Math.round(v); x.meas = Lm.measuredLL ? Lm.measuredLL(at[i][0], at[i][1], e) : null; });
   }
   // A closure on the stretch itself leads the card, with its source in the words (rule 13), and takes Plan this ride away.
   // Until it is checked there is no plan button; a check that didn't load everything says so.

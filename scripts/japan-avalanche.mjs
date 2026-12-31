@@ -1,35 +1,36 @@
-// The Japan Avalanche Network's daily avalanche bulletins (nadare.jp, in English), as data/avalanche.json areas, so
-// Skiing in Japan shows the danger, problems and advice like Avalanche Canada's (alex 2026-10-30: three weeks in Hakuba
-// and Hokkaido this winter). Used by scripts/build-winter.mjs (avy run); can be run alone to print what it reads:
+// The Japan Avalanche Network's daily avalanche danger ratings (nadare.jp, in English), as data/avalanche.json areas, so
+// Skiing in Japan shows the danger by band, as Avalanche Canada's (alex 2026-10-30: three weeks in Hakuba and Hokkaido this
+// winter). Used by scripts/build-winter.mjs (avy run); can be run alone to print what it reads:
 //   node scripts/japan-avalanche.mjs [html folder]   (a folder of saved pages reads those instead of the website)
-// JAN has no feed: the area's bulletin list gives each bulletin's danger by band (img alt "Considerable"...), the
-// bulletin page its problems (aspects as info2_<band>_<aspect>_ images, likelihood and size as _on images), travel
-// advice and the avalanche/snowpack/weather summaries. robots.txt allows reading it (use=reference, crawl-delay 1).
-// JAN publishes no area outlines: the rings below are drawn by hand around the mountains each bulletin names, and the
-// elevation bands (ski-terrain.js bandsFor) are estimates. Rated "the current condition, not a forecast".
+// JAN's own rules for apps (https://nadare.jp/snow/avalanche_information.html, read 2026-12-31): only the danger ratings
+// may be shown (none of the bulletin's text or problems), by band, with when it came out and a link to the bulletin beside
+// them, until 10 p.m. in Japan the day it came out; after that not shown and not stored. alex 2026-12-31: "Ratings and link
+// only". So the bulletin's own page is not read here at all: the list gives each bulletin's rating by band (img alt
+// "Considerable"...). robots.txt allows reading it (use=reference, crawl-delay 1).
 import { readFileSync, existsSync } from "node:fs";
 
 const BASE = "https://data.nadare.jp";
 const UA = "trail-finder winter data (https://github.com/allduf/trail-finder)";
-// [JAN area id, name shown, ring as [lat, lon]...] around the ranges each bulletin covers.
+// [JAN area id, name shown, outline as [lat, lon]...]. The outlines follow the area maps JAN publishes on that page (put on
+// the map from their peaks and roads, within about 0.5 km), and the treeline heights in ski-terrain.js are the page's own.
+// Until 2026-12-31 they were hand-drawn boxes: Furano and Asahidake read "no bulletin" though both are in Central Hokkaido,
+// and Hakuba's valley floor had a rating JAN doesn't give it.
+// JAN's own maps share a little ground (Hakuba with Myoko about 7 km², with Tateyama about 1 km²): the first in this list is used.
+// The name is JAN's own list text: buildJapanAvalanche keeps a bulletin only when the two match (jan-test checks it).
 export const JAN_AREAS = [
-  [2, "Hakuba (Japan)", [[36.92, 137.70], [36.92, 137.93], [36.55, 137.93], [36.55, 137.70]]],
-  [3, "Myoko (Japan)", [[37.03, 137.98], [37.03, 138.35], [36.76, 138.35], [36.76, 137.98]]],
-  [4, "Kagura Tanigawa Hotaka (Japan)", [[37.00, 138.62], [37.00, 139.20], [36.68, 139.20], [36.68, 138.62]]],
-  [1, "Tateyama (Japan)", [[36.68, 137.50], [36.68, 137.70], [36.45, 137.70], [36.45, 137.50]]],
-  // Central Hokkaido: JAN's bulletin is "for Mt. Tokachi in the Daisetsuzan Range" (2026-12-15, observed at Tokachidake
-  // Onsen). Until 2026-12-16 the ring also took in Asahidake, Kurodake and Furano resort, which got a rating it doesn't give.
-  // The name stays JAN's own list text: buildJapanAvalanche keeps a bulletin only when the two match (jan-test checks it).
-  [7, "Central Hokkaido (Japan)", [[43.52, 142.55], [43.52, 142.80], [43.30, 142.80], [43.30, 142.55]]],
-  // SW Hokkaido: JAN's bulletin names the Niseko, Shiribetsu (Rusutsu) and Yoichi (Kiroro, Mt Yoichi) areas; the ring
-  // stopped at 43.00 N until 2026-12-10, leaving Kiroro (43.08 N) without the rating its bulletin gives.
-  [6, "SW Hokkaido (Japan)", [[43.15, 140.40], [43.15, 141.04], [42.68, 141.04], [42.68, 140.40]]],
+  [2, "Hakuba (Japan)", [[36.8995, 137.7924], [36.868, 137.9851], [36.8335, 137.9851], [36.7587, 137.8486], [36.5027, 137.7909], [36.5039, 137.6369], [36.651, 137.6902], [36.8511, 137.6909]]],
+  [3, "Myoko (Japan)", [[37.0435, 138.0008], [37.0446, 138.1916], [36.9668, 138.1573], [36.8476, 138.1654], [36.8449, 138.0237], [36.8717, 137.9162], [36.977, 137.9081], [36.9781, 137.9773]]],
+  [4, "Kagura Tanigawa Hotaka (Japan)", [[36.9767, 138.7818], [36.9773, 138.899], [36.8577, 139.0081], [36.8615, 139.2014], [36.7493, 139.2028], [36.7245, 139.1071], [36.7282, 138.6228], [36.8873, 138.6201]]],
+  [1, "Tateyama (Japan)", [[36.6639, 137.6114], [36.6475, 137.6902], [36.5027, 137.6369], [36.5033, 137.5362], [36.6135, 137.5384]]],
+  [7, "Central Hokkaido (Japan)", [[43.7043, 142.7901], [43.7285, 142.8293], [43.7334, 142.8684], [43.7205, 142.9187], [43.6922, 142.969], [43.6518, 143.0081], [43.6113, 143.0417], [43.5643, 143.0808],
+    [43.5384, 143.0305], [43.506, 142.969], [43.4573, 142.9019], [43.4208, 142.846], [43.3842, 142.779], [43.3599, 142.7342], [43.3355, 142.6672], [43.3192, 142.6001], [43.2948, 142.533], [43.2688, 142.466],
+    [43.2338, 142.3989], [43.2093, 142.343], [43.2036, 142.2927], [43.2052, 142.2446], [43.246, 142.2312], [43.2785, 142.2144], [43.3273, 142.2178], [43.3558, 142.2368], [43.3883, 142.2871], [43.407, 142.343],
+    [43.4208, 142.4101], [43.4354, 142.4883], [43.4468, 142.5666], [43.4638, 142.6336], [43.4881, 142.6895], [43.5222, 142.7342], [43.5627, 142.7566], [43.6113, 142.779], [43.6598, 142.7823]]],
+  [6, "SW Hokkaido (Japan)", [[42.9675, 140.6042], [42.9514, 140.7682], [43.0869, 140.9638], [43.088, 141.0832], [42.9144, 141.0862], [42.6892, 140.9887], [42.6892, 140.8862], [42.8575, 140.5119]]],
 ];
 const LEVEL = { low: 1, moderate: 2, considerable: 3, high: 4, extreme: 5 };
-// A bulletin older than this is last season's: shown as no bulletin. Younger ones are kept, so a card still has the last one
-// on days JAN skips (Central Hokkaido came out Tue, Thu and Sat in 2026): past validUntil (24 h after it came out) winter.js
-// shows it as expired with its date and doesn't colour the slopes, as for Avalanche Canada.
-const KEEP_H = 96;
+// When a bulletin's ratings end: 10 p.m. in Japan the day it came out (JAN's rule, above).
+export const janEnds = (issued) => new Date(Date.parse(new Date(Date.parse(issued) + 9 * 36e5).toISOString().slice(0, 10) + "T22:00:00+09:00")).toISOString();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clean = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
@@ -45,67 +46,13 @@ export function parseList(html) {
   return { id: row[1], issued: new Date(Date.UTC(y, mo - 1, d, h - 9, mi)).toISOString(), area: clean(row[3]), alp: alts[0] || 0, tln: alts[1] || 0, btl: alts[2] || 0 };
 }
 
-// A bulletin page: problems, advice, summaries and the forecaster's confidence per band. JAN redesigned the site in late
-// 2026 (Tailwind cards: text in <div class="...whitespace-pre-line">, no <p>); before, the advice picked up the page's
-// Japanese donation notice (found 2026-12-10). Text is taken only from inside its own section, before the next heading,
-// and anything that isn't the bulletin's English (mostly Japanese letters) is dropped: better no text than the wrong text.
-const JA = /[\u3040-\u30ff\u4e00-\u9faf]/g;
-const english = (t) => (t && (t.match(JA) || []).length < t.length * 0.1 ? t : "");
-// The text of a section: from its heading to the next <h2>, the first whitespace-pre-line block (or <p>, the old layout).
-const textIn = (chunk) => {
-  const m = /<div[^>]*whitespace-pre-line[^>]*>([\s\S]*?)<\/div>/.exec(chunk) || /<p[^>]*>([\s\S]*?)<\/p>/.exec(chunk);
-  return english(clean(m && m[1]));
-};
-const upToNextH2 = (html, from) => { const j = html.slice(from + 4).search(/<h2[\s>]/); return j < 0 ? html.slice(from) : html.slice(from, from + 4 + j); };
-export function parseBulletin(html) {
-  const sectionAt = (re) => { const i = html.search(re); return i < 0 ? "" : upToNextH2(html, i); };
-  // The heading opens the section; its text follows in the next card, so look from the heading to the next heading.
-  const advice = textIn(sectionAt(/<h2[^>]*>\s*Travel and Terrain Advice/));
-  const probStart = html.search(/<h2[^>]*>\s*Avalanche Problem/), overStart = html.search(/<h2[^>]*>\s*概要/);
-  const probPart = probStart < 0 ? "" : html.slice(probStart, overStart > probStart ? overStart : probStart + 60000);
-  const probs = probPart.split("<!--留意する雪崩ブロック-->").slice(1).filter((b) => /<h3/.test(b));
-  const problems = probs.map((b) => {
-    const type = english(clean((/<h3[^>]*>([\s\S]*?)<\/h3>/.exec(b) || [])[1]));
-    const hits = [...b.matchAll(/info2_(alp|tl|btl)_(n|ne|e|se|s|sw|w|nw)_/g)];
-    // As Avalanche Canada's codes ("possible_likely"), which winter.js turns into words.
-    // From the "on" picture's own file name (info3_graph_very_likely_on-...), whatever order its attributes are in.
-    const likely = [...b.matchAll(/info3_graph_([a-z_]+?)_on\b/g)].map((m) => (m[1] === "very_likely" ? "veryLikely" : m[1]));
-    const sizes = [...b.matchAll(/info4_size_(\d+)_on/g)].map((m) => +m[1] / 10).sort((a, c) => a - c);
-    return {
-      type, aspects: [...new Set(hits.map((m) => m[2]))], elevations: [...new Set(hits.map((m) => (m[1] === "tl" ? "tln" : m[1])))],
-      likelihood: likely.join("_"), size: sizes.length ? (sizes[0] === sizes.at(-1) ? `${sizes[0]}` : `${sizes[0]}-${sizes.at(-1)}`) : "",
-      comment: textIn(b.slice(Math.max(0, b.lastIndexOf("info4_size")))).slice(0, 1200),
-    };
-  }).filter((p) => p.type);
-  // The summaries (Avalanche, Snowpack, Weather) under the overview ("概要"): each card's heading and text.
-  const summaries = {};
-  if (overStart >= 0) {
-    const over = html.slice(overStart, (html.indexOf("data-print", overStart) + 1 || html.length + 1) - 1);
-    for (const m of over.matchAll(/<h2[^>]*>\s*(Avalanche|Snowpack|Weather)\s*<\/h2>([\s\S]*?)(?=<h2|$)/g)) {
-      const t = textIn(m[2]);
-      if (t) summaries[`${m[1].toLowerCase()}-summary`] = t.slice(0, 1500);
-    }
-  }
-  // Confidence per band (Good / Fair / Low) with the forecaster's note, as written: "Alpine: Low. No recent observations."
-  const confidence = [];
-  for (const [band, label] of [["Alpine", "Alpine"], ["Treeline", "Treeline"], ["Below Treeline", "Below treeline"]]) {
-    // Only inside this band's own row (to the next divider), so a band without a badge never takes the next one's.
-    const at = html.search(new RegExp(`daisy-badge[^"]*font-semibold[^"]*">\\s*${band}\\s*</span>`));
-    const row = at < 0 ? "" : ((r) => r.slice(0, (r.indexOf("daisy-divider") + 1 || r.length + 1) - 1))(html.slice(at, at + 4000));
-    const m = new RegExp(`daisy-badge[^"]*font-semibold[^"]*">\\s*${band}\\s*</span>[\\s\\S]*?daisy-badge-soft">\\s*(Good|Fair|Low)\\s*</span>\\s*(?:<div[^>]*whitespace-pre-line[^>]*>([\\s\\S]*?)</div>)?`).exec(row);
-    const note = english(clean(m && m[2])).replace(/([^.!?])$/, "$1.");
-    if (m) confidence.push(`${label}: ${m[1]}.${note ? ` ${note}` : ""}`);
-  }
-  return { advice, problems, summaries, confidence: confidence.join(" ") };
-}
-
 async function get(url) {
   const res = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "en" }, signal: AbortSignal.timeout(60000) });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   return res.text();
 }
 
-// Every JAN area as an avalanche.json area: { id, name, rings, forecast } (forecast null when there's no bulletin today).
+// Every JAN area as an avalanche.json area: { id, name, rings, forecast } (forecast null when there's no rating now).
 export async function buildJapanAvalanche({ log = console.log, dir = "", now = Date.now() } = {}) {
   const read = async (name, url) => {
     if (dir) { const f = `${dir}/${name}.html`; return existsSync(f) ? readFileSync(f, "utf8") : ""; }
@@ -122,20 +69,19 @@ export async function buildJapanAvalanche({ log = console.log, dir = "", now = D
       // The row must be this area's own: a list that ignored area_id would give every area another one's rating.
       const norm = (x) => String(x || "").toLowerCase().replace(/\(japan\)|[^a-z]/g, "");
       if (norm(top.area) !== norm(name)) { log(`  JAN ${name}: newest row is for "${top.area}", not this area: no rating`); continue; }
-      const age = (now - Date.parse(top.issued)) / 36e5;
-      if (age > KEEP_H) { log(`  JAN ${name}: last bulletin ${top.issued} (${Math.round(age / 24)} days ago), none today`); continue; }
-      const url = `${BASE}/avalanche_informations/${top.id}?locale=en`;
-      const b = parseBulletin(await read(`b-${top.id}`, url));
+      // Past its end: no rating. When it ended stays, so an alert's last level waits for the morning's (notify.js).
+      const until = janEnds(top.issued);
+      if (now >= Date.parse(until)) { area.ended = until; log(`  JAN ${name}: last bulletin ${top.issued}, ended ${until}`); continue; }
       const date = new Date(Date.parse(top.issued) + 9 * 36e5).toISOString().slice(0, 10);
-      // The day it was written, not "Today": the file may be read a day or more later.
+      // The day it was written, not "Today": the file may be read later.
       const dayName = new Date(date + "T12:00Z").toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
       area.forecast = {
         id: `jan-${top.id}`, title: name.replace(/ \(Japan\)$/, ""), url: `${BASE}/avalanche_informations/${top.id}?locale=en`,
-        owner: "Japan Avalanche Network", issued: top.issued, validUntil: new Date(Date.parse(top.issued) + 24 * 36e5).toISOString(), forecaster: "",
-        highlights: "", confidence: b.confidence || "", summaries: b.summaries, advice: b.advice ? [b.advice] : [], current: true,
-        days: [{ date, label: dayName, alp: top.alp, tln: top.tln, btl: top.btl }], problems: b.problems,
+        owner: "Japan Avalanche Network", issued: top.issued, validUntil: until, forecaster: "",
+        highlights: "", confidence: "", summaries: {}, advice: [], current: true,
+        days: [{ date, label: dayName, alp: top.alp, tln: top.tln, btl: top.btl }], problems: [],
       };
-      log(`  JAN ${name}: ${top.issued} alp ${top.alp} tl ${top.tln} btl ${top.btl}; ${b.problems.map((p) => `${p.type} ${p.elevations.join("")}/${p.aspects.join("")} ${p.likelihood} ${p.size}`).join("; ") || "no problems"}`);
+      log(`  JAN ${name}: ${top.issued} alp ${top.alp} tl ${top.tln} btl ${top.btl}`);
     } catch (e) { area.failed = true; log(`  JAN ${name}: failed (${e.message})`); }
   }
   return out;

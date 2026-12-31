@@ -1,0 +1,1 @@
+Signing in with an emailed code is quicker: once all 8 numbers are in, you are signed in without another tap. ||| La connexion avec un code reçu par courriel est plus rapide : dès que les 8 chiffres sont entrés, vous êtes connecté sans autre geste.

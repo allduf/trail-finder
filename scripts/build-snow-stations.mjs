@@ -12,11 +12,15 @@
 // (SD snow depth, SW snow water, TA air temperature; each file has the water year so far, one column per station).
 // A failed run keeps the last good file.
 //
+// Also writes data/snow-measured.json, for the snow on trails and roads in every sport (index.html ecSnowLL): the snow
+// depth Environment Canada's stations across Canada, BC's valleys included, measured at one hour, bare ground too.
+//   { v: 1, at, source, s: [[lat, lon, height m, cm], ...] }
+//
 // Run: node scripts/build-snow-stations.mjs   (Node 18 or newer, no packages)
 
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 
-const OUT = new URL("../data/snow-stations.json", import.meta.url);
+const OUT = new URL("../data/snow-stations.json", import.meta.url), MEASURED = new URL("../data/snow-measured.json", import.meta.url);
 const UA = "trail-finder snow stations (https://github.com/allduf/trail-finder)";
 const WFS = "https://openmaps.gov.bc.ca/geo/pub/wfs?service=WFS&version=2.0.0&request=GetFeature&outputFormat=json&srsName=EPSG:4326"
   + "&typeName=WHSE_WATER_MANAGEMENT.SSL_SNOW_ASWS_STNS_SP";
@@ -56,6 +60,47 @@ const at = (s, t) => {
   return best ? best[1] : null;
 };
 const r1 = (v) => (v == null ? null : Math.round(v * 10) / 10);
+
+// Environment Canada's automatic stations first, so a BC service that is down doesn't hold back the measured snow.
+const SWOB = "https://api.weather.gc.ca/collections/swob-realtime/items?f=json&limit=10000&properties=stn_nam-value,snw_dpth,snw_dpth-qa,avg_snw_dpth_pst5mts,avg_snw_dpth_pst5mts-qa,air_temp,clim_id-value,msc_id-value&datetime=";
+async function swobAt(t) {
+  const d = await get(SWOB + new Date(t).toISOString().slice(0, 19) + "Z", "json"), out = new Map();
+  for (const f of d.features || []) {
+    const p = f.properties || {}, clim = String(p["clim_id-value"] || ""), id = p["msc_id-value"] || clim;
+    if (!id) continue;
+    const sd = p.snw_dpth, ta = p.air_temp;
+    const row = out.get(id) || { id, name: p["stn_nam-value"], lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], ele: f.geometry.coordinates[2], bc: clim[0] === "1" || /-bc-/.test(f.id || "") };
+    // What the station measured (snow-measured.json): the 5-minute average where it sends one (Pemberton sends only
+    // that), else the reading itself; one Environment Canada marks as doubtful (qa under 100) is left out.
+    const okQa = (k) => p[k] != null && !(p[k + "-qa"] < 100), md = okQa("avg_snw_dpth_pst5mts") ? p.avg_snw_dpth_pst5mts : okQa("snw_dpth") ? p.snw_dpth : null;
+    if (md != null && md > LIMITS.SD[0] && md < LIMITS.SD[1]) row.md = Math.max(0, md);
+    if (sd != null && sd > LIMITS.SD[0] && sd < LIMITS.SD[1]) row.sd = sd;
+    if (ta != null && ta > LIMITS.TA[0] && ta < LIMITS.TA[1]) row.ta = ta;
+    out.set(id, row);
+  }
+  return out;
+}
+let swob = null, swobErr = "not read";
+try {
+  const top = Math.floor(Date.now() / HOUR) * HOUR;
+  let now = null, t = top;
+  for (const back of [1, 2, 3]) { t = top - back * HOUR; now = await swobAt(t); if ([...now.values()].filter((x) => x.sd != null).length > 50) break; }
+  const ago = {};
+  for (const h of [6, 12, 18, 24, 48, 72, 96, 120, 144]) { try { ago[h] = await swobAt(t - h * HOUR); } catch { ago[h] = new Map(); } }
+  // Measured snow depths, for the snow on trails (alex 2026-12-30: 18 cm measured in Pemberton while the app's estimate
+  // had next to none). The same depth to the cm all week is a stuck sensor: left out.
+  // So is snow where the last 24 hours never went under 5°C (summer grass under the sensor), or 40 cm more than 6 hours ago.
+  const doubt = (x) => { const was = (h) => ago[h].get(x.id) || {}, ta = [x.ta, ...[6, 12, 18, 24].map((h) => was(h).ta)].filter((v) => v != null);
+    return x.md > 0 && ([24, 48, 72, 96, 120, 144].every((h) => was(h).md === x.md) || (ta.length && Math.min(...ta) > 5) || x.md - (was(6).md ?? x.md) > 40); };
+  const measured = [...now.values()].filter((x) => x.md != null && Number.isFinite(x.ele) && !doubt(x))
+    .map((x) => [+x.lat.toFixed(4), +x.lon.toFixed(4), Math.round(x.ele), Math.round(x.md)]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (measured.length >= 100) {
+    mkdirSync(new URL("../data/", import.meta.url), { recursive: true });
+    writeFileSync(MEASURED, JSON.stringify({ v: 1, at: new Date(t).toISOString(), source: "Environment and Climate Change Canada, automatic weather stations (MSC SWOB)", s: measured }));
+    console.log(`${measured.length} measured snow depths, ${measured.filter((x) => x[3] >= 5).length} of 5 cm or more`);
+  } else console.log(`::warning::Only ${measured.length} measured snow depths: keeping the last file`);
+  swob = { now, ago, t };
+} catch (e) { swobErr = e.message; }
 
 const fc = await get(WFS, "json");
 const [SD, SW, TA] = await Promise.all(["SD", "SW", "TA"].map(series));
@@ -144,29 +189,12 @@ const rscqNear = (lat, lon) => rscq.some((q) => kmBetween(lat, lon, q.lat, q.lon
 // observations, api.weather.gc.ca, Environment and Climate Change Canada Data Servers End-use Licence), outside BC
 // (BC has the snow pillows above). One snapshot per time asked for (the top of the hour), so a few small queries
 // give now, 24 and 72 hours ago, the last 7 days and the day's low and high. No swe (they don't weigh the snow).
-const SWOB = "https://api.weather.gc.ca/collections/swob-realtime/items?f=json&limit=10000&properties=stn_nam-value,snw_dpth,air_temp,clim_id-value,msc_id-value&datetime=";
-async function swobAt(t) {
-  const d = await get(SWOB + new Date(t).toISOString().slice(0, 19) + "Z", "json"), out = new Map();
-  for (const f of d.features || []) {
-    const p = f.properties || {}, clim = String(p["clim_id-value"] || ""), id = p["msc_id-value"] || clim;
-    if (!id || clim[0] === "1" || /-bc-/.test(f.id || "")) continue;   // BC: its snow pillows are above
-    const sd = p.snw_dpth, ta = p.air_temp;
-    const row = out.get(id) || { id, name: p["stn_nam-value"], lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], ele: f.geometry.coordinates[2] };
-    if (sd != null && sd > LIMITS.SD[0] && sd < LIMITS.SD[1]) row.sd = sd;
-    if (ta != null && ta > LIMITS.TA[0] && ta < LIMITS.TA[1]) row.ta = ta;
-    out.set(id, row);
-  }
-  return out;
-}
 try {
-  const top = Math.floor(Date.now() / HOUR) * HOUR;
-  let now = null, t = top;
-  for (const back of [1, 2, 3]) { t = top - back * HOUR; now = await swobAt(t); if ([...now.values()].filter((x) => x.sd != null).length > 50) break; }
-  const ago = {};
-  for (const h of [6, 12, 18, 24, 48, 72, 96, 120, 144]) { try { ago[h] = await swobAt(t - h * HOUR); } catch { ago[h] = new Map(); } }
+  if (!swob) throw new Error(swobErr);
+  const { now, ago, t } = swob;
   let n = 0;
   for (const x of now.values()) {
-    if (x.sd == null) continue;   // no snow depth sensor
+    if (x.sd == null || x.bc) continue;   // no snow depth sensor, or BC (its snow pillows are above)
     const sdAt = (h) => (h ? ago[h].get(x.id)?.sd : x.sd) ?? null, temps = [x.ta, ...[6, 12, 18, 24].map((h) => ago[h].get(x.id)?.ta)].filter((v) => v != null);
     const week = [144, 120, 96, 72, 48, 24, 0].map(sdAt);
     if (x.sd > 0 && week.every((v) => v === x.sd)) continue;   // the same depth to the cm all week: a stuck sensor

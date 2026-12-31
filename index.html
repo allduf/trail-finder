@@ -4862,7 +4862,7 @@ out body;`;
   const LOAM_HOUR = "T13:00";
   // now: the hour index of "now" in h (for the snow check, snowAt).
   const lmiDays = (h, today, key, fz, elev, now) => h.time.map((x, i) => [x, i]).filter(([x]) => x.slice(0, 10) > today && x.endsWith(LOAM_HOUR))
-    .map(([x, i]) => ({ d: x.slice(0, 10), v: lmiAt(h, i, key), s: snowAt(h, i, key, now), f: frostAt(h, i, fz, elev) })).filter((x) => x.v != null);
+    .map(([x, i]) => ({ d: x.slice(0, 10), v: lmiAt(h, i, key), s: snowAt(h, i, key, now, elev), f: frostAt(h, i, fz, elev) })).filter((x) => x.v != null);
   const isPrimeLoam = (v) => v != null && v >= 40 && v < 60;
   // Snow on the ground (alex, spring and fall: which trails are still under snow): the weather model's snow depth at the
   // same spot as the Loam index, in cm. Under the soil model, snowed-in dirt can read "prime", so snow wins: from SNOW_CM
@@ -4875,10 +4875,11 @@ out body;`;
   // cm at the same trails. So where that analysis covers a spot, it is the snow now, and the forecast days are that
   // plus the model's own change from now (new snow adds, melt takes away). Without it (outside its map, or it couldn't
   // be read), the model's value as before. key: the trail's loam cell; now: the hour index of "now" in h.
-  function snowAt(h, i, key, now) {
+  // el: the ground height there (m) when the cell has no reading yet.
+  function snowAt(h, i, key, now, el) {
     const v = h.snow_depth && h.snow_depth[i];
     if (v == null) return null;
-    const ec = key ? ecSnowAt(key) : null;
+    const ec = key ? ecSnowAt(key, el) : null;
     if (ec == null) return Math.round(v * 100);
     const v0 = h.snow_depth[now == null ? i : now];
     return Math.max(0, Math.round(ec + (v - (v0 == null ? v : v0)) * 100));
@@ -4896,12 +4897,51 @@ out body;`;
     if (!(dx > 0 && dy > 0) || !rows.length || rows.length !== hd.nrows) return null;
     return { x0: hd.xllcorner, y0: hd.yllcorner, dx, dy, rows, nd: hd.nodata_value };
   }
-  function ecSnowAt(key) {
+  function ecSnowAt(key, el) {
     const [lat, lon] = key.split(",").map(Number);
-    return ecSnowLL(lat, lon);
+    return ecSnowLL(lat, lon, elOf(key, el));
   }
+  const elOf = (key, el) => (Number.isFinite(el) ? el : (loamCells.get(key) || {}).el);
+  // Measured snow (alex 2026-12-30: about 20 cm in Pemberton village on the 26th while the app had next to none). The
+  // analysis can miss a valley's snow: it read 1 cm at Pemberton's station, which measured 8 (18 on the 26th). So where
+  // it reads under SNOW_CM, the nearest of Environment Canada's stations within 15 km, no more than 50 m above the
+  // spot, says the snow when it measured SNOW_CM or more. It never takes snow away, and needs the spot's height (el).
+  // data/snow-measured.json, every 2 hours (scripts/build-snow-stations.mjs): { at, s: [[lat, lon, height, cm], ...] }.
+  const MEASURED_KM = 15, MEASURED_UP = 50, MEASURED_MAX = 12 * 3600e3;
+  let measured = null, measuredAsk = null, measuredNext = 0;
+  const measuredNear = new Map();   // 0.1° square -> the stations that can be within reach of it, so a map full of trails stays quick
+  function loadMeasured() {
+    if (measuredAsk || Date.now() < measuredNext) return measuredAsk;
+    measuredNext = Date.now() + 10 * 60000;   // again in 10 minutes if it fails
+    return (measuredAsk = fetch("data/snow-measured.json", { cache: "no-cache", ...(window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : {}) })
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((f) => { const at = Date.parse(f.at); if (at > 0 && Array.isArray(f.s)) { measured = { at, s: f.s }; measuredNear.clear(); measuredNext = Date.now() + 60 * 60000; } })
+      .catch((e) => { log(`Measured snow: ${e.message}.`); }).finally(() => { measuredAsk = null; }));
+  }
+  // { cm, at } where the measured snow is used instead of the analysis at a point, else null.
+  function measuredLL(lat, lon, el) {
+    if (!measured || !Number.isFinite(el) || Date.now() - measured.at > MEASURED_MAX) return null;
+    const kx = 111.2 * Math.cos((lat * Math.PI) / 180), a = Math.floor(lat * 10), b = Math.floor(lon * 10), sq = `${a},${b}`;
+    let near = measuredNear.get(sq);
+    if (!near) measuredNear.set(sq, near = measured.s.filter((s) => Math.abs(s[0] * 10 - a - 0.5) < 2 && Math.abs(s[1] * 10 - b - 0.5) < 0.6 + (MEASURED_KM * 10) / kx));
+    if (!near.length) return null;
+    const v = ecRawLL(lat, lon);
+    if (v == null || v >= SNOW_CM) return null;
+    let best = null, d = MEASURED_KM;
+    for (const s of near) {
+      if (s[2] > el + MEASURED_UP) continue;
+      const k = Math.hypot((s[0] - lat) * 111.2, (s[1] - lon) * kx);
+      if (k <= d) { d = k; best = s; }
+    }
+    return best && best[3] >= SNOW_CM ? { cm: best[3], at: measured.at } : null;
+  }
+  const measuredAt = (key, el) => { const [lat, lon] = key.split(",").map(Number); return measuredLL(lat, lon, elOf(key, el)); };
   // The same at any point (a trail's top or bottom), when its 0.5° square has been read.
-  function ecSnowLL(lat, lon) {
+  function ecSnowLL(lat, lon, el) {
+    const m = measuredLL(lat, lon, el);
+    return m ? m.cm : ecRawLL(lat, lon);
+  }
+  function ecRawLL(lat, lon) {
     const t = ecTiles.get(ecTileOf(`${lat},${lon}`)), g = t && t.g;
     if (!g) return null;
     const c = Math.floor((lon - g.x0) / g.dx), r = g.rows.length - 1 - Math.floor((lat - g.y0) / g.dy);
@@ -4917,14 +4957,14 @@ out body;`;
     if (ps.length < 2) return null;
     const lo = ps.reduce((a, p) => (p.e < a.e ? p : a)), hi = ps.reduce((a, p) => (p.e > a.e ? p : a));
     if (hi.e - lo.e < 100) return null;
-    const a = ecSnowLL(lo.lat, lo.lon), b = ecSnowLL(hi.lat, hi.lon);
-    return a == null || b == null ? null : { a, b, lo: Math.round(lo.e), hi: Math.round(hi.e) };
+    const a = ecSnowLL(lo.lat, lo.lon, lo.e), b = ecSnowLL(hi.lat, hi.lon, hi.e);
+    return a == null || b == null ? null : { a, b, lo: Math.round(lo.e), hi: Math.round(hi.e), st: (measuredLL(lo.lat, lo.lon, lo.e) ? 1 : 0) + (measuredLL(hi.lat, hi.lon, hi.e) ? 1 : 0) };
   }
   const ecAsking = new Map();   // tile -> its request still on its way, so a second caller waits for the same answer
   async function loadEcSnow(keys) {
     const tiles = [...new Set(keys.map(ecTileOf))], busy = tiles.filter((k) => ecAsking.has(k)).map((k) => ecAsking.get(k));
     const need = tiles.filter((k) => { const t = ecTiles.get(k); return !ecAsking.has(k) && (!t || Date.now() - t.at > 60 * 60000); });
-    await Promise.all(busy.concat(need.map((k) => { const p = (async () => {
+    await Promise.all(busy.concat([loadMeasured()], need.map((k) => { const p = (async () => {
       const [a, b] = k.split(",").map(Number);
       ecTiles.set(k, { at: Date.now() - 50 * 60000, g: (ecTiles.get(k) || {}).g || null, got: (ecTiles.get(k) || {}).got });   // one try at a time; again in 10 minutes if it fails (got: when its grid was read)
       try {
@@ -4939,7 +4979,10 @@ out body;`;
   // Where a snow number comes from, for the notes ("Environment Canada snow analysis" or the model).
   // ec on a reading: its depth came from the analysis when it was read (kept on this device, its grid is not).
   const snowEc = (key) => ecSnowOn(key) || !!(loamCells.get(key) || {}).ec;
-  const snowSrc = (key) => snowEc(key) ? "Environment Canada snow analysis, an estimate" : "Open-Meteo snow depth, an estimate";
+  // As kept with a reading: 2 a station's measured snow, 1 the analysis, 0 the model.
+  const ecKind = (key, el) => (measuredAt(key, el) ? 2 : ecSnowOn(key) ? 1 : 0);
+  const snowMeasured = (key) => (ecSnowOn(key) ? !!measuredAt(key) : (loamCells.get(key) || {}).ec === 2);
+  const snowSrc = (key) => snowMeasured(key) ? "Environment Canada snow station nearby, an estimate" : snowEc(key) ? "Environment Canada snow analysis, an estimate" : "Open-Meteo snow depth, an estimate";
   // The snowflake as a line drawing (alex doesn't want emoji in the app: line-icons.js).
   const snowIc = (size) => (window.tfLineName ? window.tfLineName("snow", size || 14) : "");
   const isSnowy = (cm) => cm != null && cm >= SNOW_CM;
@@ -5059,7 +5102,7 @@ out body;`;
   try {
     Object.entries(JSON.parse(localStorage.getItem(LOAM_STORE) || "{}") || {})
       .forEach(([k, [at, lmi, today, days, snow, frost, el, got, off, ec]]) => { 
-        const c = { at, got: got > 0 ? got : undefined, off, ec: !!ec, lmi, today, days, el: Number.isFinite(el) ? el : null, snow: snow == null ? null : snow, frost: frost == null ? null : frost };
+        const c = { at, got: got > 0 ? got : undefined, off, ec: +ec || 0, lmi, today, days, el: Number.isFinite(el) ? el : null, snow: snow == null ? null : snow, frost: frost == null ? null : frost };
         // By when it was read: a failed refresh moves at (loamFail).
         if (Date.now() - at < WX_FRESH_MS && !(Date.now() - got > WX_FRESH_MS)) { loamCells.set(k, c); return; }
         if (!(Date.now() - got < LOAM_KEEP_MS)) return;
@@ -5080,14 +5123,14 @@ out body;`;
       const o = {};
       const when = (c) => c.file || c.got || 0;
       [...loamCells].filter(([, c]) => c.lmi !== null && (Date.now() - c.at < WX_FRESH_MS || Date.now() - when(c) < LOAM_KEEP_MS)).sort((a, b) => when(b[1]) - when(a[1])).slice(0, LOAM_KEEP_MAX)
-        .forEach(([k, c]) => { o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost, c.el, when(c), c.off, c.ec ? 1 : 0]; });
+        .forEach(([k, c]) => { o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost, c.el, when(c), c.off, +c.ec || 0]; });
       try { localStorage.setItem(LOAM_STORE, JSON.stringify(o)); } catch {}
     }, 2000);
   };
   const cellOf = (t) => { const m = t.loamAt || t.center || L.latLng(t.geom[Math.floor(t.geom.length / 2)]); return `${(Math.round(m.lat * 50) / 50).toFixed(2)},${(Math.round(m.lng * 50) / 50).toFixed(2)}`; };
   // The Loam moisture index for other parts of the app (bike-trip.js: the loam estimate each day of a bike trip), read
   // the same way as a trail's: the same cell, soil type and rider tuning.
-  window.tfLoam = { cell: (lat, lng) => cellOf({ loamAt: { lat, lng } }), at: (h, i, key) => lmiAt(h, i, key), snow: (h, i, key, now) => snowAt(h, i, key, now), ends: (pts) => snowEnds(pts), snowLL: (lat, lon) => ecSnowLL(lat, lon), snowReady: (keys) => loadEcSnow(keys).catch(() => {}), isSnowy: (cm) => isSnowy(cm),
+  window.tfLoam = { cell: (lat, lng) => cellOf({ loamAt: { lat, lng } }), at: (h, i, key) => lmiAt(h, i, key), snow: (h, i, key, now, el) => snowAt(h, i, key, now, el), ends: (pts) => snowEnds(pts), snowLL: (lat, lon, el) => ecSnowLL(lat, lon, el), measuredLL: (lat, lon, el) => measuredLL(lat, lon, el), snowReady: (keys) => loadEcSnow(keys).catch(() => {}), isSnowy: (cm) => isSnowy(cm),
     frost: (h, i) => frostAt(h, i), isFrozen: (f) => isFrozen(f),
     level: (v) => { const l = lmiLevel(v); return l ? { word: l[1], ride: LMI_RIDE[LMI_LEVELS.indexOf(l)] } : null; }, isPrime: (v) => isPrimeLoam(v), ready: () => loamTuneReady };
   function loamOf(t) {
@@ -5208,7 +5251,7 @@ out body;`;
     if (hts.some((h) => !h)) return null;
     const all = hts.flat(), lo = Math.min(...all), hi = Math.max(...all);
     if (hi - lo < 50) return null;
-    const pts = lines.flat(), sn = pts.map(([a, b]) => ecSnowLL(a, b));
+    const pts = lines.flat(), sn = pts.map(([a, b], i) => ecSnowLL(a, b, all[i]));
     // Snow read at every point: its own snow line. Not all read: one colour as before when the spot says snow.
     let snowH = Infinity;
     if (sn.every((v) => v != null)) snowH = snowLineOf(all, sn.map(isSnowy));
@@ -5259,7 +5302,7 @@ out body;`;
     let fzAt = 0, fzN = 0, ecN = 0;
     fzCells.forEach((c) => { if (c.t.size) { fzN++; fzAt += c.at; } });
     ecTiles.forEach((x) => { if (x.g) ecN++; });
-    const sig = [htReady.size, fzN, fzAt, ecN].join("/");
+    const sig = [htReady.size, fzN, fzAt, ecN, measured ? measured.at : 0].join("/");
     if (sig === splitSig || state.colorBy !== "loam") return false;
     splitSig = sig;
     return true;
@@ -5369,7 +5412,7 @@ out body;`;
       const col = (n) => rows.map((r) => r[n]), mm = col(1);
       const h = { time: col(0), soil_moisture_0_to_1cm: mm, soil_moisture_1_to_3cm: mm, soil_moisture_3_to_9cm: mm, snow_depth: col(2), soil_temperature_0cm: col(3) };
       const j = stMin == null ? 0 : 1;
-      loamCells.set(k, { at: Date.now() - WX_FRESH_MS + (age < LOAM_FILE_OLD ? 10 * 60000 : -1), file: Date.parse(f.at), ec: ecSnowOn(k), lmi: lmiAt(h, j, k), today, days: lmiDays(h, today, k, null, NaN, j), snow: snowAt(h, j, k), frost: frostAt(h, j, null, NaN), fzNow: null, el: Number.isFinite(el) ? el : null });
+      loamCells.set(k, { at: Date.now() - WX_FRESH_MS + (age < LOAM_FILE_OLD ? 10 * 60000 : -1), file: Date.parse(f.at), ec: ecKind(k, el), lmi: lmiAt(h, j, k), today, days: lmiDays(h, today, k, null, el, j), snow: snowAt(h, j, k, j, el), frost: frostAt(h, j, null, NaN), fzNow: null, el: Number.isFinite(el) ? el : null });
       loamFromFile.add(k); done.add(k);
     });
     return need.filter((k) => !done.has(k));
@@ -5399,7 +5442,7 @@ out body;`;
           let j = w.hourly.time.findIndex((x) => x > w.current.time) - 1;
           if (j < 0) j = w.hourly.time.length - 1;
           const today = w.current.time.slice(0, 10);
-          loamCells.set(chunk[k], { at: Date.now(), got: Date.now(), off: w.utc_offset_seconds, ec: ecSnowOn(chunk[k]), lmi: lmiAt(w.hourly, j, chunk[k]), today, days: lmiDays(w.hourly, today, chunk[k], fzOf(chunk[k]), w.elevation, j), snow: snowAt(w.hourly, j, chunk[k]), frost: frostAt(w.hourly, j, fzOf(chunk[k]), w.elevation),
+          loamCells.set(chunk[k], { at: Date.now(), got: Date.now(), off: w.utc_offset_seconds, ec: ecKind(chunk[k], w.elevation), lmi: lmiAt(w.hourly, j, chunk[k]), today, days: lmiDays(w.hourly, today, chunk[k], fzOf(chunk[k]), w.elevation, j), snow: snowAt(w.hourly, j, chunk[k], j, w.elevation), frost: frostAt(w.hourly, j, fzOf(chunk[k]), w.elevation),
             fzNow: (() => { const f = fzOf(chunk[k]), x = f && f.t.get(w.hourly.time[j]); return x ? x.m : null; })(), el: w.elevation });
         });
         saveLoamCells();
@@ -5432,12 +5475,14 @@ out body;`;
     if (need.length) await fetchLoamCells(need);
     return keys.map((k) => { const c = loamCells.get(k), v = c ? frostIn(k, c) : null; return v != null ? v : null; });
   };
-  // Where the snow at each [lat, lon] comes from (status.js): "ec" Environment Canada's snow analysis, "om" Open-Meteo.
-  window.tfSnowSrcAt = (pts) => pts.map((p) => (snowEc(cellOf({ center: L.latLng(p[0], p[1]) })) ? "ec" : "om"));
-  // The time of a snow reading that is not the analysis just read (null: that one, or read within the hour).
-  window.tfSnowAsOf = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }); return ecSnowOn(k) ? null : loamFileAt(k); });
+  // Where the snow at each [lat, lon] comes from (status.js): "ec" Environment Canada's snow analysis, "st"
+  // the snow one of its stations nearby measured, "om" Open-Meteo.
+  window.tfSnowSrcAt = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }); return snowMeasured(k) ? "st" : snowEc(k) ? "ec" : "om"; });
+  // The time of a snow reading that is not the analysis just read (null: that one, or read within the hour): a station's
+  // measured snow has the hour it was measured.
+  window.tfSnowAsOf = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }); return ecSnowOn(k) ? (measuredAt(k) || { at: null }).at : loamFileAt(k); });
   // When the snow at each [lat, lon] was read, whoever's it is (status.js, rule 9): Environment Canada's square, else the reading's own time.
-  window.tfSnowReadAt = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }), c = loamCells.get(k) || {}, e = ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null; return (e && e.got) || c.file || c.got || null; });
+  window.tfSnowReadAt = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }), c = loamCells.get(k) || {}, e = ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null; return (e && ((measuredAt(k) || {}).at || e.got)) || c.file || c.got || null; });
   window.tfFrozenAt = async (pts) => {
     const keys = pts.map((p) => cellOf({ center: L.latLng(p[0], p[1]) }));
     const need = staleCells(keys);
@@ -5479,9 +5524,10 @@ out body;`;
     const d = new Date(ts), fr = !!(window.tfLang && window.tfLang.lang === "fr"), today = d.toDateString() === new Date().toDateString();
     return d.toLocaleString(fr ? "fr-CA" : "en-CA", today ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   };
+  const measuredAsOf = (key, tag, cls) => { const m = measuredAt(key); return m ? ` <${tag} class="${cls}">as of ${esc(window.tfAsOf(m.at))}</${tag}>` : ""; };
   function loamBadge(t) {
     const v = loamOf(t), sn = snowOf(t), f = loamFileAt(cellOf(t)), asOf = f ? ` <small class="lm-asof">as of ${esc(window.tfAsOf(f))}</small>` : "";
-    if (isSnowy(sn)) return `<br><span class="loam snow" title="About ${sn} cm of snow likely on the ground here (${snowSrc(cellOf(t))})"><i style="background:${SNOW_COLOR}"></i>${snowIc(13)} Snow ${sn} cm${ecSnowOn(cellOf(t)) ? "" : asOf}</span>`;
+    if (isSnowy(sn)) return `<br><span class="loam snow" title="About ${sn} cm of snow likely on the ground here (${snowSrc(cellOf(t))})"><i style="background:${SNOW_COLOR}"></i>${snowIc(13)} Snow ${sn} cm${ecSnowOn(cellOf(t)) ? measuredAsOf(cellOf(t), "small", "lm-asof") : asOf}</span>`;
     if (isFrozen(frostOf(t))) return `<br><span class="loam" title="The soil surface is at or below 0°C here now (soil temperature estimate)"><i style="background:${FROZEN_COLOR}"></i>Frozen${asOf}</span>`;
     if (v == null) return "";
     const k = LMI_LEVELS.indexOf(lmiLevel(v));
@@ -5533,7 +5579,7 @@ out body;`;
             const draw = () => {
               const key = cellOf(t), was = loamCells.get(key), K = json.kept || {}, fz = fzOf(key) || keptFz(json);
               const h = json.hourly, i = Math.max(0, h.time.findLastIndex((x) => x <= json.current.time)), today = json.current.time.slice(0, 10);
-              json.cell = { at: 0, file: saved.at, kept: true, off: json.utc_offset_seconds, ec: ecSnowOn(key) || !!K.ec, lmi: lmiAt(h, i, key), today, days: lmiDays(h, today, key, fz, json.elevation, i), snow: snowAt(h, i, key), frost: frostAt(h, i, fz, json.elevation), fzNow: null, el: Number.isFinite(json.elevation) ? json.elevation : null };
+              json.cell = { at: 0, file: saved.at, kept: true, off: json.utc_offset_seconds, ec: ecKind(key, json.elevation) || +K.ec || 0, lmi: lmiAt(h, i, key), today, days: lmiDays(h, today, key, fz, json.elevation, i), snow: snowAt(h, i, key, i, json.elevation), frost: frostAt(h, i, fz, json.elevation), fzNow: null, el: Number.isFinite(json.elevation) ? json.elevation : null };
               // 5 min: the same visit's reading for the lists is stamped a little apart from the card's.
               // A forecast from a spot nearby (saved.km) stays on the card, which says so.
               if (!(saved.km > 0.1) && (!was || was.lmi == null || (was.file || was.got || 0) < saved.at + 5 * 60000)) { loamCells.set(key, json.cell); render(); }
@@ -5548,10 +5594,10 @@ out body;`;
           // the snow from where Environment Canada's analysis has it now, at the trail's ends too, and the freeze line.
           const keepCard = () => {
             if (!X || !X.keepLast) return;
-            const key = cellOf(t), h = json.hourly, i = Math.max(0, h.time.findIndex((x) => x > json.current.time) - 1), ec = ecSnowAt(key), v0 = h.snow_depth && h.snow_depth[i], fz = fzOf(key);
+            const key = cellOf(t), h = json.hourly, i = Math.max(0, h.time.findIndex((x) => x > json.current.time) - 1), ec = ecSnowAt(key, json.elevation), v0 = h.snow_depth && h.snow_depth[i], fz = fzOf(key);
             const { gemLmi, snowPending, ...w } = json;   // the check's soil is for this hour only
             if (json.check && json.check.pending) w.check = { models: [], splits: [] };
-            w.kept = { id: t.id, ec: ec != null && v0 != null, ends: ec != null && t.elev ? snowEnds(t.elev.pts) : null, fz: fz ? [...fz.t].map(([x, y]) => [x, y.m, y.lo, y.hi, y.per.map((p) => [p.name, p.h])]) : null };
+            w.kept = { id: t.id, ec: ec != null && v0 != null ? ecKind(key, json.elevation) : 0, ends: ec != null && t.elev ? snowEnds(t.elev.pts) : null, fz: fz ? [...fz.t].map(([x, y]) => [x, y.m, y.lo, y.hi, y.per.map((p) => [p.name, p.h])]) : null };
             if (w.kept.ec) w.hourly = { ...h, snow_depth: h.snow_depth.map((v) => (v == null ? v : Math.max(0, ec / 100 + v - v0))) };
             X.keepLast(url, w);
           };
@@ -5598,10 +5644,10 @@ out body;`;
             const h = json.hourly;
             let i = h.time.findIndex((x) => x > json.current.time) - 1;
             if (i < 0) i = h.time.length - 1;
-            const key = cellOf(t), was = loamCells.get(key), lmi = lmiAt(h, i, key), today = json.current.time.slice(0, 10), snow = snowAt(h, i, key), frost = frostAt(h, i, fzOf(key), json.elevation);
+            const key = cellOf(t), was = loamCells.get(key), lmi = lmiAt(h, i, key), today = json.current.time.slice(0, 10), snow = snowAt(h, i, key, i, json.elevation), frost = frostAt(h, i, fzOf(key), json.elevation);
             // A fresher reading: the list shows it too. Its height and freeze level stay (bug hunt L2: trail colours split by
             // height and the Today line's freeze phrase changed after a card opened).
-            loamCells.set(key, { at: Date.now(), got: Date.now(), off: json.utc_offset_seconds, ec: ecSnowOn(key), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost,
+            loamCells.set(key, { at: Date.now(), got: Date.now(), off: json.utc_offset_seconds, ec: ecKind(key, json.elevation), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost,
               el: Number.isFinite(json.elevation) ? json.elevation : was && Number.isFinite(was.el) ? was.el : null, fzNow: (() => { const f = fzOf(key), x = f && f.t.get(h.time[i]); return x ? x.m : was ? was.fzNow : null; })() });
             saveLoamCells();
             if (!was || was.lmi !== lmi || was.snow !== snow || was.frost !== frost) render();
@@ -5637,7 +5683,7 @@ out body;`;
     // At night in the trail's own time zone (alex: a sun at 11:30 pm in Quebec), a moon for a clear sky.
     const icon = c.is_day === 0 && c.weather_code <= 2 ? (c.weather_code === 2 ? "☁️" : "🌙") : dayIcon;
     const today = c.time.slice(0, 10);
-    const fz = fzOf(key) || keptFz(w), snow = snowAt(h, i, key), aheadDays = lmiDays(h, today, key, fz, w.elevation, i), ecSn = ecSnowOn(key);
+    const fz = fzOf(key) || keptFz(w), snow = snowAt(h, i, key, i, w.elevation), aheadDays = lmiDays(h, today, key, fz, w.elevation, i), ecSn = ecSnowOn(key);
     // Snow at the trail's lowest and highest points too (snowEnds). Their squares of Environment Canada's grid are read
     // first when the trail reaches into one not read yet, then the card is drawn again.
     const ends = ecSn ? (t && t.elev ? snowEnds(t.elev.pts) : null) : (w.kept && t && w.kept.id === t.id && w.kept.ends) || null;
@@ -5661,7 +5707,10 @@ out body;`;
     const soon = aheadDays.find(primeDay), soonD = soon && [soon.d, soon.v];
     // Snow on the ground: Environment Canada's snow analysis at this spot where it has one (snowAt), else the weather
     // model's depth (its own ground height, which can differ from the trail's).
-    const snowFrom = ecSn || (w.kept && w.kept.ec) ? "Environment Canada snow analysis, an estimate; the days ahead add the weather model's change" : `weather model, an estimate${Number.isFinite(w.elevation) ? `, at ${Math.round(w.elevation)} m` : ""}`;
+    // A station's measured snow where the analysis missed it (measuredLL), with its time.
+    // Some of the card's figures only: both sources are named.
+    const mid = ecSn ? measuredAt(key, w.elevation) : null, meas = mid || (ecSn && ends && ends.st ? measured : null);
+    const snowFrom = meas ? `Environment Canada snow ${mid && (!ends || ends.st === 2) ? "station nearby" : "analysis and a station nearby"}, measured ${window.tfAsOf ? window.tfAsOf(meas.at) : new Date(meas.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, an estimate here; the days ahead add the weather model's change` : !ecSn && w.kept && w.kept.ec === 2 ? "Environment Canada snow station nearby, an estimate; the days ahead add the weather model's change" : ecSn || (w.kept && w.kept.ec) ? "Environment Canada snow analysis, an estimate; the days ahead add the weather model's change" : `weather model, an estimate${Number.isFinite(w.elevation) ? `, at ${Math.round(w.elevation)} m` : ""}`;
     const endsTxt = ends ? `about ${ends.a} cm at its lowest point (${ends.lo.toLocaleString("en-CA")} m)${snow != null && snow !== ends.a && snow !== ends.b ? `, ${snow} cm at its middle` : ""} and ${ends.b} cm at its highest point (${ends.hi.toLocaleString("en-CA")} m)` : "";
     const most = ends ? Math.max(snow == null ? 0 : snow, ends.a, ends.b) : snow;
     // All of it snowy (or no ends to compare): under snow. Snow at one end or the middle only: on part of it.
@@ -7729,7 +7778,7 @@ out body;`;
       // Where the reading comes from and when it was read, short, inside its own fact (the line shows 3 facts at most):
       // the line had no source and no time (MTB bug hunt pass 5, 2026-12-18, B12; rule 9). Snow: Environment Canada's
       // snow analysis where its square is read, else the weather model, as the trail card says.
-      const ecT = isSnowy(snow) && ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null, at = ecT ? ecT.got : cell.file || cell.got;   // never cell.at: a failed refresh moves it (a 4-hour-old reading read "25 minutes ago", code review 2026-12-18)
+      const ecT = isSnowy(snow) && ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null, at = ecT ? (measuredAt(k) || { at: ecT.got }).at : cell.file || cell.got;   // never cell.at: a failed refresh moves it (a 4-hour-old reading read "25 minutes ago", code review 2026-12-18)
       const src = `<small class="now-src">${ecT ? "Environment Canada" : "Open-Meteo"}${at ? `, ${esc(window.tfAsOf(at))}` : ""}</small>`;
       mtbNowHtml = isSnowy(snow) ? `<span>${snowIc(15)} <b>Snow likely on the trails</b></span><span>About ${Math.round(snow)} cm here (estimate)${src}</span>`
         : isFrozen(frost) ? `<span><span class="dot" style="background:${FROZEN_COLOR}"></span><b>Ground likely frozen here</b> (estimate)${src}</span>${go}`
@@ -9364,7 +9413,7 @@ out body;`;
       const c = loamCells.get(key), box = live() && el.querySelector("[data-loam]");
       if (!box || !c) return;
       const f = loamFileAt(key), asOf = f ? ` <span class="mp-muted">as of ${esc(window.tfAsOf(f))}</span>` : "";
-      if (isSnowy(snowIn(key, c))) { box.innerHTML = `<p><b>Snow likely on the ground here</b> <span class="mp-muted">(${snowSrc(key)})</span>${ecSnowOn(key) ? "" : asOf}</p>`; return; }
+      if (isSnowy(snowIn(key, c))) { box.innerHTML = `<p><b>Snow likely on the ground here</b> <span class="mp-muted">(${snowSrc(key)})</span>${ecSnowOn(key) ? measuredAsOf(key, "span", "mp-muted") : asOf}</p>`; return; }
       if (isFrozen(frostIn(key, c))) { box.innerHTML = `<p><b style="color:${FROZEN_COLOR}">Ground likely frozen here</b> <span class="mp-muted">(Open-Meteo soil temperature at or below 0°C, an estimate: trails differ)</span>${asOf}</p>`; return; }
       if (c.lmi == null) return;
       const lv = lmiLevel(c.lmi), ride = LMI_RIDE[LMI_LEVELS.indexOf(lv)];

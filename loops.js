@@ -226,7 +226,7 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
     const src = snow && window.tfSnowSrcAt ? window.tfSnowSrcAt(list.map((t) => t.c)) : null, srcs = new Set();
     list.forEach((t, i) => { if (closed[i]) out.set(t.name, closed[i]); else if (snow && snow[i] != null && snow[i] >= cm) { out.set(t.name, "snow"); srcs.add(src ? src[i] : "om"); if (asOf[i]) at = Math.min(at, asOf[i]); } });
     // Where the snow figure comes from and when it was read (MTB bug hunt L9, rule 9), as Where to ride today names it.
-    if (srcs.size) out.snowBy = { src: srcs.size === 1 && srcs.has("ec") ? "Environment Canada snow analysis" : srcs.has("ec") ? "Environment Canada snow analysis and Open-Meteo snow depth" : "Open-Meteo snow depth", at };
+    if (srcs.size) out.snowBy = { src: !srcs.has("om") ? (!srcs.has("st") ? "Environment Canada snow analysis" : srcs.has("ec") ? "Environment Canada snow analysis and stations" : "Environment Canada snow station nearby") : srcs.has("ec") || srcs.has("st") ? "Environment Canada snow analysis and Open-Meteo snow depth" : "Open-Meteo snow depth", at };
     out.full = !!snow;   // false: snow not read in time, so this isn't kept for the next rebuild
     if (!snow) out.late = snowAll.then((v) => !!v);   // true once the snow readings are in: build again
     return out;

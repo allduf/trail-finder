@@ -242,9 +242,9 @@ const dayAt = (f) => (f.tz || /^jan-/.test(f.id || "") ? TT.today(f) : avyToday)
 const avySoon = (f) => { const d = dayAt(f); return f.days.filter((x) => x.date >= d).slice(0, 2); };
 const avyDay = (x, f) => (x.date === dayAt(f) ? "today" : x.label || x.date);
 const avyAll = (avyData && avyData.areas) || [];
-const avyJustEnded = (f) => !!(f && f.validUntil && Date.now() - Date.parse(f.validUntil) < 48 * 3600e3);   // ran out under 2 days ago
-// Japan only: a paused area's bulletin (Haines Pass, valid for months, its days long past) must not hold an old level.
-const avyWait = (f) => /^jan-/.test(f.id || "") && !avySoon(f).length;
+// Ran out under 2 days ago. Japan's ratings leave the file once they end: the area says when (japan-avalanche.mjs, ended).
+// The next one can be 57 hours later there (Central Hokkaido: Saturday 10 p.m. to Tuesday morning).
+const avyJustEnded = (a) => { const f = a && a.forecast, t = a && (f ? f.validUntil : a.ended); return !!t && Date.now() - Date.parse(t) < (f ? 48 : 84) * 3600e3; };
 const avyAreas = avyAll.filter((a) => avyLive(a.forecast)).map((a) => {
   let s = 90, w = 180, n = -90, e = -180;
   (a.rings || []).forEach((r) => { for (let i = 0; i < r.length; i += 2) { s = Math.min(s, r[i]); n = Math.max(n, r[i]); w = Math.min(w, r[i + 1]); e = Math.max(e, r[i + 1]); } });
@@ -346,13 +346,11 @@ for (const s of subs) {
     }
     for (const t of (w.tours || []).filter((t) => t && t.k && Array.isArray(t.c))) {
       const a = TT.areaAt(avyAreas.map((x) => x.a), t.c[0], t.c[1]);
-      if (!a) { if (was["t:" + t.k] && avyJustEnded((TT.areaAt(avyAll, t.c[0], t.c[1]) || {}).forecast)) now["t:" + t.k] = was["t:" + t.k]; continue; }   // its bulletin just ran out: kept (below)
+      if (!a) { if (was["t:" + t.k] && avyJustEnded(TT.areaAt(avyAll, t.c[0], t.c[1]))) now["t:" + t.k] = was["t:" + t.k]; continue; }   // its bulletin just ran out: kept (below)
       let best = null;
       // A band of the tour with no rating that day (Early season, No rating) can't lower its light: the rated bands'
       // light still rings, shown as their rating with the band that has none named, as the bell (notify.js).
       for (const x of avySoon(a.forecast)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), dg = TT.chartDanger ? TT.chartDanger(dg0, t.cls) : dg0, l = TT.light(dg.r, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg, dg0 }; }
-      // No day from today on yet (Japan, one bulletin a day): its state is kept until the morning's one comes.
-      if (avyWait(a.forecast) && was["t:" + t.k]) now["t:" + t.k] = was["t:" + t.k];
       if (!best || best.l < 1) continue;
       const key = "t:" + t.k, dg = best.dg, gaps = dg.gaps || [];
       now[key] = best.l;
@@ -366,7 +364,7 @@ for (const s of subs) {
     }
     // An area whose bulletin just ran out (BC's at 23:00Z, this job at 23:07Z), the next not read yet: its state is kept,
     // so the same level doesn't ring "up" again when the new one comes (2026-12-11 audit).
-    avyAll.forEach((a) => { const k = "v:" + a.id; if (was[k] && now[k] == null && avyJustEnded(a.forecast) && (!avyLive(a.forecast) || avyWait(a.forecast))) now[k] = was[k]; });
+    avyAll.forEach((a) => { const k = "v:" + a.id; if (was[k] && now[k] == null && avyJustEnded(a) && !avyLive(a.forecast)) now[k] = was[k]; });
     if (lines.length) msgs.unshift({ title: W.avyTitle(names), body: W.body(lines, W.avyEnd), keys });
   } else if (w.avy) Object.keys(was).forEach((k) => { if (/^[vt]:/.test(k)) now[k] = was[k]; });   // no forecasts read: leave them as they were
   // Fresh stocking (Fishing): lakes and rivers near the spot it watches, stocked in the last 3 weeks, once each.

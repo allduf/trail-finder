@@ -45,10 +45,10 @@
   }]);
   // Mountain biking, a trail card under snow: "about 5 cm on the ground here (Environment Canada snow analysis, an
   // estimate; …). The Loam index reads the soil under it, so it isn't prime loam until the snow melts."
-  R.push([/^(?:about (\d+) cm on the ground here|about (\d+) cm at its lowest point \(([\d,]+) m\)(?:, (\d+) cm at its middle)? and (\d+) cm at its highest point \(([\d,]+) m\)) \((Environment Canada snow analysis, an estimate; the days ahead add the weather model's change|weather model, an estimate(?:, at (\d+) m)?)\)\. The Loam index reads the soil (under it, so it|at one spot, so the snowy part) isn't prime loam until the snow melts\.(?: Likely snow-free from about (.+)\.)?$/,
+  R.push([/^(?:about (\d+) cm on the ground here|about (\d+) cm at its lowest point \(([\d,]+) m\)(?:, (\d+) cm at its middle)? and (\d+) cm at its highest point \(([\d,]+) m\)) \((Environment Canada snow analysis, an estimate; the days ahead add the weather model's change|Environment Canada snow (?:station|analysis and a station) nearby, (?:measured [^;]+?, an estimate here|an estimate); the days ahead add the weather model's change|weather model, an estimate(?:, at (\d+) m)?)\)\. The Loam index reads the soil (under it, so it|at one spot, so the snowy part) isn't prime loam until the snow melts\.(?: Likely snow-free from about (.+)\.)?$/,
     function (m, here, lo, loM, mid, hi, hiM, src, at, part, free) {
       var num = function (x) { return x.replace(/,/g, " "); };
       var where = here ? "environ " + here + " cm au sol ici" : "environ " + lo + " cm à son point le plus bas (" + num(loM) + " m)" + (mid ? ", " + mid + " cm au milieu" : "") + " et " + hi + " cm à son point le plus haut (" + num(hiM) + " m)";
-      var from = /^Env/.test(src) ? "analyse de neige d'Environnement Canada, une estimation; les jours à venir ajoutent le changement du modèle météo" : "modèle météo, une estimation" + (at ? ", à " + at + " m" : "");
+      var from = /station nearby/.test(src) ? stationFr(src) : /^Env/.test(src) ? "analyse de neige d'Environnement Canada, une estimation; les jours à venir ajoutent le changement du modèle météo" : "modèle météo, une estimation" + (at ? ", à " + at + " m" : "");
       return where + " (" + from + "). L'indice de loam lit le sol " + (/^under/.test(part) ? "en dessous : ce n'est pas du loam parfait" : "à un seul endroit : la partie enneigée n'est pas du loam parfait") + " tant que la neige n'a pas fondu." + (free ? " Probablement sans neige à partir d'environ " + tt(free) + "." : "");
     }]);

@@ -214,10 +214,10 @@
   // Where treeline sits, roughly (m): wetter coast ranges lower than the drier inland ranges (Duffey, Lillooet), and
   // highest in the Rockies (Kananaskis, Banff); far lower in the east (Chic-Chocs about 1,000 m, Gros Morne about 600 m).
   // lo = treeline starts, hi = alpine starts.
-  // Japan (Japan Avalanche Network areas, names end "(Japan)"): JAN gives no heights, so these are estimates from where the
-  // forest ends on each range: Hakuba's main ridge, Myoko, the low windy Tanigawa ridge, Tateyama, Daisetsuzan, Niseko-Yotei.
-  const JP_BANDS = [[/hakuba/i, 1700, 2100], [/myoko/i, 1600, 2000], [/kagura|tanigawa/i, 1400, 1700], [/tateyama/i, 2200, 2500],
-    [/central hokkaido/i, 1200, 1500], [/sw hokkaido/i, 900, 1100]];
+  // Japan (Japan Avalanche Network areas, names end "(Japan)"): the average treeline heights JAN gives for each area (its
+  // avalanche information page, read 2026-12-31). Still an estimate at any one spot, and shown as one.
+  const JP_BANDS = [[/hakuba/i, 1900, 2200], [/myoko/i, 1900, 2200], [/kagura|tanigawa/i, 1500, 1800], [/tateyama/i, 2000, 2200],
+    [/central hokkaido/i, 1300, 1500], [/sw hokkaido/i, 900, 1200]];
   // Skiing bug hunt 2026-12-10 (A3): Avalanche Canada now names an area by its sub-areas ("Badshot-…-Central Selkirk-…-West
   // Purcell-Whatshan"), so the first rule that matches decides, top to bottom, and each area name in use has its own rule
   // (scripts/ski-hunt-g1-test.mjs fails when one of the names it lists reaches the default at the end, and warns for a new name in data/avalanche.json). Selkirk and
