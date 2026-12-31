@@ -12411,7 +12411,7 @@ async function ageHuntCheck() {
       try {
         W.tfLeaflet.setView([50.115, -122.96], 13, { animate: false });
         W.tfTodayOpen();
-        const go = () => document.getElementById("tdGo"), fire = () => [...document.querySelectorAll("dialog.today .td-fire")].find((x) => !x.hidden);
+        const go = () => document.getElementById("tdGo"), fire = () => [...document.querySelectorAll("dialog.today .td-fire")].find((x) => !x.hidden && x.textContent.trim());   // (each area's line is there, empty, until the lists are in)
         for (let i = 0; i < 120 && (!go() || /Checking|Loading|Finding/.test(go().textContent) || !fire()); i++) await new Promise((ok) => setTimeout(ok, 250));
         const loam = [...document.querySelectorAll("dialog.today .td-loam")].find((x) => !x.hidden);
         return { go: go() ? go().textContent : "", fire: fire() ? fire().textContent : "", loam: loam ? loam.textContent : "" };
