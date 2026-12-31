@@ -3207,7 +3207,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     done();
     const Lm = window.tfLoam;
     const ecP = (Lm && Lm.snowReady && Lm.snowLL ? Lm.snowReady(top.map((t) => `${t.p[0]},${t.p[1]}`)).then(() => {
-      top.forEach((t) => { const v = Lm.snowLL(t.p[0], t.p[1]); t.ec = v == null ? null : v; });
+      top.forEach((t) => { const v = Lm.snowLL(t.p[0], t.p[1], t.m); t.ec = v == null ? null : v; t.st = Lm.measuredLL ? Lm.measuredLL(t.p[0], t.p[1], t.m) : null; });
     }) : Promise.resolve()).catch(() => {}).then(() => { o.ec = "done"; done(); });
     const q = new URLSearchParams({ latitude: top.map((t) => t.p[0].toFixed(3)).join(","), longitude: top.map((t) => t.p[1].toFixed(3)).join(","), elevation: top.map((t) => Math.round(t.m)).join(","),
       hourly: "snow_depth,snowfall,temperature_2m", forecast_days: "4", timezone: "auto" });
@@ -3241,7 +3241,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       .catch(() => { r.high = null; if (route === r) renderRoute(); });
   }
   // One high point: snow on the ground (cm) and where it comes from.
-  const groundOf = (t) => (t.ec != null ? { cm: t.ec, src: "Environment Canada analysis" } : t.model != null ? { cm: t.model, src: "weather models" } : null);
+  const groundOf = (t) => (t.st ? { cm: t.st.cm, src: `Environment Canada snow station nearby${window.tfAsOf ? `, measured ${window.tfAsOf(t.st.at)}` : ""}` } : t.ec != null ? { cm: t.ec, src: "Environment Canada analysis" } : t.model != null ? { cm: t.model, src: "weather models" } : null);
   function snowRowHtml(t, o) {
     const g = groundOf(t), fall = t.fall != null ? Math.round(t.fall) : null, low = t.low != null && isFinite(t.low) ? Math.round(t.low) : null;
     const snowy = (g && g.cm >= 3) || (fall != null && fall >= 1), cold = low != null && low <= 0;
@@ -3260,7 +3260,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const season = seasonalOn(r).map((x) => `<div class="mt-warn ${x.stop ? "" : "hard"}">${svg(IC.warn, 14)} <b>${esc(x.name)}</b>: <span>${x.stop ? "likely snowed in" : "may be snowed in"}</span> (${esc(x.why)})</div>`).join("");
     if (r.high === "loading") return `<h4>Snow on the route</h4>${season}<p class="mt-note">Checking the route's high points…</p>`;
     if (!r.high) return season ? `<h4>Snow on the route</h4>${season}` : "";
-    const o = r.high, src = [o.top.some((t) => t.ec != null) && "Environment Canada's snow analysis (CaLDAS, 2.5 km grid)", o.top.some((t) => t.ec == null && t.model != null) && "the weather models' snow depth"].filter(Boolean);
+    const o = r.high, src = [o.top.some((t) => t.ec != null && !t.st) && "Environment Canada's snow analysis (CaLDAS, 2.5 km grid)", o.top.some((t) => t.ec == null && t.model != null) && "the weather models' snow depth"].filter(Boolean);
     return `<h4>Snow on the route</h4>${season}${o.top.map((t) => snowRowHtml(t, o)).join("")}`
       + (o.wx === "fail" ? `<p class="mt-note">The snow forecast couldn't load right now.</p>` : "")
       + `<p class="mt-note"><span>The route's highest point${o.top.length > 1 ? "s" : ""}.</span>${src.length ? ` <span>Snow on the ground for ${o.top.length > 1 ? "each point's" : "its"} grid square, from</span> <span>${src.join(" and ")}</span><span>.</span>` : ""} <span>New snow and lows at ${o.top.length > 1 ? "each point's" : "its"} own height.</span> <span>Estimates: drifts, shade and plowing aren't in them.</span></p>${o.note || ""}`;
