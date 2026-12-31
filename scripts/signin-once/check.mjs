@@ -33,7 +33,12 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
       if (/\/auth\/v1\/(verify|token)/.test(path)) return say(session());
       if (/\/auth\/v1\/user/.test(path)) return say(USER);
       if (/\/rpc\/tf_is_admin$/.test(path)) return say(false);
-      if (/\/rpc\/tf_is_friend$/.test(path)) { await wait(c.friend); return failed("friend") ? say({ message: "stand-in" }, 500) : say(!c.gone); }
+      if (/\/rpc\/tf_is_friend$/.test(path)) {
+        c.asking = (c.asking || 0) + 1;   // an answer on its way
+        await wait(c.friend);
+        await (failed("friend") ? say({ message: "stand-in" }, 500) : say(!c.gone));
+        c.asking--; return;
+      }
       if (/\/rest\/v1\/settings$/.test(path)) {
         if (q.method() !== "GET") { const b = JSON.parse(q.postData() || "{}"); row = { data: b.data, updated_at: b.updated_at }; return say(null, 201); }
         await wait(c.settings);
@@ -87,6 +92,11 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
       if (c.opened) {
         await page.waitForFunction(() => window.tfFriends && window.tfRide && window.tfOver, null, { timeout: 30_000 });
         const n = loads.length;
+        // The server says so too from here, and a "still a friend" already on its way lands first: just before the reload it
+        // brought the map back (PR 1565, 2026-12-30; PR 1566, 2026-12-31, when only later answers said so).
+        c.gone = true;
+        for (let i = 0; i < 100 && c.asking > 0; i++) await wait(100);
+        await wait(200);
         const ended = (hidden) => page.evaluate((h) => {
           localStorage.removeItem("tf-friend");
           Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
@@ -94,8 +104,7 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
         }, hidden).catch(() => {});   // the page can go before it answers
         await ended(false); await wait(300);
         if (loads.length !== n) throw new Error("access that ended loaded the app again while in use");
-        // The server says so too from here: a late "a friend" answer just before the reload brought the map back (PR 1565, 2026-12-30).
-        c.gone = true; await ended(true);
+        await ended(true);
         await page.waitForFunction(() => document.documentElement.classList.contains("tf-pub"), null, { timeout: 30_000 }).catch(() => { throw new Error("access ended, and the friend's map stayed after the app was off screen"); });
       }
     }, 300);
