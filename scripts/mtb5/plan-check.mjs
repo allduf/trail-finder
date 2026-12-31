@@ -126,6 +126,9 @@ export async function pass5PlanCheck(h) {
       const late = await bar(page);
       if (/Shut Creek Trail/.test(late.steps) || late.picks.includes("Shut Creek Trail")) throw new Error(`the closed trail is still in the ride: “${late.steps.slice(0, 140)}”`);
       if (!/Open Flow Test/.test(late.steps) || !late.ride) throw new Error(`the trail that is not closed left the ride too: “${late.steps.slice(0, 140)}”`);
+      // The page resized while the planner is up (the keyboard, a turned phone): Key and My location were left under the
+      // tabs once it closed. It showed by chance when the fonts came late (phone check of PR 1566, 2026-12-31).
+      await page.evaluate(() => window.dispatchEvent(new Event("resize")));
       await shut(page);
       await wait(700);   // the buttons beside the bar have moved back before the layout is read (PR 1527, 2026-12-28)
     }, 0);

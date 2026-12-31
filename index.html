@@ -7090,6 +7090,7 @@ out body;`;
     sheet.h = h;
     if (snap && snap !== sheet.snap) { sheet.snap = snap; if (window.tfPeekTodaySync) window.tfPeekTodaySync(); }
     const s = snapHeights();
+    sheet.nav = navH();
     appEl.style.setProperty("--sheet-h", h + "px");
     appEl.style.setProperty("--sheet-vis", Math.min(h, s.half) + navH() + "px");
     panelEl.classList.toggle("sheet-peek", sheet.snap === "peek" && !panelEl.classList.contains("dragging"));
@@ -7921,6 +7922,9 @@ out body;`;
   const resnap = () => { if (phoneMQ.matches) snapTo(sheet.snap); else { appEl.style.removeProperty("--sheet-h"); appEl.style.removeProperty("--sheet-vis"); } };
   window.addEventListener("resize", resnap);
   phoneMQ.addEventListener("change", resnap);
+  // The sheet measured while Plan a route hides the tab bar (the keyboard or a turned phone resizes the page) left Key and
+  // My location under the tabs once the planner closed: measured again when the bar is back (phone check 2026-12-31).
+  if (window.ResizeObserver) new ResizeObserver(() => { if (navH() && navH() !== sheet.nav) resnap(); }).observe($("tabbar"));
   // phones show the map credit on one line; tapping it shows all of it (links inside still work)
   map.attributionControl.getContainer().addEventListener("click", (e) => { if (!e.target.closest("a")) e.currentTarget.classList.toggle("open"); });
   if (document.fonts) document.fonts.ready.then(resnap);
