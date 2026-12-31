@@ -4396,6 +4396,30 @@ async function sportRun(sport, dev) {
       const b = await read();
       if (b.links !== 1) throw new Error(`with no picture, "Open their webcam page" shows ${b.links} times`);
     }, 500);
+    // alex's recording 2026-12-30: Brandywine Bowl's card promised "New pictures in daylight" over an empty black box and
+    // gave the summer shutdown as the reason in December, while the club's Metal Dome camera, sending pictures, wasn't in
+    // the app at all. A card with no picture says when the last one was and one tap opens the closest camera that works.
+    await page.unroute(/\/functions\/v1\/super-service\?cams=pmsc/);
+    await page.evaluate(() => { window.__now = Date.now; const t = Date.now() + 5 * 60000; Date.now = () => t; });   // past the 4 minutes one answer is kept
+    await page.route(/\/functions\/v1\/super-service\?cams=pmsc/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ cams: { pmsc: { BB1: { src: "https://pmsccams.com/Images/BB1/BB1_20261220080000.jpg", at: new Date(Date.now() - 10 * 864e5).toISOString() }, MD1: { src: "https://pmsccams.com/Images/MD1/MD1_20261230163001.jpg", at: pmscAt } } } }) }));
+    await step(p, sport, "Webcams: a camera with no new picture leads to the club's camera that has one", async () => {
+      await page.evaluate(() => window.tfWebcams.open("pmsc-brandywine-bowl"));
+      await page.waitForFunction(() => /Last picture: /.test((document.querySelector("dialog.wc-dlg[open] .wc-feed") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
+      const t = await page.evaluate(() => (document.querySelector("dialog.wc-dlg[open]") || {}).textContent || "");
+      if (!/Last picture: /.test(t)) throw new Error("no time for the last picture: " + t.slice(0, 300));
+      if (/new pictures in daylight/i.test(t)) throw new Error("the card promises new pictures over an empty box");
+      if (![4, 5, 6, 7, 8, 9].includes(new Date().getMonth()) && /turns it off in summer/.test(t)) throw new Error("the summer line shows in winter");
+      const go = page.locator("dialog.wc-dlg[open] .wc-feed button", { hasText: "See Metal Dome: picture from" });
+      if (await go.count() !== 1) throw new Error("no button to the Metal Dome camera: " + t.slice(0, 300));
+      const h = (await go.boundingBox()).height;
+      if (h < 40) throw new Error(`the button is ${h}px high`);
+      const t0 = Date.now();
+      await go.click();
+      await page.waitForFunction(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d && d.querySelector("h2").textContent === "Metal Dome" && /MD1_20261230163001\.jpg/.test((d.querySelector(".wc-feed img") || {}).src || "") && /^Picture from /.test(d.querySelector(".wc-at").textContent); }, null, { timeout: 2000 });
+      if (Date.now() - t0 > 2000) throw new Error("Metal Dome took over 2 s to open");
+    }, 500);
+    await page.evaluate(() => { if (window.__now) { Date.now = window.__now; delete window.__now; } });
     await camGone();
     // 2026-12-15: Nova Scotia Webcams allows a link to the Ski Wentworth cameras, never their pictures ("Please do not
     // embed any images directly"). Its card must hold no picture, frame or video, and link to their page once.
