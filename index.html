@@ -5459,6 +5459,15 @@ out body;`;
     if (need.length) await fetchLoamCells(need);
     return keys.map((k) => { const c = loamCells.get(k); return c ? c.lmi : null; });
   };
+  // Where to ride today just opened (status.js): the ready-made readings and the snow around the spot are asked for at
+  // once, side by side with the trail lists, not after them (2026-12-31: snow showed about 3 s after the tap).
+  window.tfLoamWarm = (c, km) => {
+    if (!navigator.onLine) return;
+    const a = km / 111.2, b = a / Math.cos((c[0] * Math.PI) / 180), keys = [];
+    for (let x = Math.floor((c[0] - a) * 2); x <= Math.floor((c[0] + a) * 2); x++)
+      for (let y = Math.floor((c[1] - b) * 2); y <= Math.floor((c[1] + b) * 2); y++) keys.push(`${x / 2 + 0.25},${y / 2 + 0.25}`);
+    loamFile().catch(() => {}); loadEcSnow(keys).catch(() => {});
+  };
   // Snow on the ground (notify.js, status.js): cm of snow now at each [lat, lon] (null: not known), from the same readings.
   window.tfSnowAt = async (pts) => {
     const keys = pts.map((p) => cellOf({ center: L.latLng(p[0], p[1]) }));
