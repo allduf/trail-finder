@@ -1258,6 +1258,9 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
 .ebike-note.ebike-class1 b, .ebike-note.ebike-yes b { color: #2f7d32; }
 .wx-days td.lmi-snow { white-space: nowrap; color: #3f6ea8; font-weight: 600; }
 .wx-days td.lmi-frozen { white-space: nowrap; color: #6a58a8; font-weight: 600; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wx-days td.lmi-snow { color: #9cc4f2; } :root:not([data-theme="light"]) .wx-days td.lmi-frozen { color: #c9bdf0; } }
+:root[data-theme="dark"] .wx-days td.lmi-snow { color: #9cc4f2; }
+:root[data-theme="dark"] .wx-days td.lmi-frozen { color: #c9bdf0; }
 .lmi-fz { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #ddd); }
 .lmi-fz p { margin: 0 0 4px; } .lmi-fz ul { margin: 4px 0; padding-left: 18px; } .lmi-fz .muted { margin: 4px 0 0; font-size: .85em; }
 .lmi-frost { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: #efecf8; color: #352a5c; }
@@ -5422,6 +5425,8 @@ out body;`;
   window.tfSnowSrcAt = (pts) => pts.map((p) => (snowEc(cellOf({ center: L.latLng(p[0], p[1]) })) ? "ec" : "om"));
   // The time of a snow reading that is not the analysis just read (null: that one, or read within the hour).
   window.tfSnowAsOf = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }); return ecSnowOn(k) ? null : loamFileAt(k); });
+  // When the snow at each [lat, lon] was read, whoever's it is (status.js, rule 9): Environment Canada's square, else the reading's own time.
+  window.tfSnowReadAt = (pts) => pts.map((p) => { const k = cellOf({ center: L.latLng(p[0], p[1]) }), c = loamCells.get(k) || {}, e = ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null; return (e && e.got) || c.file || c.got || null; });
   window.tfFrozenAt = async (pts) => {
     const keys = pts.map((p) => cellOf({ center: L.latLng(p[0], p[1]) }));
     const need = staleCells(keys);
@@ -7563,23 +7568,36 @@ out body;`;
   // entry stands for "there's something to go back from", and is taken off again when there isn't.
   // Our own step back lands a moment later (more on a busy phone). Until then the entry isn't touched: a sheet closed,
   // opened and closed again in that moment stepped back twice, right out of the app (speed check, 2026-12-29).
-  let histHeld = false, skipPop = 0;   // skipPop: when our step back was asked for, 0 once it landed
+  // One not landed after 5 s may still come: a new entry then, and its step back, left the app (speed check, 2026-12-30). The
+  // entry there is used again instead, and not taken off until that step has landed, or 20 s went by without it (unsure: when
+  // it was asked for).
+  let histHeld = false, skipPop = 0, unsure = 0;   // skipPop: when our step back was asked for, 0 once it landed
+  const navEntry = () => !!(history.state && history.state.tfNav);
+  const stillDue = () => { if (unsure && Date.now() - unsure > 20_000) unsure = 0; return !!(skipPop || unsure); };
+  window.tfNavPending = () => stillDue();   // page-over.js puts its own entry on only once that step landed
   // An entry left by this page before it was loaded again (back from Terms or Help in the app): not one held now.
   if (history.state && history.state.tfNav) history.replaceState(null, "");
-  // The Android app's Back button (native.js) steps back here only while the page holds its entry.
-  window.tfNavHeld = () => histHeld && !!(history.state && history.state.tfNav);
+  // The Android app's Back button (native.js) steps back here only while the page holds its entry, with no step due.
+  window.tfNavHeld = () => histHeld && !stillDue() && navEntry();
   function syncHistory() {
-    if (skipPop && Date.now() - skipPop < 5000) return;   // popstate below comes back here
-    skipPop = 0;
+    if (window.tfOver && window.tfOver.busy && window.tfOver.busy()) return;   // a page over the map: its entry is on top, and it comes back here
+    if (skipPop) {
+      if (Date.now() - skipPop < 5000) return;   // popstate below comes back here
+      unsure = navEntry() ? skipPop : 0; skipPop = 0;
+    }
+    stillDue();
+    histHeld = navEntry();
     if (canGoBack() && !histHeld) { history.pushState({ tfNav: 1 }, ""); histHeld = true; }
-    else if (!canGoBack() && histHeld && history.state && history.state.tfNav) { histHeld = false; skipPop = Date.now(); history.back(); }
+    else if (!canGoBack() && histHeld && !unsure) { histHeld = false; skipPop = Date.now(); history.back(); }
   }
   window.addEventListener("popstate", () => {
-    if (skipPop) { skipPop = 0; syncHistory(); return; }
+    if (skipPop && Date.now() - skipPop > 20_000) skipPop = 0;   // never landed: this one is the person's own Back
+    if (stillDue()) { skipPop = 0; unsure = 0; histHeld = navEntry(); syncHistory(); return; }
     histHeld = false;
     if (canGoBack()) navBack();
     syncHistory();
   });
+  window.addEventListener("tf:over-closed", () => syncHistory());
   new MutationObserver(() => syncHistory()).observe(panelEl, { attributes: true, attributeFilter: ["class"] });
   new MutationObserver(() => syncHistory()).observe($("about"), { attributes: true, attributeFilter: ["hidden"] });
   $("navBack").addEventListener("click", (e) => { e.stopPropagation(); navBack(); });   // not the sheet's "grow when tapped"
