@@ -1,0 +1,3 @@
+From the trail's manager: ||| Selon le gestionnaire du sentier :
+Length from the trail's manager: ||| Longueur selon le gestionnaire du sentier :
+Hiking: a hike's card gives the grade from the trail's manager, its source and its length once. ||| Randonnée : la fiche d'une randonnée donne une seule fois la cote du gestionnaire du sentier, sa source et sa longueur.
