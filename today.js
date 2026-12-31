@@ -332,7 +332,10 @@
       near, saved, fish: false, noDist: true,
       // No legal light here (alex 2026-12-07, before/after screenshots): the Hunt panel's TODAY line and Light and moon
       // already give it, so the card showed it a third time.
-      brief: (s) => [["Wind", scent(s).replace(/^Wind /, "")]],
+      // The day's wind, named as the day's, with no scent line: "Wind: from NW, your scent drifts SE" (the day's strongest
+      // wind where you are) sat right above Conditions' "From the SW, your scent drifts NE" (the wind now at the spot),
+      // two opposite answers one above the other (alex's iPhone, 2026-12-30). Where the scent goes now is Conditions' to say.
+      brief: (s) => [["Wind today", s ? windWord(s).replace(/^Wind /, "") : ""]],
       // No moon either: Light and moon, just below in the same Today part, gives it (and the two disagreed: tonight's moon
       // here, 62%, and now's there, 58%; bug hunt T4, 2026-12-17).
       // No Wind row for where you are: the Today line and Conditions just below give it (alex 2026-12-17, bug hunt T10).

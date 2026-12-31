@@ -12955,7 +12955,7 @@ for (const dev of DEVICES) {
     await import("./hunt4/check-tools.mjs").then((m) => m.hunt4ToolsCheck({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hunt", step: "Hunting bug hunt pass 4: pins and tools", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Hunting report picked back up (2026-12-28: land kind names, last year's dates, the square in native 3D): scripts/hunt5/check.mjs.
-    await import("./hunt5/check.mjs").then((m) => m.hunt5Check({ phone, step, SITE, wait, SPORTS }))
+    await import("./hunt5/check.mjs").then((m) => m.hunt5Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
       .catch((e) => results.push({ sport: "hunt", step: "Hunting report: open findings", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
