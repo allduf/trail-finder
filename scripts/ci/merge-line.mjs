@@ -58,6 +58,16 @@ export function keptOut(p) {
 export const gotNoMac = (job, notes) => job.conclusion === "cancelled" && !job.runner_name
   && (Date.parse(job.completed_at) < Date.parse(job.started_at) || notes().some((a) => /not acquired by Runner/i.test(a.message || "")));
 
+// Every job that did not pass got no Mac. GitHub lists the grey "Auto re-run: ..." lines (neutral) among a run's jobs
+// (PR 1566's Side by side, 2026-12-31: taken for a real failure, so a Mac was never asked for again).
+export const onlyNoMac = (jobs, notesOf) => {
+  const bad = jobs.filter((j) => !["success", "skipped", "neutral"].includes(j.conclusion));
+  return bad.length > 0 && bad.every((j) => gotNoMac(j, () => notesOf(j)));
+};
+
+// A run that still goes can't pass any more once one of its jobs has failed.
+export const lost = (jobs) => jobs.some((j) => ["failure", "timed_out"].includes(j.conclusion));
+
 // "pending": held by a concurrency group. A job that only waits for a free machine says "queued".
 export const inQueue = (jobs) => jobs.some((j) => j.status === "pending");
 
@@ -71,7 +81,10 @@ export function checks(p) {
     const tries = Math.max(...failed.map((r) => r.attempt)), left = failed.filter((r) => r.attempt < MAC_TRIES);
     return { state: "nomac", name: failed[0].name, tries, over: left.length < failed.length, ask: left.filter((r) => r.doneMin >= MAC_WAIT) };
   }
-  if (bad) return { state: "failed", name: bad.name };
+  // A part of it failed: the next one goes now, not when all its other parts have run too (PR 1567 on 2026-12-31 kept its
+  // turn with 10 parts still waiting for a machine).
+  const doomed = bad || p.runs.find((r) => r.lost);
+  if (doomed) return { state: "failed", name: doomed.name };
   // Asked again and still no Mac: it comes back in line only once it has one, or it would hold the turn for nothing.
   const waits = !p.turn && p.runs.find((r) => r.noMacYet);
   if (waits) return { state: "nomac", name: waits.name, ask: [] };
@@ -147,6 +160,7 @@ function selfTest() {
   ok("GitHub holds the runs: starts them", [pr(1, { runs: [run("Phone test", "action_required")] })], 1, "unhold");
   ok("phone test cancelled: again", [pr(1, { runs: [run("Phone test", "cancelled")] })], 1, "rerun");
   ok("failed: the next one goes", [pr(1, { runs: [run("Phone test", "failure")] }), pr(2)], 2, "merge", { 1: /Phone test/ });
+  ok("one part failed, the others still run: the next one goes", [pr(1, { turn: true, runs: [{ ...run("Phone test"), lost: true }] }), pr(2)], 2, "merge", { 1: /Phone test/ });
   ok("another check failed: never merges", [pr(1, { runs: [run("Phone test", "success"), run("Android app", "failure")] })], null, null, { 1: /Android app/ });
   ok("conflict: the next one goes", [pr(1, { conflict: true }), pr(2)], 2, "merge", { 1: /Conflict/ });
   ok("main can't be taken in: the next one goes", [pr(1, { behind: 1, stuck: "By hand: merge main", stuckMin: 5 }), pr(2)], 2, "merge", { 1: /By hand/ });
@@ -197,6 +211,13 @@ function selfTest() {
   job("cancelled by hand while it waited: not a missing Mac", at, "", false);
   job("cancelled on a machine: not a missing Mac", { ...at, runner_name: "GitHub Actions 1", completed_at: "2026-12-30T20:13:32Z" }, note, false);
   job("failed: not a missing Mac", { ...at, conclusion: "failure" }, note, false);
+  const list = (what, got, want) => { console.log(`${got === want ? "✓" : "✗"} ${what}`); if (got !== want) fails++; };
+  const none = { ...at, conclusion: "cancelled", runner_name: null }, says = () => [{ message: note }];
+  list("no Mac beside a grey line: a missing Mac", onlyNoMac([{ conclusion: "success" }, { conclusion: "neutral" }, none], says), true);
+  list("no Mac beside a failed job: not", onlyNoMac([{ conclusion: "failure" }, none], says), false);
+  list("only a grey line: nothing to ask for", onlyNoMac([{ conclusion: "neutral" }], says), false);
+  list("a failed part in a run that still goes", lost([{ conclusion: null }, { conclusion: "failure" }]), true);
+  list("a cancelled or passed part is no failure", lost([{ conclusion: null }, { conclusion: "cancelled" }, { conclusion: "success" }]), false);
   const queue = (what, list, want) => { const good = inQueue(list.map((status) => ({ status }))) === want; console.log(`${good ? "✓" : "✗"} ${what}`); if (!good) fails++; };
   queue("a test held in the shared queue: started again on its turn", ["completed", "in_progress", "pending"], true);
   queue("tests that only wait for a machine: kept", ["completed", "in_progress", "queued"], false);
@@ -231,16 +252,13 @@ async function main(dry) {
     return [...newest.values()].map((r) => { const app = APP_CHECKS.concat(MAC_CHECKS).includes(r.name), none = app && ["failure", "cancelled"].includes(r.conclusion) && noMac(r.id);
       return { id: r.id, name: r.name, status: r.status, conclusion: none ? "failure" : r.conclusion, attempt: r.run_attempt,
       doneMin: minutes({ created_at: r.updated_at }),
+      lost: r.name === "Phone test" && r.status !== "completed" && lost(jobsOf(r.id)),
       neverRan: r.name === "Phone test" && r.conclusion === "cancelled" && jobsOf(r.id).some((j) => j.conclusion === "cancelled" && !j.runner_name), ...(app && {
         noMac: none,
         noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && j.labels.some((l) => /^(macos|xcode)/.test(l))) }) }; });
   };
   const jobsOf = (id) => api(`/actions/runs/${id}/jobs?per_page=100`).jobs;
-  // Every job that did not pass was cancelled before a machine took it, and GitHub's own note on it says so.
-  const noMac = (id) => {
-    const bad = jobsOf(id).filter((j) => !["success", "skipped"].includes(j.conclusion));
-    return bad.length > 0 && bad.every((j) => gotNoMac(j, () => api(`/check-runs/${j.id}/annotations`)));
-  };
+  const noMac = (id) => onlyNoMac(jobsOf(id), (j) => api(`/check-runs/${j.id}/annotations`));
 
   // Main taken in by a workflow (this line, "Fix PR conflicts"), so nobody wrote code in it. A merge made by anyone else,
   // on GitHub's page too, may hold a conflict solved by hand: that one gets a look.

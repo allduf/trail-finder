@@ -295,7 +295,7 @@ A command that deletes files or throws changes away can stop and wait until alex
   - Turn auto-merge on only when nothing is left to do, and off again if you go back to work on it. New code pushed after
     the review keeps it out until it is reviewed too and the line names the new commit. Don't merge main in while
     you wait: the line does it on your turn. If you had to, by hand, look the merge over and update the line's commit.
-  - A failed check: it steps aside for the next one, and is back in line once it is green. If main broke it and main is
+  - A failed check (or one failed part of "Phone test"): it steps aside for the next one, and is back in line once it is green. If main broke it and main is
     fixed since, merge main in.
   - GitHub had no Mac free for an iPhone test (cancelled after 15 minutes, nothing ran): the line asks again every half
     hour, up to 12 tries in all, so no thread restarts it. A test that ran and failed is never run again by the line.
