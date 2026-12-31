@@ -107,6 +107,7 @@
   window.tfNativePinLook = (el) => look(el);   // (the phone test reads a chip's look: phone-test.mjs nativeChipCheck)
   function draw(o) {
     pics.set(o.key, "");
+    setTimeout(() => { if (pics.get(o.key) === "") { pics.set(o.key, null); resend(60); } }, 1500);   // never came: the app's own square, not no pin
     // (a count pin's closure mark stands out past the corner: the same room on every side, so the pin stays on its spot)
     const S = 2, pad = o.mk ? 7 : 5, c = document.createElement("canvas");
     c.width = (o.w + pad * 2) * S; c.height = (o.h + pad * 2) * S;
@@ -144,7 +145,6 @@
         if (o.label) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(o.label, pad + o.tx, pad + o.h / 2 + 0.5, Math.max(1, o.w - o.tx - o.bw - 1)); }   // (never past the pill's edge)
         done();
       }, () => { pics.set(o.key, null); resend(60); });
-      setTimeout(() => { if (pics.get(o.key) === "") { pics.set(o.key, null); resend(60); } }, 1500);   // never came: the app's own square, not no pin
       return;
     }
     if (o.text) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(o.text, pad + o.w / 2, pad + o.h / 2 + 0.5); }
@@ -185,7 +185,7 @@
     // (a pin not sent this time, such as one now hidden in a group, is no longer found by its old spot: a tap on its
     // group's pin opened that pin's card instead)
     for (const l of hits) { l._tfSent = null; l._tfOff = false; }
-    const was = new Set(hits);   // on the phone's map now
+    const was = new Set(hits), used = new Set();   // on the phone's map now; the pictures this send needs
     hits = []; groupsSent = []; paneHidden.clear();
     // Native 3D's tilted, turned screen (pin-spread.js), when known: names are kept off the pins there, below.
     const view = window.tfPinSpread && window.tfPinSpread.view ? window.tfPinSpread.view() : null, boxes = [];
@@ -248,11 +248,11 @@
         const seen = looks.get(el), html = document.body.className + el.className + el.innerHTML;   // body: a focused route shrinks chips
         if (seen && seen.html === html) lk = seen.lk;
         else { try { lk = look(el); } catch {} looks.set(el, { html, lk }); }
-        if (pics.size > 80) pics.clear();
         // A pin the flat map fades (Adventure moto's older rider road reports) is faded in its picture too.
         const fade = o.opacity > 0 && o.opacity < 1 ? Math.max(0.1, Math.round(o.opacity * 10) / 10) : 1;
         if (lk && fade < 1) lk = { ...lk, alpha: fade, key: lk.key + ":" + fade };
         if (lk) {
+          used.add(lk.key);
           if (!pics.has(lk.key)) { try { draw(lk); } catch { pics.set(lk.key, null); } }
           const pic = pics.get(lk.key);
           // Its picture is still being drawn: a new pin comes with it a moment later, not first as the app's plain square
@@ -261,7 +261,7 @@
           if (pic === "") {
             if (!was.has(l)) return;
             const old = l._tfPk && pics.get(l._tfPk);
-            if (l._tfPk) props.pk = l._tfPk;
+            if (l._tfPk) { props.pk = l._tfPk; used.add(l._tfPk); }
             if (old && !given.has(l._tfPk)) { props.pic = old; given.add(l._tfPk); }
           } else if (pic) l._tfPk = lk.key;
           if (pic) { props.pk = lk.key; if (!given.has(lk.key)) { props.pic = pic; given.add(lk.key); } }
@@ -292,6 +292,9 @@
       hits.push(l);
       l._tfSent = at;   // where native 3D shows it: its Details finds it there, even if the flat map moved it since
     });
+    // Pictures no pin here needs any more are let go, never one in use: with over 80 looks in view (Japan's resort names),
+    // letting them all go at once drew every one again at each send.
+    if (pics.size > 80) for (const k of pics.keys()) if (!used.has(k)) pics.delete(k);
     return JSON.stringify({ type: "FeatureCollection", features: view ? namesFit(out, boxes, view) : out });
   }
   // Names (slackcountry lines and gates, resorts) that would sit on a pin or on a bigger name on native 3D's tilted screen
