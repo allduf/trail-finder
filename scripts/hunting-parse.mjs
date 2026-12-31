@@ -185,17 +185,45 @@ export function abSeasons(bigGameText, birdText) {
 // The first digit of the code is the species.
 const LEH_SPECIES = { 0: "Bison", 1: "Caribou", 2: "Elk", 4: "Moose", 5: "Mountain goat", 6: "Mountain sheep", 7: "Deer", 8: "Black bear", 9: "Wild turkey" };
 const MON = "(?:Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)[a-z]*\\.?";
-const LEH_ROW = new RegExp(String.raw`(?<!\S)(\d{4})\s{2,}([A-Z][A-Za-z.'’ /&()-]*?)\s{2,}(\d-\d{1,2}[A-Z]?\**(?:\s*[&,]\s*\d-\d{1,2}\**)*)\s+(?:(?!(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec))(\S{1,4})\s+)?(?:(${MON} ?\d{1,2} ?- ?${MON} ?\d{1,2})\s+)?(\S.*?)\s{2,}(\d+)\s+([\d.,]+:1|N/A|New|NEW)`, "g");
+// The synopsis prints two tables side by side, and pdftotext -layout gives both on one line. Each line is cut into
+// cells at runs of two or more spaces, and a hunt is the cells from its code to the next code: area, units, then the
+// zone, dates, animal, tags and odds that are there. Before, one pattern over the whole line read "animal ... tags
+// odds" lazily: a hunt printed with no tag count (7002 Pemberton, antlerless deer, 17.4:1) swallowed the hunt beside it
+// and showed "Antlerless 17.4:1 7058 Francois Lake 6-04 A* Feb 1-Feb 15 Antlerless, 3 tags, 14.3:1", the other hunt's
+// tags and odds; that hunt (7058) was lost in its own unit; a season in two parts ("Sept 1-Sept 9 &" with "Nov 16-Nov 20"
+// on the next line) put "&" in the animal; and 16 hunts were not read at all (alex's iPhone, MU 2-11, 2026-12-30).
+const LEH_DATE = new RegExp(String.raw`^(${MON} ?\d{1,2} ?- ?${MON} ?\d{1,2})( ?&)?$`);
+const LEH_MU = /^\d-\d{1,2}[A-Z]?[*+]*(?:\s*[&,]\s*\d-\d{1,2}[A-Z]?[*+]*)*$/;
 export function bcLeh(text) {
-  const out = {};
-  for (const line of text.split("\n")) {
-    for (const m of line.matchAll(LEH_ROW)) {
-      const [, code, area, mus, zone, dates, animal, auth, odds] = m;
-      const sp = LEH_SPECIES[code[0]];
-      if (!sp) continue;
-      const row = { c: code, s: sp, a: area.trim(), z: zone && !/\d/.test(zone) ? zone.replace(/[^A-Z]/g, "") : "", d: dates ? dates.replace(/\s*-\s*/, " - ") : "", k: animal.replace(/\*+$/, "").trim(), n: +auth, o: /:1/.test(odds) ? odds : "" };
-      for (const mu of mus.match(/\d-\d{1,2}/g).map((x) => x.replace(/-0(\d)/, "-$1"))) (out[mu] = out[mu] || []).push(row);
+  const out = {}, tidy = (d) => d.replace(/\s*-\s*/, " - ");
+  let open = [];   // hunts whose season goes on with the next line: { row, col }
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/[\uE000-\uF8FF]/g, " ");   // the synopsis' footnote symbols (a private-use font character after a unit)
+    const cells = [...line.matchAll(/\S+(?: \S+)*/g)].map((m) => ({ t: m[0], col: m.index }));
+    const starts = cells.map((c, i) => (/^\d{4}$/.test(c.t) && cells[i + 2] && LEH_MU.test(cells[i + 2].t) && /^[A-Z]/.test(cells[i + 1].t) ? i : -1)).filter((i) => i >= 0);
+    // A line's dates with no hunt of their own: the second part of the season printed just above them.
+    const used = new Set(starts.flatMap((i, n) => { const end = n + 1 < starts.length ? starts[n + 1] : cells.length; return cells.slice(i, end); }));
+    for (const c of cells) {
+      if (used.has(c) && !(starts.length && cells.indexOf(c) > starts[starts.length - 1] + 2)) continue;
+      const d = LEH_DATE.exec(c.t), at = d && open.findIndex((o) => Math.abs(o.col - c.col) <= 8);
+      if (d && at >= 0) { open[at].row.d += ` & ${tidy(d[1])}`; open.splice(at, 1); used.add(c); }
     }
+    open = [];
+    starts.forEach((i, n) => {
+      const end = n + 1 < starts.length ? starts[n + 1] : cells.length, code = cells[i].t, sp = LEH_SPECIES[code[0]];
+      if (!sp) return;
+      let rest = cells.slice(i + 3, end).filter((c) => !(used.has(c) && LEH_DATE.test(c.t) && c !== cells.slice(i + 3, end).find((x) => LEH_DATE.test(x.t))));
+      let zone = "", dates = "", amp = false, col = 0;
+      if (rest[0] && !LEH_DATE.test(rest[0].t) && rest[0].t.length <= 4 && rest[1] && LEH_DATE.test(rest[1].t)) zone = rest.shift().t;
+      if (rest[0] && LEH_DATE.test(rest[0].t)) { const d = LEH_DATE.exec(rest[0].t); dates = tidy(d[1]); amp = !!d[2]; col = rest[0].col; rest.shift(); }
+      const animal = rest[0] && !/^\d+$/.test(rest[0].t) && !/:1$|^N\/A$|^new$/i.test(rest[0].t) ? rest.shift().t : "";
+      const auth = rest[0] && /^\d+$/.test(rest[0].t) ? +rest.shift().t : null;
+      const odds = rest[0] && /^[\d.,]+:1$/.test(rest[0].t) ? rest[0].t : "";
+      if (!animal || (auth == null && !odds && !(rest[0] && /^N\/A$|^new$/i.test(rest[0].t)))) return;   // not a hunt's row (a heading, a note)
+      const row = { c: code, s: sp, a: cells[i + 1].t, z: zone && !/\d/.test(zone) ? zone.replace(/[^A-Z]/g, "") : "", d: dates, k: animal.replace(/\*+$/, "").trim(), n: auth, o: odds };
+      if (amp) open.push({ row, col });
+      for (const mu of cells[i + 2].t.match(/\d-\d{1,2}/g).map((x) => x.replace(/-0(\d)/, "-$1"))) (out[mu] = out[mu] || []).push(row);
+    });
   }
   return out;
 }

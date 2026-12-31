@@ -30,14 +30,30 @@ const ON_SEASONS = { updated: UPD, src: "Ontario Hunting Regulations Summary (re
   20: [["Moose", "Bows only", "", `${d(-400)} - ${d(-393)}`, 0], ["Ruffed grouse", "", "", `${d(-120)} - ${d(-60)}`, 0]],
 } };
 
+// alex's iPhone test of 2026-12-30 (three recordings, build 498, Hunting in native 3D):
+//  - Limited entry hunts in MU 2-11: the first row read "7002 Deer, Antlerless 17.4:1 7058 Francois Lake 6-04 A* Feb 1-
+//    Feb 15 Antlerless, 3 tags, 14.3:1": two hunts of the synopsis in one (LEH_LINES are its own lines, as pdftotext gives them).
+//  - The 50 m ring label sat under the spot's pin.
+//  - "Hunting today" said wind from NW, scent drifts SE, right above Conditions' from SW, scent drifts NE.
+const LEH_LINES = [
+  "  7002     Pemberton         2-11               Oct 1-Oct 31      Antlerless                               17.4:1            7058     Francois Lake        6-04        A*      Feb 1-Feb 15        Antlerless          3             14.3:1",
+  " 4154     Cariboo            5-02         D     Oct 1-Oct 14       Bull          28          19.3:1           4222      Smithers              6-04***               Sept 1-Sept 9 &      Bull                5           2.4:1",
+  " 4155     Cariboo            5-02         D     Oct 15-Oct 31      Bull          10          19.7:1                                                                 Nov 16-Nov 20",
+  " 4160     Cariboo            5-04 \uF0EA       A     Oct 1-Oct 14       Bull          1           12.0:1           4227      Smithers              6-08**                Sept 1-Sept 9 &      Bull               7            2.0:1",
+].join("\n");
+const DRAWS = { updated: UPD, bcSrc: "BC Limited Entry Hunting Regulations Synopsis (last year's first-choice odds)", ab: {}, abSrc: "", bc: {
+  "2-11": [{ c: "7002", s: "Deer", a: "Pemberton", z: "", d: "Oct 1 - Oct 31", k: "Antlerless", n: null, o: "17.4:1" }, { c: "5001", s: "Mountain goat", a: "Mt. Meager", z: "A", d: "Sept 1 - Oct 31", k: "Adult", n: 10, o: "14.6:1" }],
+} };
+
 export async function hunt5Check(h) {
-  const { phone, step, SITE, wait, SPORTS } = h;
+  const { phone, step, SITE, wait, SPORTS, wxThreeModels } = h;
   if (!SPORTS.includes("hunt")) return;
   const json = (r, body) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
   const S = "hunt5";
   const stubs = async (page) => {
     for (const pv of [...new Set(PLACES.map((x) => x[0]))]) await page.route(`**/data/hunting/areas-${pv}.json*`, (r) => json(r, { updated: UPD, areas: PLACES.filter((x) => x[0] === pv).map((x) => x[1]) }));
     await page.route("**/data/hunting/seasons-on.json*", (r) => json(r, ON_SEASONS));
+    await page.route("**/data/hunting/draws.json*", (r) => json(r, DRAWS));
     await page.route(/open-meteo\.com/, (r) => r.abort());
   };
   const ready = async (page) => {
@@ -80,6 +96,39 @@ export async function hunt5Check(h) {
           const now = await page.evaluate(() => (document.getElementById("hnNow") || {}).innerText || "");
           if (/No general season today/.test(t + now) || !/Next season's dates aren't out yet/.test(t)) throw new Error(`with last year's moose week in the list the card says "${(/No general season today|In season today[^.]*/.exec(t + now) || ["nothing about the dates' age"])[0]}"`);
         }, 300);
+        await step(p, S, "Hunting report: BC limited entry hunts are read one by one from the synopsis (no tag count, two-part seasons, footnote marks)", async () => {
+          const { bcLeh } = await import("../hunting-parse.mjs");
+          const o = bcLeh(LEH_LINES), row = (mu, c) => (o[mu] || []).find((r) => r.c === c), bad = [];
+          const a = row("2-11", "7002"), b = row("6-4", "7058"), c = row("6-4", "4222"), d = row("5-4", "4160"), e = row("5-2", "4155");
+          if (!a || a.k !== "Antlerless" || a.n != null || a.o !== "17.4:1") bad.push(`7002 reads ${JSON.stringify(a)}`);
+          if (!b || b.k !== "Antlerless" || b.n !== 3 || b.o !== "14.3:1" || b.d !== "Feb 1 - Feb 15" || b.z !== "A") bad.push(`7058 reads ${JSON.stringify(b)}`);
+          if (!c || c.k !== "Bull" || c.d !== "Sept 1 - Sept 9 & Nov 16 - Nov 20" || c.n !== 5) bad.push(`4222 reads ${JSON.stringify(c)}`);
+          if (!d || d.z !== "A" || d.d !== "Oct 1 - Oct 14" || d.k !== "Bull") bad.push(`4160 reads ${JSON.stringify(d)}`);
+          if (!e || e.d !== "Oct 15 - Oct 31" || e.n !== 10) bad.push(`4155 reads ${JSON.stringify(e)}`);
+          if (bad.length) throw new Error(bad.join(" · ").slice(0, 400));
+          // On the card: a hunt the synopsis gives no tag count for shows its odds and no made-up count.
+          await spotAt(page, 50.20097, -122.94133, 11);   // MU 2-11, where alex tapped
+          const t = await page.evaluate(() => [...document.querySelectorAll("#hnSpot details")].map((x) => x.innerText).find((x) => /Limited entry hunts/.test(x)) || "");
+          if (!/7002/.test(t) || !/17\.4/.test(t)) throw new Error(`the card's Limited entry list doesn't show hunt 7002 with its odds ("${t.replace(/\s+/g, " ").slice(0, 120)}")`);
+          if (/null|undefined|NaN/.test(t)) throw new Error(`the Limited entry list shows "${(/\S*(?:null|undefined|NaN)\S*( \S+)?/.exec(t) || [""])[0]}"`);
+        }, 300);
+        await step(p, S, "Hunting report: a range ring's distance never sits on the spot's pin", async () => {
+          const bad = [];
+          for (const z of [15, 16, 17]) {
+            const r = await page.evaluate(async (zoom) => {
+              const map = window.tfLeaflet; map.setView([50.20097, -122.94133], zoom, { animate: false });
+              window.tfHunt.trip.openAt(50.20097, -122.94133);
+              const sw = [...document.querySelectorAll("#layersMenu input, .hn-layer input")].find((i) => /Range rings/.test((i.closest("label") || {}).textContent || ""));
+              if (sw && !sw.checked) sw.click();
+              await new Promise((ok) => setTimeout(ok, 700));
+              const c = map.latLngToContainerPoint([50.20097, -122.94133]), box = map.getContainer().getBoundingClientRect();
+              return [...document.querySelectorAll(".hn-label")].filter((l) => /^\d+ m$/.test(l.textContent.trim())).map((l) => { const q = l.getBoundingClientRect(); return { t: l.textContent.trim(), d: Math.round(Math.hypot(q.left + q.width / 2 - box.left - c.x, q.top + q.height / 2 - box.top - c.y)) }; });
+            }, z);
+            if (z === 17 && !r.length) bad.push("no ring has its distance at zoom 17 (is Range rings on?)");
+            for (const l of r) if (l.d < 26) bad.push(`zoom ${z}: "${l.t}" is ${l.d} px from the spot's pin`);
+          }
+          if (bad.length) throw new Error(bad.join(" · ").slice(0, 300));
+        }, 300);
         await step(p, S, "Hunting report: the offline square is still drawn with a drag on the flat map", async () => {
           await page.evaluate(() => { window.tfLeaflet.setView([50.32, -122.8], 11, { animate: false }); });
           await wait(500);
@@ -104,6 +153,25 @@ export async function hunt5Check(h) {
           if (bad.length) throw new Error(bad.join(" · "));
         }, 300);
       }
+    } finally { await p.ctx.close().catch(() => {}); }
+  }
+
+  // ---------- Hunting today, with weather (a stand-in that answers like Open-Meteo for three models) ----------
+  if (wxThreeModels) {
+    const p = await phone(), { page } = p;
+    try {
+      await stubs(page);
+      await page.route(/open-meteo\.com/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: wxThreeModels(r.request().url()) }));
+      await page.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("hunt")); localStorage.removeItem("tf:huntAlarms"); localStorage.setItem("tf:todayAuto", "true"); } catch {} });   // the Today line reads the weather by itself, as on alex's phone
+      await ready(page);
+      await page.evaluate(() => { const t = document.querySelector("#tabbar [data-nav=hunt]"); if (t) t.click(); });
+      await step(p, S, "Hunting report: Hunting today gives the day's wind, and only Conditions says where your scent drifts now", async () => {
+        await spotAt(page, 50.20097, -122.94133, 11);
+        await page.waitForFunction(() => /\S/.test((document.querySelector(".tdy-sum") || {}).textContent || ""), null, { timeout: 25_000 });
+        const t = await page.evaluate(() => [...document.querySelectorAll(".tdy-sum")].filter((x) => x.getClientRects().length).map((x) => x.innerText.replace(/\s+/g, " ")).join(" | "));
+        if (/scent drifts/.test(t)) throw new Error(`Hunting today's line says where the scent drifts ("${t.slice(0, 120)}"), as Conditions does just below for the spot`);
+        if (/\bWind:/.test(t) || (t && !/Wind today/.test(t))) throw new Error(`Hunting today's wind isn't named as the day's ("${t.slice(0, 120)}")`);
+      }, 300);
     } finally { await p.ctx.close().catch(() => {}); }
   }
 
