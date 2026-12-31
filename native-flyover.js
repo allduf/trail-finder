@@ -7,7 +7,7 @@
   const N = window.tfNative;
   if (!N || !N.addLayer || !N.view || !N.isOpen) return;
   const t = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
-  let next = null;
+  let next = null, ending = 0;   // ending: the flight's end; a new flight's own takes its place
   N.addLayer("flyover", () => { const d = next; next = null; return d; });
   // pts: the tour's points ({ lat, lon, e }), title: its name. A promise of true when native 3D took it; false when
   // the web 3D map should fly it (not where native 3D opens, an app build without the native Flyover, or no screen).
@@ -28,7 +28,8 @@
     next = null;
     if (ok && N.moveWait) {
       N.moveWait(2000);
-      setTimeout(() => { if (N.isOpen()) N.moveWait(500); }, (Math.max(15, Math.min(50, km * 5)) + 3) * 1000);
+      clearTimeout(ending);
+      ending = setTimeout(() => { if (N.isOpen()) N.moveWait(500); }, (Math.max(15, Math.min(50, km * 5)) + 3) * 1000);
     }
     return !!ok;
   };

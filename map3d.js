@@ -5009,7 +5009,7 @@
         photoWait = mode == null ? "" : mode;
         if (photoGl !== gl) {
           const m3 = photoGl = gl;
-          const go = () => { if (m3 !== gl) return; if (!gl.style || !gl.style._loaded) { gl.once("styledata", go); return; } const m = photoWait; photoWait = null; photoGl = null; setPhotos(m); };
+          const go = () => { if (m3 !== gl) return; if (!gl.style || !gl.style._loaded) { gl.once("styledata", go); return; } const m = photoWait; photoWait = null; photoGl = null; if (m !== null) setPhotos(m); };   // null: a later pick got through already (it went back to satellite: MTB opened on it, PR 1566, 2026-12-31)
           gl.once("styledata", go);
         }
         return;
