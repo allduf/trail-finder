@@ -144,6 +144,7 @@
     waves: '<path d="M3 7c3-2 6 2 9 0s6-2 9 0M3 12c3-2 6 2 9 0s6-2 9 0M3 17c3-2 6 2 9 0s6-2 9 0"/>',
     stump: '<ellipse cx="12" cy="9" rx="6" ry="2.5"/><path d="M6 9v9M18 9v9M3 18h18M12 9h.01"/>',
     contour: '<path d="M3 18c2.5-7 5.5-11 9-11s6.5 4 9 11"/><path d="M7.5 18c1.5-3.5 3-5.5 4.5-5.5s3 2 4.5 5.5"/>',
+    bounds: '<path d="M4 8 9.5 4.5l5 2.5L20 5.5V16l-5.5 3.5-5-2.5L4 18.5z"/>',   // a parcel of land (First Nation land)
   };
   // Emoji (and the few text symbols used as icons) -> drawing. The tab bar and map buttons draw the sports the same way.
   const E = {
@@ -164,7 +165,7 @@
     "🏝": "tree", "🚻": "hut", "⛴": "boat", "🛶": "boat", "🛡": "shield", "🔓": "unlock", "♨": "spring", "🛰": "sat", "🗣": "chat", "🚶": "boot",
     "🚐": "truck", "🗾": "map", "🔧": "gear", "📋": "doc",
     "🕳": "crevasse", "🪜": "ladder", "👀": "eye", "🍂": "leaf", "👣": "steps", "🌾": "wheat", "🍎": "apple", "🦟": "bug",
-    "◐": "shade", "≋": "waves", "▦": "stump", "〰": "contour", "Ⓟ": "parking", "⛟": "truck",
+    "◐": "shade", "≋": "waves", "▦": "stump", "〰": "contour", "Ⓟ": "parking", "⛟": "truck", "▢": "bounds",
   };
   const draw = (k, size) => `<svg class="tf-line" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k]}</svg>`;
   const keyOf = (s) => {
@@ -429,7 +430,7 @@
   // button draws its own mountain).
   const VS16 = Object.keys(E).filter((e) => !COLOUR.includes(e) && !/^[★◎▭▶➚⤓⤢]$/u.test(e)).map((e) => e + "\uFE0F");
   // Text symbols used only as the icon of a Layers row (each starts its button): drawn wherever they start one.
-  const ROW_SYMBOLS = ["◐", "≋", "▦", "〰", "Ⓟ", "⛟"];
+  const ROW_SYMBOLS = ["◐", "≋", "▦", "〰", "Ⓟ", "⛟", "▢"];
   const ALT = ["🚵", "🚴", "🚲", "⛷", "🎿", "🛷", "🚡", "🦌", "🎣", "🐟", "🏍", "🥾", "☁", "☀", ...ROW_SYMBOLS, ...VS16, ...COLOUR].filter((e, i, a) => a.indexOf(e) === i).join("|");
   const SPORT_E = new RegExp(`^\\s*(${ALT})`, "u"), HAS = new RegExp(ALT, "u");
   const PANES = "#skiPane, #huntPane, #fishPane, #motoPane, #hikePane";

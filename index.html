@@ -1316,6 +1316,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
 .map-tools #roadsBtn.on { background: var(--road); border-color: var(--road); color: #fff; }
 .map-tools #firesBtn.on { background: #e85d04; border-color: #e85d04; color: #fff; }
 .map-tools #areasBtn.on { background: #8b4513; border-color: #8b4513; color: #fff; }
+.map-tools #fnLandBtn.on { background: #7048e8; border-color: #7048e8; color: #fff; }
 .map-tools #accessBtn.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
 .road-pop { font-family: var(--font-body); font-size: .85rem; line-height: 1.35; }
 .road-pop h4 { margin: 0 0 4px; font-size: .95rem; }
@@ -1546,6 +1547,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
         <button id="roadsBtn" type="button" aria-pressed="false" title="Show forest service roads and dirt roads, with their status"><span class="lm-nm">⛟ Forest roads<small class="lm-stat" id="roadsStat"></small></span></button>
         <button id="firesBtn" type="button" aria-pressed="false" title="Show active wildfires and areas closed because of fire"><span class="lm-nm">🔥 Wildfires<small class="lm-stat" id="firesStat"></small></span></button>
         <button id="closeBtn" type="button" aria-pressed="false" title="Show closures and warnings from Alberta Parks, BC Parks, Ontario Parks, Parks Canada and riders">🚧 Closures and warnings</button>
+        <button id="fnLandBtn" type="button" aria-pressed="false" title="Show First Nation reserves and Metis settlements"><span class="lm-nm">▢ First Nation land<small class="lm-stat" id="fnLandStat"></small></span></button>
         <button id="accessBtn" type="button" aria-pressed="false" title="Show trailheads, parking, drinking water, toilets, bike repair stations, shelters and BC recreation sites">Ⓟ Trailheads, parking, water, toilets</button>
         <button id="parkBtn" type="button" aria-pressed="true" title="Show bike parks, pump tracks and MTB centres across Canada">🚵 Bike parks</button>
         <button id="riderHeatBtn" type="button" aria-pressed="false" title="Show where riders who share their rides go: only spots that 3 or more riders passed"><span class="lm-nm">👥 Rider heatmap<small class="lm-stat" id="riderHeatStat"></small></span></button>
@@ -9191,6 +9193,67 @@ out body;`;
   });
   syncAreasBtn();
   loadRoads();
+  // "First Nation land" button (alex 2026-12-30: "Can we show the First Nation land too", "In all the other sports too
+  // actually", "put it by default in fiishing too"): reserves and Metis settlements in Hunting's violet, in every sport
+  // but Hunting, which has its own row for them under Boundaries. On from the start in Fishing and Adventure moto, off
+  // in Skiing, MTB and Hiking, each sport keeping its own choice; not offered over Japan (no such data there).
+  // Only the switch and the Key line are here. The drawing is fn-land.js, fetched late: at the first tap, or a few
+  // seconds after the page is up in a sport where it is on (never with Data Saver), so no sport opens slower for it.
+  const FN_FIRST = { fish: true, moto: true };
+  // Each province's box [south, west, north, east]: which outline files a view needs (fn-land.js, and offline maps).
+  const FN_BOX = {
+    bc: [48.2, -139.1, 60.1, -114.0], ab: [48.9, -120.1, 60.1, -109.9], sk: [48.9, -110.1, 60.1, -101.3], mb: [48.9, -102.1, 60.1, -88.9],
+    on: [41.6, -95.2, 56.9, -74.3], qc: [44.9, -79.8, 62.7, -57.1], nb: [44.5, -69.1, 48.1, -63.7], ns: [43.3, -66.5, 47.1, -59.6],
+    pe: [45.9, -64.5, 47.1, -61.9], nl: [46.6, -67.9, 60.5, -52.5], yt: [59.9, -141.1, 69.7, -123.7], nt: [59.9, -136.5, 78.9, -101.9],
+  };
+  const fnSport = () => ($("sport") || {}).value || "mtb";
+  const fnInJp = () => { try { return !!(window.tfSOS && window.tfSOS().jp); } catch (e) { return false; } };
+  let fnJp = fnInJp();
+  const fnSaver = () => !!(navigator.connection && navigator.connection.saveData);
+  const fnOn = () => { const sp = fnSport(); return sp !== "hunt" && !fnJp && !!store.get(`fnLand.${sp}`, !!FN_FIRST[sp]); };
+  let fnAsked = false;
+  function fnLoad() {
+    if (fnAsked) return;
+    fnAsked = true;
+    const el = document.createElement("script"), t = window.tfVer && window.tfVer["fn-land.js"];
+    el.src = "fn-land.js" + (t ? `?v=${t}` : ""); el.async = true;
+    el.onerror = () => { fnAsked = false; el.remove(); };   // no signal: the next tap or move asks again
+    document.head.append(el);
+  }
+  const fnDraw = () => { if (window.tfFnLand.draw) window.tfFnLand.draw(); else if (fnOn()) fnLoad(); };
+  function syncFnBtn() {
+    const b = $("fnLandBtn"), want = fnOn();
+    b.hidden = fnSport() === "hunt" || fnJp;
+    b.setAttribute("aria-pressed", String(want));
+    b.classList.toggle("on", want);
+    b.title = want ? "Hide First Nation reserves and Metis settlements" : "Show First Nation reserves and Metis settlements";
+    // Data Saver: nothing is fetched until a tap, and the row says so instead of showing an empty map with no reason.
+    if (!window.tfFnLand || !window.tfFnLand.draw) $("fnLandStat").textContent = want && fnSaver() && !fnAsked ? "Data Saver is on: tap to show it" : "";
+  }
+  window.tfFnLand = Object.assign(window.tfFnLand || {}, { on: fnOn, BOX: FN_BOX });
+  // Offline maps (offline.js): the outline files of a saved area, for every sport that shows the row.
+  window.tfFnOffline = (box) => ({ data: Object.keys(FN_BOX).filter((k) => { const b = FN_BOX[k]; return b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1]; }).map((k) => new URL(`data/hunting/fn-${k}.json`, location.href).href), tiles: [] });
+  $("fnLandBtn").addEventListener("click", () => {
+    // On, but never fetched (Data Saver): this tap is the go-ahead to fetch, not a switch off.
+    if (fnOn() && !window.tfFnLand.draw && !fnAsked) { fnLoad(); syncFnBtn(); return; }
+    store.set(`fnLand.${fnSport()}`, !fnOn());
+    syncFnBtn(); fnDraw(); renderKey(); window.dispatchEvent(new Event("tf:key")); layerStats();
+  });
+  const fnLater = () => {
+    if (!fnOn() || fnAsked || fnSaver()) return;
+    const go = () => { if (fnOn()) fnLoad(); };
+    setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 4000 }) : go()), 5000);
+  };
+  window.addEventListener("tf:sport", () => setTimeout(() => { syncFnBtn(); if (window.tfFnLand.draw) window.tfFnLand.draw(); else fnLater(); }, 0));
+  map.on("moveend", () => {
+    const jp = fnInJp();
+    if (jp === fnJp) return;
+    fnJp = jp; syncFnBtn();
+    if (window.tfFnLand.draw) window.tfFnLand.draw();
+    renderKey(); window.dispatchEvent(new Event("tf:key")); layerStats();   // the Key's line goes with the switch
+  });
+  syncFnBtn();
+  if (document.readyState === "complete") fnLater(); else window.addEventListener("load", fnLater, { once: true });
   syncFiresBtn(); setTimeout(syncFiresShown, 0);   // Skiing in winter: Wildfires hidden from the start
   loadFires();
 
@@ -9499,6 +9562,9 @@ out body;`;
       return sw(ROAD_STYLE[st].dashArray ? `background: repeating-linear-gradient(90deg, ${c} 0 6px, #fff 6px 10px)` : `background: ${c}`, ROAD_STATUS[st].label);
     }).join("") + EAST_ROADS.filter((r) => map.hasLayer(r.layer)).map((r) => sw("background: repeating-linear-gradient(90deg, #8a8f98 0 6px, #fff 6px 10px)", r.key)).join(""))
     + section("Road features (zoom in)", Object.values(FEAT).map((k) => `<li>${pinHtml(k, "lg-ico")}${k.label}</li>`).join(""));
+  // First Nation land (the switch above, fn-land.js): what the violet outline is, in every sport's Key. It names the land
+  // and who decides there, and never says whether going in is allowed.
+  const keyFn = () => section("First Nation land", sw("border: 2px solid #7048e8; background: #7048e81f", "Reserve or Metis settlement: ask before you go in (outlines: Canada Lands Survey, Alberta's open data)"));
   const keyAreas = () => section("Logging areas", Object.values(AREA_STYLE).map(areaSw).join("")
     + (map.hasLayer(qcLogging) ? sw("background: #d4e3b5; border: 2px solid #d4a017", "Quebec: authorized cut (CR = clear cut)") + sw("background: #ffd6ec; border: 2px solid #f0509c", `Quebec: logged ${QC_LOG_YEARS[0]} to ${QC_LOG_YEARS.at(-1)}`) : "")
     + (onAreas.some((a) => a.k === "plan") ? sw("background: #f2c94c; border: 2px solid #b8860b", "Ontario: logging planned this year (April to March)") : "")
@@ -9509,7 +9575,7 @@ out body;`;
   // Forest roads starts unfolded while it's on: its colours are most of what Adventure moto's map shows, and new riders
   // opened the Key again and again (2026-12-28). It stays folded once the rider folds it.
   // tfKeyShared: the list items (Skiing's Key is a list too); tfKeyList: those in their own list, for a Key box.
-  window.tfKeyShared = () => (state.roads ? keyRoads() : "") + (state.areas ? keyAreas() : "");
+  window.tfKeyShared = () => (state.roads ? keyRoads() : "") + (state.areas ? keyAreas() : "") + (fnOn() ? keyFn() : "");
   window.tfKeyList = () => { const li = window.tfKeyShared(); return li && `<ul class="key-lis">${li}</ul>`; };
   // (a section stays open or folded as the rider left it; "toggle" doesn't bubble)
   document.addEventListener("toggle", (e) => { const d = e.target; if (d.matches && d.matches(".lg-more details[data-k]") && d.isConnected) { if (d.open) { keyOpen.add(d.dataset.k); keyShut.delete(d.dataset.k); } else { keyOpen.delete(d.dataset.k); keyShut.add(d.dataset.k); } } }, true);
@@ -9531,6 +9597,7 @@ out body;`;
     if (state.roads) html += keyRoads();
     else html += section("Forest roads", sw("background: var(--road-plain)", "Forest road (turn on Forest roads in Layers for status)"));
     if (state.areas) html += keyAreas();
+    if (fnOn()) html += keyFn();
     if (firesOn()) {
       // The satellite fire areas and Alberta's fire orders only get a key line when some are on the map.
       const has = (k) => fires && (k === "m3" ? fires.perims.some((p) => p.src === "m3") : fires.restr.some((a) => a.kind === k));
