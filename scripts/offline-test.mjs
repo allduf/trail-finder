@@ -6,7 +6,8 @@
 //    OpenFreeMap for "planet" while the saved style uses "backup_planet", and only the saved one was found.
 //  - An area saved in an earlier week: OpenFreeMap moves its map to a new address every week, and with no signal the
 //    saved tiles are found under the address they were saved with (sw.js ofmElsewhere).
-//  - Outside every saved area: one line on the map says the spot isn't saved.
+//  - Outside every saved area: one line on the map says the spot isn't saved. Back inside, it says "the saved map"
+//    (PR 1589, one line whatever the map; this check still wanted no line there, Friday test 2027-01-01).
 //  - Signal back: the style that was on comes back (it stayed on the offline style until the app was opened again).
 // Every sport (Friday test 2026-12-18, "check every map style and sport"), with no signal and only that MTB area saved:
 //  - Each sport's flat map draws (it went blank after leaving Skiing for Hiking, Fishing or Hunting: their Satellite
@@ -20,7 +21,8 @@
 //  - The Offline maps square says the recommended size is about 300 MB, full detail.
 //
 // Run: node scripts/offline-test.mjs   (needs the playwright package; Chromium, as WebKit's test browser can't open a
-// page from its offline helper with the network cut). Optional: OUT (offline-shots), BROWSER (chromium).
+// page from its offline helper with the network cut). Optional: OUT (offline-shots), BROWSER (chromium),
+// DEVICE=android (a Pixel's size and browser name instead of an iPhone's).
 // Needs the internet: the map tiles and heights are saved from OpenFreeMap and Mapterhorn as in the app.
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -58,8 +60,10 @@ const browser = await pw[BROWSER].launch();
 await mkdir(OUT, { recursive: true });
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const results = [];
-const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 1, hasTouch: true, isMobile: BROWSER === "chromium",
-  userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+const ANDROID = process.env.DEVICE === "android";
+const ctx = await browser.newContext({ viewport: ANDROID ? { width: 412, height: 915 } : { width: 430, height: 932 }, deviceScaleFactor: 1, hasTouch: true, isMobile: BROWSER === "chromium",
+  userAgent: ANDROID ? "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    : "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
   geolocation: { latitude: 50.1163, longitude: -122.9574 }, permissions: ["geolocation"], locale: "en-CA", timezoneId: "America/Vancouver", serviceWorkers: "allow" });
 // Signed in on this device (saving needs an account; account.js trusts this flag), and no Today card popping up.
 await ctx.addInitScript(() => { try { localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("trailfinder-signed-in", "1"); } catch {} });
@@ -148,9 +152,9 @@ await check("3D with no signal: the saved map on the ground", async () => {
 await in3d(false);
 await check("Outside every saved area: the map says so", async () => {
   await ev((c) => { window.tfLeaflet.setView(c, 13, { animate: false }); }, OUTSIDE); await wait(1500);
-  if (!(await noteText())) throw new Error("no line on the map");
+  if (!/isn't in your saved/.test(await noteText())) throw new Error(`the line says "${await noteText()}"`);
   await fit(); await wait(1500);
-  if (await noteText()) throw new Error("the line stays inside the saved area");
+  if (await noteText() !== "No signal: the saved map") throw new Error(`back inside the saved area the line says "${await noteText()}"`);
 });
 
 // An area saved in an earlier week: its tiles moved under another week's address, as if saved then.

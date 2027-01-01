@@ -1,7 +1,7 @@
 {
   "about": "French (Canadian, Québec) for the descriptions in data/ski-hand/bc.json, keyed by fh(English text) (scripts/fr-desc.mjs). i18n.js swaps them in on French screens.",
   "t": {
-    "17fnnrw": "Un classique de la Duffey : une sortie en forêt par l'épaule nord-ouest du pic Joffre, décrite dans le guide de Baldwin. Ski en forêt ancienne jusqu'à environ 1 900 m, puis courte montée sur des pentes dégagées jusqu'à l'épaule, vers 2 200 m. Les skieurs la choisissent les jours de poudreuse où le danger d'avalanche est élevé en alpin, parce que la plus grande partie reste dans les arbres (mais des pentes raides bordent certaines parties de la forêt). Descentes en boucle dans la forêt ou sur les pentes dégagées près du haut.",
+    "4tll6v": "Un classique de la Duffey : une sortie en forêt par l'épaule nord-ouest du pic Joffre, décrite dans le guide de Baldwin. Ski en forêt ancienne jusqu'à environ 1 900 m, puis courte montée sur des pentes dégagées jusqu'à l'épaule, vers 2 200 m. La plus grande partie reste dans les arbres, et des pentes raides bordent certaines parties de la forêt. Descentes en boucle dans la forêt ou sur les pentes dégagées près du haut.",
     "1yul3gx": "Environ 960 m sur 4,7 km à l'aller (3 à 4 heures de montée)",
     "dgv9tn": "Environ 2 200 m (l'épaule)",
     "15l7ilx": "Nord et nord-ouest",
@@ -152,7 +152,7 @@
     "fct5j3": "Environ 1 780 m",
     "14livrq": "Depuis le sentier Brandywine Bowl (BB1 Main), près de la borne de 8 km.",
     "1xx7603": "Oui, par le club (2,5 km). Consultez le rapport de damage.",
-    "1bdrkto": "Sentier damé du club de 4 Corners vers l'ouest en remontant la vallée Brandywine sous le mont Fee, en passant les bornes de 6 km et de 8 km, jusqu'à la borne de 10 km (environ 1 310 m) sous Chocolate Bowl. Avalanche Alley, sur la carte du club, est le long de ce sentier : soyez prudent.",
+    "7vit4i": "Sentier damé du club de 4 Corners vers l'ouest en remontant la vallée Brandywine sous le mont Fee, en passant les bornes de 6 km et de 8 km, jusqu'à la borne de 10 km (environ 1 310 m) sous Chocolate Bowl. Avalanche Alley, sur la carte du club, est le long de ce sentier.",
     "1gzqsr9": "Environ 550 m sur 5,7 km",
     "12hsirc": "La carte du club appelle Avalanche Alley le tronçon près des bornes de 9 à 10 km, sur le flanc du mont Fee. Terrain avalancheux : consultez la prévision d'Avalanche Canada avant de partir et ayez un DVA, une sonde et une pelle. La carte du club signale ce secteur : risque d'avalanche, falaises, obstacles cachés, ruisseaux et fossés.",
     "zok503": "Oui, par le club (5,6 km). Consultez le rapport de damage.",
@@ -185,7 +185,7 @@
     "1mjoqgr": "Accessible aux skieurs et planchistes d'arrière-pays, aux randonneurs et aux skieurs de fond; consultez les conditions du jour de la télécabine pour l'état d'aujourd'hui.",
     "1ctape9": "Chaque jour l'hiver, par la télécabine (piste de ski de fond); damage frais les vendredis et samedis soir",
     "1stmhwc": "La station météo et la caméra Habrich Ridge – Exit Gully de la télécabine Sea to Sky (environ 1 550 m) sont près de cette ligne : consultez-les avant de partir (webcams de Ski).",
-    "14nteen": "Un classique de la Duffey et une sortie populaire en début de saison, juste au nord de Cayoosh Pass : traversée du lac et montée en forêt jusqu'à l'arête dégagée et aux cuvettes de Rohr. Les descentes en forêt de Rohr Ridge sont un bon choix les jours de faible visibilité.",
+    "s9pxcl": "Un classique de la Duffey et une sortie populaire en début de saison, juste au nord de Cayoosh Pass : traversée du lac et montée en forêt jusqu'à l'arête dégagée et aux cuvettes de Rohr. Des descentes en forêt partent de Rohr Ridge.",
     "skelsz": "Note du cartographe : pour quand la glace du lac est épaisse et la neige profonde (l'appli ne voit ni l'une ni l'autre). Les cuvettes dégagées au-dessus des arbres sont en terrain avalancheux.",
     "3xphy0": "Un classique de la Duffey : montée du ruisseau Cayoosh jusqu'à Marriott Basin et au refuge Wendy Thompson (Club alpin du Canada, réservez à l'avance). Sorties depuis le bassin : Peak 2300, le haut de Marriott Basin, le mont Marriott et le mont Rohr.",
     "ih05fy": "Lacs dans le bassin : l'appli ne voit pas l'épaisseur de leur glace.",
