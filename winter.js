@@ -1226,7 +1226,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // rest of Canada's (loadCanada). Before the first data run that writes it, the whole data/ski.json as before.
   const HOME_DIR = "data/ski-home/";
   let homeIdxP = null;
-  const homeIdx = () => homeIdxP || (homeIdxP = fetch(HOME_DIR + "index.json", { cache: "no-cache" })
+  // A file index.html already asked for at the page's first line (tfSkiEarly) is taken from there, once.
+  const askFile = (u) => {
+    const early = window.tfSkiEarly, p = early && early[u], ask = () => fetch(u, { cache: "no-cache" });
+    if (!p) return ask();
+    delete early[u];
+    return p.then((r) => r || ask());
+  };
+  const homeIdx = () => homeIdxP || (homeIdxP = askFile(HOME_DIR + "index.json")
     .then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.tiles ? d : null)).catch(() => null));
   const skiFile = () => homeIdx().then((h) => h ? { ...h, tiles: undefined, routes: [] }
     : fetch("data/ski.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }));
@@ -1236,11 +1243,13 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   function preHome(h, warm) {
     if (!h || (sport !== "ski" && !warm)) return;
     const b = map.getBounds().pad(0.25);
-    for (const [k, t] of Object.entries(h.tiles)) {
-      if (homePre.has(HOME_DIR + k) || !b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]]))) continue;
+    const near = Object.entries(h.tiles).filter(([, t]) => b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]])));
+    if (!warm) try { localStorage.setItem("tf:skiLast", JSON.stringify(near.slice(0, 6).map(([k]) => HOME_DIR + k))); } catch {}   // for the next opening (index.html)
+    for (const [k] of near) {
+      if (homePre.has(HOME_DIR + k)) continue;
       const key = HOME_DIR + k;
       // (one fetched ahead that failed isn't kept: Skiing asks again)
-      homePre.set(key, fetch(`${key}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      homePre.set(key, askFile(`${key}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
         .then((t) => { if (!t && warm && homePre.get(key) === pre) homePre.delete(key); return t; }));
       const pre = homePre.get(key);
     }
@@ -1300,7 +1309,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // 5 km (or any hut within 250 m); an entry with no hut on the map is added as its own hut. Huts of a club or park
   // with no entry get the club's own rules (operators). The cabin trip planner reads the same tags off each hut.
   let hutInfo = null, hutInfoLoading = null;
-  const loadHutInfo = () => hutInfo ? Promise.resolve(hutInfo) : hutInfoLoading || (hutInfoLoading = (window.tfFrDesc || ((n, p) => p))("huts", fetch("data/huts.json", { cache: "no-cache" })
+  const loadHutInfo = () => hutInfo ? Promise.resolve(hutInfo) : hutInfoLoading || (hutInfoLoading = (window.tfFrDesc || ((n, p) => p))("huts", askFile("data/huts.json")
     .then((r) => (r.ok ? r.json() : null))).catch(() => null)   // French notes (i18n.js)
     .then((d) => {
       hutInfo = { huts: (d && d.huts) || [], checked: d && d.checked, ops: ((d && d.operators) || []).map((o) => ({ ...o, re: new RegExp(o.op, "i") })) };
@@ -1377,7 +1386,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const patches = new Map(), patched = new Set();
   const otherIds = new Set();   // routes from squares outside the home folder: the home copy replaces one of them   // patched: one piece per id, as before (the first)
   const NO_IDX = { tiles: {} };
-  const loadCanIdx = () => canIdx ? Promise.resolve(canIdx) : canIdxLoading || (canIdxLoading = Promise.all(CAN_DIRS.map((dir) => dir === HOME_DIR ? homeIdx() : fetch(dir + "index.json", { cache: "no-cache" })
+  const loadCanIdx = () => canIdx ? Promise.resolve(canIdx) : canIdxLoading || (canIdxLoading = Promise.all(CAN_DIRS.map((dir) => dir === HOME_DIR ? homeIdx() : askFile(dir + "index.json")
     // A folder with no index (404: not published there) is empty for good; a failed fetch (no signal, a server error)
     // is null, so the index read ahead in another sport is built again in Skiing (2026-12-08: counting a 404 as failed
     // threw the read-ahead away on every switch where one folder isn't published, as in the speed check's copy).

@@ -1,0 +1,73 @@
+// Skiing's runs and Mountain biking's trails, soon enough (alex's iPhone 2027-01-01, recording: opening Skiing showed the map
+// 1.5 s after the tap on the icon but the ski runs 3 s after it; Skiing to Mountain biking showed the map in 0.7 s but the
+// trails in 2.5 s). Called by scripts/phone-test.mjs: soonCheck({ phone, step, SITE, wait }). About 15 seconds.
+//  - Opening in Skiing: its files are asked for before the page's map exists, each of them once, and the runs are drawn.
+//  - In Skiing, the Sport menu opening gets the zone's MTB trails ready, drawing none of them in Skiing; picked, they're there
+//    within 1 s. With Data Saver on, the menu fetches nothing.
+// The data is played by the test: one square with one run, one zone with one trail.
+const AT = [50.1, -122.95], UPD = "2027-01-01T00:00:00Z";
+const LINE = [50.1, -122.95, 50.101, -122.951, 50.102, -122.952, 50.103, -122.953];
+
+export async function soonCheck({ phone, step, SITE, wait }) {
+  const open = async (saver) => {
+    const p = await phone(), { page } = p, json = (r, body) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    await page.route("**/data/ski-home/index.json*", (r) => json(r, { builtAt: UPD, regions: [], sources: {}, huts: [], starts: [], parking: [], tile: [1, 1], tiles: { "50_-123": { r: 1, kb: 1, box: [50, -123, 50.9, -122.1] } } }));
+    await page.route("**/data/ski-home/50_-123.json*", (r) => json(r, { routes: [{ id: "w1", src: "osm", type: "resort", name: "Test Run", diff: "easy", g: [LINE] }] }));
+    await page.route("**/data/mtb-*.json*", (r) => json(r, { v: 1, builtAt: UPD, routes: {}, ways: /mtb-wh\.json/.test(r.request().url()) ? { 11: { tags: { highway: "path", bicycle: "designated", "mtb:scale:imba": "2", name: "Test Trail" }, g: LINE } } : {} }));
+    await p.ctx.addInitScript(({ at, saver }) => {
+      try { localStorage.setItem("tf:view", JSON.stringify({ lat: at[0], lng: at[1], zoom: 13 })); if (!localStorage.getItem("tf:sport")) localStorage.setItem("tf:sport", '"ski"'); } catch {}
+      if (saver) Object.defineProperty(navigator, "connection", { value: { saveData: true, addEventListener() {}, removeEventListener() {} }, configurable: true });
+      // Every data file the page asks for, and whether its map was there yet.
+      const asked = (window.__asked = []), real = window.fetch;
+      window.fetch = function (u) { const m = /\/?((?:data|ca|jp)\/[\w./-]+\.json)/.exec(String((u && u.url) || u)); if (m) asked.push([m[1], !!window.tfLeaflet]); return real.apply(this, arguments); };
+    }, { at: AT, saver });
+    const load = async () => {
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    };
+    await load();
+    if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(300);
+    await page.keyboard.press("Escape").catch(() => {});
+    return { ...p, load };
+  };
+  const runs = (page) => page.waitForFunction(() => window.tfSki && window.tfSki.routes && window.tfSki.routes().some((r) => r.name === "Test Run"), null, { timeout: 20_000 });
+  const asked = (page, re) => page.evaluate((s) => window.__asked.filter(([u]) => new RegExp(s).test(u)), re.source);
+  const trails = (page) => page.evaluate(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { const o = l.options || {}; if ((o.pane === "allTrails" || (o.renderer && o.renderer.options.pane === "allTrails")) && l.getLatLngs) n++; }); return n; });
+
+  const p = await open(false), { page } = p;
+  try {
+    await step(p, "soon", "Skiing's run files are asked for before anything else at the next opening, once each", async () => {
+      await runs(page);
+      await p.load();   // the next opening: the squares around the last view are known
+      await runs(page);
+      for (const f of ["data/huts.json", "data/ski-home/index.json", "ca/w/index.json", "data/ski-hand/index.json", "data/ski-home/50_-123.json"]) {
+        const got = (await asked(page, /./)).filter(([u]) => u === f);
+        if (!got.length || got[0][1]) throw new Error(`${f} is asked for only once the map's scripts have run`);
+        if (got.length > 1) throw new Error(`${f} is asked for ${got.length} times`);
+      }
+    }, 200);
+    await step(p, "soon", "Skiing to Mountain biking: the trails get ready while the Sport menu is open, and show within 1 s of the tap", async () => {
+      if ((await asked(page, /data\/mtb-/)).length) throw new Error("Skiing fetched Mountain biking's trails before the Sport menu opened");
+      await page.click("#sportMapBtn");
+      await page.waitForFunction(() => window.__asked.some(([u]) => u === "data/mtb-wh.json"), null, { timeout: 3000 }).catch(() => { throw new Error("the Sport menu opened in Skiing doesn't get the zone's trails ready"); });
+      await wait(1500);
+      if (await trails(page)) throw new Error("Mountain biking's trails are drawn in Skiing");
+      const ms = await page.evaluate(() => new Promise((ok) => {
+        const t0 = performance.now(), end = setTimeout(() => ok(null), 10_000);
+        window.tfLeaflet.on("layeradd", (e) => { const o = e.layer.options || {}; if (o.pane === "allTrails" || (o.renderer && o.renderer.options.pane === "allTrails")) { clearTimeout(end); ok(Math.round(performance.now() - t0)); } });
+        document.querySelector("#sportMenu [data-sport=mtb]").click();
+      }));
+      if (ms == null) throw new Error("no Mountain biking trail showed");
+      if (ms > 1000) throw new Error(`the first trail showed ${ms} ms after the tap`);
+    }, 200);
+  } finally { await p.ctx.close().catch(() => {}); }
+
+  const q = await open(true);
+  try {
+    await step(q, "soon", "With Data Saver on, the Sport menu fetches no trails ahead", async () => {
+      await q.page.click("#sportMapBtn");
+      await wait(1200);
+      if ((await asked(q.page, /data\/mtb-/)).length) throw new Error("the Sport menu fetched Mountain biking's trails with Data Saver on");
+    }, 200);
+  } finally { await q.ctx.close().catch(() => {}); }
+}

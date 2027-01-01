@@ -1,0 +1,1 @@
+Skiing shows its runs sooner when the app opens, and Mountain biking shows its trails sooner when you switch from Skiing. ||| En ski, les pistes apparaissent plus vite à l'ouverture de l'appli, et en vélo de montagne, les sentiers apparaissent plus vite quand vous arrivez du ski.

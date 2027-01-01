@@ -49,6 +49,17 @@ try {
   if (localStorage.getItem("tf:sport") === '"ski"') for (const [k, u] of JSON.parse(localStorage.getItem("tf:wideLast") || "[]"))
     (window.tfWideEarly = window.tfWideEarly || {})[k] = fetch(u).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? createImageBitmap(b) : null)).catch(() => null);
 } catch (e) {}
+// Skiing's runs too: its indexes, hut facts and the squares around the map at the last visit ("tf:skiLast", winter.js) are
+// on their way while the page's scripts still start. Asked for one after the other once winter.js ran, the runs came 3 s
+// after the tap on the icon, a map at 1.5 s (alex's iPhone 2027-01-01). One that failed is asked for again by winter.js.
+try {
+  if (localStorage.getItem("tf:sport") === '"ski"') {
+    const early = (window.tfSkiEarly = {}), ask = (u) => { early[u] = fetch(u, { cache: "no-cache" }).then(async (r) => { const d = r.ok ? await r.json() : null; return { ok: r.ok, status: r.status, json: () => d }; }).catch(() => null); };
+    ["data/huts.json", ...["data/ski-home/", "data/ski-canada/", "ca/w/", "jp/w/", "data/ski-japan-hw/", "data/ski-hand/"].map((d) => d + "index.json"),
+      ...JSON.parse(localStorage.getItem("tf:skiLast") || "[]").filter((k) => /^data\/ski-home\/[\w-]+$/.test(k)).slice(0, 6).map((k) => k + ".json")].forEach(ask);
+    addEventListener("load", () => setTimeout(() => { window.tfSkiEarly = null; }, 10000));   // what nobody came for
+  }
+} catch (e) {}
 </script>
 <script src="clean-names.js?v=__V__"></script>
 <script src="i18n.js?v=__V__"></script>
@@ -8377,22 +8388,28 @@ out body;`;
   // for MTB. Not in Skiing (its 3D map needs the memory and the signal), with no signal, or with Data Saver on.
   const skiOn = () => document.body.classList.contains("sport-ski");
   let warmT = 0;
+  const warmNow = (sort) => {
+    const c = map.getCenter(), b = map.getBounds();
+    // A fetch that failed here isn't kept: picking MTB later asks again.
+    ZONES.filter((z) => z.bounds.contains(c)).forEach((z) => { const n = `mtb-${z.id}.json`; nightly(n).then((f) => { if (!f && !allLoads.has(z.id)) nightlyFiles.delete(n); }); });
+    // The squares only before MTB was first picked: their arrival checks the trails already loaded again, and redraws them.
+    if (allLoads.size || (state.trails && state.trails.length)) return;
+    const squares = Promise.all([window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b)]).catch(() => {});
+    // Sorted too (a few hundred at a time), or a phone still sorts for half a second after the tap.
+    if (sort) squares.then(() => { if (!noWarm()) ZONES.filter((z) => z.bounds.contains(c)).forEach(loadZoneTrails); });
+  };
+  const noWarm = () => welcomeWait() || mtbSport() || !navigator.onLine || (navigator.connection && navigator.connection.saveData);
   const warmMtb = () => {
     clearTimeout(warmT);
     warmT = setTimeout(() => {
-      if (welcomeWait() || mtbSport() || skiOn() || !navigator.onLine || (navigator.connection && navigator.connection.saveData)) return;
-      (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(() => {
-        if (mtbSport() || skiOn()) return;
-        const c = map.getCenter(), b = map.getBounds();
-        // A fetch that failed here isn't kept: picking MTB later asks again.
-        ZONES.filter((z) => z.bounds.contains(c)).forEach((z) => { const n = `mtb-${z.id}.json`; nightly(n).then((f) => { if (!f && !allLoads.has(z.id)) nightlyFiles.delete(n); }); });
-        // The squares only before MTB was first picked: their arrival checks the trails already loaded again, and redraws them.
-        if (allLoads.size || (state.trails && state.trails.length)) return;
-        if (window.tfOfficial) window.tfOfficial.load(b);
-        if (window.tfRatings) window.tfRatings.load(b);
-      }, { timeout: 5000 });
+      if (noWarm() || skiOn()) return;
+      (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(() => { if (!mtbSport() && !skiOn()) warmNow(); }, { timeout: 5000 });
     }, 3000);
   };
+  // In Skiing, and wherever the quiet moment hasn't come yet: as the Sport menu opens, while the person reads it (alex's
+  // iPhone 2027-01-01: Skiing to Mountain biking in 3D, the map in 0.7 s but its trails 2.5 s after the tap).
+  // (on the document, in the capture phase: winter.js makes the button later, and may keep its tap to itself)
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#sportMapBtn")) setTimeout(() => { if (!noWarm()) warmNow(true); }, 0); }, true);
   map.on("moveend", warmMtb);
   window.addEventListener("tf:sport", warmMtb);
   warmMtb();
