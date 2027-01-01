@@ -4767,17 +4767,19 @@
       // overlap (alex 2026-11-05: the slackcountry names touching at the Spearhead).
       labels.sort((a, b) => b.n - a.n || b.r.bottom - a.r.bottom);
       const gap = 5;
+      // (no resort name under the Japanese button, Key or My location: second look Z23, 2027-01-01)
+      const under = window.tfPinButtons ? window.tfPinButtons(cr).map((k) => ({ r: { left: cr.left + k.x - k.w / 2, right: cr.left + k.x + k.w / 2, top: cr.top + k.y - k.h / 2, bottom: cr.top + k.y + k.h / 2 } })) : [];
       for (const p of labels) {
         // A resort's name goes just beside what it would sit on, if there's room (pin-spread.js nameAt).
         let d = null;
         if (p.n === 43 && window.tfPinSpread && window.tfPinSpread.nameAt) {
           const bx = (r) => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: r.right - r.left, h: r.bottom - r.top });
-          d = window.tfPinSpread.nameAt(bx(p.r), kept.map((k) => bx(k.r)), gap, gl.isMoving() ? p.el.tfN : null);
+          d = window.tfPinSpread.nameAt(bx(p.r), kept.concat(under).map((k) => bx(k.r)), gap, gl.isMoving() ? p.el.tfN : null);
           if (d && !d[0] && !d[1]) d = null;
           if (d) { p.r.left += d[0]; p.r.right += d[0]; p.r.top += d[1]; p.r.bottom += d[1]; }
         }
         if (String(p.el.tfN || "") !== String(d || "")) { p.el.tfN = d; p.el.style.translate = d ? `${d[0]}px ${d[1]}px` : ""; }
-        const hit = p.n < 99 && kept.some((k) => p.r.left < k.r.right + gap && k.r.left < p.r.right + gap && p.r.top < k.r.bottom + gap && k.r.top < p.r.bottom + gap);
+        const hit = p.n < 99 && (p.n === 43 ? kept.concat(under) : kept).some((k) => p.r.left < k.r.right + gap && k.r.left < p.r.right + gap && p.r.top < k.r.bottom + gap && k.r.top < p.r.bottom + gap);
         p.el.classList.toggle("tf-crowd", hit);
         if (!hit) kept.push(p);
       }

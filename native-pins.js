@@ -308,7 +308,7 @@
   const nameKey = (l) => { const a = l.getLatLng(); return `${l.options.title}|${a.lat.toFixed(5)}|${a.lng.toFixed(5)}`; };
   function namesFit(out, boxes, view) {
     if (!boxes.some((b) => b.name)) return out;
-    const kept = boxes.filter((b) => !b.name && b.p), off = new Set(), GAP = 5;
+    const kept = boxes.filter((b) => !b.name && b.p).concat(window.tfPinButtons ? window.tfPinButtons(map.getContainer().getBoundingClientRect()).map((k) => ({ p: k, w: k.w, h: k.h })) : []), off = new Set(), GAP = 5;
     for (const b of boxes.filter((x) => x.name).sort((x, y) => y.rank - x.rank)) {
       // A resort's name goes just beside what it would sit on (pin-spread.js nameAt).
       const key = b.jr ? nameKey(b.l) : "", old = b.p && nameWas.get(key), q = old && view.to(map.latLngToContainerPoint(old));

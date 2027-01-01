@@ -159,7 +159,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     // (the pins as they sit now: a name on one goes just beside it, pin-spread.js nameAt)
     // (null: the pins aren't laid out for this view yet; names only keep off each other until they are, tf:pins-laid)
     const PS = window.tfPinSpread, laid = !nat && PS && PS.nameAt ? PS.boxes() : null, at = laid && PS.nameAt, mr = map.getContainer().getBoundingClientRect();
-    const kept = at ? laid.map((k) => ({ x: k.x + mr.left, y: k.y + mr.top, w: k.w, h: k.h })) : [], gap = 4;
+    const kept = at ? laid.map((k) => ({ x: k.x + mr.left, y: k.y + mr.top, w: k.w, h: k.h })).concat(window.tfPinButtons ? window.tfPinButtons(mr).map((k) => ({ x: k.x + mr.left, y: k.y + mr.top, w: k.w, h: k.h })) : []) : [], gap = 4;   // (and off the map's own buttons, second look Z23)
     for (const p of all) {
       if (!p.r.width) continue;
       const box = { x: (p.r.left + p.r.right) / 2, y: (p.r.top + p.r.bottom) / 2, w: p.r.right - p.r.left, h: p.r.bottom - p.r.top };
@@ -239,7 +239,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   // One lift can stay OPERATING all night (Tsugaike's Tsuga No.2 at 4:55 a.m., hours 9:00-15:30; rehearsal 2026-12-23): never
   // "Running" outside the hours the resort gives for it.
   const mins = (t) => { const m = /^(\d{1,2}):(\d\d)/.exec(t || ""); return m ? +m[1] * 60 + +m[2] : null; };
-  const outside = (l, now = Date.now()) => { const a = mins(l.from), b = mins(l.to), d = new Date(now + 9 * 3600e3), n = d.getUTCHours() * 60 + d.getUTCMinutes(); return a != null && b != null && a < b && (n < a || n > b); };
+  const outside = (l, now = Date.now()) => { const a = mins(l.from), b = mins(l.to), d = new Date(now + 9 * 3600e3), n = d.getUTCHours() * 60 + d.getUTCMinutes(); return a != null && b != null ? a < b && (n < a || n > b) : a != null ? n < a : b != null ? n > b : n < 5 * 60 || n >= 23 * 60; };   // (one hour given, or none: "Running" at 5 a.m. at Akakura Kanko, second look Z14)
   const word = (l, now) => ((l.s === "OPERATING" || l.s === "OPERATION_SLOWED") && outside(l, now) ? "Outside its hours" : WORD[l.s] || "Status not given");
   // saved: a copy kept on the device (shown with its time while reading, or when the reading failed).
   function liftsHtml(v, failed, saved, kagura) {
@@ -266,6 +266,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       ${ja ? `<p class="jr-ja" lang="ja" translate="no">${esc(ja)}</p>` : ""}
       <p class="jr-sub">${r.n === 1 ? "Ski resort · 1 lift on the map" : `Ski resort · ${r.n} lifts on the map`}</p>
       ${r.part ? `<p class="jr-sub">Part of ${esc(r.part)}</p>` : ""}
+      ${RULES[r.name] ? `<p class="jr-sub"><span>${esc(RULES[r.name][0])}</span> <a href="${RULES[r.name][1]}" target="_blank" rel="noopener">Resort's safety page ↗</a></p>` : ""}
       <div class="jr-btns">
         <button type="button" class="go" data-show>Show the whole resort</button>
         ${r.page ? `<a href="${esc(/^https?:/.test(r.page) ? r.page : "https://" + r.page)}" target="_blank" rel="noopener">Resort website ↗</a>` : ""}
@@ -279,6 +280,8 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     const id = liveId(r), box = dlg.querySelector(".jr-live");
     if (id && box) liftsOf(id).then((v) => { if (box.isConnected) box.innerHTML = liftsHtml(v, false, false, r.part === "Kagura"); }).catch(() => { if (box.isConnected) box.innerHTML = liftsHtml(liftSaved(id), true, true, r.part === "Kagura"); });
   }
+  // A resort's own rule on leaving its runs, in its words made short (rusutsu.com/en/safety-management, read 2027-01-01).
+  const RULES = { "Rusutsu Resort Ski Area": ["Rusutsu's rules: no skiing outside the resort's boundaries, and none on closed runs.", "https://rusutsu.com/en/safety-management/"] };
   const FIXED = new Set(Object.values(FIX).map((f) => f.name).filter(Boolean));
 
   // liveFor(id): does a card of this resort (or of one of its parts) have a live lift list? (lifts.js, the lift's box)

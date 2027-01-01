@@ -271,10 +271,12 @@ window.tfDragSort = (root, o) => {
   const janF = (f) => !!f && /^jan-/.test(f.id || "");
   // No rating at a spot in Japan: in one of JAN's areas, or the nearest one and how far (its base villages lie just outside
   // JAN's own outlines), with that area's own bulletins a tap away.
+  // (when the network's bulletins were last read: a copy kept from last night isn't this morning's "none"; second look Z13)
+  const avyRead = () => Date.parse((avy && avy.builtAt) || "") || 0;
   function jpNone(a, lat, lon) {
     const nb = a ? null : nearestArea(lat, lon, true), at = a || (nb && nb.a), id = at && /^jan-(\d+)$/.exec(at.id || "");
     const link = siteLink(id ? { ...AVY_SITE.jp, name: `${at.name.replace(/ \(Japan\)$/, "")} on nadare.jp`, url: `${AVY_SITE.jp.url}&area_id=${id[1]}` } : AVY_SITE.jp);
-    return `<span>${a ? "No danger rating here right now." : "No avalanche bulletin covers this spot."}</span> ${nb ? `<span>${esc(`The nearest is ${at.name.replace(/ \(Japan\)$/, "")}, ${uKm(Math.max(nb.km, 1), 0)} away: snow and danger can be very different here.`)}</span> ` : ""}<span>${AVY_SITE.jp.season}</span> ${link}`;
+    return `<span>${a ? "No danger rating here right now." : "No avalanche bulletin covers this spot."}</span> ${nb ? `<span>${esc(`The nearest is ${at.name.replace(/ \(Japan\)$/, "")}, ${uKm(Math.max(nb.km, 1), 0)} away: snow and danger can be very different here.`)}</span> ` : ""}<span>${AVY_SITE.jp.season}</span>${avyRead() ? ` <span>Last read</span> <span>${esc(issuedAt(avyRead(), true))}</span>.` : ""} ${link}`;
   }
   // Whose rating a card shows: the bulletin's own source (before 2026-12-10, cards in Japan said Avalanche Canada).
   const isJan = (f, lat, lon) => (f ? /^jan-/.test(f.id || "") : lat != null && inJapan(lat, lon));
@@ -308,11 +310,12 @@ window.tfDragSort = (root, o) => {
     if (!L || !L.text || lat == null || !Array.isArray(L.ring) || example) return "";
     const ring = []; for (let i = 0; i + 1 < L.ring.length; i += 2) ring.push([L.ring[i], L.ring[i + 1]]);
     if (!inPoly(lat, lon, ring)) return "";
-    const t = Date.parse(L.issued), age = Date.now() - t, old = !(t > 0) || age > 30 * 3600e3;
+    // (yesterday's report talks of "this morning": said so as soon as Japan's day has changed; second look Z5, 2027-01-01)
+    const t = Date.parse(L.issued), age = Date.now() - t, jpDay = (x) => Math.floor((x + 9 * 3600e3) / 864e5), ago = jpDay(Date.now()) - jpDay(t);
     if (!(t > 0) || age > 96 * 3600e3) return "";
     // (the report's own first line is its title again, "Niseko Avalanche Information No.21": said once, phone test 7, 2027-01-01)
     const text = String(L.text).replace(/^\s*Niseko Avalanche Info(?:rmation)?\s*(?:No\.?)?\s*\d+\s*\.?\s*(?:\n+|$)/i, "");
-    return `<h5>${esc(L.title)}${L.no ? ` No. ${esc(L.no)}` : ""}</h5><p class="sk-note"><span>${esc(L.owner)}</span>${t > 0 ? ` (<span>${esc(issuedAt(t, true))}</span>)` : ""}. <span>In their own words, with no danger rating.</span>${old ? ` <span>A newer report may be out.</span>` : ""}</p>${text.split(/\n\n+/).filter(Boolean).map((x) => `<p class="sk-pre">${esc(x)}</p>`).join("")}<p><a href="${esc(L.url)}" target="_blank" rel="noopener">Full report on niseko.nadare.info</a></p>`;
+    return `<h5>${esc(L.title)}${L.no ? ` No. ${esc(L.no)}` : ""}</h5><p class="sk-note"><span>${esc(L.owner)}</span>${t > 0 ? ` (<span>${esc(issuedAt(t, true))}</span>)` : ""}. <span>In their own words, with no danger rating.</span></p>${ago > 0 ? `<p class="sk-note"><b>${ago === 1 ? "This is yesterday's report." : "This report is more than a day old."}</b> <span>A newer report may be out.</span></p>` : ""}${text.split(/\n\n+/).filter(Boolean).map((x) => `<p class="sk-pre">${esc(x)}</p>`).join("")}<p><a href="${esc(L.url)}" target="_blank" rel="noopener">Full report on niseko.nadare.info</a></p>`;
   };
 
   const css = document.createElement("style");
@@ -3446,6 +3449,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         ${r.wb ? `<p class="sk-wbst" id="skWbSt"><span>Whistler Blackcomb's status today</span> <b>…</b></p>` : ""}
         ${closeLead(r)}
         ${jpVolc(pt[0], pt[1])}
+        ${r.src === "hw" ? `<div id="skGate"></div>` : ""}
         ${club ? clubLead(club.c, r) : ""}
         ${place && place.lns && place.lns.length > 1 ? `<p class="sk-hint sk-lines">One of ${place.lns.length} lines with this name here: this card is for the one you picked.</p>` : ""}
         ${isUphill(r) ? `<p class="sk-hint sk-up">⬆ ${esc(UP_ABOUT)}</p>` : r.walk ? `<p class="sk-hint">${esc(WALK_ABOUT)}</p>` : ""}
@@ -3482,6 +3486,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       <div class="sk-sec" id="skSnowNear" hidden></div>
       ${mine ? "" : `<div class="sk-sec" id="skPh"><h4>Photos</h4><p class="sk-note">Looking for photos…</p></div>
       <p class="sk-note">From ${src}</p>`}</div>`;
+    // A tour that leaves through a resort's gates leads with that resort's rule (rule 13; Japan second look Z3, 2027-01-01:
+    // Niseko's loop through Gate 2 or 3 never named the Niseko Rules). Written in data/ski-areas.json, filled once it's in.
+    if (r.src === "hw" && window.tfSkiAreas && window.tfSkiAreas.gateOf) window.tfSkiAreas.gateOf(r.id).then((a) => {
+      const el = $("skGate");
+      if (!a || !a.gate || !el || !live()) return;
+      el.innerHTML = `<p class="sk-wbst closed" role="note"><span>${esc(a.gate)}</span></p><button type="button" class="sk-more-btn">Access rules and sources: <span>${esc(a.name)}</span></button>`;
+      el.querySelector("button").onclick = () => window.tfSkiAreas.open(a.id);
+    }).catch(() => {});
     const moreBtn = $("skMoreBtn");
     if (moreBtn) moreBtn.addEventListener("click", () => {
       moreOpen = $("skMore").hidden; store.set("skiMore", moreOpen);
@@ -7282,7 +7294,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if (sport === "ski") {
       // In Japan the ratings only (janNote): no stripes on the slopes, so none in the key.
       const jpKey = !example && avySite(map.getCenter().lat, map.getCenter().lng) === AVY_SITE.jp;
-      if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [jpKey ? d.color : `linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, dangerWord(i + 1).replace(/^Consid[ée]rable$/, "Consid.")])).replace("</button>", `${jpKey ? "" : `<span class="bt">Stripes: this bulletin's problems</span>`}${avyKeySrc()}</button>`));
+      // (no rating at the middle of the map: the scale alone said nothing of why; second look Z17)
+      const avSrc = avyOn ? avyKeySrc() : "";
+      if (avyOn && jpKey && !avSrc) out.push(`<button type="button" class="sk-bar" title="Tap to change the layers"><span class="bt">Avalanche danger</span><span class="bt">No danger rating here right now.</span></button>`);
+      else if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [jpKey ? d.color : `linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, dangerWord(i + 1).replace(/^Consid[ée]rable$/, "Consid.")])).replace("</button>", `${jpKey ? "" : `<span class="bt">Stripes: this bulletin's problems</span>`}${avSrc}</button>`));
       if (shown.has("slope")) out.push(bar(slopePal === "fatmap" ? "Slope angle (from 25°)" : "Slope angle", SLOPE.map((s) => [s[2], s[3]])));
       if (shown.has("aspect")) out.push(bar("Slope direction, 25°+", ASPECTS.map((s, i) => [ASPECT_COLORS[i], s.toUpperCase()])));
       if (shown.has("flats")) out.push(bar(map.getZoom() < 11 ? "Flats: zoom in" : "Flats", [[`rgba(${FLAT_RGB.join(",")},.6)`, `under ${FLAT_DEG}°`]]));

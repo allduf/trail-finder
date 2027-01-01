@@ -9984,6 +9984,91 @@ async function pinTiltCheck(sport = "ski") {
   results.push({ sport: "app", step, ok: !note, note, shot: "" });
   console.log(`${note ? "✗" : "✓"} App builds: ${step}${note ? "\n    " + note : ""}`);
 }
+// Japan's second look before alex's trip (2027-01-01, /mnt report Z2, Z3, Z5, Z7, Z8, Z19, Z23): each thing below was missing or wrong.
+async function japanLookCheck() {
+  const step = "Skiing in Japan: gate rules lead their tours, yesterday's report says so, airports are found, resort names clear the Japanese button";
+  const p = await phone(PHONE), { page } = p, bad = [];
+  try {
+    const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+    const DAY = 864e5, builtAt = new Date(Date.now() - 20 * 60e3).toISOString();
+    await p.ctx.route(/\/data\/avalanche\.json/, async (r) => {
+      const d = await (await r.fetch()).json();
+      const a = d.areas.find((x) => /^SW Hokkaido/.test(x.name));
+      // (9 a.m. yesterday in Japan: at most 39 h old, and never today's)
+      const y = Math.floor((Date.now() + 9 * 3600e3) / DAY) * DAY - DAY;
+      a.forecast = null;
+      a.local = { owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no: "21", issued: new Date(y).toISOString(), url: "https://niseko.nadare.info/", text: "Gates may open this morning.", ring: [42.7, 140.5, 42.7, 140.9, 43, 140.9, 43, 140.5] };
+      return json(r, { ...d, builtAt });
+    });
+    await p.ctx.route(/jma\.go\.jp|open-meteo/, (r) => r.abort());
+    await p.ctx.route(/nominatim|photon/, (r) => json(r, /photon/.test(r.request().url())
+      ? { features: [{ properties: { name: "New Chitose Airport", osm_key: "aeroway", osm_value: "aerodrome", state: "Hokkaido", country: "Japan", countrycode: "JP" }, geometry: { coordinates: [141.69, 42.78] } }, { properties: { name: "Runway 1", osm_key: "aeroway", osm_value: "runway", countrycode: "JP" }, geometry: { coordinates: [141.69, 42.78] } }] }
+      : [{ name: "New Chitose Airport", category: "aeroway", type: "aerodrome", lat: "42.78", lon: "141.69", display_name: "New Chitose Airport, Chitose, Hokkaido, Japan", address: { state: "Hokkaido", country: "Japan", country_code: "jp" }, importance: 0.5 }]));
+    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfSki && window.tfSkiAreas && window.tfSkiAreas.gateOf && window.tfJpAlerts && window.tfPlaceSearch && window.tfLeaflet, null, { timeout: 30_000 });
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.evaluate(() => { window.tfLeaflet.setView([42.874, 140.659], 13, { animate: false }); });
+    await page.waitForFunction(() => document.body.classList.contains("tf-in-jp"), null, { timeout: 15_000 });
+    for (const [id, at, re] of [["hw-niseko-annupuri-kita-shamen-to-goshiki-onsen-loop", [42.874, 140.659], /only through the gates/], ["hw-kiroro-1107m-992m-peaks", [43.08, 140.98], /designated backcountry gates/]]) {
+      await page.evaluate(([i, c]) => window.tfSki.show(i, c), [id, at]);
+      await page.waitForFunction(() => /\S/.test((document.getElementById("skGate") || {}).textContent || ""), null, { timeout: 10_000 }).catch(() => {});
+      const t = await page.evaluate(() => (document.getElementById("skGate") || {}).textContent || "no gate rule: " + ((document.getElementById("skDetail") || {}).textContent || "no card").slice(0, 60));
+      if (!re.test(t)) bad.push(`${id}: ${t.slice(0, 80)}`);
+      // (the sheet up to the card, as a tap on the route does)
+      await page.evaluate((i) => { window.tfSki.open(window.tfSki.routes().find((x) => x.id === i)); }, id);
+      if (!(await page.locator("#skGate").isVisible())) bad.push(`${id}: the gate rule isn't on the card`);
+      if (/niseko/.test(id)) await page.screenshot({ path: join(OUT, "ski-japan-gate.png") }).catch(() => {});
+    }
+    await page.evaluate(() => { const g = document.querySelector("#skGate button"); if (g) g.click(); });
+    await page.waitForFunction(() => /Kiroro/.test((document.querySelector("dialog.sa-dlg[open]") || {}).innerText || ""), null, { timeout: 5000 }).catch(() => bad.push("the button under the gate rule doesn't open the area's card"));
+    // The volcano's level leads the area's card, as it does on the tours there.
+    const area = await page.evaluate(async () => {
+      document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+      window.tfJpAlerts.volcano = () => "<p>Volcano level 2</p>";
+      await window.tfSkiAreas.open("jp-tokachi");
+      const d = document.querySelector("dialog.sa-dlg[open]"), t = d ? d.innerText : "";
+      if (d) d.close();
+      return t;
+    });
+    if (!/Volcano level 2/.test(area)) bad.push("the Tokachidake area card has no volcano level");
+    if (/Traverse\b/.test(area.split("\n").slice(0, 4).join(" "))) bad.push("a Japan area is called a traverse");
+    const hits = await page.evaluate(() => window.tfPlaceSearch.search("new chitose airport").then((h) => h.map((x) => [x.name, String(x.kind)]), (e) => [String(e)]));
+    if (!hits.some((h) => h[0] === "New Chitose Airport" && /Airport/.test(String(h[1])))) bad.push("New Chitose Airport isn't found: " + JSON.stringify(hits).slice(0, 120));
+    if (hits.some((h) => h[0] === "Runway 1")) bad.push("a runway shows in Search");
+    // Yesterday's Niseko report: its "this morning" isn't today's.
+    await page.evaluate(() => { window.tfLeaflet.setView([42.874, 140.659], 13, { animate: false }); });
+    const late = await page.waitForFunction(() => /This is yesterday's report\./.test(document.body.textContent), null, { timeout: 15_000 }).then(() => true, () => false);
+    if (!late) bad.push("yesterday's Niseko report doesn't say it is yesterday's");
+    // Canada's own layers are not in Japan's Layers.
+    const ca = await page.evaluate(() => ["rogersBtn", "uphillBtn", "slackBtn"].filter((i) => { const e = document.getElementById(i); return e && getComputedStyle(e).display !== "none"; }));
+    if (ca.length) bad.push("Canada-only layers in Japan: " + ca.join(", "));
+    const help = await page.evaluate(() => { document.getElementById("jpBtn").click(); const d = document.querySelector("dialog[open]"), t = d ? d.innerText : ""; if (d) d.close(); return t; });
+    if (!/data-only phone plan can't call 110/.test(help)) bad.push("Japanese help doesn't say a data-only plan can't call 110");
+    // A resort's name slid under the Japanese button (Z23, Rusutsu): moved there on purpose, on the flat map then the 3D map.
+    await page.evaluate(() => window.tfLifts.add({ lifts: [1, 2, 3].map((i) => ({ id: "t-rus-" + i, r: "jp:t-rus", n: "Lift " + i, k: "chair_lift", g: [[42.744, 140.898 + i / 1000], [42.746, 140.898 + i / 1000]] })), resorts: { "jp:t-rus": { name: "Rusutsu Resort Ski Area" } } }).then(() => 0));
+    for (const d3 of [false, true]) {
+      const is3 = await page.evaluate(() => !!document.querySelector(".is3d"));
+      if (is3 !== d3) { await page.evaluate(() => { document.querySelector("#btn3d").click(); }); await page.waitForFunction((w) => !!document.querySelector(".is3d") === w, d3, { timeout: 20_000 }); }
+      await page.evaluate((w) => { if (w) window.tf3dGl().jumpTo({ center: [140.9, 42.745], zoom: 12 }); else window.tfLeaflet.setView([42.745, 140.9], 13, { animate: false }); }, d3);
+      const chip = () => page.evaluate((w) => {
+        const b = document.getElementById("jpBtn").getBoundingClientRect(), root = w ? window.tf3dGl().getContainer() : window.tfLeaflet.getContainer();
+        const rs = [...root.querySelectorAll(".jr-pin")].filter((e) => /Rusutsu/.test(e.textContent)).map((e) => { const c = e.closest(".jr-crowd, .tf-crowd"), r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: r.width, h: r.height, off: !!c || getComputedStyle(e).visibility === "hidden" || +getComputedStyle(e).opacity === 0 }; });
+        return { b: { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, w: b.width, h: b.height }, r: rs.find((x) => x.w > 20) };
+      }, d3);
+      let c = null;
+      for (let i = 0; i < 40 && !(c = await chip()).r; i++) await wait(300);
+      if (!c.r || !c.b.w) { bad.push(`${d3 ? "3D" : "flat"} map: no Rusutsu name to move (${JSON.stringify(c)})`); continue; }
+      await page.evaluate(([w, dx, dy]) => { if (w) window.tf3dGl().panBy([dx, dy], { duration: 0 }); else window.tfLeaflet.panBy([dx, dy], { animate: false }); }, [d3, c.r.x - c.b.x, c.r.y - c.b.y]);
+      await wait(1500);
+      c = await chip();
+      if (c.r && !c.r.off && Math.abs(c.r.x - c.b.x) < (c.r.w + c.b.w) / 2 && Math.abs(c.r.y - c.b.y) < (c.r.h + c.b.h) / 2) bad.push(`${d3 ? "3D" : "flat"} map: Rusutsu's name sits under the Japanese button (${JSON.stringify(c)})`);
+    }
+  } catch (e) { bad.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await p.ctx.close(); }
+  results.push({ sport: "ski", step, ok: !bad.length, note: bad.join(" · "), shot: "ski-japan-gate.png" });
+  console.log(`${bad.length ? "✗" : "✓"} Skiing: ${step}${bad.length ? "\n    " + bad.join("\n    ") : ""}`);
+}
 // A ski day at Niseko with no signal (Japan trip rehearsal, alex 2026-12-23): no weather at all though it had been read an
 // hour before (wx-saved-test.mjs), "moiwa" listing a run 54 km away before Niseko Moiwa, JMA's failed read said once a
 // town, and Offline maps saying "only the map is saved" over Skiing's list, a name of numbers and half the real size.
@@ -10890,6 +10975,7 @@ await pinPictureCheck().catch((e) => results.push({ sport: "app", step: "iPhone 
 await emptyLinesCheck();
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinTiltCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: pins and resort names never cover each other on native 3D's tilted, turned map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+if (SPORTS.includes("ski")) await japanLookCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: gate rules lead their tours", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 if (SPORTS.includes("ski")) await japanDayCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: the last forecast shows with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await keptMtbCheck().catch((e) => results.push({ sport: "mtb", step: "MTB: a trail card's weather and loam show with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await keptMtbCheck(true).catch((e) => results.push({ sport: "mtb", step: "MTB: Environment Canada's snow stays on a trail card with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

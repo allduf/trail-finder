@@ -23,6 +23,7 @@
   // Japan's areas are listed and searched only while the map is in Japan (alex 2026-10-30: Japan things only there).
   const inJapanNow = () => { const c = map.getCenter(); return c.lat > 24 && c.lat < 46.5 && c.lng > 122 && c.lng < 146.5; };
   const KIND = { traverse: "Traverse", expedition: "Expedition" };
+  const kindOf = (a) => (a.prov === "JP" ? "" : KIND[a.kind] || "");   // (Japan's are day touring areas, not traverses)
 
   const css = document.createElement("style");
   css.textContent = `
@@ -148,13 +149,22 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
     return `<h3>Avalanche terrain ratings (ATES, official)</h3><div class="sa-ates">${rows}</div>
       <p class="sa-small">From ${src.url ? `<a href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.name)}</a>` : esc(src.name || "the park")}. Terrain ratings don't change day to day: use them together with the day's forecast.</p>`;
   }
+  // An area by a volcano with a JMA alert level leads with it, as its tours do (rule 13; second look Z8, 2027-01-01).
+  // winter.js fills data-jp-volc again when JMA answers.
+  function volcHtml(a) {
+    if (a.prov !== "JP") return "";
+    let h = "";
+    try { h = window.tfJpAlerts && window.tfJpAlerts.volcano ? window.tfJpAlerts.volcano(a.lat, a.lon) : ""; } catch { h = ""; }
+    return `<div data-jp-volc="${a.lat},${a.lon}">${h}</div>`;
+  }
   function open(a) {
     selected = a;
-    const sub = [a.region, PROV[a.prov] || a.prov, KIND[a.kind]].filter(Boolean).map(esc).join(" · ");
+    const sub = [a.region, PROV[a.prov] || a.prov, kindOf(a)].filter(Boolean).map(esc).join(" · ");
     const huts = (a.huts || []).map((h) => `<li><b>${esc(h.name)}</b>${h.by ? `, ${esc(h.by)}` : ""}${h.note ? ` (${esc(h.note)})` : ""}</li>`).join("");
     dlg.innerHTML = `<button type="button" class="sa-x" aria-label="Close">✕</button>
       <h2>${esc(a.name)}</h2>
       <p class="sa-sub">${sub}</p>
+      ${volcHtml(a)}
       <p>${esc(a.about)}</p>
       <div class="sa-acts"><button type="button" class="go" data-act="show">Show on the map</button><button type="button" data-act="list">All areas</button>${a.prov === "JP" && window.tfJapanese ? `<button type="button" data-act="jp">🗣 Japanese help</button>` : ""}</div>
       ${a.access ? `<h3>Getting there</h3><p>${esc(a.access)}</p>` : ""}
@@ -180,9 +190,9 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
     const jp = inJapanNow(), shown = areas.filter((a) => (a.prov === "JP") === jp);
     dlg.innerHTML = `<button type="button" class="sa-x" aria-label="Close">✕</button>
       <h2>${jp ? "Backcountry areas in Japan" : "Backcountry areas across Canada"}</h2>
-      <p class="sa-sub">${shown.length} touring areas, traverses and expeditions. Tap one for access, huts, rules and avalanche info.</p>
+      <p class="sa-sub">${shown.length} touring areas${jp ? "" : ", traverses and expeditions"}. Tap one for access, huts, rules and avalanche info.</p>
       <input type="search" class="sa-find" placeholder="Search an area, park, hut or region" aria-label="Search the areas" value="${esc(query)}">
-      <p class="sa-small sa-from">In each province, nearest the middle of the map first. Distances are in a straight line from there.</p>
+      <p class="sa-small sa-from">${jp ? "Nearest" : "In each province, nearest"} the middle of the map first. Distances are in a straight line from there.</p>
       <div class="sa-list"></div>`;
     dlg.querySelector(".sa-x").onclick = () => dlg.close();
     const box = dlg.querySelector(".sa-find"), list = dlg.querySelector(".sa-list");
@@ -196,7 +206,7 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
       let html = "";
       for (const p of Object.keys(PROV)) {
         const rows = areas.filter((a) => a.prov === p && hit(a)).sort((x, y) => away(x) - away(y));
-        if (rows.length) html += `<h4>${esc(PROV[p])}</h4>${rows.map((a) => `<button type="button" data-id="${esc(a.id)}">${esc(a.name)}<small>${esc(a.region)}${KIND[a.kind] ? " · " + KIND[a.kind] : ""} · ${awayTxt(a)} away</small></button>`).join("")}`;
+        if (rows.length) html += `<h4>${esc(PROV[p])}</h4>${rows.map((a) => `<button type="button" data-id="${esc(a.id)}">${esc(a.name)}<small>${esc(a.region)}${kindOf(a) ? " · " + kindOf(a) : ""} · ${awayTxt(a)} away</small></button>`).join("")}`;
       }
       list.innerHTML = html || `<p class="sa-small">No area matches.</p>`;
       list.querySelectorAll("[data-id]").forEach((b) => (b.onclick = () => open(areas.find((a) => a.id === b.dataset.id))));
@@ -227,6 +237,8 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
       .sort((x, y) => !x.name.toLowerCase().includes(q) - !y.name.toLowerCase().includes(q))
       .map((a) => ({ name: a.name, sub: ["Backcountry area", a.region, PROV[a.prov]].filter(Boolean).join(" · "), ic: "⛰", lat: a.lat, lon: a.lon, bb: null, zoom: a.kind === "expedition" ? 10 : 13, km: a.kind === "expedition" ? 40 : 5, area: a.id }));
   };
-  window.tfSkiAreas = { open: (id) => load().then(() => { const a = areas.find((x) => x.id === id); if (a) open(a); }), list: () => load().then(openList), load, match };
+  window.tfSkiAreas = { open: (id) => load().then(() => { const a = areas.find((x) => x.id === id); if (a) open(a); }), list: () => load().then(openList), load, match,
+    // The area whose resort gates a tour leaves by ("tours" in data/ski-areas.json), for the tour's card (winter.js).
+    gateOf: (id) => load().then(() => areas.find((a) => (a.tours || []).includes(id)) || null) };
   sync();
 })();

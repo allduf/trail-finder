@@ -30,6 +30,8 @@
   const css = document.createElement("style");
   css.textContent = `body.tf-in-jp #radarBtn, body.tf-in-jp #smokeBtn, body.tf-in-jp #rdBar, body.tf-in-jp #smBar { display: none !important; }
 body.tf-in-jp .sk-layer:has(input[data-k="club"]), body.tf-in-jp .sk-layer:has(input[data-k="sledzone"]) { display: none !important; }
+/* (Canada's own: Rogers Pass permits, resorts' uphill routes and gates; Japan second look Z19, 2027-01-01) */
+body.tf-in-jp #rogersBtn, body.tf-in-jp #uphillBtn, body.tf-in-jp #slackBtn { display: none !important; }
 body.tf-in-jp #sbCard { display: none !important; }   /* (the Ski sheet's list of Canadian snowmobile clubs) */
 #jrBar .cl-key i { border-color: #0002; }`;
   document.head.append(css);

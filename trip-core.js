@@ -504,11 +504,11 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   function alertIcs(t) {
     const pl = planOf(t), at = new Date(pl.help), who = pl.who || "your friend";
     // The trip's own emergency number (110 in Japan, risk.js tfSOS; guarded for an old cached risk.js).
-    const sos = window.tfSOSAt ? window.tfSOSAt(t).tel : "911";
+    const at911 = window.tfSOSAt ? window.tfSOSAt(t) : { tel: "911" }, sos = at911.tel, far = at911.jp && window.tfSOSFar ? window.tfSOSFar : "";
     return ics([`UID:tf-trip-${t.id}@trail-finder`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(at)}`, `DTEND:${stamp(new Date(at.getTime() + 30 * 60000))}`,
       `SUMMARY:${icsEsc(inLang(`Heard from ${who}? (${title(t)} trip)`))}`, ...(t.hut ? [`GEO:${t.hut.lat.toFixed(5)};${t.hut.lon.toFixed(5)}`] : []),
-      `DESCRIPTION:${icsEsc(inLang(`Not heard from ${who} yet? If they haven't told you they're back, call ${sos} and say they're overdue on ${K.w.overdue}.\n\n${K.planText(t, pl)}`))}`,
-      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(inLang(`Not heard from ${who}? Call ${sos}`))}`, "TRIGGER:PT0M", "END:VALARM"]);
+      `DESCRIPTION:${icsEsc(inLang(`Not heard from ${who} yet? If they haven't told you they're back, call ${sos} and say they're overdue on ${K.w.overdue}.${far ? `\n${far}` : ""}\n\n${K.planText(t, pl)}`))}`,
+      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(inLang(`Not heard from ${who}? ${far ? "The plan has who to call" : `Call ${sos}`}`))}`, "TRIGGER:PT0M", "END:VALARM"]);
   }
   function bookIcs(t) {
     const d = (t.book && t.book.remind) || localDate(new Date()), at = new Date(d + "T09:00"), site = K.bookSite(t);

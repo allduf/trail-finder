@@ -235,6 +235,23 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   ok(/tf-in-jp #sbCard \{ display: none/.test(R("jp-radar.js")), "Canada's snowmobile clubs are not listed in Japan");
 }
 
+// The second look before alex's trip (2027-01-01).
+{
+  const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8"), w = {};
+  // Z1: the plan left with someone in Canada said only "call 110", which works only inside Japan. Every sport's plan and the calendar alarm.
+  ok(/110 only works inside Japan\. From Canada.*1-800-387-3124 or 613-996-8885/.test(R("risk.js")), "risk.js: who to call from Canada");
+  for (const t of ["bike", "hike", "moto", "hunting", "fishing", "cabin"]) ok(/call 110 \(police[^\n]*window\.tfSOSFar/.test(R(`${t}-trip.js`)), `${t}-trip.js: the plan names the number from Canada too`);
+  ok(/\$\{far \? "The plan has who to call"/.test(R("trip-core.js")), "the calendar alarm doesn't say to call 110 from Canada");
+  // Z3: each tour named under an area's gates is one of Hokkaido Wilds', and the area has the rule its card leads with.
+  const hw = new Set(JSON.parse(R("data/ski-japan-hw/hw.json")).routes.map((r) => r.id)), SA = JSON.parse(R("data/ski-areas.json")).areas.filter((a) => a.tours);
+  ok(SA.length === 3 && SA.every((a) => a.gate && a.tours.every((x) => hw.has(x))), "gate rules: " + SA.map((a) => a.id).join(", "));
+  // Z6: Japan's bulletins (6, 7 and 8 a.m. there) are read within minutes.
+  ok(/21:08 22:08[^"]*23:05/.test(R(".github/workflows/avalanche-data.yml")), "Japan's morning bulletins are read just after they come out");
+  // Z16: one roadside station under its English and its Japanese name, 38 times in the trip's squares.
+  const src = R("scripts/build-japan.mjs"), i = src.indexOf("function campDedupe") < 0 ? src.indexOf("const campDedupe") : src.indexOf("function campDedupe");
+  ok(i > 0 && /"m\|"/.test(src.slice(i, i + 3000)), "two roadside stations side by side are one");
+}
+
 // Native 3D and search in Japan (Japan report pass 2, 2026-12-16, read in code; these lines fail if the fix is undone).
 {
   const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");

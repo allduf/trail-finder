@@ -3194,7 +3194,7 @@
    "lon": 137.8014,
    "kind": "traverse",
    "about": "Hakuba's busiest tour: from the top of Tsugaike's ropeway, skin up to the Tenguhara plateau and on to Norikura-dake (2,436 m). Big open alpine bowls back down to the resort, or long runs down the Tsugaike or Kazafuki side.",
-   "access": "Tsugaike Kogen ski resort (Otari). Gondola and ropeway to the top station, then the backcountry gate.",
+   "access": "Tsugaike Kogen ski resort (Otari). Gondola, and the ropeway when it runs (usually not in mid-winter: check with the resort), then the backcountry gate.",
    "rules": "Hakuba Valley rules: backcountry only through the official gates (ABLE Hakuba Goryu, Happo-one, Tsugaike, Hakuba Norikura, Hakuba Cortina); going out from Jigatake, Kashimayari, Sanosaka, Hakuba47 or Iwatake is not allowed. A mountain-climbing registration form is required before buying a lift ticket (at a designated ticket window or online), and so are an avalanche transceiver, probe and shovel. Some areas next to the resorts are closed by agreement with local authorities: watch for the boundary and closed area signs. Patrol does not control the terrain outside the resort boundary. A rescue by a private team is charged to the person rescued.",
    "forecast": "jan",
    "sub": "Hakuba",
@@ -3342,9 +3342,14 @@
    "lat": 42.8749,
    "lon": 140.6588,
    "kind": "traverse",
-   "about": "Niseko United's 11 backcountry gates (Annupuri, Niseko Village, Grand Hirafu, Hanazono) lead to the summit bowls of Niseko Annupuri (1,308 m) and the tree runs around it. Deep, light snow and very busy on powder days.",
+   "about": "Niseko United's backcountry gates (Annupuri, Niseko Village, Grand Hirafu, Hanazono) lead to the summit bowls of Niseko Annupuri (1,308 m) and the tree runs around it. Deep, light snow and very busy on powder days.",
    "access": "Any of the four Niseko United resorts; the summit gates are from the top lifts.",
    "rules": "Niseko Rules: into the backcountry only through the gates, and not at all when the gates are closed. Ducking boundary ropes is banned and off-limits areas are closed at all times. A helmet and an avalanche beacon are required in the backcountry (beacon, probe and shovel very highly recommended), and children of elementary school age only with an adult. Search and rescue costs at least ¥100,000; rule breakers can lose their lift pass. Niseko Avalanche Information is the area's official avalanche information.",
+   "gate": "Niseko Rules: into the backcountry only through the gates, and not at all when the gates are closed. A helmet and an avalanche beacon are required there.",
+   "tours": [
+    "hw-niseko-annupuri-kita-shamen-to-goshiki-onsen-loop",
+    "hw-niseko-haute-route"
+   ],
    "forecast": "niseko",
    "sub": "SW Hokkaido",
    "links": [
@@ -3392,6 +3397,11 @@
    "about": "Kiroro's backcountry gates lead to the peaks around the resort (the 1,107 m and 992 m peaks west of it) and to Mt Yoichi (1,488 m), the area's big tour.",
    "access": "Kiroro Resort, about 40 minutes by road from Otaru.",
    "rules": "Kiroro's rules: a climbing plan filed with the Hokkaido police (online, in English, through Compass) is required before going into the backcountry, and only the designated backcountry gates may be used. Breaking the rules can cost a lift pass. The rules can change each season: check at the resort.",
+   "gate": "Kiroro's rules: only through the designated backcountry gates, with a climbing plan filed first with the Hokkaido police (online, in English, through Compass). The rules can change each season: check at the resort.",
+   "tours": [
+    "hw-kiroro-1107m-992m-peaks",
+    "hw-hokkaido-back-country-skiing-mt-yoichi-akai-kawa-route"
+   ],
    "forecast": "jan",
    "sub": "SW Hokkaido",
    "links": [
@@ -3418,6 +3428,10 @@
    "about": "Hokkaido's highest peak (2,291 m), in Daisetsuzan National Park. The ropeway gives laps of open backcountry; strong skiers skin 2 to 3 hours from the top station toward the summit. Volcanic vents, warm creeks under the snow and cold, fast-changing weather.",
    "access": "Asahidake Ropeway from Asahidake Onsen, about 1 hour by road from Asahikawa.",
    "rules": "No ski patrol away from the ropeway area. A climbing registration (Hokkaido police) is asked for.",
+   "gate": "No ski patrol away from the ropeway area. A climbing registration (Hokkaido police) is asked for.",
+   "tours": [
+    "hw-asahidake-to-nakadake-onsen-loop-ski-tour"
+   ],
    "forecast": "jan",
    "sub": "Central Hokkaido",
    "links": [
