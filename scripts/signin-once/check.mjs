@@ -48,6 +48,7 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
     });
     const has = () => page.evaluate(() => ({ folders: /Stand-in folder/.test(localStorage.getItem("tf:folders") || ""), near: localStorage.getItem("tf:nearKm"), friendMap: !document.documentElement.classList.contains("tf-pub") }));
     const synced = () => page.waitForFunction(() => window.tfAccount && window.tfAccount.user && window.tfAccount.syncState && window.tfAccount.syncState.at && localStorage.getItem("tf-friend") === "1", null, { timeout: 45_000 });
+    let gone = null, late = false;   // the cover went with no load; and it had waited its full time for the friend check
     await step(p, "signin", c.name, async () => {
       if (c.opened) await p.ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch {} }, [TOKEN, JSON.stringify(session())]);
       await page.goto(SITE + "index.html", { waitUntil: c.opened ? "domcontentloaded" : "load", timeout: 60_000 });
@@ -56,6 +57,15 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
         await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 3000 }).catch(() => {});
         if (c.saved) await page.evaluate(() => window.tfAccount.sync());   // as the planner's Saved does, nobody signed in
         await page.evaluate(() => { window.signingIn = true; window.tfAccount.open(); });   // this page's own mark, gone once the next one is here
+        // How long "Loading your account" was up, and whether the friend check had answered when it went.
+        await page.evaluate(() => {
+          let up = 0;
+          new MutationObserver(() => {
+            const on = !!document.querySelector(".acct-cover");
+            if (on && !up) up = performance.now();
+            else if (!on && up && !window.coverGone) window.coverGone = { ms: performance.now() - up, friend: localStorage.getItem("tf-friend") === "1" };
+          }).observe(document.body, { childList: true });
+        });
         await page.waitForSelector("#acctEmail", { state: "visible", timeout: 8000 });
         await page.fill("#acctEmail", USER.email);
         // The email itself isn't sent here: the box for its code is shown as after "Email me a code".
@@ -67,14 +77,18 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
         // friend's map comes with the next opening, checked below.
         // Loading again is asked for, but on a slow computer the old page and its cover can stay a while (PR 1573, 2026-12-30).
         if (loads.length) await page.waitForFunction(() => !window.signingIn, null, { timeout: 45_000 });
-        if (!loads.length && c.fails !== "friend") throw new Error("signed in, the app never showed the account's settings");
+        // On a slow machine the answer itself can take longer than the cover waits (PR 1595, 2027-01-01): also the next opening.
+        // Only when the cover waited its full time and no answer was there: gone sooner, or with the answer in, is a fault.
+        gone = loads.length ? null : await page.evaluate(() => window.coverGone || null);
+        late = !!gone && gone.ms >= 1800 && !gone.friend;
+        if (!loads.length && !late && c.fails !== "friend") throw new Error(`signed in, the app never loaded the friend's map (${gone ? `the cover went after ${Math.round(gone.ms)} ms, the friend check ${gone.friend ? "answered" : "not answered"}` : "the cover never went or never came"})`);
       }
-      const want = c.opened ? loads.length : 1;
+      const want = c.opened ? loads.length : gone ? 0 : 1;   // the cover went with no load: none until the next opening
       await synced();
       await wait(1500);   // time for a restart that shouldn't come
-      if (loads.length > want) throw new Error(c.opened ? "the app loaded itself again while in use" : `the app loaded again ${loads.length} times after signing in (the second ${((loads[1] - loads[0]) / 1000).toFixed(1)} s after the first)`);
+      if (loads.length > want) throw new Error(c.opened || !want ? "the app loaded itself again while in use" : `the app loaded again ${loads.length} times after signing in (the second ${((loads[1] - loads[0]) / 1000).toFixed(1)} s after the first)`);
       const at = await has();
-      if (!c.opened && !c.fails && !at.friendMap) throw new Error("signed in as a friend, the app still shows the public map");
+      if (!c.opened && !c.fails && !late && !at.friendMap) throw new Error("signed in as a friend, the app still shows the public map");
       // Lists come in place at once: held back, the next trail saved here would replace the account's folders.
       if (c.fails === "settings" && !at.folders) await page.evaluate(() => window.tfAccount.sync());
       if (!(await has()).folders) throw new Error("the account's folders aren't on this device");

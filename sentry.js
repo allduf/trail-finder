@@ -88,14 +88,22 @@
 
   // A freeze: a timer due every 500 ms that fires a second or more late while the app is on screen means the page was
   // stuck that long. Works on every phone (iPhone's WebKit has no long-task timings). Costs one timer, nothing drawn.
-  let tick = performance.now();
+  // Told one tick later: a phone coming back to the app can run this timer before the page hears it is on screen again, so
+  // its sleep looked like a freeze (alex's iPhone 2026-12-31, recording a ski tour in a pocket: "Page stuck 14.1 s", 34 ms
+  // before the page heard it was back). Back on screen within that tick: it was asleep, not stuck.
+  let tick = performance.now(), held = 0;
+  const stuck = () => { const late = held; held = 0; if (late) report("freeze", `Page stuck ${(late / 1000).toFixed(1)} s`, { ms: Math.round(late) }); };
   const freeze = () => {
     const now = performance.now(), late = now - tick - 500;
     tick = now;
+    stuck();
     // Over 30 s late is the phone or computer waking up (timers wait while asleep), not a stuck page.
-    if (late >= 1000 && late < 30000 && document.visibilityState === "visible") report("freeze", `Page stuck ${(late / 1000).toFixed(1)} s`, { ms: Math.round(late) });
+    if (late >= 1000 && late < 30000 && document.visibilityState === "visible") held = late;
   };
-  document.addEventListener("visibilitychange", () => { tick = performance.now(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") held = 0; else stuck();   // put away right after a real one: still told
+    tick = performance.now();
+  });
   // A confirm, alert or prompt box holds the page's timers while it is open, for as long as the person takes to read it:
   // that wait is not a stuck page (Sentry TRAIL-FINDER-APP-A, 2026-12-19: "Page stuck 1.3 s" and "6.4 s", each right
   // after a Delete tap in Offline maps, whose confirm box asks first). The clock starts again when the box closes.

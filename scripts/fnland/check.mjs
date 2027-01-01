@@ -39,6 +39,10 @@ export async function fnLandCheck(h) {
       await page.waitForFunction((s) => document.getElementById("sport").value === s && window.tfLeaflet && window.tfFnLand && window.tfFnLand.on, sp, { timeout: 20_000 });
       await page.evaluate(([a, b]) => { window.tfLeaflet.setView([a, b], 11, { animate: false }); }, AT);
       await wait(150);
+      // The switch follows the sport a moment later: read sooner, on a slow machine, it still was the last sport's ("the
+      // switch came back on by itself", PR 1595, 2027-01-01).
+      await page.waitForFunction((s) => { const b = document.getElementById("fnLandBtn"); return b.hidden === (s === "hunt") && b.getAttribute("aria-pressed") === String(window.tfFnLand.on()); }, sp, { timeout: 10_000 })
+        .catch(() => { throw new Error(`the switch doesn't follow the sport (${sp})`); });
     };
     const btn = () => page.evaluate(() => { const b = document.getElementById("fnLandBtn"); return b ? { hidden: b.hidden, on: b.getAttribute("aria-pressed") === "true", text: b.innerText.replace(/\s+/g, " ").trim(), list: !!b.closest(".lm-overlays") } : null; });
     const drawn = (c) => page.evaluate((col) => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.color === col && l.getLatLngs) n++; }); return n; }, c || VIOLET);
