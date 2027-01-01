@@ -937,7 +937,7 @@ function normalizeForecast(p) {
     // Avalanche Canada's early season bulletin: its ratings say "earlyseason" (no danger level), as winter.js acForecast().
     early: isEarlyP(p),
     // A Special Public Avalanche Warning flagged on the bulletin (notifications type "spaw"), as winter.js acForecast().
-    spaw: (Array.isArray(p.notifications) ? p.notifications : []).some((n) => val(n && n.type).toLowerCase() === "spaw"),
+    spaw: [p, r].some((o) => Array.isArray(o.notifications) && o.notifications.some((n) => val(n && n.type).toLowerCase() === "spaw")),
   };
 }
 // The API sometimes gives an area's id as its name.

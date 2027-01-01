@@ -181,11 +181,19 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
   await scene({ name: "SPAW", now: NOW, at: S2S, file: file(old), live: flagged }, async (p) => {
     await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
     const c = await p.card(), s = await p.evaluate(spot(S2S)), link = await p.evaluate(() => !!document.querySelector('#avCard a[href="https://avalanche.ca/spaw"]'));
-    say(/Special Public Avalanche Warning in effect here/.test(c) && link && /Special Public Avalanche Warning in effect here/.test(s), "a Special Public Avalanche Warning on the bulletin shows on the card (with its page) and This spot");
+    say(/Special Public Avalanche Warning in effect here/.test(c) && link && /Special Public Avalanche Warning in effect here/.test(s) && !/\(Avalanche Canada\)/.test(c), "a Special Public Avalanche Warning on the bulletin shows on the card (with its page) and This spot");
+  });
+  // Past its valid time (Friday 23:00Z) the bulletin no longer says a warning is in effect, on This spot either.
+  await scene({ name: "SPAW expired", now: "2026-12-26T01:00:00Z", at: S2S, file: (() => { const f = file(old); f.areas[0].forecast.spaw = true; return f; })() }, async (p) => {
+    say(!/Special Public Avalanche Warning/.test((await p.card()) + (await p.evaluate(spot(S2S)))), "an expired bulletin's warning isn't shown as in effect");
+  });
+  await scene({ name: "SPAW saved copy, French", fr: true, now: NOW, at: S2S, file: (() => { const f = file(old); f.areas[0].forecast.spaw = true; return f; })() }, async (p) => {
+    const c = await p.card(), fr = await p.evaluate(() => !!document.querySelector('#avCard a[href="https://avalanche.ca/fr/spaw"]'));
+    say(/Avertissement spécial d’avalanche pour le public en vigueur ici/.test(c) && fr, "the saved copy's warning shows, in Avalanche Canada's French with its French page");
   });
   await scene({ name: "no SPAW", now: NOW, at: S2S, file: file(old), live: live(["north"]) }, async (p) => {
     await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
-    say(!/Special Public Avalanche Warning/.test(await p.card()), "no warning on a bulletin without one");
+    say(!/Special Public Avalanche Warning/.test(await p.card()) && !/Special Public Avalanche Warning/.test(await p.evaluate(spot(S2S))), "no warning on a bulletin without one (card and This spot)");
   });
 }
 await scene({ name: "French", fr: true, now: NOW, at: CHIC, file: file(old) }, async (p) => {
