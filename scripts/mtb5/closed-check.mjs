@@ -281,7 +281,7 @@ export async function pass5ClosedCheck(h) {
     if (r.near.some((x) => /Drinking water/.test(x))) bad.push("a notice about closed showers is listed with the trail closures (B2)");
     // Code review, 2026-12-18: "… is closed to sewage discharge" (Ecosystem protection) was listed as a red closure.
     if (r.near.some((x) => /sewage/.test(x)) || /sewage/.test(r.close)) bad.push("a closure that isn't about trails, roads, access or the park is listed with the trail closures (review)");
-    if (!/Temporary trail closures and repairs \(Test Lake Park\)\s*\(BC Parks, [A-Z][a-z]{2}\.? \d+\).*Trail washout near the lake/.test(r.close)) bad.push(`the area's closures line lacks the agency and date, or isn't newest first: "${r.close.slice(0, 200)}" (B2)`);
+    if (!/Temporary trail closures and repairs \(Test Lake Park\)\s*\(BC Parks, [A-Z][a-z]{2}\.? \d+(, \d{4})?\).*Trail washout near the lake/.test(r.close)) bad.push(`the area's closures line lacks the agency and date, or isn't newest first: "${r.close.slice(0, 200)}" (B2)`);
     // B8
     if (/Finding where you are/.test(r.from1) || !/middle of the map/.test(r.from1)) bad.push(`with a slow location the card starts with "${r.from1.slice(0, 60)}" (B8)`);
     if (r.ms > 2000) bad.push(`the first area took ${r.ms} ms to show (B8)`);

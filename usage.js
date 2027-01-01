@@ -188,7 +188,10 @@
   // 2026-12-21: "Slow map: 18.5 s" in MTB, with the app put away 1 s after opening and back 13 s later). The page's own
   // times (FROM_0) count from the start of loading, the others back from now.
   const FROM_0 = new Set(["page", "html", "sw", "first", "dcl", "map", "full map"]);
-  const away = document.visibilityState === "hidden" ? [[0, Infinity]] : [];   // [hidden at, back at]
+  // tfAway: the same list, kept from the page's first line (index.html). The time up to this script counts too: a phone
+  // can hold the page before any of its scripts ran (alex's iPhone 2026-12-31: "Slow page: 159.4 s").
+  const away = window.tfAway || (document.visibilityState === "hidden" ? [[0, Infinity]] : []);   // [hidden at, back at]
+  if (window.tfAwayBeat) window.tfAwayBeat();
   document.addEventListener("visibilitychange", () => {
     const now = performance.now(), last = away[away.length - 1];
     if (document.visibilityState === "hidden") { if (!last || last[1] !== Infinity) away.push([now, Infinity]); if (away.length > 20) away.splice(1, 1); }
@@ -477,6 +480,7 @@
   // How long the page took to be ready, from the start of loading.
   // Also where that time went (alex's Speed card, 2026-10-29: 4.5 s): the page itself arriving, then its scripts running.
   const timePage = () => {
+    if (window.tfAwayBeat) window.tfAwayBeat();   // asleep since, while the last scripts loaded
     add("speed", "page", Math.round(performance.now()));
     const n = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
     if (n && n.responseEnd > 0) add("speed", "html", Math.round(n.responseEnd));
