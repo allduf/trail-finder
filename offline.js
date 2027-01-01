@@ -197,6 +197,9 @@
     if (sport === "ski" && window.tfCamperOffline) parts.push(await window.tfCamperOffline(box).catch(() => ({ data: [], tiles: [] })));
     if (sport === "hunt" && window.tfHuntOffline) parts.push(window.tfHuntOffline(box, huntLayers));
     if (sport === "fish" && window.tfFishOffline) parts.push(window.tfFishOffline(box));
+    // First Nation land (index.html, fn-land.js): the outline files of the provinces the area touches, in every sport
+    // that shows the row (Hunting saves its own outlines). None outside Canada.
+    if (sport !== "hunt" && window.tfFnOffline) parts.push(window.tfFnOffline(box));
     // A ride's parks, reserves and closures (its Riding access card, so a closed place still leads with it): Hunting's outlines.
     if (sport === "moto" && !list && window.tfLoadSport) {
       await window.tfLoadSport("hunt").catch(() => {});

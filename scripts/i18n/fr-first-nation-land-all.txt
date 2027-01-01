@@ -1,0 +1,7 @@
+Show First Nation reserves and Metis settlements ||| Afficher les réserves des Premières Nations et les établissements métis
+Hide First Nation reserves and Metis settlements ||| Masquer les réserves des Premières Nations et les établissements métis
+Reserve or Metis settlement: ask before you go in (outlines: Canada Lands Survey, Alberta's open data) ||| Réserve ou établissement métis : demandez avant d'y entrer (contours : Arpentage des terres du Canada, données ouvertes de l'Alberta)
+Zoom in to see it ||| Zoomez pour l'afficher
+Needs a connection the first time ||| Une connexion est nécessaire la première fois
+First Nation land now shows in every sport, with one switch in Layers: on from the start in Fishing and Adventure moto, off until you turn it on in Skiing, Mountain biking and Hiking. ||| Les terres des Premières Nations s'affichent maintenant dans tous les sports, avec un seul interrupteur dans Couches : activé dès le départ en Pêche et en Moto aventure, désactivé tant que vous ne l'activez pas en Ski, en Vélo de montagne et en Randonnée.
+Data Saver is on: tap to show it ||| L'économiseur de données est activé : touchez pour l'afficher

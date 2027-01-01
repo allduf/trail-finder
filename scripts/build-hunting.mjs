@@ -464,3 +464,6 @@ try {
 if (bcH || abH) writeFileSync(new URL("harvest.json", OUT), JSON.stringify({ updated: now,
   bc: bcH || oldHarvest.bc || null, bcSrc: "BC Big Game Harvest Statistics (resident + non-resident)",
   ab: abH || oldHarvest.ab || null, abSrc: "Alberta Hunter harvest reports (estimated resident harvest)" }));
+
+// ---------- First Nation land for every sport's map (scripts/fn-land.mjs), from the area files just written ----------
+try { const { fnLand } = await import("./fn-land.mjs"); fnLand(OUT, now, log); } catch (e) { log(`  First Nation land files failed: ${e.message}`); }
