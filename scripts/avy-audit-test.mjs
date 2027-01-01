@@ -13,6 +13,8 @@
 // 10. a bulletin flagged with a Special Public Avalanche Warning (its notifications, type "spaw") doesn't say so on the
 //     card and This spot, or one without it does (monthly avalanche check 2027-01-01: 14 bulletins flagged one, the app
 //     showed nothing).
+// 11. Niseko's own report (scripts/niseko-avalanche.mjs) says its title twice: our heading, then its first line (phone
+//     test 7, 2027-01-01).
 // Run: node scripts/avy-audit-test.mjs (ROOT=<folder> for another copy); needs playwright and i18n-fr.js
 // (node scripts/i18n/build.mjs). BROWSER=webkit uses Safari's engine, as the checks do. The "computer (website)" check runs it.
 import { createServer } from "node:http";
@@ -138,6 +140,15 @@ await scene({ name: "Chic-Chocs", now: NOW, at: CHIC, file: file(old) }, async (
     await p.move(HAK);
     const c = await p.card();
     say(!/No danger rating/.test(c) && /Moderate/.test(c), `left open, the morning's bulletin shows by itself (${c.slice(0, 90)})`);
+  });
+}
+{
+  const f = file(old), at = [42.86, 140.7], local = (text) => ({ owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no: "21", issued: "2026-12-24T22:18:00Z", url: "https://niseko.nadare.info/", ring: box(42.78, 140.52, 42.94, 140.8), text });
+  const area = { id: "jan-9", name: "SW Hokkaido (Japan)", rings: [box(42.5, 140.3, 43.2, 141.2)], forecast: janDay("2026-12-25", 9, 2), local: local("Niseko Avalanche Information No.21\n\nMoiwa base 6am: 20cm snowfall.\n\nGates 6 and 7 may open.") };
+  f.areas.push(area);
+  await scene({ name: "Niseko's own report", tz: "Asia/Tokyo", now: "2026-12-25T02:00:00Z", at, file: f }, async (p) => {
+    const c = await p.card(), s = await p.evaluate(`(() => { const d = document.createElement("div"); d.innerHTML = ${spot(at)}; return d.textContent.replace(/\\s+/g, " "); })()`);
+    for (const [n, t] of [["the card", c], ["This spot", s]]) { const k = (t.match(/Niseko Avalanche Info(rmation)?\s*No/g) || []).length; if (n === "the card" || k) say(k === 1 && /Moiwa base 6am: 20cm snowfall\./.test(t) && /Gates 6 and 7 may open\./.test(t), `Niseko's own report on ${n}: its title once, its words as written (${k})`); }
   });
 }
 // Left open past 10 p.m. in Japan: the rating goes by itself, with no signal too. And only the ratings show (alex 2026-12-31).

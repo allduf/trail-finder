@@ -167,6 +167,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane details.fs-sec > summary::after { content: "›"; color: var(--muted); font-size: 1.1rem; line-height: 1; transition: transform .15s; justify-self: end; }
 #fishPane details.fs-sec[open] > summary::after { transform: rotate(90deg); }
 #fishPane details.fs-sec[open] > summary { margin: 0; }
+#fishPane details.fs-sec[open] > summary .fs-same { visibility: hidden; }
 #fishPane .fs-secb { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; }
 #fishPane i.fs-light { margin: 0; }
 #fishPane #fsSpot { gap: 0; }
@@ -900,8 +901,18 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     lease: "Leased Crown land: keep clear of camps and ask the leaseholder before you cross it.",
     fn: "First Nation land: ask the First Nation before you fish here or cross it.",
   };
+  // The land map's own line for land it can't name an owner for asks "before you hunt, camp or ride off the road"
+  // (crownland.js, shared with Hunting and Adventure moto): Fishing asks in its own words (phone test, 2027-01-01).
+  // The map's own fact stays (which map, what it lists); only the ask is Fishing's.
+  const LAND_ASK = [[/\s*Ask the owner before you hunt, camp or ride off the road here\.$/, "Ask the owner before you cross it to the water, or use a public access or a boat."],
+    [/\s*Ask who holds the land before you hunt, camp or ride off the road here\.$/, "Ask who holds the land before you cross it to the water, or use a public access or a boat."]];
+  const landSay = (x) => {
+    if (CROWN_SAY[x.k]) return esc(CROWN_SAY[x.k]);
+    const d = String(x.d || ""), a = LAND_ASK.find(([re]) => re.test(d));
+    return a ? `<span>${esc(d.replace(a[0], ""))}</span> <span>${a[1]}</span>` : esc(d);
+  };
   const landAt = (lat, lon, prov) => (window.tfCrown && window.tfCrown.has(prov) ? window.tfCrown.at(lat, lon, prov).catch(() => null) : Promise.resolve(null));
-  const landHtml = (x) => (x ? `<p class="fs-note fs-land" style="border-left:4px solid ${x.c};padding-left:8px"><b>Land: ${esc(x.t)}</b><br>${esc(CROWN_SAY[x.k] || x.d)}</p>` : "");
+  const landHtml = (x) => (x ? `<p class="fs-note fs-land" style="border-left:4px solid ${x.c};padding-left:8px"><b>Land: ${esc(x.t)}</b><br>${landSay(x)}</p>` : "");
   // The top of a spot card in a place with no fishing: what it is, the rule and where it comes from. Names sit in their
   // own line so the fixed words around them can be translated.
   function stopHtml(here) {
@@ -1268,7 +1279,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!body) return "";
     return `<details class="fs-sec" data-sec="${key}"${open ? " open" : ""}><summary>${svg(icon, 16)}<b>${esc(title)}</b><span>${sum || ""}</span></summary><div class="fs-secb">${body}</div></details>`;
   }
-  const secRules = (h) => { const b = (String(h).match(/<b>([\s\S]*?)<\/b>/) || [])[1]; return fold("rules", IC.rules, "Rules", esc(textOf(b)).replace(/^(Quebec fishing |Ontario Fisheries Management |Alberta Fish Management )/, "").replace(/^No fishing: .*/, "No fishing"), unhead(h)); };
+  const secRules = (h) => { const b = (String(h).match(/<b>([\s\S]*?)<\/b>/) || [])[1]; return fold("rules", IC.rules, "Rules", esc(textOf(b)).replace(/^(Quebec fishing |Ontario Fisheries Management |Alberta Fish Management )/, "").replace(/^No fishing: .*/, "No fishing"), unhead(h)).replace("</b><span>", '</b><span class="fs-same">'); };   // fs-same: the first rule's own title, not said again over it once the fold is open
   // Game fish lead the one-line summary, so a lake reads "Walleye, Yellow Perch +60" not "American Eel…".
   const GAME = ["walleye", "brook trout", "rainbow trout", "lake trout", "brown trout", "smallmouth bass", "largemouth bass", "northern pike", "muskellunge", "yellow perch", "atlantic salmon", "chinook salmon", "coho salmon", "steelhead", "bull trout", "cutthroat trout", "lake whitefish", "black crappie"];
   const gameRank = (n) => { const i = GAME.findIndex((g) => n.toLowerCase().includes(g)); return i < 0 ? 99 : i; };
@@ -2389,7 +2400,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         <p class="fs-note">${esc(tip + clearing)}</p>${sparkline(pts, g)}
         <p class="fs-note">${esc(old ? "Last reading" : ratioText(g, r))}${r0 && r0.t ? ` · ${esc(old ? new Date(r0.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : new Date(r0.t).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" }))}` : ""} · gauge ${esc(g[0])}</p>`;
     }));
-    return parts.join("");
+    // Two rivers on one card: a note both would print (how to read the line, "Close to the usual flow...") shows once,
+    // under the first (phone test on the live site, 2027-01-01: the same two notes stood twice on one screen).
+    const said = new Set();
+    return parts.join("").replace(/<p class="fs-note">([^<]*)<\/p>/g, (m, t) => (!t || said.has(t) ? "" : (said.add(t), m)));
   }
   async function tideHtml(lat, lon, only) {
     const n = only ? { t: only, d: 0 } : nearestTide(lat, lon, 30);
