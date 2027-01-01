@@ -8099,12 +8099,11 @@ out body;`;
     sortWait.shift().r();
   }
   function sortDone() { sortBusy = false; nextSort(); }
-  // A zone's trails, sorted and drawn (null: the zone's file couldn't be loaded).
-  async function sortZone(z, f) {
+  // A zone's trails, sorted: not kept or drawn.
+  async function sortList(f) {
     const inRoute = new Map();
     Object.values((f && f.routes) || {}).forEach((r) => r.ways.forEach((w) => { if (!inRoute.has(w)) inRoute.set(w, []); inRoute.get(w).push(r.name); }));
     const list = [];
-    if (!f || f.v !== 1) { allData.set(z.id, list); queueAllDraw(); return null; }
     await breather();
     let t0 = performance.now();
     for (const [id, w] of Object.entries(f.ways)) {
@@ -8116,6 +8115,17 @@ out body;`;
       const r = inRoute.get(+id) || [], c = classify(withOfficial(rateTags(tags, geom, +id), geom), r);
       if (c && !c.use && geom.length > 1) list.push({ id: +id, tags, geom, r, c });
     }
+    return list;
+  }
+  // Lists sorted ahead while the Sport menu is open in another sport (warmNow below): zone id -> promise of its list. MTB
+  // takes them from here once picked; until then nothing else sees them. New official lines or ratings: sorted again.
+  const readyLists = new Map();
+  // A zone's trails, sorted and drawn (null: the zone's file couldn't be loaded).
+  async function sortZone(z, f) {
+    if (!f || f.v !== 1) { allData.set(z.id, []); queueAllDraw(); return null; }
+    const ready = readyLists.get(z.id);
+    readyLists.delete(z.id);
+    const list = (ready && await ready) || await sortList(f);
     allData.set(z.id, list);
     // On screen: drawn now. A timer would wait for the other zones' sorting, which goes first (scheduler.yield).
     if (nearView(list)) drawAllNow(); else queueAllDraw();
@@ -8332,6 +8342,7 @@ out body;`;
     // Only trails the new squares reach are checked again: checking every loaded trail froze the map for a moment on each pan.
     // A few hundred at a time (inSlices): zooming out the first time froze the map for seconds on a phone.
     window.tfOfficial.onChange(async (touches = () => true) => {
+      readyLists.clear();
       let all = 0, found = 0;
       for (const list of [...allData.values()]) {
         let n = 0;
@@ -8355,6 +8366,7 @@ out body;`;
     map.on("moveend", rateLoad); viewSquares = Promise.all([viewSquares, rateLoad(), window.tfRatings.ready]).catch(() => {});
     let rateTimer = 0, rateWho = [];   // what may change: touches(geom, id) from ratings.js, null for every trail
     window.tfRatings.onChange((touches) => {
+      readyLists.clear();
       if (rateWho) rateWho.push(touches || null);
       if (!touches) rateWho = null;
       clearTimeout(rateTimer);
@@ -8396,7 +8408,11 @@ out body;`;
     if (allLoads.size || (state.trails && state.trails.length)) return;
     const squares = Promise.all([window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b)]).catch(() => {});
     // Sorted too (a few hundred at a time), or a phone still sorts for half a second after the tap.
-    if (sort) squares.then(() => { if (!noWarm()) ZONES.filter((z) => z.bounds.contains(c)).forEach(loadZoneTrails); });
+    if (sort) squares.then(() => ZONES.filter((z) => z.bounds.contains(c)).forEach((z) => nightly(`mtb-${z.id}.json`).then((f) => {
+      if (!f || f.v !== 1 || noWarm() || allLoads.has(z.id) || readyLists.has(z.id)) return;
+      readyLists.forEach((_, id) => { if (!ZONES.find((q) => q.id === id).bounds.contains(c)) readyLists.delete(id); });   // only where the map is now
+      readyLists.set(z.id, sortList(f).catch(() => null));
+    })));
   };
   const noWarm = () => welcomeWait() || mtbSport() || !navigator.onLine || (navigator.connection && navigator.connection.saveData);
   const warmMtb = () => {

@@ -1243,10 +1243,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   function preHome(h, warm) {
     if (!h || (sport !== "ski" && !warm)) return;
     const b = map.getBounds().pad(0.25);
-    const near = Object.entries(h.tiles).filter(([, t]) => b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]])));
-    if (!warm) try { localStorage.setItem("tf:skiLast", JSON.stringify(near.slice(0, 6).map(([k]) => HOME_DIR + k))); } catch {}   // for the next opening (index.html)
-    for (const [k] of near) {
-      if (homePre.has(HOME_DIR + k)) continue;
+    for (const [k, t] of Object.entries(h.tiles)) {
+      if (homePre.has(HOME_DIR + k) || !b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]]))) continue;
       const key = HOME_DIR + k;
       // (one fetched ahead that failed isn't kept: Skiing asks again)
       homePre.set(key, askFile(`${key}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
@@ -1503,8 +1501,16 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // The home regions' squares at any zoom (the one file they came in showed them all); the rest only from CAN_MIN_Z.
   function loadCanadaView() {
     if (sport !== "ski" || !ski) return;
+    const b = map.getBounds().pad(0.25);
     loadCanIdx().then(() => loadCanada(map.getBounds().pad(0.25), map.getZoom() < CAN_MIN_Z ? HOME_DIR : ""));
+    // The squares around the map now: the next opening asks for them first (index.html tfSkiEarly).
+    homeIdx().then((h) => {
+      if (!h) return;
+      const keys = JSON.stringify(Object.entries(h.tiles).filter(([, t]) => b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]]))).slice(0, 6).map(([k]) => HOME_DIR + k));
+      if (keys !== lastKeys) try { localStorage.setItem("tf:skiLast", (lastKeys = keys)); } catch {}
+    });
   }
+  let lastKeys = "";
   map.on("moveend", loadCanadaView);
   // "Ski access" was every OpenStreetMap way tagged ski=yes with no piste type: some are trails to the skiing, but the
   // closed rings with no path tag are parking lots (Whistler Village's Lots 1 to 3, Diamond Head's lot). The nightly
