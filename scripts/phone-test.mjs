@@ -13219,6 +13219,9 @@ for (const dev of DEVICES) {
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 6", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Deep phone test, round 7 (2027-01-01): its steps live in scripts/phone7/check.mjs.
+    await import("./phone7/check.mjs").then((m) => m.phone7Check({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 7", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // A new person's first look (alex 2026-12-28): scripts/first-look/check.mjs.
     await import("./first-look/check.mjs").then((m) => m.firstLookCheck({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "First look", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));

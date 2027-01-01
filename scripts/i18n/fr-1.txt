@@ -30,7 +30,7 @@ Skills or jump park (zoom in) ||| Parc d'habiletés ou de sauts (zoomez)
 Pump track or BMX track (zoom in) ||| Pumptrack ou piste de BMX (zoomez)
 All trails: bold = official, thin = not known, dotted = unofficial. White edge: trails in the list. ||| Tous les sentiers : gras = officiel, mince = inconnu, pointillé = non officiel. Bord blanc : sentiers de la liste.
 contributors ||| contributeurs
-Search this area ||| Chercher dans cette zone
+Search this area ||| Chercher ici
 Back to search ||| Retour à la recherche
 MTB ||| Vélo
 Sport ||| Sport

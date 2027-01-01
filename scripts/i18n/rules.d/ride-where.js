@@ -1,5 +1,5 @@
   // Where to ride today (status.js, 2026-12-30): the place picked, and the snow lines said once.
-  function quiRW(n) { return n === "All trails" ? "Tous les sentiers" : n.replace(/^(\d+) of (\d+) trails$/, "$1 sentiers sur $2"); }
+  function quiRW(n) { return nSur(n); }
   var NEIGE_RW = { "Environment Canada snow analysis": "analyse de neige d'Environnement Canada", "Open-Meteo snow depth": "épaisseur de neige Open-Meteo", "Open-Meteo snow depth where noted": "épaisseur de neige Open-Meteo où c'est indiqué" };
   R.push([/^From (?!where you are|the middle of the map)(.+), within (\d+) km\. Loam is an estimate from Open-Meteo soil moisture, not a trail report\.$/,
     "À partir de $1, dans un rayon de $2 km. Le loam est une estimation tirée de l'humidité du sol d'Open-Meteo, pas un rapport de sentier."]);
