@@ -845,7 +845,7 @@ out center tags qt;`;
       clubHuts = list.filter((e) => e.lat != null && !(window.tfHiddenPlace && window.tfHiddenPlace(e))).map((e) => ({ id: "j" + hutKey(e.name), k: "hut", ll: [e.lat, e.lon], n: e.name, x: { ...(e.tags || {}) }, club: e }));
       drawPlaces();
       return list;
-    }).catch(() => []);
+    }).catch(() => (hutList = hutList || []));
     return hutsP;
   }
   function hutFor(p, list) {
@@ -866,8 +866,11 @@ out center tags qt;`;
     if (p.k !== "hut" || !hutList) return null;
     const x = p.x || {}, e = p.club || hutFor(p, hutList), by = (e && e.tags && e.tags.operator) || x.operator || "", o = hutOps.find((r) => r.re.test(by));
     if (!e && !o) return null;
-    const rule = o ? Object.entries(o.tags || {}).filter(([k, v]) => x[k] == null || x[k] === v) : [];
-    return { src: (e && e.src) || (o && o.src), tags: { ...Object.fromEntries(rule), ...(e && e.tags) } };
+    const ot = (o && o.tags) || {}, rule = Object.entries(ot).filter(([k, v]) => x[k] == null || x[k] === v || ot["hut:overnight"] === "no");
+    const tags = { ...Object.fromEntries(rule), ...(e && e.tags) };
+    // First come, first served: the club's booking page is then only its page about the huts, never a Book link.
+    if (tags.reservation === "no" && tags["reservation:website"]) { tags.website = tags.website || tags["reservation:website"]; delete tags["reservation:website"]; }
+    return { src: (e && e.src) || (o && o.src), tags };
   }
   // A hut listed as closed, or a day lodge or warm-up cabin with no overnight stays: never offered for a night.
   const noNight = (p) => { const c = clubOf(p), t = (c && c.tags) || {}; return t["hut:closed"] === "yes" || t["hut:overnight"] === "no"; };
@@ -964,7 +967,7 @@ out center tags qt;`;
       const near = hikesNear(p.ll, p.k === "park" || p.k === "th" ? 600 : p.k === "climb" ? 500 : 300).slice(0, 6);
       // Book (the hut club's or the mapped booking page), else the place's website: its own as mapped, or for a place
       // with a fee, a hand-checked official site or its operator's (place-site.js; alex 2026-12-07).
-      const PS = window.tfPlaceSite, bookOwn = closed || t.reservation === "no" ? "" : siteUrl(t["reservation:website"]) || siteUrl(p.x["reservation:website"]), book = closed ? "" : bookOwn || (club && siteUrl(t.website)) || "";
+      const PS = window.tfPlaceSite, bookOwn = closed || t.reservation === "no" ? "" : siteUrl(t["reservation:website"]) || (t["hut:overnight"] === "no" ? "" : siteUrl(p.x["reservation:website"])), book = closed ? "" : bookOwn || (club && siteUrl(t.website)) || "";
       const site = book || closed ? null : PS && PS.find ? PS.find(p.id, p.x, p.k) : (siteUrl(p.x.website) ? { u: siteUrl(p.x.website) } : null);
       const siteBtn = (f) => `<a class="hk-pill" data-site href="${esc(f.u)}" target="_blank" rel="noopener">${svg(IC.link, 16)}${PS && PS.label ? PS.label(f) : "Website"}</a>`;
       // The kind under a name ("Hut or shelter" under "Kees and Claire Hut"); a place with no name has the kind as its title,
@@ -1018,7 +1021,7 @@ out center tags qt;`;
         if (slot && l.length) { slot.innerHTML = hikePhHtml(l, k.label); bindHikePh(el, l); }
       });
     }
-    if (p.k === "hut" && !hutList) { await loadHuts(); const c = clubOf(p); if (c && curPlace === p) render(c); }
+    if (p.k === "hut" && !hutList) { await loadHuts(); if (curPlace === p) render(clubOf(p)); }   // (the trip button waits for it too)
   }
   $("hkPlace").addEventListener("click", (e) => {
     const b = e.target.closest("[data-hike]"); if (b) openHike(b.dataset.hike, true);
@@ -2796,7 +2799,7 @@ out center tags qt;`;
     placesNear: (ll, km, kinds) => [...places.values()].filter((p) => kinds.includes(p.k) && p.n).map((p) => ({ p, d: kmTo(ll, p.ll) })).filter((x) => x.d <= km).sort((a, b) => a.d - b.d),
     allPlaces: () => [...places.values()],
     openPlace: (id) => { toPanel(); openPlace(id); },
-    noNight, clubOf,
+    noNight, clubOf, huts: loadHuts, hutsIn: () => !!hutList,
     club: (p) => loadHuts().then(() => clubOf(p)),
     hike: (id) => hikes.get(id) || null,
     openHike: (id) => { if (!hikes.has(id)) return false; toPanel(); openHike(id, true); return true; },

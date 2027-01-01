@@ -1334,7 +1334,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // The map's own beds and booking are not for a day lodge, and a closed hut keeps nothing to book, pay or visit.
     if (noNight(h)) {
       const own = { ...(o && o.tags), ...(h.facts && h.facts.tags) }, shut = h.tags["hut:closed"];
-      for (const k of shut ? [...BEDS, "fee", "charge", "website", "url", "contact:website"] : BEDS) if (shut || own[k] == null) delete h.tags[k];
+      for (const k of shut ? [...BEDS, "fee", "charge", "website", "url", "contact:website"] : BEDS) if (shut || own[k] == null) delete h.tags[k]; else h.tags[k] = own[k];
     }
     // The ACC's old hut pages (alpineclubofcanada.ca/web/ACCMember/...), still on many map huts, are gone.
     if (/alpineclubofcanada\.ca\/web\//i.test((h.tags && h.tags.website) || "")) h.tags = { ...h.tags, website: "https://alpineclubofcanada.ca/huts/" };

@@ -13,7 +13,7 @@ const HUTS = { checked: "2027-01-01",
   ] };
 const MAP_TAGS = { fee: "yes", capacity: "16", reservation: "required", website: "https://example.org/stay", "reservation:website": "https://example.org/book" };
 const ON_MAP = [...HUTS.huts, { name: "Test Warm-up Cabin", lat: 50.1111, lon: -123.0123 }]   // the last one is known only by its club's rule
-  .map((h, i) => ({ id: "n910010" + i, name: h.name, lat: h.lat, lon: h.lon, tags: [MAP_TAGS, MAP_TAGS, { operator: "Test Hut Club" }, { operator: "Test Day Club", capacity: "16" }][i] }));
+  .map((h, i) => ({ id: "n910010" + i, name: h.name, lat: h.lat, lon: h.lon, tags: [MAP_TAGS, MAP_TAGS, { operator: "Test Hut Club" }, { operator: "Test Day Club", ...MAP_TAGS }][i] }));
 const NIGHT = /Must be booked|Sleeps 16|16 beds|for staying overnight|spend the night|Plan a (cabin|hike) trip here|Sleep here/i;
 const INVITE = /Must be booked|Book before you go|Booking needed|Sleeps 16|16 beds|Fee charged|a fee to use it|for staying overnight|Plan a (cabin|hike) trip here|Sleep here|example\.org\/stay/i;
 
@@ -62,8 +62,8 @@ export async function closedHutCheck({ phone, step, SITE, wait, SPORTS }) {
       }, 300);
       await step(p, sport, `${name}: a day lodge offers no night, and a club's rules show on its hut`, async () => {
         for (const i of [1, 3]) {
-          const d = (await card(i, "no overnight stays")).t.match(NIGHT);
-          if (d) throw new Error(`${ON_MAP[i].name}'s card still says "${d[0]}"`);
+          const r = await card(i, "no overnight stays"), d = r.t.match(NIGHT);
+          if (d || /\/book/.test(r.book)) throw new Error(`${ON_MAP[i].name}'s card still says "${d ? d[0] : r.book}"`);
         }
         await card(2, "\\$25 a person a night");
         // The trips list's places near the map: the club's hut, and none of the three with no night.
