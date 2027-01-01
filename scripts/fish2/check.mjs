@@ -337,7 +337,12 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       await page.waitForFunction(() => !!document.querySelector("#fsSpot .fs-land"), null, { timeout: 15_000 }).catch(() => { throw new Error("the card has no Land line on a titled parcel"); });
       const say = await page.evaluate(() => document.querySelector("#fsSpot .fs-land").textContent.replace(/\s+/g, " "));
       if (/\b(hunt|camp|ride)\b/i.test(say)) throw new Error(`Fishing's Land line speaks of hunting or riding: "${say.slice(0, 140)}"`);
-      if (!/Titled land/.test(say) || !/water/.test(say)) throw new Error(`Fishing's Land line on a titled parcel reads "${say.slice(0, 140)}"; wanted the land's kind and Fishing's own ask`);
+      // code review 2027-01-01: the map's own fact (ParcelMap BC, the owner type it lists) stays beside Fishing's ask
+      if (!/Titled land/.test(say) || !/ParcelMap BC lists this titled parcel's owner as unclassified\./.test(say) || !/Ask the owner before you cross it to the water/.test(say)) throw new Error(`Fishing's Land line on a titled parcel reads "${say.slice(0, 160)}"; wanted the land's kind, what ParcelMap BC lists and Fishing's own ask`);
+      // and the open Rules fold keeps its arrow in line with the other folds'
+      const arrow = await page.evaluate(() => ["rules", "flow"].map((k) => { const s = document.querySelector(`#fsSpot [data-sec="${k}"] > summary`);
+        return getComputedStyle(s).gridTemplateColumns.split(" ").length + ":" + [...s.children].filter((e) => getComputedStyle(e).display !== "none").length; }));
+      if (arrow[0] !== arrow[1]) throw new Error(`the open Rules fold lays its line out as ${arrow[0]} (columns:items), the other folds as ${arrow[1]}: its arrow is out of line`);
     } finally { await page.unroute(HY, flow); await page.unroute(BC, land); }
   }, 300);
   await step(p, "fish", "Bug hunt 2: the Key's long rows wrap beside their swatch; areas are squares", async () => {

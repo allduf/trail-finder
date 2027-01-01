@@ -167,7 +167,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane details.fs-sec > summary::after { content: "›"; color: var(--muted); font-size: 1.1rem; line-height: 1; transition: transform .15s; justify-self: end; }
 #fishPane details.fs-sec[open] > summary::after { transform: rotate(90deg); }
 #fishPane details.fs-sec[open] > summary { margin: 0; }
-#fishPane details.fs-sec[open] > summary .fs-same { display: none; }
+#fishPane details.fs-sec[open] > summary .fs-same { visibility: hidden; }
 #fishPane .fs-secb { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; }
 #fishPane i.fs-light { margin: 0; }
 #fishPane #fsSpot { gap: 0; }
@@ -903,9 +903,16 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   };
   // The land map's own line for land it can't name an owner for asks "before you hunt, camp or ride off the road"
   // (crownland.js, shared with Hunting and Adventure moto): Fishing asks in its own words (phone test, 2027-01-01).
-  const LAND_ASK = "The land map doesn't say who holds this land: ask before you cross it to the water, or use a public access or a boat.";
+  // The map's own fact stays (which map, what it lists); only the ask is Fishing's.
+  const LAND_ASK = [[/\s*Ask the owner before you hunt, camp or ride off the road here\.$/, "Ask the owner before you cross it to the water, or use a public access or a boat."],
+    [/\s*Ask who holds the land before you hunt, camp or ride off the road here\.$/, "Ask who holds the land before you cross it to the water, or use a public access or a boat."]];
+  const landSay = (x) => {
+    if (CROWN_SAY[x.k]) return esc(CROWN_SAY[x.k]);
+    const d = String(x.d || ""), a = LAND_ASK.find(([re]) => re.test(d));
+    return a ? `<span>${esc(d.replace(a[0], ""))}</span> <span>${a[1]}</span>` : esc(d);
+  };
   const landAt = (lat, lon, prov) => (window.tfCrown && window.tfCrown.has(prov) ? window.tfCrown.at(lat, lon, prov).catch(() => null) : Promise.resolve(null));
-  const landHtml = (x) => (x ? `<p class="fs-note fs-land" style="border-left:4px solid ${x.c};padding-left:8px"><b>Land: ${esc(x.t)}</b><br>${esc(CROWN_SAY[x.k] || (/\b(hunt|ride)\b/i.test(x.d || "") ? LAND_ASK : x.d))}</p>` : "");
+  const landHtml = (x) => (x ? `<p class="fs-note fs-land" style="border-left:4px solid ${x.c};padding-left:8px"><b>Land: ${esc(x.t)}</b><br>${landSay(x)}</p>` : "");
   // The top of a spot card in a place with no fishing: what it is, the rule and where it comes from. Names sit in their
   // own line so the fixed words around them can be translated.
   function stopHtml(here) {
