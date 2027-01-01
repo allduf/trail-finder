@@ -212,7 +212,7 @@ async function flat() {
 }
 const BLANK = 0.6;
 const sportTo = (s) => ev((s) => { const sel = document.getElementById("sport"); if (sel.value !== s) { sel.value = s; sel.dispatchEvent(new Event("change", { bubbles: true })); } }, s);
-const mapNote = () => ev(() => { const el = document.getElementById("mapNote"); return el && !el.hidden ? el.textContent : ""; });
+const mapNote = noteText;
 const rawText = () => ev(() => (document.body.innerText.match(/.{0,30}\b(undefined|NaN|null)\b.{0,20}/g) || []).join(" | "));
 async function drawn(what) {
   const f = await flat();
@@ -314,7 +314,8 @@ await check("No signal: a style picked after one that can't show stays with the 
 offline = false;
 await ctx.setOffline(false); await wait(2000);
 
-// The square to save, zoomed out: the recommended size (300 MB, alex 2026-11-21) at full detail.
+// The square to save, zoomed out: the recommended size (300 MB of map, heights and photos, alex 2026-11-21) at full
+// detail. Its number also counts the trail files and the map style (up to about 40 MB).
 await check("Offline maps: about 300 MB recommended, full detail", async () => {
   await sportTo("mtb"); await wait(3000); await in3d(false);
   await ev(() => { localStorage.setItem("tf-offline-3d", "1"); window.tfLeaflet.setView([50.1163, -122.9574], 9, { animate: false }); }); await wait(1500);
@@ -322,7 +323,7 @@ await check("Offline maps: about 300 MB recommended, full detail", async () => {
   await ev(() => document.querySelector(".offline-card [data-draw]").click()); await wait(2500);
   const tip = await ev(() => document.querySelector("[data-sq-tip]").textContent);
   const m = tip.match(/Recommended size, full detail \(about (\d+) MB\)/);
-  if (!m || +m[1] < 250 || +m[1] > 300) throw new Error(`the square says "${tip}"`);
+  if (!m || +m[1] < 250 || +m[1] > 345) throw new Error(`the square says "${tip}"`);
   await ev(() => document.querySelector("[data-sq-x]").click());
   return tip;
 });

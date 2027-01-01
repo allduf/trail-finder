@@ -59,12 +59,15 @@ async function check(name, fn) {
   catch (e) { bad++; console.log(`✗ ${name}\n    ${String(e.message || e).split("\n")[0].slice(0, 400)}`); }
 }
 let slow = 0;   // ms each outside file takes
-async function open(sport, sw) {
+async function open(sport, sw, wifi) {
   const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, hasTouch: true, isMobile: true, locale: "en-CA", serviceWorkers: sw ? "allow" : "block" });
   await ctx.addInitScript((sport) => { try { for (const [k, v] of [["tf:todayAuto", "false"], ["trailfinder-signed-in", "1"], ["tf-home-off", "1"]]) localStorage.setItem(k, v); if (!localStorage.getItem("tf:sport")) localStorage.setItem("tf:sport", JSON.stringify(sport)); } catch {} }, sport);
+  // On Wi-Fi (the app asks once, 3 s after it opens), with room on the phone: the home area saves by itself only with 1 GB
+  // free, and the test browser on GitHub gives a private window less than that.
+  if (wifi) await ctx.addInitScript(() => { Object.defineProperty(navigator, "connection", { configurable: true, value: { type: "wifi" } }); StorageManager.prototype.estimate = async () => ({ quota: 64e9, usage: 0 }); });
   const outside = async (route) => {
     const u = route.request().url(), h = { "access-control-allow-origin": "*" };
-    if (slow) await wait(slow);
+    if (slow || ctx.slow) await wait(slow || ctx.slow);
     const js = (o) => route.fulfill({ status: 200, headers: h, contentType: "application/json", body: JSON.stringify(o) }).catch(() => {});
     if (/openfreemap\.org\/styles\//.test(u)) return js({ version: 8, sources: { o: { type: "vector", url: "https://tiles.openfreemap.org/planet" } }, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf", layers: [] });
     if (/openfreemap\.org\/planet$/.test(u)) return js({ tilejson: "3.0.0", tiles: ["https://tiles.openfreemap.org/planet/1/{z}/{x}/{y}.pbf"], minzoom: 0, maxzoom: 14 });
@@ -85,6 +88,17 @@ const status = (page, name) => page.evaluate((n) => window.tfOffline.status(n), 
 async function done(page, name, ms = 40000) { for (const t = Date.now(); Date.now() - t < ms; await wait(250)) { const s = await status(page, name); if (s && s.state !== "saving") return s; } throw new Error(`still saving after ${ms / 1000} s`); }
 const lacks = (page, files) => page.evaluate(async (fs) => { const out = []; for (const f of fs) if (!(await window.tfFiles.offline.has(new URL(f, location.href).href))) out.push(f); return out; }, files);
 const need = async (page, files) => { const l = await lacks(page, files); if (l.length) throw new Error("not saved: " + l.join(", ")); };
+const areas = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("tf-offline-areas") || "[]").map((a) => ({ name: a.name, home: a.home, missing: a.missing })));
+async function areasUntil(page, ok, ms, says) { for (const t = Date.now(); !ok(await areas(page)); await wait(200)) if (Date.now() - t > ms) throw new Error(`${says}: ${JSON.stringify(await areas(page))}`); }
+// A page on Wi-Fi whose home area (around HOME) is saving by itself, slowly (this page only: ctx.slow).
+async function homeSaving() {
+  const { ctx, page } = await open("mtb", false, true);
+  ctx.slow = 400;
+  await page.evaluate((b) => { localStorage.setItem("tf-offline-3d", "0"); localStorage.removeItem("tf-home-off");
+    window.tfLeaflet.setView([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], 14, { animate: false }); document.getElementById("offlineBtn").click(); document.querySelector("[data-home-here]").click(); }, HOME);
+  await areasUntil(page, (l) => l.some((a) => a.home), 20000, "the home area never started");
+  return { ctx, page };
+}
 const TRAILS = ["data/trail-info.json", "data/road-splits.json", "data/ratings/osm.json", "data/official/index.json"];
 
 await Promise.all([
@@ -151,14 +165,96 @@ await Promise.all([
     await ctx.close();
     return `at ${p0}%, said so after ${secs} s`;
   }),
+  // 2026-12-31, Tough conditions: Niseko asked for while the home area was saving by itself on Wi-Fi was dropped with no word.
+  check("A save asked for while the home area saves by itself: it goes first, the home area is finished after", async () => {
+    const { ctx, page } = await homeSaving();
+    const off = await page.evaluate(async () => { window.tfLeaflet.panBy([5, 0], { animate: false }); await new Promise((ok) => setTimeout(ok, 1500)); return document.querySelector(".offline-card [data-save]").disabled; });
+    if (off) throw new Error("the Save button is off while the home area saves by itself");
+    ctx.slow = 60000; await wait(1200);   // stalled Wi-Fi: the home area's files on the way would take a minute
+    ctx.slow = 0;
+    await save(page, [47.02, -71.02, 47.04, -70.98], "Asked");
+    const s0 = await status(page, "Asked");
+    if (!s0 || s0.state !== "saving") throw new Error(`the save asked for was dropped: ${JSON.stringify(s0)}`);
+    const s = await done(page, "Asked", 25000);
+    if (s.state !== "saved") throw new Error("the save asked for ended as " + s.state);
+    if (!(await areas(page)).some((a) => a.home && a.missing)) throw new Error("the home area didn't give way: " + JSON.stringify(await areas(page)));
+    await areasUntil(page, (l) => l.some((a) => a.home && !a.missing), 40000, "the home area was never finished");
+    await ctx.close();
+  }),
+  check("The place around home saved by hand while the home area saves: no half home area stays in the list", async () => {
+    const { ctx, page } = await homeSaving();
+    ctx.slow = 0;
+    await save(page, [50.02, -123.06, 50.18, -122.86], "Mine");
+    if ((await done(page, "Mine")).state !== "saved") throw new Error("the area asked for isn't saved");
+    await areasUntil(page, (l) => l.length === 1 && l[0].name === "Mine", 40000, "the half home area stayed");
+    await ctx.close();
+  }),
   check("Hiking: a map style that isn't saved says so, whole on the screen", async () => {
     const { ctx, page } = await open("hike");
     await page.evaluate((b) => { localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "T", box: b, sources: [], bytes: 1, at: Date.now(), sport: "hike", d3: false, ring: 1, more: 1, base: "osm" }]));
       window.tfLeaflet.setView([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], 14, { animate: false }); }, HOME);
     await ctx.setOffline(true); await wait(1500);
     await page.evaluate(() => { window.tfSetBasemap("sathybrid", true); }); await wait(1500);
-    const r = await page.evaluate(() => { const b = document.getElementById("mapNote").getBoundingClientRect(); return { l: b.left, r: b.right, w: innerWidth, h: b.height }; });
+    const r = await page.evaluate(() => { const b = document.querySelector(".off-here-note").getBoundingClientRect(); return { l: b.left, r: b.right, w: innerWidth, h: b.height,
+      says: [...document.querySelectorAll(".mapwrap *")].filter((e) => !e.children.length && /^No signal/.test(e.textContent) && e.getClientRects().length).map((e) => e.textContent) }; });
     if (!r.h || r.l < 0 || r.r > r.w) throw new Error(`the note runs from ${Math.round(r.l)} to ${Math.round(r.r)} px on a ${r.w} px screen`);
+    // alex 2026-12-30, airplane mode at Whistler: two "No signal" lines at once in 3D, for 20 s.
+    if (r.says.length !== 1) throw new Error(`"No signal" on the map ${r.says.length} times: ${r.says.join(" | ")}`);
+    // Over the phone's own map, which prints the words itself: the page's line is off, and the words are handed over.
+    // A tour or hike being planned has its own bar there: the line gives way (2026-12-31 review).
+    const plan = await page.evaluate(() => { document.body.classList.add("hk-planning"); const d = getComputedStyle(document.querySelector(".off-here-note")).display; document.body.classList.remove("hk-planning"); return d; });
+    if (plan !== "none") throw new Error("the no-signal line stays over the hike plan's bar");
+    const words = await page.evaluate(() => window.tfOfflineSay(true));
+    if (words.length > 40) throw new Error(`the phone's own one-line label gets "${words}"`);
+    const under = await page.evaluate(async () => { document.documentElement.classList.add("tf-under"); await new Promise((ok) => setTimeout(ok, 200)); return [document.querySelector(".off-here-note").hidden, window.tfOfflineSay()]; });
+    if (!under[0] || under[1] !== "No signal: the saved map") throw new Error(`over the phone's own map: ${JSON.stringify(under)}`);
+    await ctx.close();
+  }),
+  check("Skiing over an area saved in another sport says its winter photos aren't saved", async () => {
+    const { ctx, page } = await open("ski");
+    await page.evaluate((b) => { localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "T", box: b, sources: [], bytes: 1, at: Date.now(), sport: "hunt", d3: false, ring: 1, more: 1, base: "sat" }]));
+      window.tfLeaflet.setView([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], 14, { animate: false }); }, HOME);
+    await ctx.setOffline(true); await wait(1500);
+    const t = await page.evaluate(() => { const n = document.querySelector(".off-here-note"); return n.hidden ? "" : n.textContent; });
+    if (t !== "No signal: no winter photos saved here") throw new Error(`the map says "${t}"`);
+    await ctx.close();
+  }),
+  check("Pick a square: nothing over its bar, and one size from the square to the card (alex 2026-12-30)", async () => {
+    const { ctx, page } = await open("hunt");
+    await page.evaluate((b) => { window.tfLeaflet.setView([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], 12, { animate: false }); document.getElementById("offlineBtn").click(); }, HOME);
+    await wait(500);
+    await page.evaluate(() => document.querySelector(".offline-card [data-draw]").click());
+    const tip = () => page.evaluate(() => document.querySelector("[data-sq-tip]").textContent);
+    await page.waitForFunction(() => /\d+ MB/.test(document.querySelector("[data-sq-tip]").textContent), null, { timeout: 15000 });
+    const over = await page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); const go = document.querySelector("[data-sq-go]").getBoundingClientRect(), t = document.querySelector("[data-sq-tip]").getBoundingClientRect();
+      return [[go.right - 4, go.top + go.height / 2], [go.right - 4, go.top + 4], [t.right - 4, t.top + t.height / 2]].map(([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest(".box-bar") ? "" : (e && (e.id || e.className)) || "?"; }).filter(Boolean); });
+    if (over.length) throw new Error(`covered by ${over.join(", ")}`);
+    // The card's own number for the same square (Save would start saving it). A slow machine shows the rough size after 2 s
+    // (heights and photos alone), then the whole one: the square must settle on the card's number.
+    const b = await page.evaluate(async () => Math.round((await window.tfOffline.sizeUp(window.tfOffline.sqBox(), "hunt", true, document.getElementById("basemap").value)).bytes / 1e6));
+    const mb = async () => +((await tip()).match(/(\d+) MB/) || [])[1];
+    for (const t = Date.now(); (await mb()) !== b && Date.now() - t < 10000;) await wait(100);
+    const a = await mb();
+    if (a !== b) throw new Error(`${a} MB while picking, ${b} MB on the card`);
+    await ctx.close();
+    return `${a} MB on both`;
+  }),
+  check("Show closes the card and puts the sheet down (alex 2026-12-30, Niseko)", async () => {
+    const { ctx, page } = await open("mtb");
+    await page.evaluate((b) => { localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "T", box: b, sources: [], bytes: 1, at: Date.now(), sport: "mtb", d3: false, ring: 1, more: 1, base: "osm" }]));
+      document.getElementById("offlineBtn").click(); }, HOME);
+    await page.waitForSelector("[data-show=t1]", { state: "attached" });
+    await page.evaluate(() => document.querySelector("[data-show=t1]").click()); await wait(800);
+    const r = await page.evaluate(() => [document.querySelector(".offline-card").hidden, document.querySelector(".panel").classList.contains("sheet-peek")]);
+    if (!r[0] || !r[1]) throw new Error(`card closed ${r[0]}, sheet down ${r[1]}`);
+    await ctx.close();
+  }),
+  check("Japan, no signal: the town warnings on a stop's card are one line (alex 2026-12-30, Niseko)", async () => {
+    const { ctx, page } = await open("ski");
+    await page.waitForFunction(() => window.tfJpAlerts && window.tfJpAlerts.town, null, { timeout: 20000 });
+    await page.route(/jma\.go\.jp/, (r) => r.abort());
+    const t = await page.evaluate(async () => { const el = document.createElement("div"); document.body.append(el); window.tfJpAlerts.town(42.87, 140.67, el); for (let i = 0; i < 60 && (!el.textContent || /loading/.test(el.textContent)); i++) await new Promise((ok) => setTimeout(ok, 100)); return el.textContent; });
+    if ((t.match(/read/g) || []).length !== 1 || /Which town/.test(t)) throw new Error(`the card says "${t}"`);
     await ctx.close();
   }),
   check("A saved data file answers with no signal, whatever its ?v= (sw.js)", async () => {
