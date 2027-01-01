@@ -1,0 +1,2 @@
+The land map doesn't say who holds this land: ask before you cross it to the water, or use a public access or a boat. ||| La carte des terres ne dit pas à qui appartient cette terre : demandez avant de la traverser pour vous rendre à l'eau, ou passez par un accès public ou en bateau.
+Fishing: a spot's card no longer repeats the river notes or the region's name, and its Land line asks in fishing words. ||| Pêche : la fiche d'un endroit ne répète plus les notes des rivières ni le nom de la région, et sa ligne Terres pose la question dans les mots de la pêche.
