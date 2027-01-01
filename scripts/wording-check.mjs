@@ -52,6 +52,11 @@ const BAD = [
   // Hunting's wind card told hunters how to move ("Approach from the NE, into the wind", "stay above the animals"): it
   // states the wind and where the scent drifts, nothing else (2026-12-25).
   [/\b(approach from the (N|NE|E|SE|S|SW|W|NW)\b|approach from the \$\{|into the wind\b|stay (above|below) the animals|approchez par le)/i, "advice on how to approach in Hunting (facts only: the wind and the scent's drift)"],
+  // Wording sweep 2027-01-01: a ski card said "Skiers pick it on powder days when the alpine avalanche danger is high" and
+  // "a good pick on low-visibility days". A card says what the terrain is, never which day or danger to go there.
+  [/\b((skiers|riders|people|locals|hikers) (pick|choose) (it|them|this) (on|when|if)|(good|great|best) (pick|choice|bet|option)s? (on|when|if|in|for) [^.]{0,40}\b((powder|storm|stormy|windy|foggy|sunny) days?|visibility|danger|storms?|whiteouts?|fog))\b/i, "says which days or danger suit a place (travel advice: terrain facts only)"],
+  // The app's word is "less exposed": "the least exposed way in" claims that no other way is less exposed (2027-01-01).
+  [/\bleast[- ]exposed (way|route|path)s?\b/i, "\"least exposed way\": say \"less exposed\""],
   [/\b(always|definitely|certainly) (open|safe|dry|passable|rideable|allowed|legal)\b/i, "promises access or conditions"],
   [/\b(terrain traps?|run-?out zones?|bad run-?outs?|above you|slopes? above (the|this|your) (route|spot|line|trail))\b/i, "terrain traps, runouts or what is above you (CLAUDE.md: never shown; Avalanche Canada's own wording may be quoted: mark it // wording-ok)"],
   // alex's rule names "what is above you": hand-written cards said "Avalanche paths cross the Singing Pass trail on the way
@@ -144,6 +149,8 @@ function hiddenIn(text, at) {
 const FRANCE_FR = [[/\bweek-?ends?\b/i, "fin de semaine"], [/\be-?mails?\b/i, "courriel"], [/\bparkings?\b/i, "stationnement"],   // wording-ok
   [/\bcamping-cars?\b/i, "VR"], [/\bsmartphones?\b/i, "téléphone"], [/\bpetit-déjeuner\b/i, "déjeuner"], [/\bsouliers de trail\b/i, "souliers de course en sentier"],   // wording-ok
   [/\blumière légale\b/i, "heures légales de chasse"], [/\bcotes? d.avalanche\b/i, "indice de danger"], [/\blimite des arbres\b/i, "limite forestière"],   // wording-ok
+  // Avalanche Canada says « indice de danger »; new texts said « degrés de danger d'avalanche » (wording sweep 2027-01-01).
+  [/(?<![\wÀ-ÿ])degrés? (?:de danger|d['’]avalanche)(?![\wÀ-ÿ])/i, "indice de danger"], [/(?<![\wÀ-ÿ])moto aventure(?![\wÀ-ÿ])/i, "moto d'aventure"],   // wording-ok
   [/\b(?:risque|danger) (?:marqué|fort)(?![\wÀ-ÿ])/i, "Considérable / Élevé (Avalanche Canada)"], [/\bse garer\b|\bse garent\b/i, "se stationner"]];   // wording-ok
 // The French must not promise more than the English (wording sweep 2026-12-12): until now only the English was read, so a
 // French line could call a place "sécuritaire" or a route "le plus sûr" while its English said "less exposed". A French
@@ -152,6 +159,7 @@ const FRANCE_FR = [[/\bweek-?ends?\b/i, "fin de semaine"], [/\be-?mails?\b/i, "c
 const FR_BAD = [
   [/(?<![\wÀ-ÿ])(sécuritaire|sans danger|sans risque|en (toute )?sécurité|à l['’]abri du danger)(?![\wÀ-ÿ])/i, "dit qu’un endroit ou une activité est sans danger"],   // wording-ok
   [/(?<![\wÀ-ÿ])(plus sûr|plus sûre|plus sûrs|plus sûres|moins dangereu(x|se|ses))(?![\wÀ-ÿ])/i, "« plus sûr » : dire « moins exposé » et ce que montre la carte"],   // wording-ok
+  [/(?<![\wÀ-ÿ])(chemins?|itinéraires?|trajets?|montée|voies?) (le|la|les) moins exposée?s?(?![\wÀ-ÿ])/i, "« le moins exposé » : dire « moins exposé », comme l’anglais"],   // wording-ok
   [/(?<![\wÀ-ÿ])(est|sont|reste|restent|semble) (sûr|sûre|sûrs|sûres)(?![\wÀ-ÿ])/i, "dit que quelque chose est sûr"],   // wording-ok
   [/(?<![\wÀ-ÿ])garanti(e|s|es|t)?(?![\wÀ-ÿ])/i, "promet une garantie"],   // wording-ok
   [/(?<![\wÀ-ÿ])(aucun (danger|risque)|zéro risque|tout est beau|feu vert)(?![\wÀ-ÿ])/i, "un feu vert"],   // wording-ok

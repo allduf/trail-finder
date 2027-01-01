@@ -310,7 +310,9 @@ window.tfDragSort = (root, o) => {
     if (!inPoly(lat, lon, ring)) return "";
     const t = Date.parse(L.issued), age = Date.now() - t, old = !(t > 0) || age > 30 * 3600e3;
     if (!(t > 0) || age > 96 * 3600e3) return "";
-    return `<h5>${esc(L.title)}${L.no ? ` No. ${esc(L.no)}` : ""}</h5><p class="sk-note"><span>${esc(L.owner)}</span>${t > 0 ? ` (<span>${esc(issuedAt(t, true))}</span>)` : ""}. <span>In their own words, with no danger rating.</span>${old ? ` <span>A newer report may be out.</span>` : ""}</p>${String(L.text).split(/\n\n+/).map((x) => `<p class="sk-pre">${esc(x)}</p>`).join("")}<p><a href="${esc(L.url)}" target="_blank" rel="noopener">Full report on niseko.nadare.info</a></p>`;
+    // (the report's own first line is its title again, "Niseko Avalanche Information No.21": said once, phone test 7, 2027-01-01)
+    const text = String(L.text).replace(/^\s*Niseko Avalanche Info(?:rmation)?\s*(?:No\.?)?\s*\d+\s*\.?\s*(?:\n+|$)/i, "");
+    return `<h5>${esc(L.title)}${L.no ? ` No. ${esc(L.no)}` : ""}</h5><p class="sk-note"><span>${esc(L.owner)}</span>${t > 0 ? ` (<span>${esc(issuedAt(t, true))}</span>)` : ""}. <span>In their own words, with no danger rating.</span>${old ? ` <span>A newer report may be out.</span>` : ""}</p>${text.split(/\n\n+/).filter(Boolean).map((x) => `<p class="sk-pre">${esc(x)}</p>`).join("")}<p><a href="${esc(L.url)}" target="_blank" rel="noopener">Full report on niseko.nadare.info</a></p>`;
   };
 
   const css = document.createElement("style");

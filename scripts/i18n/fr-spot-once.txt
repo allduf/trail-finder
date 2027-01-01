@@ -2,7 +2,7 @@ Gentle slope. Most slab avalanches start on slopes of 30° or more. That says no
 Low-angle avalanche terrain. It can slide when the snow is unstable. ||| Terrain avalancheux peu incliné. Il peut glisser quand la neige est instable.
 Prime avalanche angle (30° to 45°, where most slab avalanches start). ||| Angle typique des avalanches (30° à 45°, où partent la plupart des avalanches de plaque).
 Very steep. Sluffs run often and a fall here is serious. ||| Très raide. Les coulées de neige sans cohésion sont fréquentes et une chute ici est grave.
-the rating below × this terrain ||| le degré ci-dessous × ce terrain
+the rating below × this terrain ||| l'indice ci-dessous × ce terrain
 this terrain ||| ce terrain
-Skiing: This spot shows the slope, the terrain class and the avalanche rating once each, with Less exposed way here and Show slope angles at its top. ||| Ski : Cet endroit affiche la pente, la classe de terrain et le degré de danger d'avalanche une seule fois chacun, avec Chemin moins exposé jusqu'ici et Afficher l'angle des pentes en haut.
+Skiing: This spot shows the slope, the terrain class and the avalanche rating once each, with Less exposed way here and Show slope angles at its top. ||| Ski : Cet endroit affiche la pente, la classe de terrain et l'indice de danger d'avalanche une seule fois chacun, avec Chemin moins exposé jusqu'ici et Afficher l'angle des pentes en haut.
 This bulletin lists no avalanche problems. ||| Ce bulletin ne mentionne aucun problème d'avalanche.

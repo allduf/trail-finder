@@ -289,6 +289,62 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       await page.waitForFunction(() => /Bull Trout/.test((document.querySelector("#fsSpot [data-sec=fish]") || { textContent: "" }).textContent), null, { timeout: 15_000 }).catch(() => { throw new Error("the creek's fish are not on the card"); });
     } finally { answer(); await page.unroute(BC, stand); }
   }, 300);
+  // Phone test on the live site, 2027-01-01: "Nearest river" listed two rivers, each under the same two notes ("The last
+  // 7 days; dashed: the usual for the month." and "Close to the usual flow..."); with Rules opened "BC Region 2: Lower
+  // Mainland" stood in the fold's line and again right under it; and on titled land the Land line asked "before you
+  // hunt, camp or ride off the road", Hunting's and Adventure moto's words.
+  await step(p, "fish", "Bug hunt 2: two rivers share their notes once; an open Rules fold names the region once; the Land line is Fishing's own", async () => {
+    const BC = /openmaps\.gov\.bc\.ca\/geo\/pub/, HY = /api\.weather\.gc\.ca\/collections\/hydrometric-realtime\/items/;
+    const pair = await page.evaluate(async () => {
+      const j = await fetch("data/fishing/gauges.json").then((r) => r.json()).catch(() => null), m = new Date().getMonth();
+      if (!j) return null;
+      const ok = (g) => g[5] && g[5][m] > 0, d = (a, b) => Math.hypot((a[2] - b[2]) * 111, (a[3] - b[3]) * 111 * Math.cos(a[2] * Math.PI / 180));
+      const bc = j.gauges.filter((g) => g[2] > 49.1 && g[2] < 52 && g[3] > -123 && g[3] < -119.5);
+      for (const a of bc) {
+        if (!ok(a)) continue;
+        const b = j.gauges.filter((g) => g !== a).sort((x, y) => d(a, x) - d(a, y))[0];
+        if (b && ok(b) && d(a, b) < 15 && d(a, b) > 0.5) return [a, b].map((g) => ({ id: g[0], lat: g[2], lon: g[3], q: g[5][m] }));
+      }
+      return null;
+    });
+    if (!pair) throw new Error("no two BC gauges within 15 km with a usual flow for the month in the gauges data");
+    const fc = (r, props) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ type: "FeatureCollection", features: props.map((x) => ({ type: "Feature", properties: x, geometry: null })) }) });
+    const flow = (r) => {
+      const id = new URL(r.request().url()).searchParams.get("STATION_NUMBER"), g = pair.find((x) => x.id === id);
+      return fc(r, g ? Array.from({ length: 12 }, (_, i) => ({ STATION_NUMBER: id, DATETIME: new Date(Date.now() - (11 - i) * 6 * 3600e3).toISOString(), DISCHARGE: g.q, LEVEL: 1 })) : []);
+    };
+    // a titled parcel whose owner type the land map doesn't class, in Region 2; no lake, stream or fish record
+    const land = (r) => fc(r, /PMBC_PARCEL/.test(decodeURIComponent(r.request().url())) ? [{ OWNER_TYPE: "Unclassified", PID_FORMATTED: "000-000-000" }] : []);
+    await page.route(HY, flow); await page.route(BC, land);
+    try {
+      await page.evaluate(([a, b]) => { window.tfLeaflet.setView([a, b], 13, { animate: false }); window.tfFish.spot(a, b, "Test Bend"); }, [pair[0].lat, pair[0].lon]);
+      const seen = (sel, re) => page.evaluate(([s, r]) => { const el = document.querySelector(s); if (!el) return -1;
+        const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n = 0;
+        for (let t; (t = w.nextNode());) { const e = t.parentElement; if (e.getClientRects().length && getComputedStyle(e).visibility !== "hidden") n += (t.textContent.match(new RegExp(r, "g")) || []).length; }
+        return n; }, [sel, re]);
+      const open = (k) => page.evaluate((key) => { const d = document.querySelector(`#fsSpot [data-sec="${key}"]`); if (d) d.open = true; return !!d; }, k);
+      await page.waitForFunction(() => document.querySelectorAll('#fsSpot [data-sec="flow"] h4').length === 2 && document.querySelectorAll('#fsSpot [data-sec="flow"] .fs-spark').length === 2, null, { timeout: 25_000 })
+        .catch(() => { throw new Error("the card never listed two rivers with their 7 days under Nearest river"); });
+      await open("flow");
+      const days = await seen('#fsSpot [data-sec="flow"]', "The last 7 days"), usual = await seen('#fsSpot [data-sec="flow"]', "Close to the usual flow");
+      if (days !== 1 || usual !== 1) throw new Error(`two rivers under Nearest river print "The last 7 days..." ${days} times and "Close to the usual flow..." ${usual} times; wanted each once`);
+      await page.waitForFunction(() => /Region \d/.test((document.querySelector('#fsSpot [data-sec="rules"]') || { textContent: "" }).textContent), null, { timeout: 15_000 }).catch(async () => { throw new Error(`the card has no BC region under Rules: "${await page.evaluate(() => (document.querySelector('#fsSpot [data-sec="rules"]') || { textContent: "none" }).textContent.replace(/\s+/g, " ").slice(0, 90))}"`); });
+      const shut = await seen('#fsSpot [data-sec="rules"] summary', "BC Region \\d");
+      if (shut !== 1) throw new Error(`the folded Rules line names the region ${shut} times; wanted once`);
+      await open("rules");
+      const twice = await seen('#fsSpot [data-sec="rules"]', "BC Region \\d+: ");
+      if (twice !== 1) throw new Error(`with Rules opened the region's name shows ${twice} times; wanted once`);
+      await page.waitForFunction(() => !!document.querySelector("#fsSpot .fs-land"), null, { timeout: 15_000 }).catch(() => { throw new Error("the card has no Land line on a titled parcel"); });
+      const say = await page.evaluate(() => document.querySelector("#fsSpot .fs-land").textContent.replace(/\s+/g, " "));
+      if (/\b(hunt|camp|ride)\b/i.test(say)) throw new Error(`Fishing's Land line speaks of hunting or riding: "${say.slice(0, 140)}"`);
+      // code review 2027-01-01: the map's own fact (ParcelMap BC, the owner type it lists) stays beside Fishing's ask
+      if (!/Titled land/.test(say) || !/ParcelMap BC lists this titled parcel's owner as unclassified\./.test(say) || !/Ask the owner before you cross it to the water/.test(say)) throw new Error(`Fishing's Land line on a titled parcel reads "${say.slice(0, 160)}"; wanted the land's kind, what ParcelMap BC lists and Fishing's own ask`);
+      // and the open Rules fold keeps its arrow in line with the other folds'
+      const arrow = await page.evaluate(() => ["rules", "flow"].map((k) => { const s = document.querySelector(`#fsSpot [data-sec="${k}"] > summary`);
+        return getComputedStyle(s).gridTemplateColumns.split(" ").length + ":" + [...s.children].filter((e) => getComputedStyle(e).display !== "none").length; }));
+      if (arrow[0] !== arrow[1]) throw new Error(`the open Rules fold lays its line out as ${arrow[0]} (columns:items), the other folds as ${arrow[1]}: its arrow is out of line`);
+    } finally { await page.unroute(HY, flow); await page.unroute(BC, land); }
+  }, 300);
   await step(p, "fish", "Bug hunt 2: the Key's long rows wrap beside their swatch; areas are squares", async () => {
     const btn = page.locator(".fs-keybtn").first();
     if (await page.evaluate(() => { const b = document.querySelector(".fs-keybox"); return !b || b.hidden; })) await btn.click();
