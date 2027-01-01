@@ -10,6 +10,9 @@
 //  7. the bell or the push job holds an old alert level for a paused area, or drops Japan's between two bulletins;
 //  8. two riders' reports with the same sign count as the same information twice;
 //  9. French: a problem's name in English on the card's words, or not Avalanche Canada's.
+// 10. a bulletin flagged with a Special Public Avalanche Warning (its notifications, type "spaw") doesn't say so on the
+//     card and This spot, or one without it does (monthly avalanche check 2027-01-01: 14 bulletins flagged one, the app
+//     showed nothing).
 // Run: node scripts/avy-audit-test.mjs (ROOT=<folder> for another copy); needs playwright and i18n-fr.js
 // (node scripts/i18n/build.mjs). BROWSER=webkit uses Safari's engine, as the checks do. The "computer (website)" check runs it.
 import { createServer } from "node:http";
@@ -171,6 +174,18 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
     await p.waitForTimeout(1500);
     say(await p.evaluate(() => !!document.querySelector('#avCard .av-bands[data-mine]')), "the same bulletin with its aspects in another order draws nothing again");
     say(/N E SW · Alpine/.test(await p.card()), "aspects read in compass order");
+  });
+}
+{
+  const flagged = live(["north"]); flagged[0].notifications = [{ type: "spaw", content: "<a href=\"https://avalanche.ca/spaw\">SPAW In Effect</a>" }];
+  await scene({ name: "SPAW", now: NOW, at: S2S, file: file(old), live: flagged }, async (p) => {
+    await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
+    const c = await p.card(), s = await p.evaluate(spot(S2S)), link = await p.evaluate(() => !!document.querySelector('#avCard a[href="https://avalanche.ca/spaw"]'));
+    say(/Special Public Avalanche Warning in effect here/.test(c) && link && /Special Public Avalanche Warning in effect here/.test(s), "a Special Public Avalanche Warning on the bulletin shows on the card (with its page) and This spot");
+  });
+  await scene({ name: "no SPAW", now: NOW, at: S2S, file: file(old), live: live(["north"]) }, async (p) => {
+    await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
+    say(!/Special Public Avalanche Warning/.test(await p.card()), "no warning on a bulletin without one");
   });
 }
 await scene({ name: "French", fr: true, now: NOW, at: CHIC, file: file(old) }, async (p) => {
