@@ -6088,19 +6088,47 @@ async function sentryPrivateCheck() {
   // after each Delete in Offline maps, whose confirm box held the timers); a real 6.4 s freeze still is. Fails without
   // the fix (the box's wait was reported).
   {
-    let now = 0, freeze = null; const msgs = [];
+    let now = 0, freeze = null, seen = null; const msgs = [];
     const S2 = { init: noop, setTag: noop, addEventProcessor: noop, close: noop, captureMessage: (m) => msgs.push(m), withScope: (f) => f({ setLevel: noop, setTag: noop, setFingerprint: noop, setContext: noop }),
       browserTracingIntegration: () => ({ name: "BrowserTracing" }), breadcrumbsIntegration: () => ({ name: "Breadcrumbs" }) };
     const { w: w2 } = page(new Map([["tf:useOn", "1"]]), { Sentry: S2, performance: { now: () => now, getEntriesByType: () => [] },
       setInterval: (f) => { freeze = f; return 1; }, confirm: () => { now += 6400; return true; } });
+    w2.document.addEventListener = (k, f) => { if (k === "visibilitychange") seen = f; };
     vm.runInNewContext(src, w2);
     if (!freeze) problems.push("sentry.js set no freeze timer");
     else {
       now += 500; freeze();
       w2.confirm("Delete the saved map?"); now += 500; freeze();
       if (msgs.some((m) => /Page stuck/.test(m))) problems.push(`a confirm box left open 6.4 s was reported as a stuck page (${msgs.join(", ")})`);
-      now += 500 + 6400; freeze();
+      now += 500 + 6400; freeze(); now += 500; freeze();
       if (!msgs.some((m) => /Page stuck 6\.4 s/.test(m))) problems.push(`a real 6.4 s freeze is no longer reported (${msgs.join(", ") || "nothing"})`);
+      // A page asleep while it recorded a ride is not stuck either: the phone ran its timer just before telling it that it
+      // was back on screen (alex's iPhone 2026-12-31: "Page stuck 14.1 s", 34 ms before). Fails without the fix.
+      msgs.length = 0;
+      now += 500 + 14100; freeze(); now += 34; seen(); now += 500; freeze();
+      if (msgs.length) problems.push(`a page asleep for 14.1 s in the background was reported as stuck (${msgs.join(", ")})`);
+      // A real one, with the app put away right after it: still told.
+      now += 500 + 7000; freeze(); now += 100; w2.document.visibilityState = "hidden"; seen();
+      if (!msgs.some((m) => /Page stuck 7\.0 s/.test(m))) problems.push("a real freeze is lost when the app is put away right after it");
+    }
+  }
+  // A page the phone held in the background before its scripts ran isn't a slow opening (alex's iPhone 2026-12-31: "Slow
+  // page: 159.4 s", its file there after 0.2 s, its scripts run at 155 s); a page that really took 6 s still is. index.html's
+  // own first lines and usage.js, with a stand-in clock. Fails without the fix.
+  {
+    const first = ((await readFile(join(root, "index.html"), "utf8")).match(/<script>((?:(?!<\/script>)[\s\S])*window\.tfAway = [\s\S]*?)<\/script>/) || [])[1] || "";
+    if (!first) problems.push("index.html's first lines no longer note when the page is off the screen (tfAway)");
+    for (const [what, hidden, wait, slow] of [["hidden from the start", true, 155000, false], ["asleep, told it was on screen", false, 155000, false], ["6 s of real loading", false, 6000, true]]) {
+      let now = 130, seen = []; const told = [];
+      const { w: w4 } = page(new Map([["tf:useOn", "1"]]), { performance: { now: () => now, getEntriesByType: () => [] }, tfSentry: { slow: (k) => told.push(k) }, setTimeout: () => 1 });
+      w4.document.visibilityState = hidden ? "hidden" : "visible";
+      w4.document.addEventListener = (k, f) => { if (k === "visibilitychange") seen.push(f); };
+      if (first) vm.runInNewContext(first, w4);
+      now += wait;
+      w4.document.visibilityState = "visible";
+      vm.runInNewContext(usageSrc, w4);
+      seen.forEach((f) => f());
+      if (told.includes("page") !== slow) problems.push(slow ? `${what} is no longer told as a slow opening` : `a page ${what} was told as a ${Math.round(now / 1000)} s opening`);
     }
   }
   // A slow first 3D open says which step took the time (daily report 2026-12-19: Windows computers' first 3D opens took

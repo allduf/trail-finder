@@ -15,6 +15,22 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#12291d">
 <script>
+// When this page was off the screen or asleep while it loaded ([from, to] in ms), for usage.js, which comes much later: a
+// phone can stop a page in the background before its scripts run (alex's iPhone 2026-12-31: "Slow page: 159.4 s", with the
+// page's file there after 0.2 s and its scripts run at 155 s). A 1 s timer over 30 s late means asleep, as in sentry.js.
+(() => {
+  const d = document, hid = () => d.visibilityState === "hidden", away = (window.tfAway = hid() ? [[0, Infinity]] : []);
+  let t = performance.now();
+  const beat = (window.tfAwayBeat = () => { const n = performance.now(); if (n - t > 30000) away.unshift([t, n]); t = n; });
+  const timer = setInterval(beat, 1000);
+  addEventListener("load", () => setTimeout(() => clearInterval(timer), 0));
+  d.addEventListener("visibilitychange", () => {
+    const n = performance.now(), last = away[away.length - 1], on = last && last[1] === Infinity;
+    if (hid()) { if (!on) away.push([n, Infinity]); } else if (on) last[1] = n;
+  });
+})();
+</script>
+<script>
 // One of the app's own scripts that fails to download (a server blip: the deep test 2026-11-09 got a 502 on radar.js)
 // is asked for once more, 1.5 s later, instead of leaving that part of the app missing. Only the scripts written in
 // this page: the ones loaded later have their own error handling (onerror) and are asked for again when needed.
