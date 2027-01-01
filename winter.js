@@ -5961,7 +5961,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       // Never back to an older bulletin (a phone's own saved copy of the file).
       for (const n of fresh) {
         const i = avy.areas.findIndex((a) => a.id === n.id), o = i >= 0 ? avy.areas[i] : null;
-        if (o && n.readAt) o.readAt = n.readAt;
+        if (o && janReadAt(n) > janReadAt(o)) o.readAt = n.readAt;
         if (o && o.forecast && !(n.forecast && Date.parse(n.forecast.issued) >= Date.parse(o.forecast.issued))) continue;
         if (n.forecast) n.forecast.liveAt = n.forecast.liveAt || at;
         if (o) avy.areas[i] = n; else avy.areas.push(n);

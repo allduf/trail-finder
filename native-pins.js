@@ -308,12 +308,14 @@
   const nameKey = (l) => { const a = l.getLatLng(); return `${l.options.title}|${a.lat.toFixed(5)}|${a.lng.toFixed(5)}`; };
   function namesFit(out, boxes, view) {
     if (!boxes.some((b) => b.name)) return out;
-    const kept = boxes.filter((b) => !b.name && b.p).concat(window.tfPinButtons ? window.tfPinButtons(map.getContainer().getBoundingClientRect()).map((k) => ({ p: k, w: k.w, h: k.h })) : []), off = new Set(), GAP = 5;
+    const kept = boxes.filter((b) => !b.name && b.p), off = new Set(), GAP = 5;
+    // (a resort's name keeps off the map's own buttons too, on native 3D's own screen as pin-spread.js has them; second look Z23)
+    const under = window.tfPinButtons ? window.tfPinButtons({ left: 0, top: 0, width: view.W }).map((k) => ({ p: k, w: k.w, h: k.h })) : [];
     for (const b of boxes.filter((x) => x.name).sort((x, y) => y.rank - x.rank)) {
       // A resort's name goes just beside what it would sit on (pin-spread.js nameAt).
       const key = b.jr ? nameKey(b.l) : "", old = b.p && nameWas.get(key), q = old && view.to(map.latLngToContainerPoint(old));
       const was = q && Math.hypot(q.x - b.p.x, q.y - b.p.y) < 60 ? [q.x - b.p.x, q.y - b.p.y] : null;
-      const d = b.p && b.jr && window.tfPinSpread.nameAt ? window.tfPinSpread.nameAt({ x: b.p.x, y: b.p.y, w: b.w, h: b.h }, kept.map((k) => ({ x: k.p.x, y: k.p.y, w: k.w, h: k.h })), GAP, was) : null;
+      const d = b.p && b.jr && window.tfPinSpread.nameAt ? window.tfPinSpread.nameAt({ x: b.p.x, y: b.p.y, w: b.w, h: b.h }, kept.concat(under).map((k) => ({ x: k.p.x, y: k.p.y, w: k.w, h: k.h })), GAP, was) : null;
       if (d && (d[0] || d[1])) {
         b.p = { ...b.p, x: b.p.x + d[0], y: b.p.y + d[1] };
         const ll = d === was ? old : map.containerPointToLatLng(view.from(b.p));
@@ -321,7 +323,7 @@
         b.f.geometry.coordinates = [Math.round(ll.lng * 1e5) / 1e5, Math.round(ll.lat * 1e5) / 1e5];
         b.l._tfSent = ll;
       }
-      if (b.p && (b.rank === 99 || !kept.some((k) => Math.abs(k.p.x - b.p.x) < (k.w + b.w) / 2 + GAP && Math.abs(k.p.y - b.p.y) < (k.h + b.h) / 2 + GAP))) { kept.push(b); continue; }
+      if (b.p && (b.rank === 99 || !(b.jr ? kept.concat(under) : kept).some((k) => Math.abs(k.p.x - b.p.x) < (k.w + b.w) / 2 + GAP && Math.abs(k.p.y - b.p.y) < (k.h + b.h) / 2 + GAP))) { kept.push(b); continue; }
       off.add(b.f); b.l._tfSent = null; b.l._tfOff = true;   // (not there: a tap is never its)
     }
     if (!off.size) return out;

@@ -240,7 +240,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   // "Running" outside the hours the resort gives for it.
   const mins = (t) => { const m = /^(\d{1,2}):(\d\d)/.exec(t || ""); return m ? +m[1] * 60 + +m[2] : null; };
   const outside = (l, now = Date.now()) => { const a = mins(l.from) ?? 5 * 60, b = mins(l.to) ?? 23 * 60, d = new Date(now + 9 * 3600e3), n = d.getUTCHours() * 60 + d.getUTCMinutes(); return a < b && (n < a || n > b); };   // (an hour not given: 5 a.m. or 11 p.m.: "Running" at 5 a.m. at Akakura Kanko, second look Z14)
-  const word = (l, now) => ((l.s === "OPERATING" || l.s === "OPERATION_SLOWED") && outside(l, now) ? "Outside its hours" : WORD[l.s] || "Status not given");
+  const word = (l, now) => ((l.s === "OPERATING" || l.s === "OPERATION_SLOWED") && outside(l, now) ? (l.from || l.to ? "Outside its hours" : "Status not given") : WORD[l.s] || "Status not given");
   // saved: a copy kept on the device (shown with its time while reading, or when the reading failed).
   function liftsHtml(v, failed, saved, kagura) {
     if (!v) return `<p class="jr-sub">${failed ? "Lift status couldn't be read (no connection, or the resort's system didn't answer)." : "Reading the lift status…"}</p>`;

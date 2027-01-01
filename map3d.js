@@ -4768,7 +4768,7 @@
       labels.sort((a, b) => b.n - a.n || b.r.bottom - a.r.bottom);
       const gap = 5;
       // (no resort name under the Japanese button, Key or My location: second look Z23, 2027-01-01)
-      const under = window.tfPinButtons ? window.tfPinButtons(cr).map((k) => ({ r: { left: cr.left + k.x - k.w / 2, right: cr.left + k.x + k.w / 2, top: cr.top + k.y - k.h / 2, bottom: cr.top + k.y + k.h / 2 } })) : [];
+      const under = (items.avoid || []).map((k) => ({ r: { left: cr.left + k.x - k.w / 2, right: cr.left + k.x + k.w / 2, top: cr.top + k.y - k.h / 2, bottom: cr.top + k.y + k.h / 2 } }));
       for (const p of labels) {
         // A resort's name goes just beside what it would sit on, if there's room (pin-spread.js nameAt).
         let d = null;
