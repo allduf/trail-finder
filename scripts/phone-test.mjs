@@ -7988,6 +7988,17 @@ async function appBuild(kind, desk = false) {
           return r.n;
         };
         const sent = () => ev(() => window.__tm.sent || 0);
+        // Nothing sent for 2 s: the wider box (native-map.js restSoon) goes out 1.2 s after the last send, so it could land
+        // in the count of the few trails below (PR 1592 on 2026-12-31: "3 new trails sent 14728 characters").
+        const quiet = () => ev(() => new Promise((done, no) => {
+          const t0 = performance.now();
+          let n = window.__tm.sent, at = t0;
+          const look = setInterval(() => {
+            const t = performance.now();
+            if (window.__tm.sent !== n) { n = window.__tm.sent; at = t; }
+            if (t - at > 2000) { clearInterval(look); done(); } else if (t - t0 > 20000) { clearInterval(look); no(new Error("native 3D was still being sent trails after 20 s")); }
+          }, 100);
+        }));
         try {
           await ev(() => {
             const m = window.tfLeaflet, c = m.getCenter(), t = (window.__tfDiff = []);
@@ -8000,6 +8011,7 @@ async function appBuild(kind, desk = false) {
           const n = await same("300 test trails added");
           if (n < 300) throw new Error(`only ${n} trails went to native 3D`);
           const whole = await ev(() => { const s = window.tfNative.trails(); return s.lines.length + s.dots.length; });
+          await quiet();
           let s0 = await sent();
           await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); for (let i = 0; i < 3; i++) window.__tfDiff.push(L.polyline([[c.lat + i * 0.01, c.lng], [c.lat + i * 0.01 + 0.004, c.lng + 0.004]], { color: "#2f9e44", weight: 4, dashArray: "6 4" }).addTo(m)); });
           await same("3 more trails");
