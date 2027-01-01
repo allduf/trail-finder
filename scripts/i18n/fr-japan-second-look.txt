@@ -3,6 +3,7 @@ A data-only phone plan can't call 110: it takes one with voice calls. ||| Un for
 Nagano's backcountry guide ↗ ||| Guide de l'arrière-pays de Nagano ↗
 This is yesterday's report. ||| C'est le bulletin d'hier.
 This report is more than a day old. ||| Ce bulletin date de plus d'un jour.
+No danger rating at the middle of the map right now. ||| Aucune cote de danger au centre de la carte pour le moment.
 Last read ||| Dernière lecture :
 Access rules and sources: ||| Règles d'accès et sources :
 Rusutsu's rules: no skiing outside the resort's boundaries, and none on closed runs. ||| Règles de Rusutsu : ski interdit hors des limites de la station et sur les pistes fermées.

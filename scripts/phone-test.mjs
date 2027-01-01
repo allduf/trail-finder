@@ -10036,6 +10036,9 @@ async function japanLookCheck() {
     const hits = await page.evaluate(() => window.tfPlaceSearch.search("new chitose airport").then((h) => h.map((x) => [x.name, String(x.kind)]), (e) => [String(e)]));
     if (!hits.some((h) => h[0] === "New Chitose Airport" && /Airport/.test(String(h[1])))) bad.push("New Chitose Airport isn't found: " + JSON.stringify(hits).slice(0, 120));
     if (hits.some((h) => h[0] === "Runway 1")) bad.push("a runway shows in Search");
+    // (and while typing, before Search is tapped)
+    const typed = await page.evaluate(() => new Promise((ok) => { const q = "new chitose air", done = () => ok(window.tfPlaceSearch.live(q, () => {}).map((x) => `${x.name}: ${x.kind}`)); window.tfPlaceSearch.live(q, done); setTimeout(done, 8000); }));
+    if (typed.join() !== "New Chitose Airport: Airport") bad.push("typing doesn't suggest New Chitose Airport: " + JSON.stringify(typed));
     // Yesterday's Niseko report: its "this morning" isn't today's.
     await page.evaluate(() => { window.tfLeaflet.setView([42.874, 140.659], 13, { animate: false }); });
     const late = await page.waitForFunction(() => /This is yesterday's report\./.test(document.body.textContent), null, { timeout: 15_000 }).then(() => true, () => false);

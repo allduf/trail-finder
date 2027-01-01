@@ -209,6 +209,13 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
     ok(v.lifts[0].s === "OPERATING", `the lift card reads the feed's new copy, not the night's: ${v.lifts[0].s}`);
     ok(!!WORD.OPERATION_TEMPORARILY_SUSPENDED, "a lift on hold has its word");
   }
+  // Second look 2027-01-01 (Z14): Akakura Kanko gives no hours, or one: its lifts read "Running" before dawn.
+  {
+    const src = R("jp-resorts.js"), from = src.indexOf("  const YK ="), to = src.indexOf("  // ---------- the resort's card");
+    const word = new Function("fetch", "localStorage", "esc", "window", src.slice(from, to) + "\n return word;")(() => {}, {}, String, {});
+    const at = (h) => Date.parse(`2027-01-16T${h}:00+09:00`), w = (from, to, h) => word({ s: "OPERATING", from, to }, at(h));
+    ok(["", "16:30"].every((to) => ["", "8:30"].every((fr) => w(fr, to, "03:00") === "Outside its hours" && w(fr, to, "23:45") === "Outside its hours" && w(fr, to, "10:00") === w("8:30", "16:30", "10:00") && w(fr, to, "10:00") !== "Outside its hours")), "a lift with one hour or none given never runs at night");
+  }
   // Japan check of 2026-12-31, on the live feeds: Hanazono's slowed lifts said "Status not given", Goryu's night lift
   // "Closed :00-:00", Niseko Village's gondola its own name again as a note, Kashimayari's hours twice.
   {

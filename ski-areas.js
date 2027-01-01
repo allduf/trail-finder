@@ -61,7 +61,7 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
 
   // ---------- data ----------
   let loading = null, doc = {}, areas = [];
-  const load = () => (loading = loading || (window.tfFrDesc || ((n, p) => p))("ski-areas", fetch("data/ski-areas.json?v=4230").then((r) => r.json())).then((d) => {   // French notes (i18n.js)
+  const load = () => (loading = loading || (window.tfFrDesc || ((n, p) => p))("ski-areas", fetch("data/ski-areas.json?v=__V__").then((r) => r.json())).then((d) => {   // French notes (i18n.js)
     doc = d;
     areas = (d.areas || []).filter((a) => isFinite(a.lat) && isFinite(a.lon));
     return d;

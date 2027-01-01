@@ -271,12 +271,13 @@ window.tfDragSort = (root, o) => {
   const janF = (f) => !!f && /^jan-/.test(f.id || "");
   // No rating at a spot in Japan: in one of JAN's areas, or the nearest one and how far (its base villages lie just outside
   // JAN's own outlines), with that area's own bulletins a tap away.
-  // (when the network's bulletins were last read: a copy kept from last night isn't this morning's "none"; second look Z13)
-  const avyRead = () => Date.parse((avy && avy.builtAt) || "") || 0;
+  // (when that area's page was last really read, scripts/avy-saved-check.mjs: a copy kept from last night isn't this
+  // morning's "none"; second look Z13)
+  const janReadAt = (a) => (a && a.readAt && Date.parse(a.readAt)) || 0;
   function jpNone(a, lat, lon) {
     const nb = a ? null : nearestArea(lat, lon, true), at = a || (nb && nb.a), id = at && /^jan-(\d+)$/.exec(at.id || "");
     const link = siteLink(id ? { ...AVY_SITE.jp, name: `${at.name.replace(/ \(Japan\)$/, "")} on nadare.jp`, url: `${AVY_SITE.jp.url}&area_id=${id[1]}` } : AVY_SITE.jp);
-    return `<span>${a ? "No danger rating here right now." : "No avalanche bulletin covers this spot."}</span> ${nb ? `<span>${esc(`The nearest is ${at.name.replace(/ \(Japan\)$/, "")}, ${uKm(Math.max(nb.km, 1), 0)} away: snow and danger can be very different here.`)}</span> ` : ""}<span>${AVY_SITE.jp.season}</span>${avyRead() ? ` <span>Last read</span> <span>${esc(issuedAt(avyRead(), true))}</span>.` : ""} ${link}`;
+    return `<span>${a ? "No danger rating here right now." : "No avalanche bulletin covers this spot."}</span> ${nb ? `<span>${esc(`The nearest is ${at.name.replace(/ \(Japan\)$/, "")}, ${uKm(Math.max(nb.km, 1), 0)} away: snow and danger can be very different here.`)}</span> ` : ""}<span>${AVY_SITE.jp.season}</span>${janReadAt(at) ? ` <span>Last read</span> <span>${esc(issuedAt(janReadAt(at), true))}</span>.` : ""} ${link}`;
   }
   // Whose rating a card shows: the bulletin's own source (before 2026-12-10, cards in Japan said Avalanche Canada).
   const isJan = (f, lat, lon) => (f ? /^jan-/.test(f.id || "") : lat != null && inJapan(lat, lon));
@@ -5960,6 +5961,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       // Never back to an older bulletin (a phone's own saved copy of the file).
       for (const n of fresh) {
         const i = avy.areas.findIndex((a) => a.id === n.id), o = i >= 0 ? avy.areas[i] : null;
+        if (o && n.readAt) o.readAt = n.readAt;
         if (o && o.forecast && !(n.forecast && Date.parse(n.forecast.issued) >= Date.parse(o.forecast.issued))) continue;
         if (n.forecast) n.forecast.liveAt = n.forecast.liveAt || at;
         if (o) avy.areas[i] = n; else avy.areas.push(n);
@@ -7294,10 +7296,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if (sport === "ski") {
       // In Japan the ratings only (janNote): no stripes on the slopes, so none in the key.
       const jpKey = !example && avySite(map.getCenter().lat, map.getCenter().lng) === AVY_SITE.jp;
-      // (no rating at the middle of the map: the scale alone said nothing of why; second look Z17)
+      // (Japan, no rating at the middle of the map: the scale alone said nothing of why; slopes beside it can have one; second look Z17)
       const avSrc = avyOn ? avyKeySrc() : "";
-      if (avyOn && jpKey && !avSrc) out.push(`<button type="button" class="sk-bar" title="Tap to change the layers"><span class="bt">Avalanche danger</span><span class="bt">No danger rating here right now.</span></button>`);
-      else if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [jpKey ? d.color : `linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, dangerWord(i + 1).replace(/^Consid[ée]rable$/, "Consid.")])).replace("</button>", `${jpKey ? "" : `<span class="bt">Stripes: this bulletin's problems</span>`}${avSrc}</button>`));
+      if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [jpKey ? d.color : `linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, dangerWord(i + 1).replace(/^Consid[ée]rable$/, "Consid.")])).replace("</button>", `${jpKey ? "" : `<span class="bt">Stripes: this bulletin's problems</span>`}${avSrc || (jpKey && avy ? `<span class="bt">No danger rating at the middle of the map right now.</span>` : "")}</button>`));
       if (shown.has("slope")) out.push(bar(slopePal === "fatmap" ? "Slope angle (from 25°)" : "Slope angle", SLOPE.map((s) => [s[2], s[3]])));
       if (shown.has("aspect")) out.push(bar("Slope direction, 25°+", ASPECTS.map((s, i) => [ASPECT_COLORS[i], s.toUpperCase()])));
       if (shown.has("flats")) out.push(bar(map.getZoom() < 11 ? "Flats: zoom in" : "Flats", [[`rgba(${FLAT_RGB.join(",")},.6)`, `under ${FLAT_DEG}°`]]));

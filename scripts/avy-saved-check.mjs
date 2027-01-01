@@ -74,6 +74,8 @@ export function janKeep(jan, old, now = Date.now()) {
       const end = o.ended || o.forecast?.validUntil;
       if (end) a.ended = end;
     }
+    // When this area's page was really read, shown with "No danger rating here" in Japan (second look Z13, 2027-01-01).
+    if (!a.failed) a.readAt = new Date(now).toISOString(); else if (o && o.readAt) a.readAt = o.readAt;
     delete a.failed;
   }
   return kept;

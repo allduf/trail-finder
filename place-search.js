@@ -365,9 +365,9 @@ ul.ps-hits:empty { display: none; }
       ask("pho", `https://photon.komoot.io/api/?limit=12&lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}${inCa ? "&bbox=-141.1,41.6,-52.5,83.2" : ""}${phLang(c)}&q=` + encodeURIComponent(raw.trim()))
         .then((j) => {
           const kept = [];
-          const out = (j.features || []).filter((f) => { const p = f.properties; return p.name && !JUNK.test(p.osm_key) && !DROP_KIND.test(p.osm_value) && (!inCa || p.countrycode === "CA"); })
+          const out = (j.features || []).filter((f) => { const p = f.properties; return p.name && (!JUNK.test(p.osm_key) || stop(p.osm_key, p.osm_value)) && !DROP_KIND.test(p.osm_value) && (!inCa || p.countrycode === "CA"); })
             .map((f) => {
-              const p = f.properties, e = p.extent, ll = f.geometry.coordinates, kd = kindOf(p.osm_value, p.type, p.osm_key);
+              const p = f.properties, e = p.extent, ll = f.geometry.coordinates, kd = kindOf(stop(p.osm_key, p.osm_value) || p.osm_value, p.type, p.osm_key);
               const where = [[p.city, p.district, p.county].find((x) => x && x !== p.name), p.state].filter(Boolean).slice(-2);
               return { name: p.name, sub: [kd[0], ...where].join(" · "), kind: kd[0], ic: kd[1], lat: ll[1], lon: ll[0], bb: e && e.length === 4 ? [e[3], e[1], e[0], e[2]] : null, ca: p.countrycode === "CA", live: true };
             })
