@@ -163,7 +163,9 @@ dialog.jp-big button { align-self: center; font: inherit; font-weight: 700; padd
   panelBtn.addEventListener("click", open);
   function sync() {
     const want = isSki() && inJapan(map.getCenter());
-    btn.classList.toggle("on", want); panelBtn.classList.toggle("on", want);
+    const was = btn.classList.contains("on");
+    btn.classList.toggle("on", want); if (want !== was) window.dispatchEvent(new Event("tf:jp-btn"));   // (pins move out from under it: pin-spread.js)
+    panelBtn.classList.toggle("on", want);
     const acts = document.querySelector("#skiPane .sk-acts");
     if (!panelBtn.isConnected && acts) acts.after(panelBtn);
   }
