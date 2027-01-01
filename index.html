@@ -1482,6 +1482,8 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
   body .map-tools #sportMapBtn .spb-l, body .map-tools #layersBtn > span:not(.layers-n), html body.sport-alt .map-tools #layersBtn > span:not(.layers-n),
   body .map-tools #btn3d::after, body .map-tools #locate::after { display: block; font-size: .68rem; font-weight: 700; letter-spacing: .01em; line-height: 1.1; }
   body .map-tools #sportMapBtn .spb-c { display: none; }
+  /* "Randonnée" is wider than the button: a little smaller, so it stays inside (phone test 7, 2027-01-01). */
+  body.sport-hike .map-tools #sportMapBtn .spb-l:lang(fr) { font-size: .6rem; letter-spacing: 0; }
   body .map-tools #layersBtn svg { width: 20px; height: 20px; }
   body .map-tools #layersBtn .layers-n { position: absolute; top: -5px; right: -5px; font-size: .66rem; }
   body .map-tools #layersBtn .layers-n:empty { display: none; }
@@ -1635,7 +1637,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
         <div class="tsearch-row">
           <div class="tsearch" id="tsearch">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-            <input id="trailQ" type="search" placeholder="Search or ask a question" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="trailHits" aria-autocomplete="list" aria-label="Search a trail, town or riding area anywhere in Canada, or ask in plain words">
+            <input id="trailQ" type="search" placeholder="Search or ask" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="trailHits" aria-autocomplete="list" aria-label="Search a trail, town or riding area anywhere in Canada, or ask in plain words">
             <ul class="hits" id="trailHits" role="listbox" hidden></ul>
           </div>
           <button class="btn primary" id="trailGo" type="button">Search</button>

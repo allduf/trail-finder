@@ -156,7 +156,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const o = $("tdWhere").querySelector("[data-other]");
     if (o) o.addEventListener("click", () => {
       const el = $("tdOther");
-      if (!placeBox) el.append(placeBox = window.tfPlaceSearch.box({ placeholder: "Type a town or area", label: "Type where you want to ride", onPick: (p) => { typed = { name: p.name, c: [p.lat, p.lon] }; go(typed); $("tdWhere").querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); } }));
+      if (!placeBox) el.append(placeBox = window.tfPlaceSearch.box({ placeholder: "Town or area", label: "Type where you want to ride", onPick: (p) => { typed = { name: p.name, c: [p.lat, p.lon] }; go(typed); $("tdWhere").querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); } }));
       el.hidden = !el.hidden;
       o.setAttribute("aria-expanded", String(!el.hidden));
       if (!el.hidden) placeBox.tfInput.focus();
@@ -369,6 +369,8 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
       if (icyN) icy.textContent = `${who(icyN).replace(/:$/, "")}: ground likely froze overnight, so it may be icy in spots (soil temperature estimate)`;
     }
     fr.hidden = !frozen.length;
+    // The count belongs to the headline: under "Ground likely frozen" it comes before the snow line, which read as its own.
+    if (saidFrozen) sn.before(fr); else sn.after(fr);
     if (frozen.length) fr.textContent = `${saidFrozen && n === 1 ? (frAt ? "As" : "Now") : `${who(frozen.length).replace(/:$/, "")}${saidFrozen ? "" : ": ground likely frozen"} ${frAt ? "as" : "now"}`}${frAt ? ` of ${frAt}` : ""} (soil temperature estimate)`;
   }
 

@@ -182,7 +182,7 @@
       ? `<div class="pi-box warn"><b>${x.fires.length === 1 ? "A wildfire" : `${x.fires.length} wildfires`} within 30 km</b><ul style="margin:4px 0 0;padding-left:18px">${fires}</ul></div>`
       : `<p class="pi-note">No wildfire still burning within 30 km on BC Wildfire Service's list.</p>`;
     return `${opts.head === false ? "" : "<h4>Fire</h4>"}${bans || `<p class="pi-note">No fire ban or area restriction from BC Wildfire Service covers this spot on their map right now.</p>`}${firesBox}
-      <p class="pi-note">From BC Wildfire Service (DataBC)${x.at && window.tfAsOf ? `, checked ${window.tfAsOf(x.at)}` : ""}. Their <a href="${BANS_URL}" target="_blank" rel="noopener">bans page</a> and <a href="${MAP_URL}" target="_blank" rel="noopener">wildfire map</a> are the final word; local parks and sites can have their own rules.</p>`;
+      <p class="pi-note">From BC Wildfire Service (DataBC)${x.at && window.tfAsOf ? `, checked ${window.tfAsOf(x.at).replace(/\.$/, "")}` : ""}. Their <a href="${BANS_URL}" target="_blank" rel="noopener">bans page</a> and <a href="${MAP_URL}" target="_blank" rel="noopener">wildfire map</a> are the final word; local parks and sites can have their own rules.</p>`;
   }
 
   // ---------- BC recreation sites: the full record ----------
