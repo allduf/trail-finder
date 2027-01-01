@@ -83,10 +83,10 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
         late = !!gone && gone.ms >= 1800 && !gone.friend;
         if (!loads.length && !late && c.fails !== "friend") throw new Error(`signed in, the app never loaded the friend's map (${gone ? `the cover went after ${Math.round(gone.ms)} ms, the friend check ${gone.friend ? "answered" : "not answered"}` : "the cover never went or never came"})`);
       }
-      const want = c.opened ? loads.length : 1;
+      const want = c.opened ? loads.length : Math.min(loads.length, 1);   // not loaded under the cover: not at all until the next opening
       await synced();
       await wait(1500);   // time for a restart that shouldn't come
-      if (loads.length > want) throw new Error(c.opened ? "the app loaded itself again while in use" : `the app loaded again ${loads.length} times after signing in (the second ${((loads[1] - loads[0]) / 1000).toFixed(1)} s after the first)`);
+      if (loads.length > want) throw new Error(c.opened || !want ? "the app loaded itself again while in use" : `the app loaded again ${loads.length} times after signing in (the second ${((loads[1] - loads[0]) / 1000).toFixed(1)} s after the first)`);
       const at = await has();
       if (!c.opened && !c.fails && !late && !at.friendMap) throw new Error("signed in as a friend, the app still shows the public map");
       // Lists come in place at once: held back, the next trail saved here would replace the account's folders.
