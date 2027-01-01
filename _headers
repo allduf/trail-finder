@@ -18,6 +18,9 @@
 #    came from, never the rest of the address; browsers keep to https for a year (HSTS, this site only).
 /*
   Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'; script-src-attr 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc=' 'sha256-9f8ZK5epjuMsYtXFjPqrgJI0L4QOAUYmJdHtT+RSH/c=' 'sha256-mW3/Dp1Czvttv72mYqmU/FYCSeC8fRbdAI2EXjyCk8A='
+  # Watch-only content-security rule: blocks nothing, only reports to our Worker what a real script-src backstop
+  # would block, so we can confirm it is clean before ever turning blocking on (our own inline scripts stay allowed for now).
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.open-meteo.com https://marine-api.open-meteo.com https://api.avalanche.ca https://avalanche.ca https://avysavvy.avalanche.ca https://tiles.openfreemap.org https://tiles.mapterhorn.com https://mapterhorn.com https://ibasemaps-api.arcgis.com https://wayback.maptiles.arcgis.com https://tiles.arcgis.com https://services.arcgis.com https://services3.arcgis.com https://tile.openstreetmap.org https://api.openstreetmap.org https://photon.komoot.io https://www.wikidata.org https://api.weather.gc.ca https://api-iwls.dfo-mpo.gc.ca https://www.jma.go.jp https://www.data.jma.go.jp https://data.nadare.jp https://web-api.yukiyama.biz https://photos.trailfinderapp.ca; media-src 'self' blob: https:; frame-src 'self' https://challenges.cloudflare.com https://www.youtube.com https://player.brownrice.com https://g1.ipcamlive.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; report-uri https://tf-csp-report.trailfinder.workers.dev/
   X-Frame-Options: SAMEORIGIN
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
