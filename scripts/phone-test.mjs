@@ -5641,6 +5641,7 @@ async function airLiftsCheck() {
   try { problems.push(...(await import("./lift-air-check.mjs")).liftAirProblems()); } catch (e) { problems.push("lift-air-check: " + e.message); }
   // Fishing closure text trim can't be made slow by a long line (security audit 2026-12-31).
   try { problems.push(...(await import("./fishing-redos-check.mjs")).fishingRedosProblems()); } catch (e) { problems.push("fishing-redos-check: " + e.message); }
+  try { problems.push(...(await import("./csp-report-only-check.mjs")).cspReportOnlyProblems()); } catch (e) { problems.push("csp-report-only-check: " + e.message); }
   results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: lifts in the air on web 3D, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
