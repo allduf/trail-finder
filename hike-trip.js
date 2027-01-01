@@ -173,7 +173,10 @@
   const whenHuts = (draw) => { if (!hutsIn()) H.huts().then(draw); };
   const nearSleeps = (t) => { const c = centre(t) || [map.getCenter().lat, map.getCenter().lng]; return oneEach(H.placesNear(c, 25, SLEEP).filter(canStay)).slice(0, 14).map((x) => x.p); };
   function campsHtml(t) {
-    whenHuts(() => { const x = cur(); if (x && x.id === t.id) E.render(); });
+    whenHuts(() => {   // only this section: the trip's name and notes may be being typed
+      const x = cur(), el = E.part("tpCamps");
+      if (x && x.id === t.id && el && !el.contains(document.activeElement)) el.innerHTML = `<h4>Where you sleep</h4>${campsHtml(x)}`;
+    });
     const near = nearSleeps(t), dates = E.tripDates(t);
     const rows = Array.from({ length: t.nights }, (_, i) => {
       const c = campOn(t, i), opts = uniq([c, ...near.map(placeOf)]);
