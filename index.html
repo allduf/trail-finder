@@ -8390,7 +8390,7 @@ out body;`;
   mtbStart = () => {
     if (mtbOff()) return;
     const b = map.getBounds();
-    viewSquares = Promise.all([viewSquares, window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b)]).catch(() => {});
+    viewSquares = Promise.all([viewSquares, warmSquares, window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b)]).catch(() => {});
     loadAllTrails(); render();
   };
   document.addEventListener("tf:welcomepick", () => mtbStart());

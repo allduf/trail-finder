@@ -1,6 +1,6 @@
 // Skiing's runs and Mountain biking's trails, soon enough (alex's iPhone 2027-01-01, recording: opening Skiing showed the map
 // 1.5 s after the tap on the icon but the ski runs 3 s after it; Skiing to Mountain biking showed the map in 0.7 s but the
-// trails in 2.5 s). Called by scripts/phone-test.mjs: soonCheck({ phone, step, SITE, wait }). About 15 seconds.
+// trails in 2.5 s). Called by scripts/phone-test.mjs: soonCheck({ phone, step, SITE, wait }). About a minute.
 //  - Opening in Skiing: its files are asked for before the page's map exists, each of them once, and the runs are drawn.
 //  - In Skiing, the Sport menu opening gets the zone's MTB trails ready, drawing none of them in Skiing; picked, they're there
 //    within 1 s. With Data Saver on, the menu fetches nothing.
@@ -82,6 +82,27 @@ export async function soonCheck({ phone, step, SITE, wait }) {
       if (!(await trails(w.page))) throw new Error("no trails in Mountain biking");
     }, 200);
   } finally { await w.ctx.close().catch(() => {}); }
+
+  // Picked at once, while the official squares asked for by the menu are still coming: the trails wait for them, or they'd be
+  // sorted without them (the square's download counts as asked for, so Mountain biking didn't wait for it; code review).
+  const v = await open(false);
+  try {
+    await step(v, "soon", "Mountain biking picked at once waits for the official trails the Sport menu asked for", async () => {
+      let came = 0;
+      await v.page.route("**/data/official/index.json*", (r) => r.fulfill({ contentType: "application/json", body: '{"v":2,"squares":{"50_-123":1}}' }));
+      await v.page.route("**/data/official/50_-123.json*", async (r) => { await wait(3000); came = Date.now(); await r.fulfill({ contentType: "application/json", body: '{"v":2,"lines":[]}' }); });
+      await v.page.route("**/data/ratings/index.json*", (r) => r.fulfill({ contentType: "application/json", body: '{"v":1,"squares":{}}' }));
+      await v.page.route("**/data/ratings/osm.json*", (r) => r.fulfill({ contentType: "application/json", body: '{"v":1,"ways":{}}' }));
+      await v.load();
+      await wait(6000);   // the page at rest, so nothing else holds the trails back
+      await v.page.click("#sportMapBtn");
+      await v.page.waitForFunction(() => window.__asked.some(([u]) => u === "data/official/50_-123.json"), null, { timeout: 5000 });
+      await v.page.click("#sportMenu [data-sport=mtb]");
+      for (let i = 0; i < 80 && !(await trails(v.page)); i++) await wait(50);
+      if (!(await trails(v.page))) throw new Error("no trails in Mountain biking");
+      if (!came) throw new Error("the trails were sorted before the official trails were in");
+    }, 200);
+  } finally { await v.ctx.close().catch(() => {}); }
 
   const q = await open(true);
   try {
