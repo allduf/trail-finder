@@ -94,6 +94,7 @@
     if (o.from && o.from.ll) from = { ll: [+o.from.ll[0], +o.from.ll[1]], name: o.from.name || "" };
     else if (!from || (from.me && !busy && !loops.length)) startHere();   // where you are now, not where the card was first opened (ADV bug hunt T4, 2026-12-11)
     render();
+    scenicRoads(); sightFile();   // read while the time and the roads are picked
     const el = $("mtDay");
     if (el && H.showCard) H.showCard(el);
   }
@@ -161,9 +162,12 @@
   const scenicRoads = () => (scenic = scenic || H.getJ("data/moto-scenic.json", 15000).then((j) => (j.roads || []).filter((r) => r.pts && r.pts.length > 1)).catch(() => { scenic = null; return []; }));
   let sightAll = null;   // the nightly file, all of Canada
   const sightCells = new Map();   // from Overpass while that file isn't there: by 1° cell
-  async function sightsNear(S, R) {
+  const sightFile = () => {
     if (sightAll === null) sightAll = H.getJ("ca/moto/sight.json", 20000).then((j) => (j.list || []).map((p) => ({ ll: [p[0], p[1]], n: H.realName(p[2]), k: KIND[p[3]] ? p[3] : "view", id: "s" + (p[4] || `${p[0]},${p[1]}`) })).filter((p) => p.n)).catch(() => false);
-    const all = await sightAll;
+    return sightAll;
+  };
+  async function sightsNear(S, R) {
+    const all = await sightFile();
     if (all) return all.filter((p) => kmB(S, p.ll) <= R);
     // Overpass: the named ones only, for the box around the start (1° cells, kept for the visit).
     const dLat = R / 111, dLon = R / (111 * Math.cos((S[0] * Math.PI) / 180)), todo = [];
@@ -302,7 +306,9 @@
   // A path is measured from its nearest point (i.near, narrowOf), not its middle: a long trail can pass the start.
   const startHits = (bad, S) => bad.filter((i) => i.p && (i.type === "narrow" ? (i.near || [i.p]).some((q) => kmB(q, S) < 0.3) : kmB(i.p, S) < 1.5));
   const NARROW_START = "narrow";
-  async function checked(r, locs, st, stale) {
+  // ends: whether r was asked for with its ends on a bigger road (two ideas are checked at once: the other one may have
+  // found the closure at the start after this one was asked).
+  async function checked(r, locs, st, stale, ends) {
     const excl = [], S = locs[0];
     for (let round = 0; round < 3; round++) {
       let c = null;
@@ -311,14 +317,14 @@
       const bad = stopsOf(c), atStart = startHits(bad, S);
       if (!bad.length) return { r, check: c };
       if (atStart.length) {
-        if (mainEnds) { const x = atStart.find((i) => i.type !== "narrow") || atStart[0]; startIn = x.type === "narrow" ? NARROW_START : x.label; return null; }   // a closure leads (rule 13)
-        mainEnds = true;
+        if (ends) { const x = atStart.find((i) => i.type !== "narrow") || atStart[0]; startIn = x.type === "narrow" ? NARROW_START : x.label; return null; }   // a closure leads (rule 13)
+        mainEnds = ends = true;
       } else {
         if (round === 2 || bad.some((i) => i.atPoint || !i.p)) return null;
         bad.forEach((i) => excl.push(i.p));
       }
       let r2 = null;
-      try { r2 = await H.routeStyled(locs, st, excl.slice(), { mainEnds }); } catch { r2 = null; }
+      try { r2 = await H.routeStyled(locs, st, excl.slice(), { mainEnds: ends }); } catch { r2 = null; }
       if (stale() || !r2 || !r2.line || r2.line.length < 2 || !r2.time || r2.ferry || !fits(r2)) return null;
       r = r2;
     }
@@ -355,8 +361,27 @@
     // The next idea to ask about: the best one, less for each idea already asked about in nearly the same direction
     // (Squamish, 3 h Most dirt: all 10 asks went south to North Shore viewpoints, none north up the valleys).
     const gapTo = (idea) => tried.reduce((m, g) => Math.min(m, angGap(g.dir, idea.dir)), 180);
-    const tryList = async (L2, cap) => {
-      const left = L2.slice();
+    // A loop goes on the card and the map as soon as it is found and checked (alex: nothing over 2 s; the first one came
+    // with the last one, after 15 to 21 s, 2027-01-01); the rest join it. Each keeps its colour. The map moves to the
+    // first one, and to all of them at the end unless it was touched.
+    touched = 0;
+    const show = () => {
+      const first = !loops.length;
+      loops = rank(got, st);
+      loopSt = st;
+      for (const x of loops) {
+        if (!x.col) x.col = COLS.find((c) => !loops.some((y) => y.col === c)) || COLS[0];
+        // Its heights, for the weather at its high point: asked while the other ideas are checked.
+        x.hp = x.hp || H.heightsOf(x.r.line, x.r.km).then((h) => { x.high = h.length ? h.reduce((a, b) => (b.m > a.m ? b : a)) : null; x.heights = h; }).catch(() => { x.high = null; });
+      }
+      draw(); outOnly();
+      if (first) fitAll();
+    };
+    // Two ideas at a time. With enough loops found, the one still being asked about isn't waited for.
+    let enough = null;
+    const full = new Promise((ok) => (enough = ok));
+    const tryList = (L2, cap) => { const left = L2.slice(); return Promise.race([full, Promise.all([lane(left, cap), lane(left, cap)])]); };
+    const lane = async (left, cap) => {
       while (left.length && tried.length < cap) {
         let bi = 0, bs = -Infinity;
         left.forEach((x, i) => { const v = x.sc - 2 * Math.max(0, (45 - gapTo(x)) / 45); if (v > bs) { bs = v; bi = i; } });
@@ -365,10 +390,10 @@
         if ([...got, ...tried].some((g) => g.main === idea.main || (idea.ids && g.ids && idea.ids.some((x) => g.ids.includes(x))))) continue;
         if (got.some((g) => angGap(g.idea.dir, idea.dir) < 50)) continue;
         tried.push(idea);
-        msg = `Checking loop ideas on the roads (${tried.length})…`; outOnly();
-        const locs = [S, ...idea.vias, S];
+        say(`Checking loop ideas on the roads (${tried.length})…`);
+        const locs = [S, ...idea.vias, S], ends = mainEnds;
         let r = null;
-        try { r = await H.routeStyled(locs, st, [], { mainEnds }); } catch (e) { r = null; if (!/^HTTP 4/.test(e && e.message)) fails++; }   // a 4xx is "no road there", not "no answer"
+        try { r = await H.routeStyled(locs, st, [], { mainEnds: ends }); } catch (e) { r = null; if (!/^HTTP 4/.test(e && e.message)) fails++; }   // a 4xx is "no road there", not "no answer"
         if (my !== seq) return;
         if (!r || !r.line || r.line.length < 2 || !r.time) continue;
         if (r.ferry) continue;   // a day loop that takes a ferry (Squamish to the Sunshine Coast, video filming 2026-11-30): not offered
@@ -376,14 +401,17 @@
         if (!fits(r)) continue;
         // Surfaces and closures before it is offered: a loop through a closure is routed around it, up to twice, and
         // dropped when it still crosses one or the way around is longer than the time asked.
-        msg = `Checking surfaces and closures on loop idea ${tried.length}…`; outOnly();
-        const ok = await checked(r, locs, st, () => my !== seq);
+        const taken = () => got.length >= WANT || got.some((g) => angGap(g.idea.dir, idea.dir) < 50);   // by the other idea asked at the same time
+        if (taken()) continue;
+        const ok = await checked(r, locs, st, () => my !== seq, ends);
         if (my !== seq) return;
-        if (!ok) continue;
+        if (!ok || taken()) continue;
         r = ok.r;
         const w = onTheWay(r, idea, stops, roads);
         if (w.same >= 0.5) continue;   // half of it or more on the same road both ways: not a loop (ADV video thread 2026-12-14: 44% on a Duffey Lake loop)
         got.push({ idea, main: idea.main, ids: idea.ids, r, locs, f: r.time / 3600 / hours, check: ok.check, ...w });
+        show();
+        if (got.length >= WANT) enough();
       }
     };
     // The first half of the asks with the rough speed; then the ideas are sized again from how the router's times
@@ -403,21 +431,19 @@
       if (my !== seq) return;
     }
     if (!got.length) { busy = 0; msg = !navigator.onLine ? "No signal: Day ride needs the route server." : startIn === NARROW_START ? "The start is on a way mapped as a path or trail, likely too narrow for a sidecar. Pick a start on a road." : startIn ? `The start is inside a closure: ${startIn}. Pick a start on a public road outside it.` : fails && !speeds.length ? "The route server didn't answer. Try again in a minute." : `None of the loop ideas came close to ${hours} h on the roads without a closure. Try another riding time or other roads.`; render(); return; }
-    loops = rank(got, st);
-    loopSt = st;
-    loops.forEach((x, i) => (x.col = COLS[i]));
-    msg = ""; draw(); render();
-    if (onMoto()) map.fitBounds(L.latLngBounds(loops.flatMap((x) => x.r.line)).pad(0.1));
-    // The heights for each, one at a time (the public route server): surfaces and closures were checked above.
-    for (const x of loops) {
-      try { const h = await H.heightsOf(x.r.line, x.r.km); x.high = h.length ? h.reduce((a, b) => (b.m > a.m ? b : a)) : null; x.heights = h; } catch { x.high = null; }
-      if (my !== seq) return;
-      outOnly();
-    }
+    say("");
+    if (!touched) fitAll();
+    await Promise.all(loops.map((x) => x.hp));
+    if (my !== seq) return;
     await weather(my);
     if (my !== seq) return;
-    busy = 0; render();
+    busy = 0; msg = ""; render();
   }
+  let touched = 0;   // the map, while loops were being found
+  map.getContainer().addEventListener("pointerdown", () => { touched = 1; }, { passive: true });
+  const fitAll = () => { if (onMoto() && loops.length) map.fitBounds(L.latLngBounds(loops.flatMap((x) => x.r.line)).pad(0.1)); };
+  // The line that says what the search is doing, on its own: writing the loops again would lose a tap on one.
+  function say(t) { msg = t; const p = document.querySelector("#mdOut > .md-wait:first-child"); if (p && t) p.textContent = t; else if (p) p.remove(); else outOnly(); }
 
   // ---------- rain and snow along each loop: the middle of 3 models (wxcheck.js) ----------
   async function weather(my) {
@@ -530,7 +556,7 @@
   function outOnly() { const o = $("mdOut"); if (o) { o.innerHTML = outHtml(); wireOut(o); } }
   function wireOut(el) {
     el.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => openLoop(loops[+b.dataset.open])));
-    el.querySelectorAll("[data-show]").forEach((b) => (b.onclick = () => { const x = loops[+b.dataset.show]; if (!x) return; const fit = () => map.fitBounds(L.latLngBounds(x.r.line).pad(0.1)); if (phone() && window.tfSnapTo) { window.tfSnapTo("peek"); setTimeout(fit, 400); } else fit(); }));
+    el.querySelectorAll("[data-show]").forEach((b) => (b.onclick = () => { const x = loops[+b.dataset.show]; if (!x) return; touched = 1; const fit = () => map.fitBounds(L.latLngBounds(x.r.line).pad(0.1)); if (phone() && window.tfSnapTo) { window.tfSnapTo("peek"); setTimeout(fit, 400); } else fit(); }));
   }
   // Plan a route takes it from here: the points, the style, back to the start, and the stops for its card.
   function openLoop(x) {

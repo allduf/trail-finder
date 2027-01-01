@@ -43,7 +43,16 @@
   // and lists then say what the place is instead.
   const realName = (s) => { s = String(s || "").trim(); return /^(none|null|undefined|n\/?a|unnamed|no name|noname|-|\?)$/i.test(s) ? "" : s; };
   const cleanName = (p) => (p && p[2] && !realName(p[2]) ? [...p.slice(0, 2), "", ...p.slice(3)] : p);
-  const postJ = (url, body, ms = 30000) => getJ(url, ms, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  // The public route server gets three questions at a time at most from here (surfaces, heights, riding times). A route
+  // itself never waits behind them.
+  let asking = 0;
+  const askers = [];
+  const postJ = async (url, body, ms = 30000) => {
+    const turn = url.startsWith(VALHALLA) && !/\/route$/.test(url);
+    if (turn) { if (asking >= 3) await new Promise((ok) => askers.push(ok)); else asking++; }
+    try { return await getJ(url, ms, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+    finally { if (turn) { const next = askers.shift(); if (next) next(); else asking--; } }
+  };
   const kmBetween = (a, b) => map.distance(a, b) / 1000;
   const fmtKm = (k) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : (k < 1 ? `${Math.round(k * 1000)} m` : k < 10 ? `${k.toFixed(1)} km` : `${Math.round(k).toLocaleString()} km`));
   const fmtH = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
@@ -1724,7 +1733,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       filters: how === "map_snap" ? { ...TRACE_ATTR, attributes: [...TRACE_ATTR.attributes, "shape"] } : TRACE_ATTR }, 40000);
     const legs = await Promise.all(legAt.map(async ([base, n]) => {
       const pts = line.slice(base, base + n);
-      try { const at = await trace(pts, "edge_walk"); if (at && at.edges) return { pts, edges: at.edges }; } catch (e) { /* matched below */ }
+      const whole = async () => { try { const at = await trace(pts, "edge_walk"); return at && at.edges ? { pts, edges: at.edges } : null; } catch (e) { return null; } };
       // Map matching takes at most 200 km at a time (a 229 km loop from Whistler had no surfaces, 2026-12-01): in pieces
       // of about 150 km, joined. A piece also ends where the line turns round (at a point you put in, part way along a
       // road): the exact walk can't turn round inside a road, and map matching then went on to the next corner and back,
@@ -1739,6 +1748,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
         if (prev && prev.h != null) { let t = Math.abs(h - prev.h); if (t > Math.PI) t = 2 * Math.PI - t; if (t > (150 * Math.PI) / 180 && cutAt.size < 12 && vias.some((v) => kmBetween(v, pts[i - 1]) < 0.5)) cutAt.add(i - 1); }
         prev = { h };
       }
+      // A line that turns round part way fails that exact walk nearly every time: its pieces are asked for first (half a
+      // second less on most Day ride loops, 2027-01-01).
+      if (!cutAt.size) { const at = await whole(); if (at) return at; }
       const pieces = [];
       for (let i = 1, from = 0, run = 0; i < pts.length; i++) {
         run += kmBetween(pts[i - 1], pts[i]);
@@ -1761,7 +1773,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
         }
         return { pts: all, edges: eds };
       }
-      return { pts, edges: [] };   // no surfaces for this leg
+      return (cutAt.size && (await whole())) || { pts, edges: [] };   // no edges: no surfaces for this leg
     }));
     if (!legs.some((l) => l.edges.length)) return { edges: null, line };
     const out = [], edges = [];
@@ -4140,14 +4152,13 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     timesTo: async (S, list, style) => {
       const was = planStyle; planStyle = STYLES[style] ? style : was;
       let co; try { co = costing(); } finally { planStyle = was; }
-      const out = [];
-      for (let i = 0; i < list.length; i += 25) {
-        const part = list.slice(i, i + 25);
+      const parts = [];
+      for (let i = 0; i < list.length; i += 25) parts.push(list.slice(i, i + 25));
+      return (await Promise.all(parts.map(async (part) => {
         const r = await postJ(`${VALHALLA}/sources_to_targets`, { sources: [{ lat: S[0], lon: S[1] }], targets: part.map((p) => ({ lat: p[0], lon: p[1] })), costing: "motorcycle", costing_options: { motorcycle: co } }, 20000).catch(() => null);
         const row = r && r.sources_to_targets && r.sources_to_targets[0];
-        part.forEach((p, j) => { const x = row && row[j]; out.push(!row ? null : !x || x.time == null ? { t: null } : { t: x.time, off: Number.isFinite(x.end_lat) ? kmBetween(p, [x.end_lat, x.end_lon]) : 0 }); });
-      }
-      return out;
+        return part.map((p, j) => { const x = row && row[j]; return (!row ? null : !x || x.time == null ? { t: null } : { t: x.time, off: Number.isFinite(x.end_lat) ? kmBetween(p, [x.end_lat, x.end_lon]) : 0 }); });
+      }))).flat();
     },
     // The same to one point with a full route: the router's quick table answers "no way" for most points over about 100 km
     // of road, though there is one. null: no answer (signal).
@@ -4169,6 +4180,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     campsOf: async () => { await Promise.resolve(loadPts("camp")).catch(() => {}); return campsAll(); },   // campsites and rec sites (Day ride's Most dirt)
     // Surfaces (OpenStreetMap through Valhalla) and closures along a routed loop: { pct (dirt %), longest, closures }.
     checkLoop: async (r, locs) => {
+      closureData(r); roadLive(L.latLngBounds(r.line)).catch(() => {});   // asked now, kept for closuresOf: not after the surfaces
       const ed = await edgesOf(r.line, r.legAt, locs).catch(() => ({ edges: null, line: r.line }));
       if (ed.line !== r.line) { reindexParts(r.parts, ed.line); r.line = ed.line; }
       r.edges = ed.edges;

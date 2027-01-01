@@ -4,6 +4,7 @@
 //    flat map's trail lines. None of those looks may meet a line any more, and what covers the map is still found.
 //  - Hiking, an area with many trails: 2.9 s of cleaning every name of the trail facts again for every trail.
 //  - Adventure moto, Fuel & camp: the card waited for its layers.
+//  - Adventure moto, Day ride: the first loop came with the last one, after 15 to 21 s.
 //  - Mountain biking, Plan a route: 6 s, 2.5 of them waiting for a street server that had refused at once.
 //  - Old vs new photos: 3 to 5 s for the first ones, 6 to 12 s for all, asked one after the other.
 // Counted or played by the test, so a busy machine can't fail it.
@@ -45,6 +46,46 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
         if (!r.card) throw new Error("the card isn't there right after the tap");
         if (r.layers) throw new Error("the tap switches the layers on before its card can show");
         if (!r.then) throw new Error("the layers never came on");
+      }, 200);
+      await step(p, "sweep", "Day ride shows the first loop while the others are still being asked about", async () => {
+        const r = await page.evaluate(async () => {
+          const t = window.tfMoto.trip, D = window.tfMotoDay, keep = { ...t };
+          const S = [57.5, -125.5], off = (dn, de) => [S[0] + dn / 111.2, S[1] + de / (111.2 * Math.cos((S[0] * Math.PI) / 180))];
+          const W = [off(40, 0), off(0, 40), off(-40, 0), off(0, -40)];
+          const out = () => document.getElementById("mdOut"), cards = () => out() ? out().querySelectorAll(".md-loop").length : 0;
+          const until = async (f, ms) => { for (const t0 = Date.now(); !f() && Date.now() - t0 < ms;) await new Promise((ok) => setTimeout(ok, 50)); return f(); };
+          let go, asked = 0, most = 0, now = 0;
+          const rest = new Promise((ok) => (go = ok));
+          try {
+            Object.assign(t, {
+              ptsOf: async (k) => (k === "hot" ? W.map((w, i) => [w[0], w[1], "Spring " + "ABCD"[i], "", "t" + i]) : []), campsOf: async () => [], timesTo: async (S0, l) => l.map(() => null),
+              getJ: async (u) => { if (/moto-scenic/.test(u)) return { roads: [] }; if (/sight\.json/.test(u)) return { list: [] }; throw new Error("HTTP 503"); },
+              routeStyled: async (locs) => {
+                most = Math.max(most, ++now);
+                if (asked++) await rest;   // only the first one is answered
+                now--;
+                const w = locs[1], side = [w[0] + (w[1] - S[1]) * 0.3, w[1] + (S[0] - w[0]) * 0.6];
+                return { pts: locs, line: [locs[0], w, side, locs[locs.length - 1]], parts: [], km: 120, time: 2.7 * 3600, ferry: false, legAt: [[0, 4]] };
+              },
+              checkLoop: async () => ({ pct: 30, longest: 0, closures: { items: [], failed: [] } }), heightsOf: async () => [],
+            });
+            D.close(); D.open({ from: { ll: S, name: "Test start" } });
+            document.querySelector('#mtDay [data-h="3"]').click();
+            document.querySelector("#mtDay [data-d=find]").click();
+            await until(() => { const rk = document.querySelector("#tfRisk [data-rk=ok]"); if (rk) rk.click(); return asked; }, 10000);
+            await until(cards, 5000);
+            const first = cards(), busy = !!out().querySelector(":scope > .md-wait"), open = !!out().querySelector("[data-open]");
+            go();
+            await until(() => !document.querySelector("#mtDay [data-d=find][disabled]"), 20000);
+            const cols = [...out().querySelectorAll(".md-loop")].map((e) => e.style.getPropertyValue("--c"));
+            return { first, busy, open, most, cols, wait: !!out().querySelector(".md-wait") };
+          } finally { go(); Object.assign(t, keep); D.close(); }
+        });
+        if (!r.first) throw new Error("no loop on the card while the other ideas are still being asked about");
+        if (!r.busy || !r.open) throw new Error("the first loop shows without its button, or nothing says the search goes on");
+        if (r.most !== 2) throw new Error(`the route server gets ${r.most} ideas at once, not 2`);
+        if (r.cols.length !== 3 || new Set(r.cols).size !== 3) throw new Error(`3 loops with a colour each expected: ${r.cols.join(", ")}`);
+        if (r.wait) throw new Error("the card still says it is searching when it is done");
       }, 200);
       await step(p, "sweep", "3D in the app: the page doesn't look through the flat map's lines to find its own buttons", async () => {
         const r = await page.evaluate(async () => {
