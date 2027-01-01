@@ -2988,7 +2988,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     add.forEach((l) => shown.add(l));
     stopsAdded = [...new Set([...(stopsAdded || []).filter((l) => shown.has(l)), ...add])];   // with what it added before and is still on
     store.set("motoStopsAdded", stopsAdded);
-    view = "stops"; store.set("motoView", "stops");
+    view = "stops"; store.set("motoView", "stops"); store.set("motoLayers2", [...shown]);
     renderStops();
     // The card first, its layers once it's on the screen: together they froze the page for 1.1 to 1.4 s (slowed computer, 2027-01-01).
     requestAnimationFrame(() => setTimeout(applyLayers, 0));

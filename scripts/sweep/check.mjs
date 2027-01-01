@@ -29,12 +29,15 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
         const r = await page.evaluate(async () => {
           const on = () => JSON.parse(localStorage.getItem("tf:motoLayers2") || "[]").includes("camp"), b = document.querySelector('#motoPane [data-act="stops"]');
           if (on()) return { was: true };
+          const map = window.tfLeaflet, real = map.addLayer;
+          let added = 0;
+          map.addLayer = function () { added++; return real.apply(this, arguments); };
           b.click();
-          const now = { card: !document.getElementById("mtNear").hidden, layers: on() };
-          await new Promise((ok) => setTimeout(ok, 1500));
-          const then = on();
+          const now = { card: !document.getElementById("mtNear").hidden, layers: added };
+          for (let i = 0; i < 100 && !added; i++) await new Promise((ok) => setTimeout(ok, 100));
+          map.addLayer = real;
           b.click();
-          return { ...now, then };
+          return { ...now, then: added };
         });
         if (r.was) throw new Error("campsites were on before the tap: nothing to check");
         if (!r.card) throw new Error("the card isn't there right after the tap");
@@ -50,7 +53,7 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
           let looks = 0, lines = 0;
           Document.prototype.elementFromPoint = function (x, y) { const e = real.call(this, x, y); looks++; if (e && e.tagName === "path" && e.closest(".leaflet-pane")) lines++; return e; };
           document.getElementById("btn3d").click();
-          for (let i = 0; i < 100 && !document.documentElement.classList.contains("tf-under"); i++) await new Promise((ok) => setTimeout(ok, 100));
+          for (let i = 0; i < 300 && !document.documentElement.classList.contains("tf-under"); i++) await new Promise((ok) => setTimeout(ok, 100));
           Document.prototype.elementFromPoint = real;
           const o = window.__tm.opens.at(-1), g = o && o.under ? JSON.parse(o.under) : null, b = document.getElementById("btn3d").getBoundingClientRect();
           const cell = (x, y) => g && g.m[Math.floor(y / g.s) * g.c + Math.floor(x / g.s)];

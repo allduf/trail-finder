@@ -620,12 +620,13 @@ out center tags qt;`;
   let byName = null, byNameOf = null;
   const graded = (j) => {
     if (byNameOf === j) return byName;
-    byNameOf = j; byName = new Map();
+    const by = new Map();
     for (const e of j.hikes) {
       const g = e.level ? levelOf(e.level) : 0;
-      if (g) for (const n of new Set(e.n.map(fold))) (byName.get(n) || byName.set(n, []).get(n)).push({ e, g });
+      if (g) for (const n of new Set(e.n.map(fold))) (by.get(n) || by.set(n, []).get(n)).push({ e, g });
     }
-    return byName;
+    byNameOf = j;
+    return (byName = by);
   };
   function officialGrade(h) {
     const j = tInfo && !tInfo.then ? tInfo : null;
