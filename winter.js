@@ -3413,6 +3413,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // Picked from a list while planning with no points yet: that tour is the start of the plan.
     if (fly && plan.on && !plan.pts.length && !plan.seeding && !plan.startFor && r.lat == null && r.src !== "plan") setTimeout(() => { if (selected === r) planFromSelected(); }, 0);
     const d = $("skDetail");
+    // "Where do you start?" open on this card stays open, with what was typed, when the card is drawn again as more comes
+    // in about the same line (its terrain class, the forecast). Before, it closed under the finger on a slow signal.
+    const asking = was === r && !d.hidden && $("skFrom") && !$("skFrom").hidden ? $("skFrom") : null, typing = asking && asking.contains(document.activeElement) && document.activeElement;
     const isHut = r.lat != null, isStart = isHut && r.src === "c2c", t = isStart ? TYPES[r.type] || TYPES.tour : isHut ? HUT : TYPES[r.type] || TYPES.other;
     const osmType = { w: "way", r: "relation", n: "node" }[r.id[0]];
     const mine = r.src === "plan" || r.src === "trip";   // your planned tour, or a cabin trip's way in (cabin-trip.js)
@@ -3519,7 +3522,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // how do I say where I start? I think the easiest is to put a point on the map but we can have a search section
     // too"): where you are now (follow it as before), a point tapped on the map, or a place or lift searched. A start
     // you pick goes in Plan a tour with this line after it, from its top, and that tour's Go follows the whole way.
-    const from = $("skFrom");
+    let from = $("skFrom");
+    if (from && asking && fol) { from.replaceWith(asking); from = asking; fol.setAttribute("aria-expanded", "true"); if (typing) typing.focus({ preventScroll: true }); }
     if (fol) fol.addEventListener("click", () => {
       if (!from) { goNow(); return; }
       if (!from.hidden) { from.hidden = true; fol.setAttribute("aria-expanded", "false"); return; }

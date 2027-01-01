@@ -1253,6 +1253,9 @@ async function sportRun(sport, dev) {
       await page.waitForSelector("#skFrom:not([hidden]) [data-from=me]", { timeout: 5000 });
       if (!(await page.$("#skFrom [data-from=tap]")) || !(await page.$("#skFrom .ps-in"))) throw new Error("Go shows no Tap the map or search box");
       if (await page.evaluate(() => !!document.getElementById("navRoute") && !document.getElementById("navRoute").hidden)) throw new Error("Go started following before a start was picked");
+      // The card drawn again while it asks (the forecast or a terrain class coming in late: PR 1602's run, 2027-01-01) keeps the question.
+      await page.evaluate(() => { window.dispatchEvent(new CustomEvent("tf:ski-ates", { detail: { routes: [window.tfSki.trip.selected()] } })); });
+      if (!(await page.evaluate(() => { const f = document.getElementById("skFrom"); return !!f && !f.hidden && !!f.querySelector(".ps-in") && document.getElementById("skFollow").getAttribute("aria-expanded") === "true"; }))) throw new Error("the card was drawn again and closed Where do you start");
       await page.evaluate(() => { const i = document.querySelector("#skFrom .ps-in"); i.value = "Peak Express"; i.dispatchEvent(new Event("input", { bubbles: true })); });
       await page.waitForFunction(() => [...document.querySelectorAll("#skFrom .ps-hits button")].some((b) => /Lift top/.test(b.textContent) && /Peak Express/.test(b.textContent)), null, { timeout: 15000 });
       // A tour left on the map by the steps before is replaced: its "isn't saved" question is answered yes.
