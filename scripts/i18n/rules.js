@@ -438,7 +438,7 @@
     [/^No ski tour is mapped on (.+) in the app yet, so this one starts from the closest road to it\.$/, "Aucune sortie de ski n'est encore tracée sur $1 dans l'appli : celle-ci part donc de la route la plus proche."],
     [/^A tour to (.+)$/, "Une sortie vers $1"],
     [/^No ski tour is mapped on (.+) in the app yet\.$/, "Aucune sortie de ski n'est encore tracée sur $1 dans l'appli."],
-    [/^Two less exposed ways are worked out: from the closest road, (.+), and from the plowed road or parking lot within 9 km that gives a less exposed way in\. Both are drawn on the map: tap the one you want\.$/, "Deux chemins moins exposés sont calculés : depuis la route la plus proche, $1, et depuis la route déneigée ou le stationnement à moins de 9 km qui donne un chemin moins exposé. Les deux sont tracés sur la carte : touchez celui que vous voulez."],
+    [/^Two less exposed ways are worked out: from the closest road, (.+), and from the paved road or parking lot within 9 km that gives a less exposed way in\. Both are drawn on the map: tap the one you want\.$/, "Deux chemins moins exposés sont calculés : depuis la route la plus proche, $1, et depuis la route asphaltée ou le stationnement à moins de 9 km qui donne un chemin moins exposé. Les deux sont tracés sur la carte : touchez celui que vous voulez."],
     [/^Two ways to (.+)$/, "Deux chemins vers $1"],
     [/^Way A: from (.+)…$/, "Chemin A : depuis $1…"],
     [/^([AB]): from another spot on (.+), ([\d.]+) km from A's start$/, "$1 : depuis un autre endroit sur $2, à $3 km du départ de A"],

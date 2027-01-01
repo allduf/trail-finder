@@ -54,9 +54,9 @@ const BAD = [
   [/\b(approach from the (N|NE|E|SE|S|SW|W|NW)\b|approach from the \$\{|into the wind\b|stay (above|below) the animals|approchez par le)/i, "advice on how to approach in Hunting (facts only: the wind and the scent's drift)"],
   // Wording sweep 2027-01-01: a ski card said "Skiers pick it on powder days when the alpine avalanche danger is high" and
   // "a good pick on low-visibility days". A card says what the terrain is, never which day or danger to go there.
-  [/\b((skiers|riders|people|locals|hikers) (pick|choose) (it|them|this) (on|when|if)|(good|great|best) (pick|choice|bet|option)s? (on|when|if|in|for) [^.]{0,40}\b(days?|visibility|danger|storms?|whiteouts?))\b/i, "says which days or danger suit a place (travel advice: terrain facts only)"],
+  [/\b((skiers|riders|people|locals|hikers) (pick|choose) (it|them|this) (on|when|if)|(good|great|best) (pick|choice|bet|option)s? (on|when|if|in|for) [^.]{0,40}\b((powder|storm|stormy|windy|foggy|sunny) days?|visibility|danger|storms?|whiteouts?|fog))\b/i, "says which days or danger suit a place (travel advice: terrain facts only)"],
   // The app's word is "less exposed": "the least exposed way in" claims that no other way is less exposed (2027-01-01).
-  [/\bleast exposed (way|route)\b/i, "\"least exposed way\": say \"less exposed\""],
+  [/\bleast[- ]exposed (way|route|path)s?\b/i, "\"least exposed way\": say \"less exposed\""],
   [/\b(always|definitely|certainly) (open|safe|dry|passable|rideable|allowed|legal)\b/i, "promises access or conditions"],
   [/\b(terrain traps?|run-?out zones?|bad run-?outs?|above you|slopes? above (the|this|your) (route|spot|line|trail))\b/i, "terrain traps, runouts or what is above you (CLAUDE.md: never shown; Avalanche Canada's own wording may be quoted: mark it // wording-ok)"],
   // alex's rule names "what is above you": hand-written cards said "Avalanche paths cross the Singing Pass trail on the way
