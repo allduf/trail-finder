@@ -1005,6 +1005,7 @@ button.btn.box-btn[aria-pressed="true"] { background: var(--accent); color: var(
 .box-bar .btn { flex: 1; min-height: 46px; font-size: 1rem; }
 .box-bar #boxGo { flex: 1.8; }
 body.box-on .map-actions { display: none !important; }
+@media (max-width: 760px) { body.box-on .map-tools #locate { display: none; } }   /* it covered the end of "Save this square" (alex 2026-12-30) */
 body.box-on .leaflet-bottom.leaflet-left { visibility: hidden; }   /* the Key button would cover Cancel on a phone */
 @media (max-width: 760px) { .box-bar { bottom: calc(var(--sheet-vis) + 10px); } }
 .status { padding: 10px 16px; font-size: .9rem; color: var(--muted); border-bottom: 1px solid var(--line); }
@@ -2804,8 +2805,8 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
     if (remember && !skiing() && !satSport()) store.set(moto() ? "basemapMoto" : "basemap4", key);
     const note = $("mapNote");
     note.hidden = use === key;
-    if (use !== key) note.textContent = noNet ? "No signal: this map style isn't saved for offline use, so your saved map is shown."
-      : key === "osm" && FROM_FILE
+    if (noNet) note.hidden = true;   // offline.js's own line says it
+    else if (use !== key) note.textContent = key === "osm" && FROM_FILE
       ? "The official OpenStreetMap map only loads on a website, not in a file opened from your computer. Showing the closest copy that works."
       : "That map style didn't load here, so a similar one is shown.";
   }
