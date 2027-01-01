@@ -13220,6 +13220,9 @@ for (const dev of DEVICES) {
     // Skiing's runs at opening and Mountain biking's trails from Skiing, soon enough (alex's iPhone 2027-01-01): scripts/soon/check.mjs.
     if (SPORTS.includes("ski") && SPORTS.includes("mtb")) await import("./soon/check.mjs").then((m) => m.soonCheck({ phone, step, SITE, wait }))
       .catch((e) => { results.push({ sport: "soon", step: "check", ok: false, note: String(e.message || e).split("\n")[0] }); console.log(`✗ soon: ${e.message || e}`); });
+    // Freezes found when every sport was timed (2027-01-01): 3D in Adventure moto and Skiing, Hiking's grades, Fuel & camp.
+    await import("./sweep/check.mjs").then(async (m) => { const keys = [...(await iosKeys())]; return m.sweepCheck({ phone, step, SITE, wait, SPORTS, app: (ctx) => ctx.addInitScript(appStandIn, { platform: "ios", keys, admin: false, photos: "sharp" }) }); })
+      .catch((e) => { results.push({ sport: "sweep", step: "check", ok: false, note: String(e.message || e).split("\n")[0] }); console.log(`✗ sweep: ${e.message || e}`); });
     // First Nation land in every sport (alex 2026-12-30): one switch, the same everywhere: scripts/fnland/check.mjs.
     await import("./fnland/check.mjs").then((m) => m.fnLandCheck({ phone, step, SITE, wait, SPORTS, results }))
       .catch((e) => results.push({ sport: "fnland", step: "First Nation land in every sport", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
