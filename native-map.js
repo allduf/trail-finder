@@ -479,7 +479,7 @@
     return map.latLngToContainerPoint([nativeAt.lat, nativeAt.lon]).distanceTo(map.latLngToContainerPoint([e.lat, e.lon])) > 60;
   };
   let fingersSaid = false;   // "fingers" told the page already: the move's "moved" (hand) doesn't again
-  TrailMap.addListener("fingers", () => { if (open) { fingersSaid = true; handMove(); } });
+  TrailMap.addListener("fingers", () => { clearTimeout(restT); if (open) { fingersSaid = true; handMove(); } });
   TrailMap.addListener("moved", (e) => {
     if (Date.now() - camAt > 2500) movedAt = Date.now();
     if (!open) return;
