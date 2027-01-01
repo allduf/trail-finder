@@ -25,6 +25,9 @@
     return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
   }
   const key = (p) => p[0].toFixed(5) + "," + p[1].toFixed(5);
+  // A way's points as keys, kept: written out again for every route they were a good part of its time.
+  const keyKeep = new WeakMap();
+  const keysOf = (w) => { let k = keyKeep.get(w.geom); if (!k) keyKeep.set(w.geom, (k = w.geom.map(key))); return k; };
   const nameOf = (w) => (w.road ? w.name : (w.tags.name || w.tags["mtb:name"] || "")).trim();
   const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1) + " km"));
   const SNAP_M = 80;              // a tap this close to a trail starts or ends on it
@@ -168,11 +171,14 @@
       });
     });
     const osmApi = () => part(s, w, size, 0);
-    // Overpass first; if it hasn't answered in 2.5 s (busy), the other Overpass and the OpenStreetMap map call race
-    // it, and the first answer wins. (They used to be tried one after the other: up to a minute when Overpass hung.)
-    const wait = (f) => new Promise((ok) => setTimeout(ok, 2500)).then(f);
+    // Overpass first; if it hasn't answered in 1.2 s (busy), or as soon as it refuses (several squares at once are often too
+    // many for it), the other Overpass and the OpenStreetMap map call race it, and the first answer wins. (They used to be
+    // tried one after the other: up to a minute when Overpass hung. Then they waited 2.5 s even when it had refused in
+    // 0.3 s, and a route in Mountain biking took 6 s: timing of every sport, 2027-01-01.)
+    const first = overpass("https://overpass-api.de/api/interpreter");
+    const late = Promise.race([new Promise((ok) => setTimeout(ok, 1200)), first.catch(() => {})]), wait = (f) => late.then(f);
     try {
-      return await Promise.any([overpass("https://overpass-api.de/api/interpreter"),
+      return await Promise.any([first,
         wait(() => overpass("https://maps.mail.ru/osm/tools/overpass/api/interpreter")), wait(osmApi)]);
     } catch { return null; }
   }
@@ -205,6 +211,12 @@
       const d = (sq) => { const [i, j] = sq.split(":").map(Number); return Math.hypot((i + 0.5) * 0.02 - c.lat, ((j + 0.5) * 0.02 - c.lng) * 0.65); };
       if (sqs.length) loadSquares(sqs.sort((x, y) => d(x) - d(y)).slice(0, 9));
     }, 800);
+  }
+  // The first point is down: the streets around it (the 9 squares, about 2 km each way) are on their way before the second.
+  function loadRound(ll) {
+    const i0 = Math.floor(ll[0] / 0.02), j0 = Math.floor(ll[1] / 0.02), now = Date.now(), sqs = [];
+    for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) { const sq = i + ":" + j; if (!connectors.has(sq) && !connLoading.has(sq) && !(connFailed.get(sq) > now - 60000)) sqs.push(sq); }
+    if (sqs.length) loadSquares(sqs).catch(() => {});
   }
   // The main roads all over a box (up to 16 squares of 0.05 degrees).
   function loadMain(box) {
@@ -495,11 +507,11 @@
   function graph(ways, ht, opts = {}) {
     const adj = new Map(), pos = new Map(), owner = new Map(), h = new Map();
     const add = (k1, k2, d, w, dir) => { if (!adj.has(k1)) adj.set(k1, []); adj.get(k1).push([k2, d, w, dir]); };
-    ways.forEach((w) => w.geom.forEach((p) => {
-      const k = key(p);
+    ways.forEach((w) => { const ks = keysOf(w); w.geom.forEach((p, vi) => {
+      const k = ks[vi];
       if (!pos.has(k)) pos.set(k, p);
       if (!owner.has(k)) owner.set(k, w); else if (owner.get(k) !== w) owner.set(k, null);   // null: already a junction
-    }));
+    }); });
     // Every stretch in a grid of about 100 m cells.
     const CY = 0.0009, CX = 0.0013, grid = new Map(), cellOf = (p) => [Math.floor(p[0] / CY), Math.floor(p[1] / CX)];
     ways.forEach((w) => {
@@ -507,29 +519,35 @@
       for (let i = 0; i < g.length - 1; i++) {
         const [a0, a1] = cellOf(g[i]), [b0, b1] = cellOf(g[i + 1]);
         for (let y = Math.min(a0, b0); y <= Math.max(a0, b0); y++) for (let x = Math.min(a1, b1); x <= Math.max(a1, b1); x++) {
-          const c = y + ":" + x;
-          if (!grid.has(c)) grid.set(c, []);
-          grid.get(c).push([w, i]);
+          const c = y * 1e6 + x;   // a number: words made at every look were half the graph's time
+          let l = grid.get(c);
+          if (!l) grid.set(c, (l = []));
+          l.push(w, i);
         }
       }
     });
     const splits = new Map();   // way -> Map(segment -> [[t, key]])
     const bridgeEnd = opts.bridge || BRIDGE_M, far = new Set();
-    ways.forEach((w) => w.geom.forEach((p, vi) => {
-      const k = key(p);
+    ways.forEach((w) => { const ks = keysOf(w); w.geom.forEach((p, vi) => {
+      const k = ks[vi];
       if (owner.get(k) === null) return;
       const end = vi === 0 || vi === w.geom.length - 1;
       if (!end && w.road) return;   // roads join at trails' points, and at their own ends
       const reach = end && !w.road && !w.conn && bridgeEnd < FAR_M;   // a trail's own end may reach further
       const max = end ? (reach ? FAR_M : bridgeEnd) : NEAR_M, kx = Math.cos(p[0] * RAD) * R * RAD, ky = R * RAD, [cy, cx] = cellOf(p);
       let best = null;
-      for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) (grid.get(y + ":" + x) || []).forEach(([w2, i]) => {
-        if (w2 === w) return;
+      for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) {
+       const cell = grid.get(y * 1e6 + x);
+       if (cell) for (let c = 0; c < cell.length; c += 2) {
+        const w2 = cell[c], i = cell[c + 1];
+        if (w2 === w) continue;
         const g = w2.geom, ax = (g[i][1] - p[1]) * kx, ay = (g[i][0] - p[0]) * ky, bx = (g[i + 1][1] - p[1]) * kx, by = (g[i + 1][0] - p[0]) * ky;
+        if ((ax > max && bx > max) || (ax < -max && bx < -max) || (ay > max && by > max) || (ay < -max && by < -max)) continue;   // too far on one side
         const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
         const d = Math.hypot(ax + t * dx, ay + t * dy);
         if (d < max && (!best || d < best.d)) best = { w2, i, t, d, len: Math.sqrt(l2) };
-      });
+       }
+      }
       if (!best) return;
       const g = best.w2.geom, along = best.t * best.len;
       let k2;
@@ -549,11 +567,11 @@
         add(k, k2, d, null, 0); add(k2, k, d, null, 0);
         if (end && best.d >= bridgeEnd) { far.add(k + "|" + k2); far.add(k2 + "|" + k); }
       }
-    }));
+    }); });
     ways.forEach((w) => {
-      const g = w.geom, one = opts.anyWay ? 0 : wayOf(w), sp = splits.get(w);
+      const g = w.geom, ks = keysOf(w), one = opts.anyWay ? 0 : wayOf(w), sp = splits.get(w);
       for (let i = 0; i < g.length - 1; i++) {
-        const chain = [key(g[i]), ...(sp && sp.has(i) ? sp.get(i).sort((x, y) => x[0] - y[0]).map((x) => x[1]) : []), key(g[i + 1])];
+        const chain = [ks[i], ...(sp && sp.has(i) ? sp.get(i).sort((x, y) => x[0] - y[0]).map((x) => x[1]) : []), ks[i + 1]];
         for (let j = 1; j < chain.length; j++) {
           const k0 = chain[j - 1], k = chain[j];
           if (k0 === k) continue;
@@ -725,11 +743,15 @@
   // A leg; if nothing joins the two points along trails and roads, the streets and paths around them are loaded and
   // it is tried again, so the straight dash is left only where nothing at all is mapped.
   async function legFor(a, b) {
+    // A point tapped before the streets around it were in joins them now: with nothing left to load, the leg stayed a
+    // straight dash "off mapped trails" beside a street that had come in since.
+    const onto = () => [a, b].forEach((s) => { if (!s.snap && s.tap) { const sn = snap(s.tap); if (sn) Object.assign(s, { ll: sn.q, snap: sn }); } });
+    onto();
     const c0 = connN, l = await legOn(a, b), s0 = stops[0] ? stops[0].ll : a.ll;
     if (!l.gap && how !== "shuttle") return l;
     await loadConnectors([...(l.gap ? [[a.tap || a.ll, b.tap || b.ll]] : []), ...(how === "shuttle" ? [[s0, s0]] : [])]);
     if (connN === c0) return l;
-    [a, b].forEach((s) => { if (!s.snap && s.tap) { const sn = snap(s.tap); if (sn) Object.assign(s, { ll: sn.q, snap: sn }); } });
+    onto();
     return legOn(a, b);
   }
   async function legOn(a, b) {
@@ -815,6 +837,7 @@
       try { if (stops.length) legs.push(await legFor(stops[stops.length - 1], stop)); } finally { busy--; }
       stops.push(stop);
       draw(); save();
+      if (stops.length === 1) loadRound(ll);
     });
   }
   function undo() {

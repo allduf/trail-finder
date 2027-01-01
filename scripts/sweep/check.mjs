@@ -1,9 +1,10 @@
 // Freezes found when every sport was timed (2027-01-01, a computer slowed 4 times; rule: nothing over 2 s). Called by
-// scripts/phone-test.mjs: sweepCheck({ phone, step, SITE, wait, SPORTS, app }); app(ctx) plays the iPhone app. About 40 s.
+// scripts/phone-test.mjs: sweepCheck({ phone, step, SITE, wait, SPORTS, app }); app(ctx) plays the iPhone app. About 1 min.
 //  - Adventure moto and Skiing, 3D in the app: the page stood still 3.4 s looking for what is at 2,600 points through the
 //    flat map's trail lines. None of those looks may meet a line any more, and what covers the map is still found.
 //  - Hiking, an area with many trails: 2.9 s of cleaning every name of the trail facts again for every trail.
 //  - Adventure moto, Fuel & camp: the card waited for its layers.
+//  - Mountain biking, Plan a route: 6 s, 2.5 of them waiting for a street server that had refused at once.
 // Counted or played by the test, so a busy machine can't fail it.
 const AT = [50.1, -122.95], UPD = "2027-01-01T00:00:00Z";
 
@@ -64,6 +65,43 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
         if (r.lines) throw new Error(`${r.lines} of ${r.looks} looks went through the flat map's lines`);
         if (r.button !== "0" || r.map !== "1") throw new Error(`the phone's map is told the 3D button is ${r.button === "0" ? "a button" : "map"} and the map is ${r.map === "1" ? "map" : "a button"}`);
         if (r.left) throw new Error("the flat map stays marked as hidden");
+      }, 200);
+    } finally { await p.ctx.close().catch(() => {}); }
+  }
+
+  if (SPORTS.includes("mtb")) {
+    const A = [50.1005, -122.9505], B = [50.1055, -122.9455], asked = [], cors = { "access-control-allow-origin": "*" };
+    let refused = 0;
+    const p = await open("mtb", async (page) => {
+      await page.route("**/data/mtb-*.json*", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ v: 1, builtAt: UPD, routes: {}, ways: {} }) }));
+      await page.route(/overpass/, (r) => { refused = refused || Date.now(); return r.fulfill({ status: 429, headers: cors, body: "" }); });
+      await page.route(/api\.openstreetmap\.org\/api\/0\.6\/map\.json/, async (r) => { asked.push(Date.now()); await wait(300); await r.fulfill({ contentType: "application/json", headers: cors, body: JSON.stringify({ elements: [
+        { type: "node", id: 1, lat: A[0], lon: A[1] }, { type: "node", id: 2, lat: A[0], lon: B[1] }, { type: "node", id: 3, lat: B[0], lon: B[1] },
+        { type: "way", id: 10, nodes: [1, 2, 3], tags: { highway: "residential", name: "Test Street" } }] }) }).catch(() => {}); });
+    }), { page } = p;
+    try {
+      await step(p, "sweep", "Plan a route: a street server that refuses is replaced at once, and the first point joins the streets that came in after it", async () => {
+        const tap = (ll) => page.evaluate((a) => {
+          const m = window.tfLeaflet, q = m.latLngToContainerPoint(a), b = m.getContainer().getBoundingClientRect(), x = q.x + b.left, y = q.y + b.top, e = document.elementFromPoint(x, y);
+          for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) e.dispatchEvent(new (t[0] === "p" ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window, detail: 1 }));
+        }, ll);
+        await page.evaluate(() => window.tfLeaflet.setView([50.095, -122.948], 14, { animate: false }));
+        await page.evaluate(() => document.getElementById("planBtn").click());
+        await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 3000 }).catch(() => {});
+        await page.waitForFunction(() => { const e = [...document.querySelectorAll("button, a")].find((x) => x.offsetParent && /tap points on the map/i.test(x.textContent)); if (e) e.click(); return !!e; }, null, { timeout: 10_000 });
+        await wait(300);
+        await tap(A);
+        for (let i = 0; i < 100 && !asked.length; i++) await wait(100);
+        if (!asked.length || !refused) throw new Error("no street server was asked");
+        if (asked[0] - refused > 2000) throw new Error(`the next server was asked ${asked[0] - refused} ms after the first one refused`);
+        for (let n = -1; n !== asked.length;) { n = asked.length; await wait(1500); }   // every square in
+        await tap(B);
+        const text = () => page.evaluate(() => [...document.querySelectorAll("[id*=plan], [class*=plan]")].filter((e) => e.offsetParent).map((e) => e.textContent).join(" "));
+        let t = "";
+        for (let i = 0; i < 100 && !/off mapped|Test Street/.test(t); i++) { await wait(100); t = await text(); }
+        if (!/Test Street/.test(t) || /off mapped/.test(t)) throw new Error(`the two points aren't joined by the street between them: ${t.slice(0, 120)}`);
+        await page.evaluate(() => document.getElementById("planBtn").click());   // closed again
+        await wait(600);
       }, 200);
     } finally { await p.ctx.close().catch(() => {}); }
   }
