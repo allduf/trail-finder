@@ -83,26 +83,27 @@ export async function soonCheck({ phone, step, SITE, wait }) {
     }, 200);
   } finally { await w.ctx.close().catch(() => {}); }
 
-  // Picked at once, while the official squares asked for by the menu are still coming: the trails wait for them, or they'd be
-  // sorted without them (the square's download counts as asked for, so Mountain biking didn't wait for it; code review).
-  const v = await open(false);
-  try {
-    await step(v, "soon", "Mountain biking picked at once waits for the official trails the Sport menu asked for", async () => {
-      let came = 0;
-      await v.page.route("**/data/official/index.json*", (r) => r.fulfill({ contentType: "application/json", body: '{"v":2,"squares":{"50_-123":1}}' }));
-      await v.page.route("**/data/official/50_-123.json*", async (r) => { await wait(3000); came = Date.now(); await r.fulfill({ contentType: "application/json", body: '{"v":2,"lines":[]}' }); });
-      await v.page.route("**/data/ratings/index.json*", (r) => r.fulfill({ contentType: "application/json", body: '{"v":1,"squares":{}}' }));
-      await v.page.route("**/data/ratings/osm.json*", (r) => r.fulfill({ contentType: "application/json", body: '{"v":1,"ways":{}}' }));
-      await v.load();
-      await wait(6000);   // the page at rest, so nothing else holds the trails back
-      await v.page.click("#sportMapBtn");
-      await v.page.waitForFunction(() => window.__asked.some(([u]) => u === "data/official/50_-123.json"), null, { timeout: 5000 });
-      await v.page.click("#sportMenu [data-sport=mtb]");
-      for (let i = 0; i < 80 && !(await trails(v.page)); i++) await wait(50);
-      if (!(await trails(v.page))) throw new Error("no trails in Mountain biking");
-      if (!came) throw new Error("the trails were sorted before the official trails were in");
-    }, 200);
-  } finally { await v.ctx.close().catch(() => {}); }
+  // Picked at once, while a square of official trails or ratings asked for by the menu is still coming: the trails wait for it,
+  // or they'd be sorted without it (a square on its way counted as there already; code review).
+  for (const [kind, v] of [["official", 2], ["ratings", 1]]) {
+    const o = await open(false);
+    try {
+      await step(o, "soon", `Mountain biking picked at once waits for the ${kind} square the Sport menu asked for`, async () => {
+        let came = 0;
+        for (const [k, n] of [["official", 2], ["ratings", 1]]) await o.page.route(`**/data/${k}/index.json*`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: n, squares: k === kind ? { "50_-123": 1 } : {} }) }));
+        await o.page.route(`**/data/${kind}/50_-123.json*`, async (r) => { await wait(3000); came = Date.now(); await r.fulfill({ contentType: "application/json", body: JSON.stringify({ v, lines: [] }) }).catch(() => {}); });
+        await o.page.route("**/data/ratings/osm.json*", (r) => r.fulfill({ contentType: "application/json", body: '{"v":1,"ways":{}}' }));
+        await o.load();
+        await wait(6000);   // the page at rest, so nothing else holds the trails back
+        await o.page.click("#sportMapBtn");
+        await o.page.waitForFunction((u) => window.__asked.some(([x]) => x === u), `data/${kind}/50_-123.json`, { timeout: 5000 });
+        await o.page.click("#sportMenu [data-sport=mtb]");
+        for (let i = 0; i < 120 && !(await trails(o.page)); i++) await wait(50);
+        if (!(await trails(o.page))) throw new Error("no trails in Mountain biking");
+        if (!came) throw new Error(`the trails were sorted before the ${kind} square was in`);
+      }, 200);
+    } finally { await o.ctx.close().catch(() => {}); }
+  }
 
   const q = await open(true);
   try {

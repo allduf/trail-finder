@@ -8390,7 +8390,7 @@ out body;`;
   mtbStart = () => {
     if (mtbOff()) return;
     const b = map.getBounds();
-    viewSquares = Promise.all([viewSquares, warmSquares, window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b)]).catch(() => {});
+    viewSquares = Promise.all([viewSquares, window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b)]).catch(() => {});
     loadAllTrails(); render();
   };
   document.addEventListener("tf:welcomepick", () => mtbStart());
@@ -8400,16 +8400,15 @@ out body;`;
   // for MTB. Not in Skiing (its 3D map needs the memory and the signal), with no signal, or with Data Saver on.
   const skiOn = () => document.body.classList.contains("sport-ski");
   let warmT = 0;
-  let warmSquares = Promise.resolve();   // the squares asked for ahead, and the ratings file: still coming, the sorting waits
   const warmNow = (sort) => {
     const c = map.getCenter(), b = map.getBounds();
     // A fetch that failed here isn't kept: picking MTB later asks again.
     const files = ZONES.filter((z) => z.bounds.contains(c)).map((z) => { const n = `mtb-${z.id}.json`; return [z, nightly(n).then((f) => { if (!f && !allLoads.has(z.id)) nightlyFiles.delete(n); return f; })]; });
     // The squares only before MTB was first picked: their arrival checks the trails already loaded again, and redraws them.
     if (allLoads.size || (state.trails && state.trails.length)) return;
-    warmSquares = Promise.all([warmSquares, window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b), window.tfRatings && window.tfRatings.ready]).catch(() => {});
+    const squares = Promise.all([window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b), window.tfRatings && window.tfRatings.ready]).catch(() => {});
     // Sorted too (a few hundred at a time), or a phone still sorts for half a second after the tap.
-    if (sort) files.forEach(([z, file]) => Promise.all([file, warmSquares]).then(([f]) => {
+    if (sort) files.forEach(([z, file]) => Promise.all([file, Promise.race([squares, new Promise((r) => setTimeout(r, 4000))])]).then(([f]) => {
       if (!f || f.v !== 1 || noWarm() || allLoads.has(z.id) || readyLists.has(z.id)) return;
       readyLists.forEach((_, id) => { if (!files.some(([q]) => q.id === id)) readyLists.delete(id); });   // only where the map is now
       readyLists.set(z.id, sortList(f).catch(() => null));

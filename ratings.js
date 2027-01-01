@@ -22,7 +22,7 @@
   // ---------- official lines (like official.js) ----------
   const CELL = 0.005, NEAR_M = 40, SHARE = 0.6;
   let index = null;
-  const squares = new Map();
+  const squares = new Map(), onWay = new Map();   // onWay: square -> its download, until it's in
   const getIndex = () => index || (index = fetch(DIR + "index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
   const sq = (v) => Math.floor(v * 2) / 2;
   function prepare(f) {
@@ -45,15 +45,16 @@
       if (!ix || ix.v !== 1 || !bounds) return;
       const s = bounds.getSouth(), n = bounds.getNorth(), w = bounds.getWest(), e = bounds.getEast();
       if ((n - s) * (e - w) > 4) return;
-      const want = [];
+      const want = [], coming = [];
       for (let la = sq(s); la <= n; la += 0.5) for (let lo = sq(w); lo <= e; lo += 0.5) {
         const k = la + "_" + lo;
-        if (!ix.squares[k] || squares.has(k)) continue;
+        if (!ix.squares[k]) continue;
+        if (squares.has(k)) { if (onWay.has(k)) coming.push(onWay.get(k)); continue; }   // asked for before, still on its way: waited for too
         const p = fetch(DIR + k + ".json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
-          .then((f) => { squares.set(k, f && f.v === 1 ? prepare(f) : new Map()); if (memo) memo.forget(offMemo, k); });
-        p.key = k; squares.set(k, null); want.push(p);
+          .then((f) => { squares.set(k, f && f.v === 1 ? prepare(f) : new Map()); if (memo) memo.forget(offMemo, k); onWay.delete(k); });
+        p.key = k; squares.set(k, null); onWay.set(k, p); want.push(p);
       }
-      if (!want.length) return;
+      if (!want.length) return Promise.all(coming).then(() => {});
       // Only trails whose box overlaps a new square can change: rating every loaded trail again froze the map for a
       // moment on each pan into a new square (alex, 2026-10-23).
       const fresh = want.map((p) => p.key.split("_").map(Number));
@@ -62,7 +63,7 @@
         for (const q of geom || []) { const [a, o] = pt(q); if (a < s) s = a; if (a > n) n = a; if (o < w) w = o; if (o > e) e = o; }
         return fresh.some(([a, o]) => s < a + 0.5 && n >= a && w < o + 0.5 && e >= o);
       };
-      return Promise.all(want).then(() => fire(touches));
+      return Promise.all(want).then(() => fire(touches)).then(() => Promise.all(coming)).then(() => {});
     });
   }
   function segDist(p, a0, a1, b0, b1) {

@@ -64,15 +64,16 @@ window.tfMemo = window.tfMemo || {
       if (!ix || ix.v !== 2 || !bounds) return;
       const s = bounds.getSouth(), n = bounds.getNorth(), w = bounds.getWest(), e = bounds.getEast();
       if ((n - s) * (e - w) > 4) return;   // zoomed far out (more than about 2 x 2 degrees): only load closer in
-      const want = [];
+      const want = [], coming = [];
       for (let la = sq(s); la <= n; la += 0.5) for (let lo = sq(w); lo <= e; lo += 0.5) {
         const k = la + "_" + lo;
-        if (!ix.squares[k] || squares.has(k)) continue;
+        if (!ix.squares[k]) continue;
+        if (squares.has(k)) { const q = squares.get(k); if (q && q.then) coming.push(q); continue; }   // asked for before, still on its way: waited for too
         const p = fetch(DIR + k + ".json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
           .then((f) => { squares.set(k, f && f.v === 2 ? prepare(f) : { lines: [], cells: new Map() }); forget(memo, k); });
         p.key = k; squares.set(k, p); want.push(p);
       }
-      if (!want.length) return;
+      if (!want.length) return Promise.all(coming).then(() => {});
       // touches(geom): could the new squares change this trail's match? (its box overlaps one of them)
       const fresh = want.map((p) => p.key.split("_").map(Number));
       const touches = (geom) => {
@@ -80,7 +81,7 @@ window.tfMemo = window.tfMemo || {
         for (const q of geom) { const [a, o] = pt(q); if (a < s) s = a; if (a > n) n = a; if (o < w) w = o; if (o > e) e = o; }
         return fresh.some(([a, o]) => s < a + 0.5 && n >= a && w < o + 0.5 && e >= o);
       };
-      return Promise.all(want).then(() => listeners.forEach((fn) => { try { fn(touches); } catch (err) { console.warn(err); } }));
+      return Promise.all(want).then(() => listeners.forEach((fn) => { try { fn(touches); } catch (err) { console.warn(err); } })).then(() => Promise.all(coming)).then(() => {});
     });
   }
 
