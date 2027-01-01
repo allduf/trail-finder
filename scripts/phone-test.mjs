@@ -8002,6 +8002,25 @@ async function appBuild(kind, desk = false) {
           await same("moved far away");
           await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); window.__tm.fire("moved", { lat: c.lat - 1.5, lon: c.lng - 2, zoom: m.getZoom() - 1, bearing: 0, pitch: 60 }); });
           await same("moved back");
+          // Zoomed in, the trails a fast zoom out would show are there already (alex's recording 2026-12-29 10:39 PM: most
+          // trails were gone for a second after one: native 3D had only those 2 screens around). Zoom 16 here: 2 screens
+          // are 0.02 degrees, 3 levels out show trails 0.1 degrees away.
+          await ev(() => {
+            const m = window.tfLeaflet, c = m.getCenter();
+            window.__tm.fire("moved", { lat: c.lat, lon: c.lng, zoom: 15, bearing: 0, pitch: 60 });
+            const at = (d, n) => window.__tfDiff.push(L.polyline([[c.lat, c.lng + d], [c.lat + 0.002, c.lng + d + 0.002]], { color: "#1971c2", weight: 3 }).bindTooltip(n).addTo(m));
+            at(0.001, "Zoom trail here"); at(0.1, "Zoom trail out there"); at(1, "Zoom trail far off");
+          });
+          const has = (n) => ev((n) => String((window.__tm.trails || {}).lines).includes(n), n);
+          await until(() => String((window.__tm.trails || {}).lines).includes("Zoom trail here"), null, 5000).catch(() => { throw new Error("zoomed in, a trail on screen didn't go to native 3D"); });
+          await until(() => String((window.__tm.trails || {}).lines).includes("Zoom trail out there"), null, 5000).catch(() => { throw new Error("zoomed in and at rest, native 3D hasn't the trails a zoom out would show"); });
+          if (await has("Zoom trail far off")) throw new Error("zoomed in, native 3D was sent a trail a degree away");
+          await same("zoomed in, at rest");
+          await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); window.__tm.fire("moved", { lat: c.lat, lon: c.lng, zoom: 13, bearing: 0, pitch: 60 }); });
+          await same("zoomed out");
+          await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); window.__tm.fire("moved", { lat: c.lat, lon: c.lng, zoom: 16, bearing: 0, pitch: 60 }); });
+          await same("zoomed in again");
+          if (!(await has("Zoom trail out there"))) throw new Error("zooming in took the trails around off native 3D");
         } finally {
           await ev(() => { (window.__tfDiff || []).forEach((l) => l.remove()); window.__tfDiff = null; });
         }

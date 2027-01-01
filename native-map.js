@@ -333,9 +333,19 @@
   }
   // { lines, dots: Map of k -> feature text, in the flat map's own order (Leaflet numbers, lowest first), dashes }.
   // keep false: hits (what a tap opens) stay as last sent.
-  function collect(keep = true) {
+  // Zoomed in, 2 screens each way is a small piece of the map: after a fast zoom out the rest had no trails for about a
+  // second, until the page sent them (alex's recording 2026-12-29 10:39 PM; filmed on the iPhone simulator 2026-12-31).
+  // So a trailDiff build keeps the trails it was sent within a wider box (area) as the map zooms in, and once the map
+  // rests gets the others there too (all), for a zoom out of up to 3 levels. Never before what's around the view.
+  let area = null, restT = 0;
+  const WIDE_FROM = 12, WIDE_MAX = 1.5e6;   // Leaflet zoom a wider box starts above; the most trail text (characters) for it
+  const wideBox = (part = 1) => map.getBounds().pad((5 * part * 2 ** Math.min(3, Math.max(0, map.getZoom() - WIDE_FROM)) - 1) / 2);
+  function collect(keep = true, all = false) {
     const lines = new Map(), dots = new Map(), dashes = new Set(), tapped = new Map();
     const near = map.getBounds().pad(2), hidden = new Map();
+    if (!diffs()) area = null;
+    else if (keep && (!area || !area.contains(near))) area = wideBox();
+    const has = (k) => !!had && (had.lines.has(k) || had.dots.has(k));
     const paneHidden = (o) => {
       const name = (o.renderer && o.renderer.options.pane) || o.pane || "overlayPane";
       if (!hidden.has(name)) { const el = map.getPane(name); hidden.set(name, !!el && getComputedStyle(el).display === "none"); }
@@ -346,7 +356,8 @@
       // smoothly; a copy here was a second dot left behind, and changed the trails each fix (sent again every second).
       if (!(l instanceof L.Path) || l.options.tfYou || paneHidden(l.options) || (skips.length && skipped(l))) return;
       const bb = l.getBounds ? l.getBounds() : L.latLngBounds([l.getLatLng()]);
-      if (!bb.isValid() || !near.intersects(bb) || l instanceof L.Circle) return;   // circles (radius rings) aren't trails
+      if (!bb.isValid() || l instanceof L.Circle) return;   // circles (radius rings) aren't trails
+      if (!near.intersects(bb) && !(area && (all || has(L.stamp(l))) && area.intersects(bb))) return;
       const tap = l.options.interactive !== false && l.listens("click");
       const f = featureOf(l, tap);
       if (!f) return;
@@ -378,7 +389,7 @@
   // sent: the whole text last sent (older builds); had: what a trailDiff build was sent, null when it isn't known.
   let sent = "", had = null;
   const keyOf = (s) => s.lines + "\n" + s.dots + "\n" + s.dashes;
-  const forget = () => { sent = ""; had = null; };
+  const forget = () => { sent = ""; had = null; area = null; clearTimeout(restT); };
   // The trails for TrailMap.open/update, and what they leave the native map with.
   function trailsFor(c) {
     if (!diffs()) { const s = whole(c), k = keyOf(s); if (k === sent) return null; sent = k; had = null; return s; }
@@ -392,11 +403,28 @@
   function send() {
     pending = 0;
     if (!open) return;
+    restSoon();
     const s = trailsFor(collect());
     if (!s) return;
     sentAt = performance.now();
     TrailMap.update(s).catch(forget);
     if (switchWait) setTimeout(() => switchMark(true), 0);   // a sport switch's first trails are sent: time from here (NativeTiming)
+  }
+  // The map has been still for a moment: the trails of the wider box (collect's area), unless it still covers a zoom out.
+  function restSoon() {
+    clearTimeout(restT);
+    if (!diffs() || moveWait > 500 || map.getZoom() <= WIDE_FROM) return;
+    restT = setTimeout(() => {
+      if (!open || !had || pending || (area && area.full && area.contains(wideBox(0.5)))) return;
+      const was = area;
+      area = wideBox(); area.full = true;
+      const c = collect(true, true);
+      let n = 0;
+      c.lines.forEach((j) => { n += j.length; }); c.dots.forEach((j) => { n += j.length; });
+      if (n > WIDE_MAX) { area = was || wideBox(); area.full = true; return; }   // too much for a phone: as sent, until the map goes elsewhere
+      const s = trailsFor(c);
+      if (s) TrailMap.update(s).catch(forget);
+    }, 1200);
   }
   const later = (ms) => { if (open) { clearTimeout(pending); pending = setTimeout(send, ms); } };
   // Trails added or taken off (a sport picked, a Layers or Key switch): sent at once, then at most every 700 ms while
@@ -981,7 +1009,7 @@
           if (picked && leftAt < tapped) nativeTimes({ ...r.times, late: r.drawn !== true }, Date.now() - picked, true);
           if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); nativeTimes(r.times, Date.now() - askedAt); }
           pageMoved();   // the page's map moved while the native one loaded
-          shown = true; rest();
+          shown = true; rest(); restSoon();
           if (flat) { flatFails = 0; if (tipOnOpen === true || (tipOnOpen && autoFor === sportNow())) tip(true); syncSoon(); }   // a sport or style picked while it opened
           tipOnOpen = false;
           return true;
@@ -992,7 +1020,7 @@
         // The one map must be under the page (never a native screen over it): anything else closes again, and after
         // twice the page's own flat map stays for this visit.
         if (flat && open) { flatFails++; TrailMap.close().catch(() => {}); return false; }
-        shown = true; rest();
+        shown = true; rest(); restSoon();
         return true;
       }, () => { if (seq !== openSeq || seq === ended) return null; if (seq === dropped) { dropDone(); return null; } note(false); again(); open = false; shown = false; rest(); forget(); flatOpening = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++; return false; });
   }
