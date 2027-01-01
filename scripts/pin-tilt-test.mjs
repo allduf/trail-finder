@@ -164,6 +164,16 @@ export async function keyButtonProblems() {
       await up();
     }
   }
+  // A short phone: My location right under Japanese (code review 2027-01-01: a pin went back and forth between the two).
+  const both = [{ x: 308, y: 115, w: 110, h: 38, left: false, down: true }, { x: 337, y: 176, w: 52, h: 52, left: false }];
+  let stuck = 0;
+  for (let x = 240; window.tfPinLayout && x < 360; x += 7) for (let y = 78; y < 215; y += 7) {
+    const items = [{ x, y, w: 28, h: 28 }];
+    items.avoid = both;
+    const s = (window.tfPinLayout(items, new Set(), (m) => m.join()).want[0] || {}).shift || { dx: 0, dy: 0 };
+    if (both.some((a) => Math.min((a.w + 28) / 2 - Math.abs(x + s.dx - a.x), (a.h + 28) / 2 - Math.abs(y + s.dy - a.y)) > 1)) stuck++;
+  }
+  if (stuck) out.push(`${stuck} pins stay under Japanese or My location when the two are close`);
   // An opened ring beside a button: none of its pins under it, also the ones that were clear before it moved.
   const lay = window.tfPinLayout, sig = (m) => m.join(), B = { x: 352, y: 530, w: 52, h: 52, left: false };
   let bad = 0;
