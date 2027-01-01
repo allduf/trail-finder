@@ -167,13 +167,14 @@ export async function keyButtonProblems() {
   // A short phone: My location right under Japanese (code review 2027-01-01: a pin went back and forth between the two).
   const both = [{ x: 308, y: 115, w: 110, h: 38, left: false, down: true }, { x: 337, y: 176, w: 52, h: 52, left: false }];
   const B0 = { x: 45, y: 530, w: 60, h: 40, left: true };
-  let stuck = 0, high = 0;
+  let stuck = 0, high = 0, low = 0;
   for (let x = 240; window.tfPinLayout && x < 360; x += 7) for (let y = 78; y < 215; y += 7) {
     const items = [{ x, y, w: 28, h: 28 }];
     items.avoid = both;
     const s = (window.tfPinLayout(items, new Set(), (m) => m.join()).want[0] || {}).shift || { dx: 0, dy: 0 };
     if (both.some((a) => Math.min((a.w + 28) / 2 - Math.abs(x + s.dx - a.x), (a.h + 28) / 2 - Math.abs(y + s.dy - a.y)) > 1)) stuck++;
     if (y > 96 && y + s.dy < 90) high++;
+    if (s.dy > 0 && y + s.dy > both[1].y) low++;
   }
   // The same for a full ring of 12 over Key or My location alone, and no pin is sent up over Japanese to the row at the top.
   for (let i = 0; window.tfPinLayout && i < 240; i++) {
@@ -184,6 +185,12 @@ export async function keyButtonProblems() {
   }
   if (stuck) out.push(`${stuck} pins or rings stay under Key, Japanese or My location`);
   if (high) out.push(`${high} pins go up over Japanese, into the row at the top`);
+  for (let i = 0; window.tfPinLayout && i < 100; i++) {   // (Key with Japanese on the map: up or sideways, never down)
+    const items = [{ x: 10 + (i % 10) * 8, y: 510 + Math.floor(i / 10) * 5, w: 28, h: 28 }];
+    items.avoid = [B0, both[0]];
+    if (((window.tfPinLayout(items, new Set(), (m) => m.join()).want[0] || {}).shift || { dy: 0 }).dy > 0) low++;
+  }
+  if (low) out.push(`${low} pins go down behind the sheet from under Key or My location`);
   // An opened ring beside a button: none of its pins under it, also the ones that were clear before it moved.
   const lay = window.tfPinLayout, sig = (m) => m.join(), B = { x: 352, y: 530, w: 52, h: 52, left: false };
   let bad = 0;

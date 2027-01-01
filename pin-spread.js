@@ -311,16 +311,17 @@
           if (!(w && w.hide)) boxes.push({ x: items[i].x + d.dx, y: items[i].y + d.dy, w: items[i].w, h: items[i].h });
         }
         if (s) { const k = GROUP * (items.drawn ? items.drawn(s.g.y) : 1); boxes.push({ x: s.g.x, y: s.g.y, w: k * rx, h: k * ry }); }
-        // How far it goes: up (or down, with a button in the map's upper part), or towards the middle of the screen, whichever is
-        // nearer. Each way goes on until it's clear of every button, so a pin between two never goes back and forth.
+        // How far it goes: up, or towards the middle of the screen, whichever is nearer; from under Japanese (a.down) straight
+        // down, or sideways when another button is in the way: never up into the row at the top, never down behind the sheet,
+        // and not sideways under Skiing's colour keys without a need. Each way goes on until it's clear of every button, so a pin between two never goes back and forth.
         const under = (b, a, dx, dy) => { const w = (a.w + b.w / rx) / 2 + G - Math.abs(b.x + dx - a.x), h = (a.h + b.h / ry) / 2 + G - Math.abs(b.y + dy - a.y); return w > 0.01 && h > 0.01; };
-        const hit = avoid.filter((a) => boxes.some((b) => under(b, a, 0, 0))), top = avoid.some((a) => a.down);
+        const hit = avoid.filter((a) => boxes.some((b) => under(b, a, 0, 0))), top = hit.some((a) => a.down);
         const far = (sx, sy) => {
           let t = 0;
           for (let k = 0; k < 6 && t <= NUDGE; k++) {
             let more = 0;
             for (const a of avoid) for (const b of boxes) if (under(b, a, sx * t, sy * t)) {
-              if (sy < 0 && a.down) return Infinity;   // (never up past it, into the row at the top)
+              if (sy && (sy > 0) !== !!a.down) return Infinity;
               more = Math.max(more, sx ? (a.w + b.w / rx) / 2 + G - sx * (b.x + sx * t - a.x) : (a.h + b.h / ry) / 2 + G - sy * (b.y + sy * t - a.y));
             }
             if (!more) return t;
@@ -330,8 +331,8 @@
         };
         let d = null;
         if (hit.length) {
-          const sx = hit[hit.length - 1].left ? 1 : -1, up = far(0, -1), low = top ? far(0, 1) : Infinity, v = Math.min(up, low), sy = low < up ? 1 : -1, h = far(sx, 0);
-          d = Math.min(v, h) > NUDGE ? null : v <= h ? [0, sy * v] : [sx * h, 0];
+          const sx = hit[hit.length - 1].left ? 1 : -1, sy = top ? 1 : -1, v = far(0, sy), h = far(sx, 0);
+          d = Math.min(v, h) > NUDGE ? null : v <= (top ? NUDGE : h) ? [0, sy * v] : [sx * h, 0];
         }
         if (d) for (const b of boxes) { b.x += d[0]; b.y += d[1]; }
         return { m, s, d, boxes };
