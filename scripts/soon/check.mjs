@@ -77,7 +77,7 @@ export async function soonCheck({ phone, step, SITE, wait }) {
       // A square that failed used to count as there, and empty, until the app was closed (code review).
       const asked = { official: 0, ratings: 0 };
       for (const [k, n] of [["official", 2], ["ratings", 1]]) {
-        await w.page.route(`**/data/${k}/index.json*`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: n, squares: { "50_-123": 1 } }) }));
+        await w.page.route(`**/data/${k}/index.json*`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: n, squares: { "50_-123": 1, "51_-123": 1 } }) }));
         await w.page.route(`**/data/${k}/50_-123.json*`, (r) => (asked[k]++ ? r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: n, lines: [] }) }) : r.abort()));
       }
       await w.page.click("#sportMapBtn");
@@ -87,6 +87,17 @@ export async function soonCheck({ phone, step, SITE, wait }) {
       for (let i = 0; i < 40 && !(await trails(w.page)); i++) await wait(250);
       if (!(await trails(w.page))) throw new Error("no trails in Mountain biking");
       for (const k of Object.keys(asked)) if (asked[k] < 2) throw new Error(`the ${k} square that failed (asked ${asked[k]} times) wasn't asked for again`);
+      // And with a signal that stays weak: three quick moves of the map ask for a failed square once, and check no trail again.
+      const weak = await w.page.evaluate(async () => {
+        const real = window.fetch; let asks = 0, told = 0;
+        window.fetch = (u, o) => (/data\/(official|ratings)\/51_-123/.test(String(u)) ? (asks++, Promise.reject(new Error("no signal"))) : real(u, o));
+        const b = L.latLngBounds([51.1, -122.9], [51.2, -122.8]);
+        window.tfOfficial.onChange(() => told++); window.tfRatings.onChange(() => told++);
+        for (let i = 0; i < 3; i++) { await window.tfOfficial.load(b); await window.tfRatings.load(b); }
+        window.fetch = real;
+        return { asks, told };
+      });
+      if (weak.asks !== 2 || weak.told) throw new Error(`three moves with a weak signal: asked ${weak.asks} times (2 expected), trails checked again ${weak.told} times`);
     }, 200);
   } finally { await w.ctx.close().catch(() => {}); }
 
