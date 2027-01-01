@@ -1,0 +1,7 @@
+# alex's recordings (2027-01-01)
+Soil: Open-Meteo, read 13 h 05 ||| Sol : Open-Meteo, lu à 13 h 05
+Soil: Open-Meteo, read 31 déc., 23 h 17 ||| Sol : Open-Meteo, lu le 31 déc., 23 h 17
+Snow: Environment Canada snow analysis, read 13 h 05 ||| Neige : analyse de neige d'Environnement Canada, lue à 13 h 05
+Snow: Open-Meteo snow depth in places, read 13 h 05 ||| Neige : épaisseur de neige Open-Meteo par endroits, lue à 13 h 05
+Weather models' estimate, read 13 h 05 ||| Estimation des modèles météo, lue à 13 h 05
+Reading… ||| Lecture…

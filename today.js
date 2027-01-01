@@ -119,7 +119,7 @@
     el.className = "tdy" + (isOpen() ? " open" : "");
     el.dataset.sp = sp;
     el.innerHTML = `<button type="button" class="tdy-head" aria-expanded="${isOpen()}"><span class="tdy-ic">${line(sp === "hike" ? "boot" : sp, 22)}</span><span class="tdy-hd"><b>${esc(WORDS[sp].title)}</b><span class="tdy-sum"><span>Checking today's weather…</span></span></span>${CHEV}</button>
-      <div class="tdy-body"${isOpen() ? "" : " hidden"}><p class="tdy-from"></p><div class="tdy-here"><span class="tdy-wait">Checking today's weather…</span></div>
+      <div class="tdy-body"${isOpen() ? "" : " hidden"}><p class="tdy-from"></p><p class="tdy-from tdy-read" hidden></p><div class="tdy-here"><span class="tdy-wait">Checking today's weather…</span></div>
       <h3 class="tdy-nearH">${esc(WORDS[sp].near)}</h3><ul class="tdy-near"><li class="tdy-wait">Loading…</li></ul>
       <h3 class="tdy-savedH">${esc(WORDS[sp].saved)}</h3><ul class="tdy-saved"><li class="tdy-wait">Loading…</li></ul><div class="tdy-notes"></div></div>`;
     a.after(el);
@@ -428,6 +428,7 @@
     // A forecast kept from before (no signal, or a slow one): its own time shows with the numbers, and the card reads
     // again when the new answer comes in, else once a little later, and when the signal is back (refreshIfOld).
     const wxW = wx[0] && wx[0].w, upW = up && up.s && up.s.w, X = window.tfWx, ks = X && X.savedOf ? [wxW, upW].filter((w) => X.savedOf(w)) : [];
+    const readNow = new Date(c.at).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" });
     // The older of the two for the one line under the title; each block of numbers names its own (keptHtml).
     const kept = ks.sort((a, b) => X.savedOf(a).at - X.savedOf(b).at)[0] || null;
     if (err) retry();
@@ -438,7 +439,12 @@
     const brief = wx[0] && S.brief ? S.brief(wx[0], up).filter((p) => p && p[1] != null && p[1] !== "" && !/^[–\s/°CF]*$/.test(p[1])) : [];
     // Where the numbers are for, that they are a model estimate and when they were read, on the short line itself (rule 9;
     // Skiing bug hunt 2026-12-17, N11: after a search to Tremblant the line kept Whistler's numbers with nothing saying so).
-    const srcTxt = `${from.how === "you" ? "Where you are" : "Middle of the map"}: weather models' estimate, ${kept ? `saved forecast read ${X.savedWhen(X.savedOf(kept).at)}` : `read ${new Date(c.at).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" })}`}`;
+    const srcTxt = `${from.how === "you" ? "Where you are" : "Middle of the map"}: weather models' estimate, ${kept ? `saved forecast read ${X.savedWhen(X.savedOf(kept).at)}` : `read ${readNow}`}`;
+    // Open, that line is hidden: the top of the card says when its numbers were read (rule 9; alex's recording 2027-01-01).
+    // Numbers kept from before say so themselves (keptHtml).
+    const rd = q(".tdy-read"), fresh = full && !err && wxW && !(X && X.savedOf && X.savedOf(wxW));
+    rd.hidden = !fresh;
+    rd.textContent = fresh ? `Weather models' estimate, read ${readNow}` : "";
     q(".tdy-sum").innerHTML = err ? `<span>${esc(err)}</span>` : brief.length ? brief.map(([k2, v]) => `<span><span>${esc(k2)}</span>: <b>${esc(v)}</b></span>`).join(" · ") + ` <small class="tdy-src"><span>${esc(srcTxt)}</span></small>` : `<span>${esc(W.near)}</span>`;
     if (!full) return;   // the lists fill when the card opens
     let k = 1;

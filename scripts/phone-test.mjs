@@ -13229,6 +13229,9 @@ for (const dev of DEVICES) {
     // A new person's first look (alex 2026-12-28): scripts/first-look/check.mjs.
     await import("./first-look/check.mjs").then((m) => m.firstLookCheck({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "First look", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // alex's two recordings of 2027-01-01 (Loam Key, Today's read time, avalanche weather, Backcountry areas icon): scripts/recording0101/check.mjs.
+    await import("./recording0101/check.mjs").then((m) => m.recording0101Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
+      .catch((e) => results.push({ sport: "cards", step: "Recordings of January 1", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // The Plan button on the map (alex 2026-12-25, a friend couldn't find how to draw a ski route): scripts/plan-button/check.mjs.
     await import("./plan-button/check.mjs").then((m) => m.planButtonCheck({ phone, step, SITE, wait, SPORTS, DESK, PART }))
       .catch((e) => results.push({ sport: "planbutton", step: "Plan on the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));

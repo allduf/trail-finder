@@ -955,6 +955,7 @@ label.toggle.t-off .sw { background: var(--fg); }
 .legend li { display: flex; align-items: center; gap: 7px; }
 .legend i { width: 24px; height: 5px; border-radius: 3px; flex: none; }
 .legend .lg-sub { font-weight: 700; margin-top: 4px; }
+.legend .lg-busy:not(:empty) { display: block; font-size: .68rem; font-weight: 600; line-height: 1.2; color: var(--muted); }
 .legend .lg-note { margin: 5px 0 0; color: var(--muted); font-size: .74rem; line-height: 1.3; }
 .unmarked-tag { display: inline-block; font-size: .72rem; font-weight: 600; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); vertical-align: 1px; }
 .unoff-tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 0 6px; border-radius: 4px; border: 1px dashed currentColor; color: var(--fg); vertical-align: 1px; }
@@ -5333,9 +5334,34 @@ out body;`;
   // In Loam colours, read the loam for the All trails lines in view (zoomed in, so it's a few hundred spots at most),
   // then redraw only the zones whose trails got a new reading.
   const LOAM_MAP_ZOOM = 11;
+  // The Key in Loam colours says whose the soil and snow readings on the map are and when they were read, the oldest in
+  // view (rule 9; alex's recording 2027-01-01: the Key named its sources with no time).
+  let loamKeys = [];
+  function keyReadTimes() {
+    const p = $("keyRead");
+    if (!p) return;
+    const min = (a) => Math.min(...a), soil = [], ec = [], om = [];
+    if (state.colorBy === "loam" && map.getZoom() >= LOAM_MAP_ZOOM) loamKeys.forEach((k) => {
+      const c = loamCells.get(k), at = c && c.lmi != null && (c.file || c.got);
+      if (!at) return;
+      soil.push(at);
+      const e = ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null;
+      if (e && e.got) ec.push(e.got); else om.push(at);
+    });
+    p.hidden = !soil.length;
+    p.innerHTML = !soil.length ? "" : [`Soil: Open-Meteo, read ${window.tfAsOf(min(soil))}`, ec.length && `Snow: Environment Canada snow analysis, read ${window.tfAsOf(min(ec))}`,
+      om.length && `Snow: Open-Meteo snow depth${ec.length ? " in places" : ""}, read ${window.tfAsOf(min(om))}`].filter(Boolean).map((t) => `<span style="display:block">${esc(t)}</span>`).join("");
+  }
+  // While trails in view wait for their first reading they are plain grey: the Key's button says why (same recording).
+  let keyBusyT = 0;
+  function keyBusy(on) {
+    clearTimeout(keyBusyT);
+    const say = (t) => { const b = $("keyBusy"); if (b && b.textContent !== t) b.textContent = t; };
+    if (on) keyBusyT = setTimeout(() => state.colorBy === "loam" && say("Reading…"), 200); else say("");
+  }
   let loamMapBusy = false, loamMapAgain = false;
   async function loamForView() {
-    if (state.colorBy !== "loam" || map.getZoom() < LOAM_MAP_ZOOM) return;
+    if (state.colorBy !== "loam" || map.getZoom() < LOAM_MAP_ZOOM) { keyBusy(false); keyReadTimes(); return; }
     if (loamMapBusy) { loamMapAgain = true; return; }
     const view = map.getBounds().pad(0.1), lists = [...allData.values()].filter(Boolean), byCell = new Map();
     lists.forEach((list) => list.forEach((w) => {
@@ -5346,11 +5372,14 @@ out body;`;
       byCell.get(k).add(list);
     }));
     const need = staleCells([...byCell.keys()]), keys = [...byCell.keys()];
+    loamKeys = keys; keyReadTimes();
     if (!keys.length) return;
+    if (need.some((k) => { const c = loamCells.get(k); return !c || c.lmi == null; })) keyBusy(true);
     loamMapBusy = true;
     let split = false;
     // The loam first (the lines get their colour), then what splits them along their length (conditions along a trail).
     try { if (need.length) await fetchLoamCells(need); } catch {}
+    keyBusy(false); keyReadTimes();
     // Once the height files are here: the cells (and ends) of the trails in view that climb 50 m or more.
     const cellsOf = () => {
       const ks = new Set(), ends = new Set(), add = (t, lines, id) => {
@@ -9544,8 +9573,8 @@ out body;`;
   keyCtl.onAdd = () => {
     const el = L.DomUtil.create("details", "legend");
     el.open = false;   // starts folded to just its title; tap it to see the colours (alex)
-    el.innerHTML = `<summary><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z M2 13l10 5 10-5 M2 17.5l10 5 10-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Key</summary><div class="lg-mode" role="group" aria-label="Colour the trails by">
-      <button type="button" data-c="diff">Difficulty</button><button type="button" data-c="type">Type</button><button type="button" data-c="loam">Loam</button></div><ul id="keyList"></ul><p class="lg-note" id="keyNote"></p>`;
+    el.innerHTML = `<summary><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z M2 13l10 5 10-5 M2 17.5l10 5 10-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Key<span class="lg-busy" id="keyBusy" role="status"></span></summary><div class="lg-mode" role="group" aria-label="Colour the trails by">
+      <button type="button" data-c="diff">Difficulty</button><button type="button" data-c="type">Type</button><button type="button" data-c="loam">Loam</button></div><ul id="keyList"></ul><p class="lg-note" id="keyNote"></p><p class="lg-note" id="keyRead" hidden></p>`;
     L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el);
     el.querySelectorAll(".lg-mode button").forEach((b) => b.addEventListener("click", () => {
       state.colorBy = b.dataset.c; store.set("colorBy", state.colorBy);
@@ -9600,6 +9629,7 @@ out body;`;
   // (a section stays open or folded as the rider left it; "toggle" doesn't bubble)
   document.addEventListener("toggle", (e) => { const d = e.target; if (d.matches && d.matches(".lg-more details[data-k]") && d.isConnected) { if (d.open) { keyOpen.add(d.dataset.k); keyShut.delete(d.dataset.k); } else { keyOpen.delete(d.dataset.k); keyShut.add(d.dataset.k); } } }, true);
   function renderKey() {
+    keyReadTimes();
     const popped = popFirstKey();
     const byDiff = state.colorBy === "diff";
     document.querySelectorAll(".legend .lg-mode button, #lmColours button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.c === state.colorBy)));
