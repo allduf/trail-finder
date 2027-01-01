@@ -140,6 +140,7 @@ await Promise.all([
     await page.waitForFunction(() => window.tfOffline.status("R")); await done(page, "R");
     const got = await page.evaluate(() => JSON.parse(localStorage.getItem("tf-offline-areas"))[0].place);
     if (!got.includes("data/official/50_-123.json") || got.includes("data/official/50.5_-123.json")) throw new Error("kept " + got.join(", "));
+    await need(page, ["data/hunting/fn-bc.json"]);   // First Nation land's outlines (code review of PR 1592: a saved ride showed no reserves with no signal)
     await ctx.close();
   }),
 ]);
