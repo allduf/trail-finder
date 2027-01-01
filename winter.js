@@ -907,6 +907,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
 /* One card at a time (layout plan, alex 2026-11-29): on phones, a tapped spot's card shows alone; the Ski page's
    search, tiles, Today and cards come back when it is closed (the slope keys and the fine print stay). */
 @media (max-width: 760px) { #skiPane:has(> #skSpot:not([hidden])) > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
+/* Wider screens show the avalanche card and This spot side by side: the warning line stays on the card only (no doubles, rule 3). */
+@media (min-width: 761px) { #skiPane:has(> #skSpot:not([hidden])):has(#avCard:not([hidden]) .av-spaw) #skSpotAvy .av-spaw { display: none; } }
 @media (max-width: 760px) { .sk-fly { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 74px); left: auto; right: 10px; transform: none; max-width: calc(100% - 130px); } }`;
   document.head.append(css);
 
@@ -6227,7 +6229,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const early = isEarly(f);
     // The warning shows here too: a still-valid bulletin with no days left can carry it (code review 2027-01-01).
     if (!f || (!f.days?.length && !early)) return short(esc(area.name), `<span>No forecast for this area right now.</span>`, false,
-      spawWarn(f) + (f && f.highlights && !fcExpired(f) ? `<p class="sk-note"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p><p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
+      // Its issue time comes with it (rule 9, Fable second look 2027-01-01).
+      spawWarn(f) + (f && (f.highlights || f.spaw) && !fcExpired(f) ? `${f.highlights ? `<p class="sk-note"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p>` : ""}<p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
     const d = dayOf(f), expired = fcExpired(f);
     const notes = Object.values(f.summaries || {}).filter(Boolean), rated = example || (f.days || []).some((x) => x.alp || x.tln || x.btl);
     // The row that opens the problems: a line icon (guarded: an old cached line-icons.js) and how many problems there are.

@@ -195,7 +195,15 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
   // the card (code review 2027-01-01, after PR 1596).
   await scene({ name: "SPAW, no days", now: NOW, at: S2S, file: (() => { const f = file(old); f.areas[0].forecast.spaw = true; f.areas[0].forecast.days = []; return f; })() }, async (p) => {
     const c = await p.card();
-    say(/No forecast for this area right now/.test(c) && /Special Public Avalanche Warning in effect here/.test(c), `a warning on a bulletin with no days left shows on the card (${c.slice(0, 90)})`);
+    const issued = await p.evaluate(() => !!document.querySelector("#avCard .av-issued"));
+    say(/No forecast for this area right now/.test(c) && /Special Public Avalanche Warning in effect here/.test(c) && issued, `a warning on a bulletin with no days left shows on the card, with its issue time (${c.slice(0, 90)})`);
+  });
+  // At computer size the card and This spot sit side by side: the warning showed on both at once (Fable second look
+  // 2027-01-01, after PR 1596). This spot's part is filled as fillSpotAvy does (the test has no terrain tiles).
+  await scene({ name: "SPAW once, computer", wide: true, now: NOW, at: S2S, file: (() => { const f = file(old); f.areas[0].forecast.spaw = true; return f; })() }, async (p) => {
+    await p.card();
+    const n = await p.evaluate((js) => { const s = document.getElementById("skSpot"), a = document.getElementById("skSpotAvy"); if (!s) return -1; s.hidden = false; const b = a || s.appendChild(Object.assign(document.createElement("div"), { id: "skSpotAvy" })); b.innerHTML = (0, eval)(js); return [...document.querySelectorAll(".av-spaw")].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden").length; }, spot(S2S));
+    say(n === 1, `the warning shows once with the avalanche card and This spot both open at computer size (${n} shown)`);
   });
   await scene({ name: "no SPAW", now: NOW, at: S2S, file: file(old), live: live(["north"]) }, async (p) => {
     await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
