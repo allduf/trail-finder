@@ -295,14 +295,13 @@
   // items.avoid: the map's own buttons ({ x, y, w, h, left }, middle and size; buttons() below). A pin, a pair, a count pin or
   // an open ring that would sit under one goes just beside it, all of it together (alex 2026-12-23, iPhone native 3D in
   // Fishing at Squamish: a pin half under Key). One that would then touch another pin joins it, as any two that touch.
-  const NUDGE = 80, NUDGE_TWO = 130;   // never further than this from its spot (the second with Japanese there: My location can be right under it)
+  const NUDGE = 220;   // never further than this from its spot (a full ring over a button; in Japan, My location right under Japanese)
   function layout(items, fan, sig) {
     const avoid = items.avoid || [];
     items.join = [];
     let r = arrange(items, fan, sig);
     if (!avoid.length) return r;
     // (against the buttons a pin is as big as it's drawn, without native 3D's extra room)
-    const most = avoid.some((a) => a.down) ? NUDGE_TWO : NUDGE;
     const rx = items.room || 1, ry = items.roomY || rx, G = 4;
     for (let round = 0; round < 6; round++) {
       const units = r.comps.map((m) => {
@@ -312,16 +311,18 @@
           if (!(w && w.hide)) boxes.push({ x: items[i].x + d.dx, y: items[i].y + d.dy, w: items[i].w, h: items[i].h });
         }
         if (s) { const k = GROUP * (items.drawn ? items.drawn(s.g.y) : 1); boxes.push({ x: s.g.x, y: s.g.y, w: k * rx, h: k * ry }); }
-        // How far it goes: up (down from a button in the map's upper part), or towards the middle of the screen, whichever is
+        // How far it goes: up (or down, with a button in the map's upper part), or towards the middle of the screen, whichever is
         // nearer. Each way goes on until it's clear of every button, so a pin between two never goes back and forth.
         const under = (b, a, dx, dy) => { const w = (a.w + b.w / rx) / 2 + G - Math.abs(b.x + dx - a.x), h = (a.h + b.h / ry) / 2 + G - Math.abs(b.y + dy - a.y); return w > 0.01 && h > 0.01; };
-        const hit = avoid.filter((a) => boxes.some((b) => under(b, a, 0, 0)));
+        const hit = avoid.filter((a) => boxes.some((b) => under(b, a, 0, 0))), top = avoid.some((a) => a.down);
         const far = (sx, sy) => {
           let t = 0;
-          for (let k = 0; k < 6 && t <= most; k++) {
+          for (let k = 0; k < 6 && t <= NUDGE; k++) {
             let more = 0;
-            for (const a of avoid) for (const b of boxes) if (under(b, a, sx * t, sy * t))
+            for (const a of avoid) for (const b of boxes) if (under(b, a, sx * t, sy * t)) {
+              if (sy < 0 && a.down) return Infinity;   // (never up past it, into the row at the top)
               more = Math.max(more, sx ? (a.w + b.w / rx) / 2 + G - sx * (b.x + sx * t - a.x) : (a.h + b.h / ry) / 2 + G - sy * (b.y + sy * t - a.y));
+            }
             if (!more) return t;
             t += more;
           }
@@ -329,8 +330,8 @@
         };
         let d = null;
         if (hit.length) {
-          const sy = hit.some((a) => a.down) ? 1 : -1, sx = hit[hit.length - 1].left ? 1 : -1, v = far(0, sy), h = far(sx, 0);
-          d = Math.min(v, h) > most ? null : v <= h ? [0, sy * v] : [sx * h, 0];
+          const sx = hit[hit.length - 1].left ? 1 : -1, up = far(0, -1), low = top ? far(0, 1) : Infinity, v = Math.min(up, low), sy = low < up ? 1 : -1, h = far(sx, 0);
+          d = Math.min(v, h) > NUDGE ? null : v <= h ? [0, sy * v] : [sx * h, 0];
         }
         if (d) for (const b of boxes) { b.x += d[0]; b.y += d[1]; }
         return { m, s, d, boxes };
