@@ -110,6 +110,9 @@ export async function keyButtonProblems() {
   own.remove();
   const mr = map.getContainer().getBoundingClientRect(), btns = [["Key", key]], loc = document.getElementById("locate");
   if (loc && loc.getBoundingClientRect().width && getComputedStyle(loc).position === "fixed") btns.push(["My location", loc]);
+  // (Skiing in Japan: a snow depth pin sat half under Japanese at Niseko, phone test 7, 2027-01-01)
+  const jp = document.getElementById("jpBtn");
+  if (jp && jp.getBoundingClientRect().width) btns.push(["Japanese", jp]);
   // Pins whose spots are at these places on the screen: how far what shows for them (each, or their count pin) is under a button.
   const under = async (what, at, then) => {
     const V = window.tfPinSpread.view && window.tfPinSpread.view(), ms = [];

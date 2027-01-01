@@ -311,14 +311,14 @@
           if (!(w && w.hide)) boxes.push({ x: items[i].x + d.dx, y: items[i].y + d.dy, w: items[i].w, h: items[i].h });
         }
         if (s) { const k = GROUP * (items.drawn ? items.drawn(s.g.y) : 1); boxes.push({ x: s.g.x, y: s.g.y, w: k * rx, h: k * ry }); }
-        // How far it goes: up, or towards the middle of the screen, whichever is nearer.
-        let up = 0, side = 0, left = false;
+        // How far it goes: up (down from a button in the map's upper part), or towards the middle of the screen, whichever is nearer.
+        let up = 0, side = 0, left = false, down = false;
         for (const a of avoid) for (const b of boxes) {
           const w = (a.w + b.w / rx) / 2 + G, h = (a.h + b.h / ry) / 2 + G;
           if (Math.abs(b.x - a.x) >= w || Math.abs(b.y - a.y) >= h) continue;
-          up = Math.max(up, b.y - a.y + h); side = Math.max(side, a.left ? a.x + w - b.x : b.x - a.x + w); left = a.left;
+          up = Math.max(up, a.down ? a.y + h - b.y : b.y - a.y + h); side = Math.max(side, a.left ? a.x + w - b.x : b.x - a.x + w); left = a.left; down = !!a.down;
         }
-        const d = !up || Math.min(up, side) > NUDGE ? null : up <= side ? [0, -up] : [left ? side : -side, 0];
+        const d = !up || Math.min(up, side) > NUDGE ? null : up <= side ? [0, down ? up : -up] : [left ? side : -side, 0];
         if (d) for (const b of boxes) { b.x += d[0]; b.y += d[1]; }
         return { m, s, d, boxes };
       });
@@ -338,9 +338,10 @@
     }
     return r;
   }
-  // The buttons that float over the map's ground, on the box of the map given: Key (each sport's own) and My location. (The
+  // The buttons that float over the map's ground, on the box of the map given: Key (each sport's own), My location and, in
+  // Japan on a phone, Japanese (japanese.js; a snow depth pin sat half under it at Niseko, phone test 7, 2027-01-01). (The
   // row at the top is left out: a pin there would have to go too far from its spot.)
-  const BUTTONS = "details.legend > summary, .fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn, .map-tools #locate";   // (My location: on a computer it's in the row at the top)
+  const BUTTONS = "details.legend > summary, .fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn, .map-tools #locate, .leaflet-container > #jpBtn";   // (My location: on a computer it's in the row at the top)
   function buttons(box) {
     const out = [];
     for (const el of document.querySelectorAll(BUTTONS)) {
@@ -348,8 +349,8 @@
       if (!r.width) continue;
       const cs = getComputedStyle(el);
       if (cs.visibility === "hidden" || (el.id === "locate" && cs.position !== "fixed")) continue;
-      const x = (r.left + r.right) / 2 - box.left;
-      out.push({ x, y: (r.top + r.bottom) / 2 - box.top, w: r.width, h: r.height, left: x < box.width / 2 });
+      const x = (r.left + r.right) / 2 - box.left, down = el.id === "jpBtn";   // (down: the row at the top is right above it)
+      out.push({ x, down, y: (r.top + r.bottom) / 2 - box.top, w: r.width, h: r.height, left: x < box.width / 2 });
     }
     return out;
   }
@@ -527,7 +528,7 @@
   // (Fishing's, Hiking's, Hunting's and Adventure moto's Key is a button with its box under it: no toggle event)
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest(".fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn")) soon(); }, true);
   // A sport picked or a Layers switch (panes shown or hidden with no layer change).
-  ["tf:sport", "tf:ski-layers"].forEach((ev) => window.addEventListener(ev, soon));
+  ["tf:sport", "tf:ski-layers", "tf:jp-btn"].forEach((ev) => window.addEventListener(ev, soon));
 
   // A resort's name that would sit on a pin or another name goes just above, below or beside it instead (Hakuba, 2026-12-22: the
   // names of Happo One, Goryu and Tsugaike covered the onsen pins beside their lifts). b: its box { x, y, w, h } (middle and
