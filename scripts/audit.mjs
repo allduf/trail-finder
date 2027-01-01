@@ -26,6 +26,7 @@
 //      node scripts/audit.mjs publish                        (out/audit.md into the issue, with GITHUB_TOKEN and GITHUB_REPOSITORY)
 // Node 18 or newer, no packages needed.
 
+import { nasaSnow } from "./nasa-snow-check.mjs";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import vm from "node:vm";
@@ -417,6 +418,9 @@ async function audit() {
   jobs.filter((j) => j.failing).forEach((j) => add({ check: "jobs", zone: "", sev: "fix", key: `job:${j.file}`, title: `The ${j.name} job's last ${j.failing} runs failed`, detail: `Last run ${j.at}: ${j.url}` }));
 
   const SEV = { fix: 0, ask: 1, research: 2, info: 3 };
+  // NASA's snow map, which map3d.js draws the Winter photos' snow from: its source stopped without a word in November 2026.
+  const nasa = await nasaSnow();
+  if (!nasa.ok) add({ check: "data", zone: "", sev: "fix", key: "nasa-snow", title: "NASA's snow map gives no picture", detail: `The layer in map3d.js NASA_SNOW has none for three days (${nasa.seen.join(", ")}), so no snow is drawn around the Winter photos. Find the layer NASA makes now.` });
   findings.sort((a, b) => SEV[a.sev] - SEV[b.sev] || a.check.localeCompare(b.check) || a.zone.localeCompare(b.zone));
   const builtAt = new Date().toISOString().slice(0, 19) + "Z";
   const file = { v: 1, builtAt, osm: hasOsm, zones, findings };

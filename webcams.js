@@ -32,6 +32,9 @@ dialog.wc-dlg .wc-feed iframe, dialog.wc-dlg .wc-feed img { position: absolute; 
 dialog.wc-dlg .wc-feed p { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: #ddd; }
 dialog.wc-dlg .wc-feed video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
 dialog.wc-dlg .wc-feed p.wc-wait { inset: auto 0 0 0; display: block; padding: 8px 10px; background: linear-gradient(transparent, #000c); font-size: .85rem; }
+dialog.wc-dlg .wc-cover { position: absolute; inset: 0; background: #000; }
+dialog.wc-dlg .wc-feed .wc-cover.wc-has p.wc-wait { padding: 8px 10px; background: #000b; color: #fff; }
+dialog.wc-dlg .wc-feed.wc-page { aspect-ratio: auto; height: clamp(300px, calc((min(720px, 100vw - 24px) - 30px) * 9 / 16 + 150px), 60vh); }
 dialog.wc-dlg .wc-off { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; background: #000b; color: #fff; font-size: .82rem; line-height: 1.3; }
 dialog.wc-dlg .wc-off span { flex: 1 1 180px; }
 dialog.wc-dlg .wc-off a, dialog.wc-dlg .wc-off-links a { color: #fff; font-weight: 600; }
@@ -148,7 +151,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     const want = shown();
     if (want && !map.hasLayer(layer)) layer.addTo(map);
     if (!want && map.hasLayer(layer)) map.removeLayer(layer);
-    draw();
+    draw(); warm();
     if (window.tfSkiKeyRender) window.tfSkiKeyRender();   // the key's webcam line
   }
 
@@ -171,7 +174,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // - A highway picture that fails, or Nova Scotia 511's "No live camera feed" picture, says the camera is off.
   // Every card links straight to the camera's own live stream ("Open the live stream") and to the owner's webcam page.
   const BRI = /player\.brownrice\.com\/embed\/([\w-]+)/, YT = /youtube(?:-nocookie)?\.com\/embed\/([\w-]+)/, IPC = /ipcamlive\.com\/player\/player\.php\?alias=([\w-]+)/;
-  const canHls = (() => { try { return !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl"); } catch { return false; } })();
+  const canHls = () => { try { return !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl"); } catch { return false; } };
   const bust = (u) => u + (u.includes("?") ? "&" : "?") + "t=" + Date.now();
   const briOf = (c) => (c.embed && c.embed.match(BRI) || [])[1] || "";
   const ytOf = (c) => (c.embed && c.embed.match(YT) || [])[1] || "";
@@ -180,7 +183,8 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // Where "Open the live stream" goes: the camera's own player on its own page (YouTube opens in the YouTube app).
   const liveOf = (c) => (ytOf(c) ? `https://www.youtube.com/watch?v=${ytOf(c)}` : c.embed || "");
   // The words are under the player: on a weak signal it stayed a plain black box until it came.
-  const frame = (c, src) => (c.linkOnly ? "" : `<p>Starting the live picture…</p><iframe src="${esc(src)}" title="${esc(c.name)} live webcam" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="origin" loading="eager"></iframe>`);
+  // Its address goes in once coverPlayer has the camera's picture up.
+  const frame = (c, src) => (c.linkOnly ? "" : `<p>Starting the live picture…</p><iframe data-src="${esc(src)}" title="${esc(c.name)} live webcam" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="origin" loading="eager"></iframe>`);
   const imgTag = (c, src, alt = "latest picture") => (c.linkOnly ? "" : `<img alt="${esc(c.name)}, ${alt}" referrerpolicy="no-referrer" src="${esc(src)}">`);
   function feedHtml(c) {
     if (briOf(c)) return `<p class="wc-wait">Starting the live video…</p>`;
@@ -199,7 +203,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // has been gone for 5 seconds (a switch from Wi-Fi to cell is shorter, and must not start a stream over).
   window.addEventListener("offline", () => { clearTimeout(goneT); goneT = setTimeout(() => {
     if (navigator.onLine || !dlg.open || !selected || dlg.querySelector("[data-nosignal]")) return;
-    if (dlg.querySelector(".wc-feed img")) { const l = dlg.querySelector(".wc-links"); if (l) l.remove(); } else open(selected);
+    if (dlg.querySelector(".wc-feed > img")) { const l = dlg.querySelector(".wc-links"); if (l) l.remove(); } else open(selected);
   }, 5000); });
   const boxFor = (c, seq) => (selected === c && seq === feedSeq && dlg.open ? dlg.querySelector(".wc-feed") : null);
   // The camera is off or its video won't start: show its last picture (kept fresh) with a plain note, or just the note.
@@ -215,6 +219,8 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     const b = box.querySelector(".wc-retry"), im = box.querySelector("img");
     if (im) im.onerror = () => off(c, seq, why, { ...opts, still: "" });   // the kept-fresh last picture failed: the note alone (Skiing bug hunt 2026-12-10)
     if (b) b.onclick = () => { if (opts.onRetry) opts.onRetry(); };
+    const at = dlg.querySelector(".wc-at");
+    if (at) { at.textContent = ""; delete at.dataset.st; }   // the picture shown now, if any, writes its own line
     if (still && !blob) refresh = setInterval(() => { const im = box.querySelector("img"); if (im && box.isConnected) im.src = bust(still); }, 30000);
   }
   // Brownrice: the stream address their own player would use, from their player script. alex 2026-11-14 ("web cam not
@@ -238,32 +244,137 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   }
   // The camera's latest picture from Brownrice (open to other sites), tried up to 4 times. A camera its owner has
   // scheduled off gives Brownrice's "scheduled to be offline" picture, a PNG; real pictures are JPEGs.
+  const blobAt = new Map();   // when each kept picture was fetched: its line keeps that time when the picture shows again
+  const blobUrl = (b) => { const u = URL.createObjectURL(b); blobAt.set(u, new Date()); return u; };
   async function briStill(name) {
     for (let i = 0; i < 4; i++) {
       try {
         const r = await fetch(`https://player.brownrice.com/snapshot/${encodeURIComponent(name)}?t=${Date.now()}`, { cache: "no-store" });
         const type = (r.headers.get("content-type") || "").toLowerCase();
         if (r.ok && type.startsWith("image/png")) return { off: true };
-        if (r.ok && type.startsWith("image/")) return { url: URL.createObjectURL(await r.blob()) };
+        if (r.ok && type.startsWith("image/")) return { url: blobUrl(await r.blob()) };
       } catch {}
     }
     return {};
   }
-  function brownricePlayer(c, seq) {
+  function brownricePlayer(c, seq, still) {
     const box = boxFor(c, seq);
     if (!box) return;
     clearInterval(refresh);
+    const at = dlg.querySelector(".wc-at");
+    if (at) { at.textContent = ""; delete at.dataset.st; }   // "Try their player": the last picture's line goes with it
     box.innerHTML = frame(c, c.embed);
+    coverPlayer(c, seq, still || Promise.resolve({}));
   }
+  // alex 2026-12-30 "all the camera ar really slow": the owners' players took 1 to 8 s to show anything on LTE and up to
+  // 15 on a slow signal (Roundhouse Lodge stayed a black player for 10 s in the recording), though most cameras' latest
+  // picture comes in under a second. That picture now shows first, over the player, with a line saying the live one is
+  // starting, until the player shows its own. at: the picture's own time, when its server gives it.
+  const lastMod = (r) => { const d = new Date(r.headers.get("last-modified") || NaN); return isNaN(d) ? null : d; };
+  // Skaping keeps a picture every 10 minutes (some 15) under its time in France: the newest of the last few is taken.
+  function skapingStill(path, step) {
+    const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const now = Math.floor(Date.now() / (step * 60000)) * step * 60000;
+    // "mini" is 360 px high, wide enough for the card and a quarter the size. Each one arrives 1 to 7 minutes after its
+    // time, so one asked for sooner may not be there yet.
+    const urls = [0, 1, 2].map((i) => {
+      const at = new Date(now - i * step * 60000), p = Object.fromEntries(fmt.formatToParts(at).map((x) => [x.type, x.value]));
+      return { at, url: `https://skaping.s3.gra.io.cloud.ovh.net/${path}/${p.year}/${p.month}/${p.day}/mini/${p.hour}-${p.minute}.jpg` };
+    }).filter((x) => Date.now() - x.at > 7 * 60000);
+    return { ...urls[0], next: urls.slice(1) };
+  }
+  const ytPic = (id) => `https://i.ytimg.com/vi/${id}/maxresdefault_live.jpg?t=${Math.floor(Date.now() / 60000)}`;
+  async function quickStill(c) {
+    if (c.linkOnly || c.still === "none") return {};
+    const sk = (c.still || "").match(/^skaping:([^:]+)(?::(\d+))?$/), ipc = (c.embed.match(IPC) || [])[1], oz = (c.embed.match(/ozolio\.com\/.*[?&]oid=(\w+)/) || [])[1];
+    if (sk) return skapingStill(sk[1], +sk[2] || 10);
+    if (oz) return { url: `https://relay.ozolio.com/pub.api?cmd=poster&oid=${oz}` };
+    // YouTube's own live picture is a tenth the size of the resort's; the resort's comes next if YouTube has none.
+    if (ytOf(c)) return { url: ytPic(ytOf(c)), next: c.img ? [{ url: bust(c.img) }] : [] };
+    const src = ipc ? `https://g1.ipcamlive.com/player/snapshot.php?alias=${ipc}` : c.still;
+    if (!src) return {};
+    if (/cameraftp\.com|dropcam\.com/.test(src)) return { url: src };   // their answers can't be read here, only shown
+    const r = await fetch(src, { cache: "no-store" });
+    return r.ok && /^image\//.test(r.headers.get("content-type") || "") ? { url: blobUrl(await r.blob()), at: lastMod(r) } : {};
+  }
+  // Puts a camera's picture over its player. now: the cover is there from the start, black until the picture comes (our
+  // own player, which would be black too); else only once there is a picture, so a player with none is never hidden.
+  function coverWith(c, seq, pic, now, begin = () => {}) {
+    const cover = document.createElement("div");
+    let gone = false, slow = false, has = false;
+    cover.className = "wc-cover";
+    cover.innerHTML = `<p class="wc-wait">${now ? "Starting the live video…" : "Starting the live picture…"}</p>`;
+    const at = () => dlg.querySelector(".wc-at");
+    const say = () => { if (slow && now) cover.querySelector("p").textContent = has ? "The live video hasn't started yet. This is the camera's last picture." : "The live video hasn't started yet."; };
+    const uncover = () => {
+      if (gone) return;
+      gone = true;
+      if (!cover.isConnected) return;   // another card, or a note, took its place
+      cover.remove();
+      if (has && at()) { at().textContent = ""; delete at().dataset.st; }
+    };
+    if (now) { const box = boxFor(c, seq); if (box) box.append(cover); setTimeout(() => { slow = true; say(); }, 5000); }
+    const show = (x) => {
+      if (!x || !x.url || gone) return begin();
+      const im = new Image();
+      im.alt = `${c.name}, latest picture`; im.referrerPolicy = "no-referrer";
+      im.fetchPriority = "high";
+      const other = () => { const n = x.next || []; show({ ...n[0], next: n.slice(1) }); };
+      im.onerror = other;
+      im.onload = () => {
+        if (im.naturalWidth <= 120) return other();   // YouTube's grey "no picture" sign
+        const box = boxFor(c, seq);
+        if (box && !gone && (now ? cover.isConnected : box.querySelector("iframe"))) {
+          has = true;
+          if (x.at && at()) { delete at().dataset.st; at().textContent = `Picture from ${when(x.at)}`; }
+          else if (at()) { at().textContent = loadedLine(new URL(x.url.startsWith("blob:") ? c.still || c.embed : x.url).hostname.replace(/^www\./, ""), x.url); }
+          cover.prepend(im); cover.classList.add("wc-has"); say();
+          if (!now) { const w = box.querySelector(":scope > p"); if (w) w.remove(); box.append(cover); }
+        }
+        begin();
+      };
+      im.src = x.url;
+    };
+    pic.then(show).catch(begin);   // no picture: the player is there
+    return { uncover, cover };
+  }
+  // Another site's player can't tell the page when its video plays (YouTube does, see below), so the picture stays for a
+  // while after the player's page has loaded, longer when that page was slow to come. A tap shows the player at once.
+  function coverPlayer(c, seq, still) {
+    const f = boxFor(c, seq)?.querySelector("iframe");
+    if (!f) return;
+    // The picture goes first: the player's own files would share the line with it. 2 seconds at most.
+    const src = f.dataset.src;
+    let t0 = 0;
+    const begin = () => { if (!t0 && f.isConnected) { t0 = Date.now(); f.src = src; } };
+    const { uncover, cover } = coverWith(c, seq, still || quickStill(c), false, begin);
+    setTimeout(begin, 2000);
+    f.addEventListener("load", () => {
+      if (!t0) return;
+      if (cover.isConnected) return setTimeout(uncover, Math.min(12000, Math.max(2500, 3 * (Date.now() - t0))));
+      // A picture that comes after the player: only within 1.5 s, and gone 3 s after the player loaded (the live one likely shows).
+      setTimeout(() => { if (!cover.isConnected) uncover(); }, 1500);
+      setTimeout(uncover, 3000);
+    });
+    setTimeout(uncover, 20000);
+    cover.onclick = uncover;
+    ytPlays = ytOf(c) ? uncover : null;
+  }
+  let ytPlays = null;
   async function playBrownrice(c, seq) {
-    if (!canHls) return brownricePlayer(c, seq);   // computers: Brownrice's own player, as before
-    const [src, still] = await Promise.all([briStream(briOf(c)).catch(() => ""), briStill(briOf(c))]);
+    if (!canHls()) return brownricePlayer(c, seq, briStill(briOf(c)));   // computers: Brownrice's own player, as before
     let box = boxFor(c, seq);
     if (!box) return;
+    box.replaceChildren();
+    let still = {};
+    const pic = briStill(briOf(c)).then((x) => (still = x)), { uncover } = coverWith(c, seq, pic, true);
     const retry = { retry: "▶ Try their player", onRetry: () => brownricePlayer(c, seq) };
     const fail = () => (still.off ? off(c, seq, "The camera's owner has it scheduled off right now, often the case at night or out of season. Try again later.", { ...retry, still: "" })
       : still.url ? off(c, seq, "The live video is off right now. This is the camera's last picture.", { ...retry, still: still.url })
       : off(c, seq, "The live video and the camera's picture aren't available right now. Try again later.", { ...retry, still: "" }));
+    const [src] = await Promise.all([briStream(briOf(c)).catch(() => ""), pic]);
+    box = boxFor(c, seq);
+    if (!box) return;
     if (!src || still.off) return fail();   // scheduled off: say so now instead of trying for a minute
     const v = document.createElement("video");
     Object.assign(v, { muted: true, autoplay: true, playsInline: true, controls: true });
@@ -276,13 +387,13 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
       if (done || !boxFor(c, seq)) return;
       if (++tries > 4) { done = true; v.removeAttribute("src"); v.load(); return fail(); }
       v.src = src + (tries > 1 ? "?r=" + tries : "");
-      v.play().catch(() => {});
+      // The phone wants a tap to play (Low Power Mode): the player's own button must be in reach.
+      v.play().catch((e) => { if (e && e.name === "NotAllowedError" && !done) { clearTimeout(timer); uncover(); } });
       timer = setTimeout(again, 12000);
     };
-    v.addEventListener("playing", () => { done = true; clearTimeout(timer); });
+    v.addEventListener("playing", () => { done = true; clearTimeout(timer); uncover(); });
     v.addEventListener("error", () => { if (!done) { clearTimeout(timer); timer = setTimeout(again, 3000); } });
-    box.innerHTML = "";
-    box.appendChild(v);
+    box.prepend(v);
     again();
   }
   // YouTube tells the page about its player once asked ("listening"); an error (an ended live stream) shows the still.
@@ -291,6 +402,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     if (!ytWatch || !/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/.test(e.origin)) return;
     let d; try { d = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch { return; }
     if (d && d.event === "onError") ytWatch();
+    else if (ytPlays && d && ((d.event === "onStateChange" && d.info === 1) || (d.info && d.info.playerState === 1))) ytPlays();
   });
   function watchYoutube(c, seq) {
     const f = boxFor(c, seq)?.querySelector("iframe");
@@ -321,7 +433,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // list of pictures (open to other sites) ends with the newest one. Until an answer comes, the cam's own "img" (an older
   // picture) is shown, marked as older.
   const when = (d) => d.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  const day = (d) => d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const day = (d) => d.toLocaleString([], { month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}), hour: "numeric", minute: "2-digit" });
   const camFiles = {};
   // The answer's entry for one cam: its newest picture and, for a club that gives it, when that was taken.
   const entryOf = (d, kind, id) => {
@@ -337,17 +449,54 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
       .map((x) => ({ cam: x, got: entryOf(d, kind, x.feed.split(":")[1]) })).filter((x) => x.got && x.got.at && !x.got.old)
       .sort((a, b) => far(a.cam) - far(b.cam))[0] || null;
   }
-  async function latestOf(c) {
+  // The names answer. One answer serves every cam of that kind for 4 minutes (the function's own cache), then it is
+  // asked again. The function takes up to 4 s on its first call after a quiet spell (measured 2026-12-30), over alex's
+  // 2 seconds, so it is asked as soon as the map shows one of these cams, and the last answer is kept on the phone.
+  const KEPT = "tf:camNames:";
+  function askNames(kind) {
+    const acct = window.tfAccount;
+    if (!acct || !acct.url) return Promise.resolve(null);
+    if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(16000) : undefined }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d || !d.cams || !d.cams[kind] || !Object.keys(d.cams[kind]).length) camFiles[kind] = null;   // no answer: asked again next time
+      else keepNames(kind, d.cams[kind]);
+      return d;
+    }).catch(() => { camFiles[kind] = null; return null; }) };
+    return camFiles[kind].p;
+  }
+  const keptNames = (kind) => { try { return JSON.parse(localStorage.getItem(KEPT + kind)); } catch { return null; } };
+  // A camera missing from one answer (its page was slow) keeps its last name. "read": when each name was last given.
+  function keepNames(kind, got) {
+    const was = keptNames(kind) || {}, t = Date.now(), read = { ...was.read };
+    for (const id in got) read[id] = t;
+    try { localStorage.setItem(KEPT + kind, JSON.stringify({ cams: { [kind]: { ...(was.cams && was.cams[kind]), ...got } }, read })); } catch {}
+  }
+  // The last picture this phone knows for a cam, from the last day and a half. Big White gives no time for its pictures,
+  // so its card says the picture may be older.
+  async function keptPicture(c) {
+    const [kind, id] = c.feed.split(":"), kept = keptNames(kind), was = kept && (await latestOf(c, kept).catch(() => null));
+    if (!was || !was.src) return null;
+    if (was.at) return was;
+    return Date.now() - ((kept.read && kept.read[id]) || 0) < 36 * 3600000 ? { src: was.src, older: true } : null;
+  }
+  let warmT = 0;
+  function warm() {
+    clearTimeout(warmT);
+    warmT = setTimeout(() => {   // the map has settled: opening and moving it come first
+      if (!shown() || !navigator.onLine || document.hidden || map.getZoom() < 7) return;   // further out, a tap is rare
+      const b = map.getBounds();
+      new Set(cams.filter((c) => /^(pmsc|bigwhite):/.test(c.feed || "") && b.contains([c.lat, c.lon])).map((c) => c.feed.split(":")[0])).forEach(askNames);
+    }, 2500);
+  }
+  map.on("moveend", warm);
+  window.addEventListener("online", warm);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) warm(); });
+  async function latestOf(c, last) {
     const [kind, id] = c.feed.split(":");
     if (kind === "bigwhite" || kind === "pmsc") {
-      const acct = window.tfAccount;
-      if (!acct || !acct.url) return { unread: true };
-      // One answer serves every cam of that kind for 4 minutes (the function's own cache), then it is asked again.
-      if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) };
-      const d = await camFiles[kind].p;
-      if (!d || !d.cams || !d.cams[kind]) { camFiles[kind] = null; return { unread: true }; }   // no answer: asked again next time
+      const d = await (last || askNames(kind));
+      if (!d || !d.cams || !d.cams[kind]) return { unread: true };
       const e = entryOf(d, kind, id);
-      if (!e) { if (!Object.keys(d.cams[kind]).length) camFiles[kind] = null; return { none: true, empty: !Object.keys(d.cams[kind]).length, near: workingNear(c, d) }; }
+      if (!e) return { none: true, empty: !Object.keys(d.cams[kind]).length, near: workingNear(c, d) };
       if (e.old) return { none: true, last: e.at, near: workingNear(c, d) };
       return { src: e.src, at: e.at, refresh: kind === "bigwhite" };
     }
@@ -361,15 +510,39 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     return null;
   }
   async function showLatest(c, seq) {
+    // Slow answer: after 0.7 s the last picture this phone knows shows, with its own time, until the newest name comes.
+    let came = false;
+    const early = setTimeout(async () => {
+      const was = await keptPicture(c);
+      if (!was || came) return;
+      const im = new Image();   // shown once it has loaded: its owner may have taken it down since
+      im.onload = () => { if (!came) showPicture(c, seq, was); };
+      im.referrerPolicy = "no-referrer"; im.src = was.src;
+    }, 700);
     let got = null;
     try { got = await latestOf(c); } catch {}
+    if (!got || got.unread || (got.none && !got.last)) got = (await keptPicture(c)) || got;   // nothing about this cam: its last known picture stays
+    came = true; clearTimeout(early);
+    showPicture(c, seq, got);
+  }
+  function showPicture(c, seq, got, loaded) {
     const box = boxFor(c, seq);
     if (!box) return;   // another cam opened meanwhile
+    const shownNow = box.querySelector("img");
+    if (shownNow && got && ((got.src && !got.refresh && shownNow.src === got.src) || got.unread)) return;   // the same picture, or no answer: it stays
+    if (shownNow && got && got.src && !loaded) {   // the kept picture stays until the newest one is here
+      const src = got.refresh ? bust(got.src) : got.src, im = new Image();
+      im.referrerPolicy = "no-referrer";
+      im.onload = () => showPicture(c, seq, { ...got, src, refresh: false }, true);
+      im.src = src;
+      return;
+    }
     const at = dlg.querySelector(".wc-at");
     if (at) delete at.dataset.st;
     if (got && got.src) {
+      box.classList.remove("wc-grow");
       box.innerHTML = imgTag(c, got.refresh ? bust(got.src) : got.src);
-      if (at) at.textContent = got.at ? `Picture from ${when(got.at)}` : "";
+      if (at) at.textContent = got.at ? `Picture from ${when(got.at)}` : got.older ? "This may be an older picture: the newest is on their webcam page." : "";
     } else if (c.img) {
       box.innerHTML = imgTag(c, bust(c.img), "older picture");
       if (at) at.textContent = "This may be an older picture: the newest is on their webcam page.";
@@ -388,14 +561,14 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     selected = c;
     const seq = ++feedSeq;
     clearInterval(refresh);
-    ytWatch = null;
+    ytWatch = ytPlays = null;
     const same = cams.filter((x) => groupOf(x) === groupOf(c));
     const no = !navigator.onLine, o = owner(c), page = no ? "" : pageOf(c), live = no ? "" : liveOf(c);
     const sub = [c.resort && !c.name.includes(c.resort) ? c.resort : "", c.view, c.where, c.ele ? `${Math.round(c.ele).toLocaleString()} m` : "", c.kind === "backcountry" ? "Backcountry" : c.kind === "road" ? "Highway camera" : ""].filter(Boolean).map(esc).join(" · ");
     dlg.innerHTML = `<button type="button" class="wc-x" aria-label="Close">✕</button>
       <h2>${esc(c.name)}</h2>
       <p class="wc-sub">${sub}</p>
-      <div class="wc-feed">${no ? `<p data-nosignal>${esc(noSignal(c))}</p>` : feedHtml(c)}</div>
+      <div class="wc-feed${!no && /matzerpiez/.test(c.embed || "") ? " wc-page" : ""}">${no ? `<p data-nosignal>${esc(noSignal(c))}</p>` : feedHtml(c)}</div>
       <p class="wc-at"></p>
       ${live || page ? `<div class="wc-links">${live ? `<a class="wc-live" href="${esc(live)}" target="_blank" rel="noopener">▶ Open the live stream ↗</a>` : ""}${page ? `<a href="${esc(page)}" target="_blank" rel="noopener">${live ? "Their webcam page ↗" : "Open their webcam page ↗"}</a>` : ""}</div>` : ""}
       ${same.length > 1 ? `<div class="wc-more" role="group" aria-label="Other webcams at ${esc(groupOf(c))}">${same.map((x) => `<button type="button" data-id="${esc(x.id)}" aria-current="${x === c}">${esc(x.name.replace(/,\s*(Whistler|Blackcomb) Mountain$/, ""))}</button>`).join("")}</div>` : ""}
@@ -403,10 +576,11 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     dlg.querySelector(".wc-x").onclick = () => dlg.close();
     dlg.querySelectorAll(".wc-more [data-id]").forEach((b) => (b.onclick = () => { const x = cams.find((k) => k.id === b.dataset.id); if (x) open(x); }));
     if (!dlg.open) dlg.showModal();
+    if (!no && c.img && !c.feed) loadAges();
     if (no) { /* nothing to start */ }
     else if (briOf(c)) playBrownrice(c, seq);
-    else if (ytOf(c)) watchYoutube(c, seq);
-    else if (c.embed && IPC.test(c.embed)) checkIpcam(c, seq);
+    else if (ytOf(c)) { coverPlayer(c, seq); watchYoutube(c, seq); }
+    else if (c.embed) { coverPlayer(c, seq); if (IPC.test(c.embed)) checkIpcam(c, seq); }
     else if (c.feed) showLatest(c, seq);
     else if (c.img) {
       watchImg(c, seq);
@@ -418,13 +592,28 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // Skiing bug hunt 2026-12-10: a still picture said nothing about its age. Each one that loads says where it came from
   // and when the app loaded it (never the picture's own time, which these cameras don't give), unless the line already
   // gives the picture's own time or says it may be older. A refreshed picture that fails gives the note, not a broken image.
+  // A picture stuck for days says so (data/webcam-ages.json, scripts/build-webcam-ages.mjs, every 6 hours).
+  const loadedLine = (host, src) => `Picture loaded from ${host} at ${(blobAt.get(src) || new Date()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}; the camera doesn't give the picture's own time.`;
+  let ages = null, agesT = 0, agesP = null;
+  function loadAges() {
+    if (agesP && Date.now() - agesT < 3600000) return agesP;
+    agesT = Date.now();
+    return (agesP = fetch("data/webcam-ages.json").then((r) => (r.ok ? r.json() : null)).then((d) => {
+      ages = d;
+      const im = dlg.querySelector(".wc-feed img"), at = dlg.querySelector(".wc-at");
+      if (d && im && im.complete && im.naturalWidth && at && at.dataset.st) im.dispatchEvent(new Event("load"));   // the picture came first
+      return d;
+    }).catch(() => (agesP = null)));
+  }
   dlg.addEventListener("load", (e) => {
     const im = e.target, at = dlg.querySelector(".wc-at");
     if (!im || im.tagName !== "IMG" || !at || (at.textContent && !at.dataset.st)) return;
     let host = ""; try { host = new URL(im.currentSrc || im.src).hostname.replace(/^www\./, ""); } catch {}
+    if (!host && selected && briOf(selected)) host = "player.brownrice.com";   // its last picture, kept as a blob
     if (!host) return;
     at.dataset.st = "1";
-    at.textContent = `Picture loaded from ${host} at ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}; the camera doesn't give the picture's own time.`;
+    if (selected && ages && ages.old && ages.old[selected.id] && Date.now() - new Date(ages.t) < 2 * 864e5) { at.textContent = `This picture hadn't changed since ${day(new Date(ages.old[selected.id]))} when checked ${day(new Date(ages.t))}.`; return; }
+    at.textContent = loadedLine(host, im.src);
   }, true);
   dlg.addEventListener("error", (e) => {
     const im = e.target;

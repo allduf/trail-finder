@@ -34,7 +34,7 @@ const ALL = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
 const DAYS = [["2026-12-25", "Friday"], ["2026-12-26", "Saturday"], ["2026-12-27", "Sunday"]];
 const days = (r) => r.map(([alp, tln, btl], i) => ({ date: DAYS[i][0], label: DAYS[i][1], alp, tln, btl }));
 const fc = (o) => ({ url: "https://avalanche.ca/map", owner: "Avalanche Canada", issued: "2026-12-24T23:00:00Z", validUntil: "2026-12-25T23:00:00Z", tz: "America/Vancouver", highlights: "", confidence: "", summaries: {}, advice: [], problems: [], ...o });
-const janDay = (date, id, r) => fc({ id: `jan-${id}`, title: "Hakuba", owner: "Japan Avalanche Network", tz: undefined, issued: `${date}T07:00:00+09:00`, validUntil: new Date(Date.parse(`${date}T07:00:00+09:00`) + 864e5).toISOString(), days: [{ date, label: date, alp: r, tln: r, btl: r }] });
+const janDay = (date, id, r) => fc({ id: `jan-${id}`, title: "Hakuba", owner: "Japan Avalanche Network", tz: undefined, issued: `${date}T07:00:00+09:00`, validUntil: new Date(`${date}T22:00:00+09:00`).toISOString(), days: [{ date, label: date, alp: r, tln: r, btl: r }] });
 const slab = { type: "Deep Persistent Slab", typeCode: "deeppersistentslab", aspects: ["n", "ne", "e"], elevations: ["alp", "tln"], ae: ["n_alp", "ne_alp", "e_alp", "n_tln"], likelihood: "possible", size: "1-3", comment: "" };
 const file = (jan) => ({ builtAt: "2026-12-25T16:00:00Z", source: "test", season: "on", areas: [
   { id: "a-s2s", name: "Sea to Sky", rings: [box(49.3, -124, 50.7, -122)], forecast: fc({ id: "s2s", title: "Sea to Sky", days: days([[3, 3, 2], [4, 4, 3], [2, 2, 1]]) }) },
@@ -124,15 +124,40 @@ await scene({ name: "Chic-Chocs", now: NOW, at: CHIC, file: file(old) }, async (
 {
   const o = { name: "Japan left open", tz: "Asia/Tokyo", now: "2026-12-25T22:20:00Z", at: HAK, file: file(old) };
   await scene(o, async (p) => {
-    say(/expired/.test(await p.card()), "Japan, 7:20 am: yesterday's bulletin has expired");
+    // The Japan Avalanche Network's rule (2026-12-31): a rating is shown until 10 p.m. the day it came out, never after.
+    const before = await p.card();
+    say(/No danger rating here right now/.test(before) && !/Considerable/.test(before) && /until 10 p\.m\. in Japan/.test(before), `Japan, 7:20 am: yesterday's rating is gone, and the card says why (${before.slice(0, 90)})`);
+    await p.move([36.7, 138.03]);   // on a village just outside the area: the morning's rating is still read for it
     o.file = file(next);
     await p.clock.setFixedTime(new Date("2026-12-25T22:45:00Z"));
     await p.evaluate(() => window.__min.forEach((f) => { try { f(); } catch {} }));
     await p.waitForTimeout(1500);
+    await p.move(HAK);
     const c = await p.card();
-    say(!/expired/.test(c) && /Moderate/.test(c), `left open, the morning's bulletin shows by itself (${c.slice(0, 90)})`);
+    say(!/No danger rating/.test(c) && /Moderate/.test(c), `left open, the morning's bulletin shows by itself (${c.slice(0, 90)})`);
   });
 }
+// Left open past 10 p.m. in Japan: the rating goes by itself, with no signal too. And only the ratings show (alex 2026-12-31).
+await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:00Z", at: HAK, file: file(old) }, async (p) => {
+  const c = await p.card(), s = await p.evaluate(spot(HAK)), key = await p.evaluate(() => (document.getElementById("skBars") || {}).textContent || "");
+  say(/Considerable/.test(c) && /only one part of the Japan Avalanche Network's bulletin/.test(c), `9:55 p.m. in Japan: the rating shows, and what it is (${c.slice(0, 60)})`);
+  say(/avalanche_informations|nadare\.jp/.test(s) && !/lists no avalanche problems|Stripes/.test(s + c + key), "no word on the bulletin's problems, no stripes in the key: its link has them");
+  say(/7(:00)?\s?a\.?m\.? \(Japan time\)/.test(c), "a bulletin's time is Japan's, and says so (alex 2026-12-30: Vancouver's time, with no zone)");
+  const v1 = await p.evaluate(() => window.tfGround && window.tfGround.avy ? window.tfGround.avy.ver() : null);
+  await p.clock.setFixedTime(new Date("2026-12-25T13:00:01Z"));
+  // Moving the map draws the cards again, before any minute's check: the rating is off then too (second look 2026-12-31).
+  await p.move([36.71, 137.8]);
+  await p.waitForTimeout(800);
+  const d = await p.card(), t = await p.evaluate((x) => window.tfSki.avyToday(x[0], x[1]), HAK);
+  await p.evaluate(() => window.__min.forEach((f) => { try { f(); } catch {} }));
+  await p.waitForTimeout(500);
+  const v2 = await p.evaluate(() => window.tfGround && window.tfGround.avy ? window.tfGround.avy.ver() : null);
+  say(v1 != null && v2 !== v1, `the slopes' colours are drawn again without it (${v1} to ${v2})`);
+  say(!/Considerable/.test(d) && /No danger rating here right now/.test(d) && t.none === "forecast", `10:01 p.m.: no rating, the day is over (${d.slice(0, 60)}; ${t.none})`);
+  await p.move([36.7, 138.03]);
+  const n = await p.card();
+  say(/The nearest is Hakuba, \d+ km away/.test(n) && /area_id=1/.test(await p.evaluate(() => document.getElementById("avCard").innerHTML)), `just outside: the nearest area, how far, its own bulletins (${n.slice(0, 110)})`);
+});
 {
   const o = { name: "same bulletin, other order", now: NOW, at: S2S, file: file(old), live: live(["north", "east", "southwest"]) };
   await scene(o, async (p) => {
@@ -161,10 +186,11 @@ await scene({ name: "French", fr: true, now: NOW, at: CHIC, file: file(old) }, a
   const night = Date.parse("2026-12-25T17:30:00Z"), jan = janDay("2026-12-25", 1, 3), haines = file(jan).areas.find((x) => x.name === "Haines Pass").forecast;   // 2:30 am on the 26th in Japan
   const env = `const Date = class extends globalThis.Date { constructor(...a) { super(...(a.length ? a : [${night}])); } static now() { return ${night}; } };`;
   const TT = `const TT = { today: (f) => new Date().toLocaleDateString("en-CA", { timeZone: f.tz || "Asia/Tokyo" }) };`;
-  const run = (code, end) => { try { return new Function("jan", "haines", env + TT + code + end)(jan, haines); } catch (e) { return [String(e.message)]; } };
-  const bell = run(between(await read("notify.js"), /const\s+dayOf\s*=/, /const\s+mark\s*=/), ";return [waiting(jan), waiting(haines)];");
+  const over = { id: "jan-1", forecast: null, ended: "2026-12-23T13:00:00Z" }, paused = { id: "a-haines", forecast: haines };   // Japan's area, 52 hours after its ratings ended
+  const run = (code, end) => { try { return new Function("over", "paused", env + TT + code + end)(over, paused); } catch (e) { return [String(e.message)]; } };
+  const bell = run(between(await read("notify.js"), /const\s+dayOf\s*=/, /const\s+mark\s*=/), ";return [waiting(over), waiting(paused)];");
   say(bell.join() === "true,false", `the bell keeps a level overnight in Japan only (${bell.join()})`);
-  const push = run(`const avyData = null;${between(await read("scripts/push-loam.mjs"), /const avyToday =/, /const avyAreas =/)}`, ";return [avyWait(jan), avyWait(haines)];");
+  const push = run(`const avyData = null;${between(await read("scripts/push-loam.mjs"), /const avyToday =/, /const avyAreas =/)}`, ";return [over, paused].map((a) => avyJustEnded(a) && !avyLive(a.forecast));");
   say(push.join() === "true,false", `the push job does the same (${push.join()})`);
   // The tour list's light goes by the area's day too (it named no day for tomorrow's light on a phone ahead of B.C.).
   const pill = ((await read("winter.js")).match(/lightPill\(k\.l[^\n]{0,90}/) || [""])[0];

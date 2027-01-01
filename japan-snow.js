@@ -238,8 +238,8 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
     }).catch(() => {}).finally(() => { volcAsk = null; });
     return volcAsk;
   };
-  // Times in the phone's own time (in Japan, Japan time).
-  const when = (t) => new Date(t).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  // Times in Japan's own time, and said so: at home before the trip, the phone's time read as Japan's (alex 2026-12-30).
+  const when = (t, bare) => { const fr = window.tfLang && window.tfLang.lang === "fr"; return new Date(t).toLocaleString(fr ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Tokyo" }) + (bare ? "" : fr ? " (heure du Japon)" : " (Japan time)"); };
   // ---------- The JMA town of any point in Japan (camper stops, alex's camper van trip 2026-12-10) ----------
   // B7 of the Japan report: warnings for the places on the drive, not only the ski towns. data/jma-towns.json (built
   // by scripts/jma-towns.mjs from JMA's own lists) gives each town's office and box; where boxes overlap, JMA's own
@@ -275,7 +275,7 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
     const codes = o.towns[code], named = codes.filter((c) => KIND[c]).map((c) => `<b>${esc(KIND[c][0])}</b> <span lang="ja">(${KIND[c][1]})</span>`), other = codes.filter((c) => !KIND[c]);
     return named.length || other.length ? named.join(", ") + (other.length ? `${named.length ? ", " : ""}<span>JMA codes</span> ${esc(other.join(", "))}` : "") : "<span>no JMA warning or advisory listed</span>";
   };
-  const volcHtml = (vs) => vs.map((v) => { const n = +v.code - 10; return `<div class="av-warn"><b>${esc(v.en)} (${esc(v.ja)})</b>: <b>${n >= 1 && n <= 5 ? `<span>volcanic alert level</span> ${n}` : "<span>volcanic information</span>"}</b> <span lang="ja">${esc(v.name)}</span>${n >= 1 && n <= 5 ? `<br><span>JMA's words for this level:</span> “${esc(VLEVEL[n])}”` : ""}<br><span>Japan Meteorological Agency</span> ${Date.parse(v.since) > 0 ? ` (<span>since</span> ${esc(when(v.since))})` : ""}.${volc && Date.now() - volc.at > 24 * 3600e3 ? ` <span>Saved copy from</span> ${esc(when(volc.at))}.` : ""} <a href="https://www.data.jma.go.jp/vois/data/tokyo/STOCK/activity_info/map_0.html" target="_blank" rel="noopener">JMA volcano page</a></div>`; }).join("");
+  const volcHtml = (vs) => vs.map((v) => { const n = +v.code - 10; return `<div class="av-warn"><b>${esc(v.en)} (${esc(v.ja)})</b>: <b>${n >= 1 && n <= 5 ? `<span>volcanic alert level</span> ${n}` : "<span>volcanic information</span>"}</b> <span lang="ja">${esc(v.name)}</span>${n >= 1 && n <= 5 ? `<br><span>JMA's words for this level:</span> “${esc(VLEVEL[n])}”` : ""}<br><span>Japan Meteorological Agency</span>${Date.parse(v.since) > 0 ? `, <span>since</span> ${esc(when(v.since))}` : ""}.${volc && Date.now() - volc.at > 24 * 3600e3 ? ` <span>Saved copy from</span> ${esc(when(volc.at))}.` : ""} <a href="https://www.data.jma.go.jp/vois/data/tokyo/STOCK/activity_info/map_0.html" target="_blank" rel="noopener">JMA volcano page</a></div>`; }).join("");
   // Volcano levels only, for hut and tour cards (Japan report E4, 2026-12-16: Tokachidake's Level 2 showed on the spot and
   // avalanche cards but not on the huts and tours beside the crater). Same 15 km as the avalanche cards.
   const volcNear = (lat, lon) => { if (lat == null || !(lat > 24 && lat < 46.5 && lon > 122 && lon < 146.5)) return ""; getVolc(); const vs = ((volc && volc.items) || []).filter((v) => km(lat, lon, v.lat, v.lon) <= NEAR_KM); return vs.length ? volcHtml(vs) : ""; };
@@ -292,11 +292,16 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
         if (!into.isConnected) return;
         const ts = codes.filter((c) => townIdx && townIdx[c]);
         if (!ts.length) { into.innerHTML = ""; return; }
+        // None could be read (no signal): one line, not one a town and another on which town it is (alex 2026-12-30, Niseko).
+        if (ts.every((c) => { const f = townIdx[c][0]; return !alerts[f] && tried[f] && !asking[f]; })) {
+          into.innerHTML = H + `<p><span>Couldn't be read (no connection, or JMA didn't answer).</span> <a href="https://www.jma.go.jp/bosai/warning/" target="_blank" rel="noopener">jma.go.jp</a></p>`;
+          return;
+        }
         const os = ts.map((c) => alerts[townIdx[c][0]]).filter(Boolean), at = os.length ? Math.min(...os.map((x) => x.at)) : 0;
         const rep = os.map((x) => x.report).filter(Boolean).sort().pop(), old = at && Date.now() - at > 3 * 3600e3;
         into.innerHTML = H + (ts.length > 1 ? "<p><span>Which town this is couldn't be checked (no connection): the towns it may be in.</span></p>" : "")
           + ts.map((c) => `<p><b>${esc(townIdx[c][1])}</b>: ${townRow(c)}</p>`).join("")
-          + `<p class="cv-small">${rep ? `<span>JMA's latest report</span> ${esc(when(rep))} (<span>read</span> ${esc(when(at))}). ` : ""}${old ? "<span>Newer ones may be out.</span> " : ""}<span>For the whole town, as the Japan Meteorological Agency gives them.</span> <a href="https://www.jma.go.jp/bosai/warning/" target="_blank" rel="noopener">jma.go.jp</a></p>`;
+          + `<p class="cv-small">${rep ? `<span>JMA's latest report</span> ${esc(when(rep))} (<span>read</span> ${esc(when(at, true))}). ` : ""}${old ? "<span>Newer ones may be out.</span> " : ""}<span>For the whole town, as the Japan Meteorological Agency gives them.</span> <a href="https://www.jma.go.jp/bosai/warning/" target="_blank" rel="noopener">jma.go.jp</a></p>`;
       };
       townAt(lat, lon).then((codes) => {
         fill(codes);
@@ -326,7 +331,7 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
         }).join("");
         const ats = near.map((t) => alerts[t[1]]).filter(Boolean), at = ats.length ? Math.min(...ats.map((x) => x.at)) : 0;
         const old = at && Date.now() - at > 3 * 3600e3, rep = ats.map((x) => x.report).filter(Boolean).sort().pop();
-        html += `<h5>Weather warnings and advisories (JMA)</h5><ul class="av-adv">${rows}</ul><p class="sk-note">${rep ? `<span>JMA's latest report</span> ${esc(when(rep))} (<span>read</span> ${esc(when(at))}) ` : ""}${old ? `<span>Newer ones may be out.</span> ` : ""}<span>By town, as the Japan Meteorological Agency gives them. An avalanche advisory is JMA's, for the town; it is not a danger rating.</span> <a href="https://www.jma.go.jp/bosai/warning/" target="_blank" rel="noopener">jma.go.jp</a></p>`;
+        html += `<h5>Weather warnings and advisories (JMA)</h5><ul class="av-adv">${rows}</ul><p class="sk-note">${rep ? `<span>JMA's latest report</span> ${esc(when(rep))} (<span>read</span> ${esc(when(at, true))}) ` : ""}${old ? `<span>Newer ones may be out.</span> ` : ""}<span>By town, as the Japan Meteorological Agency gives them. An avalanche advisory is JMA's, for the town; it is not a danger rating.</span> <a href="https://www.jma.go.jp/bosai/warning/" target="_blank" rel="noopener">jma.go.jp</a></p>`;
       }
       return html;
     },

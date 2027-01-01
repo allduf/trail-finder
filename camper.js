@@ -57,6 +57,7 @@ dialog.cv-dlg .cv-acts a.go { background: #1f5fe0; border-color: #1f5fe0; color:
 dialog.cv-dlg ul { margin: 4px 0 8px; padding-left: 18px; font-size: .86rem; }
 dialog.cv-dlg li { margin: 3px 0; }
 dialog.cv-dlg a { color: var(--accent); font-weight: 600; }
+dialog.cv-dlg .cv-read { margin: -2px 0 6px; line-height: 1.35; }
 dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
 `;
   document.head.appendChild(css);
@@ -190,7 +191,9 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
       (t["description:en"] || t.description) && ["Notes", t["description:en"] || t.description],
     ].filter(Boolean);
     const ferries = p.c === "fe" ? `<h3 style="margin:12px 0 4px;font-size:.9rem">Car ferries between Hokkaido and Honshu</h3><ul>${FERRIES.map(([n, r, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(n)} ↗</a>: ${esc(r)}</li>`).join("")}</ul><p class="cv-small">Book a camper van spot ahead in winter; times change with the season.</p>` : "";
+    // p.r: a Japanese-only name read in letters when the data was built, so it is there with no signal (scripts/ja-romaji.mjs).
     show(`<h2>${esc(p.n || k.n)}</h2>
+      ${p.r ? `<p class="cv-read"><b translate="no">${esc(p.r)}</b> <span class="cv-small">Name read automatically, may be wrong.</span></p>` : ""}
       <div class="cv-sub" style="--c:${k.c}">${window.tfPin ? window.tfPin(k.i, { c: k.c, size: "sm" }) : "<i></i>"}${esc(k.n)}</div>
       ${k.what ? `<p>${esc(k.what)}</p>` : ""}
       ${rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` : ""}

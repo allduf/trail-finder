@@ -1,0 +1,5 @@
+Environment Canada snow station nearby, an estimate ||| station de neige d'Environnement Canada à proximité, une estimation
+Environment Canada snow station nearby ||| station de neige d'Environnement Canada à proximité
+Environment Canada snow analysis and stations ||| analyse de neige et stations d'Environnement Canada
+Snow: Environment Canada's snow analysis and stations, read ||| Neige : analyse de neige et stations d'Environnement Canada, lue à
+Snow on trails now also uses the snow depth measured at Environment Canada's stations nearby, so a valley like Pemberton reads as under snow when its station measured some and the estimate missed it. ||| La neige sur les sentiers tient maintenant aussi compte de l'épaisseur mesurée aux stations d'Environnement Canada à proximité : une vallée comme Pemberton est indiquée sous la neige quand sa station en a mesuré et que l'estimation l'a manquée.

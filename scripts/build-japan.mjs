@@ -339,6 +339,11 @@ async function finish() {
   const cq = new Map(), cput = (k, key, o) => (cq.get(k) || cq.set(k, { points: [], closed: [] }).get(k))[key].push(o);
   const campOne = campDedupe(camp);
   log(`jp/c: ${camp.length - campOne.length} stops mapped twice left out`);
+  // A name only in Japanese gets its reading in letters (r), shown under it on the card (ja-romaji.mjs).
+  let read = null;
+  try { read = await (await import("./ja-romaji.mjs")).reader(); } catch (e) { log(`::warning::No readable names for the Japanese stops: ${e.message.split("\n")[0]}`); }
+  if (read) for (const p of campOne) { const r = read(p.n); if (r) p.r = r; }
+  log(`jp/c: ${campOne.filter((p) => p.r).length} stops with a reading of their Japanese name`);
   for (const p of campOne) cput(campOf(p.lat, p.lon), "points", p);
   for (const c of closed) cput(campOf(c.g[0], c.g[1]), "closed", c);
   const c = write(OUT_C, cq, (k) => { const [a, b] = k.split("_").map(Number); return { box: [a, b, a + CAMP_DEG, b + CAMP_DEG] }; });

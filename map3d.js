@@ -1607,7 +1607,7 @@
 
   // ---------- winter photos ----------
   // tfwinter://full|live/z/x/y draws snow into the sharp Esri photo itself, pixel by pixel, so the
-  // photo's texture stays. Where the snow goes: NASA's latest MODIS snow map. "live" draws it everywhere, "fill"
+  // photo's texture stays. Where the snow goes: NASA's latest VIIRS snow map. "live" draws it everywhere, "fill"
   // only outside last winter's photos (it lies under them in Winter, so Winter has snow everywhere). Then, like real winter
   // photos: open ground, clearings and alpine go white, dark conifer forest keeps its trees with only a
   // dusting, and cliffs too steep to hold snow stay rock. The hillshade layer adds the relief.
@@ -1622,7 +1622,9 @@
   let summerTiles = ESRI_NOW;   // Esri's newest photos, or an older summer one here (summerHere below)
   const ESRI = (z, x, y) => summerTiles.replace("{z}", z).replace("{y}", y).replace("{x}", x);
   const LIVE_DAY = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);   // NASA posts with a delay
-  const NASA_SNOW = (z, x, y) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_NDSI_Snow_Cover/default/${LIVE_DAY}/GoogleMapsCompatible_Level8/${z}/${y}/${x}.png`;
+  // VIIRS on NOAA-20: MODIS Terra's snow map stopped in late November 2026 (every day answered 404, so the drawn snow was
+  // gone, in Canada too: Japan check 2026-12-31). Same address, same colours. scripts/nasa-snow-check.mjs asks for a picture.
+  const NASA_SNOW = (z, x, y) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_NDSI_Snow_Cover/default/${LIVE_DAY}/GoogleMapsCompatible_Level8/${z}/${y}/${x}.png`;
   const cache = new Map();   // a few recent height / snow-map tiles, shared by neighbouring photo tiles (16 on phones: up to ~1 MB each)
   function cached(key, make) {
     if (!cache.has(key)) { const p = make(); cache.set(key, p); p.catch(() => cache.delete(key)); if (cache.size > (PHONE ? 16 : 48)) cache.delete(cache.keys().next().value); }
@@ -1913,7 +1915,7 @@
       // How much snow NASA saw at each photo pixel (0 to 1), blended between its 500 m cells so edges
       // aren't blocky. The tile's colour is a code for the snow index (ndsi below), not a picture of snow:
       // pale yellow is the WEAKEST reading, red the strongest. Only a solid reading counts, so the faint
-      // readings MODIS makes over bright rock, cloud edges and haze don't paint a mountain white.
+      // readings the satellite makes over bright rock, cloud edges and haze don't paint a mountain white.
       const W = 256, snowAt = new Float32Array(W * W);
       let any = false;
       if (live) {
@@ -4379,10 +4381,10 @@
           // Close up, over the Winter photos: the same photos with finer detail (tfwinterhd above).
           winterhd: quad({ type: "raster", tileSize: PHONE ? 256 : 128, minzoom: 15, maxzoom: 16, bounds: WINTER_BOUNDS, tiles: ["tfwinterhd://{z}/{x}/{y}"] }),
           live: quad({ type: "raster", tileSize: PHOTO_TILE, maxzoom: 19, tiles: ["tfwinter://live/{z}/{x}/{y}"],
-            attribution: "Latest: contains modified Copernicus Sentinel data (ESA), via <a href=\"https://registry.opendata.aws/sentinel-2-l2a-cogs/\">AWS Open Data</a>; <a href=\"https://earthdata.nasa.gov/gibs\">NASA GIBS</a> HLS (Landsat, Sentinel-2), MODIS snow" }),
+            attribution: "Latest: contains modified Copernicus Sentinel data (ESA), via <a href=\"https://registry.opendata.aws/sentinel-2-l2a-cogs/\">AWS Open Data</a>; <a href=\"https://earthdata.nasa.gov/gibs\">NASA GIBS</a> HLS (Landsat, Sentinel-2), VIIRS snow" }),
           // Under the Winter photos instead of the summer ones: today's snow wherever last winter's photos don't reach.
           fill: quad({ type: "raster", tileSize: PHOTO_TILE, maxzoom: 19, tiles: ["tfwinter://fill/{z}/{x}/{y}"],
-            attribution: "Snow cover: <a href=\"https://earthdata.nasa.gov/gibs\">NASA GIBS</a> MODIS Terra" }),
+            attribution: "Snow cover: <a href=\"https://earthdata.nasa.gov/gibs\">NASA GIBS</a> VIIRS (NOAA-20)" }),
           shade: { type: "raster-dem", encoding: "terrarium", tileSize: 512, maxzoom: 14, tiles: ["tfdem://{z}/{x}/{y}"] },
           // Under the Summer photos, like winterlo under Winter: the same photos at zoom 11 at most, so a spot whose sharp
           // photo is still coming is a softer photo, not a hole to the sky (MTB, Hunting, Fishing, Moto; alex's
@@ -5086,7 +5088,7 @@
     noWinter.textContent = "No winter photos here yet: NASA snow map";
     noWinter.style.cssText = "display:none;position:absolute;right:0;bottom:100%;margin-bottom:4px;white-space:nowrap;padding:3px 8px;border-radius:6px;background:rgba(20,30,25,.85);color:#fff;font:600 12px var(--font-body, system-ui)";
     const winterHere = async () => {
-      if (!navigator.onLine) { noWinter.textContent = "No signal: the saved map"; noWinter.style.display = ""; return; }
+      if (!navigator.onLine) { noWinter.style.display = "none"; return; }   // offline.js says so, on every map
       if (photos === "live") {
         // The day of the satellite photo in the middle of the view, so Live never looks like Summer without saying why.
         const day = await liveDayHere();

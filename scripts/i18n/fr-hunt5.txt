@@ -20,3 +20,6 @@ Hunting: a spot on Yukon or Northwest Territories settlement land, a land trust'
 NWT hunting regulations ||| Règlements de chasse des Territoires du Nord-Ouest
 Ask first: Settlement land ||| Demandez d'abord : Terre visée par un règlement
 Ask first: Nature preserve (conservation group) ||| Demandez d'abord : Réserve naturelle (organisme de conservation)
+Wind today ||| Vent aujourd'hui
+Hunting: BC limited entry hunts are each read on their own from the synopsis (one row mixed two hunts), a range ring's distance no longer sits under the spot's pin, and Hunting today gives the day's wind while Conditions says where your scent drifts now. ||| Chasse : chaque chasse à accès limité de la C.-B. est lue séparément dans le synopsis (une ligne mêlait deux chasses), la distance d'un cercle de portée ne se trouve plus sous l'épingle du point, et « Chasse aujourd'hui » donne le vent de la journée tandis que Conditions dit où votre odeur dérive maintenant.
+no odds listed ||| chances non indiquées
