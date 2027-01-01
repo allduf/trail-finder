@@ -4,15 +4,18 @@
 // tags, with "Plan a cabin trip here". A day lodge offered a night too, and Hiking left out the clubs' own rules.
 // Called by scripts/phone-test.mjs with its own helpers. The huts are made up, in the files the page reads.
 const HUTS = { checked: "2027-01-01",
-  operators: [{ op: "^Test Hut Club", src: "https://example.org/rules", tags: { reservation: "required", charge: "$25 a person a night" } }],
+  operators: [{ op: "^Test Day Club", src: "https://example.org/dayclub", tags: { "hut:overnight": "no", reservation: "no", "booking:note": "Warm-up cabin: no overnight stays." } },
+    { op: "^Test Hut Club", src: "https://example.org/rules", tags: { reservation: "required", charge: "$25 a person a night" } }],
   huts: [
-    { name: "Test Closed Lodge", lat: 50.0961, lon: -123.0123, kind: "alpine_hut", src: "https://example.org/closed", tags: { "hut:closed": "yes", reservation: "", capacity: "", fee: "", "winter:closure": "Ordered closed in August 2023 (Test News)." } },
+    { name: "Test Closed Lodge", lat: 50.0961, lon: -123.0123, kind: "alpine_hut", src: "https://example.org/closed", tags: { "hut:closed": "yes", "winter:closure": "Ordered closed in August 2023 (Test News)." } },
     { name: "Test Day Lodge", lat: 50.1061, lon: -123.0123, kind: "alpine_hut", src: "https://example.org/day", checked: "2026-12-01", tags: { "hut:overnight": "no", "booking:note": "A day lodge: no overnight stays." } },
     { name: "Test Club Hut", lat: 50.1161, lon: -123.0123, kind: "alpine_hut", src: "https://example.org/club", tags: { operator: "Test Hut Club", description: "A made-up hut." } },
   ] };
-const MAP_TAGS = { fee: "yes", capacity: "16", reservation: "required" };
-const ON_MAP = HUTS.huts.map((h, i) => ({ id: "n910010" + i, name: h.name, lat: h.lat, lon: h.lon, tags: { ...(i < 2 ? MAP_TAGS : {}), ...(i === 2 ? { operator: "Test Hut Club" } : {}) } }));
-const INVITE = /Must be booked|Book before you go|Booking needed|Sleeps 16|16 beds|Fee charged|a fee to use it|for staying overnight|Plan a (cabin|hike) trip here|Sleep here/i;
+const MAP_TAGS = { fee: "yes", capacity: "16", reservation: "required", website: "https://example.org/stay", "reservation:website": "https://example.org/book" };
+const ON_MAP = [...HUTS.huts, { name: "Test Warm-up Cabin", lat: 50.1111, lon: -123.0123 }]   // the last one is known only by its club's rule
+  .map((h, i) => ({ id: "n910010" + i, name: h.name, lat: h.lat, lon: h.lon, tags: [MAP_TAGS, MAP_TAGS, { operator: "Test Hut Club" }, { operator: "Test Day Club", capacity: "16" }][i] }));
+const NIGHT = /Must be booked|Sleeps 16|16 beds|for staying overnight|spend the night|Plan a (cabin|hike) trip here|Sleep here/i;
+const INVITE = /Must be booked|Book before you go|Booking needed|Sleeps 16|16 beds|Fee charged|a fee to use it|for staying overnight|Plan a (cabin|hike) trip here|Sleep here|example\.org\/stay/i;
 
 export async function closedHutCheck({ phone, step, SITE, wait, SPORTS }) {
   const json = (r, body) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
@@ -47,19 +50,29 @@ export async function closedHutCheck({ phone, step, SITE, wait, SPORTS }) {
         await page.waitForFunction(([b, n, re]) => { const t = (document.getElementById(b) || {}).textContent || ""; return t.includes(n) && new RegExp(re).test(t); }, [box, h.name, ready], { timeout: 10_000 })
           .catch(async () => { throw new Error(`${h.name}'s card never said "${ready}": ${(await page.evaluate((b) => ((document.getElementById(b) || {}).textContent || "nothing").replace(/\s+/g, " ").slice(0, 110), box))}`); });
         await wait(300);   // the trip button comes with the card's event
-        return page.evaluate((b) => { const el = document.getElementById(b), c = el.querySelector(".sk-wbst.closed, .hk-warn.bad"); return { t: el.textContent, lead: c ? c.textContent : "", link: c && c.querySelector("a") ? c.querySelector("a").href : "" }; }, box);
+        return page.evaluate((b) => { const el = document.getElementById(b), c = el.querySelector(".sk-wbst.closed, .hk-warn.bad"); return { t: el.textContent, lead: c ? c.textContent : "", link: c && c.querySelector("a") ? c.querySelector("a").href : "", book: [...el.querySelectorAll("a")].map((a) => a.href).filter((u) => /example\.org\/(stay|book)/.test(u)).join(" ") }; }, box);
       };
       const name = sport === "ski" ? "Skiing" : "Hiking";
       await step(p, sport, `${name}: a hut listed as closed leads with it and its source, and never invites a night there`, async () => {
         const r = await card(0, "Listed as closed"), bad = r.t.match(INVITE);
         if (!/Ordered closed in August 2023/.test(r.lead) || r.link !== "https://example.org/closed") throw new Error(`the closure or its source is missing at the top ("${r.lead.slice(0, 60)}", ${r.link})`);
         if (bad) throw new Error(`a closed lodge's card still says "${bad[0]}"`);
+        if (r.book) throw new Error(`a closed lodge's card still links to ${r.book}`);
         if (r.t.split("Ordered closed in August 2023").length !== 2) throw new Error("the closure shows twice on the card");
       }, 300);
       await step(p, sport, `${name}: a day lodge offers no night, and a club's rules show on its hut`, async () => {
-        const d = (await card(1, "no overnight stays")).t.match(/for staying overnight|Plan a (cabin|hike) trip here|Sleep here|16 beds/i);
-        if (d) throw new Error(`a day lodge's card still says "${d[0]}"`);
+        for (const i of [1, 3]) {
+          const d = (await card(i, "no overnight stays")).t.match(NIGHT);
+          if (d) throw new Error(`${ON_MAP[i].name}'s card still says "${d[0]}"`);
+        }
         await card(2, "\\$25 a person a night");
+        // The trips list's places near the map: the club's hut, and none of the three with no night.
+        if (sport === "hike") {
+          await page.evaluate(() => window.tfHikeTrip.list());
+          await page.waitForFunction(() => /Test Club Hut/.test((document.getElementById("tpNear") || {}).textContent || ""), null, { timeout: 8000 });
+          const l = (await page.evaluate(() => document.getElementById("tpNear").textContent)).match(/Test (Closed Lodge|Day Lodge|Warm-up Cabin)/);
+          if (l) throw new Error(`the trips list still offers ${l[0]}`);
+        }
       }, 300);
     } finally { await p.ctx.close().catch(() => {}); }
   }

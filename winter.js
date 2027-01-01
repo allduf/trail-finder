@@ -1323,6 +1323,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     return best;
   }
   // "hut:closed": listed as closed by its source. "hut:overnight" no: a day lodge or warm-up cabin. No stay there.
+  const BEDS = ["capacity", "reservation", "reservation:website"];
   const noNight = (h) => !!h.tags && (h.tags["hut:closed"] === "yes" || h.tags["hut:overnight"] === "no");
   const opRule = (h) => hutInfo.ops.find((o) => o.re.test((h.tags && h.tags.operator) || ""));
   function withFacts(h, e) {
@@ -1330,8 +1331,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     else if (h.facts && h.facts.keys) { h.tags = { ...h.tags, ...h.facts.tags }; }   // added again with the map's tags
     const o = opRule(h);
     if (o) { h.tags = { ...o.tags, ...h.tags }; if (!h.facts) h.facts = o; }
-    // A fact left blank in data/huts.json takes the map's (or the club rule's) out: a closed lodge has no beds or fee.
-    for (const k in h.tags) if (h.tags[k] === "") delete h.tags[k];
+    // The map's own beds and booking are not for a day lodge, and a closed hut keeps nothing to book, pay or visit.
+    if (noNight(h)) {
+      const own = { ...(o && o.tags), ...(h.facts && h.facts.tags) }, shut = h.tags["hut:closed"];
+      for (const k of shut ? [...BEDS, "fee", "charge", "website", "url", "contact:website"] : BEDS) if (shut || own[k] == null) delete h.tags[k];
+    }
     // The ACC's old hut pages (alpineclubofcanada.ca/web/ACCMember/...), still on many map huts, are gone.
     if (/alpineclubofcanada\.ca\/web\//i.test((h.tags && h.tags.website) || "")) h.tags = { ...h.tags, website: "https://alpineclubofcanada.ca/huts/" };
     return h;
