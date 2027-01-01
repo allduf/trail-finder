@@ -65,7 +65,7 @@ export async function phone7Check(h) {
         });
         try {
           const order = await page.waitForFunction(() => {
-            const li = [...document.querySelectorAll("dialog.today[open] .td-area")].find((a) => !a.querySelector(".td-frozen").hidden && !a.querySelector(".td-snow").hidden);
+            const li = [...document.querySelectorAll("dialog.today[open] .td-area")].find((a) => !a.querySelector(".td-frozen").hidden && !a.querySelector(".td-snow").hidden && /Ground likely frozen|gelé/.test(a.querySelector(".td-loam").textContent));
             return li && [...li.querySelectorAll(".td-loam, .td-snow, .td-frozen")].map((e) => e.className).join(" ");
           }, null, { timeout: 20_000 }).then((r) => r.jsonValue());
           if (order !== "td-loam td-frozen td-snow") throw new Error(`under "Ground likely frozen" the lines come as: ${order}`);
