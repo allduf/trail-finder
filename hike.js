@@ -298,7 +298,7 @@ body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
     ${window.tfPartsHtml ? window.tfPartsHtml() : ""}${window.tfPhotosRow ? window.tfPhotosRow() : ""}
     <div class="hk-row sp-rules"><button type="button" class="hk-pill" id="hkPassBtn">${svg(IC.pass, 16)}Parks and passes</button></div>
     <details class="hk-safe"><summary>A guide, not a guarantee</summary>Trails, grades and heights come from OpenStreetMap and Open-Meteo and can be wrong or out of date. Snow amounts are a weather model's guess. Parks change their passes and closures often: check the park's own page. AdventureSmart lists what to bring and how to leave a trip plan: <a href="https://www.adventuresmart.ca/the-essentials/" target="_blank" rel="noopener">The essentials (AdventureSmart)</a></details>`;
-  if (window.tfPlaceSearch) pane.querySelector(".hk-actions").after(window.tfPlaceSearch.box({ placeholder: "Search or ask a question", label: "Go to a hike, town, park or mountain, or ask in plain words", local: (q) => localHits(q),
+  if (window.tfPlaceSearch) pane.querySelector(".hk-actions").after(window.tfPlaceSearch.box({ placeholder: "Search or ask", label: "Go to a hike, town, park or mountain, or ask in plain words", local: (q) => localHits(q),
     onPick: (p) => { if (p.hike && hikes.has(p.hike)) openHike(p.hike, true); else window.tfPlaceSearch.go(p); } }));
   const head = document.querySelector(".panel-head");
   const after = $("motoPane") || $("fishPane") || $("huntPane") || $("skiPane"), modes = head && head.querySelector(".modes");

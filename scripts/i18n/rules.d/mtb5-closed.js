@@ -4,7 +4,7 @@
   var AG5C = { "BC Parks": "BC Parks", "Alberta Parks": "Parcs Alberta", "Parks Canada": "Parcs Canada", "Ontario Parks": "Parcs Ontario" };
   var WHY5C = { "closed (BC Parks)": "fermé (BC Parks)", "closed (Ontario Parks)": "fermé (Parcs Ontario)", "partly closed (Alberta Parks)": "partiellement fermé (Parcs Alberta)" };
   // A notice's date and who posted it (closures.js cards and the layer's cards; status.js Where to ride today).
-  R.push([/^posted (.+)$/, "publié le $1"]);
+  R.push([/^posted (.+)$/, function (m, d) { return "publié le " + dt(d); }]);
   R.push([/^, checked (.+)$/, function (m, w) { return ", vérifié " + quand5c(w); }]);
   R.push([/^Parks Canada bulletins, checked (.+)$/, function (m, w) { return "Bulletins de Parcs Canada, vérifiés " + quand5c(w); }]);
   R.push([/^(BC Parks|Alberta Parks|Parks Canada|Ontario Parks), (checked )?(.+)$/, function (m, a, c, w) { return AG5C[a] + ", " + (c ? "vérifié " + quand5c(w) : w); }]);
@@ -17,7 +17,7 @@
   R.push([/^From the middle of the map while your location is found, within (\d+) km\. Loam is an estimate from Open-Meteo soil moisture, not a trail report\.$/,
     "Depuis le centre de la carte, le temps de trouver votre position, dans un rayon de $1 km. Le loam est une estimation tirée de l'humidité du sol d'Open-Meteo, pas un rapport de sentier."]);
   // Snow, frozen ground and ice lines: "The trail" for an area of one, and "as of" a time for a reading from the file.
-  function qui5c(n) { return n === "The trail" ? "Le sentier" : n === "All trails" ? "Tous les sentiers" : n.replace(/^(\d+) of (\d+) trails$/, "$1 sentiers sur $2"); }
+  function qui5c(n) { return nSur(n); }
   R.push([/^(The trail:|All trails|\d+ of \d+ trails) likely under snow \(up to about (\d+) cm, (Environment Canada snow analysis|Open-Meteo snow depth), an estimate(?:, as of (.+))?\)$/, function (m, n, c, f, w) {
     return (n === "The trail:" ? "Le sentier : " : qui5c(n) + " ") + "probablement sous la neige (jusqu'à environ " + c + " cm, " + (f === "Open-Meteo snow depth" ? "épaisseur de neige Open-Meteo" : "analyse de neige d'Environnement Canada") + ", une estimation" + (w ? ", en date " + (/[a-zéû]{3}/i.test(w) ? "du " : "de ") + w : "") + ")"; }]);
   R.push([/^(The trail|All trails|\d+ of \d+ trails): ground likely frozen (now|as of (.+)) \(soil temperature estimate\)$/, function (m, n, a, w) {

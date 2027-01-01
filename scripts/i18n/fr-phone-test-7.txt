@@ -1,0 +1,3 @@
+Sky ||| Ciel
+Crown land (Manitoba provincial forest) ||| Terre publique (forêt provinciale du Manitoba)
+Small screens: the hints in the search boxes now fit, and several texts read properly in French. ||| Petits écrans : les indications dans les boîtes de recherche s'affichent maintenant au complet, et plusieurs textes se lisent correctement en français.
