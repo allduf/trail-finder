@@ -162,7 +162,7 @@
   // One of each name (a club's hut and the same hut on OpenStreetMap are one place).
   // One row per name (a campground mapped twice), and no emergency shelters: they're for emergencies, not for planning a night.
   const oneEach = (l) => { const seen = new Set(); return l.filter((x) => { const k = (x.p.n || "").toLowerCase(); return !/emergency/.test(k) && !seen.has(k) && seen.add(k); }); };
-  const nearSleeps = (t) => { const c = centre(t) || [map.getCenter().lat, map.getCenter().lng]; return oneEach(H.placesNear(c, 25, SLEEP)).slice(0, 14).map((x) => x.p); };
+  const nearSleeps = (t) => { const c = centre(t) || [map.getCenter().lat, map.getCenter().lng]; return oneEach(H.placesNear(c, 25, SLEEP).filter((x) => !(H.noNight && H.noNight(x.p)))).slice(0, 14).map((x) => x.p); };
   function campsHtml(t) {
     const near = nearSleeps(t), dates = E.tripDates(t);
     const rows = Array.from({ length: t.nights }, (_, i) => {
@@ -450,6 +450,7 @@
       return;
     }
     if (kind !== "place" || ![...SLEEP, ...STARTS].includes(item.k)) return;
+    if (H.noNight && H.noNight(item)) return;   // closed, or no overnight stays (data/huts.json): no trip there (rule 13)
     const box = document.createElement("div");
     box.className = "tp-place-go";
     const t = cur() && !E.card.hidden ? cur() : null, sleep = SLEEP.includes(item.k);

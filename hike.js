@@ -834,12 +834,19 @@ out center tags qt;`;
 
   // ---------- hut facts (data/huts.json, the same file Skiing reads) ----------
   // Booking, price, beds, heat and water from the clubs and parks that run the huts.
-  let hutsP = null, clubHuts = [];
+  let hutsP = null, hutList = null, clubHuts = [];
   const hutKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\b(the|and|hut|huts|cabin|lodge|shelter|refuge|chalet)\b/g, "").replace(/[^a-z0-9]+/g, "");
   function loadHuts() {
     if (!hutsP) hutsP = (window.tfFrDesc || ((n, p) => p))("huts", getJ("data/huts.json")).then((d) => {   // French notes (i18n.js)
       const list = (d && d.huts) || [];
-      list.forEach((e) => { e.keys = [e.name, ...(e.aka || [])].map(hutKey).filter(Boolean); });
+      // A club's rules (booking, price) go on its huts, under each hut's own facts (as Skiing does, winter.js withFacts).
+      const ops = ((d && d.operators) || []).map((o) => ({ re: new RegExp(o.op, "i"), tags: o.tags }));
+      list.forEach((e) => {
+        e.keys = [e.name, ...(e.aka || [])].map(hutKey).filter(Boolean);
+        const o = ops.find((x) => x.re.test((e.tags && e.tags.operator) || ""));
+        if (o) e.tags = { ...o.tags, ...e.tags };
+      });
+      hutList = list;
       clubHuts = list.filter((e) => e.lat != null && !(window.tfHiddenPlace && window.tfHiddenPlace(e))).map((e) => ({ id: "j" + hutKey(e.name), k: "hut", ll: [e.lat, e.lon], n: e.name, x: { ...(e.tags || {}) }, club: e }));
       drawPlaces();
       return list;
@@ -857,6 +864,9 @@ out center tags qt;`;
     }
     return best;
   }
+
+  // A hut listed as closed, or a day lodge or warm-up cabin with no overnight stays: never offered for a night.
+  const noNight = (p) => { const e = p.k === "hut" && (p.club || (hutList && hutFor(p, hutList))), t = (e && e.tags) || {}; return t["hut:closed"] === "yes" || t["hut:overnight"] === "no"; };
 
   // ---------- one place ----------
   const dirUrl = (ll) => `https://maps.apple.com/?daddr=${ll[0].toFixed(5)},${ll[1].toFixed(5)}`;
@@ -939,26 +949,32 @@ out center tags qt;`;
     curPlace = p; drawPlaces();
     const el = $("hkPlace"), k = PLACES[p.k], kindRow = `<div class="hk-row" data-kind><span class="hk-badge" style="--c:${k.c}">${esc(k.label)}</span></div>`;
     const render = (club) => {
-      const t = club ? club.tags || {} : {};
+      const t = club ? club.tags || {} : {}, closed = !!t["hut:closed"];
       // The club's box gives the price, beds, booking and water: the facts line leaves those out, so they show once (Kees
       // and Claire Hut showed its price and 38 beds twice on one card, Hiking and Hunting bug hunt 2026-12-18).
       // Only what the box really says: "Book before you go" only for a required booking, "no drinking water" only for no.
-      const inBox = (k) => (k === "fee" ? t.charge != null : k === "reservation" ? t.reservation === "required"
+      // A fact left blank there takes the map's out (a closed lodge's beds and fee), and a day lodge has no beds.
+      const inBox = (k) => t[k] === "" || (k === "capacity" && t["hut:overnight"] === "no") || (k === "fee" ? t.charge != null : k === "reservation" ? t.reservation === "required"
         : k === "drinking_water" ? t.drinking_water === "no" || t["drinking_water:note"] != null : t[k] != null);
       const facts = placeFacts(club ? { ...p, x: Object.fromEntries(Object.entries(p.x).filter(([k]) => !/^(capacity|charge|fee|reservation|drinking_water)$/.test(k) || !inBox(k))) } : p);
       const near = hikesNear(p.ll, p.k === "park" || p.k === "th" ? 600 : p.k === "climb" ? 500 : 300).slice(0, 6);
       // Book (the hut club's or the mapped booking page), else the place's website: its own as mapped, or for a place
       // with a fee, a hand-checked official site or its operator's (place-site.js; alex 2026-12-07).
       const PS = window.tfPlaceSite, bookOwn = siteUrl(t["reservation:website"]) || siteUrl(p.x["reservation:website"]), book = bookOwn || (club && siteUrl(t.website)) || "";
-      const site = book ? null : PS && PS.find ? PS.find(p.id, p.x, p.k) : (siteUrl(p.x.website) ? { u: siteUrl(p.x.website) } : null);
+      const site = book || closed ? null : PS && PS.find ? PS.find(p.id, p.x, p.k) : (siteUrl(p.x.website) ? { u: siteUrl(p.x.website) } : null);
       const siteBtn = (f) => `<a class="hk-pill" data-site href="${esc(f.u)}" target="_blank" rel="noopener">${svg(IC.link, 16)}${PS && PS.label ? PS.label(f) : "Website"}</a>`;
       // The kind under a name ("Hut or shelter" under "Kees and Claire Hut"); a place with no name has the kind as its title,
       // so it isn't said twice ("Hut or shelter" over "Hut or shelter", Hiking and Hunting bug hunt 2026-12-18).
+      const say = [t.charge, t.capacity && `${t.capacity} beds`, t.heating && `heat: ${t.heating}`, t["drinking_water:note"] || (t.drinking_water === "no" ? "no drinking water" : ""), t["booking:note"], t.season].filter(Boolean);
+      const srcA = club && club.src ? `<a href="${esc(club.src)}" target="_blank" rel="noopener">Source</a>` : "";
+      const boxHtml = closed ? `<div class="hk-warn bad" role="note"><b>Listed as closed</b><small><span>${esc(t["winter:closure"] || "")}</span>${srcA && ` · ${srcA}`}</small></div>`
+        : say.length ? `<div class="hk-warn ${t.reservation === "required" ? "bad" : ""}"><b>${t.reservation === "required" ? "Book before you go" : "Hut facts from the club"}</b><small>${say.map(esc).join(" · ")}${srcA && ` · ${srcA}`}</small></div>` : "";
       el.innerHTML = `<header>${svg(p.k === "hut" ? IC.hut : IC.pin)}<h3>${esc(placeName(p) || k.label)}</h3>${closeX("hkPlace")}</header>
         ${placeName(p) ? kindRow : ""}
+        ${closed ? boxHtml : ""}
         <div data-ph-slot>${Array.isArray(p.photos) ? hikePhHtml(p.photos, k.label) : ""}</div>
         ${facts.length ? `<p class="hk-note">${facts.map((f) => `<span>${esc(f)}</span>`).join(" · ")}</p>` : ""}
-        ${club ? `<div class="hk-warn ${t.reservation === "required" ? "bad" : ""}"><b>${t.reservation === "required" ? "Book before you go" : "Hut facts from the club"}</b><small>${[t.charge, t.capacity && `${t.capacity} beds`, t.heating && `heat: ${t.heating}`, t["drinking_water:note"] || (t.drinking_water === "no" ? "no drinking water" : ""), t["booking:note"], t.season].filter(Boolean).map(esc).join(" · ")}${club.src ? ` · <a href="${esc(club.src)}" target="_blank" rel="noopener">Source</a>` : ""}</small></div>` : ""}
+        ${closed ? "" : boxHtml}
         ${p.x.description ? `<p>${esc(p.x.description.slice(0, 260))}</p>` : ""}
         ${near.length ? `<h4>${p.k === "park" || p.k === "th" ? "Hikes from here" : p.k === "climb" ? "Trails nearby" : "On these hikes"}</h4><ul class="hk-list">${near.map((h) => `<li><button type="button" data-hike="${esc(h.id)}"><span class="hk-dot" style="--c:${GRADES[h.g].c}"></span><b>${esc(h.name)}</b><small>${subOf(h)}</small><em>›</em></button></li>`).join("")}</ul>` : ""}
         <div class="hk-row" data-acts>
@@ -971,7 +987,7 @@ out center tags qt;`;
       if (Array.isArray(p.photos)) bindHikePh(el, p.photos);
       // The hand-checked list loads once at idle; a card opened before it came adds (or swaps in) the link when it does.
       // A card redrawn meanwhile with a Book link (the hut club's) keeps just that one.
-      if (!book && PS && PS.waits && PS.waits(p.id, p.x)) PS.load().then(() => {
+      if (!book && !closed && PS && PS.waits && PS.waits(p.id, p.x)) PS.load().then(() => {
         const f = curPlace === p && PS.find(p.id, p.x, p.k), row = f && el.querySelector("[data-acts]");
         if (!row || row.querySelector("[data-book]")) return;
         const old = row.querySelector("[data-site]");
@@ -2776,6 +2792,7 @@ out center tags qt;`;
     placesNear: (ll, km, kinds) => [...places.values()].filter((p) => kinds.includes(p.k) && p.n).map((p) => ({ p, d: kmTo(ll, p.ll) })).filter((x) => x.d <= km).sort((a, b) => a.d - b.d),
     allPlaces: () => [...places.values()],
     openPlace: (id) => { toPanel(); openPlace(id); },
+    noNight,
     club: (p) => loadHuts().then((list) => hutFor(p, list)),
     hike: (id) => hikes.get(id) || null,
     openHike: (id) => { if (!hikes.has(id)) return false; toPanel(); openHike(id, true); return true; },
