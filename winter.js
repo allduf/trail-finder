@@ -907,6 +907,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
 /* One card at a time (layout plan, alex 2026-11-29): on phones, a tapped spot's card shows alone; the Ski page's
    search, tiles, Today and cards come back when it is closed (the slope keys and the fine print stay). */
 @media (max-width: 760px) { #skiPane:has(> #skSpot:not([hidden])) > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
+/* Wider screens show the avalanche card and This spot side by side: the same area's warning stays on the card (spawOnce). */
+@media (min-width: 761px) { #skSpotAvy .av-spaw.av-same { display: none; } }
 @media (max-width: 760px) { .sk-fly { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 74px); left: auto; right: 10px; transform: none; max-width: calc(100% - 130px); } }`;
   document.head.append(css);
 
@@ -5984,12 +5986,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // that shows the bulletin (monthly avalanche check 2027-01-01: 14 bulletins flagged one, the app showed nothing).
   // Not from a bulletin past its valid time (it would claim a warning that may be over). No issuer named: Parks Canada
   // and Kananaskis bulletins carry it too; the link is Avalanche Canada's warning page.
-  const spawWarn = (f) => (f && f.spaw && !fcExpired(f) ? `<div class="av-warn av-spaw" data-a="${esc(String(f.title || ""))}"><span>Special Public Avalanche Warning in effect here.</span> <a href="${acFr() ? "https://avalanche.ca/fr/spaw" : "https://avalanche.ca/spaw"}" target="_blank" rel="noopener">Read it on avalanche.ca</a></div>` : "");
+  const spawWarn = (f) => (f && f.spaw && !fcExpired(f) ? `<div class="av-warn av-spaw" data-a="${esc(String(f.id || f.title || ""))}"><span>Special Public Avalanche Warning in effect here.</span> <a href="${acFr() ? "https://avalanche.ca/fr/spaw" : "https://avalanche.ca/spaw"}" target="_blank" rel="noopener">Read it on avalanche.ca</a></div>` : "");
   // Wider screens show the avalanche card and This spot side by side: when both give the warning for the same area, it
   // stays on the card only (no doubles, rule 3; Fable second look and code review 2027-01-01). Phones show one at a time.
   function spawOnce() {
     const sp = $("skSpotAvy"), card = $("avCard"), c = card && !card.hidden ? card.querySelector(".av-spaw") : null;
-    if (sp) for (const w of sp.querySelectorAll(".av-spaw")) w.style.display = c && innerWidth > 760 && c.dataset.a === w.dataset.a ? "none" : "";
+    if (sp) for (const w of sp.querySelectorAll(".av-spaw")) w.classList.toggle("av-same", !!(c && c.dataset.a && c.dataset.a === w.dataset.a));
   }
   const staleWarn = (f, site) => spawWarn(f) + (avyStale(f) ? `<div class="av-warn">Saved copy from ${esc(janF(f) ? issuedAt(avyAge(f), true) : whenFmt(avyAge(f), { weekday: "short", hour: "numeric", minute: "2-digit" }))}: a newer forecast may be out. Check ${esc((site || AVY_SITE.ca).host)} before you go.</div>` : "");
   // An expired bulletin (past Avalanche Canada's "valid until": no signal for a while, or not updated): still readable

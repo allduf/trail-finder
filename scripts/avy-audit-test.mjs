@@ -212,6 +212,10 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
     }, js);
     const n = await shown(spot(S2S)), m = await shown(spot(CHIC));
     say(n === 1 && m === 2, `the warning shows once with the avalanche card and This spot both open at computer size, and a spot in another area keeps its own (${n}, ${m} shown)`);
+    // Narrowed to phone size the card hides and This spot shows the warning alone (code review 2027-01-01).
+    await shown(spot(S2S)); await p.setViewportSize({ width: 430, height: 932 }); await p.waitForTimeout(300);
+    const k = await p.evaluate(() => [...document.querySelectorAll("#skSpotAvy .av-spaw")].filter((e) => e.getClientRects().length).length);
+    say(k === 1, `narrowed to phone size, This spot shows the warning again (${k} shown)`);
   });
   await scene({ name: "no SPAW", now: NOW, at: S2S, file: file(old), live: live(["north"]) }, async (p) => {
     await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
