@@ -5686,7 +5686,7 @@ async function sharpListsCheck() {
   const ios = await files(APP_DIRS.ios, ".swift"), and = await files(APP_DIRS.android, ".java");
   if (!/"sharpjp": \[[^\n]*at\(japanSharp\)/.test(ios) || !/japanSharp = "sj" \+ sharpRev/.test(ios) || !/case "s", _ where kind\.hasPrefix\("sj"\):/.test(ios)) problems.push("iPhone: Japan's rebuilt sharpened photos (a new SHARP_REV) don't replace the ones the phone kept");
   if (!/"sharpjp", BaseStyles[^\n]*at\(JAPAN_SHARP\)/.test(and) || !/JAPAN_SHARP = "sj" \+ SHARP_REV/.test(and) || !/switch \(kind\.startsWith\("sj"\) \? "s" : kind\)/.test(and)) problems.push("Android: Japan's rebuilt sharpened photos (a new SHARP_REV) don't replace the ones the phone kept");
-  if (!/fetch\(u,\s*\{\s*cache:\s*"no-cache"\s*\}\)/.test(await readFile(join(root, "offline.js"), "utf8"))) problems.push("offline.js: saving an area on a slow signal can keep a photo from before the rebuild for good");
+  if (!/fetch\(u,\s*\{\s*(\.\.\.cut,\s*)?cache:\s*"no-cache"\s*\}\)/.test(await readFile(join(root, "offline.js"), "utf8"))) problems.push("offline.js: saving an area on a slow signal can keep a photo from before the rebuild for good");
   // An area in Japan saved before a rebuild keeps its photos with no signal, and its copy goes only once the new one is
   // complete (review of the same change, 2026-12-23: the first version removed it first, so a lost signal left nothing).
   for (const [n, t, a, b] of [["iPhone", ios, /\.older\(\$0\.ctx\) && \$0\.pack\.state == \.complete/, /OfflinePacks\.shared\.olderSharp\(\)/], ["Android", and, /newerMain\(n, [^\n]*s\.isComplete\(\)\) \{ remove\(o\)/, /OfflinePacks\.shared\.olderSharp\(\)/]]) {
@@ -7052,7 +7052,7 @@ async function nisekoEdgeCheck() {
     }
     await page.waitForFunction(() => document.getElementById("basemap").value === "winter", null, { timeout: 15_000 });
     const view = async (ll, z = 12) => { await page.evaluate(([c, zz]) => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [c[1], c[0]], zoom: zz - 1, pitch: 0, bearing: 0 }); else window.tfLeaflet.setView(c, zz, { animate: false }); }, [ll, z]); await page.waitForTimeout(900); };
-    const now = () => page.evaluate(() => ({ base: document.getElementById("basemap").value, swaps: window.__swaps, note: !document.querySelector(".off-here-note").hidden }));
+    const now = () => page.evaluate(() => ({ base: document.getElementById("basemap").value, swaps: window.__swaps, note: /isn't in your saved/.test(window.tfOfflineSay()) }));   // (the words the phone's own map prints too)
     await view([42.86, 140.70]);
     await page.evaluate(() => { window.__swaps = 0; addEventListener("tf:basemap", () => window.__swaps++); window.__off = true; dispatchEvent(new Event("offline")); });
     await page.waitForTimeout(600);
@@ -7192,22 +7192,36 @@ async function offlineFarCheck() {
 // over the saved Skiing area it must be Winter again (and stay Map over an area saved in another sport).
 async function offlineWinterCheck() {
   const problems = [];
-  for (const [sport, want] of [["ski", "winter"], ["mtb", "vector"]]) {
+  // app: a phone app that draws its own map, with its own copy of an area saved in Hunting (alex 2026-12-30, airplane mode at
+  // Whistler: Skiing opened again on the green street map): Winter, and the saved map after 8 s if the phone's map never came.
+  for (const [sport, want, app] of [["ski", "winter"], ["mtb", "vector"], ["hunt", "winter", true]]) {
     const p = await phone(PHONE), { page } = p;
     try {
       await p.ctx.addInitScript((sp) => { try {
         Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => false });
-        localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "Niseko", sport: sp, box: [42.80, 140.60, 42.92, 140.80], sources: [], bytes: 1e6, at: Date.now(), d3: true }]));
+        localStorage.setItem("tf-offline-areas", JSON.stringify([{ id: "t1", name: "Niseko", sport: sp, box: sp === "hunt" ? [50.05, -123.05, 50.18, -122.85] : [42.80, 140.60, 42.92, 140.80], sources: [], bytes: 1e6, at: Date.now(), d3: true }]));
         localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
       } catch {} }, sport);
+      // (over the page's own tfNative, which says no in a browser)
+      if (app) await p.ctx.addInitScript(() => { let n; Object.defineProperty(window, "tfNative", { configurable: true, get: () => n, set: (v) => { n = Object.assign(v || {}, { full: () => true }); } }); window.tfNative = {}; window.tfOfflinePhoneHas = () => null; });
       await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.waitForFunction(() => window.tfLeaflet && document.body.classList.contains("sport-ski") && window.tfOfflineStyleOk, null, { timeout: 20_000 });
       await page.waitForTimeout(2000);
-      await page.evaluate(() => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [140.70, 42.86], zoom: 11 }); else window.tfLeaflet.setView([42.86, 140.70], 12, { animate: false }); });
+      if (!app) await page.evaluate(() => { const g = window.tfLeaflet.getContainer().classList.contains("is3d") && window.trailMap3d; if (g) g.jumpTo({ center: [140.70, 42.86], zoom: 11 }); else window.tfLeaflet.setView([42.86, 140.70], 12, { animate: false }); });
       await page.waitForFunction((w) => document.getElementById("basemap").value === w, want, { timeout: 15_000 }).catch(() => {});
       await page.waitForTimeout(500);
       const got = await page.evaluate(() => document.getElementById("basemap").value);
       if (got !== want) problems.push(`Skiing with no signal over an area saved in ${sport === "ski" ? "Skiing" : "Mountain biking"} shows "${got}", not "${want}"`);
+      if (app && got === want) {
+        await page.waitForFunction(() => document.getElementById("basemap").value === "vector", null, { timeout: 12_000 }).catch(() => problems.push("the phone's own map never came, and Winter with nothing saved for it stays on the page's flat map"));
+        // Another sport and back: Winter again.
+        const back = await page.evaluate(async () => {
+          const sel = document.getElementById("sport"), to = async (v, ms) => { sel.value = v; sel.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((ok) => setTimeout(ok, ms)); };
+          await to("mtb", 1500); await to("ski", 2500);
+          return document.getElementById("basemap").value;
+        });
+        if (back !== "winter") problems.push(`back in Skiing from Mountain biking with no signal over an area saved in Hunting: "${back}", not Winter`);
+      }
       if (sport !== "ski" || got !== want) continue;
       // Away from every saved Skiing area Winter has nothing kept: the saved map; back over it, Winter again. A Map picked
       // by hand there stays Map on the next move.
@@ -9229,7 +9243,7 @@ async function japanPinsCheck() {
   const p = await phone(PHONE), { page } = p, problems = [];
   try {
     const kinds = ["m", "sa", "rv", "cs", "o", "f", "l", "d", "fe"];
-    const points = kinds.map((c, i) => ({ c, n: `Stop ${i + 1}`, lat: JP_VIEW.lat - 0.012 + (i % 3) * 0.012, lon: JP_VIEW.lon - 0.02 + Math.floor(i / 3) * 0.02 }));
+    const points = kinds.map((c, i) => ({ c, n: c === "cs" ? "冷水かっこうの里キャンプ場" : `Stop ${i + 1}`, ...(c === "cs" ? { r: "Reisui Kakkō no Sato Campground" } : {}), lat: JP_VIEW.lat - 0.012 + (i % 3) * 0.012, lon: JP_VIEW.lon - 0.02 + Math.floor(i / 3) * 0.02 }));
     const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
     await p.ctx.route(/\/jp\/c\/index\.json/, (r) => json(r, { tiles: { t1: { box: [42.5, 141.5, 44, 143.5] } } }));
     await p.ctx.route(/\/jp\/c\/t1\.json/, (r) => json(r, { points, closed: [] }));
@@ -9278,13 +9292,22 @@ async function japanPinsCheck() {
       return hit._containsPoint(corner) ? "" : "a tap on the pin's corner misses it";
     });
     if (tapped) problems.push(`flat map: ${tapped}`);
+    // alex 2026-12-30 (airplane mode): a campsite's card had only its Japanese name. Its reading, saved with it, shows too.
+    const read = await page.evaluate(async () => {
+      window.tfLeaflet.eachLayer((l) => { if (l instanceof window.L.CircleMarker && l.options.title === "冷水かっこうの里キャンプ場") l.fire("click", { latlng: l.getLatLng() }); });
+      await new Promise((ok) => setTimeout(ok, 300));
+      const d = document.querySelector("dialog.cv-dlg[open]"), t = d ? d.innerText : "";
+      if (d) d.close();
+      return t;
+    });
+    if (!/冷水かっこうの里キャンプ場/.test(read) || !/Reisui Kakkō no Sato Campground/.test(read) || !/may be wrong/.test(read)) problems.push(`a campsite with a Japanese name doesn't show its reading: "${read.slice(0, 100)}"`);
     const camper = flat.filter((m) => m.pane === "camper").length, snow = flat.filter((m) => m.pane === "jpsnow").length;
     if (camper < 9) problems.push(`flat map: ${camper} of 9 camper stops`);
     if (snow < 1) problems.push("flat map: no snow station");
     if (plain.length) problems.push(`flat map: ${plain.length} plain dots (${[...new Set(plain.map((m) => m.pane))].join(", ")})`);
     // The website's 3D map: the same pins in "pindots", with their pictures, and none of them as a plain dot.
     await page.waitForFunction(() => window.tf3dGl().getSource("pindots"), null, { timeout: 20_000 });
-    await page.waitForFunction((n) => { const s = window.tf3dGl().getSource("pindots"), d = s && s.serialize && s.serialize().data; return d && d.features && d.features.length >= n; }, camper + snow, { timeout: 20_000 }).catch(() => {});
+    await page.waitForFunction(([n, v]) => { const s = window.tf3dGl().getSource("pindots"), d = s && s.serialize && s.serialize().data; return d && d.features && d.features.filter((f) => Math.abs(f.geometry.coordinates[1] - v.lat) < 0.2 && Math.abs(f.geometry.coordinates[0] - v.lon) < 0.2).length >= n; }, [camper + snow, JP_VIEW], { timeout: 20_000 }).catch(() => {});
     // (the lifts' small end dots are not points: only a dot where a tappable point is counts)
     const g = await page.evaluate(([v, pts]) => {
       const gl = window.tf3dGl(), data = (id) => { const s = gl.getSource(id), d = s && s.serialize && s.serialize().data; return (d && d.features) || []; };
@@ -12413,7 +12436,7 @@ async function ageHuntCheck() {
       try {
         W.tfLeaflet.setView([50.115, -122.96], 13, { animate: false });
         W.tfTodayOpen();
-        const go = () => document.getElementById("tdGo"), fire = () => [...document.querySelectorAll("dialog.today .td-fire")].find((x) => !x.hidden);
+        const go = () => document.getElementById("tdGo"), fire = () => [...document.querySelectorAll("dialog.today .td-fire")].find((x) => !x.hidden && x.textContent.trim());   // (each area's line is there, empty, until the lists are in)
         for (let i = 0; i < 120 && (!go() || /Checking|Loading|Finding/.test(go().textContent) || !fire()); i++) await new Promise((ok) => setTimeout(ok, 250));
         const loam = [...document.querySelectorAll("dialog.today .td-loam")].find((x) => !x.hidden);
         return { go: go() ? go().textContent : "", fire: fire() ? fire().textContent : "", loam: loam ? loam.textContent : "" };

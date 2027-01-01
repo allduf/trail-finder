@@ -208,7 +208,11 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
       $("tdAreas").innerHTML = "";
       return;
     }
-    const [lists, areasAll, born] = await Promise.all([Promise.all(zs.map((z) => window.tfZoneTrails(z.id).catch(() => []))), ridingAreas(), T.firstMappedIn(zs).catch(() => null)]);
+    const listsP = Promise.all([Promise.all(zs.map((z) => window.tfZoneTrails(z.id).catch(() => []))), ridingAreas(), T.firstMappedIn(zs).catch(() => null)]);
+    // Side by side with the trail lists (asked first, they show first), not after them: the readings, the snow, the park reports.
+    if (window.tfLoamWarm) window.tfLoamWarm(from.c, km);
+    if (navigator.onLine && window.tfClosures && window.tfClosures.load) Promise.resolve(window.tfClosures.load()).catch(() => {});
+    const [lists, areasAll, born] = await listsP;
     if (my !== token) return;
     const trails = lists.flat().filter((t) => t.c && kmTo(t.c, from.c) <= km).map((t) => ({ ...t, km: kmTo(t.c, from.c) }));
     if (!trails.length && km < NEAR_KM && from.name) return draw(from, NEAR_KM);
@@ -232,14 +236,16 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     // A first look from the ready-made file (data/loam-now.json, up to 26 h old) is read again: the second read waits for
     // the live values, and the card is drawn again with them. It stopped at the file's "Ground likely frozen now"
     // before (MTB bug hunt pass 5, 2026-12-18, B4; rule 9).
-    const closed = await closedP;
-    if (my !== token) return;
-    const read = async () => {
-    const [vals, soon, snow, frozen] = await Promise.all([window.tfLoamAt ? window.tfLoamAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
+    const ask = () => Promise.all([window.tfLoamAt ? window.tfLoamAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfLoamSoon ? window.tfLoamSoon(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfSnowAt ? window.tfSnowAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfFrostAt ? window.tfFrostAt(pts).catch(() => pts.map(() => null))
         : window.tfFrozenAt ? window.tfFrozenAt(pts).then((a) => a.map((x) => (x ? 2 : 0))).catch(() => pts.map(() => null)) : pts.map(() => null)]);
+    const first = ask();   // asked while the closures are read, not after them
+    const closed = await closedP;
+    if (my !== token) return;
+    const read = async (asked) => {
+    const [vals, soon, snow, frozen] = await asked;
     if (my !== token) return false;
     // Snow on the ground (5 cm or more): not prime loam, whatever the soil under it reads.
     // Frozen ground (soil surface at or below 0°C, an estimate): not prime loam either.
@@ -263,7 +269,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     withEl.forEach((a) => fillLoam(a, noneRead, both));
     return trails.some((t) => t.asOf);
     };
-    if (await read()) await read();
+    if (await read(first)) await read(ask());
   }
 
   let goNoLoam = false;   // the Go list says "Couldn't read the loam" (each area then doesn't say it again)

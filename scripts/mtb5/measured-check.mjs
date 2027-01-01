@@ -57,5 +57,26 @@ export async function measuredSnowCheck({ phone, step, SITE, SPORTS }) {
     if (!r.areas.length || r.areas.some((t) => !/likely under snow/i.test(t) || !/up to about 8 cm/i.test(t))) throw new Error(`an area reads "${r.areas.join(" / ").replace(/\s+/g, " ")}"`);
     if (r.by !== `Snow: Environment Canada snow station nearby, an estimate, read ${r.at}`) throw new Error(`the snow line reads "${r.by}"`);
   }, 0);
+  // 2026-12-31: the snow line took about 3 s: the readings waited for the trail lists, then for the park reports. Now
+  // the snow around the spot is asked for while the lists load, and the spots' readings while the park reports load.
+  await step(p, S, N + "Where to ride today asks for the snow while the trail lists and park reports load", async () => {
+    const asked = page.waitForRequest((r) => /CaLDAS/.test(r.url()) && /lat\(49,/.test(decodeURIComponent(r.url())), { timeout: 5000 }).then(() => page.evaluate(() => window.__lists), () => "never");
+    await page.evaluate(() => {
+      const W = window, C = W.tfClosures, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), snowAt = W.tfSnowAt, closedNow = C.closedNow;
+      W.__lists = "loading"; W.__snow = "";
+      W.tfToday.you = () => ({ lat: 49.25, lng: -121.75 });
+      W.tfZoneTrails = async () => { await wait(1500); W.__lists = "in"; return [{ name: "Test early", c: [49.25, -121.75], ids: [9200009], v: null }]; };
+      let reports = "loading";
+      C.closedNow = async () => { await wait(500); reports = "in"; return null; };
+      W.tfSnowAt = (pts) => { W.__snow = W.__snow || reports; W.tfSnowAt = snowAt; return snowAt(pts); };
+      W.__back = () => { C.closedNow = closedNow; W.tfSnowAt = snowAt; };
+      W.tfTodayOpen();
+    });
+    const early = await asked;
+    await page.waitForFunction(() => window.__snow, null, { timeout: 5000 });
+    const snow = await page.evaluate(() => { window.__back(); document.querySelector("dialog.today").close(); return window.__snow; });
+    if (early !== "loading") throw new Error(`the snow was asked for ${early === "in" ? "only after the trail lists" : "never"}`);
+    if (snow !== "loading") throw new Error("the readings waited for the park reports");
+  }, 0);
   await p.ctx.close();
 }

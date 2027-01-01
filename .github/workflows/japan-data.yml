@@ -11,7 +11,7 @@ on:
     - cron: "37 9 * * 1"    # Mondays 09:37 UTC
   push:
     branches: [main]
-    paths: [scripts/build-japan.mjs, scripts/geofabrik-get.sh, .github/workflows/japan-data.yml]
+    paths: [scripts/build-japan.mjs, scripts/ja-romaji.mjs, scripts/geofabrik-get.sh, .github/workflows/japan-data.yml]
   workflow_dispatch:
     inputs:
       regions:
@@ -69,6 +69,9 @@ jobs:
             rm /tmp/osm/*
             echo "::endgroup::"
           done
+      # The readings of Japanese-only names (scripts/ja-romaji.mjs): only here, never on the website or in the apps.
+      - name: Install the reading dictionary
+        run: npm install --no-save --no-package-lock --ignore-scripts kuromoji@0.1.2
       - name: Build the squares
         run: node scripts/build-japan.mjs finish
       - name: Replace the japan-data branch

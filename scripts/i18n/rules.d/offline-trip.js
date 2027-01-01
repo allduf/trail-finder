@@ -1,0 +1,1 @@
+R.push([/^About (\d[\d.]*) (MB|GB)\. Move the map, or drag a corner$/, function (m, n, u) { return "Environ " + n.replace(".", ",") + (u === "GB" ? " Go" : " Mo") + ". Déplacez la carte ou tirez un coin"; }]);

@@ -5088,7 +5088,7 @@
     noWinter.textContent = "No winter photos here yet: NASA snow map";
     noWinter.style.cssText = "display:none;position:absolute;right:0;bottom:100%;margin-bottom:4px;white-space:nowrap;padding:3px 8px;border-radius:6px;background:rgba(20,30,25,.85);color:#fff;font:600 12px var(--font-body, system-ui)";
     const winterHere = async () => {
-      if (!navigator.onLine) { noWinter.textContent = "No signal: the saved map"; noWinter.style.display = ""; return; }
+      if (!navigator.onLine) { noWinter.style.display = "none"; return; }   // offline.js says so, on every map
       if (photos === "live") {
         // The day of the satellite photo in the middle of the view, so Live never looks like Summer without saying why.
         const day = await liveDayHere();
