@@ -8400,19 +8400,20 @@ out body;`;
   // for MTB. Not in Skiing (its 3D map needs the memory and the signal), with no signal, or with Data Saver on.
   const skiOn = () => document.body.classList.contains("sport-ski");
   let warmT = 0;
+  let warmSquares = Promise.resolve();   // the squares asked for ahead, and the ratings file: still coming, the sorting waits
   const warmNow = (sort) => {
     const c = map.getCenter(), b = map.getBounds();
     // A fetch that failed here isn't kept: picking MTB later asks again.
-    ZONES.filter((z) => z.bounds.contains(c)).forEach((z) => { const n = `mtb-${z.id}.json`; nightly(n).then((f) => { if (!f && !allLoads.has(z.id)) nightlyFiles.delete(n); }); });
+    const files = ZONES.filter((z) => z.bounds.contains(c)).map((z) => { const n = `mtb-${z.id}.json`; return [z, nightly(n).then((f) => { if (!f && !allLoads.has(z.id)) nightlyFiles.delete(n); return f; })]; });
     // The squares only before MTB was first picked: their arrival checks the trails already loaded again, and redraws them.
     if (allLoads.size || (state.trails && state.trails.length)) return;
-    const squares = Promise.all([window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b)]).catch(() => {});
+    warmSquares = Promise.all([warmSquares, window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b), window.tfRatings && window.tfRatings.ready]).catch(() => {});
     // Sorted too (a few hundred at a time), or a phone still sorts for half a second after the tap.
-    if (sort) squares.then(() => ZONES.filter((z) => z.bounds.contains(c)).forEach((z) => nightly(`mtb-${z.id}.json`).then((f) => {
+    if (sort) files.forEach(([z, file]) => Promise.all([file, warmSquares]).then(([f]) => {
       if (!f || f.v !== 1 || noWarm() || allLoads.has(z.id) || readyLists.has(z.id)) return;
-      readyLists.forEach((_, id) => { if (!ZONES.find((q) => q.id === id).bounds.contains(c)) readyLists.delete(id); });   // only where the map is now
+      readyLists.forEach((_, id) => { if (!files.some(([q]) => q.id === id)) readyLists.delete(id); });   // only where the map is now
       readyLists.set(z.id, sortList(f).catch(() => null));
-    })));
+    }));
   };
   const noWarm = () => welcomeWait() || mtbSport() || !navigator.onLine || (navigator.connection && navigator.connection.saveData);
   const warmMtb = () => {
