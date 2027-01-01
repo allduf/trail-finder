@@ -191,6 +191,12 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
     const c = await p.card(), fr = await p.evaluate(() => !!document.querySelector('#avCard a[href="https://avalanche.ca/fr/spaw"]'));
     say(/Avertissement spécial d’avalanche pour le public en vigueur ici/.test(c) && fr, "the saved copy's warning shows, in Avalanche Canada's French with its French page");
   });
+  // A still-valid bulletin with no days to show takes the card's short path: the warning showed on This spot but not on
+  // the card (code review 2027-01-01, after PR 1596).
+  await scene({ name: "SPAW, no days", now: NOW, at: S2S, file: (() => { const f = file(old); f.areas[0].forecast.spaw = true; f.areas[0].forecast.days = []; return f; })() }, async (p) => {
+    const c = await p.card();
+    say(/No forecast for this area right now/.test(c) && /Special Public Avalanche Warning in effect here/.test(c), `a warning on a bulletin with no days left shows on the card (${c.slice(0, 90)})`);
+  });
   await scene({ name: "no SPAW", now: NOW, at: S2S, file: file(old), live: live(["north"]) }, async (p) => {
     await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
     say(!/Special Public Avalanche Warning/.test(await p.card()) && !/Special Public Avalanche Warning/.test(await p.evaluate(spot(S2S))), "no warning on a bulletin without one (card and This spot)");

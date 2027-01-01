@@ -6225,8 +6225,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     }
     // Avalanche Canada's early season bulletin stays readable when its days are past (it's valid for weeks).
     const early = isEarly(f);
+    // The warning shows here too: a still-valid bulletin with no days left can carry it (code review 2027-01-01).
     if (!f || (!f.days?.length && !early)) return short(esc(area.name), `<span>No forecast for this area right now.</span>`, false,
-      (f && f.highlights && !fcExpired(f) ? `<p class="sk-note"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p><p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
+      spawWarn(f) + (f && f.highlights && !fcExpired(f) ? `<p class="sk-note"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p><p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
     const d = dayOf(f), expired = fcExpired(f);
     const notes = Object.values(f.summaries || {}).filter(Boolean), rated = example || (f.days || []).some((x) => x.alp || x.tln || x.btl);
     // The row that opens the problems: a line icon (guarded: an old cached line-icons.js) and how many problems there are.
