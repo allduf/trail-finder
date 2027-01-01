@@ -94,7 +94,7 @@
     if (o.from && o.from.ll) from = { ll: [+o.from.ll[0], +o.from.ll[1]], name: o.from.name || "" };
     else if (!from || (from.me && !busy && !loops.length)) startHere();   // where you are now, not where the card was first opened (ADV bug hunt T4, 2026-12-11)
     render();
-    scenicRoads(); sightFile();   // read while the time and the roads are picked
+    scenicRoads(); sightFile(1);   // read while the time and the roads are picked
     const el = $("mtDay");
     if (el && H.showCard) H.showCard(el);
   }
@@ -104,8 +104,8 @@
     else { const c = map.getCenter(); from = { ll: [c.lat, c.lng], name: "The middle of the map" }; }
   }
   // A search still running for the old start, time or roads is dropped too: its loops landed under the new start.
-  function reset() { seq++; busy = 0; loops = []; msg = ""; layer.clearLayers(); }
-  function close() { seq++; busy = 0; loops = []; msg = ""; layer.remove(); layer.clearLayers(); const el = $("mtDay"); if (el) el.hidden = true; }
+  function reset() { seq++; busy = looking = 0; loops = []; msg = ""; layer.clearLayers(); }
+  function close() { seq++; busy = looking = 0; loops = []; msg = ""; layer.remove(); layer.clearLayers(); const el = $("mtDay"); if (el) el.hidden = true; }
 
   function render() {
     const el = $("mtDay");
@@ -160,10 +160,12 @@
     return { n: t.n, pts, adv: 1, dirt: t.dirtPct, w: 2 + (4 * (t.dirtPct || 0)) / 100, src: t.src, why: t.desc || "", surf: t.dirtPct != null ? `about ${t.dirtPct}% dirt` : "", note: t.season ? `Season in the app's ADV route list: ${t.season}` : "" };
   })).catch(() => { advs = null; return []; }));
   const scenicRoads = () => (scenic = scenic || H.getJ("data/moto-scenic.json", 15000).then((j) => (j.roads || []).filter((r) => r.pts && r.pts.length > 1)).catch(() => { scenic = null; return []; }));
+  let sightBad = 0;   // it didn't load: asked again by the next search, not during this one
   let sightAll = null;   // the nightly file, all of Canada
   const sightCells = new Map();   // from Overpass while that file isn't there: by 1° cell
-  const sightFile = () => {
-    if (sightAll === null) sightAll = H.getJ("ca/moto/sight.json", 20000).then((j) => (j.list || []).map((p) => ({ ll: [p[0], p[1]], n: H.realName(p[2]), k: KIND[p[3]] ? p[3] : "view", id: "s" + (p[4] || `${p[0]},${p[1]}`) })).filter((p) => p.n)).catch(() => { sightAll = null; return false; });   // asked again by the next search
+  const sightFile = (again) => {
+    if (again && sightBad) { sightAll = null; sightBad = 0; }
+    if (sightAll === null) sightAll = H.getJ("ca/moto/sight.json", 20000).then((j) => (j.list || []).map((p) => ({ ll: [p[0], p[1]], n: H.realName(p[2]), k: KIND[p[3]] ? p[3] : "view", id: "s" + (p[4] || `${p[0]},${p[1]}`) })).filter((p) => p.n)).catch(() => { sightBad = 1; return false; });
     return sightAll;
   };
   async function sightsNear(S, R) {
@@ -343,8 +345,8 @@
     const my = ++seq, S = from.ll.slice(), st = styleNow(), T = hours * SPEED[st] * AIM;
     // Most dirt: the paved scenic roads are left out (Squamish, 3 h Most dirt, gave the Sea to Sky Highway).
     const roadOk = (r) => st !== "dirt" || (r.adv ? (r.dirt || 0) >= 25 : !/^paved$/i.test(r.surf || ""));
-    startIn = null; mainEnds = false;
-    busy = 1; loops = []; msg = "Looking for hot springs, viewpoints and scenic roads around the start…"; layer.clearLayers(); render();
+    startIn = null; mainEnds = false; sightFile(1);
+    busy = looking = 1; loops = []; msg = "Looking for hot springs, viewpoints and scenic roads around the start…"; layer.clearLayers(); render();
     let [stops, roadsAll] = await Promise.all([stopsNear(S, T * 0.5, st), Promise.all([scenicRoads(), st === "paved" ? [] : advRoads()]).then(([a, b]) => [...a, ...b].filter(roadOk))]);
     if (my !== seq) return;
     msg = "Measuring the roads to the places around the start…"; outOnly();
@@ -375,7 +377,7 @@
       draw();
       // Added under the ones already listed, which stay as they are (a tap on one isn't lost).
       const o = $("mdOut"), last = o && [...o.querySelectorAll(".md-loop")].pop();
-      if (!last) { outOnly(); fitAll(); setTimeout(() => { if (my === seq) seen = [map.getCenter(), map.getZoom()]; }, 900); return; }
+      if (!last) { outOnly(); map.once("moveend", () => { if (my === seq) seen = [map.getCenter(), map.getZoom()]; }); fitAll(); return; }
       last.insertAdjacentHTML("afterend", loopHtml(x, n));
       wireOut(last.nextElementSibling);
     };
@@ -448,9 +450,9 @@
       if (my !== seq) return;
     }
     if (!got.length) { busy = 0; msg = !navigator.onLine ? "No signal: Day ride needs the route server." : startIn === NARROW_START ? "The start is on a way mapped as a path or trail, likely too narrow for a sidecar. Pick a start on a road." : startIn ? `The start is inside a closure: ${startIn}. Pick a start on a public road outside it.` : fails && !speeds.length ? "The route server didn't answer. Try again in a minute." : `None of the loop ideas came close to ${hours} h on the roads without a closure. Try another riding time or other roads.`; render(); return; }
-    say("");
+    say(""); looking = 0;
     if (st === "dirt") { loops = dirtiest(got); paint(); draw(); outOnly(); }
-    const moved = touched || (seen && (map.getZoom() !== seen[1] || map.latLngToContainerPoint(seen[0]).distanceTo(map.latLngToContainerPoint(map.getCenter())) > 40));
+    const moved = touched || (seen && (Math.abs(map.getZoom() - seen[1]) > 0.3 || map.latLngToContainerPoint(seen[0]).distanceTo(map.latLngToContainerPoint(map.getCenter())) > 40));
     if (!moved) fitAll();
     await Promise.all(loops.map((x) => x.hp));
     if (my !== seq) return;
@@ -459,7 +461,7 @@
     busy = 0; msg = ""; render();
   }
   // The map, while loops were being found: touched, and where it was after moving to the first loop (3D moves it too).
-  let touched = 0, seen = null;
+  let touched = 0, seen = null, looking = 0;   // looking: loop ideas are still being checked (busy: their weather too)
   for (const e of ["pointerdown", "wheel", "keydown"]) map.getContainer().addEventListener(e, () => { touched = 1; }, { passive: true });
   const fitAll = () => { if (onMoto() && loops.length) map.fitBounds(L.latLngBounds(loops.flatMap((x) => x.r.line)).pad(0.1)); };
   // The line that says what the search is doing, on its own: writing the loops again would lose a tap on one.
@@ -584,8 +586,8 @@
     const names = titleOf(x.stops);
     const pts = [{ ll: x.locs[0], name: from.name === "Where you are" || from.name === "The middle of the map" ? "Start" : from.name }, ...x.idea.vias.map((ll, i) => ({ ll, name: x.idea.names[i] || "" }))];
     const stops = x.stops.map((s) => ({ name: s.n, kind: (KIND[s.k] || KIND.view).n, ll: s.ll, src: s.road ? s.road.src : "", from: fromOf(s) }));
-    msg = busy ? "The search stopped when you opened a loop. Tap Find loops to search again." : "";
-    seq++; busy = 0; layer.remove(); layer.clearLayers();
+    msg = looking ? "The search stopped when you opened a loop. Tap Find loops to search again." : "";
+    seq++; busy = looking = 0; layer.remove(); layer.clearLayers();
     const el = $("mtDay"); if (el) el.hidden = true;
     H.planAsk({ pts, loop: true, style: loopSt || styleNow(), stops, title: names.length ? `Via ${names.join(" and ")}` : "Day ride" });
   }
