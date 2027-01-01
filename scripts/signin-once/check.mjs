@@ -48,7 +48,7 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
     });
     const has = () => page.evaluate(() => ({ folders: /Stand-in folder/.test(localStorage.getItem("tf:folders") || ""), near: localStorage.getItem("tf:nearKm"), friendMap: !document.documentElement.classList.contains("tf-pub") }));
     const synced = () => page.waitForFunction(() => window.tfAccount && window.tfAccount.user && window.tfAccount.syncState && window.tfAccount.syncState.at && localStorage.getItem("tf-friend") === "1", null, { timeout: 45_000 });
-    let late = false;   // the friend check answered after the cover had waited its full time
+    let gone = null, late = false;   // the cover went with no load; and it had waited its full time for the friend check
     await step(p, "signin", c.name, async () => {
       if (c.opened) await p.ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch {} }, [TOKEN, JSON.stringify(session())]);
       await page.goto(SITE + "index.html", { waitUntil: c.opened ? "domcontentloaded" : "load", timeout: 60_000 });
@@ -79,11 +79,11 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
         if (loads.length) await page.waitForFunction(() => !window.signingIn, null, { timeout: 45_000 });
         // On a slow machine the answer itself can take longer than the cover waits (PR 1595, 2027-01-01): also the next opening.
         // Only when the cover waited its full time and no answer was there: gone sooner, or with the answer in, is a fault.
-        const gone = loads.length ? null : await page.evaluate(() => window.coverGone || null);
+        gone = loads.length ? null : await page.evaluate(() => window.coverGone || null);
         late = !!gone && gone.ms >= 1800 && !gone.friend;
         if (!loads.length && !late && c.fails !== "friend") throw new Error(`signed in, the app never loaded the friend's map (${gone ? `the cover went after ${Math.round(gone.ms)} ms, the friend check ${gone.friend ? "answered" : "not answered"}` : "the cover never went or never came"})`);
       }
-      const want = c.opened ? loads.length : Math.min(loads.length, 1);   // not loaded under the cover: not at all until the next opening
+      const want = c.opened ? loads.length : gone ? 0 : 1;   // the cover went with no load: none until the next opening
       await synced();
       await wait(1500);   // time for a restart that shouldn't come
       if (loads.length > want) throw new Error(c.opened || !want ? "the app loaded itself again while in use" : `the app loaded again ${loads.length} times after signing in (the second ${((loads[1] - loads[0]) / 1000).toFixed(1)} s after the first)`);
