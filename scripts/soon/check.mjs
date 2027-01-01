@@ -71,15 +71,22 @@ export async function soonCheck({ phone, step, SITE, wait }) {
   // The file that can't be downloaded while the menu is open is asked for again once Mountain biking is picked.
   const w = await open(false);
   try {
-    await step(w, "soon", "A failed download while the Sport menu is open doesn't leave Mountain biking with no trails", async () => {
+    await step(w, "soon", "A failed download while the Sport menu is open doesn't leave Mountain biking with no trails, official trails or ratings", async () => {
       let failed = 0;
       await w.page.route("**/data/mtb-wh.json*", (r) => (failed++ ? r.fallback() : r.abort()));
+      // A square that failed used to count as there, and empty, until the app was closed (code review).
+      const asked = { official: 0, ratings: 0 };
+      for (const [k, n] of [["official", 2], ["ratings", 1]]) {
+        await w.page.route(`**/data/${k}/index.json*`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: n, squares: { "50_-123": 1 } }) }));
+        await w.page.route(`**/data/${k}/50_-123.json*`, (r) => (asked[k]++ ? r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: n, lines: [] }) }) : r.abort()));
+      }
       await w.page.click("#sportMapBtn");
       await wait(1500);
       if (!failed) throw new Error("the file wasn't asked for");
       await w.page.click("#sportMenu [data-sport=mtb]");
       for (let i = 0; i < 40 && !(await trails(w.page)); i++) await wait(250);
       if (!(await trails(w.page))) throw new Error("no trails in Mountain biking");
+      for (const k of Object.keys(asked)) if (asked[k] < 2) throw new Error(`the ${k} square that failed (asked ${asked[k]} times) wasn't asked for again`);
     }, 200);
   } finally { await w.ctx.close().catch(() => {}); }
 

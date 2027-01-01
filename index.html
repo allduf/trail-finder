@@ -8100,14 +8100,14 @@ out body;`;
   }
   function sortDone() { sortBusy = false; nextSort(); }
   // A zone's trails, sorted: not kept or drawn.
-  async function sortList(f) {
+  async function sortList(f, go) {   // go: asked between slices, false stops it (null)
     const inRoute = new Map();
     Object.values((f && f.routes) || {}).forEach((r) => r.ways.forEach((w) => { if (!inRoute.has(w)) inRoute.set(w, []); inRoute.get(w).push(r.name); }));
     const list = [];
     await breather();
     let t0 = performance.now();
     for (const [id, w] of Object.entries(f.ways)) {
-      if (performance.now() - t0 > sliceMs()) { await breather(); t0 = performance.now(); }
+      if (performance.now() - t0 > sliceMs()) { await breather(); if (go && !go()) return null; t0 = performance.now(); }
       const geom = [];
       for (let i = 0; i < w.g.length; i += 2) geom.push([w.g[i], w.g[i + 1]]);
       // A path with no name on the map, named after its Recreation Sites and Trails BC trail (tf:name), for the lists and search.
@@ -8390,7 +8390,7 @@ out body;`;
   mtbStart = () => {
     if (mtbOff()) return;
     const b = map.getBounds();
-    viewSquares = Promise.all([viewSquares, window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b)]).catch(() => {});
+    viewSquares = Promise.all([viewSquares, window.tfOfficial && window.tfOfficial.load(b, true), window.tfRatings && window.tfRatings.load(b, true)]).catch(() => {});
     loadAllTrails(); render();
   };
   document.addEventListener("tf:welcomepick", () => mtbStart());
@@ -8406,12 +8406,13 @@ out body;`;
     const files = ZONES.filter((z) => z.bounds.contains(c)).map((z) => { const n = `mtb-${z.id}.json`; return [z, nightly(n).then((f) => { if (!f && !allLoads.has(z.id)) nightlyFiles.delete(n); return f; })]; });
     // The squares only before MTB was first picked: their arrival checks the trails already loaded again, and redraws them.
     if (allLoads.size || (state.trails && state.trails.length)) return;
-    const squares = Promise.all([window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b), window.tfRatings && window.tfRatings.ready]).catch(() => {});
+    const squares = Promise.all([window.tfOfficial && window.tfOfficial.load(b, true), window.tfRatings && window.tfRatings.load(b, true), window.tfRatings && window.tfRatings.ready]).catch(() => {});
     // Sorted too (a few hundred at a time), or a phone still sorts for half a second after the tap.
+    const was = store.get("sport", ""), go = () => mtbSport() || ["mtb", was].includes(store.get("sport", ""));   // another sport picked: no use for them
     if (sort) files.forEach(([z, file]) => Promise.all([file, Promise.race([squares, new Promise((r) => setTimeout(r, 4000))])]).then(([f]) => {
-      if (!f || f.v !== 1 || noWarm() || allLoads.has(z.id) || readyLists.has(z.id)) return;
+      if (!f || f.v !== 1 || noWarm() || !go() || allLoads.has(z.id) || readyLists.has(z.id)) return;
       readyLists.forEach((_, id) => { if (!files.some(([q]) => q.id === id)) readyLists.delete(id); });   // only where the map is now
-      readyLists.set(z.id, sortList(f).catch(() => null));
+      readyLists.set(z.id, sortList(f, go).catch(() => null));
     }));
   };
   const noWarm = () => welcomeWait() || mtbSport() || !navigator.onLine || (navigator.connection && navigator.connection.saveData);
@@ -8425,7 +8426,11 @@ out body;`;
   // In Skiing, and wherever the quiet moment hasn't come yet: as the Sport menu opens, while the person reads it (alex's
   // iPhone 2027-01-01: Skiing to Mountain biking in 3D, the map in 0.7 s but its trails 2.5 s after the tap).
   // (on the document, in the capture phase: winter.js makes the button later, and may keep its tap to itself)
-  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#sportMapBtn")) setTimeout(() => { if (!noWarm()) warmNow(true); }, 0); }, true);
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#sportMapBtn")) setTimeout(() => {
+    const b = $("sportMapBtn");   // opening, not closing; once the menu is drawn
+    if (b && b.getAttribute("aria-expanded") === "true") requestAnimationFrame(() => setTimeout(() => { if (!noWarm()) warmNow(true); }, 0));
+  }, 0); }, true);
+  window.addEventListener("tf:sport", (e) => { if (e.detail !== "mtb") readyLists.clear(); });
   map.on("moveend", warmMtb);
   window.addEventListener("tf:sport", warmMtb);
   warmMtb();

@@ -37,7 +37,7 @@ window.tfMemo = window.tfMemo || {
   const squares = new Map();          // "lat_lon" -> Promise, then { lines, cells }
   const listeners = [];
 
-  const getIndex = () => index || (index = fetch(DIR + "index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  const getIndex = () => index || (index = fetch(DIR + "index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).catch(() => { index = null; return null; }));   // a failed download: asked again next time
   const sq = (v) => Math.floor(v * 2) / 2;   // half-degree squares, named by their south-west corner
   const keyOf = (lat, lon) => `${sq(lat)}_${sq(lon)}`;
 
@@ -59,7 +59,7 @@ window.tfMemo = window.tfMemo || {
     return { lines, cells };
   }
 
-  function load(bounds) {
+  function load(bounds, all) {   // all: a square asked for before and still on its way is waited for too (Mountain biking picked)
     return getIndex().then((ix) => {
       if (!ix || ix.v !== 2 || !bounds) return;
       const s = bounds.getSouth(), n = bounds.getNorth(), w = bounds.getWest(), e = bounds.getEast();
@@ -68,9 +68,9 @@ window.tfMemo = window.tfMemo || {
       for (let la = sq(s); la <= n; la += 0.5) for (let lo = sq(w); lo <= e; lo += 0.5) {
         const k = la + "_" + lo;
         if (!ix.squares[k]) continue;
-        if (squares.has(k)) { const q = squares.get(k); if (q && q.then) coming.push(q); continue; }   // asked for before, still on its way: waited for too
-        const p = fetch(DIR + k + ".json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
-          .then((f) => { squares.set(k, f && f.v === 2 ? prepare(f) : { lines: [], cells: new Map() }); forget(memo, k); });
+        if (squares.has(k)) { const q = squares.get(k); if (all && q && q.then) coming.push(q); continue; }
+        const p = fetch(DIR + k + ".json").then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).catch(() => "failed")
+          .then((f) => { if (f === "failed") { squares.delete(k); return; } squares.set(k, f && f.v === 2 ? prepare(f) : { lines: [], cells: new Map() }); forget(memo, k); });
         p.key = k; squares.set(k, p); want.push(p);
       }
       if (!want.length) return Promise.all(coming).then(() => {});

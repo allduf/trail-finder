@@ -23,7 +23,7 @@
   const CELL = 0.005, NEAR_M = 40, SHARE = 0.6;
   let index = null;
   const squares = new Map(), onWay = new Map();   // onWay: square -> its download, until it's in
-  const getIndex = () => index || (index = fetch(DIR + "index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  const getIndex = () => index || (index = fetch(DIR + "index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).catch(() => { index = null; return null; }));   // a failed download: asked again next time
   const sq = (v) => Math.floor(v * 2) / 2;
   function prepare(f) {
     const cells = new Map();
@@ -40,7 +40,7 @@
     });
     return cells;
   }
-  function load(bounds) {
+  function load(bounds, all) {   // all: as in official.js
     return getIndex().then((ix) => {
       if (!ix || ix.v !== 1 || !bounds) return;
       const s = bounds.getSouth(), n = bounds.getNorth(), w = bounds.getWest(), e = bounds.getEast();
@@ -49,9 +49,9 @@
       for (let la = sq(s); la <= n; la += 0.5) for (let lo = sq(w); lo <= e; lo += 0.5) {
         const k = la + "_" + lo;
         if (!ix.squares[k]) continue;
-        if (squares.has(k)) { if (onWay.has(k)) coming.push(onWay.get(k)); continue; }   // asked for before, still on its way: waited for too
-        const p = fetch(DIR + k + ".json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
-          .then((f) => { squares.set(k, f && f.v === 1 ? prepare(f) : new Map()); if (memo) memo.forget(offMemo, k); onWay.delete(k); });
+        if (squares.has(k)) { if (all && onWay.has(k)) coming.push(onWay.get(k)); continue; }
+        const p = fetch(DIR + k + ".json").then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).catch(() => "failed")
+          .then((f) => { onWay.delete(k); if (f === "failed") { squares.delete(k); return; } squares.set(k, f && f.v === 1 ? prepare(f) : new Map()); if (memo) memo.forget(offMemo, k); });
         p.key = k; squares.set(k, null); onWay.set(k, p); want.push(p);
       }
       if (!want.length) return Promise.all(coming).then(() => {});
