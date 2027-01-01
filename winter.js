@@ -6177,23 +6177,24 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // folded under "More".
   let avMore = false;
   // The avalanche weather on the card: at the alpine height of the forecast area in the middle of the map.
-  let cardWx = { key: "", html: "" }, wxLast = null;   // wxLast: the last reading shown { lat, lon, ele, area, html }
+  let cardWx = { key: "", html: "", at: 0 }, wxLast = null;   // wxLast: the last reading shown { lat, lon, ele, area, at, html }
+  const WX_LIFE = 30 * 60000;   // as weatherRead's: an older one is read again, and never shown for another spot
   let wxOpen = false;
   function cardWeather(c, ele) {
     const lat = Math.round(c.lat * 10) / 10, lon = Math.round(c.lng * 10) / 10, key = `${lat},${lon},${ele}`;
     const opened = (h) => (wxOpen ? h.replace('<details class="av-wxd">', '<details class="av-wxd" open>') : h);
-    if (cardWx.key === key) return opened(cardWx.html);
+    if (cardWx.key === key && Date.now() - cardWx.at < WX_LIFE) return opened(cardWx.html);
     // The map moved a little: the last reading stays until the new one is in, and its title says it is the last spot's (it
     // blinked back to "Loading" on every move, alex's recording 2027-01-01). Far away (over about 15 km), another forecast area or another height: loading, as before.
-    const area = (areaAt(c.lat, c.lng) || {}).id || "", near = wxLast && wxLast.ele === ele && wxLast.area === area && Math.hypot(wxLast.lat - lat, (wxLast.lon - lon) * Math.cos(lat * Math.PI / 180)) < 0.15;
-    cardWx = { key, html: near ? wxLast.html.replace("</summary>", ` <small class="av-wxold">map's last spot, reading the new one…</small></summary>`) : `<p class="sk-note">Loading the avalanche weather…</p>` };
-    const put = (html) => { if (cardWx.key !== key) return; cardWx.html = html; const el = $("avWx"); if (el) el.innerHTML = opened(html); };
+    const area = (areaAt(c.lat, c.lng) || {}).id || "", near = wxLast && Date.now() - wxLast.at < WX_LIFE && wxLast.ele === ele && wxLast.area === area && Math.hypot(wxLast.lat - lat, (wxLast.lon - lon) * Math.cos(lat * Math.PI / 180)) < 0.15;
+    const mine = cardWx = { key, at: Date.now(), html: near ? wxLast.html.replace("</summary>", ` <small class="av-wxold">map's last spot, reading the new one…</small></summary>`) : `<p class="sk-note">Loading the avalanche weather…</p>` };
+    const put = (html) => { if (cardWx !== mine) return; cardWx.html = html; const el = $("avWx"); if (el) el.innerHTML = opened(html); };
     // Folded under its title (alex 2026-11-11: keep the panel simple at first); the orange number says how many warning
     // signs are inside. The danger ratings above stay in view.
     const show = (w) => { const a = avyWeather(w, ele), n = a && a.signs ? a.signs.length : 0;
-      put(`<details class="av-wxd"><summary>Avalanche weather at ${fmtM(ele)}${n ? `<span class="av-wxn">${n}</span>` : ""}</summary>${signsHtml(a, ele)}${wxNote(w)}</details>`);
-      if (cardWx.key === key) wxLast = { lat, lon, ele, area, html: cardWx.html }; };
-    weather(lat, lon, ele, false, show).then(show, () => put(""));
+      put(`<details class="av-wxd"><summary>Avalanche weather at ${fmtM(ele)}${n ? `<span class="av-wxn">${n}</span>` : ""}</summary>${signsHtml(a, ele)}${wxNote(w)}${w.readAt && !(w.check && w.check.saved) ? `<p class="sk-note"><span>Weather read</span> <span>${esc(issuedAt(w.readAt))}</span></p>` : ""}</details>`);
+      if (cardWx === mine) wxLast = { lat, lon, ele, area, at: w.readAt || Date.now(), html: cardWx.html }; };
+    weather(lat, lon, ele, false, show).then(show).catch(() => put(""));
     return opened(cardWx.html);
   }
   $("avCard").addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("av-wxd")) wxOpen = e.target.open; }, true);

@@ -409,6 +409,7 @@
     // never the same information twice on one screen). It shows when it is the only place a message is (sum-only).
     el.classList.remove("sum-only"); q(".tdy-here").hidden = false;
     if (!quiet) {
+      q(".tdy-read").hidden = true;
       q(".tdy-sum").innerHTML = q(".tdy-here").innerHTML = `<span class="tdy-wait">Checking today's weather…</span>`;
       q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = `<li class="tdy-wait">Loading…</li>`;
       q(".tdy-notes").innerHTML = "";
@@ -420,7 +421,7 @@
     // sport is still the one picked.
     const retry = () => { if (!c.retried) { c.retried = true; setTimeout(() => { if (my === c.seq && sportNow() === sp) fill(sp, true); }, 45000); } };
     c.until = (S && S.until) || Infinity;
-    if (!S) { retry(); c.at = 0; q(".tdy-sum").innerHTML = `<span class="tdy-wait">Today couldn't load. Try again in a minute.</span>`; q(".tdy-here").innerHTML = ""; q(".tdy-here").hidden = true; el.classList.add("sum-only"); q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = ""; return; }
+    if (!S) { retry(); c.at = 0; q(".tdy-read").hidden = true; q(".tdy-sum").innerHTML = `<span class="tdy-wait">Today couldn't load. Try again in a minute.</span>`; q(".tdy-here").innerHTML = ""; q(".tdy-here").hidden = true; el.classList.add("sum-only"); q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = ""; return; }
     const places = full ? [from.ll, ...S.near.filter((x) => x.ll).map((x) => x.ll), ...S.saved.map((x) => x.ll)] : [from.ll];
     let wx = [], err = "", up = null;
     try { [wx, up] = await Promise.all([weather(places, S.fish, sp === "hike"), S.up || null]); } catch (e) { c.at = 0; err = navigator.onLine ? "The weather service is busy: try again in a minute." : "No signal: the weather needs a connection."; }
@@ -456,6 +457,7 @@
     const same = S.same || [];
     q(".tdy-here").innerHTML = here;
     q(".tdy-here").hidden = !here;
+    if (!here) q(".tdy-read").hidden = true;   // the line under the title shows then, with the time on it
     el.classList.toggle("sum-only", !!err || !here);   // with no numbers, the line holds the list's heading, shown below
     // The avalanche line's index: 0 is here, then the near places, then the saved ones (ski only uses it).
     let ai = 1;

@@ -36,6 +36,13 @@ export async function recording0101Check(h) {
         if (mid.some((t) => /Loading the avalanche weather/.test(t))) throw new Error("a small move of the map put the avalanche weather back to Loading");
         if (!mid.some((t) => /last spot/.test(t))) throw new Error(`the kept reading doesn't say it is the last spot's: "${(mid[0] || "nothing changed").slice(0, 90)}"`);
         await ready();
+        // Its time is in the block (rule 9), and half an hour later a move doesn't bring it back.
+        if (!/Weather read/.test(await page.evaluate(() => document.getElementById("avWx").textContent))) throw new Error("the avalanche weather doesn't say when it was read");
+        await page.evaluate(() => { window.__seen.length = 0; const d = Date.now; Date.now = () => d() + 31 * 60000; });
+        await see(page, 50.1, -122.9, 12);
+        await page.waitForFunction(() => window.__seen.length, null, { timeout: 5000 }).catch(() => {});
+        if (await page.evaluate(() => window.__seen.some((t) => /last spot/.test(t)))) throw new Error("a reading over half an hour old came back after a move");
+        await ready();
         // Far away: no old reading.
         await page.evaluate(() => { window.__seen.length = 0; });
         await see(page, 51.3, -116.9, 12);
@@ -91,7 +98,13 @@ export async function recording0101Check(h) {
         // Its button must not grow over "Search this area", also on a 360 px phone.
         const gap = await page.evaluate(() => { const a = document.getElementById("searchArea"); a.hidden = false; return Math.round(a.getBoundingClientRect().left - document.getElementById("keyBusy").closest("details").getBoundingClientRect().right); });
         if (gap < 4) throw new Error(`the Key's button is ${-gap} px over Search this area`);
+        // Moved while it reads: the new view's grey trails say so too, until they have their colour.
+        net.hold = 1500;
+        await see(page, 50.12, -122.96, 13); await wait(700);
+        if (!(await page.evaluate(() => /Reading/.test(document.getElementById("keyBusy").textContent)))) throw new Error("moved while the loam is read: the new view's grey trails say nothing");
         net.hold = 0;
+        await page.waitForFunction(() => !document.getElementById("keyBusy").textContent, null, { timeout: 15_000 });
+        await page.evaluate(() => document.getElementById("keyBusy").closest("summary").click());
         const t = await page.waitForFunction(() => { const r = document.getElementById("keyRead"); return r && !r.hidden && !document.getElementById("keyBusy").textContent && r.innerHTML.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); }, null, { timeout: 15_000 }).then((r) => r.jsonValue(), () => "");
         if (!/Soil: Open-Meteo, read .*\d+:\d\d/.test(t) || !/Snow: .*read .*\d+:\d\d/.test(t)) throw new Error(`the Key's reading times: "${t}"`);
         await page.evaluate(() => document.querySelector(".legend [data-c=diff]").click());

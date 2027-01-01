@@ -5336,33 +5336,43 @@ out body;`;
   const LOAM_MAP_ZOOM = 11;
   // The Key in Loam colours says whose the soil and snow readings on the map are and when they were read, the oldest in
   // view (rule 9; alex's recording 2027-01-01: the Key named its sources with no time).
-  let loamKeys = [];
+  // The cells of the coloured trails in view: every trail's from LOAM_MAP_ZOOM, and the list's own at any zoom.
+  const loamInView = () => {
+    const view = map.getBounds().pad(0.1), ks = new Set(), add = (t) => { const g = t.geom || [], m = g[Math.floor(g.length / 2)]; if (m && view.contains(m)) ks.add(cellOf(t)); };
+    if (map.getZoom() >= LOAM_MAP_ZOOM) allData.forEach((l) => l && l.forEach(add));
+    if (state.merged) state.merged.forEach(add);
+    return [...ks];
+  };
   function keyReadTimes() {
     const p = $("keyRead");
     if (!p) return;
-    const min = (a) => Math.min(...a), soil = [], ec = [], om = [];
-    if (state.colorBy === "loam" && map.getZoom() >= LOAM_MAP_ZOOM) loamKeys.forEach((k) => {
-      const c = loamCells.get(k), at = c && c.lmi != null && (c.file || c.got);
-      if (!at) return;
-      soil.push(at);
-      const e = ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null;
-      if (e && e.got) ec.push(e.got); else om.push(at);
+    const on = state.colorBy === "loam", at = { soil: [], st: [], ec: [], om: [] };
+    if (!on) { p.hidden = true; p.innerHTML = ""; return; }
+    if (!p.closest("details").open) return;   // worked out when the Key opens
+    loamInView().forEach((k) => {
+      const c = loamCells.get(k), t = c && c.lmi != null && (c.file || c.got);
+      if (!t) return;
+      at.soil.push(t);
+      const m = measuredAt(k), e = ecSnowOn(k) && ecTiles.get(ecTileOf(k));
+      if (snowMeasured(k)) at.st.push((m && m.at) || t); else if (snowEc(k)) at.ec.push((e && e.got) || t); else at.om.push(t);
     });
-    p.hidden = !soil.length;
-    p.innerHTML = !soil.length ? "" : [`Soil: Open-Meteo, read ${window.tfAsOf(min(soil))}`, ec.length && `Snow: Environment Canada snow analysis, read ${window.tfAsOf(min(ec))}`,
-      om.length && `Snow: Open-Meteo snow depth${ec.length ? " in places" : ""}, read ${window.tfAsOf(min(om))}`].filter(Boolean).map((t) => `<span style="display:block">${esc(t)}</span>`).join("");
+    const line = (a, say) => a.length && `${say} ${window.tfAsOf(Math.min(...a))}`;
+    p.hidden = !at.soil.length;
+    p.innerHTML = [line(at.soil, "Soil: Open-Meteo, read"), line(at.st, "Snow: Environment Canada snow stations, measured"), line(at.ec, "Snow: Environment Canada snow analysis, read"),
+      line(at.om, `Snow: Open-Meteo snow depth${at.st.length + at.ec.length ? " in places" : ""}, read`)].filter(Boolean).map((t) => `<span style="display:block">${esc(t)}</span>`).join("");
   }
   // While trails in view wait for their first reading they are plain grey: the Key's button says why (same recording).
   let keyBusyT = 0;
   function keyBusy(on) {
     clearTimeout(keyBusyT);
     const say = (t) => { const b = $("keyBusy"); if (b && b.textContent !== t) b.textContent = t; };
+    on = on && state.colorBy === "loam" && loamInView().some((k) => { const c = loamCells.get(k); return !c || c.lmi == null; });
     if (on) keyBusyT = setTimeout(() => state.colorBy === "loam" && say("Reading…"), 200); else say("");
   }
   let loamMapBusy = false, loamMapAgain = false;
   async function loamForView() {
     if (state.colorBy !== "loam" || map.getZoom() < LOAM_MAP_ZOOM) { keyBusy(false); keyReadTimes(); return; }
-    if (loamMapBusy) { loamMapAgain = true; return; }
+    if (loamMapBusy) { loamMapAgain = true; keyBusy(true); return; }
     const view = map.getBounds().pad(0.1), lists = [...allData.values()].filter(Boolean), byCell = new Map();
     lists.forEach((list) => list.forEach((w) => {
       const m = w.geom[Math.floor(w.geom.length / 2)];
@@ -5372,14 +5382,13 @@ out body;`;
       byCell.get(k).add(list);
     }));
     const need = staleCells([...byCell.keys()]), keys = [...byCell.keys()];
-    loamKeys = keys; keyReadTimes();
-    if (!keys.length) return;
-    if (need.some((k) => { const c = loamCells.get(k); return !c || c.lmi == null; })) keyBusy(true);
+    if (need.length) keyBusy(true); else keyReadTimes();
+    if (!keys.length) return keyBusy(false);
     loamMapBusy = true;
     let split = false;
     // The loam first (the lines get their colour), then what splits them along their length (conditions along a trail).
     try { if (need.length) await fetchLoamCells(need); } catch {}
-    keyBusy(false); keyReadTimes();
+    keyBusy(loamMapAgain); keyReadTimes();   // moved meanwhile: the new view's turn comes next
     // Once the height files are here: the cells (and ends) of the trails in view that climb 50 m or more.
     const cellsOf = () => {
       const ks = new Set(), ends = new Set(), add = (t, lines, id) => {
@@ -5396,6 +5405,7 @@ out body;`;
     };
     try { split = await splitForView(cellsOf, view); } catch {}
     loamMapBusy = false;
+    keyReadTimes();   // the snow squares came in with the split
     if (state.colorBy !== "loam" || (!need.length && !split)) { if (loamMapAgain) { loamMapAgain = false; loamForView(); } return; }
     const redo = new Set();
     (split ? keys : need).forEach((k) => (byCell.get(k) || []).forEach((l) => redo.add(l)));
@@ -5424,7 +5434,7 @@ out body;`;
     loamBusy = true;
     await fetchLoamCells(staleCells(need));
     loamBusy = false;
-    render();
+    render(); keyReadTimes();
   }
   const loamFlight = new Map();
   // Ready-made readings (data/loam-now.json, scripts/build-loam-now.mjs, every 6 hours): a cell asked for the first time
@@ -9576,6 +9586,7 @@ out body;`;
     el.innerHTML = `<summary><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z M2 13l10 5 10-5 M2 17.5l10 5 10-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Key<span class="lg-busy" id="keyBusy" role="status"></span></summary><div class="lg-mode" role="group" aria-label="Colour the trails by">
       <button type="button" data-c="diff">Difficulty</button><button type="button" data-c="type">Type</button><button type="button" data-c="loam">Loam</button></div><ul id="keyList"></ul><p class="lg-note" id="keyNote"></p><p class="lg-note" id="keyRead" hidden></p>`;
     L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el);
+    el.addEventListener("toggle", () => el.open && keyReadTimes());
     el.querySelectorAll(".lg-mode button").forEach((b) => b.addEventListener("click", () => {
       state.colorBy = b.dataset.c; store.set("colorBy", state.colorBy);
       renderKey(); render(); recolourPicked(); loamForView();
