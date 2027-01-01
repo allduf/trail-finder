@@ -47,6 +47,7 @@
   function load(bounds, all) {   // all: as in official.js
     if (all && failed.delete("index")) index = null;
     return getIndex().then((ix) => {
+      if (!ix && all === true && failed.has("index")) return load(bounds, 2);   // it was on its way, and failed
       if (!ix || ix.v !== 1 || !bounds) return;
       const s = bounds.getSouth(), n = bounds.getNorth(), w = bounds.getWest(), e = bounds.getEast();
       if ((n - s) * (e - w) > 4) return;

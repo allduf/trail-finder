@@ -66,6 +66,7 @@ window.tfMemo = window.tfMemo || {
   function load(bounds, all) {   // all: a square asked for before and still on its way is waited for too (Mountain biking picked)
     if (all && failed.delete("index")) index = null;
     return getIndex().then((ix) => {
+      if (!ix && all === true && failed.has("index")) return load(bounds, 2);   // it was on its way, and failed
       if (!ix || ix.v !== 2 || !bounds) return;
       const s = bounds.getSouth(), n = bounds.getNorth(), w = bounds.getWest(), e = bounds.getEast();
       if ((n - s) * (e - w) > 4) return;   // zoomed far out (more than about 2 x 2 degrees): only load closer in
