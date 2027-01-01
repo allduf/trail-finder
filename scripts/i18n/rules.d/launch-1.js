@@ -183,7 +183,7 @@
   function near(w) { return w === "you" ? "de vous" : w === "the middle of the map" ? "du centre de la carte" : w === "the map" ? "de la carte" : "de " + w; }
   R.push([/^No trails within (\d+) km of (.+)\.$/, function (m, k, w) { return "Aucun sentier dans un rayon de " + k + " km " + near(w) + "."; }]);
   R.push([/^No riding areas within (\d+) km of (.+)\.$/, function (m, k, w) { return "Aucun secteur de vélo dans un rayon de " + k + " km " + near(w) + "."; }]);
-  R.push([/^(\d+) of (\d+) trails likely in prime loam (.+)$/, function (m, a, b, d) { return a + " sentiers sur " + b + " probablement en loam parfait " + tt(d); }]);
+  R.push([/^(\d+) of (\d+) trails likely in prime loam (.+)$/, function (m, a, b, d) { return nSur(a + " of " + b) + " probablement en loam parfait " + tt(d); }]);
   R.push([/^No trail likely in prime loam (.+)$/, function (m, d) { return "Aucun sentier probablement en loam parfait " + tt(d); }]);
   R.push([/^Loam (.+) not known$/, function (m, d) { return "Loam " + tt(d) + " inconnu"; }]);
   R.push([/^Only bike parks near (.+): their trails are reached by the lifts, so no pedal loop\.$/, function (m, w) { return "Seulement des parcs de vélo près " + near(w) + " : leurs sentiers se rejoignent par les remontées, donc pas de boucle à pédaler."; }]);

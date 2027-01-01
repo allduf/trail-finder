@@ -204,7 +204,7 @@
     [/^(\d+) of (\d+)$/, "$1 sur $2"],
     [/^under 1 km away$/, "à moins de 1 km"],
     [/^added (?!by )(.+)$/, function (m, x) { return "ajouté " + tt(x); }],
-    [/^(\d+) of (\d+) trails likely in prime loam$/, "$1 sentiers sur $2 probablement en loam parfait"],
+    [/^(\d+ of \d+) trails likely in prime loam$/, function (m, n) { return nSur(n) + " probablement en loam parfait"; }],
     [/^middle (\d+)$/, "médiane $1"],
     [/^(\d+) (closure|closures) or (warning|warnings)$/, function (m, n, c) { return n + (c === "closure" ? " fermeture ou avertissement" : " fermetures ou avertissements"); }],
     [/^and (\d+) more$/, "et $1 autres"],
@@ -594,7 +594,7 @@
     [/^(Legal light starts|Sunrise|Sunset|Legal light ends) at (.+?)(?: \(in (\d+) min\))?$/, function (m, n, t, b) { return tw(n) + " à " + t + (b ? " (dans " + b + " min)" : ""); }],
     [/^This phone rings these alarms even with Trail Finder closed, for the next (\d+) days at this place\. Opening the app adds more days\.( Android can ring them a few minutes late while the phone sleeps\.)?$/, function (m, n, a) { return "Ce téléphone sonne ces alarmes même quand Trail Finder est fermé, pour les " + n + " prochains jours à cet endroit. Ouvrir l'application ajoute d'autres jours." + (a ? " Android peut les faire sonner quelques minutes en retard quand le téléphone est en veille." : ""); }],
     [/^Open now: (.+)$/, function (m, l) { return "Ouvert maintenant : " + tl(l); }],
-    [/^Land: Crown land \((.+)\)$/, "Terre : terre publique ($1)"],
+    [/^Land: (Crown land.*)$/, function (m, l) { return "Terre : " + tt(l).replace(/^T/, "t"); }],
     [/^Land: (.+)$/, function (m, l) { return "Terre : " + tt(l); }],
     [/^Hatch chart: (.+)$/, "Éclosions : $1"],
     [/^(\d+) new trails? from the last (.+), newest first\.(.*)$/, function (m, n, p, rest) { return (n === "1" ? "1 nouveau sentier" : n + " nouveaux sentiers") + " " + lastP(p, "des") + ", les plus récents d'abord." + rest; }],
@@ -805,7 +805,7 @@
     [/^Ground height of the weather model here: ([\d,]+) m$/, function (m, a) { return "Hauteur du sol du modèle météo ici : " + a.replace(/,/g, " ") + " m"; }],
     [/^(7 am|1 pm) (?:about ([\d,]+) m|(down to the valley)|(none below 3,000 m))$/, function (m, h, n, v, x) { return (h === "7 am" ? "7 h" : "13 h") + " " + (n ? "environ " + n.replace(/,/g, " ") + " m" : v ? "jusqu'au fond de la vallée" : "aucun sous 3 000 m"); }],
     [/^Freeze line: the height where the soil reaches 0°C, the middle of 3 weather models \((.+)\)\. An estimate: shade, sun and snow change it on the ground\.$/, function (m, l) { return "Limite de gel : la hauteur où le sol atteint 0 °C, la valeur du milieu de 3 modèles météo (" + l.replace(/(\d),(\d)/g, "$1 $2").replace(/over /g, "plus de ") + "). Une estimation : l'ombre, le soleil et la neige la changent sur le terrain."; }],
-    [/^(All|\d+ of \d+) trails?: ground likely frozen now \(soil temperature estimate\)$/, function (m, n) { return (n === "All" ? "Tous les sentiers" : n.replace(" of ", " sentiers sur ")) + " : sol probablement gelé maintenant (estimation de la température du sol)"; }],
+    [/^(All|\d+ of \d+) trails?: ground likely frozen now \(soil temperature estimate\)$/, function (m, n) { return nSur(n) + " : sol probablement gelé maintenant (estimation de la température du sol)"; }],
     // Second soil model on the trail card (index.html renderWeather), 2026-11-21
     [/^Local ground holds (less|more) water than the weather model's soil \(SoilGrids soil map\), so the number is moved (\d+) (up|down)\. An estimate\.$/, function (m, lm, k, ud) {
       return "Le sol local retient " + (lm === "less" ? "moins" : "plus") + " d'eau que le sol du modèle météo (carte des sols SoilGrids), alors le chiffre est " + (ud === "up" ? "relevé" : "abaissé") + " de " + k + ". Une estimation.";
@@ -817,8 +817,8 @@
     [/^Moved (\d+) (up|down) from rider reports in this region\.$/, function (m, k, ud) { return (ud === "up" ? "Relevé" : "Abaissé") + " de " + k + " selon les rapports des cyclistes de cette région."; }],
     [/^Check: Environment Canada's GEM model reads (.+) here \((\d+), top 10 cm of soil, not tuned by rider reports\)\. An estimate\.$/, function (m, l, n) { return "Vérification : le modèle GEM d'Environnement Canada indique " + tt(l).toLowerCase() + " ici (" + n + ", 10 premiers cm du sol, non ajusté par les rapports des cyclistes). Une estimation."; }],
     // Snow checked against Environment Canada, and trails that may be icy (status.js), 2026-11-20
-    [/^(All|\d+ of \d+) trails? likely under snow \(up to about (\d+) cm, (Environment Canada snow analysis|Open-Meteo snow depth), an estimate\)$/, function (m, n, c, f) { return (n === "All" ? "Tous les sentiers" : n.replace(" of ", " sentiers sur ")) + " probablement sous la neige (jusqu'à environ " + c + " cm, " + (f === "Open-Meteo snow depth" ? "épaisseur de neige Open-Meteo" : "analyse de neige d'Environnement Canada") + ", une estimation)"; }],
-    [/^(All|\d+ of \d+) trails?: ground likely froze overnight, so it may be icy in spots \(soil temperature estimate\)$/, function (m, n) { return (n === "All" ? "Tous les sentiers" : n.replace(" of ", " sentiers sur ")) + " : le sol a probablement gelé pendant la nuit, il peut donc être glacé par endroits (estimation de la température du sol)"; }],
+    [/^(All|\d+ of \d+) trails? likely under snow \(up to about (\d+) cm, (Environment Canada snow analysis|Open-Meteo snow depth), an estimate\)$/, function (m, n, c, f) { return nSur(n) + " probablement sous la neige (jusqu'à environ " + c + " cm, " + (f === "Open-Meteo snow depth" ? "épaisseur de neige Open-Meteo" : "analyse de neige d'Environnement Canada") + ", une estimation)"; }],
+    [/^(All|\d+ of \d+) trails?: ground likely froze overnight, so it may be icy in spots \(soil temperature estimate\)$/, function (m, n) { return nSur(n) + " : le sol a probablement gelé pendant la nuit, il peut donc être glacé par endroits (estimation de la température du sol)"; }],
     [/^Snow \((\d+) cm or more, estimate\)$/, "Neige ($1 cm ou plus, estimation)"],
     // The Today card in every sport (today.js), 2026-11-19
     [/^In season today \(from (.+)\): (.+)$/, function (m, f, l) { return "En saison aujourd'hui (selon " + f + ") : " + tl(l); }],
@@ -1127,10 +1127,22 @@
       .replace(/^ (Checking the Loam index of .+|Loading the trails here…|Still loading .+)$/, function (x, b) { return " " + tt(b); });
     return head + rest;
   }
+  // "3 of 9 trails", "All trails", "The trail" -> "3 sentiers sur 9", "1 sentier sur 9", "Tous les sentiers", "Le sentier".
+  function nSur(n) {
+    if (/^The trail/.test(n)) return "Le sentier";
+    if (/^All/.test(n)) return "Tous les sentiers";
+    return n.replace(/^(\d+) of (\d+)(?: trails)?$/, function (m, a, b) { return a + (a === "1" ? " sentier sur " : " sentiers sur ") + b; });
+  }
   // Who lists a trail as official (official.js NAMES), in French where it has a French name.
   function srcFr(s) {
     return { "Parks Canada": "Parcs Canada", "the City of Ottawa": "la Ville d'Ottawa", "the Resort Municipality of Whistler": "la Municipalité de villégiature de Whistler",
-      "the Columbia Shuswap Regional District": "le district régional de Columbia-Shuswap", "Alberta designated trails": "les sentiers désignés de l'Alberta", "Ontario Trails": "Ontario Trails" }[s] || s;
+      "the Columbia Shuswap Regional District": "le district régional de Columbia-Shuswap", "the District of Squamish": "le District de Squamish", "the City of Kamloops": "la Ville de Kamloops",
+      "the Regional District of Okanagan-Similkameen": "le district régional d'Okanagan-Similkameen", "the Fernie Trails Alliance": "la Fernie Trails Alliance",
+      "the Cranbrook Community Forest Society trail map": "la carte des sentiers de la Cranbrook Community Forest Society",
+      "the Greater Vernon trail map (City of Vernon, Tourism Vernon)": "la carte des sentiers du Grand Vernon (Ville de Vernon, Tourism Vernon)",
+      "the Kimberley Nature Park Society trail guide": "le guide des sentiers de la Kimberley Nature Park Society",
+      "Utah's trail data (UGRC)": "les données de sentiers de l'Utah (UGRC)", "Pennsylvania state parks": "les parcs d'État de la Pennsylvanie",
+      "Alberta designated trails": "les sentiers désignés de l'Alberta", "Ontario Trails": "Ontario Trails" }[s] || s;
   }
   // A trail's official line (official.js why): "listed by X as “Y”, with bikes allowed" and the other kinds; null if not one.
   function officialFr(x) {

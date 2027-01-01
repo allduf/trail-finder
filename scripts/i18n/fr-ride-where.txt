@@ -2,5 +2,5 @@ Mountain biking: Where to ride today now lets you choose where: Near me, one of 
 Other place ||| Autre endroit
 Where you want to ride ||| Où vous voulez rouler
 Type where you want to ride ||| Tapez où vous voulez rouler
-Type a town or area ||| Tapez une ville ou un secteur
+Town or area ||| Ville ou lieu
 Riding areas nearby ||| Secteurs de vélo à proximité
