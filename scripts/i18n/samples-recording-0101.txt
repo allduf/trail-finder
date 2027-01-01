@@ -6,3 +6,4 @@ Snow: Open-Meteo snow depth in places, read 13 h 05 ||| Neige : épaisseur de ne
 Weather models' estimate, read 13 h 05 ||| Estimation des modèles météo, lue à 13 h 05
 Reading… ||| Lecture…
 Snow: Environment Canada snow stations, measured 31 déc., 7 h 00 ||| Neige : stations de neige d'Environnement Canada, mesurée le 31 déc., 7 h 00
+Snow: Environment Canada snow stations, read 15 h 05 ||| Neige : stations de neige d'Environnement Canada, lue à 15 h 05

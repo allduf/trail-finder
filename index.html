@@ -5346,7 +5346,7 @@ out body;`;
   function keyReadTimes() {
     const p = $("keyRead");
     if (!p) return;
-    const on = state.colorBy === "loam", at = { soil: [], st: [], ec: [], om: [] };
+    const on = state.colorBy === "loam", at = { soil: [], st: [], sr: [], ec: [], om: [] };
     if (!on) { p.hidden = true; p.innerHTML = ""; return; }
     if (!p.closest("details").open) return;   // worked out when the Key opens
     loamInView().forEach((k) => {
@@ -5354,12 +5354,13 @@ out body;`;
       if (!t) return;
       at.soil.push(t);
       const m = measuredAt(k), e = ecSnowOn(k) && ecTiles.get(ecTileOf(k));
-      if (snowMeasured(k)) at.st.push((m && m.at) || t); else if (snowEc(k)) at.ec.push((e && e.got) || t); else at.om.push(t);
+      if (snowMeasured(k)) m && m.at ? at.st.push(m.at) : at.sr.push(t);   // kept on this device: only its read time is known
+       else if (snowEc(k)) at.ec.push((e && e.got) || t); else at.om.push(t);
     });
     const line = (a, say) => a.length && `${say} ${window.tfAsOf(Math.min(...a))}`;
     p.hidden = !at.soil.length;
-    p.innerHTML = [line(at.soil, "Soil: Open-Meteo, read"), line(at.st, "Snow: Environment Canada snow stations, measured"), line(at.ec, "Snow: Environment Canada snow analysis, read"),
-      line(at.om, `Snow: Open-Meteo snow depth${at.st.length + at.ec.length ? " in places" : ""}, read`)].filter(Boolean).map((t) => `<span style="display:block">${esc(t)}</span>`).join("");
+    p.innerHTML = [line(at.soil, "Soil: Open-Meteo, read"), line(at.st, "Snow: Environment Canada snow stations, measured"), line(at.sr, "Snow: Environment Canada snow stations, read"), line(at.ec, "Snow: Environment Canada snow analysis, read"),
+      line(at.om, `Snow: Open-Meteo snow depth${at.st.length + at.sr.length + at.ec.length ? " in places" : ""}, read`)].filter(Boolean).map((t) => `<span style="display:block">${esc(t)}</span>`).join("");
   }
   // While trails in view wait for their first reading they are plain grey: the Key's button says why (same recording).
   let keyBusyT = 0;
@@ -5382,7 +5383,8 @@ out body;`;
       byCell.get(k).add(list);
     }));
     const need = staleCells([...byCell.keys()]), keys = [...byCell.keys()];
-    if (need.length) keyBusy(true); else keyReadTimes();
+    keyBusy(need.length > 0);   // nothing due: a read that failed a moment ago is not "Reading…"
+    if (!need.length) keyReadTimes();
     if (!keys.length) return keyBusy(false);
     loamMapBusy = true;
     let split = false;
