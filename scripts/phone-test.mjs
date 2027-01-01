@@ -6118,15 +6118,20 @@ async function sentryPrivateCheck() {
   {
     const first = ((await readFile(join(root, "index.html"), "utf8")).match(/<script>((?:(?!<\/script>)[\s\S])*window\.tfAway = [\s\S]*?)<\/script>/) || [])[1] || "";
     if (!first) problems.push("index.html's first lines no longer note when the page is off the screen (tfAway)");
-    for (const [what, hidden, wait, slow] of [["hidden from the start", true, 155000, false], ["asleep, told it was on screen", false, 155000, false], ["6 s of real loading", false, 6000, true]]) {
-      let now = 130, seen = []; const told = [];
-      const { w: w4 } = page(new Map([["tf:useOn", "1"]]), { performance: { now: () => now, getEntriesByType: () => [] }, tfSentry: { slow: (k) => told.push(k) }, setTimeout: () => 1 });
+    // [what, hidden, ms asleep before the first line, before usage.js, before the page's load, told as slow]
+    for (const [what, hidden, early, wait, late, slow] of [["hidden from the start", true, 0, 155000, 0, false], ["asleep, told it was on screen", false, 0, 155000, 0, false],
+      ["asleep before its first line", false, 155000, 300, 0, false], ["asleep during its last scripts", false, 0, 300, 155000, false], ["6 s of real loading", false, 0, 6000, 0, true]]) {
+      let now = 130 + early, seen = [], load = null; const told = [];
+      const { w: w4 } = page(new Map([["tf:useOn", "1"]]), { performance: { now: () => now, getEntriesByType: () => [{ responseStart: 130 }] }, addEventListener: (k, f) => { if (k === "load" && /timePage|"page"/.test(String(f))) load = f; }, tfSentry: { slow: (k) => told.push(k) }, setTimeout: () => 1 });
       w4.document.visibilityState = hidden ? "hidden" : "visible";
       w4.document.addEventListener = (k, f) => { if (k === "visibilitychange") seen.push(f); };
       if (first) vm.runInNewContext(first, w4);
       now += wait;
       w4.document.visibilityState = "visible";
+      w4.document.readyState = "interactive";
       vm.runInNewContext(usageSrc, w4);
+      now += late;
+      if (load) load(); else problems.push("usage.js no longer times the page at its load");
       seen.forEach((f) => f());
       if (told.includes("page") !== slow) problems.push(slow ? `${what} is no longer told as a slow opening` : `a page ${what} was told as a ${Math.round(now / 1000)} s opening`);
     }

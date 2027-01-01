@@ -480,6 +480,7 @@
   // How long the page took to be ready, from the start of loading.
   // Also where that time went (alex's Speed card, 2026-10-29: 4.5 s): the page itself arriving, then its scripts running.
   const timePage = () => {
+    if (window.tfAwayBeat) window.tfAwayBeat();   // asleep since, while the last scripts loaded
     add("speed", "page", Math.round(performance.now()));
     const n = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
     if (n && n.responseEnd > 0) add("speed", "html", Math.round(n.responseEnd));

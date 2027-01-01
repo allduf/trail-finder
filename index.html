@@ -20,8 +20,10 @@
 // page's file there after 0.2 s and its scripts run at 155 s). A 1 s timer over 30 s late means asleep, as in sentry.js.
 (() => {
   const d = document, hid = () => d.visibilityState === "hidden", away = (window.tfAway = hid() ? [[0, Infinity]] : []);
-  let t = performance.now();
+  const nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+  let t = (nav && nav.responseStart) || performance.now();   // from the page's first bytes: it can sleep before this line too
   const beat = (window.tfAwayBeat = () => { const n = performance.now(); if (n - t > 30000) away.unshift([t, n]); t = n; });
+  beat();
   const timer = setInterval(beat, 1000);
   addEventListener("load", () => setTimeout(() => clearInterval(timer), 0));
   d.addEventListener("visibilitychange", () => {
