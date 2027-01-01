@@ -39,6 +39,20 @@ export async function zoomOutWalk(h) {
     }
     await new Promise((ok) => { rec.on("exit", ok); rec.kill("SIGINT"); setTimeout(ok, 15000); });
   }
+  // What one small change costs the phone zoomed in, with the wider box's trails kept and with few: the time until the map
+  // answers after it (it reads its trails again on the main thread).
+  const change = async (what) => {
+    const ms = await jsq(`(async () => { const T = window.Capacitor.Plugins.TrailMap, m = window.tfLeaflet, out = [], c = m.getCenter(); let l = null;
+      const answer = () => new Promise(async (ok) => { const t = performance.now(), h = await T.addListener("mapStats", () => { h.remove(); ok(Math.round(performance.now() - t)); }); T.layer({ key: "mapStats", data: "" }); });
+      const idle = [await answer(), await answer(), await answer()];
+      for (let i = 0; i < 6; i++) { l ? (l.remove(), l = null) : (l = L.polyline([[c.lat, c.lng], [c.lat + 0.001, c.lng + 0.001]], { color: "#1971c2", weight: 3 }).addTo(m)); await new Promise((ok) => setTimeout(ok, 130)); out.push(await answer()); await new Promise((ok) => setTimeout(ok, 1500)); }
+      const t = window.tfNative.trails(); return { kept: t.lines.length + t.dots.length, idle, out }; })()`);
+    log.push({ what, ...ms }); console.log(what, JSON.stringify(ms));
+  };
+  await change("Skiing, zoomed in");
+  await click("#sportMapBtn"); await sleep(700); await click("#sportMenu [data-sport=mtb]"); await sleep(9000); await closeAll("after sport");
+  SPOT = SPOTS.mtb; await go(15.2); await sleep(9000); await change("MTB, zoomed in");
+  SPOT = { lat: 50.9, lon: -123.9 }; await go(15.2); await sleep(9000); await change("MTB, no trails around");
   const out = { log, sent: await jsq("window.__sent", []), crash: phone.crashed() || null };
   writeFileSync(join(OUT, "zoomout.json"), JSON.stringify(out, null, 1));
   console.log(JSON.stringify(out));

@@ -8016,6 +8016,8 @@ async function appBuild(kind, desk = false) {
           await until(() => String((window.__tm.trails || {}).lines).includes("Zoom trail out there"), null, 5000).catch(() => { throw new Error("zoomed in and at rest, native 3D hasn't the trails a zoom out would show"); });
           if (await has("Zoom trail far off")) throw new Error("zoomed in, native 3D was sent a trail a degree away");
           await same("zoomed in, at rest");
+          await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); window.__tfDiff.push(L.polyline([[c.lat, c.lng - 0.1], [c.lat + 0.002, c.lng - 0.098]], { color: "#1971c2", weight: 3 }).bindTooltip("Zoom trail later").addTo(m)); });
+          await until(() => String((window.__tm.trails || {}).lines).includes("Zoom trail later"), null, 5000).catch(() => { throw new Error("a trail out there that came after the map was at rest (a sport or Key switch) didn't go to native 3D"); });
           await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); window.__tm.fire("moved", { lat: c.lat, lon: c.lng, zoom: 13, bearing: 0, pitch: 60 }); });
           await same("zoomed out");
           await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); window.__tm.fire("moved", { lat: c.lat, lon: c.lng, zoom: 16, bearing: 0, pitch: 60 }); });

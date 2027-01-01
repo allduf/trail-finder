@@ -338,8 +338,8 @@
   // So a trailDiff build keeps the trails it was sent within a wider box (area) as the map zooms in, and once the map
   // rests gets the others there too (all), for a zoom out of up to 3 levels. Never before what's around the view.
   let area = null, restT = 0;
-  const WIDE_FROM = 12, WIDE_MAX = 1.5e6;   // Leaflet zoom a wider box starts above; the most trail text (characters) for it
-  const wideBox = (part = 1) => map.getBounds().pad((5 * part * 2 ** Math.min(3, Math.max(0, map.getZoom() - WIDE_FROM)) - 1) / 2);
+  const WIDE_FROM = 12, WIDE_MAX = 8e5;   // Leaflet zoom a wider box starts above; the most new trail text (characters) for it
+  const wideBox = (part = 1) => map.getBounds().pad((5 * Math.max(1, part * 2 ** Math.min(3, map.getZoom() - WIDE_FROM)) - 1) / 2);
   function collect(keep = true, all = false) {
     const lines = new Map(), dots = new Map(), dashes = new Set(), tapped = new Map();
     const near = map.getBounds().pad(2), hidden = new Map();
@@ -410,21 +410,26 @@
     TrailMap.update(s).catch(forget);
     if (switchWait) setTimeout(() => switchMark(true), 0);   // a sport switch's first trails are sent: time from here (NativeTiming)
   }
-  // The map has been still for a moment: the trails of the wider box (collect's area), unless it still covers a zoom out.
-  function restSoon() {
+  // The map has been still for a moment: the trails of the wider box (collect's area), unless what was sent still covers a
+  // zoom out. In a dense place the biggest box whose new trails fit (3, 2 or 1 levels out).
+  function restSoon(ms = 1200) {
     clearTimeout(restT);
-    if (!diffs() || moveWait > 500 || map.getZoom() <= WIDE_FROM) return;
+    const may = () => open && diffs() && moveWait <= 500 && map.getZoom() > WIDE_FROM;
+    if (!may()) return;
     restT = setTimeout(() => {
-      if (!open || !had || pending || (area && area.full && area.contains(wideBox(0.5)))) return;
-      const was = area;
-      area = wideBox(); area.full = true;
-      const c = collect(true, true);
-      let n = 0;
-      c.lines.forEach((j) => { n += j.length; }); c.dots.forEach((j) => { n += j.length; });
-      if (n > WIDE_MAX) { area = was || wideBox(); area.full = true; return; }   // too much for a phone: as sent, until the map goes elsewhere
-      const s = trailsFor(c);
-      if (s) TrailMap.update(s).catch(forget);
-    }, 1200);
+      if (!may() || !had || pending || (area && area.full && area.contains(wideBox(area.full / 2)))) return;
+      for (const part of [1, 0.5, 0.25]) {
+        area = wideBox(part); area.full = part;
+        const c = collect(true, true);
+        let n = 0;
+        for (const [now, was] of [[c.lines, had.lines], [c.dots, had.dots]]) now.forEach((j, k) => { if (!was.has(k)) n += j.length; });
+        if (n > WIDE_MAX) continue;
+        const s = trailsFor(c);
+        if (s) TrailMap.update(s).catch(forget);
+        return;
+      }
+      area = wideBox(); area.full = 1;   // none fits: as sent, until the map goes elsewhere
+    }, ms);
   }
   const later = (ms) => { if (open) { clearTimeout(pending); pending = setTimeout(send, ms); } };
   // Trails added or taken off (a sport picked, a Layers or Key switch): sent at once, then at most every 700 ms while
@@ -442,7 +447,7 @@
     const t = (pending = setTimeout(send, 100));
     requestAnimationFrame(() => { if (pending === t) { clearTimeout(t); send(); } });
   };
-  map.on("layeradd layerremove", (e) => { if (e.layer instanceof L.Path && !(skips.length && skipped(e.layer))) soon(); });
+  map.on("layeradd layerremove", (e) => { if (e.layer instanceof L.Path && !(skips.length && skipped(e.layer))) { if (area) area.full = 0; soon(); } });
   // The lifts in the air changed (native-air-lifts.js): their lines on the ground go thin or full again with them.
   window.addEventListener("tf:liftairshown", soon);
 
@@ -1009,7 +1014,7 @@
           if (picked && leftAt < tapped) nativeTimes({ ...r.times, late: r.drawn !== true }, Date.now() - picked, true);
           if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); nativeTimes(r.times, Date.now() - askedAt); }
           pageMoved();   // the page's map moved while the native one loaded
-          shown = true; rest(); restSoon();
+          shown = true; rest(); restSoon(3000);
           if (flat) { flatFails = 0; if (tipOnOpen === true || (tipOnOpen && autoFor === sportNow())) tip(true); syncSoon(); }   // a sport or style picked while it opened
           tipOnOpen = false;
           return true;
@@ -1020,7 +1025,7 @@
         // The one map must be under the page (never a native screen over it): anything else closes again, and after
         // twice the page's own flat map stays for this visit.
         if (flat && open) { flatFails++; TrailMap.close().catch(() => {}); return false; }
-        shown = true; rest(); restSoon();
+        shown = true; rest(); restSoon(3000);
         return true;
       }, () => { if (seq !== openSeq || seq === ended) return null; if (seq === dropped) { dropDone(); return null; } note(false); again(); open = false; shown = false; rest(); forget(); flatOpening = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++; return false; });
   }
