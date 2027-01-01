@@ -6116,7 +6116,7 @@ async function sentryPrivateCheck() {
   // page: 159.4 s", its file there after 0.2 s, its scripts run at 155 s); a page that really took 6 s still is. index.html's
   // own first lines and usage.js, with a stand-in clock. Fails without the fix.
   {
-    const first = ((await readFile(join(root, "index.html"), "utf8")).match(/<script>((?:(?!<\/script>)[\s\S])*window\.tfAway = [\s\S]*?)<\/script>/) || [])[1] || "";
+    const first = ((await readFile(join(root, "index.html"), "utf8")).match(/<script>((?:(?!<\/script>)[\s\S])*window\.tfAway ?= ?[\s\S]*?)<\/script>/) || [])[1] || "";
     if (!first) problems.push("index.html's first lines no longer note when the page is off the screen (tfAway)");
     // [what, hidden, ms asleep before the first line, before usage.js, before the page's load, told as slow]
     for (const [what, hidden, early, wait, late, slow] of [["hidden from the start", true, 0, 155000, 0, false], ["asleep, told it was on screen", false, 0, 155000, 0, false],
