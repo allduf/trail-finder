@@ -1,10 +1,11 @@
 // Freezes found when every sport was timed (2027-01-01, a computer slowed 4 times; rule: nothing over 2 s). Called by
-// scripts/phone-test.mjs: sweepCheck({ phone, step, SITE, wait, SPORTS, app }); app(ctx) plays the iPhone app. About 1 min.
+// scripts/phone-test.mjs: sweepCheck({ phone, step, SITE, wait, SPORTS, app }); app(ctx) plays the iPhone app. About 1.5 min.
 //  - Adventure moto and Skiing, 3D in the app: the page stood still 3.4 s looking for what is at 2,600 points through the
 //    flat map's trail lines. None of those looks may meet a line any more, and what covers the map is still found.
 //  - Hiking, an area with many trails: 2.9 s of cleaning every name of the trail facts again for every trail.
 //  - Adventure moto, Fuel & camp: the card waited for its layers.
 //  - Mountain biking, Plan a route: 6 s, 2.5 of them waiting for a street server that had refused at once.
+//  - Old vs new photos: 3 to 5 s for the first ones, 6 to 12 s for all, asked one after the other.
 // Counted or played by the test, so a busy machine can't fail it.
 const AT = [50.1, -122.95], UPD = "2027-01-01T00:00:00Z";
 
@@ -104,6 +105,35 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
         await wait(600);
       }, 200);
     } finally { await p.ctx.close().catch(() => {}); }
+  }
+
+  if (SPORTS.includes("hike")) {
+    const YEARS = 24, cors = { "access-control-allow-origin": "*" }, PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    let now = 0, most = 0, hold = true;
+    const p = await open("hike", async (page) => {
+      // 24 releases, two in a row with the same photo: 12 photos. How deep each photo goes isn't answered until the test says so.
+      await page.route(/waybackconfig\.json/, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(Object.fromEntries(Array.from({ length: YEARS }, (_, i) => [String(i + 1), {
+        itemTitle: `World Imagery (Wayback ${2015 + Math.floor(i / 4)}-${["02", "05", "08", "11"][i % 4]}-01)`, itemURL: `https://wayback.maptiles.arcgis.com/tile/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${i + 1}/{level}/{row}/{col}`, metadataLayerUrl: "" }]))) }));
+      await page.route(/wayback\.maptiles\.arcgis\.com/, async (r) => {
+        const m = /tilemap\/(\d+)\/(\d+)\//.exec(r.request().url());
+        if (!m) return r.fulfill({ status: 200, contentType: "image/png", headers: cors, body: PNG }).catch(() => {});
+        if (+m[2] > 17) { for (let i = 0; hold && i < 300; i++) await wait(100); } else { now++; most = Math.max(most, now); await wait(250); now--; }
+        return r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ data: [1], select: [+m[1] % 2 ? +m[1] : +m[1] - 1] }) }).catch(() => {});
+      });
+    }), { page } = p;
+    try {
+      await step(p, "sweep", "Old vs new photos: the years are asked several at a time, every photo is found once, and they show before how deep they go is known", async () => {
+        await page.waitForFunction(() => !!window.tfPhotoSlider, null, { timeout: 15_000 });
+        await page.evaluate(() => window.tfPhotoSlider.open());
+        await page.waitForSelector(".leaflet-psNew-pane img.leaflet-tile-loaded", { state: "attached", timeout: 10_000 }).catch(() => { throw new Error("no photo shows until the archive has said how deep it goes"); });
+        await page.waitForFunction(() => /Drag the/.test(document.getElementById("psNote").textContent), null, { timeout: 15_000 });
+        const nums = await page.evaluate(() => [...document.querySelectorAll("#psOld option")].map((o) => +o.value));
+        if (nums.join() !== Array.from({ length: YEARS / 2 }, (_, i) => YEARS - 1 - 2 * i).join()) throw new Error(`the list isn't every photo once, newest first: ${nums.join()}`);
+        if (most < 4) throw new Error(`the archive is asked ${most} at a time`);
+        hold = false;
+        await page.evaluate(() => window.tfPhotoSlider.setOn(false));
+      }, 200);
+    } finally { hold = false; await p.ctx.close().catch(() => {}); }
   }
 
   if (SPORTS.includes("hike")) {

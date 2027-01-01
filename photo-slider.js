@@ -137,22 +137,31 @@
     return walked.get(k);
   }
   // Each photo found also starts the look-up of its date right away. Returns [{ r: release, d: Promise of date }].
+  // Walked from PARTS places in the archive's years at the same time: one after the other, the 20 to 30 asks took 6 to 12 s
+  // (timing of every sport, 2027-01-01). Two walks that meet the same photo keep it once.
+  const PARTS = 5;
   async function walk(ll, z, step) {
-    const t = tileAt(ll, z), list = newestFirst(), out = [];
-    let i = 0;
-    while (i < list.length && out.length < 30) {
-      const r = list[i];
-      const ask = async () => (await fetch(`${TILEMAP}/${r.num}/${t.z}/${t.y}/${t.x}`)).json();
-      let j;
-      // Asked again once: one dropped answer cut the list short, and it was kept as the whole list (feature review
-      // 2026-12-25). Still nothing: the list says it isn't complete, and is asked again next time.
-      try { j = await ask().catch(ask); } catch { out.lost = true; break; }
-      if (!j || !j.data || j.data[0] !== 1) break;   // no photo this far back
-      const pick = releases[j.select?.[0] ?? r.num] || r;
-      if (!out.some((o) => o.r === pick)) { out.push({ r: pick, d: photoDate(pick, ll, z) }); step(out.length, out); }
-      const at = list.indexOf(pick);
-      i = Math.max(i, at) + 1;
-    }
+    const t = tileAt(ll, z), list = newestFirst(), at = new Map(list.map((r, k) => [r, k])), got = new Map();   // release -> its date's look-up
+    let lost = false, bare = list.length;   // bare: from here back, no photo
+    const all = () => [...got].sort((a, b) => at.get(a[0]) - at.get(b[0])).slice(0, 30).map(([r, d]) => ({ r, d }));
+    const part = async (from, to) => {
+      for (let i = from, n = 0; i < Math.min(to, bare);) {
+        const r = list[i];
+        const ask = async () => (await fetch(`${TILEMAP}/${r.num}/${t.z}/${t.y}/${t.x}`)).json();
+        let j;
+        // Asked again once: one dropped answer cut the list short, and it was kept as the whole list (feature review
+        // 2026-12-25). Still nothing: the list says it isn't complete, and is asked again next time.
+        try { j = await ask().catch(ask); } catch { lost = true; break; }
+        if (!j || !j.data || j.data[0] !== 1) { bare = Math.min(bare, i); break; }   // no photo this far back
+        const pick = releases[j.select?.[0] ?? r.num] || r;
+        if (!got.has(pick)) { got.set(pick, photoDate(pick, ll, z)); n++; step(got.size, all(), from === 0 && n <= 2); }
+        i = Math.max(i, at.get(pick) ?? i) + 1;
+      }
+    };
+    const size = Math.ceil(list.length / PARTS);
+    await Promise.all(Array.from({ length: PARTS }, (_, k) => part(k * size, (k + 1) * size)));
+    const out = all();
+    if (lost) out.lost = true;
     return out;
   }
   // The date the photo was taken, from Esri's photo metadata at this spot (layer 0 is the sharpest zoom level).
@@ -208,11 +217,11 @@
     if (!shown.length) for (const s of ["psOld", "psNew"]) { $(s).innerHTML = "<option>Loading…</option>"; $(s).disabled = true; }
     let list;
     const keepPick = !!layerOld;   // photos already on the map: the rider's picks are kept where they can be
-    const step = (n, out) => {
+    const step = (n, out, newest) => {
       if (id !== look) return;
       $("psNote").textContent = `Finding the photos taken here… ${n} so far`;
       // The newest photo on the map as soon as it is found (on both sides), the one before it on the old side next.
-      if (n <= 2 && !keepPick) { early = id; firstTwo(id, out); }
+      if (newest && !keepPick) { early = id; firstTwo(id, out); }
     };
     try { await loadReleases(); list = await changesAt(ll, z, step); } catch { list = null; }
     if (id !== look) return;
@@ -256,10 +265,13 @@
   async function show() {
     if (!on || !shown.length) return;
     const id = ++showing, o = +$("psOld").value, n = +$("psNew").value, ll = map.getCenter();
-    const [dn, dO] = await Promise.all([deepest(n, ll), deepest(o, ll)]);
+    // How deep each photo goes matters only closer in than 17, where every photo still has its own pictures: up to there the
+    // photos show first and learn it after (it held them back for half a second to a second, 2027-01-01).
+    const deep = Promise.all([deepest(n, ll), deepest(o, ll)]), near = map.getZoom() > 17;
+    const [dn, dO] = near ? await deep : [17, 17];
     if (id !== showing || !on) return;
     const swap = (layer, num, deep, pane) => {
-      if (layer && layer.num === num && layer.deep === deep) return layer;
+      if (layer && layer.num === num && (layer.deep === deep || !near)) return layer;
       if (layer) map.removeLayer(layer);
       const l = photoLayer(num, pane, deep).addTo(map); l.num = num; l.deep = deep;
       return l;
@@ -269,6 +281,13 @@
     const lab = (num) => shown.find((s) => s.num === num)?.label || "";
     tagOld.textContent = "◀ " + lab(o); tagNew.textContent = lab(n) + " ▶";
     clip();
+    if (near) return;
+    const two = await deep;
+    [layerNew, layerOld].forEach((l, k) => {
+      if (id !== showing || !l || l.deep === two[k]) return;
+      l.deep = l.options.maxNativeZoom = two[k];
+      if (map.getZoom() > 17) l.redraw();   // zoomed in meanwhile
+    });
   }
   // A photo picked by the rider while the rest are still being found stays picked.
   $("psOld").addEventListener("change", () => { early = 0; show(); });
@@ -322,8 +341,13 @@
     if (wrap.classList.contains("is3d") && $("btn3d")) { $("btn3d").click(); setTimeout(go, 400); } else go();
   }
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-ps-open]")) open(); });
-  // The archive's list of photos, read when Layers opens, so Old vs new photos starts with it (not with Data Saver on).
-  $("layersBtn")?.addEventListener("click", () => { if (!releases && !(navigator.connection && navigator.connection.saveData)) loadReleases().catch(() => {}); });
+  // The archive's list of photos, read as soon as a tap brings the button to Old vs new photos on the screen, or near it (a sport's page),
+  // so the photos don't wait for it (not with Data Saver on).
+  const saver = () => navigator.connection && navigator.connection.saveData;
+  document.addEventListener("click", () => { if (!releases && !relLoad) setTimeout(() => {
+    if (releases || relLoad || saver() || navigator.onLine === false) return;
+    if ([...document.querySelectorAll("[data-ps-open]")].some((e) => e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().top < innerHeight * 1.5 : e.offsetParent)) loadReleases().catch(() => {});
+  }, 400); });
   $("psClose").addEventListener("click", () => setOn(false));
   // The 3D view has its own photos: leave the slider when it opens.
   new MutationObserver(() => { if (on && wrap.classList.contains("is3d")) setOn(false); }).observe(wrap, { attributes: true, attributeFilter: ["class"] });
