@@ -176,7 +176,7 @@
     // tried one after the other: up to a minute when Overpass hung. Then they waited 2.5 s even when it had refused in
     // 0.3 s, and a route in Mountain biking took 6 s: timing of every sport, 2027-01-01.)
     const first = overpass("https://overpass-api.de/api/interpreter");
-    const late = Promise.race([new Promise((ok) => setTimeout(ok, 1200)), first.catch(() => {})]), wait = (f) => late.then(f);
+    const late = new Promise((ok) => { const t = setTimeout(ok, 1200); first.then(() => clearTimeout(t), ok); }), wait = (f) => late.then(f);   // never, once it has answered
     try {
       return await Promise.any([first,
         wait(() => overpass("https://maps.mail.ru/osm/tools/overpass/api/interpreter")), wait(osmApi)]);
@@ -216,7 +216,7 @@
   function loadRound(ll) {
     const i0 = Math.floor(ll[0] / 0.02), j0 = Math.floor(ll[1] / 0.02), now = Date.now(), sqs = [];
     for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) { const sq = i + ":" + j; if (!connectors.has(sq) && !connLoading.has(sq) && !(connFailed.get(sq) > now - 60000)) sqs.push(sq); }
-    if (sqs.length) loadSquares(sqs).catch(() => {});
+    if (sqs.length) loadSquares(sqs, true).catch(() => {});
   }
   // The main roads all over a box (up to 16 squares of 0.05 degrees).
   function loadMain(box) {
@@ -225,13 +225,14 @@
       for (let j = Math.floor(box[1] / 0.05); j <= Math.floor(box[3] / 0.05); j++) { const sq = "m" + i + ":" + j; if (!connectors.has(sq) && !(connFailed.get(sq) > now - 60000)) sqs.push(sq); }
     return sqs.length ? loadSquares(sqs.slice(0, 16)) : Promise.resolve(false);
   }
-  async function loadSquares(sqs) {
+  // early: nobody waits for them yet, so one that fails may be asked for again at once when a route needs it.
+  async function loadSquares(sqs, early) {
     // A square already on its way is waited for, not asked for again; one that failed is left for a minute.
     // A square that fails (servers busy) is asked for once more, 3 s later.
     const again = (sq) => connectorSquare(sq).then((r) => r || new Promise((ok) => setTimeout(ok, 3000)).then(() => connectorSquare(sq)));
     const got = await Promise.all(sqs.map((sq) => { if (!connLoading.has(sq)) connLoading.set(sq, again(sq).finally(() => connLoading.delete(sq))); return connLoading.get(sq); }));
     let added = false;
-    sqs.forEach((sq, k) => { if (got[k]) { if (!connectors.has(sq)) { connectors.set(sq, got[k]); added = added || got[k].length > 0; } } else connFailed.set(sq, Date.now()); });
+    sqs.forEach((sq, k) => { if (got[k]) { if (!connectors.has(sq)) { connectors.set(sq, got[k]); added = added || got[k].length > 0; } } else if (!early) connFailed.set(sq, Date.now()); });
     if (added) connN++;
     return added;
   }
@@ -745,7 +746,7 @@
   async function legFor(a, b) {
     // A point tapped before the streets around it were in joins them now: with nothing left to load, the leg stayed a
     // straight dash "off mapped trails" beside a street that had come in since.
-    const onto = () => [a, b].forEach((s) => { if (!s.snap && s.tap) { const sn = snap(s.tap); if (sn) Object.assign(s, { ll: sn.q, snap: sn }); } });
+    const onto = () => [a, b].forEach((s) => { if (!s.snap && s.tap) { const sn = snap(s.tap); if (sn && !shutOf(sn.w)) Object.assign(s, { ll: sn.q, snap: sn }); } });   // never onto a trail closed now (C7)
     onto();
     const c0 = connN, l = await legOn(a, b), s0 = stops[0] ? stops[0].ll : a.ll;
     if (!l.gap && how !== "shuttle") return l;
@@ -753,6 +754,16 @@
     if (connN === c0) return l;
     onto();
     return legOn(a, b);
+  }
+  // The leg from the list's last stop to this one, added to lg. When that stop moved onto a street that came in since, the
+  // leg that ends at it is made again too, or the line would jump between its two places.
+  async function joinLeg(list, lg, stop) {
+    const i = list.length - 1, at = list[i].ll, leg = await legFor(list[i], stop);
+    if (i > 0 && lg.length && list[i].ll !== at) {
+      const was = lg.pop();
+      try { await joinLeg(list.slice(0, i), lg, list[i]); } catch { lg.push(was); }
+    }
+    lg.push(leg);
   }
   async function legOn(a, b) {
     if (!a.snap || !b.snap) return { pts: [a.ll, b.ll], ways: [], gap: true, pick: -1 };
@@ -834,7 +845,7 @@
       // C7: the park reports came in between the tap and its turn here
       if (why) { flash(`${nameOf(stop.snap.w) || (stop.snap.w.road ? "Forest road" : "Unnamed trail")}: ${why}. Not added.`); return; }
       busy++; render();
-      try { if (stops.length) legs.push(await legFor(stops[stops.length - 1], stop)); } finally { busy--; }
+      try { if (stops.length) await joinLeg(stops, legs, stop); } finally { busy--; }
       stops.push(stop);
       draw(); save();
       if (stops.length === 1) loadRound(ll);
@@ -1385,7 +1396,7 @@
       saved = openTaps(saved);   // C7
       for (const ll of saved) {
         const stop = makeStop(ll);
-        if (stops.length) legs.push(await legFor(stops[stops.length - 1], stop));
+        if (stops.length) await joinLeg(stops, legs, stop);
         stops.push(stop);
       }
       draw();
@@ -1412,7 +1423,7 @@
       const n = stops.length, taps = openTaps(stops.map((s) => s.tap || s.ll)), next = [], nextLegs = [];   // C7
       for (const ll of taps) {
         const stop = makeStop(ll);
-        if (next.length) nextLegs.push(await legFor(next[next.length - 1], stop));
+        if (next.length) await joinLeg(next, nextLegs, stop);
         next.push(stop);
       }
       if (mode !== "tap" || n !== stops.length) return;   // changed meanwhile
