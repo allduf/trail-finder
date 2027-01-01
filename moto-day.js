@@ -105,7 +105,7 @@
   }
   // A search still running for the old start, time or roads is dropped too: its loops landed under the new start.
   function reset() { seq++; busy = 0; loops = []; msg = ""; layer.clearLayers(); }
-  function close() { seq++; busy = 0; loops = []; layer.remove(); layer.clearLayers(); const el = $("mtDay"); if (el) el.hidden = true; }
+  function close() { seq++; busy = 0; loops = []; msg = ""; layer.remove(); layer.clearLayers(); const el = $("mtDay"); if (el) el.hidden = true; }
 
   function render() {
     const el = $("mtDay");
@@ -163,7 +163,7 @@
   let sightAll = null;   // the nightly file, all of Canada
   const sightCells = new Map();   // from Overpass while that file isn't there: by 1° cell
   const sightFile = () => {
-    if (sightAll === null) sightAll = H.getJ("ca/moto/sight.json", 20000).then((j) => (j.list || []).map((p) => ({ ll: [p[0], p[1]], n: H.realName(p[2]), k: KIND[p[3]] ? p[3] : "view", id: "s" + (p[4] || `${p[0]},${p[1]}`) })).filter((p) => p.n)).catch(() => false);
+    if (sightAll === null) sightAll = H.getJ("ca/moto/sight.json", 20000).then((j) => (j.list || []).map((p) => ({ ll: [p[0], p[1]], n: H.realName(p[2]), k: KIND[p[3]] ? p[3] : "view", id: "s" + (p[4] || `${p[0]},${p[1]}`) })).filter((p) => p.n)).catch(() => { sightAll = null; return false; });   // asked again by the next search
     return sightAll;
   };
   async function sightsNear(S, R) {
@@ -312,7 +312,7 @@
     const excl = [], S = locs[0];
     for (let round = 0; round < 3; round++) {
       let c = null;
-      try { c = await H.checkLoop(r, locs); } catch { c = null; }
+      try { c = await H.checkLoop(r, locs, { calm: 1 }); } catch { c = null; }
       if (stale()) return null;
       const bad = stopsOf(c), atStart = startHits(bad, S);
       if (!bad.length) return { r, check: c };
@@ -330,10 +330,10 @@
     }
     return null;
   }
-  // The order loops are listed in: Most dirt, the most dirt first (OpenStreetMap surfaces), then the nearest to the time
-  // asked; the other roads, the nearest to the time asked. 3 at most.
+  // Most dirt's loops: the dirtiest first (OpenStreetMap surfaces), then the nearest to the time asked, 3 at most. The other
+  // roads' loops stay in the order found, the best idea first.
   const pctOf = (x) => (x.check && x.check.pct != null ? x.check.pct : -1);
-  const rank = (list, st) => list.slice().sort((a, b) => (st === "dirt" ? pctOf(b) - pctOf(a) : 0) || Math.abs(1 - a.f) - Math.abs(1 - b.f)).slice(0, 3);
+  const dirtiest = (list) => list.slice().sort((a, b) => pctOf(b) - pctOf(a) || Math.abs(1 - a.f) - Math.abs(1 - b.f)).slice(0, 3);
   let loopSt = null;   // the roads the loops listed were found for
 
   async function find() {
@@ -362,20 +362,29 @@
     // (Squamish, 3 h Most dirt: all 10 asks went south to North Shore viewpoints, none north up the valleys).
     const gapTo = (idea) => tried.reduce((m, g) => Math.min(m, angGap(g.dir, idea.dir)), 180);
     // A loop goes on the card and the map as soon as it is found and checked (alex: nothing over 2 s; the first one came
-    // with the last one, after 15 to 21 s, 2027-01-01); the rest join it. Each keeps its colour. The map moves to the
-    // first one, and to all of them at the end unless it was touched.
-    touched = 0;
+    // with the last one, after 15 to 21 s, 2027-01-01); the rest join it, in the
+    // order found (Most dirt: the 3 dirtiest, in order, at the end). The map moves to the first one, and to all of them at
+    // the end unless it was moved.
+    touched = 0; seen = null;
     const show = () => {
-      const first = !loops.length;
-      loops = rank(got, st);
+      const n = loops.length, x = got[got.length - 1];
+      if (n >= 3) return;
+      loops = [...loops, x];
       loopSt = st;
+      paint();
+      draw();
+      // Added under the ones already listed, which stay as they are (a tap on one isn't lost).
+      const o = $("mdOut"), last = o && [...o.querySelectorAll(".md-loop")].pop();
+      if (!last) { outOnly(); fitAll(); setTimeout(() => { if (my === seq) seen = [map.getCenter(), map.getZoom()]; }, 900); return; }
+      last.insertAdjacentHTML("afterend", loopHtml(x, n));
+      wireOut(last.nextElementSibling);
+    };
+    const paint = () => {
       for (const x of loops) {
         if (!x.col) x.col = COLS.find((c) => !loops.some((y) => y.col === c)) || COLS[0];
         // Its heights, for the weather at its high point: asked while the other ideas are checked.
         x.hp = x.hp || H.heightsOf(x.r.line, x.r.km).then((h) => { x.high = h.length ? h.reduce((a, b) => (b.m > a.m ? b : a)) : null; x.heights = h; }).catch(() => { x.high = null; });
       }
-      draw(); outOnly();
-      if (first) fitAll();
     };
     // Two ideas at a time. With enough loops found, the one still being asked about isn't waited for.
     let enough = null;
@@ -393,7 +402,15 @@
         say(`Checking loop ideas on the roads (${tried.length})…`);
         const locs = [S, ...idea.vias, S], ends = mainEnds;
         let r = null;
-        try { r = await H.routeStyled(locs, st, [], { mainEnds: ends }); } catch (e) { r = null; if (!/^HTTP 4/.test(e && e.message)) fails++; }   // a 4xx is "no road there", not "no answer"
+        // A 4xx is "no road there", not "no answer"; 429 and 408 are "too many at once": asked once more a moment later.
+        for (let n = 0; n < 2 && !r; n++) {
+          try { r = await H.routeStyled(locs, st, [], { mainEnds: ends }); } catch (e) {
+            const m = (e && e.message) || "", later = /^HTTP (429|408)/.test(m);
+            if (later && !n) { await new Promise((ok) => setTimeout(ok, 1500)); if (my !== seq) return; continue; }
+            if (later || !/^HTTP 4/.test(m)) fails++;
+            break;
+          }
+        }
         if (my !== seq) return;
         if (!r || !r.line || r.line.length < 2 || !r.time) continue;
         if (r.ferry) continue;   // a day loop that takes a ferry (Squamish to the Sunshine Coast, video filming 2026-11-30): not offered
@@ -432,15 +449,18 @@
     }
     if (!got.length) { busy = 0; msg = !navigator.onLine ? "No signal: Day ride needs the route server." : startIn === NARROW_START ? "The start is on a way mapped as a path or trail, likely too narrow for a sidecar. Pick a start on a road." : startIn ? `The start is inside a closure: ${startIn}. Pick a start on a public road outside it.` : fails && !speeds.length ? "The route server didn't answer. Try again in a minute." : `None of the loop ideas came close to ${hours} h on the roads without a closure. Try another riding time or other roads.`; render(); return; }
     say("");
-    if (!touched) fitAll();
+    if (st === "dirt") { loops = dirtiest(got); paint(); draw(); outOnly(); }
+    const moved = touched || (seen && (map.getZoom() !== seen[1] || map.latLngToContainerPoint(seen[0]).distanceTo(map.latLngToContainerPoint(map.getCenter())) > 40));
+    if (!moved) fitAll();
     await Promise.all(loops.map((x) => x.hp));
     if (my !== seq) return;
     await weather(my);
     if (my !== seq) return;
     busy = 0; msg = ""; render();
   }
-  let touched = 0;   // the map, while loops were being found
-  map.getContainer().addEventListener("pointerdown", () => { touched = 1; }, { passive: true });
+  // The map, while loops were being found: touched, and where it was after moving to the first loop (3D moves it too).
+  let touched = 0, seen = null;
+  for (const e of ["pointerdown", "wheel", "keydown"]) map.getContainer().addEventListener(e, () => { touched = 1; }, { passive: true });
   const fitAll = () => { if (onMoto() && loops.length) map.fitBounds(L.latLngBounds(loops.flatMap((x) => x.r.line)).pad(0.1)); };
   // The line that says what the search is doing, on its own: writing the loops again would lose a tap on one.
   function say(t) { msg = t; const p = document.querySelector("#mdOut > .md-wait:first-child"); if (p && t) p.textContent = t; else if (p) p.remove(); else outOnly(); }
@@ -549,8 +569,8 @@
   function outHtml() {
     const top = msg ? `<p class="${busy ? "md-wait" : "mt-note"}">${esc(msg)}</p>` : "";
     if (!loops.length) return top;
-    const few = loopSt === "dirt" && loops.every((x) => x.check && x.check.pct != null && x.check.pct < 15) ? `<div class="mt-warn info">Little dirt on these loops: few dirt roads are mapped for your bike within this riding time of the start (OpenStreetMap surfaces).</div>` : "";
-    return `${top}<p class="mt-note"><span>Loops of up to</span> ${hours} h <span>of riding from</span> ${esc(from.name)}${loopSt === "dirt" ? ", <span>the most dirt first</span>" : ""}:</p>${few}${loops.map(loopHtml).join("")}
+    const few = loopSt === "dirt" && !msg && loops.every((x) => x.check && x.check.pct != null && x.check.pct < 15) ? `<div class="mt-warn info">Little dirt on these loops: few dirt roads are mapped for your bike within this riding time of the start (OpenStreetMap surfaces).</div>` : "";
+    return `${top}<p class="mt-note"><span>Loops of up to</span> ${hours} h <span>of riding from</span> ${esc(from.name)}${loopSt === "dirt" && !msg ? ", <span>the most dirt first</span>" : ""}:</p>${few}${loops.map(loopHtml).join("")}
       ${wxNote}<p class="mt-note">Rain, snow and temperatures: an estimate for points along each loop and its highest point. Closures: the same check as Plan a route (forest road status, gates, motor vehicle closures, wildfires and each province's 511); a loop that crosses one is routed around it or not listed. Things change faster than any map.</p>`;
   }
   function outOnly() { const o = $("mdOut"); if (o) { o.innerHTML = outHtml(); wireOut(o); } }
@@ -564,6 +584,7 @@
     const names = titleOf(x.stops);
     const pts = [{ ll: x.locs[0], name: from.name === "Where you are" || from.name === "The middle of the map" ? "Start" : from.name }, ...x.idea.vias.map((ll, i) => ({ ll, name: x.idea.names[i] || "" }))];
     const stops = x.stops.map((s) => ({ name: s.n, kind: (KIND[s.k] || KIND.view).n, ll: s.ll, src: s.road ? s.road.src : "", from: fromOf(s) }));
+    msg = busy ? "The search stopped when you opened a loop. Tap Find loops to search again." : "";
     seq++; busy = 0; layer.remove(); layer.clearLayers();
     const el = $("mtDay"); if (el) el.hidden = true;
     H.planAsk({ pts, loop: true, style: loopSt || styleNow(), stops, title: names.length ? `Via ${names.join(" and ")}` : "Day ride" });

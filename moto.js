@@ -43,15 +43,14 @@
   // and lists then say what the place is instead.
   const realName = (s) => { s = String(s || "").trim(); return /^(none|null|undefined|n\/?a|unnamed|no name|noname|-|\?)$/i.test(s) ? "" : s; };
   const cleanName = (p) => (p && p[2] && !realName(p[2]) ? [...p.slice(0, 2), "", ...p.slice(3)] : p);
-  // The public route server gets three questions at a time at most from here (surfaces, heights, riding times). A route
-  // itself never waits behind them.
+  const postJ = (url, body, ms = 30000) => getJ(url, ms, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  // Day ride's questions to the public route server about surfaces, heights and riding times: three at a time at most.
+  // Nothing else waits behind them (a tapped road, a route being planned or ridden).
   let asking = 0;
   const askers = [];
-  const postJ = async (url, body, ms = 30000) => {
-    const turn = url.startsWith(VALHALLA) && !/\/route$/.test(url);
-    if (turn) { if (asking >= 3) await new Promise((ok) => askers.push(ok)); else asking++; }
-    try { return await getJ(url, ms, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
-    finally { if (turn) { const next = askers.shift(); if (next) next(); else asking--; } }
+  const calmJ = async (...a) => {
+    if (asking >= 3) await new Promise((ok) => askers.push(ok)); else asking++;
+    try { return await postJ(...a); } finally { const next = askers.shift(); if (next) next(); else asking--; }
   };
   const kmBetween = (a, b) => map.distance(a, b) / 1000;
   const fmtKm = (k) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : (k < 1 ? `${Math.round(k * 1000)} m` : k < 10 ? `${k.toFixed(1)} km` : `${Math.round(k).toLocaleString()} km`));
@@ -1728,8 +1727,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const near = (p) => { let best = k, bd = Infinity; for (let i = k; i < Math.min(line.length, k + 4000); i++) { const d = Math.abs(line[i][0] - p[0]) + Math.abs(line[i][1] - p[1]); if (d < bd) { bd = d; best = i; } } return (k = best); };
     parts.forEach((x) => { x.a = near(x.pts[0]); x.b = near(x.pts[x.pts.length - 1]); });
   }
-  async function edgesOf(line, legAt = [[0, line.length]], vias = []) {
-    const trace = (pts, how) => postJ(`${VALHALLA}/trace_attributes`, { encoded_polyline: encode6(pts), shape_match: how, costing: "motorcycle",
+  async function edgesOf(line, legAt = [[0, line.length]], vias = [], ask = postJ) {
+    const trace = (pts, how) => ask(`${VALHALLA}/trace_attributes`, { encoded_polyline: encode6(pts), shape_match: how, costing: "motorcycle",
       filters: how === "map_snap" ? { ...TRACE_ATTR, attributes: [...TRACE_ATTR.attributes, "shape"] } : TRACE_ATTR }, 40000);
     const legs = await Promise.all(legAt.map(async ([base, n]) => {
       const pts = line.slice(base, base + n);
@@ -4155,7 +4154,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       const parts = [];
       for (let i = 0; i < list.length; i += 25) parts.push(list.slice(i, i + 25));
       return (await Promise.all(parts.map(async (part) => {
-        const r = await postJ(`${VALHALLA}/sources_to_targets`, { sources: [{ lat: S[0], lon: S[1] }], targets: part.map((p) => ({ lat: p[0], lon: p[1] })), costing: "motorcycle", costing_options: { motorcycle: co } }, 20000).catch(() => null);
+        const r = await calmJ(`${VALHALLA}/sources_to_targets`, { sources: [{ lat: S[0], lon: S[1] }], targets: part.map((p) => ({ lat: p[0], lon: p[1] })), costing: "motorcycle", costing_options: { motorcycle: co } }, 20000).catch(() => null);
         const row = r && r.sources_to_targets && r.sources_to_targets[0];
         return part.map((p, j) => { const x = row && row[j]; return (!row ? null : !x || x.time == null ? { t: null } : { t: x.time, off: Number.isFinite(x.end_lat) ? kmBetween(p, [x.end_lat, x.end_lon]) : 0 }); });
       }))).flat();
@@ -4179,9 +4178,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     mvprFor, mvprOnDate,   // the phone test: BC motor vehicle closures by type and date
     campsOf: async () => { await Promise.resolve(loadPts("camp")).catch(() => {}); return campsAll(); },   // campsites and rec sites (Day ride's Most dirt)
     // Surfaces (OpenStreetMap through Valhalla) and closures along a routed loop: { pct (dirt %), longest, closures }.
-    checkLoop: async (r, locs) => {
+    checkLoop: async (r, locs, o = {}) => {   // o.calm: Day ride, several loops in a row
       closureData(r); roadLive(L.latLngBounds(r.line)).catch(() => {});   // asked now, kept for closuresOf: not after the surfaces
-      const ed = await edgesOf(r.line, r.legAt, locs).catch(() => ({ edges: null, line: r.line }));
+      const ed = await edgesOf(r.line, r.legAt, locs, o.calm ? calmJ : postJ).catch(() => ({ edges: null, line: r.line }));
       if (ed.line !== r.line) { reindexParts(r.parts, ed.line); r.line = ed.line; }
       r.edges = ed.edges;
       const st = r.edges ? routeStats(r) : null, c = await closuresOf(r, locs, new Date()).catch(() => null);
@@ -4189,7 +4188,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     },
     snowCheck: (line, km) => snowCheck(line, km),   // the snow at a route's high points, and its card part (phone test)
     snowHtml: (o) => highHtml({ high: o, edges: [], line: [] }),
-    heightsOf: async (line, km) => { const step = Math.max(250, Math.round((km * 1000) / 1500)); const h = await postJ(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000); const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : []; return sh.map((p, i) => ({ p, m: (h.height || [])[i], km: (i * step) / 1000 })).filter((x) => x.m != null); },
+    heightsOf: async (line, km) => { const step = Math.max(250, Math.round((km * 1000) / 1500)); const h = await calmJ(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000); const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : []; return sh.map((p, i) => ({ p, m: (h.height || [])[i], km: (i * step) / 1000 })).filter((x) => x.m != null); },
     // A blue dot found before Moto loaded sent its last "tf:you" too early: ask the map (index.html tfYouNow).
     youOff: (on) => { if (on) you = null; },   // the phone test: location off (folders nearest the map's centre)
     you: () => { if (!you && window.tfYouNow) { const y = window.tfYouNow(); if (y) you = { lat: y.lat, lon: y.lon }; } return you ? [you.lat, you.lon] : null; },
