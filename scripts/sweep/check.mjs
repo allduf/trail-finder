@@ -109,7 +109,7 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
 
   if (SPORTS.includes("hike")) {
     const YEARS = 24, cors = { "access-control-allow-origin": "*" }, PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
-    let now = 0, most = 0, hold = true;
+    let now = 0, most = 0, hold = true, busy = false;
     const p = await open("hike", async (page) => {
       // 24 releases, two in a row with the same photo: 12 photos. How deep each photo goes isn't answered until the test says so.
       await page.route(/waybackconfig\.json/, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(Object.fromEntries(Array.from({ length: YEARS }, (_, i) => [String(i + 1), {
@@ -117,6 +117,7 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
       await page.route(/wayback\.maptiles\.arcgis\.com/, async (r) => {
         const m = /tilemap\/(\d+)\/(\d+)\//.exec(r.request().url());
         if (!m) return r.fulfill({ status: 200, contentType: "image/png", headers: cors, body: PNG }).catch(() => {});
+        if (busy && +m[1] === YEARS) return r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: '{"error":{"code":503}}' }).catch(() => {});
         if (+m[2] > 17) { for (let i = 0; hold && i < 300; i++) await wait(100); } else { now++; most = Math.max(most, now); await wait(250); now--; }
         return r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ data: [1], select: [+m[1] % 2 ? +m[1] : +m[1] - 1] }) }).catch(() => {});
       });
@@ -131,6 +132,13 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
         if (nums.join() !== Array.from({ length: YEARS / 2 }, (_, i) => YEARS - 1 - 2 * i).join()) throw new Error(`the list isn't every photo once, newest first: ${nums.join()}`);
         if (most < 4) throw new Error(`the archive is asked ${most} at a time`);
         hold = false;
+        await page.evaluate(() => window.tfPhotoSlider.setOn(false));
+        // The newest year's answer is an error: no list that starts years back and calls that the newest.
+        busy = true;
+        await page.evaluate(() => { window.tfLeaflet.setView([50.2, -122.8], 13, { animate: false }); window.tfPhotoSlider.open(); });
+        await page.waitForFunction(() => /Couldn't reach the photo archive|Drag the|missing here/.test(document.getElementById("psNote").textContent), null, { timeout: 15_000 });
+        const note = await page.evaluate(() => document.getElementById("psNote").textContent);
+        if (!/Couldn't reach the photo archive/.test(note)) throw new Error(`with no answer for the newest photo the bar says "${note}"`);
         await page.evaluate(() => window.tfPhotoSlider.setOn(false));
       }, 200);
     } finally { hold = false; await p.ctx.close().catch(() => {}); }

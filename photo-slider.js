@@ -142,19 +142,25 @@
   const PARTS = 5;
   async function walk(ll, z, step) {
     const t = tileAt(ll, z), list = newestFirst(), at = new Map(list.map((r, k) => [r, k])), got = new Map();   // release -> its date's look-up
-    let lost = false, bare = list.length;   // bare: from here back, no photo
-    const all = () => [...got].sort((a, b) => at.get(a[0]) - at.get(b[0])).slice(0, 30).map(([r, d]) => ({ r, d }));
+    let lost = false, end = list.length;   // end: from here back, no photo, or an answer that didn't come: only what's newer counts
+    const head = new Set();   // what the walk from the newest found itself: no gap before it
+    const all = () => [...got].filter(([r]) => head.has(r) || at.get(r) < end).sort((a, b) => at.get(a[0]) - at.get(b[0])).slice(0, 30).map(([r, d]) => ({ r, d }));
     const part = async (from, to) => {
-      for (let i = from, n = 0; i < Math.min(to, bare);) {
+      for (let i = from; i < Math.min(to, end);) {
         const r = list[i];
         const ask = async () => (await fetch(`${TILEMAP}/${r.num}/${t.z}/${t.y}/${t.x}`)).json();
         let j;
         // Asked again once: one dropped answer cut the list short, and it was kept as the whole list (feature review
         // 2026-12-25). Still nothing: the list says it isn't complete, and is asked again next time.
-        try { j = await ask().catch(ask); } catch { lost = true; break; }
-        if (!j || !j.data || j.data[0] !== 1) { bare = Math.min(bare, i); break; }   // no photo this far back
+        try { j = await ask().catch(ask); } catch { j = null; }
+        if (!j || !j.data) lost = true;   // no answer, or the archive's own error
+        if (!j || !j.data || j.data[0] !== 1) { end = Math.min(end, i); break; }   // no photo this far back
         const pick = releases[j.select?.[0] ?? r.num] || r;
-        if (!got.has(pick)) { got.set(pick, photoDate(pick, ll, z)); n++; step(got.size, all(), from === 0 && n <= 2); }
+        const first = from === 0 && !head.has(pick);
+        if (first) head.add(pick);
+        const fresh = !got.has(pick);
+        if (fresh) got.set(pick, photoDate(pick, ll, z));
+        if (fresh || first) step(got.size, all(), first && head.size <= 2 ? [...head].map((r) => ({ r })) : null);
         i = Math.max(i, at.get(pick) ?? i) + 1;
       }
     };
@@ -221,7 +227,7 @@
       if (id !== look) return;
       $("psNote").textContent = `Finding the photos taken here… ${n} so far`;
       // The newest photo on the map as soon as it is found (on both sides), the one before it on the old side next.
-      if (newest && !keepPick) { early = id; firstTwo(id, out); }
+      if (newest && !keepPick) { early = id; firstTwo(id, newest); }
     };
     try { await loadReleases(); list = await changesAt(ll, z, step); } catch { list = null; }
     if (id !== look) return;
@@ -270,8 +276,8 @@
     const deep = Promise.all([deepest(n, ll), deepest(o, ll)]), near = map.getZoom() > 17;
     const [dn, dO] = near ? await deep : [17, 17];
     if (id !== showing || !on) return;
-    const swap = (layer, num, deep, pane) => {
-      if (layer && layer.num === num && (layer.deep === deep || !near)) return layer;
+    const swap = (layer, num, deep, pane, known = near) => {
+      if (layer && layer.num === num && (layer.deep === deep || !known)) return layer;
       if (layer) map.removeLayer(layer);
       const l = photoLayer(num, pane, deep).addTo(map); l.num = num; l.deep = deep;
       return l;
@@ -283,11 +289,9 @@
     clip();
     if (near) return;
     const two = await deep;
-    [layerNew, layerOld].forEach((l, k) => {
-      if (id !== showing || !l || l.deep === two[k]) return;
-      l.deep = l.options.maxNativeZoom = two[k];
-      if (map.getZoom() > 17) l.redraw();   // zoomed in meanwhile
-    });
+    if (id !== showing || !on) return;
+    if (map.getZoom() > 17) { layerNew = swap(layerNew, n, two[0], "psNew", true); layerOld = swap(layerOld, o, two[1], "psOld", true); clip(); return; }   // zoomed in meanwhile: made again
+    [layerNew, layerOld].forEach((l, k) => { l.deep = l.options.maxNativeZoom = two[k]; });
   }
   // A photo picked by the rider while the rest are still being found stays picked.
   $("psOld").addEventListener("change", () => { early = 0; show(); });
