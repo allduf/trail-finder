@@ -495,7 +495,8 @@
       const stop = cl.items.filter((i) => i.stop), warn = cl.items.filter((i) => !i.stop);
       h += stop.slice(0, 3).map((i) => `<div class="mt-warn"><b>${i.type === "rider" ? "Reported on this loop" : i.type === "narrow" ? "Likely too narrow for a sidecar" : "Closed on this loop"}:</b> ${esc(i.label)}</div>`).join("");
       if (warn.length) h += `<div class="mt-warn hard"><span>Road events and warnings on it</span>: <b>${warn.length}</b>. <span>Open the loop to see them.</span></div>`;
-      if (!stop.length && !warn.length) h += `<p class="mt-note">No closures, gates, washouts or fire closures found on it in the sources the app reads${cl.failed && cl.failed.length ? ` (couldn't load ${esc(cl.failed.join(", "))})` : ""}.</p>`;
+      if (cl.fireGap) h += `<div class="mt-warn hard"><b>Not fully checked:</b> <span>one of the wildfire lists (BC, Alberta or national) couldn't be read this week. Fire closures may be missing from this card.</span>${cl.failed && cl.failed.length ? ` <span>(couldn't load ${esc(cl.failed.join(", "))})</span>` : ""}</div>`;
+      else if (!stop.length && !warn.length) h += `<p class="mt-note">No closures, gates, washouts or fire closures found on it in the sources the app reads${cl.failed && cl.failed.length ? ` (couldn't load ${esc(cl.failed.join(", "))})` : ""}.</p>`;
       h += window.tfMoto && window.tfMoto.old511Html ? window.tfMoto.old511Html(cl) : "";
     }
     return h;
