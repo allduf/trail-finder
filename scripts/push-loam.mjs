@@ -14,7 +14,7 @@
 //  - avy: avalanche danger (Skiing), as the bell's "Avalanche danger" list: the Avalanche Canada forecast areas over its
 //    regions (data/avalanche.json) when their highest rating for today or tomorrow goes up to Considerable or more, and
 //    the ski tours it watches (tours: { k, n, c: top, lo, hi, cls }) when their trip planner light (ski-terrain.js, the
-//    Avaluator chart) goes to Extra caution or Not recommended. Sent each time it goes up; again after it comes down.
+//    Avaluator chart) goes to Extra caution or Not recommended (in Japan: the network's own rating, Considerable or more). Sent each time it goes up; again after it comes down.
 //  - fish: fresh stocking (Fishing), as the bell's list: lakes and rivers within 50 km of its spot (fish.c) stocked in
 //    the last 3 weeks (data/fishing/stocked.json, nightly), each stocking once.
 // Phones in the iPhone app saved Apple's device token instead of a web push address (sub.apns): those go through
@@ -346,18 +346,19 @@ for (const s of subs) {
     }
     for (const t of (w.tours || []).filter((t) => t && t.k && Array.isArray(t.c))) {
       const a = TT.areaAt(avyAreas.map((x) => x.a), t.c[0], t.c[1]);
-      if (!a) { if (was["t:" + t.k] && avyJustEnded(TT.areaAt(avyAll, t.c[0], t.c[1]))) now["t:" + t.k] = was["t:" + t.k]; continue; }   // its bulletin just ran out: kept (below)
+      if (!a) { const k = TT.watchKey(t); if (was[k] && avyJustEnded(TT.areaAt(avyAll, t.c[0], t.c[1]))) now[k] = was[k]; continue; }   // its bulletin just ran out: kept (below)
       let best = null;
       // A band of the tour with no rating that day (Early season, No rating) can't lower its light: the rated bands'
       // light still rings, shown as their rating with the band that has none named, as the bell (notify.js).
-      for (const x of avySoon(a.forecast)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), dg = TT.chartDanger ? TT.chartDanger(dg0, t.cls) : dg0, l = TT.light(dg.r, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg, dg0 }; }
+      for (const x of avySoon(a.forecast)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), { l, dg, own } = TT.watchLevel(a.forecast, dg0, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg, dg0, own }; }
       if (!best || best.l < 1) continue;
-      const key = "t:" + t.k, dg = best.dg, gaps = dg.gaps || [];
+      const key = TT.watchKey(t), dg = best.dg, gaps = dg.gaps || [];
       now[key] = best.l;
       if (best.l > (was[key] || 0)) {
         names.unshift(t.n);
         const day = W.day(avyDay(best.x, a.forecast)), own = best.dg0 || dg, top = dg.lifted ? dg : null;
         lines.unshift(gaps.length ? W.tourGaps(t.n, own, day, gaps.map((b) => [b, TT.noWord(best.x, b)]), top)
+          : best.own ? W.avyArea(t.n, dg.r, [dg.band], day)   // Japan: the network's own rating, never a light
           : W.tourLight(t.n, TT.LIGHTS[best.l].label, day, top ? own : dg, top));
         keys.push(key);
       }
