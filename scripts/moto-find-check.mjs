@@ -27,7 +27,7 @@ export async function motoFindCheck(page) {
       "Alpine ridge without rough or steep roads": "alp,ridge-climb,rough",
       "ridge ride not in the alpine": "ridge-alp", "ridge road, no camping": "ridge-camp", "crête alpine sans montée près de Québec": "alp,ridge-climb@Québec",
       // alex 2027-01-01: "by the Frazer river" was looked for around a place near Kelowna, "from where I am now" from Whistler left out
-      "I want to goo ride some ridge by the Frazer river from where I am now": "ridge,river@Frazer river", "ridge ride by the Fraser river near Lillooet": "ridge,river@Lillooet", "chemin le long de la rivière Chaudière": "river@rivière Chaudière", "ride to Gold River with views": "view@Gold River",
+      "I want to goo ride some ridge by the Frazer river from where I am now": "ridge,river@Frazer river", "ridge ride by the Fraser river near Lillooet": "ridge,river@Lillooet", "ridge by the fraser river near lillooet": "ridge,river@lillooet", "ridge by the Fraser River in BC": "ridge,river@British Columbia", "chemin le long de la rivière Chaudière": "river@rivière Chaudière", "ride to Gold River with views": "view@Gold River",
       // names and the other questions keep their own answers
       "Dirt route under 300 km near Kamloops": "", "Whistler to Lillooet and back, paved": "", "Duffey Lake": "", "Gas and camping near Lillooet": "", "High Line Road": "", "Lake of the Woods": "", "3-day dirt trip from Kamloops": "", "ADV routes near Revelstoke": "", "200 km dirt loop from Kamloops": "", "campsite near pemberton": "", "hot springs near Pemberton": "",
     };
@@ -39,7 +39,7 @@ export async function motoFindCheck(page) {
     const more = [["two hours of gravel with a view", (x) => x.hours === 2], ["a quick ride with a view after work", (x) => x.hours === 2.5 && x.now], ["fall colours ride in Algonquin", (x) => x.miss.join() === "fall colours"], ["chemin de terre au Québec avec une belle vue", (x) => x.prov === "Québec"],
       ["un chemin avec une vue près de Québec", (x) => !x.prov], ["mountain views west of calgary", (x) => x.dir === "W" && x.place === "calgary"], ["best adv ride near Nelson BC with a mountain pass", (x) => x.place === "Nelson" && x.prov === "British Columbia"], ["views near Hope, Ontario", (x) => x.prov === "Ontario"], ["ridge ride in northern bc", (x) => x.dir === "N"], ["two day trip with alpine views near Nelson", (x) => !x.hours], ["le plus haut chemin près de Québec", (x) => x.top],
       ["dirt road between Nelson and Creston", (x) => x.btw && !x.ab]];
-    more.push(["I want to goo ride some ridge by the Frazer river from where I am now", (x) => x.here && x.river === "Frazer" && x.left.length < 2], ["ridge near Pemberton", (x) => !x.here && !x.river], ["une crête près de Pemberton, à partir d'ici", (x) => x.here], ["gravel along a wild river", (x) => !x.river]);
+    more.push(["I want to goo ride some ridge by the Frazer river from where I am now", (x) => x.here && x.river === "Frazer" && x.left.length < 2], ["ridge near Pemberton", (x) => !x.here && !x.river], ["une crête près de Pemberton, à partir d'ici", (x) => x.here], ["gravel along a wild river", (x) => !x.river], ["ridge by the fraser river near lillooet", (x) => x.river && !x.riverOnly], ["ridge by the Fraser River in BC", (x) => x.river && !x.riverOnly && x.prov === "British Columbia"]);
     for (const [q, ok] of more) { const x = F.read(q); if (!x || !ok(x)) wrong.push(`"${q}": ${JSON.stringify(x)}`); }
     const T = window.tfToday, c0 = window.tfLeaflet.getCenter(), S = [c0.lat, c0.lng];
     const keep = { fetch: window.fetch, timesTo: t.timesTo, wayTo: t.wayTo, checkLoop: t.checkLoop, planAsk: t.planAsk, tyou: t.you, you: T && T.you }, planned = [];
@@ -116,7 +116,8 @@ export async function motoFindCheck(page) {
         const g = await first(q, x); if (!/^The One/.test(g) || !w.test(g)) wrong.push(`"${q}" should list the road that has it first, and say so: ${g}`);
       }
       // From where the rider is, by a river named with a slip: the Fraser nearest Whistler, its own roads, and the time from the rider.
-      const W = [50.1655, -122.931], fr = await F.riverOf("Frazer", W);
+      const W = [50.1655, -122.931], fr = await F.riverOf("Frazer", W), nord = await F.riverOf("rivière du Nord", [45.5, -73.57]), ott = await F.riverOf("Ottawa", W);
+      if (nord || !ott) wrong.push(`a small river far away is a namesake, a big one counts from anywhere: ${JSON.stringify([nord, ott].map((x) => x && [x.name, x.d]))}`);
       if (!fr || fr.name !== "Fraser River" || fr.d > 120) wrong.push(`the Fraser River from Whistler: ${JSON.stringify(fr && [fr.name, fr.p, fr.d])}`);
       else {
         t.you = () => W; const asked0 = []; t.timesTo = async (S0, l) => { asked0.push(S0); return l.map(() => ({ t: 8000, off: 0 })); };
@@ -125,6 +126,9 @@ export async function motoFindCheck(page) {
         F.fresh(); await F.find(F.read("ridge by the Frazer river from where I am now"), { c: fr.p, name: fr.name, region: true, R: 130, river: fr }); F.show(); await wait(60);
         const got = el().textContent;
         if (!/River Ridge Road/.test(got) || /Away Ridge Road/.test(got) || !/Near\s*Fraser River/.test(got)) wrong.push(`a ride by the Fraser River should list the roads near it, and say so: ${got.slice(0, 300)}`);
+        // alex 2027-01-02 picked it: a ride stands out from the other coloured roads and land outlines, with a dark and a white edge.
+        const ls = []; window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.tfRide) ls.push(l.options.color); });
+        if (!ls.includes("#14213d") || !ls.includes("#fff") || ls.length < 3) wrong.push(`a ride found should be drawn with a dark and a white edge: ${ls.join()}`);
         if (!/from where you are/.test(got) || !asked0.length || asked0.some((p) => p[0] !== W[0])) wrong.push("the riding time should be counted from the rider");
         window.fetch = was; t.you = keep.tyou;
       }

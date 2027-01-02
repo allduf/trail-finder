@@ -2248,7 +2248,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
         const key = ev.src + ev.text.slice(0, 80);
         if (seen.has(key)) return;
         seen.add(key);
-        let same = roadLike(ev.road, namesAt(hit.s.i));
+        // (a dirt road with no name of its own, from moto-find.js: a closure on a road that has one is that road's)
+        let same = roadLike(ev.road, namesAt(hit.s.i)) && !(r.noName && ev.road);
         if (!same && ev.closed !== 1) return;
         // A closure given as one spot ("from Shell River to Highway 366") may be where the route only turns: it counts
         // when the route is on that road on both sides of the spot, else it's a warning.
@@ -4169,7 +4170,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     // dirt: a line that is one dirt road from our own list (moto-find.js), with its name: nothing to ask the router, which
     // took up to half of the wait before Plan this ride (alex 2027-01-01).
     checkLoop: async (r, locs, dirt) => {
-      if (dirt) { r.edges = [{ begin_shape_index: 0, end_shape_index: r.line.length - 1, length: r.km, surface: "dirt", unpaved: true, use: "track", names: dirt.name ? [dirt.name] : [] }]; return { pct: 100, longest: r.km, closures: await closuresOf(r, locs, new Date()).catch(() => null) }; }
+      if (dirt) { r.edges = [{ begin_shape_index: 0, end_shape_index: r.line.length - 1, length: r.km, surface: "dirt", unpaved: true, use: "track", names: dirt.name ? [dirt.name] : [] }]; r.noName = !dirt.name; return { pct: 100, longest: r.km, closures: await closuresOf(r, locs, new Date()).catch(() => null) }; }
       const ed = await edgesOf(r.line, r.legAt, locs).catch(() => ({ edges: null, line: r.line }));
       if (ed.line !== r.line) { reindexParts(r.parts, ed.line); r.line = ed.line; }
       r.edges = ed.edges;

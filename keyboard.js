@@ -64,7 +64,7 @@
       // data-kb-with: the id of the button that goes with the field, kept above the keyboard with it.
       const mate = document.getElementById(field.dataset.kbWith || ""), end = Math.max(r.bottom, mate ? mate.getBoundingClientRect().bottom : 0);
       let by = 0;
-      if (!aligned && field.matches("input[type=search], [role=combobox]")) by = r.top - top;   // matches show under it
+      if (!aligned && field.matches("input[type=search], [role=combobox], textarea.tf-grow")) by = r.top - top;   // matches show under it
       else if (end > bot) by = Math.min(end - bot, r.top - top);   // its bottom into view, never its top out
       else if (r.top < top) by = r.top - top;
       if (Math.abs(by) > 1) sc.scrollTop += by;
@@ -133,11 +133,9 @@
     grow(t);
   }, true);
   document.addEventListener("focusin", (e) => grow(own(e)));
-  document.addEventListener("keydown", (e) => {
-    const t = own(e);
-    if (!t || e.key !== "Enter" || e.isComposing) return;
-    e.preventDefault();
-    const go = t.form && t.form.querySelector("button[type=submit]"); if (go) go.click();
-  });
+  const send = (e, t) => { e.preventDefault(); const go = t.form && t.form.querySelector("button[type=submit]"); if (go) go.click(); };
+  document.addEventListener("keydown", (e) => { const t = own(e); if (t && e.key === "Enter" && !e.isComposing) send(e, t); });
+  // Some Android keyboards give no "Enter" key, only the line break it would make.
+  document.addEventListener("beforeinput", (e) => { const t = own(e); if (t && /^insert(?:LineBreak|Paragraph)$/.test(e.inputType)) send(e, t); });
   window.addEventListener("resize", () => document.querySelectorAll("textarea.tf-grow").forEach(grow));
 })();

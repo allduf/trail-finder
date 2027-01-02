@@ -332,9 +332,10 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     }
     // "by the Fraser river": the part of it nearest the rider, or nearest the town named with it.
     if (d.river && F.riverOf) {
-      const t = d.riverOnly ? null : await rideWhere(F, { ...d, river: "" }, p), y = t || (await youOr()), r = y && (await F.riverOf(d.river, y.c));
+      const t = d.riverOnly ? null : await rideWhere(F, { ...d, river: "" }, p), y = t || (await youOr()), r = y && (await F.riverOf(d.river, y.c, t && !t.region ? 250 : 0));
       if (r && t) return { ...t, river: r };
-      if (r) return { c: r.p, name: r.name, region: true, R: 130, in: null, river: r };
+      if (r) return { c: r.p, name: r.name, region: true, R: 130, in: null, river: r, from: y.you ? y.c : null };
+      if (!t) return (F.placeOf && (await F.placeOf(d.place))) || y;   // not a river in the list: "Campbell River" the town, or any river around here
     }
     if (d.prov && d.place !== d.prov) { const a = F.placeOf && (await F.placeOf(d.place, d.prov)); if (a) return a; }   // "Thompson, Manitoba" isn't the river in BC
     return (F.regionOf && F.regionOf(d.place, d.prov && d.place === d.prov ? d.prov : "", d.dir)) || (d.place && F.placeOf && (await F.placeOf(d.place, d.prov))) || whereOf(p);
