@@ -1,0 +1,29 @@
+name: Real questions
+
+# Asks the live website what a real person would ask, in every sport, in English and French, from several places (alex
+# 2027-01-02), and keeps every answer and card for the judge. It reads only: it changes nothing and is not a check on
+# pull requests. Words are read on the phone, so none of the app's AI questions of the day are used.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/project-thread-6tk6l2"]
+    paths: ["scripts/real-questions/**", ".github/workflows/real-questions.yml"]
+permissions:
+  contents: read
+jobs:
+  ask:
+    name: ${{ matrix.sport }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        sport: [mtb, hike, moto, ski, fish, hunt]
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --no-package-lock playwright@1.48.2
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }
+      - run: TF_CHROME=chrome node scripts/real-questions/run.mjs "out/${{ matrix.sport }}.jsonl" "-${{ matrix.sport }}-" 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "answers-${{ matrix.sport }}", path: out, retention-days: 14 }
