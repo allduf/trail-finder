@@ -98,6 +98,15 @@ export async function alarmsCheck(h) {
         await tap(page, "planics");
         const d = await look(page, kit);
         if (/still rings at the old time|send the plan again/i.test(d.text)) throw new Error("both were sent again, but the card still asks for it");
+        // I'm back by mistake, its message closed without sending, then one more day: the contact still has the alert (code review 2027-01-02).
+        await page.evaluate(() => { window.__al.abort = true; });
+        await tap(page, "safe"); await page.evaluate(() => { window.__al.abort = false; });
+        await page.evaluate(() => [...document.querySelectorAll('.tp-card button[data-tp="n+"]')].find((x) => x.getClientRects().length).click());
+        await wait(200); await tap(page, "plansend");
+        const m = await look(page, kit);
+        if (/hasn't been sent/.test(m.text) || !/late alert already in their calendar still rings at the old time/.test(m.text)) throw new Error("I'm back was never sent and the trip moved: the card forgot the calendar alert the contact has");
+        await tap(page, "planics");
+        await page.evaluate(() => [...document.querySelectorAll('.tp-card button[data-tp="n-"]')].find((x) => x.getClientRects().length).click()); await wait(200);
         await page.evaluate(() => [...document.querySelectorAll('.tp-card button[data-tp="n-"]')].find((x) => x.getClientRects().length).click());
         await wait(200); await tap(page, "safe");
         const e = await look(page, kit);

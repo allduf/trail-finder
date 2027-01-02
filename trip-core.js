@@ -1356,7 +1356,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
       // plan then asks for that one too (alarms test 2027-01-02).
       go.then((ok) => { if (!ok) return; const was = t.plan || {}, sig = planSig(t2), ics = k === "planics";
         // cal "?": a plan sent before these were kept, which may have had its alert sent too.
-        const cal = ics ? sig : was.safe ? "" : was.cal || (was.sent && !was.txt ? "?" : "");
+        const cal = ics ? sig : was.safe && was.told !== 0 ? "" : was.cal || (was.sent && !was.txt ? "?" : "");
         t.plan = { ...was, who: pl.who, car: pl.car, friend: pl.friend, out: pl.out, help: pl.help, tz, own: ownTz(t), sent: Date.now(), safe: 0, told: 1, cal, ...(ics ? {} : { txt: sig }),
           moved: cal && cal !== sig && (cal !== "?" || was.moved) ? 1 : 0, day: outDay(t) }; putTrip(t); renderPlan(); renderPack(); remindSet(t, true); backSync(); });
     } else if (k === "safe") {
