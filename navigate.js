@@ -517,10 +517,12 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
   function onFix(pos, more) {
     const c = pos.coords, t = pos.timestamp || Date.now(), p = [c.latitude, c.longitude];
     lastFix = { c, t };
+    // A moto ride's check-in alarm follows its GPS whatever sport is on screen (moto.js; t and more: a fix from while the page slept).
+    try { if (rec && !rec.paused && rec.sport === "moto" && window.tfMoto && window.tfMoto.rideFix) window.tfMoto.rideFix(p, c.accuracy, t, !!more); } catch {}
     if (more) {
       if (route && routeAlong(p, c.accuracy).best.d <= OFF_M) { route.on = true; route.offSince = 0; route.alerted = false; }
       ride.on = null;   // the trail and the way ridden on it are worked out again from the newest fix
-      if (document.body.classList.contains("sport-moto") && window.tfMoto && window.tfMoto.rideMore) window.tfMoto.rideMore(p, c.accuracy);
+      if (document.body.classList.contains("sport-moto") && window.tfMoto && window.tfMoto.rideMore) window.tfMoto.rideMore(p, c.accuracy, t);
       keepFix(c, t, true);
       return;
     }
