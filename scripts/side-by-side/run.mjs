@@ -370,6 +370,12 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
     const { zoomOutWalk } = await import("./zoom-out.mjs");
     process.exit((await zoomOutWalk({ OUT, jsq, phone, pageUp, click, tap, agree, closeAll, sleep })) ? 1 : 0);
   }
+  // Gate labels after native 3D takes over (low-power.yml, WALK=gates): a diagnosis, always green (gates.mjs).
+  if (process.env.WALK === "gates") {
+    const { gatesWalk } = await import("./gates.mjs");
+    await gatesWalk({ OUT, jsq, phone, pageUp, click, tap, agree, closeAll, sleep });
+    process.exit(0);
+  }
   // The Low power 3D test (low-power.yml): its own steps instead of the side-by-side walk, and it fails on a problem.
   if (process.env.WALK === "lowpower") {
     const { lowPowerWalk } = await import("./low-power.mjs");

@@ -21,7 +21,7 @@ on:
         default: "mtb,ski,hike,fish,hunt,moto"
         type: string
       walk:
-        description: "all, or closezoom (only Skiing zoomed right in, its graphics memory, iPhone only), or zoomout (films a fast zoom out, iPhone only)"
+        description: "all, or closezoom (only Skiing zoomed right in, its graphics memory, iPhone only), or zoomout (films a fast zoom out, iPhone only), or gates (Skiing gate labels after 3D takes over, iPhone only, a diagnosis)"
         default: "all"
         type: string
 
@@ -113,15 +113,19 @@ jobs:
           xcrun simctl privacy booted grant location-always com.allduf.trailfinder || true
           xcrun simctl location booted set 50.11,-122.95 || true
       - name: Native 3D with Low Power Mode, every sport
-        if: ${{ inputs.walk != 'closezoom' && inputs.walk != 'zoomout' }}
+        if: ${{ inputs.walk != 'closezoom' && inputs.walk != 'zoomout' && inputs.walk != 'gates' }}
         run: PLATFORM=ios node scripts/side-by-side/run.mjs
       # Skiing 3D zoomed right in keeps its graphics memory under a limit (scripts/side-by-side/close-zoom.mjs).
       - name: Skiing 3D zoomed in close, its graphics memory
-        if: ${{ !cancelled() && steps.sim.outcome == 'success' && inputs.walk != 'zoomout' }}
+        if: ${{ !cancelled() && steps.sim.outcome == 'success' && inputs.walk != 'zoomout' && inputs.walk != 'gates' }}
         run: WALK=closezoom PLATFORM=ios node scripts/side-by-side/run.mjs
       - name: A fast zoom out, filmed
         if: ${{ inputs.walk == 'zoomout' }}
         run: WALK=zoomout PLATFORM=ios node scripts/side-by-side/run.mjs
+      # Skiing's gate labels after native 3D takes over (alex's recording, 2027-01-01), by hand only (scripts/side-by-side/gates.mjs).
+      - name: Skiing gate labels after 3D takes over
+        if: ${{ inputs.walk == 'gates' }}
+        run: WALK=gates PLATFORM=ios node scripts/side-by-side/run.mjs
       - name: The app's crash reports, if it crashed
         if: always()
         run: |
@@ -137,7 +141,7 @@ jobs:
 
   android:
     needs: slot
-    if: ${{ inputs.walk != 'closezoom' && inputs.walk != 'zoomout' }}
+    if: ${{ inputs.walk != 'closezoom' && inputs.walk != 'zoomout' && inputs.walk != 'gates' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
