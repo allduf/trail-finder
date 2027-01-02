@@ -1,20 +1,30 @@
 name: Real questions
 
-# Asks the live website what a real person would ask, in every sport, in English and French, from several places (alex
-# 2027-01-02), and keeps every answer and card for the judge. It reads only: it changes nothing and is not a check on
-# pull requests. Words are read on the phone, so none of the app's AI questions of the day are used.
+# Every night: asks the live website what a real person would ask, in every sport, in English and French, from seven
+# places (alex 2027-01-02), then checks the answers against rules any local would agree with (scripts/real-questions/
+# check.mjs): the place and the day asked were read, closed isn't offered first, French stays French, under 2 seconds.
+# A problem counts once it shows two nights in a row. It reads only: nothing is changed, it is not a check on pull
+# requests, and it stays green (the list is in the run's summary and in the "findings" artifact, read by the daily
+# report). Words are read on the phone, so none of the app's AI questions of the day are used.
+# Started on time by scripts/ci/clock.mjs (GitHub's own schedule comes hours late); the cron line is its time, in UTC.
 on:
+  schedule:
+    - cron: "30 11 * * *"   # 4:30 AM in Vancouver: done before the 7:36 AM daily report
   workflow_dispatch:
   push:
     branches: ["claude/project-thread-6tk6l2"]
     paths: [".github/workflows/real-questions.yml"]
 permissions:
   contents: read
+  actions: read   # the night before's findings
+concurrency:
+  group: real-questions-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   ask:
     name: ${{ matrix.sport }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -27,3 +37,30 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "answers-${{ matrix.sport }}", path: out, retention-days: 14 }
+  rules:
+    name: rules
+    needs: ask
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "answers-*", path: answers }
+      - name: The night before's findings
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/real-questions.yml/runs?status=success&per_page=5" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].id // empty" || true)
+          [ -z "$last" ] || gh run download "$last" -n findings -D prev || echo "No findings from the run before: every problem is listed."
+      - name: Check the answers
+        run: |
+          node scripts/real-questions/check.mjs --test
+          node scripts/real-questions/check.mjs answers/*/*.jsonl --prev prev/findings.json --out findings.json | tee summary.txt
+          { echo '```'; cat summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: findings
+          path: |
+            findings.json
+            summary.txt
+          retention-days: 30

@@ -19,6 +19,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const JOBS = ["rogers-pass.yml", "wildfires.yml", "closures-data.yml", "road-notes.yml", "loam-now.yml", "all-trails.yml"];
+// Nightly tests started on time the same way (alex 2027-01-02). They publish nothing, so they need no "Publish website".
+const CHECKS = ["real-questions.yml"];
 
 // hours: a bit over two turns of its job, so one failed read doesn't warn. times: when what people see was read.
 const SITE = "https://trailfinderapp.ca/data/";
@@ -104,6 +106,10 @@ function selfTest() {
     const yml = readFileSync(new URL(`../../.github/workflows/${wf}`, import.meta.url), "utf8");
     is(`${wf}: has times, can be started, publishes by itself`, [lastDue(cronsOf(yml), Date.now()) != null, /^ {2}workflow_dispatch:/m.test(yml), wf === "road-notes.yml" || /gh workflow run pages\.yml/.test(yml) && /^ {2}actions: write/m.test(yml)], [true, true, true]);
   }
+  for (const wf of CHECKS) {
+    const yml = readFileSync(new URL(`../../.github/workflows/${wf}`, import.meta.url), "utf8");
+    is(`${wf}: has times and can be started`, [lastDue(cronsOf(yml), Date.now()) != null, /^ {2}workflow_dispatch:/m.test(yml)], [true, true]);
+  }
   const d = { times: (j) => [j.a, j.b] };
   is("the oldest time counts", ageOf(d, { a: "2027-01-02T04:00:00Z", b: "2027-01-02T01:00:00Z" }, at("05:00")), 4);
   is("a missing time is a problem", ageOf(d, { a: "2027-01-02T04:00:00Z" }, at("05:00")) === Infinity, true);
@@ -126,7 +132,7 @@ async function api(path, body) {
 }
 
 async function startDue(state, now) {
-  for (const wf of JOBS) {
+  for (const wf of [...JOBS, ...CHECKS]) {
     try {
       const due = lastDue(cronsOf(readFileSync(new URL(`../../.github/workflows/${wf}`, import.meta.url), "utf8")), now);
       if (!due || state.done[wf] >= due) continue;
