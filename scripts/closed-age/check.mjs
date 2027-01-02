@@ -10,6 +10,9 @@
 //  - Hunting in an Ontario, Nova Scotia, New Brunswick or Newfoundland provincial park: a trip button, no rule.
 //  - Where to fish today gave no source or age for its river levels.
 //  - A BC recreation site's closure sat far down its card, with no date, and Adventure moto offered closed sites to sleep.
+//  - Hunting in downtown Halifax and Old Quebec: "In season today: Snowshoe hare" with a trip button and no word on shooting in
+//    town (only BC and Alberta had town outlines); "can I hunt in Banff" got "No hunting zone found here" and "See the
+//    seasons here" from Ask (339 real questions, 2027-01-01).
 //  - Adventure moto said "No park, reserve or closure mapped here." at Sooke Lake, with no source or date anywhere.
 const JAN = "2027-01-02T19:00:00Z";
 const AB = { at: [50.93, -115.13], body: [{ waterBodyOfficialName: "FLAT CREEK", regulations: [
@@ -18,6 +21,7 @@ const QC = { updated: "2026-12-28", zones: { 9: [["From April 24th, 2026 to Sept
 const NB = { results: [{ layerName: "Water Closed to Angling", attributes: { WATER_NAME: "Cains River", CLOSE_START_DATE: "1/1/2000 12:00:00 AM", CLOSE_END_DATE: "4/14/2000 12:00:00 AM", CLOSE_START_DATE2: "10/16/2000 12:00:00 AM", CLOSE_END_DATE2: "12/31/2000 12:00:00 AM" } }] };
 // A square of 0.06 degrees round a place, as the data files write an outline (first point, then steps, in 1/10,000).
 const square = ([la, lo]) => ({ b: [la - 0.03, lo - 0.03, la + 0.03, lo + 0.03], g: [[Math.round((la - 0.03) * 1e4), Math.round((lo - 0.03) * 1e4), 600, 0, 0, 600, -600, 0]] });
+const TOWNS = { ns: [44.6486, -63.586, "Halifax"], qc: [46.813, -71.208, "Québec"] }, BANFF = [51.1751, -115.5721, "Banff"];
 const SOOKE = [48.56, -123.69], CAP = [49.505, -123.1];
 
 export async function closedAgeCheck(h) {
@@ -39,6 +43,10 @@ export async function closedAgeCheck(h) {
     const add = (glob, key, mk) => page.route(glob, async (r) => { const x = await r.fetch(), j = await x.json(); j[key] = j[key].filter((z) => z.t !== "water" && z.k !== "water").concat(mk); await r.fulfill(json(j)); });
     await add("**/data/fishing/zones.json*", "zones", [[SOOKE, "crd", "Test Sooke water supply area"], [CAP, "mv", "Test Capilano water supply area"]].map(([at, o, n], i) => ({ k: "noer", id: `ws${i}`, n, p: "bc", t: "water", o, ...square(at) })));
     await add("**/data/hunting/areas.json*", "areas", [[SOOKE, "crd", "Test Sooke water supply area"], [CAP, "mv", "Test Capilano water supply area"]].map(([at, o, n]) => ({ k: "water", n, o, ...square(at) })));
+    // The towns as the data job writes them (a run before them has none), and the place search's answer for each name.
+    for (const [pv, [la, lo, n]] of Object.entries(TOWNS)) await page.route(`**/data/hunting/areas-${pv}.json*`, async (r) => { const j = await (await r.fetch()).json(); j.areas = j.areas.filter((z) => z.k !== "town").concat({ k: "town", n, p: pv, ...square([la, lo]) }); await r.fulfill(json(j)); });
+    await page.route(/nominatim\.openstreetmap\.org\/search/, (r) => { const q = (new URL(r.request().url()).searchParams.get("q") || "").toLowerCase(), t = [...Object.values(TOWNS), BANFF].find(([, , n]) => q.startsWith(n.toLowerCase()));
+      return r.fulfill(json(t ? [{ lat: String(t[0]), lon: String(t[1]), name: t[2], display_name: `${t[2]}, Canada`, category: "place", type: "city", addresstype: "city", importance: 0.8, address: { country_code: "ca" } }] : [])); });
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
     await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
@@ -115,6 +123,25 @@ export async function closedAgeCheck(h) {
         judge(bad, "Sooke Lake", await spot(page, HUNT, SOOKE, 8000), "No hunting here", ["water supply area", "Capital Regional District"]);
         for (const [n, at, has] of [["Algonquin ON", [45.58, -78.5], "Ontario's law"], ["Dollar Lake NS", [44.9455, -63.3167], "Minister's written permission"], ["Mount Carleton NB", [47.39, -66.87], "New Brunswick doesn't allow"], ["Butter Pot NL", [47.39, -53.05], "except waterway parks"]])
           judge(bad, n, await spot(page, HUNT, at, 8000), "Hunting closed or limited here", [has]);
+        if (bad.length) throw new Error(bad.join("; "));
+      }, 300);
+      await step(p, "hunt", "A town outside BC and Alberta leads with its province's rule on shooting, no seasons or trip", async () => {
+        const bad = [];
+        judge(bad, "Halifax", await spot(page, HUNT, TOWNS.ns.slice(0, 2), 8000), "Shooting is often banned here", ["Halifax", "within town limits", "402 m (rifle) of a home", "Nova Scotia Hunting and Furharvesting Summary"]);
+        judge(bad, "Québec", await spot(page, HUNT, TOWNS.qc.slice(0, 2), 8000), "Shooting is often banned here", ["Québec", "restrict or fully ban", "Statistics Canada"]);
+        if (bad.length) throw new Error(bad.join("; "));
+      }, 300);
+      await step(p, "hunt", "Ask leads with the rule where hunting is closed or shooting is often banned", async () => {
+        const bad = [];
+        await page.evaluate(() => { if (window.tfAiConsent) window.tfAiConsent.ask = async () => false; });   // the words are read on the phone
+        for (const [q, has, no] of [["can I hunt in Banff", ["No hunting here", "National park", "No hunting in national parks.", "Source:", "See the rules here"], ["No hunting zone", "seasons"]],
+          ["what can I hunt near Halifax", ["Shooting is often banned here", "Halifax", "within town limits", "Deer zone", "See the rules here"], ["seasons open today"]]]) {
+          await page.evaluate((q) => { window.tfAsk.open(q); }, q);
+          const t = await page.waitForFunction(() => { const o = document.querySelector("dialog.ask-dlg .ask-out"); return o && o.querySelector("[data-go]") && o.textContent.replace(/\s+/g, " ").trim(); }, null, { timeout: 15_000 }).then((h) => h.jsonValue()).catch(() => "");
+          for (const x of has) if (!t.includes(x)) bad.push(`"${q}": no "${x}" in "${t.slice(0, 120)}"`);
+          for (const x of no) if (t.includes(x)) bad.push(`"${q}": still says "${x}"`);
+          await page.evaluate(() => { const d = document.querySelector("dialog.ask-dlg"); d.querySelector(".ask-out").innerHTML = ""; d.close(); });
+        }
         if (bad.length) throw new Error(bad.join("; "));
       }, 300);
       // The card of a place linked to a BC recreation site (Hiking's places, Adventure moto's campsites) is built the same

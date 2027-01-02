@@ -32,6 +32,7 @@ const NS = "https://data.novascotia.ca/api/geospatial/m6qa-i3w9?method=export&fo
 const NL = "https://services8.arcgis.com/aCyQID5qQcyrJMm2/ArcGIS/rest/services/WLD_BigGameManagementArea/FeatureServer/0";
 const YT = "https://mapservices.gov.yk.ca/arcgis/rest/services/GeoYukon/GY_AdministrativeBoundaries/MapServer/7";
 const CPCAD = "https://maps-cartes.ec.gc.ca/arcgis/rest/services/CWS_SCF/CPCAD/MapServer/0";
+const PC = "https://geo.statcan.gc.ca/geo_wa/rest/services/2021/Cartographic_boundary_files/MapServer/7";
 const CLSS = "https://proxyinternet.nrcan-rncan.gc.ca/arcgis/rest/services/CLSS-SATC/CLSS_Administrative_Boundaries/MapServer/0";
 
 // CPCAD's LOC codes and CLSS's jurisdiction names.
@@ -236,6 +237,14 @@ export async function canada(h) {
     nu: async () => [...await cpcad("nu")],
   };
 
+  // Built-up areas of 1,000 people or more (Statistics Canada, population centres, 2021 census), where the province's
+  // hunting summary says local bylaws or distances from buildings limit shooting (TOWN_BY in hunting.js has each rule).
+  // Not the municipal limits: Halifax's or Greater Sudbury's take in hundreds of kilometres of forest. Downtown Halifax and
+  // Old Quebec said "In season today" with a trip button (339 real questions, 2027-01-01).
+  const TOWN_PR = { qc: 24, on: 35, mb: 46, sk: 47, nb: 13, ns: 12, pe: 11, nl: 10 };
+  const towns = async (pv) => (await arcgis(PC, ["PCNAME", "OBJECTID"], `PRUID='${TOWN_PR[pv]}'`, 0.0003))
+    .map((x) => area(pv, "town", x.properties.PCNAME || "", x.geometry, 0.0006)).filter(Boolean);
+
   const ONLY_PV = (process.env.PROV || "").split(",").filter(Boolean);
   for (const pv of Object.keys(PROV)) {
     if (ONLY_PV.length && !ONLY_PV.includes(pv)) continue;
@@ -250,7 +259,12 @@ export async function canada(h) {
     try {
       const a = await AREAS[pv]();
       const old = readOld(`areas-${pv}.json`)?.areas || [];
-      if (a.length < Math.min(5, old.length * 0.5)) throw new Error(`only ${a.length} areas (had ${old.length})`);
+      if (a.length < Math.min(5, old.filter((x) => x.k !== "town").length * 0.5)) throw new Error(`only ${a.length} areas (had ${old.length})`);
+      // A failed or cut answer keeps the towns of the last run.
+      if (TOWN_PR[pv]) {
+        const was = old.filter((x) => x.k === "town"), t = await towns(pv).catch((e) => { log(`    towns ${pv}: ${e.message}`); return []; });
+        a.push(...(t.length && t.length >= was.length * 0.5 ? t : was));
+      }
       write(`areas-${pv}.json`, { updated: now, areas: a });
     } catch (e) { log(`  ${pv} areas failed: ${e.message}`); }
   }
