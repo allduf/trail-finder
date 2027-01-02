@@ -3638,6 +3638,11 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // ski map mid-ride turned it off without a word). rideMoto: the ride going on was started here.
   let rideMoto = (() => { try { const R = window.tfRide; return !!(R && R.riding() && R.sport && R.sport() === "moto"); } catch { return false; } })();
   const motoOn = () => isMoto() || rideMoto;
+  // fed: the ride gives its fixes here whatever sport is open (navigate.js, rideFix). Without them (an older navigate.js) the
+  // alarm listens by itself while the page is on screen (sideFix), and sets no notification on the phone: with the phone
+  // locked nothing would move it forward, and it would show on a moving rider (Fable's look, 2027-01-02).
+  let fed = false;
+  function rideFix(p, acc) { fed = true; if (sideWatch != null) sideFix(); if (!isMoto()) noteMove(p, acc); }
   let NAtest = null, naOff = false;   // the phone test's stand-in; the engine said it isn't recording: the page's own way
   const naOf = () => (naOff ? null : NAtest || NA0);
   let naSeq = 0;
@@ -3677,7 +3682,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (!LN) return safeBusy;
     safeBusy = safeBusy.then(async () => {
       try {
-        const riding = safe.on && motoOn() && window.tfRide && window.tfRide.riding();
+        const riding = safe.on && (isMoto() || (rideMoto && fed)) && window.tfRide && window.tfRide.riding();
         // Not riding: taken off, once a page load too (one set before the app was closed must not show later).
         if (!riding) { if (safeAt || !safeCleared) { safeAt = 0; safeCleared = true; await LN.cancel({ notifications: safeIds() }); } if (!ask) return; }
         let p = await LN.checkPermissions();
@@ -3704,6 +3709,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     moveP = null; fixP = null; moveT = 0; moveAcc = 0; moveAt = Date.now();
     const on = !!(e.detail && e.detail.on), was = motoOn();
     const sp = (e.detail && e.detail.sport) || "";   // the sport the ride is recorded as (navigate.js), when it says so
+    if (!on) fed = false;
     rideMoto = on && (sp ? sp === "moto" : isMoto() || rideMoto);
     if (on) { rideOnAt = Date.now(); naOff = false; }
     if ((was || rideMoto) && safe.on) watchSafe();
@@ -3712,7 +3718,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // the alarm listens by itself until the ride ends or Adventure moto is back: with none it would ring on a moving rider.
   let sideWatch = null;
   function sideFix() {
-    const want = safe.on && rideMoto && !isMoto() && !!navigator.geolocation;
+    const want = safe.on && rideMoto && !fed && !isMoto() && !!navigator.geolocation;
     if (want && sideWatch == null) { moveAt = Date.now(); sideWatch = navigator.geolocation.watchPosition((p) => noteMove([p.coords.latitude, p.coords.longitude], p.coords.accuracy), () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }); }
     else if (!want && sideWatch != null) { navigator.geolocation.clearWatch(sideWatch); sideWatch = null; }
   }
@@ -4098,6 +4104,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     naTest: (fn) => { NAtest = fn; naOff = false; return nativeSafe(); },   // the phone test: the app's own alarm engine
     old511Html,
     closuresTest: (c, line) => closuresHtml({ avoided: [], closures: c, line }),   // the phone test: the route check's card for a made-up answer
+    rideFix,
     smsTest: (fn) => { smsTest = fn; },   // the phone test: the text the check-in alarm opens
     whereTest: () => whereText(),   // the phone test: Send my location's text
     liveTest: (box) => { liveCache.clear(); return roadLive(L.latLngBounds(box)); },   // the phone test: the 511 read for a box, read afresh

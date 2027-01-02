@@ -125,6 +125,8 @@ export async function alarmsCheck(h) {
         await tap(page, "plansend");
         const t = (await look(page, kit)).last.text || "";
         if (!/20 h \(heure de Vancouver\)/.test(t) || /time\)|haven't|Back (at|by)/.test(t)) throw new Error(`the plan in French: ${t.slice(0, 300)}`);
+        await tap(page, "planics");
+        if (!unfold((await look(page, kit)).last.ics).includes(`DTSTART:${HELP}`)) throw new Error("sent from another time zone, the calendar alert rings at another moment");
         // I'm back tapped while the reminder is still being set: it must not stay set. The share sheet closed without
         // sending: the plan keeps a way to tell the contact.
         await page.evaluate(() => { const A = window.__al; A.slow = 400; const el = [...document.querySelectorAll(".tp-plan")].find((x) => x.getClientRects().length); el.querySelector("[data-tp=plansend]").click(); });
@@ -183,6 +185,16 @@ export async function alarmsCheck(h) {
         const b = await look(page, "hike");
         if (!/Halifax time/.test(b.text) || !/send the plan again/.test(b.text) || !b.pend[0] || b.pend[0].at !== a.pend[0].at - 36e5) throw new Error(`the trip moved one time zone east and its plan didn't follow: ${b.text.slice(300, 700)}`);
       }, 200);
+      await step(p, "fish", "A trip moved on another device moves this phone's reminder whatever sport is open", async () => {
+        const at = await page.evaluate(() => {
+          localStorage.setItem("tf:fishingTrips", JSON.stringify([{ id: "tmoved", name: "Alice Lake", date: "2027-01-18", nights: 2, people: 2, hut: { lat: 49.78, lon: -123.12, name: "Alice Lake", kind: "camp", tags: {} },
+            plan: { out: "2027-01-20T16:00", help: "2027-01-20T20:00", sent: 1, tz: "America/Vancouver", day: "2027-01-20" } }]));
+          localStorage.setItem("tf:backSet:fish", '["tmoved"]');
+          window.dispatchEvent(new CustomEvent("tf:settings-synced", { detail: ["fishingTrips"] }));
+          return new Date("2027-01-20T16:00").getTime();
+        });
+        await page.waitForFunction((at) => Object.values(window.__al.pend).some((x) => x.trip === "tmoved" && x.at === at), at, { timeout: 12_000 }).catch(() => { throw new Error("the trip moved, and this phone kept the old reminder because Fishing isn't open"); });
+      }, 200);
       await step(p, "cards", "Live location: sharing never stops before the Back by time", async () => {
         await page.waitForFunction(() => window.tfLive, null, { timeout: 10_000 });
         const r = await page.evaluate(() => {
@@ -224,6 +236,11 @@ export async function alarmsCheck(h) {
             R.riding = () => true; set("mtb"); await nap(200); window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: true, sport: "moto" } })); await T.naTest(NA); out.carried = mins[mins.length - 1];
             window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: false } })); set("moto"); await nap(300); window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: true } }));
             await T.naTest(NA); set("mtb"); await nap(300); out.other = mins[mins.length - 1];
+            // An app build with no alarm of its own, another sport still open: a notification only when the ride's own fixes come.
+            let set0 = 0; const LN = { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }), schedule: async () => { set0++; }, cancel: async () => {} };
+            await T.naTest(null); await T.safeTest(LN, { on: true, mins: 30 }); out.unfed = set0;
+            T.rideFix([50.1, -122.95], 10); await T.safeTest(LN, { on: true, mins: 30 }); out.fed = set0;
+            await T.safeTest(null, { on: true, mins: 30 }); await T.naTest(NA);
             R.riding = () => false; window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: false } })); await nap(100); out.end = mins[mins.length - 1];
           } finally { R.riding = was; window.tfYouNow = y; T.smsTest(null); await T.naTest(null); await T.safeTest(null, { on: false }); set("moto"); }
           return out;
@@ -232,6 +249,7 @@ export async function alarmsCheck(h) {
         if (r.tel !== "tel:911") throw new Error(`the rider is in BC and the alarm offers ${r.tel}`);
         if (r.carried !== 30) throw new Error(`a moto ride carried on with another sport open has no check-in alarm (${r.carried})`);
         if (r.other !== 30) throw new Error(`another sport opened mid-ride turned the check-in alarm off (${r.other})`);
+        if (r.unfed || r.fed !== 1) throw new Error(`another sport open in an older app build: ${r.unfed} notifications with no fixes coming, ${r.fed} with them`);
         if (r.end !== 0) throw new Error("the ride ended in another sport and the alarm stayed on");
       }, 200);
     } finally { await p.ctx.close(); }

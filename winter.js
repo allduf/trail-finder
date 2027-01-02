@@ -8050,14 +8050,15 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // Again when the account brings its trips (tf:settings-synced): one marked back or deleted on another device must lose
   // the reminder set on this phone too, whatever sport is open (kept: its script wasn't loaded, so it still rang; alarms
   // test 2027-01-02). tf:backSet:<sport>: the trips with a reminder set here (trip-core.js).
-  const tripSports = () => {
+  const tripSports = (synced) => {
     try {
       const today = new Date().toLocaleDateString("en-CA"), day = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
       // ...and a trip plan sent and not marked back (I'm back, trip-core.js), from 3 days before its return time to 3 days
       // after, so the I'm back reminder shows whatever sport is open.
       const back = (t) => { const pl = t.plan, o = pl && pl.sent && !pl.safe && pl.out ? new Date(pl.out).getTime() - Date.now() : NaN; return o > -3 * 864e5 && o < 3 * 864e5; };
       const list = (k) => JSON.parse(localStorage.getItem("tf:" + k)) || [], KIT = { skiTrips: "ski", hikeTrips: "hike", fishingTrips: "fish", huntTrips: "hunt", motoTrips: "moto", bikeTrips: "bike" };
-      const stale = (k) => list("backSet:" + KIT[k]).some((id) => { const t = list(k).find((x) => x && x.id === id); return !t || !t.plan || t.plan.safe; });
+      // (a sync may also have moved a trip's dates: any sport with a reminder set here looks at its own)
+      const stale = (k) => (synced === true && list("backSet:" + KIT[k]).length > 0) || list("backSet:" + KIT[k]).some((id) => { const t = list(k).find((x) => x && x.id === id); return !t || !t.plan || t.plan.safe; });
       const soon = (k) => stale(k) || list(k).some((t) => t && ((t.hut || t.camps || (t.lines || []).length) && t.date && day(t.date, -1) <= today && today <= day(t.date, t.nights || 0) || back(t)));
       if (soon("skiTrips")) loadSport("ski").catch(() => {});
       if (soon("hikeTrips")) loadSport("hike").catch(() => {});   // a hike trip (hike-trip.js) the same way
@@ -8071,7 +8072,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // A moto ride carried on with another sport open (the phone closed the app mid-ride): Adventure moto's script loads, for its check-in alarm.
   const motoRide = () => { try { const R = window.tfRide; if (!window.tfMoto && R && R.riding() && R.sport && R.sport() === "moto" && (JSON.parse(localStorage.getItem("tf:motoSafe")) || {}).on) loadSport("moto").catch(() => {}); } catch (_) {} };
   window.addEventListener("tf:ride", motoRide); setTimeout(motoRide, 3000);
-  window.addEventListener("tf:settings-synced", (e) => { if (Array.isArray(e.detail) && e.detail.some((k) => /Trips$/.test(k))) setTimeout(tripSports, 500); });
+  window.addEventListener("tf:settings-synced", (e) => { if (Array.isArray(e.detail) && e.detail.some((k) => /Trips$/.test(k))) setTimeout(() => tripSports(true), 500); });
   window.tfLoadMoto = () => loadSport("moto");
   // A sport's scripts that didn't come (the signal dropped just as the sport was picked, 2026-11-27 tough conditions
   // test: the sport's panel stayed without its Today card and tools) are asked for again while that sport is still on:

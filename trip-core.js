@@ -495,8 +495,8 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   }
   // The trip's own zone: Japan's, or its forecast's ("" for none yet, or a forecast that answered in GMT).
   const ownTz = (t) => { const z = t.hut && window.tfSOSAt && window.tfSOSAt(t).jp ? "Asia/Tokyo" : (t.snap && t.snap.tz) || ""; return /\//.test(z) ? z : ""; };
-  function tripTz(t) {   // the trip's own zone, or this phone's when its clock reads the same
-    const here = phoneTz(), own = ownTz(t), at = Date.parse(planOf(t).out + ":00Z"), o = own ? tzOff(own, at) : null;
+  function tripTz(t) {   // the trip's own zone, or this phone's when its clock reads the same (or an old cached risk.js can't name it)
+    const here = phoneTz(), own = window.tfTzWord ? ownTz(t) : "", at = Date.parse(planOf(t).out + ":00Z"), o = own ? tzOff(own, at) : null;
     return o == null || o === tzOff(here, at) ? here : own;
   }
   // Kept with the plan (plan.tz, and the trip's own zone then: plan.own) once its times are typed in or it is sent.
@@ -1356,9 +1356,9 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
       // plan then asks for that one too (alarms test 2027-01-02).
       go.then((ok) => { if (!ok) return; const was = t.plan || {}, sig = planSig(t2), ics = k === "planics";
         // cal "?": a plan sent before these were kept, which may have had its alert sent too.
-        const cal = ics ? sig : was.cal || (was.sent && !was.txt ? "?" : "");
+        const cal = ics ? sig : was.safe ? "" : was.cal || (was.sent && !was.txt ? "?" : "");
         t.plan = { ...was, who: pl.who, car: pl.car, friend: pl.friend, out: pl.out, help: pl.help, tz, own: ownTz(t), sent: Date.now(), safe: 0, told: 1, cal, ...(ics ? {} : { txt: sig }),
-          moved: !was.safe && cal && cal !== sig && (cal !== "?" || was.moved) ? 1 : 0, day: outDay(t) }; putTrip(t); renderPlan(); renderPack(); remindSet(t, true); backSync(); });
+          moved: cal && cal !== sig && (cal !== "?" || was.moved) ? 1 : 0, day: outDay(t) }; putTrip(t); renderPlan(); renderPack(); remindSet(t, true); backSync(); });
     } else if (k === "safe") {
       // I'm back: the trip is marked back (the reminder is cancelled) and the message to your contact is ready to send.
       if (planOf(t).safe) { tellBack(t); return; }   // the message again
