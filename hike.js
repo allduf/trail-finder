@@ -853,6 +853,7 @@ out center tags qt;`;
   const hutKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\b(the|and|hut|huts|cabin|lodge|shelter|refuge|chalet)\b/g, "").replace(/[^a-z0-9]+/g, "");
   function loadHuts() {
     if (!hutsP) hutsP = (window.tfFrDesc || ((n, p) => p))("huts", getJ("data/huts.json")).then((d) => {   // French notes (i18n.js)
+      if (window.tfHiddenPlace && window.tfHiddenPlace.shutHuts) window.tfHiddenPlace.shutHuts(d && d.huts);   // closed today by their dates
       const list = (d && d.huts) || [];
       list.forEach((e) => { e.keys = [e.name, ...(e.aka || [])].map(hutKey).filter(Boolean); });
       hutOps = ((d && d.operators) || []).map((o) => ({ ...o, re: new RegExp(o.op, "i") }));
@@ -888,7 +889,8 @@ out center tags qt;`;
     return { src: (e && e.src) || (o && o.src), tags };
   }
   // A hut listed as closed, or a day lodge or warm-up cabin with no overnight stays: never offered for a night.
-  const noNight = (p) => { const c = clubOf(p), t = (c && c.tags) || {}; return t["hut:closed"] === "yes" || t["hut:overnight"] === "no"; };
+  // dates: a trip's nights (a hut closed for a time can be picked for a trip after it reopens).
+  const noNight = (p, dates) => { const c = clubOf(p), t = (c && c.tags) || {}; if (dates && t["hut:reopens"] && dates.every((d) => d >= t["hut:reopens"] && !(t["hut:shuts"] && d >= t["hut:shuts"]))) return t["hut:overnight"] === "no"; return t["hut:closed"] === "yes" || t["hut:overnight"] === "no"; };
 
   // ---------- one place ----------
   const dirUrl = (ll) => `https://maps.apple.com/?daddr=${ll[0].toFixed(5)},${ll[1].toFixed(5)}`;

@@ -3,13 +3,16 @@
  "lifts": {
   "s2sg": {
    "name": "Sea to Sky Gondola",
-   "checked": "2026-11-03",
+   "checked": "2027-01-01",
    "what": "A sightseeing gondola in Squamish: Summit Lodge, suspension bridge, viewing decks, walking and hiking trails. In winter it is also the quick way up to the Sky Pilot backcountry. It is not a ski resort: no ski runs, no ski patrol and no avalanche control.",
    "top": { "name": "Summit Lodge", "ele": 885 },
    "hours": [
     { "from": "2026-10-24", "to": "2026-11-15", "t": "9 am to 5 pm, last ride down 6 pm" },
     { "from": "2026-11-16", "to": "2026-11-26", "closed": true, "t": "Closed for maintenance" },
-    { "from": "2026-11-27", "to": "2026-12-31", "t": "9 am to 5 pm, last ride down 6 pm" }
+    { "from": "2026-11-27", "to": "2027-01-13", "t": "9 am to 5 pm, last ride down 6 pm" },
+    { "from": "2027-01-14", "to": "2027-02-28", "days": [0,1,2,3], "t": "9 am to 5 pm, last ride down 6 pm" },
+    { "from": "2027-01-14", "to": "2027-02-28", "days": [4,5,6], "t": "9 am to 8 pm, last ride down 9 pm" },
+    { "from": "2027-03-01", "to": "2027-03-05", "closed": true, "t": "Closed for maintenance" }
    ],
    "tickets": [
     ["Adult (19 to 64)", "$73.95 online, $81.95 at the window"],

@@ -161,7 +161,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   // and lines they reach, webcams, parking and the rules.
   let access = null;
   const triedLive = {};
-  const loadAccess = () => (access = access || (window.tfFrDesc || ((n, p) => p))("access-lifts", fetch("data/access-lifts.json?v=4230").then((r) => r.json())).then((d) => d.lifts || {}).catch(() => { access = null; return {}; }));
+  const loadAccess = () => (access = access || (window.tfFrDesc || ((n, p) => p))("access-lifts", fetch("data/access-lifts.json?v=__V__").then((r) => r.json())).then((d) => d.lifts || {}).catch(() => { access = null; return {}; }));
   // Notes on single lifts from other sources than OpenStreetMap (data/lift-notes.json, hand-edited; alex 2026-11-14:
   // Hakuba Norikura's Alps No.11 lift needs a signed waiver). Matched by the lift's OpenStreetMap way id.
   let notes = null;
@@ -267,7 +267,10 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   // running may still be yesterday's (live check 2026-12-18: Big White's lifts green "Open" at 2 am).
   const repMin = (t, id) => hm(new Date(t).toLocaleTimeString("en-GB", { timeZone: zoneOf(id), hour: "2-digit", minute: "2-digit", hour12: false }));
   const nightRep = (v, id) => { const t = v && Date.parse(v.t); return !!t && repMin(t, id) < 5 * 60; };
-  const staleAt = (v, id) => { const t = v && Date.parse(v.t); return !!t && (nightRep(v, id) || (nowMin(id) >= (NIGHT[id] ? 22.5 : 17) * 60 && Date.now() - t > 6 * 36e5)); };
+  // A page with no time on it (v.noDate: its t is when the function read it, always "now") goes by the clock alone: after
+  // the lifts' usual end and before 7 am, what it says may be the day's that is over (Skiing bug hunt 2027-01-01, F1: Mt
+  // Norquay's 6 lifts green "Open" at 10:45 pm).
+  const staleAt = (v, id) => { const t = v && Date.parse(v.t); if (v && v.noDate) return nowMin(id) >= (NIGHT[id] ? 22.5 : 17) * 60 || nowMin(id) < 7 * 60; return !!t && (nightRep(v, id) || (nowMin(id) >= (NIGHT[id] ? 22.5 : 17) * 60 && Date.now() - t > 6 * 36e5)); };
   // Read before a lift's opening time and looked at before it too: the lift hasn't started yet, whatever the report says.
   // A report read after the opening time (a lift started early) is taken as it is.
   const beforeOpen = (x, id) => { const o = hm(x.o), t = Date.parse(x.t); return !isNaN(o) && !!t && nowMin(id) < o && repMin(t, id) < o; };
@@ -301,7 +304,11 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     // (Skiing bug hunt N17).
     const st = norm(l.st || l.n), lead = st ? v.lifts.filter((y) => norm(String(y.n).split(" - ")[0]) === st) : [];
     const x = st ? v.lifts.find((y) => norm(y.n) === st) || (lead.length === 1 ? lead[0] : null) : null;
-    if (x) return fresh(v, l.r) ? late({ ...x, t: v.t }, v.src, l.r) : old({ ...x, t: v.t });
+    // The Sea to Sky Gondola's page read with no date: before its morning post it is yesterday's (same hunt, F2: a green
+    // "Skis and boards can go up today" at 8:30 am from the day before). Shown as the page's words, never as today's.
+    if (x && v.noDate && x.s === "closed" && fresh(v, l.r) && resorts[l.r].access && nowMin(l.r) < 9 * 60 + 30) return { ...x, t: v.t, maybeOld: 1 };   // (closed stays closed, and the card says the page may be yesterday's)
+    if (x && v.noDate && resorts[l.r].access && nowMin(l.r) < 9 * 60 + 30) return { ...x, s: "none", old: x.s, w: null, nodate: 1 };
+    if (x) return fresh(v, l.r) ? late({ ...x, t: v.t, noDate: v.noDate }, v.src, l.r) : old({ ...x, t: v.t });
     // A resort that only says how many lifts run (Ski Garceau: "0/2 Remontées mécaniques"): none running = this one is
     // closed, all running = open; some = we can't tell which (never guessed).
     const cnt = v.sum && (/^(magic_carpet|rope_tow)$/.test(l.k) ? v.sum.carpets || v.sum.lifts : v.sum.lifts);
@@ -314,8 +321,12 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const sm = v.sum || {}, out = [];
     const runs = sm.runs || (v.runs && v.runs.length ? [v.runs.filter((x) => x.s === "open").length, v.runs.length] : null);
     if (runs) out.push(`${runs[0]} of ${runs[1]} runs open`);
-    const lf = sm.lifts || (v.lifts && v.lifts.length ? [v.lifts.filter((x) => x.s === "open").length, v.lifts.length] : null);
-    if (lf) out.push(`${lf[0]} of ${lf[1]} ${sm.carpets ? "chairlifts" : "lifts"} running`);
+    // Lifts with no status read aren't counted as not running (Skiing bug hunt 2027-01-01, F9: Kicking Horse "0 of 5 lifts
+    // running" while its report only said "Auto").
+    const ls = v.lifts || [], unk = sm.lifts ? 0 : ls.filter((x) => x.s === "unknown").length;
+    const lf = sm.lifts || (ls.length > unk ? [ls.filter((x) => x.s === "open").length, ls.length - unk] : null);
+    if (lf && unk) out.push(`${lf[0]} ${lf[0] === 1 ? "lift" : "lifts"} running, ${unk} with no status given`);
+    else if (lf) out.push(`${lf[0]} of ${lf[1]} ${sm.carpets ? "chairlifts" : "lifts"} running`);
     if (sm.carpets) out.push(`${sm.carpets[0]} of ${sm.carpets[1]} magic carpets`);
     return out.join(" · ");
   }
@@ -486,8 +497,8 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const c = C[st.s] || C.none, waiting = st.s === "none" && st.wait && !liveErr;
     const wait = st.w != null && st.s === "open" ? (st.w > 0 ? `<span><strong>${st.w} min</strong>wait</span>` : `<span><strong>No wait</strong>walk on</span>`) : "";
     const hours = st.o || st.c ? `${st.o ? fmtT(st.o) : "?"} – ${st.c ? fmtT(st.c) : "?"}` : "";
-    const why = st.err ? "Couldn't read the resort's lift report just now." : st.stale ? (st.night ? "Read during the night: it may still be yesterday's report." : "That was this morning's report; lifts may have closed since.") : st.before ? `The resort's report was read before its opening time, ${esc(st.o)}.` : st.old ? "No lift report from today yet." : st.late ? "Past its opening time and not running yet: the resort lists it as scheduled." : st.day ? "Closed for today: past its closing time." : st.some ? `${esc(r.name || "The resort")} says ${st.some[0]} of its ${st.some[1]} lifts run today but not which ones.` : st.byCount ? `${esc(r.name || "The resort")} says ${st.byCount[0]} of its ${st.byCount[1]} lifts run today.` : st.s !== "none" ? "" : !r.live && jpCard(l) ? "Today's lift status is on the resort's own card: tap the resort's name on the map." : !r.live || (v && v.missing) ? `${esc(r.name || "This resort")} doesn't publish a lift status the app can read yet.` : liveErr ? esc(liveErr) + "." : waiting ? "Getting the live status…" : st.empty ? `The app found no lifts in ${esc(r.name || "the resort")}'s lift report.` : "This lift isn't in the resort's lift report.";
-    const today1 = fresh(v, l.r), head = st.stale ? lastRep(WORD[st.old] || WORD.unknown, Date.parse(st.t), l.r) : st.old ? lastRep(WORD[st.old] || WORD.unknown, Date.parse(st.t)) : esc(WORD[st.s]);
+    const why = st.err ? "Couldn't read the resort's lift report just now." : st.stale && v && v.noDate ? "The resort's page has no time on it: it may be from earlier today or yesterday." : st.stale ? (st.night ? "Read during the night: it may still be yesterday's report." : "That was this morning's report; lifts may have closed since.") : st.before ? `The resort's report was read before its opening time, ${esc(st.o)}.` : st.old ? "No lift report from today yet." : st.late ? "Past its opening time and not running yet: the resort lists it as scheduled." : st.day ? "Closed for today: past its closing time." : st.some ? `${esc(r.name || "The resort")} says ${st.some[0]} of its ${st.some[1]} lifts run today but not which ones.` : st.byCount ? `${esc(r.name || "The resort")} says ${st.byCount[0]} of its ${st.byCount[1]} lifts run today.` : st.s !== "none" ? "" : !r.live && jpCard(l) ? "Today's lift status is on the resort's own card: tap the resort's name on the map." : !r.live || (v && v.missing) ? `${esc(r.name || "This resort")} doesn't publish a lift status the app can read yet.` : liveErr ? esc(liveErr) + "." : waiting ? "Getting the live status…" : st.empty ? `The app found no lifts in ${esc(r.name || "the resort")}'s lift report.` : "This lift isn't in the resort's lift report.";
+    const today1 = fresh(v, l.r), head = st.stale && v.noDate ? `<span>The resort's page says:</span> <span>${esc(WORD[st.old] || WORD.unknown)}</span>` : st.stale ? lastRep(WORD[st.old] || WORD.unknown, Date.parse(st.t), l.r) : st.old ? lastRep(WORD[st.old] || WORD.unknown, Date.parse(st.t)) : esc(WORD[st.s]);
     const seasonNote = (season(l.r) ? `<p class="lf-sub" style="margin:8px 0 0">Every lift was closed in the resort's last lift report, ${esc(fmtD(Date.parse(v.t)))}, with no report since.</p>` : "")
       // Every lift closed in the resort's report (any age), no report yet, or no live status: never over a report of
       // lifts running (a resort can open early).
@@ -505,7 +516,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       <h2>${esc(l.n || KIND[l.k] || "Lift")}</h2>
       <p class="lf-sub">${esc(r.name || "")}</p>
       <div class="lf-state" style="--c:${c}"><i></i><div><b>${head}</b>${why ? `<div class="lf-sub" style="margin:2px 0 0">${why}</div>` : ""}</div>${wait}</div>
-      ${noteHtml(l)}${seasonNote}${sumText(v) && !v.err ? `<p class="lf-sub" style="margin:8px 0 0"><b>${today1 ? (staleAt(v, l.r) || (v.lifts || []).some((y) => beforeOpen({ ...y, t: v.t }, l.r)) ? `In the report of ${esc(fmtClock(Date.parse(v.t), l.r))} at` : "Today at") : `On ${esc(fmtD(Date.parse(v.t)))} at`} ${esc(r.name || "the resort")}:</b> <span>${esc(sumText(v))}</span></p>` : ""}
+      ${noteHtml(l)}${seasonNote}${sumText(v) && !v.err ? `<p class="lf-sub" style="margin:8px 0 0"><b>${today1 && v.noDate && staleAt(v, l.r) ? "On the page of" : today1 ? (staleAt(v, l.r) || (v.lifts || []).some((y) => beforeOpen({ ...y, t: v.t }, l.r)) ? `In the report of ${esc(fmtClock(Date.parse(v.t), l.r))} at` : "Today at") : `On ${esc(fmtD(Date.parse(v.t)))} at`} ${esc(r.name || "the resort")}:</b> <span>${esc(sumText(v))}</span></p>` : ""}
       <dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>
       ${window.tfUphill && window.tfUphill.closedSlot ? window.tfUphill.closedSlot(l.g[0][0], l.g[0][1]) : ""}
       ${runs ? `<h3>Runs from the top</h3><ul class="lf-runs">${runs}</ul>` : ""}
@@ -519,8 +530,10 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   }
   // Today's line of the operator's timetable (yyyy-mm-dd in Vancouver time; the dates are inclusive).
   const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Vancouver" });
-  const hoursToday = (a) => { const d = today(); return (a.hours || []).find((h) => h.from <= d && d <= h.to) || null; };
-  const nextOpen = (a) => { const d = today(); return (a.hours || []).find((h) => h.from > d && !h.closed) || null; };
+  const hoursOn = (a, d) => { const wd = new Date(d + "T12:00:00Z").getUTCDay(); return (a.hours || []).find((h) => h.from <= d && d <= h.to && (!h.days || h.days.includes(wd))) || null; };   // days: 0 Sunday to 6 Saturday
+  const hoursToday = (a) => hoursOn(a, today());
+  // The first day after today the timetable isn't closed on.
+  const nextOpen = (a) => { const t0 = Date.parse(today() + "T12:00:00Z"); for (let i = 1; i < 200; i++) { const d = new Date(t0 + i * 864e5).toISOString().slice(0, 10), h = hoursOn(a, d); if (h && !h.closed) return { from: d, t: h.t }; } return null; };
   const fmtDay = (s) => fmtD(Date.parse(s + "T12:00:00"));   // the app's language, not the phone's (hunt 2026-12-17, N27)
   const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗</a>`;
   async function openAccess(l) {
@@ -538,11 +551,13 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     // Skiing bug hunt 2026-12-10: the gondola's page from Dec 9 showed as "Open today" on Dec 10. Only today's page (the
     // fresh() check in statusOf) counts as live; an older one is named with its date, over the timetable.
     const oldOn = st.old && st.t ? fmtD(Date.parse(st.t)) : "";
-    const why = fromLive ? `From the gondola's own page${v && v.t ? `, updated ${ago(Date.parse(v.t))}` : ""}.`
+    const why = fromLive ? (v && v.noDate ? [`From the gondola's own page, checked ${ago(v.at)}. No date could be read on it.`, st.maybeOld ? "Its page may still be yesterday's: it is updated in the morning." : ""].filter(Boolean) : `From the gondola's own page${v && v.t ? `, updated ${ago(Date.parse(v.t))}` : ""}.`)
+      : st.nodate ? [sch ? `From the gondola's timetable (checked ${fmtDay(a.checked)}).` : "", "Its page may still be yesterday's: it is updated in the morning."].filter(Boolean)
       : !oldOn && !st.err ? (sch ? `From the gondola's timetable (checked ${fmtDay(a.checked)}): its live page isn't read yet.` : "Check the gondola's Daily Conditions page.")
       : [sch ? `From the gondola's timetable (checked ${fmtDay(a.checked)}).` : "", oldOn ? `The gondola's page was last updated ${oldOn}.` : "Couldn't read the gondola's page just now."].filter(Boolean);
-    const closedNote = s === "closed" && nx ? `<p class="lf-sub" style="margin:8px 0 0">Opens again ${esc(fmtDay(nx.from))}: ${esc(nx.t)}.</p>` : "";
-    const ski = st.ski && oldOn ? `<div class="lf-ski"><b>Skis up today?</b><span>The gondola's page said on ${esc(oldOn)}:</span> ${esc(st.ski)} ${linkA("https://www.seatoskygondola.com/daily-conditions/", "Daily Conditions")}</div>`
+    const closedNote = s === "closed" && sch && sch.closed && nx ? `<p class="lf-sub" style="margin:8px 0 0">Opens again ${esc(fmtDay(nx.from))}: ${esc(nx.t)}.</p>` : "";
+    const ski = st.ski && v && v.noDate ? `<div class="lf-ski"><b>Skis up today?</b><span>The gondola's page says, with no date read:</span> ${esc(st.ski)} ${linkA("https://www.seatoskygondola.com/daily-conditions/", "Daily Conditions")}</div>`
+      : st.ski && oldOn ? `<div class="lf-ski"><b>Skis up today?</b><span>The gondola's page said on ${esc(oldOn)}:</span> ${esc(st.ski)} ${linkA("https://www.seatoskygondola.com/daily-conditions/", "Daily Conditions")}</div>`
       : st.ski && dayOver ? `<div class="lf-ski"><b>Skis up today?</b><span>The gondola's page said this morning:</span> ${esc(st.ski)} ${linkA("https://www.seatoskygondola.com/daily-conditions/", "Daily Conditions")}</div>`
       : st.ski
       ? `<div class="lf-ski ${st.skiOk ? "ok" : "no"}"><b>${st.skiOk ? "✓ Skis and boards can go up today" : "✕ No skis or boards up today"}</b>${esc(st.ski)}</div>`
@@ -565,7 +580,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       <span class="lf-tag">🚡 Backcountry access gondola · not a ski resort</span>
       <div class="lf-state" style="--c:${c}"><i></i><div><b>${esc(head)}</b><div class="lf-sub" style="margin:2px 0 0">${esc(hrs)}${hrs ? "<br>" : ""}${Array.isArray(why) ? why.map((x) => `<span>${esc(x)}</span>`).join(" ") : esc(why)}</div></div></div>
       ${noteHtml(l)}${closedNote}${ski}
-      ${todayRows.length ? `<h3>${oldOn ? `On the way up, from the gondola's page on ${esc(oldOn)}` : dayOver ? "On the way up, from this morning's page" : "Today on the way up"}</h3><dl class="lf-today" style="margin-top:0">${todayRows.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join("")}</dl>` : ""}
+      ${todayRows.length ? `<h3>${v && v.noDate ? "On the way up, from the gondola's page (no date read)" : oldOn ? `On the way up, from the gondola's page on ${esc(oldOn)}` : dayOver ? "On the way up, from this morning's page" : "Today on the way up"}</h3><dl class="lf-today" style="margin-top:0">${todayRows.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join("")}</dl>` : ""}
       ${sec("Routes from the top", routes ? `<div class="lf-btns">${routes}</div>` : "")}
       ${sec("Lines in the bowls", lines ? `<div class="lf-btns">${lines}</div>` : "")}
       ${sec("Webcams and weather", (cams ? `<div class="lf-btns">${cams}</div>` : "") + ((a.weather || []).length ? `<ul class="lf-list">${a.weather.map((w) => `<li>${linkA(w.u, w.t)}</li>`).join("")}</ul>` : ""))}
@@ -624,7 +639,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const tag = $("skRcTag");
     if (!tag || !document.getElementById("skDetail").contains(tag)) return;
     let el = $("lfRunSt");
-    if (!el) { el = document.createElement("p"); el.id = "lfRunSt"; el.className = "sk-wbst"; tag.after(el); }
+    if (!el) { el = document.createElement("p"); el.id = "lfRunSt"; el.className = "sk-wbst"; ($("uhRunLead") || $("szWater") || tag).after(el); }
     const name = resorts[id].name;
     el.innerHTML = `<span>Today at ${esc(name)}</span> <b>…</b>`;
     if (!live[id] || Date.now() - live[id].at > EVERY) await poll(true, [id]);
@@ -639,10 +654,10 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const s = x ? x.s : runs && runs[1] > 0 && runs[0] === 0 ? "closed" : "";
     // Skiing bug hunt 2026-12-10: the report's own time on the line, and a report that isn't today's (resort time) is
     // named with its date, never "Today" and never in the open/closed colours.
-    const now1 = fresh(v, id), when1 = v.noDate || !v.t ? "" : now1 ? fmtClock(Date.parse(v.t), id) : fmtD(Date.parse(v.t));
+    const now1 = fresh(v, id) && !(v.noDate && staleAt(v, id)), when1 = v.noDate || !v.t ? "" : now1 ? fmtClock(Date.parse(v.t), id) : fmtD(Date.parse(v.t));
     el.className = `sk-wbst ${now1 ? RUN_C[s] || "" : ""}`;
     el.innerHTML = (now1 ? `<span>Today at ${esc(name)}</span> <b>${s === "open" ? "Run open" : s === "closed" ? "Run closed" : x ? esc(WORD[s] || "Status not given") : "This run isn't in the resort's report"}</b>`
-      : `<span>${esc(name)}</span> <b>${s === "open" || s === "closed" || x ? lastRep(s === "open" ? "Run open" : s === "closed" ? "Run closed" : WORD[s] || "Status not given", Date.parse(v.t)) : "This run isn't in the resort's report"}</b>`)
+      : `<span>${esc(name)}</span> <b>${s === "open" || s === "closed" || x ? lastRep(s === "open" ? "Run open" : s === "closed" ? "Run closed" : WORD[s] || "Status not given", Date.parse(v.t)).replace(/ <span>\([^<]*<\/span>$/, (m) => (v.noDate ? "" : m)) : "This run isn't in the resort's report"}</b>`)
       + `<small class="lf-runsub"><span>${esc([x && (SURF[x.g] || x.g), sumText(v)].filter(Boolean).join(" · "))}</span><br><span>${when1 ? `From the resort's own report of ${esc(when1)}, checked ${esc(ago(v.at))}:` : `From the resort's own report, checked ${esc(ago(v.at))}:`}</span> <a href="${esc(resorts[id].page || v.page || "#")}" target="_blank" rel="noopener">their page ↗</a></small>`;
   }
   window.addEventListener("tf:ski-select", (e) => { runCard(e.detail && e.detail.item).catch(() => {}); });

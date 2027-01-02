@@ -1,0 +1,22 @@
+This spot is in a closed water supply area ||| Cet endroit se trouve dans une zone d'approvisionnement en eau fermée
+This tour goes into a closed water supply area ||| Cette sortie entre dans une zone d'approvisionnement en eau fermée
+Goes into a closed water supply area ||| Entre dans une zone d'approvisionnement en eau fermée
+Metro Vancouver says its water supply areas are closed to public access. ||| Metro Vancouver indique que ses zones d'approvisionnement en eau sont fermées au public.
+The Capital Regional District says there is no public access to this water supply area. ||| Le Capital Regional District indique que le public n'a pas accès à cette zone d'approvisionnement en eau.
+(outline: DataBC community watersheds) ||| (contour : bassins versants communautaires de DataBC)
+Couldn't check the closed water supply areas near here (no connection?). ||| Impossible de vérifier les zones d'approvisionnement en eau fermées près d'ici (pas de connexion?).
+Goes through closed areas ||| Traverse des secteurs fermés
+Past trips ||| Sorties passées
+Couldn't save this trip: this device's storage is full or switched off. ||| Impossible d'enregistrer cette sortie : le stockage de cet appareil est plein ou désactivé.
+The resort's page has no time on it: it may be from earlier today or yesterday. ||| La page de la station n'indique pas l'heure : elle peut dater de plus tôt aujourd'hui ou d'hier.
+The resort's page says: ||| La page de la station indique :
+Its page may still be yesterday's: it is updated in the morning. ||| Sa page peut encore être celle d'hier : elle est mise à jour le matin.
+The gondola's page says, with no date read: ||| La page de la télécabine indique (date non lue) :
+On the way up, from the gondola's page (no date read) ||| Pour la montée, selon la page de la télécabine (date non lue)
+Couldn't load: check your connection ||| Chargement impossible : vérifiez votre connexion
+Couldn't load the areas. Check your connection and try again. ||| Impossible de charger les secteurs. Vérifiez votre connexion et réessayez.
+Today's open and closed areas couldn't be downloaded (no connection?): they show once the connection is back. Check ||| Les secteurs ouverts et fermés d'aujourd'hui n'ont pas pu être téléchargés (pas de connexion?) : ils s'affichent au retour de la connexion. Consultez
+Whistler Blackcomb's status ||| État selon Whistler Blackcomb
+Skiing: closed water supply areas, closed zones and closed huts now lead their cards, and lift status no longer shows the day's "Open" at night. Trips: costs add up right when one has no payer, past trips sit apart, and an item taken off the packing list can be put back. ||| Ski : les zones d'approvisionnement en eau, les secteurs et les refuges fermés sont maintenant indiqués en haut de leur fiche, et les remontées ne s'affichent plus « En service » la nuit. Sorties : le partage des coûts est juste quand une dépense n'a pas de payeur, les sorties passées sont à part, et un article retiré de la liste peut être remis.
+checked ||| vérifié le
+Listed as closed on this night ||| Indiqué comme fermé cette nuit-là

@@ -169,9 +169,12 @@
   // Not a hut listed as closed or with no overnight stays (data/huts.json): no trip there (rule 13).
   // A hut waits for that file, and the list it is missing from is drawn again once it is in.
   const hutsIn = () => !H.hutsIn || H.hutsIn();
-  const canStay = (x) => x.p.k !== "hut" || (hutsIn() && !(H.noNight && H.noNight(x.p)));
+  const nightsOf = (t) => (t && t.nights > 0 ? E.tripDates(t).slice(0, t.nights) : null);
+  const canStay = (x, t) => x.p.k !== "hut" || (hutsIn() && !(H.noNight && H.noNight(x.p, nightsOf(t))));
+  // A hut picked before the trip's dates moved into its closure says so.
+  const shutOn = (c, d) => { if (!c || c.kind !== "hut" || d < localDate(new Date()) || !hutsIn() || !H.noNight) return false; return H.noNight(H.place(c.id) || { id: c.id, k: "hut", ll: [c.lat, c.lon], n: c.name, x: c.tags || {} }, [d]); };
   const whenHuts = (draw) => { if (!hutsIn()) H.huts().then(draw); };
-  const nearSleeps = (t) => { const c = centre(t) || [map.getCenter().lat, map.getCenter().lng]; return oneEach(H.placesNear(c, 25, SLEEP).filter(canStay)).slice(0, 14).map((x) => x.p); };
+  const nearSleeps = (t) => { const c = centre(t) || [map.getCenter().lat, map.getCenter().lng]; return oneEach(H.placesNear(c, 25, SLEEP).filter((x) => canStay(x, t))).slice(0, 14).map((x) => x.p); };
   function campsHtml(t) {
     const redraw = () => {   // only this section (the trip's name and notes may be being typed), once nobody is in it
       const x = cur(), el = E.part("tpCamps");
@@ -183,7 +186,7 @@
     const near = nearSleeps(t), dates = E.tripDates(t);
     const rows = Array.from({ length: t.nights }, (_, i) => {
       const c = campOn(t, i), opts = uniq([c, ...near.map(placeOf)]);
-      return `<label class="tp-night"><b>Night ${i + 1} · ${esc(dayWord(dates[i]))}</b><select data-camp="${i}" aria-label="Where you sleep night ${i + 1}"><option value="">${c ? "Not picked" : "Pick where you sleep"}</option>${i > 0 && campOn(t, i - 1) && !(c && c.id === campOn(t, i - 1).id) ? `<option value="=prev">Same as night ${i}: ${esc(campOn(t, i - 1).name)}</option>` : ""}${opts.map((p) => `<option value="${esc(p.id)}" ${c && c.id === p.id ? "selected" : ""}>${esc(p.name)} (${esc(H.PLACES[p.kind] ? H.PLACES[p.kind].label.toLowerCase() : "camp")})</option>`).join("")}</select></label>`;
+      return `<label class="tp-night"><b>Night ${i + 1} · ${esc(dayWord(dates[i]))}</b><select data-camp="${i}" aria-label="Where you sleep night ${i + 1}"><option value="">${c ? "Not picked" : "Pick where you sleep"}</option>${i > 0 && campOn(t, i - 1) && !(c && c.id === campOn(t, i - 1).id) ? `<option value="=prev">Same as night ${i}: ${esc(campOn(t, i - 1).name)}</option>` : ""}${opts.map((p) => `<option value="${esc(p.id)}" ${c && c.id === p.id ? "selected" : ""}>${esc(p.name)} (${esc(H.PLACES[p.kind] ? H.PLACES[p.kind].label.toLowerCase() : "camp")})</option>`).join("")}</select></label>${shutOn(c, dates[i]) ? `<p class="sk-note"><b>Listed as closed on this night</b></p>` : ""}`;
     }).join("");
     const none = !near.length && !nightCamps(t).some(Boolean);
     return `${rows}<p class="sk-note">${none ? "No campsites or huts loaded near here yet: zoom the map in on where you're going (the brown pins), or " : "Or "}tap a campsite or hut on the map, then <b>🏕 Sleep here</b>. Campsites and huts come from OpenStreetMap and the clubs: check with whoever runs them before you go.</p>`;
@@ -466,7 +469,7 @@
       return;
     }
     if (kind !== "place" || ![...SLEEP, ...STARTS].includes(item.k)) return;
-    if (!canStay({ p: item })) return;
+    if (!canStay({ p: item }, cur() && !E.card.hidden ? cur() : null)) return;
     const box = document.createElement("div");
     box.className = "tp-place-go";
     const t = cur() && !E.card.hidden ? cur() : null, sleep = SLEEP.includes(item.k);
@@ -496,7 +499,7 @@
     const c = map.getCenter(), el = E.part("tpNear");
     if (!el) return;
     whenHuts(nearList);
-    const near = oneEach(H.placesNear([c.lat, c.lng], 30, [...SLEEP, "th"]).filter(canStay)).sort((a, b) => (SLEEP.includes(b.p.k) - SLEEP.includes(a.p.k)) || a.d - b.d).slice(0, 8);
+    const near = oneEach(H.placesNear([c.lat, c.lng], 30, [...SLEEP, "th"]).filter((x) => canStay(x))).sort((a, b) => (SLEEP.includes(b.p.k) - SLEEP.includes(a.p.k)) || a.d - b.d).slice(0, 8);
     el.innerHTML = near.length ? near.map(({ p, d }) => `<li><button type="button" data-hkp="${esc(p.id)}" data-go="1"><span>${esc(p.n)} <small>${esc(H.PLACES[p.k].label.toLowerCase())}</small></span><small>${d < 9.5 ? d.toFixed(1) : Math.round(d)} km</small></button></li>`).join("")
       : `<li class="sk-note">No campsites, huts or trailheads loaded near here: zoom the map in on where you're going.</li>`;
   }

@@ -4838,7 +4838,8 @@ async function sportRun(sport, dev) {
       }
       if (!r || r.bands.join("|") !== "Élevé|Considérable|Conditions de début de saison") throw new Error(`the French chips read ${JSON.stringify(r && r.bands)}, expected Élevé, Considérable, Conditions de début de saison`);
       for (const w of ["Plaque de neige de tempête", "Neige sèche sans cohésion"]) if (!r.card.includes(w)) throw new Error(`the French card lacks Avalanche Canada's "${w}"`);
-      if (/\bHaut\b|Storm Slab|Dry Loose/.test(r.card)) throw new Error("the French card has a word that isn't Avalanche Canada's French");
+      const odd = /.{0,30}(\bHaut\b|Storm Slab|Dry Loose).{0,20}/.exec(r.card.replace(/\s+/g, " "));
+      if (odd) throw new Error(`the French card has a word that isn't Avalanche Canada's French ("${odd[0]}")`);
     }, 300);
     // alex 2026-12-12 ("we see avalache twice", computer): a one-line Avalanche box with the ratings stood above the full
     // Avalanche card, which showed them again. He picked the full card at the top: the ratings show once, and the card
@@ -13462,6 +13463,9 @@ for (const dev of DEVICES) {
       .catch((e) => results.push({ sport: "planbutton", step: "Plan on the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     }
     if (mine("other hunts 3")) {
+    // Skiing bug hunt, third pass, and alex's cabin trip recording (2027-01-01): its steps live in scripts/ski3/check.mjs.
+    await import("./ski3/check.mjs").then((m) => m.ski3Check({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "ski3", step: "Skiing bug hunt 3", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Hiking bug hunt, Fable pass (2026-12-25): its steps live in scripts/hikehunt7/check.mjs.
     await import("./hikehunt7/check.mjs").then((m) => m.hikeHunt7Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hikehunt7", step: "Hiking bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));

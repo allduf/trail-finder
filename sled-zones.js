@@ -75,14 +75,22 @@
     rule: "An over-snow vehicle needs the park superintendent's written permission (Parks Canada).",
     info: "https://parks.canada.ca/",
   };
+  // Water supply areas closed to the public by who runs them (data age and closures check 2027-01-01, C7: a tour or a spot
+  // in the Capilano watershed said only "drinking water source"). The outlines are DataBC's community watersheds, by their
+  // ids here, with their boxes (so a card elsewhere never asks for the file). Seymour's outline takes in ground outside the
+  // closed part (the Lower Seymour reserve), so it isn't named.
+  const MV = { who: "Metro Vancouver", rule: "Metro Vancouver says its water supply areas are closed to public access.", url: "https://metrovancouver.org/services/water/the-regional-system" };
+  const CRD = { who: "Capital Regional District", rule: "The Capital Regional District says there is no public access to this water supply area.", url: "https://www.crd.ca/service/drinking-water/watershed-protection/greater-victoria-water-supply-area" };
+  const WATER = { "cw-16": { ...MV, b: [49.3881, -123.2081, 49.5595, -122.9991] }, "cw-208": { ...CRD, b: [48.4591, -123.6582, 48.5521, -123.581] }, "cw-150": { ...CRD, b: [48.5146, -123.7606, 48.6278, -123.6315] } };
   const PK_TYPE = { pp: "Provincial park", ra: "Recreation area", cons: "Conservancy", np: "National park" };
   // A regulation area's dates, as MMDD windows that can run over New Year.
-  const mmdd = (d = new Date()) => (d.getMonth() + 1) * 100 + d.getDate();
+  // By BC's calendar, whatever the phone's (hunt 2027-01-01, T1: on Tokyo time a closure ended a day early).
+  const mmdd = (d = new Date()) => { const [, m, x] = d.toLocaleDateString("sv-SE", { timeZone: "America/Vancouver" }).split("-"); return +m * 100 + +x; };
   const inWin = (t, [a, b]) => (a <= b ? t >= a && t <= b : t >= a || t <= b);
   const mvNow = (x, t = mmdd()) => x.w.some((w) => inWin(t, w)) && !x.x.some((w) => inWin(t, w));
   const isNow = (x, now) => (x.sch ? !x.k && mvNow(x) : now);   // closed to snowmobiles today (Sea to Sky zones: Dec 1 to May 31)
-  // Dec 1 to May 31, by the phone's calendar.
-  const inEffect = (d = new Date()) => d.getMonth() === 11 || d.getMonth() <= 4;
+  // Dec 1 to May 31.
+  const inEffect = (d = new Date()) => { const t = mmdd(d); return t >= 1201 || t <= 531; };
 
   let data = null, loading = null, parks = null, parksP = null, zFail = false, pFail = false, lastTry = 0;   // *Fail: the last download of that file failed
   // A file, or null when it isn't there (404). A failed download (no signal, a server error) is thrown and never kept:
@@ -94,9 +102,9 @@
     return (parksP = getJson("data/sled-parks.json").then((d) => { parks = d && Array.isArray(d.parks) ? d : { parks: [] }; parksP = null; pFail = false; if (data) { draw(); keyRender(); } window.dispatchEvent(new Event("tf:sled-zones")); return parks; },
       () => { parksP = null; pFail = true; keyRender(); return null; }));
   }
-  function load() {
+  function load(noParks) {
     // Parks come in their own file, asked at the same time; the closures draw as soon as theirs is in.
-    loadParks();
+    if (noParks !== true) loadParks();
     if (data || loading) return loading || Promise.resolve(data);
     return (loading = getJson("data/sled-zones.json")
       .then((d) => { data = d && (d.closed || d.ws || d.mv) ? d : { closed: [], ws: [], mv: [] }; (data.mv || []).forEach(numName); loading = null; zFail = false; draw(); keyRender(); window.dispatchEvent(new Event("tf:sled-zones")); return data; },
@@ -311,7 +319,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
   };
   function wsHtml(x, titled) {
     return `<div class="uh-state sz-ws" style="--c:${C.ws}"><i></i><div><small class="uh-who">Community watershed</small><b>${esc(titled ? "Drinking water source" : x.n)}</b>${wsLine(x, titled)}</div></div>
-      <p class="uh-rule">A community watershed designation on its own is not a closure. Other rules can apply to it; a closure order is shown above when there is one here.</p>
+      ${WATER[x.id] ? `<p class="uh-rule"><b>${esc(WATER[x.id].rule)}</b> ${linkA(WATER[x.id].url, WATER[x.id].who)}</p>` : `<p class="uh-rule">A community watershed designation on its own is not a closure. Other rules can apply to it; a closure order is shown above when there is one here.</p>`}
       <dl>${x.d ? `<dt>Designated</dt><dd>${esc(fmtDay(x.d))}</dd>` : ""}${x.law ? `<dt>Under</dt><dd>${esc(x.law)}</dd>` : ""}</dl>`;
   }
   function openBox(la, lo) {
@@ -458,7 +466,8 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     const h = at(la, lo), now = inEffect();
     // Parks' file not read (no connection): say so rather than show a park as having no rule (review of the 2026-12-17 hunt).
     const pkMiss = !parks ? `<p class="sk-note">${esc(PFAIL)}</p>` : "";
-    if (!h.closed.length && !h.mv.length && !h.pk.length && !h.ws.length) return pkMiss ? `<div class="sz-spot">${pkMiss}</div>` : "";
+    if (!h.closed.length && !h.mv.length && !h.pk.length && !h.ws.some((x) => !WATER[x.id])) return pkMiss ?   // (a closed water supply area leads on its own: waterSlot)
+      `<div class="sz-spot">${pkMiss}</div>` : "";
     const row = (c, who, b, n) => `<div class="uh-state" style="--c:${c}"><i></i><div><small class="uh-who">${esc(who)}</small><b>${esc(b)}</b>${n ? `<small>${esc(n)}</small>` : ""}</div></div>`;
     const mv = h.mv.slice().sort((a, b) => isNow(b) - isNow(a)).map((x) => {
       const part = x.k === "part", cnow = isNow(x);
@@ -468,13 +477,55 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       ...h.closed.map((x) => row(now ? C.closed : C.off, "Provincial closure", now ? "Closed to snowmobiles now" : "Closed to snowmobiles from December 1", x.n)),
       ...mv,
       ...h.pk.map((x) => (x.t === "np" ? row(C.park, "Parks Canada", "Over-snow vehicles only with written permission", x.n) : row(C.park, "BC Parks", "Snowmobiles only where a sign allows", x.n))),
-      ...h.ws.map((x) => row(C.ws, "Community watershed", "Drinking water source", x.n)),
+      ...h.ws.filter((x) => !WATER[x.id]).map((x) => row(C.ws, "Community watershed", "Drinking water source", x.n)),
     ])];
-    const src = [h.closed.length && ORDER.name, h.mv.length && REG_NAME, h.pk.some((x) => x.t !== "np") && PARK.name, h.pk.some((x) => x.t === "np") && NP.name, h.ws.length && "BC Data Catalogue (community watersheds)"].filter(Boolean);
+    const src = [h.closed.length && ORDER.name, h.mv.length && REG_NAME, h.pk.some((x) => x.t !== "np") && PARK.name, h.pk.some((x) => x.t === "np") && NP.name, h.ws.some((x) => !WATER[x.id]) && "BC Data Catalogue (community watersheds)"].filter(Boolean);
     // One whole sentence per source, so each gets its French (2026-12-19 snowmobile hunt C2: joined with ";" the French
     // never matched and the ministry's name stayed in English on This spot).
     return `<div class="sz-spot">${rows.join("")}<p class="sk-note">${src.map((x) => `<span>Source: ${esc(x)}.</span>`).join(" ")}</p>${pkMiss}<button type="button" class="sk-lowlink sz-more">The rules' own words and maps</button></div>`;
   }
+  // ---------- a closed water supply area leads This spot, a planned tour's card and a mapped route's (rule 13) ----------
+  // waterSlot(kind, lines): a place at the top of the card, filled once the outlines are in (asked only when the spot or
+  // the line is near one; the layer can be off). Same box as a resort's closed area (uphill.js .uh-shut), which also takes
+  // "Plan a tour from here" off This spot.
+  const waterAt = {};   // kind -> its card's lines
+  const segs = (lines, fn) => { for (const ln of lines) for (let i = 0; i < ln.length; i++) if (fn(ln[i], ln[i + 1] || ln[i])) return true; return false; };
+  const nearWater = (lines) => Object.keys(WATER).filter((id) => { const b = WATER[id].b; return segs(lines, (p, q) => Math.max(p[0], q[0]) >= b[0] && Math.min(p[0], q[0]) <= b[2] && Math.max(p[1], q[1]) >= b[1] && Math.min(p[1], q[1]) <= b[3]); });
+  const waterIn = (lines) => { const ids = nearWater(lines); return ids.length && data ? (data.ws || []).filter((x) => ids.includes(x.id) && segs(lines, (p, q) => segIn(p, q, x))) : []; };
+  const waterSrc = (W) => `${linkA(W.url, W.who)} <span>(outline: DataBC community watersheds${data.wsAt ? `, read ${esc(readOn(data.wsAt))}` : ""})</span>`;
+  const WMISS = "Couldn't check the closed water supply areas near here (no connection?).";
+  function waterHtml(kind) {
+    const lines = waterAt[kind];
+    if (!lines) return "";
+    if (!data) return zFail ? `<p class="uh-none">${esc(WMISS)}</p>` : "";
+    const hit = waterIn(lines), by = [...new Set(hit.map((x) => WATER[x.id].who))].map((w) => hit.filter((x) => WATER[x.id].who === w));
+    return by.map((xs) => `<div class="uh-shut" role="note"><p class="uh-sh"><b>${kind === "spot" ? "This spot is in a closed water supply area" : kind === "tour" ? "This tour goes into a closed water supply area" : "Goes into a closed water supply area"}</b></p>
+        <p>${xs.map((x) => `<span>${esc(x.n)}</span>`).join(", ")}</p><p>${esc(WATER[xs[0].id].rule)}</p><p class="uh-none">${waterSrc(WATER[xs[0].id])}</p></div>`).join("");
+  }
+  const fillWater = () => { for (const k in waterAt) document.querySelectorAll(`.sz-water[data-kind="${k}"]`).forEach((el) => { const h = waterHtml(k); if (el.innerHTML !== h) el.innerHTML = h; }); };
+  let waterTry = 0;
+  const askWater = () => { waterTry = Date.now(); if (!data) load(true).then(() => { fillWater(); window.dispatchEvent(new Event("tf:uphill-read")); }); };   // (the event: native 3D's slope card reads its rows again)
+  function waterSlot(kind, lines) {
+    waterAt[kind] = lines && lines.length && nearWater(lines).length ? lines : null;
+    if (!waterAt[kind]) return "";
+    askWater();
+    return `<div class="uh-slot sz-water" data-kind="${kind}">${waterHtml(kind)}</div>`;
+  }
+  // The same for a slope tapped in native 3D (winter.js tfSkiAvySpot), as plain rows like uphill.js spotLines.
+  function waterLines(lat, lon) {
+    const lines = [[[lat, lon]]];
+    if (!nearWater(lines).length) return "";
+    if (!data) { if (zFail && Date.now() - waterTry > 15e3) askWater(); if (zFail) return `<p class="sk-note">${esc(WMISS)}</p>`; askWater(); return ""; }
+    return waterIn(lines).map((x) => `<p class="sk-warn"><span>This spot is in a closed water supply area</span></p><p><span>${esc(x.n)}</span></p><p>${esc(WATER[x.id].rule)}</p><p class="sk-note">${waterSrc(WATER[x.id])}</p>`).join("");
+  }
+  window.addEventListener("online", () => { if (zFail && !data && waterTry) askWater(); });
+  window.addEventListener("tf:ski-select", (e) => {
+    const r = e.detail && e.detail.item, old = $("szWater"), tag = $("skRcTag");
+    if (old) old.remove();
+    const html = r && r.lines && r.src !== "plan" && tag ? waterSlot("line", e.detail.lines && e.detail.lines.length ? e.detail.lines : r.lines) : "";
+    if (!html) return;
+    const el = document.createElement("div"); el.id = "szWater"; el.innerHTML = html; tag.after(el);
+  });
   window.addEventListener("tf:ski-spot", (e) => {
     const d = e.detail || {}, key = `${d.lat},${d.lon}`;
     const put = () => {
@@ -487,6 +538,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     if (!on()) return;
     if (data && parks) put(); else loadAll().then(put, put);   // parks' rules too, before the lead is drawn
   });
-  window.tfSledZones = { colors: C, parksOk: () => !!parks, load, loadAll, reload: () => { data = null; loading = null; parks = null; parksP = null; zFail = pFail = false; return load(); }, at, closedAt, inEffect, open: openBox, spotLead, data: () => data, ready: () => !!(data && parks) };   // reload: the phone test's stand-in data
+  window.tfSledZones = { waterSlot, waterLines, colors: C, parksOk: () => !!parks, load, loadAll, reload: () => { data = null; loading = null; parks = null; parksP = null; zFail = pFail = false; return load(); }, at, closedAt, inEffect, open: openBox, spotLead, data: () => data, ready: () => !!(data && parks) };   // reload: the phone test's stand-in data
+  window.dispatchEvent(new Event("tf:uphill"));   // a card drawn before this file came asks again (winter.js)
   draw();
 })();

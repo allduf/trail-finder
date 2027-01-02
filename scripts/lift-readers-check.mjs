@@ -2,7 +2,7 @@
 // resort page's lift markup, as the resorts wrote it. Skiing bug hunt N6 (2026-12-22): Bromont, Mount St. Louis and
 // Mont Sutton changed their pages and their readers found no lifts, so every lift there sat grey with "hasn't posted
 // its lift status yet". Run with Node 22 or later (node --experimental-strip-types): .github/workflows/lift-readers.yml.
-import { PARSE } from "../supabase/functions/lift-status/index.ts";
+import { PARSE, stateOf, upState } from "../supabase/functions/lift-status/index.ts";
 
 const CASES = [
   ["bromont", `<div class="liste remonte grid-4"><span class="nom">#4 Télésiège sextuple et télécabines - L&#039;Express du Village</span>
@@ -48,5 +48,11 @@ for (const [id, html, want] of CASES) {
   if (!ok) bad++;
   console.log(`${ok ? "✓" : "✗"} ${id}: ${ok ? `${got.length} lifts read` : `read ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`}`);
 }
+// Skiing bug hunt 2027-01-01 (F2, F6, F9): the gondola page's own date, Mont Orford's "Open not groomed", and RCR's
+// "Stand By" ("Auto" stays unknown: nobody says what it means).
+const same = (what, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad++; console.log(`${ok ? "✓" : "✗"} ${what}: ${JSON.stringify(got)}${ok ? "" : `, wanted ${JSON.stringify(want)}`}`); };
+same("s2sg date", ["Friday, Jan 1, 2027 at 9:00 am", "Wednesday, December 9, 2026 at 8:30 am"].map((d) => PARSE.s2sg(`<div class=quick-info__text>OPEN 9am - 5pm</div><small>Last Updated: ${d}.</small>`).t), ["2027-01-01T16:00:00.000Z", "2026-12-09T15:30:00.000Z"]);
+same("uphill words", ["Open not groomed", "Open", "Closed", "Not open", "Ouverte non damée"].map(upState), ["open", "open", "closed", "unknown", "open"]);
+same("lift words", ["Stand By", "Standby", "Auto", "Open"].map(stateOf), ["hold", "hold", "unknown", "open"]);
 if (bad) { console.error(`Lift readers: ${bad} of ${CASES.length} resorts read wrong.`); process.exit(1); }
 console.log(`Lift readers: all ${CASES.length} resorts read their lifts.`);

@@ -41,6 +41,26 @@
     return false;
   }
   hidden.list = LIST;
+  // Huts closed for a time (data/huts.json "hut:shut": why; ":from"/":to" MM-DD every year, or ":until" a date; ":src" its
+  // page): on those days they are the huts "listed as closed" that Skiing and Hiking already lead with, with no booking and
+  // no trip there (rule 13; Skiing bug hunt 2027-01-01, F8: the R.C. Hind Hut, closed until July 2027, read "Must be booked").
+  hidden.shutHuts = function (huts) {
+    var d = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Edmonton" }), md = d.slice(5);
+    (huts || []).forEach(function (h) {
+      var t = h && h.tags, why = t && t["hut:shut"];
+      if (!why) return;
+      var from = t["hut:shut:from"], to = t["hut:shut:to"], until = t["hut:shut:until"], src = t["hut:shut:src"];
+      ["", ":from", ":to", ":until", ":src"].forEach(function (k) { delete t["hut:shut" + k]; });
+      if (until ? d >= until : from && to && !(from <= to ? md >= from && md <= to : md >= from || md <= to)) return;
+      // (a trip planned for after that can still sleep there: hike-trip.js)
+      var open = until || "";
+      if (!open) { var y = +d.slice(0, 4) + (md > to ? 1 : 0), n = new Date(Date.UTC(y, +to.slice(0, 2) - 1, +to.slice(3) + 1)); open = n.toISOString().slice(0, 10); t["hut:shuts"] = (+open.slice(0, 4) + (from < open.slice(5) ? 1 : 0)) + "-" + from; }
+      t["hut:reopens"] = open;
+      t["hut:closed"] = "yes"; t["winter:closure"] = why;
+      if (src) h.src = src;
+    });
+    return huts;
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = hidden;
   else root.tfHiddenPlace = hidden;
 })(typeof window !== "undefined" ? window : globalThis);

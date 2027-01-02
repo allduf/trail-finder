@@ -59,10 +59,12 @@ const r1 = (v) => Math.round(v * 10) / 10;
 for (const resort of doc.resorts) {
   for (const line of resort.lines) {
     const ski = pairs(line.g.ski), trip = [pairs(line.g.up), ski, pairs(line.g.out)].filter((l) => l.length > 1);
-    const d = await T.info([ski], dem), t = await T.info(trip, dem), c = T.terrainClass(t);
+    // climb: in the order it is skied, from the gate (keepDir). Turned to start at its low end, a trip that ends below its gate
+    // gave its descent as the climb (Skiing bug hunt 2027-01-01, F3: "↑ 1,473 m" for Oboe).
+    const d = await T.info([ski], dem), t = await T.info(trip, dem), way = await T.info(trip, dem, true), c = T.terrainClass(t);
     // The descent runs downhill from where it was drawn (info() turns a line to start at its low end).
     line.calc = { top: Math.round(d.max), bottom: Math.round(d.min), drop: Math.round(d.max - d.min), km: r1(d.total / 1000), maxSlope: Math.round(d.maxSlope),
-      faces: d.faces.slice(0, 3), k35: r1(d.km35), tripKm: r1(t.total / 1000), climb: Math.round(t.up), cls: c.c, why: c.why };
+      faces: d.faces.slice(0, 3), k35: r1(d.km35), tripKm: r1(t.total / 1000), climb: Math.round(way.up), cls: c.c, why: c.why };
     console.log(`${resort.name}: ${line.name}: ${line.calc.drop} m down, ${line.calc.maxSlope}°, ${line.calc.faces.join("/")}, class ${c.c} (${c.why.join("; ")})`);
   }
 }

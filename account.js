@@ -802,7 +802,9 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   const jparse = (v, d) => { try { const x = JSON.parse(v); return x == null ? d : x; } catch { return d; } };
   // A saved list both devices add to: items by id, the newer edit wins, minus those deleted (tf:listGone) after their
   // last edit. sorted: newest first (else this device's order, then the account's new ones). max: the page's own cap.
-  const listMerge = (key, idOf, whenOf, sorted, max) => (a, b, out) => {
+  // past: the ones to leave out first when there are more than max (trips that are over, the oldest first; trip-core.js does the same)
+  const tripPast = (t) => { const d = new Date(`${t.date}T12:00`); d.setDate(d.getDate() + (+t.nights || 0) + 1); return d < new Date() && !(t.plan && t.plan.sent && !t.plan.safe); };
+  const listMerge = (key, idOf, whenOf, sorted, max, past) => (a, b, out) => {
     const gone = {};
     jparse(out.listGone, []).forEach((g) => { if (g && g.k === key && !(gone[g.id] >= g.at)) gone[g.id] = g.at || 0; });
     const all = new Map();
@@ -814,6 +816,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     });
     let list = [...all.values()];
     if (sorted) list.sort((x, y) => whenOf(y) - whenOf(x) || (String(idOf(x)) < String(idOf(y)) ? -1 : 1));
+    if (past && list.length > max) { const out2 = new Set(list.filter(past).sort((x, y) => (x.date < y.date ? -1 : 1)).slice(0, list.length - max)); list = list.filter((e) => !out2.has(e)); }
     list = list.slice(0, max);
     return list.length ? JSON.stringify(list) : null;
   };
@@ -867,12 +870,12 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       const list = Object.values(all).sort((x, y) => y.at - x.at || (x.k + x.id < y.k + y.id ? -1 : 1)).slice(0, 300);
       return list.length ? JSON.stringify(list) : null;
     },
-    skiTrips: listMerge("skiTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20),         // cabin trips (cabin-trip.js)
-    hikeTrips: listMerge("hikeTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20),       // hike trips (hike-trip.js)
-    motoTrips: listMerge("motoTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20),       // moto trips (moto-trip.js)
-    fishingTrips: listMerge("fishingTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20), // fishing trips (fishing-trip.js)
-    huntTrips: listMerge("huntTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20),       // hunting trips (hunting-trip.js)
-    bikeTrips: listMerge("bikeTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20),       // bike trips (bike-trip.js)
+    skiTrips: listMerge("skiTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40, tripPast),         // cabin trips (cabin-trip.js)
+    hikeTrips: listMerge("hikeTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40, tripPast),       // hike trips (hike-trip.js)
+    motoTrips: listMerge("motoTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40, tripPast),       // moto trips (moto-trip.js)
+    fishingTrips: listMerge("fishingTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40, tripPast), // fishing trips (fishing-trip.js)
+    huntTrips: listMerge("huntTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40, tripPast),       // hunting trips (hunting-trip.js)
+    bikeTrips: listMerge("bikeTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40, tripPast),       // bike trips (bike-trip.js)
     skiTours: listMerge("skiTours", (t) => t.id, (t) => t.ed || t.at || 0, true, 50),         // Skiing: planned tours saved (winter.js)
     skiWatch: listMerge("skiWatch", (w) => w.k, (w) => w.at || 0, true, 40),                 // 🔔 Watch this tour (winter.js)
     motoRoutes: listMerge("motoRoutes", (r) => r.id, (r) => r.ed || r.at || 0, true, 40),   // Adventure moto saved routes
