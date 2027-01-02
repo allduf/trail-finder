@@ -1,7 +1,7 @@
 # Our own MapLibre Native engines
 
 The native 3D map in the iPhone and Android apps (the TrailMap plugin) draws with MapLibre Native. Since 2026-12-16 the
-apps use our own builds of the same two community terrain engines they used before, with three fixes of ours
+apps use our own builds of the same two community terrain engines they used before, with four fixes of ours
 (alex 2026-12-16: "Yes, patch the map engine"):
 
 | App | Engine source (unchanged except the patch) |
@@ -52,6 +52,18 @@ there. Counted with the engine's own code on an iPhone-size screen, for one laye
 | 2,000 m | 80, 14.6 | 12 -> 16 | 201 -> 58 |
 
 Only the default detail mode changes; the terrain's own squares (Adaptive) stay as they were.
+
+## The fourth fix: `quick-open.patch`
+
+alex's iPhone in Low Power Mode, 2027-01-01: Skiing's map took 5 to 6 s to come, with 46 of its 47 pictures already on the
+phone (1.6 s with Low Power Mode off). Two causes in the engine:
+
+- The threads that read the kept pictures and download the others ran at the system's low "Utility" level (nice 19 on
+  Android), which the phone slows down in Low Power Mode. They now run one step under the screen and touches
+  (UserInitiated; nice 4).
+- Every picture read was marked "used now" in the store with a write of its own, through to the disk (about 17 KB), and the
+  next picture waited behind it. A picture marked in the last 3 days is now only read. When the store is full the oldest
+  still go first, counted to within 3 days.
 
 ## Checks
 

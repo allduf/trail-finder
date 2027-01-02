@@ -73,7 +73,7 @@
   const STILL_MS = 2000;
   // around: the page shows around the native screen, as of aside()'s own timer (a move or a stop in between keeps it).
   let shown = false, aside = false, around = false, asideT = 0, moving = false, stillT = 0;
-  const rest = () => { try { if (window.tfRestFlat) window.tfRestFlat(open && shown && (under || !around), moving); } catch {} };
+  const rest = () => { try { if (window.tfRestFlat) window.tfRestFlat(open && shown && (under || !around), moving, open && !shown && underAsk); } catch {} };
   const moved = () => {
     clearTimeout(stillT);
     stillT = setTimeout(() => { moving = false; rest(); }, STILL_MS);
@@ -146,6 +146,8 @@
     has: (key) => !!nativeKeys && nativeKeys.has(String(key)),
     // pageKeys(): the page's own map keys show over the native map (it's under the page), so it needs none of its own.
     pageKeys: () => underAsk,
+    // shownNow(): the native map has shown (not only been asked for).
+    shownNow: () => shown,
     // base(): the style the native map was last sent ("winter", "sat", "vector"...).
     base: () => nativeBase,
     // adv(): ADV topo is what the native map shows in Map's place (native-contours.js adds its elevation lines).
@@ -191,9 +193,18 @@
   let beat = performance.now();
   const beats = setInterval(() => { const n = performance.now(), l = Math.round(n - beat - 50); beat = n; if (l > 50) { startAt.late += l; startAt.stuck = Math.max(startAt.stuck, l); } if (n > 10000) clearInterval(beats); }, 50);
   const flush = () => { if (!ready()) return; const w = keysWait; keysWait = []; w.forEach((f) => { try { f(); } catch {} }); };
-  const keysIn = (k) => { nativeKeys = k; startAt.keys = startAt.keys || Math.round(performance.now()); flush(); };
-  const buildIn = (b) => { appBuild = b > 0 ? b : 0; flush(); };
-  try { Promise.resolve(TrailMap.features()).then((r) => keysIn(new Set((r && r.keys) || [])), () => keysIn(new Set())); } catch { keysIn(new Set()); }
+  // What the app answered last time is taken at once, and the map asked for with it; today's answer takes its place as soon
+  // as it comes (it is the same one until the app is updated; only from a build
+  // that opens the map from above, the one thing it is kept for). alex's iPhone in Low Power Mode, 2027-01-01: the phone's map
+  // was asked for 1.4 to 1.5 s after the page began, part of it only waiting for this answer.
+  let leftGone = false;   // a map left from before this page loaded is gone (the end of this file)
+  const KEPT = "tf:nativeKeys";
+  let asked = false, built = !android;   // today's answers are in
+  const keep = () => { if (asked && built && nativeKeys.size) try { localStorage.setItem(KEPT, JSON.stringify({ k: [...nativeKeys], b: appBuild })); } catch {} };
+  try { const was = JSON.parse(localStorage.getItem(KEPT) || "null"); if (was && Array.isArray(was.k) && was.k.includes("flat") && (!android || was.b > 0)) { nativeKeys = new Set(was.k); if (android) appBuild = was.b; } } catch {}
+  const keysIn = (k) => { nativeKeys = k; asked = true; startAt.keys = startAt.keys || Math.round(performance.now()); keep(); flush(); };
+  const buildIn = (b) => { if (b > 0 || !appBuild) appBuild = b > 0 ? b : 0; built = b > 0; keep(); flush(); };
+  try { Promise.resolve(TrailMap.features()).then((r) => keysIn(new Set((r && r.keys) || [])), () => keysIn(nativeKeys || new Set())); } catch { keysIn(nativeKeys || new Set()); }
   if (android) {
     try {
       const A = C.registerPlugin ? C.registerPlugin("App") : (C.Plugins || {}).App;
@@ -202,7 +213,7 @@
       // A slow answer is not an old build. The Signal test, 2026-12-14: on a cold start the app's answer came after 2 s,
       // the page took it for an old build and opened the web 3D map. Asked again at 2 s; only after 15 s with no answer
       // at all does the page go the old builds' way (never a dead 3D button). Meanwhile 3D waits (claim() below).
-      setTimeout(() => { if (appBuild === null) ask(); }, 2000);
+      setTimeout(() => { if (!built) ask(); }, 2000);
       setTimeout(() => { if (appBuild === null) buildIn(0); }, 15000);
     } catch { buildIn(0); }
   }
@@ -339,12 +350,23 @@
   // rests gets the others there too (all), for a zoom out of up to 3 levels. Never before what's around the view.
   let area = null, restT = 0;
   const WIDE_FROM = 12, WIDE_MAX = 8e5;   // Leaflet zoom a wider box starts above; the most new trail text (characters) for it
-  const wideBox = (part = 1) => map.getBounds().pad((5 * Math.max(1, part * 2 ** Math.min(3, map.getZoom() - WIDE_FROM)) - 1) / 2);
+  // The page's box round what the phone shows (away: the page's map is at a popup far up the tipped map).
+  const viewBox = () => {
+    const b = map.getBounds(), c = map.getCenter();
+    if (!away || !nativeAt) return b;
+    const y = nativeAt.lat - c.lat, x = nativeAt.lon - c.lng;
+    return L.latLngBounds([b.getSouth() + y, b.getWest() + x], [b.getNorth() + y, b.getEast() + x]);
+  };
+  const wideBox = (part = 1) => viewBox().pad((5 * Math.max(1, part * 2 ** Math.min(3, map.getZoom() - WIDE_FROM)) - 1) / 2);
   function collect(keep = true, all = false) {
     const lines = new Map(), dots = new Map(), dashes = new Set(), tapped = new Map();
-    const near = map.getBounds().pad(2), hidden = new Map();
+    // While a build that takes changes still opens, only the trails on the screen and just around it: the rest (1.7 MB of
+    // text in Skiing at Whistler) follows once the map shows (later() in openNative).
+    const first = open && !shown && flatOpening && diffs();
+    const near = viewBox().pad(first ? 0.25 : 2), hidden = new Map();
+    const s = first ? null : window.tfNativeSeen(), far = s && s.bounds;   // all the ground a tipped map shows: closures are sent for it
     if (!diffs()) area = null;
-    else if (keep && (!area || !area.contains(near))) area = wideBox();
+    else if (keep && !first && (!area || !area.contains(near))) area = wideBox();
     const has = (k) => !!had && (had.lines.has(k) || had.dots.has(k));
     const paneHidden = (o) => {
       const name = (o.renderer && o.renderer.options.pane) || o.pane || "overlayPane";
@@ -357,7 +379,7 @@
       if (!(l instanceof L.Path) || l.options.tfYou || paneHidden(l.options) || (skips.length && skipped(l))) return;
       const bb = l.getBounds ? l.getBounds() : L.latLngBounds([l.getLatLng()]);
       if (!bb.isValid() || l instanceof L.Circle) return;   // circles (radius rings) aren't trails
-      if (!near.intersects(bb) && !(area && (all || has(L.stamp(l))) && area.intersects(bb))) return;
+      if (!near.intersects(bb) && !(far && l.options.closure && far.intersects(bb)) && !(area && (all || has(L.stamp(l))) && area.intersects(bb))) return;
       const tap = l.options.interactive !== false && l.listens("click");
       const f = featureOf(l, tap);
       if (!f) return;
@@ -414,7 +436,7 @@
   // zoom out. In a dense place the biggest box whose new trails fit (3, 2 or 1 levels out).
   function restSoon(ms = 1200) {
     clearTimeout(restT);
-    const may = () => open && diffs() && moveWait <= 500 && map.getZoom() > WIDE_FROM;
+    const may = () => open && (shown || !flatOpening) && diffs() && moveWait <= 500 && map.getZoom() > WIDE_FROM;
     if (!may()) return;
     restT = setTimeout(() => {
       if (!may() || !had || pending || (area && area.full && area.contains(wideBox(area.full / 2)))) return;
@@ -453,8 +475,12 @@
 
   // MapLibre's zoom is one less than Leaflet's (512 px tiles against 256).
   let following = false, nativeAt = null;
+  // A popup on far ground took the (hidden) page's map there (the tap below): what's sent stays what the phone shows, and
+  // once no popup is left the page's map goes back.
+  let away = false;
+  map.on("popupclose", () => { if (away) setTimeout(() => { if (away && open && under && nativeAt && !document.querySelector(".leaflet-popup")) { follow(nativeAt); later(0); } }, 400); });
   const follow = (e) => {
-    following = true;
+    following = true; away = false;
     // (the camera first: the flat map's move redraws pins for what the native map shows, tfNativeSeen below)
     nativeAt = { lat: e.lat, lon: e.lon, zoom: e.zoom, fz: null, pitch: e.pitch, bearing: e.bearing };
     try { map.setView([e.lat, e.lon], Math.max(3, Math.round(e.zoom + 1)), { animate: false }); } finally { following = false; }
@@ -494,7 +520,8 @@
     fingersSaid = false;
   });
   TrailMap.addListener("closed", (e) => {
-    open = false; clearTimeout(pending); pending = 0; moveWait = 500; flySport = null; forget(); focusSent = false;
+    if (!leftGone && open) return;   // a map left from before (end of this file), not the one just asked for
+    open = away = false; clearTimeout(pending); pending = 0; moveWait = 500; flySport = null; forget(); focusSent = false;
     try {
       leaveUnder();
       // (let go of before it showed: the page's own map was on screen, and may have moved since this one was asked for)
@@ -524,9 +551,26 @@
     // for the next moment (a popup making room for itself) aren't sent back to the native map.
     quietUntil = Date.now() + 1000;
     if (isFinite(e.x) && isFinite(e.y)) {
+      if (away && nativeAt) { map.closePopup(); follow(nativeAt); }   // a second far tap: the first's popup closes, as on the flat map, and this one is measured from what the phone shows
       const at = map.latLngToContainerPoint(latlng), r = mapEl.getBoundingClientRect();
-      following = true;
-      try { map.panBy([at.x - (e.x - r.left), at.y - (e.y - r.top)], { animate: false }); } finally { following = false; }
+      const put = () => {
+        following = true;
+        try {
+          if (map._panAnim) map._panAnim.stop();   // the popup's own slide into view would take it back
+          const p = map.latLngToContainerPoint(latlng);
+          map.panBy([p.x - (e.x - r.left), p.y - (e.y - r.top)], { animate: false });
+        } finally { following = false; }
+      };
+      // On a tipped map the ground under a finger near the top is far away, and the flat map went there with it: the runs,
+      // lifts and gates on the screen were then outside what it sends, and vanished until the next move (alex's recording,
+      // 2027-01-01 10:08 PM). That far it stays, unless a popup opens there; it goes back once that one closes (away, above).
+      const size = map.getSize(), off = Math.hypot(at.x - (e.x - r.left), at.y - (e.y - r.top));
+      if (off < Math.min(size.x, size.y) / 2) put();
+      else {
+        const pop = () => { put(); away = true; };
+        map.once("popupopen", pop);
+        setTimeout(() => map.off("popupopen", pop), 1000);
+      }
     }
     if (l) l.fire("click", { latlng });
     else map.fire("click", { latlng, layerPoint: map.latLngToLayerPoint(latlng), containerPoint: map.latLngToContainerPoint(latlng) });
@@ -943,7 +987,7 @@
     tipOnOpen = !want3d && tipOnOpen === "auto" && autoFor === sportNow() ? "auto" : false;
     if (want3d) closing = false;   // 3D opens next, not the map seen from above
   };
-  TrailMap.addListener("closed", () => { if (dropped) dropEnds(); if (!want3d) return; want3d = false; setTimeout(() => { if (!open && nativeOn() && !map.getContainer().classList.contains("is3d") && drawsAll() && !webOnly()) { bySwitch = true; native3d(); } }, 0); });
+  TrailMap.addListener("closed", () => { if (!leftGone) return; if (dropped) dropEnds(); if (!want3d) return; want3d = false; setTimeout(() => { if (!open && nativeOn() && !map.getContainer().classList.contains("is3d") && drawsAll() && !webOnly()) { bySwitch = true; native3d(); } }, 0); });
   let drawTimed = false;   // the native map's drawing time was sent this visit (usage.js Speed)
   function openNative(threeD, flat = false) {
     const close = document.getElementById("lmClose");
@@ -962,6 +1006,7 @@
     setBase(base);
     // The photo address with the app's own Esri key (map3d.js), and the page's language for place names (native 3D).
     const esri = window.tfEsriPhoto ? window.tfEsriPhoto() : null, lang = window.tfLang && window.tfLang.lang === "fr" ? "fr" : "en";
+    flatOpening = flat;
     forget();
     const snap = trailsFor(collect());
     // Under the page on a build that can (above); older builds don't know "under" and open over the page. Everyone since
@@ -970,7 +1015,8 @@
     // Testers only on a build with the later repairs under the page (drawn wait 11-28, see-through again 12-02): the
     // first builds that knew "under" lacked them, so a build that sends trail changes ("trailDiff", 12-11) stands for them.
     const und = threeD && !!nativeKeys && nativeKeys.has("under") && (isAdmin() || nativeKeys.has("trailDiff")) ? JSON.stringify(underGrid()) : undefined;
-    tipped = !flat; flatOpening = flat; underAsk = !!und; sentWaiting = false;
+    tipped = !flat; underAsk = !!und; sentWaiting = false;
+    rest();   // the page's line canvases paint less until the answer (map3d.js hold)
     const askedAt = Date.now(), seq = ++openSeq;
     startAt.asked = startAt.asked || Math.round(performance.now());
     // The first map of a visit is timed as an open, never as a switch. The menu over the map holds back only the one map.
@@ -993,7 +1039,7 @@
         if (seq !== openSeq || seq === dropped || seq === ended) return null;
         note(r);
         flatOpening = false;
-        if (!open) { underAsk = false; tipOnOpen = false; return null; }
+        if (!open) { underAsk = false; rest(); tipOnOpen = false; return null; }
         // Under the page, the native map must have drawn the spot before the page's flat map hides (alex's iPhone on LTE,
         // 2026-11-28: a blank white map under the buttons while its tiles came). Builds from 2026-11-28 wait for that
         // drawing (up to 15 s) and say drawn: false if it didn't come; older builds answer after 2.5 s whatever it drew,
@@ -1005,7 +1051,7 @@
           // 3D tapped while the one map waited: native 3D opens once this one has closed (it answers after 2.5 s, the
           // ground filling in as it comes), as a 3D tap on the page's flat map does (tough conditions test 2026-11-28).
           want3d = flat && tipOnOpen; again();
-          open = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++;
+          open = false; underAsk = false; rest(); tipOnOpen = false; if (flat) flatFails++;
           if (isAdmin() && window.tfUse) window.tfUse("view", "Native map not drawn in time · the 2D map stays", Date.now() - askedAt);
           TrailMap.close().catch(() => { want3d = false; });
           return false;
@@ -1021,7 +1067,7 @@
           if (picked && leftAt < tapped) nativeTimes({ ...r.times, late: r.drawn !== true }, Date.now() - picked, true);
           if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); nativeTimes(r.times, Date.now() - askedAt); }
           pageMoved();   // the page's map moved while the native one loaded
-          shown = true; rest(); restSoon(3000);
+          shown = true; rest(); restSoon(3000); later(300);   // the trails further out (collect's first)
           if (flat) { flatFails = 0; if (tipOnOpen === true || (tipOnOpen && autoFor === sportNow())) tip(true); syncSoon(); }   // a sport or style picked while it opened
           tipOnOpen = false;
           return true;
@@ -1031,10 +1077,10 @@
         if (underAsk) { underAsk = false; window.tfNative.send("ground"); }
         // The one map must be under the page (never a native screen over it): anything else closes again, and after
         // twice the page's own flat map stays for this visit.
-        if (flat && open) { flatFails++; TrailMap.close().catch(() => {}); return false; }
+        if (flat && open) { flatFails++; rest(); TrailMap.close().catch(() => {}); return false; }
         shown = true; rest(); restSoon(3000);
         return true;
-      }, () => { if (seq !== openSeq || seq === ended) return null; if (seq === dropped) { dropDone(); return null; } note(false); again(); open = false; shown = false; rest(); forget(); flatOpening = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++; return false; });
+      }, () => { if (seq !== openSeq || seq === ended) return null; if (seq === dropped) { dropDone(); return null; } note(false); again(); open = false; shown = false; underAsk = false; rest(); forget(); flatOpening = false; tipOnOpen = false; if (flat) flatFails++; return false; });
   }
   btn.addEventListener("click", () => openNative(false));
   btn3d.addEventListener("click", () => openNative(true));
@@ -1251,7 +1297,7 @@
     TrailMap.close().then(ends, ends);
   }
   function dropDone() {
-    open = false; forget(); dropEnds(); closing = false;
+    open = false; forget(); dropEnds(); rest(); closing = false;
     if (want3d) { want3d = false; bySwitch = true; native3d(); } else syncNow();
   }
   // 3D tapped while the one map opens: it tips up once it's in. With no signal nothing more comes after the first moments:
@@ -1292,14 +1338,14 @@
     openNative(true, true);
   }
   // The flat map's own close photos wait while the phone's map opens over it (index.html photoGrid "hold"): until that one
-  // has shown and had 2 s to sharpen, or 2.5 s in all. The app hasn't said what it can draw yet: it may still come.
+  // has shown and had 2 s to sharpen, or 4 s in all (2.5 until 2027-01-02: in Low Power Mode both maps then fetched the same photos). The app hasn't said what it can draw yet: it may still come.
   // null: the phone's map isn't coming, or there's no signal (photos saved on the phone cost no network): no wait.
   let flatFrom = 0;   // when this opening was first waited for: squares made over 3 s later (a map moved meanwhile) don't wait
   window.tfNative.flatWait = () => {
     if (!flatOpening) flatFrom = 0; else if (!flatFrom) flatFrom = performance.now();
     const soon = () => (ready() ? oneMap() : isAdmin() && oneMapStyle());
-    if (under || !navigator.onLine || !soon() || !(flatOpening ? performance.now() - flatFrom < 3000 : (!open && performance.now() < 6000))) return null;
-    const end = Date.now() + 2500;
+    if (under || !navigator.onLine || !soon() || !(flatOpening ? performance.now() - flatFrom < 4500 : (!open && performance.now() < 6000))) return null;
+    const end = Date.now() + 4000;
     return new Promise((ok) => {
       const look = () => { if (under) setTimeout(ok, 2000); else if (Date.now() > end || !soon()) ok(); else setTimeout(look, 100); };
       look();
@@ -1322,7 +1368,7 @@
     const t = e.pitch > 8;
     if (t !== tipped) { tipped = t; b3Label(); }
   });
-  TrailMap.addListener("closed", () => { tipped = true; cardUp = false; if (closing) syncNow(); else syncSoon(); closing = false; });
+  TrailMap.addListener("closed", () => { if (!leftGone && open) return; tipped = true; cardUp = false; if (closing) syncNow(); else syncSoon(); closing = false; });
   // The phone's own map drew nothing 8 s after opening (builds from 2026-11-27: alex's iPhone showed the page's buttons
   // over a black screen in every sport): back to the page's own flat map, with a note, and it doesn't open again by
   // itself this visit (a tap on 3D tries again). Never the web 3D map.
@@ -1371,13 +1417,18 @@
   // At once when Skiing's Winter is already set (alex's recording 2026-12-30: a blurry photo for half a second before the
   // phone's sharp map): nothing is left to settle, and the page's later scripts send their layers as they load.
   // A map left from before a reload (the end of this file) has to be gone first: its "closed" would end the new one.
-  let cleared = false;
+  // The app just started (nothing loaded before in this window: sessionStorage is empty): there can't be one.
+  let cleared = (() => { try { return !sessionStorage.getItem("tf:loadAt"); } catch { return false; } })();
   const skiNow = () => document.body.classList.contains("sport-ski");
   const syncStart = () => {
     clearTimeout(syncT);
     if (cleared && !open && skiNow() && oneMap()) { oneMapSync(); return; }
     syncT = setTimeout(oneMapSync, 150);
   };
+  // First of all, before any open: a map left from before this page loaded goes (the end of this file). After the listeners
+  // above: the app says "closed" to those that are there by then.
+  let leftClose = null;
+  try { leftClose = TrailMap.close ? Promise.resolve(TrailMap.close()) : null; } catch {}
   keysWait.push(syncStart);
   if (nativeKeys) syncStart();
   window.addEventListener("tf:basemap", () => { if (!startAt.asked && skiNow() && ready()) syncStart(); }, { once: true });   // Skiing's Winter, set a moment after this script
@@ -1422,7 +1473,7 @@
     if (document.hidden || !oneMapStyle() || mapEl.classList.contains("is3d")) { if (performance.now() < 20000) setTimeout(fullLook, 300); return; }
     if (under) { requestAnimationFrame(() => requestAnimationFrame(() => fullMap("the phone's map"))); return; }   // two frames on: shown, not only answered
     if (photoAt()) { fullMap("the page's map"); return; }
-    if (performance.now() < 20000) setTimeout(fullLook, 150); else fullMap("");
+    if (performance.now() < 20000) setTimeout(fullLook, underAsk ? 400 : 150); else fullMap("");
   };
   setTimeout(fullLook, 300);
 
@@ -1432,6 +1483,6 @@
   // it, and the 3D button and the tilt seemed to do nothing (alex 2026-11-22, after switching to French).
   // At once, not in a timer: on a busy phone a timer waits behind every script still to run. (The apps send "closed" before
   // they answer close(), in order.)
-  const gone = () => { cleared = true; if (!startAt.asked && skiNow() && ready()) syncStart(); };
-  if (TrailMap.close) TrailMap.close().then(gone, gone); else gone();
+  const gone = () => { leftGone = cleared = true; if (!startAt.asked && skiNow() && ready()) syncStart(); };
+  if (leftClose) leftClose.then(gone, gone); else gone();
 })();

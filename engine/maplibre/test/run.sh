@@ -27,3 +27,12 @@ curl -sfL "$src/$db" -o "$w/a/$db"
 cp "$w/a/$db" "$w/store_orig.cpp"
 (cd "$w/a" && git apply "$here/../store-size.patch")
 python3 "$here/store.py" "$w/store_orig.cpp" "$w/a/$db"
+
+# quick-open.patch: reading a kept picture again writes nothing (marks.py), and the store's threads aren't slowed down
+cp "$w/a/$db" "$w/store_before.cpp"
+for f in platform/darwin/core/nsthread.mm platform/android/src/thread.cpp; do mkdir -p "$w/a/$(dirname $f)"; curl -sfL "$src/$f" -o "$w/a/$f"; done
+(cd "$w/a" && git apply "$here/../quick-open.patch")
+python3 "$here/marks.py" "$w/store_before.cpp" "$w/a/$db"
+grep -A6 'void makeThreadLowPriority' "$w/a/platform/darwin/core/nsthread.mm" | grep -q 'NSQualityOfServiceUserInitiated;'
+grep -A12 'void makeThreadLowPriority' "$w/a/platform/android/src/thread.cpp" | grep -q 'setpriority(PRIO_PROCESS, 0, 4);'
+echo "✓ the store's and downloads' threads run at a normal priority (iPhone, Android)"

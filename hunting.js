@@ -669,7 +669,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   const culls = [];   // [layer group, [{ f, make, on: [polygons], lod }]]
   function cullSet(group) { group.clearLayers(); const items = []; culls.push([group, items]); for (let i = culls.length - 2; i >= 0; i--) if (culls[i][0] === group) culls.splice(i, 1); return items; }
   function cull() {
-    const v = map.getBounds().pad(1), s = v.getSouth(), w = v.getWest(), n = v.getNorth(), e = v.getEast(), z = map.getZoom();
+    const v = window.tfSeenBox ? window.tfSeenBox(1) : map.getBounds().pad(1), s = v.getSouth(), w = v.getWest(), n = v.getNorth(), e = v.getEast(), z = map.getZoom();
     const lod = THIN.findIndex(([m]) => z <= m);
     const out = (b) => b[2] < s || b[0] > n || b[3] < w || b[1] > e;
     for (const [group, items] of culls) for (const it of items) {

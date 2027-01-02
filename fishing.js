@@ -815,7 +815,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     loadZones().then((zs) => {
       if (!isFish()) return;
       zoneLayer.clearLayers(); labelLayer.clearLayers();
-      const z0 = map.getZoom(), view = map.getBounds().pad(0.5);
+      const z0 = map.getZoom(), view = window.tfSeenBox ? window.tfSeenBox(0.5) : map.getBounds().pad(0.5);   // all the ground a tilted 3D map shows
       zs.forEach((z, i) => {
         const area = isArea(z);
         if (area ? !aOn : !zOn) return;
@@ -858,7 +858,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     loadBoatZones().then((lakes) => {
       boatLayer.clearLayers(); boatLabels.clearLayers();
       if (!isFish() || !shown.has("launch") || map.getZoom() < 12) return;
-      const view = map.getBounds().pad(0.5);
+      const view = window.tfSeenBox ? window.tfSeenBox(0.5) : map.getBounds().pad(0.5);
       for (const l of lakes) {
         if (!view.intersects(L.latLngBounds(l.zones.flatMap((z) => z.p)))) continue;
         for (const z of l.zones) {

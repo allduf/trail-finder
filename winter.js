@@ -1444,7 +1444,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
           const mine = new Set((t.routes || []).map((r) => r.id).filter((id) => otherIds.has(id)));
           if (mine.size) {
             let n = 0;
-            for (const r of ski.routes) if (!mine.has(r.id) || r.home) ski.routes[n++] = r;
+            for (const r of ski.routes) if (!mine.has(r.id) || r.home) ski.routes[n++] = r; else undraw(r);
             ski.routes.length = n;
             mine.forEach((id) => otherIds.delete(id));
           }
@@ -1464,7 +1464,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         if (t.lifts && t.lifts.length && window.tfLifts) window.tfLifts.add(t);
         clearTimeout(canRedraw);
         // tf:ski-more first: rogers.js puts the official terrain classes on the new routes before they're drawn and listed.
-        const redraw = () => { canRedraw = 0; window.dispatchEvent(new CustomEvent("tf:ski-more")); if (sport === "ski") { drawSki(); renderList(); } };   // freeride.js
+        const redraw = () => { canRedraw = 0; window.dispatchEvent(new CustomEvent("tf:ski-more")); if (sport === "ski") { drawSki(true); renderList(); } };   // freeride.js
         // Squares already read (ahead, in another sport) are drawn at once, all together once the others already in are
         // added: a 50 ms timer waited behind the 3D map's first frames and Skiing's setup, ~0.7 s on a slowed phone
         // (alex 2026-12-07: 2 s is the ceiling, sport switches too). Squares from the network still wait 50 ms for each other.
@@ -1482,6 +1482,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if (p.name) r.name = p.name;
     // A line redrawn from a GPS track (alex 2026-11-05: the Poop Chutes, skied down the Phalanx Glacier, not from
     // the ridge where OpenStreetMap starts it), and a documented way the Safest way follows (ski-route.js wayOf).
+    undraw(r);
     if (p.g) { r.g = p.g; r.lines = p.g.map(lineOf); r.bounds = L.latLngBounds(r.lines.flat()); r.info = null; }
     if (p.way) r.way = true;
     r.tags = { ...(r.tags || {}), ...(p.tags || {}) };
@@ -1610,12 +1611,18 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       else if (!want && r.layers) { r.layers.forEach((l) => skiLayer.removeLayer(l)); r.layers = null; }
     }
   }
-  function drawSki() {
-    skiLayer.clearLayers(); hutLayer.clearLayers();
+  const undraw = (r) => { if (r.layers) { r.layers.forEach((l) => skiLayer.removeLayer(l)); r.layers = null; } };
+  // more: more squares came in with the map where it was: the runs already drawn stay (redrawn, each was painted again and
+  // sent to the phone's own map again, half of Skiing's opening in Low Power Mode, 2027-01-01).
+  function drawSki(more) {
+    more = more && !!skiBoxZ && skiBoxZ === map.getZoom() && (!skiBox || skiBox.contains(map.getBounds().pad(2)));
+    if (!more) skiLayer.clearLayers();
+    hutLayer.clearLayers();
     if (!ski) return;
     const box = skiAll() ? null : map.getBounds().pad(2.5);
     skiBox = box; skiBoxZ = map.getZoom();
     for (const r of ski.routes || []) {
+      if (more && r.layers) continue;
       r.layers = null;
       if (!typeOn(r.type) || !skiNear(box, r)) continue;
       r.layers = routeLayers(r);
