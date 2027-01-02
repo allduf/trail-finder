@@ -8068,6 +8068,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     } catch (_) {}
   };
   setTimeout(tripSports, 6000);
+  // A moto ride carried on with another sport open (the phone closed the app mid-ride): Adventure moto's script loads, for its check-in alarm.
+  const motoRide = () => { try { const R = window.tfRide; if (!window.tfMoto && R && R.riding() && R.sport && R.sport() === "moto" && (JSON.parse(localStorage.getItem("tf:motoSafe")) || {}).on) loadSport("moto").catch(() => {}); } catch (_) {} };
+  window.addEventListener("tf:ride", motoRide); setTimeout(motoRide, 3000);
   window.addEventListener("tf:settings-synced", (e) => { if (Array.isArray(e.detail) && e.detail.some((k) => /Trips$/.test(k))) setTimeout(tripSports, 500); });
   window.tfLoadMoto = () => loadSport("moto");
   // A sport's scripts that didn't come (the signal dropped just as the sport was picked, 2026-11-27 tough conditions

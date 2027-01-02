@@ -493,15 +493,16 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     const o2 = tzOff(tz, u - o * 60000);
     return u - (o2 == null ? o : o2) * 60000;
   }
-  function planTz(t) {
-    const pl = t.plan || {}, here = phoneTz();
-    if (pl.tz) return pl.tz;
-    if (pl.sent) return "";
-    const own = t.hut && window.tfSOSAt && window.tfSOSAt(t).jp ? "Asia/Tokyo" : (t.snap && t.snap.tz) || "";
-    if (!/\//.test(own)) return here;   // (none, or a forecast that answered in GMT)
-    const at = Date.parse(planOf(t).out + ":00Z"), o = tzOff(own, at);
+  // The trip's own zone: Japan's, or its forecast's ("" for none yet, or a forecast that answered in GMT).
+  const ownTz = (t) => { const z = t.hut && window.tfSOSAt && window.tfSOSAt(t).jp ? "Asia/Tokyo" : (t.snap && t.snap.tz) || ""; return /\//.test(z) ? z : ""; };
+  function tripTz(t) {   // the trip's own zone, or this phone's when its clock reads the same
+    const here = phoneTz(), own = ownTz(t), at = Date.parse(planOf(t).out + ":00Z"), o = own ? tzOff(own, at) : null;
     return o == null || o === tzOff(here, at) ? here : own;
   }
+  // Kept with the plan (plan.tz, and the trip's own zone then: plan.own) once its times are typed in or it is sent.
+  const planTz = (t) => { const pl = t.plan || {}; return pl.tz || (pl.sent ? "" : tripTz(t)); };
+  // The line under the two times, when the forecast names the trip's zone after the card was drawn (a box being typed in stays as it is).
+  const zoneLine = () => { const el = card.querySelector(".tp-zone"), z = cur && tzWord(planTz(cur)); if (el && z) el.textContent = `These times are ${z}.`; };
   const planAt = (t, k) => wallAt(planOf(t)[k], planTz(t));   // k: "out" or "help"
   const tzWord = (tz) => (tz && window.tfTzWord ? window.tfTzWord(tz) : "");
   // A time of the plan in words: with its zone for the contact (out), on this phone only when its clock differs.
@@ -510,7 +511,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     return when(s) + (w && (out || planAt(t, k) !== new Date(s).getTime()) ? ` (${w})` : "");
   };
   const planFor = (t) => ({ ...planOf(t), outW: planWhen(t, "out", true), helpW: planWhen(t, "help", true) });   // for the kits' planText
-  const planSig = (t) => { const p = planOf(t); return `${p.out}|${p.help}`; };
+  const planSig = (t) => `${planAt(t, "out")}|${planAt(t, "help")}`;   // the two moments a plan or an alert was sent with
   // The plan follows the trip's dates (Fable Hunting bug hunt pass 2, 2026-12-14, M6, every sport's trips: a plan sent
   // for Nov 3 stayed on Nov 3 after the trip moved to Nov 20, so the red "Back from your trip?" bar showed on Nov 4 and
   // no reminder was set for the real return). The plan remembers the trip's last day it was made for (plan.day); when
@@ -519,14 +520,23 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   // (plan.moved): the friend still has the old times. putTrip does this, then sets the phone's reminder again.
   const dayShift = (s, n) => { const m = /^(\d{4}-\d{2}-\d{2})(T.*)$/.exec(s || ""); return m ? addDays(m[1], n) + m[2] : s; };
   function planFollow(t) {
-    const pl = t && t.plan;
+    let pl = t && t.plan;
     if (!pl || !t.date || !Number.isFinite(t.nights)) return false;
+    // The trip's place moved to another time zone (a BC cabin changed for one in Japan): the same clock times, there.
+    let zone = false;
+    const own = pl.tz ? ownTz(t) : "";
+    if (own && own !== pl.own && (pl.own || own === "Asia/Tokyo")) {
+      const was = planAt(t, "out");
+      t.plan = pl = { ...pl, tz: tripTz(t), own };
+      zone = planAt(t, "out") !== was;
+      if (zone && pl.sent && !pl.safe) pl.moved = 1;
+    }
     const day = outDay(t);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
-    if (!pl.day) { pl.day = day; return false; }   // a plan from before this (or just started): it is for these dates
-    if (pl.day === day) return false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return zone;
+    if (!pl.day) { pl.day = day; return zone; }   // a plan from before this (or just started): it is for these dates
+    if (pl.day === day) return zone;
     const n = Math.round((Date.parse(day + "T12:00Z") - Date.parse(pl.day + "T12:00Z")) / 864e5);
-    if (!Number.isFinite(n)) { pl.day = day; return false; }
+    if (!Number.isFinite(n)) { pl.day = day; return zone; }
     t.plan = { ...pl, day, ...(pl.out ? { out: dayShift(pl.out, n) } : {}), ...(pl.help ? { help: dayShift(pl.help, n) } : {}), ...(pl.sent && !pl.safe ? { moved: 1 } : {}) };
     return true;
   }
@@ -607,7 +617,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   function remindSet(t0, ask) {
     if (!LN) return Promise.resolve();
     return lnNext(t0.id, async () => {
-      await lnOff(t0.id);
+      await lnOff(t0.id).catch(() => {});   // not taken off: the new one has the same number and replaces it
       let t = tripById(t0.id);   // as it is now: it may have been marked back or deleted since this was asked
       const due = () => !!t && waiting(t) && planAt(t, "out") > Date.now();
       if (!due()) return;
@@ -687,7 +697,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     const calOld = sent.cal && sent.txt === planSig(t);   // the new plan went out, the calendar alert in their phone is the old one
     const status = pl.safe ? `<p class="sk-note">✅ <span>You tapped I'm back:</span> <span>${esc(when(pl.safe))}</span>${sent.told === 0 ? `<br><span>The message to your contact wasn't sent.</span>` : ""}</p>`
       : isLate ? `<p class="tp-late"><span>Past your return time:</span> <span>${out}</span><br><span>Back? Tap I'm back and tell your contact.</span>${Date.now() > planAt(t, "help") ? ` <span>${sent.cal === planSig(t) ? "Their calendar alert has gone off." : "The time you gave to call for help has passed."}</span>` : ""}</p>`
-      : pl.moved ? `<p class="tp-late">${calOld ? `<span>Your contact has the new times, but the late alert in their calendar still rings at the old time: send the late alert again.</span>` : `<span>Your dates or times changed: send the plan again.</span><br><span>Your contact still has the old times, and a late alert already in their calendar rings at the old time.</span>`}<br><span>Your reminder:</span> <span>${out}</span></p>`
+      : pl.moved ? `<p class="tp-late">${calOld ? `<span>Your contact has the new times, but a late alert already in their calendar still rings at the old time: send the late alert again.</span>` : `<span>Your dates or times changed: send the plan again.</span><br><span>Your contact still has the old times, and a late alert already in their calendar rings at the old time.</span>`}<br><span>Your reminder:</span> <span>${out}</span></p>`
       : pl.sent ? `<p class="sk-note"><span>Sent:</span> <span>${esc(when(pl.sent))}</span><br><span>Your reminder:</span> <span>${out}</span>${cal}</p>` : "";
     return `<details class="tp-plan" ${t.planOpen || isLate || pl.moved ? "open" : ""}><summary>🛟 Tell someone your plan${isLate ? ` <small class="tp-late-tag">Overdue</small>` : pl.moved ? ` <small class="tp-late-tag">Send again</small>` : pl.sent ? " <small>sent</small>" : ""}</summary>
       <p class="sk-note">Leave it with someone at home: if you don't check in, they call for help.</p>
@@ -698,7 +708,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
         <label class="wide">Return time<input type="datetime-local" data-pl="out" value="${esc(pl.out)}"></label>
         <label class="wide">Call for help at (if no word from you)<input type="datetime-local" data-pl="help" value="${esc(pl.help)}"></label>
       </div>
-      ${zone && !pl.safe ? `<p class="sk-note">These times are ${esc(zone)}.</p>` : ""}
+      ${zone && !pl.safe ? `<p class="sk-note tp-zone">These times are ${esc(zone)}.</p>` : ""}
       ${status}${askHtml(t)}
       <div class="tp-btns"><button type="button" class="go" data-tp="plansend">📤 Send the trip plan</button><button type="button" data-tp="planics">⏰ Late alert for their calendar</button>
         ${window.tfLive ? `<button type="button" data-tp="live">📍 Live location</button>` : ""}${pl.sent && !pl.safe ? `<button type="button" data-tp="safe">✅ I'm back</button>` : pl.safe && sent.told === 0 ? `<button type="button" class="go" data-tp="safe">📤 Tell your contact</button>` : ""}</div>
@@ -1207,7 +1217,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     if (cur && d.name === offName(cur)) { const el = $("tpOff"); if (el && card.contains(el)) el.innerHTML = offHtml(cur); const b = card.querySelector('[data-tp="off"]'); if (b) b.textContent = `⤓ ${offSaved(cur) ? "Change the saved area" : "Save the trip offline"}`; }
   });
   const part = (id) => { const el = $(id); return el && card.contains(el) ? el : null; };   // this sport's card's own part (every sport's card has the same ids)
-  const renderDays = () => { const el = cur && part("tpDays"); if (el) el.innerHTML = `<h4>Each day</h4>${daysHtml()}`; renderPack(); };
+  const renderDays = () => { const el = cur && part("tpDays"); if (el) el.innerHTML = `<h4>Each day</h4>${daysHtml()}`; renderPack(); zoneLine(); };
   const renderLines = () => { const el = cur && part("tpLines"); if (el) el.innerHTML = `<h4>${esc(K.w.lines)}</h4>${linesHtml(cur)}`; };
   const renderPack = () => { const el = cur && part("tpPack"); if (el) el.innerHTML = packHtml(cur); };
   const renderPlan = () => { const el = cur && part("tpPlan"); if (el) el.innerHTML = planHtml(cur); };
@@ -1303,6 +1313,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
       cur.plan = { ...(cur.plan || {}), [k]: el.value.trim() };
       if (k === "out" && el.value && !(cur.plan.helpSet)) { const d = new Date(el.value); d.setHours(d.getHours() + 4); cur.plan.help = `${localDate(d)}T${d.toTimeString().slice(0, 5)}`; }
       if (k === "help") cur.plan.helpSet = 1;
+      if ((k === "out" || k === "help") && !cur.plan.tz) { const tz = planTz(cur) || phoneTz(); cur.plan.tz = tz; cur.plan.own = ownTz(cur); }   // typed in on the clock the card names
       if ((k === "out" || k === "help") && cur.plan.sent && !cur.plan.safe) cur.plan.moved = 1;   // your contact has the old times: send it again
       if (/^(who|car|friend)$/.test(k)) store.set("tripMe", { ...me(), [k]: el.value.trim() });   // the next trip starts with them
       putTrip(cur); if (k === "out" || k === "help") renderPlan(); if (k === "out") { remindSet(cur, false); backSync(); } return;
@@ -1343,9 +1354,11 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
         : shareFile(alertIcs(t2), `trip-alert-${slug(t)}.ics`, "text/calendar", `Add this to your calendar: it rings at ${pl.helpW} if you haven't heard from ${pl.who || "me"}.`);
       // The calendar alert has the whole plan in it. The message alone leaves an older alert ringing at the old time: the
       // plan then asks for that one too (alarms test 2027-01-02).
-      go.then((ok) => { if (!ok) return; const was = t.plan || {}, sig = `${pl.out}|${pl.help}`, ics = k === "planics";
-        t.plan = { ...was, who: pl.who, car: pl.car, friend: pl.friend, out: pl.out, help: pl.help, tz, sent: Date.now(), safe: 0, told: 1, ...(ics ? { cal: sig } : { txt: sig }),
-          moved: !ics && was.moved && was.cal && was.cal !== sig ? 1 : 0, day: outDay(t) }; putTrip(t); renderPlan(); renderPack(); remindSet(t, true); backSync(); });
+      go.then((ok) => { if (!ok) return; const was = t.plan || {}, sig = planSig(t2), ics = k === "planics";
+        // cal "?": a plan sent before these were kept, which may have had its alert sent too.
+        const cal = ics ? sig : was.cal || (was.sent && !was.txt ? "?" : "");
+        t.plan = { ...was, who: pl.who, car: pl.car, friend: pl.friend, out: pl.out, help: pl.help, tz, own: ownTz(t), sent: Date.now(), safe: 0, told: 1, cal, ...(ics ? {} : { txt: sig }),
+          moved: !was.safe && cal && cal !== sig && (cal !== "?" || was.moved) ? 1 : 0, day: outDay(t) }; putTrip(t); renderPlan(); renderPack(); remindSet(t, true); backSync(); });
     } else if (k === "safe") {
       // I'm back: the trip is marked back (the reminder is cancelled) and the message to your contact is ready to send.
       if (planOf(t).safe) { tellBack(t); return; }   // the message again

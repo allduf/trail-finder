@@ -94,7 +94,7 @@ export async function alarmsCheck(h) {
         await wait(200);
         await tap(page, "plansend");
         const c = await look(page, kit);
-        if (!/late alert in their calendar still rings at the old time/.test(c.text)) throw new Error("the trip moved and only the message was sent again: the card doesn't say that the calendar alert is the old one");
+        if (!/late alert already in their calendar still rings at the old time/.test(c.text)) throw new Error("the trip moved and only the message was sent again: the card doesn't say that the calendar alert is the old one");
         await tap(page, "planics");
         const d = await look(page, kit);
         if (/still rings at the old time|send the plan again/i.test(d.text)) throw new Error("both were sent again, but the card still asks for it");
@@ -149,7 +149,7 @@ export async function alarmsCheck(h) {
     const p = await open("America/Vancouver", "en", { "tf:sport": '"mtb"', "tf:hikeTrips": JSON.stringify([t, { ...t, id: "told", name: "Elfin Lakes", plan: { ...t.plan, safe: 0 } }]), "tf:backSet:hike": '["tback"]' }), { page } = p;
     try {
       await step(p, "hike", "A trip marked back on another device loses its reminder whatever sport is open", async () => {
-        await page.waitForFunction(() => localStorage.getItem("tf:backSet:hike") === "[]", null, { timeout: 15_000 }).catch(() => { throw new Error("the trip is back, and this phone kept its reminder because Hiking isn't open"); });
+        await page.waitForFunction(() => !/tback/.test(localStorage.getItem("tf:backSet:hike") || ""), null, { timeout: 15_000 }).catch(() => { throw new Error("the trip is back, and this phone kept its reminder because Hiking isn't open"); });
       }, 200);
       await step(p, "hike", "A plan sent before time zones were kept says its zone when it is sent again", async () => {
         await sportOn(page, "hike", "hike");
@@ -160,6 +160,28 @@ export async function alarmsCheck(h) {
         await tap(page, "plansend");
         const b = await look(page, "hike");
         if (!/8:00 p\.m\. \(Vancouver time\): call 911/.test(b.last.text || "") || b.plan.tz !== "America/Vancouver") throw new Error("an older plan sent again has no time zone");
+        // It may have had its calendar alert sent too: after the dates move, the card says so.
+        await page.evaluate(() => [...document.querySelectorAll('.tp-card button[data-tp="n+"]')].find((x) => x.getClientRects().length).click());
+        await wait(200); await tap(page, "plansend");
+        const c = await look(page, "hike");
+        if (/hasn't been sent/.test(c.text)) throw new Error("an older plan moved: the card says its calendar alert was never sent, which it can't know");
+        await page.evaluate(() => window.tfTrips.hike.close());
+      }, 200);
+      // The trip's own time zone comes with its forecast, after the card is drawn: the card and the message name the same
+      // one, and a trip moved to another zone asks to send its plan again (code review 2027-01-02).
+      await step(p, "hike", "The card and the plan sent name the same time zone, and a new place's zone asks to send again", async () => {
+        await page.route(/open-meteo/, async (r) => { await wait(900); await r.abort(); });
+        await page.evaluate(() => { const T = window.tfTrips.hike, t = T.newTrip(); t.name = "Far trip"; t.hut = { lat: 45.5, lon: -78.6, name: "Far camp", kind: "camp", tags: {} }; t.date = "2027-01-04"; t.nights = 2; T.start(t); });
+        await wait(150);
+        await page.evaluate(() => { const t = window.tfTrips.hike.cur(); t.snap = { at: Date.now(), rows: [], end: "", tz: "America/Toronto" }; });
+        await page.waitForFunction(() => /These times are Toronto time/.test([...document.querySelectorAll(".tp-plan")].map((x) => x.textContent).join(" ")), null, { timeout: 10_000 }).catch(() => { throw new Error("the forecast named the trip's zone, and the card still names the phone's"); });
+        await tap(page, "plansend");
+        const a = await look(page, "hike");
+        if (!/8:00 p\.m\. \(Toronto time\)/.test(a.last.text || "")) throw new Error("the plan sent doesn't name the zone on the card");
+        await page.evaluate(() => { const t = window.tfTrips.hike.cur(); t.snap = { ...t.snap, tz: "America/Halifax" }; [...document.querySelectorAll('.tp-card button[data-tp="p+"]')].find((x) => x.getClientRects().length).click(); });
+        await wait(600);
+        const b = await look(page, "hike");
+        if (!/Halifax time/.test(b.text) || !/send the plan again/.test(b.text) || !b.pend[0] || b.pend[0].at !== a.pend[0].at - 36e5) throw new Error(`the trip moved one time zone east and its plan didn't follow: ${b.text.slice(300, 700)}`);
       }, 200);
       await step(p, "cards", "Live location: sharing never stops before the Back by time", async () => {
         await page.waitForFunction(() => window.tfLive, null, { timeout: 10_000 });
@@ -198,7 +220,9 @@ export async function alarmsCheck(h) {
             T.ringTest(60); out.tel = document.querySelector(".mt-alarm a[href^=tel]").getAttribute("href"); document.querySelector(".mt-alarm [data-ok]").click();
             window.tfLeaflet.setView([50.1, -122.95], 11, { animate: false });
             // A ride started in Adventure moto, then a look at the ski map.
-            R.riding = () => true; window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: true } }));
+            // (a ride carried on after the phone closed the app says its sport: navigate.js)
+            R.riding = () => true; set("mtb"); await nap(200); window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: true, sport: "moto" } })); await T.naTest(NA); out.carried = mins[mins.length - 1];
+            window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: false } })); set("moto"); await nap(300); window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: true } }));
             await T.naTest(NA); set("mtb"); await nap(300); out.other = mins[mins.length - 1];
             R.riding = () => false; window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: false } })); await nap(100); out.end = mins[mins.length - 1];
           } finally { R.riding = was; window.tfYouNow = y; T.smsTest(null); await T.naTest(null); await T.safeTest(null, { on: false }); set("moto"); }
@@ -206,6 +230,7 @@ export async function alarmsCheck(h) {
         });
         if (!r.sms || !/^sms:\+16045550123/.test(r.sms) || !/I may need help/.test(r.sms) || !/doesn't have my location/.test(r.sms)) throw new Error(`with no location the alarm opened no text to the contact: ${r.sms}`);
         if (r.tel !== "tel:911") throw new Error(`the rider is in BC and the alarm offers ${r.tel}`);
+        if (r.carried !== 30) throw new Error(`a moto ride carried on with another sport open has no check-in alarm (${r.carried})`);
         if (r.other !== 30) throw new Error(`another sport opened mid-ride turned the check-in alarm off (${r.other})`);
         if (r.end !== 0) throw new Error("the ride ended in another sport and the alarm stayed on");
       }, 200);

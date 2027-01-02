@@ -2,7 +2,7 @@
 Trail Finder doesn't have my location right now. ||| Trail Finder n'a pas ma position en ce moment.
 The late alert for their calendar hasn't been sent. ||| L'alerte de retard pour leur calendrier n'a pas été envoyée.
 The time you gave to call for help has passed. ||| L'heure prévue pour appeler les secours est passée.
-Your contact has the new times, but the late alert in their calendar still rings at the old time: send the late alert again. ||| Votre contact a les nouvelles heures, mais l'alerte de retard dans son calendrier sonne encore à l'ancienne heure : renvoyez l'alerte de retard.
+Your contact has the new times, but a late alert already in their calendar still rings at the old time: send the late alert again. ||| Votre contact a les nouvelles heures, mais une alerte de retard déjà dans son calendrier sonne encore à l'ancienne heure : renvoyez l'alerte de retard.
 The message to your contact wasn't sent. ||| Le message à votre contact n'a pas été envoyé.
 Tell your contact ||| Aviser votre contact
 Your contact still has the plan: tell them it's off. ||| Votre contact a encore le plan : dites-lui que c'est annulé.

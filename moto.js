@@ -3636,7 +3636,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     ? (o) => CAPS.nativePromise("TrailGps", "checkin", o) : null;
   // A ride started in Adventure moto keeps its alarm when another sport is opened (alarms test 2027-01-02: a look at the
   // ski map mid-ride turned it off without a word). rideMoto: the ride going on was started here.
-  let rideMoto = false;
+  let rideMoto = (() => { try { const R = window.tfRide; return !!(R && R.riding() && R.sport && R.sport() === "moto"); } catch { return false; } })();
   const motoOn = () => isMoto() || rideMoto;
   let NAtest = null, naOff = false;   // the phone test's stand-in; the engine said it isn't recording: the page's own way
   const naOf = () => (naOff ? null : NAtest || NA0);
@@ -3703,9 +3703,10 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   window.addEventListener("tf:ride", (e) => {
     moveP = null; fixP = null; moveT = 0; moveAcc = 0; moveAt = Date.now();
     const on = !!(e.detail && e.detail.on), was = motoOn();
-    rideMoto = on && (isMoto() || rideMoto);
+    const sp = (e.detail && e.detail.sport) || "";   // the sport the ride is recorded as (navigate.js), when it says so
+    rideMoto = on && (sp ? sp === "moto" : isMoto() || rideMoto);
     if (on) { rideOnAt = Date.now(); naOff = false; }
-    if (was && safe.on) watchSafe();
+    if ((was || rideMoto) && safe.on) watchSafe();
   });
   // With another sport open the ride's fixes don't come here (navigate.js gives them to Adventure moto's strip only), so
   // the alarm listens by itself until the ride ends or Adventure moto is back: with none it would ring on a moving rider.
