@@ -1,5 +1,6 @@
 // The avalanche terrain class of every backcountry ski route (Skiing mode): data/ski-terrain.json.
-// For each ski touring, ski access, snowshoe and other winter route in data/ski.json and data/ski-canada/: an estimate of its terrain class
+// For each ski touring, ski access, snowshoe and other winter route in data/ski.json, data/ski-canada/, the lists kept by
+// hand (data/ski-hand/, data/ski-japan-hw/) and Japan's squares (jp/w/, from the japan-data branch): an estimate of its terrain class
 // (1 Simple, 2 Challenging, 3 Complex, like ATES), its lowest and highest points, and the numbers behind the class,
 // worked out by ski-terrain.js (the same file the site uses for a route's details) from the AWS terrain tiles.
 // The site uses it for the trip planner light in the route list (Avaluator chart: today's danger rating with the
@@ -24,6 +25,11 @@ const ski = JSON.parse(readFileSync(new URL("data/ski.json", root), "utf8"));
 const canDir = new URL("data/ski-canada/", root);
 const canTiles = existsSync(new URL("index.json", canDir)) ? Object.keys(JSON.parse(readFileSync(new URL("index.json", canDir), "utf8")).tiles || {}) : [];
 const canada = canTiles.flatMap((k) => { try { return JSON.parse(readFileSync(new URL(k + ".json", canDir), "utf8")).routes || []; } catch { return []; } });
+// The lists kept in the repository, and Japan's squares when the workflow put them in JP_DIR. Left out until 2027-01-01: Ask's
+// "simple ski tour near Niseko" led with Mount Yotei, Complex on its own card. A guidebook's own class (hand:cls) stays.
+const squares = (dir) => { try { return Object.keys(JSON.parse(readFileSync(new URL("index.json", dir), "utf8")).tiles || {}).flatMap((k) => { try { return JSON.parse(readFileSync(new URL(k + ".json", dir), "utf8")).routes || []; } catch { return []; } }); } catch { return []; } };
+const hand = ["data/ski-hand/", "data/ski-japan-hw/"].flatMap((d) => squares(new URL(d, root))).filter((r) => !(r.tags && r.tags["hand:cls"]));
+const japan = process.env.JP_DIR ? squares(new URL(`file://${process.env.JP_DIR.replace(/\/?$/, "/")}`)) : [];
 const outPath = new URL("data/ski-terrain.json", root);
 const old = existsSync(outPath) ? JSON.parse(readFileSync(outPath, "utf8")) : null;
 const prev = old && old.v === V ? old.routes || {} : {};
@@ -85,7 +91,10 @@ const hashOf = (r) => createHash("sha1").update(JSON.stringify(r.g)).digest("bas
 // Routes near each other one after another, so their tiles are still in the cache.
 const cellOf = (r) => `${Math.floor(r.g[0][0] * 10)},${Math.floor(r.g[0][1] * 10)}`;
 home.sort((a, b) => cellOf(a).localeCompare(cellOf(b)));
-const routes = [...home, ...canada.filter(usable).sort((a, b) => cellOf(a).localeCompare(cellOf(b)))];
+const seen = new Set();   // (a route crosses more than one square)
+const more = [...hand, ...japan].filter((r) => usable(r) && !seen.has(r.id) && seen.add(r.id));
+more.sort((a, b) => cellOf(a).localeCompare(cellOf(b)));
+const routes = [...more, ...home, ...canada.filter(usable).sort((a, b) => cellOf(a).localeCompare(cellOf(b)))];
 const out = {};
 let kept = 0, done = 0, failed = 0, skipped = 0;
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -103,6 +112,8 @@ for (const r of routes) {
     if (done % 100 === 0) console.log(`${done} routes worked out, ${fetched} tiles, ${Math.round((Date.now() - t0) / 1000)} s`);
   } catch (e) { failed++; if (prev[r.id]) out[r.id] = prev[r.id]; console.log(`${r.id}: ${e.message}`); }
 }
+// A night Japan's squares couldn't be read keeps their numbers.
+if (!japan.length) for (const [id, x] of Object.entries(prev)) if (!out[id] && x.top && x.top[1] > 100) { out[id] = x; kept++; }
 const count = [0, 0, 0, 0];
 Object.values(out).forEach((x) => count[x.c]++);
 writeFileSync(outPath, JSON.stringify({ v: V, builtAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"), source: "Estimated from AWS Terrain Tiles (Mapzen) by ski-terrain.js; not an official ATES rating", routes: out }));

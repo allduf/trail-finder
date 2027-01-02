@@ -26,6 +26,33 @@ ok(ch.r === 3 && ch.band === "alp" && ch.lifted, "challenging terrain: the alpin
 ok(T.light(ch.r, 2) === 1, "challenging terrain on that day: Extra caution, as Avalanche Canada shows");
 ok(T.light(T.chartDanger(dg, 3).r, 3) === 2, "complex terrain on that day: Not recommended");
 ok(!T.chartDanger(T.dangerIn({ alp: 4, tln: 0, btl: 0 }, bands, 600, 1200), 3).r, "a route in unrated bands gets no rating");
+// Japan (alex 2027-01-02, "Yes, rating and link only"): the Japan Avalanche Network's ratings go on no chart. A watched tour's
+// alert there is the network's own rating on the tour's bands, from Considerable up; in Canada it is the light, as before.
+const jp = { id: "jan-7" }, ca = { id: "x" };
+ok(T.ratingOnly(jp) && !T.ratingOnly(ca) && !T.ratingOnly(null), "ratings only for Japan's network");
+ok(T.watchLevel(jp, dg, 3).l === 0 && T.watchLevel(jp, dg, 3).dg.r === 2, "Japan: Moderate on the tour's bands never rings, whatever the terrain or the alpine's rating");
+ok([3, 4, 5].every((r) => { const w = T.watchLevel(jp, T.dangerIn({ alp: r, tln: 2, btl: 2 }, bands, 600, 2100), 1); return w.l === r - 2 && w.dg.r === r && w.dg.band === "alp" && !w.dg.lifted; }), "Japan: Considerable, High and Extreme ring as given");
+ok(T.watchLevel(jp, T.dangerIn({ alp: 4, tln: 0, btl: 0 }, bands, 600, 1200), 3).l === -1, "Japan: no rating on the tour's bands, no alert");
+ok(T.watchLevel(ca, dg, 3).l === 2 && T.watchLevel(ca, dg, 2).l === 1, "Canada: the light, as before");
+ok(T.watchKey({ k: "a", c: [42.9, 140.7] }) === "t:jp:a" && T.watchKey({ k: "a", c: [50.1, -122.9] }) === "t:a", "Japan's saved alert levels never compare with a light's");
+const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+for (const f of ["notify.js", "scripts/push-loam.mjs"]) ok(/TT\.watchLevel\(/.test(read(f)) && !/TT\.light\(/.test(read(f)), `${f}: watched tours go by watchLevel`);
+// The push job's own loop (scripts/push-loam.mjs), run on a watched tour in Japan and one in Canada with the same ratings.
+import { appFrench, pushWords } from "./push-words.mjs";
+const frT = await appFrench();
+{
+  const src = read("scripts/push-loam.mjs"), at = src.indexOf("for (const t of (w.tours"), loop = src.slice(at, src.indexOf("// An area whose bulletin just ran out", at));
+  const send = (id, d, fr) => {
+    const lines = [], area = { id, name: "Test", forecast: { id, days: [{ date: "2027-01-15", label: "Today", ...d }] } }, TT = { ...T, areaAt: () => area, bandsFor: () => bands };
+    new Function("w", "avyAreas", "TT", "was", "now", "names", "lines", "keys", "W", "avySoon", "avyDay", "avyJustEnded", "avyAll", loop)({ tours: [{ k: "a", n: "Tour", c: [42.9, 140.7], lo: 600, hi: 2100, cls: 3 }] }, [{ a: area }], TT, {}, {}, [], lines, [], pushWords(fr ? "fr" : "en", frT), (f) => f.days, () => "today", () => false, []);
+    return lines.join();
+  };
+  const hi = send("jan-7", { alp: 4, tln: 3, btl: 2 }, false), hiFr = send("jan-7", { alp: 4, tln: 3, btl: 2 }, true);
+  ok(/Tour: High .*alpine/.test(hi) && !/caution|recommended|light/i.test(hi), "push, Japan: the network's rating and its band, no light: " + hi);
+  ok(/Élevé/.test(hiFr) && !/Prudence|recommandé|feu/i.test(hiFr), "push, Japan, in French: " + hiFr);
+  ok(send("jan-7", { alp: 2, tln: 2, btl: 1 }, false) === "", "push, Japan: Moderate sends nothing, even on complex terrain");
+  ok(/Not recommended/.test(send("x", { alp: 4, tln: 3, btl: 2 }, false)), "push, Canada: the light, as before");
+}
 ok(day.alp === 3 && day.tln === 2 && day.btl === 2, "the day's ratings are never changed");
 if (bad) { console.log(`${bad} trip planner light check(s) failed`); process.exit(1); }
 console.log("Trip planner light: the chart and the rating it reads match Avalanche Canada's trip planner.");
