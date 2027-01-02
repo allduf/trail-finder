@@ -50,6 +50,9 @@ const BRIDGE = `(() => {
   (async () => {
     for (;;) {
       let c;
+      // A page got ready out of sight (page-over.js: My rides while Saved shows) leaves the questions to the page that
+      // shows: it took them, so "sport is null" and a screen that stood still (Big text, 2027-01-02).
+      if (window !== window.top && !innerWidth) { await new Promise((z) => setTimeout(z, 300)); continue; }
       try { const r = await f("/__cmd?pid=" + pid, { cache: "no-store" }); if (r.status !== 200) { await new Promise((z) => setTimeout(z, 300)); continue; } c = await r.json(); }
       catch { await new Promise((z) => setTimeout(z, 1000)); continue; }
       let out;
