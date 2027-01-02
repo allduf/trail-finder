@@ -256,7 +256,7 @@
     // the note under the days still names them offline (no "today", so a saved copy names weekdays, never "Today").
     const c = w.check, dates = new Set(rows.map((r) => r.date));
     const check = c ? { ...c, today: "", splits: (c.splits || []).filter((x) => dates.has(x.date)) } : null;
-    return { snap: { at: Date.now(), rows, before, end, ele: Math.round(ele || w.elevation || 0), example: S.example(), check } };
+    return { snap: { at: Date.now(), rows, before, end, tz: w.timezone, ele: Math.round(ele || w.elevation || 0), example: S.example(), check } };
   }
   // A time on the page, in the page's language (trip-core.js when() stays English: it also goes into texts shared out).
   const dayL = (date) => new Date(date + "T12:00").toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { weekday: "short", month: "short", day: "numeric" });   // dayWord in the page's language
@@ -441,12 +441,12 @@
       ...(t.hut ? [`Cabin: ${t.hut.name || hutName(t)}, ${ll(t.hut.lat, t.hut.lon)} https://www.google.com/maps?q=${t.hut.lat.toFixed(5)},${t.hut.lon.toFixed(5)}`] : []),
       `Going in: ${dayWord(t.date)}${w ? `, ${w.from.replace(/^Park /, "parking ")} (${ll(w.line[0][0], w.line[0][1])}), ${w.km.toFixed(1)} km and ${fmtM(w.up)} up, about ${fmtH(w.hIn)}` : ""}`,
       ...(w && w.names && w.names.length ? [`Way in: via ${w.names.join(", ")}`] : []),
-      `Nights: ${t.nights}. Back at the car by ${when(pl.out)}`,
+      `Nights: ${t.nights}. Back at the car by ${pl.outW || when(pl.out)}`,
       ...(tours.length ? [`Lines we may ski: ${tours.join(", ")}`] : []),
       ...(pl.car ? [`Car: ${pl.car}${w ? " at the parking above" : ""}`] : []),
       `Gear: avalanche beacons, shovels, probes, first aid${hasSat ? ", satellite messenger" : ""}, ${t.nights + 1} days of food + a spare day`,
-      ``, sosJp(t) ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a backcountry ski trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
-        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a backcountry ski trip. They call Search and Rescue. Read them this plan.`,
+      ``, sosJp(t) ? `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a backcountry ski trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
+        : `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a backcountry ski trip. They call Search and Rescue. Read them this plan.`,
       ...(t.hut && t.hut.tags.operator ? [`The cabin is run by ${t.hut.tags.operator}${t.hut.tags.website ? ` (${t.hut.tags.website})` : ""}.`] : []),
     ].join("\n");
   }
@@ -467,7 +467,7 @@
     if (g.drinking_water) out.push(`<span>💧 ${g.drinking_water === "no" ? "No water: melt snow" : esc(g.drinking_water === "yes" ? "Water" : g.drinking_water)}</span>`);
     if (g.toilets) out.push(`<span>${g.toilets === "no" ? "No outhouse" : "🚻 Outhouse"}</span>`);
     return `${out.length ? `<div class="tp-facts">${out.join("")}</div>` : ""}
-      ${g.operator ? `<p class="sk-note">Run by ${esc(g.operator)}${book || /^(required|only|yes)$/.test(g.reservation || "") ? "" : ". Check with them before you go: some cabins need booking or a permit."}</p>` : !out.length ? `<p class="sk-note">${esc(S.HUT_ABOUT[t.hut.kind] || S.HUT_ABOUT.basic_hut)} Check who runs it and if it needs booking before you go.</p>` : ""}
+      ${g.operator ? `<p class="sk-note">Run by ${esc(g.operator)}${book || /^(required|only|yes)$/.test(g.reservation || "") ? "" : ". Check with them before you go: some cabins need booking or a permit."}</p>` : !out.length ? `<p class="sk-note">${esc(S.HUT_ABOUT[t.hut.kind] || S.HUT_ABOUT.basic_hut)} <span>Check who runs it and if it needs booking before you go.</span></p>` : ""}
       ${g.description ? `<p class="sk-note">${esc(g.description)}</p>` : ""}`;
   }
   // The hut's closure notice (data/huts.json "winter:closure", with "winter:closure:website" for the notices) at the
@@ -533,10 +533,13 @@
     }
   }
 
+  // Closed or gone (Hokkaido Wilds, data/huts.json), or a day lodge with no overnight stays: no trip there.
+  const noStay = (h) => !!h.tags && !!(h.tags["hw:closed"] || h.tags["hut:closed"] || h.tags["hut:overnight"] === "no");
+
   // ---------- cabins near the middle of the map (the trips list, and a trip with no cabin yet) ----------
   async function nearCabins() {
     const c = map.getCenter(), ski = await S.loadSki();
-    const near = (ski?.huts || []).filter((h) => h.kind !== "shelter" && h.name && !(h.tags && h.tags["hw:closed"])).map((h) => ({ h, d: map.distance(c, [h.lat, h.lon]) })).sort((a, b) => a.d - b.d).slice(0, 6);
+    const near = (ski?.huts || []).filter((h) => h.kind !== "shelter" && h.name && !noStay(h)).map((h) => ({ h, d: map.distance(c, [h.lat, h.lon]) })).sort((a, b) => a.d - b.d).slice(0, 6);
     const el = E.part("tpNear");
     if (!el) return;
     el.innerHTML = near.length ? near.map(({ h, d }) => `<li><button type="button" data-hut="${esc(h.id)}"><span>${esc(h.name)}</span><small>${d < 9500 ? (d / 1000).toFixed(1) : Math.round(d / 1000)} km</small></button></li>`).join("")
@@ -552,7 +555,7 @@
   window.addEventListener("tf:ski-select", (e) => {
     const h = e.detail && e.detail.item, d = $("skDetail");
     if (!h || !d || h.lat == null || h.src === "c2c" || /^(parking|trailhead|shelter)$/.test(h.kind || "")) return;
-    if (h.tags && h.tags["hw:closed"]) return;   // closed or gone (Hokkaido Wilds): never invite a trip there (rule 13, Japan report E8)
+    if (noStay(h)) return;   // never invite a trip there (rule 13, Japan report E8)
     const row = document.createElement("button");
     const c = cur(), pick = c && !c.hut && !E.card.hidden;   // a trip with no cabin yet is open: this cabin goes in it
     row.type = "button"; row.className = "sk-tripgo"; row.textContent = pick ? `🏕 Use this cabin for ${hutName(c)}` : "🏕 Plan a cabin trip here";

@@ -55,7 +55,11 @@
 
   let E = null, $, esc, toast, fmtM, when, dayWord, addDays, localDate;   // the engine (trip-core.js) and its helpers
   const cur = () => E.cur();
-  const placeOf = (p) => ({ id: p.id, name: p.n || H.PLACES[p.k].label, kind: p.k, lat: p.ll[0], lon: p.ll[1], tags: { ...(p.x || {}), ...((p.club && p.club.tags) || {}) } });
+  const placeOf = (p) => {
+    const tags = { ...(p.x || {}), ...((H.clubOf && H.clubOf(p)) || {}).tags };
+    if (tags.reservation === "no") delete tags["reservation:website"];   // first come, first served: nothing to book
+    return { id: p.id, name: p.n || H.PLACES[p.k].label, kind: p.k, lat: p.ll[0], lon: p.ll[1], tags };
+  };
   const title = (t) => t.name || (t.hut && t.hut.name) || "My hike trip";
   const campsOf = (t) => t.camps || {};
   const campOn = (t, i) => campsOf(t)[i] || null;   // night i's camp (0 = the first night)
@@ -162,8 +166,20 @@
   // One of each name (a club's hut and the same hut on OpenStreetMap are one place).
   // One row per name (a campground mapped twice), and no emergency shelters: they're for emergencies, not for planning a night.
   const oneEach = (l) => { const seen = new Set(); return l.filter((x) => { const k = (x.p.n || "").toLowerCase(); return !/emergency/.test(k) && !seen.has(k) && seen.add(k); }); };
-  const nearSleeps = (t) => { const c = centre(t) || [map.getCenter().lat, map.getCenter().lng]; return oneEach(H.placesNear(c, 25, SLEEP)).slice(0, 14).map((x) => x.p); };
+  // Not a hut listed as closed or with no overnight stays (data/huts.json): no trip there (rule 13).
+  // A hut waits for that file, and the list it is missing from is drawn again once it is in.
+  const hutsIn = () => !H.hutsIn || H.hutsIn();
+  const canStay = (x) => x.p.k !== "hut" || (hutsIn() && !(H.noNight && H.noNight(x.p)));
+  const whenHuts = (draw) => { if (!hutsIn()) H.huts().then(draw); };
+  const nearSleeps = (t) => { const c = centre(t) || [map.getCenter().lat, map.getCenter().lng]; return oneEach(H.placesNear(c, 25, SLEEP).filter(canStay)).slice(0, 14).map((x) => x.p); };
   function campsHtml(t) {
+    const redraw = () => {   // only this section (the trip's name and notes may be being typed), once nobody is in it
+      const x = cur(), el = E.part("tpCamps");
+      if (!x || x.id !== t.id || !el) return;
+      if (el.contains(document.activeElement)) el.addEventListener("focusout", () => setTimeout(redraw), { once: true });
+      else el.innerHTML = `<h4>Where you sleep</h4>${campsHtml(x)}`;
+    };
+    whenHuts(redraw);
     const near = nearSleeps(t), dates = E.tripDates(t);
     const rows = Array.from({ length: t.nights }, (_, i) => {
       const c = campOn(t, i), opts = uniq([c, ...near.map(placeOf)]);
@@ -283,7 +299,7 @@
           return k < 0 ? null : { name: h.name, ele: h.ele, hi: top.temperature_2m_max[k], lo: top.temperature_2m_min[k], rain: top.precipitation_sum[k] || 0,
             snow: top.snowfall_sum[k] || 0, wind: top.wind_speed_10m_max[k], gust: top.wind_gusts_10m_max[k] }; })() });
     });
-    return { snap: { at: Date.now(), rows, end, ele: Math.round(ele), hp: rows.some((r) => r.top) } };
+    return { snap: { at: Date.now(), rows, end, tz: (got[locs.at(-1).ll.map((v) => v.toFixed(3)).join(",")] || {}).timezone, ele: Math.round(ele), hp: rows.some((r) => r.top) } };
   }
   const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
   const deg = (v) => (v == null ? "–" : `${Math.round(v) === 0 ? 0 : Math.round(v)}°`);
@@ -304,7 +320,7 @@
     }).join("");
     const far = v.rows.some((r) => r.code == null && v.end && r.date > v.end);
     return `<ul class="tp-days">${rows}</ul>
-      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(when(v.at))}</b> (no signal now). ` : v.at ? `Checked ${esc(when(v.at))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}`.replace(/\.$/, "") + ". " : ""}Weather where you sleep, a weather model's estimate (Open-Meteo, the middle of three models)${far ? `, about two weeks ahead at most: come back closer to the trip` : ""}. ${v.hp ? "High point: the highest spot on that day's hikes (pick a day beside each hike in Your hikes; hikes with no day count for every day without one), its height from the map's height data, the same models at that height." : "Add your hikes to also see the weather at their high point. Up high it can be colder, wetter and windier than at camp."}</p>`;
+      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(when(v.at))}</b> (no signal now). ` : v.at ? `Checked ${esc(when(v.at))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}`.replace(/\.$/, "") + ". " : ""}Weather where you sleep, a weather model's estimate (Open-Meteo, the middle of up to three models)${far ? `, about two weeks ahead at most: come back closer to the trip` : ""}. ${v.hp ? "High point: the highest spot on that day's hikes (pick a day beside each hike in Your hikes; hikes with no day count for every day without one), its height from the map's height data, the same models at that height." : "Add your hikes to also see the weather at their high point. Up high it can be colder, wetter and windier than at camp."}</p>`;
   }
 
   // ---------- parks, passes and warnings ----------
@@ -395,13 +411,13 @@
     return [`TRIP PLAN: ${title(t)} (${kind})`,
       `Who: ${pl.who || "me"}${t.people > 1 ? ` (${t.people} people)` : ""}`,
       ...(t.start ? [`Start: ${t.start.name}, ${ll(t.start.lat, t.start.lon)} ${link(t.start)}`] : []),
-      `First day: ${dayWord(t.date)}. Nights: ${t.nights}. Back at the car by ${when(pl.out)}`,
+      `First day: ${dayWord(t.date)}. Nights: ${t.nights}. Back at the car by ${pl.outW || when(pl.out)}`,
       ...(camps.length ? ["Where we sleep:", ...camps.map((x) => `- ${x}`)] : t.hut ? [`Place: ${t.hut.name}, ${ll(t.hut.lat, t.hut.lon)} ${link(t.hut)}`] : []),
       ...(hikes.length ? [`Hikes we plan: ${hikes.join(", ")}`] : []),
       ...(pl.car ? [`Car: ${pl.car}`] : []),
       `Gear: first aid, bear spray, headlamps${hasSat ? ", satellite messenger" : ""}, ${t.nights + 1} days of food + a spare day`,
-      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a hiking trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
-        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a hiking trip. They call Search and Rescue. Read them this plan.`,
+      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a hiking trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
+        : `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a hiking trip. They call Search and Rescue. Read them this plan.`,
     ].join("\n");
   }
 
@@ -450,6 +466,7 @@
       return;
     }
     if (kind !== "place" || ![...SLEEP, ...STARTS].includes(item.k)) return;
+    if (!canStay({ p: item })) return;
     const box = document.createElement("div");
     box.className = "tp-place-go";
     const t = cur() && !E.card.hidden ? cur() : null, sleep = SLEEP.includes(item.k);
@@ -471,14 +488,15 @@
     else t.start = pl;
     E.start(t);
     // The club's hut facts (booking, beds, price), when it has them.
-    if (p.k === "hut" && !p.club) H.club(p).then((c) => { if (!c) return; p.club = c; const x = E.tripById(t.id); if (!x) return; const q = placeOf(p); if (x.hut && x.hut.id === q.id) x.hut = q; for (const i in x.camps || {}) if (x.camps[i].id === q.id) x.camps[i] = q; E.putTrip(x, true); if (cur() === x) E.render(); });
+    if (p.k === "hut") H.club(p).then((c) => { if (!c) return; const x = E.tripById(t.id); if (!x) return; const q = placeOf(p); if (x.hut && x.hut.id === q.id) x.hut = q; for (const i in x.camps || {}) if (x.camps[i].id === q.id) x.camps[i] = q; E.putTrip(x, true); if (cur() === x) E.render(); });
   }
 
   // ---------- the trips list: places near the middle of the map ----------
   function nearList() {
     const c = map.getCenter(), el = E.part("tpNear");
     if (!el) return;
-    const near = oneEach(H.placesNear([c.lat, c.lng], 30, [...SLEEP, "th"])).sort((a, b) => (SLEEP.includes(b.p.k) - SLEEP.includes(a.p.k)) || a.d - b.d).slice(0, 8);
+    whenHuts(nearList);
+    const near = oneEach(H.placesNear([c.lat, c.lng], 30, [...SLEEP, "th"]).filter(canStay)).sort((a, b) => (SLEEP.includes(b.p.k) - SLEEP.includes(a.p.k)) || a.d - b.d).slice(0, 8);
     el.innerHTML = near.length ? near.map(({ p, d }) => `<li><button type="button" data-hkp="${esc(p.id)}" data-go="1"><span>${esc(p.n)} <small>${esc(H.PLACES[p.k].label.toLowerCase())}</small></span><small>${d < 9.5 ? d.toFixed(1) : Math.round(d)} km</small></button></li>`).join("")
       : `<li class="sk-note">No campsites, huts or trailheads loaded near here: zoom the map in on where you're going.</li>`;
   }

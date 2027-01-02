@@ -1,0 +1,1 @@
+The privacy page now says that a trip's plan, with its return time, is saved to your account when you're signed in. ||| La page Confidentialité dit maintenant que le plan d'un voyage, avec son heure de retour, est enregistré dans votre compte quand vous êtes connecté.
