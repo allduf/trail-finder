@@ -149,6 +149,11 @@ export function liftAirProblems() {
     if (!flatOf(ios + "NativeAirCable.swift").includes("forliftinliftswhere!offScreen(lift)&&grounded(lift)")
       || !flatOf(and + "src/main/cpp/air_cable.cpp").includes("if(b<a||!grounded(a,b))continue;"))
       problems.push("a lift in the air is drawn before the ground under it has loaded (NativeAirCable.swift grounded, air_cable.cpp grounded)");
+    // alex's iPhone, Tremblant, 2027-01-01 11:54 PM: far up the tilted 3D map the chairs kept the width of close ones and
+    // piled up into black scribbles along the cable. Each chair's width shrinks with how far it hangs (near()).
+    if (!flatOf(ios + "NativeAirCable.swift").includes("letseen=bw*min(1,near(s.x,s.y,s.z-hang,s.w-hang))") || !flatOf(ios + "NativeAirCable.swift").includes("seg(mid,bot,seen,dark)")
+      || !flatOf(and + "src/main/cpp/air_cable.cpp").includes("constdoubleseen=bw*std::min(1.0,near(s[0],s[1],s[2]-hang,s[3]-hang));") || !flatOf(and + "src/main/cpp/air_cable.cpp").includes("seg(mid,bot,seen,dark);"))
+      problems.push("chairs far up the 3D map keep the width of close ones and pile up into black scribbles (NativeAirCable.swift / air_cable.cpp: seen = bw * near())");
     for (const f of ["index.html", "sw.js"]) if (!rd(f).includes("native-air-cable.js?v=")) problems.push(`${f} doesn't load native-air-cable.js`);
     const src2 = read("native-air-cable.js"), srcB = read("native-air-lifts.js");
     const lifts = Object.entries(air).map(([id, a], k) => ({ id, c: "#e03131", k, n: "Lift", a: { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), hp: a.p.map((q) => (q[4] == null ? q[2] : q[4] + q[3])), ev: +a.cabin || 0, t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2], q[4] == null ? q[2] : q[4]]), c: [], kd: a.kind } }));

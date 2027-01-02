@@ -193,6 +193,21 @@ class AirCableLayer: MLNCustomStyleLayer {   // (NativeSky.swift draws the sky w
             v.append(Vertex(p: fa0, c: c)); v.append(Vertex(p: fa1, c: c)); v.append(Vertex(p: fb0, c: c))
             v.append(Vertex(p: fa1, c: c)); v.append(Vertex(p: fb1, c: c)); v.append(Vertex(p: fb0, c: c))
         }
+        // How big things look at a spot against the middle of the map: one point there (at this zoom) measured on screen,
+        // the longest of four ways across (east, north and the two between, so the map's turn hardly counts). About 1 near
+        // the middle, less farther up a tilted map.
+        func near(_ x: Double, _ y: Double, _ zAsl: Double, _ up: Double) -> Double {
+            let k = 1 / (512 * pow(2.0, zoom)), r = k * 0.7071
+            let c = clip(x, y, zAsl, up)
+            guard c.w > 1e-6 else { return 0 }
+            let cx = c.x / c.w, cy = c.y / c.w
+            var best = 0.0
+            for (dx, dy) in [(k, 0.0), (0.0, k), (r, r), (r, -r)] {
+                let e = clip(x + dx, y + dy, zAsl, up)
+                if e.w > 1e-6 { best = max(best, hypot((e.x / e.w - cx) * w / 2, (e.y / e.w - cy) * h / 2)) }
+            }
+            return best
+        }
         // A lift whose whole box is off one side of the screen (all eight corners in front of the camera) is skipped.
         func offScreen(_ l: Lift) -> Bool {
             var left = true, right = true, below = true, above = true
@@ -234,8 +249,13 @@ class AirCableLayer: MLNCustomStyleLayer {   // (NativeSky.swift draws the sky w
                 let hang = lift.cabin ? 1.5 : 1.8, body = lift.cabin ? 2.6 : 1.4, bw = max(2.0, min(6.0, (lift.cabin ? 2.6 : 1.8) * pow(2.0, zoom - 15)))
                 for s in lift.s {
                     let top = clip(s.x, s.y, s.z, s.w), mid = clip(s.x, s.y, s.z - hang, s.w - hang), bot = clip(s.x, s.y, s.z - hang - body, s.w - hang - body)
+                    // Narrower the farther it hangs: far up a tilted map the chairs kept the width of close ones and piled up
+                    // into black scribbles along the cable (alex's iPhone, Tremblant, 2027-01-01 11:54 PM). Too small to see:
+                    // left out.
+                    let seen = bw * min(1, near(s.x, s.y, s.z - hang, s.w - hang))
+                    if seen < 1 { continue }
                     seg(top, mid, 0.6, dark)
-                    seg(mid, bot, bw, dark)
+                    seg(mid, bot, seen, dark)
                 }
             }
         }
