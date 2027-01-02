@@ -1542,7 +1542,7 @@ out center tags qt;`;
   // shown as a closure.
   async function warningsNear(h, parks, use) {   // use: the closures data to read instead (the phone test's)
     if (!closeP) closeP = nightly("closures.json").catch(() => { closeP = null; return null; });
-    if (!firesP) firesP = Promise.all(["fires.json", "fires-ca.json"].map((f) => nightly(f).catch(() => null))).then((fs) => fs.flatMap((f) => ((f && f.fires) || []).map((x) => ({ ...x, at: f.builtAt }))));
+    if (!firesP) firesP = Promise.all(["fires.json", "fires-ca.json"].map((f) => nightly(f).catch(() => null))).then((fs) => fs.flatMap((f) => ((f && f.fires) || []).map((x) => ({ at: f.builtAt, ...x }))));
     const [d, fires] = use ? [use, []] : await Promise.all([closeP, firesP]), c = h.c, out = [];
     const mine = new Set(h.ways.map((w) => nameKey(w.t.name)).concat(nameKey(h.name)).filter(Boolean));
     // An empty list is an answer too (the live lookup found the hike in no park): no park-wide notice is its own.

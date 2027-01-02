@@ -3,6 +3,7 @@ name: Wildfires data
 # Every 3 hours, collect current BC Wildfire Service fires and fire perimeters near the region into data/fires.json,
 # and the rest of Canada's (CWFIS national fires and satellite fire areas, Alberta Wildfire fires, fire control orders
 # and evacuations) into data/fires-ca.json, shown with the "Wildfires" button on the website.
+# On time thanks to scripts/ci/clock.mjs, which starts this at the times below when GitHub doesn't.
 on:
   schedule:
     - cron: "37 */3 * * *"
@@ -10,7 +11,7 @@ on:
 
 permissions:
   contents: write
-  pages: write
+  actions: write   # start "Publish website"
 
 concurrency:
   group: wildfires
@@ -33,6 +34,7 @@ jobs:
         if: github.ref_name == 'main'
         run: bash scripts/site-data.sh save "Wildfires data" data/fires.json data/fires-ca.json
       - name: Publish the website
+        if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent || echo "Pages will publish on its own."
+        run: gh workflow run pages.yml --ref main -R "$GITHUB_REPOSITORY" || echo "::warning::Couldn't start the website publish; the next one takes this data along."

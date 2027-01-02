@@ -112,7 +112,7 @@ dialog.live .lv-pin { flex: none; }
   // me: { grp, id, secret, name, due (ms or null), until (ms), since (ms) } while sharing, else null
   let me = ls.get("liveShare", null);
   if (me && !(me.until > Date.now())) { me = null; ls.set("liveShare", null); }
-  let watch = null, lastFix = null, fixAt = 0, lastSent = 0, sendErr = "", sending = false;
+  let watch = null, lastFix = null, fixAt = 0, lastSent = 0, sendErr = "", sending = false, again = false;   // again: a new position came by a forced send while another was on its way
   const sharing = () => !!me;
 
   function startGps() {
@@ -153,7 +153,8 @@ dialog.live .lv-pin { flex: none; }
     if (!me || !lastFix) return;
     // A forced send (a sport switch, the page back) while another is on its way still asks for a new position when
     // the last one is old: it was dropped, and the share stayed on the old position (phone test advhunt5, 2026-12-26).
-    if (sending) { if (force && Date.now() - fixAt > OLD_FIX_MS) freshFix(); return; }
+    // A new one that comes in meanwhile is sent after it (weak signal: it waited for the next GPS fix, 2027-01-02).
+    if (sending) { if (force) { if (Date.now() - fixAt > OLD_FIX_MS) freshFix(); else again = true; } return; }
     if (Date.now() > me.until) { stop(true); return; }
     if (Date.now() - fixAt > OLD_FIX_MS) { if (force || meetDirty) freshFix(); return; }
     if (!force && !(meetDirty && ext !== false) && Date.now() - lastSent < sendMs()) return;   // a server without meeting spots: no send at each fix
@@ -183,6 +184,8 @@ dialog.live .lv-pin { flex: none; }
     }
     sending = false;
     render();
+    // Not at once: the server leaves out a position that comes within 5 s of the last one it kept (live_put).
+    if (again) { again = false; setTimeout(() => send(true), 6000); }
   }
   // In the iPhone app the app's GPS sends too, with the phone locked
   const CAP = window.Capacitor;

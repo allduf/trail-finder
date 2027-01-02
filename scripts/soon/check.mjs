@@ -35,6 +35,10 @@ export async function soonCheck({ phone, step, SITE, wait }) {
   const asked = (page, re) => page.evaluate((s) => window.__asked.filter(([u]) => new RegExp(s).test(u)), re.source);
   const trails = (page) => page.evaluate(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { const o = l.options || {}; if ((o.pane === "allTrails" || (o.renderer && o.renderer.options.pane === "allTrails")) && l.getLatLngs) n++; }); return n; });
 
+  // Did trails show? One look that sees them is enough: when a rating or official square comes in, their lines are taken off and
+  // drawn again 60 ms later (allRedo, index.html), and a second look right in between said "no trails" (PR 1622's phone test, 2027-01-02).
+  const shown = async (page, looks, ms) => { for (let i = 0; i < looks; i++) { if (await trails(page)) return true; await wait(ms); } return false; };
+
   const p = await open(false), { page } = p;
   try {
     await step(p, "soon", "Skiing's run files are asked for before anything else at the next opening, once each", async () => {
@@ -88,8 +92,7 @@ export async function soonCheck({ phone, step, SITE, wait }) {
       await wait(1500);
       if (!failed) throw new Error("the file wasn't asked for");
       await w.page.click("#sportMenu [data-sport=mtb]");
-      for (let i = 0; i < 40 && !(await trails(w.page)); i++) await wait(250);
-      if (!(await trails(w.page))) throw new Error("no trails in Mountain biking");
+      if (!(await shown(w.page, 40, 250))) throw new Error("no trails in Mountain biking");
       for (const k of Object.keys(asked)) if (asked[k] < 2) throw new Error(`the ${k} square that failed (asked ${asked[k]} times) wasn't asked for again`);
       // And with a signal that stays weak: three quick moves of the map ask for a failed square once, and check no trail again.
       const weak = await w.page.evaluate(async () => {
@@ -120,8 +123,7 @@ export async function soonCheck({ phone, step, SITE, wait }) {
         await o.page.click("#sportMapBtn");
         await o.page.waitForFunction((u) => window.__asked.some(([x]) => x === u), `data/${kind}/50_-123.json`, { timeout: 5000 });
         await o.page.click("#sportMenu [data-sport=mtb]");
-        for (let i = 0; i < 120 && !(await trails(o.page)); i++) await wait(50);
-        if (!(await trails(o.page))) throw new Error("no trails in Mountain biking");
+        if (!(await shown(o.page, 120, 50))) throw new Error("no trails in Mountain biking");
         if (!came) throw new Error(`the trails were sorted before the ${kind} square was in`);
       }, 200);
     } finally { await o.ctx.close().catch(() => {}); }
