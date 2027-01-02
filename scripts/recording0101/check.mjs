@@ -26,7 +26,9 @@ export async function recording0101Check(h) {
       await page.evaluate(() => document.querySelectorAll("#tabbar [data-nav]")[1].click());
       await step(p, "ski", "Avalanche weather: a small move of the map keeps the last reading, named as the last spot's", async () => {
         const ready = () => page.waitForFunction(() => { const t = (document.getElementById("avWx") || {}).textContent || ""; return /Avalanche weather at/.test(t) && !/last spot/.test(t); }, null, { timeout: 20_000 });
-        await ready();
+        // The bulletin first: until it is in, the forecast area isn't known and its arrival is rightly read anew.
+        await page.waitForFunction(() => /Issued/.test((document.getElementById("avCard") || {}).textContent || ""), null, { timeout: 15_000 }).catch(() => {});
+        await wait(300); await ready();
         net.hold = 1500;
         // Every text the card shows until the new reading is in.
         await page.evaluate(() => { const seen = window.__seen = []; const add = () => { const t = (document.getElementById("avWx") || {}).textContent || ""; if (t !== seen[seen.length - 1]) seen.push(t); }; window.__mo = new MutationObserver(add); window.__mo.observe(document.getElementById("avCard"), { childList: true, subtree: true, characterData: true }); });
@@ -79,6 +81,9 @@ export async function recording0101Check(h) {
         let t = await line();
         for (let i = 0; i < 20 && !re.test(t); i++) { await wait(100); t = await line(); }
         if (!re.test(t)) throw new Error(`by the numbers: "${t.slice(0, 120)}"`);
+        // Closed again: two places' numbers can be the same in the made-up weather, which the "twice on screen" check counts.
+        await page.evaluate(() => { const b = document.querySelector(".tdy.open [aria-expanded=true]"); if (b) b.click(); });
+        if (await page.evaluate(() => !!document.querySelector(".tdy.open"))) throw new Error("the Today card didn't close");
       });
     } finally { await p.ctx.close().catch(() => {}); }
   }
