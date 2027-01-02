@@ -110,7 +110,7 @@
   function load(b, force) {
     const { s, w, n, e, key } = boxOf(b), have = boxes.get(key);
     if (have && !force && (have.p || Date.now() - have.at < TTL)) return have.p || Promise.resolve(have.rows);
-    const box = { at: Date.now(), rows: inBox([s, w, n, e]), p: null, state: have ? have.state : "" };
+    const box = { at: Date.now(), rows: inBox([s, w, n, e]), p: null, state: have && have.state !== "fail" ? have.state : "" };   // asked again after a failed read: not failed until it answers
     boxes.set(key, box);
     box.p = read(s, w, n, e).then((rows) => {
       box.p = null; box.at = Date.now();
@@ -285,6 +285,7 @@
         const m2 = box.querySelector(".rr-msg"); if (m2) m2.textContent = `Posted. A mistake? Tap “${T.undo}” beside it in the next 10 minutes (Delete after that).`;
       });
     };
+    const read = load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5]);   // asked before the first drawing, so it says "Loading…", not an earlier read's "Couldn't load"
     paint();
     // The reports show as soon as they are read. They used to wait for the road report sites' file too (loadNotes, up to
     // 8 s on a weak signal), which a Skiing parking card never shows (coordinator 2026-12-11: the "Trailhead notes" check
@@ -292,7 +293,7 @@
     // unless a note is being typed or a report confirmed by then (a repaint would wipe it).
     const road0 = o.road ? notesOf({ name: String(o.road() || ""), lat: o.lat, lon: o.lon }).length : 0;
     const sites = o.road ? loadNotes() : null;
-    await load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5]);
+    await read;
     // Not over a note being typed or a report being confirmed (ADV bug hunt M10, 2026-12-11: a weak signal's slow read
     // wiped the rider's note).
     const busy = () => { const inp = box.querySelector(".rr-form input"), sure = box.querySelector(".rr-sure"); return (inp && inp.value) || (sure && !sure.hidden); };
