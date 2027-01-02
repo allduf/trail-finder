@@ -202,6 +202,7 @@ function selfTest() {
   ok("new code after the review", [pr(1, { commits: [commit("aaaaaaa1"), commit("b", true), commit("c")] })], null, null, { 1: /New code/ });
   ok("a review of some other commit", [pr(1, { commits: [commit("ddddddd1")] })], null, null, { 1: /not in this/ });
   ok("cancelled twice: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "cancelled", 2)] }), pr(2)], 2, "merge", { 1: /Phone test/ });
+  ok("stopped with a part that had failed: not asked for again, the next one goes", [pr(1, { turn: true, runs: [{ ...run("Phone test", "cancelled"), lost: true, neverRan: true }] }), pr(2)], 2, "merge", { 1: /Phone test/ });
   ok("cancelled twice, but it never got its machines: again", [pr(1, { turn: true, runs: [{ ...run("Phone test", "cancelled", 2), neverRan: true }] }), pr(2)], 1, "rerun");
   ok("held again and again: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "action_required", 4)] }), pr(2)], 2, "merge", { 1: /By hand/ });
   ok("held and can't be started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [run("Phone test", "action_required")] }), pr(2)], 2, "merge", { 1: /By hand/ });
@@ -283,7 +284,8 @@ async function main(dry) {
     return [...newest.values()].map((r) => { const app = wantsMac(r.name), none = app && ["failure", "cancelled"].includes(r.conclusion) && noMac(r.id);
       return { id: r.id, name: r.name, status: r.status, conclusion: none ? "failure" : r.conclusion, attempt: r.run_attempt,
       doneMin: minutes({ created_at: r.updated_at }),
-      lost: r.name === "Phone test" && r.status !== "completed" && lost(jobsOf(r.id)),
+      // Also once it was stopped: a stopped run with a part that ran and failed stays failed, and is not asked for again.
+      lost: r.name === "Phone test" && (r.status !== "completed" || r.conclusion === "cancelled") && lost(jobsOf(r.id)),
       noMachine: r.name === "Phone test" && r.status !== "completed" && noMachine(jobsOf(r.id), waiting),
       neverRan: r.name === "Phone test" && r.conclusion === "cancelled" && jobsOf(r.id).some((j) => j.conclusion === "cancelled" && !j.runner_name), ...(app && {
         noMac: none,
