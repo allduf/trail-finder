@@ -738,7 +738,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
       <div class="tp-btns">${sh ? (sh.dead ? `<button type="button" data-tp="share">📤 Share it again with a new link</button>` : `<button type="button" class="go" data-tp="sharelink">📤 Send the link again</button><button type="button" data-tp="syncnow">↻ Sync now</button>`)
         : `<button type="button" class="go" data-tp="share">📤 Share this trip with your group</button>`}</div>
       ${sh && !sh.dead ? `<p class="sk-note">Taking a name off the group doesn't take away their link. To stop someone opening this trip, make a new link: the old one stops working for everyone, then send the new one to the people still going.</p><div class="tp-btns"><button type="button" data-tp="rekey">Make a new link</button></div>` : ""}
-      <p class="sk-note">${sh ? "Anyone with the link can see and change this trip, so only send it to your group. Your ticks in the packing list, the plan you tell someone and your photos stay on your phone." : "Your group opens the link in Trail Finder and gets the same trip: lines, packing list, who brings what, meals, booking and costs. Everyone can add and delete things. Your ticks, the plan you tell someone and your photos stay yours."}</p></details>`;
+      <p class="sk-note">${sh ? "Anyone with the link can see and change this trip, so only send it to your group. Your ticks in the packing list, the plan you tell someone and your photos stay yours." : "Your group opens the link in Trail Finder and gets the same trip: lines, packing list, who brings what, meals, booking and costs. Everyone can add and delete things. Your ticks, the plan you tell someone and your photos stay yours."}</p></details>`;
   }
 
   function bookHtml(t) {
