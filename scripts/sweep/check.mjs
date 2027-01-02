@@ -96,6 +96,14 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
           window.setTimeout = timer;
           await Promise.race([at, new Promise((ok) => timer(ok, 9000))]);
           R.route = real;
+          // The time to the way is written down for the usage page (Less exposed took 26 s in that recording, in no log).
+          const said = [], use = window.tfUse;
+          window.tfUse = (...a) => { said.push(a); return use && use(...a); };
+          R.route = async () => ({ line: [], legs: [], stats: {}, runs: [{ cls: 0, m: 100, at0: 0, at1: 1, pts: [[50.17, -122.905], [50.1215, -122.828]], mid: [50.15, -122.86] }], av: { none: true } });
+          for (let i = 0; i < 2; i++) { b.isConnected ? b.click() : (document.getElementById("skSafeBtn") || document.querySelector('[data-p="safe"]')).click(); await new Promise((ok) => timer(ok, 300)); }
+          for (let i = 0; i < 60 && !said.some((a) => a[1] === "less exposed"); i++) await new Promise((ok) => timer(ok, 100));
+          window.tfUse = use; R.route = real;
+          if (!said.some((a) => a[0] === "speed" && a[1] === "less exposed" && a[2] >= 0)) return "its time is not in the usage log";
           return waits.includes(600) ? "it still waits 0.6 s first" : "";
         });
         if (ms) throw new Error(ms);

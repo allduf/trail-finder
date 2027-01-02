@@ -4505,6 +4505,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   }
   async function findSafe() {
     const my = ++plan.run, pts = plan.pts.slice(), key = planKey();
+    let t0 = Date.now();   // from the tap to the way drawn, without the time spent reading the risk sheet (usage page)
     const say = (t) => { if (my === plan.run) { plan.wait = t; renderPlan(); } };
     // The route finder, the forecast and the weather start coming now, while the risk sheet is read (they were one
     // after the other after it: ~1.5 s on a phone before the search even started).
@@ -4512,6 +4513,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     jsP.catch(() => {}); avP.catch(() => {}); wxP.catch(() => {});
     // The person accepts once that the tour and its risks are theirs (risk.js); Cancel leaves the points, no way.
     if (window.tfRiskOk && !(await window.tfRiskOk("avy"))) { if (my === plan.run) { plan.wait = ""; renderPlan(); } return; }
+    if (Date.now() - t0 > 500) t0 = Date.now();
     say("Finding a less exposed way…");
     try {
       await jsP;
@@ -4523,6 +4525,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       if (my !== plan.run) return;
       if (out.fail) { plan.wait = ""; plan.fail = out.fail; plan.failAt = out; drawPlan(); renderPlan(); return; }
       gotSafe(out, key);
+      if (window.tfUse) window.tfUse("speed", "less exposed", Date.now() - t0);
     } catch (e) {
       if (my !== plan.run) return;
       plan.wait = ""; plan.fail = "net"; drawPlan(); renderPlan();
