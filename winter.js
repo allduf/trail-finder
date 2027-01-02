@@ -4385,7 +4385,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if ((x1 - x0 + 1) * (y1 - y0 + 1) > 16) return;   // a long tour: its card asks for what it needs as before
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) dem(z, x, y).catch(() => {});
   }
-  function planChanged() {
+  function planChanged(now) {   // now: a switch tapped, not one of a run of points
     store.set("skiPlan", plan.pts);
     warmPlanDem();
     if (plan.noKeep && planKey() !== plan.noKeep) plan.noKeep = "";
@@ -4398,8 +4398,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const pts = plan.pts.slice();
       loadJs("ski-route").then(() => window.tfSkiRoute && window.tfSkiRoute.warm && window.tfSkiRoute.warm(pts)).catch(() => {});
       drawPlan(); renderPlan();
-      plan.timer = setTimeout(findSafe, 600);   // a quick run of taps works it out once
+      plan.timer = setTimeout(findSafe, now ? 0 : 600);   // a quick run of taps works it out once
       return;
+    }
+    // Points put down with Less exposed still off: the nearest terrain (about half a MB) starts coming now, so the switch
+    // finds most of it here (alex's recordings 2027-01-01: 3 to 26 s after the tap). Not with the phone's Data Saver on.
+    if (plan.on && plan.pts.length > 1 && !plan.safe && navigator.onLine && !(navigator.connection && navigator.connection.saveData)) {
+      const pts = plan.pts.slice(-2);
+      loadJs("ski-route").then(() => window.tfSkiRoute && window.tfSkiRoute.warm && window.tfSkiRoute.warm(pts, true)).catch(() => {});
     }
     if (plan.pts.length < 2) { plan.run++; plan.wait = ""; }
     drawPlan();
@@ -4661,7 +4667,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   function setSafe(on) {
     plan.safe = on; store.set("skiSafe", on);
     if (!on) { plan.run++; plan.wait = ""; plan.fail = ""; }
-    planChanged();
+    planChanged(true);
   }
   const pct = (a, b) => Math.round((a / Math.max(1, b)) * 100);
   // Point names, the same on the map and in the list: Start, Point 1, Point 2 ... End (short: Start, 1, 2 ... End).

@@ -349,14 +349,15 @@
   // av: the forecast (winter.js tfSki.avyFor). onStep(text) while it works.
   // Every leg's terrain asked for at once (fish-route.js warm): the legs are then worked out one by one as before, but
   // none waits for its own download. Each leg's first grid (searchLeg's first pad, or a line's box).
-  function warm(FR, pts) {
+  // near: only the first, smaller grid of each leg (the points of a tour whose Less exposed switch is still off).
+  function warm(FR, pts, near) {
     if (!FR._warm) return;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], via = viaOf(a, b), d = window.tfLeaflet.distance(a, b);
       if (via) FR._warm(FR._boxAround(via.pts, 400));
       // Both of searchLeg's grids (the second when the first is too tight), the first one's files first: asked for together,
       // the first search waited for all of the second's, three times as many (alex's recording 2027-01-01: 14 s).
-      else if (d <= MAX_LEG_M) FR._warm(FR._boxAround([b, a], Math.max(600, d * 0.4))).then(() => FR._warm(FR._boxAround([b, a], Math.max(2000, d))));
+      else if (d <= MAX_LEG_M) FR._warm(FR._boxAround([b, a], Math.max(600, d * 0.4))).then(() => near || FR._warm(FR._boxAround([b, a], Math.max(2000, d))));
     }
   }
   async function route(pts, av, onStep) {
@@ -554,5 +555,5 @@
     return total([{ ...pieces(FR, out.g, cells, av), straight: straight(FR, out.g, start, spot) }], av, { from: "road", start, park });
   }
 
-  window.tfSkiRoute = { route, fromRoad, warm: (pts) => finder().then(({ FR }) => warm(FR, pts)).catch(() => {}), CLS, ASP, ASP_NAME, BAND_NAME, _prep: prep, _slopeTerm: slopeTerm, _cost: costFn };   // _cost: for the phone test (unknown ground is never crossed, Skiing bug hunt 2026-12-10)
+  window.tfSkiRoute = { route, fromRoad, warm: (pts, near) => finder().then(({ FR }) => warm(FR, pts, near)).catch(() => {}), CLS, ASP, ASP_NAME, BAND_NAME, _prep: prep, _slopeTerm: slopeTerm, _cost: costFn };   // _cost: for the phone test (unknown ground is never crossed, Skiing bug hunt 2026-12-10)
 })();
