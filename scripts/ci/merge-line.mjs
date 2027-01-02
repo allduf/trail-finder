@@ -244,8 +244,8 @@ function selfTest() {
   const queue = (what, list, want) => { const good = inQueue(list.map((status) => ({ status }))) === want; console.log(`${good ? "✓" : "✗"} ${what}`); if (!good) fails++; };
   queue("a test held in the shared queue: started again on its turn", ["completed", "in_progress", "pending"], true);
   queue("tests that only wait for a machine: kept", ["completed", "in_progress", "queued"], false);
-  const T = Date.parse("2027-01-02T10:30:00Z"), job = { id: 7, status: "queued", runner_name: null, labels: ["ubuntu-24.04"], started_at: "2027-01-02T03:46:18Z" };
-  const waits = (what, j, mins, want) => { const seen = {}; let got; for (const m of mins) got = noMachine([{ ...job, ...j }], seen, T + m * 60000); console.log(`${got === want ? "✓" : "✗"} ${what}`); if (got !== want) fails++; };
+  const T = Date.parse("2027-01-02T10:30:00Z"), lostJob = { id: 7, status: "queued", runner_name: null, labels: ["ubuntu-24.04"], started_at: "2027-01-02T03:46:18Z" };
+  const waits = (what, j, mins, want) => { const seen = {}; let got; for (const m of mins) got = noMachine([{ ...lostJob, ...j }], seen, T + m * 60000); console.log(`${got === want ? "✓" : "✗"} ${what}`); if (got !== want) fails++; };
   waits("no machine an hour after it was first seen waiting for one: its run starts again", {}, [0, 30, 61], true);
   waits("just out of the shared queue after hours in it: kept", {}, [0], false);
   waits("no machine for half an hour: kept", {}, [0, 30], false);
