@@ -39,6 +39,8 @@ const DATA = [
   { name: "Loam readings", url: SITE + "loam-now.json", hours: 14, times: (j) => [j.at] },
   { name: "Road notes", url: "https://fohdmserpbkurcvcrbbb.supabase.co/storage/v1/object/public/live/road-notes.json", hours: 8, times: (j) => [j.built] },
   { name: "Highway closures (511)", url: "https://photos.trailfinderapp.ca/live/road-events.json", hours: 2, times: (j) => [j.built] },
+  // "built" moves on even when a province isn't read (its events are then dropped after an hour): each one's own time.
+  { name: "Highway closures of a province (511)", url: "https://photos.trailfinderapp.ca/live/road-events.json", hours: 12, times: (j) => Object.values(j.read) },
 ];
 const AGE_MIN = 30;       // ages are looked at this often, and first this long after a watcher starts (late jobs catch up first)
 const UNREADABLE = 3;     // looks in a row a file can't be read before that counts as a problem
