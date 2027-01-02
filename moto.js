@@ -2228,7 +2228,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const h = areaHit(a.rings);
       if (h) {
         const { s, q, dirt } = h;
-        add({ type: "fire", stop: !!FIRE_STOP[a.what] && dirt, label: `${a.label}${a.n ? `: ${a.n}` : ""}${!dirt && FIRE_STOP[a.what] ? " (the highway through it may stay open: check DriveBC)" : ""}`, p: q.p, a: s.i, b: q.i });
+        add({ type: "fire", stop: !!FIRE_STOP[a.what] && dirt, label: `${a.label}${a.n ? `: ${a.n}` : ""}${!dirt && FIRE_STOP[a.what] ? " (the highway through it may stay open: check DriveBC)" : ""}`, at: a.at, p: q.p, a: s.i, b: q.i });
       }
     });
     // Road events within 60 m of the route (alex: "add all the road status ... to make the most accurate route"): a full
@@ -2274,7 +2274,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       add({ type: "site", stop: false, label: x.label, p: r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))], a, b });
     });
     items.sort((x, y) => x.a - y.a);
-    return { day: when.toDateString(), items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), old511: live.old || 0, missed511: live.missed || [], at: Date.now(), riders: !!R && R.ready() && !rr.failed.length };
+    return { day: when.toDateString(), items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), fireGap: !!(d.fires.v && d.fires.v.gap), old511: live.old || 0, missed511: live.missed || [], at: Date.now(), riders: !!R && R.ready() && !rr.failed.length };
   }
   // ---------- city traffic ----------
   // No live traffic speeds are free and open in Canada (the 511 sites draw theirs as pictures, Google, HERE and TomTom
@@ -2342,6 +2342,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // Each kind under its own head: snow or ice reports, "likely snowed in" estimates and fire areas all read "Closed on
   // this route" (ADV bug hunt R8, 2026-12-11).
   const stopHead = (x) => x.type === "narrow" ? "Likely too narrow for a sidecar" : x.type === "rider" ? "Reported on this route" : x.type === "cond" ? "Snow or ice reported on this route" : x.type === "season" ? "Likely snowed in (estimate)" : x.type === "fire" ? "Wildfire area on this route" : "Closed on this route";
+  // A fire area kept from an earlier read, as its source didn't answer since (build-roads.mjs): "Checked" below isn't its time.
+  const keptAt = (x) => x.at && window.tfAsOf ? ` <small>as of ${esc(window.tfAsOf(Date.parse(x.at)))}</small>` : "";
   function closuresHtml(r) {
     if (!r.avoided) return "";
     if (r.checking) return `<p class="mt-note">Checking closures, gates and forest road status along it…</p>`;
@@ -2352,14 +2354,15 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const stops = c.items.filter((x) => x.stop), warns = c.items.filter((x) => !x.stop && x.type !== "rider" && x.type !== "site"), riders = c.items.filter((x) => !x.stop && x.type === "rider");
     const sites = c.items.filter((x) => x.type === "site");
     let h = r.liveNote ? `<div class="mt-warn hard"><b>${r.file ? "Changed since you opened it" : "Changed since you planned it"}:</b> ${esc(r.liveNote)}</div>` : "";
-    if (r.avoided.length) h += `<div class="mt-warn ok"><b>Went around:</b> ${r.avoided.map((x) => esc(x.label)).join("; ").replace(/([^.…])$/, "$1.")}</div>`;
-    h += stops.map((x) => `<div class="mt-warn"><b>${stopHead(x)}:</b> ${esc(dot(x.label))} ${r.file ? "" : x.atPoint ? "One of your points is right there: move it to go around." : !goAround(x) ? "Today's road conditions are off, so the route doesn't go around it." : r.longWay && LONG_OK.has(x.type) ? `Going around it adds ${r.longWay} km, so the route goes through: check it before you go.` : r.noWay ? "No way around it was found for this style." : ""} ${show(x)}</div>`).join("");
-    const warnHtml = (x) => `<div class="mt-warn hard">${esc(dot(x.label))} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`;
+    if (r.avoided.length) h += `<div class="mt-warn ok"><b>Went around:</b> ${r.avoided.map((x) => esc(x.label) + keptAt(x)).join("; ").replace(/([^.…])$/, "$1.")}</div>`;
+    h += stops.map((x) => `<div class="mt-warn"><b>${stopHead(x)}:</b> ${esc(dot(x.label))}${keptAt(x)} ${r.file ? "" : x.atPoint ? "One of your points is right there: move it to go around." : !goAround(x) ? "Today's road conditions are off, so the route doesn't go around it." : r.longWay && LONG_OK.has(x.type) ? `Going around it adds ${r.longWay} km, so the route goes through: check it before you go.` : r.noWay ? "No way around it was found for this style." : ""} ${show(x)}</div>`).join("");
+    const warnHtml = (x) => `<div class="mt-warn hard">${esc(dot(x.label))}${keptAt(x)} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`;
     h += warns.slice(0, 6).map(warnHtml).join("") + sites.map(warnHtml).join("") + riders.slice(0, 6).map(warnHtml).join("");
     if (riders.length > 6) h += `<p class="mt-note">${riders.length - 6} more rider road reports on this route: see the map.</p>`;
     // Something didn't load: never the all-clear line, but what wasn't checked (ADV bug hunt J2, 2026-12-17)
     if (c.failed.length) h += `<div class="mt-warn hard"><b>Not fully checked:</b> couldn't read ${esc(c.failed.join(", "))} for all of this route (weak or no signal, or a very long route). Closures there may be missing from this card.</div>`;
-    else if (!stops.length && !warns.length && !riders.length && !sites.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
+    if (c.fireGap) h += `<div class="mt-warn hard"><b>Not fully checked:</b> <span>one of the wildfire lists (BC, Alberta or national) couldn't be read this week. Fire closures may be missing from this card.</span></div>`;
+    if (!c.failed.length && !c.fireGap && !stops.length && !warns.length && !riders.length && !sites.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
     if (avoidMine.length) h += `<p class="mt-note">You chose to go around ${avoidMine.length} spot${avoidMine.length === 1 ? "" : "s"}. <button type="button" class="mt-link" data-r="unavoid">Stop going around them</button></p>`;
     h += `<p class="mt-note">${r.offline ? "Checked with what is saved on this phone (no signal)" : "Checked"}: forest road status and gates (BC and Alberta from the government and OpenStreetMap, the rest of Canada from OpenStreetMap), motor vehicle closures, reserves, wildfire closures and evacuations, and every province's 511 (highway closures, washouts, bridges out, incidents, roadwork, winter road conditions), checked again every 10 minutes while this route is open${c.at ? ` (last ${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : ""}.${c.failed.length ? " It checks again with signal." : ""} Gates and washouts change faster than any map.</p>`;
     // The Northwest Territories' road list isn't one the job reads (ADV bug hunt V16): said, not covered by "every province's 511".
@@ -3574,15 +3577,16 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const hm = at ? `, ${new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
     return `${old ? "My last known location" : "My location"} (Trail Finder${hm}): https://maps.google.com/?q=${p[0].toFixed(5)},${p[1].toFixed(5)}`;
   };
+  let smsTest = null;   // the phone test's stand-in for the phone's Messages app
   const smsHref = (to, body) => `sms:${to}${/iPhone|iPad|Mac/.test(navigator.userAgent) ? "&" : "?"}body=${encodeURIComponent(body)}`;
   async function sendWhere(help) {
     const t = whereText();
-    if (!t) { hint("Turn on your location (◎ on the map) first."); return; }
+    if (!t && !help) { hint("Turn on your location (◎ on the map) first."); return; }
     // The message goes out in the app's language (pre-launch check 2026-12-23: with the app in French, the contact
     // got it in English, and the copy note showed it in English). Patterns: scripts/i18n/rules.d/prelaunch-23.js.
     const inLang = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);
-    const body = inLang(help ? `I may need help: I haven't moved for ${safe.mins} minutes on my moto ride. ${t}` : t);
-    if (help && safe.phone) { location.href = smsHref(safe.phone, body); return; }
+    const body = inLang(help ? `I may need help: I haven't moved for ${safe.mins} minutes on my moto ride. ${t || "Trail Finder doesn't have my location right now."}` : t);   // no fix: the text still opens, and says so (alarms test 2027-01-02: only a hint showed, and nobody was told)
+    if (help && safe.phone) { const h = smsHref(safe.phone, body); if (smsTest) smsTest(h); else location.href = h; return; }
     if (navigator.share) { try { await navigator.share({ text: body }); return; } catch (e) { if (e.name === "AbortError") return; } }
     if (safe.phone) location.href = smsHref(safe.phone, body);
     else { try { await navigator.clipboard.writeText(body); hint("Copied your location: paste it in a message."); } catch { hint(body); } }
@@ -3633,6 +3637,16 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // shows the "Are you OK?" screen (no beep of its own) and sets no notifications. Older builds keep the notifications.
   const NA0 = CAPS && CAPS.nativePromise && (CAPS.PluginHeaders || []).some((h) => h.name === "TrailGps" && (h.methods || []).some((x) => x.name === "checkin"))
     ? (o) => CAPS.nativePromise("TrailGps", "checkin", o) : null;
+  // A ride started in Adventure moto keeps its alarm when another sport is opened (alarms test 2027-01-02: a look at the
+  // ski map mid-ride turned it off without a word). rideMoto: the ride going on was started here.
+  let rideMoto = (() => { try { const R = window.tfRide; return !!(R && R.riding() && R.sport && R.sport() === "moto"); } catch { return false; } })();
+  const motoOn = () => isMoto() || rideMoto;
+  // fed: the ride gives its fixes here whatever sport is open (navigate.js, rideFix). Without them (an older navigate.js) the
+  // alarm listens by itself while the page is on screen (sideFix), and sets no notification on the phone: with the phone
+  // locked nothing would move it forward, and it would show on a moving rider (Fable's look, 2027-01-02).
+  let fed = false;
+  // t, more: a fix the page slept through, with newer ones behind it: counted at its own time, not now.
+  function rideFix(p, acc, t, more) { fed = true; if (sideWatch != null) sideFix(); if (!isMoto()) noteMove(p, acc, more ? t : 0); }
   let NAtest = null, naOff = false;   // the phone test's stand-in; the engine said it isn't recording: the page's own way
   const naOf = () => (naOff ? null : NAtest || NA0);
   let naSeq = 0;
@@ -3640,7 +3654,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const NA = naOf();
     if (!NA) return Promise.resolve();
     const my = reset ? (naSeq += 2) : naSeq + 1;   // an answer asked for before the rider's I'm OK is not acted on
-    const want = safe.on && isMoto() && window.tfRide && window.tfRide.riding() ? safe.mins : 0;
+    const want = safe.on && motoOn() && window.tfRide && window.tfRide.riding() ? safe.mins : 0;
     const tr = (t) => (window.tfLang && window.tfLang.t ? window.tfLang.t(t) : t);
     return Promise.resolve(NA({ mins: want, reset, title: tr("Are you OK?"), body: tr(`You haven't moved for ${safe.mins} minutes. Open Trail Finder to answer or to text your contact.`) })).then((r) => {
       if (my < naSeq) return;
@@ -3672,7 +3686,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (!LN) return safeBusy;
     safeBusy = safeBusy.then(async () => {
       try {
-        const riding = safe.on && isMoto() && window.tfRide && window.tfRide.riding();
+        const riding = safe.on && (isMoto() || (rideMoto && fed)) && window.tfRide && window.tfRide.riding();
         // Not riding: taken off, once a page load too (one set before the app was closed must not show later).
         if (!riding) { if (safeAt || !safeCleared) { safeAt = 0; safeCleared = true; await LN.cancel({ notifications: safeIds() }); } if (!ask) return; }
         let p = await LN.checkPermissions();
@@ -3697,12 +3711,25 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // alarm is set on the phone at once, before the phone is locked (J3, 2026-12-17).
   window.addEventListener("tf:ride", (e) => {
     moveP = null; fixP = null; moveT = 0; moveAcc = 0; moveAt = Date.now();
-    if (e.detail && e.detail.on) { rideOnAt = Date.now(); naOff = false; }
-    if (isMoto() && safe.on) watchSafe();
+    const on = !!(e.detail && e.detail.on), was = motoOn();
+    const sp = (e.detail && e.detail.sport) || "";   // the sport the ride is recorded as (navigate.js), when it says so
+    if (!on) fed = false;
+    rideMoto = on && (sp ? sp === "moto" : isMoto() || rideMoto);
+    if (on) { rideOnAt = Date.now(); naOff = false; }
+    if ((was || rideMoto) && safe.on) watchSafe();
   });
+  // With another sport open the ride's fixes don't come here (navigate.js gives them to Adventure moto's strip only), so
+  // the alarm listens by itself until the ride ends or Adventure moto is back: with none it would ring on a moving rider.
+  let sideWatch = null;
+  function sideFix() {
+    const want = safe.on && rideMoto && !fed && !isMoto() && !!navigator.geolocation;
+    if (want && sideWatch == null) { moveAt = Date.now(); sideWatch = navigator.geolocation.watchPosition((p) => noteMove([p.coords.latitude, p.coords.longitude], p.coords.accuracy), () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }); }
+    else if (!want && sideWatch != null) { navigator.geolocation.clearWatch(sideWatch); sideWatch = null; }
+  }
   function watchSafe() {
     clearInterval(safeTimer); safeTimer = 0;
-    if (!safe.on || !isMoto()) { phoneSafe(); nativeSafe(); return; }
+    sideFix();
+    if (!safe.on || !motoOn()) { phoneSafe(); nativeSafe(); return; }
     const tick = () => {
       const riding = window.tfRide && window.tfRide.riding();
       if (!riding) naOff = false;   // the next ride asks the engine again
@@ -3717,13 +3744,15 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // No connection when the 2 minutes run out (alex 2026-12-08, testing the alarm: "i dont think we should send anything
   // if we lose signal"): no text opens by itself, since it could not go out. The ring stops and the screen stays, with
   // Text now and Call 911 still there.
+  // The number for where the rider is, not for where the map was left (a map moved to Japan showed 110 on a ride in BC).
+  const sosTel = () => { if (!window.tfSOS) return "911"; const y = fixP || (window.tfYouNow && window.tfYouNow()); return (y ? window.tfSOS(y.lat == null ? y[0] : y.lat, y.lat == null ? y[1] : y.lon) : window.tfSOS()).tel; };
   function ring(secs = 120) {
     let left = secs, ctx = null, beep = 0;
     const el = document.createElement("div");
     el.className = "mt-alarm"; el.setAttribute("role", "alertdialog");
     el.innerHTML = `<h2>Are you OK?</h2><p>You haven't moved for ${safe.mins} minutes.</p><div class="count" id="mtAlarmLeft">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div>
       <button type="button" class="big" data-ok>I'm OK</button><p data-wait>No answer and a text to ${esc(safe.name || "your contact")} opens with where you are.</p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button type="button" class="sec" data-help>Text now</button>${((n) => `<a href="tel:${n}">Call ${n}</a>`)(window.tfSOS ? window.tfSOS().tel : "911")}</div>`;
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button type="button" class="sec" data-help>Text now</button>${((n) => `<a href="tel:${n}">Call ${n}</a>`)(sosTel())}</div>`;
     document.body.append(el);
     const mine = !naOf();   // the engine's alarm is ringing: no beep from the page
     alarmNative = !mine;
@@ -4079,6 +4108,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     naTest: (fn) => { NAtest = fn; naOff = false; return nativeSafe(); },   // the phone test: the app's own alarm engine
     old511Html,
     closuresTest: (c, line) => closuresHtml({ avoided: [], closures: c, line }),   // the phone test: the route check's card for a made-up answer
+    rideFix,
+    smsTest: (fn) => { smsTest = fn; },   // the phone test: the text the check-in alarm opens
     whereTest: () => whereText(),   // the phone test: Send my location's text
     liveTest: (box) => { liveCache.clear(); return roadLive(L.latLngBounds(box)); },   // the phone test: the 511 read for a box, read afresh
     ringTest: (secs) => { if (!alarm) ring(secs); },   // the phone test: the alarm screen with a short wait

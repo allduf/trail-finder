@@ -51,7 +51,11 @@ jobs:
       - name: Avalanche terrain class of each ski route (with the ski routes; a failure keeps the last file)
         env:
           LIMIT_MIN: ${{ github.event_name == 'pull_request' && '5' || '25' }}
-        run: node scripts/build-ski-terrain.mjs || echo "::warning::Ski terrain failed; keeping the last file"
+          JP_DIR: ${{ runner.temp }}/jp/w
+        run: |
+          # Japan's squares (japan-data.yml, its own branch); without them the script keeps the numbers it had for Japan.
+          (git fetch -q --depth 1 origin japan-data && git archive FETCH_HEAD jp/w | tar -x -C "$RUNNER_TEMP") || echo "::warning::Japan's squares couldn't be read"
+          node scripts/build-ski-terrain.mjs || echo "::warning::Ski terrain failed; keeping the last file"
       - name: Snow stations (a pull request's test only; avalanche-data.yml makes them)
         if: github.event_name == 'pull_request'
         run: node scripts/build-snow-stations.mjs || echo "::warning::Snow stations failed; keeping the last file"

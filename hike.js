@@ -835,16 +835,18 @@ out center tags qt;`;
 
   // ---------- hut facts (data/huts.json, the same file Skiing reads) ----------
   // Booking, price, beds, heat and water from the clubs and parks that run the huts.
-  let hutsP = null, clubHuts = [];
+  let hutsP = null, hutList = null, hutOps = [], clubHuts = [];
   const hutKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\b(the|and|hut|huts|cabin|lodge|shelter|refuge|chalet)\b/g, "").replace(/[^a-z0-9]+/g, "");
   function loadHuts() {
     if (!hutsP) hutsP = (window.tfFrDesc || ((n, p) => p))("huts", getJ("data/huts.json")).then((d) => {   // French notes (i18n.js)
       const list = (d && d.huts) || [];
       list.forEach((e) => { e.keys = [e.name, ...(e.aka || [])].map(hutKey).filter(Boolean); });
+      hutOps = ((d && d.operators) || []).map((o) => ({ ...o, re: new RegExp(o.op, "i") }));
+      hutList = list;
       clubHuts = list.filter((e) => e.lat != null && !(window.tfHiddenPlace && window.tfHiddenPlace(e))).map((e) => ({ id: "j" + hutKey(e.name), k: "hut", ll: [e.lat, e.lon], n: e.name, x: { ...(e.tags || {}) }, club: e }));
       drawPlaces();
       return list;
-    }).catch(() => []);
+    }).catch(() => (hutList = hutList || []));
     return hutsP;
   }
   function hutFor(p, list) {
@@ -858,6 +860,21 @@ out center tags qt;`;
     }
     return best;
   }
+
+  // A hut's facts once data/huts.json is in: its own, over its club's rules (as Skiing does, winter.js withFacts), which
+  // leave out what the map says otherwise. Put together each time: late French is swapped into the file's own texts.
+  function clubOf(p) {
+    if (p.k !== "hut" || !hutList) return null;
+    const x = p.x || {}, e = p.club || hutFor(p, hutList), by = (e && e.tags && e.tags.operator) || x.operator || "", o = hutOps.find((r) => r.re.test(by));
+    if (!e && !o) return null;
+    const ot = (o && o.tags) || {}, rule = Object.entries(ot).filter(([k, v]) => x[k] == null || x[k] === v || ot["hut:overnight"] === "no");
+    const tags = { ...Object.fromEntries(rule), ...(e && e.tags) };
+    // First come, first served: the club's booking page is then only its page about the huts, never a Book link.
+    if (tags.reservation === "no" && tags["reservation:website"]) { tags.website = tags.website || tags["reservation:website"]; delete tags["reservation:website"]; }
+    return { src: (e && e.src) || (o && o.src), tags };
+  }
+  // A hut listed as closed, or a day lodge or warm-up cabin with no overnight stays: never offered for a night.
+  const noNight = (p) => { const c = clubOf(p), t = (c && c.tags) || {}; return t["hut:closed"] === "yes" || t["hut:overnight"] === "no"; };
 
   // ---------- one place ----------
   const dirUrl = (ll) => `https://maps.apple.com/?daddr=${ll[0].toFixed(5)},${ll[1].toFixed(5)}`;
@@ -940,26 +957,32 @@ out center tags qt;`;
     curPlace = p; drawPlaces();
     const el = $("hkPlace"), k = PLACES[p.k], kindRow = `<div class="hk-row" data-kind><span class="hk-badge" style="--c:${k.c}">${esc(k.label)}</span></div>`;
     const render = (club) => {
-      const t = club ? club.tags || {} : {};
+      const t = club ? club.tags || {} : {}, closed = !!t["hut:closed"];
       // The club's box gives the price, beds, booking and water: the facts line leaves those out, so they show once (Kees
       // and Claire Hut showed its price and 38 beds twice on one card, Hiking and Hunting bug hunt 2026-12-18).
       // Only what the box really says: "Book before you go" only for a required booking, "no drinking water" only for no.
-      const inBox = (k) => (k === "fee" ? t.charge != null : k === "reservation" ? t.reservation === "required"
+      // A closed hut keeps none of the map's own, and a day lodge has no beds to book.
+      const inBox = (k) => closed || (t["hut:overnight"] === "no" && /^(capacity|reservation)$/.test(k)) || (k === "fee" ? t.charge != null : k === "reservation" ? t.reservation === "required"
         : k === "drinking_water" ? t.drinking_water === "no" || t["drinking_water:note"] != null : t[k] != null);
       const facts = placeFacts(club ? { ...p, x: Object.fromEntries(Object.entries(p.x).filter(([k]) => !/^(capacity|charge|fee|reservation|drinking_water)$/.test(k) || !inBox(k))) } : p);
       const near = hikesNear(p.ll, p.k === "park" || p.k === "th" ? 600 : p.k === "climb" ? 500 : 300).slice(0, 6);
       // Book (the hut club's or the mapped booking page), else the place's website: its own as mapped, or for a place
       // with a fee, a hand-checked official site or its operator's (place-site.js; alex 2026-12-07).
-      const PS = window.tfPlaceSite, bookOwn = siteUrl(t["reservation:website"]) || siteUrl(p.x["reservation:website"]), book = bookOwn || (club && siteUrl(t.website)) || "";
-      const site = book ? null : PS && PS.find ? PS.find(p.id, p.x, p.k) : (siteUrl(p.x.website) ? { u: siteUrl(p.x.website) } : null);
+      const PS = window.tfPlaceSite, bookOwn = closed || t.reservation === "no" ? "" : siteUrl(t["reservation:website"]) || (t["hut:overnight"] === "no" ? "" : siteUrl(p.x["reservation:website"])), book = closed ? "" : bookOwn || (club && siteUrl(t.website)) || "";
+      const site = book || closed ? null : PS && PS.find ? PS.find(p.id, p.x, p.k) : (siteUrl(p.x.website) ? { u: siteUrl(p.x.website) } : null);
       const siteBtn = (f) => `<a class="hk-pill" data-site href="${esc(f.u)}" target="_blank" rel="noopener">${svg(IC.link, 16)}${PS && PS.label ? PS.label(f) : "Website"}</a>`;
       // The kind under a name ("Hut or shelter" under "Kees and Claire Hut"); a place with no name has the kind as its title,
       // so it isn't said twice ("Hut or shelter" over "Hut or shelter", Hiking and Hunting bug hunt 2026-12-18).
+      const say = [t.charge, t.capacity && `${t.capacity} beds`, t.heating && `heat: ${t.heating}`, t["drinking_water:note"] || (t.drinking_water === "no" ? "no drinking water" : ""), t["booking:note"], t.season].filter(Boolean);
+      const srcA = club && club.src ? `<a href="${esc(club.src)}" target="_blank" rel="noopener">Source</a>` : "";
+      const boxHtml = closed ? `<div class="hk-warn bad" role="note"><b>Listed as closed</b><small><span>${esc(t["winter:closure"] || "")}</span>${srcA && ` · ${srcA}`}</small></div>`
+        : say.length ? `<div class="hk-warn ${t.reservation === "required" ? "bad" : ""}"><b>${t.reservation === "required" ? "Book before you go" : "Hut facts from the club"}</b><small>${say.map(esc).join(" · ")}${srcA && ` · ${srcA}`}</small></div>` : "";
       el.innerHTML = `<header>${svg(p.k === "hut" ? IC.hut : IC.pin)}<h3>${esc(placeName(p) || k.label)}</h3>${closeX("hkPlace")}</header>
         ${placeName(p) ? kindRow : ""}
+        ${closed ? boxHtml : ""}
         <div data-ph-slot>${Array.isArray(p.photos) ? hikePhHtml(p.photos, k.label) : ""}</div>
         ${facts.length ? `<p class="hk-note">${facts.map((f) => `<span>${esc(f)}</span>`).join(" · ")}</p>` : ""}
-        ${club ? `<div class="hk-warn ${t.reservation === "required" ? "bad" : ""}"><b>${t.reservation === "required" ? "Book before you go" : "Hut facts from the club"}</b><small>${[t.charge, t.capacity && `${t.capacity} beds`, t.heating && `heat: ${t.heating}`, t["drinking_water:note"] || (t.drinking_water === "no" ? "no drinking water" : ""), t["booking:note"], t.season].filter(Boolean).map(esc).join(" · ")}${club.src ? ` · <a href="${esc(club.src)}" target="_blank" rel="noopener">Source</a>` : ""}</small></div>` : ""}
+        ${closed ? "" : boxHtml}
         ${p.x.description ? `<p>${esc(p.x.description.slice(0, 260))}</p>` : ""}
         ${near.length ? `<h4>${p.k === "park" || p.k === "th" ? "Hikes from here" : p.k === "climb" ? "Trails nearby" : "On these hikes"}</h4><ul class="hk-list">${near.map((h) => `<li><button type="button" data-hike="${esc(h.id)}"><span class="hk-dot" style="--c:${GRADES[h.g].c}"></span><b>${esc(h.name)}</b><small>${subOf(h)}</small><em>›</em></button></li>`).join("")}</ul>` : ""}
         <div class="hk-row" data-acts>
@@ -972,7 +995,7 @@ out center tags qt;`;
       if (Array.isArray(p.photos)) bindHikePh(el, p.photos);
       // The hand-checked list loads once at idle; a card opened before it came adds (or swaps in) the link when it does.
       // A card redrawn meanwhile with a Book link (the hut club's) keeps just that one.
-      if (!book && PS && PS.waits && PS.waits(p.id, p.x)) PS.load().then(() => {
+      if (!book && !closed && PS && PS.waits && PS.waits(p.id, p.x)) PS.load().then(() => {
         const f = curPlace === p && PS.find(p.id, p.x, p.k), row = f && el.querySelector("[data-acts]");
         if (!row || row.querySelector("[data-book]")) return;
         const old = row.querySelector("[data-site]");
@@ -984,7 +1007,7 @@ out center tags qt;`;
       const rec = /\bREC\d{3,6}\b/i.exec([p.x.website, p.x.url, p.x.ref, p.x["ref:bc_rec"], t.website].filter(Boolean).join(" "));
       if (window.tfPointInfo) window.tfPointInfo.fill(el.querySelector("[data-here]"), p.ll[0], p.ll[1], { ele: numOf(p.x.ele), rec: rec ? rec[0] : "", isCurrent: () => curPlace === p });
     };
-    render(p.club || null);
+    render(clubOf(p));
     showCard(el);
     // The card is up at once; the photo (and a name from Wikidata) fills in when it comes.
     if (PL_NEAR[p.k] && !p.photos) {
@@ -999,7 +1022,7 @@ out center tags qt;`;
         if (slot && l.length) { slot.innerHTML = hikePhHtml(l, k.label); bindHikePh(el, l); }
       });
     }
-    if (p.k === "hut" && !p.club) { const list = await loadHuts(); const c = hutFor(p, list); if (c && curPlace === p) { p.club = c; render(c); } }
+    if (p.k === "hut" && !hutList) { await loadHuts(); if (curPlace === p) render(clubOf(p)); }   // (the trip button waits for it too)
   }
   $("hkPlace").addEventListener("click", (e) => {
     const b = e.target.closest("[data-hike]"); if (b) openHike(b.dataset.hike, true);
@@ -1505,7 +1528,7 @@ out center tags qt;`;
   // shown as a closure.
   async function warningsNear(h, parks, use) {   // use: the closures data to read instead (the phone test's)
     if (!closeP) closeP = nightly("closures.json").catch(() => { closeP = null; return null; });
-    if (!firesP) firesP = Promise.all(["fires.json", "fires-ca.json"].map((f) => nightly(f).catch(() => null))).then((fs) => fs.flatMap((f) => ((f && f.fires) || []).map((x) => ({ ...x, at: f.builtAt }))));
+    if (!firesP) firesP = Promise.all(["fires.json", "fires-ca.json"].map((f) => nightly(f).catch(() => null))).then((fs) => fs.flatMap((f) => ((f && f.fires) || []).map((x) => ({ at: f.builtAt, ...x }))));
     const [d, fires] = use ? [use, []] : await Promise.all([closeP, firesP]), c = h.c, out = [];
     const mine = new Set(h.ways.map((w) => nameKey(w.t.name)).concat(nameKey(h.name)).filter(Boolean));
     // An empty list is an answer too (the live lookup found the hike in no park): no park-wide notice is its own.
@@ -2780,7 +2803,8 @@ out center tags qt;`;
     placesNear: (ll, km, kinds) => [...places.values()].filter((p) => kinds.includes(p.k) && p.n).map((p) => ({ p, d: kmTo(ll, p.ll) })).filter((x) => x.d <= km).sort((a, b) => a.d - b.d),
     allPlaces: () => [...places.values()],
     openPlace: (id) => { toPanel(); openPlace(id); },
-    club: (p) => loadHuts().then((list) => hutFor(p, list)),
+    noNight, clubOf, huts: loadHuts, hutsIn: () => !!hutList,
+    club: (p) => loadHuts().then(() => clubOf(p)),
     hike: (id) => hikes.get(id) || null,
     openHike: (id) => { if (!hikes.has(id)) return false; toPanel(); openHike(id, true); return true; },
     hikeItem: (h) => ({ rid: h.id, name: h.name, label: GRADES[h.g].label, ls: h.ways.map((w) => w.g), c: h.c }),

@@ -262,7 +262,7 @@
       return `<li style="--c:${c}"><b>${esc(dayWord(date))}${j === 0 ? " · first day" : j === t.nights ? " · last day" : ""}</b>${wx}<span>${wind || (has ? "" : "Weather: not in the forecast yet")}</span><small>${[...bits].filter(Boolean).map(esc).join(" · ")}${bits.length ? "<br>" : ""}<span class="ht-light">${light}</span></small></li>`;
     }).join("");
     return `<ul class="tp-days ht-days">${rows}</ul>
-      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(when(v.at))}</b> (no signal now). ` : v.at ? `Checked ${esc(when(v.at)).replace(/\.$/, "")}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}. ` : ""}Wind and weather at camp: a weather model's estimate (Open-Meteo, the middle of three models), up to about two weeks ahead. Wind turns with the hills and the hour. Legal light: the usual hours, 30 min before sunrise to 30 min after sunset; some provinces and hunts differ, the regulations decide. ${tz || Number.isFinite(off) ? "Times on the camp's clock." : "Times on this device's clock."}</p>`;
+      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(when(v.at))}</b> (no signal now). ` : v.at ? `Checked ${esc(when(v.at)).replace(/\.$/, "")}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}. ` : ""}Wind and weather at camp: a weather model's estimate (Open-Meteo, the middle of up to three models), up to about two weeks ahead. Wind turns with the hills and the hour. Legal light: the usual hours, 30 min before sunrise to 30 min after sunset; some provinces and hunts differ, the regulations decide. ${tz || Number.isFinite(off) ? "Times on the camp's clock." : "Times on this device's clock."}</p>`;
   }
 
   // ---------- seasons on your dates ----------
@@ -489,14 +489,14 @@
     const hasSat = (t.packed || {}).sat;
     return [`TRIP PLAN: ${title(t)} (hunting trip)`,
       `Who: ${pl.who || "me"}${t.people > 1 ? ` (${t.people} people)` : ""}`,
-      `First day: ${dayWord(t.date)}. Nights: ${t.nights}. Back at the truck by ${when(pl.out)}`,
+      `First day: ${dayWord(t.date)}. Nights: ${t.nights}. Back at the truck by ${pl.outW || when(pl.out)}`,
       ...(t.hut ? [`Camp: ${ll(t.hut.lat, t.hut.lon)} ${link(t.hut)}`] : []),
       ...(t.zone ? [`Hunting zone: ${t.zone}`] : []),
       ...(E.linesOf(t).length ? [`Walks we plan: ${E.linesOf(t).map((x) => x.name).join(", ")}`] : []),
       ...(pl.car ? [`Truck: ${pl.car}`] : []),
       `Gear: first aid, bear spray, headlamps${hasSat ? ", satellite messenger" : ""}, ${t.nights + 1} days of food + a spare day`,
-      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a hunting trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
-        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a hunting trip. They call Search and Rescue. Read them this plan.`,
+      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a hunting trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
+        : `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a hunting trip. They call Search and Rescue. Read them this plan.`,
     ].join("\n");
   }
 
