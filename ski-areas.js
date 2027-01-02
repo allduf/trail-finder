@@ -57,15 +57,16 @@ dialog.sa-dlg .sa-list button { all: unset; box-sizing: border-box; width: 100%;
 dialog.sa-dlg .sa-list button:hover, dialog.sa-dlg .sa-list button:focus-visible { background: var(--chip); }
 dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-size: .76rem; }
 `;
+  css.textContent += `dialog.sa-dlg .sa-shut { margin: 8px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, #e03131 50%, transparent); background: color-mix(in srgb, #e03131 12%, transparent); } dialog.sa-dlg .sa-shut p { margin: 4px 0 0; }`;
   document.head.appendChild(css);
 
   // ---------- data ----------
-  let loading = null, doc = {}, areas = [];
+  let loading = null, doc = {}, areas = [], fail = false;
   const load = () => (loading = loading || (window.tfFrDesc || ((n, p) => p))("ski-areas", fetch("data/ski-areas.json?v=__V__").then((r) => r.json())).then((d) => {   // French notes (i18n.js)
-    doc = d;
+    doc = d; fail = false;
     areas = (d.areas || []).filter((a) => isFinite(a.lat) && isFinite(a.lon));
     return d;
-  }).catch(() => { loading = null; return null; }));
+  }).catch(() => { loading = null; fail = true; return null; }));
 
   // ---------- Layers switch and the panel button ----------
   const btn = document.createElement("button");
@@ -159,19 +160,25 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
     try { h = window.tfJpAlerts && window.tfJpAlerts.volcano ? window.tfJpAlerts.volcano(a.lat, a.lon) : ""; } catch { h = ""; }
     return `<div data-jp-volc="${a.lat},${a.lon}">${h}</div>`;
   }
+  // A seasonal closure by its dates ("11-01" to "05-15") leads the card while it is on, and then the way in and the huts
+  // stay off it (closed means closed; Skiing bug hunt 2027-01-01, F4: Tonquin Valley's sat under Rules).
+  const shutNow = (c) => { if (!c) return false; const t = new Date().toLocaleDateString("sv-SE", { timeZone: c.tz || "America/Edmonton" }).slice(5); return c.from <= c.to ? t >= c.from && t <= c.to : t >= c.from || t <= c.to; };
+  const shutHtml = (c) => `<div class="sa-shut" role="note"><b>Closed now</b><p>${esc(c.t)}</p><p class="sa-small"><span>Source:</span> <a href="${esc(c.u)}" target="_blank" rel="noopener">${esc(c.u.replace(/^https?:\/\/(www\.)?/, "").split("/")[0])} ↗</a>${c.checked ? `, <span>checked</span> <span>${esc(new Date(c.checked + "T12:00").toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { year: "numeric", month: "short", day: "numeric" }))}</span>` : ""}</p></div>`;
   function open(a) {
+    const shut = shutNow(a.closed);
     selected = a;
     const sub = [a.region, PROV[a.prov] || a.prov, kindOf(a)].filter(Boolean).map(esc).join(" · ");
     const huts = (a.huts || []).map((h) => `<li><b>${esc(h.name)}</b>${h.by ? `, ${esc(h.by)}` : ""}${h.note ? ` (${esc(h.note)})` : ""}</li>`).join("");
     dlg.innerHTML = `<button type="button" class="sa-x" aria-label="Close">✕</button>
       <h2>${esc(a.name)}</h2>
       <p class="sa-sub">${sub}</p>
+      ${shut ? shutHtml(a.closed) : ""}
       ${volcHtml(a)}
       <p>${esc(a.about)}</p>
       <div class="sa-acts"><button type="button" class="go" data-act="show">Show on the map</button><button type="button" data-act="list">All areas</button>${a.prov === "JP" && window.tfJapanese ? `<button type="button" data-act="jp">🗣 Japanese help</button>` : ""}</div>
-      ${a.access ? `<h3>Getting there</h3><p>${esc(a.access)}</p>` : ""}
-      ${huts ? `<h3>Huts and lodges</h3><ul>${huts}</ul>` : ""}
-      ${a.rules ? `<h3>Rules and permits</h3><p>${esc(a.rules)}</p>` : ""}
+      ${a.access && !shut ? `<h3>Getting there</h3><p>${esc(a.access)}</p>` : ""}
+      ${huts && !shut ? `<h3>Huts and lodges</h3><ul>${huts}</ul>` : ""}
+      ${a.rules && !shut ? `<h3>Rules and permits</h3><p>${esc(a.rules)}</p>` : ""}
       <h3>Avalanche forecast</h3>${forecastHtml(a)}
       ${atesHtml(a)}
       ${(a.links || []).length ? `<h3>Sources and more</h3><ul>${a.links.map((l) => `<li>${linkHtml(l)}</li>`).join("")}</ul>` : ""}
@@ -210,7 +217,7 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
         const rows = areas.filter((a) => a.prov === p && hit(a)).sort((x, y) => away(x) - away(y));
         if (rows.length) html += `<h4>${esc(PROV[p])}</h4>${rows.map((a) => `<button type="button" data-id="${esc(a.id)}">${esc(a.name)}<small>${esc(a.region)}${kindOf(a) ? " · " + kindOf(a) : ""} · ${awayTxt(a)} away</small></button>`).join("")}`;
       }
-      list.innerHTML = html || `<p class="sa-small">No area matches.</p>`;
+      list.innerHTML = html || (fail && !areas.length ? `<p class="sa-small">Couldn't load the areas. Check your connection and try again.</p>` : `<p class="sa-small">No area matches.</p>`);
       list.querySelectorAll("[data-id]").forEach((b) => (b.onclick = () => open(areas.find((a) => a.id === b.dataset.id))));
       if (q.length >= 2) list.querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", () => logUse("pick", "Ski areas")));
     };

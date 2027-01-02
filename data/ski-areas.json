@@ -90,7 +90,7 @@
    "access": "Ride the Sea to Sky Gondola in Squamish to the Summit Lodge (885 m, ticket; parking $10 a day), then follow the Backcountry Access Road (2.2 km, groomed every day in winter) to the Sky Pilot Valley or Skyline Ridge approach. Tap the gondola line on the map for today's status, hours and whether skis can go up.",
    "rules": "Skis and boards go up only with backcountry gear, and not when Avalanche Canada's South Coast forecast is High or Extreme. Past the gondola's maintained area nothing is controlled, marked or patrolled. Be back well before the last ride down, or ski down the service road. Emergency: 911, then the gondola's line 604-892-2555.",
    "forecast": "ac",
-   "sub": "Garibaldi",
+   "sub": "Sky Pilot",
    "links": [
     {
      "t": "Sea to Sky Gondola: ski touring",
@@ -2340,6 +2340,13 @@
    ],
    "atesSrc": "pc",
    "rules": "Caribou range: Parks Canada closes the Tonquin Valley to winter travel for much of the season (recently Nov 1 to May 15). Check Jasper's closures before planning.",
+   "closed": {
+    "from": "11-01",
+    "to": "05-15",
+    "t": "Parks Canada: no access to the Tonquin caribou range from November 1 to May 15 (inclusive). The closure takes in the Cavell Road, the Tonquin Valley and the Astoria-Portal Creek trail.",
+    "u": "https://parks.canada.ca/caribou-winter-access",
+    "checked": "2027-01-01"
+   },
    "forecast": "pc",
    "links": [
     {

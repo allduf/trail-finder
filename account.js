@@ -867,12 +867,12 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       const list = Object.values(all).sort((x, y) => y.at - x.at || (x.k + x.id < y.k + y.id ? -1 : 1)).slice(0, 300);
       return list.length ? JSON.stringify(list) : null;
     },
-    skiTrips: listMerge("skiTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20),         // cabin trips (cabin-trip.js)
-    hikeTrips: listMerge("hikeTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20),       // hike trips (hike-trip.js)
-    motoTrips: listMerge("motoTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20),       // moto trips (moto-trip.js)
-    fishingTrips: listMerge("fishingTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20), // fishing trips (fishing-trip.js)
-    huntTrips: listMerge("huntTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20),       // hunting trips (hunting-trip.js)
-    bikeTrips: listMerge("bikeTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 20),       // bike trips (bike-trip.js)
+    skiTrips: listMerge("skiTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40),         // cabin trips (cabin-trip.js)
+    hikeTrips: listMerge("hikeTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40),       // hike trips (hike-trip.js)
+    motoTrips: listMerge("motoTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40),       // moto trips (moto-trip.js)
+    fishingTrips: listMerge("fishingTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40), // fishing trips (fishing-trip.js)
+    huntTrips: listMerge("huntTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40),       // hunting trips (hunting-trip.js)
+    bikeTrips: listMerge("bikeTrips", (t) => t.id, (t) => t.ed || t.at || 0, true, 40),       // bike trips (bike-trip.js)
     skiTours: listMerge("skiTours", (t) => t.id, (t) => t.ed || t.at || 0, true, 50),         // Skiing: planned tours saved (winter.js)
     skiWatch: listMerge("skiWatch", (w) => w.k, (w) => w.at || 0, true, 40),                 // 🔔 Watch this tour (winter.js)
     motoRoutes: listMerge("motoRoutes", (r) => r.id, (r) => r.ed || r.at || 0, true, 40),   // Adventure moto saved routes

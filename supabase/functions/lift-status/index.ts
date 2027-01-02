@@ -67,7 +67,7 @@ export const SOURCES: Record<string, Source> = {
 // Any resort's words for a lift's state, as one of ours.
 export function stateOf(x: unknown): string {
   const v = String(x ?? "").toLowerCase();
-  if (/hold|standby|stand-by|slow|delay|pause|stopped|wind|weather|mechanical|suspendu|attente|arrêt/.test(v)) return "hold";
+  if (/hold|stand[\s-]?by|slow|delay|pause|stopped|wind|weather|mechanical|suspendu|attente|arrêt/.test(v)) return "hold";
   if (/schedul|expected|anticipated|opening (soon|later)|later today|prévu/.test(v)) return "scheduled";
   if (/clos|cross|x-|icon-x|ferm/.test(v)) return "closed";
   if (/open|check|tick|running|operat|ouvert/.test(v)) return "open";
@@ -385,10 +385,11 @@ export function s2sg(html: string): Result {
   const st = /\bclosed\b/i.test(bar) ? "closed" : /\bopen\b/i.test(bar) ? "open" : "unknown";
   const u = /Last Updated:\s*(?:[a-z]+,\s*)?([a-z]+)\s+(\d{1,2}),\s*(\d{4})(?:\s*at\s*(\d{1,2}):(\d\d)\s*([ap])\.?m)?/i.exec(text(html.slice(0, 200000)));
   let t: string | undefined;
-  if (u && MONTHS.includes(u[1].toLowerCase())) {
+  const mon = u ? MONTHS.findIndex((m) => m.slice(0, 3) === u[1].toLowerCase().slice(0, 3)) : -1;   // "Jan 1" as well as "January 1" (2027-01-01: no month read, so no date)
+  if (u && mon >= 0) {
     const h = u[4] ? (+u[4] % 12) + (u[6].toLowerCase() === "p" ? 12 : 0) : 8;
     const pad = (x: number) => String(x).padStart(2, "0");
-    t = zoned(`${u[3]}-${pad(MONTHS.indexOf(u[1].toLowerCase()) + 1)}-${pad(+u[2])} ${pad(h)}:${u[5] || "00"}`, "America/Vancouver");
+    t = zoned(`${u[3]}-${pad(mon + 1)}-${pad(+u[2])} ${pad(h)}:${u[5] || "00"}`, "America/Vancouver");
   }
   return { lifts: [{ n: "Sea to Sky Gondola", s: st, k: "gondola", ...(hrs ? { o: hrs[1], c: hrs[2] } : {}), ...(down ? { down: down[1] } : {}), ...(ski ? { ski, skiOk } : {}), rows }], t };
 }
@@ -435,6 +436,7 @@ export function upState(x: string): string {
   const v = String(x || "").toLowerCase().trim();
   if (/progress/.test(v)) return "hold";
   if (/clos|ferm/.test(v)) return "closed";
+  if (/^(open|ouvert)e?s?\b[\s,:-]*(not|non|pas) (groomed|damée?s?|entretenue?s?)\b/.test(v)) return "open";   // Mont Orford: "Open not groomed"
   if (/\b(not|non|pas)\b/.test(v)) return "unknown";
   if (/^(open|ouvert)e?s?$/.test(v)) return "open";
   return "unknown";

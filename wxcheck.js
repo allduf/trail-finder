@@ -626,7 +626,7 @@
           const x = c.splits.filter((s) => s.key === key);
           if (!x.length) return "";
           const lo = Math.min(...x.map((s) => s.lo)), hi = Math.max(...x.map((s) => s.hi)), u = x[0].unit, w = x[0].what;
-          return `<li>${esc(`${w[0].toUpperCase() + w.slice(1)}: ${x.map((s) => dayName(s.date, c.today)).join(", ")} (${range(lo, hi, u)})`)}</li>`;
+          return `<li>${esc(`${w[0].toUpperCase() + w.slice(1)}: ${x.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).map((s) => dayName(s.date, c.today)).join(", ")} (${range(lo, hi, u)})`)}</li>`;
         }).join("") + "</ul>";
     }
     return h;

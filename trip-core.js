@@ -28,9 +28,21 @@ window.tfTripEngine = function tfTripEngine(make) {
   const store = {
     get(k, d) { try { const v = localStorage.getItem("tf:" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) {   // "tf:setting" tells account.js to save the trips to the account
-      try { const s = JSON.stringify(v); if (localStorage.getItem("tf:" + k) === s) return; localStorage.setItem("tf:" + k, s); window.dispatchEvent(new Event("tf:setting")); } catch {}
+      // false: it couldn't be kept (storage full or switched off); putTrip says so.
+      try { const s = JSON.stringify(v); if (localStorage.getItem("tf:" + k) === s) return true; localStorage.setItem("tf:" + k, s); window.dispatchEvent(new Event("tf:setting")); return true; } catch { return false; }
     },
   };
+  function toastUndo(m, undo) {   // the message with an Undo button, up a little longer
+    toast(m);
+    const el = $("tfToast");
+    if (!el || !el.classList.contains("on")) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "tp-undo"; b.textContent = "Undo";
+    b.style.cssText = "display:block;margin:6px 0 0;min-height:32px;padding:2px 10px;border:1px solid currentColor;border-radius:9px;background:none;color:inherit;font:inherit;font-weight:800;cursor:pointer;pointer-events:auto";
+    b.onclick = () => { b.remove(); el.classList.remove("on"); undo(); };
+    el.append(b);
+    if (window.tfToast.t) { clearTimeout(window.tfToast.t); window.tfToast.t = setTimeout(() => el.classList.remove("on"), 7000); }
+  }
   const localDate = (d) => d.toLocaleDateString("en-CA");
   const addDays = (date, n) => { const d = new Date(date + "T12:00"); d.setDate(d.getDate() + n); return localDate(d); };
   const dayWord = (date) => new Date(date + "T12:00").toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" });
@@ -53,6 +65,9 @@ ${P} .tp-card { border: 1.5px solid var(--tp); background: color-mix(in srgb, va
 ${P} .tp-card h3 { display: flex; gap: 6px; align-items: baseline; }
 ${P} .tp-card h3 small { font-weight: 600; color: var(--muted); font-size: .78rem; }
 ${P} .tp-form { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; }
+/* iPhone: a date box keeps its own width and ran over the box beside it and off the card (alex's recording 2027-01-01, K2). */
+${P} :is(.tp-form, .tp-plan-form) input:is([type=date], [type=datetime-local]) { -webkit-appearance: none; appearance: none; max-width: 100%; min-height: 2.5em; text-align: left; }
+${P} :is(.tp-form, .tp-plan-form) input::-webkit-date-and-time-value { text-align: left; margin: 0; }
 ${P} .tp-form label { display: flex; flex-direction: column; gap: 2px; font-size: .7rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); min-width: 0; }
 ${P} .tp-form input { font: inherit; font-size: .9rem; padding: 7px 6px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); min-width: 0; width: 100%; box-sizing: border-box; }
 ${P} .tp-step { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); overflow: hidden; }
@@ -200,19 +215,44 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   const btn = document.createElement("button");
   btn.type = "button";
   const layer = L.layerGroup();
-  const trips = () => store.get(K.key, []);
+  // Only real trips (Skiing bug hunt 2027-01-01, P8: a saved list that isn't a list, or an empty entry from a bad sync,
+  // took every trip down with an error).
+  const trips = () => { const l = store.get(K.key, []); return Array.isArray(l) ? l.filter((x) => x && x.id && /^\d{4}-\d\d-\d\d$/.test(x.date) && Number.isFinite(+x.nights)) : []; };
+  // 40 trips are kept (account.js has the same limit). Past that the oldest one that is over goes, and the person is told
+  // which (same hunt, P4: the 21st trip took out the one edited longest ago without a word, even one still ahead).
+  const KEEP_N = 40;
+  const isPast = (t) => !late(t) && addDays(t.date, +t.nights) < localDate(new Date());
   const putTrip = (t, snapOnly) => {   // without what's only for now (a way in being worked out)
     if (!snapOnly) t.ed = Date.now();   // the newer edit wins when two devices' trips merge (account.js); a new forecast isn't an edit
     const moved = planFollow(t);   // the plan you told someone follows the trip's dates (every way the dates can change ends here)
     const { wayWait, ...keep } = t, l = trips().filter((x) => x.id !== t.id);
-    l.unshift(keep); store.set(K.key, l.slice(0, 20));
+    l.unshift(keep);
+    while (l.length > KEEP_N) {
+      let i = l.length - 1;
+      for (let k = l.length - 1; k > 0; k--) if (isPast(l[k])) { i = k; break; }
+      const [lost] = l.splice(i, 1);
+      toast(`Trail Finder keeps ${KEEP_N} trips: the oldest, ${title(lost)}, was removed.`);
+    }
+    if (store.set(K.key, l) === false && !snapOnly) toast("Couldn't save this trip: this device's storage is full or switched off.");
     if (!snapOnly && t.share) pushSoon(t);   // a shared trip: the change goes to the group
     if (moved) { remindSet(t, false); backSync(); if (cur && cur.id === t.id) renderPlan(); }
   };
   const tripById = (id) => (cur && cur.id === id ? cur : trips().find((x) => x.id === id));
   const title = (t) => K.title(t);
   const scrollTo = () => { if (window.tfSnapTo) window.tfSnapTo("half"); setTimeout(() => { if (window.tfPanelScrollTo) window.tfPanelScrollTo(card); else card.scrollIntoView({ block: "start" }); }, 60); };
+  // "Start a new trip", then leaving with nothing typed or added, keeps no empty trip (alex's recording 2027-01-01, K8:
+  // several "My trip" lines in the list). A change of any kind makes it a real one.
+  let blank = null;   // { id, was }: a trip just started from the button, as it was then
+  const sigOf = ({ at, ed, snap, autoAt, packOpen, planOpen, grpOpen, bookOpen, mealOpen, costOpen, jourOpen, wayWait, ...x }) => JSON.stringify(x);
+  function dropBlank() {
+    const b = blank; blank = null;
+    const t = b && trips().find((x) => x.id === b.id);
+    if (!t || sigOf(t) !== b.was) return;
+    if (window.tfAccount && window.tfAccount.gone) window.tfAccount.gone(K.key, t.id);
+    store.set(K.key, trips().filter((x) => x.id !== t.id));
+  }
   function close() {
+    dropBlank();
     seq++; cur = null; view = null; card.hidden = true; card.innerHTML = ""; layer.clearLayers();
     try { sessionStorage.removeItem("tf:tripOpen"); } catch {}
     btn.setAttribute("aria-pressed", "false");
@@ -473,7 +513,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   const outDay = (t) => addDays(t.date, t.nights);
   const planOf = (t) => {
     const m = me(), pl = t.plan || {};
-    return { who: pl.who != null ? pl.who : m.who || "", car: pl.car != null ? pl.car : m.car || "", friend: pl.friend != null ? pl.friend : m.friend || "",
+    return { who: pl.who != null ? pl.who : m.who || names(t).join(", "), car: pl.car != null ? pl.car : m.car || "", friend: pl.friend != null ? pl.friend : m.friend || "",
       out: pl.out || `${outDay(t)}T16:00`, help: pl.help || `${outDay(t)}T20:00`, sent: pl.sent || 0, safe: pl.safe || 0, moved: pl.sent && !pl.safe && pl.moved ? 1 : 0 };
   };
   // The plan follows the trip's dates (Fable Hunting bug hunt pass 2, 2026-12-14, M6, every sport's trips: a plan sent
@@ -659,7 +699,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   function groupHtml(t) {
     const sh = t.share, l = t.group || [], my = me().name || "";
     const st = sh ? `<p class="sk-note">${sh.dead ? `<b style="color:var(--err, #c0392b)">Not shared any more</b>: ${esc(sh.err)}. Your copy stays on this phone.` : sh.err ? `<b style="color:var(--err, #c0392b)">Not synced yet</b> (${esc(sh.err)}): your changes go to the group when you have signal.` : `✓ Shared: everyone with the link sees and edits the same trip${sh.at ? `, last synced ${esc(new Date(sh.at).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }))}` : ""}${sh.by ? ` (last change by ${esc(sh.by)})` : ""}.`}</p>` : "";
-    return `<details class="tp-pack tp-grp" ${t.grpOpen ? "open" : ""}><summary>👥 Your group <small>${sh ? "shared" : l.length ? `${l.length} ${l.length > 1 ? "people" : "person"}` : ""}</small></summary>
+    return `<details class="tp-pack tp-grp" ${t.grpOpen ? "open" : ""}><summary>👥 Your group <small>${sh ? "shared" : l.length && l.length < +t.people ? `${l.length} of ${esc(t.people)} people named` : l.length ? `${l.length} ${l.length > 1 ? "people" : "person"}` : ""}</small></summary>
       <p class="sk-note">Their names are used for who brings what, who cooks, who booked and who paid.</p>
       <ul class="tp-names">${l.map((x) => `<li>${esc(x.n)}<button type="button" data-grm="${esc(x.k)}" aria-label="Take ${esc(x.n)} off the group">✕</button></li>`).join("")}</ul>
       <form class="tp-addf" data-gadd="1"><input type="text" maxlength="30" placeholder="Add a name" autocomplete="off" enterkeyhint="done" aria-label="Add a name to the group"><button type="submit">Add</button></form>
@@ -705,8 +745,10 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     const share = Object.fromEntries(who.map((w) => [w, 0])), bal = Object.fromEntries(who.map((w) => [w, 0]));
     for (const x of l) {
       const a = +x.amt || 0, f = splitOf(t, x);
-      f.forEach((w) => { share[w] += a / f.length; bal[w] -= a / f.length; });
-      if (x.by && x.by in bal) bal[x.by] += a;
+      f.forEach((w) => { share[w] += a / f.length; });
+      // Who pays whom counts only what someone in the group paid: a cost with no payer took each one's share off anyway
+      // and the sum came out short (alex's recording 2027-01-01, K1: "bob pays alex $25" for $150 alex had paid for two).
+      if (x.by && x.by in bal) { f.forEach((w) => { bal[w] -= a / f.length; }); bal[x.by] += a; }
     }
     const v = who.map((w) => share[w]), even = !who.length || v.every((x) => Math.abs(x - v[0]) < 0.005);
     const pos = Object.entries(bal).filter((x) => x[1] > 0.005).sort((a, b) => b[1] - a[1]), neg = Object.entries(bal).filter((x) => x[1] < -0.005).sort((a, b) => a[1] - b[1]), pay = [];
@@ -999,6 +1041,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     }
     if (el.dataset.me) { store.set("tripMe", { ...me(), [el.dataset.me]: el.value.trim().slice(0, 30) }); return; }
     if (el.dataset.photo && el.files && el.files.length) {
+      blank = null;   // (photos are kept apart from the trip: it isn't empty any more)
       const files = [...el.files]; el.value = "";
       (async () => { for (const f of files) { const blob = await shrink(f); await ptx("readwrite", (s) => s.put({ id: uid("p"), trip: tripKey(t), at: Date.now(), blob })).catch(() => toast("Couldn't keep the photo: the phone may be full.")); } renderPhotos(); })();
     }
@@ -1177,7 +1220,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   card.addEventListener("click", (e) => {   // ✕ on a packing list item
     const b = e.target.closest("[data-pkrm]");
     if (!b || !cur) return;
-    const t = cur, k = b.dataset.pkrm;
+    const t = cur, k = b.dataset.pkrm, was = { own: (t.own || []).slice(), hide: (t.hide || []).slice(), tpl: packTpl() };
     if (k.startsWith("my_")) {
       const x = (t.own || []).find((y) => y.k === k), lab = x ? x.label.toLowerCase() : "";
       t.own = (t.own || []).filter((y) => y.k !== k);
@@ -1187,7 +1230,9 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
       tplSet((v) => ({ ...v, hide: [...new Set([...v.hide, k])] }));
     }
     putTrip(t); renderPack();
-    toast("Taken off. It stays off your next trips too.");
+    // ✕ sits beside the ☰ handle and one tap takes the item off the next trips too: the message can put it back (alex's
+    // recording 2027-01-01, K9).
+    toastUndo("Taken off. It stays off your next trips too.", () => { const x = tripById(t.id); if (!x) return; x.own = was.own; x.hide = was.hide; tplSet(() => was.tpl); putTrip(x); renderPack(); });
   });
   // "Who are you?" in a shared trip: tap your name, or add yourself to the group. Kept on this phone (t.me).
   const iam = (t, k) => { const x = (t.group || []).find((y) => y.k === k); if (!x) return; t.me = k; delete t.meSkip; store.set("tripMe", { ...me(), name: x.n }); putTrip(t, true); render(); renderPhotos(); };
@@ -1310,11 +1355,15 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   function showList(quiet) {
     close();
     card.hidden = false; btn.setAttribute("aria-pressed", "true");
-    const mine = trips();
+    // The trips ahead first, the soonest on top; the ones that are over under their own line, the latest first (alex's
+    // recording 2027-01-01, K5: October to December's sat between tomorrow's).
+    const mine = trips(), past = mine.filter(isPast).sort((a, b) => (a.date < b.date ? 1 : -1)), ahead = mine.filter((t) => !isPast(t)).sort((a, b) => late(b) - late(a) || (a.date > b.date ? 1 : a.date < b.date ? -1 : 0));
+    const rowHtml = (t) => `<li><button type="button" data-trip="${esc(t.id)}"><span>${esc(title(t))}${t.share ? " " + (window.tfLineName ? window.tfLineName("people", 14) : "") : ""}</span><small>${late(t) ? `<b class="tp-late-tag">Overdue</b> ` : ""}${esc(dayWord(t.date))} · ${esc(nightsW(t))}${(t.lines || []).length ? ` · ${esc(t.lines.length)} line${t.lines.length > 1 ? "s" : ""}` : ""}${K.listInfo ? esc(K.listInfo(t)) : ""}</small></button></li>`;
     card.innerHTML = `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${K.w.icon} ${esc(K.w.Trips)}</h3></div>
       <button type="button" class="sk-tripgo" data-newtrip="1">＋ Start a new trip</button>
       ${window.tfTutorials && K.tutorial ? window.tfTutorials.button(K.tutorial) : ""}
-      ${mine.length ? `<ul class="tp-list">${mine.map((t) => `<li><button type="button" data-trip="${esc(t.id)}"><span>${esc(title(t))}${t.share ? " " + (window.tfLineName ? window.tfLineName("people", 14) : "") : ""}</span><small>${late(t) ? `<b class="tp-late-tag">Overdue</b> ` : ""}${esc(dayWord(t.date))} · ${esc(nightsW(t))}${(t.lines || []).length ? ` · ${esc(t.lines.length)} line${t.lines.length > 1 ? "s" : ""}` : ""}${K.listInfo ? esc(K.listInfo(t)) : ""}</small></button></li>`).join("")}</ul>` : ""}
+      ${ahead.length ? `<ul class="tp-list">${ahead.map(rowHtml).join("")}</ul>` : ""}
+      ${past.length ? `<p class="sk-note tp-past">Past trips</p><ul class="tp-list">${past.map(rowHtml).join("")}</ul>` : ""}
       <p class="sk-note">${K.listNote()}</p>
       <ul class="tp-list" id="tpNear"><li><p class="tp-wait">${esc(K.w.finding)}</p></li></ul>`;
     if (!quiet) scrollTo();
@@ -1322,7 +1371,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   }
   card.addEventListener("click", (e) => {
     const n = e.target.closest("[data-newtrip]");
-    if (n) { const t = newTrip(); start(t); setTimeout(() => { const i = card.querySelector('[data-set="name"]'); if (i) i.focus(); }, 300); return; }
+    if (n) { const t = newTrip(); start(t); const kept = trips().find((x) => x.id === t.id); blank = kept ? { id: t.id, was: sigOf(kept) } : null; setTimeout(() => { const i = card.querySelector('[data-set="name"]'); if (i) i.focus(); }, 300); return; }
     const a = e.target.closest("[data-trip]");
     if (!a) return;
     const t = trips().find((x) => x.id === a.dataset.trip); if (t) start(t);

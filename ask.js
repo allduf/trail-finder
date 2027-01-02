@@ -469,7 +469,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (/\bdouble[- ]black\b|\bexpert\b|\bpro line\b|\bgnar/.test(s)) lv.add("dbl");
     if (/\bblack\b/.test(s.replace(/double[- ]black/g, "")) || /\bhard\b|\btechnical\b|\btech\b|\badvanced\b|\bchallenging\b|\bcomplex\b/.test(s)) lv.add("black");
     if (/\bblue\b|\bintermediate\b|\bmoderate\b|\bmedium\b/.test(s)) lv.add("blue");
-    if (/\bgreen\b|\beasy\b|\bbeginner\b|\bsimple\b|\bmellow\b|\bchill\b/.test(s)) lv.add("green");
+    if (/\bgreen\b|\beasy\b|\bbeginners?\b|\bsimple\b|\bmellow\b|\bchill\b/.test(s)) lv.add("green");
     p.levels = [...lv];
     p.loam = /\bloam|\btacky\b|\bhero dirt\b|\bprime\b|\bperfect dirt\b|\bgood dirt\b|\bconditions\b/.test(s);
     p.new_only = /\bnew\b(?! to me)|\brecent(ly)?\b/.test(s) && !/\bnew to me\b/.test(s);
@@ -488,7 +488,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     p.near_me = /\b(near|around|close to) (me|here|us)\b|\bnearby\b|\bclose by\b/.test(s);
     if (!p.near_me) {
       const STOP = "today|tomorrow|tonight|this|next|on|with|for|in|under|over|within|that|which|i|we|and|or|the weekend|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday|loop|trails?|please";
-      const W = "(?!(?:I|Today|Tomorrow|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\\b)[A-ZÀ-Ý][\\w'’.-]*";
+      const W = "(?!(?:I|Today|Tomorrow|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\\b)[A-ZÀ-Ý][\\wÀ-ÿ'’.-]*";
       const cap = q.match(new RegExp(`\\b(?:near|around|close to|at|by|in|from|to)\\s+(${W}(?:\\s+(?:${W}|de|du|des|la|le|of))*)`));
       const low = s.match(new RegExp(`\\b(?:near|around|close to)\\s+([a-zà-ÿ][a-zà-ÿ'.-]*(?:\\s+(?!(?:${STOP})\\b)[a-zà-ÿ][a-zà-ÿ'.-]*){0,3})`));
       // Skiing: "ski on microwave ridge", "a tour on Mount Rohr": the place after "on" (only after a ski word: "on
@@ -638,7 +638,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   // near the place among the lifts (data/ski-lifts.json), the slackcountry lines (data/slackcountry.json) and every
   // named ski route (tours, resort runs, off-piste bowls: winter.js), and the pieces become a Plan a tour: the lines as
   // drawn, the 🛡 Safest way between them for today's forecast.
-  const PLAN_LIKE = /\bplan\b|\bstart|\bstrat|\bbegin|\bfinish|\bend(?:ing)? (?:in|at|up|on)\b|\bthen\b|\bvia\b|\bfrom the (?:top|bottom)\b|\btop of\b|\bdrop (?:in|into)\b|\b(?:the|far) end of\b/i;
+  const PLAN_LIKE = /\bplan\b|\bstart|\bstrat|\bbegin(?:s|ning)?\b|\bfinish|\bend(?:ing)? (?:in|at|up|on)\b|\bthen\b|\bvia\b|\bfrom the (?:top|bottom)\b|\btop of\b|\bdrop (?:in|into)\b|\b(?:the|far) end of\b/i;
   const planLike = (q) => PLAN_LIKE.test(q || "");
   const K_START = "start(?:ing)?|strat(?:ing)?|begin(?:ning)?|from|leav(?:e|ing)";
   const K_END = "finish(?:ing)?|end(?:ing)?(?: up)?|come out|coming out|exit(?:ing)?|get(?:ting)? out|back (?:to|in|at)";
@@ -1172,7 +1172,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       // Terrain class wanted: Simple (1) for easy, Challenging (2), Complex (3).
       const max = p.levels.length ? Math.max(...p.levels.map((l) => ({ green: 1, blue: 2, black: 3, dbl: 3 }[l]))) : 0;
       // An easy tour leaves out the ones mapped as advanced or harder, whatever their terrain class.
-      let routes = near.routes.filter((r) => (!max || !r.cls || r.cls <= max) && !(max === 1 && /advanced|expert|extreme|freeride/.test(r.diff)));
+      let routes = near.routes.filter((r) => (!max || (r.cls && r.cls <= max)) && !(max === 1 && /advanced|expert|extreme|freeride/.test(r.diff)));
       if (p.km) routes = routes.filter((r) => r.km <= p.km * 1.3);
       // The classics of the area first (data/ski-hand/ "hand:classic"; alex 2026-11-04: "kayoosh and joffre lake and
       // sholder is a classic in the duffys", missing under Steep Creek Forest Service Road and Chute 56).

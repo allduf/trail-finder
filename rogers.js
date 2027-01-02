@@ -63,14 +63,14 @@
   document.head.appendChild(css);
 
   // ---------- data ----------
-  let info = null, status = null, loading = null, err = "", gotAt = 0;
+  let info = null, status = null, loading = null, err = "", gotAt = 0, failAt = -1e9;   // failAt: a file that failed is asked again 15 s later, not 15 min (hunt 2027-01-01, R1)
   const get = (u) => fetch(u, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
   // Skiing bug hunt 2026-12-10: the status was read once per app open, so a phone left open overnight kept showing
   // yesterday's posted areas as today's. The status file is read again when it's over 15 minutes old while shown
   // (and when the app comes back to the screen); the areas file (huts, ATES) only once.
   const AGAIN = 15 * 60e3;
   function load() {
-    if (loading || (info && Date.now() - gotAt < AGAIN)) return loading;
+    if (loading || (info && Date.now() - gotAt < AGAIN) || Date.now() - failAt < 15e3) return loading;
     const first = !info;
     // The areas file is tried twice: one dropped read kept the official classes off for the next 20 s (phone test 2026-12-22).
     loading = Promise.all([info || (window.tfFrDesc || ((n, p) => p))("rogers-pass", get("data/rogers-pass.json").catch(() => get("data/rogers-pass.json"))), get("data/rogers-status.json").catch((e) => { err = e.message; return null; })])
@@ -80,7 +80,7 @@
         if (s) { status = s; err = ""; prepAreas(); if (sel && sel.area) sel = areaById.has(sel.area.id) ? { area: areaById.get(sel.area.id) } : null; else if (sel && sel.lot) { const l = (s.parking || []).find((x) => x.id === sel.lot.id); sel = l ? { lot: l } : null; } }
       })
       .catch((e) => { err = e.message; })
-      .finally(() => { loading = null; gotAt = Date.now(); sync(); });
+      .finally(() => { loading = null; if (err) failAt = Date.now(); else gotAt = Date.now(); sync(); });
     return loading;
   }
   const areaById = new Map();
@@ -265,6 +265,7 @@
   const linkHtml = (l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`;
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   function statusHtml() {
+    if (!status && err) return `<p class="rp-warn">Today's open and closed areas couldn't be downloaded (no connection?): they show once the connection is back. Check <a href="https://www.pc.gc.ca/apps/rogers-pass/" target="_blank" rel="noopener">Parks Canada's live map</a>.</p>`;
     if (!status) return `<p class="rp-warn">Today's open and closed areas aren't on the site yet${err ? "" : " (loading…)"}. Check <a href="https://www.pc.gc.ca/apps/rogers-pass/" target="_blank" rel="noopener">Parks Canada's live map</a>.</p>`;
     const R = (status.areas || []).filter((a) => a.group === "R");
     const blocks = new Map();   // East Rogers (N) and (S) are one area on Parks Canada's list

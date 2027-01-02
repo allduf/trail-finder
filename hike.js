@@ -838,6 +838,7 @@ out center tags qt;`;
   const hutKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\b(the|and|hut|huts|cabin|lodge|shelter|refuge|chalet)\b/g, "").replace(/[^a-z0-9]+/g, "");
   function loadHuts() {
     if (!hutsP) hutsP = (window.tfFrDesc || ((n, p) => p))("huts", getJ("data/huts.json")).then((d) => {   // French notes (i18n.js)
+      if (window.tfHiddenPlace && window.tfHiddenPlace.shutHuts) window.tfHiddenPlace.shutHuts(d && d.huts);   // closed today by their dates
       const list = (d && d.huts) || [];
       list.forEach((e) => { e.keys = [e.name, ...(e.aka || [])].map(hutKey).filter(Boolean); });
       hutOps = ((d && d.operators) || []).map((o) => ({ ...o, re: new RegExp(o.op, "i") }));

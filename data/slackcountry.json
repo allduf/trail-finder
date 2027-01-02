@@ -106,7 +106,7 @@
       "faces": [],
       "k35": 0,
       "tripKm": 12.2,
-      "climb": 1473,
+      "climb": 148,
       "cls": 3,
       "why": ["1.4 km on slopes of 35° or more"]
      }
@@ -144,7 +144,7 @@
       "faces": ["e"],
       "k35": 0,
       "tripKm": 13.3,
-      "climb": 1463,
+      "climb": 136,
       "cls": 3,
       "why": ["1.6 km on slopes of 35° or more"]
      }
@@ -185,7 +185,7 @@
       "faces": ["nw", "ne", "e"],
       "k35": 0,
       "tripKm": 10.3,
-      "climb": 1388,
+      "climb": 83,
       "cls": 3,
       "why": ["1.4 km on slopes of 35° or more"]
      }
@@ -230,7 +230,7 @@
       "faces": [],
       "k35": 0,
       "tripKm": 15.2,
-      "climb": 1486,
+      "climb": 170,
       "cls": 3,
       "why": ["1.5 km on slopes of 35° or more"]
      }
@@ -268,7 +268,7 @@
       "faces": ["w"],
       "k35": 0,
       "tripKm": 16.6,
-      "climb": 1750,
+      "climb": 434,
       "cls": 3,
       "why": ["1.5 km on slopes of 35° or more"]
      }
@@ -314,7 +314,7 @@
       "faces": ["n", "ne"],
       "k35": 0.2,
       "tripKm": 24.9,
-      "climb": 2636,
+      "climb": 1319,
       "cls": 3,
       "why": ["2.5 km on slopes of 35° or more"]
      }
@@ -352,7 +352,7 @@
       "faces": ["w", "nw"],
       "k35": 0.1,
       "tripKm": 5.6,
-      "climb": 1208,
+      "climb": 31,
       "cls": 3,
       "why": ["0.1 km on slopes of 35° or more", "the shape of the ground around the route on the terrain map"]
      }
@@ -391,7 +391,7 @@
       "faces": ["w", "sw"],
       "k35": 0.1,
       "tripKm": 3.7,
-      "climb": 755,
+      "climb": 139,
       "cls": 3,
       "why": ["0.1 km on slopes of 35° or more", "the shape of the ground around the route on the terrain map"]
      }
@@ -430,7 +430,7 @@
       "faces": ["w", "sw"],
       "k35": 0.5,
       "tripKm": 3.3,
-      "climb": 792,
+      "climb": 175,
       "cls": 3,
       "why": ["0.6 km on slopes of 35° or more"]
      }
@@ -468,9 +468,9 @@
       "faces": ["n", "nw"],
       "k35": 0,
       "tripKm": 2.7,
-      "climb": 407,
+      "climb": 185,
       "cls": 2,
-      "why": ["0.1 km on slopes of 30° or more"]
+      "why": ["0.1 km on slopes of 30° or more", "the shape of the ground around the route on the terrain map"]
      }
     },
     {
@@ -505,8 +505,8 @@
       "maxSlope": 41,
       "faces": ["se"],
       "k35": 0.1,
-      "tripKm": 4.8,
-      "climb": 972,
+      "tripKm": 4.4,
+      "climb": 306,
       "cls": 3,
       "why": ["0.2 km on slopes of 35° or more", "the shape of the ground around the route on the terrain map"]
      }
@@ -547,8 +547,8 @@
       "maxSlope": 46,
       "faces": ["nw", "n"],
       "k35": 0.3,
-      "tripKm": 6.7,
-      "climb": 1152,
+      "tripKm": 6.3,
+      "climb": 231,
       "cls": 3,
       "why": ["0.8 km on slopes of 35° or more"]
      }
@@ -585,8 +585,8 @@
       "maxSlope": 47,
       "faces": ["w", "nw", "sw"],
       "k35": 0.2,
-      "tripKm": 6.9,
-      "climb": 1181,
+      "tripKm": 6.5,
+      "climb": 269,
       "cls": 3,
       "why": ["0.7 km on slopes of 35° or more"]
      }
@@ -627,8 +627,8 @@
       "maxSlope": 36,
       "faces": ["n"],
       "k35": 0.1,
-      "tripKm": 7.6,
-      "climb": 1266,
+      "tripKm": 7.2,
+      "climb": 363,
       "cls": 3,
       "why": ["0.7 km on slopes of 35° or more"]
      }
@@ -673,8 +673,8 @@
       "maxSlope": 40,
       "faces": ["w", "sw"],
       "k35": 0.1,
-      "tripKm": 7.3,
-      "climb": 1218,
+      "tripKm": 6.9,
+      "climb": 306,
       "cls": 3,
       "why": ["0.8 km on slopes of 35° or more"]
      }
@@ -727,8 +727,8 @@
       "maxSlope": 44,
       "faces": ["w", "ne", "sw"],
       "k35": 0.5,
-      "tripKm": 8.8,
-      "climb": 1306,
+      "tripKm": 8.7,
+      "climb": 431,
       "cls": 3,
       "why": ["2.0 km on slopes of 35° or more"]
      }
@@ -765,12 +765,12 @@
       "top": 2409,
       "bottom": 2148,
       "drop": 261,
-      "km": 0.7,
+      "km": 0.6,
       "maxSlope": 40,
       "faces": ["n", "nw"],
       "k35": 0.1,
       "tripKm": 12,
-      "climb": 1547,
+      "climb": 676,
       "cls": 3,
       "why": ["0.6 km on slopes of 35° or more"]
      }
@@ -816,7 +816,7 @@
       "faces": ["n"],
       "k35": 0.1,
       "tripKm": 8.7,
-      "climb": 1324,
+      "climb": 690,
       "cls": 3,
       "why": ["0.5 km on slopes of 35° or more"]
      }
@@ -860,7 +860,7 @@
       "faces": ["n", "ne", "se"],
       "k35": 1,
       "tripKm": 35.6,
-      "climb": 3418,
+      "climb": 1805,
       "cls": 3,
       "why": ["2.5 km on slopes of 35° or more"]
      }
@@ -937,7 +937,7 @@
       "faces": ["w", "sw", "s"],
       "k35": 0.1,
       "tripKm": 1.9,
-      "climb": 336,
+      "climb": 32,
       "cls": 3,
       "why": ["0.1 km on slopes of 35° or more", "the shape of the ground around the route on the terrain map"]
      }
@@ -980,7 +980,7 @@
       "faces": ["s", "w", "nw"],
       "k35": 0.1,
       "tripKm": 5.4,
-      "climb": 797,
+      "climb": 111,
       "cls": 3,
       "why": ["0.2 km on slopes of 35° or more", "the shape of the ground around the route on the terrain map"]
      }
@@ -1023,7 +1023,7 @@
       "faces": ["nw", "n"],
       "k35": 0.3,
       "tripKm": 6.2,
-      "climb": 971,
+      "climb": 273,
       "cls": 3,
       "why": ["0.9 km on slopes of 35° or more"]
      }
@@ -1066,7 +1066,7 @@
       "faces": ["s", "sw"],
       "k35": 0.1,
       "tripKm": 6,
-      "climb": 745,
+      "climb": 438,
       "cls": 3,
       "why": ["0.2 km on slopes of 35° or more", "the shape of the ground around the route on the terrain map"]
      }
@@ -1165,7 +1165,7 @@
       "faces": ["sw"],
       "k35": 0.2,
       "tripKm": 4.6,
-      "climb": 800,
+      "climb": 473,
       "cls": 3,
       "why": ["0.4 km on slopes of 35° or more"]
      }
@@ -1262,12 +1262,12 @@
       "top": 2297,
       "bottom": 1736,
       "drop": 561,
-      "km": 1.7,
+      "km": 1.6,
       "maxSlope": 44,
       "faces": ["nw", "w"],
       "k35": 0.2,
       "tripKm": 5,
-      "climb": 788,
+      "climb": 469,
       "cls": 3,
       "why": ["0.8 km on slopes of 35° or more"]
      }
@@ -1314,7 +1314,7 @@
       "faces": ["n"],
       "k35": 0.1,
       "tripKm": 2.6,
-      "climb": 496,
+      "climb": 174,
       "cls": 3,
       "why": ["0.2 km on slopes of 35° or more", "the shape of the ground around the route on the terrain map"]
      }
@@ -1361,7 +1361,7 @@
       "faces": ["nw"],
       "k35": 0,
       "tripKm": 3.4,
-      "climb": 699,
+      "climb": 127,
       "cls": 3,
       "why": ["0.1 km on slopes of 35° or more", "the shape of the ground around the route on the terrain map"]
      }
@@ -1478,13 +1478,13 @@
      },
      "calc": {
       "top": 2009,
-      "bottom": 1686,
-      "drop": 323,
-      "km": 1.1,
+      "bottom": 1688,
+      "drop": 321,
+      "km": 1,
       "maxSlope": 39,
       "faces": ["ne"],
       "k35": 0.1,
-      "tripKm": 3.8,
+      "tripKm": 3.7,
       "climb": 617,
       "cls": 3,
       "why": ["0.3 km on slopes of 35° or more"]
@@ -1523,7 +1523,7 @@
       "faces": ["ne", "e"],
       "k35": 0.2,
       "tripKm": 2.4,
-      "climb": 511,
+      "climb": 399,
       "cls": 3,
       "why": ["0.7 km on slopes of 35° or more"]
      }
@@ -1630,7 +1630,7 @@
       "faces": ["sw", "ne"],
       "k35": 0.8,
       "tripKm": 3.1,
-      "climb": 966,
+      "climb": 42,
       "cls": 3,
       "why": ["1.0 km on slopes of 35° or more"]
      }
@@ -1672,7 +1672,7 @@
       "faces": ["ne", "e"],
       "k35": 0.3,
       "tripKm": 4.2,
-      "climb": 693,
+      "climb": 339,
       "cls": 3,
       "why": ["0.4 km on slopes of 35° or more"]
      }
@@ -1749,7 +1749,7 @@
       "faces": ["w", "sw"],
       "k35": 0.2,
       "tripKm": 2.5,
-      "climb": 504,
+      "climb": 82,
       "cls": 3,
       "why": ["0.6 km on slopes of 35° or more"]
      }
@@ -1796,7 +1796,7 @@
       "faces": ["nw", "n"],
       "k35": 0.2,
       "tripKm": 2.1,
-      "climb": 499,
+      "climb": 80,
       "cls": 3,
       "why": ["0.6 km on slopes of 35° or more"]
      }
@@ -1864,12 +1864,12 @@
       "top": 1388,
       "bottom": 1020,
       "drop": 368,
-      "km": 3.2,
+      "km": 3.1,
       "maxSlope": 33,
       "faces": ["e", "se"],
       "k35": 0,
-      "tripKm": 6.5,
-      "climb": 497,
+      "tripKm": 6.2,
+      "climb": 503,
       "cls": 3,
       "why": ["0.2 km on slopes of 30° or more", "the shape of the ground around the route on the terrain map"]
      }
@@ -1992,7 +1992,7 @@
       "faces": [],
       "k35": 0,
       "tripKm": 6.9,
-      "climb": 599,
+      "climb": 569,
       "cls": 2,
       "why": ["the shape of the ground around the route on the terrain map"]
      }

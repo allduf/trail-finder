@@ -77,7 +77,7 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
   document.head.appendChild(css);
 
   // ---------- data ----------
-  let doc = null, loading = null, err = "";
+  let doc = null, loading = null, err = "", failAt = -1e9;
   const pairs = (flat) => { const l = []; for (let i = 0; i + 1 < (flat || []).length; i += 2) l.push([flat[i], flat[i + 1]]); return l; };
   function load() {
     if (doc || loading) return loading || Promise.resolve(doc);
@@ -100,10 +100,11 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
         doc = d;
         return d;
       })
-      .catch((e) => { err = e.message; return null; })
+      .catch((e) => { err = e.message; failAt = Date.now(); return null; })
       .finally(() => { loading = null; sync(); });
     return loading;
   }
+  window.addEventListener("online", () => { failAt = 0; if (on && isSki() && !doc) sync(); });
   const resorts = () => (doc ? doc.resorts || [] : []);
   // The resorts in view, the one nearest the middle of the map first (the panel button opens its list).
   const near = () => {
@@ -392,7 +393,9 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
   function sync() {
     placeBtn();
     btn.setAttribute("aria-pressed", String(on)); btn.classList.toggle("on", on);
-    if (on && isSki() && !doc && !loading) load();
+    // (a file that failed is asked again 15 s apart at most: Skiing bug hunt 2027-01-01, X1, it was asked again at once, for
+    // ever, 1,200 times in 3 s)
+    if (on && isSki() && !doc && !loading && Date.now() - failAt > 15e3) load();
     const want = shown();
     for (const l of [layer, pins]) { if (want && !map.hasLayer(l)) l.addTo(map); if (!want && map.hasLayer(l)) map.removeLayer(l); }
     if (!want) { sel = null; if (dlg.open) dlg.close(); }
