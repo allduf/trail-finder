@@ -920,7 +920,7 @@ function normalizeForecast(p) {
   });
   const problems = (r.problems || []).map((pr) => {
     const d = pr.data || pr;
-    const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).join("-") : "";
+    const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).map((x) => (x !== "" && Number.isFinite(+x) ? String(+x) : String(x))).join("-") : "";   // "1-2.5", as winter.js acNum()
     const aspects = [...new Set((d.aspects || []).map(ASPECT).filter(Boolean))].sort((x, y) => COMPASS8.indexOf(x) - COMPASS8.indexOf(y)), elevations = ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(BAND)));
     return {
       type: text(pr.type) || text(pr.name), aspects, elevations, ...pairs(d.aspectElevations, aspects, elevations), likelihood: text(d.likelihood), size,

@@ -256,8 +256,9 @@
     const snow = (s) => (s ? `New snow ${cm(s.snowPast)} in the last 24 h, ${cm(s.snowNext)} forecast in the next 24 h` : "");
     return {
       near, saved, same, fish: false, up: upP,
-      // The first bulletin on the card to run out: its ratings come off then (refreshIfOld).
-      until: Math.min(Infinity, ...avys.filter((a) => a && a.bands && a.until).map((a) => a.until)),
+      // The first answer on the card to stop being today's (its bulletin runs out, or midnight where its area is: winter.js
+      // avyToday): read again then (refreshIfOld), also one that said the forecast is now for the next day.
+      until: Math.min(Infinity, ...avys.filter((a) => a && a.until).map((a) => a.until)),
       brief: (s, u) => ((u = upOf(s, u)) ? [["New snow up high, last 24 h", cm(u.s.snowPast)], ["Snow forecast up high, next 24 h", cm(u.s.snowNext)], ["High and low up high", `${deg(u.s.hi)} / ${deg(u.s.lo)}`]]
         : [["New snow, last 24 h", cm(s.snowPast)], ["Snow forecast, next 24 h", cm(s.snowNext)], ["High and low", `${deg(s.hi)} / ${deg(s.lo)}`]]),
       here: (s, u) => (u = upOf(s, u), `${s ? kv("New snow, last 24 h", cm(s.snowPast)) + kv("Snow forecast, next 24 h", cm(s.snowNext)) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) : ""}`

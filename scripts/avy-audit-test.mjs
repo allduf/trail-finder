@@ -15,6 +15,14 @@
 //     showed nothing).
 // 11. Niseko's own report (scripts/niseko-avalanche.mjs) says its title twice: our heading, then its first line (phone
 //     test 7, 2027-01-01).
+// 12. Hiking's avalanche line shows a flagged bulletin's ratings without its Special Public Avalanche Warning (avalanche
+//     audit 2027-01-01: 14 bulletins flagged one that night; Skiing's cards said so, a hike's line didn't).
+// 13. "Today" ends at the phone's own midnight, not the forecast area's: a phone on another time zone, left on screen over
+//     midnight in B.C., kept Friday's ratings as today's, or "the forecast is now for the next day" into that day (same
+//     audit; Skiing list C2).
+// 14. A problem's size reads "1.0-2.5" in English and "1-2,5" in French (same audit).
+// 15. In dark mode the problem wheel reads backwards: the slopes named sink into the dark card and the others stand out
+//     (screen check 2027-01-01).
 // Run: node scripts/avy-audit-test.mjs (ROOT=<folder> for another copy); needs playwright and i18n-fr.js
 // (node scripts/i18n/build.mjs). BROWSER=webkit uses Safari's engine, as the checks do. The "computer (website)" check runs it.
 import { createServer } from "node:http";
@@ -232,6 +240,48 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
     await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
     say(!/Special Public Avalanche Warning/.test(await p.card()) && !/Special Public Avalanche Warning/.test(await p.evaluate(spot(S2S))), "no warning on a bulletin without one (card and This spot)");
   });
+}
+{
+  // 12 and 14. The hike's line is built as hike.js does, from the same reading of today's ratings (tfSki.avyToday).
+  const flagged = live(["north"]); flagged[0].notifications = [{ type: "spaw", content: "SPAW In Effect" }];
+  flagged[0].report.problems[0].data.expectedSize = { min: "1.0", max: "2.5" };
+  const hikeLine = (at) => `(async () => { await window.tfLoadSport("hike"); const t = await window.tfSki.avyToday(${at[0]}, ${at[1]}); const d = document.body.appendChild(document.createElement("div")); d.innerHTML = window.tfHike.avyLineOf(t, { hi: 1900 }); await new Promise((r) => setTimeout(r, 400)); const o = { t: d.textContent.replace(/\\s+/g, " "), link: (d.querySelector(".hk-spaw a") || {}).href || "", spaw: t.spaw }; d.remove(); return o; })()`;
+  for (const fr of [false, true]) await scene({ name: `Hiking's line, SPAW${fr ? ", French" : ""}`, fr, now: NOW, at: S2S, file: file(old), live: flagged }, async (p) => {
+    await p.waitForFunction(() => /Wind Slab|Plaque à vent/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
+    const h = await p.evaluate(hikeLine(S2S)), c = await p.card();
+    say(h.spaw === true && (fr ? /Avertissement spécial d’avalanche pour le public en vigueur ici/ : /Special Public Avalanche Warning in effect here/).test(h.t) && h.link === (fr ? "https://avalanche.ca/fr/spaw" : "https://avalanche.ca/spaw") && /Considerable|Considérable/.test(h.t),
+      `Hiking's avalanche line says the bulletin's Special Public Avalanche Warning, with its page${fr ? ", in French" : ""} (${h.t.slice(0, 90)})`);
+    say(fr ? /Taille 1-2,5/.test(c) && !/1[.,]0/.test(c) : /Size 1-2\.5/.test(c) && !/1\.0/.test(c), `a problem's size reads as plain numbers${fr ? " in French" : ""} (${(c.match(/(Size|Taille) [\d.,-]+/) || [""])[0]})`);
+  });
+  // 15. The slopes a problem names stand out more from the card than the others, in light and in dark mode.
+  for (const theme of ["light", "dark"]) await scene({ name: `wheel, ${theme}`, now: NOW, at: S2S, file: file(old), live: live(["north", "east"]) }, async (p) => {
+    await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
+    const r = await p.evaluate(async (theme) => {
+      document.documentElement.dataset.theme = theme; document.getElementById("avMore").open = true; await new Promise((ok) => setTimeout(ok, 300));
+      const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+      const svg = document.querySelector("#avCard .av-prob svg"); let e = svg, bg = "rgba(0, 0, 0, 0)";
+      while (e && /rgba\(0, 0, 0, 0\)|transparent/.test(bg)) { bg = getComputedStyle(e).backgroundColor; e = e.parentElement; }
+      const f = (on) => lum(getComputedStyle(svg.querySelector(`path[data-on="${on}"]`)).fill), b = lum(bg);
+      return { on: Math.abs(f(1) - b), off: Math.abs(f(0) - b), n: svg.querySelectorAll('path[data-on="1"]').length };
+    }, theme);
+    say(r.n === 2 && r.on > 0.4 && r.on > r.off * 2, `${theme} mode: the 2 slopes a problem names stand out from the card, the others don't (${r.on.toFixed(2)} against ${r.off.toFixed(2)})`);
+  });
+  await scene({ name: "Hiking's line, no SPAW", now: NOW, at: S2S, file: file(old), live: live(["north"]) }, async (p) => {
+    await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
+    const h = await p.evaluate(hikeLine(S2S));
+    say(!h.spaw && !/Special Public Avalanche Warning/.test(h.t) && /Considerable/.test(h.t), "no warning on Hiking's line for a bulletin without one");
+  });
+  // 13. A bulletin good until Sunday, read at 10:30 Friday in B.C. on a phone on Tokyo time (Saturday there): today's
+  // ratings end at midnight in B.C., not at the phone's, nor only when the bulletin runs out.
+  const long = file(old); long.areas[0].forecast.validUntil = "2026-12-27T23:00:00Z";
+  const eve = file(old); eve.areas[0].forecast.validUntil = "2026-12-27T23:00:00Z"; eve.areas[0].forecast.days = eve.areas[0].forecast.days.slice(1);
+  const bcDay = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
+  for (const [name, f, want] of [["today's ratings", long, (t) => !!t.bands], ["a forecast already on the next day", eve, (t) => t.none === "later"]]) await scene({ name: `area's midnight, ${name}`, tz: "Asia/Tokyo", now: NOW, at: S2S, file: f }, async (p) => {
+    const t = await p.evaluate((c) => window.tfSki.avyToday(c[0], c[1]), S2S), u = t.until || 0;
+    say(want(t) && u > 0 && bcDay(u - 60000) === "2026-12-25" && bcDay(u + 60000) === "2026-12-26", `${name} on a phone on Tokyo time: good until midnight in B.C. (${u ? new Date(u).toISOString() : "no end"}${t.none ? `, ${t.none}` : ""})`);
+  });
+  const today = await readFile(join(root, "today.js"), "utf8");
+  say(/until: Math\.min\(Infinity, \.\.\.avys\.filter\(\(a\) => a && a\.until\)/.test(today), "the Today card reads again at the first answer's end, a rating's or a \"next day\" note's");
 }
 await scene({ name: "French", fr: true, now: NOW, at: CHIC, file: file(old) }, async (p) => {
   const c = await p.card();
