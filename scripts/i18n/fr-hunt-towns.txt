@@ -18,3 +18,8 @@ PEI Hunting and Trapping Summary 2023 ||| Résumé des règlements de chasse et 
 Newfoundland and Labrador Hunting and Trapping Guide 2026-27 ||| Guide de chasse et de piégeage de Terre-Neuve-et-Labrador 2026-2027
 Official rules ||| Règles officielles
 Checking the outlines of parks, towns and closures here… ||| Vérification des contours des parcs, des villes et des fermetures ici…
+Seasons in the zone ||| Saisons dans la zone
+Seasons in the zone around the town ||| Saisons dans la zone autour de la ville
+No season listed for that animal in this zone. ||| Aucune saison indiquée pour cet animal dans cette zone.
+Dates not read for that day ||| Dates non lues pour ce jour
+Ask in Hunting now answers for the animal and the day you name, like deer today or grouse tomorrow, with the zone's dates and their source. ||| En mode Chasse, Demander répond maintenant pour l'animal et le jour que vous nommez, comme le cerf aujourd'hui ou la gélinotte demain, avec les dates de la zone et leur source.

@@ -2838,8 +2838,21 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
           else if (u.p === "mb" && mbRows(smb, u.id)) { rows = mbRows(smb, u.id); link = smb.url || link; src = `${smb.datesSrc || "Manitoba Hunting Guide"} (big game, typed in) and Manitoba's GHA Hunting Season Table`; }
           else if (sx[u.p]) { rows = sx[u.p].wmu[u.id]; link = sx[u.p].url || link; src = sx[u.p].src || src; }
           const mb = u.p === "mb" && smb && smb.gha[u.id];
-          return { p: u.p, label: u.p === "bc" ? `MU ${u.id}` : u.p === "ab" ? `WMU ${u.id}` : zoneName(u, true), rows: rows && rows.length ? rows : null, mb: mb || null, link, src };
+          return { p: u.p, label: u.p === "bc" ? `MU ${u.id}` : u.p === "ab" ? `WMU ${u.id}` : zoneName(u, true), rows: rows && rows.length ? rows : null, mb: mb || null, link, src, upd: updLine(`seasons-${u.p}`, "Seasons") };
         });
+      },
+      // Ask's answer: the zone's season rows on one date, for the animals of a pattern or all of them. open: the names in
+      // season that day; list: each animal asked, with its rows that day (or all its dates when none is open). next: every
+      // date read is last season's. null: no zone here, or its dates aren't read.
+      async seasonsOn(lat, lon, date, re) {
+        const u = (await this.seasonsAt(lat, lon)).find((z) => z.rows), on = new Date(date + "T12:00");
+        if (!u) return null;
+        const rows = re ? u.rows.filter((r) => re.test(r[0])) : u.rows, by = new Map();
+        for (const r of rows) (by.get(r[0]) || by.set(r[0], []).get(r[0])).push(r);
+        const say = (r) => `${r[1] ? r[1] + ": " : ""}${r[2] ? r[2] + ", " : ""}${r[3]}`;
+        const list = [...by.entries()].map(([name, rs]) => { const now = rs.filter((r) => openNow(r[3], on)), known = rs.some((r) => openNow(r[3], on) != null && !datesPast(r[3], on));
+          return { name, open: now.length ? true : known ? false : null, rows: [...new Set((now.length ? now : rs).map(say))] }; });
+        return { zone: u.label, src: u.src, upd: u.upd, open: openNames(rows, on), list: list.sort((a, b) => (b.open === true) - (a.open === true)), next: u.rows.every((r) => datesPast(r[3], on)) };
       },
       openAt: (lat, lon) => { setSpot(lat, lon, "tap"); showSpot(lat, lon); scrollPanel($("hnSpot")); },
       // today.js: the place that leads a card here where hunting is off or by permission (national park, ecological
