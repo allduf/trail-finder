@@ -8,10 +8,13 @@
 
 export async function recording0101Check(h) {
   const { phone, step, SITE, wait, SPORTS, wxThreeModels } = h;
+  let bulletinIn = () => {};
+  const bulletin = new Promise((ok) => { bulletinIn = ok; });   // Skiing's avalanche bulletin waits for it
   const net = { hold: 0 };   // the weather service's answers wait this long (ms)
   async function open(sport, lang) {
     const p = await phone(), { page } = p;
     await page.route(/open-meteo\.com/, async (r) => { if (net.hold) await wait(net.hold); await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: wxThreeModels(r.request().url()) }).catch(() => {}); });
+    if (sport === "ski") await page.route(/\/data\/avalanche\.json/, async (r) => { await bulletin; await r.fallback().catch(() => {}); });
     await page.addInitScript(([s, l]) => { try { if (l) localStorage.setItem("tf:lang", l); localStorage.setItem("tf:sport", JSON.stringify(s)); localStorage.setItem("tf:map3d", "false"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} }, [sport, lang || ""]);
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForFunction(() => window.tfWx && window.tfLeaflet && window.tfTodaySport && document.getElementById("sportMapBtn"), null, { timeout: 30_000 });
@@ -26,7 +29,9 @@ export async function recording0101Check(h) {
       await page.evaluate(() => document.querySelectorAll("#tabbar [data-nav]")[1].click());
       await step(p, "ski", "Avalanche weather: a small move of the map keeps the last reading, named as the last spot's", async () => {
         const ready = () => page.waitForFunction(() => { const t = (document.getElementById("avWx") || {}).textContent || ""; return /Avalanche weather at/.test(t) && !/last spot/.test(t); }, null, { timeout: 20_000 });
-        // The bulletin first: until it is in, the forecast area isn't known and its arrival is rightly read anew.
+        // The weather came in before the bulletin (a fresh opening: PR 1608's phone test, 2027-01-02): once the bulletin is in,
+        // the reading kept is this forecast area's, and the first move keeps it too.
+        await ready(); bulletinIn();
         await page.waitForFunction(() => /Issued/.test((document.getElementById("avCard") || {}).textContent || ""), null, { timeout: 15_000 }).catch(() => {});
         await wait(300); await ready();
         net.hold = 1500;
@@ -66,8 +71,9 @@ export async function recording0101Check(h) {
         if (!r.icon || /⛰/.test(r.b)) throw new Error(`"${r.b}" has no line icon`);
         if (r.out.length) throw new Error(`emoji in the Ski page: ${r.out.slice(0, 4).join(" | ")}`);
       });
-    } finally { net.hold = 0; await p.ctx.close().catch(() => {}); }
+    } finally { net.hold = 0; bulletinIn(); await p.ctx.close().catch(() => {}); }
   }
+  bulletinIn();
 
   for (const [sport, lang, re] of [["ski", "", /^Weather models' estimate, read \d+:\d\d [ap]\.m\.$/], ["hike", "fr", /^Estimation des modèles météo, lue à \d+ h( \d+)?$/]].filter((x) => SPORTS.includes(x[0]))) {
     const p = await open(sport, lang), { page } = p;
