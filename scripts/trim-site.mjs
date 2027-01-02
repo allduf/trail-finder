@@ -70,15 +70,18 @@ const marks = (s) => (s.match(/<!--|-->|<\/?script/gi) || []).join(" ").toLowerC
 function trimJs(src, module = false, inline = false) {
   const bom = src.startsWith("\uFEFF") ? "\uFEFF" : "";
   const was = read(src, module);
-  let out = bom, end = 0;
+  // In pieces, joined once at the end: reading the last letter of the growing text each time made the computer write all of
+  // it out again, over a minute on each test machine (2027-01-02).
+  const parts = [bom];
+  let last, end = 0;
   for (const p of was.list) {
     const gap = src.slice(end, p.s).replace(/^\uFEFF/, "");
     const n = lines(gap), code = src.slice(p.s, p.e);
-    out += n ? "\n".repeat(n) : gap && needsSpace(out[out.length - 1], code[0]) ? " " : "";
-    out += code;
+    parts.push(n ? "\n".repeat(n) : gap && needsSpace(last, code[0]) ? " " : "", code);
+    last = code[code.length - 1];
     end = p.e;
   }
-  out += "\n".repeat(lines(was.tail));
+  const out = parts.join("") + "\n".repeat(lines(was.tail));
   // The checks: the same pieces with the same line breaks before them, the same number of lines, the same program,
   // and, in a page's inline script, the same page markers (marks above).
   const now = read(out, module);

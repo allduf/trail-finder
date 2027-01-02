@@ -533,10 +533,13 @@
     }
   }
 
+  // Closed or gone (Hokkaido Wilds, data/huts.json), or a day lodge with no overnight stays: no trip there.
+  const noStay = (h) => !!h.tags && !!(h.tags["hw:closed"] || h.tags["hut:closed"] || h.tags["hut:overnight"] === "no");
+
   // ---------- cabins near the middle of the map (the trips list, and a trip with no cabin yet) ----------
   async function nearCabins() {
     const c = map.getCenter(), ski = await S.loadSki();
-    const near = (ski?.huts || []).filter((h) => h.kind !== "shelter" && h.name && !(h.tags && h.tags["hw:closed"])).map((h) => ({ h, d: map.distance(c, [h.lat, h.lon]) })).sort((a, b) => a.d - b.d).slice(0, 6);
+    const near = (ski?.huts || []).filter((h) => h.kind !== "shelter" && h.name && !noStay(h)).map((h) => ({ h, d: map.distance(c, [h.lat, h.lon]) })).sort((a, b) => a.d - b.d).slice(0, 6);
     const el = E.part("tpNear");
     if (!el) return;
     el.innerHTML = near.length ? near.map(({ h, d }) => `<li><button type="button" data-hut="${esc(h.id)}"><span>${esc(h.name)}</span><small>${d < 9500 ? (d / 1000).toFixed(1) : Math.round(d / 1000)} km</small></button></li>`).join("")
@@ -552,7 +555,7 @@
   window.addEventListener("tf:ski-select", (e) => {
     const h = e.detail && e.detail.item, d = $("skDetail");
     if (!h || !d || h.lat == null || h.src === "c2c" || /^(parking|trailhead|shelter)$/.test(h.kind || "")) return;
-    if (h.tags && h.tags["hw:closed"]) return;   // closed or gone (Hokkaido Wilds): never invite a trip there (rule 13, Japan report E8)
+    if (noStay(h)) return;   // never invite a trip there (rule 13, Japan report E8)
     const row = document.createElement("button");
     const c = cur(), pick = c && !c.hut && !E.card.hidden;   // a trip with no cabin yet is open: this cabin goes in it
     row.type = "button"; row.className = "sk-tripgo"; row.textContent = pick ? `🏕 Use this cabin for ${hutName(c)}` : "🏕 Plan a cabin trip here";
