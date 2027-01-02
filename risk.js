@@ -30,6 +30,13 @@
     var p = t && (t.hut ? [t.hut.lat, t.hut.lon] : t.way && t.way.line && t.way.line[0] ? t.way.line[0] : t.pts && t.pts[0] ? t.pts[0] : null);
     return p && p[0] != null ? window.tfSOS(+p[0], +p[1]) : window.tfSOS();
   };
+  // A time zone in words, by its city ("America/Vancouver" -> "Vancouver time"), for a time sent to someone who may be on
+  // another clock (trip-core.js, live.js). No zone given: this phone's. "" when it isn't a city's (UTC, GMT+8).
+  window.tfTzWord = function (tz) {
+    try { tz = tz || Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { tz = ""; }
+    if (!/\//.test(tz) || /^Etc\//.test(tz)) return "";
+    return tz.split("/").pop().replace(/_/g, " ").replace(/^St Johns$/, "St. John's") + " time";
+  };
   var KEY = "tf:riskOk";
   // Each kind's version: raise one to ask again for that kind after its words change (avy 2: 2026-11-05, 3: renamed Less exposed way 2026-11-06).
   var ACK = { avy: 3, offtrail: 1, route: 1, any: 1 };

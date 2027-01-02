@@ -1,42 +1,49 @@
 // Which part of a long test runs on which machine (alex 2026-12-30: "is there a way to accelerate that process? I feel
 // like that's the bottleneck right now"). phone-test.yml runs the long tests in parts side by side, each on its own
-// machine, so one pull request's checks take about 20 min instead of an hour. Nothing is left out:
+// machine, so one pull request's checks take about 12 min instead of an hour (20 before GitHub Pro's 40 machines,
+// 2027-01-02). Nothing is left out:
 //  - a piece named below runs in that part; every piece that isn't named (a new one too) runs in part 1;
 //  - without TEST_PART (a run by hand, the Friday tests) everything runs, one after the other, as before;
 //  - `node scripts/ci/parts.mjs` (the "phone" check runs it) fails when phone-test.yml doesn't start every part, or when a
 //    name below is no piece of its test.
-// Balanced on the times of PR 1568 (seconds in the comments). When one part gets much longer than the others, move a
+// Balanced on the times of PR 1607 (seconds in the comments, about 600 at most, the set-up not counted). When one part gets much longer than the others, move a
 // piece here; for one more part, add a list here and a number in phone-test.yml's matrix.
 //
-// TEST_PART: "2/4" = part 2 of 4.
+// TEST_PART: "2/8" = part 2 of 8.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const PARTS = {
-  // scripts/phone-test.mjs, PART=phone. Part 1: every other sport (MTB, Skiing, Adventure moto, Hiking: 830).
+  // scripts/phone-test.mjs, PART=phone. Part 1: Skiing (460).
   phone: [
     [],
-    ["hunt", "fish", "app checks"],                         // 310 + 600
-    ["app builds", "card rules and loops", "mtb hunts"],    // 330 + 70 + 445
-    ["other hunts", "pages and sign-in"],                   // 780 + 230
+    ["mtb", "moto", "hike", "card rules and loops"],        // 140 + 170 + 135 + 70
+    ["mtb hunts"],                                          // 450
+    ["app checks", "other hunts 4"],                        // 385 + 135
+    ["app checks 2"],                                       // 370
+    ["app builds", "other hunts 2"],                        // 355 + 235
+    ["hunt", "fish", "pages and sign-in"],                  // 220 + 100 + 275
+    ["other hunts", "other hunts 3"],                       // 370 + 135
   ],
-  // The same test at computer size, PART=computer. Part 1: Skiing, Hunting, Adventure moto (730).
+  // The same test at computer size, PART=computer. Part 1: Skiing (505), and the workflow's avalanche card check.
   computer: [
     [],
-    ["mtb", "fish", "hike", "app builds", "3D turn", "pages and sign-in"],   // 310 + 365 + 90
+    ["hunt", "moto", "fish", "hike"],                       // 195 + 155 + 90 + 115
+    ["mtb", "app builds", "3D turn", "pages and sign-in"],  // 115 + 5 + 250 + 100
   ],
   // scripts/speed-check.mjs: main and this change stay on the same machine, one after the other. Part 1: opening, French,
-  // turning, memory (870).
+  // turning, memory (460).
   speed: [
     [],
-    ["laptop moto", "laptop ski"],                          // 680
-    ["laptop mtb", "switches", "photos", "native"],         // 340 + 145 + 45 + 85
+    ["laptop moto"],                                        // about 400
+    ["laptop ski"],                                         // about 400
+    ["laptop mtb", "switches", "photos", "native"],         // 180 + 120 + 40 + 75
   ],
-  // scripts/conditions-test.mjs. Part 1: weak, dead, cut and dropping signal, airplane mode, a new version (515), and
-  // the workflow's offline and shared trip checks (225).
+  // scripts/conditions-test.mjs. Part 1: weak, dead, cut and dropping signal, airplane mode, a new version (535).
   conditions: [
     [],
-    ["reopen", "overnight", "location", "background", "memory", "dark", "small", "appbuild", "sideways"],   // 635
+    ["reopen", "overnight", "location", "background", "memory"],   // 425
+    ["dark", "small", "appbuild", "sideways"],                     // 285, and the workflow's offline, shared trip and Ask checks
   ],
 };
 
@@ -84,7 +91,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     speed: (p) => (p.startsWith("laptop ") ? speed.includes(`["${p.slice(7)}", "`) : speed.includes(`${p}: () => `)) };
   const bad = partsProblems(yml, scripts);
   // The check itself: a part taken out of the workflow, a gate that forgets a job, and a wrong name are all seen.
-  const seen = [yml.replace("part: [1, 2, 3, 4]", "part: [1, 2, 3]"), yml.replace("needs: [room, phone-part, ", "needs: [room, "), yml.replace('test "${{ needs.computer-speed.result }}" = success', "true"), yml.replace("matrix.part }}/3", "matrix.part }}/2"), yml.replace("conditions, impatient]", "conditions]"), yml.replace("&& node scripts/ci/test-times.mjs", "")]
+  const seen = [yml.replace("part: [1, 2, 3, 4, 5, 6, 7, 8]", "part: [1, 2, 3, 4, 5, 6, 7]"), yml.replace("needs: [room, phone-part, ", "needs: [room, "), yml.replace('test "${{ needs.computer-speed.result }}" = success', "true"), yml.replace("matrix.part }}/8", "matrix.part }}/7"), yml.replace("conditions, impatient]", "conditions]"), yml.replace("&& node scripts/ci/test-times.mjs", "")]
     .every((y) => y !== yml && partsProblems(y, scripts).length) && partsProblems(yml, { ...scripts, phone: () => false }).length;
   if (!seen) bad.push("this check no longer sees a missing part");
   console.log(bad.length ? `✗ Test parts:\n    ${bad.join("\n    ")}` : `✓ Test parts: ${Object.entries(PARTS).map(([k, v]) => `${k} ${v.length}`).join(", ")}; every part starts and every piece runs in one of them.`);
