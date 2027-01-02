@@ -9845,7 +9845,8 @@ async function emptyLinesCheck() {
       if (wide() > 1) return `a line layer with nothing in view holds a ${wide()} px wide picture`;
       const box = rend._container.getBoundingClientRect(), size = map.getSize();
       if (box.width < size.x || box.height < size.y) return "a line layer with nothing in view no longer covers the map for taps";
-      const here = line(at); await later(150);
+      // (drawn on the page's next frame: while the app still opens on a busy test machine that can take over 150 ms, 2027-01-02)
+      const here = line(at); for (let i = 0; i < 40 && !drawnAt(at); i++) await later(50);
       if (!drawnAt(at)) return "a line added in view to an empty line layer isn't drawn";
       map.setView(far, z, { animate: false });
       if (!drawnAt(far)) return "a line isn't drawn at once when the map moves to it";
