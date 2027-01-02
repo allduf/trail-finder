@@ -47,8 +47,12 @@ export async function soonCheck({ phone, step, SITE, wait }) {
         if (got.length > 1) throw new Error(`${f} is asked for ${got.length} times`);
       }
       // The map moved before the app was closed: the next opening asks for the squares where it was left.
-      await page.evaluate(() => { window.tfLeaflet.setView([51.4, -118.4], 13, { animate: false }); });
-      await page.waitForFunction(() => /51_-118/.test(localStorage.getItem("tf:skiLast") || "") && !/50_-123/.test(localStorage.getItem("tf:skiLast")), null, { timeout: 5000 })
+      // (moved there again when the phone's location comes in late and opens the map on you: PR 1608's phone test, 2027-01-02)
+      await page.waitForFunction(() => {
+        const m = window.tfLeaflet, c = m.getCenter(), last = localStorage.getItem("tf:skiLast") || "";
+        if (Math.abs(c.lat - 51.4) > 0.05 || Math.abs(c.lng + 118.4) > 0.05) { m.setView([51.4, -118.4], 13, { animate: false }); return false; }
+        return /51_-118/.test(last) && !/50_-123/.test(last);
+      }, null, { timeout: 8000, polling: 300 })
         .catch(() => { throw new Error("the next opening would ask for the squares where the map was before it moved"); });
       await page.evaluate(([a, b]) => { window.tfLeaflet.setView([a, b], 13, { animate: false }); }, AT);
     }, 200);
