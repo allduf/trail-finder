@@ -165,7 +165,7 @@ async function checkAges(state, now) {
     if (!DRY) {
       const { adminPush } = await import("../admin-push.mjs");
       const r = await adminPush({ ...m, tag: "tf-data-age" });
-      if (r.retry) return;   // a passing problem: the next look tells it
+      if (!r.sent && r.retry) return;   // no phone reached, a passing problem: the next look tells it
     }
   }
   state.told = told.map((b) => b.name);
@@ -182,6 +182,7 @@ else {
   save();
   if (now >= state.nextAge) {
     state.nextAge = now + AGE_MIN * 6e4;
+    save();   // before the send: a look stopped halfway doesn't send again 5 minutes later
     try { await checkAges(state, now); } catch (e) { warn(`The data ages weren't checked (${e.message}).`); }
   }
   save();
