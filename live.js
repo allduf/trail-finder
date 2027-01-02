@@ -253,26 +253,23 @@ dialog.live .lv-pin { flex: none; }
     ls.set("liveStops", [...stopsQ().filter((x) => x.p_secret !== a.p_secret), { ...a, at: Date.now() }].slice(-5));
     flushStops();
   }
-  let stopping = false, stopMore = false, stopT = 0;
-  const stopDue = (x) => !x.done || Date.now() >= x.at + LATE_MS;
+  let stopT = 0;
+  const stopDue = (x) => !x.done || Date.now() >= x.at + LATE_MS, stopBusy = new Set();
+  // Each on its own: an older share's stop that hangs never keeps a new one waiting (15 s at most, then sent again).
   async function flushStops() {
-    if (stopping) { stopMore = true; return; }
     if (navigator.onLine === false) return;
-    stopping = true; stopMore = false;
-    let failed = false;
-    try {
-      for (const { at, done, ...a } of stopsQ().filter(stopDue)) {
-        const last = Date.now() >= at + LATE_MS && putting !== a.p_secret;
-        // (15 s: one that hung on a weak signal kept every later one waiting)
-        try { await rpc("live_stop", a, 15000); } catch { failed = true; break; }
+    await Promise.all(stopsQ().filter((x) => stopDue(x) && !stopBusy.has(x.p_secret + x.at)).map(async ({ at, done, ...a }) => {
+      const k = a.p_secret + at, last = Date.now() >= at + LATE_MS && putting !== a.p_secret;
+      stopBusy.add(k);
+      try {
+        await rpc("live_stop", a, 15000);
         // (at: one stopped again meanwhile stays)
         ls.set("liveStops", stopsQ().flatMap((x) => (x.p_secret !== a.p_secret || x.at !== at ? [x] : last ? [] : [{ ...x, done: Date.now() }])));
-      }
-    } finally { stopping = false; }
-    if (stopMore && !failed) return flushStops();
+      } catch {} finally { stopBusy.delete(k); }
+    }));
     clearTimeout(stopT);
     const left = stopsQ();
-    if (left.length) stopT = setTimeout(flushStops, Math.max(1000, failed ? POLL_MS : Math.min(...left.map((x) => (stopDue(x) ? POLL_MS : x.at + LATE_MS - Date.now())))));
+    if (left.length) stopT = setTimeout(flushStops, Math.max(1000, Math.min(...left.map((x) => (stopDue(x) ? POLL_MS : x.at + LATE_MS - Date.now())))));
   }
   window.addEventListener("online", flushStops);
   setTimeout(flushStops, 3000);

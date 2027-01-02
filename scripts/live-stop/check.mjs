@@ -69,7 +69,14 @@ export async function liveStopCheck(h) {
       await stop(); await until(() => log.includes("hung"), 3000, "no stop was sent");
       await page.clock.fastForward(16_000); await wait(300); await page.clock.fastForward(16_000);
       await until(() => !rows.size, 4000, "half a minute after Stop sharing, the first stop still keeps the next one waiting");
+      // ...and an older share's hanging stop keeps no new one waiting: this share is stopped twice (now, and a minute after).
       await page.clock.fastForward(70_000); await wait(300);
+      log.length = 0; await start(); await until(() => log.includes("put"), 8000, "no position was sent");
+      await stop(); await until(() => !rows.size, 3000, "the share didn't stop");
+      await start(); await until(() => rows.size, 8000, "no position was sent by the second share");
+      hang = 1; log.length = 0; await page.clock.fastForward(61_000); await until(() => log.includes("hung"), 4000, "the first share's second stop never went");
+      await stop(); await until(() => !rows.size, 3000, "the older share's hanging stop keeps the new Stop sharing waiting");
+      hang = 0; await page.clock.fastForward(16_000); await wait(200); await page.clock.fastForward(70_000); await wait(300);
     }, 200);
     await step(p, "moto", "Live location: Stop sharing tapped while the battery level is read sends nothing after", async () => {
       await sport("moto"); await page.waitForFunction(() => document.body.classList.contains("sport-moto")); await page.evaluate(() => { window.__slowBattery = true; });
