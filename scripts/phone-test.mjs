@@ -4809,6 +4809,8 @@ async function sportRun(sport, dev) {
       await pg.addInitScript(() => { localStorage.setItem("tf:lang", "fr"); localStorage.setItem("tf:sport", JSON.stringify("ski")); });
       await pg.route(/\/data\/avalanche\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(avy) }));
       await pg.route(/api\.avalanche\.ca/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "[]" }));
+      // No riders' reports: their titles are the riders' own words ("Storm Slab Avalanche on ..." failed this on 2027-01-02).
+      await pg.route(/\/data\/avalanche-reports\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ days: 14, reports: [] }) }));
       let r = null;
       try {
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });

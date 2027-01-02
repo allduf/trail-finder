@@ -525,6 +525,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     shutAt[kind] = ss.length ? line : null;
     if (!ss.length) return "";
     ss.forEach(readNow);
+    if (kind === "tour" && shutAt.line) setTimeout(fillShut, 0);   // (a run's card under it leaves out what this one now says)
     return `<div class="uh-${kind} uh-slot">${shutHtml(kind)}</div>`;
   }
   // The same for a slope tapped in native 3D (winter.js tfSkiAvySpot, whose card is read row by row): plain rows, "" with none.
