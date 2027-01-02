@@ -106,32 +106,35 @@
   // My rides ready before its tap: on alex's iPhone in Low Power Mode its page took 2.5 s to come, blank (recording
   // 2027-01-01 8:17 PM). The tab that holds its row (Saved) has it loaded out of sight meanwhile: only the page itself,
   // it reads and sends nothing until it shows. One at a time, let go when that tab closes or the sport changes.
-  let warm = null;
+  let warm = null, cur = null, never = false;
   const sportNow = () => { try { return localStorage.getItem("tf:sport"); } catch { return null; } };
   function ready(url) {
-    if (dlg || typeof HTMLDialogElement === "undefined" || !navigator.onLine && !navigator.serviceWorker) return;
-    if (warm) { if (warm.sport === sportNow()) return; cool(); }
+    if (dlg || never || typeof HTMLDialogElement === "undefined") return;
+    if (warm) { if (warm.sport === sportNow() && warm.ok !== false) return; cool(); }
     warm = make(url);
     warm.sport = sportNow();
     document.body.append(warm.dlg);
   }
   function cool() { if (warm) { warm.dlg.remove(); warm = null; } }
+  // Signed in meanwhile: that page read who is signed in when it loaded, so a new one is got ready.
+  window.addEventListener("tf:account", () => { if (warm) { const u = warm.url; cool(); ready(u); } });
   function open(url) {
     if (typeof HTMLDialogElement === "undefined") { location.href = url; return; }
     if (dlg) { frame.contentWindow.location.replace(url); return; }
     seen.length = 0;
     back = document.activeElement;
     const path = (u) => new URL(u, location.href).pathname;
-    const had = warm && warm.sport === sportNow() && path(warm.url) === path(url) ? warm : null;
+    const had = warm && warm.ok !== false && warm.sport === sportNow() && path(warm.url) === path(url) ? warm : null;
     if (!had) cool();
     warm = null;
-    const it = had || make(url);
-    dlg = it.dlg; frame = it.frame;
+    const it = cur = had || make(url);
+    dlg = it.dlg; dlg.id = "pageOver"; frame = it.frame;
     if (had && had.url !== url) try { frame.contentWindow.location.replace(url); } catch {}
     if (!had) document.body.append(dlg);
     dlg.tabIndex = -1;
     dlg.showModal();
     dlg.focus();   // not the ‹ Map under the frame, which would flash its ring
+    if (it.ok) frame.focus();
     it.show();
     // A step back asked for just before (the sheet closing, the last page over the map) and not landed yet: this page's entry
     // goes on once it has, or that step closed the page, and the next one left the app (2026-12-30).
@@ -140,8 +143,6 @@
   function make(url) {
     const dlg = document.createElement("dialog"), frame = document.createElement("iframe"), it = { url, dlg, frame };
     it.shown = new Promise((ok) => { it.show = ok; });
-    dlg.id = "pageOver";
-    pages.set(frame, it);
     frame.allow = "geolocation; web-share; clipboard-write; screen-wake-lock";
     // Under the frame until its page shows, so a slow or missing page always leaves a way back to the map.
     const wait = document.createElement("div");
@@ -151,6 +152,7 @@
     frame.addEventListener("load", () => {
       let ok = false;
       try { ok = !!frame.contentWindow.tfFramed; frame.title = frame.contentDocument.title; } catch {}
+      it.ok = ok;
       wait.hidden = ok;
       frame.style.display = ok ? "" : "none";
       wait.querySelector("p").hidden = ok;
@@ -252,7 +254,11 @@
     if (u.origin === location.origin && PAGES.test(u.pathname)) { e.preventDefault(); form = a.closest(".acct-legal") ? a.closest("dialog") : null; open(a.getAttribute("href")); }
   });
   // Which frame is asking: the one that shows, or the one kept ready.
-  const pages = new WeakMap();
-  const here = (w) => { for (const f of document.querySelectorAll("#pageOver iframe")) if (f.contentWindow === w && pages.has(f)) return pages.get(f).here(); };
+  // A page still saved from before says no window, and wouldn't wait to be shown: none of those is kept ready.
+  const here = (w) => {
+    if (w && warm && warm.frame.contentWindow === w) return warm.here();
+    if (!w && warm) { never = true; cool(); }
+    return dlg && cur ? cur.here() : undefined;
+  };
   window.tfOver = { open, ready, cool, seen, here, leave: (hash) => shut(hash || ""), stale: () => { stale = true; }, isOpen: () => !!dlg, busy: () => !!dlg || late() };
 })();

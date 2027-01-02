@@ -91,24 +91,34 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
         if (ms) throw new Error(ms);
       }, 200);
       await step(p, "sweep", "My tours: its page is ready while Saved shows, reads nothing before its tap, and is called My tours from the start", async () => {
-        let pages = 0;
-        page.on("request", (q) => { if (/\/ride(\.html)?([?#]|$)/.test(q.url())) pages++; });
+        let pages = 0, tapped = false;
+        const early = [], own = new URL(SITE).host;
+        page.on("request", (q) => {
+          if (/\/ride(\.html)?([?#]|$)/.test(q.url())) pages++;
+          if (!tapped && /\/ride/.test(q.frame().url()) && (new URL(q.url()).host !== own || /supabase/.test(q.url()))) early.push(q.url().slice(0, 80));
+        });
+        // As signed in: the page kept ready must ask the account nothing either (review).
+        const key = await page.evaluate(() => { const k = `sb-${new URL(window.tfAccount.url).host.split(".")[0]}-auth-token`; localStorage.setItem(k, JSON.stringify({ access_token: "a.b.c", refresh_token: "x", expires_at: 4e9, user: { id: "sweep" } })); return k; });
         await page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector('#tabbar [data-nav="saved"]').click(); });
-        await page.waitForFunction(() => { const f = document.querySelector("#pageOver iframe"); return f && f.contentWindow.tfShown && f.contentDocument.readyState === "complete"; }, null, { timeout: 15_000 }).catch(() => { throw new Error("nothing is got ready while Saved shows"); });
+        await page.waitForFunction(() => { const f = document.querySelector("dialog > iframe"); return f && f.contentWindow.tfShown && f.contentDocument.readyState === "complete"; }, null, { timeout: 15_000 }).catch(() => { throw new Error("nothing is got ready while Saved shows"); });
+        await wait(1500);
+        tapped = true;
         const r = await page.evaluate(async () => {
-          const d = document.querySelector("#pageOver"), q = (s) => d.querySelector("iframe").contentDocument.querySelector(s);
-          const before = { open: d.open || window.tfOver.isOpen(), list: q("#rideList").children.length, title: q("#h1List").textContent };
+          const d = document.querySelector("dialog > iframe").parentNode, q = (s) => d.querySelector("iframe").contentDocument.querySelector(s);
+          const before = { open: d.open || window.tfOver.isOpen() || !!document.querySelector("#pageOver"), list: q("#rideList").children.length, title: q("#h1List").textContent };
           document.querySelector('[data-hub="tours"]').click();
           const shown = d.open && d.isConnected;
           for (let i = 0; i < 100 && !q("#rideList").children.length; i++) await new Promise((ok) => setTimeout(ok, 50));
           return { ...before, shown, filled: q("#rideList").children.length };
         });
+        await page.evaluate((k) => localStorage.removeItem(k), key);
+        if (early.length) throw new Error(`it asks the network before anyone opens it: ${early[0]}`);
         if (r.open) throw new Error("it opened by itself");
         if (r.list) throw new Error("it reads the tours before anyone opens it");
         if (r.title !== "My tours") throw new Error(`it is called "${r.title}" first`);
         if (!r.shown || !r.filled || pages !== 1) throw new Error(`the page kept ready isn't the one that shows (shown ${r.shown}, rows ${r.filled}, loaded ${pages} times)`);
         await page.evaluate(() => window.tfOver.leave(""));
-        await page.waitForFunction(() => !document.querySelector("#pageOver"), null, { timeout: 5000 }).catch(() => { throw new Error("the page stays behind after it closes"); });
+        await page.waitForFunction(() => !document.querySelector("dialog > iframe"), null, { timeout: 5000 }).catch(() => { throw new Error("the page stays behind after it closes"); });
       }, 200);
     } finally { await p.ctx.close(); }
   }

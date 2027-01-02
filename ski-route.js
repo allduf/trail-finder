@@ -357,7 +357,10 @@
       if (via) FR._warm(FR._boxAround(via.pts, 400));
       // Both of searchLeg's grids (the second when the first is too tight), the first one's files first: asked for together,
       // the first search waited for all of the second's, three times as many (alex's recording 2027-01-01: 14 s).
-      else if (d <= MAX_LEG_M) FR._warm(FR._boxAround([b, a], Math.max(600, d * 0.4))).then(() => near || FR._warm(FR._boxAround([b, a], Math.max(2000, d))));
+      else if (d <= MAX_LEG_M) {
+        const more = () => near || FR._warm(FR._boxAround([b, a], Math.max(2000, d)));
+        Promise.resolve(FR._warm(FR._boxAround([b, a], Math.max(600, d * 0.4)))).then(more);
+      }
     }
   }
   async function route(pts, av, onStep) {

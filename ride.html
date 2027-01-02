@@ -485,7 +485,8 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // ---------- maps ----------
   function makeMap(id, still) {
     const m = L.map(id, still ? { zoomControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false } : { zoomControl: true }).setView([49.95, -123.1], 9);   // Sea to Sky until we know where you are
-    L.tileLayer(TILES, { maxZoom: 19, attribution: OSM_ATTR }).addTo(m);
+    const tiles = L.tileLayer(TILES, { maxZoom: 19, attribution: OSM_ATTR });
+    if (window.tfShown && id === "recMap") window.tfShown.then(() => tiles.addTo(m)); else tiles.addTo(m);
     return m;
   }
   const recMap = makeMap("recMap");
@@ -1235,7 +1236,8 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
   }
   $("tabRecord").addEventListener("click", () => { if (location.hash === "#record") route(); else goHash("#record"); });
   $("tabRides").addEventListener("click", () => { if (location.hash === "#rides") route(); else goHash("#rides"); });
-  window.addEventListener("hashchange", route);
+  let begun = false;   // before that, the start-up below reads the address itself (twice showed a ride's photos twice)
+  window.addEventListener("hashchange", () => { if (begun) route(); });
 
   // ---------- account (optional sign-in, see account.js) ----------
   // IndexedDB stays the copy this page shows. Signed in, every saved ride is also kept in the rider's
@@ -1437,6 +1439,7 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
       }
     } catch (e) { showGps("This browser won't let the page save rides (private window?). Rides can't be kept.", true); }
     countRides();
+    begun = true;
     route();
     if (Object.keys(scanGet()).length) showScan();    // a check of many rides was started before: its results, or the rest
   })();
