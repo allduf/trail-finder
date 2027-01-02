@@ -825,30 +825,34 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // times, as an RV park and a campground, and listed three times under Near you, 2026-11-02).
   const SAME_M = 300, deduped = new WeakMap();
   function onePerPlace(list) {
-    const seen = new Map(), out = [];
     const far = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(a[0] * Math.PI / 180)) * 111320 >= SAME_M;
-    for (const p of list) {
-      const n = String(p[2] || "").trim().toLowerCase();
-      if (!n) { out.push(p); continue; }
-      const cx = Math.round(p[0] / 0.004), cy = Math.round(p[1] / 0.006);   // cells about 400 m wide: a 300 m twin is in this cell or the next
-      let twin = false;
-      for (let i = -1; i <= 1 && !twin; i++) for (let j = -1; j <= 1 && !twin; j++) {
-        const near = seen.get(`${n}|${cx + i}|${cy + j}`);
-        if (near && near.some((q) => !far(q, p))) twin = true;
-      }
-      if (twin) continue;
-      const key = `${n}|${cx}|${cy}`;
-      seen.has(key) ? seen.get(key).push(p) : seen.set(key, [p]);
-      out.push(p);
-    }
-    return out;
+    const names = list.map((p) => String(p[2] || "").trim().toLowerCase()), times = new Map(), seen = new Map();
+    for (const n of names) times.set(n, (times.get(n) || 0) + 1);
+    return list.filter((p, i) => {
+      const n = names[i];
+      if (!n || times.get(n) < 2) return true;
+      // Cells about 400 m wide: a 300 m twin is in this cell or the next.
+      let cells = seen.get(n);
+      if (!cells) seen.set(n, cells = new Map());
+      const k = Math.round(p[0] / 0.004) * 1e6 + Math.round(p[1] / 0.006);
+      for (const la of [-1e6, 0, 1e6]) for (let lo = -1; lo <= 1; lo++) { const near = cells.get(k + la + lo); if (near && near.some((q) => !far(q, p))) return false; }
+      const own = cells.get(k);
+      own ? own.push(p) : cells.set(k, [p]);
+      return true;
+    });
   }
   const liveOne = {};   // k -> [cells and points it was made from, list]
   // Campsites and BC rec sites, a site in both once, for the places to sleep and loop stops. Alpine and wilderness huts
   // and backcountry walk-in sites stay on the map but out of these lists: they're reached on foot, not by bike (deep
   // phone test 2026-11-21: Wedgemount's hut and lake campground were offered for a moto trip).
   const notHut = (p) => !/^(hut|walkin)\b/.test(String(p[3] || ""));
-  const campsAll = () => onePerPlace([...listOf("camp").filter(notHut), ...recList()]);
+  // (kept until either list changes: it was worked out again for all of Canada at each switch to Adventure moto)
+  let campsKept = [];
+  const campsAll = () => {
+    const camp = listOf("camp"), rec = recList(), key = `${recCells.size}:${rec.length}`;
+    if (campsKept[0] !== camp || campsKept[1] !== key) campsKept = [camp, key, onePerPlace([...camp.filter(notHut), ...rec])];
+    return campsKept[2];
+  };
   const listOf = (k) => {
     if (!pts[k]) {
       const cells = [...live[k].values()], tag = cells.length + ":" + cells.reduce((n, c) => n + c.length, 0);

@@ -48,6 +48,20 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
         if (r.layers) throw new Error("the tap switches the layers on before its card can show");
         if (!r.then) throw new Error("the layers never came on");
       }, 200);
+      await step(p, "sweep", "Switching to Adventure moto doesn't go through all of Canada's campsites, or write every closure's card, again", async () => {
+        const r = await page.evaluate(async () => {
+          const t = window.tfMoto.trip, a = await t.campsOf(), b = await t.campsOf();
+          for (let i = 0; i < 100 && !document.querySelector(".cl-pin"); i++) await new Promise((ok) => setTimeout(ok, 100));
+          const pins = [];
+          window.tfLeaflet.eachLayer((l) => { if (l.options.pane === "closures" && l.getPopup && l.getPopup()) pins.push(l); });
+          const out = { kept: a === b, camps: a.length, pins: pins.length, written: pins.filter((l) => typeof l.getPopup().getContent() !== "function").length };
+          if (pins.length && !out.written) { const d = document.createElement("div"); d.innerHTML = pins[0].getPopup().getContent()(pins[0]); out.card = (d.querySelector(".cl-pop h4") || {}).textContent || ""; }
+          return out;
+        });
+        if (!r.kept) throw new Error(`the list of ${r.camps} campsites is made again each time it is asked for`);
+        if (r.written) throw new Error(`${r.written} of ${r.pins} closure cards are written before anyone opens them`);
+        if (r.pins && !r.written && !r.card) throw new Error("a closure's card has no title");
+      }, 200);
       // Every sport loads every sport's styles, so one sport shows it. Chromium only: it counts what the browser restyled.
       if (p.ctx.browser().browserType().name() === "chromium") await step(p, "sweep", "a small change on the page doesn't make the browser restyle all of it", async () => {
         const b = p.ctx.browser();
