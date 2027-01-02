@@ -12550,12 +12550,14 @@ async function ageHuntCheck() {
   const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
   const fileAt = Date.now() - 3 * 3600e3, built = new Date(Date.now() - 2 * 3600e3).toISOString().slice(0, 19) + "Z";
   // M4: a ready-made loam file 3 hours old, for a square nothing else reads (Open-Meteo is cut off here, so it stays).
-  const K = "50.66,-122.42";
+  const K = "50.66,-122.42", keptAt = new Date(Date.now() - 26 * 3600e3).toISOString().slice(0, 19) + "Z";
   {
     const day = new Date().toISOString().slice(0, 10);
     await page.route("**/data/loam-now.json", (r) => json(r, { v: 1, at: new Date(fileAt).toISOString(), cells: { [K]: [day, `${day}T08:00`, [0.26, 0.0, 2, 1], []] } }));
     // M5: a wildfire at Whistler on BC Wildfire Service's list, read by the nightly build 2 hours ago.
-    await page.route("**/data/fires.json", (r) => json(r, { v: 1, builtAt: built, fires: [{ n: "V10000", name: "Test fire", st: "Out of Control", ha: 5, d: "2026-07-01", lat: 50.12, lon: -122.95 }], perims: [], restr: [], evac: [] }));
+    await page.route("**/data/fires.json", (r) => json(r, { v: 1, builtAt: built, fires: [{ n: "V10000", name: "Test fire", st: "Out of Control", ha: 5, d: "2026-07-01", lat: 50.12, lon: -122.95 }], perims: [], restr: [],
+      // An order kept from a day before, as its source did not answer since (at: when it was read); far from Whistler.
+      evac: [{ at: keptAt, kind: "order", st: "Order", n: "Kept order", who: "Test district", d: "2026-07-01", g: [[53.0, -121.1, 53.0, -120.9, 53.2, -120.9, 53.2, -121.1, 53.0, -121.1]] }] }));
     await page.route("**/data/fires-ca.json", (r) => r.fulfill({ status: 404, body: "" }));
   }
   await step(p, "mtbhunt", "MTB ages: open", async () => {
@@ -12611,6 +12613,23 @@ async function ageHuntCheck() {
     if (!/loam as of /.test(r.loam)) throw new Error(`the area's loam line doesn't say how old it is: "${r.loam.slice(0, 120)}"`);
   }, 0);
   await page.keyboard.press("Escape").catch(() => {});
+  // Late data jobs (2027-01-02): a wildfire area or order kept because its source didn't answer said nothing of its age.
+  await step(p, "mtbhunt", "MTB ages: a fire order kept from an earlier read says when it was read", async () => {
+    const r = await page.evaluate(async (keptAt) => {
+      const map = window.tfLeaflet, b = document.getElementById("firesBtn"), was = { c: map.getCenter(), z: map.getZoom() };
+      if (b.getAttribute("aria-pressed") !== "true") b.click();
+      map.setView([53.1, -121], 11, { animate: false });
+      let text = "";
+      for (let i = 0; i < 40 && !/Kept order/.test(text); i++) {
+        window.tfRoadAt(L.latLng(53.1, -121));
+        await new Promise((ok) => setTimeout(ok, 250));
+        text = [...document.querySelectorAll(".leaflet-popup")].map((x) => x.textContent).join(" ");
+      }
+      map.closePopup(); b.click(); map.setView(was.c, was.z, { animate: false });
+      return { text, want: `as of ${window.tfAsOf(Date.parse(keptAt))}` };
+    }, keptAt);
+    if (!r.text.includes(r.want)) throw new Error(`the order's card reads "${r.text.slice(0, 160)}", without "${r.want}"`);
+  }, 0);
   // M8: tapping a second area while the first is still building showed the first area's loops.
   await step(p, "mtbhunt", "MTB ages: the loops box shows the area tapped last", async () => {
     const r = await page.evaluate(async () => {

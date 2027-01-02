@@ -8748,6 +8748,7 @@ out body;`;
     cwfis: `${lnk("https://cwfis.cfs.nrcan.gc.ca/interactive-map", "CWFIS fire map")} and the local fire agency`,
   };
   const CWFIS_CITE = "Canadian Wildland Fire Information System (CWFIS), Natural Resources Canada, Canadian Forest Service";
+  const fireAt = (x) => (x.at && window.tfAsOf ? ` · <span>as of ${esc(window.tfAsOf(Date.parse(x.at)))}</span>` : "");
   const fireWho = (x) => (x.src === "ab" ? "Alberta Wildfire fire" : x.src === "cwfis" ? `${FIRE_AGENCY[x.ag] || x.ag || "Agency"} fire` : "BC Wildfire Service fire");
   const FEAT_MIN_ZOOM = 13;
   const GATE = /^(gate|lift_gate|swing_gate|sliding_gate|chain|wicket_gate)$/, BLOCK = /^(block|jersey_barrier|log|debris|ditch|bollard|boulder|yes|fence|stile|kissing_gate)$/;
@@ -8893,7 +8894,7 @@ out body;`;
     // BC (fires.json) and the rest of Canada (fires-ca.json), each drawn as soon as it arrives.
     const add = (f, src) => {
       if (!f || f.v !== 1) return;
-      const tag = (list) => (list || []).map((x) => ({ src, ...x }));
+      const tag = (list) => (list || []).map((x) => ({ src, at: f.builtAt, ...x }));   // its own at: kept from an earlier read, its source did not answer
       fires = { at: fires.at || f.builtAt, fires: [...fires.fires, ...tag(f.fires)], perims: [...fires.perims, ...withRings(tag(f.perims))],
         restr: [...fires.restr, ...withRings(tag(f.restr))], evac: [...fires.evac, ...withRings(tag(f.evac))] };
       drawFires(); layerStats();
@@ -8937,7 +8938,7 @@ out body;`;
     const fireIcon = (g) => fireIcons[g] || (fireIcons[g] = L.divIcon({ className: "", html: mapPin(FIRE_STYLE[g] || FIRE_STYLE.fire, "sm", "fire-pin"), iconSize: [28, 28] }));
     fires.fires.forEach((x) => { const g = fireStage(x.st), k = FIRE_STYLE[g] || FIRE_STYLE.fire; fireLayer.addLayer(L.marker([x.lat, x.lon], { icon: fireIcon(g), keyboard: false, title: k.label, zIndexOffset: g === "oc" ? -900 : -1000 })
       .bindPopup(`<div class="road-pop"><h4>${esc(k.label)}</h4><p><span class="st" style="color:${g === "uc" ? "#8a6d00" : (FIRE_STYLE[g] || FIRE_STYLE.fire).bg}">${esc(x.st || "Burning")}</span>${x.name ? " · " + esc(x.name) : ""}</p>
-      <p class="src">${esc(fireWho(x))} ${esc(x.n)}${x.ha ? ` · ${esc(x.ha)} ha` : ""}${x.d ? ` · ${x.src === "cwfis" ? "updated" : "started"} ${esc(x.d)}` : ""}${x.cause ? ` · ${esc(x.cause)}` : ""}${x.src === "cwfis" ? `, via ${CWFIS_CITE}` : ""}.
+      <p class="src">${esc(fireWho(x))} ${esc(x.n)}${x.ha ? ` · ${esc(x.ha)} ha` : ""}${x.d ? ` · ${x.src === "cwfis" ? "updated" : "started"} ${esc(x.d)}` : ""}${x.cause ? ` · ${esc(x.cause)}` : ""}${x.src === "cwfis" ? `, via ${CWFIS_CITE}` : ""}${fireAt(x)}.
       Check the ${FIRE_LINKS[x.src] || FIRE_LINKS.bc} for the latest.</p></div>`, { maxWidth: 280 })); });
   }
   function syncFiresBtn() {
@@ -9128,17 +9129,17 @@ out body;`;
       const safeUrl = (u) => (/^https:\/\//.test(u || "") ? u : "");
       fires.evac.forEach((a) => { if (inRings(ll, a.rings)) out.push(`<p><span class="st">${esc(FIRE_STYLE[a.kind === "alert" ? "alert" : "order"].label)}</span>${a.n ? " · " + esc(a.n) : a.src === "ab" && a.st ? " · " + esc(a.st) : ""}<br><span class="src">${esc([a.who, a.d && "updated " + a.d].filter(Boolean).join(" · "))} · ${a.src === "ab"
         ? (safeUrl(a.url) ? lnk(esc(a.url), "the alert") + " · " : "") + lnk("https://www.emergencyalert.alberta.ca/", "Alberta Emergency Alert")
-        : lnk("https://www.emergencyinfobc.gov.bc.ca/", "EmergencyInfoBC")}</span></p>`); });
+        : lnk("https://www.emergencyinfobc.gov.bc.ca/", "EmergencyInfoBC")}${fireAt(a)}</span></p>`); });
       fires.restr.forEach((a) => {
         if (!inRings(ll, a.rings)) return;
-        if (a.src !== "ab") { out.push(`<p><span class="st">Area closed because of fire</span>${a.n ? " · " + esc(a.n) : ""}<br><span class="src">BC Wildfire Service area restriction${a.from ? " since " + esc(a.from) : ""}${a.d ? " · " + esc(a.d) : ""}${a.url ? ` · <a href="${esc(a.url)}" target="_blank" rel="noopener">order</a>` : ""}</span></p>`); return; }
+        if (a.src !== "ab") { out.push(`<p><span class="st">Area closed because of fire</span>${a.n ? " · " + esc(a.n) : ""}<br><span class="src">BC Wildfire Service area restriction${a.from ? " since " + esc(a.from) : ""}${a.d ? " · " + esc(a.d) : ""}${a.url ? ` · <a href="${esc(a.url)}" target="_blank" rel="noopener">order</a>` : ""}${fireAt(a)}</span></p>`); return; }
         const label = a.kind === "closed" ? "Forest area closed because of fire" : (FIRE_STYLE[a.kind] || FIRE_STYLE.restr).label.replace(" (Alberta)", "");
-        out.push(`<p><span class="st">${esc(label)}</span>${a.n ? " · " + esc(a.n) : ""}${a.d ? `<br>${esc(a.d)}` : ""}<br><span class="src">Alberta fire control order${a.from ? " since " + esc(a.from) : ""}${a.who && a.who !== a.n ? " · " + esc(a.who) : ""} · ${safeUrl(a.url) ? lnk(esc(a.url), "order") : lnk("https://www.albertafirebans.ca/", "Alberta fire bans")}</span></p>`);
+        out.push(`<p><span class="st">${esc(label)}</span>${a.n ? " · " + esc(a.n) : ""}${a.d ? `<br>${esc(a.d)}` : ""}<br><span class="src">Alberta fire control order${a.from ? " since " + esc(a.from) : ""}${a.who && a.who !== a.n ? " · " + esc(a.who) : ""} · ${safeUrl(a.url) ? lnk(esc(a.url), "order") : lnk("https://www.albertafirebans.ca/", "Alberta fire bans")}${fireAt(a)}</span></p>`);
       });
       fires.perims.forEach((p) => {
         if (!inRings(ll, p.rings)) return;
-        if (p.src === "m3") out.push(`<p><span class="st">${esc(FIRE_STYLE.m3.label)}</span>${p.ha ? ` · about ${esc(p.ha)} ha` : ""}<br><span class="src">Hotspots ${esc([p.d0, p.d].filter(Boolean).join(" to "))}, ${esc(CWFIS_CITE)} · ${lnk("https://cwfis.cfs.nrcan.gc.ca/interactive-map", "CWFIS fire map")}</span></p>`);
-        else out.push(`<p><span class="st">Fire perimeter</span> · ${esc(p.st || "")}<br><span class="src">${esc(fireWho(p))} ${esc(p.n)}${p.ha ? ` · ${esc(p.ha)} ha` : ""}</span></p>`);
+        if (p.src === "m3") out.push(`<p><span class="st">${esc(FIRE_STYLE.m3.label)}</span>${p.ha ? ` · about ${esc(p.ha)} ha` : ""}<br><span class="src">Hotspots ${esc([p.d0, p.d].filter(Boolean).join(" to "))}, ${esc(CWFIS_CITE)} · ${lnk("https://cwfis.cfs.nrcan.gc.ca/interactive-map", "CWFIS fire map")}${fireAt(p)}</span></p>`);
+        else out.push(`<p><span class="st">Fire perimeter</span> · ${esc(p.st || "")}<br><span class="src">${esc(fireWho(p))} ${esc(p.n)}${p.ha ? ` · ${esc(p.ha)} ha` : ""}${fireAt(p)}</span></p>`);
       });
     }
     if (!state.areas || map.getZoom() < ROAD_MIN_ZOOM) return out;

@@ -315,16 +315,14 @@ const near = (a, b, km) => Math.abs(a.lat - b.lat) < km / 111 && Math.abs(a.lon 
 const ringsMid = (g) => { let la = 0, lo = 0, n = 0; g.forEach((r) => { for (let i = 0; i < r.length; i += 2) { la += r[i]; lo += r[i + 1]; n++; } }); return { lat: la / n, lon: lo / n }; };
 const ringsBox = (g) => { let s = 90, w = 180, n = -90, e = -180; g.forEach((r) => { for (let i = 0; i < r.length; i += 2) { s = Math.min(s, r[i]); n = Math.max(n, r[i]); w = Math.min(w, r[i + 1]); e = Math.max(e, r[i + 1]); } }); return { s, w, n, e }; };
 
-// A source that can't be read keeps its last entries, and the file then carries the time those were read: builtAt, the age
-// the app shows and scripts/ci/clock.mjs watches, is the oldest source's. (A new time used to go on kept ones too.)
-function readTimes(old, got) {
-  const readAt = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v ? builtAt : (old && ((old.readAt || {})[k] || old.builtAt)) || builtAt]));
-  return { builtAt: Object.values(readAt).sort()[0], readAt };
-}
+// A source that can't be read keeps its last entries, each with the time it was read (at), which the app shows instead of
+// the file's. readAt: when each source was last read, for the alert on old data (scripts/ci/clock.mjs).
+const keepOld = (old, key, src) => ((old && old[key]) || []).filter((x) => !src || x.src === src).map((x) => ({ at: old.builtAt, ...x }));
+const readTimes = (old, got) => Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v ? builtAt : (old && ((old.readAt || {})[k] || old.builtAt)) || builtAt]));
 
 async function canadaFires() {
   const old = readJson("fires-ca.json");
-  const keep = (key, src) => ((old && old[key]) || []).filter((x) => x.src === src);
+  const keep = (key, src) => keepOld(old, key, src);
   const part = async (what, fn) => { try { return await fn(); } catch (e) { log(`::warning::${what} failed, keeping its last data (${e.message.slice(0, 200)})`); return null; } };
 
   // Alberta Wildfire: active fires (their own, mutual aid and municipal) and active perimeters.
@@ -433,7 +431,7 @@ async function canadaFires() {
   const perims = [...(ab ? ab.perims : keep("perims", "ab")), ...(m3 || keep("perims", "m3"))];
   const restr = orders || keep("restr", "ab");
   const ev = evac || keep("evac", "ab");
-  writeFileSync(new URL("fires-ca.json", DATA), JSON.stringify({ v: 1, ...readTimes(old, { ab, cwfis: cw, m3, orders, evac }), fires, perims, restr, evac: ev }));
+  writeFileSync(new URL("fires-ca.json", DATA), JSON.stringify({ v: 1, builtAt, readAt: readTimes(old, { ab, cwfis: cw, m3, orders, evac }), fires, perims, restr, evac: ev }));
   log(`Canada wildfires: ${fires.length} fires, ${perims.length} perimeters or fire areas, ${restr.length} Alberta fire orders, ${ev.length} Alberta evacuations`);
 }
 
@@ -476,15 +474,15 @@ if (!ONLY || ONLY === "fires") {
     };
     const restrRaw = await areaList("WHSE_LAND_AND_NATURAL_RESOURCE.PROT_RESTRICTED_AREAS_SP", 25);
     const evacRaw = await areaList("WHSE_HUMAN_CULTURAL_ECONOMIC.EMRG_ORDER_AND_ALERT_AREAS_SP", 25);
-    const restr = !restrRaw ? (old && old.restr) || [] : restrRaw.map(({ p, g }) => ({ n: text(p, /NAME/)[0] || "", d: text(p, /DESC|COMMENT|TYPE/).join(" · ").slice(0, 300),
+    const restr = !restrRaw ? keepOld(old, "restr") : restrRaw.map(({ p, g }) => ({ n: text(p, /NAME/)[0] || "", d: text(p, /DESC|COMMENT|TYPE/).join(" · ").slice(0, 300),
       from: ymd(p.ACCESS_STATUS_EFFECTIVE_DATE || p.EFFECTIVE_DATE || p.ORDER_EFFECTIVE_DATE), url: text(p, /URL|LINK/)[0] || "", g }));
     // The evacuation layer covers every hazard (floods, landslides...): keep the fire ones.
-    const evac = !evacRaw ? (old && old.evac) || [] : evacRaw.filter(({ p }) => !p.EVENT_TYPE || /fire/i.test(p.EVENT_TYPE)).map(({ p, g }) => {
+    const evac = !evacRaw ? keepOld(old, "evac") : evacRaw.filter(({ p }) => !p.EVENT_TYPE || /fire/i.test(p.EVENT_TYPE)).map(({ p, g }) => {
       const st = text(p, /STATUS|ORDER_ALERT|TYPE/).join(" ");
       return { kind: /order/i.test(st) ? "order" : /alert/i.test(st) ? "alert" : "other", st, n: text(p, /EVENT_NAME|NAME/)[0] || "",
         who: text(p, /AGENCY|ISSUING/)[0] || "", d: ymd(p.DATE_MODIFIED || p.DATE_ISSUED || p.ISSUED_DATE), g };
     }).filter((a) => a.kind !== "other" || a.st);
-    writeFileSync(new URL("fires.json", DATA), JSON.stringify({ v: 1, ...readTimes(old, { bc: true, restr: restrRaw, evac: evacRaw }), fires, perims, restr, evac }));
+    writeFileSync(new URL("fires.json", DATA), JSON.stringify({ v: 1, builtAt, readAt: readTimes(old, { restr: restrRaw, evac: evacRaw }), fires, perims, restr, evac }));
     log(`Wildfires: ${fires.length} burning or held, ${perims.length} perimeters (of ${pts.length} fires this season in the area), ` +
       `${restrRaw ? restr.length : "?"} area restrictions, ${evacRaw ? evac.length : "?"} evacuation orders or alerts`);
   } catch (e) { failed++; log(`Wildfires failed (${e.message})`); }

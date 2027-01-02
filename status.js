@@ -89,8 +89,9 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   let firesP = null;
   const fireData = () => firesP || (firesP = Promise.all(["fires.json", "fires-ca.json"].map((f) => T.nightly(f).catch(() => null))).then((fs) => {
     const out = { fires: [], evac: [] };
-    // Each fire and evacuation keeps when our nightly list read it (rule 9: every condition says its source and age).
-    fs.forEach((f) => { if (f && f.v === 1) { const at = Date.parse(f.builtAt) || null; out.fires.push(...(f.fires || []).map((x) => ({ ...x, at }))); out.evac.push(...(f.evac || []).map((x) => ({ ...x, at }))); } });
+    // Each fire and evacuation keeps when our nightly list read it (rule 9: every condition says its source and age); at:
+    // its own time, on one kept from an earlier read because its source did not answer.
+    fs.forEach((f) => { if (f && f.v === 1) { const own = (x) => ({ ...x, at: Date.parse(x.at || f.builtAt) || null }); out.fires.push(...(f.fires || []).map(own)); out.evac.push(...(f.evac || []).map(own)); } });
     return out;
   }));
   // The nearest point of a zone's box, to pick the zones within reach.

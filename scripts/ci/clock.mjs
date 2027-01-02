@@ -29,19 +29,23 @@ const DATA = [
   { name: "Rogers Pass status", url: SITE + "rogers-status.json", hours: 5, times: (j) => [j.checkedAt] },
   { name: "Wildfires in BC", url: SITE + "fires.json", hours: 8 },
   { name: "Wildfires outside BC", url: SITE + "fires-ca.json", hours: 8 },
+  { name: "BC fire closures and evacuations", url: SITE + "fires.json", hours: 26, source: true, times: (j) => Object.values(j.readAt || {}) },
+  { name: "A wildfire source outside BC", url: SITE + "fires-ca.json", hours: 26, source: true, times: (j) => Object.values(j.readAt || {}) },
   { name: "Closures", url: SITE + "closures.json", hours: 14 },
-  // One source that stops answering keeps its last list and its own time: a day, since a park site can be down for a night.
-  { name: "Alberta Parks closures", url: SITE + "closures.json", hours: 26, times: (j) => [j.abAt] },
-  { name: "BC Parks closures", url: SITE + "closures.json", hours: 26, times: (j) => [j.bcAt] },
-  { name: "Parks Canada closures", url: SITE + "closures.json", hours: 26, times: (j) => [j.pcAt] },
-  { name: "Ontario Parks closures", url: SITE + "closures.json", hours: 26, times: (j) => [j.onAt] },
-  { name: "Snowmobile closures", url: SITE + "sled-zones.json", hours: 26, times: (j) => [j.closedAt, j.mvAt] },
+  // source: one outside site that stops answering keeps its last list and its own time. A day, since it can be down for a
+  // night, and told once a morning, since it can take its owner days.
+  { name: "Alberta Parks closures", url: SITE + "closures.json", hours: 26, source: true, times: (j) => [j.abAt] },
+  { name: "BC Parks closures", url: SITE + "closures.json", hours: 26, source: true, times: (j) => [j.bcAt] },
+  { name: "Parks Canada closures", url: SITE + "closures.json", hours: 26, source: true, times: (j) => [j.pcAt] },
+  { name: "Ontario Parks closures", url: SITE + "closures.json", hours: 26, source: true, times: (j) => [j.onAt] },
+  { name: "Snowmobile closures", url: SITE + "sled-zones.json", hours: 26, source: true, times: (j) => [j.closedAt, j.mvAt] },
   { name: "Loam readings", url: SITE + "loam-now.json", hours: 14, times: (j) => [j.at] },
   { name: "Road notes", url: "https://fohdmserpbkurcvcrbbb.supabase.co/storage/v1/object/public/live/road-notes.json", hours: 8, times: (j) => [j.built] },
   { name: "Highway closures (511)", url: "https://photos.trailfinderapp.ca/live/road-events.json", hours: 2, times: (j) => [j.built] },
   // "built" moves on even when a province isn't read (its events are then dropped after an hour): each one's own time.
-  { name: "Highway closures of a province (511)", url: "https://photos.trailfinderapp.ca/live/road-events.json", hours: 12, times: (j) => Object.values(j.read) },
+  { name: "Highway closures of a province (511)", url: "https://photos.trailfinderapp.ca/live/road-events.json", hours: 26, source: true, times: (j) => Object.values(j.read) },
 ];
+const MORNING = [16, 17];   // UTC hours: 9 to 11 AM in Vancouver
 const AGE_MIN = 30;       // ages are looked at this often, and first this long after a watcher starts (late jobs catch up first)
 const UNREADABLE = 3;     // looks in a row a file can't be read before that counts as a problem
 
@@ -75,7 +79,8 @@ export function lastDue(crons, now) {
 
 // ---------- ages ----------
 // Hours since the oldest of the times; Infinity when one is missing or can't be read.
-export const ageOf = (d, j, now) => Math.max(...(d.times ? d.times(j) : [j.builtAt]).map((t) => (isNaN(Date.parse(t)) ? Infinity : (now - Date.parse(t)) / 36e5)));
+export const ageOf = (d, j, now) => Math.max(0, ...(d.times ? d.times(j) : [j.builtAt]).map((t) => (isNaN(Date.parse(t)) ? Infinity : (now - Date.parse(t)) / 36e5)));
+export const toTell = (bad, told, now) => bad.filter((b) => !told.includes(b.name) && (!b.source || MORNING.includes(new Date(now).getUTCHours())));
 export function message(bad) {
   const say = (b) => (b.age === Infinity ? `${b.name}: can't be read` : `${b.name}: ${Math.round(b.age)} hours old`);
   return { title: "Trail Finder: data not updating", body: bad.map(say).join(". ") + ". Ask Claude to look at the data jobs." };
@@ -101,6 +106,8 @@ function selfTest() {
   const d = { times: (j) => [j.a, j.b] };
   is("the oldest time counts", ageOf(d, { a: "2027-01-02T04:00:00Z", b: "2027-01-02T01:00:00Z" }, at("05:00")), 4);
   is("a missing time is a problem", ageOf(d, { a: "2027-01-02T04:00:00Z" }, at("05:00")) === Infinity, true);
+  const down = [{ name: "A" }, { name: "B", source: true }], tell = (told, s) => toTell(down, told, at(s)).map((b) => b.name).join();
+  is("a job's file is told at any hour, an outside source in the morning, each once", [tell([], "03:00"), tell(["A"], "16:30"), tell(["A", "B"], "17:00")], ["A", "B", ""]);
   is("what the phone says", message([{ name: "Closures", age: 15.2 }, { name: "Road notes", age: Infinity }]).body, "Closures: 15 hours old. Road notes: can't be read. Ask Claude to look at the data jobs.");
   console.log(fails ? `${fails} check(s) failed` : "all good");
   process.exit(fails ? 1 : 0);
@@ -146,12 +153,12 @@ async function checkAges(state, now) {
       age = Infinity;
     }
     if (DRY) console.log(`${d.name}: ${age.toFixed(1)} h old, warns over ${d.hours} h`);
-    if (age > d.hours) bad.push({ name: d.name, age });
+    if (age > d.hours) bad.push({ name: d.name, age, source: d.source });
   }
   // Told once per watcher (so again about every 6 hours while it lasts), and at once when another one joins.
-  const fresh = bad.filter((b) => !state.told.includes(b.name));
+  const fresh = toTell(bad, state.told, now);
   if (fresh.length) {
-    const m = message(bad);
+    const m = message(fresh);
     warn(m.body);
     if (!DRY) {
       const { adminPush } = await import("../admin-push.mjs");
@@ -159,7 +166,7 @@ async function checkAges(state, now) {
       if (r.retry) return;   // a passing problem: the next look tells it
     }
   }
-  state.told = bad.map((b) => b.name);
+  state.told = bad.filter((b) => fresh.includes(b) || state.told.includes(b.name)).map((b) => b.name);
 }
 
 if (process.argv.includes("--test")) selfTest();
