@@ -55,10 +55,12 @@
       day: txt(c.querySelector(".av-days button[aria-pressed=\"true\"]")),
       // The card's own words, in the page's language (scripts/i18n/fr-native-avalanche.txt).
       words: { avy: T("Avalanche"), more: T("Full forecast"), tap: T("Tap for what the colours mean"), hide: T("Hide"), show: T("Show") },
-      warn: [...c.querySelectorAll(".av-warn")].map((w) => txt(w.classList.contains("av-spaw") ? w.querySelector("span") || w : w)).filter(Boolean),
+      // A bulletin's own notice (.av-info: closures for avalanche control) is not a warning about the forecast shown: its
+      // words go first in the notes, without the page's link words (second look 2027-01-02).
+      warn: [...c.querySelectorAll(".av-warn:not(.av-info)")].map((w) => txt(w.classList.contains("av-spaw") ? w.querySelector("span") || w : w)).filter(Boolean),
       // The card's own line, then who issued the ratings and when: shown on the closed card too, not only once it is
       // tapped open (every condition says its source and age; audit 2026-12-25).
-      bands, line: [txt(c.querySelector(".av-line")), txt(c.querySelector("p.av-issued"))].filter(Boolean).join(" "), notes, key,
+      bands, line: [txt(c.querySelector(".av-line")), txt(c.querySelector("p.av-issued"))].filter(Boolean).join(" "), notes: [...c.querySelectorAll(".av-info > span")].map(txt).filter(Boolean).concat(notes), key,
       // The bottom of the page's own colour keys over the map (#skBars, winter.js), in points from the screen's top:
       // the native card (or its hidden chip) sits right under them (alex 2026-11-25). 0: none showing.
       below: keysBottom(),
@@ -81,8 +83,6 @@
       if (/^H[3-5]$/.test(tag)) add({ k: "h", t: txt(el) });
       // The native avalanche card already gives this area's warning: not again on This spot (no doubles, rule 3).
       else if (cl.contains("av-spaw")) { const cw = document.querySelector("#avCard:not([hidden]) .av-spaw"); if (cw && cw.dataset.a && cw.dataset.a === el.dataset.a) continue; const sp = el.querySelector("span"), a = el.querySelector("a"); add({ k: "warn", t: txt(sp || el) }); if (a) add({ k: "link", t: txt(a), u: a.href }); }
-      // A bulletin's own notice (closures for avalanche control): its words, then its link.
-      else if (cl.contains("av-info")) { const sp = el.querySelector("span"), a = el.querySelector("a"); add({ k: "warn", t: txt(sp || el) }); if (a) add({ k: "link", t: txt(a), u: a.href }); }
       else if (cl.contains("av-warn") || cl.contains("sk-warn")) add({ k: "warn", t: txt(el) });
       else if (cl.contains("sk-check")) add({ k: "check", t: txt(el.querySelector("b")), s: txt(el.querySelector("span")), c: styleOf(el, "--c") });
       else if (cl.contains("sk-stats")) add({ k: "stats", d: [...el.children].map((x) => ({ t: txt(x.querySelector("b")), s: txt(x.querySelector("span")), c: styleOf(x, "--c") })) });

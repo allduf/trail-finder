@@ -304,6 +304,9 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
     const n = await p.evaluate(seen), s = await p.evaluate(spot(S2S));
     say(n.length === 1 && n[0].t === EN && n[0].u === "https://www.pc.gc.ca/apps/Rogers-Pass" && n[0].l === "Read more on pc.gc.ca", `the bulletin's closure notice is on the avalanche card in its own words, with its link (${JSON.stringify(n).slice(0, 160)})`);
     say(!/EXPLOSIVES/.test(s), "and not a second time on This spot");
+    // The native 3D card: the notice's words in its notes, not as a warning about the forecast, without the link words.
+    const nat = await p.evaluate(() => { const c = document.getElementById("avCard"), txt = (e) => (e ? e.textContent.replace(/\s+/g, " ").trim() : ""); return { warn: [...c.querySelectorAll(".av-warn:not(.av-info)")].map(txt), notes: [...c.querySelectorAll(".av-info > span")].map(txt) }; });
+    say(!nat.warn.some((w) => /EXPLOSIVES/.test(w)) && nat.notes[0] === EN && /querySelectorAll\("\.av-warn:not\(\.av-info\)"\)/.test(await readFile(join(root, "native-avalanche.js"), "utf8")) , "the native card gets the notice as a note, in its own words only");
     await p.clock.setFixedTime(new Date("2026-12-26T01:00:00Z"));
     await p.evaluate(() => window.__min.forEach((f) => { try { f(); } catch {} }));
     await p.waitForTimeout(1500);
@@ -318,6 +321,13 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
     await ready(p); await p.waitForTimeout(1500);
     const n = await p.evaluate(seen);
     say(n.length === 1 && n[0].t === EN, `a notice still being translated stays in the issuer's English words (${JSON.stringify(n).slice(0, 120)})`);
+  });
+  // Two notices, one still being translated: both stay, in the issuer's English (a closure notice is never dropped).
+  const en2 = live(["north"]); en2[0].notifications = [note(EN), { type: "info", content: "<p>All areas require Winter Permits.</p>" }];
+  await scene({ name: "Notice, half in French", fr: true, now: NOW, at: S2S, file: file(old), live: en2, liveFr: fr }, async (p) => {
+    await ready(p); await p.waitForTimeout(1500);
+    const n = await p.evaluate(seen);
+    say(n.length === 2 && n[0].t === EN && /Winter Permits/.test(n[1].t), `a French copy with fewer notices never drops one (${n.length})`);
   });
   await scene({ name: "No notice", now: NOW, at: S2S, file: file(old), live: live(["north"]) }, async (p) => {
     await ready(p);

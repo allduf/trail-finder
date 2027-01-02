@@ -5824,7 +5824,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       spaw: acSpaw(p) || acSpaw(r),
       // The bulletin's own notices (notifications type "info": Parks Canada's and Kananaskis's closures for avalanche
       // control, winter permits), in their words with their link (avalanche audit 2027-01-01, B4: shown nowhere).
-      info: acInfo(p).concat(acInfo(r)).slice(0, 4) };
+      info: (r === p ? acInfo(p) : acInfo(p).concat(acInfo(r))).slice(0, 4) };
   }
   const acNum = (x) => (x !== "" && Number.isFinite(+x) ? String(+x) : String(x));   // the number as given, without a trailing ".0"
   // A notice still being translated ("Traduction en cours") or with no words is left out; only a web link is kept.
@@ -5846,7 +5846,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       // No French copy this time: the French text of the same bulletin (same id, same issue time) stays.
       if (old && old.fr && old.id === f.id && old.issued === f.issued) {
         for (const k of ["highlights", "confidence", "advice", "summaries"]) f[k] = old[k];
-        if (old.info && old.info.length) f.info = old.info;
+        // The notices' French only while there are as many as this read's (one just taken off or added stays English).
+        if (old.info && old.info.length && old.info.length === (f.info || []).length) f.info = old.info;
         (f.problems || []).forEach((p, i) => { const o = (old.problems || [])[i]; if (o && o.typeCode === p.typeCode) p.comment = o.comment; });
         f.fr = true;
       }
@@ -5857,8 +5858,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     put("highlights", acText(r.highlights).slice(0, 1500));
     put("confidence", acText(r.confidence?.rating));
     // The notices in the issuer's own French, when its French copy has them (else their English words stay).
-    const inf = acInfo(q).concat(acInfo(r)).slice(0, 4);
-    if (inf.length) f.info = inf;
+    // Only when every one is there in French: a copy with one still being translated would drop a closure notice.
+    const inf = (r === q ? acInfo(q) : acInfo(q).concat(acInfo(r))).slice(0, 4);
+    if (inf.length && inf.length >= (f.info || []).length) f.info = inf;
     const adv = (r.terrainAndTravelAdvice || []).map(acText).filter(Boolean).slice(0, 8);
     if (adv.length) f.advice = adv;
     const sum = {};
