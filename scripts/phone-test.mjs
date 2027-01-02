@@ -10967,6 +10967,8 @@ await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage pa
 await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await frenchTurnsCheck().catch((e) => results.push({ sport: "moto", step: "French: turns, the voice, decimals and colons", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+}
+if (mine("app checks 2")) {
 await huntAlarmClockCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await huntTripClockCheck().catch((e) => results.push({ sport: "app", step: "Hunting trip: each day's legal light follows the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await tripMovedCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a moved trip moves its return time, reminder and asks to send the plan again", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -13353,6 +13355,8 @@ for (const dev of DEVICES) {
     // First Nation land in every sport (alex 2026-12-30): one switch, the same everywhere: scripts/fnland/check.mjs.
     await import("./fnland/check.mjs").then((m) => m.fnLandCheck({ phone, step, SITE, wait, SPORTS, results }))
       .catch((e) => results.push({ sport: "fnland", step: "First Nation land in every sport", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
+    if (mine("other hunts 2")) {
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 6", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -13368,6 +13372,8 @@ for (const dev of DEVICES) {
     // The Plan button on the map (alex 2026-12-25, a friend couldn't find how to draw a ski route): scripts/plan-button/check.mjs.
     await import("./plan-button/check.mjs").then((m) => m.planButtonCheck({ phone, step, SITE, wait, SPORTS, DESK, PART }))
       .catch((e) => results.push({ sport: "planbutton", step: "Plan on the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
+    if (mine("other hunts 3")) {
     // Hiking bug hunt, Fable pass (2026-12-25): its steps live in scripts/hikehunt7/check.mjs.
     await import("./hikehunt7/check.mjs").then((m) => m.hikeHunt7Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hikehunt7", step: "Hiking bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -13377,6 +13383,8 @@ for (const dev of DEVICES) {
     // Feature review of the shared features (2026-12-25): its steps live in scripts/review1225/check.mjs.
     await import("./review1225/check.mjs").then((m) => m.review1225Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "review", step: "Feature review", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
+    if (mine("other hunts 4")) {
     // Directions in every sport, hours at a spot, height difference, recent searches (alex 2026-12-25).
     await import("./upgrades1225/check.mjs").then((m) => m.upgrades1225Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "upgrades", step: "Directions, hours, height, recent searches", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
