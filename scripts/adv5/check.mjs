@@ -253,10 +253,9 @@ export async function adv5Check(h) {
 
   // Group ride: positions sent, with the server and the phone's clock stubbed.
   const q = await phone(), pg = q.page;
-  // The server answers after 1.5 s, as on a weak signal: a new position that came while the last one was on its way was never
-  // sent (PR 1622's phone test on a slow machine, 2027-01-02).
-  // Like the real one, it leaves out a position within 5 s of the last it kept (supabase/live-share-2.sql). kept: what friends see.
-  const sent = [], slow = 1500; let kept = null;
+  // Like the real server, it leaves out a position within 5 s of the last it kept (supabase/live-share-2.sql). sent: every
+  // position the app sent; kept: what friends see; slow: how long the answer takes.
+  const sent = []; let kept = null, slow = 0;
   await pg.route(/\/rest\/v1\/rpc\/live_/, (r) => { const f = r.request().url().split("/").pop(); if (f !== "live_put") return json(r, []); const d = JSON.parse(r.request().postData()), ok = !kept || Date.now() - kept.at >= 5000; sent.push(d); if (ok) kept = { at: Date.now(), lat: d.p_lat }; return wait(slow).then(() => json(r, ok)); });
   await pg.addInitScript(() => {
     window.__gps = [];
@@ -284,8 +283,18 @@ export async function adv5Check(h) {
     if (sent.length > n) throw new Error("a position 40 minutes old is sent as the rider's position now");
     if (!(await pg.evaluate(() => window.__gps.length))) throw new Error("with an old position, no new one is asked for");
     await pg.evaluate(() => window.__gps.splice(0).forEach((ok) => ok({ coords: { latitude: 50.2, longitude: -122.9, accuracy: 5, speed: null }, timestamp: Date.now() })));
-    for (let i = 0; i < 60 && kept.lat !== 50.2; i++) await wait(200);
-    if (kept.lat !== 50.2) throw new Error("the new position isn't sent once it comes");
+    for (let i = 0; i < 40 && sent[sent.length - 1].p_lat !== 50.2; i++) await wait(100);
+    if (sent[sent.length - 1].p_lat !== 50.2) throw new Error("the new position isn't sent once it comes");
+    // On a weak signal (the answer takes 1.5 s), one that comes while the last is still on its way was never sent (PR 1622's
+    // phone test on a slow machine, 2027-01-02).
+    await wait(Math.max(300, kept.at + 5200 - Date.now()));
+    slow = 1500;
+    await pg.evaluate(() => { window.dispatchEvent(new CustomEvent("tf:sport")); window.__skew += 40 * 60000; window.dispatchEvent(new CustomEvent("tf:sport")); });
+    if (!(await pg.evaluate(() => window.__gps.length))) throw new Error("with an old position on its way, no new one is asked for");
+    await pg.evaluate(() => window.__gps.splice(0).forEach((ok) => ok({ coords: { latitude: 50.3, longitude: -122.9, accuracy: 5, speed: null }, timestamp: Date.now() })));
+    for (let i = 0; i < 60 && kept.lat !== 50.3; i++) await wait(200);
+    if (kept.lat !== 50.3) throw new Error("a new position that comes while the last is being sent never reaches the group");
+    slow = 0;
     await pg.evaluate(() => { window.__skew += 25 * 3600000; });   // past the longest share
     await pg.waitForFunction(() => JSON.parse(localStorage.getItem("tf:liveShare") || "null") === null, null, { timeout: 45_000 })
       .catch(() => { throw new Error("a share whose time ran out still shows as sharing"); });
