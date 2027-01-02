@@ -29,8 +29,13 @@ export async function lockedRideProblems({ page, ctx }, SITE) {
   const bad = [], said = [], MIN = 30, wait = (ms) => page.waitForTimeout(ms);
   page.on("dialog", (d) => { said.push(d.message()); (keepOn && /gone for good/.test(d.message()) ? d.dismiss() : d.accept()).catch(() => {}); });
   await ctx.addInitScript(phoneGps);
-  await page.goto(SITE, { waitUntil: "domcontentloaded", timeout: 60_000 });
-  await page.waitForFunction(() => window.tfRide && window.tfRide.start && window.tfGps, null, { timeout: 30_000 });
+  // Opened with no ride to carry on, the page stops the phone's GPS once (navigate.js offerResume). Waited for: on a slow
+  // computer that stop came after the test's own ride was set up, and read as Save deleting the phone's copy (PR 1614).
+  const opened = async () => {
+    await page.goto(SITE, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfRide && window.tfRide.start && window.tfGps && window.__gps.stops, null, { timeout: 30_000 });
+  };
+  await opened();
   const stored = () => page.evaluate(() => new Promise((ok) => {
     const r = indexedDB.open("trail-finder-rides", 1);
     r.onsuccess = () => { const t = r.result.transaction(["rides", "current"]), a = t.objectStore("current").getAll(), b = t.objectStore("rides").getAll();
@@ -84,14 +89,14 @@ export async function lockedRideProblems({ page, ctx }, SITE) {
   s = await stored();
   if (!(Math.max(0, ...s.saved, ...s.now) > before + 500)) bad.push(`with the storage closed in the background, Save left ${JSON.stringify(s)} of more than ${before + 500} points`);
   // A phone with no room left: Save and Don't save say so, and the ride and the phone's own copy stay.
-  await page.goto(SITE, { waitUntil: "domcontentloaded", timeout: 60_000 });
-  await page.waitForFunction(() => window.tfRide && window.tfRide.start && window.tfGps, null, { timeout: 30_000 });
+  await opened();
   await carry("mtb"); await locked(2); await wait(300);
   for (const [name, btn] of [["Save", "#navSave"], ["Don't save", "#navDrop"]]) {
     said.length = 0;
     await page.evaluate(() => { window.__gps.full = true; });
     await stop(btn);
-    if (!(await riding()) || await stops()) { bad.push(`${name} with the phone's storage full ends the ride, or deletes the phone's own copy`); return bad; }
+    const on = await riding(), n = await stops();
+    if (!on || n) { bad.push(`${name} with the phone's storage full ${on ? "deletes the phone's own copy" : "ends the ride"} (stops: ${n}, said: ${said.join(" / ") || "nothing"})`); return bad; }
     if (!said.some((t) => /storage may be full/.test(t))) bad.push(`${name} with the phone's storage full says nothing (${said.join(" / ")})`);
   }
   // ...and a ride that can't be kept can still be ended, once the rider says so.
