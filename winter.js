@@ -5846,8 +5846,6 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       // No French copy this time: the French text of the same bulletin (same id, same issue time) stays.
       if (old && old.fr && old.id === f.id && old.issued === f.issued) {
         for (const k of ["highlights", "confidence", "advice", "summaries"]) f[k] = old[k];
-        // The notices' French only while there are as many as this read's (one just taken off or added stays English).
-        if (old.info && old.info.length && old.info.length === (f.info || []).length) f.info = old.info;
         (f.problems || []).forEach((p, i) => { const o = (old.problems || [])[i]; if (o && o.typeCode === p.typeCode) p.comment = o.comment; });
         f.fr = true;
       }
@@ -5858,9 +5856,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     put("highlights", acText(r.highlights).slice(0, 1500));
     put("confidence", acText(r.confidence?.rating));
     // The notices in the issuer's own French, when its French copy has them (else their English words stay).
-    // Only when every one is there in French: a copy with one still being translated would drop a closure notice.
-    const inf = (r === q ? acInfo(q) : acInfo(q).concat(acInfo(r))).slice(0, 4);
-    if (inf.length && inf.length >= (f.info || []).length) f.info = inf;
+    // Only when every one is there in French, as many as in English and to the same sites: a copy with one still being
+    // translated would drop a closure notice or show another in its place (second look and code review 2027-01-02).
+    // With no French read, the English ones of this read stand (never an older read's French).
+    const inf = (r === q ? acInfo(q) : acInfo(q).concat(acInfo(r))).slice(0, 4), hosts = (l) => l.map((x) => infoHost(x.u)).sort().join("|");
+    if (inf.length && inf.length === (f.info || []).length && hosts(inf) === hosts(f.info)) f.info = inf;
     const adv = (r.terrainAndTravelAdvice || []).map(acText).filter(Boolean).slice(0, 8);
     if (adv.length) f.advice = adv;
     const sum = {};

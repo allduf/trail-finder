@@ -305,8 +305,8 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
     say(n.length === 1 && n[0].t === EN && n[0].u === "https://www.pc.gc.ca/apps/Rogers-Pass" && n[0].l === "Read more on pc.gc.ca", `the bulletin's closure notice is on the avalanche card in its own words, with its link (${JSON.stringify(n).slice(0, 160)})`);
     say(!/EXPLOSIVES/.test(s), "and not a second time on This spot");
     // The native 3D card: the notice's words in its notes, not as a warning about the forecast, without the link words.
-    const nat = await p.evaluate(() => { const c = document.getElementById("avCard"), txt = (e) => (e ? e.textContent.replace(/\s+/g, " ").trim() : ""); return { warn: [...c.querySelectorAll(".av-warn:not(.av-info)")].map(txt), notes: [...c.querySelectorAll(".av-info > span")].map(txt) }; });
-    say(!nat.warn.some((w) => /EXPLOSIVES/.test(w)) && nat.notes[0] === EN && /querySelectorAll\("\.av-warn:not\(\.av-info\)"\)/.test(await readFile(join(root, "native-avalanche.js"), "utf8")) , "the native card gets the notice as a note, in its own words only");
+    const nat = await p.evaluate(() => { const c = document.getElementById("avCard"), txt = (e) => (e ? e.textContent.replace(/\s+/g, " ").trim() : ""); return [...c.querySelectorAll(".av-warn")].map((w) => txt(/av-spaw|av-info/.test(w.className) ? w.querySelector("span") || w : w)); });
+    say(nat.includes(EN) && /\/av-spaw\|av-info\/\.test\(w\.className\)/.test(await readFile(join(root, "native-avalanche.js"), "utf8")), `the native card gets the notice on its closed card, in its own words only (${nat.join(" / ").slice(0, 120)})`);
     await p.clock.setFixedTime(new Date("2026-12-26T01:00:00Z"));
     await p.evaluate(() => window.__min.forEach((f) => { try { f(); } catch {} }));
     await p.waitForTimeout(1500);
@@ -328,6 +328,13 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
     await ready(p); await p.waitForTimeout(1500);
     const n = await p.evaluate(seen);
     say(n.length === 2 && n[0].t === EN && /Winter Permits/.test(n[1].t), `a French copy with fewer notices never drops one (${n.length})`);
+  });
+  // As many in French, but another notice (its own still being translated): the English one stays.
+  const frOther = live(["north"]); frOther[0].notifications = [wait, { type: "info", content: '<p>Fermetures saisonnières pour le caribou. <a href="https://parcs.canada.ca/caribou">Détails</a></p>' }];
+  await scene({ name: "Notice, another in French", fr: true, now: NOW, at: S2S, file: file(old), live: en, liveFr: frOther }, async (p) => {
+    await ready(p); await p.waitForTimeout(1500);
+    const n = await p.evaluate(seen);
+    say(n.length === 1 && n[0].t === EN, `a French notice about something else never takes a closure notice's place (${JSON.stringify(n).slice(0, 120)})`);
   });
   await scene({ name: "No notice", now: NOW, at: S2S, file: file(old), live: live(["north"]) }, async (p) => {
     await ready(p);
