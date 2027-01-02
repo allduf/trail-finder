@@ -381,7 +381,7 @@
       const o = $("mdOut"), last = o && [...o.querySelectorAll(".md-loop")].pop();
       if (!last) {
         outOnly();
-        if (onMoto() && !touched && !fingers.size) { map.stop(); map.once("moveend", () => { if (my === seq) seen = [map.getCenter(), map.getZoom()]; }); fitAll(); }   // stop: a move still running ends first, its end isn't this one's
+        if (onMoto() && !touched) { map.stop(); map.once("moveend", () => { if (my === seq) seen = [map.getCenter(), map.getZoom()]; }); fitAll(); }   // stop: a move still running ends first, its end isn't this one's
         return;
       }
       last.insertAdjacentHTML("afterend", loopHtml(x, n));
@@ -466,14 +466,12 @@
     if (my !== seq) return;
     busy = 0; msg = ""; render();
   }
-  // The map, while loops are being found: moved by the rider (a tap alone isn't a move, nor is the app following the blue
-  // dot), and where it was after moving to the first loop (3D moves it too).
-  let touched = 0, seen = null, looking = 0;   // looking: loop ideas are still being checked (busy: their weather too)
-  const fingers = new Set(), box = map.getContainer();   // on the map now
-  box.addEventListener("pointerdown", (e) => { fingers.add(e.pointerId); if (fingers.size > 1) touched = 1; }, { passive: true });
-  for (const e of ["pointerup", "pointercancel"]) addEventListener(e, (x) => { fingers.delete(x.pointerId); }, { capture: true, passive: true });
-  for (const e of ["wheel", "keydown", "dblclick"]) box.addEventListener(e, () => { touched = 1; }, { passive: true });
-  map.on("dragstart", () => { touched = 1; });
+  // The map, while loops are being found: touched by the rider (a tap alone is taken back: it moves nothing), and where it
+  // was after moving to the first loop (3D moves it too).
+  let touched = 0, tapped = 0, seen = null, looking = 0;   // looking: loop ideas are still being checked (busy: their weather too)
+  map.getContainer().addEventListener("pointerdown", () => { tapped = touched; touched = 1; }, { capture: true, passive: true });
+  for (const e of ["wheel", "keydown"]) map.getContainer().addEventListener(e, () => { touched = 1; }, { passive: true });
+  map.on("click", () => { touched = tapped; }).on("dblclick", () => { touched = 1; });   // (no click comes after a drag, nor from the map's buttons)
   const fitAll = () => { if (onMoto() && loops.length) map.fitBounds(L.latLngBounds(loops.flatMap((x) => x.r.line)).pad(0.1)); };
   // The line that says what the search is doing, on its own: writing the loops again would lose a tap on one.
   function say(t) { msg = t; const p = document.querySelector("#mdOut > .md-wait:first-child"); if (p && t) p.textContent = t; else if (p) p.remove(); else outOnly(); }

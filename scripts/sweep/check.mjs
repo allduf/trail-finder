@@ -132,7 +132,7 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
             // The next search: its first loop comes without the last one's weather note.
             wx.getChecked = () => wxLate.then(() => []);
             document.querySelector("#mtDay [data-d=find]").click();
-            finger("pointerup"); finger("pointerdown"); finger("pointerup");   // a tap alone: the map still goes to the loop
+            finger("pointerdown"); window.tfLeaflet.fire("click", { latlng: window.tfLeaflet.getCenter() });   // a tap alone: the map still goes to the loop
             await until(() => !cards(), 3000); await until(cards, 10000);
             const old = !cards() || out().textContent.includes("Note of this search");
             const came = await until(() => window.tfLeaflet.getBounds().contains(S), 4000);
