@@ -289,7 +289,8 @@ async function main(dry) {
         noMac: none,
         noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && j.labels.some((l) => /^(macos|xcode)/.test(l))) }) }; });
   };
-  // Jobs seen waiting for a machine, and when first (noMachine above): kept on the machine between the looks of one watch.
+  // Jobs seen waiting for a machine, and when first (noMachine above): kept on the machine between the looks of one watch
+  // (up to six hours, one watch at a time: merge-line.yml). A new watch starts the hour again.
   const waitFile = join(process.env.RUNNER_TEMP || tmpdir(), "merge-line-no-machine.json");
   let waiting = {};
   try { waiting = JSON.parse(readFileSync(waitFile, "utf8")); } catch {}
@@ -389,8 +390,9 @@ async function main(dry) {
   if (gone) try {
     stop(gone);
     await ended(gone);
-    api(`/actions/runs/${gone.id}/rerun-failed-jobs`, "POST");
-    console.log(`  "Phone test" (run ${gone.id}) had a job with no machine for over ${NO_MACHINE_MIN} min: started again`);
+    // One with a part that ran and failed is only stopped, which frees the queue: the line never runs a failed test again.
+    if (!gone.lost) api(`/actions/runs/${gone.id}/rerun-failed-jobs`, "POST");
+    console.log(`  "Phone test" (run ${gone.id}) had a job with no machine for over ${NO_MACHINE_MIN} min: ${gone.lost ? "stopped (a part had failed)" : "started again"}`);
   } catch (e) { console.log(`::warning::could not start "Phone test" (run ${gone.id}) again: ${why(e)}`); }
   const p = d.leader;
   if (!p) return;
