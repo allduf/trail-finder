@@ -13276,6 +13276,8 @@ for (const dev of DEVICES) {
     // A failure outside their steps (the browser closing...) is a result, not the end of the run.
     if (mine("card rules and loops")) {
     await closedCards().catch((e) => results.push({ sport: "cards", step: "Card rules", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await import("./closed-hut-check.mjs").then((m) => m.closedHutCheck({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "cards", step: "Closed huts", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await loopCheck().catch((e) => results.push({ sport: "loops", step: "Loops", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     }
     if (mine("mtb hunts")) {
