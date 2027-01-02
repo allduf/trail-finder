@@ -43,6 +43,13 @@ ok(/Low: Fri \(-14 to -9 °C\)/.test(tm), `metric unchanged: ${(tm.match(/Low[^<
   new Function("window", "document", "fetch", readFileSync(new URL("../wxcheck.js", import.meta.url), "utf8"))(w2, { createElement: () => ({}), head: { appendChild: () => {} } }, half);
   const h = await w2.tfWx.getChecked(url(4));
   ok(h.map((x) => x.latitude).join() === lats.join() && h[0].check.models.length === 3 && h[1].check.models.length === 0, `one country failed: ${h.map((x) => x.check.models.length)} models`);
+  // One country refused for now: the Today card (part) keeps the other's, and it is never the first place that is empty.
+  const w3 = {}, busy = (u) => (Number(new URL(u).searchParams.get("latitude").split(",")[0]) === 50.1 ? Promise.resolve({ ok: false, status: 429 }) : fetch(u));
+  new Function("window", "document", "fetch", readFileSync(new URL("../wxcheck.js", import.meta.url), "utf8"))(w3, { createElement: () => ({}), head: { appendChild: () => {} } }, busy);
+  const b = await w3.tfWx.getChecked(url(4), 15000, { part: true }).catch(() => null);
+  ok(b && b[1] === null && [0, 2, 3].every((i) => b[i].check.models.length === 3), "one country refused: the other's forecast is lost");
+  ok(await w3.tfWx.getChecked(url(4)).then(() => false, () => true), "one country refused: a caller that didn't ask for a part got one");
+  ok(await w3.tfWx.getChecked(url(4).replace("43.1,50.1", "50.1,43.1").replace("141.3,-122.9", "-122.9,141.3"), 15000, { part: true }).then(() => false, () => true), "the first place came back empty");
   // One model answered: never "Middle value of 1 weather models checked against each other" (V15).
   const one = w.tfWx.noteHtml({ check: { models: ["NOAA (GFS)"], splits: [], today: "2027-01-01" } });
   ok(/One weather model only/.test(one) && !/Middle value/.test(one), `one model: ${one}`);

@@ -469,7 +469,7 @@
       return applyBlend(w, b);
     } catch { return w; }
   }
-  async function readChecked(url, ms) {
+  async function readChecked(url, ms, part) {
     const go = (u) => fetch(u, { signal: AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined }).then((r) => {
       if (!r.ok) { const e = new Error(isRefusal(r.status) ? "too many requests today, try later" : `HTTP ${r.status}`); e.status = r.status; throw e; }
       return r.json();
@@ -481,10 +481,13 @@
       try { const j = await go(withModels(u)); return await (Array.isArray(j) ? Promise.all(j.map((x) => withBlend(blendOne(x)))) : withBlend(blendOne(j))); }
       catch (e) { if (e && isRefusal(e.status)) throw e; const j = await go(u); return Array.isArray(j) ? j.map(mark) : mark(j); }
     };
-    const parts = byCountry(url), ans = await Promise.all(parts.map((p) => read(p.url)));
-    if (parts.length === 1) return ans[0];
+    const parts = byCountry(url), ans = await Promise.allSettled(parts.map((p) => read(p.url)));
+    // part (the Today card): the other country's places may come back empty (null), never the first place.
+    const no = ans.findIndex((a, k) => a.status === "rejected" && (!part || !parts[k].at || parts[k].at[0] === 0));
+    if (no >= 0) throw ans[no].reason;
+    if (parts.length === 1) return ans[0].value;
     const out = [];
-    parts.forEach((p, k) => p.at.forEach((i, n) => { out[i] = [].concat(ans[k])[n]; }));
+    parts.forEach((p, k) => p.at.forEach((i, n) => { out[i] = ans[k].status === "rejected" ? null : [].concat(ans[k].value)[n]; }));
     return out;
   }
   // ---- The last forecast read, kept on this phone (Japan trip rehearsal 2026-12-23) ----
@@ -569,12 +572,12 @@
   const justRead = new Map(), READ_MS = 60000;
   const freshen = () => { for (const [u, x] of justRead) if (!(Math.abs(Date.now() - x.at) < READ_MS)) justRead.delete(u); };
   async function getChecked(url, ms = 15000, opts) {
-    if (!(opts && opts.saved)) return readChecked(url, ms);
+    if (!(opts && opts.saved)) return readChecked(url, ms, opts && opts.part);
     freshen();
     if (justRead.has(url)) return JSON.parse(justRead.get(url).j);
     // read: the card's own way to read it (MTB's trail card: one model, its own error words), any answer with a check. It keeps it itself
     // (keepLast) once it is whole.
-    const p = (opts.read ? opts.read() : readChecked(url, ms)).then((j) => { freshen(); if (j) j.readAt = Date.now(); justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); if (!opts.read) keepLast(url, j); return j; });
+    const p = (opts.read ? opts.read() : readChecked(url, ms, opts.part)).then((j) => { freshen(); if (j) j.readAt = Date.now(); if (![].concat(j).includes(null)) justRead.set(url, { at: Date.now(), j: JSON.stringify(j) }); if (!opts.read) keepLast(url, j); return j; });
     // The phone's storage is looked in after a second without an answer (it took over a second on a busy one), so the
     // kept forecast is ready at 2.
     let keptP = null;
