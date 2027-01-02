@@ -4481,6 +4481,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const pts = plan.pts.slice(-2);
       loadJs("ski-route").then(() => window.tfSkiRoute && window.tfSkiRoute.warm && window.tfSkiRoute.warm(pts, true)).catch(() => {});
     }
+    plan.reopen = false;
     if (plan.pts.length < 2) { plan.run++; plan.wait = ""; }
     drawPlan();
     const r = planRoute();
@@ -4574,7 +4575,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // No way found, or Cancel on the risk sheet: the tour's details that were open before come back.
   function noWay() {
     drawPlan(); renderPlan();
-    const r = plan.reopen && planRoute();
+    const r = plan.reopen && plan.safe && !selected && $("skSpot").hidden && planRoute();   // not over another card opened meanwhile
     plan.reopen = false;
     if (r) select(r);
   }
@@ -4631,8 +4632,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // A tap as close to the tour's own line (the two share the start, often the end) is a tap on the map, not a pick.
     const far = (line, p) => { let d = 1e9, a = null; for (const q of line) { const b = map.latLngToContainerPoint(q); if (a) d = Math.min(d, L.LineUtil.pointToSegmentDistance(p, a, b)); a = b; } return d; };
     const tap = (e) => { L.DomEvent.stop(e);
-      const p = map.latLngToContainerPoint(e.latlng), sp = safePath();
-      if (sp && far(sp.line, p) <= far(o.line, p) + 2) {
+      const p = map.latLngToContainerPoint(e.latlng), sp = safePath(), d = far(o.line, p);
+      const hl = e.hit && e.hit.getLatLngs ? e.hit.getLatLngs() : [], hd = Math.min(1e9, ...(Array.isArray(hl[0]) ? hl : [hl]).map((l) => far(l.flat(2), p)));
+      if ((sp && far(sp.line, p) <= d + 2) || hd + 4 < d) {
         if (e.hit) e.hit.fire("click", { latlng: e.latlng });   // (native 3D: the trail under the finger)
         else map.fire("click", { latlng: e.latlng, layerPoint: map.latLngToLayerPoint(e.latlng), containerPoint: p });
       } else if (plan.on) planOffer({ name: wayName(o), kind: otherSum(o).km, at: e.latlng, lines: [o.line], pick: true, add: pickOther });
@@ -4687,10 +4689,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       if (out.fail) { plan.wait = ""; plan.fail = out.fail; plan.failAt = out; noWay(); return; }
       const timed = () => { if (window.tfUse) window.tfUse("speed", "less exposed", Date.now() - t0); };
       if (!want) { gotSafe(out, key); timed(); }   // on the map now; the climb by the trail joins it when it's worked out
-      const tr = out.trail ? await out.trail().catch(() => null) : null;
+      let broke = false;
+      const tr = out.trail ? await out.trail().catch(() => { broke = true; return null; }) : null;
       if (my !== plan.run || planKey() !== key) return;
-      if (want && !tr) { plan.pts = markTrail(plan.pts, false); store.set("skiPlan", plan.pts); }   // no trail on it any more: the pick goes, so a later change never turns it back by itself
-      if (want) { gotSafe(tr ? { ...tr, by: "trail" } : out, planKey()); timed(); }
+      if (want && !tr && !broke) { plan.pts = markTrail(plan.pts, false); store.set("skiPlan", plan.pts); }   // no trail on it any more: the pick goes, so a later change never turns it back by itself
+      if (want) { gotSafe(tr ? { ...tr, by: "trail" } : out, planKey()); keepTour(false); timed(); }
       if (tr) gotOther(want ? out : { ...tr, by: "trail" });
     } catch (e) {
       if (my !== plan.run) return;
@@ -4841,7 +4844,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   }
   function setSafe(on) {
     plan.safe = on; store.set("skiSafe", on);
-    if (!on) { plan.run++; plan.wait = ""; plan.fail = ""; }
+    if (!on) { plan.run++; plan.wait = ""; plan.fail = ""; plan.reopen = false; }
     planChanged(true);
   }
   const pct = (a, b) => Math.round((a / Math.max(1, b)) * 100);
