@@ -1,1 +1,1 @@
-Group ride and live location: on a weak signal, your newest position is sent as soon as the one before it is through. ||| Sortie en groupe et position en direct : quand le signal est faible, votre position la plus récente est envoyée dès que la précédente est passée.
+Group ride and live location: back in the app on a weak signal, your new position is no longer skipped. ||| Sortie en groupe et position en direct : de retour dans l'application avec un signal faible, votre nouvelle position n'est plus ignorée.
