@@ -571,6 +571,13 @@
   // The map at this element: the flat map itself (its drawing is hidden under the page), or a see-through holder.
   const isMap = (el) => !el || el === mapEl || el === document.body || el === document.documentElement || !solid(el);
   function underGrid() {
+    // The flat map's drawing out of the way first, as it is under the page (the css at tf-under): finding what is at 2,600
+    // points through its hundreds of trail lines held the page still for 3.4 s in Adventure moto and 2.5 s in Skiing at the
+    // 3D tap (slowed computer, 2027-01-01). Nothing is drawn before it's back. Not the class itself: other scripts watch it.
+    mapEl.setAttribute("data-grid", "");
+    try { return gridNow(); } finally { mapEl.removeAttribute("data-grid"); }
+  }
+  function gridNow() {
     seen = new Map();
     const w = innerWidth, h = innerHeight, c = Math.ceil(w / GRID), r = Math.ceil(h / GRID);
     let m = "";
@@ -713,7 +720,7 @@
   {
     const css = document.createElement("style");
     // The flat map's drawing hides; its popups (a pin's card) stay, opened where the finger tapped (the "tap" event).
-    css.textContent = "html.tf-under #map .leaflet-pane:not(.leaflet-map-pane):not(.leaflet-popup-pane), html.tf-under #map .leaflet-control-attribution { visibility: hidden !important; }";
+    css.textContent = ":is(html.tf-under #map, #map[data-grid]) :is(.leaflet-pane:not(.leaflet-map-pane):not(.leaflet-popup-pane), .leaflet-control-attribution) { visibility: hidden !important; }";
     document.head.append(css);
   }
   // This page's map moved by itself (a search, a card, My location): the native map goes there too.

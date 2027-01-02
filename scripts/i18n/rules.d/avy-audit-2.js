@@ -4,7 +4,7 @@
   R.push([/^Checked ((?:lun|mar|mer|jeu|ven|sam|dim)\. .+?)( \(updated by itself\))?\.$/, function (m, d, u) { return "Vérifiée " + d + (u ? " (mise à jour d'elle-même)" : "") + "."; }]);
   R.push([/^Weather forecast at the cabin \((.+?)\)(?:, about a week ahead: come back from (.+) for the first day)?( \(Open-Meteo, an estimate\))?\.$/, function (m, h, d, o) {
     return "Prévision météo au refuge (" + h.replace(/(\d),(\d{3})/g, "$1 $2") + ")" + (d ? ", environ une semaine à l'avance : revenez à partir du " + d + " pour le premier jour" : "") + (o ? " (Open-Meteo, une estimation)" : "") + "."; }]);
-  R.push([/^Avalanche danger on the way in, from (Avalanche Canada|the Japan Avalanche Network)( \(example forecast\))?(, with the Avaluator light for its terrain( on days every band on the way is rated)?)?\.$/, function (m, w, ex, l, all) {
+  R.unshift([/^Avalanche danger on the way in, from (Avalanche Canada|the Japan Avalanche Network)( \(example forecast\))?(, with the Avaluator light for its terrain( on days every band on the way is rated)?)?\.$/, function (m, w, ex, l, all) {
     return "Danger d'avalanche sur le chemin d'accès, " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (ex ? " (prévision d'exemple)" : "") + (l ? ", avec le feu de l'Avaluator pour son terrain" + (all ? " les jours où chaque bande d'altitude du chemin a un indice" : "") : "") + "."; }]);
   R.push([/^Check (avalanche\.ca|nadare\.jp) the morning you go\.$/, "Consultez $1 le matin de votre départ."]);
   // The route card's problem rows (winter.js avyHtml): where each problem sits on this route.
