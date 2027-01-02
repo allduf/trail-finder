@@ -93,6 +93,7 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
           const until = async (f, ms) => { for (const t0 = Date.now(); !f() && Date.now() - t0 < ms;) await new Promise((ok) => setTimeout(ok, 50)); return f(); };
           let go, asked = 0, most = 0, now = 0;
           const wx = window.tfWx, wxKeep = { ...wx };
+          const finger = (e) => window.tfLeaflet.getContainer().dispatchEvent(new PointerEvent(e, { pointerId: 7, bubbles: true }));
           let was = null, drops = 0, wxGo;
           const wxLate = new Promise((ok) => (wxGo = ok));
           let end;   // the heights: the card is written once more after them
@@ -103,7 +104,7 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
               getJ: async (u) => { if (/moto-scenic/.test(u)) return { roads: [] }; if (/sight\.json/.test(u)) return { list: [] }; throw new Error("HTTP 503"); },
               routeStyled: async (locs) => {
                 most = Math.max(most, ++now);
-                if (!asked) { window.tfLeaflet.stop().panBy([0, 90], { animate: false }); was = window.tfLeaflet.getCenter(); }   // the rider moves the map
+                if (!asked) { finger("pointerdown"); window.tfLeaflet.stop(); was = window.tfLeaflet.getCenter(); }   // a finger on the map
                 if (asked++) await rest;   // only the first one is answered
                 now--;
                 const w = locs[1], side = [w[0] + (w[1] - S[1]) * 0.3, w[1] + (S[0] - w[0]) * 0.6];
@@ -131,7 +132,7 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
             // The next search: its first loop comes without the last one's weather note.
             wx.getChecked = () => wxLate.then(() => []);
             document.querySelector("#mtDay [data-d=find]").click();
-            window.tfLeaflet.getContainer().dispatchEvent(new PointerEvent("pointerdown"));   // a tap alone: the map still goes to the loop
+            finger("pointerup"); finger("pointerdown"); finger("pointerup");   // a tap alone: the map still goes to the loop
             await until(() => !cards(), 3000); await until(cards, 10000);
             const old = !cards() || out().textContent.includes("Note of this search");
             const came = await until(() => window.tfLeaflet.getBounds().contains(S), 4000);
