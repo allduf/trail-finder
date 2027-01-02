@@ -13313,11 +13313,11 @@ for (const dev of DEVICES) {
     // Skiing's runs at opening and Mountain biking's trails from Skiing, soon enough (alex's iPhone 2027-01-01): scripts/soon/check.mjs.
     if (SPORTS.includes("ski") && SPORTS.includes("mtb")) await import("./soon/check.mjs").then((m) => m.soonCheck({ phone, step, SITE, wait }))
       .catch((e) => { results.push({ sport: "soon", step: "check", ok: false, note: String(e.message || e).split("\n")[0] }); console.log(`✗ soon: ${e.message || e}`); });
-    }
-    if (mine("other hunts 2")) {
     // First Nation land in every sport (alex 2026-12-30): one switch, the same everywhere: scripts/fnland/check.mjs.
     await import("./fnland/check.mjs").then((m) => m.fnLandCheck({ phone, step, SITE, wait, SPORTS, results }))
       .catch((e) => results.push({ sport: "fnland", step: "First Nation land in every sport", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
+    if (mine("other hunts 2")) {
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 6", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -13327,11 +13327,11 @@ for (const dev of DEVICES) {
     // A new person's first look (alex 2026-12-28): scripts/first-look/check.mjs.
     await import("./first-look/check.mjs").then((m) => m.firstLookCheck({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "First look", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
-    }
-    if (mine("other hunts 3")) {
     // The Plan button on the map (alex 2026-12-25, a friend couldn't find how to draw a ski route): scripts/plan-button/check.mjs.
     await import("./plan-button/check.mjs").then((m) => m.planButtonCheck({ phone, step, SITE, wait, SPORTS, DESK, PART }))
       .catch((e) => results.push({ sport: "planbutton", step: "Plan on the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
+    if (mine("other hunts 3")) {
     // Hiking bug hunt, Fable pass (2026-12-25): its steps live in scripts/hikehunt7/check.mjs.
     await import("./hikehunt7/check.mjs").then((m) => m.hikeHunt7Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hikehunt7", step: "Hiking bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));

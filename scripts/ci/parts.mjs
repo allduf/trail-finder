@@ -21,9 +21,9 @@ export const PARTS = {
     ["mtb hunts"],                                          // 450
     ["app checks", "other hunts 4"],                        // 385 + 135
     ["app checks 2"],                                       // 370
-    ["app builds", "other hunts 2"],                        // 355 + 225
+    ["app builds", "other hunts 2"],                        // 355 + 235
     ["hunt", "fish", "pages and sign-in"],                  // 220 + 100 + 275
-    ["other hunts", "other hunts 3"],                       // 330 + 180
+    ["other hunts", "other hunts 3"],                       // 370 + 135
   ],
   // The same test at computer size, PART=computer. Part 1: Skiing (505), and the workflow's avalanche card check.
   computer: [
