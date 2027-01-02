@@ -627,8 +627,11 @@ const CONDS = {
           await p.page.evaluate((s) => { const f = window[{ fish: "tfFish", hunt: "tfHunt", moto: "tfMoto" }[s]]; if (f && f.spot) f.spot(50.1127, -122.9822, "Alta Lake"); }, sp);
           await wait(3000);
           await p.page.evaluate(() => document.querySelectorAll(".panel details").forEach((d) => { d.open = true; }));
+          // Skiing's plain status box (closures that couldn't be read): light in dark mode too, so its words must be dark.
+          if (sp === "ski") await p.page.evaluate(() => document.getElementById("skiPane").insertAdjacentHTML("afterbegin", '<p class="sk-wbst" id="tfBoxTry"><span>Closures not checked</span><small class="sk-note"> <span>Try again with signal.</span></small></p>'));
           await wait(500);
           const low = await p.page.evaluate(lowText);
+          await p.page.evaluate(() => { const b = document.getElementById("tfBoxTry"); if (b) b.remove(); });
           return low.length ? `text hard to read in dark mode: ${low.join(", ")}` : "";
         });
         await p.page.locator("#tabbar [data-nav=map]").click({ timeout: 5000 }).catch(() => {});

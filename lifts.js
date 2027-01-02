@@ -68,8 +68,8 @@ dialog.lf-dlg .lf-today dt { margin-top: 6px; font-size: .8rem; }
 dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
 #skiPane .sk-wbst.closed { background: #ffe3e3; color: #8a1c1c; }
 #skiPane #lfRunSt > span { display: block; font-size: .78rem; font-weight: 600; opacity: .8; }
-#skiPane .sk-wbst .lf-runsub { display: block; margin-top: 2px; font-weight: 400; font-size: .8rem; color: var(--muted); }
-#skiPane .sk-wbst .lf-runsub a { color: var(--accent); font-weight: 600; }
+#skiPane .sk-wbst .lf-runsub { display: block; margin-top: 2px; font-weight: 400; font-size: .8rem; color: inherit; }
+#skiPane .sk-wbst .lf-runsub a { color: inherit; font-weight: 600; }
 .sk-key .lf-kline { display: inline-block; width: 22px; height: 5px; border-radius: 3px; vertical-align: middle; box-shadow: 0 0 0 1.5px #fff; }
 `;
   document.head.appendChild(css);

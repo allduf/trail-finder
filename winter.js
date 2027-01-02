@@ -581,7 +581,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-dg { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--fg); font-size: .72rem; font-weight: 600; white-space: nowrap; padding: 5px 6px; gap: 5px; }
 #skiPane .sk-dg i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 #skiPane .sk-safe-wait { display: flex; align-items: center; gap: 8px; font-size: .84rem; color: var(--muted); }
-#skiPane .sk-wbst { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #f1f3f5; font-weight: 600; }
+#skiPane .sk-wbst { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #f1f3f5; color: #212529; font-weight: 600; }
 #skiPane .sk-wbst.open { background: #d3f9d8; color: #1b5e20; }
 #skiPane .sk-wbst.experts { background: #fff3bf; color: #7a4f00; }
 #skiPane .sk-wbst.closed { background: #ffe3e3; color: #a51111; }

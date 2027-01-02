@@ -258,6 +258,9 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       if (!/an estimate/.test(a.now)) throw new Error(`"Lake likely frozen" isn't marked as an estimate: "${a.now.slice(0, 100)}"`);
       if (/★|\d\/5/.test(a.days) || !/Lake likely frozen/.test(a.days)) throw new Error(`Next 3 days still gives stars for a lake estimated as frozen: "${a.days.slice(0, 120)}"`);
       lake = false;
+      // code review 2027-01-02: an open fold loses its short answer, but not where the details don't say it
+      const kept = await page.evaluate(() => { const d = [...document.querySelectorAll('#fishPane details[data-sec="days"]')].pop(), was = d.open; d.open = true; const v = getComputedStyle(d.querySelector("summary > span")).visibility; d.open = was; return v; });
+      if (kept !== "visible") throw new Error('Next 3 days, opened, no longer says "Lake likely frozen"');
       // code review 2026-12-30: the lake's outlet creek 300 m away (same weather square) kept "Lake likely frozen";
       // a big lake that rarely freezes over lost its bite estimate
       const b = await at(54.3015, -125.3049, "Wedge Creek", "Bite estimate");

@@ -168,7 +168,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane details.fs-sec > summary::after { content: "›"; color: var(--muted); font-size: 1.1rem; line-height: 1; transition: transform .15s; justify-self: end; }
 #fishPane details.fs-sec[open] > summary::after { transform: rotate(90deg); }
 #fishPane details.fs-sec[open] > summary { margin: 0; }
-#fishPane details.fs-sec[open]:not([data-sec="hidden"]) > summary > span { visibility: hidden; }   /* the short answer, not said again over its own details (rule 3); a hidden spot's is only on its line */
+#fishPane details.fs-sec[open]:not(.fs-keep) > summary > span { visibility: hidden; }   /* the short answer, not said again over its own details (rule 3) */
 #fishPane .fs-secb { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; }
 #fishPane i.fs-light { margin: 0; }
 #fishPane #fsSpot { gap: 0; }
@@ -1276,9 +1276,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   const unhead = (h) => String(h || "").replace(/^\s*<h4>[\s\S]*?<\/h4>/, "");
   const textOf = (h) => String(h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
   const FIRE_IC = '<path d="M12 21c-3.9 0-7-2.6-7-6.4 0-3.4 2.8-5.4 4-9.6 2 1.5 3 3.4 3 5.4.9-.8 1.5-2 1.6-3.2C16 9.2 19 12 19 14.6c0 3.8-3.1 6.4-7 6.4z"/>';
-  function fold(key, icon, title, sum, body, open = false) {
+  function fold(key, icon, title, sum, body, open = false, keep = false) {   // keep: the details don't say the short answer, so it stays on the line
     if (!body) return "";
-    return `<details class="fs-sec" data-sec="${key}"${open ? " open" : ""}><summary>${svg(icon, 16)}<b>${esc(title)}</b><span>${sum || ""}</span></summary><div class="fs-secb">${body}</div></details>`;
+    return `<details class="fs-sec${keep ? " fs-keep" : ""}" data-sec="${key}"${open ? " open" : ""}><summary>${svg(icon, 16)}<b>${esc(title)}</b><span>${sum || ""}</span></summary><div class="fs-secb">${body}</div></details>`;
   }
   const secRules = (h) => { const b = (String(h).match(/<b>([\s\S]*?)<\/b>/) || [])[1]; return fold("rules", IC.rules, "Rules", esc(textOf(b)).replace(/^(Quebec fishing |Ontario Fisheries Management |Alberta Fish Management )/, "").replace(/^No fishing: .*/, "No fishing"), unhead(h)); };
   // Game fish lead the one-line summary, so a lake reads "Walleye, Yellow Perch +60" not "American Eel…".
@@ -1361,7 +1361,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (!el.classList.contains("fs-closed")) fill("fsWater", w && w.html ? secFish(w.html, w.noFish === true) : "");
       depthHtml(lat, lon, w, prov).then((h) => fill("fsDepth", h)).catch(() => {});
       if (!w) $("fsSpot").classList.add("fs-nowater");
-      if (w && w.rules) fill("fsRules", fold("rules", IC.rules, "Rules", "This water has its own rules", unhead(w.rules) + unhead(rulesHtml(lat, lon, here, prov)), true));
+      if (w && w.rules) fill("fsRules", fold("rules", IC.rules, "Rules", "This water has its own rules", unhead(w.rules) + unhead(rulesHtml(lat, lon, here, prov)), true, true));
       if (w && w.rules) boat.extra.push({ t: w.rules.replace(/<[^>]+>/g, ". ").replace(/&amp;/g, "&"), src: "the water's fishing rules" });
       // The name lookup didn't answer (weak signal) but the spot came with its name, or sits on a stocked water: its own
       // rules still show by that name (bug hunt 2, 2026-12-25: a named lake lost its own seasons and limits then).
@@ -2443,7 +2443,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       : `${h.fish ? `<p><b>Fish:</b> ${esc(h.fish)}</p>` : ""}${h.how ? `<p><b>Getting there:</b> ${esc(h.how)}</p>` : ""}${h.tip ? `<p>${esc(h.tip)}</p>` : ""}`
         + `<p class="fs-note">From ${h.src.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(", ")}. Check the rules below before you go.</p>`;
     const qc = h.p === "qc" ? `<p class="fs-note">More quiet brook trout lakes: catch numbers for every lake in Quebec's zecs and wildlife reserves on <a href="https://www.geopratic.com/spoltf/" target="_blank" rel="noopener">SPOLTF</a>.</p>` : "";
-    el.innerHTML = fold("hidden", IC.star, "Hidden spot", esc(h.walk ? `no road within ${h.km} km` : [h.tag, h.fish && h.fish.split(/[,(]/)[0].toLowerCase()].filter(Boolean).join(", ")), body + qc, true);
+    el.innerHTML = fold("hidden", IC.star, "Hidden spot", esc(h.walk ? `no road within ${h.km} km` : [h.tag, h.fish && h.fish.split(/[,(]/)[0].toLowerCase()].filter(Boolean).join(", ")), body + qc, true, true);
   }
   function openWater(w) { setSpot(w.c[0], w.c[1], "tap"); showSpot(w.c[0], w.c[1], w.n); }
   function openGauge(g) {
@@ -2669,7 +2669,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         <div><b>${Math.round(c.pressure_msl)}</b><span>hPa ${pt ? esc(pt.word) : ""}</span></div><div><b>${sea && sea.sea_surface_temperature != null ? `${Math.round(sea.sea_surface_temperature)}°` : `${Math.round(c.cloud_cover)}%`}</b><span>${sea && sea.sea_surface_temperature != null ? "Sea" : "Cloud"}</span></div></div>
         ${sea && sea.wave_height != null ? `<p class="fs-note">Waves ${sea.wave_height.toFixed(1)} m${sea.wave_period ? ` every ${Math.round(sea.wave_period)} s` : ""} offshore (Open-Meteo marine forecast).</p>` : ""}
         ${wx && wx.check && window.tfWx ? `${c.time && !wx.check.saved ? `<p class="fs-note">As of ${esc(clockOf(c.time))}</p>` : ""}${window.tfWx.noteHtml(wx, { cls: "fs-note" })}` : `<p class="fs-note">Weather from Open-Meteo${c.time ? ` · as of ${esc(clockOf(c.time))}` : ""}</p>`}` : `<p class="fs-note">Getting the weather…</p>`}
-      ${lakeFrozen() ? fold("days", IC.star, "Next 3 days", "Lake likely frozen", `<p class="fs-note">An estimate from the air temperature at the spot (the last day and the next 3). Bite stars are for open water, so none are shown for this lake.</p>`) : fold("days", IC.star, "Next 3 days", days.length ? days.map((d) => `<span class="fs-mini">${d.s}★</span>`).join("") : "", days.length ? `<ul class="fs-days">${days.map((d, i) => `<li><b>${i === 0 ? "Today" : esc(new Date(d.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }))}</b>${stars(d.s)}<span></span><small>${esc(d.why.join(", "))}</small></li>`).join("")}</ul><p class="fs-note">A 1 to 5 estimate from the weather forecast, the moon and river flow: what many anglers go by, not a promise of fish.</p>` : "")}
+      ${lakeFrozen() ? fold("days", IC.star, "Next 3 days", "Lake likely frozen", `<p class="fs-note">An estimate from the air temperature at the spot (the last day and the next 3). Bite stars are for open water, so none are shown for this lake.</p>`, false, true) : fold("days", IC.star, "Next 3 days", days.length ? days.map((d) => `<span class="fs-mini">${d.s}★</span>`).join("") : "", days.length ? `<ul class="fs-days">${days.map((d, i) => `<li><b>${i === 0 ? "Today" : esc(new Date(d.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }))}</b>${stars(d.s)}<span></span><small>${esc(d.why.join(", "))}</small></li>`).join("")}</ul><p class="fs-note">A 1 to 5 estimate from the weather forecast, the moon and river flow: what many anglers go by, not a promise of fish.</p>` : "")}
       ${fold("sun", IC.sun, "Sun and moon", `${sunLine(s, "–")} · ${(window.tfLineName && window.tfLineName("moon", 14)) || p[2]} ${Math.round(ph.fraction * 100)}%`, `<dl class="fs-sun"><dt>Sunrise · sunset</dt><dd>${sunLine(s, " · ")}</dd><dt>Moon</dt><dd>${p[2]} ${p[1]}, ${Math.round(ph.fraction * 100)}%</dd>
         <dt>Feeding times</dt><dd>${major || "none"}${minor ? ` <small>· minor ${minor}</small>` : ""}</dd></dl>
       <p class="fs-note">The first and last hour of light are often best. Feeding times are solunar, a traditional guide.</p>`)}`;
