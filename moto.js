@@ -840,7 +840,11 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // and backcountry walk-in sites stay on the map but out of these lists: they're reached on foot, not by bike (deep
   // phone test 2026-11-21: Wedgemount's hut and lake campground were offered for a moto trip).
   const notHut = (p) => !/^(hut|walkin)\b/.test(String(p[3] || ""));
-  const campsAll = () => onePerPlace([...listOf("camp").filter(notHut), ...recList()]);
+  // A campsite on OpenStreetMap that is a closed rec site (within 500 m, as recIdAt) leaves these lists with it.
+  const campsAll = () => {
+    const shut = recAll().filter((p) => p.shut), gone = (p) => shut.some((r) => Math.abs(r[0] - p[0]) < 0.005 && kmBetween([r[0], r[1]], [p[0], p[1]]) < 0.5);
+    return onePerPlace([...listOf("camp").filter((p) => notHut(p) && !(shut.length && gone(p))), ...recList()]);
+  };
   const listOf = (k) => {
     if (!pts[k]) {
       const cells = [...live[k].values()], tag = cells.length + ":" + cells.reduce((n, c) => n + c.length, 0);

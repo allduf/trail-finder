@@ -1365,7 +1365,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (w && w.name) boat.name = w.name;
       // Closed today by the water's own rule (review A2): the card leads with it, nothing invites fishing.
       const nm = (w && w.name) || title || (stocked ? ((near(stocked.waters, lat, lon, 0.15, (x) => x.c)[0] || [])[0] || {}).n : "");   // a stocked water's own point, when the name lookup didn't answer
-      if (!shut) shutToday(nm, lat, lon, here, prov, w).then((x) => { if (x) closed(shutHtml(x)); }).catch(() => {});
+      // A card opened for a named place (a stocked lake, a launch) isn't the creek beside it: only a name that fits it counts.
+      const by = title && w && w.name && !sameWater(riverOf(title), w.name) && !sameWater(w.name, riverOf(title)), still = near(stocked ? stocked.waters : [], lat, lon, 0.15, (x) => x.c).some(([x]) => !flowing(x));
+      if (!shut) shutToday(prov === "ab" && title ? title : nm, lat, lon, here, prov, (by || still) && prov === "bc" && w ? { ...w, kind: "" } : w).then((x) => { if (x) closed(shutHtml(x)); }).catch(() => {});
       if (!el.classList.contains("fs-closed")) fill("fsWater", w && w.html ? secFish(w.html, w.noFish === true) : "");
       depthHtml(lat, lon, w, prov).then((h) => fill("fsDepth", h)).catch(() => {});
       if (!w) $("fsSpot").classList.add("fs-nowater");
@@ -1793,13 +1795,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   const WHY_OWN = "Its own rules in the regulations close this water today. The official rules and in-season changes decide.";
   // BC: a stream with no line of its own follows the region's "No fishing in streams" dates (BC_GEN). One with a line, even
   // about a part of it, is left to that line.
-  async function bcStreamShut(name, lat, lon, region, on) {
+  async function bcStreamShut(name, lat, lon, region, on, w) {
     const line = ((BC_GEN[region] || { s: [] }).s).find(([t, d]) => d && /^No fishing in streams(?: of MU 1-1 to 1-6)?$/.test(t) && openToday(d, on) === true);
     if (!line) return null;
-    if (/MU 1-1/.test(line[0])) { const mus = await inTime(loadMU()), mu = mus && (zonesAt(mus, lat, lon)[0] || {}).id; if (!/^1-[1-6]$/.test(mu || "")) return null; }
+    if (/MU 1-1/.test(line[0])) { const mus = await inTime(loadMU()); if (!mus) throw new Error("units not loaded"); const mu = (zonesAt(mus, lat, lon)[0] || {}).id; if (!/^1-[1-6]$/.test(mu || "")) return null; }
     const j = await inTime(loadOnce("bcregs")), rows = j && j.regions[region];
+    if (!j) throw new Error("synopsis not loaded");
     if (!rows || (name && rows.some((r) => sameWater(r[0], name) && !/TRIBUTARIES/i.test(r[0])))) return null;
-    return line;
+    return w && w.lakeBy && (await w.lakeBy()).length ? null : line;   // on a lake's shore: the lake isn't a stream
   }
   // Ontario: a lake's own line that closes all of it ("Fish sanctuary - no fishing from January 1 to ...", "closed all
   // year"). A line with a place in it (a bay, a narrows, "from ... to ...") closes a part: Seasons and limits shows it.
@@ -1816,7 +1819,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   }
   async function onShutAt(name, lat, lon, zid, on) {
     if (!/\blakes?\b/i.test(name || "")) return null;
-    const j = await loadOnce("onrules"), own = j && await onOwn(j, zid, name, lat, lon);
+    const j = await loadOnce("onrules");
+    if (!j) throw new Error("rules not loaded");
+    const own = await onOwn(j, zid, name, lat, lon);
     if (!own) return null;
     for (const x of own.wx) if (ON_WHOLE(/^\d/.test(x[1]) ? "" : x[1])) { const t = x[2].find((l) => onShutLine(l, on)); if (t) return t; }
     for (const x of own.sanct) if (ON_WHOLE(x[1].replace(/\([^)]*\)/g, "").replace(/^.*?\bLakes?\b/i, "")) && onShutLine(x[0], on)) return x[0];
@@ -1841,25 +1846,27 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (!z) return null;
       const reg = BC_REGION[z.id] || [z.id, ""], from = { src: `BC Freshwater Fishing Regulations Synopsis, Region ${reg[0]}`, url: reg[1] ? `${BC_PDF}${reg[1]}.pdf` : "" };
       if (x) return { rule: `${titleCase(x.row[0])}: ${x.t}`, ...from };
-      const g = w && /river|creek|stream/i.test(w.kind || "") ? await bcStreamShut(name, lat, lon, z.id, on) : null;
+      const g = w && /river|creek|stream/i.test(w.kind || "") ? await bcStreamShut(name, lat, lon, z.id, on, w) : null;
       return g && { name: `Region ${reg[0]}`, rule: `${g[0]}, ${g[1]}`, why: "This stream has no line of its own in the synopsis, so the region's rule applies. The official rules and in-season changes decide.", ...from };
     }
     // Quebec: its own lines are per fish; the water is closed only when they all are and so are the zone's (the fish its
     // own lines don't name follow the zone). A water with no lines of its own follows the zone.
     if (prov === "qc") {
+      if (here.some((x) => x.k === "qct")) return null;   // a zec, a wildlife reserve or a Sépaq park has its own seasons
       const j = await loadOnce("qcrules"), z = here.find((x) => x.k === "qc"), zr = (j && z && j.zones[z.id]) || [];
       const st = (rows) => rows.map((r) => (/prohibited/i.test(r[2]) ? false : openToday(r[0], on))), all = (a) => a.length > 0 && a.every((x) => x === false);
-      if (!j || qcYear(`${j.updated}T12:00`) !== qcYear(on || Date.now()) || !all(st(zr))) return null;
+      if (!j) throw new Error("rules not loaded");
+      if (qcYear(`${j.updated}T12:00`) !== qcYear(on || Date.now()) || !all(st(zr))) return null;
       const id = w && w.qcId ? w.qcId : ((await waterQC(lat, lon)) || {}).qcId, own = id && j.waters[id];   // the question failed: throws, nothing is said
       if (own && own.length && !all(st(own))) return null;
       const nm = String((w && w.name) || "").replace(/\s*\(\d.*?\)\s*$/, "");
       return { name: own ? nm : z.n, rule: own ? "Outside every season in its own rules and its zone's" : "Outside every season in the zone's rules",
-        why: own ? WHY_OWN : "No rules of its own for this spot on Quebec's list, so the zone's apply. The official rules and in-season changes decide.", src: `Quebec's fishing regulations (${j.updated})`,
+        why: own ? "" : "No rules of its own for this spot on Quebec's list, so the zone's apply. The official rules and in-season changes decide.", src: `Quebec's fishing regulations (${j.updated})`,
         url: `https://peche.faune.gouv.qc.ca/regpec/en/Info/Reglements?id_zone=${z ? encodeURIComponent(z.id) : ""}` };
     }
     if (prov === "ab") {
-      const a = w && w.ab ? w : await waterAB(lat, lon), rows = ((a && a.ab) || []).flatMap((sec) => sec.regulations || []);
-      if (!rows.length || !rows.every((r) => abOpen(r, on) === false) || (name && !(w && w.ab) && plain(name) !== plain(a.name))) return null;
+      const a = w && w.ab ? w : await waterAB(lat, lon, true), rows = ((a && a.ab) || []).flatMap((sec) => sec.regulations || []);
+      if (!rows.length || !rows.every((r) => abOpen(r, on) === false) || (name && plain(riverOf(name)) !== plain(a.name))) return null;   // the stream beside this water isn't it
       return { name: a.name, rule: "Outside every season in Alberta's rules for it", src: `Alberta's sportfishing regulations map${a.at && window.tfAsOf ? `, read ${window.tfAsOf(a.at)}` : ""}`, url: "https://albertaregulations.ca/fishingregs/" };
     }
     if (prov === "on") {
@@ -1871,8 +1878,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       return n ? { name: y.name, rule: `No fishing, ${n[1]}`, src: "Yukon Fishing Regulations Summary 2026-27", url: YT_PDF } : null;
     }
     if (prov === "nb") {
-      const r = (await nbAsk("Closed_Rivers_Lakes", lat, lon)).filter((x) => /Closed to Angling/.test(x.layerName)).map((x) => [x.attributes, nbDates(x.attributes)]).find(([, d]) => nbShutNow(d, on));
-      return r ? { name: nbVal(r[0], "WATER_NAME") || name || "", rule: `Closed to angling, ${nbSay(r[1])}`, src: "GeoNB, New Brunswick's map of its fishing rules", url: PROV.nb[1] } : null;
+      const r = (await nbAsk("Closed_Rivers_Lakes", lat, lon, true)).filter((x) => /Closed to Angling/.test(x.layerName)).map((x) => [x.attributes, nbDates(x.attributes)]).find(([, d]) => !d.length || nbShutNow(d, on));   // with no dates, the map gives it as closed
+      return r ? { name: nbVal(r[0], "WATER_NAME") || name || "", rule: r[1].length ? `Closed to angling, ${nbSay(r[1])}` : "Closed to angling", src: "GeoNB, New Brunswick's map of its fishing rules", url: PROV.nb[1] } : null;
     }
     return null;
   }
@@ -1938,10 +1945,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     [/Crown Angling Lease/, "Crown angling lease: only with the leaseholder's permission", null], [/Guide Required/, "Non-residents need a licensed guide here", null],
     [/Restricted Gear/, "Restricted gear water: check which flies, lures and bait are allowed", null], [/Tidal/, "Tidal water: Fisheries and Oceans Canada's rules", null]];
   const nbVal = (a, k) => (a[k] && a[k] !== "Null" ? String(a[k]) : ""), nbGot = new Map();
-  function nbAsk(svc, lat, lon) {   // one answer per place and service: the card's lead and its rules both read it
+  function nbAsk(svc, lat, lon, strict) {   // one answer per place and service: the card's lead and its rules both read it
     const k = `${svc}|${lat.toFixed(5)}|${lon.toFixed(5)}`;
     if (!nbGot.has(k)) { if (nbGot.size > 40) nbGot.clear(); nbGot.set(k, nbFetch(svc, lat, lon)); }
-    return nbGot.get(k).then((r) => r || (nbGot.delete(k), []));
+    return nbGot.get(k).then((r) => { if (r) return r; nbGot.delete(k); if (strict) throw new Error("no answer"); return []; });
   }
   const nbFetch = (svc, lat, lon) => fetch(`${NB_REGS}/${svc}/MapServer/identify?${new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", sr: "4326", layers: "all", tolerance: "8",
       mapExtent: `${lon - 0.002},${lat - 0.0015},${lon + 0.002},${lat + 0.0015}`, imageDisplay: "100,100,96", returnGeometry: "false", f: "json" })}`, { signal: timeout(9000) }).then((r) => r.json()).then((j) => j.results || []).catch(() => null);
@@ -2057,7 +2064,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     return fold("season", IC.sun, "Seasons and limits", own ? esc(own.g) : "General Waters", body);
   }
   async function rulesShort(here, prov, w, lat, lon) {
-    const out = here.filter((z) => z.k === "noer").map((z) => [z.t === "water" ? `<b>No fishing here</b>: ${esc(z.n)}, closed to the public` : `<b>No fishing here</b>: ${esc(z.n)} is an ecological reserve`, `<em class="fs-st" style="--c:${C.nofish}">Closed</em>`]);   // [text, chip html]
+    const out = here.filter((z) => z.k === "noer").map((z) => [z.t === "water" ? `<b>No fishing here</b>: <span>${esc(z.n)}</span>, <span>closed to the public</span>` : `<b>No fishing here</b>: ${esc(z.n)} is an ecological reserve`, `<em class="fs-st" style="--c:${C.nofish}">Closed</em>`]);   // [text, chip html]
     if (out.length) return `<div class="fs-short"><h4>In short</h4><ul>${out.map(([t, c]) => `<li>${t} ${c}</li>`).join("")}</ul></div>`;
     const name = (w && w.name) || "", river = w && w.kind ? !/lake/i.test(w.kind) : null;
     const shut = (range) => { const o = openToday(range); return o == null ? "" : `<em class="fs-st" style="--c:${o ? C.blown : C.none}">${o ? "Closed now" : "Not now"}</em>`; };
@@ -2326,14 +2333,15 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!name && !sp.length) return null;
     const [bath] = lake ? await bathAsk : [];
     const facts = [kind, lake && lake.AREA_HA ? `${lake.AREA_HA >= 100 ? Math.round(lake.AREA_HA) : lake.AREA_HA.toFixed(1)} ha` : "", bath && bath.LAKE_MAX_DEPTH_M ? `up to ${Math.round(bath.LAKE_MAX_DEPTH_M)} m deep${bath.LAKE_MEAN_DEPTH_M ? ` (average ${Math.round(bath.LAKE_MEAN_DEPTH_M)} m)` : ""}` : ""].filter(Boolean);
-    return { name: name ? titleCase(name) : "", kind, sp, ha: lake ? lake.AREA_HA : null, noFish: fishOk && !sp.length, html: `${facts.length ? `<p class="fs-note">${esc(facts.join(" · "))}</p>` : ""}${speciesHtml(sp, "From BC's fish inventory (surveys and records), not a guarantee they're there now.")}` };
+    return { name: name ? titleCase(name) : "", kind, lakeBy: () => wfs("WHSE_BASEMAPPING.FWA_LAKES_POLY", "GNIS_NAME_1", near(120), 1), sp, ha: lake ? lake.AREA_HA : null, noFish: fishOk && !sp.length, html: `${facts.length ? `<p class="fs-note">${esc(facts.join(" · "))}</p>` : ""}${speciesHtml(sp, "From BC's fish inventory (surveys and records), not a guarantee they're there now.")}` };
   }
-  async function waterAB(lat, lon) {
+  async function waterAB(lat, lon, strict) {   // strict: a lookup that failed is thrown, not read as "nothing there"
+    const or = (x) => (e) => { if (strict) throw e; return x; };
     const q = (layer, extra) => getJ(`${AB_REG}/${layer}/query?${new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", inSR: "4326", spatialRel: "esriSpatialRelIntersects", outFields: "WB_ID,Official_Name,Common_Name,FMZ", returnGeometry: "false", f: "json", ...extra })}`, 9000).then((j) => (j.features || []).map((f) => f.attributes));
-    let [w] = await q(1).catch(() => []);
-    if (!w) [w] = await q(0, { distance: "150", units: "esriSRUnit_Meter" }).catch(() => []);
+    let [w] = await q(1).catch(or([]));
+    if (!w) [w] = await q(0, { distance: "150", units: "esriSRUnit_Meter" }).catch(or([]));
     if (!w) return null;
-    const regs = await getJ(`${AB_API}?waterbodyId=${w.WB_ID}`, 9000).catch(() => null);
+    const regs = await getJ(`${AB_API}?waterbodyId=${w.WB_ID}`, 9000).catch(or(null));
     const name = titleCase(w.Common_Name || w.Official_Name || "");
     let rules = "";
     if (Array.isArray(regs) && regs.length) {
@@ -2345,7 +2353,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         return `${regs.length > 1 ? `<p><b>${esc(titleCase(sec.waterBodyOfficialName || ""))}</b>${sec.waterBodyDescription ? ` <small>${esc(sec.waterBodyDescription)}</small>` : ""}</p>` : sec.waterBodyDescription ? `<p class="fs-note">${esc(sec.waterBodyDescription)}</p>` : ""}
           <table class="fs-tbl"><thead><tr><th>Species and season</th><th>Limit</th><th>Bait, notes</th></tr></thead><tbody>${rows}</tbody></table>`;
       }).join("");
-      rules = `<h4>${svg(IC.rules, 14)}Rules for ${esc(name || "this water")}</h4>${rules}<p class="fs-note">From Alberta's sportfishing regulations map (green: open today)${asOf(Date.now()) ? `, read ${asOf(Date.now())}` : ""}. Check the <a href="https://albertaregulations.ca/fishingregs/" target="_blank" rel="noopener">Alberta Guide to Sportfishing</a> for corrections.</p>`;
+      rules = `<h4>${svg(IC.rules, 14)}Rules for ${esc(name || "this water")}</h4>${rules}<p class="fs-note">From Alberta's sportfishing regulations map (green: open today). Check the <a href="https://albertaregulations.ca/fishingregs/" target="_blank" rel="noopener">Alberta Guide to Sportfishing</a> for corrections.${window.tfAsOf ? ` <span>Map read ${esc(window.tfAsOf(Date.now()))}</span>` : ""}</p>`;
     }
     const regSp = Array.isArray(regs) ? [...new Set(regs.flatMap((sec) => (sec.regulations || []).map((r) => titleCase(r.species || "")).filter((n) => n && !/^all\b|^other|sport ?fish|total/i.test(n))))] : [];
     return { name, html: `<p class="fs-note">${esc(w.FMZ ? `Fish Management Zone ${w.FMZ}` : "")}</p>`, rules, regSp, ab: Array.isArray(regs) ? regs : null, at: Date.now() };
@@ -3071,7 +3079,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     async shutOn(lat, lon, name, days) {
       if (!name || !days || !days.length) return null;
       const here = zonesAt(await loadZones(), lat, lon), prov = provinceAt(lat, lon, here);
-      const w = prov === "ab" ? await waterAB(lat, lon) : prov === "bc" ? { kind: flowing({ n: name }) ? "River" : "" } : null;   // asked once for all its days
+      const w = prov === "ab" ? await waterAB(lat, lon, true).catch(() => null) : prov === "bc" ? { kind: flowing({ n: name }) ? "River" : "" } : null;   // asked once for all its days
       if (prov === "ab" && !w) return null;
       for (const d of days) {
         const x = await shutToday(name, lat, lon, here, prov, w, `${d}T12:00:00`);

@@ -35,15 +35,18 @@ River levels: Environment Canada gauges. ||| Niveaux des rivières : stations hy
 Stocking: the provinces' reports. ||| Ensemencement : rapports des provinces.
 Waters closed today by their rules are left out. ||| Les plans d'eau fermés aujourd'hui par leurs règles sont laissés de côté.
 Environment Canada gauge ||| station d'Environnement Canada
-Closed, on the province's record ||| Fermé, selon la fiche de la province
+Closure on the province's record ||| Fermeture inscrite sur la fiche de la province
 Notice on the province's record ||| Avis sur la fiche de la province
 Source: Recreation Sites and Trails BC (DataBC) ||| Source : Recreation Sites and Trails BC (DataBC)
 See the rules below. ||| Voir les règles ci-dessous.
 A water closed to fishing today by its province's own list now says so first, with the source, and leaves Where to fish today. ||| Un plan d'eau fermé à la pêche aujourd'hui par la liste de sa province l'indique maintenant en premier, avec la source, et ne figure plus dans Où pêcher aujourd'hui.
 Hunting: provincial parks in Ontario, Nova Scotia, New Brunswick and Newfoundland, and closed drinking water areas near Vancouver and Victoria, now lead with the rule. ||| Chasse : les parcs provinciaux de l'Ontario, de la Nouvelle-Écosse, du Nouveau-Brunswick et de Terre-Neuve, et les zones d'eau potable fermées près de Vancouver et de Victoria, affichent maintenant la règle en premier.
-A closed BC recreation site says so at the top of its card, with when it was read, and Adventure moto no longer offers it for the night. ||| Un site récréatif fermé de la C.-B. l'indique en haut de sa fiche, avec l'heure de lecture, et Moto aventure ne le propose plus pour la nuit.
+A closed BC recreation site says so at the top of its card, with when it was read, and Adventure moto no longer offers it for the night. ||| Un site récréatif fermé de la C.-B. l'indique en haut de sa fiche, avec l'heure de lecture, et la moto d'aventure ne le propose plus pour la nuit.
 Capital Regional District (outline: DataBC community watersheds) ||| Capital Regional District (contour : bassins versants communautaires de DataBC)
 Metro Vancouver (outline: DataBC community watersheds) ||| Metro Vancouver (contour : bassins versants communautaires de DataBC)
 Drinking water supply area: closed to the public. ||| Zone d'approvisionnement en eau potable : fermée au public.
 Settlement land under a land claim agreement: ride through only on public roads unless you have the owner's permission. ||| Terre visée par un règlement de revendication territoriale : n'y roulez que sur les chemins publics, sauf avec la permission du propriétaire.
 Source: provinces' and Canada's open data ||| Source : données ouvertes des provinces et du Canada
+closed to the public ||| fermée au public
+The stocked waters nearest to this place are closed to fishing today by their rules. ||| Les plans d'eau ensemencés les plus proches de cet endroit sont fermés à la pêche aujourd'hui par leurs règles.
+Closed to angling ||| Fermé à la pêche à la ligne

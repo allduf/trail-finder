@@ -1230,13 +1230,22 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       const sp = norm(p.species).replace(/s$/, "");
       if (sp) ws = ws.filter((w) => w.sp.some((x) => norm(x).includes(sp)));
       // Closed means closed: a water its rules close today isn't offered (2027-01-01).
-      if (F.closedNow) { const near = ws.slice(0, 14), shut = await Promise.all(near.map((w) => F.closedNow(w.n, w.c))); if (stale()) return; ws = near.filter((w, i) => !shut[i]); }
+      let left = 0;
+      if (F.closedNow) {
+        const all = ws; ws = [];
+        for (let i = 0; i < Math.min(all.length, 36) && ws.length < 10; i += 12) {
+          const some = all.slice(i, i + 12), shut = await Promise.all(some.map((w) => F.closedNow(w.n, w.c)));
+          if (stale()) return;
+          ws.push(...some.filter((w, j) => !shut[j])); left += shut.filter(Boolean).length;
+        }
+      }
       const when = (d) => (/^\d{4}-\d\d-\d\d$/.test(d || "") ? new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : d || "");
       const rows = ws.slice(0, 10).map((w) => ({ title: `💧 ${esc(w.n)}`, sub: `${esc(w.sp.slice(0, 3).join(", "))}${w.last ? ` · last stocked ${esc(when(w.last))}` : ""} · ${fmtKm(w.d)} away`,
         go: () => { F.show(w.c[0], w.c[1], w.n); if (window.tfSnapTo) window.tfSnapTo("half"); } }));
       out.innerHTML = (rows.length ? `<h3>Stocked waters${p.species ? ` with ${esc(p.species)}` : ""} near ${esc(nearName(at))}</h3>${listHtml(rows)}`
+        : left ? `<p class="ask-note">The stocked waters nearest to this place are closed to fishing today by their rules.</p>`
         : `<p class="ask-note">No stocked waters${p.species ? ` with ${esc(p.species)}` : ""} within ${R} km of ${esc(nearName(at))} in the stocking reports.</p>`) + spotBtn
-        + `<p class="ask-note">From the provinces' stocking reports. Check the rules for each water before you fish.</p>`;
+        + `<p class="ask-note">${left && rows.length ? "<span>Waters closed today by their rules are left out.</span> " : ""}<span>From the provinces' stocking reports. Check the rules for each water before you fish.</span></p>`;
       wire(out, rows);
       out.querySelector("[data-go]").addEventListener("click", spot);
     },

@@ -21,3 +21,4 @@
     return (f ? "Refuge de poissons : p" : "P") + "êche interdite" + (/species/i.test(k) ? " pour toutes les espèces" : "") + " du " + fh2On(d).replace(/ to | au (?=lendemain)/g, " au ").replace(/ and | et (?=lendemain)/g, " et du "); }]);
   R.unshift([/^Source: (Capital Regional District|Metro Vancouver) \(outline: DataBC community watersheds\)( · .+)?$/, function (m, w, x) { return "Source : " + w + " (contour : bassins versants communautaires de DataBC)" + (x ? " · " + tt(x.slice(3)) : ""); }]);
   R.push([/^file built (\d{4}-\d\d-\d\d)$/, "fichier produit le $1"]);
+  R.push([/^Map read (.+)$/, function (m, t) { return "Carte " + caRead(t).replace(/^lu /, "lue "); }]);

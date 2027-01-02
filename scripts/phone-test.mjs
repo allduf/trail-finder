@@ -12337,7 +12337,7 @@ async function huntFishHunt3Check() {
   });
   // T5: "Seasons in 41" (Ontario) and "Seasons in 26O" (Quebec): the map's short code.
   await step(p, "huntfish", "Hunting: Ontario and Quebec seasons name their zone", async () => {
-    for (const [a, b, want] of [[46.3, -79.2, /^Seasons in WMU \w+:/], [47.2, -73.4, /^Seasons in zone \d+/]]) {
+    for (const [a, b, want] of [[46.55, -79.75, /^Seasons in WMU \w+:/], [47.2, -73.4, /^Seasons in zone \d+/]]) {
       await page.evaluate(([x, y]) => window.tfHunt.openAt(x, y), [a, b]);
       const s = await page.waitForFunction(() => { const e = document.querySelector("#hnSpot .hn-seasons summary"); return e && e.textContent.trim(); }, null, { timeout: 20_000 })
         .then((h) => h.jsonValue(), () => "");

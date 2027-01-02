@@ -211,12 +211,13 @@
   function recShut(r) {
     const t = plain(r && r.CLOSURE_DESCRIPTION);
     if (!/[a-z]{3}/i.test(t)) return null;   // a record holding only a full stop
-    const shut = /clos(ed|ure)|inaccessible|not accessible|no access|decommission|access (?:is )?(?:restricted|blocked)|do not enter/i.test(t) && !/\b(?:is|are|remains?) (?:now |still )?open\b(?! (?:again|in|until))/i.test(t);
+    // Read one sentence at a time: "Site is closed due to flooding. The road is open to through traffic." is a closure.
+    const shut = t.split(/[.!?]\s|\n/).some((s) => /clos(ed|ure)|inaccessible|not accessible|no access|decommission|access (?:is )?(?:restricted|blocked)|do not enter/i.test(s) && !/\b(?:is|are|remains?) (?:now |still )?open\b(?! (?:again|in|until))/i.test(s));
     return { shut, t: t.length > 400 ? `${t.slice(0, 397).replace(/\s\S*$/, "")}…` : t };
   }
   // Closed means closed (rule 13): the closure leads the place's card, with its source and when it was read. It sat far
   // down, under the record's heading, below the campsite's own facts (rules 9 and 13 check, 2027-01-01).
-  const recLead = (r) => { const c = recShut(r); return c ? `<div class="pi-box bad pi-lead" role="note"><b>${c.shut ? "Closed, on the province's record" : "Notice on the province's record"}</b><br><span>${esc(c.t)}</span><br><small><span>Source: Recreation Sites and Trails BC (DataBC)</span>${r.at && window.tfAsOf ? `, <span>read ${esc(window.tfAsOf(r.at))}</span>` : ""}</small></div>` : ""; };
+  const recLead = (r) => { const c = recShut(r); return c ? `<div class="pi-box bad pi-lead" role="note"><b>${c.shut ? "Closure on the province's record" : "Notice on the province's record"}</b><br><span>${esc(c.t)}</span><br><small><span>Source: Recreation Sites and Trails BC (DataBC)</span>${r.at && window.tfAsOf ? `, <span>read ${esc(window.tfAsOf(r.at))}</span>` : ""}</small></div>` : ""; };
   function recHtml(r, id, lead) {   // lead: the closure already leads the card, so it isn't said again here (rule 3)
     if (!r) return "";
     const tags = new Set();

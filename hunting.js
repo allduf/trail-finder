@@ -2737,10 +2737,11 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     async areasAt(lat, lon) {
       let failed = false;
       try { areas = areas || (await load("areas")).areas; } catch { failed = !areas; }
-      await loadPv(pvsIn(lat, lon, lat, lon));
+      const pvs = pvsIn(lat, lon, lat, lon); await loadPv(pvs);
+      if (pvs.some((k) => !pvGot[k])) failed = true;
       const r = at(A(), lat, lon);
       if (failed) r.failed = true;   // the outlines didn't load: callers say so instead of "none here" (ADV bug hunt M2, 2026-12-11)
-      r.built = pvsIn(lat, lon, lat, lon).map((k) => fileDate[`areas-${k}`]).filter(Boolean).concat(fileDate.areas || []).sort()[0] || "";   // the oldest file read (rule 9)
+      r.built = (pvs.length ? pvs.map((k) => fileDate[`areas-${k}`]) : [fileDate.areas]).filter(Boolean).sort()[0] || "";   // the oldest file read for this place (rule 9)
       return r;
     },
     async areasIn(s, w, n, e) {

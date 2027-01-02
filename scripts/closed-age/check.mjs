@@ -33,6 +33,8 @@ export async function closedAgeCheck(h) {
     await page.route(/Fishing_Regs_Site\/Rivers_Lakes\//, (r) => r.fulfill(json({ results: [] })));
     await page.route(/PlansEauExceptions\/MapServer/, (r) => r.fulfill(json({ features: [] })));
     await page.route("**/data/fishing/qcrules.json*", (r) => r.fulfill(json(QC)));
+    // Adventure moto: the closed recreation site of its step is a campsite on OpenStreetMap too, 100 m away.
+    await page.route("**/ca/moto/camp.json*", (r) => r.fulfill(json({ list: [[48.601, -123.9, "Test Twin Camp", "camp"], [48.7, -123.8, "Test Free Camp", "camp free"]] })));
     // The water areas as the data jobs write them: a run before them has none yet.
     const add = (glob, key, mk) => page.route(glob, async (r) => { const x = await r.fetch(), j = await x.json(); j[key] = j[key].filter((z) => z.t !== "water" && z.k !== "water").concat(mk); await r.fulfill(json(j)); });
     await add("**/data/fishing/zones.json*", "zones", [[SOOKE, "crd", "Test Sooke water supply area"], [CAP, "mv", "Test Capilano water supply area"]].map(([at, o, n], i) => ({ k: "noer", id: `ws${i}`, n, p: "bc", t: "water", o, ...square(at) })));
@@ -79,7 +81,7 @@ export async function closedAgeCheck(h) {
         const bad = await page.evaluate(async () => {
           const on = async (n, la, lo, d) => { const x = await window.tfFish.trip.shutOn(la, lo, n, [d]); return !!x; }, out = [];
           for (const [n, la, lo, d, want] of [["Test Creek", 50.63, -119.98, "2027-01-02", true], ["Test Creek", 50.63, -119.98, "2027-07-15", false], ["Test Lake", 50.63, -119.98, "2027-01-02", false],
-            ["Flat Creek", 50.93, -115.13, "2027-02-02", true], ["Flat Creek", 50.93, -115.13, "2027-06-20", false], ["Klukshu River", 60.29, -137, "2027-07-02", true], ["Klukshu River", 60.29, -137, "2027-02-02", false],
+            ["Flat Creek", 50.93, -115.13, "2027-02-02", true], ["Flat Creek", 50.93, -115.13, "2027-06-20", false], ["Test Pond", 50.93, -115.13, "2027-02-02", false], ["Klukshu River", 60.29, -137, "2027-07-02", true], ["Klukshu River", 60.29, -137, "2027-02-02", false],
             ["Cains River", 46.36439, -66.19004, "2027-02-02", true], ["Cains River", 46.36439, -66.19004, "2027-06-02", false], ["McConnell Lake", 46.7398, -79.3397, "2027-02-02", true], ["McConnell Lake", 46.7398, -79.3397, "2027-07-02", false],
             // Quebec's list is this season's: it says nothing about the next one. A national park has its own seasons.
             ["", 46.13, -74.6, "2027-05-20", false], ["Bow River", 51.17, -115.57, "2027-01-02", false]])
@@ -118,11 +120,11 @@ export async function closedAgeCheck(h) {
       // The card of a place linked to a BC recreation site (Hiking's places, Adventure moto's campsites) is built the same
       // way: a header, the facts, then point-info.js's part. The record is the test's own.
       await step(p, "cards", "A BC recreation site's closure leads its card, once, with its source and when it was read", async () => {
-        const REC = { REC9001: "Site closed until further notice due to a washed-out bridge.", REC9002: "The site is open but a warning is in place for algae in the lake.", REC9003: "." };
+        const REC = { REC9001: "Site closed until further notice due to a washed-out bridge.", REC9002: "The site is open but a warning is in place for algae in the lake.", REC9003: ".", REC9004: "Site is closed until further notice due to flooding. The road is open to through traffic." };
         await page.route(/FTEN_REC_SITE_POINTS_SVW/, (r) => { const id = (decodeURIComponent(r.request().url()).match(/REC\d+/) || [""])[0]; return r.fulfill(json({ features: [{ properties: { PROJECT_NAME: "TEST SITE", NUM_CAMP_SITES: 4, CLOSURE_DESCRIPTION: REC[id] } }] })); });
         const got = await page.evaluate(async () => {
           const out = {};
-          for (const id of ["REC9001", "REC9002", "REC9003"]) {
+          for (const id of ["REC9001", "REC9002", "REC9003", "REC9004"]) {
             const c = document.createElement("section"); c.innerHTML = `<header><h3>Test site</h3></header><p class="facts">4 campsites</p><div data-here></div>`; document.body.append(c);
             await window.tfPointInfo.fill(c.querySelector("[data-here]"), 50.1, -122.9, { rec: id, weather: false, fire: false });
             out[id] = { first: c.children[1].textContent.replace(/\s+/g, " ").trim(), all: c.textContent.replace(/\s+/g, " ") }; c.remove();
@@ -130,9 +132,10 @@ export async function closedAgeCheck(h) {
           return out;
         });
         const a = got.REC9001, bad = [];
-        if (!/^Closed, on the province's record ?Site closed until further notice.*Source: Recreation Sites and Trails BC \(DataBC\), read \S/.test(a.first)) bad.push(`the card starts with "${a.first.slice(0, 80)}"`);
+        if (!/^Closure on the province's record ?Site closed until further notice.*Source: Recreation Sites and Trails BC \(DataBC\), read \S/.test(a.first)) bad.push(`the card starts with "${a.first.slice(0, 80)}"`);
         if (a.all.split("washed-out bridge").length !== 2) bad.push("the closure shows twice or not at all");
         if (!/^Notice on the province's record/.test(got.REC9002.first)) bad.push(`an open site's notice reads "${got.REC9002.first.slice(0, 60)}"`);
+        if (!/^Closure on/.test(got.REC9004.first)) bad.push(`a closed site with its road open reads "${got.REC9004.first.slice(0, 60)}"`);
         if (got.REC9003.first !== "4 campsites") bad.push("a record with only a full stop shows as a closure");
         if (bad.length) throw new Error(bad.join("; "));
       }, 300);
@@ -151,10 +154,10 @@ export async function closedAgeCheck(h) {
         const clear = await page.waitForFunction(() => { const e = [...document.querySelectorAll("#mtSpot [data-can] .mt-warn")].find((x) => /mapped here/.test(x.textContent)); return e && e.textContent; }, null, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => "");
         if (!/open data, file built \d{4}-\d\d-\d\d/.test(clear)) bad.push(`a spot with nothing mapped says "${clear || "nothing"}"`);
         const camps = await page.evaluate(async () => {
-          for (let i = 0; i < 30; i++) { const l = (await window.tfMoto.trip.campsOf()).map((c) => c[2]); if (l.some((n) => /^Test/.test(n))) return l.filter((n) => /^Test/.test(n)); await new Promise((ok) => setTimeout(ok, 200)); }
+          for (let i = 0; i < 30; i++) { const l = (await window.tfMoto.trip.campsOf()).map((c) => c[2]); if (l.includes("Test Open Site")) return l.filter((n) => /^Test/.test(n)); await new Promise((ok) => setTimeout(ok, 200)); }
           return [];
         });
-        if (camps.join() !== "Test Open Site") bad.push(`places to sleep: ${camps.join(", ") || "the test's sites never came"}`);
+        if (camps.sort().join() !== "Test Free Camp,Test Open Site") bad.push(`places to sleep: ${camps.join(", ") || "the test's sites never came"}`);
         if (bad.length) throw new Error(bad.join("; "));
       }, 300);
     } finally { await p.ctx.close(); }
