@@ -45,8 +45,10 @@ const DATA = [
   // "built" moves on even when a province isn't read (its events are then dropped after an hour): each one's own time.
   { name: "Highway closures of a province (511)", url: "https://photos.trailfinderapp.ca/live/road-events.json", hours: 26, source: true, times: (j) => Object.values(j.read) },
 ];
-const MORNING = [16, 17];   // UTC hours: 9 to 11 AM in Vancouver
-const AGE_MIN = 30;       // ages are looked at this often, and first this long after a watcher starts (late jobs catch up first)
+const AGE_MIN = 30;       // ages are looked at this often
+const FIRST_MIN = 45;     // and first this long after a watcher starts (late jobs catch up first)
+// 16:00 to 16:45 UTC, 9 AM in Vancouver. Not longer than FIRST_MIN: of two watchers taking turns then, only one can tell.
+const morning = (now) => { const d = new Date(now); return d.getUTCHours() === 16 && d.getUTCMinutes() < FIRST_MIN; };
 const UNREADABLE = 3;     // looks in a row a file can't be read before that counts as a problem
 
 // ---------- cron lines ----------
@@ -80,7 +82,7 @@ export function lastDue(crons, now) {
 // ---------- ages ----------
 // Hours since the oldest of the times; Infinity when one is missing or can't be read.
 export const ageOf = (d, j, now) => Math.max(0, ...(d.times ? d.times(j) : [j.builtAt]).map((t) => (isNaN(Date.parse(t)) ? Infinity : (now - Date.parse(t)) / 36e5)));
-export const toTell = (bad, told, now) => bad.filter((b) => !told.includes(b.name) && (!b.source || MORNING.includes(new Date(now).getUTCHours())));
+export const toTell = (bad, told, now) => bad.filter((b) => !told.includes(b.name) && (!b.source || morning(now)));
 export function message(bad) {
   const say = (b) => (b.age === Infinity ? `${b.name}: can't be read` : `${b.name}: ${Math.round(b.age)} hours old`);
   return { title: "Trail Finder: data not updating", body: bad.map(say).join(". ") + ". Ask Claude to look at the data jobs." };
@@ -107,7 +109,7 @@ function selfTest() {
   is("the oldest time counts", ageOf(d, { a: "2027-01-02T04:00:00Z", b: "2027-01-02T01:00:00Z" }, at("05:00")), 4);
   is("a missing time is a problem", ageOf(d, { a: "2027-01-02T04:00:00Z" }, at("05:00")) === Infinity, true);
   const down = [{ name: "A" }, { name: "B", source: true }], tell = (told, s) => toTell(down, told, at(s)).map((b) => b.name).join();
-  is("a job's file is told at any hour, an outside source in the morning, each once", [tell([], "03:00"), tell(["A"], "16:30"), tell(["A", "B"], "17:00")], ["A", "B", ""]);
+  is("a job's file is told at any hour, an outside source in the morning, each once", [tell([], "03:00"), tell(["A"], "16:30"), tell(["A", "B"], "16:40"), tell(["A"], "16:50")], ["A", "B", "", ""]);
   is("what the phone says", message([{ name: "Closures", age: 15.2 }, { name: "Road notes", age: Infinity }]).body, "Closures: 15 hours old. Road notes: can't be read. Ask Claude to look at the data jobs.");
   console.log(fails ? `${fails} check(s) failed` : "all good");
   process.exit(fails ? 1 : 0);
@@ -143,6 +145,7 @@ async function checkAges(state, now) {
   const got = new Map(), bad = [];
   const read = (url) => got.get(url) || got.set(url, fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20000) })
     .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })).get(url);
+  await Promise.allSettled(DATA.map((d) => read(d.url)));   // side by side: a dead network may not use up this look's time
   for (const d of DATA) {
     let age;
     try { age = ageOf(d, await read(d.url), now); state.unread[d.name] = 0; }
@@ -156,9 +159,9 @@ async function checkAges(state, now) {
     if (age > d.hours) bad.push({ name: d.name, age, source: d.source });
   }
   // Told once per watcher (so again about every 6 hours while it lasts), and at once when another one joins.
-  const fresh = toTell(bad, state.told, now);
+  const fresh = toTell(bad, state.told, now), told = bad.filter((b) => fresh.includes(b) || state.told.includes(b.name));
   if (fresh.length) {
-    const m = message(fresh);
+    const m = message(told);   // the older ones too: a new notification replaces the last one on the phone
     warn(m.body);
     if (!DRY) {
       const { adminPush } = await import("../admin-push.mjs");
@@ -166,7 +169,7 @@ async function checkAges(state, now) {
       if (r.retry) return;   // a passing problem: the next look tells it
     }
   }
-  state.told = bad.filter((b) => fresh.includes(b) || state.told.includes(b.name)).map((b) => b.name);
+  state.told = told.map((b) => b.name);
 }
 
 if (process.argv.includes("--test")) selfTest();
@@ -174,11 +177,13 @@ else {
   const FILE = join(process.env.RUNNER_TEMP || tmpdir(), "clock.json"), now = Date.now();
   let state = null;
   if (!DRY) try { state = JSON.parse(readFileSync(FILE, "utf8")); } catch { /* a new watcher */ }
-  state = state || { done: {}, unread: {}, told: [], nextAge: DRY ? 0 : now + AGE_MIN * 6e4 };
+  state = state || { done: {}, unread: {}, told: [], nextAge: DRY ? 0 : now + FIRST_MIN * 6e4 };
+  const save = () => { if (!DRY) writeFileSync(FILE, JSON.stringify(state)); };
   await startDue(state, now);
+  save();
   if (now >= state.nextAge) {
     state.nextAge = now + AGE_MIN * 6e4;
     try { await checkAges(state, now); } catch (e) { warn(`The data ages weren't checked (${e.message}).`); }
   }
-  if (!DRY) writeFileSync(FILE, JSON.stringify(state));
+  save();
 }

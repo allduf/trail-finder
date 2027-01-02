@@ -13214,6 +13214,15 @@ async function advHunt4Check() {
     if (!/Not fully checked/.test(r.text)) throw new Error("the card doesn't say it wasn't fully checked");
     if (!/No closures/.test(r.okText)) throw new Error("a full check no longer says none were mapped (the check above can't tell)");
   }, 300);
+  // Late data jobs (2027-01-02): a fire order kept from an earlier read sat above "Checked" with today's time.
+  await step(p, "advhunt", "Adventure moto: a fire order kept from an earlier read says when it was read", async () => {
+    const r = await page.evaluate(() => {
+      const at = new Date(Date.now() - 26 * 3600e3).toISOString(), h = document.createElement("div");
+      h.innerHTML = window.tfMoto.closuresTest({ items: [{ type: "fire", stop: true, label: "Evacuation order (leave now): Kept order", at, a: 0, b: 1 }], failed: [], old511: 0, missed511: [], at: Date.now() });
+      return { text: h.textContent, want: `as of ${window.tfAsOf(Date.parse(at))}` };
+    });
+    if (!r.text.includes(r.want)) throw new Error(`the route card reads "${r.text.slice(0, 160)}", without "${r.want}"`);
+  }, 0);
   await step(p, "advhunt", "Adventure moto: a New route after leaving the route is checked for closures", async () => {
     const src = await page.evaluate(() => fetch("moto.js", { cache: "no-store" }).then((r) => r.text()));
     // (trimmed or not: the old early return on a new line from the surfaces read)

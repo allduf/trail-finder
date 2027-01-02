@@ -317,7 +317,9 @@ const ringsBox = (g) => { let s = 90, w = 180, n = -90, e = -180; g.forEach((r) 
 
 // A source that can't be read keeps its last entries, each with the time it was read (at), which the app shows instead of
 // the file's. readAt: when each source was last read, for the alert on old data (scripts/ci/clock.mjs).
-const keepOld = (old, key, src) => ((old && old[key]) || []).filter((x) => !src || x.src === src).map((x) => ({ at: old.builtAt, ...x }));
+// Dropped after a week: a fire order that ended long ago must not stay on the map because its source moved.
+const KEEP_MS = 7 * 864e5;
+const keepOld = (old, key, src) => ((old && old[key]) || []).filter((x) => !src || x.src === src).map((x) => ({ at: old.builtAt, ...x })).filter((x) => Date.now() - Date.parse(x.at) < KEEP_MS);
 const readTimes = (old, got) => Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v ? builtAt : (old && ((old.readAt || {})[k] || old.builtAt)) || builtAt]));
 
 async function canadaFires() {
