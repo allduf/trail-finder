@@ -323,22 +323,38 @@
     }
 
     // Heights at each cell's middle, then the steepness of the ground there (for side-hills and cliffs).
+    // The height squares in a row by row list: looked up by name for each of 4 heights a cell, they took a fifth of the
+    // whole search (alex's recording 2027-01-01, Skiing's Less exposed: 26 s).
+    const hx0 = Math.floor(box[0] * dm) - 1, hy0 = Math.floor(box[1] * dm) - 1, hw = Math.floor(box[2] * dm) + 3 - hx0, hh = Math.floor(box[3] * dm) + 3 - hy0, hs = [];
+    for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) { const e = dem.get(`${dz}/${hx0 + x}/${hy0 + y}`); hs.push(e instanceof Float32Array ? e : null); }
     const px = (X, Y) => {
-      const tx = Math.floor(X / 256), ty = Math.floor(Y / 256), e = dem.get(`${dz}/${tx}/${ty}`);
-      return e instanceof Float32Array ? e[(Y - ty * 256) * 256 + (X - tx * 256)] : NaN;
+      const e = hs[((Y >> 8) - hy0) * hw + (X >> 8) - hx0];
+      return e ? e[(Y & 255) * 256 + (X & 255)] : NaN;
     };
+    // Each column's place is the same in every row: worked out once.
+    const xs = new Int32Array(W), us = new Float64Array(W);
+    for (let c = 0; c < W; c++) { const X = (g.x0 + (c + 0.5) * cs) * dm * 256 - 0.5; xs[c] = Math.floor(X); us[c] = X - xs[c]; }
     let ok = 0;
-    for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
-      const X = (g.x0 + (c + 0.5) * cs) * dm * 256 - 0.5, Y = (g.y0 + (r + 0.5) * cs) * dm * 256 - 0.5, x = Math.floor(X), y = Math.floor(Y), u = X - x, v = Y - y;
-      const h = (px(x, y) * (1 - u) + px(x + 1, y) * u) * (1 - v) + (px(x, y + 1) * (1 - u) + px(x + 1, y + 1) * u) * v;
-      g.h[r * W + c] = h; if (h === h) ok++;
-    } }
+    for (let r = 0; r < H; r++) {
+      if (!(r & 15)) await rest();
+      const Y = (g.y0 + (r + 0.5) * cs) * dm * 256 - 0.5, y = Math.floor(Y), v = Y - y;
+      // Both rows of heights in the same square, as nearly always: read straight from it.
+      const r0 = ((y >> 8) - hy0) * hw - hx0, k0 = (y & 255) * 256, in1 = (y & 255) < 255;
+      for (let c = 0; c < W; c++) {
+        const x = xs[c], u = us[c], q = x & 255;
+        let a, b, d, e;
+        if (in1 && q < 255) { const t = hs[r0 + (x >> 8)], k = k0 + q; if (!t) { g.h[r * W + c] = NaN; continue; } a = t[k]; b = t[k + 1]; d = t[k + 256]; e = t[k + 257]; }
+        else { a = px(x, y); b = px(x + 1, y); d = px(x, y + 1); e = px(x + 1, y + 1); }
+        const h = (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v;
+        g.h[r * W + c] = h; if (h === h) ok++;
+      }
+    }
     g.hasH = ok > N * 0.8;
     if (g.hasH) {
       const at = (r, c) => { const v = g.h[Math.min(H - 1, Math.max(0, r)) * W + Math.min(W - 1, Math.max(0, c))]; return v === v ? v : 0; };
       for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
         const dx = (at(r, c + 1) - at(r, c - 1)) / (2 * g.cellM), dy = (at(r + 1, c) - at(r - 1, c)) / (2 * g.cellM);
-        g.grad[r * W + c] = Math.hypot(dx, dy);
+        g.grad[r * W + c] = Math.sqrt(dx * dx + dy * dy);   // (Math.hypot is many times slower)
       } }
     }
     return g;
@@ -419,7 +435,7 @@
     const N = g.W * g.H, cost = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), heap = Heap();
     const s0 = cellAt(g, spotLL[0], spotLL[1]);
     if (s0 < 0) return null;
-    const W = g.W, dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+    const W = g.W, dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]], DR = dirs.map((d) => d[0]), DC = dirs.map((d) => d[1]);
     const onWater = blocked(g, s0);   // water, or a spot on a rock face: the nearest open ground around it
     if (onWater) {
       const seen = new Uint8Array(N), q = [s0]; seen[s0] = 1;
@@ -461,8 +477,8 @@
         if (gc >= 0) break;
       }
       const r = Math.floor(i / W), c = i % W;
-      for (const [dr, dc] of dirs) {
-        const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= g.H || cc >= W) continue;
+      for (let q = 0; q < 8; q++) {
+        const dr = DR[q], dc = DC[q], rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= g.H || cc >= W) continue;
         const j = rr * W + cc; if (done[j]) continue;
         const t = (goal.cost || stepCost)(g, j, i, dr && dc ? g.cellM * Math.SQRT2 : g.cellM);   // walking from j toward the spot (Skiing's safest way: its own cost)
         if (t === Infinity) continue;
@@ -551,13 +567,15 @@
   // Asks for a box's tiles (the vector tiles and the heights) without building anything, so a ski tour's legs download
   // together instead of one after another (alex 2026-11-09: "i tried to make a quick ski tour and it was lagging and took
   // too long": each leg waited 2-3 s for its own terrain). Same tiles and zoom as buildGrid, so it uses them as they are.
-  function warm(box) {
+  function warm(box) {   // a promise: once its files are in (or failed)
+    const all = [];
     const n = 2 ** TZ;
-    for (let x = Math.floor(box[0] * n); x <= Math.floor(box[2] * n); x++) for (let y = Math.floor(box[1] * n); y <= Math.floor(box[3] * n); y++) vtile(x, y);
+    for (let x = Math.floor(box[0] * n); x <= Math.floor(box[2] * n); x++) for (let y = Math.floor(box[1] * n); y <= Math.floor(box[3] * n); y++) all.push(vtile(x, y));
     let dz = navigator.onLine ? 14 : 12;
     for (; dz > 11; dz--) { const m = 2 ** dz; if ((Math.floor(box[2] * m) - Math.floor(box[0] * m) + 1) * (Math.floor(box[3] * m) - Math.floor(box[1] * m) + 1) <= 30) break; }
     const dm = 2 ** dz;
-    for (let x = Math.floor(box[0] * dm); x <= Math.floor(box[2] * dm); x++) for (let y = Math.floor(box[1] * dm); y <= Math.floor(box[3] * dm); y++) demTile(dz, x, y);
+    for (let x = Math.floor(box[0] * dm); x <= Math.floor(box[2] * dm); x++) for (let y = Math.floor(box[1] * dm); y <= Math.floor(box[3] * dm); y++) all.push(demTile(dz, x, y));
+    return Promise.allSettled(all);
   }
   const boxAround = (pts, padM) => {
     let w = 1, e = 0, n = 1, s = 0;

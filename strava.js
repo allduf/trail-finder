@@ -286,7 +286,7 @@
     else auto();
   };
   // On the map page, after the first draw (app speed: start work waits); My rides right away.
-  if (box) start();
+  if (box) { if (window.tfShown) window.tfShown.then(start); else start(); }   // tfShown: not before the page shows (page-over.js)
   else addEventListener("load", () => setTimeout(start, 8000));
   window.addEventListener("tf:account", () => { paint(); if (started && acct.user && !back) auto(); });
   document.addEventListener("visibilitychange", () => {

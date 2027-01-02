@@ -47,7 +47,9 @@ export async function signInOnceCheck({ phone, step, SITE, wait, opts, desk }) {
       return say([]);
     });
     const has = () => page.evaluate(() => ({ folders: /Stand-in folder/.test(localStorage.getItem("tf:folders") || ""), near: localStorage.getItem("tf:nearKm"), friendMap: !document.documentElement.classList.contains("tf-pub") }));
-    const synced = () => page.waitForFunction(() => window.tfAccount && window.tfAccount.user && window.tfAccount.syncState && window.tfAccount.syncState.at && localStorage.getItem("tf-friend") === "1", null, { timeout: 45_000 });
+    const synced = () => page.waitForFunction(() => window.tfAccount && window.tfAccount.user && window.tfAccount.syncState && window.tfAccount.syncState.at && localStorage.getItem("tf-friend") === "1", null, { timeout: 45_000 })
+      // What it waited for, in words: "Timeout 45000ms" alone didn't say (PR 1609, 2027-01-02).
+      .catch(async () => { const A = await page.evaluate(() => { const A = window.tfAccount || {}, S = A.syncState || {}; return [A.user ? "signed in" : "not signed in", S.at ? "settings in" : `settings not in${S.error ? ` (${S.error})` : ""}`, localStorage.getItem("tf-friend") === "1" ? "a friend" : "not a friend"].join(", "); }); throw new Error(`45 s after signing in: ${A}; loaded again ${loads.length} time(s)`); });
     let gone = null, late = false;   // the cover went with no load; and it had waited its full time for the friend check
     await step(p, "signin", c.name, async () => {
       if (c.opened) await p.ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch {} }, [TOKEN, JSON.stringify(session())]);

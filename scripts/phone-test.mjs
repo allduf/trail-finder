@@ -4196,18 +4196,29 @@ async function sportRun(sport, dev) {
         { id: 92, user_id: "b", kind: "washout", lat: lot.lat, lon: lot.lon + 0.0005, road_name: null, note: null, created_at: ago(3) },
         { id: 93, user_id: "c", kind: "lot_full", lat: lot.lat, lon: lot.lon - 0.0005, road_name: null, note: null, created_at: ago(30) }];   // past a full lot's 1 day
       await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
-      // The road report sites' file answers late here (6 s): a Skiing card shows nothing from it, so the notes must not
+      // The road report sites' file answers late here (30 s): a Skiing card shows nothing from it, so the notes must not
       // wait for it (2026-12-11: this step took 2062 and 3198 ms on other pull requests' checks, because the list was
       // painted only once that file had answered too).
-      await page.route(/\/live\/road-notes\.json/, (r) => { setTimeout(() => r.fulfill({ status: 200, contentType: "application/json", body: '{"roads":[]}' }).catch(() => {}), 6000); });
+      await page.route(/\/live\/road-notes\.json/, (r) => { setTimeout(() => r.fulfill({ status: 200, contentType: "application/json", body: '{"roads":[]}' }).catch(() => {}), 30000); });
       try {
         // First open: the map flies to the lot and loads that area, the notes script arrives and the notes are read. Not
         // held to 2 s (that is the map's move on a busy test machine: 2.3 to 2.5 s at computer size on GitHub,
-        // 2026-12-11), but the notes must be there within 5 s, before the late road file answers at 6 s. Then the card
-        // is closed and opened again on a map already there, as a skier tapping a pin: that open is timed (2 s at most).
+        // 2026-12-11; just over 5 s twice on 2027-01-02, with the 3D map still on), but the notes must come. Then the card is closed and opened again on a map already there, as a skier tapping a pin: that open is timed (2 s at most):
+        // it is the one that fails if the notes wait for the road file (the page gives up on that one after 8 s).
+        // An earlier read of this area failed (no signal), then the card asks again: it says so, never "Couldn't load" while
+        // the answer is on its way (seen in this step on 2027-01-02). Another area than the lot's, with the reads played here.
+        const again = await page.evaluate(async ({ lat, lon }) => {
+          await window.tfSkiLoadJs("road-reports");
+          const R = window.tfRoadReports, f = window.fetch, box = document.createElement("div"), at = lat + 20;
+          try {
+            window.fetch = () => Promise.reject(new TypeError("Failed to fetch")); await R.load([at - 0.5, lon - 0.5, at + 0.5, lon + 0.5]);
+            window.fetch = () => new Promise(() => {}); document.body.append(box); R.fill(box, { lat: at, lon, set: "ski" }); return box.textContent;
+          } finally { window.fetch = f; box.remove(); }
+        }, lot);
+        if (!/Loading trailhead notes/.test(again)) throw new Error(`a card that asks for the notes again still says they couldn't load: ${again.slice(0, 120)}`);
         await page.evaluate(({ lat, lon }) => window.tfSki.showHut(lat, lon), lot);
-        await page.waitForFunction(() => /Parking lot full/.test((document.querySelector("#skTrailNotes .rr-list") || {}).textContent || ""), null, { timeout: 5000 })
-          .catch(async () => { throw new Error(`the first parking card showed no trailhead notes within 5 s (they must not wait for the road report sites' file): ${await page.evaluate(() => (document.getElementById("skTrailNotes") || { textContent: "(no box)" }).textContent.slice(0, 200))}`); });
+        await page.waitForFunction(() => /Parking lot full/.test((document.querySelector("#skTrailNotes .rr-list") || {}).textContent || ""), null, { timeout: 15000 })
+          .catch(async () => { throw new Error(`the first parking card showed no trailhead notes within 15 s: ${await page.evaluate(() => (document.getElementById("skTrailNotes") || { textContent: "(no box)" }).textContent.slice(0, 200))}`); });
         await page.evaluate(() => { const x = document.querySelector("#skiPane .sk-x"); x && x.click(); });
         await page.waitForFunction(() => !document.getElementById("skTrailNotes"), null, { timeout: 4000 }).catch(() => {});
         await page.waitForTimeout(1000);
@@ -9846,7 +9857,8 @@ async function emptyLinesCheck() {
       if (wide() > 1) return `a line layer with nothing in view holds a ${wide()} px wide picture`;
       const box = rend._container.getBoundingClientRect(), size = map.getSize();
       if (box.width < size.x || box.height < size.y) return "a line layer with nothing in view no longer covers the map for taps";
-      const here = line(at); await later(150);
+      // (drawn on the page's next frame: while the app still opens on a busy test machine that can take over 150 ms, 2027-01-02)
+      const here = line(at); for (let i = 0; i < 40 && !drawnAt(at); i++) await later(50);
       if (!drawnAt(at)) return "a line added in view to an empty line layer isn't drawn";
       map.setView(far, z, { animate: false });
       if (!drawnAt(far)) return "a line isn't drawn at once when the map moves to it";
@@ -10142,8 +10154,10 @@ async function japanLookCheck() {
       if (!c.r || !c.b.w) { bad.push(`${d3 ? "3D" : "flat"} map: no Rusutsu name to move (${JSON.stringify(c)})`); continue; }
       await page.evaluate(([w, dx, dy]) => { if (w) window.tf3dGl().panBy([dx, dy], { duration: 0 }); else window.tfLeaflet.panBy([dx, dy], { animate: false }); }, [d3, c.r.x - c.b.x, c.r.y - c.b.y]);
       await wait(1500);
-      c = await chip();
-      if (c.r && !c.r.off && Math.abs(c.r.x - c.b.x) < (c.r.w + c.b.w) / 2 && Math.abs(c.r.y - c.b.y) < (c.r.h + c.b.h) / 2) bad.push(`${d3 ? "3D" : "flat"} map: Rusutsu's name sits under the Japanese button (${JSON.stringify(c)})`);
+      // (a busy test machine can take longer to lay the names out again: looked at until it clears, 6 s more at most, 2027-01-02)
+      const under = (c) => c.r && !c.r.off && Math.abs(c.r.x - c.b.x) < (c.r.w + c.b.w) / 2 && Math.abs(c.r.y - c.b.y) < (c.r.h + c.b.h) / 2;
+      for (let i = 0; i < 20 && under(c = await chip()); i++) await wait(300);
+      if (under(c)) bad.push(`${d3 ? "3D" : "flat"} map: Rusutsu's name sits under the Japanese button (${JSON.stringify(c)})`);
     }
   } catch (e) { bad.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
   finally { await p.ctx.close(); }
@@ -13421,6 +13435,9 @@ for (const dev of DEVICES) {
     // Skiing's runs at opening and Mountain biking's trails from Skiing, soon enough (alex's iPhone 2027-01-01): scripts/soon/check.mjs.
     if (SPORTS.includes("ski") && SPORTS.includes("mtb")) await import("./soon/check.mjs").then((m) => m.soonCheck({ phone, step, SITE, wait }))
       .catch((e) => { results.push({ sport: "soon", step: "check", ok: false, note: String(e.message || e).split("\n")[0] }); console.log(`✗ soon: ${e.message || e}`); });
+    // Freezes found when every sport was timed (2027-01-01): 3D in Adventure moto and Skiing, Hiking's grades, Fuel & camp.
+    await import("./sweep/check.mjs").then(async (m) => { const keys = [...(await iosKeys())]; return m.sweepCheck({ phone, step, SITE, wait, SPORTS, app: (ctx) => ctx.addInitScript(appStandIn, { platform: "ios", keys, admin: false, photos: "sharp" }) }); })
+      .catch((e) => { results.push({ sport: "sweep", step: "check", ok: false, note: String(e.message || e).split("\n")[0] }); console.log(`✗ sweep: ${e.message || e}`); });
     // First Nation land in every sport (alex 2026-12-30): one switch, the same everywhere: scripts/fnland/check.mjs.
     await import("./fnland/check.mjs").then((m) => m.fnLandCheck({ phone, step, SITE, wait, SPORTS, results }))
       .catch((e) => results.push({ sport: "fnland", step: "First Nation land in every sport", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));

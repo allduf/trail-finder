@@ -340,7 +340,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   // Signed in on this device, even with no signal (reports.js keeps reports for later). Read fresh each time, so a
   // sign-in after the page opened counts too.
   Object.defineProperty(api, "savedSession", { get: hasToken, enumerable: true });
-  api.ready = savedSession ? api.load() : Promise.resolve(null);
+  api.ready = savedSession ? (window.tfShown ? window.tfShown.then(api.load) : api.load()) : Promise.resolve(null);   // tfShown: a page got ready out of sight asks nothing before it shows (page-over.js)
 
   function setUser(user) {
     const was = api.user ? api.user.id : null, now = user ? user.id : null;
