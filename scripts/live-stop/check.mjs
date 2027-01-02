@@ -10,7 +10,8 @@ function onPhone({ engine }) {
   navigator.geolocation.getCurrentPosition = (ok) => setTimeout(() => ok({ ...fix, timestamp: Date.now() }), 20);
   navigator.geolocation.watchPosition = () => 1; navigator.geolocation.clearWatch = () => {};
   navigator.getBattery = () => (window.__slowBattery ? new Promise((r) => { window.__battery = () => r({ level: 0.5 }); }) : Promise.resolve({ level: 0.5 }));
-  try { localStorage.setItem("tf:lang", "en"); localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {}
+  // (Hiking: no 3D to draw, so the steps stay quick on a slow machine)
+  try { localStorage.setItem("tf:sport", '"hike"'); localStorage.setItem("tf:lang", "en"); localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {}
 }
 export async function liveStopCheck(h) {
   const { phone, step, SITE, wait, PHONE } = h;

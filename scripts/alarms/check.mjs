@@ -17,12 +17,18 @@
 const KITS = [["ski", "ski", "skiTrips"], ["hike", "hike", "hikeTrips"], ["fish", "fish", "fishingTrips"], ["hunt", "hunt", "huntTrips"], ["moto", "moto", "motoTrips"], ["mtb", "bike", "bikeTrips"]];
 
 // The phone app, as the page sees it: its notifications and its share sheet, kept in window.__al.
-function appPhone({ seed, lang }) {
-  const A = (window.__al = { pend: {}, shares: [], abort: false, slow: 0 });
+function appPhone({ seed, lang, at }) {
+  // The day of the test: only the date is moved, the page's timers and drawing are the browser's own. With
+  // Playwright's clock, which replaces those too, Skiing's reminder wasn't set 30 s after the start on GitHub's WebKit
+  // (PR 1613; not seen in Chromium). If it comes back, the step's error says what the start-up pass did (boot, off).
+  const D = window.Date, t0 = (() => { try { const S = sessionStorage, k = "tf:alT0"; if (!S.getItem(k)) S.setItem(k, D.now()); return +S.getItem(k); } catch { return D.now(); } })(), off = at - t0;
+  window.Date = class Date extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } };
+  const A = (window.__al = { pend: {}, shares: [], abort: false, slow: 0, off: [], boot: 0 });
+  setTimeout(() => { A.boot = 1; }, 2600);   // just after the page's own start-up pass (2.5 s)
   const LN = {
     checkPermissions: async () => { if (A.slow) await new Promise((r) => setTimeout(r, A.slow)); return { display: "granted" }; }, requestPermissions: async () => ({ display: "granted" }),
     schedule: async (o) => { for (const n of o.notifications) A.pend[n.id] = { at: new Date(n.schedule.at).getTime(), body: n.body, trip: (n.extra || {}).tfTrip }; },
-    cancel: async (o) => { for (const n of o.notifications) { delete A.pend[n.id]; (A.off = A.off || []).push(n.id); } }, addListener: () => ({ remove() {} }) };
+    cancel: async (o) => { for (const n of o.notifications) { delete A.pend[n.id]; A.off.push(n.id); } }, addListener: () => ({ remove() {} }) };
   const Share = { share: async (o) => { A.shares.push({ title: o.title, text: o.text }); if (A.abort) throw new Error("Share canceled"); return {}; } };
   const none = new Proxy({}, { get: () => async () => ({}) });
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "ios", PluginHeaders: [{ name: "LocalNotifications", methods: [] }], Plugins: {}, isPluginAvailable: () => false,
@@ -44,8 +50,7 @@ export async function alarmsCheck(h) {
   const kits = KITS.filter((k) => SPORTS.includes(k[0]));
   async function open(tz, lang, seed, time = "2027-01-02T18:00:00Z") {
     const p = await phone({ ...PHONE, timezoneId: tz }), { page } = p;
-    await page.clock.install({ time: new Date(time) }); await page.clock.resume();
-    await p.ctx.addInitScript(appPhone, { seed, lang });
+    await p.ctx.addInitScript(appPhone, { seed, lang, at: Date.parse(time) });
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
     await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 1500 }).catch(() => {});
@@ -60,7 +65,7 @@ export async function alarmsCheck(h) {
   const look = (page, kit) => page.evaluate((k) => {
     const el = [...document.querySelectorAll(".tp-plan")].find((x) => x.getClientRects().length), t = window.tfTrips[k].cur(), A = window.__al;
     return { text: el ? el.textContent.replace(/\s+/g, " ") : "", btns: el ? [...el.querySelectorAll("button[data-tp]")].map((b) => b.dataset.tp) : [], plan: (t && t.plan) || {}, id: t && t.id,
-      pend: Object.values(A.pend).filter((x) => t && x.trip === t.id), last: A.shares[A.shares.length - 1] || {}, n: A.shares.length };
+      pend: Object.values(A.pend).filter((x) => t && x.trip === t.id), last: A.shares[A.shares.length - 1] || {}, n: A.shares.length, boot: A.boot, off: A.off.length, held: Object.keys(A.pend).length };
   }, kit);
   const tap = async (page, what) => {
     await page.evaluate((w) => { const el = [...document.querySelectorAll(".tp-plan")].find((x) => x.getClientRects().length); el.open = true; el.querySelector(`[data-tp=${w}]`).click(); }, what);
@@ -126,10 +131,10 @@ export async function alarmsCheck(h) {
       for (const [sport, kit, key] of kits) await step(p, sport, "Trip plan in another time zone, and I'm back", async () => {
         await sportOn(page, sport, kit);
         await page.evaluate(([k, key]) => window.tfTrips[k].start(JSON.parse(localStorage.getItem("tf:" + key))[0]), [kit, key]);
-        await page.waitForFunction((k) => Object.values(window.__al.pend).some((x) => x.trip === window.tfTrips[k].cur().id), kit, { timeout: 30_000 }).catch(() => {});   // 2.5 s after the start, later while Skiing's 3D draws on a test machine (PR 1613)
+        await page.waitForFunction((k) => Object.values(window.__al.pend).some((x) => x.trip === window.tfTrips[k].cur().id), kit, { timeout: 15_000 }).catch(() => {});
         await wait(300);
         const a = await look(page, kit);
-        if (a.pend.length !== 1 || a.pend[0].at !== OUT) throw new Error(`three hours east, the reminder is at ${a.pend[0] ? new Date(a.pend[0].at).toISOString() : "nothing"} instead of the same moment (plan: sent ${a.plan.sent ? 1 : 0}, back ${a.plan.safe ? 1 : 0}, ${a.plan.out} ${a.plan.tz})`);
+        if (a.pend.length !== 1 || a.pend[0].at !== OUT) throw new Error(`three hours east, the reminder is at ${a.pend[0] ? new Date(a.pend[0].at).toISOString() : "nothing"} instead of the same moment (plan: sent ${a.plan.sent ? 1 : 0}, back ${a.plan.safe ? 1 : 0}, ${a.plan.out} ${a.plan.tz}; 2.6 s timer ran ${a.boot}, reminders taken off ${a.off}, held ${a.held})`);
         if (!/16 h/.test(a.text) || !/Ces heures sont à l'heure de Vancouver/.test(a.text)) throw new Error(`in another time zone the card doesn't say whose clock the return time is on: ${a.text.slice(0, 200)}`);
         if (sport === "ski" && await page.evaluate(() => [...document.querySelectorAll(".sk-note")].some((x) => x.getClientRects().length && /you ski or hike to|Check who runs it/.test(x.textContent)))) throw new Error("the cabin's description is in English on a French phone (seen in this step's picture, PR 1613)");
         if (!/^Alice Lake\u00a0: /.test(a.pend[0].body)) throw new Error(`the reminder's French colon: "${a.pend[0].body}"`);
