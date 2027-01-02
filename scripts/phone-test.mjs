@@ -7089,7 +7089,8 @@ async function nisekoEdgeCheck() {
     const now = () => page.evaluate(() => ({ base: document.getElementById("basemap").value, swaps: window.__swaps, note: /isn't in your saved/.test(window.tfOfflineSay()) }));   // (the words the phone's own map prints too)
     await view([42.86, 140.70]);
     // A snow depth pin half under the Japanese button here (phone test 7, 2027-01-01): no pin under it, Key or My location.
-    if (!(await page.evaluate(() => { const b = document.getElementById("jpBtn"); return !!b && b.getBoundingClientRect().width > 0; }))) problems.push("no Japanese button at Niseko");
+    // (its file comes with Skiing's own, after the map: still on its way on a busy machine, PR 1606's first run)
+    await page.waitForFunction(() => { const b = document.getElementById("jpBtn"); return !!b && b.getBoundingClientRect().width > 0; }, null, { timeout: 15_000 }).catch(() => problems.push("no Japanese button at Niseko"));
     problems.push(...(await page.evaluate(keyButtonProblems)));
     await page.evaluate(() => { window.__swaps = 0; addEventListener("tf:basemap", () => window.__swaps++); window.__off = true; dispatchEvent(new Event("offline")); });
     await page.waitForTimeout(600);
