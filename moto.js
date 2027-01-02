@@ -4160,8 +4160,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     routeStyled: (locs, style, excl, o) => routeOnce(locs, excl || [], null, { ...(o || {}), style: STYLES[style] ? style : planStyle }),   // excl: closures to go around, o.mainEnds (Day ride)
     // The router's riding time (s) from S to each point for a style, 25 at a time (null: no answer for that part), and how
     // far from the point its road ends (km): Day ride sizes its loops with these.
-    timesTo: async (S, list, style) => {
-      const ask = calmFor();
+    timesTo: async (S, list, style, o = {}) => {   // o.calm: Day ride
+      const ask = o.calm ? calmFor() : postJ;
       const was = planStyle; planStyle = STYLES[style] ? style : was;
       let co; try { co = costing(); } finally { planStyle = was; }
       const parts = [];

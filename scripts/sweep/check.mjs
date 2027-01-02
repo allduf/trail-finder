@@ -103,7 +103,7 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
               getJ: async (u) => { if (/moto-scenic/.test(u)) return { roads: [] }; if (/sight\.json/.test(u)) return { list: [] }; throw new Error("HTTP 503"); },
               routeStyled: async (locs) => {
                 most = Math.max(most, ++now);
-                if (!asked) { window.tfLeaflet.getContainer().dispatchEvent(new PointerEvent("pointerdown")); window.tfLeaflet.stop(); was = window.tfLeaflet.getCenter(); }   // a finger on the map
+                if (!asked) { window.tfLeaflet.stop().panBy([0, 90], { animate: false }); was = window.tfLeaflet.getCenter(); }   // the rider moves the map
                 if (asked++) await rest;   // only the first one is answered
                 now--;
                 const w = locs[1], side = [w[0] + (w[1] - S[1]) * 0.3, w[1] + (S[0] - w[0]) * 0.6];
@@ -131,14 +131,17 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
             // The next search: its first loop comes without the last one's weather note.
             wx.getChecked = () => wxLate.then(() => []);
             document.querySelector("#mtDay [data-d=find]").click();
+            window.tfLeaflet.getContainer().dispatchEvent(new PointerEvent("pointerdown"));   // a tap alone: the map still goes to the loop
             await until(() => !cards(), 3000); await until(cards, 10000);
             const old = !cards() || out().textContent.includes("Note of this search");
-            return { stayed, drops, note, old, first, busy, open, kept, most, cols, wait };
+            const came = await until(() => window.tfLeaflet.getBounds().contains(S), 4000);
+            return { came, stayed, drops, note, old, first, busy, open, kept, most, cols, wait };
           } finally { go(); end(); wxGo(); Object.assign(t, keep); Object.assign(wx, wxKeep); D.close(); }
         });
         if (!r.first) throw new Error("no loop on the card while the other ideas are still being asked about");
         if (!r.busy || !r.open) throw new Error("the first loop shows without its button, or nothing says the search goes on");
         if (!r.stayed) throw new Error("the first loop moves the map away under the rider's finger");
+        if (!r.came) throw new Error("after a tap on the map, it doesn't go to the first loop any more");
         if (r.drops !== 2) throw new Error("a new search doesn't drop the questions of the one before");
         if (!r.note || r.old) throw new Error("the last search's weather note shows under the new search's loops");
         if (!r.kept) throw new Error("the first loop's card is written again when the next loop comes in");
@@ -157,12 +160,12 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
             return new Promise((ok, no) => o.signal && o.signal.addEventListener("abort", () => no(new Error("aborted"))));   // a route server that doesn't answer
           };
           try {
-            const old = t.timesTo([50, -123], Array.from({ length: 100 }, (x, i) => [50 + i / 1000, -123]), "mix");
+            const old = t.timesTo([50, -123], Array.from({ length: 100 }, (x, i) => [50 + i / 1000, -123]), "mix", { calm: 1 });
             await new Promise((ok) => setTimeout(ok, 50));
             slow = false; const asked = out;
             if (t.calmDrop) t.calmDrop();
             const late = (ms) => new Promise((ok) => setTimeout(() => ok("late"), ms));
-            const got = await Promise.race([t.timesTo([50, -123], [[50.1, -123]], "mix"), late(1000)]);
+            const got = await Promise.race([t.timesTo([50, -123], [[50.1, -123]], "mix", { calm: 1 }), late(1000)]);
             const before = await Promise.race([old, late(1000)]);
             return { asked, got, before };
           } finally { window.fetch = real; }

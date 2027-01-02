@@ -286,7 +286,7 @@
       .sort((a, b) => (KIND[b.p.k].w - KIND[a.p.k].w) || a.d - b.d).slice(0, 75).map((x) => x.p);
     if (!cand.length) return stops;
     let got = null;
-    try { got = await H.timesTo(S, cand.map((p) => p.ll), st); } catch { got = null; }
+    try { got = await H.timesTo(S, cand.map((p) => p.ll), st, { calm: 1 }); } catch { got = null; }
     const drop = new Set();
     (got || []).forEach((x, i) => { if (!x) return; const p = cand[i]; p.measured = 1; if (x.t == null || x.off > 2) drop.add(p); else p.t = x.t / 3600; });
     return stops.filter((p) => !drop.has(p));
@@ -349,6 +349,7 @@
     if (H.calmDrop) H.calmDrop();
     wxNote = "";   // (the last search's)
     busy = looking = 1; loops = []; msg = "Looking for hot springs, viewpoints and scenic roads around the start…"; layer.clearLayers(); render();
+    const at = [map.getCenter(), map.getZoom()];
     let [stops, roadsAll] = await Promise.all([stopsNear(S, T * 0.5, st), Promise.all([scenicRoads(), st === "paved" ? [] : advRoads()]).then(([a, b]) => [...a, ...b].filter(roadOk))]);
     if (my !== seq) return;
     msg = "Measuring the roads to the places around the start…"; outOnly();
@@ -369,7 +370,7 @@
     // with the last one, after 15 to 21 s, 2027-01-01); the rest join it, in the
     // order found (Most dirt: the 3 dirtiest, in order, at the end). The map moves to the first one, and to all of them at
     // the end, unless the rider moved it while they were being looked for.
-    touched = 0; seen = null;
+    touched = 0; seen = at;
     const show = () => {
       const n = loops.length, x = got[got.length - 1];
       if (n >= 3) return;
@@ -381,7 +382,7 @@
       const o = $("mdOut"), last = o && [...o.querySelectorAll(".md-loop")].pop();
       if (!last) {
         outOnly();
-        if (onMoto() && !touched) { map.stop(); map.once("moveend", () => { if (my === seq) seen = [map.getCenter(), map.getZoom()]; }); fitAll(); }   // stop: a move still running ends first, its end isn't this one's
+        if (onMoto() && !mapMoved()) { seen = null; map.stop(); map.once("moveend", () => { if (my === seq) seen = [map.getCenter(), map.getZoom()]; }); fitAll(); }   // stop: a move still running ends first, its end isn't this one's
         return;
       }
       last.insertAdjacentHTML("afterend", loopHtml(x, n));
@@ -458,17 +459,17 @@
     if (!got.length) { busy = 0; msg = !navigator.onLine ? "No signal: Day ride needs the route server." : startIn === NARROW_START ? "The start is on a way mapped as a path or trail, likely too narrow for a sidecar. Pick a start on a road." : startIn ? `The start is inside a closure: ${startIn}. Pick a start on a public road outside it.` : fails && !speeds.length ? "The route server didn't answer. Try again in a minute." : `None of the loop ideas came close to ${hours} h on the roads without a closure. Try another riding time or other roads.`; render(); return; }
     say(""); looking = 0;
     if (st === "dirt") { loops = dirtiest(got); paint(); draw(); outOnly(); }
-    const moved = touched || (seen && (Math.abs(map.getZoom() - seen[1]) > 0.3 || map.latLngToContainerPoint(seen[0]).distanceTo(map.latLngToContainerPoint(map.getCenter())) > 40));
-    if (!moved) fitAll();
+    if (!mapMoved()) fitAll();
     await Promise.all(loops.map((x) => x.hp));
     if (my !== seq) return;
     await weather(my);
     if (my !== seq) return;
     busy = 0; msg = ""; render();
   }
-  // The map, while loops were being found: touched, and where it was after moving to the first loop (3D moves it too).
+  // The map, while loops are being found: where it was when the search started, then after moving to the first loop (the
+  // rider may move it on the 3D map too). A tap alone isn't a move. touched: a loop was shown from its card.
+  const mapMoved = () => touched || !!seen && (Math.abs(map.getZoom() - seen[1]) > 0.3 || map.latLngToContainerPoint(seen[0]).distanceTo(map.latLngToContainerPoint(map.getCenter())) > 40);
   let touched = 0, seen = null, looking = 0;   // looking: loop ideas are still being checked (busy: their weather too)
-  for (const e of ["pointerdown", "wheel", "keydown"]) map.getContainer().addEventListener(e, () => { touched = 1; }, { passive: true });
   const fitAll = () => { if (onMoto() && loops.length) map.fitBounds(L.latLngBounds(loops.flatMap((x) => x.r.line)).pad(0.1)); };
   // The line that says what the search is doing, on its own: writing the loops again would lose a tap on one.
   function say(t) { msg = t; const p = document.querySelector("#mdOut > .md-wait:first-child"); if (p && t) p.textContent = t; else if (p) p.remove(); else outOnly(); }
