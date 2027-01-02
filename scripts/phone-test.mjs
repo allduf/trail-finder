@@ -1687,6 +1687,24 @@ async function sportRun(sport, dev) {
     }, 0);
   }
 
+  // alex 2027-01-01: "Can we see the full text when you describe what you want to ride": the words ran out of the box while
+  // typing and after. Every sport's Ask window, and Enter still sends from it.
+  await step(p, sport, "Ask shows all the words typed", async () => {
+    const r = await page.evaluate(async (q) => {
+      for (let i = 0; !window.tfAsk && i < 50; i++) await new Promise((ok) => setTimeout(ok, 100));
+      window.tfAsk.open(q, { edit: true });
+      const d = document.querySelector("dialog.ask-dlg"), b = d.querySelector(".ask-in"), cut = b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1;
+      b.value = "a"; b.dispatchEvent(new Event("input", { bubbles: true })); const one = b.offsetHeight;
+      b.value = `${q}\nplease`; b.dispatchEvent(new Event("input", { bubbles: true }));
+      const out = { cut: cut || b.scrollHeight > b.clientHeight + 1, grew: b.offsetHeight > one * 1.4, line: /\n/.test(b.value) };
+      b.value = ""; let sent = 0; const f = b.form, stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); sent++; };
+      window.addEventListener("submit", stop, true); b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); window.removeEventListener("submit", stop, true);
+      d.close(); return { ...out, sent };
+    }, "I want to go out somewhere quiet near Squamish tomorrow from where I am now, for about three hours, not too hard, with a big view at the end and a place to stop for lunch");
+    if (r.cut || !r.grew) throw new Error("the words typed aren't all shown in the Ask window");
+    if (r.line || r.sent !== 1) throw new Error(`Enter should send the words, and a pasted line break be a space: ${JSON.stringify(r)}`);
+  }, 0);
+
   // Enter asks when the search box offers only Ask (Fable MTB review 2026-12-04, live pass: "is Lord of the Squirrels
   // open" did nothing on Enter, and the Ask button itself did nothing for words without a question word).
   if (sport === "mtb") {
@@ -3897,6 +3915,9 @@ async function sportRun(sport, dev) {
       await page.keyboard.press("Escape").catch(() => {});
       await page.evaluate(() => document.getElementById("skPlanBtn").click());
       await page.locator(".sk-planbar").first().waitFor({ state: "visible", timeout: 8000 });
+      // All the words typed show in it (alex 2027-01-01).
+      const cut = await page.evaluate(() => { const b = document.querySelector(".sk-planbar .pb-ask textarea"); if (!b) return "no box"; b.value = "Start at the top of Showcase, ski DOA, then up to the ridge again and finish in Lakeside Bowl"; b.dispatchEvent(new Event("input", { bubbles: true })); const bad = b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1; b.value = ""; b.dispatchEvent(new Event("input", { bubbles: true })); return bad ? "cut off" : ""; });
+      if (cut) throw new Error(`the words of a typed tour plan aren't all shown in the bar: ${cut}`);
     }, 800);
     await page.evaluate(() => { const b = document.getElementById("skPlanBtn"); if (b && b.getAttribute("aria-pressed") === "true") b.click(); }).catch(() => {});
     await wait(500);

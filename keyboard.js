@@ -110,3 +110,34 @@
   // a note growing line by line keeps its last line in view
   document.addEventListener("input", (e) => { if (e.target === field && field.tagName === "TEXTAREA") fit(); });
 })();
+
+// Boxes for describing a ride, a tour or a trip (textarea.tf-grow): one line that grows with the words, so all of them show
+// while typing and after (alex 2027-01-01: "Can we see the full text when you describe what you want to ride"). Enter sends,
+// as it did when they were one-line boxes, and a pasted line break is a space. tfGrow(box) after its words are set by code.
+(() => {
+  const css = document.createElement("style");
+  css.textContent = `textarea.tf-grow { display: block; box-sizing: border-box; resize: none; overflow-y: hidden; line-height: 1.35; max-height: 40vh; margin: 0; -webkit-appearance: none; appearance: none; }`;
+  document.head.append(css);
+  const grow = window.tfGrow = (t) => {
+    if (!t || !t.isConnected) return;
+    t.style.height = "auto";
+    if (!t.scrollHeight) return;   // not shown yet: on its first focus or letter
+    const c = getComputedStyle(t), edge = parseFloat(c.borderTopWidth) + parseFloat(c.borderBottomWidth), h = t.scrollHeight + edge;
+    t.style.height = `${h}px`;
+    t.style.overflowY = h > window.innerHeight * 0.4 ? "auto" : "hidden";
+  };
+  const own = (e) => (e.target && e.target.matches && e.target.matches("textarea.tf-grow") ? e.target : null);
+  document.addEventListener("input", (e) => {
+    const t = own(e); if (!t) return;
+    if (/[\r\n]/.test(t.value)) { const at = t.selectionStart; t.value = t.value.replace(/[\r\n]/g, " "); t.setSelectionRange(at, at); }
+    grow(t);
+  }, true);
+  document.addEventListener("focusin", (e) => grow(own(e)));
+  document.addEventListener("keydown", (e) => {
+    const t = own(e);
+    if (!t || e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    const go = t.form && t.form.querySelector("button[type=submit]"); if (go) go.click();
+  });
+  window.addEventListener("resize", () => document.querySelectorAll("textarea.tf-grow").forEach(grow));
+})();
