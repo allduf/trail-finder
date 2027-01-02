@@ -1347,7 +1347,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (seq !== spotSeq) return;
       // A lake's card opened by its name at its outlet, where the lookup answers the river of the same name (or the other
       // way round): the card keeps its own name, so its own lines and closure still lead it.
-      if (w && w.name && title && plain(title) === plain(w.name) && waterKind(title) && waterKind(w.name) && waterKind(title) !== waterKind(w.name)) w = { ...w, name: title };
+      // Only that way round: a river's title never takes a lake's closure off the card. The river's size and fish aren't
+      // the lake's, so they go (code review 2027-01-02).
+      if (w && w.name && title && plain(title) === plain(w.name) && waterKind(title) === "l" && waterKind(w.name) === "r") w = { ...w, name: title, kind: "Lake", ha: null, sp: [], html: "", noFish: false };
+      kindUnsure = !!(w && w.unsure);
       if (w && w.sp) w.sp.forEach((x) => baitSp.add(x));
       baitWater = w && w.kind ? (/lake/i.test(w.kind) ? "lake" : "river") : (!w || w.listOnly) && nearestTide(lat, lon, 4) ? "ocean" : "";
       if (w && w.name) baitName = w.name;
@@ -1729,10 +1732,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   // Green River, north of Green Lake, led with "Closed to fishing now. Green Lake: No Fishing Dec 1-Mar 31" and called
   // the lake's rules its own). A name with no such word in it, on either side, still counts for both.
   const waterKind = (n) => (/\b(lakes?|lacs?|ponds?|reservoir|slough)\b/i.test(n) ? "l" : /\b(rivers?|rivi[èe]res?|creeks?|brooks?|streams?|ruisseaux?|channel)\b/i.test(n) ? "r" : "");
+  // kindUnsure: the lake lookup at the open card's spot failed, so a river's name there may be a lake's shore: both count.
+  // "Kwinkwaga Lake and River" is both waters: a part that is only the word takes the name before it.
+  let kindUnsure = false;
   const sameWater = (a, b) => {
-    const p = plain(b), kb = waterKind(String(b || "").replace(/\(.*?\)/g, " "));
+    const p = plain(b), kb = kindUnsure ? "" : waterKind(String(b || "").replace(/\(.*?\)/g, " "));
     if (!p) return false;
-    return String(a || "").replace(/\(.*?\)/g, " ").split(/\s*\/\s*|\s+and\s+|\s+et\s+|,\s*/i).some((x) => { const ka = waterKind(x); return plain(x) === p && (!ka || !kb || ka === kb); });
+    let last = "";
+    return String(a || "").replace(/\(.*?\)/g, " ").split(/\s*\/\s*|\s+and\s+|\s+et\s+|,\s*/i).some((x) => { const ka = waterKind(x), n = plain(x) || (ka ? last : ""); last = n; return n === p && (!ka || !kb || ka === kb); });
   };
   const files2 = {};
   const loadOnce = (n) => files2[n] || (files2[n] = load(n).catch(() => { delete files2[n]; return null; }));
@@ -2232,8 +2239,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const streamAsk = wfs("WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP", "GNIS_NAME,STREAM_ORDER", `${near(120)} AND GNIS_NAME IS NOT NULL`).catch(none);
     const fishAsk = fishAt(near(400));
     fishAsk.catch(none);   // read below only where there is no lake: a failure nobody reads is no page error
+    let lakeOk = true;   // a lake lookup that failed is not "no lake here": a river named there may be the lake's shore
     const bathAsk = wfs("WHSE_FISH.BATH_LAKE_BATHYMETRIC_SP", "LAKE_MAX_DEPTH_M,LAKE_MEAN_DEPTH_M", `DWITHIN(SHAPE, ${pt}, 200, meters)`, 1).catch(none);
-    const [lake] = await wfs("WHSE_BASEMAPPING.FWA_LAKES_POLY", "GNIS_NAME_1,AREA_HA,WATERBODY_KEY_GROUP_CODE_50K", `INTERSECTS(GEOMETRY, ${pt})`).catch(() => []);
+    const [lake] = await wfs("WHSE_BASEMAPPING.FWA_LAKES_POLY", "GNIS_NAME_1,AREA_HA,WATERBODY_KEY_GROUP_CODE_50K", `INTERSECTS(GEOMETRY, ${pt})`).catch(() => { lakeOk = false; return []; });
     let name = lake && lake.GNIS_NAME_1, kind = lake ? "Lake" : "", id = lake && lake.WATERBODY_KEY_GROUP_CODE_50K;
     if (!lake) {
       const [st] = await streamAsk;
@@ -2245,7 +2253,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!name && !sp.length) return null;
     const [bath] = lake ? await bathAsk : [];
     const facts = [kind, lake && lake.AREA_HA ? `${lake.AREA_HA >= 100 ? Math.round(lake.AREA_HA) : lake.AREA_HA.toFixed(1)} ha` : "", bath && bath.LAKE_MAX_DEPTH_M ? `up to ${Math.round(bath.LAKE_MAX_DEPTH_M)} m deep${bath.LAKE_MEAN_DEPTH_M ? ` (average ${Math.round(bath.LAKE_MEAN_DEPTH_M)} m)` : ""}` : ""].filter(Boolean);
-    return { name: name ? titleCase(name) : "", kind, sp, ha: lake ? lake.AREA_HA : null, noFish: fishOk && !sp.length, html: `${facts.length ? `<p class="fs-note">${esc(facts.join(" · "))}</p>` : ""}${speciesHtml(sp, "From BC's fish inventory (surveys and records), not a guarantee they're there now.")}` };
+    return { name: name ? titleCase(name) : "", kind, unsure: !lakeOk && !lake, sp, ha: lake ? lake.AREA_HA : null, noFish: fishOk && !sp.length, html: `${facts.length ? `<p class="fs-note">${esc(facts.join(" · "))}</p>` : ""}${speciesHtml(sp, "From BC's fish inventory (surveys and records), not a guarantee they're there now.")}` };
   }
   async function waterAB(lat, lon) {
     const q = (layer, extra) => getJ(`${AB_REG}/${layer}/query?${new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", inSR: "4326", spatialRel: "esriSpatialRelIntersects", outFields: "WB_ID,Official_Name,Common_Name,FMZ", returnGeometry: "false", f: "json", ...extra })}`, 9000).then((j) => (j.features || []).map((f) => f.attributes));
@@ -2971,7 +2979,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     provAt: (lat, lon) => provinceAt(lat, lon, []), seaRegion: (lat, lon, prov) => seaRegion(lat, lon, prov), nearCount: (list, lat, lon, maxKm) => near(list, lat, lon, maxKm, (x) => x).length,
     sun: (lat, lon) => sunLine(skyDay(lat, lon), "–"), gaugeNames: () => (gauges || []).map((g) => g[1]),
     zoneAt: (lat, lon) => zoneAt(lat, lon), clockIn: (ms, zone) => { const c = clockIn(new Date(ms), zone); return `${c.day} ${hmOf(c.h, c.mm)}`; },
-    stale: (t) => stale({ t }), atSea: (m, lat, lon) => atSea(m, lat, lon),
+    stale: (t) => stale({ t }), atSea: (m, lat, lon) => atSea(m, lat, lon), sameWater: (a, b) => sameWater(a, b),
     // A BC water its own synopsis line closes on one of a trip's days ("YYYY-MM-DD"): { day, rule, src, url }, or null.
     async shutOn(lat, lon, name, days) {
       if (!name || !days || !days.length) return null;

@@ -349,32 +349,45 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
   // Green Lake: No Fishing Dec 1-Mar 31" and called the lake's rules its own (the app matched the two by name).
   await step(p, "fish", "Bug hunt 2: a lake's closure is not the river's of the same name", async () => {
     const BC = /openmaps\.gov\.bc\.ca\/geo\/pub/;
-    let lake = false;
+    let lake = false, fail = false;
     const stand = (r) => {
       const u = decodeURIComponent(r.request().url()).replace(/\+/g, " "), fc = (props) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ type: "FeatureCollection", features: props.map((x) => ({ type: "Feature", properties: x, geometry: null })) }) });
-      if (/FWA_LAKES_POLY/.test(u)) return fc(lake ? [{ GNIS_NAME_1: "Green Lake", AREA_HA: 205, WATERBODY_KEY_GROUP_CODE_50K: "T9" }] : []);
+      if (/FWA_LAKES_POLY/.test(u)) return fail ? r.abort() : fc(lake ? [{ GNIS_NAME_1: "Green Lake", AREA_HA: 205, WATERBODY_KEY_GROUP_CODE_50K: "T9" }] : []);
       if (/FWA_STREAM_NETWORKS/.test(u)) return fc(lake ? [] : [{ GNIS_NAME: "Green River", STREAM_ORDER: 5 }]);
       return fc([]);
     };
     await page.route(BC, stand);
     try {
-      const card = async (lat, lon, title, name) => {
+      // shut: the closure must lead the card; else the Seasons fold (filled after the synopsis and the units have loaded,
+      // as the closure is) must be there before the card is read: waits for the thing itself, no fixed time
+      const card = async (lat, lon, title, name, shut) => {
         await page.evaluate(([a, b, t]) => { window.tfLeaflet.setView([a, b], 13, { animate: false }); window.tfFish.spot(a, b, t || undefined); }, [lat, lon, title]);
-        await page.waitForFunction((n) => (document.getElementById("fsSpotName") || {}).textContent === n && !!document.querySelector('#fsSpot [data-sec="rules"]'), name, { timeout: 25_000 }).catch(() => { throw new Error(`the card never named ${name}`); });
-        await wait(1500);   // a closure leads the card a moment after the water's name
+        await page.waitForFunction(([n, sh]) => (document.getElementById("fsSpotName") || {}).textContent === n && !!document.querySelector(sh ? "#fsSpot .fs-stop" : '#fsSpot [data-sec="season"]'), [name, shut], { timeout: 25_000 })
+          .catch(() => { throw new Error(shut ? `${title ? "a card named " : ""}${name} never led with its own winter closure` : `the card never showed ${name} with its Seasons and limits`); });
         return page.evaluate(() => { const t = (s) => ((document.querySelector(s) || {}).textContent || "").replace(/\s+/g, " "); return { stop: t("#fsSpot .fs-stop"), season: t('#fsSpot [data-sec="season"]') }; });
       };
       // Region 2's synopsis has "GREEN LAKE ... No Fishing Dec 1-Mar 31" and no line for Green River (this check's clock is December 25)
-      const r = await card(50.2005, -122.8795, "", "Green River");
-      if (/Green Lake/i.test(r.stop + r.season)) throw new Error(`a tap on Green River shows Green Lake's rules: "${(r.stop || r.season).slice(0, 140)}"`);
-      if (/Own rules/.test(r.season)) throw new Error(`Green River, with no line of its own in the synopsis, reads "${r.season.slice(0, 80)}"`);
       lake = true;
-      const l = await card(50.1440, -122.9490, "", "Green Lake");
-      if (!/Closed to fishing now/.test(l.stop) || !/Green Lake/i.test(l.stop)) throw new Error(`Green Lake lost its own winter closure: "${(l.stop || l.season).slice(0, 120)}"`);
+      const l = await card(50.1440, -122.9490, "", "Green Lake", true);
+      if (!/Closed to fishing now/.test(l.stop) || !/Green Lake/i.test(l.stop)) throw new Error(`Green Lake's card leads with "${l.stop.slice(0, 120)}"`);
       // the lake's card opened by its name where the lookup answers the river (its outlet): still the lake's closure
       lake = false;
-      const o = await card(50.1452, -122.9478, "Green Lake", "Green Lake");
-      if (!/Closed to fishing now/.test(o.stop) || !/Green Lake/i.test(o.stop)) throw new Error(`a card named Green Lake at the lake's outlet lost the lake's closure: "${(o.stop || o.season).slice(0, 120)}"`);
+      const o = await card(50.1452, -122.9478, "Green Lake", "Green Lake", true);
+      if (!/Green Lake/i.test(o.stop)) throw new Error(`a card named Green Lake at the lake's outlet leads with "${o.stop.slice(0, 120)}"`);
+      // the river, after the lake: the synopsis and the units are loaded by now, so a closure wrongly found is there with the Seasons fold
+      const r = await card(50.2005, -122.8795, "", "Green River", false);
+      if (/Green Lake/i.test(r.stop + r.season)) throw new Error(`a tap on Green River shows Green Lake's rules: "${(r.stop || r.season).slice(0, 140)}"`);
+      if (/Own rules/.test(r.season)) throw new Error(`Green River, with no line of its own in the synopsis, reads "${r.season.slice(0, 80)}"`);
+      // asked straight, so nothing hangs on when the card was read: the river has no closing line, the lake has
+      const on = await page.evaluate(async () => { const T = window.tfFish.trip; return [await T.shutOn(50.2005, -122.8795, "Green River", ["2026-12-25"]), await T.shutOn(50.1440, -122.9490, "Green Lake", ["2026-12-25"])].map((x) => (x ? x.rule : "none")); });
+      if (on[0] !== "none" || !/No Fishing Dec 1-Mar 31/.test(on[1])) throw new Error(`closed on December 25: Green River "${on[0]}", Green Lake "${on[1]}"; wanted none, and the lake's Dec 1-Mar 31`);
+      // Ontario names a lake and its river in one line
+      const both = await page.evaluate(() => window.tfFish.trip && window.tfFish.trip.sameWater && [window.tfFish.trip.sameWater("Kwinkwaga Lake and River", "Kwinkwaga River"), window.tfFish.trip.sameWater("Kwinkwaga Lake and River", "Kwinkwaga Lake"), window.tfFish.trip.sameWater("GREEN LAKE", "Green River")]);
+      if (!both || both.join() !== "true,true,false") throw new Error(`"Kwinkwaga Lake and River" for its river, its lake, and Green Lake for Green River: ${both}; wanted true, true, false`);
+      // the lake lookup failed: the river's name there may be the lake's shore, so the lake's closure still leads
+      fail = true;
+      const u = await card(50.1460, -122.9470, "", "Green River", true);
+      if (!/Green Lake/i.test(u.stop)) throw new Error(`with the lake lookup down, a spot the river's name was found for leads with "${u.stop.slice(0, 120)}"`);
     } finally { await page.unroute(BC, stand); }
   }, 120);
   await step(p, "fish", "Bug hunt 2: the Key's long rows wrap beside their swatch; areas are squares", async () => {
