@@ -1,0 +1,93 @@
+name: Test browser
+
+# Saves the test browser and its system files once a week, on main, so that every test machine of every pull request
+# takes them from here (alex 2027-01-02: quicker test machines). Before, each of the 19 WebKit machines of a run
+# downloaded 215 MB from Ubuntu first (38 s of a 55 s step), and a slow Ubuntu mirror has stopped the tests more than
+# once (2026-11-11, 2026-11-18, 2026-11-19). phone-test.yml and visual-check.yml only restore the newest copy
+# (scripts/ci/test-browser.sh); with none, they download everything as before.
+# "check" is its test: a second machine restores the copy, and fails if Ubuntu still had to send files or a browser
+# doesn't open. About 3 minutes in all, on one machine at a time.
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/test-browser.yml, scripts/ci/test-browser.sh]
+  pull_request:
+    paths: [.github/workflows/test-browser.yml, scripts/ci/test-browser.sh]
+  schedule:
+    - cron: "23 9 * * 1"   # Mondays, 1:23 AM Pacific
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  save:
+    name: save the browser and its system files
+    runs-on: ubuntu-24.04   # the same machine as the tests
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: This week's copy
+        id: key
+        # A new copy each week (and each run by hand or of a change to these files), so Ubuntu's updates get in.
+        run: echo "key=test-browser-1.48.2-$(date -u +%G-%V)-${{ github.run_id }}" >> "$GITHUB_OUTPUT"
+      - name: Install the test browsers
+        run: bash scripts/ci/test-browser.sh webkit chromium
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            /tmp/tf-apt-debs
+          key: ${{ steps.key.outputs.key }}
+
+  check:
+    name: check the saved copy
+    needs: [save]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Take the saved copy, as the tests do
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            /tmp/tf-apt-debs
+          key: ${{ needs.save.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Install the test browsers from it
+        run: |
+          start=$(date +%s)
+          bash scripts/ci/test-browser.sh webkit chromium
+          echo "Installed in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Ubuntu had nothing left to send, and no browser was downloaded again
+        run: |
+          grep "Need to get" /tmp/tf-browser-install.log | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -q "Need to get 0 B/" /tmp/tf-browser-install.log
+          ! grep -qi "downloading" /tmp/tf-browser-install.log
+      - name: Both browsers open a page
+        run: |
+          node -e '
+            const { webkit, chromium } = require("playwright");
+            (async () => {
+              for (const [name, b] of [["WebKit", webkit], ["Chromium", chromium]]) {
+                const browser = await b.launch(), page = await browser.newPage();
+                await page.setContent("<p id=a>ok</p>");
+                const text = await page.textContent("#a");
+                await browser.close();
+                if (text !== "ok") throw new Error(name + " did not open a page");
+                console.log("✓ " + name + " opens a page");
+              }
+            })().catch((e) => { console.error("✗ " + e.message); process.exit(1); });'

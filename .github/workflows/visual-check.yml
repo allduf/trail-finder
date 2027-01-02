@@ -63,21 +63,20 @@ jobs:
         run: |
           node scripts/stamp.mjs --test
           (cd visual-base && node scripts/stamp.mjs --test)
-      - uses: actions/cache@v4
+      - name: Take the saved test browser
         if: steps.plan.outputs.screens != 'no'
+        # The browser and its system files, from the newest copy main saved (test-browser.yml). Never an exact key:
+        # the tests only read it. With no copy, the next step downloads everything.
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1.48.2-${{ runner.os }}-webkit
+          path: |
+            ~/.cache/ms-playwright
+            /tmp/tf-apt-debs
+          key: test-browser-1.48.2-none
+          restore-keys: test-browser-1.48.2-
       - name: Install the test browser
         if: steps.plan.outputs.screens != 'no'
-        # The same mirror fixes as phone-test.yml.
-        run: |
-          sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
-          [ -f /etc/apt/apt-mirrors.txt ] && echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null || true
-          printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
-          printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
-          npm install --no-save --no-package-lock playwright@1.48.2
-          npx playwright install --with-deps webkit
+        run: bash scripts/ci/test-browser.sh webkit
       - name: Take the screens on main and on this change
         if: steps.plan.outputs.screens != 'no'
         run: node scripts/visual-check.mjs
