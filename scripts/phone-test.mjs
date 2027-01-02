@@ -10497,8 +10497,8 @@ async function huntTripFrenchCheck() {
     w.window = w;
     try { vm.runInNewContext(src, w); } catch {}   // the page parts need a real page; the words are set up before them
     const T = w.tfLang, bad = [];
-    const NOTE = "Wind and weather at camp: a weather model's estimate (Open-Meteo, the middle of three models), up to about two weeks ahead. Wind turns with the hills and the hour. Legal light: the usual hours, 30 min before sunrise to 30 min after sunset; some provinces and hunts differ, the regulations decide. ";
-    const NOTE_FR = "Vent et météo au camp : une estimation d'un modèle météo (Open-Meteo, le milieu de trois modèles), jusqu'à environ deux semaines à l'avance. Le vent tourne avec les collines et l'heure. Heures légales de chasse : les heures habituelles, 30 min avant le lever du soleil à 30 min après le coucher; certaines provinces et chasses diffèrent, la réglementation décide. ";
+    const NOTE = "Wind and weather at camp: a weather model's estimate (Open-Meteo, the middle of up to three models), up to about two weeks ahead. Wind turns with the hills and the hour. Legal light: the usual hours, 30 min before sunrise to 30 min after sunset; some provinces and hunts differ, the regulations decide. ";
+    const NOTE_FR = "Vent et météo au camp : une estimation d'un modèle météo (Open-Meteo, le milieu de trois modèles au plus), jusqu'à environ deux semaines à l'avance. Le vent tourne avec les collines et l'heure. Heures légales de chasse : les heures habituelles, 30 min avant le lever du soleil à 30 min après le coucher; certaines provinces et chasses diffèrent, la réglementation décide. ";
     for (const [en, fr] of [
       ["Wind mostly from ", "Vent surtout du "],
       ["14 km/h, gusts 45: your scent drifts NW", "14 km/h, rafales 45 : votre odeur dérive vers le NO"],
@@ -13366,6 +13366,9 @@ for (const dev of DEVICES) {
     // Deep phone test, round 7 (2027-01-01): its steps live in scripts/phone7/check.mjs.
     await import("./phone7/check.mjs").then((m) => m.phone7Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 7", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Alarms and emergency test (2027-01-02): trip plans, reminders, the check-in alarm, live location: scripts/alarms/check.mjs.
+    await import("./alarms/check.mjs").then((m) => m.alarmsCheck({ phone, step, SITE, wait, SPORTS, PHONE }))
+      .catch((e) => results.push({ sport: "cards", step: "Alarms and emergency", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // A new person's first look (alex 2026-12-28): scripts/first-look/check.mjs.
     await import("./first-look/check.mjs").then((m) => m.firstLookCheck({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "First look", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -13383,6 +13386,9 @@ for (const dev of DEVICES) {
     // Adventure moto bug hunt, pass 5 (2026-12-25): its steps live in scripts/adv5/check.mjs.
     await import("./adv5/check.mjs").then((m) => m.adv5Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "advhunt5", step: "Adventure moto bug hunt 5", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Live location: Stop sharing stays stopped on a weak signal (2027-01-02): scripts/live-stop/check.mjs.
+    await import("./live-stop/check.mjs").then((m) => m.liveStopCheck({ phone, step, SITE, wait, PHONE }))
+      .catch((e) => results.push({ sport: "cards", step: "Live location: Stop sharing", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Feature review of the shared features (2026-12-25): its steps live in scripts/review1225/check.mjs.
     await import("./review1225/check.mjs").then((m) => m.review1225Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "review", step: "Feature review", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));

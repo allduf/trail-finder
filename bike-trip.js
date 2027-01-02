@@ -145,7 +145,7 @@ body.sport-alt #bkTripBtn { display: none; }
       w: {
         icon: "🏕", trip: "bike trip", Trips: "Bike trips", btn: "🏕 Bike trips", btnTitle: "Plan a bikepacking or base camp trip: where you sleep each night, your rides, the weather and loam estimate each day, offline",
         addTo: "🏕 Add to bike trip", line: "Ride", lines: "Your rides for this trip", goIn: "First day", first: "first day", last: "last day", prod: "Bike trip",
-        overdue: "a bikepacking trip", journal: "How the trails and the dirt were, where you camped, what to bring next time.", finding: "Finding campsites…",
+        overdue: "a mountain bike trip", journal: "How the trails and the dirt were, where you camped, what to bring next time.", finding: "Finding campsites…",
         updates: "the trip's weather and loam estimate", offPrefix: "Bike trip: ",
         offWhat: "the map, trails and forest roads in the square you pick (it starts around your camps and rides)",
         offSaved: "the map, trails and forest roads", offFresh: "the trip's files", offOut: "a ride or a camp added since",
@@ -328,7 +328,7 @@ body.sport-alt #bkTripBtn { display: none; }
       return Object.assign(row, { code: dd.weather_code[i], hi: dd.temperature_2m_max[i], lo: dd.temperature_2m_min[i], rain: dd.precipitation_sum[i] || 0,
         pop: dd.precipitation_probability_max ? dd.precipitation_probability_max[i] : null, wind: dd.wind_speed_10m_max[i], gust: dd.wind_gusts_10m_max[i], sunset: dd.sunset[i] });
     });
-    return { snap: { at: Date.now(), rows, end } };
+    return { snap: { at: Date.now(), rows, end, tz: (got[kOf(locs.at(-1).ll)] || {}).timezone } };
   }
   const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
   const deg = (v) => (v == null ? "–" : `${Math.round(v) === 0 ? 0 : Math.round(v)}°`);
@@ -353,7 +353,7 @@ body.sport-alt #bkTripBtn { display: none; }
     }).join("");
     const far = v.rows.some((r) => r.code == null && v.end && r.date > v.end);
     return `<ul class="tp-days">${rows}</ul>
-      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(when(v.at))}</b> (no signal now). ` : v.at ? `Checked ${esc(when(v.at))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}`.replace(/\.$/, "") + ". " : ""}Weather and loam where you sleep each night, a weather model's estimate (Open-Meteo: the weather is the middle of three models; the Loam moisture index is from its soil moisture forecast at 1 pm)${far ? `, about two weeks ahead at most: come back closer to the trip` : ""}. The dirt on a trail can differ from the model's: shade, rock and drainage change it.</p>`;
+      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(when(v.at))}</b> (no signal now). ` : v.at ? `Checked ${esc(when(v.at))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}`.replace(/\.$/, "") + ". " : ""}Weather and loam where you sleep each night, a weather model's estimate (Open-Meteo: the weather is the middle of up to three models; the Loam moisture index is from its soil moisture forecast at 1 p.m.)${far ? `, about two weeks ahead at most: come back closer to the trip` : ""}. The dirt on a trail can differ from the model's: shade, rock and drainage change it.</p>`;
   }
 
   // ---------- closures and warnings ----------
@@ -520,14 +520,14 @@ body.sport-alt #bkTripBtn { display: none; }
       `Who: ${pl.who || "me"}${t.people > 1 ? ` (${t.people} people)` : ""}`,
       ...(t.carAt ? [`Cars park at: ${t.carAt}`] : []),
       ...(pack && t.carEnd ? [`At the end: ${t.carEnd}`] : []),
-      `First day: ${dayWord(t.date)}. Nights: ${t.nights}. Back at the car by ${when(pl.out)}`,
+      `First day: ${dayWord(t.date)}. Nights: ${t.nights}. Back at the car by ${pl.outW || when(pl.out)}`,
       ...(camps.length ? ["Where we sleep:", ...camps.map((x) => `- ${x}`)] : []),
       ...(rides.length ? ["Rides we plan:", ...rides.map((x) => `- ${x}`)] : []),
       ...(free.length ? [`Other rides we may do: ${free.join(", ")}`] : []),
       ...(pl.car ? [`Car: ${pl.car}`] : []),
       `Gear: first aid, bear spray, lights, bike tools and spares${(t.packed || {}).sat ? ", satellite messenger" : ""}, ${t.nights + 1} days of food + a spare day`,
-      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a mountain bike trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
-        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a mountain bike trip. They call Search and Rescue. Read them this plan.`,
+      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a mountain bike trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
+        : `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a mountain bike trip. They call Search and Rescue. Read them this plan.`,
     ].join("\n");
   }
 

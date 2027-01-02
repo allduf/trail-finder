@@ -35,17 +35,20 @@
   // Adventure moto calls it a group ride (the same share): its own words in the dialog, and the riders' bar on the map.
   const ride = () => sportNow() === "moto";
 
-  async function rpc(fn, args) {
-    const r = await fetch(`${acct.url}/rest/v1/rpc/${fn}`, {
-      method: "POST",
-      headers: { apikey: acct.key, Authorization: `Bearer ${acct.key}`, "Content-Type": "application/json" },
-      body: JSON.stringify(args),
-    });
-    if (!r.ok) {
-      const t = await r.text().catch(() => "");
-      throw Object.assign(new Error(/busy/.test(t) ? "Too many people sharing right now, try again later." : /not yours/.test(t) ? "This share belongs to another phone." : /live_put|function|schema/i.test(t) ? "Live location isn't available right now. Try again later." : "The server couldn't do that right now. Try again in a moment."), { raw: t, status: r.status });
-    }
-    return r.status === 204 ? null : r.json();
+  async function rpc(fn, args, ms) {   // ms: given up after that long with no answer (Stop sharing tries again)
+    const ab = ms ? new AbortController() : null, abT = ab ? setTimeout(() => ab.abort(), ms) : 0;
+    try {
+      const r = await fetch(`${acct.url}/rest/v1/rpc/${fn}`, {
+        method: "POST",
+        headers: { apikey: acct.key, Authorization: `Bearer ${acct.key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(args), ...(ab ? { signal: ab.signal } : {}),
+      });
+      if (!r.ok) {
+        const t = await r.text().catch(() => "");
+        throw Object.assign(new Error(/busy/.test(t) ? "Too many people sharing right now, try again later." : /not yours/.test(t) ? "This share belongs to another phone." : /live_put|function|schema/i.test(t) ? "Live location isn't available right now. Try again later." : "The server couldn't do that right now. Try again in a moment."), { raw: t, status: r.status });
+      }
+      return r.status === 204 ? null : await r.json();
+    } finally { clearTimeout(abT); }   // the answer's body too: it can stall after its first line
   }
 
   const css = document.createElement("style");
@@ -113,6 +116,7 @@ dialog.live .lv-pin { flex: none; }
   let me = ls.get("liveShare", null);
   if (me && !(me.until > Date.now())) { me = null; ls.set("liveShare", null); }
   let watch = null, lastFix = null, fixAt = 0, lastSent = 0, sendErr = "", sending = false, again = false;   // again: a new position came by a forced send while another was on its way
+  let putting = "";   // the secret of the share whose position is on its way
   const sharing = () => !!me;
 
   function startGps() {
@@ -159,6 +163,7 @@ dialog.live .lv-pin { flex: none; }
     if (Date.now() - fixAt > OLD_FIX_MS) { if (force || meetDirty) freshFix(); return; }
     if (!force && !(meetDirty && ext !== false) && Date.now() - lastSent < sendMs()) return;   // a server without meeting spots: no send at each fix
     sending = true;
+    const mine = me;   // this share: Stop sharing can be tapped at any wait below
     const c = lastFix.coords;
     const args = {
       p_grp: me.grp, p_id: me.id, p_secret: me.secret, p_name: me.name, p_sport: sportNow(),
@@ -167,21 +172,27 @@ dialog.live .lv-pin { flex: none; }
     };
     // Battery only in a group ride (privacy.html says so)
     if (ride() && (!bat || Date.now() - bat.at > 60000)) await readBattery();
+    if (me !== mine) { sending = again = false; if (me) send(true); return; }   // stopped meanwhile: nothing goes (2027-01-02)
     const extra = {};
     if (ride() && bat && Date.now() - bat.at < 5 * 60000) extra.p_battery = bat.v;
     const meetNow = meetDirty;
+    putting = mine.secret;
     if (meetNow) extra.p_meet = me.meet ? { lat: me.meet.lat, lon: me.meet.lon } : {};
     try {
       if (ext !== false && Object.keys(extra).length) {
         try { await rpc("live_put", { ...args, ...extra }); ext = true; if (meetNow) { meetDirty = false; myMeetAt = Infinity; } }
-        catch (e) { if (ext === true || !noExt(e)) throw e; ext = false; await rpc("live_put", args); }
+        catch (e) { if (ext === true || !noExt(e)) throw e; ext = false; if (me === mine) await rpc("live_put", args); }
       } else await rpc("live_put", args);
       lastSent = Date.now(); sendErr = ext === false && meetDirty ? "The meeting spot couldn't be shared: the server doesn't take it yet." : "";
     } catch (e) {
       // The no-signal id still has an older share in this group (not stopped yet, or ended on this phone only): a new id.
-      if (me && me.nid && /not yours/.test(e.raw || "")) { me.id = rand(12); me.nid = false; ls.set("liveShare", me); nativeLive(); sending = false; return send(true); }
+      if (me && me === mine && me.nid && /not yours/.test(e.raw || "")) { me.id = rand(12); me.nid = false; ls.set("liveShare", me); nativeLive(); sending = false; putting = ""; return send(true); }
       sendErr = navigator.onLine === false ? "No signal: it sends again as soon as there is." : e.message; lastSent = Date.now() - sendMs() / 2;
     }
+    putting = "";
+    // Stopped while this position was on its way: it may have reached the server after the stop and put the dot back, so
+    // the stop goes again now that it is answered (2027-01-02: friends could still see it for up to 2 hours).
+    if (me !== mine) { sending = again = false; lastSent = 0; sendErr = ""; sendStop({ p_grp: args.p_grp, p_id: args.p_id, p_secret: args.p_secret }); if (me) send(true); else render(); return; }
     sending = false;
     render();
     // Not at once: the server leaves out a position that comes within 5 s of the last one it kept (live_put).
@@ -237,20 +248,33 @@ dialog.live .lv-pin { flex: none; }
   // (ADV bug hunt T9). Kept 2 hours at most: the server drops a share by then anyway.
   // Each stop is kept (by its secret: one per share) until the server took it, and sent again at the next answer from
   // the server or when signal comes back.
+  // And once more LATE_MS after the tap, whatever the first answer was: a position sent just before (here, or by the
+  // app's own GPS: 15 s to connect, then 15 s of silence at most) can't be called back, and read after the stop it would
+  // put the dot back.
+  // Kept on the phone until then, so closing the app right after doesn't lose it. done: when the server took one.
+  const LATE_MS = 60000;
   const stopsQ = () => (ls.get("liveStops", []) || []).filter((x) => x && x.p_secret && Date.now() - x.at < 2 * 3600000);
   function sendStop(a) {
     ls.set("liveStops", [...stopsQ().filter((x) => x.p_secret !== a.p_secret), { ...a, at: Date.now() }].slice(-5));
     flushStops();
   }
-  let stopping = false;
+  let stopT = 0;
+  const stopDue = (x) => !x.done || Date.now() >= x.at + LATE_MS, stopBusy = new Set();
+  // Each on its own: an older share's stop that hangs never keeps a new one waiting (15 s at most, then sent again).
   async function flushStops() {
-    if (stopping || navigator.onLine === false) return;
-    stopping = true;
-    try {
-      for (const { at, ...a } of stopsQ()) {
-        try { await rpc("live_stop", a); ls.set("liveStops", stopsQ().filter((x) => x.p_secret !== a.p_secret)); } catch { break; }
-      }
-    } finally { stopping = false; }
+    if (navigator.onLine === false) return;
+    await Promise.all(stopsQ().filter((x) => stopDue(x) && !stopBusy.has(x.p_secret + x.at)).map(async ({ at, done, ...a }) => {
+      const k = a.p_secret + at, last = Date.now() >= at + LATE_MS && putting !== a.p_secret;
+      stopBusy.add(k);
+      try {
+        await rpc("live_stop", a, 15000);
+        // (at: one stopped again meanwhile stays)
+        ls.set("liveStops", stopsQ().flatMap((x) => (x.p_secret !== a.p_secret || x.at !== at ? [x] : last ? [] : [{ ...x, done: Date.now() }])));
+      } catch {} finally { stopBusy.delete(k); }
+    }));
+    clearTimeout(stopT);
+    const left = stopsQ();
+    if (left.length) stopT = setTimeout(flushStops, Math.max(1000, Math.min(...left.map((x) => (stopDue(x) ? POLL_MS : x.at + LATE_MS - Date.now())))));
   }
   window.addEventListener("online", flushStops);
   setTimeout(flushStops, 3000);
@@ -541,13 +565,23 @@ dialog.live .lv-pin { flex: none; }
       dlg = document.createElement("dialog");
       dlg.className = "live";
       dlg.addEventListener("click", onClick);
-      dlg.addEventListener("change", (e) => { if (e.target && e.target.id === "lvSaver") saver(e.target.checked); });
+      dlg.addEventListener("change", (e) => { if (e.target && e.target.id === "lvSaver") saver(e.target.checked); else if (e.target && /^(lvDue|lvHours)$/.test(e.target.id)) pastDue(); });
       dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
       document.body.append(dlg);
     }
     render(true);
     if (!dlg.open) dlg.showModal();
     poll();
+  }
+  // A share that stops before the "Back by" time never shows "Overdue": the dot is gone by then (alarms test 2027-01-02:
+  // back in 8 h, sharing for 4). Stop sharing after goes up to the first choice past it, on the screen.
+  function pastDue() {
+    const due = dlg.querySelector("#lvDue"), hrs = dlg.querySelector("#lvHours");
+    if (!due || !hrs || !+due.value || +hrs.value * 60 > +due.value) return;
+    const o = [...hrs.options].find((x) => +x.value * 60 > +due.value);
+    if (!o) return;
+    hrs.value = o.value;
+    if (window.tfToast) window.tfToast(t("Sharing now lasts past your Back by time, so they can see Overdue."));
   }
   function peopleHtml() {
     const all = shown();
@@ -619,7 +653,7 @@ dialog.live .lv-pin { flex: none; }
       const word = SPORT_WORD[sportNow()];
       const inLang = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);   // the friend reads it in the app's language
       if (window.tfShare) window.tfShare(ride() ? { title: inLang("Group ride"), text: inLang(`${me.name}'s group ride: see every rider on one map, and tap Join the group ride to show on it too:`), url: linkOf(me.grp) }
-        : { title: inLang("My live location"), text: inLang(`${me.name} is ${word}. See where I am${me.due ? `, back by ${clock(me.due)}` : ""}:`), url: linkOf(me.grp) });
+        : { title: inLang("My live location"), text: inLang(`${me.name} is ${word}. See where I am${me.due ? `, back by ${clock(me.due)}${window.tfTzWord && window.tfTzWord() ? ` (${window.tfTzWord()})` : ""}` : ""}:`), url: linkOf(me.grp) });
     } else if (a === "copy" && me) {
       const done = () => window.tfToast && window.tfToast("Link copied");
       if (navigator.clipboard) navigator.clipboard.writeText(linkOf(me.grp)).then(done, () => {});

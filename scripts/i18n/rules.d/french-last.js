@@ -66,7 +66,7 @@
   R.unshift([new RegExp("^- (.+?), (?:(\\d+) cm, )?(?:(.+), )?(kept|released)( \\([^)]*\\))?(?:, (" + FL_D + "))?$"), function (m, sp, cm, fly, k, by, d) { return "- " + tt(sp) + (cm ? ", " + cm + " cm" : "") + (fly ? ", " + fly : "") + (k === "kept" ? ", gardé" : ", remis à l'eau") + (by || "") + (d ? ", " + tt(d) : ""); }]);
   // "This spot" shared with a friend, and the live location link.
   R.push([/^([\d\s,.\u00a0]+ (?:m|ft)), (?:flat|faces ([NESW]{1,2}), (\d+)°)$/, function (m, h, a, g) { return h.replace(/(\d)[,\s](\d{3})/g, "$1\u00a0$2").replace(/ ft$/, " pi") + ", " + (a ? "orientation " + a.replace("W", "O") + ", " + g + "°" : "plat"); }]);
-  R.push([/^(.+) is (riding|skiing|hunting|fishing|hiking|on the map)\. See where I am(?:, back by (.+))?:$/, function (m, n, k, b) { return n + " " + { riding: "roule", skiing: "fait du ski", hunting: "est à la chasse", fishing: "est à la pêche", hiking: "est en randonnée", "on the map": "est sur la carte" }[k] + ". Voyez où je suis" + (b ? ", de retour à " + hp2clk(b) : "") + " :"; }]);
+  R.push([/^(.+) is (riding|skiing|hunting|fishing|hiking|on the map)\. See where I am(?:, back by (.+))?:$/, function (m, n, k, b) { return n + " " + { riding: "roule", skiing: "fait du ski", hunting: "est à la chasse", fishing: "est à la pêche", hiking: "est en randonnée", "on the map": "est sur la carte" }[k] + ". Voyez où je suis" + (b ? ", de retour à " + hp2clk(hp2tz(b)) : "") + " :"; }]);
   R.push([/^Hunting light at (.+) \(Trail Finder\)$/, "Heures légales de chasse à $1 (Trail Finder)"]);
   // The bell's regions away from the home areas ("Around Bromont").
   R.push([/^Around (?!the |where )(.+)$/, "Autour de $1"]);
