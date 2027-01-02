@@ -4808,9 +4808,10 @@ async function sportRun(sport, dev) {
       const pg = await p.ctx.newPage();
       await pg.addInitScript(() => { localStorage.setItem("tf:lang", "fr"); localStorage.setItem("tf:sport", JSON.stringify("ski")); });
       await pg.route(/\/data\/avalanche\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(avy) }));
+      // No riders' reports: their titles are shown in the rider's own words (PR 1622's phone test, 2027-01-02: a real report 6 km
+      // away was called "Storm Slab Avalanche on...", and every pull request would have failed while it was in the list).
+      await pg.route(/\/data\/avalanche-reports\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ builtAt: new Date().toISOString(), days: 14, reports: [] }) }));
       await pg.route(/api\.avalanche\.ca/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "[]" }));
-      // No riders' reports: their titles are the riders' own words ("Storm Slab Avalanche on ..." failed this on 2027-01-02).
-      await pg.route(/\/data\/avalanche-reports\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ days: 14, reports: [] }) }));
       let r = null;
       try {
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -4826,7 +4827,8 @@ async function sportRun(sport, dev) {
       }
       if (!r || r.bands.join("|") !== "Élevé|Considérable|Conditions de début de saison") throw new Error(`the French chips read ${JSON.stringify(r && r.bands)}, expected Élevé, Considérable, Conditions de début de saison`);
       for (const w of ["Plaque de neige de tempête", "Neige sèche sans cohésion"]) if (!r.card.includes(w)) throw new Error(`the French card lacks Avalanche Canada's "${w}"`);
-      if (/\bHaut\b|Storm Slab|Dry Loose/.test(r.card)) throw new Error("the French card has a word that isn't Avalanche Canada's French");
+      const odd = /.{0,30}(\bHaut\b|Storm Slab|Dry Loose).{0,20}/.exec(r.card.replace(/\s+/g, " "));
+      if (odd) throw new Error(`the French card has a word that isn't Avalanche Canada's French ("${odd[0]}")`);
     }, 300);
     // alex 2026-12-12 ("we see avalache twice", computer): a one-line Avalanche box with the ratings stood above the full
     // Avalanche card, which showed them again. He picked the full card at the top: the ratings show once, and the card
