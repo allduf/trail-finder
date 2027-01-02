@@ -1345,6 +1345,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const bait = () => { if (seq === spotSeq && window.tfFishBait && !el.classList.contains("fs-closed")) window.tfFishBait.render($("fsBait"), { lat, lon, month: new Date().getMonth() + 1, region: hatchRegion(lat, lon), water: baitWater, name: baitName, species: [...baitSp], hatch: hatchNow(lat, lon) }, fold, IC.bug); };
     waterAt(lat, lon, prov).then((w) => {
       if (seq !== spotSeq) return;
+      // A lake's card opened by its name at its outlet, where the lookup answers the river of the same name (or the other
+      // way round): the card keeps its own name, so its own lines and closure still lead it.
+      if (w && w.name && title && plain(title) === plain(w.name) && waterKind(title) && waterKind(w.name) && waterKind(title) !== waterKind(w.name)) w = { ...w, name: title };
       if (w && w.sp) w.sp.forEach((x) => baitSp.add(x));
       baitWater = w && w.kind ? (/lake/i.test(w.kind) ? "lake" : "river") : (!w || w.listOnly) && nearestTide(lat, lon, 4) ? "ocean" : "";
       if (w && w.name) baitName = w.name;
@@ -1722,7 +1725,15 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     return a;
   };
   const onWide = (zr) => zr.wide.filter((r) => r[0] && r[0].length <= 60);
-  const sameWater = (a, b) => { const p = plain(b); return !!p && nameParts(a).includes(p); };
+  // A lake's line is not the river's of the same name, nor the other way round (alex's recording 2027-01-01: a tap on
+  // Green River, north of Green Lake, led with "Closed to fishing now. Green Lake: No Fishing Dec 1-Mar 31" and called
+  // the lake's rules its own). A name with no such word in it, on either side, still counts for both.
+  const waterKind = (n) => (/\b(lakes?|lacs?|ponds?|reservoir|slough)\b/i.test(n) ? "l" : /\b(rivers?|rivi[èe]res?|creeks?|brooks?|streams?|ruisseaux?|channel)\b/i.test(n) ? "r" : "");
+  const sameWater = (a, b) => {
+    const p = plain(b), kb = waterKind(String(b || "").replace(/\(.*?\)/g, " "));
+    if (!p) return false;
+    return String(a || "").replace(/\(.*?\)/g, " ").split(/\s*\/\s*|\s+and\s+|\s+et\s+|,\s*/i).some((x) => { const ka = waterKind(x); return plain(x) === p && (!ka || !kb || ka === kb); });
+  };
   const files2 = {};
   const loadOnce = (n) => files2[n] || (files2[n] = load(n).catch(() => { delete files2[n]; return null; }));
   // ---------- closed today by the water's own rule (Fishing review A1, A2, 2026-12-10) ----------
