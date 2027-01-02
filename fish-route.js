@@ -323,9 +323,13 @@
     }
 
     // Heights at each cell's middle, then the steepness of the ground there (for side-hills and cliffs).
+    // The height squares in a row by row list: looked up by name for each of 4 heights a cell, they took a fifth of the
+    // whole search (alex's recording 2027-01-01, Skiing's Less exposed: 26 s).
+    const hx0 = Math.floor(box[0] * dm) - 1, hy0 = Math.floor(box[1] * dm) - 1, hw = Math.floor(box[2] * dm) + 3 - hx0, hh = Math.floor(box[3] * dm) + 3 - hy0, hs = [];
+    for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) { const e = dem.get(`${dz}/${hx0 + x}/${hy0 + y}`); hs.push(e instanceof Float32Array ? e : null); }
     const px = (X, Y) => {
-      const tx = Math.floor(X / 256), ty = Math.floor(Y / 256), e = dem.get(`${dz}/${tx}/${ty}`);
-      return e instanceof Float32Array ? e[(Y - ty * 256) * 256 + (X - tx * 256)] : NaN;
+      const e = hs[((Y >> 8) - hy0) * hw + (X >> 8) - hx0];
+      return e ? e[(Y & 255) * 256 + (X & 255)] : NaN;
     };
     let ok = 0;
     for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
@@ -551,13 +555,15 @@
   // Asks for a box's tiles (the vector tiles and the heights) without building anything, so a ski tour's legs download
   // together instead of one after another (alex 2026-11-09: "i tried to make a quick ski tour and it was lagging and took
   // too long": each leg waited 2-3 s for its own terrain). Same tiles and zoom as buildGrid, so it uses them as they are.
-  function warm(box) {
+  function warm(box) {   // a promise: once its files are in (or failed)
+    const all = [];
     const n = 2 ** TZ;
-    for (let x = Math.floor(box[0] * n); x <= Math.floor(box[2] * n); x++) for (let y = Math.floor(box[1] * n); y <= Math.floor(box[3] * n); y++) vtile(x, y);
+    for (let x = Math.floor(box[0] * n); x <= Math.floor(box[2] * n); x++) for (let y = Math.floor(box[1] * n); y <= Math.floor(box[3] * n); y++) all.push(vtile(x, y));
     let dz = navigator.onLine ? 14 : 12;
     for (; dz > 11; dz--) { const m = 2 ** dz; if ((Math.floor(box[2] * m) - Math.floor(box[0] * m) + 1) * (Math.floor(box[3] * m) - Math.floor(box[1] * m) + 1) <= 30) break; }
     const dm = 2 ** dz;
-    for (let x = Math.floor(box[0] * dm); x <= Math.floor(box[2] * dm); x++) for (let y = Math.floor(box[1] * dm); y <= Math.floor(box[3] * dm); y++) demTile(dz, x, y);
+    for (let x = Math.floor(box[0] * dm); x <= Math.floor(box[2] * dm); x++) for (let y = Math.floor(box[1] * dm); y <= Math.floor(box[3] * dm); y++) all.push(demTile(dz, x, y));
+    return Promise.allSettled(all);
   }
   const boxAround = (pts, padM) => {
     let w = 1, e = 0, n = 1, s = 0;

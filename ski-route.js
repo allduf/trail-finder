@@ -83,28 +83,28 @@
     g.sk = { deg, asp, band, risk, expo, src, trap, unk, gap: false };
     if (!g.hasH) { unk.fill(1); g.sk.gap = true; return; }   // fish-route.js: over 20% of the heights missing
     const at = (r, c) => { const v = h[Math.min(H - 1, Math.max(0, r)) * W + Math.min(W - 1, Math.max(0, c))]; return v === v ? v : 0; };
-    const known = (r, c) => { const v = h[Math.min(H - 1, Math.max(0, r)) * W + Math.min(W - 1, Math.max(0, c))]; return v === v; };
     const lo = av.bands.lo, hi = av.bands.hi;
-    for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
-      const i = r * W + c;
-      if (!(known(r, c) && known(r, c + 1) && known(r, c - 1) && known(r + 1, c) && known(r - 1, c))) { unk[i] = 1; g.sk.gap = true; continue; }   // no slope, aspect, band or risk made up for it
-      const dx = (at(r, c + 1) - at(r, c - 1)) / (2 * cm), dyS = (at(r + 1, c) - at(r - 1, c)) / (2 * cm);
+    const bandW = BAND.map((k) => WD[av.r[k] || 0]), bandM = BAND.map((k) => av.mask[k] || 0);
+    for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); const ro = r * W, ru = Math.max(0, r - 1) * W, rd = Math.min(H - 1, r + 1) * W; for (let c = 0; c < W; c++) {
+      const i = ro + c, e = h[i], hR = h[ro + Math.min(W - 1, c + 1)], hL = h[ro + Math.max(0, c - 1)], hD = h[rd + c], hU = h[ru + c];
+      if (e !== e || hR !== hR || hL !== hL || hD !== hD || hU !== hU) { unk[i] = 1; g.sk.gap = true; continue; }   // no slope, aspect, band or risk made up for it
+      const dx = (hR - hL) / (2 * cm), dyS = (hD - hU) / (2 * cm);
       const s = Math.atan(Math.hypot(dx, dyS)) / RAD;
       deg[i] = s;
       asp[i] = Math.round(((Math.atan2(-dx, dyS) / RAD + 360) % 360) / 45) % 8;   // the way the slope faces (downhill)
-      const e = at(r, c), b = e >= hi ? 0 : e >= lo ? 1 : 2;
+      const b = e >= hi ? 0 : e >= lo ? 1 : 2;
       band[i] = b;
-      const rt = av.r[BAND[b]] || 0, m = av.mask[BAND[b]] || 0, A = m ? (m & (1 << asp[i]) ? 1.6 : 0.6) : 1, w = av.none ? 1 : WD[rt] * A * wxF(av.wx, e);
+      const m = bandM[b], A = m ? (m & (1 << asp[i]) ? 1.6 : 0.6) : 1, w = av.none ? 1 : bandW[b] * A * wxF(av.wx, e);
       risk[i] = w * slopeTerm(s);
       if (s >= 30 && s <= 60) start[i] = w;
     } }
     // The fall line from each cell: its lowest neighbour.
-    const dirs = [[-1, 0, 1], [1, 0, 1], [0, -1, 1], [0, 1, 1], [-1, -1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [1, 1, Math.SQRT2]];
+    const DR = [-1, 1, 0, 0, -1, 1, -1, 1], DC = [0, 0, -1, 1, -1, -1, 1, 1], DK = [1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2];
     for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
       const i = r * W + c; let best = -1, bd = 0;
-      for (const [dr, dc, k] of dirs) {
-        const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= H || cc >= W) continue;
-        const j = rr * W + cc, drop = (h[i] - h[j]) / k;
+      for (let q = 0; q < 8; q++) {
+        const rr = r + DR[q], cc = c + DC[q]; if (rr < 0 || cc < 0 || rr >= H || cc >= W) continue;
+        const j = rr * W + cc, drop = (h[i] - h[j]) / DK[q];
         if (drop > bd) { bd = drop; best = j; }
       }
       down[i] = best;
@@ -354,7 +354,9 @@
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], via = viaOf(a, b), d = window.tfLeaflet.distance(a, b);
       if (via) FR._warm(FR._boxAround(via.pts, 400));
-      else if (d <= MAX_LEG_M) for (const pad of [Math.max(600, d * 0.4), Math.max(2000, d)]) FR._warm(FR._boxAround([b, a], pad));   // both of searchLeg's grids (the second when the first is too tight)
+      // Both of searchLeg's grids (the second when the first is too tight), the first one's files first: asked for together,
+      // the first search waited for all of the second's, three times as many (alex's recording 2027-01-01: 14 s).
+      else if (d <= MAX_LEG_M) FR._warm(FR._boxAround([b, a], Math.max(600, d * 0.4))).then(() => FR._warm(FR._boxAround([b, a], Math.max(2000, d))));
     }
   }
   async function route(pts, av, onStep) {
