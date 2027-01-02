@@ -3523,7 +3523,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // too"): where you are now (follow it as before), a point tapped on the map, or a place or lift searched. A start
     // you pick goes in Plan a tour with this line after it, from its top, and that tour's Go follows the whole way.
     let from = $("skFrom");
-    if (from && asking && fol) { from.replaceWith(asking); from = asking; fol.setAttribute("aria-expanded", "true"); if (typing) typing.focus({ preventScroll: true }); }
+    if (from && asking && fol) { from.replaceWith(asking); from = asking; Object.assign(from.tfFrom || {}, { group, title, goNow }); fol.setAttribute("aria-expanded", "true"); if (typing) typing.focus({ preventScroll: true }); }
     if (fol) fol.addEventListener("click", () => {
       if (!from) { goNow(); return; }
       if (!from.hidden) { from.hidden = true; fol.setAttribute("aria-expanded", "false"); return; }
@@ -4881,12 +4881,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // ---------- Go: where do you start? ----------
   // The card's Go asks where you start (alex 2026-12-04). s: { r, group, title } of the line on the card.
   function fromHtml(el, r, group, title, goNow) {
-    const s = { r, group, title };
+    const s = el.tfFrom = { r, group, title, goNow };   // (kept up to date when the card is drawn again)
     el.innerHTML = `<p class="sk-from-h">Where do you start?</p>
       <div class="sk-from-row"><button type="button" data-from="me">◎ Where I am</button><button type="button" data-from="tap">📍 Tap the map</button></div>
       <div class="sk-from-find"></div>
       <p class="sk-note">A start you tap or search goes in Plan a tour with ${esc(title)} after it, joined by a straight line between the points. Less exposed there draws a way over the terrain instead (an estimate).</p>`;
-    el.querySelector("[data-from=me]").addEventListener("click", () => { el.hidden = true; goNow(); });
+    el.querySelector("[data-from=me]").addEventListener("click", () => { el.hidden = true; s.goNow(); });
     el.querySelector("[data-from=tap]").addEventListener("click", () => { if (!okToReplace()) return; el.hidden = true; startPick(s); });
     const slot = el.querySelector(".sk-from-find");
     if (!window.tfPlaceSearch) { slot.remove(); return; }
