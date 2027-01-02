@@ -331,18 +331,30 @@
       const e = hs[((Y >> 8) - hy0) * hw + (X >> 8) - hx0];
       return e ? e[(Y & 255) * 256 + (X & 255)] : NaN;
     };
+    // Each column's place is the same in every row: worked out once.
+    const xs = new Int32Array(W), us = new Float64Array(W);
+    for (let c = 0; c < W; c++) { const X = (g.x0 + (c + 0.5) * cs) * dm * 256 - 0.5; xs[c] = Math.floor(X); us[c] = X - xs[c]; }
     let ok = 0;
-    for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
-      const X = (g.x0 + (c + 0.5) * cs) * dm * 256 - 0.5, Y = (g.y0 + (r + 0.5) * cs) * dm * 256 - 0.5, x = Math.floor(X), y = Math.floor(Y), u = X - x, v = Y - y;
-      const h = (px(x, y) * (1 - u) + px(x + 1, y) * u) * (1 - v) + (px(x, y + 1) * (1 - u) + px(x + 1, y + 1) * u) * v;
-      g.h[r * W + c] = h; if (h === h) ok++;
-    } }
+    for (let r = 0; r < H; r++) {
+      if (!(r & 15)) await rest();
+      const Y = (g.y0 + (r + 0.5) * cs) * dm * 256 - 0.5, y = Math.floor(Y), v = Y - y;
+      // Both rows of heights in the same square, as nearly always: read straight from it.
+      const r0 = ((y >> 8) - hy0) * hw - hx0, k0 = (y & 255) * 256, in1 = (y & 255) < 255;
+      for (let c = 0; c < W; c++) {
+        const x = xs[c], u = us[c], q = x & 255;
+        let a, b, d, e;
+        if (in1 && q < 255) { const t = hs[r0 + (x >> 8)], k = k0 + q; if (!t) { g.h[r * W + c] = NaN; continue; } a = t[k]; b = t[k + 1]; d = t[k + 256]; e = t[k + 257]; }
+        else { a = px(x, y); b = px(x + 1, y); d = px(x, y + 1); e = px(x + 1, y + 1); }
+        const h = (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v;
+        g.h[r * W + c] = h; if (h === h) ok++;
+      }
+    }
     g.hasH = ok > N * 0.8;
     if (g.hasH) {
       const at = (r, c) => { const v = g.h[Math.min(H - 1, Math.max(0, r)) * W + Math.min(W - 1, Math.max(0, c))]; return v === v ? v : 0; };
       for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
         const dx = (at(r, c + 1) - at(r, c - 1)) / (2 * g.cellM), dy = (at(r + 1, c) - at(r - 1, c)) / (2 * g.cellM);
-        g.grad[r * W + c] = Math.hypot(dx, dy);
+        g.grad[r * W + c] = Math.sqrt(dx * dx + dy * dy);   // (Math.hypot is many times slower)
       } }
     }
     return g;
@@ -423,7 +435,7 @@
     const N = g.W * g.H, cost = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), heap = Heap();
     const s0 = cellAt(g, spotLL[0], spotLL[1]);
     if (s0 < 0) return null;
-    const W = g.W, dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+    const W = g.W, dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]], DR = dirs.map((d) => d[0]), DC = dirs.map((d) => d[1]);
     const onWater = blocked(g, s0);   // water, or a spot on a rock face: the nearest open ground around it
     if (onWater) {
       const seen = new Uint8Array(N), q = [s0]; seen[s0] = 1;
@@ -465,8 +477,8 @@
         if (gc >= 0) break;
       }
       const r = Math.floor(i / W), c = i % W;
-      for (const [dr, dc] of dirs) {
-        const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= g.H || cc >= W) continue;
+      for (let q = 0; q < 8; q++) {
+        const dr = DR[q], dc = DC[q], rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= g.H || cc >= W) continue;
         const j = rr * W + cc; if (done[j]) continue;
         const t = (goal.cost || stepCost)(g, j, i, dr && dc ? g.cellM * Math.SQRT2 : g.cellM);   // walking from j toward the spot (Skiing's safest way: its own cost)
         if (t === Infinity) continue;

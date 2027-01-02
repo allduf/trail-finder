@@ -89,7 +89,7 @@
       const i = ro + c, e = h[i], hR = h[ro + Math.min(W - 1, c + 1)], hL = h[ro + Math.max(0, c - 1)], hD = h[rd + c], hU = h[ru + c];
       if (e !== e || hR !== hR || hL !== hL || hD !== hD || hU !== hU) { unk[i] = 1; g.sk.gap = true; continue; }   // no slope, aspect, band or risk made up for it
       const dx = (hR - hL) / (2 * cm), dyS = (hD - hU) / (2 * cm);
-      const s = Math.atan(Math.hypot(dx, dyS)) / RAD;
+      const s = Math.atan(Math.sqrt(dx * dx + dyS * dyS)) / RAD;   // (Math.hypot is many times slower)
       deg[i] = s;
       asp[i] = Math.round(((Math.atan2(-dx, dyS) / RAD + 360) % 360) / 45) % 8;   // the way the slope faces (downhill)
       const b = e >= hi ? 0 : e >= lo ? 1 : 2;
@@ -101,10 +101,10 @@
     // The fall line from each cell: its lowest neighbour.
     const DR = [-1, 1, 0, 0, -1, 1, -1, 1], DC = [0, 0, -1, 1, -1, -1, 1, 1], DK = [1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2];
     for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
-      const i = r * W + c; let best = -1, bd = 0, bq = 0;
+      const i = r * W + c, e = h[i]; let best = -1, bd = 0, bq = 0;
       for (let q = 0; q < 8; q++) {
         const rr = r + DR[q], cc = c + DC[q]; if (rr < 0 || cc < 0 || rr >= H || cc >= W) continue;
-        const j = rr * W + cc, drop = (h[i] - h[j]) / DK[q];
+        const j = rr * W + cc, drop = (e - h[j]) / DK[q];
         if (drop > bd) { bd = drop; best = j; bq = q; }
       }
       down[i] = best; step[i] = DK[bq] * cm;
