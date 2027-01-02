@@ -937,13 +937,13 @@ async function buildZones() {
     }
     log(`  Quebec zecs, reserves and parks: ${n}`);
   } catch (e) { log(`  Quebec zecs, reserves and parks: ${e.message}`); keep("qct"); }
-  await addNoFishing(push, keep);
+  await addNoFishing(push, keep, out);
   save("zones.json", { updated: iso(now), zones: out });
 }
 // Where fishing isn't allowed at all (alex 2026-10-26: "highlight the reserve in red"): ecological reserves. Quebec's
 // Natural Heritage Conservation Act bans fishing in them (s. 46), and BC's Ecological Reserve Regulation bans it
 // unless the reserve's own order allows it. Wildlife reserves, zecs and parks are NOT these: they allow fishing.
-async function addNoFishing(push, keep) {
+async function addNoFishing(push, keep, out) {
   const title = (t) => String(t || "").toLowerCase().replace(/(^|[\s\-'(])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Of|The|And|De|Du|La|Le|Des)\b/g, (w) => w.toLowerCase()).replace(/^./, (c) => c.toUpperCase());
   try {
     const er = await arcgis("https://geo.environnement.gouv.qc.ca/donnees/rest/services/Biodiversite/Aires_protegees/MapServer/10", ["TOPONYME", "LIEN"], "1=1", 0.0015);
@@ -954,7 +954,12 @@ async function addNoFishing(push, keep) {
     const er = await databc("WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW", "PROTECTED_LANDS_NAME,PROTECTED_LANDS_DESIGNATION,SHAPE", "PROTECTED_LANDS_DESIGNATION='ECOLOGICAL RESERVE'");
     for (const [i, f] of er.entries()) push("noer", `bc${i}`, title(f.properties.PROTECTED_LANDS_NAME), f.geometry, 0.0015, { p: "bc" });
     log(`  BC ecological reserves: ${er.length}`);
-  } catch (e) { log(`  BC ecological reserves: ${e.message}`); keep("noer", "bc"); }
+    // Drinking water areas closed to the public (see build-hunting.mjs, the same list): t "water", o who runs it.
+    const WATER = { "Capilano Community Watershed": "mv", "Sooke Lake Community Watershed": "crd", "Goldstream Community Watershed": "crd" };
+    const ws = await databc("WHSE_WATER_MANAGEMENT.WLS_COMMUNITY_WS_PUB_SVW", "CW_NAME,SHAPE", `CW_NAME IN (${Object.keys(WATER).map((n) => `'${n}'`).join(",")})`);
+    for (const [i, f] of ws.entries()) push("noer", `ws${i}`, f.properties.CW_NAME.replace(/ Community Watershed$/, " water supply area"), f.geometry, 0.0008, { p: "bc", t: "water", o: WATER[f.properties.CW_NAME] });
+    log(`  closed water supply areas: ${ws.length}`);
+  } catch (e) { log(`  BC ecological reserves: ${e.message}`); for (let i = out.length; i--;) if (out[i].k === "noer" && out[i].p === "bc") out.splice(i, 1); keep("noer", "bc"); }
 }
 // ONLY=nofish: just the no-fishing places, put into the last zones.json.
 async function buildNoFishing() {
@@ -964,7 +969,7 @@ async function buildNoFishing() {
   const out = old.zones.filter((z) => z.k !== "noer");
   const push = (k, id, name, geom, tol, extra = {}) => { const g = rings(geom, tol, tol * tol * 4); if (g.length) out.push({ k, id: String(id), n: name, b: bbox(g), g: encode(g), ...extra }); };
   const keep = (k, p) => out.push(...old.zones.filter((z) => z.k === k && z.p === p));
-  await addNoFishing(push, keep);
+  await addNoFishing(push, keep, out);
   save("zones.json", { ...old, zones: out });
 }
 

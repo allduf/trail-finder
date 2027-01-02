@@ -860,16 +860,19 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     for (const [la, lo] of todo.slice(0, 4)) {
       recCells.set(`${la},${lo}`, []);
       const p = new URLSearchParams({ service: "WFS", version: "2.0.0", request: "GetFeature", typeName: "pub:WHSE_FOREST_TENURE.FTEN_REC_SITE_POINTS_SVW", outputFormat: "application/json", srsName: "EPSG:4326", count: "1000",
-        propertyName: "PROJECT_NAME,NUM_CAMP_SITES,FOREST_FILE_ID,MAINTAIN_STD_DESC,GEOMETRY", CQL_FILTER: `BBOX(GEOMETRY,${lo},${la},${lo + 1},${la + 1},'EPSG:4326')` });
+        propertyName: "PROJECT_NAME,NUM_CAMP_SITES,FOREST_FILE_ID,MAINTAIN_STD_DESC,CLOSURE_DESCRIPTION,GEOMETRY", CQL_FILTER: `BBOX(GEOMETRY,${lo},${la},${lo + 1},${la + 1},'EPSG:4326')` });
       const j = await getJ(`${WFS}?${p}`, 15000).catch(() => null);
       if (!j) { recCells.delete(`${la},${lo}`); continue; }
       recCells.set(`${la},${lo}`, (j.features || []).filter((f) => f.geometry && f.properties.NUM_CAMP_SITES > 0)
-        .map((f) => Object.assign([f.geometry.coordinates[1], f.geometry.coordinates[0], titleCase(f.properties.PROJECT_NAME || "Rec site"), `${f.properties.NUM_CAMP_SITES} sites`, f.properties.FOREST_FILE_ID, f.properties.MAINTAIN_STD_DESC || ""], { rec: 1 })));
+        .map((f) => Object.assign([f.geometry.coordinates[1], f.geometry.coordinates[0], titleCase(f.properties.PROJECT_NAME || "Rec site"), `${f.properties.NUM_CAMP_SITES} sites`, f.properties.FOREST_FILE_ID, f.properties.MAINTAIN_STD_DESC || ""], { rec: 1, shut: recShut(f.properties) })));
     }
     drawPoints();
   }
   const titleCase = (s) => String(s).toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-  const recList = () => [...recCells.values()].flat();
+  // A site the province's record lists as closed keeps its pin (its card leads with the closure) and leaves the lists of
+  // places to sleep, the loops and the trips (rules 9 and 13 check, 2027-01-01).
+  const recShut = (r) => { const P = window.tfPointInfo, c = P && P.recShut ? P.recShut(r) : null; return !!(c && c.shut); };
+  const recAll = () => [...recCells.values()].flat(), recList = () => recAll().filter((p) => !p.shut);
 
   map.createPane("moto").style.zIndex = 610;
   map.createPane("motoLines").style.zIndex = 430;
@@ -929,7 +932,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       let n = 0;
       for (const p of list) { if (n > 400) break; if (b.contains([p[0], p[1]])) { put(k, p); n++; } }
     }
-    if (shown.has("camp") && z >= 8) for (const p of recList()) put("rec", p);
+    if (shown.has("camp") && z >= 8) for (const p of recAll()) put("rec", p);
     // Rider road reports first in line for room? No: after the stops, so a gas station is never hidden by one. Faded by age.
     const R = RR();
     if (R && shown.has("reports") && z >= LAYERS.reports.minZoom) R.inBox(b).forEach((r) => put("road", [r.lat, r.lon, R.label(r), R.fade(r), r.id]));
@@ -1075,13 +1078,13 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // ---------- restricted riding areas (the layer once named "Where you can't ride": alex 2026-12-08) ----------
   // The Hunting rules outlines (hunting.js: parks, reserves, BC motor vehicle closures, Quebec zecs and wildlife
   // reserves, First Nation land, Alberta's Green Area), read for a motorcycle.
-  const a0src = (a) => (a.k === "mvpr" ? "BC Motor Vehicle Prohibition Regulation, via DataBC" : !a.p || a.p === "bc" ? (a.k === "national" ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks and protected areas)") : a.k === "national" ? "the Canadian Protected and Conserved Areas Database or the province's data" : a.p === "ab" ? "Alberta's open data" : "the province's open data");
+  const a0src = (a) => (a.k === "mvpr" ? "BC Motor Vehicle Prohibition Regulation, via DataBC" : a.k === "water" ? `${a.o === "mv" ? "Metro Vancouver" : "Capital Regional District"} (outline: DataBC community watersheds)` : !a.p || a.p === "bc" ? (a.k === "national" ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks and protected areas)") : a.k === "national" ? "the Canadian Protected and Conserved Areas Database or the province's data" : a.p === "ab" ? "Alberta's open data" : "the province's open data");
   const RULES = {
     no: { color: "#e03131", label: "No riding off public roads", kinds: {
       national: "National park: ride only the public roads. No off-road riding, and park passes apply.",
       qcpark: "Quebec national park (Sépaq): park roads only, with a day pass.",
       eco: "Ecological reserve: no motor vehicles.", wilderness: "Alberta wilderness area: no motor vehicles at all.",
-      military: "Military land: closed to the public.", mvpr: "Closed to motor vehicles (BC Motor Vehicle Prohibition Regulation): check the season and the vehicles it covers.",
+      military: "Military land: closed to the public.", water: "Drinking water supply area: closed to the public.", mvpr: "Closed to motor vehicles (BC Motor Vehicle Prohibition Regulation): check the season and the vehicles it covers.",
     } },
     roads: { color: "#f08c00", label: "Park roads and marked trails only", kinds: {
       park: "Provincial park: stay on park roads; off-highway riding only where the park marks a trail for it.", protected: "Protected area: roads and marked trails only.",
@@ -1096,6 +1099,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     } },
     ask: { color: "#9c36b5", label: "Ask first", kinds: {
       reserve: "First Nation reserve: ride through only on public roads unless you have permission.", metis: "Metis settlement: ask the settlement before riding its roads.",
+      settle: "Settlement land under a land claim agreement: ride through only on public roads unless you have the owner's permission.",
       rangeland: "Grazing land: ask the leaseholder.", pasture: "Provincial pasture: ask the pasture manager.",
     } },
     open: { color: "#2f9e44", label: "Public land", kinds: {
@@ -1275,7 +1279,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (k === "rec") return p[4] || "";
     if (k !== "camp") return "";
     let best = "", bestKm = 0.5;
-    for (const r of recList()) { const d = Math.abs(r[0] - p[0]) < 0.01 ? kmBetween([r[0], r[1]], [p[0], p[1]]) : 9; if (d < bestKm) { bestKm = d; best = r[4]; } }
+    for (const r of recAll()) { const d = Math.abs(r[0] - p[0]) < 0.01 ? kmBetween([r[0], r[1]], [p[0], p[1]]) : 9; if (d < bestKm) { bestKm = d; best = r[4]; } }
     return best || "";
   }
   const heights = new Map();   // one height ask per point for the card and its weather
@@ -1418,7 +1422,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const rest = stop && no.length ? rs.filter((x) => x.r.g !== "no") : rs;
     if (no.length) closedBadge(el, "Riding restricted here");
     can.innerHTML = `<h4>Riding access</h4>
-      ${!rest.length && rs.length ? `<p class="mt-note">The restriction at the top of this card applies here.</p>` : rest.length ? rest.map(({ a, r }) => `<div class="mt-warn ${r.g === "no" ? "" : r.g === "open" ? "info" : "hard"}"><b>${esc(a.n || r.label)}</b><br>${esc(r.text)}</div>`).join("") : areas.failed ? `<div class="mt-warn hard">Couldn't load the park, reserve and closure outlines (weak or no signal), so this spot wasn't checked.</div>` : `<div class="mt-warn info">No park, reserve or closure mapped here.</div>`}
+      ${!rest.length && rs.length ? `<p class="mt-note">The restriction at the top of this card applies here.</p>` : rest.length ? rest.map(({ a, r }) => `<div class="mt-warn ${r.g === "no" ? "" : r.g === "open" ? "info" : "hard"}"><b>${esc(a.n || r.label)}</b><br>${esc(r.text)}</div>`).join("") : areas.failed ? `<div class="mt-warn hard">Couldn't load the park, reserve and closure outlines (weak or no signal), so this spot wasn't checked.</div>` : `<div class="mt-warn info">No park, reserve or closure mapped here.${areas.built ? ` <small class="mt-note"><span>Source: provinces' and Canada's open data</span>, <span>file built ${esc(areas.built)}</span></small>` : ""}</div>`}
       <details class="mt-fold"><summary>${esc(P ? P[0] : PROV_NAME[pv] || "Canada")}: riding rules</summary><p>${esc(P ? P[1] : PROV_OTHER)}</p><p class="mt-note">A summary in our own words: rules change, so check the province's current rules.</p>${P && P[2].length ? `<p>${P[2].map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`).join(" · ")}</p>` : ""}</details>`;
     const land = await crownHtml(s.lat, s.lon, pv, no.length > 0);
     if (my !== spotSeq) return;

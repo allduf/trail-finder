@@ -195,7 +195,7 @@
       ...[1, 2, 3].flatMap((i) => [`ACTIVITY_DESC${i}`, `ACCESS_DESC${i}`, `SUB_ACCESS_DESC${i}`]), ...Array.from({ length: 10 }, (_, i) => `STRUCTURE_DESC${i + 1}`)].join(",");
     const p = getJ(`${WFS}?${new URLSearchParams({ service: "WFS", version: "2.0.0", request: "GetFeature", typeName: "pub:WHSE_FOREST_TENURE.FTEN_REC_SITE_POINTS_SVW", outputFormat: "application/json", count: "1",
       propertyName: props, CQL_FILTER: `FOREST_FILE_ID='${id.toUpperCase()}'` })}`, 12000)
-      .then((j) => (j.features && j.features[0] ? j.features[0].properties : null)).catch(() => { recCache.delete(id); return null; });
+      .then((j) => (j.features && j.features[0] ? { ...j.features[0].properties, at: Date.now() } : null)).catch(() => { recCache.delete(id); return null; });
     recCache.set(id, p);
     return p;
   }
@@ -206,17 +206,28 @@
   // "Toilet - Wood" -> "Toilet"; one tag per kind of thing.
   const STRUCT = [[/toilet/i, "Toilets"], [/table/i, "Picnic tables"], [/fire ring|fire pit/i, "Fire rings"], [/boat launch/i, "Boat launch"], [/dock|wharf|pier/i, "Dock"], [/shelter|cabin|hut/i, "Shelter"],
     [/tent pad/i, "Tent pads"], [/bear.*(cache|locker|box)|food cache/i, "Food cache"], [/water/i, "Water source"], [/kiosk|info/i, "Info kiosk"], [/corral|hitching/i, "Horse facilities"]];
-  function recHtml(r, id) {
+  // What the record says about a closure (about 140 of BC's 1,530 sites, 2027-01-01): { shut, t }, or null. Some are a
+  // notice on a site that is open ("The site is open but a warning is in place..."): not a closure.
+  function recShut(r) {
+    const t = plain(r && r.CLOSURE_DESCRIPTION);
+    if (!/[a-z]{3}/i.test(t)) return null;   // a record holding only a full stop
+    const shut = /clos(ed|ure)|inaccessible|not accessible|no access|decommission|access (?:is )?(?:restricted|blocked)|do not enter/i.test(t) && !/\b(?:is|are|remains?) (?:now |still )?open\b(?! (?:again|in|until))/i.test(t);
+    return { shut, t: t.length > 400 ? `${t.slice(0, 397).replace(/\s\S*$/, "")}…` : t };
+  }
+  // Closed means closed (rule 13): the closure leads the place's card, with its source and when it was read. It sat far
+  // down, under the record's heading, below the campsite's own facts (rules 9 and 13 check, 2027-01-01).
+  const recLead = (r) => { const c = recShut(r); return c ? `<div class="pi-box bad pi-lead" role="note"><b>${c.shut ? "Closed, on the province's record" : "Notice on the province's record"}</b><br><span>${esc(c.t)}</span><br><small><span>Source: Recreation Sites and Trails BC (DataBC)</span>${r.at && window.tfAsOf ? `, <span>read ${esc(window.tfAsOf(r.at))}</span>` : ""}</small></div>` : ""; };
+  function recHtml(r, id, lead) {   // lead: the closure already leads the card, so it isn't said again here (rule 3)
     if (!r) return "";
     const tags = new Set();
     for (let i = 1; i <= 10; i++) { const s = r[`STRUCTURE_DESC${i}`]; if (!s) continue; const m = STRUCT.find(([re]) => re.test(s)); if (m) tags.add(m[1]); }
     if (/wheelchair/i.test(Array.from({ length: 10 }, (_, i) => r[`STRUCTURE_DESC${i + 1}`] || "").join(" "))) tags.add("Wheelchair toilet");
     const acts = [1, 2, 3].map((i) => r[`ACTIVITY_DESC${i}`]).filter(Boolean).map(T);
     const access = [1, 2, 3].map((i) => [r[`ACCESS_DESC${i}`], r[`SUB_ACCESS_DESC${i}`]].filter(Boolean).map(T).join(" · ")).filter(Boolean);
-    const closed = plain(r.CLOSURE_DESCRIPTION), desc = plain(r.PROJECT_DESCRIPTION), dir = plain(r.DRIVING_DIRECTIONS);
+    const desc = plain(r.PROJECT_DESCRIPTION), dir = plain(r.DRIVING_DIRECTIONS);
     const link = `https://www.sitesandtrailsbc.ca/search/search-result.aspx?site=${encodeURIComponent(id)}`;
     return `<h4>Recreation Sites and Trails BC</h4>
-      ${closed ? `<div class="pi-box bad"><b>Closure on record</b><br>${esc(closed.slice(0, 400))}</div>` : ""}
+      ${lead ? "" : recLead(r)}
       <ul class="pi-tags">${r.NUM_CAMP_SITES ? `<li>${r.NUM_CAMP_SITES} ${+r.NUM_CAMP_SITES === 1 ? "campsite" : "campsites"} on record</li>` : ""}${[...tags].map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
       ${access.length ? `<p class="pi-note"><b>Access on record:</b> ${esc(access.join("; "))}</p>` : ""}
       ${r.MAINTAIN_STD_DESC ? `<p class="pi-note"><b>Upkeep:</b> ${esc(T(String(r.MAINTAIN_STD_DESC).toLowerCase()))}</p>` : ""}
@@ -236,7 +247,13 @@
     box.innerHTML = `<div data-pi-rec></div><div data-pi-wx>${opts.weather === false ? "" : `<h4>Weather here</h4><p class="pi-note">Looking up the forecast for this point…</p>`}</div><div data-pi-fire></div>`;
     const part = (k) => box.querySelector(`[data-pi-${k}]`);
     const jobs = [];
-    if (opts.rec) jobs.push(recSite(opts.rec).then((r) => { if (ok() && r) part("rec").innerHTML = recHtml(r, String(opts.rec).toUpperCase()); }));
+    if (opts.rec) jobs.push(recSite(opts.rec).then((r) => { 
+      if (!ok() || !r) return;
+      const card = box.parentElement, head = card && card.querySelector(":scope > header"), lead = head ? recLead(r) : "";
+      card && card.querySelectorAll(":scope > .pi-lead-in").forEach((x) => x.remove());
+      if (lead) head.insertAdjacentHTML("afterend", `<div class="pi pi-lead-in">${lead}</div>`);
+      part("rec").innerHTML = recHtml(r, String(opts.rec).toUpperCase(), !!lead);
+    }));
     if (opts.weather !== false) {
       // Open-Meteo corrects for the ground's height at the point itself (its 90 m terrain), so the card doesn't wait
       // for a height of its own.
@@ -271,5 +288,5 @@
     return x.bans.length ? "Fire ban or restriction here" : x.fires.length ? `${x.fires.length === 1 ? "A wildfire" : `${x.fires.length} wildfires`} within 30 km` : "No ban or wildfire listed";
   }
 
-  window.tfPointInfo = { fill, fireInto, weather, weatherHtml, fire, fireHtml, recSite, recHtml, inBC };
+  window.tfPointInfo = { fill, fireInto, weather, weatherHtml, fire, fireHtml, recSite, recHtml, recShut, inBC };
 })();

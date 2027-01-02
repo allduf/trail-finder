@@ -71,6 +71,9 @@
     eco: { label: "Ecological reserve", color: C.no, no: true, rule: "No hunting in ecological reserves." },
     wilderness: { label: "Wilderness area (Alberta)", color: C.no, no: true, rule: "No hunting in Alberta's wilderness areas." },
     military: { label: "Military land (Alberta)", color: C.no, no: true, rule: "Military bases and air weapons ranges are closed to the public, except the special draw hunts at CFB Wainwright and CFB Suffield in the Alberta guide." },
+    // Drinking water areas closed to the public (rules 9 and 13 check, 2027-01-01: Sooke Lake's card said "In season today"
+    // and "Plan a hunting trip here"). o: who runs it (scripts/build-hunting.mjs).
+    water: { label: "Drinking water area", color: C.no, no: true, rule: "A drinking water supply area closed to the public." },
     park: { label: "Provincial park", color: C.vary, rule: "BC: hunting is allowed in season in many provincial parks, but not in some parks or near campgrounds and trails, so check the park's page. Alberta: hunting isn't allowed in most provincial parks; the Alberta Guide to Hunting Regulations lists the exceptions (and a firearm discharge permit is needed where it is)." },
     protected: { label: "Protected area", color: C.vary, rule: "Hunting is often allowed in season in BC protected areas, with each area's own rules: check BC Parks." },
     conservancy: { label: "Conservancy", color: C.vary, rule: "Hunting is often allowed in season in BC conservancies, with each one's own rules: check BC Parks." },
@@ -119,6 +122,17 @@
   // Saskatchewan Hunters' Guide: "Only the provincial parks and recreation sites listed below are open to hunting", with
   // later starts there. So a Saskatchewan park leads its card like Alberta's (the zone's seasons would read as the park's).
   const SK_PARK = "In Saskatchewan's provincial parks and recreation sites, there are hunting seasons only where the Saskatchewan Hunters' Guide lists the park, and September seasons start later there.";
+  // The other provinces whose own rule closes provincial parks to hunting (rules 9 and 13 check, 2027-01-01: Algonquin and
+  // Nova Scotia's Dollar Lake invited a hunting trip): [the rule, its source, the source's page].
+  const PARK_LAW = {
+    on: ["Ontario's law doesn't allow hunting in a provincial park unless a regulation allows it there. The Ontario Hunting Regulations Summary has the details.", "Provincial Parks and Conservation Reserves Act, 2006", "https://www.ontario.ca/laws/statute/06p12"],
+    ns: ["Nova Scotia's regulations don't allow hunting in a provincial park without the Minister's written permission.", "Provincial Parks Regulations", "https://novascotia.ca/just/regulations/regs/ppregs.htm"],
+    nb: ["New Brunswick doesn't allow hunting or trapping inside a provincial park.", "New Brunswick: closed and restricted areas", "https://www2.gnb.ca/content/gnb/en/departments/erd/fish-and-wildlife/content/go-hunting/content/ClosedRestrictedAreas.html"],
+    nl: ["Newfoundland and Labrador doesn't allow hunting in its provincial parks, except waterway parks.", "NL Hunting and Trapping Guide", "https://www.gov.nl.ca/hunting-trapping-guide/"],
+  };
+  const parkLaw = (x) => (x.k === "park" && PARK_LAW[x.p]) || null;
+  const WATER_BY = { mv: ["Metro Vancouver says its water supply areas are closed to public access.", "Metro Vancouver", "https://metrovancouver.org/services/water/the-regional-system"],
+    crd: ["The Capital Regional District says there is no public access to this water supply area.", "Capital Regional District", "https://www.crd.ca/service/drinking-water/watershed-protection/greater-victoria-water-supply-area"] };
   // Settlement land. Yukon: "Information on hunting on First Nations Settlement Lands" (Government of Yukon) and the
   // Yukon Hunting Regulations Summary. NWT: "Harvesting wildlife on private lands" (Government of the Northwest Territories).
   const SETTLE = {
@@ -145,16 +159,16 @@
     return x;
   };
   // (The Tetlit Gwich'in land in the Yukon comes under the Gwich'in agreement, not the Yukon's two categories: the plain rule.)
-  const ruleOf = (x, k) => (x.k === "settle" && !(x.p === "yt" && /gwich/i.test(x.n || "")) && SETTLE[x.p]) || (x.k === "eco" && /^nature reserve/i.test(x.t || "") && NS_RESERVE) || (x.k === "park" && x.p === "sk" ? SK_PARK : x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || (x.k === "park" && x.p === "ab" ? AB_PARK : k.rule);
+  const ruleOf = (x, k) => (x.k === "water" && WATER_BY[x.o] && WATER_BY[x.o][0]) || (parkLaw(x) && parkLaw(x)[0]) || (x.k === "settle" && !(x.p === "yt" && /gwich/i.test(x.n || "")) && SETTLE[x.p]) || (x.k === "eco" && /^nature reserve/i.test(x.t || "") && NS_RESERVE) || (x.k === "park" && x.p === "sk" ? SK_PARK : x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || (x.k === "park" && x.p === "ab" ? AB_PARK : k.rule);
   // A spot inside one of these leads its card with it, its rule and its source (alex 2026-11-30: "is it supposed to tell
   // you the reason why"). The highest rank wins: no hunting, then closed or limited, then ask first, then no shooting.
-  const STOP_RANK = { national: 6, eco: 6, wilderness: 6, military: 6, qcpark: 6, preserve: 6, refuge: 5, qcclosed: 5, closed: 5, reserve: 4, metis: 4, settle: 4, trust: 4, town: 1 };
+  const STOP_RANK = { national: 6, eco: 6, wilderness: 6, military: 6, qcpark: 6, water: 6, preserve: 6, refuge: 5, qcclosed: 5, closed: 5, reserve: 4, metis: 4, settle: 4, trust: 4, town: 1 };
   // Alberta's provincial parks and recreation areas, migratory bird sanctuaries and national wildlife areas lead too
   // (alex 2026-12-15, "Yes, lead with the rule"): Little Fish Lake Provincial Park showed a green "In season today" and
   // "Plan a hunting trip here" above a rule saying hunting isn't allowed in most of them (Fable Hunting bug hunt pass 2, M9).
-  const areaRank = (x) => STOP_RANK[x.k] || (x.k === "pra" || (x.k === "park" && (x.p === "ab" || x.p === "sk")) || x.k === "mbs" || x.k === "nwa" ? 5 : 0);
+  const areaRank = (x) => STOP_RANK[x.k] || (x.k === "pra" || (x.k === "park" && (x.p === "ab" || x.p === "sk" || PARK_LAW[x.p])) || x.k === "mbs" || x.k === "nwa" ? 5 : 0);
   const STOP_HEAD = { 6: "No hunting here", 5: "Hunting closed or limited here", 4: "Ask first", 1: "Shooting is often banned here" };
-  const stopSrc = (x) => (x.p === "ab" ? "Alberta's open data (parks, reserves, Metis settlements, towns, military land)"
+  const stopSrc = (x) => (x.k === "water" ? `${(WATER_BY[x.o] || [0, "the area's operator"])[1]} (outline: DataBC community watersheds)` : x.p === "ab" ? "Alberta's open data (parks, reserves, Metis settlements, towns, military land)"
     : !x.p || x.p === "bc" ? (["reserve", "national"].includes(x.k) ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks, protected areas and town boundaries)")
     : x.k === "reserve" || x.k === "settle" ? "Canada Lands Survey" : ["national", "mbs", "nwa", "trust"].includes(x.k) ? "the Canadian Protected and Conserved Areas Database or the province's data" : "the province's open data");
   const stopHtml = ({ rank, x, k, link, src, upd, extra }) => `<div class="hn-stop" role="note" data-rank="${rank}" style="--c:${k.color}"><b>${STOP_HEAD[rank]}</b><span>${esc(lab(x, k))}</span>${x.n && x.n !== lab(x, k) ? `<span>${esc(x.n)}</span>` : ""}
@@ -1897,6 +1911,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         : x.k === "qcwres" || x.k === "qcpark" ? ` <a href="https://www.sepaq.com/" target="_blank" rel="noopener">Sépaq</a>`
         : x.k === "zec" ? ` <a href="https://reseauzec.com/" target="_blank" rel="noopener">Réseau Zec</a>`
         : x.k === "settle" && SETTLE_LINK[x.p] ? ` <a href="${SETTLE_LINK[x.p][0]}" target="_blank" rel="noopener">${SETTLE_LINK[x.p][1]}</a>`
+        : x.k === "water" && WATER_BY[x.o] ? ` <a href="${WATER_BY[x.o][2]}" target="_blank" rel="noopener">About this area</a>`
+        : parkLaw(x) ? ` <a href="${parkLaw(x)[2]}" target="_blank" rel="noopener">${parkLaw(x)[1]}</a>`
         : x.p && PV[x.p] ? ""
         : ["park", "protected", "conservancy", "rec", "eco"].includes(x.k) && x.p !== "ab" ? ` <a href="https://bcparks.ca/find-a-park/?q=${encodeURIComponent(x.n)}" target="_blank" rel="noopener">BC Parks</a>`
         : x.p === "ab" && ["park", "pra", "wildland", "natural", "rangeland", "wilderness", "eco"].includes(x.k) ? ` <a href="https://www.albertaparks.ca/" target="_blank" rel="noopener">Alberta Parks</a>`
@@ -2724,6 +2740,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       await loadPv(pvsIn(lat, lon, lat, lon));
       const r = at(A(), lat, lon);
       if (failed) r.failed = true;   // the outlines didn't load: callers say so instead of "none here" (ADV bug hunt M2, 2026-12-11)
+      r.built = pvsIn(lat, lon, lat, lon).map((k) => fileDate[`areas-${k}`]).filter(Boolean).concat(fileDate.areas || []).sort()[0] || "";   // the oldest file read (rule 9)
       return r;
     },
     async areasIn(s, w, n, e) {

@@ -191,6 +191,16 @@ async function lehZones() {
     return g.length ? { id: p.LIMITED_ENTRY_HUNTING_ZONE, s: title(p.LTD_ENTRY_HUNTING_ZONE_TYPE), l: p.LTD_ENTRY_HUNTING_ZONE_LABEL || "", mu: p.MANAGEMENT_UNITS || "", b: bbox(g), g } : null;
   }).filter(Boolean);
 }
+// Drinking water areas closed to the public (rules 9 and 13 check, 2027-01-01), on DataBC's community watershed outlines.
+// Only where the outline is the closed area: Capilano (Metro Vancouver), and Sooke Lake and Goldstream (Capital Regional
+// District). Left out: Seymour's outline also holds the public Lower Seymour Conservation Reserve, Leech has access by
+// permit, and Coquitlam isn't in the layer. The same list is in scripts/build-fishing.mjs.
+const WATER = { "Capilano Community Watershed": "mv", "Sooke Lake Community Watershed": "crd", "Goldstream Community Watershed": "crd" };
+async function waterAreas() {
+  const f = await databc("WHSE_WATER_MANAGEMENT.WLS_COMMUNITY_WS_PUB_SVW", ["CW_NAME"], `CW_NAME IN (${Object.keys(WATER).map((n) => `'${n}'`).join(",")})`).catch((e) => { log(`    water areas: ${e.message}`); return []; });
+  const got = f.map((x) => { const g = rings(x.geometry, 0.0006); return { k: "water", n: x.properties.CW_NAME.replace(/ Community Watershed$/, " water supply area"), o: WATER[x.properties.CW_NAME], b: bbox(g), g }; }).filter((x) => x.g.length);
+  return got.length ? got : ((readOld("areas.json") || {}).areas || []).filter((a) => a.k === "water");   // the layer didn't answer: the last file's
+}
 // k: what kind of place, with its hunting rule worked out on the site (hunting.js AREA_KINDS).
 async function bcAreas() {
   const out = [];
@@ -206,6 +216,7 @@ async function bcAreas() {
     const p = x.properties, g = rings(x.geometry, 0.0006);
     if (g.length) out.push({ k: "wma", n: title(p.WILDLIFE_MANAGEMENT_AREA_NAME || "Wildlife Management Area"), b: bbox(g), g });
   }
+  out.push(...await waterAreas());
   const np = await databc("WHSE_ADMIN_BOUNDARIES.CLAB_NATIONAL_PARKS", ["ENGLISH_NAME"]);
   for (const x of np) { const g = rings(x.geometry, 0.0006); if (g.length) out.push({ k: "national", n: x.properties.ENGLISH_NAME, b: bbox(g), g }); }
   const ir = await databc("WHSE_ADMIN_BOUNDARIES.CLAB_INDIAN_RESERVES", ["ENGLISH_NAME"]);

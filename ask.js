@@ -1229,6 +1229,8 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       if (stale()) return;
       const sp = norm(p.species).replace(/s$/, "");
       if (sp) ws = ws.filter((w) => w.sp.some((x) => norm(x).includes(sp)));
+      // Closed means closed: a water its rules close today isn't offered (2027-01-01).
+      if (F.closedNow) { const near = ws.slice(0, 14), shut = await Promise.all(near.map((w) => F.closedNow(w.n, w.c))); if (stale()) return; ws = near.filter((w, i) => !shut[i]); }
       const when = (d) => (/^\d{4}-\d\d-\d\d$/.test(d || "") ? new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : d || "");
       const rows = ws.slice(0, 10).map((w) => ({ title: `💧 ${esc(w.n)}`, sub: `${esc(w.sp.slice(0, 3).join(", "))}${w.last ? ` · last stocked ${esc(when(w.last))}` : ""} · ${fmtKm(w.d)} away`,
         go: () => { F.show(w.c[0], w.c[1], w.n); if (window.tfSnapTo) window.tfSnapTo("half"); } }));
