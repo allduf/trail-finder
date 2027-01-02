@@ -538,13 +538,23 @@ dialog.live .lv-pin { flex: none; }
       dlg = document.createElement("dialog");
       dlg.className = "live";
       dlg.addEventListener("click", onClick);
-      dlg.addEventListener("change", (e) => { if (e.target && e.target.id === "lvSaver") saver(e.target.checked); });
+      dlg.addEventListener("change", (e) => { if (e.target && e.target.id === "lvSaver") saver(e.target.checked); else if (e.target && /^(lvDue|lvHours)$/.test(e.target.id)) pastDue(); });
       dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
       document.body.append(dlg);
     }
     render(true);
     if (!dlg.open) dlg.showModal();
     poll();
+  }
+  // A share that stops before the "Back by" time never shows "Overdue": the dot is gone by then (alarms test 2027-01-02:
+  // back in 8 h, sharing for 4). Stop sharing after goes up to the first choice past it, on the screen.
+  function pastDue() {
+    const due = dlg.querySelector("#lvDue"), hrs = dlg.querySelector("#lvHours");
+    if (!due || !hrs || !+due.value || +hrs.value * 60 > +due.value) return;
+    const o = [...hrs.options].find((x) => +x.value * 60 > +due.value);
+    if (!o) return;
+    hrs.value = o.value;
+    if (window.tfToast) window.tfToast(t("Sharing now lasts past your Back by time, so they can see Overdue."));
   }
   function peopleHtml() {
     const all = shown();
@@ -616,7 +626,7 @@ dialog.live .lv-pin { flex: none; }
       const word = SPORT_WORD[sportNow()];
       const inLang = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);   // the friend reads it in the app's language
       if (window.tfShare) window.tfShare(ride() ? { title: inLang("Group ride"), text: inLang(`${me.name}'s group ride: see every rider on one map, and tap Join the group ride to show on it too:`), url: linkOf(me.grp) }
-        : { title: inLang("My live location"), text: inLang(`${me.name} is ${word}. See where I am${me.due ? `, back by ${clock(me.due)}` : ""}:`), url: linkOf(me.grp) });
+        : { title: inLang("My live location"), text: inLang(`${me.name} is ${word}. See where I am${me.due ? `, back by ${clock(me.due)}${window.tfTzWord && window.tfTzWord() ? ` (${window.tfTzWord()})` : ""}` : ""}:`), url: linkOf(me.grp) });
     } else if (a === "copy" && me) {
       const done = () => window.tfToast && window.tfToast("Link copied");
       if (navigator.clipboard) navigator.clipboard.writeText(linkOf(me.grp)).then(done, () => {});

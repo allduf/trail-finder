@@ -256,7 +256,7 @@
     // the note under the days still names them offline (no "today", so a saved copy names weekdays, never "Today").
     const c = w.check, dates = new Set(rows.map((r) => r.date));
     const check = c ? { ...c, today: "", splits: (c.splits || []).filter((x) => dates.has(x.date)) } : null;
-    return { snap: { at: Date.now(), rows, before, end, ele: Math.round(ele || w.elevation || 0), example: S.example(), check } };
+    return { snap: { at: Date.now(), rows, before, end, tz: w.timezone, ele: Math.round(ele || w.elevation || 0), example: S.example(), check } };
   }
   // A time on the page, in the page's language (trip-core.js when() stays English: it also goes into texts shared out).
   const dayL = (date) => new Date(date + "T12:00").toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { weekday: "short", month: "short", day: "numeric" });   // dayWord in the page's language
@@ -441,12 +441,12 @@
       ...(t.hut ? [`Cabin: ${t.hut.name || hutName(t)}, ${ll(t.hut.lat, t.hut.lon)} https://www.google.com/maps?q=${t.hut.lat.toFixed(5)},${t.hut.lon.toFixed(5)}`] : []),
       `Going in: ${dayWord(t.date)}${w ? `, ${w.from.replace(/^Park /, "parking ")} (${ll(w.line[0][0], w.line[0][1])}), ${w.km.toFixed(1)} km and ${fmtM(w.up)} up, about ${fmtH(w.hIn)}` : ""}`,
       ...(w && w.names && w.names.length ? [`Way in: via ${w.names.join(", ")}`] : []),
-      `Nights: ${t.nights}. Back at the car by ${when(pl.out)}`,
+      `Nights: ${t.nights}. Back at the car by ${pl.outW || when(pl.out)}`,
       ...(tours.length ? [`Lines we may ski: ${tours.join(", ")}`] : []),
       ...(pl.car ? [`Car: ${pl.car}${w ? " at the parking above" : ""}`] : []),
       `Gear: avalanche beacons, shovels, probes, first aid${hasSat ? ", satellite messenger" : ""}, ${t.nights + 1} days of food + a spare day`,
-      ``, sosJp(t) ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a backcountry ski trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
-        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a backcountry ski trip. They call Search and Rescue. Read them this plan.`,
+      ``, sosJp(t) ? `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a backcountry ski trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
+        : `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a backcountry ski trip. They call Search and Rescue. Read them this plan.`,
       ...(t.hut && t.hut.tags.operator ? [`The cabin is run by ${t.hut.tags.operator}${t.hut.tags.website ? ` (${t.hut.tags.website})` : ""}.`] : []),
     ].join("\n");
   }

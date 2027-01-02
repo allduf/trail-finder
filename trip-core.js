@@ -476,6 +476,41 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     return { who: pl.who != null ? pl.who : m.who || "", car: pl.car != null ? pl.car : m.car || "", friend: pl.friend != null ? pl.friend : m.friend || "",
       out: pl.out || `${outDay(t)}T16:00`, help: pl.help || `${outDay(t)}T20:00`, sent: pl.sent || 0, safe: pl.safe || 0, moved: pl.sent && !pl.safe && pl.moved ? 1 : 0 };
   };
+  // Whose clock the plan's times are on (alarms test 2027-01-02: a plan said "call 911 at 8:00 p.m." with no time zone, so
+  // a friend in Ontario would call three hours early, and the phone's own reminder moved when the rider drove into another
+  // time zone). The zone the plan was sent with; before that the trip's own (Japan, or its forecast's), else this
+  // phone's. "" = this phone's clock, for a plan sent before zones were kept.
+  const phoneTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } };
+  const tzOff = (tz, ms) => {   // minutes ahead of UTC at that moment; null for a zone this phone doesn't know
+    try {
+      const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(ms)).map((x) => [x.type, +x.value]));
+      return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - ms) / 60000);
+    } catch { return null; }
+  };
+  function wallAt(s, tz) {   // the moment a plan's "2027-01-06T16:00" happens in its zone
+    const u = tz ? Date.parse(s + ":00Z") : NaN, o = Number.isFinite(u) ? tzOff(tz, u) : null;
+    if (o == null) return new Date(s).getTime();
+    const o2 = tzOff(tz, u - o * 60000);
+    return u - (o2 == null ? o : o2) * 60000;
+  }
+  function planTz(t) {
+    const pl = t.plan || {}, here = phoneTz();
+    if (pl.tz) return pl.tz;
+    if (pl.sent) return "";
+    const own = t.hut && window.tfSOSAt && window.tfSOSAt(t).jp ? "Asia/Tokyo" : (t.snap && t.snap.tz) || "";
+    if (!/\//.test(own)) return here;   // (none, or a forecast that answered in GMT)
+    const at = Date.parse(planOf(t).out + ":00Z"), o = tzOff(own, at);
+    return o == null || o === tzOff(here, at) ? here : own;
+  }
+  const planAt = (t, k) => wallAt(planOf(t)[k], planTz(t));   // k: "out" or "help"
+  const tzWord = (tz) => (tz && window.tfTzWord ? window.tfTzWord(tz) : "");
+  // A time of the plan in words: with its zone for the contact (out), on this phone only when its clock differs.
+  const planWhen = (t, k, out) => {
+    const s = planOf(t)[k], tz = planTz(t), w = tzWord(tz);
+    return when(s) + (w && (out || planAt(t, k) !== new Date(s).getTime()) ? ` (${w})` : "");
+  };
+  const planFor = (t) => ({ ...planOf(t), outW: planWhen(t, "out", true), helpW: planWhen(t, "help", true) });   // for the kits' planText
+  const planSig = (t) => { const p = planOf(t); return `${p.out}|${p.help}`; };
   // The plan follows the trip's dates (Fable Hunting bug hunt pass 2, 2026-12-14, M6, every sport's trips: a plan sent
   // for Nov 3 stayed on Nov 3 after the trip moved to Nov 20, so the red "Back from your trip?" bar showed on Nov 4 and
   // no reminder was set for the real return). The plan remembers the trip's last day it was made for (plan.day); when
@@ -495,17 +530,17 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     t.plan = { ...pl, day, ...(pl.out ? { out: dayShift(pl.out, n) } : {}), ...(pl.help ? { help: dayShift(pl.help, n) } : {}), ...(pl.sent && !pl.safe ? { moved: 1 } : {}) };
     return true;
   }
-  const late = (t) => { const pl = t.plan; return !!(pl && pl.sent && !pl.safe && Date.now() > new Date(pl.out || `${outDay(t)}T16:00`).getTime()); };
+  const late = (t) => { const pl = t.plan; return !!(pl && pl.sent && !pl.safe && Date.now() > planAt(t, "out")); };
   const icsEsc = (s) => String(s).replace(/[\\;,]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
   const stamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   // One calendar event, its lines folded (75 bytes a line at most).
   const ics = (ev) => ["BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:-//Trail Finder//${K.w.prod}//EN`, "CALSCALE:GREGORIAN", "BEGIN:VEVENT", ...ev, "END:VEVENT", "END:VCALENDAR"]
     .map((l) => (l.match(/.{1,60}/gu) || [""]).join("\r\n ")).join("\r\n");
   function alertIcs(t) {
-    const pl = planOf(t), at = new Date(pl.help), who = pl.who || "your friend";
+    const pl = planFor(t), at = new Date(planAt(t, "help")), who = pl.who || "your friend";
     // The trip's own emergency number (110 in Japan, risk.js tfSOS; guarded for an old cached risk.js).
     const at911 = window.tfSOSAt ? window.tfSOSAt(t) : { tel: "911" }, sos = at911.tel, far = at911.jp && window.tfSOSFar;   // (the plan under it has the number from Canada)
-    return ics([`UID:tf-trip-${t.id}@trail-finder`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(at)}`, `DTEND:${stamp(new Date(at.getTime() + 30 * 60000))}`,
+    return ics([`UID:tf-trip-${t.id}@trail-finder`, `SEQUENCE:${Math.floor(Date.now() / 1000)}`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(at)}`, `DTEND:${stamp(new Date(at.getTime() + 30 * 60000))}`,
       `SUMMARY:${icsEsc(inLang(`Heard from ${who}? (${title(t)} trip)`))}`, ...(t.hut ? [`GEO:${t.hut.lat.toFixed(5)};${t.hut.lon.toFixed(5)}`] : []),
       `DESCRIPTION:${icsEsc(inLang(`Not heard from ${who} yet? If they haven't told you they're back, call ${sos} and say they're overdue on ${K.w.overdue}.\n\n${K.planText(t, pl)}`))}`,
       "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(inLang(`Not heard from ${who}? ${far ? "The plan has who to call" : `Call ${sos}`}`))}`, "TRIGGER:PT0M", "END:VALARM"]);
@@ -563,24 +598,42 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   // device has its reminder taken off here too (before, it stayed set: the start-up pass only saw the trips still there).
   const setKey = () => `backSet:${K.id}`;
   const setMark = (id, on) => { const l = store.get(setKey(), []).filter((x) => x !== id); if (on) l.push(id); store.set(setKey(), l.slice(-40)); };
-  async function remindOff(id) { if (LN) try { await LN.cancel({ notifications: [{ id: nid(id) }] }); setMark(id, false); } catch {} }
+  // One change at a time for each trip: I'm back tapped while the reminder was still being set left it set (alarms test 2027-01-02).
+  const lnBusy = new Map();
+  const lnNext = (id, fn) => { const p = (lnBusy.get(id) || Promise.resolve()).then(fn).catch(() => {}); lnBusy.set(id, p); return p; };
+  const lnOff = async (id) => { await LN.cancel({ notifications: [{ id: nid(id) }] }); setMark(id, false); };
+  const remindOff = (id) => (LN ? lnNext(id, () => lnOff(id)) : Promise.resolve());
   function remindSweep() { if (!LN) return; const have = new Set(trips().map((t) => t.id)); for (const id of store.get(setKey(), [])) if (!have.has(id)) remindOff(id); }
-  async function remindSet(t, ask) {
-    if (!LN) return;
-    try {
-      await remindOff(t.id);
-      const pl = planOf(t), at = new Date(pl.out);
-      if (!waiting(t) || !(at.getTime() > Date.now())) return;
+  function remindSet(t0, ask) {
+    if (!LN) return Promise.resolve();
+    return lnNext(t0.id, async () => {
+      await lnOff(t0.id);
+      let t = tripById(t0.id);   // as it is now: it may have been marked back or deleted since this was asked
+      const due = () => !!t && waiting(t) && planAt(t, "out") > Date.now();
+      if (!due()) return;
       let p = await LN.checkPermissions();
       // Not allowed yet: first a short why on the plan (askHtml), and the phone's own Allow box only after Turn on.
       // Not now (or the phone's Don't Allow) means it never asks again (tf:backAsk, this phone only), like #822's ask.
       if (/^prompt/.test(p.display) && ask === true && !store.get("backAsk", 0)) { askFor = t.id; if (cur && cur.id === t.id) renderPlan(); return; }
       if (/^prompt/.test(p.display) && ask === "go") p = await LN.requestPermissions();
       if (p.display !== "granted") { if (ask === "go") { store.set("backAsk", 1); toast("Notifications are off for Trail Finder: the reminder shows only when the app is open."); } return; }
-      await LN.schedule({ notifications: [{ id: nid(t.id), title: tr("Back from your trip?"), body: `${title(t)}: ${tr("your return time has passed. Tap I'm back in Trail Finder and tell your contact.")}`,
-        schedule: { at, allowWhileIdle: true }, extra: { tfTrip: t.id, sport: K.id } }] });
+      t = tripById(t0.id);   // (the Allow box can stay open a while)
+      if (!due()) return;
+      await LN.schedule({ notifications: [{ id: nid(t.id), title: tr("Back from your trip?"), body: `${title(t)}${window.tfLang && window.tfLang.lang === "fr" ? "\u00a0" : ""}: ${tr("your return time has passed. Tap I'm back in Trail Finder and tell your contact.")}`,
+        schedule: { at: new Date(planAt(t, "out")), allowWhileIdle: true }, extra: { tfTrip: t.id, sport: K.id } }] });
       setMark(t.id, true);
-    } catch {}
+    });
+  }
+  // I'm back: the message to your contact. Closed without sending it, the plan keeps a button to send it (plan.told 0):
+  // it was gone with the first tap, and the contact was never told (alarms test 2027-01-02).
+  function tellBack(t) {
+    const pl = planOf(t);
+    shareText("Back", `${pl.who ? `${pl.who}: back` : "We're back"} from ${title(t)}, ${when(pl.safe || Date.now()).replace(/\.$/, "")}. You can delete the late alert.`).then((ok) => {
+      const x = tripById(t.id);
+      if (!x || !x.plan || !x.plan.safe || x.plan.told === (ok ? 1 : 0)) return;
+      x.plan = { ...x.plan, told: ok ? 1 : 0 }; putTrip(x);
+      if (cur && cur.id === x.id) renderPlan();
+    });
   }
   // The bar: one for every sport (each sport's trips add their own rows), at the top of whatever screen is open.
   const snoozed = () => { try { return JSON.parse(sessionStorage.getItem("tf:backLater") || "{}"); } catch { return {}; } };
@@ -603,18 +656,18 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     }
     bar.querySelectorAll(`[data-k^="${K.id}:"]`).forEach((x) => x.remove());
     const sn = snoozed(), icon = (e) => (window.tfLine ? window.tfLine(e, 18) : "");
-    for (const t of trips().filter((x) => late(x) && Date.now() - new Date(planOf(x).out).getTime() < 3 * 864e5)) {   // up to 3 days after
+    for (const t of trips().filter((x) => late(x) && Date.now() - planAt(x, "out") < 3 * 864e5)) {   // up to 3 days after
       const key = `${K.id}:${t.id}`;
       if ((sn[key] || 0) > Date.now()) continue;
-      const pl = planOf(t), row = document.createElement("div");
+      const row = document.createElement("div");
       row.className = "tpb"; row.dataset.k = key;
-      row.innerHTML = `<p><b>${icon("⏰")}<span>Back from your trip?</span></b><span>${esc(title(t))}</span> · <span>Return time:</span> <span>${esc(when(pl.out))}</span><br><span>Tap I'm back and tell your contact.</span></p>
+      row.innerHTML = `<p><b>${icon("⏰")}<span>Back from your trip?</span></b><span>${esc(title(t))}</span> · <span>Return time:</span> <span>${esc(planWhen(t, "out"))}</span><br><span>Tap I'm back and tell your contact.</span></p>
         <div><button type="button" class="go" data-back="1">${icon("✅")}<span>I'm back</span></button><button type="button" data-later="1">Not yet</button></div>`;
       row.querySelector("[data-back]").onclick = () => {
         const x = tripById(t.id) || t;
         x.plan = { ...(x.plan || {}), safe: Date.now() }; putTrip(x); remindOff(x.id); backSync();
         if (cur && cur.id === x.id) renderPlan();
-        shareText("Back", `${pl.who || "We"}: back from ${title(x)}, ${when(Date.now())}. You can delete the late alert.`);
+        tellBack(x);
       };
       row.querySelector("[data-later]").onclick = () => {   // away for 30 minutes, then back until I'm back is tapped
         const s = snoozed(); s[key] = Date.now() + 30 * 60000;
@@ -626,11 +679,16 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     bar.hidden = !bar.children.length;
   }
   function planHtml(t) {
-    const pl = planOf(t), isLate = late(t);
-    const status = pl.safe ? `<p class="sk-note">✅ <span>You tapped I'm back:</span> <span>${esc(when(pl.safe))}</span></p>`
-      : isLate ? `<p class="tp-late"><span>Past your return time:</span> <span>${esc(when(pl.out))}</span><br><span>Back? Tap I'm back and tell your contact.</span>${Date.now() > new Date(pl.help).getTime() ? ` <span>Their calendar alert has gone off.</span>` : ""}</p>`
-      : pl.moved ? `<p class="tp-late"><span>Your dates or times changed: send the plan again.</span><br><span>Your contact still has the old times, and a late alert already in their calendar rings at the old time.</span><br><span>Your reminder:</span> <span>${esc(when(pl.out))}</span></p>`
-      : pl.sent ? `<p class="sk-note"><span>Sent:</span> <span>${esc(when(pl.sent))}</span><br><span>Your reminder:</span> <span>${esc(when(pl.out))}</span><br><span>Their calendar alert:</span> <span>${esc(when(pl.help))}</span></p>` : "";
+    const pl = planOf(t), isLate = late(t), sent = t.plan || {}, out = esc(when(pl.out)), zone = tzWord(planTz(t));   // (whose clock: the line under the two times)
+    // What the contact really has: the plan (sent.txt) and the calendar alert (sent.cal), each with the times it was sent
+    // with. The card said "Their calendar alert: 8:00 p.m." with only the message sent (alarms test 2027-01-02). A plan
+    // sent before these were kept (neither): nothing is said about the alert.
+    const cal = sent.cal === planSig(t) ? `<br><span>Their calendar alert:</span> <span>${esc(when(pl.help))}</span>` : sent.txt && !sent.cal ? `<br><span>The late alert for their calendar hasn't been sent.</span>` : "";
+    const calOld = sent.cal && sent.txt === planSig(t);   // the new plan went out, the calendar alert in their phone is the old one
+    const status = pl.safe ? `<p class="sk-note">✅ <span>You tapped I'm back:</span> <span>${esc(when(pl.safe))}</span>${sent.told === 0 ? `<br><span>The message to your contact wasn't sent.</span>` : ""}</p>`
+      : isLate ? `<p class="tp-late"><span>Past your return time:</span> <span>${out}</span><br><span>Back? Tap I'm back and tell your contact.</span>${Date.now() > planAt(t, "help") ? ` <span>${sent.cal === planSig(t) ? "Their calendar alert has gone off." : "The time you gave to call for help has passed."}</span>` : ""}</p>`
+      : pl.moved ? `<p class="tp-late">${calOld ? `<span>Your contact has the new times, but the late alert in their calendar still rings at the old time: send the late alert again.</span>` : `<span>Your dates or times changed: send the plan again.</span><br><span>Your contact still has the old times, and a late alert already in their calendar rings at the old time.</span>`}<br><span>Your reminder:</span> <span>${out}</span></p>`
+      : pl.sent ? `<p class="sk-note"><span>Sent:</span> <span>${esc(when(pl.sent))}</span><br><span>Your reminder:</span> <span>${out}</span>${cal}</p>` : "";
     return `<details class="tp-plan" ${t.planOpen || isLate || pl.moved ? "open" : ""}><summary>🛟 Tell someone your plan${isLate ? ` <small class="tp-late-tag">Overdue</small>` : pl.moved ? ` <small class="tp-late-tag">Send again</small>` : pl.sent ? " <small>sent</small>" : ""}</summary>
       <p class="sk-note">Leave it with someone at home: if you don't check in, they call for help.</p>
       <div class="tp-plan-form">
@@ -640,9 +698,10 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
         <label class="wide">Return time<input type="datetime-local" data-pl="out" value="${esc(pl.out)}"></label>
         <label class="wide">Call for help at (if no word from you)<input type="datetime-local" data-pl="help" value="${esc(pl.help)}"></label>
       </div>
+      ${zone && !pl.safe ? `<p class="sk-note">These times are ${esc(zone)}.</p>` : ""}
       ${status}${askHtml(t)}
       <div class="tp-btns"><button type="button" class="go" data-tp="plansend">📤 Send the trip plan</button><button type="button" data-tp="planics">⏰ Late alert for their calendar</button>
-        ${window.tfLive ? `<button type="button" data-tp="live">📍 Live location</button>` : ""}${pl.sent && !pl.safe ? `<button type="button" data-tp="safe">✅ I'm back</button>` : ""}</div>
+        ${window.tfLive ? `<button type="button" data-tp="live">📍 Live location</button>` : ""}${pl.sent && !pl.safe ? `<button type="button" data-tp="safe">✅ I'm back</button>` : pl.safe && sent.told === 0 ? `<button type="button" class="go" data-tp="safe">📤 Tell your contact</button>` : ""}</div>
       <p class="sk-note">${LN ? "If you haven't tapped I'm back by your return time, this phone reminds you to tell your contact." : "If you haven't tapped I'm back by your return time, Trail Finder reminds you to tell your contact when it's open."} It's only a reminder: Trail Finder never contacts anyone for you.</p>
       <p class="sk-note">The late alert is a calendar event: it rings on their phone at "Call for help at" with what to do. Live location only sends where you have signal.</p><p class="sk-note">Trail Finder doesn't call for help itself: your friend does.</p></details>`;
   }
@@ -1278,22 +1337,26 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     else if (k === "packback") { t.hide = []; tplSet((v) => ({ ...v, hide: [] })); putTrip(t); renderPack(); }
     else if (k === "fitall") { const bb = tripBounds(t); if (bb) map.fitBounds(bb, { padding: [30, 30], maxZoom: 15 }); if (window.tfSnapTo) window.tfSnapTo("peek"); }
     else if (k === "plansend" || k === "planics") {
-      const pl = planOf(t);
+      const tz = planTz(t) || phoneTz(), t2 = { ...t, plan: { ...(t.plan || {}), tz } }, pl = planFor(t2);   // t2: a plan sent before zones were kept gets this phone's
       if (new Date(pl.help) <= new Date(pl.out)) { toast("Call for help at must be after your out time."); return; }
       const go = k === "plansend" ? shareText(`Trip plan: ${title(t)}`, K.planText(t, pl))
-        : shareFile(alertIcs(t), `trip-alert-${slug(t)}.ics`, "text/calendar", `Add this to your calendar: it rings at ${when(pl.help)} if you haven't heard from ${pl.who || "me"}.`);
-      go.then((ok) => { if (!ok) return; t.plan = { ...(t.plan || {}), who: pl.who, car: pl.car, friend: pl.friend, out: pl.out, help: pl.help, sent: t.plan && t.plan.sent || Date.now(), safe: 0, moved: 0, day: outDay(t) }; putTrip(t); renderPlan(); renderPack(); remindSet(t, true); backSync(); });
+        : shareFile(alertIcs(t2), `trip-alert-${slug(t)}.ics`, "text/calendar", `Add this to your calendar: it rings at ${pl.helpW} if you haven't heard from ${pl.who || "me"}.`);
+      // The calendar alert has the whole plan in it. The message alone leaves an older alert ringing at the old time: the
+      // plan then asks for that one too (alarms test 2027-01-02).
+      go.then((ok) => { if (!ok) return; const was = t.plan || {}, sig = `${pl.out}|${pl.help}`, ics = k === "planics";
+        t.plan = { ...was, who: pl.who, car: pl.car, friend: pl.friend, out: pl.out, help: pl.help, tz, sent: Date.now(), safe: 0, told: 1, ...(ics ? { cal: sig } : { txt: sig }),
+          moved: !ics && was.moved && was.cal && was.cal !== sig ? 1 : 0, day: outDay(t) }; putTrip(t); renderPlan(); renderPack(); remindSet(t, true); backSync(); });
     } else if (k === "safe") {
       // I'm back: the trip is marked back (the reminder is cancelled) and the message to your contact is ready to send.
-      const pl = planOf(t);
+      if (planOf(t).safe) { tellBack(t); return; }   // the message again
       t.plan = { ...(t.plan || {}), safe: Date.now() }; putTrip(t); renderPlan(); remindOff(t.id); backSync();
-      shareText("Back", `${pl.who || "We"}: back from ${title(t)}, ${when(Date.now())}. You can delete the late alert.`);
+      tellBack(t);
     } else if (k === "backon" || k === "backno") {
       askFor = ""; renderPlan();
       if (k === "backon") remindSet(t, "go"); else store.set("backAsk", 1);
     } else if (k === "live" && window.tfLive) window.tfLive.open();
     else if (k === "del") {
-      if (!confirm(t.share ? `Take the ${title(t)} trip off your phone? The rest of the group keeps it.` : `Delete your trip to ${title(t)}?`)) return;
+      if (!confirm(t.share ? `Take the ${title(t)} trip off your phone? The rest of the group keeps it.` : `Delete your trip to ${title(t)}?${waiting(t) ? ` ${tr("Your contact still has the plan: tell them it's off.")}` : ""}`)) return;
       if (window.tfAccount && window.tfAccount.gone) window.tfAccount.gone(K.key, t.id);   // so the account doesn't bring it back
       store.set(K.key, trips().filter((x) => x.id !== t.id)); close(); remindOff(t.id); backSync();
     } else if (k === "off") {

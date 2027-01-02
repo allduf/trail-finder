@@ -1,0 +1,214 @@
+// Alarms and emergency features (alex 2027-01-01 "Start many big test"): trip plans, the I'm back reminder, the late
+// alert, Adventure moto's check-in alarm and live location, in every sport, English and French, in two time zones.
+// Called by scripts/phone-test.mjs with its own helpers: alarmsCheck({ phone, step, SITE, wait, SPORTS, PHONE }).
+// What the test found, each step below failing before its fix:
+//  - A plan said "call 911 at 8:00 p.m." with no time zone (a friend in Ontario would call three hours early), and the
+//    phone's reminder moved by three hours when the phone changed time zone.
+//  - The card said "Their calendar alert: 8:00 p.m." when only the message had been sent, and after the dates moved,
+//    sending the message alone stopped the "send again" though the alert in the contact's calendar kept the old time.
+//  - I'm back: the share sheet closed without sending left no way to tell the contact; tapped while the reminder was
+//    still being set, the reminder stayed set; a trip marked back on another device kept its reminder here unless that
+//    trip's sport was open.
+//  - Check-in alarm: with no location no text opened at all; another sport opened mid-ride turned it off; its emergency
+//    number was the map's place, not the rider's.
+//  - Live location: a share could stop before its Back by time, so nobody ever saw "Overdue".
+// (The French wordings: scripts/i18n/samples-alarms-test.txt.)
+
+const KITS = [["ski", "ski", "skiTrips"], ["hike", "hike", "hikeTrips"], ["fish", "fish", "fishingTrips"], ["hunt", "hunt", "huntTrips"], ["moto", "moto", "motoTrips"], ["mtb", "bike", "bikeTrips"]];
+
+// The phone app, as the page sees it: its notifications and its share sheet, kept in window.__al.
+function appPhone({ seed, lang }) {
+  const A = (window.__al = { pend: {}, shares: [], abort: false, slow: 0 });
+  const LN = {
+    checkPermissions: async () => { if (A.slow) await new Promise((r) => setTimeout(r, A.slow)); return { display: "granted" }; }, requestPermissions: async () => ({ display: "granted" }),
+    schedule: async (o) => { for (const n of o.notifications) A.pend[n.id] = { at: new Date(n.schedule.at).getTime(), body: n.body, trip: (n.extra || {}).tfTrip }; },
+    cancel: async (o) => { for (const n of o.notifications) { delete A.pend[n.id]; (A.off = A.off || []).push(n.id); } }, addListener: () => ({ remove() {} }) };
+  const Share = { share: async (o) => { A.shares.push({ title: o.title, text: o.text }); if (A.abort) throw new Error("Share canceled"); return {}; } };
+  const none = new Proxy({}, { get: () => async () => ({}) });
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "ios", PluginHeaders: [{ name: "LocalNotifications", methods: [] }], Plugins: {}, isPluginAvailable: () => false,
+    registerPlugin: (n) => (n === "LocalNotifications" ? LN : n === "Share" ? Share : none), nativePromise: async () => ({}), addListener() {} };
+  // Pictures and files go through the web share, which carries them (native.js).
+  navigator.canShare = () => true;
+  navigator.share = async (o) => { const f = o.files && o.files[0]; A.shares.push({ title: o.title, text: o.text, ics: f ? await f.text() : "" }); if (A.abort) throw new DOMException("x", "AbortError"); };
+  try {
+    localStorage.setItem("tf:lang", lang);
+    localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
+    if (!sessionStorage.getItem("tf:alSeed")) { sessionStorage.setItem("tf:alSeed", "1"); for (const [k, v] of Object.entries(seed || {})) localStorage.setItem(k, v); }
+  } catch {}
+}
+const unfold = (s) => String(s || "").replace(/\r\n /g, "").replace(/\\n/g, "\n").replace(/\\([,;\\])/g, "$1");
+
+export async function alarmsCheck(h) {
+  const { phone, step, SITE, wait, SPORTS, PHONE } = h;
+  const kits = KITS.filter((k) => SPORTS.includes(k[0]));
+  async function open(tz, lang, seed, time = "2027-01-02T18:00:00Z") {
+    const p = await phone({ ...PHONE, timezoneId: tz }), { page } = p;
+    await page.clock.install({ time: new Date(time) }); await page.clock.resume();
+    await p.ctx.addInitScript(appPhone, { seed, lang });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 1500 }).catch(() => {});
+    await page.keyboard.press("Escape").catch(() => {});
+    return p;
+  }
+  const sportOn = async (page, sport, kit) => {
+    await page.evaluate((s) => { const el = document.getElementById("sport"); if (el.value !== s || !document.body.classList.contains("sport-" + s)) { el.value = s; el.dispatchEvent(new Event("change")); } }, sport);
+    await page.waitForFunction((k) => window.tfTrips && window.tfTrips[k], kit, { timeout: 20_000 });
+  };
+  // A tap on a plan's button, then what the card says and what the phone holds for that trip.
+  const look = (page, kit) => page.evaluate((k) => {
+    const el = [...document.querySelectorAll(".tp-plan")].find((x) => x.getClientRects().length), t = window.tfTrips[k].cur(), A = window.__al;
+    return { text: el ? el.textContent.replace(/\s+/g, " ") : "", btns: el ? [...el.querySelectorAll("button[data-tp]")].map((b) => b.dataset.tp) : [], plan: (t && t.plan) || {}, id: t && t.id,
+      pend: Object.values(A.pend).filter((x) => t && x.trip === t.id), last: A.shares[A.shares.length - 1] || {}, n: A.shares.length };
+  }, kit);
+  const tap = async (page, what) => {
+    await page.evaluate((w) => { const el = [...document.querySelectorAll(".tp-plan")].find((x) => x.getClientRects().length); el.open = true; el.querySelector(`[data-tp=${w}]`).click(); }, what);
+    await wait(350);
+  };
+  // Jan 6, 4 p.m. and 8 p.m. in Vancouver, asked of the test browser: its time zone data may or may not know that BC stays
+  // on UTC-7 in winter.
+  let OUT = 0, HELP = "";
+
+  let saved = null;
+  {
+    const p = await open("America/Vancouver", "en"), { page } = p;
+    try {
+      [OUT, HELP] = await page.evaluate(() => [new Date("2027-01-06T16:00").getTime(), new Date("2027-01-06T20:00").toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z")]);
+      for (const [sport, kit, key] of kits) await step(p, sport, "Trip plan: its time zone, and the calendar alert told apart from the message", async () => {
+        await sportOn(page, sport, kit);
+        await page.evaluate((k) => { const T = window.tfTrips[k], t = T.newTrip(); t.name = "Alice Lake"; t.hut = { lat: 49.78, lon: -123.12, name: "Alice Lake", kind: "camp", tags: {} }; t.date = "2027-01-04"; t.nights = 2; T.start(t); }, kit);
+        await page.waitForFunction(() => [...document.querySelectorAll(".tp-plan")].some((x) => x.getClientRects().length), null, { timeout: 10_000 });
+        await tap(page, "plansend");
+        const a = await look(page, kit);
+        if (!/Back( at the (car|truck))? by Wed, Jan\.? 6, 4:00 p\.m\. \(Vancouver time\)/.test(a.last.text || "") || !/haven't heard from us by Wed, Jan\.? 6, 8:00 p\.m\. \(Vancouver time\): call 911/.test(a.last.text || ""))
+          throw new Error(`the plan sent doesn't say whose clock its times are on: ${String(a.last.text).match(/.*Jan\.? 6.*/g)}`);
+        if (/Their calendar alert:/.test(a.text) || !/The late alert for their calendar hasn't been sent\./.test(a.text)) throw new Error("only the message was sent, but the card speaks of a calendar alert the contact has");
+        if (a.pend.length !== 1 || a.pend[0].at !== OUT) throw new Error(`the phone's reminder is wrong: ${JSON.stringify(a.pend)}`);
+        await tap(page, "planics");
+        const b = await look(page, kit), ics = unfold(b.last.ics);
+        if (!ics.includes(`DTSTART:${HELP}`) || !/\(Vancouver time\)/.test(ics)) throw new Error("the calendar alert has the wrong time or no time zone");
+        if (/overdue on a bikepacking/.test(ics)) throw new Error("the calendar alert of a mountain bike trip says bikepacking");
+        if (!/Their calendar alert: ?Wed, Jan\.? 6, 8:00 p\.m\./.test(b.text)) throw new Error("the calendar alert was sent, but the card doesn't say when it rings");
+        // One day longer: the new plan is sent, the alert in the contact's calendar still rings on the old day.
+        await page.evaluate(() => [...document.querySelectorAll('.tp-card button[data-tp="n+"]')].find((x) => x.getClientRects().length).click());
+        await wait(200);
+        await tap(page, "plansend");
+        const c = await look(page, kit);
+        if (!/late alert in their calendar still rings at the old time/.test(c.text)) throw new Error("the trip moved and only the message was sent again: the card doesn't say that the calendar alert is the old one");
+        await tap(page, "planics");
+        const d = await look(page, kit);
+        if (/still rings at the old time|send the plan again/i.test(d.text)) throw new Error("both were sent again, but the card still asks for it");
+        await page.evaluate(() => [...document.querySelectorAll('.tp-card button[data-tp="n-"]')].find((x) => x.getClientRects().length).click());
+        await wait(200); await tap(page, "safe");
+        const e = await look(page, kit);
+        if (!/^We're back from Alice Lake, .+ [ap]\.m\. You can delete the late alert\.$/.test(e.last.text || "")) throw new Error(`the I'm back message reads "${e.last.text}"`);
+        await tap(page, "planics");   // told again for the steps below
+        await page.evaluate((k) => window.tfTrips[k].close(), kit);
+      }, 200);
+      saved = await page.evaluate((keys) => { const o = {}; for (const k of keys) o["tf:" + k] = localStorage.getItem("tf:" + k); return o; }, kits.map((k) => k[2]));
+    } finally { await p.ctx.close(); }
+  }
+
+  // The same trips on a phone that is now in Ontario, in French: the reminder keeps its moment.
+  {
+    const p = await open("America/Toronto", "fr", saved), { page } = p;
+    try {
+      for (const [sport, kit, key] of kits) await step(p, sport, "Trip plan in another time zone, and I'm back", async () => {
+        await sportOn(page, sport, kit);
+        await page.evaluate(([k, key]) => window.tfTrips[k].start(JSON.parse(localStorage.getItem("tf:" + key))[0]), [kit, key]);
+        await page.waitForFunction((k) => Object.values(window.__al.pend).some((x) => x.trip === window.tfTrips[k].cur().id), kit, { timeout: 8000 }).catch(() => {});
+        await wait(300);
+        const a = await look(page, kit);
+        if (a.pend.length !== 1 || a.pend[0].at !== OUT) throw new Error(`three hours east, the reminder is at ${a.pend[0] ? new Date(a.pend[0].at).toISOString() : "nothing"} instead of the same moment`);
+        if (!/16 h/.test(a.text) || !/Ces heures sont à l'heure de Vancouver/.test(a.text)) throw new Error(`in another time zone the card doesn't say whose clock the return time is on: ${a.text.slice(0, 200)}`);
+        if (!/^Alice Lake\u00a0: /.test(a.pend[0].body)) throw new Error(`the reminder's French colon: "${a.pend[0].body}"`);
+        await tap(page, "plansend");
+        const t = (await look(page, kit)).last.text || "";
+        if (!/20 h \(heure de Vancouver\)/.test(t) || /time\)|haven't|Back (at|by)/.test(t)) throw new Error(`the plan in French: ${t.slice(0, 300)}`);
+        // I'm back tapped while the reminder is still being set: it must not stay set. The share sheet closed without
+        // sending: the plan keeps a way to tell the contact.
+        await page.evaluate(() => { const A = window.__al; A.slow = 400; const el = [...document.querySelectorAll(".tp-plan")].find((x) => x.getClientRects().length); el.querySelector("[data-tp=plansend]").click(); });
+        await wait(100);
+        await page.evaluate(() => { window.__al.abort = true; });
+        await tap(page, "safe"); await wait(700);
+        const c = await look(page, kit);
+        if (c.pend.length) throw new Error("I'm back was tapped and the phone still has its reminder");
+        if (!c.btns.includes("safe") || !/n'a pas été envoyé/.test(c.text)) throw new Error("the message to the contact was closed without sending, and the plan has no way left to send it");
+        await page.evaluate(() => { window.__al.abort = false; window.__al.slow = 0; });
+        await tap(page, "safe");
+        const d = await look(page, kit);
+        if (d.n !== c.n + 1 || d.btns.includes("safe")) throw new Error("the message to the contact was sent, but the plan still asks for it");
+        await page.evaluate((k) => window.tfTrips[k].close(), kit);
+      }, 200);
+    } finally { await p.ctx.close(); }
+  }
+
+  // A hiking trip marked back on another device while this phone is in Mountain biking: its reminder comes off here.
+  if (SPORTS.includes("hike") && SPORTS.includes("mtb")) {
+    const t = { id: "tback", name: "Alice Lake", date: "2027-01-04", nights: 2, people: 2, hut: { lat: 49.78, lon: -123.12, name: "Alice Lake", kind: "camp", tags: {} }, plan: { out: "2027-01-06T16:00", help: "2027-01-06T20:00", sent: 1, safe: 1, day: "2027-01-06" } };
+    const p = await open("America/Vancouver", "en", { "tf:sport": '"mtb"', "tf:hikeTrips": JSON.stringify([t, { ...t, id: "told", name: "Elfin Lakes", plan: { ...t.plan, safe: 0 } }]), "tf:backSet:hike": '["tback"]' }), { page } = p;
+    try {
+      await step(p, "hike", "A trip marked back on another device loses its reminder whatever sport is open", async () => {
+        await page.waitForFunction(() => localStorage.getItem("tf:backSet:hike") === "[]", null, { timeout: 15_000 }).catch(() => { throw new Error("the trip is back, and this phone kept its reminder because Hiking isn't open"); });
+      }, 200);
+      await step(p, "hike", "A plan sent before time zones were kept says its zone when it is sent again", async () => {
+        await sportOn(page, "hike", "hike");
+        await page.evaluate(() => window.tfTrips.hike.start(JSON.parse(localStorage.getItem("tf:hikeTrips")).find((x) => x.id === "told")));
+        await page.waitForFunction(() => [...document.querySelectorAll(".tp-plan")].some((x) => x.getClientRects().length), null, { timeout: 10_000 });
+        const a = await look(page, "hike");
+        if (/Their calendar alert|hasn't been sent/.test(a.text)) throw new Error("an older plan: the card claims to know whether the calendar alert was sent");
+        await tap(page, "plansend");
+        const b = await look(page, "hike");
+        if (!/8:00 p\.m\. \(Vancouver time\): call 911/.test(b.last.text || "") || b.plan.tz !== "America/Vancouver") throw new Error("an older plan sent again has no time zone");
+      }, 200);
+      await step(p, "cards", "Live location: sharing never stops before the Back by time", async () => {
+        await page.waitForFunction(() => window.tfLive, null, { timeout: 10_000 });
+        const r = await page.evaluate(() => {
+          window.tfLive.open();
+          const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); };
+          set("lvHours", "4"); set("lvDue", "480"); const a = document.getElementById("lvHours").value;
+          set("lvDue", "60"); set("lvHours", "2"); const b = document.getElementById("lvHours").value;
+          document.querySelector("dialog.live [data-a=close]").click();
+          return { a, b };
+        });
+        if (+r.a <= 8) throw new Error(`back in 8 h but sharing stops after ${r.a} h: nobody would see Overdue`);
+        if (r.b !== "2") throw new Error(`back in 1 h, sharing for 2 h was changed to ${r.b} h`);
+      }, 200);
+    } finally { await p.ctx.close(); }
+  }
+
+  if (SPORTS.includes("moto")) {
+    const p = await open("America/Vancouver", "en", { "tf:sport": '"moto"' }), { page } = p;
+    try {
+      await step(p, "moto", "Check-in alarm: no location, another sport opened, and the number where the rider is", async () => {
+        await sportOn(page, "moto", "moto");
+        await page.waitForFunction(() => window.tfMoto && window.tfMoto.smsTest && window.tfRide, null, { timeout: 15_000 });
+        const r = await page.evaluate(async () => {
+          const T = window.tfMoto, R = window.tfRide, was = R.riding, y = window.tfYouNow, out = {}, mins = [], set = (s) => { const el = document.getElementById("sport"); el.value = s; el.dispatchEvent(new Event("change")); };
+          const NA = async (o) => { mins.push(o.mins); return { mins: o.mins, ringing: false, rangAt: 0 }; }, nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+          try {
+            await T.safeTest(null, { on: true, mins: 30, name: "Sam", phone: "+16045550123" });
+            // No location at all, then Text now.
+            window.tfYouNow = () => null;
+            T.smsTest((u) => { out.sms = decodeURIComponent(u); });
+            T.ringTest(60); document.querySelector(".mt-alarm [data-help]").click(); await nap(50);
+            // The rider in BC, the map left over Japan.
+            window.tfYouNow = () => ({ lat: 50.1, lon: -122.95 });
+            window.tfLeaflet.setView([42.86, 140.7], 10, { animate: false });
+            T.ringTest(60); out.tel = document.querySelector(".mt-alarm a[href^=tel]").getAttribute("href"); document.querySelector(".mt-alarm [data-ok]").click();
+            window.tfLeaflet.setView([50.1, -122.95], 11, { animate: false });
+            // A ride started in Adventure moto, then a look at the ski map.
+            R.riding = () => true; window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: true } }));
+            await T.naTest(NA); set("mtb"); await nap(300); out.other = mins[mins.length - 1];
+            R.riding = () => false; window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: false } })); await nap(100); out.end = mins[mins.length - 1];
+          } finally { R.riding = was; window.tfYouNow = y; T.smsTest(null); await T.naTest(null); await T.safeTest(null, { on: false }); set("moto"); }
+          return out;
+        });
+        if (!r.sms || !/^sms:\+16045550123/.test(r.sms) || !/I may need help/.test(r.sms) || !/doesn't have my location/.test(r.sms)) throw new Error(`with no location the alarm opened no text to the contact: ${r.sms}`);
+        if (r.tel !== "tel:911") throw new Error(`the rider is in BC and the alarm offers ${r.tel}`);
+        if (r.other !== 30) throw new Error(`another sport opened mid-ride turned the check-in alarm off (${r.other})`);
+        if (r.end !== 0) throw new Error("the ride ended in another sport and the alarm stayed on");
+      }, 200);
+    } finally { await p.ctx.close(); }
+  }
+}
