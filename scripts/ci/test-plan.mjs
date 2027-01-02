@@ -8,7 +8,8 @@
 //     supabase/, anything new): every test.
 //  2. phone-test.yml, this file, and the scripts that build the website people get (pages.yml names them): every test.
 //  3. A QUIET file (notes, workflows, test and data-job scripts, ios-test/): only the tests that use it. A test uses a
-//     file when its job in phone-test.yml names it, when a script of the test imports it, or when one of those scripts
+//     file when its job in phone-test.yml names it, when a script of the test imports it (an import put together while
+//     the test runs counts for every file that starts like it), or when one of those scripts
 //     names it, or a folder it is in, between quotes in its code (the conditions test reads app-build.yml, for one).
 //     Comments don't count.
 //  4. The legal and help pages: the phone and computer tests (they read every page), and any test that names the page.
@@ -38,14 +39,17 @@ const noComments = (s) => s.replace(/(^|\s)\/\/.*$/gm, "$1");
 
 // The scripts a piece of a workflow runs: the ones it names, and everything they import.
 function scriptsIn(body, read) {
-  const todo = [...new Set(body.replace(/#.*$/gm, "").match(/scripts\/[\w./-]+\.(?:mjs|sh|py)/g) || [])], seen = new Map();
+  const todo = [...new Set(body.replace(/#.*$/gm, "").match(/scripts\/[\w./-]+\.(?:mjs|sh|py)/g) || [])], seen = Object.assign(new Map(), { built: [] });
   while (todo.length) {
     const f = todo.pop();
     if (seen.has(f)) continue;
     const text = read(f);
     seen.set(f, text == null || f === ME ? "" : noComments(text));   // this file names files in its own check only
-    if (text == null || !f.endsWith(".mjs")) continue;
+    if (text == null || !f.endsWith(".mjs") || f === ME) continue;
     for (const m of text.matchAll(/(?:from\s*|import\s*\(\s*|import\s+)["'](\.\.?\/[^"']+)["']/g)) todo.push(posix.normalize(posix.join(posix.dirname(f), m[1])));
+    // An import put together while the test runs (the phone test's `./mtb5/${file}-check.mjs`): every file that starts
+    // like it. One with no fixed start at all: every script.
+    for (const m of noComments(text).matchAll(/import\s*\(\s*(?:`(\.\.?\/[^`$]*)\$\{|(?!["'`)]))/g)) seen.built.push(m[1] ? posix.normalize(posix.join(posix.dirname(f), m[1])) : "scripts/");
   }
   return seen;
 }
@@ -59,7 +63,7 @@ export function scriptsOf(test, read) {
 // Does one of the test's scripts name this file in its code? As code reads a file: its path, or its name (for a script,
 // its path under scripts/), or a folder it is in, between quotes or at the end of a longer quoted path.
 function uses(scripts, f, inJobs) {
-  if (scripts.has(f)) return true;
+  if (scripts.has(f) || scripts.built.some((start) => f.startsWith(start))) return true;
   if (inJobs) return false;   // a test's own script: the jobs that run it, not the ones that only name it
   const keys = [f];
   if (f.startsWith("scripts/")) keys.push(f.slice(8));
@@ -119,7 +123,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arg = process.argv[2];
   if (arg === "--test") {
     const yml = read(YML);
-    const fake = { [YML]: yml, ".github/workflows/pages.yml": "run: node scripts/stamp.mjs\n", "scripts/stamp.mjs": 'import "./i18n/build.mjs";', "scripts/phone-test.mjs": 'import { a } from "./hunt9/check.mjs";\n// see CLAUDE.md and other.yml\nconst y = read(".github/workflows/low-power.yml");',
+    const fake = { [YML]: yml, ".github/workflows/pages.yml": "run: node scripts/stamp.mjs\n", "scripts/stamp.mjs": 'import "./i18n/build.mjs";', "scripts/phone-test.mjs": 'import { a } from "./hunt9/check.mjs";\nawait import(`./mtb9/${file}-check.mjs`);\n// see CLAUDE.md and other.yml\nconst y = read(".github/workflows/low-power.yml");',
       "scripts/hunt9/check.mjs": 'import "../ci/helper.mjs";', "scripts/ci/helper.mjs": "", "scripts/conditions-test.mjs": 'goto("terms.html")' };
     const rd = (f) => (f in fake ? fake[f] : f.startsWith("scripts/") ? "" : null);
     const all = (files) => Object.keys(JOBS).filter((t) => plan(t, files, rd).run).join(",") || "none";
@@ -129,7 +133,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       [["ios-app/ios/App/App/AppDelegate.swift"], every], [["supabase/functions/x/index.ts"], every], [["a-new-file"], every], [null, every], [[], every],
       [[".github/workflows/phone-test.yml"], every], [["scripts/ci/test-plan.mjs"], every], [["scripts/site-data.sh"], every], [["scripts/trim-site.mjs"], every], [["scripts/stamp.mjs", "README.md"], every],
       [["CLAUDE.md", ".claude/skills/ship/SKILL.md", ".github/workflows/merge-line.yml", "scripts/ci/merge-line.mjs"], "none"], [["ios-test/HardSkiDay.swift", ".github/workflows/other.yml"], "none"],
-      [["scripts/build-data.mjs"], "none"], [["scripts/phone-test.mjs"], "phone,computer"], [["scripts/hunt9/check.mjs"], "phone,computer"], [["scripts/ci/helper.mjs"], "phone,computer"],
+      [["scripts/build-data.mjs"], "none"], [["scripts/phone-test.mjs"], "phone,computer"], [["scripts/hunt9/check.mjs"], "phone,computer"], [["scripts/mtb9/card-check.mjs"], "phone,computer"], [["scripts/ci/helper.mjs"], "phone,computer"],
       [[".github/workflows/low-power.yml"], "phone,computer"], [["scripts/impatient-test.mjs", "README.md"], "impatient"], [["scripts/speed-check.mjs"], "speed"],
       [["privacy.html"], "phone,computer"], [["terms.html"], "phone,computer,conditions"], [["terms.html", "pages.css"], every],
     ];
