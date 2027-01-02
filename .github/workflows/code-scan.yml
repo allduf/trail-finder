@@ -1,0 +1,52 @@
+name: Code scan
+
+# GitHub's own security scan of our code (CodeQL), free for a public repository (alex 2027-01-02: "what we could do to
+# make our work better"): it reads the app's scripts, the Android plugins' Java and these workflow files, and looks for
+# the weak spots attackers use (a typed text that ends up run as code, a link that isn't checked, a secret in a log).
+# What it finds shows under Security > Code scanning, which only people with write access see: nothing about a finding
+# is printed in this public log, and the run doesn't fail on one.
+# Weekly, and by hand (Actions > Code scan > Run workflow, on main). Never on pull requests: GitHub would write a new
+# finding on the pull request, where everyone can read it, and the scan must not take a test machine from the change
+# whose turn it is in the merge line. After a change to this file, run it by hand once it is on main.
+# Not the iPhone plugins' Swift: that needs a Mac and a full build, and GitHub gives us 5 Macs at once for the tests.
+# Libraries in vendor/ are left out: they are other people's code, checked by scripts/libraries-check.mjs and the
+# monthly library check.
+on:
+  schedule:
+    - cron: "17 13 * * 0"   # Sundays 13:17 UTC, early morning in BC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: scan (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write   # to put the results under Security > Code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        # No build for any of them: the scripts and workflows are read as they are, and the Java without compiling it.
+        language: [javascript-typescript, java-kotlin, actions]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config: |
+            paths-ignore:
+              - vendor
+              - "**/node_modules"
+              - out
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}

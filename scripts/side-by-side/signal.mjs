@@ -15,8 +15,9 @@
 // What the app itself measured (a small download timed in the page) is written next to each result.
 // The iPhone runner's own link to GitHub goes through the same interface: cut for up to ~45 s per "no service" open,
 // which the runner rides out (it reconnects); a lost runner shows as a cancelled job, not a failed test.
-import { writeFileSync, appendFileSync } from "node:fs";
+import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { middle, memNow } from "./low-power.mjs";
 
 // kbit/s down, delay in ms each way, packet loss 0-1; android: emulator speed and delay names.
@@ -42,12 +43,34 @@ const NETS = [
   { id: "offline", name: "No service (also satellite texting only, data roaming off)", ios: { block: true }, android: { airplane: true }, noNet: true },
 ];
 
+// Every open of one phone, in the order they run: each connection without power saving, then each with it.
+// In parts (2027-01-02, alex: "what we could do to make our work better and faster"): in one piece the iPhone half took
+// about 40 min and the Android half up to 54, each on one machine, and every app change waited for it. TEST_PART "2/4"
+// = the second quarter of that list; signal.yml starts every part side by side, and `node scripts/side-by-side/signal.mjs
+// --check` (its first step) fails when an open would run in no part or in two. Without TEST_PART: all of them, as before.
+export function opensFor(platform, only = [], part = "") {
+  const ios = platform === "ios";
+  const nets = only.length ? NETS.filter((n) => only.includes(n.id)) : NETS;
+  const all = [];
+  for (const power of [false, true]) for (const n of nets) {
+    if (n.question && (!ios || power)) continue;   // iPhone only, once: Android draws on under a question
+    all.push({ n, power });
+  }
+  const m = /^(\d+)\/(\d+)$/.exec(part || "");
+  if (!m) return all;
+  const k = +m[1], of = +m[2];
+  if (!(k >= 1 && k <= of)) throw new Error(`TEST_PART ${part}: no such part`);
+  return all.filter((_, i) => Math.floor((i * of) / all.length) === k - 1);
+}
+
 export async function signalWalk(h) {
   const { PLATFORM, NAMES, OUT, jsq, phone, pageUp, closeAll, closeNative, sleep, tryp, click } = h;
   const ios = PLATFORM === "ios";
   const results = [];
   const only = (process.env.NETS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  const nets = only.length ? NETS.filter((n) => only.includes(n.id)) : NETS;
+  const PART = process.env.TEST_PART || "";
+  const opens = opensFor(PLATFORM, only, PART);
+  const partName = /^\d+\/\d+$/.test(PART) ? `, part ${PART.replace("/", " of ")}` : "";
 
   // ---------- the connection ----------
   const IF = ios ? (tryp("route -n get default | awk '/interface:/{print $2}'").trim() || "en0") : "";
@@ -57,9 +80,9 @@ export async function signalWalk(h) {
   if (ios) {
     try {
       const meta = JSON.parse(tryp("curl -s --max-time 20 https://api.github.com/meta") || "{}");
-      const nets = [...new Set(Object.values(meta).filter(Array.isArray).flat().filter((x) => typeof x === "string" && /^\d+\.\d+\.\d+\.\d+\/\d+$/.test(x)))];
-      if (nets.length) { writeFileSync(join(OUT, "gh-nets.txt"), nets.join("\n") + "\n"); GH = join(OUT, "gh-nets.txt"); }
-      console.log(`GitHub addresses kept out of the slowed connection: ${nets.length}`);
+      const ghNets = [...new Set(Object.values(meta).filter(Array.isArray).flat().filter((x) => typeof x === "string" && /^\d+\.\d+\.\d+\.\d+\/\d+$/.test(x)))];
+      if (ghNets.length) { writeFileSync(join(OUT, "gh-nets.txt"), ghNets.join("\n") + "\n"); GH = join(OUT, "gh-nets.txt"); }
+      console.log(`GitHub addresses kept out of the slowed connection: ${ghNets.length}`);
     } catch (e) { console.log(`GitHub addresses not read: ${e.message}`); }
   }
   const keep = () => [...(GH ? [`table <gh> persist file "${GH}"`, `pass quick on ${IF} from any to <gh>`, `pass quick on ${IF} from <gh> to any`] : []),
@@ -131,12 +154,15 @@ export async function signalWalk(h) {
 
   const save = () => { try { writeFileSync(join(OUT, "signal.json"), JSON.stringify({ platform: PLATFORM, results }, null, 1)); } catch {} };
   try {
-    for (const power of [false, true]) {
-      // Unplugged first: Android turns Battery Saver off while charging (as low-power.mjs).
-      if (!ios) { if (power) adb("shell dumpsys battery unplug"); adb(`shell settings put global low_power ${power ? 1 : 0}`); adb(`shell cmd power set-mode ${power ? 1 : 0}`); if (!power) adb("shell dumpsys battery reset"); }
-      for (const n of nets) {
+    // A part with nothing to open would pass without testing anything (only a run by hand with a few connections may).
+    if (!opens.length && !only.length) throw new Error(`no open in this part (TEST_PART ${PART})`);
+    let powerNow = null;
+    {
+      for (const { n, power } of opens) {
+        // Unplugged first: Android turns Battery Saver off while charging (as low-power.mjs).
+        if (!ios && power !== powerNow) { if (power) adb("shell dumpsys battery unplug"); adb(`shell settings put global low_power ${power ? 1 : 0}`); adb(`shell cmd power set-mode ${power ? 1 : 0}`); if (!power) adb("shell dumpsys battery reset"); }
+        powerNow = power;
         const label = `${n.name}${power ? (ios ? ", Low Power Mode" : ", Battery Saver") : ""}`, tag = `${n.id}${power ? "-power" : ""}`;
-        if (n.question && (!ios || power)) continue;   // iPhone only, once: Android draws on under a question
         const problems = [], notes = [], seen = [];
         // Without GitHub's addresses kept out, cutting the Mac's connection cuts the runner's own link and the whole job
         // is cancelled (2026-12-02, twice): those two are left out then, and said so.
@@ -216,7 +242,7 @@ export async function signalWalk(h) {
   }
 
   const bad = results.filter((r) => !r.ok);
-  const md = `## Signal test, ${ios ? "iPhone" : "Android"}: ${bad.length ? `${bad.length} problem(s)` : "all good"} in ${results.filter((r) => !r.skipped).length} opens${results.some((r) => r.skipped) ? ` (${results.filter((r) => r.skipped).length} not run)` : ""}\n\n`
+  const md = `## Signal test, ${ios ? "iPhone" : "Android"}${partName}: ${bad.length ? `${bad.length} problem(s)` : "all good"} in ${results.filter((r) => !r.skipped).length} opens${results.some((r) => r.skipped) ? ` (${results.filter((r) => r.skipped).length} not run)` : ""}\n\n`
     + "Each line: the app opened cold in Skiing on that connection, watched for 30 s (what showed every 2.5 s: map, blank or black; \"phone's map\" = the phone's own map under the page).\n\n"
     + results.map((r) => `- ${r.skipped ? "–" : r.ok ? "✓" : "✗"} **${r.label}**${r.ok ? "" : ": " + r.problems.join(" · ")}${r.notes.length ? ` (note: ${r.notes.join(" · ")})` : ""}<br>${r.seen.join(", ")}${r.speedMs != null ? ` · test download ${r.speedMs < 0 ? "failed" : r.speedMs + " ms"}` : ""}${r.memMB ? ` · ${r.memMB} MB` : ""}`).join("\n")
     + `\n\n${ios ? "iPhone simulator: the connections are made by the Mac's packet shaper (the app's page itself comes from the runner and isn't slowed). Low Power Mode is the app's own stand-in; iOS's own slowdown is not simulated." : "Android simulator: its own phone network settings, airplane mode, Wi-Fi off and on, and a proxy that never answers for Wi-Fi with no internet. Battery Saver is the real one."}\n`;
@@ -224,4 +250,30 @@ export async function signalWalk(h) {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   console.log(md);
   return bad.length > 0;
+}
+
+// `node scripts/side-by-side/signal.mjs --check`: every open runs in exactly one part of signal.yml, and no part is empty.
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--check")) {
+  const yml = readFileSync(new URL("../../.github/workflows/signal.yml", import.meta.url), "utf8");
+  let bad = 0;
+  const fail = (m) => { bad++; console.error("✗ " + m); };
+  for (const [job, platform] of [["iphone", "ios"], ["android", "android"]]) {
+    const block = (yml.split(new RegExp(`\\n  ${job}:\\n`))[1] || "").split(/\n  [a-z-]+:\n/)[0];
+    const list = (/\n\s+part: \[([\d, ]+)\]/.exec(block) || [])[1], of = +(/TEST_PART: \$\{\{ matrix\.part \}\}\/(\d+)/.exec(block) || [])[1];
+    const parts = (list || "").split(",").map((x) => +x.trim()).filter(Boolean);
+    if (!of || parts.length !== of || parts.some((p, i) => p !== i + 1)) { fail(`signal.yml, job ${job}: its matrix (${list || "none"}) and its TEST_PART (of ${of || "?"}) don't start every part once`); continue; }
+    const key = (o) => `${o.n.id}${o.power ? "-power" : ""}`, all = opensFor(platform).map(key), seen = [];
+    for (const p of parts) {
+      const mine = opensFor(platform, [], `${p}/${of}`).map(key);
+      if (!mine.length) fail(`${job}, part ${p} of ${of}: nothing to open`);
+      seen.push(...mine);
+      console.log(`${job} ${p}/${of}: ${mine.length} opens (${mine.join(", ")})`);
+    }
+    if (seen.join() !== all.join()) fail(`${job}: the parts together (${seen.length}) are not every open once, in order (${all.length})`);
+  }
+  // A part that doesn't exist is an error, never an empty pass.
+  try { opensFor("ios", [], "3/2"); fail("TEST_PART 3/2 was taken"); } catch {}
+  if (opensFor("ios", ["wifi"], "").length !== 2 || opensFor("android", ["question"], "").length !== 0) fail("a run by hand with chosen connections changed");
+  console.log(bad ? `${bad} problem(s)` : "✓ every open of the Signal test runs in exactly one part");
+  process.exit(bad ? 1 : 0);
 }

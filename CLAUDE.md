@@ -181,6 +181,9 @@ Each is spelled out in its own section below.
   app cold in Skiing on every kind of connection a tester can be on (Wi-Fi, 5G, LTE, roaming, 3G, weak, very slow,
   dropping, Wi-Fi to cell, Wi-Fi with no internet, no service), with and without power saving, on both simulators, and
   fails on a black map, a blank map shown as the phone's map, a crash or the web 3D map. Same rules as "Low power 3D".
+  It runs in parts side by side (2027-01-02: 2 Macs for the iPhone, 4 machines for Android from one test build; about 25 min,
+  not 40 to 54): `opensFor` in `signal.mjs` says which opens a part runs, and `signal.mjs --check` (the run's first step)
+  fails when one would run in no part or in two. No more than 2 Macs: GitHub gives us 5 at once.
 - Real hardware (alex 2026-12-10: "Test on hardware like yours and your users'", iPhone first): the "Real iPhone"
   workflow (`.github/workflows/real-iphone.yml`, `ios-test/`) runs native 3D in every sport on a real iPhone in Firebase
   Test Lab (free plan, 5 real-device runs a day shared with "Real phones (Android)"): every night, after each iPhone build
@@ -322,6 +325,11 @@ A command that deletes files or throws changes away can stop and wait until alex
   requests on `claude/` branches with a real failure over 60 min old that their thread hasn't fixed, fixes one per hour and
   pushes an "Auto-fix: <check>: <cause>" commit (at most 2 per pull request). It never loosens a test, wording or avalanche
   check, never merges, and never comments or emails. Label a pull request `no-auto-fix` to keep it out.
+- "Code scan" (`.github/workflows/code-scan.yml`, alex 2027-01-02) is GitHub's own security scan of our scripts, the Android
+  plugins' Java and the workflows: weekly and by hand, never on pull requests (it must not take a machine from a turn in the
+  merge line). Its findings show under Security > Code scanning only; never print one in a log, an issue or a pull request
+  (this repository is public). `.github/dependabot.yml` groups the security fixes for the app builds' libraries into one
+  pull request, for the shared app build round.
 - At most 3 heavy test runs at once (app builds and simulator tests): each heavy job `needs: slot`, a small job that runs
   `scripts/ci/heavy-slot.sh`. A new workflow with a simulator or an app build gets the same slot job, and its name goes in
   `HEAVY` there and in the `workflows:` list of `auto-retry.yml` (not the Test Lab ones, "Real phones (Android)" and "Real iPhone": a re-run uses another of the day's free real-device runs).
