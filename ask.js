@@ -1287,9 +1287,9 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       // High Note, Musical Bumps and Wedgemount Lake, with no word about snow. A time asked for is now the whole outing
       // (there and back on a one-way trail) with the climb counted, the hike card's rule; and hikes with little or no
       // snow at their top come first, each line saying its snow.
-      // The weather service slow or out of reach: after 2.5 s the answer comes without the snow, nearest first.
+      // The weather service slow or out of reach: 2 s after the question the answer comes without the snow, nearest first.
       // It is drawn again when the read comes in late.
-      const late = ask24(), first = await Promise.race([late, new Promise((ok) => setTimeout(() => ok(null), 2500))]);
+      const late = ask24(), first = await Promise.race([late, new Promise((ok) => setTimeout(() => ok(null), Math.max(200, 2000 - (Date.now() - t0))))]);   // 2 s after the question at the latest
       if (stale()) return;
       const draw = (tops) => {
         let hs = all.slice();
