@@ -67,6 +67,11 @@ their own "Logging areas" button on the site. Every 3 hours,
 left out), fire area restrictions (`PROT_RESTRICTED_AREAS_SP`) and evacuation orders and alerts
 (`EMRG_ORDER_AND_ALERT_AREAS_SP`) to `data/fires.json`, shown with the site's "Wildfires" button.
 
+GitHub starts this repository's scheduled jobs hours late. `scripts/ci/clock.mjs`, run every 5 minutes by the crash and
+error alert (`.github/workflows/app-alert.yml`), starts the conditions jobs (wildfires, closures, Rogers Pass, road notes,
+loam, all trails) at the times in their own files, and sends a notification to alex's phone when a conditions file on
+the website is older than it should be. `DRY=1 node scripts/ci/clock.mjs` prints every file's age.
+
 ## Getting there (trailheads, parking and shuttle roads)
 Every night, `.github/workflows/access-data.yml` runs `scripts/build-access.mjs`, which writes `data/access-<zone>.json`:
 OpenStreetMap trailheads (`highway=trailhead`) and public parking (`amenity=parking`, not private, customers only or a
