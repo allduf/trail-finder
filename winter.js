@@ -8141,6 +8141,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     sportMenu.innerHTML = `<div class="spm-head">Sport</div>` + SPORTS.map((s) =>
       `<button type="button" role="radio" data-sport="${s}" aria-checked="false"><span aria-hidden="true">${line(SPORT_UI[s][0], 22)}</span>${SPORT_UI[s][1]}</button>`).join("") + `<div class="spm-head" hidden>All sports</div>`;
     tools.prepend(sportBtn, sportMenu);
+    const gap = document.getElementById("sportGap"); if (gap) gap.remove();
     const setOpen = (open) => {
       // The recent order again as it opens: the welcome can save the sports picked without a sport switch (the main one
       // already showing), and no switch redrew the menu (simpler first minutes, 2026-12-12).

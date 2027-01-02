@@ -8,6 +8,7 @@
 //  - Mountain biking, Plan a route: 6 s, 2.5 of them waiting for a street server that had refused at once.
 //  - Every sport: seven :has(...) rules made each small change restyle the whole page, 12 ms a time (50 on a slow phone).
 //  - Old vs new photos: 3 to 5 s for the first ones, 6 to 12 s for all, asked one after the other.
+//  - Opening: the row of map buttons jumped 66 px when the sport button came (seen in the same recordings).
 //  - Skiing: Less exposed 3 to 26 s, My tours 3 s, most of it blank (alex's recordings of 2027-01-01, evening).
 // Counted or played by the test, so a busy machine can't fail it.
 const AT = [50.1, -122.95], UPD = "2027-01-01T00:00:00Z";
@@ -32,9 +33,18 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
     // Files the finder reads: counted and kept away from the network.
     const p = await open("ski", async (page) => {
       await page.addInitScript(() => { try { localStorage.setItem("tf:map3dBy", '{"ski":false}'); } catch {} });
+      await page.addInitScript(() => {   // where the Layers button sits, from its first moment
+        window.__lb = [];
+        const look = () => { const e = document.getElementById("layersBtn"), r = e && e.getBoundingClientRect(); if (r && r.width && window.__lb[window.__lb.length - 1] !== Math.round(r.x)) window.__lb.push(Math.round(r.x)); if (performance.now() < 20000) requestAnimationFrame(look); };
+        requestAnimationFrame(look);
+      });
       await page.route(/s3\.amazonaws\.com\/elevation-tiles-prod|tiles\.openfreemap\.org\/.*\.pbf/, (r) => { asked.push(r.request().url()); return r.fulfill({ status: 404, body: "" }); });
     }), { page } = p;
     try {
+      await step(p, "sweep", "the buttons over the map don't jump sideways as the app opens", async () => {
+        const r = await page.evaluate(() => ({ at: window.__lb, gap: !!document.getElementById("sportGap") }));
+        if (r.at.length !== 1 || r.gap) throw new Error(`Layers sat at ${r.at.join(", then ")} px${r.gap ? ", and the sport button's empty place stays" : ""}`);
+      }, 200);
       await step(p, "sweep", "Small saved files: looked for together and kept together, one that can't be read fails alone", async () => {
         const r = await page.evaluate(async () => {
           const F = window.tfFiles, real = IDBDatabase.prototype.transaction;

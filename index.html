@@ -1352,6 +1352,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
 #map { position: absolute; inset: 0; background: var(--map-ground); background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 48px 48px; }
 .map-actions { position: absolute; z-index: 500; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
 .map-tools { position: absolute; z-index: 500; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+#sportGap { display: none; }
 .map-tools #satBtn.on { background: var(--fg); border-color: var(--fg); color: var(--panel); }
 .mapwrap.is3d #satBtn { display: none; }
 .map-tools #locate.on { background: #2b7de9; border-color: #2b7de9; color: #fff; }
@@ -1503,6 +1504,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
     position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     width: 58px; min-width: 58px; height: 52px; min-height: 52px; padding: 4px 2px; border-radius: 14px; font-size: 0; line-height: 1;
   }
+  body .map-tools #sportGap { display: block; order: -1; width: 58px; min-width: 58px; height: 52px; min-height: 52px; padding: 0; border-radius: 14px; opacity: 1; }
   body .map-tools #sportMapBtn .spb-i { font-size: 1.3rem; }
   body .map-tools #sportMapBtn .spb-l, body .map-tools #layersBtn > span:not(.layers-n), html body.sport-alt .map-tools #layersBtn > span:not(.layers-n),
   body .map-tools #btn3d::after, body .map-tools #locate::after { display: block; font-size: .68rem; font-weight: 700; letter-spacing: .01em; line-height: 1.1; }
@@ -1542,6 +1544,8 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
       <button class="btn map-full-exit" id="fullExit" type="button">☰ Back to search</button>
     </div>
     <div class="map-tools">
+      <!-- The sport button's place until winter.js puts it here: without it the row jumped sideways as the app opened. -->
+      <button type="button" id="sportGap" tabindex="-1" aria-hidden="true" disabled></button>
       <button id="layersBtn" class="layers-btn" type="button" aria-expanded="false" aria-controls="layersMenu"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3 2.5 8 12 13l9.5-5z M2.5 12 12 17l9.5-5 M2.5 16 12 21l9.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Layers</span><span class="layers-n" id="layersN"></span></button>
       <div class="layers-menu" id="layersMenu" role="group" aria-label="Map layers" hidden>
         <div class="lm-top"><b>Layers</b><button type="button" id="lmClose" aria-label="Close layers">✕</button></div>
