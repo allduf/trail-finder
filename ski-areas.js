@@ -78,7 +78,9 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
   // In Japan the list is Japan's areas (alex 2026-10-30: it said "across Canada" on the map at Hakuba).
   // A small button in Skiing's Explore row (alex 2026-11-11, keep it simple): "Backcountry areas", the list says where.
   listBtn.title = "Backcountry ski areas across Canada";
-  const listLabel = () => { listBtn.textContent = inJapanNow() ? "⛰ Backcountry areas in Japan" : "⛰ Backcountry areas"; };
+  // Written only when it changes: put back on every map move, it lost its line icon.
+  let inJp = null;
+  const listLabel = () => { const jp = inJapanNow(); if (jp !== inJp) { inJp = jp; listBtn.textContent = jp ? "⛰ Backcountry areas in Japan" : "⛰ Backcountry areas"; } };
   map.on("moveend", listLabel); listLabel();
   function place() {
     if (!btn.isConnected && window.tfSkiSlot) window.tfSkiSlot("places", btn, { label: "Ski areas", sym: "⛰", bg: "#5f3dc4" });
@@ -239,6 +241,8 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
   };
   window.tfSkiAreas = { open: (id) => load().then(() => { const a = areas.find((x) => x.id === id); if (a) open(a); }), list: () => load().then(openList), load, match,
     // The area whose resort gates a tour leaves by ("tours" in data/ski-areas.json), for the tour's card (winter.js).
-    gateOf: (id) => load().then(() => areas.find((a) => (a.tours || []).includes(id)) || null) };
+    gateOf: (id) => load().then(() => areas.find((a) => (a.tours || []).includes(id)) || null),
+    // The closest area with gate rules within km, for Ask ("backcountry gates at Niseko").
+    gatesNear: (c, km) => load().then(() => areas.filter((a) => a.gate && /\bgates?\b/i.test(a.gate)).map((a) => [window.L.latLng(c[0], c[1]).distanceTo([a.lat, a.lon]), a]).filter((x) => x[0] <= km * 1000).sort((x, y) => x[0] - y[0]).map((x) => x[1])[0] || null) };
   sync();
 })();

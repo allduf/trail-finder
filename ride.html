@@ -425,6 +425,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     $("h1Noun").textContent = one;
     setText($("tabRecord"), `Record ${one}`);
     setText($("tabRides"), `My ${many} `);
+    $("h1List").textContent = `My ${many}`; $("topH1").dataset.title = `My ${many}`;   // at once: "My rides" showed for a moment (alex's recording 2027-01-01)
     $("tabRides").closest("nav").setAttribute("aria-label", `${one[0].toUpperCase() + one.slice(1)} pages`);
     setText($("viewRides").querySelector(".folder h2"), `My ${many}`);
     setText($("importBtn"), `Import ${many} (GPX, FIT, TCX)`);
@@ -458,13 +459,15 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     if (prof.length < 5 || prof[prof.length - 1].m < 200) return "";
     const W = 600, H = 120, top = 8, bot = 20, total = prof[prof.length - 1].m;
     const step = Math.max(1, Math.floor(prof.length / 400)), pr = prof.filter((_, i) => i % step === 0 || i === prof.length - 1);
-    let lo = Math.min(...pr.map((p) => p.a)), hi = Math.max(...pr.map((p) => p.a));
+    // From every point, not the 400 or so drawn: the same highest as the Highest box above (2,179 and 2,175 m, 2027-01-01).
+    const low = prof.reduce((v, p) => Math.min(v, p.a), Infinity), high = prof.reduce((v, p) => Math.max(v, p.a), -Infinity);
+    let lo = low, hi = high;
     if (hi - lo < 30) { const mid = (hi + lo) / 2; lo = mid - 15; hi = mid + 15; }
     const x = (m) => (m / total * W).toFixed(1), y = (a) => (top + (1 - (a - lo) / (hi - lo)) * (H - top - bot)).toFixed(1);
     const line = pr.map((p, i) => `${i ? "L" : "M"}${x(p.m)} ${y(p.a)}`).join("");
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Height along the ride, from ${Math.round(lo)} to ${Math.round(hi)} m">
       <path d="${line}L${W} ${H - bot}L0 ${H - bot}Z" class="fill"/><path d="${line}" class="line" vector-effect="non-scaling-stroke"/></svg>
-      <div class="prof-k"><span>${Math.round(Math.max(...pr.map((p) => p.a)))} m high · ${Math.round(Math.min(...pr.map((p) => p.a)))} m low</span><span>${km(total)} km</span></div>`;
+      <div class="prof-k"><span>${Math.round(high)} m high · ${Math.round(low)} m low</span><span>${km(total)} km</span></div>`;
   }
   // A stretch with no GPS fix is drawn as a straight dashed line (or along the trails when filled in), and its straight
   // line counts in the distance. Shown right under the map, so the dashed line is explained where it is seen
@@ -484,7 +487,8 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // ---------- maps ----------
   function makeMap(id, still) {
     const m = L.map(id, still ? { zoomControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false } : { zoomControl: true }).setView([49.95, -123.1], 9);   // Sea to Sky until we know where you are
-    L.tileLayer(TILES, { maxZoom: 19, attribution: OSM_ATTR }).addTo(m);
+    const tiles = L.tileLayer(TILES, { maxZoom: 19, attribution: OSM_ATTR });
+    if (window.tfShown && id === "recMap") window.tfShown.then(() => tiles.addTo(m)); else tiles.addTo(m);
     return m;
   }
   const recMap = makeMap("recMap");
@@ -939,7 +943,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       gapsOf(r.points, r.breaks).forEach((g) => L.polyline(ll.slice(g.from, g.to + 1), { color: "#fff", weight: 2.5, dashArray: "4 7", interactive: false }).addTo(rideLayer));
       L.circleMarker(ll[0], { radius: 7, color: "#fff", weight: 2, fillColor: "#1f9d55", fillOpacity: 1 }).bindTooltip("Start").addTo(rideLayer);   // pins-ok: a ride's start, an end of a line
       L.circleMarker(ll[ll.length - 1], { radius: 7, color: "#fff", weight: 2, fillColor: "#d92b2b", fillOpacity: 1 }).bindTooltip("Finish").addTo(rideLayer);   // pins-ok: a ride's finish, an end of a line
-      rideMap.fitBounds(line.getBounds(), { padding: [20, 20], maxZoom: 17 });
+      rideMap.fitBounds(line.getBounds(), { padding: [20, 20], maxZoom: 17, animate: false });   // straight there: zooming in drew the line huge for a moment (same recording)
     }
     // Stretches with no trail on the map: offered as possible new trails (ride-finds.js).
     // Possible new trails is a riding feature: not under a ski tour, hunt or other sport's track (every sport its own).
@@ -1234,7 +1238,8 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
   }
   $("tabRecord").addEventListener("click", () => { if (location.hash === "#record") route(); else goHash("#record"); });
   $("tabRides").addEventListener("click", () => { if (location.hash === "#rides") route(); else goHash("#rides"); });
-  window.addEventListener("hashchange", route);
+  let begun = false;   // before that, the start-up below reads the address itself (twice showed a ride's photos twice)
+  window.addEventListener("hashchange", () => { if (begun) route(); });
 
   // ---------- account (optional sign-in, see account.js) ----------
   // IndexedDB stays the copy this page shows. Signed in, every saved ride is also kept in the rider's
@@ -1393,8 +1398,10 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
     if (changed) { await countRides(); route(); }
   }
   if (acct.enabled) {
-    acct.ready.then(syncRides);
-    window.addEventListener("tf:account", syncRides);
+    // (kept ready out of sight by the map page, page-over.js: nothing is synced before it shows)
+    const sync = () => Promise.resolve(window.tfShown).then(syncRides);
+    acct.ready.then(sync);
+    window.addEventListener("tf:account", sync);
   }
   // Rides brought in from Strava (strava.js): to the account, and into the list.
   window.addEventListener("tf:rides-imported", async (e) => {
@@ -1405,6 +1412,7 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
 
   // ---------- start up: offer to carry on a ride the page was recording when it closed ----------
   (async () => {
+    await window.tfShown;
     try {
       const cur = mapRides() ? null : await dbGet("current", "current");
       if (!cur) freeGps();
@@ -1433,6 +1441,7 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
       }
     } catch (e) { showGps("This browser won't let the page save rides (private window?). Rides can't be kept.", true); }
     countRides();
+    begun = true;
     route();
     if (Object.keys(scanGet()).length) showScan();    // a check of many rides was started before: its results, or the rest
   })();

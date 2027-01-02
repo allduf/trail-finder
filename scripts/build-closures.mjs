@@ -217,9 +217,14 @@ async function ontarioParks() {
   const page = await get("https://www.ontarioparks.ca/alerts");
   const pins = new Map(((old.on || []).filter((a) => a.c)).map((a) => [a.park, a.c]));
   const out = [];
+  // seen: park notices on the page (none about a trail is an answer, none at all is a page that changed).
+  // lost: about a trail, but the place search did not answer for its park.
+  let seen = 0, lost = 0;
   for (const m of page.matchAll(/<strong>([^<]+?)\s+-\s+([^<]+?)<\/strong>\s*<\/p>\s*<div[^>]*>([\s\S]*?)<\/div>/g)) {
     const park = text(m[1]).replace(/\s+/g, " "), kind = text(m[2]).replace(/\s+/g, " "), body = text(m[3]);
-    if (!/park/i.test(park) || ON_SKIP.test(kind)) continue;
+    if (!/park/i.test(park)) continue;
+    seen++;
+    if (ON_SKIP.test(kind)) continue;
     // A park notice often lists several things: keep only its lines about trails and the like.
     const lines = body.split("\n").map((l) => l.replace(/^[-•\s]+/, "").trim())
       .filter((l) => l.length > 12 && ON_KEEP.test(l) && !/campsite|campground|trailer|sanitation|comfort station|reservation|beach|office|pool|cabin|yurt|store|visitor cent/i.test(l));
@@ -229,14 +234,14 @@ async function ontarioParks() {
       try {
         const r = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ca&q=${encodeURIComponent(park + ", Ontario")}`, "json");
         pins.set(park, r[0] ? [+(+r[0].lat).toFixed(4), +(+r[0].lon).toFixed(4)] : null);
-      } catch { pins.set(park, null); }
+      } catch { pins.set(park, null); lost++; }
     }
     if (!pins.get(park)) continue;
     out.push({ park, c: pins.get(park), kind, title: clip(lines[0], 200), desc: clip(lines.slice(1).join(" "), 360),
       closed: lines.some((l) => /closed|closure/i.test(l)), url: "https://www.ontarioparks.ca/alerts" });
   }
   log(`  Ontario Parks: ${out.length} alerts that matter on a trail, in ${new Set(out.map((a) => a.park)).size} parks`);
-  if (!out.length) throw new Error("no alerts read");
+  if (!seen || (lost && !out.length)) throw new Error("no alerts read");
   return out;
 }
 

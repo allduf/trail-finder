@@ -72,7 +72,7 @@
     const rest = async () => { if (performance.now() - t0 > 12) { await breathe(); t0 = performance.now(); } };   // let the map move between rows
     const { W, H } = g, N = W * H, cm = g.cellM, h = g.h;
     const deg = new Float32Array(N), asp = new Uint8Array(N), band = new Uint8Array(N), risk = new Float32Array(N), start = new Float32Array(N);
-    const expo = new Float32Array(N), src = new Int32Array(N).fill(-1), trap = new Uint8Array(N), down = new Int32Array(N).fill(-1);
+    const expo = new Float32Array(N), src = new Int32Array(N).fill(-1), trap = new Uint8Array(N), down = new Int32Array(N).fill(-1), step = new Float64Array(N);   // step: how far down is, m
     // Ground whose height didn't load (a terrain tile that failed, or one not in the offline map) is unknown, never
     // flat (Skiing bug hunt 2026-12-10, A1: one failed tile drew a way straight through it, rated "100% under 30°", on
     // real 35°+ ground: at() gave 0 m for it, so slope 0 and the lowest risk on the grid). unk marks every cell whose own
@@ -83,31 +83,31 @@
     g.sk = { deg, asp, band, risk, expo, src, trap, unk, gap: false };
     if (!g.hasH) { unk.fill(1); g.sk.gap = true; return; }   // fish-route.js: over 20% of the heights missing
     const at = (r, c) => { const v = h[Math.min(H - 1, Math.max(0, r)) * W + Math.min(W - 1, Math.max(0, c))]; return v === v ? v : 0; };
-    const known = (r, c) => { const v = h[Math.min(H - 1, Math.max(0, r)) * W + Math.min(W - 1, Math.max(0, c))]; return v === v; };
     const lo = av.bands.lo, hi = av.bands.hi;
-    for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
-      const i = r * W + c;
-      if (!(known(r, c) && known(r, c + 1) && known(r, c - 1) && known(r + 1, c) && known(r - 1, c))) { unk[i] = 1; g.sk.gap = true; continue; }   // no slope, aspect, band or risk made up for it
-      const dx = (at(r, c + 1) - at(r, c - 1)) / (2 * cm), dyS = (at(r + 1, c) - at(r - 1, c)) / (2 * cm);
-      const s = Math.atan(Math.hypot(dx, dyS)) / RAD;
+    const bandW = BAND.map((k) => WD[av.r[k] || 0]), bandM = BAND.map((k) => av.mask[k] || 0);
+    for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); const ro = r * W, ru = Math.max(0, r - 1) * W, rd = Math.min(H - 1, r + 1) * W; for (let c = 0; c < W; c++) {
+      const i = ro + c, e = h[i], hR = h[ro + Math.min(W - 1, c + 1)], hL = h[ro + Math.max(0, c - 1)], hD = h[rd + c], hU = h[ru + c];
+      if (e !== e || hR !== hR || hL !== hL || hD !== hD || hU !== hU) { unk[i] = 1; g.sk.gap = true; continue; }   // no slope, aspect, band or risk made up for it
+      const dx = (hR - hL) / (2 * cm), dyS = (hD - hU) / (2 * cm);
+      const s = Math.atan(Math.sqrt(dx * dx + dyS * dyS)) / RAD;   // (Math.hypot is many times slower)
       deg[i] = s;
       asp[i] = Math.round(((Math.atan2(-dx, dyS) / RAD + 360) % 360) / 45) % 8;   // the way the slope faces (downhill)
-      const e = at(r, c), b = e >= hi ? 0 : e >= lo ? 1 : 2;
+      const b = e >= hi ? 0 : e >= lo ? 1 : 2;
       band[i] = b;
-      const rt = av.r[BAND[b]] || 0, m = av.mask[BAND[b]] || 0, A = m ? (m & (1 << asp[i]) ? 1.6 : 0.6) : 1, w = av.none ? 1 : WD[rt] * A * wxF(av.wx, e);
+      const m = bandM[b], A = m ? (m & (1 << asp[i]) ? 1.6 : 0.6) : 1, w = av.none ? 1 : bandW[b] * A * wxF(av.wx, e);
       risk[i] = w * slopeTerm(s);
       if (s >= 30 && s <= 60) start[i] = w;
     } }
     // The fall line from each cell: its lowest neighbour.
-    const dirs = [[-1, 0, 1], [1, 0, 1], [0, -1, 1], [0, 1, 1], [-1, -1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [1, 1, Math.SQRT2]];
+    const DR = [-1, 1, 0, 0, -1, 1, -1, 1], DC = [0, 0, -1, 1, -1, -1, 1, 1], DK = [1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2];
     for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
-      const i = r * W + c; let best = -1, bd = 0;
-      for (const [dr, dc, k] of dirs) {
-        const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= H || cc >= W) continue;
-        const j = rr * W + cc, drop = (h[i] - h[j]) / k;
-        if (drop > bd) { bd = drop; best = j; }
+      const i = r * W + c, e = h[i]; let best = -1, bd = 0, bq = 0;
+      for (let q = 0; q < 8; q++) {
+        const rr = r + DR[q], cc = c + DC[q]; if (rr < 0 || cc < 0 || rr >= H || cc >= W) continue;
+        const j = rr * W + cc, drop = (e - h[j]) / DK[q];
+        if (drop > bd) { bd = drop; best = j; bq = q; }
       }
-      down[i] = best;
+      down[i] = best; step[i] = DK[bq] * cm;
     } }
     // Avalanche paths: down the fall line from each start cell while the alpha angle holds.
     const maxSteps = Math.ceil(RUN_M / cm);
@@ -117,7 +117,7 @@
       const h0 = h[i]; let cur = i, D = 0;
       for (let k = 0; k < maxSteps; k++) {
         const n = down[cur]; if (n < 0) break;
-        D += (Math.abs((n % W) - (cur % W)) + Math.abs(Math.floor(n / W) - Math.floor(cur / W)) > 1 ? Math.SQRT2 : 1) * cm;
+        D += step[cur];
         if ((h0 - h[n]) / D < ALPHA) break;
         cur = n;
         if (!start[n] && w > expo[n] && h0 - h[n] >= MIN_DROP) { expo[n] = w; src[n] = i; }
@@ -349,12 +349,18 @@
   // av: the forecast (winter.js tfSki.avyFor). onStep(text) while it works.
   // Every leg's terrain asked for at once (fish-route.js warm): the legs are then worked out one by one as before, but
   // none waits for its own download. Each leg's first grid (searchLeg's first pad, or a line's box).
-  function warm(FR, pts) {
+  // near: only the first, smaller grid of each leg (the points of a tour whose Less exposed switch is still off).
+  function warm(FR, pts, near) {
     if (!FR._warm) return;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], via = viaOf(a, b), d = window.tfLeaflet.distance(a, b);
       if (via) FR._warm(FR._boxAround(via.pts, 400));
-      else if (d <= MAX_LEG_M) for (const pad of [Math.max(600, d * 0.4), Math.max(2000, d)]) FR._warm(FR._boxAround([b, a], pad));   // both of searchLeg's grids (the second when the first is too tight)
+      // Both of searchLeg's grids (the second when the first is too tight), the first one's files first: asked for together,
+      // the first search waited for all of the second's, three times as many (alex's recording 2027-01-01: 14 s).
+      else if (d <= MAX_LEG_M) {
+        const more = () => near || FR._warm(FR._boxAround([b, a], Math.max(2000, d)));
+        Promise.resolve(FR._warm(FR._boxAround([b, a], Math.max(600, d * 0.4)))).then(more);
+      }
     }
   }
   async function route(pts, av, onStep) {
@@ -552,5 +558,5 @@
     return total([{ ...pieces(FR, out.g, cells, av), straight: straight(FR, out.g, start, spot) }], av, { from: "road", start, park });
   }
 
-  window.tfSkiRoute = { route, fromRoad, warm: (pts) => finder().then(({ FR }) => warm(FR, pts)).catch(() => {}), CLS, ASP, ASP_NAME, BAND_NAME, _prep: prep, _slopeTerm: slopeTerm, _cost: costFn };   // _cost: for the phone test (unknown ground is never crossed, Skiing bug hunt 2026-12-10)
+  window.tfSkiRoute = { route, fromRoad, warm: (pts, near) => finder().then(({ FR }) => warm(FR, pts, near)).catch(() => {}), CLS, ASP, ASP_NAME, BAND_NAME, _prep: prep, _slopeTerm: slopeTerm, _cost: costFn };   // _cost: for the phone test (unknown ground is never crossed, Skiing bug hunt 2026-12-10)
 })();

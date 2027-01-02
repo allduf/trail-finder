@@ -615,14 +615,29 @@ out center tags qt;`;
       : /moderate|intermediate|more difficult|blue/.test(x) ? 2 : /easiest|easy|beginner|low difficulty|kids|green/.test(x) ? 1 : 0);
     return Math.max(...parts.map(one), 0);
   };
+  // Those entries by name, worked out once: every name was cleaned up again for every trail, 2.9 s of Garibaldi Lake's search
+  // (slowed computer, 2027-01-01).
+  let byName = null, byNameOf = null;
+  const graded = (j) => {
+    if (byNameOf === j) return byName;
+    const by = new Map();
+    for (const e of j.hikes) {
+      const g = e.level ? levelOf(e.level) : 0;
+      if (g) for (const n of new Set(e.n.map(fold))) (by.get(n) || by.set(n, []).get(n)).push({ e, g });
+    }
+    byNameOf = j;
+    return (byName = by);
+  };
   function officialGrade(h) {
     const j = tInfo && !tInfo.then ? tInfo : null;
     if (!j || !j.hikes || !h.name) return;
-    const own = fold(h.name), mid = h.c || [(h.bb[0] + h.bb[2]) / 2, (h.bb[1] + h.bb[3]) / 2];
-    const e = j.hikes.find((e) => e.level && levelOf(e.level) && e.n.some((n) => fold(n) === own) && kmTo(e.c || (j.src[e.s] || {}).c, mid) * 1000 <= (e.r || (j.src[e.s] || {}).r || 3000));
-    if (!e) return;
-    const sr = j.src[e.s] || {};
-    h.g = levelOf(e.level); h.gFrom = { by: sr.name || "", url: sr.url || "", word: e.level, own: true };
+    const list = graded(j).get(fold(h.name));
+    if (!list) return;
+    const mid = h.c || [(h.bb[0] + h.bb[2]) / 2, (h.bb[1] + h.bb[3]) / 2];
+    const hit = list.find(({ e }) => kmTo(e.c || (j.src[e.s] || {}).c, mid) * 1000 <= (e.r || (j.src[e.s] || {}).r || 3000));
+    if (!hit) return;
+    const e = hit.e, sr = j.src[e.s] || {};
+    h.g = hit.g; h.gFrom = { by: sr.name || "", url: sr.url || "", word: e.level, own: true };
   }
   // Call B of the Hiking review (alex 2026-12-01): trails built mainly for bikes stay off the hiking map unless "Mountain bike
   // trails" is on in Layers (in Whistler, 36 of the hikes in view were bike trails). A trail is a bike trail when the weekly
@@ -1527,7 +1542,7 @@ out center tags qt;`;
   // shown as a closure.
   async function warningsNear(h, parks, use) {   // use: the closures data to read instead (the phone test's)
     if (!closeP) closeP = nightly("closures.json").catch(() => { closeP = null; return null; });
-    if (!firesP) firesP = Promise.all(["fires.json", "fires-ca.json"].map((f) => nightly(f).catch(() => null))).then((fs) => fs.flatMap((f) => ((f && f.fires) || []).map((x) => ({ ...x, at: f.builtAt }))));
+    if (!firesP) firesP = Promise.all(["fires.json", "fires-ca.json"].map((f) => nightly(f).catch(() => null))).then((fs) => fs.flatMap((f) => ((f && f.fires) || []).map((x) => ({ at: f.builtAt, ...x }))));
     const [d, fires] = use ? [use, []] : await Promise.all([closeP, firesP]), c = h.c, out = [];
     const mine = new Set(h.ways.map((w) => nameKey(w.t.name)).concat(nameKey(h.name)).filter(Boolean));
     // An empty list is an answer too (the live lookup found the hike in no park): no park-wide notice is its own.

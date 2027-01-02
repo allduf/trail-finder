@@ -61,7 +61,10 @@ export async function motoFindCheck(page) {
       window.fetch = (u, ...a) => (/moto-views\/index/.test(String(u)) ? js({ v: 2, built: "2026-12-20T00:00:00Z", cells: { [key]: 6 } }) : /moto-views\//.test(String(u)) ? js(/places/.test(String(u)) ? { v: 1, places: [["Penticton", 49.5, -119.593, 2], ["Hope", 49.38, -121.44, 2], ["Hope", 46.1, -81.2, 1]] } : { v: 1, roads: set }) : keep.fetch.call(window, u, ...a));
       t.timesTo = async (S0, l) => l.map((q) => (q[1] < S[1] || q[1] > S[1] + 0.25 ? { t: null } : { t: 2400, off: 0 }));
       t.wayTo = async (S0, q) => (q[1] < S[1] ? { t: null } : { t: 3000, off: 0 });
-      t.checkLoop = async (x) => (x.line[0][0] > S[0] + 0.15 ? { pct: 100, longest: 5, closures: null } : { pct: 100, longest: 5, closures: { items: x.line[0][0] < S[0] ? [{ type: "area", stop: true, label: "Motor vehicle closure: Test Area", p: x.line[0] }] : [], failed: [] } });
+      // Every road from our list goes to the check as a dirt road with its name, { dirt: { name } } (the same place as Day
+      // ride's { calm }): without it each one waits for the router's surfaces.
+      let named = true;
+      t.checkLoop = async (x, l, o) => (named = named && !!(o && o.dirt && o.dirt.name), x.line[0][0] > S[0] + 0.15 ? { pct: 100, longest: 5, closures: null } : { pct: 100, longest: 5, closures: { items: x.line[0][0] < S[0] ? [{ type: "area", stop: true, label: "Motor vehicle closure: Test Area", p: x.line[0] }] : [], failed: [] } });
       t.planAsk = (o) => { planned.push(o); };
       if (T) T.you = () => ({ lat: S[0], lng: S[1] });
       // The road list starts loading when the search opens, not after the question (2026-12-22: 2.1 s for a first answer on the live site).
@@ -148,6 +151,7 @@ export async function motoFindCheck(page) {
       const top = (el().querySelector(".mf-ride h4") || {}).textContent;
       if (!/High 2060/.test(top || "")) wrong.push(`"highest road in BC" should list the highest one first: ${top}`);
       if (got.length > 24) wrong.push(`"highest road in BC" read ${got.length} of 30 squares: only those with the highest roads are needed`);
+      if (!named) wrong.push("a road from our list goes to the closure check without its name");
       return { wrong, late, note, ms, out, cards, planned: planned.map((o) => ({ n: o.pts.length, loop: o.loop })), dlg: !!document.querySelector("dialog.ask-dlg[open]") };
     } finally {
       window.fetch = keep.fetch; Object.assign(t, { timesTo: keep.timesTo, wayTo: keep.wayTo, checkLoop: keep.checkLoop, planAsk: keep.planAsk, you: keep.tyou });

@@ -194,10 +194,10 @@ async function cacheFirst(req, e) {
 // one fetched in the background when over an hour old.
 const OFM_TILES = { name: "tf-tiles-ofm", max: 3000, days: 7 }, OFM_LIST = { name: "tf-tiles-ofm", max: 3000, days: 30, fresh: 1 / 24 };
 async function openFreeMap(req, e) {
-  const hit = await offMatch(req.url);
+  const path = new URL(req.url).pathname, kind = /\.pbf$/.test(path) ? OFM_TILES : /^\/(planet|backup_planet)\/?$/.test(path) ? OFM_LIST : null;
+  const seen = kind && F ? F.tileGet(req.url) : null, hit = await offMatch(req.url);   // both looked for at once, each only once
   if (!hit) {
-    const path = new URL(req.url).pathname, kind = /\.pbf$/.test(path) ? OFM_TILES : /^\/(planet|backup_planet)\/?$/.test(path) ? OFM_LIST : null;
-    try { return await (kind ? tileFirst(req, kind, e) : fetch(req)); } catch (err) { const alt = await ofmElsewhere(req.url); if (alt) return alt; throw err; }
+    try { return await (kind ? tileFirst(req, kind, e, seen) : fetch(req)); } catch (err) { const alt = await ofmElsewhere(req.url); if (alt) return alt; throw err; }
   }
   if (/\.(pbf|png|json)$/.test(new URL(req.url).pathname) && !/\/styles\//.test(req.url)) return hit;
   try {
@@ -323,8 +323,9 @@ async function keepTile(kind, url, res) {
   const keys = await c.keys();   // oldest first
   await Promise.all(keys.slice(0, Math.max(0, keys.length - kind.max)).map((k) => c.delete(k)));
 }
-async function tileFirst(req, kind, e) {
-  const url = req.url, seen = F ? F.tileGet(url) : null, off = await offMatch(url);   // both looked for at once
+// looked: the kept copy already asked for, by a caller that found nothing in the saved areas (openFreeMap).
+async function tileFirst(req, kind, e, looked) {
+  const url = req.url, seen = looked || (F ? F.tileGet(url) : null), off = looked ? null : await offMatch(url);   // both looked for at once
   if (off) return off;
   let hit, saved = 0;
   if (F) { const rec = await seen; if (rec && rec.b) { hit = await F.response(rec); saved = rec.at || 0; } }

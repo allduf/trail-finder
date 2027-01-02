@@ -5,6 +5,7 @@ name: Road notes
 # Adventure moto's road cards, ADV route cards and Plan a route read them. Nothing is committed and the website isn't
 # republished: the file is live right away. Needs the repository secret SUPABASE_SECRET_KEY (the same one road events use).
 # On a pull request that changes the script, it uploads a test copy (road-notes-test.json) instead.
+# On time thanks to scripts/ci/clock.mjs, which starts this at the times below when GitHub doesn't.
 on:
   schedule:
     - cron: "17 */2 * * *"

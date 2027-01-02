@@ -751,7 +751,7 @@
     if (!H.checkLoop) { x.chk = "part"; return; }   // (an old copy of moto.js)
     const line = x.seg || lineOf(x.r);
     let c = null;
-    try { c = await late(H.checkLoop({ line, km: x.skm || x.r.km, legAt: [[0, line.length]], parts: [] }, [], { name: x.r.n || "" }), 12000); } catch { c = null; }
+    try { c = await late(H.checkLoop({ line, km: x.skm || x.r.km, legAt: [[0, line.length]], parts: [] }, [], { dirt: { name: x.r.n || "" } }), 12000); } catch { c = null; }
     const k = c && c.closures, hit = k && (k.items || []).find((i) => i.stop && !/^(?:season|narrow|cond)$/.test(i.type));   // cond: snow on a highway beside it is no closure of this road
     x.chk = k && !(k.failed || []).length ? "ok" : "part";
     if (x.chk === "part") x.shutP = null;   // asked again the next time it shows
