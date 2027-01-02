@@ -116,7 +116,7 @@
       { id: "peak", type: "symbol", source: "omt", "source-layer": "mountain_peak", minzoom: 11, filter: ["has", "name"],
         layout: { "text-field": ["case", ["has", "ele"], ["concat", name, "\n", ["get", "ele"], " m"], name], "text-font": N, "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.4] },
         paint: { "text-color": P.peak, "text-halo-color": P.halo, "text-halo-width": 1.3 } },
-      { id: "park-lbl", type: "symbol", source: "omt", "source-layer": "park", minzoom: 10, filter: ["has", "name"], layout: { "text-field": name, "text-font": I, "text-size": 11, "text-max-width": 8 },
+      { id: "park-lbl", type: "symbol", source: "omt", "source-layer": "park", minzoom: 10, filter: ["all", ["has", "name"], ["==", ["geometry-type"], "Point"]], layout: { "text-field": name, "text-font": I, "text-size": 11, "text-max-width": 8 },
         paint: { "text-color": P.park, "text-halo-color": P.halo, "text-halo-width": 1.2 } },
       { id: "place-sm", type: "symbol", source: "omt", "source-layer": "place", minzoom: 11, filter: cls("village", "hamlet", "suburb", "neighbourhood", "locality"),
         layout: { "text-field": name, "text-font": N, "text-size": 12 }, paint: { "text-color": P.text, "text-halo-color": P.halo, "text-halo-width": 1.6 } },

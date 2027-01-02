@@ -1353,6 +1353,94 @@ out center tags qt;`;
     return { snow: w.snow_depth[i] || 0, fall: w.snowfall.slice(i, i + 24).reduce((a, b) => a + (b || 0), 0), low: t24.length ? Math.min(...t24) : null, high: t24.length ? Math.max(...t24) : null, sunset: j.daily && j.daily.sunset && j.daily.sunset[0] };
   }
 
+  // ---------- snow on the road to the start ----------
+  // alex 2027-01-01 (recording, Ancient Cedars Trail: "Can we reach there now? With the snow on the fsr?"): the card
+  // said "About 64 cm of snow at the top" and offered "Drive to the start", with nothing about the start itself, 849 m
+  // up a forest road. Facts only: the snow the weather models estimate at the start and, where the weekly forest roads
+  // file has an unpaved road at the start, at that road's low end, with when it was read, and that the app doesn't
+  // know whether the road is plowed. Never whether to drive it.
+  const UNPAVED = /^(unpaved|gravel|fine_gravel|compacted|dirt|ground|earth|mud|sand|grass|pebblestone|rock)$/;
+  const forestRoad = (t) => /^(track|service|unclassified|tertiary|residential)$/.test(t.highway || "") && t.motor_vehicle !== "no" && !/^(private|no)$/.test(t.access || "")
+    && (/forest service road|\bfsr\b|\bforestry road\b/i.test(t.name || "") || UNPAVED.test(t.surface || "") || t.highway === "track");
+  // How far p is from the piece a-b, in km (flat, fine over a few hundred metres).
+  const segKm = (p, a, b) => {
+    const kx = 111.32 * Math.cos((p[0] * Math.PI) / 180), ax = (a[1] - p[1]) * kx, ay = (a[0] - p[0]) * 110.57, bx = (b[1] - p[1]) * kx, by = (b[0] - p[0]) * 110.57;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+    return Math.hypot(ax + t * dx, ay + t * dy);
+  };
+  const pairs = (g) => { const out = []; for (let i = 0; i + 1 < g.length; i += 2) out.push([g[i], g[i + 1]]); return out; };
+  // Heights of a few points: the height service, else the terrain tiles (as Where to hike today).
+  async function heightsAt(pts) {
+    try {
+      const j = await getJ(`https://api.open-meteo.com/v1/elevation?latitude=${pts.map((p) => p[0].toFixed(4)).join(",")}&longitude=${pts.map((p) => p[1].toFixed(4)).join(",")}`);
+      if (j && j.elevation && j.elevation.length === pts.length) return j.elevation;
+    } catch {}
+    return demHeights(pts).catch(() => []);
+  }
+  // The unpaved road at the start (within 60 m), from the zone's forest roads file: its name and its points.
+  async function roadAt(ll, h) {
+    const z = zoneAt(ll[0], ll[1]);
+    if (!z || z.chunk) return null;
+    const f = await Promise.resolve(nightly(`roads-${z.id}.json`)).catch(() => null);
+    if (!f && !navigator.onLine) throw new Error("no signal");   // asked again later (askRoad)
+    if (!f || !f.osm) return null;
+    let best = null, bd = 0.06;   // the start is on the road: not a road that only passes near
+    // Never the hike's own trail (an old road mapped as a track is in both files), by its id or its name.
+    const own = new Set(h.ways.map((w) => String(w.id))), mine = nameKey(h.name);
+    const ways = Object.entries(f.osm).filter(([id, w]) => w && w.tags && w.g && forestRoad(w.tags) && !own.has(String(id).replace(/^\D+/, "")) && !(mine && nameKey(w.tags.name) === mine)).map(([, w]) => ({ t: w.tags, g: pairs(w.g) }));
+    for (const w of ways) {
+      if (!w.g.some((p) => Math.abs(p[0] - ll[0]) < 0.02 && Math.abs(p[1] - ll[1]) < 0.03)) continue;
+      for (let i = 0; i + 1 < w.g.length; i++) { const d = segKm(ll, w.g[i], w.g[i + 1]); if (d < bd) { bd = d; best = w; } }
+    }
+    if (!best) return null;
+    // The whole road by its name (it is stored in pieces), within 12 km of the start.
+    const name = best.t.name || "", all = name ? ways.filter((w) => w.t.name === name).flatMap((w) => w.g).filter((p) => kmTo(p, ll) <= 12) : best.g;
+    return { name, pts: sample(all, Math.min(16, all.length)) };
+  }
+  async function roadSnow(h, ht) {
+    const start0 = ht.start || ht.loAt || h.ways[0].g[0], st = startPlace(h, start0), at = st ? st.ll : start0;
+    const road = await roadAt(at, h);
+    const pts = [at, ...(road ? road.pts : [])], el = await heightsAt(pts);
+    const startM = el[0] != null ? el[0] : kmTo(at, ht.loAt || start0) <= 0.3 ? ht.lo : null;
+    if (startM == null) { if (!el.length) throw new Error("no heights"); return null; }   // no heights at all: asked again later
+    let low = null;
+    if (road) road.pts.forEach((p, k) => { const m = el[k + 1]; if (m != null && (!low || m < low.m)) low = { m, at: p }; });
+    if (low && low.m > startM - 50) low = null;   // a road that doesn't go much lower: the start's own estimate says it
+    const where = [{ m: startM, at }, ...(low ? [low] : [])];
+    const q = new URLSearchParams({ latitude: where.map((x) => x.at[0].toFixed(3)).join(","), longitude: where.map((x) => x.at[1].toFixed(3)).join(","), elevation: where.map((x) => Math.round(x.m)).join(","),
+      hourly: "snow_depth", forecast_days: "1", timezone: "auto" });
+    let wxs = await wxGet(`https://api.open-meteo.com/v1/forecast?${q}`);   // the middle of three models (wxcheck.js)
+    if (!Array.isArray(wxs)) wxs = [wxs];
+    const cm = (j) => { const w = j && j.hourly; if (!w || !w.snow_depth) return null;
+      const off = (j.utc_offset_seconds || 0) * 1000; let i = w.time.findIndex((x) => Date.parse(x + ":00Z") - off > Date.now());
+      i = i < 0 ? w.time.length - 1 : Math.max(0, i - 1);   // after the day's last hour: that hour, not midnight this morning
+      return w.snow_depth[i] == null ? null : Math.round(w.snow_depth[i] * 100); };
+    const sCm = cm(wxs[0]);
+    if (sCm == null) return null;
+    return { at: Date.now(), start: { m: startM, cm: sCm }, road: road ? { name: road.name, low: low && cm(wxs[1]) != null ? { m: low.m, cm: cm(wxs[1]) } : null } : null };
+  }
+  // Asked once the top is known to have snow (the start is lower: with none up top there is none to tell of).
+  function askRoad(h) {
+    const i = h.info, t = i && i.top, ht = i && i.ht;
+    if (!t || t === "loading" || !ht || ht === "loading" || !(t.snow >= 0.01)) return;
+    // A read that failed (no signal) is asked again after 20 s, as the heights are.
+    if (i.road !== undefined && !(i.road === null && i.roadFail && Date.now() - i.roadFail > 20000)) return;
+    i.road = "loading"; i.roadFail = 0;
+    roadSnow(h, ht).catch(() => { i.roadFail = Date.now(); return null; }).then((r) => { i.road = r; if (cur && cur.id === h.id) renderHike(h); });
+  }
+  const clockAt = (ms) => new Date(ms).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" });
+  function roadHtml(r) {
+    if (!r || r === "loading" || !r.start) return "";
+    const lowCm = r.road && r.road.low ? r.road.low.cm : null;
+    if (!(r.start.cm >= 1 || lowCm >= 1)) return "";
+    const bits = [];
+    if (r.road) bits.push(r.road.name ? `<span>Road at the start:</span> <span>${esc(r.road.name)}</span>.` : `<span>The road at the start is unpaved.</span>`);
+    if (r.road && r.road.low) bits.push(`<span>${lowCm >= 1 ? `About ${lowCm} cm estimated at its low end (${fmtM(r.road.low.m)}).` : `Little or none estimated at its low end (${fmtM(r.road.low.m)}).`}</span>`);
+    bits.push(`<span>The app doesn't know whether the road or the parking is plowed.</span>`);
+    bits.push(`<span>Read at ${esc(clockAt(r.at))} from the middle of three weather models; not a road report.</span>`);
+    return `<div class="hk-warn" data-road-snow>${svg(IC.car, 14)} <b>${r.start.cm >= 1 ? `About ${r.start.cm} cm of snow estimated at the start (${fmtM(r.start.m)})` : "Little or no snow estimated at the start"}</b><small>${bits.join(" ")}</small></div>`;
+  }
+
   // ---------- parks and passes ----------
   // The park a hike is in (OpenStreetMap's park outlines, asked at the hike's middle) and the pass or permit that park
   // asks for. The pass rules are kept short and point to the park's own page: they change every year.
@@ -1820,11 +1908,12 @@ out center tags qt;`;
     if (!tInfo || tInfo.then) Promise.resolve(loadTInfo()).then((j) => { tInfo = j; renderHike(h); });
     if (!h.info || (h.info.ht === null && Date.now() - h.info.at > 20000)) {
       h.info = { at: Date.now(), ht: "loading", top: "loading", park: "loading", warn: "loading" };
-      heights(h).then((ht) => { h.info.ht = ht; renderHike(h); if (ht) return snowTop(ht).then((s) => { h.info.top = s; avyFor(h); }); h.info.top = null; })
+      heights(h).then((ht) => { h.info.ht = ht; renderHike(h); if (ht) return snowTop(ht).then((s) => { h.info.top = s; avyFor(h); askRoad(h); }); h.info.top = null; })
         .catch(() => { if (h.info.ht === "loading") h.info.ht = null; h.info.top = null; }).finally(() => renderHike(h));
       askPark(h);
       renderHike(h);   // the "Checking…" notes, until the answers come (the card's first paint had neither)
-    } else if (h.info.park === "error" && Date.now() - (h.info.parkAt || 0) > 20000) { askPark(h); renderHike(h); }   // a failed park lookup is asked again on the next open
+    } else if (h.info.park === "error" && Date.now() - (h.info.parkAt || 0) > 20000) { askPark(h); renderHike(h); }
+    askRoad(h);   // a card opened again with its top known and the road not yet asked   // a failed park lookup is asked again on the next open
     if (!h.photos) { h.photos = "loading"; Promise.resolve(loadTInfo()).then((j) => { tInfo = j; return hikePhotos(h); }).catch(() => []).then((l) => { h.photos = l; renderHike(h); }); }
   }
   // The hike's park (and its pass), then the parks' notices for it. Saved parks answer at once. Without them the
@@ -1934,6 +2023,7 @@ out center tags qt;`;
       ${box ? `<div class="hk-warn">${svg(IC.boot, 14)} <b>${boxHead}</b><small>${esc(box.text)} <a href="${esc(box.src.url)}" target="_blank" rel="noopener">${esc(box.src.name)}</a></small></div>` : ""}
       ${heightHtml}${topHtml}${avyHtml}
       ${st ? `<p>${svg(IC.pin, 14)} Start at <b>${esc(st.n || PLACES[st.k].label)}</b>${st.n ? ` <span class="hk-note">(${esc(PLACES[st.k].label.toLowerCase())})</span>` : ""}</p>` : ""}
+      ${roadHtml(i.road)}
       ${linkHtml(h, st, start0)}
       ${along.length ? `<h4>Along the way</h4><ul class="hk-along">${along.map((p) => `<li><span class="hk-dot" style="--c:${PLACES[p.k].c}"></span><span><b>${esc(p.n || (p.count > 1 ? `${p.count} ${MANY[p.k] || PLACES[p.k].label}` : PLACES[p.k].label))}</b> <small>${esc([p.n && !SAYS[p.k].test(p.n) ? PLACES[p.k].label : "", p.x && numOf(p.x.ele) && !(p.count > 1) ? fmtM(numOf(p.x.ele)) : ""].filter(Boolean).join(" · "))}</small></span></li>`).join("")}</ul>` : ""}
       <h4>Park and pass</h4>${parkHtml}
@@ -2649,8 +2739,8 @@ out center tags qt;`;
       el2 = await demHeights(pts.map((x) => x.p));
       if (!el2.length) throw e;
     }
-    const tops = todo.map(() => ({ hi: -Infinity, at: null }));
-    pts.forEach((x, k) => { const m = el2[k]; if (m != null && m > tops[x.i].hi) { tops[x.i].hi = m; tops[x.i].at = x.p; } });
+    const tops = todo.map(() => ({ hi: -Infinity, lo: Infinity, at: null }));
+    pts.forEach((x, k) => { const m = el2[k]; if (m != null && m > tops[x.i].hi) { tops[x.i].hi = m; tops[x.i].at = x.p; } if (m != null && m < tops[x.i].lo) tops[x.i].lo = m; });
     const ok = tops.map((t, i) => ({ t, h: todo[i] })).filter((x) => x.t.at);
     const q = new URLSearchParams({ latitude: ok.map((x) => x.t.at[0].toFixed(3)).join(","), longitude: ok.map((x) => x.t.at[1].toFixed(3)).join(","), elevation: ok.map((x) => Math.round(x.t.hi)).join(","),
       hourly: "snow_depth,temperature_2m,precipitation,soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm", daily: "precipitation_probability_max",
@@ -2660,12 +2750,14 @@ out center tags qt;`;
     const warns = await Promise.all(ok.map((x) => warningsNear(x.h, hikeParks(x.h)).catch(() => [])));
     ok.forEach((x, i) => {
       const w = wxs[i] || {}, hr = w.hourly || { time: [] }, off = (w.utc_offset_seconds || 0) * 1000, ms = (t) => Date.parse(t + ":00Z") - off;
-      let at = hr.time.findIndex((t) => ms(t) > Date.now()) - 1; if (at < 0) at = 0;
+      let at = hr.time.findIndex((t) => ms(t) > Date.now());
+      at = at < 0 ? Math.max(0, hr.time.length - 1) : Math.max(0, at - 1);   // after the day's last hour: that hour, not the first of two days ago
       const today = new Date(Date.now() + off).toISOString().slice(0, 10), di = w.daily && w.daily.time ? w.daily.time.indexOf(today) : -1;
       const rain2 = hr.precipitation ? hr.time.reduce((s, t, k) => (ms(t) > Date.now() - 2 * 864e5 && ms(t) <= Date.now() ? s + (hr.precipitation[k] || 0) : s), 0) : null;
       const lo24 = hr.temperature_2m ? Math.min(...hr.time.map((t, k) => (ms(t) > Date.now() - 864e5 && ms(t) <= Date.now() + 864e5 ? hr.temperature_2m[k] : Infinity)).filter((v) => v != null)) : null;
       const sm = ["soil_moisture_0_to_1cm", "soil_moisture_1_to_3cm", "soil_moisture_3_to_9cm"].map((k) => (hr[k] ? hr[k][at] : null));
-      todayCache.set(x.h.id, { at: Date.now(), hi: x.t.hi, snow: hr.snow_depth ? hr.snow_depth[at] || 0 : null, t: hr.temperature_2m ? hr.temperature_2m[at] : null,
+      todayCache.set(x.h.id, { at: Date.now(), hi: x.t.hi, lo: x.t.lo, snow: hr.snow_depth && hr.snow_depth[at] != null ? hr.snow_depth[at] : null,   // no value for the hour: not read, never "no snow"
+        t: hr.temperature_2m ? hr.temperature_2m[at] : null,
         pop: di >= 0 && w.daily.precipitation_probability_max && w.daily.precipitation_probability_max[di] != null ? Math.round(w.daily.precipitation_probability_max[di]) : null, warn: warns[i] || [],
         rain2, lo24: isFinite(lo24) ? lo24 : null, hot: (() => { const l = (hr.temperature_2m || []).slice(-24).filter((v) => v != null); return l.length ? Math.max(...l) : null; })(), /* today's warmest hour up top: rain or snow */ soil: sm.every((v) => v != null) ? 0.5 * sm[0] + 0.3 * sm[1] + 0.2 * sm[2] : null });
     });
@@ -2785,6 +2877,10 @@ out center tags qt;`;
     near: (c, r, withKinds) => [...hikes.values()].filter((h) => !hid(h) && h.name && h.km >= 1 && tierOf(h) < 2 && kmTo(h.c, c) <= r).map((h) => ({
       id: h.id, name: h.name, t: tierOf(h), g: h.g, grade: GRADES[h.g].label, km: h.km, shape: shapeOf(h).kind, d: kmTo(h.c, c), c: h.c, from: h.gFrom ? h.gFrom.by : "",
       kinds: withKinds ? [...new Set(alongHike(h).map((p) => p.k))] : [] })),   // what's along: only when the question names one (it reads every place)
+    // Ask (ask.js): the top and low end and the snow at the top of these hikes, from Where to hike today's read (kept
+    // 30 minutes). A hike whose weather couldn't be read is left out.
+    tops: async (ids) => { const list = ids.map((i) => hikes.get(i)).filter(Boolean).slice(0, 24); try { await fillToday(list); } catch {}
+      return new Map(list.filter((h) => todayCache.has(h.id)).map((h) => { const t = todayCache.get(h.id); return [h.id, { hi: t.hi, lo: isFinite(t.lo) ? t.lo : null, cm: t.snow != null ? Math.round(t.snow * 100) : null, cond: trailCond(t), at: t.at }]; })); },
     named: (q) => { const k = fold(q); return !!k && [...hikes.values()].some((h) => h.name && fold(h.name) === k); },
     busy: () => pending() > 0,
     open: (id) => { if (!hikes.has(id)) return false; toPanel(); openHike(id, true); return true; },

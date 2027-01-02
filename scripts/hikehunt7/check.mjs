@@ -221,6 +221,104 @@ export async function hikeHunt7Check(h) {
     }, 800);
   } finally { await o.ctx.close().catch(() => {}); }
 
+  // alex's recording, 2027-01-01 10:25 PM, Hiking in winter ("Can we reach there now? With the snow on the fsr?"):
+  //  - Ancient Cedars Trail's card said "About 64 cm of snow at the top" and offered "Drive to the start", with nothing
+  //    about the start, 849 m up a forest service road.
+  //  - "about 2-3 hours in whistler" answered Singing Pass (12 km one way), High Note, Musical Bumps and Wedgemount
+  //    Lake, with no word about snow.
+  //  - "Showh Lakes-ancient Cedars Trail Recreation Site" was written three times over on the map by the trail.
+  // The trails, the road and the weather are made up: heights rise with latitude (400 m at 50.06, 12 m for every
+  // 0.001 degree north), and the models' snow is 64 cm from 1,000 m up, 30 cm from 700 m, none below.
+  const line = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => [+(a[0] + ((b[0] - a[0]) * i) / n).toFixed(5), +(a[1] + ((b[1] - a[1]) * i) / n).toFixed(5)]);
+  const way = (id, name, a, b) => ({ id, t: { highway: "path", name, sac_scale: "hiking" }, g: line(a, b, 30), k: [0] });
+  const ZONE3 = { ...ZONE, w: [...ZONE.w, way(9200011, "Test Long Pass Trail", [50.07, -123.09], [50.16, -123.0]), way(9200012, "Test Snowy Knoll Trail", [50.1, -123.05], [50.125, -123.03]),
+    way(9200013, "Test Valley Trail", [50.062, -123.06], [50.08, -123.01])] };
+  // The hike's own trail is in the roads file too (an old road mapped as a track): never "the road at the start".
+  const ROADS = { v: 1, osm: { 9200001: { tags: { highway: "track", name: "Test Ridge Trail" }, g: g.flat() }, 9200021: { tags: { highway: "service", name: "Test Creek Forest Service Road", surface: "gravel" }, g: line(g[0], [50.06, -123.018], 8).flat() } }, ften: [], feat: [], cut: [] };
+  const mOf = (lat) => Math.round(400 + (lat - 50.06) * 12000);
+  const wxOf = (url) => {
+    const q = new URL(url).searchParams, lats = q.get("latitude").split(","), els = (q.get("elevation") || "").split(","), models = (q.get("models") || "").split(",");
+    const d0 = Date.parse(new Date(Date.now() - 7 * 3600e3).toISOString().slice(0, 10) + "T00:00Z") - (+q.get("past_days") || 0) * 864e5, nd = (+q.get("past_days") || 0) + (+q.get("forecast_days") || 1);
+    const time = Array.from({ length: nd * 24 }, (_, i) => new Date(d0 + i * 3600e3).toISOString().slice(0, 16)), days = Array.from({ length: nd }, (_, i) => new Date(d0 + i * 864e5).toISOString().slice(0, 10));
+    const one = (i) => {
+      const m = +els[i] || mOf(+lats[i]), hourly = { time }, daily = { time: days };
+      for (const n of (q.get("hourly") || "").split(",").filter(Boolean)) for (const md of models) hourly[md ? `${n}_${md}` : n] = time.map(() => (n === "snow_depth" ? (m >= 1000 ? 0.64 : m >= 700 ? 0.3 : 0) : n === "temperature_2m" ? -3 : 0));
+      for (const n of (q.get("daily") || "").split(",").filter(Boolean)) for (const md of models) daily[md ? `${n}_${md}` : n] = days.map((d) => (n === "sunset" ? `${d}T16:20` : 0));
+      return { latitude: +lats[i], longitude: -123, elevation: m, utc_offset_seconds: -25200, timezone: "America/Vancouver", hourly, daily };
+    };
+    return lats.length > 1 ? lats.map((_, i) => one(i)) : one(0);
+  };
+  const w = await open(async (page) => {
+    await page.route("**/data/hike-wh.json*", (r) => json(r, ZONE3));
+    await page.route("**/data/roads-wh.json*", (r) => json(r, ROADS));
+    await page.route(/api\.open-meteo\.com\/v1\/elevation/, (r) => json(r, { elevation: new URL(r.request().url()).searchParams.get("latitude").split(",").map((x) => mOf(+x)) }));
+    await page.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => json(r, wxOf(r.request().url())));
+  });
+  try {
+    const page = w.page, card = () => page.evaluate(() => document.getElementById("hkHike").innerText.replace(/\s+/g, " "));
+    await step(w, "hikehunt7", "Hiking in winter: a hike's card says the snow estimated at its start and on the forest road there", async () => {
+      const id = await page.evaluate(() => { const h = window.tfHike.hikesNear([50.106, -123.01], 400)[0]; window.tfHike.open(h.id); return h.id; });
+      await page.waitForFunction(() => !!document.querySelector("#hkHike [data-road-snow]"), null, { timeout: 10_000 }).catch(() => {});
+      const t = await card(), box = await page.evaluate(() => { const el = document.querySelector("#hkHike [data-road-snow]"); return el ? el.innerText.replace(/\s+/g, " ") : ""; });
+      if (!/of snow at the top/.test(t)) throw new Error(`the made-up hike's card has no snow at its top: "${t.slice(0, 200)}"`);
+      if (!box) throw new Error("a hike with snow at its top and a forest road at its start says nothing about the snow at the start or on the road");
+      if (!/About 30 cm of snow estimated at the start \(808 m\)/.test(box)) throw new Error(`the start's snow reads "${box}"`);
+      if (!/Road at the start: Test Creek Forest Service Road\./.test(box)) throw new Error(`the road at the start isn't named: "${box}"`);
+      if (!/Little or none estimated at its low end \(400 m\)\./.test(box)) throw new Error(`the road's low end reads "${box}"`);
+      if (!/The app doesn't know whether the road or the parking is plowed\./.test(box)) throw new Error(`the box doesn't say the app doesn't know if the road is plowed: "${box}"`);
+      if (!/Read at \d{1,2}:\d\d [ap]\.m\. from the middle of three weather models; not a road report\./.test(box)) throw new Error(`the box doesn't give its source and when it was read: "${box}"`);
+      if (/\b(drivable|passable|clear|open|safe|4x4|chains|should|recommend)/i.test(box)) throw new Error(`the box gives travel advice or a promise: "${box}"`);
+      // No snow at the top: nothing to tell of lower down.
+      await page.evaluate((i) => { const h = window.tfHike.trip.hike(i); h.info.top = { ...h.info.top, snow: 0 }; h.info.road = undefined; window.tfHike.open(h.id); }, id);
+      await wait(1500);
+      if (await page.evaluate(() => !!document.querySelector("#hkHike [data-road-snow]"))) throw new Error("a hike with no snow at its top still has the box about snow at the start");
+    }, 800);
+
+    await step(w, "hikehunt7", "Hiking in winter: Ask reads a time as the whole outing with its climb, and leads with little or no snow", async () => {
+      const p = await page.evaluate(() => window.tfAsk.parse("hike about 2-3 hours", "hike"));
+      if (p.hours !== 2.5) throw new Error(`"2-3 hours" is read as ${p.hours} h`);
+      await page.evaluate(() => { window.tfAsk.open("hike about 2-3 hours"); });
+      await page.getByText("No thanks").click({ timeout: 4000 }).catch(() => {});
+      await page.waitForFunction(() => { const o = document.querySelector("dialog .ask-out"); return o && o.querySelectorAll("button").length > 0 && !o.querySelector(".ask-wait"); }, null, { timeout: 20_000 }).catch(() => {});
+      const r = await page.evaluate(() => { const o = document.querySelector("dialog .ask-out"); return { rows: [...o.querySelectorAll("button")].map((b) => b.innerText.replace(/\s+/g, " ")), all: o.innerText.replace(/\s+/g, " ") }; });
+      await page.keyboard.press("Escape").catch(() => {});
+      const at = (re) => r.rows.findIndex((x) => re.test(x));
+      if (at(/Test Long Pass/) >= 0) throw new Error(`a 12 km one-way trail (about 6 h there and back) answers "2-3 hours": ${r.rows[at(/Test Long Pass/)]}`);
+      if (at(/Test Valley/) < 0 || at(/Test Snowy Knoll/) < 0) throw new Error(`the two hikes of 2 to 3 hours aren't both in the answer: ${r.rows.join(" | ") || r.all}`);
+      if (at(/Test Valley/) > at(/Test Snowy Knoll/)) throw new Error("a hike with 64 cm of snow at its top comes before one with none");
+      if (!/Test Valley Trail.*there and back.*Little or no snow estimated at the top/.test(r.rows[at(/Test Valley/)])) throw new Error(`the hike with no snow reads "${r.rows[at(/Test Valley/)]}"`);
+      if (!/Snow on the ground, about 64 cm/.test(r.rows[at(/Test Snowy Knoll/)])) throw new Error(`the snowy hike's line doesn't say its snow: "${r.rows[at(/Test Snowy Knoll/)]}"`);
+      if (!/read at \d{1,2}:\d\d [ap]\.m\. from the middle of three weather models\./.test(r.all)) throw new Error("the answer doesn't say where the snow comes from and when it was read");
+      if (!/there and back on a one-way trail/.test(r.all)) throw new Error("the answer doesn't say how its times are worked out");
+      // The heights and the weather out of reach (code review 2027-01-02): no time that leaves the climb out is printed
+      // as if it counted it.
+      await page.route(/api\.open-meteo\.com/, (r) => r.abort());
+      await page.route(/elevation-tiles-prod|terrarium/, (r) => r.abort());
+      await page.evaluate(() => { window.tfLeaflet.setView([50.09, -123.04], 13, { animate: false }); });   // other hikes nearest: a new read
+      await page.evaluate(() => { window.tfAsk.open("easy or moderate or hard hike about 2-3 hours"); });
+      await page.getByText("No thanks").click({ timeout: 1500 }).catch(() => {});
+      await page.waitForFunction(() => { const o = document.querySelector("dialog .ask-out"); return o && /Tap a hike/.test(o.innerText) && !o.querySelector(".ask-wait"); }, null, { timeout: 20_000 }).catch(() => {});
+      const off = await page.evaluate(() => document.querySelector("dialog .ask-out").innerText.replace(/\s+/g, " "));
+      await page.keyboard.press("Escape").catch(() => {});
+      if (/plus 1 h for every 500 m up/.test(off) && !/Snow on the ground|Little or no snow/.test(off)) throw new Error(`with the heights out of reach the answer still says its times count the climb: "${off.slice(-260)}"`);
+    }, 800);
+
+    // One look everywhere: the Map, Topo and ADV topo styles all write a park's name once.
+    await step(w, "hikehunt7", "The map writes a park's or recreation site's name once, not on every piece of its outline", async () => {
+      const bad = await page.evaluate(async () => {
+        if (window.tfLoadMapStyle) await Promise.resolve(window.tfLoadMapStyle()).catch(() => {});
+        if (!window.tfAdvMap) await new Promise((ok) => { const s = document.createElement("script"); s.src = "adv-map.js"; s.onload = s.onerror = ok; document.head.appendChild(s); });
+        const out = [], look = (what, st) => { if (!st || !st.layers) { out.push(`${what}: no style`); return; }
+          st.layers.filter((l) => l.type === "symbol" && l["source-layer"] === "park").forEach((l) => { const f = JSON.stringify(l.filter || []); if (!/"geometry-type"/.test(f) || !/"Point"/.test(f)) out.push(`${what}: "${l.id}" names every piece of a park's outline`); }); };
+        const M = window.tfMapStyle, A = window.tfAdvMap;
+        look("Map", M && M.style ? M.style("map") : null); look("Topo", M && M.style ? M.style("topo") : null);
+        look("ADV topo", A && A.style ? A.style(false) : null); look("ADV topo at night", A && A.style ? A.style(true) : null);
+        return out;
+      });
+      if (bad.length) throw new Error(bad.join("; "));
+    }, 300);
+  } finally { await w.ctx.close().catch(() => {}); }
+
   // Park closures across Canada (2026-12-25): outside the home zones, from the nightly Canada files.
   await (await import("../parkclosures/check.mjs")).parkClosuresCheck({ phone, step, SITE, wait });
 }

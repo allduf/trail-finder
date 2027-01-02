@@ -170,7 +170,10 @@
       { id: "shield", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 8, filter: ["all", ["has", "ref"], cls("trunk", "motorway", "primary")],
         layout: { "symbol-placement": "line", "symbol-spacing": 400, "text-field": ["get", "ref"], "text-font": B, "text-size": 10.5, "text-rotation-alignment": "viewport" },
         paint: { "text-color": "#ffffff", "text-halo-color": C.trunkCase, "text-halo-width": 3 } },
-      { id: "park-lbl", type: "symbol", source: "omt", "source-layer": "park", minzoom: 10, filter: ["has", "name"], layout: { "text-field": name, "text-font": I, "text-size": 11, "text-max-width": 8 },
+      // A park's name once, at the point the map data gives for it: its outline comes cut into the map's squares, and a
+      // name on every piece wrote "Showh Lakes-ancient Cedars Trail Recreation Site" three times in one view (alex's
+      // recording 2027-01-01).
+      { id: "park-lbl", type: "symbol", source: "omt", "source-layer": "park", minzoom: 10, filter: ["all", ["has", "name"], ["==", ["geometry-type"], "Point"]], layout: { "text-field": name, "text-font": I, "text-size": 11, "text-max-width": 8 },
         paint: { "text-color": sat ? "#d9f2db" : C.park, "text-halo-color": halo, "text-halo-width": 1.2 } },
       { id: "peak", type: "symbol", source: "omt", "source-layer": "mountain_peak", minzoom: 11, filter: ["has", "name"],
         layout: { "text-field": ["case", ["has", "ele"], ["concat", "▲ ", name, "\n", ["to-string", ["get", "ele"]], " m"], ["concat", "▲ ", name]], "text-font": N, "text-size": 11,

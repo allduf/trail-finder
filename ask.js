@@ -432,6 +432,8 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     // The place read here when the AI didn't name one (it sometimes keeps it for the summary only).
     if (!p.place && !p.near_me) { const l = localParse(q, sp); p.place = l.place; }
     if (p.date < localDay()) p.date = localDay();
+    // "2-3 hours" typed: both ends, as read on the phone (the AI gives one number).
+    if (sp === "hike") { const l = localParse(q, sp); if (l.hoursTo) { p.hoursFrom = l.hoursFrom; p.hoursTo = l.hoursTo; p.hours = l.hours; } }
     return p;
   }
   const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -455,7 +457,10 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     else { const i = DAYS.findIndex((d) => new RegExp(`\\b${d}\\b`).test(s)); if (i >= 0) p.date = addDays(today, (i - wd + 7) % 7); }
     // How long
     // "1h30", "2 h 15": hours and minutes (C10: it was not read as a time). Not "2 h 20 km".
-    if ((m = s.match(/\b(\d+)\s*h\s*([0-5]\d)(?:\s*(?:m|min|mins|minutes))?\b(?!\s*k)/))) p.hours = Math.round((+m[1] + +m[2] / 60) * 4) / 4;
+    // "2-3 hours", "2 to 3 h": the middle (it read as 3 hours; alex's recording 2027-01-01).
+    if ((m = s.match(/\b(\d+(?:[.,]\d+)?)\s*(?:-|–|to)\s*(\d+(?:[.,]\d+)?)\s*(?:h|hr|hrs|hour|hours)\b/)) && +m[2].replace(",", ".") > +m[1].replace(",", ".")) {
+      p.hoursFrom = +m[1].replace(",", "."); p.hoursTo = +m[2].replace(",", "."); p.hours = Math.round((p.hoursFrom + p.hoursTo) * 2) / 4; }
+    else if ((m = s.match(/\b(\d+)\s*h\s*([0-5]\d)(?:\s*(?:m|min|mins|minutes))?\b(?!\s*k)/))) p.hours = Math.round((+m[1] + +m[2] / 60) * 4) / 4;
     else if ((m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:-|\s)?\s*(?:h|hr|hrs|hour|hours)\b/))) p.hours = +m[1].replace(",", ".");
     else if ((m = s.match(/(\d+)\s*(?:-|\s)?\s*(?:min|mins|minutes)\b/))) p.hours = Math.round((+m[1] / 60) * 4) / 4;
     else if (/\bhalf[- ]day\b/.test(s)) p.hours = 4;
@@ -1247,28 +1252,70 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       if (!H || !H.near) { out.innerHTML = `<p class="ask-note">Hiking isn't loaded yet. Try again in a moment.</p>`; return; }
       map.setView(at.c, 13);
       const R = p.km_away || 15, t0 = Date.now();
+      const KIND = [["fall", /\bwaterfalls?\b|\bfalls\b/], ["view", /\bviews?\b|\bviewpoint|\blookout/], ["peak", /\bsummit|\bpeak\b|\bmountain top/], ["hut", /\bhut\b|\bcabin|\bshelter/], ["camp", /\bcamp/]];
+      const s = (p.q || "").toLowerCase(), kinds = KIND.filter(([, re]) => re.test(s)).map(([k]) => k), lake = /\blakes?\b/.test(s);
+      const G = { green: 1, blue: 2, black: 3, dbl: 4 }, want = p.levels.map((l) => G[l]).filter(Boolean);
+      // "2-3 hours" keeps a little each side of the two; one time ("3 hours"), from a good half of it to a quarter over.
+      const tMin = p.hoursTo ? p.hoursFrom * 0.75 : p.hours * 0.6, tMax = p.hoursTo ? p.hoursTo * 1.15 : p.hours * 1.25;
+      // The hikes that fit the words, nearest first, before their heights are known.
+      const pick = () => {
+        let l = H.near(at.c, R, kinds.length > 0);
+        if (want.length) l = l.filter((h) => want.includes(h.g));
+        if (kinds.length) l = l.filter((h) => kinds.every((k) => h.kinds.includes(k)));
+        if (lake) l = l.filter((h) => /\blakes?\b|\blac\b/i.test(h.name));
+        // A loop, or a hike of several branches (its length is all of them): walked once. A one-way trail: there and back.
+        l.forEach((h) => { h.once = h.shape !== "line"; h.out = h.once ? h.km : h.km * 2; });
+        if (p.hours && !p.km) l = l.filter((h) => h.out / 4 <= tMax);   // walking alone already takes longer: out
+        return l.sort((a, b) => (a.t || 0) - (b.t || 0) || a.d - b.d);   // real hikes before trails shared with bikes
+      };
+      // Speed (2 s rule): the heights and snow of the hikes already on the map are asked for while the trails load.
+      let warm = null;   // the same 24 hikes asked again get the first answer, not a second request
+      // For a time asked: first the hikes whose walk alone isn't far under it (the climb adds to it), then the nearest.
+      const fits = (h) => (p.hours && !p.km && h.out / 4 < tMin * 0.5 ? 1 : 0);
+      let asked = 0;
+      const ask24 = () => { const ids = pick().sort((a, b) => fits(a) - fits(b)).slice(0, 24).map((h) => h.id), k = ids.join();
+        asked = ids.length;
+        if (!warm || warm.k !== k) warm = { k, p: H.tops ? H.tops(ids).catch(() => new Map()) : Promise.resolve(new Map()) };
+        return warm.p; };
+      ask24();
       // Trails load around the map: wait for them (up to 12 s, then answer with what is there).
       await new Promise((ok) => { const tick = () => (stale() || (Date.now() - t0 > 1500 && !H.busy()) || Date.now() - t0 > 12000 ? ok() : setTimeout(tick, 300)); setTimeout(tick, 600); });
       if (stale()) return;
-      const KIND = [["fall", /\bwaterfalls?\b|\bfalls\b/], ["view", /\bviews?\b|\bviewpoint|\blookout/], ["peak", /\bsummit|\bpeak\b|\bmountain top/], ["hut", /\bhut\b|\bcabin|\bshelter/], ["camp", /\bcamp/]];
-      const s = (p.q || "").toLowerCase(), kinds = KIND.filter(([, re]) => re.test(s)).map(([k]) => k), lake = /\blakes?\b/.test(s);
-      let hs = H.near(at.c, R, kinds.length > 0);
-      const G = { green: 1, blue: 2, black: 3, dbl: 4 }, want = p.levels.map((l) => G[l]).filter(Boolean);
-      if (want.length) hs = hs.filter((h) => want.includes(h.g));
-      // A time or a length: one way within about a quarter of it (4 km/h, as the hike card).
-      const target = p.km || (p.hours ? p.hours * 4 : 0), back = /\b(return|round[- ]?trip|there and back|out and back)\b/.test(s);
-      if (target) hs = hs.filter((h) => { const k = h.shape === "loop" || !back ? h.km : h.km * 2; return k <= target * 1.25 && k >= target * 0.4; });
-      if (kinds.length) hs = hs.filter((h) => kinds.every((k) => h.kinds.includes(k)));
-      if (lake) hs = hs.filter((h) => /\blakes?\b|\blac\b/i.test(h.name));
-      hs.sort((a, b) => (a.t || 0) - (b.t || 0) || a.d - b.d);   // real hikes before trails shared with bikes
-      const SAY = { fall: "a waterfall", view: "a viewpoint", peak: "a summit", hut: "a hut", camp: "a campsite" };
-      const rows = hs.slice(0, 10).map((h) => ({ title: esc(h.name), sub: [h.grade, `${fmtKm(h.km)} ${h.shape === "loop" ? "loop" : "of trail"}`, ...kinds.map((k) => SAY[k]), `${fmtKm(h.d)} away`].map(esc).join(" · "),
-        go: () => { if (!H.open(h.id)) map.setView(h.c, 14); } }));
-      const what = [want.length ? p.levels.slice().sort((a, b) => G[a] - G[b]).map((l) => ["easy", "moderate", "hard", "expert"][G[l] - 1]).join(" or ") : "", "hikes"].filter(Boolean).join(" ");
-      out.innerHTML = rows.length ? `<h3>${esc(what[0].toUpperCase() + what.slice(1))} near ${esc(nearName(at))}</h3>${listHtml(rows)}`
-        : `<p class="ask-note">No ${esc(what)}${kinds.length || lake ? " with that along the way" : ""} found within ${R} km of ${esc(nearName(at))} on the map. Try fewer words, or move the map and ask again.</p>`;
-      out.innerHTML += `<p class="ask-note">From OpenStreetMap's trails, with the parks' own grades where they give one. A time asked for is read as about 4 km an hour, one way. Tap a hike for its climb and time.</p>`;
-      wire(out, rows);
+      const all = pick();
+      // The height and the snow at the top of the nearest ones (Hiking's Where to hike today read, kept 30 minutes).
+      // alex 2027-01-01 (recording): "hike about 2-3 hours in whistler" on January 1 answered Singing Pass (12 km one way),
+      // High Note, Musical Bumps and Wedgemount Lake, with no word about snow. A time asked for is now the whole outing
+      // (there and back on a one-way trail) with the climb counted, the hike card's rule; and hikes with little or no
+      // snow at their top come first, each line saying its snow.
+      // The weather service slow or out of reach: the answer then comes without the snow, nearest first.
+      // It is drawn again when the read comes in late.
+      // The read begun while the trails loaded: 2 s after the question at the latest. Other hikes once they loaded (the
+      // place asked about isn't where the map was): a new read, with 1.2 s of its own.
+      const was = warm, late = ask24(), first = await Promise.race([late, new Promise((ok) => setTimeout(() => ok(null), warm === was ? Math.max(200, 2000 - (Date.now() - t0)) : 1200))]);
+      if (stale()) return;
+      const draw = (tops) => {
+        let hs = all.slice();
+        const back = /\b(return|round[- ]?trip|there and back|out and back)\b/.test(s);
+        hs.forEach((h) => { const t = tops.get(h.id), up = t && t.lo != null && t.hi > t.lo ? t.hi - t.lo : 0;
+          h.top = t || null; h.hrs = h.out / 4 + up / 500; });
+        if (p.km) hs = hs.filter((h) => { const k = h.shape === "loop" || !back ? h.km : h.km * 2; return k <= p.km * 1.25 && k >= p.km * 0.4; });
+        else if (p.hours) hs = hs.filter((h) => (h.top || !tops.size) && h.hrs <= tMax && h.hrs >= tMin);   // its climb not read: its time would leave the climb out
+        const snowOf = (h) => (h.top && h.top.cm != null ? (h.top.cm >= 1 ? h.top.cm : 0) : 1e6);   // not read: last, its line says nothing of snow
+        hs.sort((a, b) => snowOf(a) - snowOf(b) || (a.t || 0) - (b.t || 0) || a.d - b.d);
+        const SAY = { fall: "a waterfall", view: "a viewpoint", peak: "a summit", hut: "a hut", camp: "a campsite" };
+        const bit = (x) => `<span>${esc(x)}</span>`;
+        const rows = hs.slice(0, 10).map((h) => ({ title: esc(h.name), sub: [h.grade, `${fmtKm(h.km)} ${h.shape === "loop" ? "loop" : h.shape === "line" ? "one way" : "of trail"}`, p.hours && tops.size ? `about ${hrs(Math.max(0.25, Math.round(h.hrs * 4) / 4))}${h.once ? "" : " there and back"}` : "",
+          h.top && h.top.cm != null ? (h.top.cm >= 1 ? h.top.cond : "Little or no snow estimated at the top") : "", ...kinds.map((k) => SAY[k]), `${fmtKm(h.d)} away`].filter(Boolean).map(bit).join(" · "),
+          go: () => { if (!H.open(h.id)) map.setView(h.c, 14); } }));
+        const what = [want.length ? p.levels.slice().sort((a, b) => G[a] - G[b]).map((l) => ["easy", "moderate", "hard", "expert"][G[l] - 1]).join(" or ") : "", "hikes"].filter(Boolean).join(" ");
+        const shown = hs.slice(0, 10), read = shown.filter((h) => h.top && h.top.cm != null), readAt = read.length ? Math.min(...read.map((h) => h.top.at)) : 0;
+        out.innerHTML = rows.length ? `<h3>${esc(what[0].toUpperCase() + what.slice(1))} near ${esc(nearName(at))}</h3>${read.length === shown.length && read.every((h) => h.top.cm >= 1) ? `<p class="ask-note">Every hike found here has snow on the ground at its top today.</p>` : ""}${listHtml(rows)}`
+          : `<p class="ask-note">No ${esc(what)}${kinds.length || lake ? " with that along the way" : ""} found within ${R} km of ${esc(nearName(at))} on the map. Try fewer words, or move the map and ask again.</p>`;
+        out.innerHTML += `<p class="ask-note"><span>From OpenStreetMap's trails, with the parks' own grades where they give one.</span>${read.length ? ` <span>Little or no snow first: the snow is an estimate at each hike's top, read at ${esc(new Date(readAt).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" }))} from the middle of three weather models.</span>` : ""}${p.hours && rows.length ? (tops.size || !asked ? " <span>Times are estimates: 4 km an hour plus 1 h for every 500 m up, there and back on a one-way trail.</span>" : " <span>The heights couldn't be read, so the time asked for is counted at 4 km an hour with no climb, there and back on a one-way trail.</span>") : ""} <span>Tap a hike for its climb and time.</span></p>`;
+        wire(out, rows);
+      };
+      draw(first || new Map());
+      if (!first) late.then((t) => { if (!stale() && t.size) draw(t); });
     },
 
     // Adventure moto: ADV routes near the place (data/moto-routes.json), or the spot card.
