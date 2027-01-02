@@ -455,7 +455,7 @@ export async function pass5PlanCheck(h) {
       await step(p, "mtbhunt", "Pass 5: Loops says the trails could not load, not that most are closed or under snow", async () => {
         await load(page); await at(page);
         const l = await loops(page);
-        if (/closed or likely under snow/.test(l.text)) throw new Error("with the trail file not downloaded, Loops says most trails are closed or likely under snow");
+        if (/closed or likely (under snow|have too much snow)/.test(l.text)) throw new Error("with the trail file not downloaded, Loops says most trails are closed or likely under snow");
         if (!/Couldn't load the trails\. Try again with signal\./.test(l.text)) throw new Error(`with the trail file not downloaded, Loops says “${l.text.slice(0, 120)}”`);
         await done(page);
       }, 0);
@@ -468,7 +468,7 @@ export async function pass5PlanCheck(h) {
       await step(p, "mtbhunt", "Pass 5: Loops in an area with no trail for a loop says so plainly", async () => {
         await load(page); await at(page);
         const l = await loops(page);
-        if (/closed or likely under snow/.test(l.text)) throw new Error("with no trail to build a loop from, Loops says most trails are closed or likely under snow");
+        if (/closed or likely (under snow|have too much snow)/.test(l.text)) throw new Error("with no trail to build a loop from, Loops says most trails are closed or likely under snow");
         if (!/Not enough rated trails mapped around Test Area/.test(l.text)) throw new Error(`with no trail to build a loop from, Loops says “${l.text.slice(0, 120)}”`);
         await done(page);
       }, 0);

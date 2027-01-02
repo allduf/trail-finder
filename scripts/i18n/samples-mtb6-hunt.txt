@@ -1,0 +1,25 @@
+# MTB bug hunt 6 (2027-01-01): read in English on a French phone.
+401 MTB trails on screen ||| 401 sentiers de vélo de montagne à l'écran
+1 MTB trail in your square ||| 1 sentier de vélo de montagne dans votre carré
+No MTB trails on screen ||| Aucun sentier de vélo de montagne à l'écran
+12 Blue or Black trails in Whistler ||| 12 sentiers de niveau Bleu ou Noir dans le secteur Whistler
+3 MTB trails within 10 km of you ||| 3 sentiers de vélo de montagne à moins de 10 km de vous
+2 Blue or unrated unofficial trails in this part of the map ||| 2 sentiers non officiels de niveau Bleu ou non classés dans cette partie de la carte
++ 112 unnamed bits (on the map) ||| + 112 bouts sans nom (sur la carte)
++ 1 unnamed bit (on the map) ||| + 1 bout sans nom (sur la carte)
+added 2+ years ago ||| ajouté il y a plus de 2 ans
+6 new trails from the last 6 months, newest first. 1 short bit and re-drawn old trail left out (tick “Bits & re-drawn old trails” to see them). ||| 6 nouveaux sentiers des 6 derniers mois, les plus récents d'abord. 1 bout ou ancien sentier redessiné laissé de côté (cochez « Bouts et anciens sentiers redessinés » pour les voir).
+Likely prime lundi · Loam 59 · Alice Lake · 37 km away ||| Probablement parfait lundi · Loam 59 · Alice Lake · à 37 km
+likely prime samedi ||| probablement parfait samedi
+26 trails in Sea to Sky and the Sunshine Coast are likely in prime loam right now (Loam index estimate). ||| 26 sentiers dans le secteur Sea to Sky et Sunshine Coast sont probablement en loam parfait en ce moment (estimation de l'indice Loam).
+No trails on screen are open to e-bikes, from the map tags and the park and province rules. ||| Aucun sentier à l'écran n'est ouvert aux vélos électriques, selon les étiquettes de la carte et les règles des parcs et des provinces.
+No unofficial trails on screen: every trail here is tagged for MTB or marked official. ||| Aucun sentier non officiel à l'écran : chaque sentier ici est identifié vélo de montagne ou marqué officiel.
+Results ||| Résultats
+Clear square ||| Effacer le carré
+No trails in Whistler are rated Blue in OpenStreetMap. Only trails with a difficulty rating show up here. ||| Aucun sentier dans le secteur Whistler n'a le niveau Bleu dans OpenStreetMap. Seuls les sentiers avec un niveau de difficulté s'affichent ici.
+No trails within 10 km of you are rated Blue or Black and open to e-bikes in OpenStreetMap. Only trails with a difficulty rating show up here. ||| Aucun sentier à moins de 10 km de vous n'a le niveau Bleu ou Noir et n'est ouvert aux vélos électriques dans OpenStreetMap. Seuls les sentiers avec un niveau de difficulté s'affichent ici.
+No unofficial trails in Whistler rated Blue or unrated: every trail here is tagged for MTB or marked official. ||| Aucun sentier non officiel de niveau Bleu ou non classé dans le secteur Whistler : chaque sentier ici est identifié vélo de montagne ou marqué officiel.
+5 e-bike OK Blue trails within 25 km of Pemberton ||| 5 sentiers de niveau Bleu, vélos électriques probablement OK, à moins de 25 km de Pemberton
+No trails within 10 km of you are open to e-bikes, from the map tags and the park and province rules. ||| Aucun sentier à moins de 10 km de vous n'est ouvert aux vélos électriques, selon les étiquettes de la carte et les règles des parcs et des provinces.
+No trails within 25 km of Pemberton are open to e-bikes, from the map tags and the park and province rules. ||| Aucun sentier à moins de 25 km de Pemberton n'est ouvert aux vélos électriques, selon les étiquettes de la carte et les règles des parcs et des provinces.
+No unofficial trails within 10 km of you: every trail here is tagged for MTB or marked official. ||| Aucun sentier non officiel à moins de 10 km de vous : chaque sentier ici est identifié vélo de montagne ou marqué officiel.

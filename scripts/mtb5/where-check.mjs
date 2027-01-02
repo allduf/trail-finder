@@ -45,7 +45,7 @@ export async function rideWhereCheck({ phone, step, SITE, SPORTS }) {
         cards: [...document.querySelectorAll("#tdAreas .td-area")].map((e) => e.innerText),
         low: [".td-snow", ".td-frozen", ".td-warn"].map((q) => { const t = document.createElement("p"); t.className = q.slice(1); document.querySelector("#tdAreas .td-area").append(t); const l = lum(getComputedStyle(t).color); t.remove(); return [q, (Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05)]; }).filter((x) => x[1] < 4.5) };
     });
-    const twice = r.cards.find((t) => (t.match(/under snow/gi) || []).length !== 1 || !/up to about \d+ cm/i.test(t));
+    const twice = r.cards.find((t) => (t.match(/too much snow to ride|snow likely on the trails|under snow/gi) || []).length !== 1 || !/up to about \d+ cm/i.test(t));
     if (!r.cards.length || twice != null) throw new Error(`an area doesn't say its snow once: "${twice}"`);
     if (/\.\.$/.test(r.by)) throw new Error(`the snow line ends in two periods: "${r.by}"`);
     if (!/Environment Canada snow analysis, an estimate/.test(r.by) || !r.by.includes(`read ${r.at}`)) throw new Error(`the snow line has no source or time: "${r.by}"`);
@@ -128,6 +128,83 @@ export async function rideWhereCheck({ phone, step, SITE, SPORTS }) {
     const r = await page.evaluate(() => ({ by: document.getElementById("tdSnowBy").textContent, want: `Snow: Environment Canada snow analysis, an estimate, read ${window.tfAsOf(window.__at)} · Open-Meteo snow depth where noted, an estimate, read ${window.tfAsOf(window.__at - 864e5)}`, t: [...document.querySelectorAll("#tdAreas .td-snow")].map((e) => e.textContent) }));
     const om = r.t.filter((t) => /\(Open-Meteo\)$/.test(t)).length;
     if (r.by !== r.want || !om || om === r.t.length) throw new Error(`sources: "${r.by}", ${om} of ${r.t.length} areas noted`);
+  }, 0);
+
+  // alex 2027-01-01, a recording in Whistler: "I want to go ride tomorrow" answered "Loops near me tomorrow" with only
+  // Emerald, Lost Lake, Rainbow, Westside and Cheakamus, all under snow; the first opened on "no loop is suggested
+  // today", under two rows of length buttons. "It only propose me spots that there is to much snow to bike", and
+  // "We can say when there is 15cm or more on the ground we can't ride".
+  // Stand-ins: three blue trails at each riding area; tomorrow 40 cm within 60 km of Whistler, 3 cm further away.
+  const ask = (q, near, far) => page.evaluate(async ([q, near, far]) => {
+    const W = window, areas = (await (await fetch("data/riding-areas.json")).json()).areas, you = [50.1163, -122.9574];
+    const km = (a, b) => Math.hypot((a[1] - b[1]) * 111.32 * Math.cos((a[0] * Math.PI) / 180), (a[0] - b[0]) * 110.57);
+    document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+    W.tfToday.you = () => ({ lat: you[0], lng: you[1] });
+    W.tfZoneTrails = async (z) => areas.filter((a) => a.zone === z).flatMap((a, i) => [0, 1, 2].map((k) => ({ name: `Test ${k} ${a.name}`, c: [a.c[0] + k * 0.002, a.c[1]], ids: [9200000 + i * 3 + k],
+      lvl: "blue", m: 900, off: true, cat: "mtb", geom: [[a.c[0] + k * 0.002, a.c[1]], [a.c[0] + k * 0.002, a.c[1] + 0.012]] })));
+    W.__days = [];
+    W.tfLoamDay = async (pts, d) => { W.__days.push(d); return pts.map((q) => ({ v: 55, snow: km(q, you) <= 60 ? near : far, frozen: false, days: 3 })); };
+    W.tfSnowAt = async (pts) => pts.map(() => 0);   // now: none. Only tomorrow's estimate may count.
+    W.tfSnowSrcAt = (pts) => pts.map(() => "ec"); W.tfSnowReadAt = (pts) => pts.map(() => W.__at); W.tfLoamAsOf = (pts) => pts.map(() => null);
+    localStorage.setItem("tf:aiOk", JSON.stringify({ ok: false, at: Date.now() }));   // the words are read on the phone
+    W.tfAsk.open(q);
+    const out = () => document.querySelector("dialog[open] .ask-out"), chips = () => [...document.querySelectorAll("dialog[open] .ask-areas button")];
+    const loops = () => { const b = document.querySelector("dialog[open] .ask-loops"); return b && !/Building loops/.test(b.textContent) && b.querySelector(".lp-loops") ? b : null; };
+    const looking = () => /Looking for the nearest/.test((out() || { textContent: "" }).textContent);   // the areas further away are still being read
+    for (let k = 0; k < 120 && (looking() || (!(chips().length && loops()) && !document.querySelector("dialog[open] .ask-out .ask-list, dialog[open] .ask-out [data-less]"))); k++) await new Promise((ok) => setTimeout(ok, 250));
+    const line = () => (document.querySelector("dialog[open] .ask-aline") || { textContent: "" }).textContent.replace(/\s+/g, " ").trim();
+    const t = new Date(); t.setDate(t.getDate() + 1);
+    const r = { all: out() ? out().innerText.replace(/\s+/g, " ").slice(0, 300) : "", lead: [...document.querySelectorAll("dialog[open] .ask-out .ask-warn")].map((x) => x.textContent).join(" "),
+      chips: chips().map((b) => ({ name: b.textContent.trim(), snowed: b.dataset.snowed === "1", km: Math.round(km((areas.find((a) => b.textContent.trim() === a.name) || { c: you }).c, you)) })),
+      line0: line(), src: [...document.querySelectorAll("dialog[open] .ask-out .ask-note")].map((x) => x.textContent).find((x) => /^Snow is an estimate/.test(x)) || "",
+      at: W.tfAsOf(W.__at), days: [...new Set(W.__days)].join(), tomorrow: `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}` };
+    const sn = chips().find((b) => b.dataset.snowed === "1");
+    if (sn) {
+      sn.click();
+      const box = () => document.querySelector("dialog[open] .ask-loops .lp-loops");
+      for (let k = 0; k < 80 && !(box() && /no loop is suggested|lp-list/.test(box().innerHTML)); k++) await new Promise((ok) => setTimeout(ok, 250));
+      const w = document.querySelector("dialog[open] .ask-loops .lp-want");
+      Object.assign(r, { line1: line(), box: box() ? box().innerText.replace(/\s+/g, " ") : "", want: !!w && !w.hidden && w.getClientRects().length > 0 });
+    }
+    return r;
+  }, [q, near, far]);
+  await step(p, S, "Ask, ride tomorrow with snow near you: the nearest areas that read less snow come first", async () => {
+    const r = await ask("a loop near me tomorrow", 40, 3), bad = [];
+    if (!r.chips.length) throw new Error(`Ask gave no riding areas: "${r.all}"`);
+    if (r.days !== r.tomorrow) bad.push(`the snow was read for ${r.days || "no day"}, not tomorrow (${r.tomorrow})`);
+    if (!/Likely too much snow to ride near you tomorrow: 15 cm or more on most trails \(estimate\)\. The nearest riding areas that read less snow come first\./.test(r.lead)) bad.push(`the answer doesn't lead with the snow: "${r.lead}"`);
+    if (r.chips[0].snowed || r.chips[0].km <= 60) bad.push(`the first area is ${r.chips[0].name}, ${r.chips[0].km} km away${r.chips[0].snowed ? ", marked as snowy" : ""}`);
+    const firstSnow = r.chips.findIndex((c) => c.snowed);
+    if (firstSnow < 0 || r.chips.slice(firstSnow).some((c) => !c.snowed)) bad.push(`the snowy areas aren't marked, or aren't last: ${r.chips.map((c) => c.name + (c.snowed ? " (snow)" : "")).join(", ")}`);
+    if (!/^About 3 cm of snow at its middle tomorrow \(estimate\) · \d+ km away$/.test(r.line0)) bad.push(`the first area's line reads "${r.line0}"`);
+    if (!r.src.includes("the Environment Canada snow analysis, with the weather model's change for the days ahead") || !r.src.includes(`read at ${r.at.replace(/\.$/, "")}`) || /\.\.$/.test(r.src)) bad.push(`the snow has no source or time: "${r.src}"`);
+    if (!/^Likely too much snow to ride tomorrow: 3 of 3 trails at 15 cm or more, up to about 40 cm \(estimate\) · /.test(r.line1 || "")) bad.push(`a snowy area's line reads "${r.line1}"`);
+    if (!/likely have too much snow to ride tomorrow \(estimate\), so no loop is suggested\./.test(r.box || "") || /\bnow\b|\btoday\b/.test(r.box || "")) bad.push(`asked for tomorrow, the snowy area's loops read "${(r.box || "").slice(0, 200)}"`);
+    if (r.want) bad.push("the Distance and Time buttons show with no loop to fit them");
+    if (bad.length) throw new Error(bad.join("; "));
+  }, 0);
+  await step(p, S, "Ask, ride tomorrow: under 15 cm of snow near you, the nearest areas stay first", async () => {
+    const r = await ask("a loop near me tomorrow", 10, 3), bad = [];
+    if (!r.chips.length) throw new Error(`Ask gave no riding areas: "${r.all}"`);
+    if (/too much snow/i.test(r.lead + r.line0) || r.chips.some((c) => c.snowed)) bad.push(`10 cm reads as too much snow: "${r.lead}" "${r.line0}"`);
+    if (r.chips[0].km > 45) bad.push(`the first area is ${r.chips[0].name}, ${r.chips[0].km} km away`);
+    if (bad.length) throw new Error(bad.join("; "));
+  }, 0);
+  // alex's own words, read on the phone, give a list of trails: it says the snow first and leads to the areas.
+  await step(p, S, "Ask, alex's words \"I want to go ride tomorrow\": snow said first, one tap to areas that read less", async () => {
+    await ask("I want to go ride tomorrow", 40, 3);
+    const r = await page.evaluate(async () => {
+      const out = document.querySelector("dialog[open] .ask-out"), b = out && out.querySelector("[data-less]");
+      const r = { lead: out ? [...out.querySelectorAll(".ask-warn")].map((x) => x.textContent).join(" ") : "", btn: b ? b.textContent : "", first: out ? (out.querySelector("li, .ask-list button") || { textContent: "" }).textContent.replace(/\s+/g, " ") : "" };
+      if (b) { b.click(); for (let k = 0; k < 80 && (!/Riding areas near/.test(out.textContent) || /Looking for the nearest/.test(out.textContent)); k++) await new Promise((ok) => setTimeout(ok, 250)); r.areas = out.innerText.replace(/\s+/g, " ").slice(0, 400); }
+      document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+      return r;
+    });
+    const bad = [];
+    if (!/Likely too much snow to ride on these trails tomorrow: 15 cm or more \(estimate\)\./.test(r.lead) || !/Riding areas that read less snow tomorrow/.test(r.btn)) bad.push(`the list doesn't lead with the snow: "${r.lead}" "${r.btn}" "${r.first.slice(0, 120)}"`);
+    if (!/Likely too much snow to ride, about 40 cm \(estimate\) tomorrow/.test(r.first)) bad.push(`a trail under 40 cm reads "${r.first.slice(0, 160)}"`);
+    if (!/Riding areas near you Likely too much snow to ride near you tomorrow.{0,120}come first\. .{0,60}About 3 cm of snow at its middle tomorrow/i.test(r.areas || "")) bad.push(`the areas answer reads "${r.areas}"`);
+    if (bad.length) throw new Error(bad.join("; "));
   }, 0);
   await p.ctx.close();
 }

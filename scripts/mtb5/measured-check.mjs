@@ -54,7 +54,7 @@ export async function measuredSnowCheck({ phone, step, SITE, SPORTS }) {
     }, [VILLAGE, HILL]);
     await page.waitForFunction(() => { const e = document.querySelector("#tdAreas .td-loam"); return e && !/Checking/.test(e.textContent); }, null, { timeout: 10_000 });
     const r = await page.evaluate(() => ({ by: document.getElementById("tdSnowBy").textContent, areas: [...document.querySelectorAll("#tdAreas .td-area")].map((e) => e.innerText), at: window.tfAsOf(window.tfSnowReadAt([[50.32, -122.8]])[0]) }));
-    if (!r.areas.length || r.areas.some((t) => !/likely under snow/i.test(t) || !/up to about 8 cm/i.test(t))) throw new Error(`an area reads "${r.areas.join(" / ").replace(/\s+/g, " ")}"`);
+    if (!r.areas.length || r.areas.some((t) => !/likely under snow|snow likely on the trails/i.test(t) || !/up to about 8 cm/i.test(t))) throw new Error(`an area reads "${r.areas.join(" / ").replace(/\s+/g, " ")}"`);
     if (r.by !== `Snow: Environment Canada snow station nearby, an estimate, read ${r.at}`) throw new Error(`the snow line reads "${r.by}"`);
   }, 0);
   // 2026-12-31: the snow line took about 3 s: the readings waited for the trail lists, then for the park reports. Now

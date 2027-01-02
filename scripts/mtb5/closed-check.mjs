@@ -289,7 +289,7 @@ export async function pass5ClosedCheck(h) {
     // B4 and B14
     if (!/^As of .+ \(soil temperature estimate\)$/.test(r.frozen1) || !/Ground likely frozen/.test(r.frozenHead)) bad.push(`frozen ground from a 5-hour-old file reads "${r.frozen1}" (B4, B14)`);
     if (r.reads !== 2 || !/prime/.test(r.loam2) || r.frozen2) bad.push(`the live reading never replaced the file's: ${r.reads} read(s), "${r.loam2}", "${r.frozen2}" (B4)`);
-    if (!/^\s*Up to about 12 cm$/.test(r.snow) || !/Likely under snow/.test(r.snowHead) || !/^Snow: Open-Meteo snow depth, an estimate, read \S/.test(r.snowBy)) bad.push(`snow on an area of one trail, from the file, reads "${r.snowHead}", "${r.snow}", "${r.snowBy}" (B14, B4)`);
+    if (!/^\s*Up to about 12 cm$/.test(r.snow) || !/Snow likely on the trails/.test(r.snowHead) || !/^Snow: Open-Meteo snow depth, an estimate, read \S/.test(r.snowBy)) bad.push(`snow on an area of one trail, from the file, reads "${r.snowHead}", "${r.snow}", "${r.snowBy}" (B14, B4)`);
     if (r.reads2 > 2) bad.push(`the card read the loam ${r.reads2} times (B4)`);
     if (bad.length) throw new Error(bad.join("; "));
   }, 0);

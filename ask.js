@@ -1044,19 +1044,21 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       const CN = window.tfClosures && window.tfClosures.closedNow;
       const shutP = CN ? Promise.all(trails.map((t) => CN(t, 600).catch(() => null))) : Promise.resolve([]);
       let slow = false;
+      // 15 cm of snow or more on the ground: too much to ride (alex 2027-01-01).
+      const NO = window.tfSnowRideCm || 15;
       const day = p.date, read = window.tfLoamDay ? await Promise.race([window.tfLoamDay(trails.map((t) => t.c), day).catch(() => null),
         new Promise((ok) => setTimeout(() => { slow = true; ok(null); }, 8000))]) : null;
       if (stale()) return;
       const fdays = read ? Math.max(0, ...read.map((x) => x.days)) : 0, far = !slow && day > addDays(localDay(), fdays);
       const shut = await shutP;
       if (stale()) return;
-      trails.forEach((t, i) => { const x = read && read[i]; t.v = x ? x.v : null; t.snow = x && x.snow >= (window.tfSnowCm || 5); t.frozen = !!(x && x.frozen); t.prime = isPrime(t.v) && !t.snow && !t.frozen; t.shut = !!shut[i]; });
+      trails.forEach((t, i) => { const x = read && read[i]; t.v = x ? x.v : null; t.snow = x && x.snow >= (window.tfSnowCm || 5); t.cm = x && x.snow != null ? x.snow : null; t.deep = t.cm != null && t.cm >= NO; t.frozen = !!(x && x.frozen); t.prime = isPrime(t.v) && !t.snow && !t.frozen; t.shut = !!shut[i]; });
       trails = trails.filter((t) => !t.shut);
       areas.forEach((a) => { a.trails = a.trails.filter((t) => !t.shut); });
       const newSince = Date.now() - 183 * 864e5;
       trails.forEach((t) => { const ts = born ? t.ids.map((id) => born.get(id)).filter(Boolean) : []; t.isNew = ts.length === t.ids.length && ts.length > 0 && Math.min(...ts) >= newSince; });
       const ridden = T.ridden();
-      const dn = dayName(day), loamWord = (t) => (t.snow ? "Snow likely (estimate)" : t.frozen ? "Ground likely frozen" : t.v == null ? "Loam not known" : `${loamLv(t.v)[1]} · Loam ${t.v}`);
+      const dn = dayName(day), loamWord = (t) => (t.deep ? `Likely too much snow to ride, about ${Math.round(t.cm)} cm (estimate)` : t.snow ? `Snow likely, about ${Math.round(t.cm)} cm (estimate)` : t.frozen ? "Ground likely frozen" : t.v == null ? "Loam not known" : `${loamLv(t.v)[1]} · Loam ${t.v}`);
       // The source and the time of the reading (rule 9; MTB bug hunt pass 5, 2026-12-18, C9: the source had no time). A
       // reading from the ready-made file says when it was taken (tfLoamAsOf, as Where to ride today: the oldest one
       // here); the others were read from Open-Meteo in the last hour. Nothing is fetched for this.
@@ -1070,17 +1072,45 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       if (p.what === "areas" || p.what === "loop") {
         // Riding areas, best first: the most trails in prime loam that day (when asked, or always for "where to ride"), then nearest.
         const scored = areas.filter((a) => a.trails.length >= 2).map((a) => {
-          const rd = a.trails.filter((t) => t.v != null), pr = rd.filter((t) => t.prime);
-          return { a, pr: pr.length, rd: rd.length, share: rd.length ? (pr.length / rd.length) * Math.min(1, rd.length / 5) : 0, park: /\bbike ?park\b/i.test(a.name) };
+          const rd = a.trails.filter((t) => t.v != null), pr = rd.filter((t) => t.prime), sr = a.trails.filter((t) => t.cm != null), dp = sr.filter((t) => t.deep);
+          return { a, pr: pr.length, rd: rd.length, share: rd.length ? (pr.length / rd.length) * Math.min(1, rd.length / 5) : 0, park: /\bbike ?park\b/i.test(a.name),
+            sr: sr.length, dp: dp.length, sn: sr.filter((t) => t.snow).length, top: Math.round(Math.max(0, ...sr.map((t) => t.cm))), max: dp.length ? Math.round(Math.max(...dp.map((t) => t.cm))) : 0, snowed: sr.length > 0 && dp.length * 2 >= sr.length };
         });
         const byLoam = p.loam || p.what === "areas";
-        scored.sort((x, y) => (x.park - y.park) || (byLoam ? (y.share > 0) - (x.share > 0) || y.share - x.share : 0) || x.a.km - y.a.km);
+        // Areas with too much snow to ride that day go last (alex's recording 2027-01-01: "I want to go ride tomorrow"
+        // in Whistler offered only Emerald, Lost Lake, Rainbow, Westside and Cheakamus, all under snow, and the first
+        // one opened on "no loop is suggested": "It only propose me spots that there is to much snow to bike").
+        scored.sort((x, y) => (x.park - y.park) || (x.snowed - y.snowed) || (byLoam ? (y.share > 0) - (x.share > 0) || y.share - x.share : 0) || x.a.km - y.a.km);
+        // Every area near is like that: the nearest riding areas further away that read less snow at their middle that
+        // day lead the answer (not when one area was asked for by name).
+        const allSnow = scored.some((s) => s.snowed) && !scored.some((s) => !s.park && !s.snowed);
+        const FAR = 250;
+        // They are read after the answer is drawn (about 1.5 s on a phone for 40 areas), and it is drawn again with them.
+        let farN = 0, farRead = 0, farP = null, cand = [], pickedName = null;
+        if (allSnow && !at.area && window.tfLoamDay) {
+          const have = new Set(scored.map((s) => `${s.a.name}|${s.a.zone}`));
+          // Only areas past the ones already looked at: one near with all its trails closed is not in the list above.
+          cand = areasAll.filter((a) => Array.isArray(a.c) && !have.has(`${a.name}|${a.zone}`) && !/\bbike ?park\b/i.test(a.name))
+            .map((a) => ({ ...a, km: kmTo(a.c, at.c), trails: [] })).filter((a) => a.km > R + 5 && a.km <= FAR).sort((x, y) => x.km - y.km).slice(0, 40);
+          if (cand.length) farP = Promise.race([window.tfLoamDay(cand.map((a) => a.c), day).catch(() => null), new Promise((ok) => setTimeout(() => ok(null), 8000))]);
+        }
+        let snowLeadOf = () => "";
+        const render = () => {
+        const who = esc(at.you ? "you" : at.name || "the map");
+        const someSnow = !allSnow && scored.some((s) => s.snowed);
+        snowLeadOf = () => someSnow ? `<p class="ask-note" data-lead>The riding areas that likely have too much snow to ride ${esc(dn)} (${NO} cm or more on most trails, estimate) come last.</p>` : !allSnow ? "" : `<p class="ask-note ask-warn" data-lead>Likely too much snow to ride near ${who} ${esc(dn)}: ${NO} cm or more on most trails (estimate).${farP ? " Looking for the nearest riding areas that read less snow…" : farN ? " The nearest riding areas that read less snow come first." : farRead ? ` No riding area within ${farRead} km reads under ${NO} cm ${esc(dn)}.` : ""}</p>`;
+        // Where the snow figure comes from and when it was read (rule 9), named as the trail card names it.
+        const snowPts = scored.some((s) => s.snowed || s.far) ? [...trails.filter((t) => t.cm != null).map((t) => t.c), ...scored.filter((s) => s.far).map((s) => s.a.c)] : [];
+        const sSrc = snowPts.length && window.tfSnowSrcAt ? new Set(window.tfSnowSrcAt(snowPts)) : null, sAt = snowPts.length && window.tfSnowReadAt ? window.tfSnowReadAt(snowPts).filter(Boolean) : [];
+        const SNOW_SRC = !snowPts.length ? "" : `<p class="ask-note">Snow is an estimate from ${!sSrc || !sSrc.has("om") ? "the Environment Canada snow analysis" : sSrc.size > 1 ? "the Environment Canada snow analysis and Open-Meteo snow depth" : "Open-Meteo snow depth"}${day > localDay() ? ", with the weather model's change for the days ahead" : ""}${sAt.length && window.tfAsOf ? `, read at ${esc(window.tfAsOf(Math.min(...sAt))).replace(/\.$/, "")}` : ""}.</p>`;
         if (!scored.length) { out.innerHTML = `${farNote}<p class="ask-note">No riding areas within ${R} km of ${esc(nearName(at))}.</p>`; return; }
-        const areaLine = (s) => s.rd ? (s.pr ? `${s.pr} of ${s.rd} trails likely in prime loam ${esc(dn)}` : `No trail likely in prime loam ${esc(dn)}`) : `Loam ${esc(dn)} not known`;
+        const areaLine = (s) => s.far ? `About ${s.cm} cm of snow at its middle ${esc(dn)} (estimate)`
+          : s.snowed ? `Likely too much snow to ride ${esc(dn)}: ${s.dp} of ${s.sr} trails at ${NO} cm or more, up to about ${s.max} cm (estimate)` : (s.rd ? (s.pr ? `${s.pr} of ${s.rd} trails likely in prime loam ${esc(dn)}` : `No trail likely in prime loam ${esc(dn)}`) : `Loam ${esc(dn)} not known`)
+          + (s.sn ? ` · snow likely on ${s.sn} of ${s.sr} trails, up to about ${s.top} cm (estimate)` : "");
         if (p.what === "areas") {
-          const rows = scored.slice(0, 8).map((s) => ({ title: esc(s.a.name), sub: `${loamDot(s.pr ? 50 : null)}${areaLine(s)} · ${fmtKm(s.a.km)} away · ${s.a.trails.length} trails`,
+          const rows = scored.slice(0, 8).map((s) => ({ title: esc(s.a.name), sub: `${loamDot(s.pr ? 50 : null)}${areaLine(s)} · ${fmtKm(s.a.km)} away${s.far ? "" : ` · ${s.a.trails.length} trails`}`,
             go: () => { map.flyTo(s.a.c, 13); if (window.tfSnapTo) window.tfSnapTo("peek"); } }));
-          out.innerHTML = `${farNote}<h3>Riding areas ${at.you ? "near you" : "near " + esc(at.name || "the map")}</h3>${listHtml(rows)}<p class="ask-note">Tap one to go there. Where to ride today has each area's rider reports, closures and fires.</p>${LOAM_SRC}`;
+          out.innerHTML = `${farNote}<h3>Riding areas ${at.you ? "near you" : "near " + esc(at.name || "the map")}</h3>${snowLeadOf()}${listHtml(rows)}<p class="ask-note">Tap one to go there. Where to ride today has each area's rider reports, closures and fires.</p>${LOAM_SRC}${SNOW_SRC}`;
           wire(out, rows);
           return;
         }
@@ -1091,18 +1121,40 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
         if (!top.length) { out.innerHTML = `<p class="ask-note">Only bike parks near ${esc(nearName(at))}: their trails are reached by the lifts, so no pedal loop.</p>`; return; }
         const lvlNote = p.levels.length ? `<p class="ask-note">Each area has an easy, a classic, a technical and a big loop: ${p.levels.includes("green") ? "the Easy loop is green and blue trails." : p.levels.includes("black") || p.levels.includes("dbl") ? "the Technical loop is black and double black trails." : "the Classic loop is blue and black trails."}</p>` : "";
         out.innerHTML = `${farNote}<h3>Loops ${p.loam ? `where the loam is best ${esc(dn)}` : "near " + esc(at.you ? "you" : at.name || "the map")}</h3>
-          <div class="ask-areas">${top.map((s, i) => `<button type="button" data-a="${i}" aria-pressed="${i === 0}">${esc(s.a.name)}</button>`).join("")}</div>
-          <p class="ask-note ask-aline"></p>${lvlNote}${LOAM_SRC}<div class="ask-loops"></div>`;
+          ${snowLeadOf()}<div class="ask-areas">${top.map((s, i) => `<button type="button" data-a="${i}" aria-pressed="${i === 0}"${s.snowed ? ` data-snowed="1"` : ""}>${s.snowed && window.tfLineName ? window.tfLineName("snow", 12) + " " : ""}${esc(s.a.name)}</button>`).join("")}</div>
+          <p class="ask-note ask-aline"></p>${lvlNote}${LOAM_SRC}${SNOW_SRC}<div class="ask-loops"></div>`;
         const box = out.querySelector(".ask-loops"), line = out.querySelector(".ask-aline");
         const pick = (i) => {
           const s = top[i];
           out.querySelectorAll(".ask-areas button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.a === i)));
           line.innerHTML = `${loamDot(s.pr ? 50 : null)}${areaLine(s)} · ${fmtKm(s.a.km)} away`;
           const K = { green: ["easy"], blue: ["easy", "classic"], black: ["classic", "tech"], dbl: ["tech"], pro: ["tech"] };
-          window.tfLoops.show(box, s.a, close, p.levels.length ? [...new Set(p.levels.flatMap((l) => K[l] || []))] : null);
+          window.tfLoops.show(box, s.a, close, p.levels.length ? [...new Set(p.levels.flatMap((l) => K[l] || []))] : null, day);
         };
-        out.querySelectorAll(".ask-areas button").forEach((b) => b.addEventListener("click", () => pick(+b.dataset.a)));
-        pick(0);
+        out.querySelectorAll(".ask-areas button").forEach((b) => b.addEventListener("click", () => { pickedName = top[+b.dataset.a].a.name; pick(+b.dataset.a); }));
+        pick(Math.max(0, top.findIndex((s) => s.a.name === pickedName)));   // the area tapped while the further ones were read stays
+        };
+        render();
+        if (farP) {
+          const r2 = await farP;
+          if (stale()) return;
+          const less = r2 ? cand.map((a, i) => ({ a, cm: r2[i] ? r2[i].snow : null })).filter((x) => x.cm != null) : [];
+          farRead = less.length ? Math.round(Math.max(...less.map((x) => x.a.km))) : 0;   // how far the areas read go
+          // Closed means closed: an area whose trails are mostly closed now (or can't be read) is not put first.
+          const few = less.filter((x) => x.cm < NO).slice(0, 6);
+          const fine = await Promise.all(few.map(async (x) => {
+            const ts = ((await window.tfZoneTrails(x.a.zone).catch(() => null)) || []).filter((t) => t.c && kmTo(t.c, x.a.c) <= 5);
+            const sh = CN ? await Promise.all(ts.map((t) => CN(t, 600).catch(() => null))) : [];
+            return ts.length >= 2 && sh.filter(Boolean).length * 2 < ts.length;
+          }));
+          if (stale()) return;
+          const ok = few.filter((x, i) => fine[i]).slice(0, 3);
+          farN = ok.length; farP = null;
+          scored.unshift(...ok.map((x) => ({ a: x.a, far: true, cm: Math.round(x.cm), pr: 0, rd: 0, share: 0, park: false, snowed: false, sr: 0, dp: 0, max: 0 })));
+          // Nothing to add: only the first line changes, so the list and a tapped area stay as they are.
+          const lead = out.querySelector("[data-lead]");
+          if (!farN && lead) { const t = document.createElement("div"); t.innerHTML = snowLeadOf(); lead.replaceWith(t.firstChild); } else render();
+        }
         return;
       }
 
@@ -1114,17 +1166,23 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       // Trails likely under snow, and lift-access bike park trails unless a bike park was asked for, go last (Fable MTB
       // review 2026-12-04: "best trail for a beginner in Whistler" led with snowy bike park trails in December).
       const parkAsked = /\bbike ?park|\blift/i.test(p.q || "");
-      pool.sort((a, b) => (want ? b.prime - a.prime : 0) || (a.snow - b.snow) || (parkAsked ? 0 : !!a.lift - !!b.lift) || (b.isNew - a.isNew) || (b.off - a.off) || a.km - b.km);
+      pool.sort((a, b) => (want ? b.prime - a.prime : 0) || (a.deep - b.deep) || (a.snow - b.snow) || (parkAsked ? 0 : !!a.lift - !!b.lift) || (b.isNew - a.isNew) || (b.off - a.off) || a.km - b.km);
       const rows = pool.slice(0, 10).map((t) => ({
         title: `${lvGlyph(t.lvl)}${esc(t.name)}${t.isNew ? `<span class="ask-new">New</span>` : ""}`,
         sub: `${loamDot(t.snow ? null : t.v)}${esc(loamWord(t))} ${esc(dn)}${t.area ? ` · ${esc(t.area.name)}` : ""}${t.lift ? " · lift access" : ""} · ${fmtKm(t.km)} away${ridden.has(T.nameKey(t.name)) ? " · ✓ ridden" : ""}`,
         go: () => window.tfShowFound({ type: "w", items: t.ids.map((id) => ({ id })), name: t.name, kind: t.kind, center: L.latLng(t.c[0], t.c[1]) }),
       }));
       const primeN = pool.filter((t) => t.prime).length;
-      out.innerHTML = farNote + (rows.length ? `<h3>${pool.length} trail${pool.length === 1 ? "" : "s"}${want ? `, ${primeN} likely in prime loam ${esc(dn)}` : ""}</h3>${listHtml(rows)}
+      // Every trail listed has too much snow to ride that day: said first, with the way to the areas that read less
+      // (alex's recording 2027-01-01).
+      const allDeep = rows.length && !at.area && pool.slice(0, 10).every((t) => t.deep);
+      const deepLead = rows.length && pool.slice(0, 10).every((t) => t.deep) ? `<p class="ask-note ask-warn">Likely too much snow to ride on these trails ${esc(dn)}: ${NO} cm or more (estimate).</p>${allDeep ? `<button type="button" class="ask-more" data-less>Riding areas that read less snow ${esc(dn)}</button>` : ""}` : "";
+      out.innerHTML = farNote + (rows.length ? `<h3>${pool.length} trail${pool.length === 1 ? "" : "s"}${want ? `, ${primeN} likely in prime loam ${esc(dn)}` : ""}</h3>${deepLead}${listHtml(rows)}
         ${want && !primeN ? `<p class="ask-note">None of them is in prime loam ${esc(dn)}: the nearest are first.</p>` : ""}${pool.length > rows.length ? `<p class="ask-note">The best ${rows.length} of ${pool.length}. Ask for a level, new trails or an area to narrow it down.</p>` : ""}${LOAM_SRC}`
         : `<p class="ask-note">No trail like that within ${R} km of ${esc(nearName(at))}.${p.new_only ? " Nothing new was mapped there in the last 6 months." : ""}</p>`);
       wire(out, rows);
+      const lb = out.querySelector("[data-less]");
+      if (lb) lb.addEventListener("click", () => { out.innerHTML = `<p class="ask-wait">Reading the trails and the loam…</p>`; ANSWER.mtb({ ...p, what: "areas" }, at, out, stale).catch((e) => { if (!stale()) out.innerHTML = `<p class="ask-note ask-warn">Something went wrong (${esc(e.message || e)}). Try again.</p>`; }); });
     },
 
     // Skiing: routes and huts near the place with their risk light (winter.js), or the avalanche forecast there.

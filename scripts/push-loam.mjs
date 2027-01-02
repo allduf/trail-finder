@@ -22,6 +22,8 @@
 // A phone with the app in French (watch.l "fr", notify.js) gets its alerts in French: every word is in push-words.mjs.
 import webpush from "web-push";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+const snowSeam = createRequire(import.meta.url)("../snow-seam.js");
 import { apnsKey, apnsSend, fcmKey, fcmSend, pushClose } from "./push-send.mjs";
 import { appFrench, pushWords } from "./push-words.mjs";
 
@@ -201,7 +203,8 @@ for (let i = 0; i < cellList.length; i += 50) {
       if (j < 0) j = w.hourly.time.length - 1;
       // Snow on the ground (5 cm or more, as on the site): the soil under it can read prime, but it isn't, so no reading.
       // Frozen ground (soil surface at or below 0°C, as frostAt on the site): frozen water reads as moisture, so no reading either.
-      const snowy = (n) => (w.hourly.snow_depth && w.hourly.snow_depth[n]) >= 0.05 || (w.hourly.soil_temperature_0cm && w.hourly.soil_temperature_0cm[n] != null && w.hourly.soil_temperature_0cm[n] <= 0);
+      const sd = snowSeam(w.hourly, j);   // the days ahead without the model change's jump (snow-seam.js)
+      const snowy = (n) => (sd && sd[n]) >= 0.05 || (w.hourly.soil_temperature_0cm && w.hourly.soil_temperature_0cm[n] != null && w.hourly.soil_temperature_0cm[n] <= 0);
       lmi.set(chunk[k], snowy(j) ? null : lmiAt(w.hourly, j, chunk[k]));
       const today = w.current.time.slice(0, 10), h = w.hourly;
       const i = h.time.findIndex((x, n) => x.slice(0, 10) > today && x.endsWith("T13:00") && !snowy(n) && isPrime(lmiAt(h, n, chunk[k])));

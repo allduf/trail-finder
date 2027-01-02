@@ -46,7 +46,7 @@ export async function pass5CardCheck(h) {
   const { phone, step, SITE, wait, SPORTS } = h;
   if (!SPORTS.includes("mtb")) return;
   const json = (r, body, status = 200) => r.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
-  // opts.wx: the weather answers (else no weather, as in the rest of the phone test); opts.sport: the sport saved on the device; opts.v1: () => ISO time each way was first mapped; opts.slowZone: ms the
+  // opts.wx: the weather answers (else no weather, as in the rest of the phone test), a function changes each answer first; opts.sport: the sport saved on the device; opts.v1: () => ISO time each way was first mapped; opts.slowZone: ms the
   // zone's all-trails list takes to arrive (a cold link: the card comes first).
   async function open(opts = {}) {
     const p = await phone(), { page } = p;
@@ -58,7 +58,7 @@ export async function pass5CardCheck(h) {
     await page.route("**/data/mtb-wh.json*", async (r) => { if (opts.slowZone) await wait(opts.slowZone); await json(r, MTB_FILE); });
     await page.route("**/data/names-wh.json*", (r) => json(r, NAMES_FILE));
     await page.route("**/data/roads-wh.json*", (r) => json(r, ROADS_FILE));
-    if (opts.wx) await page.route(/api\.open-meteo\.com/, (r) => json(r, wxFix(r.request().url())));
+    if (opts.wx) await page.route(/api\.open-meteo\.com/, (r) => { const f = wxFix(r.request().url()); if (typeof opts.wx === "function") opts.wx(Array.isArray(f) ? f[0] : f); return json(r, f); });
     await page.route(/api\.openstreetmap\.org\/api\/0\.6\//, (r) => {
       const u = new URL(r.request().url());
       let m = u.pathname.match(/\/way\/(\d+)\/full\.json$/);
@@ -301,6 +301,42 @@ export async function pass5CardCheck(h) {
       await wait(2000);
       const now = await src();
       if (now !== read) throw new Error(`a reading of “${read}” says “${now || "nothing"}” after a refresh that failed 4 hours later`);
+    }, 0);
+    await p.ctx.close();
+  }
+  // MTB bug hunt 6 (2027-01-01, Friday test): Lord of the Squirrels, under 27 to 210 cm of snow at -4°C with more snow
+  // coming, read "Likely snow-free from about Monday", and its Monday cell showed a Loam number: two days ahead the
+  // weather service's snow depth slides from one model's value to another's (176 cm to 23 cm in four hours that
+  // evening), and the card took the slide for a melt (snow-seam.js). Here: 80 cm of snow on frozen ground that slides to
+  // 1 cm in four hours, a day and a half ahead.
+  {
+    const slide = (f) => {
+      const h = f.hourly, now = h.time.indexOf(f.current.time), at = now + 40;   // where the model changes: 40 to 43 hours ahead
+      h.snow_depth = h.time.map((x, i) => (i < at ? 0.8 : i >= at + 4 ? 0.01 : 0.8 - (0.79 * (i - at + 1)) / 4));
+      h.soil_temperature_0cm = h.time.map(() => -3); h.temperature_2m = h.time.map(() => -4);
+    };
+    const p = await open({ wx: slide }), { page } = p;
+    await step(p, "mtbhunt", "Hunt 6: snow on a trail doesn't vanish two days ahead where the weather service changes model", async () => {
+      await load(page);
+      await show(page, 9000004, "Real Flow Test");
+      await cardOf(page, "Real Flow Test");
+      await page.waitForFunction(() => { const e = document.querySelector("#wx .lmi-snowing"); return e && /under snow/i.test(e.textContent); }, null, { timeout: 30_000 })
+        .catch(() => { throw new Error("the card of a trail under 80 cm of snow shows no “Likely under snow”"); });
+      const card = await page.evaluate(() => ({ snow: document.querySelector("#wx .lmi-snowing").textContent.replace(/\s+/g, " "),
+        days: [...document.querySelectorAll("#wx table tr")].map((r) => [...r.children].map((c) => c.textContent.replace(/\s+/g, " ").trim())).filter((r) => r.length > 2) }));
+      if (/snow-free/i.test(card.snow)) throw new Error(`snow that slides off in four hours at -4°C reads as a melt: “${card.snow.slice(-60)}”`);
+      const ahead = card.days.slice(2), bare = ahead.filter((r) => !/\d cm$/.test(r.at(-1)));
+      if (ahead.length < 2) throw new Error(`the card shows ${ahead.length} coming days, so the days after the slide were not read`);
+      if (bare.length) throw new Error(`a coming day shows “${bare[0].at(-1)}” in the Loam column where the snow is still about 80 cm (${bare[0][0]})`);
+    }, 0);
+    // The same evening: Comfortably Numb, "Likely under snow" on its card, read "Loam 70 · Slippery" in Saved › Want to
+    // ride (a Loam number in the prime range would have read "Prime" there). The saved lists say snow first too.
+    await step(p, "mtbhunt", "Hunt 6: a saved trail under snow reads Snow under Want to ride, never a Loam word", async () => {
+      await page.evaluate(() => document.getElementById("rideBtn").click());
+      await page.evaluate(() => { const t = document.querySelector('#tabbar [data-nav="saved"]'); if (t) t.click(); });
+      const pill = await page.waitForFunction(() => { const e = [...document.querySelectorAll(".loam")].find((x) => x.closest("li") && x.getBoundingClientRect().height > 0); return e ? e.textContent.replace(/\s+/g, " ").trim() : null; }, null, { timeout: 15_000 })
+        .then((h) => h.jsonValue()).catch(() => { throw new Error("the saved trail shows no reading under Want to ride"); });
+      if (!/^Snow \d+ cm/.test(pill)) throw new Error(`a saved trail under 80 cm of snow reads “${pill}” under Want to ride`);
     }, 0);
     await p.ctx.close();
   }
