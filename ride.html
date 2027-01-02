@@ -459,13 +459,15 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     if (prof.length < 5 || prof[prof.length - 1].m < 200) return "";
     const W = 600, H = 120, top = 8, bot = 20, total = prof[prof.length - 1].m;
     const step = Math.max(1, Math.floor(prof.length / 400)), pr = prof.filter((_, i) => i % step === 0 || i === prof.length - 1);
-    let lo = Math.min(...pr.map((p) => p.a)), hi = Math.max(...pr.map((p) => p.a));
+    // From every point, not the 400 or so drawn: the same highest as the Highest box above (2,179 and 2,175 m, 2027-01-01).
+    const low = prof.reduce((v, p) => Math.min(v, p.a), Infinity), high = prof.reduce((v, p) => Math.max(v, p.a), -Infinity);
+    let lo = low, hi = high;
     if (hi - lo < 30) { const mid = (hi + lo) / 2; lo = mid - 15; hi = mid + 15; }
     const x = (m) => (m / total * W).toFixed(1), y = (a) => (top + (1 - (a - lo) / (hi - lo)) * (H - top - bot)).toFixed(1);
     const line = pr.map((p, i) => `${i ? "L" : "M"}${x(p.m)} ${y(p.a)}`).join("");
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Height along the ride, from ${Math.round(lo)} to ${Math.round(hi)} m">
       <path d="${line}L${W} ${H - bot}L0 ${H - bot}Z" class="fill"/><path d="${line}" class="line" vector-effect="non-scaling-stroke"/></svg>
-      <div class="prof-k"><span>${Math.round(Math.max(...pr.map((p) => p.a)))} m high · ${Math.round(Math.min(...pr.map((p) => p.a)))} m low</span><span>${km(total)} km</span></div>`;
+      <div class="prof-k"><span>${Math.round(high)} m high · ${Math.round(low)} m low</span><span>${km(total)} km</span></div>`;
   }
   // A stretch with no GPS fix is drawn as a straight dashed line (or along the trails when filled in), and its straight
   // line counts in the distance. Shown right under the map, so the dashed line is explained where it is seen

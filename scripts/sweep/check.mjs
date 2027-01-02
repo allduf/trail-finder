@@ -100,6 +100,29 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
         });
         if (ms) throw new Error(ms);
       }, 200);
+      await step(p, "sweep", "A tour's Highest box and its height line say the same highest point", async () => {   // 2,179 and 2,175 m (alex's recording 2027-01-01)
+        await page.evaluate(() => new Promise((ok, no) => {
+          const q = indexedDB.open("trail-finder-rides", 1);
+          q.onupgradeneeded = () => { q.result.createObjectStore("rides", { keyPath: "id" }); q.result.createObjectStore("photos", { keyPath: "id" }).createIndex("rideId", "rideId"); q.result.createObjectStore("current", { keyPath: "id" }); };
+          q.onerror = () => no(q.error);
+          q.onsuccess = () => {
+            const at = Date.now() - 86400000, points = Array.from({ length: 1601 }, (_, i) => [50.05 + i * 2e-5, -122.95, i === 801 ? 2179 : 1500 + (i < 801 ? i : 1600 - i) / 2, at + i * 5000, 5]);
+            const t = q.result.transaction("rides", "readwrite");
+            t.objectStore("rides").put({ id: "sweep-high", name: "Sweep", sport: "ski", start: at, end: at + 8e6, points, breaks: [], stats: { dist: 3500, moving: 8000, elapsed: 8000, climb: 680, descent: 680, max: 1 } });
+            t.oncomplete = () => { q.result.close(); ok(); }; t.onerror = () => no(t.error);
+          };
+        }));
+        const two = await page.context().newPage();
+        try {
+          await two.goto(SITE + "ride.html#ride/sweep-high");
+          await two.waitForFunction(() => document.querySelector("#rStats .k, #rStats *") && document.querySelector(".prof-k"), null, { timeout: 15_000 });
+          const r = await two.evaluate(() => ({ box: document.querySelector("#rStats").textContent.replace(/,/g, ""), line: document.querySelector(".prof-k").textContent.replace(/,/g, "") }));
+          if (!/2179/.test(r.box) || !/2179 m high/.test(r.line)) throw new Error(`the box says ${r.box.slice(0, 160)}, the line ${r.line}`);
+        } finally {
+          await two.close();
+          await page.evaluate(() => new Promise((ok) => { const q = indexedDB.open("trail-finder-rides", 1); q.onsuccess = () => { const t = q.result.transaction("rides", "readwrite"); t.objectStore("rides").delete("sweep-high"); t.oncomplete = () => { q.result.close(); ok(); }; }; }));
+        }
+      }, 200);
       await step(p, "sweep", "My tours: its page is ready while Saved shows, reads nothing before its tap, and is called My tours from the start", async () => {
         let pages = 0, tapped = false;
         const early = [], own = new URL(SITE).host;
