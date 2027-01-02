@@ -913,6 +913,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
 /* One card at a time (layout plan, alex 2026-11-29): on phones, a tapped spot's card shows alone; the Ski page's
    search, tiles, Today and cards come back when it is closed (the slope keys and the fine print stay). */
 @media (max-width: 760px) { #skiPane:has(> #skSpot:not([hidden])) > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
+/* Wider screens show the avalanche card and This spot side by side: the same area's warning stays on the card (spawOnce). */
+@media (min-width: 761px) { #skSpotAvy .av-spaw.av-same { display: none; } }
 @media (max-width: 760px) { .sk-fly { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 74px); left: auto; right: 10px; transform: none; max-width: calc(100% - 130px); } }`;
   document.head.append(css);
 
@@ -1232,7 +1234,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // rest of Canada's (loadCanada). Before the first data run that writes it, the whole data/ski.json as before.
   const HOME_DIR = "data/ski-home/";
   let homeIdxP = null;
-  const homeIdx = () => homeIdxP || (homeIdxP = fetch(HOME_DIR + "index.json", { cache: "no-cache" })
+  // A file index.html already asked for at the page's first line (tfSkiEarly) is taken from there, once.
+  const askFile = (u) => {
+    const early = window.tfSkiEarly, p = early && early[u], ask = () => fetch(u, { cache: "no-cache" });
+    if (!p) return ask();
+    delete early[u];
+    return p.then((r) => r || ask());
+  };
+  const homeIdx = () => homeIdxP || (homeIdxP = askFile(HOME_DIR + "index.json")
     .then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.tiles ? d : null)).catch(() => null));
   const skiFile = () => homeIdx().then((h) => h ? { ...h, tiles: undefined, routes: [] }
     : fetch("data/ski.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }));
@@ -1246,7 +1255,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       if (homePre.has(HOME_DIR + k) || !b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]]))) continue;
       const key = HOME_DIR + k;
       // (one fetched ahead that failed isn't kept: Skiing asks again)
-      homePre.set(key, fetch(`${key}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      homePre.set(key, askFile(`${key}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
         .then((t) => { if (!t && warm && homePre.get(key) === pre) homePre.delete(key); return t; }));
       const pre = homePre.get(key);
     }
@@ -1306,7 +1315,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // 5 km (or any hut within 250 m); an entry with no hut on the map is added as its own hut. Huts of a club or park
   // with no entry get the club's own rules (operators). The cabin trip planner reads the same tags off each hut.
   let hutInfo = null, hutInfoLoading = null;
-  const loadHutInfo = () => hutInfo ? Promise.resolve(hutInfo) : hutInfoLoading || (hutInfoLoading = (window.tfFrDesc || ((n, p) => p))("huts", fetch("data/huts.json", { cache: "no-cache" })
+  const loadHutInfo = () => hutInfo ? Promise.resolve(hutInfo) : hutInfoLoading || (hutInfoLoading = (window.tfFrDesc || ((n, p) => p))("huts", askFile("data/huts.json")
     .then((r) => (r.ok ? r.json() : null))).catch(() => null)   // French notes (i18n.js)
     .then((d) => {
       hutInfo = { huts: (d && d.huts) || [], checked: d && d.checked, ops: ((d && d.operators) || []).map((o) => ({ ...o, re: new RegExp(o.op, "i") })) };
@@ -1383,7 +1392,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const patches = new Map(), patched = new Set();
   const otherIds = new Set();   // routes from squares outside the home folder: the home copy replaces one of them   // patched: one piece per id, as before (the first)
   const NO_IDX = { tiles: {} };
-  const loadCanIdx = () => canIdx ? Promise.resolve(canIdx) : canIdxLoading || (canIdxLoading = Promise.all(CAN_DIRS.map((dir) => dir === HOME_DIR ? homeIdx() : fetch(dir + "index.json", { cache: "no-cache" })
+  const loadCanIdx = () => canIdx ? Promise.resolve(canIdx) : canIdxLoading || (canIdxLoading = Promise.all(CAN_DIRS.map((dir) => dir === HOME_DIR ? homeIdx() : askFile(dir + "index.json")
     // A folder with no index (404: not published there) is empty for good; a failed fetch (no signal, a server error)
     // is null, so the index read ahead in another sport is built again in Skiing (2026-12-08: counting a 404 as failed
     // threw the read-ahead away on every switch where one folder isn't published, as in the speed check's copy).
@@ -1500,8 +1509,16 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // The home regions' squares at any zoom (the one file they came in showed them all); the rest only from CAN_MIN_Z.
   function loadCanadaView() {
     if (sport !== "ski" || !ski) return;
+    const b = map.getBounds().pad(0.25);
     loadCanIdx().then(() => loadCanada(map.getBounds().pad(0.25), map.getZoom() < CAN_MIN_Z ? HOME_DIR : ""));
+    // The squares around the map now: the next opening asks for them first (index.html tfSkiEarly).
+    homeIdx().then((h) => {
+      if (!h) return;
+      const keys = JSON.stringify(Object.entries(h.tiles).filter(([, t]) => b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]]))).slice(0, 6).map(([k]) => HOME_DIR + k));
+      if (keys !== lastKeys) try { localStorage.setItem("tf:skiLast", (lastKeys = keys)); } catch {}
+    });
   }
+  let lastKeys = "";
   map.on("moveend", loadCanadaView);
   // "Ski access" was every OpenStreetMap way tagged ski=yes with no piste type: some are trails to the skiing, but the
   // closed rings with no path tag are parking lots (Whistler Village's Lots 1 to 3, Diamond Head's lot). The nightly
@@ -5324,6 +5341,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // Japan's advisories and volcano levels came in (japan-snow.js): the cards that show them, again.
   window.addEventListener("tf:jp-alerts", () => { if (sport !== "ski") return; document.querySelectorAll("[data-jp-volc]").forEach((el) => { const [la, lo] = el.dataset.jpVolc.split(",").map(Number); let h = ""; try { h = window.tfJpAlerts && window.tfJpAlerts.volcano ? window.tfJpAlerts.volcano(la, lo) : ""; } catch { h = ""; } if (el.innerHTML !== h) el.innerHTML = h; }); if ($("avCard") && !$("avCard").hidden) renderForecast(); fillSpotAvy(); });
   function fillSpotAvy() {
+    queueMicrotask(spawOnce);
     if (!spot || !spot.g || $("skSpot").hidden) return;
     $("skSpotAvy").innerHTML = spotAvyHtml(spot.lat, spot.lon, spot.g, spot.cls);
     const why = $("skSpotWhy"); if (why) why.innerHTML = spotStripeHtml(spot.lat, spot.lon, spot.g);
@@ -5999,7 +6017,13 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // that shows the bulletin (monthly avalanche check 2027-01-01: 14 bulletins flagged one, the app showed nothing).
   // Not from a bulletin past its valid time (it would claim a warning that may be over). No issuer named: Parks Canada
   // and Kananaskis bulletins carry it too; the link is Avalanche Canada's warning page.
-  const spawWarn = (f) => (f && f.spaw && !fcExpired(f) ? `<div class="av-warn av-spaw"><span>Special Public Avalanche Warning in effect here.</span> <a href="${acFr() ? "https://avalanche.ca/fr/spaw" : "https://avalanche.ca/spaw"}" target="_blank" rel="noopener">Read it on avalanche.ca</a></div>` : "");
+  const spawWarn = (f) => (f && f.spaw && !fcExpired(f) ? `<div class="av-warn av-spaw" data-a="${esc(String(f.id || f.title || ""))}"><span>Special Public Avalanche Warning in effect here.</span> <a href="${acFr() ? "https://avalanche.ca/fr/spaw" : "https://avalanche.ca/spaw"}" target="_blank" rel="noopener">Read it on avalanche.ca</a></div>` : "");
+  // Wider screens show the avalanche card and This spot side by side: when both give the warning for the same area, it
+  // stays on the card only (no doubles, rule 3; Fable second look and code review 2027-01-01). Phones show one at a time.
+  function spawOnce() {
+    const sp = $("skSpotAvy"), card = $("avCard"), c = card && !card.hidden ? card.querySelector(".av-spaw") : null;
+    if (sp) for (const w of sp.querySelectorAll(".av-spaw")) w.classList.toggle("av-same", !!(c && c.dataset.a && c.dataset.a === w.dataset.a));
+  }
   const staleWarn = (f, site) => spawWarn(f) + (avyStale(f) ? `<div class="av-warn">Saved copy from ${esc(janF(f) ? issuedAt(avyAge(f), true) : whenFmt(avyAge(f), { weekday: "short", hour: "numeric", minute: "2-digit" }))}: a newer forecast may be out. Check ${esc((site || AVY_SITE.ca).host)} before you go.</div>` : "");
   // An expired bulletin (past Avalanche Canada's "valid until": no signal for a while, or not updated): still readable
   // on the cards, said plainly with that time, and no slope colours from it (alex 2026-11-21).
@@ -6198,6 +6222,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   }
   $("avCard").addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("av-wxd")) wxOpen = e.target.open; }, true);
   function renderForecast() {
+    queueMicrotask(spawOnce);
     const card = $("avCard");
     // Shown in Skiing whatever the layers (alex 2026-11-29, Avalanche off in Layers: "We should see the avalanche
     // forcast"): Layers only colours the slopes (the card's Shade slopes). A route's details have their own.
@@ -6241,8 +6266,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     }
     // Avalanche Canada's early season bulletin stays readable when its days are past (it's valid for weeks).
     const early = isEarly(f);
+    // The warning shows here too: a still-valid bulletin with no days left can carry it (code review 2027-01-01).
     if (!f || (!f.days?.length && !early)) return short(esc(area.name), `<span>No forecast for this area right now.</span>`, false,
-      (f && f.highlights && !fcExpired(f) ? `<p class="sk-note"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p><p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
+      // Its issue time comes with it (rule 9, Fable second look 2027-01-01).
+      spawWarn(f) + (f && (f.highlights || f.spaw) && !fcExpired(f) ? `${f.highlights ? `<p class="sk-note"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p>` : ""}<p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
     const d = dayOf(f), expired = fcExpired(f);
     const notes = Object.values(f.summaries || {}).filter(Boolean), rated = example || (f.days || []).some((x) => x.alp || x.tln || x.btl);
     // The row that opens the problems: a line icon (guarded: an old cached line-icons.js) and how many problems there are.

@@ -22,8 +22,12 @@
   // ---------- official lines (like official.js) ----------
   const CELL = 0.005, NEAR_M = 40, SHARE = 0.6;
   let index = null;
-  const squares = new Map();
-  const getIndex = () => index || (index = fetch(DIR + "index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  const squares = new Map(), onWay = new Map();   // onWay: square -> its download, until it's in
+  // A download that failed counts as empty for 10 s, or each pan and each card would wait on it again with a weak signal;
+  // then, or when Mountain biking is picked, it's asked for again.
+  const RETRY_MS = 10000, failed = new Set();   // squares, and "index"
+  const fail = (k, drop) => { failed.add(k); setTimeout(() => { if (failed.delete(k)) drop(); }, RETRY_MS); };
+  const getIndex = () => index || (index = fetch(DIR + "index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).catch(() => { fail("index", () => { index = null; }); return null; }));
   const sq = (v) => Math.floor(v * 2) / 2;
   function prepare(f) {
     const cells = new Map();
@@ -40,20 +44,27 @@
     });
     return cells;
   }
-  function load(bounds) {
+  function load(bounds, all) {   // all: as in official.js
+    if (all && failed.delete("index")) index = null;
     return getIndex().then((ix) => {
+      if (!ix && all === true && failed.has("index")) return load(bounds, 2);   // it was on its way, and failed
       if (!ix || ix.v !== 1 || !bounds) return;
       const s = bounds.getSouth(), n = bounds.getNorth(), w = bounds.getWest(), e = bounds.getEast();
       if ((n - s) * (e - w) > 4) return;
-      const want = [];
+      const want = [], coming = [];
       for (let la = sq(s); la <= n; la += 0.5) for (let lo = sq(w); lo <= e; lo += 0.5) {
         const k = la + "_" + lo;
-        if (!ix.squares[k] || squares.has(k)) continue;
-        const p = fetch(DIR + k + ".json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
-          .then((f) => { squares.set(k, f && f.v === 1 ? prepare(f) : new Map()); if (memo) memo.forget(offMemo, k); });
-        p.key = k; squares.set(k, null); want.push(p);
+        if (!ix.squares[k]) continue;
+        if (all && failed.delete(k)) squares.delete(k);
+        if (squares.has(k)) { if (all && onWay.has(k)) coming.push(onWay.get(k)); continue; }
+        const p = fetch(DIR + k + ".json").then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).catch(() => "failed")
+          .then((f) => { onWay.delete(k); if (f === "failed") { fail(k, () => squares.delete(k)); f = null; } else p.in = true;
+            squares.set(k, f && f.v === 1 ? prepare(f) : new Map()); if (memo) memo.forget(offMemo, k); });
+        p.key = k; squares.set(k, null); onWay.set(k, p); want.push(p);
       }
-      if (!want.length) return;
+      // One on its way that failed after all: asked for once more (all: 2).
+      const wait = () => Promise.all(coming).then(() => (all === true && coming.some((p) => !p.in) ? load(bounds, 2) : undefined));
+      if (!want.length) return wait();
       // Only trails whose box overlaps a new square can change: rating every loaded trail again froze the map for a
       // moment on each pan into a new square (alex, 2026-10-23).
       const fresh = want.map((p) => p.key.split("_").map(Number));
@@ -62,7 +73,7 @@
         for (const q of geom || []) { const [a, o] = pt(q); if (a < s) s = a; if (a > n) n = a; if (o < w) w = o; if (o > e) e = o; }
         return fresh.some(([a, o]) => s < a + 0.5 && n >= a && w < o + 0.5 && e >= o);
       };
-      return Promise.all(want).then(() => fire(touches));
+      return Promise.all(want).then(() => want.some((p) => p.in) && fire(touches)).then(wait);
     });
   }
   function segDist(p, a0, a1, b0, b1) {
