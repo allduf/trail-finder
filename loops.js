@@ -221,19 +221,24 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
     if (!list.length) return out;
     const C = window.tfClosures && window.tfClosures.closedNow ? window.tfClosures.closedNow : null;
     // Snow: what answers in 0.4 s (cells already read); later, the list is drawn again once it comes (show: late).
+    // A day the snow forecast doesn't reach (or a spot with no reading that day) keeps the snow on the ground now.
+    const nowAll = () => (window.tfSnowAt ? window.tfSnowAt(list.map((t) => t.c)).catch(() => null) : Promise.resolve(null));
+    let when = null;   // the day the snow was read for; null: now
     const snowAll = later(day) && window.tfLoamDay ? window.tfLoamDay(list.map((t) => t.c), day).then((r) => r.map((x) => (x ? x.snow : null))).catch(() => null)
-      : window.tfSnowAt ? window.tfSnowAt(list.map((t) => t.c)).catch(() => null) : Promise.resolve(null);
+      .then(async (d) => { if (d && d.some((v) => v != null)) when = day; if (d && d.every((v) => v != null)) return d; const n = await nowAll(); return d && n ? d.map((v, i) => (v != null ? v : n[i])) : d || n; })
+      : nowAll();
     const snowP = Promise.race([snowAll, new Promise((ok) => setTimeout(() => ok(null), 400))]);
     // The park reports file gets 0.6 s the first time (the map tags and the RMOW rule need no file; Where to ride today
     // has usually read it already).
     const [closed, snow] = await Promise.all([C ? Promise.all(list.map((t) => C(t, 600).catch(() => null))) : list.map(() => null), snowP]);
     const cm = window.tfSnowRideCm || 15, some = window.tfSnowCm || 5;
-    let thin = 0;
+    const thin = new Set();
     const asOf = window.tfSnowAsOf ? window.tfSnowAsOf(list.map((t) => t.c)) : [];
     let at = Date.now();   // the oldest reading used: one from the ready-made file or kept on the phone has its own time
     const src = snow && window.tfSnowSrcAt ? window.tfSnowSrcAt(list.map((t) => t.c)) : null, srcs = new Set();
-    list.forEach((t, i) => { if (closed[i]) out.set(t.name, closed[i]); else if (snow && snow[i] != null && snow[i] >= cm) { out.set(t.name, "snow"); srcs.add(src ? src[i] : "om"); if (asOf[i]) at = Math.min(at, asOf[i]); } else if (snow && snow[i] != null && snow[i] >= some) thin++; });
-    out.thin = thin;   // trails kept in the loops that likely have some snow, under the limit
+    list.forEach((t, i) => { if (closed[i]) out.set(t.name, closed[i]); else if (snow && snow[i] != null && snow[i] >= cm) { out.set(t.name, "snow"); srcs.add(src ? src[i] : "om"); if (asOf[i]) at = Math.min(at, asOf[i]); } else if (snow && snow[i] != null && snow[i] >= some) thin.add(t.name); });
+    out.thin = thin;   // trails kept that likely have some snow, under the limit
+    out.when = when;
     // Where the snow figure comes from and when it was read (MTB bug hunt L9, rule 9), as Where to ride today names it.
     if (srcs.size) out.snowBy = { src: !srcs.has("om") ? (!srcs.has("st") ? "Environment Canada snow analysis" : srcs.has("ec") ? "Environment Canada snow analysis and stations" : "Environment Canada snow station nearby") : srcs.has("ec") || srcs.has("st") ? "Environment Canada snow analysis and Open-Meteo snow depth" : "Open-Meteo snow depth", at };
     out.full = !!snow;   // false: snow not read in time, so this isn't kept for the next rebuild
@@ -291,7 +296,8 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
     }
     await Promise.all(out.map(async (l) => { l.lot = await lotFor(l.trails); l.est = estOf(l.trails, l.lot); }));
     out.lift = park;
-    out.off = Object.assign(new Map([...offToday].filter(([n]) => cand0.some((t) => t.name === n))), { snowBy: offToday.snowBy || null, thin: offToday.thin || 0 });   // the area's own trails left out today
+    out.off = Object.assign(new Map([...offToday].filter(([n]) => cand0.some((t) => t.name === n))), { snowBy: offToday.snowBy || null, when: offToday.when || null,
+      thin: cand0.filter((t) => offToday.thin && offToday.thin.has(t.name)).length });   // the area's own trails only, as the left-out list   // the area's own trails left out today
     out.own = cand0.length;
     out.failed = failed;
     out.late = offToday.late || null;
@@ -342,14 +348,14 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
       // Left out today (A1): the closed ones by name with the reason, the snowed ones counted.
       const offs = loops.off || all.off || new Map(), shut = [...offs].filter(([, r]) => r !== "snow"), snowN = [...offs.values()].filter((r) => r === "snow").length;
       const byWhy = new Map(); shut.forEach(([n, r]) => byWhy.set(r, [...(byWhy.get(r) || []), n]));
-      const today = loops.lift || (!offs.size && !offs.thin) ? "" : `${[...byWhy].map(([r, ns]) => `<p class="lp-note">Left out, ${esc(r)}: ${ns.slice(0, 5).map(esc).join(", ")}${ns.length > 5 ? ` and ${ns.length - 5} more` : ""}.</p>`).join("")}${snowN ? `<p class="lp-note">Left out: ${snowN} trail${snowN > 1 ? "s" : ""} with likely too much snow to ride ${dayWord(day)} (${window.tfSnowRideCm || 15} cm or more, estimate${offs.snowBy ? `, ${esc(offs.snowBy.src)}, read at ${esc(window.tfAsOf ? window.tfAsOf(offs.snowBy.at) : "")}` : ""}).</p>` : ""}${offs.thin ? `<p class="lp-note">${offs.thin} trail${offs.thin > 1 ? "s" : ""} kept likely ${offs.thin > 1 ? "have" : "has"} ${window.tfSnowCm || 5} to ${(window.tfSnowRideCm || 15) - 1} cm of snow ${dayWord(day)} (estimate).</p>` : ""}`;
+      const today = loops.lift || (!offs.size && !offs.thin) ? "" : `${[...byWhy].map(([r, ns]) => `<p class="lp-note">Left out, ${esc(r)}: ${ns.slice(0, 5).map(esc).join(", ")}${ns.length > 5 ? ` and ${ns.length - 5} more` : ""}.</p>`).join("")}${snowN ? `<p class="lp-note">Left out: ${snowN} trail${snowN > 1 ? "s" : ""} with likely too much snow to ride ${dayWord(offs.when)} (${window.tfSnowRideCm || 15} cm or more, estimate${offs.snowBy ? `, ${esc(offs.snowBy.src)}, read at ${esc(window.tfAsOf ? window.tfAsOf(offs.snowBy.at) : "")}` : ""}).</p>` : ""}${offs.thin ? `<p class="lp-note">${offs.thin} trail${offs.thin > 1 ? "s" : ""} kept likely ${offs.thin > 1 ? "have" : "has"} ${window.tfSnowCm || 5} to ${(window.tfSnowRideCm || 15) - 1} cm of snow ${dayWord(offs.when)} (estimate).</p>` : ""}`;
       const skipped = skip.size ? `<p class="lp-skip">Left out: ${[...skip].map((n) => `<button type="button" data-back="${esc(n)}" title="Put it back in the loops">${esc(n)} ↺</button>`).join(" ")}</p>` : "";
       // Snow readings that come after the list is drawn: drawn again with them (a failed read draws nothing more).
       if (all.late) all.late.then((ok) => { if (ok && my === el.lpGen) draw(); });
       if (!loops.length) { box.innerHTML = `<p class="lp-note">${loops.lift ? `${esc(area.name)} is a bike park: its trails are only reached by the lifts, so no pedal loop here.` : all.failed ? "Couldn't load the trails. Try again with signal."
         // (Only when some trails were left out today: with none rated, or the file not loaded, 0 >= 0 said "most are closed
         // or likely under snow" at Britannia Beach in any season. MTB bug hunt pass 5, 2026-12-18, C4.)
-        : offs.size && offs.size * 2 >= (loops.own || all.own || 0) ? `Most rated trails around ${esc(area.name)} are closed or likely have too much snow to ride ${dayWord(day)} (estimate), so no loop is suggested.` : `Not enough rated trails mapped around ${esc(area.name)} to build a loop${skip.size ? " without the ones you left out" : ""}.`}</p>${today}${skipped}`; wire(box, loops); return; }
+        : offs.size && offs.size * 2 >= (loops.own || all.own || 0) ? `Most rated trails around ${esc(area.name)} are closed or likely have too much snow to ride ${dayWord(offs.when)} (estimate), so no loop is suggested.` : `Not enough rated trails mapped around ${esc(area.name)} to build a loop${skip.size ? " without the ones you left out" : ""}.`}</p>${today}${skipped}`; wire(box, loops); return; }
       box.innerHTML = `<ol class="lp-list">${loops.map((l, i) => {
         const e = l.est, short = hasWant() && fill(e) < 0.8, long = hasWant() && fill(e) > 1.25;
         return `<li><button type="button" class="lp-open" data-l="${i}"><b>🔁 ${esc(l.name)}</b>
