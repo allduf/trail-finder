@@ -377,7 +377,11 @@
       draw();
       // Added under the ones already listed, which stay as they are (a tap on one isn't lost).
       const o = $("mdOut"), last = o && [...o.querySelectorAll(".md-loop")].pop();
-      if (!last) { outOnly(); map.once("moveend", () => { if (my === seq) seen = [map.getCenter(), map.getZoom()]; }); fitAll(); return; }
+      if (!last) {
+        outOnly();
+        if (onMoto()) { map.stop(); map.once("moveend", () => { if (my === seq) seen = [map.getCenter(), map.getZoom()]; }); fitAll(); }   // stop: a move still running ends first, its end isn't this one's
+        return;
+      }
       last.insertAdjacentHTML("afterend", loopHtml(x, n));
       wireOut(last.nextElementSibling);
     };
@@ -500,9 +504,8 @@
       x.wx = s.length ? { past: Math.max(...s.map((w) => w.s.past)), next: Math.max(...s.map((w) => w.s.next)), snow: Math.max(...s.map((w) => w.s.snow)), top: s.find((w) => w.top) || null, w: arr[x.wxAt[0].i] } : null;
     }
     wxNote = arr[0] && window.tfWx ? window.tfWx.noteHtml(arr[0], { cls: "mt-note" }) : "";
-    wxErr = !arr.length;
   }
-  let wxNote = "", wxErr = false;
+  let wxNote = "";
 
   // ---------- drawing ----------
   function draw() {
@@ -549,7 +552,7 @@
     return h;
   }
   function wxHtml(x) {
-    if (!x.wx) return busy ? `<p class="md-wait">Checking rain and snow along it…</p>` : wxErr ? `<p class="mt-note">The weather didn't load: open the loop for its high points.</p>` : "";
+    if (!x.wx) return busy ? `<p class="md-wait">Checking rain and snow along it…</p>` : `<p class="mt-note">The weather didn't load: open the loop for its high points.</p>`;
     let h = kv("Rain or snow, last 2 days (most at any point checked)", mm(x.wx.past)) + kv("Rain or snow, next 24 h", mm(x.wx.next));
     const t = x.wx.top;
     if (t && t.m >= 800) h += kv(`Highest point, about ${Math.round(t.m).toLocaleString()} m: new snow next 24 h`, cm(t.s.snow)) + (t.s.low != null ? kv("Lowest temperature there, next 24 h", `${Math.round(t.s.low)}°C`) : "");
