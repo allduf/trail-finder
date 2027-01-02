@@ -10974,14 +10974,18 @@ out tags center qt;`;
     const color = w.c.cat === "path" ? UNRATED : byDiff ? diffColor(difficulty(w.tags)) : sp ? sp.base : state.colorBy === "loam" ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
     return { sp, color, dashArray: dotted ? UNOFF_DASH : byDiff && isEst(w.tags) ? EST_DASH : null };
   };
-  let boxSnow = [];
+  // The dark edge of the list's snowy trails: one line, put on the map after the white casings and before the trails
+  // (the 3D maps draw lines in the order they were made), and given its shape again at each repaint.
+  let boxSnow = null;
   function paintBoxSnow() {
-    boxSnow.forEach((l) => boxLayer.removeLayer(l));
-    const edges = snowEdges();
-    if (state.colorBy === "loam") boxLines.forEach((x) => { const { sp, color } = boxLook(x.w, x.dotted); edges.add(snowPts(sp, color, x.w.geom), { renderer: boxRenderer, weight: 4.5, opacity: 1, lineCap: "round" }); });
-    boxSnow = edges.into(boxLayer);
-    if (boxSnow.length) boxLines.forEach((x) => { x.line.bringToFront(); x.runs.forEach((l) => l.bringToFront()); });
+    if (!boxSnow) return;
+    const pts = [];
+    if (state.colorBy === "loam") boxLines.forEach((x) => { const { sp, color } = boxLook(x.w, x.dotted), g = snowPts(sp, color, x.w.geom); if (g && g.length) pts.push(...(Array.isArray(g[0][0]) ? g : [g])); });
+    boxSnow.setLatLngs(pts);
+    boxLayer.removeLayer(boxSnow); boxLayer.addLayer(boxSnow); boxSnow.bringToBack();   // (on again: the 3D maps copy it)
+    boxCases.forEach((l) => l.bringToBack());
   }
+  let boxCases = [];
   function paintBox() {
     boxLines.forEach((x) => {
       const { sp, color, dashArray } = boxLook(x.w, x.dotted);
@@ -10994,7 +10998,7 @@ out tags center qt;`;
   function clearBox() {
     boxToken++;
     boxLayer.clearLayers();
-    boxGroups = []; boxLines = []; boxSnow = [];
+    boxGroups = []; boxLines = []; boxSnow = null; boxCases = [];
     $("boxRes").hidden = true;
     $("boxRes").innerHTML = "";
     document.querySelectorAll(".diff-chip:not(.lvl-chip), #alpChip").forEach((c) => c.setAttribute("aria-pressed", "false"));
@@ -11080,21 +11084,24 @@ out tags center qt;`;
     const missing = zs.filter((z, i) => !lists[i]).map((z) => shortZone(z));
     const seen = new Set(), byName = new Map(), found = L.latLngBounds([]);
     let unnamed = 0;
-    const loose = [];
+    const loose = [], ways = [];
     lists.forEach((list) => (list || []).forEach((w) => {
       if (seen.has(w.id) || (unoffPick && !unoffOk(w.c.cat, w.c.unoff.length, w.c.official)) || (levels.length && !levelOk(levels, w.tags, unoffPick)) || !inArea(w)
         || (ebikePick && !ebikeOk(w.tags, llOf(w), /^(other|path)$/.test(w.c.cat) && plainTags(w.tags)))) return;
       seen.add(w.id);
       found.extend(w.geom);
       const cut = (w.tags.name || w.tags["mtb:name"]) && roadCut(w.id), lines = cut ? cutLine(w.geom, cut[0]) : null;
-      if (lines && lines.length === cut[1].length) lines.forEach((geom, k) => addBoxWay({ ...w, geom, k }));   // a way crossing a road: each side on its own
-      else addBoxWay(w);
+      if (lines && lines.length === cut[1].length) lines.forEach((geom, k) => ways.push({ ...w, geom, k }));   // a way crossing a road: each side on its own
+      else ways.push(w);
     }));
+    boxCases = ways.map((w) => L.polyline(w.geom, { renderer: boxRenderer, color: "#fff", weight: 8, opacity: 0.9, interactive: false }));
+    boxCases.forEach((l) => boxLayer.addLayer(l));
+    boxSnow = addSnowEdge(boxLayer, [[[0, 0]]], { renderer: boxRenderer, weight: 4.5, opacity: 1, lineCap: "round" });
+    ways.forEach(addBoxWay);
     paintBoxSnow();
     function addBoxWay(w) {
       const dotted = w.c.unoff.length > 0 || unoffPick, { sp, color, dashArray } = boxLook(w, dotted);
       const name = (w.tags.name || w.tags["mtb:name"] || "").trim();
-      boxLayer.addLayer(L.polyline(w.geom, { renderer: boxRenderer, color: "#fff", weight: 8, opacity: 0.9, interactive: false }));
       const line = L.polyline(w.geom, { renderer: boxRenderer, color, weight: 4.5, opacity: 1, dashArray, lineCap: "round", label: name });
       boxLayer.addLayer(line);
       boxLines.push({ w, line, dotted, runs: addLoamRuns(boxLayer, sp, { renderer: boxRenderer, weight: 4.5, opacity: 1, dashArray, lineCap: "round" }) });

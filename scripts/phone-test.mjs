@@ -1416,6 +1416,10 @@ async function sportRun(sport, dev) {
         const at = new Map();
         let over = 0;
         for (let d = canvas && canvas._drawFirst, i = 0; d; d = d.next, i++) { const c = d.layer.options.color, g = d.layer.getLatLngs(); for (const x of Array.isArray(g[0]) ? g : [g]) { const k = JSON.stringify(x); if (c === "#a9c4e6") at.set(k, i); else if (c === "#1f3a5f" && at.has(k)) over++; } }
+        // And in the order they were made, which is how both 3D maps draw them.
+        const made = new Map();
+        window.tfLeaflet.eachLayer((l) => { if (l.options.color === "#a9c4e6" && l.getLatLngs) { const g = l.getLatLngs(); for (const x of Array.isArray(g[0]) ? g : [g]) made.set(JSON.stringify(x), window.L.stamp(l)); } });
+        window.tfLeaflet.eachLayer((l) => { if (l.options.snowEdge) for (const x of l.getLatLngs()) if (made.get(JSON.stringify(x)) < window.L.stamp(l)) over++; });
         const li = [...document.querySelectorAll("#keyList li")].find((x) => /\d cm/.test(x.textContent));
         return { snow: snow.length, over, bare: snow.filter(([k, w]) => !(edge.get(k) > w)).length, faint: snow.filter(([, , o]) => o < 1).length, key: li ? getComputedStyle(li.querySelector("i")).boxShadow : "none" };
       });

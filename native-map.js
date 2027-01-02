@@ -264,6 +264,8 @@
   // on / off and fade them themselves. Older builds keep them full, as before.
   const focusOn = () => map.getContainer().classList.contains("trail-focus");
   const fadesOf = (l) => /^(allTrails|boxTrails)$/.test((l.options.renderer && l.options.renderer.options.pane) || l.options.pane || "");
+  // (only where the phone fades its trail: older builds without "focus" don't, and the open trail keeps its edge)
+  const edgeOff = (l) => !!l.options.snowEdge && focusOn() && fadesOf(l) && !!nativeKeys && nativeKeys.has("focus");
   let focusSent = false, snowEdges = false;   // snowEdges: some went to the phone, so they go off and back with the fade
   const sendFocus = () => {
     const on = open && focusOn();
@@ -277,7 +279,7 @@
     const o = l.options, dot = l instanceof L.CircleMarker, lb = dot ? "" : label(l);
     const t = l.getTooltip && l.getTooltip(), tip = t ? t.getContent() : null;
     const geo = dot ? l.getLatLng() : l.getLatLngs();
-    const look = [L.stamp(l), o.snowEdge ? focusOn() : 0, open3d, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11 && airShown(o.air3d), tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
+    const look = [L.stamp(l), edgeOff(l), open3d, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11 && airShown(o.air3d), tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
       o.nativeFill, dot ? l.getRadius() + "," + geo.lat + "," + geo.lng : points(geo) + "," + l.getBounds().toBBoxString()].join("|");
     const was = made.get(l);
     if (was && was.look === look && was.geo === geo && was.tip === tip) return was.f;
@@ -289,7 +291,7 @@
   function buildFeature(l, tap, dot, lb) {
     const o = l.options, k = L.stamp(l);
     if (o.snowEdge) snowEdges = true;
-    if (o.snowEdge && focusOn()) return null;   // (a snowy trail's edge would show through its faded line)
+    if (edgeOff(l)) return null;   // (a snowy trail's edge would show through its faded line)
     const props = { k }, n = nameOf(l);
     if (!dot && fadesOf(l)) props.fz = 1;
     if (n) props.n = n;
