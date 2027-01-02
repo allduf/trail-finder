@@ -7,4 +7,4 @@ One weather model only this time, not checked against others: ||| Un seul modèl
 Skiing in Japan: the snow colours near the coast and the Today card now use Japan's own weather model for every place in Japan. The snow key says how many models answered. Times read the same way everywhere, like 12:50 p.m. ||| Ski au Japon : les couleurs de neige près de la côte et la carte Aujourd'hui utilisent maintenant le modèle météo du Japon pour chaque endroit au Japon. La légende de la neige indique combien de modèles ont répondu. Les heures s'écrivent de la même façon partout.
 Places in Japan: ||| Lieux au Japon :
 Places outside Japan: ||| Lieux hors du Japon :
-an estimate, the middle value of ||| une estimation, la valeur du milieu de
+an estimate, the middle value of ||| une estimation, la valeur du milieu de ces modèles :

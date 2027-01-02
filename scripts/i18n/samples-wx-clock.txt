@@ -29,4 +29,4 @@ Forecast, next 3 days, to Mon 5 p.m., map centre: 2 mm rain. ||| Prévision, 3 p
 This picture hadn't changed since Dec 29, 4:00 p.m. when checked Dec 30, 5:00 p.m. ||| Image inchangée depuis le 29 déc., 16 h 00 lors de la vérification du 30 déc., 17 h 00.
 Japan Meteorological Agency (JMA), ECMWF (Europe), NOAA (GFS) ||| Agence météorologique du Japon (JMA), ECMWF (Europe), NOAA (GFS, États-Unis)
 Environment Canada GEM (HRDPS 2.5 km, GDPS where it doesn't reach), ECMWF (9 km), NOAA (GFS), DWD (ICON) ||| GEM d'Environnement Canada (SHRPD 2,5 km, SGPD là où il ne se rend pas), ECMWF (Europe, 9 km), NOAA (GFS, États-Unis), DWD (ICON, Allemagne)
-an estimate, the middle value of ||| une estimation, la valeur du milieu de
+an estimate, the middle value of ||| une estimation, la valeur du milieu de ces modèles :
