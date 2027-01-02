@@ -4,6 +4,7 @@ name: Rogers Pass status
 # 7:30 Pacific time (artillery avalanche control closes the rest). This reads it into data/rogers-status.json for
 # "Rogers Pass" in Skiing (rogers.js): every 15 minutes from 6:00 to 11:00 Pacific, every 2 hours the rest of the day.
 # Saved and published only when something changed. On a pull request that changes the script it only does a test run.
+# On time thanks to scripts/ci/clock.mjs, which starts this at the times below when GitHub doesn't.
 on:
   schedule:
     - cron: "*/15 13-17 * * *"   # 13:00-17:45 UTC: 6:00-10:45 PDT (5:00-9:45 PST)
@@ -20,7 +21,7 @@ on:
 
 permissions:
   contents: write
-  pages: write
+  actions: write   # start "Publish website"
 
 concurrency:
   group: rogers-pass-${{ github.event_name }}
@@ -44,7 +45,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref_name == 'main' && steps.status.outputs.changed == 'true'
         run: bash scripts/site-data.sh save "Rogers Pass status" data/rogers-status.json
       - name: Publish the website
-        if: github.event_name != 'pull_request' && steps.status.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' && github.ref_name == 'main' && steps.status.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent || echo "Pages will publish on its own."
+        run: gh workflow run pages.yml --ref main -R "$GITHUB_REPOSITORY" || echo "::warning::Couldn't start the website publish; the next one takes this data along."

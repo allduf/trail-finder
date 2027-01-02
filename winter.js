@@ -414,6 +414,7 @@ html body #skiPane #skNow { display: none !important; }
 #skiPane .sk-explore > button::after { content: none !important; }
 #skiPane .sk-explore > .sa-open { order: 1 !important; } #skiPane .sk-explore > .hc-open { order: 2 !important; } #skiPane .sk-explore > .sc-open { order: 3 !important; } #skiPane .sk-explore > .fr-open { order: 4 !important; }
 #skiPane details.av-wxd > summary { cursor: pointer; font-weight: 700; font-size: .86rem; margin: 6px 0 2px; }
+#skiPane .av-wxold { display: block; color: var(--muted); font-weight: 400; font-size: .76rem; }
 #skiPane .av-wxn { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #495057; color: #fff; font-size: .72rem; text-align: center; }
 #skiPane details.sk-est-why > summary { cursor: pointer; font-weight: 700; margin-top: 6px; }
 #skiPane details.sk-est-why > p { margin: 4px 0 0; }
@@ -1337,12 +1338,20 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     }
     return best;
   }
+  // "hut:closed": listed as closed by its source. "hut:overnight" no: a day lodge or warm-up cabin. No stay there.
+  const BEDS = ["capacity", "reservation", "reservation:website"];
+  const noNight = (h) => !!h.tags && (h.tags["hut:closed"] === "yes" || h.tags["hut:overnight"] === "no");
   const opRule = (h) => hutInfo.ops.find((o) => o.re.test((h.tags && h.tags.operator) || ""));
   function withFacts(h, e) {
     if (e) { h.tags = { ...(h.tags || {}), ...e.tags }; h.facts = e; if (!h.name) h.name = e.name; }
     else if (h.facts && h.facts.keys) { h.tags = { ...h.tags, ...h.facts.tags }; }   // added again with the map's tags
     const o = opRule(h);
     if (o) { h.tags = { ...o.tags, ...h.tags }; if (!h.facts) h.facts = o; }
+    // The map's own beds and booking are not for a day lodge, and a closed hut keeps nothing to book, pay or visit.
+    if (noNight(h)) {
+      const own = { ...(o && o.tags), ...(h.facts && h.facts.tags) }, shut = h.tags["hut:closed"];
+      for (const k of shut ? [...BEDS, "fee", "charge", "website", "url", "contact:website"] : BEDS) if (shut || own[k] == null) delete h.tags[k]; else h.tags[k] = own[k];
+    }
     // The ACC's old hut pages (alpineclubofcanada.ca/web/ACCMember/...), still on many map huts, are gone.
     if (/alpineclubofcanada\.ca\/web\//i.test((h.tags && h.tags.website) || "")) h.tags = { ...h.tags, website: "https://alpineclubofcanada.ca/huts/" };
     return h;
@@ -2102,7 +2111,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         const ele = x.h.tags?.ele && parseFloat(x.h.tags.ele);
         ic = `<span class="sk-ic"><span class="sk-dot" style="background:${HUT.color}"></span></span>`;
         nm = esc(x.h.name || "Hut");
-        sub = [esc(KIND[x.h.kind] || "Hut"), ele ? fmtM(ele) + " high" : "", x.h.tags?.capacity ? `sleeps ${esc(x.h.tags.capacity)}` : "",
+        sub = [esc(KIND[x.h.kind] || "Hut"), x.h.tags?.["hut:closed"] ? "<b>Listed as closed</b>" : "", ele ? fmtM(ele) + " high" : "", x.h.tags?.capacity ? `sleeps ${esc(x.h.tags.capacity)}` : "",
           mustBook(x.h) ? "<b>book ahead</b>" : x.h.tags?.reservation === "no" ? "no booking" : ""].filter(Boolean).join(" · ");
       }
       return `<li><button type="button" data-i="${i}"${cur ? ' aria-current="true"' : ""}>${ic}<span class="sk-tx"><span class="nm">${nm}</span><span class="sub">${sub}</span></span>${away(x.d)}</button></li>`;
@@ -2883,7 +2892,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     heating: (v) => ["Heat", { wood: "Wood stove", propane: "Propane heater", gas: "Gas heater", electric: "Electric", no: "None", none: "None" }[v] || v],
     drinking_water: (v, t) => ["Water", [{ yes: "Drinking water", no: "No drinking water" }[v] || v, t["drinking_water:note"]].filter(Boolean).join(": ")],
     "drinking_water:note": null, toilets: (v, t) => ["Toilet", [{ yes: "Yes", no: "None" }[v] || v, t["toilets:note"]].filter(Boolean).join(": ")], "toilets:note": null,
-    season: (v) => ["Season", v],
+    season: (v) => ["Season", v], "hut:closed": null, "hut:overnight": null,
     "piste:type": null, name: null, "piste:name": null,
     // Sépaq and Parks Canada trails (data/ski-canada/)
     park: (v) => ["Park", v], sector: (v) => ["Sector", v], difficulty: (v) => ["Difficulty", FR_DIFF[v] || v], "winter difficulty": (v) => ["Difficulty in winter", v],
@@ -2911,7 +2920,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   function tagsHtml(r) {
     const plain = [];
     for (const [k, v] of Object.entries(r.tags || {})) {
-      if (/^winter:closure/.test(k) && r.lat == null && !r.area) continue;   // a route's card shows it at the top (closeLead)
+      if (/^winter:closure/.test(k) && ((r.lat == null && !r.area) || r.tags["hut:closed"])) continue;   // at the top of the card (closeLead, bookHtml)
       const f = PLAIN[k];
       if (f === null) continue;
       const out = f ? f(v, r.tags) : r.src === "c2c" ? [k[0].toUpperCase() + k.slice(1), v] : null;
@@ -2931,15 +2940,17 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const BOOK = { required: "Must be booked ahead", yes: "Booking recommended", recommended: "Booking recommended", members_only: "Club members only", no: "No booking: first come, first served" };
   function bookHtml(h) {
     const t = h.tags || {}, how = BOOK[t.reservation];
-    const link = siteOf(t["reservation:website"]) || (t.reservation && t.reservation !== "no" ? siteOf(t.website) : "");
-    if (!how && !t.charge && !t.capacity && !link) return "";
-    const facts = [t.charge || (t.fee === "no" ? "Free" : ""), t.capacity ? `Sleeps ${t.capacity}` : ""].filter(Boolean);
     const from = h.facts && h.facts.src ? `<a href="${esc(h.facts.src)}" target="_blank" rel="noopener">${esc(h.facts.src.replace(/^https?:\/\/(www\.)?/, "").split("/")[0])}</a>` : "";
+    if (t["hut:closed"]) return `<p class="sk-wbst closed" role="note"><span>Listed as closed</span><small class="sk-note"> <span>${esc(t["winter:closure"] || "")}</span> <span>Source:</span> ${from}</small></p>`;
+    const link = siteOf(t["reservation:website"]) || (t.reservation && t.reservation !== "no" ? siteOf(t.website) : "");
+    if (!how && !t.charge && !t.capacity && !link && !t["booking:note"]) return "";
+    const facts = [t.charge || (t.fee === "no" ? "Free" : ""), t.capacity ? `Sleeps ${t.capacity}` : ""].filter(Boolean);
+    const day = h.facts && h.facts.keys && (h.facts.checked || (hutInfo && hutInfo.checked));   // its own date when it was looked up before the rest
     return `<div class="sk-book${t.reservation === "required" || t.reservation === "members_only" ? " must" : ""}">
       ${how ? `<b>${esc(how)}</b>` : ""}${facts.length ? `<span>${facts.map(esc).join(" · ")}</span>` : ""}
       ${t["booking:note"] ? `<span class="sk-note">${esc(t["booking:note"])}</span>` : ""}
       ${link ? `<a class="sk-bookbtn" href="${esc(link)}" target="_blank" rel="noopener">${t.reservation === "no" ? "Hut page ↗" : "Book ↗"}</a>` : ""}
-      ${from ? `<span class="sk-note">From ${from}${hutInfo && hutInfo.checked && h.facts.keys ? `, checked ${esc(hutInfo.checked)}` : ""}</span>` : ""}</div>`;
+      ${from ? `<span class="sk-note">From ${from}${day ? `, checked ${esc(day)}` : ""}</span>` : ""}</div>`;
   }
   // Huts and camptocamp routes within 2 km of the route.
   function nearbyHtml(info) {
@@ -3431,6 +3442,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // Picked from a list while planning with no points yet: that tour is the start of the plan.
     if (fly && plan.on && !plan.pts.length && !plan.seeding && !plan.startFor && r.lat == null && r.src !== "plan") setTimeout(() => { if (selected === r) planFromSelected(); }, 0);
     const d = $("skDetail");
+    // "Where do you start?" open on this card stays open, with what was typed, when the card is drawn again as more comes
+    // in about the same line (its terrain class, the forecast). Before, it closed under the finger on a slow signal.
+    const asking = was === r && !d.hidden && $("skFrom") && !$("skFrom").hidden ? $("skFrom") : null, typing = asking && asking.contains(document.activeElement) && document.activeElement;
     const isHut = r.lat != null, isStart = isHut && r.src === "c2c", t = isStart ? TYPES[r.type] || TYPES.tour : isHut ? HUT : TYPES[r.type] || TYPES.other;
     const osmType = { w: "way", r: "relation", n: "node" }[r.id[0]];
     const mine = r.src === "plan" || r.src === "trip";   // your planned tour, or a cabin trip's way in (cabin-trip.js)
@@ -3460,6 +3474,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // GPX, Go); the rest is under "More details", which stays open once opened.
     const isRoute = !isHut && !r.area;
     const len = isRoute ? group.reduce((s, x) => s + km(x), 0) : 0;
+    const shut = isHut && !isStart && !!(r.tags && r.tags["hut:closed"]);   // a hut listed as closed: that comes first, over its photos
     const card = isRoute ? `<div class="sk-rc">
         <img class="sk-rc-ph" id="skRcPh" alt="" hidden referrerpolicy="no-referrer">
         <div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${esc(title)}</h3></div>
@@ -3482,11 +3497,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         </div>
         ${mine || !window.tfRide ? "" : `<div class="sk-from" id="skFrom" hidden></div>`}
         <button type="button" class="sk-more-btn" id="skMoreBtn" aria-expanded="${moreOpen}" aria-controls="skMore">${moreOpen ? "Fewer details ▴" : "More details: avalanche check, slopes, forecast, weather ▾"}</button>
-      </div>` : `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${esc(title)}</h3></div>${isHut && !isStart && !/^(parking|trailhead)$/.test(r.kind) ? `<div id="skHutPh" class="sk-hutphs"><p class="sk-note sk-hutph-none">Looking for photos of the hut…</p></div>` : ""}${isHut && !isStart ? bookHtml(r) : ""}`;
+      </div>` : `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${esc(title)}</h3></div>${shut ? bookHtml(r) : ""}${isHut && !isStart && !/^(parking|trailhead)$/.test(r.kind) ? `<div id="skHutPh" class="sk-hutphs"><p class="sk-note sk-hutph-none">Looking for photos of the hut…</p></div>` : ""}${isHut && !isStart && !shut ? bookHtml(r) : ""}`;
     d.innerHTML = `${card}<div id="skMore"${isRoute && !moreOpen ? " hidden" : ""} class="sk-morebox">
       ${r.src === "hw" && r.tags && r.tags["hw:closed"] ? `<p class="sk-wbst closed" role="note"><span>Closed or gone, as Hokkaido Wilds says on its page</span><small class="sk-note"> <span>Source:</span> <a href="${esc(r.url)}" target="_blank" rel="noopener">hokkaidowilds.org</a></small></p>` : ""}
       ${isRoute ? "" : jpVolc(pt[0], pt[1])}
-      ${isHut && !isStart ? `<p class="sk-hint">${esc(r.src === "hw" ? HW_HUT : HUT_ABOUT[r.kind] || HUT_ABOUT.basic_hut)}</p>` : ""}
+      ${isHut && !isStart && !noNight(r) ? `<p class="sk-hint">${esc(r.src === "hw" ? HW_HUT : HUT_ABOUT[r.kind] || HUT_ABOUT.basic_hut)}</p>` : ""}
       <dl><dt>Type</dt><dd>${esc(isStart ? t.label + " (start point only; see camptocamp for the route)" : isHut ? KIND[r.kind] || (r.kind || "hut").replace(/_/g, " ") : kindLabel(r, t))}</dd>
       ${isHut ? "" : r.area ? `<dt>Size</dt><dd>${hectares(r).toFixed(0)} ha: mapped as an area (a bowl or zone), not a line to follow</dd>`
         : `<dt>Length</dt><dd>${uKm(group.reduce((s, x) => s + km(x), 0))}${group.length > 1 ? ` (${group.length} pieces)` : ""}</dd>`}
@@ -3546,7 +3561,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // how do I say where I start? I think the easiest is to put a point on the map but we can have a search section
     // too"): where you are now (follow it as before), a point tapped on the map, or a place or lift searched. A start
     // you pick goes in Plan a tour with this line after it, from its top, and that tour's Go follows the whole way.
-    const from = $("skFrom");
+    let from = $("skFrom");
+    if (from && asking && fol) { from.replaceWith(asking); from = asking; Object.assign(from.tfFrom || {}, { group, title, goNow }); fol.setAttribute("aria-expanded", "true"); if (typing) typing.focus({ preventScroll: true }); }
     if (fol) fol.addEventListener("click", () => {
       if (!from) { goNow(); return; }
       if (!from.hidden) { from.hidden = true; fol.setAttribute("aria-expanded", "false"); return; }
@@ -4904,12 +4920,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // ---------- Go: where do you start? ----------
   // The card's Go asks where you start (alex 2026-12-04). s: { r, group, title } of the line on the card.
   function fromHtml(el, r, group, title, goNow) {
-    const s = { r, group, title };
+    const s = el.tfFrom = { r, group, title, goNow };   // (kept up to date when the card is drawn again)
     el.innerHTML = `<p class="sk-from-h">Where do you start?</p>
       <div class="sk-from-row"><button type="button" data-from="me">◎ Where I am</button><button type="button" data-from="tap">📍 Tap the map</button></div>
       <div class="sk-from-find"></div>
       <p class="sk-note">A start you tap or search goes in Plan a tour with ${esc(title)} after it, joined by a straight line between the points. Less exposed there draws a way over the terrain instead (an estimate).</p>`;
-    el.querySelector("[data-from=me]").addEventListener("click", () => { el.hidden = true; goNow(); });
+    el.querySelector("[data-from=me]").addEventListener("click", () => { el.hidden = true; s.goNow(); });
     el.querySelector("[data-from=tap]").addEventListener("click", () => { if (!okToReplace()) return; el.hidden = true; startPick(s); });
     const slot = el.querySelector(".sk-from-find");
     if (!window.tfPlaceSearch) { slot.remove(); return; }
@@ -6205,20 +6221,28 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // folded under "More".
   let avMore = false;
   // The avalanche weather on the card: at the alpine height of the forecast area in the middle of the map.
-  let cardWx = { key: "", html: "" };
+  let cardWx = { key: "", html: "", at: 0 }, wxLast = null;   // wxLast: the last reading shown { key, lat, lon, ele, area, at, html }
+  const WX_LIFE = 30 * 60000;   // as weatherRead's: an older one is read again, and never shown for another spot
   let wxOpen = false;
   function cardWeather(c, ele) {
     const lat = Math.round(c.lat * 10) / 10, lon = Math.round(c.lng * 10) / 10, key = `${lat},${lon},${ele}`;
     const opened = (h) => (wxOpen ? h.replace('<details class="av-wxd">', '<details class="av-wxd" open>') : h);
-    if (cardWx.key === key) return opened(cardWx.html);
-    cardWx = { key, html: `<p class="sk-note">Loading the avalanche weather…</p>` };
-    const put = (html) => { if (cardWx.key !== key) return; cardWx.html = html; const el = $("avWx"); if (el) el.innerHTML = opened(html); };
+    // The forecast area this spot is in, as known now: the bulletin can come in after the weather (then the kept reading is
+    // given its area, or the first move after opening would still blink to "Loading").
+    const areaId = () => (areaAt(c.lat, c.lng) || {}).id || "";
+    if (cardWx.key === key && Date.now() - cardWx.at < WX_LIFE) { if (wxLast && wxLast.key === key) wxLast.area = areaId(); return opened(cardWx.html); }
+    // The map moved a little: the last reading stays until the new one is in, and its title says it is the last spot's (it
+    // blinked back to "Loading" on every move, alex's recording 2027-01-01). Far away (over about 15 km), another forecast area or another height: loading, as before.
+    const area = areaId(), near = wxLast && Date.now() - wxLast.at < WX_LIFE && wxLast.ele === ele && wxLast.area === area && Math.hypot(wxLast.lat - lat, (wxLast.lon - lon) * Math.cos(lat * Math.PI / 180)) < 0.15;
+    const mine = cardWx = { key, at: Date.now(), html: near ? wxLast.html.replace("</summary>", ` <small class="av-wxold">map's last spot, reading the new one…</small></summary>`) : `<p class="sk-note">Loading the avalanche weather…</p>` };
+    const put = (html) => { if (cardWx !== mine) return; cardWx.html = html; const el = $("avWx"); if (el) el.innerHTML = opened(html); };
     // Folded under its title (alex 2026-11-11: keep the panel simple at first); the orange number says how many warning
     // signs are inside. The danger ratings above stay in view.
     const show = (w) => { const a = avyWeather(w, ele), n = a && a.signs ? a.signs.length : 0;
-      put(`<details class="av-wxd"><summary>Avalanche weather at ${fmtM(ele)}${n ? `<span class="av-wxn">${n}</span>` : ""}</summary>${signsHtml(a, ele)}${wxNote(w)}</details>`); };
-    weather(lat, lon, ele, false, show).then(show, () => put(""));
-    return cardWx.html;
+      put(`<details class="av-wxd"><summary>Avalanche weather at ${fmtM(ele)}${n ? `<span class="av-wxn">${n}</span>` : ""}</summary>${signsHtml(a, ele)}${wxNote(w)}${w.readAt && !(w.check && w.check.saved) ? `<p class="sk-note"><span>Weather read</span> <span>${esc(issuedAt(w.readAt))}</span></p>` : ""}</details>`);
+      if (cardWx === mine) wxLast = { key, lat, lon, ele, area: areaId(), at: w.readAt || Date.now(), html: cardWx.html }; };
+    weather(lat, lon, ele, false, show).then(show).catch(() => put(""));
+    return opened(cardWx.html);
   }
   $("avCard").addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("av-wxd")) wxOpen = e.target.open; }, true);
   function renderForecast() {
@@ -8061,13 +8085,19 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   window.tfLoadSport = loadSport;
   // A cabin trip (or a hike trip) starting tomorrow or under way: that sport's files load a few seconds after the app
   // opens, whatever the sport, so the trip's forecast and offline copy update by themselves (trip-core.js refreshAhead, alex 2026-11-11).
-  setTimeout(() => {
+  // Again when the account brings its trips (tf:settings-synced): one marked back or deleted on another device must lose
+  // the reminder set on this phone too, whatever sport is open (kept: its script wasn't loaded, so it still rang; alarms
+  // test 2027-01-02). tf:backSet:<sport>: the trips with a reminder set here (trip-core.js).
+  const tripSports = (synced) => {
     try {
       const today = new Date().toLocaleDateString("en-CA"), day = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
       // ...and a trip plan sent and not marked back (I'm back, trip-core.js), from 3 days before its return time to 3 days
       // after, so the I'm back reminder shows whatever sport is open.
       const back = (t) => { const pl = t.plan, o = pl && pl.sent && !pl.safe && pl.out ? new Date(pl.out).getTime() - Date.now() : NaN; return o > -3 * 864e5 && o < 3 * 864e5; };
-      const soon = (k) => (JSON.parse(localStorage.getItem("tf:" + k)) || []).some((t) => t && ((t.hut || t.camps || (t.lines || []).length) && t.date && day(t.date, -1) <= today && today <= day(t.date, t.nights || 0) || back(t)));
+      const list = (k) => JSON.parse(localStorage.getItem("tf:" + k)) || [], KIT = { skiTrips: "ski", hikeTrips: "hike", fishingTrips: "fish", huntTrips: "hunt", motoTrips: "moto", bikeTrips: "bike" };
+      // (a sync may also have moved a trip's dates: any sport with a reminder set here looks at its own)
+      const stale = (k) => (synced === true && list("backSet:" + KIT[k]).length > 0) || list("backSet:" + KIT[k]).some((id) => { const t = list(k).find((x) => x && x.id === id); return !t || !t.plan || t.plan.safe; });
+      const soon = (k) => stale(k) || list(k).some((t) => t && ((t.hut || t.camps || (t.lines || []).length) && t.date && day(t.date, -1) <= today && today <= day(t.date, t.nights || 0) || back(t)));
       if (soon("skiTrips")) loadSport("ski").catch(() => {});
       if (soon("hikeTrips")) loadSport("hike").catch(() => {});   // a hike trip (hike-trip.js) the same way
       if (soon("fishingTrips")) loadSport("fish").catch(() => {});   // and a fishing trip (fishing-trip.js)
@@ -8075,7 +8105,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       if (soon("motoTrips")) loadSport("moto").catch(() => {});   // and a moto trip (moto-trip.js)
       if (soon("bikeTrips")) loadSport("mtb").catch(() => {});   // and a bike trip (bike-trip.js)
     } catch (_) {}
-  }, 6000);
+  };
+  setTimeout(tripSports, 6000);
+  // A moto ride carried on with another sport open (the phone closed the app mid-ride): Adventure moto's script loads, for its check-in alarm.
+  const motoRide = () => { try { const R = window.tfRide; if (!window.tfMoto && R && R.riding() && R.sport && R.sport() === "moto" && (JSON.parse(localStorage.getItem("tf:motoSafe")) || {}).on) loadSport("moto").catch(() => {}); } catch (_) {} };
+  window.addEventListener("tf:ride", motoRide); setTimeout(motoRide, 3000);
+  window.addEventListener("tf:settings-synced", (e) => { if (Array.isArray(e.detail) && e.detail.some((k) => /Trips$/.test(k))) setTimeout(() => tripSports(true), 500); });
   window.tfLoadMoto = () => loadSport("moto");
   // A sport's scripts that didn't come (the signal dropped just as the sport was picked, 2026-11-27 tough conditions
   // test: the sport's panel stayed without its Today card and tools) are asked for again while that sport is still on:
