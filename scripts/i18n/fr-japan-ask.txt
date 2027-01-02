@@ -1,0 +1,5 @@
+Ask in Skiing: a simple tour is one with a Simple terrain estimate, tours in Japan have one too, and backcountry gates answers with the resort's rules. ||| Demander en Ski : une sortie simple est une sortie dont le terrain est estimé Simple, les sorties au Japon ont aussi leur estimation, et une question sur les barrières d'arrière-pays donne les règles de la station.
+Whether a gate is open today isn't in the app: the resort posts it. ||| L'appli ne dit pas si une barrière est ouverte aujourd'hui : la station l'affiche.
+The Japan Avalanche Network rates one day at a time: its bulletin names the day. ||| Le Japan Avalanche Network donne un indice pour un jour à la fois : son bulletin nomme le jour.
+That is a weather model's estimate. ||| C'est l'estimation d'un modèle météo.
+Snow measured today: ||| Neige mesurée aujourd'hui :

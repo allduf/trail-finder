@@ -3224,7 +3224,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
 
     // Avalanche: the highest rating in the bands the route goes through that day, the light, the problems there.
     let avTile;
-    const fc = (avy || example) ? areaAt(info.top.lat, info.top.lon)?.forecast : null, dgList = (fc && fc.days) || [];
+    const area0 = (avy || example) ? areaAt(info.top.lat, info.top.lon) : null, fc = area0 ? area0.forecast : null, dgList = (fc && fc.days) || [];
     // The bulletin's own day for the day picked above, by its date (never another day's rating: in the evening the
     // new bulletin starts tomorrow, so today has none).
     const fIdx = dgList.findIndex((x) => x.date === D.date);
@@ -3303,10 +3303,15 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const lowWet = b && (bNow > 1 || avg(b.hourly.temperature_2m, hrsBot) > 1);
     const next24 = condDay === 0 ? sumH(h.snowfall, ref + 1, ref + 24) : 0;
     const st = (() => { if (!snow && !snowErr) loadSnow(); const x = nearSnow(info.top.lat, info.top.lon)[0]; return x && x.st.sd != null ? x : null; })();
+    // A local report of today (Niseko) measures the new snow the model only estimates, often far less: 14 cm beside 60 to
+    // 120 cm on 2027-01-02. The model's number stays, named as one, with where the measured one is.
+    const jl = condDay === 0 && !example && area0 && area0.local, jDay = (x) => Math.floor((x + 9 * 3600e3) / 864e5);
+    const meas = !!jl && /\d\s*cm/i.test(jl.text || "") && jDay(Date.parse(jl.issued)) === jDay(Date.now()) && !!localHtml(area0, info.top.lat, info.top.lon);
     const big = condDay === 0 ? (snow24 >= 0.5 ? `${uCm(snow24)} new` : snow72 >= 0.5 ? `${uCm(snow72)} in 3 days` : "No new snow") : snowDay >= 0.5 ? `${uCm(snowDay)} that day` : "No snow that day";
     const snowTile = tile("skSnowNear", sCol, "Snow", big, [
       condDay === 0 ? { m: [snow24 >= 0.5 ? `last 24 h at the top, ${uCm(snow72)} in 3 days` : snow72 >= 0.5 ? "at the top, none in the last day" : "", next24 >= 1 ? `${uCm(next24)} more in the next day` : ""].filter(Boolean).join(" · ") || "at the top" } : { m: `${uCm(snow72)} in the 3 days before` },
       `${surf}${lowWet ? "; wet or crusty low down" : ""}`,
+      meas ? `<span>That is a weather model's estimate.</span> <span>Snow measured today:</span> <span>${esc(jl.title)}, on this card</span>` : "",
       st ? { m: `Station ${esc(st.st.name)}, ${fmtM(st.st.ele)}: ${cm(st.st.sd)} (${plus(st.st.sd24)} in 24 h)` } : "",
     ]);
 

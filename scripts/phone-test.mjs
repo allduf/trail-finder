@@ -10004,7 +10004,20 @@ async function japanLookCheck() {
       a.local = { owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no: "21", issued: new Date(y).toISOString(), url: "https://niseko.nadare.info/", text: "Gates may open this morning.", ring: [42.7, 140.5, 42.7, 140.9, 43, 140.9, 43, 140.5] };
       return json(r, { ...d, builtAt });
     });
+    // (two tours with a class: one Simple, one Complex; the others have none)
+    const T0 = (c) => ({ c, lo: 300, hi: 900, top: [42.85, 140.6], k30: 0, k35: 0, ab: 0, tr: 0 });
+    await p.ctx.route(/\/data\/ski-terrain\.json/, (r) => json(r, { v: 1, routes: { "hw-nishikonbu-dake": T0(1), "hw-yotei-zan-hirafu-route-ski-touring": T0(3) } }));
     await p.ctx.route(/jma\.go\.jp|open-meteo/, (r) => r.abort());
+    // (weather: 0.5 cm of snow an hour, so 12 cm in the last 24 h from the model)
+    await p.ctx.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => {
+      const d0 = Math.floor((Date.now() + 9 * 3600e3) / DAY) * DAY, iso = (x, n) => new Date(x).toISOString().slice(0, n), n = (k, v) => Array(k).fill(v), H = 24 * 11;
+      const time = Array.from({ length: H }, (_, k) => iso(d0 - 4 * DAY + k * 3600e3, 16)), days = Array.from({ length: 11 }, (_, k) => iso(d0 + (k - 4) * DAY, 10));
+      const one = { elevation: 1182, utc_offset_seconds: 32400, timezone: "Asia/Tokyo", current: { time: iso(Date.now() + 9 * 3600e3, 16), temperature_2m: -8, weather_code: 3, wind_speed_10m: 5, wind_direction_10m: 300, snow_depth: 1 },
+        daily: { time: days, weather_code: n(11, 73), temperature_2m_max: n(11, -6), temperature_2m_min: n(11, -10), snowfall_sum: n(11, 12), precipitation_sum: n(11, 17), wind_speed_10m_max: n(11, 5), wind_gusts_10m_max: n(11, 10), wind_direction_10m_dominant: n(11, 300) },
+        hourly: { time, freezing_level_height: n(H, 0), temperature_2m: n(H, -8), precipitation: n(H, 0.7), snowfall: n(H, 0.5), wind_speed_10m: n(H, 5), wind_direction_10m: n(H, 300), snow_depth: n(H, 1), cloud_cover: n(H, 90) } };
+      const many = (new URL(r.request().url()).searchParams.get("latitude") || "").split(",").length;
+      return json(r, many > 1 ? n(many, one) : one);
+    });
     // (a flat stand-in for the heights, 1,182 m: a tour's rating needs them)
     const flat = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 1; const x = c.getContext("2d"); x.fillStyle = "rgb(132,158,0)"; x.fillRect(0, 0, 1, 1); return c.toDataURL("image/png").split(",")[1]; }), "base64");
     await p.ctx.route(/elevation-tiles-prod\/terrarium|tiles\.mapterhorn\.com/, (r) => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }));
@@ -10049,6 +10062,35 @@ async function japanLookCheck() {
     await page.waitForFunction(() => /High tour/.test((document.getElementById("ntAvyItems") || {}).textContent || ""), null, { timeout: 15_000 }).catch(() => {});
     const bell = await page.evaluate(() => [(document.getElementById("ntAvyItems") || {}).textContent || "", (document.getElementById("ntAvyWhere") || {}).textContent || ""]);
     if (!/High tour\s*High in the alpine/.test(bell[0]) || /Low tour/.test(bell[0]) || new RegExp(LIGHT).test(bell.join())) bad.push("a tour watched in Japan doesn't ring from the network's own rating: " + bell.join(" | ").slice(0, 300));
+    // The Snow tile: the model said 14 cm where Niseko's report of the same morning measured 60 and 120 (2027-01-02). With a
+    // report of today its number is named as a model's, with where the measured one is; yesterday's report changes nothing.
+    const snowTile = async () => {
+      await page.evaluate((i) => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); window.tfSki.open(window.tfSki.routes().find((x) => x.id === i)); }, tour);
+      await page.waitForFunction(() => /\d cm new/.test((document.getElementById("skCond") || {}).textContent || ""), null, { timeout: 15_000 }).catch(() => {});
+      return page.evaluate(() => (document.getElementById("skCond") || {}).textContent || "");
+    };
+    const jDate = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), old = await snowTile();
+    await page.evaluate((d) => { const a = window.tfSki.trip.dangerOn(42.874, 140.659, 900, 1200, d).area; window.__l = { ...a.local }; a.local.issued = new Date(Date.now() - 1000).toISOString(); a.local.text = "Moiwa base 6am: 60cm new snow in last 24hrs."; }, jDate);
+    const now = await snowTile();
+    await page.evaluate((d) => { const a = window.tfSki.trip.dangerOn(42.874, 140.659, 900, 1200, d).area; Object.assign(a.local, window.__l); }, jDate);
+    if (!/\d cm new/.test(now) || !/weather model's estimate\..*Snow measured today:.*Niseko Avalanche Info/.test(now)) bad.push("the Snow tile at Niseko doesn't name the measured snow of today's report: " + now.slice(0, 300));
+    if (/Snow measured today/.test(old)) bad.push("the Snow tile calls yesterday's report today's");
+    // Ask in Japan (339 real questions, 2027-01-02): "simple ski tour near Niseko" led with Mount Yotei, Complex on its own card
+    // (no tour in Japan had a class in the list, and one without is no longer offered as Simple); "backcountry gates" gave all
+    // 43 tours; the avalanche answer spoke of the next days, and Japan's network rates one day.
+    const askIt = async (q, re) => {
+      await page.evaluate((x) => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); window.tfAsk.open(x); }, q);
+      await page.evaluate(async () => { for (let i = 0; i < 20; i++) { const b = [...document.querySelectorAll("dialog[open] button")].find((x) => x.textContent.trim() === "No thanks"); if (b) { b.click(); return; } if (/\bnear\b/i.test((document.querySelector("dialog[open] .ask-list") || {}).innerText || "")) return; await new Promise((ok) => setTimeout(ok, 100)); } });
+      await page.waitForFunction((r) => [...document.querySelectorAll("dialog[open]")].some((d) => new RegExp(r).test(d.innerText)), re, { timeout: 15_000 }).catch(() => {});
+      return page.evaluate(() => [...document.querySelectorAll("dialog[open]")].map((d) => d.innerText).join("\n"));
+    };
+    const simple = await askIt("simple ski tour near Niseko tomorrow", "No terrain estimate yet");
+    if (!/Nishikonbu/i.test(simple) || /Hirafu Route|Annupuri Kita/i.test(simple) || !/No terrain estimate yet for \d+ of the \d+ ski tours here/.test(simple)) bad.push("Ask offers a tour in Japan as Simple that isn't estimated so: " + simple.slice(0, 400).replace(/\n/g, " | "));
+    const gates = await askIt("backcountry gates at Niseko today", "only through the gates");
+    if (!/only through the gates/.test(gates) || !/Access rules and sources/.test(gates) || /Hirafu Route/i.test(gates)) bad.push("Ask's answer on Niseko's gates has no rule or lists other tours: " + gates.slice(0, 400).replace(/\n/g, " | "));
+    const danger = await askIt("avalanche danger near Niseko tomorrow", "one day at a time");
+    if (!/one day at a time/.test(danger) || /next days too/.test(danger)) bad.push("Ask speaks of more forecast days than Japan has: " + danger.slice(0, 300).replace(/\n/g, " | "));
+    await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
     // The volcano's level leads the area's card, as it does on the tours there.
     const area = await page.evaluate(async () => {
       document.querySelectorAll("dialog[open]").forEach((d) => d.close());
