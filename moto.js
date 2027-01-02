@@ -3577,15 +3577,16 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const hm = at ? `, ${new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
     return `${old ? "My last known location" : "My location"} (Trail Finder${hm}): https://maps.google.com/?q=${p[0].toFixed(5)},${p[1].toFixed(5)}`;
   };
+  let smsTest = null;   // the phone test's stand-in for the phone's Messages app
   const smsHref = (to, body) => `sms:${to}${/iPhone|iPad|Mac/.test(navigator.userAgent) ? "&" : "?"}body=${encodeURIComponent(body)}`;
   async function sendWhere(help) {
     const t = whereText();
-    if (!t) { hint("Turn on your location (◎ on the map) first."); return; }
+    if (!t && !help) { hint("Turn on your location (◎ on the map) first."); return; }
     // The message goes out in the app's language (pre-launch check 2026-12-23: with the app in French, the contact
     // got it in English, and the copy note showed it in English). Patterns: scripts/i18n/rules.d/prelaunch-23.js.
     const inLang = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);
-    const body = inLang(help ? `I may need help: I haven't moved for ${safe.mins} minutes on my moto ride. ${t}` : t);
-    if (help && safe.phone) { location.href = smsHref(safe.phone, body); return; }
+    const body = inLang(help ? `I may need help: I haven't moved for ${safe.mins} minutes on my moto ride. ${t || "Trail Finder doesn't have my location right now."}` : t);   // no fix: the text still opens, and says so (alarms test 2027-01-02: only a hint showed, and nobody was told)
+    if (help && safe.phone) { const h = smsHref(safe.phone, body); if (smsTest) smsTest(h); else location.href = h; return; }
     if (navigator.share) { try { await navigator.share({ text: body }); return; } catch (e) { if (e.name === "AbortError") return; } }
     if (safe.phone) location.href = smsHref(safe.phone, body);
     else { try { await navigator.clipboard.writeText(body); hint("Copied your location: paste it in a message."); } catch { hint(body); } }
@@ -3636,6 +3637,16 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // shows the "Are you OK?" screen (no beep of its own) and sets no notifications. Older builds keep the notifications.
   const NA0 = CAPS && CAPS.nativePromise && (CAPS.PluginHeaders || []).some((h) => h.name === "TrailGps" && (h.methods || []).some((x) => x.name === "checkin"))
     ? (o) => CAPS.nativePromise("TrailGps", "checkin", o) : null;
+  // A ride started in Adventure moto keeps its alarm when another sport is opened (alarms test 2027-01-02: a look at the
+  // ski map mid-ride turned it off without a word). rideMoto: the ride going on was started here.
+  let rideMoto = (() => { try { const R = window.tfRide; return !!(R && R.riding() && R.sport && R.sport() === "moto"); } catch { return false; } })();
+  const motoOn = () => isMoto() || rideMoto;
+  // fed: the ride gives its fixes here whatever sport is open (navigate.js, rideFix). Without them (an older navigate.js) the
+  // alarm listens by itself while the page is on screen (sideFix), and sets no notification on the phone: with the phone
+  // locked nothing would move it forward, and it would show on a moving rider (Fable's look, 2027-01-02).
+  let fed = false;
+  // t, more: a fix the page slept through, with newer ones behind it: counted at its own time, not now.
+  function rideFix(p, acc, t, more) { fed = true; if (sideWatch != null) sideFix(); if (!isMoto()) noteMove(p, acc, more ? t : 0); }
   let NAtest = null, naOff = false;   // the phone test's stand-in; the engine said it isn't recording: the page's own way
   const naOf = () => (naOff ? null : NAtest || NA0);
   let naSeq = 0;
@@ -3643,7 +3654,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const NA = naOf();
     if (!NA) return Promise.resolve();
     const my = reset ? (naSeq += 2) : naSeq + 1;   // an answer asked for before the rider's I'm OK is not acted on
-    const want = safe.on && isMoto() && window.tfRide && window.tfRide.riding() ? safe.mins : 0;
+    const want = safe.on && motoOn() && window.tfRide && window.tfRide.riding() ? safe.mins : 0;
     const tr = (t) => (window.tfLang && window.tfLang.t ? window.tfLang.t(t) : t);
     return Promise.resolve(NA({ mins: want, reset, title: tr("Are you OK?"), body: tr(`You haven't moved for ${safe.mins} minutes. Open Trail Finder to answer or to text your contact.`) })).then((r) => {
       if (my < naSeq) return;
@@ -3675,7 +3686,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (!LN) return safeBusy;
     safeBusy = safeBusy.then(async () => {
       try {
-        const riding = safe.on && isMoto() && window.tfRide && window.tfRide.riding();
+        const riding = safe.on && (isMoto() || (rideMoto && fed)) && window.tfRide && window.tfRide.riding();
         // Not riding: taken off, once a page load too (one set before the app was closed must not show later).
         if (!riding) { if (safeAt || !safeCleared) { safeAt = 0; safeCleared = true; await LN.cancel({ notifications: safeIds() }); } if (!ask) return; }
         let p = await LN.checkPermissions();
@@ -3700,12 +3711,25 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // alarm is set on the phone at once, before the phone is locked (J3, 2026-12-17).
   window.addEventListener("tf:ride", (e) => {
     moveP = null; fixP = null; moveT = 0; moveAcc = 0; moveAt = Date.now();
-    if (e.detail && e.detail.on) { rideOnAt = Date.now(); naOff = false; }
-    if (isMoto() && safe.on) watchSafe();
+    const on = !!(e.detail && e.detail.on), was = motoOn();
+    const sp = (e.detail && e.detail.sport) || "";   // the sport the ride is recorded as (navigate.js), when it says so
+    if (!on) fed = false;
+    rideMoto = on && (sp ? sp === "moto" : isMoto() || rideMoto);
+    if (on) { rideOnAt = Date.now(); naOff = false; }
+    if ((was || rideMoto) && safe.on) watchSafe();
   });
+  // With another sport open the ride's fixes don't come here (navigate.js gives them to Adventure moto's strip only), so
+  // the alarm listens by itself until the ride ends or Adventure moto is back: with none it would ring on a moving rider.
+  let sideWatch = null;
+  function sideFix() {
+    const want = safe.on && rideMoto && !fed && !isMoto() && !!navigator.geolocation;
+    if (want && sideWatch == null) { moveAt = Date.now(); sideWatch = navigator.geolocation.watchPosition((p) => noteMove([p.coords.latitude, p.coords.longitude], p.coords.accuracy), () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }); }
+    else if (!want && sideWatch != null) { navigator.geolocation.clearWatch(sideWatch); sideWatch = null; }
+  }
   function watchSafe() {
     clearInterval(safeTimer); safeTimer = 0;
-    if (!safe.on || !isMoto()) { phoneSafe(); nativeSafe(); return; }
+    sideFix();
+    if (!safe.on || !motoOn()) { phoneSafe(); nativeSafe(); return; }
     const tick = () => {
       const riding = window.tfRide && window.tfRide.riding();
       if (!riding) naOff = false;   // the next ride asks the engine again
@@ -3720,13 +3744,15 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // No connection when the 2 minutes run out (alex 2026-12-08, testing the alarm: "i dont think we should send anything
   // if we lose signal"): no text opens by itself, since it could not go out. The ring stops and the screen stays, with
   // Text now and Call 911 still there.
+  // The number for where the rider is, not for where the map was left (a map moved to Japan showed 110 on a ride in BC).
+  const sosTel = () => { if (!window.tfSOS) return "911"; const y = fixP || (window.tfYouNow && window.tfYouNow()); return (y ? window.tfSOS(y.lat == null ? y[0] : y.lat, y.lat == null ? y[1] : y.lon) : window.tfSOS()).tel; };
   function ring(secs = 120) {
     let left = secs, ctx = null, beep = 0;
     const el = document.createElement("div");
     el.className = "mt-alarm"; el.setAttribute("role", "alertdialog");
     el.innerHTML = `<h2>Are you OK?</h2><p>You haven't moved for ${safe.mins} minutes.</p><div class="count" id="mtAlarmLeft">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div>
       <button type="button" class="big" data-ok>I'm OK</button><p data-wait>No answer and a text to ${esc(safe.name || "your contact")} opens with where you are.</p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button type="button" class="sec" data-help>Text now</button>${((n) => `<a href="tel:${n}">Call ${n}</a>`)(window.tfSOS ? window.tfSOS().tel : "911")}</div>`;
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button type="button" class="sec" data-help>Text now</button>${((n) => `<a href="tel:${n}">Call ${n}</a>`)(sosTel())}</div>`;
     document.body.append(el);
     const mine = !naOf();   // the engine's alarm is ringing: no beep from the page
     alarmNative = !mine;
@@ -4082,6 +4108,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     naTest: (fn) => { NAtest = fn; naOff = false; return nativeSafe(); },   // the phone test: the app's own alarm engine
     old511Html,
     closuresTest: (c, line) => closuresHtml({ avoided: [], closures: c, line }),   // the phone test: the route check's card for a made-up answer
+    rideFix,
+    smsTest: (fn) => { smsTest = fn; },   // the phone test: the text the check-in alarm opens
     whereTest: () => whereText(),   // the phone test: Send my location's text
     liveTest: (box) => { liveCache.clear(); return roadLive(L.latLngBounds(box)); },   // the phone test: the 511 read for a box, read afresh
     ringTest: (secs) => { if (!alarm) ring(secs); },   // the phone test: the alarm screen with a short wait
