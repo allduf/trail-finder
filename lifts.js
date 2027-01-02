@@ -161,7 +161,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   // and lines they reach, webcams, parking and the rules.
   let access = null;
   const triedLive = {};
-  const loadAccess = () => (access = access || (window.tfFrDesc || ((n, p) => p))("access-lifts", fetch("data/access-lifts.json?v=4230").then((r) => r.json())).then((d) => d.lifts || {}).catch(() => { access = null; return {}; }));
+  const loadAccess = () => (access = access || (window.tfFrDesc || ((n, p) => p))("access-lifts", fetch("data/access-lifts.json?v=__V__").then((r) => r.json())).then((d) => d.lifts || {}).catch(() => { access = null; return {}; }));
   // Notes on single lifts from other sources than OpenStreetMap (data/lift-notes.json, hand-edited; alex 2026-11-14:
   // Hakuba Norikura's Alps No.11 lift needs a signed waiver). Matched by the lift's OpenStreetMap way id.
   let notes = null;
@@ -306,7 +306,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const x = st ? v.lifts.find((y) => norm(y.n) === st) || (lead.length === 1 ? lead[0] : null) : null;
     // The Sea to Sky Gondola's page read with no date: before its morning post it is yesterday's (same hunt, F2: a green
     // "Skis and boards can go up today" at 8:30 am from the day before). Shown as the page's words, never as today's.
-    if (x && v.noDate && resorts[l.r].access && nowMin(l.r) < 9 * 60 + 30) return { ...x, s: "none", old: x.s, w: null, nodate: 1 };
+    if (x && v.noDate && x.s !== "closed" && resorts[l.r].access && nowMin(l.r) < 9 * 60 + 30) return { ...x, s: "none", old: x.s, w: null, nodate: 1 };
     if (x) return fresh(v, l.r) ? late({ ...x, t: v.t, noDate: v.noDate }, v.src, l.r) : old({ ...x, t: v.t });
     // A resort that only says how many lifts run (Ski Garceau: "0/2 Remontées mécaniques"): none running = this one is
     // closed, all running = open; some = we can't tell which (never guessed).
@@ -529,8 +529,10 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   }
   // Today's line of the operator's timetable (yyyy-mm-dd in Vancouver time; the dates are inclusive).
   const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Vancouver" });
-  const hoursToday = (a) => { const d = today(), wd = new Date(d + "T12:00:00Z").getUTCDay(); return (a.hours || []).find((h) => h.from <= d && d <= h.to && (!h.days || h.days.includes(wd))) || null; };   // days: 0 Sunday to 6 Saturday
-  const nextOpen = (a) => { const d = today(); return (a.hours || []).find((h) => h.from > d && !h.closed) || null; };
+  const hoursOn = (a, d) => { const wd = new Date(d + "T12:00:00Z").getUTCDay(); return (a.hours || []).find((h) => h.from <= d && d <= h.to && (!h.days || h.days.includes(wd))) || null; };   // days: 0 Sunday to 6 Saturday
+  const hoursToday = (a) => hoursOn(a, today());
+  // The first day after today the timetable isn't closed on.
+  const nextOpen = (a) => { const t0 = Date.parse(today() + "T12:00:00Z"); for (let i = 1; i < 200; i++) { const d = new Date(t0 + i * 864e5).toISOString().slice(0, 10), h = hoursOn(a, d); if (h && !h.closed) return { from: d, t: h.t }; } return null; };
   const fmtDay = (s) => fmtD(Date.parse(s + "T12:00:00"));   // the app's language, not the phone's (hunt 2026-12-17, N27)
   const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗</a>`;
   async function openAccess(l) {
@@ -552,7 +554,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       : st.nodate ? [sch ? `From the gondola's timetable (checked ${fmtDay(a.checked)}).` : "", "Its page may still be yesterday's: it is updated in the morning."].filter(Boolean)
       : !oldOn && !st.err ? (sch ? `From the gondola's timetable (checked ${fmtDay(a.checked)}): its live page isn't read yet.` : "Check the gondola's Daily Conditions page.")
       : [sch ? `From the gondola's timetable (checked ${fmtDay(a.checked)}).` : "", oldOn ? `The gondola's page was last updated ${oldOn}.` : "Couldn't read the gondola's page just now."].filter(Boolean);
-    const closedNote = s === "closed" && nx ? `<p class="lf-sub" style="margin:8px 0 0">Opens again ${esc(fmtDay(nx.from))}: ${esc(nx.t)}.</p>` : "";
+    const closedNote = s === "closed" && sch && sch.closed && nx ? `<p class="lf-sub" style="margin:8px 0 0">Opens again ${esc(fmtDay(nx.from))}: ${esc(nx.t)}.</p>` : "";
     const ski = st.ski && v && v.noDate ? `<div class="lf-ski"><b>Skis up today?</b><span>The gondola's page says, with no date read:</span> ${esc(st.ski)} ${linkA("https://www.seatoskygondola.com/daily-conditions/", "Daily Conditions")}</div>`
       : st.ski && oldOn ? `<div class="lf-ski"><b>Skis up today?</b><span>The gondola's page said on ${esc(oldOn)}:</span> ${esc(st.ski)} ${linkA("https://www.seatoskygondola.com/daily-conditions/", "Daily Conditions")}</div>`
       : st.ski && dayOver ? `<div class="lf-ski"><b>Skis up today?</b><span>The gondola's page said this morning:</span> ${esc(st.ski)} ${linkA("https://www.seatoskygondola.com/daily-conditions/", "Daily Conditions")}</div>`

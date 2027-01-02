@@ -1172,7 +1172,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       // Terrain class wanted: Simple (1) for easy, Challenging (2), Complex (3).
       const max = p.levels.length ? Math.max(...p.levels.map((l) => ({ green: 1, blue: 2, black: 3, dbl: 3 }[l]))) : 0;
       // An easy tour leaves out the ones mapped as advanced or harder, whatever their terrain class.
-      let routes = near.routes.filter((r) => (!max || (r.cls && r.cls <= max)) && !(max === 1 && /advanced|expert|extreme|freeride/.test(r.diff)));
+      let routes = near.routes.filter((r) => (!max || !r.cls || r.cls <= max) && !(max === 1 && /advanced|expert|extreme|freeride/.test(r.diff)));
       if (p.km) routes = routes.filter((r) => r.km <= p.km * 1.3);
       // The classics of the area first (data/ski-hand/ "hand:classic"; alex 2026-11-04: "kayoosh and joffre lake and
       // sholder is a classic in the duffys", missing under Steep Creek Forest Service Road and Chute 56).

@@ -448,7 +448,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       // (the ones already named at the top of a run's card aren't listed again under it)
       const named = shutAt.line && el.closest("#uhRunClosed") ? closedOn(shutAt.line, s, 5).map(keyOf) : [];
       const seen = new Set(named), rows = closedOf(s).filter((x) => { const k = keyOf(x); if (seen.has(k)) return false; seen.add(k); return true; });
-      if (named.length && !rows.length) { el.innerHTML = ""; return; }
+      if (named.length && !rows.length && !v.err && !(v.failed || []).some((k) => k !== "route")) { el.innerHTML = ""; return; }
       const head = `<p class="uh-sh"><span>Closed areas at ${esc(s.name)}</span></p>`;
       // A failed read says so; a list kept from an earlier read shows when that read was.
       const foot = v.err ? `<p class="uh-none"><span>The resort's terrain status map didn't answer just now.</span>${rows.length && v.okAt ? ` <span>This is what it showed ${esc(ago(v.okAt))}.</span>` : ""}</p>`
@@ -480,7 +480,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   // been). It names the closed areas the line goes through; with none it stays empty (never an all-clear).
   // spotSlot(lat, lon): the same at the top of This spot's card (alex's recording 2026-12-29, 7th Heaven North, closed
   // that day: the card led with "Plan a tour from here" and never said it).
-  const shutAt = { tour: null, spot: null, line: null };   // the line (or the spot) each card shows; line: a run's or route's lines (a list of lines)
+  const shutAt = { tour: null, spot: null, line: null, list: false };   // the line (or the spot) each card shows; line: a run's or route's lines (a list of lines)
   // (Skiing bug hunt 2027-01-01, F7): a run or a freeride line inside a zone closed today said so only in the
   // list of every closed area of the resort. The resort draws its zones roughly, so a run counts from 75 m inside (or
   // half of its length), not when it only brushes an edge.
@@ -507,7 +507,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     return tourSrcs(line).map((s) => {
       const v = live[s.id], link = linkP(s.map, "Terrain status map");
       if (!v) return kind !== "tour" ? "" : `<p class="uh-none"><span>Checking the closed areas on ${esc(s.name)}'s map…</span></p>`;
-      const rows = closedOn(line, s, run ? 5 : 1), bad = !run && (v.err || (v.failed || []).some((k) => k !== "route"));   // (a run's card says it under its list)
+      const rows = closedOn(line, s, run ? 5 : 1), bad = !(run && shutAt.list) && (v.err || (v.failed || []).some((k) => k !== "route"));   // (a run with the list under it says it there)
       const miss = bad ? `<p class="uh-none"><span>${esc(s.name)}'s map didn't answer for all its closed areas just now.</span>${rows.length ? "" : ` ${link}`}</p>` : "";
       if (!rows.length) return miss;
       return `<div class="uh-shut" role="note"><p class="uh-sh"><b>${run ? "Goes through closed areas" : tour ? "This tour crosses closed areas" : "This spot is in a closed area"}</b></p><p>${tour ? `${esc(s.name)} marks them closed on its map.` : `${esc(s.name)} marks it closed on its map.`}</p>
@@ -517,7 +517,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     }).join("");
   }
   function fillShut() {
-    for (const k in shutAt) { const el = shutAt[k] && document.querySelector(`.uh-${k}`); if (el) el.innerHTML = shutHtml(k); }
+    for (const k of ["tour", "spot", "line"]) { const el = shutAt[k] && document.querySelector(`.uh-${k}`); if (el) el.innerHTML = shutHtml(k); }
   }
   function shutSlot(kind, line) {
     const ss = line && (line.length > 1 || kind === "line") ? tourSrcs(line) : [];
@@ -567,7 +567,8 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     shutAt.line = null;
     if (!r || !r.lines || !r.lines[0]) return;
     // The closed areas it goes through lead the card (closed means closed), on every kind of run and route.
-    const lead = shutSlot("line", r.lines), at = $("skRcTag");
+    shutAt.list = r.type === "resort" || r.type === "offpiste";
+    const lead = shutSlot("line", (e.detail.lines && e.detail.lines.length ? e.detail.lines : r.lines)), at = $("skRcTag");
     if (lead && at) { const el = document.createElement("div"); el.id = "uhRunLead"; el.innerHTML = lead; at.after(el); }
     if (r.type !== "resort" && r.type !== "offpiste") return;
     const p = r.lines[0][Math.floor(r.lines[0].length / 2)], html = closedSlot(p[0], p[1]);

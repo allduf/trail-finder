@@ -503,7 +503,8 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
         <p>${xs.map((x) => `<span>${esc(x.n)}</span>`).join(", ")}</p><p>${esc(WATER[xs[0].id].rule)}</p><p class="uh-none">${waterSrc(WATER[xs[0].id])}</p></div>`).join("");
   }
   const fillWater = () => { for (const k in waterAt) document.querySelectorAll(`.sz-water[data-kind="${k}"]`).forEach((el) => { const h = waterHtml(k); if (el.innerHTML !== h) el.innerHTML = h; }); };
-  const askWater = () => { if (!data) load(true).then(() => { fillWater(); window.dispatchEvent(new Event("tf:uphill-read")); }); };   // (the event: native 3D's slope card reads its rows again)
+  let waterTry = 0;
+  const askWater = () => { waterTry = Date.now(); if (!data) load(true).then(() => { fillWater(); window.dispatchEvent(new Event("tf:uphill-read")); }); };   // (the event: native 3D's slope card reads its rows again)
   function waterSlot(kind, lines) {
     waterAt[kind] = lines && lines.length && nearWater(lines).length ? lines : null;
     if (!waterAt[kind]) return "";
@@ -514,13 +515,14 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
   function waterLines(lat, lon) {
     const lines = [[[lat, lon]]];
     if (!nearWater(lines).length) return "";
-    if (!data) { if (zFail) return `<p class="sk-note">${esc(WMISS)}</p>`; askWater(); return ""; }
+    if (!data) { if (zFail && Date.now() - waterTry > 15e3) askWater(); if (zFail) return `<p class="sk-note">${esc(WMISS)}</p>`; askWater(); return ""; }
     return waterIn(lines).map((x) => `<p class="sk-warn"><span>This spot is in a closed water supply area</span></p><p><span>${esc(x.n)}</span></p><p>${esc(WATER[x.id].rule)}</p><p class="sk-note">${waterSrc(WATER[x.id])}</p>`).join("");
   }
+  window.addEventListener("online", () => { if (zFail && !data && waterTry) askWater(); });
   window.addEventListener("tf:ski-select", (e) => {
     const r = e.detail && e.detail.item, old = $("szWater"), tag = $("skRcTag");
     if (old) old.remove();
-    const html = r && r.lines && tag ? waterSlot("line", r.lines) : "";
+    const html = r && r.lines && tag ? waterSlot("line", e.detail.lines && e.detail.lines.length ? e.detail.lines : r.lines) : "";
     if (!html) return;
     const el = document.createElement("div"); el.id = "szWater"; el.innerHTML = html; tag.after(el);
   });

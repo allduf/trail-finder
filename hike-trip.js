@@ -169,9 +169,9 @@
   // Not a hut listed as closed or with no overnight stays (data/huts.json): no trip there (rule 13).
   // A hut waits for that file, and the list it is missing from is drawn again once it is in.
   const hutsIn = () => !H.hutsIn || H.hutsIn();
-  const canStay = (x) => x.p.k !== "hut" || (hutsIn() && !(H.noNight && H.noNight(x.p)));
+  const canStay = (x, t) => x.p.k !== "hut" || (hutsIn() && !(H.noNight && H.noNight(x.p, t && t.date)));
   const whenHuts = (draw) => { if (!hutsIn()) H.huts().then(draw); };
-  const nearSleeps = (t) => { const c = centre(t) || [map.getCenter().lat, map.getCenter().lng]; return oneEach(H.placesNear(c, 25, SLEEP).filter(canStay)).slice(0, 14).map((x) => x.p); };
+  const nearSleeps = (t) => { const c = centre(t) || [map.getCenter().lat, map.getCenter().lng]; return oneEach(H.placesNear(c, 25, SLEEP).filter((x) => canStay(x, t))).slice(0, 14).map((x) => x.p); };
   function campsHtml(t) {
     const redraw = () => {   // only this section (the trip's name and notes may be being typed), once nobody is in it
       const x = cur(), el = E.part("tpCamps");

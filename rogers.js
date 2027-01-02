@@ -69,8 +69,8 @@
   // yesterday's posted areas as today's. The status file is read again when it's over 15 minutes old while shown
   // (and when the app comes back to the screen); the areas file (huts, ATES) only once.
   const AGAIN = 15 * 60e3;
-  function load() {
-    if (loading || (info && Date.now() - gotAt < AGAIN) || Date.now() - failAt < 15e3) return loading;
+  function load(now) {   // now: a card waits for it
+    if (loading || (info && Date.now() - gotAt < AGAIN) || (!now && Date.now() - failAt < 15e3)) return loading;
     const first = !info;
     // The areas file is tried twice: one dropped read kept the official classes off for the next 20 s (phone test 2026-12-22).
     loading = Promise.all([info || (window.tfFrDesc || ((n, p) => p))("rogers-pass", get("data/rogers-pass.json").catch(() => get("data/rogers-pass.json"))), get("data/rogers-status.json").catch((e) => { err = e.message; return null; })])
@@ -151,6 +151,7 @@
   // Trail's card said "Complex estimate" over Parks Canada's own Complex while the layer was off (Skiing bug hunt 2026-12-22).
   // A failed read waits 20 s before the next try (gotAt is set on failure too).
   const nearBox = () => isSki() && map.getBounds().intersects(BOX) && (!gotAt || Date.now() - gotAt > 20e3);
+  window.addEventListener("online", () => { if (failAt > 0) { failAt = -1e9; if (shown()) load(); } });
   window.addEventListener("tf:ski-data", (e) => { skiData = e.detail; if (nearBox()) load(); applyAtes(true); });
   // Skiing's routes come square by square (winter.js loadCanada, data/ski-home/): the official classes go on each batch.
   // A square near Rogers Pass reads the areas file too: on a phone in 3D the map's moveend can come before the routes
@@ -396,7 +397,7 @@
       el.hidden = false;
       el.querySelector(".rp-open")?.addEventListener("click", (ev) => { ev.preventDefault(); card.open = true; renderCard(); if (window.tfPanelScrollTo) window.tfPanelScrollTo(card, "start", true); });
     };
-    if (info) fill(); else load()?.then(fill);
+    if (info) fill(); else load(true)?.then(fill);
   });
 
   // ---------- Layers switch ----------

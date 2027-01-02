@@ -2886,7 +2886,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     heating: (v) => ["Heat", { wood: "Wood stove", propane: "Propane heater", gas: "Gas heater", electric: "Electric", no: "None", none: "None" }[v] || v],
     drinking_water: (v, t) => ["Water", [{ yes: "Drinking water", no: "No drinking water" }[v] || v, t["drinking_water:note"]].filter(Boolean).join(": ")],
     "drinking_water:note": null, toilets: (v, t) => ["Toilet", [{ yes: "Yes", no: "None" }[v] || v, t["toilets:note"]].filter(Boolean).join(": ")], "toilets:note": null,
-    season: (v) => ["Season", v], "hut:closed": null, "hut:overnight": null,
+    season: (v) => ["Season", v], "hut:closed": null, "hut:overnight": null, "hut:reopens": null, "hut:shuts": null,
     "piste:type": null, name: null, "piste:name": null,
     // Sépaq and Parks Canada trails (data/ski-canada/)
     park: (v) => ["Park", v], sector: (v) => ["Sector", v], difficulty: (v) => ["Difficulty", FR_DIFF[v] || v], "winter difficulty": (v) => ["Difficulty in winter", v],
@@ -3545,7 +3545,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       routeInfo(group).then((info) => { if (live()) flyover(info, title, live); }, () => window.tfToast && window.tfToast("Couldn't load the route's heights for the flyover."))
         .finally(() => { flyBtn.disabled = false; });
     });
-    window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: r, el: $("skLocal") } }));   // rogers.js: permit areas, huts
+    window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: r, lines: (group || [r]).flatMap((x) => x.lines || []), el: $("skLocal") } }));   // lines: every piece of it; rogers.js: permit areas, huts
     // Trailhead notes from skiers (road-reports.js, set "ski"): parking plowed or full, snow on the road, a skin track.
     const tn = $("skTrailNotes");
     if (tn) loadJs("road-reports").then(() => { const R = window.tfRoadReports; if (R && R.fill && tn.isConnected) R.fill(tn, { lat: r.lat, lon: r.lon, set: "ski", isCurrent: () => selected === r }); }).catch(() => {});
@@ -4219,7 +4219,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const t = tourOf();
     if (!force && !(plan.tour && t)) return;
     // (its numbers follow too: a tour turned to the Less exposed way kept the straight line's, hunt 2027-01-01 P2)
-    const i = planNowInfo(), stale = !!(t && i && t.km != null && (t.km !== +(i.total / 1000).toFixed(1) || t.up !== Math.round(i.up) || t.top !== Math.round(i.max)));
+    const i = planNowInfo(), stale = !!(t && i && t.km != null && !(plan.safe && !safePath()) && (t.km !== +(i.total / 1000).toFixed(1) || t.up !== Math.round(i.up) || t.top !== Math.round(i.max)));
     if (tourSame(t) && !stale && (t.km != null || !i)) { if (plan.tour !== t.id) setTour(t.id); return; }
     saveTour(t ? t.n : tourName(), true);
   }
@@ -5690,7 +5690,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     snowBusy = true; snowTry = Date.now();
     snow = { stations: [] };
     fetch("data/snow-stations.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then((d) => { snow = d; drawSnow(); renderSwitches(); if (selected) showNearSnow(); })
+      .then((d) => { snow = d; snowErr = ""; drawSnow(); renderSwitches(); if (selected) showNearSnow(); })
       .catch((e) => { snow = null; snowErr = e.message; renderSwitches(); }).finally(() => { snowBusy = false; });
     // (asked again on a map move or when the connection is back)
   }

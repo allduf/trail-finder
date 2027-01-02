@@ -52,6 +52,10 @@
       var from = t["hut:shut:from"], to = t["hut:shut:to"], until = t["hut:shut:until"], src = t["hut:shut:src"];
       ["", ":from", ":to", ":until", ":src"].forEach(function (k) { delete t["hut:shut" + k]; });
       if (until ? d >= until : from && to && !(from <= to ? md >= from && md <= to : md >= from || md <= to)) return;
+      // (a trip planned for after that can still sleep there: hike-trip.js)
+      var open = until || "";
+      if (!open) { var y = +d.slice(0, 4) + (md > to ? 1 : 0), n = new Date(Date.UTC(y, +to.slice(0, 2) - 1, +to.slice(3) + 1)); open = n.toISOString().slice(0, 10); t["hut:shuts"] = (+open.slice(0, 4) + (from < open.slice(5) ? 1 : 0)) + "-" + from; }
+      t["hut:reopens"] = open;
       t["hut:closed"] = "yes"; t["winter:closure"] = why;
       if (src) h.src = src;
     });

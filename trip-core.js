@@ -229,8 +229,9 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     l.unshift(keep);
     while (l.length > KEEP_N) {
       let i = l.length - 1;
-      for (let k = l.length - 1; k > 0; k--) if (isPast(l[k])) { i = k; break; }
+      for (let k = 1, d = "9"; k < l.length; k++) if (isPast(l[k]) && l[k].date < d) { i = k; d = l[k].date; }
       const [lost] = l.splice(i, 1);
+      if (window.tfAccount && window.tfAccount.gone) window.tfAccount.gone(K.key, lost.id);   // so a sync doesn't bring it back
       toast(`Trail Finder keeps ${KEEP_N} trips: the oldest, ${title(lost)}, was removed.`);
     }
     if (store.set(K.key, l) === false && !snapOnly) toast("Couldn't save this trip: this device's storage is full or switched off.");
@@ -1220,7 +1221,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   card.addEventListener("click", (e) => {   // ✕ on a packing list item
     const b = e.target.closest("[data-pkrm]");
     if (!b || !cur) return;
-    const t = cur, k = b.dataset.pkrm, was = { own: (t.own || []).slice(), hide: (t.hide || []).slice(), tpl: packTpl() };
+    const t = cur, k = b.dataset.pkrm, tp0 = packTpl(), at = (t.own || []).findIndex((y) => y.k === k), item = (t.own || [])[at];
     if (k.startsWith("my_")) {
       const x = (t.own || []).find((y) => y.k === k), lab = x ? x.label.toLowerCase() : "";
       t.own = (t.own || []).filter((y) => y.k !== k);
@@ -1232,7 +1233,18 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     putTrip(t); renderPack();
     // ✕ sits beside the ☰ handle and one tap takes the item off the next trips too: the message can put it back (alex's
     // recording 2027-01-01, K9).
-    toastUndo("Taken off. It stays off your next trips too.", () => { const x = tripById(t.id); if (!x) return; x.own = was.own; x.hide = was.hide; tplSet(() => was.tpl); putTrip(x); renderPack(); });
+    toastUndo("Taken off. It stays off your next trips too.", () => { const x = tripById(t.id); if (!x) return; 
+      // Only this item goes back: what was added or taken off since stays so.
+      if (item) {
+        const same = (y) => y.label.toLowerCase() === item.label.toLowerCase(), i = tp0.own.findIndex(same);
+        x.own = (x.own || []).slice(); if (!x.own.some((y) => y.k === k)) x.own.splice(at, 0, item);
+        if (i >= 0) tplSet((v) => { const own = v.own.slice(); if (!own.some(same)) own.splice(i, 0, tp0.own[i]); return { ...v, own }; });
+      } else {
+        x.hide = (x.hide || []).filter((y) => y !== k);
+        if (!tp0.hide.includes(k)) tplSet((v) => ({ ...v, hide: v.hide.filter((y) => y !== k) }));
+      }
+      putTrip(x); renderPack();
+    });
   });
   // "Who are you?" in a shared trip: tap your name, or add yourself to the group. Kept on this phone (t.me).
   const iam = (t, k) => { const x = (t.group || []).find((y) => y.k === k); if (!x) return; t.me = k; delete t.meSkip; store.set("tripMe", { ...me(), name: x.n }); putTrip(t, true); render(); renderPhotos(); };

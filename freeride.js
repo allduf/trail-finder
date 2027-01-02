@@ -80,7 +80,7 @@
   let liftSegs = null, liftsP = null;
   const liftsLoad = () => liftsP || (liftsP = Promise.all([
     fetch("data/ski-lifts.json?v=4230").then((r) => (r.ok ? r.json() : null)),   // the same address as lifts.js, so it comes from the cache
-    fetch("data/access-lifts.json?v=4230").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch("data/access-lifts.json?v=__V__").then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]).then(([d, a]) => {
     const acc = new Set(Object.keys((a && a.lifts) || {}));
     liftSegs = ((d && d.lifts) || []).filter((l) => !acc.has(l.r) && l.g && l.g.length > 1).map((l) => l.g);

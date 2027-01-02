@@ -89,9 +89,11 @@ export async function ski3Check({ phone, step, SITE, wait, SPORTS }) {
         await page.evaluate(() => document.querySelector("#skTrip [data-pkrm]").click()); await wait(200);
         const mid = await page.evaluate(() => ({ n: document.querySelectorAll("#skTrip [data-pkrm]").length, undo: !!document.querySelector("#tfToast .tp-undo") }));
         if (!mid.undo) throw new Error("✕ took an item off with no way back");
+        // An item added before the tap on Undo stays (code review 2027-01-02).
+        await page.evaluate(() => { const f = document.querySelector("#skTrip form[data-pkadd]"), i = f.querySelector("input"); i.value = "Test camera"; i.dispatchEvent(new Event("input", { bubbles: true })); f.requestSubmit(); }); await wait(150);
         await page.evaluate(() => document.querySelector("#tfToast .tp-undo").click()); await wait(200);
         const end = await page.evaluate(() => ({ n: document.querySelectorAll("#skTrip [data-pkrm]").length, hide: (JSON.parse(localStorage.getItem("tf:tripPack") || "{}").hide || []).length }));
-        if (mid.n !== before - 1 || end.n !== before || end.hide) throw new Error(`the list went from ${before} to ${mid.n} items, then ${end.n} after Undo (${end.hide} still hidden on the next trips)`);
+        if (mid.n !== before - 1 || end.n !== before + 1 || end.hide) throw new Error(`the list went from ${before} to ${mid.n} items, then ${end.n} after Undo (${end.hide} still hidden on the next trips)`);
       }, 300);
       await step(p, S, "Cabin trips: past 40, the oldest trip that is over goes and the message names it", async () => {
         const many = [trip("ahead", "Booked in spring", 90), ...Array.from({ length: 38 }, (_, i) => trip("t" + i, "Trip " + i, -10 - i)), trip("first", "Very old", -400)];
@@ -147,6 +149,9 @@ export async function ski3Check({ phone, step, SITE, wait, SPORTS }) {
         await until(page, () => /Goes through closed areas/.test((document.getElementById("uhRunLead") || {}).textContent || ""), null, "the run's card never says it goes through a closed area");
         const r = await page.evaluate(() => ({ lead: document.getElementById("uhRunLead").textContent, list: (document.getElementById("uhRunClosed") || {}).textContent || "", first: [...document.querySelectorAll("#uhRunLead, #uhRunClosed, #lfRunSt")].map((x) => x.id)[0] }));
         fail([!/Test Bowl/.test(r.lead) && "the zone isn't named", /Test Bowl/.test(r.list) && "the zone is named again in the list under it", r.first !== "uhRunLead" && `${r.first} comes before it`].filter(Boolean));
+        // A run mapped in pieces, the closed area over its second one (code review 2027-01-02).
+        const two = await page.evaluate(() => { const one = [[50.08, -122.95], [50.081, -122.95]]; window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "resort", lines: [one] }, lines: [one, [[50.0625, -122.9405], [50.0545, -122.9405]]] } })); return (document.getElementById("uhRunLead") || {}).textContent || ""; });
+        if (!/Test Bowl/.test(two)) throw new Error("a run mapped in pieces only has its first piece checked");
       }, 300);
       await step(p, S, "An uphill route's status set two winters ago isn't shown as today's", async () => {
         const st = await page.evaluate(() => window.tfUphill.routeSt("wb", "South Route"));
@@ -171,10 +176,10 @@ export async function ski3Check({ phone, step, SITE, wait, SPORTS }) {
 
   // ---------- a resort's page with no time on it, and files that fail ----------
   {
-    let down = true, now = ""; const asks = { slack: 0, snow: 0, rogers: 0 };
+    let down = true, now = "", gond = "open"; const asks = { slack: 0, snow: 0, rogers: 0 };
     const p = await open({}, async (page) => {
       await page.route(/\/functions\/v1\/super-service\?r=/, (r) => { const t = now || new Date().toISOString();
-        return json(r, { resorts: { norquay: { src: "html", t, noDate: true, lifts: [{ n: "Cascade Chair", s: "open" }] }, s2sg: { src: "html", t, noDate: true, lifts: [{ n: "Sea to Sky Gondola", s: "open", ski: "Skis and boards can go up today.", skiOk: true }] } } }); });
+        return json(r, { resorts: { norquay: { src: "html", t, noDate: true, lifts: [{ n: "Cascade Chair", s: "open" }] }, s2sg: { src: "html", t, noDate: true, lifts: [{ n: "Sea to Sky Gondola", s: gond, ski: "Skis and boards can go up today.", skiOk: true }] } } }); });
       await page.route("**/data/slackcountry.json*", (r) => { asks.slack++; return down ? r.abort() : r.continue(); });
       await page.route("**/data/snow-stations.json*", (r) => { asks.snow++; return down ? r.abort() : json(r, { updated: new Date().toISOString(), stations: [] }); });
     }), { page } = p;
@@ -187,8 +192,11 @@ export async function ski3Check({ phone, step, SITE, wait, SPORTS }) {
         fail([!/The resort's page says/.test(night) && `at 10:45 pm the card reads "${night.slice(0, 90)}"`, /The resort's page says/.test(noon) && "at noon it isn't shown as today's"].filter(Boolean));
       }, 300);
       await step(p, S, "Gondola card: before the morning update its page is never \"skis can go up today\"", async () => {
+        gond = "closed";
+        const shut = await card("s2sg", "Sea to Sky Gondola", "2027-01-16T15:30:00Z");
+        gond = "open";
         const early = await card("s2sg", "Sea to Sky Gondola", "2027-01-16T15:30:00Z"), day1 = await card("s2sg", "Sea to Sky Gondola", "2027-01-16T19:00:00Z");   // 8:30 am and noon in Squamish
-        fail([/✓ Skis and boards/.test(early) && "at 8:30 am yesterday's page gives the green tick", !/may still be yesterday's/.test(early) && `at 8:30 am it doesn't say the page may be yesterday's ("${early.slice(0, 120)}")`, /✓ Skis and boards/.test(day1) && "a page with no date gives the green tick"].filter(Boolean));
+        fail([!/Closed today/.test(shut) && "a page that says closed is shown as open from the timetable", /Opens again/.test(shut) && "a day's closure gets a reopening date from the timetable", /✓ Skis and boards/.test(early) && "at 8:30 am yesterday's page gives the green tick", !/may still be yesterday's/.test(early) && `at 8:30 am it doesn't say the page may be yesterday's ("${early.slice(0, 120)}")`, /✓ Skis and boards/.test(day1) && "a page with no date gives the green tick"].filter(Boolean));
         await page.evaluate(() => document.querySelector("dialog[open]").close());
       }, 300);
       await step(p, S, "Slackcountry and snow stations: a file that fails is asked again 15 s apart, not at once for ever or never", async () => {
