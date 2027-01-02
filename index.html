@@ -49,6 +49,17 @@ try {
   if (localStorage.getItem("tf:sport") === '"ski"') for (const [k, u] of JSON.parse(localStorage.getItem("tf:wideLast") || "[]"))
     (window.tfWideEarly = window.tfWideEarly || {})[k] = fetch(u).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? createImageBitmap(b) : null)).catch(() => null);
 } catch (e) {}
+// Skiing's runs too: its indexes, hut facts and the squares around the map at the last visit ("tf:skiLast", winter.js) are
+// on their way while the page's scripts still start. Asked for one after the other once winter.js ran, the runs came 3 s
+// after the tap on the icon, a map at 1.5 s (alex's iPhone 2027-01-01). One that failed is asked for again by winter.js.
+try {
+  if (localStorage.getItem("tf:sport") === '"ski"') {
+    const early = (window.tfSkiEarly = {}), ask = (u) => { early[u] = fetch(u, { cache: "no-cache" }).then(async (r) => { const d = r.ok ? await r.json() : null; return { ok: r.ok, status: r.status, json: () => d }; }).catch(() => null); };
+    ["data/huts.json", ...["data/ski-home/", "data/ski-canada/", "ca/w/", "jp/w/", "data/ski-japan-hw/", "data/ski-hand/"].map((d) => d + "index.json"),
+      ...JSON.parse(localStorage.getItem("tf:skiLast") || "[]").filter((k) => /^data\/ski-home\/[\w-]+$/.test(k)).slice(0, 6).map((k) => k + ".json")].forEach(ask);
+    addEventListener("load", () => setTimeout(() => { window.tfSkiEarly = null; }, 10000));   // what nobody came for
+  }
+} catch (e) {}
 </script>
 <script src="clean-names.js?v=__V__"></script>
 <script src="i18n.js?v=__V__"></script>
@@ -8088,16 +8099,15 @@ out body;`;
     sortWait.shift().r();
   }
   function sortDone() { sortBusy = false; nextSort(); }
-  // A zone's trails, sorted and drawn (null: the zone's file couldn't be loaded).
-  async function sortZone(z, f) {
+  // A zone's trails, sorted: not kept or drawn.
+  async function sortList(f, go) {   // go: asked between slices, false stops it (null)
     const inRoute = new Map();
     Object.values((f && f.routes) || {}).forEach((r) => r.ways.forEach((w) => { if (!inRoute.has(w)) inRoute.set(w, []); inRoute.get(w).push(r.name); }));
     const list = [];
-    if (!f || f.v !== 1) { allData.set(z.id, list); queueAllDraw(); return null; }
     await breather();
     let t0 = performance.now();
     for (const [id, w] of Object.entries(f.ways)) {
-      if (performance.now() - t0 > sliceMs()) { await breather(); t0 = performance.now(); }
+      if (performance.now() - t0 > sliceMs()) { await breather(); if (go && !go()) return null; t0 = performance.now(); }
       const geom = [];
       for (let i = 0; i < w.g.length; i += 2) geom.push([w.g[i], w.g[i + 1]]);
       // A path with no name on the map, named after its Recreation Sites and Trails BC trail (tf:name), for the lists and search.
@@ -8105,6 +8115,17 @@ out body;`;
       const r = inRoute.get(+id) || [], c = classify(withOfficial(rateTags(tags, geom, +id), geom), r);
       if (c && !c.use && geom.length > 1) list.push({ id: +id, tags, geom, r, c });
     }
+    return list;
+  }
+  // Lists sorted ahead while the Sport menu is open in another sport (warmNow below): zone id -> promise of its list. MTB
+  // takes them from here once picked; until then nothing else sees them. New official lines or ratings: sorted again.
+  const readyLists = new Map();
+  // A zone's trails, sorted and drawn (null: the zone's file couldn't be loaded).
+  async function sortZone(z, f) {
+    if (!f || f.v !== 1) { allData.set(z.id, []); queueAllDraw(); return null; }
+    const ready = readyLists.get(z.id);
+    readyLists.delete(z.id);
+    const list = (ready && await ready) || await sortList(f);
     allData.set(z.id, list);
     // On screen: drawn now. A timer would wait for the other zones' sorting, which goes first (scheduler.yield).
     if (nearView(list)) drawAllNow(); else queueAllDraw();
@@ -8321,6 +8342,7 @@ out body;`;
     // Only trails the new squares reach are checked again: checking every loaded trail froze the map for a moment on each pan.
     // A few hundred at a time (inSlices): zooming out the first time froze the map for seconds on a phone.
     window.tfOfficial.onChange(async (touches = () => true) => {
+      readyLists.clear();
       let all = 0, found = 0;
       for (const list of [...allData.values()]) {
         let n = 0;
@@ -8344,6 +8366,7 @@ out body;`;
     map.on("moveend", rateLoad); viewSquares = Promise.all([viewSquares, rateLoad(), window.tfRatings.ready]).catch(() => {});
     let rateTimer = 0, rateWho = [];   // what may change: touches(geom, id) from ratings.js, null for every trail
     window.tfRatings.onChange((touches) => {
+      readyLists.clear();
       if (rateWho) rateWho.push(touches || null);
       if (!touches) rateWho = null;
       clearTimeout(rateTimer);
@@ -8367,7 +8390,7 @@ out body;`;
   mtbStart = () => {
     if (mtbOff()) return;
     const b = map.getBounds();
-    viewSquares = Promise.all([viewSquares, window.tfOfficial && window.tfOfficial.load(b), window.tfRatings && window.tfRatings.load(b)]).catch(() => {});
+    viewSquares = Promise.all([viewSquares, window.tfOfficial && window.tfOfficial.load(b, true), window.tfRatings && window.tfRatings.load(b, true)]).catch(() => {});
     loadAllTrails(); render();
   };
   document.addEventListener("tf:welcomepick", () => mtbStart());
@@ -8377,22 +8400,37 @@ out body;`;
   // for MTB. Not in Skiing (its 3D map needs the memory and the signal), with no signal, or with Data Saver on.
   const skiOn = () => document.body.classList.contains("sport-ski");
   let warmT = 0;
+  const warmNow = (sort) => {
+    const c = map.getCenter(), b = map.getBounds();
+    // A fetch that failed here isn't kept: picking MTB later asks again.
+    const files = ZONES.filter((z) => z.bounds.contains(c)).map((z) => { const n = `mtb-${z.id}.json`; return [z, nightly(n).then((f) => { if (!f && !allLoads.has(z.id)) nightlyFiles.delete(n); return f; })]; });
+    // The squares only before MTB was first picked: their arrival checks the trails already loaded again, and redraws them.
+    if (allLoads.size || (state.trails && state.trails.length)) return;
+    const squares = Promise.all([window.tfOfficial && window.tfOfficial.load(b, true), window.tfRatings && window.tfRatings.load(b, true), window.tfRatings && window.tfRatings.ready]).catch(() => {});
+    // Sorted too (a few hundred at a time), or a phone still sorts for half a second after the tap.
+    const was = store.get("sport", ""), go = () => mtbSport() || ["mtb", was].includes(store.get("sport", ""));   // another sport picked: no use for them
+    if (sort) files.forEach(([z, file]) => Promise.all([file, Promise.race([squares, new Promise((r) => setTimeout(r, 4000))])]).then(([f]) => {
+      if (!f || f.v !== 1 || noWarm() || !go() || allLoads.has(z.id) || readyLists.has(z.id)) return;
+      readyLists.forEach((_, id) => { if (!files.some(([q]) => q.id === id)) readyLists.delete(id); });   // only where the map is now
+      readyLists.set(z.id, sortList(f, go).catch(() => null));
+    }));
+  };
+  const noWarm = () => welcomeWait() || mtbSport() || !navigator.onLine || (navigator.connection && navigator.connection.saveData);
   const warmMtb = () => {
     clearTimeout(warmT);
     warmT = setTimeout(() => {
-      if (welcomeWait() || mtbSport() || skiOn() || !navigator.onLine || (navigator.connection && navigator.connection.saveData)) return;
-      (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(() => {
-        if (mtbSport() || skiOn()) return;
-        const c = map.getCenter(), b = map.getBounds();
-        // A fetch that failed here isn't kept: picking MTB later asks again.
-        ZONES.filter((z) => z.bounds.contains(c)).forEach((z) => { const n = `mtb-${z.id}.json`; nightly(n).then((f) => { if (!f && !allLoads.has(z.id)) nightlyFiles.delete(n); }); });
-        // The squares only before MTB was first picked: their arrival checks the trails already loaded again, and redraws them.
-        if (allLoads.size || (state.trails && state.trails.length)) return;
-        if (window.tfOfficial) window.tfOfficial.load(b);
-        if (window.tfRatings) window.tfRatings.load(b);
-      }, { timeout: 5000 });
+      if (noWarm() || skiOn()) return;
+      (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(() => { if (!mtbSport() && !skiOn()) warmNow(); }, { timeout: 5000 });
     }, 3000);
   };
+  // In Skiing, and wherever the quiet moment hasn't come yet: as the Sport menu opens, while the person reads it (alex's
+  // iPhone 2027-01-01: Skiing to Mountain biking in 3D, the map in 0.7 s but its trails 2.5 s after the tap).
+  // (on the document, in the capture phase: winter.js makes the button later, and may keep its tap to itself)
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#sportMapBtn")) setTimeout(() => {
+    const b = $("sportMapBtn");   // opening, not closing; once the menu is drawn
+    if (b && b.getAttribute("aria-expanded") === "true") requestAnimationFrame(() => setTimeout(() => { if (!noWarm()) warmNow(true); }, 0));
+  }, 0); }, true);
+  window.addEventListener("tf:sport", (e) => { if (e.detail !== "mtb") readyLists.clear(); });
   map.on("moveend", warmMtb);
   window.addEventListener("tf:sport", warmMtb);
   warmMtb();

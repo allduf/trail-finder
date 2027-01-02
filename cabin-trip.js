@@ -445,7 +445,7 @@
       ...(tours.length ? [`Lines we may ski: ${tours.join(", ")}`] : []),
       ...(pl.car ? [`Car: ${pl.car}${w ? " at the parking above" : ""}`] : []),
       `Gear: avalanche beacons, shovels, probes, first aid${hasSat ? ", satellite messenger" : ""}, ${t.nights + 1} days of food + a spare day`,
-      ``, sosJp(t) ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a backcountry ski trip. Read them this plan.`
+      ``, sosJp(t) ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a backcountry ski trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
         : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a backcountry ski trip. They call Search and Rescue. Read them this plan.`,
       ...(t.hut && t.hut.tags.operator ? [`The cabin is run by ${t.hut.tags.operator}${t.hut.tags.website ? ` (${t.hut.tags.website})` : ""}.`] : []),
     ].join("\n");

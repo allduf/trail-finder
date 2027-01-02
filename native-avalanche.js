@@ -79,7 +79,8 @@
     for (const el of root.children) {
       const tag = el.tagName, cl = el.classList;
       if (/^H[3-5]$/.test(tag)) add({ k: "h", t: txt(el) });
-      else if (cl.contains("av-spaw")) { const sp = el.querySelector("span"), a = el.querySelector("a"); add({ k: "warn", t: txt(sp || el) }); if (a) add({ k: "link", t: txt(a), u: a.href }); }
+      // The native avalanche card already gives this area's warning: not again on This spot (no doubles, rule 3).
+      else if (cl.contains("av-spaw")) { const cw = document.querySelector("#avCard:not([hidden]) .av-spaw"); if (cw && cw.dataset.a && cw.dataset.a === el.dataset.a) continue; const sp = el.querySelector("span"), a = el.querySelector("a"); add({ k: "warn", t: txt(sp || el) }); if (a) add({ k: "link", t: txt(a), u: a.href }); }
       else if (cl.contains("av-warn") || cl.contains("sk-warn")) add({ k: "warn", t: txt(el) });
       else if (cl.contains("sk-check")) add({ k: "check", t: txt(el.querySelector("b")), s: txt(el.querySelector("span")), c: styleOf(el, "--c") });
       else if (cl.contains("sk-stats")) add({ k: "stats", d: [...el.children].map((x) => ({ t: txt(x.querySelector("b")), s: txt(x.querySelector("span")), c: styleOf(x, "--c") })) });
