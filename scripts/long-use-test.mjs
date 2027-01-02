@@ -100,6 +100,22 @@ export async function lockedRideProblems({ page, ctx }, SITE) {
   return bad;
 }
 
+// Adventure moto's check-in alarm and the fixes from while the phone was locked, which come in all at once (moto.js
+// noteMove): each counts at its own time, and a ringing alarm stops only for a move made after it came up.
+export function lateFixProblems(moto) {
+  const src = (moto.match(/function noteMove\([\s\S]*?\n\s*\}(?=\n)/) || [])[0], bad = [];
+  if (!src) return ["moto.js: noteMove isn't there to test"];
+  const run = (ringAgo, fixAgo) => new Function("kmBetween", "ringAgo", "fixAgo", `
+    const now = Date.now(); let moveAt = now - 9e6, moveP = [50, -123], moveT = 0, moveAcc = 5, fixAt = 0, fixP = null, ringAt = now - ringAgo, alarm = ringAgo ? 1 : null, alarmNative = false, ended = false, alarmEnd = () => { ended = true; };
+    ${src}
+    noteMove([50.01, -123], 5, now - fixAgo); return { ended, ago: now - moveAt };`)((a, b) => Math.abs(a[0] - b[0]) * 111, ringAgo, fixAgo);
+  const still = run(0, 40 * 60e3).ago, before = run(60e3, 40 * 60e3), after = run(40 * 60e3, 60e3);
+  if (Math.abs(still - 40 * 60e3) > 2000) bad.push("a fix from 40 min ago counts as moving now: the check-in alarm would ring late");
+  if (before.ended) bad.push("a fix from before the alarm came up stops it");
+  if (!after.ended) bad.push("riding on with the phone locked doesn't stop the alarm that was up");
+  return bad;
+}
+
 // Mountain biking and Adventure moto by turns, the same map in view each time: how many MB each visit keeps after a
 // clean-up. speed-check.mjs fails over MOTO_KEEPS. 3.9 before the fix (10 and more where a zone is fetched again), 0.6 after.
 export const MOTO_KEEPS = 2;

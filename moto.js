@@ -3612,11 +3612,12 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // A weak fix (over 100 m) neither counts as moving nor becomes the spot that is sent, and a move must be more than
   // the two fixes' own error, as the phones' engines do (ADV bug hunt J6, 2026-12-17: GPS drift kept the website's alarm
   // from ringing).
-  let moveAcc = 0;
-  // t: when it was, for a fix from while the page slept: it moves the rider then, not now, and never stops a ringing alarm.
+  let moveAcc = 0, ringAt = 0;   // ringAt: when the page's alarm came up
+  // t: when it was, for a fix from while the page slept: it moves the rider then, not now, and stops a ringing alarm
+  // only when the rider moved after it came up.
   function noteMove(p, acc, t) {
     const a = isFinite(acc) && acc > 0 ? acc : 0;
-    const at = t || Date.now(), riding = () => { moveAt = t ? Math.max(moveAt, t) : at; if (!t && alarm && alarmEnd && !alarmNative) alarmEnd(true); };
+    const at = t || Date.now(), riding = () => { moveAt = t ? Math.max(moveAt, t) : at; if ((!t || t > ringAt) && alarm && alarmEnd && !alarmNative) alarmEnd(true); };
     if (!t) fixAt = at;
     // A weak fix still counts as moving when it is farther than both fixes' error (riding under cover for half an hour
     // must not ring), but it is never the spot that is sent.
@@ -3727,6 +3728,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // Text now and Call 911 still there.
   function ring(secs = 120) {
     let left = secs, ctx = null, beep = 0;
+    ringAt = Date.now();
     const el = document.createElement("div");
     el.className = "mt-alarm"; el.setAttribute("role", "alertdialog");
     el.innerHTML = `<h2>Are you OK?</h2><p>You haven't moved for ${safe.mins} minutes.</p><div class="count" id="mtAlarmLeft">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div>
