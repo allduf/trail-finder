@@ -71,6 +71,13 @@ export const lost = (jobs) => jobs.some((j) => ["failure", "timed_out"].includes
 
 // "pending": held by a concurrency group. A job that only waits for a free machine says "queued".
 export const inQueue = (jobs) => jobs.some((j) => j.status === "pending");
+// A test job that left the shared queue and then got no machine for over an hour: GitHub lost it. It still holds its name
+// in that queue, so the same part of every other waiting change waits behind it (2027-01-02: one job of PR 1611 and one
+// of PR 1615 held "conditions" and "website" for over six hours, with half the machines free). Not a Mac job: those
+// wait for one of 5 Macs, and the line asks again for them its own way.
+const NO_MACHINE_MIN = 60;
+export const noMachine = (jobs, now = Date.now()) => jobs.some((j) => j.status === "queued" && !j.runner_name && !(j.labels || []).some((l) => /^(macos|xcode)/.test(l))
+  && now - Date.parse(j.started_at || j.created_at) > NO_MACHINE_MIN * 60000);
 
 // Where a pull request's checks stand on its newest commit. runs: the newest pull_request run of each workflow.
 export function checks(p) {
@@ -225,6 +232,12 @@ function selfTest() {
   const queue = (what, list, want) => { const good = inQueue(list.map((status) => ({ status }))) === want; console.log(`${good ? "✓" : "✗"} ${what}`); if (!good) fails++; };
   queue("a test held in the shared queue: started again on its turn", ["completed", "in_progress", "pending"], true);
   queue("tests that only wait for a machine: kept", ["completed", "in_progress", "queued"], false);
+  const waits = (what, j, want) => { const good = noMachine([{ status: "queued", runner_name: null, labels: ["ubuntu-24.04"], started_at: "2027-01-02T03:46:18Z", ...j }], Date.parse("2027-01-02T10:30:00Z")) === want; console.log(`${good ? "✓" : "✗"} ${what}`); if (!good) fails++; };
+  waits("no machine for hours: its run starts again", {}, true);
+  waits("no machine for half an hour: kept", { started_at: "2027-01-02T10:00:00Z" }, false);
+  waits("still in the shared queue: kept", { status: "pending" }, false);
+  waits("on a machine: kept", { status: "in_progress", runner_name: "GitHub Actions 1" }, false);
+  waits("waiting for a Mac: not this rule", { labels: ["macos-15"] }, false);
   ok("native.js waits for the app checks that run on it", [pr(1, { files: ["native.js"], runs: [run("Phone test", "success"), run("Low power 3D")] })], 1, "wait");
   const app = ["ios-app/App.swift"];
   ok("apps wait for Low power 3D and Signal test", [pr(1, { files: app })], 1, "wait");
@@ -257,11 +270,13 @@ async function main(dry) {
       return { id: r.id, name: r.name, status: r.status, conclusion: none ? "failure" : r.conclusion, attempt: r.run_attempt,
       doneMin: minutes({ created_at: r.updated_at }),
       lost: r.name === "Phone test" && r.status !== "completed" && lost(jobsOf(r.id)),
+      noMachine: r.name === "Phone test" && r.status !== "completed" && noMachine(jobsOf(r.id)),
       neverRan: r.name === "Phone test" && r.conclusion === "cancelled" && jobsOf(r.id).some((j) => j.conclusion === "cancelled" && !j.runner_name), ...(app && {
         noMac: none,
         noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && j.labels.some((l) => /^(macos|xcode)/.test(l))) }) }; });
   };
-  const jobsOf = (id) => api(`/actions/runs/${id}/jobs?per_page=100`).jobs;
+  const seenJobs = new Map();   // one read per run and look
+  const jobsOf = (id) => seenJobs.get(id) || seenJobs.set(id, api(`/actions/runs/${id}/jobs?per_page=100`).jobs).get(id);
   const noMac = (id) => onlyNoMac(jobsOf(id), (j) => api(`/check-runs/${j.id}/annotations`));
 
   // Main taken in by a workflow (this line, "Fix PR conflicts"), so nobody wrote code in it. A merge made by anyone else,
@@ -343,6 +358,19 @@ async function main(dry) {
     try { api(`/actions/runs/${r.id}/rerun-failed-jobs`, "POST"); break; }
     catch (e) { console.log(`::warning::could not ask again for "${r.name}" (run ${r.id}): ${why(e)}`); }
   }
+  // "force": a plain cancel still waits for a machine for the jobs that run whatever happens ("phone", "computer"), and
+  // the next run waits for that (over 15 min on 2026-12-31, with all 20 machines busy).
+  const stop = (r) => api(`/actions/runs/${r.id}/force-cancel`, "POST");
+  const ended = async (r) => { for (let i = 0; i < 24 && r.status !== "completed"; i++) { await sleep(5); r.status = api(`/actions/runs/${r.id}`).status; } };
+  // A test job GitHub never gave a machine (noMachine above), on any change in line: its run stops, and the parts that
+  // did not pass start again. One at a look.
+  const gone = prs.flatMap((x) => x.runs).find((r) => r.noMachine);
+  if (gone) try {
+    stop(gone);
+    await ended(gone);
+    api(`/actions/runs/${gone.id}/rerun-failed-jobs`, "POST");
+    console.log(`  "Phone test" (run ${gone.id}) had a job with no machine for over ${NO_MACHINE_MIN} min: started again`);
+  } catch (e) { console.log(`::warning::could not start "Phone test" (run ${gone.id}) again: ${why(e)}`); }
   const p = d.leader;
   if (!p) return;
   if (d.act !== "update") setStatus(p, d.states.get(p.number).state, d.states.get(p.number).text);
@@ -351,14 +379,11 @@ async function main(dry) {
   // Its turn came and it already has the newest main, so no new run starts: if its phone test waits in the queue
   // of the changes that don't have their turn (job "room" in phone-test.yml), it starts again with every machine it needs.
   // Runs started on its turn never wait there. Not started again in time: the next look does it ("cancelled").
-  // "force": a plain cancel still waits for a machine for the jobs that run whatever happens ("phone", "computer"), and
-  // the next run waits for that (over 15 min on 2026-12-31, with all 20 machines busy).
-  const stop = (r) => api(`/actions/runs/${r.id}/force-cancel`, "POST");
-  const slow = d.act === "wait" && p.runs.find((r) => r.name === "Phone test" && r.status !== "completed");
+  const slow = d.act === "wait" && p.runs.find((r) => r.name === "Phone test" && r.status !== "completed" && r.id !== gone?.id);
   if (slow) try {
     if (!inQueue(jobsOf(slow.id))) return;
     stop(slow);
-    for (let i = 0; i < 24 && slow.status !== "completed"; i++) { await sleep(5); slow.status = api(`/actions/runs/${slow.id}`).status; }
+    await ended(slow);
     api(`/actions/runs/${slow.id}/rerun`, "POST");
     console.log(`  "Phone test" (run ${slow.id}) leaves the queue and starts again`);
   } catch (e) { console.log(`::warning::could not take "Phone test" (run ${slow.id}) out of the queue: ${why(e)}`); }
