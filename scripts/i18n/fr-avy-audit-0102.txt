@@ -1,0 +1,4 @@
+No danger ratings here right now. ||| Aucun indice de danger ici en ce moment.
+Special Public Avalanche Warning in effect. ||| Avertissement spécial d’avalanche pour le public en vigueur.
+Special Public Avalanche Warning in effect at this cabin. ||| Avertissement spécial d’avalanche pour le public en vigueur à ce refuge.
+Skiing: the avalanche card now shows the forecaster's own notices, such as Parks Canada's closures for avalanche control, with their link. A Special Public Avalanche Warning is also said on cabin trips and in avalanche alerts. ||| Ski : la carte d’avalanche affiche maintenant les avis du prévisionniste, comme les fermetures de Parcs Canada pour le déclenchement préventif d’avalanches, avec leur lien. Un avertissement spécial d’avalanche pour le public est aussi indiqué dans les séjours en refuge et dans les alertes d’avalanche.

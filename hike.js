@@ -188,6 +188,7 @@ body:not(.sport-hike) #hikePane, body:not(.sport-hike) .leaflet-hike-pane { disp
 #hikePane .hk-warn.bad { border-color: #c92a2a; }
 #hikePane .hk-warn.ok { border-color: #8a929b; }
 #hikePane .hk-warn small { display: block; color: var(--muted); }
+#hikePane .hk-spaw { margin: 3px 0; color: var(--err, #c0392b); }
 #hikePane .hk-ph { margin: 8px 0 4px; }
 #hikePane .hk-ph-big { display: block; position: relative; width: 100%; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--chip, #eee); cursor: zoom-in; }
 #hikePane .hk-ph-big img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
@@ -1997,14 +1998,17 @@ out center tags qt;`;
     // Nothing in Japan: the ratings there are the Japan Avalanche Network's, and this line names Avalanche Canada.
     if (!a || a === "loading" || a.jp || (a.none && !AVY_NONE[a.none])) return "";   // outside their areas (or the example forecast on): nothing
     const link = `<a href="${esc((a && a.url) || "https://avalanche.ca/map")}" target="_blank" rel="noopener">${a.none ? "avalanche.ca" : "Full forecast"}</a>`;
-    if (a.none) return `<div class="hk-warn">${svg(IC.snow, 14)} <b>Avalanche forecast</b><small>${esc(AVY_NONE[a.none])} ${link}</small></div>`;
+    // Avalanche Canada's Special Public Avalanche Warning, when the bulletin flags one (winter.js avyToday spaw), in the
+    // words Skiing's cards use (avalanche audit 2027-01-01: the hike's ratings showed without it in 14 flagged areas).
+    const spaw = a.spaw ? `<div class="hk-spaw"><b>Special Public Avalanche Warning in effect here.</b> <a href="${window.tfLang && window.tfLang.lang === "fr" ? "https://avalanche.ca/fr/spaw" : "https://avalanche.ca/spaw"}" target="_blank" rel="noopener">Read it on avalanche.ca</a></div>` : "";
+    if (a.none) return `<div class="hk-warn">${svg(IC.snow, 14)} <b>Avalanche forecast</b>${spaw}<small>${esc(AVY_NONE[a.none])} ${link}</small></div>`;
     const TT = window.tfTerrain, bb = TT && TT.bandsFor ? TT.bandsFor(a.area) : null, top = ht && ht.hi;
     const at = bb && top != null ? (top >= bb.hi ? "alp" : top >= bb.lo ? "tln" : "btl") : "";
     const bands = a.bands.map((b) => `<span class="hk-avb"><i style="background:${b.color}"></i><span>${esc(b.name)}:</span> <b>${esc(b.label)}</b></span>`).join("");
     const where = at ? `<span>The top (${fmtM(top)}) is likely ${at === "btl" ? "below treeline" : at === "tln" ? "at treeline" : "in the alpine"}: an estimate of where treeline is here.</span> ` : "";
     // The heading names no forecaster: the bulletin can be Avalanche Québec's, Parks Canada's or Kananaskis Country's,
     // and the line under the ratings names whose it is (avalanche audit 2026-12-25).
-    return `<div class="hk-warn">${svg(IC.snow, 14)} <b>Avalanche danger today</b><div class="hk-avy">${bands}</div>`
+    return `<div class="hk-warn">${svg(IC.snow, 14)} <b>Avalanche danger today</b>${spaw}<div class="hk-avy">${bands}</div>`
       + `<small>${where}<span>${esc(a.owner)}</span>, <span>${esc(a.area)}</span>${issuedAt(a.issued) ? `, <span>issued</span> <span>${esc(issuedAt(a.issued))}</span>` : ""}. ${link}${a.stale ? " · Saved copy: a newer forecast may be out." : ""}</small></div>`;
   }
   // A name that already says what the place is ("Piccolo Summit", "Barrier Viewpoint") isn't followed by the word again.

@@ -342,7 +342,8 @@ for (const s of subs) {
       now[key] = best.r;
       // The bands with that rating, named, as the bell does (notify.js): each band is rated on its own.
       const at = BANDS.filter((k) => best.x[k] === best.r);
-      if (best.r > (was[key] || 0)) { const nm = a.forecast.title || a.name; names.push(nm); lines.push(W.avyArea(nm, best.r, at, W.day(avyDay(best.x, a.forecast)))); keys.push(key); }
+      if (best.r > (was[key] || 0)) { const nm = a.forecast.title || a.name; names.push(nm); // A Special Public Avalanche Warning flagged on that bulletin is said with it (avalanche audit 2027-01-01, B3; never for Japan's areas).
+        lines.push(W.avyArea(nm, best.r, at, W.day(avyDay(best.x, a.forecast))) + (a.forecast.spaw && !/^jan-/.test(String(a.forecast.id || "")) && W.spaw ? W.spaw : "")); keys.push(key); }
     }
     for (const t of (w.tours || []).filter((t) => t && t.k && Array.isArray(t.c))) {
       const a = TT.areaAt(avyAreas.map((x) => x.a), t.c[0], t.c[1]);
@@ -360,6 +361,7 @@ for (const s of subs) {
         lines.unshift(gaps.length ? W.tourGaps(t.n, own, day, gaps.map((b) => [b, TT.noWord(best.x, b)]), top)
           : best.own ? W.avyArea(t.n, dg.r, [dg.band], day)   // Japan: the network's own rating, never a light
           : W.tourLight(t.n, TT.LIGHTS[best.l].label, day, top ? own : dg, top));
+        if (a.forecast.spaw && !/^jan-/.test(String(a.forecast.id || "")) && W.spaw) lines[0] += W.spaw;
         keys.push(key);
       }
     }

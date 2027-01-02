@@ -956,7 +956,7 @@ async function sportRun(sport, dev) {
           const t = document.querySelector("#avCard .av-band b").textContent; window.tfLang.lang = was; document.querySelector('#avCard .av-days button[data-d="0"]').click(); return t; });
         if (fr !== "Élevé") bad.push(`High in French reads "${fr}" on the card, Avalanche Canada says "Élevé"`);
         // C6: the problem's rose: north in the alpine and east at treeline, nothing else.
-        const dark = await pg.evaluate(() => document.querySelectorAll('#avCard .av-prob svg path[fill="#2a3b4c"]').length);
+        const dark = await pg.evaluate(() => document.querySelectorAll('#avCard .av-prob svg path[data-on="1"]').length);
         if (dark !== 2) bad.push(`a problem given on 2 aspect and elevation pairs is drawn on ${dark}`);
         // B3: tomorrow picked: the lights name the day. (The terrain file comes in after the routes: asked up to 20 s.)
         const lights = () => pg.evaluate(async (c) => { let n; for (let i = 0; i < 20; i++) { n = await window.tfSki.near(c, 40, null); if (n.routes.some((x) => /sk-light/.test(x.pill))) break; await new Promise((ok) => setTimeout(ok, 1000)); }

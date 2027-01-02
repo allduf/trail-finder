@@ -920,7 +920,7 @@ function normalizeForecast(p) {
   });
   const problems = (r.problems || []).map((pr) => {
     const d = pr.data || pr;
-    const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).join("-") : "";
+    const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).map((x) => (x !== "" && Number.isFinite(+x) ? String(+x) : String(x))).join("-") : "";   // "1-2.5", as winter.js acNum()
     const aspects = [...new Set((d.aspects || []).map(ASPECT).filter(Boolean))].sort((x, y) => COMPASS8.indexOf(x) - COMPASS8.indexOf(y)), elevations = ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(BAND)));
     return {
       type: text(pr.type) || text(pr.name), aspects, elevations, ...pairs(d.aspectElevations, aspects, elevations), likelihood: text(d.likelihood), size,
@@ -938,6 +938,11 @@ function normalizeForecast(p) {
     early: isEarlyP(p),
     // A Special Public Avalanche Warning flagged on the bulletin (notifications type "spaw"), as winter.js acForecast().
     spaw: [p, r].some((o) => Array.isArray(o.notifications) && o.notifications.some((n) => val(n && n.type).toLowerCase() === "spaw")),
+    // The bulletin's own notices (notifications type "info": closures for avalanche control, permits), as winter.js acInfo().
+    info: (r === p ? [p] : [p, r]).flatMap((o) => (Array.isArray(o.notifications) ? o.notifications : [])).filter((n) => val(n && n.type).toLowerCase() === "info").map((n) => {
+      const c = typeof n.content === "object" && n.content ? n.content.display || n.content.value || "" : String(n.content || ""), m = /href\s*=\s*["'](https:\/\/[^"'\s<>]+)["']/i.exec(c);
+      return { t: text(c).replace(/\s+/g, " ").slice(0, 600), u: m ? m[1].replace(/&amp;/g, "&") : "" };
+    }).filter((x) => x.t && !/^traduction en cours\.?$/i.test(x.t)).slice(0, 4),
   };
 }
 // The API sometimes gives an area's id as its name.

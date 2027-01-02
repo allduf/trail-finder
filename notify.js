@@ -119,6 +119,7 @@ dialog.notify details[open] summary::after { content: "▾"; }
 dialog.notify .nt-avy li.unread button::before { background: #e8590c; }
 dialog.notify .nt-fish li.unread button::before { background: #0c8599; }
 dialog.notify .nt-avy .lv i { background: var(--c); }
+dialog.notify .nt-avy .nt-spaw { display: block; color: var(--err, #c0392b); font-weight: 600; }
 dialog.notify .nt-loam li.unread summary::before { content: ""; position: absolute; left: 6px; top: 16px; width: 8px; height: 8px; border-radius: 50%; background: var(--prime, #2f8f88); }
 dialog.notify details ol li button { padding-left: 34px; }
 dialog.notify .nt-x { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 1.1rem; }
@@ -359,6 +360,9 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       // ring "up" again (audit 2026-12-25). Japan's ratings are gone once they end: the area
       // says when (ended), and the next can be 57 hours later (Central Hokkaido: Saturday 10 p.m. to Tuesday morning).
       const waiting = (a) => (a.forecast ? justEnded(a.forecast) && !live(a.forecast) : !!a.ended && Date.now() - Date.parse(a.ended) < 84 * 3600e3);
+      // A Special Public Avalanche Warning flagged on the bulletin (its saved copy's spaw) is said on its alert, as on
+      // the cards (avalanche audit 2027-01-01, B3). Never for Japan's areas (no such warning there).
+      const spawOf = (f) => !!(f && f.spaw && !/^jan-/.test(String(f.id || "")));
       const mark = (key, lv) => { seen.add(key); const was = avyState[key]; if (!was || lv > was.lv) avyState[key] = { lv, r: 0 }; else was.lv = lv; };
       const zones = pickedZones(prefs());
       for (const a of d.areas) {
@@ -375,7 +379,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         // The bands with that rating, named ("Alpine and treeline, in your regions"): Avalanche Canada rates each band
         // on its own, and the others can be lower or have none.
         const at = BANDS.filter(([k]) => best.x[k] === best.r).map(([, n]) => n), where = at.length === 3 ? "all bands" : at.join(" and ");
-        now.push({ key, name: f.title || a.name, lv: best.r, color: DANGER_C[best.r], label: `${DANGER[best.r]} ${dayWord(best.x, f)}`, why: where ? `${where[0].toUpperCase()}${where.slice(1)}, in your regions` : "In your regions", c: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] });
+        now.push({ key, name: f.title || a.name, lv: best.r, color: DANGER_C[best.r], label: `${DANGER[best.r]} ${dayWord(best.x, f)}`, why: where ? `${where[0].toUpperCase()}${where.slice(1)}, in your regions` : "In your regions", c: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], spaw: spawOf(f) });
       }
       for (const t of skiWatch()) {
         const a = t.c && TT.areaAt(d.areas, t.c[0], t.c[1]), f = a && a.forecast, key = TT.watchKey ? TT.watchKey(t) : "t:" + t.k;
@@ -394,6 +398,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         now.push(best.own ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[dg.r], label: `${DANGER[dg.r]} ${inBand(dg.band)} ${dayWord(best.x, f)}`, why: `Tour you watch · the Japan Avalanche Network's rating${none ? ` · ${none}` : ""}`, c: t.c }
           : gaps.length ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[own.r], label: `${DANGER[own.r]} ${inBand(own.band)} ${dayWord(best.x, f)}`, why: `Tour you watch · ${none}${dg.lifted ? ` · Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)}` : ""}`, c: t.c }
           : { key, name: t.n, k: t.k, lv: best.l, color: L.color, label: `${L.label} ${dayWord(best.x, f)}`, why: `Tour you watch · ${dg.lifted ? `Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)} (this tour: ${DANGER[best.dg0.r]} ${inBand(best.dg0.band)})` : `${DANGER[dg.r]} ${inBand(dg.band)}`}`, c: t.c });
+        if (spawOf(f)) now[now.length - 1].spaw = true;
       }
       Object.keys(avyState).forEach((k) => { if (!seen.has(k)) delete avyState[k]; });
       putAvy();
@@ -410,7 +415,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
     const fresh = new Set(avyUnread().map((t) => t.key)), n = skiWatch().length, jpTours = TT && TT.watchKey ? skiWatch().filter((t) => /^t:jp:/.test(TT.watchKey(t))).length : 0;
     q("ntAvyWhere").textContent = `The official avalanche forecast, today and tomorrow: Considerable or more ${prefs() ? "in your regions" : "(pick regions to watch them)"}${n ? `, and ${jpTours === n ? "Considerable or more" : "Extra caution or Not recommended"} on the ${n} tour${n > 1 ? "s" : ""} you watch${jpTours && jpTours < n ? " (in Japan, Considerable or more)" : ""}` : ". Watch a tour with the bell in its details in Skiing"}.`;
     q("ntAvyItems").innerHTML = avyList.length ? avyList.map((t, i) => `<li class="${fresh.has(t.key) ? "unread" : ""}"><button type="button" data-v="${i}"><strong>${esc(t.name)}</strong>
-      <small><span class="lv" style="--c:${t.color}"><i></i>${esc(t.label)}</span> · ${esc(t.why)}</small></button></li>`).join("")
+      <small><span class="lv" style="--c:${t.color}"><i></i>${esc(t.label)}</span> · ${esc(t.why)}</small>${t.spaw ? `<small class="nt-spaw">Special Public Avalanche Warning in effect.</small>` : ""}</button></li>`).join("")
       : `<li><p>${avyAt ? "No alert right now. Always read the full forecast before you go." : "Checking the avalanche forecast…"}</p></li>`;
     q("ntAvyItems").querySelectorAll("button[data-v]").forEach((b) => b.addEventListener("click", () => {
       const t = avyList[+b.dataset.v];

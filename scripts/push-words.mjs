@@ -41,6 +41,7 @@ const EN = {
   // Avalanche: "Considerable in the alpine and treeline today".
   avyTitle: (names) => `⚠ Avalanche danger up: ${EN.list(names, 2)}`,
   avyEnd: "Read the full forecast before you go.",
+  spaw: " · Special Public Avalanche Warning in effect",
   inBands: (ks) => (ks.length === 3 ? "in all bands" : ks.length === 1 && ks[0] === "btl" ? "below treeline" : `in the ${ks.map((k) => BAND.en[k]).join(" and ")}`),
   avyArea: (n, r, ks, day) => `${n}: ${DANGER.en[r]}${ks.length ? ` ${EN.inBands(ks)}` : ""} ${day}`,
   rated: (x) => `${DANGER.en[x.r]} ${EN.inBands([x.band])}`,
@@ -74,6 +75,7 @@ const french = (t) => {
     newUnnamed: (n, z) => `${n} sans nom (${z})`,
     avyTitle: (names) => `⚠ Danger d'avalanche en hausse : ${F.list(names, 2)}`,
     avyEnd: "Lisez la prévision complète avant de partir.",
+    spaw: " · Avertissement spécial d’avalanche pour le public en vigueur",
     inBands: (ks) => (ks.length === 3 ? "dans toutes les bandes d'altitude" : ks.map((k) => ({ alp: "en alpin", tln: "à la limite forestière", btl: "sous la limite forestière" })[k]).join(" et ")),
     avyArea: (n, r, ks, day) => `${n} : ${DANGER.fr[r]}${ks.length ? ` ${F.inBands(ks)}` : ""} ${day}`,
     rated: (x) => `${DANGER.fr[x.r]} ${F.inBands([x.band])}`,

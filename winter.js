@@ -297,6 +297,19 @@ window.tfDragSort = (root, o) => {
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   // Today where a bulletin's area is, not the phone's own date (ski-terrain.js today(), audit 2026-12-25).
   const fcDay = (f) => (T.today ? T.today(f) : localDay());
+  // When today ends where a bulletin's area is (its own midnight, to the half minute); null when its zone isn't known.
+  const dayEndFmt = {};   // one per zone
+  const dayEnd = (f) => {
+    const tz = (f && f.tz) || (janF(f) ? "Asia/Tokyo" : "");
+    if (!tz) return null;
+    try {
+      const fmt = (dayEndFmt[tz] = dayEndFmt[tz] || new Intl.DateTimeFormat("en-CA", { timeZone: tz })), now = Date.now(), d0 = fmt.format(now);
+      let lo = now, hi = now + 26 * 3600e3;
+      if (fmt.format(hi) === d0) return null;
+      while (hi - lo > 30000) { const m = (lo + hi) / 2; if (fmt.format(m) === d0) lo = m; else hi = m; }
+      return Math.round(hi);
+    } catch { return null; }
+  };
   // Who issued a bulletin and when, on the cards that show its ratings (every condition says its source and age).
   const issuedHtml = (f) => (f && f.issued && issuedAt(f.issued) ? `<span>Issued</span> <span>${esc(issuedAt(f.issued, janF(f)))}</span> <span>by ${esc(avyOwner(f))}.</span>` : f ? `<span>From ${esc(avyOwner(f))}.</span>` : "");
   // A local avalanche report on the area (Niseko Avalanche Info, scripts/niseko-avalanche.mjs: no danger rating, text
@@ -653,6 +666,8 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 #skiPane .av-chip { font-weight: 700; font-size: .78rem; padding: 2px 8px; border-radius: 6px; text-align: center; min-width: 108px; }
 #skiPane .sk-stripe { margin: 2px 0 8px; line-height: 1.6; }
 #skiPane .sk-stripe .av-chip { min-width: 0; display: inline-block; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rose-on: #e9ede6; --rose-off: #33413a; --rose-line: #141c17; } }
+:root[data-theme="dark"] { --rose-on: #e9ede6; --rose-off: #33413a; --rose-line: #141c17; }
 #skiPane .av-prob { display: grid; grid-template-columns: 74px 1fr; gap: 10px; align-items: start; border-top: 1px solid var(--line); padding-top: 8px; }
 #skiPane .av-prob b { display: block; }
 #skiPane .av-prob p, #skiPane .av-card p { margin: 2px 0; font-size: .82rem; }
@@ -682,6 +697,7 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 #skiPane #avMore[open] > summary::after { transform: rotate(-135deg); margin-bottom: -3px; }
 #skiPane #avMore > summary:hover { background: #33495e; }
 #skiPane #avMore > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#skiPane .av-info { margin: 8px 0; font-weight: 500; }
 #skiPane .av-warn { background: #fff3cd; color: #5c4400; border-radius: 8px; padding: 6px 8px; font-size: .82rem; font-weight: 600; }
 #skiPane .av-card h5 { margin: 12px 0 2px; font-size: .85rem; }
 #skiPane .av-adv { margin: 4px 0 6px; padding-left: 18px; font-size: .82rem; }
@@ -915,7 +931,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
    search, tiles, Today and cards come back when it is closed (the slope keys and the fine print stay). */
 @media (max-width: 760px) { #skiPane:has(> #skSpot:not([hidden])) > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
 /* Wider screens show the avalanche card and This spot side by side: the same area's warning stays on the card (spawOnce). */
-@media (min-width: 761px) { #skSpotAvy .av-spaw.av-same { display: none; } }
+@media (min-width: 761px) { #skSpotAvy .av-spaw.av-same, #skSpotAvy .av-hl.av-same { display: none; } }
 @media (max-width: 760px) { .sk-fly { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 74px); left: auto; right: 10px; transform: none; max-width: calc(100% - 130px); } }`;
   document.head.append(css);
 
@@ -5116,7 +5132,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if (example) html += `<div class="av-warn">EXAMPLE, not a real forecast.</div>`;
     else html += staleWarn(f, site);
     const expired = fcExpired(f);
-    if (!f || !f.days || !f.days.length || expired) return html + `${!a && site === AVY_SITE.jp ? "" : `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p>`}<p>${site === AVY_SITE.jp ? jpNone(a, lat, lon) : a ? `<span>No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}.</span> <span>${site.season}</span> ${link}` : `${NO_AREA} ${link}`}</p>${jpAlerts(lat, lon)}${localHtml(a, lat, lon)}`;
+    // A bulletin still valid with no days left (Haines Pass between seasons, Newfoundland): its own words and issue time,
+    // not our season sentence, which could say something else (avalanche audit 2027-01-01, B1).
+    if (!f || !f.days || !f.days.length || expired) return html + `${!a && site === AVY_SITE.jp ? "" : `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p>`}<p>${site === AVY_SITE.jp ? jpNone(a, lat, lon) : a ? f && !expired && f.highlights ? `<span>No danger ratings here right now.</span> ${link}</p><p class="sk-note av-hl" data-a="${esc(String(f.id || f.title || ""))}"><span>${esc(f.highlights)}</span></p><p class="sk-note">${issuedHtml(f)}` : `<span>No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}.</span> <span>${site.season}</span> ${link}` : `${NO_AREA} ${link}`}</p>${jpAlerts(lat, lon)}${localHtml(a, lat, lon)}`;
     const d = dayOf(f), r = (d && d[band]) || 0;
     // Each fact once (alex's recording 2026-12-29: the band's rating, the slope and the terrain class each showed twice):
     // the rating is in the days' row below, the slope and class in the boxes above, the stripes' reason at the top.
@@ -5789,7 +5807,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     });
     const problems = (r.problems || []).map((pr) => {
       const d = pr.data || pr;
-      const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).join("-") : "";
+      // "1.0-2.5" reads "1-2.5" (avalanche audit 2027-01-01: English cards said "Size 1.0-2.0", French ones "Taille 1-2").
+      const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).map(acNum).join("-") : "";
       const aspects = [...new Set((d.aspects || []).map(acAspect).filter(Boolean))].sort((x, y) => ASPECTS.indexOf(x) - ASPECTS.indexOf(y)), elevations = ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(acBand)));
       return { type: acText(pr.type) || acText(pr.name), typeCode: acVal(pr.type), aspects, elevations, ...acPairs(d.aspectElevations, aspects, elevations), likelihood: acText(d.likelihood), size, comment: acText(pr.comment).slice(0, 1200) };
     });
@@ -5802,8 +5821,17 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       early: acEarly(p),
       // A Special Public Avalanche Warning over this area, when the bulletin flags one (its notifications list, type
       // "spaw"): said on the cards with Avalanche Canada's own page linked, never turned into a rating.
-      spaw: acSpaw(p) || acSpaw(r) };
+      spaw: acSpaw(p) || acSpaw(r),
+      // The bulletin's own notices (notifications type "info": Parks Canada's and Kananaskis's closures for avalanche
+      // control, winter permits), in their words with their link (avalanche audit 2027-01-01, B4: shown nowhere).
+      info: (r === p ? acInfo(p) : acInfo(p).concat(acInfo(r))).slice(0, 4) };
   }
+  const acNum = (x) => (x !== "" && Number.isFinite(+x) ? String(+x) : String(x));   // the number as given, without a trailing ".0"
+  // A notice still being translated ("Traduction en cours") or with no words is left out; only a web link is kept.
+  const acInfo = (p) => (Array.isArray(p && p.notifications) ? p.notifications : []).filter((n) => acVal(n && n.type).toLowerCase() === "info").map((n) => {
+    const c = typeof n.content === "object" && n.content ? n.content.display || n.content.value || "" : String(n.content || ""), m = /href\s*=\s*["'](https:\/\/[^"'\s<>]+)["']/i.exec(c);
+    return { t: acText(c).replace(/\s+/g, " ").slice(0, 600), u: m ? m[1].replace(/&amp;/g, "&") : "" };
+  }).filter((x) => x.t && !/^traduction en cours\.?$/i.test(x.t));
   const acSpaw = (p) => (Array.isArray(p.notifications) ? p.notifications : []).some((n) => acVal(n && n.type).toLowerCase() === "spaw");
   // In French, Avalanche Canada's own French text (its French service, same bulletins and ids) replaces its English
   // words: highlights, advice, notes, confidence and each problem's details, exactly as they wrote them (alex
@@ -5827,6 +5855,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const put = (k, v) => { if (v) f[k] = v; };
     put("highlights", acText(r.highlights).slice(0, 1500));
     put("confidence", acText(r.confidence?.rating));
+    // The notices in the issuer's own French, when its French copy has them (else their English words stay).
+    // Only when every one is there in French, as many as in English and to the same sites: a copy with one still being
+    // translated would drop a closure notice or show another in its place (second look and code review 2027-01-02).
+    // With no French read, the English ones of this read stand (never an older read's French).
+    const inf = (r === q ? acInfo(q) : acInfo(q).concat(acInfo(r))).slice(0, 4), hosts = (l) => l.map((x) => infoHost(x.u)).sort().join("|");
+    if (inf.length && inf.length === (f.info || []).length && hosts(inf) === hosts(f.info)) f.info = inf;
     const adv = (r.terrainAndTravelAdvice || []).map(acText).filter(Boolean).slice(0, 8);
     if (adv.length) f.advice = adv;
     const sum = {};
@@ -6048,9 +6082,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // Wider screens show the avalanche card and This spot side by side: when both give the warning for the same area, it
   // stays on the card only (no doubles, rule 3; Fable second look and code review 2027-01-01). Phones show one at a time.
   function spawOnce() {
-    const sp = $("skSpotAvy"), card = $("avCard"), c = card && !card.hidden ? card.querySelector(".av-spaw") : null;
-    if (sp) for (const w of sp.querySelectorAll(".av-spaw")) w.classList.toggle("av-same", !!(c && c.dataset.a && c.dataset.a === w.dataset.a));
+    const sp = $("skSpotAvy"), card = $("avCard");
+    // The bulletin's own words when it has no days (av-hl) the same way.
+    for (const k of [".av-spaw", ".av-hl"]) { const c = card && !card.hidden ? card.querySelector(k) : null; if (sp) for (const w of sp.querySelectorAll(k)) w.classList.toggle("av-same", !!(c && c.dataset.a && c.dataset.a === w.dataset.a)); }
   }
+  // The bulletin's own notices (acForecast info), on the avalanche card only, under the ratings (they stay first), each with its link: the issuer's words,
+  // never ours, and not from a bulletin past its valid time. The card's "Issued ... by ..." line names source and date.
+  const infoHost = (u) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return ""; } };
+  const infoWarn = (f) => (f && Array.isArray(f.info) && !fcExpired(f) && !janF(f) ? f.info.map((x) => `<div class="av-warn av-info"><span>${esc(x.t)}</span>${x.u && infoHost(x.u) ? ` <a href="${esc(x.u)}" target="_blank" rel="noopener">Read more on ${esc(infoHost(x.u))}</a>` : ""}</div>`).join("") : "");
   const staleWarn = (f, site) => spawWarn(f) + (avyStale(f) ? `<div class="av-warn">Saved copy from ${esc(janF(f) ? issuedAt(avyAge(f), true) : whenFmt(avyAge(f), { weekday: "short", hour: "numeric", minute: "2-digit" }))}: a newer forecast may be out. Check ${esc((site || AVY_SITE.ca).host)} before you go.</div>` : "");
   // An expired bulletin (past Avalanche Canada's "valid until": no signal for a while, or not updated): still readable
   // on the cards, said plainly with that time, and no slope colours from it (alex 2026-11-21).
@@ -6223,7 +6262,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const a0 = ((k * 45 - 22.5) * Math.PI) / 180, a1 = ((k * 45 + 22.5) * Math.PI) / 180, r0 = R[ring], r1 = R[ring + 1];
       const on = p.ae ? p.ae.includes(`${asp}_${b}`) : p.elevations.includes(b) && p.aspects.includes(asp);
       const d = r0 ? `M${pt(r0, a0)} L${pt(r1, a0)} A${r1} ${r1} 0 0 1 ${pt(r1, a1)} L${pt(r0, a1)} A${r0} ${r0} 0 0 0 ${pt(r0, a0)}Z` : `M${cx} ${cy} L${pt(r1, a0)} A${r1} ${r1} 0 0 1 ${pt(r1, a1)}Z`;
-      s += `<path d="${d}" fill="${on ? "#2a3b4c" : "#e8ecef"}" stroke="#fff" stroke-width="1"/>`;
+      // The slopes named read strongest on a light card and on a dark one (screen check 2027-01-01: in dark mode the navy
+      // parts sank into the card and the light ones stood out, so the wheel read backwards). data-on: the tests.
+      s += `<path d="${d}" data-on="${on ? 1 : 0}" style="fill:var(${on ? "--rose-on,#2a3b4c" : "--rose-off,#e8ecef"});stroke:var(--rose-line,#fff)" stroke-width="1"/>`;
     }));
     return `<svg viewBox="0 0 80 88" width="74" height="81" role="img" aria-label="${esc(p.type)}: ${esc(p.aspects.join(", ").toUpperCase())} aspects, ${esc(p.elevations.join(", "))}">${s}<text x="40" y="86" text-anchor="middle" font-size="8" fill="currentColor">N at top</text></svg>`;
   }
@@ -6304,7 +6345,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // The warning shows here too: a still-valid bulletin with no days left can carry it (code review 2027-01-01).
     if (!f || (!f.days?.length && !early)) return short(esc(area.name), `<span>No forecast for this area right now.</span>`, false,
       // Its issue time comes with it (rule 9, Fable second look 2027-01-01).
-      spawWarn(f) + (f && (f.highlights || f.spaw) && !fcExpired(f) ? `${f.highlights ? `<p class="sk-note"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p>` : ""}<p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
+      spawWarn(f) + infoWarn(f) + (f && (f.highlights || f.spaw || (f.info && f.info.length)) && !fcExpired(f) ? `${f.highlights ? `<p class="sk-note av-hl" data-a="${esc(String(f.id || f.title || ""))}"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p>` : ""}<p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
     const d = dayOf(f), expired = fcExpired(f);
     const notes = Object.values(f.summaries || {}).filter(Boolean), rated = example || (f.days || []).some((x) => x.alp || x.tln || x.btl);
     // The row that opens the problems: a line icon (guarded: an old cached line-icons.js) and how many problems there are.
@@ -6320,12 +6361,13 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       ${rated ? `<div class="av-days" role="group" aria-label="Day">${f.days.map((x, i) => `<button type="button" data-d="${i}" aria-pressed="${x === d}">${esc(x.label || x.date)}</button>`).join("")}</div>
       ${d ? `<div class="av-bands">${BANDS.map(([b, n]) => band(b, n)).join("")}</div>` : `<p class="av-line">This bulletin has no rating for ${esc(weekday(dayDate))}.</p>`}`
         : `<p class="av-line">${esc(unratedLine(f))}</p>`}
+      ${infoWarn(f)}
       ${jpAlerts(c.lat, c.lng)}
       <div id="avWx">${cardWeather(c, area.bands.hi)}</div>
       <details id="avMore"${avMore ? " open" : ""}><summary>${moreIcon}<span class="av-mt">${janF(f) ? "Notes and riders' reports" : rated ? "Problems, notes and riders' reports" : "Read the bulletin"}</span>${nProb ? `<span class="av-mn">${nProb} problem${nProb === 1 ? "" : "s"}</span>` : ""}</summary>
         ${f.highlights ? `<p><strong>${esc(f.highlights)}</strong></p>` : ""}
         ${((seen) => (f.problems || []).map((p) => `<div class="av-prob">${rose(p)}<div><b>${esc(p.type)}</b><p>${probWhere(p)}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? " · Size " + esc(p.size) : ""}</p>${probNotes(p, seen)}${p.comment ? `<details><summary>More</summary><p>${esc(p.comment)}</p></details>` : ""}</div></div>`).join(""))(new Set())}
-        ${(f.problems || []).length ? `<p class="sk-note">Each rose shows where a problem is: dark parts are the slopes facing that way (north at the top), the middle ring is the alpine, then treeline, then below treeline.</p>` : ""}
+        ${(f.problems || []).length ? `<p class="sk-note">Each rose shows where a problem is: the parts that stand out are the slopes facing that way (north at the top), the middle ring is the alpine, then treeline, then below treeline.</p>` : ""}
         ${adviceHtml(f)}
         ${localHtml(area, c.lat, c.lng)}
         ${notes.length ? `<h5>Forecaster's notes</h5>${notes.map((s) => `<p>${esc(s)}</p>`).join("")}` : ""}
@@ -7870,6 +7912,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       if (f) w.jp = isJan(f, lat, lon);
       if (!f) return { none: "forecast", area: a.name, ...w };
       if (fcExpired(f)) return { none: "old", area: a.name, ...w };
+      // until: when this answer stops being today's, the bulletin's end or midnight where its area is, whichever comes
+      // first, so a card takes it off then (today.js, first-win.js; also with no signal). Avalanche audit 2027-01-01: the
+      // cards went by the phone's own midnight, so a phone on another time zone kept yesterday's ratings as "today".
+      // spaw: the bulletin flags a Special Public Avalanche Warning (Hiking's avalanche line says so, same audit).
+      const until = Math.min(...[f.validUntil ? Date.parse(f.validUntil) : NaN, dayEnd(f)].filter((x) => x > 0), Infinity), more = { spaw: !!f.spaw, until: until < Infinity ? until : null };
       // Today's ratings as given, whenever one band has one: a bulletin can rate the alpine and say "Early season"
       // lower down (Kananaskis, Banff and Glacier 2026-11-27, which read as having no rating at all).
       const d = (f.days || []).find((x) => x.date && x.date === fcDay(f));
@@ -7879,12 +7926,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         const early = !rated && (d ? Object.values(d.no || {}).includes("early") || (!d.no && isEarly(f)) : !(f.days || []).length && isEarly(f));
         // In the evening the bulletin is already on the next day: said so, never "no rating here" (hunt 2026-12-17, N12).
         const later = !early && !d && (f.days || []).some((x) => x.date && x.date > fcDay(f) && (x.alp || x.tln || x.btl));
-        return { none: early ? "early" : later ? "later" : "forecast", area: a.name, ...w };
+        return { none: early ? "early" : later ? "later" : "forecast", area: a.name, ...w, ...more };
       }
       const band = (b) => ({ r: d[b] || 0, label: bandLabel(d, b), color: DANGER[d[b] || 0].color });
-      // until: when the bulletin runs out, so the card can take the ratings off then (today.js, also with no signal).
       return { ...w, area: f.title || a.name, owner: f.owner || "Avalanche Canada", url: f.url || "https://avalanche.ca/map", stale: !!avyStale(f), issued: f.issued || null, when: f.issued ? issuedAt(f.issued, janF(f)) : "",
-        until: f.validUntil ? Date.parse(f.validUntil) || null : null, bands: BANDS.map(([b, name]) => ({ b, name, ...band(b) })) };
+        ...more, bands: BANDS.map(([b, name]) => ({ b, name, ...band(b) })) };
     },
     // slackcountry.js: today's danger at a line's top, for its go/caution light (null until the forecast is loaded, and
     // when the bulletin there has no day for today: in the evening it's already on tomorrow).

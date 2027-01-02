@@ -65,6 +65,7 @@ ${P} .tp-facts .warn { background: color-mix(in srgb, #f08c00 18%, var(--panel))
 ${P} .tp-way { display: flex; flex-direction: column; gap: 4px; }
 ${P} .tp-stats { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .86rem; }
 ${P} .tp-stats b { font-size: 1rem; }
+${P} .tp-spaw { margin: 6px 0; color: var(--err, #c0392b); }
 ${P} .tp-days { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 ${P} .tp-days li { border: 1px solid var(--line); border-left: 6px solid var(--c, var(--line)); border-radius: 10px; padding: 6px 9px; display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; font-size: .8rem; background: var(--panel); }
 ${P} .tp-days li > b { font-size: .88rem; }

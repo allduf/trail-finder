@@ -75,7 +75,8 @@
       const owner = a.jp ? "Japan Avalanche Network" : "Avalanche Canada";
       // Japan's bulletin isn't a forecast (winter.js): its own title.
       const title = a.jp ? "Avalanche bulletin today" : "Avalanche forecast today";
-      if (a.none) return { title, icon: "⛷", grey: true,
+      // until: also a "now for the next day" note ends at midnight where the area is (code review 2027-01-01).
+      if (a.none) return { title, icon: "⛷", grey: true, until: a.until || null,
         body: `<span>${esc((a.jp && NONE_JP[a.none]) || NONE[a.none] || (a.jp ? NONE_JP.forecast : NONE.forecast))}</span>`,
         src: a.area ? `${owner}, ${a.area}` : owner, go: ["Full forecast", () => openToday("ski")] };
       // A saved copy says so on its own line, as the Today card does. until: the card is taken off when the bulletin runs out.

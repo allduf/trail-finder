@@ -55,7 +55,10 @@
       day: txt(c.querySelector(".av-days button[aria-pressed=\"true\"]")),
       // The card's own words, in the page's language (scripts/i18n/fr-native-avalanche.txt).
       words: { avy: T("Avalanche"), more: T("Full forecast"), tap: T("Tap for what the colours mean"), hide: T("Hide"), show: T("Show") },
-      warn: [...c.querySelectorAll(".av-warn")].map((w) => txt(w.classList.contains("av-spaw") ? w.querySelector("span") || w : w)).filter(Boolean),
+      // A bulletin's own notice (.av-info: closures for avalanche control) shows on the closed card like the warning,
+      // in its own words without the page's link words (second look and code review 2027-01-02; its link needs a
+      // new field the builds on phones don't read yet: the card's Full forecast link leads to it).
+      warn: [...c.querySelectorAll(".av-warn")].map((w) => txt(/av-spaw|av-info/.test(w.className) ? w.querySelector("span") || w : w)).filter(Boolean),
       // The card's own line, then who issued the ratings and when: shown on the closed card too, not only once it is
       // tapped open (every condition says its source and age; audit 2026-12-25).
       bands, line: [txt(c.querySelector(".av-line")), txt(c.querySelector("p.av-issued"))].filter(Boolean).join(" "), notes, key,

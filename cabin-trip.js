@@ -235,12 +235,17 @@
     if (!w) return { err: err || "no signal" };
     const dd = w.daily, lo = t.way ? t.way.min : (ele || 1500) - 300, hi = t.way ? t.way.max : (ele || 1500) + 300;
     const cls = t.way ? t.way.cls : 0;
+    // A Special Public Avalanche Warning flagged on the bulletin of the cabin's area (avalanche audit 2027-01-01, B2: the
+    // trip's days said nothing of it): kept with when that bulletin runs out, so a saved copy drops it then. Never in Japan.
+    let spaw = null;
     const rows = E.tripDates(t).map((date, j) => {
       const i = dd.time.indexOf(date), last = j === t.nights;
       const row = { date, tag: j === 0 ? "in" : last ? "out" : "" };
       if (i >= 0) Object.assign(row, { code: dd.weather_code[i], hi: dd.temperature_2m_max[i], lo: dd.temperature_2m_min[i], snow: dd.snowfall_sum[i] || 0,
         rain: Math.max(0, (dd.precipitation_sum[i] || 0) - (dd.snowfall_sum[i] || 0) / 0.7), wind: dd.wind_speed_10m_max[i], gust: dd.wind_gusts_10m_max[i], dir: dd.wind_direction_10m_dominant[i] });
       const dg = S.dangerOn(t.hut.lat, t.hut.lon, lo, hi, date), gaps = (dg && dg.gaps) || [];
+      const bf = dg && dg.area && dg.area.forecast;
+      if (bf && bf.spaw && !S.example() && !jpHut(t) && !/^jan-/.test(String(bf.id || ""))) spaw = { until: bf.validUntil || "" };
       // A band on the way with no rating that day (Early season, No rating): named with Avalanche Canada's word for it,
       // [band, word], and no Avaluator light (it needs the danger all the way).
       // until: when that bulletin runs out, so a saved copy shown later (no signal) drops its rating and light then.
@@ -256,7 +261,7 @@
     // the note under the days still names them offline (no "today", so a saved copy names weekdays, never "Today").
     const c = w.check, dates = new Set(rows.map((r) => r.date));
     const check = c ? { ...c, today: "", splits: (c.splits || []).filter((x) => dates.has(x.date)) } : null;
-    return { snap: { at: Date.now(), rows, before, end, tz: w.timezone, ele: Math.round(ele || w.elevation || 0), example: S.example(), check } };
+    return { snap: { at: Date.now(), rows, before, end, tz: w.timezone, ele: Math.round(ele || w.elevation || 0), example: S.example(), check, spaw } };
   }
   // A time on the page, in the page's language (trip-core.js when() stays English: it also goes into texts shared out).
   const dayL = (date) => new Date(date + "T12:00").toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { weekday: "short", month: "short", day: "numeric" });   // dayWord in the page's language
@@ -282,6 +287,7 @@
     const b = v.before;
     const far = v.rows.some((r) => r.code == null && r.date > v.end);
     return `${b ? `<p class="sk-note">Before you go in (${b.n} days): ${b.snow >= 0.5 ? `<b>${Math.round(b.snow)} cm of new snow</b>` : "no new snow"}, wind up to ${Math.round(b.wind)} km/h.</p>` : ""}
+      ${v.spaw && !(v.spaw.until && Date.parse(v.spaw.until) < Date.now()) ? `<p class="tp-spaw"><b>Special Public Avalanche Warning in effect at this cabin.</b> <a href="${window.tfLang && window.tfLang.lang === "fr" ? "https://avalanche.ca/fr/spaw" : "https://avalanche.ca/spaw"}" target="_blank" rel="noopener">Read it on avalanche.ca</a></p>` : ""}
       <ul class="tp-days">${rows}</ul>
       <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(whenL(v.at))}</b> <span>(no signal now).</span> ` : v.at ? `<span>${`Checked ${esc(whenL(v.at))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}`.replace(/\.$/, "")}.</span> ` : ""}<span>Weather forecast at the cabin (${fmtM(v.ele)})${far ? `, about a week ahead: come back from ${esc(dayL(addDays(t.date, -7)))} for the first day` : ""}${v.check && window.tfWx && window.tfWx.noteHtml ? "" : " (Open-Meteo, an estimate)"}.</span> <span>Avalanche danger on the way in, from ${jpHut(t) ? "the Japan Avalanche Network" : "Avalanche Canada"}${v.example ? " (example forecast)" : ""}${t.way && !jpHut(t) ? `, with the Avaluator light for its terrain${v.rows.some((r) => r.gaps) ? " on days every band on the way is rated" : ""}` : ""}.</span> <span>Check ${jpHut(t) ? "nadare.jp" : "avalanche.ca"} the morning you go.</span></p>${v.check && window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml({ check: v.check }, { cls: "sk-note" }) : ""}`;
   }
