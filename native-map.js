@@ -264,19 +264,22 @@
   // on / off and fade them themselves. Older builds keep them full, as before.
   const focusOn = () => map.getContainer().classList.contains("trail-focus");
   const fadesOf = (l) => /^(allTrails|boxTrails)$/.test((l.options.renderer && l.options.renderer.options.pane) || l.options.pane || "");
-  let focusSent = false;
+  // (only where the phone fades its trail: older builds without "focus" don't, and the open trail keeps its edge)
+  const edgeOff = (l) => !!l.options.snowEdge && focusOn() && fadesOf(l) && !!nativeKeys && nativeKeys.has("focus");
+  let focusSent = false, snowEdges = false;   // snowEdges: some went to the phone, so they go off and back with the fade
   const sendFocus = () => {
     const on = open && focusOn();
     if (on === focusSent || !nativeKeys || !nativeKeys.has("focus")) return;
     focusSent = on;
     TrailMap.layer({ key: "focus", data: on ? "1" : "0" }).catch(() => {});
+    if (snowEdges) soon();
   };
   map.on("trailfocus", sendFocus);
   function featureOf(l, tap) {
     const o = l.options, dot = l instanceof L.CircleMarker, lb = dot ? "" : label(l);
     const t = l.getTooltip && l.getTooltip(), tip = t ? t.getContent() : null;
     const geo = dot ? l.getLatLng() : l.getLatLngs();
-    const look = [L.stamp(l), open3d, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11 && airShown(o.air3d), tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
+    const look = [L.stamp(l), edgeOff(l), open3d, !!nativeKeys, Array.isArray(o.air3d) && map.getZoom() >= 11 && airShown(o.air3d), tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
       o.nativeFill, dot ? l.getRadius() + "," + geo.lat + "," + geo.lng : points(geo) + "," + l.getBounds().toBBoxString()].join("|");
     const was = made.get(l);
     if (was && was.look === look && was.geo === geo && was.tip === tip) return was.f;
@@ -287,6 +290,8 @@
   // { json, dot, d (its dash key) }, or null for a layer that draws nothing.
   function buildFeature(l, tap, dot, lb) {
     const o = l.options, k = L.stamp(l);
+    if (o.snowEdge) snowEdges = true;
+    if (edgeOff(l)) return null;   // (a snowy trail's edge would show through its faded line)
     const props = { k }, n = nameOf(l);
     if (!dot && fadesOf(l)) props.fz = 1;
     if (n) props.n = n;
@@ -688,7 +693,7 @@
   function b3Label() {
     if (!b3 || !b3Was) return;
     const t = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);
-    if (tipped) { b3.textContent = "▭ " + t("2D map"); b3.title = t("Back to the flat map"); b3.setAttribute("aria-pressed", "true"); }
+    if (tipped) { b3.textContent = t("2D map"); b3.title = t("Back to the flat map"); b3.setAttribute("aria-pressed", "true"); }
     else { b3.innerHTML = b3Was.h; b3.title = b3Was.ti; b3.setAttribute("aria-pressed", "false"); }
     b3.classList.remove("on");
   }
