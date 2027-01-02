@@ -19,7 +19,9 @@
 // node scripts/ci/merge-line.mjs --test   its own checks, no network
 // node scripts/ci/merge-line.mjs --dry    what it would do now (needs gh)
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 export const CONTEXT = "merge line";
 const TURN = "Its turn";
@@ -75,9 +77,19 @@ export const inQueue = (jobs) => jobs.some((j) => j.status === "pending");
 // in that queue, so the same part of every other waiting change waits behind it (2027-01-02: one job of PR 1611 and one
 // of PR 1615 held "conditions" and "website" for over six hours, with half the machines free). Not a Mac job: those
 // wait for one of 5 Macs, and the line asks again for them its own way.
+// The hour counts from the look that first saw the job waiting for a machine: GitHub's own times for a job don't move
+// when it leaves the shared queue, where a long wait is normal. `seen` (job id -> that look's time) is kept between looks.
 const NO_MACHINE_MIN = 60;
-export const noMachine = (jobs, now = Date.now()) => jobs.some((j) => j.status === "queued" && !j.runner_name && !(j.labels || []).some((l) => /^(macos|xcode)/.test(l))
-  && now - Date.parse(j.started_at || j.created_at) > NO_MACHINE_MIN * 60000);
+export function noMachine(jobs, seen, now = Date.now()) {
+  let gone = false;
+  for (const j of jobs) {
+    if (j.status !== "queued" || j.runner_name || (j.labels || []).some((l) => /^(macos|xcode)/.test(l))) continue;
+    seen[j.id] ??= now;
+    seen.live?.add(String(j.id));
+    if (now - seen[j.id] > NO_MACHINE_MIN * 60000) gone = true;
+  }
+  return gone;
+}
 
 // Where a pull request's checks stand on its newest commit. runs: the newest pull_request run of each workflow.
 export function checks(p) {
@@ -232,12 +244,14 @@ function selfTest() {
   const queue = (what, list, want) => { const good = inQueue(list.map((status) => ({ status }))) === want; console.log(`${good ? "✓" : "✗"} ${what}`); if (!good) fails++; };
   queue("a test held in the shared queue: started again on its turn", ["completed", "in_progress", "pending"], true);
   queue("tests that only wait for a machine: kept", ["completed", "in_progress", "queued"], false);
-  const waits = (what, j, want) => { const good = noMachine([{ status: "queued", runner_name: null, labels: ["ubuntu-24.04"], started_at: "2027-01-02T03:46:18Z", ...j }], Date.parse("2027-01-02T10:30:00Z")) === want; console.log(`${good ? "✓" : "✗"} ${what}`); if (!good) fails++; };
-  waits("no machine for hours: its run starts again", {}, true);
-  waits("no machine for half an hour: kept", { started_at: "2027-01-02T10:00:00Z" }, false);
-  waits("still in the shared queue: kept", { status: "pending" }, false);
-  waits("on a machine: kept", { status: "in_progress", runner_name: "GitHub Actions 1" }, false);
-  waits("waiting for a Mac: not this rule", { labels: ["macos-15"] }, false);
+  const T = Date.parse("2027-01-02T10:30:00Z"), job = { id: 7, status: "queued", runner_name: null, labels: ["ubuntu-24.04"], started_at: "2027-01-02T03:46:18Z" };
+  const waits = (what, j, mins, want) => { const seen = {}; let got; for (const m of mins) got = noMachine([{ ...job, ...j }], seen, T + m * 60000); console.log(`${got === want ? "✓" : "✗"} ${what}`); if (got !== want) fails++; };
+  waits("no machine an hour after it was first seen waiting for one: its run starts again", {}, [0, 30, 61], true);
+  waits("just out of the shared queue after hours in it: kept", {}, [0], false);
+  waits("no machine for half an hour: kept", {}, [0, 30], false);
+  waits("still in the shared queue: kept", { status: "pending" }, [0, 61], false);
+  waits("on a machine: kept", { status: "in_progress", runner_name: "GitHub Actions 1" }, [0, 61], false);
+  waits("waiting for a Mac: not this rule", { labels: ["macos-15"] }, [0, 61], false);
   ok("native.js waits for the app checks that run on it", [pr(1, { files: ["native.js"], runs: [run("Phone test", "success"), run("Low power 3D")] })], 1, "wait");
   const app = ["ios-app/App.swift"];
   ok("apps wait for Low power 3D and Signal test", [pr(1, { files: app })], 1, "wait");
@@ -270,11 +284,16 @@ async function main(dry) {
       return { id: r.id, name: r.name, status: r.status, conclusion: none ? "failure" : r.conclusion, attempt: r.run_attempt,
       doneMin: minutes({ created_at: r.updated_at }),
       lost: r.name === "Phone test" && r.status !== "completed" && lost(jobsOf(r.id)),
-      noMachine: r.name === "Phone test" && r.status !== "completed" && noMachine(jobsOf(r.id)),
+      noMachine: r.name === "Phone test" && r.status !== "completed" && noMachine(jobsOf(r.id), waiting),
       neverRan: r.name === "Phone test" && r.conclusion === "cancelled" && jobsOf(r.id).some((j) => j.conclusion === "cancelled" && !j.runner_name), ...(app && {
         noMac: none,
         noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && j.labels.some((l) => /^(macos|xcode)/.test(l))) }) }; });
   };
+  // Jobs seen waiting for a machine, and when first (noMachine above): kept on the machine between the looks of one watch.
+  const waitFile = join(process.env.RUNNER_TEMP || tmpdir(), "merge-line-no-machine.json");
+  let waiting = {};
+  try { waiting = JSON.parse(readFileSync(waitFile, "utf8")); } catch {}
+  Object.defineProperty(waiting, "live", { value: new Set(), enumerable: false });
   const seenJobs = new Map();   // one read per run and look
   const jobsOf = (id) => seenJobs.get(id) || seenJobs.set(id, api(`/actions/runs/${id}/jobs?per_page=100`).jobs).get(id);
   const noMac = (id) => onlyNoMac(jobsOf(id), (j) => api(`/check-runs/${j.id}/annotations`));
@@ -364,6 +383,8 @@ async function main(dry) {
   const ended = async (r) => { for (let i = 0; i < 24 && r.status !== "completed"; i++) { await sleep(5); r.status = api(`/actions/runs/${r.id}`).status; } };
   // A test job GitHub never gave a machine (noMachine above), on any change in line: its run stops, and the parts that
   // did not pass start again. One at a look.
+  for (const id of Object.keys(waiting)) if (!waiting.live.has(id)) delete waiting[id];   // got a machine, or its run ended
+  try { writeFileSync(waitFile, JSON.stringify(waiting)); } catch {}
   const gone = prs.flatMap((x) => x.runs).find((r) => r.noMachine);
   if (gone) try {
     stop(gone);
