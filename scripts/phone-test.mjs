@@ -13217,6 +13217,9 @@ for (const dev of DEVICES) {
     // Hunting report picked back up (2026-12-28: land kind names, last year's dates, the square in native 3D): scripts/hunt5/check.mjs.
     await import("./hunt5/check.mjs").then((m) => m.hunt5Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
       .catch((e) => results.push({ sport: "hunt", step: "Hunting report: open findings", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Skiing's runs at opening and Mountain biking's trails from Skiing, soon enough (alex's iPhone 2027-01-01): scripts/soon/check.mjs.
+    if (SPORTS.includes("ski") && SPORTS.includes("mtb")) await import("./soon/check.mjs").then((m) => m.soonCheck({ phone, step, SITE, wait }))
+      .catch((e) => { results.push({ sport: "soon", step: "check", ok: false, note: String(e.message || e).split("\n")[0] }); console.log(`✗ soon: ${e.message || e}`); });
     // First Nation land in every sport (alex 2026-12-30): one switch, the same everywhere: scripts/fnland/check.mjs.
     await import("./fnland/check.mjs").then((m) => m.fnLandCheck({ phone, step, SITE, wait, SPORTS, results }))
       .catch((e) => results.push({ sport: "fnland", step: "First Nation land in every sport", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
