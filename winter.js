@@ -697,6 +697,7 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 #skiPane #avMore[open] > summary::after { transform: rotate(-135deg); margin-bottom: -3px; }
 #skiPane #avMore > summary:hover { background: #33495e; }
 #skiPane #avMore > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#skiPane .av-info { margin: 8px 0; font-weight: 500; }
 #skiPane .av-warn { background: #fff3cd; color: #5c4400; border-radius: 8px; padding: 6px 8px; font-size: .82rem; font-weight: 600; }
 #skiPane .av-card h5 { margin: 12px 0 2px; font-size: .85rem; }
 #skiPane .av-adv { margin: 4px 0 6px; padding-left: 18px; font-size: .82rem; }
@@ -6080,7 +6081,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const sp = $("skSpotAvy"), card = $("avCard"), c = card && !card.hidden ? card.querySelector(".av-spaw") : null;
     if (sp) for (const w of sp.querySelectorAll(".av-spaw")) w.classList.toggle("av-same", !!(c && c.dataset.a && c.dataset.a === w.dataset.a));
   }
-  // The bulletin's own notices (acForecast info), on the avalanche card only, each with its link: the issuer's words,
+  // The bulletin's own notices (acForecast info), on the avalanche card only, under the ratings (they stay first), each with its link: the issuer's words,
   // never ours, and not from a bulletin past its valid time. The card's "Issued ... by ..." line names source and date.
   const infoHost = (u) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return ""; } };
   const infoWarn = (f) => (f && Array.isArray(f.info) && !fcExpired(f) && !janF(f) ? f.info.map((x) => `<div class="av-warn av-info"><span>${esc(x.t)}</span>${x.u && infoHost(x.u) ? ` <a href="${esc(x.u)}" target="_blank" rel="noopener">Read more on ${esc(infoHost(x.u))}</a>` : ""}</div>`).join("") : "");
@@ -6350,11 +6351,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const band = (b, n) => { const r = d[b] || 0, x = DANGER[r]; return `<div class="av-band" style="--c:${x.color};--t:${r >= 4 ? "#fff" : "#1a1a1a"}"><b>${esc(r ? dangerWord(r) : noWord(d, b))}</b><span>${n}</span></div>`; };
     // The day is always named (one day too: the native 3D card shows it), pressed when it's the one shown.
     card.innerHTML = `${example ? `<div class="av-warn">EXAMPLE, not a real forecast.</div>` : ""}
-      ${expired ? expiredWarn(f, site) : staleWarn(f, site) + infoWarn(f)}
+      ${expired ? expiredWarn(f, site) : staleWarn(f, site)}
       ${top(esc(f.title || area.name))}
       ${rated ? `<div class="av-days" role="group" aria-label="Day">${f.days.map((x, i) => `<button type="button" data-d="${i}" aria-pressed="${x === d}">${esc(x.label || x.date)}</button>`).join("")}</div>
       ${d ? `<div class="av-bands">${BANDS.map(([b, n]) => band(b, n)).join("")}</div>` : `<p class="av-line">This bulletin has no rating for ${esc(weekday(dayDate))}.</p>`}`
         : `<p class="av-line">${esc(unratedLine(f))}</p>`}
+      ${infoWarn(f)}
       ${jpAlerts(c.lat, c.lng)}
       <div id="avWx">${cardWeather(c, area.bands.hi)}</div>
       <details id="avMore"${avMore ? " open" : ""}><summary>${moreIcon}<span class="av-mt">${janF(f) ? "Notes and riders' reports" : rated ? "Problems, notes and riders' reports" : "Read the bulletin"}</span>${nProb ? `<span class="av-mn">${nProb} problem${nProb === 1 ? "" : "s"}</span>` : ""}</summary>
