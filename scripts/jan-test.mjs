@@ -186,7 +186,7 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   const closed = hw.filter((h) => h.tags["hw:closed"]).map((h) => h.name);
   ok(closed.includes("Hütte Muine (closed)") && closed.includes("Haruka-yama Ginreiso Hut (closed)"), `closed huts marked, and named so wherever listed: ${closed.join(", ")}`);
   ok(!hw.some((h) => /^\(CLOSED\)|\(closed\).*\(closed\)/i.test(h.name)), "one (closed), at the end of the name");
-  ok(/if \(h\.tags && h\.tags\["hw:closed"\]\) return;/.test(R("cabin-trip.js")), "closed hut offers no cabin trip");
+  ok(/const noStay = [^\n]*h\.tags\["hw:closed"\]/.test(R("cabin-trip.js")) && /if \(noStay\(h\)\) return;/.test(R("cabin-trip.js")), "closed hut offers no cabin trip");
   ok(/r\.src === "hw" \? HW_HUT/.test(R("winter.js")), "Hokkaido Wilds huts not called staffed or bookable");
   ok(/let nearKey = null;/.test(R("slackcountry.js")) && /nearKey = nr\.map/.test(R("slackcountry.js")), "slackcountry button follows the map (no Cypress in Japan)");
   ok(/c\.how !== "map"[^\n]*\n[^\n]*\n\s*if \(kmTo\(c\.from, \[m\.lat, m\.lng\]\) > 25\) fill\(sp, true\)/.test(R("today.js")), "Skiing today reads again after a long move");
