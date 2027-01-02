@@ -244,7 +244,7 @@
       // A band on the way with no rating that day (Early season, No rating): named with Avalanche Canada's word for it,
       // [band, word], and no Avaluator light (it needs the danger all the way).
       // until: when that bulletin runs out, so a saved copy shown later (no signal) drops its rating and light then.
-      if (dg && dg.r) { row.r = dg.r; row.band = dg.band; if (!S.example() && dg.area && dg.area.forecast && dg.area.forecast.validUntil) row.until = dg.area.forecast.validUntil; if (gaps.length) row.gaps = gaps.map((b) => [b, S.noWord ? S.noWord(dg.d, b) : "No rating"]); else if (cls && !T.ratingOnly(dg.area && dg.area.forecast)) { const cd = T.chartDanger ? T.chartDanger(dg, cls) : dg; row.l = T.light(cd.r, cls); if (cd.lifted) { row.lr = cd.r; row.lband = cd.band; } } }
+      if (dg && dg.r) { row.r = dg.r; row.band = dg.band; if (!S.example() && dg.area && dg.area.forecast && dg.area.forecast.validUntil) row.until = dg.area.forecast.validUntil; if (gaps.length) row.gaps = gaps.map((b) => [b, S.noWord ? S.noWord(dg.d, b) : "No rating"]); else if (cls && !(T.ratingOnly && T.ratingOnly(dg.area && dg.area.forecast))) { const cd = T.chartDanger ? T.chartDanger(dg, cls) : dg; row.l = T.light(cd.r, cls); if (cd.lifted) { row.lr = cd.r; row.lband = cd.band; } } }
       else row.avNone = dg ? dg.none || (gaps.length && S.noWords ? S.noWords(dg.d, gaps).toLowerCase() : "no rating") : "no forecast here today";
       return row;
     });
@@ -305,7 +305,7 @@
     if (!l) return `${lead}<p class="tp-wait">Looking for tours near the cabin…</p>`;
     if (!l.length) return `${lead}<p class="sk-note">No mapped tours start near the cabin. Tap the slopes around it on the map for their angle and avalanche terrain, or draw one with Plan a tour.</p>`;
     const pick = E.linesOf(t).map((x) => x.rid);
-    return `${lead}<ul class="tp-list tp-tours">${l.map((x) => `<li><button type="button" data-tour="${esc(x.id)}"><span>${esc(x.name)} <small>${esc(x.label)} · ${x.km.toFixed(1)} km${x.d >= 150 ? ` · starts ${(x.d / 1000).toFixed(1)} km away` : " · from the door"}</small>${x.pill ? `<br>${x.pill}` : ""}</span></button><button type="button" class="tp-star" data-star="${esc(x.id)}" aria-pressed="${pick.includes(x.id)}" aria-label="Plan to do ${esc(x.name)}">${pick.includes(x.id) ? "★" : "☆"}</button></li>`).join("")}</ul>
+    return `${lead}<ul class="tp-list tp-tours">${l.map((x) => `<li><button type="button" data-tour="${esc(x.id)}"><span>${esc(x.name)} <small>${esc(x.label)} · ${x.km.toFixed(1)} km${x.d >= 150 ? ` · starts ${(x.d / 1000).toFixed(1)} km away` : " · from the door"}</small>${x.pill && !(jpHut(t) && /sk-light/.test(x.pill)) ? `<br>${x.pill}` : ""}</span></button><button type="button" class="tp-star" data-star="${esc(x.id)}" aria-pressed="${pick.includes(x.id)}" aria-label="Plan to do ${esc(x.name)}">${pick.includes(x.id) ? "★" : "☆"}</button></li>`).join("")}</ul>
       <p class="sk-note">Tap one for its slopes and today's avalanche check. ★ the ones you plan to do: they go in your lines for this trip and in your trip plan.</p>`;
   }
   // A mapped tour near the cabin, all its same-name pieces (the way the tours list shows it).

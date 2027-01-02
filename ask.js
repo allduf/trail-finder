@@ -1182,7 +1182,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       const rows = routes.map((r) => ({ title: (r.classic ? "★ " : "") + esc(r.name), sub: (r.classic ? "Classic · " : "") + `${r.pill ? r.pill + " · " : ""}${r.km >= 0.05 ? fmtKm(r.km) + " long · " : ""}${fmtKm(r.d / 1000)} away`,
         go: go(() => S.show(r.id, r.c)) }));
       const avy = p.what === "avalanche" ? `<button type="button" class="ask-act" data-avy>⚠ Open the avalanche forecast ${at.you ? "here" : "for " + esc(at.name)}</button>
-        <p class="ask-note">${p.date !== localDay() ? `The forecast has the next days too: look for ${esc(dayName(p.date))}. ` : ""}The light on each tour follows the Avaluator chart: today's official avalanche rating with the tour's estimated terrain class.</p>` : "";
+        <p class="ask-note">${p.date !== localDay() ? `The forecast has the next days too: look for ${esc(dayName(p.date))}. ` : ""}${at.c[0] > 24 && at.c[0] < 46.5 && at.c[1] > 122 && at.c[1] < 146.5 ? "Each tour's card shows the Japan Avalanche Network's rating for its heights." : "The light on each tour follows the Avaluator chart: today's official avalanche rating with the tour's estimated terrain class."}</p>` : "";
       const word = { tour: "ski tours", nordic: "Nordic trails", snowshoe: "snowshoe routes", snowmobile: "snowmobile trails" }[types[0]];
       // Few left after "simple" or "easy" (the Duffey is nearly all Challenging and Complex terrain): say so, and offer them all.
       const allN = near.routes.length, fewNote = max && rows.length < 3 && allN > rows.length

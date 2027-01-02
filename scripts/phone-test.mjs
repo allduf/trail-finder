@@ -9998,8 +9998,9 @@ async function japanLookCheck() {
       // (9 a.m. yesterday in Japan: at most 39 h old, and never today's)
       const y = Math.floor((Date.now() + 9 * 3600e3) / DAY) * DAY - DAY;
       // (the network's ratings today: a light made from them would say "Not recommended" on complex terrain)
-      const jd = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-      a.forecast = { id: "jan-9999", title: "SW Hokkaido (Japan)", owner: "Japan Avalanche Network", tz: "Asia/Tokyo", url: "https://nadare.jp/", issued: new Date(Date.now() - 3600e3).toISOString(), validUntil: new Date(Date.now() + 30 * 3600e3).toISOString(), days: [{ date: jd, label: "Today", alp: 4, tln: 3, btl: 2 }], problems: [] };
+      // (the network's day ends at 10 p.m. in Japan: after that, tomorrow's)
+      const jd = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10);
+      a.forecast = { id: "jan-9999", title: "SW Hokkaido (Japan)", owner: "Japan Avalanche Network", tz: "Asia/Tokyo", url: "https://nadare.jp/", issued: new Date(Date.now() - 3600e3).toISOString(), validUntil: new Date(Date.parse(jd + "T22:00:00+09:00")).toISOString(), days: [{ date: jd, label: "", alp: 4, tln: 3, btl: 2 }], problems: [] };
       a.local = { owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no: "21", issued: new Date(y).toISOString(), url: "https://niseko.nadare.info/", text: "Gates may open this morning.", ring: [42.7, 140.5, 42.7, 140.9, 43, 140.9, 43, 140.5] };
       return json(r, { ...d, builtAt });
     });
@@ -10035,11 +10036,10 @@ async function japanLookCheck() {
     const LIGHT = "Normal caution|Extra caution|Not recommended|trip planner|Avaluator";
     const tour = "hw-niseko-annupuri-kita-shamen-to-goshiki-onsen-loop";
     await page.evaluate((i) => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); window.tfSki.open(window.tfSki.routes().find((x) => x.id === i)); }, tour);
-    await page.waitForFunction(() => /bulletin/.test((document.getElementById("skCheck") || {}).textContent || ""), null, { timeout: 20_000 }).catch(() => {});
-    const card = await page.evaluate((L) => { const e = document.getElementById("skDetail"), t = e.textContent; return { light: (new RegExp(L).exec(t) || [""])[0], title: [...e.querySelectorAll("[title]")].map((x) => x.title).filter((x) => new RegExp(L).test(x)).join(), check: (document.getElementById("skCheck") || {}).textContent }; }, LIGHT);
+    await page.waitForFunction(() => !/Working out/.test((document.getElementById("skCheck") || {}).textContent || "Working out") && document.querySelector("#skAvy .sk-avt"), null, { timeout: 20_000 }).catch(() => {});
+    const card = await page.evaluate((L) => { const e = document.getElementById("skDetail"), t = e.textContent; return { light: (new RegExp(L).exec(t) || [""])[0], title: [...e.querySelectorAll("[title]")].map((x) => x.title).filter((x) => new RegExp(L).test(x)).join(), avy: (document.getElementById("skAvy") || {}).textContent, link: !!document.querySelector("#skAvy a[href*='nadare.jp']") }; }, LIGHT);
     if (card.light || card.title) bad.push(`a tour's card in Japan still has our light: "${card.light || card.title}"`);
-    if (!/High in the alpine|Considerable in the treeline/.test(card.check || "")) bad.push("a tour's card in Japan has no network rating: " + String(card.check).slice(0, 120));
-    if (!/nadare\.jp|Japan Avalanche Network/.test(card.check || "")) bad.push("a tour's avalanche check in Japan has no link to the network: " + String(card.check).slice(0, 120));
+    if (!/High/.test(card.avy || "") || !/Considerable/.test(card.avy || "") || !card.link) bad.push("a tour's card in Japan has no network rating and link: " + String(card.avy).slice(0, 160));
     await page.evaluate(() => window.tfSkiSpot(42.8759, 140.6596)).catch(() => {});
     await page.waitForFunction(() => /Alpine here|Treeline here|Below treeline here/.test((document.getElementById("skSpot") || {}).textContent || ""), null, { timeout: 20_000 }).catch(() => bad.push("This spot in Japan never showed its rating"));
     const spot = await page.evaluate((L) => (new RegExp(L).exec((document.getElementById("skSpot") || {}).textContent || "") || [""])[0], LIGHT);

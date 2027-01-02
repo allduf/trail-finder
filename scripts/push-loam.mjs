@@ -346,13 +346,13 @@ for (const s of subs) {
     }
     for (const t of (w.tours || []).filter((t) => t && t.k && Array.isArray(t.c))) {
       const a = TT.areaAt(avyAreas.map((x) => x.a), t.c[0], t.c[1]);
-      if (!a) { if (was["t:" + t.k] && avyJustEnded(TT.areaAt(avyAll, t.c[0], t.c[1]))) now["t:" + t.k] = was["t:" + t.k]; continue; }   // its bulletin just ran out: kept (below)
+      if (!a) { const k = TT.watchKey(t); if (was[k] && avyJustEnded(TT.areaAt(avyAll, t.c[0], t.c[1]))) now[k] = was[k]; continue; }   // its bulletin just ran out: kept (below)
       let best = null;
       // A band of the tour with no rating that day (Early season, No rating) can't lower its light: the rated bands'
       // light still rings, shown as their rating with the band that has none named, as the bell (notify.js).
       for (const x of avySoon(a.forecast)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), { l, dg, own } = TT.watchLevel(a.forecast, dg0, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg, dg0, own }; }
       if (!best || best.l < 1) continue;
-      const key = "t:" + t.k, dg = best.dg, gaps = dg.gaps || [];
+      const key = TT.watchKey(t), dg = best.dg, gaps = dg.gaps || [];
       now[key] = best.l;
       if (best.l > (was[key] || 0)) {
         names.unshift(t.n);

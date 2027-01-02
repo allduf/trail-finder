@@ -296,6 +296,8 @@
   const ratingOnly = (f) => /^jan-/.test((f && f.id) || "");
   // What a watched tour's alert goes by (notify.js and scripts/push-loam.mjs), 1 or more rings: the light, or in Japan the
   // network's own rating on the tour's bands from Considerable up (1 Considerable, 2 High, 3 Extreme).
+  // Its own key in the saved alert state in Japan: levels there count ratings, not lights, and the two never compare.
+  const watchKey = (t) => (t.c && t.c[0] > 24 && t.c[0] < 46.5 && t.c[1] > 122 && t.c[1] < 146.5 ? "t:jp:" : "t:") + t.k;
   function watchLevel(f, dg, cls) {
     if (ratingOnly(f)) return { l: dg.r ? Math.max(0, dg.r - 2) : -1, dg, own: true };
     const c = chartDanger(dg, cls);
@@ -317,5 +319,5 @@
   }
 
   root.tfTerrain = { today, dist, chain, sampleLine, heights, overhead, info, terrainClass, light, minSlope, CLASSES, LIGHTS, ASPECTS, SAMPLE_M, ABOVE_M, ABOVE_DEG, TRAP_M,
-    bandsFor, bandRule, inRing, areaAt, dangerIn, chartDanger, ratingOnly, watchLevel, noWord };
+    bandsFor, bandRule, inRing, areaAt, dangerIn, chartDanger, ratingOnly, watchLevel, watchKey, noWord };
 })(typeof window !== "undefined" ? window : globalThis);

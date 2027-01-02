@@ -34,6 +34,7 @@ ok(T.watchLevel(jp, dg, 3).l === 0 && T.watchLevel(jp, dg, 3).dg.r === 2, "Japan
 ok([3, 4, 5].every((r) => { const w = T.watchLevel(jp, T.dangerIn({ alp: r, tln: 2, btl: 2 }, bands, 600, 2100), 1); return w.l === r - 2 && w.dg.r === r && w.dg.band === "alp" && !w.dg.lifted; }), "Japan: Considerable, High and Extreme ring as given");
 ok(T.watchLevel(jp, T.dangerIn({ alp: 4, tln: 0, btl: 0 }, bands, 600, 1200), 3).l === -1, "Japan: no rating on the tour's bands, no alert");
 ok(T.watchLevel(ca, dg, 3).l === 2 && T.watchLevel(ca, dg, 2).l === 1, "Canada: the light, as before");
+ok(T.watchKey({ k: "a", c: [42.9, 140.7] }) === "t:jp:a" && T.watchKey({ k: "a", c: [50.1, -122.9] }) === "t:a", "Japan's saved alert levels never compare with a light's");
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 for (const f of ["notify.js", "scripts/push-loam.mjs"]) ok(/TT\.watchLevel\(/.test(read(f)) && !/TT\.light\(/.test(read(f)), `${f}: watched tours go by watchLevel`);
 // The push job's own loop (scripts/push-loam.mjs), run on a watched tour in Japan and one in Canada with the same ratings.

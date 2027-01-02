@@ -2012,7 +2012,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const lightPill = (l, d, f) => { const x = T.LIGHTS[l]; return `<span class="sk-light" style="--c:${x.color}"><i aria-hidden="true"></i>${lightDay(d, f)}<span>${x.label}</span></span>`; };
   // An estimated class says so on the pill itself, not only in a tooltip phones never show (Skiing review 2026-12-01).
   const classPill = (c, title) => { const x = T.CLASSES[c];
-    if (!x) return `<span class="sk-ates" style="--c:#868e96" title="${esc(SHORT_WHY)}">Not estimated</span>`;   // a short line (class 0)
+    if (!x) return `<span class="sk-ates" style="--c:#868e96" title="${esc(SHORT_WHY.split(", so no")[0])}.">Not estimated</span>`;   // a short line (class 0)
     return `<span class="sk-ates" style="--c:${x.color}" title="${esc(title || "Avalanche terrain, estimated")}">${x.label}${title ? "" : ` <small class="sk-est">estimate</small>`}</span>`; };
   const riskPill = (k) => (!k ? "" : k.l >= 0 ? lightPill(k.l, k.dg && k.dg.d, k.dg && k.dg.area && k.dg.area.forecast) : classPill(k.c, k.official ? "Official ATES rating" : ""));
   // Lowest risk first: by the light when there's a rating, else by the terrain class; routes not rated yet last.
@@ -3699,14 +3699,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // The other days with a light, one line each.
     const dayList = (xs) => (xs.length ? `<ul class="sk-checkdays">${xs.map((x) => `<li>${esc(dayName(x.d, x.j))}: ${lightPill(T.light(x.r, cls.c))} <span class="sk-note">${esc(dangerWord(x.r))}, ${bandName(x.band)}${x.lifted ? `, <span>the day's highest</span>` : ""}</span></li>`).join("")}</ul>` : "");
     let head;
-    const jpR = !example && inJapan(top.lat, top.lon);   // Japan: the network's rating and link, no light
+    const jpR = inJapan(top.lat, top.lon);   // Japan: no light; the network's rating and link are in Conditions and the bulletin on this card, not again here
     const nt = noTrip(r);   // B6: a resort run, nordic or snowmobile trail: no light, no Watch
     if (jpR) {
-      // (each day as given, on the bands this route goes through, with the network's word for a band it doesn't rate)
-      const say = (x) => [x.r ? `${DANGER[x.r].label.replace(/^\d /, "")} ${inBand(x.band)}` : "", ...(x.gaps || []).map((b) => `${bandName(b)}: ${noWord(x.d, b)}`)].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join(" · ");
-      const rated = all.filter((x) => x.r), now = rated.find(isNow) || rated[0];
-      head = `<div class="sk-check" style="--c:${now ? DANGER[now.r].color : "#868e96"}"><b>${now ? `<span>${esc(dayName(now.d))}</span>: ${say(now)}` : f && expired ? "Forecast expired" : "No danger rating"}</b><span><span>The full bulletin:</span> ${siteLink(avySite(top.lat, top.lon))}</span></div>
-        ${rated.length > 1 ? `<ul class="sk-checkdays">${rated.filter((x) => x !== now).map((x) => `<li><span>${esc(dayName(x.d))}</span>: ${say(x)}</li>`).join("")}</ul>` : ""}`;
+      head = "";
     } else if (nt) {
       head = `<div class="sk-check" style="--c:#868e96"><b>No trip planner light</b><span>${esc(NO_TRIP[r.type])}</span></div>`;
     } else if (short) {
@@ -3736,7 +3732,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     el.innerHTML = `<h4>Avalanche check${example ? " (example forecast)" : ""}</h4>${head}${otherHtml}
       <dl><dt>Terrain</dt><dd>${classPill(cls.c, official ? "Official ATES rating" : "Avalanche terrain, estimated")} <span class="sk-note">${official ? `official ATES rating${official.src ? ` from ${official.url ? `<a href="${esc(official.url)}" target="_blank" rel="noopener">${esc(official.src)}</a>` : esc(official.src)}` : ""}` : short ? (IMP() ? "under 0.62 mi" : "under 1 km") : "estimate"}</span><br>${esc(cls.what)}</dd>
         ${cls.why.length ? `<dt>${official ? "Terrain seen" : "Because"}</dt><dd><ul class="sk-why">${cls.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></dd>` : ""}</dl>
-      <div class="sk-row"${(short || nt) && !on ? " hidden" : ""}><button type="button" class="btn sk-watch" id="skWatch" aria-pressed="${on}">${on ? "🔔 Watching this tour" : "🔔 Watch this tour"}</button></div>
+      <div class="sk-row"${((short && !jpR) || nt) && !on ? " hidden" : ""}><button type="button" class="btn sk-watch" id="skWatch" aria-pressed="${on}">${on ? "🔔 Watching this tour" : "🔔 Watch this tour"}</button></div>
       <p class="sk-note">${on ? jpR ? "<span>The bell tells you when the Japan Avalanche Network rates this tour's heights Considerable or more (and your phone too, if “Also send them to this phone” is on).</span> " : "<span>The bell tells you when this tour turns to Extra caution or Not recommended (and your phone too, if “Also send them to this phone” is on).</span> " : ""}<span>The terrain class is worked out from the shape of the ground, like ATES (simple, challenging, complex): forest, cornices, glaciers and small features aren't seen.</span> ${inJapan(top.lat, top.lon) ? "" : `<span>Where an area has an official rating, it's on</span> <a href="https://avalanche.ca/planning/trip-planner" target="_blank" rel="noopener">Avalanche Canada's trip planner</a>. <span>The light follows Avalanche Canada's Avaluator chart: it's for planning, not a decision on the day.</span>`}</p>`;
     $("skWatch").addEventListener("click", () => {
       const list = watchList().filter((w) => w.k !== k);
@@ -3758,7 +3754,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     }
     renderCond();
     const cw = $("skRcWatch");
-    if (cw) { cw.disabled = short && !on; cw.setAttribute("aria-pressed", String(on)); cw.innerHTML = `<span class="ic" aria-hidden="true">🔔</span>${on ? "Watching" : "Watch"}`; }
+    if (cw) { cw.disabled = short && !jpR && !on; cw.setAttribute("aria-pressed", String(on)); cw.innerHTML = `<span class="ic" aria-hidden="true">🔔</span>${on ? "Watching" : "Watch"}`; }
   }
 
   // The closest snow stations, under a route's or a hut's details.
