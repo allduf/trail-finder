@@ -243,16 +243,17 @@
     const real = (t) => { const w = t.split(/\s+/); while (w.length && PLAIN.has(w[w.length - 1].toLowerCase())) w.pop(); while (w.length && PLAIN.has(w[0].toLowerCase()) && !(w.length > 1 && /^(?:north|south|east|west|old|sandy|big)$/i.test(w[0]))) w.shift(); return w.join(" "); };
     // The river and a town: the town is the place, the river is what to be near.
     if (o.river && !o.btw && keep.length > 1) { const i = keep.findIndex((k) => k[2].toLowerCase().includes(o.river.toLowerCase())); if (i >= 0) keep.splice(i, 1); }
-    const typed = (s) => {   // the last words after near, around, from... that aren't ride words
+    const typed = (s, near) => {   // the last words after near, around, from... that aren't ride words
       let p = "";
       for (const x of s.matchAll(PLACE_AT)) {
+        if (near && !/^(?:near|around|close|outside|pr[èe]s|proche|autour)/i.test(x[1])) continue;   // "by the Fraser River in July" names no town
         let t = x[2].split(/\s+(?:with|and|or|for|on|in|that|to|where|avec|et|ou|pour|sur|dans|qui|today|tomorrow|this|next|demain|aujourd'hui)(?=\s|$)/i)[0];
         t = real(t);
         if (t.length >= 3 && !/^(?:ici|here|home|chez|couple|cause|summer|winter|spring|autumn|été|hiver|automne|printemps|lighthouse|phare)(?!\p{L})/iu.test(t)) p = t;
       }
       return p;
     };
-    const town = o.river && !o.btw && keep.length === 1 && keep[0][2].toLowerCase().includes(o.river.toLowerCase()) ? typed(s.replace(new RegExp(`(?<!\\p{L})(?:the )?${keep[0][2].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "iu"), ",")) : "";   // "... near lillooet", no capital
+    const town = o.river && !o.btw && keep.length === 1 && keep[0][2].toLowerCase().includes(o.river.toLowerCase()) ? typed(s.replace(new RegExp(`(?<!\\p{L})(?:the )?${keep[0][2].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "iu"), ","), true) : "";   // "... near lillooet", no capital
     if (o.river && keep.length <= 1 && !town && !o.btw) o.riverOnly = keep.length === 0 || keep[0][2].toLowerCase().includes(o.river.toLowerCase());
     if (town) o.place = town;
     else if (keep.length) o.place = (o.btw ? keep[0] : keep.slice().sort((x, y) => x[0] - y[0])[keep.length - 1])[2].trim();

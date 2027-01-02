@@ -3,4 +3,4 @@ To get there from ||| Pour s'y rendre depuis
 To get there from where you are ||| Pour s'y rendre d'où vous êtes
 To get there from the middle of the map ||| Pour s'y rendre depuis le centre de la carte
 Left out: ||| Laissé de côté :
-Adventure moto: ask for a ride by a river, or from where you are, and get it. Closed roads are left out, and boxes show all the words you type. ||| Moto d'aventure : demandez une sortie au bord d'une rivière, ou à partir d'où vous êtes, et vous l'obtenez. Les chemins fermés sont laissés de côté, et les boîtes montrent tous les mots tapés.
+Adventure moto: ask for a ride by a river, or from where you are, and get it. The rides stand out on the map, closed roads are left out, and boxes show all the words you type. ||| Moto d'aventure : demandez une sortie au bord d'une rivière, ou à partir d'où vous êtes, et vous l'obtenez. Les sorties ressortent sur la carte, les chemins fermés sont laissés de côté, et les boîtes montrent tous les mots tapés.
