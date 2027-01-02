@@ -21,7 +21,7 @@ const QC = { updated: "2026-12-28", zones: { 9: [["From April 24th, 2026 to Sept
 const NB = { results: [{ layerName: "Water Closed to Angling", attributes: { WATER_NAME: "Cains River", CLOSE_START_DATE: "1/1/2000 12:00:00 AM", CLOSE_END_DATE: "4/14/2000 12:00:00 AM", CLOSE_START_DATE2: "10/16/2000 12:00:00 AM", CLOSE_END_DATE2: "12/31/2000 12:00:00 AM" } }] };
 // A square of 0.06 degrees round a place, as the data files write an outline (first point, then steps, in 1/10,000).
 const square = ([la, lo]) => ({ b: [la - 0.03, lo - 0.03, la + 0.03, lo + 0.03], g: [[Math.round((la - 0.03) * 1e4), Math.round((lo - 0.03) * 1e4), 600, 0, 0, 600, -600, 0]] });
-const TOWNS = { ns: [44.6486, -63.586, "Halifax"], qc: [46.813, -71.208, "Québec"] }, BANFF = [51.1751, -115.5721, "Banff"], FOREST = [44.95, -62.5, "Forest"];
+const TOWNS = { ns: [44.6486, -63.586, "Halifax"], qc: [46.813, -71.208, "Québec"] }, BANFF = [51.1751, -115.5721, "Banff"], FOREST = [44.95, -62.5, "Forest"], JAW = [44.95, -62.5, "Moose Jaw"];   // the last: the name only, in Nova Scotia's woods
 const SOOKE = [48.56, -123.69], CAP = [49.505, -123.1];
 
 export async function closedAgeCheck(h) {
@@ -45,7 +45,7 @@ export async function closedAgeCheck(h) {
     await add("**/data/hunting/areas.json*", "areas", [[SOOKE, "crd", "Test Sooke water supply area"], [CAP, "mv", "Test Capilano water supply area"]].map(([at, o, n]) => ({ k: "water", n, o, ...square(at) })));
     // The towns as the data job writes them (a run before them has none), and the place search's answer for each name.
     for (const [pv, [la, lo, n]] of Object.entries(TOWNS)) await page.route(`**/data/hunting/areas-${pv}.json*`, async (r) => { const j = await (await r.fetch()).json(); j.areas = j.areas.filter((z) => z.k !== "town").concat({ k: "town", n, p: pv, ...square([la, lo]) }); await r.fulfill(json(j)); });
-    await page.route(/nominatim\.openstreetmap\.org\/search/, (r) => { const q = (new URL(r.request().url()).searchParams.get("q") || "").toLowerCase(), t = [...Object.values(TOWNS), BANFF, FOREST].find(([, , n]) => q.startsWith(n.toLowerCase()));
+    await page.route(/nominatim\.openstreetmap\.org\/search/, (r) => { const q = (new URL(r.request().url()).searchParams.get("q") || "").toLowerCase(), t = [...Object.values(TOWNS), BANFF, FOREST, JAW].find(([, , n]) => q.startsWith(n.toLowerCase()));
       return r.fulfill(json(t ? [{ lat: String(t[0]), lon: String(t[1]), name: t[2], display_name: `${t[2]}, Canada`, category: "place", type: "city", addresstype: "city", importance: 0.8, address: { country_code: "ca" } }] : [])); });
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
@@ -138,7 +138,9 @@ export async function closedAgeCheck(h) {
         const bad = [];
         await page.evaluate(() => { if (window.tfAiConsent) window.tfAiConsent.ask = async () => false; });   // the words are read on the phone
         for (const [q, has, no] of [["can I hunt in Banff", ["No hunting here", "National park", "No hunting in national parks.", "Source:", "See the rules here"], ["No hunting zone", "seasons"]],
-          ["what can I hunt near Halifax", ["Shooting is often banned here", "Halifax", "within town limits", "Seasons in the zone around the town", "deer zone 103", "In season today: Snowshoe hare", "See the rules here"], ["seasons open today"]],
+          ["what can I hunt near Halifax", ["Shooting is often banned here", "Halifax", "within town limits", "Deer zone 103", "See the rules here"], ["seasons open today", "In season"]],
+          ["hare near Halifax", ["Shooting is often banned here", "Seasons in the zone around the town", "Snowshoe hare"], ["In season today"]],
+          ["what can I hunt near Moose Jaw", ["Seasons in the zone", "In season today: Snowshoe hare"], ["No general season read"]],
           // The animal and the day asked: every hunting question got the same two lines (339 real questions, 2027-01-01, item 16).
           ["deer season near Forest tomorrow", ["Seasons in the zone", "White-tailed deer", "Not in season tomorrow", "Nova Scotia Hunting and Furharvesting Summary", "Seasons: file built"], ["Shooting is often banned", "Snowshoe hare"]],
           ["hare near Forest", ["Snowshoe hare", "In season today"], ["White-tailed deer"]]]) {

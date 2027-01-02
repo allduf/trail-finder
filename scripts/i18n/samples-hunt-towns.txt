@@ -5,3 +5,4 @@ Hunting seasons and rules near Banff ||| Saisons et règles de chasse près de B
 In season tomorrow: Snowshoe hare ||| En saison demain : Lièvre d'Amérique
 Not in season on Sunday ||| Hors saison dimanche
 Seasons: file built 2027-01-01. ||| Saisons : fichier produit le 2027-01-01.
+Not in season on November 1 ||| Hors saison le 1er novembre

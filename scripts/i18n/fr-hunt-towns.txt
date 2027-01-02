@@ -20,6 +20,7 @@ Official rules ||| Règles officielles
 Checking the outlines of parks, towns and closures here… ||| Vérification des contours des parcs, des villes et des fermetures ici…
 Seasons in the zone ||| Saisons dans la zone
 Seasons in the zone around the town ||| Saisons dans la zone autour de la ville
-No season listed for that animal in this zone. ||| Aucune saison indiquée pour cet animal dans cette zone.
+No general season read for that animal in this zone. It may be a draw only (limited entry), closed, or not in the app's list: see the regulations. ||| Aucune saison générale lue pour cet animal dans cette zone. La chasse peut y être par tirage seulement (accès limité), fermée ou absente de la liste de l'appli : consultez les règlements.
+† part of the zone only, or has a footnote in the regulations. ||| † une partie de la zone seulement, ou une note dans les règlements.
 Dates not read for that day ||| Dates non lues pour ce jour
 Ask in Hunting now answers for the animal and the day you name, like deer today or grouse tomorrow, with the zone's dates and their source. ||| En mode Chasse, Demander répond maintenant pour l'animal et le jour que vous nommez, comme le cerf aujourd'hui ou la gélinotte demain, avec les dates de la zone et leur source.

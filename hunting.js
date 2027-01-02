@@ -1717,6 +1717,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     return !!first && now >= new Date(first.getFullYear() + 1, first.getMonth(), first.getDate());
   }
+  const listPast = (rows, now) => (rows.every((r) => /\b20\d\d\b/.test(r[3] || "")) ? rows.some((r) => datesPast(r[3], now)) : rows.every((r) => datesPast(r[3], now)));
+  // A ZEC's own rows on Quebec's list, for the ZECs among these areas.
+  const zecRows = (sqc, a) => a.filter((x) => x.k === "zec").flatMap((x) => ((sqc.zec && sqc.zec[String(x.n).replace(/^Zec\s+(?:de la |de l'|de l’|du |des |de )?/i, "")]) || []).map((r) => [r[0], `ZEC ${x.n.replace(/^Zec\s+/i, "")}: ${r[1]}`, r[2], r[3], r[4]]));
   // The species in season today, by name. A species open today only through a draw, lottery or permit says so: an
   // Alberta "special licence (draw)" antlerless elk season read as "In season today: Elk" (Hunting review 2026-12-06).
   // Seasons that need a permit or a tag say so too: "In season today: Wood bison" read like a general season (Fable
@@ -1868,7 +1871,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const has = (p) => z.some((u) => u.p === p), bcab = z.some((u) => u.p === "bc" || u.p === "ab");
     // Hunting off or by permission here (national park, ecological reserve, refuge, reserve): nothing on the card invites (H1).
     // A town too (rank 1): under "Shooting is often banned here" the seasons fold still said "1 in season today" in green.
-    const shut = a.some((x) => AREA_KINDS[x.k] && areaRank(x));
+    const shut = a.some((x) => AREA_KINDS[x.k] && areaRank(x)), noHunt = a.some((x) => AREA_KINDS[x.k] && areaRank(x) >= 4);
     // No zone at the spot (a national park): Alberta by its own outlines first, the rough border line only after
     // (Jasper is west of that line and read as BC, with a "Crown land (BC)" chip; M14).
     const abHere = has("ab") || (!z.length && (a.some((x) => x.p === "ab") || (inAlberta(lat, lon) && !a.some((x) => !x.p || x.p === "bc"))));
@@ -1884,12 +1887,11 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const open = new Set(), folds = [], rules = [], warn = [];
     let known = false;   // season dates read for a zone here (not in every province yet)
     let live = false;    // some of them still to come (not all this season's, ended)
-    const zecRows = (x) => sqc && sqc.zec && sqc.zec[String(x.n).replace(/^Zec\s+(?:de la |de l'|de l’|du |des |de )?/i, "")];
     for (const u of z) {
       let rows = null;
       if (u.p === "ab") rows = abRows(sab, u.id);
       else if (u.p === "bc") rows = sbc && sbc.mu[u.id];
-      else if (u.p === "qc" && sqc) rows = [...qcKeys(u).flatMap((k) => sqc.zone[k] || []), ...a.filter((x) => x.k === "zec").flatMap((x) => (zecRows(x) || []).map((r) => [r[0], `ZEC ${x.n.replace(/^Zec\s+/i, "")}: ${r[1]}`, r[2], r[3], r[4]]))];
+      else if (u.p === "qc" && sqc) rows = [...qcKeys(u).flatMap((k) => sqc.zone[k] || []), ...zecRows(sqc, a)];
       else if (u.p === "on" && son) rows = onRows(son, u.id);
       else if (u.p === "mb") rows = mbRows(smb, u.id);
       else if (sx[u.p]) rows = sx[u.p].wmu[u.id];
@@ -1899,10 +1901,10 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       // year's, and "No general season today" would be read from old dates (Quebec in September 2027: a 2026 moose
       // week is past, its winter hare row not yet; bug hunt pass 4, F14). A list with rows that carry no year (BC,
       // Alberta: read as this year's) is last year's only once every row is a year old, as before.
-      if (rows && rows.length) { known = true; if (!(rows.every((r) => /\b20\d\d\b/.test(r[3] || "")) ? rows.some((r) => datesPast(r[3])) : rows.every((r) => datesPast(r[3])))) live = true; }
+      if (rows && rows.length) { known = true; if (!listPast(rows)) live = true; }
       // The province's season file is here and lists nothing for this unit: the card says so with the regulations'
       // link, where it said nothing at all about seasons (Ontario WMU 20, BC MU 2-1; bug hunt pass 4, 2026-12-25).
-      else if (!shut && u.p !== "mb" && (u.p === "ab" ? sab : u.p === "bc" ? sbc : u.p === "qc" ? sqc : u.p === "on" ? son : sx[u.p])) {
+      else if (!noHunt && u.p !== "mb" && (u.p === "ab" ? sab : u.p === "bc" ? sbc : u.p === "qc" ? sqc : u.p === "on" ? son : sx[u.p])) {
         const [href, nm] = u.p === "ab" ? [AB_REGS, "Alberta Guide to Hunting Regulations"] : u.p === "bc" ? [regionPdf(u), `Region ${u.r} synopsis (PDF)`] : [PV[u.p].regs, PV[u.p].regsName];
         folds.push(`<p class="hn-note hn-nodates">The app has no season dates on file for ${esc(u.p === "bc" ? `MU ${u.id}` : u.p === "ab" || u.p === "on" ? `WMU ${u.id}` : u.p === "qc" ? `zone ${u.n}` : zoneName(u))}: any seasons there are in the <a href="${esc(href)}" target="_blank" rel="noopener">${esc(nm)}</a>.</p>`);
       }
@@ -2847,12 +2849,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       async seasonsOn(lat, lon, date, re) {
         const u = (await this.seasonsAt(lat, lon)).find((z) => z.rows), on = new Date(date + "T12:00");
         if (!u) return null;
-        const rows = re ? u.rows.filter((r) => re.test(r[0])) : u.rows, by = new Map();
+        const all = u.p === "qc" ? [...u.rows, ...zecRows(await load("seasons-qc"), at(A(), lat, lon))] : u.rows;
+        const rows = re ? all.filter((r) => re.test(r[0])) : all, by = new Map();
         for (const r of rows) (by.get(r[0]) || by.set(r[0], []).get(r[0])).push(r);
-        const say = (r) => `${r[1] ? r[1] + ": " : ""}${r[2] ? r[2] + ", " : ""}${r[3]}`;
-        const list = [...by.entries()].map(([name, rs]) => { const now = rs.filter((r) => openNow(r[3], on)), known = rs.some((r) => openNow(r[3], on) != null && !datesPast(r[3], on));
-          return { name, open: now.length ? true : known ? false : null, rows: [...new Set((now.length ? now : rs).map(say))] }; });
-        return { zone: u.label, src: u.src, upd: u.upd, open: openNames(rows, on), list: list.sort((a, b) => (b.open === true) - (a.open === true)), next: u.rows.every((r) => datesPast(r[3], on)) };
+        const say = (r) => `${r[1] ? r[1] + ": " : ""}${r[2] ? r[2] + ", " : ""}${r[3]}${r[4] ? " †" : ""}`;
+        const list = [...by.entries()].map(([name, rs]) => { const now = rs.filter((r) => openNow(r[3], on)), known = rs.some((r) => /^closed\b/i.test(r[3] || "") || (openNow(r[3], on) != null && !datesPast(r[3], on)));
+          return { name, open: now.length ? true : known ? false : null, rows: [...new Set((now.length ? now : rs).map(say))], dates: [...new Set(rs.map(say))] }; });
+        return { zone: u.label, src: u.src, upd: u.upd, open: openNames(rows, on), list: list.sort((a, b) => (b.open === true) - (a.open === true)), next: listPast(all, on) };
       },
       openAt: (lat, lon) => { setSpot(lat, lon, "tap"); showSpot(lat, lon); scrollPanel($("hnSpot")); },
       // today.js: the place that leads a card here where hunting is off or by permission (national park, ecological
