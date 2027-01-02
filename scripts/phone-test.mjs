@@ -5362,8 +5362,10 @@ async function sportRun(sport, dev) {
       body: JSON.stringify({ up: { bromont: { name: "Bromont", page: "https://www.bromontmontagne.com/conditions-detaillees/", t: new Date().toISOString(),
         routes: [{ n: "Corridor d'ascension Brome", s: "open", g: "Versant du Village" }, { n: "Mielleuse", s: "closed", g: "Versant de la Côte Ouest" }] } } }) }));
     await step(p, sport, "Uphill routes: a resort's list from its own page", async () => {
-      await page.evaluate(() => { window.tfLeaflet.setView([45.302, -72.6385], 13, { animate: false }); return window.tfUphill.poll(); });
-      await page.waitForFunction(() => window.tfUphill.items("bromont").length === 1, null, { timeout: 15000 });
+      // A move made while the 3D map still ends its own (the spots opened in the step before) is put back at Whistler by it
+      // (map3d.js, syncing): asked again until the map is at Bromont (PR 1608's computer check, 2027-01-02).
+      const there = async () => { await page.evaluate(() => { window.tfLeaflet.setView([45.302, -72.6385], 13, { animate: false }); return window.tfUphill.poll(); }); return page.evaluate(() => window.tfUphill.items("bromont").length === 1); };
+      for (let i = 0, ok = await there(); !ok; i++) { if (i > 20) throw new Error(`Bromont's own list wasn't read; the map is at ${await page.evaluate(() => window.tfLeaflet.getCenter().toString())}`); await wait(600); ok = await there(); }
       await page.evaluate(() => window.tfUphill.open("Bromont"));
       await page.waitForFunction(() => /Bromont/.test((document.querySelector("dialog.uh-dlg[open] h2") || {}).textContent || ""), null, { timeout: 5000 }).catch(() => {});
       const t = await page.evaluate(() => (document.querySelector("dialog.uh-dlg[open]") || {}).textContent || "");
