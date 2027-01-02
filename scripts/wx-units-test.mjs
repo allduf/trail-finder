@@ -36,6 +36,13 @@ ok(/Low: Fri \(-14 to -9 °C\)/.test(tm), `metric unchanged: ${(tm.match(/Low[^<
   ok(r[0].check.models[0].startsWith("Japan") && r[1].check.models[0].startsWith("Environment Canada"), "a place names the other country's model");
   asked.length = 0;
   ok(!Array.isArray(await w.tfWx.getChecked(url(1))) && asked.length === 1, "one place: one call, one answer");
+  // One country's checked call fails: its places get the plain forecast, the other country's stay checked.
+  asked.length = 0;
+  const w2 = {}, half = (u) => (new URL(u).searchParams.get("models") || "").includes("jma_seamless") ? fetch(u) : new URL(u).searchParams.get("models") ? Promise.resolve({ ok: false, status: 503 })
+    : Promise.resolve({ ok: true, json: () => Promise.resolve({ latitude: 50.1, longitude: 0, utc_offset_seconds: 0, timezone: "GMT", hourly: { time: ["2027-01-01T00:00"], temperature_2m: [1] } }) });
+  new Function("window", "document", "fetch", readFileSync(new URL("../wxcheck.js", import.meta.url), "utf8"))(w2, { createElement: () => ({}), head: { appendChild: () => {} } }, half);
+  const h = await w2.tfWx.getChecked(url(4));
+  ok(h.map((x) => x.latitude).join() === lats.join() && h[0].check.models.length === 3 && h[1].check.models.length === 0, `one country failed: ${h.map((x) => x.check.models.length)} models`);
   // One model answered: never "Middle value of 1 weather models checked against each other" (V15).
   const one = w.tfWx.noteHtml({ check: { models: ["NOAA (GFS)"], splits: [], today: "2027-01-01" } });
   ok(/One weather model only/.test(one) && !/Middle value/.test(one), `one model: ${one}`);

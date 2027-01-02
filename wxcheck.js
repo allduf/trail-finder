@@ -474,17 +474,18 @@
       if (!r.ok) { const e = new Error(isRefusal(r.status) ? "too many requests today, try later" : `HTTP ${r.status}`); e.status = r.status; throw e; }
       return r.json();
     });
-    try {
-      const parts = byCountry(url), ans = await Promise.all(parts.map((p) => go(withModels(p.url))));
-      let j = ans[0];
-      if (parts.length > 1) { j = []; parts.forEach((p, k) => p.at.forEach((i, n) => { j[i] = [].concat(ans[k])[n]; })); }
-      return Array.isArray(j) ? Promise.all(j.map((x) => withBlend(blendOne(x)))) : withBlend(blendOne(j));
-    } catch (e) {
-      if (e && isRefusal(e.status)) throw e;
-      const mark = (x) => (x && typeof x === "object" ? { ...x, check: { models: [], splits: [] } } : x);
-      const j = await go(url);
-      return Array.isArray(j) ? j.map(mark) : mark(j);
-    }
+    const mark = (x) => (x && typeof x === "object" ? { ...x, check: { models: [], splits: [] } } : x);
+    // One country's call: checked against the other models, else the plain forecast for its own places (the other
+    // country's checked answer stays). A refusal (too many requests) is for the whole phone: no second try.
+    const read = async (u) => {
+      try { const j = await go(withModels(u)); return await (Array.isArray(j) ? Promise.all(j.map((x) => withBlend(blendOne(x)))) : withBlend(blendOne(j))); }
+      catch (e) { if (e && isRefusal(e.status)) throw e; const j = await go(u); return Array.isArray(j) ? j.map(mark) : mark(j); }
+    };
+    const parts = byCountry(url), ans = await Promise.all(parts.map((p) => read(p.url)));
+    if (parts.length === 1) return ans[0];
+    const out = [];
+    parts.forEach((p, k) => p.at.forEach((i, n) => { out[i] = [].concat(ans[k])[n]; }));
+    return out;
   }
   // ---- The last forecast read, kept on this phone (Japan trip rehearsal 2026-12-23) ----
   // With no signal at Niseko the maps, lifts and avalanche card all worked and there was no weather at all, though the
@@ -673,7 +674,7 @@
       return h + splitList(c, cls, opts.ahead);
     }
     if (c.pending) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice for now: checking it against other models. An estimate.</span></p>`;
-    if (c.models.length === 1) return `<p class="${cls}"><span>One weather model only this time, not checked against others:</span> <span>${esc(c.models[0])}</span><span>. Still an estimate.</span></p>`;
+    if (c.models.length === 1) return `<p class="${cls}"><span>One weather model only this time, not checked against others:</span> <span>${esc(c.models[0])}</span><span>. Still an estimate.</span></p>` + splitList(c, cls, opts.ahead);
     if (!c.models.length) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice, not checked against other models this time. An estimate.</span></p>`;
     let h = `<p class="${cls}"><span>Middle value of ${c.models.length} weather models checked against each other:</span> <span>${c.models.map(esc).join(", ")}</span><span>. Still an estimate.</span></p>`;
     return h + splitList(c, cls, opts.ahead);   // ahead: the card has a table of the last days too, so the list says which it means (alex 2026-12-28)

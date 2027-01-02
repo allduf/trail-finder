@@ -16,8 +16,13 @@ export async function wxClockCheck(h) {
   let quiet = "gfs_seamless";   // the model with nothing to say about rain and snow
   await page.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => {
     const u = new URL(r.request().url()), q = (k) => u.searchParams.get(k) || "";
-    if (!/precipitation,freezing_level_height/.test(q("hourly"))) return r.abort().catch(() => {});
     const la = q("latitude").split(",").map(Number), lo = q("longitude").split(",").map(Number), models = q("models").split(",");
+    if (/temperature_2m_max/.test(q("daily"))) {   // the Today card
+      const d0 = Math.floor(Date.now() / (24 * HOUR)) * 24 * HOUR - 48 * HOUR, each = (o, keys, n) => { for (const k of keys.split(",")) for (const m of models) o[m ? `${k}_${m}` : k] = Array(n).fill(/max|moisture/.test(k) ? 2 : 1); return o; };
+      const one = (x, i) => ({ latitude: x, longitude: lo[i], elevation: 500, utc_offset_seconds: 0, timezone: "GMT", hourly: each({ time: Array.from({ length: 144 }, (_, n) => new Date(d0 + n * HOUR).toISOString().slice(0, 16)) }, q("hourly"), 144), daily: each({ time: Array.from({ length: 6 }, (_, n) => new Date(d0 + n * 24 * HOUR).toISOString().slice(0, 10)) }, q("daily").replace(",sunrise,sunset", ""), 6) });
+      return r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(la.length > 1 ? la.map(one) : one(la[0], 0)) }).catch(() => {});
+    }
+    if (!/precipitation,freezing_level_height/.test(q("hourly"))) return r.abort().catch(() => {});
     asked.push({ at: la.map((x, i) => [x, lo[i]]), models });
     const t0 = Math.floor(Date.now() / HOUR) * HOUR - 24 * HOUR, time = Array.from({ length: 97 }, (_, i) => new Date(t0 + i * HOUR).toISOString().slice(0, 16)), hourly = { time };
     for (const m of models) { hourly["precipitation_" + m] = time.map(() => (m === quiet ? null : 1)); hourly["temperature_2m_" + m] = time.map(() => -8); hourly["freezing_level_height_" + m] = time.map(() => (m === "gfs_seamless" ? 0 : null)); }
@@ -81,6 +86,16 @@ export async function wxClockCheck(h) {
       if (saved[1] !== "9:05 a.m.") bad.push(`9:05 reads "${saved[1]}"`);
       if (!/^Apr/.test(saved[2])) bad.push(`a date reads "${saved[2]}"`);
       if (bad.length) throw new Error(bad.join("; "));
+    });
+
+    // Found in this change's code review: with a tour saved at Niseko, the card at Whistler named only Canada's models.
+    await step(p, "ski", "Today card at Whistler with a tour saved at Niseko: names the weather models of both countries", async () => {
+      await page.evaluate(() => { localStorage.setItem("tf:skiTours", JSON.stringify([{ id: "t1", name: "Test tour", pts: [[42.86, 140.68], [42.87, 140.69]] }])); window.tfLeaflet.setView([50.1163, -122.9574], 11, { animate: false }); window.tfTodaySport.open("ski"); });
+      const note = () => page.evaluate(() => { const e = document.querySelector(".tdy[data-sp=ski] .tdy-notes"); return e ? e.textContent.replace(/\s+/g, " ") : ""; });
+      await page.waitForFunction(() => /Places in Japan:/.test((document.querySelector(".tdy[data-sp=ski] .tdy-notes") || {}).textContent || ""), null, { timeout: 10_000 }).catch(() => {});
+      const t = await note(), [here, far] = t.split("Places in Japan:");
+      if (!/Environment Canada/.test(here) || /Japan Meteo/.test(here) || !/Japan Meteo/.test(far || "")) throw new Error(`the card's notes read "${t.slice(-400)}"`);
+      await page.evaluate(() => document.querySelector(".tdy[data-sp=ski] .tdy-notes").scrollIntoView({ block: "end" }));
     });
   } finally { await p.ctx.close().catch(() => {}); }
 }

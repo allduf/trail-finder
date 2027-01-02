@@ -7062,7 +7062,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const X = window.tfWx, jp = X && X.inJapan ? all.filter(([, p]) => X.inJapan(p.lat, p.lon)) : [];
     const parts = [];
     for (const g of jp.length ? [jp, all.filter((a) => !jp.includes(a))] : [all]) for (let s = 0; s < g.length; s += 100) parts.push(g.slice(s, s + 100));
-    const before = snowRefused;   // the calls of one turn failing together (no signal for a second) count as one refusal
+    let counted = false;   // the calls of one turn failing together (no signal for a second) count as one refusal
     for (const part of parts) {
       snowSent.push([now, part.length]);
       fetch(snowUrl(`${WX}?latitude=${part.map(([, p]) => p.lat.toFixed(3)).join(",")}&longitude=${part.map(([, p]) => p.lon.toFixed(3)).join(",")}&hourly=precipitation,freezing_level_height,temperature_2m&past_hours=24&forecast_hours=73&timezone=GMT`))
@@ -7093,8 +7093,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         .catch(() => {
           // Refused (too many this minute, hour or day) or no signal: asked again later, waiting longer after each
           // refusal in a row. The tiles already drew what they had (missing squares filled from around them).
-          const wait = [65000, 600000, 1800000][Math.min(2, before)];
-          snowRefused = before + 1;
+          const wait = [65000, 600000, 1800000][Math.min(2, Math.max(0, counted ? snowRefused - 1 : snowRefused))];
+          if (!counted || !snowRefused) snowRefused++;
+          counted = true;
           snowPause = Math.max(snowPause, Date.now() + wait);
           part.forEach(([k, p]) => {
             if (++p.tries < SNOW_TRIES) { const w = snowAsk.get(k); if (w) w.done.push(...p.done); else snowAsk.set(k, p); return; }

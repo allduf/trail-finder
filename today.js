@@ -465,8 +465,12 @@
     const wxOpt = { cls: "tdy-note", noMethod: S.wxNote === "splits", noSaved: true };   // a kept forecast says so at the top
     const wxNote = wx[0] && window.tfWx ? window.tfWx.noteHtml(wx[0].w, wxOpt) : "";
     const upNote = up && up.s && window.tfWx ? window.tfWx.noteHtml(up.s.w, wxOpt) : "";
+    // Places in the list on the other side (Niseko saved, the phone in Whistler) come from other models: named too.
+    const inJ = (ll) => !!(X && X.inJapan && X.inJapan(ll[0], ll[1])), far = places.findIndex((p, i) => wx[i] && wx[i].w && wx[i].w.check && inJ(p) !== inJ(places[0]));
+    const farNote = far > 0 ? X.noteHtml({ check: { ...wx[far].w.check, splits: [] } }, { cls: "tdy-note", noSaved: true }) : "";
     q(".tdy-notes").innerHTML = [].concat(S.note).filter(Boolean).map((n) => `<p class="tdy-note">${esc(n)}</p>`).join("") + wxNote
-      + (upNote && upNote !== wxNote ? `<p class="tdy-note"><b>Up high:</b></p>${upNote}` : "");
+      + (upNote && upNote !== wxNote ? `<p class="tdy-note"><b>Up high:</b></p>${upNote}` : "")
+      + (farNote && farNote !== wxNote ? `<p class="tdy-note"><b>${inJ(places[far]) ? "Places in Japan:" : "Places outside Japan:"}</b></p>${farNote}` : "");
     if (window.tfWx && window.tfWx.dropRepeats) window.tfWx.dropRepeats(q(".tdy-notes").closest(".tf-pane, [id$='Pane']"));
   }
 
