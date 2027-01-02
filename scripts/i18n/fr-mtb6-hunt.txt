@@ -1,0 +1,4 @@
+Results ||| Résultats
+Clear square ||| Effacer le carré
+▢ Change square ||| ▢ Changer le carré
+Mountain biking: a trail under snow no longer reads snow-free two days ahead, saved trails say Snow before a Loam number, and the trail lists read in French. ||| Vélo de montagne : un sentier sous la neige ne s'affiche plus sans neige deux jours plus tard, les sentiers enregistrés indiquent Neige avant un chiffre de loam, et les listes de sentiers se lisent en français.

@@ -85,6 +85,7 @@ if (typeof Object.hasOwn !== "function") addEventListener("DOMContentLoaded", ()
 </script>
 <script src="units.js?v=__V__"></script>
 <script src="wxcheck.js?v=__V__"></script>
+<script src="snow-seam.js?v=__V__"></script>
 <script src="point-info.js?v=__V__"></script>
 <script src="place-site.js?v=__V__"></script>
 <script src="line-icons.js?v=__V__"></script>
@@ -4910,12 +4911,15 @@ out body;`;
   // plus the model's own change from now (new snow adds, melt takes away). Without it (outside its map, or it couldn't
   // be read), the model's value as before. key: the trail's loam cell; now: the hour index of "now" in h.
   // el: the ground height there (m) when the cell has no reading yet.
+  // The days ahead leave out the jump where the weather service changes model (snow-seam.js: 176 cm to 23 cm in four
+  // hours at -4°C on Sproatt, 2027-01-01, read "Likely snow-free from about Monday").
+  const snowSeries = (h, now) => (h.snow_depth && now != null && window.tfSnowSeam ? window.tfSnowSeam(h, now) : h.snow_depth);
   function snowAt(h, i, key, now, el) {
-    const v = h.snow_depth && h.snow_depth[i];
+    const sd = snowSeries(h, now), v = sd && sd[i];
     if (v == null) return null;
     const ec = key ? ecSnowAt(key, el) : null;
     if (ec == null) return Math.round(v * 100);
-    const v0 = h.snow_depth[now == null ? i : now];
+    const v0 = sd[now == null ? i : now];
     return Math.max(0, Math.round(ec + (v - (v0 == null ? v : v0)) * 100));
   }
   // Environment Canada's snow analysis (MSC GeoMet, layer CaLDAS-NSRPS_2.5km_SnowDepth, the latest analysis): one small
@@ -5644,7 +5648,7 @@ out body;`;
             const { gemLmi, snowPending, ...w } = json;   // the check's soil is for this hour only
             if (json.check && json.check.pending) w.check = { models: [], splits: [] };
             w.kept = { id: t.id, ec: ec != null && v0 != null ? ecKind(key, json.elevation) : 0, ends: ec != null && t.elev ? snowEnds(t.elev.pts) : null, fz: fz ? [...fz.t].map(([x, y]) => [x, y.m, y.lo, y.hi, y.per.map((p) => [p.name, p.h])]) : null };
-            if (w.kept.ec) w.hourly = { ...h, snow_depth: h.snow_depth.map((v) => (v == null ? v : Math.max(0, ec / 100 + v - v0))) };
+            if (w.kept.ec) w.hourly = { ...h, snow_depth: snowSeries(h, i).map((v) => (v == null ? v : Math.max(0, ec / 100 + v - v0))) };
             X.keepLast(url, w);
           };
           const merge = (chk) => {
@@ -5762,7 +5766,7 @@ out body;`;
     // All of it snowy (or no ends to compare): under snow. Snow at one end or the middle only: on part of it.
     const snowAll = isSnowy(snow) && (!ends || (isSnowy(ends.a) && isSnowy(ends.b)));
     const snowNote = !snowAll && snowy ? `<p class="lmi-snowing">${snowIc(15)} <b>Snow likely on part of this trail:</b> ${endsTxt} (${snowFrom}). The Loam index reads the soil at one spot, so the snowy part isn't prime loam until the snow melts.</p>`
-      : snowAll ? `<p class="lmi-snowing">${snowIc(15)} <b>Likely under snow:</b> ${endsTxt || `about ${snow} cm on the ground here`} (${snowFrom}). The Loam index reads the soil under it, so it isn't prime loam until the snow melts.${(() => { const off = aheadDays.find((x) => !isSnowy(x.s)); return off ? ` Likely snow-free from about ${esc(dayName(off.d, today))}.` : ""; })()}</p>`
+      : snowAll ? `<p class="lmi-snowing">${snowIc(15)} <b>Likely under snow:</b> ${endsTxt || `about ${snow} cm on the ground here`} (${snowFrom}). The Loam index reads the soil under it, so it isn't prime loam until the snow melts.${(() => { const off = aheadDays.find((x) => x.s != null && !isSnowy(x.s)); return off ? ` Likely snow-free from about ${esc(dayName(off.d, today))}.` : ""; })()}</p>`
       : most != null && most >= SNOW_PATCH_CM ? `<p class="lmi-snowing">${snowIc(15)} Patches of snow likely: ${endsTxt || `about ${snow} cm here`} (${snowFrom}).</p>` : "";
     // Frozen ground: the soil model's surface temperature at this spot (frostAt). Snow says more, so it wins.
     const frostNote = snowy ? "" : frozen ? `<p class="lmi-frost"><b>Ground likely frozen:</b> the soil surface is at or below 0°C here now (Open-Meteo soil temperature, an estimate). The Loam index counts frozen water as moisture, so it isn't prime loam while the ground is frozen.${(() => { const off = aheadDays.find((x) => !isFrozen(x.f) && x.f != null); return off ? ` <span>Above 0°C at 1 pm from about ${esc(dayName(off.d, today))}.</span>` : ""; })()}</p>`
@@ -6680,8 +6684,12 @@ out body;`;
     const trails = o.trails;
     const fake = (s) => ({ id: 1, center: L.latLng(s.c[0], s.c[1]) });   // what loamOf() and loadLoam() need
     const loamFor = (w) => { const s = shapeOf(w); return s ? loamOf(fake(s)) : undefined; };
+    // Snow and frozen ground first, as on the trail's card and in the lists (MTB bug hunt 6, 2027-01-01: Comfortably Numb,
+    // "Likely under snow" on its card, read "Loam 70 · Slippery" under Want to ride; at 40 to 59 it would read "Prime").
     function loamPill(w) {
-      const v = loamFor(w);
+      const s = shapeOf(w), t = s ? fake(s) : null, v = t ? loamOf(t) : undefined, sn = t ? snowOf(t) : undefined;
+      if (isSnowy(sn)) return `<span class="loam snow" title="About ${sn} cm of snow likely on the ground here (${snowSrc(cellOf(t))})"><i style="background:${SNOW_COLOR}"></i>${snowIc(13)} Snow ${sn} cm${ecSnowOn(cellOf(t)) ? measuredAsOf(cellOf(t), "small", "lm-asof") : ""}</span>`;
+      if (t && isFrozen(frostOf(t))) return `<span class="loam" title="The soil surface is at or below 0°C here now (soil temperature estimate)"><i style="background:${FROZEN_COLOR}"></i>Frozen</span>`;
       if (v == null) return "";
       const k = LMI_LEVELS.indexOf(lmiLevel(v));
       return `<span class="loam" title="Loam moisture index now: ${esc(LMI_LEVELS[k][1])} (${LMI_RIDE[k][1]})"><i style="background:${LMI_RIDE[k][0]}"></i>Loam ${v} · ${LMI_RIDE[k][1]}</span>`;
@@ -6709,7 +6717,7 @@ out body;`;
         const s = shapeOf(w);
         if (!s) return;
         const v = loamFor(w), k = v == null ? -1 : LMI_LEVELS.indexOf(lmiLevel(v));
-        const color = k < 0 ? "#6b6b6b" : LMI_RIDE[k][0];
+        const at = fake(s), color = isSnowy(snowOf(at)) ? SNOW_COLOR : isFrozen(frostOf(at)) ? FROZEN_COLOR : k < 0 ? "#6b6b6b" : LMI_RIDE[k][0];   // snow and frost first, as the list's pill
         const open = () => showFound({ type: w.type, items: w.ids.map((id) => ({ id })), name: w.name, kind: w.kind });
         const ls = full && w.type === "w" && w.ids.every((id) => full.has(id)) ? w.ids.map((id) => full.get(id)) : s.g;
         ls.forEach((l) => {
