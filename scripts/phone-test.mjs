@@ -10254,7 +10254,7 @@ async function keptMtbCheck(snowy) {
 // the phone as an empty pink oval as wide as the chip, with only the skier in it (native-pins.js look() kept the icon and
 // dropped the words). Its picture must carry its words, in a pill.
 async function nativeChipCheck() {
-  const step = "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D";
+  const step = "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D, and every pin's icon its flat map colours";
   const p = await phone(PHONE), { page } = p;
   let note = "";
   try {
@@ -10280,13 +10280,33 @@ async function nativeChipCheck() {
       // mark: the first icon in a pin was drawn in place of its words.
       box.innerHTML = window.tfPinGroupHtml ? window.tfPinGroupHtml(12, true) : "";
       const c = window.tfNativePinLook(box), shut = c ? { text: c.text, svg: !!c.svg, mark: c.mk ? c.mk.bg : "", sign: !!(c.mk && c.mk.svg) } : null;
+      // The big hut pin (winter.js): its house is white on the flat map through the page's style sheet only, and native 3D
+      // drew it black (alex's Skiing recordings, 2027-01-01: white houses on the flat map, black ones on the phone's 3D map).
+      // Every pin's icon in its native picture must have the colours the flat map shows. (winter.js's rule, as it is, when
+      // Skiing's script hasn't added its style yet.)
+      const own = [...document.styleSheets].some((sh) => { try { return [...sh.cssRules].some((r) => /\.sk-hutpin svg/.test(r.selectorText || "")); } catch { return false; } });
+      const st = own ? null : document.head.appendChild(Object.assign(document.createElement("style"), { textContent: ".sk-hutpin{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#7a2e10;border:2px solid #fff;box-sizing:border-box}.sk-hutpin svg{width:16px;height:16px;fill:#fff}" }));
+      const colours = [];
+      const icon = [['<span class="sk-hutpin"><svg viewBox="0 0 16 16"><path d="M8 1.5 1 7.6l1 1.2 1-.9V14.5h4v-4h2v4h4V7.9l1 .9 1-1.2z"/></svg></span>', "hut"], [window.tfPin && window.tfPin("hut", { c: "#7a2e10" }), "small hut"], [window.tfPin && window.tfPin("camera"), "webcam"]];
+      for (const [html, what] of icon) {
+        if (!html) continue;
+        box.innerHTML = html;
+        const h = window.tfNativePinLook(box), was = box.querySelector("svg *:not(g)"), probe = document.createElement("div");
+        if (!h || !h.svg || !was) { colours.push(`${what}: no icon picture`); continue; }
+        probe.innerHTML = h.svg; document.body.append(probe);
+        const now = probe.querySelector("svg *:not(g)"), a = getComputedStyle(was), b = getComputedStyle(now);
+        if (a.fill !== b.fill || a.stroke !== b.stroke) colours.push(`${what}: flat map ${a.fill}/${a.stroke}, native ${b.fill}/${b.stroke}`);
+        probe.remove();
+      }
+      if (st) st.remove();
       box.remove();
-      return o ? { svg: !!o.svg, label: o.label || "", text: o.text || "", round: o.round, w: o.w, h: o.h, badges, shut } : null;
+      return o ? { svg: !!o.svg, label: o.label || "", text: o.text || "", round: o.round, w: o.w, h: o.h, badges, shut, colours } : null;
     });
     if (!r) note = "the chip had no picture of its own";
     else if (r.badges.length) note = `a pin's badge was drawn as words in native 3D: ${r.badges.join(", ")}`;
     else if (!/Whistler Blackcomb/.test(r.label || r.text)) note = `the chip's picture dropped its words (icon: ${r.svg}, words: "${r.label || r.text}", ${r.w} x ${r.h} px, ${r.round ? "an oval" : "a box"})`;
     else if (r.round) note = "the chip is drawn as an oval, not a pill";
+    else if (r.colours.length) note = `a pin's icon has other colours in native 3D than on the flat map: ${r.colours.join(" · ")}`;
     else if (!r.shut || r.shut.text !== "12" || r.shut.svg || r.shut.mark !== "rgb(229, 72, 77)" || !r.shut.sign) note = `a count pin with a closure in it lost its count or its red mark: ${JSON.stringify(r.shut)}`;
   } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 160); }
   finally { await p.ctx.close(); }
