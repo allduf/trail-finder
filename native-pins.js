@@ -196,6 +196,7 @@
       // Adventure moto's stops (gas, campsites, rec sites, hot springs, shops, ferries, road reports) come here too, as
       // their flat map pins: NativeMoto drew them as plain round dots (alex 2026-12-07, iPhone 303: "Not supposed to see dot").
       if (o.opacity === 0 || hiddenPane(o)) return;
+      if (o.tfTool) return;   // a tour's other way ("By the trail · 4.5 km"): native-tools.js draws its label and takes its tap
       // Pins that would touch (pin-spread.js, alex 2026-12-13): two side by side go where the flat map shows them, three
       // or more as the one pin with their count (a tap there flies in on app builds that know gb, opens a ring on older).
       const PS = window.tfPinSpread;

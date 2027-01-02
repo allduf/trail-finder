@@ -31,7 +31,7 @@ window.tfDragSort = (root, o) => {
     if (!list || !root.contains(list) || (e.pointerType === "mouse" && e.button)) return;
     e.preventDefault(); e.stopPropagation();
     try { g.setPointerCapture(e.pointerId); } catch (_) {}
-    const sc = scrollerOf(list), before = [...list.querySelectorAll(o.row)];
+    const sc = scrollerOf(list), before = [...list.querySelectorAll(o.row)], home = row.nextSibling;
     let y = e.clientY, raf = 0;
     row.classList.add("tf-dragging");
     if (navigator.vibrate) try { navigator.vibrate(10); } catch (_) {}
@@ -61,6 +61,9 @@ window.tfDragSort = (root, o) => {
       root.addEventListener("click", eat, true); setTimeout(() => root.removeEventListener("click", eat, true), 350);
       const sec = (r) => { if (!o.head) return ""; let p = r.previousElementSibling; while (p && !p.matches(o.head)) p = p.previousElementSibling; return p ? (p.dataset.h || p.textContent) : ""; };
       if (after.some((r, i) => r !== before[i]) || (o.head && sec(row) !== row.dataset.sec)) o.done(after, row);
+      // Dropped in the same order, but past rows that don't move (a tour's steps): back where it was (alex's recording
+      // 2027-01-01 8:11 PM: all the steps, then Start, Point 1 and End under them).
+      else if (row.nextSibling !== home && list.contains(row)) list.insertBefore(row, home && home.parentNode === list ? home : null);
     };
     // On the window, not the handle: moving the row in the page drops the handle's pointer capture.
     addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", end); addEventListener("pointercancel", end);
@@ -711,6 +714,7 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 .sk-way-btn { display: block; width: 100%; text-align: left; white-space: normal; border: 2px solid var(--c) !important; }
 .sk-way-btn b { color: var(--c); }
 .sk-way-btn small { display: block; }
+div.sk-way-btn { box-sizing: border-box; padding: 9px 14px; border-radius: 12px; cursor: default; }
 .sk-book { display: grid; gap: 4px; margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; background: #f6efe9; border: 1px solid #e3d3c6; color: #3b1d0d; }
 .sk-hutphs { margin: 8px 0 2px; }
 .sk-hutph { display: block; position: relative; width: 100%; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--chip, #eee); cursor: zoom-in; }
@@ -2017,7 +2021,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // The light's day, named when it isn't today ("Fri:"): the list's lights go by the day shown on the map (a day picked on
   // the avalanche card, an evening bulletin already on tomorrow) while the card's Conditions go by today's date, and
   // nothing said which day a light was for (Skiing bug hunt 2026-12-10, B3). In the page's language; nothing for today.
-  const lightDay = (d, f) => (d && d.date && d.date !== fcDay(f) && /^\d{4}-\d\d-\d\d$/.test(d.date) ? `<span>${esc(whenFmt(d.date + "T12:00", { weekday: "short" }))}:</span> ` : "");
+  // (eve: on a card whose Conditions open on tomorrow from 4 pm there, today's light says its day too)
+  const lightDay = (d, f, eve) => (d && d.date && (d.date !== fcDay(f) || (eve && firstDay(zHour(new Date(), f && f.tz)) > 0)) && /^\d{4}-\d\d-\d\d$/.test(d.date) ? `<span>${esc(whenFmt(d.date + "T12:00", { weekday: "short" }))}:</span> ` : "");
   const lightPill = (l, d, f) => { const x = T.LIGHTS[l]; return `<span class="sk-light" style="--c:${x.color}"><i aria-hidden="true"></i>${lightDay(d, f)}<span>${x.label}</span></span>`; };
   // An estimated class says so on the pill itself, not only in a tooltip phones never show (Skiing review 2026-12-01).
   const classPill = (c, title) => { const x = T.CLASSES[c];
@@ -3158,13 +3163,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // the route goes through, the visibility at the top (clouds by height, clouds.js) and the snow (new snow, a guess at
   // the surface from the last 3 days, the closest snow station). Each box opens its part of More details. Everything
   // comes from what the details already load (the same Open-Meteo asks, cached), plus one ask at the bottom's height.
-  let condDay = 0, cond = null;
+  let condDay = 0, condPicked = "", cond = null;   // condPicked: the date tapped on the card (it stays while it is one of the days)
   const CHIGH = "#e03131", CMID = "#f08c00", COK = "#2f9e44", CINFO = "#1c7ed6", CGREY = "#868e96";
   const localDate = (d) => d.toLocaleDateString("en-CA");
   // The date and hour in the route's own time zone (Open-Meteo's answer names it), as the weather table reads them: the
   // phone's zone made "Today" and the visibility hours wrong for a route in another zone (Skiing bug hunt 2026-12-10, B14).
   const zDate = (d, tz) => { try { return tz ? d.toLocaleDateString("en-CA", { timeZone: tz }) : localDate(d); } catch (e) { return localDate(d); } };
   const zHour = (d, tz) => { try { return tz ? +d.toLocaleString("en-CA", { hour: "numeric", hourCycle: "h23", timeZone: tz }) % 24 : d.getHours(); } catch (e) { return d.getHours(); } };
+  const firstDay = (h) => (h >= 16 ? 1 : 0);   // the day the card opens on, by the hour there
   function condStart(r, group, live) {
     cond = { r, live, info: null, top: null, bot: null, hrs: null, err: "" };
     if (r.info) showCond(r.info);
@@ -3185,7 +3191,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const el = $("skCond");
     if (!el || !cond || !cond.live()) return;
     el.innerHTML = condHtml(cond);
-    el.querySelectorAll(".sk-cond-days button").forEach((b) => b.addEventListener("click", () => { condDay = +b.dataset.d; renderCond(); }));
+    el.querySelectorAll(".sk-cond-days button").forEach((b) => b.addEventListener("click", () => { condDay = +b.dataset.d; condPicked = b.dataset.date; renderCond(); }));
     el.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => openMore(b.dataset.go)));
   }
   // Opens More details (it stays open, as with its button) at one section.
@@ -3204,7 +3210,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const zoneOk = (tz) => { try { new Date(0).toLocaleDateString("en-CA", { timeZone: tz }); return { timeZone: tz }; } catch (e) { return {}; } };
   const hourWord = (t, tz) => new Date(t * 1000).toLocaleTimeString("en-CA", { hour: "numeric", ...(tz ? zoneOk(tz) : {}) }).replace(/\s?([ap])\.?m\.?/i, (m, a) => ` ${a.toLowerCase()}m`);   // "9 am", never "9 Am" (iPhone gives "9 AM", alex 2026-12-04)
   function condHtml(c) {
-    const head = (days) => `<div class="sk-cond-head"><h4>Conditions</h4>${days.length > 1 ? `<div class="sk-cond-days" role="group" aria-label="Day">${days.map((d, i) => `<button type="button" data-d="${i}" aria-pressed="${i === condDay}">${esc(d.label)}</button>`).join("")}</div>` : ""}</div>`;
+    const head = (days) => `<div class="sk-cond-head"><h4>Conditions</h4>${days.length > 1 ? `<div class="sk-cond-days" role="group" aria-label="Day">${days.map((d, i) => `<button type="button" data-d="${i}" data-date="${d.date}" aria-pressed="${i === condDay}">${esc(d.label)}</button>`).join("")}</div>` : ""}</div>`;
     const tile = (go, col, label, big, lines, extra = "") => `<button type="button" class="sk-ct" data-go="${go}" style="--c:${col}"><small>${label}</small><b>${big}</b>${extra}${lines.filter(Boolean).map((l) => `<span${l.m ? ' class="m"' : ""}>${l.m || l}</span>`).join("")}</button>`;
     if (!c || !c.info) return `${head([])}<p class="sk-note">Working out the route's heights for the forecast…</p>`;
     const w = c.top, info = c.info;
@@ -3213,7 +3219,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     let t0 = dd.time.indexOf(today);
     if (t0 < 0) t0 = 7;
     const days = dd.time.slice(t0, t0 + 3).map((date, j) => ({ date, i: t0 + j, label: j === 0 ? "Today" : new Date(date + "T12:00").toLocaleDateString("en-CA", { weekday: "short" }) }));
-    if (condDay >= days.length) condDay = 0;
+    // After 4 pm, today's 8 am to 4 pm is over: the card opens on tomorrow (alex's recording 2027-01-01 8:04 PM: "Daylight
+    // is over" and no rating on a tour planned for the next day). Today is one tap away.
+    const first = days[1] && days[0].date === today ? firstDay(zHour(new Date(), tz)) : 0, pick = days.findIndex((d) => d.date === condPicked);
+    condDay = pick >= 0 ? pick : first;
     const D = days[condDay], hrsTop = dayHours(w, D.date), b = c.bot, hrsBot = b ? dayHours(b, D.date) : [];
 
     // Weather: the day's temperature at the top and the bottom, the strongest wind up there, rain or snow, freezing level.
@@ -3243,7 +3252,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if (!avy && !example && !avyErr) avTile = tile("skAvy", CGREY, "Avalanche", "Loading…", []);
     else if (!dg || !dg.r) {
       // No band on the route rated that day: Avalanche Canada's word for it (Early season, No rating...).
-      const none = !dgList.length ? "No forecast here today" : fcExpired(fc) ? "Forecast expired" : condDay === 0 && fIdx < 0 && D.date < (dgList[0].date || "") ? "Forecast now for the next day" : fIdx < 0 ? "Not forecast yet"
+      const none = !dgList.length ? (condDay === 0 ? "No forecast here today" : "No forecast here") : fcExpired(fc) ? "Forecast expired" : condDay === 0 && fIdx < 0 && D.date < (dgList[0].date || "") ? "Forecast now for the next day" : fIdx < 0 ? "Not forecast yet"
         : dg && dg.gaps && dg.gaps.length ? noWords(dg.d, dg.gaps) : "No rating";
       const site = avySite(info.top.lat, info.top.lon);
       avTile = tile("skAvy", CGREY, "Avalanche", none, [{ m: !dgList.length ? (site === AVY_SITE.ca && !areaAt(info.top.lat, info.top.lon) ? NO_AREA : site.season) : `Check ${site.host} before you go.` }]);
@@ -3274,7 +3283,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const hs = c.hrs.filter((x) => { if (!x.day) return false; const t = new Date(x.t * 1000), h = zHour(t, tz); return zDate(t, tz) === D.date && h >= 8 && h <= 15; });
       const S = window.tfClouds.STATES, fogCode = dd.weather_code[D.i] === 45 || dd.weather_code[D.i] === 48;
       if (!hs.length && c.noHrs && !fogCode) visTile = tile("skClouds", CGREY, "Visibility", "–", [{ m: "The clouds couldn't be read: no signal, or the service is busy." }]);
-      else if (!hs.length) visTile = tile("skClouds", fogCode ? CHIGH : CGREY, "Visibility", fogCode ? "Fog" : "Daylight is over", [{ m: condDay === 0 ? "Pick a day above for its forecast." : "No forecast for that day yet." }]);
+      else if (!hs.length) visTile = tile("skClouds", fogCode ? CHIGH : CGREY, "Visibility", fogCode ? "Fog" : condDay === 0 ? "Daylight is over" : "Not forecast yet", condDay === 0 ? [{ m: "Pick a day above for its forecast." }] : []);
       else {
         const n = (st) => hs.filter((x) => x.top === st).length, inside = n("inside"), under = n("under"), good = n("clear") + n("above");
         const run = (st) => { let best = null, cur = null; hs.forEach((x, i) => { if (x.top === st) { cur = cur && cur.e === i - 1 ? { ...cur, e: i } : { s: i, e: i }; if (!best || cur.e - cur.s > best.e - best.s) best = cur; } else cur = null; }); return best; };
@@ -3311,7 +3320,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     else if (snow72 >= 3) { surf = "A little new snow on older snow"; sCol = CINFO; }
     else { surf = "Older settled snow likely, wind-packed in open places"; sCol = CINFO; }
     const bNow = b && b.current ? b.current.temperature_2m : null;
-    const lowWet = b && (bNow > 1 || avg(b.hourly.temperature_2m, hrsBot) > 1);
+    const lowWet = b && ((condDay === 0 && bNow > 1) || avg(b.hourly.temperature_2m, hrsBot) > 1);
     const next24 = condDay === 0 ? sumH(h.snowfall, ref + 1, ref + 24) : 0;
     const st = (() => { if (!snow && !snowErr) loadSnow(); const x = nearSnow(info.top.lat, info.top.lon)[0]; return x && x.st.sd != null ? x : null; })();
     // A local report of today (Niseko) measures the new snow the model only estimates, often far less: 14 cm beside 60 to
@@ -3326,8 +3335,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       st ? { m: `Station ${esc(st.st.name)}, ${fmtM(st.st.ele)}: ${cm(st.st.sd)} (${plus(st.st.sd24)} in 24 h)` } : "",
     ]);
 
-    // The weather's avalanche warning signs (today only), as short words that open the full text.
-    const aw = condDay === 0 && !wxKept(w) ? avyWeather(w, info.max) : null;
+    // The weather's avalanche warning signs (read from now: on today, and on the day the card opens on), as short words that open the full text.
+    const aw = (condDay === 0 || condDay === first) && !wxKept(w) ? avyWeather(w, info.max) : null;
     const signs = aw && aw.signs.length ? `<div class="sk-cond-signs">${aw.signs.map(([cl, t]) => `<button type="button" class="${cl}" data-go="skWx" title="${esc(t)}">${esc(t.split(":")[0])}</button>`).join("")}</div>` : "";
     const kept = wxKept(w) ? w : wxKept(b) ? b : null;
     return `${head(days)}${kept ? `<p class="sk-note wx-saved">Weather and snow: saved forecast read ${esc(window.tfWx.savedWhen(window.tfWx.savedOf(kept).at).replace(/\.$/, ""))}.</p>` : ""}<div class="sk-cond-grid">${wxTile}${avTile}${visTile}${snowTile}</div>${signs}
@@ -3770,7 +3779,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const tg = $("skRcTag");
     if (tg) {
       const now = nt ? null : days.find(isNow), L1 = now ? T.LIGHTS[T.light(now.r, cls.c)] : null;
-      tg.innerHTML = r.src === "plan" ? esc(kindLabel(r, TYPES[r.type] || TYPES.other)) : [L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${lightDay(now.d, f)}<span>${esc(L1.label)}</span></span>` : "", classPill(cls.c, official ? "Official ATES rating" : ""),
+      tg.innerHTML = r.src === "plan" ? esc(kindLabel(r, TYPES[r.type] || TYPES.other)) : [L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${lightDay(now.d, f, true)}<span>${esc(L1.label)}</span></span>` : "", classPill(cls.c, official ? "Official ATES rating" : ""),
         esc(kindLabel(r, TYPES[r.type] || TYPES.other)), diffPill(r.diff)].filter(Boolean).join(" · ");
     }
     renderCond();
@@ -3837,7 +3846,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   function planRoute() {
     if (plan.pts.length < 2) return null;
     const sp = safePath(), line = sp ? sp.line.slice() : planLine(), key = planLineKey();
-    const r = { id: "plan", src: "plan", type: "tour", name: sp ? "Your tour, less exposed way" : "Your planned tour", tags: {}, g: [line.flatMap((p) => [p[0], p[1]])], lines: [line], bounds: L.latLngBounds(line), key };
+    const r = { id: "plan", src: "plan", type: "tour", name: sp ? (sp.by === "trail" ? "Your tour, by the trail" : "Your tour, less exposed way") : "Your planned tour", tags: {}, g: [line.flatMap((p) => [p[0], p[1]])], lines: [line], bounds: L.latLngBounds(line), key };
     if (planInfo.has(key)) r.info = planInfo.get(key);
     return r;
   }
@@ -3934,6 +3943,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // Zoomed out, only the line: its numbered points and watch-outs piled up into one blob.
     const pins = plan.on || map.getZoom() >= 12;
     const sp = safePath();
+    if (sp && otherOf()) drawOther(otherOf());
     if (sp) {
       const C = SAFE_CLS;
       // Easy to pick out among the runs and trails (alex 2026-11-04: "hard to see the route"): a dark halo, a white band, then the colours.
@@ -4004,9 +4014,26 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const live = f && f.days && !(f.validUntil && new Date(f.validUntil) < new Date());
     const x = live ? f.days.map((d, j) => ({ d, j, ...dangerAt(info.top.lat, info.top.lon, info.min, info.max, j) })).find((x) => (dayDate && x.d.date ? x.d.date === dayDate : x.j === Math.min(day, f.days.length - 1))) : null;
     const L1 = x && lightOf(x, c.c) >= 0 ? T.LIGHTS[lightOf(x, c.c)] : null;
-    return `<p class="sk-rc-tag sk-tourlight">${L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${lightDay(x.d, f)}<span>${esc(L1.label)}</span></span> · ` : ""}${classPill(c.c)}</p>`;
+    return `<p class="sk-rc-tag sk-tourlight">${L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${lightDay(x.d, f, true)}<span>${esc(L1.label)}</span></span> · ` : ""}${classPill(c.c)}</p>`;
+  }
+  // The list of points keeps its place on the screen when the card is written again: dropping a point swapped the long
+  // step list for the short list of points, and the card slid away to the weather (alex's recording 2027-01-01 8:12 PM).
+  function holdPts() {
+    const card = $("skPlan"), rows = card.hidden ? [] : [...card.querySelectorAll("li.ss-pt")];
+    let sc = card.parentElement;
+    while (sc && !(/auto|scroll/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight)) sc = sc.parentElement;
+    if (!sc || !sc.scrollTop || !rows.length) return null;
+    const box = sc.getBoundingClientRect(), i = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return b.height && b.top >= box.top && b.bottom <= box.bottom; });
+    if (i < 0) return null;
+    const y = rows[i].getBoundingClientRect().top;
+    return () => { const now = card.querySelectorAll("li.ss-pt"), r = now[Math.min(i, now.length - 1)]; if (r && !card.hidden) sc.scrollTop += r.getBoundingClientRect().top - y; };
   }
   function renderPlan() {
+    const hold = holdPts();
+    writePlan();
+    if (hold) hold();
+  }
+  function writePlan() {
     openWas = rateOpen();
     const card = $("skPlan"), info = shownInfo(planNowInfo()), n = plan.pts.length;
     planBar.hidden = !plan.on;
@@ -4014,7 +4041,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       // Always says what a tap does next, on its own line on a phone (alex 2026-11-04: "Is hard to know when you can
       // place a point"). A tapped freeride or slackcountry line asks first: the whole line, or just a point there.
       const o = plan.offer;
-      const msg = o ? `<b>${esc(o.name)}</b> <small>${esc(o.kind)}: add the whole line to your tour?</small>`
+      const msg = o ? `<b>${esc(o.name)}</b> <small>${esc(o.kind)}${o.pick ? ". Make it your tour?" : ": add the whole line to your tour?"}</small>`
         : n === 0 && plan.startFor ? `<b>Tap the map where you start</b><small>${esc(plan.startFor.title)} goes in your tour after it.</small>`
         : plan.fromStart && plan.seeding ? `<b>Putting ${esc(plan.seeding)} in your tour…</b><small>After the start you picked.</small>`
         : n === 0 && plan.seeding ? `<b>Putting ${esc(plan.seeding)} in your tour…</b><small>Then tap the map to go on from its end.</small>`
@@ -4026,7 +4053,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const askRow = !o && n === 0 && !plan.startFor && window.tfAsk ? `<form class="pb-ask" role="search"><input type="search" enterkeyhint="go" autocomplete="off" aria-label="Type your plan" placeholder="Type it: start at…, ski…"><button type="submit">Plan it</button></form>` : "";
       const was = planBar.querySelector(".pb-ask input"), wasQ = was ? was.value : "", wasF = was && document.activeElement === was;   // typing survives a redraw
       planBar.innerHTML = `<div class="pb-msg"><i class="pb-dot${o ? " line" : ""}${plan.wait && !o ? " busy" : ""}" aria-hidden="true"></i><span>${msg}</span></div>
-        <div class="pb-btns">${o ? `<button type="button" data-p="line" class="go">＋ Add line</button><button type="button" data-p="point">Just a point</button><button type="button" data-p="nope" aria-label="Neither">✕</button>`
+        <div class="pb-btns">${o ? `<button type="button" data-p="line" class="go">${o.pick ? "Use this way" : "＋ Add line"}</button><button type="button" data-p="point">Just a point</button><button type="button" data-p="nope" aria-label="Neither">✕</button>`
           : `<button type="button" data-p="safe" class="safe" aria-pressed="${plan.safe}" title="Find a way between your points that tries to keep off steep and exposed slopes">${plan.safe ? "Less exposed: on" : "Less exposed: off"}</button><button type="button" data-p="undo" aria-label="Undo"${plan.hist.length || n ? "" : " disabled"}>↶ Undo</button><button type="button" data-p="done" class="go">✓ Done</button>`}</div>${askRow}`;
       const af = planBar.querySelector(".pb-ask");
       if (af && wasQ) { const i = af.querySelector("input"); i.value = wasQ; if (wasF) i.focus(); }
@@ -4062,7 +4089,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const sum = n < 2 || (noH && plan.safe && plan.fail === "net") ? "" : noH ? `${legSum}<p>Couldn't get the heights here. Check your connection. <button type="button" class="sk-lowlink" id="skPlanRetryH">Try again</button></p>` : !info ? `<p>Working out heights and slopes…</p>`
       : `<p><b>${uKm(info.total / 1000)}</b> · ↑ ${fmtM(info.up)} · ↓ ${fmtM(info.down)} · top ${fmtM(info.max)}</p>
         <p>Steepest ${Math.round(info.maxSlope)}° · ${info.km30 >= 0.05 ? `<b>${uKm(info.km30)} on 30°+ slopes</b>` : info.maxSlope >= 30 ? "only short bits on 30°+ slopes" : "no 30°+ slopes under it on the terrain map"}</p>`;
-    card.innerHTML = `${plan.on ? `<p><b>Tap the map</b> to add each point of your tour: ${plan.safe ? "where you start, then where you want to go (add more points to go a certain way). The Less exposed way finds a line between them." : "up the skin track, then the way down."} ${n ? "" : "Start where you park."}</p>` : `<div>${n ? `<button type="button" class="sk-x sk-planx" id="skPlanClear" aria-label="Close this tour">✕</button>` : ""}<p><b>${safePath() ? "Your tour, less exposed way" : "Your planned tour"}</b></p></div>`}
+    card.innerHTML = `${plan.on ? `<p><b>Tap the map</b> to add each point of your tour: ${plan.safe ? "where you start, then where you want to go (add more points to go a certain way). The Less exposed way finds a line between them." : "up the skin track, then the way down."} ${n ? "" : "Start where you park."}</p>` : `<div>${n ? `<button type="button" class="sk-x sk-planx" id="skPlanClear" aria-label="Close this tour">✕</button>` : ""}<p><b>${safePath() ? (safePath().by === "trail" ? "Your tour, by the trail" : "Your tour, less exposed way") : "Your planned tour"}</b></p></div>`}
       ${n > 1 && window.tfUphill && window.tfUphill.tourSlot ? window.tfUphill.tourSlot(safePath() ? safePath().line : planLine()) : ""}
       ${n > 1 ? tourLight(planNowInfo()) : ""}
       ${sum}
@@ -4102,6 +4129,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       if (ps && ps.go) ps.go({ lat: la, lon: lo }, { km: 1, maxZoom: 16, sheet: tall ? "half" : false });
       else map.setView([la, lo], 16);
     }));
+    const ot = $("skOther"); if (ot) ot.addEventListener("click", pickOther);
     const ag = $("skSafeAgain"); if (ag) ag.addEventListener("click", () => { plan.path = null; planChanged(); });
     // Reorder the points from the list (alex 2026-11-04: "make it so we can change the other way"): swap a point with
     // the one above or below, or reverse the whole tour; the safest way is found again in the new order.
@@ -4426,6 +4454,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) dem(z, x, y).catch(() => {});
   }
   function planChanged(now) {   // now: a switch tapped, not one of a run of points
+    if (byTrail(plan.pts)) plan.pts = markTrail(plan.pts, true);   // a point moved or added keeps the climb by the trail
+    if (!safePath() && plan.safe && plan.path && plan.path.other && plan.path.other.key === planKey() && sameDay(plan.path.other.at)) swapWays();   // Undo of a pick: already worked out
     store.set("skiPlan", plan.pts);
     warmPlanDem();
     if (plan.noKeep && planKey() !== plan.noKeep) plan.noKeep = "";
@@ -4437,7 +4467,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       // Its terrain starts downloading now, while the taps settle and the risk sheet is read (ski-route.js warm).
       const pts = plan.pts.slice();
       loadJs("ski-route").then(() => window.tfSkiRoute && window.tfSkiRoute.warm && window.tfSkiRoute.warm(pts)).catch(() => {});
+      // The details of the tour as it was (its weather, numbers and profile) go until the new way is there (2027-01-01).
+      const hold = holdPts();
+      if (selected && selected.src === "plan") { plan.reopen = true; selected = null; selToken++; $("skDetail").hidden = true; hoverLayer.clearLayers(); pinLayer.clearLayers(); stopFly(); renderForecast(); }
       drawPlan(); renderPlan();
+      if (hold) hold();
       plan.timer = setTimeout(findSafe, now ? 0 : 600);   // a quick run of taps works it out once
       return;
     }
@@ -4447,6 +4481,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const pts = plan.pts.slice(-2);
       loadJs("ski-route").then(() => window.tfSkiRoute && window.tfSkiRoute.warm && window.tfSkiRoute.warm(pts, true)).catch(() => {});
     }
+    plan.reopen = false;
     if (plan.pts.length < 2) { plan.run++; plan.wait = ""; }
     drawPlan();
     const r = planRoute();
@@ -4525,15 +4560,103 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     } catch { return { none: true }; }
   }
   // What's kept of a found way (on this device, with the points it was found for).
-  const slimSafe = (out, key) => ({ key, level: out.level || "balanced", line: out.line, legs: out.legs || [], from: out.from, park: out.park || "", stats: out.stats, straight: out.straight, av: out.av, weigh: out.weigh, alts: out.alts || [], safe: out.safe || [], at: Date.now(),
+  const slimSafe = (out, key) => ({ key, level: out.level || "balanced", line: out.line, legs: out.legs || [], from: out.from, park: out.park || "", stats: out.stats, straight: out.straight, av: out.av, weigh: out.weigh, alts: out.alts || [], safe: out.safe || [], at: Date.now(), ...(out.by ? { by: out.by } : {}),
     runs: out.runs.map((r) => ({ cls: r.cls, m: Math.round(r.m), at0: r.at0, at1: r.at1, pts: r.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]), mid: [+r.mid[0].toFixed(6), +r.mid[1].toFixed(6)], maxDeg: r.maxDeg, band: r.band, asp: r.asp, hit: r.hit, src: r.src ? { ...r.src, at: undefined } : null })) });
   function gotSafe(out, key) {
     plan.path = slimSafe(out, key);
     store.set("skiPlanPath", plan.path);
-    plan.wait = ""; plan.fail = "";
+    plan.wait = ""; plan.fail = ""; plan.reopen = false;
+    const hold = holdPts();
     drawPlan(); renderPlan();
     const r = planRoute();
     if (r) select(r, !plan.on);
+    if (hold) hold();   // (the avalanche card above it goes as the details open)
+  }
+  // No way found, or Cancel on the risk sheet: the tour's details that were open before come back.
+  function noWay() {
+    drawPlan(); renderPlan();
+    const r = plan.reopen && plan.safe && !selected && $("skSpot").hidden && planRoute();   // not over another card opened meanwhile
+    plan.reopen = false;
+    if (r) select(r);
+  }
+  // ---------- the climb by the trail, next to the less exposed way ----------
+  // alex 2027-01-01 (Wedgemount: "The uphill should pass by the trail no?"), then "Show both, I pick on the map": the
+  // climb's search stays as strict as it was; when a mapped trail is much shorter (ski-route.js trail()), the tour by it
+  // is a second line on the map and a second button on the card. The one picked is the tour; the other stays there to go
+  // back to (plan.path.other). The pick is kept on the tour's points ({ trail: 1 }), so it's saved, synced and undone
+  // with them.
+  const OTHER_C = "#7048e8";   // not a danger colour
+  const byTrail = (pts) => pts.some((p) => p[2] && p[2].trail);
+  const markTrail = (pts, on) => pts.map((p) => { const { trail, ...o } = p[2] || {}; if (on) o.trail = 1; return Object.keys(o).length ? [p[0], p[1], o] : [p[0], p[1]]; });
+  const wayName = (sp) => (sp.by === "trail" ? "By the trail" : "Less exposed");
+  const otherOf = () => { const sp = safePath(); return sp && sp.other && sp.other.line && sp.other.line.length > 1 ? sp.other : null; };
+  function gotOther(out) {
+    if (!safePath()) return;
+    plan.path.other = slimSafe(out, JSON.stringify(markTrail(plan.pts, out.by === "trail")));
+    store.set("skiPlanPath", plan.path);
+    drawPlan(); if (!plan.naming) renderPlan();   // (a name being typed isn't written over)
+  }
+  // Its length, climb and metres on 30°+ slopes, read off its own line as the tour's are (wayNums), so they're the same
+  // once it's picked. Read once; until then (or with no heights) the search's own.
+  let otherAsked = "";
+  function otherSum(o) {
+    const info = planInfo.get("s" + o.key), w = info && wayNums(o, info);
+    if (!info && otherAsked !== o.key) {
+      otherAsked = o.key;
+      routeInfo([{ src: "plan", key: "s" + o.key, lines: [o.line] }]).then(() => { if (otherOf() === o) { drawPlan(); if (!plan.naming) renderPlan(); } }, () => {});
+    }
+    const km = w ? w.shown.total : o.stats.total, up = w ? w.shown.up : o.legs.reduce((t, l) => t + l.up, 0), s30 = w ? w.shown.km30 * 1000 : o.stats.steep;
+    return { km: uKm(km / 1000), up: `↑ ${fmtM(up)}`, s30: s30 >= 50 ? `${uKm(s30 / 1000)} on 30°+ slopes` : "little or no 30°+ slopes on the terrain map" };
+  }
+  // The other way becomes the tour's, and the tour's the other.
+  function swapWays() {
+    const { other, ...cur } = plan.path;
+    plan.path = { ...other, other: cur }; store.set("skiPlanPath", plan.path);
+  }
+  function pickOther() {
+    const o = otherOf();
+    if (!o) return;
+    snap();
+    plan.pts = markTrail(plan.pts, o.by === "trail"); store.set("skiPlan", plan.pts);
+    swapWays();
+    plan.run++; plan.wait = ""; plan.fail = "";
+    keepTour(false);
+    drawPlan(); renderPlan();
+    const r = planRoute();
+    if (r) select(r, !plan.on);
+  }
+  // The other way on the map, under the tour: a dashed line and its name with its length; a tap on either makes it the tour.
+  function drawOther(o) {
+    if (!map.getPane("skiWayPt")) map.createPane("skiWayPt").style.zIndex = 665;
+    // While planning, a tap on the line asks first (it may be meant as a point there), as a freeride line does.
+    // A tap as close to the tour's own line (the two share the start, often the end) is a tap on the map, not a pick.
+    const far = (line, p) => { let d = 1e9, a = null; for (const q of line) { const b = map.latLngToContainerPoint(q); if (a) d = Math.min(d, L.LineUtil.pointToSegmentDistance(p, a, b)); a = b; } return d; };
+    const tap = (e) => { L.DomEvent.stop(e);
+      const p = map.latLngToContainerPoint(e.latlng), sp = safePath(), d = far(o.line, p);
+      const hl = e.hit && e.hit.getLatLngs ? e.hit.getLatLngs() : [], hd = Math.min(1e9, ...(Array.isArray(hl[0]) ? hl : [hl]).map((l) => far(l.flat(2), p)));
+      if ((sp && far(sp.line, p) <= d + 2) || hd + 4 < d) {
+        if (e.hit) e.hit.fire("click", { latlng: e.latlng });   // (native 3D: the trail under the finger)
+        else map.fire("click", { latlng: e.latlng, layerPoint: map.latLngToLayerPoint(e.latlng), containerPoint: p });
+      } else if (plan.on) planOffer({ name: wayName(o), kind: otherSum(o).km, at: e.latlng, lines: [o.line], pick: true, add: pickOther });
+      else pickOther(); };
+    const add = (opt) => { const l = L.polyline(o.line, { pane: "ski", lineCap: "round", lineJoin: "round", interactive: false, ...opt }); plan.layer.addLayer(l); return l; };
+    add({ color: "#fff", weight: 8, opacity: 0.9 });
+    add({ color: OTHER_C, weight: 4, opacity: 1, dashArray: "10 6", interactive: true, planOffer: true }).on("click", tap);
+    add({ color: OTHER_C, weight: 28, opacity: 0, interactive: true, planOffer: true }).on("click", tap);   // planOffer: in 3D while planning, a tap on it comes here
+    if (map.getZoom() < 11) return;
+    const mid = o.line[Math.floor(o.line.length * 0.6)], txt = `${wayName(o)} · ${esc(otherSum(o).km)}`;
+    const m = L.marker(mid, { pane: "skiWayPt", keyboard: false, tfTool: true, icon: L.divIcon({ className: "", html: `<button type="button" class="sk-way" style="--c:${OTHER_C}">${txt}</button>`, iconSize: [0, 0], iconAnchor: [0, 0] }) });
+    m.on("click", (e) => { L.DomEvent.stop(e); pickOther(); });
+    plan.layer.addLayer(m);
+    planGlPin(mid, `<button type="button" class="sk-way gl" style="--c:${OTHER_C}">${txt}</button>`, 6, null, pickOther);
+  }
+  // On the card: the way on the map now (its numbers are the tour's own, above) and the other one with its numbers.
+  function waysHtml(sp) {
+    const o = otherOf();
+    if (!o) return "";
+    const n = otherSum(o), cur = `<div class="btn sk-way-btn" aria-current="true" style="--c:${SAFE_CLS.steep.color}"><b>${wayName(sp)}</b><small>Your tour now</small></div>`;
+    const oth = `<button type="button" class="btn sk-way-btn" id="skOther" style="--c:${OTHER_C}"><b>${wayName(o)}</b><small><span>${n.km}</span> · <span>${n.up}</span> · <span>${n.s30}</span></small></button>`;
+    return `<div class="sk-sec"><h4>Two ways up</h4><div class="sk-ways">${sp.by === "trail" ? oth + cur : cur + oth}</div><p class="sk-note">By the trail follows mapped trails, also across steep slopes. Slopes are read from a terrain model, not from the trail itself. An estimate.</p></div>`;
   }
   // No way is drawn when today's danger anywhere on the tour's bands is High or Extreme (alex 2026-11-06, "fix all
   // those": Avalanche Canada's "not recommended" days; the points and terrain stay). With no forecast the way is drawn
@@ -4552,23 +4675,29 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const jsP = loadJs("ski-route"), avP = avyFor(pts[0][0], pts[0][1]), wxP = avP.then((av) => (avyGate(av) || av.none ? null : routeWx(pts[0], av)));
     jsP.catch(() => {}); avP.catch(() => {}); wxP.catch(() => {});
     // The person accepts once that the tour and its risks are theirs (risk.js); Cancel leaves the points, no way.
-    if (window.tfRiskOk && !(await window.tfRiskOk("avy"))) { if (my === plan.run) { plan.wait = ""; renderPlan(); } return; }
+    if (window.tfRiskOk && !(await window.tfRiskOk("avy"))) { if (my === plan.run) { plan.wait = ""; noWay(); } return; }
     if (Date.now() - t0 > 500) t0 = Date.now();
     say("Finding a less exposed way…");
     try {
       await jsP;
       const av = await avP;
       const gate = avyGate(av);
-      if (gate) { if (my === plan.run) { plan.wait = ""; plan.fail = gate; plan.failAv = av; drawPlan(); renderPlan(); } return; }
+      if (gate) { if (my === plan.run) { plan.wait = ""; plan.fail = gate; plan.failAv = av; noWay(); } return; }
       av.wx = await wxP;
-      const out = await window.tfSkiRoute.route(pts, av, say);
+      const out = await window.tfSkiRoute.route(pts, av, say), want = byTrail(pts);
       if (my !== plan.run) return;
-      if (out.fail) { plan.wait = ""; plan.fail = out.fail; plan.failAt = out; drawPlan(); renderPlan(); return; }
-      gotSafe(out, key);
-      if (window.tfUse) window.tfUse("speed", "less exposed", Date.now() - t0);
+      if (out.fail) { plan.wait = ""; plan.fail = out.fail; plan.failAt = out; noWay(); return; }
+      const timed = () => { if (window.tfUse) window.tfUse("speed", "less exposed", Date.now() - t0); };
+      if (!want) { gotSafe(out, key); timed(); }   // on the map now; the climb by the trail joins it when it's worked out
+      let broke = false;
+      const tr = out.trail ? await out.trail().catch(() => { broke = true; return null; }) : null;
+      if (my !== plan.run || planKey() !== key) return;
+      if (want && !tr && !broke) { plan.pts = markTrail(plan.pts, false); store.set("skiPlan", plan.pts); }   // no trail on it any more: the pick goes, so a later change never turns it back by itself
+      if (want) { gotSafe(tr ? { ...tr, by: "trail" } : out, planKey()); keepTour(false); timed(); }
+      if (tr) gotOther(want ? out : { ...tr, by: "trail" });
     } catch (e) {
       if (my !== plan.run) return;
-      plan.wait = ""; plan.fail = "net"; drawPlan(); renderPlan();
+      plan.wait = ""; plan.fail = "net"; noWay();
     }
   }
   // ---------- two ways to a place, picked on the map (ask.js) ----------
@@ -4580,7 +4709,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const WAY_C = ["#1c6fe0", "#c2255c"];
   function drawChoice() {
     const ws = plan.choice;
-    if (!map.getPane("skiChoice")) { map.createPane("skiChoice").style.zIndex = 455; map.createPane("skiWayPt").style.zIndex = 665; }
+    if (!map.getPane("skiChoice")) map.createPane("skiChoice").style.zIndex = 455;
+    if (!map.getPane("skiWayPt")) map.createPane("skiWayPt").style.zIndex = 665;
     ws.forEach((w, i) => {
       const pick = () => pickWay(i);
       for (const r of w.out.runs) plan.layer.addLayer(L.polyline(r.pts, { pane: "skiChoice", color: "#111", weight: 13, opacity: 0.45, lineCap: "round", lineJoin: "round", interactive: false }));
@@ -4591,7 +4721,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       plan.layer.addLayer(L.polyline(all, { pane: "skiChoice", color: WAY_C[i], weight: 28, opacity: 0, interactive: true }).on("click", (e) => { L.DomEvent.stop(e); pick(); }));
       // Its letter and length at its middle, a button on the flat map.
       const mid = all[Math.floor(all.length * (i ? 0.5 : 0.35))];
-      const m = L.marker(mid, { pane: "skiWayPt", keyboard: false, icon: L.divIcon({ className: "", html: `<button type="button" class="sk-way" style="--c:${WAY_C[i]}">${"AB"[i]} · ${esc(w.sum)}</button>`, iconSize: [0, 0], iconAnchor: [0, 0] }) });
+      const m = L.marker(mid, { pane: "skiWayPt", keyboard: false, tfTool: true, icon: L.divIcon({ className: "", html: `<button type="button" class="sk-way" style="--c:${WAY_C[i]}">${"AB"[i]} · ${esc(w.sum)}</button>`, iconSize: [0, 0], iconAnchor: [0, 0] }) });
       m.on("click", (e) => { L.DomEvent.stop(e); pick(); });
       plan.layer.addLayer(m);
       planGlPin(mid, `<button type="button" class="sk-way gl" style="--c:${WAY_C[i]}">${"AB"[i]} · ${esc(w.sum)}</button>`, 6, null, pick);
@@ -4661,7 +4791,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       }
       plan.wait = "";
       if (!ws.length) { plan.fail = a.fail === "net" && b.fail === "net" ? "net" : b.fail || a.fail; renderPlan(); return; }
-      if (ws.length === 1) { plan.pts = ws[0].pts; store.set("skiPlan", plan.pts); plan.show = true; gotSafe(ws[0].out, planKey()); return; }
+      if (ws.length === 1) { plan.pts = ws[0].pts; store.set("skiPlan", plan.pts); plan.show = true; gotSafe(ws[0].out, planKey());
+        const key = planKey(), tr = ws[0].out === a && a.trail ? await a.trail().catch(() => null) : null;   // one way only: its climb by the trail beside it, as findSafe does
+        if (tr && my === plan.run && planKey() === key) gotOther({ ...tr, by: "trail" });
+        return;
+      }
+      delete a.trail;   // two ways are shown: its grid isn't kept
       plan.choice = ws; plan.choiceName = name || "the top";
       drawPlan(); renderPlan();
       const bb = L.latLngBounds(ws.flatMap((w) => w.out.runs.flatMap((r) => r.pts)));
@@ -4709,7 +4844,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   }
   function setSafe(on) {
     plan.safe = on; store.set("skiSafe", on);
-    if (!on) { plan.run++; plan.wait = ""; plan.fail = ""; }
+    if (!on) { plan.run++; plan.wait = ""; plan.fail = ""; plan.reopen = false; }
     planChanged(true);
   }
   const pct = (a, b) => Math.round((a / Math.max(1, b)) * 100);
@@ -4729,11 +4864,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const ud = (x) => [x.up >= 10 ? `↑${udN(x.up)}` : "", x.down >= 10 ? `↓${udN(x.down)}` : ""].filter(Boolean).join(" ");
     const svg = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const IC = { up: svg('<path d="M4 12 12 4M6 4h6v6"/>'), down: svg('<path d="M4 4l8 8M12 6v6H6"/>'), across: svg('<path d="M2 8h11M9 4l4 4-4 4"/>'), flag: svg('<path d="M4 14V2.5h8l-2 3 2 3H4"/>') };
-    const watchNo = (s) => {   // the closest Watch out stretch to this step, so each step shows its own number
-      let best = -1, bd = Math.max(300, s.m / 2);
-      watch.forEach((w, i) => { const d = L.latLng(w.mid).distanceTo(s.mid); if (d < bd) { bd = d; best = i; } });
-      return best >= 0 ? `${best + 1}` : "";
-    };
+    // Each Watch out stretch's number goes on the one step closest to it: two steps near one stretch both said "!4" (alex's
+    // recording 2027-01-01 8:11 PM). The other one keeps its "!" and its own slope.
+    const nos = new Map(), steep = legs.flatMap((l) => l.steps.filter((s) => (s.m >= 40 || l.steps.length === 1) && s.worst !== "ok" && s.worst !== "mid"));
+    watch.map((w, i) => ({ i, near: steep.map((s) => ({ s, d: L.latLng(w.mid).distanceTo(s.mid) })).filter((x) => x.d < Math.max(300, x.s.m / 2)).sort((a, b) => a.d - b.d) }))
+      .filter((x) => x.near.length).sort((a, b) => a.near[0].d - b.near[0].d).forEach((x) => { const at = x.near.find((y) => !nos.has(y.s)); if (at) nos.set(at.s, x.i + 1); });
+    const watchNo = (s) => nos.get(s) || "";
     const hz = (s) => {
       if (s.worst === "ok" || s.worst === "mid") return "";
       const w = `${s.maxDeg}° slope`;
@@ -4755,7 +4891,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     legs.forEach((l, k) => { html += l.steps.filter((s) => s.m >= 40 || l.steps.length === 1).map(row).join("") + pt(k + 1); });
     // The named tracks in order, as MTB's "Trail → Trail" line.
     const names = [];
-    for (const l of legs) for (const s of l.steps) if (s.name && s.m >= 100 && names[names.length - 1] !== s.name) names.push(s.name);
+    for (const l of legs) for (const s of l.steps) if (s.name && s.m >= 100 && !names.includes(s.name)) names.push(s.name);
     const via = names.length ? `<p class="ss-names">Via ${names.slice(0, 8).map((x) => `<span>${esc(x)}</span>`).join(", ")}${names.length > 8 ? ` and ${names.length - 8} more` : ""}</p>` : "";
     // No totals here: the line at the top of the card has them (never the same information twice on one screen).
     return `<div class="sk-sec"><h4>Your route</h4>${via}<ol class="ss-list">${html}</ol><button type="button" class="ss-add" data-add-pt><span aria-hidden="true">＋</span> Add a point</button></div>`;
@@ -4804,10 +4940,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // Low or Moderate: "where rated".
     const unrated = !av.none && BANDS.some(([b]) => !(av.r && av.r[b])) ? " where rated" : "";
     const LV = av.none ? ["#868e96", "Terrain only", "No avalanche forecast in it"] : old ? ["#868e96", { direct: "Direct", balanced: "Balanced", strict: "Most careful" }[sp.level || "balanced"], "From a forecast that has expired"] : { direct: ["#8a9bb0", "Direct", "Low or Moderate danger" + unrated], balanced: ["#52657c", "Balanced", "Considerable danger" + unrated], strict: ["#1f2937", "Most careful", "High or Extreme danger" + unrated] }[sp.level || "balanced"];
-    const lvTxt = av.none ? "The terrain map only, weighed the same at every height and on every aspect. The way up takes the least exposed line it finds. Skiing down, it goes round 30°+ slopes when there's a sensible way, and takes the shortest steep section when there isn't." : { direct: "The way up takes the least exposed line it finds. Skiing down, it takes slopes up to about 35° when that saves a long way round, while staying off the steepest ground where it can.",
+    const trail = sp.by === "trail";
+    if (trail) { LV[0] = C.steep.color; LV[1] = "By the trail"; }
+    const lvTxt = trail ? "The way up follows the mapped trail, also where it crosses 30°+ slopes. Off the trail, and on the way down, it's found as the less exposed way is." : av.none ? "The terrain map only, weighed the same at every height and on every aspect. The way up takes the least exposed line it finds. Skiing down, it goes round 30°+ slopes when there's a sensible way, and takes the shortest steep section when there isn't." : { direct: "The way up takes the least exposed line it finds. Skiing down, it takes slopes up to about 35° when that saves a long way round, while staying off the steepest ground where it can.",
       balanced: "The way up takes the least exposed line it finds. Skiing down, it goes round 30°+ slopes when there's a sensible way, and takes the shortest steep section when there isn't.",
       strict: "Keeps off 30°+ slopes where it can, however much longer that makes it." }[sp.level || "balanced"];
-    const lvHtml = `<div class="sk-mode" style="--c:${LV[0]}"><div class="sk-mode-h"><b>${LV[1]} route</b><span>${LV[2]}</span></div><p>${lvTxt}</p></div>`;
+    const lvHtml = `<div class="sk-mode" style="--c:${LV[0]}"><div class="sk-mode-h"><b>${trail ? LV[1] : `${LV[1]} route`}</b><span>${LV[2]}</span></div><p>${lvTxt}</p></div>`;
     const fc = av.none ? `<p class="sk-lbl">Avalanche forecast</p><p class="sk-fc-r"><b>None in this way.</b> <span>${esc(noFcWhy(av, sp.line[0]))}</span></p>`
       : old ? `<p class="sk-lbl">Avalanche forecast</p><p class="sk-fc-r">Expired: its ratings are no longer shown.</p>`
       : `<p class="sk-lbl">Avalanche forecast${av.example ? " · Example" : ""}</p><div class="sk-fc-g"><div>Alpine${chip("alp")}</div><div>Treeline${chip("tln")}</div><div>Below treeline${chip("btl")}</div></div><p class="sk-fc-r">${esc(av.title)}${av.day ? ` · ${esc(av.day)}` : ""}</p>`;
@@ -4820,27 +4958,34 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const mins = (sec) => { const m = Math.max(1, Math.round(sec / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; };
     if (st.sec > 0) {
       const ex = st.steepSec;
-      why.push(ex >= 30 ? `<b>About ${mins(ex)} on 30°+ slopes</b> of ${mins(st.sec)} on the move. Time on a slope that could slide is what it keeps short.`
+      why.push(ex >= 30 ? `<b>About ${mins(ex)} on 30°+ slopes</b> of ${mins(st.sec)} on the move.${trail ? "" : " Time on a slope that could slide is what it keeps short."}`
         : `<b>Next to no time on 30°+ slopes</b> in ${mins(st.sec)} on the move: ${st.steep >= 5 ? "only short bits" : "none"}, as far as the terrain map can see.`);
     }
     const wg = sp.weigh;
-    if (wg) why.push(`How it weighs it ${fcOther(av) ? `for ${esc(fcOther(av))}` : "today"}, on skins: 1 min on a 30-35° slope counts like ${Math.round(wg.s30)} min on gentle ground, 35-40° like ${Math.round(wg.s35)} min (${Math.round(wg.side35)} min sidehilling across it). So it drops to flatter ground, crosses and climbs back when that's less time exposed, even if it's longer.`);
+    if (wg && !trail) why.push(`How it weighs it ${fcOther(av) ? `for ${esc(fcOther(av))}` : "today"}, on skins: 1 min on a 30-35° slope counts like ${Math.round(wg.s30)} min on gentle ground, 35-40° like ${Math.round(wg.s35)} min (${Math.round(wg.side35)} min sidehilling across it). So it drops to flatter ground, crosses and climbs back when that's less time exposed, even if it's longer.`);
     // Today's weather in the risk (routeWx).
     const wx = av.wx;
-    if (wx && !wx.none) {
+    const noWx = "Today's weather (new snow, rain on snow) couldn't be loaded, so only the avalanche forecast is in it.";
+    if (trail) {
+      why.push(av.none ? "Along the trail, the slopes don't change where it goes. Off the trail, they're weighed as in the less exposed way."
+        : wx && !wx.none ? "Along the trail, the slopes, the avalanche forecast and the weather don't change where it goes. Off the trail, they're weighed as in the less exposed way."
+        : "Along the trail, the slopes and the avalanche forecast don't change where it goes. Off the trail, they're weighed as in the less exposed way.");
+      if (!av.none && wx && wx.none) why.push(noWx);
+    } else if (wx && !wx.none) {
       const bits = [];
       if (wx.snowF > 1) bits.push(`${IMP() ? uCm(wx.snow24) : `${wx.snow24} cm`} of new snow in the last day, ${IMP() ? uCm(wx.snow72) : `${wx.snow72} cm`} in 3 days: every slope counts ${wx.snowF}x`);
       if (wx.rainTo) bits.push(`rain on snow up to about ${fmtM(wx.rainTo)}: 1.5x below that`);
       why.push(bits.length ? `Today's weather is in it too (at ${fmtM(wx.ele)}): ${bits.join("; ")}.` : `Today's weather (at ${fmtM(wx.ele)}) shows no new snow or rain on snow to add. Which slope directions count more comes only from the avalanche forecast.`);
-    } else if (wx && wx.none) why.push("Today's weather (new snow, rain on snow) couldn't be loaded, so only the avalanche forecast is in it.");
+    } else if (wx && wx.none) why.push(noWx);
     if (av.none) why.push("Terrain only: no avalanche forecast, no avalanche problems and no weather are in it.");
     for (const x of sp.alts || []) why.push(`Leaves the usual skin track (${esc(x.name)}) before its crux: that track sidehills ${fmtM(x.theirs.steep)} on 30°+ slopes, about ${mins(x.theirs.expo)} exposed. This way: ${x.mine.steep >= 20 ? fmtM(x.mine.steep) : "none"}, about ${mins(x.mine.expo)}${x.mine.sec - x.theirs.sec >= 120 ? `, for about ${mins(x.mine.sec - x.theirs.sec)} more on the move` : ""}.`);
     if (!av.none && !(av.probs || []).length && /Japan/.test(av.owner || "")) why.push("The bulletin's avalanche problems are not in it: read them on nadare.jp.");
     if (!av.none && (av.probs || []).length) {
       const up = (l) => l.map((x) => x.toUpperCase()).join(" ");
       const parts = (av.probs || []).filter((p) => p.aspects.length && p.aspects.length < 8).map((p) => `${p.ae ? p.elevations.filter((b) => probAsp(p, b).length).map((b) => `${up(probAsp(p, b))} ${inBand(b)}`).join(", ") : `${up(p.aspects)} ${p.elevations.length === 1 ? inBand(p.elevations[0]) : `in the ${p.elevations.map(bandName).join(", ")}`}`} (${esc(p.type)})`);
-      if (parts.length) why.push(`Keeps off ${fcOf(av)} problem aspects where it can: ${parts.join("; ")}.${st.hit >= 5 ? ` Still ${fmtM(st.hit)} on them.` : ""}`);
-      if ((av.probs || []).some((p) => p.aspects.length >= 8)) why.push(`One of ${fcOf(av)} problems is on every aspect, so slope angle matters most.`);
+      if (parts.length && trail && st.hit >= 5) why.push(`${fmtM(st.hit)} of it is on ${fcOf(av)} problem aspects: ${parts.join("; ")}.`);
+      if (parts.length && !trail) why.push(`Keeps off ${fcOf(av)} problem aspects where it can: ${parts.join("; ")}.${st.hit >= 5 ? ` Still ${fmtM(st.hit)} on them.` : ""}`);
+      if ((av.probs || []).some((p) => p.aspects.length >= 8)) why.push(`One of ${fcOf(av)} problems is on every aspect${trail ? "" : ", so slope angle matters most"}.`);
     }
     if (sp.park) why.push(`${esc(sp.park)}: the closest paved road or lot (usually plowed) for a less exposed way in. Logging roads past it are usually not plowed, so they're part of the ski.`);
     const watch = safeWatch(sp), wk = num ? num.k : 1;
@@ -4861,8 +5006,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     return `<div class="sk-safe">
       ${noFc}
       ${topWarn}
+      ${waysHtml(way)}
       ${stepsHtml(sp, watch)}
-      <details class="sk-sec sk-fold"><summary><h4>Why this way</h4><span style="--c:${LV[0]}">${LV[1]} route</span></summary>
+      <details class="sk-sec sk-fold"><summary><h4>Why this way</h4><span style="--c:${LV[0]}">${trail ? LV[1] : `${LV[1]} route`}</span></summary>
         ${lvHtml}
         ${fc}
         <p class="sk-lbl">Terrain on this route</p>
@@ -4891,7 +5037,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     line = noBackLine(line);
     snap();
     const a = line[0], z = line[line.length - 1], last = plan.pts[plan.pts.length - 1];
-    if (last && map.distance([last[0], last[1]], a) < 60) plan.pts[plan.pts.length - 1] = last[2] ? last : [a[0], a[1]];
+    if (last && map.distance([last[0], last[1]], a) < 60) plan.pts[plan.pts.length - 1] = last[2] && last[2].via ? last : [a[0], a[1]];
     else plan.pts.push([a[0], a[1]]);
     plan.pts.push([z[0], z[1], { via: line, name }]);
     if (!plan.on) setPlanning(true);
@@ -7981,7 +8127,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // Trailhead parking near c (km), nearest first (ask.js: where a typed tour starts when no start is said).
     parkingNear: async (c, maxKm) => { await loadSki(); return ((ski && ski.parking) || []).map((h) => ({ lat: h.lat, lon: h.lon, name: h.name || "", d: map.distance(c, [h.lat, h.lon]) })).filter((h) => h.d <= maxKm * 1000).sort((a, b) => a.d - b.d); },
     heightAt: async (lat, lon) => { const p = [{ lat, lon }]; await T.heights(p, 0, dem); return p[0].e; },
-    planSet: function planSet(pts, o) {
+    firstDay, planSet: function planSet(pts, o) {
       if (sport !== "ski") setSport("ski");
       // Ask's "Make this tour" and a typed plan: the tour agreement first (Skiing bug hunt 2026-12-10, B4), and a tour
       // on the map that isn't saved is asked about before it's replaced, as everywhere else (C8).

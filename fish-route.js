@@ -155,7 +155,7 @@
   // Lines: 1 street, 2 track or forest road, 3 path, 4 steps, 5 main road, 6 motorway
   const L_STREET = 1, L_TRACK = 2, L_PATH = 3, L_STEPS = 4, L_MAIN = 5, L_MOTOR = 6;
   const LINE_X = [0, 1.0, 1.05, 1.1, 1.6, 1.15, 25];
-  const F_STREAM = 1, F_RIVER = 2, F_BRIDGE = 4, F_PARK = 8, F_PAVED = 16, F_NOGO = 32, F_WAY = 64;
+  const F_STREAM = 1, F_RIVER = 2, F_BRIDGE = 4, F_PARK = 8, F_PAVED = 16, F_NOGO = 32, F_WAY = 64, F_LINE = 128;   // F_LINE: only a ski line someone drew there, no trail or road (ski-route.js, the climb by the trail)
   // A documented way in (Skiing's cabin trips: the hut's own winter route, data/huts.json "winter:route") is walked at
   // half the cost of any other trail, so the way in follows it rather than a shorter summer trail (alex 2026-11-06,
   // Keith's Hut: the summer trail runs through the 2019 slide path).
@@ -310,7 +310,7 @@
       strokeLine(gm.map(ll), putLine(shut ? L_PATH : L_TRACK, false, nameOf(r.name || "")));
     }
     for (const e of extra || []) if (e.pts && e.pts.length > 1 && !e.nogo) {
-      const put = putLine(L_PATH, false, nameOf(e.name || ""));
+      const path = putLine(L_PATH, false, nameOf(e.name || "")), put = e.ski ? (i) => { if (!g.line[i]) g.flag[i] |= F_LINE; path(i); } : (i) => { g.flag[i] &= ~F_LINE; path(i); };   // (a trail on the same spot counts, whichever came first)
       strokeLine(e.pts.map(ll), e.way ? (i) => { put(i); g.name[i] = nameOf(e.name || ""); g.flag[i] |= F_WAY; } : put);
     }
     // Ground that can't be crossed though the terrain model says it can (Skiing's data/ski-hand/ "nogo": a ridge of rock
@@ -839,8 +839,8 @@
     }
     return out;
   }
-  window.tfFishRoute = { button, clear, publicRoads, start: (lat, lon, name, from) => start([lat, lon], name || "", from || null), _build: build, _describe: describe, _buildGrid: buildGrid, _boxAround: boxAround, _warm: warm,
+  window.tfFishRoute = { button, clear, publicRoads, start: (lat, lon, name, from) => start([lat, lon], name || "", from || null), _build: build, _search: search, _describe: describe, _buildGrid: buildGrid, _boxAround: boxAround, _warm: warm,
     groundName: (k) => (GROUND[k] ? GROUND[k][0] : "the bush"),
     // ski-route.js (Skiing's safest way): the grid's parts it reads.
-    _grid: { G, F_PAVED, F_WAY, L_MOTOR, L_STEPS, F_STREAM, F_RIVER, F_BRIDGE, F_PARK, L_PATH, L_TRACK, blocked, cellLL, cellAt, simplify, mx, my, unx, uny } };   // cabin-trip.js: the way in to a hut
+    _grid: { G, F_PAVED, F_WAY, L_MOTOR, L_STEPS, F_STREAM, F_RIVER, F_BRIDGE, F_PARK, F_LINE, L_PATH, L_TRACK, blocked, cellLL, cellAt, simplify, mx, my, unx, uny } };   // cabin-trip.js: the way in to a hut
 })();

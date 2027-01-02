@@ -239,10 +239,13 @@
     if (own) { own.fire("click", { latlng }); return; }
     map.fire("click", { latlng, layerPoint: map.latLngToLayerPoint(latlng), containerPoint: map.latLngToContainerPoint(latlng), from3d: true });
   });
+  window.tfNativeOwn = nearOwn;   // native-map.js: a tap with no tool on (a tour shown with its other way)
   function nearOwn(latlng) {
     const p = map.latLngToContainerPoint(latlng);
     let best = null, bd = 18;
     for (const l of leaves()) {
+      // A label with a tap of its own (Skiing's other way): about its size round its spot.
+      if (l instanceof L.Marker && l.options.tfTool) { const q = map.latLngToContainerPoint(l.getLatLng()); if (Math.abs(q.x - p.x) < 60 && Math.abs(q.y - p.y) < 20) return l; continue; }
       if (!(l instanceof L.Polyline) || l.options.interactive === false || !l.listens("click")) continue;
       let lls = l.getLatLngs();
       if (!lls.length) continue;

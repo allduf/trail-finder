@@ -1,0 +1,13 @@
+Skiing: when a mapped trail is much shorter than the Less exposed way up, the tour shows both, and you pick one on the map or the card. ||| Ski : quand un sentier cartographié est beaucoup plus court que la montée du Chemin moins exposé, la sortie montre les deux, et vous en choisissez un sur la carte ou la fiche.
+Your tour, by the trail ||| Votre sortie, par le sentier
+By the trail ||| Par le sentier
+Less exposed ||| Moins exposé
+Two ways up ||| Deux façons de monter
+Your tour now ||| Votre sortie en ce moment
+Use this way ||| Prendre ce chemin
+little or no 30°+ slopes on the terrain map ||| peu ou pas de pentes de 30° et plus sur la carte du terrain
+By the trail follows mapped trails, also across steep slopes. Slopes are read from a terrain model, not from the trail itself. An estimate. ||| Par le sentier suit les sentiers cartographiés, même dans les pentes raides. Les pentes viennent d'un modèle de terrain, pas du sentier lui-même. Une estimation.
+The way up follows the mapped trail, also where it crosses 30°+ slopes. Off the trail, and on the way down, it's found as the less exposed way is. ||| La montée suit le sentier cartographié, même là où il traverse des pentes de 30° et plus. Hors du sentier, et à la descente, le chemin est trouvé comme le chemin moins exposé.
+Along the trail, the slopes, the avalanche forecast and the weather don't change where it goes. Off the trail, they're weighed as in the less exposed way. ||| Le long du sentier, les pentes, le bulletin d'avalanche et la météo ne changent pas le tracé. Hors du sentier, ils sont pesés comme dans le chemin moins exposé.
+Along the trail, the slopes don't change where it goes. Off the trail, they're weighed as in the less exposed way. ||| Le long du sentier, les pentes ne changent pas le tracé. Hors du sentier, elles sont pesées comme dans le chemin moins exposé.
+Along the trail, the slopes and the avalanche forecast don't change where it goes. Off the trail, they're weighed as in the less exposed way. ||| Le long du sentier, les pentes et le bulletin d'avalanche ne changent pas le tracé. Hors du sentier, ils sont pesés comme dans le chemin moins exposé.

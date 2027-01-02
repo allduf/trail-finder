@@ -528,7 +528,10 @@
       following = true;
       try { map.panBy([at.x - (e.x - r.left), at.y - (e.y - r.top)], { animate: false }); } finally { following = false; }
     }
-    if (l) l.fire("click", { latlng });
+    // A tool's own line with a tap of its own (Skiing: a tour's other way, "By the trail") isn't among the trails sent.
+    const own = window.tfNativeOwn && document.body.classList.contains("sport-ski") ? window.tfNativeOwn(latlng) : null;
+    if (own) own.fire("click", { latlng, hit: l });
+    else if (l) l.fire("click", { latlng });
     else map.fire("click", { latlng, layerPoint: map.latLngToLayerPoint(latlng), containerPoint: map.latLngToContainerPoint(latlng) });
   });
   function openDetails(e) {

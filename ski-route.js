@@ -148,9 +148,13 @@
   // These weights (SIDEHILL, kUp, the slope and danger terms) are judgment, set from the AST/ATES rules of thumb and the
   // Munter reduction method's doubling per danger level, not measured odds.
   const SIDEHILL = 1.5, SIDE_GRADE = Math.tan(15 * RAD), SKIN_DOWN = -0.1;
+  const TRAIL_GRADE = 0.35;
   const mult = (sk, risk, skin, side) => 1 + risk * (skin ? sk.kUp : sk.kDown) * (side ? SIDEHILL : 1);
-  function costFn(FR) {
-    const { blocked, F_PAVED, L_MOTOR, L_PATH } = FR._grid;
+  // trail: the second way a tour can show (alex 2027-01-01, Wedgemount: "The uphill should pass by the trail no?", then
+  // "Show both, I pick on the map"). Ground along a mapped trail or road counts for its time only, not its slope or
+  // exposure; every step off one is weighed exactly as in the less exposed way. Unknown and no-go ground stay uncrossed.
+  function costFn(FR, trail) {
+    const { blocked, F_PAVED, F_LINE, L_MOTOR, L_PATH } = FR._grid;
     return (g, a, b, d) => {
       if (blocked(g, a) || blocked(g, b)) return Infinity;
       const sk = g.sk, ln = g.line[b];
@@ -162,11 +166,13 @@
       // a missing height made dh 0 and the slope 0, the cheapest ground there is. No sk.unk: a grid prep didn't read.
       const sk0 = g.sk;
       if (!g.hasH || !sk0 || !sk0.unk || sk0.unk[a] || sk0.unk[b]) return Infinity;
-      const dh = g.h[b] - g.h[a];
+      let dh = g.h[b] - g.h[a];
       if (!(dh === dh)) return Infinity;
+      const onTrail = trail && ln && g.line[a] && !((g.flag[a] | g.flag[b]) & F_LINE);   // a trail or road, not a ski line drawn there (a run or a chute)
+      if (onTrail) dh = Math.max(-TRAIL_GRADE * d, Math.min(TRAIL_GRADE * d, dh));   // a mapped trail's switchbacks are finer than the grid (as fish-route.js)
       if ((!g.line[a] || !g.line[b]) && Math.abs(dh) / d > 1) return Infinity;   // over 45° straight up or down
       let t = (d * x) / 1.1 + Math.max(0, dh) / 0.12 + Math.max(0, -dh) * 0.4;
-      if (!sk.deg.length) return t;
+      if (!sk.deg.length || onTrail) return t;
       const dg = Math.max(sk.deg[a], sk.deg[b]);
       if (dg > 35) t *= 1 + (dg - 35) / 6;   // hard to skin up or ski down, avalanche or not
       const skin = dh > SKIN_DOWN * d, side = skin && dg >= 30 && Math.abs(dh) < SIDE_GRADE * d;
@@ -315,13 +321,14 @@
     try {
       // Mapped routes (OpenStreetMap and data/ski-hand/) go in as paths: a little quicker than open snow, weighed for avalanche
       // terrain like any other ground (a documented way's bootpack crux is followed as drawn, see wayOf).
-      const rs = await S.near(c, km), out = rs.flatMap((r) => r.lines.map((pts) => ({ pts, name: r.name || "" })));
+      const rs = await S.near(c, km), out = rs.flatMap((r) => r.lines.map((pts) => ({ pts, name: r.name || "", ski: r.type !== "access" })));
       // Ground the terrain model makes look easy but isn't (data/ski-hand/ "nogo": Phalanx's pinnacled south ridge): never crossed.
       for (const n of (S.nogo && S.nogo(c, km)) || []) out.push({ pts: n.pts, nogo: true });
       return out;
     } catch { return []; }
   }
-  function total(legs, av, extra) {
+  function total(legs0, av, extra) {
+    const legs = legs0.map((l) => ({ ...l, runs: l.runs.map((r) => ({ ...r })) }));   // its own copies: a leg can be in both ways (route's trail)
     // Where each run starts and ends along the whole tour (m), and the regroup places on the way (for the map and the card).
     const safe = [];
     { let D = 0; for (const l of legs) for (const r of l.runs) { r.at0 = Math.round(D); for (const q of r.safe || []) safe.push({ d: Math.round(D + q.off), at: [+q.at[0].toFixed(6), +q.at[1].toFixed(6)], kind: q.kind }); D += r.m; r.at1 = Math.round(D); delete r.safe; } }
@@ -366,7 +373,7 @@
   async function route(pts, av, onStep) {
     const { S, FR } = await finder();
     warm(FR, pts);
-    const cost = costFn(FR), legs = [];
+    const cost = costFn(FR), legs = [], climbs = [];   // climbs: the legs a mapped trail could make much shorter, for trail()
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i];
       if (window.tfLeaflet.distance(a, b) > MAX_LEG_M) return { fail: "far", leg: i, km: Math.round(window.tfLeaflet.distance(a, b) / 1000) };
@@ -392,6 +399,8 @@
         if (window.tfLeaflet.distance(p[0], p[1]) < 25) continue;
         const leg = await searchLeg(S, FR, cost, p[0], p[1], av, say);
         if (leg.fail) return { fail: leg.fail, leg: i };
+        if (parts.length === 1 && climbs.length < 2 && mayTrail(FR, leg, a, b)) climbs.push({ at: legs.length, g: leg.g, a, b });
+        delete leg.g;
         got.push(leg);
       }
       const one = got.length === 1 ? got[0] : { runs: got.flatMap((l) => l.runs), steps: got.flatMap((l) => l.steps),
@@ -406,7 +415,33 @@
     // What still doubles back inside a leg (the points you put in are where a tour may turn round) goes to the app's
     // error list, so it's seen and fixed.
     if (window.tfNoBack) legs.forEach((l) => window.tfNoBack.check("Skiing tour", l.runs.flatMap((r) => r.pts)));
-    return total(legs, av, { from: "pts" });
+    const out = total(legs, av, { from: "pts" });
+    // The same tour with its climbs by the mapped trail, when one is there and much shorter: a promise of it, or of null.
+    // Asked for once the way above is on the map, on the grids already read: nothing waits for it.
+    if (climbs.length) out.trail = async () => {
+      const l2 = legs.slice(), c2 = costFn(FR, true);
+      let n = 0;
+      for (let c; (c = climbs.shift());) { const t = await trailLeg(FR, c2, c, legs[c.at], av); if (t) { l2[c.at] = t; n++; } }
+      return n ? total(l2, av, { from: "pts" }) : null;
+    };
+    return out;
+  }
+  // A climb whose found way is much longer than the straight line: only those keep their grid (about 15 MB) for trail(),
+  // two at most.
+  const TRAIL_UP = 150, TRAIL_SHORTER = 0.75, TRAIL_ON = 0.6;
+  const lenOf = (leg) => leg.runs.reduce((t, r) => t + r.m, 0);
+  function mayTrail(FR, leg, a, b) {
+    const g = leg.g, ca = FR._grid.cellAt(g, a[0], a[1]), cb = FR._grid.cellAt(g, b[0], b[1]);
+    return g.h[cb] - g.h[ca] >= TRAIL_UP && window.tfLeaflet.distance(a, b) < TRAIL_SHORTER * lenOf(leg);
+  }
+  // That climb by the mapped trail, or null: no trail most of the way, or not much shorter.
+  async function trailLeg(FR, cost, { g, a, b }, leg, av) {
+    const res = await FR._search(g, b, { you: a, cost });
+    if (!res || !res.cells) return null;
+    const on = res.cells.filter((c) => g.line[c] && !(g.flag[c] & FR._grid.F_LINE)).length;
+    if (on < TRAIL_ON * res.cells.length) return null;
+    const t = finishLeg(FR, g, res.cells, a, b, av);
+    return lenOf(t) <= TRAIL_SHORTER * lenOf(leg) ? t : null;
   }
   // Is one of these points on ground whose height didn't load (or outside the grid)?
   // Also when any height in the grid the way was found on is missing: the search went around that ground without reading
@@ -427,8 +462,11 @@
     // The line is joined to the two points below (up to a few cells from where the search stopped): when a point itself
     // sits on unknown ground, that join would be drawn over it, so the leg fails the same way (Skiing bug hunt 2026-12-10, A1).
     if (endUnknown(FR, out.g, [a, b])) return { fail: "net" };
-    const cells = out.res.cells;   // from a to b
-    const pc = pieces(FR, out.g, cells, av);
+    return { ...finishLeg(FR, out.g, out.res.cells, a, b, av), g: out.g };
+  }
+  // The cells of a way from a to b as a leg: its pieces and steps, joined to the two points.
+  function finishLeg(FR, g, cells, a, b, av) {
+    const pc = pieces(FR, g, cells, av);
     // The search stops within a cell or two of a (and starts from open ground near b when b is on a rock face), so
     // the line is joined to the points themselves: each leg starts and ends exactly on its points, with no gap
     // between one leg and the next (alex 2026-11-04 screenshot: the way broke off before points 4 and 5).
@@ -438,7 +476,7 @@
       if (d0 > 2) { f.pts.unshift([+a[0].toFixed(6), +a[1].toFixed(6)]); f.m += d0; if (pc.steps[0]) pc.steps[0].m += Math.round(d0); }
       if (d1 > 2) { l.pts.push([+b[0].toFixed(6), +b[1].toFixed(6)]); l.m += d1; if (pc.steps.length) pc.steps[pc.steps.length - 1].m += Math.round(d1); }
     }
-    return { ...pc, straight: straight(FR, out.g, a, b) };
+    return { ...pc, straight: straight(FR, g, a, b) };
   }
   // A documented way up (data/ski-hand/ route with "way": the skin track and bootpack everyone uses, alex 2026-11-05:
   // "a chute that you need to boot pack call stairs master to go at the top of poop chutes"): taken when it starts
@@ -558,5 +596,5 @@
     return total([{ ...pieces(FR, out.g, cells, av), straight: straight(FR, out.g, start, spot) }], av, { from: "road", start, park });
   }
 
-  window.tfSkiRoute = { route, fromRoad, warm: (pts, near) => finder().then(({ FR }) => warm(FR, pts, near)).catch(() => {}), CLS, ASP, ASP_NAME, BAND_NAME, _prep: prep, _slopeTerm: slopeTerm, _cost: costFn };   // _cost: for the phone test (unknown ground is never crossed, Skiing bug hunt 2026-12-10)
+  window.tfSkiRoute = { route, fromRoad, warm: (pts, near) => finder().then(({ FR }) => warm(FR, pts, near)).catch(() => {}), CLS, ASP, ASP_NAME, BAND_NAME, _prep: prep, _slopeTerm: slopeTerm, _cost: costFn, _trailCost: (FR) => costFn(FR, true) };   // _cost: for the phone test (unknown ground is never crossed, Skiing bug hunt 2026-12-10)
 })();
