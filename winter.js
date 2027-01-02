@@ -271,10 +271,13 @@ window.tfDragSort = (root, o) => {
   const janF = (f) => !!f && /^jan-/.test(f.id || "");
   // No rating at a spot in Japan: in one of JAN's areas, or the nearest one and how far (its base villages lie just outside
   // JAN's own outlines), with that area's own bulletins a tap away.
+  // (when that area's page was last really read, scripts/avy-saved-check.mjs: a copy kept from last night isn't this
+  // morning's "none"; second look Z13)
+  const janReadAt = (a) => (a && a.readAt && Date.parse(a.readAt)) || 0;
   function jpNone(a, lat, lon) {
     const nb = a ? null : nearestArea(lat, lon, true), at = a || (nb && nb.a), id = at && /^jan-(\d+)$/.exec(at.id || "");
     const link = siteLink(id ? { ...AVY_SITE.jp, name: `${at.name.replace(/ \(Japan\)$/, "")} on nadare.jp`, url: `${AVY_SITE.jp.url}&area_id=${id[1]}` } : AVY_SITE.jp);
-    return `<span>${a ? "No danger rating here right now." : "No avalanche bulletin covers this spot."}</span> ${nb ? `<span>${esc(`The nearest is ${at.name.replace(/ \(Japan\)$/, "")}, ${uKm(Math.max(nb.km, 1), 0)} away: snow and danger can be very different here.`)}</span> ` : ""}<span>${AVY_SITE.jp.season}</span> ${link}`;
+    return `<span>${a ? "No danger rating here right now." : "No avalanche bulletin covers this spot."}</span> ${nb ? `<span>${esc(`The nearest is ${at.name.replace(/ \(Japan\)$/, "")}, ${uKm(Math.max(nb.km, 1), 0)} away: snow and danger can be very different here.`)}</span> ` : ""}<span>${AVY_SITE.jp.season}</span>${janReadAt(at) ? ` <span>Last read</span> <span>${esc(issuedAt(janReadAt(at), true))}</span>.` : ""} ${link}`;
   }
   // Whose rating a card shows: the bulletin's own source (before 2026-12-10, cards in Japan said Avalanche Canada).
   const isJan = (f, lat, lon) => (f ? /^jan-/.test(f.id || "") : lat != null && inJapan(lat, lon));
@@ -308,11 +311,12 @@ window.tfDragSort = (root, o) => {
     if (!L || !L.text || lat == null || !Array.isArray(L.ring) || example) return "";
     const ring = []; for (let i = 0; i + 1 < L.ring.length; i += 2) ring.push([L.ring[i], L.ring[i + 1]]);
     if (!inPoly(lat, lon, ring)) return "";
-    const t = Date.parse(L.issued), age = Date.now() - t, old = !(t > 0) || age > 30 * 3600e3;
+    // (yesterday's report talks of "this morning": said so as soon as Japan's day has changed; second look Z5, 2027-01-01)
+    const t = Date.parse(L.issued), age = Date.now() - t, jpDay = (x) => Math.floor((x + 9 * 3600e3) / 864e5), ago = jpDay(Date.now()) - jpDay(t);
     if (!(t > 0) || age > 96 * 3600e3) return "";
     // (the report's own first line is its title again, "Niseko Avalanche Information No.21": said once, phone test 7, 2027-01-01)
     const text = String(L.text).replace(/^\s*Niseko Avalanche Info(?:rmation)?\s*(?:No\.?)?\s*\d+\s*\.?\s*(?:\n+|$)/i, "");
-    return `<h5>${esc(L.title)}${L.no ? ` No. ${esc(L.no)}` : ""}</h5><p class="sk-note"><span>${esc(L.owner)}</span>${t > 0 ? ` (<span>${esc(issuedAt(t, true))}</span>)` : ""}. <span>In their own words, with no danger rating.</span>${old ? ` <span>A newer report may be out.</span>` : ""}</p>${text.split(/\n\n+/).filter(Boolean).map((x) => `<p class="sk-pre">${esc(x)}</p>`).join("")}<p><a href="${esc(L.url)}" target="_blank" rel="noopener">Full report on niseko.nadare.info</a></p>`;
+    return `<h5>${esc(L.title)}${L.no ? ` No. ${esc(L.no)}` : ""}</h5><p class="sk-note"><span>${esc(L.owner)}</span>${t > 0 ? ` (<span>${esc(issuedAt(t, true))}</span>)` : ""}. <span>In their own words, with no danger rating.</span></p>${ago > 0 ? `<p class="sk-note"><b>${ago === 1 ? "This is yesterday's report." : "This report is more than a day old."}</b> <span>A newer report may be out.</span></p>` : ""}${text.split(/\n\n+/).filter(Boolean).map((x) => `<p class="sk-pre">${esc(x)}</p>`).join("")}<p><a href="${esc(L.url)}" target="_blank" rel="noopener">Full report on niseko.nadare.info</a></p>`;
   };
 
   const css = document.createElement("style");
@@ -1333,12 +1337,20 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     }
     return best;
   }
+  // "hut:closed": listed as closed by its source. "hut:overnight" no: a day lodge or warm-up cabin. No stay there.
+  const BEDS = ["capacity", "reservation", "reservation:website"];
+  const noNight = (h) => !!h.tags && (h.tags["hut:closed"] === "yes" || h.tags["hut:overnight"] === "no");
   const opRule = (h) => hutInfo.ops.find((o) => o.re.test((h.tags && h.tags.operator) || ""));
   function withFacts(h, e) {
     if (e) { h.tags = { ...(h.tags || {}), ...e.tags }; h.facts = e; if (!h.name) h.name = e.name; }
     else if (h.facts && h.facts.keys) { h.tags = { ...h.tags, ...h.facts.tags }; }   // added again with the map's tags
     const o = opRule(h);
     if (o) { h.tags = { ...o.tags, ...h.tags }; if (!h.facts) h.facts = o; }
+    // The map's own beds and booking are not for a day lodge, and a closed hut keeps nothing to book, pay or visit.
+    if (noNight(h)) {
+      const own = { ...(o && o.tags), ...(h.facts && h.facts.tags) }, shut = h.tags["hut:closed"];
+      for (const k of shut ? [...BEDS, "fee", "charge", "website", "url", "contact:website"] : BEDS) if (shut || own[k] == null) delete h.tags[k]; else h.tags[k] = own[k];
+    }
     // The ACC's old hut pages (alpineclubofcanada.ca/web/ACCMember/...), still on many map huts, are gone.
     if (/alpineclubofcanada\.ca\/web\//i.test((h.tags && h.tags.website) || "")) h.tags = { ...h.tags, website: "https://alpineclubofcanada.ca/huts/" };
     return h;
@@ -2098,7 +2110,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         const ele = x.h.tags?.ele && parseFloat(x.h.tags.ele);
         ic = `<span class="sk-ic"><span class="sk-dot" style="background:${HUT.color}"></span></span>`;
         nm = esc(x.h.name || "Hut");
-        sub = [esc(KIND[x.h.kind] || "Hut"), ele ? fmtM(ele) + " high" : "", x.h.tags?.capacity ? `sleeps ${esc(x.h.tags.capacity)}` : "",
+        sub = [esc(KIND[x.h.kind] || "Hut"), x.h.tags?.["hut:closed"] ? "<b>Listed as closed</b>" : "", ele ? fmtM(ele) + " high" : "", x.h.tags?.capacity ? `sleeps ${esc(x.h.tags.capacity)}` : "",
           mustBook(x.h) ? "<b>book ahead</b>" : x.h.tags?.reservation === "no" ? "no booking" : ""].filter(Boolean).join(" · ");
       }
       return `<li><button type="button" data-i="${i}"${cur ? ' aria-current="true"' : ""}>${ic}<span class="sk-tx"><span class="nm">${nm}</span><span class="sub">${sub}</span></span>${away(x.d)}</button></li>`;
@@ -2879,7 +2891,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     heating: (v) => ["Heat", { wood: "Wood stove", propane: "Propane heater", gas: "Gas heater", electric: "Electric", no: "None", none: "None" }[v] || v],
     drinking_water: (v, t) => ["Water", [{ yes: "Drinking water", no: "No drinking water" }[v] || v, t["drinking_water:note"]].filter(Boolean).join(": ")],
     "drinking_water:note": null, toilets: (v, t) => ["Toilet", [{ yes: "Yes", no: "None" }[v] || v, t["toilets:note"]].filter(Boolean).join(": ")], "toilets:note": null,
-    season: (v) => ["Season", v],
+    season: (v) => ["Season", v], "hut:closed": null, "hut:overnight": null,
     "piste:type": null, name: null, "piste:name": null,
     // Sépaq and Parks Canada trails (data/ski-canada/)
     park: (v) => ["Park", v], sector: (v) => ["Sector", v], difficulty: (v) => ["Difficulty", FR_DIFF[v] || v], "winter difficulty": (v) => ["Difficulty in winter", v],
@@ -2907,7 +2919,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   function tagsHtml(r) {
     const plain = [];
     for (const [k, v] of Object.entries(r.tags || {})) {
-      if (/^winter:closure/.test(k) && r.lat == null && !r.area) continue;   // a route's card shows it at the top (closeLead)
+      if (/^winter:closure/.test(k) && ((r.lat == null && !r.area) || r.tags["hut:closed"])) continue;   // at the top of the card (closeLead, bookHtml)
       const f = PLAIN[k];
       if (f === null) continue;
       const out = f ? f(v, r.tags) : r.src === "c2c" ? [k[0].toUpperCase() + k.slice(1), v] : null;
@@ -2927,15 +2939,17 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const BOOK = { required: "Must be booked ahead", yes: "Booking recommended", recommended: "Booking recommended", members_only: "Club members only", no: "No booking: first come, first served" };
   function bookHtml(h) {
     const t = h.tags || {}, how = BOOK[t.reservation];
-    const link = siteOf(t["reservation:website"]) || (t.reservation && t.reservation !== "no" ? siteOf(t.website) : "");
-    if (!how && !t.charge && !t.capacity && !link) return "";
-    const facts = [t.charge || (t.fee === "no" ? "Free" : ""), t.capacity ? `Sleeps ${t.capacity}` : ""].filter(Boolean);
     const from = h.facts && h.facts.src ? `<a href="${esc(h.facts.src)}" target="_blank" rel="noopener">${esc(h.facts.src.replace(/^https?:\/\/(www\.)?/, "").split("/")[0])}</a>` : "";
+    if (t["hut:closed"]) return `<p class="sk-wbst closed" role="note"><span>Listed as closed</span><small class="sk-note"> <span>${esc(t["winter:closure"] || "")}</span> <span>Source:</span> ${from}</small></p>`;
+    const link = siteOf(t["reservation:website"]) || (t.reservation && t.reservation !== "no" ? siteOf(t.website) : "");
+    if (!how && !t.charge && !t.capacity && !link && !t["booking:note"]) return "";
+    const facts = [t.charge || (t.fee === "no" ? "Free" : ""), t.capacity ? `Sleeps ${t.capacity}` : ""].filter(Boolean);
+    const day = h.facts && h.facts.keys && (h.facts.checked || (hutInfo && hutInfo.checked));   // its own date when it was looked up before the rest
     return `<div class="sk-book${t.reservation === "required" || t.reservation === "members_only" ? " must" : ""}">
       ${how ? `<b>${esc(how)}</b>` : ""}${facts.length ? `<span>${facts.map(esc).join(" · ")}</span>` : ""}
       ${t["booking:note"] ? `<span class="sk-note">${esc(t["booking:note"])}</span>` : ""}
       ${link ? `<a class="sk-bookbtn" href="${esc(link)}" target="_blank" rel="noopener">${t.reservation === "no" ? "Hut page ↗" : "Book ↗"}</a>` : ""}
-      ${from ? `<span class="sk-note">From ${from}${hutInfo && hutInfo.checked && h.facts.keys ? `, checked ${esc(hutInfo.checked)}` : ""}</span>` : ""}</div>`;
+      ${from ? `<span class="sk-note">From ${from}${day ? `, checked ${esc(day)}` : ""}</span>` : ""}</div>`;
   }
   // Huts and camptocamp routes within 2 km of the route.
   function nearbyHtml(info) {
@@ -3456,6 +3470,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // GPX, Go); the rest is under "More details", which stays open once opened.
     const isRoute = !isHut && !r.area;
     const len = isRoute ? group.reduce((s, x) => s + km(x), 0) : 0;
+    const shut = isHut && !isStart && !!(r.tags && r.tags["hut:closed"]);   // a hut listed as closed: that comes first, over its photos
     const card = isRoute ? `<div class="sk-rc">
         <img class="sk-rc-ph" id="skRcPh" alt="" hidden referrerpolicy="no-referrer">
         <div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${esc(title)}</h3></div>
@@ -3463,6 +3478,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         ${r.wb ? `<p class="sk-wbst" id="skWbSt"><span>Whistler Blackcomb's status today</span> <b>…</b></p>` : ""}
         ${closeLead(r)}
         ${jpVolc(pt[0], pt[1])}
+        ${r.src === "hw" ? `<div id="skGate"></div>` : ""}
         ${club ? clubLead(club.c, r) : ""}
         ${place && place.lns && place.lns.length > 1 ? `<p class="sk-hint sk-lines">One of ${place.lns.length} lines with this name here: this card is for the one you picked.</p>` : ""}
         ${isUphill(r) ? `<p class="sk-hint sk-up">⬆ ${esc(UP_ABOUT)}</p>` : r.walk ? `<p class="sk-hint">${esc(WALK_ABOUT)}</p>` : ""}
@@ -3477,11 +3493,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         </div>
         ${mine || !window.tfRide ? "" : `<div class="sk-from" id="skFrom" hidden></div>`}
         <button type="button" class="sk-more-btn" id="skMoreBtn" aria-expanded="${moreOpen}" aria-controls="skMore">${moreOpen ? "Fewer details ▴" : "More details: avalanche check, slopes, forecast, weather ▾"}</button>
-      </div>` : `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${esc(title)}</h3></div>${isHut && !isStart && !/^(parking|trailhead)$/.test(r.kind) ? `<div id="skHutPh" class="sk-hutphs"><p class="sk-note sk-hutph-none">Looking for photos of the hut…</p></div>` : ""}${isHut && !isStart ? bookHtml(r) : ""}`;
+      </div>` : `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${esc(title)}</h3></div>${shut ? bookHtml(r) : ""}${isHut && !isStart && !/^(parking|trailhead)$/.test(r.kind) ? `<div id="skHutPh" class="sk-hutphs"><p class="sk-note sk-hutph-none">Looking for photos of the hut…</p></div>` : ""}${isHut && !isStart && !shut ? bookHtml(r) : ""}`;
     d.innerHTML = `${card}<div id="skMore"${isRoute && !moreOpen ? " hidden" : ""} class="sk-morebox">
       ${r.src === "hw" && r.tags && r.tags["hw:closed"] ? `<p class="sk-wbst closed" role="note"><span>Closed or gone, as Hokkaido Wilds says on its page</span><small class="sk-note"> <span>Source:</span> <a href="${esc(r.url)}" target="_blank" rel="noopener">hokkaidowilds.org</a></small></p>` : ""}
       ${isRoute ? "" : jpVolc(pt[0], pt[1])}
-      ${isHut && !isStart ? `<p class="sk-hint">${esc(r.src === "hw" ? HW_HUT : HUT_ABOUT[r.kind] || HUT_ABOUT.basic_hut)}</p>` : ""}
+      ${isHut && !isStart && !noNight(r) ? `<p class="sk-hint">${esc(r.src === "hw" ? HW_HUT : HUT_ABOUT[r.kind] || HUT_ABOUT.basic_hut)}</p>` : ""}
       <dl><dt>Type</dt><dd>${esc(isStart ? t.label + " (start point only; see camptocamp for the route)" : isHut ? KIND[r.kind] || (r.kind || "hut").replace(/_/g, " ") : kindLabel(r, t))}</dd>
       ${isHut ? "" : r.area ? `<dt>Size</dt><dd>${hectares(r).toFixed(0)} ha: mapped as an area (a bowl or zone), not a line to follow</dd>`
         : `<dt>Length</dt><dd>${uKm(group.reduce((s, x) => s + km(x), 0))}${group.length > 1 ? ` (${group.length} pieces)` : ""}</dd>`}
@@ -3499,6 +3515,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       <div class="sk-sec" id="skSnowNear" hidden></div>
       ${mine ? "" : `<div class="sk-sec" id="skPh"><h4>Photos</h4><p class="sk-note">Looking for photos…</p></div>
       <p class="sk-note">From ${src}</p>`}</div>`;
+    // A tour that leaves through a resort's gates leads with that resort's rule (rule 13; Japan second look Z3, 2027-01-01:
+    // Niseko's loop through Gate 2 or 3 never named the Niseko Rules). Written in data/ski-areas.json, filled once it's in.
+    if (r.src === "hw" && window.tfSkiAreas && window.tfSkiAreas.gateOf) window.tfSkiAreas.gateOf(r.id).then((a) => {
+      const el = $("skGate");
+      if (!a || !a.gate || !el || !live()) return;
+      el.innerHTML = `<p class="sk-wbst closed" role="note"><span>${esc(a.gate)}</span></p><button type="button" class="sk-more-btn">Access rules and sources: <span>${esc(a.name)}</span></button>`;
+      el.querySelector("button").onclick = () => window.tfSkiAreas.open(a.id);
+    }).catch(() => {});
     const moreBtn = $("skMoreBtn");
     if (moreBtn) moreBtn.addEventListener("click", () => {
       moreOpen = $("skMore").hidden; store.set("skiMore", moreOpen);
@@ -5973,6 +5997,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       // Never back to an older bulletin (a phone's own saved copy of the file).
       for (const n of fresh) {
         const i = avy.areas.findIndex((a) => a.id === n.id), o = i >= 0 ? avy.areas[i] : null;
+        if (o && janReadAt(n) > janReadAt(o)) o.readAt = n.readAt;
         if (o && o.forecast && !(n.forecast && Date.parse(n.forecast.issued) >= Date.parse(o.forecast.issued))) continue;
         if (n.forecast) n.forecast.liveAt = n.forecast.liveAt || at;
         if (o) avy.areas[i] = n; else avy.areas.push(n);
@@ -7316,7 +7341,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if (sport === "ski") {
       // In Japan the ratings only (janNote): no stripes on the slopes, so none in the key.
       const jpKey = !example && avySite(map.getCenter().lat, map.getCenter().lng) === AVY_SITE.jp;
-      if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [jpKey ? d.color : `linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, dangerWord(i + 1).replace(/^Consid[ée]rable$/, "Consid.")])).replace("</button>", `${jpKey ? "" : `<span class="bt">Stripes: this bulletin's problems</span>`}${avyKeySrc()}</button>`));
+      // (Japan, no rating at the middle of the map: the scale alone said nothing of why; slopes beside it can have one; second look Z17)
+      const avSrc = avyOn ? avyKeySrc() : "";
+      if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [jpKey ? d.color : `linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, dangerWord(i + 1).replace(/^Consid[ée]rable$/, "Consid.")])).replace("</button>", `${jpKey ? "" : `<span class="bt">Stripes: this bulletin's problems</span>`}${avSrc || (jpKey && avy ? `<span class="bt">No danger rating at the middle of the map right now.</span>` : "")}</button>`));
       if (shown.has("slope")) out.push(bar(slopePal === "fatmap" ? "Slope angle (from 25°)" : "Slope angle", SLOPE.map((s) => [s[2], s[3]])));
       if (shown.has("aspect")) out.push(bar("Slope direction, 25°+", ASPECTS.map((s, i) => [ASPECT_COLORS[i], s.toUpperCase()])));
       if (shown.has("flats")) out.push(bar(map.getZoom() < 11 ? "Flats: zoom in" : "Flats", [[`rgba(${FLAT_RGB.join(",")},.6)`, `under ${FLAT_DEG}°`]]));

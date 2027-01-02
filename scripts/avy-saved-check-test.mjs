@@ -63,6 +63,9 @@ ok(avyMerge(partial.concat([{ id: "jan-1", name: "Tateyama (Japan)", forecast: n
   ok(run({ failed: true, forecast: null }, late).a.ended === "2026-12-14T23:00:00Z", "  but when it ended, so the same danger the next morning doesn't ring again");
   ok(run({ forecast: null }).a.forecast === null, "  a page read with no bulletin stands");
   ok(run({ forecast: fc("jan-10") }).a.forecast.id === "jan-10", "  a new bulletin stands");
+  // The "Last read" time beside "No danger rating here" is the area's own: a page that didn't answer never counts as read (2027-01-01).
+  const l2 = [jan({ failed: true, forecast: null })]; janKeep(l2, { areas: [jan({ readAt: "2026-12-14T21:00:00Z" })] }, late);
+  ok(l2[0].readAt === "2026-12-14T21:00:00Z" && run({ forecast: null }).a.readAt === new Date(now).toISOString() && !run({ failed: true, forecast: null }).a.readAt, "  when an area was last read: only when its page answered");
 }
 
 // build-winter.mjs merges before it writes data/avalanche.json.

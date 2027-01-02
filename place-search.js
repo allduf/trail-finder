@@ -76,10 +76,13 @@ ul.ps-hits:empty { display: none; }
     state: ["Province", "🗺"], region: ["Region", "🗺"], county: ["Region", "🗺"], state_district: ["Region", "🗺"], district: ["Region", "🗺"],
     lake: ["Lake", "💧"], water: ["Lake", "💧"], reservoir: ["Lake", "💧"], river: ["River", "💧"], bay: ["Bay", "💧"], strait: ["Water", "💧"], island: ["Island", "🏝"],
     national_park: ["Park", "🌲"], protected_area: ["Park", "🌲"], park: ["Park", "🌲"], nature_reserve: ["Park", "🌲"], forest: ["Forest", "🌲"], wood: ["Forest", "🌲"],
+    aerodrome: ["Airport", "✈"], train_station: ["Train station", "🚆"],
     ski: ["Ski area", "⛷"], winter_sports: ["Ski area", "⛷"], alpine_hut: ["Hut", "🛖"], wilderness_hut: ["Hut", "🛖"], camp_site: ["Campground", "⛺"],
   };
   // Shops, bars, streets and buildings aren't places to go to: "Chic-Chocs" found a bar in Cyprus first.
   const JUNK = /^(amenity|shop|highway|building|office|craft|railway|man_made|emergency|healthcare|club|aeroway|power|telecom)$/;
+  // Airports and train stations are places to go to (Japan second look Z7, 2027-01-01: "New Chitose Airport" found nothing).
+  const stop = (k, v) => (k === "aeroway" && v === "aerodrome" ? v : k === "railway" && /^(station|halt)$/.test(v || "") ? "train_station" : "");
   const kindOf = (...ks) => { for (const x of ks) if (x && KIND[x]) return KIND[x]; const t = ks.find(Boolean); return [t ? t.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()) : "Place", "📍"]; };
   const cache = new Map();
   const turn = { nom: { last: 0, q: Promise.resolve() }, pho: { last: 0, q: Promise.resolve() } };
@@ -101,9 +104,9 @@ ul.ps-hits:empty { display: none; }
   async function nominatim(q, b) {
     const hits = await ask("nom", "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&addressdetails=1&viewbox="
       + [b.getWest(), b.getNorth(), b.getEast(), b.getSouth()].map((v) => v.toFixed(2)).join(",") + "&q=" + encodeURIComponent(q), { "Accept-Language": "en,fr" });
-    return hits.filter((h) => !JUNK.test(h.category)).map((h) => {
+    return hits.filter((h) => !JUNK.test(h.category) || stop(h.category, h.type)).map((h) => {
       const a = h.address || {}, bb = (h.boundingbox || []).map(Number), name = h.name || (h.display_name || "").split(",")[0];
-      return { name, kind: kindOf(h.type, h.addresstype, h.category), where: [[a.city, a.town, a.village, a.municipality, a.county, a.state_district, a.region].find((x) => x && x !== name), a.state, a.country_code !== "ca" && a.country],
+      return { name, kind: kindOf(stop(h.category, h.type) || h.type, h.addresstype, h.category), where: [[a.city, a.town, a.village, a.municipality, a.county, a.state_district, a.region].find((x) => x && x !== name), a.state, a.country_code !== "ca" && a.country],
         lat: +h.lat, lon: +h.lon, bb: bb.length === 4 ? bb : null, ca: a.country_code === "ca" };
     });
   }
@@ -116,9 +119,9 @@ ul.ps-hits:empty { display: none; }
   const phLang = (c) => (inCanada(c) ? "" : "&lang=en");
   async function photon(q, c) {
     const j = await ask("pho", `https://photon.komoot.io/api/?limit=10&lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}${phLang(c)}&q=` + encodeURIComponent(q));
-    return (j.features || []).filter((f) => !JUNK.test(f.properties.osm_key) && f.properties.name).map((f) => {
+    return (j.features || []).filter((f) => (!JUNK.test(f.properties.osm_key) || stop(f.properties.osm_key, f.properties.osm_value)) && f.properties.name).map((f) => {
       const p = f.properties, e = p.extent, ll = f.geometry.coordinates;
-      return { name: p.name, kind: kindOf(p.osm_value, p.type, p.osm_key), where: [[p.city, p.district, p.county].find((x) => x && x !== p.name), p.state, p.countrycode !== "CA" && p.country],
+      return { name: p.name, kind: kindOf(stop(p.osm_key, p.osm_value) || p.osm_value, p.type, p.osm_key), where: [[p.city, p.district, p.county].find((x) => x && x !== p.name), p.state, p.countrycode !== "CA" && p.country],
         lat: ll[1], lon: ll[0], bb: e && e.length === 4 ? [e[3], e[1], e[0], e[2]] : null, ca: p.countrycode === "CA" };
     });
   }
@@ -362,9 +365,9 @@ ul.ps-hits:empty { display: none; }
       ask("pho", `https://photon.komoot.io/api/?limit=12&lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}${inCa ? "&bbox=-141.1,41.6,-52.5,83.2" : ""}${phLang(c)}&q=` + encodeURIComponent(raw.trim()))
         .then((j) => {
           const kept = [];
-          const out = (j.features || []).filter((f) => { const p = f.properties; return p.name && !JUNK.test(p.osm_key) && !DROP_KIND.test(p.osm_value) && (!inCa || p.countrycode === "CA"); })
+          const out = (j.features || []).filter((f) => { const p = f.properties; return p.name && (!JUNK.test(p.osm_key) || stop(p.osm_key, p.osm_value)) && !DROP_KIND.test(p.osm_value) && (!inCa || p.countrycode === "CA"); })
             .map((f) => {
-              const p = f.properties, e = p.extent, ll = f.geometry.coordinates, kd = kindOf(p.osm_value, p.type, p.osm_key);
+              const p = f.properties, e = p.extent, ll = f.geometry.coordinates, kd = kindOf(stop(p.osm_key, p.osm_value) || p.osm_value, p.type, p.osm_key);
               const where = [[p.city, p.district, p.county].find((x) => x && x !== p.name), p.state].filter(Boolean).slice(-2);
               return { name: p.name, sub: [kd[0], ...where].join(" · "), kind: kd[0], ic: kd[1], lat: ll[1], lon: ll[0], bb: e && e.length === 4 ? [e[3], e[1], e[0], e[2]] : null, ca: p.countrycode === "CA", live: true };
             })
