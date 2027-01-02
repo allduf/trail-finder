@@ -56,13 +56,13 @@ dialog.ask-dlg form.ask-box label { position: absolute; width: 1px; height: 1px;
    below), says so in its placeholder, and its Go button turns into Ask while the words read like a question. The Ask box
    is only used inside the answer sheet now. */
 form.ask-box:not(.ask-in-dlg) { display: none !important; }
-.ask-will { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; margin: 2px 0 0; padding: 9px 12px; border-radius: 12px; border: 1px dashed #1f5fe0; font-size: .9rem; font-weight: 600; color: #1f5fe0; line-height: 1.3; }
+.ask-will { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; margin: 2px 0 0; padding: 9px 12px; border-radius: 12px; border: 1px dashed #1f5fe0; font-size: .9rem; font-weight: 600; color: var(--ink-link, #1f5fe0); line-height: 1.3; }
 .ask-will b { font-weight: 700; }
 #trailHits .hnote .ask-will { margin: 0; }
 .ask-will[hidden] { display: none; }
 #skFindForm.tf-asking ~ #skPlaceMsg, form.ps-box.tf-asking .ps-msg { display: none; }
 .ask-try { all: unset; display: none; box-sizing: border-box; cursor: pointer; font-size: .84rem; color: var(--muted); padding: 2px 2px 4px; line-height: 1.35; }
-.ask-try b { color: #1f5fe0; font-weight: 600; }
+.ask-try b { color: var(--ink-link, #1f5fe0); font-weight: 600; }
 dialog.ask-dlg { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); padding: 14px; width: min(540px, calc(100vw - 16px)); max-height: calc(100dvh - 24px); overflow: auto; box-sizing: border-box; box-shadow: 0 10px 40px rgba(0,0,0,.3); font: inherit; }
 dialog.ask-dlg::backdrop { background: rgba(0,0,0,.45); }
 dialog.ask-dlg h2 { margin: 0 0 8px; font-family: var(--font-display); font-size: 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -72,7 +72,7 @@ dialog.ask-dlg h3 { margin: 14px 0 6px; font-size: .76rem; font-weight: 800; let
 .ask-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
 .ask-chips li { font-size: .76rem; padding: 2px 9px; border-radius: 999px; background: var(--chip, #eef1f4); border: 1px solid var(--line); }
 .ask-note { margin: 6px 0 0; color: var(--muted); font-size: .8rem; }
-.ask-warn { color: #b45309; }
+.ask-warn { color: var(--ink-warn, #b45309); }
 .ask-care { margin: 12px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid #1f5fe0; border-radius: 12px; font-size: .95rem; line-height: 1.45; }
 .ask-care p { margin: 8px 0 0; }
 .ask-care p a { color: var(--accent, #1f6f4a); }
@@ -81,7 +81,7 @@ dialog.ask-dlg h3 { margin: 14px 0 6px; font-size: .76rem; font-weight: 800; let
 .ask-care-any { font: inherit; font-size: .9rem; margin: 10px 0 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--muted); cursor: pointer; }
 .ask-off .ask-ai-on { display: block; width: 100%; margin: 8px 0 2px; min-height: 44px; font: inherit; font-size: .9rem; font-weight: 700; border-radius: 10px; border: 1px solid #1f5fe0; background: none; color: #1f5fe0; cursor: pointer; }
 .ask-ex { display: flex; flex-direction: column; gap: 5px; margin: 6px 0 0; }
-.ask-ex button { all: unset; box-sizing: border-box; cursor: pointer; font-size: .86rem; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--line); color: #1f5fe0; }
+.ask-ex button { all: unset; box-sizing: border-box; cursor: pointer; font-size: .86rem; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--line); color: var(--ink-link, #1f5fe0); }
 ol.ask-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 ol.ask-list > li > button { width: 100%; text-align: left; font: inherit; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 44px; }
 ol.ask-list b { font-size: .96rem; } ol.ask-list small { color: var(--muted); font-size: .8rem; }

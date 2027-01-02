@@ -248,11 +248,11 @@
 .offline-card .off-state.ok { background: #e3f4ea; border-color: #1f8a4c; color: #0f4d2a; }
 .offline-card .off-state.bad { background: #fdf0dc; border-color: #c27309; color: #6b3d00; }
 .offline-card .off-state.ok .bar, .offline-card .off-state.bad .bar { display: none; }
-.offline-card li .ok { display: block; color: #1f8a4c; font-size: .8rem; font-weight: 600; }
+.offline-card li .ok { display: block; color: var(--ink-ok, #1f8a4c); font-size: .8rem; font-weight: 600; }
 .off-frame .box-bar .btn.primary { flex: 1.8; }
 .off-frame .box-bar [data-sq-big] { padding-left: 6px; padding-right: 6px; }
 .off-frame .box-tip.too-big { color: var(--err, #c0392b); font-weight: 600; }
-.off-frame .box-tip.less { color: #b54708; font-weight: 600; }
+.off-frame .box-tip.less { color: var(--ink-warn, #b54708); font-weight: 600; }
 .offline-card ul { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
 .offline-card li { display: flex; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .offline-card li div { flex: 1; min-width: 0; }
@@ -261,7 +261,7 @@
 .offline-card li:has(button + button + button) div { flex-basis: 100%; }
 .offline-card li b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .offline-card h3 { margin: 12px 0 0; font-size: .9rem; }
-.offline-card li .warn { display: block; color: #b45309; font-size: .8rem; font-weight: 600; }
+.offline-card li .warn { display: block; color: var(--ink-warn, #b45309); font-size: .8rem; font-weight: 600; }
 .offline-card li button.del { color: var(--err, #c0392b); }
 .offline-card li button { font: inherit; font-size: .8rem; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 .offline-card label.d3 { display: flex; gap: 8px; align-items: center; margin: 0 0 4px; cursor: pointer; }

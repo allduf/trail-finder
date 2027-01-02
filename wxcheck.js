@@ -680,6 +680,6 @@
   }
   window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels, dropRepeats, keepLast, whenLate, savedOf, savedWhen, savedHtml, nowSrc };
   const st = document.createElement("style");
-  st.textContent = ".wx-check{font-size:12px;color:#5d6670;margin:6px 0 0;line-height:1.35}ul.wx-check{padding-left:18px;margin:2px 0 0}.wx-split,.wx-saved{color:#8a5a00}";
+  st.textContent = ".wx-check{font-size:12px;color:var(--muted,#5d6670);margin:6px 0 0;line-height:1.35}ul.wx-check{padding-left:18px;margin:2px 0 0}.wx-split,.wx-saved{color:var(--ink-warn, #8a5a00)}";
   (document.head || document.documentElement).appendChild(st);
 })();

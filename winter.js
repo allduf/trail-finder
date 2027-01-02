@@ -585,6 +585,8 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-wbst.open { background: #d3f9d8; color: #1b5e20; }
 #skiPane .sk-wbst.experts { background: #fff3bf; color: #7a4f00; }
 #skiPane .sk-wbst.closed { background: #ffe3e3; color: #a51111; }
+#skiPane :is(.sk-wbst, .sk-book) .sk-note, .sk-book .sk-note { color: inherit; }   /* these boxes stay light in dark mode: so do their small words dark */
+#skiPane .sk-wbst a, .sk-book a:not(.sk-bookbtn) { color: inherit; }
 #skiPane .sk-safe-wait::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #1c7ed6; border-right-color: transparent; animation: sksafespin .8s linear infinite; flex: none; }
 @keyframes sksafespin { to { transform: rotate(360deg); } }
 .sk-planbar button.safe { border-color: var(--lx); color: var(--lx); }
@@ -797,7 +799,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 #skiPane ul.sk-signs li.info { border-left-color: #adb5bd; }   /* terrain facts: grey, never a green "all clear" */
 #skiPane .sk-spot h4 { margin: 6px 0 2px; font-size: .92rem; }
 #skiPane .sk-spot h5 { margin: 4px 0 0; font-size: .82rem; }
-#skiPane .sk-spot .sk-stats .sk-spotslope { background: color-mix(in srgb, var(--c) 45%, var(--panel)); box-shadow: inset 0 -4px 0 var(--c); }
+#skiPane .sk-spot .sk-stats .sk-spotslope { background: color-mix(in srgb, var(--c) 35%, var(--panel)); box-shadow: inset 0 -4px 0 var(--c); }
+#skiPane .sk-spot .sk-stats :is(.sk-spotslope, .sk-spotates) span { color: var(--fg); }
 #skiPane .sk-spot .sk-stats.sk-spotg { grid-template-columns: minmax(0, .8fr) minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, 1.3fr); gap: 5px; }
 #skiPane .sk-spot .sk-stats div { min-width: 0; }
 #skiPane .sk-spot .sk-stats b { overflow: hidden; text-overflow: ellipsis; }

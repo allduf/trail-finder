@@ -255,7 +255,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
 #skSpot .sz-spot { margin: 6px 0 8px; display: grid; gap: 6px; }
 #skSpot .sz-spot .uh-state { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
 #skSpot .sz-spot .uh-state i { width: 12px; height: 12px; margin-top: 4px; border-radius: 50%; background: var(--c); flex: none; }
-#skSpot .sz-spot .uh-state small { display: block; margin-top: 1px; color: var(--muted); font-size: .84rem; line-height: 1.35; }
+#skSpot .sz-spot .uh-state small { display: block; margin-top: 1px; color: color-mix(in srgb, var(--muted) 75%, var(--fg)); font-size: .84rem; line-height: 1.35; }
 #skSpot .sz-spot .uh-state .uh-who { margin: 0 0 1px; font-size: .74rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
 #skSpot .sz-spot .sk-note { margin: 0; }
 #skiPane .sk-wbst.sz-park, #skDetail .sk-wbst.sz-park { background: #f8f0fc; color: #5f1d6e; }

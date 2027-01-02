@@ -94,7 +94,7 @@ dialog.uh-dlg .uh-x { position: absolute; top: 10px; right: 10px; width: 36px; h
 dialog.uh-dlg .uh-state { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
 dialog.uh-dlg .uh-state i { width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; background: var(--c); flex: none; }
 dialog.uh-dlg .uh-state b { font-size: 1.05rem; }
-dialog.uh-dlg .uh-state small { display: block; margin-top: 2px; color: var(--muted); font-size: .84rem; line-height: 1.35; }
+dialog.uh-dlg .uh-state small { display: block; margin-top: 2px; color: color-mix(in srgb, var(--muted) 75%, var(--fg)); font-size: .84rem; line-height: 1.35; }
 dialog.uh-dlg .uh-state .uh-who { margin: 0 0 1px; font-size: .76rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
 dialog.uh-dlg dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0 0; font-size: .9rem; }
 dialog.uh-dlg dt { color: var(--muted); }

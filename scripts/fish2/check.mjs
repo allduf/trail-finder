@@ -332,6 +332,8 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       const shut = await seen('#fsSpot [data-sec="rules"] summary', "BC Region \\d");
       if (shut !== 1) throw new Error(`the folded Rules line names the region ${shut} times; wanted once`);
       await open("rules");
+      // 2027-01-01: every open fold still had its short answer over its own details ("Normal" twice under Nearest river).
+      if (await seen('#fsSpot [data-sec="flow"] summary span', "\\S")) throw new Error("Nearest river, opened, keeps its short answer on its line: it stands first in the details too");
       const twice = await seen('#fsSpot [data-sec="rules"]', "BC Region \\d+: ");
       if (twice !== 1) throw new Error(`with Rules opened the region's name shows ${twice} times; wanted once`);
       await page.waitForFunction(() => !!document.querySelector("#fsSpot .fs-land"), null, { timeout: 15_000 }).catch(() => { throw new Error("the card has no Land line on a titled parcel"); });

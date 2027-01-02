@@ -43,12 +43,12 @@
 #fishPane .tp-warn { border-left: 4px solid ${COL}; padding: 4px 0 4px 9px; font-size: .82rem; }
 #fishPane .tp-warn.bad { border-color: #c92a2a; }
 #fishPane .tp-warn small { display: block; color: var(--muted); }
-#fishPane .tp-warn a, #fishPane .tp-lic a { color: #1f5fe0; font-weight: 700; }
+#fishPane .tp-warn a, #fishPane .tp-lic a { color: var(--ink-link, #1f5fe0); font-weight: 700; }
 #fishPane .tp-lic { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 #fishPane .tp-lic li { border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: var(--panel); font-size: .84rem; }
 #fishPane .tp-lic li small { display: block; color: var(--muted); }
 #fishPane .tp-rules ul.fs-list { gap: 6px; }
-#fishPane .tp-rules ul.fs-list li a { display: inline; color: #1f5fe0; font-weight: 700; }
+#fishPane .tp-rules ul.fs-list li a { display: inline; color: var(--ink-link, #1f5fe0); font-weight: 700; }
 #fishPane .tp-days .fs-stars { font-size: .95rem; }
 #fishPane .tp-catchf { display: grid; grid-template-columns: 1fr 72px; gap: 6px; margin-top: 6px; }
 #fishPane .tp-catchf input, #fishPane .tp-catchf select { font: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); min-width: 0; box-sizing: border-box; width: 100%; }

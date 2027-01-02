@@ -1512,7 +1512,7 @@ body.planning:has(.app:not(.fullmap)) .plan-bar { left: 396px; }
   body.plan-find .plan-bar { display: none; }
   body.plan-find #planBack { display: block; position: fixed; z-index: 1200; top: calc(10px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); font: inherit; font-weight: 700; padding: 9px 16px; border-radius: 999px; border: 0; background: #7b2ff7; color: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.3); cursor: pointer; }
 }
-.add-ride-btn.add-ride-btn { display: block; width: 100%; margin: 0 0 8px; border-color: #7b2ff7; color: #7b2ff7; font-weight: 700; }
+.add-ride-btn.add-ride-btn { display: block; width: 100%; margin: 0 0 8px; border-color: #7b2ff7; color: var(--ink-plan, #7b2ff7); font-weight: 700; }
 .plan-bar { position: fixed; z-index: 1200; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-width: 600px; margin: 0 auto; background: var(--panel, #fff); color: var(--fg, #14211a); border-radius: 18px; box-shadow: 0 6px 24px rgba(0,0,0,.28); padding: 12px 14px; }
 .plan-bar[hidden] { display: none; }
 .plan-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
@@ -1534,7 +1534,7 @@ body.planning:has(.app:not(.fullmap)) .plan-bar { left: 396px; }
 .plan-how button[aria-pressed="true"] { background: #37474f; }
 .plan-steps .ps-drive .ps-n { font-size: 13px; }
 .plan-stats { font-size: 1rem; }
-.plan-stats .gap-note, .plan-steps .gap-note { color: #c25e00; font-size: .9rem; }
+.plan-stats .gap-note, .plan-steps .gap-note { color: var(--ink-warn, #c25e00); font-size: .9rem; }
 .plan-trails { font-size: .88rem; color: var(--muted, #5b6660); margin-top: 4px; max-height: 3.2em; overflow: auto; }
 .plan-bar.pick .plan-trails { max-height: 5em; color: inherit; }
 .plan-trails .pt i, .plan-steps .pt i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
@@ -1553,7 +1553,7 @@ body.planning:has(.app:not(.fullmap)) .plan-bar { left: 396px; }
 .plan-steps .ps-trail .ps-n { background: #ffd43b; color: #2b2100; }
 .plan-steps .ps-start .ps-n { background: #7b2ff7; color: #fff; }
 .plan-steps .ps-link { color: var(--muted, #5b6660); }
-.plan-steps .ps-link .ps-n { color: #7b2ff7; font-size: 15px; }
+.plan-steps .ps-link .ps-n { color: var(--ink-plan, #7b2ff7); font-size: 15px; }
 .plan-steps .pt { font-weight: 700; }
 .plan-steps .ps-to { font-size: .88rem; }
 .plan-steps .m { color: var(--muted, #5b6660); white-space: nowrap; }

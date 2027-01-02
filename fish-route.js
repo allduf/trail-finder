@@ -635,7 +635,7 @@
   // ---------- the card ----------
   const css = document.createElement("style");
   css.textContent = `
-#fishPane .fs-routebtn { font: inherit; font-size: .78rem; font-weight: 800; border: 0; background: ${ACC}; color: #fff; cursor: pointer; height: 30px; padding: 0 11px 0 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; flex: none; }
+#fishPane .fs-routebtn { font: inherit; font-size: .78rem; font-weight: 800; border: 0; background: #0b7d90; color: #fff; cursor: pointer; height: 30px; padding: 0 11px 0 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; flex: none; }
 #fishPane .fs-routebtn svg { color: #fff !important; }
 #fishPane .fs-routebtn:active { transform: scale(.97); }
 #fishPane .fs-routebtn[aria-pressed="true"] { background: var(--chip); color: var(--fg); box-shadow: inset 0 0 0 1.5px ${ACC}; }
@@ -651,15 +651,15 @@
 #fishPane .fr-legend span.off::before { border-top: 3px dashed ${OFF}; }
 #fishPane .fr-from { display: flex; gap: 6px; }
 #fishPane .fr-from button { font: inherit; font-size: .76rem; font-weight: 700; flex: 1; padding: 7px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
-#fishPane .fr-from button.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+#fishPane .fr-from button.on { background: #0b7d90; border-color: #0b7d90; color: #fff; }
 #fishPane ol.fr-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; counter-reset: fr; }
 #fishPane ol.fr-steps li { display: grid; grid-template-columns: 22px 1fr; gap: 0 8px; font-size: .84rem; line-height: 1.3; }
-#fishPane ol.fr-steps li::before { counter-increment: fr; content: counter(fr); width: 20px; height: 20px; border-radius: 50%; background: ${ACC}; color: #fff; font-size: .7rem; font-weight: 800; display: grid; place-items: center; }
+#fishPane ol.fr-steps li::before { counter-increment: fr; content: counter(fr); width: 20px; height: 20px; border-radius: 50%; background: #0b7d90; color: #fff; font-size: .7rem; font-weight: 800; display: grid; place-items: center; }
 #fishPane ol.fr-steps li.off::before { background: ${OFF}; }
 #fishPane ol.fr-steps li small { grid-column: 2; color: var(--muted); font-size: .74rem; }
 #fishPane .fr-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 #fishPane .fr-btns > * { font: inherit; font-size: .84rem; font-weight: 800; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
-#fishPane .fr-btns .fr-go { background: ${ACC}; border-color: ${ACC}; color: #fff; flex: 1; justify-content: center; }
+#fishPane .fr-btns .fr-go { background: #0b7d90; border-color: #0b7d90; color: #fff; flex: 1; justify-content: center; }
 #fishPane .fr-warn { font-size: .76rem; color: var(--muted); margin: 0; line-height: 1.35; }
 #fishPane .fr-wait { display: flex; align-items: center; gap: 8px; font-size: .84rem; color: var(--muted); }
 #fishPane .fr-wait::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid ${ACC}; border-right-color: transparent; animation: frspin .8s linear infinite; flex: none; }

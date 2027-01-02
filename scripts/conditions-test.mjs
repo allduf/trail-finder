@@ -34,6 +34,7 @@ import { readFile, mkdir, appendFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inPart, partText } from "./ci/parts.mjs";
+import { lowText } from "./names-check.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
 const BROWSER = process.env.BROWSER || "webkit";
@@ -621,8 +622,14 @@ const CONDS = {
         await step(p, `${NAMES[sp]}: sport's tab readable`, async () => {
           await p.page.locator(`#tabbar [data-nav=${sp}]`).click({ timeout: 8000 }).catch(() => {});
           await wait(1500);
-          const low = await p.page.evaluate(faint);
-          return low.length ? `text too faint to read: ${low.join(", ")}` : "";
+          // 2027-01-01: the 4.5 to 1 check had never run in dark mode inside the sports: about 30 texts were under it
+          // ("Closed to snowmobiles now" 2.0). Every fold of the tab opened, and the sport's own spot card.
+          await p.page.evaluate((s) => { const f = window[{ fish: "tfFish", hunt: "tfHunt", moto: "tfMoto" }[s]]; if (f && f.spot) f.spot(50.1127, -122.9822, "Alta Lake"); }, sp);
+          await wait(3000);
+          await p.page.evaluate(() => document.querySelectorAll(".panel details").forEach((d) => { d.open = true; }));
+          await wait(500);
+          const low = await p.page.evaluate(lowText);
+          return low.length ? `text hard to read in dark mode: ${low.join(", ")}` : "";
         });
         await p.page.locator("#tabbar [data-nav=map]").click({ timeout: 5000 }).catch(() => {});
       }

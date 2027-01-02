@@ -30,6 +30,8 @@
     --accent: #7fd6a2; --accent-fg: #0b1a10; --cta: #c4ee62; --cta-fg: #10230f; --forest: #0a1a11; --forest-2: #163323;
     --glass: rgba(20, 28, 23, .84); --shadow-sm: 0 1px 2px rgba(0,0,0,.4); --shadow: 0 6px 20px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.3);
     --map-ground: #1b231e; --thumb: #2f3d34; --err: #ff8a80;
+    /* coloured words on a dark panel (light keeps each rule's own shade): links, cautions, good, a planned line */
+    --ink-link: #8ab4ff; --ink-warn: #ffb066; --ink-ok: #6fd28a; --ink-plan: #b794ff;
   }
 }
 :root[data-theme="dark"] {
@@ -37,6 +39,7 @@
   --accent: #7fd6a2; --accent-fg: #0b1a10; --cta: #c4ee62; --cta-fg: #10230f; --forest: #0a1a11; --forest-2: #163323;
   --glass: rgba(20, 28, 23, .84); --shadow-sm: 0 1px 2px rgba(0,0,0,.4); --shadow: 0 6px 20px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.3);
   --map-ground: #1b231e; --thumb: #2f3d34; --err: #ff8a80;
+  --ink-link: #8ab4ff; --ink-warn: #ffb066; --ink-ok: #6fd28a; --ink-plan: #b794ff;
 }
 
 body { font-size: 15px; -webkit-font-smoothing: antialiased; letter-spacing: -.005em; }
@@ -582,6 +585,8 @@ html body :is(#huntPane, #fishPane) .tf-phone { display: none; }
 .legend:not([open]) { padding: 7px 12px; border-radius: 999px; }
 .legend > summary { font-weight: 800; }
 .legend:not([open]) > summary::after { content: ""; }
+/* The map credits stop short of the Key button (computer size: they covered Fishing's and a corner of Adventure moto's). */
+body:is(.sport-fish, .sport-hunt, .sport-hike, .sport-moto) .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
 /* Key: the same button and box in every sport, in the app's light or dark colours (alex 2026-12-23, iPhone: white in
    Fishing, dark in Skiing). Hunting, Fishing, Hiking and Adventure moto draw their own, MTB and Skiing use .legend. */
 html body .leaflet-control :is(.fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn) { background: var(--glass); -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4); color: var(--fg); border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); box-shadow: var(--shadow); padding: 7px 12px; font-size: .8rem; line-height: 1.5; }

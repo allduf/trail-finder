@@ -39,6 +39,7 @@
   const LIO = "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open07/MapServer";
   const QC_EXC = "https://peche.faune.gouv.qc.ca/arcgiswa/rest/services/PRODC-E/PlansEauExceptions/MapServer/2";
   const ACC = "#0c8599";   // the Fishing accent (deep teal)
+  const FILL = "#0b7d90";   // the same, a touch darker: behind white words (4.5 to 1)
   // Map dot colours (alex 2026-10-26: "more trendy and professional"): flow keeps its traffic-light order, each other
   // layer gets its own hue that reads on satellite and the flat map.
   const C = { vlow: "#f2b33d", low: "#a3c94f", ok: "#22b07d", high: "#f07b3f", blown: "#e5484d", none: "#8a94a6", stocked: "#2563eb", fresh: "#f43f5e",
@@ -146,7 +147,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 .lm-fish .fs-tcap { display: block; font-size: .74rem; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
 :is(#fishPane, .lm-fish) .fs-tile .fs-sw { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .lm-fish .fs-tile:has(.fs-sw:checked) .fs-thumb { border-color: #2f8a3e; box-shadow: 0 0 0 2px #2f8a3e; }
-.lm-fish .fs-tile:has(.fs-sw:checked) .fs-thumb::after { content: "✓"; position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; background: ${ACC}; color: #fff;
+.lm-fish .fs-tile:has(.fs-sw:checked) .fs-thumb::after { content: "✓"; position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; background: ${FILL}; color: #fff;
   font: 800 11px/18px system-ui, sans-serif; text-align: center; }
 .lm-fish .fs-tile:has(.fs-sw:focus-visible) .fs-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lm-fish .fs-tilenote { margin: 0; font-size: .74rem; color: var(--muted); font-style: italic; }
@@ -167,7 +168,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane details.fs-sec > summary::after { content: "›"; color: var(--muted); font-size: 1.1rem; line-height: 1; transition: transform .15s; justify-self: end; }
 #fishPane details.fs-sec[open] > summary::after { transform: rotate(90deg); }
 #fishPane details.fs-sec[open] > summary { margin: 0; }
-#fishPane details.fs-sec[open] > summary .fs-same { visibility: hidden; }
+#fishPane details.fs-sec[open]:not([data-sec="hidden"]) > summary > span { visibility: hidden; }   /* the short answer, not said again over its own details (rule 3); a hidden spot's is only on its line */
 #fishPane .fs-secb { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; }
 #fishPane i.fs-light { margin: 0; }
 #fishPane #fsSpot { gap: 0; }
@@ -206,7 +207,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 .lm-fish .fs-views { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px 0 6px; }
 .lm-fish .fs-view { font: inherit; font-size: .8rem; font-weight: 700; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .lm-fish .fs-view small { font-weight: 500; font-size: .68rem; color: var(--muted); }
-.lm-fish .fs-view.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+.lm-fish .fs-view.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 .lm-fish .fs-view.on small { color: #fff; }
 #fishPane .fs-pill { font: inherit; font-size: .76rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; }
 #fishPane .fs-pill svg { color: ${ACC}; }
@@ -217,7 +218,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 #fishPane ul.fs-list li { border-left: 4px solid var(--c, var(--line)); padding-left: 9px; font-size: .84rem; }
 #fishPane ul.fs-list li > b, #fishPane ul.fs-list button.fs-go > b { display: block; }
 #fishPane ul.fs-list li small { color: var(--muted); }
-#fishPane .fs-st { font-style: normal; font-size: .7rem; font-weight: 700; padding: 1px 7px; margin-left: 4px; border-radius: 999px; background: color-mix(in srgb, var(--c) 16%, var(--panel)); color: color-mix(in srgb, var(--c) 70%, var(--fg)); white-space: nowrap; }
+#fishPane .fs-st { font-style: normal; font-size: .7rem; font-weight: 700; padding: 1px 7px; margin-left: 4px; border-radius: 999px; background: color-mix(in srgb, var(--c) 16%, var(--panel)); color: color-mix(in srgb, var(--c) 55%, var(--fg)); white-space: nowrap; }
 #fishPane .fs-sea-p { display: block; }
 #fishPane .fs-stop { margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 10%, var(--panel)); font-size: .84rem; line-height: 1.4; }
 #fishPane .fs-stop > b { display: block; font-size: .95rem; color: color-mix(in srgb, var(--c) 75%, var(--fg)); }
@@ -247,7 +248,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 #fishPane .fs-days { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 #fishPane .fs-days li { display: grid; grid-template-columns: 5.5em auto 1fr; gap: 0 8px; align-items: baseline; font-size: .84rem; }
 #fishPane .fs-days small { grid-column: 1 / -1; color: var(--muted); font-size: .74rem; }
-#fishPane .fs-stars { color: #f59f00; letter-spacing: 1px; }
+#fishPane .fs-stars { color: color-mix(in srgb, #f59f00 74%, var(--fg)); letter-spacing: 1px; }
 #fishPane .fs-stars i { color: var(--line); font-style: normal; }
 #fishPane .fs-sun { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: .82rem; margin: 0; }
 #fishPane .fs-sun dt { color: var(--muted); }
@@ -261,7 +262,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 #fishPane ul.fs-top button.fs-go em { grid-column: 2; grid-row: 1 / span 3; align-self: center; font-style: normal; font-size: .76rem; color: var(--muted); white-space: nowrap; }
 #fishPane .fs-style { margin-bottom: 8px; }
 #fishPane .fs-style button.fs-chip { cursor: pointer; font: inherit; font-size: .8rem; font-weight: 700; padding: 6px 12px; }
-#fishPane .fs-style button.fs-chip.on { background: #0c8599; border-color: #0c8599; color: #fff; }
+#fishPane .fs-style button.fs-chip.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 #fishPane ul.fs-bait { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 10px; }
 #fishPane ul.fs-bait li { border-left: 3px solid #0c8599; padding-left: 9px; }
 #fishPane ul.fs-bait b { display: block; }
@@ -1279,7 +1280,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!body) return "";
     return `<details class="fs-sec" data-sec="${key}"${open ? " open" : ""}><summary>${svg(icon, 16)}<b>${esc(title)}</b><span>${sum || ""}</span></summary><div class="fs-secb">${body}</div></details>`;
   }
-  const secRules = (h) => { const b = (String(h).match(/<b>([\s\S]*?)<\/b>/) || [])[1]; return fold("rules", IC.rules, "Rules", esc(textOf(b)).replace(/^(Quebec fishing |Ontario Fisheries Management |Alberta Fish Management )/, "").replace(/^No fishing: .*/, "No fishing"), unhead(h)).replace("</b><span>", '</b><span class="fs-same">'); };   // fs-same: the first rule's own title, not said again over it once the fold is open
+  const secRules = (h) => { const b = (String(h).match(/<b>([\s\S]*?)<\/b>/) || [])[1]; return fold("rules", IC.rules, "Rules", esc(textOf(b)).replace(/^(Quebec fishing |Ontario Fisheries Management |Alberta Fish Management )/, "").replace(/^No fishing: .*/, "No fishing"), unhead(h)); };
   // Game fish lead the one-line summary, so a lake reads "Walleye, Yellow Perch +60" not "American Eel…".
   const GAME = ["walleye", "brook trout", "rainbow trout", "lake trout", "brown trout", "smallmouth bass", "largemouth bass", "northern pike", "muskellunge", "yellow perch", "atlantic salmon", "chinook salmon", "coho salmon", "steelhead", "bull trout", "cutthroat trout", "lake whitefish", "black crappie"];
   const gameRank = (n) => { const i = GAME.findIndex((g) => n.toLowerCase().includes(g)); return i < 0 ? 99 : i; };

@@ -372,7 +372,7 @@
   css.textContent = `
 .rr-list { list-style: none; margin: 4px 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .rr-list li { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; }
-.rr-list .rr-ic { color: #b45309; line-height: 1; padding-top: 2px; }
+.rr-list .rr-ic { color: var(--ink-warn, #b45309); line-height: 1; padding-top: 2px; }
 .rr-list .rr-note { margin-top: 2px; }
 .rr-list .rr-del { margin-left: auto; font-size: .8rem; flex: none; }
 .rr-form input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); margin: 4px 0 8px; }

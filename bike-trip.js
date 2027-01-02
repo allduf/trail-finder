@@ -44,7 +44,7 @@
 #bkTrip .tp-warn { border-left: 4px solid #e8590c; padding: 4px 0 4px 9px; font-size: .82rem; }
 #bkTrip .tp-warn.bad { border-color: #c92a2a; }
 #bkTrip .tp-warn small { display: block; color: var(--muted); }
-#bkTrip .tp-warn a { color: #1f5fe0; }
+#bkTrip .tp-warn a { color: var(--ink-link, #1f5fe0); }
 #bkTrip .bk-loam { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
 #bkTrip .bk-loam i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 #bkTrip .bk-day { display: grid; grid-template-columns: 1fr 130px; gap: 6px; align-items: center; font-size: .84rem; margin: 2px 0; }

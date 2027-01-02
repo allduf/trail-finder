@@ -112,7 +112,7 @@
     "@media (min-width:700px){#tfRisk{align-items:center}#tfRisk .rk{border-radius:16px}}" +
     "#tfRisk h2{margin:0 0 8px;font-size:1.15rem}#tfRisk p{margin:0 0 9px}#tfRisk .rk-b{font-weight:600}" +
     "#tfRisk .rk-btns{display:flex;gap:8px;margin-top:14px}#tfRisk button{flex:1;min-height:46px;border-radius:10px;font:600 15px system-ui,sans-serif;border:1px solid var(--line,#d9dfda);background:transparent;color:inherit;cursor:pointer}" +
-    "#tfRisk button.rk-ok{background:var(--accent,#1f6f4a);border-color:var(--accent,#1f6f4a);color:#fff;flex:2}#tfRisk a{color:var(--accent,#1f6f4a)}" +
+    "#tfRisk button.rk-ok{background:var(--accent,#1f6f4a);border-color:var(--accent,#1f6f4a);color:var(--accent-fg,#fff);flex:2}#tfRisk a{color:var(--accent,#1f6f4a)}" +
     "dialog.tf-terms{border:0;border-radius:20px;background:var(--panel,#fff);color:var(--fg,#1d2420);padding:18px 18px 14px;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-sizing:border-box;box-shadow:0 14px 50px rgba(0,0,0,.4);font:15px/1.45 system-ui,-apple-system,sans-serif;overflow:auto}" +
     "dialog.tf-terms::backdrop{background:rgba(6,16,10,.6)}dialog.tf-terms:focus{outline:none}" +
     "dialog.tf-terms h2{margin:0 0 6px;font-family:var(--font-display,system-ui);font-size:1.45rem;line-height:1.15}" +

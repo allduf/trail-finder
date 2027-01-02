@@ -220,7 +220,7 @@ body:not(.sport-hike) #hikePane, body:not(.sport-hike) .leaflet-hike-pane { disp
 #hikePane .hk-along li { display: flex; gap: 8px; align-items: baseline; }
 #hikePane .hk-along li .hk-dot { transform: translateY(1px); }
 #hikePane .hk-along small { color: var(--muted); }
-#hikePane .hk-today-h { margin: 6px 0 0; font-size: .74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+#hikePane .hk-today-h { color: color-mix(in srgb, var(--c) 60%, var(--fg)); margin: 6px 0 0; font-size: .74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 body:not(.sport-hike) .lm-hike, body:not(.sport-hike) .hk-mapkey, body.sport-hike #accessBtn, body:not(.hk-planning) #hkPlanBar { display: none !important; }
 #hkPlanBar { position: fixed; z-index: 1200; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 72px); width: min(560px, calc(100% - 24px)); box-sizing: border-box;
   display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--panel); color: var(--fg); box-shadow: 0 4px 16px #0003; font-size: .84rem; }
@@ -240,7 +240,6 @@ body:not(.sport-hike) .lm-hike, body:not(.sport-hike) .hk-mapkey, body.sport-hik
 .hk-mapkey .hk-keybox i.box { height: 10px; vertical-align: -1px; }
 .hk-mapkey .hk-keybox p { margin: 6px 0 0; color: #666; }
 .mapwrap.is3d .hk-mapkey { margin-bottom: 46px; }
-body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }   /* the map credits stop short of the Key button (computer size) */
 #hikePane ul.hk-list li.hk-wait { display: grid; gap: 6px; padding: 11px 2px; border-bottom: 1px solid var(--line); }
 #hikePane ul.hk-list li.hk-wait span { display: block; height: 11px; width: 62%; border-radius: 6px; background: linear-gradient(90deg, var(--chip) 0 40%, var(--line) 50%, var(--chip) 60% 100%) 0 0 / 300% 100%; animation: hkWait 1.4s linear infinite; }
 #hikePane ul.hk-list li.hk-wait span + span { width: 38%; height: 9px; }
@@ -2712,11 +2711,11 @@ out center tags qt;`;
       const bits = todayBits(h, t);
       return `<li><button type="button" data-hike="${esc(h.id)}"><span class="hk-dot" style="--c:${GRADES[h.g].c}"></span><b>${esc(h.name)}</b><small>${((cd) => (cd ? `<span>${esc(cd)}</span> · ` : ""))(trailCond(t))}<span>${esc(bits.join(" · "))}</span></small><em>${fmtKm(kmTo(h.c, c))}</em></button></li>`;
     };
-    const sec = (k, title, color, sub) => groups[k].length ? `<p class="hk-today-h" style="color:${color}">${esc(title)} (${groups[k].length})</p>${sub ? `<p class="hk-note">${esc(sub)}</p>` : ""}<ul class="hk-list">${groups[k].slice(0, 12).map(row).join("")}</ul>` : "";
+    const sec = (k, title, color, sub) => groups[k].length ? `<p class="hk-today-h" style="--c:${color}">${esc(title)} (${groups[k].length})</p>${sub ? `<p class="hk-note">${esc(sub)}</p>` : ""}<ul class="hk-list">${groups[k].slice(0, 12).map(row).join("")}</ul>` : "";
     const d = wx && wx.days[0];
     $("hkToday").innerHTML = head
       + (d ? `<p class="hk-note">Here today: ${Math.round(d.min)} to ${Math.round(d.max)}°C${d.pop != null ? `, ${wetWord(d.max).toLowerCase()} ${d.pop}%` : ""}${d.line != null ? `, ${esc(lineWord(d.line))}` : ""}${d.sunset ? `, sunset ${hm(d.sunset)}` : ""}${wx.check && wx.check.saved ? ` ${window.tfWx.nowSrc(wx)}` : ""}</p>` : "")
-      + sec("good", "No snow or closures found today", "#495057", "Snow and trail condition: estimates from weather models; closures, warnings and fires from the feeds the app reads. Not a trail report.")
+      + sec("good", "No snow or closures found today", "#868e96", "Snow and trail condition: estimates from weather models; closures, warnings and fires from the feeds the app reads. Not a trail report.")
       + sec("snow", "Snow on the trail", "#1c7ed6", "Least snow first. Snow from a weather model, not a trail report.")
       + sec("check", "Check first", "#c92a2a", "A closure, warning or wildfire is reported near these: tap one for the details.")
       + `<p class="hk-note">Nearest ${list.length} hikes within 25 km of the middle of the map. Move the map and tap Today again for another area.</p>`;

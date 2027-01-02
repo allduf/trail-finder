@@ -326,7 +326,7 @@
 .nav-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 0 10px; text-align: center; font-variant-numeric: tabular-nums; }
 .nav-nums b { display: block; font-size: 1.25rem; line-height: 1.1; white-space: nowrap; }
 .nav-nums span { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted, #5b6660); white-space: nowrap; }
-.nav-nums .paused b { color: #c25e00; }
+.nav-nums .paused b { color: var(--ink-warn, #c25e00); }
 .nav-tip { margin: 0 0 10px; padding: 7px 10px; border-radius: 10px; background: #e8f1ff; color: #123a6b; font-size: .9rem; }
 .nav-tip[hidden] { display: none; }
 .nav-tip button { font: inherit; font-weight: 700; border: 0; background: none; color: inherit; text-decoration: underline; padding: 0 0 0 6px; cursor: pointer; }
@@ -340,7 +340,7 @@
 .nav-pocket .unlock.hold i { width: 100%; transition: width 1s linear; }
 .nav-next { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, #e3e6e0); font-size: .95rem; }
 .nav-next[hidden] { display: none; }
-.nav-next .dist { font-weight: 800; color: #c25e00; }
+.nav-next .dist { font-weight: 800; color: var(--ink-warn, #c25e00); }
 .nav-btns { display: flex; gap: 8px; margin-top: 10px; }
 .nav-btns button { flex: 1; font: inherit; font-weight: 700; padding: 11px 6px; white-space: nowrap; border-radius: 12px; border: 1px solid var(--line, #d6dad3); background: var(--bg, #f4f5f0); color: inherit; cursor: pointer; }
 .nav-btns .nav-voice { flex: 0 0 auto; padding: 11px 13px; }
@@ -368,7 +368,7 @@
 .np-name small { color: var(--muted, #5b6660); }
 .np-m { flex: none; font-variant-numeric: tabular-nums; color: var(--muted, #5b6660); font-size: .85rem; }
 .np-list li.done { opacity: .5; }
-.np-list li.done .np-n { color: #2e8b3d; }
+.np-list li.done .np-n { color: var(--ink-ok, #2e8b3d); }
 .np-list li.now { background: #7b2ff7; color: #fff; font-weight: 700; }
 .np-list li.now .np-m, .np-list li.now small { color: #fff; }
 .np-list li.next { background: color-mix(in srgb, #7b2ff7 14%, transparent); font-weight: 700; }

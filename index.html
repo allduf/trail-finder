@@ -1121,12 +1121,12 @@ html[lang="fr-CA"] .d-saves .want-btn { flex: 1 1 auto; min-width: 0; padding-le
 .d-head.mtb .chips > .chip.mtb { display: none; }
 .d-head .chips .off-tag, .d-head .chips .use-tag, .d-head .chips .unoff-tag { font-size: .8rem; font-weight: 600; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--muted); vertical-align: 0; }
 .d-head .chips .unoff-tag { border-style: dashed; color: var(--fg); }
-.d-head .chips .off-tag::before { content: "✓ "; color: #2f7d32; }
+.d-head .chips .off-tag::before { content: "✓ "; color: var(--ink-ok, #2f7d32); }
 .why-chip { font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); border-radius: 999px; }
 .why-chip::after, .d-head .diff.has-why::after { content: " ⓘ"; opacity: .6; font-style: normal; }
 .d-head .diff.has-why { cursor: pointer; }
 .why-chip.open, .d-head .diff.has-why.open { outline: 2px solid var(--accent); outline-offset: 1px; }
-.why-chip.ebike-no { color: var(--err, #c0392b); } .why-chip.ebike-class1, .why-chip.ebike-yes { color: #2f7d32; }
+.why-chip.ebike-no { color: var(--err, #c0392b); } .why-chip.ebike-class1, .why-chip.ebike-yes { color: var(--ink-ok, #2f7d32); }
 .d-notes .why:not(.show) { display: none; }
 .d-notes .why { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: var(--chip, #f1f1ea); font-size: .85rem; }
 .d-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 0; }
@@ -1140,9 +1140,9 @@ html[lang="fr-CA"] .d-saves .want-btn { flex: 1 1 auto; min-width: 0; padding-le
 .detail .go-row a.go-btn { background: transparent; color: var(--fg); border: 1.5px solid var(--line); box-shadow: none; padding: 12px 8px; border-radius: 14px; }
 .go-row a.go-btn:only-child { background: var(--cta, var(--accent)); color: var(--cta-fg, #fff); border: 0; }
 #goNote { font-size: .78rem; }
-.ride-btn { border-color: #e0a800; color: #9a6b00; }
+.ride-btn { border-color: #e0a800; color: var(--ink-warn, #9a6b00); }
 .ride-btn[aria-pressed="true"] { background: #ffc61a; border-color: #e0a800; color: #2b1d00; }
-.ridden-btn { border-color: #6fae00; color: #4d7a00; }
+.ridden-btn { border-color: #6fae00; color: var(--ink-ok, #4d7a00); }
 .ridden-btn[aria-pressed="true"] { background: #b8f03a; border-color: #6fae00; color: #10230f; }
 .wantlist .folder[data-id="ridden"] .wl-map { border-color: #6fae00; }
 .wantlist .wl-map.on { background: rgba(224,168,0,.14); }
@@ -1285,7 +1285,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
 .diff.d-ebike { background: #e9f7e6; color: #1d5a22; border: 1px solid #7cc47f; padding: 2px 7px; }
 .ebike-note { margin: 8px 0 0; font-size: .9rem; }
 .ebike-note.ebike-no b { color: var(--err, #c0392b); }
-.ebike-note.ebike-class1 b, .ebike-note.ebike-yes b { color: #2f7d32; }
+.ebike-note.ebike-class1 b, .ebike-note.ebike-yes b { color: var(--ink-ok, #2f7d32); }
 .wx-days td.lmi-snow { white-space: nowrap; color: #3f6ea8; font-weight: 600; }
 .wx-days td.lmi-frozen { white-space: nowrap; color: #6a58a8; font-weight: 600; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wx-days td.lmi-snow { color: #9cc4f2; } :root:not([data-theme="light"]) .wx-days td.lmi-frozen { color: #c9bdf0; } }
