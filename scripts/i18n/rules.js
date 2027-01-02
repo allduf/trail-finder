@@ -387,10 +387,10 @@
     // Weather checked across models (wxcheck.js)
     [/^Middle value of (\d+) weather models checked against each other:?$/, function (m, n) { return "Valeur du milieu de " + n + " modèles météo comparés entre eux :"; }],
     [/^middle value of (\d+) weather models read directly from their makers:?$/, function (m, n) { return "valeur du milieu de " + n + " modèles météo lus directement chez leurs producteurs :"; }],
-    [/^((?:Environment Canada \(HRDPS 2\.5 km and GDPS\)|ECMWF \(9 km\)|NOAA \(GFS\)|DWD \(ICON\))(?:, (?:Environment Canada \(HRDPS 2\.5 km and GDPS\)|ECMWF \(9 km\)|NOAA \(GFS\)|DWD \(ICON\)))*)$/, function (m, l) { return l.split(", ").map(tw).join(", "); }],
+    [/^((?:Environment Canada \(HRDPS 2\.5 km and GDPS\)|Environment Canada GEM \(HRDPS 2\.5 km, GDPS where it doesn't reach\)|ECMWF \(9 km\)|NOAA \(GFS\)|DWD \(ICON\))(?:, (?:Environment Canada \(HRDPS 2\.5 km and GDPS\)|Environment Canada GEM \(HRDPS 2\.5 km, GDPS where it doesn't reach\)|ECMWF \(9 km\)|NOAA \(GFS\)|DWD \(ICON\)))*)$/, function (m, l) { return l.split(/, (?!GDPS)/).map(tw).join(", "); }],
     [/^Hours and wind: middle of (\d+) models$/, "Heures et vent : milieu de $1 modèles"],
     [/^Sky, gusts and other values: middle of (\d+) models$/, "Ciel, rafales et autres valeurs : milieu de $1 modèles"],
-    [/^((?:Environment Canada \(GEM\)|ECMWF \(Europe\)|NOAA \(GFS\))(?:, (?:Environment Canada \(GEM\)|ECMWF \(Europe\)|NOAA \(GFS\)))*)$/, function (m, l) { return l.split(", ").map(tw).join(", "); }],
+    [/^((?:Environment Canada \(GEM\)|Japan Meteorological Agency \(JMA\)|ECMWF \(Europe\)|NOAA \(GFS\))(?:, (?:Environment Canada \(GEM\)|Japan Meteorological Agency \(JMA\)|ECMWF \(Europe\)|NOAA \(GFS\)))*)$/, function (m, l) { return l.split(", ").map(tw).join(", "); }],
     [/^(Wind|High|Low|Snow|Rain or snow \(water\)): ((?:Today|Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:, (?:Today|Sun|Mon|Tue|Wed|Thu|Fri|Sat))*) \((-?[\d.]+) to (-?[\d.]+) (mm|cm|°C|km\/h)\)$/, function (m, w, ds, a, b, u) {
       var DJ = { Today: "aujourd'hui", Sun: "dim.", Mon: "lun.", Tue: "mar.", Wed: "mer.", Thu: "jeu.", Fri: "ven.", Sat: "sam." };
       var WW = { Wind: "Vent", High: "Max.", Low: "Min.", Snow: "Neige", "Rain or snow (water)": "Pluie ou neige (eau)" };
@@ -406,7 +406,7 @@
     [/^Open Trail Finder: update your (.+) trip$/, function (m, h) { return "Ouvrez Trail Finder : mettez à jour votre séjour " + h; }],
     // liability-safe wording (2026-11-11)
     [/^Smokiest (.+): (.+), (\d+) µg\/m³\.(?: (Very little smoke the rest of the time\.|Smoke the whole time in the forecast\.|Next with very little smoke: (.+)\.))?$/, function (m, w, r, n, tail, nx) {
-      return "Le plus enfumé " + tt(w) + " : " + tt(r) + ", " + n + " µg/m³." + (!tail ? "" : /^Very/.test(tail) ? " Très peu de fumée le reste du temps." : /^Smoke/.test(tail) ? " De la fumée tout le temps dans la prévision." : " Prochaine période avec très peu de fumée : " + tt(nx) + "."); }],
+      return "Le plus enfumé " + tt(w) + " : " + tt(r) + ", " + n + " µg/m³." + (!tail ? "" : /^Very/.test(tail) ? " Très peu de fumée le reste du temps." : /^Smoke/.test(tail) ? " De la fumée tout le temps dans la prévision." : " Prochaine période avec très peu de fumée : " + tt(nx + (/[ap]\.m$/.test(nx) ? "." : "")) + "."); }],
     [/^In season today: (.+)$/, function (m, l) { return "En saison aujourd'hui : " + tl(l); }],
     [/^(\d+) in season today$/, "$1 en saison aujourd'hui"],
     // Riders' trip reports (build-winter.mjs): "1 avalanche size 1.5", "2 avalanches size 1-2, someone caught", "avalanche seen".
@@ -425,7 +425,7 @@
     [/^(.+) has not moved for (\d+) min$/, "$1 n'a pas bougé depuis $2 min"],
     [/^Meeting spot, shared by you$/, "Point de rencontre, partagé par vous"],
     [/^Meeting spot, shared by (.+)$/, "Point de rencontre, partagé par $1"],
-    [/^You shared one at (.+)\. It shows on everyone's map in the group\.$/, "Vous en avez partagé un à $1. Il s'affiche sur la carte de tout le groupe."],
+    [/^You shared one at (.+)\. It shows on everyone's map in the group\.$/, function (m, t) { return "Vous en avez partagé un à " + tt(t + (/[ap]\.m$/.test(t) ? "." : "")) + ". Il s'affiche sur la carte de tout le groupe."; }],
     [/^No contact for (\d+) min$/, "Aucun contact depuis $1 min"],
     [/^No contact for (\d+) h (\d+) min$/, "Aucun contact depuis $1 h $2 min"],
     [/^seen (just now|(\d+) min ago|(\d+) h (\d+) min ago)$/, function (m, t, a, h, hm) { return "vu " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : "il y a " + h + " h " + hm + " min"); }],
@@ -796,15 +796,15 @@
         .replace(/warming to (-?\d+)°C at (.+?): sunny slopes count up to 1\.4x/, "réchauffement jusqu'à $1 °C à $2 : pentes ensoleillées jusqu'à 1,4x") + ".";
     }],
     // Frozen ground on MTB trails (index.html frostAt, status.js), 2026-11-19
-    [/^Above 0°C at 1 pm from about (.+)\.$/, function (m, d) { return "Au-dessus de 0 °C à 13 h à partir d'environ " + (d === "tomorrow" ? "demain" : d === "today" ? "aujourd'hui" : tt(d).toLowerCase()) + "."; }],
+    [/^Above 0°C at 1 p\.m\. from about (.+)\.$/, function (m, d) { return "Au-dessus de 0 °C à 13 h à partir d'environ " + (d === "tomorrow" ? "demain" : d === "today" ? "aujourd'hui" : tt(d).toLowerCase()) + "."; }],
     // Freeze line by height (index.html loadFreeze), 2026-11-19
     [/^Ground likely frozen above about ([\d,]+) m( now)?$/, function (m, n, w) { return "Sol probablement gelé au-dessus d'environ " + n.replace(/,/g, " ") + " m" + (w ? " maintenant" : ""); }],
     [/^Models: (.+) to ([\d,]+) m$/, function (m, a, b) { return "Modèles : " + a.replace(/,/g, " ").replace("over", "plus de") + " à " + b.replace(/,/g, " ") + " m"; }],
     [/^Models: (.+) to over 3,000 m$/, function (m, a) { return "Modèles : " + a.replace(/,/g, " ") + " à plus de 3 000 m"; }],
     [/^This trail: ([\d,]+) to ([\d,]+) m$/, function (m, a, b) { return "Ce sentier : " + a.replace(/,/g, " ") + " à " + b.replace(/,/g, " ") + " m"; }],
     [/^Ground height of the weather model here: ([\d,]+) m$/, function (m, a) { return "Hauteur du sol du modèle météo ici : " + a.replace(/,/g, " ") + " m"; }],
-    [/^(7 am|1 pm) (?:about ([\d,]+) m|(down to the valley)|(none below 3,000 m))$/, function (m, h, n, v, x) { return (h === "7 am" ? "7 h" : "13 h") + " " + (n ? "environ " + n.replace(/,/g, " ") + " m" : v ? "jusqu'au fond de la vallée" : "aucun sous 3 000 m"); }],
-    [/^Freeze line: the height where the soil reaches 0°C, the middle of 3 weather models \((.+)\)\. An estimate: shade, sun and snow change it on the ground\.$/, function (m, l) { return "Limite de gel : la hauteur où le sol atteint 0 °C, la valeur du milieu de 3 modèles météo (" + l.replace(/(\d),(\d)/g, "$1 $2").replace(/over /g, "plus de ") + "). Une estimation : l'ombre, le soleil et la neige la changent sur le terrain."; }],
+    [/^(7 a\.m\.|1 p\.m\.) (?:about ([\d,]+) m|(down to the valley)|(none below 3,000 m))$/, function (m, h, n, v, x) { return (h === "7 a.m." ? "7 h" : "13 h") + " " + (n ? "environ " + n.replace(/,/g, " ") + " m" : v ? "jusqu'au fond de la vallée" : "aucun sous 3 000 m"); }],
+    [/^Freeze line: the height where the soil reaches 0°C, the middle of (\d) weather models \((.+)\)\. An estimate: shade, sun and snow change it on the ground\.$/, function (m, n, l) { return "Limite de gel : la hauteur où le sol atteint 0 °C, la valeur du milieu de " + n + " modèles météo (" + l.replace(/(\d),(\d)/g, "$1 $2").replace(/over /g, "plus de ") + "). Une estimation : l'ombre, le soleil et la neige la changent sur le terrain."; }],
     [/^(All|\d+ of \d+) trails?: ground likely frozen now \(soil temperature estimate\)$/, function (m, n) { return nSur(n) + " : sol probablement gelé maintenant (estimation de la température du sol)"; }],
     // Second soil model on the trail card (index.html renderWeather), 2026-11-21
     [/^Local ground holds (less|more) water than the weather model's soil \(SoilGrids soil map\), so the number is moved (\d+) (up|down)\. An estimate\.$/, function (m, lm, k, ud) {
@@ -1041,7 +1041,7 @@
     [/^About (\d+) cm of snow likely on the ground here \((Environment Canada snow analysis|Open-Meteo snow depth), an estimate\)$/, function (m, c, s) { return "Environ " + c + " cm de neige probablement au sol ici (" + (/^Env/.test(s) ? "analyse de neige d'Environnement Canada" : "épaisseur de neige Open-Meteo") + ", une estimation)"; }],
     [/^Loam moisture index now: (.+) \((.+)\)$/, function (m, a, b) { return "Indice d'humidité du loam maintenant : " + tt(a) + " (" + tt(b) + ")"; }],
     [/^Loam moisture index (\d+) out of 100$/, "Indice d'humidité du loam : $1 sur 100"],
-    [/^Loam moisture index at 1 pm$/, "Indice d'humidité du loam à 13 h"],
+    [/^Loam moisture index at 1 p\.m\.$/, "Indice d'humidité du loam à 13 h"],
     [/^No (official |unofficial )trails in (.+?) are likely in prime loam right now\. Turn off “(?:Official|Unofficial) only” to see the others\.$/, function (m, o, w) {
       return "Aucun sentier " + (o === "official " ? "officiel" : "non officiel") + " dans " + whereFr(w) + " n'est probablement en loam parfait en ce moment. Désactivez « " + (o === "official " ? "Officiels seulement" : "Non officiels seulement") + " » pour voir les autres."; }],
     [/^Still loading the trail list for (.+?) from OpenStreetMap(?: \(busy, asking again in (\d+) s\))?…$/, function (m, z, w) { return "Chargement de la liste des sentiers de " + z + " depuis OpenStreetMap" + (w ? " (occupé, nouvel essai dans " + w + " s)" : "") + "…"; }],
@@ -1073,7 +1073,7 @@
   // Helpers for the "French leftovers 2026-12-11" rules above (function declarations: usable from R).
   // A radar frame's time ("3:05 pm", "Today 3 pm", "Fri 3 pm") on a 24-hour clock: "15 h 05", "aujourd'hui 15 h".
   function clockFr(s) {
-    var c = s.replace(/(\d{1,2})(?::(\d\d))? ([ap])m$/, function (x, h, mi, ap) { return ((+h % 12) + (ap === "p" ? 12 : 0)) + " h" + (mi ? " " + mi : ""); });
+    var c = s.replace(/(\d{1,2})(?::(\d\d))? ([ap])\.?m\.?$/, function (x, h, mi, ap) { return ((+h % 12) + (ap === "p" ? 12 : 0)) + " h" + (mi ? " " + mi : ""); });
     var d = /^(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun) (.+)$/.exec(c);
     return d ? ({ Today: "aujourd'hui", Mon: "lun.", Tue: "mar.", Wed: "mer.", Thu: "jeu.", Fri: "ven.", Sat: "sam.", Sun: "dim." })[d[1]] + " " + d[2] : c === "Latest" ? "la plus récente" : c;
   }

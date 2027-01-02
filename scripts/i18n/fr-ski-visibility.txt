@@ -1,4 +1,4 @@
-Visibility: an estimate for 8 am to 4 pm, up to 5 days ahead, from forecast cloud elevations ||| Visibilité : une estimation de 8 h à 16 h, jusqu'à 5 jours d'avance, selon l'altitude prévue des nuages
+Visibility: an estimate for 8 a.m. to 4 p.m., up to 5 days ahead, from forecast cloud elevations ||| Visibilité : une estimation de 8 h à 16 h, jusqu'à 5 jours d'avance, selon l'altitude prévue des nuages
 clouds at ||| nuages à
 clouds above ||| nuages au-dessus de
 clouds below ||| nuages au-dessous de

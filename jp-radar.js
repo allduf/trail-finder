@@ -66,7 +66,7 @@ body.tf-in-jp #sbCard { display: none !important; }   /* (the Ski sheet's list o
   const last = () => Math.max(0, times.length - 1);
   const msOf = (s) => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12));   // JMA names times in UTC
   const tilesUrl = () => { const t = times[frame]; return t ? `${BASE}${t}/none/${t}/surf/hrpns/{z}/{x}/{y}.png` : ""; };
-  const clock = (ms) => new Date(ms).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\s?([ap])\.?m\.?/i, " $1m");
+  const clock = (ms) => new Date(ms).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" });
   const label = () => {
     if (!times.length) return T("Now");
     const ms = msOf(times[frame]);

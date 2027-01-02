@@ -3202,7 +3202,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const hmax = (arr, idx) => { const v = idx.map((i) => arr[i]).filter((x) => x != null); return v.length ? Math.max(...v) : null; };
   const deg = (v) => (v == null ? "–" : `${uDeg(v)}°`);
   const zoneOk = (tz) => { try { new Date(0).toLocaleDateString("en-CA", { timeZone: tz }); return { timeZone: tz }; } catch (e) { return {}; } };
-  const hourWord = (t, tz) => new Date(t * 1000).toLocaleTimeString("en-CA", { hour: "numeric", ...(tz ? zoneOk(tz) : {}) }).replace(/\s?([ap])\.?m\.?/i, (m, a) => ` ${a.toLowerCase()}m`);   // "9 am", never "9 Am" (iPhone gives "9 AM", alex 2026-12-04)
+  const hourWord = (t, tz) => new Date(t * 1000).toLocaleTimeString("en-CA", { hour: "numeric", ...(tz ? zoneOk(tz) : {}) });   // "9 a.m." on every phone (i18n.js: one way of writing a time)
   function condHtml(c) {
     const head = (days) => `<div class="sk-cond-head"><h4>Conditions</h4>${days.length > 1 ? `<div class="sk-cond-days" role="group" aria-label="Day">${days.map((d, i) => `<button type="button" data-d="${i}" aria-pressed="${i === condDay}">${esc(d.label)}</button>`).join("")}</div>` : ""}</div>`;
     const tile = (go, col, label, big, lines, extra = "") => `<button type="button" class="sk-ct" data-go="${go}" style="--c:${col}"><small>${label}</small><b>${big}</b>${extra}${lines.filter(Boolean).map((l) => `<span${l.m ? ' class="m"' : ""}>${l.m || l}</span>`).join("")}</button>`;
@@ -3280,12 +3280,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         const run = (st) => { let best = null, cur = null; hs.forEach((x, i) => { if (x.top === st) { cur = cur && cur.e === i - 1 ? { ...cur, e: i } : { s: i, e: i }; if (!best || cur.e - cur.s > best.e - best.s) best = cur; } else cur = null; }); return best; };
         const span = (r) => (r.s === 0 && r.e === hs.length - 1 ? "all day" : `${hourWord(hs[r.s].t, tz)} to ${hourWord(hs[r.e].t + 3600, tz)}`);
         let big, col, line;
-        if (inside >= hs.length / 2) { big = "Poor: in the cloud"; col = CHIGH; line = `The top is in the cloud ${span(run("inside"))}. Hard to see the slope and the way.`; }
+        if (inside >= hs.length / 2) { big = "Poor: in the cloud"; col = CHIGH; line = `The top is in the cloud ${span(run("inside"))}. Hard to see the slope and the way.`.replace("..", "."); }
         else if (good >= hs.length / 2 && hs.filter((x) => x.wet || x.top === "inside").length >= hs.length / 4) { big = "Fair"; col = CMID; line = "Snow, rain or cloud at the top for part of the day."; }   // as This spot's visibility row says it
         else if (good >= hs.length / 2) {
           const above = n("above") > n("clear");
           big = above ? "Good: above the clouds" : "Good"; col = COK;
-          line = `${above ? "Likely over a cloud sea" : "Likely clear at the top"} ${span(run(above ? "above" : "clear") || { s: 0, e: hs.length - 1 })}${c.hrs.length && hs.some((x) => x.bottom === "inside") ? ", cloud lower down" : ""}.`;
+          line = `${above ? "Likely over a cloud sea" : "Likely clear at the top"} ${span(run(above ? "above" : "clear") || { s: 0, e: hs.length - 1 })}${c.hrs.length && hs.some((x) => x.bottom === "inside") ? ", cloud lower down" : ""}.`.replace("..", ".");
         } else { big = "Flat light"; col = CMID; line = `Under the clouds ${under ? span(run("under")) : "part of the day"}: bumps and drops are hard to see.`; }
         const strip = `<span class="sk-strip" aria-hidden="true">${hs.map((x) => `<i style="background:${S[x.top][0]}"></i>`).join("")}</span>`;
         visTile = tile("skClouds", col, "Visibility", big, [line, { m: `${hourWord(hs[0].t, tz)} to ${hourWord(hs.at(-1).t + 3600, tz)} at the top` }], strip);
@@ -3331,7 +3331,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const signs = aw && aw.signs.length ? `<div class="sk-cond-signs">${aw.signs.map(([cl, t]) => `<button type="button" class="${cl}" data-go="skWx" title="${esc(t)}">${esc(t.split(":")[0])}</button>`).join("")}</div>` : "";
     const kept = wxKept(w) ? w : wxKept(b) ? b : null;
     return `${head(days)}${kept ? `<p class="sk-note wx-saved">Weather and snow: saved forecast read ${esc(window.tfWx.savedWhen(window.tfWx.savedOf(kept).at).replace(/\.$/, ""))}.</p>` : ""}<div class="sk-cond-grid">${wxTile}${avTile}${visTile}${snowTile}</div>${signs}
-      <p class="sk-note">${condDay === 0 ? "Today" : esc(D.label)}, 8 am to 4 pm. Model forecasts (Open-Meteo) and ${esc(avyWho(fc, info.top.lat, info.top.lon))}; the snow surface is a guess from the last 3 days' weather. Tap a box for the details.</p>`;
+      <p class="sk-note">${condDay === 0 ? "Today" : esc(D.label)}, 8 a.m. to 4 p.m. Model forecasts (Open-Meteo) and ${esc(avyWho(fc, info.top.lat, info.top.lon))}; the snow surface is a guess from the last 3 days' weather. Tap a box for the details.</p>`;
   }
 
   // The selected tour's start (its lower end, where you put the skins on) and top, as FATMAP pinned them.
@@ -5238,7 +5238,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const n = $("skVisNote"), at = window.tfAsOf ? window.tfAsOf(v.at) : "";
       if (!n) return;
       n.innerHTML = `<div class="sk-viskey">${Object.keys(VIS).filter((k) => got.includes(k)).map((k) => `<div>${pic(k, 26)}<span><b>${VIS[k][0]}</b>${VIS[k][1]}</span></div>`).join("")}</div>
-        <p class="sk-note"><span>Visibility: an estimate for 8 am to 4 pm, up to 5 days ahead, from forecast cloud elevations</span> <span>(Open-Meteo${at ? `, read ${esc(at)}` : ""}).</span></p>`;
+        <p class="sk-note"><span>Visibility: an estimate for 8 a.m. to 4 p.m., up to 5 days ahead, from forecast cloud elevations</span> <span>(Open-Meteo${at ? `, read ${esc(at)}` : ""}).</span></p>`;
       n.hidden = false;
     }, drop);
   }
@@ -7002,6 +7002,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // tf:snowGrid2 since 2026-11-10 (the hours themselves, for the split by height); the old tf:snowGrid goes.
   // tf:snowGrid3 since the Skiing bug hunt 2026-12-10 (B2): the hours are now the middle of three models, and a grid
   // kept from before (one model's) must not be painted under the new key.
+  // Each point also keeps how many models gave it a value (n), which the key says; one kept without it is read again.
   const SNOW_KEEP_MS = 2 * 3600000, SNOW_SAVE = "tf:snowGrid3", SNOW_USE = "tf:snowUse";   // not synced settings
   try { localStorage.removeItem("tf:snowGrid"); localStorage.removeItem("tf:snowGrid2"); } catch {}
   // Skiing bug hunt 2026-12-10 (B2): the snow layers asked Open-Meteo with no model named, so every hour was one model's
@@ -7060,14 +7061,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   try {
     const now = Date.now();
     snowSent = (JSON.parse(localStorage.getItem(SNOW_USE)) || []).filter((x) => now - x[0] < 3600000);
-    for (const [k, e, w, at, t0, kf, xf] of JSON.parse(localStorage.getItem(SNOW_SAVE)) || []) if (now - at < SNOW_KEEP_MS) snowGrid.set(k, { e, w, at, t0, ...(kf ? { k: kf } : {}), ...(xf ? { x: xf } : {}) });
+    for (const [k, e, w, at, t0, kf, xf, n] of JSON.parse(localStorage.getItem(SNOW_SAVE)) || []) if (n && now - at < SNOW_KEEP_MS) snowGrid.set(k, { e, w, at, t0, n, ...(kf ? { k: kf } : {}), ...(xf ? { x: xf } : {}) });
   } catch {}
   const snowSave = () => {
     if (snowSaveT) return;
     snowSaveT = setTimeout(() => {
       snowSaveT = 0;
       const now = Date.now(), keep = [];
-      for (const [k, v] of snowGrid) if (!v.err && now - v.at < SNOW_KEEP_MS) keep.push([k, v.e, v.w, v.at, v.t0, v.k || 0, v.x || 0]);
+      for (const [k, v] of snowGrid) if (!v.err && now - v.at < SNOW_KEEP_MS) keep.push([k, v.e, v.w, v.at, v.t0, v.k || 0, v.x || 0, v.n || 1]);
       // Each point keeps its wet hours (about 20 numbers a rainy day), so fewer points fit than before: the latest 1,500.
       try { localStorage.setItem(SNOW_SAVE, JSON.stringify(keep.slice(-1500))); localStorage.setItem(SNOW_USE, JSON.stringify(snowSent)); } catch {}
     }, 3000);
@@ -7107,8 +7108,13 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const full = SNOW_PER_HOUR - used(3600000) <= 0, from = snowSent.find((x) => now - x[0] < (full ? 3600000 : 60000));
       snowLater(from ? Math.max(1000, from[0] + (full ? 3600000 : 60000) - now) : 1000);
     }
-    for (let s = 0; s < all.length; s += 100) {
-      const part = all.slice(s, s + 100);
+    // Places in Japan in calls of their own: a call names its models once for all its places, and one place outside (the
+    // sea off Hokkaido, Korea at the edge of a wide view) took Japan's own model away from the 99 others (V14).
+    const X = window.tfWx, jp = X && X.inJapan ? all.filter(([, p]) => X.inJapan(p.lat, p.lon)) : [];
+    const parts = [];
+    for (const g of jp.length ? [jp, all.filter((a) => !jp.includes(a))] : [all]) for (let s = 0; s < g.length; s += 100) parts.push(g.slice(s, s + 100));
+    let counted = false;   // the calls of one turn failing together (no signal for a second) count as one refusal
+    for (const part of parts) {
       snowSent.push([now, part.length]);
       fetch(snowUrl(`${WX}?latitude=${part.map(([, p]) => p.lat.toFixed(3)).join(",")}&longitude=${part.map(([, p]) => p.lon.toFixed(3)).join(",")}&hourly=precipitation,freezing_level_height,temperature_2m&past_hours=24&forecast_hours=73&timezone=GMT`))
         .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
@@ -7126,7 +7132,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
             }
             const t0 = h && h.time ? Date.parse(h.time[0] + "Z") : null;
             const fit = P.length > 1 ? snowFit(P, FZ, T, w) : null;
-            snowGrid.set(k, P.length ? { e: pt.elevation ?? null, w, at: Date.now(), t0, ...(fit || {}) } : { err: true, at: Date.now() });
+            // The models that gave any water amount here (a model can leave its list empty: the key then says fewer).
+            const n = P.filter((c) => c.some((x) => typeof x === "number" && isFinite(x))).length;
+            snowGrid.set(k, n ? { e: pt.elevation ?? null, w, at: Date.now(), t0, n, ...(fit || {}) } : { err: true, at: Date.now() });
             slFill(k);
             p.done.forEach((d) => d());
           });
@@ -7136,7 +7144,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         .catch(() => {
           // Refused (too many this minute, hour or day) or no signal: asked again later, waiting longer after each
           // refusal in a row. The tiles already drew what they had (missing squares filled from around them).
-          const wait = [65000, 600000, 1800000][Math.min(2, snowRefused++)];
+          const wait = [65000, 600000, 1800000][Math.min(2, Math.max(0, counted ? snowRefused - 1 : snowRefused))];
+          if (!counted || !snowRefused) snowRefused++;
+          counted = true;
           snowPause = Math.max(snowPause, Date.now() + wait);
           part.forEach(([k, p]) => {
             if (++p.tries < SNOW_TRIES) { const w = snowAsk.get(k); if (w) w.done.push(...p.done); else snowAsk.set(k, p); return; }
@@ -7178,18 +7188,20 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // A tile doesn't wait longer than SNOW_WAIT_MS (one Open-Meteo answer): a waiting tile holds one of the map's
   // download places, which the Winter photos need too. It waited 3 s before, and the ground filled in slower after
   // each move (alex's recording, 2026-10-29); it now draws the coarse grid or the points around meanwhile.
-  // When the points painted on screen were read: the oldest of them, 0 with none yet.
-  function snowReadAt() {
+  // The points painted on screen: when they were read (at: the oldest of them, 0 with none yet), and the fewest and most
+  // models that gave one a value (lo, hi).
+  function snowRead() {
+    const add = (o, v) => (o ? { at: Math.min(o.at, v.at), lo: Math.min(o.lo, v.n), hi: Math.max(o.hi, v.n) } : { at: v.at, lo: v.n, hi: v.n });
     const st = snowStep(map.getZoom()), b = map.getBounds().pad(0.05), now = Date.now();
-    let fine = 0, any = 0;   // (3D can paint another step than the flat map's zoom asks for)
+    let fine = null, any = null;   // (3D can paint another step than the flat map's zoom asks for)
     for (const [k, v] of snowGrid) {
       if (v.err || now - v.at >= SNOW_KEEP_MS) continue;
       const [s, i, j] = k.split("|").map(Number);
       if (!b.contains([i * s, j * s])) continue;
-      if (!any || v.at < any) any = v.at;
-      if (s === st && (!fine || v.at < fine)) fine = v.at;
+      any = add(any, v);
+      if (s === st) fine = add(fine, v);
     }
-    return fine || any;
+    return fine || any || { at: 0, lo: 0, hi: 0 };
   }
   let snowAgain = 0;
   const snowRedraw = () => { if (!snowAgain) snowAgain = setTimeout(() => { snowAgain = 0; snowVer++; snowLayersRedraw(); }, 700); };
@@ -7320,8 +7332,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     }
     return out;
   };
-  const snowAttr = 'Snow (estimate): middle value of 3 weather models through <a href="https://open-meteo.com/">Open-Meteo</a>, snow level: <a href="https://eccc-msc.github.io/open-data/">Environment and Climate Change Canada</a>';
-  const snowTint = (id, span, z) => paintedLayer(id, paintSnowBy(span), { z, minZoom: 6, maxNative: 10, ver: () => snowVer, attribution: snowAttr, attribution3d: "Snow (estimate): middle value of 3 weather models through Open-Meteo, snow level: Environment and Climate Change Canada" });
+  const snowAttr = 'Snow (estimate): middle value of up to 3 weather models through <a href="https://open-meteo.com/">Open-Meteo</a>, snow level: <a href="https://eccc-msc.github.io/open-data/">Environment and Climate Change Canada</a>';
+  const snowTint = (id, span, z) => paintedLayer(id, paintSnowBy(span), { z, minZoom: 6, maxNative: 10, ver: () => snowVer, attribution: snowAttr, attribution3d: "Snow (estimate): middle value of up to 3 weather models through Open-Meteo, snow level: Environment and Climate Change Canada" });
   const freshLayer = snowTint("skifresh", "f", 352);
   // Snow and rain forecast for the next 24 h, 2 days or 3 days (alex 2026-11-10: "can we add 24h and 2 days with the
   // same setting that we cant have more than one activated at the same time": they're ground colours, one at a time).
@@ -7387,8 +7399,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const cm = SNOW_CM.map(([v, c], i) => [c, (imp ? inch(v, 2.54) : String(v)) + (i === SNOW_CM.length - 1 ? "+" : "")]);
       const mm = [[LOW, imp ? `<${inch(1, 25.4)}` : "<1"], [MIX, "mix"], ...RAIN_MM.map(([v, c], i) => [c, (imp ? inch(v, 25.4) : String(v)) + (i === RAIN_MM.length - 1 ? "+" : "")])];
       // When the painted forecast was read (rule: every condition says its source and how old it is; phone test 2026-12-25).
-      const readAt = SNOW_KEYS.some((k) => shown.has(k)) ? snowReadAt() : 0;
-      const src = `<span class="bt">${window.tfWx && window.tfWx.withModels ? "Estimate: middle of 3 models" : "Estimate: one model"} <span style="white-space:nowrap">(Open-Meteo)</span></span>${readAt ? `<span class="bt" data-snow-read><span>Weather read</span> <span>${esc(issuedAt(readAt))}</span></span>` : ""}</button>`;
+      const sr = SNOW_KEYS.some((k) => shown.has(k)) ? snowRead() : { at: 0 }, readAt = sr.at;
+      // Says how many models gave these colours: it said 3 even when one of them had nothing here (V15). None read yet: no count.
+      const srcTxt = !sr.hi ? "Estimate" : sr.hi === 1 ? "Estimate: one model" : sr.lo === sr.hi ? `Estimate: middle of ${sr.hi} models` : `Estimate: middle of ${sr.lo} to ${sr.hi} models`;
+      const src = `<span class="bt">${srcTxt} <span style="white-space:nowrap">(Open-Meteo)</span></span>${readAt ? `<span class="bt" data-snow-read><span>Weather read</span> <span>${esc(issuedAt(readAt))}</span></span>` : ""}</button>`;
       // Why This spot's Snow box can differ from the colours (alex's pick 2026-12-18, N15: moved here from This spot), once.
       // Only from zoom 9, where the snow tiles' points are 0.1° apart (snowStep); zoomed out they are far coarser.
       let blend = map.getZoom() < 9 ? "" : `<span class="bt">The map blends forecast points ${imp ? "4 to 7 mi" : "7 to 11 km"} apart; This spot shows the forecast for the spot itself.</span>`;

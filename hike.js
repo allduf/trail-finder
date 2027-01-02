@@ -1428,7 +1428,7 @@ out center tags qt;`;
   }
   const PASSES = {
     pc: { name: "Parks Canada pass", what: "A daily admission per person or family, or a yearly Discovery Pass.", url: "https://parks.canada.ca/voyage-travel/admission" },
-    bcday: { name: "BC Parks day-use pass", what: "Free, but booked online for some busy parks in summer (Joffre Lakes, Garibaldi, Golden Ears and a few others), from 7 am the day before.", url: "https://bcparks.ca/reservations/day-use-passes/" },
+    bcday: { name: "BC Parks day-use pass", what: "Free, but booked online for some busy parks in summer (Joffre Lakes, Garibaldi, Golden Ears and a few others), from 7 a.m. the day before.", url: "https://bcparks.ca/reservations/day-use-passes/" },
     bc: { name: "BC Parks", what: "No pass for most BC parks. A few busy ones need a free day-use pass in summer: check the park's page.", url: "https://bcparks.ca/reservations/day-use-passes/" },
     kan: { name: "Kananaskis Conservation Pass", what: "Needed for every vehicle parked in Kananaskis Country and the Bow Valley parks: daily or yearly.", url: "https://www.alberta.ca/kananaskis-conservation-pass" },
     sepaq: { name: "Sépaq access fee", what: "Quebec's parcs nationaux charge a daily access fee per person (free for children).", url: "https://www.sepaq.com/en/national-parks/access-fees" },

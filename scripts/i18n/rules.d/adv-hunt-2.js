@@ -147,7 +147,7 @@
     return "Depuis " + ah2clk(s) + ", " + (w ? "en attente de votre position… " : "dernier envoi il y a " + a + ". ") + "S'arrête d'elle-même à " + ah2clk(u) + (b ? ". De retour à " + ah2clk(b) : "") + "."; }]);
   R.push([/^overdue by (.+)$/, "en retard de $1"]);
   R.push([/^back by (.+)$/, function (m, h) { return "de retour à " + ah2clk(h); }]);
-  R.push([/^(\d{1,2}:\d\d [ap]m) \((\d+) h\)$/, function (m, h, n) { return ah2clk(h) + " (" + n + " h)"; }]);
+  R.push([/^(\d{1,2}:\d\d [ap]\.?m\.?) \((\d+) h\)$/, function (m, h, n) { return ah2clk(h) + " (" + n + " h)"; }]);
   R.push([/^Showing (\d+) people's live locations$/, "Affichage de la position en direct de $1 personnes"]);
   R.push([/^Showing (.+) live location$/, "Affichage de la position en direct de $1"]);
   R.push([/^(.+)'s group ride: see every rider on one map, and tap Join the group ride to show on it too:$/, "Sortie en groupe de $1 : voyez tous les motocyclistes sur une seule carte, et touchez Se joindre à la sortie en groupe pour y apparaître aussi :"]);

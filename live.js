@@ -379,7 +379,7 @@ dialog.live .lv-pin { flex: none; }
   const COLOURS = ["#1c7ed6", "#e8590c", "#7048e8", "#0ca678", "#d6336c", "#f59f00", "#1098ad", "#5c940d"];
   const colourOf = (id) => COLOURS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % COLOURS.length];
   const ago = (t) => { const m = Math.round((Date.now() - Date.parse(t)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`; };
-  const clock = (ms) => new Date(ms).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\s?([ap])\.?m\.?/i, " $1m");
+  const clock = (ms) => new Date(ms).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
   const late = (p) => p.due && Date.parse(p.due) < Date.now();
   // How far a rider is from you in a straight line: from your last location fix (none older than 10 minutes), else
   // from the map's blue dot (it may have had its fix before this file loaded).
@@ -602,7 +602,7 @@ dialog.live .lv-pin { flex: none; }
     if (me) {
       const sent = lastSent ? `last sent ${ago(new Date(lastSent).toISOString())}` : "waiting for your location…";
       h += `<p class="lv-on">Sharing your location</p>
-        <p class="lv-note">Since ${clock(me.since)}, ${sent}${/…$/.test(sent) ? "" : "."} Stops by itself at ${clock(me.until)}${me.due ? `. Back by ${clock(me.due)}` : ""}.</p>
+        <p class="lv-note">Since ${clock(me.since)}, ${sent}${/…$/.test(sent) ? "" : "."} Stops by itself at ${clock(me.until).replace(/\.$/, "")}${me.due ? `. Back by ${clock(me.due).replace(/\.$/, "")}` : ""}.</p>
         ${sendErr ? `<p class="lv-err">${esc(sendErr)}</p>` : ""}
         <p>${R ? "Send this link to your group. Each rider who opens it and taps Join the group ride shows on the map too." : "Send this link to the people who should see you:"}</p>
         <div class="lv-row"><button type="button" class="lv-btn" data-a="send">↗ Send the link</button><button type="button" class="lv-btn" data-a="copy">Copy</button></div>
@@ -610,7 +610,7 @@ dialog.live .lv-pin { flex: none; }
         ${NATIVE && window.tfNearby ? `<p class="lv-note">Also shares over Bluetooth with your group nearby, for places with no signal, until the time below.</p>` : ""}
         <p class="lv-note">${NATIVE ? "It keeps sending with the phone locked." : "It sends while Trail Finder is open on your screen. In the iPhone and Android apps it keeps sending with the phone locked."}</p>
         ${peopleHtml()}
-        ${R ? `<h3>Meeting spot</h3>${me.meet ? `<p class="lv-note">You shared one at ${clock(me.meet.at)}. It shows on everyone's map in the group.</p>
+        ${R ? `<h3>Meeting spot</h3>${me.meet ? `<p class="lv-note">You shared one at ${clock(me.meet.at).replace(/\.$/, "")}. It shows on everyone's map in the group.</p>
           <div class="lv-row"><button type="button" class="lv-btn" data-a="meet">Move it to where you are</button><button type="button" class="lv-btn" data-a="meet-clear">Take it off</button></div>`
           : `<p class="lv-note">Shows on everyone's map in the group, with a short note.</p><button type="button" class="lv-btn" style="width:100%" data-a="meet">Share a meeting spot where you are</button>`}
           <label class="lv-check"><input type="checkbox" id="lvSaver"${me.saver ? " checked" : ""}> Battery saver: sends your location less often (every 30 s)</label>${nearbyBtn()}` : ""}
