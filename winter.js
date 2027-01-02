@@ -4035,7 +4035,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     $("skToursBtn").hidden = !cnt;
     $("skToursBtn").textContent = `📂 Saved tours (${cnt})`;
     card.hidden = !plan.on && n < 2 && !plan.wait && !plan.fail && !plan.choice;
-    if (card.hidden) return;
+    if (card.hidden) { if (window.tfUphill && window.tfUphill.tourSlot) window.tfUphill.tourSlot([]); return; }   // the tour is gone: a run's card says its closed areas itself again
     if (plan.choice && !plan.wait) { choiceCard(card); return; }
     if (n > 1 && !info && !plan.wait) warmPlanNow();
     if (info && !plan.on && plan.tour) { const t = tourOf(); if (t && tourSame(t) && (t.km == null || (t.km !== +(info.total / 1000).toFixed(1) && !(plan.safe && !safePath())))) { keepTour(false); return; } }   // its length and climb, now known

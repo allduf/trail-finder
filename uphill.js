@@ -273,7 +273,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   const lineParts = (g) => (g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : []).map((p) => p.map(flip)).filter((p) => p.length > 1);
   const polys = (g) => (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []).map((rs) => rs.map((r) => r.map(flip)));
   const sumText = (x) => (x.routes.length === 1 ? LWORD[x.routes[0].s] : `${x.open} of ${x.routes.length} open`);
-  const label = (x) => (x.kind === "list" ? `${x.n} uphill: ${sumText(x)}` : `${x.n || KIND[x.kind]}: ${wordOf(x)}${oldSet(x) ? ` (not updated since ${fmtDay(x.t)})` : ""}`);
+  const label = (x) => (x.kind === "list" ? `${x.n} uphill: ${sumText(x)} (on its page)` : `${x.n || KIND[x.kind]}: ${wordOf(x)}${oldSet(x) ? ` (not updated since ${fmtDay(x.t)})` : ""}`);
   function draw() {
     layer.clearLayers();
     setNote(); keyRender();
@@ -522,10 +522,11 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   }
   function shutSlot(kind, line) {
     const ss = line && (line.length > 1 || kind === "line") ? tourSrcs(line) : [];
+    // (a run's card under the tour's leaves out what that one says: filled again when the tour's card comes, changes or goes)
+    if (kind === "tour" && shutAt.line && (ss.length || shutAt.tour)) setTimeout(fillShut, 0);
     shutAt[kind] = ss.length ? line : null;
     if (!ss.length) return "";
     ss.forEach(readNow);
-    if (kind === "tour" && shutAt.line) setTimeout(fillShut, 0);   // (a run's card under it leaves out what this one now says)
     return `<div class="uh-${kind} uh-slot">${shutHtml(kind)}</div>`;
   }
   // The same for a slope tapped in native 3D (winter.js tfSkiAvySpot, whose card is read row by row): plain rows, "" with none.

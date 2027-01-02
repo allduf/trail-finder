@@ -120,12 +120,15 @@ export async function ski3Check({ phone, step, SITE, wait, SPORTS }) {
   // ---------- closed places lead their cards (rule 13) ----------
   {
     const WB = "https://services3.arcgis.com/XthfLqjm6BwtGUpE/", NOW = Date.now();
+    let wbDown = false;
     const p = await open({ "tf:skiTrips": JSON.stringify([null, { id: "x" }, trip("ok", "Good trip", 5)]) }, async (page) => {
       await page.route(WB + "**", (r) => {
+        if (wbDown) return json(r, {}, 500);
         const u = r.request().url(), f = /WB_Zones/.test(u) ? [{ type: "Feature", geometry: { type: "Polygon", coordinates: sq(50.0585, -122.9405, 0.004) }, properties: { Name: "Test Bowl", mountain: "Whistler", status: 3, Timestamp: NOW } }]
           : /Backcountry_Access/.test(u) ? [{ type: "Feature", geometry: { type: "LineString", coordinates: [[-122.95, 50.06], [-122.94, 50.05]] }, properties: { Name: "South Route", mountain: "Whistler", status: 1, Timestamp: Date.parse("2024-04-02T18:00:00Z") } }] : [];
         return json(r, { type: "FeatureCollection", features: f });
       });
+      await page.route(/functions\/v1\/super-service\?up=sutton/, (r) => json(r, { up: { sutton: { noDate: true, t: new Date().toISOString(), routes: [{ n: "Test route", s: "open" }] } } }));
     }), { page } = p;
     try {
       await step(p, S, "Cabin trips: a broken entry in the saved list (a bad sync) doesn't take the trips down", async () => {
@@ -157,6 +160,30 @@ export async function ski3Check({ phone, step, SITE, wait, SPORTS }) {
         const st = await page.evaluate(() => window.tfUphill.routeSt("wb", "South Route"));
         if (!st || !st.old) throw new Error(`the card would say ${st ? st.label : "nothing"} for a status set in April 2024`);
       }, 100);
+      await step(p, S, "A resort's map that doesn't answer is said once: on the tour's card while it shows, on the run's again after", async () => {
+        wbDown = true;
+        const tap = () => page.evaluate(() => { const r = window.tfSki.trip.route([[50.0625, -122.9405], [50.0545, -122.9405]], "Test line"); r.type = "freeride"; window.tfSki.trip.select(r); });
+        await tap(); await page.evaluate(() => { window.tfUphill.poll(); });
+        const MISS = "didn't answer for all its closed areas", at = (sel) => text(page, sel).then((t) => t.includes(MISS));
+        const says = (sel, want, what) => until(page, ([q, m, w]) => [...document.querySelectorAll(q)].some((e) => e.textContent.includes(m)) === w, [sel, MISS, want], what, 6000);
+        await says("#uhRunLead", true, "the run's card doesn't say the resort's map didn't answer");
+        await page.evaluate(() => window.tfSki.trip.planSet([[50.07, -122.95], [50.0665, -122.945]]));
+        await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 2000 }).catch(() => {});   // (the tour agreement, when it asks)
+        await says("#skPlan:not([hidden]) .uh-tour", true, "the tour's card doesn't say the resort's map didn't answer");
+        await tap(); await wait(100);   // (making a tour closes the line's card: tapped again, as both cards then show)
+        if (!(await page.evaluate(() => !document.getElementById("skDetail").hidden))) throw new Error("the line's card didn't open beside the tour's");
+        if (await at("#uhRunLead")) throw new Error("the tour's card and the run's card both say it");
+        await page.evaluate(() => { window.confirm = () => true; document.getElementById("skPlanClear").click(); });
+        await until(page, () => document.getElementById("skPlan").hidden, null, "the tour's card stays with no tour", 4000);
+        await says("#uhRunLead", true, "with the tour gone, the run's card no longer says its closed areas weren't all read");
+      }, 200);
+      await step(p, S, "Uphill pin: a status read on a resort's own page says so", async () => {
+        await page.evaluate(() => window.tfLeaflet.setView([45.104, -72.564], 12, { animate: false }));
+        await page.evaluate(() => window.tfUphill.poll());
+        const t = () => page.evaluate(() => { const o = []; window.tfLeaflet.eachLayer((l) => { const tip = l.getTooltip && l.getTooltip(), c = tip && String(tip.getContent()); if (c && / uphill: /.test(c)) o.push(c); }); return o.join("|"); });
+        let got = ""; for (let i = 0; i < 40 && !got; i++) { got = await t(); if (!got) await wait(100); }
+        if (got !== "Mont Sutton uphill: Open (on its page)") throw new Error(`the pin says "${got}"`);
+      }, 200);
       await step(p, S, "Tonquin Valley in its winter closure leads with it, without the way in", async () => {
         await page.clock.setFixedTime(new Date("2027-01-15T19:00:00Z"));
         await page.evaluate(() => { window.tfSkiLoadJs && window.tfSkiLoadJs("ski-areas"); });
