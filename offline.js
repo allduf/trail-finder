@@ -1462,8 +1462,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   const css2 = document.createElement("style");
   css2.textContent = `.off-here-note { position: absolute; z-index: 1000; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
   padding: 5px 10px; border-radius: 8px; background: rgba(20,30,25,.85); color: #fff; font: 600 12px/1.3 var(--font-body, system-ui); text-align: center; pointer-events: none; }
-body.box-on .off-here-note, body.on-sunbar .off-here-note, body.hk-planning .off-here-note, body.on-planbar .off-here-note { display: none; }
-@media (max-width: 760px) { body.on-lvbar .off-here-note { top: calc(env(safe-area-inset-top, 0px) + 132px); } }`;
+body.box-on .off-here-note, html.on-sunbar body .off-here-note, body.hk-planning .off-here-note, html.on-planbar body .off-here-note { display: none; }
+@media (max-width: 760px) { html.on-lvbar body .off-here-note { top: calc(env(safe-area-inset-top, 0px) + 132px); } }`;
   document.head.append(css2);
   // One line says it, whatever the map (alex 2026-12-30, airplane mode: "No signal" twice at once in 3D, the longer one for
   // 20 s, and nothing on the flat map after opening the app again). The phone's own map prints these words itself

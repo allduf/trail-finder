@@ -908,7 +908,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
 .sk-fly button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; background: #fff; color: #15211a; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
 /* One card at a time (layout plan, alex 2026-11-29): on phones, a tapped spot's card shows alone; the Ski page's
    search, tiles, Today and cards come back when it is closed (the slope keys and the fine print stay). */
-@media (max-width: 760px) { body.on-skspot #skiPane#skiPane > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
+@media (max-width: 760px) { html.on-skspot body #skiPane#skiPane > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
 /* Wider screens show the avalanche card and This spot side by side: the same area's warning stays on the card (spawOnce). */
 @media (min-width: 761px) { #skSpotAvy .av-spaw.av-same { display: none; } }
 @media (max-width: 760px) { .sk-fly { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 74px); left: auto; right: 10px; transform: none; max-width: calc(100% - 130px); } }`;
