@@ -253,8 +253,10 @@ export async function adv5Check(h) {
 
   // Group ride: positions sent, with the server and the phone's clock stubbed.
   const q = await phone(), pg = q.page;
-  const sent = [];
-  await pg.route(/\/rest\/v1\/rpc\/live_/, (r) => { const f = r.request().url().split("/").pop(); if (f === "live_put") sent.push(JSON.parse(r.request().postData())); return json(r, []); });
+  // The server answers after 1.5 s, as on a weak signal: a new position that came while the last one was on its way was never
+  // sent (PR 1622's phone test on a slow machine, 2027-01-02).
+  const sent = [], slow = 1500;
+  await pg.route(/\/rest\/v1\/rpc\/live_/, (r) => { const f = r.request().url().split("/").pop(); if (f !== "live_put") return json(r, []); sent.push(JSON.parse(r.request().postData())); return wait(slow).then(() => json(r, [])); });
   await pg.addInitScript(() => {
     window.__gps = [];
     // On the prototype: WebKit went back to its own geolocation when only navigator's was replaced (first CI run).
@@ -281,8 +283,8 @@ export async function adv5Check(h) {
     if (sent.length > n) throw new Error("a position 40 minutes old is sent as the rider's position now");
     if (!(await pg.evaluate(() => window.__gps.length))) throw new Error("with an old position, no new one is asked for");
     await pg.evaluate(() => window.__gps.splice(0).forEach((ok) => ok({ coords: { latitude: 50.2, longitude: -122.9, accuracy: 5, speed: null }, timestamp: Date.now() })));
-    await wait(500);
-    if (!sent.length || sent[sent.length - 1].p_lat !== 50.2) throw new Error("the new position isn't sent once it comes");
+    for (let i = 0; i < 40 && sent[sent.length - 1].p_lat !== 50.2; i++) await wait(200);
+    if (sent[sent.length - 1].p_lat !== 50.2) throw new Error("the new position isn't sent once it comes");
     await pg.evaluate(() => { window.__skew += 25 * 3600000; });   // past the longest share
     await pg.waitForFunction(() => JSON.parse(localStorage.getItem("tf:liveShare") || "null") === null, null, { timeout: 45_000 })
       .catch(() => { throw new Error("a share whose time ran out still shows as sharing"); });
