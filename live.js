@@ -243,9 +243,10 @@ dialog.live .lv-pin { flex: none; }
   // Each stop is kept (by its secret: one per share) until the server took it, and sent again at the next answer from
   // the server or when signal comes back.
   // And once more LATE_MS after the tap, whatever the first answer was: a position sent just before (here, or by the
-  // app's own GPS, which waits 15 s at most) can't be called back, and read after the stop it would put the dot back.
+  // app's own GPS: 15 s to connect, then 15 s of silence at most) can't be called back, and read after the stop it would
+  // put the dot back.
   // Kept on the phone until then, so closing the app right after doesn't lose it. done: when the server took one.
-  const LATE_MS = 20000;
+  const LATE_MS = 60000;
   const stopsQ = () => (ls.get("liveStops", []) || []).filter((x) => x && x.p_secret && Date.now() - x.at < 2 * 3600000);
   function sendStop(a) {
     ls.set("liveStops", [...stopsQ().filter((x) => x.p_secret !== a.p_secret), { ...a, at: Date.now() }].slice(-5));

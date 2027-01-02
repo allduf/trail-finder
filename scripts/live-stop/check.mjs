@@ -52,14 +52,14 @@ export async function liveStopCheck(h) {
       await until(() => !rows.size, 4000, "the late position put the dot back after Stop sharing: friends still see it");
     }, 200);
     await step(p, "cards", "Live location: a position lost on the way back, then read by the server after the stop, doesn't stay", async () => {
-      await page.clock.fastForward(40_000); await wait(400);
+      await page.clock.fastForward(70_000); await wait(400);
       log.length = 0; hold = []; lose = true; await start();
       await until(() => hold.length, 8000, "no position was sent");
       await stop(); await until(() => log.includes("stop"), 3000, "no stop was sent");
       await wait(300); hold.forEach((go) => go()); hold = null; lose = false;
       if (!rows.size) throw new Error("the test's late position didn't arrive");
-      await page.clock.fastForward(25_000);
-      await until(() => !rows.size, 4000, "25 s after Stop sharing the dot is still there");
+      await page.clock.fastForward(65_000);
+      await until(() => !rows.size, 4000, "65 s after Stop sharing the dot is still there");
       const n = log.length; await page.clock.fastForward(120_000); await wait(400);
       if (log.length !== n) throw new Error("the stop is still being sent over and over");
     }, 200);
@@ -80,7 +80,7 @@ export async function liveStopCheck(h) {
       await stop(); await until(() => !rows.size, 4000, "the share didn't stop");
       await page.goto("about:blank");
       put({ p_grp: mine.grp, p_id: mine.id, p_secret: mine.secret });   // from the phone's engine, whose request can't be called back
-      await load(true); await wait(300); await page.clock.fastForward(30_000);
+      await load(true); await wait(300); await page.clock.fastForward(65_000);
       await until(() => !rows.size, 6000, "opened again, the app didn't take the dot off");
     }, 200);
   } finally { await p.ctx.close(); }
