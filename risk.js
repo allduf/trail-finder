@@ -22,6 +22,9 @@
       && !(lat >= 38.7 && lon < 130) && !(lat > 41.3 && lon < 139.2);
     return jp ? { jp: true, call: "call 110 (police, also mountain rescue) or 119 (ambulance)", tel: "110" } : { jp: false, call: "call 911", tel: "911" };
   };
+  // A trip in Japan, for whoever waits at home in Canada: 110 only works inside Japan (Japan second look Z1, 2027-01-01).
+  // The numbers: travel.gc.ca/assistance/emergency-assistance, read 2027-01-01. A line of its own in every sport's plan.
+  window.tfSOSFar = "110 only works inside Japan. From Canada, for a Canadian citizen: Global Affairs Canada's emergency line, 24 hours, 1-800-387-3124 or 613-996-8885.";
   // A trip's own place for the number: its hut, the start of its way in, its first point, else the map's centre.
   window.tfSOSAt = function (t) {
     var p = t && (t.hut ? [t.hut.lat, t.hut.lon] : t.way && t.way.line && t.way.line[0] ? t.way.line[0] : t.pts && t.pts[0] ? t.pts[0] : null);

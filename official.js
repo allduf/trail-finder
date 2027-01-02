@@ -37,7 +37,11 @@ window.tfMemo = window.tfMemo || {
   const squares = new Map();          // "lat_lon" -> Promise, then { lines, cells }
   const listeners = [];
 
-  const getIndex = () => index || (index = fetch(DIR + "index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  // A download that failed counts as empty for 10 s, or each pan and each card would wait on it again with a weak signal;
+  // then, or when Mountain biking is picked, it's asked for again.
+  const RETRY_MS = 10000, failed = new Set();   // squares, and "index"
+  const fail = (k, drop) => { failed.add(k); setTimeout(() => { if (failed.delete(k)) drop(); }, RETRY_MS); };
+  const getIndex = () => index || (index = fetch(DIR + "index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).catch(() => { fail("index", () => { index = null; }); return null; }));
   const sq = (v) => Math.floor(v * 2) / 2;   // half-degree squares, named by their south-west corner
   const keyOf = (lat, lon) => `${sq(lat)}_${sq(lon)}`;
 
@@ -59,20 +63,27 @@ window.tfMemo = window.tfMemo || {
     return { lines, cells };
   }
 
-  function load(bounds) {
+  function load(bounds, all) {   // all: a square asked for before and still on its way is waited for too (Mountain biking picked)
+    if (all && failed.delete("index")) index = null;
     return getIndex().then((ix) => {
+      if (!ix && all === true && failed.has("index")) return load(bounds, 2);   // it was on its way, and failed
       if (!ix || ix.v !== 2 || !bounds) return;
       const s = bounds.getSouth(), n = bounds.getNorth(), w = bounds.getWest(), e = bounds.getEast();
       if ((n - s) * (e - w) > 4) return;   // zoomed far out (more than about 2 x 2 degrees): only load closer in
-      const want = [];
+      const want = [], coming = [];
       for (let la = sq(s); la <= n; la += 0.5) for (let lo = sq(w); lo <= e; lo += 0.5) {
         const k = la + "_" + lo;
-        if (!ix.squares[k] || squares.has(k)) continue;
-        const p = fetch(DIR + k + ".json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
-          .then((f) => { squares.set(k, f && f.v === 2 ? prepare(f) : { lines: [], cells: new Map() }); forget(memo, k); });
+        if (!ix.squares[k]) continue;
+        if (all && failed.delete(k)) squares.delete(k);
+        if (squares.has(k)) { const q = squares.get(k); if (all && q && q.then) coming.push(q); continue; }
+        const p = fetch(DIR + k + ".json").then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).catch(() => "failed")
+          .then((f) => { if (f === "failed") { fail(k, () => squares.delete(k)); f = null; } else p.in = true;
+            squares.set(k, f && f.v === 2 ? prepare(f) : { lines: [], cells: new Map() }); forget(memo, k); });
         p.key = k; squares.set(k, p); want.push(p);
       }
-      if (!want.length) return;
+      // One on its way that failed after all: asked for once more (all: 2).
+      const wait = () => Promise.all(coming).then(() => (all === true && coming.some((p) => !p.in) ? load(bounds, 2) : undefined));
+      if (!want.length) return wait();
       // touches(geom): could the new squares change this trail's match? (its box overlaps one of them)
       const fresh = want.map((p) => p.key.split("_").map(Number));
       const touches = (geom) => {
@@ -80,7 +91,7 @@ window.tfMemo = window.tfMemo || {
         for (const q of geom) { const [a, o] = pt(q); if (a < s) s = a; if (a > n) n = a; if (o < w) w = o; if (o > e) e = o; }
         return fresh.some(([a, o]) => s < a + 0.5 && n >= a && w < o + 0.5 && e >= o);
       };
-      return Promise.all(want).then(() => listeners.forEach((fn) => { try { fn(touches); } catch (err) { console.warn(err); } }));
+      return Promise.all(want).then(() => want.some((p) => p.in) && listeners.forEach((fn) => { try { fn(touches); } catch (err) { console.warn(err); } })).then(wait);
     });
   }
 

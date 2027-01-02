@@ -400,7 +400,7 @@
       ...(hikes.length ? [`Hikes we plan: ${hikes.join(", ")}`] : []),
       ...(pl.car ? [`Car: ${pl.car}`] : []),
       `Gear: first aid, bear spray, headlamps${hasSat ? ", satellite messenger" : ""}, ${t.nights + 1} days of food + a spare day`,
-      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a hiking trip. Read them this plan.`
+      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a hiking trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
         : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a hiking trip. They call Search and Rescue. Read them this plan.`,
     ].join("\n");
   }

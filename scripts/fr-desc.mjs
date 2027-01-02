@@ -25,7 +25,7 @@ export const SOURCES = {
   "trail-info-hikes": { file: "data/trail-info.json", texts: (d) => all(d.hikes.map((e) => e.text)) },
   "slackcountry": { file: "data/slackcountry.json", texts: (d) => all(d.resorts.map((r) => [r.emergency, r.rules || [], (r.gates || []).map((g) => g.note),
     (r.lines || []).map((l) => [l.about, l.access, l.exit, l.clsWhy, l.side, l.hazards || []])])) },
-  "ski-areas": { file: "data/ski-areas.json", texts: (d) => all(d.areas.map((a) => [a.about, a.access, a.rules])) },
+  "ski-areas": { file: "data/ski-areas.json", texts: (d) => all(d.areas.map((a) => [a.about, a.access, a.rules, a.gate])) },
   "helicat": { file: "data/helicat.json", texts: (d) => all(d.ops.map((o) => [o.about, o.access, o.terrain, o.level, o.group, o.base, o.lodge, o.vert, o.season, o.trips || [], o.price && o.price.t])) },
   "moto-routes": { file: "data/moto-routes.json", texts: (d) => all(d.routes.map((r) => [r.desc, r.notes, r.hard, r.permits, r.water, r.ferries || []])) },
   "huts": { file: "data/huts.json", texts: (d) => all([...d.huts, ...d.operators].map((h) => ["description", "charge", "booking:note", "drinking_water:note", "winter:access", "winter:closure"].map((k) => h.tags && h.tags[k]))) },
