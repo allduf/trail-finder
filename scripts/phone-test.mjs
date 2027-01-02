@@ -4203,8 +4203,8 @@ async function sportRun(sport, dev) {
       try {
         // First open: the map flies to the lot and loads that area, the notes script arrives and the notes are read. Not
         // held to 2 s (that is the map's move on a busy test machine: 2.3 to 2.5 s at computer size on GitHub,
-        // 2026-12-11; just over 5 s twice on 2027-01-02, with the 3D map still on), but the notes must be there long before
-        // the late road file answers at 30 s. Then the card is closed and opened again on a map already there, as a skier tapping a pin: that open is timed (2 s at most).
+        // 2026-12-11; just over 5 s twice on 2027-01-02, with the 3D map still on), but the notes must come. Then the card is closed and opened again on a map already there, as a skier tapping a pin: that open is timed (2 s at most):
+        // it is the one that fails if the notes wait for the road file (the page gives up on that one after 8 s).
         // An earlier read of this area failed (no signal), then the card asks again: it says so, never "Couldn't load" while
         // the answer is on its way (seen in this step on 2027-01-02). Another area than the lot's, with the reads played here.
         const again = await page.evaluate(async ({ lat, lon }) => {
@@ -4218,7 +4218,7 @@ async function sportRun(sport, dev) {
         if (!/Loading trailhead notes/.test(again)) throw new Error(`a card that asks for the notes again still says they couldn't load: ${again.slice(0, 120)}`);
         await page.evaluate(({ lat, lon }) => window.tfSki.showHut(lat, lon), lot);
         await page.waitForFunction(() => /Parking lot full/.test((document.querySelector("#skTrailNotes .rr-list") || {}).textContent || ""), null, { timeout: 15000 })
-          .catch(async () => { throw new Error(`the first parking card showed no trailhead notes within 15 s (they must not wait for the road report sites' file): ${await page.evaluate(() => (document.getElementById("skTrailNotes") || { textContent: "(no box)" }).textContent.slice(0, 200))}`); });
+          .catch(async () => { throw new Error(`the first parking card showed no trailhead notes within 15 s: ${await page.evaluate(() => (document.getElementById("skTrailNotes") || { textContent: "(no box)" }).textContent.slice(0, 200))}`); });
         await page.evaluate(() => { const x = document.querySelector("#skiPane .sk-x"); x && x.click(); });
         await page.waitForFunction(() => !document.getElementById("skTrailNotes"), null, { timeout: 4000 }).catch(() => {});
         await page.waitForTimeout(1000);
