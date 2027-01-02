@@ -295,7 +295,7 @@
   // items.avoid: the map's own buttons ({ x, y, w, h, left }, middle and size; buttons() below). A pin, a pair, a count pin or
   // an open ring that would sit under one goes just beside it, all of it together (alex 2026-12-23, iPhone native 3D in
   // Fishing at Squamish: a pin half under Key). One that would then touch another pin joins it, as any two that touch.
-  const NUDGE = 80;   // never further than this from its spot
+  const NUDGE = 220;   // never further than this from its spot (a full ring over a button; in Japan, My location right under Japanese)
   function layout(items, fan, sig) {
     const avoid = items.avoid || [];
     items.join = [];
@@ -311,14 +311,29 @@
           if (!(w && w.hide)) boxes.push({ x: items[i].x + d.dx, y: items[i].y + d.dy, w: items[i].w, h: items[i].h });
         }
         if (s) { const k = GROUP * (items.drawn ? items.drawn(s.g.y) : 1); boxes.push({ x: s.g.x, y: s.g.y, w: k * rx, h: k * ry }); }
-        // How far it goes: up, or towards the middle of the screen, whichever is nearer.
-        let up = 0, side = 0, left = false;
-        for (const a of avoid) for (const b of boxes) {
-          const w = (a.w + b.w / rx) / 2 + G, h = (a.h + b.h / ry) / 2 + G;
-          if (Math.abs(b.x - a.x) >= w || Math.abs(b.y - a.y) >= h) continue;
-          up = Math.max(up, b.y - a.y + h); side = Math.max(side, a.left ? a.x + w - b.x : b.x - a.x + w); left = a.left;
+        // How far it goes: up, or towards the middle of the screen, whichever is nearer; from under Japanese (a.down) straight
+        // down, or sideways when another button is in the way: never up into the row at the top, never down behind the sheet,
+        // and not sideways under Skiing's colour keys without a need. Each way goes on until it's clear of every button, so a pin between two never goes back and forth.
+        const under = (b, a, dx, dy) => { const w = (a.w + b.w / rx) / 2 + G - Math.abs(b.x + dx - a.x), h = (a.h + b.h / ry) / 2 + G - Math.abs(b.y + dy - a.y); return w > 0.01 && h > 0.01; };
+        const hit = avoid.filter((a) => boxes.some((b) => under(b, a, 0, 0))), top = hit.some((a) => a.down);
+        const far = (sx, sy) => {
+          let t = 0;
+          for (let k = 0; k < 6 && t <= NUDGE; k++) {
+            let more = 0;
+            for (const a of avoid) for (const b of boxes) if (under(b, a, sx * t, sy * t)) {
+              if (sy && (sy > 0) !== !!a.down) return Infinity;
+              more = Math.max(more, sx ? (a.w + b.w / rx) / 2 + G - sx * (b.x + sx * t - a.x) : (a.h + b.h / ry) / 2 + G - sy * (b.y + sy * t - a.y));
+            }
+            if (!more) return t;
+            t += more;
+          }
+          return Infinity;
+        };
+        let d = null;
+        if (hit.length) {
+          const sx = hit[hit.length - 1].left ? 1 : -1, sy = top ? 1 : -1, v = far(0, sy), h = far(sx, 0);
+          d = Math.min(v, h) > NUDGE ? null : v <= (top ? NUDGE : h) ? [0, sy * v] : [sx * h, 0];
         }
-        const d = !up || Math.min(up, side) > NUDGE ? null : up <= side ? [0, -up] : [left ? side : -side, 0];
         if (d) for (const b of boxes) { b.x += d[0]; b.y += d[1]; }
         return { m, s, d, boxes };
       });
@@ -338,9 +353,10 @@
     }
     return r;
   }
-  // The buttons that float over the map's ground, on the box of the map given: Key (each sport's own) and My location. (The
+  // The buttons that float over the map's ground, on the box of the map given: Key (each sport's own), My location and, in
+  // Japan on a phone, Japanese (japanese.js; a snow depth pin sat half under it at Niseko, phone test 7, 2027-01-01). (The
   // row at the top is left out: a pin there would have to go too far from its spot.)
-  const BUTTONS = "details.legend > summary, .fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn, .map-tools #locate";   // (My location: on a computer it's in the row at the top)
+  const BUTTONS = "details.legend > summary, .fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn, .map-tools #locate, .leaflet-container > #jpBtn";   // (My location: on a computer it's in the row at the top)
   function buttons(box) {
     const out = [];
     for (const el of document.querySelectorAll(BUTTONS)) {
@@ -348,8 +364,8 @@
       if (!r.width) continue;
       const cs = getComputedStyle(el);
       if (cs.visibility === "hidden" || (el.id === "locate" && cs.position !== "fixed")) continue;
-      const x = (r.left + r.right) / 2 - box.left;
-      out.push({ x, y: (r.top + r.bottom) / 2 - box.top, w: r.width, h: r.height, left: x < box.width / 2 });
+      const x = (r.left + r.right) / 2 - box.left, down = el.id === "jpBtn";   // (down: the row at the top is right above it)
+      out.push({ x, down, y: (r.top + r.bottom) / 2 - box.top, w: r.width, h: r.height, left: x < box.width / 2 });
     }
     return out;
   }
@@ -527,7 +543,7 @@
   // (Fishing's, Hiking's, Hunting's and Adventure moto's Key is a button with its box under it: no toggle event)
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest(".fs-keybtn, .hk-keybtn, .hn-keybtn, .mt-keybtn")) soon(); }, true);
   // A sport picked or a Layers switch (panes shown or hidden with no layer change).
-  ["tf:sport", "tf:ski-layers"].forEach((ev) => window.addEventListener(ev, soon));
+  ["tf:sport", "tf:ski-layers", "tf:jp-btn"].forEach((ev) => window.addEventListener(ev, soon));
 
   // A resort's name that would sit on a pin or another name goes just above, below or beside it instead (Hakuba, 2026-12-22: the
   // names of Happo One, Goryu and Tsugaike covered the onsen pins beside their lifts). b: its box { x, y, w, h } (middle and
