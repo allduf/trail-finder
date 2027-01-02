@@ -155,11 +155,27 @@
     w.check = { models: have.map((id) => MODELS.find((m) => m[0] === id)[1]), splits: splits(days, today), today };
     return w;
   }
-  // Every place of the call in Japan: JMA, else Environment Canada (tfSOS: risk.js's Japan outline, a box if missing).
+  // A place in Japan: JMA, else Environment Canada (tfSOS: risk.js's Japan outline, a box if missing).
   const inJp = (la, lo) => (window.tfSOS ? window.tfSOS(la, lo).jp : la > 30 && la < 45.6 && lo > 129.6 && lo < 146.5 && !(la > 41.3 && lo < 139.2));
-  const allJp = (u) => {
-    const la = String(u.searchParams.get("latitude") || "").split(",").map(Number), lo = String(u.searchParams.get("longitude") || "").split(",").map(Number);
-    return la.length === lo.length && la.every((x, i) => isFinite(x) && isFinite(lo[i]) && inJp(x, lo[i]));
+  // Each place of a call: true in Japan.
+  const placesJp = (u) => {
+    const nums = (k) => (u.searchParams.get(k) || "").split(",").map((x) => (x ? Number(x) : NaN)), la = nums("latitude"), lo = nums("longitude");
+    return la.map((x, i) => isFinite(x) && isFinite(lo[i]) && inJp(x, lo[i]));
+  };
+  const allJp = (u) => placesJp(u).every(Boolean);
+  // A call names its models once for all its places, so one with places inside and outside Japan (Today's card at Niseko
+  // with spots saved at Whistler) is asked as two: [{ url, at: [each place's position in the whole call] }] (V14).
+  const byCountry = (url) => {
+    const u = new URL(url), jp = placesJp(u);
+    if (jp.every((x) => x === jp[0])) return [{ url, at: null }];
+    return [true, false].map((want) => {
+      const v = new URL(url), at = jp.map((x, i) => (x === want ? i : -1)).filter((i) => i >= 0);
+      for (const k of ["latitude", "longitude", "elevation", "timezone"]) {
+        const a = (v.searchParams.get(k) || "").split(",");
+        if (a.length === jp.length) v.searchParams.set(k, at.map((i) => a[i]).join(","));
+      }
+      return { url: v.toString(), at };
+    });
   };
   const withModels = (url) => {
     const u = new URL(url);
@@ -302,7 +318,7 @@
       if (hi - lo >= SPLIT.rain.gap && hi >= SPLIT.rain.ratio * lo) splitsB.push({ date: day.date, key: "rain", what: SPLIT.rain.word, lo, hi, unit: "mm" });
     }
     if (!done.size) return w;
-    const names = b.models.map((m) => BLEND_NAMES[m] || m), kinds = new Set();
+    const names = b.models.filter((m, k) => b.days.some((d) => d.p[k] != null || d.hi[k] != null || d.lo[k] != null)).map((m) => BLEND_NAMES[m] || m), kinds = new Set();
     done.forEach((k) => k.forEach((x) => kinds.add(x)));
     const was = w.check.blendKinds || {};
     w.check = { ...w.check, splits: w.check.splits.filter((s) => !(done.has(s.date) && done.get(s.date).has(s.key))).concat(splitsB),
@@ -438,7 +454,7 @@
     }
     // Daily highest wind stays Open-Meteo's: the models' 3-hourly values would miss peaks in between.
     if (!did) return w;
-    w.check = { ...w.check, blend: hb.models.map((m) => BLEND_NAMES[m] || m), blendKinds: { ...kinds, hours: true },
+    w.check = { ...w.check, blend: hb.models.filter((m, k) => [hb.t, hb.w, hb.p].some((a) => a[k].some((x) => x != null))).map((m) => BLEND_NAMES[m] || m), blendKinds: { ...kinds, hours: true },
       hourModels: w.check.hourModels || w.check.models };
     return w;
   }
@@ -459,7 +475,9 @@
       return r.json();
     });
     try {
-      const j = await go(withModels(url));
+      const parts = byCountry(url), ans = await Promise.all(parts.map((p) => go(withModels(p.url))));
+      let j = ans[0];
+      if (parts.length > 1) { j = []; parts.forEach((p, k) => p.at.forEach((i, n) => { j[i] = [].concat(ans[k])[n]; })); }
       return Array.isArray(j) ? Promise.all(j.map((x) => withBlend(blendOne(x)))) : withBlend(blendOne(j));
     } catch (e) {
       if (e && isRefusal(e.status)) throw e;
@@ -643,7 +661,7 @@
     const cls = opts.cls || "wx-check";
     // noMethod: another card on the same page already explains the models: only where they disagree (bug hunt T3).
     // Still says so when this weather wasn't checked against the other models: the other card can't say it for this one.
-    if (opts.noMethod && !c.pending && ((c.blend && c.blend.length) || (c.models && c.models.length))) return c.splits ? splitList(c, cls) : "";
+    if (opts.noMethod && !c.pending && ((c.blend && c.blend.length) || (c.models && c.models.length > 1))) return c.splits ? splitList(c, cls) : "";
     if (c.blend && c.blend.length) {
       const k = c.blendKinds || { water: true, temp: true };
       const parts = [k.water && "Rain and snow (as water)", k.temp && "temperature", k.wind && "wind"].filter(Boolean);
@@ -655,6 +673,7 @@
       return h + splitList(c, cls, opts.ahead);
     }
     if (c.pending) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice for now: checking it against other models. An estimate.</span></p>`;
+    if (c.models.length === 1) return `<p class="${cls}"><span>One weather model only this time, not checked against others:</span> <span>${esc(c.models[0])}</span><span>. Still an estimate.</span></p>`;
     if (!c.models.length) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice, not checked against other models this time. An estimate.</span></p>`;
     let h = `<p class="${cls}"><span>Middle value of ${c.models.length} weather models checked against each other:</span> <span>${c.models.map(esc).join(", ")}</span><span>. Still an estimate.</span></p>`;
     return h + splitList(c, cls, opts.ahead);   // ahead: the card has a table of the last days too, so the list says which it means (alex 2026-12-28)
@@ -678,7 +697,7 @@
       else if (h.hidden) { h.hidden = false; h.textContent = "The models also disagree on these:"; }
     });
   }
-  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels, dropRepeats, keepLast, whenLate, savedOf, savedWhen, savedHtml, nowSrc };
+  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels, inJapan: inJp, dropRepeats, keepLast, whenLate, savedOf, savedWhen, savedHtml, nowSrc };
   const st = document.createElement("style");
   st.textContent = ".wx-check{font-size:12px;color:#5d6670;margin:6px 0 0;line-height:1.35}ul.wx-check{padding-left:18px;margin:2px 0 0}.wx-split,.wx-saved{color:#8a5a00}";
   (document.head || document.documentElement).appendChild(st);

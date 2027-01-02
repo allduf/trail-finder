@@ -1,0 +1,24 @@
+# The app's one way of writing a time (phone test round 6, B4): the radar, clouds, smoke and visibility lines with "p.m."
+Today 3 p.m. ||| Aujourd'hui 15 h
+Tue 3 p.m. ||| mar. 15 h
+12:05 p.m. ||| 12 h 05
+The top is in the cloud 9 a.m. to 1 p.m. Hard to see the slope and the way. ||| Le sommet est dans les nuages de 9 h à 13 h. Difficile de voir la pente et le chemin.
+Likely clear at the top 10 a.m. to 2 p.m. ||| Probablement dégagé au sommet de 10 h à 14 h.
+Likely clear at the top 10 a.m. to 2 p.m., cloud lower down. ||| Probablement dégagé au sommet de 10 h à 14 h, nuages plus bas.
+Under the clouds 9 a.m. to 1 p.m.: bumps and drops are hard to see. ||| Sous les nuages de 9 h à 13 h : les bosses et les creux sont difficiles à voir.
+9 a.m. to 4 p.m. at the top ||| de 9 h à 16 h au sommet
+Sun, 8 a.m. to 4 p.m. Model forecasts (Open-Meteo) and Avalanche Canada; the snow surface is a guess from the last 3 days' weather. Tap a box for the details. ||| dim., de 8 h à 16 h. Prévisions des modèles (Open-Meteo) et Avalanche Canada; l'état de la surface de la neige est une supposition d'après la météo des 3 derniers jours. Touchez une case pour les détails.
+. Likely views in daylight (forecast): clear Tue 7 p.m. to 11 p.m.; clear Wed 5 p.m. to 9 p.m. ||| . Vues probables de jour (prévision) : dégagé mar. de 19 h à 23 h; dégagé mer. de 17 h à 21 h.
+Forecast, Today 3 p.m. to 6 p.m., map centre: 0.4 mm rain. ||| Prévision, aujourd'hui 15 h à 18 h, centre de la carte : 0,4 mm de pluie.
+Map centre at 3:05 p.m.: light rain, 0.4 mm/h. ||| Centre de la carte à 15 h 05 : pluie faible, 0,4 mm/h.
+Smoke: the forecast reaches Tue 3 p.m. for now (Environment Canada runs it twice a day). ||| Fumée : la prévision atteint mar. 15 h pour l'instant (Environnement Canada la calcule deux fois par jour).
+Smokiest Tue 3 p.m.: smoky (moderate risk), 40 µg/m³. Next with very little smoke: Wed 9 a.m. ||| Le plus enfumé mar. 15 h : enfumé (risque modéré), 40 µg/m³. Prochaine période avec très peu de fumée : mer. 9 h.
+back by 3:05 p.m. ||| de retour à 15 h 05
+Since 3:05 p.m., last sent 2 min ago. Stops by itself at 4:05 p.m. ||| Depuis 15 h 05, dernier envoi il y a 2 min. S'arrête d'elle-même à 16 h 05.
+You shared one at 3:05 p.m. It shows on everyone's map in the group. ||| Vous en avez partagé un à 15 h 05. Il s'affiche sur la carte de tout le groupe.
+7 a.m. down to the valley ||| 7 h jusqu'au fond de la vallée
+Above 0°C at 1 p.m. from about tomorrow. ||| Au-dessus de 0 °C à 13 h à partir d'environ demain.
+Loam moisture index at 1 p.m. ||| Indice d'humidité du loam à 13 h
+Freeze line: the height where the soil reaches 0°C, the middle of 2 weather models (ICON 900 m, GFS 1,200 m). An estimate: shade, sun and snow change it on the ground. ||| Limite de gel : la hauteur où le sol atteint 0 °C, la valeur du milieu de 2 modèles météo (ICON 900 m, GFS 1 200 m). Une estimation : l'ombre, le soleil et la neige la changent sur le terrain.
+Height goes up, time goes right. The strip under the chart says where this spot is each hour. Tap the chart to see that hour on the map. Middle value of 2 weather models from ||| La hauteur monte, le temps va vers la droite. La bande sous le graphique indique où se trouve cet endroit à chaque heure. Touchez le graphique pour voir cette heure sur la carte. Valeur du milieu de 2 modèles météo, par
+Next with very little smoke: Wed 9 a.m. ||| Prochaine période avec très peu de fumée : mer. 9 h.

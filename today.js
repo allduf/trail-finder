@@ -363,7 +363,7 @@
       here: (s) => (s ? kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) + kv("Chance of rain or snow", s.pop == null ? "–" : `${Math.round(s.pop)}%`) + kv("New snow, next 24 h", cm(s.snowNext)) + kv("Sunset", hm(s.set, s.off)) : ""),
       why: (x, s) => x.why0 || (s ? [window.tfHike && window.tfHike.trailCond ? window.tfHike.trailCond(s.ground) : "", [`${deg(s.hi)} / ${deg(s.lo)}`, s.pop != null ? `rain or snow ${Math.round(s.pop)}%` : "", s.snowNext >= 1 ? `${cm(s.snowNext)} new snow` : "", `sunset ${hm(s.set, s.off)}`].filter(Boolean).join(" · ")] : ""),
       extra: () => "",
-      note: "Hikes near you: nearest first, ones with a closure, warning or fire near them last. Trail condition (snow, ice, mud, damp or firm, at the top of nearby hikes and the middle of saved ones): an estimate from snow depth, temperature, the last 2 days of rain and soil moisture, the middle of 3 weather models. Closures, warnings and fires from the feeds the app reads. Not a trail report.",
+      note: "Hikes near you: nearest first, ones with a closure, warning or fire near them last. Trail condition (snow, ice, mud, damp or firm, at the top of nearby hikes and the middle of saved ones): an estimate from snow depth, temperature, the last 2 days of rain and soil moisture, the middle of up to 3 weather models. Closures, warnings and fires from the feeds the app reads. Not a trail report.",
       nearEmpty: "Zoom the map in to a valley or a town to see hikes near you.",
     };
   }

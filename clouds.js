@@ -347,7 +347,7 @@
     attribution: 'Satellite clouds: <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>, NOAA GOES' });
   const useSat = () => hour === 0 && !!(satTime.west || satTime.east);
   // The satellite the map centre's picture comes from (as in createTile): the east's has its own time.
-  const satLabel = () => { const t = map.getCenter().lng < -100 ? satTime.west || satTime.east : satTime.east || satTime.west; return t ? new Date(t).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\s?([ap])\.?m\.?/i, " $1m") : ""; };
+  const satLabel = () => { const t = map.getCenter().lng < -100 ? satTime.west || satTime.east : satTime.east || satTime.west; return t ? new Date(t).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) : ""; };
 
   // ---------- not on the 3D map ----------
   // The clouds are for the flat map only (alex 2026-10-26: "i dont want to see the interactif cloud in the 3d map").
@@ -403,7 +403,7 @@
   const label = (h) => {
     if (h === 0) return "Now";   // the satellite time is in the line under the slider
     const d = new Date((baseT + h * 3600) * 1000), today = new Date().toDateString() === d.toDateString();
-    const t = d.toLocaleTimeString("en-CA", { hour: "numeric" }).replace(/\s?([ap])\.?m\.?/i, " $1m");
+    const t = d.toLocaleTimeString("en-CA", { hour: "numeric" });
     return `${today ? "Today" : d.toLocaleDateString("en-CA", { weekday: "short" })} ${t}`;
   };
   function setHour(h, from) {
@@ -472,6 +472,7 @@
     }
     return out;
   }
+  const gave = (h) => SPOT_MODELS.filter((m) => Object.keys(h).some((k) => k.startsWith("cloud_cover_") && k.endsWith("_" + m) && Array.isArray(h[k]) && h[k].some((x) => x != null))).length;
   // one: the map's own model only, for the chart in the Clouds bar, so it says the same as the map and the line over it.
   function profile(lat, lon, one) {
     const key = `${lat.toFixed(2)},${lon.toFixed(2)}${one ? ",1" : ""}`, c = chCache.get(key);
@@ -480,12 +481,15 @@
       .then((r) => { if (!r.ok) throw new Error(r.status === 429 ? "too many weather requests for now, try again in a minute" : `HTTP ${r.status}`); return r.json(); });
     // The clouds as the middle of three models (weather is cross-checked); the freezing level from Open-Meteo's usual pick (not every model
     // has it), and the chart simply goes without it if that fails.
+    let nModels = 0;
     const p = Promise.all([
-      get(`hourly=${CH_LEVELS.map(([q]) => `cloud_cover_${q}hPa`).join(",")},is_day,precipitation&models=${one ? MODEL : SPOT_MODELS.join(",")}`).then((d) => ({ ...d, hourly: middle(d.hourly) })),
+      get(`hourly=${CH_LEVELS.map(([q]) => `cloud_cover_${q}hPa`).join(",")},is_day,precipitation&models=${one ? MODEL : SPOT_MODELS.join(",")}`).then((d) => { nModels = one ? 1 : gave(d.hourly); return { ...d, hourly: middle(d.hourly) }; }),
       get("hourly=freezing_level_height").catch(() => null),
     ]).then(([d, f]) => {
       const fz = f && f.hourly && f.hourly.freezing_level_height;
       if (fz && f.hourly.time) d.hourly.freezing_level_height = d.hourly.time.map((t) => { const i = f.hourly.time.indexOf(t); return i >= 0 ? fz[i] : null; });
+      // How many of the models gave clouds here (the note under the chart says it).
+      d.models = nModels;
       return d;
     });
     p.catch(() => chCache.delete(key));
@@ -566,12 +570,12 @@
       else if (good) spans.push((cur = { st, start: i, end: i }));
       else cur = null;
     });
-    const t = (i) => { const dd = new Date((T0 + i * 3600) * 1000); return dd.toLocaleTimeString("en-CA", { hour: "numeric" }).replace(/\s?([ap])\.?m\.?/i, " $1m"); };
+    const t = (i) => { const dd = new Date((T0 + i * 3600) * 1000); return dd.toLocaleTimeString("en-CA", { hour: "numeric" }); };
     const day = (i) => (i === 0 ? "now" : new Date((T0 + i * 3600) * 1000).toLocaleDateString("en-CA", { weekday: "short" }));
     const list = spans.filter((x) => x.end - x.start >= 1).slice(0, 4).map((x) => `${x.st === "above" ? "<b>above the clouds</b>" : "clear"} ${day(x.start)} ${t(x.start)} to ${t(x.end + 1)}`);
     if (states[0]) {
       const first = `${what} now: <b>${STATES[states[0]][1].toLowerCase()}</b>.`;
-      return list.length ? `${first} Likely views in daylight (forecast): ${list.join("; ")}.` : `${first} No clear daylight hours ${what === "Here" ? "here" : "at " + what.toLowerCase()} in the forecast for the next 3 days.`;
+      return list.length ? `${first} Likely views in daylight (forecast): ${list.join("; ").replace(/\.$/, "")}.` : `${first} No clear daylight hours ${what === "Here" ? "here" : "at " + what.toLowerCase()} in the forecast for the next 3 days.`;
     }
     return "";
   }
@@ -591,7 +595,7 @@
         <div class="cl-key"><b>Chart</b><span><i style="background:#fff"></i>Cloud (whiter = thicker)</span><span><i style="background:#6fa8dc"></i>Clear sky</span><span><i style="background:#3d5a86"></i>Night</span><span><i style="background:none;border:0;border-top:2px dashed #1971c2;height:0"></i>Freezing level</span><span><i style="background:#e8590c;height:3px;border:0"></i>${kind === "route" ? "Route top and bottom" : "This spot's height"}</span></div>
         <div class="cl-key"><b>Strip</b>${Object.values(STATES).map(([col, name]) => `<span><i style="background:${col}"></i>${name}</span>`).join("")}</div>
         <p class="cl-sum">${summary(d, c.states, words.what)}</p>
-        <p class="cl-note">Height goes up, time goes right. The strip under the chart says where ${kind === "route" ? "the top of the route" : "this spot"} is each hour. Tap the chart to see that hour on the map${on ? "" : " (with Clouds on)"}. ${one ? "Model forecast from" : "Middle value of 3 weather models from"} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>`;
+        <p class="cl-note">Height goes up, time goes right. The strip under the chart says where ${kind === "route" ? "the top of the route" : "this spot"} is each hour. Tap the chart to see that hour on the map${on ? "" : " (with Clouds on)"}. ${d.models > 1 ? `Middle value of ${d.models} weather models from` : "Model forecast from"} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>`;
       const svg = el.querySelector("svg");
       // The chart starts at the hour it was drawn: later, the slider's hours count from a later "Now".
       const T0 = baseT || nowHour(), gone = () => (baseT ? (baseT - T0) / 3600 : 0);
