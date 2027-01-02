@@ -475,10 +475,15 @@
     const upNote = up && up.s && window.tfWx ? window.tfWx.noteHtml(up.s.w, wxOpt) : "";
     // Places in the list on the other side (Niseko saved, the phone in Whistler) come from other models: named too.
     const inJ = (ll) => !!(X && X.inJapan && X.inJapan(ll[0], ll[1])), far = places.findIndex((p, i) => wx[i] && wx[i].w && wx[i].w.check && inJ(p) !== inJ(places[0]));
-    const farNote = far > 0 ? X.noteHtml({ check: { ...wx[far].w.check, splits: [] } }, { cls: "tdy-note", noSaved: true }) : "";
+    // A short line of its own, never the sentence above again with other names (rule 3); one model or none says so in full.
+    const farC = far > 0 ? wx[far].w.check : null, farM = farC ? (farC.blend && farC.blend.length ? farC.blend : farC.models) : [];
+    const farP = far > 0 ? `<b>${inJ(places[far]) ? "Places in Japan:" : "Places outside Japan:"}</b>` : "";
+    const farOne = farC && farM.length < 2 ? X.noteHtml({ check: { ...farC, splits: [] } }, { cls: "tdy-note", noSaved: true }) : "";
+    const farNote = farM.length > 1 ? `<p class="tdy-note">${farP} <span>an estimate, the middle value of</span> <span>${farM.map(esc).join(", ")}</span><span>.</span></p>`
+      : farOne && farOne !== wxNote ? `<p class="tdy-note">${farP}</p>${farOne}` : "";
     q(".tdy-notes").innerHTML = [].concat(S.note).filter(Boolean).map((n) => `<p class="tdy-note">${esc(n)}</p>`).join("") + wxNote
       + (upNote && upNote !== wxNote ? `<p class="tdy-note"><b>Up high:</b></p>${upNote}` : "")
-      + (farNote && farNote !== wxNote ? `<p class="tdy-note"><b>${inJ(places[far]) ? "Places in Japan:" : "Places outside Japan:"}</b></p>${farNote}` : "");
+      + farNote;
     if (window.tfWx && window.tfWx.dropRepeats) window.tfWx.dropRepeats(q(".tdy-notes").closest(".tf-pane, [id$='Pane']"));
   }
 

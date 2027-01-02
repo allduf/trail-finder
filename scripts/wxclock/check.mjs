@@ -18,7 +18,7 @@ export async function wxClockCheck(h) {
     const u = new URL(r.request().url()), q = (k) => u.searchParams.get(k) || "";
     const la = q("latitude").split(",").map(Number), lo = q("longitude").split(",").map(Number), models = q("models").split(",");
     if (/temperature_2m_max/.test(q("daily"))) {   // the Today card
-      const d0 = Math.floor(Date.now() / (24 * HOUR)) * 24 * HOUR - 48 * HOUR, each = (o, keys, n) => { for (const k of keys.split(",")) for (const m of models) o[m ? `${k}_${m}` : k] = Array(n).fill(/max|moisture/.test(k) ? 2 : 1); return o; };
+      const d0 = Math.floor(Date.now() / (24 * HOUR)) * 24 * HOUR - 48 * HOUR, each = (o, keys, n) => { for (const k of keys.split(",")) for (const m of models) o[m ? `${k}_${m}` : k] = Array(n).fill((/max|moisture/.test(k) ? 2 : 1) * (q("elevation") ? 1.5 : 1)); return o; };
       const one = (x, i) => ({ latitude: x, longitude: lo[i], elevation: 500, utc_offset_seconds: 0, timezone: "GMT", hourly: each({ time: Array.from({ length: 144 }, (_, n) => new Date(d0 + n * HOUR).toISOString().slice(0, 16)) }, q("hourly"), 144), daily: each({ time: Array.from({ length: 6 }, (_, n) => new Date(d0 + n * 24 * HOUR).toISOString().slice(0, 10)) }, q("daily").replace(",sunrise,sunset", ""), 6) });
       return r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(la.length > 1 ? la.map(one) : one(la[0], 0)) }).catch(() => {});
     }
