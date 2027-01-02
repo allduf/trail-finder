@@ -172,7 +172,7 @@
   const nightsOf = (t) => (t && t.nights > 0 ? E.tripDates(t).slice(0, t.nights) : null);
   const canStay = (x, t) => x.p.k !== "hut" || (hutsIn() && !(H.noNight && H.noNight(x.p, nightsOf(t))));
   // A hut picked before the trip's dates moved into its closure says so.
-  const shutOn = (c, d) => { const p = c && c.kind === "hut" && hutsIn() && H.noNight ? H.place(c.id) : null; return !!p && H.noNight(p, [d]); };
+  const shutOn = (c, d) => { if (!c || c.kind !== "hut" || d < localDate(new Date()) || !hutsIn() || !H.noNight) return false; return H.noNight(H.place(c.id) || { id: c.id, k: "hut", ll: [c.lat, c.lon], n: c.name, x: c.tags || {} }, [d]); };
   const whenHuts = (draw) => { if (!hutsIn()) H.huts().then(draw); };
   const nearSleeps = (t) => { const c = centre(t) || [map.getCenter().lat, map.getCenter().lng]; return oneEach(H.placesNear(c, 25, SLEEP).filter((x) => canStay(x, t))).slice(0, 14).map((x) => x.p); };
   function campsHtml(t) {

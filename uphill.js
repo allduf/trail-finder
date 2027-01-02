@@ -496,8 +496,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     return out;
   }
   function closedOn(line, s, min = 1) {
-    // (a run in pieces: each piece by itself, the areas found put together)
-    if (line[0] && Array.isArray(line[0][0])) { const got = new Map(); for (const l of line) for (const x of closedOn(l, s, min)) if (!got.has(keyOf(x))) got.set(keyOf(x), x); return [...got.values()]; }
+    // (a run in pieces: the points of all of them count together)
     const pts = tourPts(line, s), seen = new Set(), need = Math.max(1, Math.min(min, Math.ceil(pts.length / 2)));
     return closedOf(s).filter((x) => { const k = keyOf(x); if (seen.has(k)) return false; const ps = polys(x.g), b = boxOf(ps); let n = 0;
       if (!pts.some((p) => p[0] >= b[0] && p[0] <= b[1] && p[1] >= b[2] && p[1] <= b[3] && inArea(p[0], p[1], ps) && ++n >= need)) return false; seen.add(k); return true; });
@@ -509,7 +508,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     return tourSrcs(line).map((s) => {
       const v = live[s.id], link = linkP(s.map, "Terrain status map");
       if (!v) return kind !== "tour" ? "" : `<p class="uh-none"><span>Checking the closed areas on ${esc(s.name)}'s map…</span></p>`;
-      const rows = closedOn(line, s, run ? 5 : 1), bad = !(run && (shutAt.list === s.id || (shutAt.tour && $("skPlan") && !$("skPlan").hidden && tourSrcs(shutAt.tour).includes(s)))) && (v.err || (v.failed || []).some((k) => k !== "route"));   // (the list under a run, or the planned tour's card, says it already)
+      const rows = closedOn(line, s, run ? 5 : 1), bad = !(run && (shutAt.list === s.id || (shutAt.tour && document.querySelector("#skPlan:not([hidden]) .uh-tour") && tourSrcs(shutAt.tour).includes(s)))) && (v.err || (v.failed || []).some((k) => k !== "route"));   // (the list under a run, or the planned tour's card, says it already)
       const miss = bad ? `<p class="uh-none"><span>${esc(s.name)}'s map didn't answer for all its closed areas just now.</span>${rows.length ? "" : ` ${link}`}</p>` : "";
       if (!rows.length) return miss;
       return `<div class="uh-shut" role="note"><p class="uh-sh"><b>${run ? "Goes through closed areas" : tour ? "This tour crosses closed areas" : "This spot is in a closed area"}</b></p><p>${tour ? `${esc(s.name)} marks them closed on its map.` : `${esc(s.name)} marks it closed on its map.`}</p>
