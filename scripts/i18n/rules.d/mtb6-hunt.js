@@ -9,9 +9,9 @@
     return s + " " + (w === "on screen" ? "à l'écran" : w === "in your square" ? "dans votre carré" : km ? "à moins de " + km + " km " + (of === "you" ? "de vous" : deV(of)) : inW === "this area" ? "dans ce secteur" : "dans " + whereFr(inW));
   }]);
   R.push([/^\+ (\d+) unnamed bits? \(on the map\)$/, function (m, n) { return "+ " + n + (n === "1" ? " bout sans nom" : " bouts sans nom") + " (sur la carte)"; }]);
-  R.push([/^No unofficial trails (on screen|in your square|in .+?|within \d+ km of .+?)( rated (.+) or unrated)?: every trail here is tagged for MTB or marked official\.$/, function (m, w, r, lv) {
+  R.unshift([/^No unofficial trails (on screen|in your square|in .+?|within \d+ km of .+?)( rated (.+) or unrated)?: every trail here is tagged for MTB or marked official\.$/, function (m, w, r, lv) {
     return tt("No unofficial trails " + w).replace(/^Aucun sentier non officiel/, "Aucun sentier non officiel" + (lv ? " de niveau " + lv.split(" or ").map(function (x) { return tt(x); }).join(" ou ") + " ou non classé" : "")) + " : chaque sentier ici est identifié vélo de montagne ou marqué officiel."; }]);
-  R.push([/^No trails (on screen|in your square|in .+|within \d+ km of .+?) are open to e-bikes, from the map tags and the park and province rules\.$/, function (m, w) {
+  R.unshift([/^No trails (on screen|in your square|in .+?|within \d+ km of .+?) are open to e-bikes, from the map tags and the park and province rules\.$/, function (m, w) {
     return tt("No trails " + w) + " n'est ouvert aux vélos électriques, selon les étiquettes de la carte et les règles des parcs et des provinces."; }]);
   // "added 2+ years ago" (a trail older than the two years the new-trails files hold).
   R.unshift([/^added 2\+ years ago$/, "ajouté il y a plus de 2 ans"]);

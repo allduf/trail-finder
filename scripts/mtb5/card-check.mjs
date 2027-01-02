@@ -311,7 +311,7 @@ export async function pass5CardCheck(h) {
   // 1 cm in four hours, a day and a half ahead.
   {
     const slide = (f) => {
-      const h = f.hourly, now = h.time.indexOf(f.current.time), at = now + 32;
+      const h = f.hourly, now = h.time.indexOf(f.current.time), at = now + 40;   // where the model changes: 40 to 43 hours ahead
       h.snow_depth = h.time.map((x, i) => (i < at ? 0.8 : i >= at + 4 ? 0.01 : 0.8 - (0.79 * (i - at + 1)) / 4));
       h.soil_temperature_0cm = h.time.map(() => -3); h.temperature_2m = h.time.map(() => -4);
     };

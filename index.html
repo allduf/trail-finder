@@ -6752,11 +6752,16 @@ out body;`;
       for (let i = 0; i < missing.length; i += 6) await Promise.all(missing.slice(i, i + 6).map(fetchShape));
       if (missing.length) { try { localStorage.setItem(CACHE, JSON.stringify(cache)); } catch {} draw(); }
       const shapes = list.map(shapeOf).filter(Boolean);
-      const before = shapes.map((s) => loamOf(fake(s))).join();
+      // What the pill and the line show: the Loam number, and the snow and frost that come before it. Environment
+      // Canada's snow can arrive after the Loam number (its square takes up to 10 s): waited for here, so a trail
+      // doesn't keep "Loam 70 · Slippery" once its snow is known (code review 2027-01-01).
+      const shown = () => shapes.map((s) => { const t = fake(s); return [loamOf(t), snowOf(t), frostOf(t)].join("/"); }).join();
+      const before = shown();
       if (shapes.length) await loadLoam(shapes.map(fake)).catch(() => {});
+      if (shapes.length) await loadEcSnow(shapes.map((s) => cellOf(fake(s)))).catch(() => {});
       busy = false;
-      // Only redraw when the loam numbers actually changed.
-      if (shapes.map((s) => loamOf(fake(s))).join() !== before) {
+      // Only redraw when what they show actually changed.
+      if (shown() !== before) {
         draw();
         if (!$("wantList").hidden) renderFolders();
       }
