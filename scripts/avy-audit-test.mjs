@@ -13,6 +13,8 @@
 // 10. a bulletin flagged with a Special Public Avalanche Warning (its notifications, type "spaw") doesn't say so on the
 //     card and This spot, or one without it does (monthly avalanche check 2027-01-01: 14 bulletins flagged one, the app
 //     showed nothing).
+// 11. Niseko's own report (scripts/niseko-avalanche.mjs) says its title twice: our heading, then its first line (phone
+//     test 7, 2027-01-01).
 // Run: node scripts/avy-audit-test.mjs (ROOT=<folder> for another copy); needs playwright and i18n-fr.js
 // (node scripts/i18n/build.mjs). BROWSER=webkit uses Safari's engine, as the checks do. The "computer (website)" check runs it.
 import { createServer } from "node:http";
@@ -140,6 +142,15 @@ await scene({ name: "Chic-Chocs", now: NOW, at: CHIC, file: file(old) }, async (
     say(!/No danger rating/.test(c) && /Moderate/.test(c), `left open, the morning's bulletin shows by itself (${c.slice(0, 90)})`);
   });
 }
+{
+  const f = file(old), at = [42.86, 140.7], local = (text) => ({ owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no: "21", issued: "2026-12-24T22:18:00Z", url: "https://niseko.nadare.info/", ring: box(42.78, 140.52, 42.94, 140.8), text });
+  const area = { id: "jan-9", name: "SW Hokkaido (Japan)", rings: [box(42.5, 140.3, 43.2, 141.2)], forecast: janDay("2026-12-25", 9, 2), local: local("Niseko Avalanche Information No.21\n\nMoiwa base 6am: 20cm snowfall.\n\nGates 6 and 7 may open.") };
+  f.areas.push(area);
+  await scene({ name: "Niseko's own report", tz: "Asia/Tokyo", now: "2026-12-25T02:00:00Z", at, file: f }, async (p) => {
+    const c = await p.card(), s = await p.evaluate(`(() => { const d = document.createElement("div"); d.innerHTML = ${spot(at)}; return d.textContent.replace(/\\s+/g, " "); })()`);
+    for (const [n, t] of [["the card", c], ["This spot", s]]) { const k = (t.match(/Niseko Avalanche Info(rmation)?\s*No/g) || []).length; if (n === "the card" || k) say(k === 1 && /Moiwa base 6am: 20cm snowfall\./.test(t) && /Gates 6 and 7 may open\./.test(t), `Niseko's own report on ${n}: its title once, its words as written (${k})`); }
+  });
+}
 // Left open past 10 p.m. in Japan: the rating goes by itself, with no signal too. And only the ratings show (alex 2026-12-31).
 await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:00Z", at: HAK, file: file(old) }, async (p) => {
   const c = await p.card(), s = await p.evaluate(spot(HAK)), key = await p.evaluate(() => (document.getElementById("skBars") || {}).textContent || "");
@@ -190,6 +201,32 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
   await scene({ name: "SPAW saved copy, French", fr: true, now: NOW, at: S2S, file: (() => { const f = file(old); f.areas[0].forecast.spaw = true; return f; })() }, async (p) => {
     const c = await p.card(), fr = await p.evaluate(() => !!document.querySelector('#avCard a[href="https://avalanche.ca/fr/spaw"]'));
     say(/Avertissement spécial d’avalanche pour le public en vigueur ici/.test(c) && fr, "the saved copy's warning shows, in Avalanche Canada's French with its French page");
+  });
+  // A still-valid bulletin with no days to show takes the card's short path: the warning showed on This spot but not on
+  // the card (code review 2027-01-01, after PR 1596).
+  await scene({ name: "SPAW, no days", now: NOW, at: S2S, file: (() => { const f = file(old); f.areas[0].forecast.spaw = true; f.areas[0].forecast.days = []; return f; })() }, async (p) => {
+    const c = await p.card();
+    const issued = await p.evaluate(() => !!document.querySelector("#avCard .av-issued"));
+    say(/No forecast for this area right now/.test(c) && /Special Public Avalanche Warning in effect here/.test(c) && issued, `a warning on a bulletin with no days left shows on the card, with its issue time (${c.slice(0, 90)})`);
+  });
+  // At computer size the card and This spot sit side by side: the warning showed on both at once (Fable second look
+  // 2027-01-01, after PR 1596). This spot's part is filled as fillSpotAvy does (the test has no terrain tiles).
+  // A spot in another area keeps its own warning (code review 2027-01-01: the card is for the map's centre).
+  await scene({ name: "SPAW once, computer", wide: true, now: NOW, at: S2S, file: (() => { const f = file(old); f.areas.forEach((a) => { a.forecast.spaw = true; }); return f; })() }, async (p) => {
+    await p.card();
+    const shown = (js) => p.evaluate(async (js) => {
+      const s = document.getElementById("skSpot"), a = document.getElementById("skSpotAvy"); if (!s) return -1;
+      s.hidden = false; const b = a || s.appendChild(Object.assign(document.createElement("div"), { id: "skSpotAvy" })); b.innerHTML = (0, eval)(js);
+      window.tfSki && window.tfSki.avyRender ? window.tfSki.avyRender() : window.dispatchEvent(new Event("tf:jp-alerts"));
+      await new Promise((r) => setTimeout(r, 300));
+      return [...document.querySelectorAll(".av-spaw")].filter((e) => e.getClientRects().length).length;
+    }, js);
+    const n = await shown(spot(S2S)), m = await shown(spot(CHIC));
+    say(n === 1 && m === 2, `the warning shows once with the avalanche card and This spot both open at computer size, and a spot in another area keeps its own (${n}, ${m} shown)`);
+    // Narrowed to phone size the card hides and This spot shows the warning alone (code review 2027-01-01).
+    await shown(spot(S2S)); await p.setViewportSize({ width: 430, height: 932 }); await p.waitForTimeout(300);
+    const k = await p.evaluate(() => [...document.querySelectorAll("#skSpotAvy .av-spaw")].filter((e) => e.getClientRects().length).length);
+    say(k === 1, `narrowed to phone size, This spot shows the warning again (${k} shown)`);
   });
   await scene({ name: "no SPAW", now: NOW, at: S2S, file: file(old), live: live(["north"]) }, async (p) => {
     await p.waitForFunction(() => /Wind Slab/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
