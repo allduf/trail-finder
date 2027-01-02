@@ -212,8 +212,11 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
   });
   // A still-valid bulletin with no days to show takes the card's short path: the warning showed on This spot but not on
   // the card (code review 2027-01-01, after PR 1596).
-  await scene({ name: "SPAW, no days", now: NOW, at: S2S, file: (() => { const f = file(old); f.areas[0].forecast.spaw = true; f.areas[0].forecast.days = []; return f; })() }, async (p) => {
+  await scene({ name: "SPAW, no days", now: NOW, at: S2S, file: (() => { const f = file(old); f.areas[0].forecast.spaw = true; f.areas[0].forecast.days = []; f.areas[0].forecast.highlights = "Regular forecasts are paused. Field observations are limited."; return f; })() }, async (p) => {
     const c = await p.card();
+    // This spot said our own season sentence there, not the bulletin's words (avalanche audit 2027-01-01, B1).
+    const s1 = (await p.evaluate(spot(S2S))).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    say(/No danger ratings here right now/.test(s1) && /Regular forecasts are paused\. Field observations are limited\./.test(s1) && /Issued/.test(s1) && !/daily forecasts run from/.test(s1), `This spot gives a bulletin with no days left in its own words, with its issue time (${s1.slice(0, 200)})`);
     const issued = await p.evaluate(() => !!document.querySelector("#avCard .av-issued"));
     say(/No forecast for this area right now/.test(c) && /Special Public Avalanche Warning in effect here/.test(c) && issued, `a warning on a bulletin with no days left shows on the card, with its issue time (${c.slice(0, 90)})`);
   });

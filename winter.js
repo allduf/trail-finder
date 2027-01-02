@@ -931,7 +931,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
    search, tiles, Today and cards come back when it is closed (the slope keys and the fine print stay). */
 @media (max-width: 760px) { #skiPane:has(> #skSpot:not([hidden])) > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
 /* Wider screens show the avalanche card and This spot side by side: the same area's warning stays on the card (spawOnce). */
-@media (min-width: 761px) { #skSpotAvy .av-spaw.av-same { display: none; } }
+@media (min-width: 761px) { #skSpotAvy .av-spaw.av-same, #skSpotAvy .av-hl.av-same { display: none; } }
 @media (max-width: 760px) { .sk-fly { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 74px); left: auto; right: 10px; transform: none; max-width: calc(100% - 130px); } }`;
   document.head.append(css);
 
@@ -5132,7 +5132,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if (example) html += `<div class="av-warn">EXAMPLE, not a real forecast.</div>`;
     else html += staleWarn(f, site);
     const expired = fcExpired(f);
-    if (!f || !f.days || !f.days.length || expired) return html + `${!a && site === AVY_SITE.jp ? "" : `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p>`}<p>${site === AVY_SITE.jp ? jpNone(a, lat, lon) : a ? `<span>No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}.</span> <span>${site.season}</span> ${link}` : `${NO_AREA} ${link}`}</p>${jpAlerts(lat, lon)}${localHtml(a, lat, lon)}`;
+    // A bulletin still valid with no days left (Haines Pass between seasons, Newfoundland): its own words and issue time,
+    // not our season sentence, which could say something else (avalanche audit 2027-01-01, B1).
+    if (!f || !f.days || !f.days.length || expired) return html + `${!a && site === AVY_SITE.jp ? "" : `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p>`}<p>${site === AVY_SITE.jp ? jpNone(a, lat, lon) : a ? f && !expired && f.highlights ? `<span>No danger ratings here right now.</span> ${link}</p><p class="sk-note av-hl" data-a="${esc(String(f.id || f.title || ""))}"><span>${esc(f.highlights)}</span></p><p class="sk-note">${issuedHtml(f)}` : `<span>No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}.</span> <span>${site.season}</span> ${link}` : `${NO_AREA} ${link}`}</p>${jpAlerts(lat, lon)}${localHtml(a, lat, lon)}`;
     const d = dayOf(f), r = (d && d[band]) || 0;
     // Each fact once (alex's recording 2026-12-29: the band's rating, the slope and the terrain class each showed twice):
     // the rating is in the days' row below, the slope and class in the boxes above, the stripes' reason at the top.
@@ -6078,8 +6080,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // Wider screens show the avalanche card and This spot side by side: when both give the warning for the same area, it
   // stays on the card only (no doubles, rule 3; Fable second look and code review 2027-01-01). Phones show one at a time.
   function spawOnce() {
-    const sp = $("skSpotAvy"), card = $("avCard"), c = card && !card.hidden ? card.querySelector(".av-spaw") : null;
-    if (sp) for (const w of sp.querySelectorAll(".av-spaw")) w.classList.toggle("av-same", !!(c && c.dataset.a && c.dataset.a === w.dataset.a));
+    const sp = $("skSpotAvy"), card = $("avCard");
+    // The bulletin's own words when it has no days (av-hl) the same way.
+    for (const k of [".av-spaw", ".av-hl"]) { const c = card && !card.hidden ? card.querySelector(k) : null; if (sp) for (const w of sp.querySelectorAll(k)) w.classList.toggle("av-same", !!(c && c.dataset.a && c.dataset.a === w.dataset.a)); }
   }
   // The bulletin's own notices (acForecast info), on the avalanche card only, under the ratings (they stay first), each with its link: the issuer's words,
   // never ours, and not from a bulletin past its valid time. The card's "Issued ... by ..." line names source and date.
@@ -6340,7 +6343,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // The warning shows here too: a still-valid bulletin with no days left can carry it (code review 2027-01-01).
     if (!f || (!f.days?.length && !early)) return short(esc(area.name), `<span>No forecast for this area right now.</span>`, false,
       // Its issue time comes with it (rule 9, Fable second look 2027-01-01).
-      spawWarn(f) + infoWarn(f) + (f && (f.highlights || f.spaw || (f.info && f.info.length)) && !fcExpired(f) ? `${f.highlights ? `<p class="sk-note"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p>` : ""}<p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
+      spawWarn(f) + infoWarn(f) + (f && (f.highlights || f.spaw || (f.info && f.info.length)) && !fcExpired(f) ? `${f.highlights ? `<p class="sk-note av-hl" data-a="${esc(String(f.id || f.title || ""))}"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p>` : ""}<p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
     const d = dayOf(f), expired = fcExpired(f);
     const notes = Object.values(f.summaries || {}).filter(Boolean), rated = example || (f.days || []).some((x) => x.alp || x.tln || x.btl);
     // The row that opens the problems: a line icon (guarded: an old cached line-icons.js) and how many problems there are.

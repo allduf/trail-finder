@@ -53,6 +53,31 @@ const frT = await appFrench();
   ok(send("jan-7", { alp: 2, tln: 2, btl: 1 }, false) === "", "push, Japan: Moderate sends nothing, even on complex terrain");
   ok(/Not recommended/.test(send("x", { alp: 4, tln: 3, btl: 2 }, false)), "push, Canada: the light, as before");
 }
+// A Special Public Avalanche Warning flagged on the bulletin is said in the push and on the bell's alert, never for
+// Japan's areas (avalanche audit 2027-01-01, B3: the alerts said nothing of it).
+{
+  const src = read("scripts/push-loam.mjs"), at = src.indexOf("for (const t of (w.tours"), loop = src.slice(at, src.indexOf("// An area whose bulletin just ran out", at));
+  const send = (id, fr, spaw) => {
+    const lines = [], area = { id, name: "Test", forecast: { id, spaw, days: [{ date: "2027-01-15", label: "Today", alp: 4, tln: 3, btl: 2 }] } }, TT = { ...T, areaAt: () => area, bandsFor: () => bands };
+    new Function("w", "avyAreas", "TT", "was", "now", "names", "lines", "keys", "W", "avySoon", "avyDay", "avyJustEnded", "avyAll", loop)({ tours: [{ k: "a", n: "Tour", c: [42.9, 140.7], lo: 600, hi: 2100, cls: 3 }] }, [{ a: area }], TT, {}, {}, [], lines, [], pushWords(fr ? "fr" : "en", frT), (f) => f.days, () => "today", () => false, []);
+    return lines.join();
+  };
+  ok(/Not recommended.* · Special Public Avalanche Warning in effect$/.test(send("x", false, true)), "push, watched tour: the warning is said: " + send("x", false, true));
+  ok(/ · Avertissement spécial d’avalanche pour le public en vigueur$/.test(send("x", true, true)), "push, watched tour, in French: " + send("x", true, true));
+  ok(!/Warning/.test(send("x", false, false)) && !/Warning/.test(send("jan-7", false, true)), "push: no warning without one, and never in Japan");
+  const flat = (f) => read(f).replace(/\s+/g, "");
+  ok(/W\.avyArea\(nm,best\.r,at,[^;]*\)\+\(a\.forecast\.spaw&&!\/\^jan-\//.test(flat("scripts/push-loam.mjs")), "push, region alert: the warning is said with its area");
+  const bell = read("notify.js"), def = (bell.match(/const\s+spawOf\s*=\s*([^;]+);/) || [])[1], spawOf = def ? new Function("return " + def)() : () => null;
+  ok(spawOf({ spaw: true, id: "abc" }) === true && spawOf({ spaw: true, id: "jan-7" }) === false && spawOf({ id: "abc" }) === false && spawOf(null) === false, "bell: the warning flag, never for Japan");
+  ok(/spaw:spawOf\(f\)/.test(flat("notify.js")) && /if\(spawOf\(f\)\)now\[now\.length-1\]\.spaw=true/.test(flat("notify.js")) && /\$\{t\.spaw\?`<smallclass="nt-spaw">SpecialPublicAvalancheWarningineffect\.<\/small>`:""\}/.test(flat("notify.js")), "bell: region and watched tour alerts print the warning");
+}
+// The cabin trip's days (avalanche audit 2027-01-01, B2): the warning of the cabin's bulletin is kept with the saved days
+// and its end, printed above them until then, never in Japan or from the example.
+{
+  const trip = read("cabin-trip.js").replace(/\s+/g, "");
+  ok(/if\(bf&&bf\.spaw&&!S\.example\(\)&&!jpHut\(t\)&&!\/\^jan-\/\.test\(String\(bf\.id\|\|""\)\)\)spaw=\{until:bf\.validUntil\|\|""\}/.test(trip) && /check,spaw\}\}/.test(trip), "cabin trip: the warning is kept with the trip's saved days, with its bulletin's end");
+  ok(/v\.spaw&&!\(v\.spaw\.until&&Date\.parse\(v\.spaw\.until\)<Date\.now\(\)\)\?`<pclass="tp-spaw"><b>SpecialPublicAvalancheWarningineffectatthiscabin\.<\/b>/.test(trip), "cabin trip: printed above the days until the bulletin runs out");
+}
 ok(day.alp === 3 && day.tln === 2 && day.btl === 2, "the day's ratings are never changed");
 if (bad) { console.log(`${bad} trip planner light check(s) failed`); process.exit(1); }
 console.log("Trip planner light: the chart and the rating it reads match Avalanche Canada's trip planner.");
