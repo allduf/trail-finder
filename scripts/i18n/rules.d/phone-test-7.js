@@ -15,3 +15,5 @@
   R.push([/^(W|SW|NW|WSW|WNW|SSW|NNW)$/, function (m, d) { return d.replace(/W/g, "O"); }]);
   // Manitoba's provincial forests, by name (crownland.js).
   R.push([/^Crown land \((.+) Provincial Forest\)$/, "Terre publique (forêt provinciale $1)"]);
+  // A forest whose name has no "Provincial Forest" in it ("Duck Mountain"), or any place with no line of its own.
+  R.push([/^Crown land \((.+)\)$/, "Terre publique ($1)"]);

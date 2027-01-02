@@ -20,12 +20,15 @@ const cors = { "access-control-allow-origin": "*", "access-control-allow-headers
 export async function review1225Check(h) {
   const { phone, step, SITE, wait, SPORTS } = h;
   const net = { slowInfo: 0, slowTimes: 0, noSmoke: false, noPic: false, dropTile: 0 };   // how the made-up servers behave now
+  // The test's own clock starts at 10 past the hour, in the page and in the made-up servers: with the real one, the hour
+  // could turn while a step waits ("Now moves on with the clock" read 27 h ahead for 28 at 19:00:02 UTC, 2027-01-01, PR 1598).
+  const SHIFT = 10 * 60e3 - Date.now() % HOUR, clock = () => Date.now() + SHIFT;
   const json = (r, body) => r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(body) }).catch(() => {});
 
   async function geomet(r) {
     const u = new URL(r.request().url()), q = (k) => u.searchParams.get(k) || "", what = q("request"), lay = q("layer") || q("layers") || q("coverageid");
     if (what === "GetCapabilities") {
-      const fc = /RDPS/.test(lay), smoke = !/RADAR|RDPS/.test(lay), now = Date.now();
+      const fc = /RDPS/.test(lay), smoke = !/RADAR|RDPS/.test(lay), now = clock();
       if (fc && net.slowTimes) await wait(net.slowTimes);
       const m6 = Math.floor(now / 360e3) * 360e3, h3 = Math.floor(now / (3 * HOUR)) * 3 * HOUR, h1 = Math.floor(now / HOUR) * HOUR;
       const t = fc ? `${iso(h3)}/${iso(h3 + 84 * HOUR)}/PT3H` : smoke ? `${iso(h1 - 6 * HOUR)}/${iso(h1 + 72 * HOUR)}/PT1H` : `${iso(m6 - 3 * HOUR)}/${iso(m6)}/PT6M`;
@@ -34,7 +37,7 @@ export async function review1225Check(h) {
     if (what === "GetCoverage") {   // 2 mm of rain in each 3 hours, no snow
       const [la, lo] = u.searchParams.getAll("subset").map((s) => s.match(/-?[\d.]+/g).map(Number)), cs = +(u.searchParams.getAll("resolution")[0].match(/[\d.]+/)[0]);
       const nc = Math.max(2, Math.round((lo[1] - lo[0]) / cs)), nr = Math.max(2, Math.round((la[1] - la[0]) / cs));
-      const v = !/Rain/.test(lay) ? 0 : /3h/.test(lay) ? 2 : (Date.parse(q("time")) - Date.now() + 9 * HOUR) / (3 * HOUR) * 2;
+      const v = !/Rain/.test(lay) ? 0 : /3h/.test(lay) ? 2 : (Date.parse(q("time")) - clock() + 9 * HOUR) / (3 * HOUR) * 2;
       return r.fulfill({ status: 200, contentType: "text/plain", headers: cors, body: `ncols ${nc}\nnrows ${nr}\nxllcorner ${lo[0]}\nyllcorner ${la[0]}\ncellsize ${cs}\nNODATA_value -9999\n${Array(nr).fill(Array(nc).fill(v.toFixed(2)).join(" ")).join("\n")}\n` }).catch(() => {});
     }
     if (what === "GetFeatureInfo") {
@@ -54,16 +57,16 @@ export async function review1225Check(h) {
   async function open(sport, lang) {
     const p = await phone(), { page } = p;
     // The clock can jump ahead (__skip), and what runs once a minute runs every half second.
-    await page.addInitScript((lang) => {
+    await page.addInitScript(([lang, shift]) => {
       const D = Date; window.__skip = 0;
-      window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + window.__skip); } static now() { return D.now() + window.__skip; } };
+      window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + shift + window.__skip); } static now() { return D.now() + shift + window.__skip; } };
       const si = window.setInterval; window.setInterval = (f, ms, ...a) => si(f, ms === 60000 ? 500 : ms, ...a);
       try { if (lang) localStorage.setItem("tf:lang", lang); } catch {}
-    }, lang || "");
+    }, [lang || "", SHIFT]);
     await page.route(/geo\.weather\.gc\.ca\/geomet/, geomet);
     await page.route(/gibs\.earthdata\.nasa\.gov/, (r) => {
       const u = r.request().url(), t = Date.parse((/(\d{4}-\d\d-\d\dT\d\d:\d\d:00Z)/.exec(u) || [])[1]);
-      return r.fulfill(/West/.test(u) && Date.now() - t < 50 * 60e3 ? { status: 404, headers: cors } : { status: 200, contentType: "image/png", headers: cors, body: PNG }).catch(() => {});
+      return r.fulfill(/West/.test(u) && clock() - t < 50 * 60e3 ? { status: 404, headers: cors } : { status: 200, contentType: "image/png", headers: cors, body: PNG }).catch(() => {});
     });
     await page.route(/waybackconfig\.json/, (r) => json(r, REL));
     await page.route(/wayback\.maptiles\.arcgis\.com/, (r) => {
