@@ -50,10 +50,14 @@ export function enGloss(ja) {
 export function campDedupe(camp) {
   const out = [], byName = new Map(), m300 = (a, b) => Math.hypot((a.lat - b.lat) * 111.2, (a.lon - b.lon) * 111.2 * Math.cos((a.lat * Math.PI) / 180)) < 0.3;
   for (const p of camp) {
-    const key = p.c + "|" + String(p.n || "").replace(/\s+/g, "").toLowerCase();
+    // Two roadside stations this close are one, whatever each is called (in English on one, in Japanese on the other: 38 pairs
+    // in the trip's squares, second look Z16, 2027-01-01). The name people can read is kept.
+    const key = p.c === "m" && p.n ? "m|" : p.c + "|" + String(p.n || "").replace(/\s+/g, "").toLowerCase();
     const same = p.n ? (byName.get(key) || []).find((q) => m300(p, q)) : null;
     if (!same) { out.push(p); byName.set(key, [...(byName.get(key) || []), p]); continue; }
+    const latin = (x) => !/[\u3040-\u30ff\u4e00-\u9fff]/.test(x || ""), n = latin(same.n) || !latin(p.n) ? same.n : p.n;
     if (Object.keys(p.t || {}).length > Object.keys(same.t || {}).length) Object.assign(same, { ...p, lat: same.lat, lon: same.lon });
+    same.n = n;
   }
   return out;
 }
@@ -86,7 +90,7 @@ function skiType(t) {
 }
 const OSM_KEEP = ["name", "name:ja", "ref", "piste:name", "piste:difficulty", "piste:grooming", "piste:type", "description", "description:en", "note", "website", "operator", "access", "ski", "ele", "fee", "capacity", "reservation", "seasonal", "opening_hours", "snowmobile", "highway", "surface"];
 const keepTags = (t, ja) => Object.fromEntries([...OSM_KEEP.filter((k) => t[k] && k !== "name").map((k) => [k, String(t[k]).slice(0, 300)]), ...(ja ? [["name:ja", ja]] : [])]);
-const LIFT_KINDS = /^(cable_car|gondola|mixed_lift|chair_lift|drag_lift|t-bar|j-bar|platter|rope_tow|magic_carpet|zip_line)$/;
+const LIFT_KINDS = /^(cable_car|gondola|mixed_lift|chair_lift|drag_lift|t-bar|j-bar|platter|rope_tow|magic_carpet)$/;
 
 // Douglas-Peucker on a local flat projection (as build-canada-winter.mjs).
 function simplify(pts, tol) {

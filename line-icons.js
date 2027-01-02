@@ -45,6 +45,7 @@
     lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>',
     warn: '<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/>',
+    train: '<rect x="6" y="3" width="12" height="13" rx="3"/><path d="M6 10h12M9 13h.01M15 13h.01M9 16l-3 5M15 16l3 5"/>',
     gondola: '<path d="M2 5l20-3M12 3.5V8"/><rect x="6" y="8" width="12" height="11" rx="2"/><path d="M6 13h12"/>',
     // A tent, not a warning sign (alex 2026-11-11 saw ⚠ on "Cabin trip"): poles crossed at the top, a door, the ground.
     tent: '<path d="M3.5 20 12 6l8.5 14"/><path d="M2 20h20M12 6l-2-3M12 6l2-3M12 13l-3 7M12 13l3 7"/>',
@@ -152,7 +153,7 @@
     "✨": "sparkle", "🆕": "sparkle", "◎": "target", "🎯": "target", "☀": "sun", "📷": "camera", "▭": "screen", "✎": "pencil",
     "📂": "folder", "📁": "folder", "⤓": "download", "📡": "signal", "📈": "chart", "★": "star", "⭐": "star", "⚙": "gear",
     "🔔": "bell", "⤢": "expand", "👤": "user", "🤝": "people", "✉": "mail", "🔒": "lock", "📜": "doc", "⚠": "warn",
-    "🚡": "gondola", "🏕": "tent", "📍": "pin", "🛻": "truck", "🧭": "compass", "➚": "route", "⛽": "fuel", "💧": "drop",
+    "🚡": "gondola", "🚆": "train", "🏕": "tent", "📍": "pin", "🛻": "truck", "🧭": "compass", "➚": "route", "⛽": "fuel", "💧": "drop",
     "🗺": "map", "📅": "calendar", "❄": "snow", "🎫": "ticket", "➕": "plus", "▶": "play", "📹": "cam", "🐾": "paw",
     "🎒": "pack", "🍲": "pot", "💵": "cash", "💲": "cash", "🛟": "buoy", "📓": "book", "📤": "share", "🔗": "link", "🗑": "trash",
     "⏰": "alarm", "✅": "check", "✏": "pencil", "⬇": "download", "👥": "people", "🚗": "car", "🛏": "bed", "🔥": "fire", "⏱": "timer",

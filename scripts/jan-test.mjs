@@ -186,7 +186,7 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   const closed = hw.filter((h) => h.tags["hw:closed"]).map((h) => h.name);
   ok(closed.includes("Hütte Muine (closed)") && closed.includes("Haruka-yama Ginreiso Hut (closed)"), `closed huts marked, and named so wherever listed: ${closed.join(", ")}`);
   ok(!hw.some((h) => /^\(CLOSED\)|\(closed\).*\(closed\)/i.test(h.name)), "one (closed), at the end of the name");
-  ok(/if \(h\.tags && h\.tags\["hw:closed"\]\) return;/.test(R("cabin-trip.js")), "closed hut offers no cabin trip");
+  ok(/const noStay = [^\n]*h\.tags\["hw:closed"\]/.test(R("cabin-trip.js")) && /if \(noStay\(h\)\) return;/.test(R("cabin-trip.js")), "closed hut offers no cabin trip");
   ok(/r\.src === "hw" \? HW_HUT/.test(R("winter.js")), "Hokkaido Wilds huts not called staffed or bookable");
   ok(/let nearKey = null;/.test(R("slackcountry.js")) && /nearKey = nr\.map/.test(R("slackcountry.js")), "slackcountry button follows the map (no Cypress in Japan)");
   ok(/c\.how !== "map"[^\n]*\n[^\n]*\n\s*if \(kmTo\(c\.from, \[m\.lat, m\.lng\]\) > 25\) fill\(sp, true\)/.test(R("today.js")), "Skiing today reads again after a long move");
@@ -208,6 +208,13 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
     const v = await liftsOf(392);
     ok(v.lifts[0].s === "OPERATING", `the lift card reads the feed's new copy, not the night's: ${v.lifts[0].s}`);
     ok(!!WORD.OPERATION_TEMPORARILY_SUSPENDED, "a lift on hold has its word");
+  }
+  // Second look 2027-01-01 (Z14): Akakura Kanko gives no hours, or one: its lifts read "Running" before dawn.
+  {
+    const src = R("jp-resorts.js"), from = src.indexOf("  const YK ="), to = src.indexOf("  // ---------- the resort's card");
+    const word = new Function("fetch", "localStorage", "esc", "window", src.slice(from, to) + "\n return word;")(() => {}, {}, String, {});
+    const at = (h) => Date.parse(`2027-01-16T${h}:00+09:00`), w = (from, to, h) => word({ s: "OPERATING", from, to }, at(h));
+    ok(["", "16:30"].every((to) => ["", "8:30"].every((fr) => w(fr, to, "03:00") === (fr || to ? "Outside its hours" : "Status not given") && w(fr, to, "23:45") === w(fr, to, "03:00") && w(fr, to, "10:00") === w("8:30", "16:30", "10:00") && w(fr, to, "10:00") !== "Outside its hours")), "a lift with one hour or none given never runs at night");
   }
   // Japan check of 2026-12-31, on the live feeds: Hanazono's slowed lifts said "Status not given", Goryu's night lift
   // "Closed :00-:00", Niseko Village's gondola its own name again as a note, Kashimayari's hours twice.
@@ -233,6 +240,23 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
     ok(/shown\.has\("club"\) && !document\.body\.classList\.contains\("tf-in-jp"\)/.test(R("winter.js")), "the Key names no Canadian snowmobile clubs in Japan");
   }
   ok(/tf-in-jp #sbCard \{ display: none/.test(R("jp-radar.js")), "Canada's snowmobile clubs are not listed in Japan");
+}
+
+// The second look before alex's trip (2027-01-01).
+{
+  const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8"), w = {};
+  // Z1: the plan left with someone in Canada said only "call 110", which works only inside Japan. Every sport's plan and the calendar alarm.
+  ok(/110 only works inside Japan\. From Canada.*1-800-387-3124 or 613-996-8885/.test(R("risk.js")), "risk.js: who to call from Canada");
+  for (const t of ["bike", "hike", "moto", "hunting", "fishing", "cabin"]) ok(/call 110 \(police[^\n]*window\.tfSOSFar/.test(R(`${t}-trip.js`)), `${t}-trip.js: the plan names the number from Canada too`);
+  ok(/\$\{far \? "The plan has who to call"/.test(R("trip-core.js")), "the calendar alarm doesn't say to call 110 from Canada");
+  // Z3: each tour named under an area's gates is one of Hokkaido Wilds', and the area has the rule its card leads with.
+  const hw = new Set(JSON.parse(R("data/ski-japan-hw/hw.json")).routes.map((r) => r.id)), SA = JSON.parse(R("data/ski-areas.json")).areas.filter((a) => a.tours);
+  ok(SA.length === 3 && SA.every((a) => a.gate && a.tours.every((x) => hw.has(x))), "gate rules: " + SA.map((a) => a.id).join(", "));
+  // Z6: Japan's bulletins (6, 7 and 8 a.m. there) are read within minutes.
+  ok(/21:08 22:08[^"]*23:05/.test(R(".github/workflows/avalanche-data.yml")), "Japan's morning bulletins are read just after they come out");
+  // Z16: one roadside station under its English and its Japanese name, 38 times in the trip's squares.
+  const src = R("scripts/build-japan.mjs"), i = src.indexOf("function campDedupe") < 0 ? src.indexOf("const campDedupe") : src.indexOf("function campDedupe");
+  ok(i > 0 && /"m\|"/.test(src.slice(i, i + 3000)), "two roadside stations side by side are one");
 }
 
 // Native 3D and search in Japan (Japan report pass 2, 2026-12-16, read in code; these lines fail if the fix is undone).
