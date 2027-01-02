@@ -338,7 +338,9 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const all = a.trails.filter((t) => t.v != null), read = all.filter((t) => !t.snow && !t.frozen), prime = read.filter((t) => t.prime);
     const vs = read.map((t) => t.v).sort((x, y) => x - y), mid = vs.length ? vs[Math.floor(vs.length / 2)] : null;
     const soonDay = !prime.length && a.trails.map((t) => t.soon).filter(Boolean).sort((x, y) => x.d.localeCompare(y.d))[0];
-    const blocked = mid == null && all.length ? (snowed.length >= frozen.length ? "Likely under snow" : "Ground likely frozen") : null;
+    // 15 cm or more on most of the snowy trails: too much to ride (alex 2027-01-01); less: snow, with its depth.
+    const RIDE = window.tfSnowRideCm || 15, SNOWW = snowed.filter((t) => t.snow >= RIDE).length * 2 >= snowed.length ? "Likely too much snow to ride" : "Snow likely on the trails";
+    const blocked = mid == null && all.length ? (snowed.length >= frozen.length ? SNOWW : "Ground likely frozen") : null;
     const loam = blocked ? `${blocked}${soonDay ? ` · <b>likely prime ${esc(soonDay.day)}</b>` : ""}` : mid == null ? "Loam not available" : prime.length ? `<b>${prime.length} of ${all.length} trails likely in prime loam</b> · middle ${mid}`
       : `${level(mid)[1]} · Loam ${mid}${soonDay ? ` · <b>likely prime ${esc(soonDay.day)}</b>` : ""}`;
     // "The trail" for an area of one: "All trail likely under snow" (pass 5, B14).
@@ -357,7 +359,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     // The snowflake as a line drawing (line-icons.js), and where the number comes from.
     // The headline already says "Likely under snow" (or "Ground likely frozen"): the line under it adds only how many
     // trails and how deep (alex's screenshot 2026-12-30: each area said it twice).
-    const frAt = fileAt(frozen), saidSnow = blocked === "Likely under snow", saidFrozen = blocked === "Ground likely frozen";
+    const frAt = fileAt(frozen), saidSnow = blocked === SNOWW, saidFrozen = blocked === "Ground likely frozen";
     if (snowed.length) {
       const deep = `p to about ${Math.max(...snowed.map((t) => t.snow))} cm`;
       sn.innerHTML = `${window.tfLineName ? window.tfLineName("snow", 14) : ""} <span>${saidSnow ? (n === 1 ? `U${deep}` : `${who(snowed.length)}, u${deep}`) : `${who(snowed.length)} likely under snow, u${deep}`}${both && snowed.some((t) => t.snowSrc !== "ec" && t.snowSrc !== "st") ? " (Open-Meteo)" : ""}</span>`;

@@ -210,21 +210,30 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
     return /\bbike ?park\b/i.test(area.name) || (core.length > 0 && core.filter((t) => t.lift).length * 2 > core.length);
   }
   const todayCache = new Map();
-  async function notToday(list) {
+  // day ("YYYY-MM-DD", from Ask: "a loop tomorrow"): the snow estimated for that day, not now (alex's recording
+  // 2027-01-01: asked for tomorrow, the answer spoke of snow "now" and "today"). Snow keeps a trail out from 15 cm
+  // (alex 2027-01-01: "when there is 15cm or more on the ground we can't ride"); it was 5 cm.
+  const dayStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const later = (day) => !!day && day > dayStr();
+  const dayWord = (day) => { if (!later(day)) return "now"; const t = new Date(); t.setDate(t.getDate() + 1); return day === dayStr(t) ? "tomorrow" : `on ${new Date(day + "T12:00").toLocaleDateString("en-CA", { weekday: "long" })}`; };
+  async function notToday(list, day) {
     const out = new Map();
     if (!list.length) return out;
     const C = window.tfClosures && window.tfClosures.closedNow ? window.tfClosures.closedNow : null;
     // Snow: what answers in 0.4 s (cells already read); later, the list is drawn again once it comes (show: late).
-    const snowAll = window.tfSnowAt ? window.tfSnowAt(list.map((t) => t.c)).catch(() => null) : Promise.resolve(null);
+    const snowAll = later(day) && window.tfLoamDay ? window.tfLoamDay(list.map((t) => t.c), day).then((r) => r.map((x) => (x ? x.snow : null))).catch(() => null)
+      : window.tfSnowAt ? window.tfSnowAt(list.map((t) => t.c)).catch(() => null) : Promise.resolve(null);
     const snowP = Promise.race([snowAll, new Promise((ok) => setTimeout(() => ok(null), 400))]);
     // The park reports file gets 0.6 s the first time (the map tags and the RMOW rule need no file; Where to ride today
     // has usually read it already).
     const [closed, snow] = await Promise.all([C ? Promise.all(list.map((t) => C(t, 600).catch(() => null))) : list.map(() => null), snowP]);
-    const cm = window.tfSnowCm || 5;
+    const cm = window.tfSnowRideCm || 15, some = window.tfSnowCm || 5;
+    let thin = 0;
     const asOf = window.tfSnowAsOf ? window.tfSnowAsOf(list.map((t) => t.c)) : [];
     let at = Date.now();   // the oldest reading used: one from the ready-made file or kept on the phone has its own time
     const src = snow && window.tfSnowSrcAt ? window.tfSnowSrcAt(list.map((t) => t.c)) : null, srcs = new Set();
-    list.forEach((t, i) => { if (closed[i]) out.set(t.name, closed[i]); else if (snow && snow[i] != null && snow[i] >= cm) { out.set(t.name, "snow"); srcs.add(src ? src[i] : "om"); if (asOf[i]) at = Math.min(at, asOf[i]); } });
+    list.forEach((t, i) => { if (closed[i]) out.set(t.name, closed[i]); else if (snow && snow[i] != null && snow[i] >= cm) { out.set(t.name, "snow"); srcs.add(src ? src[i] : "om"); if (asOf[i]) at = Math.min(at, asOf[i]); } else if (snow && snow[i] != null && snow[i] >= some) thin++; });
+    out.thin = thin;   // trails kept in the loops that likely have some snow, under the limit
     // Where the snow figure comes from and when it was read (MTB bug hunt L9, rule 9), as Where to ride today names it.
     if (srcs.size) out.snowBy = { src: !srcs.has("om") ? (!srcs.has("st") ? "Environment Canada snow analysis" : srcs.has("ec") ? "Environment Canada snow analysis and stations" : "Environment Canada snow station nearby") : srcs.has("ec") || srcs.has("st") ? "Environment Canada snow analysis and Open-Meteo snow depth" : "Open-Meteo snow depth", at };
     out.full = !!snow;   // false: snow not read in time, so this isn't kept for the next rebuild
@@ -233,7 +242,7 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
   }
   let areasP = null;
   const areasList = () => areasP || (areasP = fetch("data/riding-areas.json").then((r) => r.json()).then((f) => f.areas || f || []).catch(() => { areasP = null; return []; }));
-  async function build(area, shift = {}) {
+  async function build(area, shift = {}, day) {
     // No trail at all for the area's zone: its trail file did not download (a zone with a riding area always has some).
     const trails = (await window.tfZoneTrails(area.zone).catch(() => null)) || [], failed = !trails.length;
     const skip = skipOf(area);
@@ -249,9 +258,9 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
     const pick = (list) => (park ? [] : list.filter((t) => !t.lift && !skip.has(t.name)).slice(0, 80));
     const cand0 = pick(all), wide0 = all === near ? cand0 : pick(near);
     // Read once per area for 10 minutes: "Different loop", ✕ and the length chips rebuild without asking again.
-    const ck = `${area.name}|${area.zone}`, hit = todayCache.get(ck), list = [...new Set([...cand0, ...wide0])];
+    const ck = `${area.name}|${area.zone}|${later(day) ? day : ""}`, hit = todayCache.get(ck), list = [...new Set([...cand0, ...wide0])];
     const fresh = hit && Date.now() - hit.at < 6e5 && list.every((t) => hit.names.has(t.name));
-    const offToday = fresh ? hit.m : await notToday(list);
+    const offToday = fresh ? hit.m : await notToday(list, day);
     if (!fresh && offToday.full) todayCache.set(ck, { at: Date.now(), m: offToday, names: new Set(list.map((t) => t.name)) });
     const cand = cand0.filter((t) => !offToday.has(t.name)), wide = wide0 === cand0 ? cand : wide0.filter((t) => !offToday.has(t.name));
     await withDrops(wide === cand ? cand : [...new Set([...cand, ...wide])]);
@@ -282,7 +291,7 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
     }
     await Promise.all(out.map(async (l) => { l.lot = await lotFor(l.trails); l.est = estOf(l.trails, l.lot); }));
     out.lift = park;
-    out.off = Object.assign(new Map([...offToday].filter(([n]) => cand0.some((t) => t.name === n))), { snowBy: offToday.snowBy || null });   // the area's own trails left out today
+    out.off = Object.assign(new Map([...offToday].filter(([n]) => cand0.some((t) => t.name === n))), { snowBy: offToday.snowBy || null, thin: offToday.thin || 0 });   // the area's own trails left out today
     out.own = cand0.length;
     out.failed = failed;
     out.late = offToday.late || null;
@@ -316,7 +325,7 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
   // Fills el with the area's loops. onOpen runs before the planner opens (status.js closes its dialog).
   // kinds: only these loops ("easy", "classic", "tech", "big"), as Ask passes for a level asked (Fable MTB review
   // 2026-12-04: under a Green chip it listed Technical loops too).
-  async function show(el, area, onOpen, kinds) {
+  async function show(el, area, onOpen, kinds, day) {
     const shift = {};
     // The count lives on el, not in this call (MTB bug hunt M8): tapping a second area while the first is still building
     // must not let the first area's loops land in the box.
@@ -324,23 +333,23 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
       const my = el.lpGen = (el.lpGen || 0) + 1;
       const box = el.querySelector(".lp-loops") || el;
       box.innerHTML = `<p class="lp-note">Building loops…</p>`;
-      const all = await build(area, shift);
+      const all = await build(area, shift, day);
       if (my !== el.lpGen) return;
       const only = Array.isArray(kinds) && kinds.length && !all.lift ? all.filter((l) => kinds.includes(l.k)) : [];
       const loops = only.length ? Object.assign(only, { lift: all.lift }) : all;
       const skip = skipOf(area), wantEl = el.querySelector(".lp-want");
-      if (wantEl) wantEl.hidden = !!loops.lift;   // no length to pick in a bike park
+      if (wantEl) wantEl.hidden = !!loops.lift || !loops.length;   // no length to pick in a bike park, or with no loop to fit it (alex's recording 2027-01-01: two rows of buttons above "no loop is suggested")
       // Left out today (A1): the closed ones by name with the reason, the snowed ones counted.
       const offs = loops.off || all.off || new Map(), shut = [...offs].filter(([, r]) => r !== "snow"), snowN = [...offs.values()].filter((r) => r === "snow").length;
       const byWhy = new Map(); shut.forEach(([n, r]) => byWhy.set(r, [...(byWhy.get(r) || []), n]));
-      const today = loops.lift || !offs.size ? "" : `${[...byWhy].map(([r, ns]) => `<p class="lp-note">Left out, ${esc(r)}: ${ns.slice(0, 5).map(esc).join(", ")}${ns.length > 5 ? ` and ${ns.length - 5} more` : ""}.</p>`).join("")}${snowN ? `<p class="lp-note">Left out: ${snowN} trail${snowN > 1 ? "s" : ""} likely under snow now (estimate${offs.snowBy ? `, ${esc(offs.snowBy.src)}, read at ${esc(window.tfAsOf ? window.tfAsOf(offs.snowBy.at) : "")}` : ""}).</p>` : ""}`;
+      const today = loops.lift || (!offs.size && !offs.thin) ? "" : `${[...byWhy].map(([r, ns]) => `<p class="lp-note">Left out, ${esc(r)}: ${ns.slice(0, 5).map(esc).join(", ")}${ns.length > 5 ? ` and ${ns.length - 5} more` : ""}.</p>`).join("")}${snowN ? `<p class="lp-note">Left out: ${snowN} trail${snowN > 1 ? "s" : ""} with likely too much snow to ride ${dayWord(day)} (${window.tfSnowRideCm || 15} cm or more, estimate${offs.snowBy ? `, ${esc(offs.snowBy.src)}, read at ${esc(window.tfAsOf ? window.tfAsOf(offs.snowBy.at) : "")}` : ""}).</p>` : ""}${offs.thin ? `<p class="lp-note">${offs.thin} trail${offs.thin > 1 ? "s" : ""} kept likely ${offs.thin > 1 ? "have" : "has"} ${window.tfSnowCm || 5} to ${(window.tfSnowRideCm || 15) - 1} cm of snow ${dayWord(day)} (estimate).</p>` : ""}`;
       const skipped = skip.size ? `<p class="lp-skip">Left out: ${[...skip].map((n) => `<button type="button" data-back="${esc(n)}" title="Put it back in the loops">${esc(n)} ↺</button>`).join(" ")}</p>` : "";
       // Snow readings that come after the list is drawn: drawn again with them (a failed read draws nothing more).
       if (all.late) all.late.then((ok) => { if (ok && my === el.lpGen) draw(); });
       if (!loops.length) { box.innerHTML = `<p class="lp-note">${loops.lift ? `${esc(area.name)} is a bike park: its trails are only reached by the lifts, so no pedal loop here.` : all.failed ? "Couldn't load the trails. Try again with signal."
         // (Only when some trails were left out today: with none rated, or the file not loaded, 0 >= 0 said "most are closed
         // or likely under snow" at Britannia Beach in any season. MTB bug hunt pass 5, 2026-12-18, C4.)
-        : offs.size && offs.size * 2 >= (loops.own || all.own || 0) ? `Most rated trails around ${esc(area.name)} are closed or likely under snow now (estimate), so no loop is suggested today.` : `Not enough rated trails mapped around ${esc(area.name)} to build a loop${skip.size ? " without the ones you left out" : ""}.`}</p>${today}${skipped}`; wire(box, loops); return; }
+        : offs.size && offs.size * 2 >= (loops.own || all.own || 0) ? `Most rated trails around ${esc(area.name)} are closed or likely have too much snow to ride ${dayWord(day)} (estimate), so no loop is suggested.` : `Not enough rated trails mapped around ${esc(area.name)} to build a loop${skip.size ? " without the ones you left out" : ""}.`}</p>${today}${skipped}`; wire(box, loops); return; }
       box.innerHTML = `<ol class="lp-list">${loops.map((l, i) => {
         const e = l.est, short = hasWant() && fill(e) < 0.8, long = hasWant() && fill(e) > 1.25;
         return `<li><button type="button" class="lp-open" data-l="${i}"><b>🔁 ${esc(l.name)}</b>

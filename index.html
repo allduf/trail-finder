@@ -4902,7 +4902,7 @@ out body;`;
   // Snow on the ground (alex, spring and fall: which trails are still under snow): the weather model's snow depth at the
   // same spot as the Loam index, in cm. Under the soil model, snowed-in dirt can read "prime", so snow wins: from SNOW_CM
   // a trail reads "Snow", never prime loam; from SNOW_PATCH_CM it may have patches.
-  const SNOW_CM = 5, SNOW_PATCH_CM = 1;
+  const SNOW_CM = 5, SNOW_PATCH_CM = 1, SNOW_RIDE_CM = 15;   // 15 cm or more: too much to ride (alex 2027-01-01)
   // Checked against Environment Canada (alex 2026-11-20, Whistler: "there is no snow on the ground" while the sheet said
   // 16 of 33 Emerald trails were likely under 9 cm). Open-Meteo's snow depth is one model's value for its whole grid
   // square, valley and mountainside together, and isn't moved to the trail's height, so it kept snow the valley no
@@ -5517,6 +5517,7 @@ out body;`;
     return keys.map((k) => { const c = loamCells.get(k), v = c ? snowIn(k, c) : null; return v != null ? v : null; });
   };
   window.tfSnowCm = SNOW_CM;
+  window.tfSnowRideCm = SNOW_RIDE_CM;
   // Frozen ground (notify.js, status.js): true where the soil surface is at or below 0°C now (frostAt), from the same readings.
   // Frost at each [lat, lon] (status.js: frozen now, or froze overnight and may be icy): frostAt's 2 / 1 / 0, null not known.
   window.tfFrostAt = async (pts) => {
@@ -7839,7 +7840,7 @@ out body;`;
       // snow analysis where its square is read, else the weather model, as the trail card says.
       const ecT = isSnowy(snow) && ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null, at = ecT ? (measuredAt(k) || { at: ecT.got }).at : cell.file || cell.got;   // never cell.at: a failed refresh moves it (a 4-hour-old reading read "25 minutes ago", code review 2026-12-18)
       const src = `<small class="now-src">${ecT ? "Environment Canada" : "Open-Meteo"}${at ? `, ${esc(window.tfAsOf(at))}` : ""}</small>`;
-      mtbNowHtml = isSnowy(snow) ? `<span>${snowIc(15)} <b>Snow likely on the trails</b></span><span>About ${Math.round(snow)} cm here (estimate)${src}</span>`
+      mtbNowHtml = isSnowy(snow) ? `<span>${snowIc(15)} <b>${snow >= SNOW_RIDE_CM ? "Likely too much snow to ride" : "Snow likely on the trails"}</b></span><span>About ${Math.round(snow)} cm here (estimate)${src}</span>`
         : isFrozen(frost) ? `<span><span class="dot" style="background:${FROZEN_COLOR}"></span><b>Ground likely frozen here</b> (estimate)${src}</span>${go}`
         : `<span><span class="dot" style="background:${col}"></span><b>Loam here: ${esc(lv[1])}</b> (${v}, estimate)${src}</span>${go}`;
       // The freeze line (middle of 3 models) when the ground freezes somewhere below 3,000 m around here.
@@ -7847,7 +7848,7 @@ out body;`;
       if (fz) mtbNowHtml = mtbNowHtml.replace(go, () => `<span>${fz}</span>${go}`);
       // The same, short, for the Trails page row (each part its own text, so the French reads each).
       const srcSub = ` <span class="now-src">${ecT ? "Environment Canada" : "Open-Meteo"}${at ? `, ${esc(window.tfAsOf(at))}` : ""}</span>`;   // the same source and time (B12)
-      mtbNowSub = (isSnowy(snow) ? `<span>Snow likely on the trails</span> · <span>About ${Math.round(snow)} cm here (estimate)</span>`
+      mtbNowSub = (isSnowy(snow) ? `<span>${snow >= SNOW_RIDE_CM ? "Likely too much snow to ride" : "Snow likely on the trails"}</span> · <span>About ${Math.round(snow)} cm here (estimate)</span>`
         : isFrozen(frost) ? `<span>Ground likely frozen here</span> (estimate)`
         : `<span>Loam here: ${esc(lv[1])} (${v}, estimate)</span>${fz ? ` · <span>${fz}</span>` : ""}`) + srcSub;
     }
