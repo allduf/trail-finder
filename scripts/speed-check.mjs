@@ -14,6 +14,8 @@
 //  - Memory in Skiing 3D at iPhone size after the turn: the page's JS heap after a clean-up, the 3D map's pictures held
 //    on the graphics card (textures, counted as the page makes and frees them) and the map's layers. Fails when one is
 //    more than MEM_PCT % and MEM_MB higher than main's.
+//  - Memory each visit to Adventure moto keeps, switching to and from Mountain biking (long-use test 2027-01-01: each one
+//    kept its road zones for good). Fails over MOTO_KEEPS MB a visit (scripts/long-use-test.mjs).
 //  - Switches at iPhone size, the processor slowed 4x: MTB's first trails after opening in Hunting, and the slowest
 //    MTB Layers switch; Old vs new photos with the photo archive played by the test. Fails like opening (alex
 //    2026-12-07: "The 2sec roule apply for everything").
@@ -22,7 +24,7 @@
 //
 // Run: BASE=../main-copy node scripts/speed-check.mjs   (needs playwright and its Chromium: Chromium is the browser that
 // lets a test read memory and time the page's work). Without BASE it measures this folder only and fails nothing.
-// Optional: ONLY (some steps: opening,french,turning,memory,switches,photos,laptop,native), ROUNDS (3; the computer check runs 1), OUT (speed-check-out), DATA (folder for data/ files a copy doesn't have;
+// Optional: ONLY (some steps: opening,french,turning,memory,motoVisits,switches,photos,laptop,native), ROUNDS (3; the computer check runs 1), OUT (speed-check-out), DATA (folder for data/ files a copy doesn't have;
 // default this folder), CHROMIUM (a Chromium to use).
 
 import { createServer } from "node:http";
@@ -31,6 +33,7 @@ import { join, extname, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchRetry } from "./ci/fetch-retry.mjs";
 import { inPart, partText } from "./ci/parts.mjs";
+import { motoKeeps, MOTO_KEEPS } from "./long-use-test.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the old address answers "not found" for data since 2026-11-08
 const HERE = fileURLToPath(new URL("../", import.meta.url));
@@ -227,6 +230,12 @@ async function memory(site) {
     });
     return { heap, ...r };
   } finally { await ctx.close(); }
+}
+
+// 3b. What each visit to Adventure moto keeps in memory (long-use test 2027-01-01).
+async function motoVisits(site) {
+  const ctx = await context(PHONE), page = await ctx.newPage();
+  try { return await motoKeeps({ page, ctx }, site); } finally { await ctx.close(); }
 }
 
 // 6. Turning the 3D map like on alex's laptop (alex 2026-12-10: Windows, Intel graphics built into the processor,
@@ -537,22 +546,23 @@ async function native(site, dir) {
 const copies = [["main", BASE], ["this change", HERE]].filter(([, d]) => d);
 const servers = await Promise.all(copies.map(([, d]) => serve(d)));
 const sites = servers.map((s) => `http://127.0.0.1:${s.address().port}/`);
-const got = copies.map(() => ({ open: [], frOpen: [], enOpen: [], frExtra: [], frLimit: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [], ski: [], roads: [], areas: [], nkb: [], nscript: [] }));
+const got = copies.map(() => ({ open: [], frOpen: [], enOpen: [], frExtra: [], frLimit: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], keeps: [], mtb: [], toggle: [], photos: [], ski: [], roads: [], areas: [], nkb: [], nscript: [] }));
 const errors = [], slowest = [];
 // The steps this run does: ONLY's, or this machine's part of them (scripts/ci/parts.mjs), or all.
 const runs = (what) => (!process.env.ONLY || process.env.ONLY.split(",").includes(what)) && (what === "laptop" ? LAPTOP_SPORTS.length > 0 : inPart("speed", what));
-const STEPS = ["opening", "french", "turning", "memory", "switches", "photos", "laptop", "native"].filter(runs);
+const STEPS = ["opening", "french", "turning", "memory", "motoVisits", "switches", "photos", "laptop", "native"].filter(runs);
 if (partText) console.log(`Speed check${partText}: ${STEPS.map((w) => (w === "laptop" ? `laptop (${LAPTOP_SPORTS.map(([, n]) => n).join(", ")})` : w)).join(", ")}`);
 // One step in one copy (0 is main when there is a BASE), its numbers kept in got.
 async function measure(i, what, round, sports) {
   const [label, dir] = copies[i], site = sites[i], g = got[i], name = label.replace(/\s+/g, "-");
   try {
-    const r = await { opening: () => opening(site), french: () => frenchOpen(site), turning: () => turning(site, name, round), memory: () => memory(site),
+    const r = await { opening: () => opening(site), french: () => frenchOpen(site), turning: () => turning(site, name, round), memory: () => memory(site), motoVisits: () => motoVisits(site),
       switches: () => switches(site), photos: () => photos(site), laptop: () => laptopAll(site, name, round, sports), native: () => native(site, dir) }[what]();
     if (what === "opening") g.open.push(r);
     else if (what === "french") { g.enOpen.push(r.en); g.frOpen.push(r.fr); g.frExtra.push(r.extra); g.frLimit.push(r.limit); }
     else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); g.work.push(r.work); }
     else if (what === "memory") { g.heap.push(r.heap); g.gpu.push(r.gpu); g.textures.push(r.textures); g.layers.push(r.layers); }
+    else if (what === "motoVisits") g.keeps.push(r.keeps);
     else if (what === "photos") g.photos.push(r);
     else if (what === "native") { g.nkb.push(r.kb); g.nscript.push(r.script); }
     else if (what === "laptop") { for (const [sp, x] of Object.entries(r)) for (const k of ["p95", "worst", "stops", "stalls", "compiles"]) (g[`${sp}:${k}`] = g[`${sp}:${k}`] || []).push(x[k]); }
@@ -569,7 +579,7 @@ for (let round = 0; round < ROUNDS; round++) {
 // A step either copy couldn't do is done once more by both, one right after the other, and those numbers count: a slow test
 // computer runs out of its 60 s in either (PR 1565, 2026-12-30: turning, in both; PR 1566 the same day: a page that didn't
 // open in this change only). One this change really can't do runs out again, and fails below.
-const KEYS = { opening: ["open"], french: ["frExtra", "frLimit", "enOpen", "frOpen"], turning: ["worst", "p95", "reads", "work"], memory: ["heap", "gpu", "textures", "layers"],
+const KEYS = { opening: ["open"], french: ["frExtra", "frLimit", "enOpen", "frOpen"], turning: ["worst", "p95", "reads", "work"], memory: ["heap", "gpu", "textures", "layers"], motoVisits: ["keeps"],
   switches: ["mtb", "toggle", "ski", "roads", "areas"], photos: ["photos"], native: ["nkb", "nscript"] };
 const noMain = [];   // still not measured on main: nothing to compare with, and the summary says so
 if (BASE) for (const what of STEPS) {
@@ -610,6 +620,7 @@ if (base && head.reads > 0 && base.reads === 0) problems.push(`the page waits on
 if (worse("heap", MEM_PCT, MEM_MB)) problems.push(`Skiing 3D holds ${head.heap} MB of JS heap, main ${base.heap} MB`);
 if (worse("gpu", MEM_PCT, MEM_MB)) problems.push(`Skiing 3D holds ${head.gpu} MB of pictures on the graphics card, main ${base.gpu} MB`);
 if (worse("layers", MEM_PCT, 20)) problems.push(`Skiing 3D has ${head.layers} map layers, main ${base.layers}`);
+if (head.keeps > MOTO_KEEPS) problems.push(`each visit to Adventure moto keeps ${head.keeps} MB in memory (limit ${MOTO_KEEPS} MB)`);
 // The 2-second rule (alex 2026-12-07): over 2 s and slower than main fails; so does clearly slower than main.
 if (worse("mtb", OPEN_PCT, OPEN_MS)) problems.push(`MTB's first trails after Hunting take ${head.mtb} ms, main ${base.mtb} ms`);
 if (overTwo("mtb")) problems.push(`MTB's first trails after Hunting take ${head.mtb} ms, over the 2-second rule and slower than main (${base.mtb} ms)`);
@@ -639,7 +650,7 @@ for (const [sp, name] of LAPTOP_SPORTS) {
 }
 if (base && runs("laptop") && LAPTOP_SPORTS.some(([sp]) => head[`${sp}:stalls`] == null))
   problems.push(`the laptop turn couldn't be measured in ${LAPTOP_SPORTS.filter(([sp]) => head[`${sp}:stalls`] == null).map(([, n]) => n).join(", ")}`);
-const missing = ["open", "frExtra", "worst", "heap", "mtb", "nkb"].filter((k) => head[k] == null && runs({ open: "opening", frExtra: "french", worst: "turning", heap: "memory", mtb: "switches", nkb: "native" }[k]));
+const missing = ["open", "frExtra", "worst", "heap", "keeps", "mtb", "nkb"].filter((k) => head[k] == null && runs({ open: "opening", frExtra: "french", worst: "turning", heap: "memory", keeps: "motoVisits", mtb: "switches", nkb: "native" }[k]));
 if (missing.length) problems.push(`this change couldn't be measured (${missing.join(", ")}): ${errors.filter((e) => e.startsWith("this change")).slice(0, 2).join("; ")}`);
 
 const row = (name, k, unit) => partText && M.every((m) => m[k] == null) ? null : `| ${name} | ${M.map((m) => (m[k] == null ? "?" : `${m[k]}${unit}`)).join(" | ")} |`;
@@ -655,7 +666,7 @@ const md = [`## Speed and memory (Chromium, main against this change${partText})
   row("Native 3D in MTB: trail text sent per move (iPhone app played by the test)", "nkb", " KB"), row("Native 3D in MTB: page's script time per move (processor 4x slower)", "nscript", " ms"),
   ...LAPTOP_SPORTS.flatMap(([sp, n]) => [row(`${n} 3D turned at laptop size: 95% of frames under`, `${sp}:p95`, " ms"), row(`${n}: worst frame`, `${sp}:worst`, " ms"), row(`${n}: stops (frames far slower than the others)`, `${sp}:stops`, ""),
     row(`${n}: waits on the graphics card while turning`, `${sp}:stalls`, ""), row(`${n}: graphics programs set up while turning`, `${sp}:compiles`, "")]),
-  row("JS heap in Skiing 3D (iPhone size)", "heap", " MB"), row("Pictures on the graphics card", "gpu", " MB"), row("Map layers", "layers", ""), "",
+  row("JS heap in Skiing 3D (iPhone size)", "heap", " MB"), row("Pictures on the graphics card", "gpu", " MB"), row("Map layers", "layers", ""), row("Kept in memory by each visit to Adventure moto (iPhone size)", "keeps", " MB"), "",
   partText ? "The other rows are in the other parts." : "",
   "Times are from a test computer drawing 3D in software (much slower than a phone): only main against this change counts.",
   errors.length ? `\nSteps that failed: ${errors.slice(0, 6).join("; ")}` : ""].filter((l) => l != null).join("\n");

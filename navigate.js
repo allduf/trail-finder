@@ -29,7 +29,11 @@
   const RESUME_MS = 6 * 3600000;   // a ride whose last point is older than this is over: offer to save it, not to carry on
 
   // ---------- storage: the ride being recorded, shared with ride.html ----------
-  const dbP = new Promise((resolve, reject) => {
+  // iOS can drop the page's connection to its storage while the app is in the background: every write after that failed, in
+  // silence, until the page was opened again (long-use test 2027-01-01: the rest of the ride was gone at Save). So the
+  // connection is opened again when it is lost, and a failed step is tried once more on a new one.
+  let dbP = null;
+  const openDb = () => dbP || (dbP = new Promise((resolve, reject) => {
     const r = indexedDB.open("trail-finder-rides", 1);
     r.onupgradeneeded = () => {                 // first ride on this device: make ride.html's stores
       const db = r.result;
@@ -37,17 +41,19 @@
       db.createObjectStore("photos", { keyPath: "id" }).createIndex("rideId", "rideId");
       db.createObjectStore("current", { keyPath: "id" });
     };
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
+    r.onsuccess = () => { r.result.onclose = () => { dbP = null; }; resolve(r.result); };
+    r.onerror = () => { dbP = null; reject(r.error); };
+  }));
+  const dropDb = () => { const p = dbP; dbP = null; if (p) p.then((db) => db.close()).catch(() => {}); };
+  const twice = async (fn) => { try { return await fn(); } catch { dropDb(); return fn(); } };
   const done = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-  const store = async (mode) => (await dbP).transaction("current", mode).objectStore("current");
-  const getCurrent = async () => { try { return await done((await store("readonly")).get("current")); } catch { return null; } };
+  const store = async (mode) => (await openDb()).transaction("current", mode).objectStore("current");
+  const getCurrent = async () => { try { return await twice(async () => done((await store("readonly")).get("current"))); } catch { return null; } };
   // Writes wait for the whole transaction to be on disk: Safari drops one still in flight when the page moves on to
   // ride.html#save, which then found the ride unfinished and showed the Record screen instead of the save form.
   const commit = (os, req) => new Promise((res, rej) => { const t = os.transaction; req.onerror = () => rej(req.error); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error); });
-  const putCurrent = async (v) => { try { const os = await store("readwrite"); await commit(os, os.put(v)); } catch {} };
-  const delCurrent = async () => { try { const os = await store("readwrite"); await commit(os, os.delete("current")); } catch {} };
+  const putCurrent = async (v) => { try { await twice(async () => { const os = await store("readwrite"); await commit(os, os.put(v)); }); return true; } catch { return false; } };   // false: it isn't stored
+  const delCurrent = async () => { try { await twice(async () => { const os = await store("readwrite"); await commit(os, os.delete("current")); }); } catch {} };
   // "Don't save" keeps the ride on this phone for 7 days ("dropped-<start>", listed in My rides, ride.html), so a wrong tap
   // can be undone (alex's ski day 2026-12-27: Stop then Don't save 0.3 s apart, and the tour was gone for good).
   const DROP_KEEP_MS = 7 * 86400000;
@@ -55,10 +61,12 @@
     if (!r || r.drive || !r.points || r.points.length < 2) { await delCurrent(); return null; }
     const kept = { ...r, id: "dropped-" + r.start, end: r.end || r.points[r.points.length - 1][3], dropped: Date.now() };
     if (kept.paused) { kept.breaks = [...(r.breaks || []), r.points.length]; delete kept.paused; }   // carried on later: the pause is no part of it
-    try { const os = await store("readwrite"); os.put(kept); await commit(os, os.delete("current")); return kept; }   // one step: kept and no longer "being recorded"
+    try { await twice(async () => { const os = await store("readwrite"); os.put(kept); await commit(os, os.delete("current")); }); return kept; }   // one step: kept and no longer "being recorded"
     catch { return null; }                         // couldn't be kept: the ride stays as it was and is offered again
   }
   const NO_DROP = "Couldn't drop the ride: this device's storage may be full. The ride is still here.";
+  const END_ANYWAY = "Couldn't keep a copy of this ride: this device's storage may be full. End the ride anyway? It is then gone for good. Cancel keeps it going.";
+  const NO_SAVE = "Couldn't save the ride: this device's storage may be full. The ride is still here: free up some space, then tap Save ride again.";
   async function dropOld() {
     try { const os = await store("readwrite"); for (const k of await done(os.getAll())) if (k.dropped && Date.now() - k.dropped > DROP_KEEP_MS) os.delete(k.id); } catch {}
   }
@@ -102,10 +110,12 @@
     ride.photoCount = 0;
     if (ride.stats.climb == null && r.points.length > 1) { try { const ud = await mapClimb(r.points, r.breaks); ride.stats.climb = ud.up; ride.stats.descent = ud.down; ride.stats.climbFrom = "map"; } catch {} }
     await addBattery(ride);
-    const t = (await dbP).transaction(["rides", "current"], "readwrite");   // one step: the ride is in My rides and no longer "being recorded"
-    t.objectStore("rides").put(ride);
-    t.objectStore("current").delete(r.dropped ? r.id : "current");   // a ride saved after all (droppedNote): only its kept copy goes
-    await new Promise((res, rej) => { t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); });
+    await twice(async () => {
+      const t = (await openDb()).transaction(["rides", "current"], "readwrite");   // one step: the ride is in My rides and no longer "being recorded"
+      t.objectStore("rides").put(ride);
+      t.objectStore("current").delete(r.dropped ? r.id : "current");   // a ride saved after all (droppedNote): only its kept copy goes
+      await new Promise((res, rej) => { t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); });
+    });
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
     window.dispatchEvent(new CustomEvent("tf:rides-imported", { detail: [ride.id] }));   // My rides on the map (rides.js) draws it
     savedNote(ride);
@@ -500,9 +510,22 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     else if (Date.now() - zWant.at >= 6000) { autoZ = t; zWant = null; }
     return autoZ;
   }
-  function onFix(pos) {
+  // more: a fix the page slept through, with newer ones right behind it (native-gps.js catchUp). It is recorded and counted
+  // along the route, and nothing is drawn or said until the newest one: drawing each of them froze the map when the app was
+  // opened again after hours in a pocket (long-use test 2027-01-01: 10 min locked took 10 s in Skiing on a fast computer).
+  let trackOld = false;
+  function onFix(pos, more) {
     const c = pos.coords, t = pos.timestamp || Date.now(), p = [c.latitude, c.longitude];
     lastFix = { c, t };
+    // A moto ride's check-in alarm follows its GPS whatever sport is on screen (moto.js; t and more: a fix from while the page slept).
+    try { if (rec && !rec.paused && rec.sport === "moto" && window.tfMoto && window.tfMoto.rideFix) window.tfMoto.rideFix(p, c.accuracy, t, !!more); } catch {}
+    if (more) {
+      if (route && routeAlong(p, c.accuracy).best.d <= OFF_M) { route.on = true; route.offSince = 0; route.alerted = false; }
+      ride.on = null;   // the trail and the way ridden on it are worked out again from the newest fix
+      if (document.body.classList.contains("sport-moto") && window.tfMoto && window.tfMoto.rideMore) window.tfMoto.rideMore(p, c.accuracy, t);
+      keepFix(c, t, true);
+      return;
+    }
     if (Date.now() - nightAt > 30000) nightCheck();   // light by day, dark after sunset (every 30 s)
     drawYou();
     const g = map.touchGestures || map.touchZoom || {}, busy = map._animatingZoom || g._zooming || g._rotating || L.Draggable._dragging || map._tfHeld3d;
@@ -515,6 +538,21 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     nav.load();
     updateTrail(p, c.accuracy);
     updateRoute(p, c.accuracy);
+    keepFix(c, t, false);
+    if (trackOld) { trackOld = false; drawTrack(); if (rec) { lastSave = Date.now(); storeRide(); } }
+  }
+  let storeSaid = null;   // the ride already told it isn't being stored
+  function storeRide() {
+    const r = rec;
+    putCurrent(r).then((ok) => {
+      if (ok || rec !== r || storeSaid === r) return;
+      storeSaid = r;
+      showTip("Your ride isn't being stored on this device right now. Its storage may be full: free up some space to keep the ride.", 0, () => {});
+    });
+  }
+  let held = null;   // the fixes that come while Don't save is at work: back in the ride if it goes on
+  function keepFix(c, t, more) {
+    if (held) { held.push([c, t]); return; }
     if (!rec || rec.paused || (c.accuracy > MAX_ACC_M && !(STATS.weakOk && STATS.weakOk(c.accuracy, t, rec.points[rec.points.length - 1])))) return;
     const q = [+c.latitude.toFixed(6), +c.longitude.toFixed(6), c.altitude == null ? null : +c.altitude.toFixed(1), t, Math.round(c.accuracy)];
     const last = rec.points[rec.points.length - 1], fresh = (rec.breaks || []).includes(rec.points.length);
@@ -522,12 +560,14 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
       const d = metres(last, q), dt = (t - last[3]) / 1000;
       if (d < MIN_STEP_M) return;
       if (dt > 0 && dt < 10 && d / dt > (STATS.maxMs ? STATS.maxMs(rec.sport) : MAX_SPEED_MS)) return;   // Moto: 120 km/h on a highway isn't a GPS jump (ADV bug hunt V17, 2026-12-25)
-      if (!fresh && dt >= STATS.GAP_S && d > 30) fillGap(last, q, dt);   // the phone stopped the GPS (locked, page closed)
+      if (!fresh && dt >= STATS.GAP_S && d > 30) fillGap(last, q, dt, more);   // the phone stopped the GPS (locked, page closed)
     }
     rec.points.push(q);
     rec.lastReal = t;
+    if (more) { trackOld = true; return; }
+    if (trackOld) return;                         // drawn and stored in one go, right after (onFix)
     if (fresh || !last) drawTrack(); else track.addLatLng([q[0], q[1]], lastRing());
-    if (Date.now() - lastSave > 5000) { lastSave = Date.now(); putCurrent(rec); }
+    if (Date.now() - lastSave > 5000) { lastSave = Date.now(); storeRide(); }
   }
 
   // ---------- the track: one line per piece between pauses ----------
@@ -579,7 +619,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     for (let k = to; k; k = prev.get(k)) path.unshift(P.get(k));
     return { path, len };
   }
-  function fillGap(a, b, dt) {
+  function fillGap(a, b, dt, more) {
     let got = null;
     try { if (!document.body.classList.contains("sport-ski") && !document.body.classList.contains("sport-moto") && !document.body.classList.contains("sport-hike")) got = trailPath(a, b, dt); } catch {}   // ski tours and moto rides don't follow bike trails
     const min = Math.round(dt / 60), when = min >= 1 ? `${min} min` : `${Math.round(dt)} s`;
@@ -596,7 +636,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
       showTip(`GPS stopped for ${when} (${IN_APP ? "no signal?" : "phone locked?"}). I filled in ${fmtM(got.len)} along the trails.${pocketHint()}`, 20000);
     } else showTip(`GPS stopped for ${when} (${IN_APP ? "no signal?" : "phone locked?"}), so that stretch is a straight line.${pocketHint()}`, 20000);
     rec.gaps = (rec.gaps || 0) + 1;
-    drawTrack();
+    if (!more) drawTrack();
   }
 
   // ---------- tips in the strip ----------
@@ -1158,8 +1198,8 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   }
   const clockAt = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[ap]\.?m\.?$/i, "");
 
-  function updateRoute(p, acc) {
-    if (!route) return;
+  // How far along the route p is (kept in route.pos, or route.done for a plain line), and the route's nearest point.
+  function routeAlong(p, acc) {
     let best = { d: Infinity }, aim = null, left;
     if (route.parts) {
       const at = locate(p), h = at.hit;
@@ -1180,6 +1220,11 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
       route.pts.forEach((x, i) => { if (!route.done.has(i) && metres(x.q, p) <= PASS_M) route.done.add(i); });
       left = Math.max(0, route.total - [...route.done].reduce((a, i) => a + route.pts[i].m, 0));
     }
+    return { best, aim, left };
+  }
+  function updateRoute(p, acc) {
+    if (!route) return;
+    const { best, aim, left } = routeAlong(p, acc);
     const box = $("navRoute"), now = Date.now();
     const x = '<button type="button" class="x" id="navUnfollow">Stop following</button>';
     if (best.d <= OFF_M) {
@@ -1423,7 +1468,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     putCurrent(rec);
     // Said at once, so a check-in alarm is set on the phone before it is locked (ADV bug hunt J3, 2026-12-17: it waited
     // for a 15 s timer on the page, which stops when the phone locks).
-    try { window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: true } })); } catch {}
+    try { window.dispatchEvent(new CustomEvent("tf:ride", { detail: { on: true, sport: rec.sport } })); } catch {}
   }
   function stopWatching() {
     lockScreen("end");
@@ -1498,12 +1543,15 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     askBusy(true);                               // no second tap while it works
     await lastFixes();
     if (!rec) { askBusy(false); return; }
-    stopWatching();
-    const r = rec; rec = null;                    // nothing may write the ride back as "being recorded"
-    const kept = await dropCurrent(r), stuck = !kept && r.points.length > 1;
+    const r = rec; rec = null; held = [];         // nothing may write the ride back as "being recorded"
+    const kept = await dropCurrent(r), stuck = !kept && !r.drive && r.points.length > 1;
     askBusy(false);
-    leave();
-    if (kept) droppedNote(kept); else if (stuck) offerResume();   // couldn't be kept: the Save / Don't save box comes back
+    const late = held; held = null; rec = r;
+    // Couldn't be kept: it goes on, with the phone's own copy of its GPS points, unless it is ended for good.
+    if (stuck && !confirm(END_ANYWAY)) { late.forEach((f) => keepFix(f[0], f[1], true)); drawTrack(); trackOld = false; return; }
+    leave();                                      // the GPS stops only now: stopping it deletes the phone's copy
+    if (stuck) delCurrent();
+    if (kept) droppedNote(kept);
   });
   $("navSave").addEventListener("click", async () => {
     if (!rec) return;
@@ -1512,9 +1560,10 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     if (!rec || rec.points.length < 2) { askBusy(false); btn.textContent = "Save ride"; }
     if (!rec) return;
     if (rec.points.length < 2) { alert("Nothing recorded yet: the GPS hasn't had a good fix. Keep riding or choose Don't save."); return; }
-    stopWatching();
     rec.end = Date.now();
-    await putCurrent(rec);                        // kept even if saving fails
+    // Stored first, kept even if saving fails. Not stored: the GPS goes on, as stopping it deletes the phone's own copy.
+    if (!(await putCurrent(rec))) { if (rec) delete rec.end; askBusy(false); btn.textContent = "Save ride"; alert(NO_SAVE); return; }
+    stopWatching();
     const ok = await saveOrSay(rec);
     askBusy(false); btn.textContent = "Save ride";
     leave();
@@ -1650,5 +1699,5 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
 
   const rideBtn = $("navRideBtn");
   if (rideBtn) rideBtn.addEventListener("click", start);
-  window.tfRide = { start, follow, riding: () => !!rec };
+  window.tfRide = { start, follow, riding: () => !!rec, sport: () => (rec && rec.sport) || "" };   // sport: the ride's own, which may not be the one on screen
 })();

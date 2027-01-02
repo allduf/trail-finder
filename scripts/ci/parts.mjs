@@ -36,7 +36,7 @@ export const PARTS = {
   speed: [
     [],
     ["laptop moto"],                                        // about 400
-    ["laptop ski"],                                         // about 400
+    ["laptop ski", "motoVisits"],                           // about 400 + 65
     ["laptop mtb", "switches", "photos", "native"],         // 180 + 120 + 40 + 75
   ],
   // scripts/conditions-test.mjs. Part 1: weak, dead, cut and dropping signal, airplane mode, a new version (535).

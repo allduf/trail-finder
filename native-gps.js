@@ -3,6 +3,8 @@
 // keeps every fix, so the ones the page missed while iOS held it asleep come back with catchUp(). Anywhere else, or
 // if the app's GPS can't start, it's the browser's watchPosition, which stops when the phone locks.
 //   const w = tfGps.watch(onFix, onError, { after })   // onFix gets a browser-style position; after = ms, older fixes skipped
+//                                  // onFix(position, more): more = true while newer missed fixes follow right behind it, so the
+//                                  // page records it and draws only the last one
 //   w.catchUp()   // the fixes missed since the last one passed on (call when the page shows again)
 //   w.stop()      // stop the GPS (the app also forgets the kept fixes)
 //   await tfGps.leftover(points, sport)   // a ride from before the page opened (the "carry on" box): the fixes the app's GPS
@@ -18,6 +20,7 @@
   const C = window.Capacitor;
   const native = !!(C && C.isNativePlatform && C.isNativePlatform() && C.nativePromise && C.addListener &&
     (C.PluginHeaders || []).some((h) => h.name === "TrailGps"));
+  const OLD_MS = 5000;   // a live fix older than this was held back while the page slept
   const WEB_OPTS = { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 };
 
   function webWatch(onFix, onError) {
@@ -93,17 +96,26 @@
     watching++;
     let last = opts.after || 0, web = null, stopped = false, counted = true;
     const uncount = () => { if (counted) { counted = false; watching--; } };
-    const take = (f) => {
+    const take = (f, more) => {
       if (!f || stopped || !(f.time > last)) return;   // in order, each fix once (live and caught up ones overlap)
       last = f.time;
       onFix({ coords: { latitude: f.lat, longitude: f.lon, accuracy: f.acc, altitude: f.alt ?? null, altitudeAccuracy: null,
-        speed: f.speed ?? null, heading: f.heading ?? null }, timestamp: f.time });
+        speed: f.speed ?? null, heading: f.heading ?? null }, timestamp: f.time }, more === true);
     };
-    const subs = [C.addListener("TrailGps", "fix", take),
+    const takeAll = (list) => { const l = list.filter((f) => f && f.time > last); l.forEach((f, i) => take(f, i < l.length - 1)); };
+    // A page that slept can also be handed every fix it missed one by one, each drawn on its own: old ones wait for each
+    // other, and go in together with what the phone kept.
+    let old = [], oldT = 0;
+    const live = (f) => {
+      if (!f || (!oldT && !(Date.now() - f.time > OLD_MS))) { take(f); return; }
+      old.push(f);
+      if (!oldT) oldT = setTimeout(async () => { await catchUp(); const l = old; old = []; oldT = 0; if (!stopped) takeAll(l); }, 50);
+    };
+    const subs = [C.addListener("TrailGps", "fix", live),
       C.addListener("TrailGps", "error", () => onError({ code: 1, message: "Location is turned off for Trail Finder" }))];
     const catchUp = async () => {
       if (stopped || web) return;
-      try { const r = await C.nativePromise("TrailGps", "fixes", { after: last }); (r && r.fixes || []).forEach(take); } catch {}
+      try { const r = await C.nativePromise("TrailGps", "fixes", { after: last }); if (!stopped) takeAll((r && r.fixes) || []); } catch {}
     };
     const w = {
       native: true,

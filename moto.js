@@ -2945,6 +2945,12 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const sub = [f ? `<b>${esc(FIT[f][0])}</b>` : "", next ? `${window.tfLine ? window.tfLine("⛽", 14) : ""} ${esc(next.name || "gas")} ${fmtKm(next.km)}${next.straight ? " away" : " on the route"}` : "", left != null ? `about ${Math.max(0, left)} km in the tank` : ""].filter(Boolean).join(" · ");
     return { name: rideRoad.name, sub: low ? `<b>Low fuel:</b> ${sub}` : sub, color: low ? "#e03131" : f === "no" ? "#e03131" : f === "hard" ? "#f08c00" : ACC };
   }
+  // A fix the page slept through (phone locked): only counted, for the fuel range and the check-in alarm; nothing is drawn.
+  function rideMore(p, acc, t) {
+    if (lastP && fill) { const d = kmBetween(lastP, p); if (d < 5) fill.km += d; }
+    noteMove(p, acc, t);
+    lastP = p;
+  }
   function filledUp() { fill = { km: 0, at: Date.now() }; store.set("motoFill", fill); hint(`Tank full: about ${rangeOf(cur())} km to go. The ride bar counts it down.`); }
 
   // ---------- quick actions, views, layers ----------
@@ -3610,15 +3616,18 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // A weak fix (over 100 m) neither counts as moving nor becomes the spot that is sent, and a move must be more than
   // the two fixes' own error, as the phones' engines do (ADV bug hunt J6, 2026-12-17: GPS drift kept the website's alarm
   // from ringing).
-  let moveAcc = 0;
-  function noteMove(p, acc) {
+  let moveAcc = 0, ringAt = 0;   // ringAt: when the page's alarm came up
+  // t: when it was, for a fix from while the page slept: it moves the rider then, not now, and stops a ringing alarm
+  // only when the rider moved after it came up.
+  function noteMove(p, acc, t) {
     const a = isFinite(acc) && acc > 0 ? acc : 0;
-    fixAt = Date.now();
+    const at = t || Date.now(), riding = () => { moveAt = t ? Math.max(moveAt, t) : at; if ((!t || t > ringAt) && alarm && alarmEnd && !alarmNative) alarmEnd(true); };
+    if (!t) fixAt = at;
     // A weak fix still counts as moving when it is farther than both fixes' error (riding under cover for half an hour
     // must not ring), but it is never the spot that is sent.
-    if (a > 100) { if (moveP && kmBetween(moveP, p) * 1000 > Math.max(80, a + moveAcc)) { moveAt = Date.now(); if (alarm && alarmEnd && !alarmNative) alarmEnd(true); } return; }
-    moveT = Date.now(); fixP = p;
-    if (!moveP || kmBetween(moveP, p) * 1000 > Math.max(80, a + moveAcc)) { moveP = p; moveAcc = a; moveAt = Date.now(); if (alarm && alarmEnd && !alarmNative) alarmEnd(true); }   // riding again: the page's own alarm stops, counting or past an unanswered no-connection screen, as the phone's engine does (R4)
+    if (a > 100) { if (moveP && kmBetween(moveP, p) * 1000 > Math.max(80, a + moveAcc)) riding(); return; }
+    moveT = at; fixP = p;
+    if (!moveP || kmBetween(moveP, p) * 1000 > Math.max(80, a + moveAcc)) { moveP = p; moveAcc = a; riding(); }   // riding again: the page's own alarm stops, counting or past an unanswered no-connection screen, as the phone's engine does (R4)
     else moveP = moveP || p;
   }
   // In the phone apps the alarm is also a notification set on the phone itself (Capacitor LocalNotifications, already in
@@ -3748,6 +3757,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   const sosTel = () => { if (!window.tfSOS) return "911"; const y = fixP || (window.tfYouNow && window.tfYouNow()); return (y ? window.tfSOS(y.lat == null ? y[0] : y.lat, y.lat == null ? y[1] : y.lon) : window.tfSOS()).tel; };
   function ring(secs = 120) {
     let left = secs, ctx = null, beep = 0;
+    ringAt = Date.now();
     const el = document.createElement("div");
     el.className = "mt-alarm"; el.setAttribute("role", "alertdialog");
     el.innerHTML = `<h2>Are you OK?</h2><p>You haven't moved for ${safe.mins} minutes.</p><div class="count" id="mtAlarmLeft">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div>
@@ -4101,7 +4111,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   window.tfMoto = {
     crown3d: () => crown3d(),   // native-fishing.js: Crown land in native 3D (K5)
     spot(lat, lon) { setSpot(lat, lon, "tap"); spotUp(); },   // a shared spot (ski-points.js #pin=)
-    rideInfo,
+    rideInfo, rideMore,
     openLog,
     openTrip: async (id) => { await openTrips(); showTrip(id); },   // Ask in plain words (ask.js): one ADV route
     safeOn: () => (safe.on ? safe.mins : 0),   // the Ride page's Check-in alarm row (index.html): minutes when on

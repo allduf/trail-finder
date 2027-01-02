@@ -36,6 +36,7 @@ import { closureCoverProblems } from "./closures-top-check.mjs";
 import { pinTiltProblems, flatNamesProblems, keyButtonProblems } from "./pin-tilt-test.mjs";
 import { inPart, partText } from "./ci/parts.mjs";
 import { droppedRideProblems, lostRideProblems } from "./dropped-ride-test.mjs";
+import { lateFixProblems, lockedRideProblems } from "./long-use-test.mjs";
 import { wxSavedProbe } from "./wx-saved-test.mjs";
 import { gradeTapProblems } from "./grade-tap-test.mjs";
 import { pinPictureProblems } from "./pin-picture-test.mjs";
@@ -11011,6 +11012,15 @@ await pageChangeUsageCheck().catch((e) => results.push({ sport: "app", step: "Ch
   const p = await phone(), step = "A double tap on Stop keeps the ride, and a ride not saved can still be saved";
   const bad = await droppedRideProblems(p, SITE).catch((e) => [String(e.message || e).slice(0, 200)]);
   try { bad.push(...lostRideProblems(await readFile(join(root, "lost-ride.js"), "utf8"))); } catch (e) { bad.push(String(e.message || e).slice(0, 200)); }
+  await p.ctx.close();
+  results.push({ sport: "app", step, ok: !bad.length, note: bad.join(" · "), shot: "" });
+  console.log(`${bad.length ? "✗" : "✓"} ${step}${bad.length ? "\n    " + bad.join("\n    ") : ""}`);
+}
+// Long-use test 2027-01-01: the page stood still for long after a locked ride, and a ride was lost at Save (scripts/long-use-test.mjs).
+{
+  const p = await phone(), step = "A long ride with the phone locked comes back at once and is saved whole";
+  const bad = await lockedRideProblems(p, SITE).catch((e) => [String(e.message || e).slice(0, 200)]);
+  bad.push(...lateFixProblems(await readFile(join(root, "moto.js"), "utf8")));
   await p.ctx.close();
   results.push({ sport: "app", step, ok: !bad.length, note: bad.join(" · "), shot: "" });
   console.log(`${bad.length ? "✗" : "✓"} ${step}${bad.length ? "\n    " + bad.join("\n    ") : ""}`);
