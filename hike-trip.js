@@ -49,7 +49,7 @@
 #hikePane .tp-warn { border-left: 4px solid #e8590c; padding: 4px 0 4px 9px; font-size: .82rem; }
 #hikePane .tp-warn.bad { border-color: #c92a2a; }
 #hikePane .tp-warn small { display: block; color: var(--muted); }
-#hikePane .tp-warn a { color: #1f5fe0; }
+#hikePane .tp-warn a { color: var(--ink-link, #1f5fe0); }
 #hikePane .tp-place-go { display: flex; flex-direction: column; gap: 6px; }`;
   document.head.append(css);
 

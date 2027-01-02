@@ -9179,6 +9179,26 @@ async function namesCheck() {
   console.log(`${note ? "✗" : "✓"} App builds: names show without emoji${note ? "\n    " + note : ""}`);
 }
 
+// The bar at the top of Help, Terms, Privacy, Credits and Join on phones: "‹ Map" is drawn by pages.css, and its link had
+// no words of its own for a screen reader on Credits (legal check C3, found open 2027-01-01).
+async function backNameCheck() {
+  const p = await phone(), { page } = p, bad = [];
+  let note = "";
+  try {
+    for (const [f, fr] of [["credits", 1], ["support"], ["privacy"], ["terms"], ["join"], ["protection"]]) for (const lang of fr ? ["en", "fr"] : ["en"]) {
+      await page.goto(SITE + f + ".html", { waitUntil: "domcontentloaded", timeout: 30_000 });
+      if (lang === "fr") await page.locator("[data-to=fr]").first().click({ timeout: 5000 });
+      const want = lang === "fr" ? /Retour à la carte/ : /Back to the map|Trail Finder/;
+      if (!(await page.getByRole("link", { name: want }).first().isVisible().catch(() => false))) bad.push(`${f}.html (${lang})`);
+    }
+    if (bad.length) note = `the back link has no name for a screen reader on ${bad.join(", ")}`;
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  note = [note, ...p.errors].filter(Boolean).join(" · ");
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step: "The pages' back link has a name", ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: the pages' back link has a name${note ? "\n    " + note : ""}`);
+}
+
 // Skiing's Record page had nothing that leads to what was recorded, and the note after a save said "saved to My rides", a
 // list Skiing doesn't have (alex 2026-12-27: "Not clear where to click to see the ride you recorded in skiing"). In every
 // sport the first row under Start opens a list with the recording in it, Saved has the same row, and the note after a
@@ -10997,6 +11017,7 @@ await locateClearCheck().catch((e) => results.push({ sport: "ski", step: "My loc
 await sportRowCheck().catch((e) => results.push({ sport: "app", step: "Sport row", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await winterFirstCheck().catch((e) => results.push({ sport: "ski", step: "Winter map: no summer photo before the winter photos", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await backNameCheck();
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

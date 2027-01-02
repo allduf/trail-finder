@@ -31,7 +31,7 @@
 .lp-note { margin: 6px 0 0; color: var(--muted); font-size: .78rem; }
 .lp-list li { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 0 0 8px; }
 .lp-list li button.lp-open { border: 0; background: none; padding: 8px 10px 4px; border-radius: 10px 10px 0 0; }
-.lp-short { color: #b45309; }
+.lp-short { color: var(--ink-warn, #b45309); }
 .lp-lot { margin: 0; padding: 0 10px 4px; font-size: .82rem; color: var(--muted); } .lp-lot b { color: var(--fg); font-weight: 600; }
 .lp-trails { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 10px 0; }
 .lp-t { display: inline-flex; align-items: center; gap: 2px; font-size: .82rem; padding: 2px 2px 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip, #fff); }

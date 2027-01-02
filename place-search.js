@@ -29,12 +29,12 @@ ul.ps-hits:empty { display: none; }
 .ps-hits button, .ps-place { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 10px; cursor: pointer; min-height: 44px; }
 .ps-hits button:hover, .ps-hits button:focus-visible, .ps-place:hover, .ps-place:focus-visible { background: var(--chip); }
 .ps-hits .ps-past { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 2px 10px; font-size: .78rem; font-weight: 700; color: var(--muted); }
-.ps-hits .ps-past button { width: auto; min-height: 40px; padding: 0 10px; color: #1f5fe0; border-radius: 10px; }
+.ps-hits .ps-past button { width: auto; min-height: 40px; padding: 0 10px; color: var(--ink-link, #1f5fe0); border-radius: 10px; }
 .ps-ic { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 13px; background: var(--chip); }
 .ps-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ps-tx b { font-weight: 650; font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-tx small { color: var(--muted); font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ps-more { color: #1f5fe0; font-weight: 700; font-size: .88rem; }
+.ps-more { color: var(--ink-link, #1f5fe0); font-weight: 700; font-size: .88rem; }
 .ps-pin { position: relative; width: 0; height: 0; cursor: pointer; }
 .ps-pin-dot { position: absolute; left: -15px; top: -40px; width: 30px; height: 40px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.55)); }
 .ps-pin-name { position: absolute; left: 0; bottom: 44px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; white-space: nowrap; max-width: 240px;

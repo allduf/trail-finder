@@ -59,7 +59,7 @@
 .bp-pin.big span { width: 32px; height: 32px; border-radius: 9px; } .bp-pin.big span svg { width: 19px; height: 19px; }
 .legend .lg-ico.bp { border-radius: 5px; }
 .bp-pop .tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 6px; border-radius: 9px; margin: 2px 4px 0 0; background: #eef0f2; color: #333; }
-.bp-pop .tag.lift { background: #d9480f; color: #fff; }
+.bp-pop .tag.lift { background: #d0440e; color: #fff; }
 body.sport-alt #parkBtn, body.sport-alt .leaflet-bikeParks-pane, body.sport-alt .leaflet-bikeParksPins-pane { display: none !important; }`;
   document.head.appendChild(css);
 

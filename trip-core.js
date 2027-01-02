@@ -60,7 +60,7 @@ ${P} .tp-step button { font: inherit; font-size: 1rem; font-weight: 800; border:
 ${P} .tp-step b { flex: 1; text-align: center; font-size: .95rem; color: var(--fg); text-transform: none; letter-spacing: 0; }
 ${P} .tp-facts { display: flex; flex-wrap: wrap; gap: 4px; }
 ${P} .tp-facts span, ${P} .tp-facts a { font-size: .76rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--chip); color: var(--fg); text-decoration: none; border: 1px solid var(--line); }
-${P} .tp-facts a { color: #1f5fe0; }
+${P} .tp-facts a { color: var(--ink-link, #1f5fe0); }
 ${P} .tp-facts .warn { background: color-mix(in srgb, #f08c00 18%, var(--panel)); border-color: #f08c00; }
 ${P} .tp-way { display: flex; flex-direction: column; gap: 4px; }
 ${P} .tp-stats { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .86rem; }
@@ -74,10 +74,10 @@ ${P} .tp-days li > span { color: var(--fg); }
 ${P} .tp-days li > small { grid-column: 1 / -1; color: var(--muted); }
 ${P} .tp-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 ${P} .tp-btns > * { font: inherit; font-size: .84rem; font-weight: 800; padding: 9px 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
-${P} .tp-btns .go { background: var(--tp); border-color: var(--tp); color: #fff; flex: 1; justify-content: center; }
+${P} .tp-btns .go { background: color-mix(in srgb, var(--tp) 92%, #000); border-color: color-mix(in srgb, var(--tp) 92%, #000); color: #fff; flex: 1; justify-content: center; }
 ${P} .tp-btns .tp-draw-go { flex: 1 1 100%; font-size: .95rem; padding: 12px; }
 ${P} .tp-closed { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; border: 1.5px solid #e03131; background: color-mix(in srgb, #e03131 10%, var(--panel)); font-size: .8rem; line-height: 1.35; }
-${P} .tp-closed a { color: #1f5fe0; font-weight: 700; }
+${P} .tp-closed a { color: var(--ink-link, #1f5fe0); font-weight: 700; }
 ${P} .tp-winter { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--chip); border: 1px solid var(--line); font-size: .8rem; line-height: 1.35; }
 ${P} .tp-winter b { display: block; font-size: .74rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin-bottom: 2px; }
 ${P} .tp-wait { display: flex; align-items: center; gap: 8px; font-size: .84rem; color: var(--muted); margin: 0; }
@@ -86,7 +86,7 @@ ${P} .tp-wait::before { content: ""; width: 14px; height: 14px; border-radius: 5
 ${P} .tp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 ${P} .tp-list button { font: inherit; width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; font-size: .85rem; }
 ${P} .tp-list button small { color: var(--muted); white-space: nowrap; }
-${P} .sk-tripgo { font: inherit; font-size: .9rem; font-weight: 800; padding: 10px; border-radius: 11px; border: 0; background: var(--tp); color: #fff; cursor: pointer; }
+${P} .sk-tripgo { font: inherit; font-size: .9rem; font-weight: 800; padding: 10px; border-radius: 11px; border: 0; background: color-mix(in srgb, var(--tp) 92%, #000); color: #fff; cursor: pointer; }
 ${P} .tp-tours li { display: flex; gap: 4px; }
 ${P} .tp-tours li > button:first-child { flex: 1; }
 ${P} .tp-tours small { color: var(--muted); white-space: normal; }
@@ -114,7 +114,7 @@ ${P} .tp-addf { display: flex; gap: 6px; margin-top: 8px; }
 ${P} .tp-addf input { flex: 1; font: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); min-width: 0; }
 ${P} .tp-addf .tp-who { flex: none; width: 92px; font: inherit; font-size: 16px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); min-width: 0; }
 ${P} .tp-addf .tp-who.set { color: var(--fg); font-weight: 700; border-color: var(--tp); }
-${P} .tp-addf button { font: inherit; font-size: .86rem; font-weight: 800; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--tp); color: #fff; cursor: pointer; }
+${P} .tp-addf button { font: inherit; font-size: .86rem; font-weight: 800; padding: 8px 14px; border-radius: 10px; border: 0; background: color-mix(in srgb, var(--tp) 92%, #000); color: #fff; cursor: pointer; }
 ${P} .tp-addto { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 ${P} .tp-addto > button, ${P} .tp-addto li button { font: inherit; font-size: .86rem; font-weight: 800; padding: 10px; border-radius: 11px; border: 1.5px solid var(--tp); background: color-mix(in srgb, var(--tp) 7%, var(--panel)); color: var(--fg); cursor: pointer; width: 100%; }
 ${P} .tp-addto .tp-in { display: flex; align-items: center; gap: 8px; font-size: .84rem; padding: 8px 10px; border-radius: 11px; background: color-mix(in srgb, var(--tp) 10%, var(--panel)); }
@@ -168,12 +168,12 @@ ${P} .tp-split button.tp-chip { width: auto; height: auto; font: inherit; font-s
 ${P} .tp-split button.tp-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--tp) 14%, var(--panel)); border-color: var(--tp); color: var(--fg); text-decoration: none; }
 ${P} .tp-split button.tp-chip[aria-pressed="true"]::before { content: "✓ "; }
 ${P} .tp-split button.tp-all { text-decoration: none; color: var(--tp); border-color: var(--tp); background: var(--panel); }
-${P} .tp-split button.tp-all[aria-pressed="true"] { background: var(--tp); color: #fff; }
+${P} .tp-split button.tp-all[aria-pressed="true"] { background: color-mix(in srgb, var(--tp) 92%, #000); color: #fff; }
 ${P} .tp-costs li small { color: var(--muted); font-size: .76rem; }
 ${P} .tp-costs li button, ${P} .tp-notei button { font: inherit; border: 0; background: none; color: var(--muted); width: 34px; height: 34px; cursor: pointer; }
 ${P} .tp-costadd { display: grid; grid-template-columns: 1fr 72px; gap: 6px; margin-top: 6px; }
 ${P} .tp-costadd select { grid-column: 1; }
-${P} .tp-costadd button, ${P} .tp-note button { font: inherit; font-size: .86rem; font-weight: 800; padding: 9px 12px; border-radius: 10px; border: 0; background: var(--tp); color: #fff; cursor: pointer; }
+${P} .tp-costadd button, ${P} .tp-note button { font: inherit; font-size: .86rem; font-weight: 800; padding: 9px 12px; border-radius: 10px; border: 0; background: color-mix(in srgb, var(--tp) 92%, #000); color: #fff; cursor: pointer; }
 ${P} .tp-sum { margin: 8px 0 2px; font-size: .9rem; }
 ${P} .tp-pay li { padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, #20c997 12%, var(--panel)); font-size: .88rem; }
 ${P} .tp-note { display: flex; flex-direction: column; gap: 6px; }

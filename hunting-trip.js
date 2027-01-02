@@ -43,7 +43,7 @@
 #huntPane .tp-card .sk-sec h5 { margin: 4px 0 0; font-size: .85rem; }
 #huntPane .tp-card .sk-sec p { margin: 0; }
 #huntPane .tp-card .sk-note, #huntPane .tp-addto .sk-note { color: var(--muted); font-size: .78rem; font-weight: 400; margin: 0; }
-#huntPane .tp-card a { color: #1f5fe0; }
+#huntPane .tp-card a { color: var(--ink-link, #1f5fe0); }
 #huntPane .hn-act[aria-pressed="true"] { background: ${COL}; border-color: ${COL}; color: #fff; }
 #huntPane .hn-act[aria-pressed="true"] svg { color: #fff; }
 #huntPane .ht-days li > span b { font-weight: 800; }

@@ -258,6 +258,9 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       if (!/an estimate/.test(a.now)) throw new Error(`"Lake likely frozen" isn't marked as an estimate: "${a.now.slice(0, 100)}"`);
       if (/★|\d\/5/.test(a.days) || !/Lake likely frozen/.test(a.days)) throw new Error(`Next 3 days still gives stars for a lake estimated as frozen: "${a.days.slice(0, 120)}"`);
       lake = false;
+      // code review 2027-01-02: an open fold loses its short answer, but not where the details don't say it
+      const kept = await page.evaluate(() => { const d = [...document.querySelectorAll('#fishPane details[data-sec="days"]')].pop(), was = d.open; d.open = true; const v = getComputedStyle(d.querySelector("summary > span")).visibility; d.open = was; return v; });
+      if (kept !== "visible") throw new Error('Next 3 days, opened, no longer says "Lake likely frozen"');
       // code review 2026-12-30: the lake's outlet creek 300 m away (same weather square) kept "Lake likely frozen";
       // a big lake that rarely freezes over lost its bite estimate
       const b = await at(54.3015, -125.3049, "Wedge Creek", "Bite estimate");
@@ -332,6 +335,8 @@ export async function fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeM
       const shut = await seen('#fsSpot [data-sec="rules"] summary', "BC Region \\d");
       if (shut !== 1) throw new Error(`the folded Rules line names the region ${shut} times; wanted once`);
       await open("rules");
+      // 2027-01-01: every open fold still had its short answer over its own details ("Normal" twice under Nearest river).
+      if (await seen('#fsSpot [data-sec="flow"] summary span', "\\S")) throw new Error("Nearest river, opened, keeps its short answer on its line: it stands first in the details too");
       const twice = await seen('#fsSpot [data-sec="rules"]', "BC Region \\d+: ");
       if (twice !== 1) throw new Error(`with Rules opened the region's name shows ${twice} times; wanted once`);
       await page.waitForFunction(() => !!document.querySelector("#fsSpot .fs-land"), null, { timeout: 15_000 }).catch(() => { throw new Error("the card has no Land line on a titled parcel"); });

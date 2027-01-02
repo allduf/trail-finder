@@ -66,7 +66,7 @@ dialog.live .lv-row > * { flex: 1; min-width: 0; }
 dialog.live .lv-go { display: block; width: 100%; margin-top: 14px; font: inherit; font-weight: 800; padding: 12px; border-radius: 12px; border: 0; background: var(--cta); color: var(--cta-fg); cursor: pointer; }
 dialog.live .lv-btn { font: inherit; font-weight: 700; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip, transparent); color: var(--fg); cursor: pointer; }
 dialog.live .lv-stop { width: 100%; margin-top: 10px; color: var(--err, #c0392b); }
-dialog.live .lv-on { display: flex; align-items: center; gap: 8px; font-weight: 800; color: #2b8a3e; }
+dialog.live .lv-on { display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--ink-ok, #2b8a3e); }
 dialog.live .lv-on::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #2b8a3e; animation: lvPulse 1.6s infinite; }
 dialog.live .lv-link { font-size: .8rem; word-break: break-all; color: var(--muted); user-select: all; -webkit-user-select: all; }
 dialog.live h3 { margin: 14px 0 4px; font-size: .74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }

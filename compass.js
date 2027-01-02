@@ -179,7 +179,7 @@
   css.textContent = `
 .map-tools #compassBtn { display: inline-flex; align-items: center; gap: 5px; }
 body:not(.sport-hunt) .map-tools #compassBtn { display: none; }
-.map-tools #compassBtn.on { background: ${ORANGE}; border-color: ${ORANGE}; color: #fff; }
+.map-tools #compassBtn.on { background: #d0440e; border-color: #d0440e; color: #fff; }
 .cp-card[hidden], .cp-card [hidden] { display: none !important; }
 .cp-card { position: absolute; z-index: 660; top: 12px; left: 56px; right: 116px; margin-inline: auto; max-width: 440px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px;
   padding: 8px 10px; border-radius: 14px; background: var(--panel); color: var(--fg); box-shadow: 0 4px 16px #0005; font-size: .84rem; text-align: center; }
@@ -195,7 +195,7 @@ body:not(.sport-hunt) .map-tools #compassBtn { display: none; }
 .cp-btns { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .cp-btns button, .cp-range button { font: inherit; font-size: .8rem; font-weight: 700; padding: 7px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 .cp-btns button svg { vertical-align: -2px; }
-.cp-btns button[aria-pressed="true"] { background: ${ORANGE}; border-color: ${ORANGE}; color: #fff; }
+.cp-btns button[aria-pressed="true"] { background: #d0440e; border-color: #d0440e; color: #fff; }
 .cp-btns button[data-c="range"][aria-pressed="true"], .cp-range .go { background: ${RED}; border-color: ${RED}; color: #fff; }
 .cp-range { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .cp-range input { font: inherit; font-size: 1rem; font-weight: 800; width: 5.2em; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); text-align: center; }

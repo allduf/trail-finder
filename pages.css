@@ -17,7 +17,7 @@
   }
   .back::after { content: "Map"; font-size: 1.05rem; }
   :lang(fr) .back::after { content: "Carte"; }
-  .back > * { display: none !important; }
+  .back > span:not([hidden]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* kept for screen readers: the link's name */
   .lang {
     position: fixed; z-index: 21; top: var(--safe-top, env(safe-area-inset-top, 0px)); right: 14px; height: 44px; float: none !important;
     display: flex; align-items: center; padding: 0 !important; font-size: 1rem; font-weight: 500; text-decoration: none;

@@ -97,7 +97,7 @@
 .tdy .tdy-avy { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .82rem; }
 .tdy .tdy-avy i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.25); }
 .tdy .tdy-note { color: var(--muted); font-size: .8rem; margin: 6px 0 0; line-height: 1.35; }
-.tdy .tdy-warn { color: #8a5a00; font-size: .82rem; margin: 2px 0 0; }
+.tdy .tdy-warn { color: var(--ink-warn, #8a5a00); font-size: .82rem; margin: 2px 0 0; }
 .tdy .tdy-wait { color: var(--muted); font-size: .9rem; }
 .tdy a { color: inherit; }
 .tdy [hidden] { display: none !important; }

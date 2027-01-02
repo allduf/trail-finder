@@ -57,7 +57,7 @@ ol.go-stops { list-style: none; margin: 0; padding: 0; position: relative; }
 .go-find .go-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .go-modes { display: flex; gap: 6px; margin: 10px 0 6px; overflow-x: auto; }
 .go-sum { margin: 6px 0 2px; }
-.go-sum b { font-size: 1.45rem; color: #188038; }
+.go-sum b { font-size: 1.45rem; color: var(--ink-ok, #188038); }
 .go-sum .go-km { font-size: 1.1rem; color: var(--muted, #5b6660); margin-left: 6px; }
 .go-sub { font-size: .9rem; color: var(--muted, #5b6660); }
 .go-err { color: var(--err, #c0392b); font-size: .92rem; margin: 6px 0; }

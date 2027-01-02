@@ -64,6 +64,7 @@
   const fmtKm = (k) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : (k < 1 ? `${Math.round(k * 1000)} m` : k < 10 ? `${k.toFixed(1)} km` : `${Math.round(k).toLocaleString()} km`));
   const fmtH = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
   const ACC = "#d9480f";   // the Moto accent (burnt orange)
+  const FILL = "#d0440e";   // the same, a touch darker: behind white words (4.5 to 1)
   const VALHALLA = "https://valhalla1.openstreetmap.de";
   // Routes with no signal (moto-roads.js) from the roads in the saved offline maps, loaded the first time they're needed.
   const ROADS_SRC = "moto-roads.js" + (window.tfVer && window.tfVer["moto-roads.js"] ? `?v=${window.tfVer["moto-roads.js"]}` : (document.currentScript && new URL(document.currentScript.src).search) || "");
@@ -257,7 +258,7 @@ body.sport-moto .leaflet-ridesPane-pane { display: none; }
 /* A few words under each planner's name (alex's pick 2026-12-08: four planners with close names). */
 #motoPane .mt-act small { font-weight: 500; font-size: .66rem; line-height: 1.1; color: var(--muted); }
 #motoPane .mt-act.on small { color: #fff; }
-#motoPane .mt-act.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+#motoPane .mt-act.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 #motoPane .mt-act.on svg { color: #fff; }
 #motoPane .mt-act:active { transform: scale(.97); }
 #motoPane .mt-bike { font: inherit; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; text-align: left; width: 100%; padding: 10px 12px; border-radius: 12px;
@@ -281,13 +282,13 @@ body.sport-moto .leaflet-ridesPane-pane { display: none; }
 #motoPane .mt-views { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 #motoPane .mt-view { font: inherit; font-size: .8rem; font-weight: 700; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 #motoPane .mt-view small { font-weight: 500; font-size: .68rem; color: var(--muted); }
-#motoPane .mt-view.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+#motoPane .mt-view.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 #motoPane .mt-view.on small { color: #fff; }
 #motoPane .mt-pill { font: inherit; font-size: .78rem; font-weight: 700; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
 #motoPane .mt-pill svg { color: ${ACC}; }
-#motoPane .mt-pill.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+#motoPane .mt-pill.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 #motoPane .mt-pill.on svg { color: #fff; }
-#motoPane .mt-pill.go { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+#motoPane .mt-pill.go { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 #motoPane .mt-pill.go svg { color: #fff; }
 #motoPane .mt-pill:disabled { opacity: .5; cursor: default; }
 #motoPane .mt-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -324,7 +325,7 @@ body.sport-moto .leaflet-ridesPane-pane { display: none; }
 #motoPane .mt-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 #motoPane .mt-seg button { font: inherit; font-size: .78rem; font-weight: 700; padding: 7px 4px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; line-height: 1.15; }
 #motoPane .mt-seg button small { display: block; font-weight: 500; font-size: .66rem; color: var(--muted); }
-#motoPane .mt-seg button.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+#motoPane .mt-seg button.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 #motoPane .mt-seg button.on small { color: #fff; }
 #motoPane .mt-safe { color: var(--muted); margin: 0; font-size: .76rem; line-height: 1.4; }
 #motoPane .mt-safe summary { cursor: pointer; }
@@ -336,14 +337,14 @@ dialog.mt-dlg label { display: flex; flex-direction: column; gap: 3px; font-weig
 dialog.mt-dlg input, dialog.mt-dlg select { font: inherit; font-weight: 500; font-size: 1rem; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); min-width: 0; }
 dialog.mt-dlg .mt-unit { display: inline-flex; margin-left: 4px; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; vertical-align: middle; }
 dialog.mt-dlg .mt-unit button { font: inherit; font-size: .7rem; font-weight: 700; border: 0; background: var(--panel); color: var(--muted); padding: 1px 7px; cursor: pointer; }
-dialog.mt-dlg .mt-unit button.on { background: ${ACC}; color: #fff; }
+dialog.mt-dlg .mt-unit button.on { background: ${FILL}; color: #fff; }
 dialog.mt-dlg .mt-ymm { grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1.4fr); }
 dialog.mt-dlg .mt-ymm select { padding: 9px 4px; font-size: .9rem; }
 dialog.mt-dlg .mt-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 dialog.mt-dlg .mt-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 dialog.mt-dlg #mtSide { grid-template-columns: repeat(2, 1fr); }
 dialog.mt-dlg .mt-seg button { font: inherit; font-size: .82rem; font-weight: 700; padding: 9px 4px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
-dialog.mt-dlg .mt-seg button.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+dialog.mt-dlg .mt-seg button.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 dialog.mt-dlg .mt-types { display: flex; flex-direction: column; gap: 4px; }
 dialog.mt-dlg .mt-types button { font: inherit; text-align: left; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
 dialog.mt-dlg .mt-types button b { display: block; font-size: .86rem; }
@@ -358,7 +359,7 @@ dialog.mt-dlg .mt-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 /* Your bike is longer than a phone: Save stays in view (new riders took 1 to 5 minutes to reach it, 2026-12-28). */
 dialog.mt-dlg .mt-btns.mt-stick { position: sticky; bottom: 0; margin: 0 -16px -16px; padding: 10px 16px 14px; background: var(--panel); border-top: 1px solid var(--line); }
 dialog.mt-dlg .mt-btns button { font: inherit; font-weight: 700; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
-dialog.mt-dlg .mt-btns button.go { background: ${ACC}; border-color: ${ACC}; color: #fff; flex: 1; }
+dialog.mt-dlg .mt-btns button.go { background: ${FILL}; border-color: ${FILL}; color: #fff; flex: 1; }
 dialog.mt-dlg .mt-btns button.del { color: var(--err, #c0392b); }
 dialog.mt-dlg .mt-btns button.mt-delgo { background: #c92a2a; border-color: #c92a2a; }
 dialog.mt-box h2 { font-size: 1rem; line-height: 1.3; }
@@ -384,7 +385,7 @@ dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color:
 #motoPane .mt-dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 6px 0; font-size: .82rem; }
 #motoPane .mt-dl dt { font-weight: 700; opacity: .75; }
 #motoPane .mt-dl dd { margin: 0; overflow-wrap: anywhere; }
-.mt-wp { width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: ${ACC}; color: #fff; display: grid; place-items: center; font: 800 12px/1 system-ui, sans-serif; box-shadow: 0 0 0 2.5px #fff, 0 1px 5px #0007; }
+.mt-wp { width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: ${FILL}; color: #fff; display: grid; place-items: center; font: 800 12px/1 system-ui, sans-serif; box-shadow: 0 0 0 2.5px #fff, 0 1px 5px #0007; }
 .mt-wp.end { background: #212529; }
 .mt-wp.mt-wp3 { margin: 0; cursor: grab; }
 #motoPane .mt-wps ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -406,12 +407,12 @@ dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color:
 #motoPane ul.mt-stops { margin: 0; padding-left: 4px; list-style: none; font-size: .82rem; display: grid; gap: 2px; }
 #motoPane ul.mt-stops i { font-style: normal; color: var(--muted); display: inline-block; min-width: 54px; }
 #motoPane ul.mt-stops li.far b { color: var(--err, #c0392b); }
-#motoPane .mt-link { border: 0; background: none; padding: 0; color: ${ACC}; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+#motoPane .mt-link { border: 0; background: none; padding: 0; color: color-mix(in srgb, ${ACC} 75%, var(--fg)); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .mt-mud { font: 800 10px/1.1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; white-space: nowrap; transform: translate(-50%, -50%); pointer-events: none; }
 .mt-planbar { position: absolute; z-index: 1000; left: 50%; top: 12px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; white-space: nowrap;
   background: var(--panel); color: var(--fg); border: 2px solid ${ACC}; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.25); padding: 6px 6px 6px 14px; font-size: .86rem; font-weight: 700; }
 .mt-planbar button { font: inherit; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--fg); padding: 6px 12px; cursor: pointer; }
-.mt-planbar button.go { background: ${ACC}; border-color: ${ACC}; color: #fff; margin: 0; }
+.mt-planbar button.go { background: ${FILL}; border-color: ${FILL}; color: #fff; margin: 0; }
 @media (max-width: 760px) { .mt-planbar { top: calc(env(safe-area-inset-top, 0px) + 84px); left: 12px; right: 12px; transform: none; justify-content: space-between; white-space: normal; } }
 /* The ride typed in plain words (alex 2026-11-17: "the same ask box as skiing"), under the tip while there's no route. */
 .mt-planbar.asking { flex-wrap: wrap; border-radius: 18px; white-space: normal; max-width: calc(100% - 24px); box-sizing: border-box; padding: 8px 8px 8px 14px; }
@@ -419,17 +420,17 @@ dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color:
 .mt-planbar .mt-ask { flex: 1 1 100%; display: flex; gap: 6px; margin: 0; }
 .mt-planbar .mt-ask[hidden] { display: none; }
 .mt-planbar .mt-ask input { flex: 1; min-width: 0; font: inherit; font-size: 16px; font-weight: 400; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--fg); }
-.mt-planbar .mt-ask button { background: ${ACC}; border-color: ${ACC}; color: #fff; font-weight: 700; }
+.mt-planbar .mt-ask button { background: ${FILL}; border-color: ${FILL}; color: #fff; font-weight: 700; }
 .mt-has-route .mt-stop { opacity: .45; }
 #motoPane .mt-asked { font-size: .8rem; border-left: 4px solid ${ACC}; padding: 4px 0 4px 9px; display: flex; flex-direction: column; gap: 6px; }
 body.sport-moto .nav-strip button { min-height: 48px; }
 #motoPane .mt-saferow .mt-pill { flex: 1; justify-content: center; }
-#motoPane .mt-saferow .mt-pill.armed { border-color: #2f9e44; color: #2b8a3e; }
+#motoPane .mt-saferow .mt-pill.armed { border-color: #2f9e44; color: var(--ink-ok, #2b8a3e); }
 #motoPane .mt-saferow .mt-pill.armed svg { color: #2f9e44; }
 #motoPane .mt-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 #motoPane .mt-chips button { font: inherit; font-size: .76rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; white-space: nowrap; }
-#motoPane .mt-chips button.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
-#motoPane .mt-g { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 6px; color: #fff; font-weight: 800; font-size: .72rem; text-align: center; background: var(--c); margin-right: 4px; }
+#motoPane .mt-chips button.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
+#motoPane .mt-g { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 6px; color: #fff; font-weight: 800; font-size: .72rem; text-align: center; background: color-mix(in srgb, var(--c) 83%, #000); margin-right: 4px; }
 .mt-alarm { position: fixed; inset: 0; z-index: 4000; background: #c92a2a; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; font: 600 1rem/1.4 var(--font-body, system-ui); }
 .mt-alarm h2 { margin: 0; font-size: 2rem; }
 .mt-alarm .big { font: inherit; font-size: 1.4rem; font-weight: 800; padding: 18px 40px; border-radius: 999px; border: 0; background: #fff; color: #c92a2a; cursor: pointer; }
@@ -437,7 +438,7 @@ body.sport-moto .nav-strip button { min-height: 48px; }
 .mt-alarm .count { font-size: 3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .mt-flybar { position: absolute; z-index: 1000; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; background: var(--panel); color: var(--fg); border: 2px solid ${ACC}; border-radius: 999px; padding: 6px 6px 6px 14px; font-size: .86rem; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.25); white-space: nowrap; }
 .mt-flybar button { font: inherit; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--fg); padding: 6px 12px; cursor: pointer; }
-.mt-flybar button.go { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+.mt-flybar button.go { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 body:not(.sport-moto) .mt-flybar { display: none !important; }
 /* Phones (alex 2026-12-08, Roads page tidy-up): Check-in alarm and Send my location are on the Ride page, saved routes
    and rides on the Saved page. A computer has no such pages, so they stay in the panel there. */

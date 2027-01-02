@@ -300,7 +300,7 @@ dialog.nb .nb-go { display: block; width: 100%; margin-top: 12px; font: inherit;
 dialog.nb .nb-btn { display: block; width: 100%; margin-top: 8px; font: inherit; font-weight: 700; padding: 11px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip, transparent); color: var(--fg); cursor: pointer; text-align: center; }
 dialog.nb .nb-btn.sm { display: inline-block; width: auto; padding: 6px 12px; margin: 0; font-size: .85rem; }
 dialog.nb .nb-stop { color: var(--err, #c0392b); }
-dialog.nb .nb-on { display: flex; align-items: center; gap: 8px; font-weight: 800; color: #2b8a3e; }
+dialog.nb .nb-on { display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--ink-ok, #2b8a3e); }
 dialog.nb .nb-on::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #2b8a3e; }
 dialog.nb ul { list-style: none; margin: 0; padding: 0; }
 dialog.nb li { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--line); }
@@ -310,7 +310,7 @@ dialog.nb li small.nb-lost, dialog.nb .nb-lost { color: var(--err, #c0392b); fon
 dialog.nb .nb-tag { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #1c7ed6; color: #fff; font: 800 13px/34px system-ui, sans-serif; text-align: center; }
 dialog.nb .nb-tag.lost { background: #c92a2a; }
 dialog.nb .nb-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
-dialog.nb .nb-sw { appearance: none; -webkit-appearance: none; flex: none; width: 46px; height: 28px; border-radius: 14px; background: var(--line); position: relative; cursor: pointer; margin: 0; padding: 0; border: 0; }
+dialog.nb .nb-sw { appearance: none; -webkit-appearance: none; flex: none; width: 46px; height: 28px; border-radius: 14px; background: var(--sw-off, var(--line)); position: relative; cursor: pointer; margin: 0; padding: 0; border: 0; }
 dialog.nb .nb-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: left .15s; }
 dialog.nb .nb-sw:checked { background: #2f8a3e; }
 dialog.nb .nb-sw:checked::after { left: 21px; }`;

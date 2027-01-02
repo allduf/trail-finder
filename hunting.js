@@ -29,6 +29,7 @@
   const isHunt = () => document.body.classList.contains("sport-hunt");
   const WMS = "https://openmaps.gov.bc.ca/geo/pub/wms", WFS = "https://openmaps.gov.bc.ca/geo/pub/wfs", AB = "https://geospatial.alberta.ca";
   const ORANGE = "#d9480f";   // the Hunting accent (blaze orange): only you, your spot and your scent
+  const FILL = "#d0440e";   // the same, a touch darker: behind white words (4.5 to 1)
   // One colour family per layer, so layers that are on together never look alike (alex: "a lot of things that are the same color").
   const C = {
     zone: "#343a40", leh: "#c2255c", no: "#e03131", vary: "#1971c2", open: "#2f9e44", reserve: "#7048e8", town: "#f03e3e",
@@ -365,7 +366,7 @@ body:not(.sport-hunt) #huntPane, body:not(.sport-hunt) .lm-hunt { display: none 
 #huntPane .hn-pins header b { flex: 1; font-size: .95rem; font-weight: 800; }
 #huntPane .hn-pins header svg { color: ${ORANGE}; flex: none; }
 #huntPane .hn-pins button { font: inherit; cursor: pointer; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); }
-#huntPane .hn-pins header button { font-size: .82rem; font-weight: 700; padding: 6px 12px; min-height: 34px; background: ${ORANGE}; border-color: ${ORANGE}; color: #fff; }
+#huntPane .hn-pins header button { font-size: .82rem; font-weight: 700; padding: 6px 12px; min-height: 34px; background: ${FILL}; border-color: ${FILL}; color: #fff; }
 #huntPane .hn-pinq { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 #huntPane .hn-pinq button { border-radius: 12px; font-size: .74rem; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px; min-height: 54px; line-height: 1.1; }
 #huntPane .hn-pinq button span { font-size: 1.2rem; line-height: 1; }
@@ -410,7 +411,7 @@ body:not(.sport-hunt) #huntPane, body:not(.sport-hunt) .lm-hunt { display: none 
 #huntPane .hn-act svg { color: ${ORANGE}; }
 #huntPane .hn-act:active { transform: scale(.97); }
 #huntPane .hn-act:disabled { opacity: .6; }
-#huntPane .hn-act.on { background: ${ORANGE}; border-color: ${ORANGE}; color: #fff; }
+#huntPane .hn-act.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 #huntPane .hn-act.on svg { color: #fff; }
 #huntPane .hn-card { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm); }
 #huntPane .hn-card header { display: flex; align-items: center; gap: 8px; }
@@ -448,7 +449,7 @@ body:not(.sport-hunt) #huntPane, body:not(.sport-hunt) .lm-hunt { display: none 
 #huntPane .hn-tbl tr.here td { background: #fff4e6; }
 #huntPane .hn-tbl .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #huntPane .hn-tbl tr.hd td { font-weight: 700; white-space: normal; vertical-align: bottom; }
-#huntPane .hn-open { color: #2b8a3e; font-weight: 800; }
+#huntPane .hn-open { color: color-mix(in srgb, #2b8a3e 72%, var(--fg)); font-weight: 800; }
 :is(#huntPane, .lm-hunt) .hn-group { margin: 0; font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-top: 4px; }
 :is(#huntPane, .lm-hunt) .hn-layer { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; cursor: pointer; }
 :is(#huntPane, .lm-hunt) .hn-layer b { display: block; font-size: .86rem; }
@@ -470,7 +471,7 @@ body:not(.sport-hunt) #huntPane, body:not(.sport-hunt) .lm-hunt { display: none 
 #huntPane .hn-checks label { display: flex; align-items: center; gap: 6px; }
 #huntPane .hn-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 #huntPane .hn-bar i { display: block; height: 100%; width: 0; background: ${ORANGE}; transition: width .2s; }
-#huntPane .hn-btn { font: inherit; font-size: .82rem; font-weight: 700; padding: 8px 12px; border-radius: 10px; border: 0; background: ${ORANGE}; color: #fff; cursor: pointer; }
+#huntPane .hn-btn { font: inherit; font-size: .82rem; font-weight: 700; padding: 8px 12px; border-radius: 10px; border: 0; background: ${FILL}; color: #fff; cursor: pointer; }
 #huntPane .hn-btn.ghost { background: var(--chip); color: var(--fg); }
 #huntPane .hn-btn:disabled { opacity: .6; cursor: default; }
 @media (prefers-color-scheme: dark) { #huntPane .hn-tbl tr.here td { background: #3a2410; } }
@@ -479,7 +480,6 @@ body:not(.sport-hunt) #huntPane, body:not(.sport-hunt) .lm-hunt { display: none 
 .hn-label small { font-weight: 500; color: #555; }
 .hn-mapkey { font: 600 12px/1.3 var(--font-body, system-ui); color: #212529; }
 /* the map credits get long with several layers on: one line (tap to read it all), clear of the Key button */
-body.sport-hunt .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
 body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max-width: 100%; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .mapwrap.is3d .hn-mapkey { margin-bottom: 46px; }   /* clear of the 3D map's credits line */
 .hn-keybtn { font: inherit; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border-radius: 999px; border: 0; background: #fff; color: #212529; box-shadow: 0 1px 4px #0004; cursor: pointer; }
@@ -492,7 +492,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
 .hn-keybox .hn-key i, .hn-keybox .hn-key img { display: inline-block; width: 16px; height: 11px; border-radius: 2px; flex: none; box-sizing: border-box; }
 .hn-spot { width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 3px solid ${ORANGE}; background: #fff6; box-shadow: 0 0 0 2px #fff; }
 .hn-spot::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: ${ORANGE}; box-shadow: 0 0 0 1.5px #fff; }
-.hn-ring { position: fixed; z-index: 3000; left: 50%; top: 14px; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); box-sizing: border-box; background: ${ORANGE}; color: #fff; border-radius: 14px;
+.hn-ring { position: fixed; z-index: 3000; left: 50%; top: 14px; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); box-sizing: border-box; background: ${FILL}; color: #fff; border-radius: 14px;
   padding: 12px 14px; box-shadow: 0 8px 28px #0006; display: flex; gap: 10px; align-items: center; font-weight: 700; }
 .sp-banner.hn-meas[hidden] { display: none; }
 .sp-banner.hn-meas { z-index: 660; left: 56px; right: 116px; transform: none; margin-inline: auto; max-width: calc(100% - 172px); }
@@ -500,7 +500,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
 .hn-meas svg { flex: none; color: ${ORANGE}; }
 .hn-meas button:disabled { opacity: .45; }
 .hn-measuring .leaflet-container, .hn-measuring .maplibregl-canvas { cursor: crosshair !important; }
-#huntPane #hnMeasure[aria-pressed="true"], #huntPane #hnMeasure[aria-pressed="true"] svg { background: ${ORANGE}; color: #fff; border-color: ${ORANGE}; }
+#huntPane #hnMeasure[aria-pressed="true"], #huntPane #hnMeasure[aria-pressed="true"] svg { background: ${FILL}; color: #fff; border-color: ${FILL}; }
 .hn-ring button { margin-left: auto; font: inherit; font-weight: 800; border: 0; border-radius: 10px; padding: 8px 12px; background: #fff; color: ${ORANGE}; cursor: pointer; }`;
   document.head.append(css);
 

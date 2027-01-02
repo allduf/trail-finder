@@ -72,12 +72,12 @@ dialog.welc .welc-sports b { font-size: 1.02rem; }
 dialog.welc .welc-sports button { grid-template-columns: 40px 1fr auto; min-height: 52px; }
 dialog.welc .welc-sports .i { grid-row: auto; }
 dialog.welc .welc-sports button[aria-pressed="true"] { border: 2px solid var(--accent); padding: 9px 11px; }
-dialog.welc .welc-mark { font-size: .75rem; font-weight: 800; background: var(--accent); color: #fff; border-radius: 8px; padding: 4px 8px; display: inline-flex; align-items: center; }
+dialog.welc .welc-mark { font-size: .75rem; font-weight: 800; background: var(--accent); color: var(--accent-fg, #fff); border-radius: 8px; padding: 4px 8px; display: inline-flex; align-items: center; }
 dialog.welc .welc-mark.tick { padding: 4px 5px; }
 dialog.welc .welc-opens { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; }
 dialog.welc .welc-opens span { color: var(--muted); font-size: .85rem; margin-right: 2px; }
 dialog.welc .welc-opens button { font: inherit; font-size: .88rem; font-weight: 700; color: var(--fg); background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 0 14px; min-height: 44px; cursor: pointer; }
-dialog.welc .welc-opens button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+dialog.welc .welc-opens button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }
 dialog.welc .welc-go:disabled { opacity: .45; cursor: default; }
 dialog.welc .welc-sports small { color: var(--muted); font-size: .82rem; line-height: 1.25; }
 dialog.welc .welc-pin { text-align: center; margin: 0 0 6px; line-height: 0; }

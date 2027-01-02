@@ -39,6 +39,7 @@
   const LIO = "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open07/MapServer";
   const QC_EXC = "https://peche.faune.gouv.qc.ca/arcgiswa/rest/services/PRODC-E/PlansEauExceptions/MapServer/2";
   const ACC = "#0c8599";   // the Fishing accent (deep teal)
+  const FILL = "#0b7d90";   // the same, a touch darker: behind white words (4.5 to 1)
   // Map dot colours (alex 2026-10-26: "more trendy and professional"): flow keeps its traffic-light order, each other
   // layer gets its own hue that reads on satellite and the flat map.
   const C = { vlow: "#f2b33d", low: "#a3c94f", ok: "#22b07d", high: "#f07b3f", blown: "#e5484d", none: "#8a94a6", stocked: "#2563eb", fresh: "#f43f5e",
@@ -146,7 +147,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 .lm-fish .fs-tcap { display: block; font-size: .74rem; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
 :is(#fishPane, .lm-fish) .fs-tile .fs-sw { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .lm-fish .fs-tile:has(.fs-sw:checked) .fs-thumb { border-color: #2f8a3e; box-shadow: 0 0 0 2px #2f8a3e; }
-.lm-fish .fs-tile:has(.fs-sw:checked) .fs-thumb::after { content: "✓"; position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; background: ${ACC}; color: #fff;
+.lm-fish .fs-tile:has(.fs-sw:checked) .fs-thumb::after { content: "✓"; position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; background: ${FILL}; color: #fff;
   font: 800 11px/18px system-ui, sans-serif; text-align: center; }
 .lm-fish .fs-tile:has(.fs-sw:focus-visible) .fs-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lm-fish .fs-tilenote { margin: 0; font-size: .74rem; color: var(--muted); font-style: italic; }
@@ -167,7 +168,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane details.fs-sec > summary::after { content: "›"; color: var(--muted); font-size: 1.1rem; line-height: 1; transition: transform .15s; justify-self: end; }
 #fishPane details.fs-sec[open] > summary::after { transform: rotate(90deg); }
 #fishPane details.fs-sec[open] > summary { margin: 0; }
-#fishPane details.fs-sec[open] > summary .fs-same { visibility: hidden; }
+#fishPane details.fs-sec[open]:not(.fs-keep) > summary > span { visibility: hidden; }   /* the short answer, not said again over its own details (rule 3) */
 #fishPane .fs-secb { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; }
 #fishPane i.fs-light { margin: 0; }
 #fishPane #fsSpot { gap: 0; }
@@ -206,7 +207,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 .lm-fish .fs-views { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px 0 6px; }
 .lm-fish .fs-view { font: inherit; font-size: .8rem; font-weight: 700; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .lm-fish .fs-view small { font-weight: 500; font-size: .68rem; color: var(--muted); }
-.lm-fish .fs-view.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+.lm-fish .fs-view.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 .lm-fish .fs-view.on small { color: #fff; }
 #fishPane .fs-pill { font: inherit; font-size: .76rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; }
 #fishPane .fs-pill svg { color: ${ACC}; }
@@ -217,7 +218,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 #fishPane ul.fs-list li { border-left: 4px solid var(--c, var(--line)); padding-left: 9px; font-size: .84rem; }
 #fishPane ul.fs-list li > b, #fishPane ul.fs-list button.fs-go > b { display: block; }
 #fishPane ul.fs-list li small { color: var(--muted); }
-#fishPane .fs-st { font-style: normal; font-size: .7rem; font-weight: 700; padding: 1px 7px; margin-left: 4px; border-radius: 999px; background: color-mix(in srgb, var(--c) 16%, var(--panel)); color: color-mix(in srgb, var(--c) 70%, var(--fg)); white-space: nowrap; }
+#fishPane .fs-st { font-style: normal; font-size: .7rem; font-weight: 700; padding: 1px 7px; margin-left: 4px; border-radius: 999px; background: color-mix(in srgb, var(--c) 16%, var(--panel)); color: color-mix(in srgb, var(--c) 55%, var(--fg)); white-space: nowrap; }
 #fishPane .fs-sea-p { display: block; }
 #fishPane .fs-stop { margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 10%, var(--panel)); font-size: .84rem; line-height: 1.4; }
 #fishPane .fs-stop > b { display: block; font-size: .95rem; color: color-mix(in srgb, var(--c) 75%, var(--fg)); }
@@ -247,7 +248,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 #fishPane .fs-days { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 #fishPane .fs-days li { display: grid; grid-template-columns: 5.5em auto 1fr; gap: 0 8px; align-items: baseline; font-size: .84rem; }
 #fishPane .fs-days small { grid-column: 1 / -1; color: var(--muted); font-size: .74rem; }
-#fishPane .fs-stars { color: #f59f00; letter-spacing: 1px; }
+#fishPane .fs-stars { color: color-mix(in srgb, #f59f00 74%, var(--fg)); letter-spacing: 1px; }
 #fishPane .fs-stars i { color: var(--line); font-style: normal; }
 #fishPane .fs-sun { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: .82rem; margin: 0; }
 #fishPane .fs-sun dt { color: var(--muted); }
@@ -261,7 +262,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 #fishPane ul.fs-top button.fs-go em { grid-column: 2; grid-row: 1 / span 3; align-self: center; font-style: normal; font-size: .76rem; color: var(--muted); white-space: nowrap; }
 #fishPane .fs-style { margin-bottom: 8px; }
 #fishPane .fs-style button.fs-chip { cursor: pointer; font: inherit; font-size: .8rem; font-weight: 700; padding: 6px 12px; }
-#fishPane .fs-style button.fs-chip.on { background: #0c8599; border-color: #0c8599; color: #fff; }
+#fishPane .fs-style button.fs-chip.on { background: ${FILL}; border-color: ${FILL}; color: #fff; }
 #fishPane ul.fs-bait { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 10px; }
 #fishPane ul.fs-bait li { border-left: 3px solid #0c8599; padding-left: 9px; }
 #fishPane ul.fs-bait b { display: block; }
@@ -1275,11 +1276,11 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   const unhead = (h) => String(h || "").replace(/^\s*<h4>[\s\S]*?<\/h4>/, "");
   const textOf = (h) => String(h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
   const FIRE_IC = '<path d="M12 21c-3.9 0-7-2.6-7-6.4 0-3.4 2.8-5.4 4-9.6 2 1.5 3 3.4 3 5.4.9-.8 1.5-2 1.6-3.2C16 9.2 19 12 19 14.6c0 3.8-3.1 6.4-7 6.4z"/>';
-  function fold(key, icon, title, sum, body, open = false) {
+  function fold(key, icon, title, sum, body, open = false, keep = false) {   // keep: the details don't say the short answer, so it stays on the line
     if (!body) return "";
-    return `<details class="fs-sec" data-sec="${key}"${open ? " open" : ""}><summary>${svg(icon, 16)}<b>${esc(title)}</b><span>${sum || ""}</span></summary><div class="fs-secb">${body}</div></details>`;
+    return `<details class="fs-sec${keep ? " fs-keep" : ""}" data-sec="${key}"${open ? " open" : ""}><summary>${svg(icon, 16)}<b>${esc(title)}</b><span>${sum || ""}</span></summary><div class="fs-secb">${body}</div></details>`;
   }
-  const secRules = (h) => { const b = (String(h).match(/<b>([\s\S]*?)<\/b>/) || [])[1]; return fold("rules", IC.rules, "Rules", esc(textOf(b)).replace(/^(Quebec fishing |Ontario Fisheries Management |Alberta Fish Management )/, "").replace(/^No fishing: .*/, "No fishing"), unhead(h)).replace("</b><span>", '</b><span class="fs-same">'); };   // fs-same: the first rule's own title, not said again over it once the fold is open
+  const secRules = (h) => { const b = (String(h).match(/<b>([\s\S]*?)<\/b>/) || [])[1]; return fold("rules", IC.rules, "Rules", esc(textOf(b)).replace(/^(Quebec fishing |Ontario Fisheries Management |Alberta Fish Management )/, "").replace(/^No fishing: .*/, "No fishing"), unhead(h)); };
   // Game fish lead the one-line summary, so a lake reads "Walleye, Yellow Perch +60" not "American Eel…".
   const GAME = ["walleye", "brook trout", "rainbow trout", "lake trout", "brown trout", "smallmouth bass", "largemouth bass", "northern pike", "muskellunge", "yellow perch", "atlantic salmon", "chinook salmon", "coho salmon", "steelhead", "bull trout", "cutthroat trout", "lake whitefish", "black crappie"];
   const gameRank = (n) => { const i = GAME.findIndex((g) => n.toLowerCase().includes(g)); return i < 0 ? 99 : i; };
@@ -1366,7 +1367,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (!el.classList.contains("fs-closed")) fill("fsWater", w && w.html ? secFish(w.html, w.noFish === true) : "");
       depthHtml(lat, lon, w, prov).then((h) => fill("fsDepth", h)).catch(() => {});
       if (!w) $("fsSpot").classList.add("fs-nowater");
-      if (w && w.rules) fill("fsRules", fold("rules", IC.rules, "Rules", "This water has its own rules", unhead(w.rules) + unhead(rulesHtml(lat, lon, here, prov)), true));
+      if (w && w.rules) fill("fsRules", fold("rules", IC.rules, "Rules", "This water has its own rules", unhead(w.rules) + unhead(rulesHtml(lat, lon, here, prov)), true, true));
       if (w && w.rules) boat.extra.push({ t: w.rules.replace(/<[^>]+>/g, ". ").replace(/&amp;/g, "&"), src: "the water's fishing rules" });
       // The name lookup didn't answer (weak signal) but the spot came with its name, or sits on a stocked water: its own
       // rules still show by that name (bug hunt 2, 2026-12-25: a named lake lost its own seasons and limits then).
@@ -2461,7 +2462,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       : `${h.fish ? `<p><b>Fish:</b> ${esc(h.fish)}</p>` : ""}${h.how ? `<p><b>Getting there:</b> ${esc(h.how)}</p>` : ""}${h.tip ? `<p>${esc(h.tip)}</p>` : ""}`
         + `<p class="fs-note">From ${h.src.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(", ")}. Check the rules below before you go.</p>`;
     const qc = h.p === "qc" ? `<p class="fs-note">More quiet brook trout lakes: catch numbers for every lake in Quebec's zecs and wildlife reserves on <a href="https://www.geopratic.com/spoltf/" target="_blank" rel="noopener">SPOLTF</a>.</p>` : "";
-    el.innerHTML = fold("hidden", IC.star, "Hidden spot", esc(h.walk ? `no road within ${h.km} km` : [h.tag, h.fish && h.fish.split(/[,(]/)[0].toLowerCase()].filter(Boolean).join(", ")), body + qc, true);
+    el.innerHTML = fold("hidden", IC.star, "Hidden spot", esc(h.walk ? `no road within ${h.km} km` : [h.tag, h.fish && h.fish.split(/[,(]/)[0].toLowerCase()].filter(Boolean).join(", ")), body + qc, true, true);
   }
   function openWater(w) { setSpot(w.c[0], w.c[1], "tap"); showSpot(w.c[0], w.c[1], w.n); }
   function openGauge(g) {
@@ -2687,7 +2688,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         <div><b>${Math.round(c.pressure_msl)}</b><span>hPa ${pt ? esc(pt.word) : ""}</span></div><div><b>${sea && sea.sea_surface_temperature != null ? `${Math.round(sea.sea_surface_temperature)}°` : `${Math.round(c.cloud_cover)}%`}</b><span>${sea && sea.sea_surface_temperature != null ? "Sea" : "Cloud"}</span></div></div>
         ${sea && sea.wave_height != null ? `<p class="fs-note">Waves ${sea.wave_height.toFixed(1)} m${sea.wave_period ? ` every ${Math.round(sea.wave_period)} s` : ""} offshore (Open-Meteo marine forecast).</p>` : ""}
         ${wx && wx.check && window.tfWx ? `${c.time && !wx.check.saved ? `<p class="fs-note">As of ${esc(clockOf(c.time))}</p>` : ""}${window.tfWx.noteHtml(wx, { cls: "fs-note" })}` : `<p class="fs-note">Weather from Open-Meteo${c.time ? ` · as of ${esc(clockOf(c.time))}` : ""}</p>`}` : `<p class="fs-note">Getting the weather…</p>`}
-      ${lakeFrozen() ? fold("days", IC.star, "Next 3 days", "Lake likely frozen", `<p class="fs-note">An estimate from the air temperature at the spot (the last day and the next 3). Bite stars are for open water, so none are shown for this lake.</p>`) : fold("days", IC.star, "Next 3 days", days.length ? days.map((d) => `<span class="fs-mini">${d.s}★</span>`).join("") : "", days.length ? `<ul class="fs-days">${days.map((d, i) => `<li><b>${i === 0 ? "Today" : esc(new Date(d.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }))}</b>${stars(d.s)}<span></span><small>${esc(d.why.join(", "))}</small></li>`).join("")}</ul><p class="fs-note">A 1 to 5 estimate from the weather forecast, the moon and river flow: what many anglers go by, not a promise of fish.</p>` : "")}
+      ${lakeFrozen() ? fold("days", IC.star, "Next 3 days", "Lake likely frozen", `<p class="fs-note">An estimate from the air temperature at the spot (the last day and the next 3). Bite stars are for open water, so none are shown for this lake.</p>`, false, true) : fold("days", IC.star, "Next 3 days", days.length ? days.map((d) => `<span class="fs-mini">${d.s}★</span>`).join("") : "", days.length ? `<ul class="fs-days">${days.map((d, i) => `<li><b>${i === 0 ? "Today" : esc(new Date(d.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }))}</b>${stars(d.s)}<span></span><small>${esc(d.why.join(", "))}</small></li>`).join("")}</ul><p class="fs-note">A 1 to 5 estimate from the weather forecast, the moon and river flow: what many anglers go by, not a promise of fish.</p>` : "")}
       ${fold("sun", IC.sun, "Sun and moon", `${sunLine(s, "–")} · ${(window.tfLineName && window.tfLineName("moon", 14)) || p[2]} ${Math.round(ph.fraction * 100)}%`, `<dl class="fs-sun"><dt>Sunrise · sunset</dt><dd>${sunLine(s, " · ")}</dd><dt>Moon</dt><dd>${p[2]} ${p[1]}, ${Math.round(ph.fraction * 100)}%</dd>
         <dt>Feeding times</dt><dd>${major || "none"}${minor ? ` <small>· minor ${minor}</small>` : ""}</dd></dl>
       <p class="fs-note">The first and last hour of light are often best. Feeding times are solunar, a traditional guide.</p>`)}`;

@@ -55,7 +55,7 @@
 #rdBar .rd-sec button { flex: 1 1 auto; padding: 5px 4px; font-size: .8rem; white-space: nowrap; min-width: 0; }
 #rdBar .rd-sec button[aria-pressed=true] { background: #1971c2; border-color: #1971c2; color: #fff; }
 #rdBar .rd-sec button[hidden] { display: none; }
-#rdBar .cl-when.fc { color: #1971c2; }
+#rdBar .cl-when.fc { color: var(--ink-link, #1971c2); }
 #rdBar.rd-fc .rd-kind { display: none; }
 #rdBar .rd-scale { flex-basis: 100%; margin: 0; gap: 2px 8px; }
 #rdBar .rd-scale b { flex-basis: 100%; font-weight: 700; }
