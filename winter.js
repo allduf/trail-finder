@@ -298,11 +298,12 @@ window.tfDragSort = (root, o) => {
   // Today where a bulletin's area is, not the phone's own date (ski-terrain.js today(), audit 2026-12-25).
   const fcDay = (f) => (T.today ? T.today(f) : localDay());
   // When today ends where a bulletin's area is (its own midnight, to the half minute); null when its zone isn't known.
+  const dayEndFmt = {};   // one per zone
   const dayEnd = (f) => {
     const tz = (f && f.tz) || (janF(f) ? "Asia/Tokyo" : "");
     if (!tz) return null;
     try {
-      const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: tz }), now = Date.now(), d0 = fmt.format(now);
+      const fmt = (dayEndFmt[tz] = dayEndFmt[tz] || new Intl.DateTimeFormat("en-CA", { timeZone: tz })), now = Date.now(), d0 = fmt.format(now);
       let lo = now, hi = now + 26 * 3600e3;
       if (fmt.format(hi) === d0) return null;
       while (hi - lo > 30000) { const m = (lo + hi) / 2; if (fmt.format(m) === d0) lo = m; else hi = m; }

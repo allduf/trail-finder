@@ -280,8 +280,10 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
     const t = await p.evaluate((c) => window.tfSki.avyToday(c[0], c[1]), S2S), u = t.until || 0;
     say(want(t) && u > 0 && bcDay(u - 60000) === "2026-12-25" && bcDay(u + 60000) === "2026-12-26", `${name} on a phone on Tokyo time: good until midnight in B.C. (${u ? new Date(u).toISOString() : "no end"}${t.none ? `, ${t.none}` : ""})`);
   });
-  const today = await readFile(join(root, "today.js"), "utf8");
-  say(/until: Math\.min\(Infinity, \.\.\.avys\.filter\(\(a\) => a && a\.until\)/.test(today), "the Today card reads again at the first answer's end, a rating's or a \"next day\" note's");
+  // (the checks run on the trimmed site: no spaces to count on)
+  const today = (await readFile(join(root, "today.js"), "utf8")).replace(/\s+/g, ""), fw = (await readFile(join(root, "first-win.js"), "utf8")).replace(/\s+/g, "");
+  say(/if\(a\.none\)return\{[^}]*until:a\.until\|\|null/.test(fw), "the first answer card's \"next day\" note ends at the area's midnight too");
+  say(/until:Math\.min\(Infinity,\.\.\.avys\.filter\(\(a\)=>a&&a\.until\)/.test(today), "the Today card reads again at the first answer's end, a rating's or a \"next day\" note's");
 }
 await scene({ name: "French", fr: true, now: NOW, at: CHIC, file: file(old) }, async (p) => {
   const c = await p.card();
