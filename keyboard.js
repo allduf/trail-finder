@@ -64,7 +64,7 @@
       // data-kb-with: the id of the button that goes with the field, kept above the keyboard with it.
       const mate = document.getElementById(field.dataset.kbWith || ""), end = Math.max(r.bottom, mate ? mate.getBoundingClientRect().bottom : 0);
       let by = 0;
-      if (!aligned && field.matches("input[type=search], [role=combobox]")) by = r.top - top;   // matches show under it
+      if (!aligned && field.matches("input[type=search], [role=combobox], textarea.tf-grow")) by = r.top - top;   // matches show under it
       else if (end > bot) by = Math.min(end - bot, r.top - top);   // its bottom into view, never its top out
       else if (r.top < top) by = r.top - top;
       if (Math.abs(by) > 1) sc.scrollTop += by;
@@ -109,4 +109,33 @@
   if (window.tfFramed) addEventListener("pagehide", () => { vv.removeEventListener("resize", onSize); vv.removeEventListener("scroll", onScroll); });
   // a note growing line by line keeps its last line in view
   document.addEventListener("input", (e) => { if (e.target === field && field.tagName === "TEXTAREA") fit(); });
+})();
+
+// Boxes for describing a ride, a tour or a trip (textarea.tf-grow): one line that grows with the words, so all of them show
+// while typing and after (alex 2027-01-01: "Can we see the full text when you describe what you want to ride"). Enter sends,
+// as it did when they were one-line boxes, and a pasted line break is a space. tfGrow(box) after its words are set by code.
+(() => {
+  const css = document.createElement("style");
+  css.textContent = `textarea.tf-grow { display: block; box-sizing: border-box; resize: none; overflow-y: hidden; line-height: 1.35; max-height: 40vh; margin: 0; -webkit-appearance: none; appearance: none; }`;
+  document.head.append(css);
+  const grow = window.tfGrow = (t) => {
+    if (!t || !t.isConnected) return;
+    t.style.height = "auto";
+    if (!t.scrollHeight) return;   // not shown yet: on its first focus or letter
+    const c = getComputedStyle(t), edge = parseFloat(c.borderTopWidth) + parseFloat(c.borderBottomWidth), h = t.scrollHeight + edge;
+    t.style.height = `${h}px`;
+    t.style.overflowY = h > window.innerHeight * 0.4 ? "auto" : "hidden";
+  };
+  const own = (e) => (e.target && e.target.matches && e.target.matches("textarea.tf-grow") ? e.target : null);
+  document.addEventListener("input", (e) => {
+    const t = own(e); if (!t) return;
+    if (/[\r\n]/.test(t.value)) { const at = t.selectionStart; t.value = t.value.replace(/[\r\n]/g, " "); t.setSelectionRange(at, at); }
+    grow(t);
+  }, true);
+  document.addEventListener("focusin", (e) => grow(own(e)));
+  const send = (e, t) => { e.preventDefault(); const go = t.form && t.form.querySelector("button[type=submit]"); if (go) go.click(); };
+  document.addEventListener("keydown", (e) => { const t = own(e); if (t && e.key === "Enter" && !e.isComposing) send(e, t); });
+  // Some Android keyboards give no "Enter" key, only the line break it would make.
+  document.addEventListener("beforeinput", (e) => { const t = own(e); if (t && /^insert(?:LineBreak|Paragraph)$/.test(e.inputType)) send(e, t); });
+  window.addEventListener("resize", () => document.querySelectorAll("textarea.tf-grow").forEach(grow));
 })();

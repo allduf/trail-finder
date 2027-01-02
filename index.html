@@ -7340,7 +7340,7 @@ out body;`;
   panelEl.addEventListener("scroll", () => panelEl.classList.toggle("sheet-scrolled", panelEl.scrollTop > 40), { passive: true });
   // the sheet opens up when you use it
   panelEl.querySelectorAll(".modes button").forEach((b) => b.addEventListener("click", () => growTo("half")));
-  panelEl.addEventListener("focusin", (e) => { if (e.target.matches("input[type=search], input[type=text], input:not([type])")) snapTo("full"); });
+  panelEl.addEventListener("focusin", (e) => { if (e.target.matches("input[type=search], input[type=text], input:not([type]), textarea.tf-grow")) snapTo("full"); });
   // A button that sends the sheet down itself (Plan a route, a place in a list: tfSnapTo("peek")) keeps it down: the sheet
   // grows only when it was already low before the tap (ADV review 2026-12-08: the map was half covered at "Tap the map").
   let snapAtTap = "peek";

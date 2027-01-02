@@ -142,7 +142,7 @@
     const q = String(q0 || "").replace(/[’]/g, "'");
     if (q.trim().length < 5) return null;
     // Only a gas, camping or "can I ride here" question: the spot card's.
-    const o = { q: q0, want: [], not: [], place: "", km: 0, hours: 0, away: 0, clean: "", left: [], now: /(?<!\p{L})(?:today|tonight|tomorrow|this (?:weekend|afternoon|morning|evening)|after work|aujourd'hui|demain|ce (?:soir|matin|week-?end)|cette fin de semaine|en fin de semaine|après (?:le travail|la job))(?!\p{L})/iu.test(q), miss: MISS.filter(([re]) => re.test(q)).map((x) => x[1]), any: false, near: false, dir: "", btw: null, prov: "", top: /(?<!\p{L})(?:highest|plus haute?s?)(?!\p{L})/iu.test(q) };
+    const o = { q: q0, want: [], not: [], place: "", km: 0, hours: 0, away: 0, clean: "", left: [], now: /(?<!\p{L})(?:today|tonight|tomorrow|this (?:weekend|afternoon|morning|evening)|after work|aujourd'hui|demain|ce (?:soir|matin|week-?end)|cette fin de semaine|en fin de semaine|après (?:le travail|la job))(?!\p{L})/iu.test(q), miss: MISS.filter(([re]) => re.test(q)).map((x) => x[1]), any: false, near: false, dir: "", btw: null, prov: "", river: "", here: false, top: /(?<!\p{L})(?:highest|plus haute?s?)(?!\p{L})/iu.test(q) };
     let s = q.replace(/(?<!\p{L})open to(?!\p{L})/giu, (x) => " ".repeat(x.length)).replace(/(?:fall|autumn) colou?rs?|couleurs (?:d'automne|de l'automne)/giu, (x) => " ".repeat(x.length)), m;
     const cut = (re, rep) => { s = s.replace(re, (x, ...a) => { const r = rep ? rep(x, ...a) : 1; return r === false ? x : typeof r === "string" ? r.padEnd(x.length) : " ".repeat(Math.max(0, x.length - 1)) + ","; }); };
     const num = (n) => +(/^\d{1,3}(?:[, ]\d{3})+$/.test(n) ? n.replace(/[, ]/g, "") : n.replace(",", ".")), MI = 1.609;   // "1,000 km" and "2,5 h"
@@ -165,6 +165,8 @@
     if ((m = s.match(/\b(?:avoid|without|no|not|sans|pas de)\s+(?:\p{L}+\s+)?(?:highways?|pavement|autoroutes?|asphalte)/iu))) cut(/\b(?:avoid|without|no|not|sans|pas de)\s+(?:\p{L}+\s+)?(?:highways?|pavement|autoroutes?|asphalte)/giu);
     if (!o.hours && !o.away) { if (/(?<!\p{L})(?:afternoon|après-midi|avant-midi|this morning|ce matin)(?!\p{L})/iu.test(s)) o.hours = 4; else if (/(?<!\p{L})(?:after work|this evening|tonight|après (?:le travail|la job)|ce soir|quick|short|courte?s?|petite (?:ride|sortie|balade|virée))(?!\p{L})/iu.test(s)) o.hours = 2.5; }
     cut(/(?<!\p{L})(?:not too far|not far|close by|nearby|close to (?:home|here|me)|pas (?:trop |très )?loin(?: d'ici| de (?:chez (?:nous|moi)|moi))?|tout près|proche d'ici|proche de chez (?:nous|moi))(?!\p{L})(?!\s+(?:from|of|de|d'))/giu, () => { o.near = true; });
+    // "from where I am now", "starting here", "d'où je suis": the ride starts at the rider, whatever place is named (alex 2027-01-01).
+    cut(/(?<!\p{L})(?:(?:start(?:ing)?|leav(?:e|ing)) )?(?:from|at) (?:(?:right )?here|where (?:i am|i'm)(?: at)?|(?:my|our) (?:current )?(?:location|position|place|spot|house)|home)(?: (?:right )?now)?(?!\p{L})|(?<!\p{L})(?:start(?:ing)?|leav(?:e|ing)) here(?!\p{L})|(?<!\p{L})(?:(?:à partir|en partant) )?(?:d'où je suis|d'ici|de (?:chez (?:nous|moi)|ma position|la maison))(?: (?:en ce moment|maintenant))?(?!\p{L})/giu, () => { o.here = true; });
     if ((m = s.match(/(?<!\p{L})(north|south|east|west)(?:ern)? (?:of|from)(?!\p{L})|(?:au |à l')(nord|sud|est|ouest) (?:de|du|d')/iu))) o.dir = { n: "N", s: "S", e: "E", w: "W", o: "W" }[(m[1] || m[2])[0].toLowerCase()];
     // A place's own name keeps its words. In order: a region ("on Vancouver Island"), a name in capitals after near, in,
     // on, to... ("near Lake Louise", "to Whistler", "near 100 Mile House", "near Big White"), a feature's name in capitals
@@ -182,6 +184,21 @@
       const k = /^(?:above|over|au-dessus)/i.test(x[1]) ? "lakev" : /^(?:along|beside|le long|au bord)/i.test(x[1]) ? "lake" : "";
       if (k && !o.want.includes(k)) o.want.push(k); else if (/^(?:around|autour)/i.test(x[1])) round = true;
     }
+    // "by the Fraser river", "le long de la rivière Chaudière": that river, found by its line (riverOf), not a place to look around.
+    // "near Gold River" is the town: only after the, along, beside, by... "along a wild river" is any river.
+    const ADJ = /^(?:a|an|any|some|the|quiet|remote|wild|rushing|raging|alpine|scenic|small|little|hidden|glacial|salmon|pretty|fast|slow|clear|dirty|deep|local|main|river|road|ridge|view|views|avec|et|où|ou|pour|près|dans|sur|qui|sans)$/i;
+    for (const x of s.matchAll(/(?<!\p{L})(the|along|beside|by|above|following|follow|overlooking) ((?:[\p{L}'.-]+ ){1,3})rivers?(?!\p{L})/giu)) {
+      const w = x[2].trim().split(" "), name = [];
+      while (w.length) { const t = w.pop(), l = t.toLowerCase(); if (ADJ.test(t) || asked(t) || (PLAIN.has(l) && !(name.length && /^(?:north|south|east|west)$/.test(l)))) break; name.unshift(t); }
+      if (!name.length || /^(?:an?|any|some)$/i.test(w[w.length - 1] || "")) continue;
+      const at = x.index + x[0].toLowerCase().lastIndexOf(`${name.join(" ").toLowerCase()} river`);
+      if (hold(at, s.slice(at, x.index + x[0].length))) { o.river = name.join(" "); break; }
+    }
+    if (!o.river) for (const x of s.matchAll(/(?<!\p{L})rivi[èe]re ((?:(?:du|des|de la|de l'|de|aux|à la|la) ?)?([\p{L}-]{3,}))(?!\p{L})/giu)) {
+      if (ADJ.test(x[2]) || PLAIN.has(x[2].toLowerCase()) || asked(x[2])) continue;
+      if (hold(x.index, x[0])) { o.river = x[1]; break; }
+    }
+    if (o.river && !o.want.includes("river")) o.want.push("river");   // what is asked for when no river has that name
     for (const g of REGIONS) { const x = s.match(g[g.length - 1]); if (x) hold(x.index, x[0]); }
     // "between Whistler and Lillooet": around the middle of the two.
     if ((m = s.match(/(?<!\p{L})(?:between|entre)\s+([\p{L}][\p{L}'.-]*(?: [\p{L}'.-]+){0,2}?)\s+(?:and|et)\s+([\p{L}][\p{L}'.-]*(?: (?!with|on|in|that|for|this|next|near|today|tomorrow|from|to|by|and|or|avec|sur|dans|qui|pour|près|demain|cette|ce|et)[\p{L}'.-]+){0,2})/iu)) && ![m[1], m[2]].some((t) => PLAIN.has(t.toLowerCase()) || asked(t))) { o.btw = [m[1], m[2]]; keep.length = 0; hold(m.index + m[0].indexOf(m[1]), m[0].slice(m[0].indexOf(m[1]))); }
@@ -224,12 +241,23 @@
     o.clean = s.replace(/[\s,]*,[\s,]*/g, ", ").replace(/\s+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
     // Where: the last words after near, around, from, in... that aren't ride words.
     const real = (t) => { const w = t.split(/\s+/); while (w.length && PLAIN.has(w[w.length - 1].toLowerCase())) w.pop(); while (w.length && PLAIN.has(w[0].toLowerCase()) && !(w.length > 1 && /^(?:north|south|east|west|old|sandy|big)$/i.test(w[0]))) w.shift(); return w.join(" "); };
-    if (keep.length) o.place = (o.btw ? keep[0] : keep.slice().sort((x, y) => x[0] - y[0])[keep.length - 1])[2].trim();
-    else for (const x of s.matchAll(PLACE_AT)) {
-      let t = x[2].split(/\s+(?:with|and|or|for|on|in|that|to|where|avec|et|ou|pour|sur|dans|qui|today|tomorrow|this|next|demain|aujourd'hui)(?=\s|$)/i)[0];
-      t = real(t);
-      if (t.length >= 3 && !/^(?:ici|here|home|chez|couple|cause|summer|winter|spring|autumn|été|hiver|automne|printemps|lighthouse|phare)(?!\p{L})/iu.test(t)) o.place = t;
-    }
+    // The river and a town: the town is the place, the river is what to be near.
+    if (o.river && !o.btw && keep.length > 1) { const i = keep.findIndex((k) => k[2].toLowerCase().includes(o.river.toLowerCase())); if (i >= 0) keep.splice(i, 1); }
+    const typed = (s, near) => {   // the last words after near, around, from... that aren't ride words
+      let p = "";
+      for (const x of s.matchAll(PLACE_AT)) {
+        if (near && !/^(?:near|around|close|outside|pr[èe]s|proche|autour)/i.test(x[1])) continue;   // "by the Fraser River in July" names no town
+        let t = x[2].split(/\s+(?:with|and|or|for|on|in|that|to|where|avec|et|ou|pour|sur|dans|qui|today|tomorrow|this|next|demain|aujourd'hui)(?=\s|$)/i)[0];
+        t = real(t);
+        if (t.length >= 3 && !/^(?:ici|here|home|chez|couple|cause|summer|winter|spring|autumn|été|hiver|automne|printemps|lighthouse|phare)(?!\p{L})/iu.test(t)) p = t;
+      }
+      return p;
+    };
+    const town = o.river && !o.btw && keep.length === 1 && keep[0][2].toLowerCase().includes(o.river.toLowerCase()) ? typed(s.replace(new RegExp(`(?<!\\p{L})(?:the )?${keep[0][2].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "iu"), ","), true) : "";   // "... near lillooet", no capital
+    if (o.river && keep.length <= 1 && !town && !o.btw) o.riverOnly = keep.length === 0 || keep[0][2].toLowerCase().includes(o.river.toLowerCase());
+    if (town) o.place = town;
+    else if (keep.length) o.place = (o.btw ? keep[0] : keep.slice().sort((x, y) => x[0] - y[0])[keep.length - 1])[2].trim();
+    else o.place = typed(s) || o.place;
     // "ride to whistler with big views": only when nothing else named a place.
     if (!o.place) {
       const x = s.match(/(?:ride|trip|road|go|going|up|head|heading|out)\s+to\s+([\p{L}][\p{L}'.-]*(?: [\p{L}][\p{L}'.-]*){0,3})/iu);
@@ -250,7 +278,7 @@
     // From one place to another: a ride to plan, not one to look for.
     const ab = o.clean.match(RIDE_AB), a1 = ab && real(ab[1]), b1 = ab && real(ab[2]);
     o.ab = !o.btw && !!(a1 && b1 && a1.length > 2 && b1.length > 2);
-    const inPlace = new Set(`${o.place} ${o.prov ? `${o.prov} ontario manitoba alberta nova scotia brunswick quebec northern southern eastern western` : ""}`.toLowerCase().split(/[^\p{L}']+/u));
+    const inPlace = new Set(`${o.place} ${o.river ? `${o.river} river rivière` : ""} ${o.prov ? `${o.prov} ontario manitoba alberta nova scotia brunswick quebec northern southern eastern western` : ""}`.toLowerCase().split(/[^\p{L}']+/u));
     o.left = o.clean.toLowerCase().split(/[^\p{L}']+/u).filter((w) => w.length > 2 && !PLAIN.has(w) && !inPlace.has(w));
     // Gas, a campsite, a hot spring or "easy" by itself isn't a kind of road: the usual answers know those better.
     const isRide = /(?<!\p{L})(?:rid(?:e|es|ing)|roads?|fsrs?|gravel|dirt|tracks?|trails?|back ?roads?|chemins?|sentiers?|moto|motos|dual[- ]?sports?|virées?|adv|dirt ?bik(?:e|es|ing)|pistes?|sorties?|balades?|rouler|gravelle|garnotte|rangs?)(?!\p{L})/iu.test(q), plan = o.km || /(?<!\p{L})(?:loops?|routes?|trips?|boucles?|itinéraires?|days?|jours?|paved|asphalte|gas|fuel|essence)(?!\p{L})/iu.test(q);
@@ -308,6 +336,45 @@
     const m = map.getCenter(), you = (H.you && H.you()) || [m.lat, m.lng], v = (x) => kmB(you, [x[1], x[2]]) - [300, 100, 700, 2500][x[3]];
     const x = hits.reduce((a, q) => (v(q) < v(a) ? q : a));
     return { c: [x[1], x[2]], name: x[0] };
+  }
+  // A river by its name (data/rivers.json, Natural Earth: accurate to a km or two), the nearest one to ll when two share
+  // it, one letter wrong allowed ("Frazer"). { name, p: its nearest point, d: km to it, segs: its line, as pairs of points }
+  let riversP = null;
+  const rivers = () => riversP || (riversP = getJ("data/rivers.json").then((d) => d.r || []).catch(() => { riversP = null; return null; }));
+  const riverKey = (n) => flat(n).replace(/^(?:r|riviere|river)\s+/, "").replace(/^(?:du|des|de la|de l|de|aux|a la|la)\s+/, "");
+  const slip = (a, b) => {   // one letter changed, added or left out, on a name of 5 letters or more
+    if (a === b || a.length < 5 || a[0] !== b[0] || Math.abs(a.length - b.length) > 1) return a === b;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+  };
+  // A short one far away is a namesake, not the one meant ("rivière du Nord" by Montréal): no answer, so the words read as
+  // beside any river. A long one (Ottawa, Thompson) counts from anywhere, unless a town was named with it (max, km).
+  async function riverOf(name, ll, max) {
+    const list = await late(rivers(), 4000), k = riverKey(name);
+    if (!list || !k) return null;
+    const exact = list.filter((x) => riverKey(x[0]) === k), hits = exact.length ? exact : list.filter((x) => slip(k, riverKey(x[0])));
+    let best = null;
+    const lines = hits.map(([n, d]) => { const l = []; let a = 0, b = 0, km = 0; for (let i = 0; i < d.length; i += 2) { a += d[i]; b += d[i + 1]; l.push([a / 1000, b / 1000]); const j = l.length - 1; if (j) km += kmB(l[j - 1], l[j]); } return { n, l, long: km > 200 }; });
+    for (const x of lines) for (let i = 1; i < x.l.length; i++) { const q = onSeg(ll, x.l[i - 1], x.l[i]); if (q.d <= (max || (x.long ? 1e9 : 300)) && (!best || q.d < best.d)) best = { d: q.d, p: q.p, n: x.n }; }
+    if (!best) return null;
+    const segs = []; for (const x of lines) if (x.n === best.n) for (let i = 1; i < x.l.length; i++) segs.push([x.l[i - 1], x.l[i]]);
+    return { name: /^(?:R\.|Rivi)/.test(best.n) ? best.n.replace(/^R\./, "Rivière") : `${best.n} River`, p: best.p, d: best.d, segs };
+  }
+  // The nearest point of a short line to p, and how far it is (km).
+  function onSeg(p, a, b) {
+    const k = Math.cos((p[0] * Math.PI) / 180), x = (a[1] - p[1]) * k, y = a[0] - p[0], dx = (b[1] - a[1]) * k, dy = b[0] - a[0], l = dx * dx + dy * dy;
+    const t = l ? Math.max(0, Math.min(1, -(x * dx + y * dy) / l)) : 0;
+    return { d: Math.hypot(x + t * dx, y + t * dy) * 111, p: [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])] };
+  }
+  const BY_RIVER = 6;   // km: a road farther from the river than this isn't "by" it
+  // Only the roads near that river, each with how far it is from it (x.rv), within R km of c.
+  function byRiver(roads, river, c, R) {
+    const segs = river.segs.filter(([a, b]) => Math.min(kmB(c, a), kmB(c, b)) < R + 60);
+    return roads.filter((r) => {
+      const l = lineOf(r), n = Math.max(4, Math.min(24, Math.round(r.km))), ps = [...Array(n + 1)].map((_, i) => l[Math.round((i / n) * (l.length - 1))]); let d = 1e9;
+      for (const [a, b] of segs) { if (Math.abs(a[0] - ps[0][0]) > 1.5 && Math.abs(b[0] - ps[0][0]) > 1.5) continue; for (const p of ps) { const q = onSeg(p, a, b).d; if (q < d) d = q; } }
+      r.rv = d; return d <= BY_RIVER;
+    });
   }
   // The part of the line between two fractions of its length.
   function part(line, f0, f1) {
@@ -431,13 +498,13 @@
   let st = null, next = null, seq = 0;
   const late = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(undefined), ms))]);
 
-  // ask: read()'s answer; at: { c, name, you, mid }. true when it answered (also when nothing fits).
+  // ask: read()'s answer; at: { c, name, you, mid, river }. true when it answered (also when nothing fits).
   async function find(ask, at, stale) {
     next = null;
     const my = ++seq, off = () => my !== seq || (stale && stale());
     let R = at.region ? at.R : ask.away || (ask.near ? 60 : 0) || (ask.hours ? Math.max(30, Math.min(220, ask.hours * 20)) : ask.km ? Math.max(20, Math.min(220, ask.km / 2.6)) : 110), wider = 0;
     // A region named: its roads, and the ride starts where you are when that is within a day's ride (400 km).
-    const y = at.region && H.you ? H.you() : null, from = !at.region ? at : y && kmB(y, at.c) < 400 ? { c: y, you: true } : null;
+    const you = (H.you && H.you()) || at.from || null, y = at.region ? you : null, from = ask.here && you ? { c: you, you: true } : !at.region ? at : y && kmB(y, at.c) < 400 ? { c: y, you: true } : null;
     let data;
     const all = at.prov && ask.top;   // the highest of a whole province: all of it at once, waited for on a slow signal, or it would name the wrong one
     const inProv = (r) => { const l = lineOf(r), m = l[l.length >> 1]; return m[0] >= at.box[0] && m[0] <= at.box[2] && m[1] >= at.box[1] && m[1] <= at.box[3] && (!H.provOf || (H.provOf(m[0], m[1]) || at.prov) === at.prov); };
@@ -457,20 +524,23 @@
       ask = { ...ask, want: w };
     }
     const c = at.c, origin = from && from.c;
+    // By a river named: its own roads only, and being near it replaces "beside a river or creek".
+    if (at.river) { ask = { ...ask, want: ask.want.filter((k) => k !== "river") }; if (!ask.want.length) ask.any = true; data.roads = byRiver(data.roads, at.river, c, R); }
+    const spread = at.region && !at.river;   // anywhere in a region; along a river, the nearest count more
     if (at.in) data.roads = data.roads.filter((r) => { const l = lineOf(r), m = l[l.length >> 1]; return at.in.some((g) => kmB(m, g) < g[2]); });
-    let list = pick(data.roads, c, R, ask, origin, at.region, at.prov && at.mid);
+    let list = pick(data.roads, c, R, ask, origin, spread, at.prov && at.mid);
     const good = (l) => l.filter((x) => x.s >= .5).length;
     // A province: farther across it, when little fits around the rider.
     if (at.prov && !all && good(list) < 3) {
       const far = await near(at.c, 500, at.box).catch(() => null);
       if (off()) return null;
-      if (far) list = pick(far.roads.filter(inProv), c, 500, ask, origin, true, at.mid);
+      if (far) { const rs = far.roads.filter(inProv); list = pick(at.river ? byRiver(rs, at.river, c, 500) : rs, c, 500, ask, origin, true, at.mid); }
     }
     // Nothing close that really fits: farther, and the card says so (not past a distance or a length asked for).
-    if (!ask.away && !ask.near && !ask.hours && !ask.km && !at.region && good(list) < 2) {
+    if (!ask.away && !ask.near && !ask.hours && !ask.km && !spread && good(list) < 2) {
       const far = await near(at.c, 240).catch(() => null);
       if (off()) return null;
-      const l2 = far ? pick(far.roads, c, 240, ask, origin) : [];
+      const rs = far ? (at.prov ? far.roads.filter(inProv) : far.roads) : [], l2 = pick(at.river ? byRiver(rs, at.river, c, 240) : rs, c, 240, ask, origin);
       if (good(l2) > good(list) || (!list.length && l2.length)) { list = l2; wider = 240; }
     }
     // (kept aside until it is shown: the card on screen still belongs to the question before)
@@ -485,6 +555,7 @@
       first.sort((a, b) => v(b) - v(a)); nu.list.splice(0, first.length, ...first);
     };
     const timed = reach(nu, first, () => { if (!nu.open) order(); });
+    first.slice(0, PER).forEach(shutOf);   // closures asked now, beside the times, not once the rides show
     // "Snow free", or a ride for today: the snow there now on the lower roads found decides, when it comes in time.
     if (ask.now || ask.want.includes("low")) {
       let gone = false;   // too late to change the order: it only shows on the cards
@@ -494,6 +565,7 @@
     await late(timed, 700);   // the times usually come in well under a second; if not, the rides show and the times fill in
     if (off()) return null;
     order();
+    live(nu).slice(0, PER).forEach(shutOf);
     nu.timed = timed;
     next = nu;
     return { n: list.length };
@@ -529,25 +601,26 @@
     x.t = Math.min(...ok.filter((v) => v != null));
     if (s.ask.hours && (x.t * 2 + (x.skm / 25) * 3600) / 3600 > s.ask.hours * 1.15) x.gone = 1;
   }
-  const live = (s = st) => s.list.filter((x) => !x.gone);
+  const live = (s = st) => s.list.filter((x) => !x.gone && !x.shut);
   const shownNow = () => live().slice(st.page * PER, st.page * PER + PER);
 
   const nameOf = (r) => (r.n ? `<span translate="no">${esc(r.n)}</span>` : r.of ? `<span>Dirt road off</span> <span translate="no">${esc(r.of)}</span>` : r.nr ? `<span>Dirt road near</span> <span translate="no">${esc(r.nr)}</span>` : "<span>Dirt road with no name</span>");
   const plainName = (r) => r.n || r.of || r.nr || "";
   const tick = '<path d="M5 12.5l4.5 4.5L19 7.5"/>', dash = '<path d="M6 12h12"/>';
+  // Where the riding time is counted from: "about 34 min" from a place the rider never heard of read as from home (alex 2027-01-01).
+  const fromTxt = (f) => (f.you ? "<span>To get there from where you are</span>" : f.mid ? "<span>To get there from the middle of the map</span>" : `<span>To get there from</span> <span translate="no">${esc(f.name || "")}</span>`);
   function cardHtml(x, i) {
     const r = x.r, W1 = st.ask.want, c = COLS[i];
-    const chips = W1.map((k) => { const w = WANT[k], y = has(k, r), v = y ? w.v(r) : ""; const near = !y && (k === "view" && x.wide ? "One of the wider views around here" : k === "high" && x.tall ? "One of the higher roads around here" : ""), t = y || near; return `<li class="${t ? "y" : "n"}">${svg(t ? tick : dash, 14)}<span>${y ? w.y : near || w.n}</span>${v ? ` <b>${esc(v)}</b>` : ""}</li>`; }).concat(st.ask.not.map((k) => `<li class="${has(k, r) ? "n" : "y"}">${svg(has(k, r) ? dash : tick, 14)}<span>${has(k, r) ? WANT[k].y : WANT[k].n}</span></li>`)).join("");
+    const chips = W1.map((k) => { const w = WANT[k], y = has(k, r), v = y ? w.v(r) : ""; const near = !y && (k === "view" && x.wide ? "One of the wider views around here" : k === "high" && x.tall ? "One of the higher roads around here" : ""), t = y || near; return `<li class="${t ? "y" : "n"}">${svg(t ? tick : dash, 14)}<span>${y ? w.y : near || w.n}</span>${v ? ` <b>${esc(v)}</b>` : ""}</li>`; }).concat(st.at.river && r.rv != null ? `<li class="y">${svg(tick, 14)}<span>Near</span> <span translate="no">${esc(st.at.river.name)}</span> <b><span>about</span> ${esc(fmtKm(Math.max(1, Math.round(r.rv))).replace(/[.,]0(?= )/, ""))}</b></li>` : []).concat(st.ask.not.map((k) => `<li class="${has(k, r) ? "n" : "y"}">${svg(has(k, r) ? dash : tick, 14)}<span>${has(k, r) ? WANT[k].y : WANT[k].n}</span></li>`)).join("");
     // What else it has, not asked: the two that stand out most.
-    const more = ["ridge", "alp", "ice", "pass", "lake", "sea", "river", "view", "fall", "hot", "mine", "light", "tower", "twist"].filter((k) => !W1.includes(k) && !st.ask.not.includes(k) && !(k === "alp" && W1.includes("high")) && !(k === "river" && (W1.includes("water") || r.lk)) && !(k === "lake" && W1.includes("water")) && !(k === "sea" && (W1.includes("water") || W1.includes("seav"))) && has(k, r) && WANT[k].s(r) >= .5).slice(0, W1.length ? 2 : 3)
+    const more = ["ridge", "alp", "ice", "pass", "lake", "sea", "river", "view", "fall", "hot", "mine", "light", "tower", "twist"].filter((k) => !W1.includes(k) && !st.ask.not.includes(k) && !(k === "alp" && W1.includes("high")) && !(k === "river" && (st.at.river || W1.includes("water") || r.lk)) && !(k === "lake" && W1.includes("water")) && !(k === "sea" && (W1.includes("water") || W1.includes("seav"))) && has(k, r) && WANT[k].s(r) >= .5).slice(0, W1.length ? 2 : 3)
       .map((k) => `<span>${WANT[k].y}</span>${WANT[k].v(r) ? ` ${esc(WANT[k].v(r))}` : ""}`);
     const kv = (k, v) => `<div class="mf-kv"><span>${k}</span><b>${v}</b></div>`;
     const rough = ["", "smooth gravel or dirt", "some bumps and ruts", "rough", "very rough or 4x4"][r.r || 0];
-    const bad = x.shut ? `<p class="mf-shut">${svg(IC.warn, 16)}<span>${esc(x.shut)}</span></p>` : "";
-    return `<article class="mf-ride" style="--c:${c}" data-ride="${i}">${bad}
+    return `<article class="mf-ride" style="--c:${c}" data-ride="${i}">
       <h4>${nameOf(r)}</h4>
       ${chips ? `<ul class="mf-fit">${chips}</ul>` : ""}
-      ${x.t != null ? kv("To get there", `<span>about</span> ${esc(fmtH(x.t))}`) : (st.from && !st.from.you || !st.at.region ? kv("Straight-line distance", esc(fmtKm(x.d))) : "")}
+      ${x.t != null ? kv(fromTxt(st.from), `<span>about</span> ${esc(fmtH(x.t))}`) : (st.from && !st.from.you || !st.at.region ? kv("Straight-line distance", esc(fmtKm(x.d))) : "")}
       ${kv("Length", esc(fmtKm(r.km)))}
       ${r.ps != null && W1.includes("pass") ? "" : kv("Highest point", esc(ele(r.el[1])))}
       ${(r.dn || 0) >= 200 && (W1.includes("view") || r.vw >= 45) ? kv("Height above the land in sight", `<span>up to</span> ${esc(ele(r.dn))}`) : ""}
@@ -555,7 +628,7 @@
       ${more.length ? kv("Also", more.join(" · ")) : ""}
       ${x.snow != null ? kv("Snow on the ground now", `${esc(cmOf(x.snow))}`) : ""}
       ${r.ret ? `<p class="mt-note">Its BC forest road permit has ended: the road may be deactivated or grown in.</p>` : ""}
-      <div class="mt-row">${x.shut ? "" : `<button type="button" class="mt-pill go" data-plan="${i}"${x.chk ? "" : " disabled"}>${svg(IC.loop, 16)}${x.chk ? "Plan this ride" : "Checking closures…"}</button>`}<button type="button" class="mt-pill" data-see="${i}">${svg(IC.pin, 16)}Show on the map</button></div></article>`;
+      <div class="mt-row"><button type="button" class="mt-pill go" data-plan="${i}"${x.chk ? "" : " disabled"}>${svg(IC.loop, 16)}${x.chk ? "Plan this ride" : "Checking closures…"}</button><button type="button" class="mt-pill" data-see="${i}">${svg(IC.pin, 16)}Show on the map</button></div></article>`;
   }
   const css = document.createElement("style");
   css.textContent = `
@@ -568,7 +641,9 @@
 #motoPane .mf-kv { display: flex; justify-content: space-between; gap: 10px; font-size: .82rem; }
 #motoPane .mf-kv > span { color: var(--muted); }
 #motoPane .mf-kv > b { text-align: right; font-weight: 650; }
-#motoPane .mf-shut { display: flex; gap: 6px; margin: 0; font-size: .84rem; font-weight: 700; color: var(--err, #c0392b); }
+#motoPane .mf-shut { display: flex; gap: 6px; margin: 8px 0 0; font-size: .84rem; }
+#motoPane .mf-shut svg { flex: none; color: var(--err, #c0392b); }
+#motoPane .mf-shut b { color: var(--err, #c0392b); }
 #motoPane .mf-you { margin: 0; font-size: .9rem; }
 #motoPane .mf-you q { font-weight: 650; }`;
   document.head.append(css);
@@ -583,16 +658,17 @@
     el.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b || !st) return;
       if (b.matches(".mt-x")) return close();
-      if (b.dataset.plan) return plan(shownNow()[+b.dataset.plan]);
-      if (b.dataset.see) { const x = shownNow()[+b.dataset.see]; map.fitBounds(L.latLngBounds(lineOf(x.r)).pad(.25)); return; }
-      if (b.dataset.f === "again") return window.tfAsk && window.tfAsk.open(st.ask.q);
+      if (b.dataset.plan) return plan(st.shown[+b.dataset.plan]);
+      if (b.dataset.see) { const x = st.shown[+b.dataset.see]; if (window.tfLowerSheet) window.tfLowerSheet(); map.fitBounds(L.latLngBounds(lineOf(x.r)).pad(.25)); return; }
+      if (b.dataset.f === "again") return window.tfAsk && window.tfAsk.open(st.ask.q, { edit: true });
       if (b.dataset.f === "more") { st.page = (st.page + 1) * PER < live().length ? st.page + 1 : 0; next = null; show(); }
     });
     return el;
   }
   const whereTxt = (at) => (at.you ? "<span>near you</span>" : at.mid ? "<span>near the middle of the map</span>" : `<span>near</span> <span translate="no">${esc(at.name)}</span>`);
   function render() {
-    const el = card(), xs = shownNow(), all = live().length, unsure = xs.filter((x) => x.chk === "part" && !x.shut), snow = st.snowAt && xs.some((x) => x.snow != null), meas = xs.map((x) => x.meas && x.meas.at).filter(Boolean);
+    const el = card(), xs = shownNow(), all = live().length, shut = st.list.filter((x) => x.shut && !x.gone), unsure = xs.filter((x) => x.chk === "part"), snow = st.snowAt && xs.some((x) => x.snow != null), meas = xs.map((x) => x.meas && x.meas.at).filter(Boolean);
+    st.shown = xs;   // what the buttons on screen are for: a closure found later can move the list under them
     el.hidden = false;
     el.innerHTML = `<header>${svg(IC.loop)}<h3>Rides like you described</h3><button type="button" class="mt-x" aria-label="Close">${svg(IC.x, 16)}</button></header>
       <p class="mf-you"><q>${esc(st.ask.q)}</q> ${st.at.name && st.ask.q.toLowerCase().includes(String(st.ask.place || st.at.name).toLowerCase()) ? "" : whereTxt(st.at)}</p>
@@ -601,6 +677,7 @@
       ${st.wider && xs.length ? `<p class="mt-note"><span>Few roads fit close by: these are up to</span> ${esc(fmtKm(st.wider))} <span>away.</span></p>` : ""}
       ${st.ask.miss.length ? `<p class="mt-note"><span>Not in the map data, so not looked for:</span> ${st.ask.miss.map((t) => `<span>${t}</span>`).join(", ")}</p>` : ""}
       ${xs.map(cardHtml).join("")}
+      ${shut.map((x) => `<p class="mf-shut">${svg(IC.warn, 16)}<span><b>${esc(x.shut)}</b>. <span>Left out:</span> ${nameOf(x.r)}</span></p>`).join("")}
       ${unsure.length ? `<p class="mt-note mf-part"><span>Closures not fully checked (weak signal?). Plan this ride checks them again.</span>${unsure.length < xs.length ? ` ${esc(unsure.map((x) => x.r.n || "").filter(Boolean).join(", "))}` : ""}</p>` : ""}
       ${all > PER ? `<div class="mt-row"><button type="button" class="mt-pill" data-f="more">${(st.page + 1) * PER < all ? "Show other rides" : "Back to the best matches"}</button></div>` : ""}
       ${xs.length ? `<p class="mt-note"><span>Estimates, measured along each road from terrain heights (AWS Terrain Tiles), satellite land cover (ESA WorldCover 2021) and OpenStreetMap. Roads updated</span> ${esc(new Date(st.built).toLocaleDateString(document.documentElement.lang || undefined, { month: "short", day: "numeric", year: "numeric" }))}<span>.</span> <span>Times: the route planner's estimate (Valhalla).</span>${snow ? ` <span>${meas.length ? "Snow: Environment Canada's snow analysis and stations, read" : "Snow: Environment Canada's snow analysis (CaLDAS, 2.5 km grid), read"}</span> ${esc(new Date(Math.min(st.snowAt, ...meas)).toLocaleTimeString(document.documentElement.lang || undefined, { hour: "numeric", minute: "2-digit" }))}<span>.</span>` : ""} <span>A road on the map may be gated, private, washed out or overgrown.</span></p>` : ""}
@@ -608,12 +685,16 @@
   }
   function draw() {
     layer.clearLayers();
-    shownNow().forEach((x, i) => {
-      const go = () => { const el = document.querySelector(`#mtFind [data-ride="${i}"]`); if (el && H.showCard) H.showCard(el); };
-      layer.addLayer(L.polyline(lineOf(x.r), { color: COLS[i], weight: 4, opacity: .75 }).on("click", go));
-      if (x.seg) layer.addLayer(L.polyline(x.seg, { color: COLS[i], weight: 7, opacity: .95 }).on("click", go));
+    // A dark edge and a white band under its colour, as on a planned route: it stands out from the other coloured roads
+    // and the land outlines (alex 2027-01-02 picked it from pictures). Made in the order they are drawn in, which the 3D
+    // maps follow: every edge, every band, then every colour, so rides that cross stay clean.
+    const rides = shownNow(), goTo = (i) => () => { const el = document.querySelector(`#mtFind [data-ride="${i}"]`); if (el && H.showCard) H.showCard(el); };
+    for (const [c, more, opacity] of [["#14213d", 7, .55], ["#fff", 3.5, 1], [null, 0, 1]]) rides.forEach((x, i) => {
+      for (const [ll, w] of [[lineOf(x.r), 4.5], ...(x.seg ? [[x.seg, 7]] : [])]) layer.addLayer(L.polyline(ll, { color: c || COLS[i], weight: w + more, opacity, tfRide: 1 }).on("click", goTo(i)));
+    });
+    rides.forEach((x, i) => {
       const mid = (x.seg || lineOf(x.r)), at = mid[mid.length >> 1];
-      if (window.tfPinDot) layer.addLayer(window.tfPinDot(at, { icon: "binoculars", c: COLS[i], side: 28, title: plainName(x.r) || "Dirt road", tfSub: "Ride" }).on("click", go));
+      if (window.tfPinDot) layer.addLayer(window.tfPinDot(at, { icon: "binoculars", c: COLS[i], side: 28, title: plainName(x.r) || "Dirt road", tfSub: "Ride" }).on("click", goTo(i)));
     });
     layer.addTo(map);
   }
@@ -623,23 +704,36 @@
     if (!st) return;
     const s = st, page = s.page;
     s.open = 1;
+    // The "Tap the map where you start" bar goes, and the sheet comes up: the rides opened behind both (alex 2027-01-01).
+    if (H.stopPlanning) H.stopPlanning();
     if (H.toPanel) H.toPanel();
     render(); draw();
+    if (window.tfSnapTo) window.tfSnapTo("half");
     const xs = shownNow();
     if (xs.length) map.fitBounds(L.latLngBounds(xs.flatMap((x) => lineOf(x.r))).pad(.12));
     const el = card();
     if (H.showCard) H.showCard(el);
     const same = () => st === s && s.page === page && !el.hidden;
     const again = () => { if (same()) { render(); draw(); } };
+    xs.forEach((x) => shutOf(x).then(again));
     (async () => {
       await s.timed; if (!same()) return;
       if (!s.sorted) { s.sorted = 1; if (!page) s.order(); }   // once, as the last riding times fill in
       // A dropped one lets the next one up, which needs its own check.
       for (let i = 0; i < 6 && shownNow().some((x) => !x.asked || x.lost); i++) { await reach(s, shownNow()).catch(() => {}); if (!same()) return; }
       again();
-      const now = shownNow();
-      snowOf(now).then(() => { s.snowAt = Date.now(); again(); }).catch(() => {});
-      await Promise.all(now.map((x) => shutOf(x).then(again)));
+      // A closed one goes to "Left out", and the next ride comes up in its place, checked the same way.
+      const snowed = new Set();
+      for (let i = 0; i < 40; i++) {
+        const now = shownNow().filter((x) => !x.chk), cold = shownNow().filter((x) => !snowed.has(x));
+        if (!now.length && !cold.length) return;
+        cold.forEach((x) => snowed.add(x));
+        if (cold.length) snowOf(cold).then(() => { s.snowAt = Date.now(); again(); }).catch(() => {});
+        await Promise.all(now.map((x) => shutOf(x).then(again)));
+        if (!same()) return;
+        for (let j = 0; j < 6 && shownNow().some((x) => !x.asked || x.lost); j++) { await reach(s, shownNow()).catch(() => {}); if (!same()) return; }
+        again();
+      }
     })();
   }
   async function snowOf(xs) {
@@ -652,13 +746,15 @@
   }
   // A closure on the stretch itself leads the card, with its source in the words (rule 13), and takes Plan this ride away.
   // Until it is checked there is no plan button; a check that didn't load everything says so.
-  async function shutOf(x) {
-    if (x.chk === "ok" || !H.checkLoop) { x.chk = x.chk || "part"; return; }
+  const shutOf = (x) => x.shutP || (x.shutP = shutNow(x));   // asked once for each road
+  async function shutNow(x) {
+    if (!H.checkLoop) { x.chk = "part"; return; }   // (an old copy of moto.js)
     const line = x.seg || lineOf(x.r);
     let c = null;
-    try { c = await late(H.checkLoop({ line, km: x.skm || x.r.km, legAt: [[0, line.length]], parts: [] }, []), 12000); } catch { c = null; }
-    const k = c && c.closures, hit = k && (k.items || []).find((i) => i.stop && i.type !== "season" && i.type !== "narrow");
+    try { c = await late(H.checkLoop({ line, km: x.skm || x.r.km, legAt: [[0, line.length]], parts: [] }, [], { dirt: { name: x.r.n || "" } }), 12000); } catch { c = null; }
+    const k = c && c.closures, hit = k && (k.items || []).find((i) => i.stop && !/^(?:season|narrow|cond)$/.test(i.type));   // cond: snow on a highway beside it is no closure of this road
     x.chk = k && !(k.failed || []).length ? "ok" : "part";
+    if (x.chk === "part") x.shutP = null;   // asked again the next time it shows
     if (hit) x.shut = hit.label;
   }
   function plan(x) {
@@ -676,5 +772,5 @@
   function close() { seq++; next = null; hide(); layer.clearLayers(); st = null; }
   window.addEventListener("tf:sport", () => { if (!document.body.classList.contains("sport-moto") && st) hide(); });
 
-  window.tfMotoFind = { placeOf, fresh: () => { idxP = null; cells.clear(); }, plain: (t) => String(t || "").toLowerCase().split(/\s+/).every((w) => PLAIN.has(w)), read, warm, merge, regionOf, find, show, close, score, WANT, state: () => st };
+  window.tfMotoFind = { placeOf, riverOf, fresh: () => { idxP = null; cells.clear(); }, plain: (t) => String(t || "").toLowerCase().split(/\s+/).every((w) => PLAIN.has(w)), read, warm, merge, regionOf, find, show, close, score, WANT, state: () => st };
 })();

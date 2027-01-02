@@ -416,9 +416,9 @@ dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color:
 /* The ride typed in plain words (alex 2026-11-17: "the same ask box as skiing"), under the tip while there's no route. */
 .mt-planbar.asking { flex-wrap: wrap; border-radius: 18px; white-space: normal; max-width: calc(100% - 24px); box-sizing: border-box; padding: 8px 8px 8px 14px; }
 @media (min-width: 761px) { .mt-planbar.asking { width: 460px; } .mt-planbar.asking #mtPlanTip { flex: 1; } }
-.mt-planbar .mt-ask { flex: 1 1 100%; display: flex; gap: 6px; margin: 0; }
+.mt-planbar .mt-ask { flex: 1 1 100%; display: flex; gap: 6px; margin: 0; align-items: flex-end; }
 .mt-planbar .mt-ask[hidden] { display: none; }
-.mt-planbar .mt-ask input { flex: 1; min-width: 0; font: inherit; font-size: 16px; font-weight: 400; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--fg); }
+.mt-planbar .mt-ask textarea { flex: 1; min-width: 0; font: inherit; font-size: 16px; font-weight: 400; padding: 7px 12px; border: 1px solid var(--line); border-radius: 18px; white-space: pre-wrap; background: var(--bg); color: var(--fg); }
 .mt-planbar .mt-ask button { background: ${ACC}; border-color: ${ACC}; color: #fff; font-weight: 700; }
 .mt-has-route .mt-stop { opacity: .45; }
 #motoPane .mt-asked { font-size: .8rem; border-left: 4px solid ${ACC}; padding: 4px 0 4px 9px; display: flex; flex-direction: column; gap: 6px; }
@@ -1515,7 +1515,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const planBar = document.createElement("div");
   planBar.className = "mt-planbar"; planBar.hidden = true;
   planBar.innerHTML = `<span id="mtPlanTip">Tap the map: start, then where you want to go</span><button type="button" id="mtPlanUndo">↶</button><button type="button" class="go" id="mtPlanDone">Done</button>
-    <form class="mt-ask" role="search" hidden><input type="search" enterkeyhint="go" autocomplete="off" aria-label="Type the ride you want" placeholder="Or type the ride you want"><button type="submit">Plan it</button></form>`;
+    <form class="mt-ask" role="search" hidden><textarea class="tf-grow" rows="1" enterkeyhint="go" autocomplete="off" aria-label="Type the ride you want" placeholder="Or type the ride you want"></textarea><button type="submit">Plan it</button></form>`;
   document.querySelector(".mapwrap").append(planBar);
   L.DomEvent.disableClickPropagation(planBar);
   $("mtPlanUndo").onclick = () => { planPts.pop(); planChanged(); };
@@ -1523,7 +1523,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // Or the ride in plain words, like Skiing's Plan a tour: Ask (ask.js) reads it ("Squamish to Pemberton, mostly dirt",
   // "200 km dirt loop from Kamloops") and planAsk() below plans it.
   const askBar = planBar.querySelector(".mt-ask");
-  askBar.addEventListener("submit", (e) => { e.preventDefault(); const i = askBar.querySelector("input"), q = i.value.trim(); i.blur(); askRide(q); });
+  askBar.addEventListener("submit", (e) => { e.preventDefault(); const i = askBar.querySelector("textarea"), q = i.value.trim(); i.blur(); askRide(q); });
   function askRide(q) {
     if (!window.tfAsk) { hint("Ask isn't loaded yet: try again in a moment."); return; }
     window.tfAsk.open(q, { plan: true });
@@ -2271,7 +2271,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
         const key = ev.src + ev.text.slice(0, 80);
         if (seen.has(key)) return;
         seen.add(key);
-        let same = roadLike(ev.road, namesAt(hit.s.i));
+        // (a dirt road with no name of its own, from moto-find.js: a closure on a road that has one is that road's)
+        let same = roadLike(ev.road, namesAt(hit.s.i)) && !(r.noName && ev.road);
         if (!same && ev.closed !== 1) return;
         // A closure given as one spot ("from Shell River to Highway 366") may be where the route only turns: it counts
         // when the route is on that road on both sides of the spot, else it's a warning.
@@ -4222,7 +4223,10 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     mvprFor, mvprOnDate,   // the phone test: BC motor vehicle closures by type and date
     campsOf: async () => { await Promise.resolve(loadPts("camp")).catch(() => {}); return campsAll(); },   // campsites and rec sites (Day ride's Most dirt)
     // Surfaces (OpenStreetMap through Valhalla) and closures along a routed loop: { pct (dirt %), longest, closures }.
+    // o.dirt: a line that is one dirt road from our own list (moto-find.js), with its name: nothing to ask the router, which
+    // took up to half of the wait before Plan this ride (alex 2027-01-01).
     checkLoop: async (r, locs, o = {}) => {   // o.calm: Day ride, several loops in a row
+      if (o.dirt) { r.edges = [{ begin_shape_index: 0, end_shape_index: r.line.length - 1, length: r.km, surface: "dirt", unpaved: true, use: "track", names: o.dirt.name ? [o.dirt.name] : [] }]; r.noName = !o.dirt.name; return { pct: 100, longest: r.km, closures: await closuresOf(r, locs, new Date()).catch(() => null) }; }
       closureData(r); roadLive(L.latLngBounds(r.line)).catch(() => {});   // asked now, kept for closuresOf: not after the surfaces
       const ed = await edgesOf(r.line, r.legAt, locs, o.calm ? calmFor() : postJ).catch(() => ({ edges: null, line: r.line }));
       if (ed.line !== r.line) { reindexParts(r.parts, ed.line); r.line = ed.line; }
@@ -4243,6 +4247,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     planFrom: (ll) => { toPanel(); planPts = ll ? [[+ll[0].toFixed(5), +ll[1].toFixed(5)]] : []; stopPlans(); route = null; store.set("motoPlan", planPts); drawWaypoints(); drawRoute(); setPlanning(true); renderRoute(); showCard($("mtRoute")); },
     openSpot: (lat, lon) => { map.setView([lat, lon], Math.max(map.getZoom(), 12)); setSpot(lat, lon, "tap"); spotUp(); },
     cellNear: async (lat, lon) => { const c = await loadCell(); return c ? cellNear(lat, lon) : null; },
+    // Rides found from typed words (moto-find.js): planning by taps stops, and the words leave the bar (they are on the rides' card).
+    stopPlanning: () => { if (!planning) return; askBar.querySelector("textarea").value = ""; setPlanning(false); },
     showCard, toPanel, hint, getJ, postJ, OVERPASS,
     goesAround: (x) => !!goAround(x),   // a closure found on a route: gone around with Today's road conditions as set (phone test)
   };

@@ -45,7 +45,7 @@
   css.textContent = `
 form.ask-box { display: flex; flex-direction: column; gap: 5px; margin: 0; }
 form.ask-box label { font-size: .78rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.ask-row { display: flex; gap: 6px; }
+.ask-row { display: flex; gap: 6px; align-items: flex-end; }
 .ask-in { flex: 1; min-width: 0; font: inherit; font-size: 16px; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); }
 .ask-go { font: inherit; font-size: .9rem; font-weight: 700; padding: 0 16px; min-height: 42px; border-radius: 12px; border: 0; background: #1f5fe0; color: #fff; cursor: pointer; }
 .hub form.ask-box { margin: 10px 0 2px; }
@@ -104,7 +104,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
 
   // ---------- the box (on each sport's Find page) and the answer sheet ----------
   const boxHtml = (sp, cls = "") => `<form class="ask-box ${cls}" data-ask="${sp}" role="search"><label for="askIn-${sp}${cls ? "-" + cls : ""}">💬 Ask in plain words</label>
-    <div class="ask-row"><input class="ask-in" id="askIn-${sp}${cls ? "-" + cls : ""}" type="search" enterkeyhint="search" autocomplete="off" placeholder="${esc(SP[sp].ph)}" aria-label="Ask in plain words"><button type="submit" class="ask-go">Ask</button></div></form>`;
+    <div class="ask-row"><textarea class="ask-in tf-grow" id="askIn-${sp}${cls ? "-" + cls : ""}" rows="1" enterkeyhint="search" autocomplete="off" placeholder="${esc(SP[sp].ph)}" aria-label="Ask in plain words"></textarea><button type="submit" class="ask-go">Ask</button></div></form>`;
   document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest(".ask-try"); if (b) open(b.dataset.try); });
   // The sport's own search box answers questions too (interface review 2026-11-02: two search boxes on Find). Words that
   // read like a question ("loop near Squamish tomorrow", "what can I hunt near Pemberton") go to Ask; names (a trail, a
@@ -278,8 +278,9 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     const inp = dlg.querySelector(".ask-in");
     inp.value = q || "";
     if (!dlg.open) { try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); } dlg.focus(); }
+    if (window.tfGrow) window.tfGrow(inp);
     const head = dlg.querySelector(".ask-head"), out = dlg.querySelector(".ask-out");
-    if (!q) {
+    if (!q || (o && o.edit)) {   // edit: "Change the words" opens the box with them, ready to change (it used to ask the same again)
       head.innerHTML = "";
       out.innerHTML = planAsk && sp === "moto" ? `<p class="ask-note">Type the ride you want: where you start, places on the way, where you finish or a loop, how long, and dirt or paved. For example:</p><div class="ask-ex">${MOTO_PLAN_EX.map((x) => `<button type="button">${esc(x)}</button>`).join("")}</div>`
         : planAsk ? `<p class="ask-note">Type your plan of the day: where you start, the lines you want to ski or climb, and where you finish. For example:</p><div class="ask-ex">${PLAN_EX.map((x) => `<button type="button">${esc(x)}</button>`).join("")}</div>`
@@ -310,7 +311,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     // Princeton", is a ride to plan. So is a loop from a place typed in Plan a route.
     if (d) {
       const m = motoSteps(d.clean), ns = [m.start, ...m.vias, m.end].filter((n) => n && !F.plain(n));
-      if (d.ab || (m.start && m.end && ns.length > 1) || (planAsk && m.loop && ns.length)) return { ride: true, clean: d.clean };
+      if (d.ab || (m.start && m.end && ns.length > 1) || (planAsk && m.loop && ns.length)) return { ride: true, clean: d.clean + (d.here ? " from here" : "") };
     }
     if (d && d.left.length > 1 && (!window.tfAiConsent || window.tfAiConsent.ok())) {
       const ai = await Promise.race([aiParse(q, "moto"), new Promise((r) => setTimeout(() => r({ ok: false }), 1200))]);
@@ -328,6 +329,14 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
         if (half < 400) return { c, name: `${a.name} – ${b.name}`, region: true, R: Math.max(35, half + 20), in: null };
       }
       return a || b;
+    }
+    // "by the Fraser river": the part of it nearest the rider, or nearest the town named with it.
+    if (d.river && F.riverOf) {
+      const t = d.riverOnly ? null : await rideWhere(F, { ...d, river: "" }, p); if (!t && !d.riverOnly) return null;   // the town named isn't found: said so
+      const y = t || (await youOr()), r = y && (await F.riverOf(d.river, y.c, t && !t.region ? 250 : 0));
+      if (r && t) return { ...t, river: r };
+      if (r) return { c: r.p, name: r.name, region: true, R: 130, in: null, river: r, from: y.you ? y.c : null };
+      if (!t) return (F.placeOf && (await F.placeOf(d.place))) || whereOf(p);   // not in the list: "Campbell River" the town, or a small river the place search knows
     }
     if (d.prov && d.place !== d.prov) { const a = F.placeOf && (await F.placeOf(d.place, d.prov)); if (a) return a; }   // "Thompson, Manitoba" isn't the river in BC
     return (F.regionOf && F.regionOf(d.place, d.prov && d.place === d.prov ? d.prov : "", d.dir)) || (d.place && F.placeOf && (await F.placeOf(d.place, d.prov))) || whereOf(p);
@@ -1381,7 +1390,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     s = s.replace(/\s(?:(?:on|by|using|with|mostly|all|lots of|only|some|a bit of|a little of|more|most)\s+)*(?:dirt|gravel|off[- ]?road|forest (?:service )?roads?|fsrs?|logging roads?|unpaved|paved|pavement|asphalt|tarmac|twisties|twisty|mix(?:ed)?|back ?roads|back ?country)(?:\s+(?:roads?|first|only|as possible|please))*(?=\s)/g, " ");
     s = s.replace(/\s(?:(?:about|around|under|over|less than|max|up to|of|a|an|roughly|maybe)\s+)*\d+(?:[.,]\d+)?\s*-?\s*(?:km|kms|kilomet\w*|h|hr|hrs|hours?|min\w*)(?:\s+(?:long|ride|loop))?(?=\s)/g, " ");
     s = s.replace(/\s(?:today|tomorrow|tonight|this (?:morning|afternoon|weekend)|(?:on |next |this )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|the day after tomorrow|half[- ]day|full[- ]day|all[- ]day)(?=\s)/g, " ");
-    if (/\sfrom (?:here|where i am|me|my location|my place|home)\s/.test(s) || /\s(?:start|starting|leave|leaving) (?:here|from here|where i am)\s/.test(s)) { o.here = true; s = s.replace(/\s(?:from|start(?:ing)?|leav(?:e|ing))(?: from)? (?:here|where i am|me|my location|my place|home)(?=\s)/g, " "); }
+    if (/\sfrom (?:here|where (?:i am|i'm)(?: at)?|me|my location|my place|home)\s/.test(s) || /\s(?:start|starting|leave|leaving) (?:here|from here|where i am)\s/.test(s)) { o.here = true; s = s.replace(/\s(?:from|start(?:ing)?|leav(?:e|ing))(?: from)? (?:here|where (?:i am|i'm)(?: at)?|me|my location|my place|home)(?: (?:right )?now)?(?=\s)/g, " "); }
     // Back where you started: a loop. "back to Whistler" is a finish (the same place as the start makes it a loop).
     s = s.replace(/\s(?:and |then )?(?:come |coming |ride |riding |go |going |head |heading )?(?:back|return(?:ing)?)(?: to (?:the )?(?:start|where (?:i|we) started|home))?(?!\s*(?:to|country|roads?)\b)(?=\s)/g, () => { o.loop = true; return " "; });
     s = s.replace(/\s(?:and |then )?(?:come |coming |ride |riding |go |going |head |heading )?(?:back|return(?:ing)?) to(?=\s)/g, " |E ");
