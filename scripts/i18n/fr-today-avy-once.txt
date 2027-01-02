@@ -1,0 +1,1 @@
+Skiing's Today card shows each forecast area's avalanche ratings once and names the other places it covers. ||| La fiche Aujourd'hui du ski montre une seule fois les indices de danger d'avalanche de chaque secteur de prévision et nomme les autres endroits qu'il couvre.

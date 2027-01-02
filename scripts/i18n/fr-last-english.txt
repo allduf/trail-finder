@@ -279,7 +279,7 @@ Limited entry zone ||| Zone à accès limité
 No hunting ||| Chasse interdite
 Park: rules vary ||| Parc : les règles varient
 Reserve: ask first ||| Réserve : demandez d'abord
-Town: no shooting ||| Ville : tir interdit
+Town: shooting often banned ||| Ville : tir souvent interdit
 Vehicle closure ||| Fermeture aux véhicules
 Alberta Green Area: public forest ||| Zone verte de l'Alberta : forêt publique
 Property line (lot edge) ||| Limite de propriété (bord du lot)

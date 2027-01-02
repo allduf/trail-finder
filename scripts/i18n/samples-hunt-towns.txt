@@ -1,0 +1,8 @@
+Manitoba Hunting Guide 2026 (outline: Statistics Canada population centres, 2021) ||| Guide de chasse du Manitoba 2026 (contour : centres de population de Statistique Canada, 2021)
+Parks Canada (outline: Alberta's open data) ||| Parcs Canada (contour : données ouvertes de l'Alberta)
+Find the St. John's firearm bylaw ||| Trouver le règlement sur les armes à feu de St. John's
+Hunting seasons and rules near Banff ||| Saisons et règles de chasse près de Banff
+In season tomorrow: Snowshoe hare ||| En saison demain : Lièvre d'Amérique
+Not in season on Sunday ||| Hors saison dimanche
+Seasons: file built 2027-01-01. ||| Saisons : fichier produit le 2027-01-01.
+Not in season on November 1 ||| Hors saison le 1er novembre

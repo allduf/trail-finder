@@ -1,0 +1,18 @@
+# Closed places and data age (rules 9 and 13 check, 2027-01-01).
+Alberta's sportfishing regulations map, read 8:29 p.m. ||| Carte des règlements de pêche de l'Alberta, lue à 20 h 29
+River levels: Environment Canada gauges, read 10:05 a.m. ||| Niveaux des rivières : stations hydrométriques d'Environnement Canada, lues à 10 h 05.
+read 8:29 p.m. ||| lu à 20 h 29
+read Jan 2, 8:29 p.m. ||| lu le 2 janvier, 20 h 29
+Closed to angling, Jan 1 to Apr 14 and Oct 16 to Dec 31 ||| Fermé à la pêche à la ligne, du 1er janvier au 14 avril et du 16 octobre au 31 décembre
+Closed to angling, all year ||| Fermé à la pêche à la ligne, toute l'année
+(Jan 1 to May 31) ||| (du 1er janvier au 31 mai)
+No fishing in streams, Jan 1 to Jun 30 ||| Pêche interdite dans les cours d'eau, du 1er janvier au 30 juin
+Ontario Fishing Regulations Summary, Zone 11 ||| Résumé des règlements de la pêche de l'Ontario, zone 11
+Quebec's fishing regulations (2026-12-26) ||| Règlements de pêche du Québec (2026-12-26)
+No fishing, June 15 to August 31 ||| Pêche interdite, 15 juin au 31 août
+Fish sanctuary - no fishing from January 1 to Friday before third Saturday in May and day after Labour Day to December 31 ||| Refuge de poissons : pêche interdite du 1er janvier au vendredi précédant le troisième samedi de mai et du lendemain de la fête du Travail au 31 décembre
+Region 3 ||| Région 3
+BC Freshwater Fishing Regulations Synopsis, Region 3 ||| Synopsis de la réglementation de la pêche en eau douce de la C.-B., région 3
+Nothing to suggest within 50 km today: waters closed by their rules are left out. Move the map or zoom in. ||| Rien à proposer dans un rayon de 50 km aujourd'hui : les plans d'eau fermés par leurs règles sont laissés de côté. Déplacez la carte ou zoomez.
+Source: Capital Regional District (outline: DataBC community watersheds) · Outlines: file built 2027-01-01. ||| Source : Capital Regional District (contour : bassins versants communautaires de DataBC) · Contours : fichier produit le 2027-01-01.
+No fishing in streams, January 1 to June 30 ||| Pêche interdite dans les cours d'eau, du 1er janvier au 30 juin

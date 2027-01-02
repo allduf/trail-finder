@@ -1419,6 +1419,39 @@ async function sportRun(sport, dev) {
     await page.waitForSelector(sport === "mtb" ? "dialog.today[open]" : `.tdy.open[data-sp=${sport}]`, { timeout: 15000 });
     if (sport !== "mtb") await page.waitForFunction((s) => { const el = document.querySelector(`.tdy[data-sp=${s}] .tdy-saved`); return el && !/Loading/.test(el.textContent); }, sport, { timeout: 30_000 });
   }, 1500);
+  // PR 1616's computer check, 2027-01-02: near the line between two forecast areas, every place in the next area over
+  // printed that area's ratings again. Once per area, with the others named; another area's equal ratings still show.
+  if (sport === "ski") await step(p, sport, "Today card: each forecast area's ratings once, its places named", async () => {
+    const r = await page.evaluate(async () => {
+      const S = window.tfSki, real = S.avyToday, kept = localStorage.getItem("tf:skiTours");
+      const bands = [["Alpine", "2 Moderate"], ["Treeline", "2 Moderate"], ["Below treeline", "1 Low"]].map(([name, label]) => ({ name, label, color: "#ccc" }));
+      const area = (n) => ({ area: n, url: `https://avalanche.ca/forecasts/${n}`, owner: "Avalanche Canada", when: "", jp: false, bands });
+      const read = async () => {
+        window.tfTodaySport.fill("ski");
+        for (let i = 0; i < 200; i++) { await new Promise((ok) => setTimeout(ok, 100)); if (!document.querySelector(".tdy[data-sp=ski] .tdy-near .tdy-wait, .tdy[data-sp=ski] .tdy-saved .tdy-wait")) break; }
+        const q = (s) => [...document.querySelectorAll(`.tdy[data-sp=ski] ${s}`)];
+        return { near: q(".tdy-near li:not(.tdy-wait)").map((l) => ({ n: l.querySelector("b").textContent, avy: l.querySelectorAll(".tdy-avy").length, warn: l.querySelectorAll(".tdy-warn").length, t: l.textContent })), saved: q(".tdy-saved li:not(.tdy-wait)").map((l) => ({ avy: l.querySelectorAll(".tdy-avy").length, t: l.textContent })) };
+      };
+      localStorage.setItem("tf:skiTours", JSON.stringify([{ id: "t1", n: "Test tour", pts: [[50.2, -122.5], [50.21, -122.5]] }]));
+      const you = window.tfToday && window.tfToday.you ? window.tfToday.you() : null, from = L.latLng(you || window.tfLeaflet.getCenter()), here = (la, lo) => la === from.lat && lo === from.lng;
+      try {
+        S.avyToday = async (la, lo) => area(here(la, lo) ? "A" : la === 50.2 ? "C" : "B");
+        const rated = await read();
+        S.avyToday = async (la, lo) => (here(la, lo) ? area("A") : la === 50.2 ? area("C") : { none: "area", jp: false });
+        return { rated, none: await read() };
+      } finally {   // the card as it was, with the real ratings
+        S.avyToday = real; if (kept == null) localStorage.removeItem("tf:skiTours"); else localStorage.setItem("tf:skiTours", kept);
+        await read();
+      }
+    });
+    const bad = [], sum = (l, k) => l.reduce((a, x) => a + x[k], 0), { rated, none } = r;
+    if (rated.near.length !== 3) throw new Error(`${rated.near.length} places on the card, not 3`);
+    if (sum(rated.near, "avy") !== 1 || !rated.near[0].avy) bad.push(`area B's ratings show ${sum(rated.near, "avy")} times on its three places`);
+    if (!rated.near.slice(1).every((x) => rated.near[0].t.includes(x.n))) bad.push(`the first place doesn't name the others: "${rated.near[0].t.slice(0, 200)}"`);
+    if (rated.saved.length !== 1 || rated.saved[0].avy !== 1) bad.push("a tour in a third area with equal ratings lost them");
+    if (sum(none.near, "warn") !== 1) bad.push(`"no forecast here" shows ${sum(none.near, "warn")} times on three places`);
+    if (bad.length) throw new Error(bad.join("; "));
+  }, 0);
   await page.keyboard.press("Escape").catch(() => {});
   await wait(300);
 
@@ -12429,7 +12462,7 @@ async function huntFishHunt3Check() {
   });
   // T5: "Seasons in 41" (Ontario) and "Seasons in 26O" (Quebec): the map's short code.
   await step(p, "huntfish", "Hunting: Ontario and Quebec seasons name their zone", async () => {
-    for (const [a, b, want] of [[46.3, -79.2, /^Seasons in WMU \w+:/], [47.2, -73.4, /^Seasons in zone \d+/]]) {
+    for (const [a, b, want] of [[46.55, -79.75, /^Seasons in WMU \w+:/], [47.2, -73.4, /^Seasons in zone \d+/]]) {
       await page.evaluate(([x, y]) => window.tfHunt.openAt(x, y), [a, b]);
       const s = await page.waitForFunction(() => { const e = document.querySelector("#hnSpot .hn-seasons summary"); return e && e.textContent.trim(); }, null, { timeout: 20_000 })
         .then((h) => h.jsonValue(), () => "");
@@ -13419,6 +13452,9 @@ for (const dev of DEVICES) {
     // Fishing bug hunt, pass 2 (2026-12-25): its steps live in scripts/fish2/check.mjs.
     await import("./fish2/check.mjs").then((m) => m.fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
       .catch((e) => results.push({ sport: "fish", step: "Fishing bug hunt 2", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Closed places lead with the rule, conditions with their source and age (Friday tests 2027-01-01): scripts/closed-age/check.mjs.
+    await import("./closed-age/check.mjs").then((m) => m.closedAgeCheck({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "cards", step: "Closed places and data age", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await advHunt4Check().catch((e) => results.push({ sport: "advhunt", step: "Adventure moto bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Hiking and Hunting bug hunt (2026-12-18): its steps live in scripts/hikehunt6/check.mjs.
     await import("./hikehunt6/check.mjs").then((m) => m.hikeHunt6Check({ phone, step, SITE, wait, SPORTS }))

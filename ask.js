@@ -84,6 +84,8 @@ dialog.ask-dlg h3 { margin: 14px 0 6px; font-size: .76rem; font-weight: 800; let
 .ask-ex button { all: unset; box-sizing: border-box; cursor: pointer; font-size: .86rem; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--line); color: #1f5fe0; }
 ol.ask-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 ol.ask-list > li > button { width: 100%; text-align: left; font: inherit; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 44px; }
+ul.ask-seasons { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+ul.ask-seasons small { display: block; color: var(--muted); font-size: .8rem; }
 ol.ask-list b { font-size: .96rem; } ol.ask-list small { color: var(--muted); font-size: .8rem; }
 .ask-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
 .ask-new { display: inline-block; font-size: .7rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: #b8f03a; color: #10230f; margin-left: 6px; vertical-align: 1px; }
@@ -434,6 +436,11 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (p.date < localDay()) p.date = localDay();
     return p;
   }
+  // Animals people ask for in Hunting: the word asked, and the names the provinces' season tables use for it.
+  const BIRDS = /grouse|ruffed|spruce|ptarmigan|pheasant|turkey|duck|geese|goose|brant|partridge|pigeon|dove|crane|snipe|coot|woodcock|quail|game bird/i;
+  const HUNTED = [[/\bbirds?\b|\bwaterfowl\b/, BIRDS], [/\bmule deer\b|\bblack[- ]?tail/, /mule deer/i], [/\bwhite[- ]?tail/, /white-tailed deer/i], [/\bdeer\b|\bbucks?\b/, /deer/i], [/\belk\b/, /\belk\b/i], [/\bmoose\b/, /moose/i],
+    [/\bbears?\b/, /\bbear/i], [/\bcougars?\b/, /cougar/i], [/\bwol(f|ves)\b/, /wolf/i], [/\bcoyotes?\b/, /coyote/i], [/\bsheep\b|\bbighorn/, /sheep/i], [/\bgoats?\b/, /goat/i], [/\bcaribou\b/, /caribou/i],
+    [/\bgrouse\b/, /grouse|ruffed|spruce/i], [/\bbison\b|\bbuffalo\b/, /bison/i], [/\blynx\b/, /lynx/i], [/\bbobcats?\b/, /bobcat/i], [/\bracc?oons?\b/, /raccoon/i], [/\bfox(es)?\b/, /\bfox\b(?! squirrel)/i], [/\bcranes?\b/, /crane/i], [/\bpartridges?\b/, /partridge/i], [/\bsquirrels?\b/, /squirrel/i], [/\bpronghorns?\b|\bantelopes?\b/, /pronghorn/i], [/\bcrows?\b/, /crow/i], [/\bptarmigans?\b/, /ptarmigan/i], [/\bducks?\b/, /duck/i], [/\bgoose\b|\bgeese\b/, /geese|goose|brant/i], [/\bturkeys?\b/, /turkey/i], [/\bpheasants?\b/, /pheasant/i], [/\bhares?\b|\brabbits?\b/, /\bhare|cottontail|rabbit/i]];
   const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
   const SPECIES = /\b(elk|moose|deer|mule deer|white-?tailed deer|whitetail|black bear|bear|cougar|wolf|coyote|bighorn|sheep|mountain goat|goat|caribou|grouse|ptarmigan|duck|goose|turkey|pheasant|rabbit|hare|rainbow trout|cutthroat|bull trout|brook trout|lake trout|brown trout|trout|kokanee|char|salmon|chinook|coho|steelhead|walleye|pike|bass|perch|whitefish|sturgeon|halibut|lingcod|rockfish|crab|prawn)s?\b/;
   // The riding areas' names (data/riding-areas.json), longest first, loaded once in the background.
@@ -1221,13 +1228,44 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     async hunt(p, at, out, stale) {
       const H = window.tfHunt;
       if (!H) { out.innerHTML = `<p class="ask-note">Hunting isn't loaded yet. Try again in a moment.</p>`; return; }
-      const zone = H.zoneAt ? await H.zoneAt(at.c[0], at.c[1]).catch(() => "") : "";
-      if (stale()) return;
-      out.innerHTML = `<h3>${esc(at.you ? "Where you are" : at.name || "This spot")}</h3>
-        <p>${zone ? `In <b>${esc(zone)}</b>.` : "No hunting zone found here."}</p>
-        <button type="button" class="ask-act" data-go>🦌 See the seasons here${p.species ? ` for ${esc(p.species)}` : ""}</button>
-        <p class="ask-note">The spot card lists the seasons open today, the land (parks, no-shooting areas), the season dates and the rules for the zone, from the province's regulations${p.date !== localDay() ? `: check the dates for ${esc(dayName(p.date))}` : ""}. Rules change: check the current regulations before you hunt.</p>`;
-      out.querySelector("[data-go]").addEventListener("click", () => { close(); H.openAt(at.c[0], at.c[1]); if (window.tfSnapTo) window.tfSnapTo("half"); });
+      // The land first: "can I hunt in Banff" answered "No hunting zone found here" with "See the seasons here", and only
+      // the card behind it said no hunting (339 real questions, 2027-01-01).
+      // The animal and the day asked ("deer season near Canmore", "grouse tomorrow", "where can I hunt birds" all got the
+      // same two lines; 339 real questions, 2027-01-01). Not an animal in the place's name (Moose Jaw, Goose Bay).
+      const words = (t) => { const w = norm(t || ""), pl = norm(p.place || ""); return pl ? w.split(pl).join(" ") : w; };
+      const asked = words(p.q), sp = words(p.species), want = HUNTED.find(([re]) => re.test(asked)) || (sp && !norm(p.place || "").includes(sp.trim()) ? HUNTED.find(([re]) => re.test(sp)) : null);
+      const T = H.trip, ahead = Math.round((Date.parse(p.date + "T12:00") - Date.parse(localDay() + "T12:00")) / 864e5), day = dayName(p.date);
+      const on = new Date(p.date + "T12:00"), dayOn = ahead <= 1 ? day : ahead < 7 ? `on ${on.toLocaleDateString("en-CA", { weekday: "long" })}` : `on ${on.toLocaleDateString("en-US", { month: "long", day: "numeric" })}`;
+      // 1 second at most for what's slow to load: the answer shows with a note, and each part goes in when it arrives.
+      const late = {}, got = { zone: late, lead: late, seas: late };
+      const part = (k, q, no) => Promise.resolve(q).catch(() => no).then((v) => { got[k] = v; });
+      const all = Promise.all([part("lead", H.leadAt ? H.leadAt(at.c[0], at.c[1]) : null, { failed: true }), part("zone", H.zoneAt ? H.zoneAt(at.c[0], at.c[1]) : "", ""),
+        part("seas", T && T.seasonsOn ? T.seasonsOn(at.c[0], at.c[1], p.date, want && want[1]) : null, null)].map((q) => q.then(() => { if (shown && !stale()) show(); })));
+      let shown = false;
+      const show = () => {
+        const x = got.lead, s = got.seas, zone = got.zone === late ? "" : got.zone, stop = x && x.head ? x : null, sure = x !== late && !(x && x.failed);
+        // The dates of the zone: only once the outlines are read, and not where hunting is closed or by permission. In a town they
+        // are the zone's around it, plain: nothing says "in season" under "Shooting is often banned here", as on the card.
+        const li = (a) => { const r = stop ? a.dates : a.rows; return `<li><b>${esc(a.name)}</b> ${stop ? "" : `<span>${a.open ? `In season ${dayOn}` : a.open === false ? `Not in season ${dayOn}` : "Dates not read for that day"}</span>`}<small>${r.slice(0, 3).map((t) => `<span>${esc(t)}</span>`).join("<br>")}${r.length > 3 ? `<br><span>${r.length - 3} more on the card</span>` : ""}</small></li>`; };
+        const dates = !sure || !s || s === late || (stop && (stop.rank > 1 || !want)) ? ""
+          : `<p><b>${stop ? "Seasons in the zone around the town" : "Seasons in the zone"}</b> · <span>${esc(s.zone)}</span></p>${s.next ? "<p>Next season's dates aren't out yet</p>"
+            : want ? (s.list.length ? `<ul class="ask-seasons">${s.list.slice(0, 8).map(li).join("")}</ul>` : "<p>No general season read for that animal in this zone. It may be a draw only (limited entry), closed, or not in the app's list: see the regulations.</p>")
+            : `<p>${s.open.length ? `In season ${dayOn}: ${esc(s.open.join(", "))}` : `No general season ${dayOn}`}</p>`}
+            ${want && s.list.some((a) => /†/.test((stop ? a.dates : a.rows).join(""))) ? `<p class="ask-note">† part of the zone only, or has a footnote in the regulations.</p>` : ""}
+            <p class="ask-note"><span>Source:</span> <span>${esc(s.src)}</span>${s.upd ? ` · <span>${esc(s.upd)}</span>` : ""}</p>`;
+        const html = `<h3>${esc(at.you ? "Where you are" : at.name || "This spot")}</h3>
+          ${stop ? `<div data-lead="${stop.rank}"><p><b>${esc(stop.head)}</b></p><p><span>${esc(stop.kind)}</span>${stop.name ? ` · <span>${esc(stop.name)}</span>` : ""}</p>${stop.extra ? `<p>${esc(stop.extra)}</p>` : ""}<p>${esc(stop.rule)}</p>
+            <p class="ask-note"><span>Source:</span> <span>${esc(stop.src)}</span>${stop.upd ? ` · <span>${esc(stop.upd)}</span>` : ""}</p></div>` : ""}
+          ${dates ? dates : zone ? `<p>In <b>${esc(zone)}</b>.</p>` : stop || got.zone === late ? "" : "<p>No hunting zone found here.</p>"}
+          ${x === late ? `<p class="ask-note">Checking the outlines of parks, towns and closures here…</p>` : x && x.failed ? `<p class="ask-note">The outlines of parks, towns and closures didn't load, so they aren't checked here.</p>` : ""}
+          <button type="button" class="ask-act" data-go>${stop || !sure ? "See the rules here" : "🦌 See the seasons here"}</button>
+          <p class="ask-note">${stop ? "The outline may be off by a few metres; the regulations and signs on site decide." : `The spot card lists the seasons open today, the land (parks, no-shooting areas), the season dates and the rules for the zone, from the province's regulations. Rules change: check the current regulations before you hunt.`}</p>`;
+        if (html === shown) return;
+        shown = html; out.innerHTML = html;
+        out.querySelector("[data-go]").addEventListener("click", () => { close(); H.openAt(at.c[0], at.c[1]); if (window.tfSnapTo) window.tfSnapTo("half"); });
+      };
+      await Promise.race([all, new Promise((r) => setTimeout(r, 1000))]);
+      if (!stale()) show();
     },
 
     // Fishing: stocked waters near the place (for the fish named), or the spot card.
@@ -1242,12 +1280,23 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       if (stale()) return;
       const sp = norm(p.species).replace(/s$/, "");
       if (sp) ws = ws.filter((w) => w.sp.some((x) => norm(x).includes(sp)));
+      // Closed means closed: a water its rules close today isn't offered (2027-01-01).
+      let left = 0;
+      if (F.closedNow) {
+        const all = ws; ws = [];
+        for (let i = 0; i < Math.min(all.length, 36) && ws.length < 10; i += 12) {
+          const some = all.slice(i, i + 12), shut = await Promise.all(some.map((w) => F.closedNow(w.n, w.c)));
+          if (stale()) return;
+          ws.push(...some.filter((w, j) => !shut[j])); left += shut.filter(Boolean).length;
+        }
+      }
       const when = (d) => (/^\d{4}-\d\d-\d\d$/.test(d || "") ? new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : d || "");
       const rows = ws.slice(0, 10).map((w) => ({ title: `💧 ${esc(w.n)}`, sub: `${esc(w.sp.slice(0, 3).join(", "))}${w.last ? ` · last stocked ${esc(when(w.last))}` : ""} · ${fmtKm(w.d)} away`,
         go: () => { F.show(w.c[0], w.c[1], w.n); if (window.tfSnapTo) window.tfSnapTo("half"); } }));
       out.innerHTML = (rows.length ? `<h3>Stocked waters${p.species ? ` with ${esc(p.species)}` : ""} near ${esc(nearName(at))}</h3>${listHtml(rows)}`
+        : left ? `<p class="ask-note">The stocked waters nearest to this place are closed to fishing today by their rules.</p>`
         : `<p class="ask-note">No stocked waters${p.species ? ` with ${esc(p.species)}` : ""} within ${R} km of ${esc(nearName(at))} in the stocking reports.</p>`) + spotBtn
-        + `<p class="ask-note">From the provinces' stocking reports. Check the rules for each water before you fish.</p>`;
+        + `<p class="ask-note">${left && rows.length ? "<span>Waters closed today by their rules are left out.</span> " : ""}<span>From the provinces' stocking reports. Check the rules for each water before you fish.</span></p>`;
       wire(out, rows);
       out.querySelector("[data-go]").addEventListener("click", spot);
     },

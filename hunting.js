@@ -71,6 +71,9 @@
     eco: { label: "Ecological reserve", color: C.no, no: true, rule: "No hunting in ecological reserves." },
     wilderness: { label: "Wilderness area (Alberta)", color: C.no, no: true, rule: "No hunting in Alberta's wilderness areas." },
     military: { label: "Military land (Alberta)", color: C.no, no: true, rule: "Military bases and air weapons ranges are closed to the public, except the special draw hunts at CFB Wainwright and CFB Suffield in the Alberta guide." },
+    // Drinking water areas closed to the public (rules 9 and 13 check, 2027-01-01: Sooke Lake's card said "In season today"
+    // and "Plan a hunting trip here"). o: who runs it (scripts/build-hunting.mjs).
+    water: { label: "Drinking water area", color: C.no, no: true, rule: "A drinking water supply area closed to the public." },
     park: { label: "Provincial park", color: C.vary, rule: "BC: hunting is allowed in season in many provincial parks, but not in some parks or near campgrounds and trails, so check the park's page. Alberta: hunting isn't allowed in most provincial parks; the Alberta Guide to Hunting Regulations lists the exceptions (and a firearm discharge permit is needed where it is)." },
     protected: { label: "Protected area", color: C.vary, rule: "Hunting is often allowed in season in BC protected areas, with each area's own rules: check BC Parks." },
     conservancy: { label: "Conservancy", color: C.vary, rule: "Hunting is often allowed in season in BC conservancies, with each one's own rules: check BC Parks." },
@@ -119,6 +122,17 @@
   // Saskatchewan Hunters' Guide: "Only the provincial parks and recreation sites listed below are open to hunting", with
   // later starts there. So a Saskatchewan park leads its card like Alberta's (the zone's seasons would read as the park's).
   const SK_PARK = "In Saskatchewan's provincial parks and recreation sites, there are hunting seasons only where the Saskatchewan Hunters' Guide lists the park, and September seasons start later there.";
+  // The other provinces whose own rule closes provincial parks to hunting (rules 9 and 13 check, 2027-01-01: Algonquin and
+  // Nova Scotia's Dollar Lake invited a hunting trip): [the rule, its source, the source's page].
+  const PARK_LAW = {
+    on: ["Ontario's law doesn't allow hunting in a provincial park unless a regulation allows it there. The Ontario Hunting Regulations Summary has the details.", "Provincial Parks and Conservation Reserves Act, 2006", "https://www.ontario.ca/laws/statute/06p12"],
+    ns: ["Nova Scotia's regulations don't allow hunting in a provincial park without the Minister's written permission.", "Provincial Parks Regulations", "https://novascotia.ca/just/regulations/regs/ppregs.htm"],
+    nb: ["New Brunswick doesn't allow hunting or trapping inside a provincial park.", "New Brunswick: closed and restricted areas", "https://www2.gnb.ca/content/gnb/en/departments/erd/fish-and-wildlife/content/go-hunting/content/ClosedRestrictedAreas.html"],
+    nl: ["Newfoundland and Labrador doesn't allow hunting in its provincial parks, except waterway parks.", "NL Hunting and Trapping Guide", "https://www.gov.nl.ca/hunting-trapping-guide/"],
+  };
+  const parkLaw = (x) => (x.k === "park" && PARK_LAW[x.p]) || null;
+  const WATER_BY = { mv: ["Metro Vancouver says its water supply areas are closed to public access.", "Metro Vancouver", "https://metrovancouver.org/services/water/the-regional-system"],
+    crd: ["The Capital Regional District says there is no public access to this water supply area.", "Capital Regional District", "https://www.crd.ca/service/drinking-water/watershed-protection/greater-victoria-water-supply-area"] };
   // Settlement land. Yukon: "Information on hunting on First Nations Settlement Lands" (Government of Yukon) and the
   // Yukon Hunting Regulations Summary. NWT: "Harvesting wildlife on private lands" (Government of the Northwest Territories).
   const SETTLE = {
@@ -145,18 +159,34 @@
     return x;
   };
   // (The Tetlit Gwich'in land in the Yukon comes under the Gwich'in agreement, not the Yukon's two categories: the plain rule.)
-  const ruleOf = (x, k) => (x.k === "settle" && !(x.p === "yt" && /gwich/i.test(x.n || "")) && SETTLE[x.p]) || (x.k === "eco" && /^nature reserve/i.test(x.t || "") && NS_RESERVE) || (x.k === "park" && x.p === "sk" ? SK_PARK : x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || (x.k === "park" && x.p === "ab" ? AB_PARK : k.rule);
+  // Towns outside BC and Alberta: what each province's own hunting summary says (read 2027-01-01), the summary and its link.
+  // The outlines are Statistics Canada's built-up areas (scripts/hunting-canada.mjs). The territories have none: their
+  // rules weren't read, so their cards say nothing about towns.
+  const TOWN_BY = {
+    qc: ["Some Quebec municipalities restrict or fully ban the use of weapons, and others regulate shooting on their land. Check the municipality's bylaw before you hunt here.", "Québec.ca, rules on hunting weapons", "https://www.quebec.ca/tourisme-loisirs-sport/activites-sportives-et-de-plein-air/chasse-sportive/armes-munitions-equipements/reglements-armes"],
+    on: ["Some Ontario municipalities have bylaws that restrict shooting. Check the municipality's bylaw before you hunt here.", "Ontario Hunting Regulations Summary", "https://www.ontario.ca/document/ontario-hunting-regulations-summary/general-regulations"],
+    mb: ["Some Manitoba municipalities ban or restrict shooting guns or bows, mostly near urban areas. Check the municipality's bylaw before you hunt here.", "Manitoba Hunting Guide 2026", "https://www.gov.mb.ca/nrnd/fish-wildlife/pubs/fish_wildlife/huntingguide.pdf"],
+    sk: ["Saskatchewan bans hunting within 500 m of a building occupied by people unless its owner or occupant agrees. Town bylaws can ban shooting too.", "Saskatchewan Hunters' Guide 2026-27", "https://publications.saskatchewan.ca/api/v1/products/121483/formats/140653/download"],
+    nb: ["New Brunswick bans shooting a rifle within 400 m, or a shotgun or muzzleloader within 200 m, of a home, school, playground or business. Town bylaws can ban shooting too.", "New Brunswick Hunt & Trap Regulations Summary 2026-2027", "https://www2.gnb.ca/content/dam/gnb/Departments/nr-rn/pdf/en/Wildlife/HuntTrap.pdf"],
+    ns: ["Shooting may be banned within town limits by bylaw. Nova Scotia also bans hunting within 804 m of a school, and within 182 m (bow, or shotgun with shot) or 402 m (rifle) of a home, with exceptions for the people who live there.", "Nova Scotia Hunting and Furharvesting Summary of Regulations 2026", "https://novascotia.ca/natr/hunt/pdf/hunting-and-furharvesting-summary-of-regulations.pdf"],
+    pe: ["PEI bans shooting at game within 200 m of a school, church or occupied home without the owner's permission. Town bylaws can ban shooting too.", "PEI Hunting and Trapping Summary 2023", "https://www.princeedwardisland.ca/sites/default/files/publications/hunting_and_trapping_summary_2023_updated.pdf"],
+    nl: ["Newfoundland and Labrador bans shooting a gun or bow within 300 m of a home, or 1,000 m of a school, playground or athletic field. Town bylaws can ban shooting too.", "Newfoundland and Labrador Hunting and Trapping Guide 2026-27", "https://www.gov.nl.ca/hunting-trapping-guide/2026-27/regulation-summaries/"],
+  };
+  const townBy = (x) => (x.k === "town" && TOWN_BY[x.p]) || null;
+  const ruleOf = (x, k) => (townBy(x) && townBy(x)[0]) || (x.k === "water" && WATER_BY[x.o] && WATER_BY[x.o][0]) || (parkLaw(x) && parkLaw(x)[0]) || (x.k === "settle" && !(x.p === "yt" && /gwich/i.test(x.n || "")) && SETTLE[x.p]) || (x.k === "eco" && /^nature reserve/i.test(x.t || "") && NS_RESERVE) || (x.k === "park" && x.p === "sk" ? SK_PARK : x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || (x.k === "park" && x.p === "ab" ? AB_PARK : k.rule);
   // A spot inside one of these leads its card with it, its rule and its source (alex 2026-11-30: "is it supposed to tell
   // you the reason why"). The highest rank wins: no hunting, then closed or limited, then ask first, then no shooting.
-  const STOP_RANK = { national: 6, eco: 6, wilderness: 6, military: 6, qcpark: 6, preserve: 6, refuge: 5, qcclosed: 5, closed: 5, reserve: 4, metis: 4, settle: 4, trust: 4, town: 1 };
+  const STOP_RANK = { national: 6, eco: 6, wilderness: 6, military: 6, qcpark: 6, water: 6, preserve: 6, refuge: 5, qcclosed: 5, closed: 5, reserve: 4, metis: 4, settle: 4, trust: 4, town: 1 };
   // Alberta's provincial parks and recreation areas, migratory bird sanctuaries and national wildlife areas lead too
   // (alex 2026-12-15, "Yes, lead with the rule"): Little Fish Lake Provincial Park showed a green "In season today" and
   // "Plan a hunting trip here" above a rule saying hunting isn't allowed in most of them (Fable Hunting bug hunt pass 2, M9).
-  const areaRank = (x) => STOP_RANK[x.k] || (x.k === "pra" || (x.k === "park" && (x.p === "ab" || x.p === "sk")) || x.k === "mbs" || x.k === "nwa" ? 5 : 0);
+  const areaRank = (x) => STOP_RANK[x.k] || (x.k === "pra" || (x.k === "park" && (x.p === "ab" || x.p === "sk" || PARK_LAW[x.p])) || x.k === "mbs" || x.k === "nwa" ? 5 : 0);
   const STOP_HEAD = { 6: "No hunting here", 5: "Hunting closed or limited here", 4: "Ask first", 1: "Shooting is often banned here" };
-  const stopSrc = (x) => (x.p === "ab" ? "Alberta's open data (parks, reserves, Metis settlements, towns, military land)"
-    : !x.p || x.p === "bc" ? (["reserve", "national"].includes(x.k) ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks, protected areas and town boundaries)")
-    : x.k === "reserve" || x.k === "settle" ? "Canada Lands Survey" : ["national", "mbs", "nwa", "trust"].includes(x.k) ? "the Canadian Protected and Conserved Areas Database or the province's data" : "the province's open data");
+  const PARKS_CA = "https://parks.canada.ca/voyage-travel/regles-rules";   // "In general, firearms and hunting are not allowed in National Parks"
+  const stopSrc = (x) => (townBy(x) ? `${townBy(x)[1]} (outline: Statistics Canada population centres, 2021)`
+    : x.k === "national" ? `Parks Canada (outline: ${x.p === "ab" ? "Alberta's open data" : !x.p || x.p === "bc" ? "Canada Lands Survey, via DataBC" : "the Canadian Protected and Conserved Areas Database or the province's data"})` : x.k === "water" ? `${(WATER_BY[x.o] || [0, "the area's operator"])[1]} (outline: DataBC community watersheds)` : x.p === "ab" ? "Alberta's open data (parks, reserves, Metis settlements, towns, military land)"
+    : !x.p || x.p === "bc" ? (x.k === "reserve" ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks, protected areas and town boundaries)")
+    : x.k === "reserve" || x.k === "settle" ? "Canada Lands Survey" : ["mbs", "nwa", "trust"].includes(x.k) ? "the Canadian Protected and Conserved Areas Database or the province's data" : "the province's open data");
   const stopHtml = ({ rank, x, k, link, src, upd, extra }) => `<div class="hn-stop" role="note" data-rank="${rank}" style="--c:${k.color}"><b>${STOP_HEAD[rank]}</b><span>${esc(lab(x, k))}</span>${x.n && x.n !== lab(x, k) ? `<span>${esc(x.n)}</span>` : ""}
     ${extra ? `<p>${extra}</p>` : ""}<p>${esc(ruleOf(x, k))}</p><small><span>Source:</span> <span>${esc(src || stopSrc(x))}</span>${upd ? ` · <span>${esc(upd)}</span>` : ""}</small><small>The outline may be off by a few metres; the regulations and signs on site decide.</small>${link ? `<p>${link.trim()}</p>` : ""}</div>`;
   const BC_REGION_PDF = {
@@ -941,7 +971,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     zones: () => [`<li class="wide">${sw(C.zone, "line")}Hunting zone edge (MU, WMU, zone, GHA...)</li>`],
     leh: () => [`<li>${sw(C.leh, "dash")}Limited entry zone</li>`],
     rules: () => [`<li>${sw(C.no, "hatch")}No hunting</li>`, `<li>${sw(C.vary, "soft")}Park: rules vary</li>`, `<li>${sw(C.open, "edge")}Hunting often allowed in season (ZEC: register)</li>`,
-      `<li>${sw(C.town, "soft")}Town: no shooting</li>`, `<li>${sw(C.closure, "dot")}Vehicle closure</li>`,
+      `<li>${sw(C.town, "soft")}Town: shooting often banned</li>`, `<li>${sw(C.closure, "dot")}Vehicle closure</li>`,
       `<li class="wide">${sw(C.reserve, "edge")}Conservation group's preserve: ask first</li>`],   // a land trust's preserve is drawn in the same violet, and is no First Nation's land
     fn: () => [`<li class="wide">${sw(C.reserve, "edge")}Reserve, Metis settlement or settlement land: ask first</li>`],
     land: () => [`<li>${sw(C.open)}Crown land: public</li>`, `<li>${sw(C.private)}Private land: ask</li>`, `<li>${sw(GRAZE_COLOR)}Grazing lease: ask</li>`, `<li class="wide">${sw(C.green, "dash")}Alberta Green Area: public forest</li>`,
@@ -1687,6 +1717,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     return !!first && now >= new Date(first.getFullYear() + 1, first.getMonth(), first.getDate());
   }
+  const listPast = (rows, now) => (rows.every((r) => /\b20\d\d\b/.test(r[3] || "")) ? rows.some((r) => datesPast(r[3], now)) : rows.every((r) => datesPast(r[3], now)));
+  // A ZEC's own rows on Quebec's list, for the ZECs among these areas.
+  const zecRows = (sqc, a) => a.filter((x) => x.k === "zec").flatMap((x) => ((sqc.zec && sqc.zec[String(x.n).replace(/^Zec\s+(?:de la |de l'|de l’|du |des |de )?/i, "")]) || []).map((r) => [r[0], `ZEC ${x.n.replace(/^Zec\s+/i, "")}: ${r[1]}`, r[2], r[3], r[4]]));
   // The species in season today, by name. A species open today only through a draw, lottery or permit says so: an
   // Alberta "special licence (draw)" antlerless elk season read as "In season today: Elk" (Hunting review 2026-12-06).
   // Seasons that need a permit or a tag say so too: "In season today: Wood bison" read like a general season (Fable
@@ -1837,7 +1870,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     a = at(A(), lat, lon);
     const has = (p) => z.some((u) => u.p === p), bcab = z.some((u) => u.p === "bc" || u.p === "ab");
     // Hunting off or by permission here (national park, ecological reserve, refuge, reserve): nothing on the card invites (H1).
-    const shut = a.some((x) => AREA_KINDS[x.k] && areaRank(x) >= 4);
+    // A town too (rank 1): under "Shooting is often banned here" the seasons fold still said "1 in season today" in green.
+    const shut = a.some((x) => AREA_KINDS[x.k] && areaRank(x)), noHunt = a.some((x) => AREA_KINDS[x.k] && areaRank(x) >= 4);
     // No zone at the spot (a national park): Alberta by its own outlines first, the rough border line only after
     // (Jasper is west of that line and read as BC, with a "Crown land (BC)" chip; M14).
     const abHere = has("ab") || (!z.length && (a.some((x) => x.p === "ab") || (inAlberta(lat, lon) && !a.some((x) => !x.p || x.p === "bc"))));
@@ -1853,12 +1887,11 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const open = new Set(), folds = [], rules = [], warn = [];
     let known = false;   // season dates read for a zone here (not in every province yet)
     let live = false;    // some of them still to come (not all this season's, ended)
-    const zecRows = (x) => sqc && sqc.zec && sqc.zec[String(x.n).replace(/^Zec\s+(?:de la |de l'|de l’|du |des |de )?/i, "")];
     for (const u of z) {
       let rows = null;
       if (u.p === "ab") rows = abRows(sab, u.id);
       else if (u.p === "bc") rows = sbc && sbc.mu[u.id];
-      else if (u.p === "qc" && sqc) rows = [...qcKeys(u).flatMap((k) => sqc.zone[k] || []), ...a.filter((x) => x.k === "zec").flatMap((x) => (zecRows(x) || []).map((r) => [r[0], `ZEC ${x.n.replace(/^Zec\s+/i, "")}: ${r[1]}`, r[2], r[3], r[4]]))];
+      else if (u.p === "qc" && sqc) rows = [...qcKeys(u).flatMap((k) => sqc.zone[k] || []), ...zecRows(sqc, a)];
       else if (u.p === "on" && son) rows = onRows(son, u.id);
       else if (u.p === "mb") rows = mbRows(smb, u.id);
       else if (sx[u.p]) rows = sx[u.p].wmu[u.id];
@@ -1868,10 +1901,10 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       // year's, and "No general season today" would be read from old dates (Quebec in September 2027: a 2026 moose
       // week is past, its winter hare row not yet; bug hunt pass 4, F14). A list with rows that carry no year (BC,
       // Alberta: read as this year's) is last year's only once every row is a year old, as before.
-      if (rows && rows.length) { known = true; if (!(rows.every((r) => /\b20\d\d\b/.test(r[3] || "")) ? rows.some((r) => datesPast(r[3])) : rows.every((r) => datesPast(r[3])))) live = true; }
+      if (rows && rows.length) { known = true; if (!listPast(rows)) live = true; }
       // The province's season file is here and lists nothing for this unit: the card says so with the regulations'
       // link, where it said nothing at all about seasons (Ontario WMU 20, BC MU 2-1; bug hunt pass 4, 2026-12-25).
-      else if (!shut && u.p !== "mb" && (u.p === "ab" ? sab : u.p === "bc" ? sbc : u.p === "qc" ? sqc : u.p === "on" ? son : sx[u.p])) {
+      else if (!noHunt && u.p !== "mb" && (u.p === "ab" ? sab : u.p === "bc" ? sbc : u.p === "qc" ? sqc : u.p === "on" ? son : sx[u.p])) {
         const [href, nm] = u.p === "ab" ? [AB_REGS, "Alberta Guide to Hunting Regulations"] : u.p === "bc" ? [regionPdf(u), `Region ${u.r} synopsis (PDF)`] : [PV[u.p].regs, PV[u.p].regsName];
         folds.push(`<p class="hn-note hn-nodates">The app has no season dates on file for ${esc(u.p === "bc" ? `MU ${u.id}` : u.p === "ab" || u.p === "on" ? `WMU ${u.id}` : u.p === "qc" ? `zone ${u.n}` : zoneName(u))}: any seasons there are in the <a href="${esc(href)}" target="_blank" rel="noopener">${esc(nm)}</a>.</p>`);
       }
@@ -1890,6 +1923,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     for (const x of l) rules.push(`<li style="border-color:${C.leh}"><b>Limited entry zone: ${esc(x.s)}</b>${esc(x.l || x.id)}${x.mu ? ` (MU ${esc(x.mu)})` : ""}. <span>Some hunts for this species here need an LEH draw (the shaded hunts in Limited entry); its general open seasons, if any, are in Seasons.</span></li>`);
     if (l.length) warn.push(`<span class="hn-chip" style="--c:${C.leh}">LEH zone: ${esc([...new Set(l.map((x) => x.s))].join(", "))}</span>`);
     const areaRules = [], areaChips = [];
+    const bylawLink = (x) => `<a href="https://www.google.com/search?q=${encodeURIComponent(`${x.n} ${x.p === "ab" ? "Alberta" : x.p && PV[x.p] ? PV[x.p].name : "BC"} firearm discharge bylaw`)}" target="_blank" rel="noopener">${/'s$/.test(x.n) ? `Find the ${esc(x.n)} firearm bylaw` : `Find ${esc(x.n)}'s firearm bylaw`}</a>`;   // "St. John's's"
     let stop = null;   // the place that leads the card: no hunting, ask first, or no shooting (alex 2026-11-30)
     for (const x of a) {
       const k = AREA_KINDS[x.k]; if (!k) continue;
@@ -1897,10 +1931,14 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         : x.k === "qcwres" || x.k === "qcpark" ? ` <a href="https://www.sepaq.com/" target="_blank" rel="noopener">Sépaq</a>`
         : x.k === "zec" ? ` <a href="https://reseauzec.com/" target="_blank" rel="noopener">Réseau Zec</a>`
         : x.k === "settle" && SETTLE_LINK[x.p] ? ` <a href="${SETTLE_LINK[x.p][0]}" target="_blank" rel="noopener">${SETTLE_LINK[x.p][1]}</a>`
+        : x.k === "water" && WATER_BY[x.o] ? ` <a href="${WATER_BY[x.o][2]}" target="_blank" rel="noopener">About this area</a>`
+        : parkLaw(x) ? ` <a href="${parkLaw(x)[2]}" target="_blank" rel="noopener">${parkLaw(x)[1]}</a>`
+        : x.k === "national" ? ` <a href="${PARKS_CA}" target="_blank" rel="noopener">Parks Canada's rules</a>`
+        : townBy(x) ? ` <a href="${townBy(x)[2]}" target="_blank" rel="noopener">Official rules</a> · ${bylawLink(x)}`
         : x.p && PV[x.p] ? ""
         : ["park", "protected", "conservancy", "rec", "eco"].includes(x.k) && x.p !== "ab" ? ` <a href="https://bcparks.ca/find-a-park/?q=${encodeURIComponent(x.n)}" target="_blank" rel="noopener">BC Parks</a>`
         : x.p === "ab" && ["park", "pra", "wildland", "natural", "rangeland", "wilderness", "eco"].includes(x.k) ? ` <a href="https://www.albertaparks.ca/" target="_blank" rel="noopener">Alberta Parks</a>`
-        : x.k === "town" ? ` <a href="https://www.google.com/search?q=${encodeURIComponent(`${x.n} ${x.p === "ab" ? "Alberta" : "BC"} firearm discharge bylaw`)}" target="_blank" rel="noopener">Find ${esc(x.n)}'s firearm bylaw</a>` : "";
+        : x.k === "town" ? ` ${bylawLink(x)}` : "";
       const extra = x.k === "mvpr" ? `${x.t ? esc(x.t) + ": " : ""}${esc(x.d || "")}${x.x ? ` Exempt: ${esc(x.x)}.` : ""}${x.mu ? ` (MU ${esc(x.mu)})` : ""}`
         : x.k === "closed" || (x.k === "refuge" && x.d) ? esc(x.d || "") : x.k === "zec" && x.t ? `Rights: ${esc(/chasse et pêche/i.test(x.t) ? "hunting and fishing" : /^chasse/i.test(x.t) ? "hunting" : x.t)}.` : "";
       // Under a lead of rank 4 or more, no line saying hunting is usually allowed on the land around it: Peter Lougheed
@@ -1910,7 +1948,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       // extra (a Manitoba closure's or a refuge's own description) goes with the lead: its Rules row, which said it, is left out.
       if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k, link, extra, upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
       if (x.k === "green" || x.k === "provforest") continue;
-      const say = k.no ? `${["reserve", "metis", "settle", "trust"].includes(x.k) ? "Ask first" : "No hunting"}: ${lab(x, k)}` : x.k === "town" ? `No shooting: ${x.n || "town"}` : x.k === "mvpr" ? "No motor vehicles"
+      const say = k.no ? `${["reserve", "metis", "settle", "trust"].includes(x.k) ? "Ask first" : "No hunting"}: ${lab(x, k)}` : x.k === "town" ? (townBy(x) ? `Shooting limits in town: ${x.n}` : `No shooting: ${x.n || "town"}`) : x.k === "mvpr" ? "No motor vehicles"
         : x.k === "zec" ? `ZEC ${x.n.replace(/^Zec\s+/i, "")}: register` : x.k === "outfit" ? "Outfitter only" : lab(x, k);
       areaChips.push([x, `<span class="hn-chip" style="--c:${k.color}">${esc(say)}</span>`]);
     }
@@ -1976,7 +2014,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const x = pv && window.tfCrown ? await window.tfCrown.at(lat, lon, pv).catch(() => null) : null;
     // Under "No hunting here" the card showed a green "Crown land" chip and "hunting, fishing, hiking and camping are
     // often allowed" (Parc national d'Oka; Fable Hunting bug hunt pass 2, H1, 2026-12-14): grey, and the lead's rule stands.
-    const shut = stopRank(seq) >= 4, c = x && (shut ? "#868e96" : x.c);
+    const shut = stopRank(seq) >= 1, c = x && (shut ? "#868e96" : x.c);
     if (x) liveOut(seq, [`<li style="border-color:${c}"><b>Land: ${esc(x.t)}</b>${shut && /often allowed|usually allowed/.test(x.d) ? UNDER_RULE : esc(x.d)}</li>`], x.chip ? [x.chip, c] : LAND_CHIP[x.k] ? [LAND_CHIP[x.k], c] : ["Land owner not mapped", c]);
     else liveOut(seq, [`<li style="border-color:#868e96"><b>Land: owner not known here</b>${pv ? "The province's land map didn't answer (no signal, or their map server is down): try again later. " : "The app has no land owner map here. "}Land can be private, Crown, First Nations or settlement land: check before you hunt.</li>`], ["Land owner not known", "#868e96"]);
   }
@@ -2720,10 +2758,14 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     // outlines as the Hunting rules layer ({ k, n, p, b, g } with g as flat [lat, lon, ...] rings).
     async areasAt(lat, lon) {
       let failed = false;
-      try { areas = areas || (await load("areas")).areas; } catch { failed = !areas; }
-      await loadPv(pvsIn(lat, lon, lat, lon));
+      const pvs = pvsIn(lat, lon, lat, lon);
+      // areas.json (3 MB) is BC and Alberta only: not waited for east of them.
+      if (!pvs.length || (lon < -109 && lat < 61)) try { areas = areas || (await load("areas")).areas; } catch { failed = !areas; }
+      await loadPv(pvs);
+      if (pvs.some((k) => !pvGot[k])) failed = true;
       const r = at(A(), lat, lon);
       if (failed) r.failed = true;   // the outlines didn't load: callers say so instead of "none here" (ADV bug hunt M2, 2026-12-11)
+      r.built = (pvs.length ? pvs.map((k) => fileDate[`areas-${k}`]) : [fileDate.areas]).filter(Boolean).sort()[0] || "";   // the oldest file read for this place (rule 9)
       return r;
     },
     async areasIn(s, w, n, e) {
@@ -2738,6 +2780,16 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     openAt(lat, lon) {
       map.setView([lat, lon], Math.max(map.getZoom(), 11));
       tapSpot(lat, lon);
+    },
+    // The place that leads this spot's card (no hunting, closed or limited, ask first, a town), for Ask's answer: the same
+    // heading, rule and source as the card. null: none on the map here. failed: the outlines didn't load.
+    async leadAt(lat, lon) {
+      const a = await this.areasAt(lat, lon);
+      let stop = null;
+      for (const x of a) { const k = AREA_KINDS[x.k], rank = k ? areaRank(x) : 0; if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k }; }
+      if (!stop) return a.failed ? { failed: true } : null;
+      const { rank, x, k } = stop, kind = lab(x, k);
+      return { rank, head: STOP_HEAD[rank], kind, name: x.n && x.n !== kind ? x.n : "", extra: x.d && (x.k === "closed" || x.k === "refuge") ? x.d : "", rule: ruleOf(x, k), src: stopSrc(x), upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
     },
     async zoneAt(lat, lon) {
       try { zones = zones || (await load("zones")).zones; } catch {}
@@ -2788,8 +2840,22 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
           else if (u.p === "mb" && mbRows(smb, u.id)) { rows = mbRows(smb, u.id); link = smb.url || link; src = `${smb.datesSrc || "Manitoba Hunting Guide"} (big game, typed in) and Manitoba's GHA Hunting Season Table`; }
           else if (sx[u.p]) { rows = sx[u.p].wmu[u.id]; link = sx[u.p].url || link; src = sx[u.p].src || src; }
           const mb = u.p === "mb" && smb && smb.gha[u.id];
-          return { p: u.p, label: u.p === "bc" ? `MU ${u.id}` : u.p === "ab" ? `WMU ${u.id}` : zoneName(u, true), rows: rows && rows.length ? rows : null, mb: mb || null, link, src };
+          return { p: u.p, label: u.p === "bc" ? `MU ${u.id}` : u.p === "ab" ? `WMU ${u.id}` : zoneName(u, true), rows: rows && rows.length ? rows : null, mb: mb || null, link, src, upd: updLine(`seasons-${u.p}`, "Seasons") };
         });
+      },
+      // Ask's answer: the zone's season rows on one date, for the animals of a pattern or all of them. open: the names in
+      // season that day; list: each animal asked, with its rows that day (or all its dates when none is open). next: every
+      // date read is last season's. null: no zone here, or its dates aren't read.
+      async seasonsOn(lat, lon, date, re) {
+        const u = (await this.seasonsAt(lat, lon)).find((z) => z.rows), on = new Date(date + "T12:00");
+        if (!u) return null;
+        const all = u.p === "qc" ? [...u.rows, ...zecRows(await load("seasons-qc"), at(A(), lat, lon))] : u.rows;
+        const rows = re ? all.filter((r) => re.test(r[0])) : all, by = new Map();
+        for (const r of rows) (by.get(r[0]) || by.set(r[0], []).get(r[0])).push(r);
+        const say = (r) => `${r[1] ? r[1] + ": " : ""}${r[2] ? r[2] + ", " : ""}${r[3]}${r[4] ? " †" : ""}`;
+        const list = [...by.entries()].map(([name, rs]) => { const now = rs.filter((r) => openNow(r[3], on)), known = rs.some((r) => /^closed\b/i.test(r[3] || "") || (openNow(r[3], on) != null && !datesPast(r[3], on)));
+          return { name, open: now.length ? true : known ? false : null, rows: [...new Set((now.length ? now : rs).map(say))], dates: [...new Set(rs.map(say))] }; });
+        return { zone: u.label, src: u.src, upd: u.upd, open: openNames(rows, on), list: list.sort((a, b) => (b.open === true) - (a.open === true)), next: listPast(all, on) };
       },
       openAt: (lat, lon) => { setSpot(lat, lon, "tap"); showSpot(lat, lon); scrollPanel($("hnSpot")); },
       // today.js: the place that leads a card here where hunting is off or by permission (national park, ecological
