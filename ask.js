@@ -1210,17 +1210,24 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       if (!H) { out.innerHTML = `<p class="ask-note">Hunting isn't loaded yet. Try again in a moment.</p>`; return; }
       // The land first: "can I hunt in Banff" answered "No hunting zone found here" with "See the seasons here", and only
       // the card behind it said no hunting (339 real questions, 2027-01-01).
-      const [zone, lead] = await Promise.all([H.zoneAt ? H.zoneAt(at.c[0], at.c[1]).catch(() => "") : "", H.leadAt ? H.leadAt(at.c[0], at.c[1]).catch(() => ({ failed: true })) : null]);
+      const late = {}, lead = H.leadAt ? H.leadAt(at.c[0], at.c[1]).catch(() => ({ failed: true })) : Promise.resolve(null);
+      const zone = H.zoneAt ? await H.zoneAt(at.c[0], at.c[1]).catch(() => "") : "";
+      // 1 second at most for the outlines on a slow connection: the answer shows with a note, and the rule goes in when it arrives.
+      const first = await Promise.race([lead, new Promise((r) => setTimeout(() => r(late), 1000))]);
       if (stale()) return;
-      const stop = lead && lead.head ? lead : null;
-      out.innerHTML = `<h3>${esc(at.you ? "Where you are" : at.name || "This spot")}</h3>
-        ${stop ? `<div data-lead="${stop.rank}"><p><b>${esc(stop.head)}</b></p><p><span>${esc(stop.kind)}</span>${stop.name ? ` · <span>${esc(stop.name)}</span>` : ""}</p><p>${esc(stop.rule)}</p>
-          <p class="ask-note"><span>Source:</span> <span>${esc(stop.src)}</span>${stop.upd ? ` · <span>${esc(stop.upd)}</span>` : ""}</p></div>` : ""}
-        ${zone ? `<p>In <b>${esc(zone)}</b>.</p>` : stop ? "" : "<p>No hunting zone found here.</p>"}
-        ${lead && lead.failed ? `<p class="ask-note">The outlines of parks, towns and closures didn't load, so they aren't checked here.</p>` : ""}
-        <button type="button" class="ask-act" data-go>${stop ? "See the rules here" : `🦌 See the seasons here${p.species ? ` for ${esc(p.species)}` : ""}`}</button>
-        <p class="ask-note">${stop ? "The outline may be off by a few metres; the regulations and signs on site decide." : `The spot card lists the seasons open today, the land (parks, no-shooting areas), the season dates and the rules for the zone, from the province's regulations${p.date !== localDay() ? `: check the dates for ${esc(dayName(p.date))}` : ""}. Rules change: check the current regulations before you hunt.`}</p>`;
-      out.querySelector("[data-go]").addEventListener("click", () => { close(); H.openAt(at.c[0], at.c[1]); if (window.tfSnapTo) window.tfSnapTo("half"); });
+      const show = (x) => {
+        const stop = x && x.head ? x : null;
+        out.innerHTML = `<h3>${esc(at.you ? "Where you are" : at.name || "This spot")}</h3>
+          ${stop ? `<div data-lead="${stop.rank}"><p><b>${esc(stop.head)}</b></p><p><span>${esc(stop.kind)}</span>${stop.name ? ` · <span>${esc(stop.name)}</span>` : ""}</p>${stop.extra ? `<p>${esc(stop.extra)}</p>` : ""}<p>${esc(stop.rule)}</p>
+            <p class="ask-note"><span>Source:</span> <span>${esc(stop.src)}</span>${stop.upd ? ` · <span>${esc(stop.upd)}</span>` : ""}</p></div>` : ""}
+          ${zone ? `<p>In <b>${esc(zone)}</b>.</p>` : stop ? "" : "<p>No hunting zone found here.</p>"}
+          ${x === late ? `<p class="ask-note">Checking the outlines of parks, towns and closures here…</p>` : x && x.failed ? `<p class="ask-note">The outlines of parks, towns and closures didn't load, so they aren't checked here.</p>` : ""}
+          <button type="button" class="ask-act" data-go>${stop || x === late ? "See the rules here" : `🦌 See the seasons here${p.species ? ` for ${esc(p.species)}` : ""}`}</button>
+          <p class="ask-note">${stop ? "The outline may be off by a few metres; the regulations and signs on site decide." : `The spot card lists the seasons open today, the land (parks, no-shooting areas), the season dates and the rules for the zone, from the province's regulations${p.date !== localDay() ? `: check the dates for ${esc(dayName(p.date))}` : ""}. Rules change: check the current regulations before you hunt.`}</p>`;
+        out.querySelector("[data-go]").addEventListener("click", () => { close(); H.openAt(at.c[0], at.c[1]); if (window.tfSnapTo) window.tfSnapTo("half"); });
+      };
+      show(first);
+      if (first === late) lead.then((x) => { if (!stale()) show(x); });
     },
 
     // Fishing: stocked waters near the place (for the fish named), or the spot card.

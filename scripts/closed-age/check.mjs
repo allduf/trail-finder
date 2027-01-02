@@ -129,6 +129,9 @@ export async function closedAgeCheck(h) {
         const bad = [];
         judge(bad, "Halifax", await spot(page, HUNT, TOWNS.ns.slice(0, 2), 8000), "Shooting is often banned here", ["Halifax", "within town limits", "402 m (rifle) of a home", "Nova Scotia Hunting and Furharvesting Summary"]);
         judge(bad, "Québec", await spot(page, HUNT, TOWNS.qc.slice(0, 2), 8000), "Shooting is often banned here", ["Québec", "restrict or fully ban", "Statistics Canada"]);
+        // The seasons fold stays, plain: no green "in season today" under the lead.
+        const t = await page.evaluate(() => document.querySelector("#hnSpot").textContent);
+        if (/in season today/.test(t)) bad.push('Québec: still says "in season today"');
         if (bad.length) throw new Error(bad.join("; "));
       }, 300);
       await step(p, "hunt", "Ask leads with the rule where hunting is closed or shooting is often banned", async () => {
@@ -142,6 +145,14 @@ export async function closedAgeCheck(h) {
           for (const x of no) if (t.includes(x)) bad.push(`"${q}": still says "${x}"`);
           await page.evaluate(() => { const d = document.querySelector("dialog.ask-dlg"); d.querySelector(".ask-out").innerHTML = ""; d.close(); });
         }
+        // Outlines that take their time: the answer shows within 2 seconds with a note, never "no zone, see the seasons".
+        const slow = await page.evaluate(async () => { const H = window.tfHunt, keep = H.leadAt; let go; H.leadAt = () => new Promise((r) => { go = r; });
+          const t0 = Date.now(), txt = () => document.querySelector("dialog.ask-dlg .ask-out").textContent; window.tfAsk.open("can I hunt in Banff");
+          while (Date.now() - t0 < 8000 && !document.querySelector("dialog.ask-dlg .ask-out [data-go]")) await new Promise((r) => setTimeout(r, 30));
+          const first = txt(); go({ rank: 6, head: "No hunting here", kind: "National park", name: "Banff", rule: "x", src: "y", upd: "" }); await new Promise((r) => setTimeout(r, 50));
+          const then = txt(); H.leadAt = keep; document.querySelector("dialog.ask-dlg").close(); return { first, then }; });
+        if (!/Checking the outlines/.test(slow.first) || /See the seasons here/.test(slow.first)) bad.push(`slow outlines: "${slow.first.slice(0, 120)}"`);
+        if (!/No hunting here/.test(slow.then)) bad.push("the rule didn't go in when the outlines arrived");
         if (bad.length) throw new Error(bad.join("; "));
       }, 300);
       // The card of a place linked to a BC recreation site (Hiking's places, Adventure moto's campsites) is built the same

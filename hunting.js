@@ -971,7 +971,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     zones: () => [`<li class="wide">${sw(C.zone, "line")}Hunting zone edge (MU, WMU, zone, GHA...)</li>`],
     leh: () => [`<li>${sw(C.leh, "dash")}Limited entry zone</li>`],
     rules: () => [`<li>${sw(C.no, "hatch")}No hunting</li>`, `<li>${sw(C.vary, "soft")}Park: rules vary</li>`, `<li>${sw(C.open, "edge")}Hunting often allowed in season (ZEC: register)</li>`,
-      `<li>${sw(C.town, "soft")}Town: no shooting</li>`, `<li>${sw(C.closure, "dot")}Vehicle closure</li>`,
+      `<li>${sw(C.town, "soft")}Town: shooting often banned</li>`, `<li>${sw(C.closure, "dot")}Vehicle closure</li>`,
       `<li class="wide">${sw(C.reserve, "edge")}Conservation group's preserve: ask first</li>`],   // a land trust's preserve is drawn in the same violet, and is no First Nation's land
     fn: () => [`<li class="wide">${sw(C.reserve, "edge")}Reserve, Metis settlement or settlement land: ask first</li>`],
     land: () => [`<li>${sw(C.open)}Crown land: public</li>`, `<li>${sw(C.private)}Private land: ask</li>`, `<li>${sw(GRAZE_COLOR)}Grazing lease: ask</li>`, `<li class="wide">${sw(C.green, "dash")}Alberta Green Area: public forest</li>`,
@@ -1867,7 +1867,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     a = at(A(), lat, lon);
     const has = (p) => z.some((u) => u.p === p), bcab = z.some((u) => u.p === "bc" || u.p === "ab");
     // Hunting off or by permission here (national park, ecological reserve, refuge, reserve): nothing on the card invites (H1).
-    const shut = a.some((x) => AREA_KINDS[x.k] && areaRank(x) >= 4);
+    // A town too (rank 1): under "Shooting is often banned here" the seasons fold still said "1 in season today" in green.
+    const shut = a.some((x) => AREA_KINDS[x.k] && areaRank(x));
     // No zone at the spot (a national park): Alberta by its own outlines first, the rough border line only after
     // (Jasper is west of that line and read as BC, with a "Crown land (BC)" chip; M14).
     const abHere = has("ab") || (!z.length && (a.some((x) => x.p === "ab") || (inAlberta(lat, lon) && !a.some((x) => !x.p || x.p === "bc"))));
@@ -1945,7 +1946,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       // extra (a Manitoba closure's or a refuge's own description) goes with the lead: its Rules row, which said it, is left out.
       if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k, link, extra, upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
       if (x.k === "green" || x.k === "provforest") continue;
-      const say = k.no ? `${["reserve", "metis", "settle", "trust"].includes(x.k) ? "Ask first" : "No hunting"}: ${lab(x, k)}` : x.k === "town" ? `No shooting: ${x.n || "town"}` : x.k === "mvpr" ? "No motor vehicles"
+      const say = k.no ? `${["reserve", "metis", "settle", "trust"].includes(x.k) ? "Ask first" : "No hunting"}: ${lab(x, k)}` : x.k === "town" ? (townBy(x) ? `Shooting limits in town: ${x.n}` : `No shooting: ${x.n || "town"}`) : x.k === "mvpr" ? "No motor vehicles"
         : x.k === "zec" ? `ZEC ${x.n.replace(/^Zec\s+/i, "")}: register` : x.k === "outfit" ? "Outfitter only" : lab(x, k);
       areaChips.push([x, `<span class="hn-chip" style="--c:${k.color}">${esc(say)}</span>`]);
     }
@@ -2011,7 +2012,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const x = pv && window.tfCrown ? await window.tfCrown.at(lat, lon, pv).catch(() => null) : null;
     // Under "No hunting here" the card showed a green "Crown land" chip and "hunting, fishing, hiking and camping are
     // often allowed" (Parc national d'Oka; Fable Hunting bug hunt pass 2, H1, 2026-12-14): grey, and the lead's rule stands.
-    const shut = stopRank(seq) >= 4, c = x && (shut ? "#868e96" : x.c);
+    const shut = stopRank(seq) >= 1, c = x && (shut ? "#868e96" : x.c);
     if (x) liveOut(seq, [`<li style="border-color:${c}"><b>Land: ${esc(x.t)}</b>${shut && /often allowed|usually allowed/.test(x.d) ? UNDER_RULE : esc(x.d)}</li>`], x.chip ? [x.chip, c] : LAND_CHIP[x.k] ? [LAND_CHIP[x.k], c] : ["Land owner not mapped", c]);
     else liveOut(seq, [`<li style="border-color:#868e96"><b>Land: owner not known here</b>${pv ? "The province's land map didn't answer (no signal, or their map server is down): try again later. " : "The app has no land owner map here. "}Land can be private, Crown, First Nations or settlement land: check before you hunt.</li>`], ["Land owner not known", "#868e96"]);
   }
@@ -2755,8 +2756,10 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     // outlines as the Hunting rules layer ({ k, n, p, b, g } with g as flat [lat, lon, ...] rings).
     async areasAt(lat, lon) {
       let failed = false;
-      try { areas = areas || (await load("areas")).areas; } catch { failed = !areas; }
-      const pvs = pvsIn(lat, lon, lat, lon); await loadPv(pvs);
+      const pvs = pvsIn(lat, lon, lat, lon);
+      // areas.json (3 MB) is BC and Alberta only: not waited for east of them.
+      if (!pvs.length || (lon < -109 && lat < 61)) try { areas = areas || (await load("areas")).areas; } catch { failed = !areas; }
+      await loadPv(pvs);
       if (pvs.some((k) => !pvGot[k])) failed = true;
       const r = at(A(), lat, lon);
       if (failed) r.failed = true;   // the outlines didn't load: callers say so instead of "none here" (ADV bug hunt M2, 2026-12-11)
@@ -2784,7 +2787,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       for (const x of a) { const k = AREA_KINDS[x.k], rank = k ? areaRank(x) : 0; if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k }; }
       if (!stop) return a.failed ? { failed: true } : null;
       const { rank, x, k } = stop, kind = lab(x, k);
-      return { rank, head: STOP_HEAD[rank], kind, name: x.n && x.n !== kind ? x.n : "", rule: ruleOf(x, k), src: stopSrc(x), upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
+      return { rank, head: STOP_HEAD[rank], kind, name: x.n && x.n !== kind ? x.n : "", extra: x.d && (x.k === "closed" || x.k === "refuge") ? x.d : "", rule: ruleOf(x, k), src: stopSrc(x), upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
     },
     async zoneAt(lat, lon) {
       try { zones = zones || (await load("zones")).zones; } catch {}
