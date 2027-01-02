@@ -26,11 +26,11 @@ for (const pl of Object.keys(P)) for (const s of Object.keys(EN)) { if (pl === "
 const todo = jobs.filter(j => new RegExp(ONLY).test(`${j.pl}-${j.s}-${j.lang}`));
 const b = await chromium.launch(process.env.TF_CHROME ? { channel: process.env.TF_CHROME } : {});
 const text = (p) => p.evaluate(() => { const d = [...document.querySelectorAll("dialog[open]")].filter(x => x.querySelector(".ask-out")).pop(); if (d) return [d.querySelector(".ask-head").innerText, d.querySelector(".ask-out").innerText];
-  const r = document.querySelector("#mtDay"); return r && !r.hidden && r.innerText.trim() ? ["Rides card", r.innerText] : null; });   // ADV rides answer on the map's card
-const press = (p, re) => p.evaluate((re) => { const r = new RegExp(re), x = [...document.querySelectorAll("dialog[open] button, dialog[open] a")].find(b => r.test(b.textContent.trim())); if (x) x.click(); return !!x; }, re).catch(() => false);
+  const r = ["#mtFind", "#mtDay"].map((q) => document.querySelector(q)).find((e) => e && !e.hidden && e.innerText.trim()); return r ? ["Rides card", r.innerText] : null; });   // ADV rides answer on the map's card
+const press = (p, re) => p.evaluate((re) => { const r = new RegExp(re), x = [...document.querySelectorAll("dialog[open] button, dialog[open] a, .rk-btns button")].find(b => r.test(b.textContent.trim())); if (x) x.click(); return !!x; }, re).catch(() => false);
 // The card the first result opened: the sport's own cards, or the MTB trail sheet.
 const cardText = () => { const vis = (e) => e && !e.hidden && e.offsetParent !== null && e.innerText.trim().length > 20;
-  const all = ["#hkHike","#hkPlace","#fsSpot","#hnSpot","#mtDay","#mtRoute","#mtSpot","#mtNear","#skDetail","#skSpot","#skStation","#skPlan","#detail"].map((s) => document.querySelector(s)).filter(vis);
+  const all = ["#hkHike","#hkPlace","#fsSpot","#hnSpot","#mtFind","#mtDay","#mtRoute","#mtSpot","#mtNear","#skDetail","#skSpot","#skStation","#skPlan","#detail"].map((s) => document.querySelector(s)).filter(vis);
   const d = [...document.querySelectorAll("dialog[open]")].pop();
   return [...all, d].filter(Boolean).map((c) => (c.id ? "#" + c.id : "window") + "\n" + c.innerText.slice(0, 4000)).join("\n\n") || "page\n" + document.body.innerText.replace(/^[\s\S]*?contributors/, "").slice(0, 3000); };
 async function one(j) {
@@ -48,7 +48,7 @@ async function one(j) {
     await p.waitForTimeout(3000);
     for (const [i, q0] of j.qs.entries()) {
       const q = q0.replace("{P}", name); bad = {}; errs = [];
-      const t0 = Date.now(); await p.evaluate((q) => { document.querySelectorAll("dialog[open]").forEach(d => { try { d.close(); } catch {} }); window.tfAsk.open(q); }, q);
+      const t0 = Date.now(); await p.evaluate((q) => { document.querySelectorAll("dialog[open]").forEach(d => { try { d.close(); } catch {} }); ["#mtFind", "#mtDay"].forEach((s) => { const e = document.querySelector(s); if (e) e.hidden = true; }); window.tfAsk.open(q); }, q);
       let last = "", at = 0, x = null;
       for (let k = 0; k < 75; k++) { await p.waitForTimeout(400); await press(p, "^(No thanks|Non merci|I understand and accept|Je comprends et j.accepte)"); x = await text(p); const s = JSON.stringify(x); if (s !== last) { last = s; at = Date.now() - t0; } const waiting = /ask-wait/.test(await p.evaluate(() => [...document.querySelectorAll("dialog[open] .ask-wait")].map(e => e.className).join())); if (!waiting && x && Date.now() - t0 - at > (x[0] === "Rides card" ? 9000 : 3200)) break; }
       const shot = `${SHOTS}/${id}-${i}.png`; await p.screenshot({ path: shot }).catch(() => {});
@@ -56,7 +56,7 @@ async function one(j) {
       // the first result's card
       let card = null; const tapped = await p.evaluate(() => { const b = document.querySelector("dialog[open] .ask-out ol button, dialog[open] .ask-out .ask-act, dialog[open] .ask-out li button"); if (!b) return null; b.click(); return b.textContent.trim().slice(0, 100); });
       if (tapped) {
-        for (let k = 0, was = null, same = 0; k < 24 && same < 4; k++) { await p.waitForTimeout(600); card = await p.evaluate(cardText); same = card && card === was ? same + 1 : 0; was = card; }
+        for (let k = 0, was = null, same = 0; k < 24 && same < 4; k++) { await p.waitForTimeout(600); await press(p, "^(I understand and accept|Je comprends et j.accepte)"); card = await p.evaluate(cardText); same = card && card === was ? same + 1 : 0; was = card; }
         await p.screenshot({ path: shot.replace(".png", "-card.png") }).catch(() => {});
         await p.evaluate(() => [...document.querySelectorAll("[data-back-close], #detail .back")].filter((b) => b.offsetParent !== null && !b.closest("dialog")).forEach((b) => b.click())).catch(() => {});
       }
