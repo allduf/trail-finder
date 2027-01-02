@@ -8555,7 +8555,7 @@ out body;`;
           if (f && f.v === 1) {
             await breather();
             Object.assign(zd, zoneExtras(f, list));
-            if ((f.mvRef || []).length) { mvWait.push([f, zd]); mvLoad(); mvWarm(); }
+            if ((f.mvRef || []).length) { mvWait.push([{ mvRef: f.mvRef }, zd]); mvLoad(); mvWarm(); }
             if (state.roads || state.areas) { areaKey = ""; drawRoadExtras(); }
           }
           return zd;
@@ -9233,7 +9233,13 @@ out body;`;
     state.roads = want;
     // Phones load no roads with Forest roads and Logging areas off: the ones Adventure moto loaded don't stay behind as
     // plain lines in the next sport (Sport switch test, 2026-12-08); they load again where needed.
-    if (!want && !state.areas && phoneMQ.matches) roadData.forEach((z, id) => { if (z) { roadData.delete(id); roadLoads.delete(id); } });
+    if (!want && !state.areas && phoneMQ.matches) {
+      // Their closures go with them: still waiting for the shared file, each visit to Adventure moto kept its roads in memory
+      // for good (about 10 MB a visit, long-use test 2027-01-01); already shown, they never came back with the roads.
+      roadData.forEach((z, id) => { if (z) { z.areas.forEach((a) => { if (a.type === "mv") mvShown.delete(a.m.id); }); roadData.delete(id); roadLoads.delete(id); } });
+      const kept = new Set(roadData.values());
+      mvWait.splice(0).forEach((x) => { if (kept.has(x[1])) mvWait.push(x); });
+    }
     keyWas["Forest roads"] = want;   // the sport's own setting, not the rider turning it on: the Key doesn't pop open (conditions test 2026-12-08)
     syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats(); drawRoadExtras();
   });

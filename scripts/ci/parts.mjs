@@ -29,7 +29,7 @@ export const PARTS = {
   // turning, memory (870).
   speed: [
     [],
-    ["laptop moto", "laptop ski"],                          // 680
+    ["laptop moto", "laptop ski", "motoVisits"],            // 680 + 65
     ["laptop mtb", "switches", "photos", "native"],         // 340 + 145 + 45 + 85
   ],
   // scripts/conditions-test.mjs. Part 1: weak, dead, cut and dropping signal, airplane mode, a new version (515), and

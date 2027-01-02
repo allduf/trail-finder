@@ -342,7 +342,9 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // ---------- storage: IndexedDB "trail-finder-rides" (separate from the trail cache) ----------
   // rides: one record per saved ride, with its GPS points. photos: one record per photo (rideId index).
   // current: the ride being recorded, saved every few seconds so a closed page doesn't lose it.
-  const dbP = new Promise((resolve, reject) => {
+  // Opened again when iOS drops the connection while the app is in the background (as in navigate.js).
+  let dbP = null;
+  const openDb = () => dbP || (dbP = new Promise((resolve, reject) => {
     const r = indexedDB.open("trail-finder-rides", 1);
     r.onupgradeneeded = () => {
       const db = r.result;
@@ -350,11 +352,12 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       db.createObjectStore("photos", { keyPath: "id" }).createIndex("rideId", "rideId");
       db.createObjectStore("current", { keyPath: "id" });
     };
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
+    r.onsuccess = () => { r.result.onclose = () => { dbP = null; }; resolve(r.result); };
+    r.onerror = () => { dbP = null; reject(r.error); };
+  }));
+  const txn = async (names, mode) => { try { return (await openDb()).transaction(names, mode); } catch { dbP = null; return (await openDb()).transaction(names, mode); } };
   function done(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-  async function os(name, mode = "readonly") { return (await dbP).transaction(name, mode).objectStore(name); }
+  async function os(name, mode = "readonly") { return (await txn(name, mode)).objectStore(name); }
   const dbGet = async (s, k) => done((await os(s)).get(k));
   const dbAll = async (s) => done((await os(s)).getAll());
   const dbPut = async (s, v) => done((await os(s, "readwrite")).put(v));
@@ -511,9 +514,12 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   const freeGps = () => { if (!gps && !mapRides() && window.tfGps && tfGps.release) tfGps.release(); };
 
   function showGps(text, warn) { const el = $("gpsMsg"); el.textContent = text; el.classList.toggle("warn", !!warn); }
-  function onFix(pos) {
+  // more: a fix the page slept through, newer ones right behind it (native-gps.js): recorded, drawn with the last one.
+  let lineOld = false;
+  function onFix(pos, more) {
     const c = pos.coords, t = pos.timestamp || Date.now();
     lastFix = { c, t };
+    if (more) { lineOld = keepFix(c, t) || lineOld; return; }
     const ll = [c.latitude, c.longitude];
     if (!youMarker) { youMarker = L.marker(ll, { icon: youIcon, interactive: false }).addTo(recMap); recMap.setView(ll, 16); }
     else youMarker.setLatLng(ll);
@@ -521,18 +527,26 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     const weak = c.accuracy > MAX_ACC_M;
     if (weak) showGps(`Weak GPS signal (±${Math.round(c.accuracy)} m). Waiting for a better fix…`, true);
     else showGps(rec ? `Recording · GPS ±${Math.round(c.accuracy)} m` : `GPS ready (±${Math.round(c.accuracy)} m)`);
-    if (!rec || (weak && !(window.tfRideStats.weakOk && window.tfRideStats.weakOk(c.accuracy, t, rec.points[rec.points.length - 1])))) return;
+    const was = lineOld, kept = keepFix(c, t);
+    lineOld = false;
+    if (was) recLine.setLatLngs(rec ? rec.points.map((p) => [p[0], p[1]]) : []);
+    else if (kept) recLine.addLatLng([kept[0], kept[1]]);
+    if (!was && !kept) return;
+    saveCurrent(was);
+    renderLive();
+  }
+  // Adds a fix to the ride when it is good enough and far enough from the last one; gives the point, or null.
+  function keepFix(c, t) {
+    if (!rec || (c.accuracy > MAX_ACC_M && !(window.tfRideStats.weakOk && window.tfRideStats.weakOk(c.accuracy, t, rec.points[rec.points.length - 1])))) return null;
     const p = [+c.latitude.toFixed(6), +c.longitude.toFixed(6), c.altitude == null ? null : +c.altitude.toFixed(1), t, Math.round(c.accuracy)];
     const last = rec.points[rec.points.length - 1];
     if (last) {
       const d = metres(last, p), dt = (t - last[3]) / 1000;
-      if (d < MIN_STEP_M) return;
-      if (dt > 0 && dt < 10 && d / dt > (window.tfRideStats.maxMs ? window.tfRideStats.maxMs(rec.sport) : MAX_SPEED_MS)) return;
+      if (d < MIN_STEP_M) return null;
+      if (dt > 0 && dt < 10 && d / dt > (window.tfRideStats.maxMs ? window.tfRideStats.maxMs(rec.sport) : MAX_SPEED_MS)) return null;
     }
     rec.points.push(p);
-    recLine.addLatLng([p[0], p[1]]);
-    saveCurrent(false);
-    renderLive();
+    return p;
   }
   function onGpsError(err) {
     if (err.code === 1) {
@@ -842,7 +856,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // In one step, waiting until it is on disk: put a recording under its new id and take the old one out, so it is never in
   // neither place. ifFree: only when no ride is being recorded ("current"); gives false when one is.
   async function swapCurrent(oldId, v, ifFree) {
-    const t = (await dbP).transaction("current", "readwrite"), st = t.objectStore("current");
+    const t = await txn("current", "readwrite"), st = t.objectStore("current");
     let ok = true;
     const go = () => { st.put(v); st.delete(oldId); };
     if (ifFree) { const q = st.get("current"); q.onsuccess = () => { if (q.result) ok = false; else go(); }; } else go();
