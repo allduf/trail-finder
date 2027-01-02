@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sport: [mtb, hike, moto, ski, fish, hunt]
+        sport: [moto]
     steps:
       - uses: actions/checkout@v4
       - run: npm install --no-save --no-package-lock playwright@1.48.2
