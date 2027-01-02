@@ -13219,8 +13219,11 @@ async function advHunt4Check() {
     const r = await page.evaluate(() => {
       const at = new Date(Date.now() - 26 * 3600e3).toISOString(), h = document.createElement("div");
       h.innerHTML = window.tfMoto.closuresTest({ items: [{ type: "fire", stop: true, label: "Evacuation order (leave now): Kept order", at, a: 0, b: 1 }], failed: [], old511: 0, missed511: [], at: Date.now() });
-      return { text: h.textContent, want: `as of ${window.tfAsOf(Date.parse(at))}` };
+      const gap = document.createElement("div");
+      gap.innerHTML = window.tfMoto.closuresTest({ items: [], failed: [], fireGap: true, old511: 0, missed511: [], at: Date.now() });
+      return { text: h.textContent, gap: gap.textContent, want: `as of ${window.tfAsOf(Date.parse(at))}` };
     });
+    if (/No (other )?closures/.test(r.gap) || !/a wildfire list for this route couldn't be read/.test(r.gap)) throw new Error(`with a fire list not read for a week the card reads "${r.gap.slice(0, 160)}"`);
     if (!r.text.includes(r.want)) throw new Error(`the route card reads "${r.text.slice(0, 160)}", without "${r.want}"`);
   }, 0);
   await step(p, "advhunt", "Adventure moto: a New route after leaving the route is checked for closures", async () => {
