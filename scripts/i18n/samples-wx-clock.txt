@@ -22,3 +22,7 @@ Loam moisture index at 1 p.m. ||| Indice d'humidité du loam à 13 h
 Freeze line: the height where the soil reaches 0°C, the middle of 2 weather models (ICON 900 m, GFS 1,200 m). An estimate: shade, sun and snow change it on the ground. ||| Limite de gel : la hauteur où le sol atteint 0 °C, la valeur du milieu de 2 modèles météo (ICON 900 m, GFS 1 200 m). Une estimation : l'ombre, le soleil et la neige la changent sur le terrain.
 Height goes up, time goes right. The strip under the chart says where this spot is each hour. Tap the chart to see that hour on the map. Middle value of 2 weather models from ||| La hauteur monte, le temps va vers la droite. La bande sous le graphique indique où se trouve cet endroit à chaque heure. Touchez le graphique pour voir cette heure sur la carte. Valeur du milieu de 2 modèles météo, par
 Next with very little smoke: Wed 9 a.m. ||| Prochaine période avec très peu de fumée : mer. 9 h.
+Satellite 3:05 p.m. ||| Satellite, 15 h 05
+Satellite 3:05 p.m. · 40% cloud ||| Satellite, 15 h 05 · 40 % de nuages
+4:05 p.m. (1 h) ||| 16 h 05 (1 h)
+Forecast, next 3 days, to Mon 5 p.m., map centre: 2 mm rain. ||| Prévision, 3 prochains jours, jusqu'à lun. 17 h, centre de la carte : 2 mm de pluie.

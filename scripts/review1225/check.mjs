@@ -222,8 +222,8 @@ export async function review1225Check(h) {
     const f = await open("mtb", "fr");
     try {
       await step(f, "review", "French: radar and cloud times, kinds of place, At this spot, the measuring line", async () => {
-        const left = await f.page.evaluate(() => [["Today 2 pm", /^Aujourd'hui 14 h$/], ["Satellite 3:05 pm · 40% cloud", /^Satellite, 15 h 05 · 40 % de nuages$/], ["Forecast · 40% cloud · in cloud above 1,500 m", /^Prévision · 40 % de nuages · dans les nuages au-dessus de 1\s500 m$/],
-          ["Forecast, next 3 days, to Mon 5 pm, map centre: 2 mm rain.", /^Prévision, 3 prochains jours, jusqu'à lun\. 17 h, centre de la carte : 2 mm de pluie\.$/], ["Here 680 m", /^Ici 680 m$/], ["Town · QC", /^Ville · QC$/],
+        const left = await f.page.evaluate(() => [["Today 2 p.m.", /^Aujourd'hui 14 h$/], ["Satellite 3:05 p.m. · 40% cloud", /^Satellite, 15 h 05 · 40 % de nuages$/], ["Forecast · 40% cloud · in cloud above 1,500 m", /^Prévision · 40 % de nuages · dans les nuages au-dessus de 1\s500 m$/],
+          ["Forecast, next 3 days, to Mon 5 p.m., map centre: 2 mm rain.", /^Prévision, 3 prochains jours, jusqu'à lun\. 17 h, centre de la carte : 2 mm de pluie\.$/], ["Here 680 m", /^Ici 680 m$/], ["Town · QC", /^Ville · QC$/],
           ["Pass · British Columbia", /^Col · Colombie-Britannique$/], ["Sunset 4:15 p.m.", /^Coucher du soleil à 16 h 15$/], ["5 campsites on record", /^5 emplacements de camping/], ["Icefishing", /^Pêche sur glace$/], ["Show older changes (20)", /plus anciens \(20\)$/],
           ["Sent with it:", /^Envoyé avec\s:$/]].filter(([en, fr]) => !fr.test(window.tfLang.t(en))).map(([en]) => `${en} → ${window.tfLang.t(en)}`));
         if (left.length) throw new Error(left.join(" | "));
