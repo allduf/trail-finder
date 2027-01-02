@@ -35,12 +35,13 @@
   // Adventure moto calls it a group ride (the same share): its own words in the dialog, and the riders' bar on the map.
   const ride = () => sportNow() === "moto";
 
-  async function rpc(fn, args) {
+  async function rpc(fn, args, ms) {   // ms: given up after that long with no answer (Stop sharing tries again)
+    const ab = ms ? new AbortController() : null, abT = ab ? setTimeout(() => ab.abort(), ms) : 0;
     const r = await fetch(`${acct.url}/rest/v1/rpc/${fn}`, {
       method: "POST",
       headers: { apikey: acct.key, Authorization: `Bearer ${acct.key}`, "Content-Type": "application/json" },
-      body: JSON.stringify(args),
-    });
+      body: JSON.stringify(args), ...(ab ? { signal: ab.signal } : {}),
+    }).finally(() => clearTimeout(abT));
     if (!r.ok) {
       const t = await r.text().catch(() => "");
       throw Object.assign(new Error(/busy/.test(t) ? "Too many people sharing right now, try again later." : /not yours/.test(t) ? "This share belongs to another phone." : /live_put|function|schema/i.test(t) ? "Live location isn't available right now. Try again later." : "The server couldn't do that right now. Try again in a moment."), { raw: t, status: r.status });
@@ -262,7 +263,8 @@ dialog.live .lv-pin { flex: none; }
     try {
       for (const { at, done, ...a } of stopsQ().filter(stopDue)) {
         const last = Date.now() >= at + LATE_MS && putting !== a.p_secret;
-        try { await rpc("live_stop", a); } catch { failed = true; break; }
+        // (15 s: one that hung on a weak signal kept every later one waiting)
+        try { await rpc("live_stop", a, 15000); } catch { failed = true; break; }
         // (at: one stopped again meanwhile stays)
         ls.set("liveStops", stopsQ().flatMap((x) => (x.p_secret !== a.p_secret || x.at !== at ? [x] : last ? [] : [{ ...x, done: Date.now() }])));
       }
