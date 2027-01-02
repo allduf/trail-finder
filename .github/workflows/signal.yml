@@ -5,6 +5,11 @@ name: Signal test
 # simulator and an Android simulator on Wi-Fi, 5G, LTE, roaming, 3G, a weak signal, a very slow one, a signal dropping in
 # and out, Wi-Fi to cell and back, Wi-Fi with no internet and no service, each with and without power saving. Fails on
 # a black map, a blank map shown as the phone's map, a crash, or the web 3D map. See scripts/side-by-side/signal.mjs.
+# In parts side by side since 2027-01-02 (alex: "what we could do to make our work better and faster"): in one piece the
+# iPhone half took about 40 min and the Android half up to 54, and every app change waited for it. The iPhone opens run on
+# 2 Macs (GitHub gives us 5 at once, so no more), the Android ones on 4 machines from one build. signal.mjs (opensFor)
+# says which opens a part runs; the "slot" job's first step fails when one would run in no part or in two. The merge line
+# waits for the whole run ("Signal test"), so it passes only when every part did.
 on:
   pull_request:
     paths: ["ios-app/**", "android-app/**", "native-map.js", "scripts/side-by-side/signal.mjs", "scripts/side-by-side/run.mjs", "scripts/side-by-side/low-power.mjs", "scripts/side-by-side/android.sh", ".github/workflows/signal.yml"]
@@ -47,16 +52,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts/ci
+          sparse-checkout: |
+            scripts/ci
+            scripts/side-by-side
+            .github/workflows
+      - name: Every open runs in exactly one part (scripts/side-by-side/signal.mjs --check)
+        run: node scripts/side-by-side/signal.mjs --check
       - name: Wait for a free heavy test slot
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/heavy-slot.sh
 
   iphone:
+    name: iphone (${{ matrix.part }} of 2)
     needs: slot
+    strategy:
+      fail-fast: false   # the other part still says what it found
+      matrix:
+        part: [1, 2]
     runs-on: macos-15
-    timeout-minutes: 90
+    # 60 (was 90 for all of it): a part takes about 25 min.
+    timeout-minutes: 60
+    env:
+      TEST_PART: ${{ matrix.part }}/2
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90   # v1.7.0, pinned to one exact version
@@ -118,14 +136,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: signal-iphone
+          name: signal-iphone-${{ matrix.part }}
           path: out/
           if-no-files-found: ignore
 
-  android:
+  android-build:
+    # One test build for the 4 parts below: four builds at once would ask Maven Central four times (its "429 Too Many
+    # Requests", 2026-11-27 and 2026-12-10).
+    name: android (test build)
     needs: slot
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -161,6 +182,37 @@ jobs:
           # A tester's build number (versionCode 1 otherwise: the page then takes it for a build before 293).
           export ANDROID_VERSION_CODE=$(GH_TOKEN="${{ github.token }}" bash "$GITHUB_WORKSPACE/scripts/ci/android-test-code.sh") && echo "Test build number: $ANDROID_VERSION_CODE"
           cd android && for i in 1 2 3; do ./gradlew assembleDebug --no-daemon -q -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=2000 && break; [ "$i" = 3 ] && exit 1; echo "::warning::The Android build failed (try $i of 3): trying again"; sleep $((60 * i)); done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signal-android-build
+          path: android-app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  android:
+    name: android (${{ matrix.part }} of 4)
+    needs: android-build
+    strategy:
+      fail-fast: false   # the other parts still say what they found
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    # 45 (was 100 for all of it, with the build): a part takes about 20 min.
+    timeout-minutes: 45
+    env:
+      TEST_PART: ${{ matrix.part }}/4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: French words (i18n-fr.js)
+        run: node scripts/i18n/build.mjs
+      - name: The test build (job "android (test build)")
+        uses: actions/download-artifact@v4
+        with:
+          name: signal-android-build
+          path: android-app/android/app/build/outputs/apk/debug
       - name: Turn on the simulator's speed-up (KVM)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -179,6 +231,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: signal-android
+          name: signal-android-${{ matrix.part }}
           path: out/
           if-no-files-found: ignore

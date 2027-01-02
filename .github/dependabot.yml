@@ -1,0 +1,20 @@
+# Security fixes for the libraries the app builds use (alex 2027-01-02). GitHub already opened one pull request per
+# library and per folder (six were open at once on 2026-12-31, and nobody picks those up: the merge line leaves
+# Dependabot's pull requests alone, see merge-line.yml). With this file they come as ONE pull request for the iPhone
+# app, the Android app and the video maker together, so the shared app build round can take them in one go.
+# Only security fixes: "open-pull-requests-limit: 0" stops the plain "a newer version exists" pull requests.
+# Libraries in vendor/ have no package file: scripts/libraries-check.mjs and the monthly library check watch those.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /ios-app
+      - /android-app
+      - /tools/video/remotion
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    groups:
+      security-fixes:
+        applies-to: security-updates
+        patterns: ["*"]
