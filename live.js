@@ -37,16 +37,18 @@
 
   async function rpc(fn, args, ms) {   // ms: given up after that long with no answer (Stop sharing tries again)
     const ab = ms ? new AbortController() : null, abT = ab ? setTimeout(() => ab.abort(), ms) : 0;
-    const r = await fetch(`${acct.url}/rest/v1/rpc/${fn}`, {
-      method: "POST",
-      headers: { apikey: acct.key, Authorization: `Bearer ${acct.key}`, "Content-Type": "application/json" },
-      body: JSON.stringify(args), ...(ab ? { signal: ab.signal } : {}),
-    }).finally(() => clearTimeout(abT));
-    if (!r.ok) {
-      const t = await r.text().catch(() => "");
-      throw Object.assign(new Error(/busy/.test(t) ? "Too many people sharing right now, try again later." : /not yours/.test(t) ? "This share belongs to another phone." : /live_put|function|schema/i.test(t) ? "Live location isn't available right now. Try again later." : "The server couldn't do that right now. Try again in a moment."), { raw: t, status: r.status });
-    }
-    return r.status === 204 ? null : r.json();
+    try {
+      const r = await fetch(`${acct.url}/rest/v1/rpc/${fn}`, {
+        method: "POST",
+        headers: { apikey: acct.key, Authorization: `Bearer ${acct.key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(args), ...(ab ? { signal: ab.signal } : {}),
+      });
+      if (!r.ok) {
+        const t = await r.text().catch(() => "");
+        throw Object.assign(new Error(/busy/.test(t) ? "Too many people sharing right now, try again later." : /not yours/.test(t) ? "This share belongs to another phone." : /live_put|function|schema/i.test(t) ? "Live location isn't available right now. Try again later." : "The server couldn't do that right now. Try again in a moment."), { raw: t, status: r.status });
+      }
+      return r.status === 204 ? null : await r.json();
+    } finally { clearTimeout(abT); }   // the answer's body too: it can stall after its first line
   }
 
   const css = document.createElement("style");
