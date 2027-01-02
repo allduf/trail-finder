@@ -102,6 +102,20 @@ window.tfPhotosRow = function () { return '<button type="button" class="hub-card
 </head>
 <body>
 <title>Trail Finder</title>
+<script>
+// What is showing, as classes on the body: "on-layers" while Layers is open, and so on. Styles that depend on it use these,
+// never body:has(...) or .mapwrap:has(... :not([hidden])): with those, the browser worked out the style of the whole page
+// again for every little thing added or hidden anywhere (12 ms each time on a fast computer, in every sport, 2027-01-01;
+// scripts/sweep/check.mjs fails on it).
+(() => {
+  const ON = { "on-layers": "#layersMenu", "on-skspot": "#skSpot", "on-clbar": ".cl-bar", "on-sunbar": ".sun-bar", "on-planbar": ".sk-planbar", "on-lvbar": ".lv-bar", "on-offnote": ".off-here-note" };
+  const ANY = Object.values(ON).join(), body = document.body;
+  const set = () => { for (const c in ON) body.classList.toggle(c, !![...document.querySelectorAll(ON[c])].find((e) => !e.hidden)); };
+  const has = (l) => [...l].some((n) => n.nodeType === 1 && (n.matches(ANY) || n.querySelector(ANY)));
+  new MutationObserver((list) => { if (list.some((m) => (m.type === "attributes" ? m.target.matches(ANY) : has(m.addedNodes) || has(m.removedNodes)))) set(); })
+    .observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+})();
+</script>
 <!-- The map pictures' servers: connect while the page is still loading, so the first pictures don't wait for it. -->
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="preconnect" href="https://ibasemaps-api.arcgis.com">
@@ -1514,7 +1528,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
   body .map-tools #locate::before { content: "◎"; font-size: 1.5rem; line-height: 1; }
   body .map-tools #locate::after { content: none !important; }   /* also over the French "Moi" (i18n engine.js) */
   /* hidden while Layers, the first tip, or the cloud or photo sliders (full-width bars at the same height) are open */
-  body .map-tools:has(#layersMenu:not([hidden])) #locate, body:has(.cl-bar:not([hidden])) .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
+  body.on-layers .map-tools #locate, body.on-clbar .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
 }
 </style>
 

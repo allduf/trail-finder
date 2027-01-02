@@ -6,6 +6,7 @@
 //  - Adventure moto, Fuel & camp: the card waited for its layers.
 //  - Adventure moto, Day ride: the first loop came with the last one, after 15 to 21 s.
 //  - Mountain biking, Plan a route: 6 s, 2.5 of them waiting for a street server that had refused at once.
+//  - Every sport: seven :has(...) rules made each small change restyle the whole page, 12 ms a time (50 on a slow phone).
 //  - Old vs new photos: 3 to 5 s for the first ones, 6 to 12 s for all, asked one after the other.
 // Counted or played by the test, so a busy machine can't fail it.
 const AT = [50.1, -122.95], UPD = "2027-01-01T00:00:00Z";
@@ -46,6 +47,28 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
         if (!r.card) throw new Error("the card isn't there right after the tap");
         if (r.layers) throw new Error("the tap switches the layers on before its card can show");
         if (!r.then) throw new Error("the layers never came on");
+      }, 200);
+      // Every sport loads every sport's styles, so one sport shows it. Chromium only: it counts what the browser restyled.
+      if (p.ctx.browser().browserType().name() === "chromium") await step(p, "sweep", "a small change on the page doesn't make the browser restyle all of it", async () => {
+        const b = p.ctx.browser();
+        await wait(1500);
+        await b.startTracing(page, { categories: ["devtools.timeline", "blink.user_timing"] });
+        const all = await page.evaluate(() => {
+          const read = () => getComputedStyle(document.querySelector("#tabbar")).color + document.body.offsetHeight;
+          const el = document.createElement("div");
+          document.querySelector("#motoPane").append(el);
+          read();
+          performance.mark("sweep-a");
+          el.innerHTML = "<p>one</p>"; read();
+          el.hidden = true; read();
+          performance.mark("sweep-b");
+          el.remove();
+          return document.querySelectorAll("*").length;
+        });
+        const ev = JSON.parse((await b.stopTracing()).toString()).traceEvents, at = (n) => (ev.find((e) => e.name === n) || {}).ts;
+        const from = at("sweep-a"), to = at("sweep-b"), did = ev.filter((e) => e.name === "UpdateLayoutTree" && e.ts >= from && e.ts <= to).map((e) => e.args.elementCount || 0);
+        if (!from || !to || !did.length) throw new Error("the browser's own timeline wasn't read");
+        if (Math.max(...did) > 400) throw new Error(`${Math.max(...did)} of ${all} elements restyled for one line of text: a style rule with :has(...) reaches the whole page (see the "on-" classes in index.html)`);
       }, 200);
       await step(p, "sweep", "Day ride shows the first loop while the others are still being asked about", async () => {
         const r = await page.evaluate(async () => {

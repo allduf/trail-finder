@@ -257,8 +257,8 @@
 .offline-card li { display: flex; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .offline-card li div { flex: 1; min-width: 0; }
 /* three buttons go under the name: beside it, a phone showed "W…" for Whistler in French */
-.offline-card li:has(button + button + button) { flex-wrap: wrap; }
-.offline-card li:has(button + button + button) div { flex-basis: 100%; }
+.offline-card li.many { flex-wrap: wrap; }
+.offline-card li.many div { flex-basis: 100%; }
 .offline-card li b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .offline-card h3 { margin: 12px 0 0; font-size: .9rem; }
 .offline-card li .warn { display: block; color: #b45309; font-size: .8rem; font-weight: 600; }
@@ -469,6 +469,7 @@
     $("[data-saved-h]").hidden = !areas.length;
     $("[data-list]").innerHTML = areas.map((a) => { const up = upTo(a); return `<li><div><b>${sportIcon(sportOf(a))}${esc(a.name)}</b><span class="muted">${a.d3 ? "3D · " : ""}${mb(a.bytes)} · ${new Date(a.at).toLocaleDateString()}</span>${busy && a.name === savingName ? `<span class="muted">Saving now…</span>` : a.missing ? `<span class="warn">⚠ Not finished: ${files(a.missing)} missing${a.missingUrls ? ` (${whatsMissing(a.missingUrls)})` : ""}</span>` : `<span class="ok">✓ Works with no signal</span>`}${a.d3 && (+a.dz || 12) < 15 && !(busy && a.name === savingName) ? `<span class="muted" style="display:block">${esc(lessDetail(+a.dz || 12, sportOf(a)).replace(/^h/, "H"))}</span>` : ""}</div>
 ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-finish="${a.id}">Try again</button>` : up && !taken() ? `<button type="button" data-up="${a.id}">${up >= 15 ? "Full detail" : "More detail"}</button>` : ""}<button type="button" data-show="${a.id}">Show</button><button type="button" class="del" data-del="${a.id}">Delete</button></li>`; }).join("");
+    $("[data-list]").querySelectorAll("li").forEach((li) => li.classList.toggle("many", li.querySelectorAll(":scope > button").length > 2));
     const use = $("[data-use]");
     use.textContent = "";
     if (navigator.storage && navigator.storage.estimate) {
@@ -1461,8 +1462,8 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   const css2 = document.createElement("style");
   css2.textContent = `.off-here-note { position: absolute; z-index: 1000; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
   padding: 5px 10px; border-radius: 8px; background: rgba(20,30,25,.85); color: #fff; font: 600 12px/1.3 var(--font-body, system-ui); text-align: center; pointer-events: none; }
-body.box-on .off-here-note, .mapwrap:has(.sun-bar:not([hidden])) .off-here-note, body.hk-planning .off-here-note, body:has(.sk-planbar:not([hidden])) .off-here-note { display: none; }
-@media (max-width: 760px) { .mapwrap:has(.lv-bar:not([hidden])) .off-here-note { top: calc(env(safe-area-inset-top, 0px) + 132px); } }`;
+body.box-on .off-here-note, body.on-sunbar .off-here-note, body.hk-planning .off-here-note, body.on-planbar .off-here-note { display: none; }
+@media (max-width: 760px) { body.on-lvbar .off-here-note { top: calc(env(safe-area-inset-top, 0px) + 132px); } }`;
   document.head.append(css2);
   // One line says it, whatever the map (alex 2026-12-30, airplane mode: "No signal" twice at once in 3D, the longer one for
   // 20 s, and nothing on the flat map after opening the app again). The phone's own map prints these words itself

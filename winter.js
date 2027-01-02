@@ -908,7 +908,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
 .sk-fly button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; background: #fff; color: #15211a; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
 /* One card at a time (layout plan, alex 2026-11-29): on phones, a tapped spot's card shows alone; the Ski page's
    search, tiles, Today and cards come back when it is closed (the slope keys and the fine print stay). */
-@media (max-width: 760px) { #skiPane:has(> #skSpot:not([hidden])) > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
+@media (max-width: 760px) { body.on-skspot #skiPane#skiPane > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
 /* Wider screens show the avalanche card and This spot side by side: the same area's warning stays on the card (spawOnce). */
 @media (min-width: 761px) { #skSpotAvy .av-spaw.av-same { display: none; } }
 @media (max-width: 760px) { .sk-fly { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 74px); left: auto; right: 10px; transform: none; max-width: calc(100% - 130px); } }`;
@@ -5248,6 +5248,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const shutHere = (lat, lon) => (window.tfUphill && window.tfUphill.spotSlot ? window.tfUphill.spotSlot(lat, lon) : "");   // a resort's closed area here leads the card
   async function showSpot(lat, lon) {
     const seq = ++spotSeq, el = $("skSpot");
+    const ground = spotGround(lat, lon);   // asked first: drawing the card takes up to half a second on a phone
+    ground.catch(() => {});
     spot = { lat, lon, g: null, cls: null };
     spotLayer.clearLayers();
     spotLayer.addLayer(L.circleMarker([lat, lon], { radius: 9, color: "#fff", weight: 3, fillColor: "#e8590c", fillOpacity: 1, interactive: false }));
@@ -5268,6 +5270,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const fill = (id, html) => { if (live() && $(id)) $(id).innerHTML = html; };
     if (!avy && !example) loadAvy();
     if (!snow && !snowErr) loadSnow();
+    // Rapid taps around the map ask Open-Meteo once, for the spot they stop on.
+    const still = new Promise((ok) => setTimeout(ok, 400));
     // On a glacier (glaciers.js, guarded: it loads with Skiing's extras): its line as soon as its square is in.
     const gl = window.tfGlaciers;
     // With the terrain facts under it (which wait up to 1.2 s for it, as native 3D's card does): it came a second later
@@ -5280,7 +5284,22 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // (an older cached road-reports.js has no "hazard" kinds: it would offer road kinds here, so nothing shows then)
     if (rep) loadJs("road-reports").then(() => { const R = window.tfRoadReports; if (R && R.fill && R.KINDS && R.KINDS.crevasse && live() && rep.isConnected) R.fill(rep, { lat, lon, set: "hazard", isCurrent: live }); }).catch(() => {});
     let g;
-    try { g = await spotGround(lat, lon); } catch { glacIn.then((h) => fill("skSpotGlac", h)); fill("skSpotGround", `<p class="sk-note">Couldn't read the terrain here (no connection?).</p>`); return; }
+    try { g = await ground; } catch { glacIn.then((h) => fill("skSpotGlac", h)); fill("skSpotGround", `<p class="sk-note">Couldn't read the terrain here (no connection?).</p>`); return; }
+    // The weather is asked for as soon as the height is known, beside the rest of the card (it waited for the glacier line, the
+    // riders' reports and 0.4 s more, one after the other: the snow came after 3.3 s, 2027-01-01). Shown under the terrain facts.
+    still.then(() => {
+      if (!live()) return null;
+      const visP = window.tfClouds && window.tfClouds.days ? window.tfClouds.days(lat, lon, g.e, g.low) : null;   // asked with the weather, never holding it up
+      if (visP) visP.catch(() => {});
+      const show = (w) => glacWait.then(() => fill("skSpotSnow", spotSnowHtml(w, g)));
+      const wxIn = () => weather(lat, lon, g.e, true, show).then(async (w) => {
+        await show(w);
+        spotVis(visP, live, g.e);
+        wxLate(w, () => { if (live()) wxIn(); });
+      });
+      return wxIn().catch(() => fill("skSpotSnow", `<p class="sk-note">Couldn't load the weather here. Check your connection and try again.</p>`));
+    });
+    fill("skSpotSnow", `<p class="sk-note">Loading snow and weather…</p>`);
     await glacWait;
     if (!live()) return;
     glacIn.then((h) => fill("skSpotGlac", h));
@@ -5296,18 +5315,6 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if (snow && !snow.stations.length) setTimeout(near, 1500);   // the stations file is still loading
     if (!minData) await loadMin();
     if (live()) fill("skSpotMin", `<details class="sk-fold"><summary>Avalanches reported by riders nearby</summary>${minHtml([{ lat, lon }])}</details>`);
-    fill("skSpotSnow", `<p class="sk-note">Loading snow and weather…</p>`);
-    // Rapid taps around the map ask Open-Meteo once, for the spot they stop on.
-    await new Promise((ok) => setTimeout(ok, 400));
-    if (!live()) return;
-    const visP = window.tfClouds && window.tfClouds.days ? window.tfClouds.days(lat, lon, g.e, g.low) : null;   // asked with the weather, never holding it up
-    if (visP) visP.catch(() => {});
-    const wxIn = () => weather(lat, lon, g.e, true, (w) => fill("skSpotSnow", spotSnowHtml(w, g))).then((w) => {
-      fill("skSpotSnow", spotSnowHtml(w, g));
-      spotVis(visP, live, g.e);
-      wxLate(w, () => { if (live()) wxIn(); });
-    });
-    wxIn().catch(() => fill("skSpotSnow", `<p class="sk-note">Couldn't load the weather here. Check your connection and try again.</p>`));
   }
   // The spot's slope, aspect, height and terrain estimate, with what they mean (the top of This spot).
   function spotGroundHtml(g, cls) {
