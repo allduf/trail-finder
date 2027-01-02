@@ -279,7 +279,7 @@
         // (2027-01-02: the same ratings stood on every place of the next forecast area over).
         const key = (b) => (b && b.none ? `${b.none} ${b.jp}` : b && b.bands ? `${b.area} ${b.url}` : null), mine = key(a), first = avys.findIndex((b, i) => i > 0 && key(b) === mine);
         if (!a || (first > 0 && first < k)) return "";
-        const rest = avys.map((b, i) => (i > k && key(b) === mine ? [...near, ...saved][i - 1].name : "")).filter(Boolean), names = [...new Set(rest)].filter((n) => n !== x.name).join(", ");
+        const rest = avys.map((b, i) => (i > k && key(b) === mine ? [...near, ...saved][i - 1].name : "")).filter(Boolean), names = [...new Set(rest)].join(", ");
         return avyLine(a, true) + (names ? `<small class="tdy-same">${a.none ? `No rating for ${esc(names)} either.` : `The same forecast area covers ${esc(names)}.`}</small>` : "");
       },
       note: `New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: ${by}, exactly as given for today, by elevation band.`,

@@ -1428,18 +1428,21 @@ async function sportRun(sport, dev) {
       const area = (n) => ({ area: n, url: `https://avalanche.ca/forecasts/${n}`, owner: "Avalanche Canada", when: "", jp: false, bands });
       const read = async () => {
         window.tfTodaySport.fill("ski");
-        for (let i = 0; i < 150; i++) { await new Promise((ok) => setTimeout(ok, 100)); if (!document.querySelector(".tdy[data-sp=ski] .tdy-near .tdy-wait, .tdy[data-sp=ski] .tdy-saved .tdy-wait")) break; }
+        for (let i = 0; i < 200; i++) { await new Promise((ok) => setTimeout(ok, 100)); if (!document.querySelector(".tdy[data-sp=ski] .tdy-near .tdy-wait, .tdy[data-sp=ski] .tdy-saved .tdy-wait")) break; }
         const q = (s) => [...document.querySelectorAll(`.tdy[data-sp=ski] ${s}`)];
-        return { near: q(".tdy-near li").map((l) => ({ n: l.querySelector("b").textContent, avy: l.querySelectorAll(".tdy-avy").length, warn: l.querySelectorAll(".tdy-warn").length, t: l.textContent })), saved: q(".tdy-saved li").map((l) => ({ avy: l.querySelectorAll(".tdy-avy").length, t: l.textContent })) };
+        return { near: q(".tdy-near li:not(.tdy-wait)").map((l) => ({ n: l.querySelector("b").textContent, avy: l.querySelectorAll(".tdy-avy").length, warn: l.querySelectorAll(".tdy-warn").length, t: l.textContent })), saved: q(".tdy-saved li:not(.tdy-wait)").map((l) => ({ avy: l.querySelectorAll(".tdy-avy").length, t: l.textContent })) };
       };
       localStorage.setItem("tf:skiTours", JSON.stringify([{ id: "t1", n: "Test tour", pts: [[50.2, -122.5], [50.21, -122.5]] }]));
-      let n = 0;
+      const you = window.tfToday && window.tfToday.you ? window.tfToday.you() : null, from = L.latLng(you || window.tfLeaflet.getCenter()), here = (la, lo) => la === from.lat && lo === from.lng;
       try {
-        S.avyToday = async (la) => (la === 50.2 ? area("C") : area(n++ ? "B" : "A"));   // the first asked is where you are
-        const rated = await read(); n = 0;
-        S.avyToday = async (la) => (la === 50.2 ? area("C") : n++ ? { none: "area", jp: false } : area("A"));
+        S.avyToday = async (la, lo) => area(here(la, lo) ? "A" : la === 50.2 ? "C" : "B");
+        const rated = await read();
+        S.avyToday = async (la, lo) => (here(la, lo) ? area("A") : la === 50.2 ? area("C") : { none: "area", jp: false });
         return { rated, none: await read() };
-      } finally { S.avyToday = real; if (kept == null) localStorage.removeItem("tf:skiTours"); else localStorage.setItem("tf:skiTours", kept); }
+      } finally {   // the card as it was, with the real ratings
+        S.avyToday = real; if (kept == null) localStorage.removeItem("tf:skiTours"); else localStorage.setItem("tf:skiTours", kept);
+        await read();
+      }
     });
     const bad = [], sum = (l, k) => l.reduce((a, x) => a + x[k], 0), { rated, none } = r;
     if (rated.near.length !== 3) throw new Error(`${rated.near.length} places on the card, not 3`);
