@@ -194,11 +194,13 @@
   const row = (i, name, why, d, extra = "") => `<li><button type="button" data-go="${i}"><span class="tdy-top"><b>${esc(name)}</b>${d != null ? `<em>${esc(fmtKm(d))}</em>` : ""}</span>${[].concat(why || []).filter(Boolean).map((w) => `<small>${esc(w)}</small>`).join("")}${extra}</button></li>`;
 
   // ---------- Avalanche Canada, exactly as given ----------
-  const avyLine = (a) => {
+  // row: on a place's own row. Two forecast areas can have the same three ratings on the same day, each with its own name
+  // under them: that is not the same information twice (the "twice on screen" check, 2027-01-02).
+  const avyLine = (a, row) => {
     if (!a) return "";
     if (a.none) return `<p class="tdy-warn">${esc((a.jp && NONE_JP[a.none]) || NONE[a.none] || NONE.forecast)}</p>`;
-    return `<div class="tdy-avy">${a.bands.map((b) => `<span><i style="background:${b.color}"></i><span>${esc(b.name)}</span>: <span>${esc(b.label)}</span></span>`).join("")}</div>`
-      + `<small><span>${esc(a.owner)}</span>, <span>${esc(a.area)}</span>.${a.when ? ` <span>Issued</span> <span>${esc(a.when)}</span>.` : ""} <a href="${esc(a.url)}" target="_blank" rel="noopener">Full forecast</a></small>`
+    return `<div class="tdy-avy"${row ? " data-same-ok" : ""}>${a.bands.map((b) => `<span><i style="background:${b.color}"></i><span>${esc(b.name)}</span>: <span>${esc(b.label)}</span></span>`).join("")}</div>`
+      + `<small><span>${esc(a.owner)}</span>, <span>${esc(a.area)}</span>.${a.when ? ` <span>Issued</span> <span>${esc(a.when)}</span>${/\.$/.test(a.when) ? "" : "."}` : ""} <a href="${esc(a.url)}" target="_blank" rel="noopener">Full forecast</a></small>`
       + (a.stale ? `<p class="tdy-warn">Saved copy: a newer forecast may be out. Check ${a.jp ? "nadare.jp" : "avalanche.ca"}.</p>` : "");
   };
   const NONE = {
@@ -273,7 +275,12 @@
         const a = avys[k], h = avys[0];
         if (a && h && a.none && a.none === h.none) return "";
         if (a && h && a.bands && h.bands && a.area === h.area && a.url === h.url) { same.push(x.name); return ""; }
-        return avyLine(a);
+        // Another area (or another reason for no rating) that several places share: on the first of them, naming the others
+        // (2027-01-02: the same ratings stood on every place of the next forecast area over).
+        const key = (b) => (b && b.none ? `${b.none} ${b.jp}` : b && b.bands ? `${b.area} ${b.url}` : null), mine = key(a), first = avys.findIndex((b, i) => i > 0 && key(b) === mine);
+        if (!a || (first > 0 && first < k)) return "";
+        const rest = avys.map((b, i) => (i > k && key(b) === mine ? [...near, ...saved][i - 1].name : "")).filter(Boolean), names = [...new Set(rest)].filter((n) => n !== x.name).join(", ");
+        return avyLine(a, true) + (names ? `<small class="tdy-same">${a.none ? `No rating for ${esc(names)} either.` : `The same forecast area covers ${esc(names)}.`}</small>` : "");
       },
       note: `New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: ${by}, exactly as given for today, by elevation band.`,
     };
