@@ -52,13 +52,15 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
           IDBDatabase.prototype.transaction = function (n, mode) { if (mode === "readwrite") write++; else read++; return real.apply(this, arguments); };
           try {
             const u = (i) => "https://sweep.test/" + i;
-            const put = Array.from({ length: 60 }, (_, i) => F.tilePut("sweep", u(i), new Blob(["file " + i]), "text/plain", 1000));
-            const early = await F.tileGet(u(7)), now = early ? await early.b.text() : "";
+            // (bytes, not a Blob: the Safari engine's private window, which this test runs in, can't keep a Blob)
+            const bytes = (t) => new TextEncoder().encode(t), text = (b) => new TextDecoder().decode(b);
+            const put = Array.from({ length: 60 }, (_, i) => F.tilePut("sweep", u(i), bytes("file " + i), "text/plain", 1000));
+            const early = await F.tileGet(u(7)), now = early ? text(early.b) : "";
             await Promise.all(put);
             const wrote = write;
             read = 0;
             const got = await Promise.all(Array.from({ length: 61 }, (_, i) => Promise.all([F.offline.match(u(i), true), F.tileGet(u(i))])));
-            const texts = await Promise.all(got.map(([, rec]) => (rec ? rec.b.text() : "none")));
+            const texts = got.map(([, rec]) => (rec ? text(rec.b) : "none"));
             const looks = read;
             const bad = await F.tileGet({}).then((x) => x === undefined, () => false), good = await Promise.all([F.tileGet({}), F.tileGet(u(3))]).then((x) => !!x[1], () => false);
             return { now, wrote, looks, right: texts.every((t, i) => t === (i < 60 ? "file " + i : "none")) && got.every(([o]) => !o), bad, good };
