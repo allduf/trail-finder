@@ -1382,6 +1382,7 @@ out center tags qt;`;
     const z = zoneAt(ll[0], ll[1]);
     if (!z || z.chunk) return null;
     const f = await Promise.resolve(nightly(`roads-${z.id}.json`)).catch(() => null);
+    if (!f && !navigator.onLine) throw new Error("no signal");   // asked again later (askRoad)
     if (!f || !f.osm) return null;
     let best = null, bd = 0.06;   // the start is on the road: not a road that only passes near
     // Never the hike's own trail (an old road mapped as a track is in both files), by its id or its name.
@@ -1398,10 +1399,10 @@ out center tags qt;`;
   }
   async function roadSnow(h, ht) {
     const start0 = ht.start || ht.loAt || h.ways[0].g[0], st = startPlace(h, start0), at = st ? st.ll : start0;
-    const road = await roadAt(at, h).catch(() => null);
+    const road = await roadAt(at, h);
     const pts = [at, ...(road ? road.pts : [])], el = await heightsAt(pts);
     const startM = el[0] != null ? el[0] : kmTo(at, ht.loAt || start0) <= 0.3 ? ht.lo : null;
-    if (startM == null) return null;
+    if (startM == null) { if (!el.length) throw new Error("no heights"); return null; }   // no heights at all: asked again later
     let low = null;
     if (road) road.pts.forEach((p, k) => { const m = el[k + 1]; if (m != null && (!low || m < low.m)) low = { m, at: p }; });
     if (low && low.m > startM - 50) low = null;   // a road that doesn't go much lower: the start's own estimate says it
