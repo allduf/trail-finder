@@ -157,7 +157,7 @@
       past_days: "2", forecast_days: "4", timezone: "auto", wind_speed_unit: "kmh" });
     if (ele != null) q.set("elevation", pts.map(() => Math.round(ele)).join(","));
     const url = `https://api.open-meteo.com/v1/forecast?${q}`;
-    let j = await (window.tfWx ? window.tfWx.getChecked(url, 15000, { saved: true, part: true }) : fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }));
+    let j = await (window.tfWx ? window.tfWx.getChecked(url, 15000, { saved: true }) : fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }));
     if (!Array.isArray(j)) j = [j];
     // 4 days are asked for so a kept forecast (wxcheck.js) still has the next 24 hours two days later; the card itself
     // only speaks of today and tomorrow, so the models' disagreements past that stay out.
@@ -432,7 +432,6 @@
     const kept = ks.sort((a, b) => X.savedOf(a).at - X.savedOf(b).at)[0] || null;
     if (err) retry();
     else if (kept) { const readAt = c.at; c.at = 0; Promise.all(ks.map((w) => w.late || false)).then((r) => { if (my !== c.seq || sportNow() !== sp) return; if (r.some(Boolean)) fill(sp, true, true); else if (Date.now() - readAt < 40000) retry(); }); }
-    else if (wx.includes(null)) retry();   // the other country's places didn't come (wxcheck.js part)
     else c.retried = false;
     // The short line under the title: two or three of the same numbers as the top of the card, each with its name
     // (a number the weather didn't give is left out).
