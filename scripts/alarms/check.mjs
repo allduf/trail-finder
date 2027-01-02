@@ -32,6 +32,7 @@ function appPhone({ seed, lang }) {
   navigator.share = async (o) => { const f = o.files && o.files[0]; A.shares.push({ title: o.title, text: o.text, ics: f ? await f.text() : "" }); if (A.abort) throw new DOMException("x", "AbortError"); };
   try {
     localStorage.setItem("tf:lang", lang);
+    localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now());   // no "new build" card over the map
     localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));
     if (!sessionStorage.getItem("tf:alSeed")) { sessionStorage.setItem("tf:alSeed", "1"); for (const [k, v] of Object.entries(seed || {})) localStorage.setItem(k, v); }
   } catch {}
@@ -125,11 +126,12 @@ export async function alarmsCheck(h) {
       for (const [sport, kit, key] of kits) await step(p, sport, "Trip plan in another time zone, and I'm back", async () => {
         await sportOn(page, sport, kit);
         await page.evaluate(([k, key]) => window.tfTrips[k].start(JSON.parse(localStorage.getItem("tf:" + key))[0]), [kit, key]);
-        await page.waitForFunction((k) => Object.values(window.__al.pend).some((x) => x.trip === window.tfTrips[k].cur().id), kit, { timeout: 8000 }).catch(() => {});
+        await page.waitForFunction((k) => Object.values(window.__al.pend).some((x) => x.trip === window.tfTrips[k].cur().id), kit, { timeout: 30_000 }).catch(() => {});   // 2.5 s after the start, later while Skiing's 3D draws on a test machine (PR 1613)
         await wait(300);
         const a = await look(page, kit);
-        if (a.pend.length !== 1 || a.pend[0].at !== OUT) throw new Error(`three hours east, the reminder is at ${a.pend[0] ? new Date(a.pend[0].at).toISOString() : "nothing"} instead of the same moment`);
+        if (a.pend.length !== 1 || a.pend[0].at !== OUT) throw new Error(`three hours east, the reminder is at ${a.pend[0] ? new Date(a.pend[0].at).toISOString() : "nothing"} instead of the same moment (plan: sent ${a.plan.sent ? 1 : 0}, back ${a.plan.safe ? 1 : 0}, ${a.plan.out} ${a.plan.tz})`);
         if (!/16 h/.test(a.text) || !/Ces heures sont à l'heure de Vancouver/.test(a.text)) throw new Error(`in another time zone the card doesn't say whose clock the return time is on: ${a.text.slice(0, 200)}`);
+        if (sport === "ski" && await page.evaluate(() => [...document.querySelectorAll(".sk-note")].some((x) => x.getClientRects().length && /you ski or hike to|Check who runs it/.test(x.textContent)))) throw new Error("the cabin's description is in English on a French phone (seen in this step's picture, PR 1613)");
         if (!/^Alice Lake\u00a0: /.test(a.pend[0].body)) throw new Error(`the reminder's French colon: "${a.pend[0].body}"`);
         await tap(page, "plansend");
         const t = (await look(page, kit)).last.text || "";
