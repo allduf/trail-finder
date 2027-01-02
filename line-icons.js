@@ -434,6 +434,7 @@
   const ROW_SYMBOLS = ["◐", "≋", "▦", "〰", "Ⓟ", "⛟", "▢"];
   const ALT = ["🚵", "🚴", "🚲", "⛷", "🎿", "🛷", "🚡", "🦌", "🎣", "🐟", "🏍", "🥾", "☁", "☀", ...ROW_SYMBOLS, ...VS16, ...COLOUR].filter((e, i, a) => a.indexOf(e) === i).join("|");
   const SPORT_E = new RegExp(`^\\s*(${ALT})`, "u"), HAS = new RegExp(ALT, "u");
+  const ANY = new RegExp(Object.keys(E).map((e) => e.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "u");
   const PANES = "#skiPane, #huntPane, #fishPane, #motoPane, #hikePane";
   const NOT = ".leaflet-pane, .leaflet-marker-icon, .maplibregl-marker, .maplibregl-canvas-container, [data-no-line], [data-pin-line], select, textarea, input";
   const sweep = (root) => {
@@ -457,10 +458,12 @@
   const flush = () => { queued = false; const roots = [...pending]; pending.clear(); mo.disconnect(); gather(() => roots.forEach((r) => r.isConnected && sweep(r))); watch(); };
   const mo = new MutationObserver((list) => {
     for (const m of list) {
-      if (m.type === "characterData") { if (m.target.parentElement && (HAS.test(m.target.data) || m.target.parentElement.closest(PIN))) pending.add(m.target.parentElement); continue; }
+      if (m.type === "characterData") { if (m.target.parentElement && (HAS.test(m.target.data) || m.target.parentElement.closest(PIN) || (ANY.test(m.target.data) && m.target.parentElement.closest(PANES)))) pending.add(m.target.parentElement); continue; }
       for (const n of m.addedNodes) {
         if (n.nodeType === 1) pending.add(n);
-        else if (n.nodeType === 3 && n.parentElement && HAS.test(n.data)) pending.add(n.parentElement);
+        // In the sports' panels every known one is drawn: also in a text put back later ("⛰ Backcountry areas" turned
+        // into the colour emoji once the map had moved, alex's recording 2027-01-01).
+        else if (n.nodeType === 3 && n.parentElement && (HAS.test(n.data) || (ANY.test(n.data) && n.parentElement.closest(PANES)))) pending.add(n.parentElement);
       }
     }
     if (pending.size && !queued) { queued = true; requestAnimationFrame(flush); }
