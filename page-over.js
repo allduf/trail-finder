@@ -26,7 +26,7 @@
     // The map page itself, reached some other way: close the frame instead of starting a second app in it.
     if (isMap(location.pathname)) { host.tfOver.leave(location.hash); window.stop(); return; }
     window.tfFramed = true;
-    host.tfOver.here();
+    window.tfShown = host.tfOver.here(window);   // a promise: this page shows (ride.html reads nothing and syncs nothing before)
     // The apps' plugins answer the main page only: this page uses that page's.
     if (host.Capacitor) window.Capacitor = host.Capacitor;
     window.tfUse = (...a) => { if (host.tfUse) host.tfUse(...a); };
@@ -87,7 +87,7 @@
 
   // ---------- the map page ----------
   if (!isMap(location.pathname)) return;
-  let dlg = null, frame = null, closing = null, stale = false, back = null, owed = 0, waiting = 0, here = null, form = null;
+  let dlg = null, frame = null, closing = null, stale = false, back = null, owed = 0, waiting = 0, form = null;
   const seen = [];   // the frame's own steps back
   // An entry left by this page before it was loaded again: nothing is open now.
   if (history.state && history.state.tfOver) history.replaceState(null, "");
@@ -103,14 +103,45 @@
   document.head.append(css);
 
   const inFrame = () => { try { return frame.contentWindow; } catch { return null; } };
+  // My rides ready before its tap: on alex's iPhone in Low Power Mode its page took 2.5 s to come, blank (recording
+  // 2027-01-01 8:17 PM). The tab that holds its row (Saved) has it loaded out of sight meanwhile: only the page itself,
+  // it reads and sends nothing until it shows. One at a time, let go when that tab closes or the sport changes.
+  let warm = null;
+  const sportNow = () => { try { return localStorage.getItem("tf:sport"); } catch { return null; } };
+  function ready(url) {
+    if (dlg || typeof HTMLDialogElement === "undefined" || !navigator.onLine && !navigator.serviceWorker) return;
+    if (warm) { if (warm.sport === sportNow()) return; cool(); }
+    warm = make(url);
+    warm.sport = sportNow();
+    document.body.append(warm.dlg);
+  }
+  function cool() { if (warm) { warm.dlg.remove(); warm = null; } }
   function open(url) {
     if (typeof HTMLDialogElement === "undefined") { location.href = url; return; }
     if (dlg) { frame.contentWindow.location.replace(url); return; }
     seen.length = 0;
     back = document.activeElement;
-    dlg = document.createElement("dialog");
+    const path = (u) => new URL(u, location.href).pathname;
+    const had = warm && warm.sport === sportNow() && path(warm.url) === path(url) ? warm : null;
+    if (!had) cool();
+    warm = null;
+    const it = had || make(url);
+    dlg = it.dlg; frame = it.frame;
+    if (had && had.url !== url) try { frame.contentWindow.location.replace(url); } catch {}
+    if (!had) document.body.append(dlg);
+    dlg.tabIndex = -1;
+    dlg.showModal();
+    dlg.focus();   // not the ‹ Map under the frame, which would flash its ring
+    it.show();
+    // A step back asked for just before (the sheet closing, the last page over the map) and not landed yet: this page's entry
+    // goes on once it has, or that step closed the page, and the next one left the app (2026-12-30).
+    if (late() || (window.tfNavPending && window.tfNavPending())) waiting = Date.now(); else put();
+  }
+  function make(url) {
+    const dlg = document.createElement("dialog"), frame = document.createElement("iframe"), it = { url, dlg, frame };
+    it.shown = new Promise((ok) => { it.show = ok; });
     dlg.id = "pageOver";
-    frame = document.createElement("iframe");
+    pages.set(frame, it);
     frame.allow = "geolocation; web-share; clipboard-write; screen-wake-lock";
     // Under the frame until its page shows, so a slow or missing page always leaves a way back to the map.
     const wait = document.createElement("div");
@@ -118,33 +149,26 @@
     wait.innerHTML = `<button type="button">‹ Map</button><p role="status" hidden>Couldn't load this page. Try again with signal.</p>`;
     wait.querySelector("button").addEventListener("click", () => shut(""));
     frame.addEventListener("load", () => {
-      if (!frame) return;
       let ok = false;
       try { ok = !!frame.contentWindow.tfFramed; frame.title = frame.contentDocument.title; } catch {}
       wait.hidden = ok;
       frame.style.display = ok ? "" : "none";
       wait.querySelector("p").hidden = ok;
-      (ok ? frame : wait.querySelector("button")).focus();
+      if (dlg.open) (ok ? frame : wait.querySelector("button")).focus();
     });
     // Out of sight until its page starts: an empty frame is a white sheet in dark mode.
     frame.style.visibility = "hidden";
-    here = () => { wait.hidden = true; frame.style.visibility = ""; };
+    it.here = () => { wait.hidden = true; frame.style.visibility = ""; return it.shown; };
     frame.src = url;
     dlg.append(wait, frame);
     // Escape, and Android's Back button (native.js sends a dialog "cancel").
     dlg.addEventListener("cancel", (e) => { e.preventDefault(); if (!step()) shut(null); });
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") e.stopPropagation(); });
     // A browser may close it without asking. (The one closed before says so late on a busy computer: not this one's.)
-    const mine = dlg;
-    dlg.addEventListener("close", () => { if (dlg === mine && !closing) shut(null); });
-    document.body.append(dlg);
-    dlg.tabIndex = -1;
-    dlg.showModal();
-    dlg.focus();   // not the ‹ Map under the frame, which would flash its ring
-    // A step back asked for just before (the sheet closing, the last page over the map) and not landed yet: this page's entry
-    // goes on once it has, or that step closed the page, and the next one left the app (2026-12-30).
-    if (late() || (window.tfNavPending && window.tfNavPending())) waiting = Date.now(); else put();
+    dlg.addEventListener("close", () => { if (over() === dlg && !closing) shut(null); });
+    return it;
   }
+  const over = () => dlg;
   const late = () => !!owed && Date.now() - owed < 20_000;
   const put = () => { waiting = 0; history.pushState({ tfOver: 1 }, ""); };
   const step = () => { const w = inFrame(); try { return !!(w && w.tfFrameStep && w.tfFrameStep()); } catch { return false; } };
@@ -227,5 +251,8 @@
     const u = new URL(a.href, location.href);
     if (u.origin === location.origin && PAGES.test(u.pathname)) { e.preventDefault(); form = a.closest(".acct-legal") ? a.closest("dialog") : null; open(a.getAttribute("href")); }
   });
-  window.tfOver = { open, seen, here: () => { if (here) here(); }, leave: (hash) => shut(hash || ""), stale: () => { stale = true; }, isOpen: () => !!dlg, busy: () => !!dlg || late() };
+  // Which frame is asking: the one that shows, or the one kept ready.
+  const pages = new WeakMap();
+  const here = (w) => { for (const f of document.querySelectorAll("#pageOver iframe")) if (f.contentWindow === w && pages.has(f)) return pages.get(f).here(); };
+  window.tfOver = { open, ready, cool, seen, here, leave: (hash) => shut(hash || ""), stale: () => { stale = true; }, isOpen: () => !!dlg, busy: () => !!dlg || late() };
 })();

@@ -8,6 +8,7 @@
 //  - Mountain biking, Plan a route: 6 s, 2.5 of them waiting for a street server that had refused at once.
 //  - Every sport: seven :has(...) rules made each small change restyle the whole page, 12 ms a time (50 on a slow phone).
 //  - Old vs new photos: 3 to 5 s for the first ones, 6 to 12 s for all, asked one after the other.
+//  - Skiing: Less exposed 3 to 26 s, My tours 3 s, most of it blank (alex's recordings of 2027-01-01, evening).
 // Counted or played by the test, so a busy machine can't fail it.
 const AT = [50.1, -122.95], UPD = "2027-01-01T00:00:00Z";
 
@@ -24,6 +25,93 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
     await page.waitForFunction((s) => document.body.classList.contains("sport-" + s), sport, { timeout: 20_000 });
     return p;
   };
+
+  // alex's recordings of 2027-01-01, evening: Less exposed 26 s (3 to 5 s without Low Power Mode), My tours 3 s, most of it blank.
+  if (SPORTS.includes("ski")) {
+    const asked = [];
+    // Files the finder reads: counted and kept away from the network.
+    const p = await open("ski", async (page) => {
+      await page.addInitScript(() => { try { localStorage.setItem("tf:map3dBy", '{"ski":false}'); } catch {} });
+      await page.route(/s3\.amazonaws\.com\/elevation-tiles-prod|tiles\.openfreemap\.org\/.*\.pbf/, (r) => { asked.push(r.request().url()); return r.fulfill({ status: 404, body: "" }); });
+    }), { page } = p;
+    try {
+      await step(p, "sweep", "Small saved files: looked for together and kept together, one that can't be read fails alone", async () => {
+        const r = await page.evaluate(async () => {
+          const F = window.tfFiles, real = IDBDatabase.prototype.transaction;
+          let read = 0, write = 0;
+          IDBDatabase.prototype.transaction = function (n, mode) { if (mode === "readwrite") write++; else read++; return real.apply(this, arguments); };
+          try {
+            const u = (i) => "https://sweep.test/" + i;
+            const put = Array.from({ length: 60 }, (_, i) => F.tilePut("sweep", u(i), new Blob(["file " + i]), "text/plain", 1000));
+            const early = await F.tileGet(u(7)), now = early ? await early.b.text() : "";
+            await Promise.all(put);
+            const wrote = write;
+            read = 0;
+            const got = await Promise.all(Array.from({ length: 61 }, (_, i) => Promise.all([F.offline.match(u(i), true), F.tileGet(u(i))])));
+            const texts = await Promise.all(got.map(([, rec]) => (rec ? rec.b.text() : "none")));
+            const looks = read;
+            const bad = await F.tileGet({}).then((x) => x === undefined, () => false), good = await Promise.all([F.tileGet({}), F.tileGet(u(3))]).then((x) => !!x[1], () => false);
+            return { now, wrote, looks, right: texts.every((t, i) => t === (i < 60 ? "file " + i : "none")) && got.every(([o]) => !o), bad, good };
+          } finally { IDBDatabase.prototype.transaction = real; }
+        });
+        if (r.now !== "file 7") throw new Error("a file just handed over to be kept isn't found until it is written");
+        if (!r.right) throw new Error("a file comes back as another one, or not at all");
+        if (!r.bad || !r.good) throw new Error("one file that can't be looked up takes the others down with it");
+        if (r.wrote > 6) throw new Error(`60 small files written in ${r.wrote} goes`);
+        if (r.looks > 20) throw new Error(`61 files looked for in ${r.looks} goes`);
+      }, 200);
+      await step(p, "sweep", "Less exposed: the terrain round the points starts coming before the switch, and the switch starts the search at once", async () => {
+        await page.waitForFunction(() => window.tfSki && window.tfSki.trip && window.tfSki.trip.loadJs, null, { timeout: 20_000 });
+        const on = await page.evaluate(() => {
+          try { localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {}
+          window.tfRiskOk = Object.assign(async () => true, { has: () => true });
+          const b = document.getElementById("planMapBtn");
+          if (b) b.click();
+          return !!b;
+        });
+        if (!on) throw new Error("no Plan button");
+        await wait(800);
+        asked.length = 0;
+        for (const at of [[50.17, -122.905], [50.1215, -122.828]]) { await page.evaluate((at) => { window.tfLeaflet.fire("click", { latlng: window.L.latLng(at) }); }, at); await wait(400); }
+        for (let i = 0; i < 50 && !asked.some((u) => /\.pbf/.test(u)); i++) await wait(100);
+        if (!asked.length) throw new Error("nothing asked for before the switch");
+        const ms = await page.evaluate(async () => {
+          const R = window.tfSkiRoute, b = document.getElementById("skSafeBtn") || document.querySelector('[data-p="safe"]');
+          if (!R || !b) return b ? "no finder" : "no switch";
+          const real = R.route, t = performance.now();
+          const at = new Promise((ok) => { R.route = () => { ok(performance.now() - t); return Promise.resolve({ fail: "net" }); }; });
+          const timer = window.setTimeout, waits = [];
+          window.setTimeout = (f, w, ...a) => { waits.push(w || 0); return timer(f, w, ...a); };
+          b.click();
+          window.setTimeout = timer;
+          await Promise.race([at, new Promise((ok) => timer(ok, 9000))]);
+          R.route = real;
+          return waits.includes(600) ? "it still waits 0.6 s first" : "";
+        });
+        if (ms) throw new Error(ms);
+      }, 200);
+      await step(p, "sweep", "My tours: its page is ready while Saved shows, reads nothing before its tap, and is called My tours from the start", async () => {
+        let pages = 0;
+        page.on("request", (q) => { if (/\/ride(\.html)?([?#]|$)/.test(q.url())) pages++; });
+        await page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.querySelector('#tabbar [data-nav="saved"]').click(); });
+        await page.waitForFunction(() => { const f = document.querySelector("#pageOver iframe"); return f && f.contentWindow.tfShown && f.contentDocument.readyState === "complete"; }, null, { timeout: 15_000 }).catch(() => { throw new Error("nothing is got ready while Saved shows"); });
+        const r = await page.evaluate(async () => {
+          const d = document.querySelector("#pageOver"), q = (s) => d.querySelector("iframe").contentDocument.querySelector(s);
+          const before = { open: d.open || window.tfOver.isOpen(), list: q("#rideList").children.length, title: q("#h1List").textContent };
+          document.querySelector('[data-hub="tours"]').click();
+          const shown = d.open && d.isConnected;
+          for (let i = 0; i < 100 && !q("#rideList").children.length; i++) await new Promise((ok) => setTimeout(ok, 50));
+          return { ...before, shown, filled: q("#rideList").children.length };
+        });
+        if (r.open) throw new Error("it opened by itself");
+        if (r.list) throw new Error("it reads the tours before anyone opens it");
+        if (r.title !== "My tours") throw new Error(`it is called "${r.title}" first`);
+        if (!r.shown || !r.filled || pages !== 1) throw new Error(`the page kept ready isn't the one that shows (shown ${r.shown}, rows ${r.filled}, loaded ${pages} times)`);
+        await page.evaluate(() => window.tfOver.leave(""));
+        await page.waitForFunction(() => !document.querySelector("#pageOver"), null, { timeout: 5000 }).catch(() => { throw new Error("the page stays behind after it closes"); });
+      }, 200);
+    } finally { await p.ctx.close(); }
+  }
 
   if (SPORTS.includes("moto")) {
     const p = await open("moto", null, true), { page } = p;

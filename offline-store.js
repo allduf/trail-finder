@@ -59,7 +59,8 @@
       const t = (await db()).transaction(names, "readonly");
       await new Promise((done, no) => {
         for (const a of list) {
-          const q = t.objectStore(a.name)[a.op](a.k);
+          let q;
+          try { q = t.objectStore(a.name)[a.op](a.k); } catch (err) { a.no(err); continue; }
           q.onsuccess = () => a.ok(q.result);
           q.onerror = (ev) => { ev.preventDefault(); ev.stopPropagation(); a.no(q.error); };
         }

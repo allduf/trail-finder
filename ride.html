@@ -425,6 +425,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     $("h1Noun").textContent = one;
     setText($("tabRecord"), `Record ${one}`);
     setText($("tabRides"), `My ${many} `);
+    $("h1List").textContent = `My ${many}`; $("topH1").dataset.title = `My ${many}`;   // at once: "My rides" showed for a moment (alex's recording 2027-01-01)
     $("tabRides").closest("nav").setAttribute("aria-label", `${one[0].toUpperCase() + one.slice(1)} pages`);
     setText($("viewRides").querySelector(".folder h2"), `My ${many}`);
     setText($("importBtn"), `Import ${many} (GPX, FIT, TCX)`);
@@ -939,7 +940,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       gapsOf(r.points, r.breaks).forEach((g) => L.polyline(ll.slice(g.from, g.to + 1), { color: "#fff", weight: 2.5, dashArray: "4 7", interactive: false }).addTo(rideLayer));
       L.circleMarker(ll[0], { radius: 7, color: "#fff", weight: 2, fillColor: "#1f9d55", fillOpacity: 1 }).bindTooltip("Start").addTo(rideLayer);   // pins-ok: a ride's start, an end of a line
       L.circleMarker(ll[ll.length - 1], { radius: 7, color: "#fff", weight: 2, fillColor: "#d92b2b", fillOpacity: 1 }).bindTooltip("Finish").addTo(rideLayer);   // pins-ok: a ride's finish, an end of a line
-      rideMap.fitBounds(line.getBounds(), { padding: [20, 20], maxZoom: 17 });
+      rideMap.fitBounds(line.getBounds(), { padding: [20, 20], maxZoom: 17, animate: false });   // straight there: zooming in drew the line huge for a moment (same recording)
     }
     // Stretches with no trail on the map: offered as possible new trails (ride-finds.js).
     // Possible new trails is a riding feature: not under a ski tour, hunt or other sport's track (every sport its own).
@@ -1393,8 +1394,10 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
     if (changed) { await countRides(); route(); }
   }
   if (acct.enabled) {
-    acct.ready.then(syncRides);
-    window.addEventListener("tf:account", syncRides);
+    // (kept ready out of sight by the map page, page-over.js: nothing is synced before it shows)
+    const sync = () => Promise.resolve(window.tfShown).then(syncRides);
+    acct.ready.then(sync);
+    window.addEventListener("tf:account", sync);
   }
   // Rides brought in from Strava (strava.js): to the account, and into the list.
   window.addEventListener("tf:rides-imported", async (e) => {
@@ -1405,6 +1408,7 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
 
   // ---------- start up: offer to carry on a ride the page was recording when it closed ----------
   (async () => {
+    await window.tfShown;
     try {
       const cur = mapRides() ? null : await dbGet("current", "current");
       if (!cur) freeGps();

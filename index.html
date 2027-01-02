@@ -7617,6 +7617,7 @@ out body;`;
     hubEl.hidden = !hubPage;
     if (hubPage) hubEl.innerHTML = hubHtml(hubPage);
     hubEl.dataset.page = hubPage;
+    readyTours();
     placeBorrowed();
     panelEl.classList.toggle("desk-hub", !!deskPage);
     panelEl.classList.toggle("desk-search", desk && top === "search");
@@ -7642,6 +7643,15 @@ out body;`;
       if (snap && snap !== "keep") snapTo(snap); else setSheetH(sheet.h);   // the peek follows the header that shows
     }
     syncTabbar(); syncHistory();
+  }
+  // The page with a My rides / My tours row (Saved) has that page loaded out of sight, a moment after it shows; let go with it.
+  let toursT = 0;
+  function readyTours() {
+    clearTimeout(toursT);
+    const O = window.tfOver, has = () => phoneMQ.matches && !hubEl.hidden && !!hubEl.querySelector('[data-hub="tours"]');
+    if (!O || !O.ready) return;
+    if (!has()) { O.cool(); return; }
+    toursT = setTimeout(() => { if (has()) O.ready("ride.html#rides"); }, 250);
   }
   function syncTabbar() {
     syncSportWords();
