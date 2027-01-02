@@ -94,11 +94,16 @@ export async function wxClockCheck(h) {
 
     // Found in this change's code review: with a tour saved at Niseko, the card at Whistler named only Canada's models.
     await step(p, "ski", "Today card at Whistler with a tour saved at Niseko: names the weather models of both countries", async () => {
+      // Each area its own forecast, all with the same ratings (2027-01-02: Whistler and Sky Pilot had them, and the "twice on
+      // screen" check after a step failed every pull request that day).
+      await page.evaluate(() => { const bands = [["Alpine", "2 Moderate"], ["Treeline", "2 Moderate"], ["Below treeline", "1 Low"]].map(([name, label]) => ({ name, label, color: "#fff200" })); window.tfSki.avyToday = async (la, lo) => ({ bands, area: `Test area ${la.toFixed(2)}, ${lo.toFixed(2)}`, owner: "Avalanche Canada", url: "https://avalanche.ca/map", when: "" }); });
       await page.evaluate(() => { localStorage.setItem("tf:skiTours", JSON.stringify([{ id: "t1", name: "Test tour", pts: [[42.86, 140.68], [42.87, 140.69]] }])); window.tfLeaflet.setView([50.1163, -122.9574], 11, { animate: false }); window.tfTodaySport.open("ski"); });
       const note = () => page.evaluate(() => { const e = document.querySelector(".tdy[data-sp=ski] .tdy-notes"); return e ? e.textContent.replace(/\s+/g, " ") : ""; });
       await page.waitForFunction(() => /Places in Japan:/.test((document.querySelector(".tdy[data-sp=ski] .tdy-notes") || {}).textContent || ""), null, { timeout: 10_000 }).catch(() => {});
       const t = await note(), [here, far] = t.split("Places in Japan:");
       if (!/Environment Canada/.test(here) || /Japan Meteo/.test(here) || !/Japan Meteo/.test(far || "")) throw new Error(`the card's notes read "${t.slice(-400)}"`);
+      const rated = await page.evaluate(() => document.querySelectorAll(".tdy[data-sp=ski] .tdy-avy").length);
+      if (rated < 2) throw new Error(`${rated} places show their avalanche ratings: the one here and the saved tour's are both needed`);
       await page.evaluate(() => document.querySelector(".tdy[data-sp=ski] .tdy-notes").scrollIntoView({ block: "end" }));
     });
   } finally { await p.ctx.close().catch(() => {}); }
